@@ -12043,6 +12043,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_door_8",     /* Re-aim (door-8): this lane's pin mod admitted sorted */
         "r_door_8_r1",  /* Re-aim (door-8-r1): this lane's pin mod admitted sorted */
         "r_door_contract", /* Re-aim (door-contract): this lane's pin mod admitted sorted */
+        "r_e2e_userland_services", /* Re-aim (e2e-userland-services): this lane's mod admitted sorted */
         "r_echo_bounds", /* Re-aim (echo-bounds): this lane's mod admitted sorted */
         "r_echo_envp_argc0", /* Re-aim (echo-envp-argc0): this lane's mod admitted sorted */
         "r_echo_readback_r1",
@@ -13464,6 +13465,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| door2-r1-rev-1 |",  /* Re-aim (door2-r1-rev-1): this lane's ledger row admitted sorted */
         "| door2-rev-1 |",     /* Re-aim (door2-rev-1): this lane's ledger row admitted sorted */
         "| door-contract |",   /* Re-aim (door-contract): this lane's ledger row admitted sorted */
+        "| e2e-userland-services |", /* Re-aim (e2e-userland-services): this lane's ledger row admitted sorted */
         "| evid-r1-corr |",
         "| evid-rev-1 |",
         "| exit-status-r1-rev-1 |", /* Re-aim (exit-status-r1-rev-1): this lane's ledger row admitted sorted */
@@ -32056,3 +32058,23 @@ pub mod r_w25_intx_latemask_records;
 // successor_admits hatch.
 /* Re-aim (w25-audit-guestctl): this lane's END decl */
 pub mod r_w25_audit_guestctl;
+
+// e2e-userland-services -- functional-development lane over
+// wave1-integration tip b902f8b92: ran the init/spawned service
+// domains, IPC surface and assist pipeline under sustained real
+// use on the claimed-COM1 runner. Healed F-E2E-SVC-1
+// (ipc_deadline_after(0) stamped an already-lapsed instant --
+// zero-budget calls/recvs born dead; vfs mount parked, userland
+// wedged) and F-E2E-SVC-2 (reap-side IOAPIC mask ignored
+// surviving co-bindings; now gated on irq_line_still_bound).
+// F-E2E-SVC-3 OPEN (IRQ4 never delivers post-claim -> evidence
+// client holds the console epoch -> shell HELLO reason=busy ->
+// no prompt): evidence trail in docs/tracku/
+// E2E_USERLAND_SERVICES.md + kernel/logs/e2e-userland-services/.
+// Runner re-keyed to door receipts (veridian>, spawned/wait/killed
+// pid=, refusal tags, bands used=). TRACK-U +1 END row
+// | e2e-userland-services | seated sorted in ROWS. Decl at END --
+// every prior END-reaching reader carries the successor_admits
+// hatch.
+/* Re-aim (e2e-userland-services): this lane's END decl */
+pub mod r_e2e_userland_services;

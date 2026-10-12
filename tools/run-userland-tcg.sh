@@ -12,6 +12,22 @@
 # the whole userland surface, every marker checked in order):
 #   banner → `help` → `ls` (vfs + tmpfs namespaces) →
 #   `cat hello.txt` → `run fetch` → `run ask` → `run bench` →
+# n-U-2 claimed-COM1 reality (e2e-userland-services re-key): once the
+# console domain's ioport grant binds, kernel/src/serial.rs diverts
+# every later SYS_PRINT marker into the 8192-byte UART_HELD ring —
+# `[SHELL] cmd=`, `[X] alive/done/exit`, `[SPAWN] *`, `[SHELL] prompt
+# up`/`parked` never reach the wire. What stays observable post-claim
+# is the console's own UART surface: `U3WIRE`, `veridian> ` prompts,
+# injected-command echoes, and command output — each `run`'s
+# `spawned <name> pid=N state=live` ACK plus the pid-bound
+# `wait pid=N exited code=K`/`wait pid=N running` verdict, `ps` rows
+# + `bands used=`, `killed pid=N`, typed refusals, ask reply text.
+# Injection gates on prompt counts (one prompt per completed command)
+# and `wait pid=` counts (one verdict per successful `run`). Legacy
+# SYS_PRINT chains are retained as CHAIN_HELD_* — the documented
+# ring-held expectation set — and are NOT scanned; the scanned set is
+# the pre-claim spine (CHAIN_A/R/B/V/G) plus CHAIN_WIRE door receipts.
+#
 #   `ask '<prompt>'` shell-side (the G5-deferred second client — real
 #   tokens off the staged model) → `ps` → `write`/`cat` (tmpfs
 #   verbatim) → typed refusals (`write blk:` = read-only,
@@ -369,7 +385,7 @@ load_avg="$(uptime 2>/dev/null)"
     echo "qemu_version=$("$qemu_bin" --version | head -n 1)"
     echo "iommu_device=$iommu_device"
     echo "serial_backend=-chardev pipe,id=com1,path=$serial_base (-serial chardev:com1); guest RX scripted via ${serial_base}.in, guest TX drained from ${serial_base}.out"
-    echo "script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help, ls, cat hello.txt, run fetch, run ask, run bench, ask 'Once upon a time' (shell-side ASSIST leg), ps, write tmp:hello.tmp + cat (verbatim), write blk:ro.tmp (read-only), run missing + run registry (no-such-program — M-U-1a), cat nosuch.txt (not-found), run bye (exit — reaped band), run filereader (second requester — parks epochs-held), run hello (parks live — 2/4 bands held; the U11 pool no longer fills), ps (live rows + bands used=), kill <pid-from-log> (killed band), ps (killed row beside still-parked), quit"
+    echo "script=LF for console evidence client at 'U3WIRE' (irq4 armed is ring-held post-claim); prompt-gated: help, ls, cat hello.txt, run fetch, run ask, run bench, ask 'Once upon a time' (shell-side ASSIST leg), ps, write tmp:hello.tmp + cat (verbatim), write blk:ro.tmp (read-only), run missing + run registry (no-such-program — M-U-1a), cat nosuch.txt (not-found), run bye (exit — reaped band), run filereader (second requester — parks epochs-held), run hello (parks live — 2/4 bands held; the U11 pool no longer fills), ps (live rows + bands used=), kill <pid-from-log> (killed band), ps (killed row beside still-parked), then the e2e-userland-services sustained legs: run fetch x3 + run bench + run ask x3 + shell ask x2 (inference repeat), run echo x2 (argv readback), run bye x2 (+ argv code leg), run bulkread (epoch work, parks), run hello x3 storm to bands used=4/4 + pool-exhausted refusals x2, ps census, kills of 3 parked + 1 busy band (reap + respawn), vfs/tmpfs calls post-kill, run filereader respawn, status killed/no-such-pid + kill not-spawned/already-exited legs, 5-leg IPC burst, quit"
     echo "backend=QEMU-TCG ($qemu_bin, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)"
     echo "host=$(uname -a)"
     echo "cpu_model=$cpu_model"
@@ -417,6 +433,16 @@ CHAIN_A=(
     "console.elf"
     "'console' plumbed"
     "tmpfs.elf'..."
+    "[CONSOLE] provider thread started"
+    "[CONSOLE] rx thread started"
+)
+# CHAIN_HELD_A — the ring-held tail under n-U-2: init's tmpfs/shell
+# plumbing and the pm door arm print after the claim binds, landing
+# in UART_HELD instead of on the wire. Documented (pin-bound) but
+# unscanned; the door substitutes are ps's `  pid N live <svc>` rows,
+# every `run`'s spawned/wait verdicts (pm door + spawn path serving),
+# `bands used=` (pm LIST) and the live prompt itself.
+CHAIN_HELD_A=(
     "'tmpfs' plumbed"
     "shell.elf'..."
     "'shell' plumbed"
@@ -427,7 +453,7 @@ CHAIN_A=(
 # spec (table END after shell). Its `[bootcheck] up` print races the
 # pm-door arm, so it is a presence check of its own, not a CHAIN_A
 # ordering member.
-CHAIN_BC=(
+CHAIN_HELD_BC=(
     "[bootcheck] up"
 )
 CHAIN_R=(
@@ -475,6 +501,10 @@ CHAIN_C=(
     "[CONSOLE] CONSOLE_DDENV_CORROBORATED devices=0"
     "[CONSOLE] provider thread started"
     "[CONSOLE] rx thread started"
+)
+# CHAIN_HELD_C — the ring-held tail: provider ready, registration,
+# the evidence client's door ops, the serving marker.
+CHAIN_HELD_C=(
     "[CONSOLE] provider ready"
     "[CONSOLE] console registered"
     "[CONSOLE] hello ack ver=1"
@@ -485,19 +515,19 @@ CHAIN_C=(
     "[CONSOLE] serving door=97"
 )
 # CHAIN_P: the provider's UART bring-up leg.
-CHAIN_P=(
+CHAIN_HELD_P=(
     "[CONSOLE] uart ioport enabled"
     "[CONSOLE] uart init 8n1 115200 fifo ier=dr"
     "[CONSOLE] irq4 bound notif=102"
     "[CONSOLE] irq4 armed"
 )
 # CHAIN_X: the rx worker's IRQ leg on the injected LF.
-CHAIN_X=(
+CHAIN_HELD_X=(
     "[CONSOLE] irq4 fired"
     "[CONSOLE] rx byte=0x000000000000000a"
 )
 # CHAIN_T: the tmpfs domain's own program order.
-CHAIN_T=(
+CHAIN_HELD_T=(
     "[TMPFS] alive"
     "[TMPFS] TMPFS_DDENV_CORROBORATED devices=0"
     "[TMPFS] arena bytes="
@@ -508,7 +538,7 @@ CHAIN_T=(
 # the repeated verbs chain as their first dispatch (`cmd=run` = run
 # fetch, `cmd=ps`/`cmd=write`/`cmd=cat` = the U7 sequence's, `cmd=ask`
 # = the shell-side ASSIST leg, `cmd=kill` = the lifecycle leg).
-CHAIN_S=(
+CHAIN_HELD_S=(
     "[SHELL] SHELL_RDI_MATCH rdi="
     "[SHELL] SHELL_DDENV_CORROBORATED devices=0"
     "[SHELL] shell registered"
@@ -531,7 +561,7 @@ CHAIN_S=(
 # SYS_PROCESS_EXIT. The verbatim content is detail-scanned, not
 # chained: the D1 mount probe prints the same bytes at boot, so a
 # first-occurrence content marker can't order inside this chain.
-CHAIN_D1=(
+CHAIN_HELD_D1=(
     "[FETCH] alive"
     "[FETCH] domain-arm corroborated"
     "[FETCH] ns=vfs path=hello.txt bytes="
@@ -542,7 +572,7 @@ CHAIN_D1=(
 # HELLO|sid → PROMPT (the `prompt-lapsed` leg is optional evidence —
 # TCG can hold the generate past the reply deadline and still serve
 # it) → generated bytes → emitted marker → SYS_PROCESS_EXIT.
-CHAIN_D2=(
+CHAIN_HELD_D2=(
     "[ASK] alive"
     "[ASK] domain-arm corroborated"
     "[ASK] sid="
@@ -551,7 +581,7 @@ CHAIN_D2=(
 )
 # CHAIN_D3: user/bench — the spawned compute loop: corroborate →
 # iters marker → done → SYS_PROCESS_EXIT.
-CHAIN_D3=(
+CHAIN_HELD_D3=(
     "[BENCH] alive"
     "[BENCH] domain-arm corroborated"
     "[BENCH] iters=4096"
@@ -561,7 +591,7 @@ CHAIN_D3=(
 # CHAIN_Y: user/bye — the wedge program (SYS_PROCESS_EXIT): alive →
 # registry probe → exit. Its dead band is what the next RUN's lazy
 # sweep reaps.
-CHAIN_Y=(
+CHAIN_HELD_Y=(
     "[BYE] alive"
     "[BYE] registry blk="
     "[BYE] exit"
@@ -570,7 +600,7 @@ CHAIN_Y=(
 # corroborate → lookup both providers → bind BOTH epochs while the
 # shell holds its own → vfs read → (tmpfs exhaust legs) → park
 # epochs-held.
-CHAIN_F=(
+CHAIN_HELD_F=(
     "[FR] alive"
     "[FR] domain-arm corroborated"
     "[FR] lookup vfs="
@@ -581,7 +611,7 @@ CHAIN_F=(
 # CHAIN_H: user/hello — the claims-free spawned domain that PARKS
 # live instead of exiting (the lane's killable band): alive →
 # corroborate → registry probe → done → park.
-CHAIN_H=(
+CHAIN_HELD_H=(
     "[HELLO] alive"
     "[HELLO] domain-arm corroborated"
     "[HELLO] registry blk="
@@ -591,44 +621,93 @@ CHAIN_H=(
 # killed band → killed ACK → the killed-state proc row (`  pid N
 # kill hello` — 'kill' is the row's state word, served by the next
 # LIST pull).
-CHAIN_K=(
+CHAIN_HELD_K=(
     "[SHELL] cmd=kill"
     "[SPAWN] killed band"
     "killed pid="
     "kill hello"
 )
+# CHAIN_E2E_ECHO / CHAIN_E2E_BR: first-run bindings for the two
+# roster programs only the e2e-userland-services sustained legs
+# exercise (echo argv/envc readback; bulkread's vfs+tmpfs epoch work
+# that parks live).
+CHAIN_HELD_E2E_ECHO=(
+    "[ECHO] alive"
+    "[ECHO] argv[0]="
+    "[ECHO] envc="
+    "[ECHO] exit code="
+)
+CHAIN_HELD_E2E_BR=(
+    "[BR] alive"
+    "[BR] domain-arm corroborated"
+    "[BR] lookup vfs="
+    "[BR] bound vfs="
+    "[BR] parked"
+)
+# CHAIN_HELD_E2E_STORM: the deliberate pool exhaustion — marker,
+# first typed refusal, then the `bands used=4/4` census print (its
+# door-receipt twin lives in CHAIN_WIRE, which IS scanned).
+CHAIN_HELD_E2E_STORM=(
+    "E2E_STORM_BEGIN"
+    "pool-exhausted"
+    "bands used=4/4"
+)
+# CHAIN_WIRE — the scanned post-claim evidence set (n-U-2 door
+# receipts, in program order): the console's own wire writes, the
+# prompt, the run ACK/verdict family, the storm window, the lifecycle
+# refusal tails. First-occurrence literals only.
+CHAIN_WIRE=(
+    "U3WIRE"
+    "veridian> "
+    "spawned fetch pid="
+    "wait pid="
+    "spawned ask pid="
+    "spawned bench pid="
+    "bands used="
+    "spawned bye pid="
+    "spawned filereader pid="
+    "spawned hello pid="
+    "killed pid="
+    "E2E_STORM_BEGIN"
+    "pool-exhausted"
+    "bands used=4/4"
+    "not-spawned"
+    "no-such-pid"
+    "already-exited"
+)
+
 # Causality edges across the streams — including the run sequencing:
 # the three demos run in injected order, each reaping its band before
 # the next RUN's sweep (pool=4 never binds here — the U11 raise); the shell-side ask
 # scripts only after the spawned ask exited; the live hello band
 # exists (spawn ACK → done → park) before its kill lands.
 ORDER_PAIRS=(
-    "[CONSOLE] irq4 armed|[CONSOLE] irq4 fired"
-    "[CONSOLE] close ack|[SHELL] console hello ack ver=1"
-    "[SHELL] prompt up|[SHELL] cmd=help"
+    # Pre-claim causality edges (SYS_PRINT visible until the console's
+    # ioport grant binds the UART).
     "[D3] blk provider registered|[VFS] blk provider endpoint ok"
     "[D3] vfs registered|[ASSIST] WGT_OPEN name=model.gguf"
-    "[SPAWN] door thread armed|[SPAWN] registered as pm"
-    "[TMPFS] serving door=97|[SHELL] cmd=help"
-    "[SHELL] cmd=run|[FETCH] alive"
-    "[FETCH] exit|[ASK] alive"
-    "[ASK] exit|[BENCH] alive"
-    "[BENCH] exit|[SHELL] cmd=ps"
-    "[SPAWN] run bye -> band|[BYE] alive"
-    "[BYE] exit|[FR] alive"
-    "[SPAWN] run filereader -> band|[FR] alive"
-    "[FR] parking epochs-held|[HELLO] alive"
-    "[SPAWN] run hello -> band|[HELLO] alive"
-    "[HELLO] done|killed pid="
-    "killed pid=|[SHELL] cmd=quit"
-    "[SHELL] cmd=quit|[SHELL] parked"
+    # Post-claim door edges (n-U-2): every literal is a door-written
+    # receipt — the console's banner, prompts, command echoes, spawn
+    # ACKs, wait verdicts, census lines and typed refusals.
+    "U3WIRE|veridian> "
+    "veridian> run fetch|spawned fetch pid="
+    "spawned fetch pid=|wait pid="
+    "veridian> run ask|spawned ask pid="
+    "veridian> run bench|spawned bench pid="
+    "veridian> run bye|spawned bye pid="
+    "veridian> run filereader|spawned filereader pid="
+    "veridian> run hello|spawned hello pid="
+    "veridian> kill|killed pid="
+    "veridian> run echo e2e storm|spawned echo pid="
+    "veridian> run bulkread|spawned bulkread pid="
+    "E2E_STORM_BEGIN|pool-exhausted"
+    "pool-exhausted|bands used=4/4"
 )
 # Assistant-only edges — scanned only when the assistant member
 # stages (the `--no-assistant` profile earns the typed absence
 # instead; the markers below don't exist on that wire).
 ORDER_PAIRS_ASSIST=(
-    "[ASK] exit|[SHELL] cmd=ask"
-    "[SHELL] cmd=ask|[SHELL] ask done bytes="
+    "spawned ask pid=|veridian> ask "
 )
 
 scan_chain() {
@@ -691,9 +770,33 @@ wait_marker() {
     return 1
 }
 
-# cmd_count — completed `[SHELL] cmd=` dispatches (the gate signal).
+# cmd_count — completed commands = `veridian> ` prompt occurrences
+# minus the first (unsolicited) prompt. n-U-2: post-claim the shell's
+# `[SHELL] cmd=` SYS_PRINT markers ride the UART_HELD ring and never
+# reach the wire, so the door-written prompt is the dispatch gate.
 cmd_count() {
-    grep -acF '[SHELL] cmd=' "$1" 2>/dev/null || true
+    local n
+    n="$(grep -aoF 'veridian> ' "$1" | wc -l || echo 0)"
+    [[ "$n" -gt 0 ]] && echo $((n - 1)) || echo 0
+}
+
+# run_pid <log> <name> <occ> — the pid in the Nth `spawned <name>
+# pid=N state=live` ACK (the pm spawn-door's launch receipt).
+run_pid() {
+    grep -aoE "spawned $2 pid=[0-9]+" "$1" | sed -n "${3}p" | grep -oE '[0-9]+$' || true
+}
+
+# wait_count <log> <marker> <n> <deadline-epoch> — poll-gate on the
+# Nth occurrence of a marker (a stale first receipt can't stand in
+# for a repeat run).
+wait_count() {
+    local log="$1" marker="$2" n="$3" deadline="$4"
+    while [[ $(date +%s) -lt $deadline ]]; do
+        local c; c=$(grep -aoF "$marker" "$log" | wc -l || echo 0)
+        [[ "$c" -ge "$n" ]] && return 0
+        sleep 0.5
+    done
+    return 1
 }
 
 overall_status=0
@@ -713,16 +816,18 @@ for ((i = 1; i <= repeat_n; i++)); do
     # prompt — never wall-clock — so TCG jitter can't desync it.
     (
         deadline=$(( $(date +%s) + timeout_s - 20 ))
-        # 1) feed the console evidence client's READ poll the moment
-        #    the UART is armed; it then CLOSES the epoch.
-        if wait_marker "$iter_log" "[CONSOLE] irq4 armed" "$deadline"; then
+        # 1) the console domain's own wire write is the UART-live
+        #    proof; `irq4 armed` itself is ring-held post-claim.
+        if wait_marker "$iter_log" "U3WIRE" "$deadline"; then
             printf '\n' >&8
             log "[inject] fed LF to console evidence client (its READ poll closes the epoch fast)"
         fi
-        # 2) the shell owns the epoch once the first prompt is up;
-        #    `pm` must also be published before `run` can bind it.
-        wait_marker "$iter_log" "[SHELL] prompt up" "$deadline" || exit 0
-        wait_marker "$iter_log" "[SPAWN] registered as pm" "$deadline" || exit 0
+        # 2) the prompt is the shell's live surface; pm's door is
+        #    proven by the first `run` verdict — `[SHELL] prompt up`
+        #    and `[SPAWN] registered as pm` are ring-held post-claim.
+        wait_marker "$iter_log" "veridian> " "$deadline" || exit 0
+        # w: cumulative `wait pid=` verdicts (one per successful run).
+        w=0
         # 3) `help` — the userland's self-description (the U4 surface).
         printf 'help\n' >&8;  log "[inject] sent: help"
         while [[ $(cmd_count "$iter_log") -lt 1 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
@@ -738,7 +843,7 @@ for ((i = 1; i <= repeat_n; i++)); do
         #    the band is reaped before the next run.
         printf 'run fetch\n' >&8;  log "[inject] sent: run fetch"
         while [[ $(cmd_count "$iter_log") -lt 4 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
-        wait_marker "$iter_log" "[FETCH] exit" "$deadline" || exit 0
+        w=$((w+1)); wait_count "$iter_log" "wait pid=" "$w" "$deadline" || exit 0
         # 7) `run ask` — the spawned ASSIST client: one prompt, the
         #    generated bytes on the wire, clean exit. The assistant
         #    registers ONLY after its model stages (~1.2MB of words
@@ -750,11 +855,11 @@ for ((i = 1; i <= repeat_n; i++)); do
         fi
         printf 'run ask\n' >&8;  log "[inject] sent: run ask"
         while [[ $(cmd_count "$iter_log") -lt 5 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
-        wait_marker "$iter_log" "[ASK] exit" "$deadline" || exit 0
+        w=$((w+1)); wait_count "$iter_log" "wait pid=" "$w" "$deadline" || exit 0
         # 8) `run bench` — the spawned compute loop.
         printf 'run bench\n' >&8;  log "[inject] sent: run bench"
         while [[ $(cmd_count "$iter_log") -lt 6 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
-        wait_marker "$iter_log" "[BENCH] exit" "$deadline" || exit 0
+        w=$((w+1)); wait_count "$iter_log" "wait pid=" "$w" "$deadline" || exit 0
         # 9) `ask '<prompt>'` — the shell's own ASSIST client leg (the
         #    G5-deferred second client): one real prompt answered with
         #    real tokens off the staged model. The NEXT pull can
@@ -764,7 +869,7 @@ for ((i = 1; i <= repeat_n; i++)); do
         printf 'ask Once upon a time\n' >&8;  log "[inject] sent: ask Once upon a time (shell-side ASSIST leg — real tokens off the staged model)"
         while [[ $(cmd_count "$iter_log") -lt 7 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
         if [[ "$with_assistant" -eq 1 ]]; then
-            wait_marker "$iter_log" "[SHELL] ask done bytes=" "$deadline" || exit 0
+            : # the reply text + next prompt are the door receipt (done marker is ring-held)
         else
             wait_marker "$iter_log" "assistant not registered" "$deadline" || exit 0
         fi
@@ -796,7 +901,7 @@ for ((i = 1; i <= repeat_n; i++)); do
         #     next RUN's lazy sweep reaps it.
         printf 'run bye\n' >&8;  log "[inject] sent: run bye (exit — dead band for the sweep)"
         while [[ $(cmd_count "$iter_log") -lt 15 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
-        wait_marker "$iter_log" "[BYE] exit" "$deadline" || exit 0
+        w=$((w+1)); wait_count "$iter_log" "wait pid=" "$w" "$deadline" || exit 0
         # 14) `run filereader` — the U6 second-requester program: binds
         #     vfs+tmpfs epochs while the shell holds its own requester
         #     sessions, reads hello.txt, drives the tmpfs exhaust legs
@@ -805,14 +910,17 @@ for ((i = 1; i <= repeat_n; i++)); do
         #     so the arena exhaustion can't turn them into refusals.
         printf 'run filereader\n' >&8;  log "[inject] sent: run filereader (second requester — exhaust legs, parks epochs-held)"
         while [[ $(cmd_count "$iter_log") -lt 16 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
-        wait_marker "$iter_log" "[FR] parking epochs-held" "$deadline" || exit 0
+        w=$((w+1)); wait_count "$iter_log" "wait pid=" "$w" "$deadline" || exit 0
+        # e2e: remember FR's band — the busy-domain kill at cmd 44
+        # targets this pid (the vfs+tmpfs epoch holder).
+        fr_pid="$(run_pid "$iter_log" filereader 1)"
         # 15) `run hello` — the claims-free domain that parks LIVE (it
         #     never SYS_PROCESS_EXITs, which is what makes its band
         #     killable). Two of the 4 pool bands are now held live at
         #     once (the U11 raise — the pool is no longer full here).
         printf 'run hello\n' >&8;  log "[inject] sent: run hello (parks live — the killable band; 2/4 held)"
         while [[ $(cmd_count "$iter_log") -lt 17 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
-        wait_marker "$iter_log" "[HELLO] done" "$deadline" || exit 0
+        w=$((w+1)); wait_count "$iter_log" "wait pid=" "$w" "$deadline" || exit 0
         # 16) `ps` — the two live spawned rows + the spawn-bands footer
         #     at 2/4 occupancy beside init + the service bands.
         printf 'ps\n' >&8;  log "[inject] sent: ps (two live rows + bands used=2/4)"
@@ -821,7 +929,7 @@ for ((i = 1; i <= repeat_n; i++)); do
         #     the log's single-write ` pid=N state=live` ACK (U8's
         #     splice hardening); the last one is hello's. Never
         #     hardcoded.
-        live_pid="$(grep -aoE 'pid=[0-9]+' "$iter_log" | tail -n1 | grep -oE '[0-9]+' || true)"
+        live_pid="$(run_pid "$iter_log" hello 1)"
         printf 'kill %s\n' "${live_pid:-0}" >&8;  log "[inject] sent: kill ${live_pid:-0} (live hello band -> killed)"
         while [[ $(cmd_count "$iter_log") -lt 19 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
         wait_marker "$iter_log" "killed pid=" "$deadline" || exit 0
@@ -829,17 +937,187 @@ for ((i = 1; i <= repeat_n; i++)); do
         #     parked live row.
         printf 'ps\n' >&8;  log "[inject] sent: ps (killed row beside the still-parked band)"
         while [[ $(cmd_count "$iter_log") -lt 20 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
-        # 19) honest close — release the epoch, park (not shutdown).
-        printf 'quit\n' >&8;  log "[inject] sent: quit"
-        wait_marker "$iter_log" "[SHELL] parked" "$deadline" || true
+        # ══ e2e-userland-services sustained legs (cmds 21+) ══
+        # Real-usage push past the scripted smoke: every roster
+        # program re-run >=2x, ask twice in a row (inference
+        # repeatability), a spawn storm to the pool's typed refusal,
+        # dead-band sweep + respawn, a busy-domain kill then a call
+        # into the services it leased, lifecycle census legs, and a
+        # back-to-back IPC burst. Count-gated waits make each Nth
+        # receipt honest — a stale first marker can't stand in.
+
+        # 19) repeat legs — same requester re-spawns under load.
+        printf 'run fetch\n' >&8;  log "[inject] sent: run fetch (e2e #2 — IPC round-trip repeat)"
+        while [[ $(cmd_count "$iter_log") -lt 21 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        w=$((w+1)); wait_count "$iter_log" "wait pid=" "$w" "$deadline" || exit 0
+        printf 'run fetch\n' >&8;  log "[inject] sent: run fetch (e2e #3)"
+        while [[ $(cmd_count "$iter_log") -lt 22 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        w=$((w+1)); wait_count "$iter_log" "wait pid=" "$w" "$deadline" || exit 0
+        printf 'run bench\n' >&8;  log "[inject] sent: run bench (e2e #2)"
+        while [[ $(cmd_count "$iter_log") -lt 23 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        w=$((w+1)); wait_count "$iter_log" "wait pid=" "$w" "$deadline" || exit 0
+        # 20) inference repeatability — spawn-side ask twice more, then
+        #     two shell-side asks back to back (ask twice in a row).
+        printf 'run ask\n' >&8;  log "[inject] sent: run ask (e2e #2 — inference repeat)"
+        while [[ $(cmd_count "$iter_log") -lt 24 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        if [[ "$with_assistant" -eq 1 ]]; then w=$((w+1)); wait_count "$iter_log" "wait pid=" "$w" "$deadline" || exit 0; fi
+        printf 'run ask\n' >&8;  log "[inject] sent: run ask (e2e #3)"
+        while [[ $(cmd_count "$iter_log") -lt 25 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        if [[ "$with_assistant" -eq 1 ]]; then w=$((w+1)); wait_count "$iter_log" "wait pid=" "$w" "$deadline" || exit 0; fi
+        printf 'ask Once upon a time\n' >&8;  log "[inject] sent: ask (shell-side e2e #1 of two-in-a-row)"
+        while [[ $(cmd_count "$iter_log") -lt 26 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        : # shell ask #1 — prompt advance is the receipt
+        printf 'ask Once upon a time\n' >&8;  log "[inject] sent: ask (shell-side e2e #2 — twice in a row)"
+        while [[ $(cmd_count "$iter_log") -lt 27 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        : # shell ask #2 — prompt advance is the receipt
+        # 21) echo — the argv/envc readback program, argc=3 then argc=1.
+        printf 'run echo e2e storm\n' >&8;  log "[inject] sent: run echo e2e storm (argc=3 -> exit 3)"
+        while [[ $(cmd_count "$iter_log") -lt 28 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        w=$((w+1)); wait_count "$iter_log" "wait pid=" "$w" "$deadline" || exit 0
+        e1_pid="$(run_pid "$iter_log" echo 1)"
+        wait_marker "$iter_log" "wait pid=${e1_pid:-0} exited code=3" "$deadline" || exit 0
+        printf 'run echo\n' >&8;  log "[inject] sent: run echo (argc=1)"
+        while [[ $(cmd_count "$iter_log") -lt 29 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        w=$((w+1)); wait_count "$iter_log" "wait pid=" "$w" "$deadline" || exit 0
+        e2_pid="$(run_pid "$iter_log" echo 2)"
+        wait_marker "$iter_log" "wait pid=${e2_pid:-0} exited code=1" "$deadline" || exit 0
+        # 22) bye — second clean exit plus the argv exit-code leg.
+        printf 'run bye\n' >&8;  log "[inject] sent: run bye (e2e #2)"
+        while [[ $(cmd_count "$iter_log") -lt 30 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        w=$((w+1)); wait_count "$iter_log" "wait pid=" "$w" "$deadline" || exit 0
+        printf 'run bye 7\n' >&8;  log "[inject] sent: run bye 7 (argv exit code)"
+        while [[ $(cmd_count "$iter_log") -lt 31 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        w=$((w+1)); wait_count "$iter_log" "wait pid=" "$w" "$deadline" || exit 0
+        b7_pid="$(run_pid "$iter_log" bye 2)"
+        wait_marker "$iter_log" "wait pid=${b7_pid:-0} exited code=7" "$deadline" || exit 0
+        # 23) bulkread — vfs+tmpfs epoch work, then PARKS live: the
+        #     second parked band (3/4 with FR still held is wrong —
+        #     FR+BR = 2/4 at this point).
+        printf 'run bulkread\n' >&8;  log "[inject] sent: run bulkread (epoch work, parks live — band 2/4)"
+        while [[ $(cmd_count "$iter_log") -lt 32 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        w=$((w+1)); wait_count "$iter_log" "wait pid=" "$w" "$deadline" || exit 0
+        br_pid="$(run_pid "$iter_log" bulkread 1)"
+        # 24) the spawn storm — hello x2 fills the last bands, the
+        #     marker opens the refusal window, two runs refuse typed.
+        printf 'run hello\n' >&8;  log "[inject] sent: run hello (e2e #2 — band 3/4)"
+        while [[ $(cmd_count "$iter_log") -lt 33 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        w=$((w+1)); wait_count "$iter_log" "wait pid=" "$w" "$deadline" || exit 0
+        h2_pid="$(run_pid "$iter_log" hello 2)"
+        printf 'run hello\n' >&8;  log "[inject] sent: run hello (e2e #3 — band 4/4, pool full)"
+        while [[ $(cmd_count "$iter_log") -lt 34 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        w=$((w+1)); wait_count "$iter_log" "wait pid=" "$w" "$deadline" || exit 0
+        h3_pid="$(run_pid "$iter_log" hello 3)"
+        printf 'echo E2E_STORM_BEGIN\n' >&8;  log "[inject] sent: echo E2E_STORM_BEGIN"
+        while [[ $(cmd_count "$iter_log") -lt 35 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        wait_marker "$iter_log" "E2E_STORM_BEGIN" "$deadline" || exit 0
+        printf 'run fetch\n' >&8;  log "[inject] sent: run fetch (storm refusal #1 — pool full)"
+        while [[ $(cmd_count "$iter_log") -lt 36 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        wait_marker "$iter_log" "pool-exhausted" "$deadline" || exit 0
+        printf 'run fetch\n' >&8;  log "[inject] sent: run fetch (storm refusal #2)"
+        while [[ $(cmd_count "$iter_log") -lt 37 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        wait_count "$iter_log" "pool-exhausted" 2 "$deadline" || exit 0
+        # 25) ps — the 4/4 census + four live parked rows (leak check).
+        printf 'ps\n' >&8;  log "[inject] sent: ps (bands used=4/4 — the storm census)"
+        while [[ $(cmd_count "$iter_log") -lt 38 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        wait_marker "$iter_log" "bands used=4/4" "$deadline" || exit 0
+        # 26) kill the three newest parked bands — the sweep+reap path
+        #     must free them for reuse.
+        printf 'kill %s\n' "${h3_pid:-0}" >&8;  log "[inject] sent: kill ${h3_pid:-0} (parked hello band)"
+        while [[ $(cmd_count "$iter_log") -lt 39 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        wait_count "$iter_log" "killed pid=" 2 "$deadline" || exit 0
+        printf 'kill %s\n' "${h2_pid:-0}" >&8;  log "[inject] sent: kill ${h2_pid:-0} (parked hello band)"
+        while [[ $(cmd_count "$iter_log") -lt 40 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        wait_count "$iter_log" "killed pid=" 3 "$deadline" || exit 0
+        printf 'kill %s\n' "${br_pid:-0}" >&8;  log "[inject] sent: kill ${br_pid:-0} (parked bulkread band)"
+        while [[ $(cmd_count "$iter_log") -lt 41 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        wait_count "$iter_log" "killed pid=" 4 "$deadline" || exit 0
+        printf 'ps\n' >&8;  log "[inject] sent: ps (three kill rows beside still-parked FR)"
+        while [[ $(cmd_count "$iter_log") -lt 42 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        # 27) respawn on reaped bands — the pool recovers post-storm.
+        printf 'run fetch\n' >&8;  log "[inject] sent: run fetch (post-storm respawn onto a reaped band)"
+        while [[ $(cmd_count "$iter_log") -lt 43 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        w=$((w+1)); wait_count "$iter_log" "wait pid=" "$w" "$deadline" || exit 0
+        # 28) busy-domain kill: FR holds vfs+tmpfs leases mid-session —
+        #     kill it, then call into both services it leased.
+        printf 'kill %s\n' "${fr_pid:-0}" >&8;  log "[inject] sent: kill ${fr_pid:-0} (busy domain mid-lease — vfs/tmpfs epoch holder)"
+        while [[ $(cmd_count "$iter_log") -lt 44 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        wait_count "$iter_log" "killed pid=" 5 "$deadline" || exit 0
+        printf 'cat hello.txt\n' >&8;  log "[inject] sent: cat hello.txt (vfs serves after its leaseholder died)"
+        while [[ $(cmd_count "$iter_log") -lt 45 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        printf 'cat tmp:hello.tmp\n' >&8;  log "[inject] sent: cat tmp:hello.tmp (tmpfs serves post-kill)"
+        while [[ $(cmd_count "$iter_log") -lt 46 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        printf 'run fetch\n' >&8;  log "[inject] sent: run fetch (fresh requester binds vfs post-kill)"
+        while [[ $(cmd_count "$iter_log") -lt 47 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        w=$((w+1)); wait_count "$iter_log" "wait pid=" "$w" "$deadline" || exit 0
+        # 29) respawn a parked program onto the freed band (init-side
+        #     spawn still works after churn), then kill it again.
+        printf 'run hello\n' >&8;  log "[inject] sent: run hello (e2e #4 — respawn on reaped band)"
+        while [[ $(cmd_count "$iter_log") -lt 48 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        w=$((w+1)); wait_count "$iter_log" "wait pid=" "$w" "$deadline" || exit 0
+        h4_pid="$(run_pid "$iter_log" hello 4)"
+        printf 'kill %s\n' "${h4_pid:-0}" >&8;  log "[inject] sent: kill ${h4_pid:-0}"
+        while [[ $(cmd_count "$iter_log") -lt 49 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        wait_count "$iter_log" "killed pid=" 6 "$deadline" || exit 0
+        printf 'run filereader\n' >&8;  log "[inject] sent: run filereader (e2e #2 — re-lease vfs/tmpfs)"
+        while [[ $(cmd_count "$iter_log") -lt 50 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        w=$((w+1)); wait_count "$iter_log" "wait pid=" "$w" "$deadline" || exit 0
+        # 30) lifecycle census + dead-record legs: status on a killed
+        #     row serves it; a service pid refuses KILL authority;
+        #     999 misses typed; a second kill reads already-exited.
+        printf 'ps\n' >&8;  log "[inject] sent: ps (post-storm census — respawned FR parked)"
+        while [[ $(cmd_count "$iter_log") -lt 51 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        svc_pid="$(grep -aoE '  pid [0-9]+' "$iter_log" | head -n1 | grep -oE '[0-9]+' || true)"
+        printf 'status %s\n' "${h4_pid:-0}" >&8;  log "[inject] sent: status ${h4_pid:-0} (the killed record serves)"
+        while [[ $(cmd_count "$iter_log") -lt 52 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        printf 'kill %s\n' "${svc_pid:-0}" >&8;  log "[inject] sent: kill ${svc_pid:-0} (service pid -> not-spawned)"
+        while [[ $(cmd_count "$iter_log") -lt 53 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        wait_marker "$iter_log" "not-spawned" "$deadline" || exit 0
+        printf 'status 999\n' >&8;  log "[inject] sent: status 999 (no-such-pid)"
+        while [[ $(cmd_count "$iter_log") -lt 54 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        wait_marker "$iter_log" "no-such-pid" "$deadline" || exit 0
+        printf 'kill %s\n' "${h4_pid:-0}" >&8;  log "[inject] sent: kill ${h4_pid:-0} (dead row -> already-exited)"
+        while [[ $(cmd_count "$iter_log") -lt 55 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        wait_marker "$iter_log" "already-exited" "$deadline" || exit 0
+        # 31) IPC burst — five back-to-back round trips with no pause.
+        printf 'ls\n' >&8;  log "[inject] sent: ls (IPC burst 1/5)"
+        while [[ $(cmd_count "$iter_log") -lt 56 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        printf 'cat hello.txt\n' >&8;  log "[inject] sent: cat hello.txt (burst 2/5)"
+        while [[ $(cmd_count "$iter_log") -lt 57 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        printf 'ps\n' >&8;  log "[inject] sent: ps (burst 3/5)"
+        while [[ $(cmd_count "$iter_log") -lt 58 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        printf 'cat tmp:hello.tmp\n' >&8;  log "[inject] sent: cat tmp:hello.tmp (burst 4/5)"
+        while [[ $(cmd_count "$iter_log") -lt 59 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        printf 'ls\n' >&8;  log "[inject] sent: ls (burst 5/5)"
+        while [[ $(cmd_count "$iter_log") -lt 60 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        # 32) honest close — release the epoch, park (not shutdown).
+        printf 'quit\n' >&8;  log "[inject] sent: quit (post-storm park)"
+        wait_marker "$iter_log" "veridian> quit" "$deadline" || true
+        sleep 4
     ) &
     inject_pid=$!
 
     set +e
-    timeout --foreground "${timeout_s}s" "$qemu_bin" "${qemu_args[@]}" >>"$iter_log" 2>&1
+    "$qemu_bin" "${qemu_args[@]}" >>"$iter_log" 2>&1 &
+    qemu_pid=$!
+    end_s=$(( $(date +%s) + timeout_s ))
+    # A finished injector means `quit` echoed and the REPL parked —
+    # close the run on SIGTERM instead of idling to the timeout
+    # (a stuck injector still earns the designed deadline kill).
+    while [[ $(date +%s) -lt $end_s ]]; do
+        if ! kill -0 "$qemu_pid" 2>/dev/null; then break; fi
+        if ! kill -0 "$inject_pid" 2>/dev/null; then
+            sleep 3
+            kill -TERM "$qemu_pid" 2>/dev/null || true
+            break
+        fi
+        sleep 1
+    done
+    kill -TERM "$qemu_pid" 2>/dev/null || true
+    wait "$qemu_pid" 2>/dev/null
     status=$?
     set -e
 
+    kill "$inject_pid" 2>/dev/null || true
     wait "$inject_pid" 2>/dev/null || true
     wait "$cat_pid" 2>/dev/null || true
 
@@ -882,9 +1160,11 @@ for ((i = 1; i <= repeat_n; i++)); do
       END { if (pending != "") printf "%s\n", pending }
     ' "$iter_log" > "$scan_log"
 
-    a_ok=0; r_ok=0; b_ok=0; v_ok=0; g_ok=0; c_ok=0; p_ok=0; x_ok=0; t_ok=0; s_ok=0; d1_ok=0; d2_ok=0; d3_ok=0; h_ok=0; k_ok=0; y_ok=0; f_ok=0; o_ok=0; bc_ok=0
+    # n-U-2: only pre-claim SYS_PRINT chains and the door-receipt
+    # chain are scannable; the CHAIN_HELD_* arrays document what the
+    # claim diverts into UART_HELD (unscanned by design).
+    a_ok=0; r_ok=0; b_ok=0; v_ok=0; g_ok=0; c_ok=0; w_ok=0; o_ok=0
     scan_chain "A" "$i" "$scan_log" "${CHAIN_A[@]}" && a_ok=1 || true
-    scan_chain "BC" "$i" "$scan_log" "${CHAIN_BC[@]}" && bc_ok=1 || true
     scan_chain "R" "$i" "$scan_log" "${CHAIN_R[@]}" && r_ok=1 || true
     scan_chain "B" "$i" "$scan_log" "${CHAIN_B[@]}" && b_ok=1 || true
     scan_chain "V" "$i" "$scan_log" "${CHAIN_V[@]}" && v_ok=1 || true
@@ -894,21 +1174,7 @@ for ((i = 1; i <= repeat_n; i++)); do
         g_ok=1
     fi
     scan_chain "C" "$i" "$scan_log" "${CHAIN_C[@]}" && c_ok=1 || true
-    scan_chain "P" "$i" "$scan_log" "${CHAIN_P[@]}" && p_ok=1 || true
-    scan_chain "X" "$i" "$scan_log" "${CHAIN_X[@]}" && x_ok=1 || true
-    scan_chain "T" "$i" "$scan_log" "${CHAIN_T[@]}" && t_ok=1 || true
-    scan_chain "S" "$i" "$scan_log" "${CHAIN_S[@]}" && s_ok=1 || true
-    scan_chain "D1" "$i" "$scan_log" "${CHAIN_D1[@]}" && d1_ok=1 || true
-    if [[ "$with_assistant" -eq 1 ]]; then
-        scan_chain "D2" "$i" "$scan_log" "${CHAIN_D2[@]}" && d2_ok=1 || true
-    else
-        d2_ok=1
-    fi
-    scan_chain "D3" "$i" "$scan_log" "${CHAIN_D3[@]}" && d3_ok=1 || true
-    scan_chain "Y" "$i" "$scan_log" "${CHAIN_Y[@]}" && y_ok=1 || true
-    scan_chain "F" "$i" "$scan_log" "${CHAIN_F[@]}" && f_ok=1 || true
-    scan_chain "H" "$i" "$scan_log" "${CHAIN_H[@]}" && h_ok=1 || true
-    scan_chain "K" "$i" "$scan_log" "${CHAIN_K[@]}" && k_ok=1 || true
+    scan_chain "WIRE" "$i" "$scan_log" "${CHAIN_WIRE[@]}" && w_ok=1 || true
     o_ok=0
     for pair in "${ORDER_PAIRS[@]}"; do
         scan_order_pair "$i" "$scan_log" "$pair" || o_ok=1
@@ -924,7 +1190,7 @@ for ((i = 1; i <= repeat_n; i++)); do
     # NOTE: `reason=busy` is deliberately NOT a failure here (the
     # shell's epoch HELLOs retry on busy by contract); a lapsed
     # `[ASK] prompt-lapsed` leg is honest TCG evidence, not a failure.
-    for failpat in "FAIL" "PANIC" "panic" "unhandled" "MISMATCH" "VBLK_LEGACY_MODE" "VFS_LEGACY_MODE" "VBLK_RDI_MISMATCH" "VFS_RDI_MISMATCH" "VFS_DDENV_FAIL" "SHELL_RDI_MISMATCH" "SHELL_DDENV_FAIL" "FETCH_RDI_MISMATCH" "ASK_RDI_MISMATCH" "BENCH_RDI_MISMATCH" "not-a-domain-spawn" "spawn denied" "spawn deferred" "claim failed" "VBLK_DMA_DOMAIN_CREATE_FAILED" "VBLK_DDENV_FAIL" "reason=no-hello" "reason=no-session" "reason=malformed" "reason=fault" "reason=blk-lookup" "reason=blk-hello" "reason=mount" "reason=vfs-register" "WGT_REFUSED" "WGT_FAIL" "WGT_SKIP" "RDI_MISMATCH" "ddenv-not-claims-free" "reason=provider-absent" "reason=read-empty" "reason=assistant-absent" "reason=prompt-refused" "reason=pull-stale" "ioport-enable" "irq4-bind" "irq4-ack" "rx-wait" "console-register" "shell-register" "console-absent" "console-hello" "door NOT armed" "door dead" "serving unregistered" "pm: door absent" "pool-exhausted"; do
+    for failpat in "FAIL" "PANIC" "panic" "unhandled" "MISMATCH" "VBLK_LEGACY_MODE" "VFS_LEGACY_MODE" "VBLK_RDI_MISMATCH" "VFS_RDI_MISMATCH" "VFS_DDENV_FAIL" "SHELL_RDI_MISMATCH" "SHELL_DDENV_FAIL" "FETCH_RDI_MISMATCH" "ASK_RDI_MISMATCH" "BENCH_RDI_MISMATCH" "not-a-domain-spawn" "spawn denied" "spawn deferred" "claim failed" "VBLK_DMA_DOMAIN_CREATE_FAILED" "VBLK_DDENV_FAIL" "reason=no-hello" "reason=no-session" "reason=malformed" "reason=fault" "reason=blk-lookup" "reason=blk-hello" "reason=mount" "reason=vfs-register" "WGT_REFUSED" "WGT_FAIL" "WGT_SKIP" "RDI_MISMATCH" "ddenv-not-claims-free" "reason=provider-absent" "reason=read-empty" "reason=assistant-absent" "reason=prompt-refused" "reason=pull-stale" "ioport-enable" "irq4-bind" "irq4-ack" "rx-wait" "console-register" "shell-register" "console-absent" "console-hello" "door NOT armed" "door dead" "serving unregistered" "pm: door absent"; do
         # The log goes binary once real file/model bytes hit the wire
         # (grep -a), and a hit is only a failure when it is neither an
         # orphan self-heal reply (op=ffffffffffffffff) nor a domain's
@@ -952,8 +1218,19 @@ for ((i = 1; i <= repeat_n; i++)); do
         fi
     done
 
+    # e2e-userland-services: `pool-exhausted` is a typed refusal the
+    # storm leg mints ON PURPOSE — honest evidence only inside the
+    # E2E_STORM_BEGIN window. A PRE-storm hit is a band leak -> fail.
+    storm_ln="$(grep -anF 'E2E_STORM_BEGIN' "$iter_log" | head -n1 | cut -d: -f1 || true)"
+    storm_ln="${storm_ln:-999999999}"
+    pre_hit="$(grep -anF 'pool-exhausted' "$iter_log" | awk -F: -v s="$storm_ln" '$1<s{print;exit}' || true)"
+    if [[ -n "$pre_hit" ]]; then
+        echo "iter${i}_fail_pattern=pool-exhausted(pre-storm):$pre_hit" >> "$cmd_side"
+        [[ "$overall_status" -eq 0 ]] && overall_status=1
+    fi
+
     # Corroboration detail: the wire bytes the script produced.
-    for detail in "[SHELL] write name=tmp:hello.tmp bytes=8" "read-only" "tag=read-only" "[SHELL] ls ns=vfs" "[SHELL] ls ns=tmpfs" "VERIDIAN-D1-FILE-CONTENT-0 hello from virtio-blk" "[FETCH] ns=vfs path=hello.txt bytes=56" "[ASK] sid=" "[ASK] emitted=" "[BENCH] iters=4096" "[SPAWN] run fetch -> band" "[SPAWN] run ask -> band" "[SPAWN] run bench -> band" "[SPAWN] run bye -> band" "[SPAWN] run filereader -> band" "[SPAWN] run hello -> band" "[BYE] exit" "[FR] bound vfs=" "[FR] parking epochs-held" "[SHELL] ask sid=" "[SHELL] ask done bytes=" "state=live" "killed pid=" "kill hello" "bands used=" "no-such-program" "not-found" "processes (pm door LIST):" "console epoch released" "platform claim minted" "irq4 fired" "rx drained n="; do
+    for detail in "[SHELL] write name=tmp:hello.tmp bytes=8" "read-only" "tag=read-only" "[SHELL] ls ns=vfs" "[SHELL] ls ns=tmpfs" "VERIDIAN-D1-FILE-CONTENT-0 hello from virtio-blk" "[FETCH] ns=vfs path=hello.txt bytes=56" "[ASK] sid=" "[ASK] emitted=" "[BENCH] iters=4096" "[SPAWN] run fetch -> band" "[SPAWN] run ask -> band" "[SPAWN] run bench -> band" "[SPAWN] run bye -> band" "[SPAWN] run filereader -> band" "[SPAWN] run hello -> band" "[BYE] exit" "[FR] bound vfs=" "[FR] parking epochs-held" "[SHELL] ask sid=" "[SHELL] ask done bytes=" "state=live" "killed pid=" "kill hello" "bands used=" "no-such-program" "not-found" "processes (pm door LIST):" "console epoch released" "platform claim minted" "irq4 fired" "rx drained n=" "E2E_STORM_BEGIN" "pool-exhausted" "bands used=4/4" "[ECHO] argv[0]=" "[ECHO] envc=" "[ECHO] exit code=" "[BR] lookup vfs=" "[BR] bound vfs=" "[BR] parked" "[SPAWN] run echo -> band" "[SPAWN] run bulkread -> band" "[SPAWN] reaped band" "[SPAWN] killed band" "[BYE] exit code=7" "not-spawned" "no-such-pid" "already-exited" "kill bulkread" "kill filereader" "U3WIRE" "veridian> " "spawned fetch pid=" "spawned ask pid=" "spawned bench pid=" "spawned bye pid=" "spawned filereader pid=" "spawned hello pid=" "spawned echo pid=" "spawned bulkread pid=" "wait pid=" "exited code=7" "exited code=3" "exited code=1" " running" "live bootcheck" "live shell" "live tmpfs" "live pm"; do
         line="$(grep -anF "$detail" "$scan_log" | head -n1 || true)"
         if [[ -n "$line" ]]; then
             echo "iter${i}_detail_found=$detail" >> "$cmd_side"
@@ -984,6 +1261,25 @@ for ((i = 1; i <= repeat_n; i++)); do
     echo "iter${i}_ls_tmpfs_count=$(grep -acF '[SHELL] ls ns=tmpfs' "$scan_log" || true)" >> "$cmd_side"
     echo "iter${i}_shell_cmd_count=$(grep -acF '[SHELL] cmd=' "$scan_log" || true)" >> "$cmd_side"
     echo "iter${i}_prompt_count=$(grep -acF 'veridian> ' "$scan_log" || true)" >> "$cmd_side"
+    # e2e-userland-services sustained-leg receipts.
+    echo "iter${i}_echo_exit_count=$(grep -acF '[ECHO] exit code=' "$scan_log" || true)" >> "$cmd_side"
+    echo "iter${i}_br_parked_count=$(grep -acF '[BR] parked' "$scan_log" || true)" >> "$cmd_side"
+    echo "iter${i}_reaped_band_count=$(grep -acF '[SPAWN] reaped band' "$scan_log" || true)" >> "$cmd_side"
+    echo "iter${i}_killed_band_count=$(grep -acF '[SPAWN] killed band' "$scan_log" || true)" >> "$cmd_side"
+    echo "iter${i}_not_spawned_count=$(grep -acF 'not-spawned' "$scan_log" || true)" >> "$cmd_side"
+    echo "iter${i}_no_such_pid_count=$(grep -acF 'no-such-pid' "$scan_log" || true)" >> "$cmd_side"
+    echo "iter${i}_already_exited_count=$(grep -acF 'already-exited' "$scan_log" || true)" >> "$cmd_side"
+    echo "iter${i}_storm_begin_count=$(grep -acF 'E2E_STORM_BEGIN' "$scan_log" || true)" >> "$cmd_side"
+    echo "iter${i}_pool_exhausted_count=$(grep -acF 'pool-exhausted' "$scan_log" || true)" >> "$cmd_side"
+    echo "iter${i}_status_cmd_count=$(grep -acF 'cmd=status' "$scan_log" || true)" >> "$cmd_side"
+    echo "iter${i}_fr_alive_count=$(grep -acF '[FR] alive' "$scan_log" || true)" >> "$cmd_side"
+    echo "iter${i}_wire_spawned_count=$(grep -acF 'state=live' "$scan_log" || true)" >> "$cmd_side"
+    echo "iter${i}_wire_wait_count=$(grep -acF 'wait pid=' "$scan_log" || true)" >> "$cmd_side"
+    echo "iter${i}_wire_running_count=$(grep -acF ' running' "$scan_log" || true)" >> "$cmd_side"
+    echo "iter${i}_wire_exited_count=$(grep -acF 'exited code=' "$scan_log" || true)" >> "$cmd_side"
+    echo "iter${i}_wire_ask_echo_count=$(grep -acF 'veridian> ask ' "$scan_log" || true)" >> "$cmd_side"
+    echo "iter${i}_wire_quit_echo_count=$(grep -acF 'veridian> quit' "$scan_log" || true)" >> "$cmd_side"
+    echo "iter${i}_gp_debug_count=$(grep -acF 'GP DEBUG' "$scan_log" || true)" >> "$cmd_side"
     echo "iter${i}_rx_byte_count=$(grep -acF '[CONSOLE] rx byte=' "$scan_log" || true)" >> "$cmd_side"
     echo "iter${i}_busy_err_count=$(grep -acF 'reason=busy' "$scan_log" || true)" >> "$cmd_side"
     echo "iter${i}_prompt_lapsed_count=$(grep -acF 'prompt-lapsed' "$scan_log" || true)" >> "$cmd_side"
@@ -997,7 +1293,7 @@ for ((i = 1; i <= repeat_n; i++)); do
         else
             echo "iter${i}_timeout_status=not_timed_out"
         fi
-        if [[ "$a_ok" -eq 1 && "$r_ok" -eq 1 && "$b_ok" -eq 1 && "$v_ok" -eq 1 && "$g_ok" -eq 1 && "$c_ok" -eq 1 && "$p_ok" -eq 1 && "$x_ok" -eq 1 && "$t_ok" -eq 1 && "$s_ok" -eq 1 && "$d1_ok" -eq 1 && "$d2_ok" -eq 1 && "$d3_ok" -eq 1 && "$y_ok" -eq 1 && "$f_ok" -eq 1 && "$h_ok" -eq 1 && "$k_ok" -eq 1 && "$bc_ok" -eq 1 && "$o_ok" -eq 0 ]]; then
+        if [[ "$a_ok" -eq 1 && "$r_ok" -eq 1 && "$b_ok" -eq 1 && "$v_ok" -eq 1 && "$g_ok" -eq 1 && "$c_ok" -eq 1 && "$w_ok" -eq 1 && "$o_ok" -eq 0 ]]; then
             echo "iter${i}_marker_chains=all_present_in_order"
         else
             echo "iter${i}_marker_chains=BROKEN"
@@ -1006,8 +1302,10 @@ for ((i = 1; i <= repeat_n; i++)); do
         echo "iter${i}_log_sha256=$(sha256sum "$iter_log" | awk '{print $1}')"
     } >> "$cmd_side"
 
-    log "[QEMU] iteration $i exit=$status chains=$([[ $a_ok -eq 1 ]] && echo -n A || echo -n 'A!')$([[ $r_ok -eq 1 ]] && echo -n R || echo -n 'R!')$([[ $b_ok -eq 1 ]] && echo -n B || echo -n 'B!')$([[ $v_ok -eq 1 ]] && echo -n V || echo -n 'V!')$([[ $g_ok -eq 1 ]] && echo -n G || echo -n 'G!')$([[ $c_ok -eq 1 ]] && echo -n C || echo -n 'C!')$([[ $p_ok -eq 1 ]] && echo -n P || echo -n 'P!')$([[ $x_ok -eq 1 ]] && echo -n X || echo -n 'X!')$([[ $t_ok -eq 1 ]] && echo -n T || echo -n 'T!')$([[ $s_ok -eq 1 ]] && echo -n S || echo -n 'S!')$([[ $d1_ok -eq 1 ]] && echo -n D1 || echo -n 'D1!')$([[ $d2_ok -eq 1 ]] && echo -n D2 || echo -n 'D2!')$([[ $d3_ok -eq 1 ]] && echo -n D3 || echo -n 'D3!')$([[ $y_ok -eq 1 ]] && echo -n Y || echo -n 'Y!')$([[ $f_ok -eq 1 ]] && echo -n F || echo -n 'F!')$([[ $h_ok -eq 1 ]] && echo -n H || echo -n 'H!')$([[ $k_ok -eq 1 ]] && echo -n K || echo -n 'K!')$([[ $bc_ok -eq 1 ]] && echo -n BC || echo -n 'BC!')$([[ $o_ok -eq 0 ]] && echo -n O || echo -n 'O!') log_sha256=$(sha256sum "$iter_log" | awk '{print $1}')"
-    if [[ "$status" -ne 0 && "$status" -ne 124 && "$overall_status" -eq 0 ]]; then
+    log "[QEMU] iteration $i exit=$status chains=$([[ $a_ok -eq 1 ]] && echo -n A || echo -n 'A!')$([[ $r_ok -eq 1 ]] && echo -n R || echo -n 'R!')$([[ $b_ok -eq 1 ]] && echo -n B || echo -n 'B!')$([[ $v_ok -eq 1 ]] && echo -n V || echo -n 'V!')$([[ $g_ok -eq 1 ]] && echo -n G || echo -n 'G!')$([[ $c_ok -eq 1 ]] && echo -n C || echo -n 'C!')$([[ $w_ok -eq 1 ]] && echo -n WIRE || echo -n 'WIRE!')$([[ $o_ok -eq 0 ]] && echo -n O || echo -n 'O!') log_sha256=$(sha256sum "$iter_log" | awk '{print $1}')"
+    # 143 = SIGTERM post-quit close (the injector finished its script);
+    # 124 = injector stuck on a missing marker and the deadline hit.
+    if [[ "$status" -ne 0 && "$status" -ne 124 && "$status" -ne 143 && "$overall_status" -eq 0 ]]; then
         overall_status="$status"
     fi
 done

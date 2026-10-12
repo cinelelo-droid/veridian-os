@@ -110,6 +110,17 @@ pub fn sched_now_us() -> u64 {
 /// retry is the skew IPC-FASE5 exists to kill).
 #[inline(always)]
 pub fn ipc_deadline_after(budget_us: u64) -> u64 {
+    // F-E2E-SVC-1: a zero budget is the ABI's unarmed sentinel —
+    // `0 = forever` means "no deadline", not "now + 0". Converting
+    // it to `sched_now_us()` stamps an instant that has already
+    // lapsed by the time the kernel arms the wait, so every
+    // zero-budget call/recv (door polls, NEXT pulls) was born dead:
+    // the request still delivered but the reply was discarded on a
+    // target that had already timed out, wedging the vfs mount and
+    // every service that drained providers through unarmed pulls.
+    if budget_us == 0 {
+        return 0;
+    }
     sched_now_us().saturating_add(budget_us)
 }
 

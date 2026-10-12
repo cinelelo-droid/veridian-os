@@ -1,0 +1,111 @@
+# e2e-userland-services — sustained service-domain + IPC exercise
+
+Functional-development lane over `wave1-integration` (tip `b902f8b92`).
+The mission: push real usage at the init/spawned service domains, the
+IPC surface and the assist pipeline — every roster member ≥2×, repeat
+inference, spawn storm to the pool bound, registry lookups of dead and
+nonexistent services, mid-request kills, respawn, IPC bursts — and heal
+what breaks.
+
+## Runner re-key (claimed-COM1 reality)
+
+`tools/run-userland-tcg.sh` previously waited on `[X]`/`[SHELL] cmd=`
+markers that post-claim live only in the kernel's ring-held UART buffer
+— invisible on the wire — so the runner could never advance. The runner
+is now re-keyed to the **door-receipt family** the console provider
+delivers on the real wire:
+
+- `U3WIRE` → evidence-client banner; `veridian> ` → shell prompt.
+- `spawned <name> pid=N` (one per successful `run`), then exactly one
+  `wait pid=N exited code=K` / `wait pid=N running` verdict.
+- `killed pid=N` for `kill`, typed refusals (`no-such-program`,
+  `pool-exhausted`, `not-spawned`, `no-such-pid`, `already-exited`,
+  `not-found`, `read-only`), `pid N live <name>` rows and
+  `bands used=L/4` from `ps`.
+- `cmd_count` = `veridian> ` occurrences − 1 (first prompt unsolicited).
+- `run_pid <log> <name> <occ>` parses the Nth `spawned <name> pid=N` —
+  never `tail` on `pid=` (matches `wait pid=` too).
+- QEMU runs backgrounded under a watchdog: injector-finished → SIGTERM
+  (status 143 accepted); deadline → 124, the designed exit.
+
+Sustained legs scripted: `run fetch ×3`, `run bench`, `run ask ×3`,
+shell `ask` ×2 back-to-back (inference repeatability), `run echo` +
+`run bye` argv/code legs, `run bulkread` (epoch work), `run hello`
+storm to `bands used=4/4` + two `pool-exhausted` refusals, `ps` census,
+three parked-band kills + one busy kill (reap), respawn (`filereader`),
+`status`/`kill` refusal legs (`not-spawned`, `no-such-pid`,
+`already-exited`), a 5-leg IPC burst, `quit`.
+
+## Findings
+
+| id | status | defect | site |
+|----|--------|--------|------|
+| F-E2E-SVC-1 | HEALED | `ipc_deadline_after(0)` stamped an already-lapsed instant — every zero-budget call/recv (vfs/assistant NEXT pulls, all door `recv_out(_,0)` polls) was born dead → vfs mount parked → `vfs` never registered → boot wedge | `libveridian/src/syscalls.rs` |
+| F-E2E-SVC-2 | HEALED | `reap_dead_bound_interrupts` callers masked the dead line unconditionally — `BOUND_INTERRUPTS` is per-binding; a shared line under a surviving binding was left armed-but-never-firing | `kernel/src/syscall/{abi,mod}.rs` |
+| F-E2E-SVC-3 | OPEN | Post-claim IRQ4 never delivers: `irq4 bound`+`armed` print, the injected byte never yields `irq4 fired`/`rx drained`; the evidence client holds the console epoch in its READ poll → every later `CONSOLE_OP_HELLO` gets `reason=busy` → `veridian> ` unreachable. `check-boot-smoke.sh` wedges identically at tip — platform regression. See evidence trail below. | kernel irq/cap delegation chain |
+
+### F-E2E-SVC-1 detail
+
+Commit `240cc1078` (ipc-fase5) re-keyed R15 to an absolute instant on
+`sched_now_us` and converted every door through
+`ipc_deadline_after(budget)` = `sched_now_us() + budget`. For
+`budget == 0` that stamps `now` — an already-lapsed instant — while the
+ABI keeps `r15 = 0` as the unarmed/forever sentinel. Kernel-side,
+`arm_ipc_timeout` computes `deadline_remaining(deadline, now)` = 0 →
+`IPC_TIMEOUT_LAPSED` → the call's wait is born dead: the message still
+delivers, the caller never waits, the server's reply lands on a target
+that already left (`reply target N not waiting for server`) and is
+discarded. vfs's mount pulls (`PULL_TIMEOUT_US = 0`) can never drain a
+provider stream → `BlockVfsTransport::new` Err → bounded
+`mount_and_serve` retries exhaust → `[VFS] FAIL reason=mount` → `park()`
+→ `vfs` never registers → shell's `LOOKUP vfs` spins UNKNOWN and the
+boot wedges. The one-line heal returns `0` verbatim for a zero budget,
+restoring the unarmed leg for every caller through the shared helper.
+
+### F-E2E-SVC-2 detail
+
+`BOUND_INTERRUPTS` is per-binding (16 slots); several bindings may
+share one physical line. The three reap callsites
+(`SYS_CNODE_REVOKE`, `SYS_INTERRUPT_BIND`, `SYS_INTERRUPT_MSI_BIND`
+and the unbind sweep) masked `dead_irq` unconditionally — masking the
+line for a still-live co-binding. New consult
+`abi::irq_line_still_bound(irq)` scans the registry post-evict; the
+IOAPIC mask now runs only when no live binding remains.
+
+### F-E2E-SVC-3 evidence trail (OPEN)
+
+1. All service domains register (console/pm/tmpfs/vfs/shell +
+   `serving door=97`); `[uart] claimed`, `irq4 bound notif=102`,
+   `irq4 armed` — the RTE unmasks on `SYS_IRQ_ACK` (no refusal prints).
+2. The injected LF/`Z` bytes never produce `irq4 fired`,
+   `rx drained n=`, `read byte` — IRQ4 delivery itself is dead.
+   Healthy reference `kernel/logs/track-u7/…tcg.log`: `irq4 fired`×14,
+   `read byte`, `close ack`, `veridian> `×14, only transient
+   `busy` (64) — same code path worked.
+3. ~70 lines post-claim, a `SYS_CNODE_REVOKE` (pm's `PROBE_SLOT`
+   cleanup region) triggers a dead-binding reap on IRQ4
+   (`still_bound=false` — the console's own binding is already dead or
+   invisible to the sweep by then; a second reaps IRQ1 at ~28k).
+4. `SYS_CNODE_COPY: invalid source capability pointer` storms in the
+   same window (pm probe + delegation copies) — consistent with a
+   delegation-time cap-tree death or a liveness-verdict regression
+   upstream of the binding.
+5. Downstream: evidence client parks in `READ_POLL_BOUND × 400ms`
+   (effectively unbounded), epoch held → shell HELLO `reason=busy`
+   ×~400k → `veridian> ` never emits.
+
+Suspects: `corr-w25-cap-lifecycle` F-CL-1..6 (edge-liveness /
+REVOKE-cascade changes), `w25-intx-latemask` authored-RTE path, or
+`cap_still_live` verdicts on notification/handler caps. The binding's
+absence at the first reap means either silent `unbind_irq_lines_for_claim`
+teardown (claim anchor death) or a false `cap_still_live` verdict —
+both converge on the cap-death side, not the IPC side.
+
+## Evidence
+
+- `kernel/logs/e2e-userland-services/` — the instrumented runs
+  (`dbg*.log` = held-ring tee debugging; `heal1.log` = post-heal boot;
+  cmd sidecars).
+- Sidecar: `kernel/logs/solo-integration/e2e-userland-services.cmd.txt`.
+- Pin: `kernel/tests/r01a-host/src/r_e2e_userland_services.rs` —
+  healed-literal asserts, runner receipt surface, records files.

@@ -1573,6 +1573,27 @@ pub fn reap_dead_bound_interrupts() -> heapless::Vec<u16, 16> {
     evicted
 }
 
+/// F-E2E-SVC-2: true while any registry entry still binds `irq`.
+/// `BOUND_INTERRUPTS` is per-binding, not per-line — a reap that
+/// evicts a dead binding on a line another live binding still
+/// subscribes must NOT mask it: the physical line is shared, and an
+/// unconditional mask leaves the survivor armed-but-never-firing
+/// (observed: IRQ4 masked post-console-arm → UART RX dead → evidence
+/// client's READ poll held the console epoch → every later HELLO got
+/// `reason=busy` → the shell never reached its prompt).
+pub fn irq_line_still_bound(irq: u16) -> bool {
+    let mut found = false;
+    let mut scan = || {
+        let registry = BOUND_INTERRUPTS.lock();
+        found = registry.iter().flatten().any(|b| b.irq == irq);
+    };
+    #[cfg(target_os = "none")]
+    crate::arch::x86_64::interrupts::without_interrupts(&mut scan);
+    #[cfg(not(target_os = "none"))]
+    scan();
+    found
+}
+
 /// A-36-2 (DQ-36-5(a)): the caller-visible re-arm for an MSI binding.
 /// Edge semantics — `SYS_IRQ_ACK` on a minted MSI cap re-arms the
 /// binding slot; there is no line to unmask because the reserved band
