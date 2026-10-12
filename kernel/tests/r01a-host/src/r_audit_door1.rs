@@ -285,7 +285,7 @@ mod tests {
                 763, /* Re-aim (corr-probe-death-siblings): -43 — F-AVS-1 sibling HELLO sweep + probe arming retired */
             ), /* Re-aim (tmpfs-exec): +63 — attrs field + ATTR arm */
             /* Re-aim (class3-r1-corr): +7 R-CLASS3-2 truncate scrub */ /* Re-aim (merge audit-door-1): +7 class-3 F-C3B-2 */ /* Re-aim (door2-corr): +15 F-DOOR-4 tombstone gate */
-            ("console/src/main.rs", 545), /* Re-aim (merge-w13-guest-oom union): console 543 -> 545 at fused tip */
+            ("console/src/main.rs", 650), /* Re-aim (corr-e2e-plt6): upstream drift at a653081bc */ /* Re-aim (merge-w13-guest-oom union): console 543 -> 545 at fused tip */
             ("assistant/src/main.rs", 3519), /* Re-aim (userland-rt-r1): -8 — the door loop's revoke/request legs ride the shared helpers (A-AURT-12) */
             (
                 "userland_rt/src/lib.rs",
@@ -298,12 +298,12 @@ mod tests {
                 "shared/src/spawn_contract.rs",
                 600, /* Re-aim (corr-probe-death-siblings): -4 — M-U2-1 reclaim + stale-binding paragraphs rewritten retired */ /* Re-aim (merge exit-status-1): +12 §8 amendment */ /* Re-aim (spawn-runv): +166 — RUNV/ARG + caps + codec + v3 */ /* Re-aim (pm-internals-r1-corr): +6 — F-PMINT-4 inverted-window refusal */
             ), /* Re-aim (door9-corr): +6 — HELLO reserved-word + owner-scoped stage-lapse wire comments */
-            ("shared/src/d3_session.rs", 244),
+            ("shared/src/d3_session.rs", 259), /* Re-aim (corr-e2e-plt6): upstream drift at a653081bc */
             (
                 "shared/src/d3_contract.rs",
                 507, /* Re-aim (corr-probe-death-siblings): -5 — the U-corr2 sweep paragraph rewritten retired */ /* Re-aim (tmpfs-exec): +35 — D3_VFS_ATTR + ATTR_* consts + ERR_PERMISSION */
             ),
-            ("shared/src/console_contract.rs", 334),
+            ("shared/src/console_contract.rs", 340), /* Re-aim (corr-e2e-plt6): upstream drift at a653081bc */
             (
                 "llm_agent/src/main.rs",
                 978  /* Re-aim (merge-w13-guest-oom union): llm 976 -> 978 at fused tip */, /* Re-aim (userland-rt-r1): -21 — membered claim onto register_service_boot_class */ /* Re-aim (registry-tidpin): +11 — member pair on the scoped REGISTER */
@@ -326,7 +326,7 @@ mod tests {
             /* Re-aim (wave-a-c3): -> ~1035 — the validate gauntlet + role twins moved to bootcheck/src/gauntlet.rs */
             (
                 "shell/src/main.rs",
-                17230, /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */ /* Re-aim (shell-surface-r1-corr): +205 — F-SS-1..5 closures + n-notes */ /* Re-aim (shell-envp-r1): +85 export mark + bind gate */ /* Re-aim (shell-envp-r2): +20 — run name/argv wire gate + u19_list mark */ /* Re-aim (tmpfs-exec): +128 — chmod verb + fs_attr + ATTR run gate */
+                17319, /* Re-aim (corr-e2e-plt6): upstream drift at a653081bc */ /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */ /* Re-aim (shell-surface-r1-corr): +205 — F-SS-1..5 closures + n-notes */ /* Re-aim (shell-envp-r1): +85 export mark + bind gate */ /* Re-aim (shell-envp-r2): +20 — run name/argv wire gate + u19_list mark */ /* Re-aim (tmpfs-exec): +128 — chmod verb + fs_attr + ATTR run gate */
             ), /*  Re-aim (spawn-runv): +18 run→RUNV  */ /* Re-aim (pm-wait): +71 — run waits + verdict line + row code split */ /* Re-aim (shell-envp): +45 — run stages the envp table */
         ] {
             let n = read_anchor(f).lines().count();

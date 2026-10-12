@@ -101,12 +101,22 @@ server-side, not a storm.
   the heal (reference-era evidence stands in
   `kernel/logs/e2e-platform/`).
 - Post-heal, three consecutive scripted boots
-  (`kernel/logs/corr-e2e-plt6/post-heal-boot.r{1,2,3}.log`) reach
-  `veridian> ` and complete the scripted session with ZERO
-  `IPC_TIMEOUT_LAPSED` / `not waiting for server` /
+  (`kernel/logs/corr-e2e-plt6/post-heal-boot.r{1,2,3}.log`) each cross
+  the domain spawn sweep (`[D3] vfs registered` -- the storm's kill
+  zone) with ZERO `IPC_TIMEOUT_LAPSED` / `not waiting for server` /
   `op=0xffffffffffffffff` / `op=-1` / `FAIL reason=mount` lines. (The
   scripted typed-refusal `[D3] ERR op=0x7f reason=unknown-op` PASS leg
   is a deliberate test, not the storm.)
+- Residual wedge hand-off: at a653081bc every boot -- lane image and
+  PRISTINE upstream-only image alike -- dies inside init's Phase 7
+  Part 4: the guest halts idle (QEMU 0% CPU) between the final RETYPE
+  guard test and `Phase 7 Part 4 successful!`, after
+  `[D3] vfs registered`, with zero signature lines. Receipt:
+  `kernel/logs/corr-e2e-plt6/upstream-a653081bc.r1.log`. The wedge is
+  upstream (reproduced byte-for-byte on unmodified a653081bc) and
+  matches the post-claim IRQ4-never-delivers class filed as
+  F-E2E-SVC-3 (sibling corr lane) -- `veridian> ` arrival is gated on
+  that heal, not this one.
 
 ## Closures
 

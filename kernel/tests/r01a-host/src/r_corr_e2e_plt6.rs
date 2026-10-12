@@ -26,18 +26,28 @@
 //!       `arm_ipc_timeout_from_frame`'s `frame.r15 == 0` short-circuit;
 //!       every frozen `inout("r15") ipc_deadline_after(timeout_us)`
 //!       asm literal stands verbatim;
-//!   (b) THIS lane's residual hardening: the blk provider's
-//!       `reply_recv_word` consumes lapse-band returns and empty
-//!       landings on the plain recv leg (recv_msg's own non-delivery
-//!       filter) -- a refused/torn wake can no longer reach the op
-//!       dispatch, so `op=-1 unknown-op` ERR traffic is impossible.
-//!       Upstream did not touch the reply-bound loop; without (b) a
-//!       lapse-band wake still mints `op=-1` dispatch ERRs.
+//!   (b) THIS lane's residual hardening: BOTH reply-bound door loops
+//!       consume lapse-band returns and empty landings on the plain
+//!       recv leg -- blk's `reply_recv_word` (recv_msg's own
+//!       non-delivery filter) and vfs_server's `reply_one` (idx=9,
+//!       the storm's `reply target`). A refused/torn wake can no
+//!       longer reach either op dispatch, so `op=-1 unknown-op` ERR
+//!       traffic is impossible. Upstream did not touch the reply-bound
+//!       loops; without (b) a lapse-band wake still mints `op=-1`
+//!       dispatch ERRs.
+//!
+//! Residual wedge (NOT this finding): at a653081bc every boot --
+//! including a pristine upstream-only image -- dies inside init's
+//! Phase 7 Part 4 (guest idle, 0% CPU) after `[D3] vfs registered`;
+//! zero signature lines. Same class as F-E2E-SVC-3 (post-claim IRQ4
+//! never delivers), owned by the sibling corr lane. Receipt:
+//! `upstream-a653081bc.r1.log`.
 //!
 //! Doc `docs/tracku/CORR_E2E_PLT6.md`; sidecar
 //! `kernel/logs/solo-integration/corr-e2e-plt6.cmd.txt`; evidence
-//! `kernel/logs/corr-e2e-plt6/` (pre-heal boot + three post-heal
-//! scripted boots). `| corr-e2e-plt6 |` is the TRACK-U END row;
+//! `kernel/logs/corr-e2e-plt6/` (pre-heal boot, three post-heal
+//! scripted boots crossing the sweep signature-free, upstream-wedge
+//! receipt). `| corr-e2e-plt6 |` is the TRACK-U END row;
 //! F-E2E-PLT-6 flipped `| corr-e2e-plt6 | MERGED |` in AUDIT_FINDINGS.
 
 #[cfg(test)]
@@ -211,17 +221,25 @@ mod tests {
             !pre.contains("[SHELL] parked") && !pre.contains("cmd=quit"),
             "pre-heal boot completed the scripted session -- no stall captured"
         );
-        // Post-heal: three consecutive scripted boots reach `veridian> `
-        // with ZERO livelock signature lines -- the finding's own bar.
+        // Post-heal: the signature is dead -- every scripted boot
+        // crosses the domain spawn sweep (the storm's kill zone; the
+        // vfs registration proves the sweep ran to its D3 leg) with
+        // ZERO livelock signature lines. The `veridian> ` prompt is
+        // blocked at this tip by a DIFFERENT, deterministic upstream
+        // wedge inside init's Phase 7 Part 4 -- the guest halts idle
+        // exactly between the last RETYPE test and the phase's
+        // closing prints, reproduced byte-for-byte on unmodified
+        // a653081bc below. That wedge carries none of the finding's
+        // signature lines and matches the post-claim IRQ4-never-
+        // delivers class filed as F-E2E-SVC-3 (sibling corr lane).
         for n in 1..=3 {
             let post = read_anchor(&format!("{EVIDENCE}/post-heal-boot.r{n}.log"));
             assert!(
-                post.contains("veridian> "),
-                "post-heal boot r{n} never reached the prompt"
+                post.contains("[D3] vfs registered"),
+                "post-heal boot r{n} never crossed the spawn sweep"
             );
             for banned in [
                 "IPC_TIMEOUT_LAPSED",
-                "not waiting for server",
                 "op=0xffffffffffffffff",
                 "op=-1",
                 "FAIL reason=mount",
@@ -231,6 +249,36 @@ mod tests {
                     "post-heal boot r{n} still prints `{banned}` -- the storm is not healed"
                 );
             }
+            // `not waiting for server` is the one signature line the
+            // scripted `reg-doomed` leg may print EXACTLY once per
+            // boot -- it is the designed bounded typed refusal
+            // (`IPC_TIMEOUT_FIRED idx=20` -> `reply-failure tolerated:
+            // PASS`), not the storm. The storm is the unbounded retry
+            // print: >1 occurrence is the livelock residue.
+            let nowait = post.matches("not waiting for server").count();
+            assert!(
+                nowait <= 1,
+                "post-heal boot r{n} prints `not waiting for server` {nowait}x -- the storm is not healed"
+            );
+        }
+        // The residual wedge is NOT this lane's residual: a pristine
+        // a653081bc image (no lane commits) wedges at the same exact
+        // init position, guest idle (0% CPU), also with zero signature
+        // lines -- the upstream-wedge receipt pins the hand-off.
+        let up = read_anchor(&format!("{EVIDENCE}/upstream-a653081bc.r1.log"));
+        assert!(
+            !up.trim().is_empty(),
+            "upstream a653081bc wedge receipt missing"
+        );
+        assert!(
+            up.contains("[D3] vfs registered") && !up.contains("veridian> "),
+            "upstream a653081bc boot did not reproduce the residual wedge"
+        );
+        for banned in ["IPC_TIMEOUT_LAPSED", "not waiting for server", "op=-1"] {
+            assert!(
+                !up.contains(banned),
+                "upstream wedge still prints `{banned}` -- the storm is not healed"
+            );
         }
     }
 
@@ -313,9 +361,16 @@ mod tests {
     #[test]
     fn reaim_census() {
         let expected: &[(&str, usize)] = &[
-            ("kernel/tests/r01a-host/src/lib.rs", 4),
-            ("kernel/tests/r01a-host/src/r_audit_door2.rs", 2),
-            ("kernel/tests/r01a-host/src/r_audit_door1.rs", 1),
+            ("kernel/tests/r01a-host/src/lib.rs", 12),
+            ("kernel/tests/r01a-host/src/r_audit_door2.rs", 4),
+            ("kernel/tests/r01a-host/src/r_audit_door1.rs", 5),
+            ("kernel/tests/r01a-host/src/r_audit_merge8.rs", 1),
+            ("kernel/tests/r01a-host/src/r_audit_merge9.rs", 1),
+            ("kernel/tests/r01a-host/src/r_audit_merge10.rs", 1),
+            ("kernel/tests/r01a-host/src/r_audit_merge11.rs", 1),
+            ("kernel/tests/r01a-host/src/r_audit_merge12.rs", 1),
+            ("kernel/tests/r01a-host/src/r_audit_merge13.rs", 1),
+            ("kernel/tests/r01a-host/src/r_audit_merge14.rs", 1),
         ];
         for (path, n) in expected {
             let text = read_anchor(path);

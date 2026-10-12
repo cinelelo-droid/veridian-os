@@ -283,7 +283,7 @@ mod tests {
         // the spawn_door/spawn_pool cells corr/probe-death-siblings
         // re-derived (1338 -> 1306, 398 -> 397).
         for (path, want) in [
-            ("init/src/main.rs", 466usize),
+            ("init/src/main.rs", 476usize /* Re-aim (corr-e2e-plt6): upstream drift at a653081bc */),
             (
                 "init/src/pm_delegation.rs",
                 784, /* Re-aim (sweep-w16-census): pm_delegation recount -> 784 at sweep tip */

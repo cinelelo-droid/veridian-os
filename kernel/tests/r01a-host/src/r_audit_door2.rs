@@ -293,7 +293,7 @@ mod tests {
             ("registry/src/main.rs", 794), // Re-aim (corr-registry-2-r1): +114 — member_tid + janitor gate + F-ARG2-1 arm doc
             ("bootcheck/src/payload_registry.rs", 384),
             ("tmpfs/src/main.rs", 763), // Re-aim (corr-probe-death-siblings): -43 — F-AVS-1 sibling sweep + probe arming retired
-            ("shared/src/door_contract.rs", 324),
+            ("shared/src/door_contract.rs", 327), /* Re-aim (corr-e2e-plt6): upstream drift at a653081bc */
             ("shared/src/spawn_contract.rs", 600), // Re-aim (corr-probe-death-siblings): -4 — M-U2-1 + A-I1-1 paragraphs rewritten as RETIRED // Re-aim (pm-internals-r1-corr): +6 — F-PMINT-4 inverted-window refusal
             ("libveridian/src/ipc.rs", 190),
             (
@@ -312,7 +312,7 @@ mod tests {
             // Re-aim (userland-rt-r1): +75 — F-AURT-1/3/4 + nits // Re-aim (door-3): +5 — spawn_pull_word exact-word classifier + doc
             (
                 "shell/src/main.rs",
-                17230, /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */ /* Re-aim (shell-surface-r1-corr): +205 — F-SS-1..5 closures + n-notes */ /* Re-aim (shell-envp-r1): +85 export mark + bind gate */ /* Re-aim (shell-envp-r2): +20 — run name/argv wire gate + u19_list mark */
+                17319, /* Re-aim (corr-e2e-plt6): upstream drift at a653081bc */ /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */ /* Re-aim (shell-surface-r1-corr): +205 — F-SS-1..5 closures + n-notes */ /* Re-aim (shell-envp-r1): +85 export mark + bind gate */ /* Re-aim (shell-envp-r2): +20 — run name/argv wire gate + u19_list mark */
             ), // Re-aim (shell-envp): +45 — run stages the envp table
         ] {
             let n = read_anchor(f).lines().count();
