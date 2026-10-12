@@ -52,6 +52,7 @@ skip_build=0
 display_none=1
 interactive=0
 qemu_bin="qemu-system-x86_64"
+e2e_vfs=0
 
 usage() {
     cat <<'USAGE'
@@ -81,6 +82,15 @@ Options:
   --log PATH            Serial log base path (required unless RUN_ROOT set)
   --esp DIR             Temporary ESP directory (required unless RUN_ROOT set)
   --run-root DIR        Artifact root; defaults log/esp/ovmf under it
+  --e2e-vfs             e2e-vfs-storage lane: after the U7 session,
+                        drive the sustained-use VFS+tmpfs+blk+exec
+                        block (write/cat/overwrite/append cycles, the
+                        8-file/8KiB tmpfs bounds, populated ls, blk
+                        reads interleaved with writes, run off both
+                        backends, missing/corrupt-ELF exec, leaked
+                        sessions, spawn-pool exhaustion + kill
+                        recovery) and stage three corrupt
+                        `user-*.elf` members for the malformed legs.
   --skip-build          Reuse already-built ESP contents
   --debug               Debug build for kernel/init (default: release)
   --show-display        Do not pass -display none
@@ -110,6 +120,7 @@ while [[ $# -gt 0 ]]; do
         --log) log_path="${2:?}"; shift 2 ;;
         --esp) esp_dir="${2:?}"; shift 2 ;;
         --run-root) run_root="${2:?}"; shift 2 ;;
+        --e2e-vfs) e2e_vfs=1; shift ;;
         --skip-build) skip_build=1; shift ;;
         --release) build_mode="release"; shift ;;
         --debug) build_mode="debug"; shift ;;
@@ -122,6 +133,20 @@ done
 
 [[ "$repeat_n" =~ ^[0-9]+$ ]] && [[ "$repeat_n" -ge 1 ]] || die "--repeat must be a positive integer"
 [[ "$smp" == "1" ]] || die "TCG fixture is pinned to -smp 1"
+
+# corr-e2e-vfs (F-E2E-VFS-2): the sustained-VFS chain gates on
+# SYS_PRINT markers end-to-end — under the n-U-2 claimed-UART
+# diversion the console's permanent COM1 grant strands every
+# post-claim marker in the held ring and the whole inject stalls at
+# its first deadline. The scripted build opts the kernel into
+# `uart-claim-mirror`: transition markers still fire, the locked
+# print path stays on the wire.
+if [[ "$e2e_vfs" -eq 1 ]]; then
+    case ",$kernel_features," in
+        *,uart-claim-mirror,*) ;;
+        *) kernel_features="$kernel_features,uart-claim-mirror" ;;
+    esac
+fi
 
 export PATH="$PATH:$HOME/.cargo/bin"
 command -v cargo >/dev/null || die "cargo not found"
@@ -246,6 +271,41 @@ build_disk() {
         tar_entries+=("$m_elf")
         log "[BUILD] staged $m_elf <- package $m_package (kind=$m_kind)"
     done
+
+    # e2e-vfs-storage: three corrupt `user-*.elf` DATA members — the
+    # missing/corrupt-ELF exec legs. pm's RUN resolve binds them by
+    # name (M-U-1a's user- operand), then the ELF preflight's own
+    # typed alphabet answers: bad magic -> malformed, < ehdr ->
+    # malformed, a phdr table past EOF -> malformed. None of them is
+    # a manifest member — the member census stays honest, the tar
+    # carries them like any DATA payload.
+    if [[ "$e2e_vfs" -eq 1 ]]; then
+        python3 - "$stage" <<'PYEOF'
+import struct, sys
+stage = sys.argv[1]
+# bad magic — 512B of 0xAA
+open(f"{stage}/user-corrupt.elf", "wb").write(b"\xaa" * 512)
+# shorter than Elf64_Ehdr — ELF magic + padding to 32B
+open(f"{stage}/user-tiny.elf", "wb").write(b"\x7fELF" + b"\x00" * 28)
+# valid magic + e_phoff/e_phnum naming a phdr table past EOF
+eh = bytearray(64)
+eh[0:4] = b"\x7fELF"
+eh[4] = 2   # ELFCLASS64
+eh[5] = 1   # little-endian
+eh[6] = 1   # version
+struct.pack_into("<H", eh, 16, 2)        # e_type EXEC
+struct.pack_into("<H", eh, 18, 0x3E)     # e_machine x86_64
+struct.pack_into("<I", eh, 20, 1)        # e_version
+struct.pack_into("<Q", eh, 24, 0x400000) # e_entry
+struct.pack_into("<Q", eh, 32, 0x1000)   # e_phoff (past EOF)
+struct.pack_into("<H", eh, 54, 64)       # e_ehsize
+struct.pack_into("<H", eh, 56, 56)       # e_phentsize
+struct.pack_into("<H", eh, 58, 1)        # e_phnum
+open(f"{stage}/user-phdr.elf", "wb").write(bytes(eh) + b"\x00" * 256)
+PYEOF
+        tar_entries+=("user-corrupt.elf" "user-tiny.elf" "user-phdr.elf")
+        log "[BUILD] staged 3 corrupt user-*.elf members (e2e-vfs malformed legs)"
+    fi
 
     # e2e-platform: two consecutive builds must produce the same
     # initramfs bytes -- ustar members carry mtime/uid/gid/uname of
@@ -656,6 +716,36 @@ ORDER_PAIRS_ASSIST=(
     "[ASK] exit|[SHELL] cmd=ask"
     "[SHELL] cmd=ask|[SHELL] ask done bytes="
 )
+# CHAIN_E2E / ORDER_PAIRS_E2E: the e2e-vfs-storage sustained-use
+# block (--e2e-vfs). Ordered across the whole session: tmpfs
+# write/append census -> the 8KiB-cap census + bulk read -> the
+# ATTR_EXEC gate -> parked/leased program legs -> typed
+# missing/corrupt/pool refusals -> kill -> recovery spawn.
+CHAIN_E2E=(
+    "[SHELL] write name=tmp:w1"
+    "append name=tmp:w1"
+    "wc name=tmp:w2"
+    "wc name=tmp:big"
+    "cat bulk_reads="
+    "not executable"
+    "source_lines="
+    "[SPAWN] run bulkread -> band"
+    "[BR] parked"
+    "[FSBIND] exiting epochs-held"
+    "[FSPROBE] done"
+    "[SHELL] leg run-malformed: PASS"
+    "[SHELL] leg run-no-such-program: PASS"
+    "[SHELL] leg run-pool-exhausted: PASS"
+    "[ECHO] alive"
+    "[PMPROBE] alive"
+)
+ORDER_PAIRS_E2E=(
+    "[SHELL] write name=tmp:w1|append name=tmp:w1"
+    "[BR] parked|[FSBIND] exiting epochs-held"
+    "[FSBIND] exiting epochs-held|[FSPROBE] done"
+    "[SHELL] leg run-malformed: PASS|[SHELL] leg run-no-such-program: PASS"
+    "[SHELL] leg run-pool-exhausted: PASS|[ECHO] alive"
+)
 
 # e2e-platform -- post-claim resolution. Once `[uart] claimed by`
 # lands, kernel/userland print() output rides the held ring: the
@@ -953,6 +1043,138 @@ for ((i = 1; i <= repeat_n; i++)); do
         #     parked live row.
         printf 'ps\n' >&8;  log "[inject] sent: ps (killed row beside the still-parked band)"
         nxt
+        # ── e2e-vfs-storage sustained-use block ─────────────────────
+        # Every leg gates on the NEXT `veridian> ` prompt — a `for`
+        # body's inner verbs re-print `[SHELL] cmd=` so cmd= counting
+        # cannot bound these legs; the prompt is the one-per-line
+        # post-dispatch marker. A leg that misses its prompt inside
+        # the budget is a wedge: record and move on (the verdict scan
+        # catches the gap).
+        if [[ "$e2e_vfs" -eq 1 ]]; then
+            e2e_n=0
+            e2e_send() {
+                local line="$1"
+                local pc
+                pc="$(grep -acF 'veridian> ' "$iter_log" 2>/dev/null || true)"
+                pc="${pc:-0}"
+                printf '%s\n' "$line" >&8
+                e2e_n=$((e2e_n + 1))
+                log "[inject] e2e#$e2e_n sent: $line"
+                local want=$((pc + 1)) tries=0
+                while [[ $(grep -acF 'veridian> ' "$iter_log" 2>/dev/null || echo 0) -lt $want && $tries -lt 600 ]]; do
+                    sleep 0.5; tries=$((tries + 1))
+                done
+            }
+            # W1: write/cat/overwrite/append cycle — truncate-recreate
+            # must not surface the pre-truncate tail (R-CLASS3-2), the
+            # append must land at the post-write len (SEEK_END).
+            e2e_send 'write tmp:w1 AAAABBBB'
+            e2e_send 'cat tmp:w1'
+            e2e_send 'write tmp:w1 ZZZZ'
+            e2e_send 'cat tmp:w1'
+            e2e_send 'append tmp:w1 YYYY'
+            e2e_send 'cat tmp:w1'
+            e2e_send 'stat tmp:w1'
+            # W2: many small writes — 64 appends of 2B across two
+            # for-bodies (each inner WRITE is its own D3 op).
+            e2e_send 'write tmp:w2 XX'
+            e2e_send 'for i in $(seq 32); do append tmp:w2 AB; done'
+            e2e_send 'for i in $(seq 32); do append tmp:w2 CD; done'
+            e2e_send 'wc tmp:w2'
+            # W3: chunk-spanning file — 16 for-bodies x 32 appends of
+            # 16B push tmp:big past the 8192B per-file cap: the tail
+            # appends inside the last bodies refuse file-too-large,
+            # the file lands at the cap exactly. wc+stat corroborate,
+            # cat streams all 8KiB through two READ_BULK bands.
+            e2e_send 'write tmp:big 00'
+            for _ in $(seq 16); do
+                e2e_send 'for i in $(seq 32); do append tmp:big 0123456789ABCDEF; done'
+            done
+            e2e_send 'wc tmp:big'
+            e2e_send 'append tmp:big Z'
+            e2e_send 'stat tmp:big'
+            e2e_send 'cat tmp:big'
+            # W4: populated ls + tmpfs-exec staging while the arena is
+            # live: the ATTR_EXEC gate refuses source without +x, the
+            # chmod grant unlocks it, the second source runs the file.
+            e2e_send 'ls'
+            e2e_send 'echo echo e2e-tmpfs-exec-ok > tmp:prog'
+            e2e_send 'echo ls >> tmp:prog'
+            e2e_send 'source tmp:prog'
+            e2e_send 'chmod +x tmp:prog'
+            e2e_send 'source tmp:prog'
+            # W5: program runs off tmpfs + blk + the session-admission
+            # surface — BEFORE the file table fills (bulkread needs a
+            # free slot for br_big). bulkread parks holding only its
+            # band (epochs-released); fsbind exits holding two leaked
+            # sessions; fsprobe reads admission. fsbind runs ONCE:
+            # leaked 2 + filereader's 1 = 3 of tmpfs's 4 sessions —
+            # a second would push the bind to sessions-full, and its
+            # FAIL print is never whitelisted.
+            e2e_send 'run bulkread'
+            wait_marker "$iter_log" "[BR] parked" "$deadline" || true
+            e2e_send 'run fsbind'
+            wait_marker "$iter_log" "[FSBIND] exiting epochs-held" "$deadline" || true
+            e2e_send 'run fsprobe'
+            # W6: pool constraint — tmpfs's 8-file table fills; the
+            # ninth CREATE is the typed bound; a freed slot re-admits
+            # (generation bump = fresh content, never stale bytes).
+            # Files live: w1 w2 big prog br_big = 5; p1..p3 reach 8.
+            e2e_send 'write tmp:p1 P'
+            e2e_send 'write tmp:p2 P'
+            e2e_send 'write tmp:p3 P'
+            e2e_send 'write tmp:p4 P'
+            e2e_send 'rm tmp:p3'
+            e2e_send 'write tmp:p9 P9'
+            e2e_send 'cat tmp:p9'
+            e2e_send 'ls'
+            # W7: EOF edge — an empty file and a boundary read.
+            e2e_send 'rm tmp:p2'
+            e2e_send 'touch tmp:p3'
+            e2e_send 'cat tmp:p3'
+            e2e_send 'wc tmp:p3'
+            e2e_send 'cat tmp:w1'
+            # W8: blk reads interleaved while tmpfs writes land — the
+            # ro provider streams multi-sector content mid-write-load.
+            e2e_send 'cat hello.txt'
+            e2e_send 'write tmp:w1 MMMM'
+            e2e_send 'cat multisector.bin'
+            e2e_send 'write tmp:w1 NNNN'
+            e2e_send 'cat about.txt'
+            e2e_send 'cat tmp:w1'
+            # W9: missing/corrupt exec — M-U-1a member bound plus the
+            # staged bad-magic/short/phdr-past-EOF members; each is
+            # the pm preflight's typed `malformed`, never a crash.
+            e2e_send 'run corrupt'
+            e2e_send 'run tiny'
+            e2e_send 'run phdr'
+            e2e_send 'run missing'
+            # W10: spawn-pool exhaustion + recovery. Live bands at
+            # this point: filereader (U7-parked, epochs-held) +
+            # bulkread (W5-parked) = 2 of 4 — hello's band is dead
+            # (killed in the U8 leg) and fsbind/fsprobe/echo exit,
+            # leaving dead bands the next RUN's sweep reaps. Two more
+            # parked bulkreads take live to 4/4; `run echo` is then
+            # the typed `pool-exhausted` bound (paired leg PASS), a
+            # `kill` frees a band, and the retried run proves
+            # sweep+acquire recovery.
+            e2e_send 'run bulkread'
+            e2e_send 'run bulkread'
+            e2e_send 'run echo arg1 arg2'
+            e2e_send 'ps'
+            e2e_pid="$(grep -ao 'pid=[0-9]*' "$iter_log" | tail -n1 | cut -d= -f2 || true)"
+            if [[ -n "$e2e_pid" ]]; then
+                e2e_send "kill $e2e_pid"
+            fi
+            e2e_send 'run echo arg1 arg2'
+            wait_marker "$iter_log" "ECHO] alive" "$deadline" || true
+            e2e_send 'run pmprobe'
+            e2e_send 'ps'
+            e2e_send 'df'
+            e2e_send 'mounts'
+            log "[inject] e2e-vfs-storage block done ($e2e_n legs)"
+        fi
+
         # 19) honest close — release the epoch, park (not shutdown).
         printf 'quit\n' >&8;  log "[inject] sent: quit"
         wait_marker "$iter_log" "console epoch released" "$(settle)" || true
@@ -1034,7 +1256,7 @@ for ((i = 1; i <= repeat_n; i++)); do
       END { if (pending != "") printf "%s\n", pending }
     ' "$iter_log" > "$scan_log"
 
-    a_ok=0; r_ok=0; b_ok=0; v_ok=0; g_ok=0; c_ok=0; p_ok=0; x_ok=0; t_ok=0; s_ok=0; d1_ok=0; d2_ok=0; d3_ok=0; h_ok=0; k_ok=0; y_ok=0; f_ok=0; o_ok=0; bc_ok=0
+    a_ok=0; r_ok=0; b_ok=0; v_ok=0; g_ok=0; c_ok=0; p_ok=0; x_ok=0; t_ok=0; s_ok=0; d1_ok=0; d2_ok=0; d3_ok=0; h_ok=0; k_ok=0; y_ok=0; f_ok=0; o_ok=0; bc_ok=0; e2e_ok=0
     scan_chain "A" "$i" "$scan_log" "${CHAIN_A[@]}" && a_ok=1 || true
     scan_chain "BC" "$i" "$scan_log" "${CHAIN_BC[@]}" && bc_ok=1 || true
     scan_chain "R" "$i" "$scan_log" "${CHAIN_R[@]}" && r_ok=1 || true
@@ -1067,12 +1289,22 @@ for ((i = 1; i <= repeat_n; i++)); do
         # the boot/claim/provider chains above still audit the boot.
         x_ok=1; t_ok=1; s_ok=1; d1_ok=1; d2_ok=1; d3_ok=1; y_ok=1; f_ok=1; h_ok=1; k_ok=1
     fi
+    if [[ "$e2e_vfs" -eq 1 ]]; then
+        scan_chain "E2E" "$i" "$scan_log" "${CHAIN_E2E[@]}" && e2e_ok=1 || true
+    else
+        e2e_ok=1
+    fi
     o_ok=0
     for pair in "${ORDER_PAIRS[@]}"; do
         scan_order_pair "$i" "$scan_log" "$pair" || o_ok=1
     done
     if [[ "$with_assistant" -eq 1 ]]; then
         for pair in "${ORDER_PAIRS_ASSIST[@]}"; do
+            scan_order_pair "$i" "$scan_log" "$pair" || o_ok=1
+        done
+    fi
+    if [[ "$e2e_vfs" -eq 1 ]]; then
+        for pair in "${ORDER_PAIRS_E2E[@]}"; do
             scan_order_pair "$i" "$scan_log" "$pair" || o_ok=1
         done
     fi
@@ -1150,6 +1382,31 @@ for ((i = 1; i <= repeat_n; i++)); do
     echo "iter${i}_prompt_lapsed_count=$(grep -acF 'prompt-lapsed' "$scan_log" || true)" >> "$cmd_side"
     echo "iter${i}_manifest_member_count=${#manifest_rows[@]}" >> "$cmd_side"
     echo "iter${i}_tar_member_count=${#tar_entries[@]}" >> "$cmd_side"
+    # e2e-vfs-storage census cells (--e2e-vfs only): the sustained-use
+    # surface's own counts — every append dispatch, each typed bound,
+    # the exec-gate refusals, the paired refusal legs, the kill +
+    # recovery spawn.
+    if [[ "$e2e_vfs" -eq 1 ]]; then
+        echo "iter${i}_e2e_append_cmd_count=$(grep -acF '[SHELL] cmd=append' "$scan_log" || true)" >> "$cmd_side"
+        echo "iter${i}_e2e_write_cmd_count=$(grep -acF '[SHELL] cmd=write' "$scan_log" || true)" >> "$cmd_side"
+        echo "iter${i}_e2e_cat_cmd_count=$(grep -acF '[SHELL] cmd=cat' "$scan_log" || true)" >> "$cmd_side"
+        echo "iter${i}_e2e_cat_bulk_reads=$(grep -acF 'cat bulk_reads=' "$scan_log" || true)" >> "$cmd_side"
+        echo "iter${i}_e2e_too_many_files_count=$(grep -acF 'too-many-files' "$scan_log" || true)" >> "$cmd_side"
+        echo "iter${i}_e2e_file_too_large_count=$(grep -acF 'file-too-large' "$scan_log" || true)" >> "$cmd_side"
+        echo "iter${i}_e2e_malformed_leg_count=$(grep -acF 'leg run-malformed: PASS' "$scan_log" || true)" >> "$cmd_side"
+        echo "iter${i}_e2e_no_such_program_leg_count=$(grep -acF 'leg run-no-such-program: PASS' "$scan_log" || true)" >> "$cmd_side"
+        echo "iter${i}_e2e_pool_exhausted_leg_count=$(grep -acF 'leg run-pool-exhausted: PASS' "$scan_log" || true)" >> "$cmd_side"
+        echo "iter${i}_e2e_leg_run_count=$(grep -acF 'leg run-' "$scan_log" || true)" >> "$cmd_side"
+        echo "iter${i}_e2e_not_executable_count=$(grep -acF 'not executable' "$scan_log" || true)" >> "$cmd_side"
+        echo "iter${i}_e2e_source_lines_count=$(grep -acF 'source_lines=' "$scan_log" || true)" >> "$cmd_side"
+        echo "iter${i}_e2e_sessions_full_count=$(grep -acF 'sessions-full' "$scan_log" || true)" >> "$cmd_side"
+        echo "iter${i}_e2e_echo_alive_count=$(grep -acF '[ECHO] alive' "$scan_log" || true)" >> "$cmd_side"
+        echo "iter${i}_e2e_br_parked_count=$(grep -acF '[BR] parked' "$scan_log" || true)" >> "$cmd_side"
+        echo "iter${i}_e2e_fsbind_leak_count=$(grep -acF '[FSBIND] exiting epochs-held' "$scan_log" || true)" >> "$cmd_side"
+        echo "iter${i}_e2e_ls_count=$(grep -acF '[SHELL] ls ns=' "$scan_log" || true)" >> "$cmd_side"
+        echo "iter${i}_e2e_touch_made_count=$(grep -acF 'touch: made' "$scan_log" || true)" >> "$cmd_side"
+        echo "iter${i}_e2e_spawned_live_count=$(grep -acF 'state=live' "$scan_log" || true)" >> "$cmd_side"
+    fi
 
     {
         echo "iter${i}_exit_status=$status"
@@ -1158,7 +1415,7 @@ for ((i = 1; i <= repeat_n; i++)); do
         else
             echo "iter${i}_timeout_status=not_timed_out"
         fi
-        if [[ "$a_ok" -eq 1 && "$r_ok" -eq 1 && "$b_ok" -eq 1 && "$v_ok" -eq 1 && "$g_ok" -eq 1 && "$c_ok" -eq 1 && "$p_ok" -eq 1 && "$x_ok" -eq 1 && "$t_ok" -eq 1 && "$s_ok" -eq 1 && "$d1_ok" -eq 1 && "$d2_ok" -eq 1 && "$d3_ok" -eq 1 && "$y_ok" -eq 1 && "$f_ok" -eq 1 && "$h_ok" -eq 1 && "$k_ok" -eq 1 && "$bc_ok" -eq 1 && "$o_ok" -eq 0 ]]; then
+        if [[ "$a_ok" -eq 1 && "$r_ok" -eq 1 && "$b_ok" -eq 1 && "$v_ok" -eq 1 && "$g_ok" -eq 1 && "$c_ok" -eq 1 && "$p_ok" -eq 1 && "$x_ok" -eq 1 && "$t_ok" -eq 1 && "$s_ok" -eq 1 && "$d1_ok" -eq 1 && "$d2_ok" -eq 1 && "$d3_ok" -eq 1 && "$y_ok" -eq 1 && "$f_ok" -eq 1 && "$h_ok" -eq 1 && "$k_ok" -eq 1 && "$bc_ok" -eq 1 && "$e2e_ok" -eq 1 && "$o_ok" -eq 0 ]]; then
             echo "iter${i}_marker_chains=all_present_in_order"
         else
             echo "iter${i}_marker_chains=BROKEN"
@@ -1167,7 +1424,7 @@ for ((i = 1; i <= repeat_n; i++)); do
         echo "iter${i}_log_sha256=$(sha256sum "$iter_log" | awk '{print $1}')"
     } >> "$cmd_side"
 
-    log "[QEMU] iteration $i exit=$status chains=$([[ $a_ok -eq 1 ]] && echo -n A || echo -n 'A!')$([[ $r_ok -eq 1 ]] && echo -n R || echo -n 'R!')$([[ $b_ok -eq 1 ]] && echo -n B || echo -n 'B!')$([[ $v_ok -eq 1 ]] && echo -n V || echo -n 'V!')$([[ $g_ok -eq 1 ]] && echo -n G || echo -n 'G!')$([[ $c_ok -eq 1 ]] && echo -n C || echo -n 'C!')$([[ $p_ok -eq 1 ]] && echo -n P || echo -n 'P!')$([[ $x_ok -eq 1 ]] && echo -n X || echo -n 'X!')$([[ $t_ok -eq 1 ]] && echo -n T || echo -n 'T!')$([[ $s_ok -eq 1 ]] && echo -n S || echo -n 'S!')$([[ $d1_ok -eq 1 ]] && echo -n D1 || echo -n 'D1!')$([[ $d2_ok -eq 1 ]] && echo -n D2 || echo -n 'D2!')$([[ $d3_ok -eq 1 ]] && echo -n D3 || echo -n 'D3!')$([[ $y_ok -eq 1 ]] && echo -n Y || echo -n 'Y!')$([[ $f_ok -eq 1 ]] && echo -n F || echo -n 'F!')$([[ $h_ok -eq 1 ]] && echo -n H || echo -n 'H!')$([[ $k_ok -eq 1 ]] && echo -n K || echo -n 'K!')$([[ $bc_ok -eq 1 ]] && echo -n BC || echo -n 'BC!')$([[ $o_ok -eq 0 ]] && echo -n O || echo -n 'O!') log_sha256=$(sha256sum "$iter_log" | awk '{print $1}')"
+    log "[QEMU] iteration $i exit=$status chains=$([[ $a_ok -eq 1 ]] && echo -n A || echo -n 'A!')$([[ $r_ok -eq 1 ]] && echo -n R || echo -n 'R!')$([[ $b_ok -eq 1 ]] && echo -n B || echo -n 'B!')$([[ $v_ok -eq 1 ]] && echo -n V || echo -n 'V!')$([[ $g_ok -eq 1 ]] && echo -n G || echo -n 'G!')$([[ $c_ok -eq 1 ]] && echo -n C || echo -n 'C!')$([[ $p_ok -eq 1 ]] && echo -n P || echo -n 'P!')$([[ $x_ok -eq 1 ]] && echo -n X || echo -n 'X!')$([[ $t_ok -eq 1 ]] && echo -n T || echo -n 'T!')$([[ $s_ok -eq 1 ]] && echo -n S || echo -n 'S!')$([[ $d1_ok -eq 1 ]] && echo -n D1 || echo -n 'D1!')$([[ $d2_ok -eq 1 ]] && echo -n D2 || echo -n 'D2!')$([[ $d3_ok -eq 1 ]] && echo -n D3 || echo -n 'D3!')$([[ $y_ok -eq 1 ]] && echo -n Y || echo -n 'Y!')$([[ $f_ok -eq 1 ]] && echo -n F || echo -n 'F!')$([[ $h_ok -eq 1 ]] && echo -n H || echo -n 'H!')$([[ $k_ok -eq 1 ]] && echo -n K || echo -n 'K!')$([[ $bc_ok -eq 1 ]] && echo -n BC || echo -n 'BC!')$([[ $e2e_ok -eq 1 ]] && echo -n E2E || echo -n 'E2E!')$([[ $o_ok -eq 0 ]] && echo -n O || echo -n 'O!') log_sha256=$(sha256sum "$iter_log" | awk '{print $1}')"
     if [[ "$status" -ne 0 && "$status" -ne 124 && "$overall_status" -eq 0 ]]; then
         overall_status="$status"
     fi

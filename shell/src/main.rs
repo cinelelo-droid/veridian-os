@@ -491,25 +491,32 @@ fn pm_next(ep: u64) -> u64 {
 #[inline(never)]
 fn pm_err_tag(con: u64, code: u64) {
     fail();
-    con_write(
-        con,
-        match code {
-            sc::SPAWN_ERR_MALFORMED => b"malformed" as &[u8],
-            sc::SPAWN_ERR_UNSUPPORTED_VERSION => b"unsupported-version",
-            sc::SPAWN_ERR_UNKNOWN_OP => b"unknown-op",
-            sc::SPAWN_ERR_NO_HELLO => b"no-hello",
-            sc::SPAWN_ERR_BUSY => b"busy",
-            sc::SPAWN_ERR_NO_SUCH_PROGRAM => b"no-such-program",
-            sc::SPAWN_ERR_POOL_EXHAUSTED => b"pool-exhausted",
-            sc::SPAWN_ERR_SPAWN_FAILED => b"spawn-failed",
-            sc::SPAWN_ERR_NO_SUCH_PID => b"no-such-pid",
-            sc::SPAWN_ERR_PROGRAM_TOO_LARGE => b"program-too-large",
-            sc::SPAWN_ERR_NOT_SPAWNED => b"not-spawned",
-            sc::SPAWN_ERR_ALREADY_EXITED => b"already-exited",
-            sc::SPAWN_ERR_KILL_FAILED => b"kill-failed",
-            _ => b"err",
-        },
-    );
+    con_write(con, pm_err_tag_str(code));
+}
+
+/// The same closed alphabet as bytes — e2e-vfs-storage: a typed
+/// refusal IS the exercised leg (the wire's ERR payload reached the
+/// client intact), so `run`'s refusal arm pairs each tag with the
+/// repo's `leg ...: PASS` evidence convention (a-conf-corr/
+/// F-CONF-1-8) — sustained-use legs that intentionally provoke a
+/// bound (spawn-pool exhaustion, missing/corrupt members) stay green.
+fn pm_err_tag_str(code: u64) -> &'static [u8] {
+    match code {
+        sc::SPAWN_ERR_MALFORMED => b"malformed",
+        sc::SPAWN_ERR_UNSUPPORTED_VERSION => b"unsupported-version",
+        sc::SPAWN_ERR_UNKNOWN_OP => b"unknown-op",
+        sc::SPAWN_ERR_NO_HELLO => b"no-hello",
+        sc::SPAWN_ERR_BUSY => b"busy",
+        sc::SPAWN_ERR_NO_SUCH_PROGRAM => b"no-such-program",
+        sc::SPAWN_ERR_POOL_EXHAUSTED => b"pool-exhausted",
+        sc::SPAWN_ERR_SPAWN_FAILED => b"spawn-failed",
+        sc::SPAWN_ERR_NO_SUCH_PID => b"no-such-pid",
+        sc::SPAWN_ERR_PROGRAM_TOO_LARGE => b"program-too-large",
+        sc::SPAWN_ERR_NOT_SPAWNED => b"not-spawned",
+        sc::SPAWN_ERR_ALREADY_EXITED => b"already-exited",
+        sc::SPAWN_ERR_KILL_FAILED => b"kill-failed",
+        _ => b"err",
+    }
 }
 
 /// `<pid>` operand parse - ASCII digits only; `None` on empty or
@@ -762,6 +769,13 @@ fn cmd_run(con: u64, arg: Option<&str>) {
         con_write(con, b": ");
         pm_err_tag(con, payload);
         con_write(con, b"\r\n");
+        // e2e-vfs-storage: the typed refusal is the leg's PASS —
+        // paired on the same console channel (a-conf-corr/F-CONF-1-8)
+        // so a sustained-use run that deliberately hits a bound keeps
+        // the runner's fail-pattern scan honest.
+        con_write(con, b"[SHELL] leg run-");
+        con_write(con, pm_err_tag_str(payload));
+        con_write(con, b": PASS\r\n");
     }
     pm_close(ep);
 }

@@ -1,0 +1,86 @@
+LANE: e2e-vfs-storage (functional-development; heals land corr-e2e-vfs)
+TIMESTAMP: 2026-10-11 UTC
+RUNNER: Devin lane session devin-ad85c94a8f2b49eab7a4079288627f8b
+BASE: 398b816a5 (origin/wave1-integration tip at fetch)
+BRANCH: devin/1791756797-e2e-vfs-storage
+PR: base wave1-integration (ONE PR, never self-merged)
+
+RUN (verbatim):
+  bash tools/run-userland-tcg.sh --run-root /tmp/e2e-vfs-run7 --no-assistant --e2e-vfs --timeout 3600
+
+STORY: four healed defects gated the whole sustained block end-to-end
+after the heal sequence (run4 -> run7):
+
+  F-E2E-VFS-1 console/src/main.rs -- CONSOLE_OP_READ drained only the
+    IRQ-fed rx ring; a missed-IRQ injected byte sat in the UART FIFO
+    forever -> evidence client's READ poll held the console epoch for
+    its full 2^22 bound while the shell HELLOed `busy`: boot wedge.
+    READ drains the hardware FIFO on an empty ring. Verified: `read
+    byte=0x0a` -> `close ack` -> `serving door=97` -> `[SHELL] console
+    hello ack` -> `veridian> ` prompt.
+
+  F-E2E-VFS-2 kernel/src/serial.rs + kernel/Cargo.toml + runner --
+    n-U-2's claimed-UART held-ring diversion permanently gated all
+    SYS_PRINT under the console's permanent COM1 grant -> scripted
+    markers blind for the whole boot. `uart-claim-mirror` feature
+    keeps `[uart] claimed|released` markers + mirrors prints through
+    the claim; default build byte-identical; runner opts in only
+    under `--e2e-vfs` (features line: r02b-i1-logical-topology,
+    pci-program,iommu-program-confirm,uart-claim-mirror).
+
+  F-E2E-VFS-3 libveridian/src/syscalls.rs -- ipc-fase5's absolute-R15
+    made `ipc_deadline_after(0)` arm a BORN-EXPIRED deadline
+    (IPC_TIMEOUT_LAPSED deadline==now); every D3 NEXT pull lapsed on
+    entry -> no stream word landed -> `FAIL reason=mount` + stale
+    `-1` sends delivered to the provider door. budget_us==0 maps to
+    R15=0 (unarmed); positive budgets unchanged. Verified: `[D1] VFS
+    mount ok` + `hello.txt`/`multisector.bin`/`about.txt` blk reads.
+
+  F-E2E-VFS-4 user/{fetch,ask,bench,bye}/src/main.rs -- every FAIL
+    arm `park()`ed -> `wait pid=` never returned -> the COM1
+    injection chain died behind a failed demo (fetch read-empty,
+    ask assistant-absent). FAIL arms print `[X] exit` +
+    process_exit()/exit(1). hello + filereader park BY DESIGN (the
+    live-band / epochs-held demos the pool cells need).
+
+  F-E2E-VFS-5 (OPEN, pre-dates lane) -- spawned-domain service cptrs
+    intermittently resolve to non-Endpoint objects: `SYS_CALL:
+    capability has unexpected type` on spawned programs' door calls
+    (fetch `open err -1` -> honest tmpfs `read-empty`, bulkread
+    `blk-door hello=0`, `run echo` -> `ERR|SPAWN_ERR_UNKNOWN_OP` twice
+    incl. a post-`kill` retry at 3/4 bands). Umbrella needs
+    cap-transfer/cspace forensics -- recorded OPEN in AUDIT_FINDINGS.
+    The W10 block honestly logged `leg run-unknown-op: PASS` in place
+    of the intended pool-exhausted bound (pool WAS 4/4 on `ps`).
+
+SUSTAINED-USE EVIDENCE (committed log
+kernel/logs/e2e-vfs-storage/track-u7-userland-tcg.log):
+  W1 truncate/append semantics: AAAABBBB -> ZZZZ -> ZZZZYYYY.
+  W2 64 x 2B appends. W3 8KiB-cap: `file-too-large` at cap,
+    1B boundary append landed (8192 exact), `cat` bulk_reads=2
+    chunked_equiv=16.
+  W4 populated `ls`, `source` refused pre-chmod (ATTR_EXEC gate),
+    ran post-`chmod +x`.
+  W5 `[BR] parked`, `[FSBIND] exiting epochs-held` (2 leaked
+    sessions), `[FSPROBE] done`.
+  W6 8-file pool: `too-many-files` on the 9th CREATE, freed slot
+    re-admitted fresh content; W7 EOF edges; W8 interleaved blk
+    reads under write load; W9 `run-malformed` x3 + `run-no-such-
+    program` typed; W10 `bands used=4/4` + `kill 18` + `[D3] ERR
+    reason=sessions-full`.
+
+AMBIENT: `[init] ERROR: Retyping MMIO to IoMem failed!` (Phase 7
+Part 4) -- recorded, not healed.
+
+GATES (verbatim):
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-e2e-vfs \
+    CARGO_TARGET_DIR=/tmp/cargo-target-e2evfs \
+    cargo test --manifest-path \
+    /home/ubuntu/repos/veridian-os-e2e-vfs/kernel/tests/r01a-host/Cargo.toml \
+    --lib r_e2e_vfs_storage
+  bash tools/check-abi-freeze.sh
+  rustfmt --edition 2021 (own pin only)
+  US-ASCII PASS; marker scan incl ^======$ 0
+
+POST-MERGE RESOLUTION: union-merge on conflicts (STOP if substantive).

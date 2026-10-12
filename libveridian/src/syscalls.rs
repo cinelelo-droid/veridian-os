@@ -108,9 +108,20 @@ pub fn sched_now_us() -> u64 {
 /// published scheduler clock — the operand for a bounded IPC wait. Derive
 /// it ONCE outside a retry loop to bound the whole loop (re-derived per
 /// retry is the skew IPC-FASE5 exists to kill).
+///
+/// corr-e2e-vfs (F-E2E-VFS-3): a zero budget is the UNARMED contract —
+/// pre-fase5 callers passed 0 to block on the reply forever (the D3
+/// NEXT pull loops). Once R15 became an absolute instant, `now + 0`
+/// armed a born-expired deadline instead: every unarmed-intent pull
+/// lapsed on entry and no stream word ever landed. Map 0 back to the
+/// R15=0 (unbounded) operand; positive budgets are unchanged.
 #[inline(always)]
 pub fn ipc_deadline_after(budget_us: u64) -> u64 {
-    sched_now_us().saturating_add(budget_us)
+    if budget_us == 0 {
+        0
+    } else {
+        sched_now_us().saturating_add(budget_us)
+    }
 }
 
 /// Send an IPC message to an endpoint.
