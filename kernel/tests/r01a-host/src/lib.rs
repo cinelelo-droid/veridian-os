@@ -11788,6 +11788,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_cvrev", /* Re-aim (corr-cvrev): corr pin mod admitted sorted */
         "r_corr_deep_audit", /* Re-aim (corr-deep-audit): corr pin mod admitted sorted */
         "r_corr_deep_audit2", /* Re-aim (corr-deep-audit-2): corr pin mod admitted sorted */
+        "r_corr_e2e_svc3",   /* Re-aim (corr-e2e-svc3): corr pin mod admitted sorted */
         "r_corr_echo_gate_defaults", /* Re-aim (corr-echo-gate-defaults): this lane's pin mod admitted sorted */
         "r_corr_exp_irq",            /* Re-aim (corr-exp-irq): corr pin mod admitted sorted */
         "r_corr_ext_smp_pins", /* Re-aim (corr-ext-smp-pins): corr pin mod admitted sorted */
@@ -13327,6 +13328,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr2-echo-gate-defaults |",
         "| corr-deep-audit |", /* Re-aim (corr-deep-audit): corr ledger row admitted sorted */
         "| corr-deep-audit-2 |", /* Re-aim (corr-deep-audit-2): corr ledger row admitted sorted */
+        "| corr-e2e-svc3 |",   /* Re-aim (corr-e2e-svc3): corr ledger row admitted sorted */
         "| corr-echo-gate-defaults |", /* Re-aim (corr-echo-gate-defaults): this lane's ledger row admitted sorted */
         "| corr-exp-irq |", /* Re-aim (corr-exp-irq): this lane's ledger row admitted sorted */
         "| corr-ext-smp-pins |", /* Re-aim (corr-ext-smp-pins): this lane's ledger row admitted sorted */
@@ -32092,3 +32094,21 @@ pub mod r_e2e_vfs_storage; /* Re-aim (e2e-vfs-storage): END decl; successor_admi
 // hatch.
 /* Re-aim (e2e-userland-services): this lane's END decl */
 pub mod r_e2e_userland_services;
+// CORRECTIVE leg -- lane `corr-e2e-svc3` closing F-E2E-SVC-3
+// (post-claim IRQ4 never delivers): `cap_usable` -- the
+// `cap_still_live` verdict F-EXPIRQ-REV-2's dead-binding reap
+// consults on the binding's handler -- computed its object leg
+// through `slot_matches_handle`, a registry-slot matcher whose
+// `None` arm refuses every non-registry `CapType`; the minted
+// IrqHandler is a `CapType::Interrupt` singleton, so every bound
+// handler was born dead to the reap and the first SYS_CNODE_REVOKE
+// post-bind masked IRQ4 forever. Heal: the object leg is
+// `cap_names_live_object(cap)` (non-registry caps live iff
+// `object_gen == GEN_NONE`; arm-identical for registry types).
+// Companion heals: shell `stage_span` 1340..1434 -> 1340..1435
+// (demand 95 exceeded the declared span); the runner's `nxt`
+// helper restored + `w` seeded. TRACK-U +1 END row
+// | corr-e2e-svc3 | seated sorted in ROWS. Decl at END -- every
+// prior END-reaching reader carries the successor_admits hatch.
+/* Re-aim (corr-e2e-svc3): this lane's END decl */
+pub mod r_corr_e2e_svc3;

@@ -3620,6 +3620,11 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     // carried the merged demand to 94 (89 PT_LOAD + 4 stack
     // + DDENV) — the band lands at 1340..1434, still inside
     // the same surveyed-free span (66 slots of headroom).
+    // Re-aim (corr-e2e-svc3): the e2e-svc wave's
+    // shared/libveridian growth carried the merged demand
+    // to 95 (90 PT_LOAD + 4 stack + DDENV) — the band lands
+    // at 1340..1435, still inside the same surveyed-free
+    // span (65 slots of headroom).
     // The agent
     // bands' contiguous claim is
     // unfenced by it — every agent base ≥1500 sits above it and
@@ -3637,7 +3642,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         anchor_base: 943,
         stage_span: SlotSpan {
             base: 1340,
-            limit: 1434,
+            limit: 1435,
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,

@@ -42,7 +42,7 @@ three parked-band kills + one busy kill (reap), respawn (`filereader`),
 |----|--------|--------|------|
 | F-E2E-SVC-1 | HEALED | `ipc_deadline_after(0)` stamped an already-lapsed instant — every zero-budget call/recv (vfs/assistant NEXT pulls, all door `recv_out(_,0)` polls) was born dead → vfs mount parked → `vfs` never registered → boot wedge | `libveridian/src/syscalls.rs` |
 | F-E2E-SVC-2 | HEALED | `reap_dead_bound_interrupts` callers masked the dead line unconditionally — `BOUND_INTERRUPTS` is per-binding; a shared line under a surviving binding was left armed-but-never-firing | `kernel/src/syscall/{abi,mod}.rs` |
-| F-E2E-SVC-3 | OPEN | Post-claim IRQ4 never delivers: `irq4 bound`+`armed` print, the injected byte never yields `irq4 fired`/`rx drained`; the evidence client holds the console epoch in its READ poll → every later `CONSOLE_OP_HELLO` gets `reason=busy` → `veridian> ` unreachable. `check-boot-smoke.sh` wedges identically at tip — platform regression. See evidence trail below. | kernel irq/cap delegation chain |
+| F-E2E-SVC-3 | HEALED | Post-claim IRQ4 never delivers: `irq4 bound`+`armed` print, the injected byte never yields `irq4 fired`/`rx drained`; the evidence client holds the console epoch in its READ poll → every later `CONSOLE_OP_HELLO` gets `reason=busy` → `veridian> ` unreachable. `check-boot-smoke.sh` wedges identically at tip — platform regression. See evidence trail below. | `kernel/src/cap/space.rs` (`cap_usable`) + `init/src/loader.rs` + `tools/run-userland-tcg.sh` |
 
 ### F-E2E-SVC-1 detail
 
@@ -72,7 +72,7 @@ line for a still-live co-binding. New consult
 `abi::irq_line_still_bound(irq)` scans the registry post-evict; the
 IOAPIC mask now runs only when no live binding remains.
 
-### F-E2E-SVC-3 evidence trail (OPEN)
+### F-E2E-SVC-3 evidence trail (HEALED)
 
 1. All service domains register (console/pm/tmpfs/vfs/shell +
    `serving door=97`); `[uart] claimed`, `irq4 bound notif=102`,
@@ -100,6 +100,56 @@ REVOKE-cascade changes), `w25-intx-latemask` authored-RTE path, or
 absence at the first reap means either silent `unbind_irq_lines_for_claim`
 teardown (claim anchor death) or a false `cap_still_live` verdict —
 both converge on the cap-death side, not the IPC side.
+
+### F-E2E-SVC-3 detail (corr-e2e-svc3 heal)
+
+Lane `corr-e2e-svc3` reproduced the wedge at tip `a653081bc` and
+re-derived it under the `uart-claim-mirror` diagnostic leg: the
+reap printed `reaping dead binding on IRQ 4` ~57 lines post-arm
+inside pm's delegation window, the IOAPIC masked, and no injected
+byte ever delivered. Instrumented re-run (`dbg-diag1/`) showed the
+binding's dead leg is the *handler* and its recorded CDT edge is
+`alloc=true valid=true g=1` — fully alive, parent alive. The
+notification leg was live too. So `cap_still_live` — the verdict
+F-EXPIRQ-REV-2's reap consults on the handler — returned `false`
+on a live edge.
+
+Root cause: `cap_still_live` is `CapabilitySpace::cap_usable`, and
+`cap_usable` computed its object leg through
+`slot_matches_handle(cap_type, object_handle)` — a registry-slot
+matcher whose `None` arm (every non-registry `CapType`:
+`Interrupt`, `IoPort`, `VSpace`, `Policy`, `Authority`,
+`VirtioDevice`, `Null`) returns `false` unconditionally. The
+IrqHandler the `SYS_IRQ_CONTROL`/`SYS_INTERRUPT_BIND` doors mint is
+a `CapType::Interrupt` singleton — its "object" is the packed
+line range, no registry slot exists to match — so every minted
+IrqHandler was born dead to `cap_usable`, and the first
+`SYS_CNODE_REVOKE` after a bind reaped the armed binding and
+masked the line. Latent since REV-01 (phase19): every prior
+`cap_usable`/`slot_matches_handle` caller passes registry types or
+registry roots, so the `None => false` arm never fired until the
+reap's handler consult. The `SYS_CNODE_COPY: invalid source` storm
+was not causal — it is pm's pack-probe retrying on the
+not-yet-delivered delegation sentinel, benign pre-delegation
+retries in the same window.
+
+Heal: `cap_usable` computes its object leg through
+`cap_names_live_object(cap)` — `registry_table() == None` caps are
+live iff `object_gen == GEN_NONE` (the stamp `Capability::new`
+produces), arm-identical to `slot_matches_handle` for every
+registry type and the predicate `lookup_slot_cap_coords`'s
+live-object arm already uses. Healed at the use-side predicate so
+every `cap_usable`/`cap_still_live` consumer of a non-registry cap
+is covered. Companion heals in the same wedge: shell's
+`stage_span` extends one slot to `1340..1435` (the e2e-svc wave's
+growth carried its demand to 95, one page past the declared span —
+`staging demand 95 exceeds declared span 1340..1434` had refused
+the spawn outright); `tools/run-userland-tcg.sh` restores `nxt`
+(never defined in the merged script — bash aborted after `help`)
+and seeds `w` (the `wait pid=` verdict counter was unbound at the
+first sustained leg). Verified: `run-userland-tcg.sh --repeat 3`
+reaches `veridian> ` every iteration, `check-boot-smoke.sh`
+passes; evidence `kernel/logs/corr-e2e-svc3/`.
 
 ## Evidence
 

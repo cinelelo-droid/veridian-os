@@ -1027,6 +1027,15 @@ for ((i = 1; i <= repeat_n; i++)); do
             while [[ $(prompt_n) -lt $1 && $(date +%s) -lt $deadline ]]; do sleep 0.3; done
             [[ $(prompt_n) -ge $1 ]] || note_gate "reprompt-$1"
         }
+        # Re-aim (corr-e2e-svc3): the inject chain calls `nxt` (~40
+        # sites) but the helper was never defined in the merged
+        # script -- bash aborted at the first `nxt` right after
+        # `help`, truncating every scripted session at tip. `nxt`
+        # is the auto-incremented form of `next_prompt`: count 1 is
+        # the unsolicited first prompt; each call waits for the
+        # reprompt that a completed command earns.
+        nxt_n=1
+        nxt() { nxt_n=$((nxt_n + 1)); next_prompt "$nxt_n"; }
         # 1) feed the console evidence client's READ poll the moment
         #    its last wire byte lands (U3WIRE); it then CLOSES the
         #    epoch and the shell's HELLO can bind.
@@ -1293,6 +1302,11 @@ for ((i = 1; i <= repeat_n; i++)); do
         # receipt honest — a stale first marker can't stand in.
 
         # 19) repeat legs — same requester re-spawns under load.
+        #     Re-aim (corr-e2e-svc3): `w` counts the `wait pid=`
+        #     verdicts already on the wire — it was never seeded in
+        #     the merged script (`w: unbound variable` at the first
+        #     sustained leg truncated every post-`help` iteration).
+        w=$(grep -acF 'wait pid=' "$iter_log" 2>/dev/null || echo 0)
         printf 'run fetch\n' >&8;  log "[inject] sent: run fetch (e2e #2 — IPC round-trip repeat)"
         while [[ $(cmd_count "$iter_log") -lt 21 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
         w=$((w+1)); wait_count "$iter_log" "wait pid=" "$w" "$deadline" || exit 0
