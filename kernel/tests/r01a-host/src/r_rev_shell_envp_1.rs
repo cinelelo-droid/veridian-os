@@ -276,7 +276,7 @@ mod tests {
                 "if env_clipped {",
                 "run: envp exceeds the contract bounds",
                 "let Some(ep) = pm_open()",
-                "spawn_runv(ep, name, &argv[..argc], &envp[..envc])",
+                "program_launch::run(\n        &mut ProgramLaunchNative, ep, wire_name, tmp_name.is_some(), bare,\n        &argv[..argc], &envp[..envc], outer_end,",
             ],
         );
         // The envp staging leg carries no charset check — the gate

@@ -11,6 +11,22 @@ pub(super) enum RunMode {
     Timed(Deadline),
 }
 
+pub(super) fn launch_failure(con: u64, error: program_launch::Failure) {
+    fail();
+    con_write(con, b"run: ");
+    con_write(con, match error.reason {
+        program_launch::Reason::Malformed => b"malformed",
+        program_launch::Reason::Deadline => b"launch deadline",
+        program_launch::Reason::Clock => b"launch clock failure",
+        program_launch::Reason::Protocol => b"launch protocol failure",
+        program_launch::Reason::Refused(_) => b"launch refused",
+    });
+    con_write(con, match error.effect {
+        program_launch::Effect::NotStarted => b" launch=not-started\r\n",
+        program_launch::Effect::Possible => b" launch=possible (pid unconfirmed; no automatic retry)\r\n",
+    });
+}
+
 // The shell has one dispatch thread. Copy a row before IPC; update the
 // table only after the IPC returns, never retain a reference across it.
 static mut JOB_TABLE: Jobs = Jobs::new();

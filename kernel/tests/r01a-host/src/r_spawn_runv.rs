@@ -231,7 +231,7 @@ mod tests {
         assert!(lib.contains("sc::spawn_entry_pack(entry, &mut afield)"));
         // The shell's `run` is the RUNV transport's real consumer.
         let shell = read_anchor(SHELL);
-        assert!(shell.contains("libveridian::syscalls::spawn_runv(ep, name, &argv[..argc], &envp[..envc])" /* Re-aim (shell-envp): run stages the envp table */));
+        assert!(shell.contains("program_launch::run(\n        &mut ProgramLaunchNative, ep, wire_name, tmp_name.is_some(), bare,\n        &argv[..argc], &envp[..envc], outer_end," /* Re-aim (shell-envp): run stages the envp table */));
         assert!(shell.contains("tail.split(' ').filter(|t| !t.is_empty())"));
         // user/fetch reads argv[1] over the DDENV args block.
         let fetch = read_anchor(FETCH);

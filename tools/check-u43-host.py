@@ -20,6 +20,7 @@ item = importlib.import_module("check-u41-host").item
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", required=True)
+    parser.add_argument("--emit-only", action="store_true", help="emit production fixture without compiling")
     args = parser.parse_args()
     output = Path(args.output_dir).resolve()
     subprocess.run(["python3", str(ROOT / "tools/check-u42-host.py"),
@@ -65,6 +66,8 @@ def main():
     hashes = json.loads((output / "source-sha256.json").read_text())
     hashes.update({p: hashlib.sha256((ROOT / p).read_bytes()).hexdigest() for p in inputs})
     (output / "source-sha256.json").write_text(json.dumps(hashes, indent=2) + "\n")
+    if args.emit_only:
+        return
     subprocess.run(["rustc", "--edition=2024", "--test", str(driver), "-o", str(output / "native-tests"), "--extern", f"veridian_vfs_proto={output / 'libveridian_vfs_proto.rlib'}"], check=True)
     subprocess.run([str(output / "native-tests"), "--test-threads=1"], check=True)
 

@@ -117,6 +117,10 @@ pub struct Deadline {
 }
 
 impl Deadline {
+    pub fn end_us(&self) -> u64 {
+        self.end
+    }
+
     pub fn new(now: u64, duration: u64) -> Result<Self, Error> {
         if duration > DURATION_MAX_US {
             return Err(Error::DurationTooLong);

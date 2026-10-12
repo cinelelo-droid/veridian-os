@@ -110,7 +110,7 @@ mod tests {
             "envbuf[envc][n] = b'=';",
             "envbuf[envc][n + 1..n + 1 + v].copy_from_slice(&vals[i][..v]);",
             "envp[i] = &envbuf[i][..envlens[i] as usize];",
-            "libveridian::syscalls::spawn_runv(ep, name, &argv[..argc], &envp[..envc])",
+            "program_launch::run(\n        &mut ProgramLaunchNative, ep, wire_name, tmp_name.is_some(), bare,\n        &argv[..argc], &envp[..envc], outer_end,",
         ] {
             assert!(body.contains(tok), "cmd_run missing `{tok}`");
         }
@@ -144,7 +144,7 @@ mod tests {
                 "if env_clipped {",
                 "run: envp exceeds the contract bounds",
                 "let Some(ep) = pm_open()",
-                "spawn_runv(ep, name, &argv[..argc], &envp[..envc])",
+                "program_launch::run(\n        &mut ProgramLaunchNative, ep, wire_name, tmp_name.is_some(), bare,\n        &argv[..argc], &envp[..envc], outer_end,",
             ],
         );
         // The wire buffers are exactly the contract's capacities.

@@ -43,6 +43,8 @@ def main():
         f"#[path = {json.dumps(str(ROOT / path))}] pub mod {name};"
         for name, path in [("process", inputs[0]), ("process_native", inputs[1]), ("sc", inputs[2]), ("syscall_abi", inputs[3]), ("slot_layout", inputs[4])]
     )
+    inputs.insert(-1, "shell/src/program_launch.rs")
+    modules += "\n" + f"#[path = {json.dumps(str(ROOT / 'shell/src/program_launch.rs'))}] pub mod program_launch;"
     console = (ROOT / "console/src/main.rs").read_text()
     uart_consts = "\n".join(
         re.search(rf"^const {name}:.*?;", console, re.MULTILINE).group()

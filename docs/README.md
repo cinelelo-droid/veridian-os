@@ -25,6 +25,8 @@ what it is and who it's for.
   exclusive RAM-file writer, named handles and native genfile program.
 - [tracku/U48_NATIVE_FILE_REMOVAL.md](tracku/U48_NATIVE_FILE_REMOVAL.md) -
   canonical RAM-file removal, storage reuse and native rm program.
+- [tracku/U49_BOUNDED_PROGRAM_LAUNCH.md](tracku/U49_BOUNDED_PROGRAM_LAUNCH.md) -
+  bounded native launch staging and explicit unconfirmed-process outcomes.
 - [tracku/U43_TMPFS_PROGRAMS.md](tracku/U43_TMPFS_PROGRAMS.md) - native
   ELF execution from RAM with explicit permission and stable binary reads.
 - [tracku/U42_ELASTIC_TMPFS.md](tracku/U42_ELASTIC_TMPFS.md) - native

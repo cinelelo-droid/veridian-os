@@ -1,0 +1,322 @@
+// H hooks: actual pm staging/provider/shell bodies; final spawn is recorded
+// in U43 LOADED, not a native thread. Faults replace replies AFTER dispatch.
+use program_launch::{Effect, Failure, Reason, Transport};
+
+struct LaunchDoor {
+    now: u64,
+    step: u64,
+    fault: Option<(usize, u64)>,
+    regress: bool,
+    calls: Vec<([u64; 8], u64)>,
+}
+impl Default for LaunchDoor {
+    fn default() -> Self {
+        Self { now: 100, step: 0, fault: None, regress: false, calls: Vec::new() }
+    }
+}
+impl Transport for LaunchDoor {
+    fn now_us(&mut self) -> u64 { self.now }
+    fn call(&mut self, ep: u64, words: &[u64; 8], timeout: u64) -> u64 {
+        assert_eq!(ep, 99);
+        assert!(timeout > 0 && timeout <= program_launch::CALL_US);
+        self.calls.push((*words, timeout));
+        self.now = if self.regress { self.now - 1 } else { self.now.saturating_add(self.step) };
+        let mut out = RecvOutput::new(); out.length = 8; out.words = *words;
+        let reply = unsafe {
+            let stage = &mut *(&raw mut PM_STAGE); let pool = &mut *(&raw mut PM_POOL);
+            match words[0] {
+                sc::SPAWN_OP_RUN => op_run(words, pool),
+                sc::SPAWN_OP_RUNV => op_runv(&out, stage),
+                sc::SPAWN_OP_ARG => op_arg(&out, stage, pool),
+                _ => op_tmpfs_request(&out, stage, pool, 4, 66, Some("shell")),
+            }
+        };
+        if let Some((nth, replacement)) = self.fault {
+            if self.calls.len() == nth { return replacement; }
+        }
+        reply
+    }
+}
+fn loaded_count() -> usize { unsafe { (&*(&raw const LOADED)).len() } }
+fn failure(reason: Reason, effect: Effect) -> Result<u64, Failure> { Err(Failure { reason, effect }) }
+fn launch(door: &mut LaunchDoor) -> Result<u64, Failure> {
+    program_launch::run(door,99,"bye",false,false,&[b"bye",b"7"],&[b"K=V"],None)
+}
+
+#[test]
+fn u49_packaged_staging_delivers_ordered_argv_env_once() {
+    let _lock = exec_reset(); let mut door = LaunchDoor::default();
+    assert_eq!(launch(&mut door), Ok(77)); assert_eq!(loaded_count(),1);
+    assert_eq!(door.calls.len(),4);
+    assert_eq!(door.calls[0].0[0],sc::SPAWN_OP_RUNV);
+    for (i,(w,_)) in door.calls[1..].iter().enumerate() {
+        assert_eq!(w[0],sc::SPAWN_OP_ARG); assert_eq!(w[1],i as u64); assert_eq!(&w[6..],&[0,0]);
+    }
+    let args = unsafe { (&*(&raw const LOADED))[0].2.unwrap() };
+    assert_eq!(args.arg(0),Some("bye")); assert_eq!(args.arg(1),Some("7")); assert_eq!(args.env(0),Some("K=V"));
+}
+#[test]
+fn u49_tmpfs_staging_uses_actual_exec_grant_snapshot_and_elf_preflight() {
+    let _lock = exec_reset(); let elf = sample_elf(); granted("app",&elf);
+    let mut door = LaunchDoor::default();
+    assert_eq!(program_launch::run(&mut door,99,"app",true,false,&[b"tmp:app",b"7"],&[],None),Ok(77));
+    assert_eq!(door.calls[0].0[0],sc::SPAWN_OP_RUN_TMPV);
+    assert_eq!(unsafe { &(&*(&raw const LOADED))[0].1 },&elf); assert!(!file_exec_locked(0));
+}
+#[test]
+fn u49_bare_packaged_has_one_committing_call_and_no_args() {
+    let _lock = exec_reset(); let mut door = LaunchDoor::default();
+    assert_eq!(program_launch::run(&mut door,99,"bye",false,true,&[],&[],None),Ok(77));
+    assert_eq!(door.calls.len(),1); assert_eq!(door.calls[0].0[0],sc::SPAWN_OP_RUN);
+    assert!(unsafe { (&*(&raw const LOADED))[0].2.is_none() });
+}
+#[test]
+fn u49_bare_tmpfs_has_one_committing_call_and_no_args() {
+    let _lock = exec_reset(); granted("app",&sample_elf()); let mut door = LaunchDoor::default();
+    assert_eq!(program_launch::run(&mut door,99,"app",true,true,&[],&[],None),Ok(77));
+    assert_eq!(door.calls.len(),1); assert_eq!(door.calls[0].0[0],sc::SPAWN_OP_RUN_TMP);
+    assert!(unsafe { (&*(&raw const LOADED))[0].2.is_none() });
+}
+#[test]
+fn u49_maximum_arguments_and_stalled_clock_still_bound_calls_to_seventeen() {
+    let _lock = exec_reset(); let mut door = LaunchDoor::default();
+    let argv: [&[u8];8] = [b"bye";8]; let envp: [&[u8];8] = [b"K=V";8];
+    assert_eq!(program_launch::run(&mut door,99,"bye",false,false,&argv,&envp,None),Ok(77));
+    assert_eq!(door.calls.len(),17); assert_eq!(loaded_count(),1);
+}
+#[test]
+fn u49_last_reply_loss_after_real_commit_reports_possible_without_retry() {
+    let _lock = exec_reset(); let mut door = LaunchDoor { fault: Some((4,u64::MAX)), ..Default::default() };
+    assert_eq!(launch(&mut door),failure(Reason::Deadline,Effect::Possible));
+    assert_eq!(loaded_count(),1); assert_eq!(door.calls.len(),4); assert!(!unsafe { (&*(&raw const PM_STAGE)).armed });
+}
+#[test]
+fn u49_bare_reply_loss_after_real_commit_reports_possible() {
+    let _lock = exec_reset(); let mut door = LaunchDoor { fault: Some((1,u64::MAX)), ..Default::default() };
+    assert_eq!(program_launch::run(&mut door,99,"bye",false,true,&[],&[],None),failure(Reason::Deadline,Effect::Possible));
+    assert_eq!(loaded_count(),1); assert_eq!(door.calls.len(),1);
+}
+#[test]
+fn u49_lost_header_never_submits_args_or_claims_child() {
+    let _lock = exec_reset(); let mut door = LaunchDoor { fault: Some((1,u64::MAX)), ..Default::default() };
+    assert_eq!(launch(&mut door),failure(Reason::Deadline,Effect::NotStarted));
+    assert_eq!(loaded_count(),0); assert_eq!(door.calls.len(),1); assert!(unsafe { (&*(&raw const PM_STAGE)).armed });
+}
+#[test]
+fn u49_lost_nonfinal_arg_never_submits_commit() {
+    let _lock = exec_reset(); let mut door = LaunchDoor { fault: Some((2,u64::MAX)), ..Default::default() };
+    assert_eq!(launch(&mut door),failure(Reason::Deadline,Effect::NotStarted));
+    assert_eq!(loaded_count(),0); assert_eq!(door.calls.len(),2);
+}
+#[test]
+fn u49_header_count_is_not_a_pid() {
+    let _lock = exec_reset(); let mut door = LaunchDoor { fault: Some((1,sc::spawn_reply(sc::SPAWN_OP_ACK,77))), ..Default::default() };
+    assert_eq!(launch(&mut door),failure(Reason::Protocol,Effect::NotStarted)); assert_eq!(loaded_count(),0); assert_eq!(door.calls.len(),1);
+}
+#[test]
+fn u49_nonfinal_cursor_mismatch_is_not_a_pid() {
+    let _lock = exec_reset(); let mut door = LaunchDoor { fault: Some((2,sc::spawn_reply(sc::SPAWN_OP_ACK,77))), ..Default::default() };
+    assert_eq!(launch(&mut door),failure(Reason::Protocol,Effect::NotStarted)); assert_eq!(loaded_count(),0); assert_eq!(door.calls.len(),2);
+}
+#[test]
+fn u49_zero_pid_is_uncertain_after_commit() {
+    let _lock = exec_reset(); let mut door = LaunchDoor { fault: Some((4,sc::SPAWN_OP_ACK)), ..Default::default() };
+    assert_eq!(launch(&mut door),failure(Reason::Protocol,Effect::Possible)); assert_eq!(loaded_count(),1);
+}
+#[test]
+fn u49_unknown_reply_class_is_uncertain_after_commit() {
+    let _lock = exec_reset(); let mut door = LaunchDoor { fault: Some((4,sc::SPAWN_OP_DONE)), ..Default::default() };
+    assert_eq!(launch(&mut door),failure(Reason::Protocol,Effect::Possible)); assert_eq!(loaded_count(),1);
+}
+#[test]
+fn u49_tmpfs_write_never_grants_execution_and_final_refusal_is_not_started() {
+    let _lock = exec_reset(); create(1,"app",&sample_elf()); let mut door = LaunchDoor::default();
+    assert_eq!(program_launch::run(&mut door,99,"app",true,false,&[b"tmp:app"],&[],None),failure(Reason::Refused(sc::SPAWN_ERR_NOT_EXECUTABLE),Effect::NotStarted));
+    assert_eq!(loaded_count(),0); assert_eq!(door.calls.len(),2);
+}
+#[test]
+fn u49_missing_packaged_program_keeps_typed_refusal() {
+    let _lock = exec_reset(); let mut door = LaunchDoor::default();
+    assert_eq!(program_launch::run(&mut door,99,"absent",false,false,&[b"absent"],&[],None),failure(Reason::Refused(sc::SPAWN_ERR_NO_SUCH_PROGRAM),Effect::NotStarted));
+    assert_eq!(door.calls.len(),1); assert_eq!(loaded_count(),0);
+}
+#[test]
+fn u49_total_budget_clips_last_rpc_and_stops_before_commit() {
+    let _lock = exec_reset(); let mut door = LaunchDoor { step: 400_000, ..Default::default() };
+    let argv: [&[u8];8] = [b"bye";8]; let envp: [&[u8];8] = [b"K=V";8];
+    assert_eq!(program_launch::run(&mut door,99,"bye",false,false,&argv,&envp,None),failure(Reason::Deadline,Effect::NotStarted));
+    assert_eq!(door.calls.len(),13); assert_eq!(door.calls.last().unwrap().1,200_000); assert_eq!(loaded_count(),0);
+}
+#[test]
+fn u49_outer_timeout_budget_is_not_restarted_after_discovery() {
+    let _lock = exec_reset(); let mut door = LaunchDoor { step: 20, ..Default::default() };
+    assert_eq!(program_launch::run(&mut door,99,"bye",false,false,&[b"bye",b"7"],&[],Some(150)),Ok(77));
+    assert_eq!(door.calls.iter().map(|c|c.1).collect::<Vec<_>>(),vec![50,30,10]);
+}
+#[test]
+fn u49_already_expired_outer_deadline_does_not_send_header() {
+    let _lock = exec_reset(); let mut door = LaunchDoor::default();
+    assert_eq!(program_launch::run(&mut door,99,"bye",false,false,&[b"bye"],&[],Some(100)),failure(Reason::Deadline,Effect::NotStarted)); assert!(door.calls.is_empty());
+}
+#[test]
+fn u49_overflow_does_not_send_header() {
+    let _lock = exec_reset(); let mut door = LaunchDoor { now: u64::MAX, ..Default::default() };
+    assert_eq!(launch(&mut door),failure(Reason::Clock,Effect::NotStarted)); assert!(door.calls.is_empty());
+}
+#[test]
+fn u49_regressed_clock_stops_before_next_arg() {
+    let _lock = exec_reset(); let mut door = LaunchDoor { regress: true, ..Default::default() };
+    assert_eq!(launch(&mut door),failure(Reason::Clock,Effect::NotStarted)); assert_eq!(door.calls.len(),1); assert_eq!(loaded_count(),0);
+}
+#[test]
+fn u49_invalid_input_matrix_never_opens_stage() {
+    let _lock = exec_reset();
+    let long = [b'a';32]; let nine: [&[u8];9] = [b"x";9];
+    for (name,argv,envp) in [
+        ("",&[b"bye".as_slice()][..],&[][..]),
+        ("aaaaaaaaaaaaaaaaaaaaaaaaaaaaa",&[b"bye".as_slice()][..],&[][..]),
+        ("b\nye",&[b"bye".as_slice()][..],&[][..]),
+        ("bye",&[][..],&[][..]),
+        ("bye",&nine[..],&[][..]),
+        ("bye",&[long.as_slice()][..],&[][..]),
+        ("bye",&[b"\0".as_slice()][..],&[][..]),
+        ("bye",&[b"bye".as_slice()][..],&nine[..]),
+        ("bye",&[b"bye".as_slice()][..],&[b"=V".as_slice()][..]),
+        ("bye",&[b"bye".as_slice()][..],&[b"K".as_slice()][..]),
+    ] {
+        let mut door = LaunchDoor::default();
+        assert_eq!(program_launch::run(&mut door,99,name,false,false,argv,envp,None),failure(Reason::Malformed,Effect::NotStarted));
+        assert!(door.calls.is_empty());
+    }
+    assert!(!unsafe { (&*(&raw const PM_STAGE)).armed }); assert_eq!(loaded_count(),0);
+}
+
+mod shell_command {
+    use super::{program_launch, process, sc, LaunchDoor, Transport};
+    use std::cell::RefCell;
+    #[derive(Default)]
+    pub struct Host {
+        pub door: LaunchDoor, pub opened: usize, pub closed: usize,
+        pub absent: bool, pub full: bool, pub output: String, pub failed: bool,
+        pub waited: Vec<u64>, pub background: Vec<u64>, pub timed: Vec<(u64,u64)>,
+    }
+    thread_local! { pub static HOST: RefCell<Host> = RefCell::new(Host::default()); }
+    mod libveridian { pub mod syscalls {
+        pub fn sched_now_us() -> u64 { super::super::HOST.with(|h|h.borrow().door.now) }
+    } }
+    mod userland_rt {
+        pub fn call_words_deadline(ep:u64,w:&[u64;8],timeout:u64)->u64 {
+            use super::Transport;
+            super::HOST.with(|h|h.borrow_mut().door.call(ep,w,timeout))
+        }
+    }
+    fn pm_open() -> Option<u64> {
+        HOST.with(|h| { let mut h=h.borrow_mut(); h.opened+=1; if h.absent {None} else {Some(99)} })
+    }
+    fn pm_close(_:u64) { HOST.with(|h|h.borrow_mut().closed+=1); unsafe { (&mut *(&raw mut super::PM_STAGE)).lapse(); } }
+    fn con_write(_:u64,bytes:&[u8])->bool { HOST.with(|h|h.borrow_mut().output.push_str(std::str::from_utf8(bytes).unwrap())); true }
+    fn fail() { HOST.with(|h|h.borrow_mut().failed=true); }
+    fn refuse_line(con:u64,line:&str) { fail(); con_write(con,line.as_bytes()); }
+    fn pm_wait_report(_:u64,_:u64,pid:u64) { HOST.with(|h|h.borrow_mut().waited.push(pid)); }
+    fn pm_err_tag(con:u64,code:u64) { con_write(con,pm_err_tag_str(code)); }
+    fn pm_err_tag_str(_:u64)->&'static [u8] { b"no-such-program" }
+    // PRODUCTION_COMMAND_ITEMS
+    pub fn reset() {
+        HOST.with(|h|*h.borrow_mut()=Host::default());
+        unsafe { SHELL_VAR_NLENS=[0;SHELL_VARS_MAX]; SHELL_VAR_VLENS=[0;SHELL_VARS_MAX]; SHELL_VAR_EXPORTED=[false;SHELL_VARS_MAX]; }
+    }
+    pub fn var(slot:usize,key:&[u8],value:&[u8],export:bool) {
+        unsafe {
+            SHELL_VAR_NAMES[slot][..key.len()].copy_from_slice(key); SHELL_VAR_NLENS[slot]=key.len() as u8;
+            SHELL_VAR_VALS[slot][..value.len()].copy_from_slice(value); SHELL_VAR_VLENS[slot]=value.len() as u8; SHELL_VAR_EXPORTED[slot]=export;
+        }
+    }
+    pub fn run(text:&str, mode:u8) {
+        let mode=match mode {
+            1=>process_native::RunMode::Background,
+            2=>process_native::RunMode::Timed(process::Deadline::new(100,50).unwrap()),
+            _=>process_native::RunMode::Foreground,
+        };
+        cmd_run_mode(1,Some(text),mode);
+    }
+}
+fn command_reset() -> std::sync::MutexGuard<'static,()> {
+    let lock=exec_reset(); shell_command::reset(); lock
+}
+#[test]
+fn u49_actual_command_passes_args_and_only_exported_environment() {
+    let _lock=command_reset(); shell_command::var(0,b"LOCAL",b"hidden",false); shell_command::var(1,b"K",b"V",true);
+    shell_command::run("bye 7",0);
+    let args=unsafe { (&*(&raw const LOADED))[0].2.unwrap() }; assert_eq!(args.arg(1),Some("7")); assert_eq!(args.env(0),Some("K=V")); assert_eq!(args.envc,1);
+    shell_command::HOST.with(|h| { let h=h.borrow(); assert_eq!(h.closed,1); assert_eq!(h.waited,vec![77]); assert!(h.output.contains("pid=77 state=live")); });
+}
+#[test]
+fn u49_actual_command_closes_partial_stage_after_header_lapse() {
+    let _lock=command_reset(); shell_command::HOST.with(|h|h.borrow_mut().door.fault=Some((1,u64::MAX)));
+    shell_command::run("bye 7",0);
+    shell_command::HOST.with(|h| { let h=h.borrow(); assert_eq!(h.closed,1); assert!(h.failed); assert!(h.output.contains("launch=not-started")); assert!(h.waited.is_empty()); });
+    assert!(!unsafe { (&*(&raw const PM_STAGE)).armed }); assert_eq!(loaded_count(),0);
+}
+#[test]
+fn u49_actual_command_does_not_wait_record_kill_or_retry_an_unconfirmed_pid() {
+    let _lock=command_reset(); shell_command::HOST.with(|h|h.borrow_mut().door.fault=Some((3,u64::MAX)));
+    shell_command::run("bye 7",1);
+    shell_command::HOST.with(|h| { let h=h.borrow(); assert_eq!(h.closed,1); assert_eq!(h.door.calls.len(),3); assert!(h.failed); assert!(h.output.contains("launch=possible (pid unconfirmed; no automatic retry)")); assert!(h.waited.is_empty()); assert!(h.background.is_empty()); assert!(h.timed.is_empty()); assert!(!h.output.contains("spawned")); });
+    assert_eq!(loaded_count(),1);
+}
+#[test]
+fn u49_actual_command_background_records_only_confirmed_pid() {
+    let _lock=command_reset(); shell_command::run("bye 7",1);
+    shell_command::HOST.with(|h| { let h=h.borrow(); assert_eq!(h.background,vec![77]); assert!(h.waited.is_empty()); assert_eq!(h.closed,1); });
+}
+#[test]
+fn u49_actual_command_timed_launch_clips_to_original_deadline_and_closes_before_wait() {
+    let _lock=command_reset(); shell_command::HOST.with(|h|h.borrow_mut().door.step=10);
+    shell_command::run("bye 7",2);
+    shell_command::HOST.with(|h| { let h=h.borrow(); assert_eq!(h.timed,vec![(77,150)]); assert_eq!(h.closed,1); assert_eq!(h.door.calls.iter().map(|c|c.1).collect::<Vec<_>>(),vec![50,40,30]); });
+}
+#[test]
+fn u49_actual_command_expired_timed_launch_does_not_create_child() {
+    let _lock=command_reset(); shell_command::HOST.with(|h|h.borrow_mut().door.now=150);
+    shell_command::run("bye 7",2);
+    shell_command::HOST.with(|h| { let h=h.borrow(); assert!(h.door.calls.is_empty()); assert_eq!(h.closed,1); assert!(h.output.contains("launch deadline launch=not-started")); assert!(h.timed.is_empty()); }); assert_eq!(loaded_count(),0);
+}
+#[test]
+fn u49_actual_command_bad_wire_byte_is_rejected_before_pm_open() {
+    let _lock=command_reset(); shell_command::run("bye \u{7f}",0);
+    shell_command::HOST.with(|h| { let h=h.borrow(); assert_eq!(h.opened,0); assert_eq!(h.closed,0); assert!(h.failed); assert!(h.output.contains("run: bad byte")); });
+}
+#[test]
+fn u49_actual_command_excess_exported_env_is_rejected_before_pm_open() {
+    let _lock=command_reset(); for i in 0..9 {shell_command::var(i,b"K",b"V",true);} shell_command::run("bye",0);
+    shell_command::HOST.with(|h| { let h=h.borrow(); assert_eq!(h.opened,0); assert!(h.output.contains("envp exceeds")); });
+}
+#[test]
+fn u49_actual_command_full_background_table_does_not_open_pm() {
+    let _lock=command_reset(); shell_command::HOST.with(|h|h.borrow_mut().full=true); shell_command::run("bye",1);
+    shell_command::HOST.with(|h|assert_eq!(h.borrow().opened,0)); assert_eq!(loaded_count(),0);
+}
+#[test]
+fn u49_actual_command_service_absence_is_not_a_launch_attempt() {
+    let _lock=command_reset(); shell_command::HOST.with(|h|h.borrow_mut().absent=true); shell_command::run("bye",0);
+    shell_command::HOST.with(|h| { let h=h.borrow(); assert_eq!(h.closed,0); assert!(h.door.calls.is_empty()); assert!(h.output.contains("pm: door absent")); });
+}
+#[test]
+fn u49_actual_command_bare_ignores_exported_env_and_uses_run() {
+    let _lock=command_reset(); shell_command::var(0,b"K",b"V",true); shell_command::run("--bare bye",0);
+    assert!(unsafe { (&*(&raw const LOADED))[0].2.is_none() });
+    shell_command::HOST.with(|h| {let h=h.borrow(); assert_eq!(h.door.calls.len(),1); assert_eq!(h.closed,1);});
+}
+#[test]
+fn u49_actual_command_tmpfs_uses_same_bounded_native_adapter() {
+    let _lock=command_reset(); granted("app",&sample_elf()); shell_command::run("tmp:app 7",0);
+    shell_command::HOST.with(|h| {let h=h.borrow(); assert_eq!(h.door.calls[0].0[0],sc::SPAWN_OP_RUN_TMPV); assert_eq!(h.waited,vec![77]); assert_eq!(h.closed,1);});
+}
+
+// ADAPTER_HOOKS
+pub(super) fn background_capacity(_:u64)->bool { !HOST.with(|h|h.borrow().full) }
+pub(super) fn record_background(_:u64,pid:u64,_:&[u8]) { HOST.with(|h|h.borrow_mut().background.push(pid)); }
+pub(super) fn finish_timeout(_:u64,pid:u64,deadline:process::Deadline) {
+    HOST.with(|h| { let mut h=h.borrow_mut(); assert_eq!(h.closed,1); h.timed.push((pid,deadline.end_us())); });
+}
+// ADAPTER_HOOKS_END

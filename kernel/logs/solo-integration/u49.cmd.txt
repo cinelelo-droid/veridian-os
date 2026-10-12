@@ -1,0 +1,14 @@
+TIMESTAMP: 2026-10-12T18:12:09.266720+00:00
+RUNNER: Codex, second architect; native implementation lane.
+BASE: U48 8c7d1c837472f2b4b848005cc29b3fa8072415e7;
+  latest integration c1c46da607a1bdfb5a3d015860be15412c201089.
+BRANCH: feat/u49-bounded-program-launch
+COMMITS: implementation and curated evidence commits follow.
+SCOPE: Ring3 bounded launch staging after HELLO, explicit uncertain PID,
+  unchanged wire/syscalls/EXEC authority; no kernel or hardware claim.
+
+Implementation checkpoint: production-body H111/0, carried U41 H44/0,
+  carried native file lifecycle H178/0. Native image fits existing bands;
+  observer unit checks12/0. Default/featured cargo checks pass.
+  TCG boot/help complete; run bye 7 has no prompt within120s (BOUND).
+  Final regression, ABI, source comparison and curated receipts follow.

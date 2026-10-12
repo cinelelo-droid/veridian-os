@@ -35,7 +35,9 @@
 
 mod process;
 mod process_native;
+#[allow(dead_code)] // Legacy U43 client retained for its compatibility oracle.
 mod programs;
+mod program_launch;
 mod file_transfer;
 mod file_transfer_native;
 
@@ -764,14 +766,22 @@ fn cmd_run_mode(con: u64, arg: Option<&str>, mode: process_native::RunMode) {
         refuse_line(con, "pm: door absent or epoch busy");
         return;
     };
-    let reply = if let Some(file) = tmp_name {
-        programs::run_tmpfs(ep, file, bare, &argv[..argc], &envp[..envc])
-    } else if bare {
-        // `run --bare` — the v1 RUN arm: no ARG stage, the child
-        // reads the honest argc=0/envc=0 record.
-        libveridian::syscalls::spawn_run(ep, name)
-    } else {
-        libveridian::syscalls::spawn_runv(ep, name, &argv[..argc], &envp[..envc])
+    let outer_end = match &mode {
+        process_native::RunMode::Timed(deadline) => Some(deadline.end_us()),
+        _ => None,
+    };
+    let reply = match program_launch::run(
+        &mut ProgramLaunchNative, ep, wire_name, tmp_name.is_some(), bare,
+        &argv[..argc], &envp[..envc], outer_end,
+    ) {
+        Ok(pid) => sc::spawn_reply(sc::SPAWN_OP_ACK, pid),
+        Err(program_launch::Failure { reason: program_launch::Reason::Refused(code), .. }) =>
+            sc::spawn_reply(sc::SPAWN_OP_ERR, code),
+        Err(error) => {
+            pm_close(ep);
+            process_native::launch_failure(con, error);
+            return;
+        }
     };
     let (class, payload) = sc::spawn_reply_split(reply);
     if class == sc::SPAWN_OP_ACK {
@@ -816,6 +826,18 @@ fn cmd_run_mode(con: u64, arg: Option<&str>, mode: process_native::RunMode) {
         con_write(con, b": PASS\r\n");
     }
     pm_close(ep);
+}
+
+struct ProgramLaunchNative;
+
+impl program_launch::Transport for ProgramLaunchNative {
+    fn now_us(&mut self) -> u64 {
+        libveridian::syscalls::sched_now_us()
+    }
+
+    fn call(&mut self, ep: u64, words: &[u64; 8], timeout_us: u64) -> u64 {
+        userland_rt::call_words_deadline(ep, words, timeout_us)
+    }
 }
 
 /// Wave-B3 run verdict — `wait pid=N <class> [code=C]` in ONE write

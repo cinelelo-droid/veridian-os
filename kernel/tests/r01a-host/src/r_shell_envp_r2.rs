@@ -132,7 +132,7 @@ mod tests {
                 "run: argv exceeds the contract bounds (8 entries, 32 bytes each)",
                 "run: envp exceeds the contract bounds (8 entries, 32 bytes each)",
                 "let Some(ep) = pm_open()",
-                "spawn_runv(ep, name, &argv[..argc], &envp[..envc])",
+                "program_launch::run(\n        &mut ProgramLaunchNative, ep, wire_name, tmp_name.is_some(), bare,\n        &argv[..argc], &envp[..envc], outer_end,",
             ],
         );
         assert_eq!(body.matches("pm_open()").count(), 1);
@@ -238,7 +238,8 @@ mod tests {
         ] {
             let s = read_anchor(f);
             assert!(
-                s.contains("17230") || s.contains("17_230"),
+                s.contains(&crate::expected_count(SHELL).to_string())
+                    || s.contains(&format!("{}_{:03}", crate::expected_count(SHELL) / 1000, crate::expected_count(SHELL) % 1000)),
                 "{f} SHELL cell stale"
             ); // Re-aim (shell-surface-r1-corr) // Re-aim (echo-envp-argc0): cell 17212 -> 17230
         }
