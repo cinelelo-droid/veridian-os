@@ -1,0 +1,99 @@
+TIMESTAMP: 2026-10-12 UTC (precise time in ../u43/validation.json)
+RUNNER: Codex, second architect; native implementation lane.
+BASE: integration c1c46da607a1bdfb5a3d015860be15412c201089;
+  pre-U43 carried head 5ff42439acd0ac84881fe92fc0368217dabe1cc1.
+BRANCH: feat/u43-tmpfs-programs
+COMMITS: C1 7d72f5db416609e572548e5638e7c44a49887769
+  track u43: execute granted native ELF images from tmpfs;
+  records commit follows (this file, retained artifacts, gate receipts).
+SCOPE: Wave B2 native ELF from tmpfs with existing boot-granted EXEC;
+  atomic exec read leases, tagged binary reads, bounded private pm
+  snapshot, strict ELF preflight, existing native loader/pool/lifecycle,
+  RUN_TMP/RUN_TMPV v4, shell run tmp:<file>, explicit section-13 amendment.
+
+BASE/INTEGRATION:
+  origin/wave1-integration and origin/wave1/integration both advanced
+  to c1c46da60. Read-only detached integration ABI guard PASS;
+  all96 earlier manifest transitions are naming-marker-covered.
+  U41/U42 rebased onto this valid latest integration on the NEW branch;
+  original published feature branches preserved. Conflict resolutions
+  retain both END unions and current production changes; own staging
+  and source-count cells updated. Carried commits: 99e7ea878,
+  cfc7160b4, 489e8e699, c2ac313c1, 5ff42439a. Their logs are historical.
+  git pull --rebase origin wave1-integration after C1: already up to date.
+
+GATES re-derived at C1 HEAD:
+  H1: . "$HOME/.cargo/env"; python3 tools/check-u43-host.py
+    --output-dir /workspace/scratch/u43-host: exit0, 57/0.
+    Actual provider/tables/storage/session/codecs/binary reader/ELF
+    validator/class gate/ARG stage/shell client. Registry/time/reaper
+    and final loader/object allocation are H hooks, not real threads.
+  H2: neutral cwd /tmp; exact argv/env in ../u43/host/regression-command.json:
+    RUST_MIN_STACK=16777216, CARGO_INCREMENTAL=0,
+    R01A_HOST_REPO_ROOT=/workspace/veridian-os,
+    CARGO_TARGET_DIR=/workspace/scratch/map-retention-base-target,
+    cargo test --manifest-path .../kernel/tests/r01a-host/Cargo.toml --lib
+    -- <recorded filters, 16 skips, --test-threads=1>: exit0, 201/0.
+    Five own pins included; behavioral storage/controller cases overlap H1.
+    Initial selection 193/24. Eight source/wire pins re-aimed to the
+    new op band, name gate, scrub ordering and shared teardown helper.
+    Other sixteen failures reproduce with the SAME current H binary
+    re-rooted to pre-U43 source + historical sidecars. This is a source
+    comparison, NOT a separately compiled baseline crate. Exact names,
+    binary/root identity and results retained. Full suite NOT claimed green.
+  H3: python3 tools/test_u41_tcg.py and tools/test_u43_tcg.py: exit0, 4+4.
+    Interleaved/partial diagnostic lines, raw newline position mapping,
+    observer default compatibility and unchanged complete response bytes.
+  C1: cargo check -p veridian-kernel --target x86_64-unknown-none
+    --target-dir /workspace/scratch/veridian-kernel-target: exit0.
+  C2: cargo check -p veridian-kernel -p veridian-shared -p init
+    -p libveridian -p vmm_smoke -p vfs_server -p assistant -p userland_rt
+    -p console -p shell -p tmpfs
+    --features r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm,hypervisor-vmx
+    --target-dir /workspace/scratch/veridian-kernel-target: exit0.
+    Existing compiler warnings remain; no warning-free claim.
+  C3: python3 tools/run-u43-tcg.py --run-root /workspace/scratch/u43-build-final
+    --target-dir /workspace/scratch/veridian-kernel-target --build-only:
+    exit0. Native release ELF/UEFI/kernel + 19 tar members; assistant omitted.
+    shell91 PT_LOAD + 4 stack + DDENV = 96 in 1340..1440 (4 headroom;
+    next band floor1500), tmpfs32 + 5 = 37 in1140..1199 (22 headroom),
+    pm29 + 5 = 34 in3760..3888 (94 headroom). Per-child29-slot reserve
+    unchanged; runtime file18736 bytes, same real user-bye ELF as the pack.
+  A1: python3 tools/freeze_manifest.py --amend -o
+    conformance/abi-freeze-1.0.manifest.txt: exit0, 15 rows, two markers
+    (ADR-0015 + section13 row); no syscall/struct/body/feature drift.
+  A2: bash tools/check-abi-freeze.sh at C1: exit0; all97 manifest-touching
+    transitions covered; 7d72f5db4166 explicitly covers this amendment.
+  D1: own new Rust rustfmt --check, Python compile, new-file ASCII,
+    git diff --check, one END row/decl and zero authored kernel/src drift PASS.
+
+TCG (QEMU10.0.13 local extraction; TCG/max/smp1; no KVM/HW):
+  Same code/firmware/disk image, native UART console + prompt-gated driver.
+  Full args/QMP snapshot in ../u43/tcg/<leg>/session.json.
+  Fixed instruction clock shift3/sleep=on, boot bound300s:
+    U3WIRE + veridian prompt; help response completed. Following legacy
+    packaged run app fully echoed and parsed [SHELL] cmd=run; next prompt
+    absent within120s. Verdict BOUND. No cp, chmod or tmpfs ELF run completes.
+  Default clock, boot bound120s: no U3WIRE/prompt/commands, BOUND.
+  Earlier observer bound retained separately: raw console byte traces
+    interleaved the run app echo. Fixed observer filters known diagnostics
+    ONLY for echo pacing/newline mapping; response assertions stay raw.
+  Final C1 rebuild: every ELF/EFI/kernel/disk hash equals the tested image;
+    all19 tar member payloads equal byte-for-byte, only mtime/checksum
+    headers differ. Source hash delta is the elf_image doc comment fix.
+  Neither a runtime ELF execution PASS nor a kernel cause is claimed.
+
+DELIVERABLES:
+  pm elf_image/tmpfs_exec/tmpfs_native + source-aware ARG commit;
+  tmpfs exec handles, mutation fencing and shared teardown; shell client;
+  additive D3 ops4C/4D/BUSY14, pm v4 ops7D/7E/errors17..20;
+  ADR-0015 + gated manifest; U43 doc/index + one END ledger row/module;
+  reproducible production-body host fixture + native TCG/observer tools;
+  ../u43/validation.json with32 raw/saved receipts; byte-recoverable serial.
+
+NEVER_TOUCHED:
+  kernel/src, syscall/IRQ/TCB/memory mechanisms, libveridian, userland_rt,
+  registry, console, vfs_server, user program code, workspace/manifest,
+  Linux/LDD, VRD1FS write policy, parked table/direct-map-retention files,
+  earlier audit reports and log receipts. U43 init edit is shell staging
+  reservation only; no old branch overwrite, PR, merge or hardware claim.

@@ -1,0 +1,211 @@
+{
+  "tested_head": "5ff42439acd0ac84881fe92fc0368217dabe1cc1 + dirty U43 content",
+  "final_head": "7d72f5db416609e572548e5638e7c44a49887769",
+  "artifact_differences": {
+    "esp/EFI/veridian/initramfs.tar": {
+      "tested": "ad549a3ee44348007187f1d2d081edf8d5e5bb25d39a6f6030c471ecce2f6b16",
+      "final": "8aa4de239fee01f259820552ef7f689b4aabfaf2f388c7ff2d5fe7014994f30f"
+    }
+  },
+  "source_differences": {
+    "pm/src/elf_image.rs": {
+      "tested": "27c18111883bd53456d6706ca81b4a1e9ac5e2806fe97e618075fa7f878d7f21",
+      "final": "76391a2a72434a36b7ada9da90a180527141263931b72099eea9375e4f240751"
+    }
+  },
+  "tar_comparison": {
+    "verdict": "all19 payloads byte-identical; only member mtime/checksum headers changed",
+    "members": [
+      {
+        "member": "registry.elf",
+        "payload_sha256": "575d897798e19028637ee52c42a941c43c492aa6b08302f04460f7b00c83b3f3",
+        "metadata_changes": {
+          "mtime": [
+            1791787039,
+            1791788840
+          ]
+        }
+      },
+      {
+        "member": "virtio_blk_driver.elf",
+        "payload_sha256": "25674c72a849a764d7a7e0ea996819b0da8bb53dd76471bbd84cee5bdb77da4b",
+        "metadata_changes": {
+          "mtime": [
+            1791787039,
+            1791788841
+          ]
+        }
+      },
+      {
+        "member": "vfs_server.elf",
+        "payload_sha256": "a68d481d17172c20a10286dbca9350338b33d0f5ae96640c9832cca71efb3001",
+        "metadata_changes": {
+          "mtime": [
+            1791787039,
+            1791788841
+          ]
+        }
+      },
+      {
+        "member": "tmpfs.elf",
+        "payload_sha256": "41f2c2e862a5bab50c248a1a68d03979c317323c83bf6ed123d7075c8474c279",
+        "metadata_changes": {
+          "mtime": [
+            1791787040,
+            1791788841
+          ]
+        }
+      },
+      {
+        "member": "console.elf",
+        "payload_sha256": "2deeb34dd4854b0daf4219ab29ac792ac24ff76bd0b9cd04db020f24b50a56f3",
+        "metadata_changes": {
+          "mtime": [
+            1791787040,
+            1791788841
+          ]
+        }
+      },
+      {
+        "member": "shell.elf",
+        "payload_sha256": "fa8d285ac7e82c591e73603cd99f4a2dbb0b5472fe4c22248d31528f8503764d",
+        "metadata_changes": {
+          "mtime": [
+            1791787040,
+            1791788841
+          ]
+        }
+      },
+      {
+        "member": "bootcheck.elf",
+        "payload_sha256": "daccade07f236c6a83b32c0b8e2978053e7437b11492fffddbe18b7e9d2f7490",
+        "metadata_changes": {
+          "mtime": [
+            1791787040,
+            1791788842
+          ]
+        }
+      },
+      {
+        "member": "pm.elf",
+        "payload_sha256": "39e406d5755f655fac90fc28067d26a02bd83f3b091e10ee2c6005299da2f682",
+        "metadata_changes": {
+          "mtime": [
+            1791787040,
+            1791788843
+          ]
+        }
+      },
+      {
+        "member": "user-hello.elf",
+        "payload_sha256": "d366573d3e8919f0ec36f98475b9f552abfebf5a0e33caf58ba14e082f80a20c",
+        "metadata_changes": {
+          "mtime": [
+            1791787040,
+            1791788843
+          ]
+        }
+      },
+      {
+        "member": "user-bye.elf",
+        "payload_sha256": "c82934f43a285ffd7e91aeb2d7a59ab5abae7b1d89e4c0002577f46a49b74d15",
+        "metadata_changes": {
+          "mtime": [
+            1791787040,
+            1791788843
+          ]
+        }
+      },
+      {
+        "member": "user-filereader.elf",
+        "payload_sha256": "6f783b2d2f538beaa1baf9ecb23bc70934a968ca44f52669800e61a5df96368e",
+        "metadata_changes": {
+          "mtime": [
+            1791787041,
+            1791788844
+          ]
+        }
+      },
+      {
+        "member": "user-fetch.elf",
+        "payload_sha256": "cb3509c33ed33137ff68f2f963120d748dfff3652f8af09654e78163cdb1940c",
+        "metadata_changes": {
+          "mtime": [
+            1791787041,
+            1791788844
+          ]
+        }
+      },
+      {
+        "member": "user-ask.elf",
+        "payload_sha256": "171824c09fcf917bba972f9d9b0874d40904f1cf1e7f41d54327969f8a7967f8",
+        "metadata_changes": {
+          "mtime": [
+            1791787041,
+            1791788844
+          ]
+        }
+      },
+      {
+        "member": "user-bench.elf",
+        "payload_sha256": "a2beb62bfd0a7303e7c83a2d5063248b80adf5d7dd56618d57f928ba2301b208",
+        "metadata_changes": {
+          "mtime": [
+            1791787041,
+            1791788844
+          ]
+        }
+      },
+      {
+        "member": "user-bulkread.elf",
+        "payload_sha256": "051460f48387573f8602af03874f98947aadd294251f10ba768bd3593e15f857",
+        "metadata_changes": {
+          "mtime": [
+            1791787041,
+            1791788844
+          ]
+        }
+      },
+      {
+        "member": "user-fsbind.elf",
+        "payload_sha256": "aefe46e513ca35b9ad0e93f11a204fe2779aabb3f7f418f40363a5677974bab5",
+        "metadata_changes": {
+          "mtime": [
+            1791787041,
+            1791788844
+          ]
+        }
+      },
+      {
+        "member": "user-fsprobe.elf",
+        "payload_sha256": "f7cbc9278475355525c2a56716cbd00ad7a63b89663d9f3817f9d9f8b742865b",
+        "metadata_changes": {
+          "mtime": [
+            1791787041,
+            1791788845
+          ]
+        }
+      },
+      {
+        "member": "user-pmprobe.elf",
+        "payload_sha256": "6e085633e5ae018518fe0fd1b71e4fc68313d9adc7ee7e94fb36a053f77d4990",
+        "metadata_changes": {
+          "mtime": [
+            1791787042,
+            1791788845
+          ]
+        }
+      },
+      {
+        "member": "user-echo.elf",
+        "payload_sha256": "fea53969743a54d73240898090ce9e61e65884932893adcd02fba086ccc7a463",
+        "metadata_changes": {
+          "mtime": [
+            1791787042,
+            1791788845
+          ]
+        }
+      }
+    ]
+  }
+}
