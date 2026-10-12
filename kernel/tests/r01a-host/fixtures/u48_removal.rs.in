@@ -217,3 +217,12 @@ fn u48_rm_output_failure_returns_nonzero_after_a_completed_removal() {
     assert_eq!(rm_program::run(&metadata_args("rm",&["tmp:gone"])),1);assert!(output().is_empty());writer_clean();
     assert_eq!(services::stat_file("tmp:gone").err(),Some(IoError::File(D3_VFS_ERR_NOT_FOUND)));
 }
+
+#[test]
+fn u48_unavailable_lookup_with_failed_revoke_reports_incomplete_for_both_mutators() {
+    let _lock=sdk_reset();API.with(|s| {let mut s=s.borrow_mut();s.deposits=3;s.lookup_status=u64::MAX;s.revoke_fail=true;});
+    let f=services::remove_file("tmp:absent").unwrap_err();assert_eq!(f.error,IoError::Unavailable);assert_eq!(f.removal,Removal::NotRemoved);assert!(!f.cleanup_complete);
+    API.with(|s| {let mut s=s.borrow_mut();assert!(s.calls.is_empty());assert_eq!(s.revoked,[1,201,202]);s.revoked.clear();});
+    let f=services::create_file("tmp:absent",b"x").unwrap_err();assert_eq!(f.error,IoError::Unavailable);assert_eq!(f.creation,Creation::NotCreated);assert!(!f.cleanup_complete);
+    API.with(|s| {let s=s.borrow();assert!(s.calls.is_empty());assert_eq!(s.revoked,[1,201,202]);});
+}

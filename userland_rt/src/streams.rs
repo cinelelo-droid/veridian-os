@@ -13,6 +13,8 @@ const TOTAL_US: u64 = 60_000_000;
 pub enum Error {
     Malformed,
     Unavailable,
+    /// Lookup failed and at least one received-capability revoke was not acknowledged.
+    LookupCleanup,
     Busy,
     Deadline,
     Protocol,
@@ -26,7 +28,7 @@ impl Error {
     pub fn name(self) -> &'static str {
         match self {
             Self::Malformed => "malformed",
-            Self::Unavailable => "unavailable",
+            Self::Unavailable | Self::LookupCleanup => "unavailable",
             Self::Busy => "busy",
             Self::Deadline => "deadline",
             Self::Protocol => "protocol",

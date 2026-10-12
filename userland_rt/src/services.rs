@@ -45,14 +45,15 @@ impl Transport for Native {
         if reply == 0 && out.extra_caps_count == 1 && out.cap_slots[0] != 0 {
             return Ok(out.cap_slots[0]);
         }
+        let mut clean = true;
         for slot in out
             .cap_slots
             .iter()
             .take(out.extra_caps_count.min(3) as usize)
         {
-            let _ = cnode_revoke(*slot);
+            clean &= cnode_revoke(*slot) == 0;
         }
-        Err(Error::Unavailable)
+        Err(if clean { Error::Unavailable } else { Error::LookupCleanup })
     }
     fn call(&mut self, endpoint: u64, words: &[u64; 8], timeout_us: u64) -> u64 {
         crate::call_words_deadline(endpoint, words, timeout_us)

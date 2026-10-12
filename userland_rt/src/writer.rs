@@ -29,10 +29,14 @@ pub struct Failure {
 impl Failure {
     pub fn before_create(error: Error) -> Self {
         Self {
-            error,
+            error: if error == Error::LookupCleanup {
+                Error::Unavailable
+            } else {
+                error
+            },
             creation: Creation::NotCreated,
             acknowledged: 0,
-            cleanup_complete: true,
+            cleanup_complete: error != Error::LookupCleanup,
         }
     }
 }

@@ -28,6 +28,9 @@ malformed, removal is possible, never assumed absent or automatically
 retried. Another caller may recreate the name immediately; a retry
 could remove that different object. No rollback or continued absence
 is promised. A cleanup failure after exact ACK retains removed status.
+Unexpected registry deposits are all revoked on failed lookup. If any
+revoke is unacknowledged, creation/removal failures retain unavailable
+as the primary error and report incomplete cleanup before mutation.
 
 rm consumes one DDENV pathname and reports through console OUTPUT
 without acquiring the shell's input epoch. Exit codes are 0 success,

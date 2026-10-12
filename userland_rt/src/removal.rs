@@ -25,9 +25,13 @@ pub struct Failure {
 impl Failure {
     pub fn before_remove(error: Error) -> Self {
         Self {
-            error,
+            error: if error == Error::LookupCleanup {
+                Error::Unavailable
+            } else {
+                error
+            },
             removal: Removal::NotRemoved,
-            cleanup_complete: true,
+            cleanup_complete: error != Error::LookupCleanup,
         }
     }
 }
