@@ -1,8 +1,129 @@
-TIMESTAMP: 2026-10-12
+TIMESTAMP: 2026-10-12T14:38:49.475183+00:00
 RUNNER: Codex, second architect; native implementation lane.
 BASE: published U45 02aa26143a3aac4e51aca48be4e3bbc2fec4905c;
   latest valid integration c1c46da607a1bdfb5a3d015860be15412c201089.
 BRANCH: feat/u46-native-directory-api
-COMMITS: content and evidence commits recorded after final gates.
-SCOPE: complete tagged metadata snapshots, shared native SDK guards,
-  ls/stat programs over existing providers, pack, argv and console.
+COMMITS: C1 ac601988c23ac25c933f06f77ed6b285af74b4cf
+  track u46: add native directory snapshots and metadata programs;
+  evidence/records commit follows. Published U41-U45 branches preserved.
+SCOPE: Ring3 complete tagged directory/named metadata snapshots;
+  SDK list/stat sharing reader guards; native ls/stat programs on
+  existing providers, delegated pack, DDENV argv, exit and console.
+
+GATES re-derived against final implementation:
+  H1: . "$HOME/.cargo/env"; python3 tools/check-u46-host.py
+    --output-dir /workspace/scratch/u46-host
+    --elf /workspace/scratch/u46-tcg/stage/user-bye.elf: exit0, 120/0.
+    Actual provider dispatch/storage, BlockVfsTransport/VfsClient,
+    metadata codec, native SDK adapter, ls/stat command bodies and
+    carried U45 file/output/program behavior. Registry delivery,
+    IPC, clock, UART ports and disk sectors are H hooks; no native
+    capability delivery, program creation or hardware claim from H.
+    28 U46 cases include empty/full listings, all eight RAM files,
+    sorting/uniqueness, actual EXEC attrs, sizes53/55, full fd tables,
+    point-in-time staging through foreign mutation, independent callers,
+    exact declared extent, mixed raw/tagged pull refusal, new native
+    program status/usage and escaped names, shared/nested/thread guard,
+    malformed count/class/rows/kind/attrs/name, exact terminator,
+    u64 lengths, cleanup/revoke failures, total deadline and HELLO
+    ambiguity/refusal. Real block fixture carries names5/7 and sizes53/55.
+    Initial H trial110/10: first test mutated via its own staged caller
+    and validly lapsed the pull; nine poisoned-lock failures followed.
+    Fixture corrected to the foreign caller; no production-code change.
+    Initial trial log retained alongside the final120/0 result.
+  H2: python3 tools/check-u43-host.py
+    --output-dir /workspace/scratch/u46-carried-host: exit0, 57/0.
+    H1/H2 share35 cases; 142 distinct, not177 unique cases.
+  H3: neutral cwd /tmp; exact argv/env in ../u46/host/regression-command.json:
+    RUST_MIN_STACK=16777216, CARGO_INCREMENTAL=0,
+    R01A_HOST_REPO_ROOT=/workspace/veridian-os,
+    CARGO_TARGET_DIR=/workspace/scratch/map-retention-base-target,
+    cargo test --manifest-path .../kernel/tests/r01a-host/Cargo.toml --lib
+    -- <recorded filters, 29 skips, --test-threads=1>: exit0, 283/0.
+    Five U46 integration pins included. Initial unfiltered selection
+    278/34. Five newly failing witnesses retargeted: three approved
+    op-band witnesses now name formal metadata extensions; two packing
+    witnesses distinguish the four unchanged guarded RAW packs from
+    the two new tagged packs. Global and per-arm census remains strict.
+    Intermediate retarget282/1 scoped away an unrelated WRITE ACK
+    witness; final pin keeps the full body for that check and separate
+    raw/tagged census. All trial logs retained.
+    Runtime/provider LoC cells reflect1324/996/1370; prior U45 END pin
+    accepts explicitly admitted successors. Audit reports/logs unchanged.
+    Remaining29 inherited failures reproduce with the SAME preserved
+    FINAL compiled pin binary at current and pre-U46 source roots,
+    29/29 each; not an independently compiled baseline crate.
+    Names, binary SHA/size, all consulted export paths and logs retained.
+    Lean git archive includes prior source/sidecar anchors; no missing
+    anchor failure accepted as inherited evidence. Full-suite green
+    NOT claimed; exclusions match the earlier wider U45 selection.
+  H4: python3 tools/test_u41_tcg.py + tools/test_u43_tcg.py: exit0, 4+4.
+    Echo pacing uses the tested filter; response assertions remain raw.
+  C1: cargo check -p veridian-kernel --target x86_64-unknown-none
+    --target-dir /workspace/scratch/veridian-kernel-target: exit0.
+  C2: cargo check -p veridian-kernel -p veridian-shared -p init
+    -p libveridian -p vmm_smoke -p vfs_server -p assistant -p userland_rt
+    -p console -p shell -p tmpfs
+    --features r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm,hypervisor-vmx
+    --target-dir /workspace/scratch/veridian-kernel-target: exit0.
+    Existing warnings remain; no warning-free claim.
+  C3: cargo check -p userland_rt -p tmpfs -p vfs_server -p ls -p stat
+    --target x86_64-unknown-none
+    --target-dir /workspace/scratch/veridian-kernel-target: exit0.
+  C4: python3 tools/run-u46-tcg.py --run-root /workspace/scratch/u46-tcg
+    --target-dir /workspace/scratch/veridian-kernel-target --build-only:
+    exit0; full native image, 25 roster members/23 tar members, no assistant.
+    ls23712 bytes: 5 LOAD +4 stack +DDENV =10/29;
+    stat20256 bytes: 4 LOAD +4 stack +DDENV =9/29.
+    Entire15-program pack: 398336 tar bytes, 99/192 frames including header.
+    Console10/24 in910..934, shell99/100 in1340..1440 (one spare),
+    tmpfs38/59 in1140..1199, VFS21/43 in600..643, pm34/128 in3760..3888.
+    No init-band, allocation or claim changes.
+  A1: python3 tools/freeze_manifest.py --amend -o
+    conformance/abi-freeze-1.0.manifest.txt: exit0, five new rows
+    (four constants plus one function), two naming markers
+    (ADR-0018 + section13); committed earlier markers unchanged.
+    Old constants/functions/structs/syscall/register/feature rows unchanged.
+  A2: bash tools/check-abi-freeze.sh at C1: exit0; all100 manifest-touch
+    transitions amendment-covered; ac601988c23a names the five-row change.
+  D1: own new Rust rustfmt checks, Python AST, ASCII, manifest grammar,
+    git diff --check, source/image hashes PASS. All54 behavioral-source
+    receipts and44 carried-source receipts match the final native tree.
+    Protected implementation delta zero vs pre-U46; parked table/direct-
+    map-retention SHA256SUMS six/six unchanged.
+
+TCG:
+  QEMU10.0.13 local extraction, TCG/max/smp1/q35, icount shift3/sleep=on;
+  actual argv/QMP state in ../u46/tcg/session.json. Boot bound180s.
+  Native UART prompt +help complete. New run ls -l blk: fully echoed
+  and parsed [SHELL] cmd=run; no subsequent prompt within120s.
+  Verdict BOUND, driver exit1. Neither new program completes; no new
+  metadata-op traffic established. No kernel cause assigned.
+  All sources and built-image hashes still match the tested tree.
+  Session records parent U45 HEAD with dirty=true; C1 and matching
+  receipts attest final content, not that parent HEAD alone.
+  serial.b64 recovers145095 raw UART bytes; readable log has separate
+  raw/saved receipts. Names5/7 and sizes53/55 are real-provider H cases,
+  not completed TCG cases. No KVM/HW/full T execution claim.
+
+DELIVERABLES:
+  D3 LS_TAGGED52 / STAT_TAGGED53 and56-byte metadata rows, cap16;
+  canonical tagged-name validator, request-local staging on both
+  providers using existing byte buffers/cursors; complete sorted SDK
+  metadata with shared atomic guard and acknowledged cleanup;
+  in-repo native ls/stat, manifest/workspace/parser composition;
+  ADR-0018 + gated manifest; U46 doc/index + one END ledger/module;
+  production-body H and new-program-first TCG tooling;
+  ../u46/validation.json and32 retained artifact receipts.
+  Flat roots only; DIR vocabulary reserved, no hierarchy. Metadata
+  is not a content snapshot, stable pathname, descriptor or EXEC grant.
+  Legacy raw name resolution/metadata refusals remain; new metadata
+  access does not make sentinel names readable through legacy OPEN.
+
+NEVER_TOUCHED (this lane):
+  kernel/src, syscall/IRQ/TCB/memory mechanisms, init staging/delegation,
+  libveridian, pm, shell, console, registry, block driver/VFS core,
+  prior native program code, Linux/LDD, VRD1FS write policy,
+  parked table/direct-map-retention files, earlier audit reports/log receipts.
+  No new device/spawn/untyped/EXEC authority, old branch overwrite,
+  PR, merge, native stdin/process pipes or hardware claim.

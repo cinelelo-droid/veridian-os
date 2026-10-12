@@ -1,0 +1,111 @@
+{
+  "backend": "TCG",
+  "smp": 1,
+  "assistant": false,
+  "qemu_argv": [
+    "/workspace/scratch/u41-qemu/usr/bin/qemu-system-x86_64",
+    "-accel",
+    "tcg",
+    "-cpu",
+    "max",
+    "-smp",
+    "1",
+    "-machine",
+    "q35",
+    "-m",
+    "256",
+    "-display",
+    "none",
+    "-net",
+    "none",
+    "-no-reboot",
+    "-no-shutdown",
+    "-device",
+    "intel-iommu,intremap=on,dma-translation=on",
+    "-drive",
+    "if=pflash,format=raw,readonly=on,file=/workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_CODE_4M.fd",
+    "-drive",
+    "if=pflash,format=raw,file=/workspace/scratch/u46-tcg/OVMF_VARS.fd",
+    "-drive",
+    "format=raw,file=fat:rw:/workspace/scratch/u46-tcg/esp",
+    "-drive",
+    "file=/workspace/scratch/u46-tcg/d1.img,if=none,id=testdrv,format=raw",
+    "-device",
+    "virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on",
+    "-chardev",
+    "socket,id=com1,path=/workspace/scratch/u46-tcg/com1.sock,server=on,wait=off",
+    "-serial",
+    "chardev:com1",
+    "-L",
+    "/workspace/scratch/u41-qemu/roms",
+    "-icount",
+    "shift=3,sleep=on",
+    "-qmp",
+    "unix:/workspace/scratch/u46-tcg/monitor.sock,server=on,wait=off"
+  ],
+  "head": "02aa26143a3aac4e51aca48be4e3bbc2fec4905c",
+  "dirty": true,
+  "verdict": "BOUND",
+  "commands": [
+    {
+      "command": "help",
+      "response": "[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[registry] Received IPC! op=OP_LOOKUP\n[registry] Returning error status! Words: UNKNOWN\n[registry] Received IPC! op=OP_LOOKUP\n[registry] Returning error status! Words: UNKNOWN\n[registry] Received IPC! op=OP_LOOKUP\n[registry] Returning error status! Words: UNKNOWN\n[registry] Received IPC! op=OP_LOOKUP\n[registry] Returning error status! Words: UNKNOWN\n[registry] Received IPC! op=OP_LOOKUP\n[registry] Returning error status! Words: UNKNOWN\n[registry] Received IPC! op=OP_LOOKUP\n[registry] Returning error status! Words: UNKNOWN\n[registry] Received IPC! op=OP_LOOKUP\n[registry] Returning error status! Words: UNKNOWN\n[registry] Received IPC! op=OP_LOOKUP\n[registry] Returning error status! Words: UNKNOWN\n[registry] Received IPC! op=OP_LOOKUP\n[registry] Returning error status! Words: UNKNOWN\n[registry] Received IPC! op=OP_LOOKUP\n[registry] Returning error status! Words: UNKNOWN\n[registry] Received IPC! op=OP_LOOKUP\n[registry] Returning error status! Words: UNKNOWN\n[registry] Received IPC! op=OP_LOOKUP\n[registry] Returning error status! Words: UNKNOWN\n[registry] Received IPC! op=OP_LOOKUP\n[registry] Returning error status! Words: UNKNOWN\n[registry] Received IPC! op=OP_LOOKUP\n[registry] Returning error status! Words: UNKNOWN\n[registry] Received IPC! op=OP_LOOKUP\n[registry] Returning error status! Words: UNKNOWN\n[registry] Received IPC! op=OP_LOOKUP\n[registry] Returning error status! Words: UNKNOWN\n[registry] Received IPC! op=OP_LOOKUP\n[registry] Returning error status! Words: UNKNOWN\n[SPAWN] delegation pack delivered\n[SPAWN] pm delegated (pack + registry endpoint)\n[bootcheck] choreo: no doorbell cap - no program pending\n[registry] Received IPC! op=OP_LOOKUP\n[registry] Returning error status! Words: UNKNOWN\n[init-tx] bootstrap IPC endpoint ready\n[init-rx] receiver online\n[init-rx] bootstrap IPC endpoint ready\n[registry] Received IPC! op=OP_LOOKUP\n[registry] Returning error status! Words: UNKNOWN\n[SPAWN] delegation pack mapped (frames+seeds)\n[SPAWN] door thread armed\n[SHELL] cmd=help\ncommands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep toolseq run kill status ps domains mounts hello quit mkdir touch chmod rmdir head wc diff cmp cut tr file true false : basename dirname sed set export env unset edit test [ if for while break continue source history od hexdump xxd strings case expr let eval shift read printf tee xargs trap getopts nl tac rev fold comm join paste split fmt seq yes mktemp time uname install\n  ls / ls tmp: / ls blk: - enumerate (D3_VFS v2)\n  cat/stat <name> / tail [-n N] <name> - read path (bare=blk, tmp:=tmpfs)\n  write/append/rm tmp:<file> / echo <text> [> tmp:f|>> tmp:f] - tmpfs write path (blk:=ro)\n  cp/mv <src> tmp:<file> - copy/move (no clobber; mv deletes src)\n  grep <pat> <name> - substring match over bulk read\n  mkdir/touch/rmdir tmp:<name> - flat dir verbs (rmdir refuses non-empty)\n  chmod +x|-x tmp:<name> - tmpfs exec grant; source/. refuse a tmp: file without it\n  head [-n N] / wc [-lwc] <name> - bounded reads (+? more = unread tail)\n  sort/uniq <name> - sort lines / adjacent-dedup (POSIX uniq, not sort|uniq)\n  du [-a] <path> - byte totals via LS/STAT (depth/entries bounded)\n  find <path> <substr> - name match (+dir named, hits bounded +? more)\n  df [tmp:|blk:] - tmpfs slots/arena vs used; blk capacity n/a (ro)\n  diff <a> <b> - line diff: --- hunks, </> rows, differ|identical\n  cmp [-s] <a> <b> - byte compare: differ byte/line, EOF, or identical\n  cut -d C -f N[,M..] <name> / tr A B|tr -d S < name - fields/translate\n  file <name> - empty|ASCII text|data on <=64B sample (magic-free)\n  a ; b | a && b | a || b - chain on success/fail (<=8 cmds); # comments\n  a | b | c - pipe staged rows to a filter (grep sort uniq head tail wc tr cut od hexdump xxd strings read tee xargs sed nl tac rev fold fmt; <=8 stages)\n  true/false/: - succeed/fail/succeed (chain probes)\n  basename/dirname <path> - final/leading component (pure string)\n  sed [-n] [-e c].. <c> [tmp:f] - stream edit: [a[,a]]{p,d,s/x/y/[gp]} a=N|$|/lit/ (pipe-able)\n  nl [-b t|a] / tac / rev / fold [-w N] [name] - number/reverse-lines/reverse-bytes/wrap rows (pipe-able)\n  comm [-123] <a> <b> / join [-1 F] [-2 F] [-t C] <a> <b> - sorted-file column compare / field equijoin\n  paste [-d LIST] <a> <b> / split [-l N] <file> [prefix] - side-by-side merge / tmp: chunk fan (<=8)\n  fmt [-w N] [name] / seq [FIRST [INC]] LAST / yes [STR] - reflow/i64 sequence/capped repeat (pipe-able: fmt)\n  mktemp [TEMPLATE] / time <cmd...> / uname [-a] - unique tmp: name / tick-delta / identity row\n  run --background <name> [args...] / jobs [-c] - native background jobs (8 records)\n  wait [-t DURATION] <pid|%job> / timeout DURATION <name> [args...] - bounded pm lifecycle\n  sleep DURATION / uptime - cooperative delay / monotonic scheduler uptime (us/ms/s/m, <=60s)\n  set/export NAME=VAL, unset NAME, env - shell vars ($NAME ${N} $? $$)\n  $(cmd) - command substitution: splice cmd's output into the line (<=4KiB, one level)\n  $((expr)) / expr E / let n=e - i64 arithmetic on ONE evaluator: + - * / % ( ) cmp && || (arith:<tag> refusals)\n  tmp:* tmp:? tmp:[a-z] - glob tmpfs names after $-expansion (quote suppresses; sorted)\n  edit <tmp:path> - line editor (ed-subset: p l N a i d s/OLD/NEW w q = $)\n  test EXPR / [ EXPR ] - status-only test (-f -d -e -z -n = != -eq..-ge ! -a -o)\n  if C; then L; [else L;] fi / for N in W..; do L; done / while C; do L; done\n  case W in PAT[|PAT]..) L ;; .. esac - glob dispatch, first match wins (in-closers: ;;)\n  read [-r] [-p P] NAME.. - one console/pipe-tail line into vars: IFS split, last name takes remainder\n  break/continue - loop control inside for/while do-lists (else: not in a loop)\n  source/. <name> [args] - run a file's lines through the shell; args bind $1..$N $# $@ $* (tmp: needs chmod +x; tmp:rc also runs at startup)\n  shift [n] - rotate the live source frame's positional args (past the count refuses)\n  history [-c] [> tmp:f|>> tmp:f] - recorded rows; !n/!!/!prefix re-run (token-0)\n  eval [args...] - join args w/ spaces + re-parse the line (depth <=4; not a pipe stage)\n  trap [-p|-] [action] [SIG..] - trap table on EXIT/ERR/INT (action re-dispatches; reset = disarm)\n  getopts <spec> <name> [args] - option scan into vars: OPTIND/OPTARG, ':' silent + '?' reporting\n  od [-A x|d|o|n] [-t x1|x2|c|d1|d2] [-N n] [-j n] / hexdump|xxd [-C] / strings [-n N] [-t x|d|o|n] <name> - byte views\n  ask <text> - ASSIST generate (stories260k model)\n  run <name> [args] - pm door: spawn name.elf, wait for its exit code\n  kill <pid> - pm door: terminate a spawned program\n  status <pid> - pm door: one proc row (sweep-fresh)\n  ps/domains - pm door LIST + band budget; probe fallback\n  quit - release the console epoch and park (not a shutdown)\n",
+      "expected": "\\brun\\b",
+      "exit_code": null
+    }
+  ],
+  "error": "TimeoutError: console bound waiting for b'veridian> ', offset=144992, bytes=145095",
+  "diagnostic": {
+    "greeting": {
+      "QMP": {
+        "version": {
+          "qemu": {
+            "micro": 13,
+            "minor": 0,
+            "major": 10
+          },
+          "package": "Debian 1:10.0.13+ds-0+deb13u1"
+        },
+        "capabilities": [
+          "oob"
+        ]
+      }
+    },
+    "capabilities": {
+      "return": {},
+      "id": "capabilities"
+    },
+    "status": {
+      "return": {
+        "status": "running",
+        "running": true
+      },
+      "id": "status"
+    },
+    "cpus": {
+      "return": [
+        {
+          "thread-id": 82082,
+          "props": {
+            "core-id": 0,
+            "thread-id": 0,
+            "socket-id": 0
+          },
+          "qom-path": "/machine/unattached/device[0]",
+          "cpu-index": 0,
+          "target": "x86_64"
+        }
+      ],
+      "id": "cpus"
+    },
+    "registers": {
+      "return": "\r\nCPU#0\r\nRAX=ffff8000fee00020 RBX=ffffffffffffffff RCX=ffffffffffffffff RDX=0000000000000001\r\nRSI=000000000000000d RDI=000000000000000f RBP=0000000000000019 RSP=ffffffff80a42f80\r\nR8 =0000000000000001 R9 =ffffffff8038d760 R10=000000000000000c R11=ffffffff80a411f0\r\nR12=0000000000000000 R13=0000000000000000 R14=0000000000000000 R15=0000000000000000\r\nRIP=ffffffff80093e70 RFL=00000082 [--S----] CPL=0 II=0 A20=1 SMM=0 HLT=0\r\nES =0000 0000000000000000 ffffffff 00cf1300\r\nCS =0008 0000000000000000 ffffffff 00a09b00 DPL=0 CS64 [-RA]\r\nSS =0010 0000000000000000 ffffffff 00c09300 DPL=0 DS   [-WA]\r\nDS =0000 0000000000000000 ffffffff 00cf1300\r\nFS =0000 0000000000000000 ffffffff 00cf1300\r\nGS =0000 ffffffff82a39dd0 ffffffff 00cf1300\r\nLDT=0000 0000000000000000 0000ffff 00008200 DPL=0 LDT\r\nTR =0028 ffffffff809179f8 00002068 00008900 DPL=0 TSS64-avl\r\nGDT=     ffffffff80917890 00000037\r\nIDT=     ffffffff829f8d02 00000fff\r\nCR0=8001003b CR2=0000000000000000 CR3=000000000fe00000 CR4=00340668\r\nDR0=0000000000000000 DR1=0000000000000000 DR2=0000000000000000 DR3=0000000000000000 \r\nDR6=00000000ffff0ff0 DR7=0000000000000400\r\nEFER=0000000000000d01\r\nFCW=037f FSW=0000 [ST=0] FTW=00 MXCSR=00001f80\r\nFPR0=0000000000000000 0000 FPR1=0000000000000000 0000\r\nFPR2=0000000000000000 0000 FPR3=0000000000000000 0000\r\nFPR4=0000000000000000 0000 FPR5=0000000000000000 0000\r\nFPR6=0000000000000000 0000 FPR7=8000000000000000 4006\r\nYMM00=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM01=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM02=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM03=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM04=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM05=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM06=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM07=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM08=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM09=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM10=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM11=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM12=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM13=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM14=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM15=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\n",
+      "id": "registers"
+    },
+    "lapic": {
+      "return": "dumping local APIC state for CPU 0 \r\n\r\nLVT0\t 0x00000700 active-hi edge                              ExtINT (vec 0)\r\nLVT1\t 0x00000400 active-hi edge                              NMI   \r\nLVTPC\t 0x00010000 active-hi edge  masked                      Fixed  (vec 0)\r\nLVTERR\t 0x00010000 active-hi edge  masked                      Fixed  (vec 0)\r\nLVTTHMR\t 0x00010000 active-hi edge  masked                      Fixed  (vec 0)\r\nLVTT\t 0x00000020 active-hi edge                 one-shot     Fixed  (vec 32)\r\nTimer\t DCR=0x3 (divide by 16) initial_count = 62496 current_count = 62496\r\nSPIV\t 0x0000010f APIC enabled, focus=off, spurious vec 15\r\nICR\t 0x00000000 physical edge de-assert no-shorthand\r\nICR2\t 0x00000000 cpu 0 (X2APIC ID)\r\nESR\t 0x00000000\r\nISR\t (none)\r\nIRR\t (none)\r\n\r\nAPR 0x00 TPR 0x00 DFR 0x0f LDR 0x00 PPR 0x00\r\n",
+      "id": "lapic"
+    }
+  },
+  "qemu_returncode": 0
+}
