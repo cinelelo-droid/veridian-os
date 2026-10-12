@@ -11788,6 +11788,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_cvrev", /* Re-aim (corr-cvrev): corr pin mod admitted sorted */
         "r_corr_deep_audit", /* Re-aim (corr-deep-audit): corr pin mod admitted sorted */
         "r_corr_deep_audit2", /* Re-aim (corr-deep-audit-2): corr pin mod admitted sorted */
+        "r_corr_e2e_plt6", /* Re-aim (corr-e2e-plt6): corr pin mod admitted sorted */
         "r_corr_echo_gate_defaults", /* Re-aim (corr-echo-gate-defaults): this lane's pin mod admitted sorted */
         "r_corr_exp_irq",            /* Re-aim (corr-exp-irq): corr pin mod admitted sorted */
         "r_corr_ext_smp_pins", /* Re-aim (corr-ext-smp-pins): corr pin mod admitted sorted */
@@ -13327,6 +13328,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr2-echo-gate-defaults |",
         "| corr-deep-audit |", /* Re-aim (corr-deep-audit): corr ledger row admitted sorted */
         "| corr-deep-audit-2 |", /* Re-aim (corr-deep-audit-2): corr ledger row admitted sorted */
+        "| corr-e2e-plt6 |", /* Re-aim (corr-e2e-plt6): corr ledger row admitted sorted */
         "| corr-echo-gate-defaults |", /* Re-aim (corr-echo-gate-defaults): this lane's ledger row admitted sorted */
         "| corr-exp-irq |", /* Re-aim (corr-exp-irq): this lane's ledger row admitted sorted */
         "| corr-ext-smp-pins |", /* Re-aim (corr-ext-smp-pins): this lane's ledger row admitted sorted */
@@ -32092,3 +32094,17 @@ pub mod r_e2e_vfs_storage; /* Re-aim (e2e-vfs-storage): END decl; successor_admi
 // hatch.
 /* Re-aim (e2e-userland-services): this lane's END decl */
 pub mod r_e2e_userland_services;
+
+// corr-e2e-plt6 -- corrective leg closing F-E2E-PLT-6, the late-boot
+// IPC livelock: `ipc_deadline_after(0)` minted a born-expired deadline
+// (`sched_now_us() + 0`) for every timeout-0 call/recv, tearing
+// requests at ep=16 (blk provider) into the `IPC_TIMEOUT_LAPSED` /
+// `not waiting` / `op=-1` storm. The generator heal landed upstream
+// as F-E2E-VFS-3 (e2e-vfs-storage, PR #894; adopted at the rebase to
+// 34fbad1e8); this lane adds the residual hardening --
+// `reply_recv_word` consumes lapse-band wakes so `op=-1` dispatch is
+// impossible -- plus closure verification. Doc
+// docs/tracku/CORR_E2E_PLT6.md. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (corr-e2e-plt6): this lane's END decl */
+pub mod r_corr_e2e_plt6;

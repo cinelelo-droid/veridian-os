@@ -2338,8 +2338,17 @@ mod d3b {
     /// the next message on `ep`. Returns the next word0; `out` carries
     /// its words (out[4..12]). Reply-bound delivery never touches the
     /// endpoint send queue.
+    ///
+    /// F-E2E-PLT-6 consume: a lapse-band return (a refused reply leg or
+    /// a torn queue pop) or an empty landing (a bare scheduler wake --
+    /// `out[2] == 0`, rax the preserved syscall number) is NEVER a
+    /// delivered request. Feeding it to the op dispatch mints
+    /// `ERR op=-1 unknown-op` traffic per torn call -- the storm's
+    /// amplifier. Consume-and-re-block on the plain recv leg; the reply
+    /// side already settled, and recv_msg applies the same non-delivery
+    /// filter to the queue-pop path.
     fn reply_recv_word(ep: u64, word: u64, out: &mut [u64; 16]) -> u64 {
-        let ret: u64;
+        let mut ret: u64;
         unsafe {
             core::arch::asm!(
                 "syscall",
@@ -2358,6 +2367,11 @@ mod d3b {
                 out("r11") _,
                 options(nostack)
             );
+        }
+        while veridian_shared::syscall_abi::is_lapse_word(ret) || out[2] == 0 {
+            out[2] = 0;
+            ret = recv_words(ep, out);
+            yield_now();
         }
         ret
     }
