@@ -99,5 +99,5 @@ no next prompt within 120 seconds. No copy, install or runtime ELF
 execution completes. No new transfer-op traffic is established by
 this trace and no kernel cause is assigned. Responses remain raw;
 echo pacing alone uses U43's tested diagnostic filter. The prepared
-binary disk fixture intentionally includes old sentinels; its exact
-content is verified by host provider tests, not this partial TCG run.
+binary disk fixture intentionally includes old sentinels; binary fidelity is verified with host control-valued fixtures, not
+this partial TCG run.

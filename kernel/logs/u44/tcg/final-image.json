@@ -1,0 +1,37 @@
+{
+  "native_source_receipts_match": true,
+  "all_image_hashes_match": true,
+  "tested_source_head": "0e3c1832c28f527dcad4f2b554b1f8f324ee96f5",
+  "tested_dirty": true,
+  "kernel_src_authored_delta": 0,
+  "bands": {
+    "pm": {
+      "demand": 34,
+      "band": [
+        3760,
+        3888
+      ]
+    },
+    "tmpfs": {
+      "demand": 37,
+      "band": [
+        1140,
+        1199
+      ]
+    },
+    "vfs": {
+      "demand": 21,
+      "band": [
+        600,
+        643
+      ]
+    },
+    "shell": {
+      "demand": 99,
+      "band": [
+        1340,
+        1440
+      ]
+    }
+  }
+}

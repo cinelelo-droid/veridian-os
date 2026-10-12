@@ -1,0 +1,100 @@
+TIMESTAMP: 2026-10-12T09:06:36.600551+00:00
+RUNNER: Codex, second architect; native implementation lane.
+BASE: published U43 0e3c1832c28f527dcad4f2b554b1f8f324ee96f5;
+  latest valid integration c1c46da607a1bdfb5a3d015860be15412c201089.
+BRANCH: feat/u44-binary-install
+COMMITS: C1 8285926637f229621cd45b13229deae74a0c6d16
+  track u44: install native programs through binary-safe file transfers;
+  evidence/records commit follows. Published U41/U42/U43 branches preserved.
+SCOPE: native binary reads on tmpfs and RO VFS; descriptor FSTAT;
+  atomic absent-name CREATE_NEW; cp/mv exact transfer and install
+  to RAM with an explicit final boot-class EXEC grant. Ring3 only.
+
+GATES re-derived against the final native sources:
+  H1: . "$HOME/.cargo/env"; python3 tools/check-u44-host.py
+    --output-dir /workspace/scratch/u44-host
+    --elf /workspace/scratch/u44-tcg/stage/user-bye.elf: exit0, 54/0.
+    Actual provider dispatch/storage, VfsClient/BlockVfsTransport,
+    transfer/adapter and ELF validator. IPC, clock, sectors are H hooks.
+    Cases include 64KiB, every tail, old control/lapse payloads,
+    lengths53/55, descriptor ownership/generation, competing creation,
+    fd/file/page exhaustion, source-length change, malformed frames,
+    count/tail/EOF/write errors, no read retry, explicit grant refusal,
+    total deadline, unknown-op, ambiguous CREATE/ATTR and failed cleanup.
+    Native ELF18736 bytes, unchanged built user-bye, copied exactly.
+    No capability-delivery, thread-creation or hardware claim from H.
+  H2: python3 tools/check-u43-host.py
+    --output-dir /workspace/scratch/u44-carried-host: exit0, 57/0.
+    H1/H2 share31 cases; 80 distinct cases, not108 unique cases.
+  H3: neutral cwd /tmp; exact argv/env in ../u44/host/regression-command.json:
+    RUST_MIN_STACK=16777216, CARGO_INCREMENTAL=0,
+    R01A_HOST_REPO_ROOT=/workspace/veridian-os,
+    CARGO_TARGET_DIR=/workspace/scratch/map-retention-base-target,
+    cargo test --manifest-path .../kernel/tests/r01a-host/Cargo.toml --lib
+    -- <recorded filters, 16 skips, --test-threads=1>: exit0, 206/0.
+    Five own integration pins included; storage cases overlap H1/H2.
+    Initial selection196/26; ten obsolete source witnesses retargeted
+    to the new combined arms, FSTAT ownership/count, shared copy body
+    and private tagged cursor. CREATE opcode census now token-bounded.
+    The other16 failures reproduce with the SAME preserved final
+    pin binary at current and pre-U44 source roots (16/16 failures
+    each), not a separately compiled baseline crate. Exact names,
+    SHA/size, exported paths and logs retained. Full-suite green
+    NOT claimed. Failed full baseline-worktree attempt hit disk bound
+    and git automatically removed it; comparison uses a lean git archive
+    with all consulted anchors present, never the failed partial checkout.
+  H4: python3 tools/test_u41_tcg.py + tools/test_u43_tcg.py: exit0, 4+4.
+    Existing diagnostic echo mapping reused; response assertions stay raw.
+  C1: cargo check -p veridian-kernel --target x86_64-unknown-none
+    --target-dir /workspace/scratch/veridian-kernel-target: exit0.
+  C2: cargo check -p veridian-kernel -p veridian-shared -p init
+    -p libveridian -p vmm_smoke -p vfs_server -p assistant -p userland_rt
+    -p console -p shell -p tmpfs
+    --features r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm,hypervisor-vmx
+    --target-dir /workspace/scratch/veridian-kernel-target: exit0.
+    Existing warnings remain; no warning-free claim.
+  C3: python3 tools/run-u44-tcg.py --run-root /workspace/scratch/u44-tcg
+    --target-dir /workspace/scratch/veridian-kernel-target --build-only:
+    exit0; native release ELFs/UEFI/kernel +19 tar members, no assistant.
+    Staging: shell94 LOAD +5 =99/100 in1340..1440 (one spare),
+    tmpfs32+5=37/59 in1140..1199, VFS16+5=21/43 in600..643,
+    delegated pm29+5=34/128 in3760..3888. No init-band edit.
+  A1: python3 tools/freeze_manifest.py --amend -o
+    conformance/abi-freeze-1.0.manifest.txt: exit0, five const rows,
+    two naming markers (ADR-0016 + section13). Original committed
+    marker rows untouched; no syscall/struct/body/feature drift.
+  A2: bash tools/check-abi-freeze.sh at C1: exit0; all98 manifest-touch
+    transitions covered. 8285926637f2 names this five-row amendment.
+  D1: own new Rust rustfmt checks, Python compilation, ASCII,
+    git diff --check, source/image hash verification PASS.
+    Zero authored delta in protected implementation trees vs pre-U44.
+    Parked table/direct-map-retention SHA256SUMS six/six unchanged.
+
+TCG:
+  QEMU10.0.13 local extraction, TCG/max/smp1/q35, fixed instruction
+  clock shift3/sleep=on; actual argv/QMP state in ../u44/tcg/session.json.
+  Boot bound180s: native UART prompt +help complete and advertise install.
+  Next command cp blk:binary.bin tmp:bits fully echoed and parsed
+  [SHELL] cmd=cp; no next prompt within120s. Verdict BOUND.
+  No copy, install or runtime ELF run completes. No new transfer-op
+  traffic established by this trace; no kernel cause assigned.
+  Source hashes and every built-image hash still match the tested tree.
+  session.json records pre-U44 HEAD with dirty=true; final content is
+  bound by matching source/image receipts, not that parent HEAD alone.
+  serial.b64 recovers complete raw UART bytes; normalized readable log
+  has separate raw/saved receipts. No KVM/HW or full T execution claim.
+
+DELIVERABLES:
+  shell file_transfer + native adapter + install and upgraded cp/mv;
+  shared D3 ops4E/4F/50/51 +EXISTS15; provider-private tagged cursors,
+  exclusive create preflight and FSTAT; reused no_std VFS core cursor;
+  ADR-0016 + gated manifest; U44 doc/index + one END ledger/module;
+  production-body H driver and TCG script with deliberate binary fixture;
+  ../u44/validation.json and26 retained artifact receipts.
+
+NEVER_TOUCHED (this lane):
+  kernel/src, syscall/IRQ/TCB/memory mechanisms, init staging/delegation,
+  libveridian, userland_rt, registry, console, user program code,
+  workspace roster/manifest, Linux/LDD, VRD1FS write policy,
+  parked table/direct-map-retention files, earlier audit reports/log receipts.
+  No old branch overwrite, PR, merge or hardware claim.
