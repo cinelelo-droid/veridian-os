@@ -162,7 +162,7 @@ mod tests {
         let syscalls = read_anchor(LIBVERIDIAN);
         assert_eq!(
             syscalls.lines().count(),
-            2329,
+            2331,
             "libveridian/src/syscalls.rs line census drifted"
         );
         let vblk = read_anchor(VBLK);
@@ -179,9 +179,9 @@ mod tests {
         );
         let audit = read_anchor("kernel/tests/r01a-host/src/r_audit_door2.rs");
         assert!(
-            audit.contains("\"libveridian/src/syscalls.rs\",\n                2329")
-                || audit.contains("\"libveridian/src/syscalls.rs\", 2329"),
-            "r_audit_door2 scope cell was not re-aimed to 2329"
+            audit.contains("\"libveridian/src/syscalls.rs\",\n                2331")
+                || audit.contains("\"libveridian/src/syscalls.rs\", 2331"),
+            "r_audit_door2 scope cell was not re-aimed to 2331"
         );
     }
 

@@ -124,7 +124,7 @@ server-side, not a storm.
   (`w0 = reply_recv_word(...)`, `w0 = recv_out(...)`,
   `w0 = reply_one(...)`) and every prior pin's asserted needles are
   untouched. Sanctioned re-aims: the r_audit_door2 scope census cell
-  `libveridian/src/syscalls.rs` 2261 -> 2329 (two arms, live recount
+  `libveridian/src/syscalls.rs` 2261 -> 2331 (two arms, live recount
   at the merged tip -- the cell had already drifted +57 pre-window
   and the upstream expression-form heal is -2 vs the lane draft).
 - Ledger: `| F-E2E-PLT-6 |` flipped
