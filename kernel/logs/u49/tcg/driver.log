@@ -1,0 +1,14 @@
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/run-u49-tcg.py", line 67, in <module>
+    base.main(build_image=build, drive=exercise, lane="U49", description=__doc__,
+  File "/workspace/veridian-os/tools/run-u41-tcg.py", line 274, in main
+    drive(session, report["commands"])
+  File "/workspace/veridian-os/tools/run-u49-tcg.py", line 49, in exercise
+    response = session.command("run bye 7")
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/veridian-os/tools/run-u43-tcg.py", line 83, in command
+    prompt = self.expect(b"veridian> ", raw_start, 120)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/veridian-os/tools/run-u41-tcg.py", line 122, in expect
+    raise TimeoutError(f"console bound waiting for {marker!r}, offset={start}, bytes={len(self.data)}")
+TimeoutError: console bound waiting for b'veridian> ', offset=145278, bytes=145381
