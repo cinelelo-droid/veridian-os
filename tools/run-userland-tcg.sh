@@ -40,6 +40,8 @@ build_mode="release"
 memory_mib=256
 smp=1
 timeout_s=1500
+# diag: accel override for wedge forensics only -- committed runs stay TCG
+accel_mode="${VERIDIAN_ACCEL:-tcg}"
 repeat_n=1
 kernel_features="r02b-i1-logical-topology,pci-program,iommu-program-confirm"
 init_features="blk-conf-profile"
@@ -53,6 +55,11 @@ display_none=1
 interactive=0
 qemu_bin="qemu-system-x86_64"
 e2e_vfs=0
+e2e_soak=0
+# e2e-lifecycle-soak: per-run cycle count, env-tunable. Set at top
+# level so the inject subshell and the census block share the value.
+soak_cycles="${E2E_SOAK_CYCLES:-20}"
+[[ "$soak_cycles" =~ ^[0-9]+$ ]] && [[ "$soak_cycles" -ge 1 ]] || soak_cycles=20
 
 usage() {
     cat <<'USAGE'
@@ -91,6 +98,17 @@ Options:
                         sessions, spawn-pool exhaustion + kill
                         recovery) and stage three corrupt
                         `user-*.elf` members for the malformed legs.
+  --e2e-soak            e2e-lifecycle-soak lane: after the U7 session,
+                        drive N cycles (E2E_SOAK_CYCLES, default 20) of
+                        a lifecycle round - spawn a program, let it
+                        complete or kill it, `ps` verification, tmpfs
+                        write/read/delete round-trip, a `run` from
+                        blk, a parked-session probe - followed by a
+                        recovery check (kill-all cleanup, teardown
+                        LIST, prompt still alive). Emits
+                        `SOAK_CYCLE <n> PASS|FAIL` per cycle and a
+                        final `SOAK_VERDICT` line; ends with the
+                        pmprobe dead-epoch leg.
   --skip-build          Reuse already-built ESP contents
   --debug               Debug build for kernel/init (default: release)
   --show-display        Do not pass -display none
@@ -121,6 +139,7 @@ while [[ $# -gt 0 ]]; do
         --esp) esp_dir="${2:?}"; shift 2 ;;
         --run-root) run_root="${2:?}"; shift 2 ;;
         --e2e-vfs) e2e_vfs=1; shift ;;
+        --e2e-soak) e2e_soak=1; shift ;;
         --skip-build) skip_build=1; shift ;;
         --release) build_mode="release"; shift ;;
         --debug) build_mode="debug"; shift ;;
@@ -141,7 +160,7 @@ done
 # its first deadline. The scripted build opts the kernel into
 # `uart-claim-mirror`: transition markers still fire, the locked
 # print path stays on the wire.
-if [[ "$e2e_vfs" -eq 1 ]]; then
+if [[ "$e2e_vfs" -eq 1 || "$e2e_soak" -eq 1 ]]; then
     case ",$kernel_features," in
         *,uart-claim-mirror,*) ;;
         *) kernel_features="$kernel_features,uart-claim-mirror" ;;
@@ -272,14 +291,15 @@ build_disk() {
         log "[BUILD] staged $m_elf <- package $m_package (kind=$m_kind)"
     done
 
-    # e2e-vfs-storage: three corrupt `user-*.elf` DATA members — the
-    # missing/corrupt-ELF exec legs. pm's RUN resolve binds them by
-    # name (M-U-1a's user- operand), then the ELF preflight's own
-    # typed alphabet answers: bad magic -> malformed, < ehdr ->
-    # malformed, a phdr table past EOF -> malformed. None of them is
-    # a manifest member — the member census stays honest, the tar
-    # carries them like any DATA payload.
-    if [[ "$e2e_vfs" -eq 1 ]]; then
+    # e2e-vfs-storage / e2e-lifecycle-soak: three corrupt `user-*.elf`
+    # DATA members -- the missing/corrupt-ELF exec legs. pm's RUN
+    # resolve binds them by name (M-U-1a's user- operand), then the
+    # ELF preflight's own typed alphabet answers: bad magic ->
+    # malformed, < ehdr -> malformed, a phdr table past EOF ->
+    # malformed. None of them is a manifest member -- the member
+    # census stays honest, the tar carries them like any DATA
+    # payload.
+    if [[ "$e2e_vfs" -eq 1 || "$e2e_soak" -eq 1 ]]; then
         python3 - "$stage" <<'PYEOF'
 import struct, sys
 stage = sys.argv[1]
@@ -407,7 +427,7 @@ mkfifo "${serial_base}.in" "${serial_base}.out"
 exec 8<>"${serial_base}.in"
 
 qemu_args=(
-    -accel tcg
+    -accel "${accel_mode}"
     -cpu max
     -machine q35
     -m "${memory_mib}M"
@@ -746,6 +766,21 @@ ORDER_PAIRS_E2E=(
     "[SHELL] leg run-malformed: PASS|[SHELL] leg run-no-such-program: PASS"
     "[SHELL] leg run-pool-exhausted: PASS|[ECHO] alive"
 )
+# CHAIN_SOAK / ORDER_PAIRS_SOAK: the e2e-lifecycle-soak prolonged
+# lifecycle+recovery block (--e2e-soak). Ordered across the whole
+# session: each cycle's PASS verdict marker in cycle order, then the
+# final SOAK_VERDICT line carrying the n/n tally. The literals ride
+# `echo` output -- door-visible under the post-claim wire without the
+# mirror, and chain order binds first-occurrence-after-previous so
+# the sequence attests order, not just presence.
+CHAIN_SOAK=()
+for ((k = 1; k <= soak_cycles; k++)); do
+    CHAIN_SOAK+=("SOAK_CYCLE $k PASS")
+done
+CHAIN_SOAK+=("SOAK_VERDICT PASS $soak_cycles/$soak_cycles")
+ORDER_PAIRS_SOAK=(
+    "SOAK_CYCLE $soak_cycles PASS|SOAK_VERDICT PASS"
+)
 
 # e2e-platform -- post-claim resolution. Once `[uart] claimed by`
 # lands, kernel/userland print() output rides the held ring: the
@@ -924,6 +959,16 @@ for ((i = 1; i <= repeat_n; i++)); do
             while [[ $(prompt_n) -lt $1 && $(date +%s) -lt $deadline ]]; do sleep 0.3; done
             [[ $(prompt_n) -ge $1 ]] || note_gate "reprompt-$1"
         }
+        # corr-e2e-lifecycle-soak (F-E2E-SOAK-1): `nxt` was invoked by
+        # every scripted U7 leg but never defined anywhere in the
+        # runner - in a clean environment the injector died with
+        # command-not-found right after `help` (bash set -e subshell).
+        # It survived only where a `nxt` function leaked in through an
+        # exported shell environment. Restore it as the prompt-gated
+        # inter-leg wait the legs assumed: one more `veridian> ` than
+        # currently seen (the send just landed; if the guest already
+        # reprompted the wait resolves immediately).
+        nxt() { next_prompt "$(( $(prompt_n) + 1 ))"; }
         # 1) feed the console evidence client's READ poll the moment
         #    its last wire byte lands (U3WIRE); it then CLOSES the
         #    epoch and the shell's HELLO can bind.
@@ -1175,6 +1220,117 @@ for ((i = 1; i <= repeat_n; i++)); do
             log "[inject] e2e-vfs-storage block done ($e2e_n legs)"
         fi
 
+        # -- e2e-lifecycle-soak block: N cycles of a lifecycle round +
+        # recovery, then the pmprobe dead-epoch leg + SOAK_VERDICT.
+        # Every send is prompt-gated (soak_send). Per-cycle legs:
+        #   L1 spawn+complete   `run echo s<c>` (odd) / `run bye` (even)
+        #   L2 park-live + ps + kill-by-name (pid resolved from ps rows)
+        #   L3 tmpfs round-trip `write tmp:sk` / `cat` / `rm`
+        #   L4 blk run          `run fetch`
+        #   L5 probe (c%3): bulkread park | fsprobe exit | filereader
+        #      epochs-held park
+        #   L6 bad exec (c%4): corrupt | missing | tiny | phdr
+        #   L7 recovery ps -> kill-all cleanup -> teardown-verify ps
+        #   L8 verdict          `echo SOAK_CYCLE <c> PASS|FAIL`
+        # pmprobe stays LAST: its unclosed pm epoch binds to a dead
+        # tid and - the dead-epoch reclaim being deliberately retired
+        # (a dead holder's epoch leaks; safer than reaping the living)
+        # - bricks the pm door for every later HELLO. The post-probe
+        # `ps` earns the typed `pm: door absent or epoch busy` refusal
+        # while the console prompt stays alive: the sanctioned
+        # residual, exercised on the wire.
+        if [[ "$e2e_soak" -eq 1 ]]; then
+            soak_send() { # soak_send <line> -- send, then gate the next prompt
+                [[ $(date +%s) -lt $deadline ]] || return 0
+                local pc; pc=$(prompt_n)
+                printf '%s\n' "$1" >&8
+                log "[inject] sent: $1"
+                next_prompt "$((pc + 1))"
+            }
+            soak_pass=0
+            for ((c = 1; c <= soak_cycles; c++)); do
+                [[ $(date +%s) -lt $deadline ]] || break
+                c_start=$(wc -l < "$iter_log" 2>/dev/null || echo 1)
+                c_bad=""
+                if (( c % 2 )); then soak_send "run echo s$c"; else soak_send 'run bye'; fi
+                soak_send 'run hello'
+                soak_send 'ps'
+                hpid=$(tail -n +"$c_start" "$iter_log" 2>/dev/null \
+                    | grep -aoE 'pid [0-9]+ live hello' | tail -n1 \
+                    | grep -oE '[0-9]+' | head -n1 || true)
+                if [[ -n "$hpid" ]]; then
+                    soak_send "kill $hpid"
+                else
+                    c_bad="$c_bad kill-target"
+                fi
+                soak_send "write tmp:sk SOAK-$c-DATA"
+                soak_send 'cat tmp:sk'
+                soak_send 'rm tmp:sk'
+                soak_send 'run fetch'
+                case $((c % 3)) in
+                    0) soak_send 'run bulkread' ;;
+                    1) soak_send 'run fsprobe' ;;
+                    2) soak_send 'run filereader' ;;
+                esac
+                case $((c % 4)) in
+                    0) soak_send 'run corrupt' ;;
+                    1) soak_send 'run missing' ;;
+                    2) soak_send 'run tiny' ;;
+                    3) soak_send 'run phdr' ;;
+                esac
+                soak_send 'ps'
+                c_win=$(tail -n +"$c_start" "$iter_log" 2>/dev/null || true)
+                last_ps=$(grep -an 'processes (pm door LIST):' <<<"$c_win" \
+                    | tail -n1 | cut -d: -f1 || true)
+                if [[ -n "$last_ps" ]]; then
+                    for kp in $(tail -n +"$last_ps" <<<"$c_win" \
+                        | grep -aoE '  pid [0-9]+ live ' \
+                        | grep -oE '[0-9]+' | awk '$1 >= 8' | sort -un); do
+                        soak_send "kill $kp"
+                    done
+                fi
+                soak_send 'ps'
+                c_win=$(tail -n +"$c_start" "$iter_log" 2>/dev/null || true)
+                for want in 'spawned ' 'wait pid=' 'killed pid=' \
+                    'processes (pm door LIST):' 'wrote ' \
+                    'cat name=tmp:sk' 'deleted tmp:sk' 'leg run-'; do
+                    grep -aqF "$want" <<<"$c_win" || c_bad="$c_bad miss:$want"
+                done
+                case $((c % 3)) in
+                    0) grep -aqF '[BR] parked' <<<"$c_win" || c_bad="$c_bad miss:[BR]" ;;
+                    1) grep -aqF '[FSPROBE] done' <<<"$c_win" || c_bad="$c_bad miss:[FSPROBE]" ;;
+                    2) grep -aqF '[FR] parking epochs-held' <<<"$c_win" || c_bad="$c_bad miss:[FR]" ;;
+                esac
+                last_ps=$(grep -an 'processes (pm door LIST):' <<<"$c_win" \
+                    | tail -n1 | cut -d: -f1 || true)
+                if [[ -z "$last_ps" ]]; then
+                    c_bad="$c_bad no-teardown-ps"
+                else
+                    live_left=$(tail -n +"$last_ps" <<<"$c_win" \
+                        | grep -aoE '  pid [0-9]+ live ' \
+                        | grep -oE '[0-9]+' | awk '$1 >= 8' | head -n1 || true)
+                    [[ -z "$live_left" ]] || c_bad="$c_bad live:$live_left"
+                fi
+                if [[ -z "$c_bad" ]]; then
+                    soak_send "echo SOAK_CYCLE $c PASS"
+                    soak_pass=$((soak_pass + 1))
+                else
+                    soak_send "echo SOAK_CYCLE $c FAIL"
+                    log "[inject] soak cycle $c FAIL:$c_bad"
+                fi
+            done
+            soak_send 'run pmprobe'
+            soak_send 'ps'
+            if [[ "$soak_pass" -eq "$soak_cycles" ]]; then
+                soak_send "echo SOAK_VERDICT PASS $soak_pass/$soak_cycles"
+            else
+                soak_send "echo SOAK_VERDICT FAIL $soak_pass/$soak_cycles"
+            fi
+            echo "iter${i}_soak_cycles_total=$soak_cycles" >> "$cmd_side"
+            echo "iter${i}_soak_cycles_passed=$soak_pass" >> "$cmd_side"
+            log "[inject] e2e-lifecycle-soak block done ($soak_cycles cycles, $soak_pass pass)"
+        fi
+
         # 19) honest close — release the epoch, park (not shutdown).
         printf 'quit\n' >&8;  log "[inject] sent: quit"
         wait_marker "$iter_log" "console epoch released" "$(settle)" || true
@@ -1256,7 +1412,7 @@ for ((i = 1; i <= repeat_n; i++)); do
       END { if (pending != "") printf "%s\n", pending }
     ' "$iter_log" > "$scan_log"
 
-    a_ok=0; r_ok=0; b_ok=0; v_ok=0; g_ok=0; c_ok=0; p_ok=0; x_ok=0; t_ok=0; s_ok=0; d1_ok=0; d2_ok=0; d3_ok=0; h_ok=0; k_ok=0; y_ok=0; f_ok=0; o_ok=0; bc_ok=0; e2e_ok=0
+    a_ok=0; r_ok=0; b_ok=0; v_ok=0; g_ok=0; c_ok=0; p_ok=0; x_ok=0; t_ok=0; s_ok=0; d1_ok=0; d2_ok=0; d3_ok=0; h_ok=0; k_ok=0; y_ok=0; f_ok=0; o_ok=0; bc_ok=0; e2e_ok=0; soak_ok=0
     scan_chain "A" "$i" "$scan_log" "${CHAIN_A[@]}" && a_ok=1 || true
     scan_chain "BC" "$i" "$scan_log" "${CHAIN_BC[@]}" && bc_ok=1 || true
     scan_chain "R" "$i" "$scan_log" "${CHAIN_R[@]}" && r_ok=1 || true
@@ -1294,6 +1450,11 @@ for ((i = 1; i <= repeat_n; i++)); do
     else
         e2e_ok=1
     fi
+    if [[ "$e2e_soak" -eq 1 ]]; then
+        scan_chain "SOAK" "$i" "$scan_log" "${CHAIN_SOAK[@]}" && soak_ok=1 || true
+    else
+        soak_ok=1
+    fi
     o_ok=0
     for pair in "${ORDER_PAIRS[@]}"; do
         scan_order_pair "$i" "$scan_log" "$pair" || o_ok=1
@@ -1305,6 +1466,11 @@ for ((i = 1; i <= repeat_n; i++)); do
     fi
     if [[ "$e2e_vfs" -eq 1 ]]; then
         for pair in "${ORDER_PAIRS_E2E[@]}"; do
+            scan_order_pair "$i" "$scan_log" "$pair" || o_ok=1
+        done
+    fi
+    if [[ "$e2e_soak" -eq 1 ]]; then
+        for pair in "${ORDER_PAIRS_SOAK[@]}"; do
             scan_order_pair "$i" "$scan_log" "$pair" || o_ok=1
         done
     fi
@@ -1407,6 +1573,24 @@ for ((i = 1; i <= repeat_n; i++)); do
         echo "iter${i}_e2e_touch_made_count=$(grep -acF 'touch: made' "$scan_log" || true)" >> "$cmd_side"
         echo "iter${i}_e2e_spawned_live_count=$(grep -acF 'state=live' "$scan_log" || true)" >> "$cmd_side"
     fi
+    # e2e-lifecycle-soak census cells (--e2e-soak only): the soak
+    # surface's own counts -- per-cycle verdict markers, lifecycle
+    # verbs, teardown rows, the pmprobe dead-epoch leg's typed
+    # residual.
+    if [[ "$e2e_soak" -eq 1 ]]; then
+        echo "iter${i}_soak_cycles_declared=${soak_cycles}" >> "$cmd_side"
+        echo "iter${i}_soak_cycle_pass_count=$(grep -acE 'SOAK_CYCLE [0-9]+ PASS' "$scan_log" || true)" >> "$cmd_side"
+        echo "iter${i}_soak_cycle_fail_count=$(grep -acE 'SOAK_CYCLE [0-9]+ FAIL' "$scan_log" || true)" >> "$cmd_side"
+        echo "iter${i}_soak_verdict_line=$(grep -aoE 'SOAK_VERDICT (PASS|FAIL) [0-9]+/[0-9]+' "$scan_log" | head -n1 || true)" >> "$cmd_side"
+        echo "iter${i}_soak_killed_pid_count=$(grep -acF 'killed pid=' "$scan_log" || true)" >> "$cmd_side"
+        echo "iter${i}_soak_ps_list_count=$(grep -acF 'processes (pm door LIST):' "$scan_log" || true)" >> "$cmd_side"
+        echo "iter${i}_soak_write_bytes_count=$(grep -acF 'wrote ' "$scan_log" || true)" >> "$cmd_side"
+        echo "iter${i}_soak_rm_deleted_count=$(grep -acF 'deleted tmp:sk' "$scan_log" || true)" >> "$cmd_side"
+        echo "iter${i}_soak_spawned_count=$(grep -acF 'spawned ' "$scan_log" || true)" >> "$cmd_side"
+        echo "iter${i}_soak_leg_run_refusal_count=$(grep -acF 'leg run-' "$scan_log" || true)" >> "$cmd_side"
+        echo "iter${i}_soak_pmprobe_alive_count=$(grep -acF '[PMPROBE] alive' "$scan_log" || true)" >> "$cmd_side"
+        echo "iter${i}_soak_pm_door_absent_count=$(grep -acF 'pm: door absent' "$scan_log" || true)" >> "$cmd_side"
+    fi
 
     {
         echo "iter${i}_exit_status=$status"
@@ -1415,7 +1599,7 @@ for ((i = 1; i <= repeat_n; i++)); do
         else
             echo "iter${i}_timeout_status=not_timed_out"
         fi
-        if [[ "$a_ok" -eq 1 && "$r_ok" -eq 1 && "$b_ok" -eq 1 && "$v_ok" -eq 1 && "$g_ok" -eq 1 && "$c_ok" -eq 1 && "$p_ok" -eq 1 && "$x_ok" -eq 1 && "$t_ok" -eq 1 && "$s_ok" -eq 1 && "$d1_ok" -eq 1 && "$d2_ok" -eq 1 && "$d3_ok" -eq 1 && "$y_ok" -eq 1 && "$f_ok" -eq 1 && "$h_ok" -eq 1 && "$k_ok" -eq 1 && "$bc_ok" -eq 1 && "$e2e_ok" -eq 1 && "$o_ok" -eq 0 ]]; then
+        if [[ "$a_ok" -eq 1 && "$r_ok" -eq 1 && "$b_ok" -eq 1 && "$v_ok" -eq 1 && "$g_ok" -eq 1 && "$c_ok" -eq 1 && "$p_ok" -eq 1 && "$x_ok" -eq 1 && "$t_ok" -eq 1 && "$s_ok" -eq 1 && "$d1_ok" -eq 1 && "$d2_ok" -eq 1 && "$d3_ok" -eq 1 && "$y_ok" -eq 1 && "$f_ok" -eq 1 && "$h_ok" -eq 1 && "$k_ok" -eq 1 && "$bc_ok" -eq 1 && "$e2e_ok" -eq 1 && "$soak_ok" -eq 1 && "$o_ok" -eq 0 ]]; then
             echo "iter${i}_marker_chains=all_present_in_order"
         else
             echo "iter${i}_marker_chains=BROKEN"
@@ -1424,7 +1608,7 @@ for ((i = 1; i <= repeat_n; i++)); do
         echo "iter${i}_log_sha256=$(sha256sum "$iter_log" | awk '{print $1}')"
     } >> "$cmd_side"
 
-    log "[QEMU] iteration $i exit=$status chains=$([[ $a_ok -eq 1 ]] && echo -n A || echo -n 'A!')$([[ $r_ok -eq 1 ]] && echo -n R || echo -n 'R!')$([[ $b_ok -eq 1 ]] && echo -n B || echo -n 'B!')$([[ $v_ok -eq 1 ]] && echo -n V || echo -n 'V!')$([[ $g_ok -eq 1 ]] && echo -n G || echo -n 'G!')$([[ $c_ok -eq 1 ]] && echo -n C || echo -n 'C!')$([[ $p_ok -eq 1 ]] && echo -n P || echo -n 'P!')$([[ $x_ok -eq 1 ]] && echo -n X || echo -n 'X!')$([[ $t_ok -eq 1 ]] && echo -n T || echo -n 'T!')$([[ $s_ok -eq 1 ]] && echo -n S || echo -n 'S!')$([[ $d1_ok -eq 1 ]] && echo -n D1 || echo -n 'D1!')$([[ $d2_ok -eq 1 ]] && echo -n D2 || echo -n 'D2!')$([[ $d3_ok -eq 1 ]] && echo -n D3 || echo -n 'D3!')$([[ $y_ok -eq 1 ]] && echo -n Y || echo -n 'Y!')$([[ $f_ok -eq 1 ]] && echo -n F || echo -n 'F!')$([[ $h_ok -eq 1 ]] && echo -n H || echo -n 'H!')$([[ $k_ok -eq 1 ]] && echo -n K || echo -n 'K!')$([[ $bc_ok -eq 1 ]] && echo -n BC || echo -n 'BC!')$([[ $e2e_ok -eq 1 ]] && echo -n E2E || echo -n 'E2E!')$([[ $o_ok -eq 0 ]] && echo -n O || echo -n 'O!') log_sha256=$(sha256sum "$iter_log" | awk '{print $1}')"
+    log "[QEMU] iteration $i exit=$status chains=$([[ $a_ok -eq 1 ]] && echo -n A || echo -n 'A!')$([[ $r_ok -eq 1 ]] && echo -n R || echo -n 'R!')$([[ $b_ok -eq 1 ]] && echo -n B || echo -n 'B!')$([[ $v_ok -eq 1 ]] && echo -n V || echo -n 'V!')$([[ $g_ok -eq 1 ]] && echo -n G || echo -n 'G!')$([[ $c_ok -eq 1 ]] && echo -n C || echo -n 'C!')$([[ $p_ok -eq 1 ]] && echo -n P || echo -n 'P!')$([[ $x_ok -eq 1 ]] && echo -n X || echo -n 'X!')$([[ $t_ok -eq 1 ]] && echo -n T || echo -n 'T!')$([[ $s_ok -eq 1 ]] && echo -n S || echo -n 'S!')$([[ $d1_ok -eq 1 ]] && echo -n D1 || echo -n 'D1!')$([[ $d2_ok -eq 1 ]] && echo -n D2 || echo -n 'D2!')$([[ $d3_ok -eq 1 ]] && echo -n D3 || echo -n 'D3!')$([[ $y_ok -eq 1 ]] && echo -n Y || echo -n 'Y!')$([[ $f_ok -eq 1 ]] && echo -n F || echo -n 'F!')$([[ $h_ok -eq 1 ]] && echo -n H || echo -n 'H!')$([[ $k_ok -eq 1 ]] && echo -n K || echo -n 'K!')$([[ $bc_ok -eq 1 ]] && echo -n BC || echo -n 'BC!')$([[ $e2e_ok -eq 1 ]] && echo -n E2E || echo -n 'E2E!')$([[ $soak_ok -eq 1 ]] && echo -n SOAK || echo -n 'SOAK!')$([[ $o_ok -eq 0 ]] && echo -n O || echo -n 'O!') log_sha256=$(sha256sum "$iter_log" | awk '{print $1}')"
     if [[ "$status" -ne 0 && "$status" -ne 124 && "$overall_status" -eq 0 ]]; then
         overall_status="$status"
     fi

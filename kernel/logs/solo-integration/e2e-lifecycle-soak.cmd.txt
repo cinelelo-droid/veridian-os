@@ -1,0 +1,47 @@
+LANE: e2e-lifecycle-soak (functional-development; heals land corr-e2e-lifecycle-soak)
+TIMESTAMP: 2026-10-12 UTC
+RUNNER: Devin lane session devin-87e3b1b574c040dab6c346d656b32b59
+BASE: 34fbad1e8 (origin/wave1-integration tip at fetch)
+BRANCH: devin/1791766271-e2e-lifecycle-soak
+PR: base wave1-integration (ONE PR, never self-merged)
+
+RUN (verbatim):
+  E2E_SOAK_CYCLES=20 bash tools/run-userland-tcg.sh --e2e-soak --no-assistant --timeout 3000 --log kernel/logs/e2e-lifecycle-soak/track-u7-userland-tcg.log --esp .esp-e2e-soak
+
+STORY: one healed runner defect gated the whole soak block end-to-end;
+ambient IPC livelock (F-E2E-PLT-6 umbrella) struck the boot domain sweep
+on the majority of attempts -- the committed evidence log is the first
+attempt that reached userspace and ran all 20 cycles.
+
+  F-E2E-SOAK-1 tools/run-userland-tcg.sh -- `nxt` was invoked ~20x by the
+    injected U7 leg subshell (every scripted leg after `help`) but never
+    defined in the runner: under `set -e` the subshell dies
+    command-not-found right after `help`, so no scripted U7 block could
+    ever have run on its own (legacy invocations only survived via an
+    exported-function leak from callers that defined nxt themselves).
+    Healed in-lane: `nxt() { next_prompt "$(( $(prompt_n) + 1 ))"; }`
+    defined beside the other inject helpers; tagged
+    `corr-e2e-lifecycle-soak (F-E2E-SOAK-1)`.
+
+  SOAK PROFILE: E2E_SOAK_CYCLES (default 20) lifecycle rounds per boot,
+    each = spawn (run echo|bye) + live spawn (run hello) + ps + kill-by-pid
+    (kill-by-name resolved via `pid N live hello` rows) + tmpfs
+    write/cat/rm round-trip + blk run (fetch) + rotating parked-session
+    probe (bulkread|fsprobe|filereader) + rotating deliberately-failed
+    exec (corrupt|missing|tiny|phdr elf) + kill-all cleanup of live
+    pids >= 8 + teardown-verify ps. Per-cycle `SOAK_CYCLE n PASS|FAIL`,
+    final `SOAK_VERDICT PASS N/N`, then `run pmprobe` LAST (its unclosed
+    pm epoch is a sanctioned residual: dead-holder epochs are never
+    reclaimed, so the trailing ps must earn `pm: door absent or epoch
+    busy` -- the typed refusal IS the door-sanity proof).
+
+  AMBIENT (not lane-owned, recorded for the campaign): boot reliability
+    at 34fbad1e8 is degraded -- ~4 in 5 attempts wedge pre-userspace in
+    the post-mount domain sweep / init Phase-7 region with the
+    F-E2E-PLT-6 signature (IPC_TIMEOUT_FIRED, `reply target N not
+    waiting`, `capability has unexpected type`) or freeze right after
+    `[SCHED] Scheduler started`. Retry wrapper with stall detection ran
+    attempts back-to-back until one boot survived the full soak.
+
+EVIDENCE: kernel/logs/e2e-lifecycle-soak/track-u7-userland-tcg.log
+  (serial log of the surviving run; .cmd.txt + .scan.log alongside)
