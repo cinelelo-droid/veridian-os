@@ -350,6 +350,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "pmhold"
+version = "0.1.0"
+dependencies = [
+ "libveridian",
+ "userland_rt",
+ "veridian-shared",
+]
+
+[[package]]
 name = "pmprobe"
 version = "0.1.0"
 dependencies = [

@@ -12045,6 +12045,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_door_8",     /* Re-aim (door-8): this lane's pin mod admitted sorted */
         "r_door_8_r1",  /* Re-aim (door-8-r1): this lane's pin mod admitted sorted */
         "r_door_contract", /* Re-aim (door-contract): this lane's pin mod admitted sorted */
+        "r_e2e_ipc_multiproc", /* Re-aim (e2e-ipc-multiproc): this lane's pin mod admitted sorted */
         "r_e2e_lifecycle_soak", /* Re-aim (e2e-lifecycle-soak): this lane's pin mod admitted sorted */
         "r_e2e_platform", /* Re-aim (e2e-platform): this lane's pin mod admitted sorted */
         "r_e2e_shell_lifecycle", /* Re-aim (e2e-shell-lifecycle): this lane's mod admitted sorted */
@@ -13474,6 +13475,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| door2-r1-rev-1 |",  /* Re-aim (door2-r1-rev-1): this lane's ledger row admitted sorted */
         "| door2-rev-1 |",     /* Re-aim (door2-rev-1): this lane's ledger row admitted sorted */
         "| door-contract |",   /* Re-aim (door-contract): this lane's ledger row admitted sorted */
+        "| e2e-ipc-multiproc |", /* Re-aim (e2e-ipc-multiproc): this lane's ledger row admitted sorted */
         "| e2e-lifecycle-soak |", /* Re-aim (e2e-lifecycle-soak): this lane's ledger row admitted sorted */
         "| e2e-platform |",   /* Re-aim (e2e-platform): this lane's ledger row admitted sorted */
         "| e2e-shell-lifecycle |", /* Re-aim (e2e-shell-lifecycle): this lane's ledger row admitted sorted */
@@ -32166,3 +32168,14 @@ pub mod r_corr_e2e_svc3;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (corr-e2e-plt6): this lane's END decl */
 pub mod r_corr_e2e_plt6;
+
+
+// e2e-ipc-multiproc -- functional-development lane: the IPC
+// surface under multiple live spawned domains at once (concurrent
+// door sessions, kill-one-of-many, ask/assistant reply demux,
+// fsbind lease fanout, the live pm-epoch hold + contending-HELLO
+// starvation edge, the dead-epoch reclaim) --
+// docs/tracku/E2E_IPC_MULTIPROC.md. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (e2e-ipc-multiproc): this lane's END decl */
+pub mod r_e2e_ipc_multiproc;
