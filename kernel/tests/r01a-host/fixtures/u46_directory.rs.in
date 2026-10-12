@@ -1,0 +1,279 @@
+// Production metadata codec/provider/SDK/program bodies; transport boundaries only are hooks.
+fn metadata_file(name:&str, bytes:&[u8], executable:bool) {
+    let fd=create(2,name,bytes);fs_close_fd(2,fd);
+    if executable {
+        let mut w=[0;8];w[0]=D3_VFS_ATTR;w[1..5].copy_from_slice(&ServiceName::from_str(name).into_words());w[5]=1;w[6]=1;
+        assert_eq!(call_words(2,&w),d3_vfs_val(D3_OP_ACK,1));
+    }
+}
+fn metadata_args(app:&str, words:&[&str])->ddenv::DdenvArgs {
+    let mut args=ddenv::DdenvArgs::new();args.argc=words.len() as u32+1;
+    for (slot,word) in args.argv.iter_mut().zip(std::iter::once(app).chain(words.iter().copied())) {
+        assert!(word.len()<slot.len());slot[..word.len()].copy_from_slice(word.as_bytes());
+    }
+    args
+}
+fn metadata_row(name:&[u8],size:u64,kind:u64,attrs:u64)->[u8;56] {
+    let mut row=[0;56];row[..name.len()].copy_from_slice(name);row[32..40].copy_from_slice(&size.to_le_bytes());
+    row[40..48].copy_from_slice(&kind.to_le_bytes());row[48..56].copy_from_slice(&attrs.to_le_bytes());row
+}
+struct MetadataDoor {
+    rows:Vec<u8>,count:u64,at:usize,now:u64,step:u64,hello:u64,start:Option<u64>,done:u64,
+    cleanup:u64,revoke_fail:bool,calls:Vec<[u64;8]>,revoked:Vec<u64>,lapse_at:Option<usize>,rewrite:Option<(usize,u64)>,
+}
+impl MetadataDoor {
+    fn new(rows:&[[u8;56]])->Self {Self {rows:rows.iter().flatten().copied().collect(),count:rows.len() as u64,at:0,now:0,step:0,
+        hello:D3_OP_ACK,start:None,done:D3_OP_DONE,cleanup:D3_OP_ACK,revoke_fail:false,calls:Vec::new(),revoked:Vec::new(),lapse_at:None,rewrite:None}}
+}
+impl streams::Transport for MetadataDoor {
+    fn now_us(&mut self)->u64 {self.now}
+    fn lookup(&mut self,_service:&str,timeout:u64)->Result<u64,IoError> {assert_eq!(timeout,1_000_000);Ok(333)}
+    fn revoke(&mut self,ep:u64)->Result<(),IoError> {self.revoked.push(ep);if self.revoke_fail {Err(IoError::Cleanup)} else {Ok(())}}
+    fn call(&mut self,ep:u64,w:&[u64;8],timeout:u64)->u64 {
+        assert_eq!(ep,333);assert!(timeout>0&&timeout<=1_000_000);self.calls.push(*w);self.now=self.now.saturating_add(self.step);
+        match w[0] {
+            D3_VFS_HELLO=>self.hello,
+            D3_OP_CLOSE=>self.cleanup,
+            D3_VFS_LS_TAGGED|D3_VFS_STAT_TAGGED=>self.start.unwrap_or(d3_vfs_val(D3_OP_CHUNK,self.count)),
+            D3_VFS_NEXT_TAGGED=> {
+                let at=self.at;self.at+=4;
+                if self.lapse_at==Some(at) {return u64::MAX;}
+                if let Some((offset,reply))=self.rewrite {if offset==at {return reply;}}
+                if at>=self.rows.len() {self.done} else {d3_vfs_val(D3_OP_CHUNK,u32::from_le_bytes(self.rows[at..at+4].try_into().unwrap()) as u64)}
+            }
+            _=>panic!("unexpected metadata request"),
+        }
+    }
+}
+
+#[test]
+fn u46_tagged_name_validation_accepts_control_word_aliases_without_changing_legacy() {
+    let _lock=sdk_reset();
+    for name in ["5","7","abc5","normal"] {
+        let field=ServiceName::from_str(name).0;assert!(d3_tagged_name_ok(&field));
+        if name=="5"||name=="7" {assert!(!d3_wire_name_ok(&field));}
+    }
+    for name in ["","..","a:b","a/b"," a","a ","a\0x","a\u{4}"] {assert!(!d3_tagged_name_ok(&ServiceName::from_str(name).0));}
+}
+
+#[test]
+fn u46_real_tmpfs_empty_listing_has_done_cleanup_and_no_open_handle() {
+    let _lock=sdk_reset();assert!(services::list_files("tmp:").unwrap().entries().is_empty());
+    API.with(|s| {let s=s.borrow();assert_eq!(s.calls.iter().map(|c| c.1[0]).collect::<Vec<_>>(),[D3_VFS_HELLO,D3_VFS_LS_TAGGED,D3_VFS_NEXT_TAGGED,D3_OP_CLOSE]);assert_eq!(s.revoked,[1]);});
+}
+
+#[test]
+fn u46_real_tmpfs_list_is_complete_sorted_and_preserves_lengths_and_exec_attrs() {
+    let _lock=sdk_reset();metadata_file("zeta",&vec![b'z';55],false);metadata_file("alpha",&vec![b'a';53],true);metadata_file("empty",b"",false);
+    assert_eq!(call_words(2,&[D3_VFS_LS]),d3_vfs_err(D3_VFS_ERR_IO)); // legacy ambiguity remains typed
+    let list=services::list_files("tmp:").unwrap();let rows=list.entries();
+    assert_eq!(rows.iter().map(|e| e.name()).collect::<Vec<_>>(),[b"alpha".as_slice(),b"empty",b"zeta"]);
+    assert_eq!(rows.iter().map(|e| e.size()).collect::<Vec<_>>(),[53,0,55]);assert!(rows[0].executable());assert!(!rows[2].executable());
+    unsafe {assert!((&*(&raw const SESS)).find(100).is_none());assert!((&*(&raw const TFDS))[0].iter().all(Option::is_none));}
+}
+
+#[test]
+fn u46_full_tmpfs_listing_carries_all_eight_files_with_no_truncation() {
+    let _lock=sdk_reset();for i in (0..8).rev() {metadata_file(&format!("file{i}"),&vec![0;i*9],i%2==0);}
+    let list=services::list_files("tmp:").unwrap();assert_eq!(list.entries().len(),8);
+    for (i,e) in list.entries().iter().enumerate() {assert_eq!(e.name(),format!("file{i}").as_bytes());assert_eq!(e.size(),(i*9) as u64);assert_eq!(e.executable(),i%2==0);}
+}
+
+#[test]
+fn u46_real_named_stat_matches_provider_metadata_and_missing_name_is_typed() {
+    let _lock=sdk_reset();metadata_file("source",&vec![0;53],true);let stat=services::stat_file("tmp:source").unwrap();
+    assert_eq!(stat.name(),b"source");assert_eq!(stat.size(),53);assert_eq!(stat.kind(),directory::Kind::File);assert!(stat.executable());
+    assert_eq!(services::stat_file("tmp:absent").err(),Some(IoError::File(D3_VFS_ERR_NOT_FOUND)));
+}
+
+#[test]
+fn u46_metadata_does_not_allocate_fds_and_survives_a_full_descriptor_table() {
+    let _lock=sdk_reset();metadata_file("source",b"a",false);
+    for _ in 0..8 {fs_open_name(2,"source").unwrap();}
+    assert_eq!(services::stat_file("tmp:source").unwrap().size(),1);assert_eq!(services::list_files("tmp:").unwrap().entries().len(),1);
+    API.with(|s| assert!(s.borrow().calls.iter().all(|c| c.1[0]!=D3_VFS_OPEN&&c.1[0]!=D3_VFS_FSTAT)));
+}
+
+#[test]
+fn u46_provider_stages_a_point_in_time_copy_independent_of_later_mutation() {
+    let _lock=sdk_reset();metadata_file("source",b"old",false);
+    assert_eq!(call_words(2,&[D3_VFS_LS_TAGGED]),d3_vfs_val(D3_OP_CHUNK,1));
+    let fd=create(3,"source",b"new-and-longer");fs_close_fd(3,fd);
+    let mut row=[0;56];for at in (0..56).step_by(4) {let word=call_words(2,&[D3_VFS_NEXT_TAGGED]);assert_eq!(word as u32 as u64,D3_OP_CHUNK);row[at..at+4].copy_from_slice(&((word>>32) as u32).to_le_bytes());}
+    assert_eq!(call_words(2,&[D3_VFS_NEXT_TAGGED]),D3_OP_DONE);assert_eq!(u64::from_le_bytes(row[32..40].try_into().unwrap()),3);
+    assert_eq!(services::stat_file("tmp:source").unwrap().size(),14);
+}
+
+#[test]
+fn u46_provider_snapshots_are_independent_between_two_live_sessions() {
+    let _lock=sdk_reset();metadata_file("a",b"a",false);assert_eq!(call_words(2,&[D3_VFS_LS_TAGGED]),d3_vfs_val(D3_OP_CHUNK,1));
+    let fd=create(3,"b",b"bb");fs_close_fd(3,fd);assert_eq!(call_words(3,&[D3_VFS_LS_TAGGED]),d3_vfs_val(D3_OP_CHUNK,2));
+    for _ in 0..14 {assert_eq!(call_words(2,&[D3_VFS_NEXT_TAGGED]) as u32 as u64,D3_OP_CHUNK);}
+    assert_eq!(call_words(2,&[D3_VFS_NEXT_TAGGED]),D3_OP_DONE);
+    for _ in 0..28 {assert_eq!(call_words(3,&[D3_VFS_NEXT_TAGGED]) as u32 as u64,D3_OP_CHUNK);}
+    assert_eq!(call_words(3,&[D3_VFS_NEXT_TAGGED]),D3_OP_DONE);
+}
+
+#[test]
+fn u46_metadata_requires_declared_extent_and_mixed_pull_modes_lapse() {
+    let _lock=sdk_reset();metadata_file("a",b"x",false);
+    let mut out=[0;16];out[4]=D3_VFS_LS_TAGGED;
+    assert_eq!(unsafe {serve_op(&mut *(&raw mut SESS),1,D3_VFS_LS_TAGGED,&out)},d3_vfs_err(D3_VFS_ERR_MALFORMED));
+    for declared in 0..5 {out[2]=declared;assert_eq!(unsafe {serve_op(&mut *(&raw mut SESS),1,D3_VFS_STAT_TAGGED,&out)},d3_vfs_err(D3_VFS_ERR_MALFORMED));}
+    assert_eq!(call_words(2,&[D3_VFS_LS_TAGGED]),d3_vfs_val(D3_OP_CHUNK,1));assert_eq!(call_words(2,&[D3_OP_NEXT]),d3_vfs_err(D3_VFS_ERR_MALFORMED));
+    assert_eq!(call_words(2,&[D3_VFS_NEXT_TAGGED]),d3_vfs_err(D3_VFS_ERR_MALFORMED));
+}
+
+#[test]
+fn u46_ls_program_uses_sorted_escaped_names_and_preserves_console_input_owner() {
+    let _lock=sdk_reset();metadata_file("z",b"",false);metadata_file("a\n\u{1b}\\b",b"",false);
+    assert_eq!(ls_program::run(&metadata_args("ls",&["tmp:"])),0);assert_eq!(output(),b"a\\x0a\\x1b\\x5cb\r\nz\r\n");
+    UART.with(|s| {let s=s.borrow();assert!(s.open);assert_eq!(s.owner,99);assert_eq!(s.rx_calls,0);});
+}
+
+#[test]
+fn u46_native_long_ls_and_stat_report_actual_sizes_and_exec_without_invented_permissions() {
+    let _lock=sdk_reset();metadata_file("app",&vec![0;55],true);
+    assert_eq!(ls_program::run(&metadata_args("ls",&["-l","tmp:"])),0);assert_eq!(output(),b"file bytes=55 exec=yes app\r\n");
+    UART.with(|s| s.borrow_mut().bytes.clear());assert_eq!(stat_program::run(&metadata_args("stat",&["tmp:app"])),0);
+    assert_eq!(output(),b"file bytes=55 exec=yes name=tmp:app\r\n");
+}
+
+#[test]
+fn u46_native_program_usage_and_missing_file_have_real_nonzero_codes() {
+    let _lock=sdk_reset();assert_eq!(stat_program::run(&metadata_args("stat",&[])),2);
+    assert_eq!(ls_program::run(&metadata_args("ls",&["-l","tmp:","extra"])),2);
+    UART.with(|s| s.borrow_mut().bytes.clear());assert_eq!(stat_program::run(&metadata_args("stat",&["tmp:missing"])),1);
+    assert_eq!(output(),b"stat: err not-found\r\n");
+}
+
+#[test]
+fn u46_invalid_roots_and_names_refuse_before_service_lookup() {
+    let _lock=sdk_reset();for path in ["tmp:a", "blk:a", "/", "other:"] {assert_eq!(services::list_files(path).err(),Some(IoError::Malformed));}
+    for name in ["tmp:","tmp:..","tmp:a/b","blk:a\0x","a:b"] {assert_eq!(services::stat_file(name).err(),Some(IoError::Malformed));}
+    API.with(|s| assert!(s.borrow().lookups.is_empty()));
+}
+
+#[test]
+fn u46_metadata_and_stream_reads_share_the_same_atomic_provider_guard() {
+    let _lock=sdk_reset();sdk_file(b"abc");services::read_file("tmp:src",|_| {
+        assert_eq!(services::list_files("tmp:").err(),Some(IoError::Busy));assert_eq!(services::stat_file("tmp:src").err(),Some(IoError::Busy));
+        let result=std::thread::spawn(|| services::list_files("tmp:").err()).join().unwrap();assert_eq!(result,Some(IoError::Busy));Ok(())
+    }).unwrap();assert_eq!(services::list_files("tmp:").unwrap().entries().len(),1);
+}
+
+#[test]
+fn u46_snapshot_read_lapse_has_no_retry_or_partial_result_and_releases_guard() {
+    let _lock=sdk_reset();metadata_file("a",b"a",false);fault(D3_VFS_NEXT_TAGGED,u64::MAX);
+    assert_eq!(services::list_files("tmp:").err(),Some(IoError::Deadline));API.with(|s| {let s=s.borrow();assert_eq!(s.calls.iter().filter(|c| c.1[0]==D3_VFS_NEXT_TAGGED).count(),1);assert_eq!(s.revoked,[1]);});
+    assert_eq!(services::list_files("tmp:").unwrap().entries().len(),1);
+}
+
+#[test]
+fn u46_failed_cleanup_prevents_listing_output_and_metadata_success() {
+    let _lock=sdk_reset();metadata_file("a",b"a",false);fault(D3_OP_CLOSE,u64::MAX);
+    assert_eq!(ls_program::run(&metadata_args("ls",&["tmp:"])),1);assert_eq!(output(),b"ls: err cleanup\r\n");
+    API.with(|s| {let mut s=s.borrow_mut();s.fired=false;s.revoke_fail=true;});
+    assert_eq!(services::stat_file("tmp:a").err(),Some(IoError::Cleanup));
+}
+
+#[test]
+fn u46_explicit_hello_refusal_does_not_close_foreign_epochs() {
+    let _lock=sdk_reset();unsafe {(&mut *(&raw mut SESS)).bind(99).unwrap();}
+    assert_eq!(services::list_files("tmp:").err(),Some(IoError::File(D3_VFS_ERR_SESSIONS_FULL)));
+    API.with(|s| {let s=s.borrow();assert_eq!(s.calls.len(),1);assert_eq!(s.revoked,[1]);});unsafe {assert_eq!((&*(&raw const SESS)).bound(),4);}
+}
+
+#[test]
+fn u46_ambiguous_hello_attempt_gets_bounded_close_and_revoke_without_resend() {
+    let _lock=sdk_reset();fault(D3_VFS_HELLO,u64::MAX);assert_eq!(services::list_files("tmp:").err(),Some(IoError::Deadline));
+    API.with(|s| {let s=s.borrow();assert_eq!(s.calls.iter().filter(|c| c.1[0]==D3_VFS_HELLO).count(),1);assert_eq!(s.calls.last().unwrap().1[0],D3_OP_CLOSE);assert_eq!(s.revoked,[1]);});
+}
+
+#[test]
+fn u46_decoder_accepts_maximum_snapshot_and_full_u64_lengths() {
+    let _lock=sdk_reset();let rows:Vec<_>=(0..16).rev().map(|i| metadata_row(format!("f{i:02}").as_bytes(),u64::MAX-i,1,i%2)).collect();
+    let mut door=MetadataDoor::new(&rows);let list=directory::list(&mut door,"tmp:").unwrap();assert_eq!(list.entries().len(),16);
+    let mut rendered=Vec::new();directory_apps::list(&list,true,|s| {rendered.extend_from_slice(s);Ok(())}).unwrap();
+    assert!(rendered.starts_with(b"file bytes=18446744073709551615 exec=no f00\r\n"));assert_eq!(door.revoked,[333]);
+}
+
+#[test]
+fn u46_decoder_rejects_overflow_count_wrong_class_and_stat_wrong_count() {
+    let _lock=sdk_reset();for start in [d3_vfs_val(D3_OP_CHUNK,17),D3_OP_ACK,u64::MAX] {
+        let mut d=MetadataDoor::new(&[]);d.start=Some(start);assert!(directory::list(&mut d,"tmp:").is_err());assert_eq!(d.at,0);assert_eq!(d.revoked,[333]);
+    }
+    for n in [0,2] {let mut d=MetadataDoor::new(&[]);d.count=n;assert_eq!(directory::stat(&mut d,"tmp:a").err(),Some(IoError::Protocol));}
+}
+
+#[test]
+fn u46_decoder_rejects_malformed_name_kind_attrs_duplicates_and_wrong_named_result() {
+    let _lock=sdk_reset();let mut interior=metadata_row(b"a",1,1,0);interior[2]=b'x';
+    for row in [metadata_row(b"",1,1,0),metadata_row(b"a/b",1,1,0),interior,metadata_row(b"a",1,3,0),metadata_row(b"a",1,1,2),metadata_row(b"a",1,2,0),metadata_row(b"a",0,2,1)] {
+        let mut d=MetadataDoor::new(&[row]);assert_eq!(directory::list(&mut d,"tmp:").err(),Some(IoError::Protocol));
+    }
+    let row=metadata_row(b"a",1,1,0);let mut d=MetadataDoor::new(&[row,row]);assert_eq!(directory::list(&mut d,"tmp:").err(),Some(IoError::Protocol));
+    let mut d=MetadataDoor::new(&[row]);assert_eq!(directory::stat(&mut d,"tmp:b").err(),Some(IoError::Protocol));
+}
+
+#[test]
+fn u46_decoder_requires_exact_chunk_words_and_final_done() {
+    let _lock=sdk_reset();let row=metadata_row(b"a",53,1,0);
+    for reply in [D3_OP_DONE,D3_OP_ACK,d3_vfs_err(D3_VFS_ERR_IO),u64::MAX] {let mut d=MetadataDoor::new(&[row]);d.rewrite=Some((4,reply));assert!(directory::list(&mut d,"tmp:").is_err());assert_eq!(d.revoked,[333]);}
+    for done in [D3_OP_CHUNK,D3_OP_ACK,d3_vfs_err(D3_VFS_ERR_IO)] {let mut d=MetadataDoor::new(&[row]);d.done=done;assert!(directory::list(&mut d,"tmp:").is_err());}
+}
+
+#[test]
+fn u46_metadata_total_deadline_and_clock_overflow_refuse_with_cleanup() {
+    let _lock=sdk_reset();let mut d=MetadataDoor::new(&[metadata_row(b"a",1,1,0)]);d.step=31_000_000;
+    assert_eq!(directory::list(&mut d,"tmp:").err(),Some(IoError::Deadline));assert_eq!(d.calls.last().unwrap()[0],D3_OP_CLOSE);assert_eq!(d.revoked,[333]);
+    let mut d=MetadataDoor::new(&[]);d.now=u64::MAX;assert_eq!(directory::list(&mut d,"tmp:").err(),Some(IoError::Deadline));assert!(d.calls.is_empty());
+}
+
+#[test]
+fn u46_tagged_snapshots_can_report_sentinel_names_and_lengths() {
+    let _lock=sdk_reset();let rows=[metadata_row(b"5",53,1,0),metadata_row(b"7",55,1,1)];let mut d=MetadataDoor::new(&rows);
+    let list=directory::list(&mut d,"blk:").unwrap();assert_eq!(list.entries()[0].name(),b"5");assert_eq!(list.entries()[1].size(),55);
+    let mut d=MetadataDoor::new(&[rows[0]]);assert_eq!(directory::stat(&mut d,"blk:5").unwrap().size(),53);
+}
+
+#[test]
+fn u46_native_output_fault_keeps_prefix_and_reports_nonzero_without_replaying_a_row() {
+    let _lock=sdk_reset();metadata_file("abcdef",b"",false);UART.with(|s| s.borrow_mut().fail_after=Some(3));
+    assert_eq!(ls_program::run(&metadata_args("ls",&["tmp:"])),1);assert_eq!(output(),b"abc");
+    API.with(|s| assert_eq!(s.borrow().calls.iter().filter(|c| c.1[0]==D3_VFS_LS_TAGGED).count(),1));
+}
+
+fn metadata_disk(files:&[(&str,usize)])->DiskClient {
+    let total:usize=files.iter().map(|(_,size)|size.div_ceil(512)).sum();let mut image=vec![0;512*(1+total)];
+    image[..8].copy_from_slice(b"VRD1FS\0\0");image[8..12].copy_from_slice(&(files.len() as u32).to_le_bytes());let mut lba=1u64;
+    for (i,(name,size)) in files.iter().enumerate() {let at=16+i*80;image[at..at+name.len()].copy_from_slice(name.as_bytes());image[at+64..at+72].copy_from_slice(&lba.to_le_bytes());image[at+72..at+80].copy_from_slice(&(*size as u64).to_le_bytes());lba+=size.div_ceil(512) as u64;}
+    let reader:Reader=Box::new(move |lba,count,out| {let at=lba as usize*512;assert_eq!(out.len(),count as usize*512);out.copy_from_slice(&image[at..at+out.len()]);Ok(())});
+    let writer:Writer=Box::new(|_,_|panic!("metadata must not write disk"));VfsClient::new(ProcessId::new(7),BlockVfsTransport::new(reader,writer).unwrap())
+}
+
+#[test]
+fn u46_real_block_provider_metadata_preserves_control_alias_names_and_counts() {
+    let _lock=sdk_reset();disk_provider::reset();SDK_DISK.with(|s| *s.borrow_mut()=Some((metadata_disk(&[("7",55),("5",53),("normal",0)]),D3SessionTable::new())));
+    let list=services::list_files("blk:").unwrap();assert_eq!(list.entries().iter().map(|e| e.name()).collect::<Vec<_>>(),[b"5".as_slice(),b"7",b"normal"]);
+    assert_eq!(services::stat_file("blk:5").unwrap().size(),53);assert_eq!(services::stat_file("7").unwrap().size(),55);
+    assert!(list.entries().iter().all(|e| !e.executable()));
+    assert_eq!(ls_program::run(&metadata_args("ls",&[])),0);assert_eq!(output(),b"5\r\n7\r\nnormal\r\n");
+    UART.with(|s| s.borrow_mut().bytes.clear());assert_eq!(stat_program::run(&metadata_args("stat",&["blk:7"])),0);assert_eq!(output(),b"file bytes=55 exec=no name=blk:7\r\n");
+}
+
+#[test]
+fn u46_block_legacy_metadata_stays_fail_closed_and_bad_extent_clears_tagged_state() {
+    let _lock=sdk_reset();let mut client=metadata_disk(&[("5",53)]);let mut table=D3SessionTable::new();let idx=table.bind(100).unwrap();disk_provider::reset();
+    assert_eq!(disk_provider::dispatch(&mut client,&mut table,idx,&[D3_VFS_LS]),d3_vfs_err(D3_VFS_ERR_IO));
+    assert_eq!(disk_provider::dispatch(&mut client,&mut table,idx,&[D3_VFS_LS_TAGGED]),d3_vfs_val(D3_OP_CHUNK,1));
+    assert_eq!(disk_provider::dispatch(&mut client,&mut table,idx,&[D3_OP_NEXT]),d3_vfs_err(D3_VFS_ERR_MALFORMED));
+    for n in 1..5 {let mut w=[0;5];w[0]=D3_VFS_STAT_TAGGED;assert_eq!(disk_provider::dispatch(&mut client,&mut table,idx,&w[..n]),d3_vfs_err(D3_VFS_ERR_MALFORMED));}
+}
+
+#[test]
+fn u46_stat_snapshot_tracks_delete_recreate_without_reusing_old_metadata() {
+    let _lock=sdk_reset();metadata_file("same",&vec![0;53],true);let old=services::stat_file("tmp:same").unwrap();
+    assert_eq!(fs_delete(2,"same"),Ok(()));metadata_file("same",&vec![0;55],false);let new=services::stat_file("tmp:same").unwrap();
+    assert_eq!(old.size(),53);assert!(old.executable());assert_eq!(new.size(),55);assert!(!new.executable());
+}

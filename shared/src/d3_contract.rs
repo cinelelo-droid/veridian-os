@@ -346,6 +346,34 @@ pub const D3_VFS_CREATE_NEW: u64 = 0x50;
 /// providers serve it; ownership and generation gates match READ.
 pub const D3_VFS_FSTAT: u64 = 0x51;
 
+/// U46: flat metadata snapshot, `[op]`, CHUNK with exact row count.
+/// Rows are pulled by NEXT_TAGGED, then one exact DONE. Legacy LS stays.
+pub const D3_VFS_LS_TAGGED: u64 = 0x52;
+/// U46: one named metadata row, `[op, name0..3]`, CHUNK with count 1.
+/// Name validation uses d3_tagged_name_ok, not raw-pull sentinel rules.
+pub const D3_VFS_STAT_TAGGED: u64 = 0x53;
+/// Metadata row: name[32], little-endian u64 size, type and EXEC attrs.
+pub const D3_VFS_METADATA_BYTES: usize = 56;
+/// Complete listing bound. Providers refuse rather than truncate past it.
+pub const D3_VFS_METADATA_MAX: usize = 16;
+
+/// Canonical nonempty metadata name. Keep the existing name grammar,
+/// excluding the raw-u64 sentinel restriction: tagged bytes can name 5/7.
+/// This does not change legacy OPEN/STAT/CREATE or their accepted names.
+pub fn d3_tagged_name_ok(name: &[u8; 32]) -> bool {
+    let len = name.iter().position(|&b| b == 0).unwrap_or(32);
+    if len == 0 || name[len..].iter().any(|&b| b != 0) {
+        return false;
+    }
+    let leaf = &name[..len];
+    if leaf == b".." || leaf[0].is_ascii_whitespace()
+        || leaf[len - 1].is_ascii_whitespace()
+    {
+        return false;
+    }
+    !leaf.iter().any(|&b| (1..=4).contains(&b) || b == b'/' || b == b':')
+}
+
 /// v2 session bound — the per-tid session table on every vfs-band
 /// provider. Chosen against the CDT-arena headroom U.5 proved tight:
 /// covers shell + a spawned program + assistant + one spare.

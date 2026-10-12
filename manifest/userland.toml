@@ -212,3 +212,19 @@ elf = "user-cksum.elf"
 package = "cksum"
 run = "cksum"
 note = "u45 native single-file POSIX CRC and byte count through the console service"
+
+[[member]]
+name = "ls"
+kind = "program"
+elf = "user-ls.elf"
+package = "ls"
+run = "ls"
+note = "u46 native complete tagged metadata listing, sorted and escaped"
+
+[[member]]
+name = "stat"
+kind = "program"
+elf = "user-stat.elf"
+package = "stat"
+run = "stat"
+note = "u46 native file size/type/EXEC metadata snapshot through the service fabric"

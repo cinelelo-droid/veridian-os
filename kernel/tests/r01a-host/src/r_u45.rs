@@ -66,13 +66,13 @@ mod tests {
             ledger.lines().filter(|l| l.starts_with("| U45 |")).count(),
             1
         );
+        // Re-aim (u46): the U45 END row may acquire admitted successors.
         assert!(
             ledger
-                .trim_end()
                 .lines()
-                .last()
-                .unwrap()
-                .starts_with("| U45 |")
+                .skip_while(|l| !l.starts_with("| U45 |"))
+                .skip(1)
+                .all(|l| l.trim().is_empty() || crate::successor_admits(l.trim()))
         );
         let adr = read_anchor("docs/ring0/decisions/ADR-0017-NATIVE-PROGRAM-OUTPUT.md");
         assert!(adr.contains("section 13 additive wire amendment"));

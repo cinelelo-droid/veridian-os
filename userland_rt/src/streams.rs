@@ -72,7 +72,7 @@ pub fn path(path: &str) -> Result<(&'static str, [u64; 4]), Error> {
     Ok((service, words))
 }
 
-fn call<T: Transport>(
+pub(crate) fn call<T: Transport>(
     transport: &mut T,
     ep: u64,
     words: &[u64; 8],
@@ -90,7 +90,7 @@ fn call<T: Transport>(
     }
 }
 
-fn file_reply(word: u64) -> Result<u64, Error> {
+pub(crate) fn file_reply(word: u64) -> Result<u64, Error> {
     if fs::d3_vfs_err_reply(word) {
         Err(Error::File(fs::d3_vfs_err_code(word)))
     } else {

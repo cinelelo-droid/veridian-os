@@ -58,6 +58,8 @@ EXPECTED = {
     "echo": "program",
     "cat": "program",
     "cksum": "program",
+    "ls": "program",
+    "stat": "program",
 }
 
 

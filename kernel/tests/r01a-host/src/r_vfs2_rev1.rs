@@ -78,6 +78,12 @@ mod tests {
         hay.matches(needle).count()
     }
 
+    // Re-aim (u46): raw LS/STAT retain their sentinel guards; the new
+    // preceding metadata arm is a tagged byte stream with its own codec.
+    fn legacy_metadata_tail(source: &str) -> &str {
+        &source[source.find("        D3_VFS_LS => {").expect("legacy LS arm missing")..]
+    }
+
     fn u_ledger() -> String {
         let doc = read_anchor(TRACK_U);
         let pos = doc
@@ -182,7 +188,8 @@ mod tests {
                 ),
             ),
         ] {
-            let f = code(&read_anchor(path));
+            let source = read_anchor(path);
+            let f = code(legacy_metadata_tail(&source));
             let gp = f
                 .find(arm.0)
                 .unwrap_or_else(|| panic!("{path}: bound arm missing"));
@@ -199,20 +206,30 @@ mod tests {
     /// reply packs a length.
     #[test]
     fn no_fifth_length_pack_site() {
-        let tmp = code(&read_anchor(TMPFS));
-        // Every length-field pack in tmpfs is one of the two
-        // guarded copies — the cursor/type words pack differently.
+        let tmp_source = read_anchor(TMPFS);
+        let tmp = code(&tmp_source);
+        // Re-aim (u46): the two RAW packs remain guarded. The single
+        // new tagged metadata pack is counted separately, not exempted.
         assert_eq!(
-            count(&tmp, "len.to_le_bytes()"),
+            count(&code(legacy_metadata_tail(&tmp_source)), "len.to_le_bytes()"),
             2,
             "a tmpfs length-word pack appeared outside the guarded sites"
         );
-        let vfs = code(&read_anchor(VFS));
+        let vfs_source = read_anchor(VFS);
+        let vfs = code(&vfs_source);
         assert_eq!(
-            count(&vfs, "size.to_le_bytes()"),
+            count(&code(legacy_metadata_tail(&vfs_source)), "size.to_le_bytes()"),
             2,
             "a vfs_server length-word pack appeared outside the guarded sites"
         );
+        for (source, needle) in [(&tmp_source, "len.to_le_bytes()"), (&vfs_source, "size.to_le_bytes()")] {
+            assert_eq!(count(&code(source), needle), 3, "unexpected length pack outside raw/tagged metadata");
+            let start = source.find("D3_VFS_LS_TAGGED | D3_VFS_STAT_TAGGED => {").unwrap();
+            let end = source[start..].find("        D3_VFS_LS => {").unwrap() + start;
+            let tagged = code(&source[start..end]);
+            assert_eq!(count(&tagged, needle), 1);
+            assert!(tagged.contains("tagged[idx].arm(count*D3_VFS_METADATA_BYTES)"));
+        }
         // The dispatch knows no reply that packs a length besides
         // LS word4 and STAT word0: no RENAME op, no CREATE reply
         // carrying a length, SEEK/WRITE replies are ACK-packed

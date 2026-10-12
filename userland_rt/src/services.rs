@@ -1,5 +1,5 @@
-//! Native stream API. One SDK file reader per provider per process;
-//! nested or concurrent SDK reads refuse Busy before HELLO.
+//! Native filesystem API. One SDK operation per provider per process;
+//! nested or concurrent reads/metadata requests refuse Busy before HELLO.
 
 use crate::streams::{self, Error, Transport};
 use core::sync::atomic::{AtomicBool, Ordering};
@@ -77,4 +77,18 @@ pub fn read_file(path: &str, sink: impl FnMut(&[u8]) -> Result<(), Error>) -> Re
 /// Raw bytes to the claimed native console, independent of input ownership.
 pub fn write_stdout(bytes: &[u8]) -> Result<(), Error> {
     streams::write_output(&mut Native, bytes)
+}
+
+/// Complete, validated flat listing; no rows escape before EOF and cleanup.
+pub fn list_files(root: &str) -> Result<crate::directory::Directory, Error> {
+    let service = crate::directory::root(root)?;
+    let _guard = permit(service)?;
+    crate::directory::list(&mut Native, root)
+}
+
+/// A name-based metadata snapshot, not a descriptor or execution grant.
+pub fn stat_file(path: &str) -> Result<crate::directory::Entry, Error> {
+    let (service, _) = crate::directory::path(path)?;
+    let _guard = permit(service)?;
+    crate::directory::stat(&mut Native, path)
 }

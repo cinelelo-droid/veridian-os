@@ -127,13 +127,17 @@ mod tests {
         for needle in ["`permission`", "`malformed`", "`not-found`", "badge"] {
             assert!(op_doc.contains(needle), "ATTR doc missing `{needle}`");
         }
-        // U43's formal additive exec-lease amendment extends the top.
+        // Re-aim (u46): approved exec/binary/metadata extensions preserve ATTR.
         assert!(
             c.contains("D3_VFS_EXEC_OPEN: u64 = 0x4C")
                 && c.contains("D3_VFS_EXEC_READ: u64 = 0x4D")
-                && c.contains("D3_VFS_FSTAT: u64 = 0x51") && !c.contains("0x52") && !c.contains("0x53"),
-            "D3 exec lease amendment no longer bounds the op band"
+                && c.contains("D3_VFS_FSTAT: u64 = 0x51")
+                && c.contains("D3_VFS_LS_TAGGED: u64 = 0x52")
+                && c.contains("D3_VFS_STAT_TAGGED: u64 = 0x53"),
+            "approved D3 extensions no longer preserve the declared op values"
         );
+        assert!(read_anchor("docs/ring0/decisions/ADR-0018-NATIVE-METADATA-SNAPSHOTS.md")
+            .contains("section 13 additive wire amendment"));
     }
 
     /// The record + mint discipline: `attrs` on `TFile`, `0` in

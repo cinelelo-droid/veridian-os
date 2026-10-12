@@ -283,9 +283,10 @@ mod tests {
         let contract = read_anchor(CONTRACT);
         assert_eq!(dc::D3_VFS_READ_BULK, 0x4A);
         assert!(
-            contract.contains("D3_VFS_ATTR: u64 = 0x4B") && contract.contains("D3_VFS_EXEC_READ: u64 = 0x4D") && contract.contains("D3_VFS_FSTAT: u64 = 0x51") && !contract.contains("0x52"), /* Re-aim (u44): additive binary-transfer amendment, original client ops unchanged */
+            contract.contains("D3_VFS_ATTR: u64 = 0x4B") && contract.contains("D3_VFS_EXEC_READ: u64 = 0x4D") && contract.contains("D3_VFS_FSTAT: u64 = 0x51") && contract.contains("D3_VFS_STAT_TAGGED: u64 = 0x53"), /* Re-aim (u46): approved metadata extension, original client ops unchanged */
             "U15 must not mint a wire op — client-side verbs only"
         );
+        assert!(read_anchor("docs/ring0/decisions/ADR-0018-NATIVE-METADATA-SNAPSHOTS.md").contains("section 13 additive wire amendment"));
         let _ = f;
     }
 

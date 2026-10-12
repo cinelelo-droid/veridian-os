@@ -255,8 +255,10 @@ mod tests {
         assert_eq!(dc::D3_VFS_READ_BULK, 0x4A);
         let contract = read_anchor(CONTRACT);
         assert!(contract.contains("D3_VFS_ATTR: u64 = 0x4B")
-            && contract.contains("D3_VFS_FSTAT: u64 = 0x51") && !contract.contains("0x52"));
+            && contract.contains("D3_VFS_FSTAT: u64 = 0x51")
+            && contract.contains("D3_VFS_STAT_TAGGED: u64 = 0x53")); // Re-aim (u46): formally added metadata ops.
         assert!(read_anchor("docs/ring0/decisions/ADR-0016-NATIVE-BINARY-TRANSFER.md").contains("section 13 additive wire amendment"));
+        assert!(read_anchor("docs/ring0/decisions/ADR-0018-NATIVE-METADATA-SNAPSHOTS.md").contains("section 13 additive wire amendment"));
     }
 
     /// The is_err idiom (A-G1-2): typed replies are decoded via

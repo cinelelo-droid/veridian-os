@@ -12705,6 +12705,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_u43", /* Re-aim (u43): native tmpfs programs */
         "r_u44", /* Re-aim (u44): native binary transfer */
         "r_u45", /* Re-aim (u45): native program I/O */
+        "r_u46", /* Re-aim (u46): native metadata API */
         /* Re-aim (u40) */
         "r_u4", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_u5", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -13103,6 +13104,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| U43 |", /* Re-aim (u43): implementation END row */
         "| U44 |", /* Re-aim (u44): implementation END row */
         "| U45 |", /* Re-aim (u45): implementation END row */
+        "| U46 |", /* Re-aim (u46): implementation END row */
         "| U4 |",
         "| U5 |",
         "| U6 |",
@@ -14700,14 +14702,14 @@ pub fn expected_count(path: &str) -> usize {
         "pm/src/tar.rs" => 113,
         // Re-aim (audit-userland-rt): new census keys — the
         // userland_rt/src module census pins every file's LoC.
-        "userland_rt/src/lib.rs" => 1_322, // Re-aim (u45): three native stream/app module exports. Re-aim (userland-rt-r1): +75 — F-AURT-1/3/4 + A-AURT-5/6/11 // Re-aim (ipc-fase5): +2 — absolute-instant derivation comment at the call_deadline_us r15 leg
+        "userland_rt/src/lib.rs" => 1_324, // Re-aim (u46): two directory module exports after U45's three. Re-aim (userland-rt-r1): +75 — F-AURT-1/3/4 + A-AURT-5/6/11 // Re-aim (ipc-fase5): +2 — absolute-instant derivation comment at the call_deadline_us r15 leg
         "userland_rt/src/d3_len.rs" => 46,
-        "tmpfs/src/main.rs" => 963, /* Re-aim (u42): measured main.rs count */
+        "tmpfs/src/main.rs" => 996, /* Re-aim (u42): measured main.rs count */
         "shell/src/main.rs" => 17_315, /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */ /* Re-aim (audit-merge-12): new census key — shell/src/main.rs LoC joins the central table at merged truth */ /* Re-aim (u41): measured main.rs count */
         // Re-aim (audit-vfs-server): new census key — the
         // vfs_server/src module census pins the crate's only
         // source file at its audited LoC.
-        "vfs_server/src/main.rs" => 1_333  /* Re-aim (merge-w13-guest-oom union): 1_215 -> 1_223 */, // Re-aim (corr-vfs-reap): -26 — F-AVS-1 sweep retired + F-AVS-2/3 repairs /* Re-aim (corr-e2e-plt6): 1_223 -> 1_238 — F-E2E-PLT-6 reply_one torn-wake consume */
+        "vfs_server/src/main.rs" => 1370  /* Re-aim (merge-w13-guest-oom union): 1_215 -> 1_223 */, // Re-aim (corr-vfs-reap): -26 — F-AVS-1 sweep retired + F-AVS-2/3 repairs /* Re-aim (corr-e2e-plt6): 1_223 -> 1_238 — F-E2E-PLT-6 reply_one torn-wake consume */
         // Re-aim (user-elf-args): new census key — the argv/envp
         // consumer template's LoC (the lane's r_user_elf_args census).
         "user/echo/src/main.rs" => 149, /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */ // Re-aim (corr-user-elf-args-r1): argc=0 fails loud. (absorbed: 112)
@@ -32197,3 +32199,7 @@ pub mod r_u44;
 // U45 native terminal output and file utilities; END successor admitted above.
 /* Re-aim (u45): implementation lane END decl */
 pub mod r_u45;
+
+// U46 native metadata snapshots and programs; END successor admitted above.
+/* Re-aim (u46): implementation lane END decl */
+pub mod r_u46;

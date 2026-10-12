@@ -1,0 +1,8 @@
+TIMESTAMP: 2026-10-12
+RUNNER: Codex, second architect; native implementation lane.
+BASE: published U45 02aa26143a3aac4e51aca48be4e3bbc2fec4905c;
+  latest valid integration c1c46da607a1bdfb5a3d015860be15412c201089.
+BRANCH: feat/u46-native-directory-api
+COMMITS: content and evidence commits recorded after final gates.
+SCOPE: complete tagged metadata snapshots, shared native SDK guards,
+  ls/stat programs over existing providers, pack, argv and console.

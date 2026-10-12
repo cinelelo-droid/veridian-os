@@ -19,6 +19,8 @@ what it is and who it's for.
   transfer, exclusive creation and explicit RAM installation.
 - [tracku/U45_NATIVE_PROGRAM_IO.md](tracku/U45_NATIVE_PROGRAM_IO.md) - native
   terminal output, bounded file-stream SDK and cat/cksum programs.
+- [tracku/U46_NATIVE_DIRECTORY_API.md](tracku/U46_NATIVE_DIRECTORY_API.md) -
+  tagged directory/metadata snapshots and native ls/stat programs.
 - [tracku/U43_TMPFS_PROGRAMS.md](tracku/U43_TMPFS_PROGRAMS.md) - native
   ELF execution from RAM with explicit permission and stable binary reads.
 - [tracku/U42_ELASTIC_TMPFS.md](tracku/U42_ELASTIC_TMPFS.md) - native

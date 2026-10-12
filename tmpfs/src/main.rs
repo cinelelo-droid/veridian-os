@@ -141,6 +141,7 @@ static mut TFDS: [[Option<TFd>; D3_VFS_MAX_FDS]; D3_VFS_MAX_SESSIONS] =
 /// still clamps to `D3_VFS_SESS_STAGE`).
 use veridian_vfs_proto::tagged_pull::TaggedPull;
 use veridian_shared::d3_contract::{D3_VFS_READ_TAGGED, D3_VFS_NEXT_TAGGED, D3_VFS_CREATE_NEW, D3_VFS_FSTAT, D3_VFS_ERR_EXISTS};
+use veridian_shared::d3_contract::{d3_tagged_name_ok, D3_VFS_LS_TAGGED, D3_VFS_STAT_TAGGED, D3_VFS_METADATA_BYTES, D3_VFS_METADATA_MAX};
 
 static mut SESS: D3SessionTable = D3SessionTable::new();
 static mut TAGGED_PULL: [TaggedPull; D3_VFS_MAX_SESSIONS] = [TaggedPull::new(); D3_VFS_MAX_SESSIONS];
@@ -432,6 +433,8 @@ fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16]) -> 
         D3_VFS_READ_BULK if out[2] < 3 => short_args(op),
         D3_VFS_READ_TAGGED if out[2] < 3 => short_args(op),
         D3_VFS_FSTAT if out[2] < 2 => short_args(op),
+        D3_VFS_LS_TAGGED if out[2] < 1 => short_args(op),
+        D3_VFS_STAT_TAGGED if out[2] < 5 => short_args(op),
         D3_VFS_CREATE_NEW if out[2] < 5 => short_args(op),
         D3_VFS_WRITE if out[2] < 8 => short_args(op),
         D3_VFS_CLOSE if out[2] < 2 => short_args(op),
@@ -786,6 +789,36 @@ fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16]) -> 
         }
         // The flat listing — same 6-word dirent rows as vfs:
         // [name0..3, byte_len, type].
+        D3_VFS_LS_TAGGED | D3_VFS_STAT_TAGGED => {
+            let query = if op == D3_VFS_STAT_TAGGED {
+                let name = name_from_words(&out[5..9]);
+                if !d3_tagged_name_ok(&name) {
+                    return d3_vfs_err(D3_VFS_ERR_MALFORMED);
+                }
+                Some(name)
+            } else { None };
+            let files = unsafe { &*(&raw const FILES) };
+            let buf = &mut unsafe { &mut *(&raw mut SESS_STAGE) }[idx];
+            let mut count = 0usize;
+            for file in files.iter().filter(|file| file.used) {
+                if query.is_some_and(|name| name != file.name) { continue; }
+                if count == D3_VFS_METADATA_MAX {
+                    return d3_vfs_err(D3_VFS_ERR_FILE_TOO_LARGE);
+                }
+                if !d3_tagged_name_ok(&file.name) {
+                    return d3_vfs_err(D3_VFS_ERR_IO);
+                }
+                let at = count * D3_VFS_METADATA_BYTES;
+                buf[at..at + 32].copy_from_slice(&file.name);
+                buf[at + 32..at + 40].copy_from_slice(&file.len.to_le_bytes());
+                buf[at + 40..at + 48].copy_from_slice(&D3_VFS_TYPE_FILE.to_le_bytes());
+                buf[at + 48..at + 56].copy_from_slice(&file.attrs.to_le_bytes());
+                count += 1;
+            }
+            if query.is_some() && count == 0 { return d3_vfs_err(D3_VFS_ERR_NOT_FOUND); }
+            tagged[idx].arm(count * D3_VFS_METADATA_BYTES);
+            d3_vfs_val(D3_OP_CHUNK, count as u64)
+        }
         D3_VFS_LS => {
             let stages = unsafe { &mut *(&raw mut SESS_STAGE) };
             let buf = &mut stages[idx];

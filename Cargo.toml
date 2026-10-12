@@ -11,6 +11,7 @@ members = [
     "user/bye", "user/filereader", "user/fetch", "user/ask", "user/bench",
     "user/bulkread", "user/fsbind", "user/fsprobe", "user/pmprobe", "user/echo",
     "user/cat", "user/cksum",
+    "user/ls", "user/stat",
     "console",
     "shell",
     "tmpfs",

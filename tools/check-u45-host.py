@@ -21,6 +21,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", required=True)
     parser.add_argument("--elf", required=True)
+    parser.add_argument("--emit-only", action="store_true")
     args = parser.parse_args()
     output = Path(args.output_dir).resolve()
     subprocess.run(["python3", str(ROOT / "tools/check-u44-host.py"), "--output-dir", str(output),
@@ -30,11 +31,14 @@ def main():
     inputs = ["userland_rt/src/streams.rs", "userland_rt/src/services.rs", "userland_rt/src/file_apps.rs",
               "console/src/main.rs", "shared/src/console_contract.rs", "shared/src/ddenv.rs",
               "shared/src/spawn_contract.rs", "libveridian/src/types.rs", "libveridian/src/ipc.rs",
-              "user/cat/src/main.rs", "user/cksum/src/main.rs", "tools/check-u45-host.py",
+              "user/cat/src/main.rs", "user/cksum/src/main.rs", "userland_rt/src/directory.rs",
+              "userland_rt/src/directory_apps.rs", "tools/check-u45-host.py",
               "kernel/tests/r01a-host/fixtures/u45_io.rs.in"]
     for name, path in [("streams", inputs[0]), ("file_apps", inputs[2]), ("console_contract", inputs[4]),
                        ("spawn_contract", inputs[6]), ("types", inputs[7])]:
         source += f"\n#[path = {json.dumps(str(ROOT / path))}] pub mod {name};\n"
+    for name in ("directory", "directory_apps"):
+        source += f"\n#[path = {json.dumps(str(ROOT / ('userland_rt/src/' + name + '.rs')))}] pub mod {name};\n"
     ddenv = (ROOT / inputs[5]).read_text()
     constants = "\n".join(re.findall(r"^pub const DDENV_ARGS_\w+:.*?;", ddenv, re.M))
     ddenv_items = constants + "\n#[repr(C)]\n#[derive(Clone,Copy,Debug,PartialEq,Eq)]\n"
@@ -72,6 +76,8 @@ def main():
     hashes.update({path: hashlib.sha256((ROOT / path).read_bytes()).hexdigest() for path in inputs})
     (output / "source-sha256.json").write_text(json.dumps(hashes, indent=2) + "\n")
     (output / "posix-reference.json").write_text(json.dumps(golden, indent=2) + "\n")
+    if args.emit_only:
+        return
     subprocess.run(["rustc", "--edition=2024", "--test", str(driver), "-o", str(output / "native-tests"),
                     "--extern", f"veridian_vfs_proto={output / 'libveridian_vfs_proto.rlib'}"], check=True)
     subprocess.run([str(output / "native-tests"), "--test-threads=1"], check=True)
