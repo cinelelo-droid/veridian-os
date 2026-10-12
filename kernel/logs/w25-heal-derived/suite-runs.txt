@@ -1,2 +1,3 @@
 suite1.log:test result: FAILED. 12657 passed; 1089 failed; 19 ignored; 0 measured; 0 filtered out; finished in 262.43s
 suite4.log:test result: FAILED. 12936 passed; 815 failed; 19 ignored; 0 measured; 0 filtered out; finished in 262.79s
+test result: FAILED. 12898 passed; 853 failed; 19 ignored; 0 measured; 0 filtered out; finished in 252.97s
