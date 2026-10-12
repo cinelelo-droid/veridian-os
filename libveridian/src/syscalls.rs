@@ -117,6 +117,8 @@ pub fn sched_now_us() -> u64 {
 /// R15=0 (unbounded) operand; positive budgets are unchanged.
 #[inline(always)]
 pub fn ipc_deadline_after(budget_us: u64) -> u64 {
+    // F-E2E-SVC-1: zero budget stays the ABI's unarmed r15=0
+    // sentinel (independently healed as F-E2E-VFS-3 in e2e-vfs-storage).
     if budget_us == 0 {
         0
     } else {

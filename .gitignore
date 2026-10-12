@@ -4202,6 +4202,13 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/w25-audit-guestctl/**/*.log
 !kernel/logs/w25-audit-guestctl/**/*.txt
 !kernel/logs/solo-integration/w25-audit-guestctl.cmd.txt
+# e2e-userland-services: lane evidence + sidecar must stay
+# tracked (functional-development lane; git 2.34.1 needs the
+# unbraced twins -- the brace form does not expand).
+!kernel/logs/e2e-userland-services/**/*.{log,txt}
+!kernel/logs/e2e-userland-services/**/*.log
+!kernel/logs/e2e-userland-services/**/*.txt
+!kernel/logs/solo-integration/e2e-userland-services.cmd.txt
 # e2e-platform: lane evidence + sidecar must stay
 # tracked (functional lane; git 2.34.1 needs the
 # unbraced twins -- the brace form does not expand).
