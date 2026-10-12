@@ -40,6 +40,14 @@ class Observer(unittest.TestCase):
         with self.assertRaises(AssertionError):
             runner.exercise(Session(["help run", "spawned bye pid=77 state=live"]), [])
 
+    def test_transport_failure_recovery_is_a_refusal_not_a_child_exit(self):
+        records = []
+        with patch.object(runner.u48, "exercise") as lifecycle:
+            runner.exercise(Session(["help run", "run: launch transport failure launch=possible", "u49-prompt-recovered"]), records)
+            lifecycle.assert_not_called()
+        self.assertFalse(records[1]["child_completed"])
+        self.assertTrue(records[1]["bounded_refusal"])
+
     def test_refusal_without_following_prompt_command_cannot_pass(self):
         with self.assertRaises(AssertionError):
             runner.exercise(Session(["help run", "run: launch deadline launch=not-started", "missing"]), [])

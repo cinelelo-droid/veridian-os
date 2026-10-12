@@ -48,7 +48,7 @@ def exercise(session, records):
         raise AssertionError("help missing run")
     response = session.command("run bye 7")
     child = re.search(r"wait pid=\d+ exited code=7\b", response) is not None
-    refused = re.search(r"run: launch (?:deadline|clock failure|protocol failure).*launch=(?:not-started|possible)", response) is not None
+    refused = re.search(r"run: launch (?:deadline|clock failure|protocol failure|transport failure).*launch=(?:not-started|possible)", response) is not None
     records.append({"command": "run bye 7", "response": response,
                     "child_completed": child, "bounded_refusal": refused,
                     "expected": "exit7 or explicit uncertain/refused launch followed by prompt"})

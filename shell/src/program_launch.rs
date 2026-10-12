@@ -2,7 +2,10 @@
 //! and must close it on every outcome, including an incomplete ARG stage.
 //! A lost committing reply does not authorize a retry or invent a PID.
 
-use veridian_shared::{spawn_contract as sc, syscall_abi::is_lapse_word};
+use veridian_shared::{
+    spawn_contract as sc,
+    syscall_abi::{SYS_ERR_IPC_TIMEOUT, is_lapse_word},
+};
 
 pub const CALL_US: u64 = 400_000;
 pub const TOTAL_US: u64 = 5_000_000;
@@ -22,6 +25,7 @@ pub enum Effect {
 pub enum Reason {
     Malformed,
     Deadline,
+    Transport,
     Clock,
     Protocol,
     Refused(u64),
@@ -90,7 +94,11 @@ pub fn run<T: Transport>(
             }
             let reply = transport.call(ep, words, remaining.min(CALL_US));
             if is_lapse_word(reply) {
-                return Err(Reason::Deadline);
+                return Err(if reply == SYS_ERR_IPC_TIMEOUT {
+                    Reason::Deadline
+                } else {
+                    Reason::Transport
+                });
             }
             let (class, payload) = sc::spawn_reply_split(reply);
             if class == sc::SPAWN_OP_ERR {

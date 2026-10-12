@@ -17,6 +17,7 @@ pub(super) fn launch_failure(con: u64, error: program_launch::Failure) {
     con_write(con, match error.reason {
         program_launch::Reason::Malformed => b"malformed",
         program_launch::Reason::Deadline => b"launch deadline",
+        program_launch::Reason::Transport => b"launch transport failure",
         program_launch::Reason::Clock => b"launch clock failure",
         program_launch::Reason::Protocol => b"launch protocol failure",
         program_launch::Reason::Refused(_) => b"launch refused",
