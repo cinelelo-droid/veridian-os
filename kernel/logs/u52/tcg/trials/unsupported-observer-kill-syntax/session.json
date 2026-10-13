@@ -1,0 +1,504 @@
+{
+  "backend": "TCG",
+  "smp": 1,
+  "assistant": false,
+  "qemu_argv": [
+    "/workspace/scratch/u41-qemu/usr/bin/qemu-system-x86_64",
+    "-accel",
+    "tcg",
+    "-cpu",
+    "max",
+    "-smp",
+    "1",
+    "-machine",
+    "q35",
+    "-m",
+    "256",
+    "-display",
+    "none",
+    "-net",
+    "none",
+    "-no-reboot",
+    "-no-shutdown",
+    "-device",
+    "intel-iommu,intremap=on,dma-translation=on",
+    "-drive",
+    "if=pflash,format=raw,readonly=on,file=/workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_CODE_4M.fd",
+    "-drive",
+    "if=pflash,format=raw,file=/workspace/scratch/u52-native-probe/OVMF_VARS.fd",
+    "-drive",
+    "format=raw,file=fat:rw:/workspace/scratch/u52-native-probe/esp",
+    "-drive",
+    "file=/workspace/scratch/u52-native-probe/d1.img,if=none,id=testdrv,format=raw",
+    "-device",
+    "virtio-blk-pci,drive=testdrv,bus=pcie.0,addr=0x3,disable-legacy=on,iommu_platform=on",
+    "-chardev",
+    "socket,id=com1,path=/workspace/scratch/u52-native-probe/com1.sock,server=on,wait=off",
+    "-serial",
+    "chardev:com1",
+    "-L",
+    "/workspace/scratch/u41-qemu/roms",
+    "-icount",
+    "shift=3,sleep=on",
+    "-qmp",
+    "unix:/workspace/scratch/u52-native-probe/monitor.sock,server=on,wait=off"
+  ],
+  "head": "3cee6e84b66161adb8f03415f2606e36851cf5e9",
+  "dirty": true,
+  "verdict": "BOUND",
+  "commands": [
+    {
+      "command": "help",
+      "expected": "\\brun\\b",
+      "exit_code": null,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000070\n[CONSOLE] rx drained n=2\n[CONSOLE] irq4 fired\n[init-rx] received cap transfer OK\n[init-tx] fault handling test OK\n[init-tx] --- Spawning Registry Service ---\n[init-tx] --- Spawning Echo Service ---\n[init-tx] --- Testing Registry Lookup ---\n[registry-srv] online\n[echo-srv] online\n[init-tx] Registry lookup OK, got endpoint cap\n[init-tx] Security negative test (Send-Only cap recv) OK\n[init-tx] --- Testing IPC and Shared Memory with Echo ---\n[init-tx] multi-process echo test OK\n[init] --- Phase 7 (Part 1): I/O Port & Interrupt Infrastructure ---\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[init-ioport] thread started. Triggering first GP fault on port 0x3f8...\n\n[#GP DEBUG] rip=0x0000000000408016 cs=0x0000000000000023 err=0x0000000000000000 rsp=0x00007ffefffc3fe0\n[init] \ufffd\ufffd\ufffd Thread GP faulted correctly on disabled port 0x3f8\nU[init-ioport] wrote to 0x3f8 successfully! Triggering second GP fault on port 0x3f9...\n\n[#GP DEBUG] rip=0x0000000000408045 cs=0x0000000000000023 err=0x0000000000000000 rsp=0x00007ffefffc3fe0\n[init] \ufffd\ufffd\ufffd Thread GP faulted correctly on disabled port 0x3f9\n[init] Bound IRQ 1 to notification. Awaiting interrupt notification...\n[init-mock-irq] Helper thread started. Waiting to signal IRQ notification...\n[init-mock-irq] Signaling CPTR_P7_IRQ_NOTIF with badge 0x55AA\n[init] \ufffd\ufffd\ufffd Received interrupt notification with correct badge 0x55AA!\n[init] Phase 7 Part 1 successful!\n[init] --- Phase 7 (Part 2): Fastpath IPC ---\n[init] Client calling server via SYS_CALL...\n[init] \ufffd\ufffd\ufffd Client received correct reply 0x55AA from server!\n[init] Measuring fastpath latency over 100 iterations...\n[init] Avg fastpath cycle count: 22567 cycles\n[init] Phase 7 Part 2 successful!\n[init] --- Phase 7 (Part 4): IoMem & MMIO Guarding ---\n[init] \ufffd\ufffd\ufffd Usable RAM to IoMem rejected correctly\n[init] \ufffd\ufffd\ufffd MMIO to Frame rejected correctly\n[init] ERROR: unowned declared-window retype minted a cap!\n[SHELL] cmd=help\ncommands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep toolseq run kill status ps domains mounts hello quit mkdir touch chmod rmdir head wc diff cmp cut tr file true false : basename dirname sed set export env unset edit test [ if for while break continue source history od hexdump xxd strings case expr let eval shift read printf tee xargs trap getopts nl tac rev fold comm join paste split fmt seq yes mktemp time uname install\n  ls / ls tmp: / ls blk: - enumerate (D3_VFS v2)\n  cat/stat <name> / tail [-n N] <name> - read path (bare=blk, tmp:=tmpfs)\n  write/append/rm tmp:<file> / echo <text> [> tmp:f|>> tmp:f] - tmpfs write path (blk:=ro)\n  cp/mv <src> tmp:<file> - copy/move (no clobber; mv deletes src)\n  grep <pat> <name> - substring match over bulk read\n  mkdir/touch/rmdir tmp:<name> - flat dir verbs (rmdir refuses non-empty)\n  chmod +x|-x tmp:<name> - tmpfs exec grant; source/. refuse a tmp: file without it\n  head [-n N] / wc [-lwc] <name> - bounded reads (+? more = unread tail)\n  sort/uniq <name> - sort lines / adjacent-dedup (POSIX uniq, not sort|uniq)\n  du [-a] <path> - byte totals via LS/STAT (depth/entries bounded)\n  find <path> <substr> - name match (+dir named, hits bounded +? more)\n  df [tmp:|blk:] - tmpfs slots/arena vs used; blk capacity n/a (ro)\n  diff <a> <b> - line diff: --- hunks, </> rows, differ|identical\n  cmp [-s] <a> <b> - byte compare: differ byte/line, EOF, or identical\n  cut -d C -f N[,M..] <name> / tr A B|tr -d S < name - fields/translate\n  file <name> - empty|ASCII text|data on <=64B sample (magic-free)\n  a ; b | a && b | a || b - chain on success/fail (<=8 cmds); # comments\n  a | b | c - pipe staged rows to a filter (grep sort uniq head tail wc tr cut od hexdump xxd strings read tee xargs sed nl tac rev fold fmt; <=8 stages)\n  true/false/: - succeed/fail/succeed (chain probes)\n  basename/dirname <path> - final/leading component (pure string)\n  sed [-n] [-e c].. <c> [tmp:f] - stream edit: [a[,a]]{p,d,s/x/y/[gp]} a=N|$|/lit/ (pipe-able)\n  nl [-b t|a] / tac / rev / fold [-w N] [name] - number/reverse-lines/reverse-bytes/wrap rows (pipe-able)\n  comm [-123] <a> <b> / join [-1 F] [-2 F] [-t C] <a> <b> - sorted-file column compare / field equijoin\n  paste [-d LIST] <a> <b> / split [-l N] <file> [prefix] - side-by-side merge / tmp: chunk fan (<=8)\n  fmt [-w N] [name] / seq [FIRST [INC]] LAST / yes [STR] - reflow/i64 sequence/capped repeat (pipe-able: fmt)\n  mktemp [TEMPLATE] / time <cmd...> / uname [-a] - unique tmp: name / tick-delta / identity row\n  run --background <name> [args...] / jobs [-c] - native background jobs (8 records)\n  wait [-t DURATION] <pid|%job> / timeout DURATION <name> [args...] - bounded pm lifecycle\n  sleep DURATION / uptime - cooperative delay / monotonic scheduler uptime (us/ms/s/m, <=60s)\n  set/export NAME=VAL, unset NAME, env - shell vars ($NAME ${N} $? $$)\n  $(cmd) - command substitution: splice cmd's output into the line (<=4KiB, one level)\n  $((expr)) / expr E / let n=e - i64 arithmetic on ONE evaluator: + - * / % ( ) cmp && || (arith:<tag> refusals)\n  tmp:* tmp:? tmp:[a-z] - glob tmpfs names after $-expansion (quote suppresses; sorted)\n  edit <tmp:path> - line editor (ed-subset: p l N a i d s/OLD/NEW w q = $)\n  test EXPR / [ EXPR ] - status-only test (-f -d -e -z -n = != -eq..-ge ! -a -o)\n  if C; then L; [else L;] fi / for N in W..; do L; done / while C; do L; done\n  case W in PAT[|PAT]..) L ;; .. esac - glob dispatch, first match wins (in-closers: ;;)\n  read [-r] [-p P] NAME.. - one console/pipe-tail line into vars: IFS split, last name takes remainder\n  break/continue - loop control inside for/while do-lists (else: not in a loop)\n  source/. <name> [args] - run a file's lines through the shell; args bind $1..$N $# $@ $* (tmp: needs chmod +x; tmp:rc also runs at startup)\n  shift [n] - rotate the live source frame's positional args (past the count refuses)\n  history [-c] [> tmp:f|>> tmp:f] - recorded rows; !n/!!/!prefix re-run (token-0)\n  eval [args...] - join args w/ spaces + re-parse the line (depth <=4; not a pipe stage)\n  trap [-p|-] [action] [SIG..] - trap table on EXIT/ERR/INT (action re-dispatches; reset = disarm)\n  getopts <spec> <name> [args] - option scan into vars: OPTIND/OPTARG, ':' silent + '?' reporting\n  od [-A x|d|o|n] [-t x1|x2|c|d1|d2] [-N n] [-j n] / hexdump|xxd [-C] / strings [-n N] [-t x|d|o|n] <name> - byte views\n  ask <text> - ASSIST generate (stories260k model)\n  run <name> [args] - pm door: spawn name.elf, wait for its exit code\n  kill <pid> - pm door: terminate a spawned program\n  status <pid> - pm door: one proc row (sweep-fresh)\n  ps/domains - pm door LIST + band budget; probe fallback\n  quit - release the console epoch and park (not a shutdown)\n"
+    },
+    {
+      "command": "run --background hello",
+      "expected": "job %(\\d+) pid=(\\d+) background",
+      "exit_code": null,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x000000000000006f\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=run\n[registry] Received IPC! op=OP_LOOKUP\n[SPAWN] run hello -> band 0\n[loader] Spawning driver domain 'spawned-program.elf'...\n[loader] driver domain spawned successfully!\n[HELLO] alive\n[HELLO] domain-arm corroborated\nspawned [registry] Received IPC! op=OP_LOOKUP\nhello[HELLO] registry blk=0000000000000010\n[HELLO] done\n pid=8 state=live\njob %1 pid=8 background\n"
+    },
+    {
+      "command": "run --background bye 7",
+      "expected": "job %(\\d+) pid=(\\d+) background",
+      "exit_code": null,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000037\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=run\n[registry] Received IPC! op=OP_LOOKUP\n[SPAWN] run bye -> band 1\n[loader] Spawning driver domain 'spawned-program.elf'...\n[loader] driver domain spawned successfully!\n[BYE] alive\n[registry] Received IPC! op=OP_LOOKUP\nspawned [BYE] registry blk=0000000000000010\n[BYE] envc=0\n[BYE] exit code=7\nbye pid=9 state=live\njob %2 pid=9 background\n"
+    },
+    {
+      "command": "wait -t 1s %2",
+      "expected": "wait pid=9 exited code=7",
+      "exit_code": null,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000032\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=wait\n[registry] Received IPC! op=OP_LOOKUP\n[registry] Received IPC! op=OP_NOTIFY_EXIT\n[SPAWN] reaped band 1\nwait pid=9 exited code=7\n"
+    },
+    {
+      "command": "run bye 0",
+      "expected": "wait pid=\\d+ exited code=0\\b",
+      "exit_code": 0,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000030\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=run\n[registry] Received IPC! op=OP_LOOKUP\n[SPAWN] run bye -> band 1\n[loader] Spawning driver domain 'spawned-program.elf'...\n[loader] driver domain spawned successfully!\n[BYE] alive\n[registry] Received IPC! op=OP_LOOKUP\nspawned [BYE] registry blk=0000000000000010\n[BYE] envc=0\n[BYE] exit code=0\nbye pid=10 state=live\n[registry] Received IPC! op=OP_NOTIFY_EXIT\n[SPAWN] reaped band 1\nwait pid=10 exited code=0\n"
+    },
+    {
+      "command": "run bye 0",
+      "expected": "wait pid=\\d+ exited code=0\\b",
+      "exit_code": 0,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000030\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=run\n[registry] Received IPC! op=OP_LOOKUP\n[SPAWN] run bye -> band 1\n[loader] Spawning driver domain 'spawned-program.elf'...\n[loader] driver domain spawned successfully!\n[BYE] alive\n[registry] Received IPC! op=OP_LOOKUP\nspawned [BYE] registry blk=0000000000000010\n[BYE] envc=0\n[BYE] exit code=0\nbye pid=11 state=live\n[registry] Received IPC! op=OP_NOTIFY_EXIT\n[SPAWN] reaped band 1\nwait pid=11 exited code=0\n"
+    },
+    {
+      "command": "run bye 0",
+      "expected": "wait pid=\\d+ exited code=0\\b",
+      "exit_code": 0,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000030\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=run\n[registry] Received IPC! op=OP_LOOKUP\n[SPAWN] run bye -> band 1\n[loader] Spawning driver domain 'spawned-program.elf'...\n[loader] driver domain spawned successfully!\n[BYE] alive\n[registry] Received IPC! op=OP_LOOKUP\nspawned [BYE] registry blk=0000000000000010\n[BYE] envc=0\n[BYE] exit code=0\nbye pid=12 state=live\n[registry] Received IPC! op=OP_NOTIFY_EXIT\n[SPAWN] reaped band 1\nwait pid=12 exited code=0\n"
+    },
+    {
+      "command": "run bye 0",
+      "expected": "wait pid=\\d+ exited code=0\\b",
+      "exit_code": 0,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000030\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=run\n[registry] Received IPC! op=OP_LOOKUP\n[SPAWN] run bye -> band 1\n[loader] Spawning driver domain 'spawned-program.elf'...\n[loader] driver domain spawned successfully!\n[BYE] alive\n[registry] Received IPC! op=OP_LOOKUP\nspawned [BYE] registry blk=0000000000000010\n[BYE] envc=0\n[BYE] exit code=0\nbye pid=13 state=live\n[registry] Received IPC! op=OP_NOTIFY_EXIT\n[SPAWN] reaped band 1\nwait pid=13 exited code=0\n"
+    },
+    {
+      "command": "run bye 0",
+      "expected": "wait pid=\\d+ exited code=0\\b",
+      "exit_code": 0,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000030\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=run\n[registry] Received IPC! op=OP_LOOKUP\n[SPAWN] run bye -> band 1\n[loader] Spawning driver domain 'spawned-program.elf'...\n[loader] driver domain spawned successfully!\n[BYE] alive\n[registry] Received IPC! op=OP_LOOKUP\nspawned [BYE] registry blk=0000000000000010\n[BYE] envc=0\n[BYE] exit code=0\nbye pid=14 state=live\n[registry] Received IPC! op=OP_NOTIFY_EXIT\n[SPAWN] reaped band 1\nwait pid=14 exited code=0\n"
+    },
+    {
+      "command": "run bye 0",
+      "expected": "wait pid=\\d+ exited code=0\\b",
+      "exit_code": 0,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000030\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=run\n[registry] Received IPC! op=OP_LOOKUP\n[SPAWN] run bye -> band 1\n[loader] Spawning driver domain 'spawned-program.elf'...\n[loader] driver domain spawned successfully!\n[BYE] alive\n[registry] Received IPC! op=OP_LOOKUP\nspawned [BYE] registry blk=0000000000000010\n[BYE] envc=0\n[BYE] exit code=0\nbye pid=15 state=live\n[registry] Received IPC! op=OP_NOTIFY_EXIT\n[SPAWN] reaped band 1\nwait pid=15 exited code=0\n"
+    },
+    {
+      "command": "run bye 0",
+      "expected": "wait pid=\\d+ exited code=0\\b",
+      "exit_code": 0,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000030\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=run\n[registry] Received IPC! op=OP_LOOKUP\n[SPAWN] run bye -> band 1\n[loader] Spawning driver domain 'spawned-program.elf'...\n[loader] driver domain spawned successfully!\n[BYE] alive\n[registry] Received IPC! op=OP_LOOKUP\nspawned [BYE] registry blk=0000000000000010\n[BYE] envc=0\n[BYE] exit code=0\nbye pid=16 state=live\n[registry] Received IPC! op=OP_NOTIFY_EXIT\n[SPAWN] reaped band 1\nwait pid=16 exited code=0\n"
+    },
+    {
+      "command": "run bye 0",
+      "expected": "wait pid=\\d+ exited code=0\\b",
+      "exit_code": 0,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000030\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=run\n[registry] Received IPC! op=OP_LOOKUP\n[SPAWN] run bye -> band 1\n[loader] Spawning driver domain 'spawned-program.elf'...\n[loader] driver domain spawned successfully!\n[BYE] alive\n[registry] Received IPC! op=OP_LOOKUP\nspawned [BYE] registry blk=0000000000000010\n[BYE] envc=0\n[BYE] exit code=0\nbye pid=17 state=live\n[registry] Received IPC! op=OP_NOTIFY_EXIT\n[SPAWN] reaped band 1\nwait pid=17 exited code=0\n"
+    },
+    {
+      "command": "run bye 0",
+      "expected": "wait pid=\\d+ exited code=0\\b",
+      "exit_code": 0,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000030\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=run\n[registry] Received IPC! op=OP_LOOKUP\n[SPAWN] run bye -> band 1\n[loader] Spawning driver domain 'spawned-program.elf'...\n[loader] driver domain spawned successfully!\n[BYE] alive\n[registry] Received IPC! op=OP_LOOKUP\nspawned [BYE] registry blk=0000000000000010\n[BYE] envc=0\n[BYE] exit code=0\nbye pid=18 state=live\n[registry] Received IPC! op=OP_NOTIFY_EXIT\n[SPAWN] reaped band 1\nwait pid=18 exited code=0\n"
+    },
+    {
+      "command": "run bye 0",
+      "expected": "wait pid=\\d+ exited code=0\\b",
+      "exit_code": 0,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000030\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=run\n[registry] Received IPC! op=OP_LOOKUP\n[SPAWN] run bye -> band 1\n[loader] Spawning driver domain 'spawned-program.elf'...\n[loader] driver domain spawned successfully!\n[BYE] alive\n[registry] Received IPC! op=OP_LOOKUP\nspawned [BYE] registry blk=0000000000000010\n[BYE] envc=0\n[BYE] exit code=0\nbye pid=19 state=live\n[registry] Received IPC! op=OP_NOTIFY_EXIT\n[SPAWN] reaped band 1\nwait pid=19 exited code=0\n"
+    },
+    {
+      "command": "run bye 0",
+      "expected": "wait pid=\\d+ exited code=0\\b",
+      "exit_code": 0,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000030\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=run\n[registry] Received IPC! op=OP_LOOKUP\n[SPAWN] run bye -> band 1\n[loader] Spawning driver domain 'spawned-program.elf'...\n[loader] driver domain spawned successfully!\n[BYE] alive\n[registry] Received IPC! op=OP_LOOKUP\nspawned [BYE] registry blk=0000000000000010\n[BYE] envc=0\n[BYE] exit code=0\nbye pid=20 state=live\n[registry] Received IPC! op=OP_NOTIFY_EXIT\n[SPAWN] reaped band 1\nwait pid=20 exited code=0\n"
+    },
+    {
+      "command": "run bye 0",
+      "expected": "wait pid=\\d+ exited code=0\\b",
+      "exit_code": 0,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000030\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=run\n[registry] Received IPC! op=OP_LOOKUP\n[SPAWN] run bye -> band 1\n[loader] Spawning driver domain 'spawned-program.elf'...\n[loader] driver domain spawned successfully!\n[BYE] alive\n[registry] Received IPC! op=OP_LOOKUP\nspawned [BYE] registry blk=0000000000000010\n[BYE] envc=0\n[BYE] exit code=0\nbye pid=21 state=live\n[registry] Received IPC! op=OP_NOTIFY_EXIT\n[SPAWN] reaped band 1\nwait pid=21 exited code=0\n"
+    },
+    {
+      "command": "run bye 0",
+      "expected": "wait pid=\\d+ exited code=0\\b",
+      "exit_code": 0,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000030\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=run\n[registry] Received IPC! op=OP_LOOKUP\n[SPAWN] run bye -> band 1\n[loader] Spawning driver domain 'spawned-program.elf'...\n[loader] driver domain spawned successfully!\n[BYE] alive\n[registry] Received IPC! op=OP_LOOKUP\nspawned [BYE] registry blk=0000000000000010\n[BYE] envc=0\n[BYE] exit code=0\nbye pid=22 state=live\n[registry] Received IPC! op=OP_NOTIFY_EXIT\n[SPAWN] reaped band 1\nwait pid=22 exited code=0\n"
+    },
+    {
+      "command": "run bye 0",
+      "expected": "wait pid=\\d+ exited code=0\\b",
+      "exit_code": 0,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000030\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=run\n[registry] Received IPC! op=OP_LOOKUP\n[SPAWN] run bye -> band 1\n[loader] Spawning driver domain 'spawned-program.elf'...\n[loader] driver domain spawned successfully!\n[BYE] alive\n[registry] Received IPC! op=OP_LOOKUP\nspawned [BYE] registry blk=0000000000000010\n[BYE] envc=0\n[BYE] exit code=0\nbye pid=23 state=live\n[registry] Received IPC! op=OP_NOTIFY_EXIT\n[SPAWN] reaped band 1\nwait pid=23 exited code=0\n"
+    },
+    {
+      "command": "run bye 0",
+      "expected": "wait pid=\\d+ exited code=0\\b",
+      "exit_code": 0,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000030\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=run\n[registry] Received IPC! op=OP_LOOKUP\n[SPAWN] run bye -> band 1\n[loader] Spawning driver domain 'spawned-program.elf'...\n[loader] driver domain spawned successfully!\n[BYE] alive\n[registry] Received IPC! op=OP_LOOKUP\nspawned [BYE] registry blk=0000000000000010\n[BYE] envc=0\n[BYE] exit code=0\nbye pid=24 state=live\n[registry] Received IPC! op=OP_NOTIFY_EXIT\n[SPAWN] reaped band 1\nwait pid=24 exited code=0\n"
+    },
+    {
+      "command": "run bye 0",
+      "expected": "wait pid=\\d+ exited code=0\\b",
+      "exit_code": 0,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000030\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=run\n[registry] Received IPC! op=OP_LOOKUP\n[SPAWN] run bye -> band 1\n[loader] Spawning driver domain 'spawned-program.elf'...\n[loader] driver domain spawned successfully!\n[BYE] alive\n[registry] Received IPC! op=OP_LOOKUP\nspawned [BYE] registry blk=0000000000000010\n[BYE] envc=0\n[BYE] exit code=0\nbye pid=25 state=live\n[registry] Received IPC! op=OP_NOTIFY_EXIT\n[SPAWN] reaped band 1\nwait pid=25 exited code=0\n"
+    },
+    {
+      "command": "run bye 0",
+      "expected": "wait pid=\\d+ exited code=0\\b",
+      "exit_code": 0,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000030\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=run\n[registry] Received IPC! op=OP_LOOKUP\n[SPAWN] run bye -> band 1\n[loader] Spawning driver domain 'spawned-program.elf'...\n[loader] driver domain spawned successfully!\n[BYE] alive\n[registry] Received IPC! op=OP_LOOKUP\nspawned [BYE] registry blk=0000000000000010\n[BYE] envc=0\n[BYE] exit code=0\nbye pid=26 state=live\n[registry] Received IPC! op=OP_NOTIFY_EXIT\n[SPAWN] reaped band 1\nwait pid=26 exited code=0\n"
+    },
+    {
+      "command": "run bye 0",
+      "expected": "wait pid=\\d+ exited code=0\\b",
+      "exit_code": 0,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000030\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=run\n[registry] Received IPC! op=OP_LOOKUP\n[SPAWN] run bye -> band 1\n[loader] Spawning driver domain 'spawned-program.elf'...\n[loader] driver domain spawned successfully!\n[BYE] alive\n[registry] Received IPC! op=OP_LOOKUP\nspawned [BYE] registry blk=0000000000000010\n[BYE] envc=0\n[BYE] exit code=0\nbye pid=27 state=live\n[registry] Received IPC! op=OP_NOTIFY_EXIT\n[SPAWN] reaped band 1\nwait pid=27 exited code=0\n"
+    },
+    {
+      "command": "run bye 0",
+      "expected": "wait pid=\\d+ exited code=0\\b",
+      "exit_code": 0,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000030\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=run\n[registry] Received IPC! op=OP_LOOKUP\n[SPAWN] run bye -> band 1\n[loader] Spawning driver domain 'spawned-program.elf'...\n[loader] driver domain spawned successfully!\n[BYE] alive\n[registry] Received IPC! op=OP_LOOKUP\nspawned [BYE] registry blk=0000000000000010\n[BYE] envc=0\n[BYE] exit code=0\nbye pid=28 state=live\n[registry] Received IPC! op=OP_NOTIFY_EXIT\n[SPAWN] reaped band 1\nwait pid=28 exited code=0\n"
+    },
+    {
+      "command": "run bye 0",
+      "expected": "wait pid=\\d+ exited code=0\\b",
+      "exit_code": 0,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000030\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=run\n[registry] Received IPC! op=OP_LOOKUP\n[SPAWN] run bye -> band 1\n[loader] Spawning driver domain 'spawned-program.elf'...\n[loader] driver domain spawned successfully!\n[BYE] alive\n[registry] Received IPC! op=OP_LOOKUP\nspawned [BYE] registry blk=0000000000000010\n[BYE] envc=0\n[BYE] exit code=0\nbye pid=29 state=live\n[registry] Received IPC! op=OP_NOTIFY_EXIT\n[SPAWN] reaped band 1\nwait pid=29 exited code=0\n"
+    },
+    {
+      "command": "run bye 0",
+      "expected": "wait pid=\\d+ exited code=0\\b",
+      "exit_code": 0,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000030\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=run\n[registry] Received IPC! op=OP_LOOKUP\n[SPAWN] run bye -> band 1\n[loader] Spawning driver domain 'spawned-program.elf'...\n[loader] driver domain spawned successfully!\n[BYE] alive\n[registry] Received IPC! op=OP_LOOKUP\nspawned [BYE] registry blk=0000000000000010\n[BYE] envc=0\n[BYE] exit code=0\nbye pid=30 state=live\n[registry] Received IPC! op=OP_NOTIFY_EXIT\n[SPAWN] reaped band 1\nwait pid=30 exited code=0\n"
+    },
+    {
+      "command": "run bye 0",
+      "expected": "wait pid=\\d+ exited code=0\\b",
+      "exit_code": 0,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000030\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=run\n[registry] Received IPC! op=OP_LOOKUP\n[SPAWN] run bye -> band 1\n[loader] Spawning driver domain 'spawned-program.elf'...\n[loader] driver domain spawned successfully!\n[BYE] alive\n[registry] Received IPC! op=OP_LOOKUP\nspawned [BYE] registry blk=0000000000000010\n[BYE] envc=0\n[BYE] exit code=0\nbye pid=31 state=live\n[registry] Received IPC! op=OP_NOTIFY_EXIT\n[SPAWN] reaped band 1\nwait pid=31 exited code=0\n"
+    },
+    {
+      "command": "run bye 0",
+      "expected": "wait pid=\\d+ exited code=0\\b",
+      "exit_code": 0,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000030\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=run\n[registry] Received IPC! op=OP_LOOKUP\n[SPAWN] run bye -> band 1\n[loader] Spawning driver domain 'spawned-program.elf'...\n[loader] driver domain spawned successfully!\n[BYE] alive\n[registry] Received IPC! op=OP_LOOKUP\nspawned [BYE] registry blk=0000000000000010\n[BYE] envc=0\n[BYE] exit code=0\nbye pid=32 state=live\n[registry] Received IPC! op=OP_NOTIFY_EXIT\n[SPAWN] reaped band 1\nwait pid=32 exited code=0\n"
+    },
+    {
+      "command": "run bye 0",
+      "expected": "wait pid=\\d+ exited code=0\\b",
+      "exit_code": 0,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000030\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=run\n[registry] Received IPC! op=OP_LOOKUP\n[SPAWN] run bye -> band 1\n[loader] Spawning driver domain 'spawned-program.elf'...\n[loader] driver domain spawned successfully!\n[BYE] alive\n[registry] Received IPC! op=OP_LOOKUP\nspawned [BYE] registry blk=0000000000000010\n[BYE] envc=0\n[BYE] exit code=0\nbye pid=33 state=live\n[registry] Received IPC! op=OP_NOTIFY_EXIT\n[SPAWN] reaped band 1\nwait pid=33 exited code=0\n"
+    },
+    {
+      "command": "run bye 0",
+      "expected": "wait pid=\\d+ exited code=0\\b",
+      "exit_code": 0,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000030\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=run\n[registry] Received IPC! op=OP_LOOKUP\n[SPAWN] run bye -> band 1\n[loader] Spawning driver domain 'spawned-program.elf'...\n[loader] driver domain spawned successfully!\n[BYE] alive\n[registry] Received IPC! op=OP_LOOKUP\nspawned [BYE] registry blk=0000000000000010\n[BYE] envc=0\n[BYE] exit code=0\nbye pid=34 state=live\n[registry] Received IPC! op=OP_NOTIFY_EXIT\n[SPAWN] reaped band 1\nwait pid=34 exited code=0\n"
+    },
+    {
+      "command": "run bye 0",
+      "expected": "wait pid=\\d+ exited code=0\\b",
+      "exit_code": 0,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000030\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=run\n[registry] Received IPC! op=OP_LOOKUP\n[SPAWN] run bye -> band 1\n[loader] Spawning driver domain 'spawned-program.elf'...\n[loader] driver domain spawned successfully!\n[BYE] alive\n[registry] Received IPC! op=OP_LOOKUP\nspawned [BYE] registry blk=0000000000000010\n[BYE] envc=0\n[BYE] exit code=0\nbye pid=35 state=live\n[registry] Received IPC! op=OP_NOTIFY_EXIT\n[SPAWN] reaped band 1\nwait pid=35 exited code=0\n"
+    },
+    {
+      "command": "run bye 0",
+      "expected": "wait pid=\\d+ exited code=0\\b",
+      "exit_code": 0,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000030\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=run\n[registry] Received IPC! op=OP_LOOKUP\n[SPAWN] run bye -> band 1\n[loader] Spawning driver domain 'spawned-program.elf'...\n[loader] driver domain spawned successfully!\n[BYE] alive\n[registry] Received IPC! op=OP_LOOKUP\nspawned [BYE] registry blk=0000000000000010\n[BYE] envc=0\n[BYE] exit code=0\nbye pid=36 state=live\n[registry] Received IPC! op=OP_NOTIFY_EXIT\n[SPAWN] reaped band 1\nwait pid=36 exited code=0\n"
+    },
+    {
+      "command": "run bye 0",
+      "expected": "wait pid=\\d+ exited code=0\\b",
+      "exit_code": 0,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000030\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=run\n[registry] Received IPC! op=OP_LOOKUP\n[SPAWN] run bye -> band 1\n[loader] Spawning driver domain 'spawned-program.elf'...\n[loader] driver domain spawned successfully!\n[BYE] alive\n[registry] Received IPC! op=OP_LOOKUP\nspawned [BYE] registry blk=0000000000000010\n[BYE] envc=0\n[BYE] exit code=0\nbye pid=37 state=live\n[registry] Received IPC! op=OP_NOTIFY_EXIT\n[SPAWN] reaped band 1\nwait pid=37 exited code=0\n"
+    },
+    {
+      "command": "run bye 0",
+      "expected": "wait pid=\\d+ exited code=0\\b",
+      "exit_code": 0,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000030\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=run\n[registry] Received IPC! op=OP_LOOKUP\n[SPAWN] run bye -> band 1\n[loader] Spawning driver domain 'spawned-program.elf'...\n[loader] driver domain spawned successfully!\n[BYE] alive\n[registry] Received IPC! op=OP_LOOKUP\nspawned [BYE] registry blk=0000000000000010\n[BYE] envc=0\n[BYE] exit code=0\nbye pid=38 state=live\n[registry] Received IPC! op=OP_NOTIFY_EXIT\n[SPAWN] reaped band 1\nwait pid=38 exited code=0\n"
+    },
+    {
+      "command": "run bye 0",
+      "expected": "wait pid=\\d+ exited code=0\\b",
+      "exit_code": 0,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000030\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=run\n[registry] Received IPC! op=OP_LOOKUP\n[SPAWN] run bye -> band 1\n[loader] Spawning driver domain 'spawned-program.elf'...\n[loader] driver domain spawned successfully!\n[BYE] alive\n[registry] Received IPC! op=OP_LOOKUP\nspawned [BYE] registry blk=0000000000000010\n[BYE] envc=0\n[BYE] exit code=0\nbye pid=39 state=live\n[registry] Received IPC! op=OP_NOTIFY_EXIT\n[SPAWN] reaped band 1\nwait pid=39 exited code=0\n"
+    },
+    {
+      "command": "run bye 0",
+      "expected": "wait pid=\\d+ exited code=0\\b",
+      "exit_code": 0,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000030\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=run\n[registry] Received IPC! op=OP_LOOKUP\n[SPAWN] run bye -> band 1\n[loader] Spawning driver domain 'spawned-program.elf'...\n[loader] driver domain spawned successfully!\n[BYE] alive\n[registry] Received IPC! op=OP_LOOKUP\nspawned [BYE] registry blk=0000000000000010\n[BYE] envc=0\n[BYE] exit code=0\nbye pid=40 state=live\n[registry] Received IPC! op=OP_NOTIFY_EXIT\n[SPAWN] reaped band 1\nwait pid=40 exited code=0\n"
+    },
+    {
+      "command": "run bye 0",
+      "expected": "wait pid=\\d+ exited code=0\\b",
+      "exit_code": 0,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000030\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=run\n[registry] Received IPC! op=OP_LOOKUP\n[SPAWN] run bye -> band 1\n[loader] Spawning driver domain 'spawned-program.elf'...\n[loader] driver domain spawned successfully!\n[BYE] alive\n[registry] Received IPC! op=OP_LOOKUP\nspawned [BYE] registry blk=0000000000000010\n[BYE] envc=0\n[BYE] exit code=0\nbye pid=41 state=live\n[registry] Received IPC! op=OP_NOTIFY_EXIT\n[SPAWN] reaped band 1\nwait pid=41 exited code=0\n"
+    },
+    {
+      "command": "run bye 0",
+      "expected": "wait pid=\\d+ exited code=0\\b",
+      "exit_code": 0,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000030\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=run\n[registry] Received IPC! op=OP_LOOKUP\n[SPAWN] run bye -> band 1\n[loader] Spawning driver domain 'spawned-program.elf'...\n[loader] driver domain spawned successfully!\n[BYE] alive\n[registry] Received IPC! op=OP_LOOKUP\nspawned [BYE] registry blk=0000000000000010\n[BYE] envc=0\n[BYE] exit code=0\nbye pid=42 state=live\n[registry] Received IPC! op=OP_NOTIFY_EXIT\n[SPAWN] reaped band 1\nwait pid=42 exited code=0\n"
+    },
+    {
+      "command": "run bye 0",
+      "expected": "wait pid=\\d+ exited code=0\\b",
+      "exit_code": 0,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000030\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=run\n[registry] Received IPC! op=OP_LOOKUP\n[SPAWN] run bye -> band 1\n[loader] Spawning driver domain 'spawned-program.elf'...\n[loader] driver domain spawned successfully!\n[BYE] alive\n[registry] Received IPC! op=OP_LOOKUP\nspawned [BYE] registry blk=0000000000000010\n[BYE] envc=0\n[BYE] exit code=0\nbye pid=43 state=live\n[registry] Received IPC! op=OP_NOTIFY_EXIT\n[SPAWN] reaped band 1\nwait pid=43 exited code=0\n"
+    },
+    {
+      "command": "run bye 0",
+      "expected": "wait pid=\\d+ exited code=0\\b",
+      "exit_code": 0,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000030\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=run\n[registry] Received IPC! op=OP_LOOKUP\n[SPAWN] run bye -> band 1\n[loader] Spawning driver domain 'spawned-program.elf'...\n[loader] driver domain spawned successfully!\n[BYE] alive\n[registry] Received IPC! op=OP_LOOKUP\nspawned [BYE] registry blk=0000000000000010\n[BYE] envc=0\n[BYE] exit code=0\nbye pid=44 state=live\n[registry] Received IPC! op=OP_NOTIFY_EXIT\n[SPAWN] reaped band 1\nwait pid=44 exited code=0\n"
+    },
+    {
+      "command": "run bye 0",
+      "expected": "wait pid=\\d+ exited code=0\\b",
+      "exit_code": 0,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000030\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=run\n[registry] Received IPC! op=OP_LOOKUP\n[SPAWN] run bye -> band 1\n[loader] Spawning driver domain 'spawned-program.elf'...\n[loader] driver domain spawned successfully!\n[BYE] alive\n[registry] Received IPC! op=OP_LOOKUP\nspawned [BYE] registry blk=0000000000000010\n[BYE] envc=0\n[BYE] exit code=0\nbye pid=45 state=live\n[registry] Received IPC! op=OP_NOTIFY_EXIT\n[SPAWN] reaped band 1\nwait pid=45 exited code=0\n"
+    },
+    {
+      "command": "run bye 0",
+      "expected": "wait pid=\\d+ exited code=0\\b",
+      "exit_code": 0,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000030\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=run\n[registry] Received IPC! op=OP_LOOKUP\n[SPAWN] run bye -> band 1\n[loader] Spawning driver domain 'spawned-program.elf'...\n[loader] driver domain spawned successfully!\n[BYE] alive\n[registry] Received IPC! op=OP_LOOKUP\nspawned [BYE] registry blk=0000000000000010\n[BYE] envc=0\n[BYE] exit code=0\nbye pid=46 state=live\n[registry] Received IPC! op=OP_NOTIFY_EXIT\n[SPAWN] reaped band 1\nwait pid=46 exited code=0\n"
+    },
+    {
+      "command": "run bye 0",
+      "expected": "wait pid=\\d+ exited code=0\\b",
+      "exit_code": 0,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000030\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=run\n[registry] Received IPC! op=OP_LOOKUP\n[SPAWN] run bye -> band 1\n[loader] Spawning driver domain 'spawned-program.elf'...\n[loader] driver domain spawned successfully!\n[BYE] alive\n[registry] Received IPC! op=OP_LOOKUP\nspawned [BYE] registry blk=0000000000000010\n[BYE] envc=0\n[BYE] exit code=0\nbye pid=47 state=live\n[registry] Received IPC! op=OP_NOTIFY_EXIT\n[SPAWN] reaped band 1\nwait pid=47 exited code=0\n"
+    },
+    {
+      "command": "run bye 0",
+      "expected": "wait pid=\\d+ exited code=0\\b",
+      "exit_code": 0,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000030\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=run\n[registry] Received IPC! op=OP_LOOKUP\n[SPAWN] run bye -> band 1\n[loader] Spawning driver domain 'spawned-program.elf'...\n[loader] driver domain spawned successfully!\n[BYE] alive\n[registry] Received IPC! op=OP_LOOKUP\nspawned [BYE] registry blk=0000000000000010\n[BYE] envc=0\n[BYE] exit code=0\nbye pid=48 state=live\n[registry] Received IPC! op=OP_NOTIFY_EXIT\n[SPAWN] reaped band 1\nwait pid=48 exited code=0\n"
+    },
+    {
+      "command": "run bye 0",
+      "expected": "wait pid=\\d+ exited code=0\\b",
+      "exit_code": 0,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000030\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=run\n[registry] Received IPC! op=OP_LOOKUP\n[SPAWN] run bye -> band 1\n[loader] Spawning driver domain 'spawned-program.elf'...\n[loader] driver domain spawned successfully!\n[BYE] alive\n[registry] Received IPC! op=OP_LOOKUP\nspawned [BYE] registry blk=0000000000000010\n[BYE] envc=0\n[BYE] exit code=0\nbye pid=49 state=live\n[registry] Received IPC! op=OP_NOTIFY_EXIT\n[SPAWN] reaped band 1\nwait pid=49 exited code=0\n"
+    },
+    {
+      "completed_sequential_launches": 40,
+      "pids": [
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49
+      ],
+      "same_boot": true,
+      "table_capacity_unchanged": 20
+    },
+    {
+      "command": "wait -t 0 %2",
+      "expected": "wait pid=9 exited code=7",
+      "exit_code": null,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000032\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=wait\n[registry] Received IPC! op=OP_LOOKUP\nwait pid=9 exited code=7\n"
+    },
+    {
+      "command": "wait -t 0 %1",
+      "expected": "w(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*a(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*i(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*t(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*:(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*\\ (?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*d(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*e(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*a(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*d(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*l(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*i(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*n(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*e(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*\\ (?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*r(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*e(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*a(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*c(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*h(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*e(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*d(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*\\ (?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*\\((?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*c(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*h(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*i(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*l(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*d(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*\\ (?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*r(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*e(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*m(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*a(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*i(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*n(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*s(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*\\ (?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*l(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*i(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*v(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*e(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*\\)",
+      "exit_code": null,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000031\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=wait\n[registry] Received IPC! op=OP_LOOKUP\nwait pid=8 running\nwait: deadline reached (child remains live)\n"
+    },
+    {
+      "command": "jobs",
+      "expected": "job pid=9 exited code=7",
+      "exit_code": null,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000073\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=jobs\n[registry] Received IPC! op=OP_LOOKUP\njob %1 name=hello\njob pid=8 running\njob %2 name=bye\njob pid=9 exited code=7\n"
+    },
+    {
+      "command": "kill %1",
+      "expected": "killed pid=8",
+      "exit_code": null,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000031\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=kill\nkill <pid> - pm door: terminate a spawned program\n"
+    }
+  ],
+  "error": "AssertionError: kill %1: missing verified outcome killed pid=8",
+  "diagnostic": {
+    "greeting": {
+      "QMP": {
+        "version": {
+          "qemu": {
+            "micro": 13,
+            "minor": 0,
+            "major": 10
+          },
+          "package": "Debian 1:10.0.13+ds-0+deb13u1"
+        },
+        "capabilities": [
+          "oob"
+        ]
+      }
+    },
+    "capabilities": {
+      "return": {},
+      "id": "capabilities"
+    },
+    "status": {
+      "return": {
+        "status": "running",
+        "running": true
+      },
+      "id": "status"
+    },
+    "cpus": {
+      "return": [
+        {
+          "thread-id": 32148,
+          "props": {
+            "core-id": 0,
+            "thread-id": 0,
+            "socket-id": 0
+          },
+          "qom-path": "/machine/unattached/device[0]",
+          "cpu-index": 0,
+          "target": "x86_64"
+        }
+      ],
+      "id": "cpus"
+    },
+    "registers": {
+      "return": "\r\nCPU#0\r\nRAX=ffff8000fee00020 RBX=0000000000000082 RCX=ffffffffffffffc4 RDX=0000000000000001\r\nRSI=0000000000019d40 RDI=ffffffff80c21308 RBP=0000000000000000 RSP=ffffffff80c21250\r\nR8 =0000000000000005 R9 =0000000000000000 R10=0000000000000000 R11=0000000000000246\r\nR12=0000000000000000 R13=ffffffff80c23030 R14=0000000000000001 R15=0000000000000000\r\nRIP=ffffffff80093e00 RFL=00000086 [--S--P-] CPL=0 II=0 A20=1 SMM=0 HLT=0\r\nES =0000 0000000000000000 ffffffff 00cf1300\r\nCS =0008 0000000000000000 ffffffff 00a09b00 DPL=0 CS64 [-RA]\r\nSS =0010 0000000000000000 ffffffff 00c09300 DPL=0 DS   [-WA]\r\nDS =0000 0000000000000000 ffffffff 00cf1300\r\nFS =0000 0000000000000000 ffffffff 00cf1300\r\nGS =0000 ffffffff82a39dd0 ffffffff 00cf1300\r\nLDT=0000 0000000000000000 0000ffff 00008200 DPL=0 LDT\r\nTR =0028 ffffffff809179f8 00002068 00008900 DPL=0 TSS64-avl\r\nGDT=     ffffffff80917890 00000037\r\nIDT=     ffffffff829f8d02 00000fff\r\nCR0=8001003b CR2=0000000000000000 CR3=000000000bfde000 CR4=00340668\r\nDR0=0000000000000000 DR1=0000000000000000 DR2=0000000000000000 DR3=0000000000000000 \r\nDR6=00000000ffff0ff0 DR7=0000000000000400\r\nEFER=0000000000000d01\r\nFCW=037f FSW=0000 [ST=0] FTW=00 MXCSR=00001f80\r\nFPR0=0000000000000000 0000 FPR1=0000000000000000 0000\r\nFPR2=0000000000000000 0000 FPR3=0000000000000000 0000\r\nFPR4=0000000000000000 0000 FPR5=0000000000000000 0000\r\nFPR6=0000000000000000 0000 FPR7=8000000000000000 4006\r\nYMM00=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM01=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM02=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM03=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM04=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM05=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM06=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM07=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM08=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM09=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM10=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM11=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM12=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM13=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM14=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM15=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\n",
+      "id": "registers"
+    },
+    "lapic": {
+      "return": "dumping local APIC state for CPU 0 \r\n\r\nLVT0\t 0x00000700 active-hi edge                              ExtINT (vec 0)\r\nLVT1\t 0x00000400 active-hi edge                              NMI   \r\nLVTPC\t 0x00010000 active-hi edge  masked                      Fixed  (vec 0)\r\nLVTERR\t 0x00010000 active-hi edge  masked                      Fixed  (vec 0)\r\nLVTTHMR\t 0x00010000 active-hi edge  masked                      Fixed  (vec 0)\r\nLVTT\t 0x00000020 active-hi edge                 one-shot     Fixed  (vec 32)\r\nTimer\t DCR=0x3 (divide by 16) initial_count = 62496 current_count = 5351\r\nSPIV\t 0x0000010f APIC enabled, focus=off, spurious vec 15\r\nICR\t 0x00000000 physical edge de-assert no-shorthand\r\nICR2\t 0x00000000 cpu 0 (X2APIC ID)\r\nESR\t 0x00000000\r\nISR\t (none)\r\nIRR\t (none)\r\n\r\nAPR 0x00 TPR 0x00 DFR 0x0f LDR 0x00 PPR 0x00\r\n",
+      "id": "lapic"
+    },
+    "pause": {
+      "return": {},
+      "id": "stop"
+    },
+    "paused_registers": {
+      "return": "\r\nCPU#0\r\nRAX=ffff8000fee00020 RBX=0000000000000000 RCX=ffff800000000000 RDX=0000000000000000\r\nRSI=0000000000000000 RDI=ffffffff80bc3030 RBP=0000700000000000 RSP=ffffffff80bc12a0\r\nR8 =0000000000000000 R9 =0000000000000000 R10=0000000000000000 R11=0000000000000246\r\nR12=0000000000000000 R13=ffffffff80bc3030 R14=0000000000000000 R15=0000000000000000\r\nRIP=ffffffff80093e02 RFL=00000086 [--S--P-] CPL=0 II=0 A20=1 SMM=0 HLT=0\r\nES =0000 0000000000000000 ffffffff 00cf1300\r\nCS =0008 0000000000000000 ffffffff 00a09b00 DPL=0 CS64 [-RA]\r\nSS =0010 0000000000000000 ffffffff 00c09300 DPL=0 DS   [-WA]\r\nDS =0000 0000000000000000 ffffffff 00cf1300\r\nFS =0000 0000000000000000 ffffffff 00cf1300\r\nGS =0000 ffffffff82a39dd0 ffffffff 00cf1300\r\nLDT=0000 0000000000000000 0000ffff 00008200 DPL=0 LDT\r\nTR =0028 ffffffff809179f8 00002068 00008900 DPL=0 TSS64-avl\r\nGDT=     ffffffff80917890 00000037\r\nIDT=     ffffffff829f8d02 00000fff\r\nCR0=8001003b CR2=0000000000000000 CR3=000000000bfde000 CR4=00340668\r\nDR0=0000000000000000 DR1=0000000000000000 DR2=0000000000000000 DR3=0000000000000000 \r\nDR6=00000000ffff0ff0 DR7=0000000000000400\r\nEFER=0000000000000d01\r\nFCW=037f FSW=0000 [ST=0] FTW=00 MXCSR=00001f80\r\nFPR0=0000000000000000 0000 FPR1=0000000000000000 0000\r\nFPR2=0000000000000000 0000 FPR3=0000000000000000 0000\r\nFPR4=0000000000000000 0000 FPR5=0000000000000000 0000\r\nFPR6=0000000000000000 0000 FPR7=8000000000000000 4006\r\nYMM00=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM01=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM02=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM03=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM04=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM05=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM06=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM07=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM08=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM09=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM10=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM11=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM12=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM13=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM14=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM15=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\n",
+      "id": "human-monitor-command"
+    },
+    "paused_stack": {
+      "return": "ffffffff80bc12a0: 0x0000000000000010 0x0000000000000082\r\nffffffff80bc12b0: 0x0000000000000000 0xffffffff80bc3030\r\nffffffff80bc12c0: 0xffffffff807a0048 0x0000000000000000\r\nffffffff80bc12d0: 0x0000700000000000 0xffffffff800ab806\r\nffffffff80bc12e0: 0x0000000000000000 0x0000000000000001\r\nffffffff80bc12f0: 0x0000000000000010 0x0000000000001010\r\nffffffff80bc1300: 0x0000000000000000 0xffffffff80bc3030\r\nffffffff80bc1310: 0x0000000000000000 0x0000000000001010\r\nffffffff80bc1320: 0x0000700000000000 0xffffffff800798a9\r\nffffffff80bc1330: 0x0000000000000001 0x0000000000000010\r\nffffffff80bc1340: 0x0000000000000000 0x0000000000000000\r\nffffffff80bc1350: 0x0000000000000000 0x000000000000003b\r\nffffffff80bc1360: 0x000000000bf003f8 0x000000000bf12000\r\nffffffff80bc1370: 0x000000000041a130 0x0000000000000008\r\nffffffff80bc1380: 0x0000000000000007 0x0000000000000001\r\nffffffff80bc1390: 0x0000000000000010 0xffffffff80bc1728\r\nffffffff80bc13a0: 0x0000000000000000 0x0000000000000028\r\nffffffff80bc13b0: 0x000000010000001f 0x000000010000026a\r\nffffffff80bc13c0: 0x0000000100000001 0x0000000000000000\r\nffffffff80bc13d0: 0x0000000000000000 0x0000000000000000\r\nffffffff80bc13e0: 0x0000000000000000 0x00000000000000ff\r\nffffffff80bc13f0: 0x0000000000000000 0x0000000000000000\r\nffffffff80bc1400: 0x0000000000000000 0x0000000000000000\r\nffffffff80bc1410: 0x00000000000000ff 0x0000000000000100\r\nffffffff80bc1420: 0x0000000000000001 0x0000000000000000\r\nffffffff80bc1430: 0x000000000000aa55 0x0000000000000000\r\nffffffff80bc1440: 0x0000000000000000 0x0000000000000000\r\nffffffff80bc1450: 0x0000000000000000 0x0000000000000000\r\nffffffff80bc1460: 0x0000000000000000 0x0000000000000000\r\nffffffff80bc1470: 0x0000000000000000 0x0000000000000016\r\nffffffff80bc1480: 0x000000000000002f 0x0000000000000018\r\nffffffff80bc1490: 0x0000000000000000 0x0000000000000000\r\nffffffff80bc14a0: 0x0000000000000000 0x0000000000000000\r\nffffffff80bc14b0: 0x0000000000000001 0x0000000000000000\r\nffffffff80bc14c0: 0x0000000000000014 0x000000010000001f\r\nffffffff80bc14d0: 0x0000000100000279 0x0000000000000002\r\nffffffff80bc14e0: 0x0000000000000008 0x0000000000000054\r\nffffffff80bc14f0: 0x0000000000000000 0x0000000000000016\r\nffffffff80bc1500: 0x000000010000001f 0x00000002000002a7\r\nffffffff80bc1510: 0x0000000000000004 0xffffffff80093e79\r\nffffffff80bc1520: 0x0000000000000008 0x000000000000001f\r\nffffffff80bc1530: 0x0000000000000000 0x0000000000000000\r\nffffffff80bc1540: 0x0000000000000000 0xffffffff803a7a58\r\nffffffff80bc1550: 0x0000000000000000 0x0000000000000000\r\nffffffff80bc1560: 0x0000000000000000 0xffffffff80bc1810\r\nffffffff80bc1570: 0x0000000000000000 0xffffffff80056862\r\nffffffff80bc1580: 0x0000000000020000 0x0000000000000000\r\nffffffff80bc1590: 0x0000000000000010 0x000000000000002f\r\n",
+      "id": "human-monitor-command"
+    },
+    "resume": {
+      "return": {},
+      "id": "cont"
+    }
+  },
+  "qemu_returncode": 0
+}

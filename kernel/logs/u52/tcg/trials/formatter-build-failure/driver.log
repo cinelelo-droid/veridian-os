@@ -1,0 +1,30 @@
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/run-u52-tcg.py", line 79, in <module>
+    base.main(build_image=build, drive=exercise, lane="U52", description=__doc__,
+  File "/workspace/veridian-os/tools/run-u41-tcg.py", line 231, in main
+    build_image(args, run)
+  File "/workspace/veridian-os/tools/run-u52-tcg.py", line 21, in build
+    u51.build(args, run)
+  File "/workspace/veridian-os/tools/run-u51-tcg.py", line 24, in build
+    u50.build(args, run)
+  File "/workspace/veridian-os/tools/run-u50-tcg.py", line 94, in build
+    u49.build(args, run)
+  File "/workspace/veridian-os/tools/run-u49-tcg.py", line 20, in build
+    u48.build(args, run)
+  File "/workspace/veridian-os/tools/run-u48-tcg.py", line 20, in build
+    u47.build(args, run)
+  File "/workspace/veridian-os/tools/run-u47-tcg.py", line 21, in build
+    u46.build(args, run)
+  File "/workspace/veridian-os/tools/run-u46-tcg.py", line 21, in build
+    u45.build(args, run)
+  File "/workspace/veridian-os/tools/run-u45-tcg.py", line 24, in build
+    u44.build(args, run)
+  File "/workspace/veridian-os/tools/run-u44-tcg.py", line 26, in build
+    base.build(args, run)
+  File "/workspace/veridian-os/tools/run-u41-tcg.py", line 81, in build
+    cargo(member["package"], "x86_64-unknown-none", AGENT_FLAGS, member.get("features"))
+  File "/workspace/veridian-os/tools/run-u41-tcg.py", line 72, in cargo
+    subprocess.run(command, cwd=ROOT, env=child_env, stdout=log, stderr=log, check=True)
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/subprocess.py", line 571, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['cargo', 'build', '-p', 'vfs_server', '--target', 'x86_64-unknown-none', '--release']' returned non-zero exit status 101.

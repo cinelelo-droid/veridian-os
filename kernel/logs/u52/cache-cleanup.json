@@ -1,0 +1,7 @@
+{
+  "timestamp": "2026-10-13T11:20:33.546279+00:00",
+  "removed": "/workspace/scratch/veridian-kernel-target/debug",
+  "file_count": 323,
+  "bytes": 301575167,
+  "reason": "Reproducible host Cargo debug cache after both mandatory checks; free disk headroom for pin compilation. Native release/target artifacts and source/evidence retained."
+}

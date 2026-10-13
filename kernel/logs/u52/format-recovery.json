@@ -1,0 +1,18 @@
+[
+  {
+    "path": "pm/src/spawn_door.rs",
+    "removed_rustfmt_stdout_file_headers": 1
+  },
+  {
+    "path": "shell/src/main.rs",
+    "removed_rustfmt_stdout_file_headers": 1
+  },
+  {
+    "path": "shell/src/process_native.rs",
+    "removed_rustfmt_stdout_file_headers": 3
+  },
+  {
+    "path": "userland_rt/src/lib.rs",
+    "removed_rustfmt_stdout_file_headers": 1
+  }
+]

@@ -1,0 +1,43 @@
+{
+  "base": "3cee6e84b66161adb8f03415f2606e36851cf5e9",
+  "protected": [
+    "kernel/src",
+    "init",
+    "libveridian",
+    "user",
+    "tmpfs",
+    "console",
+    "registry",
+    "assistant",
+    "manifest",
+    "crates",
+    "vfs_server",
+    "shared/src/syscall_abi.rs",
+    "shared/src/slot_layout.rs",
+    "docs/audits",
+    "pm/src/pm_loader.rs",
+    "pm/src/runtime.rs",
+    "pm/src/spawn_pool.rs",
+    "pm/src/pack.rs",
+    "pm/src/tmpfs_exec.rs",
+    "shell/src/program_launch.rs"
+  ],
+  "protected_delta": [],
+  "parked_copies": "files/kernel/src/mm/vmm.rs: OK\nfiles/kernel/tests/r01a-host/src/r_corr_w25_corr_vu.rs: OK\nfiles/kernel/tests/r01a-host/src/r_corr_w25_fix_vspace_ucv.rs: OK\nfiles/kernel/tests/r01a-host/src/r_rev_w25_corr_vu.rs: OK\nfiles/kernel/tests/r01a-host/fixtures/drive-table-direct-map-retention.py: OK\nfiles/kernel/tests/r01a-host/fixtures/table-direct-map-retention.rs.in: OK\n",
+  "parked_task_resumed": false,
+  "matched_sources": {
+    "process_host": 17,
+    "native_image": 95,
+    "carried_launch_host": 49
+  },
+  "kernel_census": [
+    250,
+    176342,
+    846,
+    174
+  ],
+  "tracked_non_utf8_test_fixture_preserved": true,
+  "python_ast": "PASS",
+  "diff_check": "PASS",
+  "census_method": "Rust file count; byte LF count; legacy lexical unsafe { / unsafe fn / unsafe impl counts and asm! counts, including comments; not an operation count"
+}

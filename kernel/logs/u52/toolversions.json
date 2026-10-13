@@ -1,0 +1,34 @@
+[
+  {
+    "argv": [
+      "rustc",
+      "--version"
+    ],
+    "exit": 0,
+    "output": "rustc 1.100.0-nightly (5db7f4be8 2026-09-01)\n"
+  },
+  {
+    "argv": [
+      "cargo",
+      "--version"
+    ],
+    "exit": 0,
+    "output": "cargo 1.100.0-nightly (e8cb624d5 2026-08-22)\n"
+  },
+  {
+    "argv": [
+      "python3",
+      "--version"
+    ],
+    "exit": 0,
+    "output": "Python 3.12.14\n"
+  },
+  {
+    "argv": [
+      "/workspace/scratch/u41-qemu/usr/bin/qemu-system-x86_64",
+      "--version"
+    ],
+    "exit": 0,
+    "output": "QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)\nCopyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers\n"
+  }
+]

@@ -1,0 +1,14 @@
+[
+  "r_exit_status1::tests::recount_cells_lane_truth",
+  "r_exit_status_r1_corr::tests::recount_cells_corrective_truth",
+  "r_pm_domain::tests::wire_contract_unchanged",
+  "r_pmint_r1_corr::tests::f_pmint3_checked_seed_bound",
+  "r_pmint_r1_corr::tests::f_pmint4_inverted_window_refused",
+  "r_rev_pmint_r1::tests::err_alphabet_closed_no_wire_drift",
+  "r_rev_pmint_r1::tests::fix_shapes_hold_on_tip",
+  "r_rev_shell_envp_r2_1::tests::census_and_reaims_at_post_fix_truth",
+  "r_rev_urt_r1::tests::merged_truth_census_cells",
+  "r_shell_envp_r2::tests::census_cells_at_post_fix_truth",
+  "r_shell_envp_r2::tests::reaims_at_post_fix_truth",
+  "track_u8::tests::u8_version_vb1_max_of_intersection"
+]

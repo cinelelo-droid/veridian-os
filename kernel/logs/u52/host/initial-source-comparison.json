@@ -1,0 +1,87 @@
+{
+  "binary": "/workspace/scratch/map-retention-base-target/debug/build/r01a-host-invariants/56dba5e2cc170da4/out/r01a_host_invariants-56dba5e2cc170da4",
+  "sha256": "46aec28f3358f79c58e233aeaccf9e1ead7249b0e86493d774170ebaa6b8c2ba",
+  "sha256_after": "46aec28f3358f79c58e233aeaccf9e1ead7249b0e86493d774170ebaa6b8c2ba",
+  "argv": [
+    "/workspace/scratch/map-retention-base-target/debug/build/r01a-host-invariants/56dba5e2cc170da4/out/r01a_host_invariants-56dba5e2cc170da4",
+    "r_exit_status1::tests::recount_cells_lane_truth",
+    "r_exit_status_r1_corr::tests::recount_cells_corrective_truth",
+    "r_pm_domain::tests::wire_contract_unchanged",
+    "r_pmint_r1_corr::tests::f_pmint3_checked_seed_bound",
+    "r_pmint_r1_corr::tests::f_pmint4_inverted_window_refused",
+    "r_rev_pmint_r1::tests::err_alphabet_closed_no_wire_drift",
+    "r_rev_pmint_r1::tests::fix_shapes_hold_on_tip",
+    "r_rev_shell_envp_r2_1::tests::census_and_reaims_at_post_fix_truth",
+    "r_rev_urt_r1::tests::merged_truth_census_cells",
+    "r_shell_envp_r2::tests::census_cells_at_post_fix_truth",
+    "r_shell_envp_r2::tests::reaims_at_post_fix_truth",
+    "track_u8::tests::u8_version_vb1_max_of_intersection",
+    "--test-threads=1"
+  ],
+  "baseline_root": "/workspace/scratch/u52-baseline-source",
+  "baseline_commit": "3cee6e84b66161adb8f03415f2606e36851cf5e9",
+  "exit": 101,
+  "missing_anchors": false,
+  "cases": [
+    {
+      "test": "r_exit_status1::tests::recount_cells_lane_truth",
+      "current_initial": "FAIL",
+      "baseline": "FAIL"
+    },
+    {
+      "test": "r_exit_status_r1_corr::tests::recount_cells_corrective_truth",
+      "current_initial": "FAIL",
+      "baseline": "FAIL"
+    },
+    {
+      "test": "r_pm_domain::tests::wire_contract_unchanged",
+      "current_initial": "FAIL",
+      "baseline": "FAIL"
+    },
+    {
+      "test": "r_pmint_r1_corr::tests::f_pmint3_checked_seed_bound",
+      "current_initial": "FAIL",
+      "baseline": "FAIL"
+    },
+    {
+      "test": "r_pmint_r1_corr::tests::f_pmint4_inverted_window_refused",
+      "current_initial": "FAIL",
+      "baseline": "FAIL"
+    },
+    {
+      "test": "r_rev_pmint_r1::tests::err_alphabet_closed_no_wire_drift",
+      "current_initial": "FAIL",
+      "baseline": "FAIL"
+    },
+    {
+      "test": "r_rev_pmint_r1::tests::fix_shapes_hold_on_tip",
+      "current_initial": "FAIL",
+      "baseline": "FAIL"
+    },
+    {
+      "test": "r_rev_shell_envp_r2_1::tests::census_and_reaims_at_post_fix_truth",
+      "current_initial": "FAIL",
+      "baseline": "FAIL"
+    },
+    {
+      "test": "r_rev_urt_r1::tests::merged_truth_census_cells",
+      "current_initial": "FAIL",
+      "baseline": "PASS"
+    },
+    {
+      "test": "r_shell_envp_r2::tests::census_cells_at_post_fix_truth",
+      "current_initial": "FAIL",
+      "baseline": "FAIL"
+    },
+    {
+      "test": "r_shell_envp_r2::tests::reaims_at_post_fix_truth",
+      "current_initial": "FAIL",
+      "baseline": "FAIL"
+    },
+    {
+      "test": "track_u8::tests::u8_version_vb1_max_of_intersection",
+      "current_initial": "FAIL",
+      "baseline": "FAIL"
+    }
+  ]
+}

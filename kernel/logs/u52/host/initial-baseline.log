@@ -1,0 +1,106 @@
+
+running 12 tests
+test r_exit_status1::tests::recount_cells_lane_truth ... FAILED
+test r_exit_status_r1_corr::tests::recount_cells_corrective_truth ... FAILED
+test r_pm_domain::tests::wire_contract_unchanged ... FAILED
+test r_pmint_r1_corr::tests::f_pmint3_checked_seed_bound ... FAILED
+test r_pmint_r1_corr::tests::f_pmint4_inverted_window_refused ... FAILED
+test r_rev_pmint_r1::tests::err_alphabet_closed_no_wire_drift ... FAILED
+test r_rev_pmint_r1::tests::fix_shapes_hold_on_tip ... FAILED
+test r_rev_shell_envp_r2_1::tests::census_and_reaims_at_post_fix_truth ... FAILED
+test r_rev_urt_r1::tests::merged_truth_census_cells ... ok
+test r_shell_envp_r2::tests::census_cells_at_post_fix_truth ... FAILED
+test r_shell_envp_r2::tests::reaims_at_post_fix_truth ... FAILED
+test track_u8::tests::u8_version_vb1_max_of_intersection ... FAILED
+
+failures:
+
+---- r_exit_status1::tests::recount_cells_lane_truth stdout ----
+
+thread 'r_exit_status1::tests::recount_cells_lane_truth' (34555) panicked at src/r_exit_status1.rs:450:9:
+assertion `left == right` failed: kernel/src recount drifted (exit-status-1 measured truth)
+  left: (250, 176342, 846, 174)
+ right: (250, 166284, 732, 144)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- r_exit_status_r1_corr::tests::recount_cells_corrective_truth stdout ----
+
+thread 'r_exit_status_r1_corr::tests::recount_cells_corrective_truth' (34556) panicked at src/r_exit_status_r1_corr.rs:503:9:
+assertion `left == right` failed: kernel/src recount drifted
+  left: (250, 176342, 846, 174)
+ right: (250, 166284, 732, 144)
+
+---- r_pm_domain::tests::wire_contract_unchanged stdout ----
+
+thread 'r_pm_domain::tests::wire_contract_unchanged' (34557) panicked at src/r_pm_domain.rs:163:13:
+spawn_contract op band moved `SPAWN_VERSION:u32=3`
+
+---- r_pmint_r1_corr::tests::f_pmint3_checked_seed_bound stdout ----
+
+thread 'r_pmint_r1_corr::tests::f_pmint3_checked_seed_bound' (34558) panicked at src/r_pmint_r1_corr.rs:165:13:
+assertion `left == right` failed: pm/src/spawn_pool.rs: LoC drifted from the post-fix cell
+  left: 403
+ right: 400
+
+---- r_pmint_r1_corr::tests::f_pmint4_inverted_window_refused stdout ----
+
+thread 'r_pmint_r1_corr::tests::f_pmint4_inverted_window_refused' (34559) panicked at src/r_pmint_r1_corr.rs:193:9:
+assertion `left == right` failed
+  left: Some(4)
+ right: None
+
+---- r_rev_pmint_r1::tests::err_alphabet_closed_no_wire_drift stdout ----
+
+thread 'r_rev_pmint_r1::tests::err_alphabet_closed_no_wire_drift' (34560) panicked at src/r_rev_pmint_r1.rs:265:9:
+assertion `left == right` failed: door SPAWN_ERR_ census drifted
+  left: 41
+ right: 33
+
+---- r_rev_pmint_r1::tests::fix_shapes_hold_on_tip stdout ----
+
+thread 'r_rev_pmint_r1::tests::fix_shapes_hold_on_tip' (34561) panicked at src/r_rev_pmint_r1.rs:350:9:
+assertion `left == right` failed
+  left: 5
+ right: 4
+
+---- r_rev_shell_envp_r2_1::tests::census_and_reaims_at_post_fix_truth stdout ----
+
+thread 'r_rev_shell_envp_r2_1::tests::census_and_reaims_at_post_fix_truth' (34562) panicked at src/r_rev_shell_envp_r2_1.rs:303:9:
+assertion `left == right` failed: SHELL LoC drifted
+  left: 17337
+ right: 17347
+
+---- r_shell_envp_r2::tests::census_cells_at_post_fix_truth stdout ----
+
+thread 'r_shell_envp_r2::tests::census_cells_at_post_fix_truth' (34564) panicked at src/r_shell_envp_r2.rs:208:9:
+assertion `left == right` failed: SHELL LoC drifted
+  left: 17337
+ right: 17347
+
+---- r_shell_envp_r2::tests::reaims_at_post_fix_truth stdout ----
+
+thread 'r_shell_envp_r2::tests::reaims_at_post_fix_truth' (34565) panicked at src/r_shell_envp_r2.rs:240:13:
+kernel/tests/r01a-host/src/r_urt_audit1.rs SHELL cell stale
+
+---- track_u8::tests::u8_version_vb1_max_of_intersection stdout ----
+
+thread 'track_u8::tests::u8_version_vb1_max_of_intersection' (34566) panicked at src/track_u8.rs:69:9:
+assertion `left == right` failed
+  left: 4
+ right: 3
+
+
+failures:
+    r_exit_status1::tests::recount_cells_lane_truth
+    r_exit_status_r1_corr::tests::recount_cells_corrective_truth
+    r_pm_domain::tests::wire_contract_unchanged
+    r_pmint_r1_corr::tests::f_pmint3_checked_seed_bound
+    r_pmint_r1_corr::tests::f_pmint4_inverted_window_refused
+    r_rev_pmint_r1::tests::err_alphabet_closed_no_wire_drift
+    r_rev_pmint_r1::tests::fix_shapes_hold_on_tip
+    r_rev_shell_envp_r2_1::tests::census_and_reaims_at_post_fix_truth
+    r_shell_envp_r2::tests::census_cells_at_post_fix_truth
+    r_shell_envp_r2::tests::reaims_at_post_fix_truth
+    track_u8::tests::u8_version_vb1_max_of_intersection
+
+test result: FAILED. 1 passed; 11 failed; 0 ignored; 0 measured; 16134 filtered out; finished in 1.28s
