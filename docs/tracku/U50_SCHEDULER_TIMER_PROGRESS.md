@@ -30,3 +30,19 @@ tests reproduce failures against the pre-U50 sources. The
 cooperative clock progress, RAM-file creation/readback/checksum/removal
 and bounded process control. Validation and remaining limits are recorded
 in the [sidecar](../../kernel/logs/solo-integration/u50.cmd.txt).
+
+Validation:16 host controller/IRQ cases pass; the original implementation
+fails8 of the same16 cases.455 selected regressions pass with35 inherited
+source-witness exclusions, reproduced against the pre-U50 source root.
+Default/featured builds and the full ABI gate pass.
+
+The final TCG session passes20 commands: verified child exit7, advancing
+scheduler clock through cooperative sleep, native4097-byte RAM creation,
+metadata, GNU-compatible checksum, removal/recreation and live-process
+wait/kill/timeout with prompt recovery. Earlier input/output observer
+failures and exact raw UART are retained separately in the
+[validation receipts](../../kernel/logs/u50/validation.json).
+
+The block provider still reports blk-lookup failure and is not claimed
+working. All completed storage cases use RAM. No hardware, SMP, KVM,
+performance or persistent-write claim follows from the TCG result.

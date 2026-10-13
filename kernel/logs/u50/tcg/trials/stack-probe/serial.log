@@ -1,0 +1,2318 @@
+[2J[01;01H[=3h[2J[01;01H[2J[01;01H[=3h[2J[01;01H[2J[01;01H[=3h[2J[01;01HBdsDxe: failed to load Boot0001 "UEFI Misc Device" from PciRoot(0x0)/Pci(0x2,0x0): Not Found
+BdsDxe: loading Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x0,0xFFFF,0x0)
+BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x0,0xFFFF,0x0)
+[ INFO]: bootloader/src/main.rs@101: [BOOT] VeridianOS Bootloader v0.1.0
+[ INFO]: bootloader/src/main.rs@104: [BOOT] Loading kernel...
+[ INFO]: bootloader/src/main.rs@107: [BOOT] Kernel loaded: 9567144 bytes
+[ INFO]: bootloader/src/main.rs@143: [BOOT] Kernel deposit: 2336 pages at 0x1800000
+[ INFO]: bootloader/src/main.rs@151: [BOOT] Kernel placed at phys 0x1800000
+[ INFO]: bootloader/src/main.rs@156: [BOOT] Framebuffer: 1280x800 @ 0x80000000
+[ INFO]: bootloader/src/main.rs@166: [BOOT] Loading initrd...
+[ INFO]: bootloader/src/main.rs@181: [BOOT] Initrd loaded: 237144 bytes at phys 0xd99e000
+[ INFO]: bootloader/src/main.rs@190: [BOOT] Loading initramfs...
+[ INFO]: bootloader/src/main.rs@205: [BOOT] Initramfs loaded: 1792000 bytes at phys 0xd632000
+[ INFO]: bootloader/src/main.rs@220: [BOOT] ACPI RSDP found at 0xfb7e000
+[ INFO]: bootloader/src/main.rs@238: [BOOT] Kernel stack: 0xd232000-0xd632000 (underflow guard 0xd032000-0xd232000)
+[ INFO]: bootloader/src/main.rs@248: [BOOT] Setting up page tables...
+[ INFO]: bootloader/src/main.rs@251: [BOOT] PML4 at 0xeb28000
+[ INFO]: bootloader/src/main.rs@308: [BOOT] Reserved ranges recorded: 15
+[ INFO]: bootloader/src/main.rs@326: [BOOT] Exiting boot services...
+[KERN] VeridianOS boot
+[KERN] Validating BootInfo...
+[KERN] BootInfo validated (magic=0x564552494449414e)
+[KERN] Framebuffer: 1280x800 @ 0x80000000 (stride=1280, bpp=4)
+[KERN] Framebuffer console initialized
+[KERN] Memory map: 139 entries
+[KERN] Total usable RAM: 183 MiB
+[KERN] Initializing architecture layer...
+[KERN] x86_64 architecture initialized
+[KERN]   GDT: 6 entries loaded (Null, KCode, KData, UData, UCode, TSS)
+[KERN]   TSS: IST[0] configured for Double Fault isolation
+[KERN]   IDT: 256 vectors installed
+[KERN] Testing breakpoint exception (int3)...
+
+[EXCEPTION] #BP Breakpoint rip=0xffffffff800029c1
+[KERN] Breakpoint handler returned successfully ✓
+[KERN] Initializing memory management...
+[VMM] PML4 at 0xeb28000
+[R02BI1] TLB logical targeting validated logical_id=0
+[MM] Total physical address space: 1024 MiB
+[PMM init] Cache Coloring: 1 colors detected (L3 max: 0 bytes)
+[PMM init] kernel start phys: 0x200000, end phys: 0x2c3b000
+[PMM init] region: 0x0 - 0x9f000
+[PMM init] region: 0x100000 - 0x800000
+[PMM init] region: 0x808000 - 0x80b000
+[PMM init] region: 0x80c000 - 0x811000
+[PMM init] region: 0x1780000 - 0x1800000
+[PMM init] region: 0x2120000 - 0xbf6c000
+[PMM init] region: 0xbf8c000 - 0xd032000
+[PMM init] region: 0xe343000 - 0xe34b000
+[PMM init] region: 0xea00000 - 0xea01000
+[PMM init] region: 0xea07000 - 0xea09000
+[PMM init] region: 0xeb1a000 - 0xeb1c000
+[PMM init] region: 0xfe00000 - 0xfe6f000
+[PMM] reservation self-test passed (19 ranges)
+[KERN] PMM: 42322 frames available (165 MiB usable)
+[VMM] Setting up Direct Physical Map: 1 GiB at 0xffff800000000000
+[VMM] Direct Physical Map: 1024 MiB mapped (1 PDPT entries)
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[PMM init] kernel start phys: 0x200000, end phys: 0x2c3b000
+[PMM init] region: 0x0 - 0x9f000
+[PMM init] region: 0x100000 - 0x800000
+[PMM init] region: 0x808000 - 0x80b000
+[PMM init] region: 0x80c000 - 0x811000
+[PMM init] region: 0x1780000 - 0x1800000
+[PMM init] region: 0x2120000 - 0xbf6c000
+[PMM init] region: 0xbf8c000 - 0xd032000
+[PMM init] region: 0xe343000 - 0xe34b000
+[PMM init] region: 0xea00000 - 0xea01000
+[PMM init] region: 0xea07000 - 0xea09000
+[PMM init] region: 0xeb1a000 - 0xeb1c000
+[PMM init] region: 0xfe00000 - 0xfe6f000
+[PMM] reservation self-test passed post->4GiB import (19 ranges)
+[PMM] Switched to Direct Physical Map for metadata access
+[PMM] F-20-10: double-free detector live (8 segments covered, order-verified)
+[PMM] live-table audit clean (17 frames)
+[PMM] Buddy Allocator Statistics:
+[PMM]   Total: 42322 frames (165 MiB)
+[PMM]   Free:  42299 frames (165 MiB)
+[PMM]   Used:  23 frames (92 KiB)
+[PMM]   Color 0 Order 0: 1 blocks × 4 KiB = 4 KiB
+[PMM]   Color 0 Order 1: 1 blocks × 8 KiB = 8 KiB
+[PMM]   Color 0 Order 2: 4 blocks × 16 KiB = 64 KiB
+[PMM]   Color 0 Order 3: 1 blocks × 32 KiB = 32 KiB
+[PMM]   Color 0 Order 4: 2 blocks × 64 KiB = 128 KiB
+[PMM]   Color 0 Order 5: 4 blocks × 128 KiB = 512 KiB
+[PMM]   Color 0 Order 6: 4 blocks × 256 KiB = 1024 KiB
+[PMM]   Color 0 Order 7: 1 blocks × 512 KiB = 512 KiB
+[PMM]   Color 0 Order 8: 3 blocks × 1024 KiB = 3072 KiB
+[PMM]   Color 0 Order 9: 2 blocks × 2048 KiB = 4096 KiB
+[PMM]   Color 0 Order 10: 39 blocks × 4096 KiB = 159744 KiB
+[PMM] Running self-tests...
+[PMM]   ✓ Allocated 100 unique, aligned frames
+[PMM]   ✓ Freed 100 frames, count restored
+[PMM]   ✓ Order-4 (64 KiB) block allocated at 0xbf90000
+[PMM]   ✓ Buddy coalescing verified
+[PMM] All self-tests passed ✓
+[VMM] Running self-tests...
+[VMM]   ✓ Kernel base 0xffffffff80000000 → phys 0x1800000
+[VMM]   ✓ Direct map 0xffff800000200000 → phys 0x200000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xeb28000
+[VMM]   ✓ Map → write → translate → unmap cycle OK
+[VMM] All self-tests passed ✓
+[KERN] Memory management initialized ✓
+[TELEMETRY] Shared telemetry page initialized at phys 0xfe69000
+[ACPI] RSDP found phys=0xfb7e000 revision=0 rsdt=0xfb7d000 xsdt=0x0
+[ACPI] table FACP found phys=0xfb79000 length=244
+[ACPI] table APIC found phys=0xfb78000 length=120
+[ACPI] table HPET found phys=0xfb77000 length=56
+[ACPI] table MCFG found phys=0xfb76000 length=60
+[ACPI] table DMAR found phys=0xfb75000 length=120
+[ACPI] table WAET found phys=0xfb74000 length=40
+[ACPI] table BGRT found phys=0xfb73000 length=56
+[ACPI] RSDT found phys=0xfb7d000 tables=7
+[ACPI] table MCFG found phys=0xfb76000
+[ACPI] MCFG entry segment=0 base=0xe0000000 buses=0x00-0xff end=0xefffffff
+[ACPI] table DMAR found phys=0xfb75000 length=120
+[ACPI] table IVRS missing
+[ACPI] table APIC found phys=0xfb78000 length=120
+[ACPI] table HPET found phys=0xfb77000 length=56
+[ACPI] table FACP found phys=0xfb79000 length=244
+[ACPI] HPET descriptor frozen phys=0xfed00000 vendor=0x8086 rev=1
+[ACPI] PM timer descriptor frozen space=SystemIo addr=0x608 width=24
+[ACPI] probe complete root=RSDT tables=7 mcfg=true madt=true dmar=true ivrs=false hpet=true pm_timer=true
+[IOMMU][VT-d] haw=48 flags=0x01
+[IOMMU][VT-d] device scope type=3 bus=0xff dev=0x00 fn=0 enum_id=0 path_len=1
+[IOMMU][VT-d] device scope type=1 bus=0x00 dev=0x00 fn=0 enum_id=0 path_len=1
+[IOMMU][VT-d] device scope type=1 bus=0x00 dev=0x01 fn=0 enum_id=0 path_len=1
+[IOMMU][VT-d] device scope type=1 bus=0x00 dev=0x02 fn=0 enum_id=0 path_len=1
+[IOMMU][VT-d] device scope type=1 bus=0x00 dev=0x1f fn=0 enum_id=0 path_len=1
+[IOMMU][VT-d] device scope type=1 bus=0x00 dev=0x1f fn=2 enum_id=0 path_len=1
+[IOMMU][VT-d] device scope type=1 bus=0x00 dev=0x1f fn=3 enum_id=0 path_len=1
+[IOMMU][VT-d] DRHD segment=0 base=0xfed90000 include_all=false scopes=7
+[R02A1] stage sequence=1 logical_cpu_id=0 apic_id=0 stage=Discovered online_mask=0x0 started_mask=0x0 ready_mask=0x0
+[R02A1] stage sequence=2 logical_cpu_id=0 apic_id=0 stage=Selected online_mask=0x0 started_mask=0x0 ready_mask=0x0
+[IOMMU][VT-d] haw=48 flags=0x01
+[IOMMU][VT-d] device scope type=3 bus=0xff dev=0x00 fn=0 enum_id=0 path_len=1
+[IOMMU][VT-d] device scope type=1 bus=0x00 dev=0x00 fn=0 enum_id=0 path_len=1
+[IOMMU][VT-d] device scope type=1 bus=0x00 dev=0x01 fn=0 enum_id=0 path_len=1
+[IOMMU][VT-d] device scope type=1 bus=0x00 dev=0x02 fn=0 enum_id=0 path_len=1
+[IOMMU][VT-d] device scope type=1 bus=0x00 dev=0x1f fn=0 enum_id=0 path_len=1
+[IOMMU][VT-d] device scope type=1 bus=0x00 dev=0x1f fn=2 enum_id=0 path_len=1
+[IOMMU][VT-d] device scope type=1 bus=0x00 dev=0x1f fn=3 enum_id=0 path_len=1
+[IOMMU][VT-d] DRHD segment=0 base=0xfed90000 include_all=false scopes=7
+[R02BI1] DMAR parsed drhds=1 rmrrs=0; join at platform install
+[R02BI3B] smp=1 semantics BspOnly mask=0x1 zero AP targets
+[R02BI3B] topology freeze boot_candidate_count=1 selected_mask=0x1 topology_epoch=1
+[R02BI1] topology plan validated selected_mask=0x1 topology_epoch=1
+[R02BI1] topology frozen logical_id=0 apic_id=0 selected_mask=0x1 topology_epoch=1 compatibility=BspOnly
+[P27-IRQ] probe 0000:00:00.0 pin=0 line=255
+[P27-IRQ] probe 0000:00:01.0 pin=0 line=255
+[P27-IRQ] probe 0000:00:02.0 pin=1 line=11
+[P27-IRQ] probe 0000:00:1f.0 pin=0 line=255
+[P27-IRQ] probe 0000:00:1f.2 pin=1 line=10
+[P27-IRQ] probe 0000:00:1f.3 pin=1 line=10
+[P32-MMIO] probe 0000:00:00.0 bars=0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 rom=0x00000000 masks=0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 rom_mask=0x00000000 restored=true
+[P32-MMIO] probe 0000:00:01.0 bars=0x80000008 0x00000000 0x81012000 0x00000000 0x00000000 0x00000000 rom=0xffff0000 masks=0xff000008 0x00000000 0xfffff000 0x00000000 0x00000000 0x00000000 rom_mask=0xffff0000 restored=true
+[P32-MMIO] probe 0000:00:02.0 bars=0x00000000 0x81011000 0x00000000 0x00000000 0x0000000c 0x000000c0 rom=0x00000000 masks=0x00000000 0xfffff000 0x00000000 0x00000000 0xffffc00c 0xffffffff rom_mask=0x00000000 restored=true
+[P32-MMIO] probe 0000:00:1f.0 bars=0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 rom=0x00000000 masks=0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 rom_mask=0x00000000 restored=true
+[P32-MMIO] probe 0000:00:1f.2 bars=0x00000000 0x00000000 0x00000000 0x00000000 0x00006041 0x81010000 rom=0x00000000 masks=0x00000000 0x00000000 0x00000000 0x00000000 0xffffffe1 0xfffff000 rom_mask=0x00000000 restored=true
+[P32-MMIO] probe 0000:00:1f.3 bars=0x00000000 0x00000000 0x00000000 0x00000000 0x00006001 0x00000000 rom=0x00000000 masks=0x00000000 0x00000000 0x00000000 0x00000000 0xffffffc1 0x00000000 rom_mask=0x00000000 restored=true
+[PCI] ECAM segment=0 base=0xe0000000 buses=0x00-0xff
+[PCI] device bdf=0000:00:00.0 vendor=8086 device=29c0 class=06 subclass=00 prog_if=00 rev=00 header=00 command=0007 status=0000
+[PCI] device bdf=0000:00:01.0 vendor=1234 device=1111 class=03 subclass=00 prog_if=00 rev=02 header=00 command=0007 status=0000
+[PCI] device bdf=0000:00:02.0 vendor=1af4 device=1042 class=01 subclass=00 prog_if=00 rev=01 header=00 command=0007 status=0010
+[PCI] device bdf=0000:00:1f.0 vendor=8086 device=2918 class=06 subclass=01 prog_if=00 rev=02 header=80 command=0007 status=0000
+[PCI] device bdf=0000:00:1f.2 vendor=8086 device=2922 class=01 subclass=06 prog_if=01 rev=02 header=80 command=0007 status=0010
+[PCI] device bdf=0000:00:1f.3 vendor=8086 device=2930 class=0c subclass=05 prog_if=00 rev=02 header=80 command=0007 status=0000
+[P33-CHAIN] probe 0000:00:00.0 verdict=RootComplexIntegrated
+[P33-CHAIN] probe 0000:00:01.0 verdict=RootComplexIntegrated
+[P33-CHAIN] probe 0000:00:02.0 verdict=RootComplexIntegrated
+[P33-CHAIN] probe 0000:00:1f.0 verdict=RootComplexIntegrated
+[P33-CHAIN] probe 0000:00:1f.2 verdict=RootComplexIntegrated
+[P33-CHAIN] probe 0000:00:1f.3 verdict=RootComplexIntegrated
+[PCI] ECAM segment=0 base=0xe0000000 buses=0x00-0xff
+[PCI] device bdf=0000:00:00.0 vendor=8086 device=29c0 class=06 subclass=00 prog_if=00 rev=00 header=00 command=0007 status=0000
+[PCI] device bdf=0000:00:01.0 vendor=1234 device=1111 class=03 subclass=00 prog_if=00 rev=02 header=00 command=0007 status=0000
+[PCI] device bdf=0000:00:02.0 vendor=1af4 device=1042 class=01 subclass=00 prog_if=00 rev=01 header=00 command=0007 status=0010
+[PCI] device bdf=0000:00:1f.0 vendor=8086 device=2918 class=06 subclass=01 prog_if=00 rev=02 header=80 command=0007 status=0000
+[PCI] device bdf=0000:00:1f.2 vendor=8086 device=2922 class=01 subclass=06 prog_if=01 rev=02 header=80 command=0007 status=0010
+[PCI] device bdf=0000:00:1f.3 vendor=8086 device=2930 class=0c subclass=05 prog_if=00 rev=02 header=80 command=0007 status=0000
+[P-WIRE-MSI] probe 0000:00:00.0 msi=None msix=None malformed=false scope=dmar
+[P-WIRE-MSI] probe 0000:00:01.0 msi=None msix=None malformed=false scope=dmar
+[P-WIRE-MSI] probe 0000:00:02.0 msi=None msix=Some(152) malformed=false scope=dmar
+[P-WIRE-MSI] probe 0000:00:1f.0 msi=None msix=None malformed=false scope=dmar
+[P-WIRE-MSI] probe 0000:00:1f.2 msi=Some(128) msix=None malformed=false scope=dmar
+[P-WIRE-MSI] probe 0000:00:1f.3 msi=None msix=None malformed=false scope=dmar
+[PHASE2] platform manifest frozen ioapics=1 mask=0x1 installed=true
+[P36-ISO] overrides=5
+[P36-ISO] override src_irq=0 gsi=2 polarity=Conforms trigger=Conforms
+[P36-ISO] override src_irq=5 gsi=5 polarity=ActiveHigh trigger=Level
+[P36-ISO] override src_irq=9 gsi=9 polarity=ActiveHigh trigger=Level
+[P36-ISO] override src_irq=10 gsi=10 polarity=ActiveHigh trigger=Level
+[P36-ISO] override src_irq=11 gsi=11 polarity=ActiveHigh trigger=Level
+[P27-IRQ] author bdf seg=0 bus=0x00 dev=0x00 fn=0 verdict=PinAbsent { line: 255 }
+[P27-IRQ] author bdf seg=0 bus=0x00 dev=0x01 fn=0 verdict=PinAbsent { line: 255 }
+[P27-IRQ] author bdf seg=0 bus=0x00 dev=0x02 fn=0 verdict=Authored { gsi: 11, trigger: Level, polarity: ActiveHigh }
+[P27-IRQ] author bdf seg=0 bus=0x00 dev=0x1f fn=0 verdict=PinAbsent { line: 255 }
+[P27-IRQ] author bdf seg=0 bus=0x00 dev=0x1f fn=2 verdict=Authored { gsi: 10, trigger: Level, polarity: ActiveHigh }
+[P27-IRQ] author bdf seg=0 bus=0x00 dev=0x1f fn=3 verdict=IsaCollision { line: 10 }
+[P32-MMIO] author bdf seg=0 bus=0x00 dev=0x00 fn=0 verdict=BarAbsent { bar: 0 }
+[P32-MMIO] author bdf seg=0 bus=0x00 dev=0x00 fn=0 verdict=BarAbsent { bar: 1 }
+[P32-MMIO] author bdf seg=0 bus=0x00 dev=0x00 fn=0 verdict=BarAbsent { bar: 2 }
+[P32-MMIO] author bdf seg=0 bus=0x00 dev=0x00 fn=0 verdict=BarAbsent { bar: 3 }
+[P32-MMIO] author bdf seg=0 bus=0x00 dev=0x00 fn=0 verdict=BarAbsent { bar: 4 }
+[P32-MMIO] author bdf seg=0 bus=0x00 dev=0x00 fn=0 verdict=BarAbsent { bar: 5 }
+[P32-MMIO] author bdf seg=0 bus=0x00 dev=0x00 fn=0 verdict=BarAbsent { bar: 6 }
+[P32-MMIO] author bdf seg=0 bus=0x00 dev=0x01 fn=0 verdict=BarConflict { bar: 0, phys: 2147483648 }
+[P32-MMIO] author bdf seg=0 bus=0x00 dev=0x01 fn=0 verdict=BarAbsent { bar: 1 }
+[P32-MMIO] author bdf seg=0 bus=0x00 dev=0x01 fn=0 verdict=BarWindow { bar: 2, phys: 2164334592, pages: 1 }
+[P32-MMIO] author bdf seg=0 bus=0x00 dev=0x01 fn=0 verdict=BarAbsent { bar: 3 }
+[P32-MMIO] author bdf seg=0 bus=0x00 dev=0x01 fn=0 verdict=BarAbsent { bar: 4 }
+[P32-MMIO] author bdf seg=0 bus=0x00 dev=0x01 fn=0 verdict=BarAbsent { bar: 5 }
+[P32-MMIO] author bdf seg=0 bus=0x00 dev=0x01 fn=0 verdict=BarWindow { bar: 6, phys: 4294901760, pages: 16 }
+[P32-MMIO] author bdf seg=0 bus=0x00 dev=0x02 fn=0 verdict=BarAbsent { bar: 0 }
+[P32-MMIO] author bdf seg=0 bus=0x00 dev=0x02 fn=0 verdict=BarWindow { bar: 1, phys: 2164330496, pages: 1 }
+[P32-MMIO] author bdf seg=0 bus=0x00 dev=0x02 fn=0 verdict=BarAbsent { bar: 2 }
+[P32-MMIO] author bdf seg=0 bus=0x00 dev=0x02 fn=0 verdict=BarAbsent { bar: 3 }
+[P32-MMIO] author bdf seg=0 bus=0x00 dev=0x02 fn=0 verdict=BarWindow { bar: 4, phys: 824633720832, pages: 4 }
+[P32-MMIO] author bdf seg=0 bus=0x00 dev=0x02 fn=0 verdict=BarAbsent { bar: 6 }
+[P32-MMIO] author bdf seg=0 bus=0x00 dev=0x1f fn=0 verdict=BarAbsent { bar: 0 }
+[P32-MMIO] author bdf seg=0 bus=0x00 dev=0x1f fn=0 verdict=BarAbsent { bar: 1 }
+[P32-MMIO] author bdf seg=0 bus=0x00 dev=0x1f fn=0 verdict=BarAbsent { bar: 2 }
+[P32-MMIO] author bdf seg=0 bus=0x00 dev=0x1f fn=0 verdict=BarAbsent { bar: 3 }
+[P32-MMIO] author bdf seg=0 bus=0x00 dev=0x1f fn=0 verdict=BarAbsent { bar: 4 }
+[P32-MMIO] author bdf seg=0 bus=0x00 dev=0x1f fn=0 verdict=BarAbsent { bar: 5 }
+[P32-MMIO] author bdf seg=0 bus=0x00 dev=0x1f fn=0 verdict=BarAbsent { bar: 6 }
+[P32-MMIO] author bdf seg=0 bus=0x00 dev=0x1f fn=2 verdict=BarAbsent { bar: 0 }
+[P32-MMIO] author bdf seg=0 bus=0x00 dev=0x1f fn=2 verdict=BarAbsent { bar: 1 }
+[P32-MMIO] author bdf seg=0 bus=0x00 dev=0x1f fn=2 verdict=BarAbsent { bar: 2 }
+[P32-MMIO] author bdf seg=0 bus=0x00 dev=0x1f fn=2 verdict=BarAbsent { bar: 3 }
+[P32-MMIO] author bdf seg=0 bus=0x00 dev=0x1f fn=2 verdict=BarIo { bar: 4, port: 24640 }
+[P32-MMIO] author bdf seg=0 bus=0x00 dev=0x1f fn=2 verdict=BarWindow { bar: 5, phys: 2164326400, pages: 1 }
+[P32-MMIO] author bdf seg=0 bus=0x00 dev=0x1f fn=2 verdict=BarAbsent { bar: 6 }
+[P32-MMIO] author bdf seg=0 bus=0x00 dev=0x1f fn=3 verdict=BarAbsent { bar: 0 }
+[P32-MMIO] author bdf seg=0 bus=0x00 dev=0x1f fn=3 verdict=BarAbsent { bar: 1 }
+[P32-MMIO] author bdf seg=0 bus=0x00 dev=0x1f fn=3 verdict=BarAbsent { bar: 2 }
+[P32-MMIO] author bdf seg=0 bus=0x00 dev=0x1f fn=3 verdict=BarAbsent { bar: 3 }
+[P32-MMIO] author bdf seg=0 bus=0x00 dev=0x1f fn=3 verdict=BarIo { bar: 4, port: 24576 }
+[P32-MMIO] author bdf seg=0 bus=0x00 dev=0x1f fn=3 verdict=BarAbsent { bar: 5 }
+[P32-MMIO] author bdf seg=0 bus=0x00 dev=0x1f fn=3 verdict=BarAbsent { bar: 6 }
+[P33-CHAIN] author bdf seg=0 bus=0x00 dev=0x00 fn=0 verdict=Authored { verdict: RootComplexIntegrated }
+[P33-CHAIN] author bdf seg=0 bus=0x00 dev=0x01 fn=0 verdict=Authored { verdict: RootComplexIntegrated }
+[P33-CHAIN] author bdf seg=0 bus=0x00 dev=0x02 fn=0 verdict=Authored { verdict: RootComplexIntegrated }
+[P33-CHAIN] author bdf seg=0 bus=0x00 dev=0x1f fn=0 verdict=Authored { verdict: RootComplexIntegrated }
+[P33-CHAIN] author bdf seg=0 bus=0x00 dev=0x1f fn=2 verdict=Authored { verdict: RootComplexIntegrated }
+[P33-CHAIN] author bdf seg=0 bus=0x00 dev=0x1f fn=3 verdict=Authored { verdict: RootComplexIntegrated }
+[P-WIRE-MSI] author bdf seg=0 bus=0x00 dev=0x00 fn=0 verdict=CapabilityAbsent
+[P-WIRE-MSI] author bdf seg=0 bus=0x00 dev=0x01 fn=0 verdict=CapabilityAbsent
+[P-WIRE-MSI] author bdf seg=0 bus=0x00 dev=0x02 fn=0 verdict=Authored { msi: None, msix: Some(152) }
+[P-WIRE-MSI] author bdf seg=0 bus=0x00 dev=0x1f fn=0 verdict=CapabilityAbsent
+[P-WIRE-MSI] author bdf seg=0 bus=0x00 dev=0x1f fn=2 verdict=Authored { msi: Some(128), msix: None }
+[P-WIRE-MSI] author bdf seg=0 bus=0x00 dev=0x1f fn=3 verdict=CapabilityAbsent
+[P-WIRE-MSI] probes=6 graduated=2 degraded=4
+[PHASE2] device broker initialized devices=10 ownership-before-userland=true
+[R02A1] OBSERVE_BEFORE_SMP pre-SMP topology observed selected_mask=0x1 tlb_online_mask=0x1 reconcile_online_mask=0x0
+[PCI] ECAM segment=0 base=0xe0000000 buses=0x00-0xff
+[PCI] device bdf=0000:00:00.0 vendor=8086 device=29c0 class=06 subclass=00 prog_if=00 rev=00 header=00 command=0007 status=0000
+[PCI] device bdf=0000:00:01.0 vendor=1234 device=1111 class=03 subclass=00 prog_if=00 rev=02 header=00 command=0007 status=0000
+[PCI] device bdf=0000:00:02.0 vendor=1af4 device=1042 class=01 subclass=00 prog_if=00 rev=01 header=00 command=0007 status=0010
+[PCI] device bdf=0000:00:1f.0 vendor=8086 device=2918 class=06 subclass=01 prog_if=00 rev=02 header=80 command=0007 status=0000
+[PCI] device bdf=0000:00:1f.2 vendor=8086 device=2922 class=01 subclass=06 prog_if=01 rev=02 header=80 command=0007 status=0010
+[PCI] device bdf=0000:00:1f.3 vendor=8086 device=2930 class=0c subclass=05 prog_if=00 rev=02 header=80 command=0007 status=0000
+[IOMMU] program start confirm_te=true
+[IOMMU] DMAR found phys=0xfb75000
+[IOMMU][VT-d] haw=48 flags=0x01
+[IOMMU][VT-d] device scope type=3 bus=0xff dev=0x00 fn=0 enum_id=0 path_len=1
+[IOMMU][VT-d] device scope type=1 bus=0x00 dev=0x00 fn=0 enum_id=0 path_len=1
+[IOMMU][VT-d] device scope type=1 bus=0x00 dev=0x01 fn=0 enum_id=0 path_len=1
+[IOMMU][VT-d] device scope type=1 bus=0x00 dev=0x02 fn=0 enum_id=0 path_len=1
+[IOMMU][VT-d] device scope type=1 bus=0x00 dev=0x1f fn=0 enum_id=0 path_len=1
+[IOMMU][VT-d] device scope type=1 bus=0x00 dev=0x1f fn=2 enum_id=0 path_len=1
+[IOMMU][VT-d] device scope type=1 bus=0x00 dev=0x1f fn=3 enum_id=0 path_len=1
+[IOMMU][VT-d] DRHD segment=0 base=0xfed90000 include_all=false scopes=7
+[IOMMU][VT-d] caps segment=0 cap=0x00d2008c222f0606 ecap=0x0000000000f00f4a sagaw=0x06 mgaw=48 did_width=16 aw=1 psi=true nfr=1 frcd_off=0x220 iotlb_off=0xf8 ir=true ecs=false smts=false
+[IOMMU][VT-d] prepared Root table segment=0 root=0xbfa9000 contexts=per-bus programmed=false
+[IOMMU] IVRS missing
+[IOMMU] backend=IntelVtd units=1
+[IOMMU] backend=AmdVi units=0
+[IOMMU] program blocked domains start confirm_te=true
+[IOMMU] domain id=0 state=Blocked root=deferred
+[IOMMU] device bdf=0000:00:00.0 domain=0 state=Blocked
+[IOMMU] device bdf=0000:00:01.0 domain=0 state=Blocked
+[IOMMU] device bdf=0000:00:02.0 domain=0 state=Blocked
+[IOMMU] device bdf=0000:00:1f.0 domain=0 state=Blocked
+[IOMMU] device bdf=0000:00:1f.2 domain=0 state=Blocked
+[IOMMU] device bdf=0000:00:1f.3 domain=0 state=Blocked
+[IOMMU][VT-d] program start unit=0 segment=0 base=0xfed90000 confirm_te=true
+[IOMMU][VT-d] root table=0xbfa9000 context tables=1 default_context_present=false
+[IOMMU][VT-d] cap=0x00d2008c222f0606 ecap=0x0000000000f00f4a gsts=0x00000000
+[IOMMU][VT-d] unit=0 fault status clear
+[IOMMU][VT-d] root table address written
+[IOMMU][VT-d] root table pointer accepted
+[IOMMU][VT-d] invalidate ctx=Global(BootSetup) iotlb=Global(BootSetup) caig=1 iaig=1
+[IOMMU][VT-d] context+iotlb invalidation ok
+[IOMMU][VT-d] faults cleared
+[IOMMU][VT-d] QI enabled unit=0 queue=0xbfac000
+[IOMMU][VT-d] interrupt remapping enabled unit=0
+[IOMMU][VT-d] translation enable requested
+[IOMMU][VT-d] translation enabled
+[IOMMU] program summary dry_run=false devices=6 blocked=6 intel_units=1 amd_units=0 te_enabled_units=1
+[IOMMU] summary units=1 domains=1 assignments=6 table_pages=5
+[IOMMU] default policy=blocked
+[IOMMU] prepared table kind=IntelRootTable phys=0xbfa9000 aligned_4k=true zeroed=true programmed=false
+[IOMMU] prepared table kind=IntelContextTable phys=0xbfaa000 aligned_4k=true zeroed=true programmed=false
+[IOMMU] prepared table kind=IntelIrTable phys=0xbfab000 aligned_4k=true zeroed=true programmed=false
+[IOMMU] prepared table kind=IntelInvQueue phys=0xbfac000 aligned_4k=true zeroed=true programmed=false
+[IOMMU] prepared table kind=IntelInvStatus phys=0xbfad000 aligned_4k=true zeroed=true programmed=false
+[IOMMU] program complete dry_run=false te_enabled_units=1
+[PHASE3] iommu self-test start
+[PHASE3] iommu roundtrip window iova=0x4000000000 len=0x4000 pages=4 hpa=0xbfae000
+[IOMMU] authorized guest-candidate domain id=1 root=deferred
+[IOMMU] domain id=1 root=0xbfaf000 backend=IntelVtd
+[IOMMU][VT-d] invalidate(QI) ctx=Domain(1) iotlb=Page { did: 1, iva: 274877907010 }
+[PHASE3] iommu roundtrip map ok domain=1
+[PHASE3] iommu roundtrip readback ok
+[IOMMU][VT-d] invalidate(QI) ctx=Domain(1) iotlb=Page { did: 1, iva: 274877907010 }
+[IOMMU][VT-d] invalidate(QI) ctx=Domain(1) iotlb=Domain { did: 1, psi: None }
+[PHASE3] iommu roundtrip unmap+flush ok
+[PHASE3] iommu roundtrip post-unmap fail-closed ok
+[PHASE3] iommu roundtrip PASS
+[IOMMU][VT-d] unit=0 fault status clear
+[PHASE3] iommu fault-path substitution=unit-level (deterministic hardware fault deferred to G2 QEMU boot test)
+[PHASE3] iommu fault-path method=unit-level
+[PHASE3] iommu fault-path PASS
+[PHASE3] iommu self-test complete
+[IOMMU] drain pass post-program records=0 delivered=0 unresolved=0 marked=0 deferred=0 overflows=0
+[IOMMU] republished unit IR state units=1
+[PHASE4] virtio-pci transport initialized
+[PHASE4] broker MMIO grant issued base=0xc000000000 len=0x10000
+[IOMMU] reclaimed orphan guest-candidate domain id=1 (refused-attach record)
+[IOMMU][VT-d] IRTE programmed+IEC bdf=0000:00:02.0 sid=0x10 index=16 table=0xbfab000
+[IOMMU][VT-d] context programmed bdf=0000:00:02.0 did=1 aw=1 slpt=0xbfaf000 ce@0xbfaa100
+[IOMMU][VT-d] invalidate(QI) ctx=Domain(1) iotlb=Domain { did: 1, psi: None }
+[PHASE4] broker provisioned virtio-blk
+[CAP] Initializing capability system...
+[CAP] CDT initialized (6144 slots)
+[SCHED] Initializing scheduler...
+[SCHED] Initialized heapless scheduler on BSP
+[SCHED] Scheduler initialized with boot/idle thread
+[R02A1] stage sequence=3 logical_cpu_id=0 apic_id=0 stage=SchedulerReady online_mask=0x0 started_mask=0x1 ready_mask=0x0
+[R02A1] stage sequence=4 logical_cpu_id=0 apic_id=0 stage=OnlinePublished online_mask=0x1 started_mask=0x1 ready_mask=0x1
+[KERN] Legacy 8259 PIC disabled
+[TIMER] PIT initialized at ~100 Hz (divisor=11931, IRQ 0 → vector 32)
+[SMP] LAPIC Timer calibrated: 624960 ticks per 10ms
+[KERN] Local APIC Timer configured on BSP
+[KERN] I/O APIC IRQ routing configured
+[R02BI3B] smp=1 semantics BspOnly mask=0x1 zero AP targets
+[R02BI3B] AP target iteration complete attempts=0
+[KERN] Interrupts enabled (STI)
+[R02A1] OBSERVE_AFTER_INIT_SIPI AP startup stages captured selected_mask=0x1 started_mask=0x1 ready_mask=0x1 online_mask=0x1 tlb_online_mask=0x1
+[R02A1] AP startup stages captured
+[R02A1] OBSERVE_AFTER_AP_BARRIER AP startup barrier completed selected_mask=0x1 online_mask=0x1 ready_mask=0x1
+[R02A1] AP startup barrier completed
+[ACPI] RSDP found phys=0xfb7e000 revision=0 rsdt=0xfb7d000 xsdt=0x0
+[ACPI] table FACP found phys=0xfb79000 length=244
+[ACPI] table APIC found phys=0xfb78000 length=120
+[ACPI] table HPET found phys=0xfb77000 length=56
+[ACPI] table MCFG found phys=0xfb76000 length=60
+[ACPI] table DMAR found phys=0xfb75000 length=120
+[ACPI] table WAET found phys=0xfb74000 length=40
+[ACPI] table BGRT found phys=0xfb73000 length=56
+[ACPI] RSDT found phys=0xfb7d000 tables=7
+[ACPI] table MCFG found phys=0xfb76000
+[ACPI] MCFG entry segment=0 base=0xe0000000 buses=0x00-0xff end=0xefffffff
+[ACPI] table DMAR found phys=0xfb75000 length=120
+[ACPI] table IVRS missing
+[ACPI] table APIC found phys=0xfb78000 length=120
+[ACPI] table HPET found phys=0xfb77000 length=56
+[ACPI] table FACP found phys=0xfb79000 length=244
+[ACPI] HPET descriptor frozen phys=0xfed00000 vendor=0x8086 rev=1
+[ACPI] PM timer descriptor frozen space=SystemIo addr=0x608 width=24
+[R02A1] logical/APIC mapping validated=true selected_mask=0x1
+[R02A1] stable online topology compared classification=CompatibleDifference selected_mask=0x1 online_mask=0x1 ready_mask=0x1 tlb_online_mask=0x1
+[R02A1] topology reconciliation passed
+[R02BI1] logical topology integration passed
+[KERN] System call interface (syscall/sysret) configured
+
+═══════════════════════════════════════════════════
+  VeridianOS Phase V: Userland Transition
+  Syscalls + ELF Loader initialized
+  Awaiting init process...
+═══════════════════════════════════════════════════
+[R02A1] OBSERVE_BEFORE_USERLAND selected_mask=0x1 online_mask=0x1 ready_mask=0x1
+[KERN] Found initrd at phys 0xd99e000 (237144 bytes)
+[KERN] Found initramfs at phys 0xd632000 (1792000 bytes)
+[LOADER] Spawning new user process...
+[CAP] agent-mem pool carve stopped: 37/72 slots filled
+[CAP] Created MMIO/Reserved Untyped at slot 20 for phys 0x800000
+[CAP] Created Framebuffer Untyped at slot 21 for phys 0x80000000 (size_bits=21)
+[ELF] Loading segment: VAddr 0x400000 - 0x4283fc (41 pages) flags: P|U
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[ELF] Loading segment: VAddr 0x429000 - 0x42f590 (7 pages) flags: P|U|NX
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[ELF] Loading segment: VAddr 0x42f590 - 0x42fe38 (1 pages) flags: P|W|U|NX
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[LOADER] Telemetry page mapped at virtual 0x7fffff000000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[INVENTORY] published 9 devices + 1 authority records at virtual 0x7ffffe000000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[LOADER] User stack allocated at 0x700000000000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[LOADER] User stack allocated at 0x700000010000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[TLB] stale-sweep ring full: dropping armed sweep for 0xbfb4000
+[LOADER] Initramfs mapped at virtual 0x600000000000 (1792000 bytes)
+[LOADER] User entry point: 0x40a780
+[SCHED] Created user thread "init-tx" idx=4, stack_top=0xffffffff80a430b0
+[SCHED] Created user thread "init-rx" idx=5, stack_top=0xffffffff80a630b0
+[LOADER] Process spawned and scheduled
+[MM] identity window above 1 GiB retired (finalize_identity_teardown)
+[SCHED] Created kernel thread "reclaim" idx=6, stack_top=0xffffffff80a830b0
+[RECLAIM] spawned kernel reclaim thread idx=6
+[SCHED] Scheduler started — preemptive multitasking active
+[TIMER DEBUG] cpu=0 tick=1
+[init] Initramfs loaded successfully at ring 3!
+[init] Found and spawning 'registry.elf' (Naming Server)...
+[loader] Spawning agent...
+[VMM] Created new VSpace: PML4 at 0xfe1e000, kernel entries copied from 0xeb28000
+[TIMER DEBUG] cpu=0 tick=2
+[RECLAIM] thread online (IF=1, non-IRQ)
+[TIMER DEBUG] cpu=0 tick=3
+[SCHED] Created managed user thread "tcb-child" idx=7, stack_top=0xffffffff80aa30b0
+[loader] LLM Agent spawned successfully!
+[init] File 'llm_agent.elf' not found in initramfs.
+[init] File 'vision_agent.elf' not found in initramfs.
+[init] 'virtio_blk_driver.elf' claimed by a DRIVER_DOMAINS spec — legacy spawn suppressed (P26-R8)
+[init] 'vfs_server.elf' claimed by a DRIVER_DOMAINS spec — agent spawn suppressed (P26-R8)
+[loader] Spawning driver domain 'virtio_blk_driver.elf'...
+[loader] request does not resolve against inventory; spawn denied
+[init] domain 'virtio_blk_driver.elf' spawn refused (see [loader] reason)
+[loader] Spawning driver domain 'vfs_server.elf'...
+[VMM] Created new VSpace: PML4 at 0xfe26000, kernel entries copied from 0xeb28000
+[SCHED] Created managed user thread "tcb-child" idx=8, stack_top=0xffffffff80ac30b0
+[loader] domain service 'vfs' plumbed
+[loader] driver domain spawned successfully!
+[loader] Spawning driver domain 'console.elf'...
+[VMM] Created new VSpace: PML4 at 0xfe2f000, kernel entries copied from 0xeb28000
+[SCHED] Created managed user thread "tcb-child" idx=9, stack_top=0xffffffff80ae30b0
+[VFS] alive
+[VFS] boot arg0=00007ffffd000000 rdi=00007ffffd000000
+[VFS] VFS_RDI_MATCH rdi=arg0=00007ffffd000000
+[VFS] VFS_DDENV_CORROBORATED devices=0
+[VFS] VFS_DOMAIN_ARM slots=domain-service
+[VFS] provider tcb minted-unused slot=0000000000000062 client_ep=0000000000000063
+[SCHED] IPC_TIMEOUT_ARMED idx=8 deadline=453001 door=SYS_CALL ep=96 domain=0xfe26000
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[loader] platform claim minted ioport=1016..1024 irq=4
+[loader] domain service 'console' plumbed
+[loader] driver domain spawned successfully!
+[loader] Spawning driver domain 'tmpfs.elf'...
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[CONSOLE] CONSOLE_RDI_MATCH rdi=00007ffffd000000
+[CONSOLE] CONSOLE_DDENV_CORROBORATED devices=0
+[SCHED] Created managed user thread "tcb-child" idx=10, stack_top=0xffffffff80b030b0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffdb000, top 0x7ffefffdc000
+[CONSOLE] provider thread started
+[SCHED] Created managed user thread "tcb-child" idx=11, stack_top=0xffffffff80b230b0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffd9000, top 0x7ffefffda000
+[CONSOLE] rx thread started
+[VMM] Created new VSpace: PML4 at 0xfe3c000, kernel entries copied from 0xeb28000
+[SCHED] Created managed user thread "tcb-child" idx=12, stack_top=0xffffffff80b430b0
+
+[uart] claimed by 15
+[CONSOLE] uart ioport enabled
+[CONSOLE] uart init 8n1 115200 fifo ier=dr
+[CONSOLE] irq4 bound notif=102
+[CONSOLE] irq4 armed
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[CONSOLE] provider ready
+[registry] Received IPC! op=OP_REGISTER
+[CONSOLE] console registered
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[CONSOLE] hello ack ver=1
+U3H[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+U3WIRE
+[CONSOLE] write ack bytes=8
+[CONSOLE] irq4 fired
+
+[CONSOLE] rx byte=0x000000000000000a
+[CONSOLE] rx drained n=1
+[CONSOLE] irq4 fired
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[CONSOLE] flush ack
+U3P[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[CONSOLE] read byte=0x000000000000000a
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+U3C[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[CONSOLE] close ack
+[CONSOLE] serving door=97
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[loader] domain service 'tmpfs' plumbed
+[loader] driver domain spawned successfully!
+[loader] Spawning driver domain 'shell.elf'...
+[TMPFS] alive
+[TMPFS] TMPFS_DDENV_CORROBORATED devices=0
+[TMPFS] arena bytes=65536 files=8 cap=65536 storage=shared-pages page=4096 pages=16
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_REGISTER
+[TMPFS] tmpfs registered
+[TMPFS] serving door=97
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[loader] domain service 'shell' plumbed
+[loader] driver domain spawned successfully!
+[loader] Spawning driver domain 'bootcheck.elf'...
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[SHELL] SHELL_RDI_MATCH rdi=00007ffffd000000
+[SHELL] SHELL_DDENV_CORROBORATED devices=0
+[registry] Received IPC! op=OP_REGISTER
+[SHELL] shell registered
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[SHELL] console door=16
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[SHELL] console hello ack ver=1
+
+veridian shell (u4) - type help
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[SHELL] tmpfs epoch bound
+[SHELL] rc name=rc[D3] ERR op=0000000000000045 reason=not-found
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[SHELL] vfs epoch released
+
+[SHELL] rc: no file
+[SHELL] rc_lines=0 rc_err=0
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+veridian> [registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[SHELL] prompt up
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[CONSOLE] irq4 fired
+h[CONSOLE] rx byte=0x0000000000000068
+[CONSOLE] rx drained n=1
+[CONSOLE] irq4 fired
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[loader] driver domain spawned successfully!
+[init] Found and spawning 'pm.elf' (process manager)...
+[loader] Spawning driver domain 'pm.elf'...
+[bootcheck] up
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[CONSOLE] irq4 fired
+e[CONSOLE] rx byte=0x0000000000000065
+[CONSOLE] rx drained n=1
+[CONSOLE] irq4 fired
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[CONSOLE] irq4 fired
+l[CONSOLE] rx byte=0x000000000000006c
+[CONSOLE] rx drained n=1
+[CONSOLE] irq4 fired
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[loader] driver domain spawned successfully!
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[CONSOLE] irq4 fired
+p[CONSOLE] rx byte=0x0000000000000070
+[CONSOLE] rx drained n=1
+[CONSOLE] irq4 fired
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[CONSOLE] irq4 fired
+
+[CONSOLE] rx byte=0x000000000000000a
+[CONSOLE] rx drained n=1
+[CONSOLE] irq4 fired
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[SPAWN] delegation pack delivered
+[SPAWN] pm delegated (pack + registry endpoint)
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[bootcheck] choreo: no doorbell cap - no program pending
+[init-tx] bootstrap IPC endpoint ready
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[init-rx] receiver online
+[init-rx] bootstrap IPC endpoint ready
+[SPAWN] delegation pack mapped (frames+seeds)
+[SPAWN] door thread armed
+[SHELL] cmd=help
+commands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep toolseq run kill status ps domains mounts hello quit mkdir touch chmod rmdir head wc diff cmp cut tr file true false : basename dirname sed set export env unset edit test [ if for while break continue source history od hexdump xxd strings case expr let eval shift read printf tee xargs trap getopts nl tac rev fold comm join paste split fmt seq yes mktemp time uname install
+  ls / ls tmp: / ls blk: - enumerate (D3_VFS v2)
+  cat/stat <name> / tail [-n N] <name> - read path (bare=blk, tmp:=tmpfs)
+  write/append/rm tmp:<file> / echo <text> [> tmp:f|>> tmp:f] - tmpfs write path (blk:=ro)
+  cp/mv <src> tmp:<file> - copy/move (no clobber; mv deletes src)
+  grep <pat> <name> - substring match over bulk read
+  mkdir/touch/rmdir tmp:<name> - flat dir verbs (rmdir refuses non-empty)
+  chmod +x|-x tmp:<name> - tmpfs exec grant; source/. refuse a tmp: file without it
+  head [-n N] / wc [-lwc] <name> - bounded reads (+? more = unread tail)
+  sort/uniq <name> - sort lines / adjacent-dedup (POSIX uniq, not sort|uniq)
+  du [-a] <path> - byte totals via LS/STAT (depth/entries bounded)
+  find <path> <substr> - name match (+dir named, hits bounded +? more)
+  df [tmp:|blk:] - tmpfs slots/arena vs used; blk capacity n/a (ro)
+  diff <a> <b> - line diff: --- hunks, </> rows, differ|identical
+  cmp [-s] <a> <b> - byte compare: differ byte/line, EOF, or identical
+  cut -d C -f N[,M..] <name> / tr A B|tr -d S < name - fields/translate
+  file <name> - empty|ASCII text|data on <=64B sample (magic-free)
+  a ; b | a && b | a || b - chain on success/fail (<=8 cmds); # comments
+  a | b | c - pipe staged rows to a filter (grep sort uniq head tail wc tr cut od hexdump xxd strings read tee xargs sed nl tac rev fold fmt; <=8 stages)
+  true/false/: - succeed/fail/succeed (chain probes)
+  basename/dirname <path> - final/leading component (pure string)
+  sed [-n] [-e c].. <c> [tmp:f] - stream edit: [a[,a]]{p,d,s/x/y/[gp]} a=N|$|/lit/ (pipe-able)
+  nl [-b t|a] / tac / rev / fold [-w N] [name] - number/reverse-lines/reverse-bytes/wrap rows (pipe-able)
+  comm [-123] <a> <b> / join [-1 F] [-2 F] [-t C] <a> <b> - sorted-file column compare / field equijoin
+  paste [-d LIST] <a> <b> / split [-l N] <file> [prefix] - side-by-side merge / tmp: chunk fan (<=8)
+  fmt [-w N] [name] / seq [FIRST [INC]] LAST / yes [STR] - reflow/i64 sequence/capped repeat (pipe-able: fmt)
+  mktemp [TEMPLATE] / time <cmd...> / uname [-a] - unique tmp: name / tick-delta / identity row
+  run --background <name> [args...] / jobs [-c] - native background jobs (8 records)
+  wait [-t DURATION] <pid|%job> / timeout DURATION <name> [args...] - bounded pm lifecycle
+  sleep DURATION / uptime - cooperative delay / monotonic scheduler uptime (us/ms/s/m, <=60s)
+  set/export NAME=VAL, unset NAME, env - shell vars ($NAME ${N} $? $$)
+  $(cmd) - command substitution: splice cmd's output into the line (<=4KiB, one level)
+  $((expr)) / expr E / let n=e - i64 arithmetic on ONE evaluator: + - * / % ( ) cmp && || (arith:<tag> refusals)
+  tmp:* tmp:? tmp:[a-z] - glob tmpfs names after $-expansion (quote suppresses; sorted)
+  edit <tmp:path> - line editor (ed-subset: p l N a i d s/OLD/NEW w q = $)
+  test EXPR / [ EXPR ] - status-only test (-f -d -e -z -n = != -eq..-ge ! -a -o)
+  if C; then L; [else L;] fi / for N in W..; do L; done / while C; do L; done
+  case W in PAT[|PAT]..) L ;; .. esac - glob dispatch, first match wins (in-closers: ;;)
+  read [-r] [-p P] NAME.. - one console/pipe-tail line into vars: IFS split, last name takes remainder
+  break/continue - loop control inside for/while do-lists (else: not in a loop)
+  source/. <name> [args] - run a file's lines through the shell; args bind $1..$N $# $@ $* (tmp: needs chmod +x; tmp:rc also runs at startup)
+  shift [n] - rotate the live source frame's positional args (past the count refuses)
+  history [-c] [> tmp:f|>> tmp:f] - recorded rows; !n/!!/!prefix re-run (token-0)
+  eval [args...] - join args w/ spaces + re-parse the line (depth <=4; not a pipe stage)
+  trap [-p|-] [action] [SIG..] - trap table on EXIT/ERR/INT (action re-dispatches; reset = disarm)
+  getopts <spec> <name> [args] - option scan into vars: OPTIND/OPTARG, ':' silent + '?' reporting
+  od [-A x|d|o|n] [-t x1|x2|c|d1|d2] [-N n] [-j n] / hexdump|xxd [-C] / strings [-n N] [-t x|d|o|n] <name> - byte views
+  ask <text> - ASSIST generate (stories260k model)
+  run <name> [args] - pm door: spawn name.elf, wait for its exit code
+  kill <pid> - pm door: terminate a spawned program
+  status <pid> - pm door: one proc row (sweep-fresh)
+  ps/domains - pm door LIST + band budget; probe fallback
+  quit - release the console epoch and park (not a shutdown)
+veridian> [CONSOLE] irq4 fired
+r[CONSOLE] rx byte=0x0000000000000072
+[CONSOLE] rx drained n=1
+[CONSOLE] irq4 fired
+[CONSOLE] irq4 fired
+u[CONSOLE] rx byte=0x0000000000000075
+[CONSOLE] rx drained n=1
+[CONSOLE] irq4 fired
+[CONSOLE] irq4 fired
+n[CONSOLE] rx byte=0x000000000000006e
+[CONSOLE] rx drained n=1
+[CONSOLE] irq4 fired
+[CONSOLE] irq4 fired
+ [CONSOLE] rx byte=0x0000000000000020
+[CONSOLE] rx drained n=1
+[CONSOLE] irq4 fired
+[CONSOLE] irq4 fired
+b[CONSOLE] rx byte=0x0000000000000062
+[CONSOLE] rx drained n=1
+[CONSOLE] irq4 fired
+[CONSOLE] irq4 fired
+y[CONSOLE] rx byte=0x0000000000000079
+[CONSOLE] rx drained n=1
+[CONSOLE] irq4 fired
+[CONSOLE] irq4 fired
+e[CONSOLE] rx byte=0x0000000000000065
+[CONSOLE] rx drained n=1
+[CONSOLE] irq4 fired
+[CONSOLE] irq4 fired
+ [CONSOLE] rx byte=0x0000000000000020
+[CONSOLE] rx drained n=1
+[CONSOLE] irq4 fired
+[CONSOLE] irq4 fired
+7[CONSOLE] rx byte=0x0000000000000037
+[CONSOLE] rx drained n=1
+[CONSOLE] irq4 fired
+[CONSOLE] irq4 fired
+
+[CONSOLE] rx byte=0x000000000000000a
+[CONSOLE] rx drained n=1
+[CONSOLE] irq4 fired
+[SHELL] cmd=run

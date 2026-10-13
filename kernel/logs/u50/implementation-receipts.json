@@ -1,0 +1,57 @@
+{
+  "implementation_commit": "854b9565491d059fd173e86ec672dfd43d4af779",
+  "paths": {
+    "TRACK-U-NATIVE-USERLAND.md": {
+      "sha256": "9758dba8127d4637c75f5089089544561faa8fe73d72940c2e49d720b46ec468",
+      "bytes": 4726517
+    },
+    "docs/README.md": {
+      "sha256": "60e79363bb5aec0e8eb49d48800b3cc929fe768671252ae43579cc4fdd9a4b05",
+      "bytes": 7142
+    },
+    "docs/tracku/U50_SCHEDULER_TIMER_PROGRESS.md": {
+      "sha256": "60ff980aebb35fcda6a1d6799511ad6d5d77e5c54a471fe88b0d39ee9ea50bcc",
+      "bytes": 1873
+    },
+    "kernel/logs/solo-integration/u50.cmd.txt": {
+      "sha256": "cf5b00ab4fec4a824aa85e554fafd9fc85a4b0ac309a77c779081f7515774932",
+      "bytes": 654
+    },
+    "kernel/src/arch/x86_64/mod.rs": {
+      "sha256": "8903bc96c6fb47d040d2b81dfb9d4efe49c5996e47cc685bcd5e7986882c1aa8",
+      "bytes": 11057
+    },
+    "kernel/src/arch/x86_64/smp.rs": {
+      "sha256": "beb1c6e36b4abbe29c67c48d63ea1ef1d5506f65373516c0ad361efeec06461e",
+      "bytes": 104119
+    },
+    "kernel/src/arch/x86_64/timer.rs": {
+      "sha256": "de7ef2d468c806943039417cd920c6a89cf10b5f2501f82dc378c39b800e5809",
+      "bytes": 3807
+    },
+    "kernel/tests/r01a-host/fixtures/u50_timer.rs.in": {
+      "sha256": "e59b1000bb552d19d1f25370e3bfb57436397571ef9387304adefef58c2aaecc",
+      "bytes": 9631
+    },
+    "kernel/tests/r01a-host/src/lib.rs": {
+      "sha256": "9488843e976df0392b28a8d79790173013696a08ed3f45cdad106baa332c6882",
+      "bytes": 1843997
+    },
+    "kernel/tests/r01a-host/src/r_u50.rs": {
+      "sha256": "0df422dd92a5c7cfe39ba85f4396220d7354a89aac0143cb56ca56b50154be5e",
+      "bytes": 4312
+    },
+    "tools/check-u50-host.py": {
+      "sha256": "715a894524395a05fb8641d59d51bd7c411e0fe10c3d159216794f550c50b578",
+      "bytes": 3371
+    },
+    "tools/run-u50-tcg.py": {
+      "sha256": "d9d0a8ea4cb79b65d337718f8b8d424d74f309280a1978f27a5f301c75467b85",
+      "bytes": 7026
+    },
+    "tools/test_u50_tcg.py": {
+      "sha256": "0f9b562bc0db125c83bc66ca90bb06a18733169b6d81795e4111c8a1a7d01ab1",
+      "bytes": 3177
+    }
+  }
+}

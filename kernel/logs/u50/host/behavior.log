@@ -1,0 +1,20 @@
+
+running 16 tests
+test actual_irq_frontend_consumes_the_old_arm_before_requesting_a_fresh_one ... ok
+test calibration_unavailable_never_reads_current_count_or_enables_a_timer ... ok
+test contended_scheduler_retry_can_arm_ten_microseconds_after_consumption ... ok
+test count_overflow_remains_clamped_and_cannot_override_an_earlier_arm ... ok
+test each_of_four_fixed_cpu_slots_has_an_independent_pending_arm ... ok
+test earlier_queue_head_replaces_a_later_timer ... ok
+test equal_remaining_request_does_not_rewrite_the_hardware ... ok
+test expired_pending_interrupt_is_not_replaced_with_a_future_interval ... ok
+test hardware_counter_comparison_programming_and_shadow_publish_are_irq_atomic ... ok
+test initial_count_precedes_unmask_and_shadow_is_the_committed_request ... ok
+test irq_consumption_on_one_cpu_does_not_reset_another_cpu_arm ... ok
+test later_request_keeps_the_existing_expiry_and_accounting_shadow ... ok
+test programming_restores_interrupt_enable_state_and_preserved_arms_do_too ... ok
+test repeated_yields_cannot_push_a_one_millisecond_tick_into_the_future ... ok
+test unknown_shadow_index_remains_zero ... ok
+test zero_delay_masks_and_allows_a_later_fresh_arm ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

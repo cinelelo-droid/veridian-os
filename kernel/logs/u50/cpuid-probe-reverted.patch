@@ -1,0 +1,19 @@
+diff --git a/kernel/src/mm/tlb.rs b/kernel/src/mm/tlb.rs
+index 8ce82de87..c5b662db9 100644
+--- a/kernel/src/mm/tlb.rs
++++ b/kernel/src/mm/tlb.rs
+@@ -201,6 +201,14 @@ static R01D_TEST_WITHHOLD_CPU: AtomicU64 = AtomicU64::new(u64::MAX);
+ 
+ /// Read the raw hardware APIC identity; it is never an array index.
+ pub fn current_apic_id() -> u32 {
++    // U50: the canonical topology already identifies the BSP through CPUID.
++    // Use the same architectural identity on scheduling/interrupt paths,
++    // without a LAPIC MMIO read at every context switch.
++    #[cfg(feature = "r02b-i1-logical-topology")]
++    {
++        return crate::acpi::madt::current_bsp_apic_id();
++    }
++    #[cfg(not(feature = "r02b-i1-logical-topology"))]
+     // SAFETY: `lapic` is the direct-mapped LAPIC window at the constant `LAPIC_BASE`; `0x20 / 4` is the constant APIC ID register offset inside its 4KiB page.
+     unsafe {
+         let lapic = (LAPIC_BASE + crate::mm::address::DIRECT_MAP_OFFSET) as *const u32;

@@ -1,12 +1,135 @@
-TIMESTAMP: 2026-10-13
+TIMESTAMP: 2026-10-13T07:18:23.220501+00:00
 RUNNER: Codex, second architect; native implementation lane.
 BASE: U49 4d8a1e522b6e203f6edc909376db7d3642dea435;
   latest integration c1c46da607a1bdfb5a3d015860be15412c201089.
 BRANCH: feat/u50-scheduler-timer-progress
-COMMITS: implementation and evidence commits follow.
-SCOPE: Internal x86 one-shot progress under repeated yields, actual IRQ
-  consumption and native process execution; no wire/syscall/authority change.
+COMMITS: C1 854b9565491d059fd173e86ec672dfd43d4af779: preserve armed scheduler timers and native progress;
+  curated evidence commit follows. No PR or merge.
+SCOPE: Internal x86 one-shot scheduling progress across repeated yields;
+  preserves pending hardware expiry and actual fired accounting shadow.
+  No wire/syscall, calibration, vector, CPU-width, priority or authority change.
 
-Initial native probe PASS: help, run bye 7 with exited code7 and prompt recovery.
-Host16/0; pre-U50 production sources8pass/8fail on the same tests.
-Full native lifecycle, regression and ABI gates in progress.
+GATES:
+  H1: . "$HOME/.cargo/env"; python3 -B tools/check-u50-host.py
+    --output-dir /workspace/scratch/u50-host: exit0,16/0.
+    Actual X86Timer trait implementation, LAPIC count/rearm helpers,
+    original overflow clamp and timer IRQ frontend. MMIO, interrupt-state,
+    telemetry and scheduler callback are H hooks; no privileged instruction
+    or native/SMP capability claim from H. IRQ hook enters with IF disabled.
+    Repeated50us yield requests cannot move the1000us arm; later/equal
+    requests and already-expired pending arms keep the original expiry and
+    accounting shadow. Earlier queue heads rearm. Actual IRQ consumes before
+    fresh1000us/contended10us callback rearm. Zero masks and permits a fresh
+    arm. Four CPU-slot isolation, calibration absent/no-count-read, overflow
+    clamp, count-before-unmask, unknown shadow index, restored IF and IRQ-
+    atomic comparison/programming/publication are checked.
+  H2: SAME16 tests compiled with --source-root /workspace/scratch/u50-before-source:
+    pre-U50 production source8pass/8fail. Separate compiled original-controller
+    binary (not a parallel model). This reproduces postponement, shadow rewrite,
+    expired-IRQ postponement and absence of an atomic programming window.
+    Original/current source hashes and trial logs retained.
+  H3: neutral cwd /tmp; exact argv/env in ../u50/host/regression-command.json.
+    cargo test --manifest-path .../kernel/tests/r01a-host/Cargo.toml --lib --
+    <selected native/ABI/provider/env/IRQ/scheduler/timer/topology families,
+    35 exact exclusions,--test-threads=1>: exit0,455/0. Five U50 pins included.
+    Initial454/36. One own source witness normalized across rustfmt whitespace.
+    SAME initial binary on pre-U50 source roots reproduces all35 non-own failures,
+    no missing anchors.29 prior exclusions plus6 existing failures exposed by
+    broader coverage: two r28_3 enqueue/drain witnesses, two scheduler-audit
+    census/spine witnesses, corr IRQ defect-ledger witness and prior scheduler
+    mutex-review IRQ-window census. No newly failing production case excluded.
+    SAME final binary on current/pre-U50 roots:35/35 failed cases at each,
+    no missing anchors; SHA unchanged before/after comparison. This is not an
+    independently compiled baseline crate or a full-suite green claim.
+    Lean baseline/export paths and both binary hashes/sizes retained; no new
+    giant binary copies. Compilation syntax witness corrected before execution;
+    a later disk-full build was recovered by deleting only reproducible host-
+    target Cargo debug cache, preserving sources/evidence/native ELFs/prior
+    binaries. Cleanup receipt retained. Kernel census uses lossless byte counts
+    and UTF8-lossy text matching prior methodology; tracked test.rs contains
+    pre-existing non-UTF8 bytes, unchanged by this lane.
+  H4: python3 -B tools/test_u50_tcg.py: exit0,6/0; carried test_u43_tcg.py4/0.
+    Individual observed UART bytes pace input. Concurrent diagnostics can leave
+    orphan tails between them; an unnecessary whole-command contiguous-echo
+    check was removed. Response begins strictly after the last echoed input
+    byte, excluding expected tokens in the command. Raw response assertions
+    remain unfiltered; fixed literal matching permits only known diagnostic
+    lines between real output fragments. Wrong counts and unrelated text
+    cannot pass. Earlier echo/fragment/parenthesis observer failures retained.
+  C1: default native kernel cargo check: exit0.
+  C2: featured kernel/shared/init/libveridian/vmm_smoke/vfs_server/assistant/
+    userland_rt/console/shell/tmpfs cargo check: exit0. Features
+    r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm,
+    hypervisor-vmx; exact commands in ../u50/build-results.json.
+    Existing warnings remain; no warning-free claim.
+  C3: complete native image build: exit0. All existing staging/pack checks
+    pass: shell99/100, console10/24, tmpfs38/59, VFS22/43, pm34/128;
+    program reserves29 pages, delegated17-program pack106/192 frames,
+    427008 bytes. Manifest27 members/25 staged ELFs, assistant absent.
+    Final boots reuse identical staged/ESP/disk bytes after observer-only
+    changes; production source and all image hashes checked before reuse.
+  A1: full bash tools/check-abi-freeze.sh after C1: exit0; all102 manifest
+    transitions amendment-covered; frozen surface identical. No amendment
+    or manifest mutation needed for this internal mechanism.
+  D1: own modified Rust excerpts/fixtures/pins rustfmt, Python AST and
+    git diff --check pass. Only x86 mod.rs/smp.rs/timer.rs changed in kernel.
+    All host/image receipts match. Protected delta zero for kernel/mm,
+    kernel/sched, init/pm/lib/shared/runtime/providers/old apps/console/
+    registry/manifest/frozen surface/normative docs. Six parked retention
+    hashes unchanged. Prior reports/logs remain unchanged.
+
+NATIVE TCG:
+  QEMU10.0.13, TCG/max/smp1/q35, icount shift3/sleep=on; boot bound180s,
+  per-byte echo bound30s and command/prompt bound120s. Final verdict PASS,
+  driver exit0,20 completed commands. Exact argv and all raw responses in
+  ../u50/tcg/session.json; raw UART separately retained in exact base64.
+  run bye 7 creates a real process and reports exited code7; prompt returns.
+  uptime/sleep20ms/uptime: 4168001 -> 24156001us,
+  delta 19988000us >=20_000. This includes
+  input/session latency and is not a sleep precision/performance measurement.
+  Native genfile creates4097 bytes spanning two pages, stat confirms size and
+  exec=no; native cksum matches independent GNU reference Z:2126283854 and
+  Q:3677646167. rm then stat:not-found confirms removal; recreate with Q and
+  a different checksum proves new content and storage reuse. Every native
+  program's required exit code is checked (0 success,1 absent stat,7 bye).
+  Background hello is live at immediate wait deadline, kill succeeds, wait
+  confirms killed code0; timeout200ms hello confirms killed code0; final echo
+  confirms prompt recovery. No mocked child/clock/IPC in these TCG claims.
+  Final session began at pre-commit U49 dirty=true; C1 and matching image/
+  production input hashes attest final implementation. All subsequent changes
+  are records. Optional assistant absent; no inference, HW/KVM/SMP claim.
+
+DIAGNOSIS AND LIMITS:
+  Original U49 launch BOUND at a frequently executed CPU-identity read.
+  A nine-line CPUID substitution did not resolve it; that probe is retained
+  and fully reverted. A paused QMP stack then showed yield_now/execute_switch/
+  timer programming. Repeated rearm postponement was independently reproduced
+  against original controller bodies. Preserving actual armed timers enabled
+  native exit/prompt progress; final IRQ-atomic implementation completed20
+  commands. No new CPU identity implementation was published.
+  One intermediate native observer failed on interleaved UNKNOWN diagnostic
+  tails despite each byte echo; another saw actual genfile output/exit0 but
+  a split success message; another saw real immediate-wait refusal but used
+  unescaped parentheses. These are observer findings, not hidden native
+  failures. Complete final raw assertions and observer tests retained.
+  VFS still emits FAIL reason=blk-lookup; bye/hello report registry blk absent.
+  This is an unresolved block-service startup finding, not corrected or
+  documented as supported. The completed storage lifecycle is RAM-only.
+  Native UART debug output still interleaves; the raw logs preserve it.
+  Hardware timing, SMP behavior, persistent writes and full OS conformance
+  remain outside this phase's evidence. Earlier parked work stays parked.
+
+DELIVERABLES:
+  IRQ-atomic x86 one-shot preservation using remaining calibrated hardware
+  count; per-existing-CPU pending-arm consumption and unchanged fired shadow;
+  original/current production-body host runner, actual native process/clock/
+  RAM lifecycle runner and paused QMP stack capture; tested raw UART observer;
+  U50 doc/index, one END ledger/module/admissions and curated artifact receipts.
+
+NEVER_TOUCHED:
+  IRQ routing/vector, scheduler queue/budget accounting policy, calibration
+  mechanism, kernel memory/table reclamation, syscall/register/wire surface,
+  root/EXEC/device authority, all Ring3 implementation, storage/write policy,
+  prior published branches/audit reports/logs and six parked retention files.
+  No PR, merge, old-branch overwrite, host/SMP/KVM/silicon shortcut or
+  native block/inference claim.

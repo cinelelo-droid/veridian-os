@@ -1,0 +1,11 @@
+{
+  "current": [
+    250,
+    176342,
+    846,
+    174
+  ],
+  "non_utf8_paths": [
+    "kernel/src/test.rs"
+  ]
+}

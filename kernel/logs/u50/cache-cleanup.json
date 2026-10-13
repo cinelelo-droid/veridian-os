@@ -1,0 +1,6 @@
+{
+  "path": "/workspace/scratch/veridian-kernel-target/debug",
+  "removed_bytes": 490295335,
+  "kind": "Reproducible host-target Cargo build cache only",
+  "preserved": "Source, logs, evidence, native-target/release ELFs and all earlier pin-binary copies."
+}

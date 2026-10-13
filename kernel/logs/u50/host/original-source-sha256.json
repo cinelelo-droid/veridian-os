@@ -1,0 +1,7 @@
+{
+  "kernel/src/arch/x86_64/mod.rs": "e7382385bf84de9012402f14b3ac5bdc7cd28fa8e4935e2de8543b1559653424",
+  "kernel/src/arch/x86_64/smp.rs": "b7efc696e016243008eb21a2b1c3d066d595ec796bc6a53e961351328dd8831f",
+  "kernel/src/arch/x86_64/timer.rs": "9642dbecbe1df8fe11fc990a0a83aa56a3afca43b57dde64f1fb46a4a85cb193",
+  "tools/check-u50-host.py": "715a894524395a05fb8641d59d51bd7c411e0fe10c3d159216794f550c50b578",
+  "kernel/tests/r01a-host/fixtures/u50_timer.rs.in": "e59b1000bb552d19d1f25370e3bfb57436397571ef9387304adefef58c2aaecc"
+}

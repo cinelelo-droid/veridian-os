@@ -1,0 +1,97 @@
+
+running 16 tests
+test actual_irq_frontend_consumes_the_old_arm_before_requesting_a_fresh_one ... ok
+test calibration_unavailable_never_reads_current_count_or_enables_a_timer ... ok
+test contended_scheduler_retry_can_arm_ten_microseconds_after_consumption ... ok
+test count_overflow_remains_clamped_and_cannot_override_an_earlier_arm ... FAILED
+test each_of_four_fixed_cpu_slots_has_an_independent_pending_arm ... FAILED
+test earlier_queue_head_replaces_a_later_timer ... ok
+test equal_remaining_request_does_not_rewrite_the_hardware ... FAILED
+test expired_pending_interrupt_is_not_replaced_with_a_future_interval ... FAILED
+test hardware_counter_comparison_programming_and_shadow_publish_are_irq_atomic ... FAILED
+test initial_count_precedes_unmask_and_shadow_is_the_committed_request ... ok
+test irq_consumption_on_one_cpu_does_not_reset_another_cpu_arm ... FAILED
+test later_request_keeps_the_existing_expiry_and_accounting_shadow ... FAILED
+test programming_restores_interrupt_enable_state_and_preserved_arms_do_too ... ok
+test repeated_yields_cannot_push_a_one_millisecond_tick_into_the_future ... FAILED
+test unknown_shadow_index_remains_zero ... ok
+test zero_delay_masks_and_allows_a_later_fresh_arm ... ok
+
+failures:
+
+---- count_overflow_remains_clamped_and_cannot_override_an_earlier_arm stdout ----
+
+thread 'count_overflow_remains_clamped_and_cannot_override_an_earlier_arm' (1980) panicked at /workspace/scratch/u50-before-host/native.rs:413:5:
+assertion `left == right` failed
+  left: Some(4294967296)
+ right: Some(4294967295)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- each_of_four_fixed_cpu_slots_has_an_independent_pending_arm stdout ----
+
+thread 'each_of_four_fixed_cpu_slots_has_an_independent_pending_arm' (1981) panicked at /workspace/scratch/u50-before-host/native.rs:387:9:
+assertion `left == right` failed
+  left: Some(9050)
+ right: Some(1000)
+
+---- equal_remaining_request_does_not_rewrite_the_hardware stdout ----
+
+thread 'equal_remaining_request_does_not_rewrite_the_hardware' (1983) panicked at /workspace/scratch/u50-before-host/native.rs:320:5:
+assertion `left == right` failed
+  left: 6
+ right: 3
+
+---- expired_pending_interrupt_is_not_replaced_with_a_future_interval stdout ----
+
+thread 'expired_pending_interrupt_is_not_replaced_with_a_future_interval' (1984) panicked at /workspace/scratch/u50-before-host/native.rs:329:5:
+assertion `left == right` failed
+  left: Some(7000)
+ right: Some(1000)
+
+---- hardware_counter_comparison_programming_and_shadow_publish_are_irq_atomic stdout ----
+
+thread 'hardware_counter_comparison_programming_and_shadow_publish_are_irq_atomic' (1985) panicked at /workspace/scratch/u50-before-host/native.rs:438:9:
+assertion failed: h.borrow().devices[0].interrupt_states.iter().all(|enabled| !enabled)
+
+---- irq_consumption_on_one_cpu_does_not_reset_another_cpu_arm stdout ----
+
+thread 'irq_consumption_on_one_cpu_does_not_reset_another_cpu_arm' (1987) panicked at /workspace/scratch/u50-before-host/native.rs:373:5:
+assertion `left == right` failed
+  left: Some(7000)
+ right: Some(1000)
+
+---- later_request_keeps_the_existing_expiry_and_accounting_shadow stdout ----
+
+thread 'later_request_keeps_the_existing_expiry_and_accounting_shadow' (1988) panicked at /workspace/scratch/u50-before-host/native.rs:301:5:
+assertion `left == right` failed
+  left: Some(5300)
+ right: Some(1000)
+
+---- repeated_yields_cannot_push_a_one_millisecond_tick_into_the_future stdout ----
+
+thread 'repeated_yields_cannot_push_a_one_millisecond_tick_into_the_future' (1990) panicked at /workspace/scratch/u50-before-host/native.rs:290:5:
+assertion `left == right` failed
+  left: Some(1950)
+ right: Some(1000)
+
+
+failures:
+    count_overflow_remains_clamped_and_cannot_override_an_earlier_arm
+    each_of_four_fixed_cpu_slots_has_an_independent_pending_arm
+    equal_remaining_request_does_not_rewrite_the_hardware
+    expired_pending_interrupt_is_not_replaced_with_a_future_interval
+    hardware_counter_comparison_programming_and_shadow_publish_are_irq_atomic
+    irq_consumption_on_one_cpu_does_not_reset_another_cpu_arm
+    later_request_keeps_the_existing_expiry_and_accounting_shadow
+    repeated_yields_cannot_push_a_one_millisecond_tick_into_the_future
+
+test result: FAILED. 8 passed; 8 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/check-u50-host.py", line 65, in <module>
+    main()
+  File "/workspace/veridian-os/tools/check-u50-host.py", line 61, in main
+    subprocess.run([str(out / "native-tests"), "--test-threads=1"], check=True)
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/subprocess.py", line 571, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['/workspace/scratch/u50-before-host/native-tests', '--test-threads=1']' returned non-zero exit status 101.

@@ -1,0 +1,28 @@
+{
+  "base": "4d8a1e522b6e203f6edc909376db7d3642dea435",
+  "kernel_changed": [
+    "kernel/src/arch/x86_64/mod.rs",
+    "kernel/src/arch/x86_64/smp.rs",
+    "kernel/src/arch/x86_64/timer.rs"
+  ],
+  "protected": [
+    "init",
+    "pm",
+    "libveridian",
+    "shared",
+    "userland_rt",
+    "user",
+    "console",
+    "registry",
+    "tmpfs",
+    "vfs_server",
+    "manifest",
+    "kernel/src/mm",
+    "kernel/src/sched",
+    "conformance/abi-freeze-1.0.manifest.txt",
+    "docs/ring0"
+  ],
+  "protected_delta": [],
+  "parked": "files/kernel/src/mm/vmm.rs: OK\nfiles/kernel/tests/r01a-host/src/r_corr_w25_corr_vu.rs: OK\nfiles/kernel/tests/r01a-host/src/r_corr_w25_fix_vspace_ucv.rs: OK\nfiles/kernel/tests/r01a-host/src/r_rev_w25_corr_vu.rs: OK\nfiles/kernel/tests/r01a-host/fixtures/drive-table-direct-map-retention.py: OK\nfiles/kernel/tests/r01a-host/fixtures/table-direct-map-retention.rs.in: OK\n",
+  "source_receipts_match": 5
+}
