@@ -1,0 +1,45 @@
+{
+  "base": "f92a258d7c58faa7631868fa1c7ea8bbf850c3f3",
+  "protected": [
+    "kernel/src/mm",
+    "kernel/src/cap",
+    "kernel/src/arch/x86_64",
+    "kernel/src/sched",
+    "kernel/src/syscall",
+    "pm",
+    "libveridian",
+    "user",
+    "tmpfs",
+    "registry",
+    "assistant",
+    "manifest",
+    "crates",
+    "vfs_server",
+    "shared/src/syscall_abi.rs",
+    "shared/src/slot_layout.rs",
+    "docs/audits"
+  ],
+  "protected_delta": [],
+  "kernel_changed_tracked": [
+    "kernel/src/loader/mod.rs"
+  ],
+  "kernel_new": [
+    "kernel/src/loader/display_info.rs"
+  ],
+  "kernel_census": [
+    251,
+    176388,
+    848,
+    174
+  ],
+  "matched_sources": {
+    "native_image": 104,
+    "graphics_host": 16,
+    "process_host": 17,
+    "launch_host": 49
+  },
+  "parked_copies": "files/kernel/src/mm/vmm.rs: OK\nfiles/kernel/tests/r01a-host/src/r_corr_w25_corr_vu.rs: OK\nfiles/kernel/tests/r01a-host/src/r_corr_w25_fix_vspace_ucv.rs: OK\nfiles/kernel/tests/r01a-host/src/r_rev_w25_corr_vu.rs: OK\nfiles/kernel/tests/r01a-host/fixtures/drive-table-direct-map-retention.py: OK\nfiles/kernel/tests/r01a-host/fixtures/table-direct-map-retention.rs.in: OK\n",
+  "parked_task_resumed": false,
+  "tracked_non_utf8_fixture_preserved": true,
+  "census_method": "Rust file count; LF bytes; lexical unsafe { / unsafe fn / unsafe impl and asm! including comments, not an operation count"
+}

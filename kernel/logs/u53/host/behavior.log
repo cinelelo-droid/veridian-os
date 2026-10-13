@@ -1,0 +1,113 @@
+warning: constant `FRAMEBUFFER` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:10:7
+   |
+10 | const FRAMEBUFFER: u64 = 0x6000_0000_0000;
+   |       ^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: static `DESKTOP` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:12:12
+   |
+12 | static mut DESKTOP: Option<Desktop> = None;
+   |            ^^^^^^^
+
+warning: static `ACTIVE` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:13:12
+   |
+13 | static mut ACTIVE: u8 = 0;
+   |            ^^^^^^
+
+warning: static `READY` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:14:12
+   |
+14 | static mut READY: bool = false;
+   |            ^^^^^
+
+warning: function `write_register` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:63:4
+   |
+63 | fn write_register(index: u16, value: u16) {
+   |    ^^^^^^^^^^^^^^
+
+warning: function `read_register` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:73:4
+   |
+73 | fn read_register(index: u16) -> u16 {
+   |    ^^^^^^^^^^^^^
+
+warning: struct `NativeMode` is never constructed
+  --> /workspace/veridian-os/console/src/graphics.rs:89:8
+   |
+89 | struct NativeMode;
+   |        ^^^^^^^^^^
+
+warning: struct `NativePixels` is never constructed
+   --> /workspace/veridian-os/console/src/graphics.rs:140:8
+    |
+140 | struct NativePixels;
+    |        ^^^^^^^^^^^^
+
+warning: function `initialize` is never used
+   --> /workspace/veridian-os/console/src/graphics.rs:158:8
+    |
+158 | pub fn initialize(provider_tcb: u64) -> bool {
+    |        ^^^^^^^^^^
+
+warning: function `write` is never used
+   --> /workspace/veridian-os/console/src/graphics.rs:208:8
+    |
+208 | pub fn write(byte: u8) {
+    |        ^^^^^
+
+warning: function `echo` is never used
+   --> /workspace/veridian-os/console/src/graphics.rs:221:8
+    |
+221 | pub fn echo(byte: u8, active: u8) {
+    |        ^^^^
+
+warning: function `stage_demand_fits` is never used
+   --> /workspace/veridian-os/init/src/loader/claim_span.rs:186:8
+    |
+186 | pub fn stage_demand_fits(span: SlotSpan, demand_pages: u64) -> bool {
+    |        ^^^^^^^^^^^^^^^^^
+
+warning: 12 warnings emitted
+
+
+running 33 tests
+test absent_or_mismatched_display_keeps_a_mapped_empty_serial_handoff ... ok
+test actual_provisioning_correlates_device_and_grants_only_exact_caps ... ok
+test ddenv::tests::corroborate_authority_claim_names_single_slot ... ok
+test ddenv::tests::corroborate_device_names_installed_slots ... ok
+test ddenv::tests::corroborate_dma_device_places_authority_before_handle ... ok
+test ddenv::tests::layout_offsets_are_frozen ... ok
+test ddenv::tests::window_len_matches_install_order ... ok
+test desktop::tests::carriage_return_linefeed_pair_echoes_one_break ... ok
+test desktop::tests::chrome_and_all_drawing_stay_inside_the_admitted_raster ... ok
+test desktop::tests::clear_and_home_do_not_destroy_desktop_chrome ... ok
+test desktop::tests::input_edit_controls_are_not_echoed_twice ... ok
+test desktop::tests::scroll_retains_recent_real_output_and_erases_old_rows ... ok
+test desktop::tests::shortcuts_and_ready_state_only_change_their_visible_controls ... ok
+test extended_fake_shift_and_pause_do_not_corrupt_keyboard_state ... ok
+test failed_mode_readback_restores_original_registers_and_enable_last ... ok
+test input_packet_overflow_never_publishes_a_partial_shortcut ... ok
+test invalid_geometry_is_refused_before_any_display_grant ... ok
+test inventory::tests::page_fits_and_is_aligned ... ok
+test inventory::tests::resolve_authority_record ... ok
+test inventory::tests::resolve_device_record ... ok
+test inventory::tests::resolve_fails_closed ... ok
+test keyboard_decodes_shift_caps_control_and_releases_without_phantom_bytes ... ok
+test metadata_is_a_56_byte_explicit_integer_wire_without_padding ... ok
+test mixed_packets_preserve_byte_order_across_repeated_ring_wraps ... ok
+test mode_selection_requires_a_known_backend_and_exact_geometry_readback ... ok
+test receiver_refuses_stale_or_wrong_device_slot_or_backing ... ok
+test refused_claim_falls_back_but_partial_grant_refuses_with_rollback_credit ... ok
+test shortcuts_are_explicit_complete_operator_commands_with_kill_line ... ok
+test spawn_contract::tests::entry_field_roundtrip ... ok
+test spawn_contract::tests::name_field_geometry ... ok
+test spawn_contract::tests::reply_roundtrip ... ok
+test spawn_contract::tests::request_band_is_closed_and_ordered ... ok
+test zero_or_truncated_generation_never_grants_graphics_authority ... ok
+
+test result: ok. 33 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.36s

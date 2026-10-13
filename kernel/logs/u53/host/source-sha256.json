@@ -1,0 +1,18 @@
+{
+  "shared/src/boot_info.rs": "d05e340329b0fc2abbb28bcf6be596f91e5bcbc3800617bf62c3a86f4b1cb95e",
+  "shared/src/ddenv.rs": "94f8db96ac0374e8cc60272c077c2e9518f1078b53bbc23a271ea9fb2e0af7eb",
+  "shared/src/inventory.rs": "5590261552188b2beccff77a2e5b0a0d51239ca7f653a6f1e6c1f07e025732a0",
+  "shared/src/slot_layout.rs": "208ed3cb0307b6e9d0a0ca6154f8402f76305d798076c386667b304d9d8407a6",
+  "shared/src/syscall_abi.rs": "e8cab150c90e3c89afa3a63e202fd44dad0b747c5c45bc3313d5bf766c265997",
+  "shared/src/spawn_contract.rs": "e961a658349cfc16d6be2c4e54666b55871bdc3595dfbce27a788bae0f8ffe8f",
+  "init/src/runtime.rs": "e58fcd6cd8673abcc8dfbac0f4e810ecb5cf78629d2bc4beb1d9a84d6ce8c6fa",
+  "init/src/console_graphics.rs": "b1a297d6918624572f2980b2b4c61a07339d403e42bcb175c8b342150b9dbab8",
+  "init/src/loader/claim_span.rs": "260a2ce07e48f379d23a543b0f3f308877e689b5329b342e0d91c23f74824e4e",
+  "console/src/graphics.rs": "4acda950571df42b898c5e2a3a4e1e1518766c793c251a72b7f52423028cb29d",
+  "console/src/desktop.rs": "d3a6f170e8e34c22fe85ec9eac95fa45d42b461d3d83ca7816444afe26ba7dcb",
+  "console/src/keyboard.rs": "acee146debaabb89fdf11b55bfe2d3e169de16797c9d160ad84e906bce7b7a93",
+  "console/src/main.rs": "93676bf14afff18158931a6259267277b7f3603f7ab162dd1e2e02f7fca1435d",
+  "kernel/src/font8x16.raw": "5b28d741221ef28317783e4129834ed0246d0d3a6814128dbf1ee70a232d943f",
+  "kernel/tests/r01a-host/fixtures/u53_graphics.rs.in": "86206dfa822dd76cccda337eb733fe008b09d16ad95b4655b2f8c4159c390a42",
+  "tools/check-u53-host.py": "cb6ecb2a8b468ac0896304c05cb8ba2acb6315efa957f1df84b2898bb13d618b"
+}

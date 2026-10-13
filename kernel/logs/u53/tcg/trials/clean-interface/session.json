@@ -1,0 +1,113 @@
+{
+  "backend": "TCG",
+  "smp": 1,
+  "assistant": false,
+  "qemu_argv": [
+    "/workspace/scratch/u41-qemu/usr/bin/qemu-system-x86_64",
+    "-accel",
+    "tcg",
+    "-cpu",
+    "max",
+    "-smp",
+    "1",
+    "-machine",
+    "q35",
+    "-m",
+    "256",
+    "-display",
+    "none",
+    "-net",
+    "none",
+    "-no-reboot",
+    "-no-shutdown",
+    "-device",
+    "intel-iommu,intremap=on,dma-translation=on",
+    "-drive",
+    "if=pflash,format=raw,readonly=on,file=/workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_CODE_4M.fd",
+    "-drive",
+    "if=pflash,format=raw,file=/workspace/scratch/u53-clean-interface-tcg/OVMF_VARS.fd",
+    "-drive",
+    "format=raw,file=fat:rw:/workspace/scratch/u53-clean-interface-tcg/esp",
+    "-drive",
+    "file=/workspace/scratch/u53-clean-interface-tcg/d1.img,if=none,id=testdrv,format=raw",
+    "-device",
+    "virtio-blk-pci,drive=testdrv,bus=pcie.0,addr=0x3,disable-legacy=on,iommu_platform=on",
+    "-chardev",
+    "socket,id=com1,path=/workspace/scratch/u53-clean-interface-tcg/com1.sock,server=on,wait=off",
+    "-serial",
+    "chardev:com1",
+    "-L",
+    "/workspace/scratch/u41-qemu/roms",
+    "-icount",
+    "shift=3,sleep=on",
+    "-qmp",
+    "unix:/workspace/scratch/u53-clean-interface-tcg/monitor.sock,server=on,wait=off"
+  ],
+  "head": "f92a258d7c58faa7631868fa1c7ea8bbf850c3f3",
+  "dirty": true,
+  "verdict": "PASS",
+  "commands": [
+    {
+      "screenshot": "desktop-start.png",
+      "sha256": "ab2aa6bba17014ffe7ca1ac62b4a0e9140dccc7dbbc3c59b72fab4782433caf0",
+      "bytes": 6637,
+      "source": "actual QEMU VGA framebuffer"
+    },
+    {
+      "command": "echo Graphical-Keyboard",
+      "input": "native PS/2 via QMP key events",
+      "expected": "Graphical-Keyboard",
+      "exit_code": null,
+      "response": "[CONSOLE] rx drained n=1\n[CONSOLE] keyboard irq1 fired\n[CONSOLE] keyboard irq1 fired\n\n[CONSOLE] rx drained n=1\n[CONSOLE] keyboard irq1 fired\n[SHELL] cmd=echo\nGraphical-Keyboard\n",
+      "completed": true
+    },
+    {
+      "shortcut": 2,
+      "command": "run",
+      "response": "[SHELL] cmd=run\n[registry] Received IPC! op=OP_LOOKUP\n[SPAWN] run ls -> band 0\n[loader] Spawning driver domain 'spawned-program.elf'...\n[loader] driver domain spawned successfully!\n[registry] Received IPC! op=OP_LOOKUP\nspawned ls pid=8 state=live\n[registry] Received IPC! op=OP_LOOKUP\nfile bytes=57 exec=no about.txt\n[registry] Received IPC! op=OP_LOOKUP\nfile bytes=2051 exec=no binary.bin\n[registry] Received IPC! op=OP_LOOKUP\nfile bytes=49 exec=no hello.txt\n[registry] Received IPC! op=OP_LOOKUP\nfile bytes=768 exec=no multisector.bin\n[registry] Received IPC! op=OP_LOOKUP\nfile bytes=18736 exec=no runtime.elf\n[registry] Received IPC! op=OP_LOOKUP\nfile bytes=513 exec=no scratch.bin\n[registry] Received IPC! op=OP_NOTIFY_EXIT\n[SPAWN] reaped band 0\nwait pid=8 exited code=0\n",
+      "expected": "hello.txt",
+      "input": "native PS/2 function key"
+    },
+    {
+      "screenshot": "desktop-files.png",
+      "sha256": "eb62f2d8e0769387b717af2fc6f7c81f8a18150a76b76afb2a5b7ca274e378d9",
+      "bytes": 11180,
+      "source": "actual QEMU VGA framebuffer"
+    },
+    {
+      "command": "run bye 7",
+      "input": "native PS/2 via QMP key events",
+      "expected": "wait pid=\\d+ exited code=7\\b",
+      "exit_code": 7,
+      "response": "[CONSOLE] rx drained n=1\n[CONSOLE] keyboard irq1 fired\n[CONSOLE] keyboard irq1 fired\n\n[CONSOLE] rx drained n=1\n[CONSOLE] keyboard irq1 fired\n[SHELL] cmd=run\n[registry] Received IPC! op=OP_LOOKUP\n[SPAWN] run bye -> band 0\n[loader] Spawning driver domain 'spawned-program.elf'...\n[loader] driver domain spawned successfully!\n[BYE] alive\nspawned [registry] Received IPC! op=OP_LOOKUP\n[BYE] registry blk=0000000000000010\n[BYE] envc=0\n[BYE] exit code=7\nbye pid=9 state=live\n[registry] Received IPC! op=OP_NOTIFY_EXIT\n[SPAWN] reaped band 0\nwait pid=9 exited code=7\n",
+      "completed": true
+    },
+    {
+      "shortcut": 3,
+      "command": "ps",
+      "response": "[SHELL] cmd=ps\n[registry] Received IPC! op=OP_LOOKUP\nprocesses (pm door LIST):\n  pid 1 live registry\n  pid 2 live virtio_blk_driver\n  pid 3 live vfs_server\n  pid 4 live console\n  pid 5 live tmpfs\n  pid 6 live shell\n  pid 7 live bootcheck\n  pid 8 exit ls\n  pid 9 exit bye code=7\n",
+      "expected": "processes \\(pm door LIST\\)",
+      "input": "native PS/2 function key"
+    },
+    {
+      "screenshot": "desktop-processes.png",
+      "sha256": "8c5a567eea91c52080f5b8a4bd5b0118283724b43f83d0033150d8159f1232f3",
+      "bytes": 14382,
+      "source": "actual QEMU VGA framebuffer"
+    },
+    {
+      "command": "echo u53-serial-retained",
+      "expected": "u53-serial-retained",
+      "exit_code": null,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000064\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=echo\nu53-serial-retained\n"
+    },
+    {
+      "screenshot": "desktop-final.png",
+      "sha256": "856e7662bbd871cf4daab7da59f13822cc620622a3f7d155bdfdf87e513e3f7a",
+      "bytes": 14444,
+      "source": "actual QEMU VGA framebuffer"
+    }
+  ],
+  "qemu_returncode": 0
+}

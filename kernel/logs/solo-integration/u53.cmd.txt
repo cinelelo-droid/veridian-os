@@ -3,7 +3,7 @@ RUNNER: Codex, second architect; native implementation lane.
 BASE: U52 f92a258d7c58faa7631868fa1c7ea8bbf850c3f3;
   latest integration c1c46da607a1bdfb5a3d015860be15412c201089.
 BRANCH: feat/u53-graphical-console
-COMMITS: C1 implementation; C2 curated evidence follows. No PR/merge.
+COMMITS: C1 7ed596d3f56fe5aedd50b129c8ebf320a820f26d; C2 curated evidence follows. No PR/merge.
 SCOPE: Native800x600 keyboard-driven graphical terminal in the existing
   ring3 console; readonly corroborated display handoff, exact display/
   PS2 rights, functional native help/files/process shortcuts and serial.
@@ -26,7 +26,8 @@ GATES:
   H3: neutral cwd/tmp; exact argv/env in ../u53/host/regression-command.json:
     selected native/provider/ABI/process/launch/timer/claim families,
     --test-threads=1 and43 exact inherited exclusions: exit0,631/0;
-    six U53 integration witnesses included. Initial630/1 exposed stale
+    six U53 integration witnesses included;631/0 re-derived at C1 HEAD
+    with the cached final binary and unchanged Rust inputs. Initial630/1 exposed stale
     shell census in two existing door-audit source witnesses; both were
     re-derived, not excluded. Five active census source files re-aimed;
     prior audit reports/prose kept. SAME final compiled binary against
@@ -50,7 +51,9 @@ GATES:
   A1: additive ABI bake:14 added rows covered by two new markers,
     ADR-0023 and section13 row. Old frozen boot/framebuffer/enum fields,
     syscall/slot/register/feature/console/inventory declarations unchanged.
-  A2: full provenance guard after C1 and before push retained at C2.
+  A2: full guard after C1: all105 manifest-touching transitions covered;
+    frozen surface identical. Retained ../u53/abi-content.log; re-derived
+    again before push without changing production inputs.
   D1: touched Rust files/excerpts and H fixture formatted; Python AST,
     manifest and git diff --check pass. Final source receipts match104
     native,16 graphics-H,17 process-H and49 launch-H inputs. Protected
@@ -96,6 +99,10 @@ EARLIER ATTEMPTS / LIMITS:
   fallback; negative claim/mode cases are H tested. Local window launch
   uses existing --interactive --show-display; evidence is the automated
   headless native path, not a host GUI toolkit session.
+  Early U53 probe and U52 final carry the existing gauntlet diagnostic
+  "unowned declared-window retype minted a cap!". Retained as an inherited
+  finding outside this GUI scenario; never counted as a passing
+  ownership-refusal test. No kernel cap-gate change belongs to this lane.
   Existing four execution bands,20 PM rows/eight jobs and finite bootstrap
   untyped spending remain. U52's physical allocator frontier is not fixed.
 

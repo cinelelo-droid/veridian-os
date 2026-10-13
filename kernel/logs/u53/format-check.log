@@ -1,0 +1,2 @@
+manifest.py: manifest/userland.toml parses; all 27 expected members declared
+Touched Rust files/excerpts, host fixture, Python AST, manifest and diff: PASS

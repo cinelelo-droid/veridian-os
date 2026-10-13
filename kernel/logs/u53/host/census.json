@@ -1,0 +1,37 @@
+{
+  "method": "Rust files/LF bytes/legacy unsafe {+unsafe fn+unsafe impl/asm! lexical counts including comments",
+  "kernel": [
+    251,
+    176388,
+    848,
+    174
+  ],
+  "userland": {
+    "shell/src/main.rs": 17359,
+    "console/src/main.rs": 863,
+    "init/src/main.rs": 477,
+    "init/src/loader.rs": 5484
+  },
+  "retargeted": [
+    {
+      "path": "kernel/tests/r01a-host/src/lib.rs",
+      "note": "Re-derived live init/shell/console census cells; historical prose/records unchanged."
+    },
+    {
+      "path": "kernel/tests/r01a-host/src/r_urt_audit1.rs",
+      "note": "Re-derived live init/shell/console census cells; historical prose/records unchanged."
+    },
+    {
+      "path": "kernel/tests/r01a-host/src/r_audit_merge4.rs",
+      "note": "Re-derived live init/shell/console census cells; historical prose/records unchanged."
+    },
+    {
+      "path": "kernel/tests/r01a-host/src/r_audit_door1.rs",
+      "note": "Re-derived active shell census; historical report unchanged."
+    },
+    {
+      "path": "kernel/tests/r01a-host/src/r_audit_door2.rs",
+      "note": "Re-derived active shell census; historical report unchanged."
+    }
+  ]
+}
