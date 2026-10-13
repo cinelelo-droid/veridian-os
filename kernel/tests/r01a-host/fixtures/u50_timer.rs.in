@@ -1,0 +1,319 @@
+#![allow(dead_code, unused_imports, unused_variables, unused_unsafe)]
+use std::cell::RefCell;
+
+#[derive(Clone, Default)]
+struct Device {
+    deadline: Option<u64>,
+    writes: Vec<(u32, u32)>,
+    reads: Vec<u32>,
+    fired_shadow: Vec<u64>,
+    interrupt_states: Vec<bool>,
+}
+struct Host {
+    now: u64,
+    cpu: usize,
+    enabled: bool,
+    devices: [Device; 4],
+    next_arm: u64,
+}
+impl Default for Host {
+    fn default() -> Self {
+        Self {
+            now: 0,
+            cpu: 0,
+            enabled: true,
+            devices: std::array::from_fn(|_| Device::default()),
+            next_arm: 1000,
+        }
+    }
+}
+thread_local! { static HOST: RefCell<Host> = RefCell::new(Host::default()); }
+#[macro_export]
+macro_rules! serial_println {
+    ($($t:tt)*) => {{}};
+}
+mod mm {
+    pub mod tlb {
+        pub fn current_cpu_index() -> usize {
+            crate::HOST.with(|h| h.borrow().cpu)
+        }
+        pub fn maybe_reonboard_tlb_cpu() {}
+    }
+    pub mod address {
+        pub const DIRECT_MAP_OFFSET: u64 = 0;
+    }
+}
+mod syscall {
+    pub fn record_cpu_tick() {}
+}
+mod sched {
+    pub mod scheduler {
+        pub fn timer_tick(_: u64) {
+            use crate::arch::Timer;
+            let cpu = crate::mm::tlb::current_cpu_index();
+            let shadow = crate::arch::x86_64::last_oneshot_us(cpu);
+            let request = crate::HOST.with(|h| {
+                let mut h = h.borrow_mut();
+                h.devices[cpu].fired_shadow.push(shadow);
+                h.next_arm
+            });
+            crate::arch::x86_64::X86Timer::set_oneshot(request);
+        }
+    }
+}
+mod arch {
+    pub trait Timer {
+        fn init(frequency: u32);
+        fn ack();
+        fn set_oneshot(micros: u64);
+    }
+    pub mod x86_64 {
+        use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+        pub mod smp_bootstrap_model {
+            pub const MAX_CPUS: usize = 4;
+        }
+        pub mod interrupts {
+            pub fn without_interrupts<T>(f: impl FnOnce() -> T) -> T {
+                struct Restore(bool);
+                impl Drop for Restore {
+                    fn drop(&mut self) {
+                        crate::HOST.with(|h| h.borrow_mut().enabled = self.0);
+                    }
+                }
+                let original = crate::HOST.with(|h| {
+                    let mut h = h.borrow_mut();
+                    let original = h.enabled;
+                    h.enabled = false;
+                    original
+                });
+                let _restore = Restore(original);
+                f()
+            }
+        }
+        pub mod smp {
+            use core::sync::atomic::{AtomicU32, Ordering};
+            pub unsafe fn lapic_read(reg: u32) -> u32 {
+                crate::HOST.with(|h| {
+                    let mut h = h.borrow_mut();
+                    let now = h.now;
+                    let cpu = h.cpu;
+                    h.devices[cpu].reads.push(reg);
+                    let enabled = h.enabled;
+                    h.devices[cpu].interrupt_states.push(enabled);
+                    assert_eq!(reg, 0x390);
+                    h.devices[cpu]
+                        .deadline
+                        .map_or(0, |due| due.saturating_sub(now).min(u32::MAX as u64) as u32)
+                })
+            }
+            pub unsafe fn lapic_write(reg: u32, value: u32) {
+                crate::HOST.with(|h| {
+                    let mut h = h.borrow_mut();
+                    let cpu = h.cpu;
+                    let enabled = h.enabled;
+                    h.devices[cpu].interrupt_states.push(enabled);
+                    h.devices[cpu].writes.push((reg, value));
+                    if reg == 0x380 {
+                        h.devices[cpu].deadline = if value == 0 {
+                            None
+                        } else {
+                            Some(h.now.saturating_add(value as u64))
+                        };
+                    }
+                });
+            }
+            // SMP_ITEMS
+        }
+        pub mod timer {
+            use core::sync::atomic::{AtomicU64, Ordering};
+            pub fn init() {}
+            // TIMER_ITEMS
+        }
+        // ARCH_ITEMS
+    }
+}
+use arch::Timer;
+use arch::x86_64::{X86Timer, last_oneshot_us};
+fn reset() {
+    HOST.with(|h| *h.borrow_mut() = Host::default());
+    arch::x86_64::reset_shadow();
+    arch::x86_64::smp::calibration(10000);
+    arch::x86_64::timer::TICKS.store(0, core::sync::atomic::Ordering::Relaxed);
+}
+fn now(value: u64) {
+    HOST.with(|h| h.borrow_mut().now = value);
+}
+fn deadline(cpu: usize) -> Option<u64> {
+    HOST.with(|h| h.borrow().devices[cpu].deadline)
+}
+fn writes(cpu: usize) -> Vec<(u32, u32)> {
+    HOST.with(|h| h.borrow().devices[cpu].writes.clone())
+}
+fn fire_tick() {
+    arch::x86_64::interrupts::without_interrupts(|| arch::x86_64::timer::timer_tick());
+}
+
+#[test]
+fn repeated_yields_cannot_push_a_one_millisecond_tick_into_the_future() {
+    reset();
+    X86Timer::set_oneshot(1000);
+    for t in (50..=950).step_by(50) {
+        now(t);
+        X86Timer::set_oneshot(1000);
+    }
+    assert_eq!(deadline(0), Some(1000));
+    assert_eq!(writes(0).len(), 3);
+    now(1000);
+    assert_eq!(unsafe { arch::x86_64::smp::lapic_read(0x390) }, 0);
+}
+#[test]
+fn later_request_keeps_the_existing_expiry_and_accounting_shadow() {
+    reset();
+    X86Timer::set_oneshot(1000);
+    now(300);
+    X86Timer::set_oneshot(5000);
+    assert_eq!(deadline(0), Some(1000));
+    assert_eq!(last_oneshot_us(0), 1000);
+}
+#[test]
+fn earlier_queue_head_replaces_a_later_timer() {
+    reset();
+    X86Timer::set_oneshot(1000);
+    now(100);
+    X86Timer::set_oneshot(200);
+    assert_eq!(deadline(0), Some(300));
+    assert_eq!(last_oneshot_us(0), 200);
+    assert_eq!(writes(0).len(), 6);
+}
+#[test]
+fn equal_remaining_request_does_not_rewrite_the_hardware() {
+    reset();
+    X86Timer::set_oneshot(1000);
+    now(100);
+    X86Timer::set_oneshot(900);
+    assert_eq!(writes(0).len(), 3);
+    assert_eq!(last_oneshot_us(0), 1000);
+}
+#[test]
+fn expired_pending_interrupt_is_not_replaced_with_a_future_interval() {
+    reset();
+    X86Timer::set_oneshot(1000);
+    now(2000);
+    X86Timer::set_oneshot(5000);
+    assert_eq!(deadline(0), Some(1000));
+    assert_eq!(writes(0).len(), 3);
+}
+#[test]
+fn actual_irq_frontend_consumes_the_old_arm_before_requesting_a_fresh_one() {
+    reset();
+    X86Timer::set_oneshot(1000);
+    now(1000);
+    fire_tick();
+    assert_eq!(deadline(0), Some(2000));
+    assert_eq!(last_oneshot_us(0), 1000);
+    HOST.with(|h| assert_eq!(h.borrow().devices[0].fired_shadow, vec![1000]));
+}
+#[test]
+fn contended_scheduler_retry_can_arm_ten_microseconds_after_consumption() {
+    reset();
+    X86Timer::set_oneshot(1000);
+    now(1000);
+    HOST.with(|h| h.borrow_mut().next_arm = 10);
+    fire_tick();
+    assert_eq!(deadline(0), Some(1010));
+    assert_eq!(last_oneshot_us(0), 10);
+}
+#[test]
+fn zero_delay_masks_and_allows_a_later_fresh_arm() {
+    reset();
+    X86Timer::set_oneshot(1000);
+    now(100);
+    X86Timer::set_oneshot(0);
+    assert_eq!(deadline(0), None);
+    assert_eq!(last_oneshot_us(0), 0);
+    X86Timer::set_oneshot(2000);
+    assert_eq!(deadline(0), Some(2100));
+}
+#[test]
+fn irq_consumption_on_one_cpu_does_not_reset_another_cpu_arm() {
+    reset();
+    X86Timer::set_oneshot(1000);
+    HOST.with(|h| h.borrow_mut().cpu = 1);
+    X86Timer::set_oneshot(2000);
+    now(2000);
+    fire_tick();
+    HOST.with(|h| h.borrow_mut().cpu = 0);
+    X86Timer::set_oneshot(5000);
+    assert_eq!(deadline(0), Some(1000));
+    assert_eq!(deadline(1), Some(3000));
+}
+#[test]
+fn each_of_four_fixed_cpu_slots_has_an_independent_pending_arm() {
+    reset();
+    for cpu in 0..4 {
+        HOST.with(|h| h.borrow_mut().cpu = cpu);
+        X86Timer::set_oneshot(1000 + cpu as u64);
+    }
+    now(50);
+    for cpu in 0..4 {
+        HOST.with(|h| h.borrow_mut().cpu = cpu);
+        X86Timer::set_oneshot(9000);
+        assert_eq!(deadline(cpu), Some(1000 + cpu as u64));
+    }
+}
+#[test]
+fn initial_count_precedes_unmask_and_shadow_is_the_committed_request() {
+    reset();
+    X86Timer::set_oneshot(1000);
+    assert_eq!(writes(0), vec![(0x3e0, 3), (0x380, 1000), (0x320, 32)]);
+    assert_eq!(last_oneshot_us(0), 1000);
+}
+#[test]
+fn calibration_unavailable_never_reads_current_count_or_enables_a_timer() {
+    reset();
+    arch::x86_64::smp::calibration(0);
+    X86Timer::set_oneshot(1000);
+    X86Timer::set_oneshot(1000);
+    assert_eq!(deadline(0), None);
+    HOST.with(|h| assert!(h.borrow().devices[0].reads.is_empty()));
+}
+#[test]
+fn count_overflow_remains_clamped_and_cannot_override_an_earlier_arm() {
+    reset();
+    X86Timer::set_oneshot(u64::MAX);
+    assert_eq!(deadline(0), Some(u32::MAX as u64));
+    now(1);
+    X86Timer::set_oneshot(u64::MAX);
+    assert_eq!(deadline(0), Some(u32::MAX as u64));
+}
+#[test]
+fn programming_restores_interrupt_enable_state_and_preserved_arms_do_too() {
+    reset();
+    X86Timer::set_oneshot(1000);
+    HOST.with(|h| assert!(h.borrow().enabled));
+    HOST.with(|h| h.borrow_mut().enabled = false);
+    X86Timer::set_oneshot(3000);
+    HOST.with(|h| assert!(!h.borrow().enabled));
+}
+#[test]
+fn unknown_shadow_index_remains_zero() {
+    reset();
+    assert_eq!(last_oneshot_us(4), 0);
+    assert_eq!(last_oneshot_us(usize::MAX), 0);
+}
+
+#[test]
+fn hardware_counter_comparison_programming_and_shadow_publish_are_irq_atomic() {
+    reset();
+    X86Timer::set_oneshot(1000);
+    now(100);
+    X86Timer::set_oneshot(5000);
+    HOST.with(|h| {
+        assert!(
+            h.borrow().devices[0]
+                .interrupt_states
+                .iter()
+                .all(|enabled| !enabled)
+        )
+    });
+}

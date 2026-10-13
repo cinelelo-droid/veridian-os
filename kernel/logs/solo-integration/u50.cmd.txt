@@ -1,0 +1,12 @@
+TIMESTAMP: 2026-10-13
+RUNNER: Codex, second architect; native implementation lane.
+BASE: U49 4d8a1e522b6e203f6edc909376db7d3642dea435;
+  latest integration c1c46da607a1bdfb5a3d015860be15412c201089.
+BRANCH: feat/u50-scheduler-timer-progress
+COMMITS: implementation and evidence commits follow.
+SCOPE: Internal x86 one-shot progress under repeated yields, actual IRQ
+  consumption and native process execution; no wire/syscall/authority change.
+
+Initial native probe PASS: help, run bye 7 with exited code7 and prompt recovery.
+Host16/0; pre-U50 production sources8pass/8fail on the same tests.
+Full native lifecycle, regression and ABI gates in progress.

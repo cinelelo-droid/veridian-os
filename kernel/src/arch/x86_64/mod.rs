@@ -37,7 +37,7 @@ pub mod vmx;
 #[cfg(feature = "hypervisor-vmx")]
 pub mod vmxrun;
 
-use core::sync::atomic::{AtomicU64, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 pub struct ArchImpl;
 
@@ -123,21 +123,49 @@ impl crate::arch::Timer for X86Timer {
     }
 
     fn set_oneshot(micros: u64) {
-        let cpu = crate::mm::tlb::current_cpu_index();
-        smp::lapic_set_oneshot(micros);
-        // F-IRQ-9: publish the new interval only after the arm commits
-        // -- the old order stored first, so a stale LAPIC fire inside
-        // the arm window was charged at the new interval by
-        // `last_oneshot_us`. A fire racing this store charges the
-        // interval that actually elapsed.
-        if cpu < smp_bootstrap_model::MAX_CPUS {
-            LAST_ONESHOT_US[cpu].store(micros, Ordering::Release);
-        }
+        interrupts::without_interrupts(|| {
+            let cpu = crate::mm::tlb::current_cpu_index();
+            // U50: yielding must not postpone an outstanding timer forever.
+            // Keep the existing arm (and its accounting shadow) when it is
+            // already due no later than this request. A fired IRQ consumes it.
+            if micros != 0
+                && ONESHOT_PENDING
+                    .get(cpu)
+                    .is_some_and(|slot| slot.load(Ordering::Acquire))
+                && smp::lapic_preserve_oneshot(micros)
+            {
+                return;
+            }
+            smp::lapic_set_oneshot(micros);
+            // F-IRQ-9: publish the new interval only after the arm commits
+            // -- the old order stored first, so a stale LAPIC fire inside
+            // the arm window was charged at the new interval by
+            // `last_oneshot_us`. A fire racing this store charges the
+            // interval that actually elapsed.
+            if cpu < smp_bootstrap_model::MAX_CPUS {
+                LAST_ONESHOT_US[cpu].store(micros, Ordering::Release);
+                ONESHOT_PENDING[cpu].store(
+                    micros != 0 && smp::lapic_timer_calibrated(),
+                    Ordering::Release,
+                );
+            }
+        });
     }
 }
 
 static LAST_ONESHOT_US: [AtomicU64; smp_bootstrap_model::MAX_CPUS] =
     [const { AtomicU64::new(0) }; smp_bootstrap_model::MAX_CPUS];
+
+static ONESHOT_PENDING: [AtomicBool; smp_bootstrap_model::MAX_CPUS] =
+    [const { AtomicBool::new(false) }; smp_bootstrap_model::MAX_CPUS];
+
+/// Consume the firing arm before the scheduler attempts a fresh rearm,
+/// including its contended-queue retry. Keep LAST_ONESHOT_US for accounting.
+pub fn consume_oneshot(cpu: usize) {
+    if let Some(slot) = ONESHOT_PENDING.get(cpu) {
+        slot.store(false, Ordering::Release);
+    }
+}
 
 /// The one-shot interval (microseconds) last armed on `cpu`'s LAPIC
 /// through `set_oneshot`, or 0 when unarmed/unrecorded. Advisory

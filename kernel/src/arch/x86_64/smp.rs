@@ -827,6 +827,24 @@ pub fn lapic_set_oneshot(micros: u64) {
     }
 }
 
+pub fn lapic_timer_calibrated() -> bool {
+    LAPIC_TICKS_10MS.load(Ordering::Acquire) != 0
+}
+
+/// An outstanding arm already covers this request. Its remaining hardware
+/// count, rather than a relative software shadow, decides whether to keep it.
+/// A zero count is due already: retain the pending IRQ, never postpone it.
+pub fn lapic_preserve_oneshot(micros: u64) -> bool {
+    let ticks = LAPIC_TICKS_10MS.load(Ordering::Acquire) as u64;
+    if micros == 0 || ticks == 0 {
+        return false;
+    }
+    let requested = lapic_oneshot_count(micros, ticks).min(u32::MAX as u64) as u32;
+    // SAFETY: calibrated LAPIC window is mapped; current-count offset is fixed.
+    let remaining = unsafe { lapic_read(0x390) };
+    requested >= remaining
+}
+
 /// Send Init and Startup IPIs to boot secondary cores sequentially.
 /// Legacy (non-R2) BSP AP boot path. Under the R2 feature this twin is compiled
 /// out and the R2 `boot_aps` (the linearizable epoch-state CAS path) runs

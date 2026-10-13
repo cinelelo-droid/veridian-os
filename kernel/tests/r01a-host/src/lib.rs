@@ -12709,6 +12709,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_u47", /* Re-aim (u47): native file creation API */
         "r_u48", /* Re-aim (u48): native file removal API */
         "r_u49", /* Re-aim (u49): bounded program launch */
+        "r_u50", /* Re-aim (u50): scheduler timer progress */
         /* Re-aim (u40) */
         "r_u4", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_u5", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -13111,6 +13112,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| U47 |", /* Re-aim (u47): implementation END row */
         "| U48 |", /* Re-aim (u48): implementation END row */
         "| U49 |", /* Re-aim (u49): implementation END row */
+        "| U50 |", /* Re-aim (u50): implementation END row */
         "| U4 |",
         "| U5 |",
         "| U6 |",
@@ -32221,3 +32223,7 @@ pub mod r_u48;
 // U49 bounded program launch; END successor admitted above.
 /* Re-aim (u49): implementation lane END decl */
 pub mod r_u49;
+
+// U50 scheduler one-shot progress; END successor admitted above.
+/* Re-aim (u50): implementation lane END decl */
+pub mod r_u50;
