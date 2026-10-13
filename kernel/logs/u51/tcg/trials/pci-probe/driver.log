@@ -1,0 +1,19 @@
+path=/workspace/scratch/u51-pci-probe/d1.img
+bytes=8388608
+sha256=89622247ee2292ed658639182441b73a59b6da9795fd75ba7b37437058099cd5
+file=hello.txt bytes=49 content_sha256=d9a868d7d4e9e6354db0d0865ddffcf6825c3e50ac50a320d6d60fee1cdfa3a4
+file=about.txt bytes=57 content_sha256=c2454181fc212281eb41be75888ed23ea018a995c3b2d84b9dcc3eadbf53b186
+file=multisector.bin bytes=768 content_sha256=6fa0f59083b24038540f1894b000b615249aa64cec6acffda2cfffdd691700e8
+file=scratch.bin bytes=513 content_sha256=f8548a2539774722fc46459c583831cbd9565bf1158850923d834b3f3cbc0b32
+file=runtime.elf bytes=18736 content_sha256=c82934f43a285ffd7e91aeb2d7a59ab5abae7b1d89e4c0002577f46a49b74d15
+file=binary.bin bytes=2051 content_sha256=2abcdd1a27c2bb5c6496a3ec840e288f9aea92a8d820c1dcc73e79978b9ce45d
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/run-u51-tcg.py", line 55, in <module>
+    base.main(build_image=build, drive=exercise, lane="U51", description=__doc__,
+  File "/workspace/veridian-os/tools/run-u41-tcg.py", line 276, in main
+    drive(session, report["commands"])
+  File "/workspace/veridian-os/tools/run-u51-tcg.py", line 48, in exercise
+    command("run stat blk:hello.txt", r"file bytes=46 exec=no name=blk:hello.txt", 0)
+  File "/workspace/veridian-os/tools/run-u51-tcg.py", line 42, in command
+    raise AssertionError(f"{text}: missing verified outcome {expected}")
+AssertionError: run stat blk:hello.txt: missing verified outcome file bytes=46 exec=no name=blk:hello.txt

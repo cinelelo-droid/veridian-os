@@ -1,0 +1,73 @@
+
+running 1 test
+test r26_2::tests::driver_domains_table_pairs_disjoint_source_pin ... FAILED
+
+failures:
+
+---- r26_2::tests::driver_domains_table_pairs_disjoint_source_pin stdout ----
+
+thread 'r26_2::tests::driver_domains_table_pairs_disjoint_source_pin' (18964) panicked at src/r26_2.rs:425:13:
+table window drifted: stage_span:SlotSpan{base: 3840,limit: 4096,
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    r26_2::tests::driver_domains_table_pairs_disjoint_source_pin
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 16138 filtered out; finished in 0.01s
+
+
+running 1 test
+test r26_8::tests::driver_domains_table_pairs_disjoint_source_pin ... FAILED
+
+failures:
+
+---- r26_8::tests::driver_domains_table_pairs_disjoint_source_pin stdout ----
+
+thread 'r26_8::tests::driver_domains_table_pairs_disjoint_source_pin' (18966) panicked at src/r26_8.rs:416:13:
+table window drifted: stage_span:SlotSpan{base: 3840,limit: 4096,
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    r26_8::tests::driver_domains_table_pairs_disjoint_source_pin
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 16138 filtered out; finished in 0.01s
+
+
+running 1 test
+test r28_2::tests::provider_transport_domain_arm_pin ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 16138 filtered out; finished in 0.01s
+
+
+running 1 test
+test r36_2::tests::migrated_span_bounds_source_pin ... FAILED
+
+failures:
+
+---- r36_2::tests::migrated_span_bounds_source_pin stdout ----
+
+thread 'r36_2::tests::migrated_span_bounds_source_pin' (18970) panicked at src/r36_2.rs:462:13:
+assertion `left == right` failed: declared stage span missing or duplicated: stage_span:SlotSpan{base:465,limit:490,}
+  left: 1
+ right: 0
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    r36_2::tests::migrated_span_bounds_source_pin
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 16138 filtered out; finished in 0.00s
+
+
+running 1 test
+test r_vfs2_rev1::tests::refused_set_subset_of_pull_classifier ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 16138 filtered out; finished in 0.00s
+
+
+running 1 test
+test r_vfs_audit1::tests::closed_classes_verified ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 16138 filtered out; finished in 0.01s

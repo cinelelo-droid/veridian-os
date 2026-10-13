@@ -1,0 +1,155 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/crates/microtensor-core/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/roottask/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/provider_svc/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/roottask_exit/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/ipc_timeout/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/ipc_copyout/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/vmm_smoke/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/tcg_driver/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/crates/e1000-claim-stub/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+   Compiling compiler_builtins v0.1.160 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/compiler-builtins/compiler-builtins)
+   Compiling alloc v0.0.0 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc)
+    Checking scopeguard v1.2.0
+    Checking veridian-shared v0.1.0 (/workspace/veridian-os/shared)
+    Checking lock_api v0.4.14
+    Checking spinning_top v0.2.5
+    Checking veridian-vfs-proto v0.1.0 (/workspace/veridian-os/crates/veridian-vfs-core)
+    Checking linked_list_allocator v0.10.6
+    Checking libveridian v0.1.0 (/workspace/veridian-os/libveridian)
+    Checking userland_rt v0.1.0 (/workspace/veridian-os/userland_rt)
+    Checking init v0.1.0 (/workspace/veridian-os/init)
+    Checking virtio-blk-driver v0.1.0 (/workspace/veridian-os/crates/virtio-blk-driver)
+warning: use of deprecated method `core::panic::PanicInfo::<'a>::payload`: this never returns anything useful
+   --> init/src/main.rs:469:29
+    |
+469 |     if let Some(msg) = info.payload().downcast_ref::<&'static str>() {
+    |                             ^^^^^^^
+    |
+    = note: `#[warn(deprecated)]` on by default
+
+warning: variant `Bytes` is never constructed
+    --> init/src/loader.rs:2077:5
+     |
+2073 | pub enum PayloadSkip {
+     |          ----------- variant in this enum
+...
+2077 |     Bytes(u64),
+     |     ^^^^^
+     |
+     = note: `PayloadSkip` has a derived impl for the trait `Clone`, but this is intentionally ignored during dead code analysis
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: value assigned to `gen2` is never read
+    --> crates/virtio-blk-driver/src/main.rs:1694:29
+     |
+1694 |         let mut gen2: u64 = 0;
+     |                             ^ this value is reassigned later and never used
+...
+1703 |                 gen2 = seen >> 8;
+     |                 ---------------- `gen2` is overwritten here before the previous value is read
+     |
+     = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: `init` (bin "init") generated 2 warnings
+    Checking vfs_server v0.1.0 (/workspace/veridian-os/vfs_server)
+warning: method `snapshot_data` is never used
+   --> crates/virtio-blk-driver/src/main.rs:558:8
+    |
+201 | impl VirtioBlkDriver {
+    | -------------------- method in this implementation
+...
+558 |     fn snapshot_data(&self, output: &mut [u8; 512]) {
+    |        ^^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: field `client_ep` is never read
+    --> crates/virtio-blk-driver/src/main.rs:1207:9
+     |
+1203 |     struct ServiceSlots {
+     |            ------------ field in this struct
+...
+1207 |         client_ep: u64,
+     |         ^^^^^^^^^
+     |
+     = note: `ServiceSlots` has a derived impl for the trait `Clone`, but this is intentionally ignored during dead code analysis
+
+warning: function `hello_deposit` is never used
+    --> crates/virtio-blk-driver/src/main.rs:1367:8
+     |
+1367 |     fn hello_deposit(server_ep: u64, op: u64, client_ep: u64) -> u64 {
+     |        ^^^^^^^^^^^^^
+
+warning: function `recv_reply` is never used
+    --> crates/virtio-blk-driver/src/main.rs:1403:8
+     |
+1403 |     fn recv_reply(ep: u64, rx: &mut [u64; 16]) -> Option<u64> {
+     |        ^^^^^^^^^^
+
+warning: function `exchange` is never used
+    --> crates/virtio-blk-driver/src/main.rs:1421:8
+     |
+1421 |     fn exchange(
+     |        ^^^^^^^^
+
+warning: function `send_chunked` is never used
+    --> crates/virtio-blk-driver/src/main.rs:2423:8
+     |
+2423 |     fn send_chunked(ep: u64, data: &[u8]) {
+     |        ^^^^^^^^^^^^
+
+warning: function `send_words` is never used
+    --> crates/virtio-blk-driver/src/main.rs:2452:8
+     |
+2452 |     fn send_words(ep: u64, words: &[u64; 8]) -> u64 {
+     |        ^^^^^^^^^^
+
+warning: function `send_one` is never used
+    --> crates/virtio-blk-driver/src/main.rs:2485:8
+     |
+2485 |     fn send_one(ep: u64, word: u64) -> u64 {
+     |        ^^^^^^^^
+
+warning: function `recv_deadline` is never used
+    --> crates/virtio-blk-driver/src/main.rs:2569:8
+     |
+2569 |     fn recv_deadline(ep: u64, out: &mut [u64; 16], timeout_us: u64) -> u64 {
+     |        ^^^^^^^^^^^^^
+
+warning: function `recv_msg_deadline` is never used
+    --> crates/virtio-blk-driver/src/main.rs:2649:8
+     |
+2649 |     fn recv_msg_deadline(ep: u64, out: &mut [u64; 16], timeout_us: u64) -> u64 {
+     |        ^^^^^^^^^^^^^^^^^
+
+warning: `virtio-blk-driver` (bin "virtio-blk-driver") generated 11 warnings
+warning: unused import: `D3_OP_ERR`
+  --> vfs_server/src/main.rs:59:43
+   |
+59 |     D3_OP_CHUNK, D3_OP_CLOSE, D3_OP_DONE, D3_OP_ERR, D3_OP_HELLO, D3_OP_LOAD_RANGE,
+   |                                           ^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: `vfs_server` (bin "vfs_server") generated 1 warning (run `cargo fix --bin "vfs_server" -p vfs_server` to apply 1 suggestion)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.30s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`

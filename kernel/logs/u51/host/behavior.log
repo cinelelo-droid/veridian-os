@@ -1,0 +1,38 @@
+
+running 34 tests
+test a_lost_advancing_pull_restarts_the_entire_range_without_corruption ... ok
+test a_short_buffer_drains_every_sector_byte_and_exact_eof ... ok
+test actual_spec_accepts_both_irq_bearing_and_absent_inventory_shapes ... ok
+test all_binary_bytes_and_old_control_words_cross_the_actual_controllers ... ok
+test bare_tmpfs_commit_gets_the_same_bounded_confirmation_window ... ok
+test commit_deadline_overflow_refuses_before_submitting_the_commit ... ok
+test device_error_leaves_no_stale_cursor_and_next_load_can_recover ... ok
+test early_eof_never_claims_a_complete_binary_read ... ok
+test eof_with_a_nonzero_payload_is_refused ... ok
+test expired_staging_does_not_receive_a_fresh_commit_budget ... ok
+test extra_data_instead_of_eof_is_refused ... ok
+test invalid_consumer_extents_never_issue_ipc ... ok
+test invalid_provider_extents_clear_prior_data_before_device_access ... ok
+test lost_tmpfs_commit_remains_possible_and_is_never_retried ... ok
+test new_load_replaces_old_staged_bytes_and_eof_is_repeatable ... ok
+test non_tagged_pulls_close_and_unknown_ops_abandon_the_tagged_cursor ... ok
+test old_seven_slot_geometry_reproduces_the_native_irq_refusal ... ok
+test only_the_final_tmpfs_argument_gets_the_snapshot_confirmation_budget ... ok
+test original_timed_deadline_clips_the_tmpfs_commit_without_renewal ... ok
+test packaged_commit_and_staging_keep_the_ordinary_call_budget ... ok
+test qemu_auto_address_does_not_resolve_the_fixed_bdf_claim ... ok
+test real_dispatch_close_and_wrong_pull_mode_never_leak_previous_bytes ... ok
+test real_dispatch_device_fault_answers_io_and_has_no_stale_pull ... ok
+test real_dispatch_foreign_sender_cannot_load_or_observe_tagged_bytes ... ok
+test real_dispatch_opener_can_load_and_pull_all_bit_patterns ... ok
+test real_dispatch_raw_load_and_raw_next_preserve_the_legacy_shape ... ok
+test real_dispatch_recorded_probe_is_an_allowed_rider_only_in_an_open_epoch ... ok
+test real_dispatch_refuses_tagged_reads_before_hello_without_device_io ... ok
+test real_dispatch_short_load_arguments_refuse_before_device_io ... ok
+test tagged_next_keeps_its_cursor_and_any_error_reply_abandons_it ... ok
+test tmpfs_confirmation_budget_covers_the_actual_pm_private_read_bound ... ok
+test truncated_wrong_class_or_overflowing_inventory_still_refuses ... ok
+test wrong_initial_byte_count_is_refused_before_any_pull ... ok
+test zero_retry_budget_issues_no_ipc ... ok
+
+test result: ok. 34 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s

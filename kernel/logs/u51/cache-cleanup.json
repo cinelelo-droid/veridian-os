@@ -1,0 +1,32 @@
+{
+  "free_before": 824918016,
+  "removed": [
+    {
+      "path": "/workspace/scratch/u44-pins-final",
+      "bytes": 315705096,
+      "sha256": "d991794bd1de20ab677649dcc08988fa1938bb04ec5d3fabce07ffb668e5a69d",
+      "reason": "Reproducible old host test binary copy; its committed logs/receipts and all source/native image bytes are retained."
+    },
+    {
+      "path": "/workspace/scratch/u45-pins-initial",
+      "bytes": 315756920,
+      "sha256": "7a912d51b28a8f1b5827b8c9f94b354af317ba959a2897c2b64d7bd851a5d881",
+      "reason": "Reproducible old host test binary copy; its committed logs/receipts and all source/native image bytes are retained."
+    },
+    {
+      "path": "/workspace/scratch/u45-pins-final",
+      "bytes": 315756920,
+      "sha256": "4bb8fedc671747b2cdff790714c9d8633803a2917ba387d58918c2d8a82625ed",
+      "reason": "Additional reproducible old host binary copy, to leave headroom for concurrent required Cargo checks; source, committed logs/receipts and native images retained."
+    }
+  ],
+  "free_after": 1456394240,
+  "free_after_additional": 932126720,
+  "host_debug_cache": {
+    "path": "/workspace/scratch/veridian-kernel-target/debug",
+    "logical_bytes": 301537227,
+    "free_before": 931614720,
+    "free_after": 1231519744,
+    "reason": "Reproducible host-target Cargo debug cache after both mandatory checks passed; native target/release ELFs, sources and all evidence preserved."
+  }
+}

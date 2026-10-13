@@ -3,7 +3,7 @@ RUNNER: Codex, second architect; native implementation lane.
 BASE: U50 58bab5554b10a0112a25570f448c795043422b20;
   latest integration c1c46da607a1bdfb5a3d015860be15412c201089.
 BRANCH: feat/u51-native-block-boot
-COMMITS: C1 implementation commit; C2 curated evidence follows. No PR/merge.
+COMMITS: C1 bf3366f35a4fa7f608d8767059634925710b6876; C2 curated evidence follows. No PR/merge.
 SCOPE: Explicit 00:03.0 block attachment; IRQ-aware local claim placement;
   additive tagged block reads; bounded tmpfs commit confirmation.
   Native disk-to-RAM binary transfer, explicit EXEC install and execution.
@@ -69,7 +69,8 @@ GATES:
     25 staged ELFs, assistant absent. Native release inputs/hashes retained.
   A1: gated --amend accepted exactly2 constant rows covered by2 markers;
     ADR-0021 + section13 row, no old frozen surface drift. Full provenance
-    guard re-derived after C1 and before push; log in ../u51/abi-content.log.
+    guard after C1: all103 transitions amendment-covered; frozen surface
+    identical. Re-derived before push; log in ../u51/abi-content.log.
   D1: own Rust additions/excerpts formatted; Python AST, manifest27,
     bash syntax and git diff --check pass. Source receipts match H50 inputs,
     carried-launch49 inputs and93 inputs in each final image. Protected

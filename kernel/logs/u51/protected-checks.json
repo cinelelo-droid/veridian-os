@@ -1,0 +1,33 @@
+{
+  "base": "58bab5554b10a0112a25570f448c795043422b20",
+  "protected": [
+    "kernel/src",
+    "pm",
+    "libveridian",
+    "userland_rt",
+    "user",
+    "tmpfs",
+    "console",
+    "registry",
+    "manifest",
+    "shared/src/syscall_abi.rs",
+    "shared/src/slot_layout.rs",
+    "docs/audits"
+  ],
+  "protected_delta": [],
+  "parked_copies": "files/kernel/src/mm/vmm.rs: OK\nfiles/kernel/tests/r01a-host/src/r_corr_w25_corr_vu.rs: OK\nfiles/kernel/tests/r01a-host/src/r_corr_w25_fix_vspace_ucv.rs: OK\nfiles/kernel/tests/r01a-host/src/r_rev_w25_corr_vu.rs: OK\nfiles/kernel/tests/r01a-host/fixtures/drive-table-direct-map-retention.py: OK\nfiles/kernel/tests/r01a-host/fixtures/table-direct-map-retention.rs.in: OK\n",
+  "parked_task_resumed": false,
+  "matched_sources": {
+    "new_host": 50,
+    "launch_host": 49,
+    "install_image": 93,
+    "disk_image": 93
+  },
+  "kernel_census": [
+    250,
+    176342,
+    846,
+    174
+  ],
+  "tracked_non_utf8_test_fixture_preserved": true
+}

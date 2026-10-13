@@ -1,0 +1,80 @@
+{
+  "backend": "TCG",
+  "smp": 1,
+  "assistant": false,
+  "qemu_argv": [
+    "/workspace/scratch/u41-qemu/usr/bin/qemu-system-x86_64",
+    "-accel",
+    "tcg",
+    "-cpu",
+    "max",
+    "-smp",
+    "1",
+    "-machine",
+    "q35",
+    "-m",
+    "256",
+    "-display",
+    "none",
+    "-net",
+    "none",
+    "-no-reboot",
+    "-no-shutdown",
+    "-device",
+    "intel-iommu,intremap=on,dma-translation=on",
+    "-drive",
+    "if=pflash,format=raw,readonly=on,file=/workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_CODE_4M.fd",
+    "-drive",
+    "if=pflash,format=raw,file=/workspace/scratch/u51-claim-probe/OVMF_VARS.fd",
+    "-drive",
+    "format=raw,file=fat:rw:/workspace/scratch/u51-claim-probe/esp",
+    "-drive",
+    "file=/workspace/scratch/u51-claim-probe/d1.img,if=none,id=testdrv,format=raw",
+    "-device",
+    "virtio-blk-pci,drive=testdrv,bus=pcie.0,addr=0x3,disable-legacy=on,iommu_platform=on",
+    "-chardev",
+    "socket,id=com1,path=/workspace/scratch/u51-claim-probe/com1.sock,server=on,wait=off",
+    "-serial",
+    "chardev:com1",
+    "-L",
+    "/workspace/scratch/u41-qemu/roms",
+    "-icount",
+    "shift=3,sleep=on",
+    "-qmp",
+    "unix:/workspace/scratch/u51-claim-probe/monitor.sock,server=on,wait=off"
+  ],
+  "head": "58bab5554b10a0112a25570f448c795043422b20",
+  "dirty": true,
+  "verdict": "PASS",
+  "commands": [
+    {
+      "command": "help",
+      "expected": "\\brun\\b",
+      "exit_code": null,
+      "completed": true,
+      "response": "ly-wait\n[registry] Received IPC! op=OP_LOOKUP\n[registry] Returning error status! Words: UNKNOWN\n[registry] reply-failure tolerated: re-arming receive\n[registry] Received IPC! op=OP_REGISTER\n[registry] Received IPC! op=OP_LOOKUP\n[registry] Returning error status! Words: [SPAWN] registered as pm\nUNKNOWN\n[CONSOLE] irq4 fired\np[CONSOLE] rx byte=0x0000000000000070\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[REG] reply-failure tolerated: PASS\n[init-tx] frame multi-map test OK\n[init-tx] frame cross-root share test OK\n[init-tx] cnode mint OK\n[init-tx] cnode mint negative test OK\n[init-tx] cnode move OK\n[init-tx] cnode move negative test OK\n[init-tx] ipc cap transfer send OK\n[init-tx] cnode revoke OK\n[init-tx] cspace stress test OK\n[init-tx] notification test OK\n[init-tx] auto-provisioned stack OK\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[init-rx] received cap transfer OK\n[init-tx] fault handling test OK\n[init-tx] --- Spawning Registry Service ---\n[init-tx] --- Spawning Echo Service ---\n[init-tx] --- Testing Registry Lookup ---\n[registry-srv] online\n[echo-srv] online\n[init-tx] Registry lookup OK, got endpoint cap\n[init-tx] Security negative test (Send-Only cap recv) OK\n[init-tx] --- Testing IPC and Shared Memory with Echo ---\n[init-tx] multi-process echo test OK\n[init] --- Phase 7 (Part 1): I/O Port & Interrupt Infrastructure ---\n[init-ioport] thread started. Triggering first GP fault on port 0x3f8...\n\n[#GP DEBUG] rip=0x0000000000408016 cs=0x0000000000000023 err=0x0000000000000000 rsp=0x00007ffefffc3fe0\n[init] \ufffd\ufffd\ufffd Thread GP faulted correctly on disabled port 0x3f8\nU[init-ioport] wrote to 0x3f8 successfully! Triggering second GP fault on port 0x3f9...\n\n[#GP DEBUG] rip=0x0000000000408045 cs=0x0000000000000023 err=0x0000000000000000 rsp=0x00007ffefffc3fe0\n[init] \ufffd\ufffd\ufffd Thread GP faulted correctly on disabled port 0x3f9\n[init] Bound IRQ 1 to notification. Awaiting interrupt notification...\n[init-mock-irq] Helper thread started. Waiting to signal IRQ notification...\n[init-mock-irq] Signaling CPTR_P7_IRQ_NOTIF with badge 0x55AA\n[init] \ufffd\ufffd\ufffd Received interrupt notification with correct badge 0x55AA!\n[init] Phase 7 Part 1 successful!\n[init] --- Phase 7 (Part 2): Fastpath IPC ---\n[init] Client calling server via SYS_CALL...\n[init] \ufffd\ufffd\ufffd Client received correct reply 0x55AA from server!\n[init] Measuring fastpath latency over 100 iterations...\n[init] Avg fastpath cycle count: 22567 cycles\n[init] Phase 7 Part 2 successful!\n[init] --- Phase 7 (Part 4): IoMem & MMIO Guarding ---\n[init] \ufffd\ufffd\ufffd Usable RAM to IoMem rejected correctly\n[init] \ufffd\ufffd\ufffd MMIO to Frame rejected correctly\n[init] ERROR: unowned declared-window retype minted a cap!\n[SHELL] cmd=help\ncommands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep toolseq run kill status ps domains mounts hello quit mkdir touch chmod rmdir head wc diff cmp cut tr file true false : basename dirname sed set export env unset edit test [ if for while break continue source history od hexdump xxd strings case expr let eval shift read printf tee xargs trap getopts nl tac rev fold comm join paste split fmt seq yes mktemp time uname install\n  ls / ls tmp: / ls blk: - enumerate (D3_VFS v2)\n  cat/stat <name> / tail [-n N] <name> - read path (bare=blk, tmp:=tmpfs)\n  write/append/rm tmp:<file> / echo <text> [> tmp:f|>> tmp:f] - tmpfs write path (blk:=ro)\n  cp/mv <src> tmp:<file> - copy/move (no clobber; mv deletes src)\n  grep <pat> <name> - substring match over bulk read\n  mkdir/touch/rmdir tmp:<name> - flat dir verbs (rmdir refuses non-empty)\n  chmod +x|-x tmp:<name> - tmpfs exec grant; source/. refuse a tmp: file without it\n  head [-n N] / wc [-lwc] <name> - bounded reads (+? more = unread tail)\n  sort/uniq <name> - sort lines / adjacent-dedup (POSIX uniq, not sort|uniq)\n  du [-a] <path> - byte totals via LS/STAT (depth/entries bounded)\n  find <path> <substr> - name match (+dir named, hits bounded +? more)\n  df [tmp:|blk:] - tmpfs slots/arena vs used; blk capacity n/a (ro)\n  diff <a> <b> - line diff: --- hunks, </> rows, differ|identical\n  cmp [-s] <a> <b> - byte compare: differ byte/line, EOF, or identical\n  cut -d C -f N[,M..] <name> / tr A B|tr -d S < name - fields/translate\n  file <name> - empty|ASCII text|data on <=64B sample (magic-free)\n  a ; b | a && b | a || b - chain on success/fail (<=8 cmds); # comments\n  a | b | c - pipe staged rows to a filter (grep sort uniq head tail wc tr cut od hexdump xxd strings read tee xargs sed nl tac rev fold fmt; <=8 stages)\n  true/false/: - succeed/fail/succeed (chain probes)\n  basename/dirname <path> - final/leading component (pure string)\n  sed [-n] [-e c].. <c> [tmp:f] - stream edit: [a[,a]]{p,d,s/x/y/[gp]} a=N|$|/lit/ (pipe-able)\n  nl [-b t|a] / tac / rev / fold [-w N] [name] - number/reverse-lines/reverse-bytes/wrap rows (pipe-able)\n  comm [-123] <a> <b> / join [-1 F] [-2 F] [-t C] <a> <b> - sorted-file column compare / field equijoin\n  paste [-d LIST] <a> <b> / split [-l N] <file> [prefix] - side-by-side merge / tmp: chunk fan (<=8)\n  fmt [-w N] [name] / seq [FIRST [INC]] LAST / yes [STR] - reflow/i64 sequence/capped repeat (pipe-able: fmt)\n  mktemp [TEMPLATE] / time <cmd...> / uname [-a] - unique tmp: name / tick-delta / identity row\n  run --background <name> [args...] / jobs [-c] - native background jobs (8 records)\n  wait [-t DURATION] <pid|%job> / timeout DURATION <name> [args...] - bounded pm lifecycle\n  sleep DURATION / uptime - cooperative delay / monotonic scheduler uptime (us/ms/s/m, <=60s)\n  set/export NAME=VAL, unset NAME, env - shell vars ($NAME ${N} $? $$)\n  $(cmd) - command substitution: splice cmd's output into the line (<=4KiB, one level)\n  $((expr)) / expr E / let n=e - i64 arithmetic on ONE evaluator: + - * / % ( ) cmp && || (arith:<tag> refusals)\n  tmp:* tmp:? tmp:[a-z] - glob tmpfs names after $-expansion (quote suppresses; sorted)\n  edit <tmp:path> - line editor (ed-subset: p l N a i d s/OLD/NEW w q = $)\n  test EXPR / [ EXPR ] - status-only test (-f -d -e -z -n = != -eq..-ge ! -a -o)\n  if C; then L; [else L;] fi / for N in W..; do L; done / while C; do L; done\n  case W in PAT[|PAT]..) L ;; .. esac - glob dispatch, first match wins (in-closers: ;;)\n  read [-r] [-p P] NAME.. - one console/pipe-tail line into vars: IFS split, last name takes remainder\n  break/continue - loop control inside for/while do-lists (else: not in a loop)\n  source/. <name> [args] - run a file's lines through the shell; args bind $1..$N $# $@ $* (tmp: needs chmod +x; tmp:rc also runs at startup)\n  shift [n] - rotate the live source frame's positional args (past the count refuses)\n  history [-c] [> tmp:f|>> tmp:f] - recorded rows; !n/!!/!prefix re-run (token-0)\n  eval [args...] - join args w/ spaces + re-parse the line (depth <=4; not a pipe stage)\n  trap [-p|-] [action] [SIG..] - trap table on EXIT/ERR/INT (action re-dispatches; reset = disarm)\n  getopts <spec> <name> [args] - option scan into vars: OPTIND/OPTARG, ':' silent + '?' reporting\n  od [-A x|d|o|n] [-t x1|x2|c|d1|d2] [-N n] [-j n] / hexdump|xxd [-C] / strings [-n N] [-t x|d|o|n] <name> - byte views\n  ask <text> - ASSIST generate (stories260k model)\n  run <name> [args] - pm door: spawn name.elf, wait for its exit code\n  kill <pid> - pm door: terminate a spawned program\n  status <pid> - pm door: one proc row (sweep-fresh)\n  ps/domains - pm door LIST + band budget; probe fallback\n  quit - release the console epoch and park (not a shutdown)\n"
+    },
+    {
+      "command": "run stat blk:hello.txt",
+      "expected": "file bytes=49 exec=no name=blk:hello.txt",
+      "exit_code": 0,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000074\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=run\n[registry] Received IPC! op=OP_LOOKUP\n[SPAWN] run stat -> band 0\n[loader] Spawning driver domain 'spawned-program.elf'...\n[loader] driver domain spawned successfully!\nspawned [registry] Received IPC! op=OP_LOOKUP\nstat pid=8 state=live\n[registry] Received IPC! op=OP_LOOKUP\nfile bytes=49 exec=no name=blk:hello.txt\n[registry] Received IPC! op=OP_NOTIFY_EXIT\n[SPAWN] reaped band 0\nwait pid=8 exited code=0\n"
+    },
+    {
+      "command": "run cat blk:hello.txt",
+      "expected": "V(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*E(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*R(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*I(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*D(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*I(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*A(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*N(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*\\-(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*D(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*1(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*\\-(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*F(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*I(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*L(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*E(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*\\-(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*C(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*O(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*N(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*T(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*E(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*N(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*T(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*\\-(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*0(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*\\ (?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*h(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*e(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*l(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*l(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*o(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*\\ (?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*f(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*r(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*o(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*m(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*\\ (?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*v(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*i(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*r(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*t(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*i(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*o(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*\\-(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*b(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*l(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*k",
+      "exit_code": 0,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000074\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=run\n[registry] Received IPC! op=OP_LOOKUP\n[SPAWN] run cat -> band 0\n[loader] Spawning driver domain 'spawned-program.elf'...\n[loader] driver domain spawned successfully!\nspawned [registry] Received IPC! op=OP_LOOKUP\ncat pid=9 state=live\n[registry] Received IPC! op=OP_LOOKUP\nVERIDIAN-D1-FILE-CONTENT-0 hello from virtio-blk\n[registry] Received IPC! op=OP_NOTIFY_EXIT\n[SPAWN] reaped band 0\nwait pid=9 exited code=0\n"
+    },
+    {
+      "command": "echo u51-block-ready",
+      "expected": "u51-block-ready",
+      "exit_code": null,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000079\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=echo\nu51-block-ready\n"
+    }
+  ],
+  "qemu_returncode": 0
+}

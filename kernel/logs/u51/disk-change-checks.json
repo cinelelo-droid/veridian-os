@@ -1,0 +1,28 @@
+[
+  {
+    "scenario": "disk",
+    "preboot_sha256": "89622247ee2292ed658639182441b73a59b6da9795fd75ba7b37437058099cd5",
+    "postboot_sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+    "changed_bytes": 501,
+    "changed_first": 2569,
+    "changed_last": 3071,
+    "allowed_preexisting_driver_write_leg_byte_range": [
+      2560,
+      3072
+    ],
+    "user_fs_write_policy": "read-only; existing driver startup D2 scratch-sector evidence still writes its own fixed sector"
+  },
+  {
+    "scenario": "install",
+    "preboot_sha256": "89622247ee2292ed658639182441b73a59b6da9795fd75ba7b37437058099cd5",
+    "postboot_sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+    "changed_bytes": 501,
+    "changed_first": 2569,
+    "changed_last": 3071,
+    "allowed_preexisting_driver_write_leg_byte_range": [
+      2560,
+      3072
+    ],
+    "user_fs_write_policy": "read-only; existing driver startup D2 scratch-sector evidence still writes its own fixed sector"
+  }
+]

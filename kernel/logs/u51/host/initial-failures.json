@@ -1,0 +1,8 @@
+[
+  "r26_2::tests::driver_domains_table_pairs_disjoint_source_pin",
+  "r26_8::tests::driver_domains_table_pairs_disjoint_source_pin",
+  "r28_2::tests::provider_transport_domain_arm_pin",
+  "r36_2::tests::migrated_span_bounds_source_pin",
+  "r_vfs2_rev1::tests::refused_set_subset_of_pull_classifier",
+  "r_vfs_audit1::tests::closed_classes_verified"
+]
