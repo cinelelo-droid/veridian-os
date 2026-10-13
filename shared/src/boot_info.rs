@@ -119,6 +119,97 @@ pub enum PixelFormat {
     Rgb = 1,
 }
 
+/// U53 / ADR-0023: readonly firmware display metadata, initially mapped
+/// in init and copied into the console domain by its loader.
+pub const DISPLAY_BOOT_INFO_VADDR: u64 = 0x0000_7FFF_FA00_0000;
+pub const DISPLAY_BOOT_INFO_MAGIC: u64 = u64::from_le_bytes(*b"VDISPLAY");
+pub const DISPLAY_BOOT_INFO_VERSION: u32 = 1;
+/// Console-local capabilities granted only after a corroborated display claim.
+pub const DISPLAY_CONSOLE_UNTYPED_SLOT: u64 = 35;
+pub const DISPLAY_CONSOLE_VBE_IO_SLOT: u64 = 36;
+pub const DISPLAY_CONSOLE_KB_DATA_SLOT: u64 = 37;
+pub const DISPLAY_CONSOLE_KB_CONTROL_SLOT: u64 = 38;
+pub const DISPLAY_CONSOLE_KB_IRQ_SLOT: u64 = 39;
+pub const DISPLAY_CONSOLE_CLAIM_BASE: u64 = 40;
+pub const DISPLAY_CONSOLE_FRAME_SLOT: u64 = 43;
+
+/// No framebuffer is represented by present=0 and initialized zero geometry.
+/// This data grants no authority: the actual display/IoPort/Interrupt caps do.
+#[derive(Clone, Copy, Debug)]
+#[repr(C)]
+pub struct DisplayBootInfo {
+    pub magic: u64,
+    pub address: u64,
+    pub size: u64,
+    pub version: u32,
+    pub present: u32,
+    pub width: u32,
+    pub height: u32,
+    pub stride: u32,
+    pub bytes_per_pixel: u32,
+    pub pixel_format: u32,
+    pub reserved: u32,
+}
+
+impl DisplayBootInfo {
+    pub const fn absent() -> Self {
+        Self {
+            magic: DISPLAY_BOOT_INFO_MAGIC,
+            address: 0,
+            size: 0,
+            version: DISPLAY_BOOT_INFO_VERSION,
+            present: 0,
+            width: 0,
+            height: 0,
+            stride: 0,
+            bytes_per_pixel: 4,
+            pixel_format: 0,
+            reserved: 0,
+        }
+    }
+
+    /// All wire bytes are explicit initialized integers, with no enum/padding.
+    pub const fn from_framebuffer(fb: FramebufferInfo) -> Self {
+        Self {
+            magic: DISPLAY_BOOT_INFO_MAGIC,
+            address: fb.address,
+            size: fb.size,
+            version: DISPLAY_BOOT_INFO_VERSION,
+            present: 1,
+            width: fb.width,
+            height: fb.height,
+            stride: fb.stride,
+            bytes_per_pixel: fb.bytes_per_pixel,
+            pixel_format: fb.pixel_format as u32,
+            reserved: 0,
+        }
+    }
+
+    pub const fn framebuffer(&self) -> Option<FramebufferInfo> {
+        if self.magic != DISPLAY_BOOT_INFO_MAGIC
+            || self.version != DISPLAY_BOOT_INFO_VERSION
+            || self.present != 1
+            || self.reserved != 0
+        {
+            return None;
+        }
+        let pixel_format = match self.pixel_format {
+            0 => PixelFormat::Bgr,
+            1 => PixelFormat::Rgb,
+            _ => return None,
+        };
+        Some(FramebufferInfo {
+            address: self.address,
+            size: self.size,
+            width: self.width,
+            height: self.height,
+            stride: self.stride,
+            bytes_per_pixel: self.bytes_per_pixel,
+            pixel_format,
+        })
+    }
+}
+
 /// Master boot information structure passed from bootloader to kernel.
 ///
 /// This structure is allocated by the bootloader in a memory region

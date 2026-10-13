@@ -1,0 +1,115 @@
+TIMESTAMP: 2026-10-13T13:39:22.375503+00:00
+RUNNER: Codex, second architect; native implementation lane.
+BASE: U52 f92a258d7c58faa7631868fa1c7ea8bbf850c3f3;
+  latest integration c1c46da607a1bdfb5a3d015860be15412c201089.
+BRANCH: feat/u53-graphical-console
+COMMITS: C1 implementation; C2 curated evidence follows. No PR/merge.
+SCOPE: Native800x600 keyboard-driven graphical terminal in the existing
+  ring3 console; readonly corroborated display handoff, exact display/
+  PS2 rights, functional native help/files/process shortcuts and serial.
+
+GATES:
+  H1: . "$HOME/.cargo/env"; python3 -B tools/check-u53-host.py
+    --output-dir /workspace/scratch/u53-host-final: exit0,33/0. Actual
+    metadata codec, init provisioning/DDENV/cap preflight, mode selection,
+    renderer, Set1 decoder and ring packet bodies; mapped pages, device
+    registers and capability syscalls are H hooks. Fixed56-byte explicit
+    integer wire; missing/invalid/stale/overflow geometry and claims refuse
+    before authority; exact restricted grants, generation/partial-failure
+    rollback credit, mode readback/restore, pixel canaries, scrolling,
+    terminal clear without chrome damage, edit/CRLF/control handling and
+    complete-packet overflow/wrap order. No native IRQ/cap claim from H.
+  H2: carried actual process gate check-u52-host.py: exit0,71/0;
+    carried launch gate check-u49-host.py: exit0,113/0. Final receipts
+    re-derived after console excerpt formatting, retaining U52 result/
+    acknowledgement, cached jobs and U49 bounded staging behavior.
+  H3: neutral cwd/tmp; exact argv/env in ../u53/host/regression-command.json:
+    selected native/provider/ABI/process/launch/timer/claim families,
+    --test-threads=1 and43 exact inherited exclusions: exit0,631/0;
+    six U53 integration witnesses included. Initial630/1 exposed stale
+    shell census in two existing door-audit source witnesses; both were
+    re-derived, not excluded. Five active census source files re-aimed;
+    prior audit reports/prose kept. SAME final compiled binary against
+    current/pre-U53 source: all43 exclusions fail at both, no missing
+    anchors, stable binary SHA. This is source comparison, not a rebuilt
+    baseline crate or full-suite green claim. No new production failure
+    excluded. First lean export omitted directory selectors and refused
+    missing anchors; corrected before the final comparison. Host debug
+    cache removed only after required checks, with two cleanup receipts.
+    Cgroup oom_kill remains1 from the inherited earlier lane; no increase.
+  H4: carried raw observer outcomes7/0 and pacing6/0. Required native
+    output/exit checks exclude echo; exact-PID waits are unchanged.
+  C1: required default native-kernel cargo check: exit0.
+  C2: required featured kernel/shared/init/libveridian/vmm_smoke/VFS/
+    assistant/userland_rt/console/shell/tmpfs cargo check: exit0.
+    Features r02b-i1-logical-topology,pci-program,iommu-program-confirm,
+    hypervisor-svm,hypervisor-vmx. Exact commands in ../u53/build-results.json.
+  C3: final real image passes staging/manifest guards: console14/24,
+    shell99/100,PM34/128,tmpfs38/59,VFS22/43; unchanged17-program pack,
+    27-member roster and25 staged ELFs; assistant absent.
+  A1: additive ABI bake:14 added rows covered by two new markers,
+    ADR-0023 and section13 row. Old frozen boot/framebuffer/enum fields,
+    syscall/slot/register/feature/console/inventory declarations unchanged.
+  A2: full provenance guard after C1 and before push retained at C2.
+  D1: touched Rust files/excerpts and H fixture formatted; Python AST,
+    manifest and git diff --check pass. Final source receipts match104
+    native,16 graphics-H,17 process-H and49 launch-H inputs. Protected
+    source delta zero. Kernel census251files/176388LF/848 legacy lexical
+    unsafe/174asm: only new metadata publisher plus loader call (+46LF,
+    +2 lexical unsafe); no Ring0 rendering/controller/interrupt loop.
+    Tracked non-UTF8 fixture and all six parked-copy SHA checks preserved.
+
+NATIVE TCG:
+  QEMU10.0.13,TCG/max/smp1/q35,icount shift3/sleep=on,network absent.
+  Boot180s,per-byte echo30s,prompt120s. Final PASS boot: nine commands,
+  four actual child processes and five unmodified800x600 VGA PNG captures.
+  Native QMP PS2 key events type mixed-case echo; backspace converts
+  EditX to Edited; F1 cancels an unsubmitted partial command via actual
+  CtrlU and serves help. Actual CtrlL clears and redraws the prompt.
+  F2 runs native ls on blk: and exits0; physical Shift+semicolon types
+  the colon for native stat/cat, confirming49-byte hello.txt and the
+  real disk content, each exiting0. Native bye7 exits7. F3 lists native
+  PM rows via ps --brief without the technical budget footer. Serial
+  echo still works in the same boot and appears on the graphics display.
+  PNG glyph readback requires actual branding/prompt/file/process/result
+  pixels and rejects startup U3 wire-marker leakage. Images are captured
+  by QMP screendump and are never generated, edited or substituted.
+  Real exclusive Display claim precedes restricted framebuffer/video/
+  keyboard caps; receiver DDENV is corroborated. Kernel readonly metadata
+  publication, Bochs mode readback and PS2 IRQ/service paths run natively.
+  Existing driver startup scratch-sector write remains; block filesystem
+  is read-only. No whole-disk immutability or persistence claim.
+  Native run head is pre-C1 U52 with dirty=true. Final production input
+  hashes match C1; only docs/pins/records change afterward.
+
+EARLIER ATTEMPTS / LIMITS:
+  Initial native probe mapped IoMem through RAM-only SYS_FRAME_MAP and
+  reported framebuffer map refused; the observer timed out on graphics
+  readiness. Corrected to the existing SYS_VSPACE_MAP_FRAME API; no new
+  syscall or relaxed cap gate. Its BOUND/raw UART is retained as a trial.
+  Intermediate PASS boots retain their own draft input/image receipts;
+  later refinements keep boot witnesses on serial, use native ls for F2,
+  brief PM output for F3 and format the final console excerpts.
+  Keyboard-driven92x25 terminal, US/ASCII Set1, only the named Bochs DISPI
+  backend. No mouse/window manager, Unicode, alternate GPU, hardware/KVM/
+  SMP or inference claim. Missing/unsupported display reports typed serial
+  fallback; negative claim/mode cases are H tested. Local window launch
+  uses existing --interactive --show-display; evidence is the automated
+  headless native path, not a host GUI toolkit session.
+  Existing four execution bands,20 PM rows/eight jobs and finite bootstrap
+  untyped spending remain. U52's physical allocator frontier is not fixed.
+
+DELIVERABLES:
+  docs/tracku/U53_GRAPHICAL_CONSOLE.md; quickstart interactive command;
+  ADR-0023 and additive bake; kernel metadata publisher, init handoff/
+  exact cap provisioning, console renderer/PS2/IRQ/input ring, native
+  service shortcuts, shell brief process mode and clean terminal banner;
+  production H fixtures, native observer, integration witnesses, curated
+  evidence with exact UART base64 and real PNGs in kernel/logs/u53/.
+never_touched:
+  Kernel mm/cap/IRQ/timer/syscall paths and frozen slot layouts; claim
+  mint/binding budgets; PM/process lifecycle, provider/driver/app code,
+  optional assistant, package roster, old audit reports/evidence and
+  parked table-direct-map-retention. Kernel mutation is metadata-only
+  loader/display_info.rs plus its loader call. Only normative mutation:
+  appended named section13 row and new ADR-0023.

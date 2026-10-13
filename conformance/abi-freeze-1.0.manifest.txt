@@ -1537,6 +1537,16 @@ ComponentAbi::const fn role(self) -> ComponentRole
 
 [consts shared/src/boot_info.rs]
 MAX_MEMORY_MAP_ENTRIES: usize = 256
+DISPLAY_BOOT_INFO_VADDR: u64 = 0x0000_7FFF_FA00_0000
+DISPLAY_BOOT_INFO_MAGIC: u64 = u64::from_le_bytes(*b"VDISPLAY")
+DISPLAY_BOOT_INFO_VERSION: u32 = 1
+DISPLAY_CONSOLE_UNTYPED_SLOT: u64 = 35
+DISPLAY_CONSOLE_VBE_IO_SLOT: u64 = 36
+DISPLAY_CONSOLE_KB_DATA_SLOT: u64 = 37
+DISPLAY_CONSOLE_KB_CONTROL_SLOT: u64 = 38
+DISPLAY_CONSOLE_KB_IRQ_SLOT: u64 = 39
+DISPLAY_CONSOLE_CLAIM_BASE: u64 = 40
+DISPLAY_CONSOLE_FRAME_SLOT: u64 = 43
 BootInfo::MAGIC: u64 = 0x5645_5249_4449_414E
 
 [types shared/src/boot_info.rs]
@@ -1545,6 +1555,7 @@ BootInfo::MAGIC: u64 = 0x5645_5249_4449_414E
 MemoryRegion repr(C) {start: u64; size: u64; kind: MemoryRegionKind}
 MemoryMap repr(C) {entry_count: u32; _padding: u32 (private); entries: [MemoryRegion; MAX_MEMORY_MAP_ENTRIES]}
 FramebufferInfo repr(C) {address: u64; size: u64; width: u32; height: u32; stride: u32; bytes_per_pixel: u32; pixel_format: PixelFormat}
+DisplayBootInfo repr(C) {magic: u64; address: u64; size: u64; version: u32; present: u32; width: u32; height: u32; stride: u32; bytes_per_pixel: u32; pixel_format: u32; reserved: u32}
 BootInfo repr(C) {magic: u64; memory_map: MemoryMap; framebuffer: Option<FramebufferInfo>; kernel_phys_start: u64; kernel_virt_start: u64; kernel_size: u64; rsdp_address: Option<u64>; kernel_stack_top: u64; kernel_stack_size: u64; initrd_start: Option<u64>; initrd_size: Option<u64>; initramfs_start: Option<u64>; initramfs_size: Option<u64>; reserved_count: u32; reserved_ranges: [(u64, u64); 24]}
 
 [enums shared/src/boot_info.rs]
@@ -1555,6 +1566,9 @@ PixelFormat repr(u32) {Bgr = 0; Rgb = 1}
 MemoryMap::const fn empty() -> Self
 MemoryMap::fn regions(&self) -> &[MemoryRegion]
 MemoryMap::fn add_region(&mut self, region: MemoryRegion)
+DisplayBootInfo::const fn absent() -> Self
+DisplayBootInfo::const fn from_framebuffer(fb: FramebufferInfo) -> Self
+DisplayBootInfo::const fn framebuffer(&self) -> Option<FramebufferInfo>
 BootInfo::fn add_reserved(&mut self, start: u64, end: u64) -> bool
 BootInfo::fn is_valid(&self) -> bool
 
@@ -1793,6 +1807,7 @@ U47 native file creation | feat/u47-native-file-creation | Additive contract ame
 U48 native file removal | feat/u48-native-file-removal | Additive contract amendment: shared/src/d3_contract.rs constant D3_VFS_DELETE_NAMED. docs/ring0/decisions/ADR-0020-NATIVE-FILE-REMOVAL.md records canonical named removal, existing EXEC-lease/scrub/generation rules, unchanged block write refusal and bounded mutation/cleanup provenance. No old wire/function/struct/syscall/feature drift; legacy DELETE resolver and reply preserved.
 U51 tagged block reads | feat/u51-native-block-boot | Additive contract amendment: shared/src/d3_contract.rs constants D3_OP_LOAD_RANGE_TAGGED and D3_OP_NEXT_RANGE_TAGGED. docs/ring0/decisions/ADR-0021-TAGGED-BLOCK-READS.md records binary-safe four-byte sector pulls on the registered block endpoint, existing sender/HELLO gates and local claim placement. | No old wire/function/struct/syscall/feature drift; legacy raw pull restrictions and block filesystem write refusal preserved.
 U52 acknowledged terminal history | feat/u52-continuous-program-launch | Additive contract amendment: shared/src/spawn_contract.rs constant SPAWN_OP_ACK_TERMINAL. docs/ring0/decisions/ADR-0022-TERMINAL-PROCESS-ACKNOWLEDGEMENT.md records designated-client exact terminal confirmation, bounded pressure retirement, monotonic wire-safe PIDs and retained job observations. | Old op shapes/constants/arrays/versions unchanged; STATUS/LIST remain read operations. No core syscall/register/feature drift.
+U53 graphical console | feat/u53-graphical-console | Additive metadata amendment: shared/src/boot_info.rs constants DISPLAY_BOOT_INFO_VADDR, DISPLAY_BOOT_INFO_MAGIC, DISPLAY_BOOT_INFO_VERSION, DISPLAY_CONSOLE_UNTYPED_SLOT, DISPLAY_CONSOLE_VBE_IO_SLOT, DISPLAY_CONSOLE_KB_DATA_SLOT, DISPLAY_CONSOLE_KB_CONTROL_SLOT, DISPLAY_CONSOLE_KB_IRQ_SLOT, DISPLAY_CONSOLE_CLAIM_BASE and DISPLAY_CONSOLE_FRAME_SLOT; structure DisplayBootInfo; functions DisplayBootInfo::absent, DisplayBootInfo::from_framebuffer and DisplayBootInfo::framebuffer. docs/ring0/decisions/ADR-0023-GRAPHICAL-CONSOLE-HANDOFF.md records the readonly56-byte integer handoff, exclusive display corroboration, bounded framebuffer/video/keyboard capabilities and ring3 native backend. | Existing boot/framebuffer/inventory/console wire declarations, syscall/register/feature/slot surfaces and global limits unchanged.
 
 [decisions docs/ring0/decisions]
 A-23-1-CNODE-REVOKE-DEEP-CDT.md sha256:c45bf9603c277d0e
@@ -1846,3 +1861,4 @@ ADR-0019-NATIVE-FILE-CREATION.md sha256:94a1c480d17f93c6
 ADR-0020-NATIVE-FILE-REMOVAL.md sha256:f2adff18500d00be
 ADR-0021-TAGGED-BLOCK-READS.md sha256:a8439d7fe0ec6011
 ADR-0022-TERMINAL-PROCESS-ACKNOWLEDGEMENT.md sha256:30d6634dd7398aaf
+ADR-0023-GRAPHICAL-CONSOLE-HANDOFF.md sha256:4df09798bc486faf

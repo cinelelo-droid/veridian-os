@@ -13,10 +13,10 @@
 //! the reply-bound door.
 //!
 //! Three threads:
-//!   * main — corroborates the claims-free DDENV, spawns the workers,
+//!   * main — corroborates DDENV and optional display metadata, spawns workers,
 //!     registers the service, then runs the in-domain evidence client
 //!     (HELLO/WRITE/FLUSH/READ/CLOSE over door EP@97) and parks.
-//!   * provider (TCB@98) — UART owner: init, IRQ bind, door service.
+//!   * provider (TCB@98) — UART/display owner: init, IRQ bind, door service.
 //!   * rx (aux TCB@34) — the IRQ leg: `wait` on IRQ_NOTIF@102 → drain
 //!     RBR into the SPSC ring + echo the byte back on the wire →
 //!     `irq_ack` re-arms the line.
@@ -25,7 +25,7 @@
 #![no_main]
 
 use core::panic::PanicInfo;
-use core::sync::atomic::{AtomicUsize, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering};
 use libveridian::ddenv::DDENV_MAP_VADDR;
 use libveridian::syscalls::{
     cnode_revoke, interrupt_bind, ioport_enable, irq_ack, print, signal, tcb_configure, tcb_create,
@@ -33,10 +33,14 @@ use libveridian::syscalls::{
 };
 use libveridian::types::MessageRegisters;
 use userland_rt::{
-    call_deadline, corroborate_ddenv_zero, entry_rdi, halt, park, print_dec, print_hex, recv_out,
+    call_deadline, entry_rdi, halt, park, print_dec, print_hex, recv_out,
     reply_one,
 };
 use veridian_shared::console_contract as cc;
+use veridian_shared::boot_info::*;
+mod desktop;
+mod graphics;
+mod keyboard;
 use veridian_shared::slot_layout::{
     DOMAIN_SERVICE_IRQ_NOTIF_SLOT, DOMAIN_SERVICE_PROVIDER_TCB_SLOT, DOMAIN_SERVICE_REGISTRY_SLOT,
     DOMAIN_SERVICE_REQ_NOTIF_SLOT, DOMAIN_SERVICE_SELF_ENDPOINT_SLOT,
@@ -53,10 +57,11 @@ userland_rt::domain_entry!();
 // ── The native-UART claim (R-U-2) ───────────────────────────────────
 //
 // Child-CNode layout — the spec's declared claim territory is
-// `claim_span` 32..34 (the claim IS the caps: no inventory record
+// `claim_span` 32..44: UART32..34 (no inventory record
 // exists for the ISA UART, so init mints them directly), the aux RX
 // TCB sits at `reserved_slot` 34 (declared non-claim), and the frozen
-// DOMAIN_SERVICE band mints 96..102 as usual.
+// DOMAIN_SERVICE band mints 96..102 as usual. Optional graphics
+// grants occupy35..40, the Display claim40..43, and IoMem frame43.
 const CPTR_UART_IOPORT: u64 = 32;
 const CPTR_UART_IRQ: u64 = 33;
 const CPTR_RX_TCB: u64 = 34;
@@ -211,10 +216,11 @@ fn rx_echo(byte: u8) {
 
 /// Drain the RX FIFO into the ring + echo each byte back on the wire.
 /// Returns the drained count.
-fn uart_drain_rx() -> u32 {
+fn uart_drain_rx_owned() -> u32 {
     let mut n = 0u32;
-    while inb(UART_BASE + UART_LSR) & LSR_DR != 0 {
+    while n < 64 && inb(UART_BASE + UART_LSR) & LSR_DR != 0 {
         let byte = inb(UART_BASE + UART_DATA);
+        TOOLBAR_ACTION.store(0, Ordering::Release);
         rx_push(byte);
         rx_echo(byte);
         n += 1;
@@ -231,6 +237,158 @@ const RX_CAP: usize = 256;
 static mut RX_BUF: [u8; RX_CAP] = [0; RX_CAP];
 static RX_HEAD: AtomicUsize = AtomicUsize::new(0);
 static RX_TAIL: AtomicUsize = AtomicUsize::new(0);
+// IRQ receiver and provider's opportunistic drain serialize their producer
+// work without spinning or retaining a lock across IPC/yield.
+static INPUT_DRAIN: AtomicBool = AtomicBool::new(false);
+static KEYBOARD_READY: AtomicBool = AtomicBool::new(false);
+static TOOLBAR_ACTION: AtomicU8 = AtomicU8::new(0);
+// Startup's wire witnesses remain on UART; visual output starts behind
+// the evidence client's final WRITE, before it releases the input epoch.
+static GRAPHICAL_USER_SESSION: AtomicBool = AtomicBool::new(false);
+static mut KEYBOARD: keyboard::Keyboard = keyboard::Keyboard::new();
+
+fn rx_push_batch(bytes: &[u8]) -> bool {
+    let head = RX_HEAD.load(Ordering::Relaxed);
+    let tail = RX_TAIL.load(Ordering::Acquire);
+    let free = (tail + RX_CAP - head - 1) % RX_CAP;
+    if bytes.len() > free {
+        return false;
+    }
+    for (i, &byte) in bytes.iter().enumerate() {
+        // SAFETY: INPUT_DRAIN serializes both producers; the free-space
+        // check reserves the whole packet before publishing any byte.
+        unsafe {
+            RX_BUF[(head + i) % RX_CAP] = byte;
+        }
+    }
+    RX_HEAD.store((head + bytes.len()) % RX_CAP, Ordering::Release);
+    true
+}
+
+fn uart_drain_rx() -> u32 {
+    if INPUT_DRAIN
+        .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
+        .is_err()
+    {
+        return 0;
+    }
+    let mut n = uart_drain_rx_owned();
+    if KEYBOARD_READY.load(Ordering::Acquire) && GRAPHICAL_USER_SESSION.load(Ordering::Acquire) {
+        for _ in 0..64 {
+            let status = inb(0x64);
+            if status & 1 == 0 {
+                break;
+            }
+            let raw = inb(0x60);
+            // Mouse/error bytes never become keyboard commands.
+            if status & 0xe0 != 0 {
+                continue;
+            }
+            // SAFETY: decoder is accessed only while holding INPUT_DRAIN.
+            let key = unsafe { (&mut *(&raw mut KEYBOARD)).feed(raw) };
+            match key {
+                Some(keyboard::Key::Byte(byte)) => {
+                    if rx_push_batch(&[byte]) {
+                        rx_echo(byte);
+                        n += 1;
+                        TOOLBAR_ACTION.store(0, Ordering::Release);
+                    } else {
+                        print("[CONSOLE] keyboard input refused: ring full\n");
+                    }
+                }
+                Some(keyboard::Key::Shortcut(number)) => {
+                    let bytes = keyboard::shortcut(number);
+                    if rx_push_batch(bytes) {
+                        TOOLBAR_ACTION.store(number, Ordering::Release);
+                        for &byte in bytes {
+                            rx_echo(byte);
+                        }
+                        n += bytes.len() as u32;
+                        print("[CONSOLE] keyboard shortcut=");
+                        print_dec(u64::from(number));
+                        print("\n");
+                    } else {
+                        print("[CONSOLE] keyboard shortcut refused: ring full\n");
+                    }
+                }
+                None => {}
+            }
+        }
+    }
+    INPUT_DRAIN.store(false, Ordering::Release);
+    n
+}
+
+fn ps2_wait(mask: u8, value: u8) -> bool {
+    for _ in 0..16_384 {
+        if inb(0x64) & mask == value {
+            return true;
+        }
+    }
+    false
+}
+
+fn keyboard_initialize() -> bool {
+    if ioport_enable(
+        DOMAIN_SERVICE_PROVIDER_TCB_SLOT,
+        DISPLAY_CONSOLE_KB_DATA_SLOT,
+    )
+    .is_err()
+        || ioport_enable(
+            DOMAIN_SERVICE_PROVIDER_TCB_SLOT,
+            DISPLAY_CONSOLE_KB_CONTROL_SLOT,
+        )
+        .is_err()
+        || interrupt_bind(
+            DISPLAY_CONSOLE_KB_IRQ_SLOT,
+            DOMAIN_SERVICE_IRQ_NOTIF_SLOT,
+            2,
+        )
+        .is_err()
+    {
+        return false;
+    }
+    for _ in 0..64 {
+        if inb(0x64) & 1 == 0 {
+            break;
+        }
+        let _ = inb(0x60);
+    }
+    if !ps2_wait(2, 0) {
+        return false;
+    }
+    outb(0x64, 0x20);
+    if !ps2_wait(1, 1) {
+        return false;
+    }
+    let command = inb(0x60);
+    if !ps2_wait(2, 0) {
+        return false;
+    }
+    outb(0x64, 0x60);
+    if !ps2_wait(2, 0) {
+        return false;
+    }
+    outb(0x60, (command | 0x41) & !0x10); // IRQ1, Set1 translation, keyboard clock enabled.
+    if !ps2_wait(2, 0) {
+        return false;
+    }
+    outb(0x64, 0xae);
+    if !ps2_wait(2, 0) {
+        return false;
+    }
+    outb(0x60, 0xf4);
+    if !ps2_wait(1, 1) || inb(0x60) != 0xfa {
+        return false;
+    }
+    KEYBOARD_READY.store(true, Ordering::Release);
+    if libveridian::syscalls::irq_ack(DISPLAY_CONSOLE_KB_IRQ_SLOT).is_err() {
+        KEYBOARD_READY.store(false, Ordering::Release);
+        return false;
+    }
+    print("[CONSOLE] keyboard ready backend=ps2 set=1 irq=1\n");
+    true
+}
 
 fn rx_push(byte: u8) {
     let head = RX_HEAD.load(Ordering::Relaxed);
@@ -284,6 +442,9 @@ extern "C" fn provider_server() -> ! {
         park();
     }
     print("[CONSOLE] irq4 armed\n");
+    if graphics::initialize(DOMAIN_SERVICE_PROVIDER_TCB_SLOT) && !keyboard_initialize() {
+        print("[CONSOLE] keyboard unavailable: setup refused; serial input retained\n");
+    }
     let _ = signal(DOMAIN_SERVICE_REQ_NOTIF_SLOT);
 
     let door = DOMAIN_SERVICE_SELF_ENDPOINT_SLOT;
@@ -349,9 +510,7 @@ fn dispatch(
     match w[0] {
         cc::CONSOLE_OP_OUTPUT => {
             let len = w[1];
-            if len == 0 || len > cc::CONSOLE_CHUNK_BYTES as u64
-                || out[2] < 2 + len.div_ceil(8)
-            {
+            if len == 0 || len > cc::CONSOLE_CHUNK_BYTES as u64 || out[2] < 2 + len.div_ceil(8) {
                 return cc::console_reply(cc::CONSOLE_OP_ERR, cc::CONSOLE_ERR_MALFORMED);
             }
             // The input owner and RX state are untouched. Decode explicit
@@ -360,6 +519,9 @@ fn dispatch(
                 let byte = (w[2 + i / 8] >> (8 * (i % 8))) as u8;
                 if !uart_write_byte(byte) {
                     return cc::console_reply(cc::CONSOLE_OP_ERR, cc::CONSOLE_ERR_FAULT);
+                }
+                if GRAPHICAL_USER_SESSION.load(Ordering::Acquire) {
+                    graphics::write(byte);
                 }
             }
             cc::console_reply(cc::CONSOLE_OP_ACK, len as u32)
@@ -421,12 +583,20 @@ fn dispatch(
                     err_marker(w[0], "fault");
                     return cc::console_reply(cc::CONSOLE_OP_ERR, cc::CONSOLE_ERR_FAULT);
                 }
+                if GRAPHICAL_USER_SESSION.load(Ordering::Acquire) {
+                    graphics::write(byte);
+                }
                 written += 1;
             }
             cc::console_reply(cc::CONSOLE_OP_ACK, written)
         }
         cc::CONSOLE_OP_READ => match rx_pop() {
-            Some(byte) => cc::console_reply(cc::CONSOLE_OP_BYTE, byte as u32),
+            Some(byte) => {
+                if GRAPHICAL_USER_SESSION.load(Ordering::Acquire) {
+                    graphics::echo(byte, TOOLBAR_ACTION.load(Ordering::Acquire));
+                }
+                cc::console_reply(cc::CONSOLE_OP_BYTE, byte as u32)
+            }
             // corr-e2e-vfs (F-E2E-VFS-1): an rx byte whose IRQ
             // arrival is masked/retired before the rx worker's
             // drain sits in the UART FIFO forever — `rx_pop` alone
@@ -439,12 +609,14 @@ fn dispatch(
                 0 => cc::console_reply(cc::CONSOLE_OP_NONE, 0),
                 _ => match rx_pop() {
                     Some(byte) => {
+                        if GRAPHICAL_USER_SESSION.load(Ordering::Acquire) {
+                            graphics::echo(byte, TOOLBAR_ACTION.load(Ordering::Acquire));
+                        }
                         cc::console_reply(cc::CONSOLE_OP_BYTE, byte as u32)
                     }
                     None => cc::console_reply(cc::CONSOLE_OP_NONE, 0),
                 },
             },
-
         },
         cc::CONSOLE_OP_FLUSH => {
             let mut spins = 0u32;
@@ -471,13 +643,27 @@ extern "C" fn rx_thread() -> ! {
         print("[CONSOLE] FAIL reason=ioport-enable-rx\n");
         park();
     }
+    // These optional caps exist only on the display-backed console profile.
+    // SAFETY: the loader always maps initialized readonly display metadata.
+    if unsafe { (*(DISPLAY_BOOT_INFO_VADDR as *const DisplayBootInfo)).present } == 1
+        && (ioport_enable(CPTR_RX_TCB, DISPLAY_CONSOLE_KB_DATA_SLOT).is_err()
+            || ioport_enable(CPTR_RX_TCB, DISPLAY_CONSOLE_KB_CONTROL_SLOT).is_err())
+    {
+        print("[CONSOLE] FAIL reason=keyboard-ioport-enable-rx\n");
+        park();
+    }
     loop {
         let bits = wait(DOMAIN_SERVICE_IRQ_NOTIF_SLOT);
         if bits == u64::MAX {
             print("[CONSOLE] FAIL reason=rx-wait\n");
             park();
         }
-        print("[CONSOLE] irq4 fired\n");
+        if bits & 1 != 0 {
+            print("[CONSOLE] irq4 fired\n");
+        }
+        if bits & 2 != 0 {
+            print("[CONSOLE] keyboard irq1 fired\n");
+        }
         let drained = uart_drain_rx();
         if drained > 0 {
             print("[CONSOLE] rx drained n=");
@@ -486,6 +672,10 @@ extern "C" fn rx_thread() -> ! {
         }
         if irq_ack(CPTR_UART_IRQ).is_err() {
             print("[CONSOLE] FAIL reason=irq4-ack\n");
+            park();
+        }
+        if KEYBOARD_READY.load(Ordering::Acquire) && irq_ack(DISPLAY_CONSOLE_KB_IRQ_SLOT).is_err() {
+            print("[CONSOLE] FAIL reason=irq1-ack\n");
             park();
         }
         // m-U-2: IRQ-4 is edge-triggered — a byte that landed between
@@ -529,11 +719,18 @@ pub extern "C" fn rust_entry() -> ! {
     print("[CONSOLE] CONSOLE_RDI_MATCH rdi=");
     print_hex(entry_rdi);
     print("\n");
-    if !corroborate_ddenv_zero(entry_rdi) {
-        print("[CONSOLE] FAIL reason=ddenv-not-claims-free\n");
+    // SAFETY: both readonly handoff pages were installed before this TCB starts.
+    let env = unsafe { &*(entry_rdi as *const veridian_shared::ddenv::Ddenv) };
+    let display = unsafe { &*(DISPLAY_BOOT_INFO_VADDR as *const DisplayBootInfo) };
+    if !graphics::claims_match(env, display) {
+        print("[CONSOLE] FAIL reason=display-ddenv-mismatch\n");
         park();
     }
-    print("[CONSOLE] CONSOLE_DDENV_CORROBORATED devices=0\n");
+    if env.device_count == 0 {
+        print("[CONSOLE] CONSOLE_DDENV_CORROBORATED devices=0\n");
+    } else {
+        print("[CONSOLE] CONSOLE_DDENV_CORROBORATED devices=1 display=exclusive\n");
+    }
 
     // Worker threads — provider owns the UART + door; rx owns the IRQ
     // drain. Both inherit this domain's VSpace/CSpace (auto stacks).
@@ -652,6 +849,7 @@ pub extern "C" fn rust_entry() -> ! {
     // CLOSE: release the epoch for future clients. U3C marks the
     // close-imminent point (a WRITE after CLOSE would hit no-hello).
     let _ = door_write(door, &mut out, b"U3C");
+    GRAPHICAL_USER_SESSION.store(true, Ordering::Release);
     let mut msg = MessageRegisters::new();
     msg.words[0] = cc::CONSOLE_OP_CLOSE;
     msg.info.length = 2;

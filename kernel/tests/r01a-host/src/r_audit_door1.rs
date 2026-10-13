@@ -326,7 +326,7 @@ mod tests {
             /* Re-aim (wave-a-c3): -> ~1035 — the validate gauntlet + role twins moved to bootcheck/src/gauntlet.rs */
             (
                 "shell/src/main.rs",
-                17347, /* Re-aim (u49): measured bounded launch */ /* Re-aim (corr-e2e-plt6): upstream drift at a653081bc */ /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */ /* Re-aim (shell-surface-r1-corr): +205 — F-SS-1..5 closures + n-notes */ /* Re-aim (shell-envp-r1): +85 export mark + bind gate */ /* Re-aim (shell-envp-r2): +20 — run name/argv wire gate + u19_list mark */ /* Re-aim (tmpfs-exec): +128 — chmod verb + fs_attr + ATTR run gate */
+                17359, /* Re-aim (u49): measured bounded launch */ /* Re-aim (corr-e2e-plt6): upstream drift at a653081bc */ /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */ /* Re-aim (shell-surface-r1-corr): +205 — F-SS-1..5 closures + n-notes */ /* Re-aim (shell-envp-r1): +85 export mark + bind gate */ /* Re-aim (shell-envp-r2): +20 — run name/argv wire gate + u19_list mark */ /* Re-aim (tmpfs-exec): +128 — chmod verb + fs_attr + ATTR run gate */
             ), /*  Re-aim (spawn-runv): +18 run→RUNV  */ /* Re-aim (pm-wait): +71 — run waits + verdict line + row code split */ /* Re-aim (shell-envp): +45 — run stages the envp table */
         ] {
             let n = read_anchor(f).lines().count();

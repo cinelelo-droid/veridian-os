@@ -20,6 +20,7 @@ use veridian_shared::syscall_abi::*;
 
 mod loader;
 mod pm_delegation;
+mod console_graphics;
 mod tar;
 
 /// F-22-11 mutation fixture (Phase 22.4a): set DF in user space, then

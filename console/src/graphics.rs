@@ -1,0 +1,236 @@
+//! Bochs DISPI framebuffer backend, owned by the console-provider thread.
+//! No raw physical mapping: init delegates the original bounded foreign
+//! untyped only after an exclusive Display claim, and SYS_RETYPE/MAP enforce it.
+use crate::desktop::{Desktop, HEIGHT, Pixels, WIDTH};
+use libveridian::syscalls::{cnode_revoke, ioport_enable, print, retype, vspace_map_frame_into};
+use veridian_shared::boot_info::*;
+use veridian_shared::ddenv::*;
+use veridian_shared::syscall_abi::*;
+
+const FRAMEBUFFER: u64 = 0x6000_0000_0000;
+const FRAME_BYTES: usize = 1 << 21;
+static mut DESKTOP: Option<Desktop> = None;
+static mut ACTIVE: u8 = 0;
+static mut READY: bool = false;
+
+pub fn claims_match(env: &Ddenv, info: &DisplayBootInfo) -> bool {
+    if env.magic != DDENV_MAGIC
+        || env.version != DDENV_VERSION
+        || info.magic != DISPLAY_BOOT_INFO_MAGIC
+        || info.version != DISPLAY_BOOT_INFO_VERSION
+    {
+        return false;
+    }
+    if env.device_count == 0 {
+        return info.present == 0;
+    }
+    if env.device_count != 1 || info.present != 1 {
+        return false;
+    }
+    let d = env.devices[0];
+    let Some(fb) = info.framebuffer() else {
+        return false;
+    };
+    d.namespace == DEVICE_NS_PLATFORM as u8
+        && d.device_id == 1
+        && d.class == DDENV_CLASS_DISPLAY
+        && d.claim_generation != 0
+        && d.access == CLAIM_ACCESS_EXCLUSIVE as u8
+        && d.mmio_count == 1
+        && d.mmio[0].phys_base == fb.address
+        && d.mmio[0].len == 4096
+        && d.mmio[0].cap_slot == DISPLAY_CONSOLE_CLAIM_BASE as u16
+        && d.mmio[0].chunk_count == 1
+        && d.irq_count <= 1
+        && d.dma_authority_slot == DDENV_SLOT_NONE
+        && d.handle_slot == DISPLAY_CONSOLE_CLAIM_BASE as u16 + 1 + u16::from(d.irq_count)
+        && (d.irq_count == 0
+            || (d.irq[0].line == 0 && d.irq[0].cap_slot == DISPLAY_CONSOLE_CLAIM_BASE as u16 + 1))
+        && fb.address != 0
+        && fb.address % FRAME_BYTES as u64 == 0
+        && fb.size >= FRAME_BYTES as u64
+        && fb.bytes_per_pixel == 4
+        && fb.width != 0
+        && fb.height != 0
+        && fb.stride >= fb.width
+        && u64::from(fb.stride)
+            .checked_mul(u64::from(fb.height))
+            .and_then(|pixels| pixels.checked_mul(4))
+            .is_some_and(|bytes| bytes <= fb.size)
+        && fb.address.checked_add(fb.size).is_some()
+}
+
+fn write_register(index: u16, value: u16) {
+    // SAFETY: called only after exact 0x1ce..0x1d0 IoPort enable succeeds.
+    unsafe {
+        core::arch::asm!("out dx, ax", in("dx") 0x1ceu16, in("ax") index,
+            options(nomem, nostack, preserves_flags));
+        core::arch::asm!("out dx, ax", in("dx") 0x1cfu16, in("ax") value,
+            options(nomem, nostack, preserves_flags));
+    }
+}
+
+fn read_register(index: u16) -> u16 {
+    let value: u16;
+    // SAFETY: same exact enabled range; these are the DISPI index/data registers.
+    unsafe {
+        core::arch::asm!("out dx, ax", in("dx") 0x1ceu16, in("ax") index,
+            options(nomem, nostack, preserves_flags));
+        core::arch::asm!("in ax, dx", in("dx") 0x1cfu16, out("ax") value,
+            options(nomem, nostack, preserves_flags));
+    }
+    value
+}
+
+pub trait ModeIo {
+    fn read(&mut self, index: u16) -> u16;
+    fn write(&mut self, index: u16, value: u16);
+}
+struct NativeMode;
+impl ModeIo for NativeMode {
+    fn read(&mut self, index: u16) -> u16 {
+        read_register(index)
+    }
+    fn write(&mut self, index: u16, value: u16) {
+        write_register(index, value);
+    }
+}
+
+/// The admitted native backend is verified before any mode mutation.
+pub fn select_mode(io: &mut impl ModeIo) -> bool {
+    let id = io.read(0);
+    if !(0xb0c2..=0xb0c5).contains(&id) {
+        return false;
+    }
+    let mut saved = [0u16; 10];
+    for index in 1..10 {
+        saved[index] = io.read(index as u16);
+    }
+    for (index, value) in [
+        (4, 0),
+        (1, WIDTH as u16),
+        (2, HEIGHT as u16),
+        (3, 32),
+        (5, 0),
+        (6, WIDTH as u16),
+        (8, 0),
+        (9, 0),
+        (4, 0x41),
+    ] {
+        io.write(index, value);
+    }
+    let accepted = io.read(1) == WIDTH as u16
+        && io.read(2) == HEIGHT as u16
+        && io.read(3) == 32
+        && io.read(6) == WIDTH as u16
+        && io.read(7) >= HEIGHT as u16
+        && io.read(8) == 0
+        && io.read(9) == 0
+        && io.read(4) & 0x41 == 0x41;
+    if !accepted {
+        io.write(4, 0);
+        for index in [1, 2, 3, 5, 6, 8, 9] {
+            io.write(index, saved[index as usize]);
+        }
+        io.write(4, saved[4]);
+    }
+    accepted
+}
+
+struct NativePixels;
+impl Pixels for NativePixels {
+    fn pixel(&mut self, x: usize, y: usize, colour: u32) {
+        if x >= WIDTH || y >= HEIGHT {
+            return;
+        }
+        let offset = y * WIDTH + x;
+        if offset >= FRAME_BYTES / 4 {
+            return;
+        }
+        // SAFETY: a successful 2MiB cap map backs the entire checked raster.
+        // DISPI 32bpp stores B,G,R,reserved; colour is 0x00RRGGBB.
+        unsafe {
+            (FRAMEBUFFER as *mut u32).add(offset).write_volatile(colour);
+        }
+    }
+}
+
+pub fn initialize(provider_tcb: u64) -> bool {
+    // SAFETY: init always installs this initialized readonly page in console.
+    let info = unsafe { &*(DISPLAY_BOOT_INFO_VADDR as *const DisplayBootInfo) };
+    if info.present != 1 {
+        print("[CONSOLE] graphics unavailable: no display grant\n");
+        return false;
+    }
+    if ioport_enable(provider_tcb, DISPLAY_CONSOLE_VBE_IO_SLOT).is_err() {
+        print("[CONSOLE] graphics unavailable: video port refused\n");
+        return false;
+    }
+    if !(0xb0c2..=0xb0c5).contains(&read_register(0)) {
+        print("[CONSOLE] graphics unavailable: unsupported video backend\n");
+        return false;
+    }
+    if retype(
+        DISPLAY_CONSOLE_UNTYPED_SLOT,
+        DISPLAY_CONSOLE_FRAME_SLOT,
+        CAP_TYPE_IOMEM,
+        21,
+        1,
+    ) == u64::MAX
+        || vspace_map_frame_into(
+            DISPLAY_CONSOLE_FRAME_SLOT,
+            0,
+            FRAMEBUFFER,
+            FRAME_MAP_WRITE | FRAME_MAP_WC,
+        )
+        .is_err()
+    {
+        let _ = cnode_revoke(DISPLAY_CONSOLE_FRAME_SLOT);
+        print("[CONSOLE] graphics unavailable: framebuffer map refused\n");
+        return false;
+    }
+    if !select_mode(&mut NativeMode) {
+        let _ = cnode_revoke(DISPLAY_CONSOLE_FRAME_SLOT);
+        print("[CONSOLE] graphics unavailable: mode readback refused; prior mode restored\n");
+        return false;
+    }
+    let desktop = Desktop::new();
+    desktop.paint(&mut NativePixels);
+    desktop.readiness(&mut NativePixels, false);
+    // SAFETY: this function and every later renderer access run on the provider.
+    unsafe {
+        DESKTOP = Some(desktop);
+    }
+    print("[CONSOLE] graphics ready backend=bochs width=800 height=600 stride=800 bpp=32\n");
+    true
+}
+
+pub fn write(byte: u8) {
+    // SAFETY: provider is the sole renderer owner; no reference survives IPC.
+    unsafe {
+        if let Some(desktop) = (&mut *(&raw mut DESKTOP)).as_mut() {
+            if !READY {
+                desktop.readiness(&mut NativePixels, true);
+                READY = true;
+            }
+            desktop.write(&mut NativePixels, byte);
+        }
+    }
+}
+
+pub fn echo(byte: u8, active: u8) {
+    // SAFETY: only the provider's READ dispatch accesses this model.
+    unsafe {
+        if let Some(desktop) = (&mut *(&raw mut DESKTOP)).as_mut() {
+            if !READY {
+                desktop.readiness(&mut NativePixels, true);
+                READY = true;
+            }
+            if ACTIVE != active {
+                desktop.toolbar(&mut NativePixels, active);
+                ACTIVE = active;
+            }
+            desktop.echo(&mut NativePixels, byte);
+        }
+    }
+}

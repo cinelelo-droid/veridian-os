@@ -1,0 +1,518 @@
+use boot_info::*;
+use ddenv::*;
+use inventory::*;
+use slot_layout::SlotSpan;
+use std::cell::RefCell;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use syscall_abi::*;
+
+#[derive(Default)]
+struct Hooks {
+    calls: Vec<(u64, [u64; 5])>,
+    prints: String,
+    generation: u64,
+    claim_error: bool,
+    fail_syscall: Option<(u64, u64)>,
+    maps: Vec<(u64, u64, u64, u64)>,
+}
+thread_local! {static HOOKS:RefCell<Hooks>=RefCell::new(Hooks::default());}
+pub mod syscalls {
+    use super::*;
+    pub fn print(s: &str) {
+        HOOKS.with(|h| h.borrow_mut().prints.push_str(s));
+    }
+    pub unsafe fn syscall(op: u64, a: u64, b: u64, c: u64, d: u64, e: u64) -> u64 {
+        HOOKS.with(|h| {
+            let mut h = h.borrow_mut();
+            h.calls.push((op, [a, b, c, d, e]));
+            if h.fail_syscall == Some((op, a)) {
+                u64::MAX
+            } else {
+                0
+            }
+        })
+    }
+    pub fn device_claim_target(ns: u64, id: u64) -> u64 {
+        (ns << 56) | id
+    }
+    pub fn device_claim(
+        target: u64,
+        root: u64,
+        base: u64,
+        access: u64,
+        anchor: u64,
+    ) -> Result<u64, u64> {
+        HOOKS.with(|h| {
+            let mut h = h.borrow_mut();
+            h.calls
+                .push((SYS_DEVICE_CLAIM, [target, root, base, access, anchor]));
+            if h.claim_error {
+                Err(1)
+            } else {
+                Ok(h.generation)
+            }
+        })
+    }
+    pub fn cnode_revoke(c: u64) -> u64 {
+        unsafe { syscall(SYS_CNODE_REVOKE, c, 0, 0, 0, 0) }
+    }
+    pub fn ioport_enable(_: u64, _: u64) -> Result<(), u64> {
+        Ok(())
+    }
+    pub fn retype(a: u64, b: u64, c: u64, d: u64, e: u64) -> u64 {
+        unsafe { syscall(SYS_RETYPE, a, b, c, d, e) }
+    }
+    pub fn vspace_map_frame_into(a: u64, b: u64, c: u64, d: u64) -> Result<(), u64> {
+        HOOKS.with(|h| h.borrow_mut().maps.push((a, b, c, d)));
+        Ok(())
+    }
+}
+
+unsafe extern "C" {
+    fn mmap(a: *mut u8, len: usize, prot: i32, flags: i32, fd: i32, offset: isize) -> *mut u8;
+}
+fn mapped_page(address: u64) {
+    let p = unsafe { mmap(address as *mut u8, 4096, 3, 0x100022, -1, 0) };
+    if p as isize == -1 {
+        // Prior tests already own this exact page; never replace another mapping.
+        assert!(
+            PAGES.lock().unwrap().contains(&address),
+            "H mmap failed for {address:x}"
+        );
+    } else {
+        assert_eq!(p as u64, address);
+        PAGES.lock().unwrap().push(address);
+    }
+}
+static PAGES: std::sync::Mutex<Vec<u64>> = std::sync::Mutex::new(Vec::new());
+fn firmware() -> DisplayBootInfo {
+    DisplayBootInfo::from_framebuffer(FramebufferInfo {
+        address: 0x80000000,
+        size: 4096000,
+        width: 1280,
+        height: 800,
+        stride: 1280,
+        bytes_per_pixel: 4,
+        pixel_format: PixelFormat::Bgr,
+    })
+}
+fn inv() -> InventoryPage {
+    let mut p = InventoryPage::new();
+    p.device_count = 1;
+    p.devices[0].namespace = DEVICE_NS_PLATFORM as u8;
+    p.devices[0].device_id = 1;
+    p.devices[0].class = DDENV_CLASS_DISPLAY;
+    p.devices[0].mmio_count = 1;
+    p.devices[0].mmio[0] = InvMmio {
+        phys: 0x80000000,
+        len: 4096,
+    };
+    p
+}
+fn install(info: DisplayBootInfo, inventory: InventoryPage) {
+    for address in [DISPLAY_BOOT_INFO_VADDR, INVENTORY_MAP_VADDR, 0x700000000000] {
+        mapped_page(address);
+    }
+    unsafe {
+        core::ptr::write(DISPLAY_BOOT_INFO_VADDR as *mut DisplayBootInfo, info);
+        core::ptr::write(INVENTORY_MAP_VADDR as *mut InventoryPage, inventory);
+        core::ptr::write_bytes(0x700000000000 as *mut u8, 0xaa, 4096);
+    }
+    HOOKS.with(|h| {
+        *h.borrow_mut() = Hooks {
+            generation: 1,
+            ..Hooks::default()
+        }
+    });
+}
+fn spec() -> loader::DriverDomainSpec {
+    loader::DriverDomainSpec {
+        requests: &[],
+        cnode_slot: 890,
+        anchor_base: 899,
+        untyped_source: 1,
+        claim_span: SlotSpan {
+            base: 32,
+            limit: 44,
+        },
+        service: Some(()),
+        reserved_slot: Some(34),
+    }
+}
+fn provision() -> (bool, Ddenv, usize, DisplayBootInfo) {
+    let (mut env, mut claimed) = (Ddenv::new(), 0);
+    let ok = console_graphics::provision(&spec(), 0x1000, &mut env, &mut claimed);
+    let info = unsafe { core::ptr::read(0x700000000000 as *const DisplayBootInfo) };
+    (ok, env, claimed, info)
+}
+
+// SECTION_BOUNDARY
+#[cfg(test)]
+mod tests {
+    use super::*;
+    struct Sink {
+        pixels: Vec<u32>,
+        writes: usize,
+    }
+    impl Sink {
+        fn new() -> Self {
+            Self {
+                pixels: vec![0xdeadbeef; WIDTH * HEIGHT + 64],
+                writes: 0,
+            }
+        }
+    }
+    impl Pixels for Sink {
+        fn pixel(&mut self, x: usize, y: usize, c: u32) {
+            assert!(x < WIDTH && y < HEIGHT);
+            self.pixels[y * WIDTH + x] = c;
+            self.writes += 1;
+        }
+    }
+    #[test]
+    fn chrome_and_all_drawing_stay_inside_the_admitted_raster() {
+        let (mut d, mut p) = (Desktop::new(), Sink::new());
+        d.paint(&mut p);
+        assert!(p.pixels[..WIDTH * HEIGHT].iter().all(|c| *c != 0xdeadbeef));
+        for _ in 0..80 {
+            for &b in b"A long terminal line with files and processes\r\n" {
+                d.write(&mut p, b);
+            }
+        }
+        for &b in b"\x1b[2J\x1b[Hnew prompt" {
+            d.write(&mut p, b);
+        }
+        assert!(p.pixels[WIDTH * HEIGHT..].iter().all(|c| *c == 0xdeadbeef));
+        assert_eq!(p.pixels[0], BACKGROUND);
+    }
+    #[test]
+    fn scroll_retains_recent_real_output_and_erases_old_rows() {
+        let (mut d, mut p) = (Desktop::new(), Sink::new());
+        for row in 0..ROWS + 8 {
+            d.write(&mut p, b'A' + (row % 26) as u8);
+            d.write(&mut p, b'\n');
+        }
+        assert_eq!(d.cells[0], b'J');
+        assert_eq!(d.cells[(ROWS - 2) * COLS], b'G');
+        assert!(d.cells[(ROWS - 1) * COLS..].iter().all(|b| *b == b' '));
+    }
+    #[test]
+    fn clear_and_home_do_not_destroy_desktop_chrome() {
+        let (mut d, mut p) = (Desktop::new(), Sink::new());
+        d.paint(&mut p);
+        let chrome = p.pixels[..TOP * WIDTH].to_vec();
+        for &b in b"abc\nother\x1b[2J\x1b[H" {
+            d.write(&mut p, b);
+        }
+        assert!(d.cells.iter().all(|b| *b == b' '));
+        assert_eq!((d.col, d.row), (0, 0));
+        assert_eq!(&p.pixels[..TOP * WIDTH], &chrome);
+    }
+    #[test]
+    fn input_edit_controls_are_not_echoed_twice() {
+        let (mut d, mut p) = (Desktop::new(), Sink::new());
+        for &b in b"abc" {
+            d.echo(&mut p, b);
+        }
+        d.echo(&mut p, 8);
+        assert_eq!(d.col, 3);
+        for &b in b"\x08 \x08" {
+            d.write(&mut p, b);
+        }
+        assert_eq!(&d.cells[..3], b"ab ");
+        assert_eq!(d.col, 2);
+        d.echo(&mut p, 0x15);
+        assert_eq!(d.col, 2);
+    }
+    #[test]
+    fn carriage_return_linefeed_pair_echoes_one_break() {
+        let (mut d, mut p) = (Desktop::new(), Sink::new());
+        d.echo(&mut p, b'a');
+        d.echo(&mut p, b'\r');
+        d.echo(&mut p, b'\n');
+        assert_eq!((d.row, d.col), (1, 0));
+        for &b in b"\x1b[A" {
+            d.echo(&mut p, b);
+        }
+        assert_eq!((d.row, d.col), (1, 0));
+    }
+    #[test]
+    fn shortcuts_and_ready_state_only_change_their_visible_controls() {
+        let (d, mut p) = (Desktop::new(), Sink::new());
+        d.paint(&mut p);
+        let terminal = p.pixels[TOP * WIDTH..(TOP + ROWS * 16) * WIDTH].to_vec();
+        for action in 0..=3 {
+            d.toolbar(&mut p, action);
+        }
+        d.readiness(&mut p, false);
+        d.readiness(&mut p, true);
+        assert_eq!(&p.pixels[TOP * WIDTH..(TOP + ROWS * 16) * WIDTH], &terminal);
+    }
+}
+// SECTION_BOUNDARY
+#[test]
+fn metadata_is_a_56_byte_explicit_integer_wire_without_padding() {
+    assert_eq!(std::mem::size_of::<DisplayBootInfo>(), 56);
+    assert_eq!(std::mem::offset_of!(DisplayBootInfo, magic), 0);
+    assert_eq!(std::mem::offset_of!(DisplayBootInfo, address), 8);
+    assert_eq!(std::mem::offset_of!(DisplayBootInfo, version), 24);
+    assert_eq!(std::mem::offset_of!(DisplayBootInfo, reserved), 52);
+    assert!(DisplayBootInfo::absent().framebuffer().is_none());
+    let mut info = firmware();
+    info.pixel_format = 2;
+    assert!(info.framebuffer().is_none());
+}
+#[test]
+fn invalid_geometry_is_refused_before_any_display_grant() {
+    for field in 0..12 {
+        let mut x = firmware();
+        match field {
+            0 => x.magic = 0,
+            1 => x.version = 2,
+            2 => x.present = 0,
+            3 => x.address += 4096,
+            4 => x.size = 1 << 20,
+            5 => x.bytes_per_pixel = 3,
+            6 => x.stride = 100,
+            7 => x.width = 0,
+            8 => x.height = 0,
+            9 => x.reserved = 1,
+            10 => x.pixel_format = 3,
+            11 => {
+                x.address = u64::MAX & !((1 << 21) - 1);
+                x.size = 1 << 22;
+            }
+            _ => unreachable!(),
+        }
+        assert!(!console_graphics::backing_admitted(&x));
+    }
+}
+#[test]
+fn actual_provisioning_correlates_device_and_grants_only_exact_caps() {
+    install(firmware(), inv());
+    let (ok, env, claimed, info) = provision();
+    assert!(ok);
+    assert_eq!(claimed, 1);
+    assert_eq!(env.device_count, 1);
+    assert!(graphics::claims_match(&env, &info));
+    HOOKS.with(|h| {
+        let h = h.borrow();
+        let grants: Vec<_> = h
+            .calls
+            .iter()
+            .filter(|(op, _)| *op == SYS_CNODE_MINT)
+            .map(|(_, a)| *a)
+            .collect();
+        assert_eq!(grants.len(), 5);
+        assert_eq!(
+            grants[0],
+            [
+                21,
+                890,
+                35,
+                (CAP_RIGHT_READ | CAP_RIGHT_WRITE | CAP_RIGHT_GRANT) as u64,
+                0
+            ]
+        );
+        assert_eq!(grants[1][4], 0x1ce | (0x1d1 << 16));
+        assert_eq!(grants[2][4], 0x60 | (0x61 << 16));
+        assert_eq!(grants[3][4], 0x64 | (0x65 << 16));
+        assert_eq!(grants[4][4], 1 | (1 << 16));
+        assert!(h.calls.contains(&(
+            SYS_VSPACE_MAP_FRAME,
+            [900, 0x1000, DISPLAY_BOOT_INFO_VADDR, 0, 0]
+        )));
+    });
+}
+#[test]
+fn absent_or_mismatched_display_keeps_a_mapped_empty_serial_handoff() {
+    for variant in 0..5 {
+        let mut i = inv();
+        let mut f = firmware();
+        match variant {
+            0 => f = DisplayBootInfo::absent(),
+            1 => i.magic = 0,
+            2 => i.devices[0].class = DDENV_CLASS_NETWORK,
+            3 => i.devices[0].mmio[0].phys += 4096,
+            4 => i.devices[0].mmio[0].len = 8192,
+            _ => unreachable!(),
+        }
+        install(f, i);
+        let (ok, env, claimed, info) = provision();
+        assert!(ok);
+        assert_eq!(claimed, 0);
+        assert_eq!(env.device_count, 0);
+        assert_eq!(info.present, 0);
+        assert!(graphics::claims_match(&env, &info));
+        HOOKS.with(|h| {
+            assert!(
+                !h.borrow()
+                    .calls
+                    .iter()
+                    .any(|(op, _)| *op == SYS_DEVICE_CLAIM || *op == SYS_CNODE_MINT)
+            )
+        });
+    }
+}
+#[test]
+fn refused_claim_falls_back_but_partial_grant_refuses_with_rollback_credit() {
+    install(firmware(), inv());
+    HOOKS.with(|h| h.borrow_mut().claim_error = true);
+    let (ok, env, claimed, info) = provision();
+    assert!(ok);
+    assert_eq!((env.device_count, claimed, info.present), (0, 0, 0));
+    install(firmware(), inv());
+    HOOKS.with(|h| h.borrow_mut().fail_syscall = Some((SYS_CNODE_MINT, CSPACE_IOPORT_SLOT)));
+    let (ok, _, claimed, _) = provision();
+    assert!(!ok);
+    assert_eq!(claimed, 1);
+}
+#[test]
+fn zero_or_truncated_generation_never_grants_graphics_authority() {
+    for generation in [0, u64::from(u32::MAX) + 1] {
+        install(firmware(), inv());
+        HOOKS.with(|h| h.borrow_mut().generation = generation);
+        let (ok, _, claimed, _) = provision();
+        assert!(!ok);
+        assert_eq!(claimed, 1);
+        HOOKS.with(|h| assert!(!h.borrow().calls.iter().any(|(op, _)| *op == SYS_CNODE_MINT)));
+    }
+}
+#[test]
+fn receiver_refuses_stale_or_wrong_device_slot_or_backing() {
+    install(firmware(), inv());
+    let (_, env, _, info) = provision();
+    for case in 0..8 {
+        let (mut e, mut i) = (env, info);
+        match case {
+            0 => e.device_count = 2,
+            1 => e.devices[0].claim_generation = 0,
+            2 => e.devices[0].namespace = 0,
+            3 => e.devices[0].mmio[0].cap_slot = 41,
+            4 => e.devices[0].handle_slot = 45,
+            5 => e.devices[0].dma_authority_slot = 45,
+            6 => i.size = 1 << 20,
+            7 => i.pixel_format = 9,
+            _ => unreachable!(),
+        }
+        assert!(!graphics::claims_match(&e, &i));
+    }
+}
+struct Mode {
+    registers: [u16; 10],
+    writes: Vec<(u16, u16)>,
+    deny: bool,
+}
+impl Mode {
+    fn new() -> Self {
+        Self {
+            registers: [0xb0c5, 1280, 800, 32, 0x41, 0, 1280, 3200, 0, 0],
+            writes: Vec::new(),
+            deny: false,
+        }
+    }
+}
+impl graphics::ModeIo for Mode {
+    fn read(&mut self, i: u16) -> u16 {
+        self.registers[i as usize]
+    }
+    fn write(&mut self, i: u16, v: u16) {
+        self.writes.push((i, v));
+        if !(self.deny && i == 1 && v == 800) {
+            self.registers[i as usize] = v;
+        }
+    }
+}
+#[test]
+fn mode_selection_requires_a_known_backend_and_exact_geometry_readback() {
+    let mut m = Mode::new();
+    assert!(graphics::select_mode(&mut m));
+    assert_eq!(m.registers[1..4], [800, 600, 32]);
+    let mut unknown = Mode::new();
+    unknown.registers[0] = 0xffff;
+    assert!(!graphics::select_mode(&mut unknown));
+    assert!(unknown.writes.is_empty());
+}
+#[test]
+fn failed_mode_readback_restores_original_registers_and_enable_last() {
+    let mut m = Mode::new();
+    let saved = m.registers;
+    m.deny = true;
+    assert!(!graphics::select_mode(&mut m));
+    assert_eq!(m.registers, saved);
+    assert_eq!(m.writes.last(), Some(&(4, saved[4])));
+}
+#[test]
+fn keyboard_decodes_shift_caps_control_and_releases_without_phantom_bytes() {
+    use keyboard::Key::Byte;
+    let mut k = keyboard::Keyboard::new();
+    assert_eq!(k.feed(0x1e), Some(Byte(b'a')));
+    assert_eq!(k.feed(0x2a), None);
+    assert_eq!(k.feed(0x27), Some(Byte(b':')));
+    assert_eq!(k.feed(0xaa), None);
+    k.feed(0x3a);
+    k.feed(0x3a);
+    assert_eq!(k.feed(0x1e), Some(Byte(b'A')));
+    k.feed(0xba);
+    k.feed(0x3a);
+    k.feed(0xba);
+    k.feed(0x1d);
+    assert_eq!(k.feed(0x16), Some(Byte(0x15)));
+    k.feed(0x9d);
+    assert_eq!(k.feed(0x96), None);
+    assert_eq!(k.feed(0x16), Some(Byte(b'u')));
+}
+#[test]
+fn extended_fake_shift_and_pause_do_not_corrupt_keyboard_state() {
+    use keyboard::Key::Byte;
+    let mut k = keyboard::Keyboard::new();
+    for b in [0xe0, 0x2a, 0xe0, 0x37, 0xe1, 0x1d, 0x45, 0xe1, 0x9d, 0xc5] {
+        assert_eq!(k.feed(b), None);
+    }
+    assert_eq!(k.feed(0x1e), Some(Byte(b'a')));
+    k.feed(0xe0);
+    k.feed(0x1d);
+    assert_eq!(k.feed(0x2e), Some(Byte(3)));
+    k.feed(0xe0);
+    k.feed(0x9d);
+    assert_eq!(k.feed(0x2e), Some(Byte(b'c')));
+}
+#[test]
+fn shortcuts_are_explicit_complete_operator_commands_with_kill_line() {
+    let mut k = keyboard::Keyboard::new();
+    for number in 1..=3 {
+        assert_eq!(k.feed(0x3a + number), Some(keyboard::Key::Shortcut(number)));
+        let bytes = keyboard::shortcut(number);
+        assert_eq!(bytes[0], 0x15);
+        assert_eq!(bytes.last(), Some(&b'\n'));
+    }
+    assert_eq!(keyboard::shortcut(2), b"\x15run ls -l blk:\n");
+    assert_eq!(keyboard::shortcut(3), b"\x15ps --brief\n");
+}
+#[test]
+fn input_packet_overflow_never_publishes_a_partial_shortcut() {
+    ring::reset();
+    assert!(ring::packet(&[b'x'; 250]));
+    assert!(!ring::packet(keyboard::shortcut(2)));
+    for _ in 0..250 {
+        assert_eq!(ring::pop(), Some(b'x'));
+    }
+    assert_eq!(ring::pop(), None);
+    assert!(ring::packet(keyboard::shortcut(2)));
+    for &b in keyboard::shortcut(2) {
+        assert_eq!(ring::pop(), Some(b));
+    }
+}
+#[test]
+fn mixed_packets_preserve_byte_order_across_repeated_ring_wraps() {
+    ring::reset();
+    for _ in 0..1000 {
+        for data in [b"UART" as &[u8], b"keyboard", keyboard::shortcut(3)] {
+            assert!(ring::packet(data));
+            for &b in data {
+                assert_eq!(ring::pop(), Some(b));
+            }
+        }
+    }
+    assert_eq!(ring::pop(), None);
+}

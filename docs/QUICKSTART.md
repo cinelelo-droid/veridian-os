@@ -68,6 +68,22 @@ assistant's ~150k-word staging leg sets the floor): `quit` parks the
 shell's console epoch, it does not halt the machine. Expect the run to
 take minutes under TCG, not seconds.
 
+## Native graphical terminal (U53)
+
+For a local QEMU window with native keyboard input:
+
+```sh
+tools/run-userland-tcg.sh --run-root /tmp/veridian-graphical \
+    --no-assistant --interactive --show-display
+```
+
+F1 shows help, F2 lists files and F3 lists processes. Backspace, Ctrl-U
+and Ctrl-L use the shell's existing editing. Serial remains available in
+the host terminal; Ctrl-] there ends the session. This initial graphics
+backend supports Bochs/QEMU800x600 and US/ASCII keyboard input. The
+[U53 guide](tracku/U53_GRAPHICAL_CONSOLE.md) documents native screenshots,
+the headless verification command and the current limits.
+
 ## What the boot produces (verbatim shapes in the log)
 
 | Step | What lands on COM1 |

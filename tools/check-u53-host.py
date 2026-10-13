@@ -1,0 +1,67 @@
+#!/usr/bin/env python3
+"""Execute the actual metadata, provisioning, video-mode, renderer and keyboard code.
+
+Device registers, capability syscalls and mapped handoff pages are H hooks.
+No native rendering, IRQ or capability claim is credited by this host gate.
+"""
+import argparse
+import hashlib
+import importlib
+import json
+from pathlib import Path
+import re
+import subprocess
+
+ROOT = Path(__file__).resolve().parents[1]
+item = importlib.import_module("check-u41-host").item
+INPUTS = ["shared/src/boot_info.rs", "shared/src/ddenv.rs", "shared/src/inventory.rs",
+          "shared/src/slot_layout.rs", "shared/src/syscall_abi.rs", "shared/src/spawn_contract.rs", "init/src/runtime.rs",
+          "init/src/console_graphics.rs", "init/src/loader/claim_span.rs", "console/src/graphics.rs",
+          "console/src/desktop.rs", "console/src/keyboard.rs", "console/src/main.rs",
+          "kernel/src/font8x16.raw", "kernel/tests/r01a-host/fixtures/u53_graphics.rs.in",
+          "tools/check-u53-host.py"]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output-dir", required=True)
+    args = parser.parse_args()
+    out = Path(args.output_dir).resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    source = "extern crate self as veridian_shared;\nextern crate self as libveridian;\n"
+    for module in ["boot_info", "ddenv", "inventory", "slot_layout", "syscall_abi", "spawn_contract"]:
+        source += f'#[path={json.dumps(str(ROOT / "shared/src" / (module + ".rs")))}] pub mod {module};\n'
+    fixture = (ROOT / INPUTS[-2]).read_text()
+    prefix, desktop_tests, tests = fixture.split("// SECTION_BOUNDARY\n")
+    source += prefix
+    for name in ["keyboard", "graphics"]:
+        source += f'#[path={json.dumps(str(ROOT / "console/src" / (name + ".rs")))}] mod {name};\n'
+    desktop = (ROOT / "console/src/desktop.rs").read_text().replace("//!", "//")
+    desktop = desktop.replace('include_bytes!("../../kernel/src/font8x16.raw")',
+                              f'include_bytes!({json.dumps(str(ROOT / "kernel/src/font8x16.raw"))})')
+    source += "mod desktop {\n" + desktop + "\n" + desktop_tests + "\n}\n"
+    source += f'mod loader {{\n#[path={json.dumps(str(ROOT / "init/src/loader/claim_span.rs"))}] pub mod claim_span;\n'
+    source += "pub struct DriverDomainSpec { pub requests: &'static [u8], pub cnode_slot:u64, pub anchor_base:u64, pub untyped_source:u64, pub claim_span:crate::slot_layout::SlotSpan, pub service:Option<()>, pub reserved_slot:Option<u64> }\n}\n"
+    runtime = (ROOT / "init/src/runtime.rs").read_text()
+    source += "mod runtime {\nuse crate::syscalls::syscall;\nuse crate::syscall_abi::*;\n"
+    for name in ["print", "cnode_mint", "retype_frame_4k_from_into", "frame_map", "frame_unmap", "vspace_map_frame"]:
+        source += item(runtime, "pub(crate) fn " + name + "(") + "\n"
+    source += "}\n"
+    source += f'#[path={json.dumps(str(ROOT / "init/src/console_graphics.rs"))}] mod console_graphics;\n'
+    console = (ROOT / "console/src/main.rs").read_text()
+    source += "mod ring { use super::*; const RX_CAP:usize=256; static mut RX_BUF:[u8;RX_CAP]=[0;RX_CAP]; static RX_HEAD:AtomicUsize=AtomicUsize::new(0); static RX_TAIL:AtomicUsize=AtomicUsize::new(0);\n"
+    for name in ["rx_push_batch", "rx_pop"]:
+        source += item(console, "fn " + name + "(") + "\n"
+    source += "pub fn reset() {RX_HEAD.store(0,Ordering::Relaxed);RX_TAIL.store(0,Ordering::Relaxed);unsafe{RX_BUF=[0;RX_CAP]}}\n"
+    source += "pub fn packet(bytes:&[u8])->bool {rx_push_batch(bytes)} pub fn pop()->Option<u8>{rx_pop()}\n}\n"
+    source += tests
+    driver = out / "graphics.rs"
+    driver.write_text(source)
+    (out / "source-sha256.json").write_text(json.dumps({p: hashlib.sha256((ROOT / p).read_bytes()).hexdigest()
+                                                       for p in INPUTS}, indent=2) + "\n")
+    subprocess.run(["rustc", "--edition=2024", "--test", str(driver), "-o", str(out / "graphics-tests")], check=True)
+    subprocess.run([str(out / "graphics-tests"), "--test-threads=1"], check=True)
+
+
+if __name__ == "__main__":
+    main()

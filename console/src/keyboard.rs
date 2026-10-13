@@ -1,0 +1,145 @@
+//! Stateful Set-1 decoding. Function shortcuts are complete console-input lines.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Key {
+    Byte(u8),
+    Shortcut(u8),
+}
+
+pub struct Keyboard {
+    left_shift: bool,
+    right_shift: bool,
+    left_ctrl: bool,
+    right_ctrl: bool,
+    caps: bool,
+    caps_down: bool,
+    extended: bool,
+    pause_left: u8,
+}
+
+impl Keyboard {
+    pub const fn new() -> Self {
+        Self {
+            left_shift: false,
+            right_shift: false,
+            left_ctrl: false,
+            right_ctrl: false,
+            caps: false,
+            caps_down: false,
+            extended: false,
+            pause_left: 0,
+        }
+    }
+
+    pub fn feed(&mut self, raw: u8) -> Option<Key> {
+        if self.pause_left != 0 {
+            self.pause_left -= 1;
+            return None;
+        }
+        if raw == 0xe1 {
+            self.extended = false;
+            self.pause_left = 5;
+            return None;
+        }
+        if raw == 0xe0 {
+            self.extended = true;
+            return None;
+        }
+        let extended = core::mem::replace(&mut self.extended, false);
+        let released = raw & 0x80 != 0;
+        let code = raw & 0x7f;
+        match (extended, code) {
+            (false, 0x2a) => {
+                self.left_shift = !released;
+                return None;
+            }
+            (false, 0x36) => {
+                self.right_shift = !released;
+                return None;
+            }
+            (false, 0x1d) => {
+                self.left_ctrl = !released;
+                return None;
+            }
+            (true, 0x1d) => {
+                self.right_ctrl = !released;
+                return None;
+            }
+            (false, 0x3a) => {
+                if !released && !self.caps_down {
+                    self.caps = !self.caps;
+                }
+                self.caps_down = !released;
+                return None;
+            }
+            _ => {}
+        }
+        if released {
+            return None;
+        }
+        if extended {
+            return match code {
+                0x1c => Some(Key::Byte(b'\n')),
+                0x35 => Some(Key::Byte(b'/')),
+                0x53 => Some(Key::Byte(0x7f)),
+                _ => None,
+            };
+        }
+        if (0x3b..=0x3d).contains(&code) {
+            return Some(Key::Shortcut(code - 0x3a));
+        }
+        let shift = self.left_shift || self.right_shift;
+        let (plain, shifted) = match code {
+            0x02..=0x0d => {
+                let at = (code - 0x02) as usize;
+                (b"1234567890-="[at], b"!@#$%^&*()_+"[at])
+            }
+            0x10..=0x19 => {
+                let b = b"qwertyuiop"[(code - 0x10) as usize];
+                (b, b.to_ascii_uppercase())
+            }
+            0x1e..=0x26 => {
+                let b = b"asdfghjkl"[(code - 0x1e) as usize];
+                (b, b.to_ascii_uppercase())
+            }
+            0x2c..=0x32 => {
+                let b = b"zxcvbnm"[(code - 0x2c) as usize];
+                (b, b.to_ascii_uppercase())
+            }
+            0x1a => (b'[', b'{'),
+            0x1b => (b']', b'}'),
+            0x27 => (b';', b':'),
+            0x28 => (b'\'', b'"'),
+            0x29 => (b'`', b'~'),
+            0x2b => (b'\\', b'|'),
+            0x33 => (b',', b'<'),
+            0x34 => (b'.', b'>'),
+            0x35 => (b'/', b'?'),
+            0x39 => (b' ', b' '),
+            0x1c => (b'\n', b'\n'),
+            0x0e => (0x08, 0x08),
+            0x0f => (b'\t', b'\t'),
+            0x01 => (0x1b, 0x1b),
+            _ => return None,
+        };
+        let byte = if plain.is_ascii_lowercase() {
+            if shift ^ self.caps { shifted } else { plain }
+        } else if shift {
+            shifted
+        } else {
+            plain
+        };
+        if (self.left_ctrl || self.right_ctrl) && plain.is_ascii_lowercase() {
+            return Some(Key::Byte(plain & 0x1f));
+        }
+        Some(Key::Byte(byte))
+    }
+}
+
+pub fn shortcut(number: u8) -> &'static [u8] {
+    match number {
+        1 => b"\x15help\n",
+        2 => b"\x15run ls -l blk:\n",
+        3 => b"\x15ps --brief\n",
+        _ => b"",
+    }
+}

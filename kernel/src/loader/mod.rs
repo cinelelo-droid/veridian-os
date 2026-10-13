@@ -4,6 +4,7 @@
 
 pub mod elf;
 pub mod inventory;
+mod display_info;
 /// Pure inventory serialization core — `#[path]`-mounted by the
 /// r01a-host harness, so it stays a private module here.
 #[cfg(feature = "r02b-i1-logical-topology")]
@@ -364,6 +365,11 @@ pub fn spawn_user_process(
             &[],
             Some(cspace_root.object_handle()),
         );
+        return Err(err);
+    }
+
+    if let Err(err) = display_info::publish(&mut vspace) {
+        unwind_init_spawn(pml4_frame, vspace_generation, &[], Some(cspace_root.object_handle()));
         return Err(err);
     }
 

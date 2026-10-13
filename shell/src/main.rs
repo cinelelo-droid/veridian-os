@@ -1041,6 +1041,11 @@ fn pm_row_print(con: u64, row_buf: &[u64; 6]) {
 /// behavior, kept as the honest degradation path).
 #[inline(never)]
 fn pm_ps(con: u64) -> bool {
+    pm_ps_with_budget(con, true)
+}
+
+#[inline(never)]
+fn pm_ps_with_budget(con: u64, detailed: bool) -> bool {
     let Some(ep) = pm_open() else {
         return false;
     };
@@ -1085,7 +1090,9 @@ fn pm_ps(con: u64) -> bool {
             con_line(con, "ps: pull lapsed");
         }
     }
-    pm_budget(con, ep);
+    if detailed {
+        pm_budget(con, ep);
+    }
     pm_close(ep);
     true
 }
@@ -13868,8 +13875,13 @@ fn cmd_help(con: u64) {
 }
 
 #[inline(never)]
-fn cmd_ps(con: u64) {
-    if pm_ps(con) {
+fn cmd_ps(con: u64, brief: bool) {
+    let listed = if brief {
+        pm_ps_with_budget(con, false)
+    } else {
+        pm_ps(con)
+    };
+    if listed {
         return;
     }
     con_line(con, "domains by registry probe (no thread door - R-U-6):");
@@ -14195,7 +14207,7 @@ fn dispatch(con: u64, line: &[u8]) -> bool {
         "uptime" => process_native::cmd_uptime(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "kill" => cmd_kill(con, arg),
         "status" => cmd_status(con, arg),
-        "ps" | "domains" => cmd_ps(con),
+        "ps" | "domains" => cmd_ps(con, arg == Some(b"--brief")),
         "mounts" => cmd_mounts(con),
         "quit" | "exit" => return false,
         "" => {}
@@ -17271,7 +17283,7 @@ pub extern "C" fn rust_entry() -> ! {
 
     let _ = con_write(
         con,
-        b"\r\nveridian shell (u4) - type help\r\n",
+        b"\r\nVeridianOS terminal - type help\r\n",
     );
     // U26: the rc startup leg — `tmp:rc` runs BEFORE the REPL's
     // first prompt (never after the first prompt prints, never

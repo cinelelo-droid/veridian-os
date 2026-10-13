@@ -24,7 +24,7 @@ use veridian_shared::syscall_abi::{
 /// the spec's declared span and every declared non-claim slot. Kept in
 /// its own module so the host harness mounts it by `#[path]` (the
 /// `kernel/src/loader/inventory_fill.rs` precedent).
-mod claim_span;
+pub(crate) mod claim_span;
 
 // C-pm: `spawn_pool` moved to `pm/src/spawn_pool.rs` with the door
 // (the band constants are pm-root territory now — see
@@ -3419,10 +3419,8 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     // Slots: the free band below the console/shell CPTR rows
     // (CPTR_CON_* at 1000..). Pair 890/891; the service staging tail
     // 892..897 (the vfs 242..247 pattern); aux TCB staging at 898;
-    // anchor base 899 declared for shape uniformity but never minted
-    // (zero requests); staging window 910..934 — the ELF is ~5
-    // PT_LOAD pages + 4 stack + DDENV ≈ 10 slots, so the declared
-    // bound carries ~2.5× headroom inside the free band.
+    // optional exclusive Display anchor899 and readonly metadata frame900;
+    // staging910..934 carries14/24 slots with the U53 graphical console.
     DriverDomainSpec {
         elf_name: "console.elf",
         registry_door: false,
@@ -3442,7 +3440,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // check_window preflight.
         claim_span: SlotSpan {
             base: 32,
-            limit: 34,
+            limit: 44, // U53: bounded optional graphics/keyboard slots35..43.
         },
         reserved_slot: Some(34),
         requests: &[],
@@ -3468,7 +3466,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         }),
     },
     // tmpfs (Track U.6 / R-U-4): the in-RAM write-path provider — a
-    // claims-free service domain exactly like vfs/console (`requests
+    // claims-free service domain like vfs (`requests
     // = &[]`, DDENV `device_count == 0`, no claim window). It serves
     // the SAME D3_VFS wire as `vfs` plus the CREATE/WRITE/DELETE ops
     // the blk-backed mount refuses typed-forever; its 64KiB arena is
@@ -3997,6 +3995,9 @@ fn stage_domain_payload(
 }
 
 fn spawn_unwind(spec: &DriverDomainSpec, stage_hi: u64, claimed: usize, tcb_created: bool) {
+    if spec.elf_name == "console.elf" {
+        let _ = cnode_revoke(crate::console_graphics::INFO_FRAME);
+    }
     for j in 0..claimed {
         let _ = cnode_revoke(spec.anchor_base + j as u64);
     }
@@ -4679,6 +4680,14 @@ pub fn spawn_driver_domain(
                 return false;
             }
         }
+    }
+
+    if spec.elf_name == "console.elf"
+        && !crate::console_graphics::provision(spec, vspace_phys, &mut env, &mut claimed)
+    {
+        print("[loader] console graphics handoff failed; spawn denied\n");
+        spawn_unwind(spec, stage, claimed, true);
+        return false;
     }
 
     // 7. DDENV page: author through the scratch mapping, install
