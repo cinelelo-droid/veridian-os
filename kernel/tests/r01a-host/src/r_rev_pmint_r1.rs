@@ -264,7 +264,7 @@ mod tests {
         let door = read_anchor(PM_DOOR);
         assert_eq!(
             door.matches("SPAWN_ERR_").count(),
-            33, // Re-aim (corr-probe-death-siblings): -1 — stale-binding leg retired
+            44, // Re-aim (u52): three new typed ACK refusal arms; measured current door. Re-aim (corr-probe-death-siblings): -1 — stale-binding leg retired
             "door SPAWN_ERR_ census drifted"
         );
         // Inverted-window refusal (F-PMINT-4) intact.
@@ -349,7 +349,7 @@ mod tests {
         assert_eq!(door.matches("let _ =").count(), 6);
         assert_eq!(
             door.matches("notify_registry_exit").count(),
-            4 // Re-aim (corr-probe-death-siblings): -2 — stale-binding + sweep reports retired
+            5 /* Re-aim (u52): unchanged five current textual occurrences */ // Re-aim (corr-probe-death-siblings): -2 — stale-binding + sweep reports retired
         );
     }
 

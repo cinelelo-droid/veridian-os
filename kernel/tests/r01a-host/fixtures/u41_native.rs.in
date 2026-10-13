@@ -5,6 +5,7 @@
 
 extern crate self as libveridian;
 extern crate self as veridian_shared;
+extern crate self as userland_rt;
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -16,6 +17,8 @@ use syscall_abi::is_lapse_word;
 struct Host {
     replies: VecDeque<u64>,
     ops: Vec<(u64, u64)>,
+    terminal_acks: Vec<([u64; 8], u64)>,
+    terminal_ack_reply: Option<u64>,
     opened: usize,
     closed: usize,
     absent: bool,
@@ -52,6 +55,16 @@ fn call_words(ep: u64, words: &[u64]) -> u64 {
     })
 }
 fn pm_next(ep: u64) -> u64 { call_words(ep, &[sc::SPAWN_OP_NEXT, 0]) }
+pub fn call_words_deadline(ep: u64, words: &[u64; 8], timeout: u64) -> u64 {
+    assert_eq!(ep, 10);
+    assert_eq!(words[0], sc::SPAWN_OP_ACK_TERMINAL);
+    HOST.with(|host| {
+        let mut host = host.borrow_mut();
+        host.terminal_acks.push((*words, timeout));
+        host.terminal_ack_reply.unwrap_or(sc::SPAWN_OP_ACK)
+    })
+}
+fn print(text: &str) { HOST.with(|host| host.borrow_mut().output.push_str(text)); }
 fn yield_now() {
     HOST.with(|host| { let mut host = host.borrow_mut(); host.now += host.step; });
 }

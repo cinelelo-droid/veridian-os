@@ -1280,7 +1280,7 @@ pub fn spawn_wait(ep: u64, pid: u64) -> SpawnWait {
         if class == spawn_contract::SPAWN_OP_ERR {
             return SpawnWait::Refused(payload);
         }
-        if class != spawn_contract::SPAWN_OP_ACK {
+        if class != spawn_contract::SPAWN_OP_ACK || payload != 1 {
             return SpawnWait::Lapsed;
         }
         // The ACK arms the one-row pull — `SPAWN_ROW_WORDS` exactly.
@@ -1300,7 +1300,7 @@ pub fn spawn_wait(ep: u64, pid: u64) -> SpawnWait {
                 if tc == spawn_contract::SPAWN_OP_ERR {
                     return SpawnWait::Refused(tcode);
                 }
-                if tc != spawn_contract::SPAWN_OP_DONE {
+                if tc != spawn_contract::SPAWN_OP_DONE || tcode != 0 || row[0] != pid {
                     return SpawnWait::Lapsed;
                 }
                 let state = row[1] & 0xFFFF_FFFF;
@@ -1314,12 +1314,14 @@ pub fn spawn_wait(ep: u64, pid: u64) -> SpawnWait {
                 if state == spawn_contract::SPAWN_STATE_FAULTED {
                     return SpawnWait::Faulted(code);
                 }
-                // `live` (or an unlisted class) — not terminal;
-                // yield and repoll.
+                if state != spawn_contract::SPAWN_STATE_LIVE || code != 0 {
+                    return SpawnWait::Lapsed;
+                }
+                // A validated live row yields before repolling.
             }
-            PullDrain::Ambiguous { .. }
-            | PullDrain::Overrun { .. }
-            | PullDrain::Lapsed { .. } => return SpawnWait::Lapsed,
+            PullDrain::Ambiguous { .. } | PullDrain::Overrun { .. } | PullDrain::Lapsed { .. } => {
+                return SpawnWait::Lapsed;
+            }
         }
         yield_now();
     }

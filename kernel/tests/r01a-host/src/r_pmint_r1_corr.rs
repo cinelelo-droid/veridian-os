@@ -253,7 +253,10 @@ mod tests {
             .find("name_field_pull_safe(&field)")
             .expect("guard gone");
         let pid = pt[rec..]
-            .find("let pid = self.next_pid;")
+            // Re-aim (u52): sentinel skipping makes this local mutable;
+            // the original invalid-name-before-PID ordering remains required.
+            .find("let mut pid = self.next_pid;")
+            .or_else(|| pt[rec..].find("let pid = self.next_pid;"))
             .expect("pid gone");
         assert!(strip < empty && empty < guard && guard < pid);
         let mut t = ProcTable::new();

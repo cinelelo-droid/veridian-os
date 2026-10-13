@@ -1005,6 +1005,30 @@ fn op_arg(out: &RecvOutput, stage: &mut ArgStage, pool: &mut SpawnPool) -> u64 {
     reply
 }
 
+/// U52: acknowledging a terminal result is a designated-client action.
+/// The outer door enforces HELLO and sender binding before this helper.
+fn op_ack_terminal(
+    out: &RecvOutput,
+    pool: &SpawnPool,
+    epoch_ver: u64,
+    sender: u64,
+    bound_name: Option<&'static str>,
+) -> u64 {
+    if pool.tid_is_spawned(sender) || !is_pm_spawn_client(bound_name) {
+        return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_FORBIDDEN);
+    }
+    if epoch_ver < 4 {
+        return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_UNSUPPORTED_VERSION);
+    }
+    if out.length < 3 || out.words[3..].iter().any(|&word| word != 0) {
+        return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_MALFORMED);
+    }
+    match proc_table::acknowledge_terminal(out.words[1], out.words[2]) {
+        Ok(()) => sc::spawn_reply(sc::SPAWN_OP_ACK, 0),
+        Err(code) => sc::spawn_reply(sc::SPAWN_OP_ERR, code),
+    }
+}
+
 /// The KILL op (v2) — terminate a spawned domain by pid through the
 /// same machinery the reap uses. Sweep first (same entry-point rule
 /// as RUN/STATUS), then the typed refusal lattice:
@@ -1386,6 +1410,10 @@ fn spawn_door_server_entry() -> ! {
                                 } else {
                                     op_arg(&out, &mut stage, &mut pool)
                                 }
+                            }
+                            sc::SPAWN_OP_ACK_TERMINAL => {
+                                pull.lapse();
+                                op_ack_terminal(&out, &pool, epoch_ver, sender, bound_name)
                             }
                             sc::SPAWN_OP_LIST => {
                                 let count = proc_table::len();

@@ -34,6 +34,37 @@ static mut JOB_TABLE: Jobs = Jobs::new();
 
 pub(super) struct Native;
 
+/// U52: the result remains valid even if its bounded acknowledgement
+/// lapses. Never retry here or change the child's reported exit status.
+pub(super) fn acknowledge_terminal(ep: u64, pid: u64, packed: u64) {
+    let reply = userland_rt::call_words_deadline(
+        ep,
+        &[sc::SPAWN_OP_ACK_TERMINAL, pid, packed, 0, 0, 0, 0, 0],
+        400_000,
+    );
+    if reply == sc::SPAWN_OP_ACK {
+        return;
+    }
+    let reason = if veridian_shared::syscall_abi::is_lapse_word(reply) {
+        "[SHELL] terminal cleanup deferred reason=transport; result retained\n"
+    } else if sc::spawn_reply_split(reply).0 == sc::SPAWN_OP_ERR {
+        "[SHELL] terminal cleanup deferred reason=refused; result retained\n"
+    } else {
+        "[SHELL] terminal cleanup deferred reason=protocol; result retained\n"
+    };
+    print(reason);
+}
+
+fn cached_terminal(pid: u64) -> Option<State> {
+    // Job IDs/PIDs never wrap or reuse; a copied terminal observation
+    // remains true after pm retires its acknowledged historical row.
+    let jobs = unsafe { &*(&raw const JOB_TABLE) };
+    (0..process::JOBS_MAX)
+        .filter_map(|i| jobs.row(i))
+        .find(|job| job.pid == pid && job.state.terminal())
+        .map(|job| job.state)
+}
+
 impl Backend for Native {
     fn now_us(&mut self) -> u64 {
         libveridian::syscalls::sched_now_us()
@@ -52,6 +83,11 @@ impl Backend for Native {
             }
             let (class, payload) = sc::spawn_reply_split(reply);
             if class == sc::SPAWN_OP_ERR {
+                if payload == sc::SPAWN_ERR_NO_SUCH_PID {
+                    if let Some(state) = cached_terminal(pid) {
+                        return Ok(state);
+                    }
+                }
                 return Err(Error::Refused(payload));
             }
             if class != sc::SPAWN_OP_ACK || payload != 1 {
@@ -75,13 +111,17 @@ impl Backend for Native {
                 return Err(Error::Wire);
             }
             let code = (row[1] >> 32) as u32;
-            match row[1] & 0xFFFF_FFFF {
+            let state = match row[1] & 0xFFFF_FFFF {
                 sc::SPAWN_STATE_LIVE if code == 0 => Ok(State::Live),
                 sc::SPAWN_STATE_EXITED => Ok(State::Exited(code)),
                 sc::SPAWN_STATE_KILLED => Ok(State::Killed(code)),
                 sc::SPAWN_STATE_FAULTED => Ok(State::Faulted(code)),
                 _ => Err(Error::Wire),
+            }?;
+            if state.terminal() {
+                acknowledge_terminal(ep, pid, row[1]);
             }
+            Ok(state)
         })();
         pm_close(ep);
         result

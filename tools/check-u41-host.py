@@ -33,6 +33,7 @@ def item(source, declaration):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", required=True)
+    parser.add_argument("--emit-only", action="store_true")
     args = parser.parse_args()
     out = Path(args.output_dir).resolve()
     out.mkdir(parents=True, exist_ok=True)
@@ -58,6 +59,8 @@ def main():
     driver.write_text("#![allow(dead_code)]\n" + modules + "\n" + (ROOT / inputs[-1]).read_text().replace("//!", "//") + "\n" + pulled + "\n" + uart)
     hashes = {path: hashlib.sha256((ROOT / path).read_bytes()).hexdigest() for path in inputs}
     (out / "source-sha256.json").write_text(json.dumps(hashes, indent=2) + "\n")
+    if args.emit_only:
+        return
     subprocess.run(["rustc", "--edition=2024", "--test", str(driver), "-o", str(out / "native-tests")], check=True)
     subprocess.run([str(out / "native-tests"), "--test-threads=1"], check=True)
 

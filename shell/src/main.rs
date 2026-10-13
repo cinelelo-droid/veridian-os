@@ -850,7 +850,14 @@ impl program_launch::Transport for ProgramLaunchNative {
 fn pm_wait_report(con: u64, ep: u64, pid: u64) {
     let mut line = [0u8; 96];
     let n = build_dec_tail(&mut line, b"wait pid=", pid);
-    match spawn_wait(ep, pid) {
+    let result = spawn_wait(ep, pid);
+    let terminal = match &result {
+        SpawnWait::Exited(code) => Some(sc::SPAWN_STATE_EXITED | (*code << 32)),
+        SpawnWait::Killed(code) => Some(sc::SPAWN_STATE_KILLED | (*code << 32)),
+        SpawnWait::Faulted(code) => Some(sc::SPAWN_STATE_FAULTED | (*code << 32)),
+        _ => None,
+    };
+    match result {
         SpawnWait::Exited(code) => {
             let n = push_str(&mut line, n, b" exited code=");
             let n = push_dec(&mut line, n, code);
@@ -890,6 +897,9 @@ fn pm_wait_report(con: u64, ep: u64, pid: u64) {
             con_write(con, &line[..n]);
             fail();
         }
+    }
+    if let Some(packed) = terminal {
+        process_native::acknowledge_terminal(ep, pid, packed);
     }
 }
 

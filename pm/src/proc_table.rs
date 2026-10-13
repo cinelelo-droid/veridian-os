@@ -2,8 +2,9 @@
 //! behind the `pm` door's LIST/STATUS. Every spawn the loader
 //! completes records a row: boot-time agents (`spawn_agent` kinds),
 //! the static `DRIVER_DOMAINS` rows, and the runtime pool programs the
-//! door mints on RUN. Rows are append-only — there is no row removal
-//! (the full lifecycle wire is U8's), and the state field is now
+//! door mints on RUN. U52 keeps recent terminal rows until pressure;
+//! only explicitly acknowledged spawned results can then be retired.
+//! Live/seed/unacknowledged rows remain protected. The state field is
 //! honest in both directions: `live` is what init corroborates at
 //! spawn, `exited` is the RUN-time lazy sweep's record once the
 //! domain's band TCB stops resolving (U-rev M-U-1b — a row's `live`
@@ -26,8 +27,8 @@
 
 /// Process-table capacity — registry + 3 agent kinds + 8
 /// `DRIVER_DOMAINS` rows + `MAX_SPAWNED_PROGRAMS` pool programs, plus
-/// headroom; a full table records `0` pids for later rows (recording
-/// is evidence, never a spawn refusal).
+/// headroom. Capacity remains fixed; a full table reuses its oldest
+/// acknowledged terminal spawned row, or refuses a new record with0.
 pub const PROC_TABLE_MAX: usize = 20;
 /// Row name bound — the `ServiceName` 32-byte field, `.elf` stripped.
 pub const PROC_NAME_BYTES: usize = 32;
@@ -64,6 +65,9 @@ pub struct ProcRow {
     /// mark_* legs gate on this flag and never resolve a seed row's
     /// anchor through `band_index_of`.
     pub spawned: bool,
+    /// U52: a designated caller confirmed this exact terminal result.
+    /// Only such spawned rows may be retired when a new record needs space.
+    pub terminal_acknowledged: bool,
 }
 
 impl ProcRow {
@@ -74,11 +78,16 @@ impl ProcRow {
         name: [0; PROC_NAME_BYTES],
         band_base: 0,
         spawned: false,
+        terminal_acknowledged: false,
     };
 
     /// The row's name as a str (NUL-trimmed).
     pub fn name_str(&self) -> &str {
-        let len = self.name.iter().position(|&b| b == 0).unwrap_or(PROC_NAME_BYTES);
+        let len = self
+            .name
+            .iter()
+            .position(|&b| b == 0)
+            .unwrap_or(PROC_NAME_BYTES);
         core::str::from_utf8(&self.name[..len]).unwrap_or("")
     }
 }
@@ -100,7 +109,7 @@ impl ProcTable {
         }
     }
 
-    /// Live row count.
+    /// Occupied row count (live and retained terminal history).
     pub fn len(&self) -> usize {
         self.len
     }
@@ -134,9 +143,6 @@ impl ProcTable {
     /// door's `decode_name` dirty-tail rule and the pack seed's
     /// first-NUL `name_len` both stop before one).
     pub fn record(&mut self, name: &str, band_base: u64, spawned: bool) -> u64 {
-        if self.len >= PROC_TABLE_MAX {
-            return 0;
-        }
         let stripped = name.strip_suffix(".elf").unwrap_or(name);
         if stripped.is_empty() {
             return 0;
@@ -147,8 +153,34 @@ impl ProcTable {
         if !name_field_pull_safe(&field) {
             return 0;
         }
-        let pid = self.next_pid;
-        self.next_pid += 1;
+        // ACK carries a u32 PID; row pulls must also avoid exact control
+        // words. Never wrap/reuse an ID, even after many table reuses.
+        use veridian_shared::spawn_contract as sc;
+        let mut pid = self.next_pid;
+        while pid == sc::SPAWN_OP_ERR || pid == sc::SPAWN_OP_DONE {
+            pid += 1;
+        }
+        if pid == 0 || pid > u64::from(u32::MAX) {
+            return 0;
+        }
+        if self.len >= PROC_TABLE_MAX {
+            let Some(oldest) = self.rows[..self.len].iter().position(|row| {
+                row.spawned
+                    && row.terminal_acknowledged
+                    && matches!(
+                        row.state,
+                        sc::SPAWN_STATE_EXITED | sc::SPAWN_STATE_KILLED | sc::SPAWN_STATE_FAULTED
+                    )
+            }) else {
+                return 0;
+            };
+            // Keep the remaining rows in increasing PID order. Clear the
+            // vacated tail before installing the completely fresh record.
+            self.rows.copy_within(oldest + 1..self.len, oldest);
+            self.len -= 1;
+            self.rows[self.len] = ProcRow::EMPTY;
+        }
+        self.next_pid = pid + 1;
         self.rows[self.len] = ProcRow {
             pid,
             state: 1,
@@ -156,9 +188,35 @@ impl ProcTable {
             name: field,
             band_base,
             spawned,
+            terminal_acknowledged: false,
         };
         self.len += 1;
         pid
+    }
+
+    /// Confirmation is idempotent and never removes a live/seed row.
+    /// The existing caller-class gate is enforced by the pm door.
+    pub fn acknowledge_terminal(&mut self, pid: u64, expected: u64) -> Result<(), u64> {
+        use veridian_shared::spawn_contract as sc;
+        let row = self.rows[..self.len]
+            .iter_mut()
+            .find(|row| row.pid == pid)
+            .ok_or(sc::SPAWN_ERR_NO_SUCH_PID)?;
+        if !row.spawned {
+            return Err(sc::SPAWN_ERR_NOT_SPAWNED);
+        }
+        if row.state == sc::SPAWN_STATE_LIVE {
+            return Err(sc::SPAWN_ERR_BUSY);
+        }
+        if !matches!(
+            row.state,
+            sc::SPAWN_STATE_EXITED | sc::SPAWN_STATE_KILLED | sc::SPAWN_STATE_FAULTED
+        ) || (row.state | (row.exit_status << 32)) != expected
+        {
+            return Err(sc::SPAWN_ERR_MALFORMED);
+        }
+        row.terminal_acknowledged = true;
+        Ok(())
     }
 
     /// One row's wire word `w` (`w < 6`): `[pid, state, name_w0..w3]`
@@ -195,8 +253,7 @@ fn name_field_pull_safe(field: &[u8; PROC_NAME_BYTES]) -> bool {
     use veridian_shared::spawn_contract as sc;
     use veridian_shared::syscall_abi::is_lapse_word;
     !(0..PROC_NAME_BYTES / 8).any(|w| {
-        let word =
-            u64::from_le_bytes(field[w * 8..w * 8 + 8].try_into().unwrap());
+        let word = u64::from_le_bytes(field[w * 8..w * 8 + 8].try_into().unwrap());
         word == sc::SPAWN_OP_DONE || word == sc::SPAWN_OP_ERR || is_lapse_word(word)
     })
 }
@@ -212,9 +269,7 @@ static mut PROC_TABLE: ProcTable = ProcTable::new();
 /// Record a spawn — the pack's seed replay (`spawned = false`) and
 /// the door's RUN/RUNV commit (`spawned = true`, F-PMINT-2).
 pub(crate) fn record(name: &str, band_base: u64, spawned: bool) -> u64 {
-    unsafe {
-        (*core::ptr::addr_of_mut!(PROC_TABLE)).record(name, band_base, spawned)
-    }
+    unsafe { (*core::ptr::addr_of_mut!(PROC_TABLE)).record(name, band_base, spawned) }
 }
 
 /// Live row count.
@@ -237,14 +292,18 @@ pub(crate) fn find_pid(pid: u64) -> Option<usize> {
     (0..len()).find(|&i| row(i).pid == pid)
 }
 
+pub(crate) fn acknowledge_terminal(pid: u64, expected: u64) -> Result<(), u64> {
+    unsafe { (&mut *core::ptr::addr_of_mut!(PROC_TABLE)).acknowledge_terminal(pid, expected) }
+}
+
 /// Mark the row anchored on `band_base` as dead from a sweep-observed
 /// terminal transition — the pool sweep's only proc-side touch (a
 /// spawned program's row is recorded with `band_base =
 /// band.cnode_slot`). `kernel_status` is the kernel-carried status
 /// word the sweep read via `tcb_exit_status`: `None` (no record /
 /// already reaped) degrades to plain `exited` — the pre-amendment
-/// record. Rows stay append-only, so a re-used band carries one dead
-/// history row per prior life; the sweep targets the band's
+/// record. Recent terminal history remains until acknowledged/retired
+/// under capacity pressure. The sweep targets the band's
 /// still-live row — at most one exists (reap marks before release; a
 /// failed spawn records no row).
 pub(crate) fn mark_exited(band_base: u64, kernel_status: Option<u64>) {

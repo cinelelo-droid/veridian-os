@@ -1,0 +1,146 @@
+#[test]
+fn u52_terminal_client_acknowledges_the_exact_pid_state_and_code_with_a_deadline() {
+    reset(status_row(42, sc::SPAWN_STATE_EXITED, 7));
+    assert_eq!(process_native::Native.status(42), Ok(State::Exited(7)));
+    epochs(1);
+    HOST.with(|h| {
+        let h = h.borrow();
+        assert_eq!(
+            h.terminal_acks,
+            vec![(
+                [
+                    sc::SPAWN_OP_ACK_TERMINAL,
+                    42,
+                    sc::SPAWN_STATE_EXITED | (7 << 32),
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                ],
+                400_000
+            )]
+        );
+    });
+}
+#[test]
+fn u52_terminal_client_never_confirms_live_or_malformed_status_results() {
+    for reply in [
+        status_row(42, sc::SPAWN_STATE_LIVE, 0),
+        status_row(43, sc::SPAWN_STATE_EXITED, 7),
+        status_row(42, 99, 0),
+    ] {
+        reset(reply);
+        let _ = process_native::Native.status(42);
+        epochs(1);
+        HOST.with(|h| assert!(h.borrow().terminal_acks.is_empty()));
+    }
+}
+#[test]
+fn u52_terminal_client_never_acknowledges_nonzero_or_early_eof() {
+    let mut nonzero = status_row(42, sc::SPAWN_STATE_EXITED, 7);
+    *nonzero.last_mut().unwrap() = sc::spawn_reply(sc::SPAWN_OP_DONE, 1);
+    let mut early = status_row(42, sc::SPAWN_STATE_EXITED, 7);
+    early.remove(6);
+    for reply in [nonzero, early] {
+        reset(reply);
+        assert_eq!(process_native::Native.status(42), Err(Error::Wire));
+        epochs(1);
+        HOST.with(|h| assert!(h.borrow().terminal_acks.is_empty()));
+    }
+}
+#[test]
+fn u52_lost_or_refused_ack_retains_the_real_result_without_retry_or_failure_flag() {
+    for reply in [
+        syscall_abi::SYS_ERR_IPC_TIMEOUT,
+        sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_UNKNOWN_OP),
+        sc::SPAWN_OP_DONE,
+        sc::spawn_reply(sc::SPAWN_OP_ACK, 42),
+    ] {
+        reset(status_row(42, sc::SPAWN_STATE_EXITED, 7));
+        HOST.with(|h| h.borrow_mut().terminal_ack_reply = Some(reply));
+        assert_eq!(process_native::Native.status(42), Ok(State::Exited(7)));
+        epochs(1);
+        HOST.with(|h| {
+            let h = h.borrow();
+            assert_eq!(h.terminal_acks.len(), 1);
+            assert!(!h.failed);
+            assert!(h.output.contains("result retained"));
+        });
+    }
+}
+#[test]
+fn u52_wait_uses_a_known_terminal_job_after_pm_retires_its_history_row() {
+    reset([]);
+    process_native::record_background(1, 987, b"cached");
+    reset(status_row(987, sc::SPAWN_STATE_EXITED, 9));
+    process_native::cmd_wait(1, Some("987"));
+    epochs(1);
+    reset([sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_NO_SUCH_PID)]);
+    assert_eq!(process_native::Native.status(987), Ok(State::Exited(9)));
+    epochs(1);
+    HOST.with(|h| assert!(h.borrow().terminal_acks.is_empty()));
+}
+#[test]
+fn u52_missing_unobserved_job_does_not_become_a_fabricated_terminal_result() {
+    reset([]);
+    process_native::record_background(1, 988, b"unobserved");
+    reset([sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_NO_SUCH_PID)]);
+    assert_eq!(
+        process_native::Native.status(988),
+        Err(Error::Refused(sc::SPAWN_ERR_NO_SUCH_PID))
+    );
+    epochs(1);
+}
+
+#[test]
+fn u52_foreground_result_is_reported_before_exact_terminal_confirmation() {
+    for (class, code) in [
+        (sc::SPAWN_STATE_EXITED, 0),
+        (sc::SPAWN_STATE_EXITED, 7),
+        (sc::SPAWN_STATE_KILLED, 3),
+        (sc::SPAWN_STATE_FAULTED, 9),
+    ] {
+        reset(status_row(42, class, code));
+        pm_wait_report(1, 10, 42);
+        HOST.with(|h| {
+            let h = h.borrow();
+            assert!(h.output.contains("wait pid=42"));
+            assert!(h.output.contains(&format!("code={code}")));
+            assert_eq!(h.terminal_acks.len(), 1);
+            assert_eq!(h.terminal_acks[0].0[2], class | (u64::from(code) << 32));
+            assert_eq!(h.failed, class != sc::SPAWN_STATE_EXITED || code != 0);
+        });
+    }
+}
+#[test]
+fn u52_foreground_lost_cleanup_keeps_the_successful_exit_result() {
+    reset(status_row(42, sc::SPAWN_STATE_EXITED, 0));
+    HOST.with(|h| h.borrow_mut().terminal_ack_reply = Some(syscall_abi::SYS_ERR_IPC_TIMEOUT));
+    pm_wait_report(1, 10, 42);
+    HOST.with(|h| {
+        let h = h.borrow();
+        assert!(h.output.contains("wait pid=42 exited code=0"));
+        assert!(h.output.contains("result retained"));
+        assert!(!h.failed);
+        assert_eq!(h.terminal_acks.len(), 1);
+    });
+}
+#[test]
+fn u52_foreground_wrong_count_pid_or_state_is_not_confirmed_as_terminal() {
+    for replies in [
+        vec![sc::spawn_reply(sc::SPAWN_OP_ACK, 2)],
+        status_row(43, sc::SPAWN_STATE_EXITED, 7),
+        status_row(42, sc::SPAWN_STATE_LIVE, 7),
+        status_row(42, 99, 0),
+    ] {
+        reset(replies);
+        pm_wait_report(1, 10, 42);
+        HOST.with(|h| {
+            let h = h.borrow();
+            assert!(h.output.contains("lapsed"));
+            assert!(h.terminal_acks.is_empty());
+            assert!(h.failed);
+        });
+    }
+}

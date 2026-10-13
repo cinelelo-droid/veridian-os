@@ -204,7 +204,7 @@ mod tests {
             // + the two classifiers re-flattened to the canonical
             // floor (F-SHARED-1-1).
             // Re-aim (a-vfs2-corr): d3_len.rs module landed.
-            (URT_LIB, 1327), /* Re-aim (u46): two directory exports after U45; historical report unchanged. */ // Re-aim (u48): native removal module export.
+            (URT_LIB, 1329), /* Re-aim (u46): two directory exports after U45; historical report unchanged. */ // Re-aim (u48): native removal module export.
             // Re-aim (userland-rt-r1): +75 — register_service_scoped/boot_class + DoorHello::Rebound + call-trampoline alignment + A-AURT-5/6/11 (F-AURT-1/3/4 + nits) // Re-aim (door-3): +5 — spawn_pull_word exact-word classifier + doc // Re-aim (door-contract): +244 door server helpers (door_request/door_revoke_deposits/probe legs/DoorEpoch/DoorPull) // Re-aim (spawn-runv): +20 ddenv_args typed reader // Re-aim (pm-wait): +104 — SpawnWait + spawn_wait bounded STATUS readback
             // Re-aim (g22): the script arm + census rows landed (+193).
             // Re-aim (g20): the 'seq walk's repair arm + the
@@ -255,7 +255,7 @@ mod tests {
             // Re-aim (u29): od/hexdump/xxd/strings +934 → truth 10,706.
             // Re-aim (u33): the arith evaluator + expr/let +626 → truth 12,362.
             // Re-aim (u5): +6 — the ask leg's typed session-lapsed print.
-            (SHELL, 17337), /* Re-aim (u49): measured bounded launch */ /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */
+            (SHELL, 17347), /* Re-aim (u49): measured bounded launch */ /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */
             /* Re-aim (shell-surface-r1-corr): +205 — F-SS-1..5 closures + n-notes */ /* Re-aim (shell-envp-r1): +85 export mark + bind-time charset gate */ /* Re-aim (shell-envp-r2): +20 — run name/argv wire gate + u19_list mark */ /* Re-aim (shell-envp): +45 envp staging */ /* Re-aim (pm-wait): +71 — run waits (pm_wait_report) + row code split */ /* Re-aim (tmpfs-exec): +128 — chmod verb + fs_attr + ATTR run gate */ /* Re-aim (merge shellverbs-1): 16621 class2 +19 shellverbs */ /* Re-aim (a-class2-corr): (SHELL, 16616) -> 16621 — +5 SHELL_VARS_MAX pin block (F-CLASS-2-4) */ /* Re-aim (shellverbs-r1-corr): F-SV1-1/2/3 */ /* Re-aim (merge u40): +957 — u40 verbs over shell-r3 */ /* Re-aim (merge shell-r3) */
             /* Re-aim (a-wave5-corr): +11 — u17_two_names `--` arm */ /* Re-aim (u37): +37 flag scan + cmp -s */ /* Re-aim (u39): +861 reshape verbs */ /*  Re-aim (spawn-runv): +18 — `run` splits the tail into RUNV argv  */
             // Re-aim (a-vfs-corr): +51 — the wire-name bound's

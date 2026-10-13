@@ -1,0 +1,129 @@
+TIMESTAMP: 2026-10-13T11:35:48.171783+00:00
+RUNNER: Codex, second architect; native implementation lane.
+BASE: U51 3cee6e84b66161adb8f03415f2606e36851cf5e9;
+  latest integration c1c46da607a1bdfb5a3d015860be15412c201089.
+BRANCH: feat/u52-continuous-program-launch
+COMMITS: C1 content commit; C2 curated evidence follows and records C1 hash. No PR/merge.
+SCOPE: Recover exactly acknowledged terminal process history under pressure;
+  protect live/seed/unconfirmed rows, increasing PIDs and known job results.
+  Harden foreground STATUS count/PID/EOF/state validation. Add only the
+  named userland ACK_TERMINAL op; no old wire or Ring0 changes.
+
+GATES:
+  H1: . "$HOME/.cargo/env"; python3 -B tools/check-u52-host.py
+    --output-dir /workspace/scratch/u52-host-final: exit0,71/0.
+    44 carried process tests +27 new production-body tests. Actual ProcTable,
+    SpawnPool, PM client-class/ACK helper, shell Backend/Jobs, SDK spawn_wait
+    and foreground report. IO/IPC/status inputs are H hooks; no native thread
+    claim. Fixed20 rows across2000 records; exact/idempotent state/code credit;
+    live/seed/unconfirmed rows protected; invalid names cannot retire history;
+    sorted surviving PIDs, fresh fields, 119/120 skip and u32 exhaustion.
+    Spawned/unrecorded/nondesignated callers, old version, short/reserved args,
+    wrong PID/code/class, live and seed acknowledgements refuse without credit.
+    Lost/refused/malformed400ms confirmation retains result without retry or
+    CMD_FAILED. Missing known terminal job can use its own cached observation;
+    unobserved/live job cannot. Count/PID/class/live-code/early or nonzero EOF
+    are never accepted as a confirmed terminal result. Outer HELLO/sender/
+    stream wiring is pinned separately and exercised by native door traffic.
+  H2: python3 -B tools/check-u49-host.py
+    --output-dir /workspace/scratch/u52-carried-launch: exit0,113/0.
+    Actual pm ARG staging, ELF/lease/snapshot/preflight and shell launch
+    controller with H loader/IPC hooks. U51 tmpfs35s final confirmation,
+    ordinary400ms calls, original timed deadline and no-retry remain covered.
+  H3: neutral cwd/tmp; exact argv/env in ../u52/host/regression-command.json:
+    selected native/provider/ABI/process/exit-status/scheduler/claim families,
+    --test-threads=1 and43 exact inherited exclusions: exit0,625/0;
+    six U52 integration witnesses included. Initial618/12. SAME initial
+    binary against pre-U52 source recorded the differing failure boundaries;
+    seven current census witnesses were re-derived rather than excluded,
+    and the existing invalid-name-before-PID witness admits the new mutable
+    counter while preserving its ordering assertion. Five additionally
+    selected historical version/kernel-census discrepancies join the prior38
+    exclusions. SAME final binary on current/pre-U52 roots: all43 excluded
+    cases fail at both, without missing anchors; SHA stable before/after.
+    This is source comparison, not an independently compiled baseline crate
+    or a full-suite green claim. No newly failing production case excluded.
+    Reproducible Cargo host debug cache removed after required checks with
+    receipt; native artifacts, sources, prior evidence and parked work kept.
+  H4: carried raw observer gates test_u51_tcg.py7/0 and test_u50_tcg.py6/0.
+    Native response and required exit must both match; slow foreground child
+    receives explicit wait60s on the exact original PID. Echoed input is
+    excluded; fragmented diagnostics require every actual provenance field.
+  C1: mandatory default native-kernel cargo check: exit0.
+  C2: mandatory featured kernel/shared/init/libveridian/vmm_smoke/vfs_server/
+    assistant/userland_rt/console/shell/tmpfs cargo check: exit0. Features
+    r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm,
+    hypervisor-vmx; exact commands in ../u52/build-results.json.
+  C3: changed pm/shell/userland_rt native cargo check: exit0; final native
+    image/staging guards pass. Shell99/100,pm34/128,tmpfs38/59,VFS22/43,
+    console10/24; unchanged17-program pack and27-member roster,25 staged
+    ELFs, assistant absent. Native source/staged artifact hashes retained.
+  A1: gated --amend accepted one added constant row with two new markers:
+    ADR-0022 + section13 record. Old frozen surface unchanged.
+  A2: full provenance/content guard runs after C1 and before publication.
+  D1: own Rust files/excerpts formatted; targeted rustfmt check, Python AST,
+    manifest and git diff --check pass. Source receipts match17 H process,
+    49 carried-launch and95 native image inputs. Protected delta zero;
+    kernel census250files/176342LF/846 legacy lexical unsafe/174asm remains.
+    Non-UTF8 kernel fixture preserved; all six parked-copy SHA checks pass.
+
+NATIVE TCG:
+  QEMU10.0.13,TCG/max/smp1/q35,icount shift3/sleep=on,network absent.
+  Boot/mount180s,per-byte echo30s,prompt120s; deferred completion60s.
+  One final PASS boot:63 commands,44 unique native process PIDs8..51.
+  Twenty foreground bye0 runs complete while background hello PID8 survives;
+  ps still shows exactly20 increasing rows, seeds1..7 and live PID8, while
+  confirmed terminal PID9 has retired. wait/jobs preserve PID9 exit7, numeric
+  kill8 followed by wait confirms KILLED/code0. Both cached results remain
+  correct after further native launches; jobs -c clears exactly2 terminal jobs.
+  In the SAME boot, actual native ls/stat/cat/cksum verify block reads and
+  binary2051bytes CRC3453661188/runtime ELF18736bytes CRC2484396160 against
+  GNU references. Block->RAM and RAM->RAM copies preserve binary CRC; rm
+  then not-found verify cleanup. Explicit install grants EXEC, native stat
+  confirms exec=yes, and real tmp:app receives argument7/envU51=installed
+  and exits7. Plain copy stays exec=no and refuses execution. Disk rm/genfile
+  refuse read-only with not-removed/not-created, acknowledged0 and complete
+  cleanup; stat confirms original file preserved and new destination absent.
+  Actual PCI00:03.0 -> claim gen1/handle70/dma_auth69 -> IRQ-driven read ->
+  block publication -> mount -> serving chain is required. Every native
+  application's required exit code is checked. No proc-table full or terminal
+  cleanup deferred warning appears in this healthy bounded session.
+  Native PID sentinels119/120 are NOT crossed in this final boot; crossing/
+  skipping is H-tested with the actual table across2000 records.
+  Pre-existing D2 driver startup changes501 bytes at2569..3071 only, inside
+  scratch sector2560..3072; no whole-disk immutability or persistence claim.
+  Session starts on pre-C1 U51 with dirty=true; final code/input/image SHA
+  receipts attest production inputs. Only docs/pins/records change afterward.
+
+EARLIER ATTEMPTS / LIMITS:
+  Initial formatter stdout included a temporary-file header in six excerpts;
+  it was removed and host/native compilation repeated successfully. That
+  failed build never produced a booted image; recovery receipt is retained.
+  First native probe completed40 foreground launches, then its observer used
+  unsupported kill %job syntax. Actual command is numeric kill<pid>; this
+  observer failure is retained, not relabeled PASS.
+  Longer90-launch trial completed52 foreground launches with two background
+  jobs, then refused at failed stack scratch frame. The marker combines
+  retype and scratch-map failures; the two causes were not separately observed.
+  The existing delegated bootstrap untyped spends a finite monotonic budget;
+  band revocation does not rewind it. Physical resource reuse remains a
+  separate finding. This lane removes the earlier process-table limit seen
+  after13 entries in U51, but does NOT promise unlimited native launches.
+  Longer trial remains reproducible with --sequential-launches 90.
+  Still4 concurrent bands,20 PM records,8 shell jobs and a u32 PID budget.
+  Unconfirmed results can exhaust records; that protects uncertain collection.
+  ps offers bounded recent history, not an unbounded archive. A lost cleanup
+  confirmation can leave history occupied and reports it. Optional assistant
+  absent; block filesystem read-only. No hardware/KVM/SMP/inference claim.
+
+DELIVERABLES:
+  docs/tracku/U52_CONTINUOUS_PROGRAM_LAUNCH.md; ADR-0022 and manifest bake;
+  safe PM table retirement/ACK operation, shell acknowledgement and cached
+  results, hardened SDK wait; H fixtures, native runner and wiring witnesses;
+  kernel/logs/u52/validation.json, exact UART base64 and normalized logs.
+never_touched:
+  All kernel/src; syscall/register/feature and frozen slot-layout surfaces;
+  band/pool lifecycle, pm loader/runtime, init/device claims, drivers/VFS/
+  tmpfs/provider protocols; apps/roster, libveridian, console, assistant,
+  registry; old audit reports, prior evidence and parked retention task.
+  Only normative mutation: appended named section13 row + new ADR-0022.

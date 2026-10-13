@@ -1043,6 +1043,7 @@ SPAWN_VERSION_MAX: u32 = 4
 SPAWN_OP_RUN_TMP: u64 = 0x7D
 SPAWN_OP_RUN_TMPV: u64 = 0x7E
 SPAWN_REQUEST_OPS_V4: [u64; 2] = [SPAWN_OP_RUN_TMP, SPAWN_OP_RUN_TMPV]
+SPAWN_OP_ACK_TERMINAL: u64 = 0x7F
 SPAWN_REQUEST_WORDS: usize = 8
 SPAWN_NAME_WORDS: usize = 4
 SPAWN_MAX_NAME_BYTES: usize = 28
@@ -1791,6 +1792,7 @@ U46 native metadata snapshots | feat/u46-native-directory-api | Additive contrac
 U47 native file creation | feat/u47-native-file-creation | Additive contract amendment: shared/src/d3_contract.rs constants D3_VFS_OPEN_NAMED and D3_VFS_CREATE_NEW_NAMED. docs/ring0/decisions/ADR-0019-NATIVE-FILE-CREATION.md records canonical tagged named handles, absent-name creation, unchanged block write refusal and bounded producer/cleanup provenance. No old wire/function/struct/syscall/feature drift; legacy resolver restrictions and overwrite/reply semantics preserved.
 U48 native file removal | feat/u48-native-file-removal | Additive contract amendment: shared/src/d3_contract.rs constant D3_VFS_DELETE_NAMED. docs/ring0/decisions/ADR-0020-NATIVE-FILE-REMOVAL.md records canonical named removal, existing EXEC-lease/scrub/generation rules, unchanged block write refusal and bounded mutation/cleanup provenance. No old wire/function/struct/syscall/feature drift; legacy DELETE resolver and reply preserved.
 U51 tagged block reads | feat/u51-native-block-boot | Additive contract amendment: shared/src/d3_contract.rs constants D3_OP_LOAD_RANGE_TAGGED and D3_OP_NEXT_RANGE_TAGGED. docs/ring0/decisions/ADR-0021-TAGGED-BLOCK-READS.md records binary-safe four-byte sector pulls on the registered block endpoint, existing sender/HELLO gates and local claim placement. | No old wire/function/struct/syscall/feature drift; legacy raw pull restrictions and block filesystem write refusal preserved.
+U52 acknowledged terminal history | feat/u52-continuous-program-launch | Additive contract amendment: shared/src/spawn_contract.rs constant SPAWN_OP_ACK_TERMINAL. docs/ring0/decisions/ADR-0022-TERMINAL-PROCESS-ACKNOWLEDGEMENT.md records designated-client exact terminal confirmation, bounded pressure retirement, monotonic wire-safe PIDs and retained job observations. | Old op shapes/constants/arrays/versions unchanged; STATUS/LIST remain read operations. No core syscall/register/feature drift.
 
 [decisions docs/ring0/decisions]
 A-23-1-CNODE-REVOKE-DEEP-CDT.md sha256:c45bf9603c277d0e
@@ -1843,3 +1845,4 @@ ADR-0018-NATIVE-METADATA-SNAPSHOTS.md sha256:b7879dcc349b4ced
 ADR-0019-NATIVE-FILE-CREATION.md sha256:94a1c480d17f93c6
 ADR-0020-NATIVE-FILE-REMOVAL.md sha256:f2adff18500d00be
 ADR-0021-TAGGED-BLOCK-READS.md sha256:a8439d7fe0ec6011
+ADR-0022-TERMINAL-PROCESS-ACKNOWLEDGEMENT.md sha256:30d6634dd7398aaf

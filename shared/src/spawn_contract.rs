@@ -141,6 +141,12 @@ pub const SPAWN_OP_RUN_TMP: u64 = 0x7D;
 pub const SPAWN_OP_RUN_TMPV: u64 = 0x7E;
 pub const SPAWN_REQUEST_OPS_V4: [u64; 2] = [SPAWN_OP_RUN_TMP, SPAWN_OP_RUN_TMPV];
 
+/// U52 / ADR-0022: `[op, pid, state | exit_code<<32]`, reserved tail zero.
+/// A pm-designated v4 caller acknowledges a matching terminal spawned row.
+/// ACK(0) makes it eligible for reuse under table pressure; STATUS/LIST
+/// retain it until then. Live, seed and unacknowledged rows stay protected.
+pub const SPAWN_OP_ACK_TERMINAL: u64 = 0x7F;
+
 /// VB1 negotiation — max-of-intersection, the assist/console rule
 /// verbatim. `None` is the empty window: the door replies
 /// `unsupported-version`, never a silent fallback.

@@ -25,6 +25,8 @@ what it is and who it's for.
   exclusive RAM-file writer, named handles and native genfile program.
 - [tracku/U48_NATIVE_FILE_REMOVAL.md](tracku/U48_NATIVE_FILE_REMOVAL.md) -
   canonical RAM-file removal, storage reuse and native rm program.
+- [tracku/U52_CONTINUOUS_PROGRAM_LAUNCH.md](tracku/U52_CONTINUOUS_PROGRAM_LAUNCH.md) -
+  keep launching programs in one boot while preserving live tasks and collected results.
 - [tracku/U51_NATIVE_BLOCK_BOOT.md](tracku/U51_NATIVE_BLOCK_BOOT.md) -
   native block boot, binary-safe sector reads and disk-to-RAM program installation.
 - [tracku/U50_SCHEDULER_TIMER_PROGRESS.md](tracku/U50_SCHEDULER_TIMER_PROGRESS.md) -

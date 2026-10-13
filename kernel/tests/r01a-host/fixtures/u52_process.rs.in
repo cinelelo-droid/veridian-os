@@ -1,0 +1,316 @@
+#[cfg(test)]
+mod u52_table {
+    use super::*;
+    use veridian_shared::spawn_contract as sc;
+
+    fn terminal(t: &mut ProcTable, pid: u64, class: u64, code: u32) {
+        let row = t.rows[..t.len].iter_mut().find(|r| r.pid == pid).unwrap();
+        row.state = class;
+        row.exit_status = u64::from(code);
+    }
+    fn filled() -> ProcTable {
+        let mut t = ProcTable::new();
+        for i in 0..PROC_TABLE_MAX {
+            assert_ne!(t.record("bye", i as u64, true), 0);
+        }
+        t
+    }
+    #[test]
+    fn live_rows_never_grant_reuse_even_with_an_invalid_credit_flag() {
+        let mut t = filled();
+        for row in &mut t.rows {
+            row.terminal_acknowledged = true;
+        }
+        assert_eq!(t.record("more", 100, true), 0);
+        assert_eq!(t.len(), PROC_TABLE_MAX);
+    }
+    #[test]
+    fn unacknowledged_terminal_results_remain_protected_at_capacity() {
+        let mut t = filled();
+        for row in &mut t.rows {
+            row.state = sc::SPAWN_STATE_EXITED;
+        }
+        assert_eq!(t.record("more", 100, true), 0);
+        assert_eq!(t.len(), PROC_TABLE_MAX);
+    }
+    #[test]
+    fn seed_rows_never_become_reusable_even_if_their_anchor_matches_a_program() {
+        let mut t = filled();
+        for row in &mut t.rows {
+            row.spawned = false;
+            row.state = sc::SPAWN_STATE_EXITED;
+            row.terminal_acknowledged = true;
+        }
+        assert_eq!(
+            t.acknowledge_terminal(1, sc::SPAWN_STATE_EXITED),
+            Err(sc::SPAWN_ERR_NOT_SPAWNED)
+        );
+        assert_eq!(t.record("more", 100, true), 0);
+    }
+    #[test]
+    fn exact_ack_is_idempotent_for_each_terminal_class_and_code() {
+        for class in [
+            sc::SPAWN_STATE_EXITED,
+            sc::SPAWN_STATE_KILLED,
+            sc::SPAWN_STATE_FAULTED,
+        ] {
+            for code in [0, 7, u32::MAX] {
+                let mut t = ProcTable::new();
+                let pid = t.record("bye", 1, true);
+                terminal(&mut t, pid, class, code);
+                let packed = class | (u64::from(code) << 32);
+                assert_eq!(t.acknowledge_terminal(pid, packed), Ok(()));
+                assert_eq!(t.acknowledge_terminal(pid, packed), Ok(()));
+                assert_eq!(t.find(pid).unwrap().exit_status, u64::from(code));
+                assert_eq!(t.len(), 1);
+            }
+        }
+    }
+    #[test]
+    fn wrong_pid_state_code_and_live_ack_cannot_grant_credit() {
+        let mut t = ProcTable::new();
+        let pid = t.record("bye", 1, true);
+        assert_eq!(
+            t.acknowledge_terminal(pid, sc::SPAWN_STATE_LIVE),
+            Err(sc::SPAWN_ERR_BUSY)
+        );
+        assert_eq!(
+            t.acknowledge_terminal(999, sc::SPAWN_STATE_EXITED),
+            Err(sc::SPAWN_ERR_NO_SUCH_PID)
+        );
+        terminal(&mut t, pid, sc::SPAWN_STATE_EXITED, 7);
+        for packed in [
+            sc::SPAWN_STATE_EXITED,
+            sc::SPAWN_STATE_KILLED | (7 << 32),
+            99 | (7 << 32),
+        ] {
+            assert_eq!(
+                t.acknowledge_terminal(pid, packed),
+                Err(sc::SPAWN_ERR_MALFORMED)
+            );
+            assert!(!t.find(pid).unwrap().terminal_acknowledged);
+        }
+    }
+    #[test]
+    fn recent_acknowledged_status_survives_until_space_is_needed() {
+        let mut t = ProcTable::new();
+        let first = t.record("bye", 1, true);
+        terminal(&mut t, first, sc::SPAWN_STATE_EXITED, 7);
+        t.acknowledge_terminal(first, sc::SPAWN_STATE_EXITED | (7 << 32))
+            .unwrap();
+        for i in 1..PROC_TABLE_MAX {
+            assert_ne!(t.record("later", i as u64, true), 0);
+            assert!(t.find(first).is_some());
+        }
+        let next = t.record("new", 100, true);
+        assert!(next > PROC_TABLE_MAX as u64);
+        assert!(t.find(first).is_none());
+        assert_eq!(t.len(), PROC_TABLE_MAX);
+    }
+    #[test]
+    fn oldest_eligible_history_retires_without_reordering_or_dropping_other_rows() {
+        let mut t = filled();
+        for pid in [3, 5] {
+            terminal(&mut t, pid, sc::SPAWN_STATE_EXITED, 7);
+            t.acknowledge_terminal(pid, sc::SPAWN_STATE_EXITED | (7 << 32))
+                .unwrap();
+        }
+        terminal(&mut t, 1, sc::SPAWN_STATE_EXITED, 7); // older, but unacknowledged
+        let new = t.record("new", 99, true);
+        assert_ne!(new, 0);
+        assert!(t.find(1).is_some());
+        assert!(t.find(2).is_some());
+        assert!(t.find(3).is_none());
+        assert!(t.find(5).is_some());
+        for pair in t.rows[..t.len].windows(2) {
+            assert!(pair[0].pid < pair[1].pid);
+        }
+    }
+    #[test]
+    fn replacement_is_fresh_and_does_not_inherit_code_name_or_credit() {
+        let mut t = filled();
+        terminal(&mut t, 1, sc::SPAWN_STATE_FAULTED, u32::MAX);
+        t.acknowledge_terminal(1, sc::SPAWN_STATE_FAULTED | (u64::from(u32::MAX) << 32))
+            .unwrap();
+        let pid = t.record("a", 999, true);
+        let row = t.find(pid).unwrap();
+        assert_eq!(row.state, sc::SPAWN_STATE_LIVE);
+        assert_eq!(row.exit_status, 0);
+        assert_eq!(row.band_base, 999);
+        assert!(!row.terminal_acknowledged);
+        assert_eq!(row.name_str(), "a");
+        assert!(row.name[1..].iter().all(|&b| b == 0));
+    }
+    #[test]
+    fn failed_name_admission_preserves_reclaimable_history_and_next_pid() {
+        let mut t = filled();
+        terminal(&mut t, 1, sc::SPAWN_STATE_EXITED, 7);
+        t.acknowledge_terminal(1, sc::SPAWN_STATE_EXITED | (7 << 32))
+            .unwrap();
+        let before = t.next_pid;
+        for name in ["", ".elf", "w"] {
+            assert_eq!(t.record(name, 99, true), 0);
+            assert!(t.find(1).is_some());
+            assert_eq!(t.next_pid, before);
+        }
+    }
+    #[test]
+    fn two_thousand_records_reuse_the_same_fixed_table_with_monotonic_wire_safe_ids() {
+        let mut t = ProcTable::new();
+        let seed = t.record("pm", 1, false);
+        let mut previous = seed;
+        for i in 0..2000 {
+            let pid = t.record("bye", 10, true);
+            assert!(pid > previous);
+            assert!(pid != sc::SPAWN_OP_ERR && pid != sc::SPAWN_OP_DONE);
+            assert!(t.len() <= PROC_TABLE_MAX);
+            assert!(t.find(seed).is_some());
+            terminal(&mut t, pid, sc::SPAWN_STATE_EXITED, i % 10);
+            t.acknowledge_terminal(pid, sc::SPAWN_STATE_EXITED | (u64::from(i % 10) << 32))
+                .unwrap();
+            previous = pid;
+        }
+        assert_eq!(t.len(), PROC_TABLE_MAX);
+        assert!(previous > 2000);
+    }
+    #[test]
+    fn u32_pid_budget_exhaustion_never_wraps_or_discards_history() {
+        let mut t = ProcTable::new();
+        t.next_pid = u64::from(u32::MAX);
+        let pid = t.record("last", 1, true);
+        assert_eq!(pid, u64::from(u32::MAX));
+        terminal(&mut t, pid, sc::SPAWN_STATE_EXITED, 0);
+        t.acknowledge_terminal(pid, sc::SPAWN_STATE_EXITED).unwrap();
+        assert_eq!(t.record("overflow", 2, true), 0);
+        assert!(t.find(pid).is_some());
+        assert_eq!(t.len(), 1);
+    }
+    #[test]
+    fn row_wire_remains_six_words_and_the_ack_flag_is_private() {
+        let mut t = ProcTable::new();
+        let pid = t.record("bye", 1, true);
+        terminal(&mut t, pid, sc::SPAWN_STATE_EXITED, 7);
+        let before: Vec<_> = (0..6).map(|w| t.row_word(0, w)).collect();
+        t.acknowledge_terminal(pid, sc::SPAWN_STATE_EXITED | (7 << 32))
+            .unwrap();
+        assert_eq!((0..6).map(|w| t.row_word(0, w)).collect::<Vec<_>>(), before);
+        assert_eq!(before[0], pid);
+        assert_eq!(before[1], sc::SPAWN_STATE_EXITED | (7 << 32));
+    }
+}
+// DISPATCH_TESTS
+fn terminal_request(pid: u64) -> RecvOutput {
+    RecvOutput {
+        length: 8,
+        words: [
+            sc::SPAWN_OP_ACK_TERMINAL,
+            pid,
+            sc::SPAWN_STATE_EXITED | (7 << 32),
+            0,
+            0,
+            0,
+            0,
+            0,
+        ],
+    }
+}
+fn reset_terminal_row() -> u64 {
+    proc_table::reset_host_table();
+    let pid = proc_table::record("bye", 1, true);
+    proc_table::mark_exited(1, Some((syscall_abi::EXIT_CLASS_EXITED << 32) | 7));
+    pid
+}
+#[test]
+fn u52_real_ack_handler_admits_a_designated_v4_client_and_preserves_the_result() {
+    let pid = reset_terminal_row();
+    let pool = SpawnPool::new();
+    let out = terminal_request(pid);
+    assert_eq!(
+        op_ack_terminal(&out, &pool, 4, 44, Some("shell")),
+        sc::SPAWN_OP_ACK
+    );
+    assert!(proc_table::row(0).terminal_acknowledged);
+    assert_eq!(proc_table::row_word(0, 1), out.words[2]);
+}
+#[test]
+fn u52_real_ack_handler_refuses_unrecorded_and_non_designated_clients() {
+    for name in [None, Some("console"), Some("vfs"), Some("blk")] {
+        let pid = reset_terminal_row();
+        assert_eq!(
+            op_ack_terminal(&terminal_request(pid), &SpawnPool::new(), 4, 44, name),
+            sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_FORBIDDEN)
+        );
+        assert!(!proc_table::row(0).terminal_acknowledged);
+    }
+}
+#[test]
+fn u52_real_ack_handler_refuses_a_spawned_tid_even_with_a_designated_name() {
+    let pid = reset_terminal_row();
+    let mut pool = SpawnPool::new();
+    let index = pool.acquire().unwrap();
+    pool.record_tid(index, 44);
+    assert_eq!(
+        op_ack_terminal(&terminal_request(pid), &pool, 4, 44, Some("shell")),
+        sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_FORBIDDEN)
+    );
+    assert!(!proc_table::row(0).terminal_acknowledged);
+}
+#[test]
+fn u52_real_ack_handler_refuses_old_versions_before_mutation() {
+    for version in 1..4 {
+        let pid = reset_terminal_row();
+        assert_eq!(
+            op_ack_terminal(
+                &terminal_request(pid),
+                &SpawnPool::new(),
+                version,
+                44,
+                Some("shell")
+            ),
+            sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_UNSUPPORTED_VERSION)
+        );
+        assert!(!proc_table::row(0).terminal_acknowledged);
+    }
+}
+#[test]
+fn u52_real_ack_handler_short_or_dirty_tail_requests_do_not_grant_credit() {
+    for mode in 0..7 {
+        let pid = reset_terminal_row();
+        let mut out = terminal_request(pid);
+        if mode < 2 {
+            out.length = mode + 1;
+        } else {
+            out.words[mode + 1] = 1;
+        }
+        assert_eq!(
+            op_ack_terminal(&out, &SpawnPool::new(), 4, 44, Some("shell")),
+            sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_MALFORMED)
+        );
+        assert!(!proc_table::row(0).terminal_acknowledged);
+    }
+}
+#[test]
+fn u52_real_ack_handler_live_seed_wrong_code_and_unknown_pid_remain_protected() {
+    for mode in 0..4 {
+        proc_table::reset_host_table();
+        let pid = proc_table::record("target", 1, mode != 1);
+        if mode != 0 {
+            proc_table::mark_exited(1, Some((syscall_abi::EXIT_CLASS_EXITED << 32) | 7));
+        }
+        let mut out = terminal_request(if mode == 3 { 999 } else { pid });
+        if mode == 2 {
+            out.words[2] = sc::SPAWN_STATE_EXITED;
+        }
+        let code = [
+            sc::SPAWN_ERR_BUSY,
+            sc::SPAWN_ERR_NOT_SPAWNED,
+            sc::SPAWN_ERR_MALFORMED,
+            sc::SPAWN_ERR_NO_SUCH_PID,
+        ][mode];
+        assert_eq!(
+            op_ack_terminal(&out, &SpawnPool::new(), 4, 44, Some("shell")),
+            sc::spawn_reply(sc::SPAWN_OP_ERR, code)
+        );
+        assert!(!proc_table::row(0).terminal_acknowledged);
+    }
+}
