@@ -1,0 +1,27 @@
+{
+  "format": "VUI1; 8-byte header,95 x8-byte glyph descriptors, cropped u8 coverage",
+  "ascii": [
+    32,
+    126
+  ],
+  "Pillow": "12.3.0",
+  "FreeType": "2.14.3",
+  "fonts": {
+    "ui-sans": {
+      "input": "DejaVuSans.ttf",
+      "input_sha256": "57f73e11f51999432bf7ab22ce55b6f945d5eca1bf824404cfa9ec2e3718c84e",
+      "pixels": 13,
+      "cell_width": 0,
+      "bytes": 6315,
+      "sha256": "6925ae128feaf6f54ad453a77b7431a41e574259da5eba60b0ec50adfc1c7e7f"
+    },
+    "terminal-mono": {
+      "input": "DejaVuSansMono.ttf",
+      "input_sha256": "54bf827eb99404e8f430c330ad30f063334f637eba0109b6a18d4f566a8e9dd8",
+      "pixels": 12,
+      "cell_width": 8,
+      "bytes": 5591,
+      "sha256": "a20a5798d9c3e3e892c6c98292aae186895967f7048ad552dec457ad2554870e"
+    }
+  }
+}

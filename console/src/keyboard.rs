@@ -84,7 +84,7 @@ impl Keyboard {
                 _ => None,
             };
         }
-        if (0x3b..=0x3d).contains(&code) {
+        if (0x3b..=0x3e).contains(&code) {
             return Some(Key::Shortcut(code - 0x3a));
         }
         let shift = self.left_shift || self.right_shift;
@@ -140,6 +140,7 @@ pub fn shortcut(number: u8) -> &'static [u8] {
         1 => b"\x15help\n",
         2 => b"\x15run ls -l blk:\n",
         3 => b"\x15ps --brief\n",
+        4 => b"\x15\x0c", // Clear the partial line and redraw the terminal, without running a program.
         _ => b"",
     }
 }

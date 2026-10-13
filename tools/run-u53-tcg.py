@@ -81,7 +81,7 @@ PLAIN = {" ": "spc", "\n": "ret", "-": "minus", "=": "equal", ".": "dot",
 SHIFT = {":": "semicolon", "_": "minus", "+": "equal", "?": "slash"}
 
 
-def exercise(session, records):
+def exercise(session, records, capture_override=None):
     session.expect(b"[CONSOLE] graphics ready backend=bochs width=800 height=600", 0, 180)
     session.expect(b"[CONSOLE] keyboard ready backend=ps2 set=1 irq=1", 0, 180)
     session.expect(b"[VFS] serving", 0, 180)
@@ -92,6 +92,8 @@ def exercise(session, records):
     run = monitor.parent
 
     def capture(name, expected=()):
+        if capture_override is not None:
+            return capture_override(qmp, run, records, name, expected)
         path = run / (name + ".png")
         qmp.request("screendump", {"filename": str(path), "format": "png"})
         # Read the real PNG without changing it. Match native glyph pixels,
@@ -208,5 +210,13 @@ def exercise(session, records):
 
 if __name__ == "__main__":
     base.diagnose = u50.diagnose
-    base.main(build_image=build, drive=exercise, lane="U53", description=__doc__,
-              validate_image=validate, session_type=u50.Session)
+    if (ROOT / "console/assets/terminal-mono.bin").exists():
+        # Preserve the documented command when the current tree uses the
+        # refined typefaces/layout; the historical capture stays above.
+        current = importlib.import_module("run-u54-tcg")
+        base.main(build_image=current.build, drive=current.exercise, lane="U54",
+                  description=current.__doc__, validate_image=current.validate,
+                  session_type=u50.Session)
+    else:
+        base.main(build_image=build, drive=exercise, lane="U53", description=__doc__,
+                  validate_image=validate, session_type=u50.Session)

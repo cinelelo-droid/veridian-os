@@ -77,7 +77,9 @@ tools/run-userland-tcg.sh --run-root /tmp/veridian-graphical \
     --no-assistant --interactive --show-display
 ```
 
-F1 shows help, F2 lists files and F3 lists processes. Backspace, Ctrl-U
+F1 shows help, F2 lists files, F3 lists processes and F4 returns to the
+terminal. The [U54 desktop guide](tracku/U54_DESKTOP_DESIGN.md) shows the
+refined native interface and its keyboard dock. Backspace, Ctrl-U
 and Ctrl-L use the shell's existing editing. Serial remains available in
 the host terminal; Ctrl-] there ends the session. This initial graphics
 backend supports Bochs/QEMU800x600 and US/ASCII keyboard input. The

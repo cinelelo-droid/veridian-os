@@ -12,6 +12,7 @@ const FRAME_BYTES: usize = 1 << 21;
 static mut DESKTOP: Option<Desktop> = None;
 static mut ACTIVE: u8 = 0;
 static mut READY: bool = false;
+static mut COMPOSED_ROWS: usize = 0;
 
 pub fn claims_match(env: &Ddenv, info: &DisplayBootInfo) -> bool {
     if env.magic != DDENV_MAGIC
@@ -195,14 +196,52 @@ pub fn initialize(provider_tcb: u64) -> bool {
         return false;
     }
     let desktop = Desktop::new();
-    desktop.paint(&mut NativePixels);
-    desktop.readiness(&mut NativePixels, false);
+    // Keep device/service readiness ahead of the first expensive composition.
+    // User WRITE/READ begins after registration and the startup client's CLOSE.
     // SAFETY: this function and every later renderer access run on the provider.
     unsafe {
         DESKTOP = Some(desktop);
     }
     print("[CONSOLE] graphics ready backend=bochs width=800 height=600 stride=800 bpp=32\n");
     true
+}
+
+/// At most24 scanlines per door request: publish UART/keyboard first, then
+/// complete the scene without spending a whole client reply deadline in paint.
+pub fn compose_step() {
+    struct Strip {
+        top: usize,
+        bottom: usize,
+    }
+    impl Pixels for Strip {
+        fn pixel(&mut self, x: usize, y: usize, colour: u32) {
+            if y >= self.top && y < self.bottom {
+                NativePixels.pixel(x, y, colour);
+            }
+        }
+        fn bounds(&self) -> (usize, usize, usize, usize) {
+            (0, self.top, WIDTH, self.bottom)
+        }
+    }
+    // SAFETY: only the provider calls this, before dispatch, with no IPC in paint.
+    unsafe {
+        if COMPOSED_ROWS >= HEIGHT {
+            return;
+        }
+        if let Some(desktop) = (&mut *(&raw mut DESKTOP)).as_mut() {
+            let mut strip = Strip {
+                top: COMPOSED_ROWS,
+                bottom: (COMPOSED_ROWS + 24).min(HEIGHT),
+            };
+            desktop.paint(&mut strip);
+            desktop.toolbar(&mut strip, ACTIVE);
+            desktop.readiness(&mut strip, READY);
+            COMPOSED_ROWS = strip.bottom;
+            if COMPOSED_ROWS == HEIGHT {
+                print("[CONSOLE] desktop composed strips=25\n");
+            }
+        }
+    }
 }
 
 pub fn write(byte: u8) {

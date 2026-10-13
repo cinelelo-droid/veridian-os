@@ -1,53 +1,118 @@
-//! Bounded graphical terminal. A single console-provider thread owns this model.
-pub const WIDTH: usize = 800;
-pub const HEIGHT: usize = 600;
+//! Fixed native desktop: pastel wallpaper, rounded terminal and functional keyboard dock.
+use crate::canvas::{self, Paint, label, rect, rounded, shadow, stroke};
+pub use crate::canvas::{HEIGHT, Pixels, WIDTH};
+use crate::fonts::{MONO, UI};
 pub const COLS: usize = 92;
 pub const ROWS: usize = 25;
 const LEFT: usize = 32;
-const TOP: usize = 132;
-const BACKGROUND: u32 = 0x091820;
-const WINDOW: u32 = 0x112832;
-const INK: u32 = 0xdcece8;
-const MUTED: u32 = 0x91aaa8;
-const ACCENT: u32 = 0x44ddb0;
-static FONT: &[u8] = include_bytes!("../../kernel/src/font8x16.raw");
-
-pub trait Pixels {
-    /// Caller positions are clipped by the canvas; sink validates its backing.
-    fn pixel(&mut self, x: usize, y: usize, colour: u32);
-}
-
-fn rect(pixels: &mut impl Pixels, x: usize, y: usize, width: usize, height: usize, colour: u32) {
-    for py in y..y.saturating_add(height).min(HEIGHT) {
-        for px in x..x.saturating_add(width).min(WIDTH) {
-            pixels.pixel(px, py, colour);
-        }
-    }
-}
+const TOP: usize = 100;
+const BACKGROUND: u32 = canvas::MENU;
+const WINDOW: u32 = canvas::WINDOW;
+const INK: u32 = canvas::INK;
+const MUTED: u32 = 0x797889;
+const ACCENT: u32 = canvas::ACCENT;
 
 fn text(pixels: &mut impl Pixels, x: usize, y: usize, bytes: &[u8], fg: u32, bg: u32) {
-    for (i, &byte) in bytes.iter().enumerate() {
-        let x = x + i * 8;
-        let byte = if (32..=126).contains(&byte) {
-            byte
-        } else {
-            b'?'
-        };
-        let offset = (byte - 32) as usize * 16;
-        for gy in 0..16 {
-            for gx in 0..8 {
-                if x + gx < WIDTH && y + gy < HEIGHT {
-                    pixels.pixel(
-                        x + gx,
-                        y + gy,
-                        if FONT[offset + gy] & (0x80 >> gx) != 0 {
-                            fg
-                        } else {
-                            bg
-                        },
-                    );
-                }
+    // A fixed cell is cleared first; cropped anti-aliased glyphs cannot leave
+    // stale ink behind during erasure, scrolling or cursor repaint.
+    rect(
+        pixels,
+        x,
+        y,
+        bytes.len().saturating_mul(8),
+        16,
+        Paint::Solid(bg),
+    );
+    label(pixels, x, y, bytes, MONO, fg, Paint::Solid(bg));
+}
+
+fn icon(pixels: &mut impl Pixels, x: usize, y: usize, app: u8, behind: Paint) {
+    let (top, bottom) = match app {
+        4 => (0x46516a, 0x222a3b),
+        2 => (0x62c3ff, 0x287bef),
+        3 => (0x434a62, 0x242c40),
+        _ => (0xa496fb, 0x7061e5),
+    };
+    let face = Paint::Gradient(top, bottom, y, 36);
+    rounded(pixels, x, y, 36, 36, 9, face, behind);
+    match app {
+        4 => {
+            stroke(pixels, (x + 9, y + 12), (x + 15, y + 18), 2, 0xffffff, face);
+            stroke(pixels, (x + 15, y + 18), (x + 9, y + 24), 2, 0xffffff, face);
+            stroke(
+                pixels,
+                (x + 19, y + 24),
+                (x + 26, y + 24),
+                2,
+                0xcad6ef,
+                face,
+            );
+        }
+        2 => {
+            rounded(pixels, x + 6, y + 9, 11, 7, 2, Paint::Solid(0xdff4ff), face);
+            rounded(
+                pixels,
+                x + 6,
+                y + 13,
+                24,
+                15,
+                3,
+                Paint::Gradient(0xffffff, 0xcfeaff, y + 13, 15),
+                face,
+            );
+            rect(pixels, x + 10, y + 18, 16, 1, Paint::Solid(0x9fcbf7));
+        }
+        3 => {
+            for offset in [11, 18, 25] {
+                rect(pixels, x + 6, y + offset, 24, 1, Paint::Solid(0x4c566e));
+                rect(pixels, x + offset, y + 6, 1, 24, Paint::Solid(0x4c566e));
             }
+            for (a, b) in [
+                ((6, 23), (11, 23)),
+                ((11, 23), (15, 15)),
+                ((15, 15), (19, 26)),
+                ((19, 26), (24, 10)),
+                ((24, 10), (29, 16)),
+            ] {
+                stroke(
+                    pixels,
+                    (x + a.0, y + a.1),
+                    (x + b.0, y + b.1),
+                    2,
+                    0x7de7c2,
+                    face,
+                );
+            }
+        }
+        _ => {
+            // The question mark is an icon path, independent of UI font size.
+            for (a, b) in [
+                ((13, 12), (15, 9)),
+                ((15, 9), (21, 9)),
+                ((21, 9), (24, 12)),
+                ((24, 12), (24, 16)),
+                ((24, 16), (18, 21)),
+                ((18, 21), (18, 23)),
+            ] {
+                stroke(
+                    pixels,
+                    (x + a.0, y + a.1),
+                    (x + b.0, y + b.1),
+                    2,
+                    0xffffff,
+                    face,
+                );
+            }
+            rounded(
+                pixels,
+                x + 17,
+                y + 27,
+                3,
+                3,
+                1,
+                Paint::Solid(0xffffff),
+                face,
+            );
         }
     }
 }
@@ -76,84 +141,167 @@ impl Desktop {
     }
 
     pub fn paint(&self, pixels: &mut impl Pixels) {
-        rect(pixels, 0, 0, WIDTH, HEIGHT, BACKGROUND);
-        rect(pixels, 20, 24, 32, 32, ACCENT);
-        text(pixels, 28, 32, b"V", BACKGROUND, ACCENT);
-        text(pixels, 68, 24, b"VeridianOS", INK, BACKGROUND);
-        text(
+        rect(pixels, 0, 0, WIDTH, HEIGHT, Paint::Wallpaper);
+        rect(pixels, 0, 0, WIDTH, 28, Paint::Solid(BACKGROUND));
+        rect(pixels, 0, 27, WIDTH, 1, Paint::Solid(0xe4e1ed));
+        stroke(
             pixels,
-            68,
-            44,
-            b"O teu sistema. Os teus programas.",
-            MUTED,
-            BACKGROUND,
+            (17, 10),
+            (22, 19),
+            2,
+            ACCENT,
+            Paint::Solid(BACKGROUND),
         );
-        self.toolbar(pixels, 0);
-        text(pixels, 664, 565, b"Teclado US", MUTED, BACKGROUND);
-        rect(pixels, 20, 96, 760, 452, WINDOW);
-        rect(pixels, 20, 96, 760, 28, 0x1c3b44);
-        rect(pixels, 34, 107, 7, 7, ACCENT);
-        text(pixels, 52, 102, b"Terminal", INK, 0x1c3b44);
-        text(pixels, 596, 102, b"Pronto para trabalhar", MUTED, 0x1c3b44);
+        stroke(
+            pixels,
+            (22, 19),
+            (27, 10),
+            2,
+            ACCENT,
+            Paint::Solid(BACKGROUND),
+        );
+        label(
+            pixels,
+            39,
+            4,
+            b"VeridianOS",
+            UI,
+            INK,
+            Paint::Solid(BACKGROUND),
+        );
+        label(
+            pixels,
+            693,
+            4,
+            b"Teclado US",
+            UI,
+            MUTED,
+            Paint::Solid(BACKGROUND),
+        );
+        shadow(pixels, 24, 58, 752, 450, 14);
+        canvas::rounded_border(
+            pixels,
+            24,
+            58,
+            752,
+            450,
+            14,
+            Paint::Solid(0xd7d4e2),
+            Paint::Wallpaper,
+            Some((38, 72, 724, 422)),
+        );
+        rounded(
+            pixels,
+            25,
+            59,
+            750,
+            448,
+            13,
+            Paint::Title,
+            Paint::Solid(0xd7d4e2),
+        );
+        rect(pixels, 25, 95, 750, 1, Paint::Solid(0xe5e3ec));
+        for (x, colour) in [(40, 0xfa6b64), (59, 0xf5c14f), (78, 0x60c68c)] {
+            rounded(pixels, x, 73, 11, 11, 5, Paint::Solid(colour), Paint::Title);
+        }
         self.repaint(pixels);
-        text(
+        let hint = b"Ctrl+L limpa. Ctrl+U apaga a linha.";
+        label(
             pixels,
-            24,
-            565,
-            b"F1 Ajuda   F2 Ficheiros   F3 Processos",
-            MUTED,
-            BACKGROUND,
+            (WIDTH - UI.measure(hint)) / 2,
+            510,
+            hint,
+            UI,
+            0x77758e,
+            Paint::Wallpaper,
         );
-        text(
-            pixels,
-            24,
-            583,
-            b"Escreve comandos aqui. Ctrl+L limpa. Ctrl+U apaga a linha.",
-            MUTED,
-            BACKGROUND,
-        );
+        shadow(pixels, 212, 530, 376, 62, 18);
+        self.toolbar(pixels, 0);
+        self.readiness(pixels, true);
     }
 
     pub fn toolbar(&self, pixels: &mut impl Pixels, active: u8) {
-        for (index, label) in [b"F1  Ajuda" as &[u8], b"F2  Ficheiros", b"F3  Processos"]
-            .iter()
-            .enumerate()
+        let title = match active {
+            1 => b"Ajuda" as &[u8],
+            2 => b"Ficheiros",
+            3 => b"Processos",
+            _ => b"Terminal",
+        };
+        rect(pixels, 122, 0, 124, 27, Paint::Solid(BACKGROUND));
+        label(pixels, 137, 4, title, UI, INK, Paint::Solid(BACKGROUND));
+        rect(pixels, 296, 65, 208, 24, Paint::Title);
+        label(
+            pixels,
+            (WIDTH - UI.measure(title)) / 2,
+            69,
+            title,
+            UI,
+            0x666574,
+            Paint::Title,
+        );
+        rounded(pixels, 212, 530, 376, 62, 18, Paint::Dock, Paint::Wallpaper);
+        for (index, (app, name)) in [
+            (4, b"F4 Terminal" as &[u8]),
+            (2, b"F2 Ficheiros"),
+            (3, b"F3 Processos"),
+            (1, b"F1 Ajuda"),
+        ]
+        .iter()
+        .enumerate()
         {
-            let x = 20 + index * 176;
-            let colour = if active == index as u8 + 1 {
-                0x21584f
+            let x = 250 + index * 88;
+            let selected = active == *app || (active == 0 && *app == 4);
+            let behind = if selected {
+                rounded(
+                    pixels,
+                    x - 4,
+                    531,
+                    44,
+                    44,
+                    12,
+                    Paint::Selection,
+                    Paint::Dock,
+                );
+                Paint::Selection
             } else {
-                0x142f38
+                Paint::Dock
             };
-            rect(pixels, x, 70, 164, 22, colour);
-            text(
+            icon(pixels, x, 535, *app, behind);
+            if selected {
+                rounded(pixels, x + 16, 572, 4, 3, 1, Paint::Solid(ACCENT), behind);
+            }
+            label(
                 pixels,
-                x + 10,
-                73,
-                label,
-                if active == index as u8 + 1 {
-                    ACCENT
-                } else {
-                    INK
-                },
-                colour,
+                x + 18 - UI.measure(name) / 2,
+                575,
+                name,
+                UI,
+                if selected { 0x454359 } else { 0x787687 },
+                Paint::Dock,
             );
         }
     }
 
     pub fn readiness(&self, pixels: &mut impl Pixels, ready: bool) {
-        rect(pixels, 596, 102, 164, 16, 0x1c3b44);
-        text(
+        rect(pixels, 576, 0, 102, 27, Paint::Solid(BACKGROUND));
+        rounded(
             pixels,
-            596,
-            102,
-            if ready {
-                b"Pronto para trabalhar"
-            } else {
-                b"A iniciar..."
-            },
+            583,
+            11,
+            6,
+            6,
+            3,
+            Paint::Solid(if ready { 0x65af8a } else { 0xb7accd }),
+            Paint::Solid(BACKGROUND),
+        );
+        label(
+            pixels,
+            597,
+            4,
+            if ready { b"Pronto" } else { b"A iniciar" },
+            UI,
             MUTED,
-            0x1c3b44,
+            Paint::Solid(BACKGROUND),
         );
     }
 
@@ -184,7 +332,7 @@ impl Desktop {
             TOP + self.row * 16 + 14,
             8,
             2,
-            if visible { ACCENT } else { WINDOW },
+            Paint::Solid(if visible { ACCENT } else { WINDOW }),
         );
     }
 

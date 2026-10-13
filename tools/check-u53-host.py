@@ -18,11 +18,13 @@ INPUTS = ["shared/src/boot_info.rs", "shared/src/ddenv.rs", "shared/src/inventor
           "shared/src/slot_layout.rs", "shared/src/syscall_abi.rs", "shared/src/spawn_contract.rs", "init/src/runtime.rs",
           "init/src/console_graphics.rs", "init/src/loader/claim_span.rs", "console/src/graphics.rs",
           "console/src/desktop.rs", "console/src/keyboard.rs", "console/src/main.rs",
-          "kernel/src/font8x16.raw", "kernel/tests/r01a-host/fixtures/u53_graphics.rs.in",
+          "kernel/src/font8x16.raw", "console/src/canvas.rs", "console/src/fonts.rs",
+          "console/assets/ui-sans.bin", "console/assets/terminal-mono.bin",
+          "kernel/tests/r01a-host/fixtures/u53_graphics.rs.in",
           "tools/check-u53-host.py"]
 
 
-def main():
+def main(extra_fixture=None, extra_inputs=()):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", required=True)
     args = parser.parse_args()
@@ -34,7 +36,7 @@ def main():
     fixture = (ROOT / INPUTS[-2]).read_text()
     prefix, desktop_tests, tests = fixture.split("// SECTION_BOUNDARY\n")
     source += prefix
-    for name in ["keyboard", "graphics"]:
+    for name in ["fonts", "canvas", "keyboard", "graphics"]:
         source += f'#[path={json.dumps(str(ROOT / "console/src" / (name + ".rs")))}] mod {name};\n'
     desktop = (ROOT / "console/src/desktop.rs").read_text().replace("//!", "//")
     desktop = desktop.replace('include_bytes!("../../kernel/src/font8x16.raw")',
@@ -55,10 +57,12 @@ def main():
     source += "pub fn reset() {RX_HEAD.store(0,Ordering::Relaxed);RX_TAIL.store(0,Ordering::Relaxed);unsafe{RX_BUF=[0;RX_CAP]}}\n"
     source += "pub fn packet(bytes:&[u8])->bool {rx_push_batch(bytes)} pub fn pop()->Option<u8>{rx_pop()}\n}\n"
     source += tests
+    if extra_fixture is not None:
+        source += (ROOT / extra_fixture).read_text()
     driver = out / "graphics.rs"
     driver.write_text(source)
     (out / "source-sha256.json").write_text(json.dumps({p: hashlib.sha256((ROOT / p).read_bytes()).hexdigest()
-                                                       for p in INPUTS}, indent=2) + "\n")
+                                                       for p in INPUTS + list(extra_inputs)}, indent=2) + "\n")
     subprocess.run(["rustc", "--edition=2024", "--test", str(driver), "-o", str(out / "graphics-tests")], check=True)
     subprocess.run([str(out / "graphics-tests"), "--test-threads=1"], check=True)
 

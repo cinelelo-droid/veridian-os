@@ -39,6 +39,8 @@ use userland_rt::{
 use veridian_shared::console_contract as cc;
 use veridian_shared::boot_info::*;
 mod desktop;
+mod canvas;
+mod fonts;
 mod graphics;
 mod keyboard;
 use veridian_shared::slot_layout::{
@@ -457,6 +459,7 @@ extern "C" fn provider_server() -> ! {
         let mut w = [0u64; 8];
         w.copy_from_slice(&out[4..12]);
         w[0] = w0;
+        graphics::compose_step();
         let reply = dispatch(out[0], &w, &mut out, &mut session_open, &mut session_tid);
         w0 = reply_one(door, reply, &mut out);
     }

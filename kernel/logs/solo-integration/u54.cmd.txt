@@ -1,0 +1,92 @@
+TIMESTAMP: 2026-10-13T15:42:34.864963+00:00
+RUNNER: Codex, second architect; native visual implementation.
+BASE: U53 bc7d20685e805fa1f09442f714f86a40163617e4;
+  latest integration c1c46da607a1bdfb5a3d015860be15412c201089.
+BRANCH: feat/u54-desktop-design
+COMMITS: C1 implementation; C2 evidence contains the completed record. No PR/merge.
+SCOPE: Native macOS-inspired pastel/rounded desktop, antialiased fonts,
+  soft shadows, compact menu bar and four keyboard dock icons. Real native
+  services retained; F4 returns to terminal. Incremental initial composition
+  keeps startup and400ms reply deadlines within the existing resources.
+
+GATES:
+  H1: python3 -B tools/check-u54-host.py --output-dir /workspace/scratch/u54-host-final:
+    exit0,39/0. Actual metadata/provisioning/mode/renderer/keyboard/ring bodies:
+    33 carried cases plus six mask-extent/parser/alpha/clipping/F4/strip cases.
+    H syscall/register/page/sink inputs; no native IO/IRQ/cap claim from H.
+    The actual full paint equals25 separately clipped paints byte-for-byte;
+    every strip rejects stores outside its viewport. F4 reserves its full
+    two-byte packet or refuses atomically; no newline/RUN/CLOSE command.
+  H2: actual carried process71/0 and launch113/0. Inputs/hooks explicitly H;
+    final receipts match current source. Carried observer outcomes7/0 and
+    pacing6/0 retain actual output/exit and input-exclusion discipline.
+  H3: neutral/tmp selected regression families:635/0,43 exact inherited
+    exclusions; four U54 integration witnesses. No new failure excluded.
+    SAME final compiled binary reproduces all43 failures at current/pre-U54
+    source roots with stable binary SHA and no missing anchors. Source
+    comparison only, not an independently compiled baseline/full-suite claim.
+    Exact argv/env in ../u54/host/regression-command.json. Cgroup oom_kill
+    remains1 from the inherited earlier lane; no increase in this lane.
+    Required Cargo checks complete before removing only reproducible debug
+    cache, with hashed cleanup receipt; release/native/parked work preserved.
+  C1: required default native-kernel cargo check: exit0.
+  C2: required featured kernel/shared/init/libveridian/vmm_smoke/VFS/
+    assistant/userland_rt/console/shell/tmpfs cargo check: exit0. Features
+    r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm,
+    hypervisor-vmx; exact commands in ../u54/build-results.json.
+  C3: actual native image/staging/manifest guards: console20/24 (U53:14/24),
+    unchanged shell99/100,PM34/128,tmpfs38/59,VFS22/43. Same17-program pack,
+    27-member roster,25 staged ELFs, assistant absent; no larger resource bounds.
+  D1: changed Rust files/H fixture formatted; Python AST, font regeneration,
+    manifest and git diff --check PASS. Two atlases11906 bytes total; original
+    DejaVu SHA/size and Pillow12.3.0/FreeType2.14.3 recorded. Committed assets
+    reproduce byte-for-byte with recorded inputs; font permission retained.
+    Normal guest builds need no font rasterizer, heap or floating point.
+  D2: source receipts match112 native,25 visual-H,17 process-H,49 launch-H
+    inputs. Protected source delta zero; kernel census251/176388/848/174
+    unchanged (Rust files/LF bytes/legacy lexical unsafe patterns/asm!).
+    All six parked-copy SHA checks pass; retention task remains parked.
+  A1: frozen declarations/manifest/normative files unchanged; full ABI guard
+    re-derived after C1 and before publication, retained with the evidence.
+
+NATIVE:
+  QEMU10.0.13,TCG/max/smp1/q35,icount3/sleep=on,network absent; existing
+  Bochs800x600x32/2MiB cap-backed aperture and92x25 terminal. Final PASS:
+  ten commands,four actual child processes,six unmodified VGA PNGs.
+  Real PS2 events exercise mixed-case typing/backspace/partial-line cancel,
+  F1 help,F2 ls/F3 ps,CrtlL and Shift+semicolon for native stat/cat. Native
+  ls/stat/cat exit0,bye exits7. F4 executes CtrlU/CtrlL, preserves the
+  console epoch and starts no child; subsequent serial echo remains usable.
+  Exact terminal glyph coverage and proportional VeridianOS menu glyphs
+  are read from actual native PNG pixels. No edited/generated mock screenshots.
+  Raw UART is retained as exact base64 plus separately normalized text;
+  source/image/capture hashes attest final production inputs.
+  Device/keyboard setup and service publication precede initial composition.
+  Provider paints at most24 scanlines before each door request;25 clipped
+  strips complete600 lines and retain live cells/action/readiness. All
+  references end before IPC, and rendering remains with the sole provider.
+
+EARLIER TRIALS / BOUNDS:
+  Initial full-paint boot and covered-interior optimization still delayed
+  console publication beyond shell lookup; both BOUND with console-absent.
+  Moving the full paint to the first user WRITE published keyboard/service,
+  but exceeded the existing400ms reply deadline; BOUND retained, not PASS.
+  Final bounded strips restore actual prompt/service/input/composition and
+  all scenario outcomes. No deadline/retry/pool/claim limit was enlarged.
+  US/ASCII keyboard, fixed window, decorative frame markers, keyboard dock;
+  no mouse, movable multi-window desktop, Unicode, alternate GPU or hardware/
+  KVM/SMP/inference claim. Local --interactive --show-display reuses the
+  existing runner; evidence is automated headless native TCG. Four concurrent
+  bands,20 PM rows,eight shell jobs and finite bootstrap allocation remain;
+  block storage read-only, no persistence/unlimited-launch claim.
+
+DELIVERABLES:
+  docs/tracku/U54_DESKTOP_DESIGN.md and quickstart/index link; native canvas,
+  immutable licensed font masks/generator, redesigned desktop and F4,
+  bounded provider composition; H fixture, actual VGA observer, four
+  integration witnesses and kernel/logs/u54/ receipts/captures/raw UART.
+never_touched:
+  All kernel/src, init, shared/frozen declarations, PM, shell, libveridian,
+  provider/driver/app code, global bounds, roster, old evidence/audit reports,
+  normative docs/manifest and parked table-direct-map-retention. Only active
+  console source count re-aimed in the central harness; prior claims kept.
