@@ -943,6 +943,8 @@ D3_VFS_METADATA_MAX: usize = 16
 D3_VFS_OPEN_NAMED: u64 = 0x54
 D3_VFS_CREATE_NEW_NAMED: u64 = 0x55
 D3_VFS_DELETE_NAMED: u64 = 0x56
+D3_OP_LOAD_RANGE_TAGGED: u64 = 0x57
+D3_OP_NEXT_RANGE_TAGGED: u64 = 0x58
 D3_VFS_MAX_SESSIONS: usize = 4
 D3_VFS_MAX_FDS: usize = 8
 D3_VFS_SESS_STAGE: usize = 512
@@ -1788,6 +1790,7 @@ U45 native program output | feat/u45-native-program-io | Additive contract amend
 U46 native metadata snapshots | feat/u46-native-directory-api | Additive contract amendment: shared/src/d3_contract.rs constants D3_VFS_LS_TAGGED, D3_VFS_STAT_TAGGED, D3_VFS_METADATA_BYTES, D3_VFS_METADATA_MAX; function d3_tagged_name_ok. docs/ring0/decisions/ADR-0018-NATIVE-METADATA-SNAPSHOTS.md records canonical tagged names, complete request-local rows, EXEC metadata and bounded SDK cleanup. No old wire/function/struct/syscall/feature drift; existing version, raw metadata and name resolution preserved.
 U47 native file creation | feat/u47-native-file-creation | Additive contract amendment: shared/src/d3_contract.rs constants D3_VFS_OPEN_NAMED and D3_VFS_CREATE_NEW_NAMED. docs/ring0/decisions/ADR-0019-NATIVE-FILE-CREATION.md records canonical tagged named handles, absent-name creation, unchanged block write refusal and bounded producer/cleanup provenance. No old wire/function/struct/syscall/feature drift; legacy resolver restrictions and overwrite/reply semantics preserved.
 U48 native file removal | feat/u48-native-file-removal | Additive contract amendment: shared/src/d3_contract.rs constant D3_VFS_DELETE_NAMED. docs/ring0/decisions/ADR-0020-NATIVE-FILE-REMOVAL.md records canonical named removal, existing EXEC-lease/scrub/generation rules, unchanged block write refusal and bounded mutation/cleanup provenance. No old wire/function/struct/syscall/feature drift; legacy DELETE resolver and reply preserved.
+U51 tagged block reads | feat/u51-native-block-boot | Additive contract amendment: shared/src/d3_contract.rs constants D3_OP_LOAD_RANGE_TAGGED and D3_OP_NEXT_RANGE_TAGGED. docs/ring0/decisions/ADR-0021-TAGGED-BLOCK-READS.md records binary-safe four-byte sector pulls on the registered block endpoint, existing sender/HELLO gates and local claim placement. | No old wire/function/struct/syscall/feature drift; legacy raw pull restrictions and block filesystem write refusal preserved.
 
 [decisions docs/ring0/decisions]
 A-23-1-CNODE-REVOKE-DEEP-CDT.md sha256:c45bf9603c277d0e
@@ -1839,3 +1842,4 @@ ADR-0017-NATIVE-PROGRAM-OUTPUT.md sha256:5b625593a6abb32e
 ADR-0018-NATIVE-METADATA-SNAPSHOTS.md sha256:b7879dcc349b4ced
 ADR-0019-NATIVE-FILE-CREATION.md sha256:94a1c480d17f93c6
 ADR-0020-NATIVE-FILE-REMOVAL.md sha256:f2adff18500d00be
+ADR-0021-TAGGED-BLOCK-READS.md sha256:a8439d7fe0ec6011

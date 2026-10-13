@@ -1,0 +1,139 @@
+TIMESTAMP: 2026-10-13T10:22:07.986651+00:00
+RUNNER: Codex, second architect; native implementation lane.
+BASE: U50 58bab5554b10a0112a25570f448c795043422b20;
+  latest integration c1c46da607a1bdfb5a3d015860be15412c201089.
+BRANCH: feat/u51-native-block-boot
+COMMITS: C1 implementation commit; C2 curated evidence follows. No PR/merge.
+SCOPE: Explicit 00:03.0 block attachment; IRQ-aware local claim placement;
+  additive tagged block reads; bounded tmpfs commit confirmation.
+  Native disk-to-RAM binary transfer, explicit EXEC install and execution.
+
+GATES:
+  H1: . "$HOME/.cargo/env"; python3 -B tools/check-u51-host.py
+    --output-dir /workspace/scratch/u51-host: exit0,34/0.
+    Actual registered block-door match/ordering, BlockReadCursor, TaggedPull,
+    VFS consumer, InventoryPage::resolve, claim-span checks and shell launch
+    controller. Device IO, IPC delivery, finite receive scripts and scheduler
+    latency are H hooks. Parsed actual loader request/span/sync fields.
+    All byte/control patterns across1..4 sectors; short/empty caller buffer
+    drains full range+EOF; lost advancing pulls restart the whole range;
+    wrong length/early EOF/extra data/nonzero EOF refuse; invalid extents
+    issue no IO/IPC; device failure and new load do not leak old bytes.
+    Actual dispatcher enforces HELLO/opener/recorded-probe gates, argument
+    extent, close/mixed-mode/ERR lapse and unchanged legacy raw replies.
+    Old64..72/64..71 geometry reproduces span refusal and simple widening
+    reproduces ReservedSlot(71). Current63..71 accepts IRQ-present/absent;
+    wrong BDF/class/truncated/overflowing inventory remains fail-closed.
+    Eight launch-policy tests keep ordinary400ms calls and5s staging,
+    permit only final tmpfs35s confirmation, clip original timed deadline,
+    and retain not-started/possible/no-retry after expiry/lost reply/overflow.
+  H2: python3 -B tools/check-u49-host.py
+    --output-dir /workspace/scratch/u51-carried-launch: exit0,113/0.
+    Actual pm ARG staging, private ELF/lease/snapshot/preflight and shell
+    command bodies. H loader/IPC hooks do not create native threads.
+    Its old per-call witness now admits the longer budget ONLY on actual
+    tmpfs commit, deriving last-ARG status from the real pm ArgStage.
+  H3: neutral cwd/tmp; exact argv/env in ../u51/host/regression-command.json:
+    cargo test --manifest-path .../kernel/tests/r01a-host/Cargo.toml --lib --
+    selected native/provider/ABI/IRQ/scheduler/topology/device-claim families,
+    --test-threads=1 and38 exact inherited exclusions: exit0,550/0;
+    seven U51 wiring pins included. Initial546/6; SAME initial binary on
+    pre-U51 root reproduces3 pre-existing table/span witnesses, while the
+    other3 pass there and were retargeted to the additive tagged controller
+    and unchanged legacy raw SDK classifier. Prior35 exclusions plus3 old
+    table/span failures, never a newly failing production case excluded.
+    SAME final binary on current/pre-U51 roots: all38 excluded cases fail
+    at both; no missing anchors and SHA stable before/after. This is source
+    comparison, not an independently compiled baseline crate or a full-suite
+    green claim. The first final compile was SIGKILLed with cgroup oom_kill=1
+    during parallel featured Cargo check; retained separately, no executed
+    tests claimed from it. Isolated recompilation passed. Only reproducible
+    scratch binary copies/host Cargo debug cache were removed with receipts;
+    sources, native images, committed prior evidence and parked work retained.
+  H4: python3 -B tools/test_u51_tcg.py:7/0; carried test_u50_tcg.py:6/0.
+    Raw output+exit required together; deferred completion checks the exact
+    live PID through explicit wait60s; wrong PID/code/CRC/provenance cannot
+    pass. Known diagnostics may split literal output; separate actual
+    diagnostic fields are required where shell spawn/status text interleaves
+    OUTPUT calls. Input tokens remain excluded by the unchanged U50 pacer.
+  C1: mandatory default native-kernel cargo check: exit0.
+  C2: mandatory featured kernel/shared/init/libveridian/vmm_smoke/vfs_server/
+    assistant/userland_rt/console/shell/tmpfs cargo check: exit0.
+    Features r02b-i1-logical-topology,pci-program,iommu-program-confirm,
+    hypervisor-svm,hypervisor-vmx. Exact commands in ../u51/build-results.json.
+    Changed init/VFS/storage-d1 driver native check also passes; warnings
+    pre-exist, no warning-free claim.
+  C3: both complete native images build and staging guards pass. Shell99/100,
+    console10/24,tmpfs38/59,VFS22/43,pm34/128; unchanged17-program pack
+    427008 bytes,106/192 frames, program reserve29. Manifest27 members,
+    25 staged ELFs, assistant absent. Native release inputs/hashes retained.
+  A1: gated --amend accepted exactly2 constant rows covered by2 markers;
+    ADR-0021 + section13 row, no old frozen surface drift. Full provenance
+    guard re-derived after C1 and before push; log in ../u51/abi-content.log.
+  D1: own Rust additions/excerpts formatted; Python AST, manifest27,
+    bash syntax and git diff --check pass. Source receipts match H50 inputs,
+    carried-launch49 inputs and93 inputs in each final image. Protected
+    delta zero; kernel census remains250files/176342LF/846unsafe/174asm.
+    Pre-existing non-UTF8 kernel test fixture is unchanged. Six parked
+    retention-copy SHA checks pass; that task remains parked.
+
+NATIVE TCG:
+  QEMU10.0.13,TCG/max/smp1/q35,icount shift3/sleep=on,network absent.
+  Boot/mount bound180s,per-byte echo30s,prompt120s; explicit completion wait
+  uses original native PID and60s scheduler duration. Two final PASS boots:
+  disk16 commands and install17 commands,33 total, not one sustained run.
+  Each checks actual PCI 00:03.0/1af4:1042 -> corroborated DDENV gen1
+  handle70/dma_auth69 -> one IRQ-driven driver read -> blk publication ->
+  mounted/registered/serving VFS. VFS blk-lookup refusal is absent.
+  Disk: native ls/stat/cat; native GNU-compatible cksum matches independent
+  GNU references binary2051bytes CRC3453661188 and runtime ELF18736bytes
+  CRC2484396160. Actual block->RAM and RAM->RAM copies preserve binary CRC;
+  native removals followed by not-found verify cleanup. Runtime checksum
+  exceeds foreground's256-poll bound, then explicit wait confirms the same
+  real child exits0. No success inferred from running or console text alone.
+  Install: install copies18736 bytes and explicitly grants EXEC; native stat
+  confirms exec=yes. Real installed bye PID9 receives argument7/env
+  U51=installed and exits7. Plain copy has exec=no and is refused. Native
+  rm/genfile on blk refuse read-only with not-removed/not-created,
+  acknowledged0 and cleanup complete; subsequent stat preserves hello.txt
+  and confirms blk:new absent. RAM program/copy removals and final prompt
+  recovery pass. Every native application's required exit code is checked.
+  Both disks have identical before/after hashes. The existing driver D2
+  startup evidence writes only its scratch sector: changed501 bytes at
+  2569..3071, all inside2560..3072. This is retained and does not constitute
+  a whole-disk immutability or new filesystem persistent-write claim.
+  Final sessions began at pre-C1 U50 dirty=true. Matching final production
+  source and staged-image receipts attest the implementation; only records
+  change after tests. Exact raw UART base64 and normalized logs retained.
+
+DIAGNOSIS / LIMITS:
+  The no-NIC runner previously auto-placed blk at00:02.0, while the fixed
+  claim required00:03.0. Explicit placement then exposed the8-slot IRQ
+  shape escaping64..71; rebasing to63 fits without moving frozen/control
+  slots or granting extra authority. After mount, the actual2051-byte test
+  reproduced the old sector raw-word sentinel collision: read-failed and
+  cksum exit1. New0x57/0x58 verbs frame each32bits; old raw wire is preserved.
+  PM's private tmpfs image reader has a30s budget. Only its committing
+  shell call now has35s confirmation after successful5s-bounded staging,
+  clipped to an original timeout; lost confirmation still reports possible
+  child with no automatic retry or guessed PID. Packaged calls keep400ms.
+  Earlier observer races/foreground-poll/fragmentation trials are retained;
+  none is relabeled PASS. The long combined trial hit the existing pm
+  PROC_TABLE_MAX=20 retained-row limit after13 program entries in this
+  boot composition. Terminal rows still accumulate; final proofs therefore
+  use two independent boots. This lane does not claim sustained process
+  table reuse, maximum64KiB ELF performance, KVM/HW/SMP or inference.
+  NEXT keeps named PULL_TIMEOUT_US=0:16 attempts and max514 calls/attempt
+  bound request count, not aggregate wall-clock completion. Optional
+  assistant remains absent; block filesystem remains read-only to users.
+
+DELIVERABLES:
+  docs/tracku/U51_NATIVE_BLOCK_BOOT.md; ADR-0021; additive manifest bake;
+  production block cursor/consumer and bounded tmpfs confirmation; native
+  runner/host fixtures/witnesses; kernel/logs/u51/validation.json and logs.
+never_touched:
+  All kernel/src (incl U50 timers/mm/TLB/scheduler); syscall/register/feature
+  surfaces; frozen slot layout; pm/init spawn mechanics beyond the one
+  block spec's local base; libveridian/runtime/apps/tmpfs/console/registry;
+  manifest roster; old audit reports and prior evidence; parked task.
+  Only normative mutation: appended named section13 row + new ADR-0021.

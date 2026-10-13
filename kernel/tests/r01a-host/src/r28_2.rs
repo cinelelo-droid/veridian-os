@@ -314,21 +314,29 @@ mod tests {
         ] {
             assert!(call.contains(token), "call_deadline missing {token}");
         }
-        // LOAD_RANGE answers CHUNK and arms the per-word NEXT pull;
-        // DONE terminates. A NEXT whose reply dropped is NEVER resent —
-        // the provider cursor advanced, so the whole range restarts.
+        // U51: actual tagged controller, same whole-range recovery rule.
         let rd = flat_between(&src, "fndomain_read_range(", "fndomain_write_range(");
+        for token in [
+            "block_read::read_range",
+            "PROVIDER_RETRIES",
+            "PULL_TIMEOUT_US",
+            "call_words_deadline",
+            "call_words",
+        ] {
+            assert!(rd.contains(token), "domain read adapter missing {token}");
+        }
+        let tagged = flat(&read_anchor("vfs_server/src/block_read.rs"));
         assert_in_order(
-            &rd,
+            &tagged,
             &[
-                "call_words(ep,&[D3_OP_LOAD_RANGE,lba,count",
-                "first!=D3_OP_CHUNK",
-                // G7: NEXT pulls run unarmed — rt's
-                // `call_words_deadline` with PULL_TIMEOUT_US (0);
-                // only the control legs arm.
-                "call_words_deadline(ep,&[D3_OP_NEXT",
-                "PULL_TIMEOUT_US",
-                "complete=false;break;",
+                "d3::D3_OP_LOAD_RANGE_TAGGED,lba,count",
+                "first!=d3::d3_vfs_val(d3::D3_OP_CHUNK,lenasu64)",
+                "whileoff<len",
+                "d3::D3_OP_NEXT_RANGE_TAGGED",
+                "word&0xffff_ffff!=d3::D3_OP_CHUNK",
+                "off+=4",
+                "ifoff==len",
+                "d3::d3_vfs_val(d3::D3_OP_DONE,0)",
             ],
         );
         let wr = flat_between(&src, "fndomain_write_range(", "///Adeadline-armedSYS_CALL");

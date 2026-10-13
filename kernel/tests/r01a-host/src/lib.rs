@@ -12710,6 +12710,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_u48", /* Re-aim (u48): native file removal API */
         "r_u49", /* Re-aim (u49): bounded program launch */
         "r_u50", /* Re-aim (u50): scheduler timer progress */
+        "r_u51", /* Re-aim (u51): native binary block reads */
         /* Re-aim (u40) */
         "r_u4", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_u5", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -13113,6 +13114,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| U48 |", /* Re-aim (u48): implementation END row */
         "| U49 |", /* Re-aim (u49): implementation END row */
         "| U50 |", /* Re-aim (u50): implementation END row */
+        "| U51 |", /* Re-aim (u51): implementation END row */
         "| U4 |",
         "| U5 |",
         "| U6 |",
@@ -14717,7 +14719,7 @@ pub fn expected_count(path: &str) -> usize {
         // Re-aim (audit-vfs-server): new census key — the
         // vfs_server/src module census pins the crate's only
         // source file at its audited LoC.
-        "vfs_server/src/main.rs" => 1378 /* Re-aim (u48): named delete refusal, measured count */ /* Re-aim (merge-w13-guest-oom union): 1_215 -> 1_223 */, // Re-aim (corr-vfs-reap): -26 — F-AVS-1 sweep retired + F-AVS-2/3 repairs /* Re-aim (corr-e2e-plt6): 1_223 -> 1_238 — F-E2E-PLT-6 reply_one torn-wake consume */
+        "vfs_server/src/main.rs" => 1334 /* Re-aim (u51): tagged block consumer moved to its production module; measured LF */ /* Re-aim (u48): named delete refusal, measured count */ /* Re-aim (merge-w13-guest-oom union): 1_215 -> 1_223 */, // Re-aim (corr-vfs-reap): -26 — F-AVS-1 sweep retired + F-AVS-2/3 repairs /* Re-aim (corr-e2e-plt6): 1_223 -> 1_238 — F-E2E-PLT-6 reply_one torn-wake consume */
         // Re-aim (user-elf-args): new census key — the argv/envp
         // consumer template's LoC (the lane's r_user_elf_args census).
         "user/echo/src/main.rs" => 149, /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */ // Re-aim (corr-user-elf-args-r1): argc=0 fails loud. (absorbed: 112)
@@ -32227,3 +32229,6 @@ pub mod r_u49;
 // U50 scheduler one-shot progress; END successor admitted above.
 /* Re-aim (u50): implementation lane END decl */
 pub mod r_u50;
+
+// U51 native block boot and tagged sector reads; END successor admitted above.
+pub mod r_u51;

@@ -264,7 +264,7 @@ mod tests {
             "class:DDENV_CLASS_GENERIC",
             "class_tag:0x30",
             "access:CLAIM_ACCESS_EXCLUSIVEasu8",
-            "base_slot:64",
+            "base_slot:63", // U51: optional IRQ fits below sync71/72
             // 27.5 (DQ-27-6): the revoke-under-service sync channel —
             // I2D@71/D2I@72 in the domain CNode (above the grown
             // claim window), init-side at the

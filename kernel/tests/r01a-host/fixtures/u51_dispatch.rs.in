@@ -1,0 +1,214 @@
+// Actual registered-door match/ordering, with only IO/device effects hooked.
+mod driver_dispatch {
+    use crate::provider;
+    use std::{cell::RefCell, collections::VecDeque};
+    use veridian_shared::{d3_contract as d3, g3_contract as g3};
+    #[derive(Clone, Copy)]
+    enum DriverError {
+        Io,
+    }
+    struct TestDriver {
+        reads: usize,
+        writes: usize,
+        fail: bool,
+    }
+    impl TestDriver {
+        fn read_sectors(
+            &mut self,
+            _lba: u64,
+            _count: u64,
+            buf: &mut [u8],
+        ) -> Result<(), DriverError> {
+            self.reads += 1;
+            if self.fail {
+                return Err(DriverError::Io);
+            }
+            buf.copy_from_slice(&crate::bytes(buf.len()));
+            Ok(())
+        }
+        fn write_sectors(&mut self, _lba: u64, _buf: &[u8]) -> Result<(), DriverError> {
+            self.writes += 1;
+            Ok(())
+        }
+    }
+    static mut PROVIDER_DRIVER: Option<TestDriver> = None;
+    static mut PROVIDER_STAGE: [u8; 2048] = [0; 2048];
+    static mut STREAM_LEN: usize = 0;
+    static mut STREAM_OFF: usize = 0;
+    static mut BLOCK_READ: provider::BlockReadCursor = provider::BlockReadCursor::new();
+    type Frame = (u64, Vec<u64>);
+    thread_local! {static QUEUE:RefCell<VecDeque<Frame>>=RefCell::new(VecDeque::new());static REPLIES:RefCell<Vec<u64>>=RefCell::new(Vec::new());}
+    fn print(_: &str) {}
+    fn print_u64(_: u64) {}
+    fn err_marker(_: u64, _: &str) {}
+    fn blk_probe_tid() -> u64 {
+        99
+    }
+    fn receive(out: &mut [u64; 16]) -> Option<u64> {
+        QUEUE
+            .with(|q| q.borrow_mut().pop_front())
+            .map(|(tid, words)| {
+                *out = [0; 16];
+                out[0] = tid;
+                out[2] = words.len() as u64;
+                out[4..4 + words.len()].copy_from_slice(&words);
+                words[0]
+            })
+    }
+    fn recv_msg(_: u64, out: &mut [u64; 16]) -> u64 {
+        receive(out).unwrap()
+    }
+    fn reply_recv_word(_: u64, reply: u64, out: &mut [u64; 16]) -> Option<u64> {
+        REPLIES.with(|r| r.borrow_mut().push(reply));
+        receive(out)
+    }
+    pub fn run(frames: Vec<Frame>, fail: bool) -> (Vec<u64>, usize, usize) {
+        QUEUE.with(|q| *q.borrow_mut() = frames.into());
+        REPLIES.with(|r| r.borrow_mut().clear());
+        unsafe {
+            PROVIDER_DRIVER = Some(TestDriver {
+                reads: 0,
+                writes: 0,
+                fail,
+            });
+            PROVIDER_STAGE = [0; 2048];
+            STREAM_LEN = 0;
+            STREAM_OFF = 0;
+            BLOCK_READ = provider::BlockReadCursor::new();
+        }
+        let door = 1;
+        let mut out = [0u64; 16];
+        // DISPATCH
+        let (reads, writes) = unsafe {
+            let driver = (&*(&raw const PROVIDER_DRIVER)).as_ref().unwrap();
+            (driver.reads, driver.writes)
+        };
+        (REPLIES.with(|r| r.borrow().clone()), reads, writes)
+    }
+}
+
+fn frame(tid: u64, words: &[u64]) -> (u64, Vec<u64>) {
+    (tid, words.to_vec())
+}
+const HELLO: u64 = d3::D3_OP_HELLO;
+const LOAD: u64 = d3::D3_OP_LOAD_RANGE_TAGGED;
+const NEXT: u64 = d3::D3_OP_NEXT_RANGE_TAGGED;
+#[test]
+fn real_dispatch_refuses_tagged_reads_before_hello_without_device_io() {
+    let (r, n, w) = driver_dispatch::run(vec![frame(11, &[LOAD, 0, 1]), frame(11, &[NEXT])], false);
+    assert_eq!(r, vec![d3::D3_OP_ERR; 2]);
+    assert_eq!((n, w), (0, 0));
+}
+#[test]
+fn real_dispatch_opener_can_load_and_pull_all_bit_patterns() {
+    let mut requests = vec![frame(11, &[HELLO]), frame(11, &[LOAD, 0, 1])];
+    requests.extend((0..129).map(|_| frame(11, &[NEXT])));
+    let (r, n, w) = driver_dispatch::run(requests, false);
+    assert_eq!(r[0], d3::D3_OP_ACK);
+    assert_eq!(r[1], d3::d3_vfs_val(d3::D3_OP_CHUNK, 512));
+    let mut result = Vec::new();
+    for v in &r[2..130] {
+        assert_eq!(v & 0xffff_ffff, d3::D3_OP_CHUNK);
+        result.extend((d3::d3_vfs_val_payload(*v) as u32).to_le_bytes());
+    }
+    assert_eq!(result, bytes(512));
+    assert_eq!(r[130], d3::D3_OP_DONE);
+    assert_eq!((n, w), (1, 0));
+}
+#[test]
+fn real_dispatch_foreign_sender_cannot_load_or_observe_tagged_bytes() {
+    let (r, n, w) = driver_dispatch::run(
+        vec![
+            frame(11, &[HELLO]),
+            frame(11, &[LOAD, 0, 1]),
+            frame(77, &[NEXT]),
+            frame(77, &[LOAD, 0, 1]),
+            frame(11, &[NEXT]),
+        ],
+        false,
+    );
+    assert_eq!(r[2], d3::D3_OP_ERR);
+    assert_eq!(r[3], d3::D3_OP_ERR);
+    assert_eq!(r[4], d3::d3_vfs_err(d3::D3_VFS_ERR_BAD_HANDLE));
+    assert_eq!((n, w), (1, 0));
+}
+#[test]
+fn real_dispatch_recorded_probe_is_an_allowed_rider_only_in_an_open_epoch() {
+    let (r, n, w) = driver_dispatch::run(
+        vec![
+            frame(99, &[LOAD, 0, 1]),
+            frame(11, &[HELLO]),
+            frame(99, &[LOAD, 0, 1]),
+            frame(99, &[NEXT]),
+        ],
+        false,
+    );
+    assert_eq!(r[0], d3::D3_OP_ERR);
+    assert_eq!(r[2], d3::d3_vfs_val(d3::D3_OP_CHUNK, 512));
+    assert_eq!(r[3] & 0xffff_ffff, d3::D3_OP_CHUNK);
+    assert_eq!((n, w), (1, 0));
+}
+#[test]
+fn real_dispatch_short_load_arguments_refuse_before_device_io() {
+    let (r, n, w) = driver_dispatch::run(
+        vec![
+            frame(11, &[HELLO]),
+            frame(11, &[LOAD, 0]),
+            frame(11, &[NEXT]),
+        ],
+        false,
+    );
+    assert_eq!(r[1], d3::d3_vfs_err(d3::D3_VFS_ERR_MALFORMED));
+    assert_eq!(r[2], d3::d3_vfs_err(d3::D3_VFS_ERR_BAD_HANDLE));
+    assert_eq!((n, w), (0, 0));
+}
+#[test]
+fn real_dispatch_close_and_wrong_pull_mode_never_leak_previous_bytes() {
+    let (r, n, w) = driver_dispatch::run(
+        vec![
+            frame(11, &[HELLO]),
+            frame(11, &[LOAD, 0, 1]),
+            frame(11, &[d3::D3_OP_NEXT]),
+            frame(11, &[NEXT]),
+            frame(11, &[LOAD, 0, 1]),
+            frame(11, &[d3::D3_OP_CLOSE]),
+            frame(11, &[NEXT]),
+        ],
+        false,
+    );
+    assert_eq!(r[2], d3::D3_OP_DONE);
+    assert_eq!(r[3], d3::d3_vfs_err(d3::D3_VFS_ERR_BAD_HANDLE));
+    assert_eq!(r[5], d3::D3_OP_ACK);
+    assert_eq!(r[6], d3::D3_OP_ERR);
+    assert_eq!((n, w), (2, 0));
+}
+#[test]
+fn real_dispatch_raw_load_and_raw_next_preserve_the_legacy_shape() {
+    let (r, n, w) = driver_dispatch::run(
+        vec![
+            frame(11, &[HELLO]),
+            frame(11, &[d3::D3_OP_LOAD_RANGE, 0, 1]),
+            frame(11, &[d3::D3_OP_NEXT]),
+            frame(11, &[NEXT]),
+        ],
+        false,
+    );
+    assert_eq!(r[1], d3::D3_OP_CHUNK);
+    assert_eq!(r[2], 0x35);
+    assert_eq!(r[3], d3::d3_vfs_err(d3::D3_VFS_ERR_BAD_HANDLE));
+    assert_eq!((n, w), (1, 0));
+}
+#[test]
+fn real_dispatch_device_fault_answers_io_and_has_no_stale_pull() {
+    let (r, n, w) = driver_dispatch::run(
+        vec![
+            frame(11, &[HELLO]),
+            frame(11, &[LOAD, 0, 1]),
+            frame(11, &[NEXT]),
+        ],
+        true,
+    );
+    assert_eq!(r[1], d3::d3_vfs_err(d3::D3_VFS_ERR_IO));
+    assert_eq!(r[2], d3::d3_vfs_err(d3::D3_VFS_ERR_BAD_HANDLE));
+    assert_eq!((n, w), (1, 0));
+}

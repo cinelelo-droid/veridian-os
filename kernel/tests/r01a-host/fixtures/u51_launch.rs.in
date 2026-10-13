@@ -1,0 +1,128 @@
+// Actual shell launch codec; replies and scheduler latency are H hooks.
+use veridian_shared::spawn_contract as sc;
+#[derive(Default)]
+struct LaunchClock {
+    now: u64,
+    step: u64,
+    total: u64,
+    calls: Vec<([u64; 8], u64)>,
+    fault: Option<usize>,
+}
+impl launch::Transport for LaunchClock {
+    fn now_us(&mut self) -> u64 {
+        self.now
+    }
+    fn call(&mut self, _ep: u64, w: &[u64; 8], timeout: u64) -> u64 {
+        self.calls.push((*w, timeout));
+        self.now = self.now.saturating_add(self.step);
+        if self.fault == Some(self.calls.len()) {
+            return SYS_ERR_IPC_TIMEOUT;
+        }
+        let payload = match w[0] {
+            sc::SPAWN_OP_RUN | sc::SPAWN_OP_RUN_TMP => 42,
+            sc::SPAWN_OP_RUNV | sc::SPAWN_OP_RUN_TMPV => {
+                self.total = w[5] + w[6];
+                self.total
+            }
+            sc::SPAWN_OP_ARG if w[1] + 1 == self.total => 42,
+            sc::SPAWN_OP_ARG => w[1] + 1,
+            _ => panic!("unexpected opcode"),
+        };
+        sc::spawn_reply(sc::SPAWN_OP_ACK, payload)
+    }
+}
+fn staged(clock: &mut LaunchClock, tmp: bool, end: Option<u64>) -> Result<u64, launch::Failure> {
+    launch::run(clock, 9, "app", tmp, false, &[b"tmp:app", b"7"], &[], end)
+}
+#[test]
+fn tmpfs_confirmation_budget_covers_the_actual_pm_private_read_bound() {
+    assert!(launch::TMPFS_COMMIT_US > snapshot::READ_BUDGET_US + 2_000_000);
+    assert_eq!(launch::TOTAL_US, 5_000_000);
+    assert_eq!(launch::CALL_US, 400_000);
+}
+#[test]
+fn only_the_final_tmpfs_argument_gets_the_snapshot_confirmation_budget() {
+    let mut clock = LaunchClock::default();
+    assert_eq!(staged(&mut clock, true, None), Ok(42));
+    assert_eq!(
+        clock.calls.iter().map(|c| c.1).collect::<Vec<_>>(),
+        vec![400_000, 400_000, 35_000_000]
+    );
+}
+#[test]
+fn bare_tmpfs_commit_gets_the_same_bounded_confirmation_window() {
+    let mut clock = LaunchClock::default();
+    assert_eq!(
+        launch::run(&mut clock, 9, "app", true, true, &[], &[], None),
+        Ok(42)
+    );
+    assert_eq!(clock.calls.len(), 1);
+    assert_eq!(clock.calls[0].1, 35_000_000);
+}
+#[test]
+fn packaged_commit_and_staging_keep_the_ordinary_call_budget() {
+    let mut clock = LaunchClock::default();
+    assert_eq!(staged(&mut clock, false, None), Ok(42));
+    assert!(clock.calls.iter().all(|c| c.1 == 400_000));
+}
+#[test]
+fn original_timed_deadline_clips_the_tmpfs_commit_without_renewal() {
+    let mut clock = LaunchClock {
+        now: 100,
+        step: 20,
+        ..Default::default()
+    };
+    assert_eq!(staged(&mut clock, true, Some(150)), Ok(42));
+    assert_eq!(
+        clock.calls.iter().map(|c| c.1).collect::<Vec<_>>(),
+        vec![50, 30, 10]
+    );
+}
+#[test]
+fn expired_staging_does_not_receive_a_fresh_commit_budget() {
+    let mut clock = LaunchClock {
+        now: 100,
+        step: 2_500_000,
+        ..Default::default()
+    };
+    assert_eq!(
+        staged(&mut clock, true, None),
+        Err(launch::Failure {
+            reason: launch::Reason::Deadline,
+            effect: launch::Effect::NotStarted
+        })
+    );
+    assert_eq!(clock.calls.len(), 2);
+}
+#[test]
+fn lost_tmpfs_commit_remains_possible_and_is_never_retried() {
+    let mut clock = LaunchClock {
+        fault: Some(3),
+        ..Default::default()
+    };
+    assert_eq!(
+        staged(&mut clock, true, None),
+        Err(launch::Failure {
+            reason: launch::Reason::Deadline,
+            effect: launch::Effect::Possible
+        })
+    );
+    assert_eq!(clock.calls.len(), 3);
+    assert_eq!(clock.calls.last().unwrap().1, 35_000_000);
+}
+#[test]
+fn commit_deadline_overflow_refuses_before_submitting_the_commit() {
+    let mut clock = LaunchClock {
+        now: u64::MAX - 6_000_000,
+        step: 100_000,
+        ..Default::default()
+    };
+    assert_eq!(
+        staged(&mut clock, true, None),
+        Err(launch::Failure {
+            reason: launch::Reason::Clock,
+            effect: launch::Effect::NotStarted
+        })
+    );
+    assert_eq!(clock.calls.len(), 2);
+}

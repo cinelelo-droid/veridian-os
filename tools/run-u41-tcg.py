@@ -245,7 +245,9 @@ def main(*, build_image=build, drive=exercise, lane="U41", description=None, val
     if sock_path.exists():
         raise ValueError(f"serial socket already exists: {sock_path}")
     shutil.copyfile(args.ovmf_vars, run / "OVMF_VARS.fd")
-    qemu = [args.qemu, "-accel", "tcg", "-cpu", "max", "-smp", "1", "-machine", "q35", "-m", "256", "-display", "none", "-net", "none", "-no-reboot", "-no-shutdown", "-device", "intel-iommu,intremap=on,dma-translation=on", "-drive", f"if=pflash,format=raw,readonly=on,file={args.ovmf_code}", "-drive", f"if=pflash,format=raw,file={run / 'OVMF_VARS.fd'}", "-drive", f"format=raw,file=fat:rw:{run / 'esp'}", "-drive", f"file={run / 'd1.img'},if=none,id=testdrv,format=raw", "-device", "virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on", "-chardev", f"socket,id=com1,path={sock_path},server=on,wait=off", "-serial", "chardev:com1"]
+    # The declarative driver claim names 00:03.0 (record 0x1800).
+    # QEMU's automatic placement changes when the default NIC is absent.
+    qemu = [args.qemu, "-accel", "tcg", "-cpu", "max", "-smp", "1", "-machine", "q35", "-m", "256", "-display", "none", "-net", "none", "-no-reboot", "-no-shutdown", "-device", "intel-iommu,intremap=on,dma-translation=on", "-drive", f"if=pflash,format=raw,readonly=on,file={args.ovmf_code}", "-drive", f"if=pflash,format=raw,file={run / 'OVMF_VARS.fd'}", "-drive", f"format=raw,file=fat:rw:{run / 'esp'}", "-drive", f"file={run / 'd1.img'},if=none,id=testdrv,format=raw", "-device", "virtio-blk-pci,drive=testdrv,bus=pcie.0,addr=0x3,disable-legacy=on,iommu_platform=on", "-chardev", f"socket,id=com1,path={sock_path},server=on,wait=off", "-serial", "chardev:com1"]
     if args.qemu_data_dir:
         qemu += ["-L", args.qemu_data_dir]
     if args.icount:

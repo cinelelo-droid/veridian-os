@@ -3131,27 +3131,15 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         platform_claim: None,
         aux_tcb: None,
     },
-    // virtio_blk_driver (P26-26.2, IRQ leg 27.6): claims the DMAR-joined
-    // PCI endpoint record for the emulated virtio-blk device at
-    // 00:03.0 — the record id is the PCI-BDF packing
-    // `bus<<16|dev<<11|fn<<8` (0x1800) and `class_tag` is the tag
-    // `join_iommu_inventory` stamps on DMAR-scope-derived endpoints
-    // (`DMAR_ENDPOINT_TYPE_TAG` = 0x30). The record carries no MMIO
-    // but does declare a DMA scope — and 27.6 (P27-R7) now authors one
-    // `LegacyIsaLine` onto it when the probed INTx dword gates pass
-    // (pin != 0, routed 0x3C line, no ISA-singleton collision). The
-    // claim window therefore runs three slots deep at cptr 64 when the
-    // line is authored: Interrupt@64, Authority(DEVICE_DMA)@65,
-    // VirtioDevice handle@66 (the driver's DmaDomain lands at 67,
-    // computed off handle_slot+1) — or keeps the two-slot 26.2 shape
-    // when the firmware routed no line. The handle mint keeps the
-    // claim↔handoff join (26.1) VIRTIO_DEVICES entry index when the
-    // BDF is registered under pci-program. The sync channel drives the
-    // 27.5 revoke-under-service choreography (DQ-27-6); the IRQ cap
-    // (when authored) is the driver's interrupt-driven completion leg.
-    // Anchor base 416 is the band tail — vmm_smoke staging starts at
-    // 420, so headroom under this base is 416..419 (4 requests); the
-    // spec declares exactly one (the 27.5 re-claim uses 417).
+    // U51: the fixed 00:03.0 / 0x1800 claim may carry an authored
+    // INTx line when the default NIC is absent. Five per-page IoMem
+    // caps + IRQ + DEVICE_DMA authority + handle then occupy eight
+    // slots, not seven. Rebase this one window to 63..71 so both the
+    // IRQ-bearing and IRQ-absent shapes fit below the unchanged sync
+    // pair 71/72, evidence DmaDomain 73 and badged copies 74..77.
+    // DDENV supplies the actual resource slots to the driver; no
+    // fallback, extra authority, or frozen slot change is needed.
+    // Anchor 416 remains below the vmm staging floor 420.
     DriverDomainSpec {
         elf_name: "virtio_blk_driver.elf",
         registry_door: false,
@@ -3169,14 +3157,10 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,
-        // The grown 0x1800 claim window under P33's per-page mint is
-        // 64..70 (5 IoMem pages + DEVICE_DMA authority + handle — no
-        // ISA line: the record's line collides with the e1000's);
-        // 64..71 defended. The sync pair sits at 71/72 and the
-        // driver's evidence DmaDomain at 73 — both declared, never
-        // swallowed again.
+        // Both claim shapes are checked against this declared span;
+        // the original reserved-slot and window-overlap guards remain.
         claim_span: SlotSpan {
-            base: 64,
+            base: 63,
             limit: 71,
         },
         reserved_slot: Some(veridian_shared::slot_layout::DOMAIN_DMA_EVIDENCE_SLOT),
@@ -3186,17 +3170,10 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
             class: DDENV_CLASS_GENERIC,
             class_tag: 0x30,
             access: CLAIM_ACCESS_EXCLUSIVE as u8,
-            base_slot: 64,
+            base_slot: 63,
         }],
-        // 27.5 (DQ-27-6): revoke-under-service choreography — the
-        // service spec additionally paces the staged vfs_server's
-        // spawn on `blk` publication (its bounded lookup can't outlast
-        // the domain's evidence legs). Child slots 71/72 sit above
-        // the grown claim window (64..70 under P33's per-page IoMem
-        // mint — the 64..66 shape the pair was authored against) and
-        // below the DOMAIN_SERVICE_* band
-        // (96..102); the driver's evidence DmaDomain lands at 73
-        // (DOMAIN_DMA_EVIDENCE_SLOT — 27.8/F-4).
+        // Control slots stay above the eight-slot claim; the driver
+        // and bootcheck retain their original synchronization contract.
         sync: Some(DomainSyncNotifs {
             init_i2d_slot: SVC_I2D_SLOT,
             child_i2d_slot: 71,
@@ -3208,16 +3185,8 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
             child_d2i_signal_base: 74,
             child_d2i_signal_count: 4,
         }),
-        // 27.3 (P27-R5): the `blk` service plumbing — the loader mints
-        // the registry-EP copy, service endpoint, provider TCB, and
-        // client endpoint into the DOMAIN_SERVICE_* band (child cptrs
-        // 96..99), staged through init-root slots 272..274 (this
-        // domain's stride tail — the legacy provider TCB sits at 232
-        // in the 230/231 stride). The claim window owns 64..70 (27.6's
-        // authored Interrupt slot + DMA authority + handle) — disjoint
-        // from the service band, the sync pair 71/72, the evidence
-        // DmaDomain slot 73, anchors 416.., staging 342..399, choreo
-        // 450.., and the grant 490 by the r27_3/r27_6 audit pins.
+        // Existing DOMAIN_SERVICE band 96..102 and init-root staging
+        // 272..277 are disjoint from the rebased child claim window.
         service: Some(DomainServiceSpec {
             name: "blk",
             endpoint_slot: 272,

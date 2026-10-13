@@ -370,6 +370,13 @@ pub const D3_VFS_CREATE_NEW_NAMED: u64 = 0x55;
 /// Typed refusals do not remove; the block VFS stays READ_ONLY.
 pub const D3_VFS_DELETE_NAMED: u64 = 0x56;
 
+/// U51 / ADR-0021: VFS -> blk `[op, lba, count]`, count 1..=4.
+/// Exact tagged CHUNK(count*512) arms four-byte binary pulls.
+pub const D3_OP_LOAD_RANGE_TAGGED: u64 = 0x57;
+/// U51 / ADR-0021: VFS -> blk `[op]`. Tagged CHUNK(u32 payload),
+/// exact tagged DONE(0) at EOF; no data value aliases control/status.
+pub const D3_OP_NEXT_RANGE_TAGGED: u64 = 0x58;
+
 /// Canonical nonempty metadata name. Keep the existing name grammar,
 /// excluding the raw-u64 sentinel restriction: tagged bytes can name 5/7.
 /// This does not change legacy OPEN/STAT/CREATE or their accepted names.

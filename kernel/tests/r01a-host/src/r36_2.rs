@@ -470,7 +470,7 @@ mod tests {
             // resolved e1000 window 32..103; console's platform-claim
             // territory 32..34 (U.3: IoPort@32 + Interrupt@33).
             "claim_span:SlotSpan{base:32,limit:35,}",
-            "claim_span:SlotSpan{base:64,limit:71,}",
+            "claim_span:SlotSpan{base:63,limit:71,}", // U51: eight-slot IRQ shape
             "claim_span:SlotSpan{base:32,limit:103,}",
             "claim_span:SlotSpan{base:32,limit:34,}",
         ] {

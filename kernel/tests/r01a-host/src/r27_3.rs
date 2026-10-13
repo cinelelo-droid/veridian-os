@@ -171,7 +171,7 @@ mod tests {
             "pub static DRIVER_DOMAINS:",
             "P26-R8: does a `DRIVER_DOMAINS` spec claim",
         ));
-        for token in ["base_slot:32", "base_slot:64"] {
+        for token in ["base_slot:32", "base_slot:63"] /* U51: optional INTx claim */ {
             assert!(
                 table.contains(token),
                 "declared claim base drifted: {token}"

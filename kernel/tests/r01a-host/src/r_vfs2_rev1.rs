@@ -397,10 +397,14 @@ mod tests {
     /// reply (Data on the pull wire) is over-refused.
     #[test]
     fn refused_set_subset_of_pull_classifier() {
-        let vfs = code(&read_anchor(VFS));
+        // U51: sector reads are tagged. The legacy raw alphabet still
+        // governs directory/name words and the SDK's unchanged raw pull.
+        let raw = code(&read_anchor("userland_rt/src/lib.rs"));
+        assert!(raw.contains("ifis_lapse_word(w)"));
+        assert!(raw.contains("w==d3_contract::D3_OP_DONE||d3_contract::d3_vfs_is_err(w)"));
         assert!(
-            vfs.contains("w==D3_OP_DONE||w==D3_OP_ERR||is_lapse_word(w)"),
-            "vfs_server's pull classifier moved — the SUBSET claim needs a new census"
+            code(&read_anchor("shared/src/d3_contract.rs"))
+                .contains("pubconstfnd3_vfs_is_err(word:u64)->bool{word==D3_OP_ERR}")
         );
         let f = code(&read_anchor(D3_LEN));
         assert!(

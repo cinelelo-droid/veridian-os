@@ -429,7 +429,8 @@ if [[ "$with_assistant" -eq 1 && -f assist_engine/fixtures/stories260k.gguf ]]; 
 else
     python3 tools/build_d1_disk.py "$blk_disk"
 fi
-blk_img_args=(-drive "file=$blk_disk,if=none,id=testdrv,format=raw" -device "virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on")
+# Match the loader's declared 00:03.0 claim independently of NIC placement.
+blk_img_args=(-drive "file=$blk_disk,if=none,id=testdrv,format=raw" -device "virtio-blk-pci,drive=testdrv,bus=pcie.0,addr=0x3,disable-legacy=on,iommu_platform=on")
 
 # TCG software emulation (-accel tcg -cpu max), BSP-only. COM1 rides a
 # `-chardev pipe` backend — `com1.out` carries the guest's TX stream

@@ -38,6 +38,8 @@
 
 use core::panic::PanicInfo;
 
+mod block_read;
+
 use libveridian::ddenv::{DDENV_MAGIC, DDENV_MAP_VADDR, DDENV_VERSION, Ddenv};
 use libveridian::ipc::{OP_LOOKUP, OP_PROBE_DEATH, OP_REGISTER, RegisterRequest, ServiceName};
 use libveridian::syscalls::{
@@ -1090,64 +1092,18 @@ fn name_from_words(words: &[u64]) -> [u8; 32] {
 // cursor, so the only idempotent re-drive is the whole range.
 
 fn domain_read_range(ep: u64, lba: u64, count: u64, buf: &mut [u8]) -> VfsResult<()> {
-    // class3-corr (F-C3C-2): refuse a count whose byte extent wraps —
-    // `count * 512` was unchecked; a wrapped stream bound would
-    // truncate the pull and desync the provider cursor forever.
-    let Some(stream) = (count as usize).checked_mul(512) else {
-        return Err(VfsError::IoError);
-    };
-    for _ in 0..PROVIDER_RETRIES {
-        let first = call_words(ep, &[D3_OP_LOAD_RANGE, lba, count, 0, 0, 0, 0, 0]);
-        if first != D3_OP_CHUNK {
-            // ERR covers a typed rejection and a dropped-extra-words
-            // delivery alike; a lapsed call (MAX) is the same retry.
-            yield_now();
-            continue;
-        }
-        // The provider streams exactly `count * 512` bytes — the pull
-        // must consume ALL of them even when the caller's buffer is
-        // short, or the cursor never reaches DONE.
-        let mut off = 0usize;
-        let mut complete = true;
-        while off < stream {
-            let w = call_words_deadline(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0], PULL_TIMEOUT_US);
-            if w == D3_OP_DONE || w == D3_OP_ERR || is_lapse_word(w) {
-                // Early DONE (underrun) or a lapsed pull — the stream
-                // cursor state is uncertain; restart the whole range.
-                //
-                // 28.8 (28-rev F-7) — amended a-d3-corr / F-D3-A-2: the
-                // check is a VALUE test on a raw data word, so the
-                // terminator alphabet aliases payload — a data word
-                // equal to D3_OP_DONE (0x35), D3_OP_ERR (0x37), or in
-                // the kernel's error band (`LAPSE_BAND_FLOOR
-                // ..= u64::MAX` — floored at `SYS_ERR_IPC_CANCELLED`
-                // since F-SHARED-1-1) terminates the read early and forces
-                // a whole-range retry. That is a wire-protocol restriction
-                // on the D3 NEXT-stream: payload words in
-                // the sentinel/lapse set are unrepresentable. No
-                // protocol change this phase — documented so a future
-                // framing (e.g. tagged words) is a deliberate contract
-                // change, not a silent fix.
-                complete = false;
-                break;
-            }
-            let n = core::cmp::min(8, buf.len().saturating_sub(off));
-            if n > 0 {
-                buf[off..off + n].copy_from_slice(&w.to_le_bytes()[..n]);
-            }
-            off += 8;
-        }
-        if !complete {
-            yield_now();
-            continue;
-        }
-        // Drain the terminator.
-        if call_words_deadline(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0], PULL_TIMEOUT_US) == D3_OP_DONE {
-            return Ok(());
-        }
-        yield_now();
-    }
-    Err(VfsError::IoError)
+    block_read::read_range(
+        lba,
+        count,
+        buf,
+        PROVIDER_RETRIES,
+        PULL_TIMEOUT_US,
+        |words, timeout| match timeout {
+            Some(timeout) => call_words_deadline(ep, words, timeout),
+            None => call_words(ep, words),
+        },
+        yield_now,
+    )
 }
 
 fn domain_write_range(ep: u64, lba: u64, data: &[u8]) -> VfsResult<()> {

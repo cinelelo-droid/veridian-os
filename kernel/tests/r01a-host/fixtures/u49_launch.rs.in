@@ -18,7 +18,13 @@ impl Transport for LaunchDoor {
     fn now_us(&mut self) -> u64 { self.now }
     fn call(&mut self, ep: u64, words: &[u64; 8], timeout: u64) -> u64 {
         assert_eq!(ep, 99);
-        assert!(timeout > 0 && timeout <= program_launch::CALL_US);
+        // U51: only a tmpfs commit can exceed the ordinary staging-call bound.
+        let committing_tmpfs = words[0] == sc::SPAWN_OP_RUN_TMP || unsafe {
+            let stage = &*(&raw const PM_STAGE);
+            words[0] == sc::SPAWN_OP_ARG && stage.tmpfs && words[1] + 1 == u64::from(stage.args.argc) + u64::from(stage.args.envc)
+        };
+        let bound = if committing_tmpfs { program_launch::TMPFS_COMMIT_US } else { program_launch::CALL_US };
+        assert!(timeout > 0 && timeout <= bound);
         self.calls.push((*words, timeout));
         self.now = if self.regress { self.now - 1 } else { self.now.saturating_add(self.step) };
         let mut out = RecvOutput::new(); out.length = 8; out.words = *words;

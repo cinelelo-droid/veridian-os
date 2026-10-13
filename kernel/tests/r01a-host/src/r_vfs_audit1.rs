@@ -601,12 +601,14 @@ mod tests {
     #[test]
     fn closed_classes_verified() {
         let vfs = flat(&read_anchor(VFS));
-        // F-SHARED-1-1/F-D3-A-2: the drain classifies through the
-        // shared lapse band, never the 2-word literal set.
-        assert!(
-            vfs.contains("w==D3_OP_DONE||w==D3_OP_ERR||is_lapse_word(w)"),
-            "domain_read_range lost the is_lapse_word terminator"
-        );
+        // U51: tagged sectors classify only the reply's low status
+        // word. The raw SDK classifier retains the shared lapse band.
+        let tagged = flat(&read_anchor("vfs_server/src/block_read.rs"));
+        assert!(tagged.contains("word&0xffff_ffff!=d3::D3_OP_CHUNK"));
+        assert!(tagged.contains("d3::d3_vfs_val(d3::D3_OP_DONE,0)"));
+        let raw = flat(&read_anchor("userland_rt/src/lib.rs"));
+        assert!(raw.contains("ifis_lapse_word(w)"));
+        assert!(raw.contains("d3_contract::d3_vfs_is_err(w)"));
         // F-D3-A-5: the NEXT tail pad is zeros, not stage residue.
         for (src, name) in [(&vfs, "vfs_server"), (&flat(&read_anchor(TMPFS)), "tmpfs")] {
             assert!(

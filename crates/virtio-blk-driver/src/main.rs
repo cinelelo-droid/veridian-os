@@ -2,6 +2,9 @@
 #![no_main]
 
 use core::panic::PanicInfo;
+
+#[cfg(feature = "storage-d1")]
+mod block_read;
 use core::sync::atomic::{compiler_fence, Ordering};
 use libveridian::ddenv::{
     DDENV_CLASS_GENERIC, DDENV_MAGIC, DDENV_MAP_VADDR, DDENV_SLOT_NONE, DDENV_VERSION, Ddenv,
@@ -1176,6 +1179,8 @@ mod d3b {
     /// only, so a staged LOAD_RANGE reply arms a per-word NEXT pull.
     static mut STREAM_LEN: usize = 0;
     static mut STREAM_OFF: usize = 0;
+    static mut BLOCK_READ: crate::block_read::BlockReadCursor =
+        crate::block_read::BlockReadCursor::new();
     /// F-D3-A-1 (a-d3-corr): the recorded ride-along tid — the domain's
     /// own probing thread. `door_probe` publishes itself here before
     /// its first op (kernel-delivered `out[0]` can't be forged, and
@@ -2111,6 +2116,10 @@ mod d3b {
         let mut session_tid: u64 = 0;
         let mut w0 = recv_msg(door, &mut out);
         loop {
+            // A tagged cursor survives only its own NEXT operation.
+            unsafe {
+                (&mut *(&raw mut BLOCK_READ)).before_op(w0);
+            }
             if w0 != d3::D3_OP_NEXT {
                 unsafe {
                     STREAM_LEN = 0;
@@ -2164,6 +2173,8 @@ mod d3b {
                 // foreign HELLO/CLOSE takes.
                 d3::D3_OP_LOAD_RANGE
                 | d3::D3_OP_NEXT
+                | d3::D3_OP_LOAD_RANGE_TAGGED
+                | d3::D3_OP_NEXT_RANGE_TAGGED
                 | d3::D3_OP_STORE_CHUNK
                 | d3::D3_OP_STORE_RANGE
                     if out[0] != session_tid && out[0] != blk_probe_tid() =>
@@ -2171,6 +2182,27 @@ mod d3b {
                     err_marker(w0, "busy");
                     d3::D3_OP_ERR
                 }
+                d3::D3_OP_LOAD_RANGE_TAGGED => {
+                    if out[2] < 3 {
+                        d3::d3_vfs_err(d3::D3_VFS_ERR_MALFORMED)
+                    } else {
+                        unsafe {
+                            let cursor = &mut *(&raw mut BLOCK_READ);
+                            let stage = &mut *(&raw mut PROVIDER_STAGE);
+                            cursor.load(out[5], out[6], stage, |lba, count, buf| {
+                                let driver = &mut *(&raw mut PROVIDER_DRIVER);
+                                driver
+                                    .as_mut()
+                                    .ok_or(())?
+                                    .read_sectors(lba, count, buf)
+                                    .map_err(|_| ())
+                            })
+                        }
+                    }
+                }
+                d3::D3_OP_NEXT_RANGE_TAGGED => unsafe {
+                    (&mut *(&raw mut BLOCK_READ)).next(&*(&raw const PROVIDER_STAGE))
+                },
                 d3::D3_OP_LOAD_RANGE => {
                     let lba = out[5];
                     let count = out[6];
@@ -2289,6 +2321,9 @@ mod d3b {
                     d3::D3_OP_ERR
                 }
             };
+            unsafe {
+                (&mut *(&raw mut BLOCK_READ)).after_reply(reply);
+            }
             w0 = reply_recv_word(door, reply, &mut out);
         }
     }

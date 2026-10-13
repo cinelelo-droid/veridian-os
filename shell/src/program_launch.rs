@@ -9,6 +9,9 @@ use veridian_shared::{
 
 pub const CALL_US: u64 = 400_000;
 pub const TOTAL_US: u64 = 5_000_000;
+/// U51: the final tmpfs commit includes pm's bounded private ELF read
+/// (30s), handle/epoch cleanup and loader work. Staging keeps its 5s bound.
+pub const TMPFS_COMMIT_US: u64 = 35_000_000;
 
 pub trait Transport {
     fn now_us(&mut self) -> u64;
@@ -61,6 +64,8 @@ fn validate(name: &str, bare: bool, argv: &[&[u8]], envp: &[&[u8]]) -> bool {
 /// Five seconds for staging after HELLO, clipped to a timed command's
 /// existing deadline. Discovery, HELLO, cleanup and child waiting remain
 /// the caller's responsibility. At most one header and sixteen ARG calls.
+/// Only a tmpfs committing call gets a fresh 35s confirmation budget,
+/// still clipped to outer_end; lost replies remain possible/no-retry.
 pub fn run<T: Transport>(
     transport: &mut T,
     ep: u64,
@@ -89,10 +94,20 @@ pub fn run<T: Transport>(
                 .checked_sub(now)
                 .filter(|&n| n != 0)
                 .ok_or(Reason::Deadline)?;
+            let timeout = if commits && tmpfs {
+                let commit_end = now.checked_add(TMPFS_COMMIT_US).ok_or(Reason::Clock)?;
+                let commit_end = outer_end.map_or(commit_end, |limit| limit.min(commit_end));
+                commit_end
+                    .checked_sub(now)
+                    .filter(|&n| n != 0)
+                    .ok_or(Reason::Deadline)?
+            } else {
+                remaining.min(CALL_US)
+            };
             if commits {
                 effect = Effect::Possible;
             }
-            let reply = transport.call(ep, words, remaining.min(CALL_US));
+            let reply = transport.call(ep, words, timeout);
             if is_lapse_word(reply) {
                 return Err(if reply == SYS_ERR_IPC_TIMEOUT {
                     Reason::Deadline
