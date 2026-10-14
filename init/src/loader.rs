@@ -1,35 +1,84 @@
+use crate::elfplan;
 use crate::runtime::*;
-use core::mem::size_of;
 use core::sync::atomic::{AtomicUsize, Ordering};
 
-#[repr(C, packed)]
-struct Elf64_Ehdr {
-    e_ident: [u8; 16],
-    e_type: u16,
-    e_machine: u16,
-    e_version: u32,
-    e_entry: u64,
-    e_phoff: u64,
-    e_shoff: u64,
-    e_flags: u32,
-    e_ehsize: u16,
-    e_phentsize: u16,
-    e_phnum: u16,
-    e_shentsize: u16,
-    e_shnum: u16,
-    e_shstrndx: u16,
-}
+/// Exclusive upper bound for user-space virtual addresses the init
+/// loader may map: one past `USER_CANONICAL_TOP`
+/// (`kernel/src/syscall/abi.rs` — `0x0000_7FFF_FFFF_FFFF`), the bound
+/// `SYS_VSPACE_MAP_FRAME` enforces per page. Anything a `PT_LOAD` claims
+/// above this is rejected here, before the first frame is staged, rather
+/// than dying mid-spawn on the syscall's per-page check.
+const USER_SPACE_LIMIT: u64 = 0x0000_8000_0000_0000;
 
-#[repr(C, packed)]
-struct Elf64_Phdr {
-    p_type: u32,
-    p_flags: u32,
-    p_offset: u64,
-    p_vaddr: u64,
-    p_paddr: u64,
-    p_filesz: u64,
-    p_memsz: u64,
-    p_align: u64,
+/// Init's own-VSpace scratch window: a single 4 KiB page used to stage
+/// each child frame before it is mapped into the child's VSpace.
+const SCRATCH_VADDR: u64 = 0x7000_0000_0000;
+
+/// Map every validated `PT_LOAD` segment of `image` into `vspace_phys`,
+/// staging bytes through the scratch window. `frame_slot` is the running
+/// root-CNode frame-cursor; it is advanced once per mapped page.
+///
+/// All bounds were validated by `elfplan::ElfImage::parse`, so the only
+/// failure modes here are resource failures (retype/map syscalls).
+fn map_elf_image(
+    image: &elfplan::ElfImage<'_>,
+    vspace_phys: u64,
+    frame_slot: &mut u64,
+) -> bool {
+    for seg in image.load_segments() {
+        let mut flags = 0;
+        if seg.flags & elfplan::PF_X != 0 {
+            flags |= veridian_shared::syscall_abi::FRAME_MAP_EXEC;
+        } // X
+        if seg.flags & elfplan::PF_W != 0 {
+            flags |= veridian_shared::syscall_abi::FRAME_MAP_WRITE;
+        } // W
+
+        let mut page_vaddr = seg.start_page();
+        for _ in 0..seg.page_count() {
+            if retype_frame_4k_into(*frame_slot) == u64::MAX {
+                print("[loader] failed to allocate frame\n");
+                return false;
+            }
+            if frame_map(
+                *frame_slot,
+                SCRATCH_VADDR,
+                veridian_shared::syscall_abi::FRAME_MAP_WRITE,
+            ) == u64::MAX
+            {
+                print("[loader] failed to map scratch frame\n");
+                return false;
+            }
+
+            // Zero page (handles BSS / NOLOAD tails), then copy the
+            // file-backed range this page intersects. The range is
+            // in-bounds of the ELF image by `ElfImage::parse` contract.
+            unsafe {
+                core::ptr::write_bytes(SCRATCH_VADDR as *mut u8, 0, 4096);
+                if let Some((file_offset, copy_size, page_offset)) =
+                    seg.file_range_for_page(page_vaddr)
+                {
+                    core::ptr::copy_nonoverlapping(
+                        image.data().as_ptr().add(file_offset as usize),
+                        (SCRATCH_VADDR + page_offset as u64) as *mut u8,
+                        copy_size,
+                    );
+                }
+            }
+
+            if frame_unmap(*frame_slot) == u64::MAX {
+                print("[loader] failed to unmap scratch frame\n");
+                return false;
+            }
+            if vspace_map_frame(*frame_slot, vspace_phys, page_vaddr, flags) == u64::MAX {
+                print("[loader] failed to map frame into child vspace\n");
+                return false;
+            }
+            *frame_slot += 1;
+            page_vaddr += elfplan::PAGE_SIZE;
+        }
+    }
+    true
 }
 
 const AGENT_CNODE_SLOT: u64 = 200;
@@ -62,11 +111,13 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) {
     let tcb_slot = AGENT_TCB_SLOT + VIRTIO_DRIVER_AGENT_IDX * 10;
     let frame_alloc_start = VIRTIO_DRIVER_FRAME_BASE;
 
-    if elf_data.len() < size_of::<Elf64_Ehdr>() {
-        print("[loader] ELF too small\n");
-        return;
-    }
-    let ehdr = unsafe { &*(elf_data.as_ptr() as *const Elf64_Ehdr) };
+    let image = match elfplan::ElfImage::parse(elf_data, USER_SPACE_LIMIT) {
+        Ok(image) => image,
+        Err(_) => {
+            print("[loader] Invalid virtio-blk driver ELF image\n");
+            return;
+        }
+    };
 
     let vspace_phys = vspace_create();
     if vspace_phys == u64::MAX {
@@ -178,68 +229,9 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) {
         return;
     }
 
-    let scratch_base = 0x7000_0000_0000;
     let mut current_frame_slot = frame_alloc_start;
-    let phoff = ehdr.e_phoff as usize;
-    let phnum = ehdr.e_phnum as usize;
-
-    for i in 0..phnum {
-        let phdr_offset = phoff + i * size_of::<Elf64_Phdr>();
-        if phdr_offset + size_of::<Elf64_Phdr>() > elf_data.len() {
-            print("[loader] Invalid program header offset\n");
-            return;
-        }
-        let phdr = unsafe { &*(elf_data.as_ptr().add(phdr_offset) as *const Elf64_Phdr) };
-        if phdr.p_type != 1 {
-            continue;
-        }
-        let start_page = phdr.p_vaddr & !0xFFF;
-        let end_page = (phdr.p_vaddr + phdr.p_memsz + 0xFFF) & !0xFFF;
-        let pages = ((end_page - start_page) / 4096) as u64;
-        for p in 0..pages {
-            let page_vaddr = start_page + p * 4096;
-            if retype_frame_4k_into(current_frame_slot) == u64::MAX
-                || frame_map(
-                    current_frame_slot,
-                    scratch_base,
-                    veridian_shared::syscall_abi::FRAME_MAP_WRITE,
-                ) == u64::MAX
-            {
-                print("[loader] failed scratch frame\n");
-                return;
-            }
-            unsafe {
-                core::ptr::write_bytes(scratch_base as *mut u8, 0, 4096);
-                let file_off_base = phdr.p_offset + (page_vaddr - phdr.p_vaddr);
-                let copy_file_end = phdr.p_offset + phdr.p_filesz;
-                for byte in 0..4096usize {
-                    let file_pos = file_off_base + byte as u64;
-                    if file_pos < copy_file_end {
-                        core::ptr::copy_nonoverlapping(
-                            elf_data.as_ptr().add(file_pos as usize),
-                            (scratch_base + byte as u64) as *mut u8,
-                            1,
-                        );
-                    }
-                }
-            }
-            if frame_unmap(current_frame_slot) == u64::MAX {
-                print("[loader] failed unmap scratch\n");
-                return;
-            }
-            let mut flags = 0;
-            if phdr.p_flags & 1 != 0 {
-                flags |= veridian_shared::syscall_abi::FRAME_MAP_EXEC;
-            }
-            if phdr.p_flags & 2 != 0 {
-                flags |= veridian_shared::syscall_abi::FRAME_MAP_WRITE;
-            }
-            if vspace_map_frame(current_frame_slot, vspace_phys, page_vaddr, flags) == u64::MAX {
-                print("[loader] failed child mapping\n");
-                return;
-            }
-            current_frame_slot += 1;
-        }
+    if !map_elf_image(&image, vspace_phys, &mut current_frame_slot) {
+        return;
     }
 
     // Stack
@@ -266,7 +258,7 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) {
     }
 
     if tcb_create(tcb_slot, VIRTIO_DRIVER_AGENT_IDX) == u64::MAX
-        || tcb_configure(tcb_slot, ehdr.e_entry, stack_top, vspace_phys, cnode_slot) == u64::MAX
+        || tcb_configure(tcb_slot, image.entry(), stack_top, vspace_phys, cnode_slot) == u64::MAX
         || tcb_set_priority(tcb_slot, 128) == u64::MAX
         || tcb_start(tcb_slot) == u64::MAX
     {
@@ -283,7 +275,6 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) {
 /// child's page tables and the FrameObject registry, and the child holds
 /// mapped memory, not caps.
 fn provision_zeroed_region(vspace_phys: u64, base: u64, size: u64, frame_slot: u64) -> bool {
-    const SCRATCH: u64 = 0x7000_0000_0000;
     let pages = size / 4096;
     for p in 0..pages {
         let page_vaddr = base + p * 4096;
@@ -307,14 +298,14 @@ fn provision_zeroed_region(vspace_phys: u64, base: u64, size: u64, frame_slot: u
         }
         if frame_map(
             frame_slot,
-            SCRATCH,
+            SCRATCH_VADDR,
             veridian_shared::syscall_abi::FRAME_MAP_WRITE,
         ) == u64::MAX
         {
             print("[loader] failed scratch map for agent memory\n");
             return false;
         }
-        unsafe { core::ptr::write_bytes(SCRATCH as *mut u8, 0, 4096) };
+        unsafe { core::ptr::write_bytes(SCRATCH_VADDR as *mut u8, 0, 4096) };
         if frame_unmap(frame_slot) == u64::MAX {
             print("[loader] failed scratch unmap for agent memory\n");
             return false;
@@ -363,11 +354,13 @@ pub fn spawn_agent(
     let tcb_slot = 201 + agent_idx * 10;
 
     print("[loader] Spawning agent...\n");
-    if elf_data.len() < size_of::<Elf64_Ehdr>() {
-        print("[loader] ELF too small\n");
-        return;
-    }
-    let ehdr = unsafe { &*(elf_data.as_ptr() as *const Elf64_Ehdr) };
+    let image = match elfplan::ElfImage::parse(elf_data, USER_SPACE_LIMIT) {
+        Ok(image) => image,
+        Err(_) => {
+            print("[loader] Invalid agent ELF image\n");
+            return;
+        }
+    };
 
     let vspace_phys = vspace_create();
     if vspace_phys == u64::MAX {
@@ -518,101 +511,9 @@ pub fn spawn_agent(
         }
     }
 
-    let phoff = ehdr.e_phoff as usize;
-    let phnum = ehdr.e_phnum as usize;
-
-    let scratch_base = 0x7000_0000_0000;
     let mut current_frame_slot = FRAME_ALLOC_START + agent_idx * 1000;
-
-    for i in 0..phnum {
-        let phdr_offset = phoff + i * size_of::<Elf64_Phdr>();
-        if phdr_offset + size_of::<Elf64_Phdr>() > elf_data.len() {
-            print("[loader] Invalid program header offset\n");
-            return;
-        }
-        let phdr = unsafe { &*(elf_data.as_ptr().add(phdr_offset) as *const Elf64_Phdr) };
-
-        if phdr.p_type == 1 {
-            // PT_LOAD
-            let p_vaddr = phdr.p_vaddr;
-            let p_filesz = phdr.p_filesz;
-            let p_memsz = phdr.p_memsz;
-            let p_offset = phdr.p_offset;
-
-            let start_page = p_vaddr & !0xFFF;
-            let end_page = (p_vaddr + p_memsz + 0xFFF) & !0xFFF;
-            let pages = (end_page - start_page) / 4096;
-
-            for p in 0..pages {
-                let page_vaddr = start_page + p * 4096;
-
-                if retype_frame_4k_into(current_frame_slot) == u64::MAX {
-                    print("[loader] failed to allocate frame\n");
-                    return;
-                }
-
-                if frame_map(
-                    current_frame_slot,
-                    scratch_base,
-                    veridian_shared::syscall_abi::FRAME_MAP_WRITE,
-                ) == u64::MAX
-                {
-                    print("[loader] failed to map scratch frame\n");
-                    return;
-                }
-
-                // Zero page (handles BSS)
-                unsafe {
-                    core::ptr::write_bytes(scratch_base as *mut u8, 0, 4096);
-                }
-
-                let file_start_vaddr = p_vaddr;
-                let file_end_vaddr = p_vaddr + p_filesz;
-
-                let page_start_vaddr = page_vaddr;
-                let page_end_vaddr = page_vaddr + 4096;
-
-                let copy_start = core::cmp::max(file_start_vaddr, page_start_vaddr);
-                let copy_end = core::cmp::min(file_end_vaddr, page_end_vaddr);
-
-                if copy_start < copy_end {
-                    let file_offset = p_offset + (copy_start - p_vaddr);
-                    let copy_size = copy_end - copy_start;
-                    let page_offset = copy_start - page_start_vaddr;
-
-                    if (file_offset as usize) + (copy_size as usize) <= elf_data.len() {
-                        unsafe {
-                            core::ptr::copy_nonoverlapping(
-                                elf_data.as_ptr().add(file_offset as usize),
-                                (scratch_base + page_offset) as *mut u8,
-                                copy_size as usize,
-                            );
-                        }
-                    }
-                }
-
-                if frame_unmap(current_frame_slot) == u64::MAX {
-                    print("[loader] failed to unmap scratch frame\n");
-                    return;
-                }
-
-                let mut flags = 0;
-                if phdr.p_flags & 1 != 0 {
-                    flags |= veridian_shared::syscall_abi::FRAME_MAP_EXEC;
-                } // X
-                if phdr.p_flags & 2 != 0 {
-                    flags |= veridian_shared::syscall_abi::FRAME_MAP_WRITE;
-                } // W
-
-                if vspace_map_frame(current_frame_slot, vspace_phys, page_vaddr, flags) == u64::MAX
-                {
-                    print("[loader] failed to map frame into child vspace\n");
-                    return;
-                }
-
-                current_frame_slot += 1;
-            }
-        }
+    if !map_elf_image(&image, vspace_phys, &mut current_frame_slot) {
+        return;
     }
 
     if let Some(safetensors) = safetensors_data {
@@ -628,7 +529,7 @@ pub fn spawn_agent(
 
             if frame_map(
                 current_frame_slot,
-                scratch_base,
+                SCRATCH_VADDR,
                 veridian_shared::syscall_abi::FRAME_MAP_WRITE,
             ) == u64::MAX
             {
@@ -640,10 +541,10 @@ pub fn spawn_agent(
             let copy_size = core::cmp::min(4096, safetensors.len() - offset);
 
             unsafe {
-                core::ptr::write_bytes(scratch_base as *mut u8, 0, 4096);
+                core::ptr::write_bytes(SCRATCH_VADDR as *mut u8, 0, 4096);
                 core::ptr::copy_nonoverlapping(
                     safetensors.as_ptr().add(offset),
-                    scratch_base as *mut u8,
+                    SCRATCH_VADDR as *mut u8,
                     copy_size,
                 );
             }
@@ -719,7 +620,7 @@ pub fn spawn_agent(
     }
 
     // Configure and start TCB
-    if tcb_configure(tcb_slot, ehdr.e_entry, stack_top, vspace_phys, cnode_slot) == u64::MAX {
+    if tcb_configure(tcb_slot, image.entry(), stack_top, vspace_phys, cnode_slot) == u64::MAX {
         print("[loader] failed to configure TCB\n");
         return;
     }
