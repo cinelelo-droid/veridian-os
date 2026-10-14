@@ -941,6 +941,38 @@ pub fn vspace_is_registered(root: PhysAddr) -> bool {
         .any(|entry| entry.root == root)
 }
 
+/// C2-N1: register a live VSpace. Every address space handed to a
+/// process must carry a record here — `vspace_is_registered` is the
+/// liveness oracle for `delete_thread`'s stack skip, for frame reclaim
+/// (`unmap_frame_translations` retains a frame whose record owner is
+/// unregistered), and for `destroy_vspace`'s record sweep. A VSpace that
+/// lives without a record would let a mapped frame be freed under a
+/// live PTE. Returns false only when all 128 slots are occupied — the
+/// caller must then roll back creation rather than leak an untracked
+/// address space.
+pub fn register_vspace(root: PhysAddr, owner_cspace_root: u64) -> bool {
+    let mut registry = CREATED_VSPACES.lock();
+    if registry
+        .iter()
+        .flatten()
+        .any(|entry| entry.root == root)
+    {
+        return true;
+    }
+    for slot in registry.iter_mut() {
+        if slot.is_none() {
+            *slot = Some(VSpaceRecord {
+                root,
+                owner_cspace_root,
+                affinity: CpuMask::new(0),
+            });
+            return true;
+        }
+    }
+    crate::serial_println!("[VMM] CREATED_VSPACES registry full, cannot register VSpace");
+    false
+}
+
 pub fn update_vspace_affinity(old_pml4: PhysAddr, new_pml4: PhysAddr, cpu: usize) {
     if let Some(mut registry) = CREATED_VSPACES.try_lock() {
         for entry in registry.iter_mut().flatten() {
@@ -1094,9 +1126,8 @@ pub fn destroy_vspace(root: PhysAddr) -> Result<DestroyVSpaceReport, &'static st
         report.table_frames += 1;
     }
 
-    // Release the registry record (best-effort: unregistered roots — e.g.
-    // component VSpaces spawned before this registry gained a component
-    // writer — simply have no record).
+    // Release the registry record (best-effort: a root that was never
+    // registered simply has no record).
     {
         let mut registry = CREATED_VSPACES.lock();
         for slot in registry.iter_mut() {
@@ -1107,6 +1138,15 @@ pub fn destroy_vspace(root: PhysAddr) -> Result<DestroyVSpaceReport, &'static st
             }
         }
     }
+
+    // C2-N1: retire every frame-mapping record that named this VSpace.
+    // `unmap_frame_translations` retains a frame whose record owner is
+    // unregistered — safe against a live-but-untracked owner — so the
+    // records of a genuinely dead VSpace are swept HERE, after the record
+    // release (an in-flight unmap between the two sees "unregistered" and
+    // retains; the orphan drain retries once the sweep lands). Same lock
+    // edge as `cap_owns_phys` above: CAP_SPACE is taken for the call only.
+    crate::cap::space::drop_dead_vspace_records(root);
 
     // R0.1D reasoning (review refinement): the active-affinity guard above
     // means no CPU holds this VSpace in CR3 — and any CPU that previously

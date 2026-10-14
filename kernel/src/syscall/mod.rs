@@ -2267,18 +2267,18 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             let color = crate::sched::scheduler::current_thread_cache_color();
             match crate::mm::vmm::create_new_vspace(color) {
                 Some(pml4_phys) => {
-                    if register_created_vspace(pml4_phys, caller_root) {
-                        pml4_phys.as_u64()
-                    } else {
-                        // Registry full — an unregistered VSpace has no reclaim
-                        // path, so roll the creation back instead of leaking
-                        // the PML4 and its page-table frames.
-                        let _ = crate::mm::vmm::destroy_vspace(pml4_phys);
+                    // C2-N1: a live VSpace MUST be registered — an
+                    // untracked one lets frame reclaim free pages it
+                    // still maps. On a full registry, tear the new
+                    // VSpace back down instead of succeeding.
+                    if !register_created_vspace(pml4_phys, caller_root) {
                         crate::serial_println!(
-                            "[SYSCALL] SYS_VSPACE_CREATE: registry full, VSpace rolled back"
+                            "[SYSCALL] SYS_VSPACE_CREATE: VSpace registry full"
                         );
-                        u64::MAX
+                        let _ = crate::mm::vmm::destroy_vspace(pml4_phys);
+                        return u64::MAX;
                     }
+                    pml4_phys.as_u64()
                 }
                 None => {
                     crate::serial_println!("[SYSCALL] SYS_VSPACE_CREATE: out of memory");

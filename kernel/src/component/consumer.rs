@@ -482,6 +482,17 @@ mod spawn {
         let root_cap = crate::cap::space::create_minimal_root_cspace()
             .map_err(|_| ManifestError::InternalInvariant)?;
 
+        // C2-N1: every live VSpace carries a CREATED_VSPACES record —
+        // component address spaces are created directly (not via
+        // SYS_VSPACE_CREATE), so register here or frame reclaim could
+        // free a page this VSpace still maps. A full registry refuses:
+        // tear the fresh CSpace and VSpace back down.
+        if !crate::mm::vmm::register_vspace(vspace, root_cap.object_ref) {
+            let _ = crate::cap::space::destroy_cspace_handle(root_cap.object_handle());
+            let _ = crate::mm::vmm::destroy_vspace(vspace);
+            return Err(ManifestError::InternalInvariant);
+        }
+
         // Kernel-owned stack pages at the component stack top (same shape
         // as the loader's provisioned stacks; reclaimed by VSpace teardown).
         // Lock discipline: allocate ALL frames under the PMM lock, drop it,
