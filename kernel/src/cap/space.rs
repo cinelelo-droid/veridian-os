@@ -2109,6 +2109,25 @@ impl CapabilitySpace {
         false
     }
 
+    /// C2-N1: drop every frame-mapping record that names the VSpace root
+    /// `root` — called by `destroy_vspace` once the tables are dead.
+    /// `unmap_frame_translations` retains a frame whose record owner is
+    /// unregistered (the owner may be live but untracked), so teardown
+    /// must retire a dead VSpace's records itself; otherwise each such
+    /// record would pin its frame forever.
+    pub(crate) fn drop_dead_vspace_records(&mut self, root: crate::mm::address::PhysAddr) {
+        for slot in self.frames.iter_mut() {
+            let Some(frame) = slot.object.as_mut() else {
+                continue;
+            };
+            for opt in frame.mappings.iter_mut() {
+                if opt.map_or(false, |m| m.vspace_root == root) {
+                    *opt = None;
+                }
+            }
+        }
+    }
+
     /// NEW-1: release the park-gate `dying` latches on every vCPU of a
     /// Vm — used when a Vm candidate survives (referenced or pinned) so
     /// its parked vCPUs stay runnable. The table is copied first so the
@@ -4112,6 +4131,14 @@ pub(crate) fn cap_owns_phys(phys: crate::mm::address::PhysAddr) -> bool {
     CAP_SPACE.lock().cap_owns_phys(phys)
 }
 
+/// C2-N1: drop every frame-mapping record naming the dead VSpace `root`.
+/// Called by `destroy_vspace` after the registry record clears; the
+/// retain path in `unmap_frame_translations` converges through this
+/// sweep. Locks CAP_SPACE — same order rule as `cap_owns_phys`.
+pub(crate) fn drop_dead_vspace_records(root: crate::mm::address::PhysAddr) {
+    CAP_SPACE.lock().drop_dead_vspace_records(root);
+}
+
 pub fn revoke_cap_in_slot(
     root: &Capability,
     target_cptr: u64,
@@ -4963,11 +4990,13 @@ impl CapabilitySpace {
     /// a) every recorded user-VSpace mapping is unmapped from its owning
     ///    address space (`unmap_page` removes the PTE and issues the
     ///    acknowledged invalidation; cross-CPU shootdown is the SMP gate,
-    ///    G-19-2). A record whose VSpace owner is gone — the page tables
-    ///    were reclaimed by `destroy_vspace` — is stale bookkeeping and is
-    ///    dropped. `NotMapped` likewise means the translation is already
-    ///    absent. A physical mismatch or a failed shootdown RETAINS the
-    ///    frame: it is never freed under a live or unproven translation.
+    ///    G-19-2). A record naming an UNREGISTERED VSpace is unprovable —
+    ///    the owner may still be live but untracked (C2-N1) — so the frame
+    ///    is RETAINED and the dead owner's records are retired by
+    ///    `destroy_vspace`'s `drop_dead_vspace_records` sweep instead.
+    ///    `NotMapped` likewise means the translation is already absent.
+    ///    A physical mismatch or a failed shootdown RETAINS the frame:
+    ///    it is never freed under a live or unproven translation.
     ///
     /// b) every GuestMemory mapping whose `frame_ref` names this slot is
     ///    unmapped in its owning gmem. A dead gmem is not scanned — its
@@ -4998,12 +5027,15 @@ impl CapabilitySpace {
                 .flatten()
                 .any(|entry| entry.root == m.vspace_root);
             if !vspace_live {
-                // Dead owner — the page tables died with it; the record
-                // is stale bookkeeping, dropped without an unmap.
-                if let Some(frame) = self.frame_object_mut(obj_id) {
-                    frame.remove_mapping_exact(m);
-                }
-                continue;
+                // C2-N1: an UNREGISTERED owner is unprovable — the root
+                // may still belong to a live VSpace that bypassed
+                // registration, in which case the translation is live
+                // and freeing this frame would hand its page back to the
+                // PMM under a valid PTE. `destroy_vspace` sweeps its
+                // records at teardown (`drop_dead_vspace_records`), so a
+                // genuinely-dead owner's record never lingers here —
+                // RETAIN and let the orphan drain retry after the sweep.
+                return false;
             }
             let mut vmm = crate::mm::vmm::PageTableManager::new_for_process(m.vspace_root);
             // C2-N2: translate before unmap — a stale record naming a

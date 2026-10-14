@@ -182,6 +182,15 @@ pub fn spawn_user_process(
         crate::cap::space::create_root_cspace(crate::cap::space::RootCspaceProfile::SystemManager)
             .expect("Failed to create process CSpace root");
 
+    // C2-N1: every live VSpace carries a CREATED_VSPACES record — init's
+    // address space is built directly (not via SYS_VSPACE_CREATE), so it
+    // must be registered here or frame reclaim could free a page this
+    // VSpace still maps.
+    assert!(
+        crate::mm::vmm::register_vspace(pml4_frame, cspace_root.object_ref),
+        "Failed to register init VSpace (CREATED_VSPACES full)"
+    );
+
     // Add threads to scheduler.
     #[cfg(feature = "r01c2-smp-migration")]
     let mut thread_indices: InitThreadIndices = [0usize; 3];

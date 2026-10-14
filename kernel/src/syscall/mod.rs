@@ -2237,7 +2237,17 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             let color = crate::sched::scheduler::current_thread_cache_color();
             match crate::mm::vmm::create_new_vspace(color) {
                 Some(pml4_phys) => {
-                    register_created_vspace(pml4_phys, caller_root);
+                    // C2-N1: a live VSpace MUST be registered — an
+                    // untracked one lets frame reclaim free pages it
+                    // still maps. On a full registry, tear the new
+                    // VSpace back down instead of succeeding.
+                    if !register_created_vspace(pml4_phys, caller_root) {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_VSPACE_CREATE: VSpace registry full"
+                        );
+                        let _ = crate::mm::vmm::destroy_vspace(pml4_phys);
+                        return u64::MAX;
+                    }
                     pml4_phys.as_u64()
                 }
                 None => {

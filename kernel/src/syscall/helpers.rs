@@ -175,22 +175,10 @@ pub(super) fn parse_vspace_root(raw: u64) -> Result<PhysAddr, &'static str> {
     Ok(phys)
 }
 
-pub(super) fn register_created_vspace(root: PhysAddr, owner_cspace_root: u64) {
-    let mut registry = crate::mm::vmm::CREATED_VSPACES.lock();
-    if registry.iter().flatten().any(|entry| entry.root == root) {
-        return;
-    }
-    for slot in registry.iter_mut() {
-        if slot.is_none() {
-            *slot = Some(crate::mm::vmm::VSpaceRecord {
-                root,
-                owner_cspace_root,
-                affinity: crate::mm::tlb::CpuMask::new(0),
-            });
-            return;
-        }
-    }
-    crate::serial_println!("[SYSCALL] CREATED_VSPACES registry full, cannot register new VSpace!");
+/// C2-N1: returns false when the registry is full — the caller must roll
+/// the new VSpace back rather than hand out an untracked address space.
+pub(super) fn register_created_vspace(root: PhysAddr, owner_cspace_root: u64) -> bool {
+    crate::mm::vmm::register_vspace(root, owner_cspace_root)
 }
 
 pub(super) fn caller_can_use_vspace(

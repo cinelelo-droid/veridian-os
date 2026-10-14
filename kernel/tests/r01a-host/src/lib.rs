@@ -311,8 +311,10 @@ pub mod mm {
         /// global `CAP_SPACE`; host tests inject their own space — the
         /// scan itself is the real `CapabilitySpace::cap_owns_phys`.
         /// The registry record is released last, exactly like the real
-        /// walk's CREATED_VSPACES teardown.
-        pub fn destroy_vspace(root: PhysAddr, space: &crate::cap::space::CapabilitySpace) {
+        /// walk's CREATED_VSPACES teardown — and C2-N1's stale
+        /// frame-mapping sweep runs after that release, same as the real
+        /// `drop_dead_vspace_records` call.
+        pub fn destroy_vspace(root: PhysAddr, space: &mut crate::cap::space::CapabilitySpace) {
             let leaves: Vec<u64> = {
                 let table = TRANSLATIONS.lock();
                 table
@@ -331,29 +333,41 @@ pub mod mm {
                 }
                 let _ = crate::mm::pmm::PMM.lock().free(phys, 0);
             }
-            let mut registry = CREATED_VSPACES.lock();
-            for slot in registry.iter_mut() {
-                if let Some(entry) = slot {
-                    if entry.root == root {
-                        *slot = None;
+            {
+                let mut registry = CREATED_VSPACES.lock();
+                for slot in registry.iter_mut() {
+                    if let Some(entry) = slot {
+                        if entry.root == root {
+                            *slot = None;
+                        }
                     }
                 }
             }
+            space.drop_dead_vspace_records(root);
         }
 
-        /// Register a live VSpace in the model registry.
-        pub fn register_vspace(root: PhysAddr, owner_cspace_root: u64) {
+        /// Register a live VSpace in the model registry — mirrors the
+        /// production `vmm::register_vspace` (dedup + first-free slot;
+        /// false when all slots are occupied).
+        pub fn register_vspace(root: PhysAddr, owner_cspace_root: u64) -> bool {
             let mut registry = CREATED_VSPACES.lock();
+            if registry
+                .iter()
+                .flatten()
+                .any(|entry| entry.root == root)
+            {
+                return true;
+            }
             for slot in registry.iter_mut() {
                 if slot.is_none() {
                     *slot = Some(VSpaceRecord {
                         root,
                         owner_cspace_root,
                     });
-                    return;
+                    return true;
                 }
             }
-            panic!("CREATED_VSPACES model full");
+            false
         }
 
         /// Test reset: drop every record and every translation.
