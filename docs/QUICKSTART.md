@@ -79,6 +79,8 @@ tools/run-userland-tcg.sh --run-root /tmp/veridian-graphical \
 
 F1 shows help, F2 lists files, F3 lists processes and F4 returns to the
 terminal. F5 switches between light and dark while retaining input/output.
+The mouse can also activate dock items and the theme label; see the
+[native pointer guide](tracku/U56_NATIVE_POINTER.md).
 The [extension guide](tracku/U55_DESKTOP_EXTENSIONS.md) explains themes and
 new actions. The [U54 desktop guide](tracku/U54_DESKTOP_DESIGN.md) shows the
 refined native interface and its keyboard dock. Backspace, Ctrl-U

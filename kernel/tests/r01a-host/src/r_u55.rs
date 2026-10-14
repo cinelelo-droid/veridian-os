@@ -20,8 +20,9 @@ mod tests {
         let source = read_anchor("console/src/main.rs");
         assert!(source.contains("action.effect == actions::Effect::CycleTheme"));
         let local = source.find("graphics::request_next_theme();").unwrap();
+        // U56 re-aim: keyboard and click delivery share the same disjoint effect branches.
         assert!(
-            source[local..].find("continue;").unwrap()
+            source[local..].find("} else {").unwrap()
                 < source[local..].find("rx_push_batch(bytes)").unwrap()
         );
         let graphics = read_anchor("console/src/graphics.rs");

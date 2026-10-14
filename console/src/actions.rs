@@ -150,3 +150,40 @@ pub fn input(id: u8) -> &'static [u8] {
         _ => b"",
     }
 }
+
+/// The same catalog and admitted dock geometry define clickable hit regions.
+pub fn hit_test(x: usize, y: usize) -> Option<u8> {
+    use crate::layout::{NATIVE, Rect};
+    fn inside(area: Rect, x: usize, y: usize) -> bool {
+        x >= area.x && y >= area.y && x < area.x + area.width && y < area.y + area.height
+    }
+    if let Some(action) = ACTIONS
+        .iter()
+        .find(|action| action.effect == Effect::CycleTheme)
+    {
+        if inside(
+            Rect::new(
+                NATIVE.theme_label.0 - 4,
+                0,
+                NATIVE.readiness.x - NATIVE.theme_label.0 - 8,
+                NATIVE.menu.height,
+            ),
+            x,
+            y,
+        ) {
+            return Some(action.id);
+        }
+    }
+    let area = NATIVE.dock(dock().count());
+    for (index, action) in dock().enumerate() {
+        let x0 = area.x + NATIVE.dock_padding + index * NATIVE.dock_slot;
+        if inside(
+            Rect::new(x0, area.y + 1, NATIVE.dock_slot, area.height - 2),
+            x,
+            y,
+        ) {
+            return Some(action.id);
+        }
+    }
+    None
+}

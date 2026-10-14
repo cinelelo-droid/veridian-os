@@ -1,0 +1,251 @@
+struct U56Controller {
+    config: u8,
+    pending: u8,
+    commands: Vec<u8>,
+    writes: Vec<u8>,
+    replies: std::collections::VecDeque<(u8, u8)>,
+    fault: u8,
+    polls: usize,
+}
+impl U56Controller {
+    fn new(fault: u8) -> Self {
+        Self {
+            config: 0x47,
+            pending: 0,
+            commands: Vec::new(),
+            writes: Vec::new(),
+            replies: Default::default(),
+            fault,
+            polls: 0,
+        }
+    }
+}
+impl mouse::Controller for U56Controller {
+    fn status(&mut self) -> u8 {
+        self.polls += 1;
+        if self.fault == 1 {
+            return 2;
+        }
+        self.replies.front().map_or(0, |entry| entry.0)
+    }
+    fn data(&mut self) -> u8 {
+        self.replies.pop_front().expect("H response").1
+    }
+    fn command(&mut self, byte: u8) {
+        self.commands.push(byte);
+        self.pending = byte;
+        if byte == 0x20 {
+            self.replies.push_back((1, self.config));
+        }
+    }
+    fn send(&mut self, byte: u8) {
+        self.writes.push(byte);
+        if self.pending == 0x60 {
+            self.config = byte;
+            return;
+        }
+        assert_eq!(self.pending, 0xd4);
+        if self.fault == 2 {
+            return;
+        }
+        let status = match self.fault {
+            4 => 1,
+            5 => 0xa1,
+            _ => 0x21,
+        };
+        self.replies
+            .push_back((status, if self.fault == 3 { 0xfc } else { 0xfa }));
+        if byte == 0xff {
+            self.replies.push_back((0x21, 0xaa));
+            self.replies
+                .push_back((0x21, if self.fault == 6 { 3 } else { 0 }));
+        }
+    }
+}
+
+#[test]
+fn u56_mouse_initialization_masks_irq12_preserves_keyboard_and_proves_packet_type() {
+    let mut io = U56Controller::new(0);
+    assert_eq!(mouse::initialize(&mut io), Ok(()));
+    assert_eq!(io.config, 0x45);
+    assert_eq!(io.commands, [0x20, 0x60, 0xa8, 0xd4, 0xd4]);
+    assert_eq!(io.writes, [0x45, 0xff, 0xf4]);
+    assert!(io.replies.is_empty());
+    assert_eq!(io.config & 0x41, 0x41);
+    assert_eq!(io.config & 2, 0);
+}
+
+#[test]
+fn u56_mouse_setup_refusals_are_bounded_and_do_not_enable_an_unverified_device() {
+    for (fault, error) in [
+        (1, mouse::InitError::Busy),
+        (2, mouse::InitError::Timeout),
+        (3, mouse::InitError::Ack),
+        (4, mouse::InitError::Source),
+        (5, mouse::InitError::Data),
+        (6, mouse::InitError::Device),
+    ] {
+        let mut io = U56Controller::new(fault);
+        assert_eq!(mouse::initialize(&mut io), Err(error));
+        assert!(io.polls < 4 * 16_384);
+        assert!(!io.writes.contains(&0xf4));
+        if fault != 1 {
+            assert!(io.commands.contains(&0xa7));
+            assert_eq!(io.config & 0x41, 0x41);
+            assert_eq!(io.config & 2, 0);
+            assert_ne!(io.config & 0x20, 0);
+        }
+    }
+}
+
+fn u56_packet(mouse: &mut mouse::Mouse, bytes: [u8; 3]) -> Option<mouse::Update> {
+    assert_eq!(mouse.feed(bytes[0]), None);
+    assert_eq!(mouse.feed(bytes[1]), None);
+    mouse.feed(bytes[2])
+}
+
+#[test]
+fn u56_mouse_uses_nine_bit_signs_inverts_y_and_clips_both_screen_edges() {
+    let mut mouse = mouse::Mouse::new();
+    let update = u56_packet(&mut mouse, [8, 200, 0]).unwrap();
+    assert_eq!((update.x, update.y), (212, 36));
+    let update = u56_packet(&mut mouse, [0x18, 200, 0]).unwrap();
+    assert_eq!(update.x, 156);
+    let update = u56_packet(&mut mouse, [8, 0, 200]).unwrap();
+    assert_eq!(update.y, 0);
+    let update = u56_packet(&mut mouse, [0x28, 0, 156]).unwrap();
+    assert_eq!(update.y, 100);
+    for _ in 0..10 {
+        u56_packet(&mut mouse, [0x28, 255, 1]);
+    }
+    let update = u56_packet(&mut mouse, [8, 0, 0]).unwrap();
+    assert_eq!((update.x, update.y), (799, 599));
+    for _ in 0..10 {
+        u56_packet(&mut mouse, [0x18, 1, 255]);
+    }
+    let update = u56_packet(&mut mouse, [8, 0, 0]).unwrap();
+    assert_eq!((update.x, update.y), (0, 0));
+}
+
+#[test]
+fn u56_corrupt_partial_overflow_and_held_buttons_cannot_invent_repeated_clicks() {
+    let mut mouse = mouse::Mouse::new();
+    assert_eq!(mouse.feed(0), None);
+    assert_eq!(mouse.feed(8), None);
+    mouse.reset_packet();
+    assert!(u56_packet(&mut mouse, [9, 0, 0]).unwrap().left_pressed);
+    assert!(!u56_packet(&mut mouse, [9, 10, 0]).unwrap().left_pressed);
+    assert!(!u56_packet(&mut mouse, [8, 0, 0]).unwrap().left_pressed);
+    assert_eq!(u56_packet(&mut mouse, [0xc9, 200, 200]), None);
+    assert!(!u56_packet(&mut mouse, [9, 0, 0]).unwrap().left_pressed);
+    u56_packet(&mut mouse, [8, 0, 0]);
+    assert!(u56_packet(&mut mouse, [9, 0, 0]).unwrap().left_pressed);
+}
+
+#[test]
+fn u56_hits_follow_catalog_slots_and_exclude_frame_terminal_and_dock_padding() {
+    let layout = &layout::NATIVE;
+    let dock = layout.dock(actions::dock().count());
+    for (index, action) in actions::dock().enumerate() {
+        assert_eq!(
+            actions::hit_test(layout.icon_x(dock, index) + 18, dock.y + 22),
+            Some(action.id)
+        );
+    }
+    assert_eq!(actions::hit_test(layout.theme_label.0, 14), Some(5));
+    for (x, y) in [
+        (0, 0),
+        (45, 78),
+        (400, 200),
+        (dock.x, dock.y),
+        (dock.x + dock.width, 550),
+        (400, 600),
+    ] {
+        assert_eq!(actions::hit_test(x, y), None);
+    }
+}
+
+struct U56Surface(Vec<u32>);
+impl U56Surface {
+    fn new() -> Self {
+        Self(
+            (0..800 * 600 + 64)
+                .map(|i| {
+                    if i < 800 * 600 {
+                        (i as u32 * 53) & 0xffffff
+                    } else {
+                        0xdeadbeef
+                    }
+                })
+                .collect(),
+        )
+    }
+}
+impl canvas::Pixels for U56Surface {
+    fn pixel(&mut self, x: usize, y: usize, colour: u32) {
+        assert!(x < 800 && y < 600);
+        self.0[y * 800 + x] = colour;
+    }
+}
+impl pointer::Surface for U56Surface {
+    fn read_pixel(&self, x: usize, y: usize) -> u32 {
+        assert!(x < 800 && y < 600);
+        self.0[y * 800 + x]
+    }
+}
+
+#[test]
+fn u56_pointer_movement_restores_exact_background_and_clips_every_edge() {
+    let mut surface = U56Surface::new();
+    let original = surface.0.clone();
+    let mut pointer = pointer::Pointer::new();
+    for (x, y) in [
+        (12, 36),
+        (112, 100),
+        (0, 0),
+        (799, 599),
+        (799, 0),
+        (0, 599),
+        (usize::MAX, usize::MAX),
+    ] {
+        pointer.show(&mut surface, &theme::LIGHT, x, y);
+        pointer.hide(&mut surface);
+        assert_eq!(surface.0, original);
+    }
+}
+
+#[test]
+fn u56_pointer_does_not_restore_stale_text_after_live_writes_or_theme_composition() {
+    let mut surface = U56Surface::new();
+    let mut pointer = pointer::Pointer::new();
+    pointer.show(&mut surface, &theme::LIGHT, 112, 100);
+    pointer.hide(&mut surface); // The real provider begins every scene mutation here.
+    canvas::rect(
+        &mut surface,
+        112,
+        100,
+        32,
+        16,
+        canvas::Paint::Solid(theme::LIGHT.palette.paper),
+    );
+    canvas::label(
+        &mut surface,
+        112,
+        100,
+        b"echo",
+        fonts::MONO,
+        theme::LIGHT.palette.ink,
+        canvas::Paint::Solid(theme::LIGHT.palette.paper),
+    );
+    let expected = surface.0.clone();
+    pointer.show(&mut surface, &theme::LIGHT, 112, 100);
+    pointer.hide(&mut surface);
+    assert_eq!(surface.0, expected);
+    let mut desktop = desktop::Desktop::new();
+    desktop.set_theme(&theme::DARK);
+    desktop.paint(&mut surface);
+    let expected = surface.0.clone();
+    pointer.show(&mut surface, &theme::DARK, 112, 100);
+    pointer.hide(&mut surface);
+    assert_eq!(surface.0, expected);
+}

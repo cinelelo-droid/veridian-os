@@ -1,0 +1,62 @@
+TIMESTAMP: 2026-10-14T12:24:55.839697+00:00
+RUNNER: Codex, second architect; native graphical implementation.
+BASE: U55 f8547ba210b90dfba4cde099712074afc59795e0;
+  integration c1c46da607a1bdfb5a3d015860be15412c201089.
+BRANCH: feat/u56-pointer-desktop
+COMMITS: C1 implementation; C2 evidence contains the completed record. No PR/merge.
+SCOPE: Bounded polled PS/2 mouse, provider-owned pointer overlay, dock/theme
+  clicks sharing real keyboard actions, live text/theme preservation.
+GATES:
+  H1: actual display/keyboard/theme/ring/mouse/pointer bodies51/0:
+   44 carried plus seven setup/refusal/sign/hold/hit/clip/live-write cases.
+    Registers/capability/page inputs remain H; no native I/O/IRQ credit from H.
+  H2: carried process/launch and selected regressions:
+    process71/0, launch113/0, selected643/0 including four U56 witnesses.
+   43 inherited exclusions reproduce at current/pre-U56 source roots with
+    the SAME final binary and stable SHA; no missing anchors. This is source
+    comparison, not an independently compiled baseline or full-suite claim.
+    Cgroup oom_kill stays0; no new failure excluded. Observer outcomes7/0
+    and echo/input-exclusion pacing6/0 retained.
+  C1: both mandatory Cargo checks exit0; exact argv in ../u56/build-results.json.
+    Console22/24 staging slots, existing2MiB aperture,17-program pack and25
+    staged ELFs; no larger resource/claim/slot/deadline/retry limits.
+  N1: draft native PASS:16 commands, five actual native children and15
+    unmodified VGA captures. All four dock icons, held-button motion, actual
+    ls exit0, live writes under pointer, theme clicks/partial-line retention,
+    keyboard and serial pass. Clean C1 source/image/coordinate receipts are
+    re-derived and retained by C2 before publication.
+  A1: full ABI guard: not run — gated on final implementation commit.
+  D1: changed Rust formatting/Python AST, manifest and font regeneration PASS.
+    Kernel251/176388/848/174 census and protected sources unchanged; six
+    parked-copy SHA checks PASS. Fonts remain11906 bytes. Source receipts:
+   120 native,35 graphics-H,17 process-H,49 launch-H.
+TRIALS / RESOURCE BOUNDS:
+  First native trial BOUND: observer expected LF where raw UART uses CRLF;
+    production pointer movement was present. Corrected observer separator.
+    Draft PASS retains draft inputs; its pointer-coordinate list alias was
+    corrected to copy at capture time for final immutable coordinate receipts.
+  Initial regression compiler exit101: filesystem full writing temporary
+    codegen objects; no tests executed. Hashed only failed U56 object outputs
+    and removed those reproducible files. Final643/0 uses the same test
+    selection with CARGO_PROFILE_TEST_DEBUG=0; assertions/optimization unchanged.
+    Initial failure and final exact argv/env/log retained separately. Mandatory
+    Cargo checks preceded hashed cleanup of only completed-check debug cache;
+    prior generated boot outputs cleaned while logs/captures/source preserved.
+  IRQ12 stays disabled; auxiliary controller input is READ-polled through the
+    existing per-TCB ports and serialized drain. Mouse unavailable falls back
+    to keyboard/serial. No native mouse IRQ/hardware/KVM/SMP claim.
+  Pointer14x20 uses1120 bytes of saved pixels, clipped to the mapped raster;
+    provider erases before composition/dispatch and redraws before IPC. No
+    full-screen backbuffer/heap/new thread. Theme/scene composition stays24
+    scanlines/request. Motion coalesces; button press edges activate once.
+  Fixed window/decorative frame markers, no dragging/wheel/file-browser app,
+    USB/alternate mouse protocol, persistence, alternate GPU or inference.
+    Mouse motion is polled when READ resumes after a non-reading command.
+DELIVERABLES:
+  console/src/mouse.rs,pointer.rs and shared actions/provider integration;
+  docs/tracku/U56_NATIVE_POINTER.md; actual host/native observers and
+  kernel/logs/u56/ receipts/captures with exact raw UART.
+never_touched:
+  Kernel/src, init, shared/frozen wires, PM, shell, global resource limits,
+  other providers, manifest, normative docs, old evidence and parked
+  table-direct-map-retention. Prior source pin re-aimed for shared delivery.

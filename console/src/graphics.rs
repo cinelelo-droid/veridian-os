@@ -3,6 +3,7 @@
 //! untyped only after an exclusive Display claim, and SYS_RETYPE/MAP enforce it.
 use crate::desktop::{Desktop, HEIGHT, Pixels, WIDTH};
 use crate::theme;
+use crate::{mouse, pointer};
 use core::sync::atomic::{AtomicUsize, Ordering};
 use libveridian::syscalls::{cnode_revoke, ioport_enable, print, retype, vspace_map_frame_into};
 use veridian_shared::boot_info::*;
@@ -17,6 +18,69 @@ static mut READY: bool = false;
 static mut COMPOSED_ROWS: usize = 0;
 static THEME_REQUESTED: AtomicUsize = AtomicUsize::new(0);
 static mut APPLIED_THEME: usize = 0;
+static POINTER_POSITION: AtomicUsize = AtomicUsize::new(0);
+static mut POINTER: pointer::Pointer = pointer::Pointer::new();
+static mut PAINTED_POSITION: usize = 0;
+
+/// Input workers publish position only; painting stays on the sole provider.
+pub fn request_pointer(x: usize, y: usize) {
+    POINTER_POSITION.store(
+        (1 << 20) | x.min(WIDTH - 1) | (y.min(HEIGHT - 1) << 10),
+        Ordering::Release,
+    );
+}
+
+pub fn enable_pointer() {
+    request_pointer(mouse::INITIAL.0, mouse::INITIAL.1);
+}
+
+pub fn begin_frame() {
+    // SAFETY: provider only; the overlay is removed before any frame/text mutation.
+    unsafe {
+        if (&*(&raw const DESKTOP)).is_some() {
+            (&mut *(&raw mut POINTER)).hide(&mut NativePixels);
+        }
+    }
+}
+
+pub fn finish_frame() {
+    // SAFETY: provider only; all references end before reply/receive IPC.
+    unsafe {
+        let position = POINTER_POSITION.load(Ordering::Acquire);
+        if position & (1 << 20) == 0 {
+            return;
+        }
+        if let Some(desktop) = (&*(&raw const DESKTOP)).as_ref() {
+            let x = position & 1023;
+            let y = (position >> 10) & 1023;
+            (&mut *(&raw mut POINTER)).show(&mut NativePixels, desktop.theme(), x, y);
+            if position != PAINTED_POSITION {
+                PAINTED_POSITION = position;
+                print("[CONSOLE] pointer x=");
+                decimal(x);
+                print(" y=");
+                decimal(y);
+                print("\n");
+            }
+        }
+    }
+}
+
+fn decimal(mut value: usize) {
+    let mut bytes = [0u8; 20];
+    let mut start = bytes.len();
+    loop {
+        start -= 1;
+        bytes[start] = b'0' + (value % 10) as u8;
+        value /= 10;
+        if value == 0 {
+            break;
+        }
+    }
+    if let Ok(text) = core::str::from_utf8(&bytes[start..]) {
+        print(text);
+    }
+}
 
 /// IRQ/input workers publish intent only. The provider owns all scene changes.
 pub fn request_next_theme() {
@@ -150,6 +214,19 @@ pub fn select_mode(io: &mut impl ModeIo) -> bool {
 }
 
 struct NativePixels;
+impl pointer::Surface for NativePixels {
+    fn read_pixel(&self, x: usize, y: usize) -> u32 {
+        if x >= WIDTH || y >= HEIGHT {
+            return 0;
+        }
+        // SAFETY: reads the same RW IoMem cap mapping and checked raster as stores.
+        unsafe {
+            (FRAMEBUFFER as *const u32)
+                .add(y * WIDTH + x)
+                .read_volatile()
+        }
+    }
+}
 impl Pixels for NativePixels {
     fn pixel(&mut self, x: usize, y: usize, colour: u32) {
         if x >= WIDTH || y >= HEIGHT {

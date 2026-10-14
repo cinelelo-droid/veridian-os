@@ -45,6 +45,8 @@ mod fonts;
 mod graphics;
 mod keyboard;
 mod layout;
+mod mouse;
+mod pointer;
 mod theme;
 use veridian_shared::slot_layout::{
     DOMAIN_SERVICE_IRQ_NOTIF_SLOT, DOMAIN_SERVICE_PROVIDER_TCB_SLOT, DOMAIN_SERVICE_REGISTRY_SLOT,
@@ -246,11 +248,45 @@ static RX_TAIL: AtomicUsize = AtomicUsize::new(0);
 // work without spinning or retaining a lock across IPC/yield.
 static INPUT_DRAIN: AtomicBool = AtomicBool::new(false);
 static KEYBOARD_READY: AtomicBool = AtomicBool::new(false);
+static MOUSE_READY: AtomicBool = AtomicBool::new(false);
 static TOOLBAR_ACTION: AtomicU8 = AtomicU8::new(0);
 // Startup's wire witnesses remain on UART; visual output starts behind
 // the evidence client's final WRITE, before it releases the input epoch.
 static GRAPHICAL_USER_SESSION: AtomicBool = AtomicBool::new(false);
 static mut KEYBOARD: keyboard::Keyboard = keyboard::Keyboard::new();
+static mut MOUSE: mouse::Mouse = mouse::Mouse::new();
+
+/// Shared keyboard/click delivery. Reserve whole input packets before publishing.
+fn deliver_action(number: u8, clicked: bool) -> u32 {
+    let Some(action) = actions::by_id(number) else {
+        return 0;
+    };
+    let accepted = if action.effect == actions::Effect::CycleTheme {
+        graphics::request_next_theme();
+        true
+    } else {
+        let bytes = keyboard::shortcut(number);
+        if !rx_push_batch(bytes) {
+            print("[CONSOLE] action refused: ring full\n");
+            return 0;
+        }
+        TOOLBAR_ACTION.store(number, Ordering::Release);
+        for &byte in bytes {
+            rx_echo(byte);
+        }
+        true
+    };
+    if accepted {
+        print(if clicked {
+            "[CONSOLE] mouse action="
+        } else {
+            "[CONSOLE] keyboard shortcut="
+        });
+        print_dec(u64::from(number));
+        print("\n");
+    }
+    actions::input(number).len() as u32
+}
 
 fn rx_push_batch(bytes: &[u8]) -> bool {
     let head = RX_HEAD.load(Ordering::Relaxed);
@@ -285,8 +321,28 @@ fn uart_drain_rx() -> u32 {
                 break;
             }
             let raw = inb(0x60);
-            // Mouse/error bytes never become keyboard commands.
-            if status & 0xe0 != 0 {
+            if status & 0xc0 != 0 {
+                // Corrupt AUX input cannot complete an old partial packet.
+                if status & 0x20 != 0 {
+                    unsafe {
+                        (&mut *(&raw mut MOUSE)).reset_packet();
+                    }
+                }
+                continue;
+            }
+            if status & 0x20 != 0 {
+                if MOUSE_READY.load(Ordering::Acquire) {
+                    // SAFETY: INPUT_DRAIN owns both decoders; workers publish intent only.
+                    let update = unsafe { (&mut *(&raw mut MOUSE)).feed(raw) };
+                    if let Some(update) = update {
+                        graphics::request_pointer(update.x, update.y);
+                        if update.left_pressed {
+                            if let Some(action) = actions::hit_test(update.x, update.y) {
+                                n += deliver_action(action, true);
+                            }
+                        }
+                    }
+                }
                 continue;
             }
             // SAFETY: decoder is accessed only while holding INPUT_DRAIN.
@@ -302,25 +358,7 @@ fn uart_drain_rx() -> u32 {
                     }
                 }
                 Some(keyboard::Key::Shortcut(number)) => {
-                    if actions::by_id(number)
-                        .is_some_and(|action| action.effect == actions::Effect::CycleTheme)
-                    {
-                        graphics::request_next_theme();
-                        continue;
-                    }
-                    let bytes = keyboard::shortcut(number);
-                    if rx_push_batch(bytes) {
-                        TOOLBAR_ACTION.store(number, Ordering::Release);
-                        for &byte in bytes {
-                            rx_echo(byte);
-                        }
-                        n += bytes.len() as u32;
-                        print("[CONSOLE] keyboard shortcut=");
-                        print_dec(u64::from(number));
-                        print("\n");
-                    } else {
-                        print("[CONSOLE] keyboard shortcut refused: ring full\n");
-                    }
+                    n += deliver_action(number, false);
                 }
                 None => {}
             }
@@ -401,6 +439,43 @@ fn keyboard_initialize() -> bool {
     true
 }
 
+fn mouse_initialize() {
+    struct Ports;
+    impl mouse::Controller for Ports {
+        fn status(&mut self) -> u8 {
+            inb(0x64)
+        }
+        fn data(&mut self) -> u8 {
+            inb(0x60)
+        }
+        fn command(&mut self, byte: u8) {
+            outb(0x64, byte);
+        }
+        fn send(&mut self, byte: u8) {
+            outb(0x60, byte);
+        }
+    }
+    match mouse::initialize(&mut Ports) {
+        Ok(()) => {
+            MOUSE_READY.store(true, Ordering::Release);
+            graphics::enable_pointer();
+            print("[CONSOLE] mouse ready backend=ps2 packet=3 polled irq12=disabled\n");
+        }
+        Err(error) => {
+            print("[CONSOLE] mouse unavailable: ");
+            print(match error {
+                mouse::InitError::Busy => "controller busy",
+                mouse::InitError::Timeout => "response timeout",
+                mouse::InitError::Source => "unexpected response source",
+                mouse::InitError::Data => "response parity/timeout error",
+                mouse::InitError::Ack => "command ack refused",
+                mouse::InitError::Device => "unsupported packet device",
+            });
+            print("; keyboard and serial retained\n");
+        }
+    }
+}
+
 fn rx_push(byte: u8) {
     let head = RX_HEAD.load(Ordering::Relaxed);
     let next = (head + 1) % RX_CAP;
@@ -453,8 +528,12 @@ extern "C" fn provider_server() -> ! {
         park();
     }
     print("[CONSOLE] irq4 armed\n");
-    if graphics::initialize(DOMAIN_SERVICE_PROVIDER_TCB_SLOT) && !keyboard_initialize() {
-        print("[CONSOLE] keyboard unavailable: setup refused; serial input retained\n");
+    if graphics::initialize(DOMAIN_SERVICE_PROVIDER_TCB_SLOT) {
+        if keyboard_initialize() {
+            mouse_initialize();
+        } else {
+            print("[CONSOLE] keyboard unavailable: setup refused; serial input retained\n");
+        }
     }
     let _ = signal(DOMAIN_SERVICE_REQ_NOTIF_SLOT);
 
@@ -468,8 +547,12 @@ extern "C" fn provider_server() -> ! {
         let mut w = [0u64; 8];
         w.copy_from_slice(&out[4..12]);
         w[0] = w0;
+        graphics::begin_frame();
         graphics::compose_step();
         let reply = dispatch(out[0], &w, &mut out, &mut session_open, &mut session_tid);
+        if GRAPHICAL_USER_SESSION.load(Ordering::Acquire) {
+            graphics::finish_frame();
+        }
         w0 = reply_one(door, reply, &mut out);
     }
 }
