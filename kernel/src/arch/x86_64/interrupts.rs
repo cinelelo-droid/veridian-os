@@ -132,17 +132,8 @@ pub extern "C" fn invalid_opcode_handler(frame: &InterruptFrame) {
     crate::serial_println!("║ R15:    {:#018x}             ║", frame.r15);
     crate::serial_println!("╚══════════════════════════════════════════╝");
 
-    crate::serial_println!("[DEBUG] Stack dump from RSP:");
-    let rsp_aligned = frame.rsp & !7;
-    for i in -8i64..24i64 {
-        let addr = rsp_aligned.wrapping_add((i * 8) as u64);
-        if addr >= 0xffff_8000_0000_0000 {
-            let val = unsafe { *(addr as *const u64) };
-            let marker = if addr == frame.rsp { "=>" } else { "  " };
-            crate::serial_println!("{} {:#018x}: {:#018x}", marker, addr, val);
-        }
-    }
-    halt_loop();
+    dump_kernel_stack_window(frame.rsp);
+    fatal_halt("invalid opcode", frame);
 }
 
 /// Device Not Available (#NM, vector 7)
@@ -377,18 +368,8 @@ pub extern "C" fn general_protection_handler(frame: &InterruptFrame) {
     crate::serial_println!("║ RDX:    {:#018x}             ║", frame.rdx);
     crate::serial_println!("╚══════════════════════════════════════════╝");
 
-    crate::serial_println!("[DEBUG] Stack dump from RSP:");
-    let rsp_aligned = frame.rsp & !7;
-    for i in -8..24 {
-        let addr = rsp_aligned.wrapping_add((i * 8) as u64);
-        if addr >= 0xffff_8000_0000_0000 {
-            let val = unsafe { *(addr as *const u64) };
-            let marker = if addr == frame.rsp { "=>" } else { "  " };
-            crate::serial_println!("{} {:#018x}: {:#018x}", marker, addr, val);
-        }
-    }
-
-    halt_loop();
+    dump_kernel_stack_window(frame.rsp);
+    fatal_halt("general protection fault", frame);
 }
 
 /// Page Fault (#PF, vector 14)
@@ -472,18 +453,8 @@ pub extern "C" fn page_fault_handler(frame: &InterruptFrame) {
     crate::serial_println!("║ RSP:     {:#018x}             ║", frame.rsp);
     crate::serial_println!("╚══════════════════════════════════════════╝");
 
-    crate::serial_println!("[DEBUG] Stack dump from RSP:");
-    let rsp_aligned = frame.rsp & !7;
-    for i in -8..24 {
-        let addr = rsp_aligned.wrapping_add((i * 8) as u64);
-        if addr >= 0xffff_8000_0000_0000 {
-            let val = unsafe { *(addr as *const u64) };
-            let marker = if addr == frame.rsp { "=>" } else { "  " };
-            crate::serial_println!("{} {:#018x}: {:#018x}", marker, addr, val);
-        }
-    }
-
-    halt_loop();
+    dump_kernel_stack_window(frame.rsp);
+    fatal_halt("page fault", frame);
 }
 
 /// x87 FPU Error (#MF, vector 16)
@@ -744,6 +715,46 @@ where
         }
     }
     result
+}
+
+/// Dump the kernel-half stack window around `rsp` (8 qwords before, 24 after).
+///
+/// Only kernel-half addresses (>= 0xffff_8000_0000_0000) are dereferenced: a
+/// user-space `rsp` produces no data lines, which is expected — probing a
+/// user stack in the interrupted context could fault again. The explicit
+/// empty-dump note keeps "nothing to dump" distinguishable from a stalled
+/// or truncated print when auditing serial logs.
+fn dump_kernel_stack_window(rsp: u64) {
+    crate::serial_println!("[DEBUG] Stack dump from RSP:");
+    let rsp_aligned = rsp & !7;
+    let mut dumped = 0usize;
+    for i in -8i64..24i64 {
+        let addr = rsp_aligned.wrapping_add((i * 8) as u64);
+        if addr >= 0xffff_8000_0000_0000 {
+            let val = unsafe { *(addr as *const u64) };
+            let marker = if addr == rsp { "=>" } else { "  " };
+            crate::serial_println!("{} {:#018x}: {:#018x}", marker, addr, val);
+            dumped += 1;
+        }
+    }
+    if dumped == 0 {
+        crate::serial_println!(
+            "  (no kernel-space words; rsp={:#018x} is outside the kernel half)",
+            rsp
+        );
+    }
+}
+
+/// Emit the terminal marker for an exception that reached the halt path,
+/// then stop the CPU. The marker runs before `halt_loop` so a frozen VM is
+/// distinguishable from a mid-dump stall when auditing serial logs.
+fn fatal_halt(exception: &str, frame: &InterruptFrame) -> ! {
+    crate::serial_println!(
+        "[FATAL] unhandled {} origin={} — halting CPU",
+        exception,
+        if frame.cs & 3 == 3 { "user" } else { "kernel" }
+    );
+    halt_loop()
 }
 
 /// Halt the CPU in an infinite loop.
