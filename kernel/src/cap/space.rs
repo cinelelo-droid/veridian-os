@@ -2448,7 +2448,7 @@ impl CapabilitySpace {
     ) {
         // Record the first fault and increment the count, then release the
         // borrow so the quarantine attempt can re-borrow `self`.
-        let (notif_id, lifecycle, fault_count, budget, cur_containment) = {
+        let (notif_binding, lifecycle, fault_count, budget, cur_containment) = {
             let Some(domain) = self.dma_domain_object_mut(domain_id) else {
                 return;
             };
@@ -2521,12 +2521,30 @@ impl CapabilitySpace {
 
             // §4.6 owner notification: word0 (reason) + label (domain hint),
             // no capability slots.
-            if let Some(notif_id) = notif_id {
-                if let Some(notif) = self.notification_mut(notif_id) {
-                    // Pack fault reason into low 32 bits and the domain id as a
-                    // source hint into the high 32 bits.
-                    let word = (reason & 0xffff_ffff) | ((domain_id & 0xffff_ffff) << 32);
-                    let _ = notif.signal(word);
+            if let Some(binding) = notif_binding {
+                // R-16-D: the fault word may only reach the notification
+                // instance the binding was minted for — (index, generation)
+                // exact. A bound object that has since been freed (whether
+                // or not its slot was recycled) is generation-mismatched or
+                // empty and must never be signaled.
+                let live = self
+                    .registry_live_generation(CapType::Notification, binding.id)
+                    == Some(binding.generation);
+                if live {
+                    if let Some(notif) = self.notification_mut(binding.id) {
+                        // Pack fault reason into low 32 bits and the domain id as a
+                        // source hint into the high 32 bits.
+                        let word = (reason & 0xffff_ffff) | ((domain_id & 0xffff_ffff) << 32);
+                        let _ = notif.signal(word);
+                    }
+                } else {
+                    // The bound instance is dead; a registry slot generation
+                    // never goes backwards, so this binding can never become
+                    // live again — release it rather than leave a stale
+                    // pointer riding every future fault.
+                    if let Some(domain) = self.dma_domain_object_mut(domain_id) {
+                        domain.notification = None;
+                    }
                 }
             }
         }
