@@ -1157,3 +1157,298 @@ fn gate_vspace_create_rolls_back_on_full_registry() {
         "the rollback must be reachable after registration failure"
     );
 }
+
+// ════════════════════════════════════════════════════════════════════════
+// H. Round-2: in-vspace copyout permission gate (translate_user)
+//
+// `copy_to_user_in_vspace` writes through the DIRECT MAP — the target
+// PTE's U/S and R/W bits are NOT enforced by hardware on that path, so the
+// software walk must reject a non-USER or non-WRITABLE leaf. These tests
+// drive the production function through the model page tables; only error
+// arms execute (a passing write would dereference a direct-map alias that
+// does not exist on host).
+// ════════════════════════════════════════════════════════════════════════
+
+/// A pointer deep inside the canonical user half, page-aligned windows.
+const ZC_VA: u64 = 0x0000_4000_0000;
+const ZC_VSPACE: u64 = 0x0ABC_0000;
+
+#[test]
+fn zc_copyout_refuses_readonly_user_page() {
+    let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    vmm::reset_vspaces();
+    let mut mgr = PageTableManager::new_for_process(PhysAddr::new(ZC_VSPACE));
+    // USER + PRESENT but NOT WRITABLE — a shared read-only frame mapping.
+    mgr.map_page_with_flags(
+        VirtAddr::new(ZC_VA),
+        PhysAddr::new(0x30_0000),
+        vmm::PageFlags::PRESENT.0 | vmm::PageFlags::USER.0,
+    );
+    let err = usercopy::copy_to_user_in_vspace(PhysAddr::new(ZC_VSPACE), ZC_VA, &[0xAA; 16])
+        .expect_err("direct-map copy must refuse a read-only user page");
+    assert_eq!(err, UserCopyError::Unmapped);
+}
+
+#[test]
+fn zc_copyout_refuses_supervisor_only_page() {
+    let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    vmm::reset_vspaces();
+    let mut mgr = PageTableManager::new_for_process(PhysAddr::new(ZC_VSPACE));
+    // Present + writable at the leaf but NO USER bit — supervisor page in
+    // the user half must never receive a user-requested copyout.
+    mgr.map_page_with_flags(
+        VirtAddr::new(ZC_VA),
+        PhysAddr::new(0x30_0000),
+        vmm::PageFlags::PRESENT.0 | vmm::PageFlags::WRITABLE.0,
+    );
+    let err = usercopy::copy_to_user_in_vspace(PhysAddr::new(ZC_VSPACE), ZC_VA, &[0xAA; 16])
+        .expect_err("direct-map copy must refuse a supervisor-only page");
+    assert_eq!(err, UserCopyError::Unmapped);
+}
+
+#[test]
+fn zc_copyout_refuses_range_whose_first_page_is_ro() {
+    let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    vmm::reset_vspaces();
+    let mut mgr = PageTableManager::new_for_process(PhysAddr::new(ZC_VSPACE));
+    // First page RO, second page RW — the per-page walk must refuse at the
+    // FIRST page before any direct-map write executes. (A passing first
+    // page would write through a direct-map alias that does not exist on
+    // host, so the crossing-into-RO case is pinned by the source gate
+    // below instead of executed here.)
+    mgr.map_page_with_flags(
+        VirtAddr::new(ZC_VA),
+        PhysAddr::new(0x30_0000),
+        vmm::PageFlags::PRESENT.0 | vmm::PageFlags::USER.0,
+    );
+    mgr.map_page_with_flags(
+        VirtAddr::new(ZC_VA + PAGE_SIZE),
+        PhysAddr::new(0x31_0000),
+        vmm::PageFlags::PRESENT.0 | vmm::PageFlags::USER.0 | vmm::PageFlags::WRITABLE.0,
+    );
+    let err = usercopy::copy_to_user_in_vspace(
+        PhysAddr::new(ZC_VSPACE),
+        ZC_VA,
+        &[0xAA; (PAGE_SIZE as usize) + 16],
+    )
+    .expect_err("range starting on a read-only page must fail");
+    assert_eq!(err, UserCopyError::Unmapped);
+}
+
+#[test]
+fn zc_copyout_bounds_before_permission_walk() {
+    let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    vmm::reset_vspaces();
+    // Canonical bound: ptr above the user top refuses before any walk.
+    let err = usercopy::copy_to_user_in_vspace(
+        PhysAddr::new(ZC_VSPACE),
+        USER_CANONICAL_TOP + 1,
+        &[0xAA; 8],
+    )
+    .expect_err("non-canonical out ptr must fail");
+    assert_eq!(err, UserCopyError::NotUserRange);
+    // Crossing the 47-bit boundary: start valid, end canonical-high.
+    let err = usercopy::copy_to_user_in_vspace(
+        PhysAddr::new(ZC_VSPACE),
+        USER_CANONICAL_TOP - 3,
+        &[0xAA; 8],
+    )
+    .expect_err("range crossing the canonical boundary must fail");
+    assert_eq!(err, UserCopyError::NotUserRange);
+    // ptr + len wrapping u64 refuses as overflow, not wrap.
+    let err = usercopy::copy_to_user_in_vspace(PhysAddr::new(ZC_VSPACE), u64::MAX - 4, &[0xAA; 16])
+        .expect_err("wrapping range must fail");
+    assert_eq!(err, UserCopyError::RangeOverflow);
+}
+
+#[test]
+fn zc_copyout_refuses_unmapped_writable_request() {
+    let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    vmm::reset_vspaces();
+    // No translation at all — refusal, never a fabricated write.
+    let err = usercopy::copy_to_user_in_vspace(PhysAddr::new(ZC_VSPACE), ZC_VA, &[0xAA; 16])
+        .expect_err("unmapped out ptr must fail");
+    assert_eq!(err, UserCopyError::Unmapped);
+}
+
+// ════════════════════════════════════════════════════════════════════════
+// I. Source gates — round-2 dispatch-side invariants.
+// ════════════════════════════════════════════════════════════════════════
+
+#[test]
+fn gate_frame_unmap_protect_drop_dead_vspace_records() {
+    let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let src = kernel_src("syscall/mod.rs");
+    // Both walks must gate each snapshot record on VSpace liveness
+    // (C2-N1) and translate-before-unmap (C2-N2): a record whose VSpace
+    // died between map and apply must be dropped, never walked.
+    for arm_name in ["SYS_FRAME_UNMAP =>", "SYS_FRAME_PROTECT =>"] {
+        let arm = arm_body(&src, arm_name);
+        let live = arm
+            .find("vspace_is_registered(mapping.vspace_root)")
+            .unwrap_or_else(|| panic!("{arm_name} must check VSpace liveness per record"));
+        let unmap_call = arm
+            .find("vmm.unmap_page(mapped_virt)")
+            .unwrap_or_else(|| panic!("{arm_name} unmaps"));
+        assert!(
+            live < unmap_call,
+            "{arm_name}: liveness gate must precede the unmap"
+        );
+        let translate = arm
+            .find("vmm.translate(mapped_virt)")
+            .unwrap_or_else(|| panic!("{arm_name} must translate before unmap"));
+        assert!(
+            translate < unmap_call,
+            "{arm_name}: the translate check must precede unmap_page"
+        );
+        assert!(
+            arm.contains("frame_obj.remove_mapping_exact(mapping)"),
+            "{arm_name}: stale records are dropped, not walked"
+        );
+    }
+}
+
+#[test]
+fn gate_reply_recv_validates_out_ptr_before_commit() {
+    let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let src = kernel_src("syscall/mod.rs");
+    let arm = arm_body(&src, "SYS_REPLY_RECV =>");
+    // The chained-receive copyout writes frame.r14 after the reply
+    // commits — the out-pointer must be validated up front (SYS_RECV
+    // parity) or a bad pointer delivers a success shape over an unwritten
+    // buffer.
+    let validate = arm
+        .find("validate_optional_user_output")
+        .expect("SYS_REPLY_RECV must validate the out pointer");
+    let endpoint_touch = arm
+        .find("with_endpoint_mut(&endpoint_cap")
+        .expect("REPLY_RECV touches the endpoint");
+    assert!(
+        validate < endpoint_touch,
+        "out-ptr validation must precede any endpoint state change"
+    );
+}
+
+#[test]
+fn gate_next_timer_clamps_delay_to_oneshot_hw_max() {
+    let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let src = kernel_src("sched/scheduler.rs");
+    let body = fn_body(&src, "pub fn schedule_next_timer");
+    // `set_oneshot` clamps its count at 32 bits; the recorded delay must
+    // match the programmed one or `local_ticks` overshoots real time.
+    let clamp = body
+        .find("oneshot_max_micros()")
+        .expect("schedule_next_timer must clamp delay to the HW max");
+    let record = body
+        .find("q.last_programmed_delay = delay")
+        .expect("records the programmed delay");
+    assert!(clamp < record, "the clamp must precede recording");
+    let program = body
+        .find("TimerImpl::set_oneshot(delay)")
+        .expect("programs the timer");
+    assert!(record < program, "record the clamped value, then program");
+}
+
+#[test]
+fn gate_smp_exposes_oneshot_max_micros() {
+    let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let src = kernel_src("arch/x86_64/smp.rs");
+    let body = fn_body(&src, "pub fn lapic_oneshot_max_micros");
+    assert!(
+        body.contains("LAPIC_TICKS_10MS"),
+        "the bound must derive from the calibrated tick rate"
+    );
+    assert!(
+        body.contains("0xFFFF_FFFF"),
+        "the 32-bit initial-count register is the ceiling"
+    );
+    // And the arch trait + x86 impl expose it to the scheduler.
+    let arch = kernel_src("arch/mod.rs");
+    assert!(
+        arch.contains("fn oneshot_max_micros() -> u64"),
+        "Timer trait must carry the bound"
+    );
+    let x86 = kernel_src("arch/x86_64/mod.rs");
+    assert!(
+        x86.contains("lapic_oneshot_max_micros()"),
+        "X86Timer must delegate to the LAPIC bound"
+    );
+}
+
+#[test]
+fn gate_cnode_mint_rejects_unknown_rights_bits() {
+    let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let src = kernel_src("syscall/mod.rs");
+    let arm = arm_body(&src, "SYS_CNODE_MINT =>");
+    assert!(
+        arm.contains("CapRights::ALL.bits()"),
+        "MINT must reject rights bits outside the known mask"
+    );
+    assert!(
+        !arm.contains("CapRights::from_bits(frame.r10 as u32)")
+            || arm.contains("!(CapRights::ALL.bits() as u64)"),
+        "the `as u32` cast must be guarded by the known-bits check"
+    );
+}
+
+#[test]
+fn gate_in_vspace_copyout_requires_writable_leaf_per_page() {
+    let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let src = kernel_src("mm/usercopy.rs");
+    let body = fn_body(&src, "pub fn copy_to_user_in_vspace");
+    // The direct-map write bypasses the target PTE's permission bits —
+    // every page of the range must resolve through the user+writable
+    // walk before the copy touches it.
+    let walk = body
+        .find("translate_user(VirtAddr::new(vaddr), true)")
+        .expect("copy_to_user_in_vspace must gate on translate_user(.., true)");
+    let write = body
+        .find("copy_nonoverlapping")
+        .expect("copy_to_user_in_vspace writes via the direct map");
+    assert!(
+        walk < write,
+        "the permission-checked translate must precede the write"
+    );
+    // Plain `translate` (PRESENT-only) must not remain on the write path.
+    let segment = &body[walk..write];
+    assert!(
+        !segment.contains(".translate(VirtAddr::new(vaddr))"),
+        "the write path must not fall back to the PRESENT-only translate"
+    );
+    // And production vmm.rs must carry the folded-levels walk.
+    let vmm_src = kernel_src("mm/vmm.rs");
+    let body = fn_body(&vmm_src, "pub fn translate_user");
+    assert!(
+        body.contains("PageFlags::USER") && body.contains("PageFlags::WRITABLE"),
+        "translate_user must fold USER|WRITABLE across walked levels"
+    );
+    assert!(
+        body.contains("pte_huge"),
+        "translate_user must honour huge leaves"
+    );
+}
+
+#[test]
+fn gate_vm_intercept_args_decode_strictly() {
+    let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let src = kernel_src("syscall/mod.rs");
+    let inject = arm_body(&src, "SYS_VM_INJECT_INTERRUPT =>");
+    assert!(
+        inject.contains("u8::try_from(frame.rsi)"),
+        "vector must reject values that do not fit u8"
+    );
+    assert!(
+        !inject.contains("frame.rsi as u8"),
+        "no silent vector truncation"
+    );
+    let msr = arm_body(&src, "SYS_VM_SET_MSR_INTERCEPT =>");
+    assert!(
+        msr.contains("u32::try_from(frame.rsi)") && msr.contains("u8::try_from(frame.rdx)"),
+        "MSR index/flags must decode strictly"
+    );
+    let io = arm_body(&src, "SYS_VM_SET_IO_INTERCEPT =>");
+    assert!(
+        io.contains("u16::try_from(frame.rsi)") && io.contains("u8::try_from(frame.rdx)"),
+        "port/flags must decode strictly"
+    );
+}

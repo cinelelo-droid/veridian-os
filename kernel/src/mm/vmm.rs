@@ -614,6 +614,86 @@ impl PageTableManager {
         }
     }
 
+    /// SEC-15: translate `virt` only when the mapping is *user-accessible*
+    /// — and, when `for_write`, writable by the user. x86 effective U/S and
+    /// R/W are the logical AND of every walked level's bits, so the folded
+    /// mask accumulates `USER|WRITABLE` from each entry down to the leaf
+    /// (a huge leaf at PDPT/PD ends the walk early).
+    ///
+    /// `translate` answers "is this VA backed" (PRESENT only); callers that
+    /// write through the returned phys via the direct map bypass the target
+    /// PTE's permission bits entirely — they must use this stricter form or
+    /// a read-only or supervisor-only user-half page can be corrupted by a
+    /// kernel-side copy (e.g. `copy_to_user_in_vspace`).
+    pub fn translate_user(&self, virt: VirtAddr, for_write: bool) -> Option<PhysAddr> {
+        // Required effective bits: USER for any user access, plus WRITABLE
+        // when the copy writes.
+        let required = PageFlags::USER.0 | if for_write { PageFlags::WRITABLE.0 } else { 0 };
+        // Fold one walked entry into the effective-permission mask.
+        // Non-present entries fail the walk outright (same as `translate`).
+        fn fold(mask: &mut u64, entry: u64) -> bool {
+            *mask &= entry & (PageFlags::USER.0 | PageFlags::WRITABLE.0);
+            PageTable::pte_present(entry)
+        }
+
+        let pml4_idx = virt.pml4_index();
+        let pdpt_idx = virt.pdpt_index();
+        let pd_idx = virt.pd_index();
+        let pt_idx = virt.pt_index();
+
+        unsafe {
+            let mut eff = PageFlags::USER.0 | PageFlags::WRITABLE.0;
+
+            let pml4 = Self::table_at(self.pml4_phys);
+            let pml4e = pml4.entries[pml4_idx];
+            if !fold(&mut eff, pml4e) {
+                return None;
+            }
+
+            let pdpt = Self::table_at(PageTable::pte_addr(pml4e));
+            let pdpte = pdpt.entries[pdpt_idx];
+            if !fold(&mut eff, pdpte) {
+                return None;
+            }
+            if PageTable::pte_huge(pdpte) {
+                // 1 GiB leaf.
+                if eff & required != required {
+                    return None;
+                }
+                let base = PageTable::pte_addr(pdpte);
+                let offset = virt.as_u64() & 0x3FFFFFFF;
+                return base.as_u64().checked_add(offset).map(PhysAddr::new);
+            }
+
+            let pd = Self::table_at(PageTable::pte_addr(pdpte));
+            let pde = pd.entries[pd_idx];
+            if !fold(&mut eff, pde) {
+                return None;
+            }
+            if PageTable::pte_huge(pde) {
+                // 2 MiB leaf.
+                if eff & required != required {
+                    return None;
+                }
+                let base = PageTable::pte_addr(pde);
+                let offset = virt.as_u64() & 0x1FFFFF;
+                return base.as_u64().checked_add(offset).map(PhysAddr::new);
+            }
+
+            let pt = Self::table_at(PageTable::pte_addr(pde));
+            let pte = pt.entries[pt_idx];
+            if !fold(&mut eff, pte) {
+                return None;
+            }
+            if eff & required != required {
+                return None;
+            }
+
+            let base = PageTable::pte_addr(pte);
+            base.as_u64().checked_add(virt.page_offset()).map(PhysAddr::new)
+        }
+    }
+
     /// Snapshot all available translation levels for `virt` without modifying
     /// the address space.  This is intended for pre-entry diagnostics.
     ///

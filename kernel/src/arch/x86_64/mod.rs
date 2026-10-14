@@ -112,6 +112,10 @@ impl crate::arch::Timer for X86Timer {
     fn set_oneshot(micros: u64) {
         smp::lapic_set_oneshot(micros);
     }
+
+    fn oneshot_max_micros() -> u64 {
+        smp::lapic_oneshot_max_micros()
+    }
 }
 
 pub struct X86InterruptController;

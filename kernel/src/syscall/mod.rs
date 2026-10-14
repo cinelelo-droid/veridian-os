@@ -837,8 +837,32 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     {
                         continue;
                     }
+                    // SEC-15 (C2-N1 residual): a record naming an
+                    // UNREGISTERED VSpace is stale bookkeeping —
+                    // `destroy_vspace` may already have freed those page
+                    // tables, so `new_for_process` would walk reclaimed
+                    // frames. Drop the record; teardown's own sweep
+                    // (`drop_dead_vspace_records`) tolerates the record
+                    // already being gone.
+                    if !crate::mm::vmm::vspace_is_registered(mapping.vspace_root) {
+                        frame_obj.remove_mapping_exact(mapping);
+                        continue;
+                    }
                     let mapped_virt = VirtAddr::new(mapping.user_vaddr);
                     let mut vmm = PageTableManager::new_for_process(mapping.vspace_root);
+                    // SEC-15 (C2-N2 residual): translate before unmap — a
+                    // stale record may name a live VSpace whose PML4 phys
+                    // was recycled; only a PTE that still maps THIS frame's
+                    // page is ours to clear. Anything else is bookkeeping
+                    // lying about reality: drop the record without touching
+                    // the tables.
+                    match vmm.translate(mapped_virt) {
+                        Some(p) if p == frame_obj.phys_base() => {}
+                        _ => {
+                            frame_obj.remove_mapping_exact(mapping);
+                            continue;
+                        }
+                    }
                     let unmapped_phys = match vmm.unmap_page(mapped_virt) {
                         Ok(phys) => phys,
                         Err(crate::mm::vmm::UnmapError::NotMapped) => {
@@ -938,8 +962,26 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     {
                         continue;
                     }
+                    // SEC-15 (C2-N1 residual, see SYS_FRAME_UNMAP): never
+                    // walk the tables of a VSpace the registry calls dead —
+                    // its frames may be reclaimed or reused. Stale records
+                    // are dropped; teardown tolerates them already gone.
+                    if !crate::mm::vmm::vspace_is_registered(mapping.vspace_root) {
+                        frame_obj.remove_mapping_exact(mapping);
+                        continue;
+                    }
                     let mapped_virt = VirtAddr::new(mapping.user_vaddr);
                     let mut vmm = PageTableManager::new_for_process(mapping.vspace_root);
+                    // SEC-15 (C2-N2 residual): the record must still describe
+                    // reality — only unmap+re-protect a PTE that maps THIS
+                    // frame's page. A mismatch is stale bookkeeping.
+                    match vmm.translate(mapped_virt) {
+                        Some(p) if p == frame_obj.phys_base() => {}
+                        _ => {
+                            frame_obj.remove_mapping_exact(mapping);
+                            continue;
+                        }
+                    }
                     let unmapped_phys = match vmm.unmap_page(mapped_virt) {
                         Ok(phys) => phys,
                         Err(crate::mm::vmm::UnmapError::NotMapped) => {
@@ -1815,6 +1857,18 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
+            // Reject rather than silently reinterpret: `as u32` truncates
+            // bits 32..64 and `from_bits` masks to ALL — either would mint
+            // a rights set the caller did not write (e.g. r10=0x1_0000_0001
+            // silently becomes READ-only). Anything outside the known
+            // rights mask is malformed input, not a valid narrower request.
+            if frame.r10 & !(CapRights::ALL.bits() as u64) != 0 {
+                crate::serial_println!(
+                    "[SYSCALL] SYS_CNODE_MINT: rights value has unknown bits {:#x}",
+                    frame.r10
+                );
+                return u64::MAX;
+            }
             let new_rights = CapRights::from_bits(frame.r10 as u32);
             let badge = frame.r8;
 
@@ -3059,6 +3113,22 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     );
                     return u64::MAX;
                 }
+            }
+
+            // SEC-15: the chained-receive copyout consumes `frame.r14`
+            // (rx_out_ptr) AFTER the reply commits, and its failure is only
+            // logged — the message registers would still be delivered as a
+            // success shape over an unwritten buffer. Validate up front,
+            // exactly like SYS_RECV, so a bad out-pointer fails the call
+            // before any state change. The asm fastpath already refuses
+            // r14 != 0 precisely because this slowpath owns the contract.
+            let out_ptr = frame.r14;
+            if let Err(err) = crate::mm::usercopy::validate_optional_user_output(
+                out_ptr,
+                core::mem::size_of::<RecvOutput>(),
+            ) {
+                crate::serial_println!("[SYSCALL] SYS_REPLY_RECV: {}", err);
+                return u64::MAX;
             }
 
             let server_idx = match scheduler::current_thread_idx() {
@@ -4420,7 +4490,18 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 Ok(r) => r.object_ref,
                 Err(_) => return u64::MAX,
             };
-            let vector = frame.rsi as u8;
+            // Reject rather than silently truncate — `as u8` would map e.g.
+            // 0x130 to vector 0x30, injecting a different vector than the
+            // caller asked for into their guest.
+            let vector = match u8::try_from(frame.rsi) {
+                Ok(v) => v,
+                Err(_) => {
+                    crate::serial_println!(
+                        "[VM] SYS_VM_INJECT_INTERRUPT: vector out of range"
+                    );
+                    return abi::SYS_ERR_VM_INVALID;
+                }
+            };
             let mut space = crate::cap::space::CAP_SPACE.lock();
             match space.vm_inject_interrupt(caller_root, frame.rdi, vector) {
                 Ok(()) => 0,
@@ -4436,8 +4517,29 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 Ok(r) => r.object_ref,
                 Err(_) => return u64::MAX,
             };
+            // Reject rather than truncate: MSR index is u32, flags u8 —
+            // `as` casts would silently pick a different MSR / drop flag
+            // bits the caller set (weakening a configured intercept).
+            let msr = match u32::try_from(frame.rsi) {
+                Ok(v) => v,
+                Err(_) => {
+                    crate::serial_println!(
+                        "[VM] SYS_VM_SET_MSR_INTERCEPT: MSR index out of range"
+                    );
+                    return abi::SYS_ERR_VM_INVALID;
+                }
+            };
+            let flags = match u8::try_from(frame.rdx) {
+                Ok(v) => v,
+                Err(_) => {
+                    crate::serial_println!(
+                        "[VM] SYS_VM_SET_MSR_INTERCEPT: flags out of range"
+                    );
+                    return abi::SYS_ERR_VM_INVALID;
+                }
+            };
             let mut space = crate::cap::space::CAP_SPACE.lock();
-            match space.vm_set_msr_intercept(caller_root, frame.rdi, frame.rsi as u32, frame.rdx as u8) {
+            match space.vm_set_msr_intercept(caller_root, frame.rdi, msr, flags) {
                 Ok(()) => 0,
                 Err(err) => {
                     crate::serial_println!("[VM] SYS_VM_SET_MSR_INTERCEPT: {}", err.as_str());
@@ -4451,8 +4553,29 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 Ok(r) => r.object_ref,
                 Err(_) => return u64::MAX,
             };
+            // Reject rather than truncate: port is u16, flags u8 — an
+            // out-of-range value must fail, not silently reprogram a
+            // different port/direction.
+            let port = match u16::try_from(frame.rsi) {
+                Ok(v) => v,
+                Err(_) => {
+                    crate::serial_println!(
+                        "[VM] SYS_VM_SET_IO_INTERCEPT: port out of range"
+                    );
+                    return abi::SYS_ERR_VM_INVALID;
+                }
+            };
+            let flags = match u8::try_from(frame.rdx) {
+                Ok(v) => v,
+                Err(_) => {
+                    crate::serial_println!(
+                        "[VM] SYS_VM_SET_IO_INTERCEPT: flags out of range"
+                    );
+                    return abi::SYS_ERR_VM_INVALID;
+                }
+            };
             let mut space = crate::cap::space::CAP_SPACE.lock();
-            match space.vm_set_io_intercept(caller_root, frame.rdi, frame.rsi as u16, frame.rdx as u8) {
+            match space.vm_set_io_intercept(caller_root, frame.rdi, port, flags) {
                 Ok(()) => 0,
                 Err(err) => {
                     crate::serial_println!("[VM] SYS_VM_SET_IO_INTERCEPT: {}", err.as_str());

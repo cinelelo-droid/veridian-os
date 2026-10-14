@@ -177,8 +177,15 @@ pub fn copy_to_user_in_vspace(
         let vaddr = user_ptr
             .checked_add(copied as u64)
             .ok_or(UserCopyError::RangeOverflow)?;
+        // SEC-15: the write below goes through the DIRECT MAP — a kernel
+        // mapping — so the target PTE's own U/S and R/W bits are NOT
+        // enforced by hardware here (unlike the active-VSpace `rep movsb`
+        // paths, where CR0.WP faults a read-only page). Require an
+        // effective USER+WRITABLE walk or a caller could name a read-only
+        // (e.g. shared-RO frame) or supervisor-only user-half page and the
+        // kernel would write straight through its direct-map alias.
         let phys = vmm
-            .translate(VirtAddr::new(vaddr))
+            .translate_user(VirtAddr::new(vaddr), true)
             .ok_or(UserCopyError::Unmapped)?;
         let page_remaining = PAGE_SIZE as usize - (vaddr as usize & (PAGE_SIZE as usize - 1));
         let chunk_len = core::cmp::min(page_remaining, src.len() - copied);
