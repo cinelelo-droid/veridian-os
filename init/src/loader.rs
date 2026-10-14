@@ -176,6 +176,7 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) {
     if libveridian::syscalls::virtio_bind(
         cnode_slot,
         libveridian::types::CHILD_CSPACE_VIRTIO_DEVICE_SLOT,
+        crate::runtime::CPTR_POLICY_CAP,
         0,
     )
     .is_err()

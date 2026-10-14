@@ -4243,7 +4243,19 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
         #[cfg(feature = "virtio")]
         crate::syscall::abi::SYS_VIRTIO_BIND => {
             // RDI = destination CNode CPtr (caller-owned), RSI = slot,
+            // RDX = Policy authority CPtr (WRITE — system-manager gate),
             // R10 = device handle. Rights are fixed by policy (RW+GRANT+REVOKE).
+            // L14 (sec-capiso): device claim is a root-gated op — the
+            // caller must present the bootstrap-seeded Policy authority
+            // token that SYS_TCB_MIGRATE / SYS_POLICY_INJECT already
+            // require. Previously any CSpace could claim a registered,
+            // unclaimed device (mint-once was the only latch): a non-root
+            // task racing the loader could steal the virtio-blk handoff
+            // and drive queues/notify/ISR plus broker-authorized DMA.
+            if lookup_typed_cptr(frame.rdx, CapType::Policy, CapRights::WRITE).is_err() {
+                crate::serial_println!("[SYSCALL] SYS_VIRTIO_BIND: Policy authority cap required");
+                return u64::MAX;
+            }
             let dest_slot = match usize::try_from(frame.rsi) {
                 Ok(s) => s,
                 Err(_) => return u64::MAX,
