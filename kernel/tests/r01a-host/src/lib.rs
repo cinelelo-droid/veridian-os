@@ -6113,6 +6113,11 @@ pub mod sec_capiso;
 // notification-index hazard characterization.
 pub mod r19_sec_dma;
 
+// Lane-09 (memory-mm): destroy_vspace validates the user half before
+// freeing (no mid-walk partial teardown); release_provisioned_user_stack
+// and TCB_CONFIGURE refuse dead/unregistered VSpaces.
+pub mod mm_teardown_uaf;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record

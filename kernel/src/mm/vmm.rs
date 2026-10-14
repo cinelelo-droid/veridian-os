@@ -1009,13 +1009,69 @@ const TELEMETRY_USER_VA: u64 = 0x7FFF_FF00_0000;
 /// unknown rather than guessing its allocation order.
 const PTE_PS_BIT: u64 = 1 << 7;
 
+/// LANE-09 pre-pass: validate the ENTIRE user half of `root` for
+/// teardown eligibility BEFORE a single frame is freed. A huge leaf
+/// (PS bit in a user-half PML4E/PDPTE/PDE) is not creatable by any
+/// in-tree map path, so finding one means the tables are corrupt —
+/// fail closed rather than guess an allocation order.
+///
+/// This exists because the destructive walk below frees as it goes:
+/// previously a mid-walk `Err` returned AFTER earlier leaf and table
+/// frames had been PMM-freed, leaving the VSpace registered with
+/// freed-but-present entries — a UAF for any later walker
+/// (`delete_thread`'s live-VSpace path, a `destroy_vspace` retry) and a
+/// double-free of every already-reclaimed frame. With validation up
+/// front, `Err` leaves the address space fully intact and the checks
+/// inside the destructive walk are unreachable defense-in-depth.
+///
+/// Read-only: nothing is freed, no entry is cleared.
+unsafe fn user_half_teardown_check(root: PhysAddr) -> Result<(), &'static str> {
+    unsafe {
+        let pml4 = &*((root.as_u64() + DIRECT_MAP_OFFSET) as *const PageTable);
+        for pml4_i in 0..256usize {
+            let pdpt_entry = pml4.entries[pml4_i];
+            if pdpt_entry & PageFlags::PRESENT.0 == 0 {
+                continue;
+            }
+            if pdpt_entry & PTE_PS_BIT != 0 {
+                return Err("huge leaf in user half (unsupported)");
+            }
+            let pdpt_phys = PhysAddr::new(pdpt_entry & PTE_ADDR_MASK);
+            let pdpt = &*((pdpt_phys.as_u64() + DIRECT_MAP_OFFSET) as *const PageTable);
+            for pdpt_i in 0..512usize {
+                let pd_entry = pdpt.entries[pdpt_i];
+                if pd_entry & PageFlags::PRESENT.0 == 0 {
+                    continue;
+                }
+                if pd_entry & PTE_PS_BIT != 0 {
+                    return Err("huge leaf in user half (unsupported)");
+                }
+                let pd_phys = PhysAddr::new(pd_entry & PTE_ADDR_MASK);
+                let pd = &*((pd_phys.as_u64() + DIRECT_MAP_OFFSET) as *const PageTable);
+                for pd_i in 0..512usize {
+                    let pt_entry = pd.entries[pd_i];
+                    if pt_entry & PageFlags::PRESENT.0 == 0 {
+                        continue;
+                    }
+                    if pt_entry & PTE_PS_BIT != 0 {
+                        return Err("huge leaf in user half (unsupported)");
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
 /// Destroy a VSpace: full user-half PML4 walk, every leaf frame and every
 /// intermediate table frame returned to the PMM, the PML4 freed, the
 /// CREATED_VSPACES record released. The kernel upper half (PML4 entries
 /// 256..512) is shared and never touched.
 ///
 /// Fail-closed preconditions: the VSpace must not be the currently-active
-/// one and must not be active on any CPU per the affinity registry.
+/// one and must not be active on any CPU per the affinity registry —
+/// and `user_half_teardown_check` must pass, so an eligibility `Err`
+/// never strands a half-freed address space.
 ///
 /// R0.1D discipline: reclaim happens after the flush below. For a VSpace
 /// that was never scheduled (bringup evidence) or on the destroying CPU,
@@ -1037,6 +1093,10 @@ pub fn destroy_vspace(root: PhysAddr) -> Result<DestroyVSpaceReport, &'static st
             }
         }
     }
+
+    // LANE-09: validate-then-mutate. If this fails, NOTHING has been
+    // freed — the VSpace stays registered and intact for its owner.
+    unsafe { user_half_teardown_check(root)? };
 
     let mut report = DestroyVSpaceReport {
         leaf_frames: 0,
