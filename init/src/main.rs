@@ -4656,7 +4656,10 @@ fn console_serial_prompt_complete(buffer: *const u8, length: usize) -> bool {
         return false;
     }
     let prompt = &raw const *b"veridian> " as *const u8;
-    for i in 0..10 {
+    // A for-loop would call core's iterator outside the mapped payload in
+    // the debug profile; keep this comparison entirely in the console text.
+    let mut i = 0usize;
+    while i < 10 {
         // Avoid ptr::add's debug UB-check helper: this isolated payload
         // only maps its own text, not the parent's core helper routines.
         if unsafe { asm_read_u8((buffer as usize + length - 10 + i) as *const u8) }
@@ -4664,6 +4667,7 @@ fn console_serial_prompt_complete(buffer: *const u8, length: usize) -> bool {
         {
             return false;
         }
+        i += 1;
     }
     true
 }
