@@ -4092,6 +4092,17 @@ pub(crate) fn remove_thread_from_ipc_queues(thread_idx: usize) {
     CAP_SPACE.lock().remove_thread_from_ipc_queues(thread_idx);
 }
 
+pub(crate) fn remove_timed_out_thread_from_ipc_queues(thread_idx: usize, generation: u64) -> bool {
+    let mut space = CAP_SPACE.lock();
+    let live = crate::sched::scheduler::with_tcb_mut(thread_idx, |tcb| {
+        tcb.generation == generation && !tcb.dying && tcb.ipc_timed_out
+    }).unwrap_or(false);
+    if live {
+        space.remove_thread_from_ipc_queues(thread_idx);
+    }
+    live
+}
+
 /// REV-01: every operation that walks a CSpace root takes the retained
 /// root `Capability` — `cap_usable` revalidates the exact live instance
 /// (generation + edge) inside the operation's own `CAP_SPACE` hold, so a
