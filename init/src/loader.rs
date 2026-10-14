@@ -4,10 +4,11 @@ use core::sync::atomic::{AtomicUsize, Ordering};
 
 /// Exclusive upper bound for user-space virtual addresses the init
 /// loader may map: one past `USER_CANONICAL_TOP`
-/// (`kernel/src/syscall/abi.rs` — `0x0000_7FFF_FFFF_FFFF`), the bound
-/// `SYS_VSPACE_MAP_FRAME` enforces per page. Anything a `PT_LOAD` claims
-/// above this is rejected here, before the first frame is staged, rather
-/// than dying mid-spawn on the syscall's per-page check.
+/// (`kernel/src/mm/user_range.rs` — `0x0000_7FFF_FFFF_FFFF`), the bound
+/// `SYS_VSPACE_MAP_FRAME` enforces per page and the kernel-side
+/// `load_elf` derives from the same constant. Anything a `PT_LOAD`
+/// claims above this is rejected here, before the first frame is
+/// staged, rather than dying mid-spawn on the syscall's per-page check.
 const USER_SPACE_LIMIT: u64 = 0x0000_8000_0000_0000;
 
 /// Init's own-VSpace scratch window: a single 4 KiB page used to stage
