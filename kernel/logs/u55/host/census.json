@@ -1,0 +1,10 @@
+{
+  "console_main_LF": 875,
+  "kernel": [
+    251,
+    176388,
+    848,
+    174
+  ],
+  "method": "Rust files,LF bytes,legacy lexical unsafe { / unsafe fn / unsafe impl,asm! including comments"
+}

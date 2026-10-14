@@ -1,0 +1,38 @@
+{
+  "base": "26b84b1fda2cc52a5d2bf3138846ac5387b46fd4",
+  "protected": [
+    "kernel/src",
+    "init",
+    "shared",
+    "pm",
+    "shell",
+    "libveridian",
+    "user",
+    "tmpfs",
+    "registry",
+    "assistant",
+    "manifest",
+    "crates",
+    "vfs_server",
+    "docs/ring0",
+    "docs/audits",
+    "conformance/abi-freeze-1.0.manifest.txt"
+  ],
+  "protected_delta": [],
+  "kernel_census": [
+    251,
+    176388,
+    848,
+    174
+  ],
+  "census_method": "Rust files,LF bytes,legacy lexical unsafe { / unsafe fn / unsafe impl,asm! including comments",
+  "matched_sources": {
+    "native_image": 117,
+    "visual_host": 31,
+    "process_host": 17,
+    "launch_host": 49
+  },
+  "parked_copies": "files/kernel/src/mm/vmm.rs: OK\nfiles/kernel/tests/r01a-host/src/r_corr_w25_corr_vu.rs: OK\nfiles/kernel/tests/r01a-host/src/r_corr_w25_fix_vspace_ucv.rs: OK\nfiles/kernel/tests/r01a-host/src/r_rev_w25_corr_vu.rs: OK\nfiles/kernel/tests/r01a-host/fixtures/drive-table-direct-map-retention.py: OK\nfiles/kernel/tests/r01a-host/fixtures/table-direct-map-retention.rs.in: OK\n",
+  "parked_task_resumed": false,
+  "python_ast": "PASS"
+}

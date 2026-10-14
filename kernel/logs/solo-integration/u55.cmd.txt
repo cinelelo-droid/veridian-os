@@ -3,7 +3,8 @@ RUNNER: Codex, second architect; native desktop implementation.
 BASE: U54 26b84b1fda2cc52a5d2bf3138846ac5387b46fd4;
   integration c1c46da607a1bdfb5a3d015860be15412c201089.
 BRANCH: feat/u55-desktop-extensibility
-COMMITS: C1 implementation; C2 evidence contains the completed record. No PR/merge.
+COMMITS: C1 750b9393ec7371d4be862a31020acfb23dfd1eb6 implementation;
+  C2 evidence contains this completed record. No PR/merge.
 SCOPE: Separate semantic themes, admitted geometry, shared scene components,
   catalogued action intent and terminal model. Native F5 cycles light/dark
   without clearing/submitting input, losing output or changing console epoch.
@@ -20,15 +21,25 @@ GATES:
   C1: both mandatory Cargo checks exit0; commands/results retained in C2.
     Native console remains20/24 staging slots, existing2MiB framebuffer,
     same17-program pack/25 staged ELFs; all resource ceilings unchanged.
-  N1: draft native PASS:11 commands/four native children/nine unmodified
+  N1: clean C1 native PASS:11 commands/four native children/nine unmodified
     VGA PNGs, including Escuro with partial input, completed echo and return
-    to Claro. A clean C1 native run is re-derived and retained by C2.
-  A1: full ABI guard: not run — gated on final implementation commit.
+    to Claro. Canonical session/image/PNG receipts are in ../u55/tcg/final/;
+    earlier observer-error and draft PASS inputs retain their own receipts.
+    Default documented tools/run-u53-tcg.py invokes the current U55 observer.
+  A1: full ABI guard at C1 PASS:105 amendment-covered transitions and
+    identical frozen surface; no new manifest row or amendment. Retained
+    as ../u55/abi-content.log; run again after C2/rebase before publication.
   D1: changed Rust formatting, Python AST, manifest and font regeneration
     PASS. Atlases unchanged11906 bytes; kernel census251/176388/848/174
     unchanged, protected source delta zero and six parked-copy SHA checks PASS.
     Only reproducible completed-check debug/prior boot outputs were removed;
     hashed cleanup record preserves logs/captures/source and parked work.
+  D2:117 native/31 graphics-H/17 process-H/49 launch-H source hashes match
+    committed C1 bytes.639 source pins re-derived at clean C1 using the same
+    SHA-verified final binary and exact recorded filters. No baseline binary
+    was independently compiled; the43 exclusions reproduce at both roots.
+    All9 PNGs are byte-verbatim; exact raw UART is retained as base64 plus
+    separately normalized text, with raw/saved SHA/byte/LF receipts.
 NATIVE / EXTENSION BOUNDS:
   QEMU10.0.13 TCG/max/smp1/q35; icount3/sleep=on, network absent.
   Catalog compile-checks unique nonzero IDs/function keys, terminal presence,
