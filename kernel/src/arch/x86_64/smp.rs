@@ -220,10 +220,17 @@ const INIT_ASSERT_DURATION: BootstrapDuration = BootstrapDuration::from_micros(1
 const INIT_TO_SIPI_DELAY: BootstrapDuration = BootstrapDuration::from_micros(200);
 #[cfg(feature = "r02b-i3a-bootstrap-deadline")]
 const SIPI_TO_SECOND_SIPI_DELAY: BootstrapDuration = BootstrapDuration::from_micros(1_000);
+// Early stages need only mark progress an AP can only make once its vCPU is
+// scheduled — under host oversubscription (e.g. parallel QEMU lanes) a guest
+// AP vCPU can starve for tens of ms, and a 50 ms bound was observed to flake
+// `TrampolineEntered` into the terminal quarantine panic while later stages
+// (which carry the same scheduling dependency) already allow 250 ms.  Match
+// that established bound: still fail-closed on a truly dead AP, without
+// penalizing host scheduler noise.
 #[cfg(feature = "r02b-i3a-bootstrap-deadline")]
-const AP_TRAMPOLINE_TIMEOUT: BootstrapDuration = BootstrapDuration::from_micros(50_000);
+const AP_TRAMPOLINE_TIMEOUT: BootstrapDuration = BootstrapDuration::from_micros(250_000);
 #[cfg(feature = "r02b-i3a-bootstrap-deadline")]
-const AP_RUST_ENTRY_TIMEOUT: BootstrapDuration = BootstrapDuration::from_micros(50_000);
+const AP_RUST_ENTRY_TIMEOUT: BootstrapDuration = BootstrapDuration::from_micros(250_000);
 #[cfg(feature = "r02b-i3a-bootstrap-deadline")]
 const AP_PER_CPU_TIMEOUT: BootstrapDuration = BootstrapDuration::from_micros(250_000);
 #[cfg(feature = "r02b-i3a-bootstrap-deadline")]
@@ -234,7 +241,7 @@ const AP_ONLINE_TIMEOUT: BootstrapDuration = BootstrapDuration::from_micros(250_
 #[cfg(feature = "r02b-i3ar2-linearizable")]
 const AP_AUTHORIZE_TIMEOUT: BootstrapDuration = BootstrapDuration::from_micros(250_000);
 // fi-only: ~2 s worth of invariant-TSC ticks (assumes >=1 GHz host TSC) so a
-// late AP's payload validation fires after the BSP's 50 ms first-stage deadline.
+// late AP's payload validation fires after the BSP's first-stage deadline.
 #[cfg(feature = "r02b-i3ar2-fi-late-ap-after-terminal")]
 const R2_LATE_AP_DELAY_TICKS: u64 = 2_000_000_000;
 

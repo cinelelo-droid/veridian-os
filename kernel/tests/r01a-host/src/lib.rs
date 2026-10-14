@@ -462,12 +462,16 @@ pub mod mm {
     /// it `crate::mm::user_range` resolve identically.
     pub use crate::user_range;
 
-    /// Production user-pointer validation + copy helpers, mounted by path.
-    /// Tests may call only the pure validation paths (`validate_*`,
-    /// `copy_to_user_in_vspace` error paths) — the copy primitives contain
-    /// GS-relative fault-recovery asm that must never execute on host.
-    #[path = "../../../../src/mm/usercopy.rs"]
-    pub mod usercopy;
+    /// Production user-pointer validation + copy helpers, mounted at the
+    /// crate root like `user_range`: a `#[path]` inside this inline
+    /// `mod mm` resolves through the `src/mm/` pseudo-directory, which is
+    /// not a real directory — Linux refuses `..` traversal through the
+    /// missing component, so the nested mount never loaded on the WSL
+    /// harness. Tests may call only the pure validation paths
+    /// (`validate_*`, `copy_to_user_in_vspace` error paths) — the copy
+    /// primitives contain GS-relative fault-recovery asm that must never
+    /// execute on host.
+    pub use crate::usercopy;
 
     pub mod pmm {
         use crate::mm::address::PhysAddr;
@@ -968,6 +972,9 @@ pub mod tlb_protocol;
 
 #[path = "../../../src/mm/user_range.rs"]
 pub mod user_range;
+
+#[path = "../../../src/mm/usercopy.rs"]
+pub mod usercopy;
 
 #[path = "../../../src/mm/address.rs"]
 pub mod address;
@@ -2186,26 +2193,27 @@ mod tests {
     fn expired_timer_event_requires_the_armed_ipc_deadline() {
         use placement::expired_timer_is_live_wake;
 
-        // Live wait: armed deadline still equals the popped event's.
-        assert!(expired_timer_is_live_wake(true, 700, 700));
+        // Live wait: same core, live thread, armed deadline still equals
+        // the popped event's.
+        assert!(expired_timer_is_live_wake(true, false, 700, 700, 0, 0));
 
         // Stale after delivery: armed deadline cleared to 0 — the leftover
         // event must not wake a thread that is IPC-blocked again (this
         // covers both a re-armed-later deadline and an untimed re-block).
-        assert!(!expired_timer_is_live_wake(true, 0, 700));
+        assert!(!expired_timer_is_live_wake(true, false, 0, 700, 0, 0));
         assert!(
-            !expired_timer_is_live_wake(true, 900, 700),
+            !expired_timer_is_live_wake(true, false, 900, 700, 0, 0),
             "a re-armed wait with a later armed deadline outlives the stale event"
         );
 
         // Never a wake for a thread that is not IPC-blocked, whatever the
         // deadlines say (Running, BlockedOnNotification, Suspended, ...).
-        assert!(!expired_timer_is_live_wake(false, 700, 700));
-        assert!(!expired_timer_is_live_wake(false, 0, 700));
+        assert!(!expired_timer_is_live_wake(false, false, 700, 700, 0, 0));
+        assert!(!expired_timer_is_live_wake(false, false, 0, 700, 0, 0));
 
-        // A coincident re-arm to the same deadline value fires identically
-        // to the stale event it shadows — equality is the whole contract.
-        assert!(expired_timer_is_live_wake(true, 700, 700));
+        // A coincident re-arm to the same deadline value on the same core
+        // fires identically to the stale event it shadows.
+        assert!(expired_timer_is_live_wake(true, false, 700, 700, 0, 0));
     }
 
     /// End-to-end shape of the runtime sequence the predicate guards:
@@ -2219,18 +2227,56 @@ mod tests {
         // cleared the armed deadline to 0 while E1{deadline: D1} survives
         // in the heap — a stale event against the delivered wait.
         let d1: u64 = 600;
-        assert!(!expired_timer_is_live_wake(true, 0, d1));
+        assert!(!expired_timer_is_live_wake(true, false, 0, d1, 0, 0));
 
         // Thread blocks again with deadline D2 > D1 (E2 armed, still
         // queued). The stale E1 pops at D1 while IPC-blocked on E2.
         let d2: u64 = 900;
         let armed_deadline = d2;
         assert!(
-            !expired_timer_is_live_wake(true, armed_deadline, d1),
+            !expired_timer_is_live_wake(true, false, armed_deadline, d1, 0, 0),
             "stale event must not time out the re-armed wait"
         );
         // E2 pops at D2: still armed → the live wake fires exactly once.
-        assert!(expired_timer_is_live_wake(true, armed_deadline, d2));
+        assert!(expired_timer_is_live_wake(true, false, armed_deadline, d2, 0, 0));
+    }
+
+    /// A stale event is core-local: armed deadlines live in the OWNING
+    /// core's `local_ticks` domain, and `assigned_cpu` cannot change while
+    /// a thread is IPC-blocked (remote migration requires `Ready`; the
+    /// affinity path rejects every blocked state). A thread that was woken
+    /// on CPU 0, migrated to CPU 1, and re-armed a wait whose deadline
+    /// coincidentally equals a leftover event on CPU 0 must not have that
+    /// wait timed out by the wrong-domain event.
+    #[test]
+    fn stale_timer_event_cannot_fire_across_tick_domains() {
+        use placement::expired_timer_is_live_wake;
+
+        let d: u64 = 700;
+        // The thread's armed deadline (assigned_cpu = 1's domain) equals a
+        // stale CPU-0 event's deadline by coincidence — without the CPU
+        // check this would manufacture an early timeout.
+        assert!(
+            !expired_timer_is_live_wake(true, false, d, d, 1, 0),
+            "a stale event on another core must not consume the new-domain wait"
+        );
+        // The same coincidence is still a legitimate live wake on the
+        // arming core.
+        assert!(expired_timer_is_live_wake(true, false, d, d, 1, 1));
+    }
+
+    /// `delete_thread` kills every outstanding wait a thread holds; an
+    /// expired event whose state/deadline/core all still match must not
+    /// flip a dying Blocked thread back to Ready mid-teardown.
+    #[test]
+    fn expired_timer_event_never_wakes_a_dying_thread() {
+        use placement::expired_timer_is_live_wake;
+
+        assert!(
+            !expired_timer_is_live_wake(true, true, 700, 700, 0, 0),
+            "a live-matching event on the arming core still loses to `dying`"
+        );
+        assert!(expired_timer_is_live_wake(true, false, 700, 700, 0, 0));
     }
 
     #[test]
@@ -6063,23 +6109,11 @@ pub mod abi_gates;
 // production `vm.rs` and `cap::space` guest-memory mapping path. Mount
 // `kernel/src/syscall/abi.rs` inside a `syscall` shim so `crate::syscall`
 // resolves for the host suite.
-pub mod syscall {
-    #[path = "../../../../src/syscall/abi.rs"]
-    pub mod abi;
-    pub use abi::*;
-
-    /// Lane 15 (`sec-syscall-ipc`): the production syscall-input-validation
-    /// helpers, mounted by path. `pub(super)` items stay visible to the
-    /// sibling test module below (both are children of `syscall`).
-    #[path = "../../../../src/syscall/helpers.rs"]
-    pub mod helpers;
-
-    /// Lane 15: negative / fuzz-style tests over the production validation
-    /// layer (helpers + mm::usercopy + cap::space).
-    #[cfg(test)]
-    #[path = "../sec15_syscall_ipc.rs"]
-    pub mod sec15_syscall_ipc;
-}
+// `mod syscall` lives in a real `src/syscall/` directory: `#[path]` mounts
+// inside an inline `mod syscall` would resolve through that pseudo-dir —
+// nonexistent, so Linux refused `..` traversal through it. As `mod.rs` the
+// directory is real and every nested mount resolves on both hosts.
+pub mod syscall;
 
 // Phase 14 / R0.5 A1: the production Vm-family object model
 // (kernel/src/vm.rs) — unconditional module, mounted so cap::space's
