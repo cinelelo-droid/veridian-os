@@ -33,6 +33,7 @@
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tools\ci-boot-smoke.ps1
 #   powershell -File tools\ci-boot-smoke.ps1 -SkipBuild            # reuse ESP
 #   powershell -File tools\ci-boot-smoke.ps1 -BuildTimeoutSec 900  # cold cache
+#   powershell -File tools\ci-boot-smoke.ps1 -SkipBuild -Smp 1 -ScriptedShell
 
 [CmdletBinding()]
 param(
@@ -44,7 +45,9 @@ param(
     [string]$LogDir = "",          # default: <repo>\target\ci
     [switch]$SkipBuild,            # reuse existing target\esp image
     [switch]$NoLock,               # skip lane mutexes (dedicated runner)
-    [switch]$QemuDebug             # pass -D/-d int,cpu_reset like run-qemu.ps1
+    [switch]$QemuDebug,            # pass -D/-d int,cpu_reset like run-qemu.ps1
+    [ValidateRange(1,4)] [int]$Smp = 4,
+    [switch]$ScriptedShell
 )
 
 $ErrorActionPreference = "Stop"
@@ -61,6 +64,7 @@ $qemuOutLog  = Join-Path $LogDir "boot-smoke.qemu-out.log"
 $qemuErrLog  = Join-Path $LogDir "boot-smoke.qemu-err.log"
 $qemuDbgLog  = Join-Path $LogDir "boot-smoke.qemu-dbg.log"
 $excerptFile = Join-Path $LogDir "boot-smoke.pass-excerpt.txt"
+$commandsLog = Join-Path $LogDir "boot-smoke.commands.txt"
 
 # -- Marker contract -----------------------------------------------------
 # Ordered boot markers asserted on the guest serial stream. All strings are
@@ -86,6 +90,12 @@ $OrderedMarkers = @(
     # marker past the QEMU bound. llm_agent spawn is the deepest marker that
     # is deterministic in this environment.
 )
+if ($ScriptedShell) {
+    $OrderedMarkers += @(
+        '[INIT] agent llm_agent spawned',
+        '[INIT] agent vision_agent spawned'
+    )
+}
 
 # Fatal/reject markers: immediate FAIL, no waiting for the rest of the chain.
 # NOTE: '#BP' is deliberately absent (kernel self-tests int3); '#PF'/'#GP'
@@ -137,6 +147,17 @@ function Test-OrderedMarkers {
     return $found
 }
 
+function Get-RejectMarker {
+    param([string]$Text)
+    foreach ($r in $RejectMarkers) {
+        if ($Text.Contains($r)) { return $r }
+    }
+    if ($ScriptedShell -and $Text -match '(?i)receiver[- ]slot[^\r\n]*reused|unhandled[^\r\n]*fault|\bFATAL\b') {
+        return $Matches[0]
+    }
+    return $null
+}
+
 function Enter-LaneMutex {
     param([string]$Name)
     if ($NoLock) { return $null }
@@ -145,6 +166,9 @@ function Enter-LaneMutex {
     $waited = $false
     $waitStart = Get-Date
     while ($true) {
+        if ($ScriptedShell -and (Get-Date) -ge $deadline) {
+            throw "Timed out (${LockTimeoutSec}s) waiting for lane mutex .lck-$Name at $dir"
+        }
         try {
             New-Item -ItemType Directory -Path $dir -ErrorAction Stop | Out-Null
             Set-Content -LiteralPath (Join-Path $dir "holder.txt") -ErrorAction SilentlyContinue `
@@ -155,20 +179,21 @@ function Enter-LaneMutex {
             }
             return $dir
         } catch {
-            # Held or stale. Reclaim only if clearly stale AND no matching
-            # live process (LANES.md: >10 min stale + no holder process).
-            $item = Get-Item -LiteralPath $dir -ErrorAction SilentlyContinue
-            if ($item -and ((Get-Date) - $item.CreationTime).TotalSeconds -gt $LockStaleSec) {
-                $procs = @()
-                if ($Name -eq "qemu") {
-                    $procs = @(Get-Process -Name "qemu-system-x86_64" -ErrorAction SilentlyContinue)
-                } else {
-                    $procs = @(Get-Process -Name "cargo", "rustc" -ErrorAction SilentlyContinue)
-                }
-                if ($procs.Count -eq 0) {
-                    Write-Ci "reclaiming stale .lck-$Name (age > ${LockStaleSec}s, no live holder)" "Yellow"
-                    Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
-                    continue
+            # Scripted runs never reclaim another lane's lock.
+            if (-not $ScriptedShell) {
+                $item = Get-Item -LiteralPath $dir -ErrorAction SilentlyContinue
+                if ($item -and ((Get-Date) - $item.CreationTime).TotalSeconds -gt $LockStaleSec) {
+                    $procs = @()
+                    if ($Name -eq "qemu") {
+                        $procs = @(Get-Process -Name "qemu-system-x86_64" -ErrorAction SilentlyContinue)
+                    } else {
+                        $procs = @(Get-Process -Name "cargo", "rustc" -ErrorAction SilentlyContinue)
+                    }
+                    if ($procs.Count -eq 0) {
+                        Write-Ci "reclaiming stale .lck-$Name (age > ${LockStaleSec}s, no live holder)" "Yellow"
+                        Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
+                        continue
+                    }
                 }
             }
             if ((Get-Date) -gt $deadline) {
@@ -176,7 +201,11 @@ function Enter-LaneMutex {
             }
             if (-not $waited) { Write-Ci "waiting for .lck-$Name (held by another lane)..." "DarkGray" }
             $waited = $true
-            Start-Sleep -Seconds 5
+            if ($ScriptedShell) {
+                Start-Sleep -Milliseconds ([int][Math]::Max(1, [Math]::Min(500, ($deadline - (Get-Date)).TotalMilliseconds)))
+            } else {
+                Start-Sleep -Seconds 5
+            }
         }
     }
 }
@@ -188,8 +217,8 @@ function Exit-LaneMutex {
 
 function Stop-ProcessTree {
     # taskkill /T walks the whole child tree (powershell -> cargo -> rustc).
-    param([int]$Pid)
-    & taskkill.exe /F /T /PID $Pid 2>&1 | Out-Null
+    param([int]$TargetPid)
+    & taskkill.exe /F /T /PID $TargetPid 2>&1 | Out-Null
 }
 
 function Write-PassExcerpt {
@@ -216,6 +245,9 @@ $script:LockWaitSec = 0.0
 $qemuProc = $null
 $qemuLockDir = $null
 $buildLockDir = $null
+$serialListener = $null
+$serialClient = $null
+$serialStream = $null
 $swTotal = [System.Diagnostics.Stopwatch]::StartNew()
 
 try {
@@ -298,7 +330,7 @@ try {
                 -PassThru -NoNewWindow
             $finished = $proc.WaitForExit($BuildTimeoutSec * 1000)
             if (-not $finished) {
-                Stop-ProcessTree -Pid $proc.Id
+                Stop-ProcessTree -TargetPid $proc.Id
                 $script:Reason = "BUILD_TIMEOUT: create-disk.ps1 exceeded ${BuildTimeoutSec}s (log: $buildLog)"
                 throw $script:Reason
             }
@@ -332,16 +364,48 @@ try {
     # -- QEMU launch (detached, under .lck-qemu) -----------------------------
     $qemuLockDir = Enter-LaneMutex "qemu"
     try {
-        Remove-Item -LiteralPath $serialLog -Force -ErrorAction SilentlyContinue
+        if ($ScriptedShell) {
+            if (Test-Path -LiteralPath $serialLog) { Remove-Item -LiteralPath $serialLog -Force }
+            Remove-Item -LiteralPath $excerptFile -Force -ErrorAction SilentlyContinue
+            [System.IO.File]::WriteAllText($commandsLog, "")
+        } else {
+            Remove-Item -LiteralPath $serialLog -Force -ErrorAction SilentlyContinue
+        }
         $serialLogQemu = ($serialLog -replace '\\', '/')
 
         $qemuArgs = @(
             "-m", "256M",
-            "-serial", "file:$serialLogQemu",
             "-monitor", "none",
             "-no-reboot",
             "-no-shutdown"
         )
+        if ($ScriptedShell) {
+            $serialListener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
+            $serialListener.Start()
+            $serialPort = $serialListener.LocalEndpoint.Port
+            $serialListener.Stop()
+            $serialListener = $null
+            $chardevLog = $serialLogQemu.Replace(',', ',,')
+            $qemuArgs += @(
+                "-chardev", "`"socket,id=ci_serial,host=127.0.0.1,port=$serialPort,server=on,wait=on,logfile=$chardevLog`"",
+                "-serial", "chardev:ci_serial"
+            )
+            $serialBuffer = New-Object byte[] 8192
+            $shellPrompt = 'veridian> '
+            $shellSteps = @(
+                @{ Command = ''; Expected = "`n" },
+                @{ Command = 'help'; Expected = 'Available commands:' },
+                @{ Command = 'echo hi'; Expected = "echo hi`nhi`n" },
+                @{ Command = 'mem'; Expected = 'System Telemetry Statistics:' },
+                @{ Command = 'ps'; Expected = 'Active system threads:' },
+                @{ Command = 'cap'; Expected = 'Shell Process Capability Slots Layout:' }
+            )
+            $shellStep = 0
+            $shellPending = $false
+            $shellOffset = 0
+        } else {
+            $qemuArgs += @("-serial", "file:$serialLogQemu")
+        }
         if (Test-Path -LiteralPath $ovmfCode) {
             $qemuArgs += @(
                 "-drive", "if=pflash,format=raw,readonly=on,file=$ovmfCode",
@@ -354,7 +418,7 @@ try {
             "-drive", "format=raw,file=fat:rw:$espDir",
             "-display", "none",
             "-cpu", "qemu64,+nx",
-            "-smp", "4"
+            "-smp", "$Smp"
         )
         if ($QemuDebug) {
             $qemuArgs += @("-D", $qemuDbgLog, "-d", "int,cpu_reset")
@@ -362,6 +426,7 @@ try {
 
         Write-Ci "qemu: launching (cap ${QemuTimeoutSec}s, serial -> $serialLog)"
         Write-Ci ("qemu: " + $qemuExe + " " + ($qemuArgs -join " ")) "DarkGray"
+        $swBoot = [System.Diagnostics.Stopwatch]::StartNew()
         $qemuProc = Start-Process -FilePath $qemuExe `
             -ArgumentList $qemuArgs `
             -WorkingDirectory $ProjectRoot `
@@ -370,15 +435,35 @@ try {
             -PassThru -NoNewWindow
 
         # -- Ordered marker wait ------------------------------------------
-        $swBoot = [System.Diagnostics.Stopwatch]::StartNew()
         $found = 0
         $rejectHit = $null
         while ($swBoot.Elapsed.TotalSeconds -lt $QemuTimeoutSec) {
+            if ($ScriptedShell) {
+                if (-not $serialClient) {
+                    $serialClient = [System.Net.Sockets.TcpClient]::new()
+                    $serialClient.NoDelay = $true
+                    $serialConnect = $serialClient.ConnectAsync([System.Net.IPAddress]::Loopback, $serialPort)
+                }
+                if (-not $serialStream -and $serialConnect.IsCompleted) {
+                    try {
+                        $serialConnect.GetAwaiter().GetResult()
+                        $serialStream = $serialClient.GetStream()
+                    } catch {
+                        $serialClient.Close()
+                        $serialClient = $null
+                    }
+                }
+                if ($serialStream) {
+                    for ($drain = 0; $drain -lt 16 -and $serialStream.DataAvailable; $drain++) {
+                        if ($serialStream.Read($serialBuffer, 0, $serialBuffer.Length) -eq 0) {
+                            throw "BOOT_FAIL: serial socket closed"
+                        }
+                    }
+                }
+            }
             $text = Read-SharedText $serialLog
             if ($text.Length -gt 0) {
-                foreach ($r in $RejectMarkers) {
-                    if ($text.Contains($r)) { $rejectHit = $r; break }
-                }
+                $rejectHit = Get-RejectMarker $text
                 if ($rejectHit) { break }
                 $now = Test-OrderedMarkers $text $OrderedMarkers
                 while ($found -lt $now) {
@@ -387,7 +472,37 @@ try {
                         $OrderedMarkers[$found]) "Green"
                     $found++
                 }
-                if ($found -eq $OrderedMarkers.Count) { break }
+                if ($found -eq $OrderedMarkers.Count) {
+                    if (-not $ScriptedShell) { break }
+                    if ($serialStream) {
+                        if ($shellPending) {
+                            $reply = $text.Substring($shellOffset).Replace("`r`n", "`n")
+                            $expected = $shellSteps[$shellStep].Expected
+                            $responseAt = $reply.IndexOf($expected, [System.StringComparison]::Ordinal)
+                            if ($responseAt -ge 0 -and $reply.IndexOf($shellPrompt,
+                                    $responseAt + $expected.Length, [System.StringComparison]::Ordinal) -ge 0) {
+                                Write-Ci ("shell {0}/5 @{1:N1}s: {2} + new prompt" -f $shellStep,
+                                    $swBoot.Elapsed.TotalSeconds, $shellSteps[$shellStep].Command) "Green"
+                                $shellStep++
+                                $shellPending = $false
+                            }
+                        }
+                        if ($shellStep -eq $shellSteps.Count) { break }
+                        if (-not $shellPending) {
+                            $remainingMs = [int]($QemuTimeoutSec * 1000 - $swBoot.Elapsed.TotalMilliseconds)
+                            if ($remainingMs -le 0) { break }
+                            $serialStream.WriteTimeout = $remainingMs
+                            $shellOffset = $text.Length
+                            $command = $shellSteps[$shellStep].Command
+                            $bytes = [System.Text.Encoding]::ASCII.GetBytes($command + "`n")
+                            $serialStream.Write($bytes, 0, $bytes.Length)
+                            $label = if ($command) { $command } else { '<blank LF>' }
+                            [System.IO.File]::AppendAllText($commandsLog,
+                                ("{0:F3}s: {1}`r`n" -f $swBoot.Elapsed.TotalSeconds, $label))
+                            $shellPending = $true
+                        }
+                    }
+                }
             }
             if ($qemuProc.HasExited) {
                 $qcode = "unknown"
@@ -396,19 +511,30 @@ try {
                 $script:Reason = "BOOT_FAIL: QEMU exited early (code=$qcode); see $qemuErrLog"
                 break
             }
-            Start-Sleep -Milliseconds 500
+            $pollMs = if ($ScriptedShell) { 50 } else { 500 }
+            Start-Sleep -Milliseconds $pollMs
         }
         $bootSec = $swBoot.Elapsed.TotalSeconds
 
         if ($rejectHit) {
             $script:Reason = "BOOT_FAIL: reject marker '$rejectHit' in serial log"
-        } elseif ($found -eq $OrderedMarkers.Count) {
+        } elseif ($found -eq $OrderedMarkers.Count -and (-not $ScriptedShell -or $shellStep -eq $shellSteps.Count)) {
             $script:Result = "PASS"
             $script:Reason = "all $($OrderedMarkers.Count) ordered markers observed"
-            Write-PassExcerpt -Text $text -Path $excerptFile
+            if ($ScriptedShell) {
+                $script:Reason += "; all five shell responses and fresh prompts observed"
+            } else {
+                Write-PassExcerpt -Text $text -Path $excerptFile
+            }
         } elseif (-not $script:Reason -or $script:Reason -eq "unstarted") {
-            $next = $OrderedMarkers[$found]
-            $script:Reason = "BOOT_TIMEOUT: $found/$($OrderedMarkers.Count) markers in ${QemuTimeoutSec}s; next expected: '$next'"
+            if ($ScriptedShell -and -not $serialStream) {
+                $script:Reason = "BOOT_TIMEOUT: serial socket connection not established in ${QemuTimeoutSec}s"
+            } elseif ($found -eq $OrderedMarkers.Count) {
+                $script:Reason = "BOOT_TIMEOUT: shell step $shellStep/5 '$($shellSteps[$shellStep].Command)' response/new prompt missing in ${QemuTimeoutSec}s"
+            } else {
+                $next = $OrderedMarkers[$found]
+                $script:Reason = "BOOT_TIMEOUT: $found/$($OrderedMarkers.Count) markers in ${QemuTimeoutSec}s; next expected: '$next'"
+            }
         }
     } finally {
         # Always kill our QEMU and release the lane mutex.
@@ -420,10 +546,25 @@ try {
         if ($qemuProc -and -not $qemuProc.HasExited) {
             & taskkill.exe /F /T /PID $qemuProc.Id 2>&1 | Out-Null
         }
+        if ($serialStream) { $serialStream.Dispose(); $serialStream = $null }
+        if ($serialClient) { $serialClient.Close(); $serialClient = $null }
+        if ($serialListener) { $serialListener.Stop(); $serialListener = $null }
+        if ($ScriptedShell -and $qemuProc) {
+            $finalText = Read-SharedText $serialLog
+            $rejectHit = Get-RejectMarker $finalText
+            if ($rejectHit) {
+                $script:Result = "FAIL"
+                $script:Reason = "BOOT_FAIL: reject marker '$rejectHit' in serial log"
+            } elseif ($script:Result -eq "PASS" -and -not $finalText) {
+                $script:Result = "FAIL"
+                $script:Reason = "BOOT_FAIL: raw serial log unavailable after QEMU stopped"
+            }
+        }
         Exit-LaneMutex $qemuLockDir
         $qemuLockDir = $null
     }
 } catch {
+    $script:Result = "FAIL"
     if ($script:Reason -eq "unstarted") { $script:Reason = "INFRA: " + $_.Exception.Message }
     Write-Ci ("error: " + $_) "Red"
 } finally {
@@ -431,6 +572,9 @@ try {
     if ($qemuProc -and -not $qemuProc.HasExited) {
         Stop-Process -Id $qemuProc.Id -Force -ErrorAction SilentlyContinue
     }
+    if ($serialStream) { $serialStream.Dispose() }
+    if ($serialClient) { $serialClient.Close() }
+    if ($serialListener) { $serialListener.Stop() }
     Exit-LaneMutex $qemuLockDir
     Exit-LaneMutex $buildLockDir
 }
@@ -450,6 +594,9 @@ if (Test-Path -LiteralPath $serialLog -PathType Leaf) {
     $finalText = Read-SharedText $serialLog
     Write-Ci "markers: $(Test-OrderedMarkers $finalText $OrderedMarkers)/$($OrderedMarkers.Count) ordered"
     Write-Ci "serial log: $serialLog"
+}
+if ($ScriptedShell -and (Test-Path -LiteralPath $commandsLog -PathType Leaf)) {
+    Write-Ci "injected commands: $commandsLog"
 }
 Write-Ci ("timing: build {0:N1}s + boot {1:N1}s = gate {2:N1}s; total incl. lock waits {3:N1}s" -f $buildSec, $bootSec, ($buildSec + $bootSec), $totalSec)
 if ($script:LockWaitSec -gt 0) {
