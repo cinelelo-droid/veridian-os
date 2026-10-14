@@ -59,16 +59,17 @@ mod tests {
             log
         );
 
-        // The SystemManager root carries 7 order-10 PMM-owned untypeds:
-        // 1 bootstrap + 1 frame + 5 agent-memory slots.
+        // Every PMM-owned block must be returned: bootstrap + frame +
+        // every agent-memory slot. Foreign/MMIO ranges stay excluded.
+        let expected_owned = 2 + crate::syscall_abi::AGENT_MEM_UNTYPED_SLOTS.len();
         let owned_calls: Vec<_> = log
             .iter()
             .filter(|(_addr, order, res)| *order == 10 && res.is_ok())
             .collect();
         assert_eq!(
             owned_calls.len(),
-            7,
-            "expected 7 PMM-owned untyped frees, got {:?}",
+            expected_owned,
+            "expected {expected_owned} PMM-owned untyped frees, got {:?}",
             log
         );
 

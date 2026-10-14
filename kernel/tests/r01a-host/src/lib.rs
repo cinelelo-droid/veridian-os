@@ -18,7 +18,7 @@ pub mod slot_layout;
 /// sources. Source of truth is shared/src/syscall_abi.rs — keep in sync
 /// (the host crate aliases itself as `veridian_shared`).
 pub mod syscall_abi {
-    pub const AGENT_MEM_UNTYPED_SLOTS: [u64; 5] = [24, 25, 26, 27, 28];
+    pub const AGENT_MEM_UNTYPED_SLOTS: [u64; 6] = [24, 25, 26, 27, 28, 29];
 
     /// Mirror of `shared::syscall_abi::FaultSnapshotAbi` — the wire layout
     /// `write_fault_snapshot_output` serialises. Keep in sync.

@@ -488,7 +488,9 @@ pub struct PolicyRules {
 /// and worker stacks, so children never need the uncapped anon-mapping
 /// concession. Children get mapped memory, not caps — they cannot unmap,
 /// share, or grow the grant.
-pub const AGENT_MEM_UNTYPED_SLOTS: [u64; 5] = [24, 25, 26, 27, 28];
+/// Six blocks (24 MiB) cover the LLM, vision and VFS heaps (20 MiB),
+/// plus the LLM worker stacks, while keeping each allocation buddy-safe.
+pub const AGENT_MEM_UNTYPED_SLOTS: [u64; 6] = [24, 25, 26, 27, 28, 29];
 pub const AGENT_HEAP_BASE: u64 = 0x5000_0000_0000;
 pub const LLM_HEAP_SIZE: u64 = 16 * 1024 * 1024;
 pub const VISION_HEAP_SIZE: u64 = 2 * 1024 * 1024;
