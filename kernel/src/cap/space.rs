@@ -3819,6 +3819,39 @@ impl CapabilitySpace {
         .map(|_| handle.id)
     }
 
+    /// Lane 14 (sec-capiso) test helper: mint a `Frame` or `IoMem` object
+    /// (the shared `frames` table backs both) with an explicit
+    /// `owner_cspace_root` — the IPC deposit gate consults it, so the
+    /// cross-CSpace asymmetry tests need a real owner, not the `0` that
+    /// `test_create_frame`/`test_materialize_object` install.
+    #[cfg(test)]
+    pub(crate) fn test_create_frame_typed(
+        &mut self,
+        cnode_id: u64,
+        slot: usize,
+        cap_type: CapType,
+        owner_cspace_root: u64,
+    ) -> Result<u64, &'static str> {
+        if !matches!(cap_type, CapType::Frame | CapType::IoMem) {
+            return Err("test_create_frame_typed: not a frames-table type");
+        }
+        let frame = FrameObject {
+            phys_base: PhysAddr::new(0x2_0000_0000u64 + (slot as u64 * 0x1000)),
+            size_bits: crate::syscall::FRAME_OBJECT_SIZE_BITS_4K,
+            owner_cspace_root,
+            mappings: [None; MAX_MAPPINGS],
+            dma_ref_count: 0,
+            pmm_order: None,
+        };
+        let handle = self.alloc_frame(frame)?;
+        self.insert_cap_slot(
+            cnode_id,
+            slot,
+            Capability::for_object(cap_type, CapRights::ALL, handle),
+        )
+        .map(|_| handle.id)
+    }
+
     /// R-19-1 test helper: allocate a `DmaDomain` object and install its cap
     /// in `cnode_id`/`slot`. Returns the registry index and generation.
     #[cfg(test)]
