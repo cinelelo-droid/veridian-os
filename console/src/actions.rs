@@ -1,0 +1,152 @@
+//! One bounded catalog for native keyboard actions, titles and dock entries.
+//! Entries describe intent; the provider/console executes it, never the painter.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Icon {
+    Terminal,
+    Files,
+    Processes,
+    Help,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Effect {
+    Input(&'static [u8]),
+    CycleTheme,
+}
+
+#[derive(Clone, Copy)]
+pub struct DockEntry {
+    pub label: &'static [u8],
+    pub icon: Icon,
+}
+
+#[derive(Clone, Copy)]
+pub struct Action {
+    pub id: u8,
+    pub scan_code: u8,
+    pub title: &'static [u8],
+    pub dock: Option<DockEntry>,
+    pub effect: Effect,
+}
+
+pub const TERMINAL: u8 = 4;
+pub const ACTIONS: &[Action] = &[
+    Action {
+        id: TERMINAL,
+        scan_code: 0x3e,
+        title: b"Terminal",
+        dock: Some(DockEntry {
+            label: b"F4 Terminal",
+            icon: Icon::Terminal,
+        }),
+        effect: Effect::Input(b"\x15\x0c"),
+    },
+    Action {
+        id: 2,
+        scan_code: 0x3c,
+        title: b"Ficheiros",
+        dock: Some(DockEntry {
+            label: b"F2 Ficheiros",
+            icon: Icon::Files,
+        }),
+        effect: Effect::Input(b"\x15run ls -l blk:\n"),
+    },
+    Action {
+        id: 3,
+        scan_code: 0x3d,
+        title: b"Processos",
+        dock: Some(DockEntry {
+            label: b"F3 Processos",
+            icon: Icon::Processes,
+        }),
+        effect: Effect::Input(b"\x15ps --brief\n"),
+    },
+    Action {
+        id: 1,
+        scan_code: 0x3b,
+        title: b"Ajuda",
+        dock: Some(DockEntry {
+            label: b"F1 Ajuda",
+            icon: Icon::Help,
+        }),
+        effect: Effect::Input(b"\x15help\n"),
+    },
+    Action {
+        id: 5,
+        scan_code: 0x3f,
+        title: b"Tema",
+        dock: None,
+        effect: Effect::CycleTheme,
+    },
+];
+
+/// Configuration mistakes fail the build before a label or input packet can overflow.
+pub const fn valid_catalog(catalog: &[Action]) -> bool {
+    let mut index = 0;
+    let mut dock_count = 0;
+    let mut terminal = false;
+    while index < catalog.len() {
+        let action = &catalog[index];
+        if action.id == 0
+            || action.title.is_empty()
+            || action.title.len() > 16
+            || !(action.scan_code >= 0x3b && action.scan_code <= 0x44
+                || action.scan_code == 0x57
+                || action.scan_code == 0x58)
+        {
+            return false;
+        }
+        if let Some(entry) = &action.dock {
+            dock_count += 1;
+            if entry.label.is_empty() || entry.label.len() > 12 {
+                return false;
+            }
+            if action.id == TERMINAL {
+                terminal = true;
+            }
+        }
+        if let Effect::Input(bytes) = action.effect {
+            if bytes.is_empty() || bytes.len() > 255 {
+                return false;
+            }
+        }
+        let mut other = 0;
+        while other < index {
+            if catalog[other].id == action.id || catalog[other].scan_code == action.scan_code {
+                return false;
+            }
+            other += 1;
+        }
+        index += 1;
+    }
+    terminal && dock_count <= crate::layout::NATIVE.dock_capacity()
+}
+
+const _: () = assert!(valid_catalog(ACTIONS));
+
+pub fn by_id(id: u8) -> Option<&'static Action> {
+    ACTIONS.iter().find(|action| action.id == id)
+}
+
+pub fn by_scan_code(scan_code: u8) -> Option<&'static Action> {
+    ACTIONS.iter().find(|action| action.scan_code == scan_code)
+}
+
+pub fn dock() -> impl Iterator<Item = &'static Action> {
+    ACTIONS.iter().filter(|action| action.dock.is_some())
+}
+
+pub fn title(active: u8) -> &'static [u8] {
+    by_id(active)
+        .filter(|action| action.dock.is_some())
+        .or_else(|| by_id(TERMINAL))
+        .expect("terminal catalog entry")
+        .title
+}
+
+pub fn input(id: u8) -> &'static [u8] {
+    match by_id(id).map(|action| action.effect) {
+        Some(Effect::Input(bytes)) => bytes,
+        _ => b"",
+    }
+}

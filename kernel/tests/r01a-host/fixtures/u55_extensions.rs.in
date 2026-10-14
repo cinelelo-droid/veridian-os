@@ -1,0 +1,192 @@
+struct U55Pixels {
+    pixels: Vec<u32>,
+    top: usize,
+    bottom: usize,
+}
+impl U55Pixels {
+    fn new() -> Self {
+        Self {
+            pixels: vec![0xdeadbeef; 800 * 600 + 64],
+            top: 0,
+            bottom: 600,
+        }
+    }
+}
+impl canvas::Pixels for U55Pixels {
+    fn pixel(&mut self, x: usize, y: usize, colour: u32) {
+        assert!(x < 800 && y >= self.top && y < self.bottom);
+        self.pixels[y * 800 + x] = colour;
+    }
+    fn bounds(&self) -> (usize, usize, usize, usize) {
+        (0, self.top, 800, self.bottom)
+    }
+}
+
+const U55_CUSTOM: theme::Theme = theme::Theme {
+    name: b"Custom",
+    palette: theme::Palette {
+        ink: 0x084a38,
+        accent: 0x0c7856,
+        ..theme::LIGHT.palette
+    },
+    ..theme::LIGHT
+};
+
+#[test]
+fn u55_catalog_rejects_ambiguous_keys_ids_overflow_and_missing_terminal() {
+    assert!(actions::valid_catalog(actions::ACTIONS));
+    assert!(!actions::valid_catalog(&[]));
+    let terminal = actions::ACTIONS[0];
+    assert!(!actions::valid_catalog(&[terminal, terminal]));
+    assert!(!actions::valid_catalog(&[actions::Action {
+        id: 0,
+        ..terminal
+    }]));
+    assert!(!actions::valid_catalog(&[actions::Action {
+        scan_code: 0x1e,
+        ..terminal
+    }]));
+    assert!(!actions::valid_catalog(&[actions::Action {
+        effect: actions::Effect::Input(b""),
+        ..terminal
+    }]));
+    assert!(!actions::valid_catalog(&[actions::Action {
+        effect: actions::Effect::Input(&[b'x'; 256]),
+        ..terminal
+    }]));
+    let mut crowded = Vec::new();
+    for i in 0..9 {
+        crowded.push(actions::Action {
+            id: i + 1,
+            scan_code: 0x3b + i,
+            ..terminal
+        });
+    }
+    assert!(!actions::valid_catalog(&crowded));
+    assert_eq!(actions::input(0), b"");
+    assert_eq!(actions::title(255), b"Terminal");
+}
+
+#[test]
+fn u55_catalog_drives_key_release_titles_dock_and_local_theme_intent() {
+    let mut keyboard = keyboard::Keyboard::new();
+    for action in actions::ACTIONS {
+        assert_eq!(
+            keyboard.feed(action.scan_code),
+            Some(keyboard::Key::Shortcut(action.id))
+        );
+        assert_eq!(keyboard.feed(action.scan_code | 0x80), None);
+        assert_eq!(
+            actions::by_id(action.id).unwrap().scan_code,
+            action.scan_code
+        );
+        match action.effect {
+            actions::Effect::Input(bytes) => assert_eq!(keyboard::shortcut(action.id), bytes),
+            actions::Effect::CycleTheme => assert!(keyboard::shortcut(action.id).is_empty()),
+        }
+    }
+    assert_eq!(keyboard.feed(0x40), None); // F6 has no registered intent.
+    assert_eq!(
+        actions::by_id(5).unwrap().effect,
+        actions::Effect::CycleTheme
+    );
+    assert_eq!(actions::dock().count(), 4);
+    for action in actions::dock() {
+        assert!(fonts::UI.measure(action.dock.as_ref().unwrap().label) < layout::NATIVE.dock_slot);
+        assert!(fonts::UI.measure(action.title) < layout::NATIVE.active_menu.width - 15);
+    }
+}
+
+#[test]
+fn u55_layout_reserves_the_terminal_and_derives_centered_dock_slots() {
+    let layout = &layout::NATIVE;
+    for (index, theme) in theme::THEMES.iter().enumerate() {
+        assert!(!theme.name.is_empty() && theme.name.iter().all(|byte| (32..=126).contains(byte)));
+        assert!(
+            fonts::UI.measure(b"F5 ") + fonts::UI.measure(theme.name)
+                < layout.readiness.x - layout.theme_label.0 - 8
+        );
+        assert!(
+            !theme::THEMES[..index]
+                .iter()
+                .any(|prior| prior.name == theme.name)
+        );
+    }
+    assert_eq!(layout.terminal.width, desktop::COLS * layout::CELL_WIDTH);
+    assert_eq!(layout.terminal.height, desktop::ROWS * layout::CELL_HEIGHT);
+    assert!(
+        layout.terminal.x >= layout.window.x
+            && layout.terminal.y >= layout.window.y + layout.title_height
+    );
+    assert!(layout.terminal.x + layout.terminal.width < layout.window.x + layout.window.width);
+    assert!(layout.terminal.y + layout.terminal.height < layout.window.y + layout.window.height);
+    for entries in 1..=layout.dock_capacity() {
+        let dock = layout.dock(entries);
+        assert!(dock.x + dock.width <= 800);
+        assert_eq!(dock.x * 2 + dock.width, 800);
+        for index in 0..entries {
+            let x = layout.icon_x(dock, index);
+            assert!(x >= dock.x && x + layout.icon_size <= dock.x + dock.width);
+        }
+    }
+}
+
+#[test]
+fn u55_theme_change_preserves_text_cursor_pending_escapes_and_echo_pairing() {
+    let (mut changed, mut reference) = (desktop::Desktop::new(), desktop::Desktop::new());
+    let (mut actual, mut expected) = (U55Pixels::new(), U55Pixels::new());
+    reference.set_theme(&theme::DARK);
+    for &byte in b"First row\r\nPartial-\x1b[" {
+        changed.write(&mut actual, byte);
+        reference.write(&mut expected, byte);
+    }
+    changed.set_theme(&theme::DARK);
+    changed.paint(&mut actual);
+    for &byte in b"0mKept" {
+        changed.write(&mut actual, byte);
+        reference.write(&mut expected, byte);
+    }
+    changed.echo(&mut actual, b'\r');
+    reference.echo(&mut expected, b'\r');
+    changed.set_theme(&U55_CUSTOM);
+    reference.set_theme(&U55_CUSTOM);
+    for &byte in b"\nNext" {
+        changed.echo(&mut actual, byte);
+        reference.echo(&mut expected, byte);
+    }
+    changed.paint(&mut actual);
+    reference.paint(&mut expected);
+    assert_eq!(actual.pixels, expected.pixels);
+    assert!(actual.pixels.iter().any(|&p| p == U55_CUSTOM.palette.ink));
+    assert!(
+        actual
+            .pixels
+            .iter()
+            .any(|&p| p == U55_CUSTOM.palette.accent)
+    );
+}
+
+#[test]
+fn u55_each_theme_matches_bounded_strip_composition_with_live_controls() {
+    for theme in [&theme::LIGHT, &theme::DARK, &U55_CUSTOM] {
+        let mut desktop = desktop::Desktop::new();
+        desktop.set_theme(theme);
+        let (mut full, mut progressive) = (U55Pixels::new(), U55Pixels::new());
+        for &byte in b"Output retained while repainting\r\nveridian> partial" {
+            desktop.write(&mut full, byte);
+        }
+        desktop.paint(&mut full);
+        desktop.toolbar(&mut full, 2);
+        desktop.readiness(&mut full, false);
+        for top in (0..600).step_by(24) {
+            progressive.top = top;
+            progressive.bottom = (top + 24).min(600);
+            desktop.paint(&mut progressive);
+            desktop.toolbar(&mut progressive, 2);
+            desktop.readiness(&mut progressive, false);
+        }
+        assert_eq!(progressive.pixels, full.pixels);
+        assert!(full.pixels[800 * 600..].iter().all(|&p| p == 0xdeadbeef));
+        assert_eq!(full.pixels[0], theme.palette.menu);
+    }
+}

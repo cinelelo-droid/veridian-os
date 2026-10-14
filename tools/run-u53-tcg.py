@@ -210,7 +210,12 @@ def exercise(session, records, capture_override=None):
 
 if __name__ == "__main__":
     base.diagnose = u50.diagnose
-    if (ROOT / "console/assets/terminal-mono.bin").exists():
+    if (ROOT / "console/src/theme.rs").exists():
+        current = importlib.import_module("run-u55-tcg")
+        base.main(build_image=current.build, drive=current.exercise, lane="U55",
+                  description=current.__doc__, validate_image=current.validate,
+                  session_type=u50.Session)
+    elif (ROOT / "console/assets/terminal-mono.bin").exists():
         # Preserve the documented command when the current tree uses the
         # refined typefaces/layout; the historical capture stays above.
         current = importlib.import_module("run-u54-tcg")

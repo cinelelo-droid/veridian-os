@@ -2,6 +2,8 @@
 //! No raw physical mapping: init delegates the original bounded foreign
 //! untyped only after an exclusive Display claim, and SYS_RETYPE/MAP enforce it.
 use crate::desktop::{Desktop, HEIGHT, Pixels, WIDTH};
+use crate::theme;
+use core::sync::atomic::{AtomicUsize, Ordering};
 use libveridian::syscalls::{cnode_revoke, ioport_enable, print, retype, vspace_map_frame_into};
 use veridian_shared::boot_info::*;
 use veridian_shared::ddenv::*;
@@ -13,6 +15,15 @@ static mut DESKTOP: Option<Desktop> = None;
 static mut ACTIVE: u8 = 0;
 static mut READY: bool = false;
 static mut COMPOSED_ROWS: usize = 0;
+static THEME_REQUESTED: AtomicUsize = AtomicUsize::new(0);
+static mut APPLIED_THEME: usize = 0;
+
+/// IRQ/input workers publish intent only. The provider owns all scene changes.
+pub fn request_next_theme() {
+    let _ = THEME_REQUESTED.fetch_update(Ordering::AcqRel, Ordering::Acquire, |current| {
+        Some((current + 1) % theme::THEMES.len())
+    });
+}
 
 pub fn claims_match(env: &Ddenv, info: &DisplayBootInfo) -> bool {
     if env.magic != DDENV_MAGIC
@@ -225,10 +236,16 @@ pub fn compose_step() {
     }
     // SAFETY: only the provider calls this, before dispatch, with no IPC in paint.
     unsafe {
-        if COMPOSED_ROWS >= HEIGHT {
-            return;
-        }
         if let Some(desktop) = (&mut *(&raw mut DESKTOP)).as_mut() {
+            let requested = THEME_REQUESTED.load(Ordering::Acquire);
+            if requested != APPLIED_THEME {
+                desktop.set_theme(theme::at_generation(requested));
+                APPLIED_THEME = requested;
+                COMPOSED_ROWS = 0;
+            }
+            if COMPOSED_ROWS >= HEIGHT {
+                return;
+            }
             let mut strip = Strip {
                 top: COMPOSED_ROWS,
                 bottom: (COMPOSED_ROWS + 24).min(HEIGHT),
@@ -239,6 +256,14 @@ pub fn compose_step() {
             COMPOSED_ROWS = strip.bottom;
             if COMPOSED_ROWS == HEIGHT {
                 print("[CONSOLE] desktop composed strips=25\n");
+                print("[CONSOLE] desktop theme=");
+                for &byte in desktop.theme().name {
+                    let bytes = [byte];
+                    if let Ok(text) = core::str::from_utf8(&bytes) {
+                        print(text);
+                    }
+                }
+                print("\n");
             }
         }
     }

@@ -1,12 +1,6 @@
 //! Clipped integer-only canvas. Shapes compose over known fixed desktop layers.
 use crate::fonts::Font;
-
-pub const WIDTH: usize = 800;
-pub const HEIGHT: usize = 600;
-pub const MENU: u32 = 0xf6f4fa;
-pub const WINDOW: u32 = 0xfdfdff;
-pub const INK: u32 = 0x303443;
-pub const ACCENT: u32 = 0x6366ec;
+pub use crate::layout::{HEIGHT, WIDTH};
 
 pub trait Pixels {
     fn pixel(&mut self, x: usize, y: usize, colour: u32);
@@ -33,41 +27,64 @@ pub fn blend(foreground: u32, background: u32, alpha: u8) -> u32 {
     colour
 }
 
-pub fn wallpaper(x: usize, y: usize) -> u32 {
-    let base = blend(0xf4dbeb, 0xcac8ef, (y.min(HEIGHT) * 255 / HEIGHT) as u8);
-    let dx = x as i32 - 760;
-    let dy = y as i32 - 90;
-    let blue = (330_000i32 - dx * dx - dy * dy).max(0) as u32 * 140 / 330_000;
-    let dx = x as i32 - 55;
-    let dy = y as i32 - 540;
-    let peach = (230_000i32 - dx * dx - dy * dy).max(0) as u32 * 180 / 230_000;
-    blend(0xffdcc8, blend(0xafc5f5, base, blue as u8), peach as u8)
+#[derive(Clone, Copy)]
+pub struct Wallpaper {
+    pub top: u32,
+    pub bottom: u32,
+    pub blue: u32,
+    pub peach: u32,
+}
+
+impl Wallpaper {
+    pub fn at(self, x: usize, y: usize) -> u32 {
+        let base = blend(self.bottom, self.top, (y.min(HEIGHT) * 255 / HEIGHT) as u8);
+        let dx = x as i32 - 760;
+        let dy = y as i32 - 90;
+        let blue = (330_000i32 - dx * dx - dy * dy).max(0) as u32 * 140 / 330_000;
+        let dx = x as i32 - 55;
+        let dy = y as i32 - 540;
+        let peach = (230_000i32 - dx * dx - dy * dy).max(0) as u32 * 180 / 230_000;
+        blend(self.peach, blend(self.blue, base, blue as u8), peach as u8)
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct Tint {
+    pub colour: u32,
+    pub alpha: u8,
+}
+
+impl Tint {
+    pub const NONE: Self = Self {
+        colour: 0,
+        alpha: 0,
+    };
 }
 
 #[derive(Clone, Copy)]
 pub enum Paint {
     Solid(u32),
-    Wallpaper,
-    Tint(u32, u8),
-    Dock,
-    Title,
+    Wallpaper(Wallpaper),
+    Layers(Wallpaper, [Tint; 2]),
+    Split(u32, u32, usize, usize, u32),
     Gradient(u32, u32, usize, usize),
-    Selection,
 }
 
 impl Paint {
     pub fn at(self, x: usize, y: usize) -> u32 {
         match self {
             Self::Solid(colour) => colour,
-            Self::Wallpaper => wallpaper(x, y),
-            Self::Tint(colour, alpha) => blend(colour, wallpaper(x, y), alpha),
-            Self::Dock => blend(0xffffff, wallpaper(x, y), 198),
-            Self::Selection => blend(0x7978f2, Self::Dock.at(x, y), 38),
-            Self::Title => {
-                if y < 96 {
-                    Self::Gradient(0xfdfcff, 0xf0eff5, 58, 38).at(x, y)
+            Self::Wallpaper(wallpaper) => wallpaper.at(x, y),
+            Self::Layers(wallpaper, layers) => {
+                layers.iter().fold(wallpaper.at(x, y), |base, layer| {
+                    blend(layer.colour, base, layer.alpha)
+                })
+            }
+            Self::Split(top, bottom, start, height, paper) => {
+                if y < start + height {
+                    Self::Gradient(top, bottom, start, height).at(x, y)
                 } else {
-                    WINDOW
+                    paper
                 }
             }
             Self::Gradient(top, bottom, start, height) => blend(
@@ -182,6 +199,8 @@ pub fn shadow(
     width: usize,
     height: usize,
     radius: usize,
+    wallpaper: Wallpaper,
+    colour: u32,
 ) {
     for (spread, alpha) in [(10, 5), (7, 8), (4, 12), (2, 16)] {
         rounded_border(
@@ -191,8 +210,8 @@ pub fn shadow(
             width + spread * 2,
             height + spread * 2,
             radius + spread,
-            Paint::Tint(0x37314d, alpha),
-            Paint::Wallpaper,
+            Paint::Layers(wallpaper, [Tint { colour, alpha }, Tint::NONE]),
+            Paint::Wallpaper(wallpaper),
             Some((
                 x + radius,
                 y + radius,

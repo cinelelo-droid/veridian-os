@@ -1,4 +1,5 @@
-//! Stateful Set-1 decoding. Function shortcuts are complete console-input lines.
+//! Stateful Set-1 decoding. The action catalog owns function-key meaning.
+use crate::actions;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Key {
     Byte(u8),
@@ -84,8 +85,8 @@ impl Keyboard {
                 _ => None,
             };
         }
-        if (0x3b..=0x3e).contains(&code) {
-            return Some(Key::Shortcut(code - 0x3a));
+        if let Some(action) = actions::by_scan_code(code) {
+            return Some(Key::Shortcut(action.id));
         }
         let shift = self.left_shift || self.right_shift;
         let (plain, shifted) = match code {
@@ -136,11 +137,5 @@ impl Keyboard {
 }
 
 pub fn shortcut(number: u8) -> &'static [u8] {
-    match number {
-        1 => b"\x15help\n",
-        2 => b"\x15run ls -l blk:\n",
-        3 => b"\x15ps --brief\n",
-        4 => b"\x15\x0c", // Clear the partial line and redraw the terminal, without running a program.
-        _ => b"",
-    }
+    actions::input(number)
 }

@@ -59,7 +59,8 @@ mod tests {
         assert!(backend.contains("vspace_map_frame_into("));
         assert!(backend.contains("CAP_TYPE_IOMEM"));
         assert!(backend.contains("prior mode restored"));
-        let keys = read_anchor("console/src/keyboard.rs");
+        // U55 re-aim: the shared action catalog now owns the command packets.
+        let keys = read_anchor("console/src/actions.rs");
         assert!(keys.contains("run ls -l blk:"));
         assert!(keys.contains("ps --brief"));
     }

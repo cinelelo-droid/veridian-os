@@ -1,0 +1,390 @@
+//! Reusable scene components. Geometry, action metadata and colours are inputs.
+use crate::actions::{self, Icon};
+use crate::canvas::{self, Paint, Pixels, label, rect, rounded, shadow, stroke};
+use crate::fonts::UI;
+use crate::layout::{Layout, Rect, WIDTH};
+use crate::theme::Theme;
+
+fn fill(pixels: &mut impl Pixels, area: Rect, paint: Paint) {
+    rect(pixels, area.x, area.y, area.width, area.height, paint);
+}
+
+pub fn scene(pixels: &mut impl Pixels, theme: &Theme, layout: &Layout) {
+    let p = &theme.palette;
+    let wallpaper = Paint::Wallpaper(theme.wallpaper);
+    fill(
+        pixels,
+        Rect::new(0, 0, WIDTH, crate::layout::HEIGHT),
+        wallpaper,
+    );
+    fill(pixels, layout.menu, Paint::Solid(p.menu));
+    rect(
+        pixels,
+        layout.menu.x,
+        layout.menu.height - 1,
+        layout.menu.width,
+        1,
+        Paint::Solid(p.menu_border),
+    );
+    let menu = Paint::Solid(p.menu);
+    stroke(pixels, (17, 10), (22, 19), 2, p.accent, menu);
+    stroke(pixels, (22, 19), (27, 10), 2, p.accent, menu);
+    label(
+        pixels,
+        layout.brand.0,
+        layout.brand.1,
+        b"VeridianOS",
+        UI,
+        p.ink,
+        menu,
+    );
+    label(
+        pixels,
+        layout.keyboard.0,
+        layout.keyboard.1,
+        b"Teclado US",
+        UI,
+        p.muted,
+        menu,
+    );
+    let (x, y) = layout.theme_label;
+    label(pixels, x, y, b"F5 ", UI, p.muted, menu);
+    label(
+        pixels,
+        x + UI.measure(b"F5 "),
+        y,
+        theme.name,
+        UI,
+        p.muted,
+        menu,
+    );
+    let area = layout.window;
+    let radius = layout.window_radius;
+    shadow(
+        pixels,
+        area.x,
+        area.y,
+        area.width,
+        area.height,
+        radius,
+        theme.wallpaper,
+        p.shadow,
+    );
+    let cutout = area.inset(radius);
+    canvas::rounded_border(
+        pixels,
+        area.x,
+        area.y,
+        area.width,
+        area.height,
+        radius,
+        Paint::Solid(p.window_border),
+        wallpaper,
+        Some((cutout.x, cutout.y, cutout.width, cutout.height)),
+    );
+    let inside = area.inset(1);
+    let title = theme.title(layout);
+    rounded(
+        pixels,
+        inside.x,
+        inside.y,
+        inside.width,
+        inside.height,
+        radius - 1,
+        title,
+        Paint::Solid(p.window_border),
+    );
+    rect(
+        pixels,
+        inside.x,
+        area.y + layout.title_height - 1,
+        inside.width,
+        1,
+        Paint::Solid(p.window_rule),
+    );
+    for (index, colour) in p.frame_markers.iter().enumerate() {
+        rounded(
+            pixels,
+            area.x + 16 + index * 19,
+            area.y + 15,
+            11,
+            11,
+            5,
+            Paint::Solid(*colour),
+            title,
+        );
+    }
+    let hint = b"Ctrl+L limpa. Ctrl+U apaga a linha.";
+    label(
+        pixels,
+        (WIDTH - UI.measure(hint)) / 2,
+        layout.hint_y,
+        hint,
+        UI,
+        p.hint,
+        wallpaper,
+    );
+    let dock = layout.dock(actions::dock().count());
+    shadow(
+        pixels,
+        dock.x,
+        dock.y,
+        dock.width,
+        dock.height,
+        layout.dock_radius,
+        theme.wallpaper,
+        p.shadow,
+    );
+}
+
+pub fn toolbar(pixels: &mut impl Pixels, theme: &Theme, layout: &Layout, active: u8) {
+    let p = &theme.palette;
+    let title = actions::title(active);
+    fill(pixels, layout.active_menu, Paint::Solid(p.menu));
+    label(
+        pixels,
+        layout.active_menu.x + 15,
+        4,
+        title,
+        UI,
+        p.ink,
+        Paint::Solid(p.menu),
+    );
+    fill(pixels, layout.window_title, theme.title(layout));
+    label(
+        pixels,
+        (WIDTH - UI.measure(title)) / 2,
+        layout.window_title.y + 4,
+        title,
+        UI,
+        p.title_ink,
+        theme.title(layout),
+    );
+    let dock = layout.dock(actions::dock().count());
+    rounded(
+        pixels,
+        dock.x,
+        dock.y,
+        dock.width,
+        dock.height,
+        layout.dock_radius,
+        theme.dock(),
+        Paint::Wallpaper(theme.wallpaper),
+    );
+    for (index, action) in actions::dock().enumerate() {
+        let entry = action.dock.as_ref().expect("dock iterator");
+        let x = layout.icon_x(dock, index);
+        let selected = active == action.id || (active == 0 && action.id == actions::TERMINAL);
+        let behind = if selected {
+            rounded(
+                pixels,
+                x - 4,
+                dock.y + 1,
+                layout.icon_size + 8,
+                layout.icon_size + 8,
+                12,
+                theme.selection(),
+                theme.dock(),
+            );
+            theme.selection()
+        } else {
+            theme.dock()
+        };
+        icon(pixels, x, dock.y + 5, entry.icon, behind, theme, layout);
+        if selected {
+            rounded(
+                pixels,
+                x + 16,
+                dock.y + 42,
+                4,
+                3,
+                1,
+                Paint::Solid(p.accent),
+                behind,
+            );
+        }
+        label(
+            pixels,
+            x + layout.icon_size / 2 - UI.measure(entry.label) / 2,
+            dock.y + 45,
+            entry.label,
+            UI,
+            if selected { p.dock_ink } else { p.dock_muted },
+            theme.dock(),
+        );
+    }
+}
+
+pub fn readiness(pixels: &mut impl Pixels, theme: &Theme, layout: &Layout, ready: bool) {
+    let p = &theme.palette;
+    let area = layout.readiness;
+    let menu = Paint::Solid(p.menu);
+    fill(pixels, area, menu);
+    rounded(
+        pixels,
+        area.x + 7,
+        11,
+        6,
+        6,
+        3,
+        Paint::Solid(if ready { p.ready } else { p.waiting }),
+        menu,
+    );
+    label(
+        pixels,
+        area.x + 21,
+        4,
+        if ready { b"Pronto" } else { b"A iniciar" },
+        UI,
+        p.muted,
+        menu,
+    );
+}
+
+fn icon(
+    pixels: &mut impl Pixels,
+    x: usize,
+    y: usize,
+    app: Icon,
+    behind: Paint,
+    theme: &Theme,
+    layout: &Layout,
+) {
+    let colours = &theme.icons;
+    let (top, bottom) = colours.faces[app as usize];
+    let face = Paint::Gradient(top, bottom, y, layout.icon_size);
+    rounded(
+        pixels,
+        x,
+        y,
+        layout.icon_size,
+        layout.icon_size,
+        layout.icon_radius,
+        face,
+        behind,
+    );
+    match app {
+        Icon::Terminal => {
+            stroke(
+                pixels,
+                (x + 9, y + 12),
+                (x + 15, y + 18),
+                2,
+                colours.ink,
+                face,
+            );
+            stroke(
+                pixels,
+                (x + 15, y + 18),
+                (x + 9, y + 24),
+                2,
+                colours.ink,
+                face,
+            );
+            stroke(
+                pixels,
+                (x + 19, y + 24),
+                (x + 26, y + 24),
+                2,
+                colours.terminal_line,
+                face,
+            );
+        }
+        Icon::Files => {
+            rounded(
+                pixels,
+                x + 6,
+                y + 9,
+                11,
+                7,
+                2,
+                Paint::Solid(colours.folder_tab),
+                face,
+            );
+            rounded(
+                pixels,
+                x + 6,
+                y + 13,
+                24,
+                15,
+                3,
+                Paint::Gradient(colours.folder_top, colours.folder_bottom, y + 13, 15),
+                face,
+            );
+            rect(
+                pixels,
+                x + 10,
+                y + 18,
+                16,
+                1,
+                Paint::Solid(colours.folder_line),
+            );
+        }
+        Icon::Processes => {
+            for offset in [11, 18, 25] {
+                rect(
+                    pixels,
+                    x + 6,
+                    y + offset,
+                    24,
+                    1,
+                    Paint::Solid(colours.process_grid),
+                );
+                rect(
+                    pixels,
+                    x + offset,
+                    y + 6,
+                    1,
+                    24,
+                    Paint::Solid(colours.process_grid),
+                );
+            }
+            for (a, b) in [
+                ((6, 23), (11, 23)),
+                ((11, 23), (15, 15)),
+                ((15, 15), (19, 26)),
+                ((19, 26), (24, 10)),
+                ((24, 10), (29, 16)),
+            ] {
+                stroke(
+                    pixels,
+                    (x + a.0, y + a.1),
+                    (x + b.0, y + b.1),
+                    2,
+                    colours.process_line,
+                    face,
+                );
+            }
+        }
+        Icon::Help => {
+            // The question mark is an icon path, independent of UI font size.
+            for (a, b) in [
+                ((13, 12), (15, 9)),
+                ((15, 9), (21, 9)),
+                ((21, 9), (24, 12)),
+                ((24, 12), (24, 16)),
+                ((24, 16), (18, 21)),
+                ((18, 21), (18, 23)),
+            ] {
+                stroke(
+                    pixels,
+                    (x + a.0, y + a.1),
+                    (x + b.0, y + b.1),
+                    2,
+                    colours.ink,
+                    face,
+                );
+            }
+            rounded(
+                pixels,
+                x + 17,
+                y + 27,
+                3,
+                3,
+                1,
+                Paint::Solid(colours.ink),
+                face,
+            );
+        }
+    }
+}

@@ -1,0 +1,54 @@
+TIMESTAMP: 2026-10-14T10:55:07.140479+00:00
+RUNNER: Codex, second architect; native desktop implementation.
+BASE: U54 26b84b1fda2cc52a5d2bf3138846ac5387b46fd4;
+  integration c1c46da607a1bdfb5a3d015860be15412c201089.
+BRANCH: feat/u55-desktop-extensibility
+COMMITS: C1 implementation; C2 evidence contains the completed record. No PR/merge.
+SCOPE: Separate semantic themes, admitted geometry, shared scene components,
+  catalogued action intent and terminal model. Native F5 cycles light/dark
+  without clearing/submitting input, losing output or changing console epoch.
+GATES:
+  H1: actual graphics/font/key/ring bodies44/0;39 carried and five new
+    catalog/geometry/theme-preservation/strip cases. Host inputs remain H.
+  H2: carried process/launch and selected regression checks:
+    process71/0, launch113/0, selected639/0 including four U55 witnesses.
+    The same final binary reproduces43 inherited failures at current/pre-U55
+    source roots, with stable binary SHA and no missing anchors. These are
+    source comparisons, not an independently compiled baseline/full-suite claim.
+    Both cgroup oom_kill observations are0; no new failure was excluded.
+    Native observer outcomes7/0 and echo/input-exclusion pacing6/0 also pass.
+  C1: both mandatory Cargo checks exit0; commands/results retained in C2.
+    Native console remains20/24 staging slots, existing2MiB framebuffer,
+    same17-program pack/25 staged ELFs; all resource ceilings unchanged.
+  N1: draft native PASS:11 commands/four native children/nine unmodified
+    VGA PNGs, including Escuro with partial input, completed echo and return
+    to Claro. A clean C1 native run is re-derived and retained by C2.
+  A1: full ABI guard: not run — gated on final implementation commit.
+  D1: changed Rust formatting, Python AST, manifest and font regeneration
+    PASS. Atlases unchanged11906 bytes; kernel census251/176388/848/174
+    unchanged, protected source delta zero and six parked-copy SHA checks PASS.
+    Only reproducible completed-check debug/prior boot outputs were removed;
+    hashed cleanup record preserves logs/captures/source and parked work.
+NATIVE / EXTENSION BOUNDS:
+  QEMU10.0.13 TCG/max/smp1/q35; icount3/sleep=on, network absent.
+  Catalog compile-checks unique nonzero IDs/function keys, terminal presence,
+  packet/label bounds and at most8 dock entries. Host glyph checks verify
+  actual title/label/theme-name fit. A third custom theme descriptor paints
+  through the same components and preserves live text/cursor/escape/echo state.
+  Theme requests are atomic intent only; sole provider applies/repaints at
+  most24 rows/request. F5 carries no RX packet, resets no model and neither
+  releases the epoch nor launches a child. New local effects require a handler.
+  Initial observer trial BOUND: an unavailable QMP convenience method;
+  corrected to existing key events and per-character observed echo. Retained
+  as an observer error, not credited as a production or successful theme test.
+  Fixed800x600/92x25 terminal, US/ASCII keyboard, no mouse/movable windows,
+  runtime plugin loader, persistent settings, alternate GPU/hardware/KVM or
+  inference claim. New applications still require normal manifest/cap evidence.
+DELIVERABLES:
+  console/src/actions.rs,layout.rs,theme.rs,components.rs and delegating
+  desktop/input/backend; docs/tracku/U55_DESKTOP_EXTENSIONS.md; host/native
+  observers and final source/image/capture receipts in kernel/logs/u55/.
+never_touched:
+  Kernel/src, init, shared/frozen wires, PM, shell, global resource bounds,
+  other providers, manifest, normative docs, old evidence and parked
+  table-direct-map-retention. Source pins re-aimed to the new ownership.

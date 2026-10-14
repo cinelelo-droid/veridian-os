@@ -33,16 +33,19 @@ use libveridian::syscalls::{
 };
 use libveridian::types::MessageRegisters;
 use userland_rt::{
-    call_deadline, entry_rdi, halt, park, print_dec, print_hex, recv_out,
-    reply_one,
+    call_deadline, entry_rdi, halt, park, print_dec, print_hex, recv_out, reply_one,
 };
-use veridian_shared::console_contract as cc;
 use veridian_shared::boot_info::*;
-mod desktop;
+use veridian_shared::console_contract as cc;
+mod actions;
 mod canvas;
+mod components;
+mod desktop;
 mod fonts;
 mod graphics;
 mod keyboard;
+mod layout;
+mod theme;
 use veridian_shared::slot_layout::{
     DOMAIN_SERVICE_IRQ_NOTIF_SLOT, DOMAIN_SERVICE_PROVIDER_TCB_SLOT, DOMAIN_SERVICE_REGISTRY_SLOT,
     DOMAIN_SERVICE_REQ_NOTIF_SLOT, DOMAIN_SERVICE_SELF_ENDPOINT_SLOT,
@@ -299,6 +302,12 @@ fn uart_drain_rx() -> u32 {
                     }
                 }
                 Some(keyboard::Key::Shortcut(number)) => {
+                    if actions::by_id(number)
+                        .is_some_and(|action| action.effect == actions::Effect::CycleTheme)
+                    {
+                        graphics::request_next_theme();
+                        continue;
+                    }
                     let bytes = keyboard::shortcut(number);
                     if rx_push_batch(bytes) {
                         TOOLBAR_ACTION.store(number, Ordering::Release);

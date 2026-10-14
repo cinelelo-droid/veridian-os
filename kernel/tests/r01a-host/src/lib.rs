@@ -12714,6 +12714,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_u52", /* Re-aim (u52): continuous native program launching */
         "r_u53", /* Re-aim (u53): native graphical console */
         "r_u54", /* Re-aim (u54): native desktop design */
+        "r_u55", /* Re-aim (u55): native desktop extensions */
         /* Re-aim (u40) */
         "r_u4", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_u5", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -13121,6 +13122,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| U52 |", /* Re-aim (u52): implementation END row */
         "| U53 |", /* Re-aim (u53): implementation END row */
         "| U54 |", /* Re-aim (u54): implementation END row */
+        "| U55 |", /* Re-aim (u55): implementation END row */
         "| U4 |",
         "| U5 |",
         "| U6 |",
@@ -32247,3 +32249,6 @@ pub mod r_u53;
 
 // U54 native desktop design; END successor admitted above.
 pub mod r_u54;
+
+// U55 native desktop extension structure; END successor admitted above.
+pub mod r_u55;

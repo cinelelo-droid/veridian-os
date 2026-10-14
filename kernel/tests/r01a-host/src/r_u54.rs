@@ -32,8 +32,10 @@ mod tests {
     #[test]
     fn dock_actions_and_observation_use_actual_input_and_native_pixels() {
         let keys = read_anchor("console/src/keyboard.rs");
-        assert!(keys.contains("0x3b..=0x3e"));
-        assert!(keys.contains("4 => b\"\\x15\\x0c\""));
+        // U55 re-aim: decoding and packets now share the action catalog.
+        assert!(keys.contains("actions::by_scan_code(code)"));
+        assert!(keys.contains("actions::input(number)"));
+        assert!(read_anchor("console/src/actions.rs").contains("Effect::Input(b\"\\x15\\x0c\")"));
         let observer = read_anchor("tools/run-u54-tcg.py");
         for token in [
             "frame.getpixel",

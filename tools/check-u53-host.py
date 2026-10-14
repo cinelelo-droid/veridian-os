@@ -20,6 +20,7 @@ INPUTS = ["shared/src/boot_info.rs", "shared/src/ddenv.rs", "shared/src/inventor
           "console/src/desktop.rs", "console/src/keyboard.rs", "console/src/main.rs",
           "kernel/src/font8x16.raw", "console/src/canvas.rs", "console/src/fonts.rs",
           "console/assets/ui-sans.bin", "console/assets/terminal-mono.bin",
+          "console/src/actions.rs", "console/src/layout.rs", "console/src/theme.rs", "console/src/components.rs",
           "kernel/tests/r01a-host/fixtures/u53_graphics.rs.in",
           "tools/check-u53-host.py"]
 
@@ -36,7 +37,7 @@ def main(extra_fixture=None, extra_inputs=()):
     fixture = (ROOT / INPUTS[-2]).read_text()
     prefix, desktop_tests, tests = fixture.split("// SECTION_BOUNDARY\n")
     source += prefix
-    for name in ["fonts", "canvas", "keyboard", "graphics"]:
+    for name in ["fonts", "canvas", "actions", "layout", "theme", "components", "keyboard", "graphics"]:
         source += f'#[path={json.dumps(str(ROOT / "console/src" / (name + ".rs")))}] mod {name};\n'
     desktop = (ROOT / "console/src/desktop.rs").read_text().replace("//!", "//")
     desktop = desktop.replace('include_bytes!("../../kernel/src/font8x16.raw")',
@@ -58,7 +59,9 @@ def main(extra_fixture=None, extra_inputs=()):
     source += "pub fn packet(bytes:&[u8])->bool {rx_push_batch(bytes)} pub fn pop()->Option<u8>{rx_pop()}\n}\n"
     source += tests
     if extra_fixture is not None:
-        source += (ROOT / extra_fixture).read_text()
+        fixtures = [extra_fixture] if isinstance(extra_fixture, str) else extra_fixture
+        for extra in fixtures:
+            source += (ROOT / extra).read_text()
     driver = out / "graphics.rs"
     driver.write_text(source)
     (out / "source-sha256.json").write_text(json.dumps({p: hashlib.sha256((ROOT / p).read_bytes()).hexdigest()

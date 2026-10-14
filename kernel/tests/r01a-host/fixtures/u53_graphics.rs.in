@@ -150,6 +150,9 @@ fn provision() -> (bool, Ddenv, usize, DisplayBootInfo) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    // U55 re-aim: the carried model checks read the admitted layout/theme inputs.
+    const TOP: usize = layout::NATIVE.terminal.y;
+    const BACKGROUND: u32 = crate::theme::LIGHT.palette.menu;
     struct Sink {
         pixels: Vec<u32>,
         writes: usize,

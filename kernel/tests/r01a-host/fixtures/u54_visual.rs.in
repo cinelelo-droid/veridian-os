@@ -67,7 +67,7 @@ fn u54_partial_shapes_labels_and_strokes_clip_at_framebuffer_edges() {
         30,
         12,
         canvas::Paint::Solid(0),
-        canvas::Paint::Wallpaper,
+        canvas::Paint::Wallpaper(theme::LIGHT.wallpaper),
     );
     canvas::label(
         &mut sink,
@@ -76,7 +76,7 @@ fn u54_partial_shapes_labels_and_strokes_clip_at_framebuffer_edges() {
         b"Clipped",
         fonts::UI,
         0,
-        canvas::Paint::Wallpaper,
+        canvas::Paint::Wallpaper(theme::LIGHT.wallpaper),
     );
     canvas::stroke(
         &mut sink,
@@ -84,7 +84,7 @@ fn u54_partial_shapes_labels_and_strokes_clip_at_framebuffer_edges() {
         (805, 610),
         3,
         0,
-        canvas::Paint::Wallpaper,
+        canvas::Paint::Wallpaper(theme::LIGHT.wallpaper),
     );
     assert!(sink.0[800 * 600..].iter().all(|&pixel| pixel == 0xdeadbeef));
 }

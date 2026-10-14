@@ -46,14 +46,16 @@ def glyphs(name, ink, background):
     return result
 
 
-def capture(qmp, run, records, name, expected=()):
+def capture(qmp, run, records, name, expected=(), palette=None):
     path = run / (name + ".png")
     qmp.request("screendump", {"filename": str(path), "format": "png"})
     frame = Image.open(path).convert("RGB")
     if frame.size != (800, 600):
         raise AssertionError("native desktop geometry changed")
     # Immutable native coverage masks, no OCR guesses or UART substitution.
-    ink, paper, cursor = (48, 52, 67), (253, 253, 255), (99, 102, 236)
+    colours = palette or {"ink": (48, 52, 67), "paper": (253, 253, 255),
+                          "cursor": (99, 102, 236), "menu": (246, 244, 250)}
+    ink, paper, cursor = colours["ink"], colours["paper"], colours["cursor"]
     mono = glyphs("terminal-mono", ink, paper)
     patterns = {}
     for byte, (_, width, height, x, y, coverage) in mono.items():
@@ -84,7 +86,7 @@ def capture(qmp, run, records, name, expected=()):
         advance, width, height, gx0, gy0, coverage = sans[byte]
         for gy in range(height):
             for gx in range(width):
-                rgb = blend(ink, (246, 244, 250), coverage[gy * width + gx])
+                rgb = blend(ink, colours["menu"], coverage[gy * width + gx])
                 if frame.getpixel((x + gx0 + gx, 4 + gy0 + gy)) != rgb:
                     raise AssertionError("native proportional menu typeface is absent")
         x += advance

@@ -28,6 +28,7 @@ what it is and who it's for.
 - [tracku/U52_CONTINUOUS_PROGRAM_LAUNCH.md](tracku/U52_CONTINUOUS_PROGRAM_LAUNCH.md) -
 - [Native graphical console](tracku/U53_GRAPHICAL_CONSOLE.md) — graphical terminal, PS/2 keyboard and functional shortcuts (U53; evidence-scoped).
 - [Native desktop design](tracku/U54_DESKTOP_DESIGN.md) — pastel desktop, smooth typefaces and keyboard dock (U54; evidence-scoped).
+- [Extending the native desktop](tracku/U55_DESKTOP_EXTENSIONS.md) — themes, shared components, layout and action catalog; F5 switches appearance (U55; evidence-scoped).
   keep launching programs in one boot while preserving live tasks and collected results.
 - [tracku/U51_NATIVE_BLOCK_BOOT.md](tracku/U51_NATIVE_BLOCK_BOOT.md) -
   native block boot, binary-safe sector reads and disk-to-RAM program installation.
