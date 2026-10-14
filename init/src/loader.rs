@@ -14,6 +14,12 @@ const USER_SPACE_LIMIT: u64 = 0x0000_8000_0000_0000;
 /// each child frame before it is mapped into the child's VSpace.
 const SCRATCH_VADDR: u64 = 0x7000_0000_0000;
 
+/// ELF, scratch and stack pages use the dedicated frame untyped. Keep the
+/// bootstrap untyped available for CNodes, TCBs and the grant tanks.
+fn retype_loader_frame(dest_cptr: u64) -> u64 {
+    retype_frame_4k_from_into(CPTR_FRAME_UNTYPED, dest_cptr)
+}
+
 /// Map every validated `PT_LOAD` segment of `image` into `vspace_phys`,
 /// staging bytes through the scratch window. `frame_slot` is the running
 /// root-CNode frame-cursor; it is advanced once per mapped page.
@@ -36,7 +42,7 @@ fn map_elf_image(
 
         let mut page_vaddr = seg.start_page();
         for _ in 0..seg.page_count() {
-            if retype_frame_4k_into(*frame_slot) == u64::MAX {
+            if retype_loader_frame(*frame_slot) == u64::MAX {
                 return Err("failed to allocate ELF frame");
             }
             if frame_map(
@@ -245,7 +251,7 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) -> Result<(), &'static str> {
     let stack_start = stack_top - stack_pages * 4096;
     for p in 0..stack_pages {
         let page_vaddr = stack_start + p * 4096;
-        if retype_frame_4k_into(current_frame_slot) == u64::MAX {
+        if retype_loader_frame(current_frame_slot) == u64::MAX {
             return Err("failed to allocate stack frame");
         }
         if vspace_map_frame(
@@ -465,7 +471,7 @@ pub fn spawn_agent(
     // requires it for cross-CSpace Frame cap transfers (the vision<->llm
     // shared-frame protocol), and GRANT for the delegation itself.
     let scratch_frame_slot = 301 + agent_idx * 10;
-    if crate::runtime::retype_frame_4k_into(scratch_frame_slot) == u64::MAX {
+    if retype_loader_frame(scratch_frame_slot) == u64::MAX {
         return Err("failed to allocate scratch frame");
     }
     if cnode_mint(
@@ -547,7 +553,7 @@ pub fn spawn_agent(
         for p in 0..st_pages {
             let page_vaddr = st_base + (p as u64) * 4096;
 
-            if retype_frame_4k_into(current_frame_slot) == u64::MAX {
+            if retype_loader_frame(current_frame_slot) == u64::MAX {
                 return Err("failed to allocate frame for safetensors");
             }
 
@@ -591,7 +597,7 @@ pub fn spawn_agent(
 
     for p in 0..stack_pages {
         let page_vaddr = stack_start + p * 4096;
-        if retype_frame_4k_into(current_frame_slot) == u64::MAX {
+        if retype_loader_frame(current_frame_slot) == u64::MAX {
             return Err("failed to allocate stack frame");
         }
         let flags = veridian_shared::syscall_abi::FRAME_MAP_WRITE;
