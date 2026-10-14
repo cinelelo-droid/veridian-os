@@ -1,0 +1,3 @@
+Native font atlases: 11906 bytes; CHECK PASS
+manifest.py: manifest/userland.toml parses; all 27 expected members declared
+Changed Rust files, font regeneration, Python AST, manifest and committed diff: PASS

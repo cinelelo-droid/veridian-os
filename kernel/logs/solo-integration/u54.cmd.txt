@@ -3,11 +3,12 @@ RUNNER: Codex, second architect; native visual implementation.
 BASE: U53 bc7d20685e805fa1f09442f714f86a40163617e4;
   latest integration c1c46da607a1bdfb5a3d015860be15412c201089.
 BRANCH: feat/u54-desktop-design
-COMMITS: C1 implementation; C2 evidence contains the completed record. No PR/merge.
+COMMITS: C1 0321920899975cabc8c1694461159b2ece85574a implementation;
+  C2 evidence contains this completed record. No PR/merge.
 SCOPE: Native macOS-inspired pastel/rounded desktop, antialiased fonts,
   soft shadows, compact menu bar and four keyboard dock icons. Real native
   services retained; F4 returns to terminal. Incremental initial composition
-  keeps startup and400ms reply deadlines within the existing resources.
+  keeps startup and 400ms reply deadlines within the existing resources.
 
 GATES:
   H1: python3 -B tools/check-u54-host.py --output-dir /workspace/scratch/u54-host-final:
@@ -25,7 +26,8 @@ GATES:
     SAME final compiled binary reproduces all43 failures at current/pre-U54
     source roots with stable binary SHA and no missing anchors. Source
     comparison only, not an independently compiled baseline/full-suite claim.
-    Exact argv/env in ../u54/host/regression-command.json. Cgroup oom_kill
+    Re-derived at C1; exact argv/env in ../u54/host/regression-at-head-command.json.
+    Cgroup oom_kill
     remains1 from the inherited earlier lane; no increase in this lane.
     Required Cargo checks complete before removing only reproducible debug
     cache, with hashed cleanup receipt; release/native/parked work preserved.
@@ -47,20 +49,27 @@ GATES:
     unchanged (Rust files/LF bytes/legacy lexical unsafe patterns/asm!).
     All six parked-copy SHA checks pass; retention task remains parked.
   A1: frozen declarations/manifest/normative files unchanged; full ABI guard
-    re-derived after C1 and before publication, retained with the evidence.
+    PASS:105 amendment-covered transitions and identical frozen surface.
+    Re-derived after C1; retained as ../u54/abi-content.log. The full guard
+    is run again after C2/rebase and before publication.
 
 NATIVE:
   QEMU10.0.13,TCG/max/smp1/q35,icount3/sleep=on,network absent; existing
   Bochs800x600x32/2MiB cap-backed aperture and92x25 terminal. Final PASS:
   ten commands,four actual child processes,six unmodified VGA PNGs.
   Real PS2 events exercise mixed-case typing/backspace/partial-line cancel,
-  F1 help,F2 ls/F3 ps,CrtlL and Shift+semicolon for native stat/cat. Native
+  F1 help,F2 ls/F3 ps,CtrlL and Shift+semicolon for native stat/cat. Native
   ls/stat/cat exit0,bye exits7. F4 executes CtrlU/CtrlL, preserves the
   console epoch and starts no child; subsequent serial echo remains usable.
   Exact terminal glyph coverage and proportional VeridianOS menu glyphs
   are read from actual native PNG pixels. No edited/generated mock screenshots.
   Raw UART is retained as exact base64 plus separately normalized text;
-  source/image/capture hashes attest final production inputs.
+  source/image/capture hashes attest final production inputs. Canonical
+  run invokes the documented tools/run-u53-tcg.py command, which forwards
+  to the current U54 observer when the new font assets are present. The
+  final clean native run is at C1; six byte-verbatim PNGs and session/image
+  receipts are in ../u54/tcg/final/. Earlier PASS trials retain draft-input
+  receipts; they are not substituted for the final source match.
   Device/keyboard setup and service publication precede initial composition.
   Provider paints at most24 scanlines before each door request;25 clipped
   strips complete600 lines and retain live cells/action/readiness. All
@@ -87,6 +96,6 @@ DELIVERABLES:
   integration witnesses and kernel/logs/u54/ receipts/captures/raw UART.
 never_touched:
   All kernel/src, init, shared/frozen declarations, PM, shell, libveridian,
-  provider/driver/app code, global bounds, roster, old evidence/audit reports,
+  all other provider/driver/app code, global bounds, roster, old evidence/audit reports,
   normative docs/manifest and parked table-direct-map-retention. Only active
   console source count re-aimed in the central harness; prior claims kept.
