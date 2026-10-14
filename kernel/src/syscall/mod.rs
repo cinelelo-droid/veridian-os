@@ -2707,16 +2707,30 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 cap_count,
                             });
                         });
-                        scheduler::unblock_thread(rx_idx);
                         // PLAN-PHASE10 10.1 (review-by-boot): the arch fastpath
                         // pairs BOTH reply-chain links; the slowpath delivery set
                         // only the receiver's — a slowpath REPLY_RECV's T4c.3
                         // revalidation could never validate this caller.
-                        scheduler::with_tcb_mut(sender_idx, |tcb| tcb.reply_thread = Some(rx_idx));
+                        //
+                        // Liveness: publish the reply link AND the reply-wait
+                        // state atomically BEFORE waking the receiver. If a
+                        // preemption landed between unblock_thread and
+                        // block_current, the server could reply while this
+                        // caller was still Running — the T4c.3 revalidation
+                        // dropped that reply ("not waiting for server") and the
+                        // next request clobbered the re-armed target, wedging
+                        // the caller in reply-wait forever. With the state
+                        // pre-set, an early reply instead turns this caller
+                        // Ready so block_current below becomes a no-op.
+                        scheduler::with_tcb_mut(sender_idx, |tcb| {
+                            tcb.reply_thread = Some(rx_idx);
+                            tcb.state = ThreadState::BlockedOnReceive;
+                        });
                         // C2-D3 (feature `pi-inheritance`): the caller now
                         // reply-waits on the receiver — publish the donation.
                         #[cfg(feature = "pi-inheritance")]
                         scheduler::pi_note_reply_wait(sender_idx, rx_idx);
+                        scheduler::unblock_thread(rx_idx);
                         arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
                         unsafe { core::ptr::read_volatile(&frame.rax) }
                     } else if rx_frame.rax == SYS_REPLY_RECV {
@@ -2812,15 +2826,29 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
                         match frame_result {
                             Some(Some(true)) => {
-                                scheduler::unblock_thread(rx_idx);
                                 // PLAN-PHASE10 10.1 (review-by-boot): pair the
                                 // caller-side reply link (fastpath parity).
-                                scheduler::with_tcb_mut(sender_idx, |tcb| tcb.reply_thread = Some(rx_idx));
+                                //
+                                // Liveness: publish the reply link AND the
+                                // reply-wait state atomically BEFORE waking the
+                                // receiver. A preemption between unblock and
+                                // block_current would otherwise let the reply
+                                // see this caller still Running — T4c.3 drops
+                                // it and the re-armed target is clobbered by
+                                // the next request, wedging the caller in
+                                // reply-wait forever. With the state pre-set,
+                                // an early reply turns the caller Ready and
+                                // block_current below becomes a no-op.
+                                scheduler::with_tcb_mut(sender_idx, |tcb| {
+                                    tcb.reply_thread = Some(rx_idx);
+                                    tcb.state = ThreadState::BlockedOnReceive;
+                                });
                                 // C2-D3 (feature `pi-inheritance`): the caller
                                 // now reply-waits on the receiver — publish
                                 // the donation.
                                 #[cfg(feature = "pi-inheritance")]
                                 scheduler::pi_note_reply_wait(sender_idx, rx_idx);
+                                scheduler::unblock_thread(rx_idx);
                                 arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
                                 unsafe { core::ptr::read_volatile(&frame.rax) }
                             }
