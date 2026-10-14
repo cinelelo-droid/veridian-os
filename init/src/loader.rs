@@ -56,6 +56,21 @@ static AGENT_MEM_NEXT_SRC: AtomicUsize = AtomicUsize::new(0);
 const VIRTIO_DRIVER_AGENT_IDX: u64 = 3;
 const VIRTIO_DRIVER_FRAME_BASE: u64 = 2820;
 
+/// Dedicated resource slots for the vfs_server agent (ADR-0009 §10.6).
+///
+/// The generic `FRAME_ALLOC_START + agent_idx * 1000` window puts index 4
+/// at slot 4500, which is out of range for the init root CNode (2^12
+/// slots, last valid index 4095): every PT_LOAD frame retype failed with
+/// "destination slot out of range" and `spawn_agent` returned before the
+/// server thread was ever started — the same bound the virtio driver's
+/// dedicated window already respects. The server instead uses cnode/tcb
+/// slots 240/241 (index 4) and a dedicated frame window at 342..490,
+/// which sits between the agent self-endpoint/scratch range (ends at
+/// 341 = 301 + 4*10) and AGENT_MEM_GRANT_SLOT (490); ~148 slots against
+/// a ~50-frame ELF+stack footprint.
+pub(crate) const VFS_SERVER_AGENT_IDX: u64 = 4;
+const VFS_SERVER_FRAME_BASE: u64 = 342;
+
 pub fn spawn_virtio_driver(elf_data: &[u8]) {
     print("[loader] Spawning virtio-blk driver agent...\n");
     let cnode_slot = AGENT_CNODE_SLOT + VIRTIO_DRIVER_AGENT_IDX * 10;
@@ -522,7 +537,14 @@ pub fn spawn_agent(
     let phnum = ehdr.e_phnum as usize;
 
     let scratch_base = 0x7000_0000_0000;
-    let mut current_frame_slot = FRAME_ALLOC_START + agent_idx * 1000;
+    // VfsServer (index 4) cannot use the generic window — 500 + 4*1000 =
+    // 4500 exceeds the root CNode's 4096 slots — so it owns a dedicated
+    // base like the virtio driver (VFS_SERVER_FRAME_BASE, above).
+    let mut current_frame_slot = if agent_kind == AgentKind::VfsServer {
+        VFS_SERVER_FRAME_BASE
+    } else {
+        FRAME_ALLOC_START + agent_idx * 1000
+    };
 
     for i in 0..phnum {
         let phdr_offset = phoff + i * size_of::<Elf64_Phdr>();
