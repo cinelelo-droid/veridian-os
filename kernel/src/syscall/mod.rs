@@ -1521,6 +1521,26 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             };
 
+            // LANE-09: the resolved VSpace must be live. In the reaper
+            // window (destroy_vspace ran, delete_thread pending) the
+            // target's current VSpace can already be dead — the registry
+            // record is gone — and neither the keep-current path nor the
+            // TCB-cap-authorized explicit path above proves liveness.
+            // Auto-provisioning a stack would map a leaf into freed page
+            // tables (UAF write through the direct map), and adopting the
+            // root in configure_user_thread makes the next context switch
+            // load a freed PML4 into CR3. Unregistered roots are dead by
+            // the same model delete_thread uses (NEW-2): boot/component
+            // VSpaces are never registered and are configured at spawn,
+            // not through this syscall.
+            if !crate::mm::vmm::vspace_is_registered(vspace_root) {
+                crate::serial_println!(
+                    "[SYSCALL] SYS_TCB_CONFIGURE: refused — VSpace {:#x} is not registered (dead or never created)",
+                    vspace_root.as_u64()
+                );
+                return u64::MAX;
+            }
+
             let cspace_root_override = if frame.r8 == 0 {
                 None
             } else {

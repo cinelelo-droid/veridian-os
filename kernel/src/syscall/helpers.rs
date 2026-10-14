@@ -261,6 +261,21 @@ pub(super) fn release_provisioned_user_stack(
     stack_phys: PhysAddr,
     stack_va: u64,
 ) {
+    // LANE-09 / NEW-2 semantics: never touch a VSpace the registry
+    // considers dead. `destroy_vspace` already reclaimed its page tables
+    // and every non-cap-owned leaf — the provisioned stack included — so
+    // the unmap below would walk freed tables and the free would
+    // double-free the stack frame. This is the same liveness rule
+    // `delete_thread` applies (scheduler.rs); an unregistered root is
+    // dead by that model (component/boot VSpaces are never registered).
+    if vspace_root != PhysAddr::ZERO && !crate::mm::vmm::vspace_is_registered(vspace_root) {
+        crate::serial_println!(
+            "[SYSCALL] release_provisioned_user_stack: vspace {:#x} already destroyed — stack {:#x} was reclaimed with its tables",
+            vspace_root.as_u64(),
+            stack_phys.as_u64()
+        );
+        return;
+    }
     if vspace_root != PhysAddr::ZERO && stack_va != 0 {
         let mut vmm = PageTableManager::new_for_process(vspace_root);
         match vmm.unmap_page(VirtAddr::new(stack_va)) {

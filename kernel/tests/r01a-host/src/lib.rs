@@ -5952,6 +5952,11 @@ pub mod r19_vspace_b2;
 // rights-reduced Frame cap must never mint an executable PTE.
 pub mod mm_frame_map_rights;
 
+// Lane-09 (memory-mm): destroy_vspace validates the user half before
+// freeing (no mid-walk partial teardown); release_provisioned_user_stack
+// and TCB_CONFIGURE refuse dead/unregistered VSpaces.
+pub mod mm_teardown_uaf;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record
