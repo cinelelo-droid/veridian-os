@@ -1,16 +1,78 @@
-TIMESTAMP: 2026-10-14 UTC; implementation record, finalized with evidence.
+TIMESTAMP: 2026-10-14T13:32:35.095357+00:00
 RUNNER: Codex, second architect; native graphical implementation.
 BASE: U56 ef48b6595cb67787c41d16f37f1b9b0fc8ab6f36;
   integration c1c46da607a1bdfb5a3d015860be15412c201089.
 BRANCH: feat/u57-graphical-files
-COMMITS: C1 implementation; C2 final evidence. No PR/merge.
-SCOPE: Native flat file browser over actual complete VFS/tmpfs metadata;
-  asynchronous existing-TCB reads, roots/refresh/selection/pagination,
-  typed states and terminal/theme/pointer preservation.
-GATES: Final receipts recorded by the evidence commit.
-  Host production-body gate60/0; carried action cases re-aim F2/F4 semantics.
-  Native setup trial refused console27/24 staging; package size optimization
-  restores23/24 before QEMU. Original staging/claim/ABI limits retained.
+COMMITS: C1 8194b78b9e1fa407b151fc383f5f47b47740c863 implementation;
+  C2 evidence contains this completed record. No PR/merge.
+SCOPE: Native graphical flat file browser over complete VFS/tmpfs metadata;
+  existing-main-TCB asynchronous reads, roots/refresh/selection/pagination,
+  explicit loading/empty/error states and retained terminal/theme/pointer.
+GATES:
+  H1: desktop/model/queue/mailbox production bodies60/0:51 carried
+    (F2/F4 action semantics deliberately re-aimed) and nine new cases.
+    Includes16 selectable rows, stale/duplicate completions, error/oversize
+    snapshots, FIFO wraps/real host threads, hidden late echo/output and
+    strip/theme/long-name/max-number equivalence. Native device/capability
+    hooks remain H; no hardware, native IPC or timing credit from H.
+  H2: final-source process71/0, launch113/0, selected647/0 including four
+    U57 integration witnesses; observer parser/pacing tests26/0.
+   43 inherited exclusions reproduce at both current/pre-U57 source roots
+    with the SAME final compiled binary and unchanged SHA; no missing
+    anchors. This is source comparison, not an independently compiled
+    baseline or full-suite claim. No new failures excluded; oom_kill stays0.
+    Selected647/0 re-derived at clean C1 with exact binary/argv/SHA receipts.
+  C1: both mandatory Cargo checks PASS at clean C1, exact argv/HEAD in
+    ../u57/build-results.json. Release console23/24 staging slots;
+    existing2MiB aperture,24-row composition,17-program pack,25 staged ELFs.
+    Package-scoped size optimization opt-level=s. Startup handshake replies
+    precede user composition. No loader, retry or RPC deadline ceiling raised.
+  N1: clean-C1 native PASS:17 recorded commands, eight real native children,
+    20 qualified unmodified VGA captures plus retained overlay retry samples.
+    Native VFS six-entry listing; tmpfs empty/create/update/remove snapshots;
+    row selection, root/refresh/theme clicks, retained draft completion,
+    keyboard/serial input, held-button motion, process/help actions and live
+    writes underneath/exposure of the pointer. Fourteen browser labels,
+    including actual49/13-byte metadata, independently pixel-verified.
+    Raw UART preserved losslessly as gzip, mtime=0, plus normalized final
+    text. All original PNG bytes retained; no edited or mock screenshots.
+  A1: full ABI guard PASS at clean C1:105 amendment-covered transitions;
+    frozen surface identical, no new amendment/manifest change. Rerun after
+    C2/rebase before publication.
+  D1: touched-Rust formatting, changed-Python AST, manifest and immutable font
+    regeneration PASS. Kernel251/176388/848/174 census and protected sources
+    unchanged; six parked-copy SHA checks PASS. Fonts remain11906 bytes.
+  D2: receipts match C1 bytes and current sources:125 native inputs,43
+    desktop-H,17 process-H,49 launch-H. 103 retained artifact receipts in
+    ../u57/validation.json. Documented tools/run-u53-tcg.py selects U57.
+TRIALS / DISPOSITIONS:
+  First image build refused console27/24 staging. opt-level=z fit22/24
+    but its startup composition missed a handshake reply bound. Final
+    opt-level=s uses23/24 and defers painting until the user session.
+  An actual pending pre-F2 echo returned the new view to the terminal.
+    Focus now changes through ordered UI intents, while admitted prior
+    bytes update only the hidden terminal model. Native draft test passes.
+  A producer assertion expected contiguous genfile digits across known
+    registry diagnostics. The real child had created13 bytes and exited0.
+    Existing raw_literal observer codec now checks diagnostic interleaving;
+    final GUI metadata and pixel coverage independently confirm13 bytes.
+  Initial host new-key case incorrectly treated R in its sample text as
+    inert; fixture corrected for the documented refresh key (58/1 ->60/0).
+  Initial selected pins645/2: legacy Files command pin re-aimed to typed
+    GUI intent; new click source witness made whitespace-independent.
+    Final647/0, inherited exclusions remain43. No production issue hidden
+    by an exclusion. Failed native and host trials retained in ../u57/.
+LIMITS:
+  Flat16-entry metadata browser; eight rows/page. Pagination and service
+    failure states have H evidence, not native scenario credit. No preview,
+    file execution/mutation controls, directory traversal, draggable windows
+    or persistent settings added. Mouse remains console READ-polled;
+    independent frame-rate, hardware and KVM remain outside this evidence.
+DELIVERABLES:
+  files.rs model/component; desktop_events.rs FIFO; file_exchange.rs stamped
+    result mailbox; file_worker.rs real SDK reader after startup CLOSE;
+    catalog/provider/input integration; package size profile; actual native
+    observer and production-body gates; guide/quickstart/index and one END row.
 never_touched: kernel/src, init, shared, pm, shell, libveridian, user,
   tmpfs, registry, assistant, manifest, crates, vfs_server, normative
   docs/ring0, docs/audits, ABI freeze manifest and parked work.

@@ -1,0 +1,31 @@
+{
+  "base": "ef48b6595cb67787c41d16f37f1b9b0fc8ab6f36",
+  "protected": [
+    "kernel/src",
+    "init",
+    "shared",
+    "pm",
+    "shell",
+    "libveridian",
+    "user",
+    "tmpfs",
+    "registry",
+    "assistant",
+    "manifest",
+    "crates",
+    "vfs_server",
+    "docs/ring0",
+    "docs/audits",
+    "conformance/abi-freeze-1.0.manifest.txt"
+  ],
+  "protected_delta": [],
+  "kernel_census": [
+    251,
+    176388,
+    848,
+    174
+  ],
+  "method": "Rust files,LF bytes,legacy lexical unsafe,asm! including comments",
+  "python_ast": "PASS",
+  "head": "8194b78b9e1fa407b151fc383f5f47b47740c863"
+}
