@@ -270,6 +270,16 @@ const LINUX_PANIC_MARKER: &[u8] = b"Kernel panic";
 const LINUX_OOPS_MARKER: &[u8] = b"Oops";
 
 const MAX_EPT_TABLE_PAGES: usize = 160;
+// Phase-11.5 contract caps the guest window at 128 MiB
+// (docs/phase-11_5-linux-guest-payload.md). `linux-guest-96m` opts into a
+// 96 MiB window for hosts whose QEMU envelope is capped at 256 MiB (WSL2-KVM
+// lane runs): a 256 MiB VM exposes only ~114 MiB of order-10-capable PMM
+// frames after firmware/boot reservations, so the 128 MiB window cannot be
+// allocated there. 96 MiB stays above the ~66 MiB floor implied by the fixed
+// initramfs GPA (LINUX_INITRAMFS_GPA + payload size).
+#[cfg(feature = "linux-guest-96m")]
+const LINUX_GUEST_RAM_MIB: usize = 96;
+#[cfg(not(feature = "linux-guest-96m"))]
 const LINUX_GUEST_RAM_MIB: usize = 128;
 const LINUX_GUEST_CHUNK_MIB: usize = 4;
 const LINUX_GUEST_CHUNK_ORDER: usize = 10;

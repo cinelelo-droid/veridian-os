@@ -105,6 +105,12 @@ hypervisor-smoke = ["hypervisor"]
 hypervisor-linux-smoke = ["hypervisor"]
 linux-guest-debug = ["hypervisor-linux-smoke"]
 linux-guest-embedded-payload = ["hypervisor-linux-smoke"]
+# Lane04 / constrained-host profile: the audited default keeps the 128 MiB
+# Phase-11.5 guest window; this opt-in selects 96 MiB so the guest fits the
+# 256 MiB QEMU envelope mandated for shared-machine lane runs (the PMM then
+# only exposes ~114 MiB of order-10-capable frames). Still above the ~66 MiB
+# floor implied by the fixed initramfs GPA (0x0400_0000 + payload size).
+linux-guest-96m = ["hypervisor-linux-smoke"]
 
 # Phase 5 / C4: component manifest subsystem (declarative, fail-closed).
 # Adds sha2 (no_std, default-features=false) as the sole authorized Cargo.lock
