@@ -27,6 +27,16 @@
 //!     whatever object currently occupies the slot (generation-blind).
 //!     This test documents current behaviour; when a generation-checked
 //!     binder lands it should be flipped to assert refusal.
+//!   - R-16-F adjudication: `free_dma_domain` now retires the broker's
+//!     (device, domain, generation)-scoped attachment claims before the
+//!     object record drops — a device attached to a dead domain stays
+//!     re-issuable (was: bricked forever, `ResourceAlreadyDelivered`),
+//!     the release is domain-token scoped, and the per-device epoch
+//!     still advances (F-9).
+//!   - detach cfg-polarity pin: the same `UnsupportedBackend` refusal
+//!     fires under both `iommu-program` feature arms, and the message
+//!     identifies which arm refused — the observable proof that the
+//!     r01a-host `iommu-program` feature mirror compiled the feature arm.
 //!   - F-17 source gate: the firmware-supplied IOMMU register-base check
 //!     and the graph slot bound are release-active, not `debug_assert!`.
 //!
@@ -837,6 +847,232 @@ mod tests {
             "the writeback must be gated on a committed transition — \
              an unconditional writeback lets a refused quiesce strip \
              containment_confirmed (SEC-16-A)"
+        );
+    }
+
+    // ── SEC-16-F: domain free retires the broker's attachment claims ────
+    //
+    // R-16-F adjudication. `free_dma_domain` drops `attached_devices`
+    // with the object; the broker's `attachment_domain`/`attachment_issued`
+    // survive. The only scoped clear (`clear_dma_attachment`) needs the
+    // domain token — read from the live object (`dma_domain_detach_device`)
+    // — which no longer exists; `revoke_device`/`release_provisioned`
+    // clear it but are unreachable without a live `DriverSession` (no
+    // production caller), and `virtio::handoff::revoke_device` never
+    // touches the broker. So the device was bricked for re-issue
+    // forever. The fix retires domain-scoped claims at free time.
+
+    /// Install a `DeviceBroker` over `devices` into the kernel-global
+    /// `PHASE2_BROKER` (the static `free_dma_domain` consults) and return
+    /// nothing — access goes back through the lock each time.
+    fn install_broker(devices: &[DeviceId]) {
+        let manifest = broker_manifest_with(devices);
+        *crate::platform::wiring::PHASE2_BROKER.lock() = Some(DeviceBroker::new(manifest));
+    }
+
+    /// KILL TEST: a contained domain freed while a device attachment is
+    /// live must retire the broker claim — the device's re-issue is the
+    /// observable. Without the sweep the claim outlives every token that
+    /// could clear it and `issue_dma_attachment` refuses the device
+    /// forever.
+    #[test]
+    fn freed_domain_retires_broker_claim_and_device_reissues() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, root) = fresh_space();
+        let (domain_id, _gen) = make_domain(&mut space, root, 5);
+
+        let id = DeviceId::Pci(PCI_COVERED);
+        install_broker(&[id]);
+        let session = {
+            let mut guard = crate::platform::wiring::PHASE2_BROKER.lock();
+            guard.as_mut().unwrap().provision_device::<16>(id).unwrap()
+        };
+        let live = space.dma_domain_object(domain_id).unwrap().broker_token();
+        let retired_token = {
+            let mut guard = crate::platform::wiring::PHASE2_BROKER.lock();
+            guard
+                .as_mut()
+                .unwrap()
+                .issue_dma_attachment(id, space.dma_domain_object(domain_id).unwrap(), live)
+                .expect("issue attachment to the live domain")
+        };
+        space
+            .dma_domain_object_mut(domain_id)
+            .unwrap()
+            .attached_devices
+            .push(retired_token)
+            .unwrap();
+
+        // The intended future state: every attached device was re-pointed
+        // and flushed, containment is confirmed — teardown-eligible.
+        set_lifecycle(&mut space, domain_id, DmaDomainLifecycle::Quarantined);
+        set_containment(&mut space, domain_id, true);
+
+        space.revoke_cap_in_slot(root, 5).expect("revoke frees");
+        assert!(
+            space.dma_domain_object(domain_id).is_none(),
+            "a Quarantined+confirmed domain is freed"
+        );
+
+        // The broker claim died with the domain: the device re-issues
+        // against a NEW domain instance, and the new token carries a
+        // later attachment epoch than the retired one (F-9 preserved).
+        let (domain_id2, _gen2) = make_domain(&mut space, root, 6);
+        let live2 = space.dma_domain_object(domain_id2).unwrap().broker_token();
+        let reissued = {
+            let mut guard = crate::platform::wiring::PHASE2_BROKER.lock();
+            guard
+                .as_mut()
+                .unwrap()
+                .issue_dma_attachment(id, space.dma_domain_object(domain_id2).unwrap(), live2)
+        }
+        .expect(
+            "R-16-F: a device attached to a freed domain must be re-issuable — \
+             the broker claim must not outlive the domain record",
+        );
+        assert_eq!(
+            reissued.attachment_epoch().get(),
+            retired_token.attachment_epoch().get() + 1,
+            "the retired attachment cycle advanced the per-device epoch"
+        );
+
+        let mut guard = crate::platform::wiring::PHASE2_BROKER.lock();
+        guard.as_mut().unwrap().release_provisioned(session);
+    }
+
+    /// The release is (device, domain, generation)-scoped: claims bound
+    /// to a DIFFERENT domain instance are untouched by the free.
+    #[test]
+    fn freed_domain_release_leaves_foreign_domain_claims() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, root) = fresh_space();
+        let (domain_id, _gen) = make_domain(&mut space, root, 5);
+        let (domain2_id, _gen2) = make_domain(&mut space, root, 6);
+
+        let id_a = DeviceId::Pci(PCI_COVERED);
+        let bdf_b = match PciBdf::new(0, 0, 5, 0) {
+            Ok(b) => b,
+            Err(_) => panic!("valid bdf"),
+        };
+        let id_b = DeviceId::Pci(bdf_b);
+        install_broker(&[id_a, id_b]);
+        let (session_a, session_b) = {
+            let mut guard = crate::platform::wiring::PHASE2_BROKER.lock();
+            let broker = guard.as_mut().unwrap();
+            (
+                broker.provision_device::<16>(id_a).unwrap(),
+                broker.provision_device::<16>(id_b).unwrap(),
+            )
+        };
+
+        // Device A claims domain1 (the dying one); device B claims
+        // domain2 (survives).
+        let live1 = space.dma_domain_object(domain_id).unwrap().broker_token();
+        {
+            let mut guard = crate::platform::wiring::PHASE2_BROKER.lock();
+            guard
+                .as_mut()
+                .unwrap()
+                .issue_dma_attachment(id_a, space.dma_domain_object(domain_id).unwrap(), live1)
+                .expect("issue A->domain1");
+        }
+        let live2 = space.dma_domain_object(domain2_id).unwrap().broker_token();
+        {
+            let mut guard = crate::platform::wiring::PHASE2_BROKER.lock();
+            guard
+                .as_mut()
+                .unwrap()
+                .issue_dma_attachment(id_b, space.dma_domain_object(domain2_id).unwrap(), live2)
+                .expect("issue B->domain2");
+        }
+
+        set_lifecycle(&mut space, domain_id, DmaDomainLifecycle::Quarantined);
+        set_containment(&mut space, domain_id, true);
+        space.revoke_cap_in_slot(root, 5).expect("revoke frees domain1");
+        assert!(space.dma_domain_object(domain_id).is_none());
+
+        // Device B's claim on the LIVE domain2 is untouched: a second
+        // issuance for B still refuses, and A re-issues cleanly.
+        let res_b = {
+            let mut guard = crate::platform::wiring::PHASE2_BROKER.lock();
+            guard
+                .as_mut()
+                .unwrap()
+                .issue_dma_attachment(id_b, space.dma_domain_object(domain2_id).unwrap(), live2)
+        };
+        assert!(
+            matches!(res_b, Err(BrokerError::ResourceAlreadyDelivered)),
+            "a claim on a surviving domain must not be released, {res_b:?}"
+        );
+        let res_a = {
+            let mut guard = crate::platform::wiring::PHASE2_BROKER.lock();
+            guard.as_mut().unwrap().issue_dma_attachment(
+                id_a,
+                space.dma_domain_object(domain2_id).unwrap(),
+                live2,
+            )
+        };
+        assert!(
+            res_a.is_ok(),
+            "device A's claim died with domain1 — re-issuable, {res_a:?}"
+        );
+
+        let mut guard = crate::platform::wiring::PHASE2_BROKER.lock();
+        let broker = guard.as_mut().unwrap();
+        broker.release_provisioned(session_a);
+        broker.release_provisioned(session_b);
+    }
+
+    /// Feature-mirror pin: the detach refusal is `UnsupportedBackend`
+    /// under BOTH cfg polarities, and the message identifies which arm
+    /// refused. On the default profile it is the missing backend; under
+    /// `iommu-program` (the host feature mirror) the F-16 re-point proof
+    /// is the refuser — this is the observable that the feature arm
+    /// actually compiled and ran, not just that the suite stayed green.
+    #[test]
+    fn detach_refusal_identifies_the_refusing_arm() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, root) = fresh_space();
+        let (domain_id, _gen) = make_domain(&mut space, root, 5);
+
+        let handle = virtio_handle_for(BDF_COVERED);
+        space
+            .test_insert_cap(
+                root,
+                7,
+                Capability::new(CapType::VirtioDevice, CapRights::READ, handle),
+            )
+            .expect("device cap");
+
+        let live = space.dma_domain_object(domain_id).unwrap().broker_token();
+        space
+            .dma_domain_object_mut(domain_id)
+            .unwrap()
+            .attached_devices
+            .push(DeviceAttachmentToken::new(
+                DeviceAttachmentId::from_device_id(DeviceId::Pci(PCI_COVERED)).unwrap(),
+                DeviceAttachmentGeneration::new(live.generation().get()).unwrap(),
+                DeviceAttachmentGeneration::initial(),
+                live,
+                DeviceIdentity::new(0, 1).unwrap(),
+            ))
+            .unwrap();
+
+        let err = space
+            .dma_domain_detach_device(root, 5, 7)
+            .expect_err("detach is fail-closed under both polarities");
+        let DmaDomainError::UnsupportedBackend(msg) = err else {
+            panic!("detach must refuse UnsupportedBackend, {err:?}");
+        };
+        #[cfg(feature = "iommu-program")]
+        assert!(
+            msg.contains("not implemented"),
+            "iommu-program arm: the re-point proof is the refuser, got {msg:?}"
+        );
+        #[cfg(not(feature = "iommu-program"))]
+        assert!(
+            msg.contains("programmable IOMMU backend"),
+            "default arm: the missing backend is the refuser, got {msg:?}"
         );
     }
 }

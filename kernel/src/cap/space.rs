@@ -37,7 +37,10 @@ use crate::platform::device_tree::DeviceId;
 use crate::platform::interrupt::PciBdf;
 #[cfg(test)]
 use crate::platform::iommu_wiring::{DeviceProtection, resolve_protection};
-#[cfg(test)]
+// PHASE2_BROKER lives in `platform::wiring`, which the kernel compiles
+// only under `r02b-i1-logical-topology`; the host harness mounts wiring
+// unconditionally, so `test` covers the host path.
+#[cfg(any(test, feature = "r02b-i1-logical-topology"))]
 use crate::platform::wiring::PHASE2_BROKER;
 #[cfg(test)]
 use crate::platform::wiring::PHASE2_STATE;
@@ -5996,6 +5999,22 @@ impl CapabilitySpace {
             // 19.13 REV-09 seam: a backend refusal at the last step of a
             // Phase-B free — the caller must count it retained.
             return false;
+        }
+        // R-16-F: retire the broker's (device, domain, generation)
+        // attachment claims bound to this domain instance BEFORE the
+        // object record drops — the domain token `clear_dma_attachment`
+        // needs dies with the record, and no other reachable path
+        // releases the claim, so a leaked `attachment_issued` would
+        // brick the device for re-issue forever. Domain-token scoped:
+        // claims on other domains are untouched. `PHASE2_BROKER` exists
+        // only where `platform::wiring` does (`r02b-i1-logical-topology`,
+        // or always on the host mirror); a broker-less build can hold
+        // no claims.
+        #[cfg(any(test, feature = "r02b-i1-logical-topology"))]
+        if let Some(domain) = self.dma_domain_object(domain_id) {
+            if let Some(broker) = PHASE2_BROKER.lock().as_mut() {
+                let _ = broker.clear_dma_attachments_for_domain(domain.broker_token());
+            }
         }
         self.dma_domains[(domain_id - 1) as usize].object = None;
         // REV-07: the slot's queue entry dies with the object — no stale
