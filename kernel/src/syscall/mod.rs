@@ -3878,12 +3878,22 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 let v = user_vaddr + i * PAGE_SIZE;
                 if vmm.translate(VirtAddr::new(v)).is_some() {
                     crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_ANON: vaddr already mapped");
+                    // LANE-09 atomicity: roll back the i pages this call
+                    // already mapped — the syscall fails closed.
+                    rollback_anon_user_pages(&mut vmm, user_vaddr, i);
                     return u64::MAX;
                 }
-                let phys = match crate::mm::pmm::PMM.lock().allocate(0) {
+                // NOTE: PMM.lock() must NOT appear in the match
+                // scrutinee — a scrutinee temporary lives until the end
+                // of the match, so the PMM would still be held when the
+                // None arm's rollback calls PMM.lock().free (deadlock
+                // on a non-reentrant lock). Bind the result first.
+                let allocated = crate::mm::pmm::PMM.lock().allocate(0);
+                let phys = match allocated {
                     Some(p) => p,
                     None => {
                         crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_ANON: OOM");
+                        rollback_anon_user_pages(&mut vmm, user_vaddr, i);
                         return u64::MAX;
                     }
                 };
@@ -3892,8 +3902,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     .is_err()
                 {
                     crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_ANON: page table OOM");
-                    // Free the data frame we just allocated but couldn't map.
+                    // Free the data frame we just allocated but couldn't
+                    // map, then roll back the i pages mapped so far.
                     let _ = crate::mm::pmm::PMM.lock().free(phys, 0);
+                    rollback_anon_user_pages(&mut vmm, user_vaddr, i);
                     return u64::MAX;
                 }
             }

@@ -486,6 +486,7 @@ pub mod mm {
         /// a call log that tests can inspect.
         pub struct TestPmm {
             next_addr: u64,
+            alloc_budget: u64,
             free_log: Vec<(PhysAddr, usize, Result<(), PmmError>)>,
         }
 
@@ -493,11 +494,23 @@ pub mod mm {
             pub const fn new() -> Self {
                 Self {
                     next_addr: 0x20_0000,
+                    alloc_budget: u64::MAX,
                     free_log: Vec::new(),
                 }
             }
 
+            /// LANE-09 OOM-injection knob: after `n` more successful
+            /// allocations `allocate` returns `None`. `u64::MAX` (the
+            /// default) means "never fails" — the historical behaviour.
+            pub fn set_alloc_budget(&mut self, n: u64) {
+                self.alloc_budget = n;
+            }
+
             pub fn allocate(&mut self, order: usize) -> Option<PhysAddr> {
+                if self.alloc_budget == 0 {
+                    return None;
+                }
+                self.alloc_budget -= 1;
                 let addr = self.next_addr;
                 self.next_addr += 1u64 << (order as u64 + 12);
                 Some(PhysAddr::new(addr))
@@ -525,9 +538,11 @@ pub mod mm {
                 core::mem::take(&mut self.free_log)
             }
 
-            /// Reset the allocator base and call log before a test.
+            /// Reset the allocator base, OOM knob, and call log before a
+            /// test.
             pub fn reset(&mut self) {
                 self.next_addr = 0x20_0000;
+                self.alloc_budget = u64::MAX;
                 self.free_log.clear();
             }
         }
@@ -6157,6 +6172,9 @@ pub mod r19_vspace_b2;
 // through the cap-rights decoder (decode_frame_page_flags) — a
 // rights-reduced Frame cap must never mint an executable PTE.
 pub mod mm_frame_map_rights;
+/// LANE-09 (task): SYS_VSPACE_MAP_ANON fail-closed rollback — a mid-loop
+/// failure must unmap every page the call mapped and free their frames.
+pub mod mm_map_anon_atomic;
 
 // Lane 14 (sec-capiso): capability isolation security regression —
 // revoked/deleted caps are unusable, CSpace slot & cptr-addressing

@@ -291,6 +291,55 @@ pub(super) fn release_provisioned_user_stack(
     let _ = crate::mm::pmm::PMM.lock().free(stack_phys, 0);
 }
 
+/// LANE-09 (SYS_VSPACE_MAP_ANON atomicity): roll back every page a
+/// failed anonymous-map loop already installed — unmap each page in
+/// `base_vaddr .. base_vaddr + mapped_pages * PAGE_SIZE`, then return
+/// its backing frame to the PMM.
+///
+/// Ownership: those frames were allocated inside the syscall straight
+/// from `PMM.allocate` and were never delegated or retyped, so no
+/// capability can own them — a `PMM.allocate` result is disjoint from
+/// every live untyped range by the R-19-2 provenance rule, and no
+/// FrameObject was minted. `cap_owns_phys` is still consulted
+/// defensively, matching the `destroy_vspace` leaf rule: a frame that
+/// reports cap-owned is retained, never freed.
+///
+/// A page whose unmap fails keeps its frame: the shootdown may not have
+/// reached every CPU, so reuse could be UAF — leak over reuse, the
+/// `UnmapError::ShootdownFailed` contract. `cap_owns_phys` locks
+/// CAP_SPACE and `free` locks PMM; neither is held across the other
+/// (CAP_SPACE → PMM is the only legal order anyway).
+#[cfg(feature = "vspace-map-anon")]
+pub(super) fn rollback_anon_user_pages(
+    vmm: &mut PageTableManager,
+    base_vaddr: u64,
+    mapped_pages: u64,
+) {
+    for i in 0..mapped_pages {
+        let va = base_vaddr + i * PAGE_SIZE;
+        match vmm.unmap_page(VirtAddr::new(va)) {
+            Ok(phys) => {
+                if crate::cap::space::cap_owns_phys(phys) {
+                    // Cannot happen for a frame this call allocated —
+                    // fail closed rather than free a foreign frame.
+                    crate::serial_println!(
+                        "[SYSCALL] MAP_ANON rollback: cap-owned frame {:#x} retained",
+                        phys.as_u64()
+                    );
+                    continue;
+                }
+                let _ = crate::mm::pmm::PMM.lock().free(phys, 0);
+            }
+            Err(_) => {
+                crate::serial_println!(
+                    "[SYSCALL] MAP_ANON rollback: unmap of {:#x} failed — frame retained",
+                    va
+                );
+            }
+        }
+    }
+}
+
 pub(super) fn bound_tcb_thread_idx(tcb_cap: &Capability) -> Result<usize, &'static str> {
     match crate::cap::space::with_tcb_object_mut(tcb_cap, |tcb_obj| {
         tcb_obj.bound_thread_idx()
