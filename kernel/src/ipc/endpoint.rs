@@ -248,13 +248,24 @@ impl IpcEndpoint {
         // T2: skip any dying thread at the head. Remove it from the queue and
         // continue to the next candidate. A dying peer is treated as absent.
         // T4b: capture the peer's generation at pop time.
+        // L03-IPC: "dying" alone is too narrow — a queued entry whose TCB no
+        // longer waits on THIS queue is equally stale: a timeout wake flipped
+        // it to Ready before the C1 purge ran, a suspend/resume changed its
+        // state, or the slot was freed and re-bound. Defensive unlink-on-pop:
+        // verify the entry is still a live send-waiter (BlockedOnSend, or the
+        // fault-report arm's parked Faulted sender) and drop it otherwise —
+        // never deliver into a stale slot.
         loop {
             let idx = self.send_head?;
 
-            let (next, is_dying, generation) = if let Some(ref entry) = *THREADS[idx].lock() {
+            let (next, is_stale, generation) = if let Some(ref entry) = *THREADS[idx].lock() {
                 (
                     entry.tcb.next_blocked,
-                    entry.tcb.dying,
+                    entry.tcb.dying
+                        || !matches!(
+                            entry.tcb.state,
+                            ThreadState::BlockedOnSend | ThreadState::Faulted
+                        ),
                     entry.tcb.generation,
                 )
             } else {
@@ -272,7 +283,7 @@ impl IpcEndpoint {
                 .as_mut()
                 .and_then(|entry| entry.tcb.pi_donated_to.take());
 
-            if is_dying {
+            if is_stale {
                 if let Some(next_idx) = next {
                     if let Some(ref mut entry) = *THREADS[next_idx].lock() {
                         entry.tcb.prev_blocked = None;
@@ -401,13 +412,18 @@ impl IpcEndpoint {
         // T2: skip any dying thread at the head. Remove it from the queue and
         // continue to the next candidate. A dying peer is treated as absent.
         // T4b: capture the peer's generation at pop time.
+        // L03-IPC: same stale-entry rule as the send queue — a recv-queue
+        // entry is live only while its TCB still waits on receive
+        // (BlockedOnReceive, not dying). Ready/Suspended/reused slots are
+        // dropped here rather than tripping the caller's "slot reused"
+        // revalidation.
         loop {
             let idx = self.recv_head?;
 
-            let (next, is_dying, generation) = if let Some(ref entry) = *THREADS[idx].lock() {
+            let (next, is_stale, generation) = if let Some(ref entry) = *THREADS[idx].lock() {
                 (
                     entry.tcb.next_blocked,
-                    entry.tcb.dying,
+                    entry.tcb.dying || entry.tcb.state != ThreadState::BlockedOnReceive,
                     entry.tcb.generation,
                 )
             } else {
@@ -425,7 +441,7 @@ impl IpcEndpoint {
                 .as_mut()
                 .and_then(|entry| entry.tcb.pi_donated_to.take());
 
-            if is_dying {
+            if is_stale {
                 if let Some(next_idx) = next {
                     if let Some(ref mut entry) = *THREADS[next_idx].lock() {
                         entry.tcb.prev_blocked = None;
@@ -493,7 +509,9 @@ impl IpcEndpoint {
         // recorded position instead of assuming it is the head.
         #[cfg(feature = "pi-inheritance-order")]
         if self.recv_head != Some(idx) {
-            if entry.tcb.dying {
+            // L03-IPC: stale mid-queue entries (dying, or no longer a
+            // receive waiter) unlink and refuse — never delivered.
+            if entry.tcb.dying || entry.tcb.state != ThreadState::BlockedOnReceive {
                 Self::unlink_ordered_already_locked(
                     &mut self.recv_head,
                     &mut self.recv_tail,
@@ -523,7 +541,10 @@ impl IpcEndpoint {
 
         // T2: if the peer we popped is being deleted, drop it from the queue and
         // return None as if no peer were ready.
-        if entry.tcb.dying {
+        // L03-IPC: same staleness rule for a non-dying peer whose TCB no
+        // longer waits on receive — the fastpath's state pre-check narrows
+        // this to a race window, so unlink-and-refuse rather than deliver.
+        if entry.tcb.dying || entry.tcb.state != ThreadState::BlockedOnReceive {
             if let Some(next_idx) = next {
                 let mut next_guard = THREADS[next_idx].try_lock()?;
                 if let Some(ref mut next_entry) = *next_guard {
@@ -582,7 +603,14 @@ impl IpcEndpoint {
         // recorded position instead of assuming it is the head.
         #[cfg(feature = "pi-inheritance-order")]
         if self.send_head != Some(idx) {
-            if entry.tcb.dying {
+            // L03-IPC: stale mid-queue entries unlink and refuse — live
+            // send waiters are BlockedOnSend or the fault arm's Faulted.
+            if entry.tcb.dying
+                || !matches!(
+                    entry.tcb.state,
+                    ThreadState::BlockedOnSend | ThreadState::Faulted
+                )
+            {
                 Self::unlink_ordered_already_locked(
                     &mut self.send_head,
                     &mut self.send_tail,
@@ -612,7 +640,15 @@ impl IpcEndpoint {
         // T2: if the peer we popped is being deleted, drop it from the queue and
         // return None as if no peer were ready. The next pop will see the new
         // head (or the same one if try_lock below failed).
-        if entry.tcb.dying {
+        // L03-IPC: same staleness rule — a non-dying entry that no longer
+        // waits on send (BlockedOnSend, or the fault arm's parked Faulted)
+        // is dropped, not delivered.
+        if entry.tcb.dying
+            || !matches!(
+                entry.tcb.state,
+                ThreadState::BlockedOnSend | ThreadState::Faulted
+            )
+        {
             if let Some(next_idx) = next {
                 let mut next_guard = THREADS[next_idx].try_lock()?;
                 if let Some(ref mut next_entry) = *next_guard {
@@ -658,6 +694,51 @@ impl IpcEndpoint {
         }
 
         Some(PoppedPeer { idx, generation })
+    }
+
+    /// L03-IPC: requeue a previously popped receiver ONLY while its slot
+    /// still holds the same live waiter — exact generation, still
+    /// `BlockedOnReceive`, not dying. A send/recv slowpath that cannot
+    /// complete a delivery (cap deposit refused, stale peer frame) uses
+    /// this instead of a bare `push_recv`: the slot can turn over between
+    /// pop and requeue, and a bare push would link a dying or recycled
+    /// thread — re-creating the "stale slot" class this change removes.
+    /// Returns false when the slot no longer names that waiter — the
+    /// caller must not treat it as queued.
+    pub fn push_recv_if_waiter(&mut self, peer: PoppedPeer) -> bool {
+        let live = if let Some(ref entry) = *THREADS[peer.idx].lock() {
+            !entry.tcb.dying
+                && entry.tcb.generation == peer.generation
+                && entry.tcb.state == ThreadState::BlockedOnReceive
+        } else {
+            false
+        };
+        if !live {
+            return false;
+        }
+        self.push_recv(peer.idx);
+        true
+    }
+
+    /// L03-IPC: send-queue twin of `push_recv_if_waiter` — live send
+    /// waiters are `BlockedOnSend` or the fault-report arm's parked
+    /// `Faulted` sender.
+    pub fn push_send_if_waiter(&mut self, peer: PoppedPeer) -> bool {
+        let live = if let Some(ref entry) = *THREADS[peer.idx].lock() {
+            !entry.tcb.dying
+                && entry.tcb.generation == peer.generation
+                && matches!(
+                    entry.tcb.state,
+                    ThreadState::BlockedOnSend | ThreadState::Faulted
+                )
+        } else {
+            false
+        };
+        if !live {
+            return false;
+        }
+        self.push_send(peer.idx);
+        true
     }
 
     fn remove_from_queue(

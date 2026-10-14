@@ -27,6 +27,23 @@ impl Notification {
     }
 
     fn push_wait(&mut self, thread_idx: usize) {
+        // L03-IPC (T2 symmetry with the endpoint send/recv queues): a
+        // dying thread must never be (re-)enqueued. Clear its intrusive
+        // links and return; callers tolerate refusal — `wait()` still
+        // returns `None` and the thread blocks, and the delete path owns
+        // its lifecycle from here.
+        {
+            let mut guard = THREADS[thread_idx].lock();
+            if let Some(ref mut entry) = *guard {
+                if entry.tcb.dying {
+                    entry.tcb.prev_blocked = None;
+                    entry.tcb.next_blocked = None;
+                    return;
+                }
+            } else {
+                return;
+            }
+        }
         if let Some(tail_idx) = self.tail {
             if let Some(ref mut entry) = *THREADS[tail_idx].lock() {
                 entry.tcb.next_blocked = Some(thread_idx);
@@ -47,30 +64,48 @@ impl Notification {
     }
 
     fn pop_wait(&mut self) -> Option<usize> {
-        let idx = self.head?;
+        // L03-IPC: skip stale heads — a waiter that died (delete path),
+        // was suspended, or already left the wait before
+        // `remove_thread_from_ipc_queues` ran is unlinked and dropped,
+        // never returned to the signal path for a wake. A dead slot at
+        // the head leaves no readable forward link: the rest of the
+        // queue is unrecoverable, so the queue is truncated (same rule
+        // the endpoint pops apply).
+        loop {
+            let idx = self.head?;
 
-        let next = if let Some(ref entry) = *THREADS[idx].lock() {
-            entry.tcb.next_blocked
-        } else {
-            None
-        };
+            let (next, live) = if let Some(ref entry) = *THREADS[idx].lock() {
+                (
+                    entry.tcb.next_blocked,
+                    !entry.tcb.dying
+                        && entry.tcb.state == ThreadState::BlockedOnNotification,
+                )
+            } else {
+                self.head = None;
+                self.tail = None;
+                return None;
+            };
 
-        if let Some(next_idx) = next {
-            if let Some(ref mut entry) = *THREADS[next_idx].lock() {
-                entry.tcb.prev_blocked = None;
+            if let Some(next_idx) = next {
+                if let Some(ref mut entry) = *THREADS[next_idx].lock() {
+                    entry.tcb.prev_blocked = None;
+                }
+                self.head = Some(next_idx);
+            } else {
+                self.head = None;
+                self.tail = None;
             }
-            self.head = Some(next_idx);
-        } else {
-            self.head = None;
-            self.tail = None;
-        }
 
-        if let Some(ref mut entry) = *THREADS[idx].lock() {
-            entry.tcb.prev_blocked = None;
-            entry.tcb.next_blocked = None;
-        }
+            if let Some(ref mut entry) = *THREADS[idx].lock() {
+                entry.tcb.prev_blocked = None;
+                entry.tcb.next_blocked = None;
+            }
 
-        Some(idx)
+            if live {
+                return Some(idx);
+            }
+            // Stale head dropped — loop and try the new head.
+        }
     }
 
     pub fn remove_thread(&mut self, thread_idx: usize) -> bool {
