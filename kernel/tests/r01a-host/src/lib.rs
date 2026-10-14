@@ -732,6 +732,11 @@ pub mod sched {
             BlockedOnSend,
             BlockedOnReceive,
             BlockedOnNotification,
+            BlockedOnException,
+            /// Lane-03: parked faulted thread (production enum parity —
+            /// `handle_user_fault`/`park_unhandled_user_thread` park a
+            /// faulting thread in this state).
+            Faulted,
         }
 
         /// Mirror of the production `sched::tcb::FaultSnapshot` — consumed
@@ -6114,6 +6119,11 @@ pub mod r06_iommu_a4;
 // broker token binding, policy, and fail-closed IR precondition.
 pub mod r06_iommu_b1;
 pub mod r19_b4;
+
+// Lane-03 (proc-ipc): reap-audit pins — parked Faulted threads are
+// deletable by the process-exit sibling gate and by direct TCB_DELETE,
+// and never occupy pending-exit table slots.
+pub mod lane03_faulted_reap;
 
 // Phase 19 / R-19-1: dual-generation identity enforcement
 // (registry-slot and CDT-edge identity, propagation, and F-1 regressions).
