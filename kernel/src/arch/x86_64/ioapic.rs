@@ -12,7 +12,34 @@ const IOREGSEL: u64 = 0x00;
 const IOWIN: u64 = 0x10;
 
 /// I/O APIC Register Addresses.
+const IOAPICVER: u8 = 0x01;
 const IOREDTBL_BASE: u8 = 0x10;
+
+/// Highest IRQ index whose redirection-entry register offset still fits the
+/// 8-bit IOREGSEL index (`0x10 + 2*irq` must not wrap a `u8`).
+const MAX_PROGRAMMABLE_IRQ: u8 = 0x7F;
+
+/// Highest valid redirection-table index reported by the device
+/// (IOAPICVER bits 23:16). Returns 0 when the register reads back all
+/// ones — i.e. there is no usable I/O APIC at the legacy MMIO window.
+fn max_redirection_index() -> u8 {
+    let ver = unsafe { read_register(IOAPICVER) };
+    if ver == u32::MAX {
+        return 0;
+    }
+    ((ver >> 16) & 0xFF) as u8
+}
+
+/// True when `irq` has a real redirection entry on this device AND the
+/// entry's register offset cannot overflow the 8-bit register index.
+///
+/// Syscall entry points feed cap-controlled values (up to 255) into
+/// `configure_irq`/`mask`/`unmask`; without this bound the `2 * irq`
+/// register arithmetic wraps a `u8` (debug panic / wrong RTE in release)
+/// or selects past the end of the device's redirection table.
+pub fn irq_in_range(irq: u8) -> bool {
+    irq <= max_redirection_index() && irq <= MAX_PROGRAMMABLE_IRQ
+}
 
 /// Read a 32-bit register from the I/O APIC.
 pub unsafe fn read_register(reg: u8) -> u32 {
@@ -40,6 +67,10 @@ pub unsafe fn write_register(reg: u8, val: u32) {
 ///
 /// Each RTE is 64-bits and spans two 32-bit registers starting at 0x10 + 2*irq.
 pub fn configure_irq(irq: u8, vector: u8, dest_apic_id: u8, masked: bool) {
+    if !irq_in_range(irq) {
+        crate::serial_println!("[IOAPIC] configure_irq: IRQ {} out of range", irq);
+        return;
+    }
     let low_reg = IOREDTBL_BASE + 2 * irq;
     let high_reg = IOREDTBL_BASE + 2 * irq + 1;
 
@@ -62,6 +93,9 @@ pub fn configure_irq(irq: u8, vector: u8, dest_apic_id: u8, masked: bool) {
 
 /// Mask a specific IRQ line.
 pub fn mask(irq: u8) {
+    if !irq_in_range(irq) {
+        return;
+    }
     let low_reg = IOREDTBL_BASE + 2 * irq;
     unsafe {
         let val = read_register(low_reg);
@@ -71,6 +105,9 @@ pub fn mask(irq: u8) {
 
 /// Unmask a specific IRQ line.
 pub fn unmask(irq: u8) {
+    if !irq_in_range(irq) {
+        return;
+    }
     let low_reg = IOREDTBL_BASE + 2 * irq;
     unsafe {
         let val = read_register(low_reg);
