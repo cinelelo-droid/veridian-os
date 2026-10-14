@@ -791,6 +791,7 @@ pub mod sched {
             pub vspace_root: crate::mm::address::PhysAddr,
             pub cspace_root: Option<crate::cap::capability::Capability>,
             pub dying: bool,
+            pub ipc_timed_out: bool,
             pub active_vcpu: core::sync::atomic::AtomicU64,
             pub generation: u64,
             /// NEW-2 mirror fields: the auto-provisioned user stack.
@@ -810,6 +811,7 @@ pub mod sched {
                     vspace_root: crate::mm::address::PhysAddr::ZERO,
                     cspace_root: None,
                     dying: false,
+                    ipc_timed_out: false,
                     active_vcpu: core::sync::atomic::AtomicU64::new(0),
                     generation: 0,
                     provisioned_user_stack: None,
@@ -6195,6 +6197,9 @@ pub mod r19_untyped_a4;
 
 // Phase 19.7 / A-19-4: created-cap rights masking (F-5).
 pub mod r19_rights_a1;
+
+#[cfg(test)]
+mod apex_ipc_lifetime;
 
 // Phase 19.8 / R-19-3: shared reclaim pass, revoke trigger, orphan sweep.
 pub mod r19_reclaim_a1;
