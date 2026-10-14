@@ -9,6 +9,14 @@
 //! argument-confusion bug. Dispatch now narrows through the production
 //! `helpers::narrow_arg` (`try_from`, reject-don't-truncate); these tests
 //! pin that contract for every width the surface uses.
+//!
+//! Second sweep (all 70 slots): the same fail-open class was fixed in the
+//! `SYS_SEND` R0.1B.3 fault-arm hook (`rsi as u8`) and in three
+//! `pci-program` virtio arms (`SYS_VIRTIO_SETUP_QUEUE` rsi/rdx `as u16`,
+//! `SYS_VIRTIO_NOTIFY` rsi `as u16`, `SYS_VIRTIO_SET_STATUS` rsi `as u8`).
+//! Bitmask operands (`SYS_CNODE_MINT` rights via `CapRights::from_bits`)
+//! and cap-internal `object_ref` range fields (IoPort start/end,
+//! Interrupt irq) are legitimately masked — documented at the sites.
 
 use super::helpers;
 
@@ -66,4 +74,50 @@ fn narrow_arg_boundary_matrix() {
     assert_eq!(helpers::narrow_arg::<u8>(0x100), None);
     assert_eq!(helpers::narrow_arg::<u16>(0x10000), None);
     assert_eq!(helpers::narrow_arg::<u32>(0x1_0000_0000), None);
+}
+
+// ── Second sweep (d3345a1 follow-up): one boundary pin per arm fixed in
+// the full-surface pass. Dispatch itself is not host-runnable, so each
+// test pins the `narrow_arg` contract at the width that arm's operand
+// uses — the same helper the arm now calls inline.
+
+/// SYS_SEND fault-injection hook (`r01b-runtime-ipc`, `ipc_test::arm`,
+/// RSI → u8 fault point). `arm()` range-checks 1..=7, but `as u8`
+/// truncated BEFORE that check — rsi=0x101 armed valid point 1.
+#[test]
+fn send_fault_arm_point_boundary() {
+    // Max-OK for the u8 operand width the arm narrows to.
+    assert_eq!(helpers::narrow_arg::<u8>(0xFF), Some(0xFF));
+    // 0x100 must not truncate to point 0; 0x101 must not reach point 1.
+    assert_eq!(helpers::narrow_arg::<u8>(0x100), None);
+    assert_eq!(helpers::narrow_arg::<u8>(0x101), None);
+}
+
+/// SYS_VIRTIO_SETUP_QUEUE (`virtio`+`pci-program`, RSI → u16 queue_idx,
+/// RDX → u16 queue_size) — written verbatim to the device's queue_sel /
+/// queue_size registers.
+#[test]
+fn virtio_setup_queue_args_boundary() {
+    // Max-OK for both u16 operands.
+    assert_eq!(helpers::narrow_arg::<u16>(0xFFFF), Some(0xFFFF));
+    // 0x1_0000 must not wrap to queue 0 / size 0.
+    assert_eq!(helpers::narrow_arg::<u16>(0x1_0000), None);
+}
+
+/// SYS_VIRTIO_NOTIFY (`virtio`+`pci-program`, RSI → u16 queue_idx) —
+/// the doorbell write would hit queue 0 for rsi=0x1_0000 under `as u16`.
+#[test]
+fn virtio_notify_queue_idx_boundary() {
+    assert_eq!(helpers::narrow_arg::<u16>(0xFFFF), Some(0xFFFF));
+    assert_eq!(helpers::narrow_arg::<u16>(0x1_0000), None);
+}
+
+/// SYS_VIRTIO_SET_STATUS (`virtio`+`pci-program`, RSI → u8 device status).
+/// Worst observed case: rsi=0x104 `as u8` → 0x04 (DRIVER_OK) — the kernel
+/// would then run feature negotiation the caller never requested.
+#[test]
+fn virtio_set_status_byte_boundary() {
+    assert_eq!(helpers::narrow_arg::<u8>(0xFF), Some(0xFF));
+    assert_eq!(helpers::narrow_arg::<u8>(0x100), None);
+    assert_eq!(helpers::narrow_arg::<u8>(0x104), None); // DRIVER_OK confusion
 }
