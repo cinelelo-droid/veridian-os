@@ -9,6 +9,12 @@ extern crate self as veridian_shared;
 #[path = "../../../../shared/src/g3_contract.rs"]
 pub mod g3_contract;
 
+#[path = "../../../../shared/src/d3_contract.rs"]
+pub mod d3_contract;
+
+#[path = "../../../../vfs_server/src/chunk_receiver.rs"]
+mod vfs_chunk_receiver;
+
 // The real slot-layout contract (F1, PLAN-PHASE8 8.5): cap/space.rs is
 // included by path below and references veridian_shared::slot_layout.
 #[path = "../../../../shared/src/slot_layout.rs"]
