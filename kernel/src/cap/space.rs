@@ -2140,9 +2140,20 @@ impl CapabilitySpace {
             post_containment_confirmed: false,
         };
         let result = kernel_quiesce_dma_domain_unlocked(&mut claim);
-        if let Some(domain) = self.dma_domain_object_mut(domain_id) {
-            domain.lifecycle = claim.post_lifecycle;
-            domain.containment_confirmed = claim.post_containment_confirmed;
+        // SEC-16-A: only a committed transition may write back. A refused
+        // quiesce on an invalid pre-state (Quiescing/Quiesced/Faulted/
+        // Quarantined) leaves `post_lifecycle == pre_lifecycle`; writing
+        // `post_containment_confirmed` unconditionally would strip a live
+        // A-16-5 attestation — any WRITE-cap holder could permanently pin
+        // a teardown-eligible domain (nothing re-confirms containment in
+        // the default build). The one refused transition that IS a state
+        // change — the attached-devices fail-closed quarantine — still
+        // lands because `post != pre` there.
+        if result.is_ok() || claim.post_lifecycle != claim.pre_lifecycle {
+            if let Some(domain) = self.dma_domain_object_mut(domain_id) {
+                domain.lifecycle = claim.post_lifecycle;
+                domain.containment_confirmed = claim.post_containment_confirmed;
+            }
         }
         result
     }
@@ -2415,7 +2426,7 @@ impl CapabilitySpace {
     ) {
         // Record the first fault and increment the count, then release the
         // borrow so the quarantine attempt can re-borrow `self`.
-        let (notif_id, lifecycle, fault_count, budget) = {
+        let (notif_id, lifecycle, fault_count, budget, cur_containment) = {
             let Some(domain) = self.dma_domain_object_mut(domain_id) else {
                 return;
             };
@@ -2434,6 +2445,7 @@ impl CapabilitySpace {
                 domain.lifecycle,
                 domain.fault_count,
                 domain.quarantine_budget,
+                domain.containment_confirmed,
             )
         };
 
@@ -2453,12 +2465,22 @@ impl CapabilitySpace {
                     let success = self.dma_domain_attempt_quarantine(domain_id);
                     (crate::dma_domain::DmaDomainLifecycle::Quarantined, success)
                 } else {
+                    // SEC-16-B: entering `Faulted` discards any prior
+                    // containment attestation — the observed fault
+                    // post-dates the quiesce-time proof.
                     (crate::dma_domain::DmaDomainLifecycle::Faulted, false)
                 }
             }
             crate::dma_domain::DmaDomainLifecycle::Quarantined => {
-                // Already terminal; nothing changes.
-                (crate::dma_domain::DmaDomainLifecycle::Quarantined, false)
+                // Already terminal; nothing changes — SEC-16-B: the
+                // containment attestation rides through verbatim. A
+                // post-quarantine fault (the containment mechanism working
+                // as intended under a blocked context) must never strip
+                // teardown eligibility.
+                (
+                    crate::dma_domain::DmaDomainLifecycle::Quarantined,
+                    cur_containment,
+                )
             }
         };
 
@@ -2467,7 +2489,11 @@ impl CapabilitySpace {
                 return;
             };
             domain.lifecycle = next_lifecycle;
-            if next_lifecycle == crate::dma_domain::DmaDomainLifecycle::Quarantined {
+            if matches!(
+                next_lifecycle,
+                crate::dma_domain::DmaDomainLifecycle::Quarantined
+                    | crate::dma_domain::DmaDomainLifecycle::Faulted
+            ) {
                 domain.containment_confirmed = containment_confirmed;
             }
 
@@ -5893,6 +5919,10 @@ impl CapabilitySpace {
                 );
                 if let Some(domain) = self.dma_domain_object_mut(domain_id) {
                     domain.lifecycle = crate::dma_domain::DmaDomainLifecycle::Quarantined;
+                    // SEC-16-C: a FORCED quarantine carries no containment
+                    // proof — never let a stale attestation ride the
+                    // demotion into the teardown-eligible class.
+                    domain.containment_confirmed = false;
                 }
                 report.quarantined += 1;
                 return false;

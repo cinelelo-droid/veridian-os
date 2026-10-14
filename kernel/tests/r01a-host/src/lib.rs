@@ -5947,6 +5947,7 @@ pub mod r19_reclaim_a3;
 // delete_thread skips the provisioned stack when its VSpace is dead.
 pub mod r19_vspace_b2;
 
+<<<<<<< HEAD
 // Lane-09 (memory-mm): SYS_VSPACE_MAP_FRAME must route FRAME_MAP_EXEC
 // through the cap-rights decoder (decode_frame_page_flags) — a
 // rights-reduced Frame cap must never mint an executable PTE.
@@ -5957,6 +5958,13 @@ pub mod mm_frame_map_rights;
 // bounds are enforced, IPC transfer cannot amplify rights, and object
 // type confusion is rejected.
 pub mod sec_capiso;
+=======
+// Lane 16 (sec-dma-iommu): Phase 19 DMA/IOMMU security regression —
+// lifecycle gates, detach-while-mapped, containment-attestation
+// integrity (SEC-16-A/B), stale epochs across slot recycle, and the
+// notification-index hazard characterization.
+pub mod r19_sec_dma;
+>>>>>>> lane/16-sec-dma-iommu
 
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
