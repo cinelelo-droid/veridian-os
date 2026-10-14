@@ -736,7 +736,7 @@ impl VirtualUart16550 {
         match value {
             b'\n' => event.merge(self.flush_line()),
             b'\r' => {}
-            b'\t' | 0x20..=0x7e => self.push_printable(value),
+            b'\t' | 0x20..=0x7e => event.merge(self.push_printable(value)),
             _ => {
                 event.merge(self.flush_line());
                 crate::serial_println!("[VM][UART][byte] {:#04x}", value);
@@ -745,12 +745,17 @@ impl VirtualUart16550 {
         event
     }
 
-    fn push_printable(&mut self, value: u8) {
+    fn push_printable(&mut self, value: u8) -> UartWriteEvent {
+        // A full line buffer forces an early flush; that flush can carry a
+        // marker (long printk records exceed 160 bytes), so the event must be
+        // returned to the caller rather than dropped.
+        let mut event = UartWriteEvent::default();
         if self.line_len == self.line_buffer.len() {
-            self.flush_line();
+            event = self.flush_line();
         }
         self.line_buffer[self.line_len] = value;
         self.line_len += 1;
+        event
     }
 
     fn flush_line(&mut self) -> UartWriteEvent {
