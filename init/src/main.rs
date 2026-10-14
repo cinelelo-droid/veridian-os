@@ -2445,6 +2445,12 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
             return r01c2_sender_loop(endpoint_cptr);
         }
 
+        // Lane-01 `run <name>`: publish the initramfs window for the
+        // spawn server (a managed thread that resolves component names
+        // long after this boot-time spawn phase has returned).
+        INITRAMFS_BASE.store(initramfs_ptr as u64, Ordering::Release);
+        INITRAMFS_LEN.store(initramfs_size as u64, Ordering::Release);
+
         if initramfs_size > 0 {
             print("[init] Initramfs loaded successfully at ring 3!\n");
 
@@ -3816,6 +3822,191 @@ extern "C" fn serial_input_thread_entry() -> ! {
     }
 }
 
+// ── Lane-01 `run <name>`: init-mediated component spawn service ───────
+//
+// The interactive shell is a separate Ring-3 process with a minimal
+// CSpace (wait/signal notifications only) — it cannot retype, map, or
+// spawn anything itself. `run <name>` therefore goes through this
+// service: the shell SYS_CALLs a dedicated endpoint with the component
+// name packed into message words; this server thread — a managed thread
+// inside init's own VSpace/CSpace — resolves the name in the initramfs
+// component registry and calls `loader::spawn_component`. All cap
+// authority (untyped retype, CNode ops, VSpace creation, TCB control)
+// stays inside init: the shell only ever holds a WRITE endpoint cap.
+
+/// Initramfs location published by `_start` so the spawn server can
+/// resolve component names long after the boot-time spawn phase ran.
+static INITRAMFS_BASE: AtomicU64 = AtomicU64::new(0);
+static INITRAMFS_LEN: AtomicU64 = AtomicU64::new(0);
+
+/// Root-CNode slots for the spawn service itself.
+const CPTR_SPAWN_ENDPOINT: u64 = 142;
+const CPTR_SPAWN_TCB: u64 = 143;
+/// Slot inside the shell's own CSpace where the spawn endpoint cap is
+/// minted (shell CSpace layout: 0=self, 10=wait notif, 11=console notif).
+const SHELL_CSPACE_SPAWN_SLOT: u64 = 12;
+
+/// `run` request: word0 of the SYS_CALL payload carries this opcode.
+const SPAWN_OP_RUN: u64 = 1;
+/// Label used on both the request and the reply for log-line auditing.
+const SPAWN_LABEL: u64 = 0x5255_4E00; // "RUN\0"
+const SPAWN_REPLY_OK: u64 = 0;
+const SPAWN_REPLY_NOT_FOUND: u64 = 1;
+const SPAWN_REPLY_SPAWN_FAILED: u64 = 2;
+const SPAWN_REPLY_TABLE_FULL: u64 = 3;
+const SPAWN_REPLY_BAD_NAME: u64 = 4;
+const SPAWN_REPLY_BAD_OP: u64 = 5;
+
+/// Component name wire format: up to 7 extra u64 words = 56 bytes.
+const SPAWN_NAME_MAX: usize = 48;
+/// Dynamic-spawn rows: (cnode, tcb, endpoint, scratch) per component,
+/// disjoint from every boot-time slot window.
+const DYN_SPAWN_MAX: u64 = 4;
+/// Single root frame slot recycled for every mapped component page.
+const DYN_FRAME_RECYCLE_SLOT: u64 = 492;
+/// Bounded heap grant per component (64 × 4 KiB = 256 KiB) at
+/// AGENT_HEAP_BASE, sourced from the bootstrap untyped — never from the
+/// exhausted AGENT_MEM pool that boot-time agents draw on.
+const DYN_HEAP_PAGES: u64 = 64;
+
+static DYN_SPAWN_NEXT: AtomicU64 = AtomicU64::new(0);
+
+/// Resolve `<name>` or `<name>.elf` in the initramfs registry and spawn
+/// it. Runs on the spawn-server thread (init VSpace/CSpace).
+fn handle_spawn_request(word0: u64, out: &RecvOutput) -> u64 {
+    if word0 != SPAWN_OP_RUN {
+        print("[spawn-srv] bad op word0\n");
+        return SPAWN_REPLY_BAD_OP;
+    }
+
+    // Unpack the name: little-endian bytes across out.words[1..=7],
+    // NUL- or boundary-terminated. out.words[0] duplicates word0.
+    let mut name = [0u8; 64];
+    let mut name_len = 0usize;
+    'unpack: for w in 1..8usize {
+        let word = out.words[w];
+        for b in 0..8usize {
+            let byte = ((word >> (b * 8)) & 0xFF) as u8;
+            if byte == 0 {
+                break 'unpack;
+            }
+            if name_len >= SPAWN_NAME_MAX {
+                break 'unpack;
+            }
+            name[name_len] = byte;
+            name_len += 1;
+        }
+    }
+
+    // Sanitize: printable component names only — letters, digits, and
+    // `_ . -`; no path separators, no leading dot, bounded length.
+    if name_len == 0 || name_len > SPAWN_NAME_MAX || name[0] == b'.' {
+        print("[spawn-srv] rejected empty/oversized/dot-leading name\n");
+        return SPAWN_REPLY_BAD_NAME;
+    }
+    for i in 0..name_len {
+        let c = name[i];
+        let ok = c.is_ascii_alphanumeric() || c == b'_' || c == b'.' || c == b'-';
+        if !ok {
+            print("[spawn-srv] rejected name with illegal byte\n");
+            return SPAWN_REPLY_BAD_NAME;
+        }
+    }
+
+    let base = INITRAMFS_BASE.load(Ordering::Acquire);
+    let len = INITRAMFS_LEN.load(Ordering::Acquire);
+    if base == 0 || len == 0 {
+        print("[spawn-srv] no initramfs published\n");
+        return SPAWN_REPLY_SPAWN_FAILED;
+    }
+    let archive = tar::TarArchive::new(base as *const u8, len as usize);
+
+    // Exact lookup first, then `<name>.elf` (the registry convention).
+    let elf_data = if let Ok(name_str) = core::str::from_utf8(&name[..name_len]) {
+        match archive.find_file(name_str) {
+            Some(d) => Some(d),
+            None => {
+                if name_len + 4 <= 64 {
+                    name[name_len] = b'.';
+                    name[name_len + 1] = b'e';
+                    name[name_len + 2] = b'l';
+                    name[name_len + 3] = b'f';
+                    match core::str::from_utf8(&name[..name_len + 4]) {
+                        Ok(elf_name) => archive.find_file(elf_name),
+                        Err(_) => None,
+                    }
+                } else {
+                    None
+                }
+            }
+        }
+    } else {
+        None
+    };
+
+    let Some(elf_data) = elf_data else {
+        print("[spawn-srv] component not found in initramfs registry\n");
+        return SPAWN_REPLY_NOT_FOUND;
+    };
+    if elf_data.len() < 4
+        || elf_data[0] != 0x7F
+        || elf_data[1] != b'E'
+        || elf_data[2] != b'L'
+        || elf_data[3] != b'F'
+    {
+        print("[spawn-srv] named file is not an ELF\n");
+        return SPAWN_REPLY_NOT_FOUND;
+    }
+
+    // Allocate a dynamic-spawn row (single-threaded server: plain load
+    // then store — no CAS needed, requests serialize on the endpoint).
+    let row = DYN_SPAWN_NEXT.load(Ordering::Acquire);
+    if row >= DYN_SPAWN_MAX {
+        print("[spawn-srv] dynamic spawn table full\n");
+        return SPAWN_REPLY_TABLE_FULL;
+    }
+    let cnode_slot = 250 + row * 10;
+    let tcb_slot = 251 + row * 10;
+    let endpoint_slot = 350 + row * 10;
+    let scratch_slot = 351 + row * 10;
+    let arg0 = 5 + row; // dynamic components take agent-arg0 5..=8
+
+    if !crate::loader::spawn_component(
+        elf_data,
+        cnode_slot,
+        tcb_slot,
+        endpoint_slot,
+        scratch_slot,
+        DYN_FRAME_RECYCLE_SLOT,
+        arg0,
+        DYN_HEAP_PAGES,
+    ) {
+        print("[spawn-srv] component spawn failed\n");
+        return SPAWN_REPLY_SPAWN_FAILED;
+    }
+    DYN_SPAWN_NEXT.store(row + 1, Ordering::Release);
+    print("[spawn-srv] component spawned via `run`\n");
+    SPAWN_REPLY_OK
+}
+
+/// Spawn-service server loop: reply to the previous caller, then block
+/// for the next request on CPTR_SPAWN_ENDPOINT. Managed thread inside
+/// init's VSpace/CSpace, so it may call the loader and all cap services.
+extern "C" fn spawn_server_entry() -> ! {
+    print("[spawn-srv] online: `run <name>` component spawn service\n");
+    let mut reply_word = SPAWN_REPLY_OK;
+    loop {
+        let reply = MessageRegisters::one_word(reply_word, SPAWN_LABEL);
+        let mut out = RecvOutput::new();
+        let word0 = libveridian::syscalls::ipc_reply_recv(CPTR_SPAWN_ENDPOINT, &reply, &mut out, 0);
+        if word0 == u64::MAX {
+            yield_now();
+            continue;
+        }
+        reply_word = handle_spawn_request(word0, &out);
+    }
+}
+
 const CPTR_PAGER_ENDPOINT: u64 = 170;
 const CPTR_P5_TEST_TCB: u64 = 171;
 const CPTR_P5_NOTIFICATION: u64 = 172;
@@ -4984,6 +5175,160 @@ fn raw_starts_with(a_ptr: *const u8, a_len: usize, b_ptr: *const u8, b_len: usiz
     true
 }
 
+/// Lane-01 `run <name>`: SYS_CALL the spawn endpoint (shell CSpace slot
+/// 12). Full call-frame ABI mirrors libveridian::syscalls::ipc_call —
+/// the shell payload is freestanding, so the sequence is spelled out
+/// here. `out_ptr` must name a writable buffer in the shell VSpace;
+/// `deadline_us` bounds the reply-wait so a dead service can never hang
+/// the shell (SYS_ERR_IPC_TIMEOUT on expiry).
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_ipc_call(
+    endpoint: u64,
+    word0: u64,
+    label: u64,
+    extra_count: u64,
+    extra_ptr: u64,
+    out_ptr: u64,
+    deadline_us: u64,
+) -> u64 {
+    let mut ret: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_CALL => ret,
+            inout("rdi") endpoint => _,
+            inout("rsi") word0 => _,
+            inout("rdx") label => _,
+            inout("r10") extra_count => _,
+            inout("r8") extra_ptr => _,
+            inout("r9") 0u64 => _,
+            inout("r12") 0u64 => _,
+            inout("r13") 0u64 => _,
+            inout("r14") out_ptr => _,
+            inout("r15") deadline_us => _,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    ret
+}
+
+/// Lane-01 `run <name>`: pack the component name into up to 7 message
+/// words (56 bytes, little-endian, NUL-padded) and CALL init's spawn
+/// service. Reply word0 is the spawn status.
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_run_command(shell_shmem: *mut SharedBuffer, mut name_ptr: *const u8, mut name_len: usize) {
+    // Trim leading spaces after `run `.
+    while name_len > 0 && unsafe { asm_read_u8(name_ptr) } == b' ' {
+        name_ptr = (name_ptr as usize + 1) as *const u8;
+        name_len -= 1;
+    }
+    if name_len == 0 || name_len > 48 {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"run: invalid component name\r\n" as *const u8,
+            30,
+        );
+        return;
+    }
+
+    // Pack name bytes little-endian into message words.
+    let mut words_raw = core::mem::MaybeUninit::<[u64; 7]>::uninit();
+    let words_ptr = words_raw.as_mut_ptr() as *mut u64;
+    let mut wi = 0usize;
+    while wi < 7 {
+        unsafe { asm_write_u64(words_ptr.add(wi), 0) };
+        wi += 1;
+    }
+    let mut i = 0usize;
+    while i < name_len {
+        let c = unsafe { asm_read_u8((name_ptr as usize + i) as *const u8) };
+        let w = i / 8;
+        let shift = (i % 8) * 8;
+        let cur = unsafe { asm_read_u64(words_ptr.add(w)) };
+        unsafe { asm_write_u64(words_ptr.add(w), cur | ((c as u64) << shift)) };
+        i += 1;
+    }
+
+    // Writable reply buffer in the shell VSpace (RecvOutput-sized).
+    let mut out_raw = core::mem::MaybeUninit::<[u64; 16]>::uninit();
+    let out_ptr = out_raw.as_mut_ptr() as *mut u64;
+    let mut oi = 0usize;
+    while oi < 16 {
+        unsafe { asm_write_u64(out_ptr.add(oi), 0) };
+        oi += 1;
+    }
+
+    shell_write_str(
+        shell_shmem,
+        &raw const *b"run: requesting init spawn for '" as *const u8,
+        32,
+    );
+    let mut ni = 0usize;
+    while ni < name_len {
+        let c = unsafe { asm_read_u8((name_ptr as usize + ni) as *const u8) };
+        shell_write_char(shell_shmem, c);
+        ni += 1;
+    }
+    shell_write_str(shell_shmem, &raw const *b"'...\r\n" as *const u8, 6);
+    let reply = shell_ipc_call(
+        12, // SHELL_CSPACE_SPAWN_SLOT
+        1,  // SPAWN_OP_RUN
+        0x5255_4E00, // SPAWN_LABEL
+        ((name_len + 7) / 8) as u64,
+        words_ptr as u64,
+        out_ptr as u64,
+        30_000_000, // 30s reply deadline — spawn is slow under TCG
+    );
+
+    if reply == 0 {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"run: component spawned\r\n" as *const u8,
+            25,
+        );
+    } else if reply == 1 {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"run: component not found in initramfs registry\r\n" as *const u8,
+            49,
+        );
+    } else if reply == 2 {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"run: spawn failed (see serial log)\r\n" as *const u8,
+            36,
+        );
+    } else if reply == 3 {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"run: spawn table full (max 4 components)\r\n" as *const u8,
+            42,
+        );
+    } else if reply == 4 {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"run: invalid component name\r\n" as *const u8,
+            30,
+        );
+    } else if reply == SYS_ERR_IPC_TIMEOUT || reply == u64::MAX {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"run: spawn service unavailable\r\n" as *const u8,
+            33,
+        );
+    } else {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"run: unexpected reply\r\n" as *const u8,
+            24,
+        );
+    }
+}
+
 #[inline(never)]
 #[unsafe(link_section = ".shell.text")]
 fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: usize) {
@@ -5017,6 +5362,21 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
             shell_shmem,
             &raw const *b"  cap           Show capability slots layout\r\n" as *const u8,
             46,
+        );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  run <name>    Spawn a component via init\r\n" as *const u8,
+            44,
+        );
+    } else if raw_starts_with(cmd_ptr, cmd_len, &raw const *b"run " as *const u8, 4) {
+        let name_ptr = (cmd_ptr as usize + 4) as *const u8;
+        let name_len = if cmd_len > 4 { cmd_len - 4 } else { 0 };
+        shell_run_command(shell_shmem, name_ptr, name_len);
+    } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"run" as *const u8, 3) {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"usage: run <component-name>\r\n" as *const u8,
+            29,
         );
     } else if raw_starts_with(cmd_ptr, cmd_len, &raw const *b"echo " as *const u8, 5) {
         let msg_ptr = (cmd_ptr as usize + 5) as *const u8;
@@ -5143,6 +5503,11 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
             shell_shmem,
             &raw const *b"  Slot 11: Console Signal Endpoint\r\n" as *const u8,
             36,
+        );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  Slot 12: Spawn Service Endpoint (WRITE)\r\n" as *const u8,
+            43,
         );
     } else {
         shell_write_str(
@@ -5809,6 +6174,35 @@ fn validate_console_and_shell() -> bool {
     }
     if tcb_start(CPTR_SHELL_TCB) == u64::MAX {
         con_fail!("[init] shell thread start failed\n");
+    }
+
+    // 10a. Lane-01 `run <name>` spawn service: mint a WRITE endpoint cap
+    // into shell CSpace slot 12 and start the init-mediated spawn server
+    // (managed thread in init's own VSpace/CSpace — all cap authority
+    // stays here; the shell only ever requests). Failure is non-fatal:
+    // the shell keeps working and `run` reports the service down.
+    let spawn_svc_ok = retype_endpoint(CPTR_SPAWN_ENDPOINT) != u64::MAX
+        && cnode_mint(
+            CPTR_SPAWN_ENDPOINT,
+            CPTR_SHELL_CSPACE_ROOT,
+            SHELL_CSPACE_SPAWN_SLOT,
+            CAP_RIGHT_WRITE,
+            0,
+        ) != u64::MAX
+        && retype_tcb(CPTR_SPAWN_TCB) != u64::MAX
+        && tcb_create(CPTR_SPAWN_TCB, 0) != u64::MAX
+        && tcb_configure(
+            CPTR_SPAWN_TCB,
+            spawn_server_entry as *const () as u64,
+            0, // auto-provision stack
+            0, // inherit init VSpace
+            0, // inherit init CSpace
+        ) != u64::MAX
+        && tcb_start(CPTR_SPAWN_TCB) != u64::MAX;
+    if spawn_svc_ok {
+        print("[init] Spawn service online ('run <name>' via init-mediated IPC)\n");
+    } else {
+        print("[init] WARNING: spawn service unavailable; 'run' will fail\n");
     }
 
     // 10b. Serial input driver: bridges COM1 RX bytes into the console's
