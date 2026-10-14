@@ -992,4 +992,339 @@ mod tests {
             assert!(space.resolve_ipc_send_caps(&root_cap, &[slot as u64]).is_err());
         }
     }
+
+    // ─── E. adjudicated seams (lane-14 task 2) ─────────────────────────
+
+    /// E1 (F-L14-1): `resolve_ipc_send_caps` must refuse a root cap that
+    /// is not a CNode — even a *live* registry-backed one. Registry ids
+    /// are allocated per table (`alloc_object` returns `index + 1` inside
+    /// each type's table), so endpoint id N and CNode id N coexist with
+    /// the same numeric `object_ref`. The resolver forwarded
+    /// `root.object_ref` verbatim into `lookup_slot_cap`, so a live
+    /// Endpoint cap whose `object_ref` collided with a foreign CNode id
+    /// walked that CNode and resolved its caps — a function-level type
+    /// confusion (verified pre-fix on this fixture: the call returned
+    /// `Ok` carrying foreign slot 7's Notification cap, and the leaked
+    /// snapshot deposited successfully into a third CSpace).
+    ///
+    /// Unreachable via the syscall surface today only because every
+    /// caller's `root` comes from `current_cspace_root()`, which enforces
+    /// the CNode tag itself (`syscall/helpers.rs`). The gate pinned here
+    /// is defense-in-depth: the function stays fail-closed if it is ever
+    /// driven by a differently-constructed root.
+    #[test]
+    fn resolve_ipc_send_caps_rejects_live_non_cnode_root() {
+        let _g = lock();
+        let (mut space, root, foreign) = fresh_space();
+        // Victim cap living inside the foreign CSpace (id == `foreign`).
+        let victim_id = space
+            .test_create_notification(foreign, 7)
+            .expect("victim notification");
+
+        // Confused root: a LIVE Endpoint cap whose object_ref numerically
+        // collides with the foreign CNode's registry id. `cap_usable`
+        // approves it — liveness is checked in the endpoint table, the
+        // table the cap's own type names — which is exactly what makes
+        // the walk below a confusion rather than a staleness failure.
+        space
+            .test_insert_cap(
+                root,
+                10,
+                Capability::new(CapType::Endpoint, CapRights::ALL, foreign),
+            )
+            .expect("colliding endpoint cap");
+        let confused_root = space.test_slot_cap(root, 10).expect("confused root cap");
+        assert_eq!(confused_root.cap_type, CapType::Endpoint);
+        assert_eq!(confused_root.object_ref, foreign);
+        assert!(
+            space.cap_usable(&confused_root),
+            "fixture: the non-CNode root is a live, edge-valid cap"
+        );
+
+        // The raw primitive is real: `lookup_slot_cap` takes a bare u64
+        // cnode id by contract, so the colliding id walks the foreign
+        // CNode and returns its slot-7 cap. Callers of the low-level
+        // walker are responsible for having established CNode-typedness
+        // — which is what E1's gate adds to `resolve_ipc_send_caps`.
+        let walked = space
+            .lookup_slot_cap(confused_root.object_ref, 7)
+            .expect("foreign cnode walk resolves");
+        assert_eq!(walked.cap_type, CapType::Notification);
+        assert_eq!(walked.object_ref, victim_id);
+
+        // Post-gate: the IPC resolver refuses the non-CNode root before
+        // the walk ever happens.
+        let leaked = space.resolve_ipc_send_caps(&confused_root, &[7]);
+        assert!(
+            leaked.is_err(),
+            "non-CNode root must be refused, but resolved: {leaked:?}"
+        );
+
+        // The gate is on the ROOT, not the payload: the same Endpoint
+        // cap resolves fine as a sendable payload under a real CNode
+        // root (it has GRANT and names a live object).
+        let root_cap = root_cap_of(&space, root);
+        let ok = space
+            .resolve_ipc_send_caps(&root_cap, &[10])
+            .expect("legitimate payload resolves");
+        assert_eq!(ok[0].as_ref().unwrap().cap_type, CapType::Endpoint);
+
+        // The confusion is type-agnostic across registry tables: a live
+        // Frame cap stamped with the same colliding id must be refused
+        // identically (frames and cnodes are different tables, same id
+        // space shape).
+        space
+            .test_insert_cap(
+                root,
+                11,
+                Capability::new(CapType::Frame, CapRights::ALL, foreign),
+            )
+            .expect("colliding frame cap");
+        let confused_frame = space.test_slot_cap(root, 11).expect("frame root cap");
+        assert!(space.cap_usable(&confused_frame));
+        assert!(space.resolve_ipc_send_caps(&confused_frame, &[7]).is_err());
+
+        // A dead non-CNode root stays refused — liveness failure and the
+        // type gate both reject; order is irrelevant to the outcome.
+        space.test_revoke_cap(root, 10).expect("revoke endpoint cap");
+        assert!(!space.cap_usable(&confused_root));
+        assert!(space.resolve_ipc_send_caps(&confused_root, &[7]).is_err());
+    }
+
+    /// E2 (adjudicated — policy, not bug): `deposit_ipc_caps_transactional`
+    /// applies its cross-CSpace REVOKE gate to `CapType::Frame` only; an
+    /// `IoMem` cap without REVOKE deposits into a foreign CSpace where
+    /// the Frame twin is refused. The asymmetry is pinned intentionally
+    /// because IoMem's lifecycle makes it safe:
+    ///
+    ///   * IoMem objects are `FrameObject`s in the shared `frames`
+    ///     registry table with the same `owner_cspace_root` tracking —
+    ///     the gate *could* apply (the mechanism exists); it simply does
+    ///     not fire for the IoMem tag.
+    ///   * The only syscall that accepts an IoMem cap is
+    ///     `SYS_VSPACE_MAP_FRAME` (MMIO mapping), which re-checks
+    ///     `owner_cspace_root != caller_root → requires REVOKE` at use
+    ///     time (`syscall/mod.rs` ~2405). A foreign-held no-REVOKE IoMem
+    ///     cap therefore conveys NO usable authority — it cannot map the
+    ///     device page, cannot feed `SYS_DMA_MAP` (`lookup_dma_frame_cap`
+    ///     is `CapType::Frame`-exact), and cannot enter the
+    ///     `SYS_FRAME_*` ops (typed `CapType::Frame` lookups).
+    ///   * The deposited cap remains a CDT child of the sender's edge:
+    ///     lifecycle authority never transfers, so the owner collapses
+    ///     the fan-out with one revoke.
+    ///
+    /// Net: the Frame gate is delegation hygiene that IoMem bypasses,
+    /// but the bypassed grant is inert — extending the gate to IoMem
+    /// would be compatible hardening, not a vulnerability fix.
+    #[test]
+    fn iomem_cross_cspace_deposit_skips_revoke_gate_but_stays_inert() {
+        let _g = lock();
+        let (mut space, root, receiver) = fresh_space();
+        // Owner-side objects: an IoMem (MMIO) object and a Frame twin,
+        // both owned by the SENDER's root — receiver (id 2) is a foreign
+        // CSpace, so `owner_root != receiver_root` is satisfied for both.
+        let iomem_id = space
+            .test_create_frame_typed(root, 4, CapType::IoMem, root)
+            .expect("iomem object");
+        let _frame_id = space
+            .test_create_frame_typed(root, 6, CapType::Frame, root)
+            .expect("frame object");
+        assert_eq!(
+            space.frame_owner_cspace_root(iomem_id),
+            Some(root),
+            "IoMem shares the frames table's owner tracking"
+        );
+
+        // Rights-reduced sendable variants: GRANT so resolve/deposit
+        // admit them, no REVOKE.
+        space
+            .test_mint_cap(root, 4, 0, 5, CapRights::READ | CapRights::WRITE | CapRights::GRANT, 0)
+            .expect("mint iomem R|W|G");
+        space
+            .test_mint_cap(root, 6, 0, 7, CapRights::READ | CapRights::WRITE | CapRights::GRANT, 0)
+            .expect("mint frame R|W|G");
+
+        let root_cap = root_cap_of(&space, root);
+        let recv = receiver_handle(&space, receiver);
+        let iomem_caps = space
+            .resolve_ipc_send_caps(&root_cap, &[5])
+            .expect("resolve iomem");
+        let frame_caps = space
+            .resolve_ipc_send_caps(&root_cap, &[7])
+            .expect("resolve frame");
+
+        // THE ASYMMETRY: identical rights, identical owner-vs-receiver
+        // geometry — Frame is refused, IoMem deposits.
+        assert!(
+            space
+                .deposit_ipc_caps_transactional(recv, &frame_caps, 1)
+                .is_err(),
+            "cross-cspace Frame without REVOKE must be refused"
+        );
+        let (slots, n) = space
+            .deposit_ipc_caps_transactional(recv, &iomem_caps, 1)
+            .expect("cross-cspace IoMem without REVOKE deposits");
+        assert_eq!(n, 1);
+
+        // The deposit is verbatim and inert: still IoMem, still no
+        // REVOKE — it can never satisfy the use-side share check.
+        let deposited = space
+            .test_slot_cap(receiver, slots[0] as usize)
+            .expect("deposited iomem cap");
+        assert_eq!(deposited.cap_type, CapType::IoMem);
+        assert_eq!(deposited.object_ref, iomem_id);
+        assert_eq!(
+            deposited.rights,
+            CapRights::READ | CapRights::WRITE | CapRights::GRANT
+        );
+        assert!(
+            !deposited.has_right(CapRights::REVOKE),
+            "deposited cap stays share-less — inert for foreign mapping"
+        );
+        // A CDT child of the sender's edge, so the owner keeps lifecycle
+        // authority: one sender-side revoke sweeps the foreign copy.
+        space.test_revoke_cap(root, 5).expect("revoke iomem source");
+        assert!(
+            space.test_slot_cap(receiver, slots[0] as usize).is_none(),
+            "owner's revoke collapses the deposited IoMem cap"
+        );
+
+        // Same-cspace geometry: even a Frame needs no REVOKE when the
+        // receiver IS the object's owner — the gate is precisely about
+        // crossing CSpace boundaries, not about the right existing.
+        let owner_recv = receiver_handle(&space, root);
+        let frame_caps2 = space
+            .resolve_ipc_send_caps(&root_cap, &[7])
+            .expect("resolve frame again");
+        let (slots2, _) = space
+            .deposit_ipc_caps_transactional(owner_recv, &frame_caps2, 1)
+            .expect("owner-cspace Frame without REVOKE deposits");
+        assert!(space.test_slot_cap(root, slots2[0] as usize).is_some());
+    }
+
+    /// E3 (task-1 adjudication — IoMem capability isolation): a
+    /// non-root task cannot mint or derive IoMem caps over arbitrary
+    /// physical ranges. Every path that produces or derives one is
+    /// bounded by an authority the root had to delegate first:
+    ///
+    ///   * Mint source: `SYS_RETYPE` on a held Untyped cap. The carved
+    ///     phys range is `untyped.base + watermark` — the caller names
+    ///     no address; the range is confined inside the untyped it
+    ///     holds. IoMem additionally requires the target range to be
+    ///     OUTSIDE usable RAM, and the only untypeds covering non-usable
+    ///     ranges are `Foreign`-provenance objects the kernel provisions
+    ///     into SystemManager roots (bootstrap slots 20/21). A non-root
+    ///     CSpace gets the Minimal profile — one RAM untyped — so an
+    ///     IoMem cap reaches it only by explicit grant.
+    ///   * Derivation cannot retarget: `mint`/copy/IPC preserve
+    ///     `object_ref` for registry-backed caps — the badge rewrite in
+    ///     `Capability::mint` exists only for IoPort/Interrupt range
+    ///     caps — so a derived IoMem cap always names the same frame
+    ///     object (same phys page), with rights ⊆ the source's.
+    ///   * Use-side re-check: `SYS_VSPACE_MAP_FRAME` repeats the
+    ///     per-page usable-RAM polarity test plus the
+    ///     `owner_cspace_root`/REVOKE share gate, so even a mis-minted
+    ///     IoMem over usable RAM cannot be mapped as MMIO (E2 shows the
+    ///     cross-CSpace copy stays inert for the same reason).
+    ///
+    /// Net: IoMem authority = "a foreign untyped covering that range".
+    /// Fail-closed — there is no phys-address input anywhere in the
+    /// mint/derive path.
+    #[test]
+    fn iomem_mint_is_bounded_by_held_untyped_and_derivation_preserves_phys() {
+        let _g = lock();
+        setup_usable_ram();
+        let (mut space, root, _foreign) = fresh_space();
+        // A foreign (device-range) untyped like the kernel's slot-20
+        // bootstrap grant: 0xFEC0_0000 is outside the fixture's usable
+        // window [0xA0_0000, +2 MiB).
+        let ut_h = space
+            .alloc_untyped(UntypedMemory::new_foreign(
+                PhysAddr::new(0xFEC0_0000),
+                12,
+            ))
+            .expect("foreign untyped");
+
+        // An IoMem carve inside the range succeeds: the cap's object is
+        // the carved phys page — bounded by the untyped, never by a
+        // caller-supplied address.
+        let iomem = space
+            .retype_into_slot(
+                root,
+                ut_h.id,
+                CapRights::ALL,
+                3,
+                CapType::IoMem,
+                12,
+                1,
+            )
+            .expect("IoMem retype over foreign range");
+        assert_eq!(iomem.cap_type, CapType::IoMem);
+        assert!(space.cap_usable(&iomem));
+        let frame = space
+            .frame_object(iomem.object_ref)
+            .expect("iomem frame object");
+        assert_eq!(frame.phys_base().as_u64(), 0xFEC0_0000);
+        // The retype stamps the caller's root as owner — the use-side
+        // share gate keys off this.
+        assert_eq!(space.frame_owner_cspace_root(iomem.object_ref), Some(root));
+
+        // The same untyped refuses RAM-typed carves — the polarity is
+        // per-type at the funnel: non-usable ranges yield IoMem only.
+        assert!(
+            space
+                .retype_into_slot(
+                    root,
+                    ut_h.id,
+                    CapRights::ALL,
+                    4,
+                    CapType::Frame,
+                    12,
+                    1,
+                )
+                .is_err(),
+            "Frame cannot be carved out of a non-usable range"
+        );
+        assert!(space
+            .retype_into_slot(
+                root,
+                ut_h.id,
+                CapRights::ALL,
+                4,
+                CapType::Endpoint,
+                6,
+                1,
+            )
+            .is_err());
+
+        // The untyped's own bounds cap the reachable phys space: a 4 KiB
+        // untyped yields exactly one page — a second retype is refused,
+        // so every byte beyond base+4K stays unreachable.
+        assert!(
+            space
+                .retype_into_slot(
+                    root,
+                    ut_h.id,
+                    CapRights::ALL,
+                    5,
+                    CapType::IoMem,
+                    12,
+                    1,
+                )
+                .is_err(),
+            "watermark bounds keep phys beyond the untyped unreachable"
+        );
+
+        // Derivation cannot retarget the range: minting the installed
+        // IoMem cap with a badge keeps `object_ref` (the badge rewrite
+        // exists only for IoPort/Interrupt range caps) and can only
+        // intersect rights.
+        let source = space.test_slot_cap(root, 3).expect("installed iomem cap");
+        let derived = source
+            .mint(CapRights::ALL, 0xDEAD_BEEF)
+            .expect("mint IoMem");
+        assert_eq!(derived.object_ref, source.object_ref);
+        let ask_all = source.mint(CapRights::ALL, 0).expect("mint IoMem all");
+        assert_eq!(ask_all.rights, source.rights & CapRights::ALL);
+    }
 }
