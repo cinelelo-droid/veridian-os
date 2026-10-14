@@ -229,6 +229,14 @@ def main():
         result["elapsed_seconds"] = round(time.monotonic() - started, 3)
         if serial_path.is_file():
             result["serial_sha256"] = hashlib.sha256(serial_path.read_bytes()).hexdigest()
+        try:
+            current_artifacts = {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in files}
+            result["images_unchanged"] = current_artifacts == result["artifacts"]
+        except OSError:
+            result["images_unchanged"] = False
+        if not result["images_unchanged"]:
+            result["verdict"] = "FAIL"
+            result["error"] = "staged artifacts changed during the run; rebuild and rerun"
         (output / "result.json").write_text(json.dumps(result, indent=2) + "\n")
     print(json.dumps(result, indent=2))
     return 0 if result["verdict"] == "PASS" else 1
