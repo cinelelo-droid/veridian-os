@@ -132,12 +132,19 @@ impl From<TransportError> for HandoffError {
 /// [`MMIOGrant`](crate::platform::broker::resource::MMIOGrant) — never as a
 /// raw physical address; holding the grant is proof the region passed
 /// broker validation (lifecycle, range shape, global non-overlap).
+///
+/// The grant covers exactly one BAR — the one `common_cfg` resolved to —
+/// so every capability the syscall layer dereferences must address that
+/// same BAR. A device whose caps name divergent (or invalid) BARs is
+/// rejected fail-closed rather than handed off with silently mis-targeted
+/// MMIO ([`VirtioPciDevice::mmio_bar`]).
 pub fn register_device(
     device: VirtioPciDevice,
     authority: DmaDomainAuthority<MAX_DEVICE_RANGES>,
     mmio: crate::platform::broker::resource::MMIOGrant,
     bdf: Bdf,
 ) -> Result<u64, HandoffError> {
+    device.mmio_bar()?;
     let mut table = VIRTIO_DEVICES.lock();
     for (idx, slot) in table.iter_mut().enumerate() {
         if slot.is_none() {

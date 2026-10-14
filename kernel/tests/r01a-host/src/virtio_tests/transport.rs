@@ -2,7 +2,7 @@
 
 use crate::pci::device::Bdf;
 use crate::virtio::transport::{
-    TransportError, VirtioPciCapType, VirtioPciDevice, PCI_CAP_ID_VNDR,
+    TransportError, VirtioPciCap, VirtioPciCapType, VirtioPciDevice, PCI_CAP_ID_VNDR,
     VIRTIO_PCI_DEVICE_ID_BLOCK, VIRTIO_PCI_DEVICE_ID_BLOCK_TRANSITIONAL, VIRTIO_PCI_VENDOR_ID,
 };
 
@@ -172,4 +172,104 @@ fn capability_walk_golden_vector() {
     let (bar, off7) = dev.compute_notify_offset(7).unwrap();
     assert_eq!(bar, 4);
     assert_eq!(off7, 0x100E);
+}
+
+/// The four-cap golden vector with a patchable `bar` byte per cap.
+/// Bar field offsets: common=0x44, notify=0x58, isr=0x6C, device=0x7C.
+fn four_cap_cfg(common_bar: u8, notify_bar: u8, isr_bar: u8, device_bar: u8) -> [u8; 256] {
+    let mut cfg = [0u8; 256];
+    cfg[0x06] = 0x10; // Capabilities list bit
+    cfg[0x34] = 0x40;
+
+    cfg[0x40] = PCI_CAP_ID_VNDR;
+    cfg[0x41] = 0x54;
+    cfg[0x42] = 16;
+    cfg[0x43] = 1; // CommonCfg
+    cfg[0x44] = common_bar;
+    cfg[0x48..0x4C].copy_from_slice(&0x0000_0000u32.to_le_bytes());
+    cfg[0x4C..0x50].copy_from_slice(&0x0000_0038u32.to_le_bytes());
+
+    cfg[0x54] = PCI_CAP_ID_VNDR;
+    cfg[0x55] = 0x68;
+    cfg[0x56] = 20;
+    cfg[0x57] = 2; // NotifyCfg
+    cfg[0x58] = notify_bar;
+    cfg[0x5C..0x60].copy_from_slice(&0x0000_1000u32.to_le_bytes());
+    cfg[0x60..0x64].copy_from_slice(&0x0000_1000u32.to_le_bytes());
+    cfg[0x64..0x68].copy_from_slice(&2u32.to_le_bytes());
+
+    cfg[0x68] = PCI_CAP_ID_VNDR;
+    cfg[0x69] = 0x78;
+    cfg[0x6A] = 16;
+    cfg[0x6B] = 3; // IsrCfg
+    cfg[0x6C] = isr_bar;
+    cfg[0x70..0x74].copy_from_slice(&0x0000_0800u32.to_le_bytes());
+    cfg[0x74..0x78].copy_from_slice(&0x0000_0001u32.to_le_bytes());
+
+    cfg[0x78] = PCI_CAP_ID_VNDR;
+    cfg[0x79] = 0x00;
+    cfg[0x7A] = 16;
+    cfg[0x7B] = 4; // DeviceCfg
+    cfg[0x7C] = device_bar;
+    cfg[0x80..0x84].copy_from_slice(&0x0000_2000u32.to_le_bytes());
+    cfg[0x84..0x88].copy_from_slice(&0x0000_0100u32.to_le_bytes());
+    cfg
+}
+
+#[test]
+fn cap_bar_index_above_five_rejected_at_parse() {
+    // A `bar` field above 5 cannot name a real BAR on a type-0 header; the
+    // parser must fail closed instead of letting callers index the BAR array
+    // with a garbage index (e.g. bar_base_from_dump reading a non-BAR dword).
+    for bar_off in [0x44usize, 0x58, 0x6C, 0x7C] {
+        let mut dev =
+            VirtioPciDevice::new(mock_bdf(), VIRTIO_PCI_VENDOR_ID, VIRTIO_PCI_DEVICE_ID_BLOCK);
+        let mut cfg = four_cap_cfg(4, 4, 4, 4);
+        cfg[bar_off] = 9;
+        assert_eq!(
+            dev.parse_capabilities(&cfg),
+            Err(TransportError::InvalidBarIndex(9)),
+            "cap bar field at {bar_off:#x} with index 9 must be rejected"
+        );
+    }
+}
+
+#[test]
+fn mmio_bar_requires_single_bar_agreement() {
+    // Consistent device: every present cap names the common cap's BAR.
+    let mut dev = VirtioPciDevice::new(mock_bdf(), VIRTIO_PCI_VENDOR_ID, VIRTIO_PCI_DEVICE_ID_BLOCK);
+    dev.parse_capabilities(&four_cap_cfg(4, 4, 4, 4)).unwrap();
+    assert_eq!(dev.mmio_bar(), Ok(4));
+
+    // A notify cap in a different BAR is spec-legal but outside the
+    // single-grant model: the doorbell path uses bar_phys + cap.offset
+    // unconditionally, so the divergence must surface as BarNotMapped.
+    let mut dev = VirtioPciDevice::new(mock_bdf(), VIRTIO_PCI_VENDOR_ID, VIRTIO_PCI_DEVICE_ID_BLOCK);
+    dev.parse_capabilities(&four_cap_cfg(4, 5, 4, 4)).unwrap();
+    assert_eq!(dev.mmio_bar(), Err(TransportError::BarNotMapped(5)));
+
+    // Same for ISR and device-config caps.
+    let mut dev = VirtioPciDevice::new(mock_bdf(), VIRTIO_PCI_VENDOR_ID, VIRTIO_PCI_DEVICE_ID_BLOCK);
+    dev.parse_capabilities(&four_cap_cfg(4, 4, 2, 4)).unwrap();
+    assert_eq!(dev.mmio_bar(), Err(TransportError::BarNotMapped(2)));
+
+    let mut dev = VirtioPciDevice::new(mock_bdf(), VIRTIO_PCI_VENDOR_ID, VIRTIO_PCI_DEVICE_ID_BLOCK);
+    dev.parse_capabilities(&four_cap_cfg(4, 4, 4, 0)).unwrap();
+    assert_eq!(dev.mmio_bar(), Err(TransportError::BarNotMapped(0)));
+
+    // A hand-built device bypasses the parser's index check; mmio_bar must
+    // still fail closed on an out-of-range index.
+    let mut dev = VirtioPciDevice::new(mock_bdf(), VIRTIO_PCI_VENDOR_ID, VIRTIO_PCI_DEVICE_ID_BLOCK);
+    dev.common_cfg = Some(VirtioPciCap {
+        cap_type: VirtioPciCapType::CommonCfg,
+        bar: 7,
+        offset: 0,
+        length: 0x38,
+        notify_off_multiplier: None,
+    });
+    assert_eq!(dev.mmio_bar(), Err(TransportError::InvalidBarIndex(7)));
+
+    // No common config at all: there is no reference BAR to agree on.
+    let dev = VirtioPciDevice::new(mock_bdf(), VIRTIO_PCI_VENDOR_ID, VIRTIO_PCI_DEVICE_ID_BLOCK);
+    assert_eq!(dev.mmio_bar(), Err(TransportError::MissingCommonCfg));
 }
