@@ -71,6 +71,28 @@ const VIRTIO_DRIVER_FRAME_BASE: u64 = 2820;
 pub(crate) const VFS_SERVER_AGENT_IDX: u64 = 4;
 const VFS_SERVER_FRAME_BASE: u64 = 342;
 
+/// Holding CNodes ("grant tanks") for provisioned agent-memory frame caps
+/// (root slots 491/492 — the free window between AGENT_MEM_GRANT_SLOT and
+/// the first agent frame window at 500).
+///
+/// Phase-19 (R-19-3/REV-02) changed `SYS_CNODE_REVOKE` semantics: revoke
+/// now sweeps the cap and reclaims the object with unmap-then-free, so the
+/// provision loop's per-page revoke tore down each child mapping it had
+/// just installed — every non-registry agent then hit #PF on its first
+/// heap touch (no fault handler -> kernel halt). The grant model survives
+/// by MOVING each frame cap into a holding tank instead: the grant slot
+/// recycles, a live cap keeps the frame object (and the child's PTE)
+/// alive, and the child still holds mapped memory, not caps.
+/// Two 12-bit tanks (8192 slots) cover the whole pool (5 x 4 MiB sources
+/// = 5120 pages max demand). Residual bound: each banked cap holds a CDT
+/// node, and MAX_CDT_NODES is 2048 — heaps larger than ~1.8k pages (LLM's
+/// 16 MiB = 4096 pages) still cannot be banked this way and need a
+/// kernel-side provision path (bulk frames, or pin-retained mappings).
+const AGENT_MEM_TANK_SLOTS: [u64; 2] = [491, 492];
+const AGENT_MEM_TANK_CAPACITY: usize = 4096 * AGENT_MEM_TANK_SLOTS.len();
+static AGENT_MEM_TANKS_READY: AtomicUsize = AtomicUsize::new(0);
+static AGENT_MEM_TANK_NEXT: AtomicUsize = AtomicUsize::new(0);
+
 pub fn spawn_virtio_driver(elf_data: &[u8]) {
     print("[loader] Spawning virtio-blk driver agent...\n");
     let cnode_slot = AGENT_CNODE_SLOT + VIRTIO_DRIVER_AGENT_IDX * 10;
@@ -299,6 +321,14 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) {
 /// mapped memory, not caps.
 fn provision_zeroed_region(vspace_phys: u64, base: u64, size: u64, frame_slot: u64) -> bool {
     const SCRATCH: u64 = 0x7000_0000_0000;
+    if AGENT_MEM_TANKS_READY.swap(1, Ordering::Relaxed) == 0 {
+        for &tank in AGENT_MEM_TANK_SLOTS.iter() {
+            if crate::runtime::retype_cnode_into(tank, 12) == u64::MAX {
+                print("[loader] failed to allocate agent-memory grant tank\n");
+                return false;
+            }
+        }
+    }
     let pages = size / 4096;
     for p in 0..pages {
         let page_vaddr = base + p * 4096;
@@ -344,8 +374,20 @@ fn provision_zeroed_region(vspace_phys: u64, base: u64, size: u64, frame_slot: u
             print("[loader] failed to map agent memory into child vspace\n");
             return false;
         }
-        if libveridian::syscalls::cnode_revoke(frame_slot) == u64::MAX {
-            print("[loader] failed to recycle agent-memory grant slot\n");
+        // Bank the frame cap in a grant tank (NOT revoke — phase-19 reclaim
+        // would unmap-and-free the just-installed translation). The grant
+        // slot is freed for the next page while the cap keeps the frame
+        // object — and the child's mapping — alive.
+        let tank_idx = AGENT_MEM_TANK_NEXT.fetch_add(1, Ordering::Relaxed);
+        if tank_idx >= AGENT_MEM_TANK_CAPACITY {
+            print("[loader] agent-memory grant tanks exhausted\n");
+            return false;
+        }
+        let tank_cptr = AGENT_MEM_TANK_SLOTS[tank_idx / 4096];
+        if crate::runtime::cnode_move(frame_slot, tank_cptr, (tank_idx % 4096) as u64)
+            == u64::MAX
+        {
+            print("[loader] failed to bank agent-memory grant cap\n");
             return false;
         }
     }
