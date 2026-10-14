@@ -2115,6 +2115,23 @@ fn sender_loop(endpoint_cptr: u64) -> ! {
         }
     }
 
+    // -- Interactive services first: console server + shell --
+    // The console server and the interactive shell are persistent
+    // user-facing services, not self-tests — spawn them before the
+    // validation gauntlet so the shell stays reachable even if a later
+    // phase fails and halts init-tx (a halted sender_loop leaves other
+    // threads running). Everything below only needs bootstrap-level
+    // resources (untyped retypes, the framebuffer cap at bootstrap slot
+    // 21, CSpace ops, notifications); no IPC endpoints are involved, so
+    // this is independent of the Phase 1-5 results. The PS/2 keyboard
+    // driver still spawns later in its own phase — the COM1 serial input
+    // bridge armed here feeds the console immediately.
+    if !validate_console_and_shell() {
+        loop {
+            yield_now();
+        }
+    }
+
     // -- Phase 1: Setup (existing tests) --
     if retype_tcb(CPTR_AUX_TCB) == u64::MAX {
         print("[init-tx] tcb retype failed\n");
@@ -2345,11 +2362,9 @@ fn sender_loop(endpoint_cptr: u64) -> ! {
             yield_now();
         }
     }
-    if !validate_console_and_shell() {
-        loop {
-            yield_now();
-        }
-    }
+    // validate_console_and_shell() already ran at the top of sender_loop:
+    // the console server and shell are persistent services spawned ahead
+    // of the self-test gauntlet, not gated on it.
 
     // -- Phase 9: Steady-state continuous transmission (Echo / Ping-Pong) --
     print("[init-tx] sender online\n");
