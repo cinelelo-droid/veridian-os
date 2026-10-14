@@ -62,6 +62,29 @@ pub const fn remote_dispatch(
     }
 }
 
+/// Authority check for an expired core-local `TimerEvent`.
+///
+/// `TimerEvent`s carry only `(deadline, thread_idx)` and are deliberately
+/// left in the per-core heap after a normal IPC wake — `take_ipc_timeout`
+/// clears the TCB's armed deadline, not the heap entry.  The TCB's armed
+/// `ipc_deadline` is therefore the sole authority on whether a popped event
+/// still represents the wait it armed: a live wake requires the thread to
+/// still be IPC-blocked AND its armed deadline to equal the event's
+/// (nonzero) deadline.  Every other expired event is a stale leftover; an
+/// unchecked pop would manufacture `SYS_ERR_IPC_TIMEOUT` for a wait that is
+/// still live, re-armed to a later deadline, or untimed.
+///
+/// A coincident re-arm to the SAME deadline value fires identically to the
+/// stale event it shadows, so equality alone is a correct authority check.
+#[inline]
+pub const fn expired_timer_is_live_wake(
+    ipc_blocked: bool,
+    armed_deadline: u64,
+    event_deadline: u64,
+) -> bool {
+    ipc_blocked && armed_deadline != 0 && armed_deadline == event_deadline
+}
+
 /// Errors returned by the hardware-independent run-queue placement model.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PlacementError {
