@@ -6340,4 +6340,30 @@ mod pi_tests {
     }
 }
 
+// ─── Lane 05 (linux-bridge): GCP adapter + draft GCP-EXEC extension ──────
+// Re-hosts the production guest_control subtree so host tests exercise the
+// shipped wire format and classifier exactly as the kernel compiles them
+// (their in-crate test suites run under this harness too). The draft `exec`
+// glue and the shared `gcp_exec` payload schemas mount only under the host
+// `gcp-exec` feature — matching the kernel build where the same-named
+// feature is default-off. Feature-off tests in gcp_exec_tests prove the
+// shipped reject-before-dispatch behavior for extension frames.
+pub mod guest_control {
+    #[path = "../../../../src/guest_control/wire.rs"]
+    pub mod wire;
+    #[path = "../../../../src/guest_control/state.rs"]
+    pub mod state;
+    #[path = "../../../../src/guest_control/adapter.rs"]
+    pub mod adapter;
+    #[cfg(feature = "gcp-exec")]
+    #[path = "../../../../src/guest_control/exec.rs"]
+    pub mod exec;
+}
+
+#[cfg(feature = "gcp-exec")]
+#[path = "../../../../shared/src/gcp_exec.rs"]
+pub mod gcp_exec;
+
+pub mod gcp_exec_tests;
+
 

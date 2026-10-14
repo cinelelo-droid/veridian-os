@@ -4503,7 +4503,12 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 Ok(r) => r.object_ref,
                 Err(_) => return u64::MAX,
             };
-            let vector = frame.rsi as u8;
+            // Fail-closed: a vector > 0xFF is rejected, never `as`-truncated
+            // (0x100 would otherwise land silently on vector 0).
+            let vector = match narrow_arg::<u8>(frame.rsi) {
+                Some(v) => v,
+                None => return crate::syscall::abi::SYS_ERR_VM_INVALID,
+            };
             let mut space = crate::cap::space::CAP_SPACE.lock();
             match space.vm_inject_interrupt(caller_root, frame.rdi, vector) {
                 Ok(()) => 0,
@@ -4519,8 +4524,18 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 Ok(r) => r.object_ref,
                 Err(_) => return u64::MAX,
             };
+            // Fail-closed: out-of-range MSR index / flag bits are rejected,
+            // never `as`-truncated to a different intercept.
+            let msr = match narrow_arg::<u32>(frame.rsi) {
+                Some(m) => m,
+                None => return crate::syscall::abi::SYS_ERR_VM_INVALID,
+            };
+            let flags = match narrow_arg::<u8>(frame.rdx) {
+                Some(f) => f,
+                None => return crate::syscall::abi::SYS_ERR_VM_INVALID,
+            };
             let mut space = crate::cap::space::CAP_SPACE.lock();
-            match space.vm_set_msr_intercept(caller_root, frame.rdi, frame.rsi as u32, frame.rdx as u8) {
+            match space.vm_set_msr_intercept(caller_root, frame.rdi, msr, flags) {
                 Ok(()) => 0,
                 Err(err) => {
                     crate::serial_println!("[VM] SYS_VM_SET_MSR_INTERCEPT: {}", err.as_str());
@@ -4534,8 +4549,18 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 Ok(r) => r.object_ref,
                 Err(_) => return u64::MAX,
             };
+            // Fail-closed: an I/O port > 0xFFFF or flag bits > 0xFF are
+            // rejected, never `as`-truncated (0x1_0000 would land on port 0).
+            let port = match narrow_arg::<u16>(frame.rsi) {
+                Some(p) => p,
+                None => return crate::syscall::abi::SYS_ERR_VM_INVALID,
+            };
+            let flags = match narrow_arg::<u8>(frame.rdx) {
+                Some(f) => f,
+                None => return crate::syscall::abi::SYS_ERR_VM_INVALID,
+            };
             let mut space = crate::cap::space::CAP_SPACE.lock();
-            match space.vm_set_io_intercept(caller_root, frame.rdi, frame.rsi as u16, frame.rdx as u8) {
+            match space.vm_set_io_intercept(caller_root, frame.rdi, port, flags) {
                 Ok(()) => 0,
                 Err(err) => {
                     crate::serial_println!("[VM] SYS_VM_SET_IO_INTERCEPT: {}", err.as_str());
