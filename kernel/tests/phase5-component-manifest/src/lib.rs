@@ -32,6 +32,23 @@ pub mod component;
 #[path = "test_support/mod.rs"]
 pub mod test_support;
 
+// Host facade for the kernel `cap` types referenced by the host-visible
+// consumer surface (REV-01/REV-10 made `SpawnedComponent.cspace_root` an
+// `ObjectHandle`; the spawn path's `cap::space` uses are
+// `target_os = "none"`-gated and never reach this stub). Mirrors
+// kernel/src/cap/capability.rs.
+pub mod cap {
+    pub mod capability {
+        /// Mirror of `kernel::cap::capability::ObjectHandle`: 1-based
+        /// registry index plus the generation stamped at allocation.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub struct ObjectHandle {
+            pub id: u64,
+            pub generation: u32,
+        }
+    }
+}
+
 // S7 (Phase 6): consumer fuzz harness (totality on random inputs).
 pub mod consumer_fuzz;
 

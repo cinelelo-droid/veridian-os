@@ -387,10 +387,16 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     }
 
                     // T4c.4: revalidate the popped sender before any deposit or
-                    // state write.
+                    // state write. Lane-03: a fault-report send parks the
+                    // sender as Faulted (handle_user_fault's queued arm), so
+                    // Faulted is also a legitimate queued-sender state — the
+                    // generation match still proves the slot was not reused.
+                    // unblock_thread below is a no-op on Faulted, so the
+                    // sender stays parked for the fault supervisor.
                     let revalidated = scheduler::with_tcb_mut(sender_idx, |tcb| {
                         tcb.generation == sender.generation
-                            && tcb.state == ThreadState::BlockedOnSend
+                            && (tcb.state == ThreadState::BlockedOnSend
+                                || tcb.state == ThreadState::Faulted)
                     })
                     .unwrap_or(false);
                     if !revalidated {
@@ -3277,10 +3283,15 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     // T4c.3: revalidate the popped next client before touching it.
                     // If it is no longer the same TCB or not still BlockedOnSend,
                     // drop it and continue as if no next client were waiting.
+                    // Lane-03: a fault-report sender parks as Faulted while its
+                    // send stays queued — accept it as a valid chained client
+                    // (unblock_thread is a no-op on Faulted, so it stays parked
+                    // for the fault supervisor either way).
                     let next_client = next_client.filter(|peer| {
                         scheduler::with_tcb_mut(peer.idx, |tcb| {
                             tcb.generation == peer.generation
-                                && tcb.state == ThreadState::BlockedOnSend
+                                && (tcb.state == ThreadState::BlockedOnSend
+                                    || tcb.state == ThreadState::Faulted)
                         })
                         .unwrap_or(false)
                     });
