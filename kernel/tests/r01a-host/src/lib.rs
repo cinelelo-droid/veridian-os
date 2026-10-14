@@ -462,12 +462,16 @@ pub mod mm {
     /// it `crate::mm::user_range` resolve identically.
     pub use crate::user_range;
 
-    /// Production user-pointer validation + copy helpers, mounted by path.
-    /// Tests may call only the pure validation paths (`validate_*`,
-    /// `copy_to_user_in_vspace` error paths) — the copy primitives contain
-    /// GS-relative fault-recovery asm that must never execute on host.
-    #[path = "../../../../src/mm/usercopy.rs"]
-    pub mod usercopy;
+    /// Production user-pointer validation + copy helpers, mounted at the
+    /// crate root like `user_range`: a `#[path]` inside this inline
+    /// `mod mm` resolves through the `src/mm/` pseudo-directory, which is
+    /// not a real directory — Linux refuses `..` traversal through the
+    /// missing component, so the nested mount never loaded on the WSL
+    /// harness. Tests may call only the pure validation paths
+    /// (`validate_*`, `copy_to_user_in_vspace` error paths) — the copy
+    /// primitives contain GS-relative fault-recovery asm that must never
+    /// execute on host.
+    pub use crate::usercopy;
 
     pub mod pmm {
         use crate::mm::address::PhysAddr;
@@ -948,6 +952,9 @@ pub mod tlb_protocol;
 
 #[path = "../../../src/mm/user_range.rs"]
 pub mod user_range;
+
+#[path = "../../../src/mm/usercopy.rs"]
+pub mod usercopy;
 
 #[path = "../../../src/mm/address.rs"]
 pub mod address;
@@ -6043,23 +6050,11 @@ pub mod abi_gates;
 // production `vm.rs` and `cap::space` guest-memory mapping path. Mount
 // `kernel/src/syscall/abi.rs` inside a `syscall` shim so `crate::syscall`
 // resolves for the host suite.
-pub mod syscall {
-    #[path = "../../../../src/syscall/abi.rs"]
-    pub mod abi;
-    pub use abi::*;
-
-    /// Lane 15 (`sec-syscall-ipc`): the production syscall-input-validation
-    /// helpers, mounted by path. `pub(super)` items stay visible to the
-    /// sibling test module below (both are children of `syscall`).
-    #[path = "../../../../src/syscall/helpers.rs"]
-    pub mod helpers;
-
-    /// Lane 15: negative / fuzz-style tests over the production validation
-    /// layer (helpers + mm::usercopy + cap::space).
-    #[cfg(test)]
-    #[path = "../sec15_syscall_ipc.rs"]
-    pub mod sec15_syscall_ipc;
-}
+// `mod syscall` lives in a real `src/syscall/` directory: `#[path]` mounts
+// inside an inline `mod syscall` would resolve through that pseudo-dir —
+// nonexistent, so Linux refused `..` traversal through it. As `mod.rs` the
+// directory is real and every nested mount resolves on both hosts.
+pub mod syscall;
 
 // Phase 14 / R0.5 A1: the production Vm-family object model
 // (kernel/src/vm.rs) — unconditional module, mounted so cap::space's
