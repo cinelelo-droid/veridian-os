@@ -82,7 +82,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     );
                     return u64::MAX;
                 }
-                return match crate::cap::ipc_test::arm(frame.rsi as u8) {
+                // Fail-closed (Lane-12): the fault point is a scalar operand —
+                // `rsi as u8` would map e.g. 0x101 onto valid point 1 and arm
+                // a fault the caller never asked for. Reject, don't truncate.
+                let Some(point) = narrow_arg::<u8>(frame.rsi) else {
+                    crate::serial_println!("[R01B3] fault arm rejected: point out of u8 range");
+                    return u64::MAX;
+                };
+                return match crate::cap::ipc_test::arm(point) {
                     Ok(()) => 0,
                     Err(err) => {
                         crate::serial_println!("[R01B3] fault arm rejected: {}", err);
@@ -1815,6 +1822,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
+            // Legitimately-masked (Lane-12 audit): `new_rights` is a bitmask,
+            // not a scalar operand — `from_bits` ∩ ALL (0x1F) is the type's
+            // contract and out-of-mask bits are inert: truncation can only
+            // ever *reduce* the granted rights set, never widen or retarget
+            // it. The `as u32` is loss-equivalent to the mask itself.
             let new_rights = CapRights::from_bits(frame.r10 as u32);
             let badge = frame.r8;
 
@@ -2517,6 +2529,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 return u64::MAX;
             }
 
+            // Legitimately-masked (Lane-12 audit): object_ref packs
+            // (end << 16) | start; each `& 0xFFFF` field is exactly 16 bits,
+            // so the u16 casts are lossless by construction. Range sanity is
+            // enforced upstream — Capability::mint only narrows within the
+            // parent's span and the root IoPort cap spans 0..=0xFFFF.
             let start = (ioport_cap.object_ref & 0xFFFF) as u16;
             let end = ((ioport_cap.object_ref >> 16) & 0xFFFF) as u16;
 
@@ -2586,6 +2603,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     }
                 };
 
+            // Legitimately-masked (Lane-12 audit): object_ref packs a
+            // (end << 16) | start IRQ range; `as u8` is lossless only because
+            // every Interrupt cap derives from the root range 0..=0xFF via
+            // Capability::mint, which refuses a child outside the parent span
+            // (Interrupt is not retypable — validate_retype_request's allowlist).
             let irq = (interrupt_cap.object_ref & 0xFFFF) as u8;
             let badge = frame.rdx;
 
@@ -3728,6 +3750,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         return u64::MAX;
                     }
                 };
+            // Legitimately-masked (Lane-12 audit): same (end << 16) | start
+            // packing as SYS_INTERRUPT_BIND — `as u8` is lossless under the
+            // mint-containment invariant (all Interrupt caps ⊆ root 0..=0xFF).
             let irq = (interrupt_cap.object_ref & 0xFFFF) as u8;
             // Same bound as SYS_INTERRUPT_BIND: the cap can name IRQs up to
             // 255, but only entries the I/O APIC implements may be touched.
