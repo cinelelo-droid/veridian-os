@@ -2042,9 +2042,13 @@ pub fn timer_tick(_tick: u64) {
         // The TCB's armed `ipc_deadline` is the authority: a delivered or
         // re-armed wait leaves a stale heap entry behind, and an unchecked
         // pop would manufacture a timeout for a wait that is still live or
-        // untimed.  Stale events are dropped without touching the thread —
-        // they must never enqueue it (a blocked, running, or deleted thread
-        // has no business re-entering this queue through a dead timer).
+        // untimed.  The check also pins the event to the core whose
+        // `local_ticks` domain armed it — a migrated-then-re-armed wait's
+        // deadline belongs to a different domain — and refuses to wake a
+        // `dying` thread whose waits are already dead.  Stale events are
+        // dropped without touching the thread — they must never enqueue it
+        // (a blocked, running, or deleted thread has no business re-entering
+        // this queue through a dead timer).
         while let Some(evt) = q.timer_queue.peek() {
             let (event_deadline, thread_idx) = (evt.deadline, evt.thread_idx);
             if event_deadline <= q.local_ticks {
@@ -2060,8 +2064,11 @@ pub fn timer_tick(_tick: u64) {
                         );
                         if placement::expired_timer_is_live_wake(
                             ipc_blocked,
+                            entry.tcb.dying,
                             entry.tcb.ipc_deadline,
                             event_deadline,
+                            entry.tcb.assigned_cpu as usize,
+                            cpu,
                         ) {
                             is_ipc_timeout = true;
                             entry.tcb.ipc_timed_out = true;
@@ -3055,6 +3062,12 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
         // runs after both scheduler locks are dropped below.
         #[cfg(feature = "pi-inheritance")]
         let pi_dead_link = entry.tcb.pi_donated_to.take();
+        // A dying thread's armed IPC timeout is dead with its wait: clear it
+        // so the field never claims a live wait that no longer exists (the
+        // armed-authority check also refuses `dying` at fire time, and any
+        // heap entry left behind is a stale event to drop).
+        entry.tcb.ipc_deadline = 0;
+        entry.tcb.ipc_timed_out = false;
         entry.tcb.pending_ipc = None;
         entry.tcb.pending_send_error = None;
         entry.tcb.reply_thread = None;
