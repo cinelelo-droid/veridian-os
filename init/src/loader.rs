@@ -35,6 +35,24 @@ struct Elf64_Phdr {
 const AGENT_CNODE_SLOT: u64 = 200;
 const AGENT_TCB_SLOT: u64 = 201;
 const FRAME_ALLOC_START: u64 = 500;
+/// ADR-0009 (10.6): the VFS server uses agent_idx 4 for its metadata
+/// slots (240/241/340/341), but `FRAME_ALLOC_START + 4*1000 = 4500`
+/// exceeds the 12-bit root CNode radix — its frame window therefore needs
+/// a dedicated band (mirroring the virtio driver, whose
+/// VIRTIO_DRIVER_FRAME_BASE likewise decouples frame windows from the
+/// agent index).
+///
+/// Placement is constrained by every other root-CNode consumer: the
+/// 3100+ band is the P8 init-image window and 3700+ the phase-5 VM-pager
+/// init-image window — both are *transient*, but they run inside
+/// `sender_loop` AFTER the agents spawn, so frames parked there at spawn
+/// time would make their retype fail and halt init in the validation
+/// gauntlet. The band between the agent endpoint/scratch window
+/// (300+idx*10 / 301+idx*10, last consumer slot 341) and
+/// `AGENT_MEM_GRANT_SLOT` (490) is the only free contiguous range that
+/// collides with no current user: 342..489, 148 slots — comfortably more
+/// than the release ELF + stack footprint.
+const VFS_FRAME_BASE: u64 = 342;
 const AGENT_MEM_GRANT_SLOT: u64 = 490;
 /// Phase-12 12.1 (A1): cursor over `AGENT_MEM_UNTYPED_SLOTS`. A source
 /// that fails this fixed-shape request (4 KiB Frame, count 1) is dead for
@@ -522,7 +540,11 @@ pub fn spawn_agent(
     let phnum = ehdr.e_phnum as usize;
 
     let scratch_base = 0x7000_0000_0000;
-    let mut current_frame_slot = FRAME_ALLOC_START + agent_idx * 1000;
+    let mut current_frame_slot = if agent_kind == AgentKind::VfsServer {
+        VFS_FRAME_BASE
+    } else {
+        FRAME_ALLOC_START + agent_idx * 1000
+    };
 
     for i in 0..phnum {
         let phdr_offset = phoff + i * size_of::<Elf64_Phdr>();
@@ -683,7 +705,14 @@ pub fn spawn_agent(
     // ADR-0005 memory grant: pre-provision the child's heap (and the llm
     // worker stacks) from the dedicated agent-memory untypeds. Failure is
     // fatal to the spawn — an agent must never run on a partial heap.
-    if agent_kind != AgentKind::Registry {
+    //
+    // VfsServer is exempt: the crate carries no allocator — every buffer is
+    // a static or stack frame (WRITE_STAGE, the 2 KiB serve buffer), so a
+    // VISION_HEAP_SIZE grant would consume 512 AGENT_MEM pages the process
+    // can never touch. Worse, on the full initramfs the llm grant exhausts
+    // the pool first and this spawn would die here — the storage profile
+    // would never see "[VFS] alive".
+    if agent_kind != AgentKind::Registry && agent_kind != AgentKind::VfsServer {
         let heap_size = if agent_kind == AgentKind::Llm {
             libveridian::types::LLM_HEAP_SIZE
         } else {

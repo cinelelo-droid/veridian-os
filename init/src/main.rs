@@ -2611,6 +2611,11 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                     && vfs_data[3] == b'F';
                 if magic_ok {
                     print("[init] Found and spawning 'vfs_server.elf' (VFS server)...\n");
+                    // agent_idx 4: metadata slots 240/241/340/341 are the
+                    // next free decade (0=registry, 1=llm, 2=vision, and 3
+                    // is the virtio driver's implicit index). Its ELF frame
+                    // window comes from loader::VFS_FRAME_BASE — the
+                    // idx-derived 4500+ would exceed the 12-bit root CNode.
                     crate::loader::spawn_agent(
                         vfs_data,
                         crate::loader::AgentKind::VfsServer,
