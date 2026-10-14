@@ -26,6 +26,19 @@ VMX e SVM são **Experimental** e feature-gated. Os gates hypervisor-vmx, hyperv
 
 linux-run2.log:12415 mostra outro run que termina antes de Linux version. Os logs não são reconciliados silenciosamente.
 
+**Atualização 2026-10-14 (lane04):** reprodução corrente obtida via WSL2-KVM
+nested SVM (host AMD Ryzen 5 7500F; `kvm_amd nested=1`; QEMU
+`-accel kvm -cpu host,+svm,+npt,+nrip-save`). Com o payload embutido e a
+janela de 96 MiB (`linux-guest-96m`, pois o envelope de 256 MiB de QEMU só
+expõe ~114 MiB de frames order-10 ao PMM), o smoke reporta
+`result=InitReached`, `linux_version=true`, `init=true`, `failure=0x0` em
+38.991 VM-exits. O boot chega a `Run /init as init process` e para por
+design no marcador (stop_after_emulation); o marcador próprio do /init
+("VeridianOS Linux guest init reached") não é alcançado neste profile.
+Logs: kernel/logs/lane04/wsl2-kvm-linux-guest-run{2,3}.serial.txt.
+Estado: Linux boot = **evidência corrente SVM**; init marcador do kernel
+comprovado; marcador interno do /init ainda não exercitado.
+
 ## Intel VMX/EPT
 
 - Discovery: vmx.rs:2258 init_bsp_probe.

@@ -109,6 +109,31 @@ Before VM-entry the kernel validates:
 - `code32_start` in boot params is set to the GPA where VeridianOS loaded the
   protected payload.
 
+## WSL2 nested-virt host path (lane04)
+
+On a Windows host with WSL2 nested virtualization enabled (`/dev/kvm` present
+inside the distro, `kvm_amd nested=1`, host CPU flags `svm npt nrip_save`),
+the SVM Linux guest can run without a native Linux host:
+
+1. Build on the Windows side (payload embedding is unchanged):
+   `powershell -File tools\create-disk.ps1 -KernelFeatures "hypervisor-linux-smoke,linux-guest-embedded-payload"`
+   with `VERIDIAN_LINUX_BZIMAGE` / `VERIDIAN_LINUX_INITRAMFS` set.
+2. Run QEMU inside WSL2 via `tools/run-qemu-wsl2-kvm.sh` (Git Bash), which
+   stages `target/esp` into WSL tmpfs and launches
+   `-accel kvm -cpu host,+nx,+xsave,+svm,+npt,+nrip-save`.
+
+Lane runs cap QEMU at 256 MiB, where the boot map only leaves ~114 MiB of
+order-10-capable PMM frames; the audited 128 MiB guest window cannot be
+allocated in that envelope. The opt-in `linux-guest-96m` kernel feature
+selects a 96 MiB guest window (still above the ~66 MiB floor implied by the
+fixed initramfs GPA); the 128 MiB default is unchanged without the feature.
+
+Runtime evidence (2026-10-14, AMD Ryzen 5 7500F, WSL2-KVM, 96 MiB window):
+`result=InitReached`, `linux_version=true`, `init=true`, 38,991 VM-exits
+(648 CPUID / 38,305 IO / 35 MSR / 0 NPF / 3 HLT / 0 unknown),
+`failure=0x0` — guest printk reached `Run /init as init process`.
+Serial logs: `kernel/logs/lane04/wsl2-kvm-linux-guest-run*.serial.txt`.
+
 ## Limits For This Phase
 
 This phase is headless Linux boot only. It deliberately does not enable PCI,
