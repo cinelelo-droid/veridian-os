@@ -796,8 +796,10 @@ pub extern "C" fn _start(_arg0: u64, _arg1: u64) -> ! {
 /// thread registers `blk`, spawns the provider, then acts as the evidence
 /// client: it looks `vfs` up and reads `multisector.bin` THROUGH the
 /// separate vfs_server, verifying byte equality against its own device
-/// read. The two roles are separate threads and use separate receive
-/// endpoints (the loader provisions both).
+/// read, then writes `scratch.bin` (the writable-masked entry) through a
+/// D3_VFS_WCHUNK stream + D3_VFS_WRITE commit and reads it back through a
+/// fresh handle. The two roles are separate threads and use separate
+/// receive endpoints (the loader provisions both).
 #[cfg(feature = "storage-d1")]
 mod d3b {
     use super::*;
@@ -975,8 +977,164 @@ mod d3b {
             print("[D3] client read via server: PASS bytes=768\n");
         } else {
             print("[D3] client read via server: FAIL bytes-or-mismatch\n");
+            park();
         }
+
+        // The close reply (one 0 word) still sits in the client endpoint's
+        // queue — consume it before any further request stream.
+        if recv_words(CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT, &mut rx, OP_TIMEOUT_US) != 0 {
+            print("[D3] FAIL reason=vfs-close-ack\n");
+            park();
+        }
+
+        // ── Write through the server (the writable-masked scratch.bin
+        // entry): WCHUNK stream + D3_VFS_WRITE commit + read-back.
+        write_via_server(vfs_ep);
         park();
+    }
+
+    /// Client-side OPEN through the server: name + raw OpenFlags word
+    /// (message word5, the wire extension). Returns the reply word — the
+    /// handle, `D3_OP_ERR`, or `u64::MAX` on timeout.
+    fn vfs_open(vfs_ep: u64, name: &str, flags_raw: u64, rx: &mut [u64; 16]) -> u64 {
+        let mut msg = MessageRegisters::new();
+        msg.words[0] = d3::D3_VFS_OPEN;
+        let name_words = ServiceName::from_str(name).into_words();
+        msg.words[1..5].copy_from_slice(&name_words);
+        msg.words[5] = flags_raw;
+        msg.info.length = 6;
+        ipc_send(vfs_ep, &msg);
+        recv_words(CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT, rx, OP_TIMEOUT_US)
+    }
+
+    /// Client-side READ through the server: collects the chunk stream into
+    /// `buf` until DONE (the requester's chunk reassembly — same bound and
+    /// terminator discipline as the D3a read above).
+    fn vfs_read(vfs_ep: u64, handle: u64, buf: &mut [u8], rx: &mut [u64; 16]) -> Result<usize, ()> {
+        let mut msg = MessageRegisters::new();
+        msg.words[0] = d3::D3_VFS_READ;
+        msg.words[1] = handle;
+        msg.words[2] = buf.len() as u64;
+        msg.info.length = 3;
+        ipc_send(vfs_ep, &msg);
+        let mut received = 0usize;
+        loop {
+            let w0 = recv_words(CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT, rx, OP_TIMEOUT_US);
+            if w0 == d3::D3_OP_DONE {
+                return Ok(received);
+            }
+            if w0 != d3::D3_OP_CHUNK || w0 == u64::MAX {
+                return Err(());
+            }
+            let off = rx[5] as usize;
+            if off + d3::D3_CHUNK_BYTES > buf.len() {
+                return Err(());
+            }
+            for i in 0..d3::D3_CHUNK_DATA_WORDS {
+                let word = rx[6 + i];
+                buf[off + i * 8..off + i * 8 + 8].copy_from_slice(&word.to_le_bytes());
+            }
+            received += d3::D3_CHUNK_BYTES;
+        }
+    }
+
+    /// Client-side CLOSE through the server: returns the reply word
+    /// (`0` on success).
+    fn vfs_close(vfs_ep: u64, handle: u64, rx: &mut [u64; 16]) -> u64 {
+        let mut msg = MessageRegisters::new();
+        msg.words[0] = d3::D3_VFS_CLOSE;
+        msg.words[1] = handle;
+        msg.info.length = 2;
+        ipc_send(vfs_ep, &msg);
+        recv_words(CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT, rx, OP_TIMEOUT_US)
+    }
+
+    /// Stream `data` as D3_VFS_WCHUNK messages (op + byte_off + 6 data
+    /// words) — the requester-side mirror of the provider's STORE_CHUNK
+    /// stream; the D3_VFS_WRITE commit lands separately.
+    fn send_wchunks(ep: u64, data: &[u8]) -> bool {
+        let mut off = 0usize;
+        while off < data.len() {
+            let mut msg = [0u64; 8];
+            msg[0] = d3::D3_VFS_WCHUNK;
+            msg[1] = off as u64;
+            for i in 0..d3::D3_CHUNK_DATA_WORDS {
+                let base = off + i * 8;
+                if base + 8 <= data.len() {
+                    let mut word_bytes = [0u8; 8];
+                    word_bytes.copy_from_slice(&data[base..base + 8]);
+                    msg[2 + i] = u64::from_le_bytes(word_bytes);
+                }
+            }
+            if send_words(ep, &msg) != 0 {
+                return false;
+            }
+            off += d3::D3_CHUNK_BYTES;
+        }
+        true
+    }
+
+    /// Write-through-server evidence: opens the writable-masked
+    /// `scratch.bin` (the ADR-0008 entry), streams a pattern through
+    /// WCHUNK + the D3_VFS_WRITE commit, then reads it back through a
+    /// fresh READ handle so the byte check crosses the open path again.
+    /// The pattern differs from the D2 in-process one — a stale-content
+    /// readback cannot masquerade as a landed write.
+    fn write_via_server(vfs_ep: u64) {
+        const D3B_PATTERN: &[u8; 48] = b"VERIDIAN-D3B-SERVER-WRITE-0 fedcba98765432101234";
+        let mut rx = [0u64; 16];
+        let whandle = vfs_open(
+            vfs_ep,
+            "scratch.bin",
+            u64::from(veridian_vfs_proto::OpenFlags::WRITE.raw()),
+            &mut rx,
+        );
+        if whandle == d3::D3_OP_ERR || whandle == u64::MAX {
+            print("[D3] FAIL reason=vfs-open-write\n");
+            park();
+        }
+        if !send_wchunks(vfs_ep, D3B_PATTERN) {
+            print("[D3] FAIL reason=vfs-write-chunk\n");
+            park();
+        }
+        let mut commit = MessageRegisters::new();
+        commit.words[0] = d3::D3_VFS_WRITE;
+        commit.words[1] = whandle;
+        commit.words[2] = D3B_PATTERN.len() as u64;
+        commit.info.length = 3;
+        ipc_send(vfs_ep, &commit);
+        if recv_words(CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT, &mut rx, OP_TIMEOUT_US)
+            != d3::D3_OP_DONE
+        {
+            print("[D3] FAIL reason=vfs-write-commit\n");
+            park();
+        }
+        if vfs_close(vfs_ep, whandle, &mut rx) != 0 {
+            print("[D3] FAIL reason=vfs-close-write\n");
+            park();
+        }
+
+        let rhandle = vfs_open(
+            vfs_ep,
+            "scratch.bin",
+            u64::from(veridian_vfs_proto::OpenFlags::READ.raw()),
+            &mut rx,
+        );
+        if rhandle == d3::D3_OP_ERR || rhandle == u64::MAX {
+            print("[D3] FAIL reason=vfs-open-readback\n");
+            park();
+        }
+        let mut echo = [0u8; 48];
+        if vfs_read(vfs_ep, rhandle, &mut echo, &mut rx).is_err() {
+            print("[D3] FAIL reason=vfs-readback\n");
+            park();
+        }
+        let _ = vfs_close(vfs_ep, rhandle, &mut rx);
+        if echo == *D3B_PATTERN {
+            print("[D3] client write via server: PASS bytes=48\n");
+        } else {
+            print("[D3] client write via server: FAIL bytes-or-mismatch\n");
+        }
     }
 
     /// The `blk` provider server thread: a pure RECV+SEND loop (no
