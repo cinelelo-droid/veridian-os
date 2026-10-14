@@ -161,8 +161,15 @@ const LINUX_FAIL_EXIT_LIMIT: u64 = 0x104;
 const LINUX_FIRST_UNSUPPORTED_NONE: u64 = 0;
 const LINUX_VERSION_MARKER: &[u8] = b"Linux version";
 const LINUX_INIT_MARKER: &[u8] = b"Run /init as init process";
+const LINUX_USERSPACE_MARKER: &[u8] = b"VeridianOS Linux guest init reached";
 const LINUX_PANIC_MARKER: &[u8] = b"Kernel panic";
 const LINUX_OOPS_MARKER: &[u8] = b"Oops";
+// Bounded post-/init grace: after the kernel-side "Run /init" printk, payload
+// PID 1 still needs a bounded window of VM-exits to emit its userspace banner
+// (docs/phase-11_5-linux-guest-payload.md). The shorter post-userspace grace
+// drains the trailing banner bytes before the VM stops.
+const LINUX_POST_INIT_GRACE_EXITS: u64 = 16_000;
+const LINUX_POST_USERSPACE_GRACE_EXITS: u64 = 512;
 const UART_COM1_BASE: u16 = 0x03f8;
 const UART_COM1_LAST: u16 = UART_COM1_BASE + 7;
 const UART_RBR_THR_DLL: u16 = 0;
@@ -1709,6 +1716,7 @@ fn svm_linux_payload_missing_report() -> crate::arch::x86_64::vmx::LinuxGuestSmo
         uart_output_seen: false,
         linux_version_seen: false,
         init_reached: false,
+        userspace_seen: false,
         guest_panic_seen: false,
         hlt_seen: false,
         exit_count: 0,
@@ -1735,6 +1743,7 @@ struct SvmLinuxUartEvent {
     line_flushed: bool,
     linux_version_seen: bool,
     init_reached: bool,
+    userspace_seen: bool,
     panic_seen: bool,
 }
 
@@ -1907,6 +1916,7 @@ impl SvmLinuxUart {
             line_flushed: true,
             linux_version_seen: self.line_contains(LINUX_VERSION_MARKER),
             init_reached: self.line_contains(LINUX_INIT_MARKER),
+            userspace_seen: self.line_contains(LINUX_USERSPACE_MARKER),
             panic_seen: self.line_contains(LINUX_PANIC_MARKER)
                 || self.line_contains(LINUX_OOPS_MARKER),
         };
@@ -1945,6 +1955,7 @@ impl SvmLinuxUartEvent {
         self.line_flushed |= other.line_flushed;
         self.linux_version_seen |= other.linux_version_seen;
         self.init_reached |= other.init_reached;
+        self.userspace_seen |= other.userspace_seen;
         self.panic_seen |= other.panic_seen;
     }
 }
@@ -2555,6 +2566,8 @@ struct SvmLinuxRunState {
     linux_version_seen: bool,
     init_reached: bool,
     init_exit_count: u64,
+    userspace_seen: bool,
+    userspace_exit_count: u64,
     guest_panic_seen: bool,
     hlt_seen: bool,
     exit_count: u64,
@@ -2584,6 +2597,8 @@ impl SvmLinuxRunState {
             linux_version_seen: false,
             init_reached: false,
             init_exit_count: 0,
+            userspace_seen: false,
+            userspace_exit_count: 0,
             guest_panic_seen: false,
             hlt_seen: false,
             exit_count: 0,
@@ -2631,6 +2646,10 @@ impl SvmLinuxRunState {
             self.init_reached = true;
             self.init_exit_count = self.exit_count;
         }
+        if event.userspace_seen && !self.userspace_seen {
+            self.userspace_seen = true;
+            self.userspace_exit_count = self.exit_count;
+        }
         self.guest_panic_seen |= event.panic_seen;
         if !had_output && has_output {
             self.uart_output_seen = true;
@@ -2670,6 +2689,7 @@ impl SvmLinuxRunState {
             uart_output_seen: self.uart_output_seen,
             linux_version_seen: self.linux_version_seen,
             init_reached: self.init_reached,
+            userspace_seen: self.userspace_seen,
             guest_panic_seen: self.guest_panic_seen,
             hlt_seen: self.hlt_seen,
             exit_count: self.exit_count,
@@ -2697,6 +2717,9 @@ impl SvmLinuxRunState {
         }
         if self.vm_entry_failed {
             return LinuxGuestResult::VmEntryFailure;
+        }
+        if self.userspace_seen {
+            return LinuxGuestResult::UserspaceReached;
         }
         if self.init_reached {
             return LinuxGuestResult::InitReached;
@@ -2819,7 +2842,15 @@ fn run_svm_linux_guest(
             snapshot.log();
         }
 
-        if state.init_reached && state.exit_count > state.init_exit_count + 1000 {
+        if state.userspace_seen
+            && state.exit_count
+                > state.userspace_exit_count + LINUX_POST_USERSPACE_GRACE_EXITS
+        {
+            break;
+        }
+        if state.init_reached
+            && state.exit_count > state.init_exit_count + LINUX_POST_INIT_GRACE_EXITS
+        {
             break;
         }
 
@@ -2996,7 +3027,6 @@ fn handle_svm_linux_ioio_exit(
         );
     }
 
-    let mut stop_after_emulation = false;
     match io.port {
         UART_COM1_BASE..=UART_COM1_LAST if io.size == 1 => {
             let offset = io.port - UART_COM1_BASE;
@@ -3013,7 +3043,11 @@ fn handle_svm_linux_ioio_exit(
                 }
                 if event.init_reached {
                     crate::serial_println!("[SVM][LINUX] /init marker reached via UART");
-                    stop_after_emulation = true;
+                }
+                if event.userspace_seen {
+                    crate::serial_println!(
+                        "[SVM][LINUX] userspace marker reached via UART"
+                    );
                 }
                 if event.panic_seen {
                     crate::serial_println!(
@@ -3073,7 +3107,7 @@ fn handle_svm_linux_ioio_exit(
     }
 
     advance_svm_linux_guest_rip(vmcb, snapshot, "ioio")?;
-    Ok(!stop_after_emulation)
+    Ok(true)
 }
 
 #[cfg(feature = "hypervisor-linux-smoke")]

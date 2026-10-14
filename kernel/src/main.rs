@@ -886,7 +886,7 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
         match arch::x86_64::hypervisor::launch_linux_guest_smoke() {
             Ok(report) => {
                 kprintln!(
-                    "[HYP-LINUX] smoke complete: result={:?} payload={} attempted={} entry_failed={} uart={} linux_version={} init={} panic={} exits={} cpuid={} io={} msr={} ept={} hlt={} unknown={} uart_bytes={} uart_lines={} failure={:#x} first_port={:#x} first_msr={:#x} first_exit={:#x}",
+                    "[HYP-LINUX] smoke complete: result={:?} payload={} attempted={} entry_failed={} uart={} linux_version={} init={} userspace={} panic={} exits={} cpuid={} io={} msr={} ept={} hlt={} unknown={} uart_bytes={} uart_lines={} failure={:#x} first_port={:#x} first_msr={:#x} first_exit={:#x}",
                     report.result,
                     report.payload_present,
                     report.vm_entry_attempted,
@@ -894,6 +894,7 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
                     report.uart_output_seen,
                     report.linux_version_seen,
                     report.init_reached,
+                    report.userspace_seen,
                     report.guest_panic_seen,
                     report.exit_count,
                     report.cpuid_exits,
