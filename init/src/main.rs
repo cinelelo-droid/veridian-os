@@ -4657,8 +4657,10 @@ fn console_serial_prompt_complete(buffer: *const u8, length: usize) -> bool {
     }
     let prompt = &raw const *b"veridian> " as *const u8;
     for i in 0..10 {
-        if unsafe { asm_read_u8(buffer.add(length - 10 + i)) }
-            != unsafe { asm_read_u8(prompt.add(i)) }
+        // Avoid ptr::add's debug UB-check helper: this isolated payload
+        // only maps its own text, not the parent's core helper routines.
+        if unsafe { asm_read_u8((buffer as usize + length - 10 + i) as *const u8) }
+            != unsafe { asm_read_u8((prompt as usize + i) as *const u8) }
         {
             return false;
         }
@@ -4927,7 +4929,7 @@ fn console_server_main() -> ! {
             // The kernel expands LF to CRLF. Flush complete lines/prompts
             // in one syscall; cap long lines at the fixed buffer size.
             if c != b'\r' {
-                unsafe { asm_write_u8(serial_ptr.add(serial_length), c) };
+                unsafe { asm_write_u8((serial_ptr as usize + serial_length) as *mut u8, c) };
                 serial_length += 1;
                 if c == b'\n'
                     || serial_length == 256
