@@ -15,6 +15,9 @@ pub mod d3_contract;
 #[path = "../../../../vfs_server/src/chunk_receiver.rs"]
 mod vfs_chunk_receiver;
 
+#[path = "../../../src/ipc/reply_wait.rs"]
+mod ipc_reply_wait;
+
 // The real slot-layout contract (F1, PLAN-PHASE8 8.5): cap/space.rs is
 // included by path below and references veridian_shared::slot_layout.
 #[path = "../../../../shared/src/slot_layout.rs"]
