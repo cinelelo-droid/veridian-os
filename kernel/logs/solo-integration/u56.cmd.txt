@@ -3,7 +3,8 @@ RUNNER: Codex, second architect; native graphical implementation.
 BASE: U55 f8547ba210b90dfba4cde099712074afc59795e0;
   integration c1c46da607a1bdfb5a3d015860be15412c201089.
 BRANCH: feat/u56-pointer-desktop
-COMMITS: C1 implementation; C2 evidence contains the completed record. No PR/merge.
+COMMITS: C1 c8cd23f97597c93a6471d2e12773cae3d5d92472 implementation;
+  C2 evidence contains this completed record. No PR/merge.
 SCOPE: Bounded polled PS/2 mouse, provider-owned pointer overlay, dock/theme
   clicks sharing real keyboard actions, live text/theme preservation.
 GATES:
@@ -20,16 +21,24 @@ GATES:
   C1: both mandatory Cargo checks exit0; exact argv in ../u56/build-results.json.
     Console22/24 staging slots, existing2MiB aperture,17-program pack and25
     staged ELFs; no larger resource/claim/slot/deadline/retry limits.
-  N1: draft native PASS:16 commands, five actual native children and15
+  N1: clean C1 native PASS:16 commands, five actual native children and15
     unmodified VGA captures. All four dock icons, held-button motion, actual
     ls exit0, live writes under pointer, theme clicks/partial-line retention,
-    keyboard and serial pass. Clean C1 source/image/coordinate receipts are
-    re-derived and retained by C2 before publication.
-  A1: full ABI guard: not run — gated on final implementation commit.
+    keyboard and serial pass. Source/image/coordinate receipts are in
+    ../u56/tcg/final/;94 curated artifacts retained with raw/saved receipts.
+    Every recorded pointer coordinate is independently rechecked against
+    its byte-verbatim native PNG; raw UART retained exactly as base64 plus
+    separately normalized text. Bounded mid-frame snapshot retries retained.
+  A1: full ABI guard at C1 PASS:105 amendment-covered transitions, identical
+    frozen surface; no new manifest row/amendment. ../u56/abi-content.log.
+    Run again after C2/rebase before publication.
   D1: changed Rust formatting/Python AST, manifest and font regeneration PASS.
     Kernel251/176388/848/174 census and protected sources unchanged; six
     parked-copy SHA checks PASS. Fonts remain11906 bytes. Source receipts:
    120 native,35 graphics-H,17 process-H,49 launch-H.
+  D2: all source receipts match committed C1 bytes.643 selected pins re-derived
+    at clean C1 using the same SHA-verified final binary/recorded selection.
+    Documented tools/run-u53-tcg.py forwards to current U56 native observer.
 TRIALS / RESOURCE BOUNDS:
   First native trial BOUND: observer expected LF where raw UART uses CRLF;
     production pointer movement was present. Corrected observer separator.

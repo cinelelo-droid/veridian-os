@@ -1,0 +1,430 @@
+{
+  "backend": "TCG",
+  "smp": 1,
+  "assistant": false,
+  "qemu_argv": [
+    "/workspace/scratch/u41-qemu/usr/bin/qemu-system-x86_64",
+    "-accel",
+    "tcg",
+    "-cpu",
+    "max",
+    "-smp",
+    "1",
+    "-machine",
+    "q35",
+    "-m",
+    "256",
+    "-display",
+    "none",
+    "-net",
+    "none",
+    "-no-reboot",
+    "-no-shutdown",
+    "-device",
+    "intel-iommu,intremap=on,dma-translation=on",
+    "-drive",
+    "if=pflash,format=raw,readonly=on,file=/workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_CODE_4M.fd",
+    "-drive",
+    "if=pflash,format=raw,file=/workspace/scratch/u56-clicks-tcg/OVMF_VARS.fd",
+    "-drive",
+    "format=raw,file=fat:rw:/workspace/scratch/u56-clicks-tcg/esp",
+    "-drive",
+    "file=/workspace/scratch/u56-clicks-tcg/d1.img,if=none,id=testdrv,format=raw",
+    "-device",
+    "virtio-blk-pci,drive=testdrv,bus=pcie.0,addr=0x3,disable-legacy=on,iommu_platform=on",
+    "-chardev",
+    "socket,id=com1,path=/workspace/scratch/u56-clicks-tcg/com1.sock,server=on,wait=off",
+    "-serial",
+    "chardev:com1",
+    "-L",
+    "/workspace/scratch/u41-qemu/roms",
+    "-icount",
+    "shift=3,sleep=on",
+    "-qmp",
+    "unix:/workspace/scratch/u56-clicks-tcg/monitor.sock,server=on,wait=off"
+  ],
+  "head": "f8547ba210b90dfba4cde099712074afc59795e0",
+  "dirty": true,
+  "verdict": "PASS",
+  "commands": [
+    {
+      "screenshot": "desktop-start.png",
+      "sha256": "f86f404fc79a70290263d85cd1338713e435df6a58c26cad46a86deee969093f",
+      "bytes": 31633,
+      "source": "actual QEMU VGA framebuffer",
+      "visible_terminal": "\nVeridianOS terminal - type help\nveridian>\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
+      "required_visible_text": [
+        "VeridianOS terminal",
+        "veridian>"
+      ],
+      "anti_aliased_menu_glyphs_verified": true
+    },
+    {
+      "command": "echo Graphical-Keyboard",
+      "input": "native PS/2 via QMP key events",
+      "expected": "Graphical-Keyboard",
+      "exit_code": null,
+      "response": "[CONSOLE] rx drained n=1\n[CONSOLE] keyboard irq1 fired\n[CONSOLE] keyboard irq1 fired\n\n[CONSOLE] rx drained n=1\n[CONSOLE] keyboard irq1 fired\n[SHELL] cmd=echo\nGraphical-Keyboard\n",
+      "completed": true
+    },
+    {
+      "command": "echo Edited",
+      "input": "native PS/2 via QMP key events",
+      "expected": "Edited",
+      "exit_code": null,
+      "response": "[CONSOLE] rx drained n=1\n[CONSOLE] keyboard irq1 fired\n[CONSOLE] keyboard irq1 fired\n\n[CONSOLE] rx drained n=1\n[CONSOLE] keyboard irq1 fired\n[SHELL] cmd=echo\nEdited\n",
+      "completed": true
+    },
+    {
+      "shortcut": 1,
+      "command": "help",
+      "response": "[SHELL] cmd=help\ncommands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep toolseq run kill status ps domains mounts hello quit mkdir touch chmod rmdir head wc diff cmp cut tr file true false : basename dirname sed set export env unset edit test [ if for while break continue source history od hexdump xxd strings case expr let eval shift read printf tee xargs trap getopts nl tac rev fold comm join paste split fmt seq yes mktemp time uname install\n  ls / ls tmp: / ls blk: - enumerate (D3_VFS v2)\n  cat/stat <name> / tail [-n N] <name> - read path (bare=blk, tmp:=tmpfs)\n  write/append/rm tmp:<file> / echo <text> [> tmp:f|>> tmp:f] - tmpfs write path (blk:=ro)\n  cp/mv <src> tmp:<file> - copy/move (no clobber; mv deletes src)\n  grep <pat> <name> - substring match over bulk read\n  mkdir/touch/rmdir tmp:<name> - flat dir verbs (rmdir refuses non-empty)\n  chmod +x|-x tmp:<name> - tmpfs exec grant; source/. refuse a tmp: file without it\n  head [-n N] / wc [-lwc] <name> - bounded reads (+? more = unread tail)\n  sort/uniq <name> - sort lines / adjacent-dedup (POSIX uniq, not sort|uniq)\n  du [-a] <path> - byte totals via LS/STAT (depth/entries bounded)\n  find <path> <substr> - name match (+dir named, hits bounded +? more)\n  df [tmp:|blk:] - tmpfs slots/arena vs used; blk capacity n/a (ro)\n  diff <a> <b> - line diff: --- hunks, </> rows, differ|identical\n  cmp [-s] <a> <b> - byte compare: differ byte/line, EOF, or identical\n  cut -d C -f N[,M..] <name> / tr A B|tr -d S < name - fields/translate\n  file <name> - empty|ASCII text|data on <=64B sample (magic-free)\n  a ; b | a && b | a || b - chain on success/fail (<=8 cmds); # comments\n  a | b | c - pipe staged rows to a filter (grep sort uniq head tail wc tr cut od hexdump xxd strings read tee xargs sed nl tac rev fold fmt; <=8 stages)\n  true/false/: - succeed/fail/succeed (chain probes)\n  basename/dirname <path> - final/leading component (pure string)\n  sed [-n] [-e c].. <c> [tmp:f] - stream edit: [a[,a]]{p,d,s/x/y/[gp]} a=N|$|/lit/ (pipe-able)\n  nl [-b t|a] / tac / rev / fold [-w N] [name] - number/reverse-lines/reverse-bytes/wrap rows (pipe-able)\n  comm [-123] <a> <b> / join [-1 F] [-2 F] [-t C] <a> <b> - sorted-file column compare / field equijoin\n  paste [-d LIST] <a> <b> / split [-l N] <file> [prefix] - side-by-side merge / tmp: chunk fan (<=8)\n  fmt [-w N] [name] / seq [FIRST [INC]] LAST / yes [STR] - reflow/i64 sequence/capped repeat (pipe-able: fmt)\n  mktemp [TEMPLATE] / time <cmd...> / uname [-a] - unique tmp: name / tick-delta / identity row\n  run --background <name> [args...] / jobs [-c] - native background jobs (8 records)\n  wait [-t DURATION] <pid|%job> / timeout DURATION <name> [args...] - bounded pm lifecycle\n  sleep DURATION / uptime - cooperative delay / monotonic scheduler uptime (us/ms/s/m, <=60s)\n  set/export NAME=VAL, unset NAME, env - shell vars ($NAME ${N} $? $$)\n  $(cmd) - command substitution: splice cmd's output into the line (<=4KiB, one level)\n  $((expr)) / expr E / let n=e - i64 arithmetic on ONE evaluator: + - * / % ( ) cmp && || (arith:<tag> refusals)\n  tmp:* tmp:? tmp:[a-z] - glob tmpfs names after $-expansion (quote suppresses; sorted)\n  edit <tmp:path> - line editor (ed-subset: p l N a i d s/OLD/NEW w q = $)\n  test EXPR / [ EXPR ] - status-only test (-f -d -e -z -n = != -eq..-ge ! -a -o)\n  if C; then L; [else L;] fi / for N in W..; do L; done / while C; do L; done\n  case W in PAT[|PAT]..) L ;; .. esac - glob dispatch, first match wins (in-closers: ;;)\n  read [-r] [-p P] NAME.. - one console/pipe-tail line into vars: IFS split, last name takes remainder\n  break/continue - loop control inside for/while do-lists (else: not in a loop)\n  source/. <name> [args] - run a file's lines through the shell; args bind $1..$N $# $@ $* (tmp: needs chmod +x; tmp:rc also runs at startup)\n  shift [n] - rotate the live source frame's positional args (past the count refuses)\n  history [-c] [> tmp:f|>> tmp:f] - recorded rows; !n/!!/!prefix re-run (token-0)\n  eval [args...] - join args w/ spaces + re-parse the line (depth <=4; not a pipe stage)\n  trap [-p|-] [action] [SIG..] - trap table on EXIT/ERR/INT (action re-dispatches; reset = disarm)\n  getopts <spec> <name> [args] - option scan into vars: OPTIND/OPTARG, ':' silent + '?' reporting\n  od [-A x|d|o|n] [-t x1|x2|c|d1|d2] [-N n] [-j n] / hexdump|xxd [-C] / strings [-n N] [-t x|d|o|n] <name> - byte views\n  ask <text> - ASSIST generate (stories260k model)\n  run <name> [args] - pm door: spawn name.elf, wait for its exit code\n  kill <pid> - pm door: terminate a spawned program\n  status <pid> - pm door: one proc row (sweep-fresh)\n  ps/domains - pm door LIST + band budget; probe fallback\n  quit - release the console epoch and park (not a shutdown)\n",
+      "expected": "commands:",
+      "input": "native PS/2 function key"
+    },
+    {
+      "screenshot": "desktop-help.png",
+      "sha256": "16ded9bc4f2bb1ab668c7966e0af782659ff7958e01c8f6997679a29c3a50877",
+      "bytes": 93940,
+      "source": "actual QEMU VGA framebuffer",
+      "visible_terminal": "  edit <tmp:path> - line editor (ed-subset: p l N a i d s/OLD/NEW w q = $)\n  test EXPR / [ EXPR ] - status-only test (-f -d -e -z -n = != -eq..-ge ! -a -o)\n  if C; then L; [else L;] fi / for N in W..; do L; done / while C; do L; done\n  case W in PAT[|PAT]..) L ;; .. esac - glob dispatch, first match wins (in-closers: ;;)\n  read [-r] [-p P] NAME.. - one console/pipe-tail line into vars: IFS split, last name takes\n remainder\n  break/continue - loop control inside for/while do-lists (else: not in a loop)\n  source/. <name> [args] - run a file's lines through the shell; args bind $1..$N $# $@ $* (\ntmp: needs chmod +x; tmp:rc also runs at startup)\n  shift [n] - rotate the live source frame's positional args (past the count refuses)\n  history [-c] [> tmp:f|>> tmp:f] - recorded rows; !n/!!/!prefix re-run (token-0)\n  eval [args...] - join args w/ spaces + re-parse the line (depth <=4; not a pipe stage)\n  trap [-p|-] [action] [SIG..] - trap table on EXIT/ERR/INT (action re-dispatches; reset = d\nisarm)\n  getopts <spec> <name> [args] - option scan into vars: OPTIND/OPTARG, ':' silent + '?' repo\nrting\n  od [-A x|d|o|n] [-t x1|x2|c|d1|d2] [-N n] [-j n] / hexdump|xxd [-C] / strings [-n N] [-t x\n|d|o|n] <name> - byte views\n  ask <text> - ASSIST generate (stories260k model)\n  run <name> [args] - pm door: spawn name.elf, wait for its exit code\n  kill <pid> - pm door: terminate a spawned program\n  status <pid> - pm door: one proc row (sweep-fresh)\n  ps/domains - pm door LIST + band budget; probe fallback\n  quit - release the console epoch and park (not a shutdown)\nveridian>",
+      "required_visible_text": [],
+      "anti_aliased_menu_glyphs_verified": true
+    },
+    {
+      "control": "Ctrl+L",
+      "input": "native PS/2 control key",
+      "terminal_clear_and_prompt_redraw": true
+    },
+    {
+      "shortcut": 2,
+      "command": "run",
+      "response": "[SHELL] cmd=run\n[registry] Received IPC! op=OP_LOOKUP\n[SPAWN] run ls -> band 0\n[loader] Spawning driver domain 'spawned-program.elf'...\n[loader] driver domain spawned successfully!\n[registry] Received IPC! op=OP_LOOKUP\nspawned ls pid=8 state=live\n[registry] Received IPC! op=OP_LOOKUP\nfile bytes=57 exec=no about.txt\n[registry] Received IPC! op=OP_LOOKUP\nfile bytes=2051 exec=no binary.bin\n[registry] Received IPC! op=OP_LOOKUP\nfile bytes=49 exec=no hello.txt\n[registry] Received IPC! op=OP_LOOKUP\nfile bytes=768 exec=no multisector.bin\n[registry] Received IPC! op=OP_LOOKUP\nfile bytes=18736 exec=no runtime.elf\n[registry] Received IPC! op=OP_LOOKUP\nfile bytes=513 exec=no scratch.bin\n[registry] Received IPC! op=OP_NOTIFY_EXIT\n[SPAWN] reaped band 0\nwait pid=8 exited code=0\n",
+      "expected": "hello.txt",
+      "input": "native PS/2 function key"
+    },
+    {
+      "screenshot": "desktop-files.png",
+      "sha256": "adf2dafa54c54f1ae78758e5c8162cafe11dc4d3efc923452b0762018044aa74",
+      "bytes": 49285,
+      "source": "actual QEMU VGA framebuffer",
+      "visible_terminal": "veridian> run ls -l blk:\nspawned ls pid=8 state=live\nfile bytes=57 exec=no about.txt\nfile bytes=2051 exec=no binary.bin\nfile bytes=49 exec=no hello.txt\nfile bytes=768 exec=no multisector.bin\nfile bytes=18736 exec=no runtime.elf\nfile bytes=513 exec=no scratch.bin\nwait pid=8 exited code=0\nveridian>\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
+      "required_visible_text": [
+        "hello.txt",
+        "exited code=0"
+      ],
+      "anti_aliased_menu_glyphs_verified": true
+    },
+    {
+      "command": "run stat blk:hello.txt",
+      "input": "native PS/2 via QMP key events",
+      "expected": "file bytes=49 exec=no name=blk:hello.txt",
+      "exit_code": 0,
+      "response": "[CONSOLE] rx drained n=1\n[CONSOLE] keyboard irq1 fired\n[CONSOLE] keyboard irq1 fired\n\n[CONSOLE] rx drained n=1\n[CONSOLE] keyboard irq1 fired\n[SHELL] cmd=run\n[registry] Received IPC! op=OP_LOOKUP\n[SPAWN] run stat -> band 0\n[loader] Spawning driver domain 'spawned-program.elf'...\n[loader] driver domain spawned successfully!\nspawned [registry] Received IPC! op=OP_LOOKUP\nstat pid=9 state=live\n[registry] Received IPC! op=OP_LOOKUP\nfile bytes=49 exec=no name=blk:hello.txt\n[registry] Received IPC! op=OP_NOTIFY_EXIT\n[SPAWN] reaped band 0\nwait pid=9 exited code=0\n",
+      "completed": true
+    },
+    {
+      "command": "run cat blk:hello.txt",
+      "input": "native PS/2 via QMP key events",
+      "expected": "VERIDIAN-D1-FILE-CONTENT-0 hello from virtio-blk",
+      "exit_code": 0,
+      "response": "[CONSOLE] rx drained n=1\n[CONSOLE] keyboard irq1 fired\n[CONSOLE] keyboard irq1 fired\n\n[CONSOLE] rx drained n=1\n[CONSOLE] keyboard irq1 fired\n[SHELL] cmd=run\n[registry] Received IPC! op=OP_LOOKUP\n[SPAWN] run cat -> band 0\n[loader] Spawning driver domain 'spawned-program.elf'...\n[loader] driver domain spawned successfully!\nspawned [registry] Received IPC! op=OP_LOOKUP\ncat pid=10 state=live\n[registry] Received IPC! op=OP_LOOKUP\nVERIDIAN-D1-FILE-CONTENT-0 hello from virtio-blk\n[registry] Received IPC! op=OP_NOTIFY_EXIT\n[SPAWN] reaped band 0\nwait pid=10 exited code=0\n",
+      "completed": true
+    },
+    {
+      "command": "run bye 7",
+      "input": "native PS/2 via QMP key events",
+      "expected": "wait pid=\\d+ exited code=7\\b",
+      "exit_code": 7,
+      "response": "[CONSOLE] rx drained n=1\n[CONSOLE] keyboard irq1 fired\n[CONSOLE] keyboard irq1 fired\n\n[CONSOLE] rx drained n=1\n[CONSOLE] keyboard irq1 fired\n[SHELL] cmd=run\n[registry] Received IPC! op=OP_LOOKUP\n[SPAWN] run bye -> band 0\n[loader] Spawning driver domain 'spawned-program.elf'...\n[loader] driver domain spawned successfully!\n[BYE] alive\nspawned [registry] Received IPC! op=OP_LOOKUP\n[BYE] registry blk=0000000000000010\n[BYE] envc=0\n[BYE] exit code=7\nbye pid=11 state=live\n[registry] Received IPC! op=OP_NOTIFY_EXIT\n[SPAWN] reaped band 0\nwait pid=11 exited code=7\n",
+      "completed": true
+    },
+    {
+      "shortcut": 3,
+      "command": "ps",
+      "response": "[SHELL] cmd=ps\n[registry] Received IPC! op=OP_LOOKUP\nprocesses (pm door LIST):\n  pid 1 live registry\n  pid 2 live virtio_blk_driver\n  pid 3 live vfs_server\n  pid 4 live console\n  pid 5 live tmpfs\n  pid 6 live shell\n  pid 7 live bootcheck\n  pid 8 exit ls\n  pid 9 exit stat\n  pid 10 exit cat\n  pid 11 exit bye code=7\n",
+      "expected": "processes \\(pm door LIST\\)",
+      "input": "native PS/2 function key"
+    },
+    {
+      "screenshot": "desktop-processes.png",
+      "sha256": "804473bff49389a7fefac4e0a1b1c1e2b325eb9db90f23f5dcde9afccf247bb4",
+      "bytes": 69667,
+      "source": "actual QEMU VGA framebuffer",
+      "visible_terminal": "veridian> run stat blk:hello.txt\nspawned stat pid=9 state=live\nfile bytes=49 exec=no name=blk:hello.txt\nwait pid=9 exited code=0\nveridian> run cat blk:hello.txt\nspawned cat pid=10 state=live\nVERIDIAN-D1-FILE-CONTENT-0 hello from virtio-blk\nwait pid=10 exited code=0\nveridian> run bye 7\nspawned bye pid=11 state=live\nwait pid=11 exited code=7\nveridian> ps --brief\nprocesses (pm door LIST):\n  pid 1 live registry\n  pid 2 live virtio_blk_driver\n  pid 3 live vfs_server\n  pid 4 live console\n  pid 5 live tmpfs\n  pid 6 live shell\n  pid 7 live bootcheck\n  pid 8 exit ls\n  pid 9 exit stat\n  pid 10 exit cat\n  pid 11 exit bye code=7\nveridian>",
+      "required_visible_text": [
+        "processes (pm door LIST):",
+        "live shell",
+        "code=7"
+      ],
+      "anti_aliased_menu_glyphs_verified": true
+    },
+    {
+      "command": "echo u53-serial-retained",
+      "expected": "u53-serial-retained",
+      "exit_code": null,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000064\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=echo\nu53-serial-retained\n"
+    },
+    {
+      "screenshot": "desktop-final.png",
+      "sha256": "5bf42117b7dd6569b6af2cc225b51f6ea6d9ab9a0c2723160f725a1910e9439d",
+      "bytes": 68828,
+      "source": "actual QEMU VGA framebuffer",
+      "visible_terminal": "file bytes=49 exec=no name=blk:hello.txt\nwait pid=9 exited code=0\nveridian> run cat blk:hello.txt\nspawned cat pid=10 state=live\nVERIDIAN-D1-FILE-CONTENT-0 hello from virtio-blk\nwait pid=10 exited code=0\nveridian> run bye 7\nspawned bye pid=11 state=live\nwait pid=11 exited code=7\nveridian> ps --brief\nprocesses (pm door LIST):\n  pid 1 live registry\n  pid 2 live virtio_blk_driver\n  pid 3 live vfs_server\n  pid 4 live console\n  pid 5 live tmpfs\n  pid 6 live shell\n  pid 7 live bootcheck\n  pid 8 exit ls\n  pid 9 exit stat\n  pid 10 exit cat\n  pid 11 exit bye code=7\nveridian> echo u53-serial-retained\nu53-serial-retained\nveridian>",
+      "required_visible_text": [
+        "u53-serial-retained",
+        "veridian>"
+      ],
+      "anti_aliased_menu_glyphs_verified": true
+    },
+    {
+      "shortcut": 4,
+      "input": "native PS/2 function key",
+      "terminal_return": true,
+      "cleared_and_prompt_redrawn": true,
+      "response": "[CONSOLE] keyboard irq1 fired\r\n\u0015\f[CONSOLE] keyboard shortcut=4\r\n[CONSOLE] rx drained n=2\r\n[CONSOLE] keyboard irq1 fired\r\n\u001b[2J\u001b[H"
+    },
+    {
+      "command": "echo Welcome to VeridianOS",
+      "expected": "Welcome to VeridianOS",
+      "exit_code": null,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000053\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=echo\nWelcome to VeridianOS\n"
+    },
+    {
+      "screenshot": "desktop-refined.png",
+      "sha256": "6d3c606b97f8b2eafe85b9c36da20dc6f936bbf22de0ae8becc19cd7ed2f9931",
+      "bytes": 33894,
+      "source": "actual QEMU VGA framebuffer",
+      "visible_terminal": "veridian> echo Welcome to VeridianOS\nWelcome to VeridianOS\nveridian>\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
+      "required_visible_text": [
+        "Welcome to VeridianOS",
+        "veridian>"
+      ],
+      "anti_aliased_menu_glyphs_verified": true
+    },
+    {
+      "screenshot": "desktop-dark-partial.png",
+      "sha256": "98a8bc372e5d67ed37c8e1a56559216128eeb162b07789996c891d4993d4af24",
+      "bytes": 33334,
+      "source": "actual QEMU VGA framebuffer",
+      "visible_terminal": "veridian> echo Welcome to VeridianOS\nWelcome to VeridianOS\nveridian> echo Theme-\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
+      "required_visible_text": [
+        "echo Theme-",
+        "Welcome to VeridianOS"
+      ],
+      "anti_aliased_menu_glyphs_verified": true
+    },
+    {
+      "shortcut": 5,
+      "input": "native PS/2 function key",
+      "theme": "Escuro",
+      "partial_input_retained": true,
+      "no_console_input_packet": true,
+      "response": "[CONSOLE] keyboard irq1 fired\r\n[CONSOLE] keyboard shortcut=5\r\n[CONSOLE] keyboard irq1 fired\r\n[CONSOLE] desktop composed strips=25\r\n"
+    },
+    {
+      "command": "echo Theme-Retained",
+      "input": "native PS/2; continued across theme change",
+      "completed": true,
+      "expected": "Theme-Retained"
+    },
+    {
+      "screenshot": "desktop-dark.png",
+      "sha256": "5c3b0f85b9e1e318984069113dcb4840a628ff7bace4eb791b0493f0acbb8335",
+      "bytes": 35817,
+      "source": "actual QEMU VGA framebuffer",
+      "visible_terminal": "veridian> echo Welcome to VeridianOS\nWelcome to VeridianOS\nveridian> echo Theme-Retained\nTheme-Retained\nveridian>\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
+      "required_visible_text": [
+        "Theme-Retained",
+        "veridian>"
+      ],
+      "anti_aliased_menu_glyphs_verified": true
+    },
+    {
+      "shortcut": 5,
+      "input": "native PS/2 function key",
+      "theme": "Claro",
+      "output_retained": true,
+      "response": "[CONSOLE] keyboard irq1 fired\r\n[CONSOLE] keyboard shortcut=5\r\n[CONSOLE] keyboard irq1 fired\r\n[CONSOLE] desktop composed strips=25\r\n"
+    },
+    {
+      "screenshot": "desktop-light-return.png",
+      "sha256": "4d268542d1c7e842eb8896260624ce61001a849d6c7fc6e989b5ead8eea26ed2",
+      "bytes": 36947,
+      "source": "actual QEMU VGA framebuffer",
+      "visible_terminal": "veridian> echo Welcome to VeridianOS\nWelcome to VeridianOS\nveridian> echo Theme-Retained\nTheme-Retained\nveridian>\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
+      "required_visible_text": [
+        "Theme-Retained",
+        "Welcome to VeridianOS"
+      ],
+      "anti_aliased_menu_glyphs_verified": true
+    },
+    {
+      "command": "help",
+      "input": "native PS/2 left click/held motion",
+      "completed": true,
+      "held_button_no_repeat": true,
+      "response": "\u0015help\r\n[CONSOLE] mouse action=1\r\n[SHELL] cmd=help\r\ncommands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep toolseq run kill status ps domains mounts hello quit mkdir touch chmod rmdir head wc diff cmp cut tr file true false : basename dirname sed set export env unset edit test [ if for while break continue source history od hexdump xxd strings case expr let eval shift read printf tee xargs trap getopts nl tac rev fold comm join paste split fmt seq yes mktemp time uname install\r\n  ls / ls tmp: / ls blk: - enumerate (D3_VFS v2)\r\n  cat/stat <name> / tail [-n N] <name> - read path (bare=blk, tmp:=tmpfs)\r\n  write/append/rm tmp:<file> / echo <text> [> tmp:f|>> tmp:f] - tmpfs write path (blk:=ro)\r\n  cp/mv <src> tmp:<file> - copy/move (no clobber; mv deletes src)\r\n  grep <pat> <name> - substring match over bulk read\r\n  mkdir/touch/rmdir tmp:<name> - flat dir verbs (rmdir refuses non-empty)\r\n  chmod +x|-x tmp:<name> - tmpfs exec grant; source/. refuse a tmp: file without it\r\n  head [-n N] / wc [-lwc] <name> - bounded reads (+? more = unread tail)\r\n  sort/uniq <name> - sort lines / adjacent-dedup (POSIX uniq, not sort|uniq)\r\n  du [-a] <path> - byte totals via LS/STAT (depth/entries bounded)\r\n  find <path> <substr> - name match (+dir named, hits bounded +? more)\r\n  df [tmp:|blk:] - tmpfs slots/arena vs used; blk capacity n/a (ro)\r\n  diff <a> <b> - line diff: --- hunks, </> rows, differ|identical\r\n  cmp [-s] <a> <b> - byte compare: differ byte/line, EOF, or identical\r\n  cut -d C -f N[,M..] <name> / tr A B|tr -d S < name - fields/translate\r\n  file <name> - empty|ASCII text|data on <=64B sample (magic-free)\r\n  a ; b | a && b | a || b - chain on success/fail (<=8 cmds); # comments\r\n  a | b | c - pipe staged rows to a filter (grep sort uniq head tail wc tr cut od hexdump xxd strings read tee xargs sed nl tac rev fold fmt; <=8 stages)\r\n  true/false/: - succeed/fail/succeed (chain probes)\r\n  basename/dirname <path> - final/leading component (pure string)\r\n  sed [-n] [-e c].. <c> [tmp:f] - stream edit: [a[,a]]{p,d,s/x/y/[gp]} a=N|$|/lit/ (pipe-able)\r\n  nl [-b t|a] / tac / rev / fold [-w N] [name] - number/reverse-lines/reverse-bytes/wrap rows (pipe-able)\r\n  comm [-123] <a> <b> / join [-1 F] [-2 F] [-t C] <a> <b> - sorted-file column compare / field equijoin\r\n  paste [-d LIST] <a> <b> / split [-l N] <file> [prefix] - side-by-side merge / tmp: chunk fan (<=8)\r\n  fmt [-w N] [name] / seq [FIRST [INC]] LAST / yes [STR] - reflow/i64 sequence/capped repeat (pipe-able: fmt)\r\n  mktemp [TEMPLATE] / time <cmd...> / uname [-a] - unique tmp: name / tick-delta / identity row\r\n  run --background <name> [args...] / jobs [-c] - native background jobs (8 records)\r\n  wait [-t DURATION] <pid|%job> / timeout DURATION <name> [args...] - bounded pm lifecycle\r\n  sleep DURATION / uptime - cooperative delay / monotonic scheduler uptime (us/ms/s/m, <=60s)\r\n  set/export NAME=VAL, unset NAME, env - shell vars ($NAME ${N} $? $$)\r\n  $(cmd) - command substitution: splice cmd's output into the line (<=4KiB, one level)\r\n  $((expr)) / expr E / let n=e - i64 arithmetic on ONE evaluator: + - * / % ( ) cmp && || (arith:<tag> refusals)\r\n  tmp:* tmp:? tmp:[a-z] - glob tmpfs names after $-expansion (quote suppresses; sorted)\r\n  edit <tmp:path> - line editor (ed-subset: p l N a i d s/OLD/NEW w q = $)\r\n  test EXPR / [ EXPR ] - status-only test (-f -d -e -z -n = != -eq..-ge ! -a -o)\r\n  if C; then L; [else L;] fi / for N in W..; do L; done / while C; do L; done\r\n  case W in PAT[|PAT]..) L ;; .. esac - glob dispatch, first match wins (in-closers: ;;)\r\n  read [-r] [-p P] NAME.. - one console/pipe-tail line into vars: IFS split, last name takes remainder\r\n  break/continue - loop control inside for/while do-lists (else: not in a loop)\r\n  source/. <name> [args] - run a file's lines through the shell; args bind $1..$N $# $@ $* (tmp: needs chmod +x; tmp:rc also runs at startup)\r\n  shift [n] - rotate the live source frame's positional args (past the count refuses)\r\n  history [-c] [> tmp:f|>> tmp:f] - recorded rows; !n/!!/!prefix re-run (token-0)\r\n  eval [args...] - join args w/ spaces + re-parse the line (depth <=4; not a pipe stage)\r\n  trap [-p|-] [action] [SIG..] - trap table on EXIT/ERR/INT (action re-dispatches; reset = disarm)\r\n  getopts <spec> <name> [args] - option scan into vars: OPTIND/OPTARG, ':' silent + '?' reporting\r\n  od [-A x|d|o|n] [-t x1|x2|c|d1|d2] [-N n] [-j n] / hexdump|xxd [-C] / strings [-n N] [-t x|d|o|n] <name> - byte views\r\n  ask <text> - ASSIST generate (stories260k model)\r\n  run <name> [args] - pm door: spawn name.elf, wait for its exit code\r\n  kill <pid> - pm door: terminate a spawned program\r\n  status <pid> - pm door: one proc row (sweep-fresh)\r\n  ps/domains - pm door LIST + band budget; probe fallback\r\n  quit - release the console epoch and park (not a shutdown)\r\n"
+    },
+    {
+      "command": "run",
+      "input": "native PS/2 left click via QMP",
+      "action": 2,
+      "expected": "hello.txt",
+      "completed": true,
+      "response": "\u0015run ls -l blk:\r\n[CONSOLE] mouse action=2\r\n[SHELL] cmd=run\r\n[registry] Received IPC! op=OP_LOOKUP\r\n[SPAWN] run ls -> band 0\r\n[loader] Spawning driver domain 'spawned-program.elf'...\r\n[loader] driver domain spawned successfully!\r\n[registry] Received IPC! op=OP_LOOKUP\r\nspawned ls pid=12 state=live\r\n[registry] Received IPC! op=OP_LOOKUP\r\nfile bytes=57 exec=no about.txt\r\n[registry] Received IPC! op=OP_LOOKUP\r\nfile bytes=2051 exec=no binary.bin\r\n[registry] Received IPC! op=OP_LOOKUP\r\nfile bytes=49 exec=no hello.txt\r\n[registry] Received IPC! op=OP_LOOKUP\r\nfile bytes=768 exec=no multisector.bin\r\n[registry] Received IPC! op=OP_LOOKUP\r\nfile bytes=18736 exec=no runtime.elf\r\n[registry] Received IPC! op=OP_LOOKUP\r\nfile bytes=513 exec=no scratch.bin\r\n[registry] Received IPC! op=OP_NOTIFY_EXIT\r\n[SPAWN] reaped band 0\r\nwait pid=12 exited code=0\r\n"
+    },
+    {
+      "overlay_snapshot_attempt": "desktop-mouse-files.attempt-1.png",
+      "sha256": "9c305eca6bf9d2b75430dd02081ebafd3f67be59be28e7d8a8a007c98a425304",
+      "source": "actual QEMU VGA framebuffer",
+      "reason": "provider between overlay erase and redraw"
+    },
+    {
+      "screenshot": "desktop-mouse-files.png",
+      "sha256": "ad291b2fb4773ba12cb1733872bbd05b8255e558588ca621785efc8580d3a6ad",
+      "bytes": 88268,
+      "source": "actual QEMU VGA framebuffer",
+      "visible_terminal": "  shift [n] - rotate the live source frame's positional args (past the count refuses)\n  history [-c] [> tmp:f|>> tmp:f] - recorded rows; !n/!!/!prefix re-run (token-0)\n  eval [args...] - join args w/ spaces + re-parse the line (depth <=4; not a pipe stage)\n  trap [-p|-] [action] [SIG..] - trap table on EXIT/ERR/INT (action re-dispatches; reset = d\nisarm)\n  getopts <spec> <name> [args] - option scan into vars: OPTIND/OPTARG, ':' silent + '?' repo\nrting\n  od [-A x|d|o|n] [-t x1|x2|c|d1|d2] [-N n] [-j n] / hexdump|xxd [-C] / strings [-n N] [-t x\n|d|o|n] <name> - byte views\n  ask <text> - ASSIST generate (stories260k model)\n  run <name> [args] - pm door: spawn name.elf, wait for its exit code\n  kill <pid> - pm door: terminate a spawned program\n  status <pid> - pm door: one proc row (sweep-fresh)\n  ps/domains - pm door LIST + band budget; probe fallback\n  quit - release the console epoch and park (not a shutdown)\nveridian> run ls -l blk:\nspawned ls pid=12 state=live\nfile bytes=57 exec=no about.txt\nfile bytes=2051 exec=no binary.bin\nfile bytes=49 exec=no hello.txt\nfile bytes=768 exec=no multisector.bin\nfile bytes=18736 exec=no runtime.elf\nfile bytes=513 exec=no scratch.bin\nwait pid=12 exited code=0\nveridian>",
+      "required_visible_text": [
+        "hello.txt",
+        "exited code=0"
+      ],
+      "anti_aliased_menu_glyphs_verified": true,
+      "pointer_position": [
+        475,
+        14
+      ],
+      "actual_pointer_pixels_verified": true,
+      "snapshot_attempts": 2
+    },
+    {
+      "command": "ps",
+      "input": "native PS/2 left click via QMP",
+      "action": 3,
+      "expected": "processes (pm door LIST)",
+      "completed": true,
+      "response": "\u0015ps --brief\r\n[CONSOLE] mouse action=3\r\n[SHELL] cmd=ps\r\n[registry] Received IPC! op=OP_LOOKUP\r\nprocesses (pm door LIST):\r\n  pid 1 live registry\r\n  pid 2 live virtio_blk_driver\r\n  pid 3 live vfs_server\r\n  pid 4 live console\r\n  pid 5 live tmpfs\r\n  pid 6 live shell\r\n  pid 7 live bootcheck\r\n  pid 8 exit ls\r\n  pid 9 exit stat\r\n  pid 10 exit cat\r\n  pid 11 exit bye code=7\r\n  pid 12 exit ls\r\n"
+    },
+    {
+      "overlay_snapshot_attempt": "desktop-mouse-processes.attempt-1.png",
+      "sha256": "d2b9cb708a4c46902b6bb0ad1600cae7787bdfcb39aad5a4b3e1459cc22e3c44",
+      "source": "actual QEMU VGA framebuffer",
+      "reason": "provider between overlay erase and redraw"
+    },
+    {
+      "screenshot": "desktop-mouse-processes.png",
+      "sha256": "0c5a3d3920e7d8a4e93ca9805cab0ac60db39051686c5e49cb1364351d6488fc",
+      "bytes": 70520,
+      "source": "actual QEMU VGA framebuffer",
+      "visible_terminal": "  quit - release the console epoch and park (not a shutdown)\nveridian> run ls -l blk:\nspawned ls pid=12 state=live\nfile bytes=57 exec=no about.txt\nfile bytes=2051 exec=no binary.bin\nfile bytes=49 exec=no hello.txt\nfile bytes=768 exec=no multisector.bin\nfile bytes=18736 exec=no runtime.elf\nfile bytes=513 exec=no scratch.bin\nwait pid=12 exited code=0\nveridian> ps --brief\nprocesses (pm door LIST):\n  pid 1 live registry\n  pid 2 live virtio_blk_driver\n  pid 3 live vfs_server\n  pid 4 live console\n  pid 5 live tmpfs\n  pid 6 live shell\n  pid 7 live bootcheck\n  pid 8 exit ls\n  pid 9 exit stat\n  pid 10 exit cat\n  pid 11 exit bye code=7\n  pid 12 exit ls\nveridian>",
+      "required_visible_text": [
+        "processes (pm door LIST):",
+        "live shell"
+      ],
+      "anti_aliased_menu_glyphs_verified": true,
+      "pointer_position": [
+        475,
+        14
+      ],
+      "actual_pointer_pixels_verified": true,
+      "snapshot_attempts": 2
+    },
+    {
+      "click": 4,
+      "input": "native PS/2 left click via QMP"
+    },
+    {
+      "command": "echo Pointer-Live",
+      "expected": "Pointer-Live",
+      "exit_code": null,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000065\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=echo\nPointer-Live\n"
+    },
+    {
+      "screenshot": "desktop-pointer-over-live-output.png",
+      "sha256": "720f9ed1a931ed760b4c45152580242eb8014e98961fccb766b3c0c78f2bccd4",
+      "bytes": 32071,
+      "source": "actual QEMU VGA framebuffer",
+      "visible_terminal": "veridian> ??ho Pointer-Live\nPointer-Li??\nveridian>\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
+      "required_visible_text": [],
+      "anti_aliased_menu_glyphs_verified": true,
+      "pointer_position": [
+        475,
+        14
+      ],
+      "actual_pointer_pixels_verified": true,
+      "snapshot_attempts": 1
+    },
+    {
+      "screenshot": "desktop-mouse-live-output.png",
+      "sha256": "6f0f930339350513b6ae66e820ee8834ed72d12dff2a2e7ce414ce1e7977c17c",
+      "bytes": 32129,
+      "source": "actual QEMU VGA framebuffer",
+      "visible_terminal": "veridian> echo Pointer-Live\nPointer-Live\nveridian>\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
+      "required_visible_text": [
+        "echo Pointer-Live",
+        "Pointer-Live"
+      ],
+      "anti_aliased_menu_glyphs_verified": true,
+      "pointer_position": [
+        475,
+        14
+      ],
+      "actual_pointer_pixels_verified": true,
+      "snapshot_attempts": 1
+    },
+    {
+      "click": 5,
+      "input": "native PS/2 left click via QMP"
+    },
+    {
+      "screenshot": "desktop-mouse-dark-partial.png",
+      "sha256": "5849f7295ae69bbcc3d217ee1e962c009457fdc057aa6f1d1893f7f98047c4f0",
+      "bytes": 31769,
+      "source": "actual QEMU VGA framebuffer",
+      "visible_terminal": "veridian> echo Pointer-Live\nPointer-Live\nveridian> echo Mouse-\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
+      "required_visible_text": [
+        "echo Mouse-",
+        "Pointer-Live"
+      ],
+      "anti_aliased_menu_glyphs_verified": true,
+      "pointer_position": [
+        475,
+        14
+      ],
+      "actual_pointer_pixels_verified": true,
+      "snapshot_attempts": 1
+    },
+    {
+      "command": "echo Mouse-Retained",
+      "completed": true,
+      "input": "native keyboard line retained across a mouse theme click"
+    },
+    {
+      "click": 5,
+      "input": "native PS/2 left click via QMP"
+    },
+    {
+      "screenshot": "desktop-mouse-light-return.png",
+      "sha256": "d39bfb4af611f3d7eb934cdf71f9e6a45d079deece429394225401fd49d02f07",
+      "bytes": 35352,
+      "source": "actual QEMU VGA framebuffer",
+      "visible_terminal": "veridian> echo Pointer-Live\nPointer-Live\nveridian> echo Mouse-Retained\nMouse-Retained\nveridian>\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
+      "required_visible_text": [
+        "Mouse-Retained",
+        "Pointer-Live"
+      ],
+      "anti_aliased_menu_glyphs_verified": true,
+      "pointer_position": [
+        475,
+        14
+      ],
+      "actual_pointer_pixels_verified": true,
+      "snapshot_attempts": 1
+    }
+  ],
+  "qemu_returncode": 0
+}
