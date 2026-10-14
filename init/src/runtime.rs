@@ -84,6 +84,10 @@ pub(crate) const CPTR_KB_IRQ: u64 = 91;
 pub(crate) const CPTR_KB_NOTIF: u64 = 92;
 pub(crate) const CPTR_KB_TCB: u64 = 93;
 
+// Serial input driver slots (COM1 polled bridge into the console queue)
+pub(crate) const CPTR_SERIAL_TCB: u64 = 116;
+pub(crate) const CPTR_SERIAL_IOPORT: u64 = 117;
+
 // Shared memory IPC slots
 pub(crate) const _CPTR_SHMEM_VSPACE: u64 = 68;
 pub(crate) const CPTR_SHMEM_TCB: u64 = 95;

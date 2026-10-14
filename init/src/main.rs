@@ -2173,6 +2173,23 @@ fn sender_loop(endpoint_cptr: u64) -> ! {
         }
     }
 
+    // -- Interactive services first: console server + shell --
+    // The console server and the interactive shell are persistent
+    // user-facing services, not self-tests — spawn them before the
+    // validation gauntlet so the shell stays reachable even if a later
+    // phase fails and halts init-tx (a halted sender_loop leaves other
+    // threads running). Everything below only needs bootstrap-level
+    // resources (untyped retypes, the framebuffer cap at bootstrap slot
+    // 21, CSpace ops, notifications); no IPC endpoints are involved, so
+    // this is independent of the Phase 1-5 results. The PS/2 keyboard
+    // driver still spawns later in its own phase — the COM1 serial input
+    // bridge armed here feeds the console immediately.
+    if !validate_console_and_shell() {
+        loop {
+            yield_now();
+        }
+    }
+
     // -- Phase 1: Setup (existing tests) --
     if retype_tcb(CPTR_AUX_TCB) == u64::MAX {
         print("[init-tx] tcb retype failed\n");
@@ -2408,11 +2425,9 @@ fn sender_loop(endpoint_cptr: u64) -> ! {
             yield_now();
         }
     }
-    if !validate_console_and_shell() {
-        loop {
-            yield_now();
-        }
-    }
+    // validate_console_and_shell() already ran at the top of sender_loop:
+    // the console server and shell are persistent services spawned ahead
+    // of the self-test gauntlet, not gated on it.
 
     // -- Phase 9: Steady-state continuous transmission (Echo / Ping-Pong) --
     print("[init-tx] sender online\n");
@@ -3830,6 +3845,40 @@ extern "C" fn keyboard_driver_thread_entry() -> ! {
     }
 }
 
+/// COM1 serial input driver. Feeds bytes received on the UART into the
+/// same shared queue the PS/2 keyboard driver writes, so the console
+/// server sees one unified input stream. Unlike the PS/2 path this is
+/// polled: the UART is the only input device reachable in a headless
+/// (`-serial stdio`) boot, and its RX interrupt is disabled at the
+/// source during kernel serial init, so an IRQ-driven driver would
+/// never fire.
+extern "C" fn serial_input_thread_entry() -> ! {
+    print("[SERIAL] COM1 input driver online (polled 0x3F8-0x3FF)\n");
+    loop {
+        let mut pushed = false;
+        // Drain the 16550 RX FIFO while LSR (0x3FD) reports data ready.
+        while (unsafe { inb(0x3FD) } & 0x01) != 0 {
+            let c = unsafe { inb(0x3F8) };
+            let shmem = KB_SHMEM_PTR.load(Ordering::Acquire);
+            if shmem != 0 {
+                let q = unsafe { &raw mut (*(shmem as *mut KbSharedBuffer)).queue };
+                if shmem_push(q, c as u64) {
+                    pushed = true;
+                }
+            }
+        }
+        if pushed {
+            let notif = KB_SIGNAL_NOTIF.load(Ordering::Acquire);
+            if notif != 0 {
+                unsafe {
+                    syscall(SYS_SIGNAL, notif, 0x1, 0, 0, 0);
+                }
+            }
+        }
+        yield_now();
+    }
+}
+
 const CPTR_PAGER_ENDPOINT: u64 = 170;
 const CPTR_P5_TEST_TCB: u64 = 171;
 const CPTR_P5_NOTIFICATION: u64 = 172;
@@ -4751,6 +4800,13 @@ fn console_server_main() -> ! {
 
         while let Some(c_val) = con_shmem_pop(shell_c2p) {
             let c = c_val as u8;
+            // Mirror the shell's output onto COM1 so a headless
+            // `-serial stdio` boot sees the console transcript too.
+            // '\r' is skipped: the kernel serial writer already expands
+            // '\n' to "\r\n" for terminal compatibility.
+            if c != b'\r' {
+                console_srv_print(&raw const c, 1);
+            }
             match c {
                 b'\n' => {
                     col = 0;
@@ -5818,6 +5874,36 @@ fn validate_console_and_shell() -> bool {
         con_fail!("[init] shell thread start failed\n");
     }
 
+    // 10b. Serial input driver: bridges COM1 RX bytes into the console's
+    // input queue so a `-serial stdio` session reaches the shell even
+    // when no PS/2 keyboard is usable (headless boots). Spawn failure is
+    // non-fatal — the PS/2 path still feeds the console on graphic boots.
+    let serial_driver_ok = retype_tcb(CPTR_SERIAL_TCB) != u64::MAX
+        && tcb_create(CPTR_SERIAL_TCB, 0) != u64::MAX
+        && tcb_configure(
+            CPTR_SERIAL_TCB,
+            serial_input_thread_entry as *const () as u64,
+            0, // auto-provision stack
+            0, // inherits current VSpace (kb_shmem is mapped there)
+            0, // inherits current CSpace
+        ) != u64::MAX
+        && cnode_mint(
+            CSPACE_IOPORT_SLOT,
+            CSPACE_SELF_SLOT,
+            CPTR_SERIAL_IOPORT,
+            CAP_RIGHT_READ | CAP_RIGHT_WRITE,
+            0x03FF_03F8, // COM1 register range 0x3F8..=0x3FF
+        ) != u64::MAX
+        && unsafe {
+            syscall(SYS_IOPORT_ENABLE, CPTR_SERIAL_TCB, CPTR_SERIAL_IOPORT, 0, 0, 0)
+        } != u64::MAX
+        && tcb_start(CPTR_SERIAL_TCB) != u64::MAX;
+    if serial_driver_ok {
+        print("[init] Serial input driver spawned (COM1 -> console queue)\n");
+    } else {
+        print("[init] WARNING: serial input driver spawn failed; PS/2-only input\n");
+    }
+
     for _ in 0..15 {
         yield_now();
     }
@@ -5883,23 +5969,14 @@ fn validate_console_and_shell() -> bool {
 
     print("[init] Console Server & Shell validation successful!\n");
 
-    // Clean up
-    KB_SHMEM_PTR.store(0, Ordering::Release);
-    KB_SIGNAL_NOTIF.store(0, Ordering::Release);
-    cleanup_console_and_shell_resources(
-        con_tcb,
-        con_cspace,
-        con_notif,
-        con_shmem,
-        con_code,
-        con_rodata,
-        shell_tcb,
-        shell_cspace,
-        shell_notif,
-        shell_shmem,
-        shell_code,
-        shell_rodata,
-    );
+    // The console server and the interactive shell are the system's
+    // primary user-facing services — they stay resident for the rest of
+    // the boot rather than being torn down after validation. The input
+    // bridge (keyboard + serial) also stays armed so keystrokes keep
+    // flowing into the console queue.
+    print("[init] Interactive shell is live: veridian> prompt on console\n");
+    print("[init]   input: PS/2 keyboard + COM1 serial (polled)\n");
+    print("[init]   output: framebuffer console + COM1 serial mirror\n");
 
     true
 }
