@@ -2156,6 +2156,63 @@ mod tests {
         assert_eq!(thread.enqueue(0), Err(PlacementError::Destroyed));
     }
 
+    /// Lane-10 (sched-smp) regression: a popped `TimerEvent` is a live IPC
+    /// wake only while the TCB's armed `ipc_deadline` still equals it.
+    /// `arm_ipc_timeout` leaves the heap entry behind on a normal wake
+    /// (`take_ipc_timeout` clears the armed deadline, not the heap), so a
+    /// stale event that pops during a later — or untimed — IPC-blocked wait
+    /// must not manufacture `SYS_ERR_IPC_TIMEOUT` for that wait.
+    #[test]
+    fn expired_timer_event_requires_the_armed_ipc_deadline() {
+        use placement::expired_timer_is_live_wake;
+
+        // Live wait: armed deadline still equals the popped event's.
+        assert!(expired_timer_is_live_wake(true, 700, 700));
+
+        // Stale after delivery: armed deadline cleared to 0 — the leftover
+        // event must not wake a thread that is IPC-blocked again (this
+        // covers both a re-armed-later deadline and an untimed re-block).
+        assert!(!expired_timer_is_live_wake(true, 0, 700));
+        assert!(
+            !expired_timer_is_live_wake(true, 900, 700),
+            "a re-armed wait with a later armed deadline outlives the stale event"
+        );
+
+        // Never a wake for a thread that is not IPC-blocked, whatever the
+        // deadlines say (Running, BlockedOnNotification, Suspended, ...).
+        assert!(!expired_timer_is_live_wake(false, 700, 700));
+        assert!(!expired_timer_is_live_wake(false, 0, 700));
+
+        // A coincident re-arm to the same deadline value fires identically
+        // to the stale event it shadows — equality is the whole contract.
+        assert!(expired_timer_is_live_wake(true, 700, 700));
+    }
+
+    /// End-to-end shape of the runtime sequence the predicate guards:
+    /// timed wait → delivered → re-blocked with a later deadline. The stale
+    /// first event is inert; only the second, still-armed event wakes.
+    #[test]
+    fn stale_timer_event_does_not_consume_a_later_wait() {
+        use placement::expired_timer_is_live_wake;
+
+        // Thread arms timeout D1, blocks, is delivered: take_ipc_timeout
+        // cleared the armed deadline to 0 while E1{deadline: D1} survives
+        // in the heap — a stale event against the delivered wait.
+        let d1: u64 = 600;
+        assert!(!expired_timer_is_live_wake(true, 0, d1));
+
+        // Thread blocks again with deadline D2 > D1 (E2 armed, still
+        // queued). The stale E1 pops at D1 while IPC-blocked on E2.
+        let d2: u64 = 900;
+        let armed_deadline = d2;
+        assert!(
+            !expired_timer_is_live_wake(true, armed_deadline, d1),
+            "stale event must not time out the re-armed wait"
+        );
+        // E2 pops at D2: still armed → the live wake fires exactly once.
+        assert!(expired_timer_is_live_wake(true, armed_deadline, d2));
+    }
+
     #[test]
     fn tlb_targets_exclude_local_cpu_and_untracked_bits() {
         let mask = (1u64 << 0) | (1u64 << 2) | (1u64 << 7) | (1u64 << 12);

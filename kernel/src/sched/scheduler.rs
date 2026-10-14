@@ -2038,35 +2038,46 @@ pub fn timer_tick(_tick: u64) {
         // thread is marked timed-out (the resumed handler returns the
         // typed error) and collected for the post-lock purge so a later
         // sender can never deliver into a gone waiter.
+        //
+        // The TCB's armed `ipc_deadline` is the authority: a delivered or
+        // re-armed wait leaves a stale heap entry behind, and an unchecked
+        // pop would manufacture a timeout for a wait that is still live or
+        // untimed.  Stale events are dropped without touching the thread —
+        // they must never enqueue it (a blocked, running, or deleted thread
+        // has no business re-entering this queue through a dead timer).
         while let Some(evt) = q.timer_queue.peek() {
-            if evt.deadline <= q.local_ticks {
-                let thread_idx = evt.thread_idx;
+            let (event_deadline, thread_idx) = (evt.deadline, evt.thread_idx);
+            if event_deadline <= q.local_ticks {
                 q.timer_queue.pop();
                 let mut is_ipc_timeout = false;
-                let priority = {
+                let mut priority = 0usize;
+                {
                     let mut thread = THREADS[thread_idx].lock();
-                    match thread.as_mut() {
-                        Some(entry) => {
-                            match entry.tcb.state {
-                                ThreadState::BlockedOnSend
-                                | ThreadState::BlockedOnReceive => {
-                                    is_ipc_timeout = true;
-                                    entry.tcb.ipc_timed_out = true;
-                                    entry.tcb.ipc_deadline = 0;
-                                    entry.tcb.state = ThreadState::Ready;
-                                }
-                                _ => {}
-                            }
-                            entry.tcb.priority
+                    if let Some(entry) = thread.as_mut() {
+                        let ipc_blocked = matches!(
+                            entry.tcb.state,
+                            ThreadState::BlockedOnSend | ThreadState::BlockedOnReceive
+                        );
+                        if placement::expired_timer_is_live_wake(
+                            ipc_blocked,
+                            entry.tcb.ipc_deadline,
+                            event_deadline,
+                        ) {
+                            is_ipc_timeout = true;
+                            entry.tcb.ipc_timed_out = true;
+                            entry.tcb.ipc_deadline = 0;
+                            entry.tcb.state = ThreadState::Ready;
+                            priority = entry.tcb.priority as usize;
                         }
-                        None => 0,
                     }
                 };
-                if is_ipc_timeout && ipc_timeout_count < 8 {
-                    ipc_timeouts[ipc_timeout_count] = thread_idx;
-                    ipc_timeout_count += 1;
+                if is_ipc_timeout {
+                    if ipc_timeout_count < 8 {
+                        ipc_timeouts[ipc_timeout_count] = thread_idx;
+                        ipc_timeout_count += 1;
+                    }
+                    push_ready_back_inner(&mut q, priority, thread_idx);
                 }
-                push_ready_back_inner(&mut q, priority as usize, thread_idx);
             } else {
                 break;
             }
