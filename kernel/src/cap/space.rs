@@ -4154,11 +4154,19 @@ pub fn bootstrap_untyped_slot() -> u64 {
 
 pub fn is_address_in_usable_ram(phys_addr: u64, size: u64) -> bool {
     let boot_info = unsafe { crate::BOOT_INFO };
+    // A wrapped `phys_addr + size` must not alias back into a region: compute
+    // both ends with checked arithmetic and treat overflow as "not usable".
+    let Some(phys_end) = phys_addr.checked_add(size) else {
+        return false;
+    };
     if let Some(info) = boot_info {
         let regions = info.memory_map.regions();
         for region in regions {
             if region.kind == veridian_shared::boot_info::MemoryRegionKind::Usable {
-                if phys_addr >= region.start && phys_addr + size <= region.start + region.size {
+                let Some(region_end) = region.start.checked_add(region.size) else {
+                    continue;
+                };
+                if phys_addr >= region.start && phys_end <= region_end {
                     return true;
                 }
             }

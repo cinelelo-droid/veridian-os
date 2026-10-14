@@ -624,6 +624,17 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 return u64::MAX;
             }
 
+            // Reject rather than silently truncate an out-of-`u8` size_bits —
+            // `as u8` would map e.g. 0x10C to 12 and mint a different object
+            // size than the caller requested.
+            let object_size_bits = match u8::try_from(frame.r10) {
+                Ok(v) => v,
+                Err(_) => {
+                    crate::serial_println!("[SYSCALL] SYS_RETYPE: size_bits out of range");
+                    return u64::MAX;
+                }
+            };
+
             let root = match current_cspace_root() {
                 Ok(cap) => cap,
                 Err(err) => {
@@ -638,7 +649,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 source.rights,
                 frame.rsi,
                 object_type,
-                frame.r10 as u8,
+                object_size_bits,
                 count,
             ) {
                 Ok(_cap) => 0,
@@ -789,15 +800,20 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
                 let owner_root = frame_obj.owner_cspace_root();
 
-                let mut selected = [None; 4];
-                let mut sel_count = 0;
-                for opt_m in frame_obj.mappings().iter().copied() {
+                // Snapshot the mappings table first — the walk below mutates
+                // `frame_obj` (remove_mapping_exact), so it cannot iterate the
+                // live array. Copying the whole fixed-size table instead of
+                // collecting into a separate `[None; N]` buffer keeps this
+                // correct for any MAX_MAPPINGS without an overflow-capable
+                // index.
+                let snapshot = *frame_obj.mappings();
+                let mut sel_count = 0usize;
+                for opt_m in snapshot.iter().copied() {
                     if let Some(m) = opt_m {
                         if caller_root == owner_root
                             || (frame_cap.has_right(CapRights::REVOKE)
                                 && m.mapper_cspace_root == caller_root)
                         {
-                            selected[sel_count] = Some(m);
                             sel_count += 1;
                         }
                     }
@@ -808,7 +824,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
 
                 let mut first_unmapped_vaddr = None;
-                for mapping in selected.iter().copied().take(sel_count).flatten() {
+                for mapping in snapshot.iter().copied().flatten() {
+                    if !(caller_root == owner_root
+                        || (frame_cap.has_right(CapRights::REVOKE)
+                            && mapping.mapper_cspace_root == caller_root))
+                    {
+                        continue;
+                    }
                     let mapped_virt = VirtAddr::new(mapping.user_vaddr);
                     let mut vmm = PageTableManager::new_for_process(mapping.vspace_root);
                     let unmapped_phys = match vmm.unmap_page(mapped_virt) {
@@ -883,15 +905,17 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
                 let owner_root = frame_obj.owner_cspace_root();
 
-                let mut selected = [None; 4];
-                let mut sel_count = 0;
-                for opt_m in frame_obj.mappings().iter().copied() {
+                // Snapshot the mappings table before the mutating walk — see
+                // SYS_FRAME_UNMAP for why a fixed `[None; N]` scratch buffer
+                // must not be coupled to MAX_MAPPINGS.
+                let snapshot = *frame_obj.mappings();
+                let mut sel_count = 0usize;
+                for opt_m in snapshot.iter().copied() {
                     if let Some(m) = opt_m {
                         if caller_root == owner_root
                             || (frame_cap.has_right(CapRights::REVOKE)
                                 && m.mapper_cspace_root == caller_root)
                         {
-                            selected[sel_count] = Some(m);
                             sel_count += 1;
                         }
                     }
@@ -901,7 +925,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return Err("frame is not mapped");
                 }
 
-                for mapping in selected.iter().copied().take(sel_count).flatten() {
+                for mapping in snapshot.iter().copied().flatten() {
+                    if !(caller_root == owner_root
+                        || (frame_cap.has_right(CapRights::REVOKE)
+                            && mapping.mapper_cspace_root == caller_root))
+                    {
+                        continue;
+                    }
                     let mapped_virt = VirtAddr::new(mapping.user_vaddr);
                     let mut vmm = PageTableManager::new_for_process(mapping.vspace_root);
                     let unmapped_phys = match vmm.unmap_page(mapped_virt) {
@@ -2237,8 +2267,18 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             let color = crate::sched::scheduler::current_thread_cache_color();
             match crate::mm::vmm::create_new_vspace(color) {
                 Some(pml4_phys) => {
-                    register_created_vspace(pml4_phys, caller_root);
-                    pml4_phys.as_u64()
+                    if register_created_vspace(pml4_phys, caller_root) {
+                        pml4_phys.as_u64()
+                    } else {
+                        // Registry full — an unregistered VSpace has no reclaim
+                        // path, so roll the creation back instead of leaking
+                        // the PML4 and its page-table frames.
+                        let _ = crate::mm::vmm::destroy_vspace(pml4_phys);
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_VSPACE_CREATE: registry full, VSpace rolled back"
+                        );
+                        u64::MAX
+                    }
                 }
                 None => {
                     crate::serial_println!("[SYSCALL] SYS_VSPACE_CREATE: out of memory");
@@ -2526,6 +2566,17 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             let irq = (interrupt_cap.object_ref & 0xFFFF) as u8;
             let badge = frame.rdx;
 
+            // The Interrupt cap encodes a 0..=255 source range; only values
+            // the I/O APIC actually implements may reach its register window
+            // (an out-of-range index wraps the u8 `2*irq` select arithmetic).
+            if !crate::arch::x86_64::ioapic::irq_in_range(irq) {
+                crate::serial_println!(
+                    "[SYSCALL] SYS_INTERRUPT_BIND: IRQ {} not implemented by the I/O APIC",
+                    irq
+                );
+                return u64::MAX;
+            }
+
             let mut registry = BOUND_INTERRUPTS.lock();
             for slot in registry.iter() {
                 if let Some(bound) = slot {
@@ -2553,7 +2604,16 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             }
 
             if bound_ok {
-                let vector = crate::arch::x86_64::pic::IRQ_BASE + irq;
+                // IRQ_BASE + irq must stay a valid IDT vector — irq is
+                // already bounded to <= 0x7F by irq_in_range, so the add
+                // cannot wrap, but keep the checked form explicit.
+                let Some(vector) = crate::arch::x86_64::pic::IRQ_BASE.checked_add(irq) else {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_INTERRUPT_BIND: IRQ {} has no allocatable vector",
+                        irq
+                    );
+                    return u64::MAX;
+                };
                 crate::arch::x86_64::ioapic::configure_irq(irq, vector, 0, true);
 
                 crate::serial_println!(
@@ -3641,6 +3701,12 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     }
                 };
             let irq = (interrupt_cap.object_ref & 0xFFFF) as u8;
+            // Same bound as SYS_INTERRUPT_BIND: the cap can name IRQs up to
+            // 255, but only entries the I/O APIC implements may be touched.
+            if !crate::arch::x86_64::ioapic::irq_in_range(irq) {
+                crate::serial_println!("[SYSCALL] SYS_IRQ_ACK: IRQ {} out of range", irq);
+                return u64::MAX;
+            }
             crate::arch::x86_64::ioapic::unmask(irq);
             0
         }
@@ -3745,6 +3811,19 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             if user_vaddr == 0 || user_vaddr % PAGE_SIZE != 0 || user_vaddr > USER_CANONICAL_TOP {
                 crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_ANON: invalid vaddr");
                 return u64::MAX;
+            }
+            // The per-page walk below adds `i * PAGE_SIZE` in u64: bound the
+            // whole request inside the canonical user range so the computed
+            // addresses can never wrap or land in the kernel half (whose PML4
+            // entries are shared with every VSpace).
+            match user_vaddr.checked_add(size) {
+                Some(end) if end <= USER_CANONICAL_TOP + 1 => {}
+                _ => {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_VSPACE_MAP_ANON: vaddr+size escapes user range"
+                    );
+                    return u64::MAX;
+                }
             }
 
             let caller_root = match scheduler::current_thread_idx() {
@@ -4653,6 +4732,14 @@ pub(crate) fn validate_dma_window(
 ) -> Result<PhysAddr, &'static str> {
     if vaddr % PAGE_SIZE != 0 || len == 0 || len % PAGE_SIZE != 0 {
         return Err("vaddr/len not page-aligned");
+    }
+    // The window must live in the canonical user half — the per-page walk
+    // translates in the caller's VSpace, and kernel-half PML4 entries are
+    // shared, so an unchecked kernel address would translate (and then be
+    // programmed as a device-visible IOVA for) kernel memory.
+    match vaddr.checked_add(len) {
+        Some(end) if end <= USER_CANONICAL_TOP + 1 => {}
+        _ => return Err("DMA window outside canonical user range"),
     }
     let mut first_phys: Option<u64> = None;
     let mut next_phys: Option<u64> = None;
