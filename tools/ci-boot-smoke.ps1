@@ -12,7 +12,7 @@
 #      serial console routed to a log file (-serial file:...), poll the log
 #      for an ordered marker chain and a reject list, stop QEMU as soon as
 #      the chain completes or the bound expires.
-#   4. Print PASS/FAIL summary; exit 0 on PASS, 1 on any failure.
+#   4. Print PASS/FAIL summary; process exit code per the contract below.
 #
 # QEMU args mirror the run-qemu.ps1 default (-NoGraphic) path; -serial stdio
 # is replaced by -serial file:<log> so the guest console is captured while
@@ -29,10 +29,39 @@
 # time for the gated work. Lock waits are contention waits and are bounded
 # separately (-LockTimeoutSec).
 #
+# Matrix mode (lane-17):
+#   -KernelFeatures <string>   forwarded to create-disk.ps1 -KernelFeatures,
+#                              i.e. cargo build -p veridian-kernel --features
+#                              <string>. Ignored under -SkipBuild.
+#   -Markers <string[]>        expected-marker spec. Each element is either a
+#                              named profile ($MarkerProfiles: 'default',
+#                              'linux-guest-96m', 'storage') or a literal marker
+#                              string; all entries are matched in order on the
+#                              serial stream. Omit -Markers to keep the
+#                              built-in default chain (unchanged behaviour).
+#   -TargetRoot <path>         gate a different worktree's tree (dedicated
+#                              runner / matrix use). Default: this worktree.
+#   -QemuExtraArgs <string[]>  extra QEMU argv entries, appended after the
+#                              standard args. Needed by rows that require a
+#                              device the default QEMU line lacks, e.g. the
+#                              'storage' profile needs a virtio-blk drive;
+#                              'linux-guest-96m' needs an SVM-capable accel/cpu.
+#
+# Exit codes (distinct failure classes for CI triage):
+#   0  PASS          - all ordered markers observed
+#   1  BOOT_FAIL     - build fail/timeout, QEMU early exit, marker timeout,
+#                      or other infra failure (Reason has the detail prefix)
+#   2  LOCK_TIMEOUT  - a lane mutex (.lck-build/.lck-qemu) was not acquired
+#                      within -LockTimeoutSec
+#   3  FATAL_MARKER  - a reject/fatal marker matched the guest serial log
+#
 # Usage:
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tools\ci-boot-smoke.ps1
 #   powershell -File tools\ci-boot-smoke.ps1 -SkipBuild            # reuse ESP
 #   powershell -File tools\ci-boot-smoke.ps1 -BuildTimeoutSec 900  # cold cache
+#   powershell -File tools\ci-boot-smoke.ps1 -Markers storage `
+#       -KernelFeatures storage-d1 -QemuExtraArgs '-device','virtio-blk-pci,drive=v0','-drive','id=v0,if=none,format=raw,file=D:\vblk.img'
+#   powershell -File tools\ci-boot-smoke.ps1 -Markers linux-guest-96m -KernelFeatures linux-guest-96m   # KVM/SVM host only
 
 [CmdletBinding()]
 param(
@@ -44,11 +73,16 @@ param(
     [string]$LogDir = "",          # default: <repo>\target\ci
     [switch]$SkipBuild,            # reuse existing target\esp image
     [switch]$NoLock,               # skip lane mutexes (dedicated runner)
+    [string]$KernelFeatures = "",  # kernel --features, forwarded to create-disk.ps1
+    [string[]]$Markers = @(),      # marker profile names and/or literal markers (ordered)
+    [string]$TargetRoot = "",      # gate another worktree's tree; default = this worktree
+    [string[]]$QemuExtraArgs = @(),# extra QEMU argv entries (matrix rows needing devices)
     [switch]$QemuDebug             # pass -D/-d int,cpu_reset like run-qemu.ps1
 )
 
 $ErrorActionPreference = "Stop"
 $ProjectRoot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
+if ($TargetRoot) { $ProjectRoot = (Resolve-Path -LiteralPath $TargetRoot).Path }
 $LaneRoot = Split-Path -Parent $ProjectRoot
 
 if (-not $LogDir) { $LogDir = Join-Path $ProjectRoot "target\ci" }
@@ -97,6 +131,57 @@ $RejectMarkers = @(
     'Invalid BootInfo from bootloader',
     '[FATAL] System halted'
 )
+
+# -- Marker matrix profiles (lane-17) -------------------------------------
+# Named ordered-marker lists selectable through -Markers. 'default' binds to
+# the built-in chain above *by reference*, so the profile always mirrors the
+# historical gate list as defined here.
+#
+# Profile pairing notes:
+#   linux-guest-96m: pair with -KernelFeatures linux-guest-96m. Markers are
+#     only reachable on an SVM-capable accelerator (e.g. WSL2 /dev/kvm with
+#     -cpu host,+svm,+npt,+nrip-save); qemu64-TCG cannot pass.
+#   storage: pair with -KernelFeatures storage-d1 and attach a virtio-blk
+#     device via -QemuExtraArgs; without one the kernel prints
+#     '[PHASE4] virtio-pci device not present: SKIP' and the row fails closed.
+$MarkerProfiles = [ordered]@{
+    'default'         = $OrderedMarkers
+    'linux-guest-96m' = @(
+        '[BOOT] VeridianOS Bootloader',
+        '[KERN] VeridianOS boot',
+        '[KERN] BootInfo validated',
+        '[KERN] Memory management initialized',
+        '[HYP] selected backend=SVM',
+        '[HYP-LINUX] prepared guest RAM: 96 MiB',
+        '[HYP-LINUX] payload validated before VM-entry',
+        '[HYP-LINUX] smoke complete: result=InitReached',
+        'VeridianOS Phase V: Userland Transition',
+        '[KERN] Found initramfs',
+        '[LOADER] Process spawned and scheduled',
+        '[SCHED] Scheduler started',
+        '[init] Initramfs loaded successfully at ring 3!',
+        "[init] Found and spawning 'registry.elf'",
+        "[init] Found and spawning 'llm_agent.elf'"
+    )
+    'storage'         = @(
+        '[BOOT] VeridianOS Bootloader',
+        '[KERN] VeridianOS boot',
+        '[KERN] BootInfo validated',
+        '[KERN] Memory management initialized',
+        '[PCI] probe complete',
+        '[D1] blk device found',
+        '[PHASE4] virtio-pci transport initialized',
+        '[PHASE4] broker provisioned virtio-blk',
+        '[D1] broker grant complete',
+        'VeridianOS Phase V: Userland Transition',
+        '[KERN] Found initramfs',
+        '[LOADER] Process spawned and scheduled',
+        '[SCHED] Scheduler started',
+        '[init] Initramfs loaded successfully at ring 3!',
+        "[init] Found and spawning 'registry.elf'",
+        "[init] Found and spawning 'llm_agent.elf'"
+    )
+}
 
 # -- Helpers -------------------------------------------------------------
 
@@ -207,9 +292,32 @@ function Write-PassExcerpt {
     [System.IO.File]::WriteAllText($Path, $header + $excerpt)
 }
 
+function Expand-MarkerSpec {
+    # Each -Markers element either names a $MarkerProfiles profile (its whole
+    # ordered list is spliced in) or is a literal marker string (matched
+    # verbatim, in order). Empty tokens are skipped; a typo'd profile name
+    # degrades to a literal marker that will not match -> fails closed on the
+    # QEMU bound rather than silently passing.
+    param([string[]]$Spec)
+    $resolved = New-Object System.Collections.Generic.List[string]
+    foreach ($token in $Spec) {
+        if ([string]::IsNullOrWhiteSpace($token)) { continue }
+        if ($MarkerProfiles.Contains($token)) {
+            $list = [string[]]$MarkerProfiles[$token]
+            $resolved.AddRange($list)
+            Write-Ci ("markers: profile '{0}' -> {1} expected markers" -f $token, $list.Count)
+        } else {
+            $resolved.Add($token)
+            Write-Ci ("markers: literal +1 '{0}'" -f $token) "DarkGray"
+        }
+    }
+    return [string[]]$resolved
+}
+
 # -- Result state ---------------------------------------------------------
 $script:Result = "FAIL"
 $script:Reason = "unstarted"
+$script:ExitCode = 1    # FAIL default; remapped after the run (see header)
 $bootSec = 0.0
 $buildSec = 0.0
 $script:LockWaitSec = 0.0
@@ -224,6 +332,23 @@ try {
     Write-Ci " worktree: $ProjectRoot"
     Write-Ci " logs:     $LogDir"
     Write-Ci "===================================================="
+
+    # -- Marker matrix resolution (-Markers) ------------------------------
+    # With no -Markers the gate is byte-for-byte the historical behaviour.
+    if ($Markers.Count -gt 0) {
+        $OrderedMarkers = Expand-MarkerSpec -Spec $Markers
+        if ($OrderedMarkers.Count -eq 0) {
+            $script:Reason = "INFRA: -Markers resolved to an empty expected-marker list"
+            throw $script:Reason
+        }
+        Write-Ci ("markers: gating on {0} ordered marker(s) via -Markers" -f $OrderedMarkers.Count) "Yellow"
+    }
+    if ($KernelFeatures.Trim().Length -gt 0) {
+        Write-Ci "kernel features: $KernelFeatures (forwarded to kernel build)" "Yellow"
+        if ($SkipBuild) {
+            Write-Ci "note: -KernelFeatures ignored under -SkipBuild (existing ESP reused)" "DarkYellow"
+        }
+    }
 
     # -- QEMU discovery (mirrors run-qemu.ps1) -----------------------------
     $qemuExe = (Get-Command qemu-system-x86_64 -ErrorAction SilentlyContinue).Source
@@ -278,7 +403,14 @@ try {
         $buildLockDir = Enter-LaneMutex "build"
         $swBuild = [System.Diagnostics.Stopwatch]::StartNew()
         try {
-            Write-Ci "build: create-disk.ps1 -BuildMode $BuildMode (cap ${BuildTimeoutSec}s)"
+            # -KernelFeatures forwards verbatim to create-disk.ps1, which
+            # passes it to `cargo build -p veridian-kernel --features`.
+            $kernelFeaturesArg = ""
+            if ($KernelFeatures.Trim().Length -gt 0) {
+                $kernelFeaturesArg = " -KernelFeatures '" + ($KernelFeatures -replace "'", "''") + "'"
+            }
+            Write-Ci ("build: create-disk.ps1 -BuildMode $BuildMode" + $kernelFeaturesArg +
+                " (cap ${BuildTimeoutSec}s)")
             Remove-Item -LiteralPath $buildLog -Force -ErrorAction SilentlyContinue
             Remove-Item -LiteralPath $buildErrLog -Force -ErrorAction SilentlyContinue
             $createDisk = Join-Path $ProjectRoot "tools\create-disk.ps1"
@@ -287,7 +419,8 @@ try {
             # sentinel file that we read after the wait.
             $buildExitFile = Join-Path $LogDir "boot-smoke.build.exitcode"
             Remove-Item -LiteralPath $buildExitFile -Force -ErrorAction SilentlyContinue
-            $buildCmd = "& '" + $createDisk + "' -BuildMode '" + $BuildMode + "'; " +
+            $buildCmd = "& '" + $createDisk + "' -BuildMode '" + $BuildMode + "'" +
+                $kernelFeaturesArg + "; " +
                 "Set-Content -LiteralPath '" + $buildExitFile + "' -Value `$LASTEXITCODE"
             $proc = Start-Process -FilePath "powershell.exe" `
                 -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass",
@@ -356,6 +489,9 @@ try {
             "-cpu", "qemu64,+nx",
             "-smp", "4"
         )
+        if ($QemuExtraArgs.Count -gt 0) {
+            $qemuArgs += $QemuExtraArgs
+        }
         if ($QemuDebug) {
             $qemuArgs += @("-D", $qemuDbgLog, "-d", "int,cpu_reset")
         }
@@ -426,6 +562,10 @@ try {
 } catch {
     if ($script:Reason -eq "unstarted") { $script:Reason = "INFRA: " + $_.Exception.Message }
     Write-Ci ("error: " + $_) "Red"
+    if ("$_" -match 'waiting for lane mutex') {
+        # Re-label so 'detail:' matches the distinct exit code (LOCK_TIMEOUT).
+        $script:Reason = "LOCK_TIMEOUT: $_"
+    }
 } finally {
     # Last-resort cleanup: never leave OUR qemu running; locks must be released.
     if ($qemuProc -and -not $qemuProc.HasExited) {
@@ -433,6 +573,17 @@ try {
     }
     Exit-LaneMutex $qemuLockDir
     Exit-LaneMutex $buildLockDir
+}
+
+# -- Distinct exit-code mapping (contract documented in the header) --------
+if ($script:Result -eq "PASS") {
+    $script:ExitCode = 0
+} elseif ($script:Reason -match 'waiting for lane mutex|^LOCK_TIMEOUT:') {
+    $script:ExitCode = 2
+} elseif ($script:Reason -match 'reject marker') {
+    $script:ExitCode = 3
+} else {
+    $script:ExitCode = 1
 }
 
 $swTotal.Stop()
@@ -446,6 +597,7 @@ if ($script:Result -eq "PASS") {
     Write-Ci "RESULT: FAIL" "Red"
 }
 Write-Ci "detail: $($script:Reason)"
+Write-Ci ("exit code: {0}" -f $script:ExitCode) "DarkGray"
 if (Test-Path -LiteralPath $serialLog -PathType Leaf) {
     $finalText = Read-SharedText $serialLog
     Write-Ci "markers: $(Test-OrderedMarkers $finalText $OrderedMarkers)/$($OrderedMarkers.Count) ordered"
@@ -457,4 +609,4 @@ if ($script:LockWaitSec -gt 0) {
 }
 Write-Ci "------------------------------------------------------------"
 
-if ($script:Result -eq "PASS") { exit 0 } else { exit 1 }
+exit $script:ExitCode
