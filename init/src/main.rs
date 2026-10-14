@@ -4651,6 +4651,22 @@ fn console_srv_yield_now() {
 }
 
 #[inline(always)]
+fn console_serial_prompt_complete(buffer: *const u8, length: usize) -> bool {
+    if length < 10 {
+        return false;
+    }
+    let prompt = &raw const *b"veridian> " as *const u8;
+    for i in 0..10 {
+        if unsafe { asm_read_u8(buffer.add(length - 10 + i)) }
+            != unsafe { asm_read_u8(prompt.add(i)) }
+        {
+            return false;
+        }
+    }
+    true
+}
+
+#[inline(always)]
 #[unsafe(link_section = ".console_srv.text")]
 fn console_to_pixel(r: u8, g: u8, b: u8, format_val: u32) -> u32 {
     if format_val == 1 {
@@ -4878,6 +4894,14 @@ fn console_server_main() -> ! {
     let kb_queue = unsafe { &raw mut (*kb_shmem).queue as *mut ShmemQueue };
     let shell_p2c = unsafe { &raw mut (*shell_shmem).p2c as *mut ShmemQueue };
     let shell_c2p = unsafe { &raw mut (*shell_shmem).c2p as *mut ShmemQueue };
+    // SYS_PRINT serializes one buffer, not a series of one-byte syscalls.
+    // Stage lines (and the unterminated prompt) so service logs cannot be
+    // inserted between the characters of a shell reply. Framebuffer echo
+    // still updates per character below. No external memset is needed in
+    // this isolated console payload.
+    let mut serial_buffer = core::mem::MaybeUninit::<[u8; 256]>::uninit();
+    let serial_ptr = serial_buffer.as_mut_ptr() as *mut u8;
+    let mut serial_length = 0usize;
 
     loop {
         let bits = console_srv_wait(10);
@@ -4900,12 +4924,18 @@ fn console_server_main() -> ! {
 
         while let Some(c_val) = con_shmem_pop(shell_c2p) {
             let c = c_val as u8;
-            // Mirror the shell's output onto COM1 so a headless
-            // `-serial stdio` boot sees the console transcript too.
-            // '\r' is skipped: the kernel serial writer already expands
-            // '\n' to "\r\n" for terminal compatibility.
+            // The kernel expands LF to CRLF. Flush complete lines/prompts
+            // in one syscall; cap long lines at the fixed buffer size.
             if c != b'\r' {
-                console_srv_print(&raw const c, 1);
+                unsafe { asm_write_u8(serial_ptr.add(serial_length), c) };
+                serial_length += 1;
+                if c == b'\n'
+                    || serial_length == 256
+                    || (c == b' ' && console_serial_prompt_complete(serial_ptr, serial_length))
+                {
+                    console_srv_print(serial_ptr, serial_length);
+                    serial_length = 0;
+                }
             }
             match c {
                 b'\n' => {
