@@ -6105,7 +6105,9 @@ mod r02bi3ar2_model {
     /// This test mirrors the corrected validation logic.
     #[test]
     fn vspace_map_rejects_null_vaddr() {
-        const USER_CANONICAL_TOP: u64 = 0x0000_7FFF_FFFF_FFFF;
+        // The bound is defined once — mirror it from the mounted
+        // production `mm/user_range.rs`, not a local copy.
+        use crate::user_range::USER_CANONICAL_TOP;
         const DIRECT_MAP_OFFSET: u64 = 0xFFFF_8000_0000_0000;
         const PAGE_SIZE: u64 = 4096;
 
@@ -6394,11 +6396,19 @@ pub mod r19_sec_dma;
 // and TCB_CONFIGURE refuse dead/unregistered VSpaces.
 pub mod mm_teardown_uaf;
 
+<<<<<<< HEAD
 // Lane 13 (sec-remediation): VSpace lifecycle hygiene — dead-owner
 // orphan reclamation sweep, per-owner registry quota, pending-exit
 // capacity contract, and the update_vspace_affinity authority fix.
 #[cfg(test)]
 pub mod sec13_vspace_hygiene;
+=======
+// Lane-11 (exec-loader): unified canonical user-half bound — kernel
+// load_elf shares USER_CANONICAL_TOP + 1 with the syscall layer and
+// init's elfplan, validates all PT_LOADs before mapping, and honors the
+// filesz<=memsz / null-vaddr / wrap-around reject set.
+pub mod exec_loader_bounds;
+>>>>>>> lane/11-exec-loader
 
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
