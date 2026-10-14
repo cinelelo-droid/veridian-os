@@ -103,7 +103,7 @@ wsl -d "$distro" -- bash -c "
         -drive format=raw,file=fat:rw:/tmp/veridian-wsl-run/esp \
         -display none \
         -accel kvm \
-        -cpu host,+nx,+xsave,+svm,+npt,+nrip-save \
+        -cpu host,migratable=off,+nx,+xsave,+svm,+npt,+nrip-save \
         -smp 4 \
         -D /tmp/veridian-wsl-run/qemu-debug.log \
         -d int,cpu_reset
