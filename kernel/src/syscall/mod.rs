@@ -3716,14 +3716,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             }
         }
         SYS_POLICY_INJECT => {
-            let caller_idx = match current_idx {
-                Some(idx) => idx,
-                None => {
-                    crate::serial_println!("[SYSCALL] SYS_POLICY_INJECT: no current thread");
-                    return u64::MAX;
-                }
-            };
-            match sys_policy_inject(frame.rdi, frame.rsi, caller_idx) {
+            match sys_policy_inject(frame.rdi, frame.rsi) {
                 Ok(()) => 0,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_POLICY_INJECT error: {}", err);
@@ -3764,7 +3757,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             0
         }
         SYS_TCB_MIGRATE => {
-            let _policy_cap = match crate::syscall::helpers::lookup_typed_cptr(
+            let policy_cap = match crate::syscall::helpers::lookup_typed_cptr(
                 frame.rdi,
                 CapType::Policy,
                 CapRights::WRITE,
@@ -3790,6 +3783,34 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
+            // L14-F2 (sec-capiso): RSI is a raw TID — a global namespace,
+            // not a capability — so the Policy token alone previously let
+            // any holder migrate ANY domain's thread. Gate the target to
+            // the caller's CSpace root; cross-root administration needs
+            // REVOKE on the Policy token (the
+            // `ensure_tcb_target_isolation` idiom on the authority cap —
+            // see helpers::ensure_policy_target_isolation). A target with
+            // no CSpace root fails closed.
+            let caller_root = match current_cspace_root() {
+                Ok(root) => root.object_handle(),
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_MIGRATE: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let target_root = match thread_cspace_root_handle(target_idx) {
+                Ok(root) => root,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_MIGRATE: {}", err);
+                    return u64::MAX;
+                }
+            };
+            if let Err(err) =
+                ensure_policy_target_isolation(caller_root, target_root, &policy_cap)
+            {
+                crate::serial_println!("[SYSCALL] SYS_TCB_MIGRATE: {}", err);
+                return u64::MAX;
+            }
             let result = if scheduler::current_thread_idx() == Some(target_idx) {
                 scheduler::request_current_thread_migration(target_idx, target_cpu)
             } else {
@@ -5552,16 +5573,16 @@ pub fn trigger_hardware_interrupt(irq: u8) {
     }
 }
 
-fn sys_policy_inject(
-    policy_cptr: u64,
-    rules_ptr: u64,
-    caller_idx: usize,
-) -> Result<(), &'static str> {
+fn sys_policy_inject(policy_cptr: u64, rules_ptr: u64) -> Result<(), &'static str> {
     // 1. Authenticate caller: Verify they present a valid Policy capability with WRITE right
-    let _cap =
+    let policy_cap =
         crate::syscall::helpers::lookup_typed_cptr(policy_cptr, CapType::Policy, CapRights::WRITE)?;
 
-    // 2. Safe user memory copy with recovery support
+    // 2. Safe user memory copy with recovery support. The window is
+    //    canonical-user bounded and every page must be present in the
+    //    caller's active VSpace; the GS recovery arm turns an
+    //    unmap-race mid-copy into `Unmapped` (fail-closed). Fixed-size
+    //    struct — there is no caller-controlled length to cap.
     let mut rules = PolicyRules::default();
     let size = core::mem::size_of::<PolicyRules>();
     crate::mm::usercopy::copy_from_user(rules_ptr, unsafe {
@@ -5577,10 +5598,21 @@ fn sys_policy_inject(
         return Err("Policy rules budget cannot exceed period");
     }
 
-    // 4. Deterministically apply changes
+    // 4. L14-F1 (sec-capiso): `rules.target_tid` is a raw TID — global
+    //    namespace — so a minted Policy cap previously rewrote ANY
+    //    domain's scheduling parameters (budget/period/priority). Scope
+    //    the target to the caller's CSpace root; cross-root control
+    //    needs REVOKE on the Policy token
+    //    (helpers::ensure_policy_target_isolation — the
+    //    ensure_tcb_target_isolation idiom on the authority cap). A
+    //    target with no CSpace root fails closed.
     let target_idx =
         scheduler::thread_idx_by_tid(rules.target_tid).ok_or("Target thread not found")?;
+    let caller_root = current_cspace_root()?.object_handle();
+    let target_root = thread_cspace_root_handle(target_idx)?;
+    ensure_policy_target_isolation(caller_root, target_root, &policy_cap)?;
 
+    // 5. Deterministically apply changes
     let mut thread = scheduler::THREADS[target_idx].lock();
     if let Some(ref mut entry) = *thread {
         entry.sched_ctx.budget = rules.new_budget;
