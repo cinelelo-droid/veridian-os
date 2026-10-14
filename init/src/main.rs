@@ -21,6 +21,7 @@ use veridian_shared::syscall_abi::*;
 mod elfplan;
 mod loader;
 mod registry_srv;
+mod spawn_report;
 mod tar;
 
 unsafe extern "C" {
@@ -2161,7 +2162,7 @@ fn r01c2_sender_loop(endpoint_cptr: u64) -> ! {
     }
 }
 
-fn sender_loop(endpoint_cptr: u64) -> ! {
+fn sender_loop(_endpoint_cptr: u64) -> ! {
     if R01B3_RUNTIME_MODE.load(Ordering::Acquire) {
         if !setup_r01b3_echo_service() || !validate_r01b3_runtime_ipc() {
             loop {
@@ -2190,6 +2191,31 @@ fn sender_loop(endpoint_cptr: u64) -> ! {
         }
     }
 
+    // Normal startup leaves the persistent services running. The diagnostic
+    // profile below deliberately creates faults, revokes bootstrap objects,
+    // and injects shell input; it must not compete with the live COM1 session.
+    #[cfg(not(feature = "boot-self-tests"))]
+    {
+        if retype_notification(CPTR_NOTIFICATION) == u64::MAX {
+            print("[INIT] failed to allocate startup idle notification\n");
+            loop {
+                yield_now();
+            }
+        }
+        print("[INIT] interactive services ready\n");
+        loop {
+            // This private notification has no producer. Block the bootstrap
+            // supervisor instead of continuously yielding above the services.
+            let _ = sys_wait(CPTR_NOTIFICATION);
+        }
+    }
+
+    #[cfg(feature = "boot-self-tests")]
+    run_boot_self_tests(_endpoint_cptr)
+}
+
+#[cfg(feature = "boot-self-tests")]
+fn run_boot_self_tests(endpoint_cptr: u64) -> ! {
     // -- Phase 1: Setup (existing tests) --
     if retype_tcb(CPTR_AUX_TCB) == u64::MAX {
         print("[init-tx] tcb retype failed\n");
@@ -2445,20 +2471,12 @@ fn sender_loop(endpoint_cptr: u64) -> ! {
 }
 
 fn report_agent_spawn(name: &str, result: Result<(), &'static str>) -> bool {
-    print("[INIT] agent ");
-    print(name);
-    match result {
-        Ok(()) => {
-            print(" spawned\n");
-            true
-        }
-        Err(reason) => {
-            print(" skipped: ");
-            print(reason);
-            print("\n");
-            false
-        }
+    let mut buffer = [0u8; 256];
+    match spawn_report::format_spawn_report(&mut buffer, name, result) {
+        Ok(line) => print(line),
+        Err(()) => print("[INIT] agent report failed: marker exceeds buffer\n"),
     }
+    result.is_ok()
 }
 
 fn require_registry(registry_spawned: bool, registry_up: &mut bool) -> Result<(), &'static str> {
@@ -5986,6 +6004,18 @@ fn validate_console_and_shell() -> bool {
         print("[init] WARNING: serial input driver spawn failed; PS/2-only input\n");
     }
 
+    #[cfg(not(feature = "boot-self-tests"))]
+    {
+        print("[init] Interactive shell is live on COM1\n");
+        true
+    }
+
+    #[cfg(feature = "boot-self-tests")]
+    validate_shell_commands(shell_shmem_init)
+}
+
+#[cfg(feature = "boot-self-tests")]
+fn validate_shell_commands(shell_shmem_init: *mut SharedBuffer) -> bool {
     for _ in 0..15 {
         yield_now();
     }

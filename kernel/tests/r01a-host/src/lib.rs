@@ -6201,6 +6201,9 @@ pub mod r19_rights_a1;
 #[cfg(test)]
 mod apex_ipc_lifetime;
 
+#[path = "../../../../init/src/spawn_report.rs"]
+mod init_spawn_report;
+
 // Phase 19.8 / R-19-3: shared reclaim pass, revoke trigger, orphan sweep.
 pub mod r19_reclaim_a1;
 pub mod r19_reclaim_a2;
