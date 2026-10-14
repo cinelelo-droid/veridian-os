@@ -2615,7 +2615,7 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                         vfs_data,
                         crate::loader::AgentKind::VfsServer,
                         None,
-                        4,
+                        crate::loader::VFS_SERVER_AGENT_IDX,
                     );
                 } else {
                     print("[init] Validation FAIL: Invalid 'vfs_server.elf'.\n");
