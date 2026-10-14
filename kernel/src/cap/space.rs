@@ -3545,6 +3545,23 @@ impl CapabilitySpace {
             .map(|h| h.id)
     }
 
+    /// Lane 14 (sec-capiso) test helper: allocate a *guarded* CNode. No
+    /// production path sets guard bits today, but `lookup_slot_cap`
+    /// consumes them — this seam lets the host suite pin the guard and
+    /// bit-budget behaviour down.
+    #[cfg(test)]
+    pub(crate) fn test_create_cnode_guarded(
+        &mut self,
+        radix_bits: u8,
+        guard: u64,
+        guard_bits: u8,
+    ) -> Result<u64, &'static str> {
+        self.alloc_cnode(
+            CNode::new(radix_bits, guard, guard_bits).ok_or("test CNode allocation failed")?,
+        )
+        .map(|h| h.id)
+    }
+
     /// R-19-1: `Capability::new` fixtures in host tests name a registry
     /// index directly (e.g. `Endpoint` at `object_ref 0xA1`).  Under the
     /// generation-checked funnel such a cap can resolve only when a live

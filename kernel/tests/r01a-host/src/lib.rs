@@ -5952,6 +5952,12 @@ pub mod r19_vspace_b2;
 // rights-reduced Frame cap must never mint an executable PTE.
 pub mod mm_frame_map_rights;
 
+// Lane 14 (sec-capiso): capability isolation security regression —
+// revoked/deleted caps are unusable, CSpace slot & cptr-addressing
+// bounds are enforced, IPC transfer cannot amplify rights, and object
+// type confusion is rejected.
+pub mod sec_capiso;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record
