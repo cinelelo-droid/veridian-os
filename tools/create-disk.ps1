@@ -11,11 +11,27 @@ param(
     [string]$OutputImage = "disk.img",
     [string]$KernelFeatures = "",
     [switch]$EnableMultiProcess,
-    [switch]$DisableMultiProcess
+    [switch]$DisableMultiProcess,
+    [switch]$StorageD1  # Stage the virtio-blk driver + vfs_server and build the D1 image
 )
 
 $ErrorActionPreference = "Stop"
 $ProjectRoot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
+
+if ($StorageD1 -and $DisableMultiProcess) {
+    Write-Host "[ERROR] -StorageD1 requires the multiprocess profile (registry + agents)." -ForegroundColor Red
+    exit 1
+}
+if ($StorageD1) {
+    # The storage profile needs the kernel's pci-program/iommu-program chain;
+    # extend rather than require the caller to spell it (run-phase4-virtio.sh
+    # line 78 parity).
+    $hasStorageFeature = $KernelFeatures -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ -eq "storage-d1" }
+    if (-not $hasStorageFeature) {
+        $KernelFeatures = (@($KernelFeatures) + "storage-d1" | Where-Object { $_ }) -join ","
+        Write-Host "[BUILD] Kernel features extended for storage profile: $KernelFeatures" -ForegroundColor Cyan
+    }
+}
 
 Write-Host "==================================================" -ForegroundColor Cyan
 Write-Host "=       VeridianOS Disk Image Builder            =" -ForegroundColor Cyan
@@ -150,6 +166,35 @@ if ($LASTEXITCODE -ne 0) {
 $VisionAgentElf = "target\x86_64-unknown-none\$Mode\vision_agent"
 Write-Host "[BUILD] Vision Agent ELF: $VisionAgentElf" -ForegroundColor Green
 
+# Storage profile (run-phase4-virtio.sh --storage-d1 parity): the ring-3
+# virtio-blk driver and the separate vfs_server agent. Both build in
+# RELEASE regardless of $BuildMode - init's loader retypes one 4 KiB frame
+# per ELF page from its bootstrap Untyped pool, and the dev-profile ELFs
+# exceed the headroom the other initramfs agents leave.
+$VirtioDriverElf = $null
+$VfsServerElf = $null
+if ($StorageD1) {
+    Write-Host "[BUILD] Building virtio-blk driver (feature storage-d1, release)..." -ForegroundColor Cyan
+    cargo build --bin virtio-blk-driver --manifest-path "crates\virtio-blk-driver\Cargo.toml" --target "x86_64-unknown-none" --release --features storage-d1
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "[ERROR] virtio-blk driver build failed!" -ForegroundColor Red
+        $env:RUSTFLAGS = $oldRustflags
+        exit 1
+    }
+    $VirtioDriverElf = "target\x86_64-unknown-none\release\virtio-blk-driver"
+    Write-Host "[BUILD] virtio-blk driver ELF: $VirtioDriverElf" -ForegroundColor Green
+
+    Write-Host "[BUILD] Building vfs_server (release)..." -ForegroundColor Cyan
+    cargo build -p vfs_server --target "x86_64-unknown-none" --release
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "[ERROR] vfs_server build failed!" -ForegroundColor Red
+        $env:RUSTFLAGS = $oldRustflags
+        exit 1
+    }
+    $VfsServerElf = "target\x86_64-unknown-none\release\vfs_server"
+    Write-Host "[BUILD] vfs_server ELF: $VfsServerElf" -ForegroundColor Green
+}
+
 $env:RUSTFLAGS = $oldRustflags
 
 # -----------------------------------------------------------------------------
@@ -177,6 +222,10 @@ if (-not $DisableMultiProcess) {
     Copy-Item $registryElf -Destination "target\registry.elf"
     Copy-Item $VisionAgentElf -Destination "target\vision_agent.elf"
 }
+if ($StorageD1) {
+    Copy-Item $VirtioDriverElf -Destination "target\virtio_blk_driver.elf"
+    Copy-Item $VfsServerElf -Destination "target\vfs_server.elf"
+}
 
 # Create a tar archive with the agents
 Set-Location target
@@ -184,6 +233,9 @@ Set-Location target
 $initramfsEntries = @("llm_agent.elf", "dummy.safetensors")
 if (-not $DisableMultiProcess) {
     $initramfsEntries = @("registry.elf", "llm_agent.elf", "vision_agent.elf", "dummy.safetensors")
+}
+if ($StorageD1) {
+    $initramfsEntries += @("virtio_blk_driver.elf", "vfs_server.elf")
 }
 tar --format=ustar -cf initramfs.tar $initramfsEntries
 if ($LASTEXITCODE -ne 0) {
@@ -194,6 +246,20 @@ if ($LASTEXITCODE -ne 0) {
 Set-Location ..
 $Initramfs = "target\initramfs.tar"
 Write-Host "[BUILD] Initramfs created: $Initramfs" -ForegroundColor Green
+
+if ($StorageD1) {
+    # The deterministic VRD1FS image (fixed-layout superblock + the
+    # writable-masked scratch.bin entry) - attached as a virtio-blk device
+    # by run-qemu.ps1 -StorageD1.
+    Write-Host "[BUILD] Generating deterministic D1 storage image..." -ForegroundColor Cyan
+    $d1Image = Join-Path $ProjectRoot "target\d1\storage-d1.img"
+    & $pythonCmd.Source (Join-Path $ProjectRoot "tools\build_d1_disk.py") $d1Image
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "[ERROR] Failed to build the D1 storage image!" -ForegroundColor Red
+        exit 1
+    }
+    Write-Host "[BUILD] D1 storage image: $d1Image" -ForegroundColor Green
+}
 
 # -- Step 3: Convert kernel ELF to flat binary --------------------------
 Write-Host "[BUILD] Converting kernel ELF to flat binary..." -ForegroundColor Yellow

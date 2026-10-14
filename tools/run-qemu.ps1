@@ -31,6 +31,7 @@ param(
     [switch]$Kvm,         # Enable Linux KVM acceleration
     [switch]$Whpx,        # Enable Windows Hypervisor Platform acceleration (crucial for nested VMX)
     [switch]$WhpxBaseCpu, # Use QEMU CPU model 'base' with WHPX when 'max' trips OVMF
+    [switch]$StorageD1,   # Build + boot the D1 storage profile (virtio-blk + blk provider + vfs server)
     [int]$Memory = 256    # RAM in MiB
 )
 
@@ -358,6 +359,9 @@ if ($IommuProgram) {
 } elseif ($PciProbe) {
     $kernelFeatureList += "pci"
 }
+if ($StorageD1) {
+    $kernelFeatureList += "storage-d1"
+}
 $kernelFeatures = $kernelFeatureList -join ","
 if ($resolvedLinuxKernelPath) {
     $kernelInfo = Get-Item -LiteralPath $resolvedLinuxKernelPath
@@ -374,7 +378,7 @@ try {
         $env:VERIDIAN_LINUX_BZIMAGE = $resolvedLinuxKernelPath
         $env:VERIDIAN_LINUX_INITRAMFS = $resolvedLinuxInitramfsPath
     }
-    & (Join-Path $ProjectRoot "tools\create-disk.ps1") -BuildMode $BuildMode -KernelFeatures $kernelFeatures -EnableMultiProcess:$EnableMultiProcess -DisableMultiProcess:$DisableMultiProcess
+    & (Join-Path $ProjectRoot "tools\create-disk.ps1") -BuildMode $BuildMode -KernelFeatures $kernelFeatures -EnableMultiProcess:$EnableMultiProcess -DisableMultiProcess:$DisableMultiProcess -StorageD1:$StorageD1
     $buildExitCode = $LASTEXITCODE
 } finally {
     if ($null -eq $oldLinuxBzImage) {
@@ -436,6 +440,14 @@ if ($LinuxGuestSmoke) {
         Write-Host "[QEMU] Linux guest debug logs CPUID/MSR/PIO/unknown VM-exits verbosely." -ForegroundColor Cyan
     }
 }
+if ($StorageD1) {
+    # The deterministic VRD1FS image rides a modern virtio-blk-pci device
+    # behind an emulated VT-d - the run-phase4-virtio.sh storage matrix
+    # (q35 + intel-iommu + iommu_platform=on) carried onto this launcher.
+    if (-not $Kvm -and -not $Whpx) {
+        Write-Host "[QEMU] NOTE: storage profile runs unaccelerated (TCG) - the D1/D3 markers may take a while." -ForegroundColor Yellow
+    }
+}
 if ($PciProbe -or $GpuDiscovery -or $IommuSmoke -or $IommuProgram) {
     Write-Host "[QEMU] PCI/GPU probe mode is read-only: no PCI command writes; firmware command bits only observed" -ForegroundColor Cyan
 }
@@ -479,6 +491,27 @@ if ($MachineQ35 -or $IntelIommu) {
 }
 if ($IntelIommu) {
     $qemuArgs += @("-device", "intel-iommu")
+}
+if ($StorageD1) {
+    # Storage profile: the deterministic VRD1FS image on a modern
+    # virtio-blk-pci device behind emulated VT-d (q35 + intel-iommu +
+    # iommu_platform=on - run-phase4-virtio.sh parity). Skip the machine
+    # and IOMMU args when their switches already emitted them.
+    $d1Disk = Join-Path $ProjectRoot "target\d1\storage-d1.img"
+    if (-not (Test-Path $d1Disk)) {
+        Write-Host "[ERROR] D1 storage image not found: $d1Disk" -ForegroundColor Red
+        exit 1
+    }
+    if (-not $MachineQ35 -and -not $IntelIommu) {
+        $qemuArgs += @("-machine", "q35")
+    }
+    if (-not $IntelIommu) {
+        # dma-translation=on is what makes the device's DMA land behind the
+        # emulated VT-d (run-phase4-virtio.sh storage matrix parity).
+        $qemuArgs += @("-device", "intel-iommu,dma-translation=on")
+    }
+    $qemuArgs += @("-drive", "file=$d1Disk,if=none,id=testdrv,format=raw")
+    $qemuArgs += @("-device", "virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on")
 }
 if ($IommuSmoke -or $IommuProgram) {
     $qemuArgs += @("-nic", "none")
@@ -541,12 +574,18 @@ if ($HypervisorProbe -or $HypervisorSmoke -or $LinuxGuestSmoke) {
     }
 } elseif ($Avx2) {
     $qemuArgs += @("-cpu", "max,+nx,+xsave,+avx,+avx2,+fma")
+} elseif ($StorageD1) {
+    # run-phase4-virtio.sh TCG parity: the validated storage matrix runs -cpu max.
+    $qemuArgs += @("-cpu", "max,+nx")
 } else {
     $qemuArgs += @("-cpu", "qemu64,+nx")
 }
 # WHPX choca frequentemente com o OVMF na injeção de interrupções SMP.
 # Reduzimos para 1 núcleo se o WHPX estiver ativo para evitar o General Protection Fault.
 if ($Whpx) {
+    $qemuArgs += @("-smp", "1", "-D", "qemu.log", "-d", "int,cpu_reset")
+} elseif ($StorageD1) {
+    # The validated storage matrix runs a single vCPU (run-phase4-virtio.sh --smp 1).
     $qemuArgs += @("-smp", "1", "-D", "qemu.log", "-d", "int,cpu_reset")
 } else {
     $qemuArgs += @("-smp", "4", "-D", "qemu.log", "-d", "int,cpu_reset")
