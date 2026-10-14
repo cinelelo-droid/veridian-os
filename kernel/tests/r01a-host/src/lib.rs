@@ -5947,6 +5947,11 @@ pub mod r19_reclaim_a3;
 // delete_thread skips the provisioned stack when its VSpace is dead.
 pub mod r19_vspace_b2;
 
+// Lane-09 (memory-mm): SYS_VSPACE_MAP_FRAME must route FRAME_MAP_EXEC
+// through the cap-rights decoder (decode_frame_page_flags) — a
+// rights-reduced Frame cap must never mint an executable PTE.
+pub mod mm_frame_map_rights;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record

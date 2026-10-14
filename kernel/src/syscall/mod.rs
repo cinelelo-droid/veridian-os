@@ -2315,27 +2315,22 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             }
 
             let map_flags = frame.r10;
-            if (map_flags & !FRAME_MAP_KNOWN_BITS) != 0 {
-                crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_FRAME: unknown map flags");
-                return u64::MAX;
-            }
-
-            // Build PTE flags from map flags.
-            let mut pte_flags = PageFlags::PRESENT | PageFlags::USER | PageFlags::NO_EXECUTE;
-            if (map_flags & FRAME_MAP_WRITE) != 0 {
-                pte_flags = pte_flags | PageFlags::WRITABLE;
-            }
-            if (map_flags & FRAME_MAP_EXEC) != 0 {
-                // W^X: cannot have write + exec
-                if (map_flags & FRAME_MAP_WRITE) != 0 {
-                    crate::serial_println!(
-                        "[SYSCALL] SYS_VSPACE_MAP_FRAME: W^X policy forbids WRITE+EXEC mappings"
-                    );
+            // Decode through the shared frame-map gate (same as
+            // SYS_FRAME_MAP/SYS_FRAME_PROTECT): rejects unknown bits,
+            // enforces W^X, requires READ on the cap for any readable
+            // mapping, WRITE for a writable one, and — the gap closed
+            // here — EXECUTE on the cap for an executable mapping. The
+            // inline decoder it replaces honored FRAME_MAP_EXEC without
+            // ever consulting the cap's EXECUTE right, so a rights-reduced
+            // (e.g. minted R|W) Frame cap could still mint an executable
+            // PTE.
+            let pte_flags = match decode_frame_page_flags(&frame_cap, map_flags) {
+                Ok(flags) => flags,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_FRAME: {}", err);
                     return u64::MAX;
                 }
-                // Clear NO_EXECUTE to allow execution
-                pte_flags = PageFlags::PRESENT | PageFlags::USER;
-            }
+            };
 
             let mapped = crate::cap::space::with_frame_mut(&frame_cap, |frame_obj| {
                 if frame_obj.size_bits() != FRAME_OBJECT_SIZE_BITS_4K {
