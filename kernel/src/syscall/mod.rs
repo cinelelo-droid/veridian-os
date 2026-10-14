@@ -2295,11 +2295,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 Some(pml4_phys) => {
                     // C2-N1: a live VSpace MUST be registered — an
                     // untracked one lets frame reclaim free pages it
-                    // still maps. On a full registry, tear the new
+                    // still maps. On a full registry OR a per-owner
+                    // quota breach (L13-T3: one CSpace may not starve
+                    // the shared 128-slot registry), tear the new
                     // VSpace back down instead of succeeding.
                     if !register_created_vspace(pml4_phys, caller_root) {
                         crate::serial_println!(
-                            "[SYSCALL] SYS_VSPACE_CREATE: VSpace registry full"
+                            "[SYSCALL] SYS_VSPACE_CREATE: VSpace registry full or owner quota reached"
                         );
                         let _ = crate::mm::vmm::destroy_vspace(pml4_phys);
                         return u64::MAX;

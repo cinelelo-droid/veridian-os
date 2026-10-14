@@ -695,10 +695,16 @@ pub fn consume_collection_and_spawn(
             Err(err) => {
                 for booted in set.components.iter() {
                     let _ = crate::sched::scheduler::delete_thread(booted.thread_idx);
-                    let _ = crate::cap::space::destroy_cspace_handle(booted.cspace_root);
+                    // L13-T1 ordering: destroy the VSpace BEFORE the CSpace.
+                    // destroy_cspace_handle now runs the dead-owner orphan
+                    // sweep — while the owner still lives this VSpace is not
+                    // a sweep candidate, so this explicit destroy cannot be
+                    // shadowed into a double-destroy; afterwards the sweep
+                    // (which would have reclaimed it anyway) finds no record.
                     let _ = crate::mm::vmm::destroy_vspace(crate::mm::address::PhysAddr::new(
                         booted.vspace_root,
                     ));
+                    let _ = crate::cap::space::destroy_cspace_handle(booted.cspace_root);
                 }
                 return Err(err);
             }

@@ -638,6 +638,12 @@ pub(crate) fn drain_pending_reclaim() -> usize {
         }
     }
     DRAINING.store(false, Ordering::Release);
+    // L13-T1: opportunistic VSpace-orphan pass on the same drain point —
+    // records whose owner CSpace died without a matching destroy_vspace
+    // are reclaimed here; a refused destroy keeps its record and a later
+    // drain retries. Runs with no locks held; the sweep takes
+    // CREATED_VSPACES / CAP_SPACE / PMM internally, in legal order.
+    let _ = crate::mm::vmm::sweep_dead_owner_vspaces();
     freed
 }
 
@@ -5447,29 +5453,60 @@ pub(crate) fn process_exit_shared_sibling_gate(
     }
 }
 
+/// L13-T1: does `root_id` still name a live CNode object? Used by the
+/// VSpace orphan sweep to detect records whose owning CSpace was
+/// destroyed without a matching `destroy_vspace`.
+///
+/// Caveat: `owner_cspace_root` on a `VSpaceRecord` is the bare id, not
+/// generation-exact — a recycled id reads live and simply defers the
+/// orphan's reclaim until that newer owner's own teardown. That is
+/// bounded drift, never a UAF (the record keeps the VSpace tagged live
+/// for reclaim purposes).
+pub fn cspace_root_live(root_id: u64) -> bool {
+    CAP_SPACE.lock().cnode(root_id).is_some()
+}
+
 /// Global `destroy_cspace` wrapper — used by `SYS_PROCESS_EXIT` and the A2
 /// bringup self-test.
 /// REV-01: destroying a CSpace requires the retained root `Capability` —
 /// `cap_usable` revalidates the exact live instance inside the destroy's
 /// own hold, so a stale/recycled root id can never tear down the wrong
 /// CNode.
+///
+/// L13-T1: on success the dead root may still own `CREATED_VSPACES`
+/// records (threads killed by `SYS_TCB_DELETE`, cross-VSpace siblings
+/// deleted by the exit gate). The orphan sweep runs after CAP_SPACE is
+/// released — `destroy_vspace` re-enters it via `cap_owns_phys` —
+/// reclaiming every dead-owner, unreferenced VSpace immediately.
 pub fn destroy_cspace(root: &Capability) -> Result<DestroyCspaceReport, &'static str> {
-    let mut space = CAP_SPACE.lock();
-    if !space.cap_usable(root) {
-        return Err("CSpace root is dead or recycled");
-    }
-    space.destroy_cspace(root.object_ref)
+    let report = {
+        let mut space = CAP_SPACE.lock();
+        if !space.cap_usable(root) {
+            return Err("CSpace root is dead or recycled");
+        }
+        space.destroy_cspace(root.object_ref)?
+    };
+    let _ = crate::mm::vmm::sweep_dead_owner_vspaces();
+    Ok(report)
 }
 
 /// REV-01: handle-only destroy entry for kernel-owned roots (spawn
 /// bookkeeping retains an `ObjectHandle`, not a cap). Generation-exact
 /// inside the hold — a recycled slot is never torn down.
+///
+/// L13-T1: same orphan sweep as `destroy_cspace` — this is the
+/// supervisor/component-teardown entry, the path that most often leaves
+/// owner-dead VSpaces behind.
 pub fn destroy_cspace_handle(root: ObjectHandle) -> Result<DestroyCspaceReport, &'static str> {
-    let mut space = CAP_SPACE.lock();
-    if !space.slot_matches_handle(CapType::CNode, root) {
-        return Err("CSpace root is dead or recycled");
-    }
-    space.destroy_cspace(root.id)
+    let report = {
+        let mut space = CAP_SPACE.lock();
+        if !space.slot_matches_handle(CapType::CNode, root) {
+            return Err("CSpace root is dead or recycled");
+        }
+        space.destroy_cspace(root.id)?
+    };
+    let _ = crate::mm::vmm::sweep_dead_owner_vspaces();
+    Ok(report)
 }
 
 /// §9.8.3 scope: Vm-family and DmaDomain object types.  These object
