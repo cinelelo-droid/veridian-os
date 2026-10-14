@@ -12,6 +12,12 @@
 //! - [`adapter`] — transport-neutral adapter core: send serialization,
 //!   bounded stream reassembly with magic resynchronization, and inbound
 //!   frame classification feeding the `state` machines
+//! - [`exec`] — **draft** GCP-EXEC extension glue (feature `gcp-exec`,
+//!   default OFF): `EXEC_COMMAND`/`EXEC_OUTPUT` extension-frame encoders,
+//!   extension classification, and a stub dispatch that answers every
+//!   well-formed command with `ExecResultPayload::not_implemented`
+//!   (ENOSYS). No execution path exists; see
+//!   `docs/phase-11_5-gcp-exec-proposal.md`.
 
 #![allow(dead_code)]
 #![allow(unused_imports)]
@@ -19,6 +25,8 @@
 pub mod wire;
 pub mod state;
 pub mod adapter;
+#[cfg(feature = "gcp-exec")]
+pub mod exec;
 
 #[cfg(test)]
 mod fuzz_harness;

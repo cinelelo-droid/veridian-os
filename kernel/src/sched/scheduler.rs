@@ -3302,6 +3302,37 @@ pub fn release_pending_exit(thread_idx: usize) {
     }
 }
 
+/// L13-T1: is `root` already claimed by the A3 pending-exit reaper?
+/// `SYS_PROCESS_EXIT` records the intent BEFORE the CSpace dies, so a
+/// pending-exit VSpace looks owner-dead to the orphan sweep — the reaper
+/// owns its destroy and the sweep must not race it.
+///
+/// Sentinel note: `slot.0 == 0` means "empty" — safe only because
+/// `alloc_slot` never hands out indices 0-3 (per-CPU idle threads,
+/// which cannot call `SYS_PROCESS_EXIT`). User-exitable threads always
+/// have index >= 4.
+pub fn pending_exit_names(root: crate::mm::address::PhysAddr) -> bool {
+    let table = PENDING_EXIT_VSPACES.lock();
+    table.iter().any(|slot| slot.0 != 0 && slot.1 == root)
+}
+
+/// L13-T1: does any thread slot still name `root` as its VSpace? The
+/// registry record's owner is the *registrar's* CSpace (init creates the
+/// agents' VSpaces), so a dead owner does not imply an unused VSpace —
+/// sweeping a live tenant's address space under it would be UAF. Any
+/// reference counts, regardless of state: a merely-blocked tenant will
+/// run again, and a dying tenant's VSpace is claimed by the pending-exit
+/// reaper anyway.
+pub fn vspace_referenced(root: crate::mm::address::PhysAddr) -> bool {
+    for idx in 0..MAX_THREADS {
+        let refers = with_tcb_mut(idx, |tcb| tcb.vspace_root == root).unwrap_or(false);
+        if refers {
+            return true;
+        }
+    }
+    false
+}
+
 /// A3 conservation baseline (bringup evidence only): captured before the
 /// evidence component spawns, compared by the reaper after full teardown.
 #[cfg(feature = "bringup-self-tests")]
@@ -3336,10 +3367,20 @@ fn reap_exited_thread(thread_idx: usize) {
     }
 
     // Try the VSpace destroy first. Retry later while it is still active.
-    let destroy_result = crate::mm::vmm::destroy_vspace(vspace);
+    // L13-T1: the registered-record variant — the orphan sweep shares
+    // destroy authority for dead-owner records. "Already in progress"
+    // means another destroyer holds the claim: keep the record and let
+    // the next pass observe the outcome. "Already released" means that
+    // destroyer finished — this VSpace is reclaimed; falling through to
+    // the record-drop below is correct, and is NOT a leak.
+    let destroy_result = crate::mm::vmm::destroy_vspace_registered(vspace);
     let still_active = matches!(
         destroy_result,
-        Err("cannot destroy the active VSpace" | "cannot destroy a VSpace active on a CPU")
+        Err(
+            "cannot destroy the active VSpace"
+                | "cannot destroy a VSpace active on a CPU"
+                | "VSpace destroy already in progress"
+        )
     );
     if still_active {
         return; // record stays; the next clear_last_switched_out retries
@@ -3355,11 +3396,16 @@ fn reap_exited_thread(thread_idx: usize) {
         }
     }
     if let Err(reason) = destroy_result {
-        crate::serial_println!(
-            "[A3] process exit: vspace destroy FAILED idx={} reason={} (record dropped)",
-            thread_idx,
-            reason
-        );
+        if reason == "VSpace record already released" {
+            // A concurrent destroyer (orphan sweep) reclaimed it — the
+            // pending record is consumed as success, not a leak.
+        } else {
+            crate::serial_println!(
+                "[A3] process exit: vspace destroy FAILED idx={} reason={} (record dropped)",
+                thread_idx,
+                reason
+            );
+        }
     }
     let _ = delete_thread(thread_idx);
 
