@@ -57,7 +57,9 @@ pub(super) fn lookup_typed_cptr(
 }
 
 pub(super) fn parse_cap_type(raw: u64) -> Option<CapType> {
-    match raw as u8 {
+    // Reject values with bits above u8 instead of truncating them — a caller
+    // that passes e.g. 0x107 must not silently decode `Frame` (0x07).
+    match u8::try_from(raw).ok()? {
         0 => Some(CapType::Null),
         1 => Some(CapType::Untyped),
         2 => Some(CapType::Tcb),
@@ -175,10 +177,14 @@ pub(super) fn parse_vspace_root(raw: u64) -> Result<PhysAddr, &'static str> {
     Ok(phys)
 }
 
-pub(super) fn register_created_vspace(root: PhysAddr, owner_cspace_root: u64) {
+/// Register a VSpace in `CREATED_VSPACES`. Returns `false` when the registry
+/// is full — the caller must then undo the creation (destroy the VSpace) or
+/// its PML4 and page-table frames leak: unregistered VSpaces have no reclaim
+/// path.
+pub(super) fn register_created_vspace(root: PhysAddr, owner_cspace_root: u64) -> bool {
     let mut registry = crate::mm::vmm::CREATED_VSPACES.lock();
     if registry.iter().flatten().any(|entry| entry.root == root) {
-        return;
+        return true;
     }
     for slot in registry.iter_mut() {
         if slot.is_none() {
@@ -187,10 +193,11 @@ pub(super) fn register_created_vspace(root: PhysAddr, owner_cspace_root: u64) {
                 owner_cspace_root,
                 affinity: crate::mm::tlb::CpuMask::new(0),
             });
-            return;
+            return true;
         }
     }
     crate::serial_println!("[SYSCALL] CREATED_VSPACES registry full, cannot register new VSpace!");
+    false
 }
 
 pub(super) fn caller_can_use_vspace(

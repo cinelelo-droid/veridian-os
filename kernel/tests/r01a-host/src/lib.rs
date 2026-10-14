@@ -19,6 +19,20 @@ pub mod slot_layout;
 /// (the host crate aliases itself as `veridian_shared`).
 pub mod syscall_abi {
     pub const AGENT_MEM_UNTYPED_SLOTS: [u64; 5] = [24, 25, 26, 27, 28];
+
+    /// Mirror of `shared::syscall_abi::FaultSnapshotAbi` — the wire layout
+    /// `write_fault_snapshot_output` serialises. Keep in sync.
+    #[repr(C)]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct FaultSnapshotAbi {
+        pub vector: u64,
+        pub fault_addr: u64,
+        pub error_code: u64,
+        pub rax: u64,
+        pub rip: u64,
+        pub rsp: u64,
+        pub rflags: u64,
+    }
 }
 
 use core::ops::{Deref, DerefMut};
@@ -208,6 +222,12 @@ pub mod mm {
             pub const fn as_u64(self) -> u64 {
                 self.0
             }
+
+            /// Mirror of production `PhysAddr::is_aligned` — required by
+            /// `syscall::helpers::parse_vspace_root` (mounted via `helpers`).
+            pub const fn is_aligned(self) -> bool {
+                self.0 & (PAGE_SIZE - 1) == 0
+            }
         }
 
         /// Mirror of the kernel `VirtAddr` — an identity wrapper used by
@@ -222,6 +242,13 @@ pub mod mm {
 
             pub const fn as_u64(self) -> u64 {
                 self.0
+            }
+
+            /// Mirror of the production `VirtAddr::align_down` — the
+            /// production `usercopy` module (mounted below) calls it when
+            /// walking the pages of a user window.
+            pub const fn align_down(self) -> Self {
+                Self(self.0 & !(PAGE_SIZE - 1))
             }
         }
     }
@@ -241,6 +268,42 @@ pub mod mm {
         pub static TRANSLATIONS: Mutex<BTreeMap<(u64, u64), u64>> =
             Mutex::new(BTreeMap::new());
 
+        /// Mirror of the kernel PTE flag set (`mm/vmm.rs` `PageFlags`) —
+        /// production `syscall::helpers::decode_frame_page_flags` builds
+        /// these values.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub struct PageFlags(pub u64);
+
+        impl PageFlags {
+            pub const NONE: Self = Self(0);
+            pub const PRESENT: Self = Self(1 << 0);
+            pub const WRITABLE: Self = Self(1 << 1);
+            pub const USER: Self = Self(1 << 2);
+            pub const WRITE_THROUGH: Self = Self(1 << 3);
+            pub const NO_CACHE: Self = Self(1 << 4);
+            pub const ACCESSED: Self = Self(1 << 5);
+            pub const DIRTY: Self = Self(1 << 6);
+            pub const HUGE_PAGE: Self = Self(1 << 7);
+            pub const PAT: Self = Self(1 << 7);
+            pub const GLOBAL: Self = Self(1 << 8);
+            pub const NO_EXECUTE: Self = Self(1u64 << 63);
+
+            pub const fn bits(self) -> u64 {
+                self.0
+            }
+
+            pub const fn contains(self, other: Self) -> bool {
+                self.0 & other.0 == other.0
+            }
+        }
+
+        impl core::ops::BitOr for PageFlags {
+            type Output = Self;
+            fn bitor(self, rhs: Self) -> Self {
+                Self(self.0 | rhs.0)
+            }
+        }
+
         /// Mirror of the kernel unmap outcome.
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
         pub enum UnmapError {
@@ -248,11 +311,26 @@ pub mod mm {
             ShootdownFailed(crate::mm::tlb::TlbShootdownError),
         }
 
-        /// Mirror of the kernel `VSpaceRecord` (only the fields the
-        /// reclaim path reads).
+        /// Host-test seam for the production `active_pml4()` (the current
+        /// CR3): `usercopy::validate_user_window` walks pages in the active
+        /// VSpace — tests set this root and seed `TRANSLATIONS` under it.
+        static ACTIVE_PML4: core::sync::atomic::AtomicU64 =
+            core::sync::atomic::AtomicU64::new(0);
+
+        pub fn active_pml4() -> PhysAddr {
+            PhysAddr::new(ACTIVE_PML4.load(core::sync::atomic::Ordering::Relaxed))
+        }
+
+        pub fn set_active_pml4_for_test(root: PhysAddr) {
+            ACTIVE_PML4.store(root.as_u64(), core::sync::atomic::Ordering::Relaxed);
+        }
+
+        /// Mirror of the kernel `VSpaceRecord` (fields the reclaim path and
+        /// `syscall::helpers` read).
         pub struct VSpaceRecord {
             pub root: PhysAddr,
             pub owner_cspace_root: u64,
+            pub affinity: crate::mm::tlb::CpuMask,
         }
 
         /// VSpace liveness registry — a record means the page tables are
@@ -349,6 +427,7 @@ pub mod mm {
                     *slot = Some(VSpaceRecord {
                         root,
                         owner_cspace_root,
+                        affinity: crate::mm::tlb::CpuMask::new(0),
                     });
                     return;
                 }
@@ -356,12 +435,25 @@ pub mod mm {
             panic!("CREATED_VSPACES model full");
         }
 
-        /// Test reset: drop every record and every translation.
+        /// Test reset: drop every record, translation and the active root.
         pub fn reset_vspaces() {
             *CREATED_VSPACES.lock() = [const { None }; 128];
             TRANSLATIONS.lock().clear();
+            set_active_pml4_for_test(PhysAddr::new(0));
         }
     }
+
+    /// Production `mm/user_range.rs` is mounted at the crate root
+    /// (`crate::user_range`); re-export so production code paths that spell
+    /// it `crate::mm::user_range` resolve identically.
+    pub use crate::user_range;
+
+    /// Production user-pointer validation + copy helpers, mounted by path.
+    /// Tests may call only the pure validation paths (`validate_*`,
+    /// `copy_to_user_in_vspace` error paths) — the copy primitives contain
+    /// GS-relative fault-recovery asm that must never execute on host.
+    #[path = "../../../../src/mm/usercopy.rs"]
+    pub mod usercopy;
 
     pub mod pmm {
         use crate::mm::address::PhysAddr;
@@ -430,13 +522,27 @@ pub mod mm {
     }
 
     pub mod tlb {
-        use core::sync::atomic::{AtomicUsize, Ordering};
+        use core::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
         /// Mirror of the kernel `TlbShootdownError` — the model never
         /// produces it, but `UnmapError::ShootdownFailed` must name it.
         #[derive(Debug, Clone, Copy, PartialEq, Eq)]
         pub enum TlbShootdownError {
             Timeout,
+        }
+
+        /// Mirror of the kernel `CpuMask` (`mm/tlb.rs`) — only the shape
+        /// `VSpaceRecord.affinity` needs is modelled.
+        pub struct CpuMask(pub AtomicU64);
+
+        impl CpuMask {
+            pub const fn new(val: u64) -> Self {
+                Self(AtomicU64::new(val))
+            }
+
+            pub fn load(&self) -> u64 {
+                self.0.load(Ordering::Relaxed)
+            }
         }
 
         /// Host-test seam: the "current" CPU index.  Production uses
@@ -613,6 +719,19 @@ pub mod sched {
             BlockedOnReceive,
             BlockedOnNotification,
         }
+
+        /// Mirror of the production `sched::tcb::FaultSnapshot` — consumed
+        /// by `syscall::helpers::write_fault_snapshot_output`.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub struct FaultSnapshot {
+            pub vector: u64,
+            pub fault_addr: u64,
+            pub error_code: u64,
+            pub rax: u64,
+            pub rip: u64,
+            pub rsp: u64,
+            pub rflags: u64,
+        }
     }
 
     pub mod scheduler {
@@ -623,6 +742,9 @@ pub mod sched {
         pub const MAX_THREADS: usize = 8;
 
         pub struct TestTcb {
+            /// Lane 15: production `syscall::helpers::thread_tid` reads
+            /// `tcb.tid`; the model carries a plain field.
+            pub tid: u64,
             pub prev_blocked: Option<usize>,
             pub next_blocked: Option<usize>,
             pub ipc_message: MessageRegisters,
@@ -641,6 +763,7 @@ pub mod sched {
         impl TestTcb {
             pub fn new() -> Self {
                 Self {
+                    tid: 0,
                     prev_blocked: None,
                     next_blocked: None,
                     ipc_message: MessageRegisters::empty(),
@@ -5853,6 +5976,18 @@ pub mod syscall {
     #[path = "../../../../src/syscall/abi.rs"]
     pub mod abi;
     pub use abi::*;
+
+    /// Lane 15 (`sec-syscall-ipc`): the production syscall-input-validation
+    /// helpers, mounted by path. `pub(super)` items stay visible to the
+    /// sibling test module below (both are children of `syscall`).
+    #[path = "../../../../src/syscall/helpers.rs"]
+    pub mod helpers;
+
+    /// Lane 15: negative / fuzz-style tests over the production validation
+    /// layer (helpers + mm::usercopy + cap::space).
+    #[cfg(test)]
+    #[path = "../sec15_syscall_ipc.rs"]
+    pub mod sec15_syscall_ipc;
 }
 
 // Phase 14 / R0.5 A1: the production Vm-family object model
