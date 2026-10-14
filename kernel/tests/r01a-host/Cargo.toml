@@ -11,6 +11,12 @@ publish = false
 [features]
 r01b-runtime-ipc = []
 pci-program = []
+# Lane 16: mirror of the kernel `iommu-program` gate — compiles the
+# `#[cfg(feature = "iommu-program")]` arms inside the #[path]-mounted
+# production sources (cap/space.rs detach/quarantine bodies). The gate
+# flips ONLY which fail-closed arm executes; hardware programming is
+# still stubbed to refuse on host.
+iommu-program = []
 
 [dependencies]
 heapless = { version = "0.8", default-features = false }
