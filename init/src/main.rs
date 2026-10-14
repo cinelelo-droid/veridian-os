@@ -641,6 +641,63 @@ fn validate_fault_handling() -> bool {
     true
 }
 
+/// Lane-03 lifecycle evidence: a managed thread that faults WITHOUT a
+/// registered fault handler must not halt the system — the kernel parks it
+/// as `Faulted` with a retrievable snapshot, and the supervisor reaps it
+/// with TCB_DELETE. Complements `validate_fault_handling` (the routed path).
+fn validate_unhandled_fault_park() -> bool {
+    // Reuse the managed TCB cap: validate_fault_handling deleted its thread,
+    // and SYS_TCB_DELETE unbinds the TCB object, so a fresh create binds a
+    // new thread to the same slot.
+    if tcb_create(CPTR_AUX_TCB_MANAGED, 4) == u64::MAX {
+        print("[init-tx] tcb create for unhandled-fault test failed\n");
+        return false;
+    }
+    if tcb_configure(
+        CPTR_AUX_TCB_MANAGED,
+        trigger_fault as *const () as u64,
+        0,
+        0,
+        0,
+    ) == u64::MAX
+    {
+        print("[init-tx] tcb configure for unhandled-fault test failed\n");
+        return false;
+    }
+
+    // Deliberately NO tcb_set_fault_handler: the ud2 fault cannot be routed.
+    tcb_start(CPTR_AUX_TCB_MANAGED);
+
+    // Yield until the sibling runs into its ud2 and the kernel parks it —
+    // the snapshot becomes readable only after the fault is recorded. On a
+    // kernel without the park path this loop never finishes (machine halt).
+    let mut snapshot = FaultSnapshotAbi::default();
+    let mut observed = false;
+    for _ in 0..64 {
+        yield_now();
+        if tcb_fault_get_snapshot(CPTR_AUX_TCB_MANAGED, &mut snapshot) != u64::MAX {
+            observed = true;
+            break;
+        }
+    }
+    if !observed {
+        print("[init-tx] unhandled fault produced no snapshot\n");
+        return false;
+    }
+    if snapshot.vector != 6 {
+        print("[init-tx] unhandled fault snapshot wrong vector\n");
+        return false;
+    }
+
+    // Reap the parked thread; the supervisor retains full authority.
+    if tcb_delete(CPTR_AUX_TCB_MANAGED) == u64::MAX {
+        print("[init-tx] delete of parked faulted thread failed\n");
+        return false;
+    }
+    print("[init-tx] unhandled fault park OK\n");
+    true
+}
+
 fn validate_ipc_cap_transfer(direct_endpoint_cptr: u64) -> bool {
     // Retype a new endpoint into slot 10 for cap transfer test.
     if retype_endpoint(CPTR_IPC_CAP_ENDPOINT) == u64::MAX {
@@ -2292,6 +2349,11 @@ fn sender_loop(endpoint_cptr: u64) -> ! {
         }
     }
     if !validate_fault_handling() {
+        loop {
+            yield_now();
+        }
+    }
+    if !validate_unhandled_fault_park() {
         loop {
             yield_now();
         }
