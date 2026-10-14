@@ -4,13 +4,16 @@
 //! pattern). Looks the block provider up as `blk`, HELLOs it with a copy
 //! of this server's receive endpoint, mounts the fixed-layout VRD1FS
 //! THROUGH the provider, registers itself as `vfs`, and serves
-//! open/read/close to clients. Per the addendum, data crosses the IPC in
-//! bounded 8-word register chunks over pure SEND+RECV (no reply-chain
-//! machinery on this path); the device-level streaming (one virtio-blk
-//! request per range) stays at the provider. Single-threaded and
-//! single-client: the serve loop and the provider transport calls are
-//! phase-separated, so the one receive endpoint never multiplexes
-//! concurrent traffic.
+//! open/read/write/close to clients. Per the addendum, data crosses the
+//! IPC in bounded 8-word register chunks over pure SEND+RECV (no
+//! reply-chain machinery on this path); the device-level streaming (one
+//! virtio-blk request per range) stays at the provider. Writes arrive as
+//! the same bounded chunks on the requester→server direction
+//! ([`D3_VFS_WCHUNK`], staged exactly like the provider's STORE_CHUNK)
+//! plus a [`D3_VFS_WRITE`] commit — the 10.6 write path the serve loop
+//! was contracted for. Single-threaded and single-client: the serve loop
+//! and the provider transport calls are phase-separated, so the one
+//! receive endpoint never multiplexes concurrent traffic.
 
 #![no_std]
 #![no_main]
@@ -25,9 +28,9 @@ use libveridian::types::{
     MessageRegisters, RecvOutput,
 };
 use veridian_shared::d3_contract::{
-    D3_CHUNK_BYTES, D3_CHUNK_DATA_WORDS, D3_OP_CHUNK, D3_OP_DONE, D3_OP_ERR, D3_OP_HELLO,
-    D3_OP_LOAD_RANGE, D3_OP_STORE_CHUNK, D3_OP_STORE_RANGE, D3_VFS_CLOSE, D3_VFS_HELLO,
-    D3_VFS_OPEN, D3_VFS_READ,
+    splice_write_chunk, D3_CHUNK_BYTES, D3_CHUNK_DATA_WORDS, D3_OP_CHUNK, D3_OP_DONE, D3_OP_ERR,
+    D3_OP_HELLO, D3_OP_LOAD_RANGE, D3_OP_STORE_CHUNK, D3_OP_STORE_RANGE, D3_VFS_CLOSE,
+    D3_VFS_HELLO, D3_VFS_OPEN, D3_VFS_READ, D3_VFS_STAGE_BYTES, D3_VFS_WCHUNK, D3_VFS_WRITE,
 };
 use veridian_vfs_proto::{
     BlockVfsTransport, BufferRef, FileDescriptor, FileMode, OpenFlags, PathRef, ProcessId,
@@ -40,6 +43,13 @@ const OP_TIMEOUT_US: u64 = 5_000_000;
 /// The evidence client's receive endpoint (deposited by the D3_VFS_HELLO
 /// cap transfer) — every client-facing response SENDs here.
 static mut CLIENT_EP: u64 = 0;
+
+/// The write stage (the requester-side mirror of the provider's
+/// PROVIDER_STAGE): D3_VFS_WCHUNK messages splice in sequentially, the
+/// D3_VFS_WRITE commit consumes `stage[..len]`.
+static mut WRITE_STAGE: [u8; D3_VFS_STAGE_BYTES] = [0; D3_VFS_STAGE_BYTES];
+/// Bytes staged so far by the current write stream.
+static mut WRITE_STAGED: usize = 0;
 
 #[panic_handler]
 fn panic(_: &PanicInfo) -> ! {
@@ -164,9 +174,19 @@ fn serve(
             D3_VFS_OPEN => {
                 let name = name_from_words(&out[5..9]);
                 let name_len = name.iter().position(|&byte| byte == 0).unwrap_or(32);
+                // Optional flags word (message word5 → out[9], gated on the
+                // received length — a 5-word OPEN is the pre-extension
+                // READ-only shape). The client library refuses write on a
+                // READ-opened handle, so write streams need WRITE/RDWR here;
+                // the transport still enforces the entry's writable-mask bit.
+                let flags = if out[2] >= 6 {
+                    OpenFlags::from(out[9] as u32)
+                } else {
+                    OpenFlags::READ
+                };
                 let response = client.open(
                     PathRef::new(name.as_ptr() as u64, name_len as u32),
-                    OpenFlags::READ,
+                    flags,
                     FileMode::empty(),
                 );
                 match response {
@@ -195,6 +215,47 @@ fn serve(
                 let fd = FileDescriptor::new(out[5] as i32);
                 let _ = client.close(fd);
                 send_one(target, 0);
+            }
+            D3_VFS_WCHUNK => {
+                // Requester→server write stream (the STORE_CHUNK mirror):
+                // sequential splice into WRITE_STAGE; a dropped chunk only
+                // fails the commit's coverage check — never a response here,
+                // the commit carries the verdict.
+                let off = out[5] as usize;
+                let words: &[u64; D3_CHUNK_DATA_WORDS] =
+                    out[6..6 + D3_CHUNK_DATA_WORDS].try_into().unwrap();
+                unsafe {
+                    splice_write_chunk(
+                        &mut *(&raw mut WRITE_STAGE),
+                        &mut *(&raw mut WRITE_STAGED),
+                        off,
+                        words,
+                    );
+                }
+            }
+            D3_VFS_WRITE => {
+                let fd = FileDescriptor::new(out[5] as i32);
+                let len = out[6] as usize;
+                let staged = unsafe { WRITE_STAGED };
+                let result = if len <= D3_VFS_STAGE_BYTES && len <= staged {
+                    let stage = unsafe { &*(&raw const WRITE_STAGE) };
+                    client.write(fd, BufferRef::new(stage.as_ptr() as u64, len as u32))
+                } else {
+                    Err(VfsError::InvalidInput)
+                };
+                // The stage belongs to the stream that committed — never
+                // let its coverage leak into a later stream.
+                unsafe {
+                    WRITE_STAGED = 0;
+                }
+                match result {
+                    Ok(bytes) if bytes as usize == len => {
+                        send_one(target, D3_OP_DONE);
+                    }
+                    _ => {
+                        send_one(target, D3_OP_ERR);
+                    }
+                }
             }
             _ => {
                 send_one(target, D3_OP_ERR);
