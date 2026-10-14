@@ -12,6 +12,8 @@ pub enum Icon {
 pub enum Effect {
     Input(&'static [u8]),
     CycleTheme,
+    Files,
+    Terminal,
 }
 
 #[derive(Clone, Copy)]
@@ -39,7 +41,7 @@ pub const ACTIONS: &[Action] = &[
             label: b"F4 Terminal",
             icon: Icon::Terminal,
         }),
-        effect: Effect::Input(b"\x15\x0c"),
+        effect: Effect::Terminal,
     },
     Action {
         id: 2,
@@ -49,7 +51,7 @@ pub const ACTIONS: &[Action] = &[
             label: b"F2 Ficheiros",
             icon: Icon::Files,
         }),
-        effect: Effect::Input(b"\x15run ls -l blk:\n"),
+        effect: Effect::Files,
     },
     Action {
         id: 3,

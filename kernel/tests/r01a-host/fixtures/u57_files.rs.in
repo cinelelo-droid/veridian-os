@@ -1,0 +1,180 @@
+fn u57_snapshot(count: usize) -> files::Snapshot {
+    let mut snapshot = files::Snapshot::EMPTY;
+    snapshot.len = count;
+    for index in 0..count.min(files::MAX) {
+        snapshot.rows[index].name[..6].copy_from_slice(b"file-0");
+        snapshot.rows[index].name[5] = b'A' + index as u8;
+        snapshot.rows[index].size = index as u64 * 123;
+        snapshot.rows[index].executable = index % 2 != 0;
+    }
+    snapshot
+}
+
+#[test]
+fn u57_root_refresh_refuses_stale_and_duplicate_completions() {
+    let mut browser = files::Browser::new();
+    browser.begin(files::Root::Disk, 2);
+    browser.begin(files::Root::Ram, 5);
+    assert!(!browser.complete(2, u57_snapshot(16)));
+    assert!(browser.loading);
+    assert!(browser.complete(5, u57_snapshot(2)));
+    assert_eq!(browser.root, files::Root::Ram);
+    assert_eq!(browser.snapshot.len, 2);
+    assert!(!browser.complete(5, files::Snapshot::failed("busy")));
+    browser.begin(files::Root::Ram, 7);
+    assert_eq!(browser.snapshot.len, 0);
+    assert!(browser.selected.is_none());
+    assert!(!browser.complete(5, u57_snapshot(16)));
+}
+
+#[test]
+fn u57_error_oversize_and_empty_snapshots_never_expose_partial_rows() {
+    let mut browser = files::Browser::new();
+    browser.begin(files::Root::Disk, 2);
+    let mut broken = u57_snapshot(3);
+    broken.error = Some("cleanup");
+    assert!(browser.complete(2, broken));
+    assert_eq!(browser.snapshot.len, 0);
+    assert_eq!(browser.snapshot.error, Some("cleanup"));
+    browser.begin(files::Root::Ram, 4);
+    assert!(browser.complete(4, u57_snapshot(17)));
+    assert_eq!(browser.snapshot.error, Some("too-large"));
+    browser.begin(files::Root::Ram, 6);
+    assert!(browser.complete(6, files::Snapshot::EMPTY));
+    assert_eq!(browser.snapshot.len, 0);
+    assert!(browser.snapshot.error.is_none());
+}
+
+#[test]
+fn u57_all_sixteen_rows_are_selectable_across_bounded_pages() {
+    let mut browser = files::Browser::new();
+    browser.begin(files::Root::Disk, 2);
+    browser.complete(2, u57_snapshot(16));
+    for index in 0..16 {
+        if index == 8 { assert!(matches!(browser.click(720, 440), files::Change::Paint)); }
+        assert!(matches!(browser.click(230, 180 + (index % 8) * 30), files::Change::Paint));
+        assert_eq!(browser.selected, Some(index));
+    }
+    assert!(matches!(browser.click(720, 440), files::Change::None));
+    assert_eq!(browser.page, 1);
+    assert!(matches!(browser.click(660, 440), files::Change::Paint));
+    assert_eq!(browser.page, 0);
+    assert!(matches!(browser.click(660, 440), files::Change::None));
+    assert!(matches!(browser.click(180, 175), files::Change::None));
+    assert!(matches!(browser.click(756, 175), files::Change::None));
+}
+
+#[test]
+fn u57_buttons_use_painted_bounds_and_keys_do_not_become_shell_commands() {
+    let mut browser = files::Browser::new();
+    browser.begin(files::Root::Disk, 2);
+    assert!(matches!(browser.click(44, 145), files::Change::Load(files::Root::Disk)));
+    assert!(matches!(browser.click(159, 220), files::Change::Load(files::Root::Ram)));
+    assert!(matches!(browser.click(160, 220), files::Change::None));
+    assert!(matches!(browser.click(700, 120), files::Change::Load(files::Root::Disk)));
+    assert!(matches!(browser.key(b'R'), files::Change::Load(files::Root::Disk)));
+    for byte in b"echo hello\n" { assert!(matches!(browser.key(*byte), files::Change::None)); }
+    assert!(matches!(browser.click(230, 180), files::Change::None));
+}
+
+#[test]
+fn u57_mailbox_tokens_track_latest_root_without_losing_a_refresh() {
+    let exchange = file_exchange::Exchange::new();
+    assert!(exchange.pending(0).is_none());
+    let a = exchange.request(files::Root::Disk);
+    let b = exchange.request(files::Root::Ram);
+    let c = exchange.request(files::Root::Ram);
+    assert_ne!(b, c);
+    assert_eq!(exchange.pending(a), Some((c, files::Root::Ram)));
+    assert!(exchange.publish(file_exchange::Completion { token: a, snapshot: u57_snapshot(1) }));
+    assert!(exchange.publish(file_exchange::Completion { token: c, snapshot: u57_snapshot(2) }));
+    let got = exchange.take().unwrap();
+    assert_eq!(got.token, c);
+    assert_eq!(got.snapshot.len, 2);
+    assert!(exchange.take().is_none());
+    assert!(exchange.pending(c).is_none());
+}
+
+#[test]
+fn u57_ui_events_are_fifo_bounded_atomic_and_wrap_without_loss() {
+    use desktop_events::Event;
+    let events = desktop_events::Events::new();
+    for _ in 0..50 {
+        for index in 0..15 { assert!(events.push(Event::Click(index, 600 - index))); }
+        assert!(!events.push(Event::Terminal));
+        for index in 0..15 { assert_eq!(events.pop(), Some(Event::Click(index, 600 - index))); }
+        assert!(events.pop().is_none());
+    }
+    assert!(events.push(Event::Files));
+    assert!(events.push(Event::Terminal));
+    assert_eq!(events.pop(), Some(Event::Files));
+    assert_eq!(events.pop(), Some(Event::Terminal));
+}
+
+#[test]
+fn u57_ui_queue_transfers_intents_between_real_host_threads() {
+    let queue = std::sync::Arc::new(desktop_events::Events::new());
+    let producer = queue.clone();
+    let thread = std::thread::spawn(move || {
+        for index in 0..2000 {
+            while !producer.push(desktop_events::Event::Click(index, index + 1)) { std::thread::yield_now(); }
+        }
+    });
+    for index in 0..2000 {
+        loop {
+            if let Some(event) = queue.pop() {
+                assert_eq!(event, desktop_events::Event::Click(index, index + 1));
+                break;
+            }
+            std::thread::yield_now();
+        }
+    }
+    thread.join().unwrap();
+}
+
+#[test]
+fn u57_late_echo_and_output_survive_a_hidden_terminal_without_painting_over_files() {
+    let mut desktop = desktop::Desktop::new();
+    let mut expected = desktop::Desktop::new();
+    let mut screen = U55Pixels::new();
+    let mut reference = U55Pixels::new();
+    desktop.paint(&mut screen);
+    for &byte in b"echo Draft-" { desktop.echo(&mut screen, byte); expected.echo(&mut reference, byte); }
+    let mut browser = files::Browser::new();
+    browser.begin(files::Root::Disk, 2);
+    browser.complete(2, u57_snapshot(1));
+    browser.paint(&mut screen, &theme::LIGHT);
+    let files_pixels = screen.pixels.clone();
+    for &byte in b"Retained" { desktop.echo(&mut graphics::Hidden, byte); expected.echo(&mut reference, byte); }
+    for &byte in b"\r\nBackground output\r\n" { desktop.write(&mut graphics::Hidden, byte); expected.write(&mut reference, byte); }
+    assert_eq!(screen.pixels, files_pixels);
+    desktop.paint(&mut screen);
+    expected.paint(&mut reference);
+    assert_eq!(screen.pixels, reference.pixels);
+}
+
+#[test]
+fn u57_file_scene_is_strip_equivalent_with_long_names_numbers_and_themes() {
+    let mut browser = files::Browser::new();
+    browser.begin(files::Root::Disk, 2);
+    let mut snapshot = u57_snapshot(16);
+    snapshot.rows[0].name.fill(b'W');
+    snapshot.rows[0].size = u64::MAX;
+    browser.complete(2, snapshot);
+    browser.click(230, 180);
+    for theme in [&theme::LIGHT, &theme::DARK] {
+        let mut full = U55Pixels::new();
+        browser.paint(&mut full, theme);
+        let mut progressive = U55Pixels::new();
+        for top in (0..600).step_by(24) {
+            progressive.top = top;
+            progressive.bottom = (top + 24).min(600);
+            browser.paint(&mut progressive, theme);
+        }
+        assert_eq!(full.pixels, progressive.pixels);
+        assert!(full.pixels[800 * 600..].iter().all(|&v| v == 0xdeadbeef));
+        assert_eq!(full.pixels[110 * 800 + 400], theme.palette.paper);
+    }
+    let mut digits = [0; 20];
+    assert_eq!(files::number(u64::MAX, &mut digits), b"18446744073709551615");
+}

@@ -18,11 +18,13 @@ mod tests {
     #[test]
     fn input_intent_does_not_render_from_irq_or_publish_a_theme_packet() {
         let source = read_anchor("console/src/main.rs");
-        assert!(source.contains("action.effect == actions::Effect::CycleTheme"));
+        assert!(source.contains("actions::Effect::CycleTheme =>"));
         let local = source.find("graphics::request_next_theme();").unwrap();
-        // U56 re-aim: keyboard and click delivery share the same disjoint effect branches.
+        // U57 re-aim: UI intents and shell packets occupy distinct match arms.
         assert!(
-            source[local..].find("} else {").unwrap()
+            source[local..]
+                .find("actions::Effect::Input(_) =>")
+                .unwrap()
                 < source[local..].find("rx_push_batch(bytes)").unwrap()
         );
         let graphics = read_anchor("console/src/graphics.rs");

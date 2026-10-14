@@ -61,7 +61,8 @@ mod tests {
         assert!(backend.contains("prior mode restored"));
         // U55 re-aim: the shared action catalog now owns the command packets.
         let keys = read_anchor("console/src/actions.rs");
-        assert!(keys.contains("run ls -l blk:"));
+        // U57: Files is a typed graphical intent over the native SDK.
+        assert!(keys.contains("effect: Effect::Files"));
         assert!(keys.contains("ps --brief"));
     }
 

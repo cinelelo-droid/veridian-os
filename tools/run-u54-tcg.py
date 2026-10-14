@@ -101,9 +101,13 @@ def exercise(session, records):
     u53.exercise(session, records, capture_override=capture)
     qmp = u53.Qmp(Path(session.log.name).parent / "monitor.sock")
     try:
-        # F4 returns to the terminal through Ctrl-U/Ctrl-L, never RUN/CLOSE.
+        # F4 preserves the terminal. Explicit Ctrl+L requests a clear.
         start = len(session.data)
         qmp.tap("f4")
+        session.expect(b"[FILES] terminal", start, 30)
+        qmp.key("ctrl", True)
+        qmp.tap("l")
+        qmp.key("ctrl", False)
         cleared = session.expect(b"\x1b[2J\x1b[H", start, 30)
         end = session.expect(b"veridian> ", cleared, 30)
         response = bytes(session.data[start:end]).decode("ascii", errors="replace")

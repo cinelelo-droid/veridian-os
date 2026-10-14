@@ -193,7 +193,7 @@ def exercise(session, records, capture_override=None):
         session.expect(b"veridian> ", clear, 30)
         records.append({"control": "Ctrl+L", "input": "native PS/2 control key",
                         "terminal_clear_and_prompt_redraw": True})
-        shortcut(2, "run", "hello.txt", 0)
+        keyboard_command("run ls -l blk:", "hello.txt", 0)
         capture("desktop-files", ("hello.txt", "exited code=0"))
         # Colon is a real Shift+semicolon key event, not injected guest text.
         keyboard_command("run stat blk:hello.txt", r"file bytes=49 exec=no name=blk:hello.txt", 0)
@@ -210,7 +210,11 @@ def exercise(session, records, capture_override=None):
 
 if __name__ == "__main__":
     base.diagnose = u50.diagnose
-    if (ROOT / "console/src/mouse.rs").exists():
+    if (ROOT / "console/src/files.rs").exists():
+        current = importlib.import_module("run-u57-tcg")
+        base.main(build_image=current.build, drive=current.exercise, lane="U57",
+                  description=current.__doc__, validate_image=current.validate, session_type=u50.Session)
+    elif (ROOT / "console/src/mouse.rs").exists():
         current = importlib.import_module("run-u56-tcg")
         base.main(build_image=current.build, drive=current.exercise, lane="U56",
                   description=current.__doc__, validate_image=current.validate,

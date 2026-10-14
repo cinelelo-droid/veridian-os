@@ -3,9 +3,11 @@
 //! untyped only after an exclusive Display claim, and SYS_RETYPE/MAP enforce it.
 use crate::desktop::{Desktop, HEIGHT, Pixels, WIDTH};
 use crate::theme;
-use crate::{mouse, pointer};
-use core::sync::atomic::{AtomicUsize, Ordering};
-use libveridian::syscalls::{cnode_revoke, ioport_enable, print, retype, vspace_map_frame_into};
+use crate::{desktop_events, file_exchange, files, mouse, pointer};
+use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use libveridian::syscalls::{
+    cnode_revoke, ioport_enable, print, retype, signal, vspace_map_frame_into,
+};
 use veridian_shared::boot_info::*;
 use veridian_shared::ddenv::*;
 use veridian_shared::syscall_abi::*;
@@ -21,6 +23,43 @@ static mut APPLIED_THEME: usize = 0;
 static POINTER_POSITION: AtomicUsize = AtomicUsize::new(0);
 static mut POINTER: pointer::Pointer = pointer::Pointer::new();
 static mut PAINTED_POSITION: usize = 0;
+static EVENTS: desktop_events::Events = desktop_events::Events::new();
+static FILES_FOCUSED: AtomicBool = AtomicBool::new(false);
+static mut FILES_VISIBLE: bool = false;
+static mut FILES: files::Browser = files::Browser::new();
+
+pub(crate) struct Hidden;
+impl Pixels for Hidden {
+    fn pixel(&mut self, _: usize, _: usize, _: u32) {}
+    fn bounds(&self) -> (usize, usize, usize, usize) {
+        (0, 0, 0, 0)
+    }
+}
+
+pub fn files_focused() -> bool {
+    FILES_FOCUSED.load(Ordering::Acquire)
+}
+
+pub fn request_event(event: desktop_events::Event) -> bool {
+    if !EVENTS.push(event) {
+        print("[CONSOLE] UI action refused: busy/full (15 intents)\n");
+        return false;
+    }
+    match event {
+        desktop_events::Event::Files => FILES_FOCUSED.store(true, Ordering::Release),
+        desktop_events::Event::Terminal => FILES_FOCUSED.store(false, Ordering::Release),
+        _ => {}
+    }
+    true
+}
+
+fn load_files(browser: &mut files::Browser, root: files::Root) {
+    let token = file_exchange::EXCHANGE.request(root);
+    browser.begin(root, token);
+    print("[FILES] loading root=");
+    print(root.path());
+    print("\n");
+}
 
 /// Input workers publish position only; painting stays on the sole provider.
 pub fn request_pointer(x: usize, y: usize) {
@@ -297,6 +336,7 @@ pub fn initialize(provider_tcb: u64) -> bool {
 /// At most24 scanlines per door request: publish UART/keyboard first, then
 /// complete the scene without spending a whole client reply deadline in paint.
 pub fn compose_step() {
+    let mut wake_worker = false;
     struct Strip {
         top: usize,
         bottom: usize,
@@ -314,6 +354,44 @@ pub fn compose_step() {
     // SAFETY: only the provider calls this, before dispatch, with no IPC in paint.
     unsafe {
         if let Some(desktop) = (&mut *(&raw mut DESKTOP)).as_mut() {
+            let browser = &mut *(&raw mut FILES);
+            for _ in 0..15 {
+                let Some(event) = EVENTS.pop() else {
+                    break;
+                };
+                let change = match event {
+                    desktop_events::Event::Files => {
+                        FILES_VISIBLE = true;
+                        ACTIVE = 2;
+                        files::Change::Load(browser.root)
+                    }
+                    desktop_events::Event::Terminal => {
+                        FILES_VISIBLE = false;
+                        ACTIVE = 0;
+                        print("[FILES] terminal\n");
+                        files::Change::Paint
+                    }
+                    desktop_events::Event::Click(x, y) if FILES_VISIBLE => browser.click(x, y),
+                    desktop_events::Event::Key(byte) if FILES_VISIBLE => browser.key(byte),
+                    _ => files::Change::None,
+                };
+                match change {
+                    files::Change::Load(root) => {
+                        load_files(browser, root);
+                        wake_worker = true;
+                        COMPOSED_ROWS = 0;
+                    }
+                    files::Change::Paint => {
+                        COMPOSED_ROWS = 0;
+                    }
+                    files::Change::None => {}
+                }
+            }
+            if let Some(completion) = file_exchange::EXCHANGE.take() {
+                if browser.complete(completion.token, completion.snapshot) && FILES_VISIBLE {
+                    COMPOSED_ROWS = 0;
+                }
+            }
             let requested = THEME_REQUESTED.load(Ordering::Acquire);
             if requested != APPLIED_THEME {
                 desktop.set_theme(theme::at_generation(requested));
@@ -327,7 +405,17 @@ pub fn compose_step() {
                 top: COMPOSED_ROWS,
                 bottom: (COMPOSED_ROWS + 24).min(HEIGHT),
             };
-            desktop.paint(&mut strip);
+            if FILES_VISIBLE {
+                crate::components::scene_with_hint(
+                    &mut strip,
+                    desktop.theme(),
+                    &crate::layout::NATIVE,
+                    b"R atualiza. Selecione um ficheiro. Esc volta.",
+                );
+                browser.paint(&mut strip, desktop.theme());
+            } else {
+                desktop.paint(&mut strip);
+            }
             desktop.toolbar(&mut strip, ACTIVE);
             desktop.readiness(&mut strip, READY);
             COMPOSED_ROWS = strip.bottom;
@@ -341,8 +429,34 @@ pub fn compose_step() {
                     }
                 }
                 print("\n");
+                if FILES_VISIBLE {
+                    print("[FILES] visible root=");
+                    print(browser.root.path());
+                    print(" entries=");
+                    decimal(browser.snapshot.len);
+                    print(" status=");
+                    print(if browser.loading {
+                        "loading"
+                    } else {
+                        browser.snapshot.error.unwrap_or("ready")
+                    });
+                    print("\n");
+                    if let Some(index) = browser.selected {
+                        print("[FILES] selected name=");
+                        if let Ok(name) = core::str::from_utf8(browser.snapshot.rows[index].name())
+                        {
+                            print(name);
+                        }
+                        print("\n");
+                    }
+                }
             }
         }
+    }
+    // All model/renderer references end before notification IPC. Multiple
+    // queued requests coalesce into the latest stamped root/refresh.
+    if wake_worker {
+        let _ = signal(veridian_shared::slot_layout::DOMAIN_SERVICE_REQ_NOTIF_SLOT);
     }
 }
 
@@ -354,7 +468,11 @@ pub fn write(byte: u8) {
                 desktop.readiness(&mut NativePixels, true);
                 READY = true;
             }
-            desktop.write(&mut NativePixels, byte);
+            if FILES_VISIBLE {
+                desktop.write(&mut Hidden, byte);
+            } else {
+                desktop.write(&mut NativePixels, byte);
+            }
         }
     }
 }
@@ -366,6 +484,12 @@ pub fn echo(byte: u8, active: u8) {
             if !READY {
                 desktop.readiness(&mut NativePixels, true);
                 READY = true;
+            }
+            if FILES_VISIBLE {
+                // A byte admitted before F2 can still be awaiting READ. Retain
+                // its echo in the hidden model; focus changes are ordered intents.
+                desktop.echo(&mut Hidden, byte);
+                return;
             }
             if ACTIVE != active {
                 desktop.toolbar(&mut NativePixels, active);

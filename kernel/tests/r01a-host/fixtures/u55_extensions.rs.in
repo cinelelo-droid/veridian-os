@@ -82,7 +82,7 @@ fn u55_catalog_drives_key_release_titles_dock_and_local_theme_intent() {
         );
         match action.effect {
             actions::Effect::Input(bytes) => assert_eq!(keyboard::shortcut(action.id), bytes),
-            actions::Effect::CycleTheme => assert!(keyboard::shortcut(action.id).is_empty()),
+            actions::Effect::CycleTheme | actions::Effect::Files | actions::Effect::Terminal => assert!(keyboard::shortcut(action.id).is_empty()),
         }
     }
     assert_eq!(keyboard.feed(0x40), None); // F6 has no registered intent.

@@ -35,7 +35,8 @@ mod tests {
         // U55 re-aim: decoding and packets now share the action catalog.
         assert!(keys.contains("actions::by_scan_code(code)"));
         assert!(keys.contains("actions::input(number)"));
-        assert!(read_anchor("console/src/actions.rs").contains("Effect::Input(b\"\\x15\\x0c\")"));
+        // U57: returning to the terminal preserves the draft; Ctrl+L clears explicitly.
+        assert!(read_anchor("console/src/actions.rs").contains("effect: Effect::Terminal"));
         let observer = read_anchor("tools/run-u54-tcg.py");
         for token in [
             "frame.getpixel",

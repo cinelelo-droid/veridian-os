@@ -15,7 +15,7 @@
 //! Three threads:
 //!   * main — corroborates DDENV and optional display metadata, spawns workers,
 //!     registers the service, then runs the in-domain evidence client
-//!     (HELLO/WRITE/FLUSH/READ/CLOSE over door EP@97) and parks.
+//!     (HELLO/WRITE/FLUSH/READ/CLOSE over door EP@97), then reads file snapshots.
 //!   * provider (TCB@98) — UART/display owner: init, IRQ bind, door service.
 //!   * rx (aux TCB@34) — the IRQ leg: `wait` on IRQ_NOTIF@102 → drain
 //!     RBR into the SPSC ring + echo the byte back on the wire →
@@ -41,6 +41,10 @@ mod actions;
 mod canvas;
 mod components;
 mod desktop;
+mod desktop_events;
+mod file_exchange;
+mod file_worker;
+mod files;
 mod fonts;
 mod graphics;
 mod keyboard;
@@ -226,6 +230,9 @@ fn rx_echo(byte: u8) {
 fn uart_drain_rx_owned() -> u32 {
     let mut n = 0u32;
     while n < 64 && inb(UART_BASE + UART_LSR) & LSR_DR != 0 {
+        if graphics::files_focused() {
+            graphics::request_event(desktop_events::Event::Terminal);
+        }
         let byte = inb(UART_BASE + UART_DATA);
         TOOLBAR_ACTION.store(0, Ordering::Release);
         rx_push(byte);
@@ -261,20 +268,30 @@ fn deliver_action(number: u8, clicked: bool) -> u32 {
     let Some(action) = actions::by_id(number) else {
         return 0;
     };
-    let accepted = if action.effect == actions::Effect::CycleTheme {
-        graphics::request_next_theme();
-        true
-    } else {
-        let bytes = keyboard::shortcut(number);
-        if !rx_push_batch(bytes) {
-            print("[CONSOLE] action refused: ring full\n");
-            return 0;
+    let accepted = match action.effect {
+        actions::Effect::CycleTheme => {
+            graphics::request_next_theme();
+            true
         }
-        TOOLBAR_ACTION.store(number, Ordering::Release);
-        for &byte in bytes {
-            rx_echo(byte);
+        actions::Effect::Files => graphics::request_event(desktop_events::Event::Files),
+        actions::Effect::Terminal => graphics::request_event(desktop_events::Event::Terminal),
+        actions::Effect::Input(_) => {
+            let bytes = keyboard::shortcut(number);
+            if graphics::files_focused()
+                && !graphics::request_event(desktop_events::Event::Terminal)
+            {
+                return 0;
+            }
+            if !rx_push_batch(bytes) {
+                print("[CONSOLE] action refused: ring full\n");
+                return 0;
+            }
+            TOOLBAR_ACTION.store(number, Ordering::Release);
+            for &byte in bytes {
+                rx_echo(byte);
+            }
+            true
         }
-        true
     };
     if accepted {
         print(if clicked {
@@ -339,6 +356,10 @@ fn uart_drain_rx() -> u32 {
                         if update.left_pressed {
                             if let Some(action) = actions::hit_test(update.x, update.y) {
                                 n += deliver_action(action, true);
+                            } else if graphics::files_focused() {
+                                graphics::request_event(desktop_events::Event::Click(
+                                    update.x, update.y,
+                                ));
                             }
                         }
                     }
@@ -349,6 +370,15 @@ fn uart_drain_rx() -> u32 {
             let key = unsafe { (&mut *(&raw mut KEYBOARD)).feed(raw) };
             match key {
                 Some(keyboard::Key::Byte(byte)) => {
+                    if graphics::files_focused() {
+                        let event = if byte == 0x1b {
+                            desktop_events::Event::Terminal
+                        } else {
+                            desktop_events::Event::Key(byte)
+                        };
+                        graphics::request_event(event);
+                        continue;
+                    }
                     if rx_push_batch(&[byte]) {
                         rx_echo(byte);
                         n += 1;
@@ -548,7 +578,10 @@ extern "C" fn provider_server() -> ! {
         w.copy_from_slice(&out[4..12]);
         w[0] = w0;
         graphics::begin_frame();
-        graphics::compose_step();
+        // Startup handshake replies precede the first user composition.
+        if GRAPHICAL_USER_SESSION.load(Ordering::Acquire) && w[0] != cc::CONSOLE_OP_CLOSE {
+            graphics::compose_step();
+        }
         let reply = dispatch(out[0], &w, &mut out, &mut session_open, &mut session_tid);
         if GRAPHICAL_USER_SESSION.load(Ordering::Acquire) {
             graphics::finish_frame();
@@ -954,5 +987,5 @@ pub extern "C" fn rust_entry() -> ! {
     }
     print("[CONSOLE] close ack\n");
     print("[CONSOLE] serving door=97\n");
-    park();
+    file_worker::run();
 }

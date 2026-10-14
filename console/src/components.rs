@@ -10,6 +10,15 @@ fn fill(pixels: &mut impl Pixels, area: Rect, paint: Paint) {
 }
 
 pub fn scene(pixels: &mut impl Pixels, theme: &Theme, layout: &Layout) {
+    scene_with_hint(
+        pixels,
+        theme,
+        layout,
+        b"Ctrl+L limpa. Ctrl+U apaga a linha.",
+    );
+}
+
+pub fn scene_with_hint(pixels: &mut impl Pixels, theme: &Theme, layout: &Layout, hint: &[u8]) {
     let p = &theme.palette;
     let wallpaper = Paint::Wallpaper(theme.wallpaper);
     fill(
@@ -114,7 +123,6 @@ pub fn scene(pixels: &mut impl Pixels, theme: &Theme, layout: &Layout) {
             title,
         );
     }
-    let hint = b"Ctrl+L limpa. Ctrl+U apaga a linha.";
     label(
         pixels,
         (WIDTH - UI.measure(hint)) / 2,

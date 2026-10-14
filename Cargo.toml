@@ -75,3 +75,9 @@ opt-level = "z"
 # member that links it only gains headroom.
 [profile.release.package.userland_rt]
 opt-level = "z"
+
+# U57: the native browser links the validated filesystem SDK into console.
+# Keep the existing24-slot staging band, following the shell/vmm_smoke
+# package-scoped size-optimization precedent. No loader budget is enlarged.
+[profile.release.package.console]
+opt-level = "s"

@@ -1,0 +1,69 @@
+//! Bounded UI intents. No renderer/model reference crosses an input thread.
+use core::cell::UnsafeCell;
+use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Event {
+    Files,
+    Terminal,
+    Click(usize, usize),
+    Key(u8),
+}
+
+pub struct Events {
+    cells: UnsafeCell<[Event; 16]>,
+    head: AtomicUsize,
+    tail: AtomicUsize,
+    producer: AtomicBool,
+    consumer: AtomicBool,
+}
+
+// SAFETY: separate nonblocking leases serialize each side. Release/Acquire
+// indices transfer disjoint slots; raw slot accesses never borrow the array.
+unsafe impl Sync for Events {}
+
+impl Events {
+    pub const fn new() -> Self {
+        Self {
+            cells: UnsafeCell::new([Event::Terminal; 16]),
+            head: AtomicUsize::new(0),
+            tail: AtomicUsize::new(0),
+            producer: AtomicBool::new(false),
+            consumer: AtomicBool::new(false),
+        }
+    }
+
+    /// Refuse contention/full capacity before publishing anything. Fifteen slots.
+    pub fn push(&self, event: Event) -> bool {
+        if self.producer.swap(true, Ordering::Acquire) {
+            return false;
+        }
+        let head = self.head.load(Ordering::Relaxed);
+        let next = (head + 1) % 16;
+        let accepted = next != self.tail.load(Ordering::Acquire);
+        if accepted {
+            // SAFETY: this slot is free and this is the leased producer.
+            unsafe { self.cells.get().cast::<Event>().add(head).write(event) };
+            self.head.store(next, Ordering::Release);
+        }
+        self.producer.store(false, Ordering::Release);
+        accepted
+    }
+
+    pub fn pop(&self) -> Option<Event> {
+        if self.consumer.swap(true, Ordering::Acquire) {
+            return None;
+        }
+        let tail = self.tail.load(Ordering::Relaxed);
+        let value = if tail == self.head.load(Ordering::Acquire) {
+            None
+        } else {
+            // SAFETY: published slot, leased consumer, copied before reuse.
+            let event = unsafe { self.cells.get().cast::<Event>().add(tail).read() };
+            self.tail.store((tail + 1) % 16, Ordering::Release);
+            Some(event)
+        };
+        self.consumer.store(false, Ordering::Release);
+        value
+    }
+}

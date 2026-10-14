@@ -1,0 +1,16 @@
+TIMESTAMP: 2026-10-14 UTC; implementation record, finalized with evidence.
+RUNNER: Codex, second architect; native graphical implementation.
+BASE: U56 ef48b6595cb67787c41d16f37f1b9b0fc8ab6f36;
+  integration c1c46da607a1bdfb5a3d015860be15412c201089.
+BRANCH: feat/u57-graphical-files
+COMMITS: C1 implementation; C2 final evidence. No PR/merge.
+SCOPE: Native flat file browser over actual complete VFS/tmpfs metadata;
+  asynchronous existing-TCB reads, roots/refresh/selection/pagination,
+  typed states and terminal/theme/pointer preservation.
+GATES: Final receipts recorded by the evidence commit.
+  Host production-body gate60/0; carried action cases re-aim F2/F4 semantics.
+  Native setup trial refused console27/24 staging; package size optimization
+  restores23/24 before QEMU. Original staging/claim/ABI limits retained.
+never_touched: kernel/src, init, shared, pm, shell, libveridian, user,
+  tmpfs, registry, assistant, manifest, crates, vfs_server, normative
+  docs/ring0, docs/audits, ABI freeze manifest and parked work.
