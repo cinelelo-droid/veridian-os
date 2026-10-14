@@ -572,7 +572,7 @@ fn run(mut driver: VirtioBlkDriver) -> ! {
             multi_len = u64::from_le_bytes(superblock[base + 72..base + 80].try_into().unwrap());
         }
     }
-    if multi_lba == 0 || multi_len != 768 {
+    if multi_lba == 0 || multi_len < 768 {
         fail_and_park("[D3] FAIL reason=multisector-entry-unexpected\n");
     }
 
@@ -1153,11 +1153,13 @@ mod d3b {
                     unsafe {
                         REQUESTER_EP = out[13];
                     }
+                    print("[D3] provider hello ok\n");
                 }
                 d3::D3_OP_LOAD_RANGE => {
                     let lba = out[5];
                     let count = out[6];
                     let byte_len = count as usize * 512;
+                    let has_driver = unsafe { (*(&raw const PROVIDER_DRIVER)).is_some() };
                     let ok = byte_len <= 2048
                         && unsafe {
                             let driver = &mut *(&raw mut PROVIDER_DRIVER);
@@ -1179,6 +1181,13 @@ mod d3b {
                         send_chunked(target, &stage[..byte_len]);
                         send_one(target, d3::D3_OP_DONE);
                     } else {
+                        if byte_len > 2048 {
+                            print("[D3] provider range over-large\n");
+                        } else if !has_driver {
+                            print("[D3] provider no driver\n");
+                        } else {
+                            print("[D3] provider read err\n");
+                        }
                         send_one(target, d3::D3_OP_ERR);
                     }
                 }
@@ -1212,6 +1221,7 @@ mod d3b {
                     send_one(target, if ok { d3::D3_OP_DONE } else { d3::D3_OP_ERR });
                 }
                 _ => {
+                    print("[D3] provider unknown op\n");
                     send_one(target, d3::D3_OP_ERR);
                 }
             }

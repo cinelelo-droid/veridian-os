@@ -63,9 +63,11 @@ pub extern "C" fn _start() -> ! {
     print("[VFS] alive\n");
 
     // 1. Look the block provider up (bounded retry — the driver registers
-    //    `blk` after its D1/D2/D3a evidence).
+    //    `blk` only after its whole D1/D2/D3a device-evidence sequence, so
+    //    this rendezvous must outlast it; mirrors the client's 512-round
+    //    `vfs` lookup bound on the other side).
     let mut provider_ep = u64::MAX;
-    for _ in 0..256 {
+    for _ in 0..512 {
         let mut msg = MessageRegisters::new();
         msg.words[0] = OP_LOOKUP;
         let name_words = ServiceName::from_str("blk").into_words();
@@ -280,6 +282,7 @@ fn name_from_words(words: &[u64]) -> [u8; 32] {
 fn provider_read_range(ep: u64, lba: u64, count: u64, buf: &mut [u8]) -> VfsResult<()> {
     let req = [D3_OP_LOAD_RANGE, lba, count, 0, 0, 0, 0, 0];
     if send_words(ep, &req) != 0 {
+        print("[VFS] range send fail\n");
         return Err(VfsError::IoError);
     }
     let mut out = [0u64; 16];
@@ -289,15 +292,27 @@ fn provider_read_range(ep: u64, lba: u64, count: u64, buf: &mut [u8]) -> VfsResu
             return Ok(());
         }
         if w0 != D3_OP_CHUNK || w0 == u64::MAX {
+            if w0 == u64::MAX {
+                print("[VFS] range recv timeout\n");
+            } else {
+                print("[VFS] range bad op=");
+                print_hex(w0);
+                print("\n");
+            }
             return Err(VfsError::IoError);
         }
         let off = out[5] as usize;
-        if off + D3_CHUNK_BYTES > buf.len() {
+        if off >= buf.len() {
             return Err(VfsError::IoError);
         }
+        // Trailing-chunk discipline: the sender zero-pads the tail, so only
+        // words fully inside `buf` land (a 512-byte range = 10×48+32 bytes
+        // — the last chunk carries 4 whole words + pad).
         for i in 0..D3_CHUNK_DATA_WORDS {
-            let word = out[6 + i];
-            buf[off + i * 8..off + i * 8 + 8].copy_from_slice(&word.to_le_bytes());
+            if off + i * 8 + 8 <= buf.len() {
+                let word = out[6 + i];
+                buf[off + i * 8..off + i * 8 + 8].copy_from_slice(&word.to_le_bytes());
+            }
         }
     }
 }
@@ -440,4 +455,16 @@ fn park() -> ! {
     loop {
         yield_now();
     }
+}
+
+/// Diagnostic hex dump of one u64 (serial-only debug aid).
+fn print_hex(v: u64) {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut buf = [0u8; 18];
+    buf[0] = b'0';
+    buf[1] = b'x';
+    for i in 0..16 {
+        buf[2 + i] = HEX[((v >> (60 - i * 4)) & 0xf) as usize];
+    }
+    print(unsafe { core::str::from_utf8_unchecked(&buf) });
 }
