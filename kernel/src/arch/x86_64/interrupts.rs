@@ -547,11 +547,13 @@ fn handle_user_fault(frame: &InterruptFrame, fault_addr: u64) -> bool {
     // root-slot region (ROOT_POLICY_SLOT is 30). The per-TCB fault_handler
     // set via SYS_TCB_SET_FAULT_HANDLER is the single fault-routing
     // mechanism.
-    let fault_handler =
-        match crate::sched::scheduler::with_tcb_mut(current_idx, |tcb| tcb.fault_handler.clone())
-            .flatten()
+    let (fault_handler, sender_tid) =
+        match crate::sched::scheduler::with_tcb_mut(current_idx, |tcb| {
+            tcb.fault_handler.clone().map(|cap| (cap, tcb.tid))
+        })
+        .flatten()
         {
-            Some(cap) => cap,
+            Some(handler) => handler,
             None => return false, // Process will be halted by default handler
         };
 
@@ -587,27 +589,49 @@ fn handle_user_fault(frame: &InterruptFrame, fault_addr: u64) -> bool {
     // exact live endpoint on a live edge — a stale cap (recycled slot or
     // revoked edge) is inert and falls back to the default handler.
     let send_result = crate::cap::space::with_endpoint_mut(&fault_handler, |ep| {
-        ep.send(current_idx, msg, 0)
+        let result = ep.send(current_idx, msg, 0);
+        (result, ep.take_last_delivered())
     });
 
     match send_result {
-        Some(crate::ipc::endpoint::SendResult::Delivered {
+        Some((crate::ipc::endpoint::SendResult::Delivered {
             receiver_idx,
             delivered_msg,
-        }) => {
-            crate::sched::scheduler::with_tcb_mut(receiver_idx, |tcb| {
-                tcb.pending_ipc = Some(crate::sched::tcb::PendingIpc {
+        }, receiver)) => {
+            let Some(receiver) = receiver else {
+                return false;
+            };
+            if receiver.idx != receiver_idx {
+                return false;
+            }
+            let stored = crate::sched::scheduler::with_tcb_mut(receiver_idx, |tcb| {
+                if tcb.generation != receiver.generation
+                    || tcb.state != crate::sched::tcb::ThreadState::BlockedOnReceive
+                    || tcb.dying
+                    || tcb.pending_ipc.is_some()
+                {
+                    return false;
+                }
+                tcb.set_pending_ipc(crate::sched::tcb::PendingIpc {
                     sender_idx: current_idx,
+                    sender_tid,
                     message: delivered_msg,
                     cap_slots: [0; 3],
                     cap_count: 0,
-                })
+                });
+                true
+            });
+            if stored != Some(true) {
+                return false;
+            }
+            crate::sched::scheduler::with_tcb_mut(current_idx, |tcb| {
+                tcb.state = crate::sched::tcb::ThreadState::Faulted;
             });
             crate::sched::scheduler::unblock_thread(receiver_idx);
             crate::sched::scheduler::block_current(crate::sched::tcb::ThreadState::Faulted);
             true
         }
-        Some(crate::ipc::endpoint::SendResult::Blocked) => {
+        Some((crate::ipc::endpoint::SendResult::Blocked, _)) => {
             crate::sched::scheduler::block_current(crate::sched::tcb::ThreadState::Faulted);
             true
         }

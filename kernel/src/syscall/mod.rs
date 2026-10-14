@@ -53,6 +53,40 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
         scheduler::take_ipc_timeout()
     }
 
+    fn requeue_ipc_receiver(
+        endpoint: &Capability,
+        receiver: crate::ipc::endpoint::PoppedPeer,
+    ) -> bool {
+        crate::cap::space::with_endpoint_mut(endpoint, |ep| {
+            let valid = scheduler::with_tcb_mut(receiver.idx, |tcb| {
+                tcb.generation == receiver.generation
+                    && tcb.state == ThreadState::BlockedOnReceive
+                    && !tcb.dying
+                    && !tcb.ipc_timed_out
+                    && tcb.pending_ipc.is_none()
+                    && tcb.prev_blocked.is_none()
+                    && tcb.next_blocked.is_none()
+            })
+            .unwrap_or(false);
+            if !valid
+                || ep.recv_head() == Some(receiver.idx)
+                || ep.send_head() == Some(receiver.idx)
+            {
+                return false;
+            }
+            ep.push_recv(receiver.idx);
+            scheduler::with_tcb_mut(receiver.idx, |tcb| {
+                tcb.generation == receiver.generation
+                    && tcb.state == ThreadState::BlockedOnReceive
+                    && !tcb.dying
+                    && !tcb.ipc_timed_out
+                    && (ep.recv_head() == Some(receiver.idx) || tcb.prev_blocked.is_some())
+            })
+            .unwrap_or(false)
+        })
+        .unwrap_or(false)
+    }
+
     let ret = match syscall_num {
         SYS_SEND => {
             // RDI = endpoint CPtr
@@ -97,6 +131,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     crate::serial_println!("[SYSCALL] SYS_SEND: no current thread");
                     return u64::MAX;
                 }
+            };
+            let Some(sender_tid) = thread_tid(sender_idx) else {
+                return u64::MAX;
             };
 
             #[cfg(feature = "r01b-runtime-ipc")]
@@ -222,9 +259,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     "[SYSCALL] SYS_SEND: capability transfer rejected: {}",
                                     err
                                 );
-                                let _ = crate::cap::space::with_endpoint_mut(&endpoint_cap,
-                                    |ep| ep.push_recv(receiver.idx),
-                                );
+                                if !requeue_ipc_receiver(&endpoint_cap, receiver) {
+                                    crate::serial_println!(
+                                        "[SYSCALL] SYS_SEND: failed to requeue receiver"
+                                    );
+                                }
                                 return u64::MAX;
                             }
                         };
@@ -243,16 +282,25 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         Some(receiver.idx),
                     );
                     let stored = scheduler::with_tcb_mut(receiver.idx, |tcb| {
+                        if tcb.generation != receiver.generation
+                            || tcb.state != ThreadState::BlockedOnReceive
+                            || tcb.dying
+                            || tcb.pending_ipc.is_some()
+                        {
+                            return false;
+                        }
                         tcb.set_pending_ipc(PendingIpc {
                             sender_idx,
+                            sender_tid,
                             message: delivered_msg,
                             cap_slots,
                             cap_count,
                         });
+                        true
                     });
-                    if stored.is_none() {
+                    if stored != Some(true) {
                         crate::serial_println!(
-                            "[SYSCALL] SYS_SEND: receiver TCB {} not found",
+                            "[SYSCALL] SYS_SEND: receiver {} changed before pending store",
                             receiver.idx
                         );
                         return u64::MAX;
@@ -537,41 +585,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         return unsafe { core::ptr::read_volatile(&frame.rax) };
                     };
 
-                    let is_syscall = scheduler::with_tcb_mut(pending.sender_idx, |tcb| {
-                        let f_addr = tcb.syscall_frame;
-                        if f_addr != 0 {
-                            let f = unsafe { &*(f_addr as *const SyscallFrame) };
-                            f.rax == SYS_CALL
-                        } else {
-                            false
-                        }
-                    })
-                    .unwrap_or(false);
-
-                    if is_syscall {
-                        scheduler::with_tcb_mut(resumed_idx, |tcb| {
-                            tcb.reply_thread = Some(pending.sender_idx)
-                        });
-                        scheduler::with_tcb_mut(pending.sender_idx, |tcb| {
-                            tcb.state = ThreadState::BlockedOnReceive;
-                            // PLAN-PHASE10 10.1: pair the caller-side reply link (T4c.3).
-                            tcb.reply_thread = Some(resumed_idx);
-                        });
-                        // C2-D3 (feature `pi-inheritance`): the caller now
-                        // reply-waits on the receiver — publish the donation.
-                        #[cfg(feature = "pi-inheritance")]
-                        scheduler::pi_note_reply_wait(pending.sender_idx, resumed_idx);
-                    } else {
-                        scheduler::unblock_thread(pending.sender_idx);
-                    }
-
-                    let Some(sender_tid) = thread_tid(pending.sender_idx) else {
-                        crate::serial_println!(
-                            "[SYSCALL] SYS_RECV: sender TCB {} not found",
-                            pending.sender_idx
-                        );
-                        return u64::MAX;
-                    };
+                    // The producer completed delivery; the sender may already be in another wait.
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "COPYOUT_BEGIN",
@@ -583,7 +597,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     // error (contract documented in shared/src/syscall_abi.rs).
                     if let Err(err) = write_recv_output(
                         out_ptr,
-                        sender_tid,
+                        pending.sender_tid,
                         &pending.message,
                         &pending.cap_slots,
                         pending.cap_count,
@@ -2668,6 +2682,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
+            let Some(sender_tid) = thread_tid(sender_idx) else {
+                return u64::MAX;
+            };
 
             let extra_words = frame.r10 as usize;
             if extra_words > 7 {
@@ -2720,7 +2737,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| ep.pop_recv())
                     .flatten();
 
-            if let Some(crate::ipc::endpoint::PoppedPeer {
+            if let Some(receiver @ crate::ipc::endpoint::PoppedPeer {
                 idx: rx_idx,
                 generation: rx_gen,
             }) = receiver
@@ -2747,22 +2764,34 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     None => false,
                 };
                 if rx_migrating {
-                    crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
-                        ep.push_recv(rx_idx);
-                    });
-                    arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
-                    return unsafe { core::ptr::read_volatile(&frame.rax) };
+                    if !requeue_ipc_receiver(&endpoint_cap, receiver) {
+                        crate::serial_println!("[SYSCALL] SYS_CALL: failed to requeue receiver");
+                    }
+                    // No caller was queued and no reply wait was established.
+                    return u64::MAX;
                 }
 
-                let rx_frame_addr = scheduler::with_tcb_mut(rx_idx, |tcb| {
-                    tcb.reply_thread = Some(sender_idx);
-                    tcb.syscall_frame
+                let rx_frame_snapshot = scheduler::with_tcb_mut(rx_idx, |tcb| {
+                    if tcb.generation != rx_gen
+                        || tcb.state != ThreadState::BlockedOnReceive
+                        || tcb.dying
+                        || tcb.pending_ipc.is_some()
+                    {
+                        return None;
+                    }
+                    if tcb.syscall_frame == 0 {
+                        return Some((0, 0, 0, 0));
+                    }
+                    let rx_frame = unsafe { &*(tcb.syscall_frame as *const SyscallFrame) };
+                    Some((tcb.syscall_frame, rx_frame.rax, rx_frame.user_rip, rx_frame.user_rsp))
                 })
-                .unwrap_or(0);
+                .flatten();
+                let Some((rx_frame_addr, rx_syscall, rx_rip, rx_rsp)) = rx_frame_snapshot else {
+                    return u64::MAX;
+                };
 
                 if rx_frame_addr != 0 {
-                    let rx_frame = unsafe { &mut *(rx_frame_addr as *mut SyscallFrame) };
-                    if rx_frame.rax == SYS_RECV {
+                    if rx_syscall == SYS_RECV {
                         // For SYS_RECV, we must deliver via pending_ipc because SYS_RECV resumption path
                         // expects to pull the message from pending_ipc.
                         let (cap_slots, cap_count) =
@@ -2773,37 +2802,58 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                         "[SYSCALL] SYS_CALL: capability transfer rejected: {}",
                                         err
                                     );
-                                    scheduler::with_tcb_mut(rx_idx, |tcb| tcb.reply_thread = None);
-                                    crate::cap::space::with_endpoint_mut(&endpoint_cap,
-                                        |ep| ep.push_recv(rx_idx),
-                                    );
+                                    if !requeue_ipc_receiver(&endpoint_cap, receiver) {
+                                        crate::serial_println!(
+                                            "[SYSCALL] SYS_CALL: failed to requeue receiver"
+                                        );
+                                    }
                                     return u64::MAX;
                                 }
                             };
-                        scheduler::with_tcb_mut(rx_idx, |tcb| {
+                        let stored = scheduler::with_tcb_mut(rx_idx, |tcb| {
+                            if tcb.generation != rx_gen
+                                || tcb.state != ThreadState::BlockedOnReceive
+                                || tcb.dying
+                                || tcb.pending_ipc.is_some()
+                                || tcb.syscall_frame != rx_frame_addr
+                            {
+                                return false;
+                            }
+                            let rx_frame = unsafe { &*(tcb.syscall_frame as *const SyscallFrame) };
+                            if rx_frame.rax != SYS_RECV {
+                                return false;
+                            }
+                            tcb.reply_thread = Some(sender_idx);
                             tcb.set_pending_ipc(PendingIpc {
                                 sender_idx,
+                                sender_tid,
                                 message: msg.clone(),
                                 cap_slots,
                                 cap_count,
                             });
+                            true
                         });
-                        scheduler::unblock_thread(rx_idx);
-                        // PLAN-PHASE10 10.1 (review-by-boot): the arch fastpath
-                        // pairs BOTH reply-chain links; the slowpath delivery set
-                        // only the receiver's — a slowpath REPLY_RECV's T4c.3
-                        // revalidation could never validate this caller.
-                        scheduler::with_tcb_mut(sender_idx, |tcb| tcb.reply_thread = Some(rx_idx));
-                        // C2-D3 (feature `pi-inheritance`): the caller now
-                        // reply-waits on the receiver — publish the donation.
+                        if stored != Some(true) {
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_CALL: receiver {} changed before pending store",
+                                rx_idx
+                            );
+                            return u64::MAX;
+                        }
+                        // Publish the reply wait and deadline before the receiver can reply.
+                        scheduler::with_tcb_mut(sender_idx, |tcb| {
+                            tcb.reply_thread = Some(rx_idx);
+                            tcb.state = ThreadState::BlockedOnReceive;
+                        });
+                        arm_ipc_timeout_from_frame(frame);
                         #[cfg(feature = "pi-inheritance")]
                         scheduler::pi_note_reply_wait(sender_idx, rx_idx);
-                        arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
+                        scheduler::unblock_thread(rx_idx);
+                        scheduler::block_current(ThreadState::BlockedOnReceive);
+                        if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
                         unsafe { core::ptr::read_volatile(&frame.rax) }
-                    } else if rx_frame.rax == SYS_REPLY_RECV {
+                    } else if rx_syscall == SYS_REPLY_RECV {
                         // Fastpath direct copy for SYS_REPLY_RECV
-                        let sender_tid =
-                            scheduler::with_tcb_mut(sender_idx, |tcb| tcb.tid).unwrap_or(0);
                         let (cap_slots, cap_count) =
                             match try_deposit_received_caps(sender_idx, rx_idx, &msg) {
                                 Ok(result) => result,
@@ -2812,10 +2862,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                         "[SYSCALL] SYS_CALL: capability transfer rejected: {}",
                                         err
                                     );
-                                    scheduler::with_tcb_mut(rx_idx, |tcb| tcb.reply_thread = None);
-                                    let _ = crate::cap::space::with_endpoint_mut(&endpoint_cap,
-                                        |ep| ep.push_recv(rx_idx),
-                                    );
+                                    if !requeue_ipc_receiver(&endpoint_cap, receiver) {
+                                        crate::serial_println!(
+                                            "[SYSCALL] SYS_CALL: failed to requeue receiver"
+                                        );
+                                    }
                                     return u64::MAX;
                                 }
                             };
@@ -2823,17 +2874,19 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         // T5: all peer SyscallFrame writes and the user copy must run
                         // while we hold the peer's THREADS lock.
                         let frame_result = scheduler::with_tcb_mut(rx_idx, |tcb| {
-                            if tcb.generation != rx_gen {
+                            if tcb.generation != rx_gen
+                                || tcb.state != ThreadState::BlockedOnReceive
+                                || tcb.dying
+                                || tcb.pending_ipc.is_some()
+                            {
                                 return None;
                             }
                             if tcb.syscall_frame != rx_frame_addr || tcb.syscall_frame == 0 {
-                                tcb.reply_thread = None;
                                 return Some(false);
                             }
                             let rx_frame =
                                 unsafe { &mut *(tcb.syscall_frame as *mut SyscallFrame) };
                             if rx_frame.rax != SYS_REPLY_RECV {
-                                tcb.reply_thread = None;
                                 return Some(false);
                             }
                             let rx_vspace = tcb.vspace_root;
@@ -2888,110 +2941,57 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 rx_frame.r14 = frame.r14;
                             }
 
+                            tcb.reply_thread = Some(sender_idx);
                             Some(true)
                         });
 
                         match frame_result {
                             Some(Some(true)) => {
-                                scheduler::unblock_thread(rx_idx);
-                                // PLAN-PHASE10 10.1 (review-by-boot): pair the
-                                // caller-side reply link (fastpath parity).
-                                scheduler::with_tcb_mut(sender_idx, |tcb| tcb.reply_thread = Some(rx_idx));
-                                // C2-D3 (feature `pi-inheritance`): the caller
-                                // now reply-waits on the receiver — publish
-                                // the donation.
+                                // Publish the reply wait and deadline before the receiver can reply.
+                                scheduler::with_tcb_mut(sender_idx, |tcb| {
+                                    tcb.reply_thread = Some(rx_idx);
+                                    tcb.state = ThreadState::BlockedOnReceive;
+                                });
+                                arm_ipc_timeout_from_frame(frame);
                                 #[cfg(feature = "pi-inheritance")]
                                 scheduler::pi_note_reply_wait(sender_idx, rx_idx);
-                                arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
+                                scheduler::unblock_thread(rx_idx);
+                                scheduler::block_current(ThreadState::BlockedOnReceive);
+                                if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
                                 unsafe { core::ptr::read_volatile(&frame.rax) }
                             }
                             Some(Some(false)) => {
                                 crate::serial_println!(
                                     "[SYSCALL] SYS_CALL: receiver frame stale before write, requeueing"
                                 );
-                                if crate::cap::space::with_endpoint_mut(&endpoint_cap,
-                                    |ep| ep.push_recv(rx_idx),
-                                )
-                                .is_none()
-                                {
+                                if !requeue_ipc_receiver(&endpoint_cap, receiver) {
                                     crate::serial_println!(
                                         "[SYSCALL] SYS_CALL: failed to requeue receiver"
                                     );
                                     return u64::MAX;
                                 }
-                                scheduler::with_tcb_mut(sender_idx, |tcb| {
-                                    tcb.ipc_message = msg.clone();
-                                    tcb.ipc_badge = endpoint_cap.badge;
-                                    tcb.state = ThreadState::BlockedOnSend;
-                                });
-                                if crate::cap::space::with_endpoint_mut(&endpoint_cap,
-                                    |ep| ep.push_send(sender_idx),
-                                )
-                                .is_none()
-                                {
-                                    crate::serial_println!(
-                                        "[SYSCALL] SYS_CALL: failed to requeue sender"
-                                    );
-                                    return u64::MAX;
-                                }
-                                arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
-                                unsafe { core::ptr::read_volatile(&frame.rax) }
+                                u64::MAX
                             }
                             _ => {
                                 crate::serial_println!(
                                     "[SYSCALL] SYS_CALL: receiver slot {} reused before frame write",
                                     rx_idx
                                 );
-                                scheduler::with_tcb_mut(sender_idx, |tcb| {
-                                    tcb.ipc_message = msg.clone();
-                                    tcb.ipc_badge = endpoint_cap.badge;
-                                    tcb.state = ThreadState::BlockedOnSend;
-                                });
-                                if crate::cap::space::with_endpoint_mut(&endpoint_cap,
-                                    |ep| ep.push_send(sender_idx),
-                                )
-                                .is_none()
-                                {
-                                    crate::serial_println!(
-                                        "[SYSCALL] SYS_CALL: failed to requeue sender"
-                                    );
-                                    return u64::MAX;
-                                }
-                                arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
-                                unsafe { core::ptr::read_volatile(&frame.rax) }
+                                u64::MAX
                             }
                         }
                     } else {
                         crate::serial_println!(
                             "[SYSCALL] SYS_CALL: stale receiver frame rx={} rax={:#x} rip={:#x} rsp={:#x}",
                             rx_idx,
-                            rx_frame.rax,
-                            rx_frame.user_rip,
-                            rx_frame.user_rsp
+                            rx_syscall,
+                            rx_rip,
+                            rx_rsp
                         );
-                        // T4d: requeue the popped receiver before requeuing the sender.
-                        scheduler::with_tcb_mut(rx_idx, |tcb| {
-                            tcb.reply_thread = None;
-                        });
-                        let _ =
-                            crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
-                                ep.push_recv(rx_idx)
-                            });
-                        scheduler::with_tcb_mut(sender_idx, |tcb| {
-                            tcb.ipc_message = msg.clone();
-                            tcb.ipc_badge = endpoint_cap.badge;
-                            tcb.state = ThreadState::BlockedOnSend;
-                        });
-                        if crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
-                            ep.push_send(sender_idx);
-                        })
-                        .is_none()
-                        {
-                            crate::serial_println!("[SYSCALL] SYS_CALL: failed to requeue sender");
-                            return u64::MAX;
+                        if !requeue_ipc_receiver(&endpoint_cap, receiver) {
+                            crate::serial_println!("[SYSCALL] SYS_CALL: failed to requeue receiver");
                         }
-                        arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
-                        unsafe { core::ptr::read_volatile(&frame.rax) }
+                        u64::MAX
                     }
                 } else {
                     crate::serial_println!(
@@ -2999,12 +2999,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         rx_idx
                     );
                     // T4d: requeue the popped receiver before requeuing the sender.
-                    scheduler::with_tcb_mut(rx_idx, |tcb| {
-                        tcb.reply_thread = None;
-                    });
-                    let _ = crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
-                        ep.push_recv(rx_idx)
-                    });
+                    if !requeue_ipc_receiver(&endpoint_cap, receiver) {
+                        crate::serial_println!("[SYSCALL] SYS_CALL: failed to requeue receiver");
+                        return u64::MAX;
+                    }
                     scheduler::with_tcb_mut(sender_idx, |tcb| {
                         tcb.ipc_message = msg.clone();
                         tcb.ipc_badge = endpoint_cap.badge;
@@ -3478,47 +3476,15 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 scheduler::with_tcb_mut(resumed_idx, |tcb| tcb.take_pending_ipc())
                                     .flatten();
                             if let Some(pending) = pending {
-                                let is_syscall =
-                                    scheduler::with_tcb_mut(pending.sender_idx, |tcb| {
-                                        let f_addr = tcb.syscall_frame;
-                                        if f_addr != 0 {
-                                            let f = unsafe { &*(f_addr as *const SyscallFrame) };
-                                            f.rax == SYS_CALL
-                                        } else {
-                                            false
-                                        }
-                                    })
-                                    .unwrap_or(false);
-                                if is_syscall {
-                                    scheduler::with_tcb_mut(resumed_idx, |tcb| {
-                                        tcb.reply_thread = Some(pending.sender_idx)
-                                    });
-                                    scheduler::with_tcb_mut(pending.sender_idx, |tcb| {
-                                        tcb.state = ThreadState::BlockedOnReceive
-                                    });
-                                    // C2-D3 (feature `pi-inheritance`): the
-                                    // pending client now reply-waits on the
-                                    // receiver — publish the donation.
-                                    #[cfg(feature = "pi-inheritance")]
-                                    scheduler::pi_note_reply_wait(
-                                        pending.sender_idx,
-                                        resumed_idx,
-                                    );
-                                } else {
-                                    scheduler::unblock_thread(pending.sender_idx);
-                                }
-
+                                // The producer completed delivery; the sender may already be in another wait.
                                 let cap_slots = pending.cap_slots;
                                 let cap_count = pending.cap_count;
 
                                 let rx_out_ptr = frame.r14;
                                 if rx_out_ptr != 0 {
-                                    let sender_tid =
-                                        scheduler::with_tcb_mut(pending.sender_idx, |tcb| tcb.tid)
-                                            .unwrap_or(0);
                                     if let Err(err) = write_recv_output(
                                         rx_out_ptr,
-                                        sender_tid,
+                                        pending.sender_tid,
                                         &pending.message,
                                         &cap_slots,
                                         cap_count,
@@ -3531,9 +3497,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 }
 
                                 frame.rdx = pending.message.info.label;
-                                frame.rsi =
-                                    scheduler::with_tcb_mut(pending.sender_idx, |tcb| tcb.tid)
-                                        .unwrap_or(0);
+                                frame.rsi = pending.sender_tid;
                                 frame.rdi = endpoint_cap.badge; // Wait, actually pending.message has no badge, it's just endpoint badge
                                 frame.r8 = if pending.message.info.length > 1 {
                                     1
@@ -3643,38 +3607,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             scheduler::with_tcb_mut(resumed_idx, |tcb| tcb.take_pending_ipc())
                                 .flatten();
                         if let Some(pending) = pending {
-                            let is_syscall = scheduler::with_tcb_mut(pending.sender_idx, |tcb| {
-                                let f_addr = tcb.syscall_frame;
-                                if f_addr != 0 {
-                                    let f = unsafe { &*(f_addr as *const SyscallFrame) };
-                                    f.rax == SYS_CALL
-                                } else {
-                                    false
-                                }
-                            })
-                            .unwrap_or(false);
-                            if is_syscall {
-                                scheduler::with_tcb_mut(resumed_idx, |tcb| {
-                                    tcb.reply_thread = Some(pending.sender_idx)
-                                });
-                                scheduler::with_tcb_mut(pending.sender_idx, |tcb| {
-                                    tcb.state = ThreadState::BlockedOnReceive;
-                                    // PLAN-PHASE10 10.1: pair the caller-side reply link (T4c.3).
-                                    tcb.reply_thread = Some(resumed_idx);
-                                });
-                                // C2-D3 (feature `pi-inheritance`): the
-                                // pending client now reply-waits on the
-                                // receiver — publish the donation.
-                                #[cfg(feature = "pi-inheritance")]
-                                scheduler::pi_note_reply_wait(
-                                    pending.sender_idx,
-                                    resumed_idx,
-                                );
-                            } else {
-                                scheduler::unblock_thread(pending.sender_idx);
-                            }
-
+                            // The producer completed delivery; the sender may already be in another wait.
                             // NO usercopy for registers-only SYS_REPLY_RECV return!
+                            frame.rsi = pending.sender_tid;
                             pending.message.words[0]
                         } else {
                             // C3 (PLAN-PHASE9 9.2, found by the ipc_copyout
