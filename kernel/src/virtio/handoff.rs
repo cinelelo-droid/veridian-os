@@ -24,6 +24,7 @@ use crate::pci::device::Bdf;
 use crate::platform::broker::authority::{
     DmaBufferKind, DmaDomainAuthority, DmaPermissions, IntegrationError,
 };
+use crate::virtio::queue_gate::{ArmedQueue, MAX_TRACKED_QUEUES};
 use crate::virtio::transport::{TransportError, VirtioPciDevice};
 
 pub const MAX_VIRTIO_DEVICES: usize = 4;
@@ -54,9 +55,13 @@ pub struct VirtioDeviceEntry {
     pub iommu_domain: Option<IommuDomainId>,
     /// Set when the single permitted capability mint has happened.
     pub handed_off: bool,
-    /// True once the driver armed queue 0 (doorbell exercised).
-    pub queue_armed: bool,
-    pub queue_notify_offset: Option<u64>,
+    /// Per-queue armed bookkeeping: `Some(ArmedQueue)` at index `q` only
+    /// after `SYS_VIRTIO_SETUP_QUEUE` passed the full gate for `q`
+    /// (index bounds, power-of-two size vs device max, ring GPAs inside a
+    /// DMA-authorized window, required alignments). `SYS_VIRTIO_NOTIFY`
+    /// may only name an armed index — an unarmed/out-of-range index is
+    /// rejected instead of silently hitting queue 0's doorbell.
+    pub queues: [Option<ArmedQueue>; MAX_TRACKED_QUEUES],
     /// Hardware-recorded IOMMU fault observed after mapping removal.
     #[cfg(all(feature = "iommu-program", feature = "pci-program"))]
     pub fault_observed: Option<(u32, u64, u64)>,
@@ -81,8 +86,7 @@ impl VirtioDeviceEntry {
             #[cfg(feature = "iommu-program")]
             iommu_domain: None,
             handed_off: false,
-            queue_armed: false,
-            queue_notify_offset: None,
+            queues: [None; MAX_TRACKED_QUEUES],
             #[cfg(all(feature = "iommu-program", feature = "pci-program"))]
             fault_observed: None,
             window: None,
@@ -109,6 +113,12 @@ pub enum HandoffError {
     SlotFull,
     OrderingViolation,
     AlreadyHandedOff,
+    /// Queue index at or beyond the tracked table capacity
+    /// ([`MAX_TRACKED_QUEUES`]); the setup gate rejects these first, so
+    /// this guards direct callers of `mark_queue_armed`.
+    QueueIndexOutOfRange { index: u16 },
+    /// The queue slot is already armed (double-setup guard at record time).
+    QueueAlreadyArmed { index: u16 },
     Integration(IntegrationError),
     /// VirtIO transport-level BAR/MMIO operation failed (e.g. address overflow).
     Transport(TransportError),
@@ -255,7 +265,16 @@ pub fn record_window(handle: u64, window: DmaWindow) -> Result<(), HandoffError>
     Ok(())
 }
 
-pub fn mark_queue_armed(handle: u64, notify_offset: u64) -> Result<(), HandoffError> {
+/// Record queue `index` as armed with its doorbell offset. Called by the
+/// SETUP_QUEUE epilogue only after the gate AND the once-per-boot
+/// translation proof succeeded; re-arms are rejected so a recorded slot
+/// always reflects the first proven programming.
+pub fn mark_queue_armed(
+    handle: u64,
+    index: u16,
+    size: u16,
+    notify_offset: u64,
+) -> Result<(), HandoffError> {
     let mut table = VIRTIO_DEVICES.lock();
     let idx = handle as usize;
     if idx >= MAX_VIRTIO_DEVICES {
@@ -265,8 +284,33 @@ pub fn mark_queue_armed(handle: u64, notify_offset: u64) -> Result<(), HandoffEr
     if !entry.active {
         return Err(HandoffError::DeviceInactive);
     }
-    entry.queue_armed = true;
-    entry.queue_notify_offset = Some(notify_offset);
+    let slot = entry
+        .queues
+        .get_mut(usize::from(index))
+        .ok_or(HandoffError::QueueIndexOutOfRange { index })?;
+    if slot.is_some() {
+        return Err(HandoffError::QueueAlreadyArmed { index });
+    }
+    *slot = Some(ArmedQueue {
+        notify_offset,
+        size,
+    });
+    Ok(())
+}
+
+/// Rollback helper: clear the recorded armed state for queue `index`.
+/// Idempotent — clearing an unarmed slot is a no-op so cleanup paths may
+/// call it unconditionally after a failed setup.
+pub fn disarm_queue(handle: u64, index: u16) -> Result<(), HandoffError> {
+    let mut table = VIRTIO_DEVICES.lock();
+    let idx = handle as usize;
+    if idx >= MAX_VIRTIO_DEVICES {
+        return Err(HandoffError::DeviceNotFound);
+    }
+    let entry = table[idx].as_mut().ok_or(HandoffError::DeviceNotFound)?;
+    if let Some(slot) = entry.queues.get_mut(usize::from(index)) {
+        *slot = None;
+    }
     Ok(())
 }
 
@@ -316,15 +360,18 @@ pub fn revoke_device(device_handle: u64) -> Result<(), HandoffError> {
     let (armed, fault_ok) = {
         let info = with_entry(device_handle, |e| {
             (
-                e.queue_armed,
+                e.queues.first().copied().flatten(),
                 e.bar_phys,
-                e.queue_notify_offset,
                 e.device.common_cfg.map(|c| c.offset),
             )
         });
         match info {
-            Some((true, bar_phys, Some(notify_off), _common)) => {
-                crate::virtio::transport::mmio::notify_queue(bar_phys, notify_off, 0)?;
+            Some((Some(armed_q), bar_phys, _common)) => {
+                crate::virtio::transport::mmio::notify_queue(
+                    bar_phys,
+                    armed_q.notify_offset,
+                    0,
+                )?;
                 let mut observed = false;
                 for _ in 0..4_000_000u32 {
                     if let Some(snapshot) = crate::iommu::nonzero_fault_snapshot() {

@@ -6237,6 +6237,11 @@ pub mod r19_sec_dma;
 // and TCB_CONFIGURE refuse dead/unregistered VSpaces.
 pub mod mm_teardown_uaf;
 
+// Lane-08 (virtio-drivers): SYS_VIRTIO_SETUP_QUEUE / SYS_VIRTIO_NOTIFY
+// fail-closed gate — index/size bounds vs device facts, ring GPAs inside
+// the DMA-authorized window, alignments, double-setup, notify arm-state.
+pub mod virtio_queue_gate;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record
