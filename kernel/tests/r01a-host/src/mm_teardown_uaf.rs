@@ -71,7 +71,7 @@ mod tests {
     /// ordering in the real nested walk.
     fn model_destroy_vspace_checked(
         root: PhysAddr,
-        space: &CapabilitySpace,
+        space: &mut CapabilitySpace,
         corrupt: &BTreeSet<u64>,
     ) -> Result<(), &'static str> {
         if corrupt.contains(&root.as_u64()) {
@@ -89,7 +89,7 @@ mod tests {
     #[test]
     fn ineligible_vspace_fails_without_freeing_anything() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let space = fresh_space();
+        let mut space = fresh_space();
 
         let vspace = PhysAddr::new(0x0303_0000);
         let leaf_a = PhysAddr::new(0x0090_0000);
@@ -103,7 +103,7 @@ mod tests {
         corrupt.insert(vspace.as_u64());
 
         let _ = PMM.lock().take_free_log();
-        let result = model_destroy_vspace_checked(vspace, &space, &corrupt);
+        let result = model_destroy_vspace_checked(vspace, &mut space, &corrupt);
         assert_eq!(result, Err("huge leaf in user half (unsupported)"));
 
         let log = PMM.lock().take_free_log();
@@ -124,7 +124,7 @@ mod tests {
         // Once the corruption is resolved the same destroy completes —
         // proving the early refusal didn't strand partial state.
         corrupt.clear();
-        model_destroy_vspace_checked(vspace, &space, &corrupt).expect("destroy");
+        model_destroy_vspace_checked(vspace, &mut space, &corrupt).expect("destroy");
         assert!(!vmm::vspace_is_registered(vspace));
     }
 
@@ -135,7 +135,7 @@ mod tests {
     #[test]
     fn release_stack_on_dead_vspace_never_unmaps_or_frees() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let space = fresh_space();
+        let mut space = fresh_space();
 
         let vspace = PhysAddr::new(0x0304_0000);
         let stack_phys = PhysAddr::new(0x0091_0000);
@@ -146,7 +146,7 @@ mod tests {
 
         // Reaper order: destroy_vspace frees the stack leaf once, then a
         // stale release runs — it must do NOTHING.
-        vmm::destroy_vspace(vspace, &space);
+        vmm::destroy_vspace(vspace, &mut space);
         let _ = PMM.lock().take_free_log();
         model_release_provisioned_user_stack(vspace, stack_phys, stack_va);
         let log = PMM.lock().take_free_log();
