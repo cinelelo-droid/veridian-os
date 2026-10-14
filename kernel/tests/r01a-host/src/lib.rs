@@ -6396,19 +6396,22 @@ pub mod r19_sec_dma;
 // and TCB_CONFIGURE refuse dead/unregistered VSpaces.
 pub mod mm_teardown_uaf;
 
-<<<<<<< HEAD
-// Lane 13 (sec-remediation): VSpace lifecycle hygiene — dead-owner
+// Lane 13 (sec-remediation): VSpace lifecycle hygiene � dead-owner
 // orphan reclamation sweep, per-owner registry quota, pending-exit
 // capacity contract, and the update_vspace_affinity authority fix.
 #[cfg(test)]
 pub mod sec13_vspace_hygiene;
-=======
-// Lane-11 (exec-loader): unified canonical user-half bound — kernel
+
+// Lane-11 (exec-loader): unified canonical user-half bound � kernel
 // load_elf shares USER_CANONICAL_TOP + 1 with the syscall layer and
 // init's elfplan, validates all PT_LOADs before mapping, and honors the
 // filesz<=memsz / null-vaddr / wrap-around reject set.
 pub mod exec_loader_bounds;
->>>>>>> lane/11-exec-loader
+
+// Lane-08 (virtio-drivers): SYS_VIRTIO_SETUP_QUEUE / SYS_VIRTIO_NOTIFY
+// fail-closed gate � index/size bounds vs device facts, ring GPAs inside
+// the DMA-authorized window, alignments, double-setup, notify arm-state.
+pub mod virtio_queue_gate;
 
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
