@@ -23,6 +23,13 @@ pub const VIRTIO_PCI_DEVICE_ID_BLOCK_TRANSITIONAL: u16 = 0x1001;
 /// PCI Capability ID for Vendor-Specific capability (VirtIO uses this).
 pub const PCI_CAP_ID_VNDR: u8 = 0x09;
 
+/// Highest valid BAR index on a PCI type-0 header (BAR0..BAR5).
+///
+/// Capability `bar` fields are device-supplied bytes; values above this are
+/// malformed (there is no BAR6+ register file to index) and must be rejected
+/// before any code indexes the BAR array with them.
+pub const MAX_PCI_BAR_INDEX: u8 = 5;
+
 /// VirtIO PCI Capability types (VirtIO 1.0 spec §4.1.4).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
@@ -185,10 +192,25 @@ impl VirtioPciDevice {
                 };
 
                 match cap.cap_type {
-                    VirtioPciCapType::CommonCfg => self.common_cfg = Some(cap),
-                    VirtioPciCapType::NotifyCfg => self.notify_cfg = Some(cap),
-                    VirtioPciCapType::IsrCfg => self.isr_cfg = Some(cap),
-                    VirtioPciCapType::DeviceCfg => self.device_cfg = Some(cap),
+                    VirtioPciCapType::CommonCfg
+                    | VirtioPciCapType::NotifyCfg
+                    | VirtioPciCapType::IsrCfg
+                    | VirtioPciCapType::DeviceCfg => {
+                        // Fail closed on a BAR index that cannot name a real
+                        // BAR: callers index the BAR array with this field and
+                        // would otherwise read a non-BAR config dword as a
+                        // physical address.
+                        if cap.bar > MAX_PCI_BAR_INDEX {
+                            return Err(TransportError::InvalidBarIndex(cap.bar));
+                        }
+                        match cap.cap_type {
+                            VirtioPciCapType::CommonCfg => self.common_cfg = Some(cap),
+                            VirtioPciCapType::NotifyCfg => self.notify_cfg = Some(cap),
+                            VirtioPciCapType::IsrCfg => self.isr_cfg = Some(cap),
+                            VirtioPciCapType::DeviceCfg => self.device_cfg = Some(cap),
+                            _ => {}
+                        }
+                    }
                     _ => {}
                 }
             }
@@ -217,6 +239,42 @@ impl VirtioPciDevice {
             )
             .ok_or(TransportError::DeviceError)?;
         Ok((notify.bar, offset))
+    }
+
+    /// The single BAR index all runtime-dereferenced capabilities agree on.
+    ///
+    /// The handoff model grants exactly one MMIO BAR (`entry.bar_phys`,
+    /// resolved from `common_cfg`), and every gated MMIO path computes its
+    /// target as `bar_phys + cap.offset`. VirtIO §4.1.4.1 legally permits each
+    /// capability to name a *different* BAR; such a device is outside the
+    /// single-grant model and must fail closed at registration instead of
+    /// silently addressing the wrong register file (e.g. a doorbell write that
+    /// ignores `notify_cfg.bar`).
+    ///
+    /// Returns the agreed BAR index, or `Err`:
+    /// - `MissingCommonCfg` — no common config capability at all.
+    /// - `InvalidBarIndex` — a recorded cap names a BAR index above
+    ///   [`MAX_PCI_BAR_INDEX`] (also enforced at parse time, but hand-built
+    ///   devices bypass the parser).
+    /// - `BarNotMapped` — a recorded cap names a different BAR than
+    ///   `common_cfg`; the grant only covers the common cap's BAR.
+    pub fn mmio_bar(&self) -> Result<u8, TransportError> {
+        let common = self.common_cfg.ok_or(TransportError::MissingCommonCfg)?;
+        if common.bar > MAX_PCI_BAR_INDEX {
+            return Err(TransportError::InvalidBarIndex(common.bar));
+        }
+        for cap in [self.notify_cfg, self.isr_cfg, self.device_cfg]
+            .into_iter()
+            .flatten()
+        {
+            if cap.bar > MAX_PCI_BAR_INDEX {
+                return Err(TransportError::InvalidBarIndex(cap.bar));
+            }
+            if cap.bar != common.bar {
+                return Err(TransportError::BarNotMapped(cap.bar));
+            }
+        }
+        Ok(common.bar)
     }
 }
 
