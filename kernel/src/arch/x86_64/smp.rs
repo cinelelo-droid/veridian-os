@@ -2410,6 +2410,25 @@ fn delay_us(us: u64) {
     }
 }
 
+/// SEC-15: the largest one-shot delay (µs) the 32-bit LAPIC initial-count
+/// register can represent at the calibrated tick rate — `0xFFFF_FFFF`
+/// ticks converted back to µs. `lapic_set_oneshot` clamps the hardware
+/// count at 32 bits, so a request beyond this fires EARLY; any caller that
+/// also *records* the requested delay (the scheduler's
+/// `last_programmed_delay` → `local_ticks` accounting) must clamp to this
+/// bound first, or a single large timeout would let the tick domain jump
+/// past real elapsed time and prematurely expire every other timer on the
+/// core. Uncalibrated (`ticks_per_10ms == 0`) → `u64::MAX`: the timer is
+/// masked in that state, so no early fire is possible.
+pub fn lapic_oneshot_max_micros() -> u64 {
+    let ticks_per_10ms = LAPIC_TICKS_10MS.load(Ordering::SeqCst) as u64;
+    if ticks_per_10ms == 0 {
+        return u64::MAX;
+    }
+    // 0xFFFF_FFFF * 10_000 ≈ 4.3e16 — fits u64 with orders to spare.
+    (0xFFFF_FFFFu64 * 10_000) / ticks_per_10ms
+}
+
 /// Compute the LAPIC one-shot initial count from a microsecond timeout and
 /// the calibrated ticks-per-10ms value. Uses `checked_mul` to avoid u64
 /// overflow on very large timeouts; on overflow, returns `u64::MAX` which

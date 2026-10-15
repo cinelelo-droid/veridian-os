@@ -26,6 +26,8 @@ use super::amd_encoding::{
     encode_control_enable, encode_invalidate_iommu_pages, encode_page_dir_entry,
     encode_page_leaf_entry,
 };
+#[cfg(feature = "iommu-program")]
+use super::amd_encoding::{devtable_index, encode_invalidate_devtab_entry};
 
 #[cfg(feature = "iommu-program")]
 use super::IommuProgramOptions;
@@ -320,6 +322,174 @@ pub fn unmap_domain_range(
         unsafe { core::ptr::write_volatile(leaf, 0) };
     }
     Ok(())
+}
+
+/// Re-point ONE device's DTE to the blocked state (F-16 detach half of the
+/// R0.6 attach/detach pair). Fail-closed sequence on every AMD-Vi unit that
+/// claims the device's segment:
+///   1. RAM: write the BLOCKED (V=1, TV=0) DTE at the device's slot — the
+///      device faults on DMA instead of translating through the detached
+///      domain's page tables (a V=0 entry would mean passthrough; TV=0 is
+///      the faulting form, matching `write_blocked_device_table`).
+///   2. If the unit never enabled translation (`IommuEn=0`), no DTE was
+///      ever fetched and no IOTLB entries exist — the RAM write is the
+///      complete re-point and the command ring is not running, so a
+///      COMPLETION_WAIT could never complete. Return Ok here.
+///   3. TE-enabled: submit INVALIDATE_DEVTAB_ENTRY(devid) +
+///      INVALIDATE_IOMMU_PAGES(detached_did) + COMPLETION_WAIT on the
+///      command ring, ring the tail, and poll the completion store
+///      (bounded, fail-closed on timeout). DEVTAB_INVAL is required by
+///      the spec to drop a cached DTE; on the QEMU model it is a no-op
+///      but the completion-store polling still proves the ring consumed
+///      the invalidate. `detached_did` is the DomainID the device's
+///      translations were tagged with (the §6.6 domain-scoped flush);
+///      `None` encodes DID=0 when no assignment record exists.
+///
+/// Returns `ProgramGuardFailed` when the device id exceeds the 256-entry
+/// device table (anything with bus > 0) — outside-table devices are
+/// genuinely un-re-pointable in this phase and must refuse, not silently
+/// skip.
+#[cfg(feature = "iommu-program")]
+#[allow(dead_code)] // reached via iommu::detach_repoint_device, whose caller is cfg(test)-gated until A-18-c
+pub fn detach_device_dte(
+    manager: &mut IommuManager,
+    unit_index: usize,
+    bdf: Bdf,
+    detached_did: Option<u16>,
+) -> Result<(), IommuError> {
+    let devid = devtable_index(bdf.bus, bdf.device, bdf.function)
+        .ok_or(IommuError::ProgramGuardFailed)?;
+    let (device_table, command, event, register_base, translation_enabled) = {
+        let unit = manager
+            .units
+            .get(unit_index)
+            .ok_or(IommuError::ProgramGuardFailed)?;
+        (
+            unit.tables
+                .amd_device
+                .ok_or(IommuError::ProgramGuardFailed)?,
+            unit.tables
+                .amd_command
+                .ok_or(IommuError::ProgramGuardFailed)?,
+            unit.tables
+                .amd_event
+                .ok_or(IommuError::ProgramGuardFailed)?,
+            unit.register_base,
+            unit.translation_enabled,
+        )
+    };
+    if !device_table.is_aligned() {
+        return Err(IommuError::ProgramGuardFailed);
+    }
+
+    // Step 1: RAM write of the blocked DTE (4 quads at devid * 32 bytes).
+    let blocked = encode_blocked_dte();
+    unsafe {
+        let slot = (device_table.as_u64() + DIRECT_MAP_OFFSET) as *mut u64;
+        let base = slot.add(devid as usize * (AMD_DTE_SIZE_BYTES / 8));
+        for quad in 0..4 {
+            core::ptr::write_volatile(base.add(quad), blocked[quad]);
+        }
+    }
+    fence(Ordering::SeqCst);
+    crate::serial_println!(
+        "[IOMMU][AMD-Vi] detach re-point bdf={} devid={:#06x} state=Blocked",
+        bdf,
+        devid
+    );
+
+    // Step 2: with translation never enabled there is nothing cached to
+    // invalidate; the blocked DTE is already the authoritative state.
+    if !translation_enabled {
+        crate::serial_println!(
+            "[IOMMU][AMD-Vi] detach flush skipped unit={} (translation disabled — no cached DTE/IOTLB state)",
+            unit_index
+        );
+        return Ok(());
+    }
+
+    // Step 3: two ring submissions of exactly the 2-command/32-byte shape
+    // `flush_domain` already proves — DEVTAB_INVAL(devid)+CW, then
+    // INVAL_PAGES+CW. Keeping each submission at 32 bytes preserves the
+    // tail invariant (32-aligned cursor ⇒ a 32-byte write can never
+    // straddle the 4 KiB ring boundary); a 48-byte submission could.
+    // R0.6 §6.6: the pages invalidate is domain-scoped to the DID the
+    // device translated under (`detached_did`, captured before the
+    // assignment record is re-marked). With no record the true DID is
+    // unknowable; DID=0 is the fallback (domain-0-scoped in spec terms,
+    // all-pages on QEMU's model, which ignores the field) — a residual
+    // gap for a caller that never went through `attach_device`.
+    let regs = AmdRegs::map(register_base)?;
+    for (cmd, tag) in [
+        (encode_invalidate_devtab_entry(devid), 0x5A5A_D7E0u64),
+        (
+            encode_invalidate_iommu_pages(detached_did.unwrap_or(0)),
+            0x5A5A_D7E1u64,
+        ),
+    ] {
+        submit_invalidate_and_wait(
+            manager,
+            unit_index,
+            command,
+            event,
+            &regs,
+            cmd,
+            tag,
+        )?;
+    }
+    crate::serial_println!(
+        "[IOMMU][AMD-Vi] detach flush complete unit={} devid={:#06x}",
+        unit_index,
+        devid
+    );
+    Ok(())
+}
+
+/// One 32-byte ring submission: `cmd` (16 B) + COMPLETION_WAIT (16 B,
+/// storing `tag` into the event-page completion cell) at the unit's ring
+/// cursor, then a bounded poll for the store. Identical tail mechanics to
+/// `flush_domain` — the cursor stays 32-aligned and advances by 32, so the
+/// write never straddles the ring end.
+#[cfg(feature = "iommu-program")]
+#[allow(dead_code)] // helper of detach_device_dte (cfg(test)-gated callers until A-18-c)
+fn submit_invalidate_and_wait(
+    manager: &mut IommuManager,
+    unit_index: usize,
+    command: PhysAddr,
+    event: PhysAddr,
+    regs: &AmdRegs,
+    cmd: [u64; 2],
+    tag: u64,
+) -> Result<(), IommuError> {
+    let tail = manager.units[unit_index].cmd_tail;
+    let store_phys = event.as_u64() + PAGE_SIZE - 8;
+    let store_virt = (store_phys + DIRECT_MAP_OFFSET) as *mut u64;
+    let base = (command.as_u64() + DIRECT_MAP_OFFSET) as *mut u64;
+    let words = unsafe { base.add((tail / 8) as usize) };
+    let cw = encode_completion_wait(store_phys, tag);
+    unsafe {
+        core::ptr::write_volatile(words.add(0), cmd[0]);
+        core::ptr::write_volatile(words.add(1), cmd[1]);
+        core::ptr::write_volatile(words.add(2), cw[0]);
+        core::ptr::write_volatile(words.add(3), cw[1]);
+        core::ptr::write_volatile(store_virt, 0);
+    }
+    // Order the command-buffer stores before the tail write that wakes the
+    // hardware to consume them.
+    fence(Ordering::SeqCst);
+
+    let new_tail = (tail + 2 * 16) % PAGE_SIZE;
+    manager.units[unit_index].cmd_tail = new_tail;
+    regs.write64(AMD_MMIO_CMD_TAIL, new_tail);
+
+    for _ in 0..AMD_POLL_LIMIT {
+        let done = unsafe { core::ptr::read_volatile(store_virt) };
+        if done == tag {
+            return Ok(());
+        }
+        core::hint::spin_loop();
+    }
+    Err(IommuError::HardwareTimeout)
 }
 
 /// Read-only walk of the AMD page table: return the leaf PTE value for

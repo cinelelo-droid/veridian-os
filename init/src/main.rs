@@ -1354,7 +1354,11 @@ fn validate_multi_process() -> bool {
 
     for page_idx in 0..reg_pages {
         let frame_slot = CPTR_TEST_REGISTRY_CODE_FRAME_BASE + page_idx as u64;
-        if retype_frame_4k_into(frame_slot) == u64::MAX {
+        // Transient frame-heavy validation copies draw from the dedicated
+        // frame untyped (bootstrap slot 23), not the generic bootstrap
+        // untyped — see create_root_cspace's frame-untyped comment and
+        // retype_phase6_frame / map_init_image_into_vspace precedents.
+        if retype_frame_4k_from_into(CPTR_FRAME_UNTYPED, frame_slot) == u64::MAX {
             fail!("[init-tx] reg code frame retype failed\n");
         }
         let local_map = TEST_FRAME_VADDR + (page_idx as u64 * 0x1000);
@@ -1384,7 +1388,7 @@ fn validate_multi_process() -> bool {
 
     for page_idx in 0..rodata_pages {
         let frame_slot = CPTR_TEST_REGISTRY_RODATA_FRAME_BASE + page_idx as u64;
-        if retype_frame_4k_into(frame_slot) == u64::MAX {
+        if retype_frame_4k_from_into(CPTR_FRAME_UNTYPED, frame_slot) == u64::MAX {
             fail!("[init-tx] reg rodata frame retype failed\n");
         }
         let local_map = TEST_FRAME_VADDR + (page_idx as u64 * 0x1000);
@@ -1493,7 +1497,7 @@ fn validate_multi_process() -> bool {
 
     for page_idx in 0..echo_pages {
         let frame_slot = CPTR_ECHO_CODE_FRAME_BASE + page_idx as u64;
-        if retype_frame_4k_into(frame_slot) == u64::MAX {
+        if retype_frame_4k_from_into(CPTR_FRAME_UNTYPED, frame_slot) == u64::MAX {
             fail!("[init-tx] echo code frame retype failed\n");
         }
         let local_map = TEST_FRAME_VADDR + (page_idx as u64 * 0x1000);
@@ -1523,7 +1527,7 @@ fn validate_multi_process() -> bool {
 
     for page_idx in 0..rodata_pages {
         let frame_slot = CPTR_TEST_ECHO_RODATA_FRAME_BASE + page_idx as u64;
-        if retype_frame_4k_into(frame_slot) == u64::MAX {
+        if retype_frame_4k_from_into(CPTR_FRAME_UNTYPED, frame_slot) == u64::MAX {
             fail!("[init-tx] echo rodata frame retype failed\n");
         }
         let local_map = TEST_FRAME_VADDR + (page_idx as u64 * 0x1000);
@@ -1669,7 +1673,7 @@ fn setup_r01b3_echo_service() -> bool {
         let frame_slot = CPTR_ECHO_CODE_FRAME_BASE + page_idx as u64;
         let local_map = TEST_FRAME_VADDR + (page_idx as u64 * 0x1000);
         let target_vaddr = echo_start_page + (page_idx as u64 * 0x1000);
-        if retype_frame_4k_into(frame_slot) == u64::MAX
+        if retype_frame_4k_from_into(CPTR_FRAME_UNTYPED, frame_slot) == u64::MAX
             || frame_map(frame_slot, local_map, FRAME_MAP_WRITE) == u64::MAX
         {
             fail!("[R01B3] echo code frame setup failed\n");
@@ -1696,7 +1700,7 @@ fn setup_r01b3_echo_service() -> bool {
         let frame_slot = CPTR_TEST_ECHO_RODATA_FRAME_BASE + page_idx as u64;
         let local_map = TEST_FRAME_VADDR + (page_idx as u64 * 0x1000);
         let target_vaddr = rodata_start_page + (page_idx as u64 * 0x1000);
-        if retype_frame_4k_into(frame_slot) == u64::MAX
+        if retype_frame_4k_from_into(CPTR_FRAME_UNTYPED, frame_slot) == u64::MAX
             || frame_map(frame_slot, local_map, FRAME_MAP_WRITE) == u64::MAX
         {
             fail!("[R01B3] echo rodata frame setup failed\n");

@@ -87,6 +87,7 @@ pub(crate) fn create_mock_device() -> VirtioPciDevice {
 
 #[test]
 fn mint_without_broker_authorization_rejected() {
+    let _suite = crate::test_sync::lock();
     // Non-existent device handle 99 (REV-10: the cap is returned for the
     // caller to install via insert_cap_slot, not inserted here).
     let res = mint_device_capability(99, CapRights::RW);
@@ -124,6 +125,7 @@ pub(crate) fn create_broker_mmio_grant() -> crate::platform::broker::MMIOGrant {
 
 #[test]
 fn broker_handoff_and_cspace_rights_confinement() {
+    let _suite = crate::test_sync::lock();
     let auth = create_mock_authority();
     let dev = create_mock_device();
     let handle = register_device(dev, auth, create_broker_mmio_grant(), Bdf { segment: 0, bus: 0, device: 4, function: 0 }).expect("registration ok");
@@ -159,6 +161,7 @@ fn broker_handoff_and_cspace_rights_confinement() {
 
 #[test]
 fn dma_domain_authority_boundary_enforcement() {
+    let _suite = crate::test_sync::lock();
     let auth = create_mock_authority();
 
     // 1. Authorized RW access within [0x1000_0000, 0x1001_0000)
@@ -194,6 +197,7 @@ fn dma_domain_authority_boundary_enforcement() {
 
 #[test]
 fn revocation_lawful_order_enforced() {
+    let _suite = crate::test_sync::lock();
     let auth = create_mock_authority();
     let dev = create_mock_device();
     let handle = register_device(dev, auth, create_broker_mmio_grant(), Bdf { segment: 0, bus: 0, device: 4, function: 0 }).expect("registration ok");
@@ -213,6 +217,7 @@ fn revocation_lawful_order_enforced() {
 
 #[test]
 fn register_rejects_divergent_cap_bars() {
+    let _suite = crate::test_sync::lock();
     // The grant covers exactly one BAR (common_cfg's). A device whose notify
     // cap names a different BAR would have its doorbell silently addressed at
     // `bar_phys + notify_off` — register_device must refuse it fail-closed.
