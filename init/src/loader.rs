@@ -513,7 +513,11 @@ pub fn spawn_agent(
         scratch_frame_slot,
         cnode_slot,
         libveridian::types::CHILD_CSPACE_SCRATCH_FRAME_SLOT,
-        0xFFFF_FFFF,
+        // SEC-15 strict decode: SYS_CNODE_MINT rejects rights outside
+        // CapRights::ALL — the pre-gate 0xFFFF_FFFF wildcard minted
+        // nothing and every spawn skipped on 'failed to inject scratch
+        // frame'. ALL carries the REVOKE+GRANT this frame needs.
+        libveridian::types::CapRights::ALL.0,
         0,
     ) == u64::MAX
     {
