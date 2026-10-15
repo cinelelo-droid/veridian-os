@@ -72,18 +72,26 @@ impl IpcEndpoint {
         }
     }
 
-    pub fn push_send(&mut self, thread_idx: usize) {
-        // T2: a dying thread must never be re-enqueued. Clear its intrusive
-        // links and return, treating it as absent. Callers tolerate refusal.
-        {
-            let mut guard = THREADS[thread_idx].lock();
-            if let Some(ref mut entry) = *guard {
-                if entry.tcb.dying {
-                    entry.tcb.prev_blocked = None;
-                    entry.tcb.next_blocked = None;
-                    return;
-                }
+    fn is_live_waiter(entry: &ThreadEntry, sending: bool) -> bool {
+        !entry.tcb.dying
+            && !entry.tcb.ipc_timed_out
+            && if sending {
+                matches!(entry.tcb.state, ThreadState::BlockedOnSend | ThreadState::Faulted)
             } else {
+                entry.tcb.state == ThreadState::BlockedOnReceive
+            }
+    }
+
+    pub fn push_send(&mut self, thread_idx: usize) {
+        {
+            let guard = THREADS[thread_idx].lock();
+            let Some(entry) = guard.as_ref() else { return };
+            if !Self::is_live_waiter(entry, true)
+                || self.send_head == Some(thread_idx)
+                || self.recv_head == Some(thread_idx)
+                || entry.tcb.prev_blocked.is_some()
+                || entry.tcb.next_blocked.is_some()
+            {
                 return;
             }
         }
@@ -129,24 +137,24 @@ impl IpcEndpoint {
     /// contention fails the selection (`None`) and the caller falls back
     /// to the slowpath, matching the six neighbouring fastpath sites.
     #[cfg(feature = "pi-inheritance-order")]
-    fn select_max_effective(head: Option<usize>) -> Option<usize> {
+    fn select_max_effective(head: Option<usize>, sending: bool) -> Option<usize> {
         let mut best: Option<(usize, u8)> = None;
         let mut cur = head;
         for _ in 0..MAX_THREADS {
             let Some(idx) = cur else { break };
-            let (eff, dying, next) = {
+            let (eff, stale, next) = {
                 let g = THREADS[idx].try_lock()?;
                 match g.as_ref() {
                     Some(entry) => (
                         entry.tcb.effective_priority,
-                        entry.tcb.dying,
+                        !Self::is_live_waiter(entry, sending),
                         entry.tcb.next_blocked,
                     ),
                     None => (0, true, None),
                 }
             };
             cur = next;
-            if dying {
+            if stale {
                 continue;
             }
             match best {
@@ -161,7 +169,7 @@ impl IpcEndpoint {
     /// picks the receiver through this instead of `recv_head()`.
     #[cfg(feature = "pi-inheritance-order")]
     pub fn select_recv_ordered(&self) -> Option<usize> {
-        Self::select_max_effective(self.recv_head)
+        Self::select_max_effective(self.recv_head, false)
     }
 
     /// C2-D5: ordered selection over the send queue — the chained-
@@ -169,7 +177,7 @@ impl IpcEndpoint {
     /// `send_head()`.
     #[cfg(feature = "pi-inheritance-order")]
     pub fn select_send_ordered(&self) -> Option<usize> {
-        Self::select_max_effective(self.send_head)
+        Self::select_max_effective(self.send_head, true)
     }
 
     /// C2-D5: unlink a caller-selected waiter that is NOT at the head —
@@ -224,7 +232,7 @@ impl IpcEndpoint {
         // stays FIFO-linked and removal reuses remove_from_queue.
         #[cfg(feature = "pi-inheritance-order")]
         {
-            let idx = Self::select_max_effective(self.send_head)?;
+            let idx = Self::select_max_effective(self.send_head, true)?;
             let generation = THREADS[idx]
                 .lock()
                 .as_ref()
@@ -251,10 +259,10 @@ impl IpcEndpoint {
         loop {
             let idx = self.send_head?;
 
-            let (next, is_dying, generation) = if let Some(ref entry) = *THREADS[idx].lock() {
+            let (next, is_stale, generation) = if let Some(ref entry) = *THREADS[idx].lock() {
                 (
                     entry.tcb.next_blocked,
-                    entry.tcb.dying,
+                    !Self::is_live_waiter(entry, true),
                     entry.tcb.generation,
                 )
             } else {
@@ -272,7 +280,7 @@ impl IpcEndpoint {
                 .as_mut()
                 .and_then(|entry| entry.tcb.pi_donated_to.take());
 
-            if is_dying {
+            if is_stale {
                 if let Some(next_idx) = next {
                     if let Some(ref mut entry) = *THREADS[next_idx].lock() {
                         entry.tcb.prev_blocked = None;
@@ -325,17 +333,15 @@ impl IpcEndpoint {
     }
 
     pub fn push_recv(&mut self, thread_idx: usize) {
-        // T2: a dying thread must never be re-enqueued. Clear its intrusive
-        // links and return, treating it as absent. Callers tolerate refusal.
         {
-            let mut guard = THREADS[thread_idx].lock();
-            if let Some(ref mut entry) = *guard {
-                if entry.tcb.dying {
-                    entry.tcb.prev_blocked = None;
-                    entry.tcb.next_blocked = None;
-                    return;
-                }
-            } else {
+            let guard = THREADS[thread_idx].lock();
+            let Some(entry) = guard.as_ref() else { return };
+            if !Self::is_live_waiter(entry, false)
+                || self.recv_head == Some(thread_idx)
+                || self.send_head == Some(thread_idx)
+                || entry.tcb.prev_blocked.is_some()
+                || entry.tcb.next_blocked.is_some()
+            {
                 return;
             }
         }
@@ -376,7 +382,7 @@ impl IpcEndpoint {
         // stays FIFO-linked and removal reuses remove_from_queue.
         #[cfg(feature = "pi-inheritance-order")]
         {
-            let idx = Self::select_max_effective(self.recv_head)?;
+            let idx = Self::select_max_effective(self.recv_head, false)?;
             let generation = THREADS[idx]
                 .lock()
                 .as_ref()
@@ -404,10 +410,10 @@ impl IpcEndpoint {
         loop {
             let idx = self.recv_head?;
 
-            let (next, is_dying, generation) = if let Some(ref entry) = *THREADS[idx].lock() {
+            let (next, is_stale, generation) = if let Some(ref entry) = *THREADS[idx].lock() {
                 (
                     entry.tcb.next_blocked,
-                    entry.tcb.dying,
+                    !Self::is_live_waiter(entry, false),
                     entry.tcb.generation,
                 )
             } else {
@@ -425,7 +431,7 @@ impl IpcEndpoint {
                 .as_mut()
                 .and_then(|entry| entry.tcb.pi_donated_to.take());
 
-            if is_dying {
+            if is_stale {
                 if let Some(next_idx) = next {
                     if let Some(ref mut entry) = *THREADS[next_idx].lock() {
                         entry.tcb.prev_blocked = None;
@@ -493,7 +499,7 @@ impl IpcEndpoint {
         // recorded position instead of assuming it is the head.
         #[cfg(feature = "pi-inheritance-order")]
         if self.recv_head != Some(idx) {
-            if entry.tcb.dying {
+            if !Self::is_live_waiter(entry, false) {
                 Self::unlink_ordered_already_locked(
                     &mut self.recv_head,
                     &mut self.recv_tail,
@@ -523,7 +529,7 @@ impl IpcEndpoint {
 
         // T2: if the peer we popped is being deleted, drop it from the queue and
         // return None as if no peer were ready.
-        if entry.tcb.dying {
+        if !Self::is_live_waiter(entry, false) {
             if let Some(next_idx) = next {
                 let mut next_guard = THREADS[next_idx].try_lock()?;
                 if let Some(ref mut next_entry) = *next_guard {
@@ -582,7 +588,7 @@ impl IpcEndpoint {
         // recorded position instead of assuming it is the head.
         #[cfg(feature = "pi-inheritance-order")]
         if self.send_head != Some(idx) {
-            if entry.tcb.dying {
+            if !Self::is_live_waiter(entry, true) {
                 Self::unlink_ordered_already_locked(
                     &mut self.send_head,
                     &mut self.send_tail,
@@ -612,7 +618,7 @@ impl IpcEndpoint {
         // T2: if the peer we popped is being deleted, drop it from the queue and
         // return None as if no peer were ready. The next pop will see the new
         // head (or the same one if try_lock below failed).
-        if entry.tcb.dying {
+        if !Self::is_live_waiter(entry, true) {
             if let Some(next_idx) = next {
                 let mut next_guard = THREADS[next_idx].try_lock()?;
                 if let Some(ref mut next_entry) = *next_guard {

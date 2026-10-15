@@ -2025,7 +2025,7 @@ pub fn timer_tick(_tick: u64) {
     // C1 (PLAN-PHASE7 7.4): IPC-timeout collection — filled by the
     // expired-timer loop under the queue lock, purged after it is
     // released (CAP_SPACE never under CORE_QUEUES).
-    let mut ipc_timeouts: [usize; 8] = [0; 8];
+    let mut ipc_timeouts = [(0usize, 0u64); MAX_TIMERS];
     let mut ipc_timeout_count = 0usize;
     if let Some(mut q) = CORE_QUEUES[cpu].try_lock() {
         let elapsed = q.last_programmed_delay;
@@ -2053,8 +2053,7 @@ pub fn timer_tick(_tick: u64) {
             let (event_deadline, thread_idx) = (evt.deadline, evt.thread_idx);
             if event_deadline <= q.local_ticks {
                 q.timer_queue.pop();
-                let mut is_ipc_timeout = false;
-                let mut priority = 0usize;
+                let mut timed_out_generation = None;
                 {
                     let mut thread = THREADS[thread_idx].lock();
                     if let Some(entry) = thread.as_mut() {
@@ -2070,20 +2069,15 @@ pub fn timer_tick(_tick: u64) {
                             entry.tcb.assigned_cpu as usize,
                             cpu,
                         ) {
-                            is_ipc_timeout = true;
+                            timed_out_generation = Some(entry.tcb.generation);
                             entry.tcb.ipc_timed_out = true;
                             entry.tcb.ipc_deadline = 0;
-                            entry.tcb.state = ThreadState::Ready;
-                            priority = entry.tcb.priority as usize;
                         }
                     }
                 };
-                if is_ipc_timeout {
-                    if ipc_timeout_count < 8 {
-                        ipc_timeouts[ipc_timeout_count] = thread_idx;
-                        ipc_timeout_count += 1;
-                    }
-                    push_ready_back_inner(&mut q, priority, thread_idx);
+                if let Some(generation) = timed_out_generation {
+                    ipc_timeouts[ipc_timeout_count] = (thread_idx, generation);
+                    ipc_timeout_count += 1;
                 }
             } else {
                 break;
@@ -2107,13 +2101,10 @@ pub fn timer_tick(_tick: u64) {
     // (CAP_SPACE must never be taken under a CORE_QUEUES lock — the same
     // law delete_thread follows). A later sender can then never deliver
     // into a waiter that already returned SYS_ERR_IPC_TIMEOUT.
-    for i in 0..ipc_timeout_count {
-        // C2-D7 (feature `pi-inheritance`): a timed-out waiter's donation
-        // ends in the same critical path — release its recorded edge before
-        // the queue purge clears the queue-side bookkeeping.
-        #[cfg(feature = "pi-inheritance")]
-        pi_release_donation(ipc_timeouts[i]);
-        crate::cap::space::remove_thread_from_ipc_queues(ipc_timeouts[i]);
+    for &(thread_idx, generation) in &ipc_timeouts[..ipc_timeout_count] {
+        if crate::cap::space::remove_timed_out_thread_from_ipc_queues(thread_idx, generation) {
+            unblock_thread_at(thread_idx, Some(generation));
+        }
     }
 
     // Run outside a core-queue lock: timeout recovery may need to acquire the
@@ -2261,6 +2252,10 @@ pub fn take_ipc_timeout() -> bool {
 
 /// Unblock a thread.
 pub fn unblock_thread(thread_idx: usize) {
+    unblock_thread_at(thread_idx, None);
+}
+
+fn unblock_thread_at(thread_idx: usize, generation: Option<u64>) {
     // C2-D3/D7 (feature `pi-inheritance`): the wait this thread was blocked
     // on has ended — release its recorded donation edge. Runs before any
     // scheduler lock is taken; a thread with no edge is a cheap no-op.
@@ -2283,15 +2278,22 @@ pub fn unblock_thread(thread_idx: usize) {
                 drop(q);
                 continue;
             }
+            if entry.tcb.dying || generation.is_some_and(|g| g != entry.tcb.generation) {
+                return;
+            }
             match entry.tcb.state {
                 ThreadState::BlockedOnSend
                 | ThreadState::BlockedOnReceive
                 | ThreadState::BlockedOnNotification => {
+                    entry.tcb.ipc_deadline = 0;
                     entry.tcb.state = ThreadState::Ready;
                     entry.sched_ctx.replenish(q.local_ticks);
                     let pri = entry.tcb.priority as usize;
                     drop(thread);
                     push_ready_back_inner(&mut q, pri, thread_idx);
+                    if q.current == q.idle_idx {
+                        schedule_next_timer(&mut q);
+                    }
 
                     let my_cpu = crate::mm::tlb::current_cpu_index();
                     if cpu != my_cpu {
@@ -3302,6 +3304,37 @@ pub fn release_pending_exit(thread_idx: usize) {
     }
 }
 
+/// L13-T1: is `root` already claimed by the A3 pending-exit reaper?
+/// `SYS_PROCESS_EXIT` records the intent BEFORE the CSpace dies, so a
+/// pending-exit VSpace looks owner-dead to the orphan sweep — the reaper
+/// owns its destroy and the sweep must not race it.
+///
+/// Sentinel note: `slot.0 == 0` means "empty" — safe only because
+/// `alloc_slot` never hands out indices 0-3 (per-CPU idle threads,
+/// which cannot call `SYS_PROCESS_EXIT`). User-exitable threads always
+/// have index >= 4.
+pub fn pending_exit_names(root: crate::mm::address::PhysAddr) -> bool {
+    let table = PENDING_EXIT_VSPACES.lock();
+    table.iter().any(|slot| slot.0 != 0 && slot.1 == root)
+}
+
+/// L13-T1: does any thread slot still name `root` as its VSpace? The
+/// registry record's owner is the *registrar's* CSpace (init creates the
+/// agents' VSpaces), so a dead owner does not imply an unused VSpace —
+/// sweeping a live tenant's address space under it would be UAF. Any
+/// reference counts, regardless of state: a merely-blocked tenant will
+/// run again, and a dying tenant's VSpace is claimed by the pending-exit
+/// reaper anyway.
+pub fn vspace_referenced(root: crate::mm::address::PhysAddr) -> bool {
+    for idx in 0..MAX_THREADS {
+        let refers = with_tcb_mut(idx, |tcb| tcb.vspace_root == root).unwrap_or(false);
+        if refers {
+            return true;
+        }
+    }
+    false
+}
+
 /// A3 conservation baseline (bringup evidence only): captured before the
 /// evidence component spawns, compared by the reaper after full teardown.
 #[cfg(feature = "bringup-self-tests")]
@@ -3336,10 +3369,20 @@ fn reap_exited_thread(thread_idx: usize) {
     }
 
     // Try the VSpace destroy first. Retry later while it is still active.
-    let destroy_result = crate::mm::vmm::destroy_vspace(vspace);
+    // L13-T1: the registered-record variant — the orphan sweep shares
+    // destroy authority for dead-owner records. "Already in progress"
+    // means another destroyer holds the claim: keep the record and let
+    // the next pass observe the outcome. "Already released" means that
+    // destroyer finished — this VSpace is reclaimed; falling through to
+    // the record-drop below is correct, and is NOT a leak.
+    let destroy_result = crate::mm::vmm::destroy_vspace_registered(vspace);
     let still_active = matches!(
         destroy_result,
-        Err("cannot destroy the active VSpace" | "cannot destroy a VSpace active on a CPU")
+        Err(
+            "cannot destroy the active VSpace"
+                | "cannot destroy a VSpace active on a CPU"
+                | "VSpace destroy already in progress"
+        )
     );
     if still_active {
         return; // record stays; the next clear_last_switched_out retries
@@ -3355,11 +3398,16 @@ fn reap_exited_thread(thread_idx: usize) {
         }
     }
     if let Err(reason) = destroy_result {
-        crate::serial_println!(
-            "[A3] process exit: vspace destroy FAILED idx={} reason={} (record dropped)",
-            thread_idx,
-            reason
-        );
+        if reason == "VSpace record already released" {
+            // A concurrent destroyer (orphan sweep) reclaimed it — the
+            // pending record is consumed as success, not a leak.
+        } else {
+            crate::serial_println!(
+                "[A3] process exit: vspace destroy FAILED idx={} reason={} (record dropped)",
+                thread_idx,
+                reason
+            );
+        }
     }
     let _ = delete_thread(thread_idx);
 

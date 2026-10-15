@@ -992,4 +992,702 @@ mod tests {
             assert!(space.resolve_ipc_send_caps(&root_cap, &[slot as u64]).is_err());
         }
     }
+
+    // ─── E. adjudicated seams (lane-14 task 2) ─────────────────────────
+
+    /// E1 (F-L14-1): `resolve_ipc_send_caps` must refuse a root cap that
+    /// is not a CNode — even a *live* registry-backed one. Registry ids
+    /// are allocated per table (`alloc_object` returns `index + 1` inside
+    /// each type's table), so endpoint id N and CNode id N coexist with
+    /// the same numeric `object_ref`. The resolver forwarded
+    /// `root.object_ref` verbatim into `lookup_slot_cap`, so a live
+    /// Endpoint cap whose `object_ref` collided with a foreign CNode id
+    /// walked that CNode and resolved its caps — a function-level type
+    /// confusion (verified pre-fix on this fixture: the call returned
+    /// `Ok` carrying foreign slot 7's Notification cap, and the leaked
+    /// snapshot deposited successfully into a third CSpace).
+    ///
+    /// Unreachable via the syscall surface today only because every
+    /// caller's `root` comes from `current_cspace_root()`, which enforces
+    /// the CNode tag itself (`syscall/helpers.rs`). The gate pinned here
+    /// is defense-in-depth: the function stays fail-closed if it is ever
+    /// driven by a differently-constructed root.
+    #[test]
+    fn resolve_ipc_send_caps_rejects_live_non_cnode_root() {
+        let _g = lock();
+        let (mut space, root, foreign) = fresh_space();
+        // Victim cap living inside the foreign CSpace (id == `foreign`).
+        let victim_id = space
+            .test_create_notification(foreign, 7)
+            .expect("victim notification");
+
+        // Confused root: a LIVE Endpoint cap whose object_ref numerically
+        // collides with the foreign CNode's registry id. `cap_usable`
+        // approves it — liveness is checked in the endpoint table, the
+        // table the cap's own type names — which is exactly what makes
+        // the walk below a confusion rather than a staleness failure.
+        space
+            .test_insert_cap(
+                root,
+                10,
+                Capability::new(CapType::Endpoint, CapRights::ALL, foreign),
+            )
+            .expect("colliding endpoint cap");
+        let confused_root = space.test_slot_cap(root, 10).expect("confused root cap");
+        assert_eq!(confused_root.cap_type, CapType::Endpoint);
+        assert_eq!(confused_root.object_ref, foreign);
+        assert!(
+            space.cap_usable(&confused_root),
+            "fixture: the non-CNode root is a live, edge-valid cap"
+        );
+
+        // The raw primitive is real: `lookup_slot_cap` takes a bare u64
+        // cnode id by contract, so the colliding id walks the foreign
+        // CNode and returns its slot-7 cap. Callers of the low-level
+        // walker are responsible for having established CNode-typedness
+        // — which is what E1's gate adds to `resolve_ipc_send_caps`.
+        let walked = space
+            .lookup_slot_cap(confused_root.object_ref, 7)
+            .expect("foreign cnode walk resolves");
+        assert_eq!(walked.cap_type, CapType::Notification);
+        assert_eq!(walked.object_ref, victim_id);
+
+        // Post-gate: the IPC resolver refuses the non-CNode root before
+        // the walk ever happens.
+        let leaked = space.resolve_ipc_send_caps(&confused_root, &[7]);
+        assert!(
+            leaked.is_err(),
+            "non-CNode root must be refused, but resolved: {leaked:?}"
+        );
+
+        // The gate is on the ROOT, not the payload: the same Endpoint
+        // cap resolves fine as a sendable payload under a real CNode
+        // root (it has GRANT and names a live object).
+        let root_cap = root_cap_of(&space, root);
+        let ok = space
+            .resolve_ipc_send_caps(&root_cap, &[10])
+            .expect("legitimate payload resolves");
+        assert_eq!(ok[0].as_ref().unwrap().cap_type, CapType::Endpoint);
+
+        // The confusion is type-agnostic across registry tables: a live
+        // Frame cap stamped with the same colliding id must be refused
+        // identically (frames and cnodes are different tables, same id
+        // space shape).
+        space
+            .test_insert_cap(
+                root,
+                11,
+                Capability::new(CapType::Frame, CapRights::ALL, foreign),
+            )
+            .expect("colliding frame cap");
+        let confused_frame = space.test_slot_cap(root, 11).expect("frame root cap");
+        assert!(space.cap_usable(&confused_frame));
+        assert!(space.resolve_ipc_send_caps(&confused_frame, &[7]).is_err());
+
+        // A dead non-CNode root stays refused — liveness failure and the
+        // type gate both reject; order is irrelevant to the outcome.
+        space.test_revoke_cap(root, 10).expect("revoke endpoint cap");
+        assert!(!space.cap_usable(&confused_root));
+        assert!(space.resolve_ipc_send_caps(&confused_root, &[7]).is_err());
+    }
+
+    /// E2 (adjudicated — policy, not bug): `deposit_ipc_caps_transactional`
+    /// applies its cross-CSpace REVOKE gate to `CapType::Frame` only; an
+    /// `IoMem` cap without REVOKE deposits into a foreign CSpace where
+    /// the Frame twin is refused. The asymmetry is pinned intentionally
+    /// because IoMem's lifecycle makes it safe:
+    ///
+    ///   * IoMem objects are `FrameObject`s in the shared `frames`
+    ///     registry table with the same `owner_cspace_root` tracking —
+    ///     the gate *could* apply (the mechanism exists); it simply does
+    ///     not fire for the IoMem tag.
+    ///   * The only syscall that accepts an IoMem cap is
+    ///     `SYS_VSPACE_MAP_FRAME` (MMIO mapping), which re-checks
+    ///     `owner_cspace_root != caller_root → requires REVOKE` at use
+    ///     time (`syscall/mod.rs` ~2405). A foreign-held no-REVOKE IoMem
+    ///     cap therefore conveys NO usable authority — it cannot map the
+    ///     device page, cannot feed `SYS_DMA_MAP` (`lookup_dma_frame_cap`
+    ///     is `CapType::Frame`-exact), and cannot enter the
+    ///     `SYS_FRAME_*` ops (typed `CapType::Frame` lookups).
+    ///   * The deposited cap remains a CDT child of the sender's edge:
+    ///     lifecycle authority never transfers, so the owner collapses
+    ///     the fan-out with one revoke.
+    ///
+    /// Net: the Frame gate is delegation hygiene that IoMem bypasses,
+    /// but the bypassed grant is inert — extending the gate to IoMem
+    /// would be compatible hardening, not a vulnerability fix.
+    #[test]
+    fn iomem_cross_cspace_deposit_skips_revoke_gate_but_stays_inert() {
+        let _g = lock();
+        let (mut space, root, receiver) = fresh_space();
+        // Owner-side objects: an IoMem (MMIO) object and a Frame twin,
+        // both owned by the SENDER's root — receiver (id 2) is a foreign
+        // CSpace, so `owner_root != receiver_root` is satisfied for both.
+        let iomem_id = space
+            .test_create_frame_typed(root, 4, CapType::IoMem, root)
+            .expect("iomem object");
+        let _frame_id = space
+            .test_create_frame_typed(root, 6, CapType::Frame, root)
+            .expect("frame object");
+        assert_eq!(
+            space.frame_owner_cspace_root(iomem_id),
+            Some(root),
+            "IoMem shares the frames table's owner tracking"
+        );
+
+        // Rights-reduced sendable variants: GRANT so resolve/deposit
+        // admit them, no REVOKE.
+        space
+            .test_mint_cap(root, 4, 0, 5, CapRights::READ | CapRights::WRITE | CapRights::GRANT, 0)
+            .expect("mint iomem R|W|G");
+        space
+            .test_mint_cap(root, 6, 0, 7, CapRights::READ | CapRights::WRITE | CapRights::GRANT, 0)
+            .expect("mint frame R|W|G");
+
+        let root_cap = root_cap_of(&space, root);
+        let recv = receiver_handle(&space, receiver);
+        let iomem_caps = space
+            .resolve_ipc_send_caps(&root_cap, &[5])
+            .expect("resolve iomem");
+        let frame_caps = space
+            .resolve_ipc_send_caps(&root_cap, &[7])
+            .expect("resolve frame");
+
+        // THE ASYMMETRY: identical rights, identical owner-vs-receiver
+        // geometry — Frame is refused, IoMem deposits.
+        assert!(
+            space
+                .deposit_ipc_caps_transactional(recv, &frame_caps, 1)
+                .is_err(),
+            "cross-cspace Frame without REVOKE must be refused"
+        );
+        let (slots, n) = space
+            .deposit_ipc_caps_transactional(recv, &iomem_caps, 1)
+            .expect("cross-cspace IoMem without REVOKE deposits");
+        assert_eq!(n, 1);
+
+        // The deposit is verbatim and inert: still IoMem, still no
+        // REVOKE — it can never satisfy the use-side share check.
+        let deposited = space
+            .test_slot_cap(receiver, slots[0] as usize)
+            .expect("deposited iomem cap");
+        assert_eq!(deposited.cap_type, CapType::IoMem);
+        assert_eq!(deposited.object_ref, iomem_id);
+        assert_eq!(
+            deposited.rights,
+            CapRights::READ | CapRights::WRITE | CapRights::GRANT
+        );
+        assert!(
+            !deposited.has_right(CapRights::REVOKE),
+            "deposited cap stays share-less — inert for foreign mapping"
+        );
+        // A CDT child of the sender's edge, so the owner keeps lifecycle
+        // authority: one sender-side revoke sweeps the foreign copy.
+        space.test_revoke_cap(root, 5).expect("revoke iomem source");
+        assert!(
+            space.test_slot_cap(receiver, slots[0] as usize).is_none(),
+            "owner's revoke collapses the deposited IoMem cap"
+        );
+
+        // Same-cspace geometry: even a Frame needs no REVOKE when the
+        // receiver IS the object's owner — the gate is precisely about
+        // crossing CSpace boundaries, not about the right existing.
+        let owner_recv = receiver_handle(&space, root);
+        let frame_caps2 = space
+            .resolve_ipc_send_caps(&root_cap, &[7])
+            .expect("resolve frame again");
+        let (slots2, _) = space
+            .deposit_ipc_caps_transactional(owner_recv, &frame_caps2, 1)
+            .expect("owner-cspace Frame without REVOKE deposits");
+        assert!(space.test_slot_cap(root, slots2[0] as usize).is_some());
+    }
+
+    /// E3 (task-1 adjudication — IoMem capability isolation): a
+    /// non-root task cannot mint or derive IoMem caps over arbitrary
+    /// physical ranges. Every path that produces or derives one is
+    /// bounded by an authority the root had to delegate first:
+    ///
+    ///   * Mint source: `SYS_RETYPE` on a held Untyped cap. The carved
+    ///     phys range is `untyped.base + watermark` — the caller names
+    ///     no address; the range is confined inside the untyped it
+    ///     holds. IoMem additionally requires the target range to be
+    ///     OUTSIDE usable RAM, and the only untypeds covering non-usable
+    ///     ranges are `Foreign`-provenance objects the kernel provisions
+    ///     into SystemManager roots (bootstrap slots 20/21). A non-root
+    ///     CSpace gets the Minimal profile — one RAM untyped — so an
+    ///     IoMem cap reaches it only by explicit grant.
+    ///   * Derivation cannot retarget: `mint`/copy/IPC preserve
+    ///     `object_ref` for registry-backed caps — the badge rewrite in
+    ///     `Capability::mint` exists only for IoPort/Interrupt range
+    ///     caps — so a derived IoMem cap always names the same frame
+    ///     object (same phys page), with rights ⊆ the source's.
+    ///   * Use-side re-check: `SYS_VSPACE_MAP_FRAME` repeats the
+    ///     per-page usable-RAM polarity test plus the
+    ///     `owner_cspace_root`/REVOKE share gate, so even a mis-minted
+    ///     IoMem over usable RAM cannot be mapped as MMIO (E2 shows the
+    ///     cross-CSpace copy stays inert for the same reason).
+    ///
+    /// Net: IoMem authority = "a foreign untyped covering that range".
+    /// Fail-closed — there is no phys-address input anywhere in the
+    /// mint/derive path.
+    #[test]
+    fn iomem_mint_is_bounded_by_held_untyped_and_derivation_preserves_phys() {
+        let _g = lock();
+        setup_usable_ram();
+        let (mut space, root, _foreign) = fresh_space();
+        // A foreign (device-range) untyped like the kernel's slot-20
+        // bootstrap grant: 0xFEC0_0000 is outside the fixture's usable
+        // window [0xA0_0000, +2 MiB).
+        let ut_h = space
+            .alloc_untyped(UntypedMemory::new_foreign(
+                PhysAddr::new(0xFEC0_0000),
+                12,
+            ))
+            .expect("foreign untyped");
+
+        // An IoMem carve inside the range succeeds: the cap's object is
+        // the carved phys page — bounded by the untyped, never by a
+        // caller-supplied address.
+        let iomem = space
+            .retype_into_slot(
+                root,
+                ut_h.id,
+                CapRights::ALL,
+                3,
+                CapType::IoMem,
+                12,
+                1,
+            )
+            .expect("IoMem retype over foreign range");
+        assert_eq!(iomem.cap_type, CapType::IoMem);
+        assert!(space.cap_usable(&iomem));
+        let frame = space
+            .frame_object(iomem.object_ref)
+            .expect("iomem frame object");
+        assert_eq!(frame.phys_base().as_u64(), 0xFEC0_0000);
+        // The retype stamps the caller's root as owner — the use-side
+        // share gate keys off this.
+        assert_eq!(space.frame_owner_cspace_root(iomem.object_ref), Some(root));
+
+        // The same untyped refuses RAM-typed carves — the polarity is
+        // per-type at the funnel: non-usable ranges yield IoMem only.
+        assert!(
+            space
+                .retype_into_slot(
+                    root,
+                    ut_h.id,
+                    CapRights::ALL,
+                    4,
+                    CapType::Frame,
+                    12,
+                    1,
+                )
+                .is_err(),
+            "Frame cannot be carved out of a non-usable range"
+        );
+        assert!(space
+            .retype_into_slot(
+                root,
+                ut_h.id,
+                CapRights::ALL,
+                4,
+                CapType::Endpoint,
+                6,
+                1,
+            )
+            .is_err());
+
+        // The untyped's own bounds cap the reachable phys space: a 4 KiB
+        // untyped yields exactly one page — a second retype is refused,
+        // so every byte beyond base+4K stays unreachable.
+        assert!(
+            space
+                .retype_into_slot(
+                    root,
+                    ut_h.id,
+                    CapRights::ALL,
+                    5,
+                    CapType::IoMem,
+                    12,
+                    1,
+                )
+                .is_err(),
+            "watermark bounds keep phys beyond the untyped unreachable"
+        );
+
+        // Derivation cannot retarget the range: minting the installed
+        // IoMem cap with a badge keeps `object_ref` (the badge rewrite
+        // exists only for IoPort/Interrupt range caps) and can only
+        // intersect rights.
+        let source = space.test_slot_cap(root, 3).expect("installed iomem cap");
+        let derived = source
+            .mint(CapRights::ALL, 0xDEAD_BEEF)
+            .expect("mint IoMem");
+        assert_eq!(derived.object_ref, source.object_ref);
+        let ask_all = source.mint(CapRights::ALL, 0).expect("mint IoMem all");
+        assert_eq!(ask_all.rights, source.rights & CapRights::ALL);
+    }
+
+    // ─── F. root-gate adjudication (lane-14, task-3) ─────────────────
+    //
+    // Per-op verdicts for the three cross-root-reach questions:
+    //
+    //   SYS_POLICY_INJECT / SYS_TCB_MIGRATE (GAP -> fixed fail-closed):
+    //   both named their target thread by raw TID — a global namespace
+    //   the Policy-WRITE lookup could not scope — so any minted Policy
+    //   cap reached every domain's threads. The dispatch now gates the
+    //   target on the caller's CSpace root handle; cross-root control
+    //   requires REVOKE on the Policy token itself
+    //   (helpers::ensure_policy_target_isolation — the
+    //   ensure_tcb_target_isolation idiom on the authority cap, since no
+    //   per-target cap exists to carry the bit). F1 pins the predicate;
+    //   F2 composes it against the scheduler facade + global CAP_SPACE.
+    //
+    //   POLICY_INJECT rules copyin (ENFORCED): the blob is a fixed-size
+    //   repr(C) struct (no caller length) and copy_from_user validates
+    //   canonical-user bounds plus every-page-present in the caller's
+    //   active VSpace, with the GS recovery arm covering unmap races.
+    //   F3 pins exactly that window contract.
+    //
+    //   SYS_CNODE_REVOKE (ENFORCED): the target is a flat slot index in
+    //   the caller's own root CNode only, and the CDT cascade kills
+    //   exactly that slot's derivation subtree — a foreign parent edge
+    //   and its siblings are unreachable; foreign-held descendants of
+    //   the caller's cap die by delegated-authority semantics. F4.
+
+    use crate::syscall::helpers;
+
+    /// Reset the global CAP_SPACE and stand up two INDEPENDENT roots
+    /// (no CNode cap between them): the caller's domain and a foreign
+    /// domain. Returns the self-capability values a thread's
+    /// `cspace_root` field carries.
+    fn fresh_global_roots() -> (u64, Capability, u64, Capability) {
+        use crate::cap::space::CAP_SPACE;
+        CDT.lock().init(2048);
+        PMM.lock().reset();
+        let mut space = CAP_SPACE.lock();
+        const EMPTY: CapabilitySpace = CapabilitySpace::new();
+        *space = EMPTY;
+        let caller = space.test_create_cnode(6).expect("caller root");
+        space
+            .test_insert_cap(
+                caller,
+                0,
+                Capability::new(CapType::CNode, CapRights::ALL, caller),
+            )
+            .expect("caller self cap");
+        let foreign = space.test_create_cnode(5).expect("foreign root");
+        space
+            .test_insert_cap(
+                foreign,
+                0,
+                Capability::new(CapType::CNode, CapRights::ALL, foreign),
+            )
+            .expect("foreign self cap");
+        let caller_cap = space.test_slot_cap(caller, 0).expect("caller cap");
+        let foreign_cap = space.test_slot_cap(foreign, 0).expect("foreign cap");
+        drop(space);
+        (caller, caller_cap, foreign, foreign_cap)
+    }
+
+    /// F1: the reach predicate — a same-root target always passes;
+    /// cross-root requires REVOKE on the authority token. WRITE is
+    /// enforced upstream by `lookup_typed_cptr` (the dispatch arm), so
+    /// the gate deliberately consults REVOKE only. Handles compare
+    /// (id, generation) — a recycled root id never aliases.
+    #[test]
+    fn policy_authority_scope_requires_same_root_or_revoke() {
+        let _g = lock();
+        let caller = ObjectHandle {
+            id: 1,
+            generation: 7,
+        };
+        let other = ObjectHandle {
+            id: 2,
+            generation: 7,
+        };
+        let write_only =
+            Capability::new(CapType::Policy, CapRights::READ | CapRights::WRITE, 0);
+        let admin = Capability::new(CapType::Policy, CapRights::ALL, 0);
+
+        // Same root: the WRITE-only token every domain can mint — ok.
+        assert!(
+            helpers::ensure_policy_target_isolation(caller, caller, &write_only).is_ok()
+        );
+        // Cross-root: WRITE-only refused, REVOKE-carrying token allowed.
+        assert!(
+            helpers::ensure_policy_target_isolation(caller, other, &write_only).is_err()
+        );
+        assert!(
+            helpers::ensure_policy_target_isolation(caller, other, &admin).is_ok()
+        );
+        // Same id, different generation = a different (recycled) root.
+        let recycled = ObjectHandle {
+            id: 1,
+            generation: 8,
+        };
+        assert!(
+            helpers::ensure_policy_target_isolation(caller, recycled, &write_only)
+                .is_err()
+        );
+        assert!(
+            helpers::ensure_policy_target_isolation(caller, recycled, &admin).is_ok()
+        );
+    }
+
+    /// F2: the dispatch-arm sequence composed against the scheduler
+    /// facade — target reach is decided by the caller's CSpace root
+    /// handle, generation-exact, with REVOKE on the Policy token as the
+    /// only cross-root passport. `thread_cspace_root_handle` (the arm's
+    /// target-root accessor) is `pub(super)` — pinned in the sibling
+    /// sec15 suite — so the same field read is mirrored here and the
+    /// reach decision itself is the production predicate.
+    #[test]
+    fn policy_gate_scopes_tid_targets_by_caller_root() {
+        use crate::sched::scheduler::{self, TestTcb, ThreadEntry, THREADS};
+        let _g = lock();
+        let (_caller_id, caller_cap, _foreign_id, foreign_cap) = fresh_global_roots();
+
+        for idx in 0..4 {
+            *THREADS[idx].lock() = Some(ThreadEntry {
+                tcb: TestTcb::new(),
+            });
+        }
+        // caller = thread 0; same-domain target = 1; foreign-domain
+        // target = 2; rootless target (kernel thread) = 3.
+        scheduler::with_tcb_mut(0, |tcb| tcb.cspace_root = Some(caller_cap.clone()));
+        scheduler::with_tcb_mut(1, |tcb| tcb.cspace_root = Some(caller_cap.clone()));
+        scheduler::with_tcb_mut(2, |tcb| tcb.cspace_root = Some(foreign_cap.clone()));
+
+        let caller_root = caller_cap.object_handle();
+        let write_only =
+            Capability::new(CapType::Policy, CapRights::READ | CapRights::WRITE, 0);
+        let admin = Capability::new(CapType::Policy, CapRights::ALL, 0);
+        let root_of = |idx: usize| {
+            scheduler::with_tcb_mut(idx, |tcb| {
+                tcb.cspace_root.as_ref().map(|c| c.object_handle())
+            })
+            .flatten()
+        };
+
+        // Same-domain target: in-domain reach — WRITE-only suffices
+        // (the bootstrap AI-daemon flow: daemon and managed threads
+        // share init's root).
+        let same = root_of(1).expect("same-domain target root");
+        assert!(
+            helpers::ensure_policy_target_isolation(caller_root, same, &write_only)
+                .is_ok()
+        );
+
+        // Foreign-domain target: the gap this gate closes — WRITE-only
+        // refused outright, and only a REVOKE-carrying (delegated-admin)
+        // token reaches it.
+        let foreign = root_of(2).expect("foreign target root");
+        assert!(
+            helpers::ensure_policy_target_isolation(caller_root, foreign, &write_only)
+                .is_err()
+        );
+        assert!(
+            helpers::ensure_policy_target_isolation(caller_root, foreign, &admin)
+                .is_ok()
+        );
+
+        // Rootless target (kernel/internal thread): the target-root
+        // lookup itself yields nothing — the arm errors before any
+        // mutation. Fail-closed.
+        assert!(
+            root_of(3).is_none(),
+            "rootless target must not be reachable"
+        );
+
+        for idx in 0..4 {
+            *THREADS[idx].lock() = None;
+        }
+    }
+
+    /// F3 (ENFORCED — audited copyin): `SYS_POLICY_INJECT` copies a
+    /// fixed-size `PolicyRules` through `copy_from_user`, whose
+    /// `validate_user_window` enforces (a) canonical-user bounds
+    /// (`<= 0x0000_7FFF_FFFF_FFFF`, overflow-checked end), and (b)
+    /// every page present in the caller's active VSpace; the GS
+    /// recovery arm converts an unmap-race mid-copy into `Unmapped`.
+    /// The wire size is compile-time fixed — there is no caller-
+    /// controlled length to cap. `copy_from_user`'s rep-movsb asm is
+    /// never executed on host: this pins the validation contract the
+    /// copyin is gated on.
+    #[test]
+    fn policy_rules_window_is_canonical_bounded_and_fully_mapped() {
+        use crate::mm::address::{VirtAddr, DIRECT_MAP_OFFSET};
+        use crate::mm::user_range::USER_CANONICAL_TOP;
+        use crate::mm::usercopy::{self, UserCopyError};
+        use crate::mm::vmm::{self, PageTableManager};
+
+        let _g = lock();
+        // Mirror of shared::syscall_abi::PolicyRules wire layout —
+        // repr(C) {u64, u64, u64, u8} pads to 32 bytes. The kernel
+        // copies exactly size_of::<PolicyRules>() — a constant, so no
+        // size-cap check is needed or possible to bypass.
+        #[repr(C)]
+        struct PolicyRulesMirror {
+            target_tid: u64,
+            new_budget: u64,
+            new_period: u64,
+            priority_cap: u8,
+        }
+        const RULES_LEN: usize = core::mem::size_of::<PolicyRulesMirror>();
+        assert_eq!(RULES_LEN, 32);
+
+        vmm::reset_vspaces();
+        let vroot = PhysAddr::new(0x6000);
+        vmm::set_active_pml4_for_test(vroot);
+
+        // Canonical-bound failures: kernel-half, canonical-top-crossing,
+        // and end-overflowing windows refuse before any page walk.
+        assert_eq!(
+            usercopy::validate_user_window(DIRECT_MAP_OFFSET, RULES_LEN),
+            Err(UserCopyError::NotUserRange)
+        );
+        assert_eq!(
+            usercopy::validate_user_window(USER_CANONICAL_TOP, RULES_LEN),
+            Err(UserCopyError::NotUserRange)
+        );
+        assert_eq!(
+            usercopy::validate_user_window(u64::MAX - 0x10, RULES_LEN),
+            Err(UserCopyError::RangeOverflow)
+        );
+
+        // Mappedness: an unmapped canonical window refuses, and a
+        // page-crossing window must be mapped end-to-end.
+        assert_eq!(
+            usercopy::validate_user_window(0x40_0000, RULES_LEN),
+            Err(UserCopyError::Unmapped)
+        );
+        let mut vmm = PageTableManager::new_for_process(vroot);
+        vmm.map_page(VirtAddr::new(0x40_0000), PhysAddr::new(0xA0_0000));
+        assert_eq!(
+            usercopy::validate_user_window(0x40_0FF0, RULES_LEN),
+            Err(UserCopyError::Unmapped),
+            "a rules blob straddling an unmapped second page refuses"
+        );
+        // Positive control: the same window admits once page 2 exists.
+        vmm.map_page(VirtAddr::new(0x40_1000), PhysAddr::new(0xA0_1000));
+        assert_eq!(usercopy::validate_user_window(0x40_0FF0, RULES_LEN), Ok(()));
+    }
+
+    /// F4 (ENFORCED — cross-root reach): `SYS_CNODE_REVOKE` resolves the
+    /// target as a FLAT slot index inside the caller's own root CNode
+    /// only — a nested-cptr-shaped argument is just an out-of-range
+    /// index — and the CDT cascade kills exactly that slot's derivation
+    /// subtree. A caller-held CDT *child of a foreign edge* revokes
+    /// only the caller's subtree: the foreign parent and its other
+    /// children are ancestors/siblings, never subtree members. The only
+    /// foreign-tree caps a revoke can sweep are the caller's OWN
+    /// descendants — delegated authority, the model's intent.
+    #[test]
+    fn revoke_is_confined_to_the_callers_own_derivation_subtree() {
+        let _g = lock();
+        let (mut space, root, foreign) = fresh_space();
+        let third = space.test_create_cnode(5).expect("third CNode");
+        space
+            .test_insert_cap(
+                root,
+                8,
+                Capability::new(CapType::CNode, CapRights::WRITE, third),
+            )
+            .expect("third CNode cap");
+
+        // Foreign lineage: a notification in the foreign CNode at slot 9
+        // (its own CDT edge E_f), an unrelated foreign cap at slot 10,
+        // and the foreign domain's root self-cap at its slot 0 (mirror
+        // of the caller's) so it can act as an IPC sender root below.
+        space.test_create_notification(foreign, 9).expect("E_f cap");
+        space.test_create_notification(foreign, 10).expect("unrelated foreign cap");
+        space
+            .test_insert_cap(
+                foreign,
+                0,
+                Capability::new(CapType::CNode, CapRights::ALL, foreign),
+            )
+            .expect("foreign self cap");
+
+        // Reachable copies of E_f into the caller's tree — the
+        // "minted/shared" shape: a child in caller root slot 20 and a
+        // sibling child in the third CNode at slot 5.
+        space
+            .test_copy_cap(root, 2 | (9 << 6), 0, 20)
+            .expect("child copy into caller root");
+        space
+            .test_copy_cap(root, 2 | (9 << 6), 8, 5)
+            .expect("sibling child copy into third cnode");
+
+        // (i) The caller cannot even NAME a foreign-tree cap: the cptr
+        // that resolves foreign slot 9 as `2 | (9 << 6)` is a flat
+        // index (578) far beyond the 64-slot root — refused, nothing
+        // touched.
+        assert!(space.test_revoke_cap(root, 2 | (9 << 6)).is_err());
+        assert!(space.test_slot_cap(foreign, 9).is_some());
+        assert!(space.test_slot_cap(root, 20).is_some());
+
+        // (ii) Revoking the caller's OWN child of E_f (root:20) leaves
+        // the foreign parent, its other child, and the unrelated
+        // foreign cap live — subtree-only, never ancestor/sibling reach.
+        space.test_revoke_cap(root, 20).expect("revoke caller's child edge");
+        assert!(space.test_slot_cap(root, 20).is_none());
+        let parent = space
+            .test_slot_cap(foreign, 9)
+            .expect("foreign parent edge survives");
+        let sibling = space
+            .test_slot_cap(third, 5)
+            .expect("sibling lineage survives");
+        assert!(
+            space.test_slot_cap(foreign, 10).is_some(),
+            "unrelated foreign cap survives"
+        );
+        assert!(space.cap_usable(&parent), "foreign parent still usable");
+        assert!(space.cap_usable(&sibling), "sibling copy still usable");
+
+        // (iii) The IPC-deposited twin: a cap the foreign domain pushes
+        // into the caller's root is likewise a CDT child of the FOREIGN
+        // edge — the caller's revoke of the deposit kills only the
+        // deposit; the sender's original survives untouched.
+        let foreign_root_cap = space.test_slot_cap(foreign, 0).unwrap();
+        let caller_handle = space
+            .test_handle_for(CapType::CNode, root)
+            .expect("caller root handle");
+        let send_caps = space
+            .resolve_ipc_send_caps(&foreign_root_cap, &[9])
+            .expect("foreign sender resolves its own cap");
+        let (slots, n) = space
+            .deposit_ipc_caps_transactional(caller_handle, &send_caps, 1)
+            .expect("deposit into caller root");
+        assert_eq!(n, 1);
+        let dep_slot = slots[0];
+        assert!(space.test_slot_cap(root, dep_slot as usize).is_some());
+        space
+            .test_revoke_cap(root, dep_slot)
+            .expect("caller revokes the deposit");
+        assert!(
+            space.test_slot_cap(foreign, 9).is_some(),
+            "sender's original survives the receiver's revoke"
+        );
+        assert!(space.test_slot_cap(third, 5).is_some());
+
+        // (iv) The intended reach: caps the CALLER derives into a
+        // foreign CNode do die with the caller's revoke — they are
+        // members of the caller's own subtree wherever they sit, which
+        // is exactly what revoke is for.
+        space.test_create_notification(root, 3).expect("caller's own cap");
+        space
+            .test_copy_cap(root, 3, 2, 16)
+            .expect("caller delegates a copy into the foreign CNode");
+        space.test_revoke_cap(root, 3).expect("caller revokes");
+        assert!(
+            space.test_slot_cap(foreign, 16).is_none(),
+            "foreign-held descendant of the caller's cap is swept"
+        );
+        // ...while every foreign-lineage cap remains standing.
+        assert!(space.test_slot_cap(foreign, 9).is_some());
+        assert!(space.test_slot_cap(foreign, 10).is_some());
+        assert!(space.test_slot_cap(third, 5).is_some());
+    }
 }

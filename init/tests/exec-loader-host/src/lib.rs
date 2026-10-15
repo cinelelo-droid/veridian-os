@@ -249,6 +249,76 @@ mod tests {
         );
     }
 
+    /// Canonical-boundary matrix: the bound is `USER_CANONICAL_TOP + 1`
+    /// (exclusive), so the last canonical page is legal and the first
+    /// non-canonical page is not. The second case is the unified-limit
+    /// regression — the old `0x8000_0000_0000_0000` bound accepted
+    /// non-canonical vaddrs like `0x0000_8000_0000_0000`.
+    #[test]
+    fn segment_boundaries_around_canonical_top() {
+        // Top-1 page: [TOP-0xFFF, TOP+1) ends exactly at the limit — OK.
+        let elf = make_elf(
+            &[seg(PF_X | 4, 0x1000, USER_LIMIT - 0x1000, 0x80, 0x1000)],
+            0x400000,
+            0x2000,
+        );
+        let image = ElfImage::parse(&elf, USER_LIMIT).expect("top-1 page must parse");
+        assert_eq!(image.load_segments().count(), 1);
+
+        // First non-canonical page: vaddr == USER_LIMIT — reject.
+        let elf = make_elf(
+            &[seg(PF_X | 4, 0x1000, USER_LIMIT, 0x80, 0x1000)],
+            0x400000,
+            0x2000,
+        );
+        assert_eq!(
+            ElfImage::parse(&elf, USER_LIMIT),
+            Err(ElfError::SegmentBeyondUserLimit)
+        );
+
+        // Non-canonical gap mid-range the old bound admitted.
+        let elf = make_elf(
+            &[seg(PF_X | 4, 0x1000, 0x0000_9000_0000_0000, 0x80, 0x1000)],
+            0x400000,
+            0x2000,
+        );
+        assert_eq!(
+            ElfImage::parse(&elf, USER_LIMIT),
+            Err(ElfError::SegmentBeyondUserLimit)
+        );
+
+        // Starts inside, crosses the boundary by one byte.
+        let elf = make_elf(
+            &[seg(PF_X | 4, 0x1000, USER_LIMIT - 0x800, 0x80, 0x801)],
+            0x400000,
+            0x2000,
+        );
+        assert_eq!(
+            ElfImage::parse(&elf, USER_LIMIT),
+            Err(ElfError::SegmentBeyondUserLimit)
+        );
+    }
+
+    /// The null page is unmappable everywhere else (`vaddr == 0` is
+    /// rejected by every vspace syscall and the kernel loader); a
+    /// PT_LOAD claiming it must fail validation too.
+    #[test]
+    fn rejects_null_segment_vaddr() {
+        let elf = make_elf(
+            &[seg(PF_X | 4, 0x1000, 0, 0x100, 0x1000)],
+            0x400000,
+            0x2000,
+        );
+        assert_eq!(
+            ElfImage::parse(&elf, USER_LIMIT),
+            Err(ElfError::SegmentNullVaddr)
+        );
+        // memsz == 0 segments are skipped before validation — a null
+        // vaddr on an empty segment stays harmless.
+        let elf = make_elf(&[seg(PF_X | 4, 0x1000, 0, 0x100, 0)], 0x400000, 0x2000);
+        ElfImage::parse(&elf, USER_LIMIT).expect("empty null segment is skipped");
+    }
+
     #[test]
     fn rejects_filesz_greater_than_memsz() {
         let elf = make_elf(
@@ -341,6 +411,27 @@ mod tests {
             ElfImage::parse(&elf, USER_LIMIT),
             Err(ElfError::BadEntryPoint)
         );
+        // Exactly at the bound and inside the non-canonical gap the old
+        // `0x8000_0000_0000_0000` limit admitted — both must reject.
+        for entry in [USER_LIMIT, 0x0000_9000_0000_0000] {
+            let elf = make_elf(
+                &[seg(PF_X | 4, 0x1000, 0x400000, 0x10, 0x10)],
+                entry,
+                0x2000,
+            );
+            assert_eq!(
+                ElfImage::parse(&elf, USER_LIMIT),
+                Err(ElfError::BadEntryPoint),
+                "entry {entry:#x} must be rejected"
+            );
+        }
+        // Last canonical byte is inside the user half — accepted.
+        let elf = make_elf(
+            &[seg(PF_X | 4, 0x1000, 0x400000, 0x10, 0x10)],
+            USER_LIMIT - 1,
+            0x2000,
+        );
+        ElfImage::parse(&elf, USER_LIMIT).expect("entry at canonical top is legal");
     }
 
     #[test]
