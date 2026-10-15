@@ -403,13 +403,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             };
 
-            scheduler::with_tcb_mut(receiver_idx, |tcb| {
-                tcb.ipc_receive_window = if recv_window != 0 {
-                    Some(recv_window)
-                } else {
-                    None
-                };
-            });
+            // Lane-10 audit: `recv_window` is validated above (fail-closed ABI
+            // contract) but intentionally not staged — no zero-copy deposit
+            // consumer exists; all delivery goes through the R14 out_ptr
+            // copyout below or register return. The dead `ipc_receive_window`
+            // TCB field was removed (write-only since introduction e34950b).
 
             let (result, sender) =
                 match crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
@@ -3091,13 +3089,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             };
 
-            scheduler::with_tcb_mut(server_idx, |tcb| {
-                tcb.ipc_receive_window = if recv_window != 0 {
-                    Some(recv_window)
-                } else {
-                    None
-                };
-            });
+            // Lane-10 audit: same as SYS_RECV — the R8 receive window is
+            // validated (fail-closed) but consumed by no delivery path; the
+            // dead `ipc_receive_window` TCB store was removed.
 
             let extra_words = frame.r10 as usize;
             if extra_words > 0 {
