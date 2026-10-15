@@ -336,11 +336,14 @@ pub fn unmap_domain_range(
 ///      complete re-point and the command ring is not running, so a
 ///      COMPLETION_WAIT could never complete. Return Ok here.
 ///   3. TE-enabled: submit INVALIDATE_DEVTAB_ENTRY(devid) +
-///      INVALIDATE_IOMMU_PAGES(all) + COMPLETION_WAIT on the command ring,
-///      ring the tail, and poll the completion store (bounded, fail-closed
-///      on timeout). DEVTAB_INVAL is required by the spec to drop a cached
-///      DTE; on the QEMU model it is a no-op but the completion-store
-///      polling still proves the ring consumed the invalidate.
+///      INVALIDATE_IOMMU_PAGES(detached_did) + COMPLETION_WAIT on the
+///      command ring, ring the tail, and poll the completion store
+///      (bounded, fail-closed on timeout). DEVTAB_INVAL is required by
+///      the spec to drop a cached DTE; on the QEMU model it is a no-op
+///      but the completion-store polling still proves the ring consumed
+///      the invalidate. `detached_did` is the DomainID the device's
+///      translations were tagged with (the §6.6 domain-scoped flush);
+///      `None` encodes DID=0 when no assignment record exists.
 ///
 /// Returns `ProgramGuardFailed` when the device id exceeds the 256-entry
 /// device table (anything with bus > 0) — outside-table devices are
@@ -352,6 +355,7 @@ pub fn detach_device_dte(
     manager: &mut IommuManager,
     unit_index: usize,
     bdf: Bdf,
+    detached_did: Option<u16>,
 ) -> Result<(), IommuError> {
     let devid = devtable_index(bdf.bus, bdf.device, bdf.function)
         .ok_or(IommuError::ProgramGuardFailed)?;
@@ -406,13 +410,22 @@ pub fn detach_device_dte(
 
     // Step 3: two ring submissions of exactly the 2-command/32-byte shape
     // `flush_domain` already proves — DEVTAB_INVAL(devid)+CW, then
-    // INVAL_PAGES(all)+CW. Keeping each submission at 32 bytes preserves
-    // the tail invariant (32-aligned cursor ⇒ a 32-byte write can never
+    // INVAL_PAGES+CW. Keeping each submission at 32 bytes preserves the
+    // tail invariant (32-aligned cursor ⇒ a 32-byte write can never
     // straddle the 4 KiB ring boundary); a 48-byte submission could.
+    // R0.6 §6.6: the pages invalidate is domain-scoped to the DID the
+    // device translated under (`detached_did`, captured before the
+    // assignment record is re-marked). With no record the true DID is
+    // unknowable; DID=0 is the fallback (domain-0-scoped in spec terms,
+    // all-pages on QEMU's model, which ignores the field) — a residual
+    // gap for a caller that never went through `attach_device`.
     let regs = AmdRegs::map(register_base)?;
     for (cmd, tag) in [
         (encode_invalidate_devtab_entry(devid), 0x5A5A_D7E0u64),
-        (encode_invalidate_iommu_pages(0), 0x5A5A_D7E1u64),
+        (
+            encode_invalidate_iommu_pages(detached_did.unwrap_or(0)),
+            0x5A5A_D7E1u64,
+        ),
     ] {
         submit_invalidate_and_wait(
             manager,

@@ -528,19 +528,48 @@ fn kernel_quiesce_dma_domain_unlocked(
 
 /// F-16 (19.18b): detach re-point proof. Programs the IOMMU so the
 /// device's DTE/context no longer points at the detaching domain's
-/// second-level tables, then proves the IOTLB flush. NOT implemented in
-/// this phase — fails closed, so the bookkeeping mutation that follows
-/// it in `dma_domain_detach_device` (`?`) can never run without the
-/// hardware evidence it attests.
+/// second-level tables, then proves the invalidation sequence completed:
+/// Intel — clear the context-table entry to not-present, then CCMD
+/// context-cache invalidate + IOTLB global invalidate with bounded polls;
+/// AMD-Vi — write the blocked (V=1, TV=0) DTE at the device-id slot, then
+/// INVALIDATE_DEVTAB_ENTRY + INVALIDATE_IOMMU_PAGES + COMPLETION_WAIT
+/// through the command ring with a polled completion store. See
+/// `crate::iommu::detach_repoint_device`.
+///
+/// Fail-closed polarity is unchanged: any backend refusal (no covering
+/// unit, out-of-table device id, flush timeout) propagates as
+/// `UnsupportedBackend`, so the bookkeeping mutation that follows the
+/// `?` in `dma_domain_detach_device` still cannot run without hardware
+/// evidence. `_domain_id` is the cap-object id; per-DomainID-scoped
+/// invalidation (rather than the global flush used here) is a documented
+/// gap for verbs 68/69 — see docs/ring0/DMA_DETACH_REPOINT_CONTRACT.md.
 #[cfg(feature = "iommu-program")]
 #[allow(dead_code)] // caller is cfg(test)-gated until A-18-c lands
 fn dma_detach_repoint_proven(
-    _device_id: crate::platform::DeviceId,
+    device_id: crate::platform::DeviceId,
     _domain_id: u64,
 ) -> Result<(), DmaDomainError> {
-    Err(DmaDomainError::UnsupportedBackend(
-        "per-device DTE/context detach is not implemented in this phase",
-    ))
+    // Only PCI identities are DTE/context-addressable; a platform-namespace
+    // device has no defined re-point on this backend pair.
+    let pci = device_id
+        .as_pci()
+        .ok_or(DmaDomainError::UnsupportedBackend(
+            "detach re-point requires a PCI device identity",
+        ))?;
+    let bdf = crate::pci::device::Bdf {
+        segment: pci.segment(),
+        bus: pci.bus(),
+        device: pci.device(),
+        function: pci.function(),
+    };
+    crate::iommu::detach_repoint_device(bdf).map_err(|err| match err {
+        crate::iommu::IommuError::UnsupportedIommu => DmaDomainError::UnsupportedBackend(
+            "no IOMMU unit covers the detaching device",
+        ),
+        _ => DmaDomainError::UnsupportedBackend(
+            "DTE/context re-point or IOTLB flush did not complete",
+        ),
+    })
 }
 
 /// R-19-3 §3.5: opportunistic drain (ruling 5, option 3). Runs at the top

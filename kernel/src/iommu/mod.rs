@@ -912,6 +912,17 @@ pub fn attach_and_program_device(
 #[allow(dead_code)] // sole caller is cap::space's detach path, cfg(test)-gated until A-18-c
 pub fn detach_repoint_device(bdf: crate::pci::device::Bdf) -> Result<(), IommuError> {
     let mut manager = SMOKE_MANAGER.lock();
+    // R0.6 §6.6 domain-scoped flush: the AMD INVALIDATE_IOMMU_PAGES must
+    // name the DomainID the device's cached translations were tagged
+    // with — the domain recorded in `assignments` BEFORE the re-mark
+    // below rewrites it to the blocked domain. `None` (no record —
+    // the device never came through `attach_device`) falls back to
+    // DID=0, which cannot miss a translation the QEMU model cached.
+    let detached_did = manager
+        .assignments
+        .iter()
+        .find(|assignment| assignment.bdf == bdf)
+        .map(|assignment| assignment.domain.0);
     let mut repointed = false;
     for index in 0..manager.units.len() {
         let (backend, in_scope) = {
@@ -929,7 +940,7 @@ pub fn detach_repoint_device(bdf: crate::pci::device::Bdf) -> Result<(), IommuEr
                 intel_vtd::deprogram_device_context(&mut manager, index, bdf)?;
             }
             IommuBackendKind::AmdVi => {
-                amd_vi::detach_device_dte(&mut manager, index, bdf)?;
+                amd_vi::detach_device_dte(&mut manager, index, bdf, detached_did)?;
             }
         }
         repointed = true;

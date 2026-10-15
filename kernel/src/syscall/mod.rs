@@ -4561,7 +4561,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // G-19-2b: while a window record is live, refuse an unmap that
             // does not cover it entirely. A partial-overlap unmap would
             // clear only the requested subrange of the IOMMU tables while
-            // `retire_window` drops the whole record — leaving unrecorded
+            // the record-retire path drops the whole record — leaving unrecorded
             // live translations a malicious or buggy driver could keep
             // using through the still-translating residue. The record and
             // the hardware state must retire together or not at all. When

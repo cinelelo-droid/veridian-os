@@ -534,6 +534,14 @@ pub fn deprogram_device_context(
     unit_index: usize,
     bdf: Bdf,
 ) -> Result<(), IommuError> {
+    // The single context page is indexed by (dev<<3|fn): an out-of-PCI-
+    // range field would index past the 4 KiB page — refuse fail-closed
+    // instead of corrupting an adjacent table block. (PciBdf::new
+    // already bounds these; the guard keeps the invariant at the write
+    // site regardless of how `bdf` was built.)
+    if bdf.device > 31 || bdf.function > 7 {
+        return Err(IommuError::ProgramGuardFailed);
+    }
     let (context, register_base, translation_enabled) = {
         let unit = manager
             .units
