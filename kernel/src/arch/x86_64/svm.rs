@@ -2568,6 +2568,7 @@ struct SvmLinuxRunState {
     init_exit_count: u64,
     userspace_seen: bool,
     userspace_exit_count: u64,
+    post_init_msr_exits: u64,
     guest_panic_seen: bool,
     hlt_seen: bool,
     exit_count: u64,
@@ -2599,6 +2600,7 @@ impl SvmLinuxRunState {
             init_exit_count: 0,
             userspace_seen: false,
             userspace_exit_count: 0,
+            post_init_msr_exits: 0,
             guest_panic_seen: false,
             hlt_seen: false,
             exit_count: 0,
@@ -3120,6 +3122,21 @@ fn handle_svm_linux_msr_exit(
 ) -> Result<bool, SvmError> {
     let msr = frame.rcx as u32;
     let is_write = (snapshot.exitinfo1 & 1) != 0;
+    // Scoped diagnostic for the post-/init window: when the guest burns MSR
+    // exits without reaching userspace, sample which MSR/RIP it spins on.
+    // Bounded to ~24 lines regardless of storm size.
+    if state.init_reached && !state.userspace_seen {
+        state.post_init_msr_exits += 1;
+        if state.post_init_msr_exits <= 16 || state.post_init_msr_exits % 2048 == 0 {
+            crate::serial_println!(
+                "[SVM][LINUX] post-init {}MSR msr={:#x} rip={:#x} (#{})",
+                if is_write { "WR" } else { "RD" },
+                msr,
+                snapshot.rip,
+                state.post_init_msr_exits
+            );
+        }
+    }
     let ok = if is_write {
         let value = ((frame.rdx & 0xffff_ffff) << 32) | (frame.rax & 0xffff_ffff);
         let emulated = guest.write_msr(vmcb, msr, value);
