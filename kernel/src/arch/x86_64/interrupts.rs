@@ -615,6 +615,25 @@ fn handle_user_fault(frame: &InterruptFrame, fault_addr: u64) -> bool {
                 {
                     return false;
                 }
+                // L03-IPC (stale-frame drop, fault arm): the popped
+                // receiver's saved frame must still decode the receive
+                // that queued it — a same-generation reply-waiter left
+                // residually linked on this endpoint must not have a
+                // fault report injected into its pending slot.
+                let rax = if tcb.syscall_frame == 0 {
+                    None
+                } else {
+                    Some(unsafe {
+                        (*(tcb.syscall_frame as *const crate::syscall::SyscallFrame)).rax
+                    })
+                };
+                if !crate::sched::placement::recv_wait_frame_live(
+                    rax,
+                    crate::syscall::abi::SYS_RECV,
+                    crate::syscall::abi::SYS_REPLY_RECV,
+                ) {
+                    return false;
+                }
                 tcb.set_pending_ipc(crate::sched::tcb::PendingIpc {
                     sender_idx: current_idx,
                     sender_tid,
