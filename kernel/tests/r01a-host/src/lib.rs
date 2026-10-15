@@ -146,8 +146,14 @@ impl<T> Mutex<T> {
         Self(std::sync::Mutex::new(value))
     }
 
+    /// Host harness mutexes are mutual-exclusion seams only — the kernel
+    /// `spin::Mutex` they model has no poisoning concept (a kernel panic
+    /// halts). On host a panic is a test failure, and it must NOT wedge
+    /// every later user of the same static: recover the guard so the
+    /// remaining suite keeps running (each fixture re-initialises the
+    /// shared statics it depends on at entry).
     pub fn lock(&self) -> MutexGuard<'_, T> {
-        MutexGuard(self.0.lock().expect("host harness mutex poisoned"))
+        MutexGuard(self.0.lock().unwrap_or_else(|e| e.into_inner()))
     }
 
     pub fn try_lock(&self) -> Option<MutexGuard<'_, T>> {
@@ -189,6 +195,48 @@ impl<T> Deref for MutexGuard<'_, T> {
 impl<T> DerefMut for MutexGuard<'_, T> {
     fn deref_mut(&mut self) -> &mut Self::Target {
         &mut self.0
+    }
+}
+
+/// Suite-wide serialisation for host tests that reach shared mutable
+/// harness/production statics.
+///
+/// The shared statics are process-global: `BOOT_INFO`, `cap::cdt::CDT`,
+/// `cap::space::{CAP_SPACE, PENDING_RECLAIM, CLAIMED_RECLAIM, DRAINING,
+/// ORPHAN_STATE, TEST_*_FAIL/MIDREV arms, B1_TEST_DEVICE_TREE}`,
+/// `cap::cnode` slot pool, `mm::pmm::PMM`, `mm::vmm::{TRANSLATIONS,
+/// CREATED_VSPACES}`, `mm::tlb::CURRENT`, `sched::scheduler::{THREADS,
+/// CURRENT_THREAD_IDX, PENDING_EXIT_VSPACES}`, `vm::VM_AUTHORITIES`,
+/// `syscall::abi::BOUND_INTERRUPTS`, `arch::x86_64::ioapic::MASKED_LINES`,
+/// `virtio::handoff::VIRTIO_DEVICES` — plus every fixture reset built on
+/// them (`CDT.init`, `PMM.reset`, `reset_pending_exits`,
+/// `reset_vm_authorities`, `test_clear_pending_reclaim`,
+/// `test_force_draining`, `reset_devices`, …).
+///
+/// A lock that does not span every toucher of a resource is no lock: the
+/// old per-file `TEST_LOCK`s only excluded tests within one module, so
+/// under default test parallelism a fixture reset in `r19_reclaim_*`
+/// could land mid-scenario in `sec_capiso`/`r05_vm_*`/`virtio_tests`
+/// (the cross-module flake class, including the 0xc0000409 harness
+/// crash). Every test that may reach shared state — directly or through
+/// `cap::space`/`cap::untyped`/`sched`/`vm`/`virtio::handoff` calls —
+/// must hold `SHARED_STATE` for its entire body. Tests that touch no
+/// shared static keep their file-local lock (or none) and still run in
+/// parallel.
+///
+/// Excluded on purpose (provably single-toucher): `acpi::TABLE_POOL`
+/// (`phase3_tests::dmar_ivrs` only — file-local lock there),
+/// `mm_s7a::pmm::PMM` (one test in `phase2_tests::pmm_reservation`).
+pub mod test_sync {
+    /// The one suite-wide gate. The guard is held for the whole body of
+    /// any test that touches shared mutable statics.
+    pub static SHARED_STATE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    /// Acquire the suite-wide gate, ignoring poison: a panicking test
+    /// must not wedge the rest of the suite (fixtures re-initialise the
+    /// shared statics they depend on at entry anyway).
+    pub fn lock() -> std::sync::MutexGuard<'static, ()> {
+        SHARED_STATE.lock().unwrap_or_else(|e| e.into_inner())
     }
 }
 
@@ -292,6 +340,15 @@ pub mod mm {
         pub static TRANSLATIONS: Mutex<BTreeMap<(u64, u64), u64>> =
             Mutex::new(BTreeMap::new());
 
+        /// SEC-15: folded effective permission bits per translation —
+        /// the production `translate_user` ANDs USER|WRITABLE across every
+        /// walked level; the model stores the already-folded value so
+        /// tests can pin a page read-only or supervisor-only at the leaf.
+        /// `map_page` seeds PRESENT|USER|WRITABLE (the common user page);
+        /// `map_page_with_flags` installs an explicit set.
+        pub static TRANSLATION_FLAGS: Mutex<BTreeMap<(u64, u64), u64>> =
+            Mutex::new(BTreeMap::new());
+
         /// Mirror of the kernel PTE flag set (`mm/vmm.rs` `PageFlags`) —
         /// production `syscall::helpers::decode_frame_page_flags` builds
         /// these values.
@@ -379,16 +436,30 @@ pub mod mm {
             }
 
             /// Seed a translation (tests stand in for `SYS_FRAME_MAP`).
+            /// Flags default to a writable user page, matching what a real
+            /// `SYS_FRAME_MAP` of a R/W frame installs.
             pub fn map_page(&mut self, virt: VirtAddr, phys: PhysAddr) {
-                TRANSLATIONS
-                    .lock()
-                    .insert((self.pml4_phys.as_u64(), virt.as_u64()), phys.as_u64());
+                self.map_page_with_flags(
+                    virt,
+                    phys,
+                    PageFlags::PRESENT.0 | PageFlags::USER.0 | PageFlags::WRITABLE.0,
+                );
+            }
+
+            /// Seed a translation with explicit folded-permission bits —
+            /// drives `translate_user`'s USER/WRITABLE gate in tests.
+            pub fn map_page_with_flags(&mut self, virt: VirtAddr, phys: PhysAddr, flags: u64) {
+                let key = (self.pml4_phys.as_u64(), virt.as_u64());
+                TRANSLATIONS.lock().insert(key, phys.as_u64());
+                TRANSLATION_FLAGS.lock().insert(key, flags);
             }
 
             pub fn unmap_page(&mut self, virt: VirtAddr) -> Result<PhysAddr, UnmapError> {
+                let key = (self.pml4_phys.as_u64(), virt.as_u64());
+                TRANSLATION_FLAGS.lock().remove(&key);
                 TRANSLATIONS
                     .lock()
-                    .remove(&(self.pml4_phys.as_u64(), virt.as_u64()))
+                    .remove(&key)
                     .map(PhysAddr::new)
                     .ok_or(UnmapError::NotMapped)
             }
@@ -399,6 +470,26 @@ pub mod mm {
                     .get(&(self.pml4_phys.as_u64(), virt.as_u64()))
                     .copied()
                     .map(PhysAddr::new)
+            }
+
+            /// SEC-15 model of the production folded-permission walk: a
+            /// translation resolves only when its folded flags carry USER
+            /// (and WRITABLE when `for_write`).
+            pub fn translate_user(&self, virt: VirtAddr, for_write: bool) -> Option<PhysAddr> {
+                let key = (self.pml4_phys.as_u64(), virt.as_u64());
+                let phys = TRANSLATIONS.lock().get(&key).copied()?;
+                let flags = TRANSLATION_FLAGS
+                    .lock()
+                    .get(&key)
+                    .copied()
+                    .unwrap_or(PageFlags::PRESENT.0 | PageFlags::USER.0 | PageFlags::WRITABLE.0);
+                if flags & PageFlags::PRESENT.0 == 0 || flags & PageFlags::USER.0 == 0 {
+                    return None;
+                }
+                if for_write && flags & PageFlags::WRITABLE.0 == 0 {
+                    return None;
+                }
+                Some(PhysAddr::new(phys))
             }
         }
 
@@ -657,6 +748,7 @@ pub mod mm {
         pub fn reset_vspaces() {
             *CREATED_VSPACES.lock() = [const { None }; 128];
             TRANSLATIONS.lock().clear();
+            TRANSLATION_FLAGS.lock().clear();
             set_active_pml4_for_test(PhysAddr::new(0));
         }
     }
@@ -1229,7 +1321,9 @@ mod tests {
     use super::{placement, tlb_protocol, tlb_targets, user_range};
     use heapless::mpmc::Q8;
 
-    static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    // Suite-wide gate: these tests mutate CDT/THREADS/CURRENT_THREAD_IDX
+    // and build CapabilitySpace fixtures that write the global CNODE_POOL.
+    use crate::test_sync::SHARED_STATE as TEST_LOCK;
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     struct MailboxMessage {
@@ -1559,7 +1653,7 @@ mod tests {
 
     #[test]
     fn cspace_copy_mint_revoke_and_slot_reuse_use_real_cnode_and_cdt() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, destination) = fresh_cap_space();
         let source = Capability::new(CapType::Endpoint, CapRights::READ | CapRights::GRANT, 0x44);
         space
@@ -1607,7 +1701,7 @@ mod tests {
 
     #[test]
     fn cspace_copy_and_mint_fail_without_partial_cdt_mutation() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, destination) = fresh_cap_space();
         space
             .test_insert_cap(
@@ -1637,7 +1731,7 @@ mod tests {
 
     #[test]
     fn cspace_authorization_failures_and_rights_reduction_use_real_operations() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, destination) = fresh_cap_space();
         space
             .test_insert_cap(
@@ -1718,7 +1812,7 @@ mod tests {
 
     #[test]
     fn cspace_move_checks_destination_before_removing_source() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, destination) = fresh_cap_space();
         space
             .test_insert_cap(
@@ -1755,7 +1849,7 @@ mod tests {
 
     #[test]
     fn ipc_cap_deposit_is_all_or_nothing_for_each_failure_position() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, receiver) = fresh_cap_space();
         for slot in 3..=5 {
             space
@@ -1802,7 +1896,7 @@ mod tests {
 
     #[test]
     fn ipc_cap_deposit_handles_zero_repeated_sources_and_sparse_destinations() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, receiver) = fresh_cap_space();
         let cdt_before = CDT.lock().count();
         assert_eq!(
@@ -1851,7 +1945,7 @@ mod tests {
 
     #[test]
     fn cspace_ipc_sender_resolution_validates_each_cptr_without_mutation() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, _receiver) = fresh_cap_space();
         for slot in 3..=5 {
             space
@@ -1890,7 +1984,7 @@ mod tests {
 
     #[test]
     fn pending_ipc_uses_a_capability_snapshot_not_a_later_source_slot_value() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, receiver) = fresh_cap_space();
         space
             .test_insert_cap(
@@ -1929,7 +2023,7 @@ mod tests {
 
     #[test]
     fn pending_ipc_rejects_a_snapshot_revoked_before_commit() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, receiver) = fresh_cap_space();
         space
             .test_insert_cap(
@@ -1948,7 +2042,7 @@ mod tests {
 
     #[test]
     fn ipc_transaction_detects_a_destination_conflict_without_overwrite() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, receiver) = fresh_cap_space();
         space
             .test_insert_cap(
@@ -1975,7 +2069,7 @@ mod tests {
 
     #[test]
     fn equal_cptr_values_are_resolved_within_the_selected_cspace_only() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root_a, _receiver) = fresh_cap_space();
         let root_b = space.test_create_cnode(5).expect("second CSpace root");
         space
@@ -2014,7 +2108,7 @@ mod tests {
 
     #[test]
     fn ipc_endpoint_preserves_fifo_queue_links_and_message_badge() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         reset_threads();
         for index in 0..4 {
             install_thread(index);
@@ -2069,7 +2163,7 @@ mod tests {
 
     #[test]
     fn ipc_receiver_queue_delivers_without_leaving_a_stale_link() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         reset_threads();
         install_thread(0);
         install_thread(1);
@@ -2098,7 +2192,7 @@ mod tests {
 
     #[test]
     fn ipc_rendezvous_interleavings_are_fifo_and_leave_no_queue_membership() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let mut permutations = Vec::new();
         let mut values = [0usize, 1, 2, 3];
         fn permute(values: &mut [usize], start: usize, output: &mut Vec<[usize; 4]>) {
@@ -2168,7 +2262,7 @@ mod tests {
 
     #[test]
     fn ipc_and_notification_cleanup_is_idempotent_for_missing_and_waiting_threads() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         reset_threads();
         for index in 0..4 {
             install_thread(index);
@@ -6336,11 +6430,16 @@ pub mod iommu {
     pub use crate::iommu_domain::DmaDomainId;
 
     /// Minimal mirror of `kernel::iommu::IommuError` — the kernel enum
-    /// lives in the unmounted `iommu/mod.rs`; only the variant the
-    /// facade can produce is modelled.
+    /// lives in the unmounted `iommu/mod.rs`; only the variants the
+    /// facade can produce are modelled.
     #[derive(Debug)]
     pub enum IommuError {
         DomainNotFound,
+        /// No discovered unit / backend can serve the request on host —
+        /// mirrors the kernel's refusal arm when `covers(bdf)` matches
+        /// nothing (the harness never runs `IommuManager::discover`, so
+        /// `SMOKE_MANAGER.units` is empty and detach MUST refuse).
+        UnsupportedIommu,
     }
 
     /// Mirrors the snapshot-empty arm of the kernel's
@@ -6348,6 +6447,17 @@ pub mod iommu {
     /// surface, so there is no domain whose mappings can be walked.
     pub fn revoke_domain_mappings(_domain: DmaDomainId) -> Result<usize, IommuError> {
         Err(IommuError::DomainNotFound)
+    }
+
+    /// Mirrors the no-covering-unit arm of the kernel's
+    /// `detach_repoint_device`: with no discovered IOMMU units the
+    /// re-point cannot even start, so the refusal is fail-closed and
+    /// `dma_detach_repoint_proven` maps it to `UnsupportedBackend` — the
+    /// same observable result the `not(iommu-program)` arm produces.
+    pub fn detach_repoint_device(
+        _bdf: crate::pci::device::Bdf,
+    ) -> Result<(), IommuError> {
+        Err(IommuError::UnsupportedIommu)
     }
 }
 
@@ -6524,6 +6634,13 @@ pub mod mm_teardown_uaf;
 #[cfg(test)]
 pub mod sec13_vspace_hygiene;
 
+// Lane 13 (sec-remediation) r4: VIRTIO_DEVICES owner-death sweep —
+// owner_cspace_root attribution at bind, lawful per-state teardown
+// (revoke vs release) at the reclaim drain points, and the
+// dead-owner latch re-issue policy.
+#[cfg(test)]
+pub mod sec13_virtio_owner;
+
 // Lane-11 (exec-loader): unified canonical user-half bound — kernel
 // load_elf shares USER_CANONICAL_TOP + 1 with the syscall layer and
 // init's elfplan, validates all PT_LOADs before mapping, and honors the
@@ -6656,6 +6773,12 @@ pub mod guest_control {
     #[cfg(feature = "gcp-exec")]
     #[path = "../../../../src/guest_control/exec.rs"]
     pub mod exec;
+    // Lane05 r3: the transport-bound channel (feed point for a hypervisor
+    // exit handler — StreamDecoder + Negotiation + TX queue + refusal
+    // policy). Its `gcp-exec` arms compile only under the same-named host
+    // feature, mirroring the kernel build.
+    #[path = "../../../../src/guest_control/channel.rs"]
+    pub mod channel;
 }
 
 #[cfg(feature = "gcp-exec")]
@@ -6663,6 +6786,7 @@ pub mod guest_control {
 pub mod gcp_exec;
 
 pub mod gcp_exec_tests;
+pub mod gcp_channel_tests;
 
 
 // Lane 09 (memory-mm): MAP_ANON flag-namespace parity + agent-memory

@@ -102,7 +102,7 @@ pub fn copy_from_user(user_ptr: u64, dst: &mut [u8]) -> Result<(), UserCopyError
 
 /// Copy bytes from a kernel buffer into a user pointer.
 pub fn copy_to_user(user_ptr: u64, src: &[u8]) -> Result<(), UserCopyError> {
-    validate_user_window(user_ptr, src.len())?;
+    validate_user_window_write(user_ptr, src.len())?;
     if src.is_empty() {
         return Ok(());
     }
@@ -190,7 +190,14 @@ pub fn copy_to_user_in_vspace(
                 break;
             }
         };
-        let phys = match vmm.translate(VirtAddr::new(vaddr)) {
+        // SEC-15: the write below goes through the DIRECT MAP — a kernel
+        // mapping — so the target PTE's own U/S and R/W bits are NOT
+        // enforced by hardware here (unlike the active-VSpace `rep movsb`
+        // paths, where CR0.WP faults a read-only page). Require an
+        // effective USER+WRITABLE walk or a caller could name a read-only
+        // (e.g. shared-RO frame) or supervisor-only user-half page and the
+        // kernel would write straight through its direct-map alias.
+        let phys = match vmm.translate_user(VirtAddr::new(vaddr), true) {
             Some(p) => p,
             None => {
                 outcome = Err(UserCopyError::Unmapped);
@@ -221,13 +228,29 @@ pub fn copy_to_user_in_vspace(
     outcome
 }
 
-pub fn validate_user_window(user_ptr: u64, len: usize) -> Result<(), UserCopyError> {
+/// Shared page-range walk for `validate_user_window{,_write}`.
+///
+/// SEC-15 (zc-ptr residual): presence alone is NOT authority. The
+/// `rep movsb` copies below dereference user VAs as supervisor; without
+/// SMAP the U/S bit never blocks a supervisor access, and the R/W bit
+/// blocks supervisor writes only when CR0.WP is set — a firmware state
+/// this kernel must not assume. Every page in the range therefore has
+/// to satisfy an effective-permission walk: USER always (a
+/// supervisor-only user-half page must never be read into a syscall
+/// result or written behind the caller's back), plus WRITABLE when the
+/// copy produces bytes for the user.
+fn validate_user_window_perms(
+    user_ptr: u64,
+    len: usize,
+    for_write: bool,
+) -> Result<(), UserCopyError> {
     validate_user_bounds(user_ptr, len).map_err(UserCopyError::from)?;
     if len == 0 {
         return Ok(());
     }
 
-    // Validate that every page in range is mapped in the active address space.
+    // Validate that every page in range is mapped — with the required
+    // effective permissions — in the active address space.
     // `validate_user_bounds` already proved this addition does not overflow,
     // but we recompute it with `checked_add` to keep the local D10 invariant.
     let vmm = PageTableManager::new_for_process(active_pml4());
@@ -238,11 +261,15 @@ pub fn validate_user_window(user_ptr: u64, len: usize) -> Result<(), UserCopyErr
     let last_page = VirtAddr::new(end).align_down().as_u64();
 
     loop {
-        if vmm.translate(VirtAddr::new(page)).is_none() {
+        if vmm
+            .translate_user(VirtAddr::new(page), for_write)
+            .is_none()
+        {
             crate::serial_println!(
-                "[DEBUG USERCOPY] Translation failed for page {:#x} in PML4 {}",
+                "[DEBUG USERCOPY] Translation/perms failed for page {:#x} in PML4 {} (write={})",
                 page,
-                active_pml4()
+                active_pml4(),
+                for_write
             );
             return Err(UserCopyError::Unmapped);
         }
@@ -257,11 +284,23 @@ pub fn validate_user_window(user_ptr: u64, len: usize) -> Result<(), UserCopyErr
     Ok(())
 }
 
+/// Validate a user READ window (e.g. `copy_from_user` source): canonical,
+/// non-overflowing, and every page effectively USER-accessible.
+pub fn validate_user_window(user_ptr: u64, len: usize) -> Result<(), UserCopyError> {
+    validate_user_window_perms(user_ptr, len, false)
+}
+
+/// Validate a user WRITE window (e.g. `copy_to_user` destination):
+/// canonical, non-overflowing, every page effectively USER+WRITABLE.
+pub fn validate_user_window_write(user_ptr: u64, len: usize) -> Result<(), UserCopyError> {
+    validate_user_window_perms(user_ptr, len, true)
+}
+
 /// Validate a receive-output destination before dequeueing or matching IPC.
 /// A zero destination intentionally means that the caller requested no output.
 pub fn validate_optional_user_output(user_ptr: u64, len: usize) -> Result<(), UserCopyError> {
     if user_ptr == 0 {
         return Ok(());
     }
-    validate_user_window(user_ptr, len)
+    validate_user_window_write(user_ptr, len)
 }

@@ -1352,8 +1352,10 @@ fn validate_multi_process() -> bool {
 
     for page_idx in 0..reg_pages {
         let frame_slot = CPTR_TEST_REGISTRY_CODE_FRAME_BASE + page_idx as u64;
-        // LANE-09: validation-path frames draw from the dedicated frame
-        // untyped (bootstrap slot 23), not the bootstrap untyped — the
+        // LANE-09: transient frame-heavy validation copies draw from the
+        // dedicated frame untyped (bootstrap slot 23), not the generic
+        // bootstrap untyped — see create_root_cspace's frame-untyped
+        // comment and the map_init_image_into_vspace precedent. The
         // agent-image pool offload plus this split keep the 4 MiB
         // bootstrap region for small kernel objects only.
         if retype_phase6_frame(frame_slot) == u64::MAX {

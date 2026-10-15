@@ -337,7 +337,7 @@ without explicit cleanup — reclaimed, leaked, or stale-usable?
 | `r01b-runtime-ipc` | `r01b3_trace::SEQUENCE`; `ipc_test::ARMED_POINT` | none (global atomics) | stateless trace counter + a single global one-shot fault latch (`AtomicU8`, consumed on take). A dead armer leaves at most one armed fault point that the next matching transaction consumes — BY DESIGN (fixture semantics), bounded at 1 byte |
 | `pi-inheritance` + `pi-inheritance-order` | TCB `effective_priority`/`donated_by`/`pi_donated_to`/`ready_pri`; `IpcEndpoint.pi_counterpart` | thread index | donor death: `delete_thread` takes `pi_donated_to` and runs `pi_release_at` on the peer after dropping scheduler locks — RECLAIMED. Recipient death: the `donated_by` record dies with the slot; the donor's stale `pi_donated_to` edge to the dead index is TRANSIENT-STALE — offer/release refuse `None`/dying slots, and on a recycled slot a misdirected donation can inflate an innocent thread's effective priority for the bounded window until the donor's wait ends or it moves its edge (single-record, `apply_release` cannot strip a legitimately named record, depth-bounded `MAX_DONATION_DEPTH`=4). Feature compile is BROKEN standalone — see matrix; L10 owns the wiring |
 | `linux-guest-96m` | `LINUX_GUEST_RAM_MIB` (=96 vs 128) | compile-time constant | selects a constant; zero state |
-| `virtio`/`pci-program`/`storage-d1` | `VIRTIO_DEVICES` (`active`/`handed_off`/`window`/`queues`/`fault_observed`) | device handle; `VirtioDevice` caps are non-registry bearer tokens (`registry_table() → None`, `object_gen = GEN_NONE`) | STALE-USABLE — see sharpened gap below |
+| `virtio`/`pci-program`/`storage-d1` | `VIRTIO_DEVICES` (`active`/`handed_off`/`window`/`queues`/`fault_observed`/`owner_cspace_root`) | device handle → owning CSpace root (`owner_cspace_root`, stamped at `bind_virtio_to_cnode_slot`); `VirtioDevice` caps remain non-registry bearer tokens (`registry_table() → None`, `object_gen = GEN_NONE`) | RECLAIMED (L13-4) — `sweep_dead_virtio_devices` at the reclaim drain points runs lawful per-state teardown; see the closed-gap record below |
 | `virtio`/`pci-program`/`storage-d1` | `TRANSLATION_LOGGED`/`D1_FAULT_LOGGED`/`ROUNDTRIP_LATCHED`; `NEXT_NEGOTIATION_ID`/`NEXT_MEMORY_DOMAIN_ID`/`NEXT_DEVICE_ID` | global atomics | once-only latches + monotonic identity allocators — not owner-keyed, non-leak |
 | `virtio`/`pci-program` | `PHASE2_STATE`/`PHASE2_BROKER` | kernel singletons | boot-installed before user-space; kernel-lifetime by design — not owner-keyed |
 
@@ -361,6 +361,55 @@ run the lawful `revoke_device` teardown (unmap+flush precede
 observability) from a drain point. That moves hardware side effects into
 the reclaim path and therefore needs architect sign-off — documented, not
 implemented here.
+
+**L13-4 CLOSURE (implemented, lane/13-sec-remediation r4).** The
+remediation landed exactly in the shape this audit prescribed:
+
+* `VirtioDeviceEntry.owner_cspace_root: u64` — `0` = kernel-owned /
+  never-bound (the same unattributed class `CREATED_VSPACES` uses; the
+  sweep never touches it). Stamped atomically with the mint-once latch:
+  `mark_handed_off(handle, root_cnode_id)` runs inside the binder's
+  `CAP_SPACE` hold (`CAP_SPACE` → `VIRTIO_DEVICES`, the only legal
+  direction), so the tag can never describe a losing mint race. Entry
+  creation sites: `VirtioDeviceEntry::new` is the sole constructor and
+  `register_device` the sole insertion funnel (`owner = 0`);
+  `mark_handed_off` via `bind_virtio_to_cnode_slot` is the only
+  attribution write.
+* `sweep_dead_virtio_devices()` runs at the three reclaim drain points
+  (`drain_pending_reclaim`, `destroy_cspace`, `destroy_cspace_handle`
+  tails, beside `sweep_dead_irq_bindings`), gated
+  `#[cfg(any(feature = "virtio", test))]`. Snapshot under the table lock
+  alone → `cspace_root_live` probe with nothing held → per-state lawful
+  teardown (the F-11/apex state machine at handoff scope):
+  `active`+driven (recorded window, armed queue, or fault) →
+  `revoke_device` (Bound/Active→Revoked: unmap+flush, armed-queue fault
+  probe, MMIO reset) then tombstone — `active=false`,
+  `handed_off`/`owner` cleared, `iommu_domain`/`window`/`queues`/
+  `fault_observed` dropped; `active`+never-driven → the
+  `release_provisioned` analogue (Provisioned→Unprovisioned): latch and
+  attribution cleared, `active` and the provision-time `iommu_domain`
+  retained (device-lifetime, provably mapping-free without a recorded
+  window) so a LIVE owner can re-bind; `!active` → bookkeeping clear
+  only (no second ceremony on a quiesced device). Teardown is
+  identity-gated on the snapshotted owner, so a re-attributed slot is
+  never touched. A tombstoned slot is NOT freed: a recycled index would
+  let stale generation-less bearer caps alias a re-registered device.
+* Mint-once policy: the latch is owner-scoped and **cleared on sweep**.
+  Between owner death and the next drain point a bind still refuses
+  `AlreadyHandedOff` — bounded by the drain cadence and fail-closed,
+  since minting pre-teardown could hand a live caller a device whose
+  stale translations still point at the dead owner's frames.
+  Post-sweep: a released (never-driven) device re-binds immediately; a
+  revoked device refuses on `DeviceInactive` — the truthful verdict,
+  never the dead latch.
+* Caveat parity: `owner_cspace_root` is a bare id — a recycled root id
+  reads live and defers the sweep to the newer owner's teardown
+  (bounded drift; identical to the `VSpaceRecord` caveat).
+
+Host coverage: `sec13_virtio_owner` (11 tests — driven→tombstone,
+undriven→release+re-issue to a live second owner, per-owner isolation,
+both drain-point wirings, recycled-id deferral, pre-sweep latch
+refusal, source pins).
 
 **No mechanical leak found.** Every other feature-gated state above is
 either reclaimed by the existing machinery, stateless, monotonic, or

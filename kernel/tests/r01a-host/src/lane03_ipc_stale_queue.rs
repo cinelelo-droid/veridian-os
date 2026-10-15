@@ -41,7 +41,7 @@ mod tests {
     use crate::sched::scheduler::{self, TestTcb, ThreadEntry, MAX_THREADS, THREADS};
     use crate::sched::tcb::ThreadState;
 
-    static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    use crate::test_sync::SHARED_STATE as TEST_LOCK;
 
     fn setup_usable_ram() {
         unsafe {

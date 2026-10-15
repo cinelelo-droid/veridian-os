@@ -210,13 +210,28 @@ impl FrameObject {
         self.pmm_order
     }
 
+    /// Record a live `vspace_root`+`user_vaddr` translation of this frame.
+    ///
+    /// SEC-15: returns false — no record written — when the fixed-size
+    /// `MAX_MAPPINGS` table is full. Callers MUST treat a false return as
+    /// a hard failure and roll the PTE back: a mapping the table cannot
+    /// record is invisible to `SYS_FRAME_UNMAP`, `unmap_frame_translations`
+    /// and `drop_dead_vspace_records`, so it would outlive the frame's own
+    /// reclamation and leave a stale PTE wired to a recycled physical page.
+    /// (Pre-gate with `mappings_table_full` inside the same CAP_SPACE hold —
+    /// under that hold the table cannot change, so a false return after a
+    /// passed pre-check is unreachable but must still fail closed.)
+    pub(crate) fn mappings_table_full(&self) -> bool {
+        self.mappings.iter().all(Option::is_some)
+    }
+
     pub(crate) fn add_mapping(
         &mut self,
         vspace_root: PhysAddr,
         user_vaddr: u64,
         map_flags: u64,
         mapper_cspace_root: u64,
-    ) {
+    ) -> bool {
         let mapping = FrameMapping {
             vspace_root,
             user_vaddr,
@@ -226,9 +241,10 @@ impl FrameObject {
         for slot in self.mappings.iter_mut() {
             if slot.is_none() {
                 *slot = Some(mapping);
-                break;
+                return true;
             }
         }
+        false
     }
 
     pub(crate) fn remove_mapping_exact(&mut self, mapping: FrameMapping) -> bool {
@@ -528,19 +544,48 @@ fn kernel_quiesce_dma_domain_unlocked(
 
 /// F-16 (19.18b): detach re-point proof. Programs the IOMMU so the
 /// device's DTE/context no longer points at the detaching domain's
-/// second-level tables, then proves the IOTLB flush. NOT implemented in
-/// this phase — fails closed, so the bookkeeping mutation that follows
-/// it in `dma_domain_detach_device` (`?`) can never run without the
-/// hardware evidence it attests.
+/// second-level tables, then proves the invalidation sequence completed:
+/// Intel — clear the context-table entry to not-present, then CCMD
+/// context-cache invalidate + IOTLB global invalidate with bounded polls;
+/// AMD-Vi — write the blocked (V=1, TV=0) DTE at the device-id slot, then
+/// INVALIDATE_DEVTAB_ENTRY + INVALIDATE_IOMMU_PAGES + COMPLETION_WAIT
+/// through the command ring with a polled completion store. See
+/// `crate::iommu::detach_repoint_device`.
+///
+/// Fail-closed polarity is unchanged: any backend refusal (no covering
+/// unit, out-of-table device id, flush timeout) propagates as
+/// `UnsupportedBackend`, so the bookkeeping mutation that follows the
+/// `?` in `dma_domain_detach_device` still cannot run without hardware
+/// evidence. `_domain_id` is the cap-object id; per-DomainID-scoped
+/// invalidation (rather than the global flush used here) is a documented
+/// gap for verbs 68/69 — see docs/ring0/DMA_DETACH_REPOINT_CONTRACT.md.
 #[cfg(feature = "iommu-program")]
 #[allow(dead_code)] // caller is cfg(test)-gated until A-18-c lands
 fn dma_detach_repoint_proven(
-    _device_id: crate::platform::DeviceId,
+    device_id: crate::platform::DeviceId,
     _domain_id: u64,
 ) -> Result<(), DmaDomainError> {
-    Err(DmaDomainError::UnsupportedBackend(
-        "per-device DTE/context detach is not implemented in this phase",
-    ))
+    // Only PCI identities are DTE/context-addressable; a platform-namespace
+    // device has no defined re-point on this backend pair.
+    let pci = device_id
+        .as_pci()
+        .ok_or(DmaDomainError::UnsupportedBackend(
+            "detach re-point requires a PCI device identity",
+        ))?;
+    let bdf = crate::pci::device::Bdf {
+        segment: pci.segment(),
+        bus: pci.bus(),
+        device: pci.device(),
+        function: pci.function(),
+    };
+    crate::iommu::detach_repoint_device(bdf).map_err(|err| match err {
+        crate::iommu::IommuError::UnsupportedIommu => DmaDomainError::UnsupportedBackend(
+            "no IOMMU unit covers the detaching device",
+        ),
+        _ => DmaDomainError::UnsupportedBackend(
+            "DTE/context re-point or IOTLB flush did not complete",
+        ),
+    })
 }
 
 /// R-19-3 §3.5: opportunistic drain (ruling 5, option 3). Runs at the top
@@ -651,6 +696,11 @@ pub(crate) fn drain_pending_reclaim() -> usize {
     // whose notification cap is dead can never fire again; drop the slot
     // and mask its IOAPIC line so the table and the line do not leak.
     let _ = crate::syscall::abi::sweep_dead_irq_bindings();
+    // L13-4: same owner-death sweep for the virtio handoff table — a
+    // dead owner's entry must not keep live hardware DMA translations
+    // onto freed/reused frames (unmap+flush precede observability).
+    #[cfg(any(feature = "virtio", test))]
+    let _ = crate::virtio::handoff::sweep_dead_virtio_devices();
     freed
 }
 
@@ -1539,6 +1589,45 @@ impl CapabilitySpace {
         Ok(new_cap)
     }
 
+    /// G-3 (lane-14 sec-capiso): `source` is the caller-resolved Untyped
+    /// capability. Its identity is revalidated inside THIS hold —
+    /// generation-exact slot identity plus a valid derivation edge — before
+    /// any carve. A bare `object_ref` (the `pub(crate)` kernel-internal
+    /// path below) can alias a registry slot recycled between the
+    /// syscall's lookup hold and this one: a revoke frees the untyped and
+    /// a subsequent alloc can reoccupy the same index over a different
+    /// physical range, so the carve would land inside a foreign untyped
+    /// the caller never held. Order follows the lane pattern: type tag
+    /// first, then rights, then liveness.
+    pub(crate) fn retype_cap_into_slot(
+        &mut self,
+        root_cnode_id: u64,
+        source: &Capability,
+        dest_cptr: u64,
+        object_type: CapType,
+        object_size_bits: u8,
+        count: usize,
+    ) -> Result<Capability, &'static str> {
+        if source.cap_type != CapType::Untyped {
+            return Err("source capability is not an Untyped");
+        }
+        if !source.has_right(CapRights::WRITE) {
+            return Err("source untyped capability missing WRITE right");
+        }
+        if !self.cap_usable(source) {
+            return Err("source untyped capability is dead or recycled");
+        }
+        self.retype_into_slot(
+            root_cnode_id,
+            source.object_ref,
+            source.rights,
+            dest_cptr,
+            object_type,
+            object_size_bits,
+            count,
+        )
+    }
+
     fn resolve_dest_cnode(
         &self,
         root_cnode_id: u64,
@@ -1639,7 +1728,10 @@ impl CapabilitySpace {
         let cap = crate::virtio::handoff::mint_device_capability(device_handle, rights)
             .map_err(|_| "broker handoff rejected capability bind")?;
         self.insert_cap_slot(dest_cnode_cap.object_ref, dest_slot, cap)?;
-        crate::virtio::handoff::mark_handed_off(device_handle);
+        // L13-4: claim latch + owner tag atomically inside this CAP_SPACE
+        // hold — the installed cap and the attributed entry can never
+        // disagree about which CSpace owns the device.
+        crate::virtio::handoff::mark_handed_off(device_handle, root_cnode_id);
         Ok(())
     }
 
@@ -3374,7 +3466,7 @@ impl CapabilitySpace {
         dest_slot: usize,
     ) -> Result<(), &'static str> {
         let source_slot = usize::try_from(source_cptr).map_err(|_| "invalid source cptr")?;
-        {
+        let cap = {
             let Some(root_cnode) = self.cnode(root_cnode_id) else {
                 return Err("invalid root CNode object");
             };
@@ -3387,7 +3479,18 @@ impl CapabilitySpace {
             if cap.cap_type == CapType::Null {
                 return Err("source capability is null");
             }
-        }
+            // G-2/SEC-15 (lanes 14+15, independent finds): the raw
+            // `cnode.get` above bypasses `lookup_slot_cap`'s liveness
+            // gate — refuse to relocate a cap whose registry object is
+            // gone or whose CDT edge is invalid-but-unswept. Moving it
+            // would park dead authority in a fresh slot (inert, but
+            // masking the dead slot's reclamation). Fail closed, same
+            // gate COPY/MINT sources resolve through.
+            if !self.cap_names_live_object(&cap) || !Self::cap_edge_valid(&cap) {
+                return Err("source capability is stale (dead object or revoked edge)");
+            }
+            cap
+        };
 
         let dest_cnode_cap = self.resolve_dest_cnode(root_cnode_id, dest_cnode_cptr)?;
         let dest_cnode_id = dest_cnode_cap.object_ref;
@@ -3404,15 +3507,39 @@ impl CapabilitySpace {
             }
         }
 
-        let cap = self
+        // F-L14-3 (lane-14 sec-capiso): the deposit runs through the
+        // `insert_cap_slot` funnel BEFORE the source slot is cleared, so
+        // its tripwires — the Vm-family/DmaDomain EXECUTE ban, the
+        // generation-stamp assert, and `ensure_root_cdt_node` edge
+        // stamping — apply to moves exactly as to every other slot
+        // write. A funnel refusal here leaves the source cap untouched:
+        // a failed move never loses authority (fail-closed). The
+        // previous raw `CNode::insert` was a funnel bypass — an
+        // "unreachable" illegal state (a rights-poisoned cap can only
+        // exist via a bypass) would have been propagated instead of
+        // refused.
+        let source_had_edge = cap.cdt_node != CDT_NODE_NONE;
+        self.insert_cap_slot(dest_cnode_id, dest_slot, cap)?;
+
+        // The source slot was proven occupied under this same CAP_SPACE
+        // hold, so removal cannot fail. If it ever did, roll the deposit
+        // back — two live copies of the same authority would be
+        // amplification, not a move — and free the root edge the funnel
+        // may have stamped so the impossible path leaks nothing.
+        if self
             .cnode_mut(root_cnode_id)
             .and_then(|cn| cn.remove(source_slot))
-            .ok_or("failed to remove source capability")?;
-
-        let dest_cnode = self
-            .cnode_mut(dest_cnode_id)
-            .ok_or("invalid destination CNode object")?;
-        dest_cnode.insert(dest_slot, cap);
+            .is_none()
+        {
+            if let Some(dest_cnode) = self.cnode_mut(dest_cnode_id) {
+                if let Some(inserted) = dest_cnode.remove(dest_slot) {
+                    if !source_had_edge && inserted.cdt_node != CDT_NODE_NONE {
+                        CDT.lock().revoke(inserted.cdt_node);
+                    }
+                }
+            }
+            return Err("failed to remove source capability");
+        }
         Ok(())
     }
 
@@ -3611,6 +3738,20 @@ impl CapabilitySpace {
             if cap.cap_type == CapType::SharedFrame {
                 return Err("SharedFrame IPC transfer requires a separate transaction");
             }
+            // F-L14-3 (lane-14 sec-capiso): the commit phase below writes
+            // receiver slots with `CNode::insert` directly, so every
+            // fallible `insert_cap_slot` check must be mirrored HERE in
+            // the validation phase where a refusal still aborts the whole
+            // transaction cleanly. This is the funnel's R0.5/A16-D-4
+            // tripwire — without it a rights-poisoned Vm-family or
+            // DmaDomain cap (constructible only via a funnel bypass, but
+            // fail-closed means assuming one exists) would be propagated
+            // by IPC instead of refused.
+            if (cap.cap_type.is_vm_family() || cap.cap_type.is_dma_domain())
+                && cap.has_right(CapRights::EXECUTE)
+            {
+                return Err("EXECUTE is never legal on Vm-family or DmaDomain capabilities");
+            }
             if cap.cap_type == CapType::Frame {
                 let owner_root = self
                     .frame_owner_cspace_root(cap.object_ref)
@@ -3666,12 +3807,30 @@ impl CapabilitySpace {
             }
             for index in 0..count {
                 let cap = caps[index].as_ref().expect("validated IPC cap");
-                derived_nodes[index] = if cap.cdt_node == CDT_NODE_NONE {
+                let derived = if cap.cdt_node == CDT_NODE_NONE {
                     cdt.create_root()
-                        .ok_or("failed to allocate IPC capability CDT root")?
+                        .ok_or("failed to allocate IPC capability CDT root")
                 } else {
                     cdt.derive(cap.cdt_node)
-                        .ok_or("failed to derive IPC capability CDT node")?
+                        .ok_or("failed to derive IPC capability CDT node")
+                };
+                derived_nodes[index] = match derived {
+                    Ok(node) => node,
+                    Err(err) => {
+                        // L14-2: a mid-prepare failure is reachable now
+                        // that `derive` also enforces the delegation-depth
+                        // bound — revoke the children already prepared in
+                        // this transaction, mirroring the injected-
+                        // failure cleanup below. An un-revoked node stays
+                        // a live child of the source edge and leaks pool
+                        // capacity until the source is revoked.
+                        for node in derived_nodes.iter().take(index) {
+                            if node.0 != CDT_NODE_NONE {
+                                cdt.revoke(node.0);
+                            }
+                        }
+                        return Err(err);
+                    }
                 };
 
                 #[cfg(feature = "r01b-runtime-ipc")]
@@ -3720,6 +3879,30 @@ impl CapabilitySpace {
             let mut derived = caps[index].as_ref().expect("validated IPC cap").clone();
             derived.cdt_node = derived_nodes[index].0;
             derived.cdt_gen = derived_nodes[index].1;
+            // F-L14-3 funnel-equivalence invariant: this raw
+            // `CNode::insert` is provably equivalent to routing through
+            // `insert_cap_slot`, because every fallible funnel check has
+            // already run inside this transaction while failure was
+            // still clean:
+            //   * CNode validity + slot range + slot emptiness — `slots[]`
+            //     was built by scanning verified-empty slots inside
+            //     `receiver.num_slots()`, and the receiver cannot change
+            //     under this CAP_SPACE hold;
+            //   * Vm-family/DmaDomain EXECUTE tripwire — mirrored in the
+            //     validation loop above (a refusal aborts before any
+            //     deposit);
+            //   * generation-stamp assert — subsumed by the stronger,
+            //     non-debug `cap_names_live_object` + `cap_edge_valid`
+            //     checks at validation AND the generation-exact
+            //     commit-time revalidation above;
+            //   * `ensure_root_cdt_node` — the edge is stamped explicitly
+            //     here from `derived_nodes` (`create_root` when the
+            //     source had none), which the funnel would no-op on.
+            // Do NOT "fix" this by calling `insert_cap_slot` at commit:
+            // a future fallible funnel check would then abort the
+            // transaction after earlier caps were already deposited,
+            // silently breaking atomicity. Funnel policy changes belong
+            // in the validation phase.
             let replaced = receiver.insert(slots[index] as usize, derived);
             debug_assert!(replaced.is_none());
         }
@@ -3852,6 +4035,25 @@ impl CapabilitySpace {
     #[cfg(test)]
     pub(crate) fn test_remove_cap(&mut self, cnode_id: u64, slot: usize) -> Option<Capability> {
         self.cnode_mut(cnode_id)?.remove(slot)
+    }
+
+    /// Lane-14 test helper: a deliberately funnel-bypassing raw slot
+    /// write — a `CNode::insert` with no tripwires and no edge stamping.
+    /// Exists ONLY to fixture states that could never arise through
+    /// `insert_cap_slot` (e.g. a rights-poisoned cap) so tests can prove
+    /// downstream paths still refuse or contain them.
+    #[cfg(test)]
+    pub(crate) fn test_raw_insert_cap(
+        &mut self,
+        cnode_id: u64,
+        slot: usize,
+        cap: Capability,
+    ) -> Result<(), &'static str> {
+        let cnode = self.cnode_mut(cnode_id).ok_or("invalid CNode object")?;
+        if cnode.insert(slot, cap).is_some() {
+            return Err("slot was occupied");
+        }
+        Ok(())
     }
 
     #[cfg(test)]
@@ -4061,6 +4263,27 @@ impl CapabilitySpace {
     #[cfg(test)]
     pub(crate) fn test_free_notification(&mut self, id: u64) {
         if let Some(slot) = Self::slot_mut(&mut self.notifications, id) {
+            slot.object = None;
+        }
+    }
+
+    /// Lane-14 test helper: free an `Untyped` object while leaving caps
+    /// to it in place — the cap becomes a stale (dead-object) reference,
+    /// and a subsequent `alloc_untyped` can recycle the slot at a bumped
+    /// generation (the G-3 stale-generation fixture).
+    #[cfg(test)]
+    pub(crate) fn test_free_untyped(&mut self, id: u64) {
+        if let Some(slot) = Self::slot_mut(&mut self.untypeds, id) {
+            slot.object = None;
+        }
+    }
+
+    /// Lane-14 test helper: free a `CNode` object while leaving caps to
+    /// it in place — a cap naming it then resolves as empty, so it can
+    /// never serve as a delegation destination.
+    #[cfg(test)]
+    pub(crate) fn test_free_cnode(&mut self, id: u64) {
+        if let Some(slot) = Self::slot_mut(&mut self.cnodes, id) {
             slot.object = None;
         }
     }
@@ -4284,8 +4507,7 @@ pub(crate) fn remove_timed_out_thread_from_ipc_queues(thread_idx: usize, generat
 /// recycled root can never be walked.
 pub fn retype_into_slot(
     root: &Capability,
-    source_untyped_id: u64,
-    source_rights: CapRights,
+    source: &Capability,
     dest_cptr: u64,
     object_type: CapType,
     object_size_bits: u8,
@@ -4295,10 +4517,13 @@ pub fn retype_into_slot(
     // F-L14-1: a live non-CNode root is refused before its object_ref
     // is walked as a CNode id (`require_live_cnode_root`).
     space.require_live_cnode_root(root)?;
-    space.retype_into_slot(
+    // G-3 (lane-14 sec-capiso): `source` is revalidated inside THIS hold
+    // by `cap_usable` — the caller's lookup ran under a previous hold, so
+    // generation-exact + edge-valid identity is what confines the carve
+    // to the untyped the caller actually resolved.
+    space.retype_cap_into_slot(
         root.object_ref,
-        source_untyped_id,
-        source_rights,
+        source,
         dest_cptr,
         object_type,
         object_size_bits,
@@ -4841,6 +5066,17 @@ impl CapabilitySpace {
                         } else {
                             // Valid caps in foreign CSpaces are left in place;
                             // only corpses are swept.
+                            //
+                            // F-L14-3 funnel note: this raw `CNode::insert`
+                            // is NOT an authority insertion — it restores
+                            // the exact cap just removed from this same
+                            // slot, unmodified, after `cap_edge_valid_with`
+                            // proved the edge live. The funnel checks are
+                            // inapplicable by construction: the slot is
+                            // provably empty (this loop just removed its
+                            // occupant), the cap passed the funnel when it
+                            // was first installed, and a fallible call here
+                            // could strand the sweep pass mid-iteration.
                             cnode.insert(i, cap);
                         }
                     }
@@ -5666,6 +5902,9 @@ pub fn destroy_cspace(root: &Capability) -> Result<DestroyCspaceReport, &'static
     let _ = crate::mm::vmm::sweep_dead_owner_vspaces();
     // L13-2: dead-owner IRQ bindings ride the same drain point.
     let _ = crate::syscall::abi::sweep_dead_irq_bindings();
+    // L13-4: dead-owner virtio device entries ride the same drain point.
+    #[cfg(any(feature = "virtio", test))]
+    let _ = crate::virtio::handoff::sweep_dead_virtio_devices();
     Ok(report)
 }
 
@@ -5687,6 +5926,9 @@ pub fn destroy_cspace_handle(root: ObjectHandle) -> Result<DestroyCspaceReport, 
     let _ = crate::mm::vmm::sweep_dead_owner_vspaces();
     // L13-2: dead-owner IRQ bindings ride the same drain point.
     let _ = crate::syscall::abi::sweep_dead_irq_bindings();
+    // L13-4: dead-owner virtio device entries ride the same drain point.
+    #[cfg(any(feature = "virtio", test))]
+    let _ = crate::virtio::handoff::sweep_dead_virtio_devices();
     Ok(report)
 }
 
@@ -6340,20 +6582,18 @@ pub fn a2_cspace_destroy_self_test() {
     let root_id = root_cap.object_ref;
 
     // The bootstrap untyped lives at ROOT_UNTYPED_SLOT; retype one 4K
-    // frame from it into slot 2.
-    let (ut_id, ut_rights) = {
+    // frame from it into slot 2. The retained `Capability` (not a bare
+    // id) is what G-3 revalidates inside the use-side hold.
+    let Some(ut_cap) = ({
         let space = CAP_SPACE.lock();
         space
             .cnode(root_id)
             .and_then(|c| c.get(ROOT_UNTYPED_SLOT))
-            .map(|cap| (cap.object_ref, cap.rights))
-            .unwrap_or((0, CapRights::NONE))
-    };
-    if ut_id == 0 {
+    }) else {
         crate::serial_println!("[A2] cspace destroy: FAIL reason=no-untyped");
         return;
-    }
-    if retype_into_slot(&root_cap, ut_id, ut_rights, 2, CapType::Frame, 12, 1).is_err() {
+    };
+    if retype_into_slot(&root_cap, &ut_cap, 2, CapType::Frame, 12, 1).is_err() {
         crate::serial_println!("[A2] cspace destroy: FAIL reason=retype");
         return;
     }
