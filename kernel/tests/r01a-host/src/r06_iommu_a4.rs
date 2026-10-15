@@ -228,4 +228,211 @@ mod tests {
         let expected = (0xdead & 0xffff_ffff) | ((domain_id & 0xffff_ffff) << 32);
         assert_eq!(notif.word, expected);
     }
+    // ── §4.6 owner-notification bind verb
+    //    (SYS_DMA_DOMAIN_BIND_NOTIFICATION = 67) ─────────────
+    //
+    // The `notification` field existed since Phase 18 but had NO
+    // production writer — the R-16-D handle could only be planted by
+    // test seams. The bind arm populates it; these tests pin the typed
+    // cap decode, the WRITE-right class on BOTH caps, owner scope (both
+    // cptrs resolve in the caller's own CSpace), and that the stored
+    // binding is the registry's generation-exact handle.
+
+    /// The bind verb writes the live notification's generation-exact
+    /// `ObjectHandle` into the domain — and a real fault then delivers
+    /// the word through it (end-to-end: bind → fault → signal).
+    #[test]
+    fn dma_domain_bind_notification_registers_live_handle() {
+        let _g = TEST_LOCK.lock().unwrap();
+        let (mut space, root, dest) = fresh_space();
+
+        install_authority(&mut space, root, 4);
+        let auth_cptr = dest_cptr(4);
+        let domain_id = create_dma_domain(&mut space, root, auth_cptr, 5).unwrap();
+        let notif_id = space.test_create_notification(dest, 6).unwrap();
+
+        space
+            .dma_domain_bind_notification(root, dest_cptr(5), dest_cptr(6))
+            .expect("bind succeeds");
+
+        let expected = space.test_handle_for(CapType::Notification, notif_id);
+        assert!(expected.is_some());
+        assert_eq!(
+            space.dma_domain_object(domain_id).unwrap().notification,
+            expected,
+            "the binding is the generation-exact handle of the live instance"
+        );
+
+        // The production-wired binding actually carries the fault word.
+        space.dma_domain_process_fault(domain_id, 0x1234, 0xabcd0000, 0x56);
+        let word = space.notification_mut(notif_id).unwrap().word;
+        assert_eq!(
+            word,
+            (0x1234u64 & 0xffff_ffff) | ((domain_id & 0xffff_ffff) << 32),
+            "bind → fault → signal reaches the bound instance"
+        );
+    }
+
+    /// Re-binding replaces the previous binding — the WRITE-gated update
+    /// semantic (there is deliberately no unbind verb; a dead binding is
+    /// released by the fault path itself).
+    #[test]
+    fn dma_domain_bind_notification_rebind_replaces() {
+        let _g = TEST_LOCK.lock().unwrap();
+        let (mut space, root, dest) = fresh_space();
+
+        install_authority(&mut space, root, 4);
+        let auth_cptr = dest_cptr(4);
+        let domain_id = create_dma_domain(&mut space, root, auth_cptr, 5).unwrap();
+        let notif_a = space.test_create_notification(dest, 6).unwrap();
+        let notif_b = space.test_create_notification(dest, 7).unwrap();
+        assert_ne!(notif_a, notif_b);
+
+        space
+            .dma_domain_bind_notification(root, dest_cptr(5), dest_cptr(6))
+            .expect("bind A");
+        space
+            .dma_domain_bind_notification(root, dest_cptr(5), dest_cptr(7))
+            .expect("rebind B");
+
+        let expected = space.test_handle_for(CapType::Notification, notif_b);
+        assert_eq!(
+            space.dma_domain_object(domain_id).unwrap().notification,
+            expected,
+            "rebind must atomically replace the binding"
+        );
+
+        // A fault signals ONLY the rebound instance — never both.
+        space.dma_domain_process_fault(domain_id, 0x77, 0x2000, 0x1);
+        assert_eq!(
+            space.notification_mut(notif_b).unwrap().word,
+            0x77 | (domain_id << 32)
+        );
+        assert_eq!(
+            space.notification_mut(notif_a).unwrap().word,
+            0,
+            "the superseded binding must not be signaled"
+        );
+    }
+
+    /// The domain cap must carry WRITE — a READ-only (poll-tier) holder
+    /// must not retarget the fault surface.
+    #[test]
+    fn dma_domain_bind_notification_requires_domain_write() {
+        let _g = TEST_LOCK.lock().unwrap();
+        let (mut space, root, dest) = fresh_space();
+
+        install_authority(&mut space, root, 4);
+        let auth_cptr = dest_cptr(4);
+        let domain_id = create_dma_domain(&mut space, root, auth_cptr, 5).unwrap();
+        space.test_create_notification(dest, 6).unwrap();
+
+        // Downgrade the installed domain cap to READ-only.
+        let _ = space.test_remove_cap(dest, 5).unwrap();
+        let read_only = Capability::new(CapType::DmaDomain, CapRights::READ, domain_id);
+        space.test_insert_cap(dest, 5, read_only).unwrap();
+
+        let err = space
+            .dma_domain_bind_notification(root, dest_cptr(5), dest_cptr(6))
+            .expect_err("READ-only domain cap must not bind");
+        assert_eq!(err, DmaDomainError::NoAuthority);
+        assert_eq!(
+            space.dma_domain_object(domain_id).unwrap().notification,
+            None,
+            "a refused bind writes nothing"
+        );
+    }
+
+    /// The notification cap must carry WRITE — the signal-authority
+    /// right `SYS_INTERRUPT_BIND` demands of its own notification sink.
+    #[test]
+    fn dma_domain_bind_notification_requires_notification_write() {
+        let _g = TEST_LOCK.lock().unwrap();
+        let (mut space, root, dest) = fresh_space();
+
+        install_authority(&mut space, root, 4);
+        let auth_cptr = dest_cptr(4);
+        let domain_id = create_dma_domain(&mut space, root, auth_cptr, 5).unwrap();
+        let notif_id = space.test_create_notification(dest, 6).unwrap();
+
+        // Downgrade the notification cap to READ-only.
+        let _ = space.test_remove_cap(dest, 6).unwrap();
+        let read_only = Capability::new(CapType::Notification, CapRights::READ, notif_id);
+        space.test_insert_cap(dest, 6, read_only).unwrap();
+
+        let err = space
+            .dma_domain_bind_notification(root, dest_cptr(5), dest_cptr(6))
+            .expect_err("READ-only notification cap must not be bound");
+        assert_eq!(err, DmaDomainError::NoAuthority);
+        assert_eq!(
+            space.dma_domain_object(domain_id).unwrap().notification,
+            None
+        );
+    }
+
+    /// Typed-cap decode: neither a wrong-typed object at the domain slot
+    /// nor at the notification slot may satisfy the bind — and an empty
+    /// cptr (no cap held — the owner-scope failure shape) refuses
+    /// identically.
+    #[test]
+    fn dma_domain_bind_notification_rejects_wrong_cap_types() {
+        let _g = TEST_LOCK.lock().unwrap();
+        let (mut space, root, dest) = fresh_space();
+
+        install_authority(&mut space, root, 4);
+        let auth_cptr = dest_cptr(4);
+        let domain_id = create_dma_domain(&mut space, root, auth_cptr, 5).unwrap();
+        space.test_create_notification(dest, 6).unwrap();
+        space.test_create_frame(dest, 7).unwrap();
+
+        // Notification where the domain should be.
+        let err = space
+            .dma_domain_bind_notification(root, dest_cptr(6), dest_cptr(6))
+            .expect_err("a Notification cap is not a DmaDomain");
+        assert!(matches!(err, DmaDomainError::CapSpace(_)), "{err:?}");
+
+        // Frame where the notification should be.
+        let err = space
+            .dma_domain_bind_notification(root, dest_cptr(5), dest_cptr(7))
+            .expect_err("a Frame cap is not a Notification");
+        assert!(matches!(err, DmaDomainError::CapSpace(_)), "{err:?}");
+
+        // Empty cptr: no cap held — owner scope fails closed.
+        let err = space
+            .dma_domain_bind_notification(root, dest_cptr(5), dest_cptr(9))
+            .expect_err("an empty slot carries no notification authority");
+        assert!(matches!(err, DmaDomainError::CapSpace(_)), "{err:?}");
+
+        assert_eq!(
+            space.dma_domain_object(domain_id).unwrap().notification,
+            None,
+            "every refusal is mutation-free"
+        );
+    }
+
+    /// A notification cap whose object has died resolves to nothing —
+    /// the bind refuses rather than store a handle the fault path would
+    /// have to prove dead later.
+    #[test]
+    fn dma_domain_bind_notification_dead_object_refuses() {
+        let _g = TEST_LOCK.lock().unwrap();
+        let (mut space, root, dest) = fresh_space();
+
+        install_authority(&mut space, root, 4);
+        let auth_cptr = dest_cptr(4);
+        let domain_id = create_dma_domain(&mut space, root, auth_cptr, 5).unwrap();
+        let notif_id = space.test_create_notification(dest, 6).unwrap();
+
+        // Kill the object under the cap (stale reference).
+        space.test_free_notification(notif_id);
+
+        let err = space
+            .dma_domain_bind_notification(root, dest_cptr(5), dest_cptr(6))
+            .expect_err("a dead notification must not bind");
+        assert!(matches!(err, DmaDomainError::CapSpace(_)), "{err:?}");
+        assert_eq!(
+            space.dma_domain_object(domain_id).unwrap().notification,
+            None
+        );
+    }
 }

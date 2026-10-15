@@ -2,7 +2,10 @@
 //!
 //! Handles system calls from user mode and routes them to the appropriate subsystem.
 
-mod abi;
+// L13-2: `abi` is crate-visible so `cap::space`'s reclaim drain points
+// (`drain_pending_reclaim`, `destroy_cspace{,_handle}` tails) can run the
+// BOUND_INTERRUPTS owner-death sweep without pub-ing the ABI surface.
+pub(crate) mod abi;
 mod helpers;
 #[cfg(feature = "r01b-runtime-ipc")]
 pub(crate) mod r01b3_trace;
@@ -83,6 +86,22 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     && (ep.recv_head() == Some(receiver.idx) || tcb.prev_blocked.is_some())
             })
             .unwrap_or(false)
+        })
+        .unwrap_or(false)
+    }
+
+    // L03-IPC (apex residual): send-queue twin of `requeue_ipc_receiver`
+    // — a popped sender is requeued only while its slot still names the
+    // same live send waiter (generation + `is_live_waiter`: BlockedOnSend
+    // or the fault arm's parked Faulted, not dying, not timed out). A
+    // turned-over or woken slot is never re-linked. The gate and the
+    // gated push run under the same CAP_SPACE hold — atomic.
+    fn requeue_ipc_sender(
+        endpoint: &Capability,
+        sender: crate::ipc::endpoint::PoppedPeer,
+    ) -> bool {
+        crate::cap::space::with_endpoint_mut(endpoint, |ep| {
+            ep.push_send_if_waiter(sender)
         })
         .unwrap_or(false)
     }
@@ -778,6 +797,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return Err("frame already mapped at target virtual address");
                 }
 
+                // L13-2: no walk pin needed - `vspace_root` is the running
+                // caller's own address space: its per-CPU affinity bit and
+                // live thread reference refuse every destroy/orphan-sweep
+                // for the whole syscall.
                 let mut vmm = PageTableManager::new_for_process(vspace_root);
                 if vmm.translate(user_vaddr).is_some() {
                     return Err("virtual address already mapped");
@@ -857,13 +880,32 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         continue;
                     }
                     let mapped_virt = VirtAddr::new(mapping.user_vaddr);
+                    // L13-2: pin the target VSpace for the unmap walk -
+                    // `mapping.vspace_root` may name a foreign (cross-CSpace
+                    // shared) VSpace, so nothing here otherwise stops an
+                    // owner-death sweep from freeing its PML4 between the
+                    // liveness check and `unmap_page`'s page-table walk.
+                    // A refused pin means the VSpace is already dead or
+                    // tearing down: its PTEs belong to the destroyer now,
+                    // so only the stale mapping bookkeeping is dropped.
+                    if !crate::mm::vmm::pin_vspace_walk(mapping.vspace_root) {
+                        if !frame_obj.remove_mapping_exact(mapping) {
+                            return Err("frame mapping metadata missing");
+                        }
+                        if first_unmapped_vaddr.is_none() {
+                            first_unmapped_vaddr = Some(mapping.user_vaddr);
+                        }
+                        continue;
+                    }
                     let mut vmm = PageTableManager::new_for_process(mapping.vspace_root);
                     let unmapped_phys = match vmm.unmap_page(mapped_virt) {
                         Ok(phys) => phys,
                         Err(crate::mm::vmm::UnmapError::NotMapped) => {
+                            crate::mm::vmm::unpin_vspace_walk(mapping.vspace_root);
                             return Err("frame mapping missing in page tables");
                         }
                         Err(crate::mm::vmm::UnmapError::ShootdownFailed(err)) => {
+                            crate::mm::vmm::unpin_vspace_walk(mapping.vspace_root);
                             crate::serial_println!(
                                 "[SYSCALL] SYS_FRAME_UNMAP: TLB shootdown failed ({:?}); frame not reclaimed",
                                 err
@@ -871,6 +913,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             return Err("TLB shootdown failed; frame not reclaimed");
                         }
                     };
+                    crate::mm::vmm::unpin_vspace_walk(mapping.vspace_root);
                     if unmapped_phys != frame_obj.phys_base() {
                         return Err("unmapped physical frame does not match capability");
                     }
@@ -958,29 +1001,44 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         continue;
                     }
                     let mapped_virt = VirtAddr::new(mapping.user_vaddr);
+                    // L13-2: pin the target VSpace across unmap+remap -
+                    // same freed-PML4 race as SYS_FRAME_UNMAP. A refused pin
+                    // means the destroyer owns the PTEs now: drop the stale
+                    // mapping bookkeeping, there is nothing to re-protect.
+                    if !crate::mm::vmm::pin_vspace_walk(mapping.vspace_root) {
+                        if !frame_obj.remove_mapping_exact(mapping) {
+                            return Err("frame mapping metadata missing");
+                        }
+                        continue;
+                    }
                     let mut vmm = PageTableManager::new_for_process(mapping.vspace_root);
-                    let unmapped_phys = match vmm.unmap_page(mapped_virt) {
-                        Ok(phys) => phys,
-                        Err(crate::mm::vmm::UnmapError::NotMapped) => {
-                            return Err("frame mapping missing in page tables");
+                    let protect_result: Result<(), &'static str> = (|| {
+                        let unmapped_phys = match vmm.unmap_page(mapped_virt) {
+                            Ok(phys) => phys,
+                            Err(crate::mm::vmm::UnmapError::NotMapped) => {
+                                return Err("frame mapping missing in page tables");
+                            }
+                            Err(crate::mm::vmm::UnmapError::ShootdownFailed(err)) => {
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_FRAME_PROTECT: TLB shootdown failed ({:?}); page left unmapped until re-map",
+                                    err
+                                );
+                                return Err("TLB shootdown failed; page not re-mapped");
+                            }
+                        };
+                        if unmapped_phys != frame_obj.phys_base() {
+                            return Err("unmapped physical frame does not match capability");
                         }
-                        Err(crate::mm::vmm::UnmapError::ShootdownFailed(err)) => {
-                            crate::serial_println!(
-                                "[SYSCALL] SYS_FRAME_PROTECT: TLB shootdown failed ({:?}); page left unmapped until re-map",
-                                err
-                            );
-                            return Err("TLB shootdown failed; page not re-mapped");
-                        }
-                    };
-                    if unmapped_phys != frame_obj.phys_base() {
-                        return Err("unmapped physical frame does not match capability");
-                    }
 
-                    vmm.map_page(mapped_virt, frame_obj.phys_base(), page_flags)
-                        .map_err(|_| "page table allocation failed")?;
-                    if !frame_obj.update_mapping_flags(mapping, frame.rsi) {
-                        return Err("frame mapping metadata missing");
-                    }
+                        vmm.map_page(mapped_virt, frame_obj.phys_base(), page_flags)
+                            .map_err(|_| "page table allocation failed")?;
+                        if !frame_obj.update_mapping_flags(mapping, frame.rsi) {
+                            return Err("frame mapping metadata missing");
+                        }
+                        Ok(())
+                    })();
+                    crate::mm::vmm::unpin_vspace_walk(mapping.vspace_root);
+                    protect_result?;
                 }
                 Ok(())
             });
@@ -1153,6 +1211,15 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // Mark dying + block permanently. block_current performs the
             // context switch here; nothing after it runs in this context.
             scheduler::with_tcb_mut(self_idx, |tcb| tcb.dying = true);
+            // L03-IPC (apex residual): the exiting thread may still be
+            // linked on endpoint/notification wait-queues — unlink it NOW
+            // (the same contract delete_thread follows). The post-switch
+            // reaper would reach it via delete_thread, and the pop-side
+            // stale-drop would skip it — but neither runs before the
+            // reaper's VSpace destroy, so a linked-dying window could
+            // otherwise span arbitrarily many sends. CAP_SPACE is taken
+            // with no scheduler lock held — the mandated order.
+            crate::cap::space::remove_thread_from_ipc_queues(self_idx);
             crate::serial_println!("[A3] process exit: thread {} exiting", self_idx);
             scheduler::block_current(ThreadState::Inactive);
             // Unreachable in practice: an Inactive thread never resumes.
@@ -1588,9 +1655,16 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // the same model delete_thread uses (NEW-2): boot/component
             // VSpaces are never registered and are configured at spawn,
             // not through this syscall.
-            if !crate::mm::vmm::vspace_is_registered(vspace_root) {
+            // L13-2: the liveness check is now a held WALK PIN - a bare
+            // `vspace_is_registered` verdict went stale the instant the
+            // registry lock dropped, letting an owner-death sweep free
+            // the PML4 before the stack map below walked it. The pin is
+            // held across stack provisioning AND `configure_user_thread`;
+            // on success the target TCB's own `vspace_root` reference
+            // takes over as the liveness guard.
+            if !crate::mm::vmm::pin_vspace_walk(vspace_root) {
                 crate::serial_println!(
-                    "[SYSCALL] SYS_TCB_CONFIGURE: refused — VSpace {:#x} is not registered (dead or never created)",
+                    "[SYSCALL] SYS_TCB_CONFIGURE: refused — VSpace {:#x} is not registered or is tearing down",
                     vspace_root.as_u64()
                 );
                 return u64::MAX;
@@ -1625,6 +1699,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             crate::serial_println!(
                                 "[SYSCALL] SYS_TCB_CONFIGURE: out of memory for auto-provisioned stack"
                             );
+                            crate::mm::vmm::unpin_vspace_walk(vspace_root);
                             return u64::MAX;
                         }
                     }
@@ -1645,6 +1720,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 {
                     crate::serial_println!("[SYSCALL] stack map: page table OOM");
                     let _ = crate::mm::pmm::PMM.lock().free(stack_phys, 0);
+                    crate::mm::vmm::unpin_vspace_walk(vspace_root);
                     return u64::MAX;
                 }
 
@@ -1671,13 +1747,20 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             })
             .unwrap_or(None);
 
-            match scheduler::configure_user_thread(
+            let configure_result = scheduler::configure_user_thread(
                 target_idx,
                 entry_point,
                 final_stack_top,
                 vspace_root,
                 cspace_root_override,
-            ) {
+            );
+            // L13-2: the walk pin spans stack provisioning AND the TCB
+            // adoption. On success the configured thread's own
+            // `vspace_root` reference is the liveness guard; on failure
+            // nothing references the tables and the claim releases here.
+            crate::mm::vmm::unpin_vspace_walk(vspace_root);
+
+            match configure_result {
                 Ok(()) => {
                     if let Some((old_vspace, old_phys, old_va)) = previous_provisioned {
                         let replaced = provisioned
@@ -2296,6 +2379,26 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             }
 
+            // L03-IPC (apex residual): a queued fault report leaves the
+            // faulted sender linked on the handler endpoint's send queue —
+            // `Faulted` is a legitimate queued-sender state there. The
+            // reply takes the thread OUT of Faulted; if the report was
+            // never delivered the link goes stale while the thread runs,
+            // and its next IPC enqueue would be refused by the dup-link
+            // gate (unbounded hang — the stale head also blocks that
+            // endpoint until a pop drops it). Purge while the thread is
+            // still Faulted: an already-delivered report was unlinked at
+            // pop, so this is a no-op then. CAP_SPACE before the
+            // THREADS/CORE_QUEUES locks inside fault_reply_thread —
+            // the mandated order.
+            let parked_queued = scheduler::with_tcb_mut(target_idx, |tcb| {
+                tcb.state == ThreadState::Faulted
+            })
+            .unwrap_or(false);
+            if parked_queued {
+                crate::cap::space::remove_thread_from_ipc_queues(target_idx);
+            }
+
             match scheduler::fault_reply_thread(target_idx, frame.rsi, restart_entry, fault_patch) {
                 Ok(()) => 0,
                 Err(err) => {
@@ -2456,8 +2559,16 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return Err("frame already mapped at target virtual address");
                 }
 
+                // L13-2: pin the target VSpace across translate+map -
+                // `target_vspace` may name a foreign VSpace whose owner
+                // can die mid-call; without the claim an owner-death
+                // sweep could free the PML4 the walk is reading.
+                if !crate::mm::vmm::pin_vspace_walk(target_vspace) {
+                    return Err("target VSpace is dead or tearing down");
+                }
                 let mut vmm = PageTableManager::new_for_process(target_vspace);
                 if vmm.translate(VirtAddr::new(user_vaddr)).is_some() {
+                    crate::mm::vmm::unpin_vspace_walk(target_vspace);
                     return Err("virtual address already mapped");
                 }
 
@@ -2472,8 +2583,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     }
                 }
 
-                vmm.map_page(VirtAddr::new(user_vaddr), frame_phys, final_pte_flags)
-                    .map_err(|_| "page table allocation failed")?;
+                let map_result = vmm.map_page(
+                    VirtAddr::new(user_vaddr),
+                    frame_phys,
+                    final_pte_flags,
+                );
+                crate::mm::vmm::unpin_vspace_walk(target_vspace);
+                map_result.map_err(|_| "page table allocation failed")?;
                 frame_obj.add_mapping(target_vspace, user_vaddr, map_flags, caller_root);
 
                 Ok(())
@@ -3358,8 +3474,17 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                                 "[SYSCALL] SYS_REPLY_RECV: chained cap deposit rejected: {}",
                                                 err
                                             );
-                                            let _ = crate::cap::space::with_endpoint_mut(&endpoint_cap,
-                                                |ep| ep.push_send(next_idx),
+                                            // L03-IPC: generation-gated
+                                            // requeue — the peer receipt
+                                            // from pop_send pins the slot;
+                                            // a turned-over or woken slot
+                                            // is never re-linked.
+                                            let _ = requeue_ipc_sender(
+                                                &endpoint_cap,
+                                                crate::ipc::endpoint::PoppedPeer {
+                                                    idx: next_idx,
+                                                    generation: next_gen,
+                                                },
                                             );
                                             scheduler::unblock_thread(tx_idx);
                                             return u64::MAX;
@@ -3432,15 +3557,55 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         unsafe { core::ptr::read_volatile(&frame.rax) }
                     }
                 } else {
-                    let result =
+                    // L03-IPC (apex residual): capture the popped sender's
+                    // receipt under the same CAP_SPACE hold, then
+                    // generation-gate every touch below (deposit, frame
+                    // read, state write, wake, requeue) — the same
+                    // contract as the SYS_RECV arm's T4c.4 revalidation.
+                    let Some((result, popped)) =
                         crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
-                            ep.receive(server_idx)
-                        });
+                            (ep.receive(server_idx), ep.take_last_received())
+                        })
+                    else {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_REPLY_RECV: invalid endpoint object"
+                        );
+                        return u64::MAX;
+                    };
                     match result {
-                        Some(ReceiveResult::Received {
+                        ReceiveResult::Received {
                             sender_idx,
                             message,
-                        }) => {
+                        } => {
+                            let Some(sender) = popped else {
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_REPLY_RECV: lost popped sender"
+                                );
+                                return u64::MAX;
+                            };
+                            if sender.idx != sender_idx {
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_REPLY_RECV: popped sender index mismatch"
+                                );
+                                return u64::MAX;
+                            }
+                            // Lane-03: a fault-report sender parks as Faulted
+                            // while its send stays queued — a legitimate
+                            // queued-sender state; the generation match still
+                            // proves the slot was not reused.
+                            let revalidated = scheduler::with_tcb_mut(sender_idx, |tcb| {
+                                tcb.generation == sender.generation
+                                    && (tcb.state == ThreadState::BlockedOnSend
+                                        || tcb.state == ThreadState::Faulted)
+                            })
+                            .unwrap_or(false);
+                            if !revalidated {
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_REPLY_RECV: sender slot {} reused before delivery",
+                                    sender_idx
+                                );
+                                return u64::MAX;
+                            }
                             if let Err(err) =
                                 try_deposit_received_caps(sender_idx, server_idx, &message)
                             {
@@ -3448,12 +3613,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     "[SYSCALL] SYS_REPLY_RECV: capability transfer rejected: {}",
                                     err
                                 );
-                                let _ = crate::cap::space::with_endpoint_mut(&endpoint_cap,
-                                    |ep| ep.push_send(sender_idx),
-                                );
+                                let _ = requeue_ipc_sender(&endpoint_cap, sender);
                                 return u64::MAX;
                             }
                             let is_syscall = scheduler::with_tcb_mut(sender_idx, |tcb| {
+                                if tcb.generation != sender.generation {
+                                    return false;
+                                }
                                 let f_addr = tcb.syscall_frame;
                                 if f_addr != 0 {
                                     let f = unsafe { &*(f_addr as *const SyscallFrame) };
@@ -3468,9 +3634,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     tcb.reply_thread = Some(sender_idx)
                                 });
                                 scheduler::with_tcb_mut(sender_idx, |tcb| {
-                                    tcb.state = ThreadState::BlockedOnReceive;
-                                    // PLAN-PHASE10 10.1: pair the caller-side reply link (T4c.3).
-                                    tcb.reply_thread = Some(server_idx);
+                                    // L03-IPC: re-state only while the slot
+                                    // still names the popped sender.
+                                    if tcb.generation == sender.generation {
+                                        tcb.state = ThreadState::BlockedOnReceive;
+                                        // PLAN-PHASE10 10.1: pair the caller-side reply link (T4c.3).
+                                        tcb.reply_thread = Some(server_idx);
+                                    }
                                 });
                                 // C2-D3 (feature `pi-inheritance`): the
                                 // caller now reply-waits on the server —
@@ -3484,7 +3654,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             // NO usercopy for registers-only SYS_REPLY_RECV return!
                             message.words[0]
                         }
-                        Some(ReceiveResult::Blocked) => {
+                        ReceiveResult::Blocked => {
                             arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
                             let resumed_idx = match scheduler::current_thread_idx() {
                                 Some(idx) => idx,
@@ -3534,18 +3704,56 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 unsafe { core::ptr::read_volatile(&frame.rax) }
                             }
                         }
-                        None => unsafe { core::ptr::read_volatile(&frame.rax) },
                     }
                 }
             } else {
-                let result = crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
-                    ep.receive(server_idx)
-                });
+                // L03-IPC (apex residual): capture the popped sender's
+                // receipt under the same CAP_SPACE hold, then
+                // generation-gate every touch below — the same contract as
+                // the SYS_RECV arm's T4c.4 revalidation.
+                let Some((result, popped)) =
+                    crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
+                        (ep.receive(server_idx), ep.take_last_received())
+                    })
+                else {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_REPLY_RECV: invalid endpoint object"
+                    );
+                    return u64::MAX;
+                };
                 match result {
-                    Some(ReceiveResult::Received {
+                    ReceiveResult::Received {
                         sender_idx,
                         message,
-                    }) => {
+                    } => {
+                        let Some(sender) = popped else {
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_REPLY_RECV: lost popped sender"
+                            );
+                            return u64::MAX;
+                        };
+                        if sender.idx != sender_idx {
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_REPLY_RECV: popped sender index mismatch"
+                            );
+                            return u64::MAX;
+                        }
+                        // Lane-03: a fault-report sender parks as Faulted while
+                        // its send stays queued — a legitimate queued-sender
+                        // state; generation still proves the slot is live.
+                        let revalidated = scheduler::with_tcb_mut(sender_idx, |tcb| {
+                            tcb.generation == sender.generation
+                                && (tcb.state == ThreadState::BlockedOnSend
+                                    || tcb.state == ThreadState::Faulted)
+                        })
+                        .unwrap_or(false);
+                        if !revalidated {
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_REPLY_RECV: sender slot {} reused before delivery",
+                                sender_idx
+                            );
+                            return u64::MAX;
+                        }
                         let (cap_slots, cap_count) =
                             match try_deposit_received_caps(sender_idx, server_idx, &message) {
                                 Ok(result) => result,
@@ -3554,13 +3762,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     "[SYSCALL] SYS_REPLY_RECV: capability transfer rejected: {}",
                                     err
                                 );
-                                    let _ = crate::cap::space::with_endpoint_mut(&endpoint_cap,
-                                        |ep| ep.push_send(sender_idx),
-                                    );
+                                    let _ = requeue_ipc_sender(&endpoint_cap, sender);
                                     return u64::MAX;
                                 }
                             };
                         let is_syscall = scheduler::with_tcb_mut(sender_idx, |tcb| {
+                            if tcb.generation != sender.generation {
+                                return false;
+                            }
                             let f_addr = tcb.syscall_frame;
                             if f_addr != 0 {
                                 let f = unsafe { &*(f_addr as *const SyscallFrame) };
@@ -3575,9 +3784,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 tcb.reply_thread = Some(sender_idx)
                             });
                             scheduler::with_tcb_mut(sender_idx, |tcb| {
-                                tcb.state = ThreadState::BlockedOnReceive;
-                                // PLAN-PHASE10 10.1: pair the caller-side reply link (T4c.3).
-                                tcb.reply_thread = Some(server_idx);
+                                // L03-IPC: re-state only while the slot still
+                                // names the popped sender.
+                                if tcb.generation == sender.generation {
+                                    tcb.state = ThreadState::BlockedOnReceive;
+                                    // PLAN-PHASE10 10.1: pair the caller-side reply link (T4c.3).
+                                    tcb.reply_thread = Some(server_idx);
+                                }
                             });
                             // C2-D3 (feature `pi-inheritance`): the caller
                             // now reply-waits on the server — publish the
@@ -3615,7 +3828,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
                         message.words[0]
                     }
-                    Some(ReceiveResult::Blocked) => {
+                    ReceiveResult::Blocked => {
                         arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
                         let resumed_idx = match scheduler::current_thread_idx() {
                             Some(idx) => idx,
@@ -3640,7 +3853,6 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             unsafe { core::ptr::read_volatile(&frame.rax) }
                         }
                     }
-                    None => u64::MAX,
                 }
             }
         }
@@ -3860,6 +4072,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             }
 
             let num_pages = size / PAGE_SIZE;
+            // L13-2: no walk pin needed - `caller_root` is the running
+            // caller's own VSpace (affinity + thread reference refuse
+            // destroy/sweep for the whole syscall).
             let mut vmm = PageTableManager::new_for_process(caller_root);
 
             for i in 0..num_pages {
@@ -4301,6 +4516,8 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 Ok(r) => r,
                 Err(_) => return u64::MAX,
             };
+            // L13-2: no walk pin needed - the caller's own VSpace is
+            // CPU-affine and thread-referenced for the whole syscall.
             let vmm = PageTableManager::new_for_process(vspace_root);
             let phys = match validate_dma_window(&vmm, vaddr, len) {
                 Ok(p) => p,
@@ -4827,8 +5044,33 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             }
         }
-        crate::syscall::abi::SYS_DMA_RESERVED_67
-        | crate::syscall::abi::SYS_DMA_RESERVED_68
+        crate::syscall::abi::SYS_DMA_DOMAIN_BIND_NOTIFICATION => {
+            // R0.6 §4.6: RDI = domain_cptr (WRITE on the DmaDomain
+            // cap), RSI = notification_cptr (WRITE — the
+            // signal-authority right `SYS_INTERRUPT_BIND` also
+            // requires of its notification). Both caps resolve inside
+            // the caller's own CSpace — the owner can only bind a
+            // Notification it already holds (ADR-0010: the bind
+            // grants no new authority). The stored binding is the
+            // generation-exact registry handle of the live instance
+            // (R-16-D): a fault can never reach a recycled occupant.
+            let caller_root = match current_cspace_root() {
+                Ok(r) => r.object_ref,
+                Err(_) => return u64::MAX,
+            };
+            let mut space = crate::cap::space::CAP_SPACE.lock();
+            match space.dma_domain_bind_notification(caller_root, frame.rdi, frame.rsi) {
+                Ok(()) => 0,
+                Err(err) => {
+                    crate::serial_println!(
+                        "[DMA] SYS_DMA_DOMAIN_BIND_NOTIFICATION: {}",
+                        err.as_str()
+                    );
+                    err.as_return_code()
+                }
+            }
+        }
+        crate::syscall::abi::SYS_DMA_RESERVED_68
         | crate::syscall::abi::SYS_DMA_RESERVED_69 => {
             crate::serial_println!(
                 "[DMA] syscall {} not implemented in this step",
@@ -5514,12 +5756,23 @@ pub fn trigger_hardware_interrupt(irq: u8) {
             .cloned()
     };
 
-    if let Some(bound) = bound {
-        let waiter = crate::cap::space::with_notification_mut(&bound.notification, |notif| {
-            notif.signal(bound.badge)
-        });
+    let Some(bound) = bound else { return };
 
-        if let Some(Some(thread_idx)) = waiter {
+    // L13-2: dead-notification fast prune. `with_notification_mut`
+    // returning None means the retained handle no longer resolves -
+    // owner CSpace destroyed, object reclaimed, or slot recycled -
+    // which is terminal (generation mismatch can never un-happen).
+    // Reclaim the slot and mask the line now rather than letting an
+    // abandoned binding storm this IRQ with doomed revalidations
+    // until the next reclaim drain prunes it.
+    let Some(waiter) = crate::cap::space::with_notification_mut(&bound.notification, |notif| {
+        notif.signal(bound.badge)
+    }) else {
+        let _ = abi::unbind_irq_if_dead(irq, &bound.notification);
+        return;
+    };
+
+    if let Some(thread_idx) = waiter {
             let final_word =
                 crate::cap::space::with_notification_mut(&bound.notification, |notif| {
                     notif.wait(thread_idx)
@@ -5530,7 +5783,6 @@ pub fn trigger_hardware_interrupt(irq: u8) {
             scheduler::with_tcb_mut(thread_idx, |tcb| tcb.notification_bits = val);
             scheduler::unblock_thread(thread_idx);
         }
-    }
 }
 
 fn sys_policy_inject(policy_cptr: u64, rules_ptr: u64) -> Result<(), &'static str> {

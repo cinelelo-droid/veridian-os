@@ -666,6 +666,48 @@ impl IpcEndpoint {
         Some(PoppedPeer { idx, generation })
     }
 
+    /// L03-IPC (apex residual): generation-gated requeue of a previously
+    /// popped receive waiter. The `PoppedPeer` receipt pins the slot's
+    /// generation at pop time; the re-check under the same CAP_SPACE
+    /// hold refuses a slot that turned over, woke, or went stale — it is
+    /// never re-linked. (The syscall layer's `requeue_ipc_receiver`
+    /// additionally gates on `pending_ipc` — a delivery-payload concern
+    /// above this queue primitive.) Returns true only when the waiter is
+    /// linked again.
+    ///
+    /// Exercised by the r01a-host lane03_ipc_stale_queue suite; the
+    /// in-kernel receiver-requeue path uses `requeue_ipc_receiver` in
+    /// syscall/mod.rs, which performs the same gate inline.
+    #[allow(dead_code)]
+    pub fn push_recv_if_waiter(&mut self, peer: PoppedPeer) -> bool {
+        let live = if let Some(ref entry) = *THREADS[peer.idx].lock() {
+            entry.tcb.generation == peer.generation && Self::is_live_waiter(entry, false)
+        } else {
+            false
+        };
+        if !live {
+            return false;
+        }
+        self.push_recv(peer.idx);
+        true
+    }
+
+    /// L03-IPC: send-queue twin of `push_recv_if_waiter` — live send
+    /// waiters are `BlockedOnSend` or the fault-report arm's parked
+    /// `Faulted` sender (see `is_live_waiter`).
+    pub fn push_send_if_waiter(&mut self, peer: PoppedPeer) -> bool {
+        let live = if let Some(ref entry) = *THREADS[peer.idx].lock() {
+            entry.tcb.generation == peer.generation && Self::is_live_waiter(entry, true)
+        } else {
+            false
+        };
+        if !live {
+            return false;
+        }
+        self.push_send(peer.idx);
+        true
+    }
+
     fn remove_from_queue(
         head: &mut Option<usize>,
         tail: &mut Option<usize>,

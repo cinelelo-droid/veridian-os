@@ -1,4 +1,12 @@
-//! Lane 13 (`sec-remediation`) — VSpace lifecycle hygiene, task-2 wave.
+//! Lane 13 (`sec-remediation`) — VSpace lifecycle hygiene, task-2 + r2 waves.
+//!
+//! R2 adds the registry owner-death audit results: the `walk_pins`
+//! live-table observer claim (`pin_vspace_walk`/`unpin_vspace_walk` —
+//! the destroy-claim idea applied to the `unmap_frame_translations`
+//! live-record check and every other foreign-VSpace walk) and the
+//! `BOUND_INTERRUPTS` owner-death sweep (`sweep_dead_irq_bindings` at
+//! the reclaim drain points + `unbind_irq_if_dead` fast prune in
+//! `trigger_hardware_interrupt`).
 //!
 //! Covers the four handoff items:
 //!
@@ -81,13 +89,19 @@ fn fresh_global_space() -> (u64, Capability) {
     (root, root_cap)
 }
 
-/// Full hygiene reset: registry, translations, threads, pending exits.
+/// Full hygiene reset: registry, translations, threads, pending exits,
+/// IRQ bindings, and the masked-line log.
 fn reset_all() {
     vmm::reset_vspaces();
     scheduler::reset_pending_exits();
     for i in 0..scheduler::MAX_THREADS {
         *THREADS[i].lock() = None;
     }
+    *crate::syscall::abi::BOUND_INTERRUPTS.lock() = [const { None }; 16];
+    crate::arch::x86_64::ioapic::reset_masked_lines();
+    CapabilitySpace::test_force_draining(false);
+    CapabilitySpace::test_clear_pending_reclaim();
+    CapabilitySpace::test_set_orphan_work_pending(false);
 }
 
 fn install_thread_on_vspace(idx: usize, vspace: PhysAddr, state: ThreadState) {
@@ -620,4 +634,475 @@ fn gate_irq_cap_decode_is_typed_and_bounded() {
             .unwrap_or_else(|| panic!("{arm}: irq must be bounded"));
         assert!(typed < bound, "{arm}: cap decode precedes range check");
     }
+}
+
+// ─── R2: live-table walk pins (L13-2) ─────────────────────────────────
+
+/// R2-A primary: a held walk pin must refuse every destroy claim so the
+/// walker's page tables cannot be freed mid-read — the check-then-walk
+/// TOCTOU that let `unmap_frame_translations` walk a PML4 a concurrent
+/// `sweep_dead_owner_vspaces` had just freed. The pin is check-and-claim
+/// under ONE CREATED_VSPACES hold.
+/// Mutation criterion: drop the `walk_pins != 0` gate in
+/// `claim_vspace_destroy` — the destroy proceeds under the pin and the
+/// record-survival assert fails.
+#[test]
+fn walk_pin_blocks_destroy_until_released() {
+    let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    reset_all();
+    let (root, _cap) = fresh_global_space();
+    let vspace = PhysAddr::new(0x0500_0000);
+    let leaf_va = crate::mm::address::VirtAddr::new(0x0040_0000);
+    let leaf_phys = PhysAddr::new(0x00B0_0000);
+    assert!(vmm::register_vspace(vspace, root));
+    vmm::PageTableManager::new_for_process(vspace).map_page(leaf_va, leaf_phys);
+
+    assert!(
+        vmm::pin_vspace_walk(vspace),
+        "a live unclaimed record must pin"
+    );
+    {
+        let mut space = CAP_SPACE.lock();
+        vmm::destroy_vspace(vspace, &mut space);
+    }
+    assert!(
+        vmm::vspace_is_registered(vspace),
+        "destroy must refuse while a walk pin is held"
+    );
+    assert_eq!(
+        vmm::PageTableManager::new_for_process(vspace).translate(leaf_va),
+        Some(leaf_phys),
+        "a refused destroy must leave the walker's tables live"
+    );
+
+    vmm::unpin_vspace_walk(vspace);
+    {
+        let mut space = CAP_SPACE.lock();
+        vmm::destroy_vspace(vspace, &mut space);
+    }
+    assert!(
+        !vmm::vspace_is_registered(vspace),
+        "the released pin must let the retrying destroy converge"
+    );
+}
+
+/// A refused pin is the fail-closed verdict: missing record (dead or
+/// never tracked — the C2-N1 unprovable class), mid-teardown, or
+/// saturated. Unpin on a missing record is a documented no-op.
+#[test]
+fn walk_pin_refuses_missing_destroying_and_saturated() {
+    let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    reset_all();
+    let (root, _cap) = fresh_global_space();
+
+    // Missing record — dead/never-registered roots refuse.
+    assert!(!vmm::pin_vspace_walk(PhysAddr::new(0xDEAD_0000)));
+
+    let vspace = PhysAddr::new(0x0500_1000);
+    assert!(vmm::register_vspace(vspace, root));
+
+    // Mid-teardown: a claimed destroy owns the tables — no new walkers.
+    {
+        let mut registry = vmm::CREATED_VSPACES.lock();
+        for entry in registry.iter_mut().flatten() {
+            if entry.root == vspace {
+                entry.destroying = true;
+            }
+        }
+    }
+    assert!(
+        !vmm::pin_vspace_walk(vspace),
+        "a destroying record must refuse a new walk pin"
+    );
+    {
+        let mut registry = vmm::CREATED_VSPACES.lock();
+        for entry in registry.iter_mut().flatten() {
+            if entry.root == vspace {
+                entry.destroying = false;
+            }
+        }
+    }
+
+    // Saturation: MAX_VSPACE_WALK_PINS concurrent walkers, then refuse.
+    for _ in 0..vmm::MAX_VSPACE_WALK_PINS {
+        assert!(vmm::pin_vspace_walk(vspace));
+    }
+    assert!(
+        !vmm::pin_vspace_walk(vspace),
+        "pin saturation must fail closed"
+    );
+    for _ in 0..vmm::MAX_VSPACE_WALK_PINS {
+        vmm::unpin_vspace_walk(vspace);
+    }
+    assert!(vmm::pin_vspace_walk(vspace), "released pins must free room");
+    vmm::unpin_vspace_walk(vspace);
+
+    // Unpin on a missing record is a no-op, never a panic/underflow.
+    vmm::unpin_vspace_walk(PhysAddr::new(0xDEAD_0000));
+}
+
+/// The owner-death sweep defers to a held pin the same way the explicit
+/// destroy does ("VSpace teardown observer active" is the transient
+/// retry class — never a sweep failure).
+#[test]
+fn walk_pin_defers_orphan_sweep() {
+    let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    reset_all();
+    let (root, _root_cap) = fresh_global_space();
+    let vspace = PhysAddr::new(0x0500_2000);
+    assert!(vmm::register_vspace(vspace, root));
+
+    // The walker pins while the record is live; then the owner dies via
+    // the INNER destroy (no drain tail) so the record is orphaned under
+    // the held pin.
+    assert!(vmm::pin_vspace_walk(vspace));
+    {
+        let mut space = CAP_SPACE.lock();
+        space.destroy_cspace(root).expect("destroy owner cspace");
+    }
+
+    assert_eq!(
+        vmm::sweep_dead_owner_vspaces(),
+        0,
+        "a pinned record defers the sweep — destroy retries later"
+    );
+    assert!(vmm::vspace_is_registered(vspace));
+
+    vmm::unpin_vspace_walk(vspace);
+    assert_eq!(
+        vmm::sweep_dead_owner_vspaces(),
+        1,
+        "after the pin releases the next sweep converges"
+    );
+    assert!(!vmm::vspace_is_registered(vspace));
+}
+
+/// R2-B primary (flagged item): `unmap_frame_translations`' live-record
+/// check is now a held walk pin — a frame mapped into a VSpace that is
+/// mid-teardown (claim held by the destroyer) must be RETAINED, its
+/// mapping record left for the destroyer's own `drop_dead_vspace_records`
+/// sweep. Before the pin the bare `vspace_is_registered` verdict went
+/// stale the instant the registry lock dropped.
+/// Mutation criterion: restore the unlocked liveness read or drop the
+/// pin-refusal retain — the frame frees under a reclaiming VSpace.
+#[test]
+fn revoke_retains_frame_while_target_vspace_tearing_down() {
+    let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    reset_all();
+    let (root, _root_cap) = fresh_global_space();
+
+    // Frame carved from an untyped, mapped into a registered VSpace.
+    let frame_phys;
+    let frame_id;
+    {
+        let mut space = CAP_SPACE.lock();
+        let ut = crate::cap::untyped::UntypedMemory::new_owned(
+            PhysAddr::new(0xA0_0000),
+            20,
+            5,
+        );
+        let ut_handle = space.alloc_untyped(ut).expect("alloc untyped");
+        space
+            .test_insert_cap(
+                root,
+                1,
+                Capability::for_object(CapType::Untyped, CapRights::ALL, ut_handle),
+            )
+            .expect("untyped cap");
+        let frame_cap = space
+            .retype_into_slot(
+                root,
+                ut_handle.id,
+                CapRights::ALL,
+                2,
+                CapType::Frame,
+                12,
+                1,
+            )
+            .expect("retype frame");
+        frame_id = frame_cap.object_ref;
+        frame_phys = space.frame_object(frame_id).expect("frame").phys_base();
+    }
+
+    let vspace = PhysAddr::new(0x0500_3000);
+    let va = crate::mm::address::VirtAddr::new(0x0040_0000);
+    assert!(vmm::register_vspace(vspace, root));
+    vmm::PageTableManager::new_for_process(vspace).map_page(va, frame_phys);
+    {
+        let mut space = CAP_SPACE.lock();
+        space
+            .frame_object_mut(frame_id)
+            .expect("frame mut")
+            .add_mapping(vspace, va.as_u64(), 0x1, root);
+    }
+
+    // The owner begins teardown: claim held → every walk pin refuses.
+    {
+        let mut registry = vmm::CREATED_VSPACES.lock();
+        for entry in registry.iter_mut().flatten() {
+            if entry.root == vspace {
+                entry.destroying = true;
+            }
+        }
+    }
+
+    {
+        let mut space = CAP_SPACE.lock();
+        space.revoke_cap_in_slot(root, 2).expect("revoke frame cap");
+        assert!(
+            space.frame_object(frame_id).is_some(),
+            "a frame mapped into a mid-teardown VSpace must be retained"
+        );
+    }
+
+    // The destroyer finishes: its own sweep retires the mapping record
+    // (release the claim the test held open) and the deferred free
+    // converges through the drain.
+    {
+        let mut registry = vmm::CREATED_VSPACES.lock();
+        for entry in registry.iter_mut().flatten() {
+            if entry.root == vspace {
+                entry.destroying = false;
+            }
+        }
+    }
+    {
+        let mut space = CAP_SPACE.lock();
+        vmm::destroy_vspace(vspace, &mut space);
+        let _ = space.orphan_sweep(usize::MAX);
+        assert!(
+            space.frame_object(frame_id).is_none(),
+            "after teardown the retained frame must converge to free"
+        );
+    }
+}
+
+// ─── R2: BOUND_INTERRUPTS owner-death sweep (L13-2) ───────────────────
+
+/// Fixture: a second CSpace owning a notification; returns
+/// (owner_root_id, owner_root_cap, notification_cap). Killing the owner
+/// via the INNER `CapabilitySpace::destroy_cspace` (no drain tail) leaves
+/// the binding orphaned until the next sweep — the mechanical leak this
+/// wave closes.
+fn bound_dead_notification() -> (u64, Capability, Capability) {
+    let (owner_root, owner_cap) = {
+        let mut space = CAP_SPACE.lock();
+        let owner = space.test_create_cnode(6).expect("owner cnode");
+        space
+            .test_insert_cap(
+                owner,
+                0,
+                Capability::new(CapType::CNode, CapRights::ALL, owner),
+            )
+            .expect("owner self cap");
+        let owner_cap = space.test_slot_cap(owner, 0).expect("owner cap");
+        (owner, owner_cap)
+    };
+    let notif_cap = {
+        let mut space = CAP_SPACE.lock();
+        space
+            .test_create_notification(owner_root, 1)
+            .expect("notification");
+        space.test_slot_cap(owner_root, 1).expect("notification cap")
+    };
+    (owner_root, owner_cap, notif_cap)
+}
+
+/// Dead-notification bindings are swept and their IOAPIC line masked —
+/// before this wave the slot leaked forever AND an unmasked abandoned
+/// line stormed doomed revalidations on every trigger.
+/// Mutation criterion: drop `sweep_dead_irq_bindings` — the slot survives
+/// and MASKED_LINES stays empty.
+#[test]
+fn irq_binding_sweep_drops_dead_binding_and_masks_line() {
+    let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    reset_all();
+    let (_root, _cap) = fresh_global_space();
+    let (owner_root, _owner_cap, notif_cap) = bound_dead_notification();
+
+    {
+        let mut table = crate::syscall::abi::BOUND_INTERRUPTS.lock();
+        table[0] = Some(crate::syscall::abi::BoundInterrupt {
+            irq: 7,
+            notification: notif_cap.clone(),
+            badge: 0xAB,
+        });
+    }
+
+    // Owner dies WITHOUT a drain tail — inner destroy only.
+    {
+        let mut space = CAP_SPACE.lock();
+        space.destroy_cspace(owner_root).expect("destroy owner");
+    }
+    assert!(
+        !crate::cap::space::cap_still_live(&notif_cap),
+        "the notification cap must be dead after owner destroy"
+    );
+
+    let freed = crate::syscall::abi::sweep_dead_irq_bindings();
+    assert_eq!(freed, 1, "exactly the dead binding is reclaimed");
+    assert!(
+        crate::syscall::abi::BOUND_INTERRUPTS
+            .lock()
+            .iter()
+            .all(|slot| slot.is_none()),
+        "the dead binding's slot must be freed"
+    );
+    assert_eq!(
+        crate::arch::x86_64::ioapic::MASKED_LINES.lock().as_slice(),
+        &[7u8],
+        "the IOAPIC line must be masked as the slot drops"
+    );
+
+    // Idempotent: a second sweep finds nothing.
+    assert_eq!(crate::syscall::abi::sweep_dead_irq_bindings(), 0);
+}
+
+/// A live notification's binding survives the sweep untouched.
+#[test]
+fn irq_binding_sweep_keeps_live_binding() {
+    let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    reset_all();
+    let (_root, _cap) = fresh_global_space();
+    let (_owner_root, _owner_cap, notif_cap) = bound_dead_notification();
+
+    crate::syscall::abi::BOUND_INTERRUPTS.lock()[2] =
+        Some(crate::syscall::abi::BoundInterrupt {
+            irq: 11,
+            notification: notif_cap,
+            badge: 0xCD,
+        });
+    assert_eq!(crate::syscall::abi::sweep_dead_irq_bindings(), 0);
+    assert!(
+        crate::syscall::abi::BOUND_INTERRUPTS.lock()[2].is_some(),
+        "a live binding must survive the sweep"
+    );
+    assert!(
+        crate::arch::x86_64::ioapic::MASKED_LINES.lock().is_empty(),
+        "a live binding's line must NOT be masked"
+    );
+}
+
+/// `unbind_irq_if_dead` is identity-exact: it prunes only the slot whose
+/// irq AND generation-exact notification handle match — a recycled
+/// binding on the same IRQ is never collateral.
+#[test]
+fn unbind_irq_if_dead_is_identity_exact() {
+    let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    reset_all();
+    let (_root, _cap) = fresh_global_space();
+    let (owner_root, _owner_cap, dead_notif_cap) = bound_dead_notification();
+    let live_notif_cap = {
+        let mut space = CAP_SPACE.lock();
+        let live_owner = space.test_create_cnode(6).expect("live owner cnode");
+        space
+            .test_insert_cap(
+                live_owner,
+                0,
+                Capability::new(CapType::CNode, CapRights::ALL, live_owner),
+            )
+            .expect("live owner self cap");
+        space
+            .test_create_notification(live_owner, 1)
+            .expect("live notification");
+        space.test_slot_cap(live_owner, 1).expect("live notification cap")
+    };
+
+    {
+        let mut table = crate::syscall::abi::BOUND_INTERRUPTS.lock();
+        table[0] = Some(crate::syscall::abi::BoundInterrupt {
+            irq: 9,
+            notification: dead_notif_cap.clone(),
+            badge: 1,
+        });
+        table[1] = Some(crate::syscall::abi::BoundInterrupt {
+            irq: 9,
+            notification: live_notif_cap.clone(),
+            badge: 2,
+        });
+    }
+    {
+        let mut space = CAP_SPACE.lock();
+        space.destroy_cspace(owner_root).expect("destroy dead owner");
+    }
+
+    assert!(
+        crate::syscall::abi::unbind_irq_if_dead(9, &dead_notif_cap),
+        "the dead binding must prune"
+    );
+    {
+        let table = crate::syscall::abi::BOUND_INTERRUPTS.lock();
+        assert!(table[0].is_none(), "the dead slot is freed");
+        let Some(live) = &table[1] else {
+            panic!("the live binding at the same IRQ must survive");
+        };
+        assert_eq!(live.badge, 2);
+    }
+
+    // A live notification refuses prune even when the caller asks.
+    assert!(
+        !crate::syscall::abi::unbind_irq_if_dead(9, &live_notif_cap),
+        "a live notification's binding is never pruned"
+    );
+}
+
+/// Drain-point integration: `destroy_cspace_handle`'s tail now sweeps
+/// dead IRQ bindings — the owner-death reclaim reaches the IRQ table
+/// through the same drain the VSpace sweep already rode.
+/// Mutation criterion: drop the sweep call from the destroy tails — the
+/// binding survives the owner's destroy.
+#[test]
+fn destroy_cspace_tail_sweeps_dead_irq_bindings() {
+    let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    reset_all();
+    let (_root, _cap) = fresh_global_space();
+    let (_owner_root, owner_cap, notif_cap) = bound_dead_notification();
+
+    crate::syscall::abi::BOUND_INTERRUPTS.lock()[3] =
+        Some(crate::syscall::abi::BoundInterrupt {
+            irq: 13,
+            notification: notif_cap,
+            badge: 0xEE,
+        });
+
+    crate::cap::space::destroy_cspace_handle(owner_cap.object_handle())
+        .expect("destroy owner cspace via drain wrapper");
+
+    assert!(
+        crate::syscall::abi::BOUND_INTERRUPTS
+            .lock()
+            .iter()
+            .all(|slot| slot.is_none()),
+        "the destroy tail's sweep must free the orphaned binding"
+    );
+    assert_eq!(
+        crate::arch::x86_64::ioapic::MASKED_LINES.lock().as_slice(),
+        &[13u8],
+        "the drain sweep masks the line as it prunes"
+    );
+}
+
+/// Source gate: `unmap_frame_translations` resolves the liveness check
+/// through `pin_vspace_walk` — never a bare unlocked `vspace_is_registered`
+/// read — and releases the pin on every exit from the walk.
+#[test]
+fn gate_unmap_frame_translations_holds_walk_pin() {
+    let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let src = kernel_src("cap/space.rs");
+    let body = fn_body(&src, "fn unmap_frame_translations");
+    assert!(
+        body.contains("pin_vspace_walk"),
+        "the live-record check must be a held walk pin"
+    );
+    assert!(
+        body.contains("unpin_vspace_walk"),
+        "every walk exit must release the pin"
+    );
+    let pin = body.find("pin_vspace_walk").unwrap();
+    let unpin = body.find("unpin_vspace_walk").unwrap();
+    assert!(pin < unpin, "the claim precedes the release");
+    assert!(
+        !body.contains("vspace_is_registered"),
+        "a bare liveness read inside the walk re-opens the check-then-walk TOCTOU"
+    );
 }
