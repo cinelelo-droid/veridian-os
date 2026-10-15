@@ -143,8 +143,12 @@ mod tests {
 
         // The known-bits rejection exists and precedes both the flag
         // decode and the page loop.
+        // NOTE: the arm's mask is stricter than the FRAME_MAP namespace
+        // — MAP_ANON_KNOWN_BITS = WRITE|EXEC only; WC is an MMIO
+        // attribute anonymous RAM can never honor, so accepting it
+        // would silently drop the caller's request.
         let reject = arm
-            .find("map_flags & !FRAME_MAP_KNOWN_BITS")
+            .find("map_flags & !MAP_ANON_KNOWN_BITS")
             .expect("MAP_ANON must reject unknown map_flags bits");
         let decode = arm
             .find("map_flags & FRAME_MAP_WRITE")
@@ -175,6 +179,16 @@ mod tests {
         assert!(
             body.contains("map_flags & !FRAME_MAP_KNOWN_BITS"),
             "SYS_FRAME_MAP must keep its own known-bits rejection"
+        );
+        // Shared definitions of the known sets: the frame-map namespace
+        // keeps WC (honorable on MMIO paths); the anon mask must stay
+        // exactly WRITE|EXEC.
+        let abi2 = read_src("kernel/src/syscall/abi.rs");
+        assert!(
+            abi2.contains(
+                "MAP_ANON_KNOWN_BITS: u64 = FRAME_MAP_WRITE | FRAME_MAP_EXEC"
+            ),
+            "MAP_ANON_KNOWN_BITS must remain exactly WRITE|EXEC (no WC)"
         );
         // One shared definition of the known set.
         let abi = read_src("kernel/src/syscall/abi.rs");
