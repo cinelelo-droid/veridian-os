@@ -596,6 +596,10 @@ pub fn spawn_agent(
         scratch_frame_slot,
         cnode_slot,
         libveridian::types::CHILD_CSPACE_SCRATCH_FRAME_SLOT,
+        // Strict SYS_CNODE_MINT arg decode rejects rights bits outside
+        // CapRights::ALL=0x1F; the former 0xFFFF_FFFF ("every right")
+        // became malformed input and made every agent spawn fail with
+        // 'failed to inject scratch frame' (lanes 06+09 independent fix).
         libveridian::types::CapRights::ALL.0,
         0,
     ) == u64::MAX

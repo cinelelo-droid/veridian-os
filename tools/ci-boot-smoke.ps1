@@ -197,6 +197,33 @@ $MarkerProfiles = [ordered]@{
         "[init] Found and spawning 'registry.elf'",
         "[init] Found and spawning 'llm_agent.elf'"
     )
+    # lane06: honest 'default' variant for integration tips where the agent
+    # spawn-gate deterministically skips every agent. Regression mechanism
+    # (verified 2026-10-15 on integration/native-alpha a5ab656): init's
+    # loader mints each agent's scratch frame with rights=0xFFFFFFFF, and
+    # lane15's strict SYS_CNODE_MINT arg decode (commit 8c4b0c9, landed via
+    # merge af3594e 'Merge branch lane/15-sec-syscall-ipc') rejects bits
+    # outside CapRights::ALL=0x1F -> 'failed to inject scratch frame'.
+    # The skip lines are asserted VERBATIM so the gate documents the
+    # regression rather than silently accepting any agent outcome; the
+    # scripted-shell steps then still prove the interactive shell end to end.
+    'lane06-agentskip' = @(
+        '[BOOT] VeridianOS Bootloader',
+        '[KERN] VeridianOS boot',
+        '[KERN] BootInfo validated',
+        '[KERN] Memory management initialized',
+        'VeridianOS Phase V: Userland Transition',
+        '[KERN] Found initramfs',
+        '[LOADER] Process spawned and scheduled',
+        '[SCHED] Scheduler started',
+        '[init] Initramfs loaded successfully at ring 3!',
+        "[init] Found and spawning 'registry.elf'",
+        '[INIT] agent registry skipped: failed to inject scratch frame',
+        "[init] Found and spawning 'llm_agent.elf'",
+        '[INIT] agent llm_agent skipped: registry not spawned',
+        '[INIT] agent vision_agent skipped: registry not spawned',
+        '[init] Interactive shell is live'
+    )
     'storage'         = @(
         '[BOOT] VeridianOS Bootloader',
         '[KERN] VeridianOS boot',
@@ -920,13 +947,16 @@ try {
                     if (-not $ScriptedShell) { break }
                     if ($serialStream) {
                         if ($shellPending) {
-                            # LANE-09: strip ALL carriage returns, not just
-                            # CRLF pairs — the socket-chardev capture path can
-                            # double the guest's \r\n into \r\r\n on the wire
-                            # (observed on this tree: even unchanged-bootloader
-                            # lines arrive \r\r\n-terminated), and a plain
-                            # CRLF->LF fold leaves a stray \r that breaks
-                            # multi-line Expected matching ("echo hi`nhi`n").
+                            # Lane-06 fix: on Windows QEMU the socket chardev
+                            # 'logfile=' path writes in text mode, so every
+                            # guest '\n' (already '\r\n' on the wire via the
+                            # kernel's serial expansion) lands as '\r\r\n' in
+                            # the log. Stripping every '\r' (not just the
+                            # '\r\n' pair) collapses '\r\r\n' -> '\n' so the
+                            # multi-line 'echo hi' literal can match; observed
+                            # 2026-10-15: all 5782 log lines ended CRCRLF while
+                            # a same-tree WSL2 capture showed plain CRLF.
+
                             $reply = $text.Substring($shellOffset).Replace("`r", "")
                             $expected = $shellSteps[$shellStep].Expected
                             $responseAt = $reply.IndexOf($expected, [System.StringComparison]::Ordinal)
