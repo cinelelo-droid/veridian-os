@@ -1953,8 +1953,9 @@ fn gate_tcb_create_scopes_to_caller_spaces() {
     assert!(arm.contains("reserved argument must be zero"));
     assert!(arm.contains("current_cspace_root()"));
     assert!(arm.contains("current_vspace_root()"));
-    // L13-5: the bound-thread probe is generation-exact — a stale binding
-    // to a dead/recycled slot tombstones and reads as unbound.
+    // L13-5 renamed the check: a stale (dead/recycled) binding tombstones
+    // and counts as unbound — the generation-stamped live variant is the
+    // strictly stronger gate.
     assert!(arm.contains("bound_thread_live_idx().is_some()"));
     // Rollback: a bind failure must delete the created thread.
     assert!(arm.contains("scheduler::delete_thread(thread_idx)"));

@@ -106,6 +106,87 @@ pub const fn expired_timer_is_live_wake(
         && armed_deadline == event_deadline
 }
 
+/// L03-IPC: the dequeue→wake liveness gate — the unblock-side twin of the
+/// pop/push `is_live_waiter` discipline.
+///
+/// A wait-queue pop proved the peer was a live waiter AT unlink time, but
+/// the wake that follows runs without the queue lock held: between pop
+/// and unblock the slot may have timed out, been purged, died, or been
+/// recycled (freed and re-bound to a new thread that can itself be parked
+/// in a fresh IPC wait).  An ungated wake then flips a NEW occupant's
+/// `BlockedOn*` state to `Ready` while its intrusive links still chain a
+/// wait-queue it expects to complete — the stale-wake/stale-link class
+/// closed on the enqueue side.
+///
+/// `expected_generation` is the generation the pop receipt (`PoppedPeer`)
+/// pinned.  `Some` refuses any other occupant of the slot; `None` is the
+/// authority-wake form for callers holding no receipt (e.g. a supervisor
+/// restart), which the gate reduces to the `dying`+state checks alone.
+/// The full `Option` is taken rather than a bare `u64` so a missing
+/// receipt is an explicit choice at the call site, never a silent gap.
+///
+/// `blocked_on_ipc` reports the state component separately so the caller
+/// can reuse the production `BlockedOnSend | BlockedOnReceive |
+/// BlockedOnNotification` wakeable set.  The WAIT-instance residue (a
+/// same-generation thread that consumed this delivery and re-blocked) is
+/// not expressible here — `unblock_thread_at` composes this predicate
+/// with the caller's `confirm` pin under one TCB+queue lock hold.
+#[inline]
+pub const fn wake_target_is_live(
+    blocked_on_ipc: bool,
+    dying: bool,
+    slot_generation: u64,
+    expected_generation: Option<u64>,
+) -> bool {
+    blocked_on_ipc
+        && !dying
+        && match expected_generation {
+            Some(g) => g == slot_generation,
+            None => true,
+        }
+}
+
+/// L03-IPC (stale-frame drop): the wait-identity check for an endpoint
+/// receive-queue waiter.
+///
+/// A thread only ever enters an endpoint's recv queue inside a receive
+/// syscall — `SYS_RECV` or `SYS_REPLY_RECV` — so a genuinely-queued
+/// waiter's saved `SyscallFrame` decodes one of those numbers for as long
+/// as the wait is live.  Any other `rax` (a `SYS_CALL` reply-wait, a fresh
+/// syscall after a stale wake, arbitrary residue) or the absence of a
+/// saved frame proves the wait ended on a different edge and the intrusive
+/// link is leftover: the pop must DROP the entry, never re-link it.
+///
+/// Generation alone cannot make this distinction — the per-slot
+/// generation only turns over on slot REUSE, so a same-generation thread
+/// that timed out, consumed the flag, and re-blocked in a different
+/// `BlockedOnReceive` wait passes every slot gate while still being the
+/// wrong waiter for this queue.  The requeue sites (`requeue_ipc_receiver`)
+/// that trusted the slot gate therefore re-linked residual entries; once
+/// such an entry fronted the queue every later `SYS_CALL` re-popped it,
+/// refused the delivery, requeued it, and failed — the head-of-line poison
+/// lane-07 observed on the registry endpoint.
+///
+/// Dropping is safe for the popped thread: its real wait carries its own
+/// completion edges (reply link, armed deadline, notification word) — the
+/// endpoint queue link was never its lifeline.
+///
+/// `saved_rax` is `None` when the TCB holds no saved frame (only reachable
+/// through residual linkage — an in-syscall block always installs one).
+/// `sys_recv`/`sys_reply_recv` pass the ABI numbers in so this module
+/// stays dependency-free for the host harness.
+#[inline]
+pub const fn recv_wait_frame_live(
+    saved_rax: Option<u64>,
+    sys_recv: u64,
+    sys_reply_recv: u64,
+) -> bool {
+    match saved_rax {
+        Some(rax) => rax == sys_recv || rax == sys_reply_recv,
+        None => false,
+    }
+}
+
 /// Errors returned by the hardware-independent run-queue placement model.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PlacementError {

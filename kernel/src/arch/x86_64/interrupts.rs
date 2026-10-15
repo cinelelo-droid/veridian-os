@@ -630,7 +630,18 @@ fn handle_user_fault(frame: &InterruptFrame, fault_addr: u64) -> bool {
             crate::sched::scheduler::with_tcb_mut(current_idx, |tcb| {
                 tcb.state = crate::sched::tcb::ThreadState::Faulted;
             });
-            crate::sched::scheduler::unblock_thread(receiver_idx);
+            // L03-IPC (dequeue→wake sweep): the wake rides on the pop
+            // receipt's generation and the just-installed pending delivery —
+            // a slot recycled or re-blocked between `stored` and here is
+            // never spuriously resumed.
+            crate::sched::scheduler::unblock_thread_at(
+                receiver_idx,
+                Some(receiver.generation),
+                |e| {
+                    e.tcb.state == crate::sched::tcb::ThreadState::BlockedOnReceive
+                        && e.tcb.pending_ipc.is_some()
+                },
+            );
             crate::sched::scheduler::block_current(crate::sched::tcb::ThreadState::Faulted);
             true
         }
