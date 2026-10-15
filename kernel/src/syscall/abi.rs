@@ -224,6 +224,13 @@ pub(crate) const FRAME_MAP_WRITE: u64 = 1 << 0;
 pub(crate) const FRAME_MAP_EXEC: u64 = 1 << 1;
 pub(crate) const FRAME_MAP_WC: u64 = 1 << 2;
 pub(crate) const FRAME_MAP_KNOWN_BITS: u64 = FRAME_MAP_WRITE | FRAME_MAP_EXEC | FRAME_MAP_WC;
+/// Lane-12: the flag vocabulary SYS_VSPACE_MAP_ANON can honor. WRITE and
+/// EXEC are applied (W^X enforced by the arm); FRAME_MAP_WC is excluded --
+/// it is an MMIO cache attribute programmed via PAT on the frame-map
+/// path only, so accepting it here would silently drop the request.
+/// Referenced only under cfg(feature = "vspace-map-anon").
+#[allow(dead_code)]
+pub(crate) const MAP_ANON_KNOWN_BITS: u64 = FRAME_MAP_WRITE | FRAME_MAP_EXEC;
 pub(crate) const FAULT_REPLY_RESTART_AT: u64 = 2;
 pub(crate) const FAULT_REPLY_PATCH_CONTEXT: u64 = 3;
 pub(crate) const FAULT_PATCH_RIP: u64 = 1 << 0;
