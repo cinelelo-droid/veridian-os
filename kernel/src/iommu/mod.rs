@@ -887,6 +887,73 @@ pub fn attach_and_program_device(
     }
 }
 
+/// Detach re-point (F-16): route `bdf` back to a BLOCKED context on every
+/// unit that claims its segment — Intel clears the context-table entry and
+/// globally invalidates context-cache + IOTLB; AMD-Vi writes the blocked
+/// DTE and submits INVALIDATE_DEVTAB_ENTRY + INVALIDATE_IOMMU_PAGES +
+/// COMPLETION_WAIT through the command ring. Both directions are proven
+/// before Ok: RAM-table write ordered by a SeqCst fence, then the backend
+/// flush, then (on TE-enabled units) a hardware-observed completion.
+///
+/// Fail-closed edges:
+///   - no covering unit  => UnsupportedIommu (the caller must NOT retire
+///     its attachment record — nothing proved the re-point);
+///   - device id outside the prepared AMD table or a missing table block
+///     => ProgramGuardFailed;
+///   - a completion poll that times out => HardwareTimeout;
+///   - a unit that never enabled translation => RAM re-point only, no
+///     flush needed (IommuEn=0 ⇒ no DTE/context/IOTLB state could have
+///     been cached — skipping is exact, not a shortcut).
+///
+/// Bookkeeping: any `assignments` record for `bdf` is re-marked
+/// `state=Blocked, hardware_programmed=true` and bound to the blocked
+/// domain when one exists.
+#[cfg(feature = "iommu-program")]
+#[allow(dead_code)] // sole caller is cap::space's detach path, cfg(test)-gated until A-18-c
+pub fn detach_repoint_device(bdf: crate::pci::device::Bdf) -> Result<(), IommuError> {
+    let mut manager = SMOKE_MANAGER.lock();
+    let mut repointed = false;
+    for index in 0..manager.units.len() {
+        let (backend, in_scope) = {
+            let unit = &manager.units[index];
+            (
+                unit.backend,
+                unit.segment == bdf.segment || unit.include_all,
+            )
+        };
+        if !in_scope {
+            continue;
+        }
+        match backend {
+            IommuBackendKind::IntelVtd => {
+                intel_vtd::deprogram_device_context(&mut manager, index, bdf)?;
+            }
+            IommuBackendKind::AmdVi => {
+                amd_vi::detach_device_dte(&mut manager, index, bdf)?;
+            }
+        }
+        repointed = true;
+    }
+    if !repointed {
+        return Err(IommuError::UnsupportedIommu);
+    }
+    let blocked_domain = manager.blocked_domain;
+    for assignment in manager.assignments.iter_mut() {
+        if assignment.bdf == bdf {
+            if let Some(blocked) = blocked_domain {
+                assignment.domain = blocked;
+            }
+            assignment.state = DmaDomainState::Blocked;
+            assignment.hardware_programmed = true;
+            crate::serial_println!(
+                "[IOMMU] device bdf={} detached state=Blocked programmed=true",
+                bdf
+            );
+        }
+    }
+    Ok(())
+}
+
 /// Phase-3-style readback over every mapped page of `domain`: leaf PTE must be
 /// present, address-match the recorded HPA, and differ from the IOVA
 /// (IOVA != HPA is itself an enforced property of this contract).

@@ -6334,11 +6334,16 @@ pub mod iommu {
     pub use crate::iommu_domain::DmaDomainId;
 
     /// Minimal mirror of `kernel::iommu::IommuError` — the kernel enum
-    /// lives in the unmounted `iommu/mod.rs`; only the variant the
-    /// facade can produce is modelled.
+    /// lives in the unmounted `iommu/mod.rs`; only the variants the
+    /// facade can produce are modelled.
     #[derive(Debug)]
     pub enum IommuError {
         DomainNotFound,
+        /// No discovered unit / backend can serve the request on host —
+        /// mirrors the kernel's refusal arm when `covers(bdf)` matches
+        /// nothing (the harness never runs `IommuManager::discover`, so
+        /// `SMOKE_MANAGER.units` is empty and detach MUST refuse).
+        UnsupportedIommu,
     }
 
     /// Mirrors the snapshot-empty arm of the kernel's
@@ -6346,6 +6351,17 @@ pub mod iommu {
     /// surface, so there is no domain whose mappings can be walked.
     pub fn revoke_domain_mappings(_domain: DmaDomainId) -> Result<usize, IommuError> {
         Err(IommuError::DomainNotFound)
+    }
+
+    /// Mirrors the no-covering-unit arm of the kernel's
+    /// `detach_repoint_device`: with no discovered IOMMU units the
+    /// re-point cannot even start, so the refusal is fail-closed and
+    /// `dma_detach_repoint_proven` maps it to `UnsupportedBackend` — the
+    /// same observable result the `not(iommu-program)` arm produces.
+    pub fn detach_repoint_device(
+        _bdf: crate::pci::device::Bdf,
+    ) -> Result<(), IommuError> {
+        Err(IommuError::UnsupportedIommu)
     }
 }
 

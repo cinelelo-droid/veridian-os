@@ -281,6 +281,28 @@ pub fn record_window(handle: u64, window: DmaWindow) -> Result<(), HandoffError>
     Ok(())
 }
 
+/// G-19-2b (unmap coverage gate): while a window record is live, the only
+/// lawful unmap is one that covers the ENTIRE window. A partial-overlap
+/// unmap clears only the requested subrange of the second-level tables,
+/// yet the single-slot record can only describe the window as a whole —
+/// retiring it on a subrange unmap would leave uncleared translations
+/// that no record describes (the round-trip/verify paths and the single
+/// -window bound would then both lie). Refusing keeps the invariant
+/// `record retired <=> every translation the record described is gone`.
+///
+/// When no window is recorded the gate passes: the unmap is an idempotent
+/// no-op on the record side (and on the hardware arm still clears any
+/// stray PTEs in the named range before flushing).
+pub fn unmap_covers_window(window: Option<DmaWindow>, iova: u64, len: u64) -> bool {
+    let Some(w) = window else {
+        return true;
+    };
+    match (iova.checked_add(len), w.iova.checked_add(w.len)) {
+        (Some(uend), Some(wend)) => iova <= w.iova && uend >= wend,
+        _ => false,
+    }
+}
+
 /// G-19-2 (emulated-record arm): retire the recorded window when the
 /// driver unmaps it. The emulated/software IOMMU has no separate TLB —
 /// the recorded window IS the authoritative translation record — so
@@ -289,8 +311,9 @@ pub fn record_window(handle: u64, window: DmaWindow) -> Result<(), HandoffError>
 ///
 /// Intersect-based: the record describes a single contiguous window, so
 /// any unmap overlapping it invalidates the record as a whole rather
-/// than leaving a half-true entry behind. Returns `true` when a record
-/// was retired.
+/// than leaving a half-true entry behind. Callers must have already
+/// passed the [`unmap_covers_window`] gate, so an intersect here can only
+/// be a full-cover unmap. Returns `true` when a record was retired.
 pub fn retire_window(handle: u64, iova: u64, len: u64) -> bool {
     let mut table = VIRTIO_DEVICES.lock();
     let idx = handle as usize;

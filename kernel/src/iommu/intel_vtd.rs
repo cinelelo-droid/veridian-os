@@ -507,6 +507,86 @@ pub fn program_device_context(
     Ok(())
 }
 
+/// Re-point ONE device back to a blocked context (F-16 detach half of the
+/// R0.6 attach/detach pair), on the already-located `unit_index`:
+///   1. RAM: clear the device's Context Table Entry (low=qword SLPTPTR|P,
+///      high=DID|AW — both zeroed ⇒ P=0). A non-present context makes the
+///      VT-d engine fault the device's DMA rather than translate it
+///      through the detached domain's second-level tables.
+///   2. If the unit never enabled translation (GSTS.TES=0), no
+///      context/IOTLB entries could ever have been cached — the RAM write
+///      is the complete re-point and the invalidation registers were never
+///      armed. Return Ok here.
+///   3. TE-enabled: context-cache global invalidate + IOTLB global
+///      invalidate with bounded polls (the same evidence chain
+///      `program_device_context` produces for attach).
+///
+/// Aliasing note: the Phase-3 model programs ONE context page per unit and
+/// points every bus's root entry at it, so the (dev,fn) slot is shared
+/// across buses. Clearing it therefore blocks that dev/fn on every bus of
+/// the segment — an over-block (fail-closed direction); per-bus context
+/// tables are a documented gap for a later phase. q35's relevant devices
+/// all sit on bus 0, where the slot is exact.
+#[cfg(feature = "iommu-program")]
+#[allow(dead_code)] // reached via iommu::detach_repoint_device, whose caller is cfg(test)-gated until A-18-c
+pub fn deprogram_device_context(
+    manager: &mut IommuManager,
+    unit_index: usize,
+    bdf: Bdf,
+) -> Result<(), IommuError> {
+    let (context, register_base, translation_enabled) = {
+        let unit = manager
+            .units
+            .get(unit_index)
+            .ok_or(IommuError::ProgramGuardFailed)?;
+        (
+            unit.tables
+                .intel_context
+                .ok_or(IommuError::ProgramGuardFailed)?,
+            unit.register_base,
+            unit.translation_enabled,
+        )
+    };
+    if !context.is_aligned() {
+        return Err(IommuError::ProgramGuardFailed);
+    }
+
+    unsafe {
+        // Context Table Entry (16 B) at index (dev<<3|fn): clear both
+        // qwords so P=0 — the device is blocked. Ordering: upper qword
+        // first so a concurrent walk can never observe a half-cleared
+        // entry whose low qword still claims Present.
+        let ce_base = (context.as_u64() + DIRECT_MAP_OFFSET) as *mut u64;
+        let ce_offset = (((bdf.device as usize) << 3) | bdf.function as usize) * 2;
+        crate::serial_println!(
+            "[IOMMU][VT-d] detach re-point bdf={} ce@{:#x} state=Blocked",
+            bdf,
+            context.as_u64() + ((ce_offset * 8) as u64)
+        );
+        core::ptr::write_volatile(ce_base.add(ce_offset + 1), 0);
+        core::ptr::write_volatile(ce_base.add(ce_offset), 0);
+    }
+    core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
+
+    if !translation_enabled {
+        crate::serial_println!(
+            "[IOMMU][VT-d] detach flush skipped unit={} (translation disabled — no cached context/IOTLB state)",
+            unit_index
+        );
+        return Ok(());
+    }
+
+    let regs = VtdRegs::map(register_base)?;
+    context_global_invalidate(&regs)?;
+    let ecap = regs.read64(VT_D_ECAP_REG);
+    iotlb_global_invalidate(&regs, ecap)?;
+    crate::serial_println!(
+        "[IOMMU][VT-d] detach flush complete unit={}",
+        unit_index
+    );
+    Ok(())
+}
+
 /// Read-only snapshot of the VT-d fault status registers (FSTS + FRCD) for
 /// the fault-path proof. No MMIO writes.
 #[cfg(feature = "iommu-program")]
