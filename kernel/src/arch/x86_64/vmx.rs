@@ -232,9 +232,11 @@ const UART_LSR_OFFSET: u16 = 5;
 const UART_MSR: u16 = 6;
 const UART_SCR: u16 = 7;
 const UART_LCR_DLAB: u8 = 1 << 7;
-const UART_IIR_NO_INTERRUPT: u8 = 1;
-const UART_LSR_THRE: u8 = 1 << 5;
-const UART_LSR_TEMT: u8 = 1 << 6;
+// Interrupt/line-status bit values share the single source of truth in
+// `arch::x86_64::uart16550` with the SVM backend.
+const UART_IIR_NO_INTERRUPT: u8 = super::uart16550::IIR_NO_INTERRUPT;
+const UART_LSR_THRE: u8 = super::uart16550::LSR_THRE;
+const UART_LSR_TEMT: u8 = super::uart16550::LSR_TEMT;
 const UART_LINE_BUFFER_SIZE: usize = 160;
 const IO_PORT_POST_DELAY: u16 = 0x0080;
 const PIC1_CMD: u16 = 0x0020;
@@ -269,12 +271,24 @@ const LINUX_VERSION_MARKER: &[u8] = b"Linux version";
 const LINUX_USERSPACE_MARKER: &[u8] = b"VeridianOS Linux guest init reached";
 const LINUX_PANIC_MARKER: &[u8] = b"Kernel panic";
 const LINUX_OOPS_MARKER: &[u8] = b"Oops";
+/// Lane04 deep-init payload terminal marker (kernel/payloads/
+/// linux-lane04deep): emitted after the payload's mount/procfs/dev/exec
+/// sequence completes. A payload that never prints it simply falls back
+/// to the post-userspace grace bound.
+const LINUX_PAYLOAD_DONE_MARKER: &[u8] = b"lane04 deep-init sequence complete";
 // Bounded post-/init grace: after the kernel-side "Run /init" printk, payload
 // PID 1 still needs a bounded window of VM-exits to emit its userspace banner
-// (docs/phase-11_5-linux-guest-payload.md). The shorter post-userspace grace
-// drains the trailing banner bytes before the VM stops.
+// (docs/phase-11_5-linux-guest-payload.md). The post-userspace window is no
+// longer a trailing drain: the deep-init payload emits the contract marker
+// *first* and then mounts filesystems, reads /proc and fork+execs a helper —
+// tens of thousands of exits of real work — while a payload that prints the
+// completion marker ends the run after the short drain bound instead.
 const LINUX_POST_INIT_GRACE_EXITS: u64 = 16_000;
-const LINUX_POST_USERSPACE_GRACE_EXITS: u64 = 512;
+const LINUX_POST_USERSPACE_GRACE_EXITS: u64 = 40_000;
+/// Post-completion drain: enough exits for the payload's trailing
+/// poweroff attempt (printk bytes + the ACPI/reset port poke) to land
+/// or fail before the VM stops.
+const LINUX_PAYLOAD_DRAIN_EXITS: u64 = 2_048;
 
 const MAX_EPT_TABLE_PAGES: usize = 160;
 // Phase-11.5 contract caps the guest window at 128 MiB
@@ -366,6 +380,8 @@ static LINUX_INIT_REACHED: AtomicBool = AtomicBool::new(false);
 static LINUX_USERSPACE_SEEN: AtomicBool = AtomicBool::new(false);
 static LINUX_INIT_EXIT_COUNT: AtomicU64 = AtomicU64::new(0);
 static LINUX_USERSPACE_EXIT_COUNT: AtomicU64 = AtomicU64::new(0);
+static LINUX_PAYLOAD_DONE_SEEN: AtomicBool = AtomicBool::new(false);
+static LINUX_PAYLOAD_DONE_EXIT_COUNT: AtomicU64 = AtomicU64::new(0);
 static LINUX_GUEST_PANIC_SEEN: AtomicBool = AtomicBool::new(false);
 static LINUX_FIRST_UNSUPPORTED_PORT: AtomicU64 = AtomicU64::new(LINUX_FIRST_UNSUPPORTED_NONE);
 static LINUX_FIRST_UNSUPPORTED_MSR: AtomicU64 = AtomicU64::new(LINUX_FIRST_UNSUPPORTED_NONE);
@@ -577,6 +593,9 @@ pub struct LinuxGuestSmokeReport {
     pub linux_version_seen: bool,
     pub init_reached: bool,
     pub userspace_seen: bool,
+    /// Lane04 deep-init payload terminal marker seen on the emulated
+    /// UART (post-UserspaceReached milestone).
+    pub payload_done_seen: bool,
     pub guest_panic_seen: bool,
     pub hlt_seen: bool,
     pub exit_count: u64,
@@ -602,6 +621,7 @@ struct UartWriteEvent {
     linux_version_seen: bool,
     init_reached: bool,
     userspace_seen: bool,
+    payload_done_seen: bool,
     panic_seen: bool,
 }
 
@@ -612,6 +632,7 @@ impl UartWriteEvent {
         self.linux_version_seen |= other.linux_version_seen;
         self.init_reached |= other.init_reached;
         self.userspace_seen |= other.userspace_seen;
+        self.payload_done_seen |= other.payload_done_seen;
         self.panic_seen |= other.panic_seen;
     }
 }
@@ -633,6 +654,12 @@ struct VirtualUart16550 {
     line_buffer: [u8; UART_LINE_BUFFER_SIZE],
     line_len: usize,
     saw_output: bool,
+    /// Level-latch for the COM1 (IRQ4) injection edge, symmetric to the
+    /// SVM model: asserted after a VM-entry injection while any UART
+    /// interrupt source is pending, cleared when all sources drain — a
+    /// level-triggered line reasserts only after the guest services the
+    /// cause.
+    irq_asserted: bool,
 }
 
 impl VirtualUart16550 {
@@ -653,11 +680,39 @@ impl VirtualUart16550 {
             line_buffer: [0; UART_LINE_BUFFER_SIZE],
             line_len: 0,
             saw_output: false,
+            irq_asserted: false,
         }
     }
 
     fn reset(&mut self) {
         *self = Self::new();
+    }
+
+    /// 16550 THRI interrupt condition: `IER.THRI` armed while THR is
+    /// empty. Level-triggered on real hardware, and our transmit model
+    /// empties THR instantly (`LSR.THRE` pinned set), so the condition
+    /// reduces to "guest armed THRI" — computed, never latched. Shared
+    /// pure logic with the SVM backend (`uart16550`).
+    fn thri_pending(&self) -> bool {
+        super::uart16550::thri_pending(self.ier, self.lsr)
+    }
+
+    /// Any UART interrupt source pending for IRQ4. Unlike the SVM model
+    /// this backend has no host→guest RX producer (the GCP channel is
+    /// bound in `SvmLinuxUart` only), so `rx_queued` is always false and
+    /// only the THR-empty source is modelled.
+    fn irq_pending(&self) -> bool {
+        super::uart16550::irq_pending(self.ier, self.lsr, false)
+    }
+
+    /// IIR read: reports `IIR.THRI` (0x02) whenever the guest armed
+    /// `IER.THRI` (the instant-transmit model keeps THR permanently
+    /// empty); otherwise the register reads as before (no interrupt
+    /// pending). Without THRI the guest 8250 driver's `__start_tx` sees
+    /// `IIR=NO_INTERRUPT` right after arming and never kicks the xmit
+    /// ring — the pre-parity gap this closes. Shared pure logic.
+    fn read_iir(&self) -> u8 {
+        super::uart16550::iir_readback(self.ier, self.lsr, false, self.iir)
     }
 
     fn has_output(&self) -> bool {
@@ -676,7 +731,7 @@ impl VirtualUart16550 {
         match offset {
             UART_RBR_THR_DLL => self.rbr,
             UART_IER_DLM => self.ier,
-            UART_IIR_FCR => self.iir | UART_IIR_NO_INTERRUPT,
+            UART_IIR_FCR => self.read_iir(),
             UART_LCR => self.lcr,
             UART_MCR => self.mcr,
             UART_LSR_OFFSET => self.lsr | UART_LSR_THRE | UART_LSR_TEMT,
@@ -792,6 +847,7 @@ impl VirtualUart16550 {
             linux_version_seen: self.line_contains(LINUX_VERSION_MARKER),
             init_reached: self.line_contains(LINUX_INIT_MARKER),
             userspace_seen: self.line_contains(LINUX_USERSPACE_MARKER),
+            payload_done_seen: self.line_contains(LINUX_PAYLOAD_DONE_MARKER),
             panic_seen: self.line_contains(LINUX_PANIC_MARKER)
                 || self.line_contains(LINUX_OOPS_MARKER),
         };
@@ -917,6 +973,11 @@ impl LinuxMsrState {
 #[derive(Debug, Clone, Copy)]
 struct LinuxPioState {
     pic1_mask: u8,
+    /// PIC1 interrupt-vector base (ICW2), tracked with the same heuristic
+    /// as the SVM model: PIC1_DATA writes that look like a vector base
+    /// (8-aligned, >= 0x20) are ICW2; anything else is the OCW1 mask.
+    /// IRQ4's delivered vector is `pic1_base + 4`.
+    pic1_base: u8,
     pic2_mask: u8,
     pit_command: u8,
     pit_channel: [u8; 3],
@@ -929,6 +990,7 @@ impl LinuxPioState {
     const fn new() -> Self {
         Self {
             pic1_mask: 0xff,
+            pic1_base: 0x08,
             pic2_mask: 0xff,
             pit_command: 0,
             pit_channel: [0; 3],
@@ -1894,6 +1956,8 @@ fn reset_linux_progress() {
     LINUX_USERSPACE_SEEN.store(false, Ordering::Release);
     LINUX_INIT_EXIT_COUNT.store(0, Ordering::Release);
     LINUX_USERSPACE_EXIT_COUNT.store(0, Ordering::Release);
+    LINUX_PAYLOAD_DONE_SEEN.store(false, Ordering::Release);
+    LINUX_PAYLOAD_DONE_EXIT_COUNT.store(0, Ordering::Release);
     LINUX_GUEST_PANIC_SEEN.store(false, Ordering::Release);
     LINUX_FIRST_UNSUPPORTED_PORT.store(LINUX_FIRST_UNSUPPORTED_NONE, Ordering::Release);
     LINUX_FIRST_UNSUPPORTED_MSR.store(LINUX_FIRST_UNSUPPORTED_NONE, Ordering::Release);
@@ -1922,6 +1986,7 @@ fn linux_report(
         linux_version_seen: LINUX_VERSION_SEEN.load(Ordering::Acquire),
         init_reached: LINUX_INIT_REACHED.load(Ordering::Acquire),
         userspace_seen: LINUX_USERSPACE_SEEN.load(Ordering::Acquire),
+        payload_done_seen: LINUX_PAYLOAD_DONE_SEEN.load(Ordering::Acquire),
         guest_panic_seen: LINUX_GUEST_PANIC_SEEN.load(Ordering::Acquire),
         hlt_seen: LINUX_HLT_SEEN.load(Ordering::Acquire),
         exit_count: LINUX_VMEXIT_COUNT.load(Ordering::Acquire),
@@ -2288,6 +2353,17 @@ fn emulate_linux_pio(io: &PortIoExit, frame: &mut VmExitFrame) -> bool {
         PIC1_CMD | PIC2_CMD if io.size == 1 => {
             if io.is_input {
                 io.write_rax(&mut frame.rax, 0);
+            } else if io.port == PIC1_CMD && (io.value_from_rax(frame.rax) as u8) & 0x20 != 0 {
+                // OCW2 EOI — bit5 covers both encodings (non-specific
+                // 0x20, specific 0x60|irq; ICW1 0x11 / OCW3 0x08-0x0b
+                // have it clear). Same release as the SVM model: an EOI
+                // drops the UART IRQ4 injection latch so a still-asserted
+                // level line re-injects at the next entry boundary —
+                // mirrors a real level-triggered 8259A re-raising IRR
+                // once the in-service bit clears (a guest ISR that EOI's
+                // without fully draining the UART source gets
+                // re-interrupted instead of wedging).
+                state.uart.irq_asserted = false;
             }
             true
         }
@@ -2295,7 +2371,17 @@ fn emulate_linux_pio(io: &PortIoExit, frame: &mut VmExitFrame) -> bool {
             if io.is_input {
                 io.write_rax(&mut frame.rax, state.linux_pio.pic1_mask as u32);
             } else {
-                state.linux_pio.pic1_mask = io.value_from_rax(frame.rax) as u8;
+                let val = io.value_from_rax(frame.rax) as u8;
+                // Same heuristic as the SVM model: an 8-aligned value
+                // >= 0x20 is an ICW2 vector base (Linux remaps the PICs);
+                // anything else is the OCW1 interrupt mask.
+                if (val & 7) == 0 && val >= 0x20 {
+                    state.linux_pio.pic1_base = val;
+                    crate::serial_println!("[PIC] remap base={:#x}", val);
+                } else {
+                    state.linux_pio.pic1_mask = val;
+                    crate::serial_println!("[PIC] mask={:#x}", val);
+                }
             }
             true
         }
@@ -3143,6 +3229,19 @@ pub extern "C" fn handle_vmexit(frame: &mut VmExitFrame) -> VmExitAction {
             LINUX_FAILURE_REASON.store(LINUX_FAIL_EXIT_LIMIT, Ordering::Release);
             return VmExitAction::Stop;
         }
+        if LINUX_PAYLOAD_DONE_SEEN.load(Ordering::Acquire)
+            && exit_count
+                > LINUX_PAYLOAD_DONE_EXIT_COUNT.load(Ordering::Acquire)
+                    + LINUX_PAYLOAD_DRAIN_EXITS
+        {
+            // Payload declared itself done — drain the trailing bytes
+            // (including the poweroff attempt's printk) and stop.
+            crate::serial_println!(
+                "[VM][LINUX] payload-done drain complete at exit#{}",
+                exit_count
+            );
+            return VmExitAction::Stop;
+        }
         if LINUX_USERSPACE_SEEN.load(Ordering::Acquire)
             && exit_count
                 > LINUX_USERSPACE_EXIT_COUNT.load(Ordering::Acquire)
@@ -3158,7 +3257,7 @@ pub extern "C" fn handle_vmexit(frame: &mut VmExitFrame) -> VmExitAction {
         }
     }
 
-    match ctx.basic_reason {
+    let action = match ctx.basic_reason {
         EXIT_REASON_CPUID => {
             let leaf = frame.rax as u32;
             let subleaf = frame.rcx as u32;
@@ -3270,21 +3369,20 @@ pub extern "C" fn handle_vmexit(frame: &mut VmExitFrame) -> VmExitAction {
         }
         EXIT_REASON_RDMSR | EXIT_REASON_WRMSR => {
             if active_guest == GuestKind::Linux {
-                return handle_linux_msr_exit(frame, &ctx);
-            }
-            crate::serial_println!(
-                "[HYP] VM-exit MSR guest={:?} reason={} rcx={:#x} rip={:#x}",
-                active_guest,
-                ctx.basic_reason,
-                frame.rcx,
-                ctx.guest_rip
-            );
-            if active_guest == GuestKind::Linux {
-                LINUX_FAILURE_REASON.store(LINUX_FAIL_MSR, Ordering::Release);
+                // Return as a tail value (not `return`) so the
+                // Resume-boundary IRQ4 injection below still sees it.
+                handle_linux_msr_exit(frame, &ctx)
             } else {
+                crate::serial_println!(
+                    "[HYP] VM-exit MSR guest={:?} reason={} rcx={:#x} rip={:#x}",
+                    active_guest,
+                    ctx.basic_reason,
+                    frame.rcx,
+                    ctx.guest_rip
+                );
                 SMOKE_FAILURE_REASON.store(SMOKE_FAIL_UNKNOWN_EXIT, Ordering::Release);
+                VmExitAction::Stop
             }
-            VmExitAction::Stop
         }
         _ => {
             crate::serial_println!(
@@ -3301,6 +3399,77 @@ pub extern "C" fn handle_vmexit(frame: &mut VmExitFrame) -> VmExitAction {
             }
             VmExitAction::Stop
         }
+    };
+
+    // Lane04: deliver a pending COM1 interrupt as a level-triggered IRQ4
+    // on every Resume boundary — the VM-entry counterpart of the SVM
+    // `maybe_inject_com1_irq` EVENTINJ path (the guest 8250 driver's TX
+    // ring never drains without it). Runs only for the Linux guest;
+    // unlike the VMCB's EVENTINJ, the VM-entry interruption-information
+    // field is re-evaluated at each entry, so the injector clears it
+    // explicitly whenever nothing is being injected.
+    if action == VmExitAction::Resume && active_guest == GuestKind::Linux {
+        maybe_inject_com1_irq_vmx();
+    }
+    action
+}
+
+/// Delivers a pending COM1 interrupt to the Linux guest as a
+/// level-triggered IRQ4 when the guest is able to take it: guest
+/// `RFLAGS.IF` set, no VMX interruptibility blocking (STI/MOV-SS shadow),
+/// and PIC1 line 4 unmasked. The only modelled source is the THR-empty
+/// (TX) condition while the guest arms `IER.THRI` — real 16550 level
+/// semantics, needed so the guest 8250 driver's interrupt-driven TX path
+/// actually drains the xmit ring instead of stalling on an interrupt
+/// this model would otherwise never deliver.
+///
+/// The `irq_asserted` latch mirrors the SVM injector: it suppresses
+/// re-injection while the level stays asserted and re-arms when all
+/// sources drain. `VM_ENTRY_INTR_INFO` is written on every Resume
+/// boundary (inject value or 0): the field persists in the VMCS, so a
+/// stale valid bit must never be left behind.
+fn maybe_inject_com1_irq_vmx() {
+    const VM_ENTRY_INTR_EXT_INT: u64 = 0 << 8; // interruption type 0 = external
+    const VM_ENTRY_INTR_VALID: u64 = 1 << 31;
+
+    let mut state = BSP_HOST.lock();
+    let intr_info: u64 = if !state.uart.irq_pending() {
+        // Line deasserted: drop the latch and make sure no stale
+        // injection rides the next VM entry.
+        state.uart.irq_asserted = false;
+        0
+    } else if state.uart.irq_asserted {
+        // Level still asserted from an earlier injection: no new edge,
+        // and (defensively) no stale valid bit.
+        0
+    } else {
+        let interrupts_enabled = {
+            let rflags = unsafe { vmread(VMCS_GUEST_RFLAGS) }.unwrap_or(0);
+            (rflags & (1 << 9)) != 0
+        };
+        // Interruptibility state: bits[1:0] = blocking by STI / MOV-SS —
+        // an injected external interrupt is not deliverable while either
+        // holds (and on real silicon can fail the entry), so wait it out.
+        let blocking = {
+            let intr_state =
+                unsafe { vmread(VMCS_GUEST_INTERRUPTIBILITY) }.unwrap_or(0);
+            (intr_state & 0x3) != 0
+        };
+        let irq4_unmasked = (state.linux_pio.pic1_mask & (1 << 4)) == 0;
+        if !(interrupts_enabled && !blocking && irq4_unmasked) {
+            return;
+        }
+        let vector = state.linux_pio.pic1_base.wrapping_add(4);
+        u64::from(vector) | VM_ENTRY_INTR_EXT_INT | VM_ENTRY_INTR_VALID
+    };
+
+    let injecting = (intr_info & VM_ENTRY_INTR_VALID) != 0;
+    if unsafe { vmwrite(VMCS_CTRL_VM_ENTRY_INTR_INFO, intr_info) }.is_ok() && injecting {
+        state.uart.irq_asserted = true;
+        crate::serial_println!(
+            "[VM][UART] inject COM1 irq4 vector={:#x}",
+            intr_info & 0xff
+        );
     }
 }
 
@@ -3389,6 +3558,14 @@ fn handle_port_io_exit(
                             .store(LINUX_VMEXIT_COUNT.load(Ordering::Acquire), Ordering::Release);
                         crate::serial_println!(
                             "[VM][LINUX] userspace marker reached via UART"
+                        );
+                    }
+                    if event.payload_done_seen {
+                        LINUX_PAYLOAD_DONE_SEEN.store(true, Ordering::Release);
+                        LINUX_PAYLOAD_DONE_EXIT_COUNT
+                            .store(LINUX_VMEXIT_COUNT.load(Ordering::Acquire), Ordering::Release);
+                        crate::serial_println!(
+                            "[VM][LINUX] payload sequence marker reached via UART"
                         );
                     }
                     if event.panic_seen {
