@@ -19,6 +19,8 @@ pub mod slot_layout;
 /// (the host crate aliases itself as `veridian_shared`).
 pub mod syscall_abi {
     pub const AGENT_MEM_UNTYPED_SLOTS: [u64; 5] = [24, 25, 26, 27, 28];
+    // LANE-09: loader-image untyped pool (shared/src/syscall_abi.rs).
+    pub const AGENT_IMAGE_UNTYPED_SLOTS: [u64; 2] = [29, 31];
 
     /// Mirror of `shared::syscall_abi::FaultSnapshotAbi` — the wire layout
     /// `write_fault_snapshot_output` serialises. Keep in sync.

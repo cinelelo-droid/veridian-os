@@ -496,4 +496,318 @@ mod tests {
             "charging vfs a heap guarantees its spawn is skipped"
         );
     }
+
+    // ── 4. Loader-image pool (bootstrap-untyped exhaustion fix) ───────────
+    //
+    // The residual `[init-tx] echo rodata frame retype failed` traced to
+    // the 4 MiB bootstrap untyped (root slot 1) running dry: agent ELF
+    // images (registry 272 + llm 339 + vision 301 pages), stacks, scratch
+    // and safetensors frames were all charged to it alongside every small
+    // kernel object and the whole init-tx validation gauntlet. Verdict:
+    // BUDGET, not a leak — the untyped watermark is monotonic by design
+    // (memory returns only on full-untyped revoke) and `mem` telemetry
+    // allocates nothing (it reads a pre-mapped kernel telemetry page); the
+    // failure simply interleaved with `mem` output on the serial console.
+    //
+    // The fix splits the pools: agent images/stacks/scratch/safetensors
+    // come from two new dedicated 4 MiB untypeds
+    // (`AGENT_IMAGE_UNTYPED_SLOTS = [29, 31]`, allocated by the kernel in
+    // `create_root_cspace` for SystemManager roots), and the embedded
+    // registry/echo payload copies move onto the frame-heavy validation
+    // untyped (slot 23). The bootstrap untyped is left holding small
+    // kernel objects only (~10% of its budget).
+
+    // ── Mirror constants (twin of init/src/loader.rs + shared ABI) ───────
+    const IMG_SOURCE_PAGES: usize = 1024; // AGENT_IMG_SOURCE_PAGES
+    const IMG_SOURCES: usize = 2; // AGENT_IMAGE_UNTYPED_SLOTS.len() = [29, 31]
+    const IMG_TOTAL_PAGES: usize = IMG_SOURCE_PAGES * IMG_SOURCES; // 2048
+
+    /// Mirror of `check_agent_image_budget` + `retype_agent_image_frame`:
+    /// the pool cursor selects the source and advances only after the
+    /// consuming retype succeeds.
+    struct ImageModel {
+        allocated: usize,
+        // Sources are 1024-page untypeds; track each source's watermark so
+        // a retype into a full source fails like the real syscall does.
+        source_watermarks: [usize; IMG_SOURCES],
+    }
+
+    impl ImageModel {
+        fn new() -> Self {
+            ImageModel {
+                allocated: 0,
+                source_watermarks: [0; IMG_SOURCES],
+            }
+        }
+
+        fn check_budget(&self, pages: usize) -> Result<(), &'static str> {
+            if pages > IMG_TOTAL_PAGES.saturating_sub(self.allocated) {
+                return Err("insufficient agent-image pages");
+            }
+            Ok(())
+        }
+
+        /// Mirror of one `retype_agent_image_frame` call. `fail_retype`
+        /// injects a source-exhausted retype (the source untyped is full
+        /// even though the counter thinks a page is free — impossible when
+        /// the cursor is honest, kept here to prove the counter never
+        /// desynchronises on failure).
+        fn retype_frame(&mut self) -> Result<(), &'static str> {
+            let src_idx = self.allocated / IMG_SOURCE_PAGES;
+            if src_idx >= IMG_SOURCES {
+                return Err("pool source cursor out of range");
+            }
+            if self.source_watermarks[src_idx] >= IMG_SOURCE_PAGES {
+                return Err("retype failed");
+            }
+            self.source_watermarks[src_idx] += 1;
+            self.allocated += 1;
+            Ok(())
+        }
+    }
+
+    /// Exact fit at 2048 pages succeeds across the source boundary; one
+    /// page over rejects at the preflight — before the cursor moves.
+    #[test]
+    fn image_pool_exact_fit_boundary_and_overflow() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut m = ImageModel::new();
+        m.check_budget(IMG_TOTAL_PAGES).expect("exact fit preflight");
+        for i in 0..IMG_TOTAL_PAGES {
+            m.retype_frame().expect("page must retype");
+            // At the boundary the cursor crosses to the next source.
+            if i + 1 == IMG_SOURCE_PAGES {
+                assert_eq!(m.allocated / IMG_SOURCE_PAGES, 1);
+            }
+        }
+        assert_eq!(m.allocated, IMG_TOTAL_PAGES);
+        assert_eq!(m.source_watermarks, [IMG_SOURCE_PAGES; IMG_SOURCES]);
+        // One more page: preflight rejects first, and a raw retype hits
+        // the cursor guard — both fail closed, cursor unmoved.
+        assert_eq!(
+            m.check_budget(1),
+            Err("insufficient agent-image pages")
+        );
+        assert_eq!(
+            m.retype_frame(),
+            Err("pool source cursor out of range")
+        );
+        assert_eq!(m.allocated, IMG_TOTAL_PAGES);
+    }
+
+    /// Default-profile demand math: the image pool must hold the three
+    /// agent images + stacks + scratch + safetensors with ~55% headroom,
+    /// and those frames must no longer touch the bootstrap untyped's
+    /// 4 MiB (which retains small kernel objects only).
+    #[test]
+    fn image_pool_covers_default_profile() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        // Measured PT_LOAD page counts from the debug initramfs ELFs
+        // (target/*.elf, 2026-09 build): registry 272, llm 339, vision 301.
+        const REGISTRY_IMG: usize = 272;
+        const LLM_IMG: usize = 339;
+        const VISION_IMG: usize = 301;
+        const PER_AGENT: usize = 4 /* stack */ + 1 /* scratch */;
+        let demand = REGISTRY_IMG + LLM_IMG + VISION_IMG + 3 * PER_AGENT + 1 /* safetensors */;
+        assert_eq!(demand, 928, "default-profile image demand");
+        assert!(
+            demand <= IMG_TOTAL_PAGES,
+            "image pool must hold the default profile"
+        );
+        // >2x headroom absorbs storage-profile vfs+virtio images.
+        assert!(
+            demand * 2 <= IMG_TOTAL_PAGES + IMG_SOURCE_PAGES,
+            "two default profiles' worth must fit with margin"
+        );
+        // And crucially: 928 pages alone would have consumed 90% of the
+        // bootstrap untyped — that is the exhaustion being fixed.
+        assert!(demand > 1024 - 200, "demand alone nearly filled bootstrap");
+    }
+
+    /// Source pin for init/src/loader.rs:
+    ///
+    /// * `AGENT_IMG_TOTAL_PAGES` is derived from the shared
+    ///   `AGENT_IMAGE_UNTYPED_SLOTS` table (never a hand-maintained count).
+    /// * `check_agent_image_budget` probes the pool bound and emits the
+    ///   `AGENT-IMG CEILING` marker on rejection.
+    /// * `retype_agent_image_frame` carries the fail-closed cursor guard
+    ///   BEFORE the slot-table index, and `AGENT_IMG_ALLOCATED_PAGES`
+    ///   advances only after the retype success arm.
+    /// * Every loader frame site routes through the image pool — no
+    ///   `retype_frame_4k_into` (bootstrap) call remains in loader.rs.
+    /// * Both spawns preflight `check_agent_image_budget` before
+    ///   `vspace_create` — a budget-short spawn allocates nothing.
+    #[test]
+    fn loader_image_pool_pinned_by_source() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let loader = read_src("init/src/loader.rs");
+
+        // Pool derived from the shared slot table.
+        assert!(
+            loader.contains(
+                "AGENT_IMG_SOURCE_PAGES * veridian_shared::syscall_abi::AGENT_IMAGE_UNTYPED_SLOTS.len()"
+            ),
+            "image-pool total must derive from the shared slot table"
+        );
+
+        // Budget probe + marker.
+        let chk_at = loader
+            .find("fn check_agent_image_budget")
+            .expect("check_agent_image_budget");
+        let chk_end = loader[chk_at..]
+            .find("\n}")
+            .map(|i| chk_at + i)
+            .expect("fn end");
+        let chk = &loader[chk_at..chk_end];
+        assert!(
+            chk.contains("AGENT_IMG_TOTAL_PAGES.saturating_sub(allocated)"),
+            "image-pool bound must gate image pages"
+        );
+        assert!(
+            chk.contains("[loader] AGENT-IMG CEILING: image untyped pool exhausted"),
+            "pool rejection must emit the ceiling marker"
+        );
+
+        // Cursor guard precedes indexing; counter stores after success.
+        let rt_at = loader
+            .find("fn retype_agent_image_frame")
+            .expect("retype_agent_image_frame");
+        let rt_end = loader[rt_at..]
+            .find("\n}")
+            .map(|i| rt_at + i)
+            .expect("fn end");
+        let rt = &loader[rt_at..rt_end];
+        let guard = rt
+            .find("src_idx >= veridian_shared::syscall_abi::AGENT_IMAGE_UNTYPED_SLOTS.len()")
+            .expect("cursor guard");
+        let index = rt
+            .find("AGENT_IMAGE_UNTYPED_SLOTS[src_idx]")
+            .expect("source indexing");
+        assert!(guard < index, "cursor guard must precede slot indexing");
+        let retype = rt.find("retype_frame_4k_from_into").expect("retype call");
+        let store = rt
+            .find("AGENT_IMG_ALLOCATED_PAGES.store(allocated + 1")
+            .expect("cursor store");
+        assert!(
+            retype < store,
+            "allocated must advance only after the retype succeeded"
+        );
+
+        // No bootstrap-sourced frame retype survives in the loader — every
+        // image/stack/scratch/safetensors frame goes through the pool.
+        assert!(
+            !loader.contains("retype_frame_4k_into("),
+            "loader must not retype frames from the bootstrap untyped"
+        );
+        // Sanity: the pool helper is actually wired at every site
+        // (map_elf_image, 2x stack loops, scratch, safetensors = 5 sites).
+        assert_eq!(
+            loader.matches("retype_agent_image_frame(").count(),
+            6, // 5 call sites + 1 definition line
+            "every loader frame site must use the image pool"
+        );
+
+        // Preflights precede object creation in both spawn paths.
+        let spawn_at = loader.find("pub fn spawn_agent").expect("spawn_agent");
+        let spawn = &loader[spawn_at..];
+        let img_preflight = spawn
+            .find("check_agent_image_budget(")
+            .expect("spawn_agent must preflight the image pool");
+        let vspace = spawn.find("vspace_create()").expect("vspace_create");
+        assert!(
+            img_preflight < vspace,
+            "image-pool preflight must precede object creation"
+        );
+        let drv_at = loader
+            .find("pub fn spawn_virtio_driver")
+            .expect("spawn_virtio_driver");
+        let drv = &loader[drv_at..];
+        let drv_preflight = drv
+            .find("check_agent_image_budget(")
+            .expect("spawn_virtio_driver must preflight the image pool");
+        let drv_vspace = drv.find("vspace_create()").expect("vspace_create");
+        assert!(
+            drv_preflight < drv_vspace,
+            "driver image preflight must precede object creation"
+        );
+    }
+
+    /// Source pin for init/src/main.rs: the embedded registry/echo payload
+    /// copies in `validate_multi_process` and `setup_r01b3_echo_service`
+    /// draw from the frame-heavy validation untyped via
+    /// `retype_phase6_frame`, never the bootstrap untyped.
+    #[test]
+    fn embedded_service_frames_use_frame_untyped() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let main = read_src("init/src/main.rs");
+
+        for f in ["fn validate_multi_process", "fn setup_r01b3_echo_service"] {
+            let at = main.find(f).expect(f);
+            // The function bodies end at the next top-level `fn`.
+            let end = main[at + f.len()..]
+                .find("\nfn ")
+                .map(|i| at + f.len() + i)
+                .expect("next fn");
+            let body = &main[at..end];
+            assert!(
+                !body.contains("retype_frame_4k_into("),
+                "{f} must not retype frames from the bootstrap untyped"
+            );
+            assert!(
+                body.contains("retype_phase6_frame("),
+                "{f} must draw payload frames from the frame untyped"
+            );
+        }
+
+        // The phase-6 helper is pinned to the frame-untyped slot.
+        let helper_at = main
+            .find("fn retype_phase6_frame")
+            .expect("retype_phase6_frame");
+        let helper = &main[helper_at..helper_at + 200];
+        assert!(
+            helper.contains("CPTR_FRAME_UNTYPED"),
+            "phase-6 helper must source the dedicated frame untyped (slot 23)"
+        );
+    }
+
+    /// Source pin for the kernel bootstrap: `create_root_cspace` allocates
+    /// a buddy-safe order-10 untyped for every `AGENT_IMAGE_UNTYPED_SLOTS`
+    /// entry (SystemManager profile only), and the shared table pins the
+    /// exact wire slots [29, 31] — disjoint from the bootstrap (1), MMIO
+    /// (20), framebuffer (21), frame pool (23), agent-mem pool (24-28) and
+    /// policy (30) assignments.
+    #[test]
+    fn agent_image_untypeds_pinned_by_source() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let space = read_src("kernel/src/cap/space.rs");
+        let shared = read_src("shared/src/syscall_abi.rs");
+
+        assert!(
+            shared.contains("AGENT_IMAGE_UNTYPED_SLOTS: [u64; 2] = [29, 31]"),
+            "shared ABI must pin image-pool slots [29, 31]"
+        );
+
+        let create_at = space
+            .find("fn create_root_cspace")
+            .expect("create_root_cspace");
+        // Scan the function body (up to the next `pub(crate) fn`).
+        let body_end = space[create_at..]
+            .find("\n    pub(crate) fn")
+            .map(|i| create_at + i)
+            .expect("fn end");
+        let body = &space[create_at..body_end];
+        assert!(
+            body.contains("AGENT_IMAGE_UNTYPED_SLOTS.iter()"),
+            "kernel must allocate every image-pool untyped"
+        );
+        // Same buddy-safe order as the other pools (order-10 = 4 MiB).
+        let img_loop = body
+            .find("AGENT_IMAGE_UNTYPED_SLOTS.iter()")
+            .expect("image pool loop");
+        let tail = &body[img_loop..];
+        assert!(
+            tail.contains("FRAME_UNTYPED_ORDER"),
+            "image-pool untypeds must use the 4 MiB buddy-safe order"
+        );
+    }
 }

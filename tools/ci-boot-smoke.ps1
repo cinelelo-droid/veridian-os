@@ -834,7 +834,12 @@ try {
                 @{ Command = 'echo hi'; Expected = "echo hi`nhi`n" },
                 @{ Command = 'mem'; Expected = 'System Telemetry Statistics:' },
                 @{ Command = 'ps'; Expected = 'Active system threads:' },
-                @{ Command = 'cap'; Expected = 'Shell Process Capability Slots Layout:' }
+                @{ Command = 'cap'; Expected = 'Shell Process Capability Slots Layout:' },
+                # LANE-09 regression gate: mem x3 in one session — the
+                # bootstrap-untyped exhaustion fix must keep telemetry
+                # repeatable (no retype failure, no truncated output).
+                @{ Command = 'mem'; Expected = 'System Telemetry Statistics:' },
+                @{ Command = 'mem'; Expected = 'System Telemetry Statistics:' }
             )
             $shellStep = 0
             $shellPending = $false
@@ -915,13 +920,21 @@ try {
                     if (-not $ScriptedShell) { break }
                     if ($serialStream) {
                         if ($shellPending) {
-                            $reply = $text.Substring($shellOffset).Replace("`r`n", "`n")
+                            # LANE-09: strip ALL carriage returns, not just
+                            # CRLF pairs — the socket-chardev capture path can
+                            # double the guest's \r\n into \r\r\n on the wire
+                            # (observed on this tree: even unchanged-bootloader
+                            # lines arrive \r\r\n-terminated), and a plain
+                            # CRLF->LF fold leaves a stray \r that breaks
+                            # multi-line Expected matching ("echo hi`nhi`n").
+                            $reply = $text.Substring($shellOffset).Replace("`r", "")
                             $expected = $shellSteps[$shellStep].Expected
                             $responseAt = $reply.IndexOf($expected, [System.StringComparison]::Ordinal)
                             if ($responseAt -ge 0 -and $reply.IndexOf($shellPrompt,
                                     $responseAt + $expected.Length, [System.StringComparison]::Ordinal) -ge 0) {
-                                Write-Ci ("shell {0}/5 @{1:N1}s: {2} + new prompt" -f $shellStep,
-                                    $swBoot.Elapsed.TotalSeconds, $shellSteps[$shellStep].Command) "Green"
+                                Write-Ci ("shell {0}/{1} @{2:N1}s: {3} + new prompt" -f ($shellStep + 1),
+                                    $shellSteps.Count, $swBoot.Elapsed.TotalSeconds,
+                                    $shellSteps[$shellStep].Command) "Green"
                                 $shellStep++
                                 $shellPending = $false
                             }
