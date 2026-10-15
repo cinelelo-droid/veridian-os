@@ -233,12 +233,36 @@ function Test-OrderedMarkers {
 }
 
 function Get-RejectMarker {
-    param([string]$Text)
+    param([string]$Text, [switch]$Final)
     foreach ($r in $RejectMarkers) {
         if ($Text.Contains($r)) { return $r }
     }
-    if ($ScriptedShell -and $Text -match '(?i)receiver[- ]slot[^\r\n]*reused|unhandled[^\r\n]*fault|\bFATAL\b') {
-        return $Matches[0]
+    if ($ScriptedShell) {
+        if ($Text -match '(?i)receiver[- ]slot[^\r\n]*reused|\bFATAL\b') {
+            return $Matches[0]
+        }
+        # Lane-06 fix: init-tx's validate_unhandled_fault_park selftest
+        # (init/src/main.rs) deliberately faults a handler-less managed
+        # thread on ud2; the kernel prints
+        # '[FAULT] unhandled ring-3 fault ... parked (Faulted)' and the test
+        # acknowledges it with '[init-tx] unhandled fault park OK'. The old
+        # 'unhandled[^\r\n]*fault' pattern matched that expected kernel line
+        # (and even the 'unhandled fault park OK' ack itself), so
+        # -ScriptedShell could never PASS on this profile. Reject only when
+        # kernel '[FAULT] unhandled' lines exceed the test's
+        # acknowledgements, and only once the surplus persists across polls
+        # (~2 s at the 50 ms scripted poll) or on -Final, so the ack's short
+        # lag cannot trip the gate on the deliberate fault.
+        $faultLines = [regex]::Matches($Text, '\[FAULT\] unhandled').Count
+        $parkAcks   = [regex]::Matches($Text, 'unhandled fault park OK').Count
+        if ($faultLines -gt $parkAcks) {
+            $script:UnackedFaultPolls++
+            if ($Final -or $script:UnackedFaultPolls -ge 40) {
+                return ("[FAULT] unhandled x{0} (unacknowledged by fault-park selftest)" -f ($faultLines - $parkAcks))
+            }
+        } else {
+            $script:UnackedFaultPolls = 0
+        }
     }
     return $null
 }
@@ -350,6 +374,7 @@ $script:ExitCode = 1    # FAIL default; remapped after the run (see header)
 $bootSec = 0.0
 $buildSec = 0.0
 $script:LockWaitSec = 0.0
+$script:UnackedFaultPolls = 0   # polls with '[FAULT] unhandled' surplus (see Get-RejectMarker)
 $qemuProc = $null
 $qemuLockDir = $null
 $buildLockDir = $null
@@ -687,7 +712,9 @@ try {
         if ($serialListener) { $serialListener.Stop(); $serialListener = $null }
         if ($ScriptedShell -and $qemuProc) {
             $finalText = Read-SharedText $serialLog
-            $rejectHit = Get-RejectMarker $finalText
+            # -Final: whole-log check after QEMU stop — the fault-park ack
+            # has had the full run to land, so no persistence grace.
+            $rejectHit = Get-RejectMarker $finalText -Final
             if ($rejectHit) {
                 $script:Result = "FAIL"
                 $script:Reason = "BOOT_FAIL: reject marker '$rejectHit' in serial log"
