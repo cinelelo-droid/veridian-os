@@ -604,17 +604,9 @@ pub fn spawn_agent(
         scratch_frame_slot,
         cnode_slot,
         libveridian::types::CHILD_CSPACE_SCRATCH_FRAME_SLOT,
-<<<<<<< HEAD
         libveridian::types::CapRights::RW.0
             | libveridian::types::CapRights::GRANT.0
             | libveridian::types::CapRights::REVOKE.0,
-=======
-        // CapRights::ALL — NOT 0xFFFF_FFFF: SYS_CNODE_MINT rejects any
-        // rights word with bits outside the known mask, so the former
-        // all-ones spell is now malformed input (the pre-gate kernel
-        // clamped it to ALL anyway — the effective rights are unchanged).
-        libveridian::types::CapRights::ALL.0,
->>>>>>> lane/07-services
         0,
     ) == u64::MAX
     {

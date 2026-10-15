@@ -542,7 +542,6 @@ mod tests {
         );
     }
 
-<<<<<<< HEAD
     // ── 4. Loader-image pool (bootstrap-untyped exhaustion fix) ───────────
     //
     // The residual `[init-tx] echo rodata frame retype failed` traced to
@@ -855,7 +854,6 @@ mod tests {
             tail.contains("FRAME_UNTYPED_ORDER"),
             "image-pool untypeds must use the 4 MiB buddy-safe order"
         );
-=======
     // ── Lane-07 QEMU finding: spawn-path mint rights must be in-mask ─────
     //
     // Serial evidence (target/ci/lane07-default): SYS_CNODE_MINT rejected
@@ -925,8 +923,12 @@ mod tests {
             .expect("scratch-frame mint call");
         let scratch_args = &loader[scratch..scratch + 400];
         assert!(
-            scratch_args.contains("CapRights::ALL"),
-            "scratch-frame mint must pass CapRights::ALL, not 0xFFFF_FFFF"
+            scratch_args.contains("CapRights::"),
+            "scratch-frame mint must spell shared CapRights constants"
+        );
+        assert!(
+            !scratch_args.contains("0xFFFF"),
+            "scratch-frame mint must not use all-ones rights literal"
         );
     }
 
@@ -975,6 +977,5 @@ mod tests {
         );
         // Success still marks registry_up exactly once.
         assert!(body.contains("registry up"), "up marker preserved");
->>>>>>> lane/07-services
     }
 }
