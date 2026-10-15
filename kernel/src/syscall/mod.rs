@@ -796,6 +796,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 {
                     return Err("frame already mapped at target virtual address");
                 }
+                // SEC-15: a PTE the mappings table cannot record would be
+                // invisible to SYS_FRAME_UNMAP and the reclaim sweeps — a
+                // stale translation outliving the frame's own reclamation.
+                // Reject while full; the check is atomic against other
+                // mapping mutations under this CAP_SPACE hold.
+                if frame_obj.mappings_table_full() {
+                    return Err("frame mapping table full");
+                }
 
                 // L13-2: no walk pin needed - `vspace_root` is the running
                 // caller's own address space: its per-CPU affinity bit and
@@ -808,7 +816,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
                 vmm.map_page(user_vaddr, frame_obj.phys_base(), page_flags)
                     .map_err(|_| "page table allocation failed")?;
-                frame_obj.add_mapping(vspace_root, user_vaddr.as_u64(), frame.rdx, caller_root);
+                if !frame_obj.add_mapping(vspace_root, user_vaddr.as_u64(), frame.rdx, caller_root)
+                {
+                    // Unreachable (capacity proven above under the same
+                    // hold) — but never leave an untracked PTE behind.
+                    let _ = vmm.unmap_page(user_vaddr);
+                    return Err("frame mapping table full");
+                }
                 Ok(())
             });
 
@@ -2612,6 +2626,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 {
                     return Err("frame already mapped at target virtual address");
                 }
+                // SEC-15: same full-table gate as SYS_FRAME_MAP — an
+                // unrecorded PTE would be invisible to unmap and reclaim.
+                if frame_obj.mappings_table_full() {
+                    return Err("frame mapping table full");
+                }
 
                 // L13-2: pin the target VSpace across translate+map -
                 // `target_vspace` may name a foreign VSpace whose owner
@@ -2642,9 +2661,19 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     frame_phys,
                     final_pte_flags,
                 );
+                if map_result.is_err() {
+                    crate::mm::vmm::unpin_vspace_walk(target_vspace);
+                    return Err("page table allocation failed");
+                }
+                if !frame_obj.add_mapping(target_vspace, user_vaddr, map_flags, caller_root) {
+                    // Unreachable (capacity proven above under the same
+                    // CAP_SPACE hold) — roll back while the walk pin is
+                    // still held rather than strand an untracked PTE.
+                    let _ = vmm.unmap_page(VirtAddr::new(user_vaddr));
+                    crate::mm::vmm::unpin_vspace_walk(target_vspace);
+                    return Err("frame mapping table full");
+                }
                 crate::mm::vmm::unpin_vspace_walk(target_vspace);
-                map_result.map_err(|_| "page table allocation failed")?;
-                frame_obj.add_mapping(target_vspace, user_vaddr, map_flags, caller_root);
 
                 Ok(())
             });
@@ -3378,7 +3407,12 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         scheduler::with_tcb_mut(tx_idx, |tcb| tcb.syscall_frame).unwrap_or(0);
                     if tx_frame_addr != 0 {
                         let (cap_slots, cap_count) =
-                            match try_deposit_received_caps(current_idx.unwrap(), tx_idx, &msg) {
+                            // SEC-15: `server_idx` (resolved Some above) —
+                            // never an unchecked unwrap on the dispatch-
+                            // entry Option: a panic is not a typed error.
+                            // (The sender argument is unused by the deposit
+                            // helper; it is identity-only.)
+                            match try_deposit_received_caps(server_idx, tx_idx, &msg) {
                                 Ok(result) => result,
                                 Err(err) => {
                                     crate::serial_println!(
@@ -3562,6 +3596,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     };
 
                                 let rx_out_ptr = frame.r14;
+                                let mut copyout_failed = false;
                                 if rx_out_ptr != 0 {
                                     if let Err(err) = write_recv_output(
                                         rx_out_ptr, next_tid, &msg, &cap_slots, cap_count,
@@ -3570,18 +3605,32 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                             "[SYSCALL] SYS_REPLY_RECV chained copy_to_user failed: {}",
                                             err
                                         );
+                                        copyout_failed = true;
                                     }
                                 }
 
-                                frame.rdx = msg.info.label;
-                                frame.rsi = next_tid;
-                                frame.rdi = msg.badge;
-                                frame.r8 = if msg.info.length > 1 { 1 } else { 0 };
-                                frame.r9 = cap_count as u64;
-                                if cap_count > 0 {
-                                    frame.r12 = cap_slots[0];
+                                if copyout_failed {
+                                    // C3 (PLAN-PHASE9 9.1, SYS_CALL-site
+                                    // parity): the message is lost and the
+                                    // deposited caps REMAIN — the resume
+                                    // returns the typed error, never a
+                                    // success shape over an unwritten
+                                    // buffer. The chaining below still
+                                    // commits: the popped client is already
+                                    // out of the send queue, so its reply
+                                    // link (or wake) must proceed exactly as
+                                    // for a delivered message.
                                 } else {
-                                    frame.r12 = 0;
+                                    frame.rdx = msg.info.label;
+                                    frame.rsi = next_tid;
+                                    frame.rdi = msg.badge;
+                                    frame.r8 = if msg.info.length > 1 { 1 } else { 0 };
+                                    frame.r9 = cap_count as u64;
+                                    if cap_count > 0 {
+                                        frame.r12 = cap_slots[0];
+                                    } else {
+                                        frame.r12 = 0;
+                                    }
                                 }
 
                                 if is_syscall {
@@ -3603,7 +3652,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     scheduler::unblock_thread(next_idx);
                                 }
                                 scheduler::unblock_thread(tx_idx);
-                                msg.words[0]
+                                if copyout_failed {
+                                    SYS_ERR_IPC_COPYOUT
+                                } else {
+                                    msg.words[0]
+                                }
                             }
                             None => {
                                 crate::serial_println!(
@@ -3739,6 +3792,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 let cap_count = pending.cap_count;
 
                                 let rx_out_ptr = frame.r14;
+                                let mut copyout_failed = false;
                                 if rx_out_ptr != 0 {
                                     if let Err(err) = write_recv_output(
                                         rx_out_ptr,
@@ -3751,25 +3805,37 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                             "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: {}",
                                             err
                                         );
+                                        copyout_failed = true;
                                     }
                                 }
 
-                                frame.rdx = pending.message.info.label;
-                                frame.rsi = pending.sender_tid;
-                                frame.rdi = endpoint_cap.badge; // Wait, actually pending.message has no badge, it's just endpoint badge
-                                frame.r8 = if pending.message.info.length > 1 {
-                                    1
+                                if copyout_failed {
+                                    // C3 (PLAN-PHASE9 9.1): message lost,
+                                    // caps REMAIN — typed error below, never
+                                    // a success shape over an unwritten
+                                    // buffer.
                                 } else {
-                                    0
-                                }; // We don't have extra_ptr for sender here
-                                frame.r9 = cap_count as u64;
-                                if cap_count > 0 {
-                                    frame.r12 = cap_slots[0];
-                                } else {
-                                    frame.r12 = 0;
+                                    frame.rdx = pending.message.info.label;
+                                    frame.rsi = pending.sender_tid;
+                                    frame.rdi = endpoint_cap.badge; // Wait, actually pending.message has no badge, it's just endpoint badge
+                                    frame.r8 = if pending.message.info.length > 1 {
+                                        1
+                                    } else {
+                                        0
+                                    }; // We don't have extra_ptr for sender here
+                                    frame.r9 = cap_count as u64;
+                                    if cap_count > 0 {
+                                        frame.r12 = cap_slots[0];
+                                    } else {
+                                        frame.r12 = 0;
+                                    }
                                 }
 
-                                pending.message.words[0]
+                                if copyout_failed {
+                                    SYS_ERR_IPC_COPYOUT
+                                } else {
+                                    pending.message.words[0]
+                                }
                             } else {
                                 unsafe { core::ptr::read_volatile(&frame.rax) }
                             }
@@ -3872,6 +3938,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         }
 
                         let rx_out_ptr = frame.r14;
+                        let mut copyout_failed = false;
                         if rx_out_ptr != 0 {
                             let sender_tid =
                                 scheduler::with_tcb_mut(sender_idx, |tcb| tcb.tid).unwrap_or(0);
@@ -3882,21 +3949,34 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: {}",
                                     err
                                 );
+                                copyout_failed = true;
                             }
                         }
 
-                        frame.rdx = message.info.label;
-                        frame.rsi = scheduler::with_tcb_mut(sender_idx, |tcb| tcb.tid).unwrap_or(0);
-                        frame.rdi = endpoint_cap.badge;
-                        frame.r8 = if message.info.length > 1 { 1 } else { 0 };
-                        frame.r9 = cap_count as u64;
-                        if cap_count > 0 {
-                            frame.r12 = cap_slots[0];
+                        if copyout_failed {
+                            // C3 (PLAN-PHASE9 9.1): message lost, caps
+                            // REMAIN — typed error, never a success shape
+                            // over an unwritten buffer. The sender-side
+                            // link/unblock above already committed, same
+                            // as a delivered message.
                         } else {
-                            frame.r12 = 0;
+                            frame.rdx = message.info.label;
+                            frame.rsi = scheduler::with_tcb_mut(sender_idx, |tcb| tcb.tid).unwrap_or(0);
+                            frame.rdi = endpoint_cap.badge;
+                            frame.r8 = if message.info.length > 1 { 1 } else { 0 };
+                            frame.r9 = cap_count as u64;
+                            if cap_count > 0 {
+                                frame.r12 = cap_slots[0];
+                            } else {
+                                frame.r12 = 0;
+                            }
                         }
 
-                        message.words[0]
+                        if copyout_failed {
+                            SYS_ERR_IPC_COPYOUT
+                        } else {
+                            message.words[0]
+                        }
                     }
                     ReceiveResult::Blocked => {
                         arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
