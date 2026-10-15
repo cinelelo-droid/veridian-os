@@ -48,6 +48,14 @@ fn free_test_tcb(idx: usize) {
     let _ = scheduler::delete_thread(idx);
 }
 
+/// L03-IPC: `push_send`/`push_recv` now refuse anything `is_live_waiter`
+/// rejects — fixture TCBs must enter the matching wait state before the
+/// queue op, exactly like a real blocked thread.
+fn park_as_waiter(idx: usize, state: ThreadState) {
+    let mut g = scheduler::THREADS[idx].lock();
+    g.as_mut().expect("test TCB must exist").tcb.state = state;
+}
+
 /// (a) Donation established: a high-priority caller reply-waits on a
 /// low-priority server — the exact `pi_note_reply_wait` call the pairing
 /// sites (slowpath dispatch and both arch fastpaths) issue.
@@ -87,12 +95,14 @@ fn test_donation_removed_on_delivery() {
     let client = new_test_tcb("pi_t2_cli", DONOR_HI);
     let mut ep = IpcEndpoint::new();
 
+    park_as_waiter(server, ThreadState::BlockedOnReceive);
     ep.push_recv(server);
     assert_eq!(
         ep.pop_recv().map(|p| p.idx),
         Some(server),
         "receiver pop must deliver the waiting server"
     );
+    park_as_waiter(client, ThreadState::BlockedOnSend);
     ep.push_send(client);
     let (eff, record, edge) = pi_fields(server);
     assert_eq!(eff, DONOR_HI, "send-head donation must raise the counterpart");
@@ -188,8 +198,10 @@ fn test_timeout_purge() {
     let server = new_test_tcb("pi_t4_srv", BASE_LO);
     let client = new_test_tcb("pi_t4_cli", DONOR_HI);
     let mut ep = IpcEndpoint::new();
+    park_as_waiter(server, ThreadState::BlockedOnReceive);
     ep.push_recv(server);
     let _ = ep.pop_recv();
+    park_as_waiter(client, ThreadState::BlockedOnSend);
     ep.push_send(client);
     assert_eq!(pi_fields(server).1, Some((client, DONOR_HI)));
 
@@ -290,6 +302,9 @@ fn test_pio_highest_effective_first() {
     assert_eq!(pi_fields(w_don).0, 250, "setup: donation must be live");
 
     let mut ep = IpcEndpoint::new();
+    for w in [w_mid, w_hi, w_don] {
+        park_as_waiter(w, ThreadState::BlockedOnSend);
+    }
     ep.push_send(w_mid);
     ep.push_send(w_hi);
     ep.push_send(w_don);
@@ -320,6 +335,9 @@ fn test_pio_fifo_tie_break() {
     let w_b = new_test_tcb("pio_wb", 100);
 
     let mut ep = IpcEndpoint::new();
+    for w in [w_a, w_b] {
+        park_as_waiter(w, ThreadState::BlockedOnSend);
+    }
     ep.push_send(w_a);
     ep.push_send(w_b);
 

@@ -289,12 +289,17 @@ fn check_agent_memory_budget(pages: usize) -> Result<(), &'static str> {
     if AGENT_MEM_FAILED.load(Ordering::Relaxed) {
         return Err("agent-memory provisioning stopped after prior failure; resources retained");
     }
+    // LANE-09 ceiling audit: each rejection below emits a distinct
+    // AGENT-MEM CEILING marker so a resource-ceiling skip is greppably
+    // different from a defect skip in the boot log.
     let allocated = AGENT_MEM_ALLOCATED_PAGES.load(Ordering::Relaxed);
     if pages > AGENT_MEM_TOTAL_PAGES.saturating_sub(allocated) {
+        print("[loader] AGENT-MEM CEILING: untyped pool exhausted\n");
         return Err("insufficient agent-memory pages");
     }
     let banked = AGENT_MEM_TANK_NEXT.load(Ordering::Relaxed);
     if pages > AGENT_MEM_TANK_CAPACITY.saturating_sub(banked) {
+        print("[loader] AGENT-MEM CEILING: grant tank capacity exceeded\n");
         return Err("insufficient agent-memory grant tank capacity");
     }
     Ok(())
@@ -322,6 +327,15 @@ fn provision_zeroed_region(
         let page_vaddr = base + p as u64 * 4096;
         let allocated = AGENT_MEM_ALLOCATED_PAGES.load(Ordering::Relaxed);
         let src_idx = allocated / AGENT_MEM_SOURCE_PAGES;
+        // LANE-09 ceiling audit: check_agent_memory_budget bounds
+        // allocated < AGENT_MEM_TOTAL_PAGES, so src_idx is always in
+        // range — but init's panic handler is a silent `loop {}` (no
+        // output), so an out-of-range cursor must fail closed with a
+        // marker rather than panic-index the slot table.
+        if src_idx >= veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS.len() {
+            print("[loader] AGENT-MEM CEILING: pool source cursor out of range\n");
+            return Err("agent-memory pool source cursor out of range");
+        }
         if crate::runtime::retype_frame_4k_from_into(
             veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS[src_idx],
             frame_slot,
@@ -352,6 +366,14 @@ fn provision_zeroed_region(
             return Err("failed to map agent memory into child vspace");
         }
         let tank_idx = AGENT_MEM_TANK_NEXT.load(Ordering::Relaxed);
+        // LANE-09 ceiling audit: same fail-closed guard on the tank
+        // cursor — indexing AGENT_MEM_TANK_SLOTS at tank_idx >=
+        // CAPACITY (tank_idx / 4096 == 2) would panic, and init dies
+        // silently on panic.
+        if tank_idx >= AGENT_MEM_TANK_CAPACITY {
+            print("[loader] AGENT-MEM CEILING: grant tank exhausted\n");
+            return Err("agent-memory grant tank exhausted");
+        }
         let tank_cptr = AGENT_MEM_TANK_SLOTS[tank_idx / 4096];
         if crate::runtime::cnode_move(frame_slot, tank_cptr, (tank_idx % 4096) as u64)
             == u64::MAX
@@ -396,10 +418,17 @@ pub fn spawn_agent(
     {
         return Err("missing LLM weights");
     }
+    // LANE-09 (spawn-gate interaction): VfsServer is heap-exempt —
+    // 8aabe1d's exemption was dropped in the 29dab76 rewrite. The crate
+    // carries no allocator (every buffer is a static or stack frame), so
+    // a VISION_HEAP_SIZE grant is dead weight AND the budget probe would
+    // charge 512 pages the pool cannot spare on the full initramfs
+    // (llm 4096+12 workers + vision 512 = 4620 used of 5120; 512 more
+    // overflows), turning every vfs spawn into a guaranteed skip.
     let heap_size = match agent_kind {
-        AgentKind::Registry => 0,
+        AgentKind::Registry | AgentKind::VfsServer => 0,
         AgentKind::Llm => libveridian::types::LLM_HEAP_SIZE,
-        AgentKind::Vision | AgentKind::VfsServer => libveridian::types::VISION_HEAP_SIZE,
+        AgentKind::Vision => libveridian::types::VISION_HEAP_SIZE,
     };
     let worker_pages = if agent_kind == AgentKind::Llm {
         libveridian::types::LLM_WORKER_COUNT
@@ -612,7 +641,13 @@ pub fn spawn_agent(
     // ADR-0005 memory grant: pre-provision the child's heap (and the llm
     // worker stacks) from the dedicated agent-memory untypeds. Failure is
     // fatal to the spawn — an agent must never run on a partial heap.
-    if agent_kind != AgentKind::Registry {
+    //
+    // VfsServer is exempt alongside Registry (8aabe1d): the crate carries
+    // no allocator — every buffer is a static or stack frame — so a heap
+    // grant can never be touched, and on the full initramfs the llm grant
+    // leaves <512 pool pages, so the spawn would be rejected here and the
+    // storage profile would never see "[VFS] alive".
+    if agent_kind != AgentKind::Registry && agent_kind != AgentKind::VfsServer {
         provision_zeroed_region(
             vspace_phys,
             libveridian::types::AGENT_HEAP_BASE,

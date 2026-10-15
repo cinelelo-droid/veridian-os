@@ -385,7 +385,19 @@ The log must happen before the clear so that a lost fault cannot be hidden. The 
 
 ### 4.6 Owner notification
 
-- The owner may register a `Notification` object (a capability already held) to receive an asynchronous fault message.
+- The owner may register a `Notification` object (a capability already held)
+  to receive an asynchronous fault message. The verb is
+  `SYS_DMA_DOMAIN_BIND_NOTIFICATION` (67): `RDI` = domain cptr
+  (`WRITE` on the `DmaDomain` cap — the binding mutates the fault
+  surface), `RSI` = notification cptr (`WRITE` — the signal-authority
+  right `SYS_INTERRUPT_BIND` also requires). Both cptrs resolve in
+  the caller's own CSpace, so the owner can only ever wire a sink it
+  holds (ADR-0010: the bind grants no new authority). The stored
+  binding is the generation-exact `ObjectHandle` of the live registry
+  instance (R-16-D): a recycled occupant can never receive a fault.
+  Re-bind atomically replaces; there is deliberately no unbind verb —
+  a dead binding is released by the fault path on first use, and
+  domain teardown drops it with the object.
 - The notification carries only `word0` (fault reason code) and `label` (domain / source hint). It carries **no capability slots** and grants **no authority** (ADR-0010 and ADR-0005).
 - A `READ` on the `DmaDomain` cap allows polling the fault status (`DmaDomain::get_fault`).
 - The notification path does not itself quarantine the device; the quarantine decision is made by the kernel at fault time.
@@ -666,17 +678,17 @@ This addendum is documentation, not a design amendment. The ratified §6.1–§6
 |---|---|---|
 | §2.1 `CapType::DmaDomain` (17) + rights mask | `kernel/src/cap/capability.rs`, `kernel/src/cap/space.rs` | Implemented; `EXECUTE` rejected |
 | §2.3 creation bound + authority-gated create | `kernel/src/cap/space.rs` `dma_domain_create` | Implemented; `CapacityFull` fail-closed; CDT children |
-| §2.4/§2.6 syscalls 60–66 | `kernel/src/syscall/abi.rs`, `shared/src/syscall_abi.rs`, `kernel/src/syscall/mod.rs` | Implemented; 67–69 reserved |
+| §2.4/§2.6 syscalls 60–67 | `kernel/src/syscall/abi.rs`, `shared/src/syscall_abi.rs`, `kernel/src/syscall/mod.rs` | Implemented; 68–69 reserved |
 | §2.5 perms-aware `Frame` mapping | `kernel/src/cap/space.rs` `dma_domain_map`/`unmap` | Implemented; `GRANT`-alone not a mapping right |
 | §3.1/§3.2 quiesce + teardown rank | `kernel/src/cap/space.rs` `dma_domain_quiesce`, `destroy_cspace` `dma_domains_freed` | Implemented; refuse-with-zero-mutation preflight |
-| §4 fault surface + owner notification | `kernel/src/cap/space.rs` `dma_domain_get_fault`, `dma_domain_process_fault` | Implemented; word0+label notification, storm budget |
+| §4 fault surface + owner notification | `kernel/src/cap/space.rs` `dma_domain_get_fault`, `dma_domain_process_fault`, `dma_domain_bind_notification` | Implemented; word0+label notification, storm budget, generation-exact bind verb (67) |
 | §6.4.1 authority presentation (A-18-1) | `kernel/src/cap/space.rs` `dma_domain_attach_device`, `DeviceBroker::issue_dma_attachment` | Implemented; non-tagged `VirtioDevice` cap + `broker_token` binding |
 | §6.6 device re-assignment | `dma_domain_attach_device` + `dma_domain_detach_device` | Implemented; detach clears broker issuance |
 | §5.1 IR precondition | `dma_domain_attach_device` returns `UnsupportedBackend` | Implemented — no real attach |
 | F-15-2 per-device DTE on hardware | `iommu-program` backend | Not implemented — host-gated |
 | F-15-12 real AMD-Vi hardware test | — | Not implemented — host-gated |
 
-Host evidence: `cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml -- --test-threads=1` → 1057 passed, 0 failed, 19 ignored; 19 merged doctests passed. Production builds (`veridian-kernel`, `veridian-shared`, `iommu`, `iommu-program`) check clean.
+Host evidence: `cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml -- --test-threads=1` → 1438 passed, 0 failed, 19 ignored; 19 merged doctests passed. Production builds (`veridian-kernel`, `veridian-shared`, `iommu`, `iommu-program`) check clean.
 
 ---
 
