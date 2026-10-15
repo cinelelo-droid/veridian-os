@@ -4005,10 +4005,17 @@ const SPAWN_REPLY_BAD_OP: u64 = 5;
 /// Component name wire format: up to 7 extra u64 words = 56 bytes.
 const SPAWN_NAME_MAX: usize = 48;
 /// Dynamic-spawn rows: (cnode, tcb, endpoint, scratch) per component,
-/// disjoint from every boot-time slot window.
+/// disjoint from every boot-time slot window. The cnode/tcb pair lives
+/// in the agent-pattern block 250+row*10/251+row*10 (agent_idx 5..=8
+/// are never used by boot-time agents); the endpoint/scratch pair lives
+/// at 144+row*4/145+row*4 — NOT the old 350+row*10 window, which the
+/// merged VFS server claims as its frame window (342..490).
 const DYN_SPAWN_MAX: u64 = 4;
 /// Single root frame slot recycled for every mapped component page.
-const DYN_FRAME_RECYCLE_SLOT: u64 = 492;
+/// Slot 493 sits in the free gap between the AGENT_MEM grant tanks
+/// (491/492 — the old 492 assignment collided with tank 2) and the
+/// agent frame window base (500).
+const DYN_FRAME_RECYCLE_SLOT: u64 = 493;
 /// Bounded heap grant per component (64 × 4 KiB = 256 KiB) at
 /// AGENT_HEAP_BASE, sourced from the bootstrap untyped — never from the
 /// exhausted AGENT_MEM pool that boot-time agents draw on.
@@ -4112,8 +4119,8 @@ fn handle_spawn_request(word0: u64, out: &RecvOutput) -> u64 {
     }
     let cnode_slot = 250 + row * 10;
     let tcb_slot = 251 + row * 10;
-    let endpoint_slot = 350 + row * 10;
-    let scratch_slot = 351 + row * 10;
+    let endpoint_slot = 144 + row * 4;
+    let scratch_slot = 145 + row * 4;
     let arg0 = 5 + row; // dynamic components take agent-arg0 5..=8
 
     if !crate::loader::spawn_component(

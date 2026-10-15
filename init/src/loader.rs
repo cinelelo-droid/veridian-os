@@ -659,11 +659,15 @@ pub fn spawn_agent(
 /// boot-time `agent_idx` and grants a kind-sized heap from the fixed
 /// AGENT_MEM untypeds — a `run`-spawned component takes its slots from
 /// the caller's dedicated dynamic-spawn row and recycles ONE root frame
-/// slot for every mapped page (the provision_zeroed_region pattern:
-/// the mapping lives in the child's page tables and the FrameObject
-/// registry; the child holds mapped memory, not caps). This keeps the
-/// whole component inside a handful of root slots instead of a
-/// 1000-slot frame window the 12-bit root CNode cannot spare.
+/// slot for every mapped page. R-19-3/REV-02 note: `SYS_CNODE_REVOKE`
+/// now unmaps-and-frees the object, so the old "revoke the recycle slot,
+/// the child PTE keeps the frame alive" pattern would tear down every
+/// page it installed. Instead each mapped frame cap is MOVED into the
+/// component's own CNode (the grant tank pattern, without a separate
+/// tank object): the cap stays live, so the frame object and the child
+/// mapping stay live, and the component ends up holding caps to its own
+/// memory. Bank base CHILD_FRAME_BANK_BASE sits above every
+/// CHILD_CSPACE_* contract slot.
 ///
 /// Heap: `heap_pages` pages are granted at AGENT_HEAP_BASE from the
 /// bootstrap untyped via the same recycling slot — bounded and
@@ -682,11 +686,13 @@ pub fn spawn_component(
     heap_pages: u64,
 ) -> bool {
     print("[loader] Spawning component (dynamic, run-mediated)...\n");
-    if elf_data.len() < size_of::<Elf64_Ehdr>() {
-        print("[loader] ELF too small\n");
-        return false;
-    }
-    let ehdr = unsafe { &*(elf_data.as_ptr() as *const Elf64_Ehdr) };
+    let image = match elfplan::ElfImage::parse(elf_data, USER_SPACE_LIMIT) {
+        Ok(image) => image,
+        Err(_) => {
+            print("[loader] invalid ELF\n");
+            return false;
+        }
+    };
 
     let vspace_phys = vspace_create();
     if vspace_phys == u64::MAX {
@@ -757,18 +763,33 @@ pub fn spawn_component(
         return false;
     }
 
+    // Component-owned frame caps are banked into the child's own CNode
+    // starting here — above the CHILD_CSPACE_* contract slots (0..=5),
+    // the LLM worker window (256..=288), and the virtio device slot
+    // (320), none of which a `run`-spawned component receives.
+    const CHILD_FRAME_BANK_BASE: u64 = 512;
+    // The child CNode is 12-bit: 4096 - 512 = 3584 bankable frames
+    // (~14 MiB) per component — generous for any initramfs member.
+    const CHILD_FRAME_BANK_CAPACITY: u64 = 4096 - CHILD_FRAME_BANK_BASE;
+
     // Map a page into the child through `recycle_slot`: retype, fill via
-    // the init-side scratch window, map into the child VSpace, then
-    // revoke the root cap so the slot is free for the next page.
+    // the init-side scratch window, map into the child VSpace, then move
+    // the frame cap into the child CNode so the slot is free for the
+    // next page while the object (and the child's PTE) stays alive.
     // `src_len == 0` means "no file bytes" (stack/heap/BSS pages).
-    let scratch_base = 0x7000_0000_0000;
-    let map_page = |vspace_phys: u64,
-                    page_vaddr: u64,
-                    src_off: u64,
-                    dst_off: u64,
-                    src_len: u64,
-                    flags: u64,
-                    elf_data: &[u8]| -> bool {
+    let mut banked: u64 = 0;
+    let scratch_base = SCRATCH_VADDR;
+    let mut map_page = |vspace_phys: u64,
+                        page_vaddr: u64,
+                        src_off: u64,
+                        dst_off: u64,
+                        src_len: u64,
+                        flags: u64,
+                        elf_data: &[u8]| -> bool {
+        if banked >= CHILD_FRAME_BANK_CAPACITY {
+            print("[loader] component frame bank full\n");
+            return false;
+        }
         if retype_frame_4k_into(recycle_slot) == u64::MAX {
             print("[loader] failed to retype component frame\n");
             return false;
@@ -804,53 +825,40 @@ pub fn spawn_component(
             let _ = cnode_revoke(recycle_slot);
             return false;
         }
-        if cnode_revoke(recycle_slot) == u64::MAX {
-            print("[loader] failed to recycle component frame slot\n");
+        // The frame is mapped into the child: hand its cap to the
+        // component's CNode (a live cap keeps object + PTE alive). If
+        // the hand-off fails the spawn is abandoned — revoke is then the
+        // correct cleanup: R-19-3 unmaps the child PTE and frees the
+        // frame rather than leaving an owned-but-unreachable mapping.
+        if cnode_move(recycle_slot, cnode_slot, CHILD_FRAME_BANK_BASE + banked) == u64::MAX {
+            print("[loader] failed to bank component frame cap\n");
+            let _ = cnode_revoke(recycle_slot);
             return false;
         }
+        banked += 1;
         true
     };
 
-    let phoff = ehdr.e_phoff as usize;
-    let phnum = ehdr.e_phnum as usize;
-    for i in 0..phnum {
-        let phdr_offset = phoff + i * size_of::<Elf64_Phdr>();
-        if phdr_offset + size_of::<Elf64_Phdr>() > elf_data.len() {
-            print("[loader] Invalid program header offset\n");
-            return false;
+    for seg in image.load_segments() {
+        let mut flags = 0;
+        if seg.flags & elfplan::PF_X != 0 {
+            flags |= veridian_shared::syscall_abi::FRAME_MAP_EXEC;
         }
-        let phdr = unsafe { &*(elf_data.as_ptr().add(phdr_offset) as *const Elf64_Phdr) };
-        if phdr.p_type != 1 {
-            continue;
+        if seg.flags & elfplan::PF_W != 0 {
+            flags |= veridian_shared::syscall_abi::FRAME_MAP_WRITE;
         }
-        let start_page = phdr.p_vaddr & !0xFFF;
-        let end_page = (phdr.p_vaddr + phdr.p_memsz + 0xFFF) & !0xFFF;
-        let pages = (end_page - start_page) / 4096;
-        for p in 0..pages {
-            let page_vaddr = start_page + p * 4096;
-            // Same partial-page math as spawn_agent: the file-backed
-            // window inside this page is [copy_start, copy_end).
-            let copy_start = core::cmp::max(phdr.p_vaddr, page_vaddr);
-            let copy_end = core::cmp::min(phdr.p_vaddr + phdr.p_filesz, page_vaddr + 4096);
-            let (src_off, dst_off, src_len) = if copy_start < copy_end {
-                (
-                    phdr.p_offset + (copy_start - phdr.p_vaddr),
-                    copy_start - page_vaddr,
-                    copy_end - copy_start,
-                )
-            } else {
-                (0, 0, 0)
+        let mut page_vaddr = seg.start_page();
+        for _ in 0..seg.page_count() {
+            let (src_off, dst_off, src_len) = match seg.file_range_for_page(page_vaddr) {
+                Some((file_offset, copy_len, dst_page_offset)) => {
+                    (file_offset, dst_page_offset as u64, copy_len as u64)
+                }
+                None => (0, 0, 0),
             };
-            let mut flags = 0;
-            if phdr.p_flags & 1 != 0 {
-                flags |= veridian_shared::syscall_abi::FRAME_MAP_EXEC;
-            }
-            if phdr.p_flags & 2 != 0 {
-                flags |= veridian_shared::syscall_abi::FRAME_MAP_WRITE;
-            }
             if !map_page(vspace_phys, page_vaddr, src_off, dst_off, src_len, flags, elf_data) {
                 return false;
             }
+            page_vaddr += elfplan::PAGE_SIZE;
         }
     }
 
@@ -896,7 +904,7 @@ pub fn spawn_component(
         print("[loader] failed to create component TCB\n");
         return false;
     }
-    if tcb_configure(tcb_slot, ehdr.e_entry, stack_top, vspace_phys, cnode_slot) == u64::MAX {
+    if tcb_configure(tcb_slot, image.entry(), stack_top, vspace_phys, cnode_slot) == u64::MAX {
         print("[loader] failed to configure component TCB\n");
         return false;
     }
