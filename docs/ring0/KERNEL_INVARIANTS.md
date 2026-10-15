@@ -271,3 +271,49 @@ APIC ID. Iteration is by bit test over logical indices, never by
 `1..count_ones()`. Unselected logical CPUs must receive zero payload, INIT,
 SIPI, and attempt markers. An invalid snapshot is BSP-only before any AP
 attempt.
+
+## L13-2 registry owner-death reclamation (sec-remediation r2)
+
+Every global registry/table keyed by an owner (CSpace root, thread index, or
+VSpace root) was audited for the question: owner dies without explicit
+cleanup — reclaimed, leaked, or stale-usable? After this wave the answer is:
+
+| Registry / table | Keyed by | Owner-death disposition |
+| --- | --- | --- |
+| `CAP_SPACE` object arrays (cnodes, untypeds, endpoints, notifications, tcbs, frames, vms, vcpus, gmems, dma_domains) | object id via CDT | `destroy_cspace` frees the tree; the bounded internal orphan sweep (`orphan_cursor` + `ORPHAN_STATE` epoch) retries retained objects — RECLAIMED |
+| `CDT` derivation edges | cap slot | dies with the owning CSpace — RECLAIMED |
+| `PENDING_RECLAIM` / `CLAIMED_RECLAIM` | DmaDomain slot id (generation-exact `ObjectHandle`) | bounded quiesce queue; `purge_pending_reclaim` on free + `drain_pending_reclaim` retries — RECLAIMED (bounded at `MAX_DMA_DOMAINS`) |
+| `CREATED_VSPACES` | VSpace root + `owner_cspace_root` | `sweep_dead_owner_vspaces` at the reclaim drain points (L13 r1) — RECLAIMED |
+| `PENDING_EXIT_VSPACES` | VSpace root | `reap_exited_thread` retries at every switch; pin/"in-flight"/live-CPU refusals are transient — RECLAIMED |
+| `BOUND_INTERRUPTS` | IRQ + notification cap (generation-exact) | **this wave**: `sweep_dead_irq_bindings` at the same drain points + `unbind_irq_if_dead` fast-prune inside `trigger_hardware_interrupt`; `ioapic::mask` precedes slot drop — RECLAIMED |
+| `THREADS` / `KERNEL_STACKS` | thread index | `delete_thread`/`reap_exited_thread` free the slot + stack — RECLAIMED |
+| `CORE_QUEUES` (+ `timer_queue`) / endpoint wait queues | CPU / inside endpoint objects | apex `is_live_waiter` gate + `remove_thread(_timed_out)_from_ipc_queues`; dead timer events purged at tick — PURGED |
+| `PUSH_MAILBOXES` / `PULL_REQUESTS` | CPU | transient migration messages, bounded Q8 — no owner-keyed state |
+| DmaDomain `notification` + broker `attachment_issued` | per-object `ObjectHandle` / domain token | dies with the domain object; broker claims released by `clear_dma_attachments_for_domain` (R-16-F) — RECLAIMED |
+| `VIRTIO_DEVICES` | device id | device-scoped kernel-lifetime table — deliberately NOT owner-keyed (DELIBERATE GAP) |
+| `VM_AUTHORITIES` | provisioning slot | kernel-internal mint-once table — deliberately NOT owner-keyed (DELIBERATE GAP) |
+
+The wave also closes the check-then-walk TOCTOU on every foreign-VSpace
+page-table walk: `pin_vspace_walk`/`unpin_vspace_walk` claim the
+`VSpaceRecord.walk_pins` counter under one `CREATED_VSPACES` hold, and
+`claim_vspace_destroy` refuses (never waits) while a pin is held — every
+destroy entry retries on a later pass, which keeps the pin deadlock-free.
+Walkers pinned: `unmap_frame_translations`, `copy_to_user_in_vspace`,
+`delete_thread`/`release_provisioned_user_stack` provisioned-stack unmaps,
+`r01e_trace_tcb` diagnostic walks, `SYS_FRAME_UNMAP`/`SYS_FRAME_PROTECT`
+cross-CSpace mapping loops, `SYS_TCB_CONFIGURE` stack provisioning, and
+the `SYS_FRAME_MAP` `target_vspace` path. Callers' own VSpaces are
+documented pin-free (CPU affinity + live thread reference refuse destroy
+for the whole syscall). Refused pins fail closed: retain/degrade, never
+touch freed tables; saturation (`MAX_VSPACE_WALK_PINS` = 16) fails closed.
+
+Bounded deliberate gaps: a dead binding whose IRQ never re-fires lingers
+until the next drain point (≤16 slots, masked on prune — no storm);
+`VIRTIO_DEVICES`/`VM_AUTHORITIES` are kernel-lifetime tables by design;
+an unregistered live VSpace stays the C2-N1 unprovable class (retain,
+never guess).
+
+Host evidence: `sec13_vspace_hygiene` r2 wave (walk-pin refusal classes,
+destroy/sweep deferral, `unmap_frame_translations` retain-under-teardown,
+IRQ sweep drop+mask/keep/identity-exact/drain-point integration) — 26
+tests; suite green at 1439 passed / 0 failed / 19 ignored.

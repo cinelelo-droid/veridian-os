@@ -2,7 +2,10 @@
 //!
 //! Handles system calls from user mode and routes them to the appropriate subsystem.
 
-mod abi;
+// L13-2: `abi` is crate-visible so `cap::space`'s reclaim drain points
+// (`drain_pending_reclaim`, `destroy_cspace{,_handle}` tails) can run the
+// BOUND_INTERRUPTS owner-death sweep without pub-ing the ABI surface.
+pub(crate) mod abi;
 mod helpers;
 #[cfg(feature = "r01b-runtime-ipc")]
 pub(crate) mod r01b3_trace;
@@ -778,6 +781,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return Err("frame already mapped at target virtual address");
                 }
 
+                // L13-2: no walk pin needed - `vspace_root` is the running
+                // caller's own address space: its per-CPU affinity bit and
+                // live thread reference refuse every destroy/orphan-sweep
+                // for the whole syscall.
                 let mut vmm = PageTableManager::new_for_process(vspace_root);
                 if vmm.translate(user_vaddr).is_some() {
                     return Err("virtual address already mapped");
@@ -857,13 +864,32 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         continue;
                     }
                     let mapped_virt = VirtAddr::new(mapping.user_vaddr);
+                    // L13-2: pin the target VSpace for the unmap walk -
+                    // `mapping.vspace_root` may name a foreign (cross-CSpace
+                    // shared) VSpace, so nothing here otherwise stops an
+                    // owner-death sweep from freeing its PML4 between the
+                    // liveness check and `unmap_page`'s page-table walk.
+                    // A refused pin means the VSpace is already dead or
+                    // tearing down: its PTEs belong to the destroyer now,
+                    // so only the stale mapping bookkeeping is dropped.
+                    if !crate::mm::vmm::pin_vspace_walk(mapping.vspace_root) {
+                        if !frame_obj.remove_mapping_exact(mapping) {
+                            return Err("frame mapping metadata missing");
+                        }
+                        if first_unmapped_vaddr.is_none() {
+                            first_unmapped_vaddr = Some(mapping.user_vaddr);
+                        }
+                        continue;
+                    }
                     let mut vmm = PageTableManager::new_for_process(mapping.vspace_root);
                     let unmapped_phys = match vmm.unmap_page(mapped_virt) {
                         Ok(phys) => phys,
                         Err(crate::mm::vmm::UnmapError::NotMapped) => {
+                            crate::mm::vmm::unpin_vspace_walk(mapping.vspace_root);
                             return Err("frame mapping missing in page tables");
                         }
                         Err(crate::mm::vmm::UnmapError::ShootdownFailed(err)) => {
+                            crate::mm::vmm::unpin_vspace_walk(mapping.vspace_root);
                             crate::serial_println!(
                                 "[SYSCALL] SYS_FRAME_UNMAP: TLB shootdown failed ({:?}); frame not reclaimed",
                                 err
@@ -871,6 +897,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             return Err("TLB shootdown failed; frame not reclaimed");
                         }
                     };
+                    crate::mm::vmm::unpin_vspace_walk(mapping.vspace_root);
                     if unmapped_phys != frame_obj.phys_base() {
                         return Err("unmapped physical frame does not match capability");
                     }
@@ -958,29 +985,44 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         continue;
                     }
                     let mapped_virt = VirtAddr::new(mapping.user_vaddr);
+                    // L13-2: pin the target VSpace across unmap+remap -
+                    // same freed-PML4 race as SYS_FRAME_UNMAP. A refused pin
+                    // means the destroyer owns the PTEs now: drop the stale
+                    // mapping bookkeeping, there is nothing to re-protect.
+                    if !crate::mm::vmm::pin_vspace_walk(mapping.vspace_root) {
+                        if !frame_obj.remove_mapping_exact(mapping) {
+                            return Err("frame mapping metadata missing");
+                        }
+                        continue;
+                    }
                     let mut vmm = PageTableManager::new_for_process(mapping.vspace_root);
-                    let unmapped_phys = match vmm.unmap_page(mapped_virt) {
-                        Ok(phys) => phys,
-                        Err(crate::mm::vmm::UnmapError::NotMapped) => {
-                            return Err("frame mapping missing in page tables");
+                    let protect_result: Result<(), &'static str> = (|| {
+                        let unmapped_phys = match vmm.unmap_page(mapped_virt) {
+                            Ok(phys) => phys,
+                            Err(crate::mm::vmm::UnmapError::NotMapped) => {
+                                return Err("frame mapping missing in page tables");
+                            }
+                            Err(crate::mm::vmm::UnmapError::ShootdownFailed(err)) => {
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_FRAME_PROTECT: TLB shootdown failed ({:?}); page left unmapped until re-map",
+                                    err
+                                );
+                                return Err("TLB shootdown failed; page not re-mapped");
+                            }
+                        };
+                        if unmapped_phys != frame_obj.phys_base() {
+                            return Err("unmapped physical frame does not match capability");
                         }
-                        Err(crate::mm::vmm::UnmapError::ShootdownFailed(err)) => {
-                            crate::serial_println!(
-                                "[SYSCALL] SYS_FRAME_PROTECT: TLB shootdown failed ({:?}); page left unmapped until re-map",
-                                err
-                            );
-                            return Err("TLB shootdown failed; page not re-mapped");
-                        }
-                    };
-                    if unmapped_phys != frame_obj.phys_base() {
-                        return Err("unmapped physical frame does not match capability");
-                    }
 
-                    vmm.map_page(mapped_virt, frame_obj.phys_base(), page_flags)
-                        .map_err(|_| "page table allocation failed")?;
-                    if !frame_obj.update_mapping_flags(mapping, frame.rsi) {
-                        return Err("frame mapping metadata missing");
-                    }
+                        vmm.map_page(mapped_virt, frame_obj.phys_base(), page_flags)
+                            .map_err(|_| "page table allocation failed")?;
+                        if !frame_obj.update_mapping_flags(mapping, frame.rsi) {
+                            return Err("frame mapping metadata missing");
+                        }
+                        Ok(())
+                    })();
+                    crate::mm::vmm::unpin_vspace_walk(mapping.vspace_root);
+                    protect_result?;
                 }
                 Ok(())
             });
@@ -1588,9 +1630,16 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // the same model delete_thread uses (NEW-2): boot/component
             // VSpaces are never registered and are configured at spawn,
             // not through this syscall.
-            if !crate::mm::vmm::vspace_is_registered(vspace_root) {
+            // L13-2: the liveness check is now a held WALK PIN - a bare
+            // `vspace_is_registered` verdict went stale the instant the
+            // registry lock dropped, letting an owner-death sweep free
+            // the PML4 before the stack map below walked it. The pin is
+            // held across stack provisioning AND `configure_user_thread`;
+            // on success the target TCB's own `vspace_root` reference
+            // takes over as the liveness guard.
+            if !crate::mm::vmm::pin_vspace_walk(vspace_root) {
                 crate::serial_println!(
-                    "[SYSCALL] SYS_TCB_CONFIGURE: refused — VSpace {:#x} is not registered (dead or never created)",
+                    "[SYSCALL] SYS_TCB_CONFIGURE: refused — VSpace {:#x} is not registered or is tearing down",
                     vspace_root.as_u64()
                 );
                 return u64::MAX;
@@ -1625,6 +1674,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             crate::serial_println!(
                                 "[SYSCALL] SYS_TCB_CONFIGURE: out of memory for auto-provisioned stack"
                             );
+                            crate::mm::vmm::unpin_vspace_walk(vspace_root);
                             return u64::MAX;
                         }
                     }
@@ -1645,6 +1695,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 {
                     crate::serial_println!("[SYSCALL] stack map: page table OOM");
                     let _ = crate::mm::pmm::PMM.lock().free(stack_phys, 0);
+                    crate::mm::vmm::unpin_vspace_walk(vspace_root);
                     return u64::MAX;
                 }
 
@@ -1671,13 +1722,20 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             })
             .unwrap_or(None);
 
-            match scheduler::configure_user_thread(
+            let configure_result = scheduler::configure_user_thread(
                 target_idx,
                 entry_point,
                 final_stack_top,
                 vspace_root,
                 cspace_root_override,
-            ) {
+            );
+            // L13-2: the walk pin spans stack provisioning AND the TCB
+            // adoption. On success the configured thread's own
+            // `vspace_root` reference is the liveness guard; on failure
+            // nothing references the tables and the claim releases here.
+            crate::mm::vmm::unpin_vspace_walk(vspace_root);
+
+            match configure_result {
                 Ok(()) => {
                     if let Some((old_vspace, old_phys, old_va)) = previous_provisioned {
                         let replaced = provisioned
@@ -2456,8 +2514,16 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return Err("frame already mapped at target virtual address");
                 }
 
+                // L13-2: pin the target VSpace across translate+map -
+                // `target_vspace` may name a foreign VSpace whose owner
+                // can die mid-call; without the claim an owner-death
+                // sweep could free the PML4 the walk is reading.
+                if !crate::mm::vmm::pin_vspace_walk(target_vspace) {
+                    return Err("target VSpace is dead or tearing down");
+                }
                 let mut vmm = PageTableManager::new_for_process(target_vspace);
                 if vmm.translate(VirtAddr::new(user_vaddr)).is_some() {
+                    crate::mm::vmm::unpin_vspace_walk(target_vspace);
                     return Err("virtual address already mapped");
                 }
 
@@ -2472,8 +2538,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     }
                 }
 
-                vmm.map_page(VirtAddr::new(user_vaddr), frame_phys, final_pte_flags)
-                    .map_err(|_| "page table allocation failed")?;
+                let map_result = vmm.map_page(
+                    VirtAddr::new(user_vaddr),
+                    frame_phys,
+                    final_pte_flags,
+                );
+                crate::mm::vmm::unpin_vspace_walk(target_vspace);
+                map_result.map_err(|_| "page table allocation failed")?;
                 frame_obj.add_mapping(target_vspace, user_vaddr, map_flags, caller_root);
 
                 Ok(())
@@ -3860,6 +3931,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             }
 
             let num_pages = size / PAGE_SIZE;
+            // L13-2: no walk pin needed - `caller_root` is the running
+            // caller's own VSpace (affinity + thread reference refuse
+            // destroy/sweep for the whole syscall).
             let mut vmm = PageTableManager::new_for_process(caller_root);
 
             for i in 0..num_pages {
@@ -4301,6 +4375,8 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 Ok(r) => r,
                 Err(_) => return u64::MAX,
             };
+            // L13-2: no walk pin needed - the caller's own VSpace is
+            // CPU-affine and thread-referenced for the whole syscall.
             let vmm = PageTableManager::new_for_process(vspace_root);
             let phys = match validate_dma_window(&vmm, vaddr, len) {
                 Ok(p) => p,
@@ -5514,12 +5590,23 @@ pub fn trigger_hardware_interrupt(irq: u8) {
             .cloned()
     };
 
-    if let Some(bound) = bound {
-        let waiter = crate::cap::space::with_notification_mut(&bound.notification, |notif| {
-            notif.signal(bound.badge)
-        });
+    let Some(bound) = bound else { return };
 
-        if let Some(Some(thread_idx)) = waiter {
+    // L13-2: dead-notification fast prune. `with_notification_mut`
+    // returning None means the retained handle no longer resolves -
+    // owner CSpace destroyed, object reclaimed, or slot recycled -
+    // which is terminal (generation mismatch can never un-happen).
+    // Reclaim the slot and mask the line now rather than letting an
+    // abandoned binding storm this IRQ with doomed revalidations
+    // until the next reclaim drain prunes it.
+    let Some(waiter) = crate::cap::space::with_notification_mut(&bound.notification, |notif| {
+        notif.signal(bound.badge)
+    }) else {
+        let _ = abi::unbind_irq_if_dead(irq, &bound.notification);
+        return;
+    };
+
+    if let Some(thread_idx) = waiter {
             let final_word =
                 crate::cap::space::with_notification_mut(&bound.notification, |notif| {
                     notif.wait(thread_idx)
@@ -5530,7 +5617,6 @@ pub fn trigger_hardware_interrupt(irq: u8) {
             scheduler::with_tcb_mut(thread_idx, |tcb| tcb.notification_bits = val);
             scheduler::unblock_thread(thread_idx);
         }
-    }
 }
 
 fn sys_policy_inject(policy_cptr: u64, rules_ptr: u64) -> Result<(), &'static str> {
