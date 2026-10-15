@@ -178,7 +178,11 @@ $MarkerProfiles = [ordered]@{
         '[KERN] VeridianOS boot',
         '[KERN] BootInfo validated',
         '[KERN] Memory management initialized',
-        '[PCI] probe complete',
+        # NOTE: storage-d1 -> pci-program -> iommu-program -> iommu-smoke, so
+        # the plain `[PCI] probe complete` line is cfg'd OUT (kernel main.rs
+        # gates it on `not(iommu-smoke)`). The deterministic evidence that
+        # enumeration ran is the ECAM banner probe_into always prints.
+        '[PCI] ECAM segment=0',
         '[D1] blk device found',
         '[PHASE4] virtio-pci transport initialized',
         '[PHASE4] broker provisioned virtio-blk',
