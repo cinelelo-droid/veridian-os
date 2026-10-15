@@ -1085,7 +1085,7 @@ try {
             $shellSteps = @(
                 @{ Command = ''; Expected = "`n" },
                 @{ Command = 'help'; Expected = 'Available commands:' },
-                @{ Command = 'echo hi'; Expected = "echo hi`nhi`n" },
+                @{ Command = 'echo hi'; Expected = "echo hi`nhi`n"; Ready = '[echo-srv] online' },
                 @{ Command = 'mem'; Expected = 'System Telemetry Statistics:' },
                 @{ Command = 'ps'; Expected = 'Active system threads:' },
                 @{ Command = 'cap'; Expected = 'Shell Process Capability Slots Layout:' }
@@ -1093,6 +1093,7 @@ try {
             $shellStep = 0
             $shellPending = $false
             $shellOffset = 0
+            $shellReadyDeadline = $null
         } else {
             $qemuArgs += @("-serial", "file:$serialLogQemu")
         }
@@ -1184,15 +1185,35 @@ try {
                         if (-not $shellPending) {
                             $remainingMs = [int]($QemuTimeoutSec * 1000 - $swBoot.Elapsed.TotalMilliseconds)
                             if ($remainingMs -le 0) { break }
-                            $serialStream.WriteTimeout = $remainingMs
-                            $shellOffset = $text.Length
-                            $command = $shellSteps[$shellStep].Command
-                            $bytes = [System.Text.Encoding]::ASCII.GetBytes($command + "`n")
-                            $serialStream.Write($bytes, 0, $bytes.Length)
-                            $label = if ($command) { $command } else { '<blank LF>' }
-                            [System.IO.File]::AppendAllText($commandsLog,
-                                ("{0:F3}s: {1}`r`n" -f $swBoot.Elapsed.TotalSeconds, $label))
-                            $shellPending = $true
+                            # Optional per-step readiness gate ('Ready'): the
+                            # command is sent only after the marker text has
+                            # appeared on the serial stream, so steps whose
+                            # handler is a ring-3 service (echo-srv backs the
+                            # shell 'echo' builtin on the merged tree) cannot
+                            # fire into a dead letter before the service
+                            # registers. Grace: if the marker never appears
+                            # (older trees / different init), the command is
+                            # sent anyway after 30 s rather than deadlocking
+                            # the gate on a service that does not exist there.
+                            if ($null -eq $shellReadyDeadline) {
+                                $shellReadyDeadline = $swBoot.Elapsed.TotalSeconds + 30.0
+                            }
+                            $readyMarker = $shellSteps[$shellStep].Ready
+                            $readyOk = ($null -eq $readyMarker) -or
+                                $text.Contains($readyMarker) -or
+                                ($swBoot.Elapsed.TotalSeconds -ge $shellReadyDeadline)
+                            if ($readyOk) {
+                                $shellReadyDeadline = $null
+                                $serialStream.WriteTimeout = $remainingMs
+                                $shellOffset = $text.Length
+                                $command = $shellSteps[$shellStep].Command
+                                $bytes = [System.Text.Encoding]::ASCII.GetBytes($command + "`n")
+                                $serialStream.Write($bytes, 0, $bytes.Length)
+                                $label = if ($command) { $command } else { '<blank LF>' }
+                                [System.IO.File]::AppendAllText($commandsLog,
+                                    ("{0:F3}s: {1}`r`n" -f $swBoot.Elapsed.TotalSeconds, $label))
+                                $shellPending = $true
+                            }
                         }
                     }
                 }
