@@ -10,7 +10,10 @@ pub(super) fn thread_tid(thread_idx: usize) -> Option<u64> {
     scheduler::with_tcb_mut(thread_idx, |tcb| tcb.tid)
 }
 
-pub(super) fn current_cspace_root() -> Result<Capability, &'static str> {
+/// pub(crate) so the host-side sec_capiso suite can compose the
+/// dispatch-arm gate sequence — same visibility idiom as
+/// `ensure_policy_target_isolation` below.
+pub(crate) fn current_cspace_root() -> Result<Capability, &'static str> {
     let idx = scheduler::current_thread_idx().ok_or("no current thread")?;
     let root = scheduler::with_tcb_mut(idx, |tcb| tcb.cspace_root.clone())
         .and_then(|v| v)
@@ -41,7 +44,10 @@ pub(super) fn lookup_cptr(cptr: u64) -> Result<Capability, &'static str> {
     crate::cap::space::lookup_cap(&root, cptr).ok_or("invalid capability pointer")
 }
 
-pub(super) fn lookup_typed_cptr(
+/// pub(crate) so the host-side sec_capiso suite can compose the
+/// dispatch-arm gate sequence — same visibility idiom as
+/// `ensure_policy_target_isolation` below.
+pub(crate) fn lookup_typed_cptr(
     cptr: u64,
     expected_type: CapType,
     required_right: CapRights,
@@ -231,7 +237,8 @@ pub(super) fn decode_vspace_root_for_caller(
 
 /// REV-01: the target's stored CSpace root as an exact `ObjectHandle` —
 /// generation-exact comparison, so a recycled root id can never alias.
-pub(super) fn thread_cspace_root_handle(
+/// `pub(crate)` for the same sec_capiso pinning idiom.
+pub(crate) fn thread_cspace_root_handle(
     thread_idx: usize,
 ) -> Result<crate::cap::capability::ObjectHandle, &'static str> {
     scheduler::with_tcb_mut(thread_idx, |tcb| {
@@ -243,7 +250,10 @@ pub(super) fn thread_cspace_root_handle(
 
 /// Root identity is a full-handle compare: `(id, generation)` — a
 /// recycled CNode slot never aliases the caller's root.
-pub(super) fn ensure_tcb_target_isolation(
+/// pub(crate) so the host-side sec_capiso suite can compose the
+/// dispatch-arm gate sequence — same visibility idiom as
+/// `ensure_policy_target_isolation` below.
+pub(crate) fn ensure_tcb_target_isolation(
     caller_root: crate::cap::capability::ObjectHandle,
     target_root: crate::cap::capability::ObjectHandle,
     tcb_cap: &Capability,
@@ -379,7 +389,10 @@ pub(super) fn rollback_anon_user_pages(
     }
 }
 
-pub(super) fn bound_tcb_thread_idx(tcb_cap: &Capability) -> Result<usize, &'static str> {
+/// pub(crate) so the host-side sec_capiso suite can compose the
+/// dispatch-arm gate sequence — same visibility idiom as
+/// `ensure_policy_target_isolation` below.
+pub(crate) fn bound_tcb_thread_idx(tcb_cap: &Capability) -> Result<usize, &'static str> {
     match crate::cap::space::with_tcb_object_mut(tcb_cap, |tcb_obj| {
         tcb_obj.bound_thread_idx()
     }) {
