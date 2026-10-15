@@ -2567,7 +2567,48 @@ impl CapabilitySpace {
                         // Pack fault reason into low 32 bits and the domain id as a
                         // source hint into the high 32 bits.
                         let word = (reason & 0xffff_ffff) | ((domain_id & 0xffff_ffff) << 32);
-                        let _ = notif.signal(word);
+                        // L03-IPC (dequeue→wake sweep): `signal` pops the
+                        // first live waiter and returns its `PoppedPeer`
+                        // receipt — dropping it here would strand the thread:
+                        // unlinked from the queue yet still parked in
+                        // `BlockedOnNotification` with no timeout armed.
+                        // Complete the signal-side contract exactly like the
+                        // SYS_SIGNAL arm: prove the slot still names the
+                        // popped generation, drain the word, and store the
+                        // bits atomically with the generation-gated wake.
+                        if let Some(waiter) = notif.signal(word) {
+                            let waiter_live =
+                                crate::sched::scheduler::with_tcb_mut(waiter.idx, |tcb| {
+                                    tcb.generation == waiter.generation
+                                        && !tcb.dying
+                                        && tcb.state
+                                            == crate::sched::tcb::ThreadState::BlockedOnNotification
+                                })
+                                .unwrap_or(false);
+                            if waiter_live {
+                                // `None` means a racing drain emptied the
+                                // word and `wait()` atomically re-parked the
+                                // waiter — it is linked again, so waking it
+                                // would leave stale links. Only a real
+                                // drained word wakes.
+                                if let Some(val) = notif.wait(waiter.idx) {
+                                    crate::sched::scheduler::unblock_thread_at(
+                                        waiter.idx,
+                                        Some(waiter.generation),
+                                        |e| {
+                                            if e.tcb.state
+                                                == crate::sched::tcb::ThreadState::BlockedOnNotification
+                                            {
+                                                e.tcb.notification_bits = val;
+                                                true
+                                            } else {
+                                                false
+                                            }
+                                        },
+                                    );
+                                }
+                            }
+                        }
                     }
                 } else {
                     // The bound instance is dead; a registry slot generation

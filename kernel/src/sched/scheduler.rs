@@ -2112,7 +2112,7 @@ pub fn timer_tick(_tick: u64) {
     // into a waiter that already returned SYS_ERR_IPC_TIMEOUT.
     for &(thread_idx, generation) in &ipc_timeouts[..ipc_timeout_count] {
         if crate::cap::space::remove_timed_out_thread_from_ipc_queues(thread_idx, generation) {
-            unblock_thread_at(thread_idx, Some(generation));
+            unblock_thread_at(thread_idx, Some(generation), |_| true);
         }
     }
 
@@ -2248,6 +2248,14 @@ pub fn arm_ipc_timeout(timeout_us: u64) {
 /// SYS_ERR_IPC_TIMEOUT. Also clears the deadline (a normal wake leaves a
 /// stale entry in the timer queue; the expired-loop ignores threads that
 /// are no longer IPC-blocked).
+///
+/// L03-IPC (dequeue→wake sweep): a timed-out wait is DEAD — drop every
+/// wait-instance token a racing delivery may still have committed between
+/// the queue purge and this resume (`pending_ipc`, `pending_send_error`,
+/// `reply_thread`, `notification_bits`).  They belong to the wait that
+/// timed out; left in place they resurrect into the thread's NEXT wait —
+/// a stale delivery — and `reply_thread` in particular doubles as the
+/// reply-wait pin the generation-gated unblocks consult.
 pub fn take_ipc_timeout() -> bool {
     let Some(idx) = current_thread_idx() else { return false };
     let mut timed_out = false;
@@ -2255,21 +2263,50 @@ pub fn take_ipc_timeout() -> bool {
         timed_out = entry.tcb.ipc_timed_out;
         entry.tcb.ipc_timed_out = false;
         entry.tcb.ipc_deadline = 0;
+        if timed_out {
+            entry.tcb.pending_ipc = None;
+            entry.tcb.pending_send_error = None;
+            entry.tcb.reply_thread = None;
+            entry.tcb.notification_bits = 0;
+        }
     }
     timed_out
 }
 
-/// Unblock a thread.
-pub fn unblock_thread(thread_idx: usize) {
-    unblock_thread_at(thread_idx, None);
-}
-
-fn unblock_thread_at(thread_idx: usize, generation: Option<u64>) {
+/// Wake `thread_idx` out of an IPC/notification wait.
+///
+/// L03-IPC (dequeue→wake sweep): every caller that reached `thread_idx`
+/// through a wait-queue pop (`PoppedPeer` receipt) MUST pass that
+/// receipt's generation as `Some(gen)` — `placement::wake_target_is_live`
+/// refuses a recycled slot (a new occupant re-blocked in a fresh wait is
+/// never spuriously woken) and a `dying` mark (delete/suspend teardown
+/// owns the thread).  `None` is the authority-wake form for the timer
+/// purge and supervisor paths that hold no receipt.
+///
+/// `confirm` is the wait-instance pin: it runs under the same
+/// THREADS+CORE_QUEUES hold as the generation/dying/state gate, so a
+/// caller-chosen token — `pending_ipc.is_some()` for a committed
+/// delivery, `reply_thread == Some(peer)` for a reply edge, intrusive
+/// links still clear for a popped sender, a payload write for a
+/// notification waiter — stays atomic with the wake.  A same-generation
+/// thread that consumed the delivery, timed out, and re-blocked in a NEW
+/// wait fails the pin and is left parked.  `|_| true` when no token
+/// applies.  A `false` return abandons the wake; the caller's committed
+/// state is untouched (the pop already consumed the queue link — the
+/// wait is dropped, matching the stale-pop contract).
+pub(crate) fn unblock_thread_at<F>(
+    thread_idx: usize,
+    generation: Option<u64>,
+    confirm: F,
+) where
+    F: FnOnce(&mut ThreadEntry) -> bool,
+{
     // C2-D3/D7 (feature `pi-inheritance`): the wait this thread was blocked
     // on has ended — release its recorded donation edge. Runs before any
     // scheduler lock is taken; a thread with no edge is a cheap no-op.
     #[cfg(feature = "pi-inheritance")]
     pi_release_donation(thread_idx);
+    let mut confirm = Some(confirm);
     loop {
         let cpu = {
             let thread = THREADS[thread_idx].lock();
@@ -2287,36 +2324,41 @@ fn unblock_thread_at(thread_idx: usize, generation: Option<u64>) {
                 drop(q);
                 continue;
             }
-            if entry.tcb.dying || generation.is_some_and(|g| g != entry.tcb.generation) {
+            let wakeable = matches!(
+                entry.tcb.state,
+                ThreadState::BlockedOnSend
+                    | ThreadState::BlockedOnReceive
+                    | ThreadState::BlockedOnNotification
+            );
+            if !placement::wake_target_is_live(
+                wakeable,
+                entry.tcb.dying,
+                entry.tcb.generation,
+                generation,
+            ) || !confirm.take().map(|c| c(entry)).unwrap_or(false)
+            {
                 return;
             }
-            match entry.tcb.state {
-                ThreadState::BlockedOnSend
-                | ThreadState::BlockedOnReceive
-                | ThreadState::BlockedOnNotification => {
-                    entry.tcb.ipc_deadline = 0;
-                    entry.tcb.state = ThreadState::Ready;
-                    entry.sched_ctx.replenish(q.local_ticks);
-                    let pri = entry.tcb.priority as usize;
-                    drop(thread);
-                    push_ready_back_inner(&mut q, pri, thread_idx);
-                    if q.current == q.idle_idx {
-                        schedule_next_timer(&mut q);
-                    }
+            entry.tcb.ipc_deadline = 0;
+            entry.tcb.state = ThreadState::Ready;
+            entry.sched_ctx.replenish(q.local_ticks);
+            let pri = entry.tcb.priority as usize;
+            drop(thread);
+            push_ready_back_inner(&mut q, pri, thread_idx);
+            if q.current == q.idle_idx {
+                schedule_next_timer(&mut q);
+            }
 
-                    let my_cpu = crate::mm::tlb::current_cpu_index();
-                    if cpu != my_cpu {
-                        unsafe {
-                            crate::arch::x86_64::smp::send_preemption_ipi(
-                                crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(
-                                    cpu as u8,
-                                )
-                                .expect("scheduler target must be a logical CPU"),
-                            );
-                        }
-                    }
+            let my_cpu = crate::mm::tlb::current_cpu_index();
+            if cpu != my_cpu {
+                unsafe {
+                    crate::arch::x86_64::smp::send_preemption_ipi(
+                        crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(
+                            cpu as u8,
+                        )
+                        .expect("scheduler target must be a logical CPU"),
+                    );
                 }
-                _ => {}
             }
         }
         break;

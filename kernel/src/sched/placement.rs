@@ -106,6 +106,46 @@ pub const fn expired_timer_is_live_wake(
         && armed_deadline == event_deadline
 }
 
+/// L03-IPC: the dequeue→wake liveness gate — the unblock-side twin of the
+/// pop/push `is_live_waiter` discipline.
+///
+/// A wait-queue pop proved the peer was a live waiter AT unlink time, but
+/// the wake that follows runs without the queue lock held: between pop
+/// and unblock the slot may have timed out, been purged, died, or been
+/// recycled (freed and re-bound to a new thread that can itself be parked
+/// in a fresh IPC wait).  An ungated wake then flips a NEW occupant's
+/// `BlockedOn*` state to `Ready` while its intrusive links still chain a
+/// wait-queue it expects to complete — the stale-wake/stale-link class
+/// closed on the enqueue side.
+///
+/// `expected_generation` is the generation the pop receipt (`PoppedPeer`)
+/// pinned.  `Some` refuses any other occupant of the slot; `None` is the
+/// authority-wake form for callers holding no receipt (e.g. a supervisor
+/// restart), which the gate reduces to the `dying`+state checks alone.
+/// The full `Option` is taken rather than a bare `u64` so a missing
+/// receipt is an explicit choice at the call site, never a silent gap.
+///
+/// `blocked_on_ipc` reports the state component separately so the caller
+/// can reuse the production `BlockedOnSend | BlockedOnReceive |
+/// BlockedOnNotification` wakeable set.  The WAIT-instance residue (a
+/// same-generation thread that consumed this delivery and re-blocked) is
+/// not expressible here — `unblock_thread_at` composes this predicate
+/// with the caller's `confirm` pin under one TCB+queue lock hold.
+#[inline]
+pub const fn wake_target_is_live(
+    blocked_on_ipc: bool,
+    dying: bool,
+    slot_generation: u64,
+    expected_generation: Option<u64>,
+) -> bool {
+    blocked_on_ipc
+        && !dying
+        && match expected_generation {
+            Some(g) => g == slot_generation,
+            None => true,
+        }
+}
+
 /// Errors returned by the hardware-independent run-queue placement model.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PlacementError {
