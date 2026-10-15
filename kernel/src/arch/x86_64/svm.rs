@@ -194,6 +194,18 @@ const UART_MSR: u16 = 6;
 const UART_SCR: u16 = 7;
 const UART_LCR_DLAB: u8 = 1 << 7;
 const UART_IIR_NO_INTERRUPT: u8 = 1;
+/// IIR code for a received-data-available interrupt (bit0 clear =
+/// interrupt pending, bits[3:1] = 010). Only the GCP-channel RX path
+/// reports it.
+#[cfg(feature = "guest-control")]
+const UART_IIR_RDAI: u8 = 0x04;
+/// IER bit: enable received-data-available interrupts.
+#[cfg(feature = "guest-control")]
+const UART_IER_RDAI: u8 = 1 << 0;
+/// FCR bit: reset/discard the receive FIFO.
+#[cfg(feature = "guest-control")]
+const UART_FCR_CLEAR_RX: u8 = 1 << 1;
+const UART_LSR_DR: u8 = 1 << 0;
 const UART_LSR_THRE: u8 = 1 << 5;
 const UART_LSR_TEMT: u8 = 1 << 6;
 const UART_LINE_BUFFER_SIZE: usize = 160;
@@ -1779,10 +1791,107 @@ struct SvmLinuxUart {
     line_buffer: [u8; UART_LINE_BUFFER_SIZE],
     line_len: usize,
     saw_output: bool,
+    /// GCP session bound to this UART's byte stream (lane05 r3): guest
+    /// THR writes feed the protocol decoder, RBR reads drain the
+    /// channel's TX queue, LSR.DR / IIR.RDAI reflect queue occupancy.
+    /// Present only when `guest-control` is compiled in.
+    #[cfg(feature = "guest-control")]
+    channel: crate::guest_control::channel::GuestChannel,
+    /// Level-latch for the COM1 (IRQ4) injection edge: asserted after an
+    /// EVENTINJ for pending RX data, cleared when the queue drains — a
+    /// level-triggered line reasserts only after the guest empties it.
+    #[cfg(feature = "guest-control")]
+    rx_irq_asserted: bool,
 }
+
+/// Local supervisor HELLO for the GCP channel on COM1 (lane05 r3). The
+/// offer is the ratified request-direction root plus whatever extension
+/// drafts are compiled (`EXTENSION_FEATURES` folds to
+/// `FEATURE_GUEST_EXEC` under `gcp-exec`, else 0 — the feature tables
+/// enforce that mask either way). Identity fields are per-launch
+/// constants: opaque instance tags, not authentication material. The
+/// version span is 1.0..=1.1 so a non-zero feature word is legal, and
+/// `max_message_len` advertises the channel's real RX bound — a peer
+/// sending a bigger frame is honestly told its size limit up front.
+#[cfg(feature = "guest-control")]
+fn svm_linux_supervisor_hello() -> crate::guest_control::wire::HelloPayload {
+    use crate::guest_control::channel::CHANNEL_RX_CAPACITY;
+    use crate::guest_control::wire::{
+        HelloPayload, Role, Version, VersionRange, EXTENSION_FEATURES,
+        FEATURE_BIDIRECTIONAL_REQUESTS, MAX_SUPPORTED_MINOR, MIN_SUPPORTED_MINOR, SUPPORTED_MAJOR,
+    };
+    HelloPayload {
+        role: Role::Supervisor,
+        versions: VersionRange::new(
+            Version {
+                major: SUPPORTED_MAJOR,
+                minor: MIN_SUPPORTED_MINOR,
+            },
+            Version {
+                major: SUPPORTED_MAJOR,
+                minor: MAX_SUPPORTED_MINOR,
+            },
+        ),
+        minimum_acceptable: Version {
+            major: SUPPORTED_MAJOR,
+            minor: MIN_SUPPORTED_MINOR,
+        },
+        epoch: GCP_SESSION_EPOCH,
+        instance_id: GCP_SUPERVISOR_INSTANCE,
+        features: FEATURE_BIDIRECTIONAL_REQUESTS | EXTENSION_FEATURES,
+        max_message_len: CHANNEL_RX_CAPACITY as u32,
+        max_pending_requests: 16,
+        session_nonce: GCP_SUPERVISOR_NONCE,
+    }
+}
+
+/// Session constants for the COM1 GCP channel (lane05 r3). The timeout is
+/// in *exit counts* — the SVM exit handler is the only logical clock this
+/// binding has; a production binding would pass timer ticks.
+#[cfg(feature = "guest-control")]
+const GCP_SESSION_EPOCH: u64 = 1;
+/// Opaque supervisor instance tag for this launch.
+#[cfg(feature = "guest-control")]
+const GCP_SUPERVISOR_INSTANCE: u64 = 0x5645_5249_4449_4101;
+/// Opaque per-session nonce for this launch (not a cryptographic token).
+#[cfg(feature = "guest-control")]
+const GCP_SUPERVISOR_NONCE: u64 = 0x4756_4d5f_4e4f_4e43;
+/// Peer-HELLO window in VM-exit ticks (covers the whole smoke budget).
+#[cfg(feature = "guest-control")]
+const GCP_HELLO_TIMEOUT_TICKS: u64 = 60_000;
 
 #[cfg(feature = "hypervisor-linux-smoke")]
 impl SvmLinuxUart {
+    #[cfg(feature = "guest-control")]
+    fn new() -> Self {
+        let channel: crate::guest_control::channel::GuestChannel =
+            crate::guest_control::channel::GuestChannel::new(
+                svm_linux_supervisor_hello(),
+                GCP_HELLO_TIMEOUT_TICKS,
+            )
+            .expect("statically-valid supervisor HELLO and non-zero timeout");
+        Self {
+            rbr: 0,
+            thr: 0,
+            ier: 0,
+            iir: UART_IIR_NO_INTERRUPT,
+            fcr: 0,
+            lcr: 0,
+            mcr: 0,
+            lsr: UART_LSR_THRE | UART_LSR_TEMT,
+            msr: 0,
+            scr: 0,
+            dll: 0,
+            dlm: 0,
+            line_buffer: [0; UART_LINE_BUFFER_SIZE],
+            line_len: 0,
+            saw_output: false,
+            channel,
+            rx_irq_asserted: false,
+        }
+    }
+
+    #[cfg(not(feature = "guest-control"))]
     const fn new() -> Self {
         Self {
             rbr: 0,
@@ -1803,6 +1912,63 @@ impl SvmLinuxUart {
         }
     }
 
+    /// Whether host→guest bytes are waiting for the guest to read — the
+    /// wire-level `LSR.DR` source. Always false without the GCP channel:
+    /// no host→guest producer exists in that build.
+    fn rx_pending(&self) -> bool {
+        #[cfg(feature = "guest-control")]
+        {
+            self.channel.tx_pending() != 0
+        }
+        #[cfg(not(feature = "guest-control"))]
+        {
+            false
+        }
+    }
+
+    /// RBR data path. With the channel bound, a read pops the next queued
+    /// host→guest byte; an empty queue returns the register's latched
+    /// value, matching real 16550 behavior of reading RBR with DR clear.
+    fn read_rbr(&mut self) -> u8 {
+        #[cfg(feature = "guest-control")]
+        {
+            match self.channel.pop_tx() {
+                Some(byte) => {
+                    self.rbr = byte;
+                    byte
+                }
+                None => self.rbr,
+            }
+        }
+        #[cfg(not(feature = "guest-control"))]
+        {
+            self.rbr
+        }
+    }
+
+    /// IIR read: report received-data-available when bytes are queued
+    /// *and* the guest armed the receiver interrupt (IER bit0). Otherwise
+    /// the register reads as before (no interrupt pending).
+    fn read_iir(&self) -> u8 {
+        #[cfg(feature = "guest-control")]
+        {
+            if self.rx_pending() && (self.ier & UART_IER_RDAI) != 0 {
+                return UART_IIR_RDAI;
+            }
+        }
+        self.iir | UART_IIR_NO_INTERRUPT
+    }
+
+    /// LSR read: THRE/TEMT always set (the transmit model completes
+    /// instantly); DR is overlaid from the channel queue when bound.
+    fn read_lsr(&self) -> u8 {
+        let mut value = self.lsr | UART_LSR_THRE | UART_LSR_TEMT;
+        if self.rx_pending() {
+            value |= UART_LSR_DR;
+        }
+        value
+    }
+
     fn has_output(&self) -> bool {
         self.saw_output
     }
@@ -1817,12 +1983,12 @@ impl SvmLinuxUart {
         }
 
         match offset {
-            UART_RBR_THR_DLL => self.rbr,
+            UART_RBR_THR_DLL => self.read_rbr(),
             UART_IER_DLM => self.ier,
-            UART_IIR_FCR => self.iir | UART_IIR_NO_INTERRUPT,
+            UART_IIR_FCR => self.read_iir(),
             UART_LCR => self.lcr,
             UART_MCR => self.mcr,
-            UART_LSR_OFFSET => self.lsr | UART_LSR_THRE | UART_LSR_TEMT,
+            UART_LSR_OFFSET => self.read_lsr(),
             UART_MSR => self.msr,
             UART_SCR => self.scr,
             _ => 0,
@@ -1854,6 +2020,16 @@ impl SvmLinuxUart {
             }
             UART_IIR_FCR => {
                 self.fcr = value;
+                // Hardware FIFO-reset semantics: a guest writing
+                // FCR_RCVR_RESET discards pending RX bytes — with the
+                // channel bound that discards the queued host→guest data
+                // (counted in `tx_dropped`). Without it there is nothing
+                // to clear.
+                #[cfg(feature = "guest-control")]
+                if value & UART_FCR_CLEAR_RX != 0 {
+                    self.channel.clear_tx();
+                    self.rx_irq_asserted = false;
+                }
                 SvmLinuxUartEvent::default()
             }
             UART_LCR => {
@@ -1891,6 +2067,13 @@ impl SvmLinuxUart {
         self.thr = value;
         self.lsr |= UART_LSR_THRE | UART_LSR_TEMT;
         self.saw_output = true;
+
+        // GCP feed point (lane05 r3): every guest→host data byte enters
+        // the channel decoder alongside the console line discipline —
+        // protocol frames and printk text share this wire, so the
+        // decoder resyncs on the VGCP marker and drops text bytes.
+        #[cfg(feature = "guest-control")]
+        self.channel.feed_rx(&[value]);
 
         let mut event = SvmLinuxUartEvent {
             byte_emitted: true,
@@ -2603,6 +2786,15 @@ struct SvmLinuxRunState {
     first_unsupported_port: u64,
     first_unsupported_msr: u64,
     first_unknown_exit: u64,
+    /// Whether the COM1 GCP channel has been armed (local HELLO queued)
+    /// — the lane05 feed point arms once, at the `/init` marker.
+    #[cfg(feature = "guest-control")]
+    gcp_armed: bool,
+    /// Set once the GCP session's terminal `Failed` state has been
+    /// logged with its retained reason — bounded logging: one serial
+    /// line per failed session, never per offending byte.
+    #[cfg(feature = "guest-control")]
+    gcp_failure_logged: bool,
 }
 
 #[cfg(feature = "hypervisor-linux-smoke")]
@@ -2623,6 +2815,10 @@ impl SvmLinuxRunState {
             post_init_uart_io: 0,
             init_cr3: 0,
             stdout_dump_done: false,
+            #[cfg(feature = "guest-control")]
+            gcp_armed: false,
+            #[cfg(feature = "guest-control")]
+            gcp_failure_logged: false,
             guest_panic_seen: false,
             hlt_seen: false,
             exit_count: 0,
@@ -2833,6 +3029,38 @@ fn prepare_vmcb_linux_guest(
     Ok(())
 }
 
+/// Delivers queued host→guest COM1 bytes as a level-triggered IRQ4 when
+/// the guest can take it: guest `RFLAGS.IF` set, PIC1 line 4 unmasked,
+/// and the UART's `IER.RDAI` armed. Injection is latched while the line
+/// stays asserted and re-arms only after the queue drains to empty — a
+/// guest ISR that reads until `IIR` reports no-interrupt drains the whole
+/// queue, so one injection per empty→non-empty edge is faithful for a
+/// level-triggered line (no IRQ storms from byte-granularity arrivals).
+/// This runs at the VMRUN boundary, on the same `EVENTINJ` mechanism the
+/// PIT-IRQ0 wake uses.
+#[cfg(all(feature = "hypervisor-linux-smoke", feature = "guest-control"))]
+fn maybe_inject_com1_rx_irq(vmcb: &mut VmcbPage, guest: &mut SvmLinuxGuest) {
+    if guest.uart.channel.tx_pending() == 0 {
+        guest.uart.rx_irq_asserted = false;
+        return;
+    }
+    if guest.uart.rx_irq_asserted {
+        return;
+    }
+    let interrupts_enabled = (vmcb.read_u64(VMCB_SAVE_RFLAGS).unwrap_or(0) & (1 << 9)) != 0;
+    let irq4_unmasked = (guest.pio.pic1_mask & (1 << 4)) == 0;
+    let rdai_armed = (guest.uart.ier & UART_IER_RDAI) != 0;
+    if !(interrupts_enabled && irq4_unmasked && rdai_armed) {
+        return;
+    }
+    let vector = u64::from(guest.pio.pic1_base.wrapping_add(4));
+    let eventinj = vector | (1 << 31); // type 0 = external interrupt, valid=1
+    if vmcb.write_u64(0x0a8, eventinj).is_ok() {
+        guest.uart.rx_irq_asserted = true;
+        crate::serial_println!("[SVM][GCP] inject COM1 RX irq4 vector={:#x}", vector);
+    }
+}
+
 #[cfg(feature = "hypervisor-linux-smoke")]
 fn run_svm_linux_guest(
     vmcb: &mut VmcbPage,
@@ -2857,11 +3085,39 @@ fn run_svm_linux_guest(
                 layout.boot_params_gpa
             );
         }
+        // Deliver pending host→guest UART RX data as a level-triggered
+        // IRQ4 when the guest is able to take it (IF=1, PIC1 line 4
+        // unmasked, IER.RDAI armed). Without the channel this is a no-op.
+        #[cfg(feature = "guest-control")]
+        maybe_inject_com1_rx_irq(vmcb, guest);
         let _status = unsafe { svm_vmrun_stub(vmcb.phys(), host_save_pa, &mut frame) };
         frame.rax = vmcb.read_u64(VMCB_SAVE_RAX)?;
 
         let snapshot = SvmExitSnapshot::read(vmcb)?;
         state.record_exit(snapshot.exitcode);
+        // The channel's logical clock is the VM-exit count: pump the
+        // negotiation deadline once per exit, then log a terminal
+        // `Failed` transition exactly once — the retained reason (bad
+        // caps, wrong version, contradictory HELLO, deadline) is what a
+        // bring-up log needs, and bounded logging survives a peer that
+        // spams offending bytes.
+        #[cfg(feature = "guest-control")]
+        {
+            guest.uart.channel.tick(state.exit_count);
+            if !state.gcp_failure_logged
+                && matches!(
+                    guest.uart.channel.negotiation().state(),
+                    crate::guest_control::state::NegotiationState::Failed
+                )
+            {
+                state.gcp_failure_logged = true;
+                crate::serial_println!(
+                    "[SVM][GCP] negotiation FAILED: reason={:?} stats={:?}",
+                    guest.uart.channel.stats().last_negotiation_error,
+                    guest.uart.channel.stats()
+                );
+            }
+        }
         if LINUX_GUEST_DEBUG || state.exit_count <= 8 {
             snapshot.log();
         }
@@ -2989,6 +3245,36 @@ fn run_svm_linux_guest(
         state.fail(LINUX_FAIL_EXIT_LIMIT);
     }
 
+    #[cfg(feature = "guest-control")]
+    {
+        let gcp = guest.uart.channel.stats();
+        let neg = guest.uart.channel.negotiation();
+        crate::serial_println!(
+            "[SVM][GCP] channel: state={:?} negotiated={:#x} frames={} hello_rx={} commits={} neg_err={} last_neg_err={:?} stream_rej={} registry(req/rsp/ev)={}/{}/{} unsup={} refused(silent={} invalid_state={}) exec(disp={} obs={} err={}) tx(q={} pop={} drop={}) rx_bytes={}",
+            neg.state(),
+            neg.negotiated_features(),
+            gcp.frames,
+            gcp.hello_accepted,
+            gcp.ready_commits,
+            gcp.negotiation_errors,
+            gcp.last_negotiation_error,
+            gcp.stream_rejected,
+            gcp.registry_requests,
+            gcp.registry_responses,
+            gcp.registry_events,
+            gcp.unsupported_kinds,
+            gcp.refused_silent,
+            gcp.refusal_frames_sent,
+            gcp.exec_dispatched,
+            gcp.exec_observed,
+            gcp.exec_errors,
+            gcp.tx_queued,
+            gcp.tx_popped,
+            gcp.tx_dropped,
+            gcp.rx_bytes,
+        );
+    }
+
     let report = state.report();
     crate::serial_println!(
         "[SVM][LINUX] stopped: result={:?} exits={} cpuid={} io={} msr={} npf={} hlt={} unknown={} cpl3={} uart_bytes={} uart_lines={} failure={:#x} last_exit={:#x}",
@@ -3080,6 +3366,11 @@ fn handle_svm_linux_ioio_exit(
         );
     }
 
+    // `guest-control` builds never set this (init marker arms the channel
+    // and the run continues on budget); the flag survives for the
+    // channel-free smoke path.
+    #[cfg_attr(feature = "guest-control", allow(unused_mut))]
+    let mut stop_after_emulation = false;
     match io.port {
         UART_COM1_BASE..=UART_COM1_LAST if io.size == 1 => {
             // Post-/init UART traffic counter: any access here (LSR polls,
@@ -3111,6 +3402,29 @@ fn handle_svm_linux_ioio_exit(
                 }
                 if event.init_reached {
                     crate::serial_println!("[SVM][LINUX] /init marker reached via UART");
+                    // With the GCP channel bound, reaching /init is where
+                    // the supervisor-side session starts, not where the
+                    // run ends: arm the negotiation (HELLO queued for
+                    // guest RX) and keep running on the existing exit
+                    // budget so a payload-side agent can answer. Without
+                    // `guest-control` the smoke's success condition is
+                    // unchanged — stop at the marker.
+                    #[cfg(feature = "guest-control")]
+                    if !state.gcp_armed {
+                        state.gcp_armed = true;
+                        match guest.uart.channel.arm(state.exit_count) {
+                            Ok(len) => crate::serial_println!(
+                                "[SVM][GCP] armed at init: HELLO {len}B queued for guest RX"
+                            ),
+                            Err(err) => crate::serial_println!(
+                                "[SVM][GCP] arm failed: {err:?}"
+                            ),
+                        }
+                    }
+                    #[cfg(not(feature = "guest-control"))]
+                    {
+                        stop_after_emulation = true;
+                    }
                 }
                 if event.userspace_seen {
                     crate::serial_println!(

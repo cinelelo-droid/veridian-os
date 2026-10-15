@@ -54,6 +54,12 @@ pub const AMD_PT_PERM_WRITE: u64 = 1 << 62;
 
 pub const AMD_CMD_OPCODE_SHIFT: u32 = 60;
 pub const AMD_CMD_COMPLETION_WAIT: u64 = 0x01;
+/// INVALIDATE_DEVTAB_ENTRY (AMD 48882 §2.4.2): forces a re-fetch of the
+/// named device-table entry so a just-written DTE (e.g. a detach re-point
+/// to blocked) is observed by the translation pipeline. Distinct from
+/// INVALIDATE_IOMMU_PAGES, which only covers cached page translations —
+/// a cached DTE survives a pages-only invalidate.
+pub const AMD_CMD_INVALIDATE_DEVTAB_ENTRY: u64 = 0x02;
 pub const AMD_CMD_INVALIDATE_IOMMU_PAGES: u64 = 0x03;
 
 // ---------------------------------------------------------------------------
@@ -180,6 +186,39 @@ pub const fn encode_page_leaf_entry(hpa: u64, read: bool, write: bool) -> u64 {
 // ---------------------------------------------------------------------------
 // Command-buffer encoders.
 // ---------------------------------------------------------------------------
+
+/// INVALIDATE_DEVTAB_ENTRY (opcode 0x02): word0 = opcode<<60 | DeviceID in
+/// bits [15:0]; word1 reserved-zero. `device_id` is the 16-bit AMD device
+/// id (bus<<8 | dev<<3 | fn — segment-independent; each unit's table is
+/// per-segment). QEMU's model fetches the DTE per translation so the
+/// command is observably a no-op there, but it is REQUIRED on real AMD-Vi
+/// silicon (the device-table cache would otherwise serve the stale,
+/// still-translating DTE) — and issuing it through the ring plus a
+/// COMPLETION_WAIT gives a uniform "invalidate was processed" proof on
+/// both.
+pub const fn encode_invalidate_devtab_entry(device_id: u16) -> [u64; 2] {
+    [
+        (AMD_CMD_INVALIDATE_DEVTAB_ENTRY << AMD_CMD_OPCODE_SHIFT) | (device_id as u64),
+        0,
+    ]
+}
+
+/// Device-table index (AMD device id) for a PCI function, or `None` when it
+/// falls outside the prepared 256-entry table. The table is a per-segment
+/// structure indexed by (bus<<8 | dev<<3 | fn); with 256 entries only
+/// device ids < 256 are representable — bus 0, dev 0..=31 covers all of
+/// q35 (QEMU assigns 00:1f.x => device id up to 0xFB). Any BDF outside
+/// that range is genuinely out of table scope and must fail closed.
+pub const fn devtable_index(bus: u8, device: u8, function: u8) -> Option<u16> {
+    if device > 31 || function > 7 {
+        return None;
+    }
+    let id = ((bus as u16) << 8) | ((device as u16) << 3) | (function as u16);
+    if id >= 256 {
+        return None;
+    }
+    Some(id)
+}
 
 /// INVALIDATE_IOMMU_PAGES (opcode 0x03): invalidate the whole domain address
 /// space. S=1 + address bits [51:12] all-ones => QEMU decodes "all pages".

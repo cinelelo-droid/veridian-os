@@ -103,7 +103,8 @@ fn pmm_reservations_and_no_double_allocation() {
         "reserved frames leaked into the pool"
     );
 
-    // Global PMM static path smoke (identity mode; single-threaded harness).
+    // Global PMM static path smoke (identity mode). `mm_s7a::pmm::PMM` is
+    // exclusive to this file — a single toucher, so no suite lock needed.
     {
         let mut g = PMM.lock();
         g.init_with_reservations(&map, &reserved);

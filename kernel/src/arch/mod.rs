@@ -46,6 +46,13 @@ pub trait Timer {
     fn init(frequency: u32);
     fn ack();
     fn set_oneshot(micros: u64);
+    /// SEC-15: the largest µs delay `set_oneshot` can actually program —
+    /// hardware clamps beyond this. Callers that record the programmed
+    /// delay for tick accounting must clamp to this bound so recorded and
+    /// real elapsed agree. `u64::MAX` = effectively unbounded.
+    fn oneshot_max_micros() -> u64 {
+        u64::MAX
+    }
 }
 
 pub trait InterruptController {
