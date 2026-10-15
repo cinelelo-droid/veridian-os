@@ -6,7 +6,17 @@ use crate::keyboard::Navigation;
 use crate::layout::Rect;
 use crate::theme::Theme;
 
+pub const SEARCH: Rect = Rect::new(44, 300, 116, 28);
+pub const QUERY: Rect = Rect::new(44, 338, 116, 28);
+pub const SORT: Rect = Rect::new(44, 382, 116, 28);
+pub const NEW_NOTE: Rect = Rect::new(44, 426, 116, 28);
+pub const REMOVE: Rect = Rect::new(44, 466, 116, 28);
 pub const MAX: usize = 16;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sort {
+    Name,
+    Size,
+}
 const PAGE: usize = 8;
 pub const DISK: Rect = Rect::new(44, 145, 116, 34);
 pub const RAM: Rect = Rect::new(44, 187, 116, 34);
@@ -74,6 +84,9 @@ pub enum Change {
     Load(Root),
     Read([u8; 32]),
     Terminal,
+    NewNote,
+    Import,
+    Remove([u8; 32]),
 }
 pub struct Browser {
     pub root: Root,
@@ -83,6 +96,11 @@ pub struct Browser {
     pub page: usize,
     pub preview: Option<Preview>,
     token: usize,
+    pub query: crate::buffer::Buffer<32>,
+    pub searching: bool,
+    pub sort: Sort,
+    view: [usize; MAX],
+    pub visible: usize,
 }
 impl Browser {
     pub const fn new() -> Self {
@@ -94,6 +112,11 @@ impl Browser {
             page: 0,
             preview: None,
             token: 0,
+            query: crate::buffer::Buffer::new(),
+            searching: false,
+            sort: Sort::Name,
+            view: [0; MAX],
+            visible: 0,
         }
     }
     pub fn begin(&mut self, root: Root, token: usize) {
@@ -104,6 +127,7 @@ impl Browser {
         self.selected = None;
         self.page = 0;
         self.preview = None;
+        self.visible = 0;
     }
     /// Old completions never replace a newer root/refresh. Partial rows are hidden.
     pub fn complete(&mut self, token: usize, snapshot: Snapshot) -> bool {
@@ -118,6 +142,7 @@ impl Browser {
             snapshot
         };
         self.loading = false;
+        self.rebuild();
         true
     }
     pub fn begin_preview(&mut self, name: [u8; 32], token: usize) {
@@ -137,14 +162,77 @@ impl Browser {
         preview.apply(data);
         true
     }
-    fn open(&self) -> Change {
-        match self
-            .selected
-            .and_then(|index| self.snapshot.rows.get(index))
+    pub fn rebuild(&mut self) {
+        self.visible = 0;
+        for (index, row) in self
+            .snapshot
+            .rows
+            .iter()
+            .take(self.snapshot.len)
+            .enumerate()
         {
-            Some(row) if !row.directory && !self.loading && self.snapshot.error.is_none() => {
-                Change::Read(row.name)
+            if self.query.len == 0
+                || row
+                    .name()
+                    .windows(self.query.len)
+                    .any(|w| w.eq_ignore_ascii_case(self.query.value()))
+            {
+                self.view[self.visible] = index;
+                self.visible += 1;
             }
+        }
+        for i in 1..self.visible {
+            let mut j = i;
+            while j > 0 {
+                let a = &self.snapshot.rows[self.view[j - 1]];
+                let b = &self.snapshot.rows[self.view[j]];
+                let after = match self.sort {
+                    Sort::Name => a.name() > b.name(),
+                    Sort::Size => a.size < b.size || a.size == b.size && a.name() > b.name(),
+                };
+                if !after {
+                    break;
+                }
+                self.view.swap(j - 1, j);
+                j -= 1;
+            }
+        }
+        self.page = match self
+            .selected
+            .and_then(|row| self.view[..self.visible].iter().position(|&v| v == row))
+        {
+            Some(position) => position / PAGE,
+            None => {
+                self.selected = None;
+                0
+            }
+        };
+    }
+    pub fn edit(&mut self, key: crate::keyboard::Edit) -> Change {
+        if self.searching {
+            self.query.edit(key);
+            Change::Paint
+        } else {
+            Change::None
+        }
+    }
+    pub fn selected_row(&self) -> Option<&Row> {
+        if self.loading || self.snapshot.error.is_some() {
+            return None;
+        }
+        self.selected
+            .filter(|row| self.view[..self.visible].contains(row))
+            .and_then(|index| self.snapshot.rows.get(index))
+    }
+    fn open(&self) -> Change {
+        match self.selected_row() {
+            Some(row) if !row.directory => Change::Read(row.name),
+            _ => Change::None,
+        }
+    }
+    fn remove(&self) -> Change {
+        match self.selected_row() {
+            Some(row) if self.root == Root::Ram && !row.directory => Change::Remove(row.name),
             _ => Change::None,
         }
     }
@@ -156,10 +244,13 @@ impl Browser {
                 Change::None
             };
         }
-        if self.loading || self.snapshot.error.is_some() || self.snapshot.len == 0 {
+        if self.loading || self.snapshot.error.is_some() || self.visible == 0 {
             return Change::None;
         }
-        let current = self.selected.unwrap_or(0);
+        let current = self
+            .selected
+            .and_then(|row| self.view[..self.visible].iter().position(|&v| v == row))
+            .unwrap_or(0);
         let forward = matches!(key, Navigation::Down | Navigation::PageDown);
         let distance = if matches!(key, Navigation::PageUp | Navigation::PageDown) {
             PAGE
@@ -169,11 +260,11 @@ impl Browser {
         let next = if self.selected.is_none() {
             0
         } else if forward {
-            current.saturating_add(distance).min(self.snapshot.len - 1)
+            current.saturating_add(distance).min(self.visible - 1)
         } else {
             current.saturating_sub(distance)
         };
-        self.selected = Some(next);
+        self.selected = Some(self.view[next]);
         self.page = next / PAGE;
         Change::Paint
     }
@@ -184,7 +275,13 @@ impl Browser {
         if inside(RAM, x, y) {
             return Change::Load(Root::Ram);
         }
+        if inside(NEW_NOTE, x, y) {
+            return Change::NewNote;
+        }
         if self.preview.is_some() {
+            if inside(SEARCH, x, y) {
+                return Change::Import;
+            }
             if inside(REFRESH, x, y) {
                 return self.key(27);
             }
@@ -196,6 +293,23 @@ impl Browser {
             }
             return Change::None;
         }
+        if inside(SEARCH, x, y) || inside(QUERY, x, y) {
+            self.searching = true;
+            return Change::Paint;
+        }
+        if inside(SORT, x, y) {
+            self.sort = if self.sort == Sort::Name {
+                Sort::Size
+            } else {
+                Sort::Name
+            };
+            self.rebuild();
+            return Change::Paint;
+        }
+        if inside(REMOVE, x, y) {
+            return self.remove();
+        }
+        self.searching = false;
         if inside(REFRESH, x, y) {
             return Change::Load(self.root);
         }
@@ -209,20 +323,36 @@ impl Browser {
             self.page -= 1;
             return Change::Paint;
         }
-        if inside(NEXT, x, y) && (self.page + 1) * PAGE < self.snapshot.len {
+        if inside(NEXT, x, y) && (self.page + 1) * PAGE < self.visible {
             self.page += 1;
             return Change::Paint;
         }
         if inside(Rect::new(188, 175, 568, PAGE * 30), x, y) {
             let index = self.page * PAGE + (y - 175) / 30;
-            if index < self.snapshot.len {
-                self.selected = Some(index);
+            if index < self.visible {
+                self.selected = Some(self.view[index]);
                 return Change::Paint;
             }
         }
         Change::None
     }
     pub fn key(&mut self, byte: u8) -> Change {
+        if self.searching {
+            if byte == 27 || byte == b'\n' {
+                self.searching = false;
+            } else {
+                self.query.key(byte);
+                self.rebuild();
+            }
+            return Change::Paint;
+        }
+        if byte == 6 && self.preview.is_none() {
+            self.searching = true;
+            return Change::Paint;
+        }
+        if byte == 127 && self.preview.is_none() {
+            return self.remove();
+        }
         if byte == 27 {
             return if self.preview.take().is_some() {
                 self.token = 0;
@@ -297,7 +427,46 @@ impl Browser {
             false,
             theme,
         );
+        button(pixels, NEW_NOTE, b"Nova nota", false, theme);
+        if self.preview.is_none() {
+            button(pixels, SEARCH, b"Pesquisar", self.searching, theme);
+            name_label(
+                pixels,
+                48,
+                344,
+                if self.query.len == 0 {
+                    b"Ctrl+F"
+                } else {
+                    self.query.value()
+                },
+                108,
+                p.ink,
+                Paint::Solid(p.menu),
+            );
+            button(
+                pixels,
+                SORT,
+                if self.sort == Sort::Name {
+                    b"Ordem: nome"
+                } else {
+                    b"Ordem: bytes"
+                },
+                false,
+                theme,
+            );
+            if matches!(self.remove(), Change::Remove(_)) {
+                button(pixels, REMOVE, b"Remover", false, theme);
+            }
+        }
         if let Some(preview) = self.preview.as_ref() {
+            if !preview.loading
+                && preview.data.valid()
+                && preview.data.error.is_none()
+                && preview.data.text()
+                && preview.data.total == preview.data.len as u64
+            {
+                button(pixels, SEARCH, b"Editar copia", false, theme);
+            }
             preview.paint(pixels, theme);
             return;
         }
@@ -335,20 +504,25 @@ impl Browser {
                 p.muted,
                 paper,
             );
-        } else if self.snapshot.len == 0 {
+        } else if self.visible == 0 {
             label(
                 pixels,
                 224,
                 192,
-                b"Este local esta vazio.",
+                if self.snapshot.len == 0 {
+                    b"Este local esta vazio."
+                } else {
+                    b"Sem resultados."
+                },
                 UI,
                 p.muted,
                 paper,
             );
         } else {
-            for index in self.page * PAGE..((self.page + 1) * PAGE).min(self.snapshot.len) {
+            for position in self.page * PAGE..((self.page + 1) * PAGE).min(self.visible) {
+                let index = self.view[position];
                 let row = &self.snapshot.rows[index];
-                let y = 175 + (index % PAGE) * 30;
+                let y = 175 + (position % PAGE) * 30;
                 let bg = if self.selected == Some(index) {
                     blend(p.accent, p.paper, 28)
                 } else {
@@ -394,13 +568,13 @@ impl Browser {
             pixels,
             192,
             429,
-            number(self.snapshot.len as u64, &mut digits),
+            number(self.visible as u64, &mut digits),
             UI,
             p.muted,
             paper,
         );
         label(pixels, 214, 429, b"itens", UI, p.muted, paper);
-        if self.snapshot.len > PAGE {
+        if self.visible > PAGE {
             button(pixels, PREVIOUS, b"<", false, theme);
             button(pixels, NEXT, b">", false, theme);
             label(

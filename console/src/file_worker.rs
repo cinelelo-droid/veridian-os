@@ -12,6 +12,7 @@ pub fn run() -> ! {
     loop {
         let _ = wait(DOMAIN_SERVICE_REQ_NOTIF_SLOT);
         loop {
+            crate::document_worker::step();
             match crate::monitor::EXCHANGE.pending(monitor_done) {
                 Ok(Some((token, ()))) => {
                     let result = services::list_processes();

@@ -7,6 +7,7 @@ pub enum Icon {
     Processes,
     Help,
     Preferences,
+    Notes,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -17,6 +18,7 @@ pub enum App {
     Processes = 3,
     Terminal = 4,
     Preferences = 6,
+    Notes = 7,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -95,6 +97,16 @@ pub const ACTIONS: &[Action] = &[
             icon: Icon::Preferences,
         }),
         effect: Effect::Open(App::Preferences),
+    },
+    Action {
+        id: 7,
+        scan_code: 0x41,
+        title: b"Notas",
+        dock: Some(DockEntry {
+            label: b"F7 Notas",
+            icon: Icon::Notes,
+        }),
+        effect: Effect::Open(App::Notes),
     },
     Action {
         id: 5,

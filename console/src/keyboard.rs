@@ -5,6 +5,15 @@ pub enum Key {
     Byte(u8),
     Shortcut(u8),
     Navigation(Navigation),
+    Edit(Edit),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Edit {
+    Left,
+    Right,
+    Home,
+    End,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -88,6 +97,10 @@ impl Keyboard {
         }
         if extended {
             return match code {
+                0x4b => Some(Key::Edit(Edit::Left)),
+                0x4d => Some(Key::Edit(Edit::Right)),
+                0x47 => Some(Key::Edit(Edit::Home)),
+                0x4f => Some(Key::Edit(Edit::End)),
                 0x48 => Some(Key::Navigation(Navigation::Up)),
                 0x50 => Some(Key::Navigation(Navigation::Down)),
                 0x49 => Some(Key::Navigation(Navigation::PageUp)),

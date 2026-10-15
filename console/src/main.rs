@@ -38,11 +38,16 @@ use userland_rt::{
 use veridian_shared::boot_info::*;
 use veridian_shared::console_contract as cc;
 mod actions;
+mod buffer;
 mod canvas;
 mod components;
 mod controls;
 mod desktop;
 mod desktop_events;
+mod dialogs;
+mod document;
+mod document_ops;
+mod document_worker;
 mod exchange;
 mod file_exchange;
 mod file_preview;
@@ -55,6 +60,7 @@ mod keyboard;
 mod layout;
 mod monitor;
 mod mouse;
+mod notes;
 mod pointer;
 mod preferences;
 mod theme;
@@ -396,6 +402,11 @@ fn uart_drain_rx() -> u32 {
                 Some(keyboard::Key::Navigation(key)) => {
                     if graphics::application_focused() {
                         graphics::request_event(desktop_events::Event::Navigate(key));
+                    }
+                }
+                Some(keyboard::Key::Edit(key)) => {
+                    if graphics::application_focused() {
+                        graphics::request_event(desktop_events::Event::Edit(key));
                     }
                 }
                 None => {}

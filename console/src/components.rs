@@ -272,6 +272,21 @@ fn icon(
         behind,
     );
     match app {
+        Icon::Notes => {
+            rounded(
+                pixels,
+                x + 9,
+                y + 7,
+                20,
+                25,
+                2,
+                Paint::Solid(colours.ink),
+                face,
+            );
+            for offset in [13, 19, 25] {
+                rect(pixels, x + 13, y + offset, 12, 2, Paint::Solid(bottom));
+            }
+        }
         Icon::Preferences => {
             for offset in [10, 18, 26] {
                 stroke(

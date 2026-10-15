@@ -1,0 +1,9 @@
+TIMESTAMP: 2026-10-15 UTC
+RUNNER: Codex, second architect; native implementation lane
+BASE: 3f732c9b63b9a98a4a2945aa4f32a0e6b1b291fa; accepted wave1-integration c1c46da607a1bdfb5a3d015860be15412c201089
+BRANCH: feat/u60-native-documents
+COMMITS: C1 implementation; C2 retained validation evidence (git history resolves exact hashes).
+SCOPE: Native Notes editing, exclusive RAM Save As, complete text import, unsaved confirmation, file search/sort, confirmed RAM removal. Shared bounded fields, pure models and independent non-coalescing mutation channel on existing I/O TCB.
+GATES: in progress; final results and retained artifacts follow in C2. Hardware and persistent writes: not run — gated on a separate owned implementation lane.
+DELIVERABLES: docs/U60_NATIVE_DOCUMENTS.md; check-u60-host.py; run-u60-tcg.py; r_u60; kernel/logs/u60/validation.json.
+never_touched: kernel/src; shared; pm; shell; libveridian; user; userland_rt; tmpfs; registry; assistant; manifest; crates; vfs_server; init; docs/ring0; docs/audits; frozen ABI manifest; parked table-direct-map-retention six checksums.

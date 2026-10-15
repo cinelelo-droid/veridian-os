@@ -12719,6 +12719,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_u57", /* Re-aim (u57): native file browser */
         "r_u58", /* Re-aim (u58): native file content reader */
         "r_u59", /* Native application workspace. */
+        "r_u60", /* Native document workflow. */
         /* Re-aim (u40) */
         "r_u4", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_u5", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -13131,6 +13132,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| U57 |", /* Re-aim (u57): implementation END row */
         "| U58 |", /* Re-aim (u58): implementation END row */
         "| U59 |", /* Native application workspace END row. */
+        "| U60 |", /* Native document workflow END row. */
         "| U4 |",
         "| U5 |",
         "| U6 |",
@@ -32270,3 +32272,4 @@ pub mod r_u57;
 // U58 native file reader; END successor admitted above.
 pub mod r_u58;
 pub mod r_u59;
+pub mod r_u60;

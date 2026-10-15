@@ -216,7 +216,11 @@ def exercise(session, records, capture_override=None):
 
 if __name__ == "__main__":
     base.diagnose = u50.diagnose
-    if (ROOT / "console/src/workspace.rs").exists():
+    if (ROOT / "console/src/notes.rs").exists():
+        current = importlib.import_module("run-u60-tcg")
+        base.main(build_image=current.build, drive=current.exercise, lane="U60",
+                  description=current.__doc__, validate_image=current.validate, session_type=u50.Session)
+    elif (ROOT / "console/src/workspace.rs").exists():
         current = importlib.import_module("run-u59-tcg")
         base.main(build_image=current.build, drive=current.exercise, lane="U59",
                   description=current.__doc__, validate_image=current.validate, session_type=u50.Session)

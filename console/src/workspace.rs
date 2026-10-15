@@ -10,6 +10,8 @@ pub enum Command {
     File(files::Change),
     RefreshMonitor,
     Theme(usize),
+    Save,
+    Remove([u8; 32]),
 }
 pub struct Workspace {
     pub active: App,
@@ -18,6 +20,11 @@ pub struct Workspace {
     pub preferences: Preferences,
     pub help: Help,
     files_requested: bool,
+    pub notes: crate::notes::Notes,
+    pub dialog: Option<crate::dialogs::Dialog>,
+    pub pending_remove: Option<usize>,
+    pub file_notice: Option<&'static str>,
+    files_invalid: bool,
 }
 impl Workspace {
     pub const fn new() -> Self {
@@ -28,12 +35,24 @@ impl Workspace {
             preferences: Preferences::new(),
             help: Help::new(),
             files_requested: false,
+            notes: crate::notes::Notes::new(),
+            dialog: None,
+            pending_remove: None,
+            file_notice: None,
+            files_invalid: false,
         }
     }
     pub fn open(&mut self, app: App) -> Command {
+        self.dialog = None;
         self.active = app;
         match app {
-            App::Files if !self.files_requested => {
+            App::Files
+                if !self.files_requested
+                    || self.files_invalid
+                        && self.files.root == files::Root::Ram
+                        && self.files.preview.is_none() =>
+            {
+                self.files_invalid = false;
                 self.files_requested = true;
                 Command::File(files::Change::Load(self.files.root))
             }
@@ -46,21 +65,62 @@ impl Workspace {
             Event::Files => return self.open(App::Files),
             Event::Terminal => return self.open(App::Terminal),
             Event::Open(app) => return self.open(app),
-            Event::Key(27) if self.active != App::Files => return self.open(App::Terminal),
+
             _ => {}
         }
+        if self.dialog.is_some() {
+            return self.modal(event);
+        }
+        if event == Event::Key(27) && self.active != App::Files {
+            return self.open(App::Terminal);
+        }
         match self.active {
+            App::Notes => {
+                match event {
+                    Event::Key(19) => self.save_dialog(),
+                    Event::Key(14) => return self.replace_note(false),
+                    Event::Click(x, y) if controls::contains(crate::notes::SAVE, x, y) => {
+                        self.save_dialog()
+                    }
+                    Event::Click(x, y) if controls::contains(crate::notes::NEW, x, y) => {
+                        return self.replace_note(false);
+                    }
+                    Event::Click(x, y) => self.notes.click(x, y),
+                    Event::Key(byte) => self.notes.key(byte),
+                    Event::Edit(key) => self.notes.edit(key),
+                    Event::Navigate(key) => self.notes.navigate(key),
+                    _ => {}
+                }
+                Command::Paint
+            }
             App::Files => {
+                self.file_notice = None;
                 let change = match event {
                     Event::Click(x, y) => self.files.click(x, y),
                     Event::Key(byte) => self.files.key(byte),
                     Event::Navigate(key) => self.files.navigate(key),
+                    Event::Edit(key) => self.files.edit(key),
                     _ => files::Change::None,
                 };
                 if matches!(change, files::Change::Terminal) {
                     return self.open(App::Terminal);
                 }
-                Command::File(change)
+                match change {
+                    files::Change::NewNote => self.replace_note(false),
+                    files::Change::Import => self.replace_note(true),
+                    files::Change::Remove(name) => {
+                        if self.pending_remove.is_none() {
+                            self.dialog = Some(crate::dialogs::Dialog::new(
+                                crate::dialogs::Kind::Remove,
+                                name,
+                            ));
+                        } else {
+                            self.file_notice = Some("Espera pela remocao.");
+                        }
+                        Command::Paint
+                    }
+                    _ => Command::File(change),
+                }
             }
             App::Processes => {
                 match event {
@@ -109,6 +169,133 @@ impl Workspace {
             App::Terminal => Command::None,
         }
     }
+    fn save_dialog(&mut self) {
+        if self.notes.pending.is_none() {
+            self.dialog = Some(crate::dialogs::Dialog::new(
+                crate::dialogs::Kind::Save,
+                self.notes.name,
+            ));
+        }
+    }
+    fn replace_note(&mut self, import: bool) -> Command {
+        if self.notes.pending.is_some() {
+            self.notes.status = Some("Espera pela gravacao.");
+            return Command::Paint;
+        }
+        if import {
+            let valid = self.files.preview.as_ref().is_some_and(|p| {
+                !p.loading
+                    && p.data.valid()
+                    && p.data.error.is_none()
+                    && p.data.text()
+                    && p.data.total == p.data.len as u64
+            });
+            if !valid {
+                self.file_notice = Some("Apenas texto ASCII completo ate 1024 bytes.");
+                return Command::Paint;
+            }
+        }
+        if self.notes.dirty() {
+            self.dialog = Some(crate::dialogs::Dialog::new(
+                if import {
+                    crate::dialogs::Kind::Import
+                } else {
+                    crate::dialogs::Kind::New
+                },
+                [0; 32],
+            ));
+            return Command::Paint;
+        }
+        self.apply_replacement(import)
+    }
+    fn apply_replacement(&mut self, import: bool) -> Command {
+        if import {
+            if let Some(preview) = self.files.preview.as_ref() {
+                if let Err(error) = self.notes.import(&preview.data) {
+                    if let Some(dialog) = self.dialog.as_mut() {
+                        dialog.error = Some(error);
+                    } else {
+                        self.file_notice = Some(error);
+                    }
+                    return Command::Paint;
+                }
+            } else {
+                return Command::Paint;
+            }
+        } else {
+            self.notes.reset();
+        }
+        self.dialog = None;
+        self.active = App::Notes;
+        Command::Paint
+    }
+    fn modal(&mut self, event: Event) -> Command {
+        use crate::dialogs::{self, Kind};
+        if event == Event::Key(27)
+            || matches!(event,Event::Click(x,y) if controls::contains(dialogs::CANCEL,x,y))
+        {
+            self.dialog = None;
+            return Command::Paint;
+        }
+        if event == Event::Key(b'\n')
+            || matches!(event,Event::Click(x,y) if controls::contains(dialogs::CONFIRM,x,y))
+        {
+            let dialog = self.dialog.as_mut().unwrap();
+            return match dialog.kind {
+                Kind::Save if !dialog.valid_name() => {
+                    dialog.error = Some("Nome: letras, numeros, ponto, - ou _.");
+                    Command::Paint
+                }
+                Kind::Save => Command::Save,
+                Kind::Remove => Command::Remove(dialog.name.bytes),
+                Kind::New => self.apply_replacement(false),
+                Kind::Import => self.apply_replacement(true),
+            };
+        }
+        let dialog = self.dialog.as_mut().unwrap();
+        match event {
+            Event::Key(byte) => dialog.key(byte),
+            Event::Edit(key) => dialog.edit(key),
+            _ => {}
+        }
+        Command::Paint
+    }
+    /// Small metadata only. No service call, retry, or request payload on this stack.
+    pub fn document_complete(&mut self, completion: crate::document_ops::Completion) -> bool {
+        use crate::document_ops::{Kind, Outcome};
+        let accepted = match completion.kind {
+            Kind::Save => self.notes.complete(completion),
+            Kind::Remove if self.pending_remove == Some(completion.token) => {
+                self.pending_remove = None;
+                self.file_notice = Some(match completion.outcome {
+                    Outcome::Removed => "Ficheiro removido da RAM.",
+                    Outcome::RemoveFailed(failure) => match failure.removal {
+                        userland_rt::removal::Removal::NotRemoved => failure.error.name(),
+                        _ => "Remocao incerta; atualiza a lista antes de agir.",
+                    },
+                    _ => "Resultado inesperado.",
+                });
+                true
+            }
+            _ => false,
+        };
+        if accepted {
+            self.files_invalid = true;
+        }
+        accepted
+    }
+    pub fn refresh_after_document(&mut self) -> bool {
+        if self.files_invalid
+            && self.active == App::Files
+            && self.files.root == files::Root::Ram
+            && self.files.preview.is_none()
+        {
+            self.files_invalid = false;
+            true
+        } else {
+            false
+        }
+    }
     pub fn hint(&self) -> &'static [u8] {
         match self.active {
             App::Files if self.files.preview.is_some() => {
@@ -118,6 +305,7 @@ impl Workspace {
             App::Processes => b"R atualiza. A todos. V ativos. Setas selecionam. Esc volta.",
             App::Preferences => b"Tab muda de pagina. 1 Claro. 2 Escuro. Esc volta.",
             App::Help => b"Tab ou setas mudam de pagina. Esc volta ao terminal.",
+            App::Notes => b"Ctrl+S guarda como na RAM. Ctrl+N nova nota. F2 ficheiros.",
             App::Terminal => b"Ctrl+L limpa. Ctrl+U apaga a linha.",
         }
     }
@@ -129,7 +317,32 @@ impl Workspace {
             App::Processes => self.monitor.paint(pixels, theme),
             App::Preferences => self.preferences.paint(pixels, theme),
             App::Help => self.help.paint(pixels, theme),
+            App::Notes => self.notes.paint(pixels, theme),
             App::Terminal => {}
+        }
+        if self.active == App::Files {
+            if let Some(notice) = self.file_notice {
+                crate::canvas::rect(
+                    pixels,
+                    188,
+                    464,
+                    568,
+                    36,
+                    crate::canvas::Paint::Solid(theme.palette.paper),
+                );
+                controls::name_label(
+                    pixels,
+                    192,
+                    474,
+                    notice.as_bytes(),
+                    556,
+                    theme.palette.ink,
+                    crate::canvas::Paint::Solid(theme.palette.paper),
+                );
+            }
+        }
+        if let Some(dialog) = self.dialog.as_ref() {
+            dialog.paint(pixels, theme);
         }
     }
 }

@@ -1,0 +1,101 @@
+// Execute actual fixed-capacity production models. Service/device delivery is native-only.
+fn u60_name(name: &[u8]) -> [u8;32] { let mut n=[0;32];n[..name.len()].copy_from_slice(name);n }
+fn u60_done(token:usize, kind:document_ops::Kind, name:[u8;32], revision:u64, outcome:document_ops::Outcome) -> document_ops::Completion { document_ops::Completion {token,kind,name,revision,outcome} }
+#[test]
+fn u60_editor_insert_delete_and_visual_line_navigation() {
+    use keyboard::{Edit as E,Navigation as N};
+    let mut d=document::Document::new();d.load(b"first\nsecond\nend").unwrap();
+    d.edit(E::End);assert_eq!(d.text.cursor,5);d.key(b'!').unwrap();
+    d.navigate(N::Down);assert_eq!(d.position(),(1,6));d.navigate(N::Down);assert_eq!(d.position(),(2,3));
+    d.navigate(N::Up);assert_eq!(d.position(),(1,6));d.edit(E::Home);d.key(127).unwrap();
+    assert_eq!(d.text.value(),b"first!\necond\nend");
+    d.edit(E::Left);d.key(8).unwrap();assert_eq!(d.text.value(),b"first\necond\nend");
+}
+#[test]
+fn u60_editor_import_is_atomic_and_normalizes_newlines_tabs() {
+    let mut d=document::Document::new();d.load(b"a\r\nb\rc\t!").unwrap();assert_eq!(d.text.value(),b"a\nb\nc   !");
+    for bytes in [&b"bad\x00"[..], &b"bad\xc3\xa9"[..], &vec![b'x';1025]] {
+        assert!(d.load(bytes).is_err());assert_eq!(d.text.value(),b"a\nb\nc   !");
+    }
+    let mut overflow=vec![b'\t';257];assert!(d.load(&overflow).is_err());overflow.pop();d.load(&overflow).unwrap();assert_eq!(d.text.len,1024);
+}
+#[test]
+fn u60_editor_wrap_end_scroll_and_capacity_are_bounded() {
+    let mut d=document::Document::new();d.load(&[b'x';80]).unwrap();d.edit(keyboard::Edit::End);
+    assert_eq!(d.text.cursor,80);assert_eq!(d.position(),(1,0));d.key(b'\n').unwrap();assert_eq!(d.position(),(1,0));
+    let mut wrapped=vec![b'x';80];wrapped.extend_from_slice(b"\nq");d.load(&wrapped).unwrap();d.point(1,0);assert_eq!(d.text.cursor,81);d.key(b'z').unwrap();assert_eq!(&d.text.value()[80..],b"\nzq");
+    d.load(&[b'\n';1024]).unwrap();d.navigate(keyboard::Navigation::PageDown);assert_eq!(d.position(),(16,0));assert_eq!(d.top,1);
+    assert!(d.key(b'z').is_err());assert_eq!(d.text.len,1024);d.key(127).unwrap();assert!(d.key(b'z').unwrap());
+}
+#[test]
+fn u60_mutation_reservation_survives_execution_and_unconsumed_result() {
+    use document_ops::{Channel,Kind,Outcome,Refusal};let ch=Channel::new();let n=u60_name(b"note.txt");
+    assert_eq!(ch.submit(Kind::Save,n,1,&[0;1025]),Err(Refusal::TooLarge));
+    let token=ch.submit(Kind::Save,n,7,b"immutable").unwrap();
+    assert_eq!(ch.submit(Kind::Remove,n,0,&[]),Err(Refusal::Busy));let req=ch.take_request().unwrap().unwrap();assert_eq!(&req.bytes[..req.len],b"immutable");
+    assert_eq!(ch.submit(Kind::Remove,n,0,&[]),Err(Refusal::Busy));
+    assert!(!ch.publish(u60_done(token,Kind::Save,n,6,Outcome::Saved(9))).unwrap());
+    assert!(!ch.publish(u60_done(token,Kind::Save,n,7,Outcome::Saved(8))).unwrap());
+    assert!(!ch.publish(u60_done(token,Kind::Save,n,7,Outcome::Removed)).unwrap());
+    assert!(ch.publish(u60_done(token,Kind::Save,n,7,Outcome::Saved(9))).unwrap());
+    assert_eq!(ch.submit(Kind::Remove,n,0,&[]),Err(Refusal::Busy));assert_eq!(ch.take_completion().unwrap().revision,7);
+    assert!(ch.take_completion().is_none());assert!(ch.submit(Kind::Remove,n,0,&[]).is_ok());
+}
+#[test]
+fn u60_concurrent_mutations_admit_exactly_one_payload_without_overwrite() {
+    use document_ops::{Channel,Kind};let ch=std::sync::Arc::new(Channel::new());let barrier=std::sync::Arc::new(std::sync::Barrier::new(9));
+    let mut threads=Vec::new();for b in 1..=8 {let c=ch.clone();let gate=barrier.clone();threads.push(std::thread::spawn(move|| {gate.wait();(b,c.submit(Kind::Save,[b;32],b as u64,&[b;1024]).is_ok())}));}barrier.wait();
+    let winners:Vec<_>=threads.into_iter().map(|t|t.join().unwrap()).filter(|x|x.1).collect();assert_eq!(winners.len(),1);
+    let r=ch.take_request().unwrap().unwrap();assert_eq!(r.name,[winners[0].0;32]);assert_eq!(r.bytes,[winners[0].0;1024]);assert_eq!(r.revision,winners[0].0 as u64);
+}
+#[test]
+fn u60_save_revision_never_marks_later_edits_clean() {
+    use document_ops::{Kind,Outcome};let mut notes=notes::Notes::new();notes.key(b'a');let revision=notes.revision;notes.pending=Some(1);notes.key(b'b');
+    assert!(notes.complete(u60_done(1,Kind::Save,u60_name(b"a.txt"),revision,Outcome::Saved(1))));assert!(notes.dirty());assert_eq!(notes.document.text.value(),b"ab");
+    notes.pending=Some(2);let revision=notes.revision;notes.complete(u60_done(2,Kind::Save,u60_name(b"b.txt"),revision,Outcome::Saved(2)));assert!(!notes.dirty());
+}
+#[test]
+fn u60_ambiguous_save_and_remove_preserve_draft_and_never_retry() {
+    use document_ops::{Kind,Outcome};let mut w=workspace::Workspace::new();w.notes.key(b'x');w.notes.pending=Some(1);
+    let failure=writer::Failure {error:streams::Error::Deadline,creation:writer::Creation::Possible,acknowledged:0,cleanup_complete:false};
+    assert!(w.document_complete(u60_done(1,Kind::Save,u60_name(b"x"),w.notes.revision,Outcome::SaveFailed(failure))));assert!(w.notes.dirty());assert_eq!(w.notes.document.text.value(),b"x");assert!(w.notes.pending.is_none());
+    w.pending_remove=Some(2);let failure=removal::Failure {error:streams::Error::Deadline,removal:removal::Removal::Possible,cleanup_complete:false};
+    w.document_complete(u60_done(2,Kind::Remove,u60_name(b"x"),0,Outcome::RemoveFailed(failure)));assert!(w.pending_remove.is_none());assert!(w.file_notice.unwrap().contains("incerta"));
+}
+#[test]
+fn u60_unsaved_modal_can_cancel_and_switch_apps_without_losing_draft() {
+    use desktop_events::Event as E;let mut w=workspace::Workspace::new();w.open(actions::App::Notes);w.handle(E::Key(b'x'));w.handle(E::Key(14));assert_eq!(w.dialog.as_ref().unwrap().kind,dialogs::Kind::New);
+    w.handle(E::Key(27));assert_eq!(w.notes.document.text.value(),b"x");w.handle(E::Key(19));w.handle(E::Key(b'a'));w.handle(E::Open(actions::App::Processes));assert!(w.dialog.is_none());assert_eq!(w.notes.document.text.value(),b"x");
+    w.open(actions::App::Notes);w.handle(E::Key(14));w.handle(E::Key(b'\n'));assert!(w.notes.document.text.value().is_empty());assert!(!w.notes.dirty());
+}
+#[test]
+fn u60_save_name_validation_and_pending_replacement_are_explicit() {
+    let mut w=workspace::Workspace::new();w.open(actions::App::Notes);w.handle(desktop_events::Event::Key(19));
+    for name in [b"".as_slice(),b"..",b"a/b",b"a:b",b"a b"] {let d=w.dialog.as_mut().unwrap();d.name.clear();d.name.insert(name);assert!(!d.valid_name());}
+    let d=w.dialog.as_mut().unwrap();d.name.clear();d.name.insert(b"a-b_1.txt");assert!(d.valid_name());assert!(matches!(w.handle(desktop_events::Event::Key(b'\n')),workspace::Command::Save));
+    w.dialog=None;w.notes.pending=Some(4);w.notes.key(b'x');w.handle(desktop_events::Event::Key(14));assert!(w.dialog.is_none());assert_eq!(w.notes.document.text.value(),b"x");
+}
+#[test]
+fn u60_search_sort_click_open_and_remove_keep_underlying_identity() {
+    let mut b=files::Browser::new();let mut s=files::Snapshot::EMPTY;s.len=3;
+    for (i,(name,size)) in [(b"alpha.txt".as_slice(),2),(b"beta.txt",100),(b"Alpine.txt",30)].into_iter().enumerate() {s.rows[i].name=u60_name(name);s.rows[i].size=size;}
+    b.begin(files::Root::Ram,1);b.complete(1,s);b.key(6);b.key(b'A');b.key(b'L');assert_eq!(b.visible,2);b.key(b'\n');
+    b.click(files::SORT.x,files::SORT.y);b.click(230,180);assert_eq!(b.selected,Some(2));
+    assert!(matches!(b.key(b'\n'),files::Change::Read(n) if n==u60_name(b"Alpine.txt")));
+    assert!(matches!(b.key(127),files::Change::Remove(n) if n==u60_name(b"Alpine.txt")));
+    b.root=files::Root::Disk;assert!(matches!(b.key(127),files::Change::None));b.query.clear();b.query.insert(b"missing");b.rebuild();assert!(b.selected.is_none());assert_eq!(b.visible,0);
+}
+#[test]
+fn u60_import_rejects_truncated_binary_and_normalization_overflow_atomically() {
+    let mut n=notes::Notes::new();n.key(b'x');let before=n.revision;
+    for bytes in [b"\x00".as_slice(),&vec![b'\t';257]] {let mut c=file_preview::Capture::new();c.append(bytes);let data=c.finish(Ok(bytes.len() as u64));assert!(n.import(&data).is_err());assert_eq!(n.document.text.value(),b"x");assert_eq!(n.revision,before);}
+    let mut c=file_preview::Capture::new();c.append(&[b'a';1025]);assert!(n.import(&c.finish(Ok(1025))).is_err());
+    let mut c=file_preview::Capture::new();c.append(b"hello\r\nworld");n.import(&c.finish(Ok(12))).unwrap();assert_eq!(n.document.text.value(),b"hello\nworld");assert!(n.dirty());
+}
+#[test]
+fn u60_notes_and_all_dialogs_are_strip_equivalent_in_both_themes() {
+    for theme in theme::THEMES.iter() {for kind in [None,Some(dialogs::Kind::Save),Some(dialogs::Kind::New),Some(dialogs::Kind::Import),Some(dialogs::Kind::Remove)] {
+        let mut w=workspace::Workspace::new();w.open(actions::App::Notes);w.notes.document.load(b"A real note\nSecond line").unwrap();w.dialog=kind.map(|k|dialogs::Dialog::new(k,u60_name(b"note.txt")));
+        let mut full=U55Pixels::new();w.paint(&mut full,theme);let mut strips=U55Pixels::new();for top in (0..600).step_by(24) {strips.top=top;strips.bottom=(top+24).min(600);w.paint(&mut strips,theme);}assert_eq!(full.pixels,strips.pixels);assert!(full.pixels[480000..].iter().all(|&p|p==0xdeadbeef));
+    }}
+}

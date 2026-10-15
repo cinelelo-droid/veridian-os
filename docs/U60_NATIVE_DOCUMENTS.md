@@ -1,0 +1,75 @@
+# U60 — Native documents
+
+The desktop now supports a complete RAM-document workflow: **F7 Notas**, editing,
+exclusive **Guardar como**, importing a complete text preview as a new draft,
+file search and sorting, and confirmed removal of RAM files. F1–F6 keep their
+existing applications and theme action. Drafts survive application/theme changes.
+
+## Use
+
+- F7 opens Notes. Type ASCII text; Enter inserts a line, Tab inserts spaces.
+  Left/Right, Home/End, Up/Down and PageUp/PageDown move the cursor. Backspace and
+  Delete edit text; clicking the body places the cursor. Capacity is 1024 bytes.
+- Ctrl+S or **Guardar como** opens a filename field. Ctrl+U clears the field;
+  arrows/Home/End edit it. Names use 1–32 ASCII letters, digits, `.`, `_`, `-`,
+  excluding `.` and `..`. Enter confirms; Esc or Cancelar cancels.
+- Saves create a **new `tmp:` file**. Existing names are refused without overwrite.
+  RAM files disappear on restart. There is no persistent disk writer in this lane.
+  Typing during a save is allowed; later changes remain marked as unsaved.
+- Ctrl+N or **Novo** creates an empty note. A dirty draft requires confirmation.
+  Switching applications preserves the draft and cancels an unsubmitted dialog.
+- In Files, **Editar copia** imports a fully read ASCII preview. Binary data,
+  truncated previews and normalization beyond 1024 bytes are refused atomically.
+  Tabs expand to four-column stops; CRLF and CR normalize to LF. The original file
+  remains unchanged; the copy must be saved under a new RAM filename.
+- Ctrl+F or **Pesquisar** edits a case-insensitive filename filter. Enter or Esc
+  exits the field, retaining the filter; Ctrl+U clears it. **Ordem** toggles name
+  ascending / bytes descending with deterministic name ties. Selection uses the
+  original snapshot row, including after sorting/filtering and across pages.
+- Select a RAM file and use **Remover** or Delete. Confirm the displayed name to
+  remove it. Disk files and directories offer no removal. A changed or uncertain
+  result requires reviewing the refreshed list; operations never automatically retry.
+
+## Structure and bounds
+
+`buffer.rs` supplies fixed-capacity field insertion/deletion. `document.rs` owns
+text normalization, wrapping and cursor layout. `notes.rs`, `dialogs.rs` and
+`files.rs` present models with semantic theme colours. `workspace.rs` routes
+intents and confirmations without service calls. The renderer uses existing
+24-scanline strips, with no full-screen allocation or new TCB.
+
+`document_ops.rs` has a separate one-operation channel: Idle → Pending → Running
+→ Complete → Idle. Admission copies directly from resident editor storage into
+resident request storage. Pending/running/unconsumed requests cannot be replaced
+by another save/delete. Read-only file/monitor mailboxes remain independent.
+`document_worker.rs` runs on the existing startup/I/O thread, calls the existing
+exclusive-create/remove SDK and publishes typed creation/removal/cleanup provenance.
+No renderer/model lease spans IPC. Completion tokens, kind, name and revision are
+checked; successful save byte counts must match the admitted payload. A failed or
+uncertain save keeps the draft. A subsequent edit cannot be marked clean by an
+older revision's completion. Names are the filesystem operation identity; this
+lane does not add an inode-conditional remove protocol.
+
+No kernel, frozen ABI, SDK wire, provider, staging reservation, or normative Ring-0
+change is required. Native console demand is measured from the staged ELF against
+its existing 60-slot reservation. Native/provider automatic stacks stay bounded:
+copied document requests are confined to the existing 16 KiB I/O stack; provider
+submission/completion and paint use separate non-inlined frames.
+
+## Reproduce and evidence
+
+Host production models/raster (device and service delivery are not credited by H):
+
+```sh
+python3 -B tools/check-u60-host.py --output-dir /tmp/u60-host
+```
+
+The documented `tools/run-u53-tcg.py` command forwards to U60 and carries U53–U59
+keyboard, theme, reader, PM and retained-state scenarios before the new document
+workflow. Use a fresh run directory and the QEMU/OVMF paths documented in U59.
+The U60 scenario verifies original VGA PNG glyphs and checks created/preserved/
+removed files through actual native `cat` and `stat` children.
+
+Evidence and exact gates are recorded in `kernel/logs/u60/validation.json` and
+`kernel/logs/solo-integration/u60.cmd.txt`. TCG only; no hardware, latency,
+persistence, Unicode, overwrite or general window-manager claim.

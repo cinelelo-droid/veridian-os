@@ -10,6 +10,7 @@ pub enum Event {
     Click(usize, usize),
     Key(u8),
     Navigate(crate::keyboard::Navigation),
+    Edit(crate::keyboard::Edit),
 }
 
 pub struct Events {

@@ -137,3 +137,5 @@ evidence, or referenced contract moves; they carry the
 
 If a doc is not on this list, treat it as a lane record: true at the
 commit it names, not a standing contract.
+
+- [U60 native documents](U60_NATIVE_DOCUMENTS.md) — Notes, exclusive RAM save, import, search/sort and confirmed removal.

@@ -353,6 +353,62 @@ pub fn initialize(provider_tcb: u64) -> bool {
     true
 }
 
+// Submit directly from resident model storage; never materialize a document on this stack.
+#[inline(never)]
+fn submit_document(
+    workspace: &mut crate::workspace::Workspace,
+    kind: crate::document_ops::Kind,
+    name: [u8; 32],
+) -> bool {
+    use crate::document_ops::{CHANNEL, Kind};
+    let result = match kind {
+        Kind::Save => CHANNEL.submit(
+            kind,
+            name,
+            workspace.notes.revision,
+            workspace.notes.document.text.value(),
+        ),
+        Kind::Remove => CHANNEL.submit(kind, name, 0, &[]),
+    };
+    match result {
+        Ok(token) => {
+            match kind {
+                Kind::Save => {
+                    workspace.notes.pending = Some(token);
+                    workspace.notes.status = Some("A guardar uma copia na RAM...");
+                }
+                Kind::Remove => {
+                    workspace.pending_remove = Some(token);
+                    workspace.file_notice = Some("A remover da RAM...");
+                }
+            }
+            workspace.dialog = None;
+            true
+        }
+        Err(_) => {
+            if let Some(dialog) = workspace.dialog.as_mut() {
+                dialog.error = Some("Operacao ocupada. Tenta quando terminar.");
+            }
+            false
+        }
+    }
+}
+#[inline(never)]
+unsafe fn accept_document(workspace: &mut crate::workspace::Workspace) -> bool {
+    if let Some(completion) = crate::document_ops::CHANNEL.take_completion() {
+        if workspace.document_complete(completion) {
+            unsafe {
+                COMPOSED_ROWS = 0;
+            }
+            if workspace.refresh_after_document() {
+                load_files(&mut workspace.files, files::Root::Ram);
+                return true;
+            }
+        }
+    }
+    false
+}
+
 // Provider automatic stacks are one page. Keep copied completions out of paint's call chain.
 #[inline(never)]
 unsafe fn route_inputs(workspace: &mut crate::workspace::Workspace) -> bool {
@@ -389,6 +445,19 @@ unsafe fn route_inputs(workspace: &mut crate::workspace::Workspace) -> bool {
                         }
                     }
                     wake_worker = true;
+                }
+                Command::Save => {
+                    if let Some(dialog) = workspace.dialog.as_ref() {
+                        wake_worker |= submit_document(
+                            workspace,
+                            crate::document_ops::Kind::Save,
+                            dialog.name.bytes,
+                        );
+                    }
+                }
+                Command::Remove(name) => {
+                    wake_worker |=
+                        submit_document(workspace, crate::document_ops::Kind::Remove, name);
                 }
                 Command::Theme(index) => {
                     THEME_REQUESTED.store(index % theme::THEMES.len(), Ordering::Release);
@@ -478,6 +547,7 @@ pub fn compose_step() {
             wake_worker = route_inputs(workspace);
             accept_monitor(workspace);
             accept_files(workspace);
+            wake_worker |= accept_document(workspace);
             let requested = THEME_REQUESTED.load(Ordering::Acquire);
             if requested != APPLIED_THEME {
                 desktop.set_theme(theme::at_generation(requested));
@@ -533,6 +603,37 @@ pub fn compose_step() {
                     });
                     print("\n");
                 }
+                if workspace.active == App::Notes {
+                    print("[NOTES] visible bytes=");
+                    decimal(workspace.notes.document.text.len);
+                    print(" cursor=");
+                    decimal(workspace.notes.document.text.cursor);
+                    print(" dirty=");
+                    print(if workspace.notes.dirty() { "yes" } else { "no" });
+                    print(" pending=");
+                    print(if workspace.notes.pending.is_some() {
+                        "yes"
+                    } else {
+                        "no"
+                    });
+                    print(" status=");
+                    print(workspace.notes.status.unwrap_or("ready"));
+                    print("\n");
+                }
+                if let Some(dialog) = workspace.dialog.as_ref() {
+                    print("[DIALOG] visible kind=");
+                    print(match dialog.kind {
+                        crate::dialogs::Kind::Save => "save",
+                        crate::dialogs::Kind::New => "new",
+                        crate::dialogs::Kind::Import => "import",
+                        crate::dialogs::Kind::Remove => "remove",
+                    });
+                    print(" name=");
+                    if let Ok(name) = core::str::from_utf8(dialog.name.value()) {
+                        print(name);
+                    }
+                    print("\n");
+                }
                 let browser = &workspace.files;
                 if workspace.active == App::Files {
                     print("[FILES] visible root=");
@@ -544,6 +645,19 @@ pub fn compose_step() {
                         "loading"
                     } else {
                         browser.snapshot.error.unwrap_or("ready")
+                    });
+                    print("\n");
+                    print("[FILES] view shown=");
+                    decimal(browser.visible);
+                    print(" query=");
+                    if let Ok(query) = core::str::from_utf8(browser.query.value()) {
+                        print(query);
+                    }
+                    print(" sort=");
+                    print(if browser.sort == files::Sort::Name {
+                        "name"
+                    } else {
+                        "size"
                     });
                     print("\n");
                     if let Some(index) = browser.selected {
