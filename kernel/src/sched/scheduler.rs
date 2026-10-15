@@ -1624,6 +1624,46 @@ pub fn init() {
 /// ai-daemon's desired-core mailbox (init/src/main.rs RX_DESIRED_CPU) is
 /// the sanctioned lever for moving a live thread off core 0.
 
+/// Lane-10 WIP (instrumented re-test): spawn-time placement cursor for the
+/// round-robin spread over the online CPU set.
+static SPAWN_CPU_CURSOR: AtomicU64 = AtomicU64::new(0);
+
+/// Spawn-time placement policy (re-applied under instrumented repro to
+/// isolate the remote first-dispatch fault). See the rejection note above.
+fn spawn_placement_cpu() -> u8 {
+    if !SCHEDULER_ACTIVE.load(Ordering::Acquire) {
+        return 0;
+    }
+    let online = crate::mm::tlb::ONLINE_TLB_CPUS.load(Ordering::Acquire)
+        & ((1u64 << CORE_QUEUE_COUNT) - 1);
+    if online == 0 || online == 1 {
+        return 0; // BSP-only topology (UP boot or pre-AP): nothing to spread across
+    }
+    let cursor = SPAWN_CPU_CURSOR.fetch_add(1, Ordering::Relaxed) as usize;
+    for off in 0..CORE_QUEUE_COUNT {
+        let cpu = (cursor + off) % CORE_QUEUE_COUNT;
+        if online & (1u64 << cpu) != 0 {
+            return cpu as u8;
+        }
+    }
+    0
+}
+
+/// Wake a remote core whose run queue just received a spawned thread.
+fn preempt_remote_if_needed(target_cpu: usize) {
+    let my_cpu = crate::mm::tlb::current_cpu_index();
+    if target_cpu != my_cpu {
+        unsafe {
+            crate::arch::x86_64::smp::send_preemption_ipi(
+                crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(
+                    target_cpu as u8,
+                )
+                .expect("scheduler target must be a logical CPU"),
+            );
+        }
+    }
+}
+
 /// Create a new user thread.
 pub fn create_user_thread(
     name: &str,
@@ -1648,7 +1688,9 @@ pub fn create_user_thread(
     tcb.state = ThreadState::Ready; // CRITICAL: Thread must be ready to be scheduled!
     tcb.configure_user(entry, user_stack_top, vspace);
     tcb.kernel_stack_top = stack_top;
-    tcb.assigned_cpu = 0; // Default to Core 0 (remote first-dispatch unsafe — see note above `init`)
+    // Lane-10 instrumented re-test: spread while scheduler is live.
+    let assigned = spawn_placement_cpu();
+    tcb.assigned_cpu = assigned;
     tcb.set_user_arg0(user_arg0);
     tcb.set_cspace(cspace);
 
@@ -1662,8 +1704,10 @@ pub fn create_user_thread(
         sched_ctx,
     });
 
-    let mut q = CORE_QUEUES[0].lock();
+    let mut q = CORE_QUEUES[assigned as usize].lock();
     push_ready_back_inner(&mut q, priority as usize, idx);
+    drop(q);
+    preempt_remote_if_needed(assigned as usize);
 
     crate::serial_println!(
         "[SCHED] Created user thread \"{}\" idx={}, stack_top={:#x}",
@@ -1704,7 +1748,8 @@ pub fn create_managed_user_thread(
     tcb.vspace_root = vspace_root;
     tcb.set_cspace(cspace_root);
     tcb.set_user_arg0(user_arg0);
-    tcb.assigned_cpu = 0; // Default to Core 0 (remote first-dispatch unsafe — see note above `init`)
+    // Lane-10 instrumented re-test: managed children spread across online CPUs.
+    tcb.assigned_cpu = spawn_placement_cpu();
 
     *THREADS[idx].lock() = Some(ThreadEntry {
         tcb,
@@ -2890,6 +2935,9 @@ pub fn start_thread(thread_idx: usize) -> Result<(), &'static str> {
         drop(thread);
         push_ready_back_inner(&mut q, pri, thread_idx);
         drop(q);
+        // Lane-10 instrumented re-test: a spread start lands on a remote
+        // queue — wake that core now.
+        preempt_remote_if_needed(cpu);
         r01e_trace_tcb("TCB_ENQUEUE", thread_idx);
         return Ok(());
     }
@@ -3716,6 +3764,50 @@ fn execute_switch(pending: PendingSwitch) {
         {
             let mut q = CORE_QUEUES[cpu].lock();
             schedule_next_timer(&mut q);
+        }
+
+        // ── Lane-10 instrumented diagnostic (temporary) ─────────────────
+        // `switch_to` loads `new_ctx.rsp`, pops six words and `ret`s on the
+        // qword at `rsp+48`.  If that slot is not kernel text the `ret`
+        // #GPs — the observed cross-core first-dispatch crash.  Dump the
+        // dispatch tuple before it faults so the log identifies the
+        // offender (cpu/old/new + both ctx rsps + the bad slot).
+        {
+            let new_rsp = unsafe { (*new_ctx).rsp };
+            let old_rsp = unsafe { (*old_ctx).rsp };
+            let canonical = |a: u64| a == 0 || (a >> 47 == 0) || (a >> 47 == 0x1ffff);
+            if !canonical(new_rsp) || new_rsp == 0 {
+                crate::serial_println!(
+                    "[SWX-BAD] cpu={} old_idx={} new_idx={} old_rsp={:#x} new_rsp={:#x} (noncanonical/zero rsp)",
+                    cpu, old_idx, new_idx, old_rsp, new_rsp
+                );
+            }
+            if canonical(new_rsp) && new_rsp != 0 {
+                let ret_slot = unsafe { *((new_rsp as usize).wrapping_add(48) as *const u64) };
+                if ret_slot >> 32 != 0xffff_ffff {
+                    let (new_assigned, new_state, new_kstack) = {
+                        let nt = THREADS[new_idx].lock();
+                        nt.as_ref()
+                            .map(|e| {
+                                (
+                                    e.tcb.assigned_cpu as usize,
+                                    e.tcb.state,
+                                    e.tcb.kernel_stack_top,
+                                )
+                            })
+                            .unwrap_or((usize::MAX, ThreadState::Inactive, 0))
+                    };
+                    crate::serial_println!(
+                        "[SWX-BAD] cpu={} old_idx={} old_rsp={:#x} new_idx={} new_rsp={:#x} ret_slot={:#x} assigned={} state={:?} kstack_top={:#x}",
+                        cpu, old_idx, old_rsp, new_idx, new_rsp, ret_slot,
+                        new_assigned, new_state, new_kstack
+                    );
+                    for off in (0usize..=112).step_by(8) {
+                        let w = unsafe { *((new_rsp as usize).wrapping_add(off) as *const u64) };
+                        crate::serial_println!("[SWX-BAD]   [+{:#03x}] = {:#x}", off, w);
+                    }
+                }
+            }
         }
 
         if cfg!(debug_assertions) {
