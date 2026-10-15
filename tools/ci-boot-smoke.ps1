@@ -915,7 +915,16 @@ try {
                     if (-not $ScriptedShell) { break }
                     if ($serialStream) {
                         if ($shellPending) {
-                            $reply = $text.Substring($shellOffset).Replace("`r`n", "`n")
+                            # Lane-06 fix: on Windows QEMU the socket chardev
+                            # 'logfile=' path writes in text mode, so every
+                            # guest '\n' (already '\r\n' on the wire via the
+                            # kernel's serial expansion) lands as '\r\r\n' in
+                            # the log. Stripping every '\r' (not just the
+                            # '\r\n' pair) collapses '\r\r\n' -> '\n' so the
+                            # multi-line 'echo hi' literal can match; observed
+                            # 2026-10-15: all 5782 log lines ended CRCRLF while
+                            # a same-tree WSL2 capture showed plain CRLF.
+                            $reply = $text.Substring($shellOffset).Replace("`r", "")
                             $expected = $shellSteps[$shellStep].Expected
                             $responseAt = $reply.IndexOf($expected, [System.StringComparison]::Ordinal)
                             if ($responseAt -ge 0 -and $reply.IndexOf($shellPrompt,
