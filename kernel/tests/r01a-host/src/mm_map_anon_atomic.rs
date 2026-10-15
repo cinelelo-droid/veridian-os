@@ -36,7 +36,7 @@ mod tests {
     use crate::mm::vmm::{self, PageTableManager};
     use crate::sched::scheduler;
 
-    static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    use crate::test_sync::SHARED_STATE as TEST_LOCK;
 
     const BASE: u64 = 0x0000_0040_0000;
     const VSPACE: u64 = 0x0310_0000;

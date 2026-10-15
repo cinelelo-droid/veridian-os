@@ -35,6 +35,10 @@
 //!     syscall arms are ordered so the IOTLB invalidate completes
 //!     before the record dies (source-gated below, since the emulated
 //!     record is the software arm's authoritative translation state).
+//!   - G-19-2b coverage gate: while a window record is live, the only
+//!     lawful unmap covers it ENTIRELY — `unmap_covers_window` refuses
+//!     partial/zero/overflowing unmaps before any PTE is touched, so
+//!     still-translating residue can never outlive its record.
 //!   - spawn-rollback (DMA window): every post-map failure arm of the
 //!     virtio-blk driver's `new()` returns the granted window through
 //!     `virtio_dma_unmap` — a mid-provisioning failure must not leave
@@ -76,7 +80,7 @@ mod tests {
     };
     use crate::vm;
 
-    static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    use crate::test_sync::SHARED_STATE as TEST_LOCK;
 
     const BDF_COVERED: Bdf = Bdf {
         segment: 0,
@@ -933,6 +937,68 @@ mod tests {
         .expect("entry survives teardown");
     }
 
+    /// G-19-2b: the syscall-side coverage gate keeps the record and the
+    /// hardware state atomic — a live window may only retire via an unmap
+    /// that covers it ENTIRELY. Partial overlaps (head, tail, middle),
+    /// zero-length unmaps inside the window, and overflowing ranges all
+    /// refuse BEFORE any PTE is touched, so no still-translating residue
+    /// can outlive the record that described it.
+    #[test]
+    fn unmap_coverage_gate_refuses_partial_retire() {
+        use crate::virtio::handoff::{unmap_covers_window, DmaWindow};
+
+        let w = Some(DmaWindow {
+            iova: 0x4000_0000,
+            hpa: 0x10_0000,
+            len: 0x4000,
+        });
+        // No record: any unmap shape passes (record side is a no-op).
+        assert!(unmap_covers_window(None, 0x4000_0000, 0x1000));
+        assert!(unmap_covers_window(None, u64::MAX - 8, 0x10));
+        // Exact cover and strict supersets retire lawfully.
+        assert!(unmap_covers_window(w, 0x4000_0000, 0x4000));
+        assert!(unmap_covers_window(w, 0x3FFF_F000, 0x8000));
+        // Head-only, tail-only, and interior subrange unmaps refuse.
+        assert!(!unmap_covers_window(w, 0x4000_0000, 0x1000));
+        assert!(!unmap_covers_window(w, 0x4000_3000, 0x1000));
+        assert!(!unmap_covers_window(w, 0x4000_1000, 0x1000));
+        // A zero-length unmap can never cover a live window.
+        assert!(!unmap_covers_window(w, 0x4000_0000, 0));
+        // Overflowing unmap end refuses rather than wrapping into cover.
+        assert!(!unmap_covers_window(
+            Some(DmaWindow {
+                iova: u64::MAX - 0x1000,
+                hpa: 0x10_0000,
+                len: 0x2000,
+            }),
+            u64::MAX - 0x2000,
+            0x4000
+        ));
+    }
+
+    /// F-16 host mirror: `detach_repoint_device` must refuse
+    /// `UnsupportedIommu` — the host harness never runs discovery, so
+    /// `SMOKE_MANAGER.units` is empty and no unit covers any BDF. The
+    /// cap-space layer maps this to `UnsupportedBackend`, producing the
+    /// same observable refusal the `not(iommu-program)` arm produces.
+    /// The mirror module only exists under the `iommu-program` host
+    /// feature, so this test is gated with it.
+    #[cfg(feature = "iommu-program")]
+    #[test]
+    fn detach_repoint_mirror_refuses_without_units() {
+        let err = crate::iommu::detach_repoint_device(Bdf {
+            segment: 0,
+            bus: 0,
+            device: 4,
+            function: 0,
+        })
+        .expect_err("no discovered units => re-point refuses");
+        assert!(
+            matches!(err, crate::iommu::IommuError::UnsupportedIommu),
+            "{err:?}"
+        );
+    }
+
     /// Source gates for the kernel/driver arms the host cannot reach:
     ///
     ///   a) `SYS_VIRTIO_DMA_UNMAP` must retire the recorded window
@@ -1283,9 +1349,11 @@ mod tests {
     /// Feature-mirror pin: the detach refusal is `UnsupportedBackend`
     /// under BOTH cfg polarities, and the message identifies which arm
     /// refused. On the default profile it is the missing backend; under
-    /// `iommu-program` (the host feature mirror) the F-16 re-point proof
-    /// is the refuser — this is the observable that the feature arm
-    /// actually compiled and ran, not just that the suite stayed green.
+    /// `iommu-program` (the host feature mirror) the wired F-16 re-point
+    /// backend runs and refuses at the no-covering-unit check (the host
+    /// mirror never populates `SMOKE_MANAGER.units`) — this is the
+    /// observable that the feature arm actually compiled and ran, not
+    /// just that the suite stayed green.
     #[test]
     fn detach_refusal_identifies_the_refusing_arm() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -1323,8 +1391,8 @@ mod tests {
         };
         #[cfg(feature = "iommu-program")]
         assert!(
-            msg.contains("not implemented"),
-            "iommu-program arm: the re-point proof is the refuser, got {msg:?}"
+            msg.contains("no IOMMU unit covers"),
+            "iommu-program arm: the re-point backend compiled and the no-covering-unit arm is the refuser, got {msg:?}"
         );
         #[cfg(not(feature = "iommu-program"))]
         assert!(
@@ -1341,7 +1409,7 @@ mod tests {
     /// attachment record while the broker claim — and now the
     /// notification binding — still named it. Under BOTH cfg arms the
     /// detach refuses fail-closed (`no programmable IOMMU backend`
-    /// default / `not implemented in this phase` under iommu-program),
+    /// default / `no IOMMU unit covers` under iommu-program),
     /// so the record, its epoch, and the binding must survive verbatim
     /// — and the second fault must still reach the SAME live
     /// notification instance.

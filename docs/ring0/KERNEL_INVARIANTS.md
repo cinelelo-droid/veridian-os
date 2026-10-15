@@ -317,3 +317,120 @@ Host evidence: `sec13_vspace_hygiene` r2 wave (walk-pin refusal classes,
 destroy/sweep deferral, `unmap_frame_translations` retain-under-teardown,
 IRQ sweep drop+mask/keep/identity-exact/drain-point integration) — 26
 tests; suite green at 1439 passed / 0 failed / 19 ignored.
+
+## L13-3 feature-gated registry owner-death reclamation (sec-remediation r3)
+
+The r1/r2 inventory covered default-build registries. This wave audits the
+state that exists only under Cargo features — every registry, table, or
+binding a feature arm introduces — against the same question: owner dies
+without explicit cleanup — reclaimed, leaked, or stale-usable?
+
+| Feature | Registry / table | Keyed by | Owner-death disposition |
+| --- | --- | --- | --- |
+| `iommu-program` | `SMOKE_MANAGER` (`IommuManager.units`/`domains`/`assignments`/`table_pages`) | internal `DmaDomainId` | device/boot-lifetime; creators are `program()`, `selftest::run_selftest`, and `virtio::boot_selftest` provisioning only — NOT owner-keyed. `run_selftest` consumes one `domains` slot + one `table_pages` slot + its PMM root page per boot by design (no free API exists; bounded at `MAX_DMA_DOMAINS`=8 / `MAX_TABLE_PAGES`=32) |
+| `iommu-program` | `VirtioDeviceEntry.iommu_domain` + `window` + `queues` | device handle (no owner field) | STALE-USABLE — see sharpened gap below |
+| `iommu` (object model is unconditional; fault path is feature-exercised) | `DmaDomainObject.notification` binding | generation-exact `ObjectHandle` | signaled only while the exact instance lives; a dead target is released on the next fault and the field dies with the domain object — RECLAIMED (the interim stale value is inert: generation mismatch can never signal) |
+| `iommu` | `DmaDomainObject.attached_devices` / broker `attachment_issued` | domain token (id+generation) | `clear_dma_attachments_for_domain` in `free_dma_domain` (R-16-F), on both destroy and orphan-sweep paths — RECLAIMED. Production `dma_domain_attach_device` is `UnsupportedBackend`; nothing populates claims today |
+| `iommu` | `PENDING_RECLAIM`/`CLAIMED_RECLAIM` (quarantine queue) + `Quarantined`/`fault_log` | domain slot id | bounded quiesce queue drained at the reclaim drain points (r2); per-object lifecycle/log dies with the object — RECLAIMED |
+| `iommu` | `DmaDomainObject.iommu_domain` field | per-object | declared for a future attach path; never written (always `None`) — dead field, no leak channel |
+| `gcp-exec` | `Negotiation`/`Handshake`/`GuestControlPlane`/`SupervisorControlPlane`/`GrantRegistry`/`ServiceRegistry`/`ComponentRegistry`/`OutboundRequestTracker`/`InboundRequestLedger`/`StreamDecoder` | caller-owned structs | zero kernel-side statics and zero kernel-side instantiation — transport + sessions live in userland by design; NO owner-keyed kernel state exists to reclaim |
+| `r01b-runtime-ipc` | `r01b3_trace::SEQUENCE`; `ipc_test::ARMED_POINT` | none (global atomics) | stateless trace counter + a single global one-shot fault latch (`AtomicU8`, consumed on take). A dead armer leaves at most one armed fault point that the next matching transaction consumes — BY DESIGN (fixture semantics), bounded at 1 byte |
+| `pi-inheritance` + `pi-inheritance-order` | TCB `effective_priority`/`donated_by`/`pi_donated_to`/`ready_pri`; `IpcEndpoint.pi_counterpart` | thread index | donor death: `delete_thread` takes `pi_donated_to` and runs `pi_release_at` on the peer after dropping scheduler locks — RECLAIMED. Recipient death: the `donated_by` record dies with the slot; the donor's stale `pi_donated_to` edge to the dead index is TRANSIENT-STALE — offer/release refuse `None`/dying slots, and on a recycled slot a misdirected donation can inflate an innocent thread's effective priority for the bounded window until the donor's wait ends or it moves its edge (single-record, `apply_release` cannot strip a legitimately named record, depth-bounded `MAX_DONATION_DEPTH`=4). Feature compile is BROKEN standalone — see matrix; L10 owns the wiring |
+| `linux-guest-96m` | `LINUX_GUEST_RAM_MIB` (=96 vs 128) | compile-time constant | selects a constant; zero state |
+| `virtio`/`pci-program`/`storage-d1` | `VIRTIO_DEVICES` (`active`/`handed_off`/`window`/`queues`/`fault_observed`/`owner_cspace_root`) | device handle → owning CSpace root (`owner_cspace_root`, stamped at `bind_virtio_to_cnode_slot`); `VirtioDevice` caps remain non-registry bearer tokens (`registry_table() → None`, `object_gen = GEN_NONE`) | RECLAIMED (L13-4) — `sweep_dead_virtio_devices` at the reclaim drain points runs lawful per-state teardown; see the closed-gap record below |
+| `virtio`/`pci-program`/`storage-d1` | `TRANSLATION_LOGGED`/`D1_FAULT_LOGGED`/`ROUNDTRIP_LATCHED`; `NEXT_NEGOTIATION_ID`/`NEXT_MEMORY_DOMAIN_ID`/`NEXT_DEVICE_ID` | global atomics | once-only latches + monotonic identity allocators — not owner-keyed, non-leak |
+| `virtio`/`pci-program` | `PHASE2_STATE`/`PHASE2_BROKER` | kernel singletons | boot-installed before user-space; kernel-lifetime by design — not owner-keyed |
+
+**Sharpened gap — `VIRTIO_DEVICES` under `iommu-program`.** The r2 wave
+adjudicated this table as a deliberately device-scoped, kernel-lifetime
+DELIBERATE GAP. The feature arms sharpen the consequence: with
+`iommu-program`, `SYS_VIRTIO_DMA_MAP` programs real second-level hardware
+translations (`iova ==` owner VA, `hpa ==` a frame backing the caller's
+VSpace) into the entry's bound `IommuManager` domain, and records it in
+`entry.window`. No `dma_ref_count` or cap-system pin protects the backing
+frames — the mapping is a raw VA→HPA translation. When the owning CSpace
+dies without `revoke_device`, the frames are freed and reused while the
+device's hardware context still routes DMA at them: a live-device
+stale-translation window, not merely a slot leak. The entry also records
+no owner identity, so no sweep can attribute it, and `handed_off`'s
+mint-once latch permanently blocks re-issue (bounded: ≤4 devices).
+Disposition unchanged: retain, never guess — but the fix is now
+*security-motivated*, not just hygiene: record `owner_cspace_root` at
+`bind_virtio_to_cnode_slot` time (same shape as `CREATED_VSPACES`), then
+run the lawful `revoke_device` teardown (unmap+flush precede
+observability) from a drain point. That moves hardware side effects into
+the reclaim path and therefore needs architect sign-off — documented, not
+implemented here.
+
+**L13-4 CLOSURE (implemented, lane/13-sec-remediation r4).** The
+remediation landed exactly in the shape this audit prescribed:
+
+* `VirtioDeviceEntry.owner_cspace_root: u64` — `0` = kernel-owned /
+  never-bound (the same unattributed class `CREATED_VSPACES` uses; the
+  sweep never touches it). Stamped atomically with the mint-once latch:
+  `mark_handed_off(handle, root_cnode_id)` runs inside the binder's
+  `CAP_SPACE` hold (`CAP_SPACE` → `VIRTIO_DEVICES`, the only legal
+  direction), so the tag can never describe a losing mint race. Entry
+  creation sites: `VirtioDeviceEntry::new` is the sole constructor and
+  `register_device` the sole insertion funnel (`owner = 0`);
+  `mark_handed_off` via `bind_virtio_to_cnode_slot` is the only
+  attribution write.
+* `sweep_dead_virtio_devices()` runs at the three reclaim drain points
+  (`drain_pending_reclaim`, `destroy_cspace`, `destroy_cspace_handle`
+  tails, beside `sweep_dead_irq_bindings`), gated
+  `#[cfg(any(feature = "virtio", test))]`. Snapshot under the table lock
+  alone → `cspace_root_live` probe with nothing held → per-state lawful
+  teardown (the F-11/apex state machine at handoff scope):
+  `active`+driven (recorded window, armed queue, or fault) →
+  `revoke_device` (Bound/Active→Revoked: unmap+flush, armed-queue fault
+  probe, MMIO reset) then tombstone — `active=false`,
+  `handed_off`/`owner` cleared, `iommu_domain`/`window`/`queues`/
+  `fault_observed` dropped; `active`+never-driven → the
+  `release_provisioned` analogue (Provisioned→Unprovisioned): latch and
+  attribution cleared, `active` and the provision-time `iommu_domain`
+  retained (device-lifetime, provably mapping-free without a recorded
+  window) so a LIVE owner can re-bind; `!active` → bookkeeping clear
+  only (no second ceremony on a quiesced device). Teardown is
+  identity-gated on the snapshotted owner, so a re-attributed slot is
+  never touched. A tombstoned slot is NOT freed: a recycled index would
+  let stale generation-less bearer caps alias a re-registered device.
+* Mint-once policy: the latch is owner-scoped and **cleared on sweep**.
+  Between owner death and the next drain point a bind still refuses
+  `AlreadyHandedOff` — bounded by the drain cadence and fail-closed,
+  since minting pre-teardown could hand a live caller a device whose
+  stale translations still point at the dead owner's frames.
+  Post-sweep: a released (never-driven) device re-binds immediately; a
+  revoked device refuses on `DeviceInactive` — the truthful verdict,
+  never the dead latch.
+* Caveat parity: `owner_cspace_root` is a bare id — a recycled root id
+  reads live and defers the sweep to the newer owner's teardown
+  (bounded drift; identical to the `VSpaceRecord` caveat).
+
+Host coverage: `sec13_virtio_owner` (11 tests — driven→tombstone,
+undriven→release+re-issue to a live second owner, per-owner isolation,
+both drain-point wirings, recycled-id deferral, pre-sweep latch
+refusal, source pins).
+
+**No mechanical leak found.** Every other feature-gated state above is
+either reclaimed by the existing machinery, stateless, monotonic, or
+bounded by design; nothing in this surface admits a safe sweep+claim fix
+short of the adjudicated design change just described.
+
+**Feature compile matrix** (`cargo check -p veridian-kernel --target
+x86_64-unknown-none --features <f>`, this worktree, 2026-10-15):
+
+| Feature | Result |
+| --- | --- |
+| `iommu-program` | PASS (warnings only) |
+| `gcp-exec` | PASS |
+| `r01b-runtime-ipc` | PASS |
+| `linux-guest-96m` | PASS |
+| `virtio` | PASS |
+| `pci-program` | PASS |
+| `storage-d1` | PASS |
+| `pi-inheritance` | **FAIL** — E0433 `pi_selftest` unresolved at `sched/mod.rs:43`: the call site is gated on `pi-inheritance` alone while `mod pi_selftest` requires `all(pi-inheritance, bringup-self-tests)`. |
+| `pi-inheritance-order` | **FAIL** — same E0433 (implies `pi-inheritance`) |
+| `pi-inheritance,bringup-self-tests` | PASS |
+
+The `pi-inheritance` standalone break is lane 10's in-flight wiring —
+documented, not fixed by this lane.
