@@ -201,6 +201,48 @@ pub fn encode_exec_result_frame(
     encode_frame(header, &[], &payload, out).map_err(ExecAdapterError::Encode)
 }
 
+/// Serializes a transport-level refusal for an `EXEC_COMMAND` request:
+/// `EXTENSION|RESPONSE|ACK`, echoed `request_id`, non-`OK` `status`, and
+/// an **empty** payload — per the draft contract a transport refusal
+/// carries no result body, so nothing about the exec surface (not even
+/// the not-implemented stub) is disclosed to a peer that has not
+/// negotiated the feature.
+///
+/// This is the on-wire shape the channel binding emits when an exec
+/// request arrives before `FEATURE_GUEST_EXEC` is committed — see
+/// `channel.rs` and `docs/phase-11_5-gcp-exec-proposal.md` §Negotiation.
+/// `StatusCode::INVALID_STATE` is the refusal the binding uses.
+pub fn encode_exec_refusal_frame(
+    request_id: u64,
+    epoch: u64,
+    status: StatusCode,
+    version: Version,
+    out: &mut [u8],
+) -> Result<usize, ExecAdapterError> {
+    // A refusal frame must not claim `OK`: under the draft contract an
+    // `OK` response carries a terminal result payload, which a refusal
+    // deliberately does not have. (Closest-fitting error variant; the
+    // only caller passes `INVALID_STATE`.)
+    if status == StatusCode::OK {
+        return Err(ExecAdapterError::Encode(DecodeError::InvalidMessageFlags));
+    }
+    let flags = Flags::from_bits(Flags::EXTENSION | Flags::RESPONSE | Flags::ACK)
+        .map_err(ExecAdapterError::Encode)?;
+    let header = Header::new_with_extension_for_version(
+        version,
+        EXEC_COMMAND_TYPE,
+        flags,
+        request_id,
+        epoch,
+        0,
+        status,
+        0,
+        0,
+    )
+    .map_err(ExecAdapterError::Encode)?;
+    encode_frame(header, &[], &[], out).map_err(ExecAdapterError::Encode)
+}
+
 /// Serializes an `EXEC_OUTPUT` capture event (`EXTENSION|EVENT`,
 /// `request_id = 0`) into `out`, encoding the chunk payload in place.
 pub fn encode_exec_output_frame(

@@ -367,6 +367,10 @@ mod tests {
 
     #[test]
     fn handoff_marks_and_disarms_per_queue() {
+        // VIRTIO_DEVICES is a process-global 4-slot registry shared with
+        // virtio_tests::handoff and the r06/r19 suites — hold the
+        // suite-wide gate for the whole test.
+        let _suite = crate::test_sync::lock();
         // `reset_devices` is `#[cfg(test)]`-only in production — reference it
         // by full path so this file still compiles in a non-test build.
         crate::virtio::handoff::reset_devices();
@@ -422,6 +426,7 @@ mod tests {
 
     #[test]
     fn handoff_notify_gate_reads_entry_queues() {
+        let _suite = crate::test_sync::lock();
         crate::virtio::handoff::reset_devices();
         let auth = create_mock_authority();
         let dev = create_mock_device();

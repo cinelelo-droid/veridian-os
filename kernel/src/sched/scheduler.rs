@@ -2220,6 +2220,16 @@ pub fn schedule_next_timer(q: &mut CoreQueue) {
         delay = 1; // Fire ASAP (1 microsecond)
     }
 
+    // SEC-15 (C1 tick domain): `set_oneshot` clamps its hardware count at
+    // 32 bits, so a delay past `oneshot_max_micros` would fire EARLY while
+    // `last_programmed_delay` still advanced `local_ticks` by the full
+    // request on the next IRQ — warping this core's tick domain past real
+    // elapsed time and prematurely expiring every other armed timer (a
+    // user-supplied IPC timeout can reach that range). Clamp so the
+    // recorded delay equals the programmed one; a still-pending event is
+    // re-armed with its true remainder on the following tick.
+    delay = delay.min(crate::arch::TimerImpl::oneshot_max_micros());
+
     q.last_programmed_delay = delay;
     crate::arch::TimerImpl::set_oneshot(delay);
 }

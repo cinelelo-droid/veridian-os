@@ -17,7 +17,7 @@ mod tests {
     use crate::mm::vmm;
     use crate::vm::{self, GmemBackendState, VmBackendState, VmmBackend};
 
-    static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    use crate::test_sync::SHARED_STATE as TEST_LOCK;
 
     fn setup_usable_ram() {
         unsafe {
