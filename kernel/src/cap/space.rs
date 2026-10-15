@@ -3459,14 +3459,15 @@ impl CapabilitySpace {
             if cap.cap_type == CapType::Null {
                 return Err("source capability is null");
             }
-            // G-2 (lane-14 sec-capiso): this raw-slot source path bypasses
-            // `lookup_slot_cap`'s liveness filter — refuse to relocate a
-            // cap that no longer names a live object on a valid edge; a
-            // stale handle parked into another CNode would sit
-            // inert-but-occupying forever and could mask the dead slot's
-            // reclamation.
+            // G-2/SEC-15 (lanes 14+15, independent finds): the raw
+            // `cnode.get` above bypasses `lookup_slot_cap`'s liveness
+            // gate — refuse to relocate a cap whose registry object is
+            // gone or whose CDT edge is invalid-but-unswept. Moving it
+            // would park dead authority in a fresh slot (inert, but
+            // masking the dead slot's reclamation). Fail closed, same
+            // gate COPY/MINT sources resolve through.
             if !self.cap_names_live_object(&cap) || !Self::cap_edge_valid(&cap) {
-                return Err("source capability is dead or revoked");
+                return Err("source capability is stale (dead object or revoked edge)");
             }
         }
 
