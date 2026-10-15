@@ -194,6 +194,15 @@ const UART_MSR: u16 = 6;
 const UART_SCR: u16 = 7;
 const UART_LCR_DLAB: u8 = 1 << 7;
 const UART_IIR_NO_INTERRUPT: u8 = 1;
+/// IIR code for a THR-empty (TX) interrupt (bit0 clear, bits[3:1] = 001).
+/// Real 16550 semantics: pending whenever IER.THRI is armed and THR is
+/// empty. The guest 8250 `__start_tx` reads IIR immediately after arming
+/// THRI and pushes the xmit ring synchronously when it sees this code —
+/// without it, guest tty writes sit in the xmit buffer forever waiting
+/// on a TX interrupt this model would never deliver.
+const UART_IIR_THRI: u8 = 0x02;
+/// IER bit: enable THR-empty (TX) interrupts.
+const UART_IER_THRI: u8 = 1 << 1;
 /// IIR code for a received-data-available interrupt (bit0 clear =
 /// interrupt pending, bits[3:1] = 010). Only the GCP-channel RX path
 /// reports it.
@@ -1798,10 +1807,11 @@ struct SvmLinuxUart {
     #[cfg(feature = "guest-control")]
     channel: crate::guest_control::channel::GuestChannel,
     /// Level-latch for the COM1 (IRQ4) injection edge: asserted after an
-    /// EVENTINJ for pending RX data, cleared when the queue drains — a
-    /// level-triggered line reasserts only after the guest empties it.
-    #[cfg(feature = "guest-control")]
-    rx_irq_asserted: bool,
+    /// EVENTINJ while any UART interrupt source (RX data under the
+    /// channel, or the THR-empty condition) is pending, cleared when all
+    /// sources drain — a level-triggered line reasserts only after the
+    /// guest services the cause.
+    irq_asserted: bool,
 }
 
 /// Local supervisor HELLO for the GCP channel on COM1 (lane05 r3). The
@@ -1887,7 +1897,7 @@ impl SvmLinuxUart {
             line_len: 0,
             saw_output: false,
             channel,
-            rx_irq_asserted: false,
+            irq_asserted: false,
         }
     }
 
@@ -1909,6 +1919,7 @@ impl SvmLinuxUart {
             line_buffer: [0; UART_LINE_BUFFER_SIZE],
             line_len: 0,
             saw_output: false,
+            irq_asserted: false,
         }
     }
 
@@ -1946,8 +1957,31 @@ impl SvmLinuxUart {
         }
     }
 
-    /// IIR read: report received-data-available when bytes are queued
-    /// *and* the guest armed the receiver interrupt (IER bit0). Otherwise
+    /// 16550 THRI interrupt condition: IER.THRI armed while THR is empty.
+    /// Level-triggered on real hardware, and our transmit model empties
+    /// THR instantly (LSR.THRE pinned set), so the condition reduces to
+    /// "guest armed THRI" — computed, never latched.
+    fn thri_pending(&self) -> bool {
+        (self.ier & UART_IER_THRI) != 0 && (self.lsr & UART_LSR_THRE) != 0
+    }
+
+    /// Any UART interrupt source pending for IRQ4: queued host→guest RX
+    /// bytes with IER.RDAI armed (channel builds only), or the THR-empty
+    /// condition with IER.THRI armed.
+    fn irq_pending(&self) -> bool {
+        #[cfg(feature = "guest-control")]
+        {
+            if self.rx_pending() && (self.ier & UART_IER_RDAI) != 0 {
+                return true;
+            }
+        }
+        self.thri_pending()
+    }
+
+    /// IIR read: interrupt-priority order is RDAI (0x04) before THRI
+    /// (0x02). RDAI reports when bytes are queued *and* the guest armed
+    /// IER.RDAI; THRI reports whenever the guest armed IER.THRI (the
+    /// instant-transmit model keeps THR permanently empty). Otherwise
     /// the register reads as before (no interrupt pending).
     fn read_iir(&self) -> u8 {
         #[cfg(feature = "guest-control")]
@@ -1955,6 +1989,9 @@ impl SvmLinuxUart {
             if self.rx_pending() && (self.ier & UART_IER_RDAI) != 0 {
                 return UART_IIR_RDAI;
             }
+        }
+        if self.thri_pending() {
+            return UART_IIR_THRI;
         }
         self.iir | UART_IIR_NO_INTERRUPT
     }
@@ -2028,7 +2065,7 @@ impl SvmLinuxUart {
                 #[cfg(feature = "guest-control")]
                 if value & UART_FCR_CLEAR_RX != 0 {
                     self.channel.clear_tx();
-                    self.rx_irq_asserted = false;
+                    self.irq_asserted = false;
                 }
                 SvmLinuxUartEvent::default()
             }
@@ -3038,26 +3075,34 @@ fn prepare_vmcb_linux_guest(
 /// level-triggered line (no IRQ storms from byte-granularity arrivals).
 /// This runs at the VMRUN boundary, on the same `EVENTINJ` mechanism the
 /// PIT-IRQ0 wake uses.
-#[cfg(all(feature = "hypervisor-linux-smoke", feature = "guest-control"))]
-fn maybe_inject_com1_rx_irq(vmcb: &mut VmcbPage, guest: &mut SvmLinuxGuest) {
-    if guest.uart.channel.tx_pending() == 0 {
-        guest.uart.rx_irq_asserted = false;
+/// Delivers a pending COM1 interrupt to the guest as a level-triggered
+/// IRQ4 when the guest is able to take it (IF=1, PIC1 line 4 unmasked).
+/// Sources: queued host→guest RX bytes under the GCP channel (IER.RDAI
+/// armed), and the THR-empty (TX) condition while the guest arms
+/// IER.THRI — real 16550 semantics, needed so the guest 8250 driver's
+/// interrupt-driven TX path actually drains the xmit ring instead of
+/// stalling on an interrupt this model would otherwise never deliver.
+/// This runs at the VMRUN boundary, on the same `EVENTINJ` mechanism the
+/// PIT-IRQ0 wake uses.
+#[cfg(feature = "hypervisor-linux-smoke")]
+fn maybe_inject_com1_irq(vmcb: &mut VmcbPage, guest: &mut SvmLinuxGuest) {
+    if !guest.uart.irq_pending() {
+        guest.uart.irq_asserted = false;
         return;
     }
-    if guest.uart.rx_irq_asserted {
+    if guest.uart.irq_asserted {
         return;
     }
     let interrupts_enabled = (vmcb.read_u64(VMCB_SAVE_RFLAGS).unwrap_or(0) & (1 << 9)) != 0;
     let irq4_unmasked = (guest.pio.pic1_mask & (1 << 4)) == 0;
-    let rdai_armed = (guest.uart.ier & UART_IER_RDAI) != 0;
-    if !(interrupts_enabled && irq4_unmasked && rdai_armed) {
+    if !(interrupts_enabled && irq4_unmasked) {
         return;
     }
     let vector = u64::from(guest.pio.pic1_base.wrapping_add(4));
     let eventinj = vector | (1 << 31); // type 0 = external interrupt, valid=1
     if vmcb.write_u64(0x0a8, eventinj).is_ok() {
-        guest.uart.rx_irq_asserted = true;
-        crate::serial_println!("[SVM][GCP] inject COM1 RX irq4 vector={:#x}", vector);
+        guest.uart.irq_asserted = true;
+        crate::serial_println!("[SVM][UART] inject COM1 irq4 vector={:#x}", vector);
     }
 }
 
@@ -3085,11 +3130,12 @@ fn run_svm_linux_guest(
                 layout.boot_params_gpa
             );
         }
-        // Deliver pending host→guest UART RX data as a level-triggered
-        // IRQ4 when the guest is able to take it (IF=1, PIC1 line 4
-        // unmasked, IER.RDAI armed). Without the channel this is a no-op.
-        #[cfg(feature = "guest-control")]
-        maybe_inject_com1_rx_irq(vmcb, guest);
+        // Deliver a pending COM1 interrupt as a level-triggered IRQ4 when
+        // the guest is able to take it (IF=1, PIC1 line 4 unmasked).
+        // Sources: host→guest RX bytes under the GCP channel (IER.RDAI
+        // armed) and the THR-empty condition (IER.THRI armed) — without
+        // the THRI source the guest tty TX path never drains.
+        maybe_inject_com1_irq(vmcb, guest);
         let _status = unsafe { svm_vmrun_stub(vmcb.phys(), host_save_pa, &mut frame) };
         frame.rax = vmcb.read_u64(VMCB_SAVE_RAX)?;
 
