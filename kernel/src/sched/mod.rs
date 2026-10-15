@@ -39,7 +39,11 @@ pub fn self_test() {
     test_delete_switchout_refusal();
     #[cfg(feature = "r01s-alloc-storm")]
     test_slot_reservation_storm();
-    #[cfg(feature = "pi-inheritance")]
+    // The PI bringup suite is declared under
+    // `all(pi-inheritance, bringup-self-tests)` (see pi_selftest.rs header);
+    // the call site must carry the same conjunction or the bare
+    // `pi-inheritance` profile fails to resolve the module (E0433).
+    #[cfg(all(feature = "pi-inheritance", feature = "bringup-self-tests"))]
     pi_selftest::run();
 
     crate::serial_println!("[SCHED] All self-tests passed ✓");
