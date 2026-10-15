@@ -2333,4 +2333,265 @@ mod tests {
 
         clear_threads();
     }
+
+    // ─── E. untyped→CNode namespace confinement (G-2 / G-3) ──────────
+    //
+    // Lane-14 capiso surface: the retype source is revalidated
+    // generation-exact + edge-valid inside the use-side hold (G-3), and
+    // `move_cap_between_slots`'s raw-slot source path refuses dead or
+    // revoked caps (G-2). Destination confinement is pinned: retype
+    // destinations are raw root-slot indices and copy/mint/move resolve
+    // the destination CNode through `lookup_slot_cap` — a cap the caller
+    // must actually hold in its own namespace.
+
+    /// E1: G-3 — the retype source gate refuses wrong-typed, WRITE-less,
+    /// dead-edge, and stale-generation caps. A recycled untyped slot's
+    /// occupant is never carved by a stale cap.
+    #[test]
+    fn retype_source_revalidation_refuses_stale_typed_and_write_less() {
+        let _g = lock();
+        setup_usable_ram();
+        let (mut space, root, _foreign) = fresh_space();
+        let ut_h = space
+            .alloc_untyped(UntypedMemory::new_owned(PhysAddr::new(0xA0_0000), 16, 4))
+            .expect("untyped alloc");
+
+        // Wrong type tag — a cap forged Endpoint over the untyped's handle
+        // is not an Untyped source.
+        let forged = Capability::for_object(CapType::Endpoint, CapRights::ALL, ut_h);
+        assert!(
+            space
+                .retype_cap_into_slot(root, &forged, 3, CapType::Frame, 12, 1)
+                .is_err(),
+            "non-Untyped source tag refused"
+        );
+
+        // Missing WRITE right on the source untyped.
+        let ro = Capability::for_object(CapType::Untyped, CapRights::READ, ut_h);
+        assert!(
+            space
+                .retype_cap_into_slot(root, &ro, 3, CapType::Frame, 12, 1)
+                .is_err(),
+            "WRITE-less source refused"
+        );
+
+        // Dead derivation edge: install the cap (stamps a CDT node), then
+        // revoke that node — the retained cap value is inert.
+        let installed = Capability::for_object(CapType::Untyped, CapRights::ALL, ut_h);
+        space
+            .test_insert_cap(root, 30, installed)
+            .expect("install untyped cap");
+        let stale_edge = space.test_slot_cap(root, 30).expect("stamped cap");
+        CDT.lock().revoke(stale_edge.cdt_node);
+        assert!(
+            space
+                .retype_cap_into_slot(root, &stale_edge, 3, CapType::Frame, 12, 1)
+                .is_err(),
+            "dead-edge source refused"
+        );
+        space.test_remove_cap(root, 30);
+
+        // Stale generation: free the untyped, then recycle the slot with a
+        // new untyped over a DIFFERENT phys range at a bumped generation.
+        // The old cap must not carve the recycled occupant.
+        space.test_free_untyped(ut_h.id);
+        let recycled_h = space
+            .alloc_untyped(UntypedMemory::new_owned(PhysAddr::new(0xB0_0000), 16, 4))
+            .expect("recycled untyped");
+        assert_eq!(recycled_h.id, ut_h.id, "slot recycled at same index");
+        assert_ne!(recycled_h.generation, ut_h.generation);
+        let stale = Capability::for_object(CapType::Untyped, CapRights::ALL, ut_h);
+        assert!(
+            space
+                .retype_cap_into_slot(root, &stale, 3, CapType::Frame, 12, 1)
+                .is_err(),
+            "stale-generation cap must not carve the recycled occupant"
+        );
+        assert_eq!(
+            space.untyped_object(ut_h.id).unwrap().watermark,
+            0,
+            "nothing was carved from the recycled untyped"
+        );
+
+        // Control: the live recycled untyped carves under its own cap.
+        let live = Capability::for_object(CapType::Untyped, CapRights::ALL, recycled_h);
+        let carved = space
+            .retype_cap_into_slot(root, &live, 3, CapType::Frame, 12, 1)
+            .expect("control carve");
+        let frame = space.frame_object(carved.object_ref).expect("frame object");
+        assert_eq!(frame.phys_base().as_u64(), 0xB0_0000);
+    }
+
+    /// E2: the carve is confined to the untyped the cap names — there is
+    /// no offset operand, the watermark is monotonic, and exhaustion is a
+    /// refusal. A second untyped's range is unreachable through A's cap.
+    #[test]
+    fn retype_carve_is_confined_to_the_resolved_untyped() {
+        let _g = lock();
+        setup_usable_ram();
+        let (mut space, root, _foreign) = fresh_space();
+        let ut_a = space
+            .alloc_untyped(UntypedMemory::new_owned(PhysAddr::new(0xA0_0000), 16, 4))
+            .expect("untyped A");
+        let ut_b = space
+            .alloc_untyped(UntypedMemory::new_owned(PhysAddr::new(0xB0_0000), 16, 4))
+            .expect("untyped B");
+        let cap_a = Capability::for_object(CapType::Untyped, CapRights::ALL, ut_a);
+        let cap_b = Capability::for_object(CapType::Untyped, CapRights::ALL, ut_b);
+
+        // Sixteen 4 KiB frames exactly fill A (size_bits 16 → 64 KiB).
+        let mut seen = Vec::new();
+        for i in 0..16usize {
+            let cap = space
+                .retype_cap_into_slot(root, &cap_a, 10 + i as u64, CapType::Frame, 12, 1)
+                .expect("carve inside A");
+            let phys = space
+                .frame_object(cap.object_ref)
+                .expect("frame object")
+                .phys_base()
+                .as_u64();
+            assert!(
+                (0xA0_0000..0xA1_0000).contains(&phys),
+                "carve escaped A's phys range: {phys:#x}"
+            );
+            seen.push(phys);
+        }
+        // Every carve landed at a distinct offset — no overlap possible.
+        seen.sort_unstable();
+        seen.dedup();
+        assert_eq!(seen.len(), 16);
+        assert_eq!(space.untyped_object(ut_a.id).unwrap().watermark, 0x1_0000);
+
+        // The 17th carve would overlap/exceed the region — refused; A's
+        // watermark and B are untouched.
+        assert!(space
+            .retype_cap_into_slot(root, &cap_a, 30, CapType::Frame, 12, 1)
+            .is_err());
+        assert_eq!(space.untyped_object(ut_a.id).unwrap().watermark, 0x1_0000);
+        assert_eq!(space.untyped_object(ut_b.id).unwrap().watermark, 0);
+
+        // B's cap carves B's range — authority follows the named object.
+        let cap = space
+            .retype_cap_into_slot(root, &cap_b, 30, CapType::Frame, 12, 1)
+            .expect("carve inside B");
+        assert_eq!(
+            space
+                .frame_object(cap.object_ref)
+                .unwrap()
+                .phys_base()
+                .as_u64(),
+            0xB0_0000
+        );
+    }
+
+    /// E3: destination CNodes resolve only through caps the caller holds.
+    /// An unreachable registry CNode cannot be named by any cptr, a stale
+    /// (dead-object) CNode cap resolves as empty, and a WRITE-delegated
+    /// foreign CNode is the only cross-namespace destination — by design.
+    #[test]
+    fn foreign_or_dead_destination_cnodes_are_refused() {
+        let _g = lock();
+        let (mut space, root, foreign) = fresh_space();
+        space.test_create_notification(root, 4).expect("source notif");
+        // A registry CNode the caller holds no cap to: no cptr can name it.
+        let _stray = space.test_create_cnode(5).expect("stray CNode");
+        for dest in [17u64, 33u64, u64::MAX] {
+            assert!(space.test_copy_cap(root, 4, dest, 3).is_err());
+            assert!(space
+                .test_mint_cap(root, 4, dest, 3, CapRights::ALL, 0)
+                .is_err());
+            assert!(space.test_move_cap(root, 4, dest, 3).is_err());
+        }
+
+        // A stale destination: install a WRITE CNode cap, then kill the
+        // object — the cap resolves as empty and every verb refuses it.
+        let dead = space.test_create_cnode(5).expect("doomed CNode");
+        space
+            .test_insert_cap(
+                root,
+                8,
+                Capability::new(CapType::CNode, CapRights::WRITE, dead),
+            )
+            .expect("doomed cnode cap");
+        space.test_free_cnode(dead);
+        assert!(space.test_copy_cap(root, 4, 8, 3).is_err());
+        assert!(space
+            .test_mint_cap(root, 4, 8, 3, CapRights::ALL, 0)
+            .is_err());
+        assert!(space.test_move_cap(root, 4, 8, 3).is_err());
+
+        // Control: the WRITE-delegated foreign CNode at slot 2 accepts the
+        // copy — delegated authority is the model, not a hole.
+        space
+            .test_copy_cap(root, 4, 2, 3)
+            .expect("delegated destination");
+        assert!(space.test_slot_cap(foreign, 3).is_some());
+    }
+
+    /// E4: G-2 — `move_cap_between_slots` resolves its source as a raw
+    /// root slot, bypassing `lookup_slot_cap`'s liveness filter; the new
+    /// gate refuses dead-object and revoked-edge sources and leaves the
+    /// source slot untouched.
+    #[test]
+    fn move_refuses_dead_or_revoked_source() {
+        let _g = lock();
+        let (mut space, root, foreign) = fresh_space();
+
+        // Control: a live source moves root → delegated foreign CNode.
+        space.test_create_notification(root, 4).expect("n1");
+        space.test_move_cap(root, 4, 2, 3).expect("control move");
+        assert!(space.test_slot_cap(root, 4).is_none());
+        assert!(space.test_slot_cap(foreign, 3).is_some());
+
+        // Dead object behind the source cap → refused, slot retained.
+        let n2 = space.test_create_notification(root, 4).expect("n2");
+        space.test_free_notification(n2);
+        assert!(
+            space.test_move_cap(root, 4, 2, 4).is_err(),
+            "dead-object source refused"
+        );
+        assert!(space.test_slot_cap(root, 4).is_some());
+        assert!(space.test_slot_cap(foreign, 4).is_none());
+
+        // Revoked derivation edge behind the source cap → refused.
+        let _n3 = space.test_create_notification(root, 5).expect("n3");
+        let cap5 = space.test_slot_cap(root, 5).expect("cap5");
+        CDT.lock().revoke(cap5.cdt_node);
+        assert!(
+            space.test_move_cap(root, 5, 2, 5).is_err(),
+            "revoked-edge source refused"
+        );
+        assert!(space.test_slot_cap(root, 5).is_some());
+        assert!(space.test_slot_cap(foreign, 5).is_none());
+    }
+
+    /// E5: the retype destination operand is a raw index into the caller's
+    /// OWN root CNode — a bit-pattern that would name a foreign CNode slot
+    /// under cptr translation is just an out-of-range index and is refused;
+    /// no foreign CNode slot is ever written.
+    #[test]
+    fn retype_destination_is_confined_to_caller_root_slots() {
+        let _g = lock();
+        setup_usable_ram();
+        let (mut space, root, foreign) = fresh_space();
+        let ut_h = space
+            .alloc_untyped(UntypedMemory::new_owned(PhysAddr::new(0xA0_0000), 16, 4))
+            .expect("untyped");
+        let cap = Capability::for_object(CapType::Untyped, CapRights::ALL, ut_h);
+
+        // `2 | (3 << 6)` = 194 would translate to foreign-slot-3 under the
+        // two-hop cptr walk; as a raw index it is beyond the 64-slot root.
+        assert!(space
+            .retype_cap_into_slot(root, &cap, 2 | (3 << 6), CapType::Endpoint, 6, 1)
+            .is_err());
+        assert!(
+            space.test_slot_cap(foreign, 3).is_none(),
+            "no foreign slot was written"
+        );
+        // Control: a raw in-range index lands in the caller's own root.
+        space
+            .retype_cap_into_slot(root, &cap, 5, CapType::Endpoint, 6, 1)
+            .expect("control retype");
+        assert!(space.test_slot_cap(root, 5).is_some());
+    }
 }
