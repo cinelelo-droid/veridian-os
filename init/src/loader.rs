@@ -286,6 +286,14 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) -> Result<(), &'static str> {
 }
 
 fn check_agent_memory_budget(pages: usize) -> Result<(), &'static str> {
+    // Heap-exempt kinds (Registry, VfsServer) carry a zero-page request:
+    // they hold no pool or tank claim, so a prior consumer's
+    // mid-provision failure latch must not cascade-skip their spawn —
+    // the retained-slot hazard the latch guards can never apply to a
+    // request that touches nothing.
+    if pages == 0 {
+        return Ok(());
+    }
     if AGENT_MEM_FAILED.load(Ordering::Relaxed) {
         return Err("agent-memory provisioning stopped after prior failure; resources retained");
     }

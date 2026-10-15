@@ -221,6 +221,11 @@ mod tests {
         }
 
         fn check_budget(&self, pages: usize) -> Result<(), &'static str> {
+            // Mirror of the lane07 fix: zero-page consumers (heap-exempt
+            // kinds) skip the latch — they hold no pool claim.
+            if pages == 0 {
+                return Ok(());
+            }
             if self.failed {
                 return Err("latched");
             }
@@ -235,7 +240,10 @@ mod tests {
 
         /// Mirror of one `provision_zeroed_region` page step. `fail_at`
         /// injects a mid-loop syscall failure at that step count.
+        /// Production only calls it with `pages > 0` — the zero-page
+        /// kinds (Registry/VfsServer) never reach the provision loop.
         fn provision(&mut self, pages: usize, fail_at: Option<usize>) -> Result<(), &'static str> {
+            assert!(pages > 0, "production never provisions a zero-page region");
             self.check_budget(pages)?;
             self.failed = true; // armed for the whole loop
             for step in 0..pages {
@@ -315,6 +323,32 @@ mod tests {
         assert_eq!(m.allocated, 16);
     }
 
+    /// LANE-07 spawn-after-skip edge: a mid-provision failure latches the
+    /// pool for real consumers, but heap-exempt agents (Registry,
+    /// VfsServer — `heap_size == 0`, worker-free) carry a zero-page
+    /// preflight and must still pass the gate. Without the exemption, a
+    /// failed llm/vision heap would cascade-skip vfs_server — which can
+    /// never touch the retained slots the latch guards.
+    #[test]
+    fn zero_page_consumers_survive_the_failure_latch() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut m = GrantModel::new();
+
+        // Latch the pool with a mid-loop failure.
+        assert_eq!(m.provision(64, Some(3)), Err("mid-loop failure"));
+        assert!(m.failed);
+
+        // Heap-exempt spawn preflights (registry idx 0, vfs idx 4) still
+        // pass: zero pages can never touch the retained state.
+        assert_eq!(m.check_budget(0), Ok(()));
+        assert_eq!(m.check_budget(0), Ok(()));
+
+        // Real consumers remain refused at the latch.
+        assert_eq!(m.check_budget(1), Err("latched"));
+        assert_eq!(m.provision(1, None), Err("latched"));
+        assert_eq!(m.allocated, 3, "no cursor drift under the latch");
+    }
+
     /// Pool is the binding ceiling today: 5120 pool < 8192 tank. The
     /// tank bound is the structural ceiling if the pool ever grows —
     /// both must be probed, neither alone suffices.
@@ -373,6 +407,17 @@ mod tests {
             .map(|i| fn_at + i)
             .expect("fn end");
         let check_fn = &loader[fn_at..fn_end];
+        // Zero-page requests (heap-exempt kinds) exit BEFORE the
+        // AGENT_MEM_FAILED latch — a failed consumer must not
+        // cascade-skip a spawn that holds no pool claim (lane07).
+        let zero_exempt = check_fn.find("if pages == 0").expect("zero-page exemption");
+        let latch = check_fn
+            .find("AGENT_MEM_FAILED.load")
+            .expect("failure latch");
+        assert!(
+            zero_exempt < latch,
+            "the zero-page exemption must precede the failure latch"
+        );
         assert!(
             check_fn.contains("AGENT_MEM_TOTAL_PAGES.saturating_sub(allocated)"),
             "pool bound must gate agent-memory pages"

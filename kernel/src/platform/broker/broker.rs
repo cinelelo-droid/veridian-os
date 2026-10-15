@@ -533,8 +533,17 @@ impl<'a> DeviceBroker<'a> {
         &mut self,
         session: DriverSession<MAX_RANGES, S, D>,
     ) -> Result<(), BrokerError> {
-        let index = self.find_index(session.id)?;
+        // A refused revoke still retires the session — that contract
+        // covers the UnknownDevice arm too: the spent handle must drop
+        // defused, not panic on an armed DropBomb.
         let mut session = session;
+        let index = match self.find_index(session.id) {
+            Ok(index) => index,
+            Err(error) => {
+                session.bomb.defuse();
+                return Err(error);
+            }
+        };
         if self.states[index] != DeviceLifecycle::Bound
             && self.states[index] != DeviceLifecycle::Active
         {
@@ -551,10 +560,14 @@ impl<'a> DeviceBroker<'a> {
         self.attachment_issued[index] = false;
         self.attachment_domain[index] = None;
         // F-9: the revoked device's attachment epoch advances — a token
-        // minted before revocation can never equal a later one.
-        self.attachment_epoch[index] = self.attachment_epoch[index]
-            .checked_add(1)
-            .ok_or(BrokerError::DeviceCapacityExceeded)?;
+        // minted before revocation can never equal a later one. The bump
+        // cannot fail the transition: the state is already Revoked and an
+        // early `?` here would drop the armed session while leaving the
+        // device half-revoked. Epoch saturation matches
+        // `release_provisioned` (u64::MAX cycles are unreachable).
+        let _ = self.attachment_epoch[index].checked_add(1).map(|e| {
+            self.attachment_epoch[index] = e;
+        });
         let mut retained = 0;
         for read in 0..self.issued_mmio_count {
             if self.issued_mmio[read].0 != Some(session.id) {
