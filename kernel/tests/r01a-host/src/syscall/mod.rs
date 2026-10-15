@@ -17,3 +17,9 @@ pub mod helpers;
 #[cfg(test)]
 #[path = "../sec15_syscall_ipc.rs"]
 pub mod sec15_syscall_ipc;
+
+/// Lane 12: dispatch-argument narrowing pins — the R0.5 VM-family arms
+/// must `try_from` raw u64 register args, never `as`-truncate them.
+#[cfg(test)]
+#[path = "../lane12_syscall_dispatch.rs"]
+pub mod lane12_syscall_dispatch;

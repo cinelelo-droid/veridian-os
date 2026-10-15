@@ -387,10 +387,29 @@ pub mod mmio {
         Ok(())
     }
 
+    /// Read the device-reported queue count (common_cfg `num_queues`, 0x12).
+    pub fn read_num_queues(bar_base: u64, common_offset: u32) -> Result<u16, TransportError> {
+        read_bar16(bar_base, common_offset + 18)
+    }
+
     /// Select queue index and read its maximum size.
     pub fn select_queue(bar_base: u64, common_offset: u32, queue_idx: u16) -> Result<u16, TransportError> {
         write_bar16(bar_base, common_offset + 22, queue_idx)?;
         read_bar16(bar_base, common_offset + 24)
+    }
+
+    /// Roll back a (possibly partially) programmed queue: clear `queue_enable`
+    /// FIRST so the device stops treating the GPAs as a live DMA surface,
+    /// then zero the ring addresses and size. Used on every post-select
+    /// setup failure so a rejected/failed syscall leaves no armed queue.
+    pub fn clear_queue(bar_base: u64, common_offset: u32, queue_idx: u16) -> Result<(), TransportError> {
+        write_bar16(bar_base, common_offset + 22, queue_idx)?; // select
+        write_bar16(bar_base, common_offset + 28, 0)?; // queue_enable = 0
+        write_bar64(bar_base, common_offset + 32, 0)?; // queue_desc = 0
+        write_bar64(bar_base, common_offset + 40, 0)?; // queue_avail = 0
+        write_bar64(bar_base, common_offset + 48, 0)?; // queue_used = 0
+        write_bar16(bar_base, common_offset + 24, 0)?; // queue_size = 0
+        Ok(())
     }
 
     /// Program queue configuration: size, descriptors, avail, used addresses, and enable.

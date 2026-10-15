@@ -30,10 +30,10 @@ pub fn init() {
     // Initialize the CDT with initial capacity
     {
         let mut cdt = cdt::CDT.lock();
-        cdt.init(2048);
+        cdt.init(cdt::MAX_CDT_NODES);
     }
 
-    crate::serial_println!("[CAP] CDT initialized (2048 slots)");
+    crate::serial_println!("[CAP] CDT initialized ({} slots)", cdt::MAX_CDT_NODES);
 }
 
 /// Run self-tests for the capability subsystem.
