@@ -35,7 +35,8 @@
 #                              <string>. Ignored under -SkipBuild.
 #   -Markers <string[]>        expected-marker spec. Each element is either a
 #                              named profile ($MarkerProfiles: 'default',
-#                              'linux-guest-96m', 'storage', 'storage-d2') or a
+#                              'linux-guest-96m', 'storage', 'r01b',
+#                              'storage-d2') or a
 #                              literal marker string; all entries are matched
 #                              in order on the serial stream. Bare-word tokens
 #                              ([A-Za-z0-9_.-]+ only) are the profile
@@ -69,6 +70,11 @@
 #                              -CreateDiskArgs are ignored in profile mode
 #                              (the row table is authoritative). Exit code =
 #                              WORST row result.
+#                              Parseable contract for merge-gate consumers
+#                              (lane18): exactly one line per row of the form
+#                                PROFILE <name> <PASS|FAIL> markers=<n>/<m>
+#                              plus a 'worst row exit: <n>' rollup line;
+#                              n/m come from the child's own marker tally.
 #                              The 'storage' row auto-creates a scratch
 #                              virtio-blk image (tools\build_d1_disk.py;
 #                              zeroed 8 MiB fallback) and deletes it after
@@ -83,7 +89,10 @@
 #                              without that wiring the row fails closed in
 #                              seconds with the dependency named; once it
 #                              merges the row runs for real with no edits
-#                              (L02's blk->vfs domain).
+#                              (L02's blk->vfs domain). 'r01b' builds
+#                              --features r01b-runtime-ipc and gates lane12's
+#                              12-marker runtime-IPC trace chain
+#                              (kernel/logs/lane12/EVIDENCE-r01b-runtime-ipc.md).
 #
 # Exit codes (distinct failure classes for CI triage):
 #   0  PASS          - all ordered markers observed
@@ -259,6 +268,28 @@ $MarkerProfiles = [ordered]@{
         '[init] Initramfs loaded successfully at ring 3!',
         "[init] Found and spawning 'registry.elf'",
         "[init] Found and spawning 'llm_agent.elf'"
+    )
+    'r01b'            = @(
+        # lane12 runtime-IPC trace (kernel/logs/lane12/
+        # EVIDENCE-r01b-runtime-ipc.md). Pair with -KernelFeatures
+        # r01b-runtime-ipc; verified PASS in 16.8 s QEMU-TCG on the merged
+        # tree (509-line serial log). Chain = the standard 9-marker boot
+        # prefix, then proof the R0.1B.3A syscall-trace stream is flowing,
+        # then the two userland verdicts that bracket the validated IPC
+        # fixtures. '[R01B]' (no A) is a distinct prefix namespace used by
+        # the fixture verdicts; it cannot false-match '[R01B3A][n]' lines.
+        '[BOOT] VeridianOS Bootloader',
+        '[KERN] VeridianOS boot',
+        '[KERN] BootInfo validated',
+        '[KERN] Memory management initialized',
+        'VeridianOS Phase V: Userland Transition',
+        '[KERN] Found initramfs',
+        '[LOADER] Process spawned and scheduled',
+        '[SCHED] Scheduler started',
+        '[init] Initramfs loaded successfully at ring 3!',
+        '[R01B3A]',
+        '[R01B3A] minimal rendezvous passed',
+        '[R01B3] all runtime tests passed'
     )
     'storage-d2'      = @(
         '[BOOT] VeridianOS Bootloader',
@@ -476,10 +507,13 @@ function Test-CreateDiskArgsSupported {
     # '-Name' token must appear as a $<name> identifier in the TARGET tree's
     # create-disk.ps1 (param + body share the name). Non-dash values pass
     # unchecked. Returns $false if the script is missing/unreadable too.
-    param([string]$CreateDiskPath, [string[]]$Args)
+    # NOTE: the arg-list param is named $ArgList, NOT $Args/$args - the
+    # automatic $args variable shadows a declared param of that name and the
+    # probe would silently iterate zero tokens (vacuous pass).
+    param([string]$CreateDiskPath, [string[]]$ArgList)
     $src = $null
     try { $src = [System.IO.File]::ReadAllText($CreateDiskPath) } catch { return $false }
-    foreach ($a in $Args) {
+    foreach ($a in $ArgList) {
         if ($a -match '^-([A-Za-z_][A-Za-z0-9_]*)$') {
             if ($src -notmatch ('\$' + [regex]::Escape($Matches[1]) + '\b')) { return $false }
         }
@@ -559,6 +593,12 @@ $GateProfiles = [ordered]@{
         Markers        = @('linux-guest-96m')
         QemuExtraArgs  = @('-cpu', 'max')
         RequiresAccel  = 'SVM-capable accelerator (WSL2 /dev/kvm); Windows TCG fails closed at the SVM marker'
+    }
+    'r01b' = @{
+        KernelFeatures = 'r01b-runtime-ipc'
+        Markers        = @('r01b')
+        QemuExtraArgs  = @()
+        Notes          = 'lane12 runtime-IPC trace (EVIDENCE-r01b-runtime-ipc.md): 9 boot markers -> [R01B3A] stream -> rendezvous + all-tests verdicts; PASS verified @16.8s TCG'
     }
     'storage-d2' = @{
         KernelFeatures = 'storage-d1'
@@ -645,7 +685,19 @@ if ($Profile.Count -gt 0) {
         $blkImg = $null
         $rowExit = $null
         $rowReason = ""
+        $rowOut = $null
+        $resolvedMarkers = @()
         try {
+            # Resolve the row's marker spec up front so the per-row PROFILE
+            # line can report markers=<n>/<m> even when the row fails closed
+            # before a child ever runs (skeleton prereq, scratch-img INFRA).
+            if ($row.Markers.Count -gt 0) {
+                $resolvedMarkers = Expand-MarkerSpec -Spec $row.Markers
+                if ($resolvedMarkers.Count -eq 0) {
+                    throw "INFRA: row '$rowName' markers resolved to an empty list"
+                }
+            }
+
             # -- CreateDiskArgs prereq probe (skeleton rows) ---------------
             # Rows whose recipe needs create-disk.ps1 switches that the
             # TARGET tree doesn't have fail closed here in seconds — before
@@ -653,7 +705,7 @@ if ($Profile.Count -gt 0) {
             # instead of burning a build+boot on an unreachable marker list.
             if ($row.CreateDiskArgs -and ([string[]]$row.CreateDiskArgs).Count -gt 0) {
                 $cdPath = Join-Path $ProjectRoot "tools\create-disk.ps1"
-                if (-not (Test-CreateDiskArgsSupported -CreateDiskPath $cdPath -Args ([string[]]$row.CreateDiskArgs))) {
+                if (-not (Test-CreateDiskArgsSupported -CreateDiskPath $cdPath -ArgList ([string[]]$row.CreateDiskArgs))) {
                     $rowExit = 1
                     $dep = if ($row.RequiresText) { $row.RequiresText } else { "target create-disk.ps1 does not support the row args" }
                     $rowReason = "INFRA: row '$rowName' not wired on this tree - needs $dep"
@@ -709,15 +761,11 @@ if ($Profile.Count -gt 0) {
                     " -LogDir '" + ($rowDir -replace "'", "''") + "'" +
                     " -Smp $rowSmp" +
                     " -KernelFeatures '" + ($row.KernelFeatures -replace "'", "''") + "'"
-                if ($row.Markers.Count -gt 0) {
+                if ($resolvedMarkers.Count -gt 0) {
                     # Rows are self-contained: expand named marker profiles
                     # through THIS script's table and forward the literal
                     # chain, so a -TargetRoot child never depends on its own
                     # (possibly older) marker tables.
-                    $resolvedMarkers = Expand-MarkerSpec -Spec $row.Markers
-                    if ($resolvedMarkers.Count -eq 0) {
-                        throw "INFRA: row '$rowName' markers resolved to an empty list"
-                    }
                     $rowCmd += " -Markers " +
                         (($resolvedMarkers | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" }) -join ',')
                 }
@@ -788,6 +836,30 @@ if ($Profile.Count -gt 0) {
         $verdict = if ($rowExit -eq 0) { "PASS" } else { "FAIL" }
         $verdictColor = if ($rowExit -eq 0) { "Green" } else { "Red" }
         Write-Ci ("ROW '{0}' verdict: {1} exit={2}  {3}" -f $rowName, $verdict, $rowExit, $rowReason) $verdictColor
+
+        # Machine-readable row line for merge-gate consumers (L18):
+        #   PROFILE <name> <PASS|FAIL> markers=<n>/<m>
+        # n/m are lifted from the child's own 'markers: n/m ordered' report
+        # when it ran (truth includes any -ScriptedShell bonus markers the
+        # child appended); for rows that fail closed before a child runs the
+        # parent-resolved list supplies <m> and n=0.
+        $markersFound = 0
+        $markersTotal = $resolvedMarkers.Count
+        if ($rowOut -and (Test-Path -LiteralPath $rowOut -PathType Leaf)) {
+            $mline = Get-Content -LiteralPath $rowOut -ErrorAction SilentlyContinue |
+                Where-Object { $_ -match 'markers: (\d+)/(\d+) ordered' } | Select-Object -Last 1
+            if ($mline -match 'markers: (\d+)/(\d+) ordered') {
+                $markersFound = [int]$Matches[1]
+                $markersTotal = [int]$Matches[2]
+            }
+        }
+        if (($markersFound -eq 0) -and ($resolvedMarkers.Count -gt 0) -and
+            (Test-Path -LiteralPath (Join-Path $rowDir "boot-smoke.serial.log") -PathType Leaf)) {
+            # Child died before/without printing its marker tally: count what
+            # its serial log actually reached against the resolved chain.
+            $markersFound = Test-OrderedMarkers (Read-SharedText (Join-Path $rowDir "boot-smoke.serial.log")) $resolvedMarkers
+        }
+        Write-Ci ("PROFILE {0} {1} markers={2}/{3}" -f $rowName, $verdict, $markersFound, $markersTotal) $verdictColor
         $rowResults.Add([pscustomobject]@{
             Row = $rowName; Verdict = $verdict; Exit = $rowExit; Reason = $rowReason; Dir = $rowDir })
         if ($rowExit -gt $worstExit) { $worstExit = $rowExit }
@@ -841,6 +913,22 @@ try {
         Write-Ci "kernel features: $KernelFeatures (forwarded to kernel build)" "Yellow"
         if ($SkipBuild) {
             Write-Ci "note: -KernelFeatures ignored under -SkipBuild (existing ESP reused)" "DarkYellow"
+        }
+    }
+    if ($CreateDiskArgs.Count -gt 0) {
+        if ($SkipBuild) {
+            Write-Ci "note: -CreateDiskArgs ignored under -SkipBuild (existing ESP reused)" "DarkYellow"
+        } else {
+            # Same probe profile mode applies per row: every '-Name' token
+            # must resolve against the target tree's create-disk.ps1 param
+            # surface, so an unsupported recipe fails closed in seconds
+            # instead of surfacing as a mid-build parameter error.
+            $cdProbePath = Join-Path $ProjectRoot "tools\create-disk.ps1"
+            if (-not (Test-CreateDiskArgsSupported -CreateDiskPath $cdProbePath -ArgList $CreateDiskArgs)) {
+                $script:Reason = "INFRA: -CreateDiskArgs not supported by $cdProbePath (args: '$($CreateDiskArgs -join ' ')')"
+                throw $script:Reason
+            }
+            Write-Ci ("create-disk extra args: " + ($CreateDiskArgs -join ' ')) "Yellow"
         }
     }
 
@@ -903,8 +991,15 @@ try {
             if ($KernelFeatures.Trim().Length -gt 0) {
                 $kernelFeaturesArg = " -KernelFeatures '" + ($KernelFeatures -replace "'", "''") + "'"
             }
+            # Row recipes / caller-supplied create-disk.ps1 args, verbatim.
+            # Each token is single-quoted so values with spaces survive.
+            $createDiskExtra = ""
+            if ($CreateDiskArgs.Count -gt 0) {
+                $createDiskExtra = " " +
+                    (($CreateDiskArgs | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" }) -join ' ')
+            }
             Write-Ci ("build: create-disk.ps1 -BuildMode $BuildMode" + $kernelFeaturesArg +
-                " (cap ${BuildTimeoutSec}s)")
+                $createDiskExtra + " (cap ${BuildTimeoutSec}s)")
             Remove-Item -LiteralPath $buildLog -Force -ErrorAction SilentlyContinue
             Remove-Item -LiteralPath $buildErrLog -Force -ErrorAction SilentlyContinue
             $createDisk = Join-Path $ProjectRoot "tools\create-disk.ps1"
@@ -914,7 +1009,7 @@ try {
             $buildExitFile = Join-Path $LogDir "boot-smoke.build.exitcode"
             Remove-Item -LiteralPath $buildExitFile -Force -ErrorAction SilentlyContinue
             $buildCmd = "& '" + $createDisk + "' -BuildMode '" + $BuildMode + "'" +
-                $kernelFeaturesArg + "; " +
+                $kernelFeaturesArg + $createDiskExtra + "; " +
                 "Set-Content -LiteralPath '" + $buildExitFile + "' -Value `$LASTEXITCODE"
             $proc = Start-Process -FilePath "powershell.exe" `
                 -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass",

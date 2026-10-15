@@ -102,6 +102,61 @@ serial routed to `target\ci\boot-smoke.serial.log`, and asserts an ordered
 llm_agent spawn) with a reject list (KERNEL PANIC, DOUBLE FAULT, ...).
 Exit 0 = PASS, 1 = FAIL/INFRA/BOOT_TIMEOUT. Logs under `target\ci\`.
 
+#### Composite profile mode (`-Profile`)
+
+`-Profile <name[,name]|all>` runs each named `$GateProfiles` row through the
+same gate as a bounded child process (row table supplies KernelFeatures +
+Markers + QemuExtraArgs per row; `-Smp`/`-ScriptedShell`/`-SkipBuild`/`-NoLock`
+and all timeouts pass through). Exit code = worst row exit. Machine-readable
+output for merge-gate consumers — exactly one line per row:
+
+```
+PROFILE <name> <PASS|FAIL> markers=<n>/<m>
+```
+
+plus a `worst row exit: <n>` rollup line. `tools\ci-merge-gate.ps1` is the
+canonical preset (`-Profile default,storage`, all other args forwarded).
+
+Current rows (in `$GateProfiles`, `tools\ci-boot-smoke.ps1`):
+
+| row | kernel features | devices / prereqs | notes |
+|-----|-----------------|-------------------|-------|
+| `default` | (none) | — | plain 11-marker gate |
+| `storage` | `storage-d1` | scratch virtio-blk image (auto-created by the runner) + q35/VT-d | lane08 recipe, verified PASS on `_integration` |
+| `linux-guest-96m` | `linux-guest-96m` | SVM-capable accelerator (WSL2 KVM) | fails closed at the SVM marker under Windows TCG — honest verdict |
+| `r01b` | `r01b-runtime-ipc` | — | lane12 runtime-IPC trace: 9 boot markers -> `[R01B3A]` stream -> rendezvous + all-tests verdicts (`kernel/logs/lane12/EVIDENCE-r01b-runtime-ipc.md`, PASS @16.8 s TCG) |
+| `storage-d2` | `storage-d1` | **skeleton** — see below | fails closed at the CreateDiskArgs prereq probe until `-StorageD1` staging lands |
+
+#### `storage-d2` row design (pending lane02 VFS-mount merge)
+
+The D2/D3b ring-3 chain (ADR-0008 write-in-place, ADR-0009 server split)
+needs `virtio_blk_driver.elf` + `vfs_server.elf` staged into initramfs.tar,
+which is the lane08 `create-disk.ps1 -StorageD1` recipe (899f7f5) — L02's
+blk->vfs chain domain, not yet merged to integration.
+
+- **Activation:** self-activating skeleton. The row carries
+  `CreateDiskArgs = @('-StorageD1')`; the runner probes every `-Name` token
+  against the *target* tree's `create-disk.ps1` param surface before any
+  build/boot. Unsupported => `PROFILE storage-d2 FAIL markers=0/29` in
+  seconds, reason naming the missing dependency (`exit=1`, INFRA class). The
+  day `-StorageD1` merges, the same row runs for real with zero table edits.
+- **QEMU delta vs `storage`:** identical — q35 + `intel-iommu,dma-translation=on`
+  + scratch virtio-blk image on `disable-legacy=on,iommu_platform=on`,
+  `-cpu max`, `-smp 1`. No new devices; the delta is entirely in initramfs
+  content and the marker chain.
+- **Marker chain (`-Markers storage-d2`, 29 literals):** the `storage` boot
+  prefix through `broker grant complete` -> initramfs/userland boot ->
+  `virtio_blk_driver.elf` spawn -> `[D1] driver alive/queue ready/blk status
+  ok/superblock magic VRD1FS` -> `[D1] VFS mount ok` + `VFS read "hello.txt"`
+  -> `[D2] write submitted bytes=44` + `write+readback: PASS bytes equal` ->
+  `[D3] multisector stream: PASS bytes=768 ops=1` + `blk provider registered`
+  -> `[D3] vfs server: mount ok` + `[VFS] registered as vfs` + `[D3] client
+  read via server: PASS bytes=768`. Only causally-ordered prints are listed —
+  scheduler-dependent interleavings (driver-alive vs vfs_server spawn line,
+  provider-thread prints vs `[VFS] alive`) are deliberately excluded.
+- **Expected verdict once wired:** PASS, `markers=29/29`. Enabling it in the
+  merge gate is a one-token change to the preset profile list.
+
 ### Build-reproducibility release gate (lane 18)
 
 ```powershell
