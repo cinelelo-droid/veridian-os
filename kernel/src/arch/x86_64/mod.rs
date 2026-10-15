@@ -34,6 +34,11 @@ pub mod tss;
 /// hypervisor backends carry different feature gates, so the module
 /// compiles unconditionally — `pub` pure functions are never dead code.
 pub mod uart16550;
+/// Pure guest-COM2 (0x2F8/IRQ3) transport-UART model shared by the SVM
+/// and VMX Linux-guest backends (lane04 interactive shell), plus the
+/// pure VMX resume-boundary injection decision. Same mounting contract
+/// as `uart16550` — compiles unconditionally, host tests mount by path.
+pub mod uart16550_com2;
 #[cfg(feature = "hypervisor-vmx")]
 pub mod vmx;
 

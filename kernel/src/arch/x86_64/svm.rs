@@ -2228,37 +2228,19 @@ impl SvmLinuxUartEvent {
     }
 }
 
-/// Ring capacity for host→guest COM2 bytes. Deliberately deeper than a
-/// real 16550 FIFO: this is a *transport* queue between the physical
-/// port and the guest's emulated RBR, not a silicon replica — deeper is
-/// strictly better for scripted input bursts while LSR.DR/RDAI semantics
-/// stay faithful.
-#[cfg(feature = "hypervisor-linux-smoke")]
-const UART2_RX_CAPACITY: usize = 1024;
-/// FCR bit: reset/discard the receive FIFO. COM2 drops its queued RX
-/// bytes on a guest FCR reset, matching hardware FIFO semantics (bytes
-/// sent before the port is opened are discarded — a host client must
-/// wait for the guest shell prompt before typing).
-#[cfg(feature = "hypervisor-linux-smoke")]
-const UART2_FCR_CLEAR_RX: u8 = 1 << 1;
-/// MCR bit: OUT2 — on a PC the UART's IRQ line reaches the bus only
-/// while OUT2 is asserted. The real 8250 driver sets it during port
-/// startup / autoconfig-irq; gating IRQ3 on it is faithful and also
-/// proves the driver got far enough to enable the port.
-#[cfg(feature = "hypervisor-linux-smoke")]
-const UART2_MCR_OUT2: u8 = 1 << 3;
-/// MSR read value: CTS|DSR|DCD asserted — "link up" so a tty with
-/// hardware flow control or a getty carrier check doesn't stall.
-#[cfg(feature = "hypervisor-linux-smoke")]
-const UART2_MSR_LINK_UP: u8 = 0xB0;
-
 /// Second emulated UART: guest COM2 (0x2F8, IRQ3), the lane04
-/// interactive transport. Unlike COM1 this port is deliberately
-/// protocol-free — guest THR writes are forwarded byte-for-byte to the
-/// machine's physical COM2 (QEMU's second `-serial` backend) *and*
-/// line-mirrored to the diagnostic log; bytes received on the physical
-/// port queue for the guest's RBR with RDAI/LSR.DR semantics from the
-/// shared `uart16550` model.
+/// interactive transport. The register file, transport ring and
+/// interrupt semantics live in the shared `uart16550_com2::Com2Uart`
+/// model (single source of truth with the VMX backend); this wrapper
+/// carries only the host-visible halves — the physical COM2 forward
+/// and the diagnostic line mirror.
+///
+/// Unlike COM1 this port is deliberately protocol-free — guest THR
+/// writes are forwarded byte-for-byte to the machine's physical COM2
+/// (QEMU's second `-serial` backend) *and* line-mirrored to the
+/// diagnostic log; bytes received on the physical port queue for the
+/// guest's RBR with RDAI/LSR.DR semantics from the shared `uart16550`
+/// model.
 ///
 /// Stricter than COM1 where the guest 8250 driver needs it: ttyS1 has no
 /// earlyprintk/console= shortcut, so `autoconfig` probes it from
@@ -2268,40 +2250,15 @@ const UART2_MSR_LINK_UP: u8 = 0xB0;
 #[cfg(feature = "hypervisor-linux-smoke")]
 #[derive(Debug)]
 struct SvmLinuxUart2 {
-    rbr: u8,
-    thr: u8,
-    ier: u8,
-    iir: u8,
-    fcr: u8,
-    lcr: u8,
-    mcr: u8,
-    lsr: u8,
-    msr: u8,
-    scr: u8,
-    dll: u8,
-    dlm: u8,
-    /// Host→guest transport ring (write pos `rx_head`, read `rx_tail`).
-    rx_queue: [u8; UART2_RX_CAPACITY],
-    rx_head: usize,
-    rx_tail: usize,
-    /// Bytes dropped when the ring filled — transport loss counter,
-    /// surfaced in the run report.
-    rx_dropped: u64,
-    /// Guest→host bytes forwarded to the physical port.
-    tx_bytes: u64,
-    /// Host→guest bytes the guest actually consumed via RBR.
-    rx_bytes_guest: u64,
+    /// Shared COM2 device model — registers, RX ring, counters, latch.
+    inner: super::uart16550_com2::Com2Uart,
+    /// Whether the machine's physical COM2 probed present at guest
+    /// launch; absent → TX bytes log-only, RX queue never fed.
+    host_present: bool,
     /// Line mirror buffer for the diagnostic log (evidence when the
     /// socket backend isn't captured, plus COM1-log parity with UART).
     line_buffer: [u8; UART_LINE_BUFFER_SIZE],
     line_len: usize,
-    /// Whether the machine's physical COM2 probed present at guest
-    /// launch; absent → TX bytes log-only, RX queue never fed.
-    host_present: bool,
-    /// Level-latch for the IRQ3 injection edge — same pattern as COM1's
-    /// `irq_asserted`: set on EVENTINJ while any source holds, cleared
-    /// by PIC EOI or when all sources drain.
-    irq_asserted: bool,
 }
 
 #[cfg(feature = "hypervisor-linux-smoke")]
@@ -2320,169 +2277,43 @@ impl SvmLinuxUart2 {
         };
         crate::serial_println!("[SVM][UART2] host COM2 transport present={}", host_present);
         Self {
-            rbr: 0,
-            thr: 0,
-            ier: 0,
-            iir: UART_IIR_NO_INTERRUPT,
-            fcr: 0,
-            lcr: 0,
-            mcr: 0,
-            lsr: UART_LSR_THRE | UART_LSR_TEMT,
-            msr: 0,
-            scr: 0,
-            dll: 0,
-            dlm: 0,
-            rx_queue: [0; UART2_RX_CAPACITY],
-            rx_head: 0,
-            rx_tail: 0,
-            rx_dropped: 0,
-            tx_bytes: 0,
-            rx_bytes_guest: 0,
+            inner: super::uart16550_com2::Com2Uart::new(),
+            host_present,
             line_buffer: [0; UART_LINE_BUFFER_SIZE],
             line_len: 0,
-            host_present,
-            irq_asserted: false,
         }
     }
 
-    fn rx_queued(&self) -> bool {
-        self.rx_head != self.rx_tail
-    }
-
-    /// Enqueue a host→guest byte from the physical COM2 drain. Returns
-    /// false (and counts the drop) when the ring is full.
-    fn push_rx(&mut self, byte: u8) -> bool {
-        let next = (self.rx_head + 1) % UART2_RX_CAPACITY;
-        if next == self.rx_tail {
-            self.rx_dropped += 1;
-            return false;
-        }
-        self.rx_queue[self.rx_head] = byte;
-        self.rx_head = next;
-        true
-    }
-
-    fn pop_rx(&mut self) -> Option<u8> {
-        if self.rx_head == self.rx_tail {
-            return None;
-        }
-        let byte = self.rx_queue[self.rx_tail];
-        self.rx_tail = (self.rx_tail + 1) % UART2_RX_CAPACITY;
-        Some(byte)
-    }
-
-    fn read_rbr(&mut self) -> u8 {
-        match self.pop_rx() {
-            Some(byte) => {
-                self.rbr = byte;
-                self.rx_bytes_guest += 1;
-                byte
-            }
-            None => self.rbr,
-        }
-    }
-
-    /// IRQ3 pending: level-triggered, gated by MCR.OUT2 (the real bus
-    /// connection), sources from the shared `uart16550` model — RDAI
-    /// while transport bytes are queued and IER.RDAI armed, THRI while
-    /// IER.THRI armed and THR empty (always, in this model).
     fn irq_pending(&self) -> bool {
-        (self.mcr & UART2_MCR_OUT2) != 0
-            && super::uart16550::irq_pending(self.ier, self.lsr, self.rx_queued())
+        self.inner.irq_pending()
     }
 
-    /// IIR read: shared `pending_iir` priority (RDAI before THRI), plus
-    /// the FIFO-enable bits a real IIR reports in [7:6] — the 8250
-    /// autoconfig probe distinguishes 16550A from earlier parts exactly
-    /// by writing FCR.ENABLE and reading those bits back.
-    fn read_iir(&self) -> u8 {
-        let fifo_bits: u8 = if (self.fcr & 0x01) != 0 { 0xC0 } else { 0x00 };
-        match super::uart16550::pending_iir(self.ier, self.lsr, self.rx_queued()) {
-            Some(code) => code | fifo_bits,
-            None => self.iir | fifo_bits | UART_IIR_NO_INTERRUPT,
-        }
-    }
-
-    /// LSR read: THRE/TEMT pinned (instant transmit model), DR overlaid
-    /// from the transport ring.
-    fn read_lsr(&self) -> u8 {
-        let mut value = self.lsr | UART_LSR_THRE | UART_LSR_TEMT;
-        if self.rx_queued() {
-            value |= UART_LSR_DR;
-        }
-        value
-    }
-
-    fn dlab_enabled(&self) -> bool {
-        (self.lcr & UART_LCR_DLAB) != 0
+    /// Enqueue a host→guest byte from the physical COM2 drain.
+    fn push_rx(&mut self, byte: u8) -> bool {
+        self.inner.push_rx(byte)
     }
 
     fn read(&mut self, offset: u16) -> u8 {
-        if self.dlab_enabled() {
-            match offset {
-                UART_RBR_THR_DLL => return self.dll,
-                UART_IER_DLM => return self.dlm,
-                _ => {}
-            }
-        }
-        match offset {
-            UART_RBR_THR_DLL => self.read_rbr(),
-            UART_IER_DLM => self.ier,
-            UART_IIR_FCR => self.read_iir(),
-            UART_LCR => self.lcr,
-            UART_MCR => self.mcr,
-            UART_LSR_OFFSET => self.read_lsr(),
-            UART_MSR => self.msr | UART2_MSR_LINK_UP,
-            UART_SCR => self.scr,
-            _ => 0,
-        }
+        self.inner.read(offset)
     }
 
+    /// Guest register write: shared register-file effects first, then
+    /// the host-visible halves — THR bytes forward to the physical COM2
+    /// backend and mirror into the diagnostic log.
     fn write(&mut self, offset: u16, value: u8) {
-        if self.dlab_enabled() {
-            match offset {
-                UART_RBR_THR_DLL => {
-                    self.dll = value;
-                    self.log_divisor();
-                    return;
-                }
-                UART_IER_DLM => {
-                    self.dlm = value;
-                    self.log_divisor();
-                    return;
-                }
-                _ => {}
-            }
+        let effect = self.inner.write(offset, value);
+        if effect.divisor_written {
+            self.log_divisor();
         }
-        match offset {
-            UART_RBR_THR_DLL => self.write_thr(value),
-            UART_IER_DLM => self.ier = value,
-            UART_IIR_FCR => {
-                self.fcr = value;
-                if value & UART2_FCR_CLEAR_RX != 0 {
-                    // Hardware FIFO-reset semantics: queued host→guest
-                    // bytes are discarded (e.g. bytes sent before the
-                    // port was opened). Recompute the level latch the
-                    // same way COM1's channel path does.
-                    self.rx_head = 0;
-                    self.rx_tail = 0;
-                    self.irq_asserted = self.irq_pending();
-                }
-            }
-            UART_LCR => self.lcr = value,
-            UART_MCR => self.mcr = value,
-            UART_SCR => self.scr = value,
-            _ => {}
+        if let Some(byte) = effect.tx_byte {
+            self.forward_thr(byte);
         }
     }
 
     /// Guest→host byte: forward to the physical COM2 backend when wired
     /// and mirror into the diagnostic log (line discipline matches
     /// COM1's — printable buffered, '\n' flushes, control bytes noted).
-    fn write_thr(&mut self, value: u8) {
-        self.thr = value;
-        self.lsr |= UART_LSR_THRE | UART_LSR_TEMT;
-        self.tx_bytes += 1;
+    fn forward_thr(&mut self, value: u8) {
         if self.host_present {
             crate::serial::SERIAL2.lock().write_byte(value);
         }
@@ -2521,7 +2352,7 @@ impl SvmLinuxUart2 {
     }
 
     fn log_divisor(&self) {
-        let divisor = ((self.dlm as u16) << 8) | self.dll as u16;
+        let divisor = self.inner.divisor();
         if divisor != 0 {
             crate::serial_println!(
                 "[SVM][UART2] configured divisor {} baud {}",
@@ -2800,7 +2631,7 @@ impl SvmLinuxGuest {
                         // still-asserted level line re-injects at the
                         // next entry boundary once the guest EOI's
                         // without draining the source.
-                        self.uart2.irq_asserted = false;
+                        self.uart2.inner.irq_asserted = false;
                     }
                 }
                 true
@@ -3526,10 +3357,10 @@ fn maybe_inject_com1_irq(vmcb: &mut VmcbPage, guest: &mut SvmLinuxGuest) {
 #[cfg(feature = "hypervisor-linux-smoke")]
 fn maybe_inject_com2_irq(vmcb: &mut VmcbPage, guest: &mut SvmLinuxGuest) {
     if !guest.uart2.irq_pending() {
-        guest.uart2.irq_asserted = false;
+        guest.uart2.inner.irq_asserted = false;
         return;
     }
-    if guest.uart2.irq_asserted {
+    if guest.uart2.inner.irq_asserted {
         return;
     }
     let interrupts_enabled = (vmcb.read_u64(VMCB_SAVE_RFLAGS).unwrap_or(0) & (1 << 9)) != 0;
@@ -3540,7 +3371,7 @@ fn maybe_inject_com2_irq(vmcb: &mut VmcbPage, guest: &mut SvmLinuxGuest) {
     let vector = u64::from(guest.pio.pic1_base.wrapping_add(3));
     let eventinj = vector | (1 << 31); // type 0 = external interrupt, valid=1
     if vmcb.write_u64(0x0a8, eventinj).is_ok() {
-        guest.uart2.irq_asserted = true;
+        guest.uart2.inner.irq_asserted = true;
         crate::serial_println!("[SVM][UART2] inject COM2 irq3 vector={:#x}", vector);
     }
 }
@@ -3740,7 +3571,7 @@ fn run_svm_linux_guest(
                     let vector = guest.pio.pic1_base.wrapping_add(3);
                     let eventinj = (vector as u64) | (1 << 31); // type 0=intr, valid=1
                     if vmcb.write_u64(0x0a8, eventinj).is_ok() {
-                        guest.uart2.irq_asserted = true;
+                        guest.uart2.inner.irq_asserted = true;
                         crate::serial_println!(
                             "[SVM][LINUX][HLT] wake by COM2 irq3 vector={:#x}",
                             vector
@@ -3859,9 +3690,9 @@ fn run_svm_linux_guest(
         report.uart_bytes,
         report.uart_lines,
         state.shell_session,
-        guest.uart2.tx_bytes,
-        guest.uart2.rx_bytes_guest,
-        guest.uart2.rx_dropped,
+        guest.uart2.inner.tx_bytes,
+        guest.uart2.inner.rx_bytes_guest,
+        guest.uart2.inner.rx_dropped,
         guest.uart2.host_present,
         report.failure_reason,
         report.last_exit_reason

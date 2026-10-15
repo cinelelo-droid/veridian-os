@@ -6883,4 +6883,12 @@ pub mod mm_agent_mem_ceiling;
 // for the IIR/THRI/RDAI interrupt-ID decision and the level-pending test.
 #[path = "../../../src/arch/x86_64/uart16550.rs"]
 pub mod uart16550;
+// Lane 04 (linux-boot): shared guest-COM2 (0x2F8/IRQ3) transport-UART
+// model - the register file both backends wrap (SvmLinuxUart2 /
+// VmxLinuxUart2), plus the pure VMX resume-boundary injection decision
+// (vmx_level_irq_entry, vmx_uart_irq_entry) that decides what the
+// VMX exit path stores into VM_ENTRY_INTR_INFO.
+#[path = "../../../src/arch/x86_64/uart16550_com2.rs"]
+pub mod uart16550_com2;
 pub mod lane04_uart16550_tests;
+pub mod lane04_vmx_com2_tests;
