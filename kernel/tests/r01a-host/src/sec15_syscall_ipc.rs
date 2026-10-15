@@ -2008,3 +2008,213 @@ fn gate_switch_vspace_comes_from_target_tcb() {
         "zero vspace must skip the CR3 write"
     );
 }
+
+
+// ─── L15 closeout pins: the `as`-truncation class stays closed ──────────
+//
+// The truncation class kept recurring across sweeps (IRQ `as u8`, queue
+// `as u16`, MSR `as u32`, DMA perms, `frame.<reg> as usize`). Dispatch is
+// not host-runnable, so these are SOURCE gates: they scan the production
+// dispatcher and fail the suite the moment a raw narrowing returns — the
+// class cannot regress without tripping a pin.
+
+/// Strip `//` line comments so the pattern gates never match prose.
+/// (Audited: no string literal in syscall/** contains "//".)
+fn strip_line_comments(src: &str) -> String {
+    src.lines()
+        .map(|l| l.split("//").next().unwrap_or(""))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Whole-word occurrences of `receiver.field` followed (after whitespace)
+/// by the `as` keyword — i.e. a raw `as` cast on that field.
+fn field_cast_hits(src: &str, receiver: &str, field: &str) -> Vec<String> {
+    let needle = format!("{receiver}.{field}");
+    let mut hits = Vec::new();
+    let mut from = 0;
+    while let Some(off) = src[from..].find(&needle) {
+        let start = from + off;
+        // Word boundary on the receiver: `tcb.syscall_frame` must not
+        // match a `frame.` needle.
+        if start > 0 {
+            let prev = src.as_bytes()[start - 1] as char;
+            if prev.is_ascii_alphanumeric() || prev == '_' {
+                from = start + needle.len();
+                continue;
+            }
+        }
+        let mut j = start + needle.len();
+        while j < src.len() && (src.as_bytes()[j] as char).is_whitespace() {
+            j += 1;
+        }
+        if src[j..].starts_with("as")
+            && src[j + 2..]
+                .chars()
+                .next()
+                .map(|c| !(c.is_ascii_alphanumeric() || c == '_'))
+                .unwrap_or(false)
+        {
+            hits.push(format!("{needle} as ... byte {start}"));
+        }
+        from = start + needle.len();
+    }
+    hits
+}
+
+/// Strip `#[cfg(feature = "<feat>")] { ... }` regions (brace-balanced) so
+/// the remainder is what compiles when the feature is OFF.
+fn strip_cfg_blocks(src: &str, feat: &str) -> String {
+    let marker = format!("#[cfg(feature = \"{feat}\")]");
+    let mut out = String::new();
+    let mut rest = src;
+    while let Some(at) = rest.find(&marker) {
+        out.push_str(&rest[..at]);
+        let after = &rest[at + marker.len()..];
+        let brace = after.find('{').unwrap_or_else(|| panic!("cfg block for {feat}"));
+        let mut depth = 0usize;
+        let mut end = None;
+        for (i, c) in after[brace..].char_indices() {
+            match c {
+                '{' => depth += 1,
+                '}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        end = Some(brace + i + 1);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        rest = &after[end.unwrap_or_else(|| panic!("unbalanced cfg block for {feat}"))..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Every SyscallFrame register field: any `as` on these is a raw boundary
+/// cast and is banned — narrowing must go through `try_from`/`narrow_arg`.
+const FRAME_FIELDS: &[&str] = &[
+    "rax", "rbx", "rbp", "rdi", "rsi", "rdx", "r8", "r9", "r10", "r12", "r13",
+    "r14", "r15", "user_rsp", "user_rflags", "user_rip",
+];
+
+/// Source-pin: zero raw `as` casts on any `frame.<reg>` anywhere in
+/// `kernel/src/syscall/`, and zero direct `as` casts on `object_ref`
+/// (masked field extraction like `(x.object_ref & 0xFFFF)` stays legal —
+/// the mask token sits between the field and any conversion).
+#[test]
+fn frame_registers_and_object_ref_never_raw_cast() {
+    for file in ["mod.rs", "helpers.rs", "abi.rs", "telemetry.rs", "r01b3_trace.rs"] {
+        let src = strip_line_comments(&kernel_src(&format!("syscall/{file}")));
+        for field in FRAME_FIELDS {
+            let hits = field_cast_hits(&src, "frame", field);
+            assert!(
+                hits.is_empty(),
+                "kernel/src/syscall/{file}: raw `frame.{field} as` casts {hits:?} —                  use narrow_arg/try_from (fail-closed), never `as`"
+            );
+        }
+        // `object_ref as` — only the masked `( … & 0xFFFF) as` shapes pass,
+        // because `&`/`>>` separate the field from the conversion.
+        let mut hits = Vec::new();
+        let mut from = 0;
+        while let Some(off) = src[from..].find("object_ref") {
+            let start = from + off;
+            let mut j = start + "object_ref".len();
+            while j < src.len() && (src.as_bytes()[j] as char).is_whitespace() {
+                j += 1;
+            }
+            if src[j..].starts_with("as")
+                && src[j + 2..]
+                    .chars()
+                    .next()
+                    .map(|c| !(c.is_ascii_alphanumeric() || c == '_'))
+                    .unwrap_or(false)
+            {
+                hits.push(format!("object_ref as ... byte {start}"));
+            }
+            from = start + "object_ref".len();
+        }
+        assert!(
+            hits.is_empty(),
+            "kernel/src/syscall/{file}: raw `object_ref as` casts {hits:?} —              registry handles convert via usize::try_from (fail-closed)"
+        );
+    }
+}
+
+/// Source-pin: inside `kernel/src/syscall/` no `as` cast may target a
+/// primitive integer that narrows a u64 datum — u8/u16/u32/usize and the
+/// signed family. Widenings to u64/u128 and pointer casts stay legal.
+/// This is the blanket rule that keeps `frame.<reg>` (the per-field pin
+/// above) honest even when a register is first bound to a local.
+#[test]
+fn no_narrowing_as_casts_anywhere_in_syscall_dir() {
+    const BANNED: &[&str] = &[
+        "as u8", "as u16", "as u32", "as usize", "as i8", "as i16", "as i32",
+        "as i64", "as isize",
+    ];
+    for file in ["mod.rs", "helpers.rs", "abi.rs", "telemetry.rs", "r01b3_trace.rs"] {
+        let src = strip_line_comments(&kernel_src(&format!("syscall/{file}")));
+        for pat in BANNED {
+            for (idx, _) in src.match_indices(pat) {
+                // `as` must be token-delimited on both sides.
+                let before = src[..idx].chars().next_back().unwrap_or(' ');
+                let after = src[idx + pat.len()..].chars().next().unwrap_or(' ');
+                let bounded = !(before.is_ascii_alphanumeric() || before == '_')
+                    && !(after.is_ascii_alphanumeric() || after == '_');
+                assert!(
+                    !bounded,
+                    "kernel/src/syscall/{file}: raw `{pat}` narrowing at byte {idx} —                      use try_from/narrow_arg or a widened compare"
+                );
+            }
+        }
+    }
+}
+
+/// lane-08 residual closed: `SYS_VIRTIO_{SETUP_QUEUE,NOTIFY,READ_ISR,
+/// GET_STATUS,SET_STATUS}` (ABI rows 40–44) are MMIO verbs. With
+/// `pci-program` compiled out none of them can run — they must fail
+/// closed (`u64::MAX`), never return `0` for work not performed. This pin
+/// strips the `#[cfg(feature = "pci-program")]` regions and asserts no
+/// `0`-valued success survives outside them. The single allowed `0` is
+/// READ_ISR's `isr_cfg: None` arm — a device fact, not a missing verb.
+#[test]
+fn virtio_mmio_verbs_fail_closed_without_pci_program() {
+    let src = kernel_src("syscall/mod.rs");
+    for arm_name in [
+        "SYS_VIRTIO_SETUP_QUEUE =>",
+        "SYS_VIRTIO_NOTIFY =>",
+        "SYS_VIRTIO_READ_ISR =>",
+        "SYS_VIRTIO_GET_STATUS =>",
+        "SYS_VIRTIO_SET_STATUS =>",
+    ] {
+        let arm = arm_body(&src, arm_name);
+        assert!(
+            arm.contains("#[cfg(feature = \"pci-program\")]"),
+            "{arm_name}: the MMIO path must stay gated behind pci-program"
+        );
+        let mut off = strip_cfg_blocks(&strip_line_comments(arm), "pci-program");
+        if arm_name == "SYS_VIRTIO_READ_ISR =>" {
+            // The `isr_cfg: None` arm is the documented device-fact `0`.
+            let n = off.matches("_ => return 0,").count();
+            assert!(
+                n == 1,
+                "READ_ISR: exactly one isr_cfg-absent `0` arm is allowed, found {n}"
+            );
+            off = off.replacen("_ => return 0,", "_ => return u64::MAX,", 1);
+        }
+        assert!(
+            !off.contains("return 0"),
+            "{arm_name}: a `return 0` outside the pci-program gate reports              success for an MMIO verb that cannot run"
+        );
+        assert!(
+            !off.lines().any(|l| l.trim() == "0"),
+            "{arm_name}: a bare `0` tail outside the pci-program gate is a              silent success for an unimplemented verb — must be u64::MAX"
+        );
+        assert!(
+            off.contains("u64::MAX"),
+            "{arm_name}: without pci-program the verb must fail closed"
+        );
+    }
+}
