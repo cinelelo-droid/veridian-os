@@ -3933,10 +3933,9 @@ pub fn handle_pull_task_ipi() {
                     // victim -- a pushed-back idle sits in the source ready
                     // list (pri 0) with an all-CPU affinity mask.
                     if !crate::sched::placement::migration_candidate_is_legal(idx) {
-                        let next = THREADS[idx]
+                        current_opt = THREADS[idx]
                             .try_lock()
-                            .and_then(|guard| guard.as_ref().map(|e| e.tcb.next_ready));
-                        current_opt = next;
+                            .and_then(|guard| guard.as_ref().and_then(|e| e.tcb.next_ready));
                         continue;
                     }
                     let mut valid = false;
