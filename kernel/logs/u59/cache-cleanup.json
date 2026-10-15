@@ -1,0 +1,29 @@
+{
+  "timestamp": "2026-10-15T06:45:56.852964+00:00",
+  "files": [
+    {
+      "path": "/workspace/scratch/u46-pins-initial",
+      "bytes": 315394384,
+      "sha256": "ab35c45d209fb2b970c3c4c74a4be029a0a39520997c800c4ba5a5b538fcd670",
+      "kind": "completed reproducible host test binary; logs retained"
+    },
+    {
+      "path": "/workspace/scratch/u46-pins-final",
+      "bytes": 324316752,
+      "sha256": "130f784764b9255a4ed682c84742453dd85a828bbad879b93ddc880f3fc42be4",
+      "kind": "completed reproducible host test binary; logs retained"
+    },
+    {
+      "path": "/workspace/scratch/u47-pins-initial",
+      "bytes": 324455072,
+      "sha256": "3cf402a99b8f148d68b5a0c68239a9b78cd2becfb007b25c32d8b453ed937b14",
+      "kind": "completed reproducible host test binary; logs retained"
+    },
+    {
+      "path": "/workspace/scratch/u47-pins-final",
+      "bytes": 324481240,
+      "sha256": "dae48cee146a566e0cdef348cc538715424091fd0c27b83343502719cf28a97a",
+      "kind": "completed reproducible host test binary; logs retained"
+    }
+  ]
+}

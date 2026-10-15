@@ -1,0 +1,14 @@
+{
+  "console_band": [
+    1440,
+    1500
+  ],
+  "shell_band": [
+    1340,
+    1440
+  ],
+  "first_agent_floor": 1500,
+  "agent_memory_slots_checked": 72,
+  "disjoint": true,
+  "initial_collision_proposal_refused": true
+}

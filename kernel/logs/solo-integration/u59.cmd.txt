@@ -1,8 +1,108 @@
-TIMESTAMP: 2026-10-15 UTC
-RUNNER: Codex, second architect; native desktop implementation
-BASE: 42c37f90e20ef2c96e7664b91ec15610eecfcb1f; integration c1c46da607a1bdfb5a3d015860be15412c201089
+TIMESTAMP: 2026-10-15T07:37:38.322060+00:00
+RUNNER: Codex, second architect; native desktop implementation and evidence
+BASE: U58 42c37f90e20ef2c96e7664b91ec15610eecfcb1f;
+  integration c1c46da607a1bdfb5a3d015860be15412c201089.
 BRANCH: feat/u59-desktop-workspace
-COMMITS: C1 implementation; C2 completed verification record and retained evidence
-SCOPE: Native monitor, session preferences and help; routing, independent channels, shared controls, PM SDK and retained app/terminal state
-GATES: In progress; completed results and original failed probe will replace this line in C2. No final native PASS claimed at this implementation checkpoint.
-never_touched: kernel/src, shared, pm, shell, libveridian, user, tmpfs, registry, assistant, manifest, crates, vfs_server, docs/ring0, docs/audits, ABI manifest and parked work
+COMMITS: C1 edb3ace13084bbfbe8a7cf92115b8f4a4c1dfe20 implementation;
+  C2 evidence contains this completed record. No PR/merge.
+SCOPE: Five native application views with retained models: Terminal, Files,
+  Processes, Preferences and Help. Adds graphical PM snapshots, paging/filter/
+  selection/refresh, session appearance choices/reset/About, onboarding/shortcut/
+  terminal help and real launch controls. Shared controls and pure routing;
+  independent per-application mailboxes on the existing I/O worker.
+GATES:
+  H1: desktop/PM client/models/keyboard/mouse/raster/exchange85/0:68 carried,
+    five existing spawn-contract cases now mounted,12 new workspace/PM cases.
+    Complete/empty/max20 rows, bounded/invalid/ambiguous streams, busy HELLO,
+    exact EOF/close/revoke, error discard, stale refreshes, PID selection,
+    filters/pages, retained file previews/help pages, real model launch intents,
+    theme input and concurrent independent channels; loading/error/empty/data
+    states are strip-equivalent in both themes. IPC/device/time inputs are H
+    hooks; H receives no native capability, hardware or timing credit.
+  H2: carried SDK92/0, process71/0, launch113/0; observer parsing/pacing26/0.
+    SDK/PM production codecs are exercised through explicit transport hooks;
+    the new native PM IPC path receives its own final QEMU evidence.
+  H3: freshly rebuilt selected655/0, including four new U59 source witnesses.
+    Selected655/0 re-derived at clean C1 using the same SHA-verified binary.
+    All43 inherited exclusions reproduce at current/pre-U59 source roots with
+    that same binary, stable SHA and no missing anchors. This is source
+    comparison, not an independently compiled baseline or full-suite claim.
+    No new failure excluded. oom_kill remains0.
+  C1: both mandatory Cargo checks PASS at clean C1; exact argv and HEAD in
+    ../u59/build-results.json. Console demand29/60:24 PT_LOAD pages plus
+    four stack pages and DDENV, inside1440..1500. Shell remains99/100;
+    delegated17-program pack and25 staged ELFs remain within existing guards.
+    No TCB, framebuffer, input-queue or frame-composition ceiling increased.
+  N1: clean-C1 full native PASS, QEMU10.0.13 TCG/max/smp1:20 recorded
+    commands, nine real children and26 qualified unmodified VGA PNGs plus
+    retained overlay snapshot attempts. Carries real CLI/file/text/hex/RAM/
+    theme paths, then native PM table16 rows (7 reported active), paging,
+    filtering, refresh, an actual child exit code23, graphical preferences/
+    About/help launch controls and an unchanged file preview across switches.
+    An actual unsubmitted Workspace- draft continues after all five views;
+    serial input returns to Terminal. Final appearance is selected by mouse.
+  N2: every recorded PNG hash and every recorded UI/content/pointer coverage
+    receipt is independently rechecked by collect-evidence.py:26 UI labels
+    and7 content lines, including the real child exit code and hex offset. Original UART
+    retained losslessly as gzip, mtime=0; separate normalized text is identified.
+    PNGs are byte-verbatim QEMU VGA captures, never edited/generated mockups.
+  A1: full ABI guard at clean C1 PASS:105 amendment-covered transitions,
+    frozen surface identical. No new wire or amendment. Repeated after C2
+    and integration rebase before publication.
+  D1: touched Rust formatting, changed Python AST, manifest, immutable font
+    regeneration and source-derived resource guard PASS. New guard checks the
+    actual shell reservation, first agent floor and all72 agent memory slots,
+    and rejects the initial colliding proposal. Six parked-copy SHAs PASS.
+    Kernel census unchanged251 Rustfiles/176388 LF/848 legacy lexical unsafe
+    block/fn/impl matches/174 asm occurrences. Fonts remain11906 bytes.
+  D2: source receipts match committed C1/current bytes:135 native inputs,
+    51 desktop-H,17 process-H,49 launch-H,54 SDK-H. Validation records exact
+    artifact count: 99 receipts. tools/run-u53-tcg.py forwards to the current U59 observer.
+TRIALS / DISPOSITIONS:
+  Initial dirty probe proposed console staging1065..1129 using an obsolete
+    vacancy comment. The live AGENT_MEM_UNTYPED_SLOTS owns1065..1112;
+    SYS_RETYPE refused the occupied destination, so console did not spawn.
+    Probe stopped after this concrete finding (session BOUND / socket closed).
+    Final reserve1440..1500 is after the entire shell1340..1440 reservation
+    and before the first agent band1500; the old console910..934 stays vacant.
+    Source-derived guard now rejects that original collision before boot.
+  Next dirty probe found a real provider one-page stack overflow in paint:
+    compose_step retained a0xd58-byte copied-result frame across canvas calls.
+    Command routing, PM completions, file completions and application painting
+    now have separate non-inlined call lifetimes; copies end before paint.
+    No kernel/automatic-stack budget raised. Faulted probe stopped after the
+    finding (BOUND / socket closed). Subsequent focused workspace probe PASS.
+  The first selected run was653/2: a source witness still named deprecated
+    fetch_update, and the runtime library census still expected1329 lines.
+    Pins now track try_update and the actual1330-line module-export count,
+    preserving their purpose. Fresh final build655/0; no exclusions added.
+  An initial console compile caught the new dock label length, a theme
+    identity comparison and iterator-borrow lifetime mistakes. All corrected
+    before the completed host/native gates; original compile log retained.
+  Focused workspace probe is dirty/pre-C1 evidence only. Final native credit
+    comes from the clean C1 full run, including carried file/CLI/theme paths.
+LIMITS:
+  Monitor reports the PM LIST table, at most20 rows; it does not introduce
+    service-seed liveness probes, CPU/memory percentages, automatic polling,
+    process termination or terminal-history acknowledgement. R refreshes;
+    cached process/file views remain until refreshed. Table row observations
+    do not assert stronger concurrency semantics than the existing PM pull.
+  Preferences are session-only and reset on reboot. ASCII fonts/US keyboard,
+   800x600 Bochs,2MiB cap-backed framebuffer,24 scanlines per request,
+   15 queued UI intents and READ-polled mouse remain the admitted bounds.
+    One visible application view; no multi-window compositor claim.
+  Shared worker handles one request per application per pass. File SDK work
+    can delay a process request; no independent latency guarantee. PM/file
+    calls retain1s call/cleanup and60s total transfer budgets. PM failures,
+    malformed streams, busy races and maximum bounds have H credit; no
+    new native fault-injection credit. Hardware/KVM remain unrun/gated.
+DELIVERABLES:
+  Pure workspace routing; monitor/preferences/help models/views; shared
+    bounded controls and reusable stamped channels; existing-worker adapter;
+    reusable safe PM snapshot SDK/API; relocated loader reserve/resource guard;
+    catalog/physical-input integration; host bodies and native pixel observer;
+    guides, one appended END row, completed sidecar and retained evidence.
+never_touched: kernel/src, shared, pm, shell, libveridian, user, tmpfs,
+  registry, assistant, manifest, crates, vfs_server, docs/ring0, docs/audits,
+  ABI freeze manifest and parked work. Only init loader staging/comments and
+  the named userland_rt PM API/export files join the console implementation.

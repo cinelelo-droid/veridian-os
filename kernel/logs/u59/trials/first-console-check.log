@@ -1,0 +1,126 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/crates/microtensor-core/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/roottask/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/provider_svc/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/roottask_exit/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/ipc_timeout/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/ipc_copyout/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/vmm_smoke/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/tcg_driver/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/crates/e1000-claim-stub/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+   Compiling compiler_builtins v0.1.160 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/compiler-builtins/compiler-builtins)
+   Compiling core v0.0.0 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+   Compiling alloc v0.0.0 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc)
+    Checking scopeguard v1.2.0
+    Checking veridian-shared v0.1.0 (/workspace/veridian-os/shared)
+    Checking lock_api v0.4.14
+    Checking spinning_top v0.2.5
+    Checking linked_list_allocator v0.10.6
+    Checking libveridian v0.1.0 (/workspace/veridian-os/libveridian)
+    Checking userland_rt v0.1.0 (/workspace/veridian-os/userland_rt)
+warning: unused import: `syscall_abi::is_lapse_word`
+ --> userland_rt/src/process_snapshot.rs:3:45
+  |
+3 | use veridian_shared::{spawn_contract as sc, syscall_abi::is_lapse_word};
+  |                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: `userland_rt` (lib) generated 1 warning (run `cargo fix --lib -p userland_rt` to apply 1 suggestion)
+    Checking console v0.1.0 (/workspace/veridian-os/console)
+warning: unused import: `crate::exchange::Busy`
+ --> console/src/file_exchange.rs:2:9
+  |
+2 | pub use crate::exchange::Busy;
+  |         ^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+error[E0080]: evaluation panicked: assertion failed: valid_catalog(ACTIONS)
+   --> console/src/actions.rs:149:15
+    |
+149 | const _: () = assert!(valid_catalog(ACTIONS));
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `actions::_` failed here
+
+warning: use of deprecated method `core::sync::atomic::Atomic::<usize>::fetch_update`: renamed to `try_update` for consistency
+  --> console/src/graphics.rs:55:35
+   |
+55 |         let _ = APPLICATION_FOCUS.fetch_update(Ordering::AcqRel, Ordering::Acquire, |old| {
+   |                                   ^^^^^^^^^^^^
+   |
+   = note: `#[warn(deprecated)]` on by default
+help: replace the use of the deprecated method
+   |
+55 -         let _ = APPLICATION_FOCUS.fetch_update(Ordering::AcqRel, Ordering::Acquire, |old| {
+55 +         let _ = APPLICATION_FOCUS.try_update(Ordering::AcqRel, Ordering::Acquire, |old| {
+   |
+
+warning: use of deprecated method `core::sync::atomic::Atomic::<usize>::fetch_update`: renamed to `try_update` for consistency
+   --> console/src/graphics.rs:146:29
+    |
+146 |     let _ = THEME_REQUESTED.fetch_update(Ordering::AcqRel, Ordering::Acquire, |current| {
+    |                             ^^^^^^^^^^^^
+    |
+help: replace the use of the deprecated method
+    |
+146 -     let _ = THEME_REQUESTED.fetch_update(Ordering::AcqRel, Ordering::Acquire, |current| {
+146 +     let _ = THEME_REQUESTED.try_update(Ordering::AcqRel, Ordering::Acquire, |current| {
+    |
+
+error[E0308]: mismatched types
+    --> console/src/preferences.rs:112:42
+     |
+ 112 |             let selected = core::ptr::eq(*theme, current);
+     |                            ------------- ^^^^^^ expected `*const Theme`, found `Theme`
+     |                            |
+     |                            arguments to this function are incorrect
+     |
+     = note: expected raw pointer `*const Theme`
+                     found struct `Theme`
+note: function defined here
+    --> /home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:2512:8
+     |
+2512 | pub fn eq<T: PointeeSized>(a: *const T, b: *const T) -> bool {
+     |        ^^
+
+error[E0506]: cannot assign to `self.selected` because it is borrowed
+   --> console/src/monitor.rs:118:9
+    |
+118 |         self.selected = self.visible().nth(index).map(|row| row.pid);
+    |         ^^^^^^^^^^^^^^^^--------------^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^- ... and the borrow might be used here, when that temporary is dropped and runs the destructor for type `impl Iterator<Item = &userland_rt::process_snapshot::Row>`
+    |         |               |
+    |         |               `self.selected` is borrowed here
+    |         |               a temporary with access to the borrow is created here ...
+    |         `self.selected` is assigned to here but it was already borrowed
+
+error[E0506]: cannot assign to `self.selected` because it is borrowed
+   --> console/src/monitor.rs:133:13
+    |
+133 |             self.selected = self.visible().nth(index).map(|row| row.pid);
+    |             ^^^^^^^^^^^^^^^^--------------^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^- ... and the borrow might be used here, when that temporary is dropped and runs the destructor for type `impl Iterator<Item = &userland_rt::process_snapshot::Row>`
+    |             |               |
+    |             |               `self.selected` is borrowed here
+    |             |               a temporary with access to the borrow is created here ...
+    |             `self.selected` is assigned to here but it was already borrowed
+
+Some errors have detailed explanations: E0080, E0308, E0506.
+For more information about an error, try `rustc --explain E0080`.
+warning: `console` (bin "console") generated 3 warnings
+error: could not compile `console` (bin "console") due to 4 previous errors; 3 warnings emitted

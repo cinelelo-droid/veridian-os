@@ -67,3 +67,11 @@ keyboard, mouse, PM replies and unmodified VGA PNGs. Hardware and KVM are gated.
 The completed gates and retained trials are recorded in
 [the sidecar](../../kernel/logs/solo-integration/u59.cmd.txt) and
 [kernel/logs/u59](../../kernel/logs/u59/).
+
+## Native screenshots
+
+- [Process monitor](../../kernel/logs/u59/tcg/final/workspace-monitor-light.png).
+- [Appearance preferences](../../kernel/logs/u59/tcg/final/workspace-preferences-dark.png).
+- [Graphical help](../../kernel/logs/u59/tcg/final/workspace-help-dark.png).
+
+These are original QEMU VGA captures from the clean implementation commit.
