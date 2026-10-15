@@ -951,10 +951,10 @@ mod tests {
         let mut ep = IpcEndpoint::new();
 
         // Two senders park FIFO (queue: 1 -> 2), each carrying a saved
-        // frame that decodes the send-family syscall it parked inside.
-        let f_send1 = FakeSavedFrame {
-            rax: crate::syscall::abi::SYS_SEND,
-        };
+        // frame that decodes the send-family wait it parked inside —
+        // sender 1's reads rax=0: the SYS_SEND blocked arm pre-writes the
+        // wake result over a queued waiter's frame (PLAN-PHASE10 10.2).
+        let f_send1 = FakeSavedFrame { rax: 0 };
         let f_call2 = FakeSavedFrame {
             rax: crate::syscall::abi::SYS_CALL,
         };
@@ -1121,6 +1121,11 @@ mod tests {
 
         assert!(live(Some(SYS_SEND), SYS_SEND, SYS_CALL));
         assert!(live(Some(SYS_CALL), SYS_SEND, SYS_CALL));
+        assert!(
+            live(Some(0), SYS_SEND, SYS_CALL),
+            "rax=0 IS a live send wait — the SYS_SEND blocked arm \
+             pre-writes the wake result over the queued frame (10.2)"
+        );
         assert!(
             !live(Some(SYS_RECV), SYS_SEND, SYS_CALL),
             "a SYS_RECV frame is NOT this queue's send waiter"

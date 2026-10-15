@@ -148,12 +148,16 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
     /// caller's THREADS hold.
     ///
     /// A `BlockedOnSend` waiter parked inside SYS_SEND/SYS_CALL must
-    /// still hold a saved frame decoding a send-family syscall; any
-    /// other `rax` — or no frame at all — proves the wait ended on
-    /// another edge (timeout purge losing the pop race, a stale wake, a
-    /// same-generation re-block) and the intrusive link is residual:
-    /// the pop must drop it permanently, never re-link it, never
-    /// deliver it, and never reply-pair it.
+    /// still hold a saved frame decoding a send-family wait — which the
+    /// ABI makes `{0, SYS_SEND, SYS_CALL}`: the SYS_SEND blocked arm
+    /// pre-writes the default wake result (`rax = 0`) over the queued
+    /// waiter's frame before it parks (PLAN-PHASE10 10.2), while a
+    /// queued CALL client keeps `SYS_CALL`. Any other `rax` — or no
+    /// frame at all — proves the wait ended on another edge (timeout
+    /// purge losing the pop race, a stale wake, a same-generation
+    /// re-block) and the intrusive link is residual: the pop must drop
+    /// it permanently, never re-link it, never deliver it, and never
+    /// reply-pair it.
     ///
     /// `Faulted` is the documented exception: the fault arm parks a
     /// queued fault-report sender as `Faulted`, which is not a syscall
@@ -653,9 +657,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 !scheduler::with_tcb_mut(*sender_idx, |tcb| {
                                     tcb.generation == peer.generation
                                         && !tcb.dying
+                                        && !tcb.ipc_timed_out
                                         && queued_sender_frame_live(tcb)
                                 })
-                                .unwrap_or(true)
+                                .unwrap_or(false)
                             }
                             _ => {
                                 crate::serial_println!(
@@ -711,6 +716,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     let revalidated = scheduler::with_tcb_mut(sender_idx, |tcb| {
                         tcb.generation == sender.generation
                             && !tcb.dying
+                            && !tcb.ipc_timed_out
                             && queued_sender_frame_live(tcb)
                     })
                     .unwrap_or(false);
@@ -743,7 +749,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 scheduler::unblock_thread_at(
                                     sender_idx,
                                     Some(sender.generation),
-                                    |e| e.tcb.pending_send_error.is_some(),
+                                    |e| {
+                                        e.tcb.pending_send_error.is_some()
+                                            && e.tcb.active_on_cpu.is_none()
+                                    },
                                 );
                                 #[cfg(feature = "r01b-runtime-ipc")]
                                 r01b3_trace::event(
@@ -781,12 +790,16 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     } else {
                         // L03-IPC (dequeue→wake sweep): receipt-pinned wake;
                         // the links pin refuses a same-generation thread that
-                        // re-blocked into a fresh queued wait after the pop.
+                        // re-blocked into a fresh queued wait after the pop,
+                        // and active_on_cpu refuses the fault arm's mid-park
+                        // running thread (delivered, never woken early).
                         scheduler::unblock_thread_at(
                             sender_idx,
                             Some(sender.generation),
                             |e| {
-                                e.tcb.prev_blocked.is_none() && e.tcb.next_blocked.is_none()
+                                e.tcb.prev_blocked.is_none()
+                                    && e.tcb.next_blocked.is_none()
+                                    && e.tcb.active_on_cpu.is_none()
                             },
                         );
                     }
@@ -3964,6 +3977,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         let live = scheduler::with_tcb_mut(peer.idx, |tcb| {
                             tcb.generation == peer.generation
                                 && !tcb.dying
+                                && !tcb.ipc_timed_out
                                 && queued_sender_frame_live(tcb)
                         })
                         .unwrap_or(false);
@@ -4115,13 +4129,16 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     // L03-IPC (dequeue→wake sweep):
                                     // generation-pinned; the links pin
                                     // refuses a same-generation re-block
-                                    // into a fresh queued wait.
+                                    // into a fresh queued wait, and
+                                    // active_on_cpu refuses the fault
+                                    // arm's mid-park running thread.
                                     scheduler::unblock_thread_at(
                                         next_idx,
                                         Some(next_gen),
                                         |e| {
                                             e.tcb.prev_blocked.is_none()
                                                 && e.tcb.next_blocked.is_none()
+                                                && e.tcb.active_on_cpu.is_none()
                                         },
                                     );
                                 }
@@ -4191,9 +4208,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     !scheduler::with_tcb_mut(*sender_idx, |tcb| {
                                         tcb.generation == peer.generation
                                             && !tcb.dying
+                                            && !tcb.ipc_timed_out
                                             && queued_sender_frame_live(tcb)
                                     })
-                                    .unwrap_or(true)
+                                    .unwrap_or(false)
                                 }
                                 _ => {
                                     crate::serial_println!(
@@ -4248,6 +4266,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             let revalidated = scheduler::with_tcb_mut(sender_idx, |tcb| {
                                 tcb.generation == sender.generation
                                     && !tcb.dying
+                                    && !tcb.ipc_timed_out
                                     && queued_sender_frame_live(tcb)
                             })
                             .unwrap_or(false);
@@ -4299,13 +4318,16 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 // L03-IPC (dequeue→wake sweep):
                                 // generation-pinned; the links pin refuses a
                                 // same-generation re-block into a fresh
-                                // queued wait after the pop.
+                                // queued wait after the pop, and
+                                // active_on_cpu refuses the fault arm's
+                                // mid-park running thread.
                                 scheduler::unblock_thread_at(
                                     sender_idx,
                                     Some(sender.generation),
                                     |e| {
                                         e.tcb.prev_blocked.is_none()
                                             && e.tcb.next_blocked.is_none()
+                                            && e.tcb.active_on_cpu.is_none()
                                     },
                                 );
                             }
@@ -4409,9 +4431,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 !scheduler::with_tcb_mut(*sender_idx, |tcb| {
                                     tcb.generation == peer.generation
                                         && !tcb.dying
+                                        && !tcb.ipc_timed_out
                                         && queued_sender_frame_live(tcb)
                                 })
-                                .unwrap_or(true)
+                                .unwrap_or(false)
                             }
                             _ => {
                                 crate::serial_println!(
@@ -4460,6 +4483,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         let revalidated = scheduler::with_tcb_mut(sender_idx, |tcb| {
                             tcb.generation == sender.generation
                                 && !tcb.dying
+                                && !tcb.ipc_timed_out
                                 && queued_sender_frame_live(tcb)
                         })
                         .unwrap_or(false);
@@ -4511,12 +4535,15 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             // L03-IPC (dequeue→wake sweep):
                             // generation-pinned; the links pin refuses a
                             // same-generation re-block into a fresh queued
-                            // wait after the pop.
+                            // wait after the pop, and active_on_cpu refuses
+                            // the fault arm's mid-park running thread.
                             scheduler::unblock_thread_at(
                                 sender_idx,
                                 Some(sender.generation),
                                 |e| {
-                                    e.tcb.prev_blocked.is_none() && e.tcb.next_blocked.is_none()
+                                    e.tcb.prev_blocked.is_none()
+                                        && e.tcb.next_blocked.is_none()
+                                        && e.tcb.active_on_cpu.is_none()
                                 },
                             );
                         }

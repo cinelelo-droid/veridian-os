@@ -194,14 +194,27 @@ pub const fn recv_wait_frame_live(
 /// A thread only ever enters an endpoint's send queue inside a
 /// send-family syscall — `SYS_SEND` or `SYS_CALL` — so a genuinely
 /// queued `BlockedOnSend` waiter holds a saved `SyscallFrame` decoding
-/// one of those numbers for as long as the wait is live.  Any other
-/// `rax` (a receive frame from a re-block on another edge, a stale
-/// reply-wait frame, arbitrary residue) or the absence of a saved frame
-/// proves the wait ended elsewhere and the intrusive link is leftover:
-/// the pop must DROP the entry, never re-link it, never deliver it, and
-/// never pair it into a reply wait — the reply-pairing consumers
-/// (`is_syscall` → `reply_wait::begin`) must only ever see a live
-/// send-family frame.
+/// one of those numbers for as long as the wait is live, with ONE ABI
+/// exception: the `SYS_SEND` blocked arm pre-writes the default wake
+/// result (`rax = 0`, "delivered") over the queued waiter's saved frame
+/// before it parks (PLAN-PHASE10 10.2 — a later reply delivery or wake
+/// reads what the frame carries).  A queued `SYS_SEND` waiter's `rax`
+/// therefore reads `0` in steady state, not `SYS_SEND` — the window
+/// where it still reads `SYS_SEND` is the sub-microsecond between the
+/// `ep.send` link install and the volatile pre-write.  `SYS_CALL`
+/// waiters are unaffected: the call path never pre-writes `rax`, so a
+/// queued CALL client keeps `33`.  Live `rax` values are thus
+/// `{0, SYS_SEND, SYS_CALL}`.
+///
+/// Any other `rax` (a receive frame from a re-block on another edge, a
+/// stale reply-wait frame, arbitrary residue) or the absence of a saved
+/// frame proves the wait ended elsewhere and the intrusive link is
+/// leftover: the pop must DROP the entry, never re-link it, never
+/// deliver it, and never pair it into a reply wait — the reply-pairing
+/// consumers (`is_syscall` → `reply_wait::begin`) must only ever see a
+/// live send-family frame.  Accepting `0` weakens the gate only for
+/// residue that happens to read exactly `0`; every frame that moved on
+/// to a different syscall still fails closed.
 ///
 /// Two waiter classes exist on the send queue and this predicate covers
 /// only the `BlockedOnSend` one.  The fault arm's parked `Faulted`
@@ -227,7 +240,7 @@ pub const fn send_wait_frame_live(
     sys_call: u64,
 ) -> bool {
     match saved_rax {
-        Some(rax) => rax == sys_send || rax == sys_call,
+        Some(rax) => rax == sys_send || rax == sys_call || rax == 0,
         None => false,
     }
 }
