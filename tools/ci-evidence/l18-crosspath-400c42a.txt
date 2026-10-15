@@ -1,0 +1,89 @@
+# l18 cross-path reproducibility measurement - lane18 (ci-repro) round r1
+# Tree under test: lane/18-ci-repro @ 400c42a (post-apex merge of
+#   integration/native-alpha 2e6cf9a). Toolchain nightly-2026-09-02,
+#   rustc 1.100.0-nightly (5db7f4be8), GNU tar 1.35, PowerShell 5.1.
+#
+# Two real checkout paths of the SAME commit, both built via
+# tools/create-disk.ps1 -BuildMode debug under veridian-wt/.lck-build:
+#   path A: C:\Users\leo1l\Haze\repos\veridian-wt\lane18
+#   path B: C:\Users\leo1l\Haze\repos\veridian-wt\l18x-repro   (linked worktree,
+#           detached @400c42a; NOT nested inside lane18 - see caveat below)
+#
+# ------------------------------ results ----------------------------------
+# A: no-remap vs B: no-remap  (cross-path, plain create-disk.ps1)
+#   veridian-bootloader.efi 89b48508fc41530004682b1f676831f8cf2947d234caae9e52d1551c05e8eefc  == MATCH
+#   veridian-kernel        A=2b74a20c60278a6541125dc3f6dcd18c25978287197a4afbf4422d7eea182df1
+#                          B=6c1dffb53e38fef83fcad4593038cc690c27d25affc52ca8e9acb28cf8b53496  != DIFFER
+#   veridian-kernel.bin    32ce2b5199d45f4a9e03f589535a9f74c4f92c9532e0d24d2e407ca580a50796  == MATCH
+#   init                   A=f718083795b731d59f572a467e3fa2ca917744551b100a78e70b88c99f4730f4
+#                          B=4e2f530e73e38dafd0d54abaee06fcc99b5cb6f3a66b30358532511b24f82051  != DIFFER
+#   registry               A=9c8e834f3dd61a7819dda0710f945735b3d1e6508c26049be80560c8045ed9b9
+#                          B=6afcc3009675da948c10dbf51d989c542709ea5aa44efa526da2cc3186d0572f  != DIFFER
+#   llm_agent              A=16405e7823bc22cf941ebd1f9e5edfac68cf1781650d2ad08192caaacd72377f
+#                          B=cb919a096b29b4b45e651caf783870dd3739b42de8c2e30d946b1aa4092ecf11  != DIFFER
+#   vision_agent           A=3c87f0d3f253ae096ed62074e73bbf6ef6ad54c897ec9ae03d1f1c2e57e20d0d
+#                          B=82b2c7de27455fa2156e8df76743d826429fac1c3056b1796f3558e95c4d1930  != DIFFER
+#   initramfs.tar          A=de0c9cd69c7670ec5b519fa34bb2d7c238046e44bed246300a79ca777cf2ad49
+#                          B=613db3b76e43b3be99ebe948c9f3ee11bd4b19eb89560e3c64d8fdb939c3285a  != DIFFER
+#   disk.img               3b6a07d0d404fab4e23b6d34bc6696a6a312dd92821332385e5af7c01c421351  == MATCH
+#
+# A: remap vs B: remap  (create-disk.ps1 -RemapPathPrefix veridian)
+#   veridian-bootloader.efi 89b48508fc41530004682b1f676831f8cf2947d234caae9e52d1551c05e8eefc  == MATCH
+#   veridian-kernel        7b753aebcb805094cf514783a4f44f86b9cad8b3ab0e95104139c0bc0d1ca6e8  == MATCH
+#   veridian-kernel.bin    32ce2b5199d45f4a9e03f589535a9f74c4f92c9532e0d24d2e407ca580a50796  == MATCH
+#   init                   0a948e7f9558a36b45377960ab8d84f1ebce898dcd30ccd7189eeea2149e76b6  == MATCH
+#   registry               9477d29d3026f2e6686b2f1fb0414a69a7646e73ffabc548a0643a87736aac78  == MATCH
+#   llm_agent              2b3a3c61929590aafb59bcd11ff7aec73c51f5483407f2e3479d87cd0bf40c1e  == MATCH
+#   vision_agent           0e14d7a46bdfe4ce25952df4479d197205655c04b3e9ca94832aaf9bbd577e31  == MATCH
+#   initramfs.tar          9dbff0e807a1caab61f2c4f0f6e5953c313e04a6e006acbee635cd2772c4c4ed  == MATCH
+#
+# --------------------------- root cause -----------------------------------
+# Each no-remap ELF embeds the absolute checkout path exactly once in DWARF
+# debug info (DW_AT_comp_dir of the workspace-root compilation unit):
+#   A kernel: "...C:\Users\leo1l\Haze\repos\veridian-wt\lane18  new_period ..."
+#   B kernel: "...C:\Users\leo1l\Haze\repos\veridian-wt\l18x-repro  u32 null ..."
+# Because the two path spellings differ in LENGTH (38 vs 41 chars), every
+# .debug_str offset after the string shifts - cmp reports 1,229,555 differing
+# bytes across equal-size 14,023,208-byte kernels. Workspace-local sources
+# embed as RELATIVE paths (kernel\src\main.rs); dependency sources embed
+# machine-global absolute paths (C:\Users\leo1l\.cargo\registry\...,
+# C:\Users\leo1l\.rustup\...rustlib\src\rust\library\core) which are
+# checkout-independent. comp_dir is the only per-checkout string.
+#
+# With -RemapPathPrefix veridian both checkouts compile with
+#   --remap-path-prefix=<checkout root>=veridian  (both \ and / spellings)
+# so comp_dir becomes "veridian" in both trees: all 8 measured artifacts
+# bit-identical, zero residual checkout-path strings in any ELF.
+#
+# Path-independent either way: BOOTX64.EFI (PE TimeDateStamp + RSDS GUID/age
+# zeroed by Set-PeBuildMetadataZeroed; RSDS carries only the bare
+# "veridian_bootloader.pdb" filename) and veridian-kernel.bin (flat objcopy
+# strips all debug sections - hash identical with and without remap).
+# initramfs.tar is content-dependent on the ELF inputs, so it matches iff
+# the member ELFs match.
+#
+# ------------------------------ caveats -----------------------------------
+# 1. NESTED-CHECKOUT TRAP (measured): a second checkout placed INSIDE the
+#    first worktree fails the kernel link - cargo config discovery walks
+#    ancestor dirs and CONCATENATES [target.*.rustflags] from every
+#    .cargo/config.toml found, so -Tkernel/linker.ld is passed twice:
+#      rust-lld: error: section .text load address range overlaps with
+#      .rodata / .data / .got (duplicate linker script)
+#    A sibling checkout (l18x-repro) inherits only its own config. Any future
+#    cross-path harness must not nest checkouts under an existing worktree.
+# 2. RUSTFLAGS env var replaces ALL file-config rustflags: create-disk.ps1
+#    re-supplies the three config kernel flags verbatim when remapping; the
+#    list must stay in sync with .cargo/config.toml.
+# 3. Dependency/rustup paths remain absolute (C:\Users\leo1l\.cargo,
+#    C:\Users\leo1l\.rustup) - identical across checkouts on THIS machine but
+#    NOT across machines/users. The verified guarantee is same-machine,
+#    cross-checkout-path. Cross-machine needs registry/toolchain remapping
+#    too (e.g. --remap-path-prefix=$CARGO_HOME=... / sysroot remap).
+# 4. Remapped builds are NOT byte-identical to non-remapped builds (comp_dir
+#    "veridian" vs the native path shifts .debug_str offsets). Pick one mode
+#    per release channel; the flat kernel.bin and BOOTX64.EFI are identical
+#    either way.
+#
+# Lane ops note: during the B:remap build another lane's racy lock writer
+# (lane16-cargo-check, dead pid 5242) dropped holder.txt inside our held
+# .lck-build; cleaned up after verifying no live cargo/rustc holder.
