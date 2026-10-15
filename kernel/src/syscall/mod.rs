@@ -4558,6 +4558,19 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             }
             let iova = frame.rsi;
             let len = frame.rdx;
+            // G-19-2b: while a window record is live, refuse an unmap that
+            // does not cover it entirely. A partial-overlap unmap would
+            // clear only the requested subrange of the IOMMU tables while
+            // the record-retire path drops the whole record — leaving unrecorded
+            // live translations a malicious or buggy driver could keep
+            // using through the still-translating residue. The record and
+            // the hardware state must retire together or not at all. When
+            // no window is recorded the unmap proceeds (idempotent no-op
+            // on the record side; the hardware arm still clears/flushed
+            // any stray PTEs in the named range).
+            if !crate::virtio::handoff::unmap_covers_window(entry.window, iova, len) {
+                return u64::MAX;
+            }
             #[cfg(feature = "iommu-program")]
             {
                 match table[idx].as_ref().and_then(|e| e.iommu_domain) {
