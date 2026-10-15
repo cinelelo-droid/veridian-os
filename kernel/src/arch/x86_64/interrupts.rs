@@ -56,6 +56,9 @@ pub extern "C" fn divide_error_handler(frame: &InterruptFrame) {
     if handle_user_fault(frame, 0) {
         return;
     }
+    if park_unhandled_user_thread(frame, 0) {
+        return;
+    }
     crate::serial_println!("[EXCEPTION] #DE Division Error at RIP={:#018x}", frame.rip);
     crate::serial_println!("            This is fatal — halting.");
     halt_loop();
@@ -89,12 +92,21 @@ pub extern "C" fn bound_range_handler(frame: &InterruptFrame) {
         "[EXCEPTION] #BR Bound Range Exceeded at RIP={:#018x}",
         frame.rip
     );
+    if handle_user_fault(frame, 0) {
+        return;
+    }
+    if park_unhandled_user_thread(frame, 0) {
+        return;
+    }
     halt_loop();
 }
 
 /// Invalid Opcode (#UD, vector 6)
 pub extern "C" fn invalid_opcode_handler(frame: &InterruptFrame) {
     if handle_user_fault(frame, 0) {
+        return;
+    }
+    if park_unhandled_user_thread(frame, 0) {
         return;
     }
     crate::serial_println!("╔══════════════════════════════════════════╗");
@@ -120,17 +132,8 @@ pub extern "C" fn invalid_opcode_handler(frame: &InterruptFrame) {
     crate::serial_println!("║ R15:    {:#018x}             ║", frame.r15);
     crate::serial_println!("╚══════════════════════════════════════════╝");
 
-    crate::serial_println!("[DEBUG] Stack dump from RSP:");
-    let rsp_aligned = frame.rsp & !7;
-    for i in -8i64..24i64 {
-        let addr = rsp_aligned.wrapping_add((i * 8) as u64);
-        if addr >= 0xffff_8000_0000_0000 {
-            let val = unsafe { *(addr as *const u64) };
-            let marker = if addr == frame.rsp { "=>" } else { "  " };
-            crate::serial_println!("{} {:#018x}: {:#018x}", marker, addr, val);
-        }
-    }
-    halt_loop();
+    dump_kernel_stack_window(frame.rsp);
+    fatal_halt("invalid opcode", frame);
 }
 
 /// Device Not Available (#NM, vector 7)
@@ -217,6 +220,12 @@ pub extern "C" fn invalid_tss_handler(frame: &InterruptFrame) {
         frame.rip,
         frame.error_code
     );
+    if handle_user_fault(frame, 0) {
+        return;
+    }
+    if park_unhandled_user_thread(frame, 0) {
+        return;
+    }
     halt_loop();
 }
 
@@ -227,6 +236,12 @@ pub extern "C" fn segment_not_present_handler(frame: &InterruptFrame) {
         frame.rip,
         frame.error_code
     );
+    if handle_user_fault(frame, 0) {
+        return;
+    }
+    if park_unhandled_user_thread(frame, 0) {
+        return;
+    }
     halt_loop();
 }
 
@@ -237,6 +252,12 @@ pub extern "C" fn stack_segment_handler(frame: &InterruptFrame) {
         frame.rip,
         frame.error_code
     );
+    if handle_user_fault(frame, 0) {
+        return;
+    }
+    if park_unhandled_user_thread(frame, 0) {
+        return;
+    }
     halt_loop();
 }
 
@@ -331,6 +352,9 @@ pub extern "C" fn general_protection_handler(frame: &InterruptFrame) {
     if handle_user_fault(frame, 0) {
         return;
     }
+    if park_unhandled_user_thread(frame, 0) {
+        return;
+    }
     crate::serial_println!("╔══════════════════════════════════════════╗");
     crate::serial_println!("║     GENERAL PROTECTION FAULT             ║");
     crate::serial_println!("╠══════════════════════════════════════════╣");
@@ -344,18 +368,8 @@ pub extern "C" fn general_protection_handler(frame: &InterruptFrame) {
     crate::serial_println!("║ RDX:    {:#018x}             ║", frame.rdx);
     crate::serial_println!("╚══════════════════════════════════════════╝");
 
-    crate::serial_println!("[DEBUG] Stack dump from RSP:");
-    let rsp_aligned = frame.rsp & !7;
-    for i in -8..24 {
-        let addr = rsp_aligned.wrapping_add((i * 8) as u64);
-        if addr >= 0xffff_8000_0000_0000 {
-            let val = unsafe { *(addr as *const u64) };
-            let marker = if addr == frame.rsp { "=>" } else { "  " };
-            crate::serial_println!("{} {:#018x}: {:#018x}", marker, addr, val);
-        }
-    }
-
-    halt_loop();
+    dump_kernel_stack_window(frame.rsp);
+    fatal_halt("general protection fault", frame);
 }
 
 /// Page Fault (#PF, vector 14)
@@ -402,6 +416,9 @@ pub extern "C" fn page_fault_handler(frame: &InterruptFrame) {
     if handle_user_fault(frame, faulting_address) {
         return;
     }
+    if park_unhandled_user_thread(frame, faulting_address) {
+        return;
+    }
 
     let error = frame.error_code;
     let present = if error & 1 != 0 {
@@ -436,23 +453,19 @@ pub extern "C" fn page_fault_handler(frame: &InterruptFrame) {
     crate::serial_println!("║ RSP:     {:#018x}             ║", frame.rsp);
     crate::serial_println!("╚══════════════════════════════════════════╝");
 
-    crate::serial_println!("[DEBUG] Stack dump from RSP:");
-    let rsp_aligned = frame.rsp & !7;
-    for i in -8..24 {
-        let addr = rsp_aligned.wrapping_add((i * 8) as u64);
-        if addr >= 0xffff_8000_0000_0000 {
-            let val = unsafe { *(addr as *const u64) };
-            let marker = if addr == frame.rsp { "=>" } else { "  " };
-            crate::serial_println!("{} {:#018x}: {:#018x}", marker, addr, val);
-        }
-    }
-
-    halt_loop();
+    dump_kernel_stack_window(frame.rsp);
+    fatal_halt("page fault", frame);
 }
 
 /// x87 FPU Error (#MF, vector 16)
 pub extern "C" fn x87_fpu_handler(frame: &InterruptFrame) {
     crate::serial_println!("[EXCEPTION] #MF x87 FPU Error at RIP={:#018x}", frame.rip);
+    if handle_user_fault(frame, 0) {
+        return;
+    }
+    if park_unhandled_user_thread(frame, 0) {
+        return;
+    }
     halt_loop();
 }
 
@@ -463,6 +476,12 @@ pub extern "C" fn alignment_check_handler(frame: &InterruptFrame) {
         frame.rip,
         frame.error_code
     );
+    if handle_user_fault(frame, 0) {
+        return;
+    }
+    if park_unhandled_user_thread(frame, 0) {
+        return;
+    }
     halt_loop();
 }
 
@@ -479,12 +498,24 @@ pub extern "C" fn simd_fp_handler(frame: &InterruptFrame) {
         "[EXCEPTION] #XM SIMD Floating-Point at RIP={:#018x}",
         frame.rip
     );
+    if handle_user_fault(frame, 0) {
+        return;
+    }
+    if park_unhandled_user_thread(frame, 0) {
+        return;
+    }
     halt_loop();
 }
 
 /// Virtualization Exception (#VE, vector 20)
 pub extern "C" fn virtualization_handler(frame: &InterruptFrame) {
     crate::serial_println!("[EXCEPTION] #VE Virtualization at RIP={:#018x}", frame.rip);
+    if handle_user_fault(frame, 0) {
+        return;
+    }
+    if park_unhandled_user_thread(frame, 0) {
+        return;
+    }
     halt_loop();
 }
 
@@ -516,11 +547,13 @@ fn handle_user_fault(frame: &InterruptFrame, fault_addr: u64) -> bool {
     // root-slot region (ROOT_POLICY_SLOT is 30). The per-TCB fault_handler
     // set via SYS_TCB_SET_FAULT_HANDLER is the single fault-routing
     // mechanism.
-    let fault_handler =
-        match crate::sched::scheduler::with_tcb_mut(current_idx, |tcb| tcb.fault_handler.clone())
-            .flatten()
+    let (fault_handler, sender_tid) =
+        match crate::sched::scheduler::with_tcb_mut(current_idx, |tcb| {
+            tcb.fault_handler.clone().map(|cap| (cap, tcb.tid))
+        })
+        .flatten()
         {
-            Some(cap) => cap,
+            Some(handler) => handler,
             None => return false, // Process will be halted by default handler
         };
 
@@ -556,32 +589,123 @@ fn handle_user_fault(frame: &InterruptFrame, fault_addr: u64) -> bool {
     // exact live endpoint on a live edge — a stale cap (recycled slot or
     // revoked edge) is inert and falls back to the default handler.
     let send_result = crate::cap::space::with_endpoint_mut(&fault_handler, |ep| {
-        ep.send(current_idx, msg, 0)
+        let result = ep.send(current_idx, msg, 0);
+        (result, ep.take_last_delivered())
     });
 
     match send_result {
-        Some(crate::ipc::endpoint::SendResult::Delivered {
+        Some((crate::ipc::endpoint::SendResult::Delivered {
             receiver_idx,
             delivered_msg,
-        }) => {
-            crate::sched::scheduler::with_tcb_mut(receiver_idx, |tcb| {
-                tcb.pending_ipc = Some(crate::sched::tcb::PendingIpc {
+        }, receiver)) => {
+            let Some(receiver) = receiver else {
+                return false;
+            };
+            if receiver.idx != receiver_idx {
+                return false;
+            }
+            let stored = crate::sched::scheduler::with_tcb_mut(receiver_idx, |tcb| {
+                if tcb.generation != receiver.generation
+                    || tcb.state != crate::sched::tcb::ThreadState::BlockedOnReceive
+                    || tcb.dying
+                    || tcb.pending_ipc.is_some()
+                {
+                    return false;
+                }
+                tcb.set_pending_ipc(crate::sched::tcb::PendingIpc {
                     sender_idx: current_idx,
+                    sender_tid,
                     message: delivered_msg,
                     cap_slots: [0; 3],
                     cap_count: 0,
-                })
+                });
+                true
+            });
+            if stored != Some(true) {
+                return false;
+            }
+            crate::sched::scheduler::with_tcb_mut(current_idx, |tcb| {
+                tcb.state = crate::sched::tcb::ThreadState::Faulted;
             });
             crate::sched::scheduler::unblock_thread(receiver_idx);
             crate::sched::scheduler::block_current(crate::sched::tcb::ThreadState::Faulted);
             true
         }
-        Some(crate::ipc::endpoint::SendResult::Blocked) => {
+        Some((crate::ipc::endpoint::SendResult::Blocked, _)) => {
             crate::sched::scheduler::block_current(crate::sched::tcb::ThreadState::Faulted);
             true
         }
         None => false,
     }
+}
+
+/// Disposition for a fault `handle_user_fault` could not deliver: park only
+/// when the CPU was executing ring 3 (`cs & 3 == 3`, pushed by the CPU on
+/// every exception frame) AND a schedulable thread is current. Kernel-context
+/// faults — and faults taken before/without a thread context — must never be
+/// swallowed, so they stay `false` and the caller keeps its fatal path.
+/// Kept as a pure predicate so `bringup-self-tests` can pin the boundary
+/// without staging a real fault.
+fn should_park_unhandled_fault(cs: u64, current_thread: Option<usize>) -> bool {
+    cs & 3 == 3 && current_thread.is_some()
+}
+
+/// Lane-03 lifecycle hardening: a ring-3 exception that `handle_user_fault`
+/// could not route — the TCB has no fault handler, or the installed handler
+/// cap resolves dead (REV-01 stale/inert edge) — must not halt the machine.
+/// The faulting thread is parked as `ThreadState::Faulted` with the same
+/// snapshot shape the handler-delivery path records, so a supervisor holding
+/// its TCB cap can still post-mortem it (SYS_TCB_FAULT_GET_SNAPSHOT),
+/// restart/resume it (SYS_TCB_FAULT_REPLY), or reap it (SYS_TCB_DELETE).
+///
+/// Returns `false` (caller keeps its fatal path) for kernel-context faults;
+/// `true` once the user thread is parked — `block_current` switched away and
+/// the handler must return without halting. A parked thread resumed by a
+/// fault-reply simply re-runs from the interrupt frame like any `Faulted`
+/// thread.
+fn park_unhandled_user_thread(frame: &InterruptFrame, fault_addr: u64) -> bool {
+    if !should_park_unhandled_fault(frame.cs, crate::sched::scheduler::current_thread_idx()) {
+        return false;
+    }
+    let current_idx = crate::sched::scheduler::current_thread_idx()
+        .expect("park gate guarantees a current thread");
+    let _ = crate::sched::scheduler::with_tcb_mut(current_idx, |tcb| {
+        tcb.fault_snapshot = Some(crate::sched::tcb::FaultSnapshot {
+            vector: frame.vector,
+            fault_addr,
+            error_code: frame.error_code,
+            rax: frame.rax,
+            rip: frame.rip,
+            rsp: frame.rsp,
+            rflags: frame.rflags,
+        });
+    });
+    crate::serial_println!(
+        "[FAULT] unhandled ring-3 fault vector={} rip={:#x} fault_addr={:#x} — thread {} parked (Faulted)",
+        frame.vector,
+        frame.rip,
+        fault_addr,
+        current_idx
+    );
+    crate::sched::scheduler::block_current(crate::sched::tcb::ThreadState::Faulted);
+    true
+}
+
+/// Deferred proof for the park gate: ring-3 fault + current thread parks;
+/// kernel-cs or thread-less faults stay fatal (never swallowed).
+#[cfg(feature = "bringup-self-tests")]
+pub(crate) fn unhandled_fault_park_self_test() {
+    // Ring-3 code segment (CS with RPL=3) + schedulable thread -> park.
+    assert!(should_park_unhandled_fault(0x23, Some(4)));
+    assert!(should_park_unhandled_fault(0x1b, Some(0)));
+    // Ring-3 cs but no schedulable thread -> fatal (nothing to park).
+    assert!(!should_park_unhandled_fault(0x23, None));
+    // Kernel-context faults (RPL=0) stay fatal even with a current thread.
+    assert!(!should_park_unhandled_fault(0x08, Some(4)));
+    assert!(!should_park_unhandled_fault(0x10, None));
+    crate::serial_println!(
+        "[L3] unhandled-fault park gate: PASS (ring3+thread parks, kernel/threadless fatal)"
+    );
 }
 
 // ─── Utility ────────────────────────────────────────────────────────────
@@ -615,6 +739,46 @@ where
         }
     }
     result
+}
+
+/// Dump the kernel-half stack window around `rsp` (8 qwords before, 24 after).
+///
+/// Only kernel-half addresses (>= 0xffff_8000_0000_0000) are dereferenced: a
+/// user-space `rsp` produces no data lines, which is expected — probing a
+/// user stack in the interrupted context could fault again. The explicit
+/// empty-dump note keeps "nothing to dump" distinguishable from a stalled
+/// or truncated print when auditing serial logs.
+fn dump_kernel_stack_window(rsp: u64) {
+    crate::serial_println!("[DEBUG] Stack dump from RSP:");
+    let rsp_aligned = rsp & !7;
+    let mut dumped = 0usize;
+    for i in -8i64..24i64 {
+        let addr = rsp_aligned.wrapping_add((i * 8) as u64);
+        if addr >= 0xffff_8000_0000_0000 {
+            let val = unsafe { *(addr as *const u64) };
+            let marker = if addr == rsp { "=>" } else { "  " };
+            crate::serial_println!("{} {:#018x}: {:#018x}", marker, addr, val);
+            dumped += 1;
+        }
+    }
+    if dumped == 0 {
+        crate::serial_println!(
+            "  (no kernel-space words; rsp={:#018x} is outside the kernel half)",
+            rsp
+        );
+    }
+}
+
+/// Emit the terminal marker for an exception that reached the halt path,
+/// then stop the CPU. The marker runs before `halt_loop` so a frozen VM is
+/// distinguishable from a mid-dump stall when auditing serial logs.
+fn fatal_halt(exception: &str, frame: &InterruptFrame) -> ! {
+    crate::serial_println!(
+        "[FATAL] unhandled {} origin={} — halting CPU",
+        exception,
+        if frame.cs & 3 == 3 { "user" } else { "kernel" }
+    );
+    halt_loop()
 }
 
 /// Halt the CPU in an infinite loop.

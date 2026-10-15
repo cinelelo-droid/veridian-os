@@ -57,7 +57,9 @@ pub(super) fn lookup_typed_cptr(
 }
 
 pub(super) fn parse_cap_type(raw: u64) -> Option<CapType> {
-    match raw as u8 {
+    // Reject values with bits above u8 instead of truncating them — a caller
+    // that passes e.g. 0x107 must not silently decode `Frame` (0x07).
+    match u8::try_from(raw).ok()? {
         0 => Some(CapType::Null),
         1 => Some(CapType::Untyped),
         2 => Some(CapType::Tcb),
@@ -130,6 +132,17 @@ pub(super) fn decode_priority(raw: u64) -> Result<u8, &'static str> {
     u8::try_from(raw).map_err(|_| "priority must be in range [0..255]")
 }
 
+/// Lane-12: narrow a raw u64 syscall argument to a smaller integer type
+/// WITHOUT `as`-truncation — an out-of-range value is rejected, never
+/// silently wrapped. A `SYS_VM_INJECT_INTERRUPT` vector of `0x100` must
+/// fail closed instead of landing on vector 0; the same rule applies to
+/// MSR indices (`u32`), I/O ports (`u16`), and flag bytes (`u8`).
+/// Same contract as `decode_priority` / `parse_cap_type` above and as
+/// `SYS_DMA_MAP`'s `u8::try_from` on the perms argument.
+pub(super) fn narrow_arg<T: TryFrom<u64>>(raw: u64) -> Option<T> {
+    T::try_from(raw).ok()
+}
+
 pub(super) fn validate_user_thread_entry(raw_entry: u64) -> Result<u64, &'static str> {
     if raw_entry == 0 {
         return Err("entry point must be non-zero");
@@ -175,22 +188,10 @@ pub(super) fn parse_vspace_root(raw: u64) -> Result<PhysAddr, &'static str> {
     Ok(phys)
 }
 
-pub(super) fn register_created_vspace(root: PhysAddr, owner_cspace_root: u64) {
-    let mut registry = crate::mm::vmm::CREATED_VSPACES.lock();
-    if registry.iter().flatten().any(|entry| entry.root == root) {
-        return;
-    }
-    for slot in registry.iter_mut() {
-        if slot.is_none() {
-            *slot = Some(crate::mm::vmm::VSpaceRecord {
-                root,
-                owner_cspace_root,
-                affinity: crate::mm::tlb::CpuMask::new(0),
-            });
-            return;
-        }
-    }
-    crate::serial_println!("[SYSCALL] CREATED_VSPACES registry full, cannot register new VSpace!");
+/// C2-N1: returns false when the registry is full — the caller must roll
+/// the new VSpace back rather than hand out an untracked address space.
+pub(super) fn register_created_vspace(root: PhysAddr, owner_cspace_root: u64) -> bool {
+    crate::mm::vmm::register_vspace(root, owner_cspace_root)
 }
 
 pub(super) fn caller_can_use_vspace(
@@ -256,11 +257,54 @@ pub(super) fn ensure_tcb_target_isolation(
     }
 }
 
+/// L14-F1 (lane-14 sec-capiso): the Policy-authority verbs name their
+/// target thread by raw TID (`SYS_TCB_MIGRATE`, `SYS_POLICY_INJECT`) —
+/// a global namespace with no per-target capability to check, so the
+/// presented authority token itself must bound the reach. The rule is
+/// the `ensure_tcb_target_isolation` idiom transposed onto the
+/// authority cap: a same-root target is in-domain and always allowed;
+/// cross-root administration requires the authority token to carry
+/// REVOKE, the model's delegated-admin passport. The bootstrap Policy
+/// cap (`CapRights::ALL`) keeps the supervisor's full reach; a minted
+/// WRITE-only Policy cap is confined to threads under the holder's own
+/// CSpace root.
+///
+/// `pub(crate)` so the host-side sec_capiso suite can pin the predicate
+/// — same visibility idiom as `write_recv_output` below.
+pub(crate) fn ensure_policy_target_isolation(
+    caller_root: crate::cap::capability::ObjectHandle,
+    target_root: crate::cap::capability::ObjectHandle,
+    authority_cap: &Capability,
+) -> Result<(), &'static str> {
+    if caller_root == target_root || authority_cap.has_right(CapRights::REVOKE) {
+        Ok(())
+    } else {
+        Err(
+            "target thread outside caller CSpace root (REVOKE right required for cross-root policy control)",
+        )
+    }
+}
+
 pub(super) fn release_provisioned_user_stack(
     vspace_root: PhysAddr,
     stack_phys: PhysAddr,
     stack_va: u64,
 ) {
+    // LANE-09 / NEW-2 semantics: never touch a VSpace the registry
+    // considers dead. `destroy_vspace` already reclaimed its page tables
+    // and every non-cap-owned leaf — the provisioned stack included — so
+    // the unmap below would walk freed tables and the free would
+    // double-free the stack frame. This is the same liveness rule
+    // `delete_thread` applies (scheduler.rs); an unregistered root is
+    // dead by that model (component/boot VSpaces are never registered).
+    if vspace_root != PhysAddr::ZERO && !crate::mm::vmm::vspace_is_registered(vspace_root) {
+        crate::serial_println!(
+            "[SYSCALL] release_provisioned_user_stack: vspace {:#x} already destroyed — stack {:#x} was reclaimed with its tables",
+            vspace_root.as_u64(),
+            stack_phys.as_u64()
+        );
+        return;
+    }
     if vspace_root != PhysAddr::ZERO && stack_va != 0 {
         let mut vmm = PageTableManager::new_for_process(vspace_root);
         match vmm.unmap_page(VirtAddr::new(stack_va)) {
@@ -284,6 +328,55 @@ pub(super) fn release_provisioned_user_stack(
     }
 
     let _ = crate::mm::pmm::PMM.lock().free(stack_phys, 0);
+}
+
+/// LANE-09 (SYS_VSPACE_MAP_ANON atomicity): roll back every page a
+/// failed anonymous-map loop already installed — unmap each page in
+/// `base_vaddr .. base_vaddr + mapped_pages * PAGE_SIZE`, then return
+/// its backing frame to the PMM.
+///
+/// Ownership: those frames were allocated inside the syscall straight
+/// from `PMM.allocate` and were never delegated or retyped, so no
+/// capability can own them — a `PMM.allocate` result is disjoint from
+/// every live untyped range by the R-19-2 provenance rule, and no
+/// FrameObject was minted. `cap_owns_phys` is still consulted
+/// defensively, matching the `destroy_vspace` leaf rule: a frame that
+/// reports cap-owned is retained, never freed.
+///
+/// A page whose unmap fails keeps its frame: the shootdown may not have
+/// reached every CPU, so reuse could be UAF — leak over reuse, the
+/// `UnmapError::ShootdownFailed` contract. `cap_owns_phys` locks
+/// CAP_SPACE and `free` locks PMM; neither is held across the other
+/// (CAP_SPACE → PMM is the only legal order anyway).
+#[cfg(feature = "vspace-map-anon")]
+pub(super) fn rollback_anon_user_pages(
+    vmm: &mut PageTableManager,
+    base_vaddr: u64,
+    mapped_pages: u64,
+) {
+    for i in 0..mapped_pages {
+        let va = base_vaddr + i * PAGE_SIZE;
+        match vmm.unmap_page(VirtAddr::new(va)) {
+            Ok(phys) => {
+                if crate::cap::space::cap_owns_phys(phys) {
+                    // Cannot happen for a frame this call allocated —
+                    // fail closed rather than free a foreign frame.
+                    crate::serial_println!(
+                        "[SYSCALL] MAP_ANON rollback: cap-owned frame {:#x} retained",
+                        phys.as_u64()
+                    );
+                    continue;
+                }
+                let _ = crate::mm::pmm::PMM.lock().free(phys, 0);
+            }
+            Err(_) => {
+                crate::serial_println!(
+                    "[SYSCALL] MAP_ANON rollback: unmap of {:#x} failed — frame retained",
+                    va
+                );
+            }
+        }
+    }
 }
 
 pub(super) fn bound_tcb_thread_idx(tcb_cap: &Capability) -> Result<usize, &'static str> {

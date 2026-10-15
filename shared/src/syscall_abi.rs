@@ -36,7 +36,7 @@
 //! |---|---|---|---|---|---|---|---|---|
 //! | `SYS_YIELD` | — | — | — | — | — | — | — | 0 |
 //! | `SYS_SEND` | ep_cptr | word0 | label | extra_count | extra_ptr | num_caps | caps_ptr | 0 / MAX |
-//! | `SYS_RECV` | ep_cptr | out_buf_ptr | — | — | — | — | — | word0 / MAX |
+//! | `SYS_RECV` | ep_cptr | —ˣ | recv_window | — | — | — | — | word0 / MAX |
 //! | `SYS_RETYPE` | ut_cptr | dest_cptr | obj_type | size_bits | count | — | — | 0 / MAX |
 //! | `SYS_PRINT` | str_ptr | str_len | — | — | — | — | — | 0 / MAX |
 //! | `SYS_THREAD_ID` | — | — | — | — | — | — | — | tid / MAX |
@@ -57,14 +57,33 @@
 //! | `SYS_TCB_DELETE` | tcb_cptr | — | — | — | — | — | — | 0 / MAX |
 //! | `SYS_CNODE_MINT` | src_cptr | dest_cn | dest_slot | rights | badge | — | — | 0 / MAX |
 //! | `SYS_CNODE_MOVE` | src_cptr | dest_cn | dest_slot | — | — | — | — | 0 / MAX |
-//! | `SYS_CNODE_REVOKE` | tgt_cptr | — | — | — | — | — | — | 0 / MAX |
+//! | `SYS_CNODE_REVOKE` | tgt_cptr | — | — | — | — | — | — | 0 / MAX | retained
 //! | `SYS_SIGNAL` | notif_cptr | bits | — | — | — | — | — | 0 / MAX |
 //! | `SYS_WAIT` | notif_cptr | — | — | — | — | — | — | word / MAX |
 //! | `SYS_TCB_SET_FAULT_HANDLER` | tcb_cptr | ep_cptr | — | — | — | — | — | 0 / MAX |
 //! | `SYS_TCB_FAULT_REPLY` | tcb_cptr | action | (varies) | (varies) | (varies) | (varies) | (varies) | 0 / MAX |
 //! | `SYS_TCB_FAULT_GET_SNAPSHOT` | tcb_cptr | out_ptr | — | — | — | — | — | 0 / MAX |
-//! | `SYS_VIRTIO_BIND` | cnode_cptr | slot | rights | handle | — | — | — | 0 / MAX |
-//! | `SYS_VIRTIO_ROUNDTRIP_RESULT` | cap_cptr | verdict | used_idx | checksum | — | — | — | 0 / MAX |
+//! | `SYS_VSPACE_CREATE` | — | — | — | — | — | — | — | pml4_phys / MAX |
+//! | `SYS_VSPACE_MAP_FRAME` | fr_cptr | vspaceʷ | vaddr | flags | — | — | — | 0 / MAX |
+//! | `SYS_IOPORT_ENABLE` | tcb_cptr | ioport_cptr | — | — | — | — | — | 0 / MAX |
+//! | `SYS_INTERRUPT_BIND` | intr_cptr | notif_cptr | badge | — | — | — | — | 0 / MAX |
+//! | `SYS_CALL` | ep_cptr | word0 | label | extra_count | extra_ptr | num_caps | caps_ptr | word0 / MAX |
+//! | `SYS_REPLY_RECV` | ep_cptr | reply_word0 | reply_label | —ʸ | recv_window | num_caps | caps_ptr | word0 / MAX |
+//! | `SYS_POLICY_INJECT` | policy_cptr | rules_ptr | — | — | — | — | — | 0 / MAX |
+//! | `SYS_IRQ_ACK` | intr_cptr | — | — | — | — | — | — | 0 / MAX |
+//! | `SYS_TCB_MIGRATE` | policy_cptr | tid | cpu | — | — | — | — | 0 / MAX |
+//! | `SYS_SET_AFFINITY` | tcb_cptr | mask | — | — | — | — | — | 0 / MAX |
+//! | `SYS_VSPACE_MAP_ANON`ᶻ | vaddr | size | flags | — | — | — | — | 0 / MAX |
+//! | `SYS_VIRTIO_SETUP_QUEUE`ᶻ | cap_cptr | queue_idx | queue_size | desc_iova | avail_iova | used_iova | — | notify_off / 0 / MAX |
+//! | `SYS_VIRTIO_NOTIFY`ᶻ | cap_cptr | queue_idx | — | — | — | — | — | 0 / MAX |
+//! | `SYS_VIRTIO_READ_ISR`ᶻ | cap_cptr | — | — | — | — | — | — | isr / MAX |
+//! | `SYS_VIRTIO_GET_STATUS`ᶻ | cap_cptr | — | — | — | — | — | — | status / MAX |
+//! | `SYS_VIRTIO_SET_STATUS`ᶻ | cap_cptr | status | — | — | — | — | — | 0 / MAX |
+//! | `SYS_VIRTIO_DMA_MAP`ᶻ | cap_cptr | vaddr | len | perms | — | — | — | iova / MAX |
+//! | `SYS_VIRTIO_DMA_UNMAP`ᶻ | cap_cptr | iova | len | — | — | — | — | 0 / MAX |
+//! | `SYS_VIRTIO_BIND`ᶻ | cnode_cptr | slot | auth_cptr | handle | — | — | — | 0 / MAX |
+//! | `SYS_VIRTIO_ROUNDTRIP_RESULT`ᶻ | cap_cptr | verdict | used_idx | checksum | — | — | — | 0 / MAX |
+//! | `SYS_PROCESS_EXIT` | — | — | — | — | — | — | — | never / MAX |
 //! | `SYS_VM_CREATE` | auth_cptr | dest_cn | dest_slot | backend_hint | — | — | — | backend / MAX |
 //! | `SYS_VCPU_CREATE` | vm_cptr | dest_cn | dest_slot | — | — | — | — | idx / MAX |
 //! | `SYS_VCPU_RUN` | vcpu_cptr | — | — | — | — | — | — | 0 / MAX |
@@ -75,6 +94,40 @@
 //! | `SYS_VM_SET_MSR_INTERCEPT` | vm_cptr | msr | flags | — | — | — | — | 0 / MAX |
 //! | `SYS_VM_SET_IO_INTERCEPT` | vm_cptr | port | flags | — | — | — | — | 0 / MAX |
 //! | `SYS_VM_DERIVE_GMEM` | vm_cptr | dest_cn | dest_slot | — | — | — | — | 0 / MAX |
+//! | `SYS_DMA_DOMAIN_CREATE` | auth_cptr | dest_cn | dest_slot | — | — | — | — | id / MAX |
+//! | `SYS_DMA_DOMAIN_QUIESCE` | domain | — | — | — | — | — | — | 0 / MAX |
+//! | `SYS_DMA_MAP` | domain | iova | frame_cptr | len | perms | — | — | 0 / MAX |
+//! | `SYS_DMA_UNMAP` | domain | iova | len | — | — | — | — | 0 / MAX |
+//! | `SYS_DMA_ATTACH_DEVICE` | domain | — | — | — | device_cptr | — | — | 0 / MAX |
+//! | `SYS_DMA_DETACH_DEVICE` | domain | — | — | — | device_cptr | — | — | 0 / MAX |
+//! | `SYS_DMA_DOMAIN_GETFAULT` | domain | — | — | — | — | — | — | 0†† / MAX |
+//! | `SYS_DMA_RESERVED_{67,68,69}` | — | — | — | — | — | — | — | SYS_ERR_DMA_UNSUPPORTED |
+//!
+//! ### `SYS_RECV` / `SYS_REPLY_RECV` / `SYS_CALL` Extended Registers
+//!
+//! - **ˣ** `SYS_RECV`: RSI is unused (must be 0). The optional
+//!   `RecvOutput` out-pointer rides in **R14** (0 = no copyout); RDX is the
+//!   optional zero-copy receive window (page-aligned, < 2^47; 0 = none).
+//!   R15 carries the C1 timeout in microseconds (0 = block forever), as on
+//!   all blocking IPC syscalls.
+//! - **ʸ** `SYS_REPLY_RECV`: R10 must be 0 — reply extra words are
+//!   rejected fail-closed (ADR-0010). R8 is the receive window, R9/R12 the
+//!   reply cap transfer (count, CPtr array ptr), R14 the next-receive
+//!   `RecvOutput` out-pointer.
+//! - `SYS_CALL`: R14 is accepted for ABI symmetry but the reply is
+//!   register-delivered (RAX=word0, RDX=label, RDI=badge, R9=cap_count,
+//!   R12=first cap slot); no `RecvOutput` copyout occurs on the reply path
+//!   (ADR-0010 word parity).
+//! - **ʷ** `SYS_VSPACE_MAP_FRAME`: RSI is the target VSpace PML4 physical
+//!   address returned by `SYS_VSPACE_CREATE`; 0 maps into the caller's own
+//!   VSpace. Requires a Frame/IoMem cap with WRITE.
+//! - **ᶻ** Feature-gated: `SYS_VIRTIO_*` dispatch exists only under the
+//!   kernel `virtio` feature, `SYS_VSPACE_MAP_ANON` under
+//!   `vspace-map-anon`; otherwise the number falls to the unknown-syscall
+//!   arm and returns `u64::MAX` (reserved DMA slots return
+//!   `SYS_ERR_DMA_UNSUPPORTED`).
+//! - **††** `SYS_DMA_DOMAIN_GETFAULT`: on a recorded fault (RAX=0) the
+//!   record is returned in RSI=reason, RDX=iova, R10=device_attachment_id.
 //!
 //! ### `SYS_TCB_CONFIGURE` Notes
 //!

@@ -178,6 +178,13 @@ pub fn ipc_call(endpoint: u64, msg: &MessageRegisters, out: &mut RecvOutput, win
 }
 
 /// Receive an IPC message utilizing the Zero-Copy IPC Window.
+///
+/// Kernel ABI (shared/src/syscall_abi.rs): RSI is unused by SYS_RECV;
+/// RDX carries the receive window and **R14** carries the optional
+/// `RecvOutput` out pointer — the same convention as [`ipc_receive`].
+/// (An earlier revision of this wrapper placed `out` in RSI, which the
+/// kernel never reads: the copyout was silently dropped, or a stale R14
+/// became the destination.)
 #[inline(always)]
 pub fn ipc_receive_zero_copy(endpoint: u64, out: &mut RecvOutput, window: *mut u8) -> u64 {
     let mut ret: u64;
@@ -186,11 +193,12 @@ pub fn ipc_receive_zero_copy(endpoint: u64, out: &mut RecvOutput, window: *mut u
             "syscall",
             inout("rax") SYS_RECV => ret,
             inout("rdi") endpoint => _,
-            inout("rsi") out as *mut RecvOutput as u64 => _,
+            inout("rsi") 0u64 => _,
             inout("rdx") window as u64 => _, // RDX holds the receive window!
             inout("r10") 0u64 => _,
             inout("r8") 0u64 => _,
             inout("r9") 0u64 => _,
+            inout("r14") out as *mut RecvOutput as u64 => _, // R14 = out ptr
             in("r15") 0u64, // C1: block forever — never arm a deadline from stale user r15
             out("rcx") _,
             out("r11") _,
@@ -463,8 +471,11 @@ pub fn virtio_dma_unmap(cap_cptr: u64, iova: u64, len: u64) -> Result<(), ()> {
 /// Ask the broker handoff table to mint the VirtioDevice capability for
 /// `device_handle` into `slot` of the CNode addressed by `cnode_cptr`.
 #[inline(always)]
-pub fn virtio_bind(cnode_cptr: u64, slot: u64, device_handle: u64) -> Result<(), ()> {
-    let ret = unsafe { syscall(SYS_VIRTIO_BIND, cnode_cptr, slot, 0, device_handle, 0) };
+/// `auth_cptr` names a `Policy` cap with WRITE — the kernel gates the
+/// device claim on that system-manager authority token (same as
+/// `SYS_TCB_MIGRATE` / `SYS_POLICY_INJECT`).
+pub fn virtio_bind(cnode_cptr: u64, slot: u64, auth_cptr: u64, device_handle: u64) -> Result<(), ()> {
+    let ret = unsafe { syscall(SYS_VIRTIO_BIND, cnode_cptr, slot, auth_cptr, device_handle, 0) };
     if ret == 0 { Ok(()) } else { Err(()) }
 }
 

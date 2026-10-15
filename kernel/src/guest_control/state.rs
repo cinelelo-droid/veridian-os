@@ -20,7 +20,7 @@ use crate::guest_control::wire::{
     FEATURE_BIDIRECTIONAL_REQUESTS, FEATURE_COMPONENT_LIFECYCLE, FEATURE_RESOURCE_GRANTS,
     FEATURE_RESOURCE_REVOCATION, FEATURE_SERVICE_REGISTRY, MAX_ACTIVE_EPOCH, MAX_GCP_PAYLOAD_LEN,
     MAX_REQUEST_ID, MAX_SUPPORTED_MINOR, MAX_TELEMETRY_SEQUENCE, MIN_SUPPORTED_MINOR,
-    SUPPORTED_FEATURES, SUPPORTED_MAJOR,
+    NEGOTIABLE_FEATURES, SUPPORTED_FEATURES, SUPPORTED_MAJOR,
 };
 
 /// Maximum number of retained outbound records in one epoch.
@@ -7757,6 +7757,273 @@ impl Handshake {
         }
         self.state = HandshakeState::Closed;
         Ok(())
+    }
+}
+
+// ─── Adapter-level HELLO / capability negotiation (lane 05 seam) ───────
+//
+// `Handshake` is the full GCP-2 session machine: bilateral HELLO, version
+// selection via `NEGOTIATE_VERSION`, epoch reset, shutdown. The transport
+// adapter needs a narrower bring-up before any negotiated-feature frame
+// may be admitted: send the local HELLO, accept the peer's HELLO, commit
+// the feature intersection, then gate dispatch on the result. That seam is
+// `Negotiation` — allocation-free, bounded, and deliberately strict
+// (linear states, duplicate HELLO rejected, deadline-enforced, fail-closed
+// on contradictory peer input).
+
+/// Precise states of the adapter-level capability negotiation.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum NegotiationState {
+    /// No local HELLO has been committed for sending.
+    Init,
+    /// Local HELLO committed; the peer's capability HELLO must arrive
+    /// before the send-committed deadline.
+    HelloSent,
+    /// Peer HELLO accepted; the pending feature intersection is computed
+    /// and awaits [`Negotiation::commit`].
+    CapsExchanged,
+    /// The negotiated feature set is committed; `negotiated_features` and
+    /// `feature_negotiated` are authoritative for dispatch gating.
+    Ready,
+    /// Terminal failure: deadline expiry, contradictory peer input, or
+    /// caller veto. A `Failed` machine never recovers — a new transport
+    /// requires a fresh `Negotiation`.
+    Failed,
+}
+
+/// Typed failures for the adapter-level capability negotiation.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum NegotiationError {
+    /// The current state does not permit the operation.
+    InvalidTransition,
+    /// A HELLO payload failed bounded semantic validation.
+    InvalidHello(PayloadError),
+    /// The peer HELLO claimed the local endpoint's own role.
+    InvalidRole,
+    /// The peer HELLO advertised an older epoch.
+    StaleEpoch,
+    /// The peer HELLO advertised a future epoch.
+    FutureEpoch,
+    /// A second HELLO contradicted the accepted peer identity.
+    ConflictingHello,
+    /// A HELLO repeated after capability exchange — the seam rejects
+    /// re-negotiation; a fresh `Negotiation` is required instead.
+    DuplicateHello,
+    /// The configured timeout is zero or the committed deadline overflowed.
+    InvalidDeadline,
+    /// Logical time moved backwards.
+    TickWentBackwards,
+    /// Negotiation did not reach `Ready` before the committed deadline.
+    Timeout,
+}
+
+/// Bounded adapter-level HELLO/capability negotiation machine.
+///
+/// Strict linear bring-up: `Init` → `HelloSent` → `CapsExchanged` →
+/// `Ready`, with terminal `Failed`. The local endpoint speaks first (this
+/// seam is the initiator side — e.g. the supervisor on the linux-bridge
+/// UART); a peer HELLO before the local send is a sequencing error.
+/// The peer HELLO's `features` word is masked to [`NEGOTIABLE_FEATURES`]
+/// — this build's negotiable feature table — before intersection, so an
+/// unknown or unoffered bit can never appear in the committed set. A
+/// negotiated bit (for the draft: `FEATURE_GUEST_EXEC`) is the *only* key
+/// that unlocks admission of negotiated-feature extension frames.
+///
+/// Failure discipline: a peer HELLO that fails validation or contradicts
+/// the session (same role, stale/future epoch, conflicting second HELLO)
+/// moves the machine to `Failed` alongside the error — such input can
+/// never lead to a negotiated session. A byte-identical repeat after
+/// acceptance is refused with [`NegotiationError::DuplicateHello`]
+/// *without* killing the exchange. `tick` enforces the send-committed
+/// deadline; `fail` lets the caller veto (transport loss, teardown).
+pub struct Negotiation {
+    local: HelloPayload,
+    peer: Option<HelloPayload>,
+    state: NegotiationState,
+    /// `local.features & NEGOTIABLE_FEATURES` — what this build offers.
+    offered: u64,
+    /// Pending intersection computed at `CapsExchanged`.
+    pending: u64,
+    /// Committed negotiated set — authoritative only in `Ready`.
+    negotiated: u64,
+    /// Configured peer-HELLO window in logical ticks (non-zero).
+    timeout: u64,
+    /// Absolute logical deadline committed by `local_hello_to_send`.
+    deadline: u64,
+    /// Last logical tick observed — regression is an error.
+    last_tick: u64,
+}
+
+impl Negotiation {
+    /// Creates a negotiation bound to the local HELLO. `timeout` is the
+    /// logical-tick window in which the peer HELLO must arrive after the
+    /// local send commit; it must be non-zero. The local HELLO is fully
+    /// validated and its `features` word masked to the negotiable table,
+    /// so a bit this build does not implement can never be offered.
+    pub fn new(local: HelloPayload, timeout: u64) -> Result<Self, NegotiationError> {
+        local.validate().map_err(NegotiationError::InvalidHello)?;
+        if timeout == 0 {
+            return Err(NegotiationError::InvalidDeadline);
+        }
+        Ok(Self {
+            local,
+            peer: None,
+            state: NegotiationState::Init,
+            offered: local.features & NEGOTIABLE_FEATURES,
+            pending: 0,
+            negotiated: 0,
+            timeout,
+            deadline: 0,
+            last_tick: 0,
+        })
+    }
+
+    /// Returns the current state.
+    pub const fn state(&self) -> NegotiationState {
+        self.state
+    }
+
+    /// Returns the local HELLO bound at construction.
+    pub const fn local_hello(&self) -> HelloPayload {
+        self.local
+    }
+
+    /// Returns the accepted peer HELLO, if any.
+    pub const fn peer_hello(&self) -> Option<HelloPayload> {
+        self.peer
+    }
+
+    /// Returns the local feature offer after masking to the negotiable
+    /// table.
+    pub const fn offered_features(&self) -> u64 {
+        self.offered
+    }
+
+    /// Returns the committed negotiated feature set — zero until `Ready`.
+    pub const fn negotiated_features(&self) -> u64 {
+        if matches!(self.state, NegotiationState::Ready) {
+            self.negotiated
+        } else {
+            0
+        }
+    }
+
+    /// Tests whether a single feature bit was negotiated: `Ready` and the
+    /// bit is present in the committed set. `bit` must be non-zero.
+    pub const fn feature_negotiated(&self, bit: u64) -> bool {
+        matches!(self.state, NegotiationState::Ready)
+            && bit != 0
+            && self.negotiated & bit == bit
+    }
+
+    /// Returns the absolute logical deadline committed at send, if any.
+    pub const fn deadline(&self) -> u64 {
+        self.deadline
+    }
+
+    /// Returns the local HELLO for serialization and commits the peer
+    /// deadline — `Init` → `HelloSent`. In `HelloSent` the identical
+    /// payload is returned again for byte-level retransmission; the
+    /// deadline does not move (it bounds the negotiation, not one emit).
+    pub fn local_hello_to_send(&mut self, now: u64) -> Result<HelloPayload, NegotiationError> {
+        if now < self.last_tick {
+            return Err(NegotiationError::TickWentBackwards);
+        }
+        match self.state {
+            NegotiationState::Init => {
+                self.deadline = now
+                    .checked_add(self.timeout)
+                    .ok_or(NegotiationError::InvalidDeadline)?;
+                self.last_tick = now;
+                self.state = NegotiationState::HelloSent;
+                Ok(self.local)
+            }
+            NegotiationState::HelloSent => Ok(self.local),
+            _ => Err(NegotiationError::InvalidTransition),
+        }
+    }
+
+    /// Accepts the peer's capability HELLO — `HelloSent` →
+    /// `CapsExchanged`. The pending negotiated set is the local offer
+    /// intersected with the peer's offer masked to [`NEGOTIABLE_FEATURES`].
+    ///
+    /// Semantic failures are fail-closed (`Failed`): a HELLO that is
+    /// invalid, claims the local role, or carries a stale/future epoch
+    /// can never produce a negotiated session. A byte-identical repeat in
+    /// `CapsExchanged`/`Ready` is `DuplicateHello` without state change; a
+    /// *different* second HELLO is `ConflictingHello` and fails closed.
+    pub fn receive_hello(&mut self, peer: HelloPayload) -> Result<(), NegotiationError> {
+        match self.state {
+            NegotiationState::HelloSent => {}
+            NegotiationState::CapsExchanged | NegotiationState::Ready => {
+                if self.peer == Some(peer) {
+                    return Err(NegotiationError::DuplicateHello);
+                }
+                self.state = NegotiationState::Failed;
+                return Err(NegotiationError::ConflictingHello);
+            }
+            _ => return Err(NegotiationError::InvalidTransition),
+        }
+        peer.validate()
+            .map_err(|error| self.fail_closed(NegotiationError::InvalidHello(error)))?;
+        if peer.role == self.local.role {
+            return Err(self.fail_closed(NegotiationError::InvalidRole));
+        }
+        if peer.epoch < self.local.epoch {
+            return Err(self.fail_closed(NegotiationError::StaleEpoch));
+        }
+        if peer.epoch > self.local.epoch {
+            return Err(self.fail_closed(NegotiationError::FutureEpoch));
+        }
+        self.pending = self.offered & (peer.features & NEGOTIABLE_FEATURES);
+        self.peer = Some(peer);
+        self.state = NegotiationState::CapsExchanged;
+        Ok(())
+    }
+
+    /// Commits the pending intersection as the session's negotiated set —
+    /// `CapsExchanged` → `Ready`. Returns the committed bits; a zero
+    /// result is legal and simply gates nothing open.
+    pub fn commit(&mut self) -> Result<u64, NegotiationError> {
+        if self.state != NegotiationState::CapsExchanged {
+            return Err(NegotiationError::InvalidTransition);
+        }
+        self.negotiated = self.pending;
+        self.state = NegotiationState::Ready;
+        Ok(self.negotiated)
+    }
+
+    /// Pumps the negotiation deadline. `HelloSent`/`CapsExchanged` past
+    /// the committed deadline fail closed with [`NegotiationError::Timeout`]
+    /// — the negotiation never reaches `Ready`, so negotiated-feature
+    /// frames stay inadmissible. Terminal states ignore ticks.
+    pub fn tick(&mut self, now: u64) -> Result<(), NegotiationError> {
+        if now < self.last_tick {
+            return Err(NegotiationError::TickWentBackwards);
+        }
+        self.last_tick = now;
+        match self.state {
+            NegotiationState::HelloSent | NegotiationState::CapsExchanged
+                if now >= self.deadline =>
+            {
+                self.state = NegotiationState::Failed;
+                Err(NegotiationError::Timeout)
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Fails the negotiation terminally — transport loss, teardown, or a
+    /// caller veto. Legal from every state including `Ready` (a negotiated
+    /// set must not outlive its transport); idempotent on `Failed`.
+    pub fn fail(&mut self) {
+        self.state = NegotiationState::Failed;
+    }
+
+    /// Moves the machine to `Failed` and returns the error.
+    fn fail_closed(&mut self, error: NegotiationError) -> NegotiationError {
+        self.state = NegotiationState::Failed;
+        error
     }
 }
 

@@ -18,6 +18,7 @@ use libveridian::types::*;
 use runtime::*;
 use veridian_shared::syscall_abi::*;
 
+mod elfplan;
 mod loader;
 mod registry_srv;
 mod tar;
@@ -638,6 +639,63 @@ fn validate_fault_handling() -> bool {
         return false;
     }
 
+    true
+}
+
+/// Lane-03 lifecycle evidence: a managed thread that faults WITHOUT a
+/// registered fault handler must not halt the system — the kernel parks it
+/// as `Faulted` with a retrievable snapshot, and the supervisor reaps it
+/// with TCB_DELETE. Complements `validate_fault_handling` (the routed path).
+fn validate_unhandled_fault_park() -> bool {
+    // Reuse the managed TCB cap: validate_fault_handling deleted its thread,
+    // and SYS_TCB_DELETE unbinds the TCB object, so a fresh create binds a
+    // new thread to the same slot.
+    if tcb_create(CPTR_AUX_TCB_MANAGED, 4) == u64::MAX {
+        print("[init-tx] tcb create for unhandled-fault test failed\n");
+        return false;
+    }
+    if tcb_configure(
+        CPTR_AUX_TCB_MANAGED,
+        trigger_fault as *const () as u64,
+        0,
+        0,
+        0,
+    ) == u64::MAX
+    {
+        print("[init-tx] tcb configure for unhandled-fault test failed\n");
+        return false;
+    }
+
+    // Deliberately NO tcb_set_fault_handler: the ud2 fault cannot be routed.
+    tcb_start(CPTR_AUX_TCB_MANAGED);
+
+    // Yield until the sibling runs into its ud2 and the kernel parks it —
+    // the snapshot becomes readable only after the fault is recorded. On a
+    // kernel without the park path this loop never finishes (machine halt).
+    let mut snapshot = FaultSnapshotAbi::default();
+    let mut observed = false;
+    for _ in 0..64 {
+        yield_now();
+        if tcb_fault_get_snapshot(CPTR_AUX_TCB_MANAGED, &mut snapshot) != u64::MAX {
+            observed = true;
+            break;
+        }
+    }
+    if !observed {
+        print("[init-tx] unhandled fault produced no snapshot\n");
+        return false;
+    }
+    if snapshot.vector != 6 {
+        print("[init-tx] unhandled fault snapshot wrong vector\n");
+        return false;
+    }
+
+    // Reap the parked thread; the supervisor retains full authority.
+    if tcb_delete(CPTR_AUX_TCB_MANAGED) == u64::MAX {
+        print("[init-tx] delete of parked faulted thread failed\n");
+        return false;
+    }
+    print("[init-tx] unhandled fault park OK\n");
     true
 }
 
@@ -2313,6 +2371,11 @@ fn sender_loop(endpoint_cptr: u64) -> ! {
             yield_now();
         }
     }
+    if !validate_unhandled_fault_park() {
+        loop {
+            yield_now();
+        }
+    }
 
     // -- Phase 6: Multi-process Echo Server --
     if ENABLE_EXPERIMENTAL_MULTI_PROCESS_TEST {
@@ -2378,6 +2441,41 @@ fn sender_loop(endpoint_cptr: u64) -> ! {
             continue;
         }
         seq = seq.wrapping_add(1);
+    }
+}
+
+fn report_agent_spawn(name: &str, result: Result<(), &'static str>) -> bool {
+    print("[INIT] agent ");
+    print(name);
+    match result {
+        Ok(()) => {
+            print(" spawned\n");
+            true
+        }
+        Err(reason) => {
+            print(" skipped: ");
+            print(reason);
+            print("\n");
+            false
+        }
+    }
+}
+
+fn require_registry(registry_spawned: bool, registry_up: &mut bool) -> Result<(), &'static str> {
+    if !registry_spawned {
+        return Err("registry not spawned");
+    }
+    let mut out = RecvOutput::new();
+    match reg_lookup_call(&mut out, 1_000_000) {
+        0 | 1 => {
+            if !*registry_up {
+                print("[INIT] registry up\n");
+                *registry_up = true;
+            }
+            Ok(())
+        }
+        SYS_ERR_IPC_TIMEOUT => Err("registry lookup timed out"),
+        _ => Err("registry lookup failed"),
     }
 }
 
@@ -2463,6 +2561,8 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
             }
 
             let archive = tar::TarArchive::new(initramfs_ptr, initramfs_size);
+            let mut registry_spawned = false;
+            let mut registry_up = false;
 
             // 1. Spawn Registry Server (agent_idx = 0, kind = Registry)
             if let Some(registry_data) = archive.find_file("registry.elf") {
@@ -2473,11 +2573,14 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                     && registry_data[3] == b'F'
                 {
                     print("[init] Found and spawning 'registry.elf' (Naming Server)...\n");
-                    crate::loader::spawn_agent(
-                        registry_data,
-                        crate::loader::AgentKind::Registry,
-                        None,
-                        0,
+                    registry_spawned = report_agent_spawn(
+                        "registry",
+                        crate::loader::spawn_agent(
+                            registry_data,
+                            crate::loader::AgentKind::Registry,
+                            None,
+                            0,
+                        ),
                     );
 
                     // ── Phase 11.4 (C1): registry reply-failure hardening ──
@@ -2502,7 +2605,17 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                         // bounded deadline keeps a missing server from
                         // hanging the boot.
                         let probe = reg_lookup_call(&mut probe_out, 1_000_000);
-                        if probe == u64::MAX || probe == SYS_ERR_IPC_TIMEOUT {
+                        if registry_spawned
+                            && probe != u64::MAX
+                            && probe != SYS_ERR_IPC_TIMEOUT
+                            && !registry_up
+                        {
+                            print("[INIT] registry up\n");
+                            registry_up = true;
+                        }
+                        if !registry_spawned {
+                            print("[REG] reply-failure tolerated: SKIP (registry not spawned)\n");
+                        } else if probe == u64::MAX || probe == SYS_ERR_IPC_TIMEOUT {
                             print("[REG] reply-failure tolerated: SKIP (registry unreachable)\n");
                         } else if retype_tcb(REG_DOOMED_TCB_SLOT) == u64::MAX
                             || tcb_create(REG_DOOMED_TCB_SLOT, 0) == u64::MAX
@@ -2552,9 +2665,11 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                     }
                 } else {
                     print("[init] Validation FAIL: Invalid 'registry.elf'.\n");
+                    report_agent_spawn("registry", Err("invalid elf"));
                 }
             } else {
                 print("[init] File 'registry.elf' not found in initramfs.\n");
+                report_agent_spawn("registry", Err("absent from initramfs"));
             }
 
             // 2. Spawn LLM Agent (agent_idx = 1, kind = Llm)
@@ -2568,17 +2683,32 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                     && agent_data[3] == b'F'
                 {
                     print("[init] Found and spawning 'llm_agent.elf'...\n");
-                    crate::loader::spawn_agent(
-                        agent_data,
-                        crate::loader::AgentKind::Llm,
-                        safetensors_data,
-                        1,
-                    );
+                    match require_registry(registry_spawned, &mut registry_up) {
+                        Ok(()) if safetensors_data.is_none() => {
+                            report_agent_spawn("llm_agent", Err("weights absent from initramfs"));
+                        }
+                        Ok(()) => {
+                            report_agent_spawn(
+                                "llm_agent",
+                                crate::loader::spawn_agent(
+                                    agent_data,
+                                    crate::loader::AgentKind::Llm,
+                                    safetensors_data,
+                                    1,
+                                ),
+                            );
+                        }
+                        Err(reason) => {
+                            report_agent_spawn("llm_agent", Err(reason));
+                        }
+                    }
                 } else {
                     print("[init] Validation FAIL: Invalid 'llm_agent.elf'.\n");
+                    report_agent_spawn("llm_agent", Err("invalid elf"));
                 }
             } else {
                 print("[init] File 'llm_agent.elf' not found in initramfs.\n");
+                report_agent_spawn("llm_agent", Err("absent from initramfs"));
             }
 
             // 3. Spawn Vision Agent (agent_idx = 2, kind = Vision)
@@ -2590,17 +2720,24 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                     && agent_data[3] == b'F'
                 {
                     print("[init] Found and spawning 'vision_agent.elf'...\n");
-                    crate::loader::spawn_agent(
-                        agent_data,
-                        crate::loader::AgentKind::Vision,
-                        None,
-                        2,
+                    report_agent_spawn(
+                        "vision_agent",
+                        require_registry(registry_spawned, &mut registry_up).and_then(|()| {
+                            crate::loader::spawn_agent(
+                                agent_data,
+                                crate::loader::AgentKind::Vision,
+                                None,
+                                2,
+                            )
+                        }),
                     );
                 } else {
                     print("[init] Validation FAIL: Invalid 'vision_agent.elf'.\n");
+                    report_agent_spawn("vision_agent", Err("invalid elf"));
                 }
             } else {
                 print("[init] File 'vision_agent.elf' not found in initramfs.\n");
+                report_agent_spawn("vision_agent", Err("absent from initramfs"));
             }
 
             // 4. Spawn the ring-3 virtio-blk driver ONLY when its ELF was
@@ -2616,7 +2753,10 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                     print(
                         "[init] Found and spawning 'virtio_blk_driver.elf' (ring-3 virtio-blk)...\n",
                     );
-                    crate::loader::spawn_virtio_driver(driver_data);
+                    report_agent_spawn(
+                        "virtio_blk_driver",
+                        crate::loader::spawn_virtio_driver(driver_data),
+                    );
                 } else {
                     print("[init] Validation FAIL: Invalid 'virtio_blk_driver.elf'.\n");
                 }
@@ -2632,11 +2772,16 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                     && vfs_data[3] == b'F';
                 if magic_ok {
                     print("[init] Found and spawning 'vfs_server.elf' (VFS server)...\n");
-                    crate::loader::spawn_agent(
-                        vfs_data,
-                        crate::loader::AgentKind::VfsServer,
-                        None,
-                        4,
+                    report_agent_spawn(
+                        "vfs_server",
+                        require_registry(registry_spawned, &mut registry_up).and_then(|()| {
+                            crate::loader::spawn_agent(
+                                vfs_data,
+                                crate::loader::AgentKind::VfsServer,
+                                None,
+                                crate::loader::VFS_SERVER_AGENT_IDX,
+                            )
+                        }),
                     );
                 } else {
                     print("[init] Validation FAIL: Invalid 'vfs_server.elf'.\n");

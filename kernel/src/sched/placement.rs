@@ -62,6 +62,50 @@ pub const fn remote_dispatch(
     }
 }
 
+/// Authority check for an expired core-local `TimerEvent`.
+///
+/// `TimerEvent`s carry only `(deadline, thread_idx)` and are deliberately
+/// left in the per-core heap after a normal IPC wake — `take_ipc_timeout`
+/// clears the TCB's armed deadline, not the heap entry.  The TCB's armed
+/// `ipc_deadline` is therefore the authority on whether a popped event
+/// still represents the wait it armed: a live wake requires ALL of the
+/// following, and every other expired event is a stale leftover that must
+/// be dropped without touching the thread:
+///
+/// * the thread is still IPC-blocked (a delivered, deleted, or re-purposed
+///   wait must never be timed out);
+/// * the thread is not `dying` — `delete_thread` teardown kills every
+///   outstanding wait, so no expired event may manufacture a wake for it;
+/// * the armed deadline is nonzero and equals the event's deadline;
+/// * the firing CPU is the arming CPU (`armed_cpu`): armed deadlines live
+///   in the OWNING core's `local_ticks` domain.  `assigned_cpu` cannot
+///   change while a thread is IPC-blocked (remote migration requires
+///   `Ready`; the affinity path rejects every blocked state), so it still
+///   names the domain the deadline was armed in.  A thread that was woken,
+///   migrated, and re-armed a wait on another core leaves a stale event on
+///   THIS core whose deadline value could coincidentally equal the new
+///   wait's; without the CPU check that event would fire the new wait
+///   early, in the wrong tick domain.
+///
+/// A coincident re-arm to the SAME deadline value on the SAME core fires
+/// identically to the fresh event it shadows, so equality plus the core
+/// check is a correct authority check.
+#[inline]
+pub const fn expired_timer_is_live_wake(
+    ipc_blocked: bool,
+    dying: bool,
+    armed_deadline: u64,
+    event_deadline: u64,
+    armed_cpu: usize,
+    firing_cpu: usize,
+) -> bool {
+    ipc_blocked
+        && !dying
+        && armed_cpu == firing_cpu
+        && armed_deadline != 0
+        && armed_deadline == event_deadline
+}
+
 /// Errors returned by the hardware-independent run-queue placement model.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PlacementError {

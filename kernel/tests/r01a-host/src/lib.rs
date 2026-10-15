@@ -19,6 +19,20 @@ pub mod slot_layout;
 /// (the host crate aliases itself as `veridian_shared`).
 pub mod syscall_abi {
     pub const AGENT_MEM_UNTYPED_SLOTS: [u64; 5] = [24, 25, 26, 27, 28];
+
+    /// Mirror of `shared::syscall_abi::FaultSnapshotAbi` — the wire layout
+    /// `write_fault_snapshot_output` serialises. Keep in sync.
+    #[repr(C)]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct FaultSnapshotAbi {
+        pub vector: u64,
+        pub fault_addr: u64,
+        pub error_code: u64,
+        pub rax: u64,
+        pub rip: u64,
+        pub rsp: u64,
+        pub rflags: u64,
+    }
 }
 
 use core::ops::{Deref, DerefMut};
@@ -208,6 +222,12 @@ pub mod mm {
             pub const fn as_u64(self) -> u64 {
                 self.0
             }
+
+            /// Mirror of production `PhysAddr::is_aligned` — required by
+            /// `syscall::helpers::parse_vspace_root` (mounted via `helpers`).
+            pub const fn is_aligned(self) -> bool {
+                self.0 & (PAGE_SIZE - 1) == 0
+            }
         }
 
         /// Mirror of the kernel `VirtAddr` — an identity wrapper used by
@@ -222,6 +242,13 @@ pub mod mm {
 
             pub const fn as_u64(self) -> u64 {
                 self.0
+            }
+
+            /// Mirror of the production `VirtAddr::align_down` — the
+            /// production `usercopy` module (mounted below) calls it when
+            /// walking the pages of a user window.
+            pub const fn align_down(self) -> Self {
+                Self(self.0 & !(PAGE_SIZE - 1))
             }
         }
     }
@@ -241,6 +268,42 @@ pub mod mm {
         pub static TRANSLATIONS: Mutex<BTreeMap<(u64, u64), u64>> =
             Mutex::new(BTreeMap::new());
 
+        /// Mirror of the kernel PTE flag set (`mm/vmm.rs` `PageFlags`) —
+        /// production `syscall::helpers::decode_frame_page_flags` builds
+        /// these values.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub struct PageFlags(pub u64);
+
+        impl PageFlags {
+            pub const NONE: Self = Self(0);
+            pub const PRESENT: Self = Self(1 << 0);
+            pub const WRITABLE: Self = Self(1 << 1);
+            pub const USER: Self = Self(1 << 2);
+            pub const WRITE_THROUGH: Self = Self(1 << 3);
+            pub const NO_CACHE: Self = Self(1 << 4);
+            pub const ACCESSED: Self = Self(1 << 5);
+            pub const DIRTY: Self = Self(1 << 6);
+            pub const HUGE_PAGE: Self = Self(1 << 7);
+            pub const PAT: Self = Self(1 << 7);
+            pub const GLOBAL: Self = Self(1 << 8);
+            pub const NO_EXECUTE: Self = Self(1u64 << 63);
+
+            pub const fn bits(self) -> u64 {
+                self.0
+            }
+
+            pub const fn contains(self, other: Self) -> bool {
+                self.0 & other.0 == other.0
+            }
+        }
+
+        impl core::ops::BitOr for PageFlags {
+            type Output = Self;
+            fn bitor(self, rhs: Self) -> Self {
+                Self(self.0 | rhs.0)
+            }
+        }
+
         /// Mirror of the kernel unmap outcome.
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
         pub enum UnmapError {
@@ -248,11 +311,28 @@ pub mod mm {
             ShootdownFailed(crate::mm::tlb::TlbShootdownError),
         }
 
-        /// Mirror of the kernel `VSpaceRecord` (only the fields the
-        /// reclaim path reads).
+        /// Host-test seam for the production `active_pml4()` (the current
+        /// CR3): `usercopy::validate_user_window` walks pages in the active
+        /// VSpace — tests set this root and seed `TRANSLATIONS` under it.
+        static ACTIVE_PML4: core::sync::atomic::AtomicU64 =
+            core::sync::atomic::AtomicU64::new(0);
+
+        pub fn active_pml4() -> PhysAddr {
+            PhysAddr::new(ACTIVE_PML4.load(core::sync::atomic::Ordering::Relaxed))
+        }
+
+        pub fn set_active_pml4_for_test(root: PhysAddr) {
+            ACTIVE_PML4.store(root.as_u64(), core::sync::atomic::Ordering::Relaxed);
+        }
+
+        /// Mirror of the kernel `VSpaceRecord` (fields the reclaim path and
+        /// `syscall::helpers` read). `destroying` mirrors the production
+        /// destroy-claim: set/read only under the CREATED_VSPACES lock.
         pub struct VSpaceRecord {
             pub root: PhysAddr,
             pub owner_cspace_root: u64,
+            pub affinity: crate::mm::tlb::CpuMask,
+            pub destroying: bool,
         }
 
         /// VSpace liveness registry — a record means the page tables are
@@ -311,8 +391,48 @@ pub mod mm {
         /// global `CAP_SPACE`; host tests inject their own space — the
         /// scan itself is the real `CapabilitySpace::cap_owns_phys`.
         /// The registry record is released last, exactly like the real
-        /// walk's CREATED_VSPACES teardown.
-        pub fn destroy_vspace(root: PhysAddr, space: &crate::cap::space::CapabilitySpace) {
+        /// walk's CREATED_VSPACES teardown — and C2-N1's stale
+        /// frame-mapping sweep runs after that release, same as the real
+        /// `drop_dead_vspace_records` call.
+        /// L13-T1 mirror of `claim_vspace_destroy`: under one registry
+        /// hold verify record-present (when `require_record`), owner
+        /// match (when given), affinity-clear and unclaimed — then set
+        /// `destroying`. Returns false on refusal; the record is left
+        /// untouched.
+        fn claim_destroy(
+            root: PhysAddr,
+            expected_owner: Option<u64>,
+            require_record: bool,
+        ) -> bool {
+            let mut registry = CREATED_VSPACES.lock();
+            let mut saw_record = false;
+            for entry in registry.iter_mut().flatten() {
+                if entry.root == root {
+                    saw_record = true;
+                    if entry.affinity.load() != 0 {
+                        return false;
+                    }
+                    if let Some(owner) = expected_owner {
+                        if entry.owner_cspace_root != owner {
+                            return false;
+                        }
+                    }
+                    if entry.destroying {
+                        return false;
+                    }
+                    entry.destroying = true;
+                }
+            }
+            saw_record || !require_record
+        }
+
+        /// Mirror of `destroy_vspace_reclaim`: caller holds the claim.
+        /// The record's release clears the claim implicitly; this model
+        /// has no refusal paths after the claim, so no unclaim mirror.
+        fn destroy_vspace_claimed(
+            root: PhysAddr,
+            space: &mut crate::cap::space::CapabilitySpace,
+        ) {
             let leaves: Vec<u64> = {
                 let table = TRANSLATIONS.lock();
                 table
@@ -331,37 +451,160 @@ pub mod mm {
                 }
                 let _ = crate::mm::pmm::PMM.lock().free(phys, 0);
             }
-            let mut registry = CREATED_VSPACES.lock();
-            for slot in registry.iter_mut() {
-                if let Some(entry) = slot {
-                    if entry.root == root {
-                        *slot = None;
+            {
+                let mut registry = CREATED_VSPACES.lock();
+                for slot in registry.iter_mut() {
+                    if let Some(entry) = slot {
+                        if entry.root == root {
+                            *slot = None;
+                        }
                     }
                 }
             }
+            space.drop_dead_vspace_records(root);
         }
 
-        /// Register a live VSpace in the model registry.
-        pub fn register_vspace(root: PhysAddr, owner_cspace_root: u64) {
+        /// Mirror of production `destroy_vspace`: claim (record optional
+        /// — unregistered roots proceed, reachable only via their
+        /// creator) then reclaim. A refused claim frees nothing.
+        pub fn destroy_vspace(root: PhysAddr, space: &mut crate::cap::space::CapabilitySpace) {
+            if claim_destroy(root, None, false) {
+                destroy_vspace_claimed(root, space);
+            }
+        }
+
+        /// Mirror of production `destroy_vspace_orphan`: the claim
+        /// requires the record to still exist and still name `owner` —
+        /// closes the sweep's snapshot→destroy TOCTOU against reaper
+        /// destroys and recycled records. Returns true when the destroy
+        /// ran.
+        pub fn destroy_vspace_if_orphan(
+            root: PhysAddr,
+            owner: u64,
+            space: &mut crate::cap::space::CapabilitySpace,
+        ) -> bool {
+            if !claim_destroy(root, Some(owner), true) {
+                return false;
+            }
+            destroy_vspace_claimed(root, space);
+            true
+        }
+
+        /// L13-T3 mirror of the production per-owner quota: one owning
+        /// CSpace may hold at most this many live records; `owner == 0`
+        /// is the exempt unattributed kernel/test class.
+        pub const MAX_VSPACES_PER_OWNER: usize = 16;
+
+        /// Register a live VSpace in the model registry — mirrors the
+        /// production `vmm::register_vspace` (dedup + per-owner quota +
+        /// first-free slot; false when the quota or all slots refuse).
+        pub fn register_vspace(root: PhysAddr, owner_cspace_root: u64) -> bool {
             let mut registry = CREATED_VSPACES.lock();
+            if registry
+                .iter()
+                .flatten()
+                .any(|entry| entry.root == root)
+            {
+                return true;
+            }
+            if owner_cspace_root != 0 {
+                let owned = registry
+                    .iter()
+                    .flatten()
+                    .filter(|entry| entry.owner_cspace_root == owner_cspace_root)
+                    .count();
+                if owned >= MAX_VSPACES_PER_OWNER {
+                    return false;
+                }
+            }
             for slot in registry.iter_mut() {
                 if slot.is_none() {
                     *slot = Some(VSpaceRecord {
                         root,
                         owner_cspace_root,
+                        affinity: crate::mm::tlb::CpuMask::new(0),
+                        destroying: false,
                     });
-                    return;
+                    return true;
                 }
             }
-            panic!("CREATED_VSPACES model full");
+            false
         }
 
-        /// Test reset: drop every record and every translation.
+        /// L13-T1 mirror of `vmm::sweep_dead_owner_vspaces`: reclaim
+        /// records whose owner CNode is dead in the global CAP_SPACE AND
+        /// that no thread still names. Candidate collection is a pure
+        /// registry scan; liveness/thread checks run after it drops —
+        /// same lock discipline as production (CAP_SPACE → CREATED_VSPACES
+        /// is the only legal order; destroy_vspace runs fully unlocked).
+        /// The `VSPACE_ORPHAN_SWEEP_ACTIVE` serializer is not modelled —
+        /// the harness runs tests single-threaded.
+        pub fn sweep_dead_owner_vspaces() -> usize {
+            let mut reclaimed = 0usize;
+            let mut candidates = [(0u64, 0u64); 128];
+            let mut count = 0usize;
+            {
+                let registry = CREATED_VSPACES.lock();
+                for entry in registry.iter().flatten() {
+                    if count >= candidates.len() {
+                        break;
+                    }
+                    if entry.affinity.load() != 0 {
+                        continue;
+                    }
+                    if entry.owner_cspace_root == 0 {
+                        continue;
+                    }
+                    if entry.destroying {
+                        // Claimed destroy in flight — leave it.
+                        continue;
+                    }
+                    candidates[count] = (entry.root.as_u64(), entry.owner_cspace_root);
+                    count += 1;
+                }
+            }
+            for &(root, owner) in candidates[..count].iter() {
+                let root = PhysAddr::new(root);
+                if crate::sched::scheduler::pending_exit_names(root) {
+                    continue;
+                }
+                if crate::cap::space::cspace_root_live(owner) {
+                    continue;
+                }
+                if crate::sched::scheduler::vspace_referenced(root) {
+                    continue;
+                }
+                let mut space = crate::cap::space::CAP_SPACE.lock();
+                if destroy_vspace_if_orphan(root, owner, &mut space) {
+                    reclaimed += 1;
+                }
+            }
+            reclaimed
+        }
+
+        /// Test reset: drop every record, translation and the active root.
         pub fn reset_vspaces() {
             *CREATED_VSPACES.lock() = [const { None }; 128];
             TRANSLATIONS.lock().clear();
+            set_active_pml4_for_test(PhysAddr::new(0));
         }
     }
+
+    /// Production `mm/user_range.rs` is mounted at the crate root
+    /// (`crate::user_range`); re-export so production code paths that spell
+    /// it `crate::mm::user_range` resolve identically.
+    pub use crate::user_range;
+
+    /// Production user-pointer validation + copy helpers, mounted at the
+    /// crate root like `user_range`: a `#[path]` inside this inline
+    /// `mod mm` resolves through the `src/mm/` pseudo-directory, which is
+    /// not a real directory — Linux refuses `..` traversal through the
+    /// missing component, so the nested mount never loaded on the WSL
+    /// harness. Tests may call only the pure validation paths
+    /// (`validate_*`, `copy_to_user_in_vspace` error paths) — the copy
+    /// primitives contain GS-relative fault-recovery asm that must never
+    /// execute on host.
+    pub use crate::usercopy;
 
     pub mod pmm {
         use crate::mm::address::PhysAddr;
@@ -380,6 +623,7 @@ pub mod mm {
         /// a call log that tests can inspect.
         pub struct TestPmm {
             next_addr: u64,
+            alloc_budget: u64,
             free_log: Vec<(PhysAddr, usize, Result<(), PmmError>)>,
         }
 
@@ -387,11 +631,23 @@ pub mod mm {
             pub const fn new() -> Self {
                 Self {
                     next_addr: 0x20_0000,
+                    alloc_budget: u64::MAX,
                     free_log: Vec::new(),
                 }
             }
 
+            /// LANE-09 OOM-injection knob: after `n` more successful
+            /// allocations `allocate` returns `None`. `u64::MAX` (the
+            /// default) means "never fails" — the historical behaviour.
+            pub fn set_alloc_budget(&mut self, n: u64) {
+                self.alloc_budget = n;
+            }
+
             pub fn allocate(&mut self, order: usize) -> Option<PhysAddr> {
+                if self.alloc_budget == 0 {
+                    return None;
+                }
+                self.alloc_budget -= 1;
                 let addr = self.next_addr;
                 self.next_addr += 1u64 << (order as u64 + 12);
                 Some(PhysAddr::new(addr))
@@ -419,9 +675,11 @@ pub mod mm {
                 core::mem::take(&mut self.free_log)
             }
 
-            /// Reset the allocator base and call log before a test.
+            /// Reset the allocator base, OOM knob, and call log before a
+            /// test.
             pub fn reset(&mut self) {
                 self.next_addr = 0x20_0000;
+                self.alloc_budget = u64::MAX;
                 self.free_log.clear();
             }
         }
@@ -430,13 +688,27 @@ pub mod mm {
     }
 
     pub mod tlb {
-        use core::sync::atomic::{AtomicUsize, Ordering};
+        use core::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
         /// Mirror of the kernel `TlbShootdownError` — the model never
         /// produces it, but `UnmapError::ShootdownFailed` must name it.
         #[derive(Debug, Clone, Copy, PartialEq, Eq)]
         pub enum TlbShootdownError {
             Timeout,
+        }
+
+        /// Mirror of the kernel `CpuMask` (`mm/tlb.rs`) — only the shape
+        /// `VSpaceRecord.affinity` needs is modelled.
+        pub struct CpuMask(pub AtomicU64);
+
+        impl CpuMask {
+            pub const fn new(val: u64) -> Self {
+                Self(AtomicU64::new(val))
+            }
+
+            pub fn load(&self) -> u64 {
+                self.0.load(Ordering::Relaxed)
+            }
         }
 
         /// Host-test seam: the "current" CPU index.  Production uses
@@ -612,6 +884,24 @@ pub mod sched {
             BlockedOnSend,
             BlockedOnReceive,
             BlockedOnNotification,
+            BlockedOnException,
+            /// Lane-03: parked faulted thread (production enum parity —
+            /// `handle_user_fault`/`park_unhandled_user_thread` park a
+            /// faulting thread in this state).
+            Faulted,
+        }
+
+        /// Mirror of the production `sched::tcb::FaultSnapshot` — consumed
+        /// by `syscall::helpers::write_fault_snapshot_output`.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub struct FaultSnapshot {
+            pub vector: u64,
+            pub fault_addr: u64,
+            pub error_code: u64,
+            pub rax: u64,
+            pub rip: u64,
+            pub rsp: u64,
+            pub rflags: u64,
         }
     }
 
@@ -623,6 +913,9 @@ pub mod sched {
         pub const MAX_THREADS: usize = 8;
 
         pub struct TestTcb {
+            /// Lane 15: production `syscall::helpers::thread_tid` reads
+            /// `tcb.tid`; the model carries a plain field.
+            pub tid: u64,
             pub prev_blocked: Option<usize>,
             pub next_blocked: Option<usize>,
             pub ipc_message: MessageRegisters,
@@ -631,6 +924,7 @@ pub mod sched {
             pub vspace_root: crate::mm::address::PhysAddr,
             pub cspace_root: Option<crate::cap::capability::Capability>,
             pub dying: bool,
+            pub ipc_timed_out: bool,
             pub active_vcpu: core::sync::atomic::AtomicU64,
             pub generation: u64,
             /// NEW-2 mirror fields: the auto-provisioned user stack.
@@ -641,6 +935,7 @@ pub mod sched {
         impl TestTcb {
             pub fn new() -> Self {
                 Self {
+                    tid: 0,
                     prev_blocked: None,
                     next_blocked: None,
                     ipc_message: MessageRegisters::empty(),
@@ -649,6 +944,7 @@ pub mod sched {
                     vspace_root: crate::mm::address::PhysAddr::ZERO,
                     cspace_root: None,
                     dying: false,
+                    ipc_timed_out: false,
                     active_vcpu: core::sync::atomic::AtomicU64::new(0),
                     generation: 0,
                     provisioned_user_stack: None,
@@ -766,6 +1062,30 @@ pub mod sched {
             }
         }
 
+        /// L13-T1 mirror: the reaper claims pending-exit VSpaces — the
+        /// orphan sweep skips them (a pending record is installed before
+        /// the owner CSpace dies, so it looks owner-dead to the scan).
+        pub fn pending_exit_names(root: crate::mm::address::PhysAddr) -> bool {
+            PENDING_EXIT_VSPACES
+                .lock()
+                .iter()
+                .any(|slot| slot.0 != 0 && slot.1 == root)
+        }
+
+        /// L13-T1 mirror: any thread slot still naming `root` as its
+        /// VSpace keeps the record live — a dead *registrar* does not
+        /// imply dead tenants (init creates the agents' VSpaces).
+        pub fn vspace_referenced(root: crate::mm::address::PhysAddr) -> bool {
+            for idx in 0..MAX_THREADS {
+                let refers =
+                    with_tcb_mut(idx, |tcb| tcb.vspace_root == root).unwrap_or(false);
+                if refers {
+                    return true;
+                }
+            }
+            false
+        }
+
         #[cfg(test)]
         pub fn pending_exit_count() -> usize {
             PENDING_EXIT_VSPACES
@@ -811,6 +1131,9 @@ pub mod tlb_protocol;
 
 #[path = "../../../src/mm/user_range.rs"]
 pub mod user_range;
+
+#[path = "../../../src/mm/usercopy.rs"]
+pub mod usercopy;
 
 #[path = "../../../src/mm/address.rs"]
 pub mod address;
@@ -2017,6 +2340,102 @@ mod tests {
         thread.destroy();
         assert!(thread.is_valid());
         assert_eq!(thread.enqueue(0), Err(PlacementError::Destroyed));
+    }
+
+    /// Lane-10 (sched-smp) regression: a popped `TimerEvent` is a live IPC
+    /// wake only while the TCB's armed `ipc_deadline` still equals it.
+    /// `arm_ipc_timeout` leaves the heap entry behind on a normal wake
+    /// (`take_ipc_timeout` clears the armed deadline, not the heap), so a
+    /// stale event that pops during a later — or untimed — IPC-blocked wait
+    /// must not manufacture `SYS_ERR_IPC_TIMEOUT` for that wait.
+    #[test]
+    fn expired_timer_event_requires_the_armed_ipc_deadline() {
+        use placement::expired_timer_is_live_wake;
+
+        // Live wait: same core, live thread, armed deadline still equals
+        // the popped event's.
+        assert!(expired_timer_is_live_wake(true, false, 700, 700, 0, 0));
+
+        // Stale after delivery: armed deadline cleared to 0 — the leftover
+        // event must not wake a thread that is IPC-blocked again (this
+        // covers both a re-armed-later deadline and an untimed re-block).
+        assert!(!expired_timer_is_live_wake(true, false, 0, 700, 0, 0));
+        assert!(
+            !expired_timer_is_live_wake(true, false, 900, 700, 0, 0),
+            "a re-armed wait with a later armed deadline outlives the stale event"
+        );
+
+        // Never a wake for a thread that is not IPC-blocked, whatever the
+        // deadlines say (Running, BlockedOnNotification, Suspended, ...).
+        assert!(!expired_timer_is_live_wake(false, false, 700, 700, 0, 0));
+        assert!(!expired_timer_is_live_wake(false, false, 0, 700, 0, 0));
+
+        // A coincident re-arm to the same deadline value on the same core
+        // fires identically to the stale event it shadows.
+        assert!(expired_timer_is_live_wake(true, false, 700, 700, 0, 0));
+    }
+
+    /// End-to-end shape of the runtime sequence the predicate guards:
+    /// timed wait → delivered → re-blocked with a later deadline. The stale
+    /// first event is inert; only the second, still-armed event wakes.
+    #[test]
+    fn stale_timer_event_does_not_consume_a_later_wait() {
+        use placement::expired_timer_is_live_wake;
+
+        // Thread arms timeout D1, blocks, is delivered: take_ipc_timeout
+        // cleared the armed deadline to 0 while E1{deadline: D1} survives
+        // in the heap — a stale event against the delivered wait.
+        let d1: u64 = 600;
+        assert!(!expired_timer_is_live_wake(true, false, 0, d1, 0, 0));
+
+        // Thread blocks again with deadline D2 > D1 (E2 armed, still
+        // queued). The stale E1 pops at D1 while IPC-blocked on E2.
+        let d2: u64 = 900;
+        let armed_deadline = d2;
+        assert!(
+            !expired_timer_is_live_wake(true, false, armed_deadline, d1, 0, 0),
+            "stale event must not time out the re-armed wait"
+        );
+        // E2 pops at D2: still armed → the live wake fires exactly once.
+        assert!(expired_timer_is_live_wake(true, false, armed_deadline, d2, 0, 0));
+    }
+
+    /// A stale event is core-local: armed deadlines live in the OWNING
+    /// core's `local_ticks` domain, and `assigned_cpu` cannot change while
+    /// a thread is IPC-blocked (remote migration requires `Ready`; the
+    /// affinity path rejects every blocked state). A thread that was woken
+    /// on CPU 0, migrated to CPU 1, and re-armed a wait whose deadline
+    /// coincidentally equals a leftover event on CPU 0 must not have that
+    /// wait timed out by the wrong-domain event.
+    #[test]
+    fn stale_timer_event_cannot_fire_across_tick_domains() {
+        use placement::expired_timer_is_live_wake;
+
+        let d: u64 = 700;
+        // The thread's armed deadline (assigned_cpu = 1's domain) equals a
+        // stale CPU-0 event's deadline by coincidence — without the CPU
+        // check this would manufacture an early timeout.
+        assert!(
+            !expired_timer_is_live_wake(true, false, d, d, 1, 0),
+            "a stale event on another core must not consume the new-domain wait"
+        );
+        // The same coincidence is still a legitimate live wake on the
+        // arming core.
+        assert!(expired_timer_is_live_wake(true, false, d, d, 1, 1));
+    }
+
+    /// `delete_thread` kills every outstanding wait a thread holds; an
+    /// expired event whose state/deadline/core all still match must not
+    /// flip a dying Blocked thread back to Ready mid-teardown.
+    #[test]
+    fn expired_timer_event_never_wakes_a_dying_thread() {
+        use placement::expired_timer_is_live_wake;
+
+        assert!(
+            !expired_timer_is_live_wake(true, true, 700, 700, 0, 0),
+            "a live-matching event on the arming core still loses to `dying`"
+        );
+        assert!(expired_timer_is_live_wake(true, false, 700, 700, 0, 0));
     }
 
     #[test]
@@ -5688,7 +6107,9 @@ mod r02bi3ar2_model {
     /// This test mirrors the corrected validation logic.
     #[test]
     fn vspace_map_rejects_null_vaddr() {
-        const USER_CANONICAL_TOP: u64 = 0x0000_7FFF_FFFF_FFFF;
+        // The bound is defined once — mirror it from the mounted
+        // production `mm/user_range.rs`, not a local copy.
+        use crate::user_range::USER_CANONICAL_TOP;
         const DIRECT_MAP_OFFSET: u64 = 0xFFFF_8000_0000_0000;
         const PAGE_SIZE: u64 = 4096;
 
@@ -5820,6 +6241,38 @@ pub mod iommu_bounds;
 #[path = "../../../src/iommu/amd_encoding.rs"]
 pub mod amd_encoding;
 
+/// Lane-16 host facade for `crate::iommu`: only the typed surface the
+/// mounted `virtio/handoff.rs` references under `iommu-program`
+/// (`DmaDomainId`, `revoke_domain_mappings`). The kernel's
+/// `iommu/mod.rs` (IommuManager + MMIO register paths) is not
+/// host-reachable; the stub mirrors the fail-closed arm — a domain the
+/// harness never programmed resolves no mappings
+/// (`Err(DomainNotFound)`), the same arm `revoke_domain_mappings`
+/// takes for a snapshot-empty domain. Unreachable at runtime here:
+/// `VirtioDeviceEntry.iommu_domain` defaults to `None` and no host test
+/// sets it, so the facade exists for compile-surface parity only.
+/// (`iommu-program`+`pci-program` combined is out of scope — it would
+/// also need the virtio-MMIO transport facade.)
+#[cfg(feature = "iommu-program")]
+pub mod iommu {
+    pub use crate::iommu_domain::DmaDomainId;
+
+    /// Minimal mirror of `kernel::iommu::IommuError` — the kernel enum
+    /// lives in the unmounted `iommu/mod.rs`; only the variant the
+    /// facade can produce is modelled.
+    #[derive(Debug)]
+    pub enum IommuError {
+        DomainNotFound,
+    }
+
+    /// Mirrors the snapshot-empty arm of the kernel's
+    /// `revoke_domain_mappings`: nothing was programmed through this
+    /// surface, so there is no domain whose mappings can be walked.
+    pub fn revoke_domain_mappings(_domain: DmaDomainId) -> Result<usize, IommuError> {
+        Err(IommuError::DomainNotFound)
+    }
+}
+
 // Phase 4 S2: PCI model types by #[path]
 #[path = "../../../src/pci/device.rs"]
 pub mod pci_device;
@@ -5849,11 +6302,11 @@ pub mod abi_gates;
 // production `vm.rs` and `cap::space` guest-memory mapping path. Mount
 // `kernel/src/syscall/abi.rs` inside a `syscall` shim so `crate::syscall`
 // resolves for the host suite.
-pub mod syscall {
-    #[path = "../../../../src/syscall/abi.rs"]
-    pub mod abi;
-    pub use abi::*;
-}
+// `mod syscall` lives in a real `src/syscall/` directory: `#[path]` mounts
+// inside an inline `mod syscall` would resolve through that pseudo-dir —
+// nonexistent, so Linux refused `..` traversal through it. As `mod.rs` the
+// directory is real and every nested mount resolves on both hosts.
+pub mod syscall;
 
 // Phase 14 / R0.5 A1: the production Vm-family object model
 // (kernel/src/vm.rs) — unconditional module, mounted so cap::space's
@@ -5909,6 +6362,11 @@ pub mod r06_iommu_a4;
 pub mod r06_iommu_b1;
 pub mod r19_b4;
 
+// Lane-03 (proc-ipc): reap-audit pins — parked Faulted threads are
+// deletable by the process-exit sibling gate and by direct TCB_DELETE,
+// and never occupy pending-exit table slots.
+pub mod lane03_faulted_reap;
+
 // Phase 19 / R-19-1: dual-generation identity enforcement
 // (registry-slot and CDT-edge identity, propagation, and F-1 regressions).
 pub mod r19_identity_a1;
@@ -5931,6 +6389,9 @@ pub mod r19_untyped_a4;
 // Phase 19.7 / A-19-4: created-cap rights masking (F-5).
 pub mod r19_rights_a1;
 
+#[cfg(test)]
+mod apex_ipc_lifetime;
+
 // Phase 19.8 / R-19-3: shared reclaim pass, revoke trigger, orphan sweep.
 pub mod r19_reclaim_a1;
 pub mod r19_reclaim_a2;
@@ -5946,6 +6407,48 @@ pub mod r19_reclaim_a3;
 // Phase 19.16b / NEW-2: destroy_vspace never frees a cap-owned leaf;
 // delete_thread skips the provisioned stack when its VSpace is dead.
 pub mod r19_vspace_b2;
+
+// Lane-09 (memory-mm): SYS_VSPACE_MAP_FRAME must route FRAME_MAP_EXEC
+// through the cap-rights decoder (decode_frame_page_flags) — a
+// rights-reduced Frame cap must never mint an executable PTE.
+pub mod mm_frame_map_rights;
+/// LANE-09 (task): SYS_VSPACE_MAP_ANON fail-closed rollback — a mid-loop
+/// failure must unmap every page the call mapped and free their frames.
+pub mod mm_map_anon_atomic;
+
+// Lane 14 (sec-capiso): capability isolation security regression —
+// revoked/deleted caps are unusable, CSpace slot & cptr-addressing
+// bounds are enforced, IPC transfer cannot amplify rights, and object
+// type confusion is rejected.
+pub mod sec_capiso;
+
+// Lane 16 (sec-dma-iommu): Phase 19 DMA/IOMMU security regression —
+// lifecycle gates, detach-while-mapped, containment-attestation
+// integrity (SEC-16-A/B), stale epochs across slot recycle, and the
+// notification-index hazard characterization.
+pub mod r19_sec_dma;
+
+// Lane-09 (memory-mm): destroy_vspace validates the user half before
+// freeing (no mid-walk partial teardown); release_provisioned_user_stack
+// and TCB_CONFIGURE refuse dead/unregistered VSpaces.
+pub mod mm_teardown_uaf;
+
+// Lane 13 (sec-remediation): VSpace lifecycle hygiene — dead-owner
+// orphan reclamation sweep, per-owner registry quota, pending-exit
+// capacity contract, and the update_vspace_affinity authority fix.
+#[cfg(test)]
+pub mod sec13_vspace_hygiene;
+
+// Lane-11 (exec-loader): unified canonical user-half bound — kernel
+// load_elf shares USER_CANONICAL_TOP + 1 with the syscall layer and
+// init's elfplan, validates all PT_LOADs before mapping, and honors the
+// filesz<=memsz / null-vaddr / wrap-around reject set.
+pub mod exec_loader_bounds;
+
+// Lane-08 (virtio-drivers): SYS_VIRTIO_SETUP_QUEUE / SYS_VIRTIO_NOTIFY
+// fail-closed gate — index/size bounds vs device facts, ring GPAs inside
+// the DMA-authorized window, alignments, double-setup, notify arm-state.
+pub mod virtio_queue_gate;
 
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
@@ -6049,5 +6552,31 @@ mod pi_tests {
         assert_eq!(effective[5], base[5]);
     }
 }
+
+// ─── Lane 05 (linux-bridge): GCP adapter + draft GCP-EXEC extension ──────
+// Re-hosts the production guest_control subtree so host tests exercise the
+// shipped wire format and classifier exactly as the kernel compiles them
+// (their in-crate test suites run under this harness too). The draft `exec`
+// glue and the shared `gcp_exec` payload schemas mount only under the host
+// `gcp-exec` feature — matching the kernel build where the same-named
+// feature is default-off. Feature-off tests in gcp_exec_tests prove the
+// shipped reject-before-dispatch behavior for extension frames.
+pub mod guest_control {
+    #[path = "../../../../src/guest_control/wire.rs"]
+    pub mod wire;
+    #[path = "../../../../src/guest_control/state.rs"]
+    pub mod state;
+    #[path = "../../../../src/guest_control/adapter.rs"]
+    pub mod adapter;
+    #[cfg(feature = "gcp-exec")]
+    #[path = "../../../../src/guest_control/exec.rs"]
+    pub mod exec;
+}
+
+#[cfg(feature = "gcp-exec")]
+#[path = "../../../../shared/src/gcp_exec.rs"]
+pub mod gcp_exec;
+
+pub mod gcp_exec_tests;
 
 
