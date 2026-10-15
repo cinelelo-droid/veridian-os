@@ -36,7 +36,7 @@ mod tests {
     use crate::sched::scheduler;
     use std::collections::BTreeSet;
 
-    static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    use crate::test_sync::SHARED_STATE as TEST_LOCK;
 
     fn fresh_space() -> Box<CapabilitySpace> {
         const EMPTY: CapabilitySpace = CapabilitySpace::new();

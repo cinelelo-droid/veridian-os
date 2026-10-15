@@ -82,5 +82,8 @@ Userland verdicts in same log: `minimal rendezvous passed` (l.279),
 - `cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --features r01b-runtime-ipc -- --test-threads=1`
   (neutral cwd, RUST_MIN_STACK=33554432): 1432 lib + 19 doctests pass.
   One flaky threaded test `r02bi3ar2_model::threaded_commit_duplicate_effects_advance_once`
-  failed once (WrongState{A1EffectsPublished}, scoped-thread race in the
-  test itself), passed on isolated + full re-run — unrelated to r01b.
+  failed once (WrongState{A1EffectsPublished}), passed on isolated + full
+  re-run — unrelated to r01b. Root-caused and fixed on this branch: peer
+  forward progress in `cas_or_classify_progress` was misreported as
+  WrongState to losing commit helpers (model race, not a test artifact).
+  See kernel/logs/lane12/FIX-r02bi3ar2-commit-helping-flake.md.
