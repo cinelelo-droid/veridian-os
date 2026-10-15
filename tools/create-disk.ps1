@@ -11,11 +11,31 @@ param(
     [string]$OutputImage = "disk.img",
     [string]$KernelFeatures = "",
     [switch]$EnableMultiProcess,
-    [switch]$DisableMultiProcess
+    [switch]$DisableMultiProcess,
+    # Canonical source-path prefix for cross-path reproducibility. When set,
+    # every cargo invocation gets
+    #   --remap-path-prefix=<this checkout root>=<RemapPathPrefix>
+    # (both \ and / spellings), so DWARF comp_dir and other embedded source
+    # paths are identical no matter where the tree is checked out. Verified
+    # 2026-10-15 (lane18, post-apex merge 400c42a): all 8 measured artifacts
+    # bit-identical across the lane18 and l18x-repro checkout paths
+    # (tools/ci-evidence/l18-crosspath-400c42a.txt); the .efi and flat
+    # kernel.bin are already path-independent via existing normalization.
+    # Leave unset to keep native absolute paths in debug info.
+    [string]$RemapPathPrefix = ""
 )
 
 $ErrorActionPreference = "Stop"
 $ProjectRoot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
+
+# Suffix appended to each RUSTFLAGS assignment when -RemapPathPrefix is set.
+# Both separator spellings are mapped because rustc emits absolute paths
+# verbatim on Windows and tooling may feed either form.
+$remapFlags = ""
+if ($RemapPathPrefix -ne "") {
+    $projectRootFwd = $ProjectRoot -replace '\\', '/'
+    $remapFlags = " --remap-path-prefix=$ProjectRoot=$RemapPathPrefix --remap-path-prefix=$projectRootFwd=$RemapPathPrefix"
+}
 
 Write-Host "==================================================" -ForegroundColor Cyan
 Write-Host "=       VeridianOS Disk Image Builder            =" -ForegroundColor Cyan
@@ -33,7 +53,7 @@ if ($BuildMode -eq "release") {
 # TimeDateStamp and the RSDS PDB GUID from content hashes instead of the
 # wall clock, so veridian-bootloader.efi is byte-identical across rebuilds.
 $oldRustflagsBoot = $env:RUSTFLAGS
-$env:RUSTFLAGS = "-C link-arg=/Brepro"
+$env:RUSTFLAGS = "-C link-arg=/Brepro$remapFlags"
 & cargo $buildArgs
 $env:RUSTFLAGS = $oldRustflagsBoot
 if ($LASTEXITCODE -ne 0) {
@@ -123,7 +143,19 @@ if ($KernelFeatures.Trim().Length -gt 0) {
     Write-Host "[BUILD] Kernel features: $KernelFeatures" -ForegroundColor Cyan
     $buildArgs += @("--features", $KernelFeatures)
 }
-& cargo $buildArgs
+# Kernel flags normally come from .cargo/config.toml target.rustflags. When
+# remapping we must set RUSTFLAGS, which REPLACES the config-supplied flags
+# (env wins over config in cargo), so the three config flags are re-supplied
+# verbatim. Keep this list in sync with .cargo/config.toml.
+if ($RemapPathPrefix -ne "") {
+    Write-Host "[BUILD] Remapping kernel source paths: $ProjectRoot -> $RemapPathPrefix" -ForegroundColor DarkCyan
+    $oldRustflagsKern = $env:RUSTFLAGS
+    $env:RUSTFLAGS = "-C link-arg=-Tkernel/linker.ld -C code-model=kernel -C relocation-model=static$remapFlags"
+    & cargo $buildArgs
+    $env:RUSTFLAGS = $oldRustflagsKern
+} else {
+    & cargo $buildArgs
+}
 if ($LASTEXITCODE -ne 0) {
     Write-Host "[ERROR] Kernel build failed!" -ForegroundColor Red
     exit 1
@@ -157,7 +189,7 @@ if ($KernelFeatures -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $
     $buildArgsInit += @("--features", "r01c2-runtime")
 }
 $oldRustflags = $env:RUSTFLAGS
-$env:RUSTFLAGS = "-C link-arg=-Tinit/linker.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker"
+$env:RUSTFLAGS = "-C link-arg=-Tinit/linker.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker$remapFlags"
 & cargo $buildArgsInit
 $env:RUSTFLAGS = $oldRustflags
 if ($LASTEXITCODE -ne 0) {
@@ -180,7 +212,7 @@ if ($BuildMode -eq "release") {
     $buildArgsRegistry += "--release"
 }
 $oldRustflags = $env:RUSTFLAGS
-$env:RUSTFLAGS = "-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker"
+$env:RUSTFLAGS = "-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker$remapFlags"
 & cargo $buildArgsRegistry
 $env:RUSTFLAGS = $oldRustflags
 if ($LASTEXITCODE -ne 0) {
@@ -198,7 +230,7 @@ Write-Host "[BUILD] Registry ELF: $registryElf" -ForegroundColor Green
 $CargoFlags = if ($BuildMode -eq "release") { "--release" } else { "" }
 $Mode = $BuildMode
 $oldRustflags = $env:RUSTFLAGS
-$env:RUSTFLAGS = "-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker"
+$env:RUSTFLAGS = "-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker$remapFlags"
 
 Write-Host "[BUILD] Building llm_agent process (target: x86_64-unknown-none, mode: $Mode)..." -ForegroundColor Cyan
 cargo build --bin "llm_agent" --manifest-path "llm_agent\Cargo.toml" --target "x86_64-unknown-none" $CargoFlags
