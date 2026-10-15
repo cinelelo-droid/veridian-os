@@ -416,6 +416,15 @@ impl Capability {
 
         if self.cap_type == CapType::IoPort || self.cap_type == CapType::Interrupt {
             if badge != 0 {
+                // SEC-15 (mint residual): the badge IS the packed
+                // `(end << 16) | start` sub-range — 32 bits total. Bits
+                // ≥32 are not part of the encoding: they would be copied
+                // wholesale into the child's `object_ref` below, leaving
+                // a range cap whose object reference carries garbage the
+                // range decoders mask away. Reject rather than retain.
+                if badge >> 32 != 0 {
+                    return None;
+                }
                 let parent_start = (self.object_ref & 0xFFFF) as u16;
                 let parent_end = ((self.object_ref >> 16) & 0xFFFF) as u16;
                 let child_start = (badge & 0xFFFF) as u16;
