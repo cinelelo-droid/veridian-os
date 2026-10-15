@@ -33,12 +33,26 @@ mod tests {
     #[test]
     fn provider_erases_the_overlay_before_mutation_and_restores_it_before_ipc() {
         let main = read_anchor("console/src/main.rs");
-        let begin = main.find("graphics::begin_frame();").unwrap();
-        let compose = main[begin..].find("graphics::compose_step();").unwrap();
-        let dispatch = main[begin..].find("let reply = dispatch(").unwrap();
-        let finish = main[begin..].find("graphics::finish_frame();").unwrap();
-        let reply = main[begin..].find("w0 = reply_one(").unwrap();
-        assert!(compose < dispatch && dispatch < finish && finish < reply);
+        // U60: both direct output and later composition have their own overlay
+        // erase/restore pair; the acknowledged request is outside the paint leg.
+        assert!(main.contains("graphics::begin_frame();"));
+        assert!(main.contains("graphics::finish_frame();"));
+        let cycle = read_anchor("console/src/provider.rs");
+        let begin = cycle.find("service.begin();").unwrap();
+        let dispatch = cycle.find("service.serve(request, out)").unwrap();
+        let finish = cycle.find("service.finish();").unwrap();
+        let reply = cycle.find("door.reply(reply)").unwrap();
+        let paint = cycle.find("service.paint(request)").unwrap();
+        let paint_begin = cycle[..paint].rfind("service.begin();").unwrap();
+        let paint_finish = paint + cycle[paint..].find("service.finish();").unwrap();
+        let receive = paint + cycle[paint..].find("door.receive(out)").unwrap();
+        assert!(begin < dispatch && dispatch < finish && finish < reply);
+        assert!(
+            reply < paint_begin
+                && paint_begin < paint
+                && paint < paint_finish
+                && paint_finish < receive
+        );
         let pointer = read_anchor("console/src/pointer.rs");
         assert!(pointer.contains("surface.read_pixel("));
         assert!(pointer.contains("self.saved[y * SIZE.0 + x]"));

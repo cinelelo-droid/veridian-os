@@ -23,9 +23,18 @@ mod tests {
         assert!(graphics.contains("desktop.toolbar(&mut strip, ACTIVE)"));
         assert!(graphics.contains("desktop.readiness(&mut strip, READY)"));
         let console = read_anchor("console/src/main.rs");
-        let step = console.find("graphics::compose_step();").unwrap();
-        let dispatch = console[step..].find("let reply = dispatch(").unwrap();
-        assert!(dispatch > 0);
+        // U60: optional composition follows the standalone reply, on this provider.
+        assert!(console.contains("provider::step(&mut door, &mut service"));
+        assert!(console.contains("graphics::compose_step();"));
+        let cycle = read_anchor("console/src/provider.rs");
+        assert!(
+            cycle.find("service.serve(request, out)").unwrap()
+                < cycle.find("door.reply(reply)").unwrap()
+        );
+        assert!(
+            cycle.find("door.reply(reply)").unwrap()
+                < cycle.find("service.paint(request)").unwrap()
+        );
         assert!(read_anchor("console/src/canvas.rs").contains("pixels.bounds()"));
     }
 
