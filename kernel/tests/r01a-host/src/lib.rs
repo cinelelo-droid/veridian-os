@@ -2473,6 +2473,83 @@ mod tests {
         assert_eq!(remote_dispatch(0, 4, true), Err(PlacementError::InvalidCpu));
     }
 
+    /// Lane-10 (sched-smp) regression: idle-reserved TCB indices (0..3) can
+    /// never enter the remote-migration funnel. A pushed-back idle sits in
+    /// its core's ready list with an all-CPU affinity mask — before this
+    /// gate, work stealing (and the migrate/affinity verbs) delivered it to
+    /// a foreign queue, where a cross-core first dispatch consumed the
+    /// idle's non-portable `switch_ctx` (on the BSP: the live boot-execution
+    /// continuation on the physmap-aliased boot stack) while the owning
+    /// core's idle fallback could consume it too — the `switch_to` `ret`
+    /// fault observed on WSL2-KVM SMP4.
+    #[test]
+    fn idle_reserved_indices_can_never_enter_remote_migration() {
+        use placement::{
+            is_idle_thread_index, migration_candidate_is_legal, SmpOwnershipError,
+            SmpOwnershipModel, FIRST_DYNAMIC_THREAD_INDEX,
+        };
+
+        assert_eq!(FIRST_DYNAMIC_THREAD_INDEX, 4);
+        for idx in 0..4 {
+            assert!(is_idle_thread_index(idx), "idx {} is an idle-reserved slot", idx);
+            assert!(
+                !migration_candidate_is_legal(idx),
+                "idx {} must be refused by the migration funnel",
+                idx
+            );
+        }
+        for idx in 4..8 {
+            assert!(!is_idle_thread_index(idx));
+            assert!(migration_candidate_is_legal(idx));
+        }
+
+        // Even a genuinely runnable (queued) idle must refuse the mailbox.
+        for idle_idx in 0..4 {
+            let mut idle = SmpOwnershipModel::new(idle_idx);
+            idle.make_runnable(idle_idx).unwrap();
+            assert!(idle.is_valid());
+            assert_eq!(
+                idle.request_migration((idle_idx + 1) % 4),
+                Err(SmpOwnershipError::InvalidState),
+                "idle idx {} requested remote migration — the exact crash vector",
+                idle_idx
+            );
+        }
+    }
+
+    /// Lane-10 (sched-smp) regression: a thread created on CPU0, delivered
+    /// through the migration mailbox, enqueued on CPU1 and first-dispatched
+    /// on CPU1 keeps a single ownership at every step — the legal form of
+    /// remote first dispatch. The mailbox payload always names a dynamic
+    /// (non-idle) index.
+    #[test]
+    fn remote_first_dispatch_after_mailbox_delivery_keeps_single_ownership() {
+        use placement::{SmpOwnershipModel, SmpOwnershipState};
+
+        let mut thread = SmpOwnershipModel::new(8); // dynamic idx, created on CPU0
+        thread.make_runnable(0).unwrap();
+        assert!(thread.is_valid());
+
+        thread.request_migration(1).unwrap();
+        assert!(thread.is_valid());
+        let message = thread.begin_transit().unwrap();
+        assert_eq!(message.tcb_id, 8);
+        assert_eq!(message.source_cpu, 0);
+        assert_eq!(message.destination_cpu, 1);
+        assert!(thread.is_valid());
+
+        // Destination accepts: the sole runnable placement moves to CPU1.
+        thread.receive_message(message).unwrap();
+        assert_eq!(thread.state(), SmpOwnershipState::QueuedAtDestination(1));
+        assert!(thread.is_valid());
+
+        thread.make_runnable(1).unwrap();
+        // First dispatch is legal only on the owning (destination) core.
+        thread.begin_running(1).unwrap();
+        assert_eq!(thread.state(), SmpOwnershipState::Running(1));
+        assert!(thread.is_valid());
+    }
+
     #[test]
     fn scheduler_model_detects_duplicate_enqueue_running_block_and_cpu_boundaries() {
         let transitions = [
