@@ -8,6 +8,33 @@
 /// Number of run queues supported by the current scheduler topology.
 pub const CORE_QUEUE_COUNT: usize = 4;
 
+/// First dynamically allocatable scheduler slot. Indices `0..4` are the
+/// per-CPU idle thread slots: `alloc_slot` never hands them out and they must
+/// never move between queues. An idle thread's `switch_ctx` is not a portable
+/// frame — on the BSP it is the live continuation of the boot execution
+/// context (saved on the physmap-aliased boot stack), so a remote first
+/// dispatch of an idle index consumes a frame that belongs to another CPU's
+/// bootstrap and can be concurrently re-consumed by the owning core's idle
+/// fallback. That is the lane-10 cross-core `switch_to` fault.
+pub const FIRST_DYNAMIC_THREAD_INDEX: usize = CORE_QUEUE_COUNT;
+
+/// Whether a thread index is a per-CPU idle-reserved slot (0..4).
+#[inline]
+pub const fn is_idle_thread_index(thread_idx: usize) -> bool {
+    thread_idx < FIRST_DYNAMIC_THREAD_INDEX
+}
+
+/// Whether a thread index may legally enter the remote-migration funnel
+/// (`begin_remote_migration`): it must be a real dynamically allocated TCB.
+/// Idle-reserved indices (0..3) are permanently owned by their CPU and are
+/// rejected here and at every caller so no path — affinity, explicit
+/// migrate, self-migration, or work stealing — can queue an idle frame on a
+/// foreign core.
+#[inline]
+pub const fn migration_candidate_is_legal(thread_idx: usize) -> bool {
+    !is_idle_thread_index(thread_idx)
+}
+
 /// Whether a CPU index identifies a scheduler run queue.
 #[inline]
 pub const fn valid_cpu(cpu: usize) -> bool {
@@ -463,6 +490,11 @@ impl SmpOwnershipModel {
     pub fn request_migration(&mut self, destination: usize) -> Result<(), SmpOwnershipError> {
         if !valid_cpu(destination) {
             return Err(SmpOwnershipError::InvalidCpu);
+        }
+        // Idle-reserved TCB indices can never be migration candidates; the
+        // production `begin_remote_migration` enforces the same check.
+        if !migration_candidate_is_legal(self.tcb_id) {
+            return Err(SmpOwnershipError::InvalidState);
         }
         let SmpOwnershipState::Runnable(source) = self.state else {
             return Err(match self.state {

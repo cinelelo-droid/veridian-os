@@ -1069,6 +1069,17 @@ fn begin_remote_migration(
     if source_cpu == target_cpu {
         return Err("migration target equals source");
     }
+    // Lane-10 root fix: idle-reserved indices (0..3) must never enter the
+    // migration funnel. An idle `switch_ctx` is not a portable frame -- on
+    // the BSP it is the live continuation of the boot execution context on
+    // the physmap-aliased boot stack. Delivering it to a remote ready list
+    // lets a foreign core consume that frame while the owning core's idle
+    // fallback can consume it too (double dispatch); `switch_to`'s `ret`
+    // then faults on the picked-over stack -- the observed cross-core
+    // first-dispatch crash.
+    if !placement::migration_candidate_is_legal(thread_idx) {
+        return Err("cannot migrate an idle-reserved thread");
+    }
     let mut thread = THREADS[thread_idx].lock();
     let entry = thread.as_mut().ok_or("thread not found")?;
     if entry.tcb.assigned_cpu as usize != source_cpu
@@ -1430,7 +1441,13 @@ fn drain_push_mailbox(q: &mut CoreQueue, cpu: usize) {
         }
         let migrated_idx = message.tcb_id;
         let delivery = {
-            if migrated_idx >= MAX_THREADS || !message.checksum_is_valid() {
+            // Lane-10: idle-reserved indices are never legitimate mailbox
+            // payloads -- `begin_remote_migration` refuses them, so any
+            // message naming one is stale or corrupt; drop it.
+            if migrated_idx >= MAX_THREADS
+                || !crate::sched::placement::migration_candidate_is_legal(migrated_idx)
+                || !message.checksum_is_valid()
+            {
                 None
             } else {
                 let mut guard = THREADS[migrated_idx].lock();
@@ -1879,8 +1896,15 @@ fn reschedule_current_inner(q: &mut CoreQueue, cpu: usize) -> Option<PendingSwit
                     // request becomes effective only at this handoff.  This
                     // keeps its source execution context and source queue
                     // ownership intact until it is no longer running.
-                    if let Some(target_cpu) = entry.tcb.pending_migration_target.take() {
-                        assigned = target_cpu;
+                    // Lane-10: an idle-reserved index can never migrate --
+                    // drop (rather than honour) any stale pending target so
+                    // `assigned` below can only name this CPU for it.
+                    if crate::sched::placement::migration_candidate_is_legal(cur_idx) {
+                        if let Some(target_cpu) = entry.tcb.pending_migration_target.take() {
+                            assigned = target_cpu;
+                        }
+                    } else {
+                        entry.tcb.pending_migration_target = None;
                     }
                     // `assigned_cpu` may have been set by an affinity request
                     // while this CPU was still executing the TCB. Keep source
@@ -1978,6 +2002,20 @@ fn do_switch_inner(
         let mut first_lock = THREADS[first].lock();
         let mut second_lock = THREADS[second].lock();
 
+        // Lane-10 hard guard: an idle-reserved index is legal only when it
+        // is THIS core's own idle. With the migration funnel closed to
+        // idx<4 this cannot trigger; if a stale mailbox or corrupted ready
+        // list ever produced a foreign idle index, dispatching it would
+        // consume a non-portable frame owned by another core.
+        if crate::sched::placement::is_idle_thread_index(new_idx)
+            && Some(new_idx) != q.idle_idx
+        {
+            drop(second_lock);
+            drop(first_lock);
+            new_idx = q.idle_idx.unwrap_or(cpu); // Switch to local idle
+            continue;
+        }
+
         // Check if the target thread has been migrated to another CPU in the window
         // between pick_next_inner and do_switch_inner.
         let migrated = {
@@ -1998,7 +2036,7 @@ fn do_switch_inner(
             // Since the locks are ordered, dropping them avoids deadlocks.
             drop(second_lock);
             drop(first_lock);
-            new_idx = cpu; // Switch to local idle thread
+            new_idx = q.idle_idx.unwrap_or(cpu); // Switch to local idle thread
             continue;
         }
 
@@ -2655,6 +2693,11 @@ pub fn set_affinity(thread_idx: usize, affinity_mask: u64) -> Result<(), &'stati
     if thread_idx >= MAX_THREADS {
         return Err("invalid thread index");
     }
+    // Lane-10: idle-reserved slots are pinned to their CPU -- the
+    // Ready+inactive migration branch below must never run for them.
+    if !placement::migration_candidate_is_legal(thread_idx) {
+        return Err("cannot set affinity on an idle-reserved thread");
+    }
     if affinity_mask == 0 {
         return Err("affinity mask cannot be zero");
     }
@@ -2782,6 +2825,11 @@ pub fn migrate_thread_core(thread_idx: usize, target_cpu: usize) -> Result<(), &
     if thread_idx >= MAX_THREADS {
         return Err("invalid thread index");
     }
+    // Lane-10: idle-reserved slots are permanently owned by their CPU; a
+    // Ready+inactive idle would otherwise pass the checks below.
+    if !placement::migration_candidate_is_legal(thread_idx) {
+        return Err("cannot migrate an idle-reserved thread");
+    }
     if ThreadPlacement::new().enqueue(target_cpu).is_err() {
         return Err("invalid target CPU");
     }
@@ -2830,6 +2878,10 @@ pub fn request_current_thread_migration(
 ) -> Result<(), &'static str> {
     if thread_idx >= MAX_THREADS || !placement::valid_cpu(target_cpu) {
         return Err("invalid self-migration target");
+    }
+    // Lane-10: an idle TCB may not self-request migration either.
+    if !placement::migration_candidate_is_legal(thread_idx) {
+        return Err("cannot migrate an idle-reserved thread");
     }
     let cpu = crate::mm::tlb::current_cpu_index();
     if current_thread_idx() != Some(thread_idx) {
@@ -3877,6 +3929,16 @@ pub fn handle_pull_task_ipi() {
             for pri in 0..NUM_PRIORITIES {
                 let mut current_opt = q.ready[pri].head;
                 while let Some(idx) = current_opt {
+                    // Lane-10: never offer an idle-reserved slot as a steal
+                    // victim -- a pushed-back idle sits in the source ready
+                    // list (pri 0) with an all-CPU affinity mask.
+                    if !crate::sched::placement::migration_candidate_is_legal(idx) {
+                        let next = THREADS[idx]
+                            .try_lock()
+                            .and_then(|guard| guard.as_ref().map(|e| e.tcb.next_ready));
+                        current_opt = next;
+                        continue;
+                    }
                     let mut valid = false;
                     let mut next = None;
                     if let Some(guard) = THREADS[idx].try_lock() {
