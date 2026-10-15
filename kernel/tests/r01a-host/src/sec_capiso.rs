@@ -2706,22 +2706,23 @@ mod tests {
     /// breadth (a sibling derived at depth MAX-1) is unaffected.
     #[test]
     fn cdt_derive_refuses_past_max_delegation_depth() {
-        use crate::cap::cdt::{CapDerivationTree, MAX_CDT_DEPTH};
+        use crate::cap::cdt::{CapDerivationTree, MAX_CDT_DEPTH, principal_key};
         let _g = lock();
         let mut cdt = CapDerivationTree::new();
         cdt.init(2 * MAX_CDT_DEPTH + 8);
-        let (mut node, _gen) = cdt.create_root().expect("root");
+        let owner = principal_key(1, 1);
+        let (mut node, _gen) = cdt.create_root(owner).expect("root");
         let mut penultimate = node;
         for expected_depth in 1..=MAX_CDT_DEPTH {
             penultimate = node;
-            let (child, _g) = cdt.derive(node).expect("derive within bound");
+            let (child, _g) = cdt.derive(node, owner).expect("derive within bound");
             assert_eq!(cdt.depth(child), expected_depth);
             node = child;
         }
         // `node` sits at exactly MAX_CDT_DEPTH; `penultimate` at MAX-1.
         let count_at_bound = cdt.count();
         assert!(
-            cdt.derive(node).is_none(),
+            cdt.derive(node, owner).is_err(),
             "delegation past MAX_CDT_DEPTH refused"
         );
         assert_eq!(
@@ -2730,7 +2731,7 @@ mod tests {
             "a depth refusal consumes no node"
         );
         let (sibling, _sg) = cdt
-            .derive(penultimate)
+            .derive(penultimate, owner)
             .expect("depth MAX-1 parent still derives");
         assert_eq!(cdt.depth(sibling), MAX_CDT_DEPTH);
     }

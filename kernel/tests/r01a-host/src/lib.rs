@@ -1608,16 +1608,17 @@ mod tests {
     fn cdt_revoke_invalidates_descendants_and_stale_nodes() {
         let mut cdt = CapDerivationTree::new();
         cdt.init(8);
-        let (root, root_gen) = cdt.create_root().expect("root");
-        let (child, child_gen) = cdt.derive(root).expect("child");
-        let (grandchild, grandchild_gen) = cdt.derive(child).expect("grandchild");
+        let owner = crate::cap::cdt::principal_key(1, 1);
+        let (root, root_gen) = cdt.create_root(owner).expect("root");
+        let (child, child_gen) = cdt.derive(root, owner).expect("child");
+        let (grandchild, grandchild_gen) = cdt.derive(child, owner).expect("grandchild");
         assert_eq!(cdt.depth(grandchild), 2);
 
         cdt.revoke(child);
         assert!(cdt.is_valid_at(root, root_gen));
         assert!(!cdt.is_valid_at(child, child_gen));
         assert!(!cdt.is_valid_at(grandchild, grandchild_gen));
-        assert!(cdt.derive(child).is_none());
+        assert!(cdt.derive(child, owner).is_err());
         assert_eq!(cdt.count(), 1);
     }
 
@@ -1625,14 +1626,15 @@ mod tests {
     fn cdt_revoke_is_transitive_idempotent_and_preserves_siblings() {
         let mut cdt = CapDerivationTree::new();
         cdt.init(32);
-        let (root, root_gen) = cdt.create_root().expect("root");
-        let (left, left_gen) = cdt.derive(root).expect("left");
-        let (right, right_gen) = cdt.derive(root).expect("right");
-        let (left_child, left_child_gen) = cdt.derive(left).expect("left child");
+        let owner = crate::cap::cdt::principal_key(1, 1);
+        let (root, root_gen) = cdt.create_root(owner).expect("root");
+        let (left, left_gen) = cdt.derive(root, owner).expect("left");
+        let (right, right_gen) = cdt.derive(root, owner).expect("right");
+        let (left_child, left_child_gen) = cdt.derive(left, owner).expect("left child");
         let mut deep = left_child;
         let mut deep_gen = left_child_gen;
         for _ in 0..8 {
-            let (node, generation) = cdt.derive(deep).expect("deep child");
+            let (node, generation) = cdt.derive(deep, owner).expect("deep child");
             deep = node;
             deep_gen = generation;
         }
@@ -6616,6 +6618,10 @@ pub mod mm_map_anon_atomic;
 // bounds are enforced, IPC transfer cannot amplify rights, and object
 // type confusion is rejected.
 pub mod sec_capiso;
+
+/// Lane 09 (memory-mm): per-principal CDT breadth quota — holder-pays
+/// charging, revoke refunds, and generation-exact owner isolation.
+pub mod sec_cdt_quota;
 
 // Lane 16 (sec-dma-iommu): Phase 19 DMA/IOMMU security regression â€”
 // lifecycle gates, detach-while-mapped, containment-attestation
