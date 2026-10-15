@@ -2574,9 +2574,10 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
             //    Every spawn verdict is reported as
             //    `[INIT] agent <name> spawned` / `skipped: <reason>` and
             //    never faults init — a refused or failed spawn falls
-            //    through to the next service. `registry_up` caches the
-            //    first successful probe so dependents re-check only while
-            //    the server is unreachable.
+            //    through to the next service. Each dependent probes the
+            //    registry fresh (a dead-after-first-check server is still
+            //    caught); `registry_up` only latches the "registry up"
+            //    announcement once.
             let mut registry_spawned = false;
             let mut registry_up = false;
             let mut blk_driver_spawned = false;
@@ -2782,6 +2783,7 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                     );
                 } else {
                     print("[init] Validation FAIL: Invalid 'virtio_blk_driver.elf'.\n");
+                    report_agent_spawn("virtio_blk_driver", Err("invalid elf"));
                 }
             }
 
@@ -2810,9 +2812,11 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                     );
                 } else {
                     print("[init] Validation FAIL: Invalid 'vfs_server.elf'.\n");
+                    report_agent_spawn("vfs_server", Err("invalid elf"));
                 }
             } else {
                 print("[init] File 'vfs_server.elf' not found in initramfs.\n");
+                report_agent_spawn("vfs_server", Err("absent from initramfs"));
             }
         } else {
             print("[init] WARNING: No initramfs provided to init process.\n");
