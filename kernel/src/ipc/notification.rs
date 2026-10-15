@@ -27,35 +27,25 @@ impl Notification {
     }
 
     fn push_wait(&mut self, thread_idx: usize) {
-        // L03-IPC (T2 symmetry with the endpoint send/recv queues): a
-        // dying thread must never be (re-)enqueued. Clear its intrusive
-        // links and return; callers tolerate refusal — `wait()` still
-        // returns `None` and the thread blocks, and the delete path owns
-        // its lifecycle from here.
-        {
-            let mut guard = THREADS[thread_idx].lock();
-            if let Some(ref mut entry) = *guard {
-                if entry.tcb.dying {
-                    entry.tcb.prev_blocked = None;
-                    entry.tcb.next_blocked = None;
-                    return;
-                }
-            } else {
-                return;
-            }
-        }
-        // L03-IPC: same already-linked refusal as the endpoint pushes —
-        // the intrusive wait links are shared across every IPC queue; a
-        // thread linked anywhere must never be linked a second time.
+        // L03-IPC (apex parity with the endpoint send/recv pushes): a
+        // dying thread, or a thread still linked on ANY IPC wait-queue,
+        // must never be (re-)enqueued — the intrusive links are shared,
+        // so a second link would splice two queues into one corrupted
+        // list. Refusal leaves an existing link INTACT: the queue that
+        // owns it still pops (or stale-drops) it. `wait()` pre-checks
+        // this same gate before parking, so a refusal here can never
+        // strand a thread in BlockedOnNotification unlinked.
         {
             let guard = THREADS[thread_idx].lock();
-            if let Some(ref entry) = *guard {
-                if self.head == Some(thread_idx)
-                    || entry.tcb.prev_blocked.is_some()
-                    || entry.tcb.next_blocked.is_some()
-                {
-                    return;
-                }
+            let Some(entry) = guard.as_ref() else {
+                return;
+            };
+            if entry.tcb.dying
+                || self.head == Some(thread_idx)
+                || entry.tcb.prev_blocked.is_some()
+                || entry.tcb.next_blocked.is_some()
+            {
+                return;
             }
         }
         if let Some(tail_idx) = self.tail {
@@ -193,6 +183,23 @@ impl Notification {
             self.word = 0;
             Some(val)
         } else {
+            // L03-IPC: the eligibility gate runs BEFORE the state write —
+            // a refused `push_wait` must never leave the caller in
+            // BlockedOnNotification with no queue link behind it (that
+            // wait arms no IPC timeout, so the hang would be unbounded).
+            // Some(0) reports an empty word: a bounded spurious wake
+            // rather than a deadlock over a stale-link inconsistency.
+            let eligible = if let Some(ref entry) = *THREADS[thread_idx].lock() {
+                !entry.tcb.dying
+                    && self.head != Some(thread_idx)
+                    && entry.tcb.prev_blocked.is_none()
+                    && entry.tcb.next_blocked.is_none()
+            } else {
+                false
+            };
+            if !eligible {
+                return Some(0);
+            }
             if let Some(ref mut entry) = *THREADS[thread_idx].lock() {
                 entry.tcb.state = ThreadState::BlockedOnNotification;
             }

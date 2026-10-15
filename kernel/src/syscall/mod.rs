@@ -87,6 +87,22 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
         .unwrap_or(false)
     }
 
+    // L03-IPC (apex residual): send-queue twin of `requeue_ipc_receiver`
+    // — a popped sender is requeued only while its slot still names the
+    // same live send waiter (generation + `is_live_waiter`: BlockedOnSend
+    // or the fault arm's parked Faulted, not dying, not timed out). A
+    // turned-over or woken slot is never re-linked. The gate and the
+    // gated push run under the same CAP_SPACE hold — atomic.
+    fn requeue_ipc_sender(
+        endpoint: &Capability,
+        sender: crate::ipc::endpoint::PoppedPeer,
+    ) -> bool {
+        crate::cap::space::with_endpoint_mut(endpoint, |ep| {
+            ep.push_send_if_waiter(sender)
+        })
+        .unwrap_or(false)
+    }
+
     let ret = match syscall_num {
         SYS_SEND => {
             // RDI = endpoint CPtr
@@ -1155,6 +1171,15 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // Mark dying + block permanently. block_current performs the
             // context switch here; nothing after it runs in this context.
             scheduler::with_tcb_mut(self_idx, |tcb| tcb.dying = true);
+            // L03-IPC (apex residual): the exiting thread may still be
+            // linked on endpoint/notification wait-queues — unlink it NOW
+            // (the same contract delete_thread follows). The post-switch
+            // reaper would reach it via delete_thread, and the pop-side
+            // stale-drop would skip it — but neither runs before the
+            // reaper's VSpace destroy, so a linked-dying window could
+            // otherwise span arbitrarily many sends. CAP_SPACE is taken
+            // with no scheduler lock held — the mandated order.
+            crate::cap::space::remove_thread_from_ipc_queues(self_idx);
             crate::serial_println!("[A3] process exit: thread {} exiting", self_idx);
             scheduler::block_current(ThreadState::Inactive);
             // Unreachable in practice: an Inactive thread never resumes.
@@ -2298,6 +2323,26 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             }
 
+            // L03-IPC (apex residual): a queued fault report leaves the
+            // faulted sender linked on the handler endpoint's send queue —
+            // `Faulted` is a legitimate queued-sender state there. The
+            // reply takes the thread OUT of Faulted; if the report was
+            // never delivered the link goes stale while the thread runs,
+            // and its next IPC enqueue would be refused by the dup-link
+            // gate (unbounded hang — the stale head also blocks that
+            // endpoint until a pop drops it). Purge while the thread is
+            // still Faulted: an already-delivered report was unlinked at
+            // pop, so this is a no-op then. CAP_SPACE before the
+            // THREADS/CORE_QUEUES locks inside fault_reply_thread —
+            // the mandated order.
+            let parked_queued = scheduler::with_tcb_mut(target_idx, |tcb| {
+                tcb.state == ThreadState::Faulted
+            })
+            .unwrap_or(false);
+            if parked_queued {
+                crate::cap::space::remove_thread_from_ipc_queues(target_idx);
+            }
+
             match scheduler::fault_reply_thread(target_idx, frame.rsi, restart_entry, fault_patch) {
                 Ok(()) => 0,
                 Err(err) => {
@@ -3364,8 +3409,17 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                                 "[SYSCALL] SYS_REPLY_RECV: chained cap deposit rejected: {}",
                                                 err
                                             );
-                                            let _ = crate::cap::space::with_endpoint_mut(&endpoint_cap,
-                                                |ep| ep.push_send(next_idx),
+                                            // L03-IPC: generation-gated
+                                            // requeue — the peer receipt
+                                            // from pop_send pins the slot;
+                                            // a turned-over or woken slot
+                                            // is never re-linked.
+                                            let _ = requeue_ipc_sender(
+                                                &endpoint_cap,
+                                                crate::ipc::endpoint::PoppedPeer {
+                                                    idx: next_idx,
+                                                    generation: next_gen,
+                                                },
                                             );
                                             scheduler::unblock_thread(tx_idx);
                                             return u64::MAX;
@@ -3438,15 +3492,55 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         unsafe { core::ptr::read_volatile(&frame.rax) }
                     }
                 } else {
-                    let result =
+                    // L03-IPC (apex residual): capture the popped sender's
+                    // receipt under the same CAP_SPACE hold, then
+                    // generation-gate every touch below (deposit, frame
+                    // read, state write, wake, requeue) — the same
+                    // contract as the SYS_RECV arm's T4c.4 revalidation.
+                    let Some((result, popped)) =
                         crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
-                            ep.receive(server_idx)
-                        });
+                            (ep.receive(server_idx), ep.take_last_received())
+                        })
+                    else {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_REPLY_RECV: invalid endpoint object"
+                        );
+                        return u64::MAX;
+                    };
                     match result {
-                        Some(ReceiveResult::Received {
+                        ReceiveResult::Received {
                             sender_idx,
                             message,
-                        }) => {
+                        } => {
+                            let Some(sender) = popped else {
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_REPLY_RECV: lost popped sender"
+                                );
+                                return u64::MAX;
+                            };
+                            if sender.idx != sender_idx {
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_REPLY_RECV: popped sender index mismatch"
+                                );
+                                return u64::MAX;
+                            }
+                            // Lane-03: a fault-report sender parks as Faulted
+                            // while its send stays queued — a legitimate
+                            // queued-sender state; the generation match still
+                            // proves the slot was not reused.
+                            let revalidated = scheduler::with_tcb_mut(sender_idx, |tcb| {
+                                tcb.generation == sender.generation
+                                    && (tcb.state == ThreadState::BlockedOnSend
+                                        || tcb.state == ThreadState::Faulted)
+                            })
+                            .unwrap_or(false);
+                            if !revalidated {
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_REPLY_RECV: sender slot {} reused before delivery",
+                                    sender_idx
+                                );
+                                return u64::MAX;
+                            }
                             if let Err(err) =
                                 try_deposit_received_caps(sender_idx, server_idx, &message)
                             {
@@ -3454,12 +3548,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     "[SYSCALL] SYS_REPLY_RECV: capability transfer rejected: {}",
                                     err
                                 );
-                                let _ = crate::cap::space::with_endpoint_mut(&endpoint_cap,
-                                    |ep| ep.push_send(sender_idx),
-                                );
+                                let _ = requeue_ipc_sender(&endpoint_cap, sender);
                                 return u64::MAX;
                             }
                             let is_syscall = scheduler::with_tcb_mut(sender_idx, |tcb| {
+                                if tcb.generation != sender.generation {
+                                    return false;
+                                }
                                 let f_addr = tcb.syscall_frame;
                                 if f_addr != 0 {
                                     let f = unsafe { &*(f_addr as *const SyscallFrame) };
@@ -3474,9 +3569,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     tcb.reply_thread = Some(sender_idx)
                                 });
                                 scheduler::with_tcb_mut(sender_idx, |tcb| {
-                                    tcb.state = ThreadState::BlockedOnReceive;
-                                    // PLAN-PHASE10 10.1: pair the caller-side reply link (T4c.3).
-                                    tcb.reply_thread = Some(server_idx);
+                                    // L03-IPC: re-state only while the slot
+                                    // still names the popped sender.
+                                    if tcb.generation == sender.generation {
+                                        tcb.state = ThreadState::BlockedOnReceive;
+                                        // PLAN-PHASE10 10.1: pair the caller-side reply link (T4c.3).
+                                        tcb.reply_thread = Some(server_idx);
+                                    }
                                 });
                                 // C2-D3 (feature `pi-inheritance`): the
                                 // caller now reply-waits on the server —
@@ -3490,7 +3589,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             // NO usercopy for registers-only SYS_REPLY_RECV return!
                             message.words[0]
                         }
-                        Some(ReceiveResult::Blocked) => {
+                        ReceiveResult::Blocked => {
                             arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
                             let resumed_idx = match scheduler::current_thread_idx() {
                                 Some(idx) => idx,
@@ -3540,18 +3639,56 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 unsafe { core::ptr::read_volatile(&frame.rax) }
                             }
                         }
-                        None => unsafe { core::ptr::read_volatile(&frame.rax) },
                     }
                 }
             } else {
-                let result = crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
-                    ep.receive(server_idx)
-                });
+                // L03-IPC (apex residual): capture the popped sender's
+                // receipt under the same CAP_SPACE hold, then
+                // generation-gate every touch below — the same contract as
+                // the SYS_RECV arm's T4c.4 revalidation.
+                let Some((result, popped)) =
+                    crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
+                        (ep.receive(server_idx), ep.take_last_received())
+                    })
+                else {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_REPLY_RECV: invalid endpoint object"
+                    );
+                    return u64::MAX;
+                };
                 match result {
-                    Some(ReceiveResult::Received {
+                    ReceiveResult::Received {
                         sender_idx,
                         message,
-                    }) => {
+                    } => {
+                        let Some(sender) = popped else {
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_REPLY_RECV: lost popped sender"
+                            );
+                            return u64::MAX;
+                        };
+                        if sender.idx != sender_idx {
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_REPLY_RECV: popped sender index mismatch"
+                            );
+                            return u64::MAX;
+                        }
+                        // Lane-03: a fault-report sender parks as Faulted while
+                        // its send stays queued — a legitimate queued-sender
+                        // state; generation still proves the slot is live.
+                        let revalidated = scheduler::with_tcb_mut(sender_idx, |tcb| {
+                            tcb.generation == sender.generation
+                                && (tcb.state == ThreadState::BlockedOnSend
+                                    || tcb.state == ThreadState::Faulted)
+                        })
+                        .unwrap_or(false);
+                        if !revalidated {
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_REPLY_RECV: sender slot {} reused before delivery",
+                                sender_idx
+                            );
+                            return u64::MAX;
+                        }
                         let (cap_slots, cap_count) =
                             match try_deposit_received_caps(sender_idx, server_idx, &message) {
                                 Ok(result) => result,
@@ -3560,13 +3697,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     "[SYSCALL] SYS_REPLY_RECV: capability transfer rejected: {}",
                                     err
                                 );
-                                    let _ = crate::cap::space::with_endpoint_mut(&endpoint_cap,
-                                        |ep| ep.push_send(sender_idx),
-                                    );
+                                    let _ = requeue_ipc_sender(&endpoint_cap, sender);
                                     return u64::MAX;
                                 }
                             };
                         let is_syscall = scheduler::with_tcb_mut(sender_idx, |tcb| {
+                            if tcb.generation != sender.generation {
+                                return false;
+                            }
                             let f_addr = tcb.syscall_frame;
                             if f_addr != 0 {
                                 let f = unsafe { &*(f_addr as *const SyscallFrame) };
@@ -3581,9 +3719,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 tcb.reply_thread = Some(sender_idx)
                             });
                             scheduler::with_tcb_mut(sender_idx, |tcb| {
-                                tcb.state = ThreadState::BlockedOnReceive;
-                                // PLAN-PHASE10 10.1: pair the caller-side reply link (T4c.3).
-                                tcb.reply_thread = Some(server_idx);
+                                // L03-IPC: re-state only while the slot still
+                                // names the popped sender.
+                                if tcb.generation == sender.generation {
+                                    tcb.state = ThreadState::BlockedOnReceive;
+                                    // PLAN-PHASE10 10.1: pair the caller-side reply link (T4c.3).
+                                    tcb.reply_thread = Some(server_idx);
+                                }
                             });
                             // C2-D3 (feature `pi-inheritance`): the caller
                             // now reply-waits on the server — publish the
@@ -3621,7 +3763,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
                         message.words[0]
                     }
-                    Some(ReceiveResult::Blocked) => {
+                    ReceiveResult::Blocked => {
                         arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
                         let resumed_idx = match scheduler::current_thread_idx() {
                             Some(idx) => idx,
@@ -3646,7 +3788,6 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             unsafe { core::ptr::read_volatile(&frame.rax) }
                         }
                     }
-                    None => u64::MAX,
                 }
             }
         }

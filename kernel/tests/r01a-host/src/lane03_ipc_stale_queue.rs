@@ -422,17 +422,23 @@ mod tests {
         assert_eq!(n.wait(3), Some(0x10));
     }
 
-    /// A dying thread is never enqueued on a notification wait-queue.
+    /// A dying thread is never enqueued on a notification wait-queue —
+    /// and, post-apex-parity, `wait()` refuses BEFORE the park: the
+    /// eligibility gate reports an empty word rather than stranding a
+    /// thread in BlockedOnNotification with no link behind it.
     #[test]
     fn notification_wait_refuses_dying_thread() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         install_threads();
         let mut n = Notification::new();
 
-        // wait() sets BlockedOnNotification then pushes; make the thread
-        // dying first so push_wait's refusal path is the one under test.
         tcb(4, |t| t.dying = true);
-        assert_eq!(n.wait(4), None);
+        assert_eq!(n.wait(4), Some(0), "refused wait reports empty word");
+        assert_ne!(
+            tcb(4, |t| t.state),
+            ThreadState::BlockedOnNotification,
+            "refused wait must not park the thread"
+        );
         assert_eq!(links(4), (None, None));
         // Nothing queued: a signal must not return the dying thread.
         assert_eq!(n.signal(0x1), None);
@@ -556,4 +562,97 @@ mod tests {
         }
         let _ = scheduler::delete_thread(1);
     }
+
+    // ── Apex-merge residuals ─────────────────────────────────────────
+
+    /// `ipc_timed_out` is set by timer_tick BEFORE the CAP_SPACE purge
+    /// runs — inside that window the waiter is stale even though its
+    /// state is still BlockedOn*. The apex fix added the flag to
+    /// `is_live_waiter`: pops drop such entries and the gated pushes /
+    /// requeues refuse them.
+    #[test]
+    fn timed_out_waiter_dropped_and_refused() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        install_threads();
+        let mut ep = IpcEndpoint::new();
+
+        // Recv side: a waiter flagged timed-out mid-wait is dropped at
+        // pop and its send queues instead.
+        assert!(matches!(ep.receive(1), ReceiveResult::Blocked));
+        tcb(1, |t| t.ipc_timed_out = true);
+        match ep.send(0, MessageRegisters::one_word(6, 7), 0) {
+            SendResult::Blocked => {}
+            SendResult::Delivered { receiver_idx, .. } => {
+                panic!("delivered to timed-out slot {receiver_idx}");
+            }
+        }
+        assert_eq!(ep.recv_head(), None);
+        assert_eq!(links(1), (None, None));
+
+        // Send side mirror: timed-out sender is dropped by receive().
+        // Sender 0 is still legitimately queued from the first half, so
+        // it delivers first; only then does the stale head surface.
+        assert!(matches!(
+            ep.send(2, MessageRegisters::one_word(6, 8), 0),
+            SendResult::Blocked
+        ));
+        tcb(2, |t| t.ipc_timed_out = true);
+        match ep.receive(4) {
+            ReceiveResult::Received { sender_idx, .. } => assert_eq!(sender_idx, 0),
+            ReceiveResult::Blocked => panic!("live queued sender must deliver"),
+        }
+        assert!(matches!(ep.receive(5), ReceiveResult::Blocked));
+        assert_eq!(ep.send_head(), None);
+        assert_eq!(links(2), (None, None));
+
+        // Enqueue side: a flagged thread can never be pushed, and the
+        // generation-gated requeue refuses it even at matching gen.
+        let mut ep2 = IpcEndpoint::new();
+        tcb(3, |t| {
+            t.state = ThreadState::BlockedOnReceive;
+            t.ipc_timed_out = true;
+        });
+        ep2.push_recv(3);
+        assert_eq!(ep2.recv_head(), None, "timed-out waiter refused at push");
+        assert!(!ep2.push_recv_if_waiter(PoppedPeer { idx: 3, generation: 0 }));
+        assert_eq!(links(3), (None, None));
+    }
+
+    /// Notification `wait()` on a thread carrying stale intrusive links
+    /// (linked elsewhere or leftover) must never strand it in
+    /// BlockedOnNotification unlinked — notification waits arm no IPC
+    /// timeout, so that shape would hang forever. The eligibility gate
+    /// runs before the state write and reports an empty word instead.
+    #[test]
+    fn notification_wait_with_stale_links_returns_empty() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        install_threads();
+        let mut n = Notification::new();
+
+        // Simulate a stale mid-list link on some other queue: thread 5's
+        // links name neighbours without this notification owning them.
+        tcb(5, |t| {
+            t.prev_blocked = Some(0);
+            t.next_blocked = Some(1);
+        });
+        // Eligibility refuses before any state write — bounded wake, no
+        // state corruption, links untouched for the owning queue.
+        assert_eq!(n.wait(5), Some(0));
+        assert_ne!(
+            tcb(5, |t| t.state),
+            ThreadState::BlockedOnNotification,
+            "refused wait must not park the thread"
+        );
+        assert_eq!(
+            links(5),
+            (Some(0), Some(1)),
+            "foreign queue's links left intact"
+        );
+
+        // A clean thread still waits and is delivered normally.
+        assert_eq!(n.wait(6), None);
+        assert_eq!(n.signal(0x80), Some(6));
+        assert_eq!(links(6), (None, None));
+    }
+
 }
