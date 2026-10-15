@@ -6237,6 +6237,11 @@ pub mod r19_sec_dma;
 // and TCB_CONFIGURE refuse dead/unregistered VSpaces.
 pub mod mm_teardown_uaf;
 
+// Lane-07 (services): Phase-19 broker lifecycle — a Provisioned session
+// exits via `release_provisioned`, not `revoke_device` (the boot_selftest
+// InvalidStateTransition → DMA-denied wedge).
+pub mod r19_provisioned_release;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record

@@ -1,6 +1,6 @@
 use crate::elfplan;
 use crate::runtime::*;
-use core::sync::atomic::{AtomicUsize, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 /// Exclusive upper bound for user-space virtual addresses the init
 /// loader may map: one past `USER_CANONICAL_TOP`
@@ -24,7 +24,7 @@ fn map_elf_image(
     image: &elfplan::ElfImage<'_>,
     vspace_phys: u64,
     frame_slot: &mut u64,
-) -> bool {
+) -> Result<(), &'static str> {
     for seg in image.load_segments() {
         let mut flags = 0;
         if seg.flags & elfplan::PF_X != 0 {
@@ -37,8 +37,7 @@ fn map_elf_image(
         let mut page_vaddr = seg.start_page();
         for _ in 0..seg.page_count() {
             if retype_frame_4k_into(*frame_slot) == u64::MAX {
-                print("[loader] failed to allocate frame\n");
-                return false;
+                return Err("failed to allocate ELF frame");
             }
             if frame_map(
                 *frame_slot,
@@ -46,8 +45,7 @@ fn map_elf_image(
                 veridian_shared::syscall_abi::FRAME_MAP_WRITE,
             ) == u64::MAX
             {
-                print("[loader] failed to map scratch frame\n");
-                return false;
+                return Err("failed to map ELF scratch frame");
             }
 
             // Zero page (handles BSS / NOLOAD tails), then copy the
@@ -67,18 +65,16 @@ fn map_elf_image(
             }
 
             if frame_unmap(*frame_slot) == u64::MAX {
-                print("[loader] failed to unmap scratch frame\n");
-                return false;
+                return Err("failed to unmap ELF scratch frame");
             }
             if vspace_map_frame(*frame_slot, vspace_phys, page_vaddr, flags) == u64::MAX {
-                print("[loader] failed to map frame into child vspace\n");
-                return false;
+                return Err("failed to map ELF frame into child vspace");
             }
             *frame_slot += 1;
             page_vaddr += elfplan::PAGE_SIZE;
         }
     }
-    true
+    Ok(())
 }
 
 const AGENT_CNODE_SLOT: u64 = 200;
@@ -142,33 +138,64 @@ const AGENT_MEM_TANK_CAPACITY: usize = 4096 * AGENT_MEM_TANK_SLOTS.len();
 static AGENT_MEM_TANKS_READY: AtomicUsize = AtomicUsize::new(0);
 static AGENT_MEM_TANK_NEXT: AtomicUsize = AtomicUsize::new(0);
 
-pub fn spawn_virtio_driver(elf_data: &[u8]) {
+/// Total pages the dedicated agent-memory pool can ever grant: each of
+/// `AGENT_MEM_UNTYPED_SLOTS` backs one 4 MiB buddy-safe block
+/// (shared/src/syscall_abi.rs) = 1024 4 KiB pages, dense-packed by the
+/// per-source watermark cursor above.
+const AGENT_MEM_TOTAL_PAGES: usize =
+    1024 * veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS.len();
+/// L07 spawn gate: page-granularity ledger of pool consumption. Advanced
+/// once per successfully retyped grant page (before banking), so a
+/// mid-provision failure still counts what it consumed — the pool
+/// watermark is monotone and never gives a page back.
+static AGENT_MEM_ALLOCATED_PAGES: AtomicUsize = AtomicUsize::new(0);
+/// L07 spawn gate: armed while a grant provision is in flight; left armed
+/// permanently if it ever fails. A partial grant has already banked caps
+/// and consumed pool pages, so later grant-dependent agents are refused
+/// at the gate instead of re-entering a ledger that no longer matches
+/// this static shape.
+static AGENT_MEM_FAILED: AtomicBool = AtomicBool::new(false);
+
+/// Pre-flight check for an agent-memory grant demand (`pages` 4 KiB
+/// pages): refuse what provably cannot fit the remaining pool or grant
+/// tank capacity. The kernel-side CDT bound (MAX_CDT_NODES, currently
+/// 2048 banked caps total) still applies inside the loop — sizing the
+/// pool/regions is L09's remit; this gate only spends the init-visible
+/// ledgers and fails closed on the armed failure latch.
+fn check_agent_memory_budget(pages: usize) -> Result<(), &'static str> {
+    if AGENT_MEM_FAILED.load(Ordering::Relaxed) {
+        return Err("agent-memory provisioning stopped after prior failure; resources retained");
+    }
+    let allocated = AGENT_MEM_ALLOCATED_PAGES.load(Ordering::Relaxed);
+    if pages > AGENT_MEM_TOTAL_PAGES.saturating_sub(allocated) {
+        return Err("insufficient agent-memory pages");
+    }
+    let banked = AGENT_MEM_TANK_NEXT.load(Ordering::Relaxed);
+    if pages > AGENT_MEM_TANK_CAPACITY.saturating_sub(banked) {
+        return Err("insufficient agent-memory grant tank capacity");
+    }
+    Ok(())
+}
+
+pub fn spawn_virtio_driver(elf_data: &[u8]) -> Result<(), &'static str> {
     print("[loader] Spawning virtio-blk driver agent...\n");
     let cnode_slot = AGENT_CNODE_SLOT + VIRTIO_DRIVER_AGENT_IDX * 10;
     let tcb_slot = AGENT_TCB_SLOT + VIRTIO_DRIVER_AGENT_IDX * 10;
     let frame_alloc_start = VIRTIO_DRIVER_FRAME_BASE;
 
-    let image = match elfplan::ElfImage::parse(elf_data, USER_SPACE_LIMIT) {
-        Ok(image) => image,
-        Err(_) => {
-            print("[loader] Invalid virtio-blk driver ELF image\n");
-            return;
-        }
-    };
+    let image = elfplan::ElfImage::parse(elf_data, USER_SPACE_LIMIT)
+        .map_err(|_| "invalid ELF")?;
 
     let vspace_phys = vspace_create();
     if vspace_phys == u64::MAX {
-        print("[loader] Failed to create VSpace\n");
-        return;
+        return Err("failed to create VSpace");
     }
 
     if retype_tcb(tcb_slot) == u64::MAX {
-        print("[loader] Failed to allocate TCB\n");
-        return;
+        return Err("failed to allocate TCB");
     }
     if retype_cnode_into(cnode_slot, 12) == u64::MAX {
-        print("[loader] Failed to allocate CNode\n");
-        return;
+        return Err("failed to allocate CNode");
     }
 
     // Broker handoff FIRST so marker 3 strictly precedes any driver output:
@@ -180,8 +207,7 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) {
     )
     .is_err()
     {
-        print("[loader] virtio broker bind unavailable; skipping driver spawn\n");
-        return;
+        return Err("virtio broker bind unavailable");
     }
 
     if cnode_mint(
@@ -192,8 +218,7 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) {
         0,
     ) == u64::MAX
     {
-        print("[loader] Failed to inject TCB\n");
-        return;
+        return Err("failed to inject TCB");
     }
     let registry_rights = libveridian::types::CapRights::WRITE.0;
     if cnode_mint(
@@ -204,8 +229,7 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) {
         0,
     ) == u64::MAX
     {
-        print("[loader] Failed to inject Registry Endpoint\n");
-        return;
+        return Err("failed to inject registry endpoint");
     }
 
     // ADR-0009 (10.6 addendum): the driver's provider role. The driver
@@ -216,8 +240,7 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) {
     // driver's own 231).
     let provider_endpoint_slot = 300 + VIRTIO_DRIVER_AGENT_IDX * 10;
     if crate::runtime::retype_endpoint(provider_endpoint_slot) == u64::MAX {
-        print("[loader] Failed to allocate driver self endpoint\n");
-        return;
+        return Err("failed to allocate driver self endpoint");
     }
     if cnode_mint(
         provider_endpoint_slot,
@@ -227,13 +250,11 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) {
         0,
     ) == u64::MAX
     {
-        print("[loader] Failed to inject driver self endpoint\n");
-        return;
+        return Err("failed to inject driver self endpoint");
     }
     let provider_tcb_root_slot = AGENT_TCB_SLOT + VIRTIO_DRIVER_AGENT_IDX * 10 + 1;
     if retype_tcb(provider_tcb_root_slot) == u64::MAX {
-        print("[loader] Failed to allocate driver provider TCB\n");
-        return;
+        return Err("failed to allocate driver provider TCB");
     }
     if cnode_mint(
         provider_tcb_root_slot,
@@ -243,16 +264,14 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) {
         0,
     ) == u64::MAX
     {
-        print("[loader] Failed to inject driver provider TCB\n");
-        return;
+        return Err("failed to inject driver provider TCB");
     }
     // The driver's client-role receive endpoint (the main thread receives
     // the VFS chunk streams on it; the provider thread serves `blk` on the
     // self endpoint — see ADR-0009's 10.6 addendum).
     let client_endpoint_slot = provider_endpoint_slot + 1;
     if crate::runtime::retype_endpoint(client_endpoint_slot) == u64::MAX {
-        print("[loader] Failed to allocate driver client endpoint\n");
-        return;
+        return Err("failed to allocate driver client endpoint");
     }
     if cnode_mint(
         client_endpoint_slot,
@@ -262,14 +281,11 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) {
         0,
     ) == u64::MAX
     {
-        print("[loader] Failed to inject driver client endpoint\n");
-        return;
+        return Err("failed to inject driver client endpoint");
     }
 
     let mut current_frame_slot = frame_alloc_start;
-    if !map_elf_image(&image, vspace_phys, &mut current_frame_slot) {
-        return;
-    }
+    map_elf_image(&image, vspace_phys, &mut current_frame_slot)?;
 
     // Stack
     let stack_pages = 4u64;
@@ -278,8 +294,7 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) {
     for p in 0..stack_pages {
         let page_vaddr = stack_start + p * 4096;
         if retype_frame_4k_into(current_frame_slot) == u64::MAX {
-            print("[loader] failed stack frame\n");
-            return;
+            return Err("failed to allocate stack frame");
         }
         if vspace_map_frame(
             current_frame_slot,
@@ -288,21 +303,25 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) {
             veridian_shared::syscall_abi::FRAME_MAP_WRITE,
         ) == u64::MAX
         {
-            print("[loader] failed stack mapping\n");
-            return;
+            return Err("failed to map stack frame");
         }
         current_frame_slot += 1;
     }
 
-    if tcb_create(tcb_slot, VIRTIO_DRIVER_AGENT_IDX) == u64::MAX
-        || tcb_configure(tcb_slot, image.entry(), stack_top, vspace_phys, cnode_slot) == u64::MAX
-        || tcb_set_priority(tcb_slot, 128) == u64::MAX
-        || tcb_start(tcb_slot) == u64::MAX
-    {
-        print("[loader] Failed to start virtio-blk driver TCB\n");
-        return;
+    if tcb_create(tcb_slot, VIRTIO_DRIVER_AGENT_IDX) == u64::MAX {
+        return Err("failed to create TCB thread");
+    }
+    if tcb_configure(tcb_slot, image.entry(), stack_top, vspace_phys, cnode_slot) == u64::MAX {
+        return Err("failed to configure TCB");
+    }
+    if tcb_set_priority(tcb_slot, 128) == u64::MAX {
+        return Err("failed to set TCB priority");
+    }
+    if tcb_start(tcb_slot) == u64::MAX {
+        return Err("failed to start TCB");
     }
     print("[loader] virtio-blk driver spawned successfully!\n");
+    Ok(())
 }
 
 /// ADR-0005 memory grant: pre-provision a zeroed RW region in the child
@@ -311,17 +330,29 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) {
 /// frame cap so the CNode slot is recycled — the mapping lives in the
 /// child's page tables and the FrameObject registry, and the child holds
 /// mapped memory, not caps.
-fn provision_zeroed_region(vspace_phys: u64, base: u64, size: u64, frame_slot: u64) -> bool {
+fn provision_zeroed_region(
+    vspace_phys: u64,
+    base: u64,
+    size: u64,
+    frame_slot: u64,
+) -> Result<(), &'static str> {
     const SCRATCH: u64 = 0x7000_0000_0000;
+    let pages = size / 4096;
+    // L07 spawn gate: refuse a demand the ledgers provably cannot hold
+    // BEFORE consuming anything. The failure latch is then armed for the
+    // duration of the provision; a mid-loop failure leaves it set — the
+    // pool/tank ledgers are partially spent in a shape the gate can no
+    // longer reason about, so all later grant-dependent agents are
+    // refused rather than dying on the same wall.
+    check_agent_memory_budget(pages as usize)?;
+    AGENT_MEM_FAILED.store(true, Ordering::Relaxed);
     if AGENT_MEM_TANKS_READY.swap(1, Ordering::Relaxed) == 0 {
         for &tank in AGENT_MEM_TANK_SLOTS.iter() {
             if crate::runtime::retype_cnode_into(tank, 12) == u64::MAX {
-                print("[loader] failed to allocate agent-memory grant tank\n");
-                return false;
+                return Err("failed to allocate agent-memory grant tank");
             }
         }
     }
-    let pages = size / 4096;
     for p in 0..pages {
         let page_vaddr = base + p * 4096;
         let mut placed = false;
@@ -339,22 +370,22 @@ fn provision_zeroed_region(vspace_phys: u64, base: u64, size: u64, frame_slot: u
         }
         AGENT_MEM_NEXT_SRC.store(src_idx, Ordering::Relaxed);
         if !placed {
-            print("[loader] agent-memory untypeds exhausted\n");
-            return false;
+            return Err("agent-memory untypeds exhausted");
         }
+        // The retype consumed a pool page — count it before any later
+        // step can fail, so the gate ledger never under-reports.
+        AGENT_MEM_ALLOCATED_PAGES.fetch_add(1, Ordering::Relaxed);
         if frame_map(
             frame_slot,
             SCRATCH_VADDR,
             veridian_shared::syscall_abi::FRAME_MAP_WRITE,
         ) == u64::MAX
         {
-            print("[loader] failed scratch map for agent memory\n");
-            return false;
+            return Err("failed scratch map for agent memory");
         }
         unsafe { core::ptr::write_bytes(SCRATCH_VADDR as *mut u8, 0, 4096) };
         if frame_unmap(frame_slot) == u64::MAX {
-            print("[loader] failed scratch unmap for agent memory\n");
-            return false;
+            return Err("failed scratch unmap for agent memory");
         }
         if vspace_map_frame(
             frame_slot,
@@ -363,8 +394,7 @@ fn provision_zeroed_region(vspace_phys: u64, base: u64, size: u64, frame_slot: u
             veridian_shared::syscall_abi::FRAME_MAP_WRITE,
         ) == u64::MAX
         {
-            print("[loader] failed to map agent memory into child vspace\n");
-            return false;
+            return Err("failed to map agent memory into child vspace");
         }
         // Bank the frame cap in a grant tank (NOT revoke — phase-19 reclaim
         // would unmap-and-free the just-installed translation). The grant
@@ -372,18 +402,17 @@ fn provision_zeroed_region(vspace_phys: u64, base: u64, size: u64, frame_slot: u
         // object — and the child's mapping — alive.
         let tank_idx = AGENT_MEM_TANK_NEXT.fetch_add(1, Ordering::Relaxed);
         if tank_idx >= AGENT_MEM_TANK_CAPACITY {
-            print("[loader] agent-memory grant tanks exhausted\n");
-            return false;
+            return Err("agent-memory grant tanks exhausted");
         }
         let tank_cptr = AGENT_MEM_TANK_SLOTS[tank_idx / 4096];
         if crate::runtime::cnode_move(frame_slot, tank_cptr, (tank_idx % 4096) as u64)
             == u64::MAX
         {
-            print("[loader] failed to bank agent-memory grant cap\n");
-            return false;
+            return Err("failed to bank agent-memory grant cap");
         }
     }
-    true
+    AGENT_MEM_FAILED.store(false, Ordering::Relaxed);
+    Ok(())
 }
 
 /// F2 (PLAN-PHASE8 8.6): the agent's kind is an EXPLICIT parameter. The
@@ -407,34 +436,46 @@ pub fn spawn_agent(
     agent_kind: AgentKind,
     safetensors_data: Option<&[u8]>,
     agent_idx: u64,
-) {
+) -> Result<(), &'static str> {
     let cnode_slot = 200 + agent_idx * 10;
     let tcb_slot = 201 + agent_idx * 10;
 
-    print("[loader] Spawning agent...\n");
-    let image = match elfplan::ElfImage::parse(elf_data, USER_SPACE_LIMIT) {
-        Ok(image) => image,
-        Err(_) => {
-            print("[loader] Invalid agent ELF image\n");
-            return;
-        }
+    let image = elfplan::ElfImage::parse(elf_data, USER_SPACE_LIMIT)
+        .map_err(|_| "invalid ELF")?;
+    if agent_kind == AgentKind::Llm
+        && safetensors_data.filter(|data| !data.is_empty()).is_none()
+    {
+        return Err("missing LLM weights");
+    }
+    let heap_size = match agent_kind {
+        AgentKind::Registry => 0,
+        AgentKind::Llm => libveridian::types::LLM_HEAP_SIZE,
+        AgentKind::Vision | AgentKind::VfsServer => libveridian::types::VISION_HEAP_SIZE,
     };
+    let worker_pages = if agent_kind == AgentKind::Llm {
+        libveridian::types::LLM_WORKER_COUNT
+            * (libveridian::types::LLM_WORKER_STACK_SIZE / 4096) as usize
+    } else {
+        0
+    };
+    // L07 spawn gate: the whole grant demand (heap + worker stacks) is
+    // pre-flighted against the pool/tank ledgers before a single frame is
+    // provisioned — a spawn that cannot be fully funded is refused here,
+    // not mid-provision.
+    check_agent_memory_budget((heap_size / 4096) as usize + worker_pages)?;
 
     let vspace_phys = vspace_create();
     if vspace_phys == u64::MAX {
-        print("[loader] Failed to create VSpace\n");
-        return;
+        return Err("failed to create VSpace");
     }
 
     if retype_tcb(tcb_slot) == u64::MAX {
-        print("[loader] Failed to allocate TCB\n");
-        return;
+        return Err("failed to allocate TCB");
     }
 
     if retype_cnode_into(cnode_slot, 12) == u64::MAX {
         // 12-bit radix = 4096 slots
-        print("[loader] Failed to allocate CNode\n");
-        return;
+        return Err("failed to allocate CNode");
     }
 
     // Inject capabilities
@@ -449,8 +490,7 @@ pub fn spawn_agent(
         0,
     ) == u64::MAX
     {
-        print("[loader] Failed to inject TCB\n");
-        return;
+        return Err("failed to inject TCB");
     }
     // 2. Registry endpoint
     let registry_rights = if agent_kind == AgentKind::Registry {
@@ -466,15 +506,13 @@ pub fn spawn_agent(
         0,
     ) == u64::MAX
     {
-        print("[loader] Failed to inject Registry Endpoint\n");
-        return;
+        return Err("failed to inject registry endpoint");
     }
 
     // 3. Self Endpoint (for incoming IPCs from other agents)
     let self_endpoint_slot = 300 + agent_idx * 10;
     if crate::runtime::retype_endpoint(self_endpoint_slot) == u64::MAX {
-        print("[loader] Failed to allocate Self Endpoint\n");
-        return;
+        return Err("failed to allocate self endpoint");
     }
     if cnode_mint(
         self_endpoint_slot,
@@ -484,8 +522,7 @@ pub fn spawn_agent(
         0,
     ) == u64::MAX
     {
-        print("[loader] Failed to inject Self Endpoint\n");
-        return;
+        return Err("failed to inject self endpoint");
     }
 
     // 4. Scratch Frame (for Zero-Copy IPC) — keeps REVOKE: the kernel
@@ -493,8 +530,7 @@ pub fn spawn_agent(
     // shared-frame protocol), and GRANT for the delegation itself.
     let scratch_frame_slot = 301 + agent_idx * 10;
     if crate::runtime::retype_frame_4k_into(scratch_frame_slot) == u64::MAX {
-        print("[loader] Failed to allocate Scratch Frame\n");
-        return;
+        return Err("failed to allocate scratch frame");
     }
     if cnode_mint(
         scratch_frame_slot,
@@ -504,8 +540,7 @@ pub fn spawn_agent(
         0,
     ) == u64::MAX
     {
-        print("[loader] Failed to inject Scratch Frame\n");
-        return;
+        return Err("failed to inject scratch frame");
     }
 
     if agent_kind == AgentKind::Llm {
@@ -515,8 +550,7 @@ pub fn spawn_agent(
             let root_tcb_slot = worker_tcb_root_base + worker;
             let child_tcb_slot = libveridian::types::CHILD_CSPACE_LLM_WORKER_TCB_BASE_SLOT + worker;
             if retype_tcb(root_tcb_slot) == u64::MAX {
-                print("[loader] Failed to allocate LLM worker TCB\n");
-                return;
+                return Err("failed to allocate LLM worker TCB");
             }
             if cnode_mint(
                 root_tcb_slot,
@@ -526,16 +560,14 @@ pub fn spawn_agent(
                 0,
             ) == u64::MAX
             {
-                print("[loader] Failed to inject LLM worker TCB\n");
-                return;
+                return Err("failed to inject LLM worker TCB");
             }
 
             let root_notif_slot = worker_notif_root_base + worker;
             let child_notif_slot =
                 libveridian::types::CHILD_CSPACE_LLM_WORKER_START_NOTIF_BASE_SLOT + worker;
             if retype_notification(root_notif_slot) == u64::MAX {
-                print("[loader] Failed to allocate LLM worker notification\n");
-                return;
+                return Err("failed to allocate LLM worker notification");
             }
             if cnode_mint(
                 root_notif_slot,
@@ -545,16 +577,14 @@ pub fn spawn_agent(
                 0,
             ) == u64::MAX
             {
-                print("[loader] Failed to inject LLM worker notification\n");
-                return;
+                return Err("failed to inject LLM worker notification");
             }
         }
 
         let done_notif_root_slot =
             worker_notif_root_base + libveridian::types::LLM_WORKER_COUNT as u64;
         if retype_notification(done_notif_root_slot) == u64::MAX {
-            print("[loader] Failed to allocate LLM done notification\n");
-            return;
+            return Err("failed to allocate LLM done notification");
         }
         if cnode_mint(
             done_notif_root_slot,
@@ -564,8 +594,7 @@ pub fn spawn_agent(
             0,
         ) == u64::MAX
         {
-            print("[loader] Failed to inject LLM done notification\n");
-            return;
+            return Err("failed to inject LLM done notification");
         }
     }
 
@@ -574,9 +603,7 @@ pub fn spawn_agent(
     } else {
         FRAME_ALLOC_START + agent_idx * 1000
     };
-    if !map_elf_image(&image, vspace_phys, &mut current_frame_slot) {
-        return;
-    }
+    map_elf_image(&image, vspace_phys, &mut current_frame_slot)?;
 
     if let Some(safetensors) = safetensors_data {
         let st_base = 0x6000_0000_0000u64;
@@ -585,8 +612,7 @@ pub fn spawn_agent(
             let page_vaddr = st_base + (p as u64) * 4096;
 
             if retype_frame_4k_into(current_frame_slot) == u64::MAX {
-                print("[loader] failed to allocate frame for safetensors\n");
-                return;
+                return Err("failed to allocate frame for safetensors");
             }
 
             if frame_map(
@@ -595,8 +621,7 @@ pub fn spawn_agent(
                 veridian_shared::syscall_abi::FRAME_MAP_WRITE,
             ) == u64::MAX
             {
-                print("[loader] failed to map scratch frame for safetensors\n");
-                return;
+                return Err("failed to map scratch frame for safetensors");
             }
 
             let offset = p * 4096;
@@ -612,14 +637,12 @@ pub fn spawn_agent(
             }
 
             if frame_unmap(current_frame_slot) == u64::MAX {
-                print("[loader] failed to unmap scratch frame for safetensors\n");
-                return;
+                return Err("failed to unmap scratch frame for safetensors");
             }
 
             let flags = veridian_shared::syscall_abi::FRAME_MAP_WRITE; // RW
             if vspace_map_frame(current_frame_slot, vspace_phys, page_vaddr, flags) == u64::MAX {
-                print("[loader] failed to map safetensors frame into child vspace\n");
-                return;
+                return Err("failed to map safetensors frame into child vspace");
             }
             current_frame_slot += 1;
         }
@@ -633,13 +656,11 @@ pub fn spawn_agent(
     for p in 0..stack_pages {
         let page_vaddr = stack_start + p * 4096;
         if retype_frame_4k_into(current_frame_slot) == u64::MAX {
-            print("[loader] failed to allocate stack frame\n");
-            return;
+            return Err("failed to allocate stack frame");
         }
         let flags = veridian_shared::syscall_abi::FRAME_MAP_WRITE;
         if vspace_map_frame(current_frame_slot, vspace_phys, page_vaddr, flags) == u64::MAX {
-            print("[loader] failed to map stack frame\n");
-            return;
+            return Err("failed to map stack frame");
         }
         current_frame_slot += 1;
     }
@@ -647,55 +668,42 @@ pub fn spawn_agent(
     // worker stacks) from the dedicated agent-memory untypeds. Failure is
     // fatal to the spawn — an agent must never run on a partial heap.
     if agent_kind != AgentKind::Registry {
-        let heap_size = if agent_kind == AgentKind::Llm {
-            libveridian::types::LLM_HEAP_SIZE
-        } else {
-            libveridian::types::VISION_HEAP_SIZE
-        };
-        if !provision_zeroed_region(
+        provision_zeroed_region(
             vspace_phys,
             libveridian::types::AGENT_HEAP_BASE,
             heap_size,
             AGENT_MEM_GRANT_SLOT,
-        ) {
-            return;
-        }
-        if agent_idx == 1 {
+        )?;
+        if agent_kind == AgentKind::Llm {
             for worker in 0..libveridian::types::LLM_WORKER_COUNT as u64 {
-                if !provision_zeroed_region(
+                provision_zeroed_region(
                     vspace_phys,
                     libveridian::types::LLM_WORKER_STACK_BASE
                         + worker * libveridian::types::LLM_WORKER_STACK_STRIDE,
                     libveridian::types::LLM_WORKER_STACK_SIZE,
                     AGENT_MEM_GRANT_SLOT,
-                ) {
-                    return;
-                }
+                )?;
             }
         }
     }
 
     // Bind thread
     if tcb_create(tcb_slot, agent_idx) == u64::MAX {
-        print("[loader] failed to create TCB thread\n");
-        return;
+        return Err("failed to create TCB thread");
     }
 
     // Configure and start TCB
     if tcb_configure(tcb_slot, image.entry(), stack_top, vspace_phys, cnode_slot) == u64::MAX {
-        print("[loader] failed to configure TCB\n");
-        return;
+        return Err("failed to configure TCB");
     }
 
     if tcb_set_priority(tcb_slot, 128) == u64::MAX {
-        print("[loader] failed to set priority\n");
-        return;
+        return Err("failed to set TCB priority");
     }
 
     if tcb_start(tcb_slot) == u64::MAX {
-        print("[loader] failed to start TCB\n");
-        return;
+        return Err("failed to start TCB");
     }
 
-    print("[loader] LLM Agent spawned successfully!\n");
+    Ok(())
 }

@@ -2444,6 +2444,55 @@ fn sender_loop(endpoint_cptr: u64) -> ! {
     }
 }
 
+fn report_agent_spawn(name: &str, result: Result<(), &'static str>) -> bool {
+    print("[INIT] agent ");
+    print(name);
+    match result {
+        Ok(()) => {
+            print(" spawned\n");
+            true
+        }
+        Err(reason) => {
+            print(" skipped: ");
+            print(reason);
+            print("\n");
+            false
+        }
+    }
+}
+
+fn require_registry(registry_spawned: bool, registry_up: &mut bool) -> Result<(), &'static str> {
+    if !registry_spawned {
+        return Err("registry not spawned");
+    }
+    let mut out = RecvOutput::new();
+    match reg_lookup_call(&mut out, 1_000_000) {
+        0 | 1 => {
+            if !*registry_up {
+                print("[INIT] registry up\n");
+                *registry_up = true;
+            }
+            Ok(())
+        }
+        SYS_ERR_IPC_TIMEOUT => Err("registry lookup timed out"),
+        _ => Err("registry lookup failed"),
+    }
+}
+
+/// Storage-profile ordering (ADR-0009 §10.6): `vfs_server`'s only job is
+/// serving `vfs` over the `blk` provider's chunk stream — when the driver
+/// agent never spawned there is no provider to HELLO, so the spawn is
+/// refused at the gate instead of leaving a parked agent to burn its
+/// bounded `blk` lookup and stall. (Post-spawn registration timing stays
+/// the server's own retry loop.)
+fn require_blk_driver(blk_driver_spawned: bool) -> Result<(), &'static str> {
+    if blk_driver_spawned {
+        Ok(())
+    } else {
+        Err("virtio-blk driver not spawned")
+    }
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
     let tid = thread_id();
@@ -2521,6 +2570,17 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
 
             let archive = tar::TarArchive::new(initramfs_ptr, initramfs_size);
 
+            // ── L07 spawn gate: dependency ledger for the agents below.
+            //    Every spawn verdict is reported as
+            //    `[INIT] agent <name> spawned` / `skipped: <reason>` and
+            //    never faults init — a refused or failed spawn falls
+            //    through to the next service. `registry_up` caches the
+            //    first successful probe so dependents re-check only while
+            //    the server is unreachable.
+            let mut registry_spawned = false;
+            let mut registry_up = false;
+            let mut blk_driver_spawned = false;
+
             // 1. Spawn Registry Server (agent_idx = 0, kind = Registry)
             if let Some(registry_data) = archive.find_file("registry.elf") {
                 if registry_data.len() >= 4
@@ -2530,11 +2590,14 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                     && registry_data[3] == b'F'
                 {
                     print("[init] Found and spawning 'registry.elf' (Naming Server)...\n");
-                    crate::loader::spawn_agent(
-                        registry_data,
-                        crate::loader::AgentKind::Registry,
-                        None,
-                        0,
+                    registry_spawned = report_agent_spawn(
+                        "registry",
+                        crate::loader::spawn_agent(
+                            registry_data,
+                            crate::loader::AgentKind::Registry,
+                            None,
+                            0,
+                        ),
                     );
 
                     // ── Phase 11.4 (C1): registry reply-failure hardening ──
@@ -2625,11 +2688,16 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                     && agent_data[3] == b'F'
                 {
                     print("[init] Found and spawning 'llm_agent.elf'...\n");
-                    crate::loader::spawn_agent(
-                        agent_data,
-                        crate::loader::AgentKind::Llm,
-                        safetensors_data,
-                        1,
+                    report_agent_spawn(
+                        "llm_agent",
+                        require_registry(registry_spawned, &mut registry_up).and_then(|_| {
+                            crate::loader::spawn_agent(
+                                agent_data,
+                                crate::loader::AgentKind::Llm,
+                                safetensors_data,
+                                1,
+                            )
+                        }),
                     );
                 } else {
                     print("[init] Validation FAIL: Invalid 'llm_agent.elf'.\n");
@@ -2647,11 +2715,16 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                     && agent_data[3] == b'F'
                 {
                     print("[init] Found and spawning 'vision_agent.elf'...\n");
-                    crate::loader::spawn_agent(
-                        agent_data,
-                        crate::loader::AgentKind::Vision,
-                        None,
-                        2,
+                    report_agent_spawn(
+                        "vision_agent",
+                        require_registry(registry_spawned, &mut registry_up).and_then(|_| {
+                            crate::loader::spawn_agent(
+                                agent_data,
+                                crate::loader::AgentKind::Vision,
+                                None,
+                                2,
+                            )
+                        }),
                     );
                 } else {
                     print("[init] Validation FAIL: Invalid 'vision_agent.elf'.\n");
@@ -2673,7 +2746,11 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                     print(
                         "[init] Found and spawning 'virtio_blk_driver.elf' (ring-3 virtio-blk)...\n",
                     );
-                    crate::loader::spawn_virtio_driver(driver_data);
+                    blk_driver_spawned = report_agent_spawn(
+                        "virtio_blk_driver",
+                        require_registry(registry_spawned, &mut registry_up)
+                            .and_then(|_| crate::loader::spawn_virtio_driver(driver_data)),
+                    );
                 } else {
                     print("[init] Validation FAIL: Invalid 'virtio_blk_driver.elf'.\n");
                 }
@@ -2689,11 +2766,18 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                     && vfs_data[3] == b'F';
                 if magic_ok {
                     print("[init] Found and spawning 'vfs_server.elf' (VFS server)...\n");
-                    crate::loader::spawn_agent(
-                        vfs_data,
-                        crate::loader::AgentKind::VfsServer,
-                        None,
-                        crate::loader::VFS_SERVER_AGENT_IDX,
+                    report_agent_spawn(
+                        "vfs_server",
+                        require_registry(registry_spawned, &mut registry_up)
+                            .and_then(|_| require_blk_driver(blk_driver_spawned))
+                            .and_then(|_| {
+                                crate::loader::spawn_agent(
+                                    vfs_data,
+                                    crate::loader::AgentKind::VfsServer,
+                                    None,
+                                    crate::loader::VFS_SERVER_AGENT_IDX,
+                                )
+                            }),
                     );
                 } else {
                     print("[init] Validation FAIL: Invalid 'vfs_server.elf'.\n");
