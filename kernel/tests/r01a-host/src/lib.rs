@@ -739,6 +739,13 @@ pub mod cap {
     pub mod transfer_policy;
     #[path = "../../../../src/cap/untyped.rs"]
     pub mod untyped;
+    // Lane-12: mirror kernel cap/mod.rs — space.rs's R0.1B.3 fault-injection
+    // points call `super::ipc_test::{take, …}` under the feature; without
+    // this mount the host build E0433s on 12 sites. Pure core::sync::atomic,
+    // mounts unmodified.
+    #[cfg(feature = "r01b-runtime-ipc")]
+    #[path = "../../../../src/cap/ipc_test.rs"]
+    pub(crate) mod ipc_test;
 }
 
 #[path = "../../../src/acpi/madt.rs"]
