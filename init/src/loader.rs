@@ -600,6 +600,11 @@ pub fn spawn_agent(
     if retype_agent_image_frame(scratch_frame_slot) == u64::MAX {
         return Err("failed to allocate scratch frame");
     }
+    // Rights must spell the full CapRights mask, not all-bits: the
+    // SYS_CNODE_MINT gate rejects any value with bits outside
+    // CapRights::ALL (0x1F) fail-closed — 0xFFFF_FFFF previously relied on
+    // the kernel masking down to ALL and now fails the rights validation,
+    // skipping every agent spawn.
     if cnode_mint(
         scratch_frame_slot,
         cnode_slot,

@@ -796,7 +796,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             };
             let caller_root = match current_cspace_root() {
-                Ok(root) => root.object_ref,
+                Ok(root) => root.object_handle(),
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_FRAME_MAP: {}", err);
                     return u64::MAX;
@@ -873,7 +873,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             };
 
             let caller_root = match current_cspace_root() {
-                Ok(root) => root.object_ref,
+                Ok(root) => root.object_handle(),
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_FRAME_UNMAP: {}", err);
                     return u64::MAX;
@@ -1025,7 +1025,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             };
 
             let caller_root = match current_cspace_root() {
-                Ok(root) => root.object_ref,
+                Ok(root) => root.object_handle(),
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_FRAME_PROTECT: {}", err);
                     return u64::MAX;
@@ -1722,7 +1722,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     }
                 }
             } else {
-                match decode_vspace_root_for_caller(frame.r10, caller_root.id) {
+                match decode_vspace_root_for_caller(frame.r10, caller_root) {
                     Ok(vspace) => vspace,
                     Err(err) => {
                         crate::serial_println!("[SYSCALL] SYS_TCB_CONFIGURE: {}", err);
@@ -2527,7 +2527,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // No arguments required — creates a fresh VSpace with kernel mappings.
             // Returns: PML4 physical address (used as vspace_root in tcb_configure).
             let caller_root = match current_cspace_root() {
-                Ok(root) => root.object_ref,
+                Ok(root) => root.object_handle(),
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_VSPACE_CREATE: {}", err);
                     return u64::MAX;
@@ -2563,7 +2563,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // RDX = user vaddr to map at
             // R10 = map flags (FRAME_MAP_WRITE, FRAME_MAP_EXEC)
             let caller_root = match current_cspace_root() {
-                Ok(root) => root.object_ref,
+                Ok(root) => root.object_handle(),
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_FRAME: {}", err);
                     return u64::MAX;

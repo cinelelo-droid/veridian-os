@@ -187,7 +187,7 @@ pub fn spawn_user_process(
     // must be registered here or frame reclaim could free a page this
     // VSpace still maps.
     assert!(
-        crate::mm::vmm::register_vspace(pml4_frame, cspace_root.object_ref),
+        crate::mm::vmm::register_vspace(pml4_frame, cspace_root.object_handle()),
         "Failed to register init VSpace (CREATED_VSPACES full)"
     );
 

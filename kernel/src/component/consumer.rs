@@ -487,7 +487,7 @@ mod spawn {
         // SYS_VSPACE_CREATE), so register here or frame reclaim could
         // free a page this VSpace still maps. A full registry refuses:
         // tear the fresh CSpace and VSpace back down.
-        if !crate::mm::vmm::register_vspace(vspace, root_cap.object_ref) {
+        if !crate::mm::vmm::register_vspace(vspace, root_cap.object_handle()) {
             let _ = crate::cap::space::destroy_cspace_handle(root_cap.object_handle());
             let _ = crate::mm::vmm::destroy_vspace(vspace);
             return Err(ManifestError::InternalInvariant);

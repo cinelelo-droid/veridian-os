@@ -1,5 +1,5 @@
 use super::abi::*;
-use crate::cap::capability::{CapRights, CapType, Capability};
+use crate::cap::capability::{CapRights, CapType, Capability, ObjectHandle};
 use crate::ipc::message::MessageRegisters;
 use crate::mm::address::{PhysAddr, VirtAddr, DIRECT_MAP_OFFSET, PAGE_SIZE};
 use crate::mm::vmm::{PageFlags, PageTableManager};
@@ -196,13 +196,21 @@ pub(super) fn parse_vspace_root(raw: u64) -> Result<PhysAddr, &'static str> {
 
 /// C2-N1: returns false when the registry is full — the caller must roll
 /// the new VSpace back rather than hand out an untracked address space.
-pub(super) fn register_created_vspace(root: PhysAddr, owner_cspace_root: u64) -> bool {
+/// L13-6: `owner_cspace_root` is the generation-exact handle the
+/// VSPACE_CREATE arm resolved — a recycled root id can never inherit
+/// the record (or quota slot) of the dead instance.
+pub(super) fn register_created_vspace(
+    root: PhysAddr,
+    owner_cspace_root: ObjectHandle,
+) -> bool {
     crate::mm::vmm::register_vspace(root, owner_cspace_root)
 }
 
+/// L13-6: `caller_cspace_root` is the caller's generation-exact root —
+/// the `CREATED_VSPACES` lookup compares full `(id, generation)` pairs.
 pub(super) fn caller_can_use_vspace(
     root: PhysAddr,
-    caller_cspace_root: u64,
+    caller_cspace_root: ObjectHandle,
 ) -> Result<bool, &'static str> {
     let caller_vspace = current_vspace_root()?;
     if root == caller_vspace {
@@ -218,7 +226,7 @@ pub(super) fn caller_can_use_vspace(
 
 pub(super) fn decode_vspace_root_for_caller(
     raw: u64,
-    caller_cspace_root: u64,
+    caller_cspace_root: ObjectHandle,
 ) -> Result<PhysAddr, &'static str> {
     let root = parse_vspace_root(raw)?;
     if caller_can_use_vspace(root, caller_cspace_root)? {

@@ -35,6 +35,15 @@ powershell.exe -ExecutionPolicy Bypass -File tools/create-disk.ps1 \
     -KernelFeatures "hypervisor-linux-smoke,linux-guest-embedded-payload,linux-guest-96m,guest-control"
 ```
 
+For the lane04 deep-init payload (post-UserspaceReached sequence):
+
+```bash
+VERIDIAN_LINUX_BZIMAGE="$PWD/kernel/payloads/linux/bzImage" \
+VERIDIAN_LINUX_INITRAMFS="$PWD/kernel/payloads/linux-lane04deep/initramfs.cpio" \
+powershell.exe -ExecutionPolicy Bypass -File tools/create-disk.ps1 \
+    -KernelFeatures "hypervisor-linux-smoke,linux-guest-embedded-payload,linux-guest-96m,guest-control"
+```
+
 ## Run (git-bash, worktree root)
 
 ```bash
@@ -60,6 +69,19 @@ QEMU inside WSL: `qemu-system-x86_64 -m 256M -serial stdio -no-reboot
   the emulated UART through the VMM IOIO intercept even at CPL3), then
   `nanosleep` loop. Rebuild: `gcc -static -O2 -o init init.c` + newc-cpio
   pack of a single `init` entry mode 0100755.
+- `kernel/payloads/linux-lane04deep/` — lane04 deep-init initramfs: emits
+  the contract marker first (UserspaceReached still lands if a later step
+  wedges), then `mkdir`+`mount` procfs/sysfs/devtmpfs, reads
+  `/proc/{version,uptime,cmdline}`, `getdents64` listing of `/dev`,
+  open+write `/dev/console`, `fork`+`execve("/helper")`+`waitpid` (the
+  helper is a second static binary proving a fresh ring-3 address space
+  and exit status), the terminal marker `lane04 deep-init sequence
+  complete`, `tcdrain`+settle, then `reboot(RB_POWER_OFF)`. Rebuild:
+  `gcc -static -O2 -o init init.c; gcc -static -O2 -o helper helper.c`
+  then newc-cpio pack of `{init,helper,proc/,sys/,dev/}` (dirs as
+  mountpoints — devtmpfs needs `/dev` to exist before it can mount).
+  Every step prints via raw `write(1)` with the errno on failure, so the
+  wire shows exactly which syscalls the guest kernel services.
 
 ## Markers
 
@@ -67,22 +89,82 @@ QEMU inside WSL: `qemu-system-x86_64 -m 256M -serial stdio -no-reboot
 - `Run /init as init process` — InitReached.
 - `VeridianOS Linux guest init reached` — UserspaceReached (the contract
   marker; must come over the emulated UART).
+- `lane04 deep-init sequence complete` — payload-done marker (deep-init
+  payload only); reported as `payload_done=true` in the stopped/smoke
+  summary, stops the run after a 2048-exit drain.
 - Post-init forensics: `[SVM][LINUX] init cr3 pinned`,
   `post-init CPL3 exit`, `post-init UART in/out`,
   `stdout forensic` dump of `_IO_2_1_stdout_` + stdio buffer bytes.
 
 ## Results
 
-### Deepest milestone: `UserspaceReached` (guest /init executed + printed)
+### Deepest milestone: payload-done (deep-init `run9`) — guest ran a
+### multi-syscall init sequence, exec'd a second program, powered off
 
-Three runs on the merged tree (integration/native-alpha @ a5ab656, incl.
-lane05 guest-control channel):
+The stock `/init` does nothing past its banner: `puts(banner) x3` then
+`while(1) sleep(10)` — no service loop, no mounts, no shell, no further
+syscalls. To exercise the post-init window the lane04 deep-init payload
+walks a syscall ladder instead. `run9` reached **payload-done**: every
+step's wire line below is a distinct guest syscall the VMM/16550 model
+carried end-to-end — `mount(2)`, `getdents64`, `open`/`write` on a
+devtmpfs node, `fork`+`execve`+`waitpid` (a *second* static binary ran
+at ring 3 as pid 356 and returned its own exit status 42), and
+`reboot(RB_POWER_OFF)`, which the guest kernel serviced all the way to
+`device_shutdown` → `machine_halt` (`reboot: System halted` — this VM
+has no ACPI PM; `[PIC] mask=0xff` is the shutdown masking all IRQs).
+
+Runs on the merged tree (integration/native-alpha, incl. lane05
+guest-control channel):
 
 | run | payload | result | evidence |
 |-----|---------|--------|----------|
 | run5 | lane04diag, pre-THRI | UserspaceReached via **path C** (`ioperm`+`outb`) only | `wsl2-kvm-linux-guest-userspace-run5-diag-gcp.serial.txt` |
 | run6 | lane04diag, THRI fix | UserspaceReached via **tty write()** (paths A+B) **and** path C | `wsl2-kvm-linux-guest-userspace-run6-thri.serial.txt` |
 | run7 | **stock** payload, THRI fix | UserspaceReached via `puts()` → tty | `wsl2-kvm-linux-guest-userspace-run7-stock-thri.serial.txt` |
+| run8 | **deep-init** payload | payload sequence ran to `reboot`; post-`/dev/console` tty bytes lost at serial shutdown (xmit ring discarded before IRQ drain — faithful 16550 async-tx behaviour) | `wsl2-kvm-linux-guest-deepinit-run8.serial.txt` |
+| run9 | **deep-init** payload + `tcdrain` settle | **payload-done**: full sequence on the wire incl. `exec'd ok pid=356`, `status=42`, done marker, `reboot: System halted` | `wsl2-kvm-linux-guest-deepinit-run9.serial.txt` |
+
+run9 verbatim (deep-init `/init`, post-UserspaceReached):
+
+```
+[SVM][UART] lane04 deep-init: marker emitted, starting sequence
+[SVM][UART] lane04 deep-init: mount /proc failed errno=19 (No such device)
+[SVM][UART] lane04 deep-init: sysfs mounted
+[SVM][UART] lane04 deep-init: devtmpfs mounted
+[SVM][UART] lane04 deep-init: /proc/version failed errno=2 (No such file or directory)
+[SVM][UART] lane04 deep-init: /dev entries: mem null port zero full random urandom
+            kmsg tty console tty0 ... tty63 ptmx ttyS0 ttyS1 ttyS2 ttyS3 rtc0
+            cpu_dma_latency (87 entries)
+[SVM][UART] lane04 deep-init: /dev/console write ok
+[SVM][UART] lane04 deep-init: fork+exec /helper starting
+[SVM][UART] lane04 helper: exec'd ok argc=1 argv0=helper pid=356
+[SVM][UART] lane04 helper: stderr path ok
+[SVM][UART] lane04 deep-init: /helper exited status=42
+[SVM][UART] lane04 deep-init sequence complete
+[SVM][LINUX] payload sequence marker reached via UART
+[SVM][UART] lane04 deep-init: requesting poweroff
+[SVM][UART] [   54.439295] reboot: System halted
+[SVM][LINUX] stopped: result=UserspaceReached exits=45659 cpuid=712 io=44881 msr=44
+             npf=0 hlt=22 unknown=0 cpl3=33 payload_done=true uart_bytes=14109
+             uart_lines=216 failure=0x0 last_exit=0x78
+[HYP-LINUX] smoke complete: result=UserspaceReached ... payload_done=true ...
+```
+
+Notes on run9:
+
+- `mount /proc` fails ENODEV — this Alpine netboot kernel has no procfs
+  registered (`ENODEV` = unknown fstype); sysfs and devtmpfs mount fine,
+  and the subsequent `/proc/*` ENOENTs are consistent. Procfs coverage on
+  this bzImage is not available — the `/dev` getdents64 listing over a
+  live devtmpfs is the equivalent filesystem-depth evidence.
+- The nanosleep settle windows show the PIT IRQ0 injection path working
+  post-init: `[IRQ] inject irq=0 vector=0x30` + `[HLT] wake by timer irq`
+  pairs fire while the payload sleeps (guest `nanosleep` =
+  hlt-until-timer). 22 HLT exits total.
+- After the smoke completes, VeridianOS continues booting its own
+  userland; `KVM internal error. Suberror: 3` at the tail is the known
+  nested-virt L1 emulation limit when VeridianOS itself enters ring-3 —
+  post-milestone and unrelated to the guest run.
 
 run7 verbatim (stock `/init`, kernel tty write path):
 
@@ -121,20 +203,73 @@ The guest reached `Run /init as init process` and *executed* ring-3 code
   File: `kernel/src/arch/x86_64/svm.rs` — consts ~L196, `thri_pending`/
   `irq_pending`/`read_iir` ~L1960, `irq_asserted` latch field ~L1803,
   injector ~L3100, run-loop call ~L3128.
-- Same gap exists in the Intel-side model (`kernel/src/arch/x86_64/vmx.rs`
-  `read_iir`/`write` ~L679, `iir|NO_INTERRUPT` + no TX IRQ) — untouched
-  here (VMX path not exercised on this AMD host); flag for whoever runs
-  the VMX backend.
+- VMX parity (this lane): the Intel-side model had the identical gap —
+  `read_iir` returned `iir|NO_INTERRUPT` unconditionally and no TX IRQ
+  path existed. Fixed symmetric to SVM: `VirtualUart16550` now delegates
+  to the shared `uart16550` module (`iir_readback`, `thri_pending`,
+  `irq_pending`), carries its own `irq_asserted` latch, and
+  `maybe_inject_com1_irq_vmx()` delivers IRQ4 at every Resume boundary
+  via `VM_ENTRY_INTR_INFO` (vector = `pic1_base+4`, tracked with the
+  same ICW2-vs-OCW1 heuristic as SVM). Delivery is gated on guest
+  `RFLAGS.IF`, `GUEST_INTERRUPTIBILITY` (STI/MOV-SS shadows) and the
+  PIC1 IRQ4 mask; the field is written 0 whenever nothing is injected —
+  unlike the VMCB's EVENTINJ the VMCS field persists, so a stale valid
+  bit must never ride a later entry. A PIC1_CMD OCW2 EOI write releases
+  the latch (same as SVM). Not runtime-tested here (AMD host); the pure
+  state logic is host-test covered (`lane04_uart16550_tests`, 9 tests).
 - Cross-lane: this also unblocks lane05 — a guest-side GCP agent writes
   its HELLO answer through the same tty TX path (`write()` to `/dev/ttyS0`
   or `/dev/console`), which was silently stalled for exactly the same
   reason. With THRI+IRQ4, `VGCP…` echo traffic is visible on the wire
   (run6/run7 logs) — COM1 is now genuinely bidirectional.
 
-### Note on the `+16_000` post-init exit budget
+### Note on the post-init exit budgets
 
 Post-init exits are dominated by guest-idle traffic: PM-timer port reads
 (ACPI PM base) + HLT wakes on injected PIT IRQ0 + context-switch WRMSRs
-(FS/GS base). 16k exits ≈ a few hundred ms of guest wall time — enough
-for `/init` startup + several tty writes. The earlier `+1000` upstream
-budget was too tight to observe any of this.
+(FS/GS base). Three bounds now apply: `LINUX_POST_INIT_GRACE_EXITS`
+(16_000) after `Run /init` if UserspaceReached never lands;
+`LINUX_POST_USERSPACE_GRACE_EXITS` (40_000, was 512) after the contract
+marker so the deep-init sequence has room to run; and
+`LINUX_PAYLOAD_DRAIN_EXITS` (2_048) after the payload-done marker, which
+covers the poweroff printk + halt without riding the whole grace.
+
+## THRI / IRQ4 edge-case audit (lane04)
+
+The interrupt state is computed from register state at every access
+(level-triggered, never latched); `irq_asserted` in each backend is only
+an *injection-edge* latch. Audited cases:
+
+- **THR-empty while guest RX unread**: modelled as two independent
+  sources. `irq_pending = RDAI || THRI` stays asserted while either
+  holds; IIR reports RDAI (0x04) before THRI (0x02) so a single-source-
+  per-IIR ISR can't starve the receiver. Host tests:
+  `thr_empty_while_rx_pending_stays_asserted`, `iir_priority_rdai_before_thri`.
+- **FIFO reset during TX**: `FCR.RX_RESET` clears the GCP RX queue (SVM
+  only) and the latch is *recomputed* (`irq_asserted = irq_pending()`)
+  rather than unconditionally cleared — a still-armed THRI doesn't earn
+  a spurious second injection edge. svm.rs ~L2063.
+- **Latch deassert/reassert**: cleared when no source is pending
+  (`!irq_pending` arm) so the next pending edge re-injects; suppressed
+  while the level stays asserted (no IRQ storm); additionally released
+  on PIC1 OCW2 EOI (both backends) so a guest ISR that EOI's without
+  fully draining (partial RBR read, THRI still armed) gets re-
+  interrupted — mirrors a real level-triggered 8259A re-raising IRR once
+  the in-service bit clears.
+- **Simultaneous RX+THRI at IIR read**: priority order is encoded once
+  in `uart16550::pending_iir` — RDAI wins, THRI remains pending and is
+  reported on the next read after RX drains; no source is consumed by
+  the IIR read itself.
+- **VMX stale interrupt-info**: `VM_ENTRY_INTR_INFO` is written on every
+  Resume boundary — inject value or 0 — so a valid bit is never left
+  behind for an unrelated entry (the field persists in the VMCS, unlike
+  the per-VMRUN VMCB EVENTINJ write).
+- **Delivery gating**: SVM injects at VMRUN when guest IF set and PIC1
+  IRQ4 unmasked; VMX additionally checks `GUEST_INTERRUPTIBILITY`
+  bits[1:0] (STI/MOV-SS blocking) since a VM-entry injection while
+  blocked can fail the entry.
+- **run8** demonstrated a *faithful* loss case rather than a model bug:
+  tty `write()` is async (xmit ring drained by IRQ4); bytes queued after
+  the last THRI drain were discarded when `device_shutdown` masked the
+  PIC and tore down the port (`[PIC] mask=0xff` → `reboot: System
+  halted`). Payload-side fix: `tcdrain`+settle before `reboot()` (run9).
