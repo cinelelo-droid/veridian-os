@@ -5,8 +5,13 @@
 # and it rejects a silent TCG fallback because TCG cannot provide a safe
 # nRIP advance). WSL2 on Windows 11 with AMD nested virtualization exposes
 # /dev/kvm inside the distro, so QEMU can run there with
-#   -accel kvm -cpu host,+nx,+xsave,+svm,+npt,+nrip-save
+#   -accel kvm -cpu host,migratable=off,+nx,+xsave,+svm,+npt,+nrip-save
 # and VeridianOS boots as an L2 guest able to VMRUN its own L3 guest.
+# migratable=off is required: with the default migratable=on QEMU filters
+# the invariant-TSC CPUID bit (0x8000_0007:EDX[8]) out of -cpu host, and the
+# R0.2B-I.3A bootstrap-deadline clock selection then fails closed with
+# MissingInvariantTsc -> BSP-only before INIT (APs never receive INIT-SIPI).
+# This restores the WS4-CANON-1 canonical env (cpu=host,migratable=off).
 #
 # This script runs from Git Bash on the Windows host. It expects the ESP to
 # be staged already (tools/create-disk.ps1 with the right -KernelFeatures and
@@ -89,7 +94,7 @@ if [[ -z "$log_path" ]]; then
 fi
 mkdir -p "$(dirname "$log_path")"
 
-echo "[QEMU-WSL2] accel=kvm cpu=host,+nx,+xsave,+svm,+npt,+nrip-save mem=${memory_mib}M smp=4 timeout=${timeout_s}s"
+echo "[QEMU-WSL2] accel=kvm cpu=host,migratable=off,+nx,+xsave,+svm,+npt,+nrip-save mem=${memory_mib}M smp=4 timeout=${timeout_s}s"
 echo "[QEMU-WSL2] serial -> $log_path"
 
 set +e
@@ -103,7 +108,7 @@ wsl -d "$distro" -- bash -c "
         -drive format=raw,file=fat:rw:/tmp/veridian-wsl-run/esp \
         -display none \
         -accel kvm \
-        -cpu host,+nx,+xsave,+svm,+npt,+nrip-save \
+        -cpu host,migratable=off,+nx,+xsave,+svm,+npt,+nrip-save \
         -smp 4 \
         -D /tmp/veridian-wsl-run/qemu-debug.log \
         -d int,cpu_reset

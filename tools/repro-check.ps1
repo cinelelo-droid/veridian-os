@@ -21,18 +21,44 @@
 #   target\esp\EFI\veridian\initramfs.tar                    (ESP tree copy)
 #   disk.img                                               (64 MiB placeholder)
 #
-# Exit codes: 0 = all artifacts REPRODUCIBLE
-#             1 = at least one artifact NONDETERMINISTIC (or missing in one run)
-#             2 = pipeline/tool failure (no verdict produced)
+# Exit codes: 0 = verdict REPRODUCIBLE, or advisory run completed (no -FailOnDiff)
+#             1 = verdict NONDETERMINISTIC under -FailOnDiff (release-gate mode)
+#             2 = pipeline/tool failure (verdict ERROR; no artifact comparison)
+#
+# Modes:
+#   default       advisory/report mode - runs both builds, prints + persists the
+#                 report and the machine verdict line, always exits 0 unless the
+#                 pipeline itself fails (exit 2). Use for diagnosis.
+#   -FailOnDiff   release-gate mode - same work, but a NONDETERMINISTIC verdict
+#                 exits 1 so a CI/release pipeline can hard-gate on the result.
+#
+# Machine-readable verdict: exactly one line of the form
+#   REPRO-VERDICT status=<REPRODUCIBLE|NONDETERMINISTIC|ERROR> artifacts=<n> diffs=<n> missing=<n> fail_on_diff=<0|1>
+# is printed on stdout for every invocation outcome and is appended to the
+# report file on completed comparisons. CI parses that line; the human report
+# remains free-form.
+#
+# Gate usage (release pipeline):
+#   powershell -NoProfile -ExecutionPolicy Bypass -File tools\repro-check.ps1 -FailOnDiff
 #
 # Lane usage (shared machine): pass -BuildMutexDir pointing at the shared
 # lock directory, e.g. -BuildMutexDir C:\Users\leo1l\Haze\repos\veridian-wt\.lck-build
-
+#
+# Cross-path reproducibility: without -RemapPathPrefix the verified guarantee
+# is same-path (two builds in the SAME checkout). Pass e.g. -RemapPathPrefix
+# veridian to forward --remap-path-prefix=<checkout>=veridian through
+# create-disk.ps1 so ELF artifacts are also bit-identical across different
+# checkout paths (verified lane18, 2026-10-15, post-apex merge 400c42a:
+# 8/8 artifacts identical between lane18 and l18x-repro checkouts; the .efi
+# and flat kernel.bin are normalized so they are path-independent either way).
+#
 param(
     [string]$BuildMode = "debug",
     [string]$KernelFeatures = "",
     [switch]$EnableMultiProcess,
     [switch]$DisableMultiProcess,
+    [switch]$FailOnDiff,                  # release-gate mode: exit 1 on NONDETERMINISTIC
+    [string]$RemapPathPrefix = "",        # e.g. "veridian" -> cross-path-identical ELFs
     [string]$BuildMutexDir = "",          # default: repo-local target\.lck-build
     [switch]$NoClean,                     # keep cargo caches between runs (pack-stage check only)
     [switch]$KeepSnapshots,               # keep target\repro\run1|run2 artifact copies
@@ -57,10 +83,23 @@ Write-Host "=      VeridianOS Build Reproducibility Check     =" -ForegroundColo
 Write-Host "==================================================" -ForegroundColor Cyan
 Write-Host ""
 
+# -- Machine-readable verdict line -------------------------------------------
+# Single stable-format line, exactly one per invocation outcome:
+#   REPRO-VERDICT status=REPRODUCIBLE|NONDETERMINISTIC|ERROR artifacts=<n> diffs=<n> missing=<n> fail_on_diff=<0|1>
+# status=ERROR means the pipeline/tooling failed before a comparison verdict
+# existed (exit 2). CI/release pipelines match on "^REPRO-VERDICT ".
+# Defined before preflight so every exit path can emit it.
+function Format-VerdictLine {
+    param([string]$Status, [int]$Total = 0, [int]$Diffs = 0, [int]$Missing = 0)
+    return ("REPRO-VERDICT status={0} artifacts={1} diffs={2} missing={3} fail_on_diff={4}" -f `
+        $Status, $Total, $Diffs, $Missing, ([int][bool]$FailOnDiff))
+}
+
 # -- Preflight ------------------------------------------------------------
 foreach ($tool in @("cargo", "tar", "python")) {
     if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) {
         Write-Host "[ERROR] Required tool not on PATH: $tool" -ForegroundColor Red
+        Write-Host (Format-VerdictLine -Status "ERROR") -ForegroundColor Red
         exit 2
     }
 }
@@ -68,7 +107,7 @@ $rustcVer = (& rustc --version 2>$null)
 $tarVer = (& tar --version 2>$null | Select-Object -First 1)
 Write-Host "[ENV] rustc: $rustcVer" -ForegroundColor Cyan
 Write-Host "[ENV] tar:   $tarVer" -ForegroundColor Cyan
-Write-Host "[ENV] build mode: $BuildMode | mutex: $BuildMutexDir | clean: $(-not $NoClean)" -ForegroundColor Cyan
+Write-Host "[ENV] build mode: $BuildMode | mutex: $BuildMutexDir | clean: $(-not $NoClean) | gate: $(if ($FailOnDiff) { 'FailOnDiff' } else { 'advisory' })" -ForegroundColor Cyan
 Write-Host ""
 
 # -- Build mutex (same mkdir pattern as LANES.md .lck-build) ----------------
@@ -238,6 +277,19 @@ function Write-Report {
     $script:reportLines.Add($Line)
 }
 
+# -- Safety net --------------------------------------------------------------
+# Any terminating error after this point (clean failure, hashing failure,
+# report-write failure, ...) still emits exactly one machine verdict line and
+# exits 2 so CI distinguishes infra failure (2) from a real diff (1) and never
+# sees a silent exit-1. $ErrorActionPreference=Stop routes cmdlet errors here;
+# explicit `exit` statements above/below do not trigger the trap.
+trap {
+    Write-Host "[ERROR] Unhandled failure: $_" -ForegroundColor Red
+    Write-Host (Format-VerdictLine -Status "ERROR") -ForegroundColor Red
+    Release-BuildMutex
+    exit 2
+}
+
 # == Main ===================================================================
 New-Item -ItemType Directory -Path $reproDir -Force | Out-Null
 $createDisk = Join-Path $ProjectRoot "tools\create-disk.ps1"
@@ -265,6 +317,7 @@ for ($run = 1; $run -le 2; $run++) {
             if ($KernelFeatures -ne "") { $cdArgs += @("-KernelFeatures", $KernelFeatures) }
             if ($EnableMultiProcess) { $cdArgs += "-EnableMultiProcess" }
             if ($DisableMultiProcess) { $cdArgs += "-DisableMultiProcess" }
+            if ($RemapPathPrefix -ne "") { $cdArgs += @("-RemapPathPrefix", $RemapPathPrefix) }
             $sw = [System.Diagnostics.Stopwatch]::StartNew()
             & powershell $cdArgs
             $sw.Stop()
@@ -279,6 +332,7 @@ for ($run = 1; $run -le 2; $run++) {
 
     if (-not $runOk[$run]) {
         Write-Host "[ERROR] Pipeline run $run failed (exit $LASTEXITCODE)" -ForegroundColor Red
+        Write-Host (Format-VerdictLine -Status "ERROR") -ForegroundColor Red
         exit 2
     }
     $runHashes[$run] = Save-RunArtifacts -Run $run
@@ -293,8 +347,8 @@ Write-Report "==================================================" "Cyan"
 Write-Report ""
 Write-Report ("Environment: {0} | {1} | PowerShell {2}" -f $rustcVer, $tarVer, $PSVersionTable.PSVersion)
 Write-Report ("ProjectRoot: {0}" -f $ProjectRoot)
-Write-Report ("BuildMode={0} KernelFeatures='{1}' CleanBetweenRuns={2} Mutex={3}" -f `
-    $BuildMode, $KernelFeatures, (-not $NoClean), $BuildMutexDir)
+Write-Report ("BuildMode={0} KernelFeatures='{1}' CleanBetweenRuns={2} Mutex={3} RemapPathPrefix='{4}'" -f `
+    $BuildMode, $KernelFeatures, (-not $NoClean), $BuildMutexDir, $RemapPathPrefix)
 Write-Report ("Run1: {0}s | Run2: {1}s" -f [int]$runSeconds[1].TotalSeconds, [int]$runSeconds[2].TotalSeconds)
 Write-Report ""
 
@@ -348,10 +402,17 @@ Write-Report ""
 
 if ($diffCount -eq 0 -and $missingCount -eq 0) {
     Write-Report "VERDICT: REPRODUCIBLE - all $($all.Count) artifacts bit-identical across two clean builds" "Green"
+    Write-Report (Format-VerdictLine -Status "REPRODUCIBLE" -Total $all.Count) "Cyan"
     $exitCode = 0
 } else {
     Write-Report "VERDICT: NONDETERMINISTIC - $diffCount artifact(s) differ, $missingCount missing in one run" "Red"
-    $exitCode = 1
+    Write-Report (Format-VerdictLine -Status "NONDETERMINISTIC" -Total $all.Count -Diffs $diffCount -Missing $missingCount) "Cyan"
+    if ($FailOnDiff) {
+        $exitCode = 1
+    } else {
+        Write-Report "ADVISORY: -FailOnDiff not set - verdict is report-only, exit code stays 0 (rerun with -FailOnDiff to hard-gate)" "Yellow"
+        $exitCode = 0
+    }
 }
 Write-Report ""
 

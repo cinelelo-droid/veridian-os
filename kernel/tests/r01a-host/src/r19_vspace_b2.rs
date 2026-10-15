@@ -419,17 +419,25 @@ mod tests {
             .find("fn unmap_frame_translations")
             .expect("unmap_frame_translations");
         let window = &space_src[uft..(uft + 4000).min(space_src.len())];
+        // L13-2: the live-record check is now a held walk pin — a refused
+        // pin covers unregistered (unprovable), mid-teardown AND
+        // saturated records, and closes the check-then-walk TOCTOU the
+        // bare `vspace_live` read left open. The retain verdict is
+        // unchanged: refuse → return false before any record drop.
         let gate = window
-            .find("if !vspace_live {")
-            .expect("unregistered-owner gate");
+            .find("if !crate::mm::vmm::pin_vspace_walk(m.vspace_root) {")
+            .expect("unregistered/tearing-down owner gate (walk pin)");
         let arm = &window[gate..];
         let retain = arm
             .find("return false")
-            .expect("unregistered owner retains the frame");
+            .expect("refused pin retains the frame");
+        let unpin = arm
+            .find("unpin_vspace_walk")
+            .expect("the walk releases its pin");
         let drop = arm.find("remove_mapping_exact");
         assert!(
-            retain < 1200 && drop.map_or(true, |d| d > retain),
-            "the !vspace_live arm must RETAIN before any record drop"
+            retain < unpin && drop.map_or(true, |d| d > unpin),
+            "the refused-pin arm must RETAIN before any record drop, and              the pin must release before the drop runs"
         );
     }
 
@@ -469,16 +477,20 @@ mod tests {
         ))
         .expect("read sched/scheduler.rs");
         let dt = sched_src.find("pub fn delete_thread").expect("delete_thread");
-        let window = &sched_src[dt..(dt + 9000).min(sched_src.len())];
+        // L13-2 widened the window: the walk-pin version of the guard adds
+        // pin/unpin pairs ahead of the free site.
+        let window = &sched_src[dt..(dt + 12000).min(sched_src.len())];
+        // L13-2: the dead-VSpace check is now a held walk pin — it subsumes
+        // the liveness read AND keeps the tables live across the unmap.
         let dead_check = window
-            .find("vspace_is_registered")
-            .expect("dead-vspace check");
+            .find("pin_vspace_walk")
+            .expect("dead-vspace check (walk pin)");
         let stack_free = window
             .find("PMM.lock().free(stack_phys")
             .expect("stack free");
         assert!(
             dead_check < stack_free,
-            "delete_thread checks vspace liveness before freeing the stack"
+            "delete_thread pins the vspace before freeing the stack"
         );
     }
 }

@@ -53,3 +53,6 @@ kernel/tests/phase4-fuzz/fuzz/corpus/
 # Apex e2e evidence logs are tracked (boot/test classification evidence).
 !kernel/logs/apex/**
 !kernel/logs/apex/**/*.log
+
+# Lane 12 syscall-e2e evidence serial logs are tracked (BOOTED rung proof).
+!kernel/logs/lane12/**/*.log
