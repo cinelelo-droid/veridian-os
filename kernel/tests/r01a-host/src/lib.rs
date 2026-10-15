@@ -6919,6 +6919,14 @@ pub mod sec13_vspace_hygiene;
 #[cfg(test)]
 pub mod sec13_virtio_owner;
 
+// Lane 13 (sec-remediation) r5 -- L13-8: consume-side publication order
+// for resume frames. execute_switch must snapshot the incoming
+// SwitchContext under the THREADS slot lock so the L13-7 validator and
+// switch_to consume the same frozen value; plus the retained b15b61f
+// writer-side frame-before-pointer ordering on the fastpath.
+#[cfg(test)]
+pub mod lane13_resume_frame_atomicity;
+
 // Lane-11 (exec-loader): unified canonical user-half bound — kernel
 // load_elf shares USER_CANONICAL_TOP + 1 with the syscall layer and
 // init's elfplan, validates all PT_LOADs before mapping, and honors the

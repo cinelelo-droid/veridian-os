@@ -3806,10 +3806,26 @@ fn execute_switch(pending: PendingSwitch) {
         &mut lock.as_mut().unwrap().switch_ctx as *mut crate::arch::Context as usize
     } as *mut crate::arch::Context;
 
-    let new_ctx = {
+    // L13-8 (publication order, consume side): the resume frame used to
+    // be read twice through a raw pointer into THREADS[new_idx] captured
+    // before the slot lock was released -- once by the L13-7 validator
+    // and once by switch_to's `mov rsp, [rsi+48]`. Between the two reads
+    // no guard was held, so any writer that can still reach the slot's
+    // switch_ctx (a remote fault_reply/configure on SMP, or a future
+    // publication site) could move the frame under the validator and
+    // hand switch_to an rsp that was never checked -- the torn consume
+    // behind the storage-profile kernel #PF at RIP=0 landing on a stack
+    // window that had never carried a frame. Snapshot the SwitchContext
+    // while the lock is still held: validator and switch_to now consume
+    // the same frozen value, so the checked frame is by construction the
+    // frame that is used. switch_to only *reads* `new` (the rsp word at
+    // +48); a stack-local copy is a complete stand-in. The deferred
+    // callee-saved register save still targets the real `old` entry.
+    let new_ctx_snapshot = {
         let lock = THREADS[new_idx].lock();
-        &lock.as_ref().unwrap().switch_ctx as *const crate::arch::Context as usize
-    } as *const crate::arch::Context;
+        lock.as_ref().unwrap().switch_ctx
+    };
+    let new_ctx = &new_ctx_snapshot as *const crate::arch::Context;
 
     if cfg!(debug_assertions) {
         //crate::serial_println!(
