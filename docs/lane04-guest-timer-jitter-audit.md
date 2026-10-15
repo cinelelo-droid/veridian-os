@@ -30,7 +30,12 @@ The *only* place IRQ0 is ever injected is the HLT-exit handler
   `timer_wake_pending`, and the Resume-boundary injector offers IRQ0
   as the lowest-priority `VM_ENTRY_INTR_INFO` candidate — losing to
   any UART injection that lands at the same entry, exactly as SVM's
-  next-boundary UART write overwrites the hlt EVENTINJ.
+  next-boundary UART write overwrites the hlt EVENTINJ. One VMX-only
+  edge: an entry interruptibility shadow (`STI; HLT` — blocking-by-STI
+  survives to the `hlt` exit) makes the candidate undeliverable that
+  boundary and it is consumed, so the tick is *lost* — the guest still
+  resumes correctly, it just ages one tick slower. Rare; both losses
+  fold into the same "jiffies under-run" divergence rather than a hang.
 
 So the guest's tick advances **once per guest `hlt` with a wake
 source**, not per wall-clock time:
