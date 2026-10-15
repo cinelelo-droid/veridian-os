@@ -854,6 +854,8 @@ mod tests {
             tail.contains("FRAME_UNTYPED_ORDER"),
             "image-pool untypeds must use the 4 MiB buddy-safe order"
         );
+    }
+
     // ── Lane-07 QEMU finding: spawn-path mint rights must be in-mask ─────
     //
     // Serial evidence (target/ci/lane07-default): SYS_CNODE_MINT rejected
