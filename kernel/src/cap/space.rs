@@ -1362,7 +1362,7 @@ impl CapabilitySpace {
             Capability::for_object(CapType::Untyped, CapRights::ALL, frame_ut_handle);
         self.insert_cap_slot(root_cnode_id, ROOT_FRAME_UNTYPED_SLOT, frame_ut_cap)?;
 
-        // ADR-0005 memory-grant pool: five buddy-safe 4 MiB untypeds the
+        // ADR-0005 memory-grant pool: six buddy-safe 4 MiB untypeds the
         // loader uses to pre-provision child heaps and worker stacks, so
         // children never need the uncapped anon-mapping concession.
         for &slot in veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS.iter() {

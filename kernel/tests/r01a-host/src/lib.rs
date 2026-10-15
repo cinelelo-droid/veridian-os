@@ -9,6 +9,15 @@ extern crate self as veridian_shared;
 #[path = "../../../../shared/src/g3_contract.rs"]
 pub mod g3_contract;
 
+#[path = "../../../../shared/src/d3_contract.rs"]
+pub mod d3_contract;
+
+#[path = "../../../../vfs_server/src/chunk_receiver.rs"]
+mod vfs_chunk_receiver;
+
+#[path = "../../../src/ipc/reply_wait.rs"]
+mod ipc_reply_wait;
+
 // The real slot-layout contract (F1, PLAN-PHASE8 8.5): cap/space.rs is
 // included by path below and references veridian_shared::slot_layout.
 #[path = "../../../../shared/src/slot_layout.rs"]
@@ -18,7 +27,7 @@ pub mod slot_layout;
 /// sources. Source of truth is shared/src/syscall_abi.rs — keep in sync
 /// (the host crate aliases itself as `veridian_shared`).
 pub mod syscall_abi {
-    pub const AGENT_MEM_UNTYPED_SLOTS: [u64; 5] = [24, 25, 26, 27, 28];
+    pub const AGENT_MEM_UNTYPED_SLOTS: [u64; 6] = [24, 25, 26, 27, 28, 32];
     // LANE-09: loader-image untyped pool (shared/src/syscall_abi.rs).
     pub const AGENT_IMAGE_UNTYPED_SLOTS: [u64; 2] = [29, 31];
 
@@ -6641,6 +6650,9 @@ pub mod r19_rights_a1;
 
 #[cfg(test)]
 mod apex_ipc_lifetime;
+
+#[path = "../../../../init/src/spawn_report.rs"]
+mod init_spawn_report;
 
 // Phase 19.8 / R-19-3: shared reclaim pass, revoke trigger, orphan sweep.
 pub mod r19_reclaim_a1;

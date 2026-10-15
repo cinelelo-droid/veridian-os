@@ -15,6 +15,12 @@ pub(crate) const USER_SPACE_LIMIT: u64 = 0x0000_8000_0000_0000;
 /// each child frame before it is mapped into the child's VSpace.
 const SCRATCH_VADDR: u64 = 0x7000_0000_0000;
 
+/// ELF, scratch and stack pages use the dedicated frame untyped. Keep the
+/// bootstrap untyped available for CNodes, TCBs and the grant tanks.
+fn retype_loader_frame(dest_cptr: u64) -> u64 {
+    retype_frame_4k_from_into(CPTR_FRAME_UNTYPED, dest_cptr)
+}
+
 /// Map every validated `PT_LOAD` segment of `image` into `vspace_phys`,
 /// staging bytes through the scratch window. `frame_slot` is the running
 /// root-CNode frame-cursor; it is advanced once per mapped page.

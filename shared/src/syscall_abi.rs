@@ -494,7 +494,12 @@ pub struct PolicyRules {
 /// and worker stacks, so children never need the uncapped anon-mapping
 /// concession. Children get mapped memory, not caps — they cannot unmap,
 /// share, or grow the grant.
-pub const AGENT_MEM_UNTYPED_SLOTS: [u64; 5] = [24, 25, 26, 27, 28];
+/// Six blocks (24 MiB) cover the LLM, vision and VFS heaps (20 MiB),
+/// plus the LLM worker stacks, while keeping each allocation buddy-safe.
+/// The sixth block lives on root slot 32 — 29/31 are the loader-image
+/// pool and 30 is the policy object (apex reserved 29 on its branch;
+/// renumbered here to avoid the collision).
+pub const AGENT_MEM_UNTYPED_SLOTS: [u64; 6] = [24, 25, 26, 27, 28, 32];
 
 /// ADR-0005 loader-image ABI: dedicated SystemManager untypeds (one 4 MiB
 /// buddy-safe block each) from which the loader carves agent ELF `PT_LOAD`

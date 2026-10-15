@@ -3641,8 +3641,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 // client is still waiting for this server; `generation` is
                 // captured now and re-checked before the frame is touched.
                 let (tx_migrating, tx_gen, tx_ok) = match scheduler::with_tcb_mut(tx_idx, |tcb| {
-                    if tcb.state == ThreadState::BlockedOnReceive
-                        && tcb.reply_thread == Some(server_idx)
+                    if crate::ipc::reply_wait::belongs_to(tcb.state, tcb.reply_thread, server_idx)
                     {
                         Some((tcb.is_migrating, tcb.generation))
                     } else {
@@ -3926,14 +3925,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                         tcb.reply_thread = Some(next_idx)
                                     });
                                     scheduler::with_tcb_mut(next_idx, |tcb| {
-                                        tcb.state = ThreadState::BlockedOnReceive
+                                        crate::ipc::reply_wait::begin(
+                                            &mut tcb.state, &mut tcb.reply_thread, server_idx,
+                                        );
                                     });
                                     // C2-D3 (feature `pi-inheritance`): the
                                     // chained client now reply-waits on the
-                                    // server — publish the donation. (Note:
-                                    // this arm predates the 10.1 caller-side
-                                    // pairing; the donation edge is recorded
-                                    // explicitly and does not depend on it.)
+                                    // server — publish the donation after
+                                    // pairing the caller's reply authority.
                                     #[cfg(feature = "pi-inheritance")]
                                     scheduler::pi_note_reply_wait(next_idx, server_idx);
                                 } else {
