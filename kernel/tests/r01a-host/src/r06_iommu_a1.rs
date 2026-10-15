@@ -116,7 +116,7 @@ mod tests {
         assert_eq!(syscall::SYS_DMA_ATTACH_DEVICE, 64);
         assert_eq!(syscall::SYS_DMA_DETACH_DEVICE, 65);
         assert_eq!(syscall::SYS_DMA_DOMAIN_GETFAULT, 66);
-        assert_eq!(syscall::SYS_DMA_RESERVED_67, 67);
+        assert_eq!(syscall::SYS_DMA_DOMAIN_BIND_NOTIFICATION, 67);
         assert_eq!(syscall::SYS_DMA_RESERVED_68, 68);
         assert_eq!(syscall::SYS_DMA_RESERVED_69, 69);
 

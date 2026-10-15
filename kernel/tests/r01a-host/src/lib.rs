@@ -201,6 +201,28 @@ pub mod arch {
                 f()
             }
         }
+
+        /// L13-2 mirror of `arch/x86_64/ioapic.rs`: production
+        /// `syscall::abi::{unbind_irq_if_dead, sweep_dead_irq_bindings}`
+        /// (mounted verbatim) mask a dead binding's redirection line
+        /// before the table slot clears. The model logs masked lines so
+        /// tests assert the mask-before-drop ordering — an abandoned
+        /// unmasked line would storm doomed revalidations.
+        pub mod ioapic {
+            use crate::Mutex;
+
+            /// Lines masked this session, in call order.
+            pub static MASKED_LINES: Mutex<Vec<u8>> = Mutex::new(Vec::new());
+
+            pub fn mask(irq: u8) {
+                MASKED_LINES.lock().push(irq);
+            }
+
+            /// Test reset: clear the masked-line log.
+            pub fn reset_masked_lines() {
+                MASKED_LINES.lock().clear();
+            }
+        }
     }
 }
 
@@ -333,6 +355,10 @@ pub mod mm {
             pub owner_cspace_root: u64,
             pub affinity: crate::mm::tlb::CpuMask,
             pub destroying: bool,
+            /// L13-2 mirror of the production live-table observer pin:
+            /// `claim_destroy` refuses while non-zero (see kernel
+            /// `vmm.rs::VSpaceRecord::walk_pins`).
+            pub walk_pins: u8,
         }
 
         /// VSpace liveness registry — a record means the page tables are
@@ -384,6 +410,41 @@ pub mod mm {
                 .any(|entry| entry.root == root)
         }
 
+        /// L13-2 mirror of production `MAX_VSPACE_WALK_PINS`: saturation
+        /// fails closed — a refused pin is treated like an unprovable-dead
+        /// VSpace (retain, never touch the tables).
+        pub const MAX_VSPACE_WALK_PINS: u8 = 16;
+
+        /// L13-2 mirror of production `vmm::pin_vspace_walk`: check +
+        /// claim under ONE CREATED_VSPACES hold so a destroyer cannot
+        /// free the PML4 frames between liveness proof and the walk.
+        /// True only for a live, unclaimed, unsaturated record.
+        pub fn pin_vspace_walk(root: PhysAddr) -> bool {
+            let mut registry = CREATED_VSPACES.lock();
+            for entry in registry.iter_mut().flatten() {
+                if entry.root == root {
+                    if entry.destroying || entry.walk_pins == MAX_VSPACE_WALK_PINS {
+                        return false;
+                    }
+                    entry.walk_pins += 1;
+                    return true;
+                }
+            }
+            false
+        }
+
+        /// L13-2 mirror of production `vmm::unpin_vspace_walk` — no-op
+        /// on a missing record (destroy could not have run while the
+        /// pin was held, so missing means double-unpin / stale root).
+        pub fn unpin_vspace_walk(root: PhysAddr) {
+            let mut registry = CREATED_VSPACES.lock();
+            for entry in registry.iter_mut().flatten() {
+                if entry.root == root {
+                    entry.walk_pins = entry.walk_pins.saturating_sub(1);
+                }
+            }
+        }
+
         /// NEW-2 mirror of the production `destroy_vspace` leaf rule:
         /// every present leaf naming this root is either cap-owned —
         /// `cap_owns_phys`, skipped so the cap owner manages the page —
@@ -418,6 +479,13 @@ pub mod mm {
                         }
                     }
                     if entry.destroying {
+                        return false;
+                    }
+                    // L13-2 mirror of the production observer-pin gate:
+                    // a live-table walker holds the page tables — the
+                    // reclaim walk would free them mid-read. Refuse,
+                    // never wait; every destroy entry retries.
+                    if entry.walk_pins != 0 {
                         return false;
                     }
                     entry.destroying = true;
@@ -524,6 +592,7 @@ pub mod mm {
                         owner_cspace_root,
                         affinity: crate::mm::tlb::CpuMask::new(0),
                         destroying: false,
+                        walk_pins: 0,
                     });
                     return true;
                 }
@@ -739,6 +808,13 @@ pub mod cap {
     pub mod transfer_policy;
     #[path = "../../../../src/cap/untyped.rs"]
     pub mod untyped;
+    // Lane-12: mirror kernel cap/mod.rs — space.rs's R0.1B.3 fault-injection
+    // points call `super::ipc_test::{take, …}` under the feature; without
+    // this mount the host build E0433s on 12 sites. Pure core::sync::atomic,
+    // mounts unmodified.
+    #[cfg(feature = "r01b-runtime-ipc")]
+    #[path = "../../../../src/cap/ipc_test.rs"]
+    pub(crate) mod ipc_test;
 }
 
 #[path = "../../../src/acpi/madt.rs"]
@@ -6585,3 +6661,6 @@ pub mod gcp_exec;
 pub mod gcp_exec_tests;
 
 
+// Lane 09 (memory-mm): MAP_ANON flag-namespace parity + agent-memory
+// grant-tank ceiling audit gates.
+pub mod mm_agent_mem_ceiling;
