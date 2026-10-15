@@ -278,6 +278,17 @@ pub(crate) struct TcbObject {
     _size_bits: u8,
     priority: u8,
     bound_thread_idx: Option<usize>,
+    /// L13-5: generation stamp of the bound scheduler thread, sampled from
+    /// `Tcb::generation` at bind time. The bare `bound_thread_idx` alone is
+    /// a stale-alias hazard: a `THREADS` slot is recycled on death, so a
+    /// TCB object held in a surviving (sibling) CSpace could otherwise keep
+    /// naming whatever thread next occupies the slot. Resolution is
+    /// generation-exact — the same REV-06 discipline the IPC wait queues
+    /// already apply to `(idx, generation)` peers. Generation 0 is the
+    /// never-bound/absent sentinel: production threads get a monotonic
+    /// generation ≥ 1 (`Tcb::new`), so a binding stamped while the slot is
+    /// empty can never alias a real thread.
+    bound_thread_gen: u64,
 }
 
 impl TcbObject {
@@ -293,12 +304,44 @@ impl TcbObject {
         self.bound_thread_idx
     }
 
+    /// L13-5: the stamped `(idx, generation)` identity of the bound thread.
+    pub(crate) fn bound_thread(&self) -> Option<(usize, u64)> {
+        self.bound_thread_idx
+            .map(|idx| (idx, self.bound_thread_gen))
+    }
+
+    /// Bind to the thread currently occupying `idx`, stamping its
+    /// scheduler generation. Lock order: callers hold CAP_SPACE (the
+    /// TCB object lives in the registry) and this call takes THREADS —
+    /// CAP_SPACE → THREADS is the lawful direction.
     pub(crate) fn bind_thread(&mut self, idx: usize) {
         self.bound_thread_idx = Some(idx);
+        self.bound_thread_gen =
+            crate::sched::scheduler::with_tcb_mut(idx, |tcb| tcb.generation).unwrap_or(0);
     }
 
     pub(crate) fn unbind_thread(&mut self) {
         self.bound_thread_idx = None;
+        self.bound_thread_gen = 0;
+    }
+
+    /// L13-5: live-binding probe. Returns the bound index only while the
+    /// stamped `(idx, generation)` still names the resident thread; a
+    /// stale binding (target died, slot recycled) is lazily cleared —
+    /// tombstoning it — and `None` is returned, which makes the TCB
+    /// object re-bindable without REVOKE (re-issue policy: a dead
+    /// binding imposes no steal, matching the never-driven VirtIO
+    /// re-issue rule).
+    pub(crate) fn bound_thread_live_idx(&mut self) -> Option<usize> {
+        let (idx, bound_gen) = self.bound_thread()?;
+        let live = crate::sched::scheduler::with_tcb_mut(idx, |tcb| tcb.generation == bound_gen)
+            .unwrap_or(false);
+        if live {
+            Some(idx)
+        } else {
+            self.unbind_thread();
+            None
+        }
     }
 }
 
@@ -1554,6 +1597,7 @@ impl CapabilitySpace {
                     _size_bits: object_size_bits,
                     priority: 128,
                     bound_thread_idx: None,
+                    bound_thread_gen: 0,
                 })?;
                 self.tcbs[(handle.id - 1) as usize].parent = parent_ref;
                 Capability::for_object(CapType::Tcb, created_rights, handle)
@@ -4326,10 +4370,15 @@ impl CapabilitySpace {
             if let Some(cap) = root_cnode.get(slot_idx) {
                 if cap.cap_type == CapType::Tcb && cap.has_right(CapRights::WRITE) {
                     if let Some(tcb_obj) = self.tcb(cap.object_ref) {
-                        if let Some(thread_idx) = tcb_obj.bound_thread_idx() {
+                        if let Some((thread_idx, bound_gen)) = tcb_obj.bound_thread() {
+                            // L13-5: generation-exact — a binding whose
+                            // thread died (and whose slot may have been
+                            // recycled) must not confer authority over
+                            // the recycled occupant's VSpace.
                             let has_matching_vspace =
                                 crate::sched::scheduler::with_tcb_mut(thread_idx, |tcb| {
-                                    tcb.vspace_root == target_vspace
+                                    tcb.generation == bound_gen
+                                        && tcb.vspace_root == target_vspace
                                 })
                                 .unwrap_or(false);
                             if has_matching_vspace {
