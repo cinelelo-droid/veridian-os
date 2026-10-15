@@ -6239,6 +6239,38 @@ pub mod iommu_bounds;
 #[path = "../../../src/iommu/amd_encoding.rs"]
 pub mod amd_encoding;
 
+/// Lane-16 host facade for `crate::iommu`: only the typed surface the
+/// mounted `virtio/handoff.rs` references under `iommu-program`
+/// (`DmaDomainId`, `revoke_domain_mappings`). The kernel's
+/// `iommu/mod.rs` (IommuManager + MMIO register paths) is not
+/// host-reachable; the stub mirrors the fail-closed arm — a domain the
+/// harness never programmed resolves no mappings
+/// (`Err(DomainNotFound)`), the same arm `revoke_domain_mappings`
+/// takes for a snapshot-empty domain. Unreachable at runtime here:
+/// `VirtioDeviceEntry.iommu_domain` defaults to `None` and no host test
+/// sets it, so the facade exists for compile-surface parity only.
+/// (`iommu-program`+`pci-program` combined is out of scope — it would
+/// also need the virtio-MMIO transport facade.)
+#[cfg(feature = "iommu-program")]
+pub mod iommu {
+    pub use crate::iommu_domain::DmaDomainId;
+
+    /// Minimal mirror of `kernel::iommu::IommuError` — the kernel enum
+    /// lives in the unmounted `iommu/mod.rs`; only the variant the
+    /// facade can produce is modelled.
+    #[derive(Debug)]
+    pub enum IommuError {
+        DomainNotFound,
+    }
+
+    /// Mirrors the snapshot-empty arm of the kernel's
+    /// `revoke_domain_mappings`: nothing was programmed through this
+    /// surface, so there is no domain whose mappings can be walked.
+    pub fn revoke_domain_mappings(_domain: DmaDomainId) -> Result<usize, IommuError> {
+        Err(IommuError::DomainNotFound)
+    }
+}
+
 // Phase 4 S2: PCI model types by #[path]
 #[path = "../../../src/pci/device.rs"]
 pub mod pci_device;

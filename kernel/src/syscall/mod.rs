@@ -4410,6 +4410,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         {
                             return u64::MAX;
                         }
+                        // G-19-2: the global IOTLB invalidate must complete
+                        // BEFORE the window record retires — a failed flush
+                        // keeps the record as live evidence that the device
+                        // may still translate through a stale TLB entry.
                         if crate::iommu::flush_domain_iotlb().is_err() {
                             return u64::MAX;
                         }
@@ -4417,6 +4421,12 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     None => return u64::MAX,
                 }
             }
+            drop(table);
+            // G-19-2: retire the recorded window. On the software-only arm
+            // the record IS the authoritative translation state — removal
+            // is the invalidation, so an unmap can never leave a stale
+            // emulated translation behind.
+            crate::virtio::handoff::retire_window(cap.object_ref, iova, len);
             0
         }
         #[cfg(feature = "virtio")]
@@ -5199,14 +5209,24 @@ fn dma_map_and_record(
     {
         return u64::MAX;
     }
-    let _ = record_window(
+    // Per-device window limit: a live window may already be recorded for
+    // this device. If recording is refused, roll the hardware mapping back
+    // (unmap + IOTLB flush) so no device-visible translation exists that
+    // the single-slot record cannot describe — map and record are atomic.
+    if record_window(
         handle,
         DmaWindow {
             iova: vaddr,
             hpa,
             len,
         },
-    );
+    )
+    .is_err()
+    {
+        let _ = crate::iommu::unmap_domain_iova(domain, crate::iommu::Iova(vaddr), len);
+        let _ = crate::iommu::flush_domain_iotlb();
+        return u64::MAX;
+    }
     vaddr
 }
 
