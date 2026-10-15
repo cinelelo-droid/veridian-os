@@ -276,7 +276,17 @@ function Get-RejectMarker {
     # all carry the '[FATAL]' prefix (fatal_halt, double fault, machine check,
     # panic halt), so '\[FATAL\]' is the anchor — '\bFATAL\b' also matched
     # 'non-fatal' and the 'threadless fatal' selftest prose.
-    if ($ScriptedShell -and $Text -match '(?im)receiver[- ]slot[^\r\n]*reused|^(?![^\r\n]*park)[^\r\n]*unhandled[^\r\n]*fault|\[FATAL\]') {
+    # LANE-11 follow-up to e166f57: the fault alternative now also requires a
+    # COMPLETE line ((?=\r?\n)). The chardev/socket log lands in byte chunks —
+    # a poll can observe '...rip=0x41adf1 fault' before '_addr=0x0 — thread N
+    # parked' is flushed, and the park lookahead then has nothing to see, so
+    # the intentional selftest trip raced the reject (observed 2026-10-15:
+    # FATAL_MARKER on the park line truncated mid-write). Requiring the line
+    # terminator defers the verdict until the whole line exists: a real
+    # unhandled-fault line still matches once its \n lands, and a partial
+    # flush can never reject. Genuine fatal prints are all newline-
+    # terminated serial_println lines, so no completion case is lost.
+    if ($ScriptedShell -and $Text -match '(?im)receiver[- ]slot[^\r\n]*reused|^(?![^\r\n]*park)[^\r\n]*unhandled[^\r\n]*fault[^\r\n]*(?=\r?\n)|\[FATAL\]') {
         return $Matches[0]
     }
     return $null
