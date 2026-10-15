@@ -572,3 +572,48 @@ Feature compile matrix re-run (same command shape as §L13-3,
 | `pi-inheritance` | PASS (lane-10 `6fa4817` call-site cfg fix merged) |
 | `pi-inheritance-order` | PASS (same) |
 | `pi-inheritance,bringup-self-tests` | PASS |
+
+The `pi-inheritance` standalone break is lane 10's in-flight wiring —
+documented, not fixed by this lane.
+
+
+## L-09 per-principal CDT breadth quota (memory-mm)
+
+Closes the deferred lane-14 finding F-L14-2 (same cross-tenant DoS class as
+the original P0-2 audit item). `MAX_CDT_DEPTH = 64` bounds delegation-chain
+depth, but sibling breadth was previously bounded only by the global
+`MAX_CDT_NODES = 12288` pool: a hostile principal minting/retyping caps in a
+loop could pin the entire edge pool and starve every other tenant.
+
+Bound, enforced inside `CDT::derive`/`CDT::create_root` so every path --
+retype, mint, copy, Vm-family spawn, DmaDomain create, IPC deposit -- is
+charged with no bypass:
+
+| Share | Ceiling | Rationale |
+| --- | --- | --- |
+| Standard principal (`CDT_QUOTA_PER_PRINCIPAL`) | `MAX_CDT_NODES / 4` = 3072 live edges | one hostile tenant can pin at most 1/4 of the pool; global exhaustion needs >= 4 colluding tenants instead of one loop |
+| SystemManager bootstrap root (`CDT_QUOTA_BOOTSTRAP`) | `3 * MAX_CDT_NODES / 4` = 9216 | the ADR-0005 grant model banks every agent-provisioned frame edge inside init-owned tank CNodes (~4.6k default profile, ~8k worst-case mem+image grants); a standard share would kill agent spawn |
+
+Charging is HOLDER-PAYS: each live node carries the generation-exact
+identity `(cnode_generation << 32) | cnode_id` of the CSpace root the cap
+was installed into. The holder is exactly the principal that can revoke the
+cap and reclaim the charge -- initiator-pays would let a receiver pin a
+sender's quota by not revoking deposited caps. IPC deposits therefore
+charge the receiver.
+
+Refund is per-node in `free_node`: single revokes and every node of a
+cascade each release exactly their own owner, so mixed-owner subtrees
+account correctly. Quota keys are generation-exact: a recycled root-CNode
+slot starts a fresh counter (never inherits the dead owner's charge), and
+freeing a dead owner's orphan nodes refunds neither the dead counter nor
+the live owner's. A quota refusal is typed (`CdtError::QuotaExhausted`,
+"CDT node quota exhausted for CSpace owner") and burns no pool slot.
+
+Accounting safety: charge runs only after `alloc_node` succeeds; the
+counter reset lives in `CDT::init` (host fixtures re-init the static tree);
+`quota_release` is generation-checked and saturating so it can never
+panic or double-refund a recycle path.
+
+Host evidence: `sec_cdt_quota` (8 tests -- exhaustion isolation, typed
+refusal, revoke/cascade refunds, IPC receiver-pays + fail-closed rollback,
+generation-exact reset and orphan-leak) plus `cap::cdt` unit tests (3).
