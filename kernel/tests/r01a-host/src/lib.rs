@@ -6714,6 +6714,12 @@ pub mod guest_control {
     #[cfg(feature = "gcp-exec")]
     #[path = "../../../../src/guest_control/exec.rs"]
     pub mod exec;
+    // Lane05 r3: the transport-bound channel (feed point for a hypervisor
+    // exit handler — StreamDecoder + Negotiation + TX queue + refusal
+    // policy). Its `gcp-exec` arms compile only under the same-named host
+    // feature, mirroring the kernel build.
+    #[path = "../../../../src/guest_control/channel.rs"]
+    pub mod channel;
 }
 
 #[cfg(feature = "gcp-exec")]
@@ -6721,6 +6727,7 @@ pub mod guest_control {
 pub mod gcp_exec;
 
 pub mod gcp_exec_tests;
+pub mod gcp_channel_tests;
 
 
 // Lane 09 (memory-mm): MAP_ANON flag-namespace parity + agent-memory

@@ -8,8 +8,12 @@ this document is open for architect review and change.
 Lane: 05 (linux-bridge). Code: `shared/src/gcp_exec.rs` (payload schemas),
 `kernel/src/guest_control/exec.rs` (adapter glue + stub dispatch),
 `kernel/src/guest_control/state.rs` + `adapter.rs` (negotiation seam),
-`kernel/src/guest_control/wire.rs` (feature-bit table), host coverage in
-`kernel/tests/r01a-host/src/gcp_exec_tests.rs`.
+`kernel/src/guest_control/wire.rs` (feature-bit table),
+`kernel/src/guest_control/channel.rs` (transport-bound session pump —
+StreamDecoder + Negotiation + TX queue, driven by the SVM COM1 UART in
+`arch/x86_64/svm.rs`), host coverage in
+`kernel/tests/r01a-host/src/gcp_exec_tests.rs` and
+`gcp_channel_tests.rs`.
 
 ## Motivation
 
@@ -173,14 +177,20 @@ These must be resolved before any non-stub executor lands:
    (which can carry secrets from the guest) need its own audit or
    redaction policy? Should the `NotImplemented` stub itself audit so a
    half-deployed feature can't silently absorb exec requests?
-6. **Negotiation (partially resolved).** Resolved: executability *is*
-   gated on a negotiated feature bit — `guest_exec` (bit 32, extension
-   feature space) must be advertised by both HELLOs and committed by the
+6. **Negotiation (resolved).** Resolved: executability *is* gated on a
+   negotiated feature bit — `guest_exec` (bit 32, extension feature
+   space) must be advertised by both HELLOs and committed by the
    `Negotiation` machine before any exec frame classifies; building with
-   `gcp-exec` alone admits nothing. See "Negotiation Seam" above. Still
-   open: whether a non-negotiated `EXEC_COMMAND` should additionally get
-   an on-wire refusal (e.g. transport-level `INVALID_STATE`) rather than
-   only the adapter-side `FeatureNotNegotiated` error, and whether
+   `gcp-exec` alone admits nothing. See "Negotiation Seam" above. The
+   on-wire refusal question is decided: the transport-bound channel
+   (`guest_control::channel`, driven by the SVM COM1 binding) answers a
+   well-formed `EXEC_COMMAND` *request* that arrives without the
+   committed bit with `EXTENSION|RESPONSE|ACK` + echoed `request_id` +
+   `StatusCode::INVALID_STATE` + empty payload — a deterministic refusal
+   a supervised bring-up can distinguish from transport loss. All other
+   unadmitted extension shapes (`EXEC_OUTPUT` events, malformed flags)
+   stay silent adapter-side refusals (`FeatureNotNegotiated` → counted),
+   since no response shape exists for them. Still open only whether
    `guest_exec` needs a `feature_dependencies` row when ratified.
 7. **Error disclosure.** `errno` leaks guest-side failure detail to the
    supervisor — acceptable for the managed-guest model, but the errno
