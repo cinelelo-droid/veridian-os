@@ -3813,6 +3813,21 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             let size = frame.rsi;
             let map_flags = frame.rdx;
 
+            // LANE-09 (L12 flag): reject unknown map_flags bits — the
+            // same fail-closed contract decode_frame_page_flags enforces
+            // for SYS_FRAME_MAP / SYS_VSPACE_MAP_FRAME via
+            // FRAME_MAP_KNOWN_BITS. Anonymous pages are RAM-only, so
+            // FRAME_MAP_WC is a known-but-inert bit on this path (no MMIO
+            // walk, no PAT effect) — parity with the flag namespace, not
+            // a semantic grant.
+            if (map_flags & !FRAME_MAP_KNOWN_BITS) != 0 {
+                crate::serial_println!(
+                    "[SYSCALL] SYS_VSPACE_MAP_ANON: unknown map_flags bits {:#x}",
+                    map_flags & !FRAME_MAP_KNOWN_BITS
+                );
+                return u64::MAX;
+            }
+
             if size == 0 || size % PAGE_SIZE != 0 {
                 crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_ANON: invalid size");
                 return u64::MAX;
