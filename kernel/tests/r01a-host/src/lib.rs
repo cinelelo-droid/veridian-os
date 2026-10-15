@@ -1097,6 +1097,18 @@ pub mod sched {
             pub ipc_timed_out: bool,
             pub active_vcpu: core::sync::atomic::AtomicU64,
             pub generation: u64,
+            /// Lane-03 (stale-frame drop): mirror of the production
+            /// `tcb.syscall_frame` — the saved `SyscallFrame` address that
+            /// identifies WHICH wait the thread is blocked inside. The
+            /// SYS_CALL/SYS_SEND pop loops read it to run
+            /// `placement::recv_wait_frame_live`; host tests point it at a
+            /// stack-resident fake frame carrying just `rax`.
+            pub syscall_frame: u64,
+            /// Lane-03: mirror of `tcb.notification_bits` — the
+            /// notification-word deposit consumed by the waiter on wake;
+            /// `cap::space`'s DMA-domain owner-notification path writes it
+            /// inside the `unblock_thread_at` confirm pin.
+            pub notification_bits: u64,
             /// NEW-2 mirror fields: the auto-provisioned user stack.
             pub provisioned_user_stack: Option<crate::mm::address::PhysAddr>,
             pub provisioned_user_stack_va: u64,
@@ -1117,6 +1129,8 @@ pub mod sched {
                     ipc_timed_out: false,
                     active_vcpu: core::sync::atomic::AtomicU64::new(0),
                     generation: 0,
+                    syscall_frame: 0,
+                    notification_bits: 0,
                     provisioned_user_stack: None,
                     provisioned_user_stack_va: 0,
                 }
@@ -1141,6 +1155,36 @@ pub mod sched {
         {
             let mut entry = THREADS.get(thread_idx)?.lock();
             Some(f(&mut entry.as_mut()?.tcb))
+        }
+
+        /// Lane-03 (dequeue→wake sweep): facade mirror of production
+        /// `unblock_thread_at` — the pop-receipt generation gate composed
+        /// with the caller's wait-instance `confirm` pin under one THREADS
+        /// hold. The host model has a single implicit run queue: a passing
+        /// gate flips the entry to `Ready` (the wake edge); a failing gate
+        /// leaves the wait untouched, matching the production drop.
+        pub fn unblock_thread_at<F>(thread_idx: usize, generation: Option<u64>, confirm: F)
+        where
+            F: FnOnce(&mut ThreadEntry) -> bool,
+        {
+            let mut guard = THREADS[thread_idx].lock();
+            let Some(entry) = guard.as_mut() else { return };
+            let wakeable = matches!(
+                entry.tcb.state,
+                ThreadState::BlockedOnSend
+                    | ThreadState::BlockedOnReceive
+                    | ThreadState::BlockedOnNotification
+            );
+            if !crate::placement::wake_target_is_live(
+                wakeable,
+                entry.tcb.dying,
+                entry.tcb.generation,
+                generation,
+            ) || !confirm(entry)
+            {
+                return;
+            }
+            entry.tcb.state = ThreadState::Ready;
         }
 
         /// §9.4/A3: mark the current runner as entering a vCPU run and hand
@@ -1313,7 +1357,7 @@ mod tests {
     use super::cap::capability::{CapRights, CapType, Capability, CDT_NODE_NONE};
     use super::cap::cdt::{CapDerivationTree, CDT};
     use super::cap::space::CapabilitySpace;
-    use super::ipc::endpoint::{IpcEndpoint, ReceiveResult, SendResult};
+    use super::ipc::endpoint::{IpcEndpoint, PoppedPeer, ReceiveResult, SendResult};
     use super::ipc::message::MessageRegisters;
     use super::ipc::notification::Notification;
     use super::sched::scheduler::{TestTcb, ThreadEntry, THREADS};
@@ -2285,7 +2329,13 @@ mod tests {
         assert!(notification.remove_thread(2));
         assert!(!notification.remove_thread(2));
         assert!(!notification.remove_thread(7));
-        assert_eq!(notification.signal(0b101), Some(3));
+        assert_eq!(
+            notification.signal(0b101),
+            Some(PoppedPeer {
+                idx: 3,
+                generation: 0
+            })
+        );
         assert_eq!(notification.wait(3), Some(0b101));
         assert_eq!(THREADS[2].lock().as_ref().unwrap().tcb.next_blocked, None);
         assert_eq!(THREADS[3].lock().as_ref().unwrap().tcb.prev_blocked, None);
