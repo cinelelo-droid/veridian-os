@@ -26,6 +26,13 @@
   are `0..=0xFFFF` IoPort / `0..=0xFF` Interrupt; neither type is
   retypable). These are audited as legitimately-masked, not fail-open.
 - Feature-gated arms compile out cleanly to the unknown-number path.
+- Feature-gated code must still COMPILE under its feature — it is
+  dead to default builds, so drift there is invisible without a check.
+  `r01b-runtime-ipc` is pinned: `bash tools/check-r01b-runtime-ipc.sh`
+  (= `cargo check -p veridian-kernel --target x86_64-unknown-none
+  --features r01b-runtime-ipc`). The r01b3_trace::event signature
+  (`&Capability`, post-REV-01) is additionally source-pinned in
+  r01a-host::lane12_syscall_dispatch.
 
 ## Core families (0–49)
 
@@ -51,7 +58,7 @@
 | 35 | POLICY_INJECT | IMPLEMENTED | Policy cap WRITE, rules validation |
 | 36 | IRQ_ACK | IMPLEMENTED | same `object_ref` irq extraction as INTERRUPT_BIND (mint-invariant bounded); `irq_in_range` bound |
 | 37–38 | TCB_MIGRATE / SET_AFFINITY | IMPLEMENTED | cpu index bounds |
-| 39 | VSPACE_MAP_ANON | FEATURE-GATED `vspace-map-anon` (dev concession) | canonical-top bound, atomic rollback; off → `u64::MAX` + log |
+| 39 | VSPACE_MAP_ANON | FEATURE-GATED `vspace-map-anon` (dev concession) | canonical-top bound, atomic rollback; **map_flags masked by `MAP_ANON_KNOWN_BITS` (WRITE|EXEC only — WC is MMIO-only) — unknown bits rejected, not dropped (L12)**; off → `u64::MAX` + log |
 | 40–47 | VIRTIO_* | FEATURE-GATED `virtio` (+`pci-program` for MMIO paths) | WRITE/READ cap + active-device gate; **queue idx/size `narrow_arg::<u16>`, status `narrow_arg::<u8>` (were `as` truncations — L12)**; see flag below |
 | 48 | VIRTIO_ROUNDTRIP_RESULT | FEATURE-GATED `virtio` + `pci-program` | — |
 | 49 | PROCESS_EXIT | IMPLEMENTED | never returns on success |

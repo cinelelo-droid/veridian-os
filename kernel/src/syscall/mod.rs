@@ -72,7 +72,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 };
 
             #[cfg(feature = "r01b-runtime-ipc")]
-            r01b3_trace::event("SEND_ENTER", endpoint_cap, None, None);
+            r01b3_trace::event("SEND_ENTER", &endpoint_cap, None, None);
 
             #[cfg(feature = "r01b-runtime-ipc")]
             if frame.rdx == crate::cap::ipc_test::ARM_LABEL {
@@ -109,7 +109,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             #[cfg(feature = "r01b-runtime-ipc")]
             r01b3_trace::event(
                 "SEND_RESOLVE",
-                endpoint_cap,
+                &endpoint_cap,
                 Some(sender_idx),
                 None,
             );
@@ -194,14 +194,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "ENDPOINT_MATCH",
-                        endpoint_cap,
+                        &endpoint_cap,
                         Some(sender_idx),
                         Some(receiver.idx),
                     );
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "TRANSFER_PREPARE",
-                        endpoint_cap,
+                        &endpoint_cap,
                         Some(sender_idx),
                         Some(receiver.idx),
                     );
@@ -238,14 +238,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "TRANSFER_COMMIT",
-                        endpoint_cap,
+                        &endpoint_cap,
                         Some(sender_idx),
                         Some(receiver.idx),
                     );
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "PENDING_BEFORE_SET",
-                        endpoint_cap,
+                        &endpoint_cap,
                         Some(sender_idx),
                         Some(receiver.idx),
                     );
@@ -267,14 +267,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "PENDING_AFTER_SET",
-                        endpoint_cap,
+                        &endpoint_cap,
                         Some(sender_idx),
                         Some(receiver.idx),
                     );
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "RECEIVER_BEFORE_WAKE",
-                        endpoint_cap,
+                        &endpoint_cap,
                         Some(sender_idx),
                         Some(receiver.idx),
                     );
@@ -282,7 +282,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "RECEIVER_AFTER_WAKE",
-                        endpoint_cap,
+                        &endpoint_cap,
                         Some(sender_idx),
                         Some(receiver.idx),
                     );
@@ -321,7 +321,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     }
                 };
             #[cfg(feature = "r01b-runtime-ipc")]
-            r01b3_trace::event("RECV_ENTER", endpoint_cap, None, None);
+            r01b3_trace::event("RECV_ENTER", &endpoint_cap, None, None);
             let out_ptr = frame.r14;
             let recv_window = frame.rdx;
 
@@ -333,7 +333,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 return u64::MAX;
             }
             #[cfg(feature = "r01b-runtime-ipc")]
-            r01b3_trace::event("RECV_VALIDATE_OUTPUT", endpoint_cap, None, None);
+            r01b3_trace::event("RECV_VALIDATE_OUTPUT", &endpoint_cap, None, None);
 
             if recv_window != 0 {
                 if recv_window % crate::mm::address::PAGE_SIZE != 0
@@ -429,7 +429,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 #[cfg(feature = "r01b-runtime-ipc")]
                                 r01b3_trace::event(
                                     "SEND_ERROR_WAKE",
-                                    endpoint_cap,
+                                    &endpoint_cap,
                                     Some(sender_idx),
                                     Some(receiver_idx),
                                 );
@@ -491,14 +491,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "RECV_ENQUEUE",
-                        endpoint_cap,
+                        &endpoint_cap,
                         None,
                         Some(receiver_idx),
                     );
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "RECV_BLOCK",
-                        endpoint_cap,
+                        &endpoint_cap,
                         None,
                         Some(receiver_idx),
                     );
@@ -516,14 +516,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "RECV_RESUME",
-                        endpoint_cap,
+                        &endpoint_cap,
                         None,
                         Some(resumed_idx),
                     );
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "PENDING_BEFORE_TAKE",
-                        endpoint_cap,
+                        &endpoint_cap,
                         None,
                         Some(resumed_idx),
                     );
@@ -534,7 +534,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "PENDING_AFTER_TAKE",
-                        endpoint_cap,
+                        &endpoint_cap,
                         None,
                         Some(resumed_idx),
                     );
@@ -582,7 +582,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "COPYOUT_BEGIN",
-                        endpoint_cap,
+                        &endpoint_cap,
                         Some(pending.sender_idx),
                         Some(resumed_idx),
                     );
@@ -604,7 +604,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "COPYOUT_END",
-                        endpoint_cap,
+                        &endpoint_cap,
                         Some(pending.sender_idx),
                         Some(resumed_idx),
                     );
@@ -3856,6 +3856,17 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             let user_vaddr = frame.rdi;
             let size = frame.rsi;
             let map_flags = frame.rdx;
+
+            // Lane-12: fail closed on flag bits this verb cannot honor --
+            // the same known-bits discipline SYS_FRAME_MAP applies via
+            // decode_frame_page_flags' FRAME_MAP_KNOWN_BITS gate. Only
+            // WRITE/EXEC are meaningful for anonymous RAM (W^X enforced
+            // below); FRAME_MAP_WC and every higher bit are rejected
+            // rather than silently dropped.
+            if (map_flags & !MAP_ANON_KNOWN_BITS) != 0 {
+                crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_ANON: unknown map_flags bits");
+                return u64::MAX;
+            }
 
             if size == 0 || size % PAGE_SIZE != 0 {
                 crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_ANON: invalid size");
