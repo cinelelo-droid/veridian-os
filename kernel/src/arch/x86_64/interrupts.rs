@@ -586,28 +586,60 @@ fn handle_user_fault(frame: &InterruptFrame, fault_addr: u64) -> bool {
     // REV-01: the retained handler cap resolves only while it names the
     // exact live endpoint on a live edge — a stale cap (recycled slot or
     // revoked edge) is inert and falls back to the default handler.
+    // L03-IPC: capture the popped peer so the report install can be
+    // generation-gated — a lock-free pop→install window means the receiver
+    // may have died or its slot turned over in between.
     let send_result = crate::cap::space::with_endpoint_mut(&fault_handler, |ep| {
-        ep.send(current_idx, msg, 0)
+        let r = ep.send(current_idx, msg, 0);
+        (r, ep.take_last_delivered())
     });
 
     match send_result {
-        Some(crate::ipc::endpoint::SendResult::Delivered {
-            receiver_idx,
-            delivered_msg,
-        }) => {
-            crate::sched::scheduler::with_tcb_mut(receiver_idx, |tcb| {
-                tcb.pending_ipc = Some(crate::sched::tcb::PendingIpc {
-                    sender_idx: current_idx,
-                    message: delivered_msg,
-                    cap_slots: [0; 3],
-                    cap_count: 0,
-                })
-            });
-            crate::sched::scheduler::unblock_thread(receiver_idx);
+        Some((
+            crate::ipc::endpoint::SendResult::Delivered {
+                receiver_idx,
+                delivered_msg,
+            },
+            peer,
+        )) => {
+            let sender_gen = crate::sched::scheduler::with_tcb_mut(current_idx, |tcb| {
+                tcb.generation
+            })
+            .unwrap_or(0);
+            // Install the report only while the slot still names the same
+            // live receive-waiter (exact generation, BlockedOnReceive, not
+            // dying). On turnover the report is dropped — the faulting
+            // thread still parks.
+            let stored = match peer {
+                Some(p) if p.idx == receiver_idx => {
+                    crate::sched::scheduler::with_tcb_mut(receiver_idx, |tcb| {
+                        if tcb.generation == p.generation
+                            && !tcb.dying
+                            && tcb.state == crate::sched::tcb::ThreadState::BlockedOnReceive
+                        {
+                            tcb.pending_ipc = Some(crate::sched::tcb::PendingIpc {
+                                sender_idx: current_idx,
+                                sender_gen,
+                                message: delivered_msg,
+                                cap_slots: [0; 3],
+                                cap_count: 0,
+                            });
+                            true
+                        } else {
+                            false
+                        }
+                    })
+                    .unwrap_or(false)
+                }
+                _ => false,
+            };
+            if stored {
+                crate::sched::scheduler::unblock_thread(receiver_idx);
+            }
             crate::sched::scheduler::block_current(crate::sched::tcb::ThreadState::Faulted);
             true
         }
-        Some(crate::ipc::endpoint::SendResult::Blocked) => {
+        Some((crate::ipc::endpoint::SendResult::Blocked, _)) => {
             crate::sched::scheduler::block_current(crate::sched::tcb::ThreadState::Faulted);
             true
         }

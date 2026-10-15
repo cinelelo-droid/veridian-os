@@ -84,6 +84,10 @@ pub struct CpuContext {
 #[derive(Debug, Clone)]
 pub struct PendingIpc {
     pub sender_idx: usize,
+    /// L03-IPC: the sender's TCB generation captured at install time.
+    /// Consume-side revalidation refuses to re-state or wake a slot that
+    /// has been recycled since the delivery was queued.
+    pub sender_gen: u64,
     pub message: MessageRegisters,
     /// Receiver CSpace slots committed before this pending delivery was made
     /// visible. An empty receipt means the message transferred no caps.

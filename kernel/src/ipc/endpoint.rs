@@ -88,6 +88,26 @@ impl IpcEndpoint {
             }
         }
 
+        // L03-IPC: the wait links are intrusive and shared across every
+        // endpoint/notification queue — a thread already linked anywhere
+        // must never be pushed again (a second link would splice two
+        // queues into one corrupted list). `prev`/`next` catch mid-list
+        // membership; a singleton head leaves both `None`, so the head
+        // fields are checked too. Refusal leaves the existing link
+        // intact — the queue that owns it still pops (or stale-drops) it.
+        {
+            let guard = THREADS[thread_idx].lock();
+            if let Some(ref entry) = *guard {
+                if self.send_head == Some(thread_idx)
+                    || self.recv_head == Some(thread_idx)
+                    || entry.tcb.prev_blocked.is_some()
+                    || entry.tcb.next_blocked.is_some()
+                {
+                    return;
+                }
+            }
+        }
+
         if let Some(tail_idx) = self.send_tail {
             if let Some(ref mut entry) = *THREADS[tail_idx].lock() {
                 entry.tcb.next_blocked = Some(thread_idx);
@@ -129,24 +149,36 @@ impl IpcEndpoint {
     /// contention fails the selection (`None`) and the caller falls back
     /// to the slowpath, matching the six neighbouring fastpath sites.
     #[cfg(feature = "pi-inheritance-order")]
-    fn select_max_effective(head: Option<usize>) -> Option<usize> {
+    fn select_max_effective(head: Option<usize>, sending: bool) -> Option<usize> {
         let mut best: Option<(usize, u8)> = None;
         let mut cur = head;
         for _ in 0..MAX_THREADS {
             let Some(idx) = cur else { break };
-            let (eff, dying, next) = {
+            let (eff, stale, next) = {
                 let g = THREADS[idx].try_lock()?;
                 match g.as_ref() {
+                    // L03-IPC: skip stale entries � not merely dying, but
+                    // any TCB that no longer waits on this queue's side
+                    // (send waiters are BlockedOnSend or the fault arm's
+                    // parked Faulted; recv waiters are BlockedOnReceive).
                     Some(entry) => (
                         entry.tcb.effective_priority,
-                        entry.tcb.dying,
+                        entry.tcb.dying
+                            || if sending {
+                                !matches!(
+                                    entry.tcb.state,
+                                    ThreadState::BlockedOnSend | ThreadState::Faulted
+                                )
+                            } else {
+                                entry.tcb.state != ThreadState::BlockedOnReceive
+                            },
                         entry.tcb.next_blocked,
                     ),
                     None => (0, true, None),
                 }
             };
             cur = next;
-            if dying {
+            if stale {
                 continue;
             }
             match best {
@@ -161,7 +193,7 @@ impl IpcEndpoint {
     /// picks the receiver through this instead of `recv_head()`.
     #[cfg(feature = "pi-inheritance-order")]
     pub fn select_recv_ordered(&self) -> Option<usize> {
-        Self::select_max_effective(self.recv_head)
+        Self::select_max_effective(self.recv_head, false)
     }
 
     /// C2-D5: ordered selection over the send queue — the chained-
@@ -169,7 +201,7 @@ impl IpcEndpoint {
     /// `send_head()`.
     #[cfg(feature = "pi-inheritance-order")]
     pub fn select_send_ordered(&self) -> Option<usize> {
-        Self::select_max_effective(self.send_head)
+        Self::select_max_effective(self.send_head, true)
     }
 
     /// C2-D5: unlink a caller-selected waiter that is NOT at the head —
@@ -224,7 +256,7 @@ impl IpcEndpoint {
         // stays FIFO-linked and removal reuses remove_from_queue.
         #[cfg(feature = "pi-inheritance-order")]
         {
-            let idx = Self::select_max_effective(self.send_head)?;
+            let idx = Self::select_max_effective(self.send_head, true)?;
             let generation = THREADS[idx]
                 .lock()
                 .as_ref()
@@ -351,6 +383,21 @@ impl IpcEndpoint {
             }
         }
 
+        // L03-IPC: same already-linked refusal as `push_send` — the shared
+        // intrusive links cannot name two queues at once.
+        {
+            let guard = THREADS[thread_idx].lock();
+            if let Some(ref entry) = *guard {
+                if self.recv_head == Some(thread_idx)
+                    || self.send_head == Some(thread_idx)
+                    || entry.tcb.prev_blocked.is_some()
+                    || entry.tcb.next_blocked.is_some()
+                {
+                    return;
+                }
+            }
+        }
+
         if let Some(tail_idx) = self.recv_tail {
             if let Some(ref mut entry) = *THREADS[tail_idx].lock() {
                 entry.tcb.next_blocked = Some(thread_idx);
@@ -387,7 +434,7 @@ impl IpcEndpoint {
         // stays FIFO-linked and removal reuses remove_from_queue.
         #[cfg(feature = "pi-inheritance-order")]
         {
-            let idx = Self::select_max_effective(self.recv_head)?;
+            let idx = Self::select_max_effective(self.recv_head, false)?;
             let generation = THREADS[idx]
                 .lock()
                 .as_ref()

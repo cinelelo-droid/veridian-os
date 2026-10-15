@@ -44,6 +44,20 @@ impl Notification {
                 return;
             }
         }
+        // L03-IPC: same already-linked refusal as the endpoint pushes —
+        // the intrusive wait links are shared across every IPC queue; a
+        // thread linked anywhere must never be linked a second time.
+        {
+            let guard = THREADS[thread_idx].lock();
+            if let Some(ref entry) = *guard {
+                if self.head == Some(thread_idx)
+                    || entry.tcb.prev_blocked.is_some()
+                    || entry.tcb.next_blocked.is_some()
+                {
+                    return;
+                }
+            }
+        }
         if let Some(tail_idx) = self.tail {
             if let Some(ref mut entry) = *THREADS[tail_idx].lock() {
                 entry.tcb.next_blocked = Some(thread_idx);
