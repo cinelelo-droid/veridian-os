@@ -174,9 +174,14 @@ $OrderedMarkers = @(
     # is deterministic in this environment.
 )
 if ($ScriptedShell) {
+    # Agent-side banners, not '[INIT] agent <name> spawned': report_agent_spawn
+    # emits that marker as three separate print() calls and the just-started
+    # agent's first serial line can interleave between them (observed:
+    # '[INIT] agent llm_agent[llm_agent] Booting...'), so the literal is not a
+    # stable substring. Each banner below is a single SYS_PRINT -> contiguous.
     $OrderedMarkers += @(
-        '[INIT] agent llm_agent spawned',
-        '[INIT] agent vision_agent spawned'
+        '[llm_agent] Heap initialized',
+        '[vision_agent] Booting'
     )
 }
 
@@ -343,7 +348,16 @@ function Get-RejectMarker {
     foreach ($r in $RejectMarkers) {
         if ($Text.Contains($r)) { return $r }
     }
-    if ($ScriptedShell -and $Text -match '(?i)receiver[- ]slot[^\r\n]*reused|unhandled[^\r\n]*fault|\bFATAL\b') {
+    # -ScriptedShell-only regex rejects. The 'unhandled...fault' alternative is
+    # line-scoped and skips any line containing 'park': lane03's intentional
+    # selftest parks a ring-3 fault every boot ('[FAULT] unhandled ring-3 fault
+    # ... thread N parked (Faulted)' + '[init-tx] unhandled fault park OK'),
+    # and the bringup-self-tests gate prints '... unhandled-fault park gate:
+    # PASS (ring3+thread parks, kernel/threadless fatal)'. Genuine fatal paths
+    # all carry the '[FATAL]' prefix (fatal_halt, double fault, machine check,
+    # panic halt), so '\[FATAL\]' is the anchor — '\bFATAL\b' also matched
+    # 'non-fatal' and the 'threadless fatal' selftest prose.
+    if ($ScriptedShell -and $Text -match '(?im)receiver[- ]slot[^\r\n]*reused|^(?![^\r\n]*park)[^\r\n]*unhandled[^\r\n]*fault|\[FATAL\]') {
         return $Matches[0]
     }
     return $null

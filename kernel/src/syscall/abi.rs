@@ -121,8 +121,16 @@ pub const SYS_DMA_ATTACH_DEVICE: u64 = 64;
 pub const SYS_DMA_DETACH_DEVICE: u64 = 65;
 /// `DmaDomain::get_fault(domain)` — poll first fault record (§4).
 pub const SYS_DMA_DOMAIN_GETFAULT: u64 = 66;
-/// 67–69 reserved; never allocate without a design-doc amendment.
-pub const SYS_DMA_RESERVED_67: u64 = 67;
+/// `DmaDomain::bind_notification(domain, notification)` — §4.6 owner
+/// notification binding: RDI=domain_cptr (WRITE)
+/// RSI=notification_cptr (WRITE — the signal-authority right
+/// `SYS_INTERRUPT_BIND` also requires of its notification). Stores
+/// the generation-exact `ObjectHandle` of the live notification
+/// instance in the domain's fault surface (R-16-D). Allocated from
+/// the reserved block under the R0.6 §4.6 design amendment —
+/// owner notification was always design-sanctioned; this is its verb.
+pub const SYS_DMA_DOMAIN_BIND_NOTIFICATION: u64 = 67;
+/// 68–69 reserved; never allocate without a design-doc amendment.
 pub const SYS_DMA_RESERVED_68: u64 = 68;
 pub const SYS_DMA_RESERVED_69: u64 = 69;
 
