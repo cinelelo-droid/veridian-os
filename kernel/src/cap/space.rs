@@ -4356,6 +4356,29 @@ impl CapabilitySpace {
         }
     }
 
+    /// LANE-11: release every TCB-object binding that names `thread_idx`.
+    /// Called by `scheduler::delete_thread` immediately after the
+    /// scheduler slot is released. Scheduler slot indices are recycled
+    /// by `alloc_slot`, so a stale `bound_thread_idx` would silently
+    /// alias whatever thread next occupies the slot — every
+    /// `SYS_TCB_*` verb resolves its target through that binding. TCB
+    /// objects are scheduler-managed and never freed by capability
+    /// teardown (`PinReason::SchedulerManaged`), so this sweep is the
+    /// only release point that also leaves the object re-bindable for
+    /// `SYS_TCB_CREATE` (which refuses a bound object outright).
+    pub(crate) fn unbind_tcbs_of_thread(&mut self, thread_idx: usize) -> usize {
+        let mut released = 0usize;
+        for slot in self.tcbs.iter_mut() {
+            if let Some(tcb) = slot.object.as_mut() {
+                if tcb.bound_thread_idx() == Some(thread_idx) {
+                    tcb.unbind_thread();
+                    released += 1;
+                }
+            }
+        }
+        released
+    }
+
     /// R-19-2 test helper: read the `ParentRef` of a registry slot.
     #[cfg(test)]
     pub(crate) fn test_slot_parent(&self, cap_type: CapType, id: u64) -> Option<ParentRef> {
@@ -4626,6 +4649,15 @@ where
     }
     let tcb = space.tcb_mut(cap.object_ref)?;
     Some(f(tcb))
+}
+
+/// LANE-11: global entry for `CapabilitySpace::unbind_tcbs_of_thread`,
+/// invoked by `scheduler::delete_thread` after the scheduler slot is
+/// freed and both scheduler locks are dropped (CAP_SPACE must never be
+/// taken under a THREADS/CORE_QUEUES lock — this call follows the same
+/// ordering contract as `remove_thread_from_ipc_queues`).
+pub fn unbind_tcb_objects_for_thread(thread_idx: usize) -> usize {
+    CAP_SPACE.lock().unbind_tcbs_of_thread(thread_idx)
 }
 
 #[allow(dead_code)]
@@ -5291,10 +5323,24 @@ impl CapabilitySpace {
                 // Stale root handle: the slot is already gone or recycled —
                 // no-op, not an error.
             } else {
-                // B-3: no path after `park_preflight` may return without
-                // releasing any held vCPU dying latches.
+                // LANE-11: a still-referenced root is *retained*, not an
+                // error. Returning Err here was the last post-commit
+                // failure mode: phases 1-2b already gutted the tree, so a
+                // supervised process (e.g. an exec child whose creator
+                // keeps a cap to its root for teardown verification)
+                // could never self-exit — the SYS_PROCESS_EXIT retry
+                // would find the same live foreign reference every time
+                // and strand a zombie thread on an empty CSpace. The
+                // retain-don't-fail model covers this case exactly: the
+                // root object's slots are empty, the surviving foreign
+                // cap keeps it alive, and it is reclaimed when the
+                // reference drops (the supervisor's revoke). No
+                // `mark_orphan_work` — a live-referenced object is not
+                // reclaimable sweep work; flagging it would keep the
+                // orphan bit set for the whole supervision window and
+                // tax every drain point with full-registry revolutions.
                 space.release_preflight_latches(&latched);
-                return Err("root CNode still referenced after teardown");
+                report.retained += 1;
             }
         }
 

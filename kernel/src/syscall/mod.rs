@@ -1359,7 +1359,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         Ok(())
                     }
                     Some(_) => Err("TCB object binding changed during delete"),
-                    None => Err("TCB object is not bound to any thread"),
+                    // LANE-11: `delete_thread` itself sweeps every TCB
+                    // binding that names the freed slot, so `None` is
+                    // the normal post-delete state — the binding was
+                    // released inside the delete, not lost.
+                    None => Ok(()),
                 });
             match clear_result {
                 Some(Ok(())) => 0,
@@ -3769,7 +3773,66 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
                         scheduler::unblock_thread(tx_idx);
                         arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
-                        unsafe { core::ptr::read_volatile(&frame.rax) }
+                        // LANE-11: same resume contract as the sibling
+                        // Blocked arms — a producer completes delivery
+                        // through `pending_ipc`, and the receiver must
+                        // consume it (frame regs + the R14 out-buffer).
+                        // Returning `frame.rax` raw left the pending
+                        // record set forever: every later send-side
+                        // delivery saw `pending_ipc.is_some()` and
+                        // rejected, permanently bricking this receiver.
+                        let resumed_idx = match scheduler::current_thread_idx() {
+                            Some(idx) => idx,
+                            None => return u64::MAX,
+                        };
+                        let pending = scheduler::with_tcb_mut(resumed_idx, |tcb| {
+                            tcb.take_pending_ipc()
+                        })
+                        .flatten();
+                        if let Some(pending) = pending {
+                            let cap_slots = pending.cap_slots;
+                            let cap_count = pending.cap_count;
+                            let rx_out_ptr = frame.r14;
+                            let mut copyout_failed = false;
+                            if rx_out_ptr != 0 {
+                                if let Err(err) = write_recv_output(
+                                    rx_out_ptr,
+                                    pending.sender_tid,
+                                    &pending.message,
+                                    &cap_slots,
+                                    cap_count,
+                                ) {
+                                    crate::serial_println!(
+                                        "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: {}",
+                                        err
+                                    );
+                                    copyout_failed = true;
+                                }
+                            }
+                            if copyout_failed {
+                                // C3 (PLAN-PHASE9 9.1): typed error —
+                                // never a success shape over an
+                                // unwritten buffer; caps REMAIN.
+                            } else {
+                                frame.rdx = pending.message.info.label;
+                                frame.rsi = pending.sender_tid;
+                                frame.rdi = endpoint_cap.badge;
+                                frame.r8 = if pending.message.info.length > 1 { 1 } else { 0 };
+                                frame.r9 = cap_count as u64;
+                                if cap_count > 0 {
+                                    frame.r12 = cap_slots[0];
+                                } else {
+                                    frame.r12 = 0;
+                                }
+                            }
+                            if copyout_failed {
+                                SYS_ERR_IPC_COPYOUT
+                            } else {
+                                pending.message.words[0]
+                            }
+                        } else {
+                            unsafe { core::ptr::read_volatile(&frame.rax) }
+                        }
                     }
                 } else {
                     // L03-IPC (apex residual): capture the popped sender's
@@ -3821,16 +3884,19 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 );
                                 return u64::MAX;
                             }
-                            if let Err(err) =
-                                try_deposit_received_caps(sender_idx, server_idx, &message)
-                            {
-                                crate::serial_println!(
-                                    "[SYSCALL] SYS_REPLY_RECV: capability transfer rejected: {}",
-                                    err
-                                );
-                                let _ = requeue_ipc_sender(&endpoint_cap, sender);
-                                return u64::MAX;
-                            }
+                            let (cap_slots, cap_count) =
+                                match try_deposit_received_caps(sender_idx, server_idx, &message)
+                                {
+                                    Ok(result) => result,
+                                    Err(err) => {
+                                        crate::serial_println!(
+                                        "[SYSCALL] SYS_REPLY_RECV: capability transfer rejected: {}",
+                                        err
+                                    );
+                                        let _ = requeue_ipc_sender(&endpoint_cap, sender);
+                                        return u64::MAX;
+                                    }
+                                };
                             let is_syscall = scheduler::with_tcb_mut(sender_idx, |tcb| {
                                 if tcb.generation != sender.generation {
                                     return false;
@@ -3866,8 +3932,50 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 scheduler::unblock_thread(sender_idx);
                             }
 
-                            // NO usercopy for registers-only SYS_REPLY_RECV return!
-                            message.words[0]
+                            // LANE-11: full receiver-side delivery — the
+                            // sibling Received arm writes the R14
+                            // out-buffer and the frame regs; this arm
+                            // silently dropped them, so a caller reading
+                            // label/sender_tid/words[1..] saw the previous
+                            // request's stale values.
+                            let rx_out_ptr = frame.r14;
+                            let mut copyout_failed = false;
+                            if rx_out_ptr != 0 {
+                                let sender_tid =
+                                    scheduler::with_tcb_mut(sender_idx, |tcb| tcb.tid)
+                                        .unwrap_or(0);
+                                if let Err(err) = write_recv_output(
+                                    rx_out_ptr, sender_tid, &message, &cap_slots, cap_count,
+                                ) {
+                                    crate::serial_println!(
+                                        "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: {}",
+                                        err
+                                    );
+                                    copyout_failed = true;
+                                }
+                            }
+                            if copyout_failed {
+                                // C3 (PLAN-PHASE9 9.1): typed error —
+                                // never a success shape over an
+                                // unwritten buffer; caps REMAIN.
+                            } else {
+                                frame.rdx = message.info.label;
+                                frame.rsi = scheduler::with_tcb_mut(sender_idx, |tcb| tcb.tid)
+                                    .unwrap_or(0);
+                                frame.rdi = endpoint_cap.badge;
+                                frame.r8 = if message.info.length > 1 { 1 } else { 0 };
+                                frame.r9 = cap_count as u64;
+                                if cap_count > 0 {
+                                    frame.r12 = cap_slots[0];
+                                } else {
+                                    frame.r12 = 0;
+                                }
+                            }
+                            if copyout_failed {
+                                SYS_ERR_IPC_COPYOUT
+                            } else {
+                                message.words[0]
+                            }
                         }
                         ReceiveResult::Blocked => {
                             arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
@@ -4080,10 +4188,54 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             scheduler::with_tcb_mut(resumed_idx, |tcb| tcb.take_pending_ipc())
                                 .flatten();
                         if let Some(pending) = pending {
-                            // The producer completed delivery; the sender may already be in another wait.
-                            // NO usercopy for registers-only SYS_REPLY_RECV return!
-                            frame.rsi = pending.sender_tid;
-                            pending.message.words[0]
+                            // The producer completed delivery via
+                            // `pending_ipc`; the sender may already be in
+                            // another wait. LANE-11: same full receiver
+                            // write-out as the sibling Blocked arm — the
+                            // label, badge, cap slots and the R14
+                            // out-buffer are part of the delivery, not
+                            // optional; dropping them left the caller
+                            // with stale message metadata.
+                            let cap_slots = pending.cap_slots;
+                            let cap_count = pending.cap_count;
+                            let rx_out_ptr = frame.r14;
+                            let mut copyout_failed = false;
+                            if rx_out_ptr != 0 {
+                                if let Err(err) = write_recv_output(
+                                    rx_out_ptr,
+                                    pending.sender_tid,
+                                    &pending.message,
+                                    &cap_slots,
+                                    cap_count,
+                                ) {
+                                    crate::serial_println!(
+                                        "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: {}",
+                                        err
+                                    );
+                                    copyout_failed = true;
+                                }
+                            }
+                            if copyout_failed {
+                                // C3 (PLAN-PHASE9 9.1): typed error —
+                                // never a success shape over an
+                                // unwritten buffer; caps REMAIN.
+                            } else {
+                                frame.rdx = pending.message.info.label;
+                                frame.rsi = pending.sender_tid;
+                                frame.rdi = endpoint_cap.badge;
+                                frame.r8 = if pending.message.info.length > 1 { 1 } else { 0 };
+                                frame.r9 = cap_count as u64;
+                                if cap_count > 0 {
+                                    frame.r12 = cap_slots[0];
+                                } else {
+                                    frame.r12 = 0;
+                                }
+                            }
+                            if copyout_failed {
+                                SYS_ERR_IPC_COPYOUT
+                            } else {
+                                pending.message.words[0]
+                            }
                         } else {
                             // C3 (PLAN-PHASE9 9.2, found by the ipc_copyout
                             // fixture): a frame-completed delivery wrote the
@@ -6096,27 +6248,45 @@ pub fn trigger_hardware_interrupt(irq: u8) {
 
     let Some(bound) = bound else { return };
 
-    // L13-2: dead-notification fast prune. `with_notification_mut`
-    // returning None means the retained handle no longer resolves -
-    // owner CSpace destroyed, object reclaimed, or slot recycled -
-    // which is terminal (generation mismatch can never un-happen).
-    // Reclaim the slot and mask the line now rather than letting an
-    // abandoned binding storm this IRQ with doomed revalidations
-    // until the next reclaim drain prunes it.
-    let Some(waiter) = crate::cap::space::with_notification_mut(&bound.notification, |notif| {
-        notif.signal(bound.badge)
-    }) else {
+    // LANE-11 (IRQ-context lock safety): `CAP_SPACE` is a plain
+    // `spin::Mutex` — no interrupt guard. A blocking acquire here can
+    // re-enter the very lock a preempted syscall on this CPU already
+    // holds, deadlocking the CPU inside the IRQ handler with interrupts
+    // off: CAP_SPACE then stays held forever and every subsequent cap
+    // operation on every CPU spins — a whole-system hang. Acquire with
+    // `try_lock` and skip the delivery on contention instead; the
+    // IOAPIC line was masked at vector entry and the binding survives,
+    // so a contended trigger is a dropped signal, never a deadlock.
+    // This path is reached from `timer_tick` (the periodic IRQ-1 test
+    // trigger) and the IDT IRQ dispatcher — both hard-IRQ contexts.
+    let Some(mut space) = crate::cap::space::CAP_SPACE.try_lock() else {
+        return;
+    };
+    // L13-2: dead-notification fast prune. A failed resolve means the
+    // retained handle no longer names a live object — owner CSpace
+    // destroyed, object reclaimed, or slot recycled — which is terminal
+    // (generation mismatch can never un-happen). Reclaim the slot and
+    // mask the line now rather than letting an abandoned binding storm
+    // this IRQ with doomed revalidations until the next reclaim drain
+    // prunes it.
+    let waiter_and_word = if space.cap_usable(&bound.notification) {
+        space
+            .notification_mut(bound.notification.object_ref)
+            .map(|notif| {
+                let waiter = notif.signal(bound.badge);
+                let word = waiter.map(|idx| notif.wait(idx)).flatten();
+                (waiter, word)
+            })
+    } else {
+        None
+    };
+    drop(space);
+    let Some((waiter, final_word)) = waiter_and_word else {
         let _ = abi::unbind_irq_if_dead(irq, &bound.notification);
         return;
     };
 
     if let Some(thread_idx) = waiter {
-            let final_word =
-                crate::cap::space::with_notification_mut(&bound.notification, |notif| {
-                    notif.wait(thread_idx)
-                })
-                .flatten();
-
             let val = final_word.unwrap_or(0);
             scheduler::with_tcb_mut(thread_idx, |tcb| tcb.notification_bits = val);
             scheduler::unblock_thread(thread_idx);

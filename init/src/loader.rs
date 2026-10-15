@@ -24,10 +24,18 @@ const SCRATCH_VADDR: u64 = 0x7000_0000_0000;
 ///
 /// `pub(crate)` for `exec.rs` — the `run <prog>` path consumes the same
 /// staging loop with a caller-managed frame-slot window.
+///
+/// `scratch_vaddr` selects the caller-private staging page in *init's*
+/// VSpace. Two runtime spawners live in that VSpace: the boot-time
+/// spawn path (`SCRATCH_VADDR`) and the exec service thread
+/// (`exec::EXEC_SCRATCH_VADDR`). Sharing one VA would let a concurrent
+/// `run` clobber an in-flight staging page of the other spawner, so the
+/// window is a parameter rather than the module constant.
 pub(crate) fn map_elf_image(
     image: &elfplan::ElfImage<'_>,
     vspace_phys: u64,
     frame_slot: &mut u64,
+    scratch_vaddr: u64,
 ) -> Result<(), &'static str> {
     for seg in image.load_segments() {
         let mut flags = 0;
@@ -45,7 +53,7 @@ pub(crate) fn map_elf_image(
             }
             if frame_map(
                 *frame_slot,
-                SCRATCH_VADDR,
+                scratch_vaddr,
                 veridian_shared::syscall_abi::FRAME_MAP_WRITE,
             ) == u64::MAX
             {
@@ -56,13 +64,13 @@ pub(crate) fn map_elf_image(
             // file-backed range this page intersects. The range is
             // in-bounds of the ELF image by `ElfImage::parse` contract.
             unsafe {
-                core::ptr::write_bytes(SCRATCH_VADDR as *mut u8, 0, 4096);
+                core::ptr::write_bytes(scratch_vaddr as *mut u8, 0, 4096);
                 if let Some((file_offset, copy_size, page_offset)) =
                     seg.file_range_for_page(page_vaddr)
                 {
                     core::ptr::copy_nonoverlapping(
                         image.data().as_ptr().add(file_offset as usize),
-                        (SCRATCH_VADDR + page_offset as u64) as *mut u8,
+                        (scratch_vaddr + page_offset as u64) as *mut u8,
                         copy_size,
                     );
                 }
@@ -316,7 +324,7 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) -> Result<(), &'static str> {
     }
 
     let mut current_frame_slot = frame_alloc_start;
-    map_elf_image(&image, vspace_phys, &mut current_frame_slot)?;
+    map_elf_image(&image, vspace_phys, &mut current_frame_slot, SCRATCH_VADDR)?;
 
     // Stack
     let stack_pages = 4u64;
@@ -665,7 +673,7 @@ pub fn spawn_agent(
     } else {
         FRAME_ALLOC_START + agent_idx * 1000
     };
-    map_elf_image(&image, vspace_phys, &mut current_frame_slot)?;
+    map_elf_image(&image, vspace_phys, &mut current_frame_slot, SCRATCH_VADDR)?;
 
     if let Some(safetensors) = safetensors_data {
         let st_base = 0x6000_0000_0000u64;
