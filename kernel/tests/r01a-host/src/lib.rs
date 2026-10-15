@@ -6487,6 +6487,13 @@ pub mod r19_b4;
 // and never occupy pending-exit table slots.
 pub mod lane03_faulted_reap;
 
+// Lane-03 (proc-ipc): stale wait-queue entry handling — dying/woken/
+// recycled threads linked on endpoint & notification queues are dropped
+// at dequeue (never delivered), enqueue refuses dying or already-linked
+// threads, requeue helpers are generation-gated, and the CAP_SPACE
+// purge walk unlinks registered waiters.
+pub mod lane03_ipc_stale_queue;
+
 // Phase 19 / R-19-1: dual-generation identity enforcement
 // (registry-slot and CDT-edge identity, propagation, and F-1 regressions).
 pub mod r19_identity_a1;
@@ -6700,3 +6707,6 @@ pub mod gcp_exec;
 pub mod gcp_exec_tests;
 
 
+// Lane 09 (memory-mm): MAP_ANON flag-namespace parity + agent-memory
+// grant-tank ceiling audit gates.
+pub mod mm_agent_mem_ceiling;

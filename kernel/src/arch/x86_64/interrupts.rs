@@ -588,6 +588,9 @@ fn handle_user_fault(frame: &InterruptFrame, fault_addr: u64) -> bool {
     // REV-01: the retained handler cap resolves only while it names the
     // exact live endpoint on a live edge — a stale cap (recycled slot or
     // revoked edge) is inert and falls back to the default handler.
+    // L03-IPC: capture the popped peer so the report install can be
+    // generation-gated — a lock-free pop→install window means the receiver
+    // may have died or its slot turned over in between.
     let send_result = crate::cap::space::with_endpoint_mut(&fault_handler, |ep| {
         let result = ep.send(current_idx, msg, 0);
         (result, ep.take_last_delivered())
