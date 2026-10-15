@@ -431,6 +431,21 @@ pub fn with_entry<R>(handle: u64, f: impl FnOnce(&VirtioDeviceEntry) -> R) -> Op
 ///      after steps 1–2 completed.
 #[allow(unused_variables)]
 pub fn revoke_device(device_handle: u64) -> Result<(), HandoffError> {
+    // Lane-07 lifecycle gate (F-11 analogue at table scope): revocation
+    // is a live-entry transition. Every other mutator in this module
+    // (`authorize_range`, `record_window`, `mark_queue_armed`,
+    // `mint_device_capability`) refuses `!active` — this one must too:
+    // a re-invocation on a tombstoned device would otherwise re-run the
+    // unmap+probe+reset ceremony and print a second "revocation PASS"
+    // for hardware work that did not happen. `!active` is reachable only
+    // via `teardown_device` below, so refusal can never strand a
+    // half-quiesced device — the ceremony already ran.
+    match with_entry(device_handle, |e| e.active) {
+        Some(true) => {}
+        Some(false) => return Err(HandoffError::DeviceInactive),
+        None => return Err(HandoffError::DeviceNotFound),
+    }
+
     #[cfg(feature = "iommu-program")]
     let _had_domain = {
         let domain = with_entry(device_handle, |e| e.iommu_domain).flatten();

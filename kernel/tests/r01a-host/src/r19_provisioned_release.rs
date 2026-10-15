@@ -146,3 +146,72 @@ fn p19_release_is_the_only_unbound_exit() {
         Some(DeviceLifecycle::Unprovisioned)
     );
 }
+
+/// LANE-07 (spawn-lifecycle audit): `revoke_device`'s documented
+/// contract is "a refused revoke still retires the session" — the bomb
+/// is defused and the handle spent on EVERY refusal. Two paths broke
+/// that:
+///
+/// * `find_index`'s `?` early-returned `UnknownDevice` while the session
+///   parameter was still armed — dropping it panicked the kernel on an
+///   armed DropBomb instead of returning the error.
+/// * The `attachment_epoch` bump ran `checked_add(1).ok_or(..)?` AFTER
+///   `states[index] = Revoked` — an overflow refusal would drop the armed
+///   session AND leave the device half-revoked (state moved, epoch not).
+///
+/// Both are unreachable through the public surface today (sessions only
+/// exist for manifest devices; the epoch starts at 1 and advances once
+/// per cycle) — these pins keep the contract textually honest.
+#[test]
+fn p19_revoke_retires_session_on_every_refusal() {
+    let broker_src = std::fs::read_to_string(format!(
+        "{}/../../../kernel/src/platform/broker/broker.rs",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .expect("broker.rs")
+    .replace("\r\n", "\n");
+
+    let revoke_at = broker_src
+        .find("pub fn revoke_device")
+        .expect("revoke_device");
+    let revoke_end = broker_src[revoke_at..]
+        .find("pub fn release_provisioned")
+        .map(|i| revoke_at + i)
+        .expect("next fn");
+    let revoke = &broker_src[revoke_at..revoke_end];
+
+    // find_index failure is a match arm that defuses before returning —
+    // no bare `?` may survive between fn entry and the state gate.
+    let find_err = revoke
+        .find("Err(error) => {")
+        .expect("find_index error arm");
+    let defuse = revoke[find_err..]
+        .find("session.bomb.defuse()")
+        .map(|i| find_err + i)
+        .expect("error arm defuses");
+    let ret = revoke[find_err..]
+        .find("return Err(error)")
+        .map(|i| find_err + i)
+        .expect("error arm returns");
+    assert!(
+        defuse < ret,
+        "the find_index refusal must defuse before returning"
+    );
+    let gate_at = revoke
+        .find("DeviceLifecycle::Bound")
+        .expect("Bound/Active gate");
+    assert!(
+        !revoke[..gate_at].contains("?"),
+        "no `?` may early-return an armed session before the state gate"
+    );
+
+    // After `states[index] = Revoked` the function must not `?` again —
+    // the epoch bump saturates instead of erroring out mid-transition.
+    let committed = revoke
+        .find("self.states[index] = DeviceLifecycle::Revoked")
+        .expect("Revoked commit");
+    assert!(
+        !revoke[committed..].contains(".ok_or("),
+        "no failable call may run after the Revoked commit"
+    );
+}
