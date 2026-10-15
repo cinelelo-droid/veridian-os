@@ -249,6 +249,42 @@ $MarkerProfiles = [ordered]@{
         "[init] Found and spawning 'registry.elf'",
         "[init] Found and spawning 'llm_agent.elf'"
     )
+    # storage-d2 (lane-02 + apex): the D3b server split — vfs_server mounts
+    # the brokered virtio-blk image and the driver's client passes a real
+    # read+write through it. Every marker below is causally ordered (init
+    # prints spawn lines sequentially; vfs's HELLO must precede the
+    # provider's hello print; 'vfs' must exist before the driver's client
+    # lookup succeeds). Driver-side D1/D2/D3a markers are deliberately
+    # absent: they interleave with init's later spawn lines
+    # nondeterministically.
+    'storage-d2'      = @(
+        '[BOOT] VeridianOS Bootloader',
+        '[KERN] VeridianOS boot',
+        '[KERN] BootInfo validated',
+        '[KERN] Memory management initialized',
+        '[PCI] device bdf=',
+        '[D1] blk device found',
+        '[PHASE4] virtio-pci transport initialized',
+        '[PHASE4] broker provisioned virtio-blk',
+        '[D1] broker grant complete',
+        'VeridianOS Phase V: Userland Transition',
+        '[KERN] Found initramfs',
+        '[LOADER] Process spawned and scheduled',
+        '[SCHED] Scheduler started',
+        '[init] Initramfs loaded successfully at ring 3!',
+        "[init] Found and spawning 'registry.elf'",
+        "[init] Found and spawning 'llm_agent.elf'",
+        "[init] Found and spawning 'vision_agent.elf'",
+        "[init] Found and spawning 'virtio_blk_driver.elf'",
+        "[init] Found and spawning 'vfs_server.elf'",
+        '[VFS] alive',
+        '[VFS] blk provider endpoint ok',
+        '[D3] provider hello ok',
+        '[D3] vfs server: mount ok',
+        '[VFS] registered as vfs',
+        '[D3] client read via server: PASS bytes=768',
+        '[D3] client write via server: PASS bytes=48'
+    )
 }
 
 # -- Helpers -------------------------------------------------------------
@@ -458,6 +494,21 @@ $GateProfiles = [ordered]@{
         KernelFeatures = 'storage-d1'
         StorageD1      = $true   # create-disk.ps1 -StorageD1: stages the ring-3 driver + vfs_server ELFs
         Markers        = @('storage')
+        QemuExtraArgs  = @(
+            '-machine', 'q35',
+            '-cpu', 'max',
+            '-device', 'intel-iommu,dma-translation=on',
+            '-drive', 'file={BLKIMG},if=none,id=testdrv,format=raw',
+            '-device', 'virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on'
+        )
+        Smp            = 1
+        ScratchBlkImg  = $true
+        Notes          = 'virtio-blk + VT-d (lane08 recipe); scratch D1 image auto-created'
+    }
+    'storage-d2' = @{
+        KernelFeatures = 'storage-d1'
+        StorageD1      = $true
+        Markers        = @('storage-d2')
         QemuExtraArgs  = @(
             '-machine', 'q35',
             '-cpu', 'max',
