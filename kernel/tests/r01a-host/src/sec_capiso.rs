@@ -2594,4 +2594,227 @@ mod tests {
             .expect("control retype");
         assert!(space.test_slot_cap(root, 5).is_some());
     }
+
+    // ─── F. Funnel consolidation + delegation depth (lane-14) ─────────
+
+    /// F1: `move_cap_between_slots` routes its destination write through
+    /// the `insert_cap_slot` funnel — the Vm-family/DmaDomain EXECUTE
+    /// tripwire fires on a move, the refusal leaves the source cap in
+    /// place, and an edge-less cap is stamped exactly like any other
+    /// insert (funnel equivalence on both branches).
+    #[test]
+    fn move_routes_through_the_insert_funnel() {
+        use crate::cap::capability::CDT_NODE_NONE;
+        let _g = lock();
+        let (mut space, root, foreign) = fresh_space();
+
+        // A live DmaDomain object + a rights-poisoned cap installed via
+        // the RAW seam (the funnel itself would refuse it — that is the
+        // point: the tripwire must still fire downstream of a bypass).
+        let handle = space.test_alloc_dma_domain().expect("domain object");
+        space
+            .test_raw_insert_cap(
+                root,
+                4,
+                Capability::for_object(CapType::DmaDomain, CapRights::ALL, handle),
+            )
+            .expect("raw poisoned cap");
+        assert!(
+            space.test_slot_cap(root, 4).is_some(),
+            "poisoned cap resolves at the raw slot level"
+        );
+
+        assert!(
+            space.test_move_cap(root, 4, 2, 9).is_err(),
+            "EXECUTE on DmaDomain must be refused at the move's funnel"
+        );
+        // Fail-closed: a refused move loses nothing — the source slot is
+        // retained and no destination slot was written.
+        let retained = space.test_slot_cap(root, 4).expect("source retained");
+        assert_eq!(retained.cdt_node, CDT_NODE_NONE, "cap value untouched");
+        assert!(space.test_slot_cap(foreign, 9).is_none(), "dest empty");
+
+        // Success-path equivalence: an edge-less cap moved through the
+        // funnel is stamped a root edge by `ensure_root_cdt_node`.
+        let handle2 = space.test_alloc_dma_domain().expect("domain object 2");
+        space
+            .test_raw_insert_cap(
+                root,
+                5,
+                Capability::for_object(
+                    CapType::DmaDomain,
+                    CapRights::DMA_DOMAIN_FAMILY,
+                    handle2,
+                ),
+            )
+            .expect("raw family-legal cap");
+        space
+            .test_move_cap(root, 5, 2, 10)
+            .expect("legal move succeeds through the funnel");
+        assert!(space.test_slot_cap(root, 5).is_none(), "source cleared");
+        let moved = space.test_slot_cap(foreign, 10).expect("moved cap");
+        assert_ne!(
+            moved.cdt_node, CDT_NODE_NONE,
+            "edge-less cap stamped by the funnel during the move"
+        );
+        assert!(CapabilitySpace::test_cap_edge_valid(&moved));
+    }
+
+    /// F2: the IPC deposit path mirrors the funnel's EXECUTE tripwire in
+    /// its validation phase — a rights-poisoned cap is refused before any
+    /// receiver slot is written, preserving transaction atomicity.
+    #[test]
+    fn ipc_deposit_mirrors_the_execute_tripwire() {
+        let _g = lock();
+        let (mut space, _root, receiver) = fresh_space();
+        let handle = space.test_alloc_dma_domain().expect("domain object");
+        let recv = receiver_handle(&space, receiver);
+
+        let poisoned =
+            Capability::for_object(CapType::DmaDomain, CapRights::ALL, handle);
+        let caps = [Some(poisoned), None, None];
+        assert!(
+            space
+                .deposit_ipc_caps_transactional(recv, &caps, 1)
+                .is_err(),
+            "EXECUTE-carrying DmaDomain cap refused in validation"
+        );
+        // Nothing deposited — the scan starts at slot 16.
+        for slot in 16..20 {
+            assert!(
+                space.test_slot_cap(receiver, slot).is_none(),
+                "no partial deposit at slot {slot}"
+            );
+        }
+
+        // Control: the same domain with family-legal rights deposits.
+        let legal = Capability::for_object(
+            CapType::DmaDomain,
+            CapRights::DMA_DOMAIN_FAMILY,
+            handle,
+        );
+        let caps = [Some(legal), None, None];
+        let (slots, n) = space
+            .deposit_ipc_caps_transactional(recv, &caps, 1)
+            .expect("family-legal deposit succeeds");
+        assert_eq!(n, 1);
+        assert!(space.test_slot_cap(receiver, slots[0] as usize).is_some());
+    }
+
+    /// F3: `CDT::derive` enforces MAX_CDT_DEPTH — a chain grows to the
+    /// bound and no further, a depth refusal consumes no node, and
+    /// breadth (a sibling derived at depth MAX-1) is unaffected.
+    #[test]
+    fn cdt_derive_refuses_past_max_delegation_depth() {
+        use crate::cap::cdt::{CapDerivationTree, MAX_CDT_DEPTH};
+        let _g = lock();
+        let mut cdt = CapDerivationTree::new();
+        cdt.init(2 * MAX_CDT_DEPTH + 8);
+        let (mut node, _gen) = cdt.create_root().expect("root");
+        let mut penultimate = node;
+        for expected_depth in 1..=MAX_CDT_DEPTH {
+            penultimate = node;
+            let (child, _g) = cdt.derive(node).expect("derive within bound");
+            assert_eq!(cdt.depth(child), expected_depth);
+            node = child;
+        }
+        // `node` sits at exactly MAX_CDT_DEPTH; `penultimate` at MAX-1.
+        let count_at_bound = cdt.count();
+        assert!(
+            cdt.derive(node).is_none(),
+            "delegation past MAX_CDT_DEPTH refused"
+        );
+        assert_eq!(
+            cdt.count(),
+            count_at_bound,
+            "a depth refusal consumes no node"
+        );
+        let (sibling, _sg) = cdt
+            .derive(penultimate)
+            .expect("depth MAX-1 parent still derives");
+        assert_eq!(cdt.depth(sibling), MAX_CDT_DEPTH);
+    }
+
+    /// F4: the bound holds end-to-end — minting along a delegation chain
+    /// is refused at MAX_CDT_DEPTH, and an IPC deposit off a bound-depth
+    /// cap fails with its partial CDT preparation rolled back (no leaked
+    /// node, no written receiver slot).
+    #[test]
+    fn delegation_depth_bound_holds_through_mint_and_ipc() {
+        use crate::cap::cdt::MAX_CDT_DEPTH;
+        let _g = lock();
+        let (mut space, root, foreign) = fresh_space();
+
+        // A wide CNode at root slot 3 carries the chain — radix 7 gives
+        // 128 slots, comfortably past MAX_CDT_DEPTH+2.
+        let big = space.test_create_cnode(7).expect("big cnode");
+        space
+            .test_insert_cap(
+                root,
+                3,
+                Capability::new(CapType::CNode, CapRights::ALL, big),
+            )
+            .expect("big cnode cap");
+        space.test_create_notification(root, 4).expect("seed notif");
+
+        // Mint hop k installs a depth-k cap at big[k]. The cptr naming
+        // big[s] from the root (radix 6) is `3 | (s << 6)`; slot 0 of a
+        // child cnode is unaddressable (zero remaining bits terminate the
+        // walk), so the chain uses slots 1..=MAX_CDT_DEPTH.
+        let mut src_cptr = 4u64;
+        for hop in 1..=MAX_CDT_DEPTH {
+            space
+                .test_mint_cap(root, src_cptr, 3, hop, CapRights::ALL, 0)
+                .expect("mint within bound");
+            src_cptr = 3 | ((hop as u64) << 6);
+        }
+        let deepest = space
+            .test_slot_cap(big, MAX_CDT_DEPTH)
+            .expect("deepest cap");
+        assert_eq!(CDT.lock().depth(deepest.cdt_node), MAX_CDT_DEPTH);
+
+        // Hop MAX+1: the source edge sits exactly at the bound — refused,
+        // and no destination slot was written.
+        assert!(
+            space
+                .test_mint_cap(
+                    root,
+                    src_cptr,
+                    3,
+                    MAX_CDT_DEPTH + 1,
+                    CapRights::ALL,
+                    0
+                )
+                .is_err(),
+            "mint past MAX_CDT_DEPTH refused"
+        );
+        assert!(space.test_slot_cap(big, MAX_CDT_DEPTH + 1).is_none());
+
+        // IPC deposit of a bound-depth cap fails; the sibling edge
+        // prepared at index 0 of the same transaction is revoked, so the
+        // CDT count is unchanged and no receiver slot was written.
+        let root_cap = root_cap_of(&space, root);
+        let caps = space
+            .resolve_ipc_send_caps(&root_cap, &[4, src_cptr])
+            .expect("resolve seed + bound-depth caps");
+        let recv = receiver_handle(&space, foreign);
+        let count_before = CDT.lock().count();
+        assert!(
+            space
+                .deposit_ipc_caps_transactional(recv, &caps, 2)
+                .is_err(),
+            "depositing a bound-depth cap fails"
+        );
+        assert_eq!(
+            CDT.lock().count(),
+            count_before,
+            "the index-0 child prepared this transaction was revoked"
+        );
+        for slot in 16..18 {
+            assert!(
+                space.test_slot_cap(foreign, slot).is_none(),
+                "no partial deposit at slot {slot}"
+            );
+        }
+    }
 }

@@ -3446,7 +3446,7 @@ impl CapabilitySpace {
         dest_slot: usize,
     ) -> Result<(), &'static str> {
         let source_slot = usize::try_from(source_cptr).map_err(|_| "invalid source cptr")?;
-        {
+        let cap = {
             let Some(root_cnode) = self.cnode(root_cnode_id) else {
                 return Err("invalid root CNode object");
             };
@@ -3469,7 +3469,8 @@ impl CapabilitySpace {
             if !self.cap_names_live_object(&cap) || !Self::cap_edge_valid(&cap) {
                 return Err("source capability is stale (dead object or revoked edge)");
             }
-        }
+            cap
+        };
 
         let dest_cnode_cap = self.resolve_dest_cnode(root_cnode_id, dest_cnode_cptr)?;
         let dest_cnode_id = dest_cnode_cap.object_ref;
@@ -3486,15 +3487,39 @@ impl CapabilitySpace {
             }
         }
 
-        let cap = self
+        // F-L14-3 (lane-14 sec-capiso): the deposit runs through the
+        // `insert_cap_slot` funnel BEFORE the source slot is cleared, so
+        // its tripwires — the Vm-family/DmaDomain EXECUTE ban, the
+        // generation-stamp assert, and `ensure_root_cdt_node` edge
+        // stamping — apply to moves exactly as to every other slot
+        // write. A funnel refusal here leaves the source cap untouched:
+        // a failed move never loses authority (fail-closed). The
+        // previous raw `CNode::insert` was a funnel bypass — an
+        // "unreachable" illegal state (a rights-poisoned cap can only
+        // exist via a bypass) would have been propagated instead of
+        // refused.
+        let source_had_edge = cap.cdt_node != CDT_NODE_NONE;
+        self.insert_cap_slot(dest_cnode_id, dest_slot, cap)?;
+
+        // The source slot was proven occupied under this same CAP_SPACE
+        // hold, so removal cannot fail. If it ever did, roll the deposit
+        // back — two live copies of the same authority would be
+        // amplification, not a move — and free the root edge the funnel
+        // may have stamped so the impossible path leaks nothing.
+        if self
             .cnode_mut(root_cnode_id)
             .and_then(|cn| cn.remove(source_slot))
-            .ok_or("failed to remove source capability")?;
-
-        let dest_cnode = self
-            .cnode_mut(dest_cnode_id)
-            .ok_or("invalid destination CNode object")?;
-        dest_cnode.insert(dest_slot, cap);
+            .is_none()
+        {
+            if let Some(dest_cnode) = self.cnode_mut(dest_cnode_id) {
+                if let Some(inserted) = dest_cnode.remove(dest_slot) {
+                    if !source_had_edge && inserted.cdt_node != CDT_NODE_NONE {
+                        CDT.lock().revoke(inserted.cdt_node);
+                    }
+                }
+            }
+            return Err("failed to remove source capability");
+        }
         Ok(())
     }
 
@@ -3693,6 +3718,20 @@ impl CapabilitySpace {
             if cap.cap_type == CapType::SharedFrame {
                 return Err("SharedFrame IPC transfer requires a separate transaction");
             }
+            // F-L14-3 (lane-14 sec-capiso): the commit phase below writes
+            // receiver slots with `CNode::insert` directly, so every
+            // fallible `insert_cap_slot` check must be mirrored HERE in
+            // the validation phase where a refusal still aborts the whole
+            // transaction cleanly. This is the funnel's R0.5/A16-D-4
+            // tripwire — without it a rights-poisoned Vm-family or
+            // DmaDomain cap (constructible only via a funnel bypass, but
+            // fail-closed means assuming one exists) would be propagated
+            // by IPC instead of refused.
+            if (cap.cap_type.is_vm_family() || cap.cap_type.is_dma_domain())
+                && cap.has_right(CapRights::EXECUTE)
+            {
+                return Err("EXECUTE is never legal on Vm-family or DmaDomain capabilities");
+            }
             if cap.cap_type == CapType::Frame {
                 let owner_root = self
                     .frame_owner_cspace_root(cap.object_ref)
@@ -3748,12 +3787,30 @@ impl CapabilitySpace {
             }
             for index in 0..count {
                 let cap = caps[index].as_ref().expect("validated IPC cap");
-                derived_nodes[index] = if cap.cdt_node == CDT_NODE_NONE {
+                let derived = if cap.cdt_node == CDT_NODE_NONE {
                     cdt.create_root()
-                        .ok_or("failed to allocate IPC capability CDT root")?
+                        .ok_or("failed to allocate IPC capability CDT root")
                 } else {
                     cdt.derive(cap.cdt_node)
-                        .ok_or("failed to derive IPC capability CDT node")?
+                        .ok_or("failed to derive IPC capability CDT node")
+                };
+                derived_nodes[index] = match derived {
+                    Ok(node) => node,
+                    Err(err) => {
+                        // L14-2: a mid-prepare failure is reachable now
+                        // that `derive` also enforces the delegation-depth
+                        // bound — revoke the children already prepared in
+                        // this transaction, mirroring the injected-
+                        // failure cleanup below. An un-revoked node stays
+                        // a live child of the source edge and leaks pool
+                        // capacity until the source is revoked.
+                        for node in derived_nodes.iter().take(index) {
+                            if node.0 != CDT_NODE_NONE {
+                                cdt.revoke(node.0);
+                            }
+                        }
+                        return Err(err);
+                    }
                 };
 
                 #[cfg(feature = "r01b-runtime-ipc")]
@@ -3802,6 +3859,30 @@ impl CapabilitySpace {
             let mut derived = caps[index].as_ref().expect("validated IPC cap").clone();
             derived.cdt_node = derived_nodes[index].0;
             derived.cdt_gen = derived_nodes[index].1;
+            // F-L14-3 funnel-equivalence invariant: this raw
+            // `CNode::insert` is provably equivalent to routing through
+            // `insert_cap_slot`, because every fallible funnel check has
+            // already run inside this transaction while failure was
+            // still clean:
+            //   * CNode validity + slot range + slot emptiness — `slots[]`
+            //     was built by scanning verified-empty slots inside
+            //     `receiver.num_slots()`, and the receiver cannot change
+            //     under this CAP_SPACE hold;
+            //   * Vm-family/DmaDomain EXECUTE tripwire — mirrored in the
+            //     validation loop above (a refusal aborts before any
+            //     deposit);
+            //   * generation-stamp assert — subsumed by the stronger,
+            //     non-debug `cap_names_live_object` + `cap_edge_valid`
+            //     checks at validation AND the generation-exact
+            //     commit-time revalidation above;
+            //   * `ensure_root_cdt_node` — the edge is stamped explicitly
+            //     here from `derived_nodes` (`create_root` when the
+            //     source had none), which the funnel would no-op on.
+            // Do NOT "fix" this by calling `insert_cap_slot` at commit:
+            // a future fallible funnel check would then abort the
+            // transaction after earlier caps were already deposited,
+            // silently breaking atomicity. Funnel policy changes belong
+            // in the validation phase.
             let replaced = receiver.insert(slots[index] as usize, derived);
             debug_assert!(replaced.is_none());
         }
@@ -3934,6 +4015,25 @@ impl CapabilitySpace {
     #[cfg(test)]
     pub(crate) fn test_remove_cap(&mut self, cnode_id: u64, slot: usize) -> Option<Capability> {
         self.cnode_mut(cnode_id)?.remove(slot)
+    }
+
+    /// Lane-14 test helper: a deliberately funnel-bypassing raw slot
+    /// write — a `CNode::insert` with no tripwires and no edge stamping.
+    /// Exists ONLY to fixture states that could never arise through
+    /// `insert_cap_slot` (e.g. a rights-poisoned cap) so tests can prove
+    /// downstream paths still refuse or contain them.
+    #[cfg(test)]
+    pub(crate) fn test_raw_insert_cap(
+        &mut self,
+        cnode_id: u64,
+        slot: usize,
+        cap: Capability,
+    ) -> Result<(), &'static str> {
+        let cnode = self.cnode_mut(cnode_id).ok_or("invalid CNode object")?;
+        if cnode.insert(slot, cap).is_some() {
+            return Err("slot was occupied");
+        }
+        Ok(())
     }
 
     #[cfg(test)]
@@ -4946,6 +5046,17 @@ impl CapabilitySpace {
                         } else {
                             // Valid caps in foreign CSpaces are left in place;
                             // only corpses are swept.
+                            //
+                            // F-L14-3 funnel note: this raw `CNode::insert`
+                            // is NOT an authority insertion — it restores
+                            // the exact cap just removed from this same
+                            // slot, unmodified, after `cap_edge_valid_with`
+                            // proved the edge live. The funnel checks are
+                            // inapplicable by construction: the slot is
+                            // provably empty (this loop just removed its
+                            // occupant), the cap passed the funnel when it
+                            // was first installed, and a fallible call here
+                            // could strand the sweep pass mid-iteration.
                             cnode.insert(i, cap);
                         }
                     }
