@@ -4903,8 +4903,33 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             }
         }
-        crate::syscall::abi::SYS_DMA_RESERVED_67
-        | crate::syscall::abi::SYS_DMA_RESERVED_68
+        crate::syscall::abi::SYS_DMA_DOMAIN_BIND_NOTIFICATION => {
+            // R0.6 §4.6: RDI = domain_cptr (WRITE on the DmaDomain
+            // cap), RSI = notification_cptr (WRITE — the
+            // signal-authority right `SYS_INTERRUPT_BIND` also
+            // requires of its notification). Both caps resolve inside
+            // the caller's own CSpace — the owner can only bind a
+            // Notification it already holds (ADR-0010: the bind
+            // grants no new authority). The stored binding is the
+            // generation-exact registry handle of the live instance
+            // (R-16-D): a fault can never reach a recycled occupant.
+            let caller_root = match current_cspace_root() {
+                Ok(r) => r.object_ref,
+                Err(_) => return u64::MAX,
+            };
+            let mut space = crate::cap::space::CAP_SPACE.lock();
+            match space.dma_domain_bind_notification(caller_root, frame.rdi, frame.rsi) {
+                Ok(()) => 0,
+                Err(err) => {
+                    crate::serial_println!(
+                        "[DMA] SYS_DMA_DOMAIN_BIND_NOTIFICATION: {}",
+                        err.as_str()
+                    );
+                    err.as_return_code()
+                }
+            }
+        }
+        crate::syscall::abi::SYS_DMA_RESERVED_68
         | crate::syscall::abi::SYS_DMA_RESERVED_69 => {
             crate::serial_println!(
                 "[DMA] syscall {} not implemented in this step",
