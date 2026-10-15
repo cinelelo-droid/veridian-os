@@ -210,13 +210,28 @@ impl FrameObject {
         self.pmm_order
     }
 
+    /// Record a live `vspace_root`+`user_vaddr` translation of this frame.
+    ///
+    /// SEC-15: returns false — no record written — when the fixed-size
+    /// `MAX_MAPPINGS` table is full. Callers MUST treat a false return as
+    /// a hard failure and roll the PTE back: a mapping the table cannot
+    /// record is invisible to `SYS_FRAME_UNMAP`, `unmap_frame_translations`
+    /// and `drop_dead_vspace_records`, so it would outlive the frame's own
+    /// reclamation and leave a stale PTE wired to a recycled physical page.
+    /// (Pre-gate with `mappings_table_full` inside the same CAP_SPACE hold —
+    /// under that hold the table cannot change, so a false return after a
+    /// passed pre-check is unreachable but must still fail closed.)
+    pub(crate) fn mappings_table_full(&self) -> bool {
+        self.mappings.iter().all(Option::is_some)
+    }
+
     pub(crate) fn add_mapping(
         &mut self,
         vspace_root: PhysAddr,
         user_vaddr: u64,
         map_flags: u64,
         mapper_cspace_root: u64,
-    ) {
+    ) -> bool {
         let mapping = FrameMapping {
             vspace_root,
             user_vaddr,
@@ -226,9 +241,10 @@ impl FrameObject {
         for slot in self.mappings.iter_mut() {
             if slot.is_none() {
                 *slot = Some(mapping);
-                break;
+                return true;
             }
         }
+        false
     }
 
     pub(crate) fn remove_mapping_exact(&mut self, mapping: FrameMapping) -> bool {

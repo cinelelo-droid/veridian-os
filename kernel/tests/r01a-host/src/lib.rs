@@ -290,6 +290,15 @@ pub mod mm {
         pub static TRANSLATIONS: Mutex<BTreeMap<(u64, u64), u64>> =
             Mutex::new(BTreeMap::new());
 
+        /// SEC-15: folded effective permission bits per translation —
+        /// the production `translate_user` ANDs USER|WRITABLE across every
+        /// walked level; the model stores the already-folded value so
+        /// tests can pin a page read-only or supervisor-only at the leaf.
+        /// `map_page` seeds PRESENT|USER|WRITABLE (the common user page);
+        /// `map_page_with_flags` installs an explicit set.
+        pub static TRANSLATION_FLAGS: Mutex<BTreeMap<(u64, u64), u64>> =
+            Mutex::new(BTreeMap::new());
+
         /// Mirror of the kernel PTE flag set (`mm/vmm.rs` `PageFlags`) —
         /// production `syscall::helpers::decode_frame_page_flags` builds
         /// these values.
@@ -377,16 +386,30 @@ pub mod mm {
             }
 
             /// Seed a translation (tests stand in for `SYS_FRAME_MAP`).
+            /// Flags default to a writable user page, matching what a real
+            /// `SYS_FRAME_MAP` of a R/W frame installs.
             pub fn map_page(&mut self, virt: VirtAddr, phys: PhysAddr) {
-                TRANSLATIONS
-                    .lock()
-                    .insert((self.pml4_phys.as_u64(), virt.as_u64()), phys.as_u64());
+                self.map_page_with_flags(
+                    virt,
+                    phys,
+                    PageFlags::PRESENT.0 | PageFlags::USER.0 | PageFlags::WRITABLE.0,
+                );
+            }
+
+            /// Seed a translation with explicit folded-permission bits —
+            /// drives `translate_user`'s USER/WRITABLE gate in tests.
+            pub fn map_page_with_flags(&mut self, virt: VirtAddr, phys: PhysAddr, flags: u64) {
+                let key = (self.pml4_phys.as_u64(), virt.as_u64());
+                TRANSLATIONS.lock().insert(key, phys.as_u64());
+                TRANSLATION_FLAGS.lock().insert(key, flags);
             }
 
             pub fn unmap_page(&mut self, virt: VirtAddr) -> Result<PhysAddr, UnmapError> {
+                let key = (self.pml4_phys.as_u64(), virt.as_u64());
+                TRANSLATION_FLAGS.lock().remove(&key);
                 TRANSLATIONS
                     .lock()
-                    .remove(&(self.pml4_phys.as_u64(), virt.as_u64()))
+                    .remove(&key)
                     .map(PhysAddr::new)
                     .ok_or(UnmapError::NotMapped)
             }
@@ -397,6 +420,26 @@ pub mod mm {
                     .get(&(self.pml4_phys.as_u64(), virt.as_u64()))
                     .copied()
                     .map(PhysAddr::new)
+            }
+
+            /// SEC-15 model of the production folded-permission walk: a
+            /// translation resolves only when its folded flags carry USER
+            /// (and WRITABLE when `for_write`).
+            pub fn translate_user(&self, virt: VirtAddr, for_write: bool) -> Option<PhysAddr> {
+                let key = (self.pml4_phys.as_u64(), virt.as_u64());
+                let phys = TRANSLATIONS.lock().get(&key).copied()?;
+                let flags = TRANSLATION_FLAGS
+                    .lock()
+                    .get(&key)
+                    .copied()
+                    .unwrap_or(PageFlags::PRESENT.0 | PageFlags::USER.0 | PageFlags::WRITABLE.0);
+                if flags & PageFlags::PRESENT.0 == 0 || flags & PageFlags::USER.0 == 0 {
+                    return None;
+                }
+                if for_write && flags & PageFlags::WRITABLE.0 == 0 {
+                    return None;
+                }
+                Some(PhysAddr::new(phys))
             }
         }
 
@@ -655,6 +698,7 @@ pub mod mm {
         pub fn reset_vspaces() {
             *CREATED_VSPACES.lock() = [const { None }; 128];
             TRANSLATIONS.lock().clear();
+            TRANSLATION_FLAGS.lock().clear();
             set_active_pml4_for_test(PhysAddr::new(0));
         }
     }
