@@ -4362,41 +4362,69 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
         }
         #[cfg(feature = "virtio")]
         SYS_VIRTIO_DMA_UNMAP => {
+            // RDI = VirtioDevice cap (WRITE), RSI = iova, RDX = len.
+            // Lane-08 audit closeout (L12 surface flags): the return code
+            // must tell the truth about whether anything was unmapped.
             let cap = match lookup_typed_cptr(frame.rdi, CapType::VirtioDevice, CapRights::WRITE) {
                 Ok(c) => c,
                 Err(_) => return u64::MAX,
             };
-            let table = crate::virtio::handoff::VIRTIO_DEVICES.lock();
+            let mut table = crate::virtio::handoff::VIRTIO_DEVICES.lock();
             let idx = cap.object_ref as usize;
             if idx >= crate::virtio::handoff::MAX_VIRTIO_DEVICES {
                 return u64::MAX;
             }
-            let entry = match table[idx].as_ref() {
+            let entry = match table[idx].as_mut() {
                 Some(e) if e.active => e,
                 _ => return u64::MAX,
             };
-            if !entry.active {
-                return u64::MAX;
+            #[cfg(not(feature = "iommu-program"))]
+            {
+                // No IOMMU backend exists in this build and
+                // SYS_VIRTIO_DMA_MAP fails closed (dma_map_and_record ->
+                // u64::MAX), so nothing could ever have been mapped through
+                // this verb's pair - reporting success would be a lie.
+                // TYPED-STUB contract: the caller learns the operation is
+                // unsupported, matching the reserved 67-69 arms.
+                let _ = entry;
+                crate::serial_println!(
+                    "[VIRTIO] DMA_UNMAP unsupported: no IOMMU backend in this build"
+                );
+                crate::syscall::abi::SYS_ERR_DMA_UNSUPPORTED
             }
-            let iova = frame.rsi;
-            let len = frame.rdx;
             #[cfg(feature = "iommu-program")]
             {
-                match table[idx].as_ref().and_then(|e| e.iommu_domain) {
-                    Some(domain) => {
-                        if crate::iommu::unmap_domain_iova(domain, crate::iommu::Iova(iova), len)
-                            .is_err()
-                        {
-                            return u64::MAX;
-                        }
-                        if crate::iommu::flush_domain_iotlb().is_err() {
-                            return u64::MAX;
-                        }
-                    }
+                let iova = frame.rsi;
+                let len = frame.rdx;
+                let domain = match entry.iommu_domain {
+                    Some(domain) => domain,
                     None => return u64::MAX,
+                };
+                // Exact-match contract (R0.6 2.5 parity with
+                // SYS_DMA_UNMAP): the pair must name the recorded DMA
+                // window; unmap-of-unmapped is a typed denial, not a
+                // silent hardware no-op.
+                if crate::virtio::handoff::unmap_window_exact(entry, iova, len).is_err() {
+                    crate::serial_println!(
+                        "[VIRTIO] DMA_UNMAP denied: no exact recorded window iova={:#x} len={:#x}",
+                        iova,
+                        len
+                    );
+                    return crate::syscall::abi::SYS_ERR_DMA_DENIED;
                 }
+                if crate::iommu::unmap_domain_iova(domain, crate::iommu::Iova(iova), len)
+                    .is_err()
+                {
+                    return u64::MAX;
+                }
+                if crate::iommu::flush_domain_iotlb().is_err() {
+                    return u64::MAX;
+                }
+                // Backend unmap committed - drop the record so a repeated
+                // unmap of this range reports nothing-mapped.
+                entry.window = None;
+                0
             }
-            0
         }
         #[cfg(feature = "virtio")]
         crate::syscall::abi::SYS_VIRTIO_BIND => {

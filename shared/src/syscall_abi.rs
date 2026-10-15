@@ -80,7 +80,7 @@
 //! | `SYS_VIRTIO_GET_STATUS`ᶻ | cap_cptr | — | — | — | — | — | — | status / MAX |
 //! | `SYS_VIRTIO_SET_STATUS`ᶻ | cap_cptr | status | — | — | — | — | — | 0 / MAX |
 //! | `SYS_VIRTIO_DMA_MAP`ᶻ | cap_cptr | vaddr | len | perms | — | — | — | iova / MAX |
-//! | `SYS_VIRTIO_DMA_UNMAP`ᶻ | cap_cptr | iova | len | — | — | — | — | 0 / MAX |
+//! | `SYS_VIRTIO_DMA_UNMAP`ᶻ | cap_cptr | iova | len | — | — | — | — | 0 / DENIEDⁱ / UNSUPPORTEDⁱ / MAX |
 //! | `SYS_VIRTIO_BIND`ᶻ | cnode_cptr | slot | auth_cptr | handle | — | — | — | 0 / MAX |
 //! | `SYS_VIRTIO_ROUNDTRIP_RESULT`ᶻ | cap_cptr | verdict | used_idx | checksum | — | — | — | 0 / MAX |
 //! | `SYS_PROCESS_EXIT` | — | — | — | — | — | — | — | never / MAX |
@@ -128,6 +128,11 @@
 //!   `SYS_ERR_DMA_UNSUPPORTED`).
 //! - **††** `SYS_DMA_DOMAIN_GETFAULT`: on a recorded fault (RAX=0) the
 //!   record is returned in RSI=reason, RDX=iova, R10=device_attachment_id.
+//! - **ⁱ** `SYS_VIRTIO_DMA_UNMAP` (Lane-08 audit closeout): exact-match
+//!   contract — `(iova, len)` must name the recorded DMA window, else
+//!   `SYS_ERR_DMA_DENIED` (nothing was unmapped). Without an
+//!   `iommu-program` backend the verb cannot have ever mapped anything,
+//!   so it reports `SYS_ERR_DMA_UNSUPPORTED` — never a silent `0`.
 //!
 //! ### `SYS_TCB_CONFIGURE` Notes
 //!
