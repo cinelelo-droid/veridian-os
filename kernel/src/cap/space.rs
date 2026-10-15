@@ -1281,6 +1281,26 @@ impl CapabilitySpace {
             self.insert_cap_slot(root_cnode_id, slot as usize, cap)?;
         }
 
+        // ADR-0005 loader-image pool: two buddy-safe 4 MiB untypeds the
+        // loader carves agent ELF images, main stacks, scratch frames, and
+        // the safetensors mapping from. Splitting image pages off the
+        // bootstrap untyped keeps that region for small kernel objects
+        // (endpoints/TCBs/CNodes); the three default-profile agent images
+        // alone would otherwise exhaust it mid-spawn.
+        for &slot in veridian_shared::syscall_abi::AGENT_IMAGE_UNTYPED_SLOTS.iter() {
+            let base = crate::mm::pmm::PMM
+                .lock()
+                .allocate(FRAME_UNTYPED_ORDER)
+                .ok_or("failed to allocate agent-image untyped")?;
+            let handle = self.alloc_untyped(UntypedMemory::new_owned(
+                base,
+                frame_ut_size_bits,
+                FRAME_UNTYPED_ORDER as u8,
+            ))?;
+            let cap = Capability::for_object(CapType::Untyped, CapRights::ALL, handle);
+            self.insert_cap_slot(root_cnode_id, slot as usize, cap)?;
+        }
+
         // Insert global IoPort capability (allows ports 0..65535)
         let ioport_cap = Capability::new(CapType::IoPort, CapRights::ALL, 0xFFFF0000u64);
         self.insert_cap_slot(root_cnode_id, ROOT_IOPORT_SLOT, ioport_cap)?;

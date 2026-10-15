@@ -1352,7 +1352,11 @@ fn validate_multi_process() -> bool {
 
     for page_idx in 0..reg_pages {
         let frame_slot = CPTR_TEST_REGISTRY_CODE_FRAME_BASE + page_idx as u64;
-        if retype_frame_4k_into(frame_slot) == u64::MAX {
+        // LANE-09: validation-path frames draw from the dedicated frame
+        // untyped (bootstrap slot 23), not the bootstrap untyped — the
+        // agent-image pool offload plus this split keep the 4 MiB
+        // bootstrap region for small kernel objects only.
+        if retype_phase6_frame(frame_slot) == u64::MAX {
             fail!("[init-tx] reg code frame retype failed\n");
         }
         let local_map = TEST_FRAME_VADDR + (page_idx as u64 * 0x1000);
@@ -1382,7 +1386,7 @@ fn validate_multi_process() -> bool {
 
     for page_idx in 0..rodata_pages {
         let frame_slot = CPTR_TEST_REGISTRY_RODATA_FRAME_BASE + page_idx as u64;
-        if retype_frame_4k_into(frame_slot) == u64::MAX {
+        if retype_phase6_frame(frame_slot) == u64::MAX {
             fail!("[init-tx] reg rodata frame retype failed\n");
         }
         let local_map = TEST_FRAME_VADDR + (page_idx as u64 * 0x1000);
@@ -1491,7 +1495,7 @@ fn validate_multi_process() -> bool {
 
     for page_idx in 0..echo_pages {
         let frame_slot = CPTR_ECHO_CODE_FRAME_BASE + page_idx as u64;
-        if retype_frame_4k_into(frame_slot) == u64::MAX {
+        if retype_phase6_frame(frame_slot) == u64::MAX {
             fail!("[init-tx] echo code frame retype failed\n");
         }
         let local_map = TEST_FRAME_VADDR + (page_idx as u64 * 0x1000);
@@ -1521,7 +1525,7 @@ fn validate_multi_process() -> bool {
 
     for page_idx in 0..rodata_pages {
         let frame_slot = CPTR_TEST_ECHO_RODATA_FRAME_BASE + page_idx as u64;
-        if retype_frame_4k_into(frame_slot) == u64::MAX {
+        if retype_phase6_frame(frame_slot) == u64::MAX {
             fail!("[init-tx] echo rodata frame retype failed\n");
         }
         let local_map = TEST_FRAME_VADDR + (page_idx as u64 * 0x1000);
@@ -1667,7 +1671,8 @@ fn setup_r01b3_echo_service() -> bool {
         let frame_slot = CPTR_ECHO_CODE_FRAME_BASE + page_idx as u64;
         let local_map = TEST_FRAME_VADDR + (page_idx as u64 * 0x1000);
         let target_vaddr = echo_start_page + (page_idx as u64 * 0x1000);
-        if retype_frame_4k_into(frame_slot) == u64::MAX
+        // LANE-09: frame-untyped source (slot 23) — see validate_multi_process.
+        if retype_phase6_frame(frame_slot) == u64::MAX
             || frame_map(frame_slot, local_map, FRAME_MAP_WRITE) == u64::MAX
         {
             fail!("[R01B3] echo code frame setup failed\n");
@@ -1694,7 +1699,7 @@ fn setup_r01b3_echo_service() -> bool {
         let frame_slot = CPTR_TEST_ECHO_RODATA_FRAME_BASE + page_idx as u64;
         let local_map = TEST_FRAME_VADDR + (page_idx as u64 * 0x1000);
         let target_vaddr = rodata_start_page + (page_idx as u64 * 0x1000);
-        if retype_frame_4k_into(frame_slot) == u64::MAX
+        if retype_phase6_frame(frame_slot) == u64::MAX
             || frame_map(frame_slot, local_map, FRAME_MAP_WRITE) == u64::MAX
         {
             fail!("[R01B3] echo rodata frame setup failed\n");
@@ -3581,7 +3586,8 @@ fn validate_demand_paging() -> bool {
     }
 
     // Allocate frame for the faulting page
-    if retype_frame_4k_into(CPTR_P8_FRAME) == u64::MAX {
+    // LANE-09: validation frames draw from the frame untyped (slot 23).
+    if retype_phase6_frame(CPTR_P8_FRAME) == u64::MAX {
         print("[init] demand paging: failed to retype frame\n");
         return false;
     }
@@ -4089,7 +4095,8 @@ fn validate_vm_pager_exception_ipc() -> bool {
     }
 
     // Allocate frame for the faulting page
-    if retype_frame_4k_into(CPTR_P5_FRAME) == u64::MAX {
+    // LANE-09: validation frames draw from the frame untyped (slot 23).
+    if retype_phase6_frame(CPTR_P5_FRAME) == u64::MAX {
         print("[init] VM Pager: failed to retype frame\n");
         return false;
     }
@@ -4343,7 +4350,8 @@ fn validate_shared_memory_ipc() -> bool {
     }
 
     // 5. Retype the Shared Memory Frame
-    if retype_frame_4k_into(CPTR_SHMEM_FRAME) == u64::MAX {
+    // LANE-09: validation frames draw from the frame untyped (slot 23).
+    if retype_phase6_frame(CPTR_SHMEM_FRAME) == u64::MAX {
         fail!("[init-tx] shmem frame retype failed\n");
     }
     has_frame = true;
@@ -4377,9 +4385,10 @@ fn validate_shared_memory_ipc() -> bool {
     }
 
     // 6. Copy child server code pages
+    // LANE-09: validation frames draw from the frame untyped (slot 23).
     for page_idx in 0..payload_pages {
         let frame_slot = CPTR_SHMEM_CODE_FRAME_BASE + page_idx as u64;
-        if retype_frame_4k_into(frame_slot) == u64::MAX {
+        if retype_phase6_frame(frame_slot) == u64::MAX {
             fail!("[init-tx] shmem code frame retype failed\n");
         }
         code_pages += 1;

@@ -834,7 +834,11 @@ try {
                 @{ Command = 'echo hi'; Expected = "echo hi`nhi`n" },
                 @{ Command = 'mem'; Expected = 'System Telemetry Statistics:' },
                 @{ Command = 'ps'; Expected = 'Active system threads:' },
-                @{ Command = 'cap'; Expected = 'Shell Process Capability Slots Layout:' }
+                @{ Command = 'cap'; Expected = 'Shell Process Capability Slots Layout:' },
+                # LANE-09 TEMP: mem x3 in one session — retype-exhaustion
+                # regression gate (revert before merge).
+                @{ Command = 'mem'; Expected = 'System Telemetry Statistics:' },
+                @{ Command = 'mem'; Expected = 'System Telemetry Statistics:' }
             )
             $shellStep = 0
             $shellPending = $false
