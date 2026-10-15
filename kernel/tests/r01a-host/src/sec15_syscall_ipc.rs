@@ -878,16 +878,20 @@ fn tcb_target_isolation_requires_same_root_or_revoke() {
 fn register_created_vspace_reports_full() {
     let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     vmm::reset_vspaces();
-    // Fill the 128-slot registry.
+    // Fill the 128-slot registry. L13-T3: one owner may hold at most
+    // MAX_VSPACES_PER_OWNER (16) records, so spread the fill across 8
+    // owners — 128 under a single owner now refuses at the quota.
     for i in 0..128u64 {
+        let owner = 1 + (i / vmm::MAX_VSPACES_PER_OWNER as u64);
         assert!(
-            helpers::register_created_vspace(PhysAddr::new(0x1000 + i * 0x1000), 1),
-            "slot {i} must register"
+            helpers::register_created_vspace(PhysAddr::new(0x1000 + i * 0x1000), owner),
+            "slot {i} (owner {owner}) must register"
         );
     }
     // The 129th distinct root refuses — the caller is now required to roll
-    // back the creation (Lane 15 fix).
-    assert!(!helpers::register_created_vspace(PhysAddr::new(0xF0_0000), 1));
+    // back the creation (Lane 15 fix). A fresh owner proves it is the
+    // full registry refusing, not the per-owner quota.
+    assert!(!helpers::register_created_vspace(PhysAddr::new(0xF0_0000), 200));
     // Re-registering an existing root is idempotent-Ok.
     assert!(helpers::register_created_vspace(PhysAddr::new(0x1000), 1));
     vmm::reset_vspaces();

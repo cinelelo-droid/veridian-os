@@ -5,6 +5,7 @@
 //! Uses static pre-allocated arrays to achieve zero-dynamic-allocation.
 
 use crate::mm::address::{PhysAddr, VirtAddr, PAGE_SIZE};
+use crate::mm::user_range::USER_CANONICAL_TOP;
 use crate::mm::vmm::{PageFlags, PageTableManager};
 use crate::serial_println;
 
@@ -43,6 +44,55 @@ struct Elf64Phdr {
 const PT_LOAD: u32 = 1;
 const PF_X: u32 = 1;
 const PF_W: u32 = 2;
+const ELFCLASS64: u8 = 2;
+const ELFDATA2LSB: u8 = 1;
+
+/// Exclusive upper bound for user-space virtual addresses: one past the
+/// canonical 47-bit user top (`mm::user_range::USER_CANONICAL_TOP` — the
+/// same bound `SYS_VSPACE_MAP_FRAME`/`SYS_VSPACE_MAP_ANON` enforce per
+/// page and the init-side `elfplan` planner is given). Anything at or
+/// above it is kernel-half or non-canonical: the previous
+/// `0x8000_0000_0000_0000` limit admitted non-canonical vaddrs (e.g.
+/// `0x0000_8000_0000_0000`) whose `pml4_index` aliases into the shared
+/// kernel-half PML4 slots copied into the new VSpace.
+const USER_SPACE_LIMIT: u64 = USER_CANONICAL_TOP + 1;
+
+/// Validate one `PT_LOAD` program header: file range inside the image,
+/// `p_filesz <= p_memsz`, `p_vaddr` non-null and inside the canonical
+/// user half, and `p_vaddr + p_memsz` neither wrapping nor crossing the
+/// bound — the same contract `init/src/elfplan.rs::validate_segment`
+/// enforces (plus the null-page rule `SYS_VSPACE_MAP_FRAME` applies at
+/// `vaddr == 0`). Returns the exclusive segment end on success.
+fn validate_pt_load(phdr: &Elf64Phdr, elf_len: usize) -> Option<u64> {
+    let seg_end_file = phdr.p_offset.checked_add(phdr.p_filesz)?;
+    if seg_end_file as usize > elf_len {
+        serial_println!("[ELF] PT_LOAD file range out of bounds");
+        return None;
+    }
+
+    // A segment declaring more file bytes than memory bytes is
+    // malformed — the surplus has no virtual address to land in.
+    if phdr.p_filesz > phdr.p_memsz {
+        serial_println!("[ELF] PT_LOAD filesz exceeds memsz");
+        return None;
+    }
+
+    // vaddr 0 would install a user mapping over the null page — the
+    // vspace syscalls reject it, the loader must too. Anything at or
+    // above USER_SPACE_LIMIT is non-canonical or kernel-half and would
+    // alias into the kernel PML4 entries shared with every VSpace.
+    if phdr.p_vaddr == 0 || phdr.p_vaddr >= USER_SPACE_LIMIT {
+        serial_println!("[ELF] PT_LOAD vaddr outside canonical user range");
+        return None;
+    }
+
+    let end_vaddr = phdr.p_vaddr.checked_add(phdr.p_memsz)?;
+    if end_vaddr > USER_SPACE_LIMIT {
+        serial_println!("[ELF] PT_LOAD segment crosses canonical user bound");
+        return None;
+    }
+    Some(end_vaddr)
+}
 
 #[derive(Clone, Copy)]
 struct LoadedPage {
@@ -106,6 +156,14 @@ pub fn load_elf(elf_data: &[u8], pml4_phys: PhysAddr, cache_color: Option<usize>
         return None;
     }
 
+    // ELFCLASS64 + little-endian only (parity with elfplan): a 32-bit or
+    // big-endian header lays its fields out on different offsets, so
+    // every later bound check would run against misread values.
+    if header.e_ident[4] != ELFCLASS64 || header.e_ident[5] != ELFDATA2LSB {
+        serial_println!("[ELF] Not a 64-bit little-endian binary");
+        return None;
+    }
+
     if header.e_machine != 0x3E {
         // x86_64
         serial_println!("[ELF] Not an x86_64 binary");
@@ -117,7 +175,9 @@ pub fn load_elf(elf_data: &[u8], pml4_phys: PhysAddr, cache_color: Option<usize>
     let phdr_num = header.e_phnum as usize;
     let min_phdr_size = core::mem::size_of::<Elf64Phdr>();
 
-    if phdr_size < min_phdr_size {
+    // Parity with elfplan: the entry size only matters when a table
+    // exists to walk (phnum > 0).
+    if phdr_num > 0 && phdr_size < min_phdr_size {
         serial_println!("[ELF] Program header entry smaller than Elf64Phdr");
         return None;
     }
@@ -127,6 +187,45 @@ pub fn load_elf(elf_data: &[u8], pml4_phys: PhysAddr, cache_color: Option<usize>
     if table_end > elf_data.len() {
         serial_println!("[ELF] Program header table out of bounds");
         return None;
+    }
+
+    // Validate the entry point up front — parity with elfplan, and a
+    // null or kernel-half RIP can never run. Rejecting before the
+    // segment loop also fails before a single frame is mapped.
+    if header.e_entry == 0 || header.e_entry >= USER_SPACE_LIMIT {
+        serial_println!("[ELF] Entry point outside canonical user range");
+        return None;
+    }
+
+    // Pre-validate every PT_LOAD before the first mapping — the same
+    // reject-before-map ordering `ElfImage::parse` gives the init-side
+    // loader, so a malformed late phdr cannot leave a half-mapped VSpace
+    // behind. The map loop re-runs `validate_pt_load` per segment as
+    // defense-in-depth (unreachable after this pass).
+    for i in 0..phdr_num {
+        let entry_start = phdr_offset.checked_add(i.checked_mul(phdr_size)?)?;
+        let entry_end = entry_start.checked_add(min_phdr_size)?;
+        if entry_end > elf_data.len() {
+            serial_println!("[ELF] Program header entry out of bounds");
+            return None;
+        }
+        let phdr_ptr = unsafe { elf_data.as_ptr().add(entry_start) as *const Elf64Phdr };
+        let phdr = unsafe { core::ptr::read_unaligned(phdr_ptr) };
+        if phdr.p_type != PT_LOAD || phdr.p_memsz == 0 {
+            continue;
+        }
+        let end_vaddr = validate_pt_load(&phdr, elf_data.len())?;
+
+        // Kernel-only resource bound (no elfplan counterpart): the
+        // fixed `loaded_pages` array must cover this segment's pages —
+        // check it here too so an oversized segment rejects pre-map.
+        let start_page = phdr.p_vaddr & !(PAGE_SIZE as u64 - 1);
+        let end_page = end_vaddr.checked_add(PAGE_SIZE as u64 - 1)? & !(PAGE_SIZE as u64 - 1);
+        let num_pages = ((end_page - start_page) / PAGE_SIZE as u64) as usize;
+        if num_pages > MAX_LOADED_PAGES {
+            serial_println!("[ELF] PT_LOAD segment too large ({} pages)", num_pages);
+            return None;
+        }
     }
 
     let mut vspace = PageTableManager::new_for_process(pml4_phys);
@@ -153,40 +252,21 @@ pub fn load_elf(elf_data: &[u8], pml4_phys: PhysAddr, cache_color: Option<usize>
                 continue;
             }
 
-            let seg_end_file = phdr.p_offset.checked_add(phdr.p_filesz)?;
-            if seg_end_file as usize > elf_data.len() {
-                serial_println!("[ELF] PT_LOAD file range out of bounds");
-                return None;
-            }
-
-            // Validate that the segment maps into user space (lower half).
-            // Without this, a malicious ELF could map segments into the
-            // kernel's upper-half address space, overlapping kernel mappings.
-            const USER_SPACE_LIMIT: u64 = 0x8000_0000_0000_0000;
+            // Defense-in-depth: the pre-pass above already validated this
+            // segment, so a None here is unreachable — but keep the map
+            // path self-guarding so it can never install a bad mapping.
             let start_vaddr = phdr.p_vaddr;
-            if start_vaddr >= USER_SPACE_LIMIT {
-                serial_println!("[ELF] PT_LOAD vaddr in kernel space");
-                return None;
-            }
-
-            let end_vaddr = start_vaddr.checked_add(phdr.p_memsz)?;
-            if end_vaddr > USER_SPACE_LIMIT {
-                serial_println!("[ELF] PT_LOAD segment extends into kernel space");
-                return None;
-            }
+            let end_vaddr = validate_pt_load(&phdr, elf_data.len())?;
 
             let seg_flags = segment_page_flags(phdr.p_flags);
 
             // Align to pages
             let start_page = start_vaddr & !(PAGE_SIZE as u64 - 1);
-            let end_page = end_vaddr
-                .checked_add(PAGE_SIZE as u64 - 1)?
-                & !(PAGE_SIZE as u64 - 1);
+            let end_page = end_vaddr.checked_add(PAGE_SIZE as u64 - 1)? & !(PAGE_SIZE as u64 - 1);
             if end_page < start_page {
                 serial_println!("[ELF] Segment wrap after page alignment");
                 return None;
             }
-
 
             let num_pages = ((end_page - start_page) / PAGE_SIZE as u64) as usize;
             if num_pages > MAX_LOADED_PAGES {
@@ -295,12 +375,7 @@ pub fn load_elf(elf_data: &[u8], pml4_phys: PhysAddr, cache_color: Option<usize>
         }
     }
 
-    // Validate entry point is in user space.
-    const USER_SPACE_LIMIT: u64 = 0x8000_0000_0000_0000;
-    if header.e_entry >= USER_SPACE_LIMIT {
-        serial_println!("[ELF] Entry point in kernel space");
-        return None;
-    }
-
+    // `e_entry` was validated before the segment loop (non-zero, inside
+    // the canonical user half — parity with elfplan).
     Some(header.e_entry)
 }

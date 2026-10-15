@@ -82,7 +82,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     );
                     return u64::MAX;
                 }
-                return match crate::cap::ipc_test::arm(frame.rsi as u8) {
+                // Fail-closed (Lane-12): the fault point is a scalar operand —
+                // `rsi as u8` would map e.g. 0x101 onto valid point 1 and arm
+                // a fault the caller never asked for. Reject, don't truncate.
+                let Some(point) = narrow_arg::<u8>(frame.rsi) else {
+                    crate::serial_println!("[R01B3] fault arm rejected: point out of u8 range");
+                    return u64::MAX;
+                };
+                return match crate::cap::ipc_test::arm(point) {
                     Ok(()) => 0,
                     Err(err) => {
                         crate::serial_println!("[R01B3] fault arm rejected: {}", err);
@@ -2349,11 +2356,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 Some(pml4_phys) => {
                     // C2-N1: a live VSpace MUST be registered — an
                     // untracked one lets frame reclaim free pages it
-                    // still maps. On a full registry, tear the new
+                    // still maps. On a full registry OR a per-owner
+                    // quota breach (L13-T3: one CSpace may not starve
+                    // the shared 128-slot registry), tear the new
                     // VSpace back down instead of succeeding.
                     if !register_created_vspace(pml4_phys, caller_root) {
                         crate::serial_println!(
-                            "[SYSCALL] SYS_VSPACE_CREATE: VSpace registry full"
+                            "[SYSCALL] SYS_VSPACE_CREATE: VSpace registry full or owner quota reached"
                         );
                         let _ = crate::mm::vmm::destroy_vspace(pml4_phys);
                         return u64::MAX;
@@ -2569,6 +2578,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 return u64::MAX;
             }
 
+            // Legitimately-masked (Lane-12 audit): object_ref packs
+            // (end << 16) | start; each `& 0xFFFF` field is exactly 16 bits,
+            // so the u16 casts are lossless by construction. Range sanity is
+            // enforced upstream — Capability::mint only narrows within the
+            // parent's span and the root IoPort cap spans 0..=0xFFFF.
             let start = (ioport_cap.object_ref & 0xFFFF) as u16;
             let end = ((ioport_cap.object_ref >> 16) & 0xFFFF) as u16;
 
@@ -2638,6 +2652,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     }
                 };
 
+            // Legitimately-masked (Lane-12 audit): object_ref packs a
+            // (end << 16) | start IRQ range; `as u8` is lossless only because
+            // every Interrupt cap derives from the root range 0..=0xFF via
+            // Capability::mint, which refuses a child outside the parent span
+            // (Interrupt is not retypable — validate_retype_request's allowlist).
             let irq = (interrupt_cap.object_ref & 0xFFFF) as u8;
             let badge = frame.rdx;
 
@@ -3796,6 +3815,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         return u64::MAX;
                     }
                 };
+            // Legitimately-masked (Lane-12 audit): same (end << 16) | start
+            // packing as SYS_INTERRUPT_BIND — `as u8` is lossless under the
+            // mint-containment invariant (all Interrupt caps ⊆ root 0..=0xFF).
             let irq = (interrupt_cap.object_ref & 0xFFFF) as u8;
             // Same bound as SYS_INTERRUPT_BIND: the cap can name IRQs up to
             // 255, but only entries the I/O APIC implements may be touched.
@@ -4005,24 +4027,123 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             #[cfg(feature = "pci-program")]
             {
                 if let Some(common) = entry.device.common_cfg {
+                    use crate::virtio::queue_gate as gate;
+
+                    // The cap-supplied common_cfg offset is untrusted: the
+                    // register file must sit inside the granted BAR before
+                    // any volatile access targets it.
+                    if !gate::mmio_within_grant(
+                        common.offset as u64,
+                        gate::COMMON_CFG_EXTENT,
+                        entry.bar_len,
+                    ) {
+                        crate::serial_println!(
+                            "[SYSCALL] VIRTIO_SETUP_QUEUE: common_cfg outside BAR grant"
+                        );
+                        return u64::MAX;
+                    }
+
+                    // Device-reported facts (fail-closed reads). The queue
+                    // max is only meaningful once the index is proven
+                    // selectable; a non-decodable/out-of-range index feeds
+                    // the gate a 0 max and is rejected without MMIO writes
+                    // beyond the idempotent queue_select latch.
+                    let num_queues = match crate::virtio::transport::mmio::read_num_queues(
+                        entry.bar_phys,
+                        common.offset,
+                    ) {
+                        Ok(n) => n,
+                        Err(_) => return u64::MAX,
+                    };
+                    let device_max = if gate::index_selectable(frame.rsi, num_queues) {
+                        // u16::try_from already proven by index_selectable.
+                        match crate::virtio::transport::mmio::select_queue(
+                            entry.bar_phys,
+                            common.offset,
+                            frame.rsi as u16,
+                        ) {
+                            Ok(m) => m,
+                            Err(_) => return u64::MAX,
+                        }
+                    } else {
+                        0
+                    };
+
+                    let args = gate::QueueSetupArgs {
+                        queue_index: frame.rsi,
+                        queue_size: frame.rdx,
+                        desc_iova: frame.r10,
+                        avail_iova: frame.r8,
+                        used_iova: frame.r9,
+                    };
+                    let setup = match gate::validate_queue_setup(
+                        &entry.authority,
+                        num_queues,
+                        device_max,
+                        &entry.queues,
+                        &args,
+                    ) {
+                        Ok(v) => v,
+                        Err(err) => {
+                            crate::serial_println!(
+                                "[SYSCALL] VIRTIO_SETUP_QUEUE rejected reason={:?}",
+                                err
+                            );
+                            return u64::MAX;
+                        }
+                    };
+
+                    // All user input is proven; from here each failure
+                    // rolls back the hardware queue (enable=0 + zeroed
+                    // GPAs) so a rejected/failed call leaves no armed DMA
+                    // surface behind.
                     let queue_notify_off = match crate::virtio::transport::mmio::setup_queue(
                         entry.bar_phys,
                         common.offset,
-                        frame.rsi as u16,
-                        frame.rdx as u16,
-                        frame.r10,
-                        frame.r8,
-                        frame.r9,
+                        setup.index,
+                        setup.size,
+                        setup.desc_iova,
+                        setup.avail_iova,
+                        setup.used_iova,
                     ) {
                         Ok(off) => off,
-                        Err(_) => return u64::MAX,
+                        Err(_) => {
+                            let _ = crate::virtio::transport::mmio::clear_queue(
+                                entry.bar_phys,
+                                common.offset,
+                                setup.index,
+                            );
+                            return u64::MAX;
+                        }
                     };
                     let notify_off = match entry.device.compute_notify_offset(queue_notify_off) {
                         Ok((_bar, off)) => off,
-                        Err(_) => return u64::MAX,
+                        Err(_) => {
+                            let _ = crate::virtio::transport::mmio::clear_queue(
+                                entry.bar_phys,
+                                common.offset,
+                                setup.index,
+                            );
+                            return u64::MAX;
+                        }
                     };
+                    // The doorbell register itself must address inside the
+                    // granted BAR — queue_notify_off and the cap multiplier
+                    // are device-supplied.
+                    if !gate::mmio_within_grant(notify_off, gate::NOTIFY_REG_WIDTH, entry.bar_len)
+                    {
+                        let _ = crate::virtio::transport::mmio::clear_queue(
+                            entry.bar_phys,
+                            common.offset,
+                            setup.index,
+                        );
+                        crate::serial_println!(
+                            "[SYSCALL] VIRTIO_SETUP_QUEUE: notify offset outside BAR grant"
+                        );
+                        return u64::MAX;
+                    }
                     drop(table);
-                    return setup_queue_epilogue(cap.object_ref, notify_off);
+                    return setup_queue_epilogue(cap.object_ref, setup.index, setup.size, notify_off);
                 }
             }
             0
@@ -4044,14 +4165,20 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             };
             #[cfg(feature = "pci-program")]
             {
-                let off = match entry.queue_notify_offset {
-                    Some(off) => off,
-                    None => return u64::MAX,
-                };
+                // The doorbell index is user input: it must decode to u16
+                // and name a queue that was actually armed by SETUP_QUEUE.
+                // Each armed queue carries its own doorbell offset — the
+                // former single-offset model wrote EVERY index to queue
+                // 0's register.
+                let (queue_idx, off) =
+                    match crate::virtio::queue_gate::notify_target(&entry.queues, frame.rsi) {
+                        Ok(t) => t,
+                        Err(_) => return u64::MAX,
+                    };
                 if crate::virtio::transport::mmio::notify_queue(
                     entry.bar_phys,
                     off,
-                    frame.rsi as u16,
+                    queue_idx,
                 )
                 .is_ok()
                 {
@@ -4074,16 +4201,25 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // Copy the hardware facts out under the table lock and release it
             // before accessing the handoff table again; the spin mutex is
             // non-reentrant.
-            let (bar_phys, isr_off) = {
+            let (bar_phys, isr_off, bar_len) = {
                 let table = crate::virtio::handoff::VIRTIO_DEVICES.lock();
                 match table[cap.object_ref as usize].as_ref() {
                     Some(e) if e.active => match e.device.isr_cfg {
-                        Some(isr) => (e.bar_phys, isr.offset),
+                        Some(isr) => (e.bar_phys, isr.offset, e.bar_len),
                         _ => return 0,
                     },
                     _ => return u64::MAX,
                 }
             };
+            // The cap-supplied ISR offset must address inside the granted
+            // BAR — a wild offset would volatile-read outside the grant.
+            if !crate::virtio::queue_gate::mmio_within_grant(
+                isr_off as u64,
+                crate::virtio::queue_gate::ISR_REG_WIDTH,
+                bar_len,
+            ) {
+                return u64::MAX;
+            }
             #[cfg(feature = "pci-program")]
             {
                 #[cfg(feature = "storage-d1")]
@@ -4128,6 +4264,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             #[cfg(feature = "pci-program")]
             {
                 if let Some(common) = entry.device.common_cfg {
+                    if !crate::virtio::queue_gate::mmio_within_grant(
+                        common.offset as u64,
+                        crate::virtio::queue_gate::COMMON_CFG_EXTENT,
+                        entry.bar_len,
+                    ) {
+                        return u64::MAX;
+                    }
                     return match crate::virtio::transport::mmio::get_device_status(
                         entry.bar_phys,
                         common.offset,
@@ -4157,6 +4300,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             #[cfg(feature = "pci-program")]
             {
                 if let Some(common) = entry.device.common_cfg {
+                    if !crate::virtio::queue_gate::mmio_within_grant(
+                        common.offset as u64,
+                        crate::virtio::queue_gate::COMMON_CFG_EXTENT,
+                        entry.bar_len,
+                    ) {
+                        return u64::MAX;
+                    }
                     // Feature negotiation must precede DRIVER_OK: a modern
                     // (disable-legacy) device refuses to process queues until
                     // VIRTIO_F_VERSION_1 is acknowledged, and behind the
@@ -4166,7 +4316,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     // IOMMU_PLATFORM: in particular, accepting RING_PACKED
                     // while supplying split-ring geometry prevents completion.
                     // FEATURES_OK is added on the same write.
-                    let status = frame.rsi as u8;
+                    let status = match u8::try_from(frame.rsi) {
+                        Ok(s) => s,
+                        Err(_) => return u64::MAX,
+                    };
                     if status & 0x04 != 0 {
                         let feats = match crate::virtio::transport::mmio::read_device_features(
                             entry.bar_phys,
@@ -4313,7 +4466,19 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
         #[cfg(feature = "virtio")]
         crate::syscall::abi::SYS_VIRTIO_BIND => {
             // RDI = destination CNode CPtr (caller-owned), RSI = slot,
+            // RDX = Policy authority CPtr (WRITE — system-manager gate),
             // R10 = device handle. Rights are fixed by policy (RW+GRANT+REVOKE).
+            // L14 (sec-capiso): device claim is a root-gated op — the
+            // caller must present the bootstrap-seeded Policy authority
+            // token that SYS_TCB_MIGRATE / SYS_POLICY_INJECT already
+            // require. Previously any CSpace could claim a registered,
+            // unclaimed device (mint-once was the only latch): a non-root
+            // task racing the loader could steal the virtio-blk handoff
+            // and drive queues/notify/ISR plus broker-authorized DMA.
+            if lookup_typed_cptr(frame.rdx, CapType::Policy, CapRights::WRITE).is_err() {
+                crate::serial_println!("[SYSCALL] SYS_VIRTIO_BIND: Policy authority cap required");
+                return u64::MAX;
+            }
             let dest_slot = match usize::try_from(frame.rsi) {
                 Ok(s) => s,
                 Err(_) => return u64::MAX,
@@ -4490,17 +4655,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 Ok(r) => r.object_ref,
                 Err(_) => return u64::MAX,
             };
-            // Reject rather than silently truncate — `as u8` would map e.g.
-            // 0x130 to vector 0x30, injecting a different vector than the
-            // caller asked for into their guest.
-            let vector = match u8::try_from(frame.rsi) {
-                Ok(v) => v,
-                Err(_) => {
-                    crate::serial_println!(
-                        "[VM] SYS_VM_INJECT_INTERRUPT: vector out of range"
-                    );
-                    return abi::SYS_ERR_VM_INVALID;
-                }
+            // Fail-closed: a vector > 0xFF is rejected, never `as`-truncated
+            // (0x100 would otherwise land silently on vector 0).
+            let vector = match narrow_arg::<u8>(frame.rsi) {
+                Some(v) => v,
+                None => return crate::syscall::abi::SYS_ERR_VM_INVALID,
             };
             let mut space = crate::cap::space::CAP_SPACE.lock();
             match space.vm_inject_interrupt(caller_root, frame.rdi, vector) {
@@ -4517,26 +4676,15 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 Ok(r) => r.object_ref,
                 Err(_) => return u64::MAX,
             };
-            // Reject rather than truncate: MSR index is u32, flags u8 —
-            // `as` casts would silently pick a different MSR / drop flag
-            // bits the caller set (weakening a configured intercept).
-            let msr = match u32::try_from(frame.rsi) {
-                Ok(v) => v,
-                Err(_) => {
-                    crate::serial_println!(
-                        "[VM] SYS_VM_SET_MSR_INTERCEPT: MSR index out of range"
-                    );
-                    return abi::SYS_ERR_VM_INVALID;
-                }
+            // Fail-closed: out-of-range MSR index / flag bits are rejected,
+            // never `as`-truncated to a different intercept.
+            let msr = match narrow_arg::<u32>(frame.rsi) {
+                Some(m) => m,
+                None => return crate::syscall::abi::SYS_ERR_VM_INVALID,
             };
-            let flags = match u8::try_from(frame.rdx) {
-                Ok(v) => v,
-                Err(_) => {
-                    crate::serial_println!(
-                        "[VM] SYS_VM_SET_MSR_INTERCEPT: flags out of range"
-                    );
-                    return abi::SYS_ERR_VM_INVALID;
-                }
+            let flags = match narrow_arg::<u8>(frame.rdx) {
+                Some(f) => f,
+                None => return crate::syscall::abi::SYS_ERR_VM_INVALID,
             };
             let mut space = crate::cap::space::CAP_SPACE.lock();
             match space.vm_set_msr_intercept(caller_root, frame.rdi, msr, flags) {
@@ -4553,26 +4701,15 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 Ok(r) => r.object_ref,
                 Err(_) => return u64::MAX,
             };
-            // Reject rather than truncate: port is u16, flags u8 — an
-            // out-of-range value must fail, not silently reprogram a
-            // different port/direction.
-            let port = match u16::try_from(frame.rsi) {
-                Ok(v) => v,
-                Err(_) => {
-                    crate::serial_println!(
-                        "[VM] SYS_VM_SET_IO_INTERCEPT: port out of range"
-                    );
-                    return abi::SYS_ERR_VM_INVALID;
-                }
+            // Fail-closed: an I/O port > 0xFFFF or flag bits > 0xFF are
+            // rejected, never `as`-truncated (0x1_0000 would land on port 0).
+            let port = match narrow_arg::<u16>(frame.rsi) {
+                Some(p) => p,
+                None => return crate::syscall::abi::SYS_ERR_VM_INVALID,
             };
-            let flags = match u8::try_from(frame.rdx) {
-                Ok(v) => v,
-                Err(_) => {
-                    crate::serial_println!(
-                        "[VM] SYS_VM_SET_IO_INTERCEPT: flags out of range"
-                    );
-                    return abi::SYS_ERR_VM_INVALID;
-                }
+            let flags = match narrow_arg::<u8>(frame.rdx) {
+                Some(f) => f,
+                None => return crate::syscall::abi::SYS_ERR_VM_INVALID,
             };
             let mut space = crate::cap::space::CAP_SPACE.lock();
             match space.vm_set_io_intercept(caller_root, frame.rdi, port, flags) {
@@ -5122,49 +5259,70 @@ fn dma_map_and_record(_handle: u64, _v: u64, _h: u64, _l: u64, _p: crate::iommu:
     u64::MAX
 }
 
-/// SETUP_QUEUE epilogue: arm the queue, then prove translation readback over
-/// every recorded mapping (Phase-3-style leaf walk) exactly once per boot.
-/// The "dma translation verified" marker prints ONLY on hardware-readback
-/// success; failures print FAIL markers and reject the setup.
+/// SETUP_QUEUE epilogue: prove translation readback over every recorded
+/// mapping (Phase-3-style leaf walk) exactly once per boot, then record the
+/// queue as armed. The "dma translation verified" marker prints ONLY on
+/// hardware-readback success; failures print FAIL markers, roll back the
+/// just-programmed hardware queue (enable=0 + zeroed GPAs + cleared armed
+/// record), and reject the setup — a failed call leaves no device-visible
+/// DMA surface behind.
 #[cfg(all(feature = "virtio", feature = "pci-program"))]
-fn setup_queue_epilogue(handle: u64, notify_off: u64) -> u64 {
+fn setup_queue_epilogue(handle: u64, index: u16, size: u16, notify_off: u64) -> u64 {
     use core::sync::atomic::Ordering;
-    if crate::virtio::handoff::mark_queue_armed(handle, notify_off).is_err() {
-        return u64::MAX;
-    }
 
-    if crate::virtio::boot_selftest::TRANSLATION_LOGGED.load(Ordering::Acquire) {
-        return notify_off;
-    }
-    #[cfg(feature = "iommu-program")]
-    {
-        let domain = crate::virtio::handoff::with_entry(handle, |e| e.iommu_domain).flatten();
-        match domain {
-            Some(dom) => match crate::iommu::verify_domain_translation(dom) {
-                Ok(()) => {
-                    crate::virtio::boot_selftest::TRANSLATION_LOGGED.store(true, Ordering::Release);
-                    crate::serial_println!("[PHASE4] dma translation verified (IOVA != HPA)");
-                    notify_off
+    // Fail-closed rollback for every rejection below: hardware disable +
+    // bookkeeping clear. Idempotent — safe even when the armed record was
+    // never written.
+    let unwind = || {
+        let common = crate::virtio::handoff::with_entry(handle, |e| {
+            (e.device.common_cfg.map(|c| c.offset), e.bar_phys)
+        });
+        if let Some((Some(common_off), bar_phys)) = common {
+            let _ = crate::virtio::transport::mmio::clear_queue(bar_phys, common_off, index);
+        }
+        let _ = crate::virtio::handoff::disarm_queue(handle, index);
+    };
+
+    if !crate::virtio::boot_selftest::TRANSLATION_LOGGED.load(Ordering::Acquire) {
+        #[cfg(feature = "iommu-program")]
+        {
+            let domain = crate::virtio::handoff::with_entry(handle, |e| e.iommu_domain).flatten();
+            match domain {
+                Some(dom) => match crate::iommu::verify_domain_translation(dom) {
+                    Ok(()) => {
+                        crate::virtio::boot_selftest::TRANSLATION_LOGGED
+                            .store(true, Ordering::Release);
+                        crate::serial_println!("[PHASE4] dma translation verified (IOVA != HPA)");
+                    }
+                    Err(err) => {
+                        crate::serial_println!(
+                            "[PHASE4] dma translation FAIL reason=hardware-readback {:?}",
+                            err
+                        );
+                        unwind();
+                        return u64::MAX;
+                    }
+                },
+                None => {
+                    crate::serial_println!("[PHASE4] dma translation FAIL reason=no-domain-bound");
+                    unwind();
+                    return u64::MAX;
                 }
-                Err(err) => {
-                    crate::serial_println!(
-                        "[PHASE4] dma translation FAIL reason=hardware-readback {:?}",
-                        err
-                    );
-                    u64::MAX
-                }
-            },
-            None => {
-                crate::serial_println!("[PHASE4] dma translation FAIL reason=no-domain-bound");
-                u64::MAX
             }
         }
+        #[cfg(not(feature = "iommu-program"))]
+        {
+            crate::serial_println!("[PHASE4] dma translation FAIL reason=iommu-gate-absent");
+            unwind();
+            return u64::MAX;
+        }
     }
-    #[cfg(not(feature = "iommu-program"))]
-    {
-        crate::serial_println!("[PHASE4] dma translation FAIL reason=iommu-gate-absent");
-        u64::MAX
+
+    if crate::virtio::handoff::mark_queue_armed(handle, index, size, notify_off).is_err() {
+        unwind();
+        return u64::MAX;
     }
+    notify_off
 }
 
 /// Round-trip verdict handling: driver reports its local verification; the

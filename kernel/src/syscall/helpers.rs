@@ -132,6 +132,17 @@ pub(super) fn decode_priority(raw: u64) -> Result<u8, &'static str> {
     u8::try_from(raw).map_err(|_| "priority must be in range [0..255]")
 }
 
+/// Lane-12: narrow a raw u64 syscall argument to a smaller integer type
+/// WITHOUT `as`-truncation — an out-of-range value is rejected, never
+/// silently wrapped. A `SYS_VM_INJECT_INTERRUPT` vector of `0x100` must
+/// fail closed instead of landing on vector 0; the same rule applies to
+/// MSR indices (`u32`), I/O ports (`u16`), and flag bytes (`u8`).
+/// Same contract as `decode_priority` / `parse_cap_type` above and as
+/// `SYS_DMA_MAP`'s `u8::try_from` on the perms argument.
+pub(super) fn narrow_arg<T: TryFrom<u64>>(raw: u64) -> Option<T> {
+    T::try_from(raw).ok()
+}
+
 pub(super) fn validate_user_thread_entry(raw_entry: u64) -> Result<u64, &'static str> {
     if raw_entry == 0 {
         return Err("entry point must be non-zero");
