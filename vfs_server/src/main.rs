@@ -30,7 +30,8 @@ use libveridian::types::{
     MessageRegisters, RecvOutput,
 };
 use veridian_shared::d3_contract::{
-    splice_write_chunk, D3_CHUNK_BYTES, D3_CHUNK_DATA_WORDS, D3_OP_CHUNK, D3_OP_DONE, D3_OP_ERR,
+    pack_chunk_words, splice_write_chunk, D3_CHUNK_BYTES, D3_CHUNK_DATA_WORDS, D3_OP_CHUNK,
+    D3_OP_DONE, D3_OP_ERR,
     D3_OP_HELLO, D3_OP_LOAD_RANGE, D3_OP_STORE_CHUNK, D3_OP_STORE_RANGE, D3_VFS_CLOSE,
     D3_VFS_HELLO, D3_VFS_OPEN, D3_VFS_READ, D3_VFS_STAGE_BYTES, D3_VFS_WCHUNK, D3_VFS_WRITE,
 };
@@ -317,12 +318,11 @@ fn provider_write_range(ep: u64, lba: u64, data: &[u8]) -> VfsResult<()> {
         let mut msg = [0u64; 8];
         msg[0] = D3_OP_STORE_CHUNK;
         msg[1] = off as u64;
-        for i in 0..D3_CHUNK_DATA_WORDS {
-            let base = off + i * 8;
-            let mut word_bytes = [0u8; 8];
-            word_bytes.copy_from_slice(&data[base..base + 8]);
-            msg[2 + i] = u64::from_le_bytes(word_bytes);
-        }
+        // pack_chunk_words bounds the tail: 512 % 48 = 32, so the last
+        // chunk of every sector write carries 4 words + zero pad — the
+        // unguarded copy this replaces panicked on data[len..len+8].
+        let end = core::cmp::min(off + D3_CHUNK_BYTES, data.len());
+        msg[2..8].copy_from_slice(&pack_chunk_words(&data[off..end]));
         if send_words(ep, &msg) != 0 {
             return Err(VfsError::IoError);
         }
@@ -355,14 +355,11 @@ fn send_chunked(ep: u64, data: &[u8]) {
         let mut msg = [0u64; 8];
         msg[0] = D3_OP_CHUNK;
         msg[1] = off as u64;
-        for i in 0..D3_CHUNK_DATA_WORDS {
-            let base = off + i * 8;
-            if base + 8 <= data.len() {
-                let mut word_bytes = [0u8; 8];
-                word_bytes.copy_from_slice(&data[base..base + 8]);
-                msg[2 + i] = u64::from_le_bytes(word_bytes);
-            }
-        }
+        // Partial tail words must carry their real bytes (zero-padded) —
+        // a whole-words-only copy silently zeroes the last len%8 bytes of
+        // an arbitrary-length file read.
+        let end = core::cmp::min(off + D3_CHUNK_BYTES, data.len());
+        msg[2..8].copy_from_slice(&pack_chunk_words(&data[off..end]));
         if send_words(ep, &msg) != 0 {
             return;
         }

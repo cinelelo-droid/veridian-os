@@ -619,7 +619,7 @@ pub fn spawn_agent(
         cnode_slot,
         libveridian::types::CHILD_CSPACE_SCRATCH_FRAME_SLOT,
         // SEC-15 strict decode: SYS_CNODE_MINT rejects rights outside
-        // CapRights::ALL — the pre-gate 0xFFFF_FFFF wildcard minted
+        // CapRights::ALL — the pre-gate all-ones wildcard minted
         // nothing and every spawn skipped on 'failed to inject scratch
         // frame'. RW|GRANT|REVOKE is the precise set the scratch frame
         // needs (EXECUTE excluded — least privilege, lane11 resolution).

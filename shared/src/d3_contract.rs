@@ -91,6 +91,29 @@ pub const D3_CHUNK_DATA_WORDS: usize = 6;
 /// Data bytes per chunk message.
 pub const D3_CHUNK_BYTES: usize = D3_CHUNK_DATA_WORDS * 8;
 
+/// Pack one chunk message's six data words from `chunk` (up to
+/// [`D3_CHUNK_BYTES`] payload bytes; a longer slice packs only its
+/// first 48). Bytes past `chunk.len()` stay zero — the wire's
+/// trailing-pad discipline. Receivers clip to the requested range, so
+/// the sender MUST transmit a partial tail word's real bytes: a
+/// whole-words-only copy (`base + 8 <= len`) silently zeroes the last
+/// `len % 8` bytes of every stream, and an unguarded copy panics on
+/// any length not divisible by [`D3_CHUNK_BYTES`] (every 512-byte
+/// sector write hits both — 512 = 10×48 + 32).
+pub fn pack_chunk_words(chunk: &[u8]) -> [u64; D3_CHUNK_DATA_WORDS] {
+    let mut words = [0u64; D3_CHUNK_DATA_WORDS];
+    for (index, word) in words.iter_mut().enumerate() {
+        let base = index * 8;
+        if base < chunk.len() {
+            let n = core::cmp::min(8, chunk.len() - base);
+            let mut bytes = [0u8; 8];
+            bytes[..n].copy_from_slice(&chunk[base..base + n]);
+            *word = u64::from_le_bytes(bytes);
+        }
+    }
+    words
+}
+
 /// Splice one [`D3_VFS_WCHUNK`] payload into a write stage.
 ///
 /// Sequential fill only: `byte_off` must continue the stream

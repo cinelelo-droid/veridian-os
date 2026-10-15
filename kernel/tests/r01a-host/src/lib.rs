@@ -18,6 +18,13 @@ mod vfs_chunk_receiver;
 #[path = "../../../src/ipc/reply_wait.rs"]
 mod ipc_reply_wait;
 
+// Lane-02 storage-d2: the D3 mount chain on host -- production
+// ChunkReceiver + pack_chunk_words + splice_write_chunk over
+// wire-shaped transcripts: chunk-receiver edge cases, HELLO-first
+// mount ordering, and WCHUNK/WRITE commit coverage.
+#[cfg(test)]
+mod d3_mount_chain;
+
 // The real slot-layout contract (F1, PLAN-PHASE8 8.5): cap/space.rs is
 // included by path below and references veridian_shared::slot_layout.
 #[path = "../../../../shared/src/slot_layout.rs"]

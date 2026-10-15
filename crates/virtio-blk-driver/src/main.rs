@@ -1070,14 +1070,11 @@ mod d3b {
             let mut msg = [0u64; 8];
             msg[0] = d3::D3_VFS_WCHUNK;
             msg[1] = off as u64;
-            for i in 0..d3::D3_CHUNK_DATA_WORDS {
-                let base = off + i * 8;
-                if base + 8 <= data.len() {
-                    let mut word_bytes = [0u8; 8];
-                    word_bytes.copy_from_slice(&data[base..base + 8]);
-                    msg[2 + i] = u64::from_le_bytes(word_bytes);
-                }
-            }
+            // Partial tail words carry their real bytes (zero-padded) —
+            // a whole-words-only copy would silently zero the last
+            // len%8 bytes of the write stream.
+            let end = core::cmp::min(off + d3::D3_CHUNK_BYTES, data.len());
+            msg[2..8].copy_from_slice(&d3::pack_chunk_words(&data[off..end]));
             if send_words(ep, &msg) != 0 {
                 return false;
             }
@@ -1247,14 +1244,11 @@ mod d3b {
             let mut msg = [0u64; 8];
             msg[0] = d3::D3_OP_CHUNK;
             msg[1] = off as u64;
-            for i in 0..d3::D3_CHUNK_DATA_WORDS {
-                let base = off + i * 8;
-                if base + 8 <= data.len() {
-                    let mut word_bytes = [0u8; 8];
-                    word_bytes.copy_from_slice(&data[base..base + 8]);
-                    msg[2 + i] = u64::from_le_bytes(word_bytes);
-                }
-            }
+            // Provider ranges are 512-multiples, but the zero-pad tail
+            // still goes through pack_chunk_words — same partial-word
+            // discipline as every other sender on this wire.
+            let end = core::cmp::min(off + d3::D3_CHUNK_BYTES, data.len());
+            msg[2..8].copy_from_slice(&d3::pack_chunk_words(&data[off..end]));
             if send_words(ep, &msg) != 0 {
                 return;
             }
