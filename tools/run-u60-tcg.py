@@ -124,6 +124,8 @@ def exercise_documents(session, records):
         start=click(230,248);session.expect(b'[FILES] selected name=hello.txt',start,120)
         start=tap('ret');session.expect(b'[FILES] preview name=hello.txt bytes=49 captured=49 page=0 mode=text status=ready',start,120)
         start=click(100,314);note(49,start)
+        # Move the real insertion caret off the first glyph before pixel proof.
+        start=tap('end');note(49,start)
         payload=importlib.import_module('build_d1_disk').FILES[0][1].decode('ascii').rstrip('\n')
         capture('documents-imported-copy',[(56,118,'Sem nome',None)],[(0,payload)])
         start=ctrl('n');dialog('new',start)
