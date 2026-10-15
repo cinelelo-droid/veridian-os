@@ -14,35 +14,52 @@
 - Reserved 67–69 → `SYS_ERR_DMA_UNSUPPORTED` + log.
 - All CPtr arguments resolve generation-exact under `CAP_SPACE` (REV-01).
 - Scalar narrowing args (`u8`/`u16`/`u32`) are `try_from`-checked, never
-  `as`-truncated (Lane-12 fix; see §VM family below).
+  `as`-truncated (Lane-12 fix; see §VM family below and the
+  `u16`/`u8` virtio operands under `pci-program`).
+- Bitmask operands may still mask deliberately where masking *is* the
+  type contract — `SYS_CNODE_MINT` rights go through
+  `CapRights::from_bits` (∩ `ALL`, `0x1F`); out-of-mask bits are inert
+  and can only reduce, never widen, the granted rights.
+- Cap-internal `object_ref` range fields (IoPort `start`/`end`,
+  Interrupt `irq`) are extracted by mask+cast that is lossless under the
+  `Capability::mint` containment invariant (child range ⊆ parent; roots
+  are `0..=0xFFFF` IoPort / `0..=0xFF` Interrupt; neither type is
+  retypable). These are audited as legitimately-masked, not fail-open.
 - Feature-gated arms compile out cleanly to the unknown-number path.
+- Feature-gated code must still COMPILE under its feature — it is
+  dead to default builds, so drift there is invisible without a check.
+  `r01b-runtime-ipc` is pinned: `bash tools/check-r01b-runtime-ipc.sh`
+  (= `cargo check -p veridian-kernel --target x86_64-unknown-none
+  --features r01b-runtime-ipc`). The r01b3_trace::event signature
+  (`&Capability`, post-REV-01) is additionally source-pinned in
+  r01a-host::lane12_syscall_dispatch.
 
 ## Core families (0–49)
 
 | # | Name | Status | Input validation notes |
 |---|------|--------|------------------------|
 | 0 | SYS_YIELD | IMPLEMENTED | — |
-| 1 | SYS_SEND | IMPLEMENTED | typed cptr, R15 µs timeout |
+| 1 | SYS_SEND | IMPLEMENTED | typed cptr, R15 µs timeout; R0.1B.3 fault-arm hook (`r01b-runtime-ipc`) narrows the fault point via `narrow_arg::<u8>` — was `rsi as u8` (0x101 armed valid point 1) |
 | 2 | SYS_RECV | IMPLEMENTED | R14 out-ptr contract (L12, prev. task) |
 | 3 | SYS_RETYPE | IMPLEMENTED | cap type decode rejects >u8 |
 | 4 | SYS_PRINT | IMPLEMENTED | test verb |
 | 5 | SYS_THREAD_ID | IMPLEMENTED | — |
 | 6 | SYS_THREAD_ARG0 | IMPLEMENTED | — |
-| 7–23 | CNODE_* / MINT / MOVE / REVOKE | IMPLEMENTED | CDT-validated; REVOKE may return `SYS_ERR_RECLAIM_RETAINED` |
+| 7–23 | CNODE_* / MINT / MOVE / REVOKE | IMPLEMENTED | CDT-validated; REVOKE may return `SYS_ERR_RECLAIM_RETAINED`; MINT rights are a deliberately-masked bitmask (`CapRights::from_bits` ∩ `ALL`, L12) |
 | 8–10 | FRAME_MAP / UNMAP / PROTECT | IMPLEMENTED | known-bits mask, W^X, rights amplification blocked |
 | 11 | CSPACE_ROOT_RADIX | IMPLEMENTED | — |
 | 12–20 | TCB_* | IMPLEMENTED | target-isolation gate (REVOKE for cross-root) |
 | 24–25 | SIGNAL / WAIT | IMPLEMENTED | notification cap |
 | 26–28 | TCB fault verbs | IMPLEMENTED | patch-bits mask, user RFLAGS mask |
 | 29–30 | VSPACE_CREATE / MAP_FRAME | IMPLEMENTED | 47-bit user range, ownership or TCB-WRITE gate |
-| 31 | IOPORT_ENABLE | IMPLEMENTED | IoPort cap ranges |
-| 32 | INTERRUPT_BIND | IMPLEMENTED | full-cap binding (REV-01) |
+| 31 | IOPORT_ENABLE | IMPLEMENTED | IoPort cap ranges; `object_ref` start/end extracted by `& 0xFFFF` field casts — lossless, ranges ⊆ root `0..=0xFFFF` by mint containment (legit-masked, L12) |
+| 32 | INTERRUPT_BIND | IMPLEMENTED | full-cap binding (REV-01); `irq` = low `object_ref` field, `as u8` lossless under mint-containment invariant (caps ⊆ root `0..=0xFF`, not retypable); `irq_in_range` bounds to I/O APIC |
 | 33–34 | CALL / REPLY_RECV | IMPLEMENTED | IPC + timeout |
-| 35 | POLICY_INJECT | IMPLEMENTED | Policy cap WRITE, rules validation |
-| 36 | IRQ_ACK | IMPLEMENTED | — |
-| 37–38 | TCB_MIGRATE / SET_AFFINITY | IMPLEMENTED | cpu index bounds |
-| 39 | VSPACE_MAP_ANON | FEATURE-GATED `vspace-map-anon` (dev concession) | canonical-top bound, atomic rollback; off → `u64::MAX` + log |
-| 40–47 | VIRTIO_* | FEATURE-GATED `virtio` (+`pci-program` for MMIO paths) | WRITE/READ cap + active-device gate; see flag below |
+| 35 | POLICY_INJECT | IMPLEMENTED | Policy cap WRITE + rules-window copyin (canonical/mapped/fixed-size) + caller-root target scope — cross-root needs REVOKE on the Policy token (L14-F1) |
+| 36 | IRQ_ACK | IMPLEMENTED | same `object_ref` irq extraction as INTERRUPT_BIND (mint-invariant bounded); `irq_in_range` bound |
+| 37–38 | TCB_MIGRATE / SET_AFFINITY | IMPLEMENTED | cpu index bounds + caller-root target scope — MIGRATE gates on the Policy token (REVOKE for cross-root, L14-F2); SET_AFFINITY on a Tcb WRITE cap (REVOKE for cross-root) |
+| 39 | VSPACE_MAP_ANON | FEATURE-GATED `vspace-map-anon` (dev concession) | canonical-top bound, atomic rollback; **map_flags masked by `MAP_ANON_KNOWN_BITS` (WRITE|EXEC only — WC is MMIO-only) — unknown bits rejected, not dropped (L12)**; off → `u64::MAX` + log |
+| 40–47 | VIRTIO_* | FEATURE-GATED `virtio` (+`pci-program` for MMIO paths) | WRITE/READ cap + active-device gate; **queue idx/size `narrow_arg::<u16>`, status `narrow_arg::<u8>` (were `as` truncations — L12)**; see flag below |
 | 48 | VIRTIO_ROUNDTRIP_RESULT | FEATURE-GATED `virtio` + `pci-program` | — |
 | 49 | PROCESS_EXIT | IMPLEMENTED | never returns on success |
 
@@ -78,7 +95,8 @@
 
 - **L08 (virtio):** `SYS_VIRTIO_{SETUP_QUEUE,NOTIFY,READ_ISR,GET_STATUS,SET_STATUS}`
   return `0` when `virtio` is on but `pci-program` is off — silent
-  success on a dead path; queue/notify args also `as u16`-cast.
+  success on a dead path. (The `as u16`/`as u8` operand truncation in
+  the `pci-program` paths is now fail-closed `narrow_arg` — Lane-12.)
 - **L16 (iommu):** `SYS_VIRTIO_DMA_UNMAP` returns `0` without
   `iommu-program` — a no-op reported as success.
 - `SYS_VIRTIO_DMA_UNMAP` has a redundant `if !entry.active` check after

@@ -224,6 +224,13 @@ pub(crate) const FRAME_MAP_WRITE: u64 = 1 << 0;
 pub(crate) const FRAME_MAP_EXEC: u64 = 1 << 1;
 pub(crate) const FRAME_MAP_WC: u64 = 1 << 2;
 pub(crate) const FRAME_MAP_KNOWN_BITS: u64 = FRAME_MAP_WRITE | FRAME_MAP_EXEC | FRAME_MAP_WC;
+/// Lane-12: the flag vocabulary SYS_VSPACE_MAP_ANON can honor. WRITE and
+/// EXEC are applied (W^X enforced by the arm); FRAME_MAP_WC is excluded --
+/// it is an MMIO cache attribute programmed via PAT on the frame-map
+/// path only, so accepting it here would silently drop the request.
+/// Referenced only under cfg(feature = "vspace-map-anon").
+#[allow(dead_code)]
+pub(crate) const MAP_ANON_KNOWN_BITS: u64 = FRAME_MAP_WRITE | FRAME_MAP_EXEC;
 pub(crate) const FAULT_REPLY_RESTART_AT: u64 = 2;
 pub(crate) const FAULT_REPLY_PATCH_CONTEXT: u64 = 3;
 pub(crate) const FAULT_PATCH_RIP: u64 = 1 << 0;
@@ -245,7 +252,10 @@ pub(crate) const USER_RFLAGS_ALLOWED_BITS: u64 = (1 << 0)  // CF
     | (1 << 18) // AC
     | (1 << 21); // ID
 pub(crate) const USER_RFLAGS_REQUIRED_BITS: u64 = (1 << 1) | (1 << 9); // bit1=1 and IF=1
-pub(crate) const USER_CANONICAL_TOP: u64 = 0x0000_7FFF_FFFF_FFFF;
+/// Highest canonical user virtual address (47-bit user-half top). The
+/// single definition lives in `mm::user_range`; this alias keeps the
+/// syscall-side name so every bound check shares one constant.
+pub(crate) const USER_CANONICAL_TOP: u64 = crate::mm::user_range::USER_CANONICAL_TOP;
 pub(crate) const FRAME_OBJECT_SIZE_BITS_4K: u8 = 12;
 
 /// REV-01: the binding retains the full Notification `Capability`, not a

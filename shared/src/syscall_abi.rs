@@ -81,7 +81,7 @@
 //! | `SYS_VIRTIO_SET_STATUS`ᶻ | cap_cptr | status | — | — | — | — | — | 0 / MAX |
 //! | `SYS_VIRTIO_DMA_MAP`ᶻ | cap_cptr | vaddr | len | perms | — | — | — | iova / MAX |
 //! | `SYS_VIRTIO_DMA_UNMAP`ᶻ | cap_cptr | iova | len | — | — | — | — | 0 / MAX |
-//! | `SYS_VIRTIO_BIND`ᶻ | cnode_cptr | slot | — | handle | — | — | — | 0 / MAX |
+//! | `SYS_VIRTIO_BIND`ᶻ | cnode_cptr | slot | auth_cptr | handle | — | — | — | 0 / MAX |
 //! | `SYS_VIRTIO_ROUNDTRIP_RESULT`ᶻ | cap_cptr | verdict | used_idx | checksum | — | — | — | 0 / MAX |
 //! | `SYS_PROCESS_EXIT` | — | — | — | — | — | — | — | never / MAX |
 //! | `SYS_VM_CREATE` | auth_cptr | dest_cn | dest_slot | backend_hint | — | — | — | backend / MAX |

@@ -326,11 +326,13 @@ pub mod mm {
         }
 
         /// Mirror of the kernel `VSpaceRecord` (fields the reclaim path and
-        /// `syscall::helpers` read).
+        /// `syscall::helpers` read). `destroying` mirrors the production
+        /// destroy-claim: set/read only under the CREATED_VSPACES lock.
         pub struct VSpaceRecord {
             pub root: PhysAddr,
             pub owner_cspace_root: u64,
             pub affinity: crate::mm::tlb::CpuMask,
+            pub destroying: bool,
         }
 
         /// VSpace liveness registry — a record means the page tables are
@@ -392,7 +394,45 @@ pub mod mm {
         /// walk's CREATED_VSPACES teardown — and C2-N1's stale
         /// frame-mapping sweep runs after that release, same as the real
         /// `drop_dead_vspace_records` call.
-        pub fn destroy_vspace(root: PhysAddr, space: &mut crate::cap::space::CapabilitySpace) {
+        /// L13-T1 mirror of `claim_vspace_destroy`: under one registry
+        /// hold verify record-present (when `require_record`), owner
+        /// match (when given), affinity-clear and unclaimed — then set
+        /// `destroying`. Returns false on refusal; the record is left
+        /// untouched.
+        fn claim_destroy(
+            root: PhysAddr,
+            expected_owner: Option<u64>,
+            require_record: bool,
+        ) -> bool {
+            let mut registry = CREATED_VSPACES.lock();
+            let mut saw_record = false;
+            for entry in registry.iter_mut().flatten() {
+                if entry.root == root {
+                    saw_record = true;
+                    if entry.affinity.load() != 0 {
+                        return false;
+                    }
+                    if let Some(owner) = expected_owner {
+                        if entry.owner_cspace_root != owner {
+                            return false;
+                        }
+                    }
+                    if entry.destroying {
+                        return false;
+                    }
+                    entry.destroying = true;
+                }
+            }
+            saw_record || !require_record
+        }
+
+        /// Mirror of `destroy_vspace_reclaim`: caller holds the claim.
+        /// The record's release clears the claim implicitly; this model
+        /// has no refusal paths after the claim, so no unclaim mirror.
+        fn destroy_vspace_claimed(
+            root: PhysAddr,
+            space: &mut crate::cap::space::CapabilitySpace,
+        ) {
             let leaves: Vec<u64> = {
                 let table = TRANSLATIONS.lock();
                 table
@@ -424,9 +464,40 @@ pub mod mm {
             space.drop_dead_vspace_records(root);
         }
 
+        /// Mirror of production `destroy_vspace`: claim (record optional
+        /// — unregistered roots proceed, reachable only via their
+        /// creator) then reclaim. A refused claim frees nothing.
+        pub fn destroy_vspace(root: PhysAddr, space: &mut crate::cap::space::CapabilitySpace) {
+            if claim_destroy(root, None, false) {
+                destroy_vspace_claimed(root, space);
+            }
+        }
+
+        /// Mirror of production `destroy_vspace_orphan`: the claim
+        /// requires the record to still exist and still name `owner` —
+        /// closes the sweep's snapshot→destroy TOCTOU against reaper
+        /// destroys and recycled records. Returns true when the destroy
+        /// ran.
+        pub fn destroy_vspace_if_orphan(
+            root: PhysAddr,
+            owner: u64,
+            space: &mut crate::cap::space::CapabilitySpace,
+        ) -> bool {
+            if !claim_destroy(root, Some(owner), true) {
+                return false;
+            }
+            destroy_vspace_claimed(root, space);
+            true
+        }
+
+        /// L13-T3 mirror of the production per-owner quota: one owning
+        /// CSpace may hold at most this many live records; `owner == 0`
+        /// is the exempt unattributed kernel/test class.
+        pub const MAX_VSPACES_PER_OWNER: usize = 16;
+
         /// Register a live VSpace in the model registry — mirrors the
-        /// production `vmm::register_vspace` (dedup + first-free slot;
-        /// false when all slots are occupied).
+        /// production `vmm::register_vspace` (dedup + per-owner quota +
+        /// first-free slot; false when the quota or all slots refuse).
         pub fn register_vspace(root: PhysAddr, owner_cspace_root: u64) -> bool {
             let mut registry = CREATED_VSPACES.lock();
             if registry
@@ -436,17 +507,79 @@ pub mod mm {
             {
                 return true;
             }
+            if owner_cspace_root != 0 {
+                let owned = registry
+                    .iter()
+                    .flatten()
+                    .filter(|entry| entry.owner_cspace_root == owner_cspace_root)
+                    .count();
+                if owned >= MAX_VSPACES_PER_OWNER {
+                    return false;
+                }
+            }
             for slot in registry.iter_mut() {
                 if slot.is_none() {
                     *slot = Some(VSpaceRecord {
                         root,
                         owner_cspace_root,
                         affinity: crate::mm::tlb::CpuMask::new(0),
+                        destroying: false,
                     });
                     return true;
                 }
             }
             false
+        }
+
+        /// L13-T1 mirror of `vmm::sweep_dead_owner_vspaces`: reclaim
+        /// records whose owner CNode is dead in the global CAP_SPACE AND
+        /// that no thread still names. Candidate collection is a pure
+        /// registry scan; liveness/thread checks run after it drops —
+        /// same lock discipline as production (CAP_SPACE → CREATED_VSPACES
+        /// is the only legal order; destroy_vspace runs fully unlocked).
+        /// The `VSPACE_ORPHAN_SWEEP_ACTIVE` serializer is not modelled —
+        /// the harness runs tests single-threaded.
+        pub fn sweep_dead_owner_vspaces() -> usize {
+            let mut reclaimed = 0usize;
+            let mut candidates = [(0u64, 0u64); 128];
+            let mut count = 0usize;
+            {
+                let registry = CREATED_VSPACES.lock();
+                for entry in registry.iter().flatten() {
+                    if count >= candidates.len() {
+                        break;
+                    }
+                    if entry.affinity.load() != 0 {
+                        continue;
+                    }
+                    if entry.owner_cspace_root == 0 {
+                        continue;
+                    }
+                    if entry.destroying {
+                        // Claimed destroy in flight — leave it.
+                        continue;
+                    }
+                    candidates[count] = (entry.root.as_u64(), entry.owner_cspace_root);
+                    count += 1;
+                }
+            }
+            for &(root, owner) in candidates[..count].iter() {
+                let root = PhysAddr::new(root);
+                if crate::sched::scheduler::pending_exit_names(root) {
+                    continue;
+                }
+                if crate::cap::space::cspace_root_live(owner) {
+                    continue;
+                }
+                if crate::sched::scheduler::vspace_referenced(root) {
+                    continue;
+                }
+                let mut space = crate::cap::space::CAP_SPACE.lock();
+                if destroy_vspace_if_orphan(root, owner, &mut space) {
+                    reclaimed += 1;
+                }
+            }
+            reclaimed
         }
 
         /// Test reset: drop every record, translation and the active root.
@@ -606,6 +739,13 @@ pub mod cap {
     pub mod transfer_policy;
     #[path = "../../../../src/cap/untyped.rs"]
     pub mod untyped;
+    // Lane-12: mirror kernel cap/mod.rs — space.rs's R0.1B.3 fault-injection
+    // points call `super::ipc_test::{take, …}` under the feature; without
+    // this mount the host build E0433s on 12 sites. Pure core::sync::atomic,
+    // mounts unmodified.
+    #[cfg(feature = "r01b-runtime-ipc")]
+    #[path = "../../../../src/cap/ipc_test.rs"]
+    pub(crate) mod ipc_test;
 }
 
 #[path = "../../../src/acpi/madt.rs"]
@@ -791,6 +931,7 @@ pub mod sched {
             pub vspace_root: crate::mm::address::PhysAddr,
             pub cspace_root: Option<crate::cap::capability::Capability>,
             pub dying: bool,
+            pub ipc_timed_out: bool,
             pub active_vcpu: core::sync::atomic::AtomicU64,
             pub generation: u64,
             /// NEW-2 mirror fields: the auto-provisioned user stack.
@@ -810,6 +951,7 @@ pub mod sched {
                     vspace_root: crate::mm::address::PhysAddr::ZERO,
                     cspace_root: None,
                     dying: false,
+                    ipc_timed_out: false,
                     active_vcpu: core::sync::atomic::AtomicU64::new(0),
                     generation: 0,
                     provisioned_user_stack: None,
@@ -925,6 +1067,30 @@ pub mod sched {
                     *slot = (0, crate::mm::address::PhysAddr::ZERO);
                 }
             }
+        }
+
+        /// L13-T1 mirror: the reaper claims pending-exit VSpaces — the
+        /// orphan sweep skips them (a pending record is installed before
+        /// the owner CSpace dies, so it looks owner-dead to the scan).
+        pub fn pending_exit_names(root: crate::mm::address::PhysAddr) -> bool {
+            PENDING_EXIT_VSPACES
+                .lock()
+                .iter()
+                .any(|slot| slot.0 != 0 && slot.1 == root)
+        }
+
+        /// L13-T1 mirror: any thread slot still naming `root` as its
+        /// VSpace keeps the record live — a dead *registrar* does not
+        /// imply dead tenants (init creates the agents' VSpaces).
+        pub fn vspace_referenced(root: crate::mm::address::PhysAddr) -> bool {
+            for idx in 0..MAX_THREADS {
+                let refers =
+                    with_tcb_mut(idx, |tcb| tcb.vspace_root == root).unwrap_or(false);
+                if refers {
+                    return true;
+                }
+            }
+            false
         }
 
         #[cfg(test)]
@@ -5948,7 +6114,9 @@ mod r02bi3ar2_model {
     /// This test mirrors the corrected validation logic.
     #[test]
     fn vspace_map_rejects_null_vaddr() {
-        const USER_CANONICAL_TOP: u64 = 0x0000_7FFF_FFFF_FFFF;
+        // The bound is defined once — mirror it from the mounted
+        // production `mm/user_range.rs`, not a local copy.
+        use crate::user_range::USER_CANONICAL_TOP;
         const DIRECT_MAP_OFFSET: u64 = 0xFFFF_8000_0000_0000;
         const PAGE_SIZE: u64 = 4096;
 
@@ -6080,6 +6248,38 @@ pub mod iommu_bounds;
 #[path = "../../../src/iommu/amd_encoding.rs"]
 pub mod amd_encoding;
 
+/// Lane-16 host facade for `crate::iommu`: only the typed surface the
+/// mounted `virtio/handoff.rs` references under `iommu-program`
+/// (`DmaDomainId`, `revoke_domain_mappings`). The kernel's
+/// `iommu/mod.rs` (IommuManager + MMIO register paths) is not
+/// host-reachable; the stub mirrors the fail-closed arm — a domain the
+/// harness never programmed resolves no mappings
+/// (`Err(DomainNotFound)`), the same arm `revoke_domain_mappings`
+/// takes for a snapshot-empty domain. Unreachable at runtime here:
+/// `VirtioDeviceEntry.iommu_domain` defaults to `None` and no host test
+/// sets it, so the facade exists for compile-surface parity only.
+/// (`iommu-program`+`pci-program` combined is out of scope — it would
+/// also need the virtio-MMIO transport facade.)
+#[cfg(feature = "iommu-program")]
+pub mod iommu {
+    pub use crate::iommu_domain::DmaDomainId;
+
+    /// Minimal mirror of `kernel::iommu::IommuError` — the kernel enum
+    /// lives in the unmounted `iommu/mod.rs`; only the variant the
+    /// facade can produce is modelled.
+    #[derive(Debug)]
+    pub enum IommuError {
+        DomainNotFound,
+    }
+
+    /// Mirrors the snapshot-empty arm of the kernel's
+    /// `revoke_domain_mappings`: nothing was programmed through this
+    /// surface, so there is no domain whose mappings can be walked.
+    pub fn revoke_domain_mappings(_domain: DmaDomainId) -> Result<usize, IommuError> {
+        Err(IommuError::DomainNotFound)
+    }
+}
+
 // Phase 4 S2: PCI model types by #[path]
 #[path = "../../../src/pci/device.rs"]
 pub mod pci_device;
@@ -6203,6 +6403,9 @@ pub mod r19_untyped_a4;
 // Phase 19.7 / A-19-4: created-cap rights masking (F-5).
 pub mod r19_rights_a1;
 
+#[cfg(test)]
+mod apex_ipc_lifetime;
+
 // Phase 19.8 / R-19-3: shared reclaim pass, revoke trigger, orphan sweep.
 pub mod r19_reclaim_a1;
 pub mod r19_reclaim_a2;
@@ -6243,6 +6446,23 @@ pub mod r19_sec_dma;
 // freeing (no mid-walk partial teardown); release_provisioned_user_stack
 // and TCB_CONFIGURE refuse dead/unregistered VSpaces.
 pub mod mm_teardown_uaf;
+
+// Lane 13 (sec-remediation): VSpace lifecycle hygiene — dead-owner
+// orphan reclamation sweep, per-owner registry quota, pending-exit
+// capacity contract, and the update_vspace_affinity authority fix.
+#[cfg(test)]
+pub mod sec13_vspace_hygiene;
+
+// Lane-11 (exec-loader): unified canonical user-half bound — kernel
+// load_elf shares USER_CANONICAL_TOP + 1 with the syscall layer and
+// init's elfplan, validates all PT_LOADs before mapping, and honors the
+// filesz<=memsz / null-vaddr / wrap-around reject set.
+pub mod exec_loader_bounds;
+
+// Lane-08 (virtio-drivers): SYS_VIRTIO_SETUP_QUEUE / SYS_VIRTIO_NOTIFY
+// fail-closed gate — index/size bounds vs device facts, ring GPAs inside
+// the DMA-authorized window, alignments, double-setup, notify arm-state.
+pub mod virtio_queue_gate;
 
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the

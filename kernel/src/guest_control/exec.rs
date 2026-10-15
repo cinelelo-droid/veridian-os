@@ -26,6 +26,10 @@
 //!   `wire::validate_message_flags` cannot express for extension kinds. It
 //!   returns `Ok(None)` for non-exec frames so a dispatch loop can try the
 //!   extension surface first and fall through to `classify_inbound`.
+//!   Admission is gated: exec kinds classify only while the session
+//!   [`Negotiation`](crate::guest_control::state::Negotiation) is `Ready`
+//!   with the negotiated [`FEATURE_GUEST_EXEC`] bit — the only key that
+//!   unlocks the surface.
 //! - **Stub dispatch** — [`dispatch_exec_command`] accepts a well-formed
 //!   `EXEC_COMMAND` request and deterministically produces
 //!   [`ExecResultPayload::not_implemented`] (`term_reason = NotImplemented`,
@@ -37,8 +41,10 @@
 //! shared with a future userland bridge or guest agent); this module owns
 //! only frame-level glue and dispatch.
 
+use crate::guest_control::state::Negotiation;
 use crate::guest_control::wire::{
     encode_frame, DecodeError, Flags, Frame, Header, StatusCode, Version, BASE_HEADER_LEN,
+    FEATURE_GUEST_EXEC,
 };
 use veridian_shared::gcp_exec::{
     ExecCommand, ExecCommandSpec, ExecError, ExecOutput, ExecOutputSpec, ExecResultPayload,
@@ -94,6 +100,10 @@ pub enum ExecAdapterError {
     WrongShape,
     /// Header construction or frame encoding was rejected.
     Encode(DecodeError),
+    /// The exec kind reached classification without `FEATURE_GUEST_EXEC`
+    /// negotiated on the session — the frame fails closed before any
+    /// payload is inspected, no matter how well-formed.
+    FeatureNotNegotiated,
 }
 
 // ─── Send path ──────────────────────────────────────────────────────────
@@ -253,19 +263,31 @@ pub enum ExecInbound<'a> {
     },
 }
 
-/// Maps a decoded [`Frame`] to its exec-extension class.
+/// Maps a decoded [`Frame`] to its exec-extension class — admission gated.
 ///
 /// `Ok(None)` means the frame is not an exec kind — fall through to
-/// `classify_inbound`. `Err` means the frame claimed an exec message number
-/// but violated flag rules or payload schema; such frames must never reach
-/// a dispatcher. `Frame::decode` has already enforced the header invariants
-/// (including the mandatory `EXTENSION` bit for unknown kinds).
+/// `classify_inbound`. For an exec kind, admission requires the
+/// [`FEATURE_GUEST_EXEC`] bit in the session's *committed* negotiated set
+/// (`negotiation.feature_negotiated` — i.e. the `Negotiation` machine
+/// reached `Ready` and both HELLOs advertised the bit). Without it the
+/// frame fails closed with [`ExecAdapterError::FeatureNotNegotiated`]
+/// before flag or payload inspection; the negotiated bit is the only key
+/// that opens this seam, and a build without `gcp-exec` can never set it.
+/// `Err` means the frame claimed an exec message number but was
+/// unadmitted, violated flag rules, or failed payload schema; such frames
+/// must never reach a dispatcher. `Frame::decode` has already enforced
+/// the header invariants (including the mandatory `EXTENSION` bit for
+/// unknown kinds).
 pub fn classify_exec<'a>(
     frame: &Frame<'a>,
+    negotiation: &Negotiation,
 ) -> Result<Option<ExecInbound<'a>>, ExecAdapterError> {
     let raw = frame.header.message_type;
     if !is_exec_message_type(raw) {
         return Ok(None);
+    }
+    if !negotiation.feature_negotiated(FEATURE_GUEST_EXEC) {
+        return Err(ExecAdapterError::FeatureNotNegotiated);
     }
     validate_exec_flags(raw, frame.header.flags).map_err(ExecAdapterError::Flags)?;
     match raw {
@@ -313,16 +335,24 @@ pub fn classify_exec<'a>(
 }
 
 /// Stub dispatch for the draft extension: accepts a well-formed
-/// `EXEC_COMMAND` request and deterministically answers
+/// `EXEC_COMMAND` request on a session that negotiated
+/// [`FEATURE_GUEST_EXEC`] and deterministically answers
 /// [`ExecResultPayload::not_implemented`] (`NotImplemented` / `ENOSYS`).
+///
+/// Admission flows through [`classify_exec`]: `negotiation` must be
+/// `Ready` with the exec bit committed, or the frame fails closed with
+/// `FeatureNotNegotiated` before the payload is inspected.
 ///
 /// This is a protocol-shape placeholder, not an executor: the result is
 /// identical for every command and depends only on the correlation token.
 /// No process launch, namespace, or capability mediation exists behind
 /// this surface — enabling real execution requires architect sign-off on
 /// the open questions in `docs/phase-11_5-gcp-exec-proposal.md`.
-pub fn dispatch_exec_command(frame: &Frame<'_>) -> Result<ExecResultPayload, ExecAdapterError> {
-    match classify_exec(frame)? {
+pub fn dispatch_exec_command(
+    frame: &Frame<'_>,
+    negotiation: &Negotiation,
+) -> Result<ExecResultPayload, ExecAdapterError> {
+    match classify_exec(frame, negotiation)? {
         Some(ExecInbound::Command { command, .. }) => {
             Ok(ExecResultPayload::not_implemented(command.exec_token))
         }
@@ -331,16 +361,18 @@ pub fn dispatch_exec_command(frame: &Frame<'_>) -> Result<ExecResultPayload, Exe
     }
 }
 
-/// End-to-end stub: validates an inbound `EXEC_COMMAND` request frame and
-/// writes the complete `EXTENSION|RESPONSE|ACK` `ExecResult` wire frame
-/// (status `OK`, payload = not-implemented result) into `out`. `epoch` is
-/// the responder's session epoch.
+/// End-to-end stub: validates an inbound `EXEC_COMMAND` request frame on
+/// an exec-negotiated session and writes the complete
+/// `EXTENSION|RESPONSE|ACK` `ExecResult` wire frame (status `OK`, payload
+/// = not-implemented result) into `out`. `epoch` is the responder's
+/// session epoch.
 pub fn exec_not_implemented_response(
     frame: &Frame<'_>,
+    negotiation: &Negotiation,
     epoch: u64,
     version: Version,
     out: &mut [u8],
 ) -> Result<usize, ExecAdapterError> {
-    let result = dispatch_exec_command(frame)?;
+    let result = dispatch_exec_command(frame, negotiation)?;
     encode_exec_result_frame(&result, frame.header.request_id, epoch, version, out)
 }

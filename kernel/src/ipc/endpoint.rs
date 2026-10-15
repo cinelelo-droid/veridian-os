@@ -72,39 +72,27 @@ impl IpcEndpoint {
         }
     }
 
-    pub fn push_send(&mut self, thread_idx: usize) {
-        // T2: a dying thread must never be re-enqueued. Clear its intrusive
-        // links and return, treating it as absent. Callers tolerate refusal.
-        {
-            let mut guard = THREADS[thread_idx].lock();
-            if let Some(ref mut entry) = *guard {
-                if entry.tcb.dying {
-                    entry.tcb.prev_blocked = None;
-                    entry.tcb.next_blocked = None;
-                    return;
-                }
+    fn is_live_waiter(entry: &ThreadEntry, sending: bool) -> bool {
+        !entry.tcb.dying
+            && !entry.tcb.ipc_timed_out
+            && if sending {
+                matches!(entry.tcb.state, ThreadState::BlockedOnSend | ThreadState::Faulted)
             } else {
-                return;
+                entry.tcb.state == ThreadState::BlockedOnReceive
             }
-        }
+    }
 
-        // L03-IPC: the wait links are intrusive and shared across every
-        // endpoint/notification queue — a thread already linked anywhere
-        // must never be pushed again (a second link would splice two
-        // queues into one corrupted list). `prev`/`next` catch mid-list
-        // membership; a singleton head leaves both `None`, so the head
-        // fields are checked too. Refusal leaves the existing link
-        // intact — the queue that owns it still pops (or stale-drops) it.
+    pub fn push_send(&mut self, thread_idx: usize) {
         {
             let guard = THREADS[thread_idx].lock();
-            if let Some(ref entry) = *guard {
-                if self.send_head == Some(thread_idx)
-                    || self.recv_head == Some(thread_idx)
-                    || entry.tcb.prev_blocked.is_some()
-                    || entry.tcb.next_blocked.is_some()
-                {
-                    return;
-                }
+            let Some(entry) = guard.as_ref() else { return };
+            if !Self::is_live_waiter(entry, true)
+                || self.send_head == Some(thread_idx)
+                || self.recv_head == Some(thread_idx)
+                || entry.tcb.prev_blocked.is_some()
+                || entry.tcb.next_blocked.is_some()
+            {
+                return;
             }
         }
 
@@ -157,21 +145,9 @@ impl IpcEndpoint {
             let (eff, stale, next) = {
                 let g = THREADS[idx].try_lock()?;
                 match g.as_ref() {
-                    // L03-IPC: skip stale entries � not merely dying, but
-                    // any TCB that no longer waits on this queue's side
-                    // (send waiters are BlockedOnSend or the fault arm's
-                    // parked Faulted; recv waiters are BlockedOnReceive).
                     Some(entry) => (
                         entry.tcb.effective_priority,
-                        entry.tcb.dying
-                            || if sending {
-                                !matches!(
-                                    entry.tcb.state,
-                                    ThreadState::BlockedOnSend | ThreadState::Faulted
-                                )
-                            } else {
-                                entry.tcb.state != ThreadState::BlockedOnReceive
-                            },
+                        !Self::is_live_waiter(entry, sending),
                         entry.tcb.next_blocked,
                     ),
                     None => (0, true, None),
@@ -280,24 +256,13 @@ impl IpcEndpoint {
         // T2: skip any dying thread at the head. Remove it from the queue and
         // continue to the next candidate. A dying peer is treated as absent.
         // T4b: capture the peer's generation at pop time.
-        // L03-IPC: "dying" alone is too narrow — a queued entry whose TCB no
-        // longer waits on THIS queue is equally stale: a timeout wake flipped
-        // it to Ready before the C1 purge ran, a suspend/resume changed its
-        // state, or the slot was freed and re-bound. Defensive unlink-on-pop:
-        // verify the entry is still a live send-waiter (BlockedOnSend, or the
-        // fault-report arm's parked Faulted sender) and drop it otherwise —
-        // never deliver into a stale slot.
         loop {
             let idx = self.send_head?;
 
             let (next, is_stale, generation) = if let Some(ref entry) = *THREADS[idx].lock() {
                 (
                     entry.tcb.next_blocked,
-                    entry.tcb.dying
-                        || !matches!(
-                            entry.tcb.state,
-                            ThreadState::BlockedOnSend | ThreadState::Faulted
-                        ),
+                    !Self::is_live_waiter(entry, true),
                     entry.tcb.generation,
                 )
             } else {
@@ -368,33 +333,16 @@ impl IpcEndpoint {
     }
 
     pub fn push_recv(&mut self, thread_idx: usize) {
-        // T2: a dying thread must never be re-enqueued. Clear its intrusive
-        // links and return, treating it as absent. Callers tolerate refusal.
-        {
-            let mut guard = THREADS[thread_idx].lock();
-            if let Some(ref mut entry) = *guard {
-                if entry.tcb.dying {
-                    entry.tcb.prev_blocked = None;
-                    entry.tcb.next_blocked = None;
-                    return;
-                }
-            } else {
-                return;
-            }
-        }
-
-        // L03-IPC: same already-linked refusal as `push_send` — the shared
-        // intrusive links cannot name two queues at once.
         {
             let guard = THREADS[thread_idx].lock();
-            if let Some(ref entry) = *guard {
-                if self.recv_head == Some(thread_idx)
-                    || self.send_head == Some(thread_idx)
-                    || entry.tcb.prev_blocked.is_some()
-                    || entry.tcb.next_blocked.is_some()
-                {
-                    return;
-                }
+            let Some(entry) = guard.as_ref() else { return };
+            if !Self::is_live_waiter(entry, false)
+                || self.recv_head == Some(thread_idx)
+                || self.send_head == Some(thread_idx)
+                || entry.tcb.prev_blocked.is_some()
+                || entry.tcb.next_blocked.is_some()
+            {
+                return;
             }
         }
 
@@ -459,18 +407,13 @@ impl IpcEndpoint {
         // T2: skip any dying thread at the head. Remove it from the queue and
         // continue to the next candidate. A dying peer is treated as absent.
         // T4b: capture the peer's generation at pop time.
-        // L03-IPC: same stale-entry rule as the send queue — a recv-queue
-        // entry is live only while its TCB still waits on receive
-        // (BlockedOnReceive, not dying). Ready/Suspended/reused slots are
-        // dropped here rather than tripping the caller's "slot reused"
-        // revalidation.
         loop {
             let idx = self.recv_head?;
 
             let (next, is_stale, generation) = if let Some(ref entry) = *THREADS[idx].lock() {
                 (
                     entry.tcb.next_blocked,
-                    entry.tcb.dying || entry.tcb.state != ThreadState::BlockedOnReceive,
+                    !Self::is_live_waiter(entry, false),
                     entry.tcb.generation,
                 )
             } else {
@@ -556,9 +499,7 @@ impl IpcEndpoint {
         // recorded position instead of assuming it is the head.
         #[cfg(feature = "pi-inheritance-order")]
         if self.recv_head != Some(idx) {
-            // L03-IPC: stale mid-queue entries (dying, or no longer a
-            // receive waiter) unlink and refuse — never delivered.
-            if entry.tcb.dying || entry.tcb.state != ThreadState::BlockedOnReceive {
+            if !Self::is_live_waiter(entry, false) {
                 Self::unlink_ordered_already_locked(
                     &mut self.recv_head,
                     &mut self.recv_tail,
@@ -588,10 +529,7 @@ impl IpcEndpoint {
 
         // T2: if the peer we popped is being deleted, drop it from the queue and
         // return None as if no peer were ready.
-        // L03-IPC: same staleness rule for a non-dying peer whose TCB no
-        // longer waits on receive — the fastpath's state pre-check narrows
-        // this to a race window, so unlink-and-refuse rather than deliver.
-        if entry.tcb.dying || entry.tcb.state != ThreadState::BlockedOnReceive {
+        if !Self::is_live_waiter(entry, false) {
             if let Some(next_idx) = next {
                 let mut next_guard = THREADS[next_idx].try_lock()?;
                 if let Some(ref mut next_entry) = *next_guard {
@@ -650,14 +588,7 @@ impl IpcEndpoint {
         // recorded position instead of assuming it is the head.
         #[cfg(feature = "pi-inheritance-order")]
         if self.send_head != Some(idx) {
-            // L03-IPC: stale mid-queue entries unlink and refuse — live
-            // send waiters are BlockedOnSend or the fault arm's Faulted.
-            if entry.tcb.dying
-                || !matches!(
-                    entry.tcb.state,
-                    ThreadState::BlockedOnSend | ThreadState::Faulted
-                )
-            {
+            if !Self::is_live_waiter(entry, true) {
                 Self::unlink_ordered_already_locked(
                     &mut self.send_head,
                     &mut self.send_tail,
@@ -687,15 +618,7 @@ impl IpcEndpoint {
         // T2: if the peer we popped is being deleted, drop it from the queue and
         // return None as if no peer were ready. The next pop will see the new
         // head (or the same one if try_lock below failed).
-        // L03-IPC: same staleness rule — a non-dying entry that no longer
-        // waits on send (BlockedOnSend, or the fault arm's parked Faulted)
-        // is dropped, not delivered.
-        if entry.tcb.dying
-            || !matches!(
-                entry.tcb.state,
-                ThreadState::BlockedOnSend | ThreadState::Faulted
-            )
-        {
+        if !Self::is_live_waiter(entry, true) {
             if let Some(next_idx) = next {
                 let mut next_guard = THREADS[next_idx].try_lock()?;
                 if let Some(ref mut next_entry) = *next_guard {
@@ -741,51 +664,6 @@ impl IpcEndpoint {
         }
 
         Some(PoppedPeer { idx, generation })
-    }
-
-    /// L03-IPC: requeue a previously popped receiver ONLY while its slot
-    /// still holds the same live waiter — exact generation, still
-    /// `BlockedOnReceive`, not dying. A send/recv slowpath that cannot
-    /// complete a delivery (cap deposit refused, stale peer frame) uses
-    /// this instead of a bare `push_recv`: the slot can turn over between
-    /// pop and requeue, and a bare push would link a dying or recycled
-    /// thread — re-creating the "stale slot" class this change removes.
-    /// Returns false when the slot no longer names that waiter — the
-    /// caller must not treat it as queued.
-    pub fn push_recv_if_waiter(&mut self, peer: PoppedPeer) -> bool {
-        let live = if let Some(ref entry) = *THREADS[peer.idx].lock() {
-            !entry.tcb.dying
-                && entry.tcb.generation == peer.generation
-                && entry.tcb.state == ThreadState::BlockedOnReceive
-        } else {
-            false
-        };
-        if !live {
-            return false;
-        }
-        self.push_recv(peer.idx);
-        true
-    }
-
-    /// L03-IPC: send-queue twin of `push_recv_if_waiter` — live send
-    /// waiters are `BlockedOnSend` or the fault-report arm's parked
-    /// `Faulted` sender.
-    pub fn push_send_if_waiter(&mut self, peer: PoppedPeer) -> bool {
-        let live = if let Some(ref entry) = *THREADS[peer.idx].lock() {
-            !entry.tcb.dying
-                && entry.tcb.generation == peer.generation
-                && matches!(
-                    entry.tcb.state,
-                    ThreadState::BlockedOnSend | ThreadState::Faulted
-                )
-        } else {
-            false
-        };
-        if !live {
-            return false;
-        }
-        self.push_send(peer.idx);
-        true
     }
 
     fn remove_from_queue(
