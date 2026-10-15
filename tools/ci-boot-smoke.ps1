@@ -200,6 +200,33 @@ $MarkerProfiles = [ordered]@{
         "[init] Found and spawning 'registry.elf'",
         "[init] Found and spawning 'llm_agent.elf'"
     )
+    # lane06: honest 'default' variant for integration tips where the agent
+    # spawn-gate deterministically skips every agent. Regression mechanism
+    # (verified 2026-10-15 on integration/native-alpha a5ab656): init's
+    # loader mints each agent's scratch frame with rights=0xFFFFFFFF, and
+    # lane15's strict SYS_CNODE_MINT arg decode (commit 8c4b0c9, landed via
+    # merge af3594e 'Merge branch lane/15-sec-syscall-ipc') rejects bits
+    # outside CapRights::ALL=0x1F -> 'failed to inject scratch frame'.
+    # The skip lines are asserted VERBATIM so the gate documents the
+    # regression rather than silently accepting any agent outcome; the
+    # scripted-shell steps then still prove the interactive shell end to end.
+    'lane06-agentskip' = @(
+        '[BOOT] VeridianOS Bootloader',
+        '[KERN] VeridianOS boot',
+        '[KERN] BootInfo validated',
+        '[KERN] Memory management initialized',
+        'VeridianOS Phase V: Userland Transition',
+        '[KERN] Found initramfs',
+        '[LOADER] Process spawned and scheduled',
+        '[SCHED] Scheduler started',
+        '[init] Initramfs loaded successfully at ring 3!',
+        "[init] Found and spawning 'registry.elf'",
+        '[INIT] agent registry skipped: failed to inject scratch frame',
+        "[init] Found and spawning 'llm_agent.elf'",
+        '[INIT] agent llm_agent skipped: registry not spawned',
+        '[INIT] agent vision_agent skipped: registry not spawned',
+        '[init] Interactive shell is live'
+    )
     'storage'         = @(
         '[BOOT] VeridianOS Bootloader',
         '[KERN] VeridianOS boot',
@@ -233,6 +260,42 @@ $MarkerProfiles = [ordered]@{
         # sequential on the driver thread. Driver-side D1/D2/D3a markers
         # are deliberately absent: they interleave with init's later spawn
         # lines nondeterministically.
+        "[init] Found and spawning 'vision_agent.elf'",
+        "[init] Found and spawning 'virtio_blk_driver.elf'",
+        "[init] Found and spawning 'vfs_server.elf'",
+        '[VFS] alive',
+        '[VFS] blk provider endpoint ok',
+        '[D3] provider hello ok',
+        '[D3] vfs server: mount ok',
+        '[VFS] registered as vfs',
+        '[D3] client read via server: PASS bytes=768',
+        '[D3] client write via server: PASS bytes=48'
+    )
+    # storage-d2 (lane-02 + apex): the D3b server split — vfs_server mounts
+    # the brokered virtio-blk image and the driver's client passes a real
+    # read+write through it. Every marker below is causally ordered (init
+    # prints spawn lines sequentially; vfs's HELLO must precede the
+    # provider's hello print; 'vfs' must exist before the driver's client
+    # lookup succeeds). Driver-side D1/D2/D3a markers are deliberately
+    # absent: they interleave with init's later spawn lines
+    # nondeterministically.
+    'storage-d2'      = @(
+        '[BOOT] VeridianOS Bootloader',
+        '[KERN] VeridianOS boot',
+        '[KERN] BootInfo validated',
+        '[KERN] Memory management initialized',
+        '[PCI] device bdf=',
+        '[D1] blk device found',
+        '[PHASE4] virtio-pci transport initialized',
+        '[PHASE4] broker provisioned virtio-blk',
+        '[D1] broker grant complete',
+        'VeridianOS Phase V: Userland Transition',
+        '[KERN] Found initramfs',
+        '[LOADER] Process spawned and scheduled',
+        '[SCHED] Scheduler started',
+        '[init] Initramfs loaded successfully at ring 3!',
+        "[init] Found and spawning 'registry.elf'",
+        "[init] Found and spawning 'llm_agent.elf'",
         "[init] Found and spawning 'vision_agent.elf'",
         "[init] Found and spawning 'virtio_blk_driver.elf'",
         "[init] Found and spawning 'vfs_server.elf'",
@@ -299,7 +362,17 @@ function Get-RejectMarker {
     # all carry the '[FATAL]' prefix (fatal_halt, double fault, machine check,
     # panic halt), so '\[FATAL\]' is the anchor — '\bFATAL\b' also matched
     # 'non-fatal' and the 'threadless fatal' selftest prose.
-    if ($ScriptedShell -and $Text -match '(?im)receiver[- ]slot[^\r\n]*reused|^(?![^\r\n]*park)[^\r\n]*unhandled[^\r\n]*fault|\[FATAL\]') {
+    # LANE-11 follow-up to e166f57: the fault alternative now also requires a
+    # COMPLETE line ((?=\r?\n)). The chardev/socket log lands in byte chunks —
+    # a poll can observe '...rip=0x41adf1 fault' before '_addr=0x0 — thread N
+    # parked' is flushed, and the park lookahead then has nothing to see, so
+    # the intentional selftest trip raced the reject (observed 2026-10-15:
+    # FATAL_MARKER on the park line truncated mid-write). Requiring the line
+    # terminator defers the verdict until the whole line exists: a real
+    # unhandled-fault line still matches once its \n lands, and a partial
+    # flush can never reject. Genuine fatal prints are all newline-
+    # terminated serial_println lines, so no completion case is lost.
+    if ($ScriptedShell -and $Text -match '(?im)receiver[- ]slot[^\r\n]*reused|^(?![^\r\n]*park)[^\r\n]*unhandled[^\r\n]*fault[^\r\n]*(?=\r?\n)|\[FATAL\]') {
         return $Matches[0]
     }
     return $null
@@ -441,6 +514,7 @@ $GateProfiles = [ordered]@{
     }
     'storage' = @{
         KernelFeatures = 'storage-d1'
+        StorageD1      = $true   # create-disk.ps1 -StorageD1: stages the ring-3 driver + vfs_server ELFs
         Markers        = @('storage')
         QemuExtraArgs  = @(
             '-machine', 'q35',
@@ -452,6 +526,21 @@ $GateProfiles = [ordered]@{
         Smp            = 1
         ScratchBlkImg  = $true
         StorageD1      = $true   # create-disk.ps1 -StorageD1: stages the ring-3 driver + vfs_server ELFs
+        Notes          = 'virtio-blk + VT-d (lane08 recipe); scratch D1 image auto-created'
+    }
+    'storage-d2' = @{
+        KernelFeatures = 'storage-d1'
+        StorageD1      = $true
+        Markers        = @('storage-d2')
+        QemuExtraArgs  = @(
+            '-machine', 'q35',
+            '-cpu', 'max',
+            '-device', 'intel-iommu,dma-translation=on',
+            '-drive', 'file={BLKIMG},if=none,id=testdrv,format=raw',
+            '-device', 'virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on'
+        )
+        Smp            = 1
+        ScratchBlkImg  = $true
         Notes          = 'virtio-blk + VT-d (lane08 recipe); scratch D1 image auto-created'
     }
     'linux-guest-96m' = @{
@@ -864,7 +953,21 @@ try {
                 @{ Command = 'echo hi'; Expected = "echo hi`nhi`n" },
                 @{ Command = 'mem'; Expected = 'System Telemetry Statistics:' },
                 @{ Command = 'ps'; Expected = 'Active system threads:' },
-                @{ Command = 'cap'; Expected = 'Shell Process Capability Slots Layout:' }
+                @{ Command = 'cap'; Expected = 'Shell Process Capability Slots Layout:' },
+                # LANE-09 regression gate: mem x3 in one session — the
+                # bootstrap-untyped exhaustion fix must keep telemetry
+                # repeatable (no retype failure, no truncated output).
+                @{ Command = 'mem'; Expected = 'System Telemetry Statistics:' },
+                @{ Command = 'mem'; Expected = 'System Telemetry Statistics:' },
+                # Lane-11 exec loader: `run hello` spawns hello.elf from
+                # the initramfs via the exec service; the second run
+                # claims a fresh child window (repeatability), the
+                # traversal-ish name is rejected client-side, and the
+                # absent member fails closed server-side.
+                @{ Command = 'run hello'; Expected = 'spawned tid=' },
+                @{ Command = 'run hello'; Expected = 'spawned tid=' },
+                @{ Command = 'run ..'; Expected = 'invalid program name' },
+                @{ Command = 'run nosuch'; Expected = 'not found' }
             )
             $shellStep = 0
             $shellPending = $false
@@ -945,13 +1048,24 @@ try {
                     if (-not $ScriptedShell) { break }
                     if ($serialStream) {
                         if ($shellPending) {
-                            $reply = $text.Substring($shellOffset).Replace("`r`n", "`n")
+                            # Lane-06 fix: on Windows QEMU the socket chardev
+                            # 'logfile=' path writes in text mode, so every
+                            # guest '\n' (already '\r\n' on the wire via the
+                            # kernel's serial expansion) lands as '\r\r\n' in
+                            # the log. Stripping every '\r' (not just the
+                            # '\r\n' pair) collapses '\r\r\n' -> '\n' so the
+                            # multi-line 'echo hi' literal can match; observed
+                            # 2026-10-15: all 5782 log lines ended CRCRLF while
+                            # a same-tree WSL2 capture showed plain CRLF.
+
+                            $reply = $text.Substring($shellOffset).Replace("`r", "")
                             $expected = $shellSteps[$shellStep].Expected
                             $responseAt = $reply.IndexOf($expected, [System.StringComparison]::Ordinal)
                             if ($responseAt -ge 0 -and $reply.IndexOf($shellPrompt,
                                     $responseAt + $expected.Length, [System.StringComparison]::Ordinal) -ge 0) {
-                                Write-Ci ("shell {0}/5 @{1:N1}s: {2} + new prompt" -f $shellStep,
-                                    $swBoot.Elapsed.TotalSeconds, $shellSteps[$shellStep].Command) "Green"
+                                Write-Ci ("shell {0}/{1} @{2:N1}s: {3} + new prompt" -f ($shellStep + 1),
+                                    $shellSteps.Count, $swBoot.Elapsed.TotalSeconds,
+                                    $shellSteps[$shellStep].Command) "Green"
                                 $shellStep++
                                 $shellPending = $false
                             }
@@ -991,7 +1105,7 @@ try {
             $script:Result = "PASS"
             $script:Reason = "all $($OrderedMarkers.Count) ordered markers observed"
             if ($ScriptedShell) {
-                $script:Reason += "; all five shell responses and fresh prompts observed"
+                $script:Reason += "; all $($shellSteps.Count - 1) shell responses and fresh prompts observed"
             } else {
                 Write-PassExcerpt -Text $text -Path $excerptFile
             }
@@ -999,7 +1113,7 @@ try {
             if ($ScriptedShell -and -not $serialStream) {
                 $script:Reason = "BOOT_TIMEOUT: serial socket connection not established in ${QemuTimeoutSec}s"
             } elseif ($found -eq $OrderedMarkers.Count) {
-                $script:Reason = "BOOT_TIMEOUT: shell step $shellStep/5 '$($shellSteps[$shellStep].Command)' response/new prompt missing in ${QemuTimeoutSec}s"
+                $script:Reason = "BOOT_TIMEOUT: shell step $shellStep/$($shellSteps.Count - 1) '$($shellSteps[$shellStep].Command)' response/new prompt missing in ${QemuTimeoutSec}s"
             } else {
                 $next = $OrderedMarkers[$found]
                 $script:Reason = "BOOT_TIMEOUT: $found/$($OrderedMarkers.Count) markers in ${QemuTimeoutSec}s; next expected: '$next'"

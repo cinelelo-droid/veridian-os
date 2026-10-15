@@ -13,8 +13,8 @@ use crate::ipc::notification::Notification;
 use crate::mm::address::PhysAddr;
 
 use super::capability::{
-    CDT_NODE_NONE, CapRights, CapType, Capability, GEN_NONE, ObjectHandle, TableId,
-    created_cap_rights,
+    CDT_NODE_NONE, CapRights, CapType, Capability, GEN_NONE, OWNER_ROOT_NONE, ObjectHandle,
+    TableId, created_cap_rights,
 };
 use super::cdt::{CDT, CapDerivationTree, MAX_CDT_NODES};
 use super::cnode::CNode;
@@ -165,14 +165,19 @@ pub(crate) struct FrameMapping {
     pub vspace_root: PhysAddr,
     pub user_vaddr: u64,
     pub map_flags: u64,
-    pub mapper_cspace_root: u64,
+    /// L13-6: generation-exact `(id, generation)` handle of the mapping
+    /// CSpace's root — the bare id aliased a recycled slot to the
+    /// `SYS_FRAME_UNMAP`/`SYS_FRAME_PROTECT` share gate.
+    pub mapper_cspace_root: ObjectHandle,
 }
 
 #[derive(Clone)]
 pub struct FrameObject {
     phys_base: PhysAddr,
     size_bits: u8,
-    owner_cspace_root: u64,
+    /// L13-6: the retype-stamped generation-exact owner handle (the
+    /// `OWNER_ROOT_NONE` sentinel for kernel/test-minted objects).
+    owner_cspace_root: ObjectHandle,
     mappings: [Option<FrameMapping>; MAX_MAPPINGS],
     /// R0.6 (Phase 18): number of live DmaDomain mappings referencing
     /// this frame. The frame is not reclaimed while this is non-zero.
@@ -192,7 +197,7 @@ impl FrameObject {
         self.size_bits
     }
 
-    pub(crate) fn owner_cspace_root(&self) -> u64 {
+    pub(crate) fn owner_cspace_root(&self) -> ObjectHandle {
         self.owner_cspace_root
     }
 
@@ -230,7 +235,7 @@ impl FrameObject {
         vspace_root: PhysAddr,
         user_vaddr: u64,
         map_flags: u64,
-        mapper_cspace_root: u64,
+        mapper_cspace_root: ObjectHandle,
     ) -> bool {
         let mapping = FrameMapping {
             vspace_root,
@@ -278,6 +283,17 @@ pub(crate) struct TcbObject {
     _size_bits: u8,
     priority: u8,
     bound_thread_idx: Option<usize>,
+    /// L13-5: generation stamp of the bound scheduler thread, sampled from
+    /// `Tcb::generation` at bind time. The bare `bound_thread_idx` alone is
+    /// a stale-alias hazard: a `THREADS` slot is recycled on death, so a
+    /// TCB object held in a surviving (sibling) CSpace could otherwise keep
+    /// naming whatever thread next occupies the slot. Resolution is
+    /// generation-exact — the same REV-06 discipline the IPC wait queues
+    /// already apply to `(idx, generation)` peers. Generation 0 is the
+    /// never-bound/absent sentinel: production threads get a monotonic
+    /// generation ≥ 1 (`Tcb::new`), so a binding stamped while the slot is
+    /// empty can never alias a real thread.
+    bound_thread_gen: u64,
 }
 
 impl TcbObject {
@@ -293,12 +309,44 @@ impl TcbObject {
         self.bound_thread_idx
     }
 
+    /// L13-5: the stamped `(idx, generation)` identity of the bound thread.
+    pub(crate) fn bound_thread(&self) -> Option<(usize, u64)> {
+        self.bound_thread_idx
+            .map(|idx| (idx, self.bound_thread_gen))
+    }
+
+    /// Bind to the thread currently occupying `idx`, stamping its
+    /// scheduler generation. Lock order: callers hold CAP_SPACE (the
+    /// TCB object lives in the registry) and this call takes THREADS —
+    /// CAP_SPACE → THREADS is the lawful direction.
     pub(crate) fn bind_thread(&mut self, idx: usize) {
         self.bound_thread_idx = Some(idx);
+        self.bound_thread_gen =
+            crate::sched::scheduler::with_tcb_mut(idx, |tcb| tcb.generation).unwrap_or(0);
     }
 
     pub(crate) fn unbind_thread(&mut self) {
         self.bound_thread_idx = None;
+        self.bound_thread_gen = 0;
+    }
+
+    /// L13-5: live-binding probe. Returns the bound index only while the
+    /// stamped `(idx, generation)` still names the resident thread; a
+    /// stale binding (target died, slot recycled) is lazily cleared —
+    /// tombstoning it — and `None` is returned, which makes the TCB
+    /// object re-bindable without REVOKE (re-issue policy: a dead
+    /// binding imposes no steal, matching the never-driven VirtIO
+    /// re-issue rule).
+    pub(crate) fn bound_thread_live_idx(&mut self) -> Option<usize> {
+        let (idx, bound_gen) = self.bound_thread()?;
+        let live = crate::sched::scheduler::with_tcb_mut(idx, |tcb| tcb.generation == bound_gen)
+            .unwrap_or(false);
+        if live {
+            Some(idx)
+        } else {
+            self.unbind_thread();
+            None
+        }
     }
 }
 
@@ -797,7 +845,7 @@ impl CapabilitySpace {
         Self::get_object(&self.cnodes, id)
     }
 
-    pub(crate) fn frame_owner_cspace_root(&self, id: u64) -> Option<u64> {
+    pub(crate) fn frame_owner_cspace_root(&self, id: u64) -> Option<ObjectHandle> {
         Self::get_object(&self.frames, id).map(|frame| frame.owner_cspace_root())
     }
 
@@ -1314,7 +1362,7 @@ impl CapabilitySpace {
             Capability::for_object(CapType::Untyped, CapRights::ALL, frame_ut_handle);
         self.insert_cap_slot(root_cnode_id, ROOT_FRAME_UNTYPED_SLOT, frame_ut_cap)?;
 
-        // ADR-0005 memory-grant pool: five buddy-safe 4 MiB untypeds the
+        // ADR-0005 memory-grant pool: six buddy-safe 4 MiB untypeds the
         // loader uses to pre-provision child heaps and worker stacks, so
         // children never need the uncapped anon-mapping concession.
         for &slot in veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS.iter() {
@@ -1322,6 +1370,26 @@ impl CapabilitySpace {
                 .lock()
                 .allocate(FRAME_UNTYPED_ORDER)
                 .ok_or("failed to allocate agent-memory untyped")?;
+            let handle = self.alloc_untyped(UntypedMemory::new_owned(
+                base,
+                frame_ut_size_bits,
+                FRAME_UNTYPED_ORDER as u8,
+            ))?;
+            let cap = Capability::for_object(CapType::Untyped, CapRights::ALL, handle);
+            self.insert_cap_slot(root_cnode_id, slot as usize, cap)?;
+        }
+
+        // ADR-0005 loader-image pool: two buddy-safe 4 MiB untypeds the
+        // loader carves agent ELF images, main stacks, scratch frames, and
+        // the safetensors mapping from. Splitting image pages off the
+        // bootstrap untyped keeps that region for small kernel objects
+        // (endpoints/TCBs/CNodes); the three default-profile agent images
+        // alone would otherwise exhaust it mid-spawn.
+        for &slot in veridian_shared::syscall_abi::AGENT_IMAGE_UNTYPED_SLOTS.iter() {
+            let base = crate::mm::pmm::PMM
+                .lock()
+                .allocate(FRAME_UNTYPED_ORDER)
+                .ok_or("failed to allocate agent-image untyped")?;
             let handle = self.alloc_untyped(UntypedMemory::new_owned(
                 base,
                 frame_ut_size_bits,
@@ -1534,6 +1602,7 @@ impl CapabilitySpace {
                     _size_bits: object_size_bits,
                     priority: 128,
                     bound_thread_idx: None,
+                    bound_thread_gen: 0,
                 })?;
                 self.tcbs[(handle.id - 1) as usize].parent = parent_ref;
                 Capability::for_object(CapType::Tcb, created_rights, handle)
@@ -1542,7 +1611,10 @@ impl CapabilitySpace {
                 let handle = self.alloc_frame(FrameObject {
                     phys_base: retyped.phys_base,
                     size_bits: object_size_bits,
-                    owner_cspace_root: root_cnode_id,
+                    // L13-6: generation-exact owner stamp — a recycled
+                    // root id cannot alias this object into the newer
+                    // occupant's epoch at the share gates.
+                    owner_cspace_root: self.cspace_root_stamp(root_cnode_id),
                     mappings: [None; MAX_MAPPINGS],
                     dma_ref_count: 0,
                     pmm_order: None,
@@ -1554,7 +1626,10 @@ impl CapabilitySpace {
                 let handle = self.alloc_frame(FrameObject {
                     phys_base: retyped.phys_base,
                     size_bits: object_size_bits,
-                    owner_cspace_root: root_cnode_id,
+                    // L13-6: generation-exact owner stamp — a recycled
+                    // root id cannot alias this object into the newer
+                    // occupant's epoch at the share gates.
+                    owner_cspace_root: self.cspace_root_stamp(root_cnode_id),
                     mappings: [None; MAX_MAPPINGS],
                     dma_ref_count: 0,
                     pmm_order: None,
@@ -1711,7 +1786,12 @@ impl CapabilitySpace {
         // L13-4: claim latch + owner tag atomically inside this CAP_SPACE
         // hold — the installed cap and the attributed entry can never
         // disagree about which CSpace owns the device.
-        crate::virtio::handoff::mark_handed_off(device_handle, root_cnode_id);
+        // L13-6: the tag is the generation-exact root handle, so the
+        // sweep cannot defer to a recycled occupant of the same slot.
+        crate::virtio::handoff::mark_handed_off(
+            device_handle,
+            self.cspace_root_stamp(root_cnode_id),
+        );
         Ok(())
     }
 
@@ -2659,7 +2739,48 @@ impl CapabilitySpace {
                         // Pack fault reason into low 32 bits and the domain id as a
                         // source hint into the high 32 bits.
                         let word = (reason & 0xffff_ffff) | ((domain_id & 0xffff_ffff) << 32);
-                        let _ = notif.signal(word);
+                        // L03-IPC (dequeue→wake sweep): `signal` pops the
+                        // first live waiter and returns its `PoppedPeer`
+                        // receipt — dropping it here would strand the thread:
+                        // unlinked from the queue yet still parked in
+                        // `BlockedOnNotification` with no timeout armed.
+                        // Complete the signal-side contract exactly like the
+                        // SYS_SIGNAL arm: prove the slot still names the
+                        // popped generation, drain the word, and store the
+                        // bits atomically with the generation-gated wake.
+                        if let Some(waiter) = notif.signal(word) {
+                            let waiter_live =
+                                crate::sched::scheduler::with_tcb_mut(waiter.idx, |tcb| {
+                                    tcb.generation == waiter.generation
+                                        && !tcb.dying
+                                        && tcb.state
+                                            == crate::sched::tcb::ThreadState::BlockedOnNotification
+                                })
+                                .unwrap_or(false);
+                            if waiter_live {
+                                // `None` means a racing drain emptied the
+                                // word and `wait()` atomically re-parked the
+                                // waiter — it is linked again, so waking it
+                                // would leave stale links. Only a real
+                                // drained word wakes.
+                                if let Some(val) = notif.wait(waiter.idx) {
+                                    crate::sched::scheduler::unblock_thread_at(
+                                        waiter.idx,
+                                        Some(waiter.generation),
+                                        |e| {
+                                            if e.tcb.state
+                                                == crate::sched::tcb::ThreadState::BlockedOnNotification
+                                            {
+                                                e.tcb.notification_bits = val;
+                                                true
+                                            } else {
+                                                false
+                                            }
+                                        },
+                                    );
+                                }
+                            }
+                        }
                     }
                 } else {
                     // The bound instance is dead; a registry slot generation
@@ -3736,7 +3857,10 @@ impl CapabilitySpace {
                 let owner_root = self
                     .frame_owner_cspace_root(cap.object_ref)
                     .ok_or("invalid frame object in IPC transfer")?;
-                if owner_root != receiver_root.id && !cap.has_right(CapRights::REVOKE) {
+                // L13-6: full-handle compare — a receiver whose root
+                // recycled the dead owner's slot id is a different
+                // generation and still needs REVOKE.
+                if owner_root != receiver_root && !cap.has_right(CapRights::REVOKE) {
                     return Err("Frame IPC transfer across CSpaces requires REVOKE");
                 }
             }
@@ -3958,7 +4082,7 @@ impl CapabilitySpace {
                         FrameObject {
                             phys_base: PhysAddr::new(cap.object_ref << 12),
                             size_bits: crate::syscall::FRAME_OBJECT_SIZE_BITS_4K,
-                            owner_cspace_root: 0,
+                            owner_cspace_root: OWNER_ROOT_NONE,
                             mappings: [None; MAX_MAPPINGS],
                             dma_ref_count: 0,
                             pmm_order: None,
@@ -4101,8 +4225,9 @@ impl CapabilitySpace {
 
     /// Test helper to mint a 4 KiB `Frame` object and a cap for it in
     /// `cnode_id`/`slot`. The physical base is a fixed test address; the
-    /// owner root is left as `0` because the mapping path does not consult
-    /// it for guest-memory install.
+    /// owner root is left as `OWNER_ROOT_NONE` (the unattributed class)
+    /// because the mapping path does not consult it for guest-memory
+    /// install.
     /// Test helper to mint a `Notification` object and a cap for it in
     /// `cnode_id`/`slot`.
     #[cfg(test)]
@@ -4129,7 +4254,7 @@ impl CapabilitySpace {
         let frame = FrameObject {
             phys_base: PhysAddr::new(0x1_0000_0000u64 + (slot as u64 * 0x1000)),
             size_bits: crate::syscall::FRAME_OBJECT_SIZE_BITS_4K,
-            owner_cspace_root: 0,
+            owner_cspace_root: OWNER_ROOT_NONE,
             mappings: [None; MAX_MAPPINGS],
             dma_ref_count: 0,
             pmm_order: None,
@@ -4146,8 +4271,10 @@ impl CapabilitySpace {
     /// Lane 14 (sec-capiso) test helper: mint a `Frame` or `IoMem` object
     /// (the shared `frames` table backs both) with an explicit
     /// `owner_cspace_root` — the IPC deposit gate consults it, so the
-    /// cross-CSpace asymmetry tests need a real owner, not the `0` that
-    /// `test_create_frame`/`test_materialize_object` install.
+    /// cross-CSpace asymmetry tests need a real owner, not the
+    /// `OWNER_ROOT_NONE` that `test_create_frame`/`test_materialize_object`
+    /// install. The bare id resolves to the live generation-exact stamp
+    /// inside this hold (L13-6).
     #[cfg(test)]
     pub(crate) fn test_create_frame_typed(
         &mut self,
@@ -4162,7 +4289,9 @@ impl CapabilitySpace {
         let frame = FrameObject {
             phys_base: PhysAddr::new(0x2_0000_0000u64 + (slot as u64 * 0x1000)),
             size_bits: crate::syscall::FRAME_OBJECT_SIZE_BITS_4K,
-            owner_cspace_root,
+            // L13-6: the u64 test id resolves generation-exact inside
+            // this hold, matching the production stamp path.
+            owner_cspace_root: self.cspace_root_stamp(owner_cspace_root),
             mappings: [None; MAX_MAPPINGS],
             dma_ref_count: 0,
             pmm_order: None,
@@ -4294,22 +4423,33 @@ impl CapabilitySpace {
         Self::get_object(&self.tcbs, id)
     }
 
+    /// L13-6: the caller's root arrives as its generation-exact handle —
+    /// a stale cap naming a recycled slot refuses outright instead of
+    /// walking the newer occupant's CNode for authority it never held.
     pub fn caller_has_tcb_write_cap_for_vspace(
         &self,
-        caller_root_id: u64,
+        caller_root: ObjectHandle,
         target_vspace: PhysAddr,
     ) -> bool {
-        let Some(root_cnode) = self.cnode(caller_root_id) else {
+        if !self.slot_matches_handle(CapType::CNode, caller_root) {
+            return false;
+        }
+        let Some(root_cnode) = self.cnode(caller_root.id) else {
             return false;
         };
         for slot_idx in 0..root_cnode.num_slots() {
             if let Some(cap) = root_cnode.get(slot_idx) {
                 if cap.cap_type == CapType::Tcb && cap.has_right(CapRights::WRITE) {
                     if let Some(tcb_obj) = self.tcb(cap.object_ref) {
-                        if let Some(thread_idx) = tcb_obj.bound_thread_idx() {
+                        if let Some((thread_idx, bound_gen)) = tcb_obj.bound_thread() {
+                            // L13-5: generation-exact — a binding whose
+                            // thread died (and whose slot may have been
+                            // recycled) must not confer authority over
+                            // the recycled occupant's VSpace.
                             let has_matching_vspace =
                                 crate::sched::scheduler::with_tcb_mut(thread_idx, |tcb| {
-                                    tcb.vspace_root == target_vspace
+                                    tcb.generation == bound_gen
+                                        && tcb.vspace_root == target_vspace
                                 })
                                 .unwrap_or(false);
                             if has_matching_vspace {
@@ -5850,13 +5990,16 @@ pub(crate) fn process_exit_shared_sibling_gate(
 /// VSpace orphan sweep to detect records whose owning CSpace was
 /// destroyed without a matching `destroy_vspace`.
 ///
-/// Caveat: `owner_cspace_root` on a `VSpaceRecord` is the bare id, not
-/// generation-exact — a recycled id reads live and simply defers the
-/// orphan's reclaim until that newer owner's own teardown. That is
-/// bounded drift, never a UAF (the record keeps the VSpace tagged live
-/// for reclaim purposes).
-pub fn cspace_root_live(root_id: u64) -> bool {
-    CAP_SPACE.lock().cnode(root_id).is_some()
+/// L13-6: generation-exact owner liveness — true only while `owner`
+/// (the `(id, generation)` pair stamped at attribution) still names the
+/// live CNode instance. Registry-slot reuse bumps the generation
+/// (`alloc_object`), so a recycled root id cannot keep a dead owner's
+/// stamp alive: the residual bare-id deferral is closed — orphans are
+/// reclaimed on their true owner's death, never deferred to a slot
+/// re-occupant's teardown and never torn down under a live one (the
+/// stamped pair can only equal the instance that was attributed).
+pub fn cspace_root_live(owner: ObjectHandle) -> bool {
+    CAP_SPACE.lock().slot_matches_handle(CapType::CNode, owner)
 }
 
 /// Global `destroy_cspace` wrapper — used by `SYS_PROCESS_EXIT` and the A2
@@ -5957,6 +6100,28 @@ impl CapabilitySpace {
     fn live_handle(&self, cap_type: CapType, id: u64) -> Option<ObjectHandle> {
         let generation = self.registry_live_generation(cap_type, id)?;
         Some(ObjectHandle { id, generation })
+    }
+
+    /// L13-6: resolve a bare CSpace-root id into the generation-exact
+    /// `ObjectHandle` the owner-attribution sites stamp. The slot
+    /// generation is sampled inside the caller's CAP_SPACE hold, so the
+    /// stamp names the exact instance the caller resolved — a recycled
+    /// id can never alias a stamp into the newer occupant's epoch.
+    ///
+    /// A dead/absent root keeps its id with `GEN_NONE` — a stamp no
+    /// live instance can ever equal (allocation always assigns
+    /// generation >= 1), so it reads dead to `cspace_root_live` and
+    /// fails every owner-equality gate rather than minting an
+    /// unattributed record that would leak past the sweeps.
+    fn cspace_root_stamp(&self, root_id: u64) -> ObjectHandle {
+        if root_id == 0 {
+            return OWNER_ROOT_NONE;
+        }
+        self.live_handle(CapType::CNode, root_id)
+            .unwrap_or(ObjectHandle {
+                id: root_id,
+                generation: GEN_NONE,
+            })
     }
 
     /// True when any cnode in the registry still holds a *live* capability

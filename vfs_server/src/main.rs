@@ -18,6 +18,8 @@
 #![no_std]
 #![no_main]
 
+mod chunk_receiver;
+
 use core::arch::asm;
 use core::panic::PanicInfo;
 
@@ -286,12 +288,13 @@ fn provider_read_range(ep: u64, lba: u64, count: u64, buf: &mut [u8]) -> VfsResu
         return Err(VfsError::IoError);
     }
     let mut out = [0u64; 16];
+    let mut receiver = chunk_receiver::ChunkReceiver::new(buf);
     loop {
         let w0 = recv_out(CHILD_CSPACE_SELF_ENDPOINT_SLOT, &mut out, OP_TIMEOUT_US);
         if w0 == D3_OP_DONE {
-            return Ok(());
+            return receiver.finish().map_err(|_| VfsError::IoError);
         }
-        if w0 != D3_OP_CHUNK || w0 == u64::MAX {
+        if w0 != D3_OP_CHUNK || w0 == u64::MAX || out[2] != 8 {
             if w0 == u64::MAX {
                 print("[VFS] range recv timeout\n");
             } else {
@@ -301,19 +304,7 @@ fn provider_read_range(ep: u64, lba: u64, count: u64, buf: &mut [u8]) -> VfsResu
             }
             return Err(VfsError::IoError);
         }
-        let off = out[5] as usize;
-        if off >= buf.len() {
-            return Err(VfsError::IoError);
-        }
-        // Trailing-chunk discipline: the sender zero-pads the tail, so only
-        // words fully inside `buf` land (a 512-byte range = 10×48+32 bytes
-        // — the last chunk carries 4 whole words + pad).
-        for i in 0..D3_CHUNK_DATA_WORDS {
-            if off + i * 8 + 8 <= buf.len() {
-                let word = out[6 + i];
-                buf[off + i * 8..off + i * 8 + 8].copy_from_slice(&word.to_le_bytes());
-            }
-        }
+        receiver.push(out[5], &out[6..12]).map_err(|_| VfsError::IoError)?;
     }
 }
 

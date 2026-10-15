@@ -140,3 +140,74 @@ Log: wsl2-kvm-smp4-lane10-842e6d4-20261015-095829.serial.txt
   `tcb.assigned_cpu = 0 // Default to Core 0` at scheduler.rs:1635,1691;
   redistribution exists only via SYS_TCB_MIGRATE + the R01C2 mailbox
   path. APs are online and idle-looping; no spawn-time balancing yet.
+
+# Lane 10 — findings resolved, 2026-10-15 (third generation)
+
+## 9. Finding-1 MIGRATE-SPAM: caller fixed; finding-2 C0 spread: EVALUATED and REJECTED
+
+### 9a. Migrate-spam fix (init/src/main.rs, committed b305791)
+
+- Root cause (section 8): ai-daemon invoked SYS_TCB_MIGRATE on the *running*
+  rx thread every telemetry tick; kernel correctly refused each call
+  ("only a non-running Ready thread may migrate" — 177/boot).
+- Fix: `RX_DESIRED_CPU: AtomicU64` mailbox (u64::MAX = no request). The
+  daemon writes the desired core once per edge (tracked via `posted_cpu`);
+  the rx thread consumes it at its loop boundary and self-migrates through
+  the running-thread path (`request_current_thread_migration` →
+  `pending_migration_target` at next handoff). Kernel contract unchanged.
+- Result (spread-off A/B log 185311 + final log 192913): **0** refusal
+  lines (was 177/boot); exactly **1** edge-triggered
+  "requesting TID 8 move to Core 1" per boot.
+
+### 9b. C0-spread evaluation — REJECTED, latent remote-first-dispatch bug
+
+- Two delivery mechanisms were implemented and A/B tested on identical
+  merged trees under WSL2-KVM SMP4:
+  1. direct remote-ready-list push + preemption IPI (log 175602):
+     kernel #GP at `switch_to` retq (RIP 0xffffffff80105e2e, CS=0x8),
+     stall; a second direct-push run wedged silently at agent spawn.
+  2. migration-mailbox handoff `begin_remote_migration` →
+     `enqueue_remote_ready` → destination `drain_push_mailbox` (log
+     192228): identical #GP at the first llm_agent remote dispatch.
+- Same fault at the same instruction via both mechanisms ⇒ the defect is
+  in cross-core context switching of a never-run thread, NOT in delivery.
+  Threads that have already executed migrate fine (R0.1C.2 fixture path;
+  llm workers reach APs via SYS_SET_AFFINITY post-start); a fresh
+  `Context::new_user_thread` frame first-executed on an AP does not.
+- Conclusion: `assigned_cpu = 0` stays the sole spawn default (not a
+  policy choice — it currently masks this latent bug). Documented in
+  scheduler.rs above `init()`. The ai-daemon mailbox lever is the
+  sanctioned way to move a live thread off C0. Revisit spawn spread only
+  after the remote-first-dispatch path is audited (lane: smp/context).
+- Inherited note: `[SYSCALL] SYS_SET_AFFINITY error: cannot migrate a
+  blocked thread` ×3 during llm_agent worker setup is the fail-closed
+  blocked-thread refusal doing its job; workers still reach APs (log
+  shows "SMP workers online: 3").
+
+### 9c. Final verification — PASS (log 192913, 3840 lines, full 240s)
+
+- `[R02BI3AR2] final online mask mask=0xf expected_aps=3`;
+  `[R02A1] ... selected_mask=0xf online_mask=0xf ready_mask=0xf
+  tlb_online_mask=0xf` (classification=Match).
+- registry + llm_agent + vision_agent spawned; `[REG] reply-failure
+  tolerated: PASS`; `llm_agent SMP workers online: 3`; shell live,
+  `mem`/`ps` commands executed; ai-daemon telemetry to timeout.
+- 0 kernel #GPs (the two CS=0x23 [#GP DEBUG] lines at user RIP 0x4023xx
+  are the known reg-doomed test artifacts), 0 receiver-slot errors,
+  0 SYS_TCB_MIGRATE refusals, no hangs.
+- init/src/loader.rs mint-rights fix retained (0xFFFF_FFFF →
+  CapRights::ALL.0): without it SYS_CNODE_MINT rights validation fails
+  closed and every agent spawn is skipped
+  ("failed to inject scratch frame" — log 175602 pre-fix).
+
+### 9d. Test counts
+
+- cargo check `-p veridian-kernel -p init --target x86_64-unknown-none`:
+  exit 0 on final tree.
+- Feature combos (pre-revert mailbox build; revert only removed code):
+  default, pi-inheritance, pi-inheritance+bringup-self-tests,
+  pi-inheritance-order, pi-inheritance-order+bringup-self-tests — all
+  exit 0.
+- Host tests (neutral cwd, --test-threads=1, RUST_MIN_STACK=32MiB):
+  1534 passed / 0 failed / 19 ignored; doctests 19/0 (merged-tree
+  inventory; the 1478 figure in section 6 was pre-merge).

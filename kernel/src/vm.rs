@@ -1073,7 +1073,12 @@ impl VcpuObject {
         // §9.6: the vmclear/VMCB retirement must run on `last_cpu`.  In
         // A4, cross-CPU remote execution is not implemented, so any
         // `last_cpu != current_cpu` is quarantined and logged.
-        let current_cpu = crate::mm::tlb::current_cpu_index() as u8;
+        // L15: checked narrowing — a cpu index that somehow escapes u8
+        // range must fail the detach, never wrap onto another CPU's slot.
+        let current_cpu = match u8::try_from(crate::mm::tlb::current_cpu_index()) {
+            Ok(c) => c,
+            Err(_) => return Err("vCPU detach: cpu index out of u8 range"),
+        };
         if last_cpu != current_cpu {
             return Err("vCPU cross-CPU detach not implemented in A4");
         }

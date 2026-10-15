@@ -4,6 +4,7 @@
 //!
 //! Uses zero-dynamic-allocation intrusive list queue.
 
+use crate::ipc::endpoint::PoppedPeer;
 use crate::sched::scheduler::{MAX_THREADS, THREADS};
 use crate::sched::tcb::ThreadState;
 
@@ -67,7 +68,7 @@ impl Notification {
         }
     }
 
-    fn pop_wait(&mut self) -> Option<usize> {
+    fn pop_wait(&mut self) -> Option<PoppedPeer> {
         // L03-IPC: skip stale heads — a waiter that died (delete path),
         // was suspended, or already left the wait before
         // `remove_thread_from_ipc_queues` ran is unlinked and dropped,
@@ -75,20 +76,28 @@ impl Notification {
         // the head leaves no readable forward link: the rest of the
         // queue is unrecoverable, so the queue is truncated (same rule
         // the endpoint pops apply).
+        //
+        // The returned `PoppedPeer` pins the slot's generation at pop
+        // time — the signal path must pass it to the generation-gated
+        // `unblock_thread_at` (and re-check it before writing
+        // `notification_bits`) so a slot recycled between dequeue and
+        // wake is never spuriously resumed.
         loop {
             let idx = self.head?;
 
-            let (next, live) = if let Some(ref entry) = *THREADS[idx].lock() {
-                (
-                    entry.tcb.next_blocked,
-                    !entry.tcb.dying
-                        && entry.tcb.state == ThreadState::BlockedOnNotification,
-                )
-            } else {
-                self.head = None;
-                self.tail = None;
-                return None;
-            };
+            let (next, live, generation) =
+                if let Some(ref entry) = *THREADS[idx].lock() {
+                    (
+                        entry.tcb.next_blocked,
+                        !entry.tcb.dying
+                            && entry.tcb.state == ThreadState::BlockedOnNotification,
+                        entry.tcb.generation,
+                    )
+                } else {
+                    self.head = None;
+                    self.tail = None;
+                    return None;
+                };
 
             if let Some(next_idx) = next {
                 if let Some(ref mut entry) = *THREADS[next_idx].lock() {
@@ -106,7 +115,7 @@ impl Notification {
             }
 
             if live {
-                return Some(idx);
+                return Some(PoppedPeer { idx, generation });
             }
             // Stale head dropped — loop and try the new head.
         }
@@ -166,8 +175,13 @@ impl Notification {
         true
     }
 
-    /// Set bits in the notification word and return the first waiting thread (if any).
-    pub fn signal(&mut self, bits: u64) -> Option<usize> {
+    /// Set bits in the notification word and pop the first waiting
+    /// thread (if any), returning its `PoppedPeer` receipt — index plus
+    /// the generation pinned at unlink.  Callers gate every later touch
+    /// (word drain, `notification_bits` store, unblock) on that receipt:
+    /// a waiter that dies or is recycled between pop and wake must never
+    /// consume the word or be spuriously resumed.
+    pub fn signal(&mut self, bits: u64) -> Option<PoppedPeer> {
         self.word |= bits;
         if self.word != 0 {
             self.pop_wait()

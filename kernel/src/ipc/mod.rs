@@ -8,5 +8,6 @@
 //! - [`endpoint`] — Synchronous rendezvous endpoint
 
 pub mod endpoint;
+pub mod reply_wait;
 pub mod message;
 pub mod notification;

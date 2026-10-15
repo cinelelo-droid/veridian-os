@@ -494,7 +494,33 @@ pub struct PolicyRules {
 /// and worker stacks, so children never need the uncapped anon-mapping
 /// concession. Children get mapped memory, not caps — they cannot unmap,
 /// share, or grow the grant.
-pub const AGENT_MEM_UNTYPED_SLOTS: [u64; 5] = [24, 25, 26, 27, 28];
+/// Six blocks (24 MiB) cover the LLM, vision and VFS heaps (20 MiB),
+/// plus the LLM worker stacks, while keeping each allocation buddy-safe.
+/// The sixth block lives on root slot 32 — 29/31 are the loader-image
+/// pool and 30 is the policy object (apex reserved 29 on its branch;
+/// renumbered here to avoid the collision).
+pub const AGENT_MEM_UNTYPED_SLOTS: [u64; 6] = [24, 25, 26, 27, 28, 32];
+
+/// ADR-0005 loader-image ABI: dedicated SystemManager untypeds (one 4 MiB
+/// buddy-safe block each) from which the loader carves agent ELF `PT_LOAD`
+/// pages, agent main-thread stacks, per-agent scratch frames, and the
+/// safetensors payload mapping.
+///
+/// This is a separate pool from [`AGENT_MEM_UNTYPED_SLOTS`] on purpose:
+/// heap grants are banked page-by-page into the holding CNodes (the
+/// grant model), while image frames stay at their permanent init-CNode
+/// window slots — they are never banked — and are mapped with mixed
+/// R/X/RW rights. Keeping the domains separate also keeps the ceiling
+/// markers diagnosable (`AGENT-IMG CEILING` vs `AGENT-MEM CEILING`).
+///
+/// Lane-09 (2026-09): these two pools offload the ~928 pages the three
+/// default-profile agent images charge onto the bootstrap untyped
+/// (registry 272 + llm 339 + vision 301 pages, +12 stack +3 scratch
+/// +1 safetensors). Without them the 4 MiB bootstrap region exhausts
+/// mid-way through the echo-service rodata copy. Root slots 29 and 31
+/// were free (20/21 MMIO+FB, 23 frame pool, 24-28 agent-mem, 30 policy);
+/// this assignment is a wire contract — do not renumber.
+pub const AGENT_IMAGE_UNTYPED_SLOTS: [u64; 2] = [29, 31];
 pub const AGENT_HEAP_BASE: u64 = 0x5000_0000_0000;
 pub const LLM_HEAP_SIZE: u64 = 16 * 1024 * 1024;
 pub const VISION_HEAP_SIZE: u64 = 2 * 1024 * 1024;

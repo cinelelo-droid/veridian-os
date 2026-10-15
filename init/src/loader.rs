@@ -9,11 +9,17 @@ use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 /// `load_elf` derives from the same constant. Anything a `PT_LOAD`
 /// claims above this is rejected here, before the first frame is
 /// staged, rather than dying mid-spawn on the syscall's per-page check.
-const USER_SPACE_LIMIT: u64 = 0x0000_8000_0000_0000;
+pub(crate) const USER_SPACE_LIMIT: u64 = 0x0000_8000_0000_0000;
 
 /// Init's own-VSpace scratch window: a single 4 KiB page used to stage
 /// each child frame before it is mapped into the child's VSpace.
 const SCRATCH_VADDR: u64 = 0x7000_0000_0000;
+
+/// ELF, scratch and stack pages use the dedicated frame untyped. Keep the
+/// bootstrap untyped available for CNodes, TCBs and the grant tanks.
+fn retype_loader_frame(dest_cptr: u64) -> u64 {
+    retype_frame_4k_from_into(CPTR_FRAME_UNTYPED, dest_cptr)
+}
 
 /// Map every validated `PT_LOAD` segment of `image` into `vspace_phys`,
 /// staging bytes through the scratch window. `frame_slot` is the running
@@ -21,7 +27,10 @@ const SCRATCH_VADDR: u64 = 0x7000_0000_0000;
 ///
 /// All bounds were validated by `elfplan::ElfImage::parse`, so the only
 /// failure modes here are resource failures (retype/map syscalls).
-fn map_elf_image(
+///
+/// `pub(crate)` for `exec.rs` — the `run <prog>` path consumes the same
+/// staging loop with a caller-managed frame-slot window.
+pub(crate) fn map_elf_image(
     image: &elfplan::ElfImage<'_>,
     vspace_phys: u64,
     frame_slot: &mut u64,
@@ -37,7 +46,7 @@ fn map_elf_image(
 
         let mut page_vaddr = seg.start_page();
         for _ in 0..seg.page_count() {
-            if retype_frame_4k_into(*frame_slot) == u64::MAX {
+            if retype_agent_image_frame(*frame_slot) == u64::MAX {
                 return Err("failed to allocate ELF frame");
             }
             if frame_map(
@@ -137,6 +146,65 @@ static AGENT_MEM_TANKS_CREATED: AtomicUsize = AtomicUsize::new(0);
 static AGENT_MEM_TANK_NEXT: AtomicUsize = AtomicUsize::new(0);
 static AGENT_MEM_FAILED: AtomicBool = AtomicBool::new(false);
 
+/// LANE-09 (bootstrap-untyped exhaustion fix): dedicated 4 MiB untypeds the
+/// loader carves agent ELF `PT_LOAD` pages, main stacks, scratch frames,
+/// and the safetensors mapping from. Previously every one of those frames
+/// was charged to the single 4 MiB bootstrap untyped (`CPTR_BOOTSTRAP_UNTYPED`),
+/// which also feeds all endpoints/TCBs/CNodes and the whole init-tx
+/// validation gauntlet: registry+llm+vision images alone are ~912 pages, so
+/// the watermark reached exactly 4 MiB inside `validate_multi_process`
+/// (`[init-tx] echo rodata frame retype failed`, untyped source=1 free=0).
+///
+/// The pool is bump-accounted like the grant pool: `AGENT_IMG_ALLOCATED_PAGES`
+/// selects the source (`allocated / AGENT_IMG_SOURCE_PAGES`) and advances
+/// only after the consuming retype succeeds. There is no failure latch and
+/// no grant-slot recycling hazard — each frame lands at a distinct,
+/// per-agent CNode window slot — but pages consumed by a failed spawn stay
+/// consumed (the untyped watermark is monotonic), so a spawn's whole image
+/// demand is probed once up front to fail fast instead of iterating a
+/// PT_LOAD range worth of doomed retypes (that per-page failure walk is
+/// what pushed the vision_agent marker past the QEMU bound — see
+/// tools/ci-boot-smoke.ps1).
+const AGENT_IMG_SOURCE_PAGES: usize = 1024; // one 4 MiB source = 1024 x 4 KiB
+const AGENT_IMG_TOTAL_PAGES: usize =
+    AGENT_IMG_SOURCE_PAGES * veridian_shared::syscall_abi::AGENT_IMAGE_UNTYPED_SLOTS.len();
+static AGENT_IMG_ALLOCATED_PAGES: AtomicUsize = AtomicUsize::new(0);
+
+fn check_agent_image_budget(pages: usize) -> Result<(), &'static str> {
+    let allocated = AGENT_IMG_ALLOCATED_PAGES.load(Ordering::Relaxed);
+    if pages > AGENT_IMG_TOTAL_PAGES.saturating_sub(allocated) {
+        print("[loader] AGENT-IMG CEILING: image untyped pool exhausted\n");
+        return Err("insufficient agent-image pages");
+    }
+    Ok(())
+}
+
+/// Retype one 4 KiB agent-image frame into `dest_slot` from whichever
+/// image-pool untyped the cursor currently names. The cursor crosses a
+/// source boundary on the exact page the previous source fills; the
+/// counter advances only after the retype succeeds, so a failed retype
+/// never desynchronises the accounting.
+fn retype_agent_image_frame(dest_slot: u64) -> u64 {
+    let allocated = AGENT_IMG_ALLOCATED_PAGES.load(Ordering::Relaxed);
+    let src_idx = allocated / AGENT_IMG_SOURCE_PAGES;
+    // LANE-09 ceiling audit: same fail-closed guard as the grant pool —
+    // init's panic handler is a silent `loop {}`, so an out-of-range
+    // cursor must emit a marker and fail the call, never panic-index.
+    if src_idx >= veridian_shared::syscall_abi::AGENT_IMAGE_UNTYPED_SLOTS.len() {
+        print("[loader] AGENT-IMG CEILING: pool source cursor out of range\n");
+        return u64::MAX;
+    }
+    if crate::runtime::retype_frame_4k_from_into(
+        veridian_shared::syscall_abi::AGENT_IMAGE_UNTYPED_SLOTS[src_idx],
+        dest_slot,
+    ) == u64::MAX
+    {
+        return u64::MAX;
+    }
+    AGENT_IMG_ALLOCATED_PAGES.store(allocated + 1, Ordering::Relaxed);
+    dest_slot
+}
+
 pub fn spawn_virtio_driver(elf_data: &[u8]) -> Result<(), &'static str> {
     print("[loader] Spawning virtio-blk driver agent...\n");
     let cnode_slot = AGENT_CNODE_SLOT + VIRTIO_DRIVER_AGENT_IDX * 10;
@@ -145,6 +213,14 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) -> Result<(), &'static str> {
 
     let image = elfplan::ElfImage::parse(elf_data, USER_SPACE_LIMIT)
         .map_err(|_| "invalid ELF")?;
+    // LANE-09: image-pool preflight — probe the whole image+stack demand
+    // before the first object so a budget-short spawn fails fast rather
+    // than walking a PT_LOAD range of per-page retype failures.
+    let image_pages: usize = image
+        .load_segments()
+        .map(|seg| seg.page_count() as usize)
+        .sum();
+    check_agent_image_budget(image_pages + 4 /* main stack */)?;
 
     let vspace_phys = vspace_create();
     if vspace_phys == u64::MAX {
@@ -254,7 +330,7 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) -> Result<(), &'static str> {
     let stack_start = stack_top - stack_pages * 4096;
     for p in 0..stack_pages {
         let page_vaddr = stack_start + p * 4096;
-        if retype_frame_4k_into(current_frame_slot) == u64::MAX {
+        if retype_agent_image_frame(current_frame_slot) == u64::MAX {
             return Err("failed to allocate stack frame");
         }
         if vspace_map_frame(
@@ -286,6 +362,14 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) -> Result<(), &'static str> {
 }
 
 fn check_agent_memory_budget(pages: usize) -> Result<(), &'static str> {
+    // Heap-exempt kinds (Registry, VfsServer) carry a zero-page request:
+    // they hold no pool or tank claim, so a prior consumer's
+    // mid-provision failure latch must not cascade-skip their spawn —
+    // the retained-slot hazard the latch guards can never apply to a
+    // request that touches nothing.
+    if pages == 0 {
+        return Ok(());
+    }
     if AGENT_MEM_FAILED.load(Ordering::Relaxed) {
         return Err("agent-memory provisioning stopped after prior failure; resources retained");
     }
@@ -441,6 +525,19 @@ pub fn spawn_agent(
     };
     check_agent_memory_budget((heap_size / 4096) as usize + worker_pages)?;
 
+    // LANE-09: image-pool preflight — ELF PT_LOAD pages + scratch frame +
+    // safetensors pages + 4-page main stack, probed once before any object
+    // is created so a budget-short spawn fails fast (mirrors the
+    // agent-memory preflight just above; both precede vspace_create).
+    let image_pages: usize = image
+        .load_segments()
+        .map(|seg| seg.page_count() as usize)
+        .sum();
+    let st_pages = safetensors_data
+        .map(|data| (data.len() + 0xFFF) / 4096)
+        .unwrap_or(0);
+    check_agent_image_budget(image_pages + 1 + st_pages + 4)?;
+
     let vspace_phys = vspace_create();
     if vspace_phys == u64::MAX {
         return Err("failed to create VSpace");
@@ -505,10 +602,18 @@ pub fn spawn_agent(
     // 4. Scratch Frame (for Zero-Copy IPC) — keeps REVOKE: the kernel
     // requires it for cross-CSpace Frame cap transfers (the vision<->llm
     // shared-frame protocol), and GRANT for the delegation itself.
+    // The former 0xFFFF_FFFF "all bits" idiom is now rejected by
+    // SYS_CNODE_MINT's unknown-bits check — RW|GRANT|REVOKE is the
+    // precise set the comment describes (lanes 06+09+11 fixups).
     let scratch_frame_slot = 301 + agent_idx * 10;
-    if crate::runtime::retype_frame_4k_into(scratch_frame_slot) == u64::MAX {
+    if retype_agent_image_frame(scratch_frame_slot) == u64::MAX {
         return Err("failed to allocate scratch frame");
     }
+    // Rights must spell the full CapRights mask, not all-bits: the
+    // SYS_CNODE_MINT gate rejects any value with bits outside
+    // CapRights::ALL (0x1F) fail-closed — 0xFFFF_FFFF previously relied on
+    // the kernel masking down to ALL and now fails the rights validation,
+    // skipping every agent spawn.
     if cnode_mint(
         scratch_frame_slot,
         cnode_slot,
@@ -516,8 +621,11 @@ pub fn spawn_agent(
         // SEC-15 strict decode: SYS_CNODE_MINT rejects rights outside
         // CapRights::ALL — the pre-gate 0xFFFF_FFFF wildcard minted
         // nothing and every spawn skipped on 'failed to inject scratch
-        // frame'. ALL carries the REVOKE+GRANT this frame needs.
-        libveridian::types::CapRights::ALL.0,
+        // frame'. RW|GRANT|REVOKE is the precise set the scratch frame
+        // needs (EXECUTE excluded — least privilege, lane11 resolution).
+        libveridian::types::CapRights::RW.0
+            | libveridian::types::CapRights::GRANT.0
+            | libveridian::types::CapRights::REVOKE.0,
         0,
     ) == u64::MAX
     {
@@ -592,7 +700,7 @@ pub fn spawn_agent(
         for p in 0..st_pages {
             let page_vaddr = st_base + (p as u64) * 4096;
 
-            if retype_frame_4k_into(current_frame_slot) == u64::MAX {
+            if retype_agent_image_frame(current_frame_slot) == u64::MAX {
                 return Err("failed to allocate frame for safetensors");
             }
 
@@ -636,7 +744,7 @@ pub fn spawn_agent(
 
     for p in 0..stack_pages {
         let page_vaddr = stack_start + p * 4096;
-        if retype_frame_4k_into(current_frame_slot) == u64::MAX {
+        if retype_agent_image_frame(current_frame_slot) == u64::MAX {
             return Err("failed to allocate stack frame");
         }
         let flags = veridian_shared::syscall_abi::FRAME_MAP_WRITE;

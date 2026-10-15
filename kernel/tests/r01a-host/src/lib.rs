@@ -9,6 +9,15 @@ extern crate self as veridian_shared;
 #[path = "../../../../shared/src/g3_contract.rs"]
 pub mod g3_contract;
 
+#[path = "../../../../shared/src/d3_contract.rs"]
+pub mod d3_contract;
+
+#[path = "../../../../vfs_server/src/chunk_receiver.rs"]
+mod vfs_chunk_receiver;
+
+#[path = "../../../src/ipc/reply_wait.rs"]
+mod ipc_reply_wait;
+
 // The real slot-layout contract (F1, PLAN-PHASE8 8.5): cap/space.rs is
 // included by path below and references veridian_shared::slot_layout.
 #[path = "../../../../shared/src/slot_layout.rs"]
@@ -18,7 +27,9 @@ pub mod slot_layout;
 /// sources. Source of truth is shared/src/syscall_abi.rs — keep in sync
 /// (the host crate aliases itself as `veridian_shared`).
 pub mod syscall_abi {
-    pub const AGENT_MEM_UNTYPED_SLOTS: [u64; 5] = [24, 25, 26, 27, 28];
+    pub const AGENT_MEM_UNTYPED_SLOTS: [u64; 6] = [24, 25, 26, 27, 28, 32];
+    // LANE-09: loader-image untyped pool (shared/src/syscall_abi.rs).
+    pub const AGENT_IMAGE_UNTYPED_SLOTS: [u64; 2] = [29, 31];
 
     /// Mirror of `shared::syscall_abi::FaultSnapshotAbi` — the wire layout
     /// `write_fault_snapshot_output` serialises. Keep in sync.
@@ -330,6 +341,7 @@ pub mod mm {
     /// translation survived a frame free — and can prove the
     /// unmap-before-free ordering by checking `translate` after reclaim.
     pub mod vmm {
+        use crate::cap::capability::{ObjectHandle, OWNER_ROOT_NONE};
         use crate::mm::address::{PhysAddr, VirtAddr};
         use crate::Mutex;
         use std::collections::BTreeMap;
@@ -407,9 +419,11 @@ pub mod mm {
         /// Mirror of the kernel `VSpaceRecord` (fields the reclaim path and
         /// `syscall::helpers` read). `destroying` mirrors the production
         /// destroy-claim: set/read only under the CREATED_VSPACES lock.
+        /// L13-6: `owner_cspace_root` is the generation-exact stamp, same
+        /// as production — `OWNER_ROOT_NONE` is the unattributed class.
         pub struct VSpaceRecord {
             pub root: PhysAddr,
-            pub owner_cspace_root: u64,
+            pub owner_cspace_root: ObjectHandle,
             pub affinity: crate::mm::tlb::CpuMask,
             pub destroying: bool,
             /// L13-2 mirror of the production live-table observer pin:
@@ -553,7 +567,7 @@ pub mod mm {
         /// untouched.
         fn claim_destroy(
             root: PhysAddr,
-            expected_owner: Option<u64>,
+            expected_owner: Option<ObjectHandle>,
             require_record: bool,
         ) -> bool {
             let mut registry = CREATED_VSPACES.lock();
@@ -639,7 +653,7 @@ pub mod mm {
         /// ran.
         pub fn destroy_vspace_if_orphan(
             root: PhysAddr,
-            owner: u64,
+            owner: ObjectHandle,
             space: &mut crate::cap::space::CapabilitySpace,
         ) -> bool {
             if !claim_destroy(root, Some(owner), true) {
@@ -650,14 +664,16 @@ pub mod mm {
         }
 
         /// L13-T3 mirror of the production per-owner quota: one owning
-        /// CSpace may hold at most this many live records; `owner == 0`
-        /// is the exempt unattributed kernel/test class.
+        /// CSpace may hold at most this many live records;
+        /// `OWNER_ROOT_NONE` is the exempt unattributed kernel/test class.
         pub const MAX_VSPACES_PER_OWNER: usize = 16;
 
         /// Register a live VSpace in the model registry — mirrors the
         /// production `vmm::register_vspace` (dedup + per-owner quota +
         /// first-free slot; false when the quota or all slots refuse).
-        pub fn register_vspace(root: PhysAddr, owner_cspace_root: u64) -> bool {
+        /// L13-6: `owner_cspace_root` is the generation-exact stamp —
+        /// quota counts the exact owner instance.
+        pub fn register_vspace(root: PhysAddr, owner_cspace_root: ObjectHandle) -> bool {
             let mut registry = CREATED_VSPACES.lock();
             if registry
                 .iter()
@@ -666,7 +682,7 @@ pub mod mm {
             {
                 return true;
             }
-            if owner_cspace_root != 0 {
+            if owner_cspace_root != OWNER_ROOT_NONE {
                 let owned = registry
                     .iter()
                     .flatten()
@@ -701,7 +717,7 @@ pub mod mm {
         /// the harness runs tests single-threaded.
         pub fn sweep_dead_owner_vspaces() -> usize {
             let mut reclaimed = 0usize;
-            let mut candidates = [(0u64, 0u64); 128];
+            let mut candidates = [(0u64, OWNER_ROOT_NONE); 128];
             let mut count = 0usize;
             {
                 let registry = CREATED_VSPACES.lock();
@@ -712,7 +728,7 @@ pub mod mm {
                     if entry.affinity.load() != 0 {
                         continue;
                     }
-                    if entry.owner_cspace_root == 0 {
+                    if entry.owner_cspace_root == OWNER_ROOT_NONE {
                         continue;
                     }
                     if entry.destroying {
@@ -1095,6 +1111,18 @@ pub mod sched {
             pub ipc_timed_out: bool,
             pub active_vcpu: core::sync::atomic::AtomicU64,
             pub generation: u64,
+            /// Lane-03 (stale-frame drop): mirror of the production
+            /// `tcb.syscall_frame` — the saved `SyscallFrame` address that
+            /// identifies WHICH wait the thread is blocked inside. The
+            /// SYS_CALL/SYS_SEND pop loops read it to run
+            /// `placement::recv_wait_frame_live`; host tests point it at a
+            /// stack-resident fake frame carrying just `rax`.
+            pub syscall_frame: u64,
+            /// Lane-03: mirror of `tcb.notification_bits` — the
+            /// notification-word deposit consumed by the waiter on wake;
+            /// `cap::space`'s DMA-domain owner-notification path writes it
+            /// inside the `unblock_thread_at` confirm pin.
+            pub notification_bits: u64,
             /// NEW-2 mirror fields: the auto-provisioned user stack.
             pub provisioned_user_stack: Option<crate::mm::address::PhysAddr>,
             pub provisioned_user_stack_va: u64,
@@ -1115,6 +1143,8 @@ pub mod sched {
                     ipc_timed_out: false,
                     active_vcpu: core::sync::atomic::AtomicU64::new(0),
                     generation: 0,
+                    syscall_frame: 0,
+                    notification_bits: 0,
                     provisioned_user_stack: None,
                     provisioned_user_stack_va: 0,
                 }
@@ -1139,6 +1169,36 @@ pub mod sched {
         {
             let mut entry = THREADS.get(thread_idx)?.lock();
             Some(f(&mut entry.as_mut()?.tcb))
+        }
+
+        /// Lane-03 (dequeue→wake sweep): facade mirror of production
+        /// `unblock_thread_at` — the pop-receipt generation gate composed
+        /// with the caller's wait-instance `confirm` pin under one THREADS
+        /// hold. The host model has a single implicit run queue: a passing
+        /// gate flips the entry to `Ready` (the wake edge); a failing gate
+        /// leaves the wait untouched, matching the production drop.
+        pub fn unblock_thread_at<F>(thread_idx: usize, generation: Option<u64>, confirm: F)
+        where
+            F: FnOnce(&mut ThreadEntry) -> bool,
+        {
+            let mut guard = THREADS[thread_idx].lock();
+            let Some(entry) = guard.as_mut() else { return };
+            let wakeable = matches!(
+                entry.tcb.state,
+                ThreadState::BlockedOnSend
+                    | ThreadState::BlockedOnReceive
+                    | ThreadState::BlockedOnNotification
+            );
+            if !crate::placement::wake_target_is_live(
+                wakeable,
+                entry.tcb.dying,
+                entry.tcb.generation,
+                generation,
+            ) || !confirm(entry)
+            {
+                return;
+            }
+            entry.tcb.state = ThreadState::Ready;
         }
 
         /// §9.4/A3: mark the current runner as entering a vCPU run and hand
@@ -1311,7 +1371,7 @@ mod tests {
     use super::cap::capability::{CapRights, CapType, Capability, CDT_NODE_NONE};
     use super::cap::cdt::{CapDerivationTree, CDT};
     use super::cap::space::CapabilitySpace;
-    use super::ipc::endpoint::{IpcEndpoint, ReceiveResult, SendResult};
+    use super::ipc::endpoint::{IpcEndpoint, PoppedPeer, ReceiveResult, SendResult};
     use super::ipc::message::MessageRegisters;
     use super::ipc::notification::Notification;
     use super::sched::scheduler::{TestTcb, ThreadEntry, THREADS};
@@ -2283,7 +2343,13 @@ mod tests {
         assert!(notification.remove_thread(2));
         assert!(!notification.remove_thread(2));
         assert!(!notification.remove_thread(7));
-        assert_eq!(notification.signal(0b101), Some(3));
+        assert_eq!(
+            notification.signal(0b101),
+            Some(PoppedPeer {
+                idx: 3,
+                generation: 0
+            })
+        );
         assert_eq!(notification.wait(3), Some(0b101));
         assert_eq!(THREADS[2].lock().as_ref().unwrap().tcb.next_blocked, None);
         assert_eq!(THREADS[3].lock().as_ref().unwrap().tcb.prev_blocked, None);
@@ -6585,6 +6651,9 @@ pub mod r19_rights_a1;
 #[cfg(test)]
 mod apex_ipc_lifetime;
 
+#[path = "../../../../init/src/spawn_report.rs"]
+mod init_spawn_report;
+
 // Phase 19.8 / R-19-3: shared reclaim pass, revoke trigger, orphan sweep.
 pub mod r19_reclaim_a1;
 pub mod r19_reclaim_a2;
@@ -6649,6 +6718,11 @@ pub mod exec_loader_bounds;
 // fail-closed gate — index/size bounds vs device facts, ring GPAs inside
 // the DMA-authorized window, alignments, double-setup, notify arm-state.
 pub mod virtio_queue_gate;
+
+// Lane-07 (services): Phase-19 broker lifecycle — a Provisioned session
+// exits via `release_provisioned`, not `revoke_device` (the boot_selftest
+// InvalidStateTransition → DMA-denied wedge).
+pub mod r19_provisioned_release;
 
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
@@ -6790,3 +6864,10 @@ pub mod gcp_channel_tests;
 // Lane 09 (memory-mm): MAP_ANON flag-namespace parity + agent-memory
 // grant-tank ceiling audit gates.
 pub mod mm_agent_mem_ceiling;
+
+// Lane 04 (linux-boot): shared 16550 IRQ-state logic — the same pure
+// module both hypervisor backends (SvmLinuxUart, VirtualUart16550) call
+// for the IIR/THRI/RDAI interrupt-ID decision and the level-pending test.
+#[path = "../../../src/arch/x86_64/uart16550.rs"]
+pub mod uart16550;
+pub mod lane04_uart16550_tests;
