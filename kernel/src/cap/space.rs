@@ -651,6 +651,11 @@ pub(crate) fn drain_pending_reclaim() -> usize {
     // whose notification cap is dead can never fire again; drop the slot
     // and mask its IOAPIC line so the table and the line do not leak.
     let _ = crate::syscall::abi::sweep_dead_irq_bindings();
+    // L13-4: same owner-death sweep for the virtio handoff table — a
+    // dead owner's entry must not keep live hardware DMA translations
+    // onto freed/reused frames (unmap+flush precede observability).
+    #[cfg(any(feature = "virtio", test))]
+    let _ = crate::virtio::handoff::sweep_dead_virtio_devices();
     freed
 }
 
@@ -1619,7 +1624,10 @@ impl CapabilitySpace {
         let cap = crate::virtio::handoff::mint_device_capability(device_handle, rights)
             .map_err(|_| "broker handoff rejected capability bind")?;
         self.insert_cap_slot(dest_cnode_cap.object_ref, dest_slot, cap)?;
-        crate::virtio::handoff::mark_handed_off(device_handle);
+        // L13-4: claim latch + owner tag atomically inside this CAP_SPACE
+        // hold — the installed cap and the attributed entry can never
+        // disagree about which CSpace owns the device.
+        crate::virtio::handoff::mark_handed_off(device_handle, root_cnode_id);
         Ok(())
     }
 
@@ -5646,6 +5654,9 @@ pub fn destroy_cspace(root: &Capability) -> Result<DestroyCspaceReport, &'static
     let _ = crate::mm::vmm::sweep_dead_owner_vspaces();
     // L13-2: dead-owner IRQ bindings ride the same drain point.
     let _ = crate::syscall::abi::sweep_dead_irq_bindings();
+    // L13-4: dead-owner virtio device entries ride the same drain point.
+    #[cfg(any(feature = "virtio", test))]
+    let _ = crate::virtio::handoff::sweep_dead_virtio_devices();
     Ok(report)
 }
 
@@ -5667,6 +5678,9 @@ pub fn destroy_cspace_handle(root: ObjectHandle) -> Result<DestroyCspaceReport, 
     let _ = crate::mm::vmm::sweep_dead_owner_vspaces();
     // L13-2: dead-owner IRQ bindings ride the same drain point.
     let _ = crate::syscall::abi::sweep_dead_irq_bindings();
+    // L13-4: dead-owner virtio device entries ride the same drain point.
+    #[cfg(any(feature = "virtio", test))]
+    let _ = crate::virtio::handoff::sweep_dead_virtio_devices();
     Ok(report)
 }
 
