@@ -3824,12 +3824,14 @@ fn execute_switch(pending: PendingSwitch) {
             schedule_next_timer(&mut q);
         }
 
-        // ── Lane-10 instrumented diagnostic (temporary) ─────────────────
+        // ── Lane-10 dispatch watchdog ───────────────────────────────────
         // `switch_to` loads `new_ctx.rsp`, pops six words and `ret`s on the
-        // qword at `rsp+48`.  If that slot is not kernel text the `ret`
-        // #GPs — the observed cross-core first-dispatch crash.  Dump the
-        // dispatch tuple before it faults so the log identifies the
-        // offender (cpu/old/new + both ctx rsps + the bad slot).
+        // qword at rsp+0x30.  The lane-10 crash was a remote first dispatch
+        // consuming a non-portable frame (an idle-reserved ctx delivered to
+        // a foreign queue — the physmap-aliased boot stack on the BSP).
+        // The funnel is now closed (migration_candidate_is_legal), so this
+        // check must stay silent; if it ever fires, the tuple below names
+        // the offender before the fault does.
         {
             let new_rsp = unsafe { (*new_ctx).rsp };
             let old_rsp = unsafe { (*old_ctx).rsp };
