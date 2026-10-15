@@ -144,8 +144,14 @@ impl<T> Mutex<T> {
         Self(std::sync::Mutex::new(value))
     }
 
+    /// Host harness mutexes are mutual-exclusion seams only — the kernel
+    /// `spin::Mutex` they model has no poisoning concept (a kernel panic
+    /// halts). On host a panic is a test failure, and it must NOT wedge
+    /// every later user of the same static: recover the guard so the
+    /// remaining suite keeps running (each fixture re-initialises the
+    /// shared statics it depends on at entry).
     pub fn lock(&self) -> MutexGuard<'_, T> {
-        MutexGuard(self.0.lock().expect("host harness mutex poisoned"))
+        MutexGuard(self.0.lock().unwrap_or_else(|e| e.into_inner()))
     }
 
     pub fn try_lock(&self) -> Option<MutexGuard<'_, T>> {
@@ -187,6 +193,48 @@ impl<T> Deref for MutexGuard<'_, T> {
 impl<T> DerefMut for MutexGuard<'_, T> {
     fn deref_mut(&mut self) -> &mut Self::Target {
         &mut self.0
+    }
+}
+
+/// Suite-wide serialisation for host tests that reach shared mutable
+/// harness/production statics.
+///
+/// The shared statics are process-global: `BOOT_INFO`, `cap::cdt::CDT`,
+/// `cap::space::{CAP_SPACE, PENDING_RECLAIM, CLAIMED_RECLAIM, DRAINING,
+/// ORPHAN_STATE, TEST_*_FAIL/MIDREV arms, B1_TEST_DEVICE_TREE}`,
+/// `cap::cnode` slot pool, `mm::pmm::PMM`, `mm::vmm::{TRANSLATIONS,
+/// CREATED_VSPACES}`, `mm::tlb::CURRENT`, `sched::scheduler::{THREADS,
+/// CURRENT_THREAD_IDX, PENDING_EXIT_VSPACES}`, `vm::VM_AUTHORITIES`,
+/// `syscall::abi::BOUND_INTERRUPTS`, `arch::x86_64::ioapic::MASKED_LINES`,
+/// `virtio::handoff::VIRTIO_DEVICES` — plus every fixture reset built on
+/// them (`CDT.init`, `PMM.reset`, `reset_pending_exits`,
+/// `reset_vm_authorities`, `test_clear_pending_reclaim`,
+/// `test_force_draining`, `reset_devices`, …).
+///
+/// A lock that does not span every toucher of a resource is no lock: the
+/// old per-file `TEST_LOCK`s only excluded tests within one module, so
+/// under default test parallelism a fixture reset in `r19_reclaim_*`
+/// could land mid-scenario in `sec_capiso`/`r05_vm_*`/`virtio_tests`
+/// (the cross-module flake class, including the 0xc0000409 harness
+/// crash). Every test that may reach shared state — directly or through
+/// `cap::space`/`cap::untyped`/`sched`/`vm`/`virtio::handoff` calls —
+/// must hold `SHARED_STATE` for its entire body. Tests that touch no
+/// shared static keep their file-local lock (or none) and still run in
+/// parallel.
+///
+/// Excluded on purpose (provably single-toucher): `acpi::TABLE_POOL`
+/// (`phase3_tests::dmar_ivrs` only — file-local lock there),
+/// `mm_s7a::pmm::PMM` (one test in `phase2_tests::pmm_reservation`).
+pub mod test_sync {
+    /// The one suite-wide gate. The guard is held for the whole body of
+    /// any test that touches shared mutable statics.
+    pub static SHARED_STATE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    /// Acquire the suite-wide gate, ignoring poison: a panicking test
+    /// must not wedge the rest of the suite (fixtures re-initialise the
+    /// shared statics they depend on at entry anyway).
+    pub fn lock() -> std::sync::MutexGuard<'static, ()> {
+        SHARED_STATE.lock().unwrap_or_else(|e| e.into_inner())
     }
 }
 
@@ -1227,7 +1275,9 @@ mod tests {
     use super::{placement, tlb_protocol, tlb_targets, user_range};
     use heapless::mpmc::Q8;
 
-    static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    // Suite-wide gate: these tests mutate CDT/THREADS/CURRENT_THREAD_IDX
+    // and build CapabilitySpace fixtures that write the global CNODE_POOL.
+    use crate::test_sync::SHARED_STATE as TEST_LOCK;
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     struct MailboxMessage {
@@ -1557,7 +1607,7 @@ mod tests {
 
     #[test]
     fn cspace_copy_mint_revoke_and_slot_reuse_use_real_cnode_and_cdt() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, destination) = fresh_cap_space();
         let source = Capability::new(CapType::Endpoint, CapRights::READ | CapRights::GRANT, 0x44);
         space
@@ -1605,7 +1655,7 @@ mod tests {
 
     #[test]
     fn cspace_copy_and_mint_fail_without_partial_cdt_mutation() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, destination) = fresh_cap_space();
         space
             .test_insert_cap(
@@ -1635,7 +1685,7 @@ mod tests {
 
     #[test]
     fn cspace_authorization_failures_and_rights_reduction_use_real_operations() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, destination) = fresh_cap_space();
         space
             .test_insert_cap(
@@ -1716,7 +1766,7 @@ mod tests {
 
     #[test]
     fn cspace_move_checks_destination_before_removing_source() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, destination) = fresh_cap_space();
         space
             .test_insert_cap(
@@ -1753,7 +1803,7 @@ mod tests {
 
     #[test]
     fn ipc_cap_deposit_is_all_or_nothing_for_each_failure_position() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, receiver) = fresh_cap_space();
         for slot in 3..=5 {
             space
@@ -1800,7 +1850,7 @@ mod tests {
 
     #[test]
     fn ipc_cap_deposit_handles_zero_repeated_sources_and_sparse_destinations() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, receiver) = fresh_cap_space();
         let cdt_before = CDT.lock().count();
         assert_eq!(
@@ -1849,7 +1899,7 @@ mod tests {
 
     #[test]
     fn cspace_ipc_sender_resolution_validates_each_cptr_without_mutation() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, _receiver) = fresh_cap_space();
         for slot in 3..=5 {
             space
@@ -1888,7 +1938,7 @@ mod tests {
 
     #[test]
     fn pending_ipc_uses_a_capability_snapshot_not_a_later_source_slot_value() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, receiver) = fresh_cap_space();
         space
             .test_insert_cap(
@@ -1927,7 +1977,7 @@ mod tests {
 
     #[test]
     fn pending_ipc_rejects_a_snapshot_revoked_before_commit() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, receiver) = fresh_cap_space();
         space
             .test_insert_cap(
@@ -1946,7 +1996,7 @@ mod tests {
 
     #[test]
     fn ipc_transaction_detects_a_destination_conflict_without_overwrite() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, receiver) = fresh_cap_space();
         space
             .test_insert_cap(
@@ -1973,7 +2023,7 @@ mod tests {
 
     #[test]
     fn equal_cptr_values_are_resolved_within_the_selected_cspace_only() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root_a, _receiver) = fresh_cap_space();
         let root_b = space.test_create_cnode(5).expect("second CSpace root");
         space
@@ -2012,7 +2062,7 @@ mod tests {
 
     #[test]
     fn ipc_endpoint_preserves_fifo_queue_links_and_message_badge() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         reset_threads();
         for index in 0..4 {
             install_thread(index);
@@ -2067,7 +2117,7 @@ mod tests {
 
     #[test]
     fn ipc_receiver_queue_delivers_without_leaving_a_stale_link() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         reset_threads();
         install_thread(0);
         install_thread(1);
@@ -2096,7 +2146,7 @@ mod tests {
 
     #[test]
     fn ipc_rendezvous_interleavings_are_fifo_and_leave_no_queue_membership() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let mut permutations = Vec::new();
         let mut values = [0usize, 1, 2, 3];
         fn permute(values: &mut [usize], start: usize, output: &mut Vec<[usize; 4]>) {
@@ -2166,7 +2216,7 @@ mod tests {
 
     #[test]
     fn ipc_and_notification_cleanup_is_idempotent_for_missing_and_waiting_threads() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         reset_threads();
         for index in 0..4 {
             install_thread(index);
