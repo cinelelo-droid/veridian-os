@@ -644,6 +644,10 @@ pub(crate) fn drain_pending_reclaim() -> usize {
     // drain retries. Runs with no locks held; the sweep takes
     // CREATED_VSPACES / CAP_SPACE / PMM internally, in legal order.
     let _ = crate::mm::vmm::sweep_dead_owner_vspaces();
+    // L13-2: same owner-death sweep for the IRQ binding table — a binding
+    // whose notification cap is dead can never fire again; drop the slot
+    // and mask its IOAPIC line so the table and the line do not leak.
+    let _ = crate::syscall::abi::sweep_dead_irq_bindings();
     freed
 }
 
@@ -5078,20 +5082,17 @@ impl CapabilitySpace {
             }
         }
         for &m in pending.iter() {
-            let vspace_live = crate::mm::vmm::CREATED_VSPACES
-                .lock()
-                .iter()
-                .flatten()
-                .any(|entry| entry.root == m.vspace_root);
-            if !vspace_live {
-                // C2-N1: an UNREGISTERED owner is unprovable — the root
-                // may still belong to a live VSpace that bypassed
-                // registration, in which case the translation is live
-                // and freeing this frame would hand its page back to the
-                // PMM under a valid PTE. `destroy_vspace` sweeps its
-                // records at teardown (`drop_dead_vspace_records`), so a
-                // genuinely-dead owner's record never lingers here —
-                // RETAIN and let the orphan drain retry after the sweep.
+            // L13-2: the liveness check and the table walk below must be
+            // atomic against a concurrent destroy — pin the record under
+            // one CREATED_VSPACES hold. A refused pin means the VSpace is
+            // unregistered (C2-N1: unprovable — the root may still belong
+            // to a live VSpace that bypassed registration, in which case
+            // the translation is live and freeing this frame would hand
+            // its page back to the PMM under a valid PTE), mid-teardown
+            // (the destroyer's own `drop_dead_vspace_records` sweep
+            // retires this record), or pin-saturated — RETAIN in every
+            // case and let the orphan drain retry.
+            if !crate::mm::vmm::pin_vspace_walk(m.vspace_root) {
                 return false;
             }
             let mut vmm = crate::mm::vmm::PageTableManager::new_for_process(m.vspace_root);
@@ -5101,27 +5102,27 @@ impl CapabilitySpace {
             // a PTE that currently maps THIS frame's page is ours to
             // clear; anything else means the record no longer describes
             // reality and is dropped without touching the tables.
-            match vmm.translate(crate::mm::address::VirtAddr::new(m.user_vaddr)) {
-                Some(p) if p == phys_base => match vmm
-                    .unmap_page(crate::mm::address::VirtAddr::new(m.user_vaddr))
-                {
-                    Ok(_) | Err(crate::mm::vmm::UnmapError::NotMapped) => {
-                        if let Some(frame) = self.frame_object_mut(obj_id) {
-                            frame.remove_mapping_exact(m);
-                        }
-                    }
-                    Err(crate::mm::vmm::UnmapError::ShootdownFailed(_)) => {
-                        // R0.1D: shootdown unproven — the frame must not be
-                        // reused while a stale translation may persist.
-                        return false;
-                    }
-                },
-                _ => {
-                    // None (PTE absent) or Some(other) (rebound to a
-                    // different page): stale bookkeeping only.
+            let translated =
+                vmm.translate(crate::mm::address::VirtAddr::new(m.user_vaddr));
+            let acted = match translated {
+                Some(p) if p == phys_base => Some(
+                    vmm.unmap_page(crate::mm::address::VirtAddr::new(m.user_vaddr)),
+                ),
+                _ => None,
+            };
+            crate::mm::vmm::unpin_vspace_walk(m.vspace_root);
+            match acted {
+                Some(Ok(_)) | Some(Err(crate::mm::vmm::UnmapError::NotMapped)) | None => {
+                    // PTE removed, already absent (NotMapped), or stale
+                    // bookkeeping (translate hit nothing/other page).
                     if let Some(frame) = self.frame_object_mut(obj_id) {
                         frame.remove_mapping_exact(m);
                     }
+                }
+                Some(Err(crate::mm::vmm::UnmapError::ShootdownFailed(_))) => {
+                    // R0.1D: shootdown unproven — the frame must not be
+                    // reused while a stale translation may persist.
+                    return false;
                 }
             }
         }
@@ -5487,6 +5488,8 @@ pub fn destroy_cspace(root: &Capability) -> Result<DestroyCspaceReport, &'static
         space.destroy_cspace(root.object_ref)?
     };
     let _ = crate::mm::vmm::sweep_dead_owner_vspaces();
+    // L13-2: dead-owner IRQ bindings ride the same drain point.
+    let _ = crate::syscall::abi::sweep_dead_irq_bindings();
     Ok(report)
 }
 
@@ -5506,6 +5509,8 @@ pub fn destroy_cspace_handle(root: ObjectHandle) -> Result<DestroyCspaceReport, 
         space.destroy_cspace(root.id)?
     };
     let _ = crate::mm::vmm::sweep_dead_owner_vspaces();
+    // L13-2: dead-owner IRQ bindings ride the same drain point.
+    let _ = crate::syscall::abi::sweep_dead_irq_bindings();
     Ok(report)
 }
 

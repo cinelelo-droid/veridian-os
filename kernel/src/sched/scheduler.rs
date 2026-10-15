@@ -231,10 +231,19 @@ pub fn r01e_trace_tcb(event: &str, thread_idx: usize) {
 
     let code_start = rip & !0xfff;
     let stack_start = rsp.saturating_sub(0x1000) & !0xfff;
-    let code = (rip != 0)
+    // L13-2: the traced thread's VSpace can die under this diagnostic
+    // walk (kill races the trace) — pin the record so the page tables
+    // cannot be reclaimed between here and inspect_page; a refused pin
+    // degrades the trace to leaf=0 rather than walking freed tables.
+    let vspace_pinned =
+        vspace != PhysAddr::ZERO && crate::mm::vmm::pin_vspace_walk(vspace);
+    let code = (rip != 0 && vspace_pinned)
         .then(|| PageTableManager::new_for_process(vspace).inspect_page(VirtAddr::new(rip)));
-    let stack = (rsp != 0)
+    let stack = (rsp != 0 && vspace_pinned)
         .then(|| PageTableManager::new_for_process(vspace).inspect_page(VirtAddr::new(rsp - 1)));
+    if vspace_pinned {
+        crate::mm::vmm::unpin_vspace_walk(vspace);
+    }
     let code_leaf = code.and_then(|walk| walk.leaf).unwrap_or(0);
     let stack_leaf = stack.and_then(|walk| walk.leaf).unwrap_or(0);
     crate::serial_println!(
@@ -3108,18 +3117,27 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
             // were reclaimed there once. Re-walking them is a UAF and a
             // second free of stack_phys is a double-free — skip both.
             // A live VSpace (lone-thread kill) keeps the old path.
-            let vspace_dead =
-                vspace_root != PhysAddr::ZERO && !crate::mm::vmm::vspace_is_registered(vspace_root);
-            if vspace_dead {
+            //
+            // L13-2: the liveness check alone raced a concurrent destroy —
+            // the record could be released between the read and the unmap,
+            // leaving the walk on freed tables. Pin the record instead: a
+            // refused pin means dead / mid-teardown (the destroyer owns
+            // the stack leaf and its tables) or saturated — in every case
+            // skipping unmap+free is the leak-safe direction.
+            let vspace_pinned = vspace_root != PhysAddr::ZERO
+                && crate::mm::vmm::pin_vspace_walk(vspace_root);
+            if vspace_root != PhysAddr::ZERO && !vspace_pinned {
                 crate::serial_println!(
-                    "[SCHED] delete_thread: vspace {:#x} already destroyed — provisioned stack {:#x} was reclaimed with the tables",
+                    "[SCHED] delete_thread: vspace {:#x} dead or reclaiming — provisioned stack {:#x} was reclaimed with the tables",
                     vspace_root.as_u64(),
                     stack_phys.as_u64()
                 );
             } else {
-                if vspace_root != PhysAddr::ZERO && stack_va != 0 {
+                if vspace_pinned && stack_va != 0 {
                     let mut vmm = PageTableManager::new_for_process(vspace_root);
-                    match vmm.unmap_page(VirtAddr::new(stack_va)) {
+                    let unmapped = vmm.unmap_page(VirtAddr::new(stack_va));
+                    crate::mm::vmm::unpin_vspace_walk(vspace_root);
+                    match unmapped {
                         Ok(_) => {}
                         Err(crate::mm::vmm::UnmapError::NotMapped) => {
                             crate::serial_println!(
@@ -3138,6 +3156,8 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
                             return Ok(());
                         }
                     }
+                } else if vspace_pinned {
+                    crate::mm::vmm::unpin_vspace_walk(vspace_root);
                 }
                 let _ = crate::mm::pmm::PMM.lock().free(stack_phys, 0);
             }
@@ -3374,12 +3394,17 @@ fn reap_exited_thread(thread_idx: usize) {
     // destroyer finished — this VSpace is reclaimed; falling through to
     // the record-drop below is correct, and is NOT a leak.
     let destroy_result = crate::mm::vmm::destroy_vspace_registered(vspace);
+    // L13-2: "teardown observer active" (a walk pin held by e.g.
+    // unmap_frame_translations / a provisioned-stack unmap) is the same
+    // retry class as a live CPU or an in-flight destroy — transient,
+    // never a failure: keep the record and let the next switch retry.
     let still_active = matches!(
         destroy_result,
         Err(
             "cannot destroy the active VSpace"
                 | "cannot destroy a VSpace active on a CPU"
                 | "VSpace destroy already in progress"
+                | "VSpace teardown observer active"
         )
     );
     if still_active {

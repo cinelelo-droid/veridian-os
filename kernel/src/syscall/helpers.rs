@@ -269,17 +269,27 @@ pub(super) fn release_provisioned_user_stack(
     // double-free the stack frame. This is the same liveness rule
     // `delete_thread` applies (scheduler.rs); an unregistered root is
     // dead by that model (component/boot VSpaces are never registered).
-    if vspace_root != PhysAddr::ZERO && !crate::mm::vmm::vspace_is_registered(vspace_root) {
+    //
+    // L13-2: the check alone raced a concurrent destroy between the read
+    // and the unmap — pin the record so the tables stay live across the
+    // walk. A refused pin means dead / mid-teardown / saturated: the
+    // destroyer owns the stack leaf and its tables in every case, so
+    // skipping unmap+free stays leak-safe.
+    let vspace_pinned =
+        vspace_root != PhysAddr::ZERO && crate::mm::vmm::pin_vspace_walk(vspace_root);
+    if vspace_root != PhysAddr::ZERO && !vspace_pinned {
         crate::serial_println!(
-            "[SYSCALL] release_provisioned_user_stack: vspace {:#x} already destroyed — stack {:#x} was reclaimed with its tables",
+            "[SYSCALL] release_provisioned_user_stack: vspace {:#x} dead or reclaiming — stack {:#x} was reclaimed with its tables",
             vspace_root.as_u64(),
             stack_phys.as_u64()
         );
         return;
     }
-    if vspace_root != PhysAddr::ZERO && stack_va != 0 {
+    if vspace_pinned && stack_va != 0 {
         let mut vmm = PageTableManager::new_for_process(vspace_root);
-        match vmm.unmap_page(VirtAddr::new(stack_va)) {
+        let unmapped = vmm.unmap_page(VirtAddr::new(stack_va));
+        crate::mm::vmm::unpin_vspace_walk(vspace_root);
+        match unmapped {
             Ok(_) => {}
             Err(crate::mm::vmm::UnmapError::NotMapped) => {
                 crate::serial_println!(
@@ -297,6 +307,8 @@ pub(super) fn release_provisioned_user_stack(
                 return;
             }
         }
+    } else if vspace_pinned {
+        crate::mm::vmm::unpin_vspace_walk(vspace_root);
     }
 
     let _ = crate::mm::pmm::PMM.lock().free(stack_phys, 0);
