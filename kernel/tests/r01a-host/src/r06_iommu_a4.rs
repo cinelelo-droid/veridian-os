@@ -215,8 +215,10 @@ mod tests {
         let domain_id = create_dma_domain(&mut space, root, auth_cptr, 5).unwrap();
         let notif_id = space.test_create_notification(dest, 6).unwrap();
 
-        // Register the notification object on the domain.
-        space.dma_domain_object_mut(domain_id).unwrap().notification = Some(notif_id);
+        // Register the notification object on the domain — R-16-D: the
+        // binding is a generation-exact handle minted for this instance.
+        space.dma_domain_object_mut(domain_id).unwrap().notification =
+            space.test_handle_for(CapType::Notification, notif_id);
 
         space.dma_domain_process_fault(domain_id, 0xdead, 0xbaad0000, 0x99);
 

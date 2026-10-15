@@ -1,12 +1,15 @@
 # Phase 11.5 — GCP-EXEC: Guest Exec Extension (DRAFT PROPOSAL)
 
-Status: **PROPOSAL — NOT RATIFIED**. Wire shape only. No execution path exists;
-the only dispatch is a deterministic `NotImplemented`/`ENOSYS` stub. Everything
-in this document is open for architect review and change.
+Status: **PROPOSAL — NOT RATIFIED**. Wire shape and the HELLO/capability
+negotiation seam are implemented. No execution path exists; the only
+dispatch is a deterministic `NotImplemented`/`ENOSYS` stub. Everything in
+this document is open for architect review and change.
 
 Lane: 05 (linux-bridge). Code: `shared/src/gcp_exec.rs` (payload schemas),
-`kernel/src/guest_control/exec.rs` (adapter glue + stub dispatch), host
-coverage in `kernel/tests/r01a-host/src/gcp_exec_tests.rs`.
+`kernel/src/guest_control/exec.rs` (adapter glue + stub dispatch),
+`kernel/src/guest_control/state.rs` + `adapter.rs` (negotiation seam),
+`kernel/src/guest_control/wire.rs` (feature-bit table), host coverage in
+`kernel/tests/r01a-host/src/gcp_exec_tests.rs`.
 
 ## Motivation
 
@@ -88,7 +91,8 @@ Shape: `EXTENSION | EVENT`, `request_id = 0`. Payload (prefix 16 B + chunk
 - The shipped registry classifier stays closed under the feature:
   `classify_inbound` still returns `UnsupportedMessageType` for `0x8000`/
   `0x8001`; dispatch is only reachable through the opt-in
-  `exec::classify_exec` seam.
+  `exec::classify_exec` seam, and only after the HELLO negotiation has
+  committed the `guest_exec` feature bit (see Negotiation Seam).
 
 ## Current Dispatch Semantics (stub)
 
@@ -98,6 +102,40 @@ well-formed `EXEC_COMMAND` request with
 `errno = ENOSYS`, `exit_code = −1`, zero counters. Deterministic, token-
 echoing, side-effect free. This exists so the wire contract is testable
 end-to-end without pretending an executor.
+
+## Negotiation Seam (implemented)
+
+`state.rs` adds `Negotiation`: an allocation-free, fixed-storage HELLO/
+capability state machine with the states
+`Init → HelloSent → CapsExchanged → Ready` bounded by a caller-supplied
+deadline (`tick` past the deadline → terminal `Failed`). A byte-identical
+repeat HELLO is refused (`DuplicateHello`); a *different* second HELLO
+contradicts the accepted peer and fails the session closed
+(`ConflictingHello`). `adapter::negotiation_send_hello` /
+`negotiation_receive_frame` glue the machine to the same bounded,
+resyncing `StreamDecoder` stream the ratified frames use.
+
+Feature bits are a table, not a hard-coded mask:
+`NEGOTIABLE_FEATURE_TABLE` (the ratified registry rows, bits 0..=4) plus
+`EXTENSION_FEATURE_TABLE` (compiled drafts) fold to `NEGOTIABLE_FEATURES`
+via `feature_table_mask`. Bits 32..=63 are the **extension feature
+space** — the feature-bit analogue of the `0x8000..` extension message
+space — so draft bits can never alias ratified or future registry
+features. `guest_exec` is `FEATURE_GUEST_EXEC = 1 << 32` and is only a
+*known* bit when the `gcp-exec` cargo feature (still default-off) is
+compiled in; otherwise it is an unknown bit and fails HELLO validation
+like any other. Unknown advertised bits never reach a negotiated set:
+HELLO validation rejects them outright, and the committed result is the
+masked intersection of both advertisements.
+
+Exec admission is fail-closed on the negotiated bit. `classify_exec`,
+`dispatch_exec_command`, and `exec_not_implemented_response` each take a
+`&Negotiation` and return `ExecAdapterError::FeatureNotNegotiated`
+unless the machine is `Ready` **and** `FEATURE_GUEST_EXEC` is committed.
+Compile-time `gcp-exec` alone admits nothing; an unready or `Failed`
+session admits nothing; `fail()` closes a session retroactively. The
+negotiated bit is the only key that can later unlock real dispatch — the
+stub still answers `ENOSYS` once admitted.
 
 ## Open Security Questions (blockers for real dispatch)
 
@@ -135,11 +173,15 @@ These must be resolved before any non-stub executor lands:
    (which can carry secrets from the guest) need its own audit or
    redaction policy? Should the `NotImplemented` stub itself audit so a
    half-deployed feature can't silently absorb exec requests?
-6. **Negotiation.** Should executability be gated on a negotiated GCP
-   feature bit (new `feature_dependencies` entry) rather than silently
-   accepted when both sides happen to build with `gcp-exec`? Symmetric
-   question: is `NotImplemented` the right refusal when the peer didn't
-   negotiate the feature, or a transport-level `INVALID_STATE`?
+6. **Negotiation (partially resolved).** Resolved: executability *is*
+   gated on a negotiated feature bit — `guest_exec` (bit 32, extension
+   feature space) must be advertised by both HELLOs and committed by the
+   `Negotiation` machine before any exec frame classifies; building with
+   `gcp-exec` alone admits nothing. See "Negotiation Seam" above. Still
+   open: whether a non-negotiated `EXEC_COMMAND` should additionally get
+   an on-wire refusal (e.g. transport-level `INVALID_STATE`) rather than
+   only the adapter-side `FeatureNotNegotiated` error, and whether
+   `guest_exec` needs a `feature_dependencies` row when ratified.
 7. **Error disclosure.** `errno` leaks guest-side failure detail to the
    supervisor — acceptable for the managed-guest model, but the errno
    vocabulary should be pinned so neither side over-discloses (e.g.

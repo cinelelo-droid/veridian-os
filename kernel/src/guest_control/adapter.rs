@@ -11,7 +11,7 @@
 //! `mark_send_accepted` / `mark_pending` / `TransportLost`): a component
 //! that owns byte serialization and delivery but never protocol semantics.
 //!
-//! This module supplies that adapter core, in three transport-neutral halves:
+//! This module supplies that adapter core, in four transport-neutral halves:
 //!
 //! - **Send serialization** — [`encode_request`], [`encode_request_frame`],
 //!   [`encode_response_frame`], [`encode_event_frame`], [`encode_hello`]
@@ -34,11 +34,20 @@
 //!   `Response` → `apply_response` / handshake confirmation, `Event` →
 //!   `receive_hello` / telemetry monitor.
 //!
+//! - **Negotiation seam** — [`negotiation_send_hello`] /
+//!   [`negotiation_receive_frame`] drive the [`Negotiation`] machine
+//!   (`state`): commit the local HELLO, accept the peer's capability
+//!   HELLO, and commit the negotiated feature intersection that gates
+//!   negotiated-feature dispatch (e.g. GCP-EXEC under `gcp-exec`).
+//!
 //! No OS or transport types appear here; a UART driver, MMIO ring, or
 //! virtio-console queue feeds [`StreamDecoder::push`] and writes the encoded
 //! output.
 
-use crate::guest_control::state::{InboundResponse, OutboundRequest, OutboundRequestState, RequestMeta};
+use crate::guest_control::state::{
+    InboundResponse, Negotiation, NegotiationError, OutboundRequest, OutboundRequestState,
+    RequestMeta,
+};
 use crate::guest_control::wire::{
     encode_frame, DecodeError, Flags, Frame, Header, HelloPayload, MessageType, PayloadError,
     StatusCode, Version, BASE_HEADER_LEN, MAGIC, MAX_MESSAGE_LEN, MIN_SUPPORTED_MINOR,
@@ -68,6 +77,9 @@ pub enum AdapterError {
     /// unknown kind can only reach classification through an extension flag
     /// that this registry does not admit.
     UnsupportedMessageType(u16),
+    /// The [`Negotiation`] seam rejected the input — sequencing,
+    /// contradictory peer HELLO, or deadline expiry.
+    Negotiation(NegotiationError),
 }
 
 // ─── Send path ─────────────────────────────────────────────────────────
@@ -538,4 +550,49 @@ pub fn classify_inbound(frame: &Frame<'_>) -> Result<InboundClass, AdapterError>
     } else {
         Ok(InboundClass::Request(meta))
     }
+}
+
+// ─── Negotiation seam ──────────────────────────────────────────────────
+
+/// Serializes the local HELLO from `negotiation` and commits the peer
+/// deadline — the send half of the capability-negotiation seam
+/// (`Init` → `HelloSent`, identical re-emits for retransmission).
+///
+/// `now` is the caller's logical tick; it bounds the peer's HELLO window
+/// (see [`Negotiation::tick`]). The frame is emitted at the protocol floor
+/// by [`encode_hello`]; everything the wire needs is in the payload.
+pub fn negotiation_send_hello(
+    negotiation: &mut Negotiation,
+    now: u64,
+    out: &mut [u8],
+) -> Result<usize, AdapterError> {
+    let hello = negotiation
+        .local_hello_to_send(now)
+        .map_err(AdapterError::Negotiation)?;
+    encode_hello(&hello, out)
+}
+
+/// Feeds one decoded inbound frame through the negotiation seam.
+///
+/// `Ok(true)`: the frame was the peer `Hello` event; its payload decoded
+/// and `negotiation.receive_hello` accepted it (state now
+/// `CapsExchanged`/`Failed` per machine rules). `Ok(false)`: the frame is
+/// not a `Hello` event — the normal dispatch path owns it. Decode and
+/// machine rejections surface as `AdapterError::Payload` /
+/// `AdapterError::Negotiation`.
+pub fn negotiation_receive_frame(
+    negotiation: &mut Negotiation,
+    frame: &Frame<'_>,
+) -> Result<bool, AdapterError> {
+    let header = &frame.header;
+    if MessageType::from_raw(header.message_type) != Some(MessageType::Hello)
+        || !header.flags.contains(Flags::EVENT)
+    {
+        return Ok(false);
+    }
+    let hello = HelloPayload::decode(frame.payload).map_err(AdapterError::Payload)?;
+    negotiation
+        .receive_hello(hello)
+        .map_err(AdapterError::Negotiation)?;
+    Ok(true)
 }
