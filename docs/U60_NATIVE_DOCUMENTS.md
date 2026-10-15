@@ -81,3 +81,9 @@ Dispatch is never replayed after a refused reply. This closes a native finding
 where a graphical-to-serial transition left the old reply/receive loop treating
 an error word as an operation. The production provider cycle has H hooks for
 ordering and refusal recovery; the native scenario checks this transition first.
+
+For focused reply-boundary/document feedback, `tools/run-u60-documents-tcg.py`
+accepts the same QEMU arguments as the full runner. Validation retains both
+sessions with separate source pins: the full carried regression and the final
+focused document run. A complete receive record preserves even an error-valued
+malformed opcode as a delivered request, so its typed refusal can be returned.

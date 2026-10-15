@@ -20,7 +20,10 @@ pub fn step(
     request: u64,
     out: &mut [u64; 16],
 ) -> u64 {
-    if is_lapse_word(request) {
+    // Error-valued words can also be malformed but delivered requests. The
+    // freshly cleared, complete receive metadata distinguishes those calls.
+    let delivered = out[0] != 0 && (1..=8).contains(&out[2]) && out[4] == request;
+    if is_lapse_word(request) && !delivered {
         door.failure(request);
         out.fill(0);
         return door.receive(out);
