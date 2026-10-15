@@ -80,7 +80,15 @@ param(
     [string[]]$QemuExtraArgs = @(),# extra QEMU argv entries (matrix rows needing devices)
     [switch]$QemuDebug,            # pass -D/-d int,cpu_reset like run-qemu.ps1
     [ValidateRange(1,4)] [int]$Smp = 4,
-    [switch]$ScriptedShell
+    [switch]$ScriptedShell,
+    # Lane-01: extra scripted shell steps appended after the built-in five.
+    # Each element is 'command=>expected-substring' (e.g.
+    # 'run vision_agent=>component spawned'). Steps run only after all
+    # ordered markers and the built-in steps have completed; the PASS
+    # verdict then also requires each extra command's expected substring
+    # plus a fresh 'veridian> ' prompt. Unused by default — the gate is
+    # byte-for-byte identical when no extra steps are supplied.
+    [string[]]$ExtraShellSteps = @()
 )
 
 $ErrorActionPreference = "Stop"
@@ -237,8 +245,29 @@ function Get-RejectMarker {
     foreach ($r in $RejectMarkers) {
         if ($Text.Contains($r)) { return $r }
     }
-    if ($ScriptedShell -and $Text -match '(?i)receiver[- ]slot[^\r\n]*reused|unhandled[^\r\n]*fault|\bFATAL\b') {
+    if ($ScriptedShell -and $Text -match '(?i)receiver[- ]slot[^\r\n]*reused|\bFATAL\b') {
         return $Matches[0]
+    }
+    if ($ScriptedShell) {
+        # Lane-01: init's boot gauntlet runs validate_unhandled_fault_park()
+        # unconditionally — it deliberately parks a ring-3 thread on a ud2
+        # (always "vector=6 ... fault_addr=0x0"), so a bare
+        # 'unhandled.*fault' reject clause makes ScriptedShell
+        # unreachable on this tree. Only lines matching the deterministic
+        # self-test signature are exempt; every other unhandled-fault
+        # line still rejects. Scan ALL matches — the first exempt line
+        # must not mask a real fault later in the log.
+        foreach ($m in [regex]::Matches($Text, '(?im)^.*unhandled[^\r\n]*fault.*$')) {
+            $line = $m.Value
+            # Exempt ONLY the deterministic self-test pair: the kernel's
+            # parked ud2 fault (always vector=6, fault_addr=0x0) and the
+            # test's own result print. Any other unhandled fault rejects.
+            $selfTest = ($line -match 'vector=6\b' -and $line -match 'fault_addr=0x0\b') `
+                -or ($line -match 'unhandled fault park OK')
+            if (-not $selfTest) {
+                return $line.Trim()
+            }
+        }
     }
     return $null
 }
@@ -533,6 +562,17 @@ try {
                 @{ Command = 'ps'; Expected = 'Active system threads:' },
                 @{ Command = 'cap'; Expected = 'Shell Process Capability Slots Layout:' }
             )
+            foreach ($spec in $ExtraShellSteps) {
+                # 'command=>expected-substring'; an empty/blank expected
+                # degrades to requiring just the echoed command + prompt.
+                $sep = $spec.IndexOf('=>')
+                if ($sep -lt 0) {
+                    Write-Ci ("extra shell step '{0}' has no '=>' separator; expected = command echo" -f $spec) "DarkYellow"
+                    $shellSteps += @{ Command = $spec; Expected = $spec }
+                } else {
+                    $shellSteps += @{ Command = $spec.Substring(0, $sep); Expected = $spec.Substring($sep + 2) }
+                }
+            }
             $shellStep = 0
             $shellPending = $false
             $shellOffset = 0
@@ -612,13 +652,20 @@ try {
                     if (-not $ScriptedShell) { break }
                     if ($serialStream) {
                         if ($shellPending) {
-                            $reply = $text.Substring($shellOffset).Replace("`r`n", "`n")
+                            # Lane-01: the serial stream is `\r\r\n`
+                            # (SYS_PRINT translates \n -> \r\n while the
+                            # caller already carries \r\n), so strip ALL
+                            # carriage returns; expected strings are
+                            # \n-normalized and a lone \r has no meaning
+                            # for the matching contract.
+                            $reply = $text.Substring($shellOffset).Replace("`r", "")
                             $expected = $shellSteps[$shellStep].Expected
                             $responseAt = $reply.IndexOf($expected, [System.StringComparison]::Ordinal)
                             if ($responseAt -ge 0 -and $reply.IndexOf($shellPrompt,
                                     $responseAt + $expected.Length, [System.StringComparison]::Ordinal) -ge 0) {
-                                Write-Ci ("shell {0}/5 @{1:N1}s: {2} + new prompt" -f $shellStep,
-                                    $swBoot.Elapsed.TotalSeconds, $shellSteps[$shellStep].Command) "Green"
+                                Write-Ci ("shell {0}/{1} @{2:N1}s: {3} + new prompt" -f ($shellStep + 1),
+                                    $shellSteps.Count, $swBoot.Elapsed.TotalSeconds,
+                                    $shellSteps[$shellStep].Command) "Green"
                                 $shellStep++
                                 $shellPending = $false
                             }
@@ -658,7 +705,7 @@ try {
             $script:Result = "PASS"
             $script:Reason = "all $($OrderedMarkers.Count) ordered markers observed"
             if ($ScriptedShell) {
-                $script:Reason += "; all five shell responses and fresh prompts observed"
+                $script:Reason += "; all $($shellSteps.Count) shell responses and fresh prompts observed"
             } else {
                 Write-PassExcerpt -Text $text -Path $excerptFile
             }
@@ -666,7 +713,7 @@ try {
             if ($ScriptedShell -and -not $serialStream) {
                 $script:Reason = "BOOT_TIMEOUT: serial socket connection not established in ${QemuTimeoutSec}s"
             } elseif ($found -eq $OrderedMarkers.Count) {
-                $script:Reason = "BOOT_TIMEOUT: shell step $shellStep/5 '$($shellSteps[$shellStep].Command)' response/new prompt missing in ${QemuTimeoutSec}s"
+                $script:Reason = "BOOT_TIMEOUT: shell step $shellStep/$($shellSteps.Count) '$($shellSteps[$shellStep].Command)' response/new prompt missing in ${QemuTimeoutSec}s"
             } else {
                 $next = $OrderedMarkers[$found]
                 $script:Reason = "BOOT_TIMEOUT: $found/$($OrderedMarkers.Count) markers in ${QemuTimeoutSec}s; next expected: '$next'"
