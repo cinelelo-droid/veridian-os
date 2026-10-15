@@ -20,6 +20,8 @@ const SHARED_ABI: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../shared/s
 const KERNEL_ABI: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../src/syscall/abi.rs");
 const KERNEL_DISPATCH: &str =
     concat!(env!("CARGO_MANIFEST_DIR"), "/../../src/syscall/mod.rs");
+const LIBVERIDIAN_SYSCALLS: &str =
+    concat!(env!("CARGO_MANIFEST_DIR"), "/../../../libveridian/src/syscalls.rs");
 
 /// POSIX process/fd-model verbs that must never be kernel syscalls
 /// (environment-authoritative model; ARCH-DECISION-2 §4).
@@ -227,6 +229,68 @@ fn sys_dma_map_argument_order_is_pinned() {
             flat.contains("RSI=iovaRDX=frame_cptr"),
             "{path}: SYS_DMA_MAP register mapping missing or transposed — \
              expected RSI=iova RDX=frame_cptr"
+        );
+    }
+}
+
+/// Lane-12 (syscall-e2e): the `SYS_RECV` receive-out pointer rides in
+/// **R14**, never RSI — RSI is unused by the SYS_RECV arm (RDX carries the
+/// optional zero-copy receive window). This pins all three sides of the
+/// contract: the dispatcher's `out_ptr` read, the shared contract twin's
+/// register map, and the libveridian receive wrappers (the historical
+/// defect: `ipc_receive_zero_copy` passed `out` in RSI, so the kernel
+/// silently dropped the copyout — or wrote it to a stale R14).
+/// Mutation criterion: moving the dispatcher read or either wrapper's `out`
+/// operand back to RSI fails the matching assertion; deleting the shared
+/// doc's R14 note fails the twin assertion.
+#[test]
+fn sys_recv_out_ptr_register_is_r14_on_all_sides() {
+    // 1. Kernel dispatcher: SYS_RECV resolves out_ptr from frame.r14.
+    let dispatch = fs::read_to_string(KERNEL_DISPATCH)
+        .unwrap_or_else(|e| panic!("cannot read dispatcher: {e}"));
+    let flat: String = dispatch.chars().filter(|c| !c.is_whitespace()).collect();
+    assert!(
+        flat.contains("letout_ptr=frame.r14;"),
+        "SYS_RECV dispatch arm must take the out pointer from frame.r14"
+    );
+
+    // 2. Shared contract twin: the SYS_RECV note names R14 as the
+    // out-pointer register and marks RSI unused.
+    let shared = fs::read_to_string(SHARED_ABI)
+        .unwrap_or_else(|e| panic!("cannot read shared ABI: {e}"));
+    let flat_shared: String = shared.chars().filter(|c| !c.is_whitespace()).collect();
+    assert!(
+        flat_shared.contains("SYS_RECV`:RSIisunused"),
+        "shared contract must document RSI as unused for SYS_RECV"
+    );
+    assert!(
+        flat_shared.contains("out-pointerridesin**R14**"),
+        "shared contract must pin the SYS_RECV out pointer to R14"
+    );
+
+    // 3. libveridian wrappers: both SYS_RECV entry points must pass `out`
+    // in R14 and never in RSI.
+    let libv = fs::read_to_string(LIBVERIDIAN_SYSCALLS)
+        .unwrap_or_else(|e| panic!("cannot read libveridian syscalls: {e}"));
+    let flat_libv: String = libv.chars().filter(|c| !c.is_whitespace()).collect();
+    for wrapper in ["pubfnipc_receive(", "pubfnipc_receive_zero_copy("] {
+        let start = flat_libv
+            .find(wrapper)
+            .unwrap_or_else(|| panic!("libveridian: {wrapper} not found"));
+        // Slice from this wrapper's signature to the next `pub fn`.
+        let body_end = flat_libv[start + wrapper.len()..]
+            .find("pubfn")
+            .map(|off| start + wrapper.len() + off)
+            .unwrap_or(flat_libv.len());
+        let body = &flat_libv[start..body_end];
+        assert!(
+            body.contains("inout(\"r14\")outas*mutRecvOutputasu64"),
+            "{wrapper} must pass the RecvOutput out pointer in r14"
+        );
+        assert!(
+            !body.contains("inout(\"rsi\")outas*mutRecvOutputasu64"),
+            "{wrapper} must NOT pass the RecvOutput out pointer in rsi — \
+             the kernel never reads it there"
         );
     }
 }

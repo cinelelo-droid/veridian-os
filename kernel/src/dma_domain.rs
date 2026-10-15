@@ -104,8 +104,15 @@ pub struct DmaDomainObject {
     pub fault_count: u32,
     /// Fault-storm budget; default is 1.
     pub quarantine_budget: u32,
-    /// Optional notification object id for owner notification.
-    pub notification: Option<u64>,
+    /// Optional owner-notification binding (§4.6).
+    ///
+    /// R-16-D: the binding is a generation-exact `ObjectHandle` — the
+    /// `(index, generation)` pair minted when the notification was bound.
+    /// The fault path signals only while that exact instance still
+    /// occupies the registry slot; a raw index could be recycled onto an
+    /// unrelated object, which would let a dead binding inject a fault
+    /// word into an innocent third party's notification.
+    pub notification: Option<crate::cap::capability::ObjectHandle>,
 }
 
 impl DmaDomainObject {

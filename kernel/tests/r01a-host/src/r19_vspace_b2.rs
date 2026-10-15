@@ -144,7 +144,7 @@ mod tests {
 
         // Destroy the dying VSpace — cap-owned leaves are never freed.
         let _ = PMM.lock().take_free_log();
-        vmm::destroy_vspace(vspace, &space);
+        vmm::destroy_vspace(vspace, &mut space);
         let log = PMM.lock().take_free_log();
         assert!(
             !log.iter().any(|(addr, _, _)| *addr == frame_phys),
@@ -187,7 +187,7 @@ mod tests {
     #[test]
     fn provisioned_stack_freed_exactly_once() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let (space, _root) = fresh_space();
+        let (mut space, _root) = fresh_space();
 
         let vspace = PhysAddr::new(0x0301_0000);
         let stack_phys = PhysAddr::new(0x0088_8000);
@@ -211,7 +211,7 @@ mod tests {
         // Reaper order: destroy_vspace frees every non-cap leaf (the
         // stack included), then delete_thread runs — and must skip.
         let _ = PMM.lock().take_free_log();
-        vmm::destroy_vspace(vspace, &space);
+        vmm::destroy_vspace(vspace, &mut space);
         scheduler::delete_thread(5).expect("delete_thread");
         let stack_frees = PMM
             .lock()
@@ -254,6 +254,182 @@ mod tests {
                 .translate(VirtAddr::new(stack2_va))
                 .is_none(),
             "the live-vspace path unmaps the stack VA"
+        );
+    }
+
+    /// C2-N1 (elevated): a frame mapped into a LIVE-but-unregistered
+    /// VSpace must be RETAINED, never freed under a still-live PTE —
+    /// and once the owner genuinely dies, `destroy_vspace`'s record
+    /// sweep retires the mapping record so the deferred free converges
+    /// through the orphan drain.
+    /// Mutation criterion: restore the dead-owner record drop in
+    /// `unmap_frame_translations` → the revoke frees F while the
+    /// untracked VSpace still translates it (the asserts below fail).
+    #[test]
+    fn unregistered_live_vspace_owner_retains_frame_until_swept() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, root) = fresh_space();
+
+        let ut = UntypedMemory::new_owned(PhysAddr::new(0xA0_0000), 20, 5);
+        let ut_handle = space.alloc_untyped(ut).expect("alloc untyped");
+        space
+            .test_insert_cap(
+                root,
+                1,
+                Capability::for_object(CapType::Untyped, CapRights::ALL, ut_handle),
+            )
+            .expect("untyped cap");
+        let frame_cap = space
+            .retype_into_slot(
+                root,
+                ut_handle.id,
+                CapRights::ALL,
+                2,
+                CapType::Frame,
+                12,
+                1,
+            )
+            .expect("retype frame");
+        let frame_id = frame_cap.object_ref;
+        let frame_phys = space
+            .frame_object(frame_id)
+            .expect("frame object")
+            .phys_base();
+
+        // The C2-N1 shape: a LIVE VSpace that never reached
+        // CREATED_VSPACES (loader/component-built address spaces on the
+        // pre-fix kernel). F is genuinely mapped into it.
+        let vspace = PhysAddr::new(0x0303_0000);
+        let va = VirtAddr::new(0x0000_0040_0000);
+        assert!(!vmm::vspace_is_registered(vspace));
+        PageTableManager::new_for_process(vspace).map_page(va, frame_phys);
+        space
+            .frame_object_mut(frame_id)
+            .expect("frame object mut")
+            .add_mapping(vspace, va.as_u64(), 0x1, root);
+
+        // Revoke the only frame cap: the mapping record's owner is
+        // unregistered — unprovable — so the frame MUST be retained, not
+        // freed under the live translation.
+        space
+            .revoke_cap_in_slot(root, 2)
+            .expect("revoke frame cap");
+        assert!(
+            space.frame_object(frame_id).is_some(),
+            "C2-N1: a frame mapped into an untracked VSpace is retained, \
+             never freed under a live translation"
+        );
+        assert_eq!(
+            PageTableManager::new_for_process(vspace).translate(va),
+            Some(frame_phys),
+            "the unregistered VSpace still translates the retained frame"
+        );
+
+        // The owner genuinely dies: `destroy_vspace` retires its mapping
+        // records, then the orphan sweep's retry frees F exactly once.
+        vmm::destroy_vspace(vspace, &mut space);
+        assert!(
+            PageTableManager::new_for_process(vspace)
+                .translate(va)
+                .is_none(),
+            "the translation died with the tables"
+        );
+        let _ = space.orphan_sweep(usize::MAX);
+        assert!(
+            space.frame_object(frame_id).is_none(),
+            "after the record sweep the deferred free converges"
+        );
+        space.destroy_cspace(root).expect("destroy root");
+        let log = PMM.lock().take_free_log();
+        assert_eq!(
+            log.iter()
+                .filter(|(addr, order, _)| *addr == PhysAddr::new(0xA0_0000) && *order == 5)
+                .count(),
+            1,
+            "U's range returns exactly once — {log:?}"
+        );
+    }
+
+    /// C2-N1 source gate: every production VSpace producer registers the
+    /// address space, the syscall path rolls back instead of leaking an
+    /// untracked VSpace, `destroy_vspace` sweeps stale frame-mapping
+    /// records at teardown, and `unmap_frame_translations` retains —
+    /// never silently drops — a record whose owner is unregistered.
+    /// Mutation criterion: remove any producer's registration, the
+    /// rollback, the sweep call, or restore the silent drop → the
+    /// matching assert fails.
+    #[test]
+    fn c2n1_production_wiring_is_pinned_by_source() {
+        let vmm_src = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../src/mm/vmm.rs"
+        ))
+        .expect("read mm/vmm.rs");
+        assert!(
+            vmm_src.contains("pub fn register_vspace"),
+            "vmm.rs must export register_vspace for non-syscall producers"
+        );
+        let dv = vmm_src.find("pub fn destroy_vspace").expect("destroy_vspace");
+        let window = &vmm_src[dv..(dv + 12000).min(vmm_src.len())];
+        assert!(
+            window.contains("drop_dead_vspace_records"),
+            "destroy_vspace must sweep stale frame-mapping records"
+        );
+
+        let loader_src = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../src/loader/mod.rs"
+        ))
+        .expect("read loader/mod.rs");
+        assert!(
+            loader_src.contains("register_vspace(pml4_frame"),
+            "init's VSpace must be registered at spawn"
+        );
+
+        let consumer_src = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../src/component/consumer.rs"
+        ))
+        .expect("read component/consumer.rs");
+        assert!(
+            consumer_src.contains("register_vspace(vspace"),
+            "component VSpaces must be registered at spawn"
+        );
+
+        let syscall_src = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../src/syscall/mod.rs"
+        ))
+        .expect("read syscall/mod.rs");
+        let create = syscall_src
+            .find("SYS_VSPACE_CREATE =>")
+            .expect("SYS_VSPACE_CREATE arm");
+        let window = &syscall_src[create..(create + 2000).min(syscall_src.len())];
+        assert!(
+            window.contains("if !register_created_vspace"),
+            "a full registry must roll the new VSpace back, not leak it untracked"
+        );
+
+        let space_src = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../src/cap/space.rs"
+        ))
+        .expect("read cap/space.rs");
+        let uft = space_src
+            .find("fn unmap_frame_translations")
+            .expect("unmap_frame_translations");
+        let window = &space_src[uft..(uft + 4000).min(space_src.len())];
+        let gate = window
+            .find("if !vspace_live {")
+            .expect("unregistered-owner gate");
+        let arm = &window[gate..];
+        let retain = arm
+            .find("return false")
+            .expect("unregistered owner retains the frame");
+        let drop = arm.find("remove_mapping_exact");
+        assert!(
+            retain < 1200 && drop.map_or(true, |d| d > retain),
+            "the !vspace_live arm must RETAIN before any record drop"
         );
     }
 

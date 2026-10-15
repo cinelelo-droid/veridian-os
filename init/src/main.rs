@@ -18,6 +18,7 @@ use libveridian::types::*;
 use runtime::*;
 use veridian_shared::syscall_abi::*;
 
+mod elfplan;
 mod loader;
 mod registry_srv;
 mod tar;
@@ -638,6 +639,63 @@ fn validate_fault_handling() -> bool {
         return false;
     }
 
+    true
+}
+
+/// Lane-03 lifecycle evidence: a managed thread that faults WITHOUT a
+/// registered fault handler must not halt the system — the kernel parks it
+/// as `Faulted` with a retrievable snapshot, and the supervisor reaps it
+/// with TCB_DELETE. Complements `validate_fault_handling` (the routed path).
+fn validate_unhandled_fault_park() -> bool {
+    // Reuse the managed TCB cap: validate_fault_handling deleted its thread,
+    // and SYS_TCB_DELETE unbinds the TCB object, so a fresh create binds a
+    // new thread to the same slot.
+    if tcb_create(CPTR_AUX_TCB_MANAGED, 4) == u64::MAX {
+        print("[init-tx] tcb create for unhandled-fault test failed\n");
+        return false;
+    }
+    if tcb_configure(
+        CPTR_AUX_TCB_MANAGED,
+        trigger_fault as *const () as u64,
+        0,
+        0,
+        0,
+    ) == u64::MAX
+    {
+        print("[init-tx] tcb configure for unhandled-fault test failed\n");
+        return false;
+    }
+
+    // Deliberately NO tcb_set_fault_handler: the ud2 fault cannot be routed.
+    tcb_start(CPTR_AUX_TCB_MANAGED);
+
+    // Yield until the sibling runs into its ud2 and the kernel parks it —
+    // the snapshot becomes readable only after the fault is recorded. On a
+    // kernel without the park path this loop never finishes (machine halt).
+    let mut snapshot = FaultSnapshotAbi::default();
+    let mut observed = false;
+    for _ in 0..64 {
+        yield_now();
+        if tcb_fault_get_snapshot(CPTR_AUX_TCB_MANAGED, &mut snapshot) != u64::MAX {
+            observed = true;
+            break;
+        }
+    }
+    if !observed {
+        print("[init-tx] unhandled fault produced no snapshot\n");
+        return false;
+    }
+    if snapshot.vector != 6 {
+        print("[init-tx] unhandled fault snapshot wrong vector\n");
+        return false;
+    }
+
+    // Reap the parked thread; the supervisor retains full authority.
+    if tcb_delete(CPTR_AUX_TCB_MANAGED) == u64::MAX {
+        print("[init-tx] delete of parked faulted thread failed\n");
+        return false;
+    }
+    print("[init-tx] unhandled fault park OK\n");
     true
 }
 
@@ -2115,6 +2173,23 @@ fn sender_loop(endpoint_cptr: u64) -> ! {
         }
     }
 
+    // -- Interactive services first: console server + shell --
+    // The console server and the interactive shell are persistent
+    // user-facing services, not self-tests — spawn them before the
+    // validation gauntlet so the shell stays reachable even if a later
+    // phase fails and halts init-tx (a halted sender_loop leaves other
+    // threads running). Everything below only needs bootstrap-level
+    // resources (untyped retypes, the framebuffer cap at bootstrap slot
+    // 21, CSpace ops, notifications); no IPC endpoints are involved, so
+    // this is independent of the Phase 1-5 results. The PS/2 keyboard
+    // driver still spawns later in its own phase — the COM1 serial input
+    // bridge armed here feeds the console immediately.
+    if !validate_console_and_shell() {
+        loop {
+            yield_now();
+        }
+    }
+
     // -- Phase 1: Setup (existing tests) --
     if retype_tcb(CPTR_AUX_TCB) == u64::MAX {
         print("[init-tx] tcb retype failed\n");
@@ -2296,6 +2371,11 @@ fn sender_loop(endpoint_cptr: u64) -> ! {
             yield_now();
         }
     }
+    if !validate_unhandled_fault_park() {
+        loop {
+            yield_now();
+        }
+    }
 
     // -- Phase 6: Multi-process Echo Server --
     if ENABLE_EXPERIMENTAL_MULTI_PROCESS_TEST {
@@ -2345,11 +2425,9 @@ fn sender_loop(endpoint_cptr: u64) -> ! {
             yield_now();
         }
     }
-    if !validate_console_and_shell() {
-        loop {
-            yield_now();
-        }
-    }
+    // validate_console_and_shell() already ran at the top of sender_loop:
+    // the console server and shell are persistent services spawned ahead
+    // of the self-test gauntlet, not gated on it.
 
     // -- Phase 9: Steady-state continuous transmission (Echo / Ping-Pong) --
     print("[init-tx] sender online\n");
@@ -2363,6 +2441,41 @@ fn sender_loop(endpoint_cptr: u64) -> ! {
             continue;
         }
         seq = seq.wrapping_add(1);
+    }
+}
+
+fn report_agent_spawn(name: &str, result: Result<(), &'static str>) -> bool {
+    print("[INIT] agent ");
+    print(name);
+    match result {
+        Ok(()) => {
+            print(" spawned\n");
+            true
+        }
+        Err(reason) => {
+            print(" skipped: ");
+            print(reason);
+            print("\n");
+            false
+        }
+    }
+}
+
+fn require_registry(registry_spawned: bool, registry_up: &mut bool) -> Result<(), &'static str> {
+    if !registry_spawned {
+        return Err("registry not spawned");
+    }
+    let mut out = RecvOutput::new();
+    match reg_lookup_call(&mut out, 1_000_000) {
+        0 | 1 => {
+            if !*registry_up {
+                print("[INIT] registry up\n");
+                *registry_up = true;
+            }
+            Ok(())
+        }
+        SYS_ERR_IPC_TIMEOUT => Err("registry lookup timed out"),
+        _ => Err("registry lookup failed"),
     }
 }
 
@@ -2442,6 +2555,8 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
             }
 
             let archive = tar::TarArchive::new(initramfs_ptr, initramfs_size);
+            let mut registry_spawned = false;
+            let mut registry_up = false;
 
             // 1. Spawn Registry Server (agent_idx = 0, kind = Registry)
             if let Some(registry_data) = archive.find_file("registry.elf") {
@@ -2452,11 +2567,14 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                     && registry_data[3] == b'F'
                 {
                     print("[init] Found and spawning 'registry.elf' (Naming Server)...\n");
-                    crate::loader::spawn_agent(
-                        registry_data,
-                        crate::loader::AgentKind::Registry,
-                        None,
-                        0,
+                    registry_spawned = report_agent_spawn(
+                        "registry",
+                        crate::loader::spawn_agent(
+                            registry_data,
+                            crate::loader::AgentKind::Registry,
+                            None,
+                            0,
+                        ),
                     );
 
                     // ── Phase 11.4 (C1): registry reply-failure hardening ──
@@ -2481,7 +2599,17 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                         // bounded deadline keeps a missing server from
                         // hanging the boot.
                         let probe = reg_lookup_call(&mut probe_out, 1_000_000);
-                        if probe == u64::MAX || probe == SYS_ERR_IPC_TIMEOUT {
+                        if registry_spawned
+                            && probe != u64::MAX
+                            && probe != SYS_ERR_IPC_TIMEOUT
+                            && !registry_up
+                        {
+                            print("[INIT] registry up\n");
+                            registry_up = true;
+                        }
+                        if !registry_spawned {
+                            print("[REG] reply-failure tolerated: SKIP (registry not spawned)\n");
+                        } else if probe == u64::MAX || probe == SYS_ERR_IPC_TIMEOUT {
                             print("[REG] reply-failure tolerated: SKIP (registry unreachable)\n");
                         } else if retype_tcb(REG_DOOMED_TCB_SLOT) == u64::MAX
                             || tcb_create(REG_DOOMED_TCB_SLOT, 0) == u64::MAX
@@ -2531,9 +2659,11 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                     }
                 } else {
                     print("[init] Validation FAIL: Invalid 'registry.elf'.\n");
+                    report_agent_spawn("registry", Err("invalid elf"));
                 }
             } else {
                 print("[init] File 'registry.elf' not found in initramfs.\n");
+                report_agent_spawn("registry", Err("absent from initramfs"));
             }
 
             // 2. Spawn LLM Agent (agent_idx = 1, kind = Llm)
@@ -2547,17 +2677,32 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                     && agent_data[3] == b'F'
                 {
                     print("[init] Found and spawning 'llm_agent.elf'...\n");
-                    crate::loader::spawn_agent(
-                        agent_data,
-                        crate::loader::AgentKind::Llm,
-                        safetensors_data,
-                        1,
-                    );
+                    match require_registry(registry_spawned, &mut registry_up) {
+                        Ok(()) if safetensors_data.is_none() => {
+                            report_agent_spawn("llm_agent", Err("weights absent from initramfs"));
+                        }
+                        Ok(()) => {
+                            report_agent_spawn(
+                                "llm_agent",
+                                crate::loader::spawn_agent(
+                                    agent_data,
+                                    crate::loader::AgentKind::Llm,
+                                    safetensors_data,
+                                    1,
+                                ),
+                            );
+                        }
+                        Err(reason) => {
+                            report_agent_spawn("llm_agent", Err(reason));
+                        }
+                    }
                 } else {
                     print("[init] Validation FAIL: Invalid 'llm_agent.elf'.\n");
+                    report_agent_spawn("llm_agent", Err("invalid elf"));
                 }
             } else {
                 print("[init] File 'llm_agent.elf' not found in initramfs.\n");
+                report_agent_spawn("llm_agent", Err("absent from initramfs"));
             }
 
             // 3. Spawn Vision Agent (agent_idx = 2, kind = Vision)
@@ -2569,17 +2714,24 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                     && agent_data[3] == b'F'
                 {
                     print("[init] Found and spawning 'vision_agent.elf'...\n");
-                    crate::loader::spawn_agent(
-                        agent_data,
-                        crate::loader::AgentKind::Vision,
-                        None,
-                        2,
+                    report_agent_spawn(
+                        "vision_agent",
+                        require_registry(registry_spawned, &mut registry_up).and_then(|()| {
+                            crate::loader::spawn_agent(
+                                agent_data,
+                                crate::loader::AgentKind::Vision,
+                                None,
+                                2,
+                            )
+                        }),
                     );
                 } else {
                     print("[init] Validation FAIL: Invalid 'vision_agent.elf'.\n");
+                    report_agent_spawn("vision_agent", Err("invalid elf"));
                 }
             } else {
                 print("[init] File 'vision_agent.elf' not found in initramfs.\n");
+                report_agent_spawn("vision_agent", Err("absent from initramfs"));
             }
 
             // 4. Spawn the ring-3 virtio-blk driver ONLY when its ELF was
@@ -2595,7 +2747,10 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                     print(
                         "[init] Found and spawning 'virtio_blk_driver.elf' (ring-3 virtio-blk)...\n",
                     );
-                    crate::loader::spawn_virtio_driver(driver_data);
+                    report_agent_spawn(
+                        "virtio_blk_driver",
+                        crate::loader::spawn_virtio_driver(driver_data),
+                    );
                 } else {
                     print("[init] Validation FAIL: Invalid 'virtio_blk_driver.elf'.\n");
                 }
@@ -2611,16 +2766,21 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                     && vfs_data[3] == b'F';
                 if magic_ok {
                     print("[init] Found and spawning 'vfs_server.elf' (VFS server)...\n");
-                    // agent_idx 4: metadata slots 240/241/340/341 are the
-                    // next free decade (0=registry, 1=llm, 2=vision, and 3
-                    // is the virtio driver's implicit index). Its ELF frame
-                    // window comes from loader::VFS_FRAME_BASE — the
-                    // idx-derived 4500+ would exceed the 12-bit root CNode.
-                    crate::loader::spawn_agent(
-                        vfs_data,
-                        crate::loader::AgentKind::VfsServer,
-                        None,
-                        4,
+                    // VFS_SERVER_AGENT_IDX (4): metadata slots 240/241/340/341
+                    // are the next free decade (0=registry, 1=llm, 2=vision,
+                    // 3=virtio driver). Its ELF frame window comes from
+                    // loader::VFS_SERVER_FRAME_BASE — the idx-derived 4500+
+                    // would exceed the 12-bit root CNode.
+                    report_agent_spawn(
+                        "vfs_server",
+                        require_registry(registry_spawned, &mut registry_up).and_then(|()| {
+                            crate::loader::spawn_agent(
+                                vfs_data,
+                                crate::loader::AgentKind::VfsServer,
+                                None,
+                                crate::loader::VFS_SERVER_AGENT_IDX,
+                            )
+                        }),
                     );
                 } else {
                     print("[init] Validation FAIL: Invalid 'vfs_server.elf'.\n");
@@ -3772,6 +3932,40 @@ extern "C" fn keyboard_driver_thread_entry() -> ! {
     }
 }
 
+/// COM1 serial input driver. Feeds bytes received on the UART into the
+/// same shared queue the PS/2 keyboard driver writes, so the console
+/// server sees one unified input stream. Unlike the PS/2 path this is
+/// polled: the UART is the only input device reachable in a headless
+/// (`-serial stdio`) boot, and its RX interrupt is disabled at the
+/// source during kernel serial init, so an IRQ-driven driver would
+/// never fire.
+extern "C" fn serial_input_thread_entry() -> ! {
+    print("[SERIAL] COM1 input driver online (polled 0x3F8-0x3FF)\n");
+    loop {
+        let mut pushed = false;
+        // Drain the 16550 RX FIFO while LSR (0x3FD) reports data ready.
+        while (unsafe { inb(0x3FD) } & 0x01) != 0 {
+            let c = unsafe { inb(0x3F8) };
+            let shmem = KB_SHMEM_PTR.load(Ordering::Acquire);
+            if shmem != 0 {
+                let q = unsafe { &raw mut (*(shmem as *mut KbSharedBuffer)).queue };
+                if shmem_push(q, c as u64) {
+                    pushed = true;
+                }
+            }
+        }
+        if pushed {
+            let notif = KB_SIGNAL_NOTIF.load(Ordering::Acquire);
+            if notif != 0 {
+                unsafe {
+                    syscall(SYS_SIGNAL, notif, 0x1, 0, 0, 0);
+                }
+            }
+        }
+        yield_now();
+    }
+}
+
 const CPTR_PAGER_ENDPOINT: u64 = 170;
 const CPTR_P5_TEST_TCB: u64 = 171;
 const CPTR_P5_NOTIFICATION: u64 = 172;
@@ -4693,6 +4887,13 @@ fn console_server_main() -> ! {
 
         while let Some(c_val) = con_shmem_pop(shell_c2p) {
             let c = c_val as u8;
+            // Mirror the shell's output onto COM1 so a headless
+            // `-serial stdio` boot sees the console transcript too.
+            // '\r' is skipped: the kernel serial writer already expands
+            // '\n' to "\r\n" for terminal compatibility.
+            if c != b'\r' {
+                console_srv_print(&raw const c, 1);
+            }
             match c {
                 b'\n' => {
                     col = 0;
@@ -5760,6 +5961,36 @@ fn validate_console_and_shell() -> bool {
         con_fail!("[init] shell thread start failed\n");
     }
 
+    // 10b. Serial input driver: bridges COM1 RX bytes into the console's
+    // input queue so a `-serial stdio` session reaches the shell even
+    // when no PS/2 keyboard is usable (headless boots). Spawn failure is
+    // non-fatal — the PS/2 path still feeds the console on graphic boots.
+    let serial_driver_ok = retype_tcb(CPTR_SERIAL_TCB) != u64::MAX
+        && tcb_create(CPTR_SERIAL_TCB, 0) != u64::MAX
+        && tcb_configure(
+            CPTR_SERIAL_TCB,
+            serial_input_thread_entry as *const () as u64,
+            0, // auto-provision stack
+            0, // inherits current VSpace (kb_shmem is mapped there)
+            0, // inherits current CSpace
+        ) != u64::MAX
+        && cnode_mint(
+            CSPACE_IOPORT_SLOT,
+            CSPACE_SELF_SLOT,
+            CPTR_SERIAL_IOPORT,
+            CAP_RIGHT_READ | CAP_RIGHT_WRITE,
+            0x03FF_03F8, // COM1 register range 0x3F8..=0x3FF
+        ) != u64::MAX
+        && unsafe {
+            syscall(SYS_IOPORT_ENABLE, CPTR_SERIAL_TCB, CPTR_SERIAL_IOPORT, 0, 0, 0)
+        } != u64::MAX
+        && tcb_start(CPTR_SERIAL_TCB) != u64::MAX;
+    if serial_driver_ok {
+        print("[init] Serial input driver spawned (COM1 -> console queue)\n");
+    } else {
+        print("[init] WARNING: serial input driver spawn failed; PS/2-only input\n");
+    }
+
     for _ in 0..15 {
         yield_now();
     }
@@ -5825,23 +6056,14 @@ fn validate_console_and_shell() -> bool {
 
     print("[init] Console Server & Shell validation successful!\n");
 
-    // Clean up
-    KB_SHMEM_PTR.store(0, Ordering::Release);
-    KB_SIGNAL_NOTIF.store(0, Ordering::Release);
-    cleanup_console_and_shell_resources(
-        con_tcb,
-        con_cspace,
-        con_notif,
-        con_shmem,
-        con_code,
-        con_rodata,
-        shell_tcb,
-        shell_cspace,
-        shell_notif,
-        shell_shmem,
-        shell_code,
-        shell_rodata,
-    );
+    // The console server and the interactive shell are the system's
+    // primary user-facing services — they stay resident for the rest of
+    // the boot rather than being torn down after validation. The input
+    // bridge (keyboard + serial) also stays armed so keystrokes keep
+    // flowing into the console queue.
+    print("[init] Interactive shell is live: veridian> prompt on console\n");
+    print("[init]   input: PS/2 keyboard + COM1 serial (polled)\n");
+    print("[init]   output: framebuffer console + COM1 serial mirror\n");
 
     true
 }

@@ -23,7 +23,16 @@ pub type CdtNodeId = u32;
 pub const CDT_NONE: CdtNodeId = u32::MAX;
 
 /// Maximum number of CDT nodes.
-pub const MAX_CDT_NODES: usize = 2048;
+///
+/// Sized to parity with the frame-object registry
+/// (`space::MAX_REGISTRY_FRAMES` = 12288) so every live frame object can
+/// hold a capability edge. The ADR-0005 agent-memory grant model banks
+/// one frame cap per provisioned 4 KiB page (one live cap ⇒ one CDT
+/// node), so the default profile's 16 MiB LLM heap (4096 pages) + 2 MiB
+/// vision heap + LLM worker stacks need ~4.6k simultaneous edges — the
+/// old 2048-node pool exhausted mid-provision and silently killed agent
+/// spawn (the loader surfaced it as a generic "untypeds exhausted").
+pub const MAX_CDT_NODES: usize = 12288;
 
 /// R-19-1: a CDT node whose generation reached `u32::MAX` is retired and
 /// never returned to the free list. `CDT_NONE` is a *node id*, not a
@@ -64,6 +73,12 @@ impl CdtEntry {
 /// Capability Derivation Tree — tracks capability delegation chains.
 pub struct CapDerivationTree {
     nodes: [CdtEntry; MAX_CDT_NODES],
+    /// Revoke traversal worklists. Owned by the tree (BSS), not the
+    /// kernel stack, so a full-capacity sweep never allocates
+    /// `2 × MAX_CDT_NODES` words of stack — fatal once the node budget
+    /// grew past a few thousand.
+    to_visit: [CdtNodeId; MAX_CDT_NODES],
+    post_order: [CdtNodeId; MAX_CDT_NODES],
     free_head: CdtNodeId,
     count: usize,
 }
@@ -73,6 +88,8 @@ impl CapDerivationTree {
     pub const fn new() -> Self {
         Self {
             nodes: [CdtEntry::empty(); MAX_CDT_NODES],
+            to_visit: [CDT_NONE; MAX_CDT_NODES],
+            post_order: [CDT_NONE; MAX_CDT_NODES],
             free_head: CDT_NONE,
             count: 0,
         }
@@ -142,24 +159,23 @@ impl CapDerivationTree {
         }
 
         // Collect all descendants in post-order (children before parents)
-        // using an iterative traversal with an explicit stack.
-        // We use a fixed-size worklist to avoid dynamic allocation.
-        let mut to_visit = [0u32; MAX_CDT_NODES];
-        to_visit[0] = node;
+        // using an iterative traversal over the lock-owned worklists —
+        // they live in the tree (BSS), not on the kernel stack, so a
+        // full-capacity sweep cannot overflow the stack now that the node
+        // budget is large.
+        self.to_visit[0] = node;
         let mut to_visit_count = 1;
-
-        let mut post_order = [0u32; MAX_CDT_NODES];
         let mut post_order_count = 0;
 
         while to_visit_count > 0 {
             to_visit_count -= 1;
-            let current = to_visit[to_visit_count];
+            let current = self.to_visit[to_visit_count];
             let cur_idx = current as usize;
             if cur_idx >= MAX_CDT_NODES || !self.nodes[cur_idx].allocated {
                 continue;
             }
             if post_order_count < MAX_CDT_NODES {
-                post_order[post_order_count] = current;
+                self.post_order[post_order_count] = current;
                 post_order_count += 1;
             }
 
@@ -172,7 +188,7 @@ impl CapDerivationTree {
                 }
                 if self.nodes[child_idx].allocated {
                     if to_visit_count < MAX_CDT_NODES {
-                        to_visit[to_visit_count] = child;
+                        self.to_visit[to_visit_count] = child;
                         to_visit_count += 1;
                     }
                 }
@@ -182,7 +198,7 @@ impl CapDerivationTree {
 
         // Process in reverse order (post-order: children freed before parents)
         for i in (0..post_order_count).rev() {
-            let revoked = post_order[i];
+            let revoked = self.post_order[i];
             let rev_idx = revoked as usize;
             if rev_idx >= MAX_CDT_NODES || !self.nodes[rev_idx].allocated {
                 continue;

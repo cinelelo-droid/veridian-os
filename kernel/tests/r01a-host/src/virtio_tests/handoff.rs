@@ -13,7 +13,7 @@ use crate::virtio::handoff::{
     MAX_DEVICE_RANGES,
 };
 use crate::virtio::transport::{
-    VirtioPciCap, VirtioPciCapType, VirtioPciDevice, VIRTIO_PCI_DEVICE_ID_BLOCK,
+    TransportError, VirtioPciCap, VirtioPciCapType, VirtioPciDevice, VIRTIO_PCI_DEVICE_ID_BLOCK,
     VIRTIO_PCI_VENDOR_ID,
 };
 
@@ -209,4 +209,30 @@ fn revocation_lawful_order_enforced() {
     // Subsequent mint attempts are rejected fail-closed
     let res = mint_device_capability(handle, CapRights::RW);
     assert!(matches!(res, Err(HandoffError::DeviceInactive)));
+}
+
+#[test]
+fn register_rejects_divergent_cap_bars() {
+    // The grant covers exactly one BAR (common_cfg's). A device whose notify
+    // cap names a different BAR would have its doorbell silently addressed at
+    // `bar_phys + notify_off` — register_device must refuse it fail-closed.
+    let auth = create_mock_authority();
+    let mut dev = create_mock_device();
+    dev.notify_cfg = Some(VirtioPciCap {
+        cap_type: VirtioPciCapType::NotifyCfg,
+        bar: 5, // spec-legal index, but not the granted BAR (4)
+        offset: 0x1000,
+        length: 0x1000,
+        notify_off_multiplier: Some(2),
+    });
+    let res = register_device(
+        dev,
+        auth,
+        create_broker_mmio_grant(),
+        Bdf { segment: 0, bus: 0, device: 4, function: 0 },
+    );
+    assert_eq!(
+        res,
+        Err(HandoffError::Transport(TransportError::BarNotMapped(5)))
+    );
 }

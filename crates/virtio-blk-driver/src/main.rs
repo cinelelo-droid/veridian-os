@@ -4,8 +4,8 @@
 use core::panic::PanicInfo;
 use core::sync::atomic::{compiler_fence, Ordering};
 use libveridian::syscalls::{
-    print, virtio_dma_map, virtio_get_status, virtio_notify, virtio_read_isr, virtio_set_status,
-    virtio_setup_queue, yield_now,
+    print, virtio_dma_map, virtio_dma_unmap, virtio_get_status, virtio_notify, virtio_read_isr,
+    virtio_set_status, virtio_setup_queue, yield_now,
 };
 #[cfg(not(feature = "storage-d1"))]
 use libveridian::syscalls::virtio_roundtrip_result;
@@ -173,6 +173,11 @@ impl VirtioBlkDriver {
         )
         .map_err(|_| DriverError::DmaMap)?;
         if dma_iova != g3::G3_DMA_VADDR_BASE {
+            // Spawn rollback: the grant succeeded, so this failure path must
+            // return the device-visible window before erroring out — a DMA
+            // window left mapped on a dead provisioning is stale DMA
+            // authority. The kernel unmap retires the recorded window too.
+            let _ = virtio_dma_unmap(cap_cptr, dma_iova, g3::G3_DMA_WINDOW_LEN);
             return Err(DriverError::UnexpectedIova);
         }
 
@@ -226,7 +231,7 @@ impl VirtioBlkDriver {
         }
 
         // Program queue 0 in hardware exactly once.
-        virtio_setup_queue(
+        if virtio_setup_queue(
             cap_cptr,
             0,
             g3::G3_QUEUE_SIZE,
@@ -234,7 +239,14 @@ impl VirtioBlkDriver {
             dma_iova + g3::OFF_AVAIL,
             dma_iova + g3::OFF_USED,
         )
-        .map_err(|_| DriverError::SetupQueue)?;
+        .is_err()
+        {
+            // Spawn rollback: queue setup failed after the DMA window was
+            // granted — revoke the window so no stale device-visible
+            // translation survives the failed provisioning.
+            let _ = virtio_dma_unmap(cap_cptr, dma_iova, g3::G3_DMA_WINDOW_LEN);
+            return Err(DriverError::SetupQueue);
+        }
         Ok(driver)
     }
 

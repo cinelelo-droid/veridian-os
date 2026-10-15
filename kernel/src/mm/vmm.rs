@@ -15,6 +15,7 @@
 use super::address::{DIRECT_MAP_OFFSET, HUGE_PAGE_SIZE, PAGE_SIZE, PhysAddr, VirtAddr};
 // PhysFrame and FrameAllocator available via super::frame if needed in future.
 use super::pmm::PMM;
+use core::sync::atomic::{AtomicBool, Ordering};
 use spin::Mutex;
 
 // ─── Page Table Entry Flags ─────────────────────────────────────────────
@@ -925,6 +926,13 @@ pub struct VSpaceRecord {
     pub root: PhysAddr,
     pub owner_cspace_root: u64,
     pub affinity: CpuMask,
+    /// L13-T1: destroy-in-progress claim. Set and read only under the
+    /// CREATED_VSPACES lock, so the claim is atomic with the
+    /// record-present/affinity/owner checks: a second destroyer of the
+    /// same registered root is refused instead of double-walking the
+    /// page tables (sweep-vs-reaper and stale-snapshot candidates were
+    /// the holes this closes). The record's release clears the flag.
+    pub destroying: bool,
 }
 
 pub static CREATED_VSPACES: Mutex<[Option<VSpaceRecord>; 128]> = Mutex::new([const { None }; 128]);
@@ -941,15 +949,119 @@ pub fn vspace_is_registered(root: PhysAddr) -> bool {
         .any(|entry| entry.root == root)
 }
 
+/// C2-N1: register a live VSpace. Every address space handed to a
+/// process must carry a record here — `vspace_is_registered` is the
+/// liveness oracle for `delete_thread`'s stack skip, for frame reclaim
+/// (`unmap_frame_translations` retains a frame whose record owner is
+/// unregistered), and for `destroy_vspace`'s record sweep. A VSpace that
+/// lives without a record would let a mapped frame be freed under a
+/// live PTE. Returns false only when all 128 slots are occupied — the
+/// caller must then roll back creation rather than leak an untracked
+/// address space.
+/// L13-T3: per-owner VSpace quota. The 128-slot registry is shared by
+/// every CSpace, so one process repeatedly calling `SYS_VSPACE_CREATE`
+/// (or spawning components it then abandons) could starve every other
+/// agent's address-space creation. `owner_cspace_root == 0` names an
+/// unattributed kernel/test record — unreachable from userland (the
+/// syscall path always attributes the caller's live CSpace root) — and
+/// is exempt so bootstrap bookkeeping cannot wedge itself.
+///
+/// Observed legitimate usage is ~10 records for init across the whole
+/// boot (registry + echo + console + shell + agents + test paths), so
+/// 16 leaves headroom while staying tight enough to matter.
+pub const MAX_VSPACES_PER_OWNER: usize = 16;
+
+pub fn register_vspace(root: PhysAddr, owner_cspace_root: u64) -> bool {
+    // L13-T3: fail closed before slot allocation — a refused create is
+    // rolled back by the caller, so a quota breach is a clean refusal,
+    // not a leak. The whole registry hold is a pure scan/mutate (no
+    // serial prints inside): CREATED_VSPACES stays a strict leaf lock so
+    // `update_vspace_affinity` may block on it from switch context.
+    enum Outcome {
+        Registered,
+        QuotaRefused,
+        RegistryFull,
+    }
+    let outcome = {
+        let mut registry = CREATED_VSPACES.lock();
+        if registry
+            .iter()
+            .flatten()
+            .any(|entry| entry.root == root)
+        {
+            return true;
+        }
+        let over_quota = owner_cspace_root != 0
+            && registry
+                .iter()
+                .flatten()
+                .filter(|entry| entry.owner_cspace_root == owner_cspace_root)
+                .count()
+                >= MAX_VSPACES_PER_OWNER;
+        if over_quota {
+            Outcome::QuotaRefused
+        } else {
+            let mut placed = false;
+            for slot in registry.iter_mut() {
+                if slot.is_none() {
+                    *slot = Some(VSpaceRecord {
+                        root,
+                        owner_cspace_root,
+                        affinity: CpuMask::new(0),
+                        destroying: false,
+                    });
+                    placed = true;
+                    break;
+                }
+            }
+            if placed {
+                Outcome::Registered
+            } else {
+                Outcome::RegistryFull
+            }
+        }
+    };
+    match outcome {
+        Outcome::Registered => true,
+        Outcome::QuotaRefused => {
+            crate::serial_println!(
+                "[VMM] per-owner VSpace quota {} reached (owner cspace {})",
+                MAX_VSPACES_PER_OWNER,
+                owner_cspace_root
+            );
+            false
+        }
+        Outcome::RegistryFull => {
+            crate::serial_println!(
+                "[VMM] CREATED_VSPACES registry full, cannot register VSpace"
+            );
+            false
+        }
+    }
+}
+
+/// Record `cpu` leaving `old_pml4`'s VSpace and entering `new_pml4`'s.
+///
+/// L13-T4: this MUST take the blocking lock — under `try_lock` a
+/// contended update was silently dropped, leaving a stale affinity bit
+/// on a VSpace that may never be switched again (a dead/exiting one is
+/// precisely the contended case). `destroy_vspace` then refused
+/// "cannot destroy a VSpace active on a CPU" forever, permanently
+/// pinning a pending-exit slot, the registry record, and every frame —
+/// silent capacity poisoning that accumulated under teardown storms.
+///
+/// Deadlock safety: every `CREATED_VSPACES` critical section is a pure
+/// scan/mutate that never acquires another lock while held, so a brief
+/// spin here cannot cycle. The switch paths (execute_switch, IPC
+/// fast-path handoffs) hold THREADS/CORE_QUEUES, never this registry.
 pub fn update_vspace_affinity(old_pml4: PhysAddr, new_pml4: PhysAddr, cpu: usize) {
-    if let Some(mut registry) = CREATED_VSPACES.try_lock() {
-        for entry in registry.iter_mut().flatten() {
-            if entry.root == old_pml4 {
-                entry.affinity.clear(cpu);
-            }
-            if entry.root == new_pml4 {
-                entry.affinity.set(cpu);
-            }
+    let mut registry = CREATED_VSPACES.lock();
+    for entry in registry.iter_mut().flatten() {
+        if entry.root == old_pml4 {
+            entry.affinity.clear(cpu);
+        }
+        if entry.root == new_pml4 {
+            entry.affinity.set(cpu);
         }
     }
 }
@@ -977,34 +1089,185 @@ const TELEMETRY_USER_VA: u64 = 0x7FFF_FF00_0000;
 /// unknown rather than guessing its allocation order.
 const PTE_PS_BIT: u64 = 1 << 7;
 
+/// LANE-09 pre-pass: validate the ENTIRE user half of `root` for
+/// teardown eligibility BEFORE a single frame is freed. A huge leaf
+/// (PS bit in a user-half PML4E/PDPTE/PDE) is not creatable by any
+/// in-tree map path, so finding one means the tables are corrupt —
+/// fail closed rather than guess an allocation order.
+///
+/// This exists because the destructive walk below frees as it goes:
+/// previously a mid-walk `Err` returned AFTER earlier leaf and table
+/// frames had been PMM-freed, leaving the VSpace registered with
+/// freed-but-present entries — a UAF for any later walker
+/// (`delete_thread`'s live-VSpace path, a `destroy_vspace` retry) and a
+/// double-free of every already-reclaimed frame. With validation up
+/// front, `Err` leaves the address space fully intact and the checks
+/// inside the destructive walk are unreachable defense-in-depth.
+///
+/// Read-only: nothing is freed, no entry is cleared.
+unsafe fn user_half_teardown_check(root: PhysAddr) -> Result<(), &'static str> {
+    unsafe {
+        let pml4 = &*((root.as_u64() + DIRECT_MAP_OFFSET) as *const PageTable);
+        for pml4_i in 0..256usize {
+            let pdpt_entry = pml4.entries[pml4_i];
+            if pdpt_entry & PageFlags::PRESENT.0 == 0 {
+                continue;
+            }
+            if pdpt_entry & PTE_PS_BIT != 0 {
+                return Err("huge leaf in user half (unsupported)");
+            }
+            let pdpt_phys = PhysAddr::new(pdpt_entry & PTE_ADDR_MASK);
+            let pdpt = &*((pdpt_phys.as_u64() + DIRECT_MAP_OFFSET) as *const PageTable);
+            for pdpt_i in 0..512usize {
+                let pd_entry = pdpt.entries[pdpt_i];
+                if pd_entry & PageFlags::PRESENT.0 == 0 {
+                    continue;
+                }
+                if pd_entry & PTE_PS_BIT != 0 {
+                    return Err("huge leaf in user half (unsupported)");
+                }
+                let pd_phys = PhysAddr::new(pd_entry & PTE_ADDR_MASK);
+                let pd = &*((pd_phys.as_u64() + DIRECT_MAP_OFFSET) as *const PageTable);
+                for pd_i in 0..512usize {
+                    let pt_entry = pd.entries[pd_i];
+                    if pt_entry & PageFlags::PRESENT.0 == 0 {
+                        continue;
+                    }
+                    if pt_entry & PTE_PS_BIT != 0 {
+                        return Err("huge leaf in user half (unsupported)");
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
 /// Destroy a VSpace: full user-half PML4 walk, every leaf frame and every
 /// intermediate table frame returned to the PMM, the PML4 freed, the
 /// CREATED_VSPACES record released. The kernel upper half (PML4 entries
 /// 256..512) is shared and never touched.
 ///
 /// Fail-closed preconditions: the VSpace must not be the currently-active
-/// one and must not be active on any CPU per the affinity registry.
+/// one and must not be active on any CPU per the affinity registry —
+/// and `user_half_teardown_check` must pass, so an eligibility `Err`
+/// never strands a half-freed address space.
 ///
 /// R0.1D discipline: reclaim happens after the flush below. For a VSpace
 /// that was never scheduled (bringup evidence) or on the destroying CPU,
 /// the full local flush is complete; a multi-CPU destroyer must first
 /// broadcast an acknowledged shootdown via the TLB coordinator — that
 /// wiring lands with the process-exit path (A3) which is its only caller.
+///
+/// L13-T1: destroy authority is a per-record claim. The page-table walk
+/// frees frames, so two destroyers on one root double-free — the orphan
+/// sweep's snapshot-vs-destroy window versus the pending-exit reaper
+/// (and vice versa) made that reachable on SMP. `claim_vspace_destroy`
+/// closes it: record-present + affinity-clear + optional owner-match +
+/// `!destroying` are verified under one registry hold that then sets the
+/// claim. A refused claim leaves the record for a later attempt.
+/// `expected_owner`/`require_record` additionally refuse on a stale
+/// candidate: a snapshot can name a root whose record was released and
+/// re-registered under a different owner between the sweep's scan and
+/// its destroy.
 pub fn destroy_vspace(root: PhysAddr) -> Result<DestroyVSpaceReport, &'static str> {
+    destroy_vspace_checked(root, None, false)
+}
+
+/// Destroy only while the registry still holds a record for `root`.
+/// Pending-exit reaper entry: an orphan sweep may already own the claim
+/// or have finished the destroy — a released record means the VSpace is
+/// gone and must not be walked again.
+pub(crate) fn destroy_vspace_registered(
+    root: PhysAddr,
+) -> Result<DestroyVSpaceReport, &'static str> {
+    destroy_vspace_checked(root, None, true)
+}
+
+/// Orphan-sweep entry: destroy only when a record for `root` still
+/// exists AND still names `owner` — a stale snapshot may name a root
+/// whose record was recycled under a different owner between the
+/// sweep's scan and this call.
+pub(crate) fn destroy_vspace_orphan(
+    root: PhysAddr,
+    owner: u64,
+) -> Result<DestroyVSpaceReport, &'static str> {
+    destroy_vspace_checked(root, Some(owner), true)
+}
+
+fn destroy_vspace_checked(
+    root: PhysAddr,
+    expected_owner: Option<u64>,
+    require_record: bool,
+) -> Result<DestroyVSpaceReport, &'static str> {
     if root.as_u64() == 0 || !root.is_aligned() {
         return Err("invalid VSpace root");
     }
     if root == active_pml4() {
         return Err("cannot destroy the active VSpace");
     }
-    {
-        let registry = CREATED_VSPACES.lock();
-        for entry in registry.iter().flatten() {
-            if entry.root == root && entry.affinity.load() != 0 {
+    claim_vspace_destroy(root, expected_owner, require_record)?;
+    let result = destroy_vspace_reclaim(root);
+    if result.is_err() {
+        // A refused reclaim leaves the VSpace intact — drop the claim so
+        // a later attempt (reaper retry, next orphan sweep) can proceed.
+        unclaim_vspace_destroy(root);
+    }
+    result
+}
+
+/// Atomically verify `root`'s registry record is present (when
+/// `require_record`), still owned by `expected_owner` (when given),
+/// affinity-clear, and unclaimed — then set `destroying`. Single
+/// CREATED_VSPACES hold: the check and the claim cannot interleave with
+/// another destroyer. Unregistered roots (`require_record == false`)
+/// proceed unclaimed: only their creator knows them.
+fn claim_vspace_destroy(
+    root: PhysAddr,
+    expected_owner: Option<u64>,
+    require_record: bool,
+) -> Result<(), &'static str> {
+    let mut registry = CREATED_VSPACES.lock();
+    let mut saw_record = false;
+    for entry in registry.iter_mut().flatten() {
+        if entry.root == root {
+            saw_record = true;
+            if entry.affinity.load() != 0 {
                 return Err("cannot destroy a VSpace active on a CPU");
             }
+            if let Some(owner) = expected_owner {
+                if entry.owner_cspace_root != owner {
+                    return Err("VSpace record changed hands");
+                }
+            }
+            if entry.destroying {
+                return Err("VSpace destroy already in progress");
+            }
+            entry.destroying = true;
         }
     }
+    if require_record && !saw_record {
+        return Err("VSpace record already released");
+    }
+    Ok(())
+}
+
+/// Drop the destroy claim after a refused reclaim so the surviving
+/// record stays destroyable. No-op when the record is already gone.
+fn unclaim_vspace_destroy(root: PhysAddr) {
+    let mut registry = CREATED_VSPACES.lock();
+    for entry in registry.iter_mut().flatten() {
+        if entry.root == root {
+            entry.destroying = false;
+        }
+    }
+}
+
+/// The reclaim body of `destroy_vspace`: caller holds the destroy claim.
+fn destroy_vspace_reclaim(root: PhysAddr) -> Result<DestroyVSpaceReport, &'static str> {
+    // LANE-09: validate-then-mutate. If this fails, NOTHING has been
+    // freed — the VSpace stays registered and intact for its owner.
+    unsafe { user_half_teardown_check(root)? };
 
     let mut report = DestroyVSpaceReport {
         leaf_frames: 0,
@@ -1094,9 +1357,8 @@ pub fn destroy_vspace(root: PhysAddr) -> Result<DestroyVSpaceReport, &'static st
         report.table_frames += 1;
     }
 
-    // Release the registry record (best-effort: unregistered roots — e.g.
-    // component VSpaces spawned before this registry gained a component
-    // writer — simply have no record).
+    // Release the registry record (best-effort: a root that was never
+    // registered simply has no record).
     {
         let mut registry = CREATED_VSPACES.lock();
         for slot in registry.iter_mut() {
@@ -1107,6 +1369,15 @@ pub fn destroy_vspace(root: PhysAddr) -> Result<DestroyVSpaceReport, &'static st
             }
         }
     }
+
+    // C2-N1: retire every frame-mapping record that named this VSpace.
+    // `unmap_frame_translations` retains a frame whose record owner is
+    // unregistered — safe against a live-but-untracked owner — so the
+    // records of a genuinely dead VSpace are swept HERE, after the record
+    // release (an in-flight unmap between the two sees "unregistered" and
+    // retains; the orphan drain retries once the sweep lands). Same lock
+    // edge as `cap_owns_phys` above: CAP_SPACE is taken for the call only.
+    crate::cap::space::drop_dead_vspace_records(root);
 
     // R0.1D reasoning (review refinement): the active-affinity guard above
     // means no CPU holds this VSpace in CR3 — and any CPU that previously
@@ -1121,6 +1392,103 @@ pub fn destroy_vspace(root: PhysAddr) -> Result<DestroyVSpaceReport, &'static st
     }
 
     Ok(report)
+}
+
+/// L13-T1: serialises concurrent orphan sweeps. Two CPUs can enter the
+/// drain points below in parallel; without this both could select the
+/// same record and race `destroy_vspace` on one root.
+static VSPACE_ORPHAN_SWEEP_ACTIVE: AtomicBool = AtomicBool::new(false);
+
+/// L13-T1: reclaim registered VSpaces whose owning CSpace root is dead
+/// AND that no thread still names — the `SYS_TCB_DELETE`-of-last-thread
+/// / supervisor-kill hole: `destroy_cspace` frees the capability tree but
+/// never knew about `CREATED_VSPACES`, so the record, the page tables,
+/// and every non-cap-owned leaf leaked permanently (and pinned a
+/// registry slot against the 128 cap).
+///
+/// Orphan definition (all required):
+///   * `affinity == 0`   — not live on any CPU (re-checked inside
+///                         `destroy_vspace`'s guards anyway);
+///   * owner != 0        — unattributed kernel records are never swept;
+///   * owner cnode dead  — no live CSpace can prove ownership via
+///                         `caller_can_use_vspace` again;
+///   * no thread names it — a record's owner is the *registrar's* CSpace
+///                         (e.g. init creates the agents' VSpaces); a dead
+///                         registrar with live tenants must keep the
+///                         VSpace — it is reclaimed when the last tenant
+///                         exits through the pending-exit reaper;
+///   * not pending-exit  — `reap_exited_thread` owns those destroys
+///                         (a pending record is recorded before the CSpace
+///                         dies, so it looks orphaned to this scan).
+///
+/// Lock discipline: the candidate collection holds CREATED_VSPACES alone
+/// (that lock is a leaf — `unmap_frame_translations` takes it INSIDE
+/// CAP_SPACE, so CAP_SPACE → CREATED_VSPACES is legal, never the
+/// reverse); the liveness check takes CAP_SPACE per candidate with
+/// nothing else held; `destroy_vspace` runs fully unlocked. A candidate
+/// refused by destroy's guards keeps its record for the next sweep.
+///
+/// Drain points: `destroy_cspace` / `destroy_cspace_handle` tails (the
+/// death that creates orphans) and `drain_pending_reclaim` (periodic
+/// retry). Returns the number of VSpaces reclaimed this pass.
+///
+/// The final destroy goes through `destroy_vspace_orphan`: the registry
+/// record must still exist, still name the snapshotted owner, and be
+/// unclaimed — all verified atomically under the claim lock. That closes
+/// the snapshot→destroy TOCTOU against the pending-exit reaper (its
+/// record is consumed only after its destroy completes, but the window
+/// between consumed-pending and deleted-thread previously let a stale
+/// candidate re-walk a freed PML4) and against a record recycled under
+/// a different owner.
+pub fn sweep_dead_owner_vspaces() -> usize {
+    if VSPACE_ORPHAN_SWEEP_ACTIVE.swap(true, Ordering::AcqRel) {
+        return 0;
+    }
+    let mut reclaimed = 0usize;
+    // Bounded snapshot — 128 records × (u64 root, u64 owner). PhysAddr is
+    // a transparent u64 newtype; keep raw u64s so the stack frame is
+    // obvious.
+    let mut candidates = [(0u64, 0u64); 128];
+    let mut count = 0usize;
+    {
+        let registry = CREATED_VSPACES.lock();
+        for entry in registry.iter().flatten() {
+            if count >= candidates.len() {
+                break;
+            }
+            if entry.affinity.load() != 0 {
+                continue;
+            }
+            if entry.owner_cspace_root == 0 {
+                continue;
+            }
+            if entry.destroying {
+                // A destroy is already mid-walk — leave the record; the
+                // destroyer releases it (or unclaims on refusal and a
+                // later pass retries).
+                continue;
+            }
+            candidates[count] = (entry.root.as_u64(), entry.owner_cspace_root);
+            count += 1;
+        }
+    }
+    for &(root, owner) in candidates[..count].iter() {
+        let root = PhysAddr::new(root);
+        if crate::sched::scheduler::pending_exit_names(root) {
+            continue;
+        }
+        if crate::cap::space::cspace_root_live(owner) {
+            continue;
+        }
+        if crate::sched::scheduler::vspace_referenced(root) {
+            continue;
+        }
+        if destroy_vspace_orphan(root, owner).is_ok() {
+            reclaimed += 1;
+        }
+    }
+    VSPACE_ORPHAN_SWEEP_ACTIVE.store(false, Ordering::Release);
+    reclaimed
 }
 
 /// A1 bringup evidence (PLAN-PHASE7 7.2 exit gate): create a VSpace, map

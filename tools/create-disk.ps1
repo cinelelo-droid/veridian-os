@@ -45,7 +45,13 @@ $buildArgs = @("build", "-p", "veridian-bootloader", "--target", "x86_64-unknown
 if ($BuildMode -eq "release") {
     $buildArgs += "--release"
 }
+# /Brepro makes the PE/COFF output reproducible: lld-link derives the
+# TimeDateStamp and the RSDS PDB GUID from content hashes instead of the
+# wall clock, so veridian-bootloader.efi is byte-identical across rebuilds.
+$oldRustflagsBoot = $env:RUSTFLAGS
+$env:RUSTFLAGS = "-C link-arg=/Brepro"
 & cargo $buildArgs
+$env:RUSTFLAGS = $oldRustflagsBoot
 if ($LASTEXITCODE -ne 0) {
     Write-Host "[ERROR] Bootloader build failed!" -ForegroundColor Red
     exit 1
@@ -57,6 +63,70 @@ if (-not (Test-Path $bootloaderBin)) {
     exit 1
 }
 Write-Host "[BUILD] Bootloader: $bootloaderBin" -ForegroundColor Green
+
+# -- Determinism: normalize linker-emitted build metadata -------------------
+# lld-link stamps the PE with a TimeDateStamp and an RSDS debug record whose
+# GUID hashes the (per-invocation named) PDB sidecar. Those fields are the
+# only non-reproducible bytes in the image (verified by tools/repro-check.ps1).
+# Zero them so BOOTX64.EFI is byte-identical across clean rebuilds.
+function Set-PeBuildMetadataZeroed {
+    param([string]$Path)
+    $bytes = [System.IO.File]::ReadAllBytes($Path)
+    $peOff = [BitConverter]::ToInt32($bytes, 0x3C)
+    if ($peOff -le 0 -or $peOff -gt ($bytes.Length - 24)) { return $false }
+    if ($bytes[$peOff] -ne 0x50 -or $bytes[$peOff + 1] -ne 0x45) { return $false }  # "PE"
+    # COFF header TimeDateStamp at e_lfanew + 8
+    [BitConverter]::GetBytes([uint32]0).CopyTo($bytes, $peOff + 8)
+    $numSections = [BitConverter]::ToUInt16($bytes, $peOff + 6)
+    $optSize = [BitConverter]::ToUInt16($bytes, $peOff + 20)
+    $optOff = $peOff + 24
+    $magic = [BitConverter]::ToUInt16($bytes, $optOff)
+    $dataDirOff = if ($magic -eq 0x20B) { $optOff + 112 } elseif ($magic -eq 0x10B) { $optOff + 96 } else { return $false }
+    # DataDirectory[6] = IMAGE_DIRECTORY_ENTRY_DEBUG
+    $debugRva = [BitConverter]::ToUInt32($bytes, $dataDirOff + 8 * 6)
+    $debugSize = [BitConverter]::ToUInt32($bytes, $dataDirOff + 8 * 6 + 4)
+    if ($debugRva -ne 0 -and $debugSize -ge 28) {
+        # RVA -> file offset via section headers
+        $secOff = $optOff + $optSize
+        $dbgFileOff = -1
+        for ($i = 0; $i -lt $numSections; $i++) {
+            $s = $secOff + $i * 40
+            $vSize = [BitConverter]::ToUInt32($bytes, $s + 8)
+            $vAddr = [BitConverter]::ToUInt32($bytes, $s + 12)
+            $rSize = [BitConverter]::ToUInt32($bytes, $s + 16)
+            $rPtr = [BitConverter]::ToUInt32($bytes, $s + 20)
+            $span = [Math]::Max($vSize, $rSize)
+            if ($debugRva -ge $vAddr -and $debugRva -lt ($vAddr + $span)) {
+                $dbgFileOff = $rPtr + ($debugRva - $vAddr)
+                break
+            }
+        }
+        if ($dbgFileOff -ge 0) {
+            for ($d = 0; $d -lt [int]($debugSize / 28); $d++) {
+                $rec = $dbgFileOff + $d * 28
+                # IMAGE_DEBUG_DIRECTORY: +0 Characteristics, +4 TimeDateStamp
+                [BitConverter]::GetBytes([uint32]0).CopyTo($bytes, $rec + 4)
+                $type = [BitConverter]::ToUInt32($bytes, $rec + 12)
+                $sizeOfData = [BitConverter]::ToUInt32($bytes, $rec + 16)
+                $rawPtr = [BitConverter]::ToUInt32($bytes, $rec + 24)
+                if ($type -eq 2 -and $sizeOfData -ge 24 -and $rawPtr -gt 0 -and ($rawPtr + 24) -lt $bytes.Length) {
+                    # CodeView RSDS: zero 16-byte signature GUID and 4-byte age
+                    if ($bytes[$rawPtr] -eq 0x52 -and $bytes[$rawPtr + 1] -eq 0x53 -and
+                        $bytes[$rawPtr + 2] -eq 0x44 -and $bytes[$rawPtr + 3] -eq 0x53) {
+                        for ($k = 0; $k -lt 20; $k++) { $bytes[$rawPtr + 4 + $k] = 0 }
+                    }
+                }
+            }
+        }
+    }
+    [System.IO.File]::WriteAllBytes($Path, $bytes)
+    return $true
+}
+if (Set-PeBuildMetadataZeroed -Path $bootloaderBin) {
+    Write-Host "[REPRO] Normalized PE build metadata (TimeDateStamp, RSDS GUID) in BOOTX64.EFI" -ForegroundColor DarkCyan
+} else {
+    Write-Host "[REPRO] WARNING: could not parse PE headers - bootloader image left unnormalized" -ForegroundColor Yellow
+}
 
 # -- Step 2: Build the kernel -------------------------------------------
 Write-Host "[BUILD] Building kernel (target: x86_64-unknown-none, mode: $BuildMode)..." -ForegroundColor Yellow
@@ -237,7 +307,16 @@ if (-not $DisableMultiProcess) {
 if ($StorageD1) {
     $initramfsEntries += @("virtio_blk_driver.elf", "vfs_server.elf")
 }
-tar --format=ustar -cf initramfs.tar $initramfsEntries
+# Deterministic archive metadata: pin ownership and mtime to epoch 0 so
+# initramfs.tar is byte-identical across rebuilds and across machines.
+# Flag dialects differ between GNU tar and bsdtar (libarchive) - detect first.
+$tarVersionLine = (& tar --version 2>$null | Select-Object -First 1)
+if ($tarVersionLine -match "GNU tar") {
+    $tarDeterminismArgs = @("--sort=name", "--mtime=@0", "--owner=0", "--group=0", "--numeric-owner")
+} else {
+    $tarDeterminismArgs = @("--uid", "0", "--gid", "0", "--uname", "", "--gname", "", "--mtime", "@0")
+}
+tar --format=ustar $tarDeterminismArgs -cf initramfs.tar $initramfsEntries
 if ($LASTEXITCODE -ne 0) {
     Write-Host "[ERROR] Failed to create initramfs.tar!" -ForegroundColor Red
     Set-Location ..
