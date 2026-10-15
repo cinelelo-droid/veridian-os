@@ -1199,6 +1199,10 @@ pub mod sched {
                     let _ = crate::mm::pmm::PMM.lock().free(stack_phys, 0);
                 }
             }
+            // LANE-11 mirror: production `delete_thread` sweeps every
+            // TCB-object binding naming the freed index so the retained
+            // TCB cap re-binds on the next generation.
+            crate::cap::space::unbind_tcb_objects_for_thread(thread_idx);
             Ok(())
         }
 
@@ -6646,6 +6650,11 @@ pub mod sec13_virtio_owner;
 // init's elfplan, validates all PT_LOADs before mapping, and honors the
 // filesz<=memsz / null-vaddr / wrap-around reject set.
 pub mod exec_loader_bounds;
+
+// Lane-11 (exec-loader) teardown: delete-time unbind of TCB-object
+// bindings — the release point that frees a dead child's binding for
+// slot recycling and lets the retained TCB object re-bind on respawn.
+pub mod lane11_exec_reap;
 
 // Lane-08 (virtio-drivers): SYS_VIRTIO_SETUP_QUEUE / SYS_VIRTIO_NOTIFY
 // fail-closed gate — index/size bounds vs device facts, ring GPAs inside
