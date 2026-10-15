@@ -2034,7 +2034,7 @@ pub fn timer_tick(_tick: u64) {
     // C1 (PLAN-PHASE7 7.4): IPC-timeout collection — filled by the
     // expired-timer loop under the queue lock, purged after it is
     // released (CAP_SPACE never under CORE_QUEUES).
-    let mut ipc_timeouts: [usize; 8] = [0; 8];
+    let mut ipc_timeouts = [(0usize, 0u64); MAX_TIMERS];
     let mut ipc_timeout_count = 0usize;
     if let Some(mut q) = CORE_QUEUES[cpu].try_lock() {
         let elapsed = q.last_programmed_delay;
@@ -2062,8 +2062,7 @@ pub fn timer_tick(_tick: u64) {
             let (event_deadline, thread_idx) = (evt.deadline, evt.thread_idx);
             if event_deadline <= q.local_ticks {
                 q.timer_queue.pop();
-                let mut is_ipc_timeout = false;
-                let mut priority = 0usize;
+                let mut timed_out_generation = None;
                 {
                     let mut thread = THREADS[thread_idx].lock();
                     if let Some(entry) = thread.as_mut() {
@@ -2079,20 +2078,15 @@ pub fn timer_tick(_tick: u64) {
                             entry.tcb.assigned_cpu as usize,
                             cpu,
                         ) {
-                            is_ipc_timeout = true;
+                            timed_out_generation = Some(entry.tcb.generation);
                             entry.tcb.ipc_timed_out = true;
                             entry.tcb.ipc_deadline = 0;
-                            entry.tcb.state = ThreadState::Ready;
-                            priority = entry.tcb.priority as usize;
                         }
                     }
                 };
-                if is_ipc_timeout {
-                    if ipc_timeout_count < 8 {
-                        ipc_timeouts[ipc_timeout_count] = thread_idx;
-                        ipc_timeout_count += 1;
-                    }
-                    push_ready_back_inner(&mut q, priority, thread_idx);
+                if let Some(generation) = timed_out_generation {
+                    ipc_timeouts[ipc_timeout_count] = (thread_idx, generation);
+                    ipc_timeout_count += 1;
                 }
             } else {
                 break;
@@ -2116,13 +2110,10 @@ pub fn timer_tick(_tick: u64) {
     // (CAP_SPACE must never be taken under a CORE_QUEUES lock — the same
     // law delete_thread follows). A later sender can then never deliver
     // into a waiter that already returned SYS_ERR_IPC_TIMEOUT.
-    for i in 0..ipc_timeout_count {
-        // C2-D7 (feature `pi-inheritance`): a timed-out waiter's donation
-        // ends in the same critical path — release its recorded edge before
-        // the queue purge clears the queue-side bookkeeping.
-        #[cfg(feature = "pi-inheritance")]
-        pi_release_donation(ipc_timeouts[i]);
-        crate::cap::space::remove_thread_from_ipc_queues(ipc_timeouts[i]);
+    for &(thread_idx, generation) in &ipc_timeouts[..ipc_timeout_count] {
+        if crate::cap::space::remove_timed_out_thread_from_ipc_queues(thread_idx, generation) {
+            unblock_thread_at(thread_idx, Some(generation));
+        }
     }
 
     // Run outside a core-queue lock: timeout recovery may need to acquire the
@@ -2270,6 +2261,10 @@ pub fn take_ipc_timeout() -> bool {
 
 /// Unblock a thread.
 pub fn unblock_thread(thread_idx: usize) {
+    unblock_thread_at(thread_idx, None);
+}
+
+fn unblock_thread_at(thread_idx: usize, generation: Option<u64>) {
     // C2-D3/D7 (feature `pi-inheritance`): the wait this thread was blocked
     // on has ended — release its recorded donation edge. Runs before any
     // scheduler lock is taken; a thread with no edge is a cheap no-op.
@@ -2292,15 +2287,22 @@ pub fn unblock_thread(thread_idx: usize) {
                 drop(q);
                 continue;
             }
+            if entry.tcb.dying || generation.is_some_and(|g| g != entry.tcb.generation) {
+                return;
+            }
             match entry.tcb.state {
                 ThreadState::BlockedOnSend
                 | ThreadState::BlockedOnReceive
                 | ThreadState::BlockedOnNotification => {
+                    entry.tcb.ipc_deadline = 0;
                     entry.tcb.state = ThreadState::Ready;
                     entry.sched_ctx.replenish(q.local_ticks);
                     let pri = entry.tcb.priority as usize;
                     drop(thread);
                     push_ready_back_inner(&mut q, pri, thread_idx);
+                    if q.current == q.idle_idx {
+                        schedule_next_timer(&mut q);
+                    }
 
                     let my_cpu = crate::mm::tlb::current_cpu_index();
                     if cpu != my_cpu {

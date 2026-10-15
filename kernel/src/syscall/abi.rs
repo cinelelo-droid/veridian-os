@@ -245,7 +245,10 @@ pub(crate) const USER_RFLAGS_ALLOWED_BITS: u64 = (1 << 0)  // CF
     | (1 << 18) // AC
     | (1 << 21); // ID
 pub(crate) const USER_RFLAGS_REQUIRED_BITS: u64 = (1 << 1) | (1 << 9); // bit1=1 and IF=1
-pub(crate) const USER_CANONICAL_TOP: u64 = 0x0000_7FFF_FFFF_FFFF;
+/// Highest canonical user virtual address (47-bit user-half top). The
+/// single definition lives in `mm::user_range`; this alias keeps the
+/// syscall-side name so every bound check shares one constant.
+pub(crate) const USER_CANONICAL_TOP: u64 = crate::mm::user_range::USER_CANONICAL_TOP;
 pub(crate) const FRAME_OBJECT_SIZE_BITS_4K: u8 = 12;
 
 /// REV-01: the binding retains the full Notification `Capability`, not a

@@ -29,4 +29,7 @@ pub mod core;
 pub mod device;
 pub mod handoff;
 pub mod queue;
+// LANE-08: pure fail-closed gate for SYS_VIRTIO_SETUP_QUEUE / SYS_VIRTIO_NOTIFY
+// inputs (index/size/ring-GPA vs device facts and the DMA authority).
+pub mod queue_gate;
 pub mod transport;

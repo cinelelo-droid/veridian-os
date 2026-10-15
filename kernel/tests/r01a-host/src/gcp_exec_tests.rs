@@ -28,9 +28,16 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::guest_control::adapter::{classify_inbound, AdapterError, StreamDecoder, StreamPoll};
+    use crate::guest_control::adapter::{
+        classify_inbound, encode_hello, negotiation_receive_frame, negotiation_send_hello,
+        AdapterError, StreamDecoder, StreamPoll,
+    };
+    use crate::guest_control::state::{Negotiation, NegotiationError, NegotiationState};
     use crate::guest_control::wire::{
-        encode_frame, DecodeError, Flags, Frame, Header, MessageType, StatusCode, Version,
+        encode_frame, feature_table_mask, DecodeError, Flags, Frame, Header, HelloPayload,
+        MessageType, Role, StatusCode, Version, VersionRange, EXTENSION_FEATURE_TABLE,
+        FEATURE_BIDIRECTIONAL_REQUESTS, FEATURE_GUEST_EXEC, FEATURE_SERVICE_REGISTRY,
+        MAX_MESSAGE_LEN, NEGOTIABLE_FEATURES, NEGOTIABLE_FEATURE_TABLE,
     };
 
     const EPOCH: u64 = 7;
@@ -67,6 +74,26 @@ mod tests {
         .unwrap();
         encode_frame(header, &[], payload, out).unwrap()
     }
+
+    /// Builds a valid HELLO advertising `features` — max minor is 1 so a
+    /// non-zero feature word is legal.
+    fn neg_hello(role: Role, instance_id: u64, nonce: u64, features: u64) -> HelloPayload {
+        HelloPayload {
+            role,
+            versions: VersionRange::new(V10, Version { major: 1, minor: 1 }),
+            minimum_acceptable: V10,
+            epoch: EPOCH,
+            instance_id,
+            features,
+            max_message_len: MAX_MESSAGE_LEN,
+            max_pending_requests: 64,
+            session_nonce: nonce,
+        }
+    }
+
+    const SUPERVISOR: (u64, u64) = (0xAA, 0xAAAA_0001);
+    const GUEST: (u64, u64) = (0xBB, 0xBBBB_0002);
+    const TIMEOUT: u64 = 100;
 
     // ─── Shipped-behavior gates (compile with and without gcp-exec) ─────
 
@@ -211,6 +238,323 @@ mod tests {
         assert_eq!(decoder.poll(), StreamPoll::Ready);
     }
 
+    // ─── HELLO / capability negotiation seam (feature-independent) ─────
+    //
+    // The `Negotiation` machine in `state` is the adapter's bring-up gate:
+    // Init → HelloSent → CapsExchanged → Ready(negotiated bits), with a
+    // deadline and a terminal Failed. These tests pin the seam itself;
+    // `exec_enabled` below adds the exec-bit admission coverage.
+
+    #[test]
+    fn negotiation_happy_path_commits_intersection() {
+        // Both sides offer BIDIRECTIONAL; only it can be negotiated. The
+        // supervisor also offers SERVICE_REGISTRY but the peer does not —
+        // it must be masked out of the committed set.
+        let local = neg_hello(
+            Role::Supervisor,
+            SUPERVISOR.0,
+            SUPERVISOR.1,
+            FEATURE_BIDIRECTIONAL_REQUESTS | FEATURE_SERVICE_REGISTRY,
+        );
+        let peer = neg_hello(
+            Role::GuestAgent,
+            GUEST.0,
+            GUEST.1,
+            FEATURE_BIDIRECTIONAL_REQUESTS,
+        );
+        let mut neg = Negotiation::new(local, TIMEOUT).unwrap();
+        assert_eq!(neg.state(), NegotiationState::Init);
+        assert_eq!(
+            neg.offered_features(),
+            FEATURE_BIDIRECTIONAL_REQUESTS | FEATURE_SERVICE_REGISTRY
+        );
+        assert_eq!(neg.negotiated_features(), 0);
+        assert!(!neg.feature_negotiated(FEATURE_BIDIRECTIONAL_REQUESTS));
+
+        // Commit the local HELLO: state advances, deadline is fixed.
+        let sent = neg.local_hello_to_send(10).unwrap();
+        assert_eq!(sent, local);
+        assert_eq!(neg.state(), NegotiationState::HelloSent);
+        assert_eq!(neg.deadline(), 10 + TIMEOUT);
+        // Identical re-emit is legal for retransmission; deadline unmoved.
+        assert_eq!(neg.local_hello_to_send(11).unwrap(), local);
+        assert_eq!(neg.deadline(), 10 + TIMEOUT);
+
+        neg.receive_hello(peer).unwrap();
+        assert_eq!(neg.state(), NegotiationState::CapsExchanged);
+        assert_eq!(neg.peer_hello(), Some(peer));
+        // Intersection is computed but not yet committed.
+        assert_eq!(neg.negotiated_features(), 0);
+        assert!(!neg.feature_negotiated(FEATURE_BIDIRECTIONAL_REQUESTS));
+
+        let committed = neg.commit().unwrap();
+        assert_eq!(committed, FEATURE_BIDIRECTIONAL_REQUESTS);
+        assert_eq!(neg.state(), NegotiationState::Ready);
+        assert_eq!(neg.negotiated_features(), FEATURE_BIDIRECTIONAL_REQUESTS);
+        assert!(neg.feature_negotiated(FEATURE_BIDIRECTIONAL_REQUESTS));
+        assert!(!neg.feature_negotiated(FEATURE_SERVICE_REGISTRY));
+    }
+
+    #[test]
+    fn negotiation_rejects_duplicate_hello() {
+        let local = neg_hello(
+            Role::Supervisor,
+            SUPERVISOR.0,
+            SUPERVISOR.1,
+            FEATURE_BIDIRECTIONAL_REQUESTS,
+        );
+        let peer = neg_hello(
+            Role::GuestAgent,
+            GUEST.0,
+            GUEST.1,
+            FEATURE_BIDIRECTIONAL_REQUESTS,
+        );
+        let mut neg = Negotiation::new(local, TIMEOUT).unwrap();
+        neg.local_hello_to_send(0).unwrap();
+        neg.receive_hello(peer).unwrap();
+        // Byte-identical repeat after acceptance is refused but harmless.
+        assert_eq!(
+            neg.receive_hello(peer),
+            Err(NegotiationError::DuplicateHello)
+        );
+        assert_eq!(neg.state(), NegotiationState::CapsExchanged);
+        neg.commit().unwrap();
+        assert_eq!(
+            neg.receive_hello(peer),
+            Err(NegotiationError::DuplicateHello)
+        );
+        assert_eq!(neg.state(), NegotiationState::Ready);
+        // A *different* second HELLO contradicts the accepted peer and
+        // fails the session closed.
+        let mut neg = Negotiation::new(local, TIMEOUT).unwrap();
+        neg.local_hello_to_send(0).unwrap();
+        neg.receive_hello(peer).unwrap();
+        let other = neg_hello(
+            Role::GuestAgent,
+            0xCC,
+            0xCCCC_0003,
+            FEATURE_BIDIRECTIONAL_REQUESTS,
+        );
+        assert_eq!(
+            neg.receive_hello(other),
+            Err(NegotiationError::ConflictingHello)
+        );
+        assert_eq!(neg.state(), NegotiationState::Failed);
+    }
+
+    #[test]
+    fn negotiation_masks_unoffered_and_unknown_bits() {
+        // A peer advertising the whole negotiable table still gets only
+        // the local offer; nothing outside the table can ever appear.
+        let local = neg_hello(
+            Role::Supervisor,
+            SUPERVISOR.0,
+            SUPERVISOR.1,
+            FEATURE_BIDIRECTIONAL_REQUESTS,
+        );
+        let peer = neg_hello(Role::GuestAgent, GUEST.0, GUEST.1, NEGOTIABLE_FEATURES);
+        let mut neg = Negotiation::new(local, TIMEOUT).unwrap();
+        neg.local_hello_to_send(0).unwrap();
+        neg.receive_hello(peer).unwrap();
+        assert_eq!(neg.commit().unwrap(), FEATURE_BIDIRECTIONAL_REQUESTS);
+        // The mask itself is closed: no bit outside the build's tables
+        // can survive into a negotiated set.
+        assert_eq!(u64::MAX & NEGOTIABLE_FEATURES, NEGOTIABLE_FEATURES);
+        assert_eq!(
+            feature_table_mask(NEGOTIABLE_FEATURE_TABLE)
+                | feature_table_mask(EXTENSION_FEATURE_TABLE),
+            NEGOTIABLE_FEATURES
+        );
+    }
+
+    #[test]
+    fn negotiation_timeout_fails_closed() {
+        let local = neg_hello(
+            Role::Supervisor,
+            SUPERVISOR.0,
+            SUPERVISOR.1,
+            FEATURE_BIDIRECTIONAL_REQUESTS,
+        );
+        let mut neg = Negotiation::new(local, TIMEOUT).unwrap();
+        neg.local_hello_to_send(50).unwrap(); // deadline = 150
+        assert_eq!(neg.tick(149), Ok(()));
+        assert_eq!(neg.tick(150), Err(NegotiationError::Timeout));
+        assert_eq!(neg.state(), NegotiationState::Failed);
+        // Failed is terminal: a late peer HELLO is refused and further
+        // ticks change nothing.
+        let peer = neg_hello(
+            Role::GuestAgent,
+            GUEST.0,
+            GUEST.1,
+            FEATURE_BIDIRECTIONAL_REQUESTS,
+        );
+        assert_eq!(
+            neg.receive_hello(peer),
+            Err(NegotiationError::InvalidTransition)
+        );
+        assert_eq!(neg.tick(10_000), Ok(()));
+        assert_eq!(neg.state(), NegotiationState::Failed);
+        // The same deadline also bounds a stalled CapsExchanged.
+        let mut neg = Negotiation::new(local, TIMEOUT).unwrap();
+        neg.local_hello_to_send(0).unwrap();
+        neg.receive_hello(peer).unwrap();
+        assert_eq!(neg.tick(TIMEOUT), Err(NegotiationError::Timeout));
+        assert_eq!(neg.state(), NegotiationState::Failed);
+        // Ready is beyond the deadline's reach — the negotiated set
+        // stays committed until an explicit `fail`.
+        let mut neg = Negotiation::new(local, TIMEOUT).unwrap();
+        neg.local_hello_to_send(0).unwrap();
+        neg.receive_hello(peer).unwrap();
+        neg.commit().unwrap();
+        assert_eq!(neg.tick(10_000), Ok(()));
+        assert_eq!(neg.state(), NegotiationState::Ready);
+        neg.fail();
+        assert_eq!(neg.state(), NegotiationState::Failed);
+        assert_eq!(neg.negotiated_features(), 0);
+    }
+
+    #[test]
+    fn negotiation_requires_send_first_and_valid_deadline() {
+        let local = neg_hello(
+            Role::Supervisor,
+            SUPERVISOR.0,
+            SUPERVISOR.1,
+            FEATURE_BIDIRECTIONAL_REQUESTS,
+        );
+        let peer = neg_hello(
+            Role::GuestAgent,
+            GUEST.0,
+            GUEST.1,
+            FEATURE_BIDIRECTIONAL_REQUESTS,
+        );
+        // A zero timeout can never bound a negotiation.
+        assert!(matches!(
+            Negotiation::new(local, 0),
+            Err(NegotiationError::InvalidDeadline)
+        ));
+        // Peer HELLO before the local send commit is a sequencing error.
+        let mut neg = Negotiation::new(local, TIMEOUT).unwrap();
+        assert_eq!(
+            neg.receive_hello(peer),
+            Err(NegotiationError::InvalidTransition)
+        );
+        assert_eq!(neg.state(), NegotiationState::Init);
+        // Logical-time regression is refused on both input paths.
+        neg.local_hello_to_send(10).unwrap();
+        assert_eq!(neg.tick(9), Err(NegotiationError::TickWentBackwards));
+        assert_eq!(
+            neg.local_hello_to_send(9),
+            Err(NegotiationError::TickWentBackwards)
+        );
+        // A peer claiming our own role is contradictory — fail closed.
+        let mut neg = Negotiation::new(local, TIMEOUT).unwrap();
+        neg.local_hello_to_send(0).unwrap();
+        let same_role = neg_hello(Role::Supervisor, 0xEE, 0xEEEE_0004, 0);
+        assert_eq!(
+            neg.receive_hello(same_role),
+            Err(NegotiationError::InvalidRole)
+        );
+        assert_eq!(neg.state(), NegotiationState::Failed);
+        // Same for a stale epoch.
+        let mut neg = Negotiation::new(local, TIMEOUT).unwrap();
+        neg.local_hello_to_send(0).unwrap();
+        let mut stale = peer;
+        stale.epoch = EPOCH - 1;
+        assert_eq!(
+            neg.receive_hello(stale),
+            Err(NegotiationError::StaleEpoch)
+        );
+        assert_eq!(neg.state(), NegotiationState::Failed);
+    }
+
+    #[test]
+    fn negotiation_wire_glue_roundtrip_over_stream() {
+        let local = neg_hello(
+            Role::Supervisor,
+            SUPERVISOR.0,
+            SUPERVISOR.1,
+            FEATURE_BIDIRECTIONAL_REQUESTS,
+        );
+        let peer = neg_hello(
+            Role::GuestAgent,
+            GUEST.0,
+            GUEST.1,
+            FEATURE_BIDIRECTIONAL_REQUESTS,
+        );
+        let mut neg = Negotiation::new(local, TIMEOUT).unwrap();
+        // Send half: the seam emits a decodable Hello EVENT frame.
+        let mut out = [0u8; 256];
+        let n = negotiation_send_hello(&mut neg, 0, &mut out).unwrap();
+        assert_eq!(neg.state(), NegotiationState::HelloSent);
+        let frame = Frame::decode(&out[..n]).unwrap();
+        assert_eq!(frame.header.message_type, MessageType::Hello.raw());
+        assert!(frame.header.flags.contains(Flags::EVENT));
+        // Receive half: the peer HELLO arrives on the shared console
+        // stream behind printable noise, like the linux-bridge UART.
+        let mut peer_bytes = [0u8; 256];
+        let pn = encode_hello(&peer, &mut peer_bytes).unwrap();
+        let mut decoder: StreamDecoder = StreamDecoder::new();
+        decoder.push(b"[    0.000123] agent up\r\n");
+        decoder.push(&peer_bytes[..pn]);
+        assert_eq!(decoder.poll(), StreamPoll::Ready);
+        let inbound = decoder.frame().unwrap();
+        assert_eq!(
+            negotiation_receive_frame(&mut neg, &inbound),
+            Ok(true)
+        );
+        assert_eq!(neg.state(), NegotiationState::CapsExchanged);
+        // A non-HELLO frame is untouched by the seam.
+        let mut hb = [0u8; 128];
+        let hn = {
+            let flags = Flags::from_bits(Flags::EVENT).unwrap();
+            let header = Header::new_for_version(
+                V10,
+                MessageType::Heartbeat,
+                flags,
+                0,
+                EPOCH,
+                0,
+                StatusCode::OK,
+                32,
+            )
+            .unwrap();
+            encode_frame(header, &[], &[0u8; 32], &mut hb).unwrap()
+        };
+        let hframe = Frame::decode(&hb[..hn]).unwrap();
+        assert_eq!(negotiation_receive_frame(&mut neg, &hframe), Ok(false));
+        assert_eq!(neg.commit().unwrap(), FEATURE_BIDIRECTIONAL_REQUESTS);
+        assert_eq!(neg.state(), NegotiationState::Ready);
+    }
+
+    #[cfg(not(feature = "gcp-exec"))]
+    use crate::guest_control::wire::PayloadError;
+
+    /// Without `gcp-exec` the extension bit is just another unknown bit:
+    /// it is absent from the negotiable mask/table and fails HELLO
+    /// validation, so it can never be offered, accepted, or negotiated.
+    #[cfg(not(feature = "gcp-exec"))]
+    #[test]
+    fn exec_feature_bit_unknown_without_gcp_exec() {
+        assert_eq!(FEATURE_GUEST_EXEC & NEGOTIABLE_FEATURES, 0);
+        assert!(EXTENSION_FEATURE_TABLE.is_empty());
+        let hello = neg_hello(
+            Role::Supervisor,
+            SUPERVISOR.0,
+            SUPERVISOR.1,
+            FEATURE_GUEST_EXEC,
+        );
+        assert_eq!(
+            hello.validate(),
+            Err(PayloadError::UnsupportedFeatures)
+        );
+        assert!(matches!(
+            Negotiation::new(hello, TIMEOUT),
+            Err(NegotiationError::InvalidHello(
+                PayloadError::UnsupportedFeatures
+            ))
+        ));
+    }
+
     // ─── Feature-on draft coverage ──────────────────────────────────────
 
     #[cfg(feature = "gcp-exec")]
@@ -244,8 +588,45 @@ mod tests {
             encode_exec_command_frame(&spec, REQUEST_ID, EPOCH, V10, out).unwrap()
         }
 
+        /// Runs the negotiation seam to `Ready`. `exec` controls whether
+        /// both HELLOs advertise `FEATURE_GUEST_EXEC` (always alongside
+        /// `FEATURE_BIDIRECTIONAL_REQUESTS`); asymmetric setups use
+        /// `negotiated_session`.
+        fn ready_negotiation(exec: bool) -> Negotiation {
+            negotiated_session(exec, exec)
+        }
+
+        /// Negotiates with independent offers: `local_exec`/`peer_exec`
+        /// control whether each HELLO advertises `FEATURE_GUEST_EXEC`.
+        fn negotiated_session(local_exec: bool, peer_exec: bool) -> Negotiation {
+            let offer = |exec: bool| {
+                if exec {
+                    FEATURE_BIDIRECTIONAL_REQUESTS | FEATURE_GUEST_EXEC
+                } else {
+                    FEATURE_BIDIRECTIONAL_REQUESTS
+                }
+            };
+            let mut neg = Negotiation::new(
+                neg_hello(Role::Supervisor, SUPERVISOR.0, SUPERVISOR.1, offer(local_exec)),
+                TIMEOUT,
+            )
+            .unwrap();
+            neg.local_hello_to_send(0).unwrap();
+            neg.receive_hello(neg_hello(
+                Role::GuestAgent,
+                GUEST.0,
+                GUEST.1,
+                offer(peer_exec),
+            ))
+            .unwrap();
+            neg.commit().unwrap();
+            assert_eq!(neg.state(), NegotiationState::Ready);
+            neg
+        }
+
         #[test]
         fn exec_command_request_roundtrip() {
+            let neg = ready_negotiation(true);
             let args: [&[u8]; 3] = [b"/bin/echo", b"-n", b"hello"];
             let mut out = [0u8; 8192];
             let n = command_frame(&args, &mut out);
@@ -255,7 +636,7 @@ mod tests {
             assert!(!frame.header.flags.contains(Flags::EVENT));
             assert_eq!(frame.header.request_id, REQUEST_ID);
             assert_eq!(frame.header.epoch, EPOCH);
-            match classify_exec(&frame).unwrap() {
+            match classify_exec(&frame, &neg).unwrap() {
                 Some(ExecInbound::Command {
                     request_id,
                     epoch,
@@ -281,9 +662,10 @@ mod tests {
             // The only dispatch that exists: every well-formed command
             // yields the deterministic ENOSYS result. NO execution path.
             let mut out = [0u8; 8192];
+            let neg = ready_negotiation(true);
             let n = command_frame(&[b"/bin/sh", b"-c", b"true"], &mut out);
             let frame = Frame::decode(&out[..n]).unwrap();
-            let result = dispatch_exec_command(&frame).unwrap();
+            let result = dispatch_exec_command(&frame, &neg).unwrap();
             assert_eq!(result.exec_token, TOKEN);
             assert_eq!(result.term_reason, ExecTermReason::NotImplemented);
             assert_eq!(result.errno, ERRNO_ENOSYS);
@@ -296,11 +678,12 @@ mod tests {
         #[test]
         fn exec_not_implemented_response_roundtrip_on_wire() {
             let mut req = [0u8; 8192];
+            let neg = ready_negotiation(true);
             let n = command_frame(&[b"/usr/bin/env"], &mut req);
             let frame = Frame::decode(&req[..n]).unwrap();
 
             let mut resp = [0u8; 256];
-            let rn = exec_not_implemented_response(&frame, EPOCH, V10, &mut resp).unwrap();
+            let rn = exec_not_implemented_response(&frame, &neg, EPOCH, V10, &mut resp).unwrap();
             let rframe = Frame::decode(&resp[..rn]).unwrap();
             assert_eq!(rframe.header.message_type, EXEC_COMMAND_TYPE);
             assert!(rframe.header.flags.contains(Flags::EXTENSION));
@@ -308,7 +691,7 @@ mod tests {
             assert!(rframe.header.flags.contains(Flags::ACK));
             assert_eq!(rframe.header.request_id, REQUEST_ID);
             assert_eq!(rframe.header.status, StatusCode::OK);
-            match classify_exec(&rframe).unwrap() {
+            match classify_exec(&rframe, &neg).unwrap() {
                 Some(ExecInbound::Result {
                     request_id,
                     status,
@@ -328,6 +711,7 @@ mod tests {
         fn exec_result_roundtrip_exited() {
             // A hypothetical Exited result must also survive the wire —
             // the stub never emits it, but the schema is symmetric.
+            let neg = ready_negotiation(true);
             let result = ExecResultPayload {
                 exec_token: TOKEN,
                 exit_code: 17,
@@ -341,7 +725,7 @@ mod tests {
             let mut out = [0u8; 256];
             let n = encode_exec_result_frame(&result, REQUEST_ID, EPOCH, V10, &mut out).unwrap();
             let frame = Frame::decode(&out[..n]).unwrap();
-            match classify_exec(&frame).unwrap() {
+            match classify_exec(&frame, &neg).unwrap() {
                 Some(ExecInbound::Result {
                     result: Some(back), ..
                 }) => assert_eq!(back, result),
@@ -351,6 +735,7 @@ mod tests {
 
         #[test]
         fn exec_output_event_roundtrip() {
+            let neg = ready_negotiation(true);
             let spec = ExecOutputSpec {
                 exec_token: TOKEN,
                 stream: ExecStream::Stderr,
@@ -365,7 +750,7 @@ mod tests {
             assert!(frame.header.flags.contains(Flags::EXTENSION));
             assert!(frame.header.flags.contains(Flags::EVENT));
             assert_eq!(frame.header.request_id, 0);
-            match classify_exec(&frame).unwrap() {
+            match classify_exec(&frame, &neg).unwrap() {
                 Some(ExecInbound::Output { epoch, output }) => {
                     assert_eq!(epoch, EPOCH);
                     assert_eq!(output.exec_token, TOKEN);
@@ -382,6 +767,7 @@ mod tests {
         fn exec_command_over_stream_roundtrip() {
             // End-to-end: exec frame bytes flow through the same
             // bounded resyncing stream the shipped frames use.
+            let neg = ready_negotiation(true);
             let mut out = [0u8; 8192];
             let n = command_frame(&[b"/bin/ls", b"/"], &mut out);
             let mut decoder: StreamDecoder = StreamDecoder::new();
@@ -390,7 +776,7 @@ mod tests {
             assert_eq!(decoder.poll(), StreamPoll::Ready);
             let frame = decoder.frame().unwrap();
             assert!(matches!(
-                classify_exec(&frame),
+                classify_exec(&frame, &neg),
                 Ok(Some(ExecInbound::Command { .. }))
             ));
             // The shipped classifier still refuses the draft kind even
@@ -404,6 +790,7 @@ mod tests {
 
         #[test]
         fn malformed_exec_frame_resyncs_stream() {
+            let neg = ready_negotiation(true);
             let mut good = [0u8; 8192];
             let n = command_frame(&[b"/bin/true"], &mut good);
             // payload_len field (offset 52) no longer matches total_len.
@@ -419,7 +806,7 @@ mod tests {
             assert_eq!(decoder.poll(), StreamPoll::Ready);
             let frame = decoder.frame().unwrap();
             assert!(matches!(
-                classify_exec(&frame),
+                classify_exec(&frame, &neg),
                 Ok(Some(ExecInbound::Command { request_id: REQUEST_ID, .. }))
             ));
             assert!(decoder.stats().resyncs >= 1);
@@ -429,6 +816,7 @@ mod tests {
         fn exec_wrong_flag_shapes_rejected() {
             // Frames that pass the wire envelope but violate per-kind
             // extension flag rules must never reach dispatch.
+            let neg = ready_negotiation(true);
             let payload = [0u8; EXEC_COMMAND_PREFIX_LEN + 10];
             let mut out = [0u8; 8192];
             // EXEC_COMMAND + CANCEL — not a shape the draft defines.
@@ -441,7 +829,7 @@ mod tests {
             );
             let frame = Frame::decode(&out[..n]).unwrap();
             assert_eq!(
-                classify_exec(&frame),
+                classify_exec(&frame, &neg),
                 Err(ExecAdapterError::Flags(DecodeError::InvalidMessageFlags))
             );
             // EXEC_COMMAND + EVENT (request_id must then be 0).
@@ -454,7 +842,7 @@ mod tests {
             );
             let frame = Frame::decode(&out[..n]).unwrap();
             assert_eq!(
-                classify_exec(&frame),
+                classify_exec(&frame, &neg),
                 Err(ExecAdapterError::Flags(DecodeError::InvalidMessageFlags))
             );
             // EXEC_OUTPUT as a bare request (missing EVENT).
@@ -467,7 +855,7 @@ mod tests {
             );
             let frame = Frame::decode(&out[..n]).unwrap();
             assert_eq!(
-                classify_exec(&frame),
+                classify_exec(&frame, &neg),
                 Err(ExecAdapterError::Flags(DecodeError::InvalidMessageFlags))
             );
         }
@@ -476,6 +864,7 @@ mod tests {
         fn exec_dispatch_wrong_shape_and_non_exec() {
             // Dispatch only accepts the request shape; other exec frames
             // and non-exec frames fail closed with distinct errors.
+            let neg = ready_negotiation(true);
             let spec = ExecOutputSpec {
                 exec_token: TOKEN,
                 stream: ExecStream::Stdout,
@@ -487,7 +876,7 @@ mod tests {
             let n = encode_exec_output_frame(&spec, EPOCH, V10, &mut out).unwrap();
             let frame = Frame::decode(&out[..n]).unwrap();
             assert_eq!(
-                dispatch_exec_command(&frame),
+                dispatch_exec_command(&frame, &neg),
                 Err(ExecAdapterError::WrongShape)
             );
             // A registry frame is not exec at all.
@@ -505,9 +894,9 @@ mod tests {
             .unwrap();
             let n = encode_frame(header, &[], &[0u8; 32], &mut out).unwrap();
             let frame = Frame::decode(&out[..n]).unwrap();
-            assert_eq!(classify_exec(&frame), Ok(None));
+            assert_eq!(classify_exec(&frame, &neg), Ok(None));
             assert_eq!(
-                dispatch_exec_command(&frame),
+                dispatch_exec_command(&frame, &neg),
                 Err(ExecAdapterError::NotExecFrame(MessageType::Heartbeat.raw()))
             );
         }
@@ -516,6 +905,7 @@ mod tests {
         fn exec_response_status_without_payload() {
             // A non-OK terminal response carries no result body; the
             // payload-free refusal path classifies cleanly.
+            let neg = ready_negotiation(true);
             let mut out = [0u8; 256];
             let flags = Flags::from_bits(Flags::EXTENSION | Flags::RESPONSE | Flags::ACK).unwrap();
             let header = Header::new_with_extension_for_version(
@@ -532,7 +922,7 @@ mod tests {
             .unwrap();
             let n = encode_frame(header, &[], &[], &mut out).unwrap();
             let frame = Frame::decode(&out[..n]).unwrap();
-            match classify_exec(&frame).unwrap() {
+            match classify_exec(&frame, &neg).unwrap() {
                 Some(ExecInbound::Result {
                     status: StatusCode::INVALID_STATE,
                     result: None,
@@ -556,9 +946,148 @@ mod tests {
             let n = encode_frame(header, &[], &[0u8; 4], &mut out).unwrap();
             let frame = Frame::decode(&out[..n]).unwrap();
             assert_eq!(
-                classify_exec(&frame),
+                classify_exec(&frame, &neg),
                 Err(ExecAdapterError::UnexpectedPayload)
             );
+        }
+
+        // ─── Negotiated-bit admission (open-question 6 seam) ──────────
+
+        #[test]
+        fn exec_admission_requires_negotiated_bit() {
+            // The negotiated bit is the ONLY key that opens the exec
+            // surface: a well-formed EXEC_COMMAND on a session that is
+            // unready, or Ready without the bit, fails closed before any
+            // flag/payload inspection.
+            let mut out = [0u8; 8192];
+            let n = command_frame(&[b"/bin/true"], &mut out);
+            let frame = Frame::decode(&out[..n]).unwrap();
+
+            // Init and HelloSent are not Ready — refused.
+            let mut neg = Negotiation::new(
+                neg_hello(
+                    Role::Supervisor,
+                    SUPERVISOR.0,
+                    SUPERVISOR.1,
+                    FEATURE_BIDIRECTIONAL_REQUESTS | FEATURE_GUEST_EXEC,
+                ),
+                TIMEOUT,
+            )
+            .unwrap();
+            assert_eq!(
+                classify_exec(&frame, &neg),
+                Err(ExecAdapterError::FeatureNotNegotiated)
+            );
+            neg.local_hello_to_send(0).unwrap();
+            assert_eq!(
+                classify_exec(&frame, &neg),
+                Err(ExecAdapterError::FeatureNotNegotiated)
+            );
+            // Peer did not advertise exec → Ready WITHOUT the bit.
+            neg.receive_hello(neg_hello(
+                Role::GuestAgent,
+                GUEST.0,
+                GUEST.1,
+                FEATURE_BIDIRECTIONAL_REQUESTS,
+            ))
+            .unwrap();
+            neg.commit().unwrap();
+            assert_eq!(neg.state(), NegotiationState::Ready);
+            assert!(!neg.feature_negotiated(FEATURE_GUEST_EXEC));
+            assert_eq!(
+                classify_exec(&frame, &neg),
+                Err(ExecAdapterError::FeatureNotNegotiated)
+            );
+            assert_eq!(
+                dispatch_exec_command(&frame, &neg),
+                Err(ExecAdapterError::FeatureNotNegotiated)
+            );
+            // Both advertised → the bit is committed → admission opens;
+            // the stub still answers ENOSYS (no execution path).
+            let mut ready = ready_negotiation(true);
+            assert!(ready.feature_negotiated(FEATURE_GUEST_EXEC));
+            assert_eq!(
+                ready.negotiated_features() & FEATURE_GUEST_EXEC,
+                FEATURE_GUEST_EXEC
+            );
+            assert!(matches!(
+                classify_exec(&frame, &ready),
+                Ok(Some(ExecInbound::Command { .. }))
+            ));
+            assert_eq!(
+                dispatch_exec_command(&frame, &ready).unwrap().term_reason,
+                ExecTermReason::NotImplemented
+            );
+            // A failed negotiation never admits — not even retroactively.
+            ready.fail();
+            assert_eq!(
+                classify_exec(&frame, &ready),
+                Err(ExecAdapterError::FeatureNotNegotiated)
+            );
+        }
+
+        #[test]
+        fn exec_bit_negotiated_only_when_both_advertise() {
+            // Local-only offer: the peer stays silent on exec and the bit
+            // is absent from the committed set — dispatch stays shut.
+            let one_sided = negotiated_session(true, false);
+            assert!(!one_sided.feature_negotiated(FEATURE_GUEST_EXEC));
+            // Peer-only offer: symmetric refusal.
+            let one_sided = negotiated_session(false, true);
+            assert!(!one_sided.feature_negotiated(FEATURE_GUEST_EXEC));
+            // Both: the draft bit is the only non-registry bit in play.
+            let both = ready_negotiation(true);
+            assert_eq!(
+                both.negotiated_features(),
+                FEATURE_BIDIRECTIONAL_REQUESTS | FEATURE_GUEST_EXEC
+            );
+        }
+
+        #[test]
+        fn exec_session_end_to_end_over_wire() {
+            // The honest seam: HELLO frames on the bounded resyncing
+            // stream drive `Negotiation`; the exec command dispatches
+            // only after Ready commits the negotiated bit.
+            let mut neg = Negotiation::new(
+                neg_hello(
+                    Role::Supervisor,
+                    SUPERVISOR.0,
+                    SUPERVISOR.1,
+                    FEATURE_BIDIRECTIONAL_REQUESTS | FEATURE_GUEST_EXEC,
+                ),
+                TIMEOUT,
+            )
+            .unwrap();
+            let mut hello_out = [0u8; 256];
+            let hn = negotiation_send_hello(&mut neg, 0, &mut hello_out).unwrap();
+            // Our own HELLO is a valid frame on the wire (loopback sanity).
+            let _ = Frame::decode(&hello_out[..hn]).unwrap();
+            // The peer HELLO arrives behind console noise.
+            let peer = neg_hello(
+                Role::GuestAgent,
+                GUEST.0,
+                GUEST.1,
+                FEATURE_BIDIRECTIONAL_REQUESTS | FEATURE_GUEST_EXEC,
+            );
+            let mut peer_bytes = [0u8; 256];
+            let pn = encode_hello(&peer, &mut peer_bytes).unwrap();
+            let mut decoder: StreamDecoder = StreamDecoder::new();
+            decoder.push(b"[    0.004210] bridge agent up\r\n");
+            decoder.push(&peer_bytes[..pn]);
+            assert_eq!(decoder.poll(), StreamPoll::Ready);
+            let inbound = decoder.frame().unwrap();
+            assert_eq!(negotiation_receive_frame(&mut neg, &inbound), Ok(true));
+            assert_eq!(
+                neg.commit().unwrap(),
+                FEATURE_BIDIRECTIONAL_REQUESTS | FEATURE_GUEST_EXEC
+            );
+            // Exec admission is open; the stub still answers ENOSYS.
+            let mut req = [0u8; 8192];
+            let rn = command_frame(&[b"/bin/echo", b"ok"], &mut req);
+            let rframe = Frame::decode(&req[..rn]).unwrap();
+            let result = dispatch_exec_command(&rframe, &neg).unwrap();
+            assert_eq!(result.errno, ERRNO_ENOSYS);
+            assert_eq!(result.term_reason, ExecTermReason::NotImplemented);
         }
 
         // ─── Bound and schema rejection coverage ──────────────────────

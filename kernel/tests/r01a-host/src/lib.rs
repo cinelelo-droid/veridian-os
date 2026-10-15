@@ -924,6 +924,7 @@ pub mod sched {
             pub vspace_root: crate::mm::address::PhysAddr,
             pub cspace_root: Option<crate::cap::capability::Capability>,
             pub dying: bool,
+            pub ipc_timed_out: bool,
             pub active_vcpu: core::sync::atomic::AtomicU64,
             pub generation: u64,
             /// NEW-2 mirror fields: the auto-provisioned user stack.
@@ -943,6 +944,7 @@ pub mod sched {
                     vspace_root: crate::mm::address::PhysAddr::ZERO,
                     cspace_root: None,
                     dying: false,
+                    ipc_timed_out: false,
                     active_vcpu: core::sync::atomic::AtomicU64::new(0),
                     generation: 0,
                     provisioned_user_stack: None,
@@ -6105,7 +6107,9 @@ mod r02bi3ar2_model {
     /// This test mirrors the corrected validation logic.
     #[test]
     fn vspace_map_rejects_null_vaddr() {
-        const USER_CANONICAL_TOP: u64 = 0x0000_7FFF_FFFF_FFFF;
+        // The bound is defined once — mirror it from the mounted
+        // production `mm/user_range.rs`, not a local copy.
+        use crate::user_range::USER_CANONICAL_TOP;
         const DIRECT_MAP_OFFSET: u64 = 0xFFFF_8000_0000_0000;
         const PAGE_SIZE: u64 = 4096;
 
@@ -6237,6 +6241,38 @@ pub mod iommu_bounds;
 #[path = "../../../src/iommu/amd_encoding.rs"]
 pub mod amd_encoding;
 
+/// Lane-16 host facade for `crate::iommu`: only the typed surface the
+/// mounted `virtio/handoff.rs` references under `iommu-program`
+/// (`DmaDomainId`, `revoke_domain_mappings`). The kernel's
+/// `iommu/mod.rs` (IommuManager + MMIO register paths) is not
+/// host-reachable; the stub mirrors the fail-closed arm — a domain the
+/// harness never programmed resolves no mappings
+/// (`Err(DomainNotFound)`), the same arm `revoke_domain_mappings`
+/// takes for a snapshot-empty domain. Unreachable at runtime here:
+/// `VirtioDeviceEntry.iommu_domain` defaults to `None` and no host test
+/// sets it, so the facade exists for compile-surface parity only.
+/// (`iommu-program`+`pci-program` combined is out of scope — it would
+/// also need the virtio-MMIO transport facade.)
+#[cfg(feature = "iommu-program")]
+pub mod iommu {
+    pub use crate::iommu_domain::DmaDomainId;
+
+    /// Minimal mirror of `kernel::iommu::IommuError` — the kernel enum
+    /// lives in the unmounted `iommu/mod.rs`; only the variant the
+    /// facade can produce is modelled.
+    #[derive(Debug)]
+    pub enum IommuError {
+        DomainNotFound,
+    }
+
+    /// Mirrors the snapshot-empty arm of the kernel's
+    /// `revoke_domain_mappings`: nothing was programmed through this
+    /// surface, so there is no domain whose mappings can be walked.
+    pub fn revoke_domain_mappings(_domain: DmaDomainId) -> Result<usize, IommuError> {
+        Err(IommuError::DomainNotFound)
+    }
+}
+
 // Phase 4 S2: PCI model types by #[path]
 #[path = "../../../src/pci/device.rs"]
 pub mod pci_device;
@@ -6353,6 +6389,9 @@ pub mod r19_untyped_a4;
 // Phase 19.7 / A-19-4: created-cap rights masking (F-5).
 pub mod r19_rights_a1;
 
+#[cfg(test)]
+mod apex_ipc_lifetime;
+
 // Phase 19.8 / R-19-3: shared reclaim pass, revoke trigger, orphan sweep.
 pub mod r19_reclaim_a1;
 pub mod r19_reclaim_a2;
@@ -6399,6 +6438,17 @@ pub mod mm_teardown_uaf;
 // capacity contract, and the update_vspace_affinity authority fix.
 #[cfg(test)]
 pub mod sec13_vspace_hygiene;
+
+// Lane-11 (exec-loader): unified canonical user-half bound — kernel
+// load_elf shares USER_CANONICAL_TOP + 1 with the syscall layer and
+// init's elfplan, validates all PT_LOADs before mapping, and honors the
+// filesz<=memsz / null-vaddr / wrap-around reject set.
+pub mod exec_loader_bounds;
+
+// Lane-08 (virtio-drivers): SYS_VIRTIO_SETUP_QUEUE / SYS_VIRTIO_NOTIFY
+// fail-closed gate — index/size bounds vs device facts, ring GPAs inside
+// the DMA-authorized window, alignments, double-setup, notify arm-state.
+pub mod virtio_queue_gate;
 
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the

@@ -10,8 +10,12 @@
 //!   (checked) — the previous `spawn_virtio_driver` copy loop skipped this
 //!   validation and could read past the end of the tar member;
 //! - `p_filesz <= p_memsz`;
+//! - `p_vaddr` must be non-zero — the null page is unmappable
+//!   (`SYS_VSPACE_MAP_FRAME` rejects `vaddr == 0`, so the kernel loader
+//!   does too);
 //! - `p_vaddr + p_memsz` must not wrap and the whole segment must stay
-//!   below `user_space_limit`;
+//!   below `user_space_limit` — the canonical user-half top + 1 shared by
+//!   both loaders (`mm::user_range::USER_CANONICAL_TOP + 1`);
 //! - `p_memsz == 0` segments are skipped (same as the kernel loader);
 //! - `e_entry` must be non-zero and below `user_space_limit`.
 //!
@@ -47,13 +51,14 @@ pub enum ElfError {
     SegmentFileOutOfBounds,
     SegmentAddressOverflow,
     SegmentBeyondUserLimit,
+    SegmentNullVaddr,
     FileSzExceedsMemSz,
     BadEntryPoint,
 }
 
 /// A validated `PT_LOAD` program header. Invariants (established by
 /// `ElfImage::parse`): `offset + filesz <= image len`, `filesz <= memsz`,
-/// `vaddr + memsz` does not wrap, `memsz > 0`, and
+/// `vaddr != 0`, `vaddr + memsz` does not wrap, `memsz > 0`, and
 /// `vaddr + memsz <= user_space_limit`.
 #[derive(Debug, Clone, Copy)]
 pub struct LoadSegment {
@@ -149,7 +154,9 @@ fn u64_at(data: &[u8], off: usize) -> u64 {
 impl<'a> ElfImage<'a> {
     /// Parse and fully validate the ELF image. `user_space_limit` is the
     /// exclusive upper bound for segment virtual addresses and the entry
-    /// point (the kernel loaders use `0x8000_0000_0000_0000`).
+    /// point — both loaders pass `USER_CANONICAL_TOP + 1`
+    /// (`0x0000_8000_0000_0000`), so anything at or above it is
+    /// non-canonical or kernel-half.
     ///
     /// On `Ok` every `PT_LOAD` in the image satisfies the module-contract
     /// invariants — a malformed image rejects before the loader maps a
@@ -267,6 +274,13 @@ fn validate_segment(
     }
     if ph.p_filesz > ph.p_memsz {
         return Err(ElfError::FileSzExceedsMemSz);
+    }
+    // The null page is unmappable everywhere else in the system
+    // (`SYS_VSPACE_MAP_FRAME`/`SYS_VSPACE_MAP_ANON` reject `vaddr == 0`
+    // and the kernel loader does too) — reject at parse time so the
+    // loader never maps page zero.
+    if ph.p_vaddr == 0 {
+        return Err(ElfError::SegmentNullVaddr);
     }
     let seg_end = ph
         .p_vaddr
