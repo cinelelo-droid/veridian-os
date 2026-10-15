@@ -6344,24 +6344,145 @@ pub mod iommu {
         /// nothing (the harness never runs `IommuManager::discover`, so
         /// `SMOKE_MANAGER.units` is empty and detach MUST refuse).
         UnsupportedIommu,
+        /// Bounded completion poll expired — mirrors the kernel arm
+        /// that fails closed when a hardware proof cannot complete.
+        HardwareTimeout,
+        /// IOMMU-side record is not `GuestCandidate` or holds no bound
+        /// authority — mirrors `map_iova`/`invalidate_domain_iotlb`'s
+        /// gate-before-hardware rule.
+        PermissionDenied,
     }
+
+    /// Seeded model of the kernel `IommuManager` surface for verbs 68/69.
+    /// `None` (the default) mirrors "no discovered units" — every
+    /// entry point refuses `UnsupportedIommu`, the same fail-closed arm
+    /// the kernel takes when `covers`/`units` is empty. Tests seed
+    /// `Some(..)` to exercise the proven arm; the model records every
+    /// accepted operation so the tests can assert ordering (proof
+    /// BEFORE bookkeeping) and scope (the domain the op ran against).
+    #[derive(Debug, Default)]
+    pub struct FacadeModel {
+        /// A discovered unit covering the exercised segment exists.
+        pub units_present: bool,
+        /// `(raw did, guest_candidate, authority_bound)` — the IOMMU-side
+        /// domain records verb 68 re-checks before invalidating.
+        pub domains: std::vec::Vec<(u16, bool, bool)>,
+        /// Requester-ids (`bus<<8 | dev<<3 | fn`) with pending fault
+        /// records — the queue verb 69's IOMMU drain consumes.
+        pub pending_events: std::vec::Vec<u16>,
+        /// Force `drain_device_fault_events` to time out (polarity knob).
+        pub drain_times_out: bool,
+        /// Observed domain-scoped invalidations `(did, iova, len)`.
+        pub invalidations: std::vec::Vec<(u16, u64, u64)>,
+        /// Observed detach re-points `(bus, device, function)`.
+        pub detachments: std::vec::Vec<(u8, u8, u8)>,
+    }
+
+    /// The seeded manager surface; `None` = no units discovered.
+    pub static MODEL: std::sync::Mutex<Option<FacadeModel>> = std::sync::Mutex::new(None);
 
     /// Mirrors the snapshot-empty arm of the kernel's
     /// `revoke_domain_mappings`: nothing was programmed through this
     /// surface, so there is no domain whose mappings can be walked.
-    pub fn revoke_domain_mappings(_domain: DmaDomainId) -> Result<usize, IommuError> {
-        Err(IommuError::DomainNotFound)
+    /// With a seeded domain record it retires the record (the model's
+    /// analogue of "every mapping unmapped + flushed").
+    pub fn revoke_domain_mappings(domain: DmaDomainId) -> Result<usize, IommuError> {
+        let mut guard = MODEL.lock().unwrap();
+        let Some(model) = guard.as_mut() else {
+            return Err(IommuError::DomainNotFound);
+        };
+        match model.domains.iter().position(|d| d.0 == domain.0) {
+            Some(idx) => {
+                model.domains.remove(idx);
+                Ok(0)
+            }
+            None => Err(IommuError::DomainNotFound),
+        }
     }
 
-    /// Mirrors the no-covering-unit arm of the kernel's
-    /// `detach_repoint_device`: with no discovered IOMMU units the
-    /// re-point cannot even start, so the refusal is fail-closed and
-    /// `dma_detach_repoint_proven` maps it to `UnsupportedBackend` — the
-    /// same observable result the `not(iommu-program)` arm produces.
+    /// Mirrors the kernel's `detach_repoint_device`: with no covering
+    /// unit the re-point cannot even start, so the refusal is
+    /// fail-closed and `dma_detach_repoint_proven` maps it to
+    /// `UnsupportedBackend`. A seeded `units_present` models the
+    /// completed re-point + flush proof and records it.
     pub fn detach_repoint_device(
-        _bdf: crate::pci::device::Bdf,
+        bdf: crate::pci::device::Bdf,
     ) -> Result<(), IommuError> {
-        Err(IommuError::UnsupportedIommu)
+        let mut guard = MODEL.lock().unwrap();
+        let Some(model) = guard.as_mut() else {
+            return Err(IommuError::UnsupportedIommu);
+        };
+        if !model.units_present {
+            return Err(IommuError::UnsupportedIommu);
+        }
+        model
+            .detachments
+            .push((bdf.bus, bdf.device, bdf.function));
+        Ok(())
+    }
+
+    /// Verb 68 (`invalidate_domain_iotlb`): gate order mirrors the
+    /// kernel — a covering unit must exist (else `UnsupportedIommu`),
+    /// the domain record must exist (`DomainNotFound`), be
+    /// `GuestCandidate` and hold a bound authority (`PermissionDenied`)
+    /// — before the invalidation is recorded. The hardware proof is the
+    /// model's `Ok` itself: bookkeeping-free, matching the kernel verb
+    /// that mutates nothing either.
+    pub fn invalidate_domain_iotlb(
+        domain: DmaDomainId,
+        iova: u64,
+        len: u64,
+    ) -> Result<(), IommuError> {
+        let mut guard = MODEL.lock().unwrap();
+        let Some(model) = guard.as_mut() else {
+            return Err(IommuError::UnsupportedIommu);
+        };
+        if !model.units_present {
+            return Err(IommuError::UnsupportedIommu);
+        }
+        let idx = model
+            .domains
+            .iter()
+            .position(|d| d.0 == domain.0)
+            .ok_or(IommuError::DomainNotFound)?;
+        let (did, guest_candidate, authority_bound) = model.domains[idx];
+        if !guest_candidate || !authority_bound {
+            return Err(IommuError::PermissionDenied);
+        }
+        model.invalidations.push((did, iova, len));
+        Ok(())
+    }
+
+    /// Verb 69 (`drain_device_fault_events`): consumes the model's
+    /// pending fault records and reports `(drained, matched)` where
+    /// `matched` counts records naming this device's requester id. No
+    /// covering unit => `UnsupportedIommu` (the quiesce cannot inspect
+    /// an event surface that does not exist — unproven); a seeded
+    /// `drain_times_out` mirrors the bounded-poll expiry arm.
+    pub fn drain_device_fault_events(
+        bdf: crate::pci::device::Bdf,
+    ) -> Result<(u32, u32), IommuError> {
+        let mut guard = MODEL.lock().unwrap();
+        let Some(model) = guard.as_mut() else {
+            return Err(IommuError::UnsupportedIommu);
+        };
+        if !model.units_present {
+            return Err(IommuError::UnsupportedIommu);
+        }
+        if model.drain_times_out {
+            return Err(IommuError::HardwareTimeout);
+        }
+        let devid = ((bdf.bus as u16) << 8)
+            | ((bdf.device as u16) << 3)
+            | (bdf.function as u16);
+        let drained = model.pending_events.len() as u32;
+        let matched = model
+            .pending_events
+            .iter()
+            .filter(|&&d| d == devid)
+            .count() as u32;
+        model.pending_events.clear();
+        Ok((drained, matched))
     }
 }
 

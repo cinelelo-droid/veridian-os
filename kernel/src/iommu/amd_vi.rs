@@ -27,7 +27,10 @@ use super::amd_encoding::{
     encode_page_leaf_entry,
 };
 #[cfg(feature = "iommu-program")]
-use super::amd_encoding::{devtable_index, encode_invalidate_devtab_entry};
+use super::amd_encoding::{
+    AMD_MMIO_EVT_HEAD, AMD_MMIO_EVT_TAIL, decode_event_word0, devtable_index,
+    encode_invalidate_devtab_entry, encode_invalidate_iommu_pages_range,
+};
 
 #[cfg(feature = "iommu-program")]
 use super::IommuProgramOptions;
@@ -594,6 +597,178 @@ pub fn flush_domain(manager: &mut IommuManager) -> Result<(), IommuError> {
         }
     }
     Ok(())
+}
+
+/// Verb 68 AMD arm (F-19): domain-scoped page invalidation on ONE unit —
+/// `whole_domain` issues the S=1 all-pages form, otherwise one S=0
+/// single-page command per page of `[iova, iova+len)` (bounded to
+/// `MAX_RANGED_PAGES` by the caller; larger ranges degrade to S=1 —
+/// over-invalidation is the fail-closed safe direction). Each command
+/// rides the same 32-byte cmd+COMPLETION_WAIT submission shape
+/// `flush_domain` proves, so the tail stays 32-aligned and the store
+/// poll bounds the proof.
+///
+/// A unit with `IommuEn=0` is skipped exactly like detach: no DTE was
+/// ever fetched, so no DID-tagged translation could be cached.
+#[cfg(feature = "iommu-program")]
+pub fn invalidate_domain_pages(
+    manager: &mut IommuManager,
+    unit_index: usize,
+    did: u16,
+    iova: u64,
+    len: u64,
+    whole_domain: bool,
+) -> Result<(), IommuError> {
+    let (command, event, register_base, translation_enabled) = {
+        let unit = manager
+            .units
+            .get(unit_index)
+            .ok_or(IommuError::ProgramGuardFailed)?;
+        (
+            unit.tables
+                .amd_command
+                .ok_or(IommuError::ProgramGuardFailed)?,
+            unit.tables
+                .amd_event
+                .ok_or(IommuError::ProgramGuardFailed)?,
+            unit.register_base,
+            unit.translation_enabled,
+        )
+    };
+    if !translation_enabled {
+        crate::serial_println!(
+            "[IOMMU][AMD-Vi] domain invalidate skipped unit={} (translation disabled — no cached DTE/IOTLB state)",
+            unit_index
+        );
+        return Ok(());
+    }
+    let regs = AmdRegs::map(register_base)?;
+    if whole_domain {
+        submit_invalidate_and_wait(
+            manager,
+            unit_index,
+            command,
+            event,
+            &regs,
+            encode_invalidate_iommu_pages(did),
+            0x5A5A_D8D0u64,
+        )?;
+        crate::serial_println!(
+            "[IOMMU][AMD-Vi] domain-scoped invalidate did={} unit={} scope=whole",
+            did,
+            unit_index
+        );
+        return Ok(());
+    }
+    for page in 0..(len / PAGE_SIZE) {
+        let page_iova = iova
+            .checked_add(page * PAGE_SIZE)
+            .ok_or(IommuError::AddressOverflow)?;
+        submit_invalidate_and_wait(
+            manager,
+            unit_index,
+            command,
+            event,
+            &regs,
+            encode_invalidate_iommu_pages_range(did, page_iova),
+            0x5A5A_D8D0u64 + page,
+        )?;
+    }
+    crate::serial_println!(
+        "[IOMMU][AMD-Vi] domain-scoped invalidate did={} unit={} iova={:#x} len={:#x} scope=ranged",
+        did,
+        unit_index,
+        iova,
+        len
+    );
+    Ok(())
+}
+
+/// Verb 69 AMD arm: drain the unit's event log — walk every pending
+/// 32-byte entry from EVT_HEAD to EVT_TAIL, log it, then advance
+/// EVT_HEAD so consumed records can never be misread by a later owner.
+/// `match_devid` counts entries naming the quiescing device; the drain
+/// itself consumes ALL pending events (stale evidence has no owner).
+/// Bounded by the 4 KiB ring (128 entries); a head that never reaches
+/// the tail fails closed as `HardwareTimeout`. Returns `(drained,
+/// matched)`. Skipped exactly when `IommuEn=0` — the log was never
+/// armed, so nothing could have been recorded.
+#[cfg(feature = "iommu-program")]
+pub fn drain_event_log(
+    manager: &mut IommuManager,
+    unit_index: usize,
+    match_devid: Option<u16>,
+) -> Result<(u32, u32), IommuError> {
+    let (event, register_base, translation_enabled) = {
+        let unit = manager
+            .units
+            .get(unit_index)
+            .ok_or(IommuError::ProgramGuardFailed)?;
+        (
+            unit.tables
+                .amd_event
+                .ok_or(IommuError::ProgramGuardFailed)?,
+            unit.register_base,
+            unit.translation_enabled,
+        )
+    };
+    if !translation_enabled {
+        return Ok((0, 0));
+    }
+    let regs = AmdRegs::map(register_base)?;
+    let mut head = regs.read64(AMD_MMIO_EVT_HEAD);
+    let tail = regs.read64(AMD_MMIO_EVT_TAIL);
+    if head >= PAGE_SIZE || tail >= PAGE_SIZE || head % 32 != 0 || tail % 32 != 0 {
+        // Corrupt ring cursors — fail closed rather than walk garbage.
+        return Err(IommuError::ProgramGuardFailed);
+    }
+    let mut drained = 0u32;
+    let mut matched = 0u32;
+    while head != tail {
+        if drained >= (PAGE_SIZE / 32) as u32 {
+            return Err(IommuError::HardwareTimeout);
+        }
+        let base = (event.as_u64() + DIRECT_MAP_OFFSET) as *const u64;
+        let (w0, w1, w2, w3) = unsafe {
+            let p = base.add((head / 8) as usize);
+            (
+                core::ptr::read_volatile(p),
+                core::ptr::read_volatile(p.add(1)),
+                core::ptr::read_volatile(p.add(2)),
+                core::ptr::read_volatile(p.add(3)),
+            )
+        };
+        let (devid, code) = decode_event_word0(w0);
+        crate::serial_println!(
+            "[IOMMU][AMD-Vi] event drain unit={} head={} devid={:#06x} code={:#x} w1={:#x} w2={:#x} w3={:#x}",
+            unit_index,
+            head,
+            devid,
+            code,
+            w1,
+            w2,
+            w3
+        );
+        if match_devid == Some(devid) {
+            matched += 1;
+        }
+        head = (head + 32) % PAGE_SIZE;
+        drained += 1;
+    }
+    if drained != 0 {
+        regs.write64(AMD_MMIO_EVT_HEAD, head);
+        // Clear the latched event bits (EVT_OVF / EVENT_INT are W1C on
+        // the QEMU model) so a drained log reads clean.
+        let status = regs.read64(AMD_MMIO_STATUS);
+        regs.write64(AMD_MMIO_STATUS, status & (AMD_STATUS_EVT_OVF | AMD_STATUS_EVENT_INT));
+        crate::serial_println!(
+            "[IOMMU][AMD-Vi] event log drained unit={} entries={} matched={}",
+            unit_index,
+            drained,
+            matched
+        );
+    }
+    Ok((drained, matched))
 }
 
 #[cfg(feature = "iommu-program")]

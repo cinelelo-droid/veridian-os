@@ -3030,6 +3030,232 @@ impl CapabilitySpace {
         }
     }
 
+    /// `SYS_DMA_DOMAIN_INVALIDATE(domain_cptr, iova, len)` — verb 68 of
+    /// the `DMA_DETACH_REPOINT_CONTRACT` §5 amendment (F-19): explicit
+    /// domain-scoped IOTLB invalidation through the real backend ops.
+    ///
+    /// Gate order — every refusal precedes any unit touch:
+    ///   1. `WRITE` on the `DmaDomain` cap, resolved generation-exactly
+    ///      (`lookup_slot_cap` drops stale/recycled handles before the
+    ///      slot's `Capability` is ever returned).
+    ///   2. Range shape: page-aligned `iova`/`len`, nonzero `len`, and
+    ///      a non-overflowing end — checked before the backend call so
+    ///      the hardware never sees a malformed range.
+    ///   3. The domain must hold a materialized IOMMU domain
+    ///      (`iommu_domain` is bound only by a successful attach).
+    ///   4. `invalidate_domain_iotlb` then re-checks the IOMMU-side
+    ///      record — `GuestCandidate` + bound authority — before the
+    ///      AMD-Vi `INVALIDATE_IOMMU_PAGES` (S=0 ranged / S=1 whole) or
+    ///      VT-d DID-selective `IOTLB_IVT` (ECAP drain bits) issue.
+    ///
+    /// This verb mutates NO bookkeeping — the invalidation IS the
+    /// operation — so a refusal can only ever be a typed error, never a
+    /// half-applied state. No covering unit or an expired bounded poll
+    /// surfaces `UnsupportedBackend` (fail-closed, matching detach).
+    pub(crate) fn dma_domain_invalidate(
+        &mut self,
+        root_cnode_id: u64,
+        domain_cptr: u64,
+        iova: u64,
+        len: u64,
+    ) -> Result<(), DmaDomainError> {
+        const PAGE_MASK: u64 = 4096 - 1;
+
+        let domain_cap =
+            self.lookup_dma_domain_cap(root_cnode_id, domain_cptr, CapRights::WRITE)?;
+
+        // Range gates before any backend call — same shape as the
+        // `dma_domain_map` bounds checks.
+        if len == 0 || iova & PAGE_MASK != 0 || len & PAGE_MASK != 0 {
+            return Err(DmaDomainError::InvalidArgument(
+                "invalidate range must be page-aligned with nonzero len",
+            ));
+        }
+        iova.checked_add(len)
+            .ok_or(DmaDomainError::InvalidArgument("iova overflow"))?;
+
+        let did = {
+            let domain = self
+                .dma_domain_object(domain_cap.object_ref)
+                .ok_or(DmaDomainError::CapSpace("DmaDomain object missing"))?;
+            // A Quiescing/Quiesced/Quarantined lifecycle is not refused
+            // here on purpose: the IOMMU-side record is the authority on
+            // whether the domain is still a live translation target, and
+            // flushing stale DID-tagged entries for a torn-down domain
+            // is harmless (over-invalidation is the safe direction).
+            domain.iommu_domain.ok_or(DmaDomainError::InvalidState(
+                "domain holds no materialized IOMMU domain",
+            ))?
+        };
+
+        #[cfg(feature = "iommu-program")]
+        {
+            crate::iommu::invalidate_domain_iotlb(
+                crate::iommu::DmaDomainId(did),
+                iova,
+                len,
+            )
+            .map_err(|err| match err {
+                crate::iommu::IommuError::UnsupportedIommu => {
+                    DmaDomainError::UnsupportedBackend(
+                        "no IOMMU unit covers the domain's segment",
+                    )
+                }
+                crate::iommu::IommuError::DomainNotFound => DmaDomainError::InvalidState(
+                    "materialized IOMMU domain record is gone",
+                ),
+                crate::iommu::IommuError::PermissionDenied => DmaDomainError::InvalidState(
+                    "IOMMU domain not GuestCandidate or authority unbound",
+                ),
+                crate::iommu::IommuError::HardwareTimeout => {
+                    DmaDomainError::UnsupportedBackend(
+                        "domain-scoped IOTLB invalidation did not complete",
+                    )
+                }
+                _ => DmaDomainError::UnsupportedBackend(
+                    "domain-scoped invalidation failed",
+                ),
+            })?;
+            Ok(())
+        }
+
+        #[cfg(not(feature = "iommu-program"))]
+        {
+            let _ = did;
+            Err(DmaDomainError::UnsupportedBackend(
+                "domain-scoped invalidation requires a programmable IOMMU backend \
+                 (iommu-program) — no IOTLB exists to invalidate",
+            ))
+        }
+    }
+
+    /// `SYS_DMA_DEVICE_QUIESCE(device_cptr)` — verb 69 of the
+    /// `DMA_DETACH_REPOINT_CONTRACT` §5 amendment: the device-side
+    /// quiesce proof that closes the posted-transaction residual a
+    /// detach's IOMMU-pipeline evidence cannot bound.
+    ///
+    /// Gate order — every refusal precedes the hardware proof:
+    ///   1. `WRITE` on the `VirtioDevice` cap (generation-exact —
+    ///      `lookup_slot_cap` resolves nothing for a stale instance).
+    ///   2. The device must have a LIVE attachment record — a token on
+    ///      some domain whose `attachment_id` matches AND whose domain
+    ///      scope is that domain's CURRENT broker token (the same
+    ///      (device, domain, generation) scope detach enforces — a
+    ///      record minted under a dead epoch never matches).
+    ///   3. `handoff::quiesce_device` runs the proof: transport stop →
+    ///      armed-queue drain → IOMMU event drain for the device's BDF
+    ///      — and only then clears the armed-queue table.
+    ///
+    /// On failure NOTHING mutates: the attachment record, the domain's
+    /// mappings/lifecycle, the window record, and every armed slot all
+    /// survive. The verb is idempotent on success — a re-quiesce of an
+    /// already-drained device re-runs the proofs and clears nothing.
+    pub(crate) fn dma_device_quiesce(
+        &mut self,
+        root_cnode_id: u64,
+        device_cptr: u64,
+    ) -> Result<(), DmaDomainError> {
+        #[cfg(not(test))]
+        {
+            let _ = (root_cnode_id, device_cptr);
+            return Err(DmaDomainError::UnsupportedBackend(
+                "device quiesce requires a host/virtio+broker profile not present in this kernel build",
+            ));
+        }
+
+        #[cfg(test)]
+        {
+            let device_cap = self
+                .lookup_slot_cap(root_cnode_id, device_cptr)
+                .ok_or(DmaDomainError::CapSpace("no device cap at cptr"))?;
+            if device_cap.cap_type != CapType::VirtioDevice {
+                return Err(DmaDomainError::InvalidArgument(
+                    "device cap is not a VirtioDevice",
+                ));
+            }
+            if !device_cap.has_right(CapRights::WRITE) {
+                return Err(DmaDomainError::NoAuthority);
+            }
+            if crate::vm::is_vm_authority_ref(device_cap.object_ref) {
+                return Err(DmaDomainError::InvalidArgument(
+                    "VirtioDevice cap is a VM authority ref",
+                ));
+            }
+
+            let (device_id, handle) = {
+                let Some(found) =
+                    crate::virtio::handoff::with_entry(device_cap.object_ref, |entry| {
+                        if !entry.active {
+                            return None;
+                        }
+                        let bdf = entry.bdf;
+                        let pci_bdf =
+                            PciBdf::new(bdf.segment, bdf.bus, bdf.device, bdf.function).ok()?;
+                        Some(DeviceId::Pci(pci_bdf))
+                    })
+                else {
+                    return Err(DmaDomainError::InvalidState("VirtioDevice entry not found"));
+                };
+                (
+                    found.ok_or(DmaDomainError::InvalidState(
+                        "VirtioDevice entry is not active",
+                    ))?,
+                    device_cap.object_ref,
+                )
+            };
+
+            let attachment_id = DeviceAttachmentId::from_device_id(device_id).map_err(|_| {
+                DmaDomainError::InvalidArgument("could not derive device attachment id")
+            })?;
+
+            // The live attachment record: same (device, domain,
+            // generation) scope as detach — the token's domain must be
+            // the domain's CURRENT broker token. A device recorded only
+            // against a dead domain epoch cannot prove quiescence for a
+            // live teardown.
+            let live_attachment = self
+                .dma_domains
+                .iter()
+                .filter_map(|slot| slot.object.as_ref())
+                .any(|domain| {
+                    domain.attached_devices.iter().any(|token| {
+                        token.attachment_id() == attachment_id
+                            && token.domain() == domain.broker_token()
+                    })
+                });
+            if !live_attachment {
+                return Err(DmaDomainError::InvalidState(
+                    "no live attachment record for this device",
+                ));
+            }
+
+            // Hardware proof — transport stop, armed-queue drain, IOMMU
+            // event drain — runs BEFORE any bookkeeping mutation inside
+            // `quiesce_device`; a refusal below leaves every record
+            // exactly as found.
+            crate::virtio::handoff::quiesce_device(handle).map_err(|err| match err {
+                crate::virtio::handoff::HandoffError::DeviceNotFound => {
+                    DmaDomainError::InvalidState("VirtioDevice entry vanished")
+                }
+                crate::virtio::handoff::HandoffError::DeviceInactive => {
+                    DmaDomainError::InvalidState("VirtioDevice entry is not active")
+                }
+                crate::virtio::handoff::HandoffError::OrderingViolation => {
+                    DmaDomainError::UnsupportedBackend(
+                        "device quiesce proof did not complete",
+                    )
+                }
+                crate::virtio::handoff::HandoffError::Transport(_) => {
+                    DmaDomainError::UnsupportedBackend(
+                        "virtio transport stop did not complete",
+                    )
+                }
+                _ => DmaDomainError::UnsupportedBackend("device quiesce failed"),
+            })?;
+            Ok(())
+        }
+    }
+
     /// `SYS_VCPU_CREATE` — §2.1 `Vcpu::create` requiring `WRITE` on the
     /// `Vm` cap (policy note). The vCPU lands in the `Vm`'s `vcpu_table`
     /// (insertion order = creation order) and its cap is a CDT child of

@@ -387,6 +387,113 @@ pub fn disarm_queue(handle: u64, index: u16) -> Result<(), HandoffError> {
     Ok(())
 }
 
+/// Verb 69 (`SYS_DMA_DEVICE_QUIESCE`, §5 of the detach contract):
+/// device-side quiesce proof before teardown — the only surface that
+/// can bound posted transactions the IOMMU flush cannot recall.
+///
+/// Fail-closed order — NOTHING mutates before the last step:
+///   1. device-model stop: virtio transport reset (`device_status = 0`)
+///      under `pci-program`. The host model has no BAR surface; the
+///      recorded entry IS the device state, so an already-revoked
+///      (`active = false`) device refuses `DeviceInactive` and a live
+///      one is stopped by the table transition below — the same arm
+///      the software profile runs.
+///   2. armed-queue drain: under `pci-program` every armed index gets
+///      `clear_queue` (queue_enable = 0 + ring GPAs zeroed) BEFORE its
+///      record dies — the drain observation the contract requires.
+///   3. IOMMU event drain: `crate::iommu::drain_device_fault_events`
+///      on the entry's BDF under `iommu-program`. Without a
+///      programmable IOMMU no event surface exists — the drain is
+///      vacuous truth, not a skipped step.
+///   4. bookkeeping LAST: every armed slot clears. The window record
+///      and `active` latch are NOT quiesce's to retire (unmap/revoke
+///      own them); the domain's attachment record is never touched
+///      here — detach retires it.
+///
+/// Any failure above leaves the armed table, window record, and entry
+/// state exactly as found — the caller's attachment evidence stays
+/// authoritative. Caller is `cfg(test)`-gated until a production
+/// attach path lands (A-18-c); the hardware arms are the same code a
+/// production caller would run.
+#[allow(dead_code)] // production caller arrives with the production attach path
+pub fn quiesce_device(handle: u64) -> Result<usize, HandoffError> {
+    let (bar_phys, common_off, bdf, armed) = {
+        let table = VIRTIO_DEVICES.lock();
+        let idx = handle as usize;
+        if idx >= MAX_VIRTIO_DEVICES {
+            return Err(HandoffError::DeviceNotFound);
+        }
+        let entry = table[idx].as_ref().ok_or(HandoffError::DeviceNotFound)?;
+        if !entry.active {
+            return Err(HandoffError::DeviceInactive);
+        }
+        (
+            entry.bar_phys,
+            entry.device.common_cfg.map(|c| c.offset),
+            entry.bdf,
+            entry.queues,
+        )
+    };
+
+    // Steps 1+2: transport-level stop, then per-queue drain. Skipped
+    // exactly on the host model — `transport::mmio` does not exist
+    // without a mapped BAR (pci-program is kernel-side only for the
+    // volatile access surface).
+    #[cfg(all(feature = "pci-program", not(test)))]
+    {
+        if let Some(common_off) = common_off {
+            crate::virtio::transport::mmio::reset_device(bar_phys, common_off)?;
+            for (index, queue) in armed.iter().enumerate() {
+                if queue.is_some() {
+                    crate::virtio::transport::mmio::clear_queue(
+                        bar_phys,
+                        common_off,
+                        index as u16,
+                    )?;
+                }
+            }
+        }
+    }
+    let _ = (bar_phys, common_off, armed);
+
+    // Step 3: IOMMU event drain — a covering unit's pending fault
+    // records for this device must be consumed before bookkeeping
+    // clears, so post-quiesce evidence can never be misattributed to a
+    // still-live stream. `map_err` keeps the failure typed without
+    // leaking backend detail through the handoff surface.
+    #[cfg(feature = "iommu-program")]
+    {
+        crate::iommu::drain_device_fault_events(bdf).map_err(|err| {
+            crate::serial_println!(
+                "[VIRTIO] device quiesce drain failed: {:?}",
+                err
+            );
+            HandoffError::OrderingViolation
+        })?;
+    }
+    let _ = bdf;
+
+    // Step 4: bookkeeping LAST — every armed slot clears only after
+    // the stop + drain proofs above.
+    let idx = handle as usize;
+    let mut table = VIRTIO_DEVICES.lock();
+    let entry = table[idx].as_mut().ok_or(HandoffError::DeviceNotFound)?;
+    let mut cleared = 0usize;
+    for slot in entry.queues.iter_mut() {
+        if slot.is_some() {
+            *slot = None;
+            cleared += 1;
+        }
+    }
+    if cleared != 0 {
+        crate::serial_println!(
+            "[VIRTIO] device quiesce: {} armed queue(s) drained",
+            cleared
+        );
+    }
+    Ok(cleared)
+}
+
 /// Read-only closure access over an entry (shared lock scope bounded).
 pub fn with_entry<R>(handle: u64, f: impl FnOnce(&VirtioDeviceEntry) -> R) -> Option<R> {
     let table = VIRTIO_DEVICES.lock();

@@ -55,6 +55,22 @@ const CCMD_GLOBAL: u64 = 1 << 61;
 const IOTLB_IVT: u64 = 1 << 63;
 #[cfg(feature = "iommu-program")]
 const IOTLB_GLOBAL: u64 = 1 << 60;
+/// IIRG = domain-selective (0b10): drops only IOTLB entries tagged with
+/// the DID field [47:32] — the verb-68 scoped form (F-19).
+#[cfg(feature = "iommu-program")]
+const IOTLB_DOMAIN: u64 = 2 << 60;
+/// Drain-read/write request bits, required when ECAP DRD (bit 55) /
+/// DWD (bit 54) report the hardware needs them for DSI/PSI flushes.
+#[cfg(feature = "iommu-program")]
+const IOTLB_DR: u64 = 1 << 49;
+#[cfg(feature = "iommu-program")]
+const IOTLB_DW: u64 = 1 << 48;
+/// ECAP DRD/DWD: hardware demands DMA read/write draining on
+/// domain-selective invalidations.
+#[cfg(feature = "iommu-program")]
+const ECAP_DRD: u64 = 1 << 55;
+#[cfg(feature = "iommu-program")]
+const ECAP_DWD: u64 = 1 << 54;
 
 #[cfg(feature = "iommu-program")]
 const POLL_LIMIT: usize = 1_000_000;
@@ -261,6 +277,29 @@ fn iotlb_global_invalidate(regs: &VtdRegs, ecap: u64) -> Result<(), IommuError> 
     }
     let iotlb_reg = offset + 8;
     regs.write64(iotlb_reg, IOTLB_IVT | IOTLB_GLOBAL);
+    poll_status64(regs, iotlb_reg, IOTLB_IVT, 0)
+}
+
+/// Domain-selective IOTLB invalidate (verb 68): IIRG=0b10 + DID[47:32]
+/// drops every IOTLB entry tagged with `did` on this unit — never the
+/// unrelated domains a global invalidate also evicts. DR/DW are set
+/// exactly when ECAP DRD/DWD says the hardware requires the drain for
+/// DSI (a silicon-only concern; QEMU clears IVT regardless).
+#[cfg(feature = "iommu-program")]
+fn iotlb_domain_invalidate(regs: &VtdRegs, ecap: u64, did: u16) -> Result<(), IommuError> {
+    let offset = (((ecap >> 8) & 0x3ff) * 16) as u64;
+    if offset == 0 {
+        return Err(IommuError::UnsafeToEnable);
+    }
+    let iotlb_reg = offset + 8;
+    let mut value = IOTLB_IVT | IOTLB_DOMAIN | ((did as u64) << 32);
+    if ecap & ECAP_DRD != 0 {
+        value |= IOTLB_DR;
+    }
+    if ecap & ECAP_DWD != 0 {
+        value |= IOTLB_DW;
+    }
+    regs.write64(iotlb_reg, value);
     poll_status64(regs, iotlb_reg, IOTLB_IVT, 0)
 }
 
@@ -621,6 +660,78 @@ pub fn flush_domain(manager: &IommuManager) -> Result<(), IommuError> {
         iotlb_global_invalidate(&regs, ecap)?;
     }
     Ok(())
+}
+
+/// Verb 68 Intel arm (F-19): domain-selective IOTLB invalidate on every
+/// Intel unit that has translation enabled. A TE-disabled unit holds no
+/// cached translations (same skip doctrine as `deprogram_device_context`
+/// — exact, not a shortcut) and its IOTLB register file was never armed.
+/// Returns `true` when at least one unit was actually invalidated.
+#[cfg(feature = "iommu-program")]
+pub fn flush_domain_id(manager: &IommuManager, did: u16) -> Result<bool, IommuError> {
+    let mut flushed = false;
+    for unit in manager.units.iter() {
+        if unit.backend != IommuBackendKind::IntelVtd || !unit.translation_enabled {
+            continue;
+        }
+        let regs = VtdRegs::map(unit.register_base)?;
+        let ecap = regs.read64(VT_D_ECAP_REG);
+        iotlb_domain_invalidate(&regs, ecap, did)?;
+        crate::serial_println!(
+            "[IOMMU][VT-d] domain-scoped invalidate did={} unit base={:#x}",
+            did,
+            unit.register_base
+        );
+        flushed = true;
+    }
+    Ok(flushed)
+}
+
+/// Verb 69 Intel arm: drain the unit's recorded fault surface — read
+/// every pending FRCD pair, log it (FSTS + reason + source id), and
+/// write-clear it (FRCD.F is write-1-clear; FSTS fault bits are W1C).
+/// Bounded at `DRAIN_LIMIT` records: a fault surface that never empties
+/// fails closed as `HardwareTimeout`. Returns `(drained, matched)` —
+/// `matched` counts records whose source id equals `match_sid` (the
+/// quiescing device's requester id); the drain consumes ALL pending
+/// records regardless, because an abandoned record is stale evidence a
+/// later owner could misread as its own.
+#[cfg(feature = "iommu-program")]
+pub fn drain_fault_records(
+    register_base: u64,
+    unit: usize,
+    match_sid: Option<u16>,
+) -> Result<(u32, u32), IommuError> {
+    const DRAIN_LIMIT: u32 = 16;
+    let regs = VtdRegs::map(register_base)?;
+    let mut drained = 0u32;
+    let mut matched = 0u32;
+    loop {
+        let fsts = regs.read32(VT_D_FSTS_REG);
+        let frcd_low = regs.read64(VT_D_FRCD_LOW_REG);
+        let frcd_high = regs.read64(VT_D_FRCD_HIGH_REG);
+        // FRCD.F (hi bit 63) marks a pending recorded fault; FSTS.PPF
+        // (bit 1) reports at least one pending primary fault.
+        let pending = (frcd_high >> 63) != 0 || (fsts & 0x2) != 0;
+        if !pending {
+            return Ok((drained, matched));
+        }
+        if drained >= DRAIN_LIMIT {
+            return Err(IommuError::HardwareTimeout);
+        }
+        let source_id = (frcd_high & 0xffff) as u16;
+        super::fault::log_intel_fault_status(unit, fsts, frcd_low, frcd_high);
+        if match_sid == Some(source_id) {
+            matched += 1;
+        }
+        // Write-1-clear the record's F bit, then the accumulated FSTS
+        // fault bits — both are W1C surfaces on the QEMU model.
+        regs.write64(VT_D_FRCD_HIGH_REG, frcd_high);
+        if fsts != 0 {
+            regs.write32(VT_D_FSTS_REG, fsts);
+        }
+        drained += 1;
+    }
 }
 
 #[cfg(feature = "iommu-program")]

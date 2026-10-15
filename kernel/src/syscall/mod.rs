@@ -5083,13 +5083,50 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             }
         }
-        crate::syscall::abi::SYS_DMA_RESERVED_68
-        | crate::syscall::abi::SYS_DMA_RESERVED_69 => {
-            crate::serial_println!(
-                "[DMA] syscall {} not implemented in this step",
-                syscall_num
-            );
-            crate::syscall::abi::SYS_ERR_DMA_UNSUPPORTED
+        crate::syscall::abi::SYS_DMA_DOMAIN_INVALIDATE => {
+            // Verb 68 (F-19 / contract §5): RDI = domain_cptr (WRITE on
+            // the DmaDomain cap, resolved generation-exactly),
+            // RSI = iova, RDX = len — both page-aligned, len > 0. The
+            // domain must hold a materialized GuestCandidate IOMMU
+            // domain with bound authority; the invalidation issues
+            // through the real backend ops (AMD-Vi ranged/whole
+            // INVALIDATE_IOMMU_PAGES; VT-d DID-selective IOTLB_IVT)
+            // with bounded polls — no bookkeeping mutation precedes or
+            // follows the hardware proof.
+            let caller_root = match current_cspace_root() {
+                Ok(r) => r.object_ref,
+                Err(_) => return u64::MAX,
+            };
+            let mut space = crate::cap::space::CAP_SPACE.lock();
+            match space.dma_domain_invalidate(caller_root, frame.rdi, frame.rsi, frame.rdx) {
+                Ok(()) => 0,
+                Err(err) => {
+                    crate::serial_println!(
+                        "[DMA] SYS_DMA_DOMAIN_INVALIDATE: {}",
+                        err.as_str()
+                    );
+                    err.as_return_code()
+                }
+            }
+        }
+        crate::syscall::abi::SYS_DMA_DEVICE_QUIESCE => {
+            // Verb 69 (contract §5): RDI = device_cptr (WRITE on the
+            // VirtioDevice cap) + a live (device, domain, generation)
+            // attachment record. Transport stop → armed-queue drain →
+            // IOMMU event drain, THEN the armed-queue table clears — a
+            // refusal mutates nothing.
+            let caller_root = match current_cspace_root() {
+                Ok(r) => r.object_ref,
+                Err(_) => return u64::MAX,
+            };
+            let mut space = crate::cap::space::CAP_SPACE.lock();
+            match space.dma_device_quiesce(caller_root, frame.rdi) {
+                Ok(()) => 0,
+                Err(err) => {
+                    crate::serial_println!("[DMA] SYS_DMA_DEVICE_QUIESCE: {}", err.as_str());
+                    err.as_return_code()
+                }
+            }
         }
         _ => {
             crate::serial_println!("[SYSCALL] Unknown syscall: {}", syscall_num);
