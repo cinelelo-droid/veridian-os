@@ -170,22 +170,45 @@ pub fn copy_to_user_in_vspace(
         return Ok(());
     }
 
+    // L13-2: the receiver's VSpace is foreign — it can die mid-IPC while
+    // this walk is live. Pin the registry record so a concurrent
+    // destroy/sweep cannot free the page tables between the liveness
+    // proof and each translate; a refused pin means dead or tearing
+    // down — nothing to copy into, report Unmapped.
+    if !crate::mm::vmm::pin_vspace_walk(vspace_root) {
+        return Err(UserCopyError::Unmapped);
+    }
     let vmm = PageTableManager::new_for_process(vspace_root);
     let mut copied = 0usize;
+    let mut outcome = Ok(());
 
     while copied < src.len() {
-        let vaddr = user_ptr
-            .checked_add(copied as u64)
-            .ok_or(UserCopyError::RangeOverflow)?;
-        let phys = vmm
-            .translate(VirtAddr::new(vaddr))
-            .ok_or(UserCopyError::Unmapped)?;
+        let vaddr = match user_ptr.checked_add(copied as u64) {
+            Some(v) => v,
+            None => {
+                outcome = Err(UserCopyError::RangeOverflow);
+                break;
+            }
+        };
+        let phys = match vmm.translate(VirtAddr::new(vaddr)) {
+            Some(p) => p,
+            None => {
+                outcome = Err(UserCopyError::Unmapped);
+                break;
+            }
+        };
         let page_remaining = PAGE_SIZE as usize - (vaddr as usize & (PAGE_SIZE as usize - 1));
         let chunk_len = core::cmp::min(page_remaining, src.len() - copied);
-        let dst = phys
+        let dst = match phys
             .as_u64()
             .checked_add(DIRECT_MAP_OFFSET)
-            .ok_or(UserCopyError::DirectMapOverflow)? as *mut u8;
+        {
+            Some(a) => a as *mut u8,
+            None => {
+                outcome = Err(UserCopyError::DirectMapOverflow);
+                break;
+            }
+        };
 
         unsafe {
             core::ptr::copy_nonoverlapping(src.as_ptr().add(copied), dst, chunk_len);
@@ -194,7 +217,8 @@ pub fn copy_to_user_in_vspace(
         copied += chunk_len;
     }
 
-    Ok(())
+    crate::mm::vmm::unpin_vspace_walk(vspace_root);
+    outcome
 }
 
 pub fn validate_user_window(user_ptr: u64, len: usize) -> Result<(), UserCopyError> {
