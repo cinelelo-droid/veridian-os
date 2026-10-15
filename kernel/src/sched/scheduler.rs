@@ -1608,6 +1608,22 @@ pub fn init() {
     crate::serial_println!("[SCHED] Initialized heapless scheduler on BSP");
 }
 
+/// Lane-10 (2026-10-15): spawn-time CPU spread was evaluated and REJECTED
+/// for this tree — not because the `assigned_cpu = 0` default is policy-
+/// load-bearing, but because remote first-dispatch of a never-run thread
+/// crashes `switch_to` (kernel #GP at its `retq`; WSL2-KVM SMP4,
+/// kernel/logs/lane10/ADJUDICATION.md §9). Both candidate deliveries —
+/// direct remote-ready-list push and the ratified migration mailbox —
+/// hit the same fault at the first remote dispatch of a spawned thread,
+/// so the defect lives in cross-core context-switch handling, outside
+/// spawn placement. Threads that have already run migrate fine (R0.1C.2
+/// fixture path); a fresh `Context::new_user_thread` frame first-executed
+/// on an AP does not. Revisit once remote first-dispatch is audited.
+///
+/// `tcb.assigned_cpu = 0` therefore stays the sole spawn default, and the
+/// ai-daemon's desired-core mailbox (init/src/main.rs RX_DESIRED_CPU) is
+/// the sanctioned lever for moving a live thread off core 0.
+
 /// Create a new user thread.
 pub fn create_user_thread(
     name: &str,
@@ -1632,7 +1648,7 @@ pub fn create_user_thread(
     tcb.state = ThreadState::Ready; // CRITICAL: Thread must be ready to be scheduled!
     tcb.configure_user(entry, user_stack_top, vspace);
     tcb.kernel_stack_top = stack_top;
-    tcb.assigned_cpu = 0; // Default to Core 0
+    tcb.assigned_cpu = 0; // Default to Core 0 (remote first-dispatch unsafe — see note above `init`)
     tcb.set_user_arg0(user_arg0);
     tcb.set_cspace(cspace);
 
@@ -1688,7 +1704,7 @@ pub fn create_managed_user_thread(
     tcb.vspace_root = vspace_root;
     tcb.set_cspace(cspace_root);
     tcb.set_user_arg0(user_arg0);
-    tcb.assigned_cpu = 0; // Default to Core 0
+    tcb.assigned_cpu = 0; // Default to Core 0 (remote first-dispatch unsafe — see note above `init`)
 
     *THREADS[idx].lock() = Some(ThreadEntry {
         tcb,
