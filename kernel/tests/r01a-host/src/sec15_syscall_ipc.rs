@@ -1456,3 +1456,226 @@ fn gate_vm_intercept_args_decode_strictly() {
         "port/flags must decode strictly"
     );
 }
+
+// ════════════════════════════════════════════════════════════════════════
+// Lane-15 continuation — frame/IPC bounds residuals closed this pass:
+//   * FrameObject::add_mapping silent drop on a full MAX_MAPPINGS table
+//     (untracked PTE → stale translation surviving frame reclamation);
+//   * GuestMemory GPA bound — the 4-level EPT/NPT walks decode bits
+//     12..48 only, so gpa >= 2^48 aliases a lower GPA's leaf while the
+//     tracker keys the raw value;
+//   * SYS_REPLY_RECV copyout failures now return the typed
+//     SYS_ERR_IPC_COPYOUT instead of a success shape;
+//   * a dispatch-entry `current_idx.unwrap()` panic path removed.
+// ════════════════════════════════════════════════════════════════════════
+
+/// SEC-15: `add_mapping` must report failure once the fixed-size
+/// `MAX_MAPPINGS` table is full — a record the table cannot hold would
+/// leave a live PTE invisible to `SYS_FRAME_UNMAP`,
+/// `unmap_frame_translations` and `drop_dead_vspace_records`.
+#[test]
+fn frame_mapping_table_full_refuses_fifth_record() {
+    let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut space, root) = fresh_space();
+    let ut_id = install_untyped(&mut space, root, 1, 0xA0_0000, 20, 5);
+    let frame_cap = space
+        .retype_into_slot(root, ut_id, CapRights::ALL, 2, CapType::Frame, 12, 1)
+        .expect("retype frame");
+    let frame_id = frame_cap.object_ref;
+    let frame = space.frame_object_mut(frame_id).expect("frame object");
+
+    assert!(!frame.mappings_table_full());
+    let vspace = PhysAddr::new(0x500_000);
+    for i in 0..4u64 {
+        assert!(
+            frame.add_mapping(vspace, 0x40_0000 + i * PAGE_SIZE, 0x1, root),
+            "record {i} must fit"
+        );
+    }
+    assert!(frame.mappings_table_full());
+    assert!(
+        !frame.add_mapping(vspace, 0x50_0000, 0x1, root),
+        "the fifth record must refuse — a silent drop is the stale-PTE class"
+    );
+}
+
+/// Both map verbs must gate on table capacity BEFORE creating a PTE and
+/// must consume the `add_mapping` verdict — an ignored return is the bug.
+#[test]
+fn gate_frame_map_arms_reject_full_mappings_table() {
+    let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let src = kernel_src("syscall/mod.rs");
+    for arm_name in ["SYS_FRAME_MAP =>", "SYS_VSPACE_MAP_FRAME =>"] {
+        let arm = arm_body(&src, arm_name);
+        let gate = arm
+            .find("mappings_table_full()")
+            .unwrap_or_else(|| panic!("{arm_name} must gate on a full mappings table"));
+        let map = arm
+            .find("map_page(")
+            .unwrap_or_else(|| panic!("{arm_name} maps a page"));
+        assert!(
+            gate < map,
+            "{arm_name}: the capacity gate must precede the PTE write"
+        );
+        assert!(
+            arm.contains("!frame_obj.add_mapping"),
+            "{arm_name}: the add_mapping verdict must be consumed, not ignored"
+        );
+        assert!(
+            arm.contains("unmap_page("),
+            "{arm_name}: a rejected record must roll the PTE back"
+        );
+    }
+    let space_src = kernel_src("cap/space.rs");
+    let body = fn_body(&space_src, "pub(crate) fn add_mapping");
+    assert!(
+        body.contains("return true") && body.trim_end().ends_with("false"),
+        "add_mapping must report whether the record was written"
+    );
+}
+
+/// SEC-15: `GuestMemory::{map,unmap}_4k` must reject `gpa >= 2^48`. The
+/// backends extract page-table indices only from bits 12..48, so a
+/// higher gpa would alias a low GPA's leaf in hardware while the tracked
+/// mappings key the raw value — record/translation divergence.
+#[test]
+fn gmem_map_rejects_out_of_range_gpa() {
+    let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut gmem = crate::vm::GuestMemoryObject {
+        vm_id: 0,
+        mappings: heapless::Vec::new(),
+        flush_cpu_mask: core::sync::atomic::AtomicU64::new(0),
+        backend_state: crate::vm::GmemBackendState::ModelOnly,
+    };
+    // 2^48 aliases GPA 0 in the 4-level walk — refuse, don't alias.
+    assert!(gmem
+        .map_4k(crate::vm::GUEST_GPA_LIMIT, PhysAddr::new(0xA0_0000), 1, 0x1)
+        .is_err());
+    assert!(gmem
+        .map_4k(
+            crate::vm::GUEST_GPA_LIMIT + 0x1000,
+            PhysAddr::new(0xA0_0000),
+            1,
+            0x1
+        )
+        .is_err());
+    assert!(gmem.unmap_4k(crate::vm::GUEST_GPA_LIMIT).is_err());
+    // Controls: misaligned refuses; in-range accepts; the last valid
+    // page is the boundary.
+    assert!(gmem
+        .map_4k(0x123, PhysAddr::new(0xA0_0000), 1, 0x1)
+        .is_err());
+    assert!(gmem
+        .map_4k(0x40_0000, PhysAddr::new(0xA0_0000), 1, 0x1)
+        .is_ok());
+    assert!(gmem
+        .map_4k(
+            crate::vm::GUEST_GPA_LIMIT - 0x1000,
+            PhysAddr::new(0xB0_0000),
+            2,
+            0x1
+        )
+        .is_ok());
+    assert!(gmem.unmap_4k(crate::vm::GUEST_GPA_LIMIT - 0x1000).is_ok());
+}
+
+/// Source pin: both gmem verbs must carry the 48-bit bound.
+#[test]
+fn gate_gmem_map_bounds_gpa_48bit() {
+    let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let vm = kernel_src("vm.rs");
+    for f in ["pub fn map_4k", "pub fn unmap_4k"] {
+        let body = fn_body(&vm, f);
+        assert!(
+            body.contains("GUEST_GPA_LIMIT"),
+            "{f} must reject gpa >= 2^48 — the walks decode bits 12..48 only"
+        );
+    }
+}
+
+/// SEC-15: every SYS_REPLY_RECV copyout failure must return the typed
+/// `SYS_ERR_IPC_COPYOUT` — a logged failure that still delivers the
+/// success registers + word0 is the ambiguous-success class the C3
+/// contract forbids (SYS_RECV and the SYS_CALL cross-frame site already
+/// enforce it). And the deposit path must never `unwrap()` the
+/// dispatch-entry Option — a panic is not a typed error.
+#[test]
+fn gate_reply_recv_copyout_returns_typed_error() {
+    let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let src = kernel_src("syscall/mod.rs");
+    let arm = arm_body(&src, "SYS_REPLY_RECV =>");
+    assert!(
+        arm.contains("SYS_ERR_IPC_COPYOUT"),
+        "copyout failures must produce the typed error, not just a log line"
+    );
+    assert!(
+        arm.contains("copyout_failed"),
+        "the failure must gate the success-register writes"
+    );
+    assert!(
+        !arm.contains("current_idx.unwrap()"),
+        "no panic path on the deposit call"
+    );
+}
+
+/// SEC-15 (zc-ptr residual, this pass): the active-VSpace output window
+/// must require USER+WRITABLE leaves — `validate_optional_user_output`
+/// feeds every IPC out-buffer write, so a read-only or supervisor-only
+/// page must refuse before any copy.
+#[test]
+fn validate_optional_output_requires_writable_user_page() {
+    let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    vmm::reset_vspaces();
+    let root = PhysAddr::new(0x5000);
+    vmm::set_active_pml4_for_test(root);
+
+    let mut vmm = PageTableManager::new_for_process(root);
+    // Read-only USER page → refuse (a shared-RO frame must never receive
+    // a kernel-driven copyout).
+    vmm.map_page_with_flags(
+        VirtAddr::new(0x60_0000),
+        PhysAddr::new(0xA0_0000),
+        vmm::PageFlags::PRESENT.0 | vmm::PageFlags::USER.0,
+    );
+    assert_eq!(
+        usercopy::validate_optional_user_output(0x60_0000, 16),
+        Err(UserCopyError::Unmapped)
+    );
+    // Supervisor-only leaf → refuse.
+    vmm.map_page_with_flags(
+        VirtAddr::new(0x70_0000),
+        PhysAddr::new(0xA1_0000),
+        vmm::PageFlags::PRESENT.0 | vmm::PageFlags::WRITABLE.0,
+    );
+    assert_eq!(
+        usercopy::validate_optional_user_output(0x70_0000, 16),
+        Err(UserCopyError::Unmapped)
+    );
+    // RW user page → accept. Null out-ptr → accept (no output requested).
+    vmm.map_page_with_flags(
+        VirtAddr::new(0x80_0000),
+        PhysAddr::new(0xA2_0000),
+        vmm::PageFlags::PRESENT.0 | vmm::PageFlags::USER.0 | vmm::PageFlags::WRITABLE.0,
+    );
+    assert_eq!(usercopy::validate_optional_user_output(0x80_0000, 16), Ok(()));
+    assert_eq!(usercopy::validate_optional_user_output(0, 16), Ok(()));
+}
+
+/// Source pin: the optional-output validator must route through the
+/// write-permission variant - the read variant would pass a read-only
+/// output page.
+#[test]
+fn gate_optional_output_uses_write_window() {
+    let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let src = kernel_src("mm/usercopy.rs");
+    let body = fn_body(&src, "pub fn validate_optional_user_output");
+    assert!(
+        body.contains("validate_user_window_write"),
+        "the output validator must require the writable window"
+    );
+    let copy = fn_body(&src, "pub fn copy_to_user");
+    assert!(
+        copy.contains("validate_user_window_write"),
+        "copy_to_user must require the writable window"
+    );
+}
