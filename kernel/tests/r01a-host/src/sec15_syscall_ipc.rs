@@ -1779,3 +1779,232 @@ fn gate_move_checks_source_liveness() {
         "MOVE must apply the same liveness+edge gate as the COPY/MINT source resolve"
     );
 }
+
+// ════════════════════════════════════════════════════════════════════════
+// I. Round-3: TCB/Policy/VSpace closeout pins (SYS_TCB_* surface audit)
+//
+// Every TCB-targeted verb resolves through a WRITE TCB cap's bound
+// thread index plus the same-root-or-REVOKE isolation rule; the pins
+// below record that shape AND the two state-machine bounds this pass
+// closed — a foreign-core `Running` suspend target can no longer drive
+// a local `execute_switch`, and every syscall-reachable scheduler verb
+// bounds `thread_idx` before indexing `THREADS`.
+// ════════════════════════════════════════════════════════════════════════
+
+/// SEC-15 (this pass): `suspend_thread` previously took the local
+/// switch-out path for ANY `Running` target — including one executing
+/// on a DIFFERENT core, where `execute_switch` would save THIS cpu's
+/// registers into the foreign thread's `switch_ctx` and resume a
+/// thread pinned elsewhere while the real target kept running marked
+/// `Suspended`. The `Running` arm must refuse
+/// `cpu != current_cpu_index()` BEFORE the Suspended write and before
+/// any `pick_next_inner`/`do_switch_inner` machinery.
+#[test]
+fn gate_suspend_running_target_must_be_local() {
+    let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let src = kernel_src("sched/scheduler.rs");
+    let body = fn_body(&src, "pub fn suspend_thread");
+    let arm_at = body.find("ThreadState::Running => {").expect("Running arm");
+    let arm = &body[arm_at..];
+    let refusal = arm
+        .find("current_cpu_index()")
+        .expect("foreign-core locality check");
+    let write = arm
+        .find("entry.tcb.state = ThreadState::Suspended")
+        .expect("suspend write");
+    assert!(
+        refusal < write,
+        "the cross-core refusal must precede the Suspended write"
+    );
+    assert!(
+        arm[..write].contains("another core"),
+        "the refusal must name the other-core case"
+    );
+    // And the switch machinery may only run after the write.
+    assert!(
+        arm[..write].find("do_switch_inner").is_none(),
+        "no switch work before the locality-gated write"
+    );
+}
+
+/// SEC-15 (this pass): every syscall-reachable scheduler verb bounds
+/// `thread_idx` before indexing `THREADS` — an out-of-table index is a
+/// typed refusal, never a panic.
+#[test]
+fn gate_scheduler_verbs_bound_thread_index() {
+    let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let src = kernel_src("sched/scheduler.rs");
+    for f in [
+        "pub fn suspend_thread",
+        "pub fn resume_thread",
+        "pub fn set_thread_priority",
+        "pub fn configure_user_thread",
+        "pub fn start_thread",
+        "pub fn fault_reply_thread",
+        "pub fn delete_thread",
+        "pub fn migrate_thread_core",
+        "pub fn set_affinity",
+        "pub fn request_current_thread_migration",
+    ] {
+        let body = fn_body(&src, f);
+        assert!(
+            body.contains("thread_idx >= MAX_THREADS"),
+            "{f}: must bound thread_idx before indexing THREADS"
+        );
+    }
+}
+
+/// Every TCB-targeted dispatch arm resolves a WRITE TCB cap (the one
+/// read-only exception is FAULT_GET_SNAPSHOT) and applies the
+/// same-root-or-REVOKE isolation rule BEFORE touching scheduler state.
+/// The raw-TID arm (BIND_THREAD) resolves through
+/// `thread_idx_by_tid` first — the cap-family equivalent of the
+/// L14 POLICY/MIGRATE raw-namespace fix.
+#[test]
+fn gate_tcb_targeted_arms_write_then_isolate() {
+    let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let src = kernel_src("syscall/mod.rs");
+    // (arm, mutating call that must follow the isolation gate)
+    let cases: &[(&str, &str)] = &[
+        ("SYS_TCB_DELETE =>", "scheduler::delete_thread("),
+        ("SYS_TCB_BIND_THREAD =>", "bind_thread(target_idx)"),
+        ("SYS_TCB_SET_PRIORITY =>", "scheduler::set_thread_priority("),
+        ("SYS_TCB_SUSPEND =>", "scheduler::suspend_thread("),
+        ("SYS_TCB_RESUME =>", "scheduler::resume_thread("),
+        ("SYS_TCB_CONFIGURE =>", "scheduler::configure_user_thread("),
+        ("SYS_TCB_START =>", "scheduler::start_thread("),
+        ("SYS_TCB_SET_FAULT_HANDLER =>", "set_fault_handler("),
+        ("SYS_TCB_FAULT_REPLY =>", "scheduler::fault_reply_thread("),
+        ("SYS_SET_AFFINITY =>", "scheduler::set_affinity("),
+        ("SYS_IOPORT_ENABLE =>", "allowed_io_ranges"),
+    ];
+    for (arm_name, mutation) in cases {
+        let arm = arm_body(&src, arm_name);
+        let write = arm
+            .find("CapType::Tcb, CapRights::WRITE")
+            .unwrap_or_else(|| panic!("{arm_name}: WRITE TCB lookup"));
+        let gate = arm
+            .find("ensure_tcb_target_isolation(")
+            .unwrap_or_else(|| panic!("{arm_name}: isolation gate"));
+        let effect = arm
+            .find(mutation)
+            .unwrap_or_else(|| panic!("{arm_name}: mutating call"));
+        assert!(write < gate, "{arm_name}: WRITE lookup precedes isolation");
+        assert!(gate < effect, "{arm_name}: isolation precedes the mutation");
+    }
+    // The read-only exception: FAULT_GET_SNAPSHOT needs READ only.
+    let snap = arm_body(&src, "SYS_TCB_FAULT_GET_SNAPSHOT =>");
+    let read = snap
+        .find("CapType::Tcb, CapRights::READ")
+        .expect("READ TCB lookup");
+    let gate = snap
+        .find("ensure_tcb_target_isolation(")
+        .expect("isolation gate");
+    let out = snap
+        .find("write_fault_snapshot_output(")
+        .expect("snapshot copyout");
+    assert!(read < gate && gate < out);
+    // BIND_CURRENT needs no isolation gate (target is always the caller)
+    // but must still hold WRITE and demand REVOKE to rebind a foreign idx.
+    let bind_cur = arm_body(&src, "SYS_TCB_BIND_CURRENT =>");
+    assert!(bind_cur.contains("CapType::Tcb, CapRights::WRITE"));
+    assert!(bind_cur.contains("CapRights::REVOKE"));
+}
+
+/// SYS_TCB_CREATE adopts only the CALLER's CSpace/VSpace roots (never
+/// user-supplied handles), refuses a TCB object already bound, and
+/// rolls the new thread back if the bind fails.
+#[test]
+fn gate_tcb_create_scopes_to_caller_spaces() {
+    let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let src = kernel_src("syscall/mod.rs");
+    let arm = arm_body(&src, "SYS_TCB_CREATE =>");
+    assert!(arm.contains("CapType::Tcb, CapRights::WRITE"));
+    assert!(arm.contains("reserved argument must be zero"));
+    assert!(arm.contains("current_cspace_root()"));
+    assert!(arm.contains("current_vspace_root()"));
+    assert!(arm.contains("bound_thread_idx().is_some()"));
+    // Rollback: a bind failure must delete the created thread.
+    assert!(arm.contains("scheduler::delete_thread(thread_idx)"));
+}
+
+/// SYS_POLICY_INJECT: WRITE Policy cap → fixed-size rules copyin →
+/// field validation (period != 0, budget <= period) → raw-TID target
+/// resolve → cross-root scope → apply. The priority field can only
+/// de-amplify (`min`), never raise above the current priority.
+#[test]
+fn gate_policy_inject_validates_fields_then_scopes() {
+    let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let src = kernel_src("syscall/mod.rs");
+    let body = fn_body(&src, "fn sys_policy_inject");
+    let write = body
+        .find("CapType::Policy, CapRights::WRITE")
+        .expect("WRITE Policy cap");
+    let copyin = body.find("copy_from_user").expect("rules copyin");
+    let period = body.find("rules.new_period == 0").expect("period bound");
+    let budget = body
+        .find("rules.new_budget > rules.new_period")
+        .expect("budget bound");
+    let target = body.find("thread_idx_by_tid").expect("target resolve");
+    let scope = body
+        .find("ensure_policy_target_isolation(")
+        .expect("cross-root scope");
+    let apply = body
+        .find("scheduler::set_thread_priority")
+        .expect("apply step");
+    assert!(
+        write < copyin && copyin < period && period < budget,
+        "cap + copyin + field validation precede the target lookup"
+    );
+    assert!(
+        budget < target && target < scope && scope < apply,
+        "field checks then target resolve then isolation then apply"
+    );
+    assert!(
+        body.contains("old_pri.min(rules.priority_cap)"),
+        "priority_cap may only de-amplify (never raise above current)"
+    );
+}
+
+/// SYS_TCB_FAULT_REPLY: the action word is dispatched strictly -- the
+/// scheduler rejects any unlisted action (the `_` arm is fail-closed,
+/// never a default-to-restart), and the dispatcher's per-action arms
+/// require every unused argument register to be zero.
+#[test]
+fn gate_fault_reply_unknown_action_fails_closed() {
+    let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let src = kernel_src("sched/scheduler.rs");
+    let body = fn_body(&src, "pub fn fault_reply_thread");
+    assert!(body.contains("match action"));
+    assert!(
+        body.contains("_ => return Err(\"invalid fault reply action\")"),
+        "an unlisted action must refuse, not default"
+    );
+    let dispatch = kernel_src("syscall/mod.rs");
+    let arm = arm_body(&dispatch, "SYS_TCB_FAULT_REPLY =>");
+    assert!(arm.contains("reserved arguments must be zero for restart-at"));
+    assert!(arm.contains("reserved arguments must be zero for this action"));
+}
+
+/// Switch semantics: the CR3 a context switch loads comes only from the
+/// INCOMING thread's stored `vspace_root` -- configured at TCB_CONFIGURE
+/// under a liveness pin -- never from a switch-time argument. A live
+/// thread's reference also keeps the record out of the orphan sweep
+/// (`vspace_referenced`), so the loaded PML4 cannot dangle.
+#[test]
+fn gate_switch_vspace_comes_from_target_tcb() {
+    let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let src = kernel_src("sched/scheduler.rs");
+    let body = fn_body(&src, "fn do_switch_inner");
+    assert!(
+        body.contains("new_vspace = entry.tcb.vspace_root"),
+        "switch vspace must come from the incoming TCB, not an argument"
+    );
+    let exec = fn_body(&src, "fn execute_switch");
+    assert!(exec.contains("pending.new_vspace"));
+    // A zero (kernel/idle) root is never installed into CR3.
+    assert!(
+        exec.contains("pending.new_vspace.as_u64() != 0"),
+        "zero vspace must skip the CR3 write"
+    );
+}

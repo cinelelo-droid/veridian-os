@@ -2419,6 +2419,11 @@ pub fn r01c2_prepare_runtime(thread_indices: [usize; 3]) {
 
 /// Set thread priority.
 pub fn set_thread_priority(thread_idx: usize, new_priority: u8) -> Result<(), &'static str> {
+    // SEC-15: bound the index like the sibling verbs — the loop below
+    // indexes `THREADS[thread_idx]` directly.
+    if thread_idx >= MAX_THREADS {
+        return Err("invalid thread index");
+    }
     loop {
         let cpu = {
             let thread = THREADS[thread_idx].lock();
@@ -2467,6 +2472,12 @@ pub fn set_thread_priority(thread_idx: usize, new_priority: u8) -> Result<(), &'
 
 /// Suspend thread execution.
 pub fn suspend_thread(thread_idx: usize) -> Result<(), &'static str> {
+    // SEC-15: bound the index like the sibling verbs (`set_affinity`,
+    // `migrate_thread_core`) — the loop below indexes
+    // `THREADS[thread_idx]` directly.
+    if thread_idx >= MAX_THREADS {
+        return Err("invalid thread index");
+    }
     let irq_was_enabled = disable_interrupts();
     let mut pending = None;
     let result = loop {
@@ -2509,6 +2520,22 @@ pub fn suspend_thread(thread_idx: usize) -> Result<(), &'static str> {
                 if q.current != Some(thread_idx) {
                     break Err("running thread is not current on its core");
                 }
+                // SEC-15 (syscall/IPC lane): the switch-out below is a
+                // LOCAL context switch — `execute_switch` saves the live
+                // callee-saved registers of THIS cpu into the target's
+                // `switch_ctx` and resumes the picked thread on THIS
+                // cpu. A `Running` target on the executing core is the
+                // caller itself (self-suspend); a `Running` target on a
+                // DIFFERENT core would make this cpu switch into a
+                // thread pinned elsewhere while the real target keeps
+                // physically executing marked `Suspended` — cross-core
+                // context corruption on both cores. There is no
+                // remote-suspend IPI path, so refuse fail-closed: the
+                // authority holder may retry once the target blocks,
+                // yields, or suspends itself.
+                if cpu != crate::mm::tlb::current_cpu_index() {
+                    break Err("cannot suspend a thread running on another core");
+                }
                 entry.tcb.state = ThreadState::Suspended;
                 drop(thread);
                 let next_idx = pick_next_inner(&mut q);
@@ -2527,6 +2554,11 @@ pub fn suspend_thread(thread_idx: usize) -> Result<(), &'static str> {
 
 /// Resume suspended thread.
 pub fn resume_thread(thread_idx: usize) -> Result<(), &'static str> {
+    // SEC-15: bound the index like the sibling verbs — the loop below
+    // indexes `THREADS[thread_idx]` directly.
+    if thread_idx >= MAX_THREADS {
+        return Err("invalid thread index");
+    }
     loop {
         let cpu = {
             let thread = THREADS[thread_idx].lock();
@@ -2772,6 +2804,11 @@ pub fn configure_user_thread(
     vspace: PhysAddr,
     cspace_root: Option<Capability>,
 ) -> Result<(), &'static str> {
+    // SEC-15: bound the index like the sibling verbs — `THREADS` is
+    // indexed directly below.
+    if thread_idx >= MAX_THREADS {
+        return Err("invalid thread index");
+    }
     let mut thread = THREADS[thread_idx].lock();
     let entry_slot = thread.as_mut().ok_or("thread not found")?;
 
@@ -2799,6 +2836,11 @@ pub fn configure_user_thread(
 
 /// Start thread execution.
 pub fn start_thread(thread_idx: usize) -> Result<(), &'static str> {
+    // SEC-15: bound the index like the sibling verbs — the loop below
+    // indexes `THREADS[thread_idx]` directly.
+    if thread_idx >= MAX_THREADS {
+        return Err("invalid thread index");
+    }
     loop {
         let cpu = {
             let thread = THREADS[thread_idx].lock();
@@ -2844,6 +2886,11 @@ pub fn fault_reply_thread(
     restart_entry: Option<u64>,
     fault_patch: Option<FaultPatchRequest>,
 ) -> Result<(), &'static str> {
+    // SEC-15: bound the index like the sibling verbs — the loop below
+    // indexes `THREADS[thread_idx]` directly.
+    if thread_idx >= MAX_THREADS {
+        return Err("invalid thread index");
+    }
     loop {
         let cpu = {
             let thread = THREADS[thread_idx].lock();
@@ -2979,6 +3026,11 @@ pub fn fault_reply_thread(
 
 /// Delete a thread.
 pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
+    // SEC-15: bound the index like the sibling verbs — the preflight
+    // and the loop below index `THREADS[thread_idx]` directly.
+    if thread_idx >= MAX_THREADS {
+        return Err("invalid thread index");
+    }
     // AUD-055 (PLAN-PHASE8 8.3) preflight: a thread whose register save is
     // still deferred (mid switch-out) must not enter the dying path at all.
     // The authoritative gate re-checks under both scheduler locks in the
