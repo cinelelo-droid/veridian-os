@@ -13,22 +13,25 @@ Host: Windows QEMU 10.2 TCG, own PIDs only, `.lck-{build,qemu}` spin honored
 |---|---|---|---|---|
 | A | `-Profile default` (in `_integration`, its own script) | `118ed27` | **FAIL exit 1** | 13/13 markers OK; shell starved at `ps` — see flake note below |
 | B | `-Profile default` | `d61d8eb` | **PASS exit 0** | 13/13 + all 11 scripted responses (`run hello`×2, `run ..`, `run nosuch` incl.) |
-| C | `-Profile default` | `32eb770` | **PASS exit 0** | 13/13 + 11/11 — milestone GREEN on current tip (lane07 merge incl.) |
-| D | `-Profile storage` | `d3aca88`, `32eb770` | **FAIL exit 3** ×3 | deterministic kernel #PF at vision_agent spawn — see below |
+| C | `-Profile default` | `32eb770` | **PASS exit 0** | 13/13 + 11/11 (lane07 merge incl.) |
+| G | `-Profile default` | `a5c4597` | **PASS exit 0** | 13/13 + 11/11 — milestone GREEN through lane10 sched merge |
+| D | `-Profile storage` | `d3aca88`, `32eb770` | **FAIL exit 3** ×3 | deterministic kernel #PF RIP=0 at vision_agent spawn (pre-fix) |
+| H | `-Profile storage` | `a5c4597` | **FAIL exit 3** | crash HEALED at vision spawn; now dies at `run hello` exec-spawn (8/12 shell steps OK first) |
 | E | `-Profile linux-guest-96m` | `32eb770` | **FAIL exit 3** | fails closed, no hang — but see updated mechanism below |
+| I | `-Profile linux-guest-96m` | `a5c4597` | **FAIL exit 3** | still deterministic — same site, fault moved to `RIP=0x200` |
 | F | storage raw run, pure `-serial file:` (no input possible) | `32eb770` | crash reproduces | input-independence proof for D |
 
-**Milestone verdict:** default profile is GREEN at tip `32eb770`
-(13/13 markers + 12/12 scripted steps incl. the lane11 `run` family).
-Serial logs: `kernel/logs/milestone/native-alpha-13of13-d61d8eb.*` and
-`native-alpha-13of13-32eb770.*` (run A's FAIL log kept as
-`kernel/logs/lane06/native-alpha-118ed27-psstarve-fail.*`).
+**Milestone verdict:** default profile is GREEN at tip `a5c4597`
+(13/13 markers + 12/12 scripted steps incl. the lane11 `run` family),
+and green at `d61d8eb`/`32eb770` earlier in the session.
+Serial logs: `kernel/logs/milestone/native-alpha-13of13-{d61d8eb,32eb770,a5c4597}.*`
+(run A's FAIL log kept as `kernel/logs/lane06/native-alpha-118ed27-psstarve-fail.*`).
 
-### Finding 1 — deterministic kernel crash in `storage-d1` / `linux-guest-96m` builds (NEW, blocking)
+### Finding 1 — spawn-path null-RIP kernel crashes in feature builds (partially healed)
 
-Every non-default feature build tested panics at the same point — creation of
-managed user thread `idx=8` (vision_agent), right after
-`[INIT] agent llm_agent spawned`:
+**Pre-`a5c4597` (d3aca88/32eb770):** every non-default feature build tested
+panicked at the same point — creation of managed user thread `idx=8`
+(vision_agent), right after `[INIT] agent llm_agent spawned`:
 
 ```
 [SCHED] Created managed user thread "tcb-child" idx=8, stack_top=0xffffffff80952000
