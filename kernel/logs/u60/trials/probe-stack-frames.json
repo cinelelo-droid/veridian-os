@@ -1,0 +1,67 @@
+{
+  "00000000004019ea <_RINvMNtCs7KmOkJo3BXb_7console9workspaceNtB3_9Workspace5paintNtNvNtB5_8graphics12compose_step5StripEB5_>:": [
+    "  4019ea:\t55                   \tpush   %rbp",
+    "  4019eb:\t41 57                \tpush   %r15",
+    "  4019ed:\t41 56                \tpush   %r14",
+    "  4019ef:\t41 55                \tpush   %r13",
+    "  4019f1:\t41 54                \tpush   %r12",
+    "  4019f3:\t53                   \tpush   %rbx",
+    "  4019f4:\t48 81 ec 98 01 00 00 \tsub    $0x198,%rsp",
+    "  4019fb:\t48 89 f5             \tmov    %rsi,%rbp",
+    "  4019fe:\t49 89 fe             \tmov    %rdi,%r14",
+    "  401a01:\t0f b6 05 fa 95 01 00 \tmovzbl 0x195fa(%rip),%eax        # 41b002 <_RNvNtCs7KmOkJo3BXb_7console8graphics9WORKSPACE+0x1142>",
+    "  401a08:\tff c8                \tdec    %eax"
+  ],
+  "000000000040913b <_RNvMNtCs7KmOkJo3BXb_7console8documentNtB2_8Document3key>:": [
+    "  40913b:\t55                   \tpush   %rbp",
+    "  40913c:\t53                   \tpush   %rbx",
+    "  40913d:\t50                   \tpush   %rax",
+    "  40913e:\t48 89 fb             \tmov    %rdi,%rbx",
+    "  409141:\t40 80 fe 08          \tcmp    $0x8,%sil",
+    "  409145:\t74 31                \tje     409178 <_RNvMNtCs7KmOkJo3BXb_7console8documentNtB2_8Document3key+0x3d>",
+    "  409147:\t40 0f b6 c6          \tmovzbl %sil,%eax",
+    "  40914b:\t83 f8 09             \tcmp    $0x9,%eax",
+    "  40914e:\t74 13                \tje     409163 <_RNvMNtCs7KmOkJo3BXb_7console8documentNtB2_8Document3key+0x28>",
+    "  409150:\t83 f8 0a             \tcmp    $0xa,%eax",
+    "  409153:\t74 4a                \tje     40919f <_RNvMNtCs7KmOkJo3BXb_7console8documentNtB2_8Document3key+0x64>"
+  ],
+  "000000000040df45 <_RNvNtCs7KmOkJo3BXb_7console8graphics12route_inputs>:": [
+    "  40df45:\t55                   \tpush   %rbp",
+    "  40df46:\t41 57                \tpush   %r15",
+    "  40df48:\t41 56                \tpush   %r14",
+    "  40df4a:\t41 55                \tpush   %r13",
+    "  40df4c:\t41 54                \tpush   %r12",
+    "  40df4e:\t53                   \tpush   %rbx",
+    "  40df4f:\t48 81 ec 08 05 00 00 \tsub    $0x508,%rsp",
+    "  40df56:\t48 8b 05 c3 bd 00 00 \tmov    0xbdc3(%rip),%rax        # 419d20 <_RNvNtCs7KmOkJo3BXb_7console8graphics17APPLICATION_FOCUS>",
+    "  40df5d:\t48 89 84 24 b8 00 00 \tmov    %rax,0xb8(%rsp)",
+    "  40df64:\t00 ",
+    "  40df65:\t4c 8d 6c 24 0a       \tlea    0xa(%rsp),%r13"
+  ],
+  "000000000040f5d0 <_RNvNtCs7KmOkJo3BXb_7console8graphics15accept_document>:": [
+    "  40f5d0:\t41 56                \tpush   %r14",
+    "  40f5d2:\t53                   \tpush   %rbx",
+    "  40f5d3:\t48 83 ec 48          \tsub    $0x48,%rsp",
+    "  40f5d7:\tb0 01                \tmov    $0x1,%al",
+    "  40f5d9:\t86 05 e1 9e 00 00    \txchg   %al,0x9ee1(%rip)        # 4194c0 <_RNvNtCs7KmOkJo3BXb_7console12document_ops7CHANNEL+0x4a0>",
+    "  40f5df:\t84 c0                \ttest   %al,%al",
+    "  40f5e1:\t0f 85 76 02 00 00    \tjne    40f85d <_RNvNtCs7KmOkJo3BXb_7console8graphics15accept_document+0x28d>",
+    "  40f5e7:\t80 3d ca 9e 00 00 03 \tcmpb   $0x3,0x9eca(%rip)        # 4194b8 <_RNvNtCs7KmOkJo3BXb_7console12document_ops7CHANNEL+0x498>",
+    "  40f5ee:\t75 75                \tjne    40f665 <_RNvNtCs7KmOkJo3BXb_7console8graphics15accept_document+0x95>",
+    "  40f5f0:\tc6 05 c1 9e 00 00 00 \tmovb   $0x0,0x9ec1(%rip)        # 4194b8 <_RNvNtCs7KmOkJo3BXb_7console12document_ops7CHANNEL+0x498>",
+    "  40f5f7:\tb8 20 90 41 00       \tmov    $0x419020,%eax"
+  ],
+  "000000000040f867 <_RNvNtCs7KmOkJo3BXb_7console8graphics15submit_document>:": [
+    "  40f867:\t41 57                \tpush   %r15",
+    "  40f869:\t41 56                \tpush   %r14",
+    "  40f86b:\t53                   \tpush   %rbx",
+    "  40f86c:\t48 83 ec 10          \tsub    $0x10,%rsp",
+    "  40f870:\t48 89 f3             \tmov    %rsi,%rbx",
+    "  40f873:\t85 ff                \ttest   %edi,%edi",
+    "  40f875:\t74 4f                \tje     40f8c6 <_RNvNtCs7KmOkJo3BXb_7console8graphics15submit_document+0x5f>",
+    "  40f877:\t49 89 e6             \tmov    %rsp,%r14",
+    "  40f87a:\t6a 01                \tpush   $0x1",
+    "  40f87c:\t5e                   \tpop    %rsi",
+    "  40f87d:\t6a 01                \tpush   $0x1"
+  ]
+}

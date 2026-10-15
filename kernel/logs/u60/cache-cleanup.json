@@ -1,0 +1,20 @@
+[
+  {
+    "path": "/workspace/scratch/map-retention-base-target/debug/build/r01a-host-invariants/56dba5e2cc170da4/out/r01a_host_invariants-56dba5e2cc170da4",
+    "bytes": 325121520,
+    "sha256": "bbcdaba822d14eace20340bbaf53e62d2ec690cdc10d5397d10f95249ebefb55",
+    "reason": "completed reproducible historical host binary; authored source and retained evidence preserved"
+  },
+  {
+    "path": "/workspace/scratch/map-retention-base-target/debug/build/r01a-host-invariants/cfc3299016322494/out/r01a_host_invariants-cfc3299016322494",
+    "bytes": 274906240,
+    "sha256": "d4ee9901d31892758993130531d8fbdb0fc08dfee85ee2368fd76082bdbf4d27",
+    "reason": "completed reproducible historical host binary; authored source and retained evidence preserved"
+  },
+  {
+    "path": "/workspace/scratch/map-retention-base-target/debug/build/r01a-host-invariants/d7b6e5d08267e526/out/r01a_host_invariants-d7b6e5d08267e526",
+    "bytes": 275820016,
+    "sha256": "43130c40c9f09db511756d53303366afc38cf9158fa5659368c16437b999fd60",
+    "reason": "completed reproducible historical host binary; authored source and retained evidence preserved"
+  }
+]

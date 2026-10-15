@@ -1,0 +1,33 @@
+{
+  "base": "3f732c9b63b9a98a4a2945aa4f32a0e6b1b291fa",
+  "protected": [
+    "kernel/src",
+    "shared",
+    "pm",
+    "shell",
+    "libveridian",
+    "user",
+    "userland_rt",
+    "tmpfs",
+    "registry",
+    "assistant",
+    "manifest",
+    "crates",
+    "vfs_server",
+    "init",
+    "docs/ring0",
+    "docs/audits",
+    "conformance/abi-freeze-1.0.manifest.txt"
+  ],
+  "protected_delta": [],
+  "kernel_census": [
+    251,
+    176388,
+    848,
+    174
+  ],
+  "head": "7cfa1eb25580b8481b8e7478e65ead126286cc2d",
+  "unsafe_rule": "legacy lexical unsafe block/fn/impl, including comments and strings; tracked .rs, invalid UTF8 replaced",
+  "fonts_bytes": 11906,
+  "python_ast": "PASS"
+}

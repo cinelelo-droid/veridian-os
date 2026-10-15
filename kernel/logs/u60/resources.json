@@ -1,0 +1,86 @@
+{
+  "console_demand": 33,
+  "console_band": [
+    1440,
+    1500
+  ],
+  "shell_demand": 99,
+  "shell_band": [
+    1340,
+    1440
+  ],
+  "provider_frames_disassembly": {
+    "0000000000401a01 <_RINvMNtCs7KmOkJo3BXb_7console9workspaceNtB3_9Workspace5paintNtNvNtB5_8graphics12compose_step5StripEB5_>:": [
+      "  401a01:\t55                   \tpush   %rbp",
+      "  401a02:\t41 57                \tpush   %r15",
+      "  401a04:\t41 56                \tpush   %r14",
+      "  401a06:\t41 55                \tpush   %r13",
+      "  401a08:\t41 54                \tpush   %r12",
+      "  401a0a:\t53                   \tpush   %rbx",
+      "  401a0b:\t48 81 ec 98 01 00 00 \tsub    $0x198,%rsp",
+      "  401a12:\t48 89 f5             \tmov    %rsi,%rbp",
+      "  401a15:\t49 89 fe             \tmov    %rdi,%r14",
+      "  401a18:\t0f b6 05 e3 95 01 00 \tmovzbl 0x195e3(%rip),%eax        # 41b002 <_RNvNtCs7KmOkJo3BXb_7console8graphics9WORKSPACE+0x1142>",
+      "  401a1f:\tff c8                \tdec    %eax"
+    ],
+    "0000000000405c5e <_RINvNtCs7KmOkJo3BXb_7console8provider4stepNtNvB4_15provider_server4DoorNtBG_7ServiceEB4_>:": [
+      "  405c5e:\t55                   \tpush   %rbp",
+      "  405c5f:\t41 57                \tpush   %r15",
+      "  405c61:\t41 56                \tpush   %r14",
+      "  405c63:\t41 55                \tpush   %r13",
+      "  405c65:\t41 54                \tpush   %r12",
+      "  405c67:\t53                   \tpush   %rbx",
+      "  405c68:\t48 81 ec 88 00 00 00 \tsub    $0x88,%rsp",
+      "  405c6f:\t48 89 f3             \tmov    %rsi,%rbx",
+      "  405c72:\t48 83 3a 00          \tcmpq   $0x0,(%rdx)",
+      "  405c76:\t74 36                \tje     405cae <_RINvNtCs7KmOkJo3BXb_7console8provider4stepNtNvB4_15provider_server4DoorNtBG_7ServiceEB4_+0x50>",
+      "  405c78:\t48 8b 42 10          \tmov    0x10(%rdx),%rax"
+    ],
+    "000000000040dd22 <_RNvNtCs7KmOkJo3BXb_7console8graphics12route_inputs>:": [
+      "  40dd22:\t55                   \tpush   %rbp",
+      "  40dd23:\t41 57                \tpush   %r15",
+      "  40dd25:\t41 56                \tpush   %r14",
+      "  40dd27:\t41 55                \tpush   %r13",
+      "  40dd29:\t41 54                \tpush   %r12",
+      "  40dd2b:\t53                   \tpush   %rbx",
+      "  40dd2c:\t48 81 ec f8 04 00 00 \tsub    $0x4f8,%rsp",
+      "  40dd33:\t48 8b 05 e6 bf 00 00 \tmov    0xbfe6(%rip),%rax        # 419d20 <_RNvNtCs7KmOkJo3BXb_7console8graphics17APPLICATION_FOCUS>",
+      "  40dd3a:\t48 89 84 24 a8 00 00 \tmov    %rax,0xa8(%rsp)",
+      "  40dd41:\t00 ",
+      "  40dd42:\t4c 8d 6c 24 0a       \tlea    0xa(%rsp),%r13"
+    ],
+    "000000000040f3a9 <_RNvNtCs7KmOkJo3BXb_7console8graphics15accept_document>:": [
+      "  40f3a9:\t41 56                \tpush   %r14",
+      "  40f3ab:\t53                   \tpush   %rbx",
+      "  40f3ac:\t48 83 ec 48          \tsub    $0x48,%rsp",
+      "  40f3b0:\tb0 01                \tmov    $0x1,%al",
+      "  40f3b2:\t86 05 08 a1 00 00    \txchg   %al,0xa108(%rip)        # 4194c0 <_RNvNtCs7KmOkJo3BXb_7console12document_ops7CHANNEL+0x4a0>",
+      "  40f3b8:\t84 c0                \ttest   %al,%al",
+      "  40f3ba:\t0f 85 76 02 00 00    \tjne    40f636 <_RNvNtCs7KmOkJo3BXb_7console8graphics15accept_document+0x28d>",
+      "  40f3c0:\t80 3d f1 a0 00 00 03 \tcmpb   $0x3,0xa0f1(%rip)        # 4194b8 <_RNvNtCs7KmOkJo3BXb_7console12document_ops7CHANNEL+0x498>",
+      "  40f3c7:\t75 75                \tjne    40f43e <_RNvNtCs7KmOkJo3BXb_7console8graphics15accept_document+0x95>",
+      "  40f3c9:\tc6 05 e8 a0 00 00 00 \tmovb   $0x0,0xa0e8(%rip)        # 4194b8 <_RNvNtCs7KmOkJo3BXb_7console12document_ops7CHANNEL+0x498>",
+      "  40f3d0:\tb8 20 90 41 00       \tmov    $0x419020,%eax"
+    ],
+    "000000000040f640 <_RNvNtCs7KmOkJo3BXb_7console8graphics15submit_document>:": [
+      "  40f640:\t41 57                \tpush   %r15",
+      "  40f642:\t41 56                \tpush   %r14",
+      "  40f644:\t53                   \tpush   %rbx",
+      "  40f645:\t48 83 ec 10          \tsub    $0x10,%rsp",
+      "  40f649:\t48 89 f3             \tmov    %rsi,%rbx",
+      "  40f64c:\t85 ff                \ttest   %edi,%edi",
+      "  40f64e:\t74 4f                \tje     40f69f <_RNvNtCs7KmOkJo3BXb_7console8graphics15submit_document+0x5f>",
+      "  40f650:\t49 89 e6             \tmov    %rsp,%r14",
+      "  40f653:\t6a 01                \tpush   $0x1",
+      "  40f655:\t5e                   \tpop    %rsi",
+      "  40f656:\t6a 01                \tpush   $0x1"
+    ]
+  },
+  "frame_scope": "final focused staged ELF prologues; not a complete static stack-depth proof",
+  "source_implementation": "7cfa1eb25580b8481b8e7478e65ead126286cc2d",
+  "native_source_count": 144,
+  "console_elf_sha256": "8ae23100798895733e31d04ef3d00c0a9903725f34120cde52d5405630e68bd9",
+  "console_unchanged_since_caret_trial": true,
+  "identical_workflow_and_final_console_elf": true,
+  "final_scenario": "size-sort-removal-postcondition"
+}

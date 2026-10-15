@@ -1,0 +1,14 @@
+{
+  "session_sha256": "990a8f49c286e78ab72b71da7e9da24a2bb18fb36316b7a6a151c17f4a3e954d",
+  "original_session_verdict": "BOUND",
+  "original_observer_failure": "AssertionError: run stat tmp:u60-copy.txt: missing verified outcome stat: err not-found",
+  "scope": "Actual U60 observations through confirmed removal; error stdout independently matched with established diagnostic-aware comparator. No session verdict rewritten.",
+  "stat_not_found_postvalidated": true,
+  "stat_exit": 1,
+  "ten_original_captures_verified": true,
+  "remaining_original_snapshot_bytes": 34,
+  "not_executed_in_this_workflow": [
+    "final cat after removal"
+  ],
+  "required_followup": "Final independent native removal/sort/original-content gate must PASS on the identical console ELF."
+}

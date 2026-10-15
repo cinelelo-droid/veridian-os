@@ -1,0 +1,358 @@
+{
+  "backend": "TCG",
+  "smp": 1,
+  "assistant": false,
+  "qemu_argv": [
+    "/workspace/scratch/u41-qemu/usr/bin/qemu-system-x86_64",
+    "-accel",
+    "tcg",
+    "-cpu",
+    "max",
+    "-smp",
+    "1",
+    "-machine",
+    "q35",
+    "-m",
+    "256",
+    "-display",
+    "none",
+    "-net",
+    "none",
+    "-no-reboot",
+    "-no-shutdown",
+    "-device",
+    "intel-iommu,intremap=on,dma-translation=on",
+    "-drive",
+    "if=pflash,format=raw,readonly=on,file=/workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_CODE_4M.fd",
+    "-drive",
+    "if=pflash,format=raw,file=/workspace/scratch/u60-final-documents-tcg/OVMF_VARS.fd",
+    "-drive",
+    "format=raw,file=fat:rw:/workspace/scratch/u60-final-documents-tcg/esp",
+    "-drive",
+    "file=/workspace/scratch/u60-final-documents-tcg/d1.img,if=none,id=testdrv,format=raw",
+    "-device",
+    "virtio-blk-pci,drive=testdrv,bus=pcie.0,addr=0x3,disable-legacy=on,iommu_platform=on",
+    "-chardev",
+    "socket,id=com1,path=/workspace/scratch/u60-final-documents-tcg/com1.sock,server=on,wait=off",
+    "-serial",
+    "chardev:com1",
+    "-L",
+    "/workspace/scratch/u41-qemu/roms",
+    "-icount",
+    "shift=3,sleep=on",
+    "-qmp",
+    "unix:/workspace/scratch/u60-final-documents-tcg/monitor.sock,server=on,wait=off"
+  ],
+  "head": "1230e14d03b7f38d7c46a5862a63ae02467b36ab",
+  "dirty": false,
+  "verdict": "BOUND",
+  "commands": [
+    {
+      "command": "echo U60-Reply-First",
+      "expected": "U60-Reply-First",
+      "exit_code": null,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000074\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=echo\nU60-Reply-First\n[CONSOLE] desktop composed strips=25\n[CONSOLE] desktop theme=Claro\n[DESKTOP] visible app=4\n"
+    },
+    {
+      "command": "echo U60-Reply-First",
+      "expected": "U60-Reply-First",
+      "exit_code": null,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000074\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=echo\nU60-Reply-First\n[CONSOLE] desktop composed strips=25\n[CONSOLE] desktop theme=Claro\n[DESKTOP] visible app=4\n"
+    },
+    {
+      "reply_before_optional_paint_native": true,
+      "graphical_to_serial_apps": [
+        1,
+        6
+      ]
+    },
+    {
+      "screenshot": "documents-notes-light.png",
+      "sha256": "f9aaa170d7dcc17bda46494b138608662b1a7a5d1ed960dbcda0fbb05f51401f",
+      "bytes": 48195,
+      "source": "actual QEMU VGA framebuffer",
+      "visible_terminal": "                                                        ??????????????????????????????????\n   ?????????                              ???????       ??????????????????????????????????\n                                                        ??????????????????????????????????\n   ???????????????????????????????????????????\n   ??????????????????????????????????????????????????????????????????????????????????????\n    ?????????? ?????? ????\n    ?????? ????\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n   ? ?   ??               ???   ?         ???    ??\n   ????? ??               ????? ?         ?????? ??\n   ???????????????????????????????????????\n   ????????????????????????????????????????",
+      "required_visible_text": [],
+      "anti_aliased_menu_glyphs_verified": true,
+      "pointer_position": [
+        780,
+        420
+      ],
+      "actual_pointer_pixels_verified": true,
+      "snapshot_attempts": 1,
+      "actual_browser_glyphs_verified": [
+        {
+          "x": 56,
+          "y": 118,
+          "text": "Sem nome",
+          "background": [
+            253,
+            253,
+            255
+          ],
+          "ink": [
+            48,
+            52,
+            67
+          ]
+        }
+      ],
+      "actual_note_glyphs_verified": [
+        {
+          "row": 0,
+          "text": "VeridianOS native note",
+          "x": 64,
+          "y": 178
+        },
+        {
+          "row": 1,
+          "text": "Second line",
+          "x": 64,
+          "y": 194
+        }
+      ]
+    },
+    {
+      "overlay_snapshot_attempt": "documents-save-dialog.attempt-1.png",
+      "sha256": "352d62433320cccb8398cb92456a08035654566319072f2f55b859a8bd932e04",
+      "source": "actual QEMU VGA framebuffer",
+      "reason": "provider between overlay erase and redraw"
+    },
+    {
+      "screenshot": "documents-save-dialog.png",
+      "sha256": "410ba31f68d3a7ff293f87a8bbfb5924b1993836f49a3f7d1561a9b643310cec",
+      "bytes": 57246,
+      "source": "actual QEMU VGA framebuffer",
+      "visible_terminal": "                                                        ??????????????????????????????????\n   ?????????                              ???????       ??????????????????????????????????\n                                                        ??????????????????????????????????\n   ???????????????????????????????????????????????????????????????????????\n   ????????????????                                                      ????????????????\n    ?????????? ????  ????????????                                        ?\n    ?????? ????   ?  ????????????                                        ?\n                  ?  ?????????????????????????????????????????????       ?\n                  ?                                                      ?\n                  ?   ?????????????                                      ?\n                  ?   ?????????????                                      ?\n                  ?     ??    ?        ?       ? ?? ?                    ?\n                  ?  ????????????????????????????????                    ?\n                  ?                                                      ?\n                  ?                                                      ?\n                  ?                                                      ?\n                  ?                 ???????????????? ??        ?      ?  ?\n                  ?                 ???????????????? ?     ???????    ?  ?\n                  ?                 ???????????????? ??               ?  ?\n                  ????????????????????????????????????????????????????????\n\n   ? ?   ??               ???   ?         ???    ??\n   ????? ??               ????? ?         ?????? ??\n   ???????????????????????????????????????\n   ????????????????????????????????????????",
+      "required_visible_text": [],
+      "anti_aliased_menu_glyphs_verified": true,
+      "pointer_position": [
+        780,
+        420
+      ],
+      "actual_pointer_pixels_verified": true,
+      "snapshot_attempts": 2,
+      "actual_browser_glyphs_verified": [
+        {
+          "x": 200,
+          "y": 184,
+          "text": "Guardar como",
+          "background": [
+            253,
+            253,
+            255
+          ],
+          "ink": [
+            48,
+            52,
+            67
+          ]
+        }
+      ],
+      "actual_note_glyphs_verified": []
+    },
+    {
+      "overlay_snapshot_attempt": "documents-saved-light.attempt-1.png",
+      "sha256": "ad70895702b5ae10417f3744bdda5b369d0c7a3f1ff3451773e7baab5a0b270c",
+      "source": "actual QEMU VGA framebuffer",
+      "reason": "provider between overlay erase and redraw"
+    },
+    {
+      "screenshot": "documents-saved-light.png",
+      "sha256": "9f014d1254a768f6c740506c1c2ba0c9f9e07d0be209dd5be814aa8f2d67c1ce",
+      "bytes": 48895,
+      "source": "actual QEMU VGA framebuffer",
+      "visible_terminal": "                                                        ??????????????????????????????????\n   ??????????                             ????????????? ??????????????????????????????????\n                                                        ??????????????????????????????????\n   ???????????????????????????????????????????\n   ??????????????????????????????????????????????????????????????????????????????????????\n    ?????????? ?????? ????\n    ?????? ????\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n   ? ?   ??               ???   ?         ???    ??\n   ????? ??               ????? ?         ?????? ??\n   ?????????????????????????????????\n   ?????????????????????????????????",
+      "required_visible_text": [],
+      "anti_aliased_menu_glyphs_verified": true,
+      "pointer_position": [
+        780,
+        420
+      ],
+      "actual_pointer_pixels_verified": true,
+      "snapshot_attempts": 2,
+      "actual_browser_glyphs_verified": [
+        {
+          "x": 56,
+          "y": 118,
+          "text": "u60-note.txt",
+          "background": [
+            253,
+            253,
+            255
+          ],
+          "ink": [
+            48,
+            52,
+            67
+          ]
+        }
+      ],
+      "actual_note_glyphs_verified": [
+        {
+          "row": 0,
+          "text": "VeridianOS native note",
+          "x": 64,
+          "y": 178
+        },
+        {
+          "row": 1,
+          "text": "Second line",
+          "x": 64,
+          "y": 194
+        }
+      ]
+    },
+    {
+      "command": "run cat tmp:u60-note.txt",
+      "expected": "V(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*e(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*r(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*i(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*d(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*i(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*a(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*n(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*O(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*S(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*\\ (?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*n(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*a(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*t(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*i(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*v(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*e(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*\\ (?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*n(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*o(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*t(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*e(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*\\\n(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*S(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*e(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*c(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*o(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*n(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*d(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*\\ (?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*l(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*i(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*n(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*e",
+      "exit_code": 0,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000074\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] desktop composed strips=25\n[CONSOLE] desktop theme=Claro\n[DESKTOP] visible app=4\n[SHELL] cmd=run\n[registry] Received IPC! op=OP_LOOKUP\n[SPAWN] run cat -> band 0\n[loader] Spawning driver domain 'spawned-program.elf'...\n[loader] driver domain spawned successfully!\n[registry] Received IPC! op=OP_LOOKUP\nspawned cat pid=8 state=live\n[registry] Received IPC! op=OP_LOOKUP\nVeridianOS native note\nSecond line[registry] Received IPC! op=OP_NOTIFY_EXIT\n[SPAWN] reaped band 0\nwait pid=8 exited code=0\n"
+    },
+    {
+      "screenshot": "documents-existing-name.png",
+      "sha256": "a38e13d31daeafc8288b60caf2fa499b3ddd22d11ffbea4210e07d30c4abd8c0",
+      "bytes": 48803,
+      "source": "actual QEMU VGA framebuffer",
+      "visible_terminal": "                                                        ??????????????????????????????????\n   ??????????                             ????????????? ??????????????????????????????????\n                                                        ??????????????????????????????????\n   ???????????????????????????????????????????\n   ??????????????????????????????????????????????????????????????????????????????????????\n    ?????????? ?????? ????\n    ?????? ????\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n   ? ?   ??               ???   ?         ???    ??\n   ????? ??               ????? ?         ?????? ??\n   ??????? ????????????????????????????????\n   ?????????????????????????????????????????",
+      "required_visible_text": [],
+      "anti_aliased_menu_glyphs_verified": true,
+      "pointer_position": [
+        780,
+        420
+      ],
+      "actual_pointer_pixels_verified": true,
+      "snapshot_attempts": 1,
+      "actual_browser_glyphs_verified": [
+        {
+          "x": 56,
+          "y": 476,
+          "text": "Ja existe. Escolhe outro nome; rascunho mantido.",
+          "background": [
+            253,
+            253,
+            255
+          ],
+          "ink": [
+            121,
+            120,
+            137
+          ]
+        }
+      ],
+      "actual_note_glyphs_verified": []
+    },
+    {
+      "command": "run cat tmp:u60-note.txt",
+      "expected": "V(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*e(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*r(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*i(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*d(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*i(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*a(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*n(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*O(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*S(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*\\ (?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*n(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*a(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*t(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*i(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*v(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*e(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*\\ (?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*n(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*o(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*t(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*e(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*\\\n(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*S(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*e(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*c(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*o(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*n(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*d(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*\\ (?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*l(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*i(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*n(?:\\[(?:registry|CONSOLE|SHELL|loader|SPAWN|init|bootcheck)\\][^\\n]*\\n)*e",
+      "exit_code": 0,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000074\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] desktop composed strips=25\n[CONSOLE] desktop theme=Claro\n[DESKTOP] visible app=4\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=run\n[registry] Received IPC! op=OP_LOOKUP\n[SPAWN] run cat -> band 0\n[loader] Spawning driver domain 'spawned-program.elf'...\n[loader] driver domain spawned successfully!\n[registry] Received IPC! op=OP_LOOKUP\nspawned cat pid=9 state=live\n[registry] Received IPC! op=OP_LOOKUP\nVeridianOS native note\nSecond line[registry] Received IPC! op=OP_NOTIFY_EXIT\n[SPAWN] reaped band 0\nwait pid=9 exited code=0\n"
+    },
+    {
+      "screenshot": "documents-imported-copy.png",
+      "sha256": "d3f2ab1646fa661bc42dab857f20081c6005f8af34ceab769f8cb4ab50d6fe70",
+      "bytes": 48673,
+      "source": "actual QEMU VGA framebuffer",
+      "visible_terminal": "                                                        ??????????????????????????????????\n   ?????????                              ???????       ??????????????????????????????????\n                                                        ??????????????????????????????????\n   ???????????????????????????????????????????\n   ??????????????????????????????????????????????????????????????????????????????????????\n    ?????????????????????????? ????? ???? ??????????\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n   ? ?   ??               ???   ?         ???    ?\n   ????? ??               ????? ?         ?????? ?\n   ?????????????????????????????????????????\n   ?????????????????????????????????????????",
+      "required_visible_text": [],
+      "anti_aliased_menu_glyphs_verified": true,
+      "pointer_position": [
+        780,
+        420
+      ],
+      "actual_pointer_pixels_verified": true,
+      "snapshot_attempts": 1,
+      "actual_browser_glyphs_verified": [
+        {
+          "x": 56,
+          "y": 118,
+          "text": "Sem nome",
+          "background": [
+            253,
+            253,
+            255
+          ],
+          "ink": [
+            48,
+            52,
+            67
+          ]
+        }
+      ]
+    }
+  ],
+  "error": "AssertionError: real glyph absent: 'VERIDIAN-D1-FILE-CONTENT-0 hello from virtio-blk' at (64, 181)",
+  "diagnostic": {
+    "greeting": {
+      "QMP": {
+        "version": {
+          "qemu": {
+            "micro": 13,
+            "minor": 0,
+            "major": 10
+          },
+          "package": "Debian 1:10.0.13+ds-0+deb13u1"
+        },
+        "capabilities": [
+          "oob"
+        ]
+      }
+    },
+    "capabilities": {
+      "return": {},
+      "id": "capabilities"
+    },
+    "status": {
+      "return": {
+        "status": "running",
+        "running": true
+      },
+      "id": "status"
+    },
+    "cpus": {
+      "return": [
+        {
+          "thread-id": 33324,
+          "props": {
+            "core-id": 0,
+            "thread-id": 0,
+            "socket-id": 0
+          },
+          "qom-path": "/machine/unattached/device[0]",
+          "cpu-index": 0,
+          "target": "x86_64"
+        }
+      ],
+      "id": "cpus"
+    },
+    "registers": {
+      "return": "\r\nCPU#0\r\nRAX=ffff8000fee00020 RBX=ffffffff807b85c0 RCX=ffffffff807b8600 RDX=ffffffff80917a60\r\nRSI=ffffffff807b8600 RDI=ffffffff80a630b0 RBP=ffffffff807b7040 RSP=ffffffff80a41110\r\nR8 =ffffffff807b7040 R9 =0000000000000000 R10=000000000bfad000 R11=0000000000000000\r\nR12=0000000000000005 R13=ffffffff807b7000 R14=000000000fe6a000 R15=ffffffff807b8600\r\nRIP=ffffffff80093e70 RFL=00000082 [--S----] CPL=0 II=0 A20=1 SMM=0 HLT=0\r\nES =0000 0000000000000000 ffffffff 00cf1300\r\nCS =0008 0000000000000000 ffffffff 00a09b00 DPL=0 CS64 [-RA]\r\nSS =0010 0000000000000000 ffffffff 00c09300 DPL=0 DS   [-WA]\r\nDS =0000 0000000000000000 ffffffff 00cf1300\r\nFS =0000 0000000000000000 ffffffff 00cf1300\r\nGS =0000 ffffffff82a39dd0 ffffffff 00cf1300\r\nLDT=0000 0000000000000000 0000ffff 00008200 DPL=0 LDT\r\nTR =0028 ffffffff809179f8 00002068 00008900 DPL=0 TSS64-avl\r\nGDT=     ffffffff80917890 00000037\r\nIDT=     ffffffff829f8d02 00000fff\r\nCR0=8001003b CR2=0000000000000000 CR3=000000000bfad000 CR4=00340668\r\nDR0=0000000000000000 DR1=0000000000000000 DR2=0000000000000000 DR3=0000000000000000 \r\nDR6=00000000ffff0ff0 DR7=0000000000000400\r\nEFER=0000000000000d01\r\nFCW=037f FSW=0000 [ST=0] FTW=00 MXCSR=00001f80\r\nFPR0=0000000000000000 0000 FPR1=0000000000000000 0000\r\nFPR2=0000000000000000 0000 FPR3=0000000000000000 0000\r\nFPR4=0000000000000000 0000 FPR5=0000000000000000 0000\r\nFPR6=0000000000000000 0000 FPR7=8000000000000000 4006\r\nYMM00=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM01=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM02=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM03=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM04=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM05=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM06=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM07=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM08=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM09=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM10=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM11=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM12=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM13=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM14=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM15=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\n",
+      "id": "registers"
+    },
+    "lapic": {
+      "return": "dumping local APIC state for CPU 0 \r\n\r\nLVT0\t 0x00000700 active-hi edge                              ExtINT (vec 0)\r\nLVT1\t 0x00000400 active-hi edge                              NMI   \r\nLVTPC\t 0x00010000 active-hi edge  masked                      Fixed  (vec 0)\r\nLVTERR\t 0x00010000 active-hi edge  masked                      Fixed  (vec 0)\r\nLVTTHMR\t 0x00010000 active-hi edge  masked                      Fixed  (vec 0)\r\nLVTT\t 0x00000020 active-hi edge                 one-shot     Fixed  (vec 32)\r\nTimer\t DCR=0x3 (divide by 16) initial_count = 62496 current_count = 62485\r\nSPIV\t 0x0000010f APIC enabled, focus=off, spurious vec 15\r\nICR\t 0x00000000 physical edge de-assert no-shorthand\r\nICR2\t 0x00000000 cpu 0 (X2APIC ID)\r\nESR\t 0x00000000\r\nISR\t (none)\r\nIRR\t (none)\r\n\r\nAPR 0x00 TPR 0x00 DFR 0x0f LDR 0x00 PPR 0x00\r\n",
+      "id": "lapic"
+    },
+    "pause": {
+      "return": {},
+      "id": "stop"
+    },
+    "paused_registers": {
+      "return": "\r\nCPU#0\r\nRAX=ffff8000fee00020 RBX=0000000000000000 RCX=0000000000000000 RDX=0000000000000000\r\nRSI=000000000cf9c000 RDI=000ffffffffff000 RBP=0000000000000000 RSP=ffffffff80c21290\r\nR8 =0000000000000005 R9 =0000000000000000 R10=0000000000000000 R11=0000000000000246\r\nR12=0000000000000000 R13=ffffffff80c23030 R14=0000000000000000 R15=0000000000000000\r\nRIP=ffffffff80093e72 RFL=00000086 [--S--P-] CPL=0 II=0 A20=1 SMM=0 HLT=0\r\nES =0000 0000000000000000 ffffffff 00cf1300\r\nCS =0008 0000000000000000 ffffffff 00a09b00 DPL=0 CS64 [-RA]\r\nSS =0010 0000000000000000 ffffffff 00c09300 DPL=0 DS   [-WA]\r\nDS =0000 0000000000000000 ffffffff 00cf1300\r\nFS =0000 0000000000000000 ffffffff 00cf1300\r\nGS =0000 ffffffff82a39dd0 ffffffff 00cf1300\r\nLDT=0000 0000000000000000 0000ffff 00008200 DPL=0 LDT\r\nTR =0028 ffffffff809179f8 00002068 00008900 DPL=0 TSS64-avl\r\nGDT=     ffffffff80917890 00000037\r\nIDT=     ffffffff829f8d02 00000fff\r\nCR0=8001003b CR2=0000000000000000 CR3=000000000cf9c000 CR4=00340668\r\nDR0=0000000000000000 DR1=0000000000000000 DR2=0000000000000000 DR3=0000000000000000 \r\nDR6=00000000ffff0ff0 DR7=0000000000000400\r\nEFER=0000000000000d01\r\nFCW=037f FSW=0000 [ST=0] FTW=00 MXCSR=00001f80\r\nFPR0=0000000000000000 0000 FPR1=0000000000000000 0000\r\nFPR2=0000000000000000 0000 FPR3=0000000000000000 0000\r\nFPR4=0000000000000000 0000 FPR5=0000000000000000 0000\r\nFPR6=0000000000000000 0000 FPR7=8000000000000000 4006\r\nYMM00=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM01=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM02=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM03=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM04=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM05=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM06=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM07=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM08=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM09=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM10=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM11=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM12=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM13=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM14=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM15=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\n",
+      "id": "human-monitor-command"
+    },
+    "paused_stack": {
+      "return": "ffffffff80c21290: 0x0000000000000000 0xffffffff80093ee9\r\nffffffff80c212a0: 0x0000000000000000 0x0000000000000082\r\nffffffff80c212b0: 0x0000000000000000 0x0000000000000000\r\nffffffff80c212c0: 0x0000000000000000 0x0000000000000000\r\nffffffff80c212d0: 0x0000000000020000 0x0000000000000000\r\nffffffff80c212e0: 0x0000000000000000 0x0000000000020000\r\nffffffff80c212f0: 0x0000000000000000 0x0000000000000000\r\nffffffff80c21300: 0x0000000000020000 0x0000000000000002\r\nffffffff80c21310: 0x0000000000000000 0xffffffff800a5bdf\r\nffffffff80c21320: 0x0000000000000000 0xffffffff80079a39\r\nffffffff80c21330: 0x0000000000000000 0x0000000000000000\r\nffffffff80c21340: 0x0000000000000000 0x0000000000000000\r\nffffffff80c21350: 0x0000000000000000 0x0000000000000000\r\nffffffff80c21360: 0x0000000000000000 0x0000000000000000\r\nffffffff80c21370: 0x0000000000000000 0x0000000000000000\r\nffffffff80c21380: 0x0000000000000000 0x0000000000000000\r\nffffffff80c21390: 0x0000000000000000 0x0000000000000000\r\nffffffff80c213a0: 0x0000000000000000 0x0000000000000000\r\nffffffff80c213b0: 0x0000000000000000 0x0000000000000000\r\nffffffff80c213c0: 0x0000000000000000 0x0000000000000000\r\nffffffff80c213d0: 0x0000000000000000 0x0000000000000000\r\nffffffff80c213e0: 0x0000000000000000 0x0000000000000000\r\nffffffff80c213f0: 0x0000000000000000 0x0000000000000000\r\nffffffff80c21400: 0x0000000000000000 0x0000000000000000\r\nffffffff80c21410: 0x0000000000000000 0x0000000000000000\r\nffffffff80c21420: 0x0000000000000000 0x0000000000000000\r\nffffffff80c21430: 0x0000000000000000 0x0000000000000000\r\nffffffff80c21440: 0x0000000000000000 0x0000000000000000\r\nffffffff80c21450: 0x0000000000000000 0x0000000000000000\r\nffffffff80c21460: 0x0000000000000000 0x0000000000000000\r\nffffffff80c21470: 0x0000000000000000 0x0000000000000000\r\nffffffff80c21480: 0x0000000000000000 0x0000000000000000\r\nffffffff80c21490: 0x0000000000000000 0x0000000000000000\r\nffffffff80c214a0: 0x0000000000000000 0x0000000000000000\r\nffffffff80c214b0: 0x0000000000000000 0x0000000000000000\r\nffffffff80c214c0: 0x0000000000000008 0x000000010000001f\r\nffffffff80c214d0: 0x00000001000001cb 0x0000000000000003\r\nffffffff80c214e0: 0x0000000000000000 0x0000000000000000\r\nffffffff80c214f0: 0x0000000000000000 0x0000000000000000\r\nffffffff80c21500: 0x0000000000000000 0x0000000000000000\r\nffffffff80c21510: 0x0000000000000000 0x0000000000000000\r\nffffffff80c21520: 0x0000000000000000 0x0000000000000000\r\nffffffff80c21530: 0x0000000000000000 0x0000000000000000\r\nffffffff80c21540: 0x0000000000000000 0x0000000000000000\r\nffffffff80c21550: 0x0000000000000000 0x0000000000000000\r\nffffffff80c21560: 0x0000000000000000 0x0000000000000000\r\nffffffff80c21570: 0x0000000000000000 0x0000000000000000\r\nffffffff80c21580: 0x0000000000000000 0x0000000000000000\r\n",
+      "id": "human-monitor-command"
+    },
+    "resume": {
+      "return": {},
+      "id": "cont"
+    }
+  },
+  "qemu_returncode": 0
+}

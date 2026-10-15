@@ -94,3 +94,18 @@ file sizes: sort by bytes reverses name order, the selected copy is removed,
 Known registry diagnostics may split stdout; the observer uses the established
 `raw_literal` comparator. Retained sessions keep their original verdicts; separate
 postvalidation never rewrites a failed observer session into a PASS.
+
+## Recorded validation scope
+
+| Native leg | Source pin | Original session verdict | Observations |
+| --- | --- | --- | --- |
+| U53–U59 regression prefix | `66158315e` | BOUND, intentional stop at Notes entry | Completed previous application scenarios; handoff offset/hash retained. |
+| Document workflow | `d7d4de9bb` | BOUND, strict stdout comparator | All ten VGA captures and operations through removal; unchanged `stat` output independently proves not-found/code1 despite an interleaved diagnostic. The final `cat` was not executed in this session. |
+| Final removal postconditions | `7cfa1eb25` | PASS | Actual size-order reversal, intended-file removal, not-found/code1 and original 34-byte content read after removal. Console ELF matches the document-workflow ELF byte-for-byte. |
+
+The final observer uses the diagnostic-aware comparator. The evidence records
+these scoped legs; it does not claim a full combined U60-session PASS.
+
+Original native captures: [Notes](../kernel/logs/u60/tcg/workflow-observer-bound/documents-saved-light.png),
+[search and sorting](../kernel/logs/u60/tcg/workflow-observer-bound/documents-files-search-sort.png),
+[final removal](../kernel/logs/u60/tcg/final/removal-current-result.png).

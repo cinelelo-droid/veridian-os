@@ -1,0 +1,1 @@
+{"finding":"Imported text starts with cursor0; native note caret overlays pixels of its first glyph. Whole-text pixel proof correctly failed at64,181.","correction":"Send actual End key and wait for composition before imported-text capture. No pixels are ignored or edited; product bodies unchanged. The failed original PNG and BOUND session remain retained."}

@@ -1,0 +1,13 @@
+{
+  "completed_prefix": "run-u59-tcg.exercise",
+  "intentionally_stopped": true,
+  "source_pin": "66158315e3b18933a398f9dfb31d4c32a0fb35b3",
+  "marker": "[NOTES] visible bytes=0 cursor=0 dirty=no pending=no status=ready",
+  "marker_offset": 212210,
+  "prefix_sha256": "4dac2ba6e6f71af9215e58d714eaf42324fba6b9221eb679c3e77e8c1ff2a8ad",
+  "final_workspace_png_sha256": "3956f96670b5be9ed173975126b310cb2b2d696a666a051a8c082df1282d8348",
+  "reason": "U53-U59 returned before the unique Notes-entry handoff; final U60 documents execute separately at final source. Overall combined session remains BOUND and is not credited as a full U60 PASS.",
+  "signal": "SIGINT",
+  "pid": 21606,
+  "timestamp": "2026-10-15T21:13:33.670370+00:00"
+}

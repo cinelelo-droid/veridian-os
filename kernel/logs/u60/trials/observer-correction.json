@@ -1,0 +1,5 @@
+{
+  "finding": "Observer expected stat: not-found, while production/native U48 contract is stat: err not-found. Corrected exact refusal expectation before final session. Initial focused observer also had expected size33 instead of actual34; final source uses len(draft).",
+  "obsolete_full_run": "/workspace/scratch/u60-delivery-tcg",
+  "product_change": false
+}

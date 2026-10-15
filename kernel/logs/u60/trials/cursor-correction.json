@@ -1,0 +1,5 @@
+{
+  "finding": "At exact80-column boundary plus LF, insertion positions before and after LF aliased. Keep the hard newline position at physical column80; next line starts at column0. Regression clicks next-line start and inserts before its text.",
+  "prior_probe": "stopped after successful real save, duplicate-name refusal and text import; superseded source and observer",
+  "prior_full": "stopped before document scenario to rebuild canonical bytes"
+}
