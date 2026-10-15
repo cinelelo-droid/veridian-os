@@ -197,6 +197,33 @@ $MarkerProfiles = [ordered]@{
         "[init] Found and spawning 'registry.elf'",
         "[init] Found and spawning 'llm_agent.elf'"
     )
+    # lane06: honest 'default' variant for integration tips where the agent
+    # spawn-gate deterministically skips every agent. Regression mechanism
+    # (verified 2026-10-15 on integration/native-alpha a5ab656): init's
+    # loader mints each agent's scratch frame with rights=0xFFFFFFFF, and
+    # lane15's strict SYS_CNODE_MINT arg decode (commit 8c4b0c9, landed via
+    # merge af3594e 'Merge branch lane/15-sec-syscall-ipc') rejects bits
+    # outside CapRights::ALL=0x1F -> 'failed to inject scratch frame'.
+    # The skip lines are asserted VERBATIM so the gate documents the
+    # regression rather than silently accepting any agent outcome; the
+    # scripted-shell steps then still prove the interactive shell end to end.
+    'lane06-agentskip' = @(
+        '[BOOT] VeridianOS Bootloader',
+        '[KERN] VeridianOS boot',
+        '[KERN] BootInfo validated',
+        '[KERN] Memory management initialized',
+        'VeridianOS Phase V: Userland Transition',
+        '[KERN] Found initramfs',
+        '[LOADER] Process spawned and scheduled',
+        '[SCHED] Scheduler started',
+        '[init] Initramfs loaded successfully at ring 3!',
+        "[init] Found and spawning 'registry.elf'",
+        '[INIT] agent registry skipped: failed to inject scratch frame',
+        "[init] Found and spawning 'llm_agent.elf'",
+        '[INIT] agent llm_agent skipped: registry not spawned',
+        '[INIT] agent vision_agent skipped: registry not spawned',
+        '[init] Interactive shell is live'
+    )
     'storage'         = @(
         '[BOOT] VeridianOS Bootloader',
         '[KERN] VeridianOS boot',
