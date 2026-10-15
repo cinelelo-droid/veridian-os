@@ -37,7 +37,10 @@ use crate::platform::device_tree::DeviceId;
 use crate::platform::interrupt::PciBdf;
 #[cfg(test)]
 use crate::platform::iommu_wiring::{DeviceProtection, resolve_protection};
-#[cfg(test)]
+// PHASE2_BROKER lives in `platform::wiring`, which the kernel compiles
+// only under `r02b-i1-logical-topology`; the host harness mounts wiring
+// unconditionally, so `test` covers the host path.
+#[cfg(any(test, feature = "r02b-i1-logical-topology"))]
 use crate::platform::wiring::PHASE2_BROKER;
 #[cfg(test)]
 use crate::platform::wiring::PHASE2_STATE;
@@ -2473,7 +2476,7 @@ impl CapabilitySpace {
     ) {
         // Record the first fault and increment the count, then release the
         // borrow so the quarantine attempt can re-borrow `self`.
-        let (notif_id, lifecycle, fault_count, budget, cur_containment) = {
+        let (notif_binding, lifecycle, fault_count, budget, cur_containment) = {
             let Some(domain) = self.dma_domain_object_mut(domain_id) else {
                 return;
             };
@@ -2546,12 +2549,30 @@ impl CapabilitySpace {
 
             // §4.6 owner notification: word0 (reason) + label (domain hint),
             // no capability slots.
-            if let Some(notif_id) = notif_id {
-                if let Some(notif) = self.notification_mut(notif_id) {
-                    // Pack fault reason into low 32 bits and the domain id as a
-                    // source hint into the high 32 bits.
-                    let word = (reason & 0xffff_ffff) | ((domain_id & 0xffff_ffff) << 32);
-                    let _ = notif.signal(word);
+            if let Some(binding) = notif_binding {
+                // R-16-D: the fault word may only reach the notification
+                // instance the binding was minted for — (index, generation)
+                // exact. A bound object that has since been freed (whether
+                // or not its slot was recycled) is generation-mismatched or
+                // empty and must never be signaled.
+                let live = self
+                    .registry_live_generation(CapType::Notification, binding.id)
+                    == Some(binding.generation);
+                if live {
+                    if let Some(notif) = self.notification_mut(binding.id) {
+                        // Pack fault reason into low 32 bits and the domain id as a
+                        // source hint into the high 32 bits.
+                        let word = (reason & 0xffff_ffff) | ((domain_id & 0xffff_ffff) << 32);
+                        let _ = notif.signal(word);
+                    }
+                } else {
+                    // The bound instance is dead; a registry slot generation
+                    // never goes backwards, so this binding can never become
+                    // live again — release it rather than leave a stale
+                    // pointer riding every future fault.
+                    if let Some(domain) = self.dma_domain_object_mut(domain_id) {
+                        domain.notification = None;
+                    }
                 }
             }
         }
@@ -4151,6 +4172,17 @@ where
 
 pub(crate) fn remove_thread_from_ipc_queues(thread_idx: usize) {
     CAP_SPACE.lock().remove_thread_from_ipc_queues(thread_idx);
+}
+
+pub(crate) fn remove_timed_out_thread_from_ipc_queues(thread_idx: usize, generation: u64) -> bool {
+    let mut space = CAP_SPACE.lock();
+    let live = crate::sched::scheduler::with_tcb_mut(thread_idx, |tcb| {
+        tcb.generation == generation && !tcb.dying && tcb.ipc_timed_out
+    }).unwrap_or(false);
+    if live {
+        space.remove_thread_from_ipc_queues(thread_idx);
+    }
+    live
 }
 
 /// REV-01: every operation that walks a CSpace root takes the retained
@@ -6088,6 +6120,22 @@ impl CapabilitySpace {
             // 19.13 REV-09 seam: a backend refusal at the last step of a
             // Phase-B free — the caller must count it retained.
             return false;
+        }
+        // R-16-F: retire the broker's (device, domain, generation)
+        // attachment claims bound to this domain instance BEFORE the
+        // object record drops — the domain token `clear_dma_attachment`
+        // needs dies with the record, and no other reachable path
+        // releases the claim, so a leaked `attachment_issued` would
+        // brick the device for re-issue forever. Domain-token scoped:
+        // claims on other domains are untouched. `PHASE2_BROKER` exists
+        // only where `platform::wiring` does (`r02b-i1-logical-topology`,
+        // or always on the host mirror); a broker-less build can hold
+        // no claims.
+        #[cfg(any(test, feature = "r02b-i1-logical-topology"))]
+        if let Some(domain) = self.dma_domain_object(domain_id) {
+            if let Some(broker) = PHASE2_BROKER.lock().as_mut() {
+                let _ = broker.clear_dma_attachments_for_domain(domain.broker_token());
+            }
         }
         self.dma_domains[(domain_id - 1) as usize].object = None;
         // REV-07: the slot's queue entry dies with the object — no stale

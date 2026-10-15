@@ -48,9 +48,9 @@
 | 31 | IOPORT_ENABLE | IMPLEMENTED | IoPort cap ranges; `object_ref` start/end extracted by `& 0xFFFF` field casts — lossless, ranges ⊆ root `0..=0xFFFF` by mint containment (legit-masked, L12) |
 | 32 | INTERRUPT_BIND | IMPLEMENTED | full-cap binding (REV-01); `irq` = low `object_ref` field, `as u8` lossless under mint-containment invariant (caps ⊆ root `0..=0xFF`, not retypable); `irq_in_range` bounds to I/O APIC |
 | 33–34 | CALL / REPLY_RECV | IMPLEMENTED | IPC + timeout |
-| 35 | POLICY_INJECT | IMPLEMENTED | Policy cap WRITE, rules validation |
+| 35 | POLICY_INJECT | IMPLEMENTED | Policy cap WRITE + rules-window copyin (canonical/mapped/fixed-size) + caller-root target scope — cross-root needs REVOKE on the Policy token (L14-F1) |
 | 36 | IRQ_ACK | IMPLEMENTED | same `object_ref` irq extraction as INTERRUPT_BIND (mint-invariant bounded); `irq_in_range` bound |
-| 37–38 | TCB_MIGRATE / SET_AFFINITY | IMPLEMENTED | cpu index bounds |
+| 37–38 | TCB_MIGRATE / SET_AFFINITY | IMPLEMENTED | cpu index bounds + caller-root target scope — MIGRATE gates on the Policy token (REVOKE for cross-root, L14-F2); SET_AFFINITY on a Tcb WRITE cap (REVOKE for cross-root) |
 | 39 | VSPACE_MAP_ANON | FEATURE-GATED `vspace-map-anon` (dev concession) | canonical-top bound, atomic rollback; off → `u64::MAX` + log |
 | 40–47 | VIRTIO_* | FEATURE-GATED `virtio` (+`pci-program` for MMIO paths) | WRITE/READ cap + active-device gate; **queue idx/size `narrow_arg::<u16>`, status `narrow_arg::<u8>` (were `as` truncations — L12)**; see flag below |
 | 48 | VIRTIO_ROUNDTRIP_RESULT | FEATURE-GATED `virtio` + `pci-program` | — |
@@ -97,8 +97,10 @@
   closed via the `dma_map_and_record` stub). Under `iommu-program` the
   verb is exact-match: `(iova, len)` must name the entry's recorded DMA
   window, else `SYS_ERR_DMA_DENIED` (unmap-of-unmapped is never a silent
-  success); on commit the record is cleared so a repeated unmap reports
-  nothing-mapped.
+  success); a bound device with no programmed domain also reports
+  `SYS_ERR_DMA_UNSUPPORTED`. On commit the record retires via
+  `retire_window` strictly AFTER the IOTLB flush (G-19-2 ordering), so a
+  repeated unmap reports nothing-mapped.
 - ~~`SYS_VIRTIO_DMA_UNMAP` has a redundant `if !entry.active` check after
   the `Some(e) if e.active` match arm (harmless dead check).~~
   **RESOLVED (L08):** removed — the match guard already proves `active`.

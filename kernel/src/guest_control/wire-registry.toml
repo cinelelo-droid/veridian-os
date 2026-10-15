@@ -21,6 +21,14 @@ component_lifecycle = { bit = 2, value = 4, depends_on = ["bidirectional_request
 resource_grants = { bit = 3, value = 8, depends_on = ["bidirectional_requests"] }
 resource_revocation = { bit = 4, value = 16, depends_on = ["resource_grants"] }
 
+# Extension feature space (bits 32..=63): unratified drafts live here, the
+# feature-bit analogue of the 0x8000.. extension message space, and are
+# intentionally absent from the ratified rows above. Currently assigned:
+#   guest_exec = { bit = 32, value = 4294967296, depends_on = [] }
+# guest_exec is only a *known* negotiable bit when the `gcp-exec` cargo
+# feature is compiled in (default-off); otherwise it fails closed as an
+# unknown bit. See docs/phase-11_5-gcp-exec-proposal.md.
+
 # Direction fields are intentionally separate: a request/response pair is not
 # represented as directions="both". "target-inherited" is used only by
 # CANCEL_REQUEST, whose origin follows the target request namespace.

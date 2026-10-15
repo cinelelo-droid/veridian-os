@@ -3,19 +3,21 @@
 //! Coverage contract from the task:
 //!   - exact-match window gate (`unmap_window_exact`): unmap-of-unmapped
 //!     is a typed `WindowNotMapped` rejection, never a silent success;
-//!   - window record lifecycle: `record_window` (first-wins) -> exact
-//!     match -> post-commit clear -> repeated unmap reports not-mapped;
+//!   - window record lifecycle: `record_window` (single live window —
+//!     a second record refuses `OrderingViolation`) -> exact match ->
+//!     post-commit `retire_window` -> repeated unmap reports not-mapped;
 //!   - active-gate ordering: the dispatch arm's `Some(e) if e.active`
 //!     guard runs before any window work (mirrored here by
 //!     `record_window`'s DeviceInactive refusal);
 //!   - ABI return-code pins: the arm's typed outcomes
-//!     (`SYS_ERR_DMA_UNSUPPORTED` without `iommu-program`,
-//!     `SYS_ERR_DMA_DENIED` on window mismatch) stay wired to the
-//!     documented constants.
+//!     (`SYS_ERR_DMA_UNSUPPORTED` without `iommu-program` or a
+//!     programmed domain, `SYS_ERR_DMA_DENIED` on window mismatch) stay
+//!     wired to the documented constants.
 
 use crate::pci::device::Bdf;
 use crate::virtio::handoff::{
-    record_window, register_device, unmap_window_exact, DmaWindow, HandoffError, VIRTIO_DEVICES,
+    record_window, register_device, retire_window, unmap_window_exact, DmaWindow, HandoffError,
+    VIRTIO_DEVICES,
 };
 use crate::virtio_tests::handoff::{
     create_broker_mmio_grant, create_mock_authority, create_mock_device,
@@ -120,12 +122,19 @@ fn unmap_record_clear_makes_second_unmap_report_not_mapped() {
     )
     .expect("record ok");
 
-    let mut table = VIRTIO_DEVICES.lock();
-    // Mirrors the dispatch arm: gate, then on backend commit clear the
-    // record inside the same lock hold.
-    let entry = table[handle as usize].as_mut().unwrap();
-    assert!(unmap_window_exact(entry, WIN_IOVA, WIN_LEN).is_ok());
-    entry.window = None;
+    // Mirrors the dispatch arm: gate under the lock, then after the
+    // backend commits the record retires via `retire_window`.
+    {
+        let table = VIRTIO_DEVICES.lock();
+        let entry = table[handle as usize].as_ref().unwrap();
+        assert!(unmap_window_exact(entry, WIN_IOVA, WIN_LEN).is_ok());
+    }
+    assert!(
+        retire_window(handle, WIN_IOVA, WIN_LEN),
+        "exact-match unmap retires the record (G-19-2)"
+    );
+    let table = VIRTIO_DEVICES.lock();
+    let entry = table[handle as usize].as_ref().unwrap();
     // Second unmap of the same range must now report nothing-mapped.
     assert_eq!(
         unmap_window_exact(entry, WIN_IOVA, WIN_LEN),
@@ -136,11 +145,13 @@ fn unmap_record_clear_makes_second_unmap_report_not_mapped() {
 }
 
 #[test]
-fn record_window_first_write_wins() {
-    // `record_window` uses get_or_insert: only the first mapped window is
-    // recorded. The unmap contract is keyed to that record, so naming a
-    // later (unrecorded) mapping is a typed rejection — the verb cannot
-    // be used to retire windows the gate never saw.
+fn record_window_refuses_second_live_window_and_unmap_follows_record() {
+    // G-19-2 single-live-window limit: `record_window` refuses a second
+    // live window with `OrderingViolation` (the map path rolls the
+    // hardware mapping back on that refusal, so nothing unrecorded can
+    // exist). The unmap contract is keyed to the record, so naming a
+    // refused (never-recorded) mapping is a typed rejection — the verb
+    // cannot retire windows the gate never saw.
     let handle = registered_handle();
     record_window(
         handle,
@@ -151,18 +162,21 @@ fn record_window_first_write_wins() {
         },
     )
     .expect("first record ok");
-    record_window(
-        handle,
-        DmaWindow {
-            iova: 0x5000_0000,
-            hpa: 0x0300_0000,
-            len: 0x2000,
-        },
-    )
-    .expect("second record ok (no-op)");
+    assert_eq!(
+        record_window(
+            handle,
+            DmaWindow {
+                iova: 0x5000_0000,
+                hpa: 0x0300_0000,
+                len: 0x2000,
+            },
+        ),
+        Err(HandoffError::OrderingViolation)
+    );
 
     let table = VIRTIO_DEVICES.lock();
     let entry = table[handle as usize].as_ref().unwrap();
+    // First record still authoritative — no silent replace.
     assert_eq!(entry.window.unwrap().iova, WIN_IOVA);
     assert_eq!(
         unmap_window_exact(entry, 0x5000_0000, 0x2000),

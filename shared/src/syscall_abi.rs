@@ -130,9 +130,12 @@
 //!   record is returned in RSI=reason, RDX=iova, R10=device_attachment_id.
 //! - **ⁱ** `SYS_VIRTIO_DMA_UNMAP` (Lane-08 audit closeout): exact-match
 //!   contract — `(iova, len)` must name the recorded DMA window, else
-//!   `SYS_ERR_DMA_DENIED` (nothing was unmapped). Without an
-//!   `iommu-program` backend the verb cannot have ever mapped anything,
-//!   so it reports `SYS_ERR_DMA_UNSUPPORTED` — never a silent `0`.
+//!   `SYS_ERR_DMA_DENIED` (nothing was unmapped). The verb reports
+//!   `SYS_ERR_DMA_UNSUPPORTED` when no translation backend can exist
+//!   — a build without `iommu-program`, or a bound device with no
+//!   programmed domain — since nothing could ever have been mapped.
+//!   On commit the record retires after the IOTLB flush, so a repeated
+//!   unmap of the same range reports nothing-mapped: never a silent `0`.
 //!
 //! ### `SYS_TCB_CONFIGURE` Notes
 //!

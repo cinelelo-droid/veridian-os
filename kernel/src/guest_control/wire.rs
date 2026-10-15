@@ -48,6 +48,91 @@ pub const SUPPORTED_FEATURES: u64 = FEATURE_BIDIRECTIONAL_REQUESTS
     | FEATURE_COMPONENT_LIFECYCLE
     | FEATURE_RESOURCE_GRANTS
     | FEATURE_RESOURCE_REVOCATION;
+/// First bit of the extension feature space. The upper half of the `u64`
+/// feature word (bits 32..=63) is reserved for unratified extension
+/// features — the feature-bit analogue of the `0x8000..` extension
+/// message space — so a draft bit can never alias a ratified registry
+/// feature (bits 0..=4) or future registry growth (5..=31).
+pub const EXTENSION_FEATURE_SHIFT: u32 = 32;
+/// Draft extension feature `guest_exec` (GCP-EXEC): the advertising peer
+/// accepts `EXEC_COMMAND`/`EXEC_OUTPUT` extension frames. It lives at the
+/// head of the extension feature space and is only *known* — admitted by
+/// validation and available to negotiation — when the `gcp-exec` cargo
+/// feature is compiled in. With the feature off it is an unknown bit and
+/// fails closed exactly like any other.
+pub const FEATURE_GUEST_EXEC: u64 = 1 << EXTENSION_FEATURE_SHIFT;
+/// Feature bits contributed by compiled extension drafts, beyond the
+/// ratified registry set.
+#[cfg(feature = "gcp-exec")]
+pub const EXTENSION_FEATURES: u64 = FEATURE_GUEST_EXEC;
+/// Feature bits contributed by compiled extension drafts — empty when no
+/// extension feature is compiled in.
+#[cfg(not(feature = "gcp-exec"))]
+pub const EXTENSION_FEATURES: u64 = 0;
+/// Every feature bit this build can recognize in a HELLO advertisement and
+/// bound a negotiated intersection by: the ratified registry set plus the
+/// compiled extension set. Bits outside this mask are rejected at HELLO
+/// validation and can never reach a negotiated result.
+pub const NEGOTIABLE_FEATURES: u64 = SUPPORTED_FEATURES | EXTENSION_FEATURES;
+
+/// One negotiable capability row: a stable name bound to its bit in the
+/// HELLO `features` word. Mirrors `wire-registry.toml` `[feature]` keys
+/// for registry rows; extension rows use the draft name.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct FeatureBit {
+    /// Stable capability name.
+    pub name: &'static str,
+    /// The capability bit in the `features` word.
+    pub bit: u64,
+}
+
+/// The negotiable feature table: every capability bit this build may
+/// offer in HELLO or accept from a peer. These are the ratified registry
+/// rows only; extension drafts contribute rows through
+/// [`EXTENSION_FEATURE_TABLE`].
+pub const NEGOTIABLE_FEATURE_TABLE: &[FeatureBit] = &[
+    FeatureBit {
+        name: "bidirectional_requests",
+        bit: FEATURE_BIDIRECTIONAL_REQUESTS,
+    },
+    FeatureBit {
+        name: "service_registry",
+        bit: FEATURE_SERVICE_REGISTRY,
+    },
+    FeatureBit {
+        name: "component_lifecycle",
+        bit: FEATURE_COMPONENT_LIFECYCLE,
+    },
+    FeatureBit {
+        name: "resource_grants",
+        bit: FEATURE_RESOURCE_GRANTS,
+    },
+    FeatureBit {
+        name: "resource_revocation",
+        bit: FEATURE_RESOURCE_REVOCATION,
+    },
+];
+
+/// Extension rows of the negotiable feature table — capabilities gated on
+/// compiled draft features. Under `gcp-exec` the `guest_exec` row is
+/// present and its bit joins [`NEGOTIABLE_FEATURES`]; with the feature off
+/// the table is empty and the bit can never be offered, accepted, or
+/// negotiated.
+#[cfg(feature = "gcp-exec")]
+pub const EXTENSION_FEATURE_TABLE: &[FeatureBit] = &[FeatureBit {
+    name: "guest_exec",
+    bit: FEATURE_GUEST_EXEC,
+}];
+/// Extension rows of the negotiable feature table — empty when no draft
+/// extension feature is compiled in.
+#[cfg(not(feature = "gcp-exec"))]
+pub const EXTENSION_FEATURE_TABLE: &[FeatureBit] = &[];
+
+/// Folds a [`FeatureBit`] table into its bit mask.
+pub fn feature_table_mask(table: &[FeatureBit]) -> u64 {
+    table.iter().fold(0, |mask, row| mask | row.bit)
+}
+
 /// Maximum telemetry sequence before wrap is treated as invalid.
 pub const MAX_TELEMETRY_SEQUENCE: u64 = u64::MAX - 1;
 /// Fixed HEARTBEAT payload size.
@@ -286,8 +371,13 @@ impl Version {
 }
 
 /// Validates the feature dependency matrix independent of version selection.
+///
+/// The admitted space is [`NEGOTIABLE_FEATURES`]: the ratified registry set
+/// plus any compiled extension features (`FEATURE_GUEST_EXEC` under
+/// `gcp-exec`). Extension bits carry no registry dependencies. With no
+/// extension feature compiled this is exactly `SUPPORTED_FEATURES`.
 pub const fn validate_feature_dependencies(features: u64) -> Result<(), PayloadError> {
-    if features & !SUPPORTED_FEATURES != 0 {
+    if features & !NEGOTIABLE_FEATURES != 0 {
         return Err(PayloadError::UnsupportedFeatures);
     }
     if features & (FEATURE_SERVICE_REGISTRY | FEATURE_COMPONENT_LIFECYCLE | FEATURE_RESOURCE_GRANTS)

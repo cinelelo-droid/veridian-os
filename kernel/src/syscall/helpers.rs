@@ -257,6 +257,34 @@ pub(super) fn ensure_tcb_target_isolation(
     }
 }
 
+/// L14-F1 (lane-14 sec-capiso): the Policy-authority verbs name their
+/// target thread by raw TID (`SYS_TCB_MIGRATE`, `SYS_POLICY_INJECT`) —
+/// a global namespace with no per-target capability to check, so the
+/// presented authority token itself must bound the reach. The rule is
+/// the `ensure_tcb_target_isolation` idiom transposed onto the
+/// authority cap: a same-root target is in-domain and always allowed;
+/// cross-root administration requires the authority token to carry
+/// REVOKE, the model's delegated-admin passport. The bootstrap Policy
+/// cap (`CapRights::ALL`) keeps the supervisor's full reach; a minted
+/// WRITE-only Policy cap is confined to threads under the holder's own
+/// CSpace root.
+///
+/// `pub(crate)` so the host-side sec_capiso suite can pin the predicate
+/// — same visibility idiom as `write_recv_output` below.
+pub(crate) fn ensure_policy_target_isolation(
+    caller_root: crate::cap::capability::ObjectHandle,
+    target_root: crate::cap::capability::ObjectHandle,
+    authority_cap: &Capability,
+) -> Result<(), &'static str> {
+    if caller_root == target_root || authority_cap.has_right(CapRights::REVOKE) {
+        Ok(())
+    } else {
+        Err(
+            "target thread outside caller CSpace root (REVOKE right required for cross-root policy control)",
+        )
+    }
+}
+
 pub(super) fn release_provisioned_user_stack(
     vspace_root: PhysAddr,
     stack_phys: PhysAddr,
