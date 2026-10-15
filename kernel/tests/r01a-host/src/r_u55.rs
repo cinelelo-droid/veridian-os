@@ -28,7 +28,7 @@ mod tests {
                 < source[local..].find("rx_push_batch(bytes)").unwrap()
         );
         let graphics = read_anchor("console/src/graphics.rs");
-        assert!(graphics.contains("THEME_REQUESTED.fetch_update"));
+        assert!(graphics.contains("THEME_REQUESTED.try_update"));
         assert!(graphics.contains("desktop.set_theme(theme::at_generation(requested))"));
         assert!(graphics.contains("COMPOSED_ROWS + 24"));
     }

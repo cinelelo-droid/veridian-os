@@ -23,7 +23,8 @@ INPUTS = ["shared/src/boot_info.rs", "shared/src/ddenv.rs", "shared/src/inventor
           "console/src/actions.rs", "console/src/layout.rs", "console/src/theme.rs", "console/src/components.rs",
           "console/src/mouse.rs", "console/src/pointer.rs",
           "console/src/files.rs", "console/src/file_exchange.rs", "console/src/desktop_events.rs",
-          "console/src/file_preview.rs",
+          "console/src/file_preview.rs", "console/src/exchange.rs", "console/src/controls.rs", "console/src/monitor.rs",
+          "console/src/preferences.rs", "console/src/help.rs", "console/src/workspace.rs", "userland_rt/src/process_snapshot.rs", "userland_rt/src/streams.rs", "shared/src/d3_contract.rs", "shared/src/console_contract.rs",
           "kernel/tests/r01a-host/fixtures/u53_graphics.rs.in",
           "tools/check-u53-host.py"]
 
@@ -34,13 +35,15 @@ def main(extra_fixture=None, extra_inputs=()):
     args = parser.parse_args()
     out = Path(args.output_dir).resolve()
     out.mkdir(parents=True, exist_ok=True)
-    source = "extern crate self as veridian_shared;\nextern crate self as libveridian;\n"
-    for module in ["boot_info", "ddenv", "inventory", "slot_layout", "syscall_abi", "spawn_contract"]:
+    source = "extern crate self as veridian_shared;\nextern crate self as libveridian;\nextern crate self as userland_rt;\n"
+    for module in ["boot_info", "ddenv", "inventory", "slot_layout", "syscall_abi", "spawn_contract", "d3_contract", "console_contract"]:
         source += f'#[path={json.dumps(str(ROOT / "shared/src" / (module + ".rs")))}] pub mod {module};\n'
+    for name in ["streams", "process_snapshot"]:
+        source += f'#[path={json.dumps(str(ROOT / "userland_rt/src" / (name + ".rs")))}] pub mod {name};\n'
     fixture = (ROOT / INPUTS[-2]).read_text()
     prefix, desktop_tests, tests = fixture.split("// SECTION_BOUNDARY\n")
     source += prefix
-    for name in ["fonts", "canvas", "actions", "layout", "theme", "components", "keyboard", "mouse", "pointer", "files", "file_preview", "file_exchange", "desktop_events", "graphics"]:
+    for name in ["fonts", "canvas", "actions", "layout", "theme", "components", "keyboard", "mouse", "pointer", "files", "file_preview", "file_exchange", "desktop_events", "exchange", "controls", "monitor", "preferences", "help", "workspace", "graphics"]:
         source += f'#[path={json.dumps(str(ROOT / "console/src" / (name + ".rs")))}] mod {name};\n'
     desktop = (ROOT / "console/src/desktop.rs").read_text().replace("//!", "//")
     desktop = desktop.replace('include_bytes!("../../kernel/src/font8x16.raw")',

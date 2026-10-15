@@ -3420,7 +3420,11 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     // (CPTR_CON_* at 1000..). Pair 890/891; the service staging tail
     // 892..897 (the vfs 242..247 pattern); aux TCB staging at 898;
     // optional exclusive Display anchor899 and readonly metadata frame900;
-    // staging910..934 carries14/24 slots with the U53 graphical console.
+    // U59 relocates staging from910..934 into1440..1500 (60 slots),
+    // after the shell reserve1340..1440 and below agent idx-1 at1500.
+    // AGENT_MEM_UNTYPED_SLOTS owns1065..1112; it is NOT free.
+    // Old console band stays vacant; no new authority or TCB.
+    // The image observer measures PT_LOAD +4 stack +1 DDENV, refusing overflow.
     DriverDomainSpec {
         elf_name: "console.elf",
         registry_door: false,
@@ -3430,8 +3434,8 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         tcb_slot: 891,
         anchor_base: 899,
         stage_span: SlotSpan {
-            base: 910,
-            limit: 934,
+            base: 1440,
+            limit: 1500,
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,

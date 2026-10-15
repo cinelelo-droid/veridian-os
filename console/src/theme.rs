@@ -28,7 +28,7 @@ pub struct Palette {
 
 #[derive(Clone, Copy)]
 pub struct IconPalette {
-    pub faces: [(u32, u32); 4],
+    pub faces: [(u32, u32); 5],
     pub ink: u32,
     pub terminal_line: u32,
     pub folder_tab: u32,
@@ -73,6 +73,7 @@ const ICONS: IconPalette = IconPalette {
         (0x62c3ff, 0x287bef),
         (0x434a62, 0x242c40),
         (0xa496fb, 0x7061e5),
+        (0x91a1b6, 0x56657d),
     ],
     ink: 0xffffff,
     terminal_line: 0xcad6ef,

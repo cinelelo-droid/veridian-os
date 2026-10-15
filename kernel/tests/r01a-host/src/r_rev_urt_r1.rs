@@ -404,7 +404,7 @@ mod tests {
         // post-merge row remains.
         let d2 = read_anchor(DOOR2_CENSUS);
         assert_eq!(
-            d2.matches("\"userland_rt/src/lib.rs\", 1329" /* Re-aim (u46): matching native module-export census. */).count(), // Re-aim (u48): native removal module export.
+            d2.matches("\"userland_rt/src/lib.rs\", 1330" /* Re-aim (u46): matching native module-export census. */).count(), // Re-aim (u48): native removal module export.
             1,
             "the userland_rt census row count in r_audit_door2 drifted"
         );
@@ -429,7 +429,7 @@ mod tests {
     #[test]
     fn merged_truth_census_cells() {
         for (f, want) in [
-            (URT, 1329usize), /* Re-aim (u46): two directory exports after U45's three modules. */ // Re-aim (u48): native removal module export.
+            (URT, 1330usize), /* Re-aim (u46): two directory exports after U45's three modules. */ // Re-aim (u48): native removal module export.
             (TC, 3966),
             (LLM, 978), /* Re-aim (merge-w13-guest-oom union): llm_agent/main 976 -> 978 at fused tip */
             (VISION, 150),

@@ -1,4 +1,4 @@
-//! Reuse the startup client's existing main TCB after its console CLOSE.
+//! Fair desktop I/O worker on the startup client's existing main TCB after CLOSE.
 use crate::file_exchange::{Completion, Content, EXCHANGE, Job};
 use crate::file_preview::Capture;
 use crate::files::{Row, Snapshot};
@@ -8,9 +8,45 @@ use veridian_shared::slot_layout::DOMAIN_SERVICE_REQ_NOTIF_SLOT;
 
 pub fn run() -> ! {
     let mut done = 0;
+    let mut monitor_done = 0;
     loop {
         let _ = wait(DOMAIN_SERVICE_REQ_NOTIF_SLOT);
         loop {
+            match crate::monitor::EXCHANGE.pending(monitor_done) {
+                Ok(Some((token, ()))) => {
+                    let result = services::list_processes();
+                    print("[MONITOR] snapshot status=");
+                    print(result.as_ref().err().map(|e| e.name()).unwrap_or("ready"));
+                    print("\n");
+                    if let Ok(snapshot) = result {
+                        for row in snapshot.rows.iter().take(snapshot.len) {
+                            print("[MONITOR] row pid=");
+                            userland_rt::print_dec(row.pid);
+                            print(" state=");
+                            userland_rt::print_dec(row.state as u64);
+                            print(" code=");
+                            userland_rt::print_dec(row.code as u64);
+                            print(" name=");
+                            if let Ok(name) = core::str::from_utf8(row.name()) {
+                                print(name);
+                            }
+                            print("\n");
+                        }
+                    }
+                    while !crate::monitor::EXCHANGE.publish(crate::monitor::Completion {
+                        token,
+                        content: result,
+                    }) {
+                        yield_now();
+                    }
+                    monitor_done = token;
+                }
+                Err(_) => {
+                    yield_now();
+                    continue;
+                }
+                Ok(None) => {}
+            }
             let (token, job) = match EXCHANGE.pending(done) {
                 Ok(Some(job)) => job,
                 Ok(None) => break,

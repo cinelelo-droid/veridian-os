@@ -145,6 +145,9 @@ def exercise_reader(session, records):
         checked("run genfile tmp:note.txt 25 VeridianOS-Reader", literal("genfile: created bytes=25"))
         checked("run genfile tmp:empty.txt 0 X", literal("genfile: created bytes=0"))
         start = tap("f2")
+        if (ROOT / "console/src/workspace.rs").exists():
+            listing("tmp:", 0, start)
+            start = tap("r")
         listing("tmp:", 2, start)
         start = click(230, 218)
         session.expect(b"[FILES] selected name=note.txt", start, 90)

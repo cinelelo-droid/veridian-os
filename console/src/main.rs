@@ -40,19 +40,25 @@ use veridian_shared::console_contract as cc;
 mod actions;
 mod canvas;
 mod components;
+mod controls;
 mod desktop;
 mod desktop_events;
+mod exchange;
 mod file_exchange;
 mod file_preview;
 mod file_worker;
 mod files;
 mod fonts;
 mod graphics;
+mod help;
 mod keyboard;
 mod layout;
+mod monitor;
 mod mouse;
 mod pointer;
+mod preferences;
 mod theme;
+mod workspace;
 use veridian_shared::slot_layout::{
     DOMAIN_SERVICE_IRQ_NOTIF_SLOT, DOMAIN_SERVICE_PROVIDER_TCB_SLOT, DOMAIN_SERVICE_REGISTRY_SLOT,
     DOMAIN_SERVICE_REQ_NOTIF_SLOT, DOMAIN_SERVICE_SELF_ENDPOINT_SLOT,
@@ -231,7 +237,7 @@ fn rx_echo(byte: u8) {
 fn uart_drain_rx_owned() -> u32 {
     let mut n = 0u32;
     while n < 64 && inb(UART_BASE + UART_LSR) & LSR_DR != 0 {
-        if graphics::files_focused() {
+        if graphics::application_focused() {
             graphics::request_event(desktop_events::Event::Terminal);
         }
         let byte = inb(UART_BASE + UART_DATA);
@@ -276,9 +282,10 @@ fn deliver_action(number: u8, clicked: bool) -> u32 {
         }
         actions::Effect::Files => graphics::request_event(desktop_events::Event::Files),
         actions::Effect::Terminal => graphics::request_event(desktop_events::Event::Terminal),
+        actions::Effect::Open(app) => graphics::request_event(desktop_events::Event::Open(app)),
         actions::Effect::Input(_) => {
             let bytes = keyboard::shortcut(number);
-            if graphics::files_focused()
+            if graphics::application_focused()
                 && !graphics::request_event(desktop_events::Event::Terminal)
             {
                 return 0;
@@ -357,7 +364,7 @@ fn uart_drain_rx() -> u32 {
                         if update.left_pressed {
                             if let Some(action) = actions::hit_test(update.x, update.y) {
                                 n += deliver_action(action, true);
-                            } else if graphics::files_focused() {
+                            } else if graphics::application_focused() {
                                 graphics::request_event(desktop_events::Event::Click(
                                     update.x, update.y,
                                 ));
@@ -371,7 +378,7 @@ fn uart_drain_rx() -> u32 {
             let key = unsafe { (&mut *(&raw mut KEYBOARD)).feed(raw) };
             match key {
                 Some(keyboard::Key::Byte(byte)) => {
-                    if graphics::files_focused() {
+                    if graphics::application_focused() {
                         graphics::request_event(desktop_events::Event::Key(byte));
                         continue;
                     }
@@ -387,7 +394,7 @@ fn uart_drain_rx() -> u32 {
                     n += deliver_action(number, false);
                 }
                 Some(keyboard::Key::Navigation(key)) => {
-                    if graphics::files_focused() {
+                    if graphics::application_focused() {
                         graphics::request_event(desktop_events::Event::Navigate(key));
                     }
                 }

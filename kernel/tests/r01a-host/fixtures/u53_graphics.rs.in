@@ -486,29 +486,25 @@ fn extended_fake_shift_and_pause_do_not_corrupt_keyboard_state() {
 #[test]
 fn command_shortcuts_use_kill_line_and_gui_shortcuts_preserve_input() {
     let mut k = keyboard::Keyboard::new();
-    for number in [1, 3] {
+    for number in [1, 2, 3, 4, 6] {
         assert_eq!(k.feed(0x3a + number), Some(keyboard::Key::Shortcut(number)));
-        let bytes = keyboard::shortcut(number);
-        assert_eq!(bytes[0], 0x15);
-        assert_eq!(bytes.last(), Some(&b'\n'));
+        assert_eq!(keyboard::shortcut(number), b"");
     }
-    assert_eq!(keyboard::shortcut(2), b"");
-    assert_eq!(keyboard::shortcut(4), b"");
     assert_eq!(actions::by_id(2).unwrap().effect, actions::Effect::Files);
     assert_eq!(actions::by_id(4).unwrap().effect, actions::Effect::Terminal);
-    assert_eq!(keyboard::shortcut(3), b"\x15ps --brief\n");
+    assert_eq!(actions::by_id(3).unwrap().effect, actions::Effect::Open(actions::App::Processes));
 }
 #[test]
 fn input_packet_overflow_never_publishes_a_partial_shortcut() {
     ring::reset();
     assert!(ring::packet(&[b'x'; 250]));
-    assert!(!ring::packet(keyboard::shortcut(3)));
+    assert!(!ring::packet(b"\x15ps --brief\n"));
     for _ in 0..250 {
         assert_eq!(ring::pop(), Some(b'x'));
     }
     assert_eq!(ring::pop(), None);
-    assert!(ring::packet(keyboard::shortcut(3)));
-    for &b in keyboard::shortcut(3) {
+    assert!(ring::packet(b"\x15ps --brief\n"));
+    for &b in b"\x15ps --brief\n" {
         assert_eq!(ring::pop(), Some(b));
     }
 }
@@ -516,7 +512,7 @@ fn input_packet_overflow_never_publishes_a_partial_shortcut() {
 fn mixed_packets_preserve_byte_order_across_repeated_ring_wraps() {
     ring::reset();
     for _ in 0..1000 {
-        for data in [b"UART" as &[u8], b"keyboard", keyboard::shortcut(3)] {
+        for data in [b"UART" as &[u8], b"keyboard", b"\x15ps --brief\n"] {
             assert!(ring::packet(data));
             for &b in data {
                 assert_eq!(ring::pop(), Some(b));

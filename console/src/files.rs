@@ -448,35 +448,7 @@ impl Browser {
 fn inside(area: Rect, x: usize, y: usize) -> bool {
     x >= area.x && y >= area.y && x < area.x + area.width && y < area.y + area.height
 }
-pub(crate) fn name_label(
-    pixels: &mut impl Pixels,
-    x: usize,
-    y: usize,
-    text: &[u8],
-    width: usize,
-    ink: u32,
-    paper: Paint,
-) {
-    if UI.measure(text) <= width {
-        label(pixels, x, y, text, UI, ink, paper);
-        return;
-    }
-    let mut len = text.len();
-    let dots = UI.measure(b"...");
-    while len > 0 && UI.measure(&text[..len]) + dots > width {
-        len -= 1;
-    }
-    label(pixels, x, y, &text[..len], UI, ink, paper);
-    label(
-        pixels,
-        x + UI.measure(&text[..len]),
-        y,
-        b"...",
-        UI,
-        ink,
-        paper,
-    );
-}
+pub(crate) use crate::controls::name_label;
 pub(crate) fn button(
     pixels: &mut impl Pixels,
     area: Rect,

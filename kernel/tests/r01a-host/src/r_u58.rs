@@ -35,7 +35,7 @@ mod tests {
         assert!(model.contains("self.preview.take()"));
         let exchange = read_anchor("console/src/file_exchange.rs");
         assert!(exchange.contains("pub enum Job"));
-        assert!(exchange.contains("Err(Busy)"));
+        assert!(read_anchor("console/src/exchange.rs").contains("Err(Busy)"));
     }
 
     #[test]

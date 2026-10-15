@@ -1,0 +1,207 @@
+// Native application models and PM reader, with IPC/time/device hooks only.
+fn u59_row(pid: u64, live: bool) -> process_snapshot::Row {
+    let mut name = [0;32];
+    name[..7].copy_from_slice(b"process");
+    process_snapshot::Row { pid, state: if live {1} else {2}, code: if live {0} else {7}, name }
+}
+fn u59_snapshot(count: usize) -> process_snapshot::Snapshot {
+    let mut data = process_snapshot::Snapshot::EMPTY;
+    data.len = count;
+    data.observed_us = 12_345_678;
+    for i in 0..count.min(process_snapshot::MAX) { data.rows[i] = u59_row((i+1) as u64, i%2==0); }
+    data
+}
+struct U59Transport {
+    replies: std::collections::VecDeque<u64>,
+    requests: Vec<u64>,
+    revoked: usize,
+    revoke_fails: bool,
+    time: u64,
+}
+impl streams::Transport for U59Transport {
+    fn now_us(&mut self) -> u64 { self.time += 1; self.time }
+    fn lookup(&mut self, name: &str, bound: u64) -> Result<u64,streams::Error> {
+        assert_eq!(name,"pm"); assert!(bound<=1_000_000); Ok(37)
+    }
+    fn call(&mut self, ep: u64, words: &[u64;8], bound: u64) -> u64 {
+        assert_eq!(ep,37); assert!(bound>0 && bound<=1_000_000);
+        self.requests.push(words[0]);
+        self.replies.pop_front().expect("unexpected unbounded PM call")
+    }
+    fn revoke(&mut self, ep: u64) -> Result<(),streams::Error> {
+        assert_eq!(ep,37); self.revoked+=1;
+        if self.revoke_fails {Err(streams::Error::Cleanup)} else {Ok(())}
+    }
+}
+fn u59_transport(rows: &[process_snapshot::Row]) -> U59Transport {
+    let mut replies = std::collections::VecDeque::new();
+    replies.push_back(spawn_contract::SPAWN_OP_ACK | 1<<32);
+    replies.push_back(spawn_contract::SPAWN_OP_ACK | (rows.len() as u64)<<32);
+    for row in rows {
+        replies.push_back(row.pid); replies.push_back(row.state as u64 | (row.code as u64)<<32);
+        for chunk in row.name.chunks_exact(8) { replies.push_back(u64::from_le_bytes(chunk.try_into().unwrap())); }
+    }
+    replies.push_back(spawn_contract::SPAWN_OP_DONE); replies.push_back(spawn_contract::SPAWN_OP_ACK);
+    U59Transport { replies, requests:Vec::new(), revoked:0,revoke_fails:false,time:0 }
+}
+#[test]
+fn u59_pm_complete_snapshot_requires_exact_tail_close_and_revoke() {
+    for count in [0,1,20] {
+        let data = u59_snapshot(count);
+        let mut wire = u59_transport(&data.rows[..count]);
+        let read = process_snapshot::list(&mut wire).unwrap();
+        assert_eq!(read.len,count); assert_eq!(read.rows,data.rows); assert!(read.observed_us>0);
+        assert_eq!(wire.revoked,1); assert!(wire.replies.is_empty());
+        assert_eq!(wire.requests.last(),Some(&spawn_contract::SPAWN_OP_CLOSE));
+        assert!(!wire.requests.iter().any(|op| [spawn_contract::SPAWN_OP_RUN,spawn_contract::SPAWN_OP_KILL,spawn_contract::SPAWN_OP_ACK_TERMINAL].contains(op)));
+    }
+}
+#[test]
+fn u59_pm_cleanup_failure_never_publishes_successful_rows() {
+    let mut wire = u59_transport(&[u59_row(1,true)]);
+    wire.revoke_fails=true;
+    assert_eq!(process_snapshot::list(&mut wire),Err(streams::Error::Cleanup.into()));
+    assert_eq!(wire.revoked,1);
+    let mut wire = u59_transport(&[u59_row(1,true)]);
+    *wire.replies.back_mut().unwrap() = spawn_contract::SPAWN_OP_DONE;
+    assert_eq!(process_snapshot::list(&mut wire),Err(streams::Error::Cleanup.into()));
+    assert_eq!(wire.revoked,1);
+}
+#[test]
+fn u59_pm_bounds_and_malformed_rows_discard_the_whole_snapshot() {
+    for bad in 0..7 {
+        let mut wire = u59_transport(&[u59_row(1,true)]);
+        match bad {
+            0 => wire.replies[1] = spawn_contract::SPAWN_OP_ACK | 21<<32,
+            1 => wire.replies[2] = 0,
+            2 => wire.replies[3] = 5,
+            3 => wire.replies[3] = 1 | 7<<32,
+            4 => wire.replies[4] = 0,
+            5 => wire.replies[4] = 0x1b,
+            _ => wire.replies[4] = u64::from_le_bytes(*b"a\0b\0\0\0\0\0"),
+        }
+        // An early refusal abandons the remaining pull; CLOSE has its own reply.
+        struct CloseWire(U59Transport);
+        impl streams::Transport for CloseWire {
+            fn now_us(&mut self)->u64 { self.0.now_us() }
+            fn lookup(&mut self,s:&str,t:u64)->Result<u64,streams::Error>{self.0.lookup(s,t)}
+            fn call(&mut self,e:u64,w:&[u64;8],t:u64)->u64 {
+                if w[0]==spawn_contract::SPAWN_OP_CLOSE { self.0.requests.push(w[0]); spawn_contract::SPAWN_OP_ACK }
+                else {self.0.call(e,w,t)}
+            }
+            fn revoke(&mut self,e:u64)->Result<(),streams::Error>{self.0.revoke(e)}
+        }
+        let mut wire=CloseWire(wire);
+        assert!(process_snapshot::list(&mut wire).is_err(),"bad case {bad}");
+        assert_eq!(wire.0.revoked,1);
+        assert_eq!(wire.0.requests.last(),Some(&spawn_contract::SPAWN_OP_CLOSE));
+    }
+}
+#[test]
+fn u59_pm_preserves_typed_looking_data_but_refuses_early_sentinels() {
+    let mut row=u59_row(1,false);
+    row.name[..8].copy_from_slice(b"w-more\0\0");
+    let mut wire=u59_transport(&[row]);
+    assert_eq!(process_snapshot::list(&mut wire).unwrap().rows[0],row);
+    for sentinel in [spawn_contract::SPAWN_OP_ERR,spawn_contract::SPAWN_OP_DONE,syscall_abi::SYS_ERR_IPC_CANCELLED] {
+        let mut wire=u59_transport(&[row]);
+        wire.replies=std::collections::VecDeque::from([wire.replies[0],wire.replies[1],sentinel,spawn_contract::SPAWN_OP_ACK]);
+        assert!(process_snapshot::list(&mut wire).is_err()); assert_eq!(wire.revoked,1);
+    }
+}
+#[test]
+fn u59_pm_busy_hello_revokes_without_closing_a_foreign_epoch() {
+    let mut wire=u59_transport(&[]);
+    wire.replies=std::collections::VecDeque::from([spawn_contract::SPAWN_OP_ERR | spawn_contract::SPAWN_ERR_BUSY<<32]);
+    assert_eq!(process_snapshot::list(&mut wire),Err(process_snapshot::Error::Refused(spawn_contract::SPAWN_ERR_BUSY)));
+    assert_eq!(wire.requests,[spawn_contract::SPAWN_OP_HELLO]); assert_eq!(wire.revoked,1);
+}
+#[test]
+fn u59_monitor_filters_pages_and_preserves_identity_across_refresh() {
+    use keyboard::Navigation::*;
+    let mut model=monitor::Monitor::new(); model.begin(1);
+    assert!(model.complete(monitor::Completion {token:1,content:Ok(u59_snapshot(20))}));
+    assert_eq!(model.pages(),4);
+    for _ in 0..40 {model.navigate(Down);}
+    assert_eq!(model.selected,Some(20)); assert_eq!(model.page,3);
+    model.key(b'v'); assert_eq!(model.count(),10);assert_eq!(model.page,0);assert_eq!(model.selected,None);
+    model.navigate(Down); assert_eq!(model.selected,Some(1));
+    model.navigate(PageDown); assert_eq!(model.selected,Some(13));assert_eq!(model.page,1);
+    model.begin(2); assert!(!model.complete(monitor::Completion {token:1,content:Ok(u59_snapshot(1))}));
+    model.complete(monitor::Completion {token:2,content:Ok(u59_snapshot(20))}); assert_eq!(model.selected,Some(13));
+    assert!(!model.complete(monitor::Completion {token:2,content:Ok(u59_snapshot(1))}));
+    model.begin(3); model.complete(monitor::Completion {token:3,content:Ok(u59_snapshot(2))});assert_eq!(model.selected,None);assert_eq!(model.page,0);
+}
+#[test]
+fn u59_monitor_busy_error_and_oversize_hide_stale_rows() {
+    let mut model=monitor::Monitor::new();model.begin(1);
+    model.complete(monitor::Completion {token:1,content:Err(streams::Error::Busy.into())});
+    assert_eq!(model.error,Some("busy"));assert_eq!(model.count(),0);
+    model.begin(2);model.complete(monitor::Completion {token:2,content:Ok(u59_snapshot(21))});
+    assert_eq!(model.error,Some("too-large"));assert_eq!(model.count(),0);
+}
+#[test]
+fn u59_switching_apps_preserves_preview_selection_page_and_help_state() {
+    use actions::App::*; use workspace::Command;
+    let mut w=workspace::Workspace::new();
+    assert!(matches!(w.open(Files),Command::File(files::Change::Load(_))));
+    w.files.begin(files::Root::Ram,1);w.files.complete(1,u57_snapshot(16));
+    w.files.selected=Some(9);w.files.page=1;w.files.begin_preview([b'A';32],2);
+    let data=file_preview::Data {bytes:[b'B';1024],len:1024,total:1024,error:None};
+    w.files.complete_preview(2,data);w.files.preview.as_mut().unwrap().page=1;
+    for app in [Processes,Preferences,Help,Terminal,Files] { w.open(app); }
+    assert_eq!(w.files.selected,Some(9));assert_eq!(w.files.page,1);assert_eq!(w.files.preview.as_ref().unwrap().page,1);
+    w.open(Help);w.help.page=2;w.open(Preferences);w.open(Help);assert_eq!(w.help.page,2);
+    assert!(matches!(w.handle(desktop_events::Event::Key(27)),Command::Paint));assert_eq!(w.active,Terminal);
+    w.open(Files);w.handle(desktop_events::Event::Key(27));assert!(w.files.preview.is_none());assert_eq!(w.active,Files);
+    w.handle(desktop_events::Event::Key(27));assert_eq!(w.active,Terminal);
+}
+#[test]
+fn u59_settings_keyboard_and_mouse_use_the_theme_catalogue() {
+    let mut w=workspace::Workspace::new();w.open(actions::App::Preferences);
+    assert!(matches!(w.handle(desktop_events::Event::Key(b'2')),workspace::Command::Theme(1)));
+    let area=preferences::choice(0);
+    assert!(matches!(w.handle(desktop_events::Event::Click(area.x,area.y)),workspace::Command::Theme(0)));
+    w.handle(desktop_events::Event::Key(b'\t'));assert!(w.preferences.information);
+    assert!(matches!(w.handle(desktop_events::Event::Key(b'\n')),workspace::Command::Paint));
+    w.handle(desktop_events::Event::Key(b'\t'));w.handle(desktop_events::Event::Navigate(keyboard::Navigation::Down));
+    assert!(matches!(w.handle(desktop_events::Event::Key(b'\n')),workspace::Command::Theme(1)));
+}
+#[test]
+fn u59_help_launch_controls_open_real_models_without_command_packets() {
+    let mut w=workspace::Workspace::new();w.open(actions::App::Help);
+    w.handle(desktop_events::Event::Key(b'\t'));assert_eq!(w.help.page,1);
+    assert!(matches!(w.handle(desktop_events::Event::Click(300,460)),workspace::Command::RefreshMonitor));
+    assert_eq!(w.active,actions::App::Processes);
+    for action in actions::ACTIONS {assert!(actions::input(action.id).is_empty());}
+}
+#[test]
+fn u59_independent_mailboxes_keep_both_pending_jobs_under_concurrent_writes() {
+    let files=std::sync::Arc::new(file_exchange::Exchange::new());
+    let monitor=std::sync::Arc::new(exchange::Exchange::<(),Result<process_snapshot::Snapshot,process_snapshot::Error>>::with_initial(()));
+    let (a,b)=(files.clone(),monitor.clone());
+    let worker=std::thread::spawn(move || for _ in 0..4000 {while a.request(file_exchange::Job::List(files::Root::Ram)).is_err(){} while b.request(()).is_err(){} });
+    worker.join().unwrap();
+    assert_eq!(files.pending(0).unwrap().unwrap().1,file_exchange::Job::List(files::Root::Ram));
+    assert!(monitor.pending(0).unwrap().is_some());
+    files.publish(file_exchange::Completion {token:1,content:file_exchange::Content::Listing(files::Snapshot::EMPTY)});
+    monitor.publish(monitor::Completion {token:2,content:Ok(process_snapshot::Snapshot::EMPTY)});
+    assert_eq!(files.take().unwrap().token,1);assert_eq!(monitor.take().unwrap().token,2);
+}
+#[test]
+fn u59_all_application_states_are_strip_equivalent_in_both_themes() {
+    for theme in theme::THEMES.iter() {
+        for app in [actions::App::Processes,actions::App::Help,actions::App::Preferences] {
+            for state in 0..4 {
+                let mut w=workspace::Workspace::new();w.open(app);w.monitor.begin(1);
+                match state { 0=>{},1=>{w.monitor.complete(monitor::Completion {token:1,content:Err(streams::Error::Busy.into())});},2=>{w.monitor.complete(monitor::Completion {token:1,content:Ok(process_snapshot::Snapshot::EMPTY)});},_=>{w.monitor.complete(monitor::Completion {token:1,content:Ok(u59_snapshot(20))});} }
+                w.help.page=state%3;w.preferences.information=state%2==1;
+                let mut full=U55Pixels::new();w.paint(&mut full,theme);
+                let mut strips=U55Pixels::new();
+                for top in (0..600).step_by(24) {strips.top=top;strips.bottom=(top+24).min(600);w.paint(&mut strips,theme);}
+                assert_eq!(full.pixels,strips.pixels,"{app:?} state={state}");
+                assert!(full.pixels[800*600..].iter().all(|&p|p==0xdeadbeef));
+            }
+        }
+    }
+}

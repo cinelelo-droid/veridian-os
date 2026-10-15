@@ -272,6 +272,29 @@ fn icon(
         behind,
     );
     match app {
+        Icon::Preferences => {
+            for offset in [10, 18, 26] {
+                stroke(
+                    pixels,
+                    (x + 7, y + offset),
+                    (x + 29, y + offset),
+                    2,
+                    colours.ink,
+                    face,
+                );
+                let knob = if offset == 18 { 23 } else { 13 };
+                rounded(
+                    pixels,
+                    x + knob - 2,
+                    y + offset - 3,
+                    5,
+                    7,
+                    2,
+                    Paint::Solid(colours.ink),
+                    face,
+                );
+            }
+        }
         Icon::Terminal => {
             stroke(
                 pixels,

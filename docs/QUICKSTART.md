@@ -77,7 +77,10 @@ tools/run-userland-tcg.sh --run-root /tmp/veridian-graphical \
     --no-assistant --interactive --show-display
 ```
 
-F1 shows help, F3 lists processes and F4 returns to the terminal.
+F1 opens graphical help, F3 the real process monitor and F4 returns to Terminal.
+F6 opens appearance preferences and system information; see the
+[native workspace guide](tracku/U59_DESKTOP_WORKSPACE.md). Application models and the
+terminal draft survive switching views. R refreshes cached file/process lists.
 F5 switches between light and dark while retaining input/output.
 F2 opens the [native file browser](tracku/U57_NATIVE_FILES.md): choose Disco or RAM,
 refresh and select files. Enter or Ler opens the [file reader](tracku/U58_NATIVE_FILE_READER.md);

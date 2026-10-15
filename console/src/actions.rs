@@ -6,14 +6,27 @@ pub enum Icon {
     Files,
     Processes,
     Help,
+    Preferences,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum App {
+    Help = 1,
+    Files = 2,
+    Processes = 3,
+    Terminal = 4,
+    Preferences = 6,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Effect {
+    #[allow(dead_code)] // Optional terminal actions remain supported by the catalogue.
     Input(&'static [u8]),
     CycleTheme,
     Files,
     Terminal,
+    Open(App),
 }
 
 #[derive(Clone, Copy)]
@@ -61,7 +74,7 @@ pub const ACTIONS: &[Action] = &[
             label: b"F3 Processos",
             icon: Icon::Processes,
         }),
-        effect: Effect::Input(b"\x15ps --brief\n"),
+        effect: Effect::Open(App::Processes),
     },
     Action {
         id: 1,
@@ -71,7 +84,17 @@ pub const ACTIONS: &[Action] = &[
             label: b"F1 Ajuda",
             icon: Icon::Help,
         }),
-        effect: Effect::Input(b"\x15help\n"),
+        effect: Effect::Open(App::Help),
+    },
+    Action {
+        id: 6,
+        scan_code: 0x40,
+        title: b"Definicoes",
+        dock: Some(DockEntry {
+            label: b"F6 Ajustes",
+            icon: Icon::Preferences,
+        }),
+        effect: Effect::Open(App::Preferences),
     },
     Action {
         id: 5,

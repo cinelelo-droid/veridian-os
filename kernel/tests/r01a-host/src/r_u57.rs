@@ -22,7 +22,7 @@ mod tests {
     #[test]
     fn input_and_worker_intents_preserve_single_renderer_ownership() {
         let main = read_anchor("console/src/main.rs");
-        let focused = main.find("if graphics::files_focused() {").unwrap();
+        let focused = main.find("if graphics::application_focused() {").unwrap();
         assert!(main[focused..].contains("continue;"));
         let compact: String = main.split_whitespace().collect();
         assert!(compact.contains("desktop_events::Event::Click(update.x,update.y,"));
@@ -30,7 +30,7 @@ mod tests {
         assert!(graphics.contains("for _ in 0..15"));
         assert!(graphics.contains("browser.complete(completion.token, snapshot)"));
         assert!(graphics.contains("desktop.write(&mut Hidden, byte)"));
-        assert!(graphics.contains("browser.paint(&mut strip, desktop.theme())"));
+        assert!(graphics.contains("workspace.paint(&mut strip, desktop.theme())"));
         assert!(!graphics.contains("services::list_files"));
     }
 

@@ -180,8 +180,11 @@ def exercise(session, records, capture_override=None):
         keyboard_command("echo Graphical-Keyboard", "Graphical-Keyboard")
         keyboard_command("echo Edited", "Edited", edit=True)
         # F1 clears a partly typed command through the shell's own Ctrl-U.
-        type_text("echo SHOULD-NOT-RUN")
-        help_response = shortcut(1, "help", r"commands:")
+        if (ROOT / "console/src/workspace.rs").exists():
+            help_response = keyboard_command("help", r"commands:")
+        else:
+            type_text("echo SHOULD-NOT-RUN")
+            help_response = shortcut(1, "help", r"commands:")
         if "[SHELL] cmd=echo" in help_response:
             raise AssertionError("shortcut executed the abandoned partial command")
         capture("desktop-help")
@@ -199,7 +202,10 @@ def exercise(session, records, capture_override=None):
         keyboard_command("run stat blk:hello.txt", r"file bytes=49 exec=no name=blk:hello.txt", 0)
         keyboard_command("run cat blk:hello.txt", r"VERIDIAN-D1-FILE-CONTENT-0 hello from virtio-blk", 0)
         keyboard_command("run bye 7", r"wait pid=\d+ exited code=7\b", 7)
-        shortcut(3, "ps", r"processes \(pm door LIST\)")
+        if (ROOT / "console/src/workspace.rs").exists():
+            keyboard_command("ps --brief", r"processes \(pm door LIST\)")
+        else:
+            shortcut(3, "ps", r"processes \(pm door LIST\)")
         capture("desktop-processes", ("processes (pm door LIST):", "live shell", "code=7"))
         # Serial remains the same operator surface beside the native keyboard.
         u51.checked_command(session, records, "echo u53-serial-retained", "u53-serial-retained")
@@ -210,7 +216,11 @@ def exercise(session, records, capture_override=None):
 
 if __name__ == "__main__":
     base.diagnose = u50.diagnose
-    if (ROOT / "console/src/file_preview.rs").exists():
+    if (ROOT / "console/src/workspace.rs").exists():
+        current = importlib.import_module("run-u59-tcg")
+        base.main(build_image=current.build, drive=current.exercise, lane="U59",
+                  description=current.__doc__, validate_image=current.validate, session_type=u50.Session)
+    elif (ROOT / "console/src/file_preview.rs").exists():
         current = importlib.import_module("run-u58-tcg")
         base.main(build_image=current.build, drive=current.exercise, lane="U58",
                   description=current.__doc__, validate_image=current.validate, session_type=u50.Session)

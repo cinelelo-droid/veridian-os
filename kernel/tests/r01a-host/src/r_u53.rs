@@ -63,7 +63,7 @@ mod tests {
         let keys = read_anchor("console/src/actions.rs");
         // U57: Files is a typed graphical intent over the native SDK.
         assert!(keys.contains("effect: Effect::Files"));
-        assert!(keys.contains("ps --brief"));
+        assert!(keys.contains("Effect::Open(App::Processes)"));
     }
 
     #[test]

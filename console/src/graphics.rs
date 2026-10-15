@@ -4,7 +4,7 @@
 use crate::desktop::{Desktop, HEIGHT, Pixels, WIDTH};
 use crate::theme;
 use crate::{desktop_events, file_exchange, files, mouse, pointer};
-use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use core::sync::atomic::{AtomicUsize, Ordering};
 use libveridian::syscalls::{
     cnode_revoke, ioport_enable, print, retype, signal, vspace_map_frame_into,
 };
@@ -24,9 +24,9 @@ static POINTER_POSITION: AtomicUsize = AtomicUsize::new(0);
 static mut POINTER: pointer::Pointer = pointer::Pointer::new();
 static mut PAINTED_POSITION: usize = 0;
 static EVENTS: desktop_events::Events = desktop_events::Events::new();
-static FILES_FOCUSED: AtomicBool = AtomicBool::new(false);
-static mut FILES_VISIBLE: bool = false;
-static mut FILES: files::Browser = files::Browser::new();
+static APPLICATION_FOCUS: AtomicUsize = AtomicUsize::new(4);
+static mut APPLICATION_VISIBLE: bool = false;
+static mut WORKSPACE: crate::workspace::Workspace = crate::workspace::Workspace::new();
 
 pub(crate) struct Hidden;
 impl Pixels for Hidden {
@@ -36,8 +36,8 @@ impl Pixels for Hidden {
     }
 }
 
-pub fn files_focused() -> bool {
-    FILES_FOCUSED.load(Ordering::Acquire)
+pub fn application_focused() -> bool {
+    APPLICATION_FOCUS.load(Ordering::Acquire) & 255 != crate::actions::App::Terminal as usize
 }
 
 pub fn request_event(event: desktop_events::Event) -> bool {
@@ -45,10 +45,16 @@ pub fn request_event(event: desktop_events::Event) -> bool {
         print("[CONSOLE] UI action refused: busy/full (15 intents)\n");
         return false;
     }
-    match event {
-        desktop_events::Event::Files => FILES_FOCUSED.store(true, Ordering::Release),
-        desktop_events::Event::Terminal => FILES_FOCUSED.store(false, Ordering::Release),
-        _ => {}
+    let app = match event {
+        desktop_events::Event::Files => Some(crate::actions::App::Files),
+        desktop_events::Event::Terminal => Some(crate::actions::App::Terminal),
+        desktop_events::Event::Open(app) => Some(app),
+        _ => None,
+    };
+    if let Some(app) = app {
+        let _ = APPLICATION_FOCUS.try_update(Ordering::AcqRel, Ordering::Acquire, |old| {
+            Some((old.wrapping_add(256) & !255) | app as usize)
+        });
     }
     true
 }
@@ -137,7 +143,7 @@ fn decimal(mut value: usize) {
 
 /// IRQ/input workers publish intent only. The provider owns all scene changes.
 pub fn request_next_theme() {
-    let _ = THEME_REQUESTED.fetch_update(Ordering::AcqRel, Ordering::Acquire, |current| {
+    let _ = THEME_REQUESTED.try_update(Ordering::AcqRel, Ordering::Acquire, |current| {
         Some((current + 1) % theme::THEMES.len())
     });
 }
@@ -347,9 +353,109 @@ pub fn initialize(provider_tcb: u64) -> bool {
     true
 }
 
+// Provider automatic stacks are one page. Keep copied completions out of paint's call chain.
+#[inline(never)]
+unsafe fn route_inputs(workspace: &mut crate::workspace::Workspace) -> bool {
+    let mut wake_worker = false;
+    unsafe {
+        use crate::{actions::App, workspace::Command};
+        let focus_before = APPLICATION_FOCUS.load(Ordering::Acquire);
+        for _ in 0..15 {
+            let Some(event) = EVENTS.pop() else {
+                break;
+            };
+            let command = workspace.handle(event);
+            if !matches!(command, Command::None | Command::File(files::Change::None)) {
+                COMPOSED_ROWS = 0;
+            }
+            match command {
+                Command::File(files::Change::Load(root)) => {
+                    load_files(&mut workspace.files, root);
+                    wake_worker = true;
+                }
+                Command::File(files::Change::Read(name)) => {
+                    read_file(&mut workspace.files, name);
+                    wake_worker = true;
+                }
+                Command::RefreshMonitor => {
+                    match crate::monitor::EXCHANGE.request(()) {
+                        Ok(token) => workspace.monitor.begin(token),
+                        Err(_) => {
+                            workspace.monitor.begin(0);
+                            workspace.monitor.complete(crate::monitor::Completion {
+                                token: 0,
+                                content: Err(userland_rt::streams::Error::Busy.into()),
+                            });
+                        }
+                    }
+                    wake_worker = true;
+                }
+                Command::Theme(index) => {
+                    THEME_REQUESTED.store(index % theme::THEMES.len(), Ordering::Release);
+                }
+                _ => {}
+            }
+            if workspace.active == App::Terminal
+                && matches!(
+                    event,
+                    desktop_events::Event::Terminal | desktop_events::Event::Key(27)
+                )
+            {
+                print("[FILES] terminal\n");
+            }
+        }
+        // A newer input-side focus request wins over this consumed batch.
+        let _ = APPLICATION_FOCUS.compare_exchange(
+            focus_before,
+            (focus_before & !255) | workspace.active as usize,
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        );
+        APPLICATION_VISIBLE = workspace.active != App::Terminal;
+        ACTIVE = if APPLICATION_VISIBLE {
+            workspace.active as u8
+        } else {
+            0
+        };
+    }
+    wake_worker
+}
+#[inline(never)]
+unsafe fn accept_monitor(workspace: &mut crate::workspace::Workspace) {
+    use crate::actions::App;
+    unsafe {
+        if let Some(result) = crate::monitor::EXCHANGE.take() {
+            if workspace.monitor.complete(result) && workspace.active == App::Processes {
+                COMPOSED_ROWS = 0;
+            }
+        }
+    }
+}
+#[inline(never)]
+unsafe fn accept_files(workspace: &mut crate::workspace::Workspace) {
+    use crate::actions::App;
+    unsafe {
+        let browser = &mut workspace.files;
+        if let Some(completion) = file_exchange::EXCHANGE.take() {
+            let changed = match completion.content {
+                file_exchange::Content::Listing(snapshot) => {
+                    browser.complete(completion.token, snapshot)
+                }
+                file_exchange::Content::Preview(data) => {
+                    browser.complete_preview(completion.token, data)
+                }
+            };
+            if changed && workspace.active == App::Files {
+                COMPOSED_ROWS = 0;
+            }
+        }
+    }
+}
+
 /// At most24 scanlines per door request: publish UART/keyboard first, then
 /// complete the scene without spending a whole client reply deadline in paint.
 pub fn compose_step() {
+    use crate::actions::App;
     let mut wake_worker = false;
     struct Strip {
         top: usize,
@@ -368,65 +474,10 @@ pub fn compose_step() {
     // SAFETY: only the provider calls this, before dispatch, with no IPC in paint.
     unsafe {
         if let Some(desktop) = (&mut *(&raw mut DESKTOP)).as_mut() {
-            let browser = &mut *(&raw mut FILES);
-            for _ in 0..15 {
-                let Some(event) = EVENTS.pop() else {
-                    break;
-                };
-                let change = match event {
-                    desktop_events::Event::Files => {
-                        FILES_VISIBLE = true;
-                        ACTIVE = 2;
-                        files::Change::Load(browser.root)
-                    }
-                    desktop_events::Event::Terminal => {
-                        FILES_VISIBLE = false;
-                        ACTIVE = 0;
-                        print("[FILES] terminal\n");
-                        files::Change::Paint
-                    }
-                    desktop_events::Event::Click(x, y) if FILES_VISIBLE => browser.click(x, y),
-                    desktop_events::Event::Key(byte) if FILES_VISIBLE => browser.key(byte),
-                    desktop_events::Event::Navigate(key) if FILES_VISIBLE => browser.navigate(key),
-                    _ => files::Change::None,
-                };
-                match change {
-                    files::Change::Load(root) => {
-                        load_files(browser, root);
-                        wake_worker = true;
-                        COMPOSED_ROWS = 0;
-                    }
-                    files::Change::Paint => {
-                        COMPOSED_ROWS = 0;
-                    }
-                    files::Change::Read(name) => {
-                        read_file(browser, name);
-                        wake_worker = true;
-                        COMPOSED_ROWS = 0;
-                    }
-                    files::Change::Terminal => {
-                        FILES_VISIBLE = false;
-                        FILES_FOCUSED.store(false, Ordering::Release);
-                        ACTIVE = 0;
-                        print("[FILES] terminal\n");
-                        COMPOSED_ROWS = 0;
-                    }
-                    files::Change::None => {}
-                }
-            }
-            if let Some(completion) = file_exchange::EXCHANGE.take() {
-                let changed = match completion.content {
-                    file_exchange::Content::Listing(snapshot) => {
-                        browser.complete(completion.token, snapshot)
-                    }
-                    file_exchange::Content::Preview(data) => {
-                        browser.complete_preview(completion.token, data)
-                    }
-                };
-                if changed && FILES_VISIBLE {
-                    COMPOSED_ROWS = 0;
-                }
-            }
+            let workspace = &mut *(&raw mut WORKSPACE);
+            wake_worker = route_inputs(workspace);
+            accept_monitor(workspace);
+            accept_files(workspace);
             let requested = THEME_REQUESTED.load(Ordering::Acquire);
             if requested != APPLIED_THEME {
                 desktop.set_theme(theme::at_generation(requested));
@@ -440,18 +491,8 @@ pub fn compose_step() {
                 top: COMPOSED_ROWS,
                 bottom: (COMPOSED_ROWS + 24).min(HEIGHT),
             };
-            if FILES_VISIBLE {
-                crate::components::scene_with_hint(
-                    &mut strip,
-                    desktop.theme(),
-                    &crate::layout::NATIVE,
-                    if browser.preview.is_some() {
-                        b"Esc volta a lista. R rele. Setas mudam de pagina."
-                    } else {
-                        b"Enter le o ficheiro selecionado. R atualiza. Esc volta."
-                    },
-                );
-                browser.paint(&mut strip, desktop.theme());
+            if APPLICATION_VISIBLE {
+                workspace.paint(&mut strip, desktop.theme());
             } else {
                 desktop.paint(&mut strip);
             }
@@ -468,7 +509,32 @@ pub fn compose_step() {
                     }
                 }
                 print("\n");
-                if FILES_VISIBLE {
+                print("[DESKTOP] visible app=");
+                decimal(workspace.active as usize);
+                print("\n");
+                if workspace.active == App::Processes {
+                    print("[MONITOR] visible rows=");
+                    decimal(workspace.monitor.data.len);
+                    print(" shown=");
+                    decimal(workspace.monitor.count());
+                    print(" page=");
+                    decimal(workspace.monitor.page);
+                    print(" filter=");
+                    print(if workspace.monitor.live_only {
+                        "live"
+                    } else {
+                        "all"
+                    });
+                    print(" status=");
+                    print(if workspace.monitor.loading {
+                        "loading"
+                    } else {
+                        workspace.monitor.error.unwrap_or("ready")
+                    });
+                    print("\n");
+                }
+                let browser = &workspace.files;
+                if workspace.active == App::Files {
                     print("[FILES] visible root=");
                     print(browser.root.path());
                     print(" entries=");
@@ -529,7 +595,7 @@ pub fn write(byte: u8) {
                 desktop.readiness(&mut NativePixels, true);
                 READY = true;
             }
-            if FILES_VISIBLE {
+            if APPLICATION_VISIBLE {
                 desktop.write(&mut Hidden, byte);
             } else {
                 desktop.write(&mut NativePixels, byte);
@@ -546,7 +612,7 @@ pub fn echo(byte: u8, active: u8) {
                 desktop.readiness(&mut NativePixels, true);
                 READY = true;
             }
-            if FILES_VISIBLE {
+            if APPLICATION_VISIBLE {
                 // A byte admitted before F2 can still be awaiting READ. Retain
                 // its echo in the hidden model; focus changes are ordered intents.
                 desktop.echo(&mut Hidden, byte);

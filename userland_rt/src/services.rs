@@ -10,6 +10,7 @@ use veridian_shared::slot_layout::DOMAIN_SERVICE_REGISTRY_SLOT;
 
 static VFS_HELD: AtomicBool = AtomicBool::new(false);
 static TMPFS_HELD: AtomicBool = AtomicBool::new(false);
+static PM_HELD: AtomicBool = AtomicBool::new(false);
 
 struct Permit(&'static AtomicBool);
 impl Drop for Permit {
@@ -19,7 +20,9 @@ impl Drop for Permit {
 }
 
 fn permit(service: &str) -> Result<Permit, Error> {
-    let flag = if service == "tmpfs" {
+    let flag = if service == "pm" {
+        &PM_HELD
+    } else if service == "tmpfs" {
         &TMPFS_HELD
     } else {
         &VFS_HELD
@@ -27,6 +30,13 @@ fn permit(service: &str) -> Result<Permit, Error> {
     flag.compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
         .map_err(|_| Error::Busy)?;
     Ok(Permit(flag))
+}
+
+/// Read-only process table; no rows escape before exact EOF and cleanup.
+pub fn list_processes() -> Result<crate::process_snapshot::Snapshot, crate::process_snapshot::Error>
+{
+    let _guard = permit("pm")?;
+    crate::process_snapshot::list(&mut Native)
 }
 
 struct Native;
@@ -53,7 +63,11 @@ impl Transport for Native {
         {
             clean &= cnode_revoke(*slot) == 0;
         }
-        Err(if clean { Error::Unavailable } else { Error::LookupCleanup })
+        Err(if clean {
+            Error::Unavailable
+        } else {
+            Error::LookupCleanup
+        })
     }
     fn call(&mut self, endpoint: u64, words: &[u64; 8], timeout_us: u64) -> u64 {
         crate::call_words_deadline(endpoint, words, timeout_us)

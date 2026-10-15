@@ -1,0 +1,8 @@
+TIMESTAMP: 2026-10-15 UTC
+RUNNER: Codex, second architect; native desktop implementation
+BASE: 42c37f90e20ef2c96e7664b91ec15610eecfcb1f; integration c1c46da607a1bdfb5a3d015860be15412c201089
+BRANCH: feat/u59-desktop-workspace
+COMMITS: C1 implementation; C2 completed verification record and retained evidence
+SCOPE: Native monitor, session preferences and help; routing, independent channels, shared controls, PM SDK and retained app/terminal state
+GATES: In progress; completed results and original failed probe will replace this line in C2. No final native PASS claimed at this implementation checkpoint.
+never_touched: kernel/src, shared, pm, shell, libveridian, user, tmpfs, registry, assistant, manifest, crates, vfs_server, docs/ring0, docs/audits, ABI manifest and parked work
