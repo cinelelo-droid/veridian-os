@@ -17,9 +17,11 @@ param(
     #   --remap-path-prefix=<this checkout root>=<RemapPathPrefix>
     # (both \ and / spellings), so DWARF comp_dir and other embedded source
     # paths are identical no matter where the tree is checked out. Verified
-    # 2026-10-14 (lane18): kernel+init ELFs become bit-identical across
-    # different checkout paths; the .efi is identical after the existing PE
-    # normalization. Leave unset to keep native absolute paths in debug info.
+    # 2026-10-15 (lane18, post-apex merge 400c42a): all 8 measured artifacts
+    # bit-identical across the lane18 and l18x-repro checkout paths
+    # (tools/ci-evidence/l18-crosspath-400c42a.txt); the .efi and flat
+    # kernel.bin are already path-independent via existing normalization.
+    # Leave unset to keep native absolute paths in debug info.
     [string]$RemapPathPrefix = ""
 )
 

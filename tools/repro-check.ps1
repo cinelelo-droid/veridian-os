@@ -48,8 +48,9 @@
 # is same-path (two builds in the SAME checkout). Pass e.g. -RemapPathPrefix
 # veridian to forward --remap-path-prefix=<checkout>=veridian through
 # create-disk.ps1 so ELF artifacts are also bit-identical across different
-# checkout paths (verified lane18, 2026-10-14; the .efi is normalized
-# post-link so it is path-independent either way).
+# checkout paths (verified lane18, 2026-10-15, post-apex merge 400c42a:
+# 8/8 artifacts identical between lane18 and l18x-repro checkouts; the .efi
+# and flat kernel.bin are normalized so they are path-independent either way).
 #
 param(
     [string]$BuildMode = "debug",

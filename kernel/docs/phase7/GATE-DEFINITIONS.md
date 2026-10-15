@@ -133,13 +133,24 @@ Report convention: `target\repro\repro-report.txt` is the canonical report
 `tools\ci-evidence\`; `-KeepSnapshots` retains `target\repro\run1|run2`
 artifact copies + `initramfs.listing.txt` tar listings for diff forensics.
 
-Verified 2026-10-14 on `integration/native-alpha` (1e7c7e2): 17/17 artifacts
-bit-identical across two clean same-path builds (`debug` mode, ~90 s/run).
+Verified 2026-10-15 on the post-apex merged tree (`lane/18-ci-repro` merge
+commit 400c42a atop `integration/native-alpha` 2e6cf9a): 17/17 artifacts
+bit-identical across two clean same-path builds (`debug` mode, ~110 s/run),
+`REPRO-VERDICT status=REPRODUCIBLE artifacts=17 diffs=0 missing=0`.
 
-Cross-path limitation: the guarantee above is **same-path**. Absolute-path
-leaks measured on the debug subset (see `tools/ci-evidence/l18-crosspath-*`):
-kernel/init ELFs embed one `DW_AT_comp_dir` absolute workspace string;
-`--remap-path-prefix=<checkout>=veridian` results are recorded there.
-`veridian-bootloader.efi` embeds only the bare `veridian_bootloader.pdb`
-filename in RSDS (no absolute path), so the normalized .efi is already
-path-independent.
+Cross-path (different checkout directories): **measured on 400c42a** —
+evidence `tools/ci-evidence/l18-crosspath-400c42a.txt`. Without remapping,
+every ELF embeds the absolute checkout path exactly once
+(`DW_AT_comp_dir` of the workspace crate — the string-length difference
+between checkout paths then shifts all later `.debug_str` offsets, so ~1.2M
+bytes differ in an equal-size kernel ELF). `BOOTX64.EFI`, `kernel.bin`,
+`disk.img` are already path-independent (PE normalization + debug-section-free
+flat binary). With `tools\create-disk.ps1 -RemapPathPrefix veridian`
+(equivalently `repro-check.ps1 -RemapPathPrefix veridian`) **all 8 measured
+artifacts are bit-identical across the two checkouts** — the guarantee becomes
+same-machine cross-path. Residual limitation: `.cargo\registry` and
+`.rustup` toolchain paths stay absolute (`C:\Users\leo1l\...`), so
+cross-machine/cross-user reproducibility would need registry + sysroot
+remaps as well. Harness caveat: a second checkout nested INSIDE the first
+worktree breaks the kernel link — cargo concatenates ancestor
+`.cargo/config.toml` rustflags and passes `-Tkernel/linker.ld` twice.
