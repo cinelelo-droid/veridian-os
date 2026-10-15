@@ -135,9 +135,11 @@ const VFS_SERVER_FRAME_BASE: u64 = 342;
 /// alive, and the child still holds mapped memory, not caps.
 /// Two 12-bit tanks (8192 slots) cover the whole pool (5 x 4 MiB sources
 /// = 5120 pages max demand). Residual bound: each banked cap holds a CDT
-/// node, and MAX_CDT_NODES is 2048 — heaps larger than ~1.8k pages (LLM's
-/// 16 MiB = 4096 pages) still cannot be banked this way and need a
-/// kernel-side provision path (bulk frames, or pin-retained mappings).
+/// node. MAX_CDT_NODES is now 12288 (parity with the frame registry), so
+/// the default-profile demand — 16 MiB LLM heap (4096 pages) + 2 MiB
+/// vision heap + LLM worker stacks ≈ 4.6k live edges — fits, and the
+/// 8192-slot tank capacity (32 MiB of banked pages) is the next
+/// provisioning ceiling, not the CDT.
 const AGENT_MEM_TANK_SLOTS: [u64; 2] = [491, 492];
 const AGENT_MEM_TANK_CAPACITY: usize = 4096 * AGENT_MEM_TANK_SLOTS.len();
 static AGENT_MEM_TANKS_READY: AtomicUsize = AtomicUsize::new(0);
