@@ -1608,6 +1608,59 @@ pub fn init() {
     crate::serial_println!("[SCHED] Initialized heapless scheduler on BSP");
 }
 
+/// Lane-10: spawn-time placement cursor for the round-robin spread over the
+/// online CPU set. Advanced once per `spawn_placement_cpu` call.
+static SPAWN_CPU_CURSOR: AtomicU64 = AtomicU64::new(0);
+
+/// Spawn-time placement policy.
+///
+/// While the scheduler is not yet live, every created thread stays pinned to
+/// the BSP: boot artifacts (`loader::spawn_user_process`, the component
+/// consumer, `bringup-self-tests` helpers) are created before `start()` and
+/// the R0.1C.2 fixture asserts its three loader TCBs are BSP-owned
+/// (`r01c2_prepare_runtime`). Once the scheduler is live, creations
+/// round-robin across the *online* CPU mask so spawned work no longer
+/// concentrates on core 0 while APs idle.
+///
+/// This is a default only: a thread's `affinity_mask` starts at `u64::MAX`
+/// (any CPU is legal), and an explicit `SYS_SET_AFFINITY` remains
+/// authoritative — it re-pins `assigned_cpu` after creation exactly as
+/// before.
+fn spawn_placement_cpu() -> u8 {
+    if !SCHEDULER_ACTIVE.load(Ordering::Acquire) {
+        return 0;
+    }
+    let online = crate::mm::tlb::ONLINE_TLB_CPUS.load(Ordering::Acquire)
+        & ((1u64 << CORE_QUEUE_COUNT) - 1);
+    if online == 0 || online == 1 {
+        return 0; // BSP-only topology (UP boot or pre-AP): nothing to spread across
+    }
+    let cursor = SPAWN_CPU_CURSOR.fetch_add(1, Ordering::Relaxed) as usize;
+    for off in 0..CORE_QUEUE_COUNT {
+        let cpu = (cursor + off) % CORE_QUEUE_COUNT;
+        if online & (1u64 << cpu) != 0 {
+            return cpu as u8;
+        }
+    }
+    0 // unreachable: `online` is non-zero above
+}
+
+/// Wake a remote core whose run queue just received a spawned thread —
+/// same preemption-IPI idiom as `unblock_thread_at`.
+fn preempt_remote_if_needed(target_cpu: usize) {
+    let my_cpu = crate::mm::tlb::current_cpu_index();
+    if target_cpu != my_cpu {
+        unsafe {
+            crate::arch::x86_64::smp::send_preemption_ipi(
+                crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(
+                    target_cpu as u8,
+                )
+                .expect("scheduler target must be a logical CPU"),
+            );
+        }
+    }
+}
+
 /// Create a new user thread.
 pub fn create_user_thread(
     name: &str,
@@ -1632,7 +1685,10 @@ pub fn create_user_thread(
     tcb.state = ThreadState::Ready; // CRITICAL: Thread must be ready to be scheduled!
     tcb.configure_user(entry, user_stack_top, vspace);
     tcb.kernel_stack_top = stack_top;
-    tcb.assigned_cpu = 0; // Default to Core 0
+    // Lane-10: spawn-time placement — BSP while the scheduler is down
+    // (loader/component boot spawns), else round-robin over online CPUs.
+    let assigned = spawn_placement_cpu();
+    tcb.assigned_cpu = assigned;
     tcb.set_user_arg0(user_arg0);
     tcb.set_cspace(cspace);
 
@@ -1646,8 +1702,10 @@ pub fn create_user_thread(
         sched_ctx,
     });
 
-    let mut q = CORE_QUEUES[0].lock();
+    let mut q = CORE_QUEUES[assigned as usize].lock();
     push_ready_back_inner(&mut q, priority as usize, idx);
+    drop(q);
+    preempt_remote_if_needed(assigned as usize);
 
     crate::serial_println!(
         "[SCHED] Created user thread \"{}\" idx={}, stack_top={:#x}",
@@ -1688,7 +1746,11 @@ pub fn create_managed_user_thread(
     tcb.vspace_root = vspace_root;
     tcb.set_cspace(cspace_root);
     tcb.set_user_arg0(user_arg0);
-    tcb.assigned_cpu = 0; // Default to Core 0
+    // Lane-10: spawn-time placement — the managed (SYS_TCB_CREATE) path is
+    // only reachable from a running thread, i.e. always post-start, so this
+    // spreads every runtime child across the online CPUs. SYS_SET_AFFINITY
+    // overrides afterwards (e.g. the llm workers' explicit AP mask).
+    tcb.assigned_cpu = spawn_placement_cpu();
 
     *THREADS[idx].lock() = Some(ThreadEntry {
         tcb,
@@ -2822,6 +2884,9 @@ pub fn start_thread(thread_idx: usize) -> Result<(), &'static str> {
         drop(thread);
         push_ready_back_inner(&mut q, pri, thread_idx);
         drop(q);
+        // Lane-10: with spawn-time spread a start lands on a remote queue —
+        // wake that core now instead of waiting out its next idle-loop wake.
+        preempt_remote_if_needed(cpu);
         r01e_trace_tcb("TCB_ENQUEUE", thread_idx);
         return Ok(());
     }

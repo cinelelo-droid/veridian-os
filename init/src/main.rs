@@ -6,6 +6,16 @@ use core::panic::PanicInfo;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 static RX_TID: AtomicU64 = AtomicU64::new(0);
+/// Lane-10 (migrate-spam fix): desired-placement mailbox for the bootstrap
+/// receiver. The AI daemon posts a target core here instead of invoking
+/// `SYS_TCB_MIGRATE` directly on a Running/IPC-blocked thread — the verb's
+/// contract (`migrate_thread_core`) only accepts a *non-running Ready*
+/// thread, so third-party calls were refused 177x per boot. The receiver
+/// itself is the only entity that may legally migrate a running thread:
+/// the SYS_TCB_MIGRATE self path arms `pending_migration_target`, consumed
+/// at the next scheduler handoff (`request_current_thread_migration`).
+/// `u64::MAX` = no pending request.
+static RX_DESIRED_CPU: AtomicU64 = AtomicU64::new(u64::MAX);
 static KB_SHMEM_PTR: AtomicU64 = AtomicU64::new(0);
 static KB_SIGNAL_NOTIF: AtomicU64 = AtomicU64::new(0);
 static IPC_BOOTSTRAP_READY: AtomicU64 = AtomicU64::new(0);
@@ -1911,7 +1921,26 @@ fn receiver_loop(endpoint_cptr: u64) -> ! {
     }
     print("[init-rx] bootstrap IPC endpoint ready\n");
 
+    // Last target core this thread requested for itself. The AI daemon's
+    // desired placements are consumed below at this loop's wait boundary
+    // (the point where the receiver is parked on its endpoint): a running
+    // thread migrates only via the SYS_TCB_MIGRATE self path, so the
+    // request is issued here — never by the daemon on our behalf — and
+    // only when it differs from the last target we already requested.
+    let mut last_requested_cpu = u64::MAX;
+
     loop {
+        let want = RX_DESIRED_CPU.swap(u64::MAX, Ordering::AcqRel);
+        if want != u64::MAX && want != last_requested_cpu {
+            if tcb_migrate(self_tid, want) == u64::MAX {
+                print("[init-rx] self-migration request failed\n");
+            } else {
+                last_requested_cpu = want;
+            }
+            // Let the scheduler handoff consume pending_migration_target.
+            yield_now();
+        }
+
         let mut out = RecvOutput::new();
         let word = runtime::recv_word(endpoint_cptr, &mut out);
         if word == 0 {
@@ -3236,6 +3265,9 @@ extern "C" fn ai_daemon_entry() -> ! {
 
     let telemetry = 0x7FFF_FF00_0000 as *const TelemetryData;
     let mut last_switches = 0u64;
+    // Last desired core posted to the receiver (u64::MAX = none yet) — the
+    // edge trigger that keeps the migration mailbox write-once-per-decision.
+    let mut posted_cpu = u64::MAX;
 
     loop {
         let cs = unsafe {
@@ -3307,27 +3339,22 @@ extern "C" fn ai_daemon_entry() -> ! {
 
             let diff = max_val - min_val;
             if max_val > 5 && (diff * 100) / max_val > 30 {
-                print("[AI-DAEMON] Core imbalance detected, migrating TID ");
-                print_u64(rx_tid);
-                print(" to Core ");
-                print_u64(min_idx as u64);
-                print("\n");
-
-                let ret = unsafe {
-                    syscall(
-                        SYS_TCB_MIGRATE,
-                        CPTR_POLICY_CAP,
-                        rx_tid,
-                        min_idx as u64,
-                        0,
-                        0,
-                    )
-                };
-
-                if ret == 0 {
-                    print("[AI-DAEMON] Thread migrated successfully!\n");
-                } else {
-                    print("[AI-DAEMON] Thread migration failed\n");
+                // Lane-10: do NOT call SYS_TCB_MIGRATE on rx_tid here — the
+                // receiver is Running or IPC-blocked, and the third-party
+                // verb only accepts a non-running Ready thread (this loop
+                // produced 177 refused calls + kernel error lines per boot).
+                // Instead post the desired core: the receiver honors it at
+                // its wait boundary through the self-migration handoff, the
+                // only migrate legal for a Running thread. Edge-triggered —
+                // repost only when the placement decision actually changes.
+                if posted_cpu != min_idx as u64 {
+                    print("[AI-DAEMON] Core imbalance detected, requesting TID ");
+                    print_u64(rx_tid);
+                    print(" move to Core ");
+                    print_u64(min_idx as u64);
+                    print("\n");
+                    RX_DESIRED_CPU.store(min_idx as u64, Ordering::Release);
+                    posted_cpu = min_idx as u64;
                 }
             }
 
