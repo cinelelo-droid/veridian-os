@@ -33,24 +33,35 @@ def validate(data, run):
     u56.validate(dict(data, lane="U56"), run)
 
 
+def verify_text(frame, font_name, x, y, text, ink, background):
+    # Adjacent glyph boxes can overlap. Zero coverage leaves prior ink intact;
+    # compare the final composed string, including every background pixel.
+    glyphs = u55.u54.glyphs(font_name, ink, background)
+    expected = {}
+    for byte in text.encode("ascii"):
+        advance, width, height, x0, y0, coverage = glyphs[byte]
+        for gy in range(height):
+            for gx in range(width):
+                point = (x + x0 + gx, y + y0 + gy)
+                expected.setdefault(point, tuple(background))
+                alpha = coverage[gy * width + gx]
+                if alpha:
+                    expected[point] = u55.u54.blend(ink, background, alpha)
+        x += advance
+    for point, colour in expected.items():
+        if frame.getpixel(point) != colour:
+            raise AssertionError(f"real glyph absent: {text!r} at {point}")
+
+
 def capture(qmp, run, records, name, position, labels=(), palette=u56.LIGHT, terminal=()):
     u56.capture(qmp, run, records, name, position, terminal, palette)
     frame = Image.open(run / (name + ".png")).convert("RGB")
-    glyphs = u55.u54.glyphs("ui-sans", palette["ink"], palette["paper"])
     receipts = []
     for item in labels:
         x, y, text, background = item[:4]
         ink = item[4] if len(item) == 5 else palette["ink"]
-        origin = x
-        for byte in text.encode("ascii"):
-            advance, width, height, x0, y0, coverage = glyphs[byte]
-            for gy in range(height):
-                for gx in range(width):
-                    rgb = u55.u54.blend(ink, background, coverage[gy * width + gx])
-                    if frame.getpixel((x + x0 + gx, y + y0 + gy)) != rgb:
-                        raise AssertionError(f"real browser glyph absent: {text!r} at {(origin, y)}")
-            x += advance
-        receipts.append({"x": origin, "y": y, "text": text, "background": background, "ink": ink})
+        verify_text(frame, "ui-sans", x, y, text, ink, background)
+        receipts.append({"x": x, "y": y, "text": text, "background": background, "ink": ink})
     records[-1]["actual_browser_glyphs_verified"] = receipts
 
 

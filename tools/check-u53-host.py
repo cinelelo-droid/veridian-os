@@ -23,6 +23,7 @@ INPUTS = ["shared/src/boot_info.rs", "shared/src/ddenv.rs", "shared/src/inventor
           "console/src/actions.rs", "console/src/layout.rs", "console/src/theme.rs", "console/src/components.rs",
           "console/src/mouse.rs", "console/src/pointer.rs",
           "console/src/files.rs", "console/src/file_exchange.rs", "console/src/desktop_events.rs",
+          "console/src/file_preview.rs",
           "kernel/tests/r01a-host/fixtures/u53_graphics.rs.in",
           "tools/check-u53-host.py"]
 
@@ -39,7 +40,7 @@ def main(extra_fixture=None, extra_inputs=()):
     fixture = (ROOT / INPUTS[-2]).read_text()
     prefix, desktop_tests, tests = fixture.split("// SECTION_BOUNDARY\n")
     source += prefix
-    for name in ["fonts", "canvas", "actions", "layout", "theme", "components", "keyboard", "mouse", "pointer", "files", "file_exchange", "desktop_events", "graphics"]:
+    for name in ["fonts", "canvas", "actions", "layout", "theme", "components", "keyboard", "mouse", "pointer", "files", "file_preview", "file_exchange", "desktop_events", "graphics"]:
         source += f'#[path={json.dumps(str(ROOT / "console/src" / (name + ".rs")))}] mod {name};\n'
     desktop = (ROOT / "console/src/desktop.rs").read_text().replace("//!", "//")
     desktop = desktop.replace('include_bytes!("../../kernel/src/font8x16.raw")',

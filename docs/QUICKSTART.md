@@ -80,7 +80,8 @@ tools/run-userland-tcg.sh --run-root /tmp/veridian-graphical \
 F1 shows help, F3 lists processes and F4 returns to the terminal.
 F5 switches between light and dark while retaining input/output.
 F2 opens the [native file browser](tracku/U57_NATIVE_FILES.md): choose Disco or RAM,
-refresh, select files and return with F4 or Esc. F4 retains the terminal draft;
+refresh and select files. Enter or Ler opens the [file reader](tracku/U58_NATIVE_FILE_READER.md);
+Esc returns to the list, then to the terminal. Arrow/Page keys navigate. F4 retains the terminal draft;
 Ctrl+L clears explicitly. The mouse can also activate dock items and the theme label; see the
 [native pointer guide](tracku/U56_NATIVE_POINTER.md).
 The [extension guide](tracku/U55_DESKTOP_EXTENSIONS.md) explains themes and

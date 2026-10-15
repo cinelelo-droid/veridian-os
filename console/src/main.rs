@@ -43,6 +43,7 @@ mod components;
 mod desktop;
 mod desktop_events;
 mod file_exchange;
+mod file_preview;
 mod file_worker;
 mod files;
 mod fonts;
@@ -371,12 +372,7 @@ fn uart_drain_rx() -> u32 {
             match key {
                 Some(keyboard::Key::Byte(byte)) => {
                     if graphics::files_focused() {
-                        let event = if byte == 0x1b {
-                            desktop_events::Event::Terminal
-                        } else {
-                            desktop_events::Event::Key(byte)
-                        };
-                        graphics::request_event(event);
+                        graphics::request_event(desktop_events::Event::Key(byte));
                         continue;
                     }
                     if rx_push_batch(&[byte]) {
@@ -389,6 +385,11 @@ fn uart_drain_rx() -> u32 {
                 }
                 Some(keyboard::Key::Shortcut(number)) => {
                     n += deliver_action(number, false);
+                }
+                Some(keyboard::Key::Navigation(key)) => {
+                    if graphics::files_focused() {
+                        graphics::request_event(desktop_events::Event::Navigate(key));
+                    }
                 }
                 None => {}
             }

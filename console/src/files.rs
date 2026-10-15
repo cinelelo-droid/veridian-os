@@ -1,6 +1,8 @@
 //! Flat native file-browser model, geometry and palette-based presentation.
 use crate::canvas::{Paint, Pixels, blend, label, rect, rounded};
+use crate::file_preview::{Data, Preview};
 use crate::fonts::UI;
+use crate::keyboard::Navigation;
 use crate::layout::Rect;
 use crate::theme::Theme;
 
@@ -11,6 +13,7 @@ pub const RAM: Rect = Rect::new(44, 187, 116, 34);
 pub const REFRESH: Rect = Rect::new(656, 108, 104, 30);
 pub const PREVIOUS: Rect = Rect::new(640, 426, 48, 26);
 pub const NEXT: Rect = Rect::new(704, 426, 48, 26);
+pub const OPEN: Rect = Rect::new(656, 466, 104, 28);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Root {
@@ -69,6 +72,8 @@ pub enum Change {
     None,
     Paint,
     Load(Root),
+    Read([u8; 32]),
+    Terminal,
 }
 pub struct Browser {
     pub root: Root,
@@ -76,6 +81,7 @@ pub struct Browser {
     pub snapshot: Snapshot,
     pub selected: Option<usize>,
     pub page: usize,
+    pub preview: Option<Preview>,
     token: usize,
 }
 impl Browser {
@@ -86,6 +92,7 @@ impl Browser {
             snapshot: Snapshot::EMPTY,
             selected: None,
             page: 0,
+            preview: None,
             token: 0,
         }
     }
@@ -96,10 +103,11 @@ impl Browser {
         self.snapshot = Snapshot::EMPTY;
         self.selected = None;
         self.page = 0;
+        self.preview = None;
     }
     /// Old completions never replace a newer root/refresh. Partial rows are hidden.
     pub fn complete(&mut self, token: usize, snapshot: Snapshot) -> bool {
-        if !self.loading || token != self.token {
+        if !self.loading || token != self.token || self.preview.is_some() {
             return false;
         }
         self.snapshot = if snapshot.len > MAX {
@@ -112,6 +120,63 @@ impl Browser {
         self.loading = false;
         true
     }
+    pub fn begin_preview(&mut self, name: [u8; 32], token: usize) {
+        self.token = token;
+        self.preview = Some(Preview::new(name));
+    }
+    pub fn complete_preview(&mut self, token: usize, data: Data) -> bool {
+        if token != self.token {
+            return false;
+        }
+        let Some(preview) = self.preview.as_mut() else {
+            return false;
+        };
+        if !preview.loading {
+            return false;
+        }
+        preview.apply(data);
+        true
+    }
+    fn open(&self) -> Change {
+        match self
+            .selected
+            .and_then(|index| self.snapshot.rows.get(index))
+        {
+            Some(row) if !row.directory && !self.loading && self.snapshot.error.is_none() => {
+                Change::Read(row.name)
+            }
+            _ => Change::None,
+        }
+    }
+    pub fn navigate(&mut self, key: Navigation) -> Change {
+        if let Some(preview) = self.preview.as_mut() {
+            return if preview.advance(matches!(key, Navigation::Down | Navigation::PageDown)) {
+                Change::Paint
+            } else {
+                Change::None
+            };
+        }
+        if self.loading || self.snapshot.error.is_some() || self.snapshot.len == 0 {
+            return Change::None;
+        }
+        let current = self.selected.unwrap_or(0);
+        let forward = matches!(key, Navigation::Down | Navigation::PageDown);
+        let distance = if matches!(key, Navigation::PageUp | Navigation::PageDown) {
+            PAGE
+        } else {
+            1
+        };
+        let next = if self.selected.is_none() {
+            0
+        } else if forward {
+            current.saturating_add(distance).min(self.snapshot.len - 1)
+        } else {
+            current.saturating_sub(distance)
+        };
+        self.selected = Some(next);
+        self.page = next / PAGE;
+        Change::Paint
+    }
     pub fn click(&mut self, x: usize, y: usize) -> Change {
         if inside(DISK, x, y) {
             return Change::Load(Root::Disk);
@@ -119,11 +184,26 @@ impl Browser {
         if inside(RAM, x, y) {
             return Change::Load(Root::Ram);
         }
+        if self.preview.is_some() {
+            if inside(REFRESH, x, y) {
+                return self.key(27);
+            }
+            if inside(PREVIOUS, x, y) {
+                return self.navigate(Navigation::PageUp);
+            }
+            if inside(NEXT, x, y) {
+                return self.navigate(Navigation::PageDown);
+            }
+            return Change::None;
+        }
         if inside(REFRESH, x, y) {
             return Change::Load(self.root);
         }
         if self.loading || self.snapshot.error.is_some() {
             return Change::None;
+        }
+        if inside(OPEN, x, y) {
+            return self.open();
         }
         if inside(PREVIOUS, x, y) && self.page > 0 {
             self.page -= 1;
@@ -143,8 +223,21 @@ impl Browser {
         Change::None
     }
     pub fn key(&mut self, byte: u8) -> Change {
+        if byte == 27 {
+            return if self.preview.take().is_some() {
+                self.token = 0;
+                Change::Paint
+            } else {
+                Change::Terminal
+            };
+        }
         if byte == b'r' || byte == b'R' {
-            Change::Load(self.root)
+            self.preview
+                .as_ref()
+                .map(|preview| Change::Read(preview.name))
+                .unwrap_or(Change::Load(self.root))
+        } else if byte == b'\n' && self.preview.is_none() {
+            self.open()
         } else {
             Change::None
         }
@@ -193,7 +286,21 @@ impl Browser {
             p.ink,
             paper,
         );
-        button(pixels, REFRESH, b"Atualizar", false, theme);
+        button(
+            pixels,
+            REFRESH,
+            if self.preview.is_some() {
+                b"Voltar"
+            } else {
+                b"Atualizar"
+            },
+            false,
+            theme,
+        );
+        if let Some(preview) = self.preview.as_ref() {
+            preview.paint(pixels, theme);
+            return;
+        }
         label(pixels, 224, 151, b"Nome", UI, p.muted, paper);
         label(pixels, 520, 151, b"Tipo", UI, p.muted, paper);
         label(pixels, 685, 151, b"Bytes", UI, p.muted, paper);
@@ -308,6 +415,9 @@ impl Browser {
         }
         rect(pixels, 188, 464, 568, 1, Paint::Solid(p.window_rule));
         if let Some(row) = self.selected.and_then(|at| self.snapshot.rows.get(at)) {
+            if !row.directory {
+                button(pixels, OPEN, b"Ler", false, theme);
+            }
             name_label(pixels, 192, 474, row.name(), 360, p.ink, paper);
             label(
                 pixels,
@@ -338,7 +448,7 @@ impl Browser {
 fn inside(area: Rect, x: usize, y: usize) -> bool {
     x >= area.x && y >= area.y && x < area.x + area.width && y < area.y + area.height
 }
-fn name_label(
+pub(crate) fn name_label(
     pixels: &mut impl Pixels,
     x: usize,
     y: usize,
@@ -367,7 +477,13 @@ fn name_label(
         paper,
     );
 }
-fn button(pixels: &mut impl Pixels, area: Rect, text: &[u8], selected: bool, theme: &Theme) {
+pub(crate) fn button(
+    pixels: &mut impl Pixels,
+    area: Rect,
+    text: &[u8],
+    selected: bool,
+    theme: &Theme,
+) {
     let p = &theme.palette;
     let bg = if selected { p.accent } else { p.menu };
     let behind = if area.x < 172 { p.menu } else { p.paper };

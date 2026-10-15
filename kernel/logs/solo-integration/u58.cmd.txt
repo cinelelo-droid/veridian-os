@@ -1,0 +1,14 @@
+TIMESTAMP: 2026-10-15 UTC; implementation record, completed by evidence commit.
+RUNNER: Codex, second architect; native graphical implementation.
+BASE: U57 2260728b3d067bbdd697521b3d0f6b04133e692e;
+  integration c1c46da607a1bdfb5a3d015860be15412c201089.
+BRANCH: feat/u58-native-file-reader
+COMMITS: C1 implementation; C2 final evidence. No PR/merge.
+SCOPE: Native read-only file content view using the existing full-read SDK,
+  bounded prefix, text/hex pages, keyboard navigation and retained list/draft.
+GATES: Final receipts recorded by evidence commit.
+  Host graphics68/0, first staged build25/24 refused by the original budget;
+  package opt-level=z brings console to24/24. No loader ceiling raised.
+never_touched: kernel/src, init, shared, pm, shell, libveridian, user,
+  tmpfs, registry, assistant, manifest, crates, vfs_server, userland_rt,
+  docs/ring0, docs/audits, ABI freeze manifest and parked work.

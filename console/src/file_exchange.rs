@@ -1,76 +1,78 @@
-//! Latest-request worker mailbox; no lock is retained across service IPC.
+//! Stamped jobs/results. Copy-only leases never survive service IPC.
+use crate::file_preview::Data;
 use crate::files::{Root, Snapshot};
 use core::cell::UnsafeCell;
-use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use core::sync::atomic::{AtomicBool, Ordering};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Job {
+    List(Root),
+    Read(Root, [u8; 32]),
+}
+#[derive(Clone, Copy)]
+pub enum Content {
+    Listing(Snapshot),
+    Preview(Data),
+}
 #[derive(Clone, Copy)]
 pub struct Completion {
     pub token: usize,
-    pub snapshot: Snapshot,
+    pub content: Content,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Busy;
+struct State {
+    token: usize,
+    job: Job,
+    result: Option<Completion>,
 }
 pub struct Exchange {
-    requested: AtomicUsize,
     held: AtomicBool,
-    result: UnsafeCell<Option<Completion>>,
+    state: UnsafeCell<State>,
 }
-// SAFETY: result accesses use one Acquire/Release lease and copy all data.
+// SAFETY: all state accesses use the same Acquire/Release copy-only lease.
 unsafe impl Sync for Exchange {}
 impl Exchange {
     pub const fn new() -> Self {
         Self {
-            requested: AtomicUsize::new(0),
             held: AtomicBool::new(false),
-            result: UnsafeCell::new(None),
+            state: UnsafeCell::new(State {
+                token: 0,
+                job: Job::List(Root::Disk),
+                result: None,
+            }),
         }
     }
-    pub fn request(&self, root: Root) -> usize {
-        let mut current = self.requested.load(Ordering::Relaxed);
-        loop {
-            let token = (current.wrapping_add(2) & !1).max(2) | usize::from(root == Root::Ram);
-            match self.requested.compare_exchange_weak(
-                current,
-                token,
-                Ordering::AcqRel,
-                Ordering::Relaxed,
-            ) {
-                Ok(_) => return token,
-                Err(new) => current = new,
+    fn with<T>(&self, operation: impl FnOnce(&mut State) -> T) -> Result<T, Busy> {
+        if self.held.swap(true, Ordering::Acquire) {
+            return Err(Busy);
+        }
+        // SAFETY: the lease excludes every other access; no reference escapes.
+        let value = operation(unsafe { &mut *self.state.get() });
+        self.held.store(false, Ordering::Release);
+        Ok(value)
+    }
+    pub fn request(&self, job: Job) -> Result<usize, Busy> {
+        self.with(|state| {
+            state.token = state.token.wrapping_add(1).max(1);
+            state.job = job;
+            state.token
+        })
+    }
+    pub fn pending(&self, done: usize) -> Result<Option<(usize, Job)>, Busy> {
+        self.with(|state| {
+            if state.token == 0 || state.token == done {
+                None
+            } else {
+                Some((state.token, state.job))
             }
-        }
-    }
-    pub fn pending(&self, done: usize) -> Option<(usize, Root)> {
-        let token = self.requested.load(Ordering::Acquire);
-        if token == 0 || token == done {
-            None
-        } else {
-            Some((
-                token,
-                if token & 1 == 0 {
-                    Root::Disk
-                } else {
-                    Root::Ram
-                },
-            ))
-        }
+        })
     }
     pub fn publish(&self, value: Completion) -> bool {
-        if self.held.swap(true, Ordering::Acquire) {
-            return false;
-        }
-        // SAFETY: the lease excludes every other result access. A newer result
-        // may replace a stale unread result; matching tokens guard the UI.
-        unsafe { self.result.get().write(Some(value)) };
-        self.held.store(false, Ordering::Release);
-        true
+        self.with(|state| state.result = Some(value)).is_ok()
     }
     pub fn take(&self) -> Option<Completion> {
-        if self.held.swap(true, Ordering::Acquire) {
-            return None;
-        }
-        // SAFETY: same exclusive lease, released before any rendering or IPC.
-        let result = unsafe { (&mut *self.result.get()).take() };
-        self.held.store(false, Ordering::Release);
-        result
+        self.with(|state| state.result.take()).ok().flatten()
     }
 }
 pub static EXCHANGE: Exchange = Exchange::new();

@@ -55,6 +55,11 @@ def main():
         source += f"\nmod {name} {{ use crate::{{file_apps, services}};\n" + item((ROOT / path).read_text(), "fn run(").replace("fn run(", "pub(super) fn run(", 1) + "\n}\n"
     console = (ROOT / inputs[3]).read_text()
     source += "\nmod terminal { use crate::console_contract as cc;\n"
+    # GUI is deliberately disabled in the UART/SDK fixture; no rendering credit.
+    source += "use core::sync::atomic::{AtomicBool,AtomicU8,Ordering};\n"
+    source += "static GRAPHICAL_USER_SESSION:AtomicBool=AtomicBool::new(false); static TOOLBAR_ACTION:AtomicU8=AtomicU8::new(0);\n"
+    source += "mod graphics {pub fn write(_:u8){} pub fn echo(_:u8,_:u8){}}\n"
+
     for name in ["UART_BASE", "UART_DATA", "UART_LSR", "LSR_THRE", "LSR_TEMT", "TX_SPIN_BOUND"]:
         source += re.search(rf"^const {name}:.*?;", console, re.M).group() + "\n"
     source += item(console, "fn uart_write_byte(") + "\n"

@@ -79,20 +79,22 @@ fn u57_buttons_use_painted_bounds_and_keys_do_not_become_shell_commands() {
 
 #[test]
 fn u57_mailbox_tokens_track_latest_root_without_losing_a_refresh() {
+    use file_exchange::{Job, Content, Completion};
     let exchange = file_exchange::Exchange::new();
-    assert!(exchange.pending(0).is_none());
-    let a = exchange.request(files::Root::Disk);
-    let b = exchange.request(files::Root::Ram);
-    let c = exchange.request(files::Root::Ram);
+    assert!(exchange.pending(0).unwrap().is_none());
+    let a = exchange.request(Job::List(files::Root::Disk)).unwrap();
+    let b = exchange.request(Job::List(files::Root::Ram)).unwrap();
+    let c = exchange.request(Job::List(files::Root::Ram)).unwrap();
     assert_ne!(b, c);
-    assert_eq!(exchange.pending(a), Some((c, files::Root::Ram)));
-    assert!(exchange.publish(file_exchange::Completion { token: a, snapshot: u57_snapshot(1) }));
-    assert!(exchange.publish(file_exchange::Completion { token: c, snapshot: u57_snapshot(2) }));
+    assert_eq!(exchange.pending(a), Ok(Some((c, Job::List(files::Root::Ram)))));
+    assert!(exchange.publish(Completion { token: a, content: Content::Listing(u57_snapshot(1)) }));
+    assert!(exchange.publish(Completion { token: c, content: Content::Listing(u57_snapshot(2)) }));
     let got = exchange.take().unwrap();
     assert_eq!(got.token, c);
-    assert_eq!(got.snapshot.len, 2);
+    let Content::Listing(snapshot) = got.content else { panic!("wrong content"); };
+    assert_eq!(snapshot.len, 2);
     assert!(exchange.take().is_none());
-    assert!(exchange.pending(c).is_none());
+    assert!(exchange.pending(c).unwrap().is_none());
 }
 
 #[test]

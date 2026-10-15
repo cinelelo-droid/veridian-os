@@ -8,6 +8,7 @@ pub enum Event {
     Terminal,
     Click(usize, usize),
     Key(u8),
+    Navigate(crate::keyboard::Navigation),
 }
 
 pub struct Events {

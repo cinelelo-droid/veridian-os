@@ -80,4 +80,4 @@ opt-level = "z"
 # Keep the existing24-slot staging band, following the shell/vmm_smoke
 # package-scoped size-optimization precedent. No loader budget is enlarged.
 [profile.release.package.console]
-opt-level = "s"
+opt-level = "z"

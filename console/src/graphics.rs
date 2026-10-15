@@ -54,11 +54,25 @@ pub fn request_event(event: desktop_events::Event) -> bool {
 }
 
 fn load_files(browser: &mut files::Browser, root: files::Root) {
-    let token = file_exchange::EXCHANGE.request(root);
-    browser.begin(root, token);
+    match file_exchange::EXCHANGE.request(file_exchange::Job::List(root)) {
+        Ok(token) => browser.begin(root, token),
+        Err(_) => {
+            browser.begin(root, 0);
+            browser.complete(0, files::Snapshot::failed("busy"));
+        }
+    }
     print("[FILES] loading root=");
     print(root.path());
     print("\n");
+}
+
+fn read_file(browser: &mut files::Browser, name: [u8; 32]) {
+    let request = file_exchange::EXCHANGE.request(file_exchange::Job::Read(browser.root, name));
+    browser.begin_preview(name, request.unwrap_or(0));
+    if request.is_err() {
+        browser.complete_preview(0, crate::file_preview::Data::failed("busy"));
+    }
+    print("[FILES] opening\n");
 }
 
 /// Input workers publish position only; painting stays on the sole provider.
@@ -373,6 +387,7 @@ pub fn compose_step() {
                     }
                     desktop_events::Event::Click(x, y) if FILES_VISIBLE => browser.click(x, y),
                     desktop_events::Event::Key(byte) if FILES_VISIBLE => browser.key(byte),
+                    desktop_events::Event::Navigate(key) if FILES_VISIBLE => browser.navigate(key),
                     _ => files::Change::None,
                 };
                 match change {
@@ -384,11 +399,31 @@ pub fn compose_step() {
                     files::Change::Paint => {
                         COMPOSED_ROWS = 0;
                     }
+                    files::Change::Read(name) => {
+                        read_file(browser, name);
+                        wake_worker = true;
+                        COMPOSED_ROWS = 0;
+                    }
+                    files::Change::Terminal => {
+                        FILES_VISIBLE = false;
+                        FILES_FOCUSED.store(false, Ordering::Release);
+                        ACTIVE = 0;
+                        print("[FILES] terminal\n");
+                        COMPOSED_ROWS = 0;
+                    }
                     files::Change::None => {}
                 }
             }
             if let Some(completion) = file_exchange::EXCHANGE.take() {
-                if browser.complete(completion.token, completion.snapshot) && FILES_VISIBLE {
+                let changed = match completion.content {
+                    file_exchange::Content::Listing(snapshot) => {
+                        browser.complete(completion.token, snapshot)
+                    }
+                    file_exchange::Content::Preview(data) => {
+                        browser.complete_preview(completion.token, data)
+                    }
+                };
+                if changed && FILES_VISIBLE {
                     COMPOSED_ROWS = 0;
                 }
             }
@@ -410,7 +445,11 @@ pub fn compose_step() {
                     &mut strip,
                     desktop.theme(),
                     &crate::layout::NATIVE,
-                    b"R atualiza. Selecione um ficheiro. Esc volta.",
+                    if browser.preview.is_some() {
+                        b"Esc volta a lista. R rele. Setas mudam de pagina."
+                    } else {
+                        b"Enter le o ficheiro selecionado. R atualiza. Esc volta."
+                    },
                 );
                 browser.paint(&mut strip, desktop.theme());
             } else {
@@ -447,6 +486,28 @@ pub fn compose_step() {
                         {
                             print(name);
                         }
+                        print("\n");
+                    }
+                    if let Some(preview) = browser.preview.as_ref() {
+                        print("[FILES] preview name=");
+                        let len = preview.name.iter().position(|&b| b == 0).unwrap_or(32);
+                        if let Ok(name) = core::str::from_utf8(&preview.name[..len]) {
+                            print(name);
+                        }
+                        print(" bytes=");
+                        decimal(preview.data.total as usize);
+                        print(" captured=");
+                        decimal(preview.data.len);
+                        print(" page=");
+                        decimal(preview.page);
+                        print(" mode=");
+                        print(if preview.data.text() { "text" } else { "hex" });
+                        print(" status=");
+                        print(if preview.loading {
+                            "loading"
+                        } else {
+                            preview.data.error.unwrap_or("ready")
+                        });
                         print("\n");
                     }
                 }

@@ -1,0 +1,143 @@
+fn u58_data(bytes: &[u8]) -> file_preview::Data {
+    let mut capture = file_preview::Capture::new();
+    for chunk in bytes.chunks(13) { capture.append(chunk); }
+    capture.finish(Ok(bytes.len() as u64))
+}
+
+#[test]
+fn u58_prefix_is_bounded_and_counts_the_complete_read() {
+    let bytes: Vec<u8> = (0..65536).map(|index| index as u8).collect();
+    let data = u58_data(&bytes);
+    assert_eq!(data.len, 1024);
+    assert_eq!(data.total, 65536);
+    assert_eq!(data.bytes.as_slice(), &bytes[..1024]);
+    assert!(data.valid());
+    assert!(!data.text());
+    assert_eq!(data.visit_lines(|_, _| {}), 86);
+}
+
+#[test]
+fn u58_failures_and_wrong_lengths_discard_all_partial_content() {
+    for result in [Err("cleanup"), Err("deadline"), Err("not-found"), Ok(4), Ok(65537)] {
+        let mut capture = file_preview::Capture::new();
+        capture.append(b"secret");
+        let data = capture.finish(result);
+        assert!(data.error.is_some());
+        assert_eq!((data.len, data.total), (0, 0));
+        assert!(data.bytes.iter().all(|&b| b == 0));
+    }
+    let empty = u58_data(b"");
+    assert!(empty.valid());
+    assert_eq!(empty.visit_lines(|_, _| panic!("empty line")), 0);
+}
+
+#[test]
+fn u58_text_normalizes_crlf_tabs_wraps_and_empty_lines() {
+    let data = u58_data(b"A\tB\r\n\nC\rD\n");
+    let mut lines = Vec::new();
+    assert_eq!(data.visit_lines(|_, line| lines.push(line.to_vec())), 4);
+    assert_eq!(lines, vec![b"A   B".to_vec(), vec![], b"C".to_vec(), b"D".to_vec()]);
+    let mut bytes = vec![b'X'; file_preview::COLUMNS];
+    bytes.extend_from_slice(b"\nNext");
+    let mut lines = Vec::new();
+    assert_eq!(u58_data(&bytes).visit_lines(|_, line| lines.push(line.to_vec())), 2);
+    assert_eq!(&lines[1], b"Next");
+}
+
+#[test]
+fn u58_binary_and_terminal_escapes_are_literal_hex_data() {
+    let data = u58_data(b"\x1b[2J\0\xffABC");
+    assert!(!data.text());
+    let mut lines = Vec::new();
+    data.visit_lines(|_, line| lines.push(line.to_vec()));
+    assert_eq!(&lines[0][..4], b"0000");
+    assert_eq!(&lines[0][6..11], b"1B 5B");
+    assert_eq!(&lines[0][45..54], b".[2J..ABC");
+    assert!(lines[0].iter().all(|b| (32..=126).contains(b)));
+}
+
+#[test]
+fn u58_preview_back_keeps_selection_and_rejects_late_reads() {
+    let mut browser = files::Browser::new();
+    browser.begin(files::Root::Disk, 1);
+    browser.complete(1, u57_snapshot(16));
+    browser.click(720, 440);
+    browser.click(230, 180);
+    let name = browser.snapshot.rows[8].name;
+    assert!(matches!(browser.key(b'\n'), files::Change::Read(got) if got == name));
+    browser.begin_preview(name, 2);
+    assert!(!browser.complete(2, u57_snapshot(1)));
+    assert!(!browser.complete_preview(1, u58_data(b"old")));
+    assert!(browser.complete_preview(2, u58_data(b"new")));
+    assert!(!browser.complete_preview(2, u58_data(b"duplicate")));
+    assert!(matches!(browser.key(27), files::Change::Paint));
+    assert_eq!((browser.page, browser.selected), (1, Some(8)));
+    assert!(!browser.complete_preview(2, u58_data(b"late")));
+    assert!(matches!(browser.key(27), files::Change::Terminal));
+}
+
+#[test]
+fn u58_arrow_decoding_selects_rows_and_bounds_preview_pages() {
+    use keyboard::{Key, Navigation::*};
+    let mut keyboard = keyboard::Keyboard::new();
+    for (code, navigation) in [(0x48, Up), (0x50, Down), (0x49, PageUp), (0x51, PageDown)] {
+        assert_eq!(keyboard.feed(0xe0), None);
+        assert_eq!(keyboard.feed(code), Some(Key::Navigation(navigation)));
+        keyboard.feed(0xe0);
+        assert_eq!(keyboard.feed(code | 0x80), None);
+    }
+    let mut browser = files::Browser::new();
+    browser.begin(files::Root::Disk, 1);
+    browser.complete(1, u57_snapshot(16));
+    browser.navigate(Down);
+    assert_eq!(browser.selected, Some(0));
+    browser.navigate(PageDown);
+    assert_eq!((browser.selected, browser.page), (Some(8), 1));
+    browser.begin_preview(browser.snapshot.rows[8].name, 2);
+    browser.complete_preview(2, u58_data(&[0; 1024]));
+    for _ in 0..50 { browser.navigate(Down); }
+    assert_eq!(browser.preview.as_ref().unwrap().page, 5);
+    for _ in 0..50 { browser.navigate(Up); }
+    assert_eq!(browser.preview.as_ref().unwrap().page, 0);
+}
+
+#[test]
+fn u58_read_jobs_keep_root_and_all_name_bytes_under_contention() {
+    use file_exchange::{Exchange, Job};
+    let exchange = std::sync::Arc::new(Exchange::new());
+    let writer = exchange.clone();
+    let handle = std::thread::spawn(move || {
+        for index in 1..1500 {
+            let mut name = [0; 32]; name[..8].copy_from_slice(&(index as u64).to_le_bytes());
+            name[8..16].copy_from_slice(&(!(index as u64)).to_le_bytes());
+            while writer.request(Job::Read(files::Root::Ram, name)).is_err() { std::thread::yield_now(); }
+        }
+    });
+    for _ in 0..2000 {
+        if let Ok(Some((_, Job::Read(root, name)))) = exchange.pending(0) {
+            assert_eq!(root, files::Root::Ram);
+            let a = u64::from_le_bytes(name[..8].try_into().unwrap());
+            let b = u64::from_le_bytes(name[8..16].try_into().unwrap());
+            assert_eq!(a, !b);
+        }
+        std::thread::yield_now();
+    }
+    handle.join().unwrap();
+}
+
+#[test]
+fn u58_preview_loading_error_empty_and_data_match_strip_rendering() {
+    for theme in [&theme::LIGHT, &theme::DARK] {
+        for data in [None, Some(file_preview::Data::failed("not-found")), Some(u58_data(b"")),
+                     Some(u58_data(b"A\tB\r\nSecond line")), Some(u58_data(&[0xff; 1024]))] {
+            let mut browser = files::Browser::new();
+            browser.begin_preview([b'W'; 32], 2);
+            if let Some(data) = data { browser.complete_preview(2, data); }
+            let mut full = U55Pixels::new(); browser.paint(&mut full, theme);
+            let mut strips = U55Pixels::new();
+            for top in (0..600).step_by(24) { strips.top = top; strips.bottom = (top + 24).min(600); browser.paint(&mut strips, theme); }
+            assert_eq!(full.pixels, strips.pixels);
+            assert!(full.pixels[600 * 800..].iter().all(|&b| b == 0xdeadbeef));
+        }
+    }
+}

@@ -1,5 +1,6 @@
 //! Reuse the startup client's existing main TCB after its console CLOSE.
-use crate::file_exchange::{Completion, EXCHANGE};
+use crate::file_exchange::{Completion, Content, EXCHANGE, Job};
+use crate::file_preview::Capture;
 use crate::files::{Row, Snapshot};
 use libveridian::syscalls::{print, wait, yield_now};
 use userland_rt::{directory::Kind, services};
@@ -9,7 +10,47 @@ pub fn run() -> ! {
     let mut done = 0;
     loop {
         let _ = wait(DOMAIN_SERVICE_REQ_NOTIF_SLOT);
-        while let Some((token, root)) = EXCHANGE.pending(done) {
+        loop {
+            let (token, job) = match EXCHANGE.pending(done) {
+                Ok(Some(job)) => job,
+                Ok(None) => break,
+                Err(_) => {
+                    yield_now();
+                    continue;
+                }
+            };
+            if let Job::Read(root, name) = job {
+                let len = name.iter().position(|&b| b == 0).unwrap_or(32);
+                let mut path = [0u8; 36];
+                path[..4].copy_from_slice(root.path().as_bytes());
+                path[4..4 + len].copy_from_slice(&name[..len]);
+                let mut capture = Capture::new();
+                let result = match core::str::from_utf8(&path[..4 + len]) {
+                    Ok(path) => services::read_file(path, |bytes| {
+                        capture.append(bytes);
+                        Ok(())
+                    })
+                    .map_err(|error| error.name()),
+                    Err(_) => Err("malformed"),
+                };
+                let data = capture.finish(result);
+                while !EXCHANGE.publish(Completion {
+                    token,
+                    content: Content::Preview(data),
+                }) {
+                    yield_now();
+                }
+                done = token;
+                print("[FILES] read bytes=");
+                userland_rt::print_dec(data.total);
+                print(" captured=");
+                userland_rt::print_dec(data.len as u64);
+                print(" status=");
+                print(data.error.unwrap_or("ready"));
+                print("\n");
+                continue;
+            }
+            let Job::List(root) = job else { unreachable!() };
             // Validated, sorted, complete snapshot only after DONE and cap cleanup.
             let snapshot = match services::list_files(root.path()) {
                 Ok(directory) => {
@@ -28,7 +69,10 @@ pub fn run() -> ! {
                 Err(error) => Snapshot::failed(error.name()),
             };
             // No renderer reference or mailbox lease existed during the SDK call.
-            while !EXCHANGE.publish(Completion { token, snapshot }) {
+            while !EXCHANGE.publish(Completion {
+                token,
+                content: Content::Listing(snapshot),
+            }) {
                 yield_now();
             }
             done = token;

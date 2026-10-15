@@ -210,7 +210,11 @@ def exercise(session, records, capture_override=None):
 
 if __name__ == "__main__":
     base.diagnose = u50.diagnose
-    if (ROOT / "console/src/files.rs").exists():
+    if (ROOT / "console/src/file_preview.rs").exists():
+        current = importlib.import_module("run-u58-tcg")
+        base.main(build_image=current.build, drive=current.exercise, lane="U58",
+                  description=current.__doc__, validate_image=current.validate, session_type=u50.Session)
+    elif (ROOT / "console/src/files.rs").exists():
         current = importlib.import_module("run-u57-tcg")
         base.main(build_image=current.build, drive=current.exercise, lane="U57",
                   description=current.__doc__, validate_image=current.validate, session_type=u50.Session)

@@ -1780,3 +1780,5 @@ ARCHITECT-facing status note — Phase 39.8 (PLAN-PHASE39's closing sweep): **U4
 | U56 | `feat/u56-pointer-desktop` | `track u56:` | Native PS/2 pointer and left-click dock/theme controls; shared action delivery and provider-owned overlay preserve live terminal pixels. Details in `docs/tracku/U56_NATIVE_POINTER.md`. | Evidence and bounds in sidecar; QEMU TCG only | `kernel/logs/solo-integration/u56.cmd.txt` |
 
 | U57 | `feat/u57-graphical-files` | `track u57:` | Native graphical file browser over complete VFS/tmpfs snapshots: disk/RAM roots, refresh, selection, bounded pagination, typed failures and retained terminal drafts/themes. Details in `docs/tracku/U57_NATIVE_FILES.md`. | Evidence and bounds in sidecar; QEMU TCG only | `kernel/logs/solo-integration/u57.cmd.txt` |
+
+| U58 | `feat/u58-native-file-reader` | `track u58:` | Native read-only content view: validated text/binary/RAM reads, 1KiB prefix, literal hex for binary/control data, pages and keyboard navigation; preserves list selection and terminal drafts. Details in `docs/tracku/U58_NATIVE_FILE_READER.md`. | Evidence and bounds in sidecar; QEMU TCG only | `kernel/logs/solo-integration/u58.cmd.txt` |

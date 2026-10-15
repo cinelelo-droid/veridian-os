@@ -4,6 +4,15 @@ use crate::actions;
 pub enum Key {
     Byte(u8),
     Shortcut(u8),
+    Navigation(Navigation),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Navigation {
+    Up,
+    Down,
+    PageUp,
+    PageDown,
 }
 
 pub struct Keyboard {
@@ -79,6 +88,10 @@ impl Keyboard {
         }
         if extended {
             return match code {
+                0x48 => Some(Key::Navigation(Navigation::Up)),
+                0x50 => Some(Key::Navigation(Navigation::Down)),
+                0x49 => Some(Key::Navigation(Navigation::PageUp)),
+                0x51 => Some(Key::Navigation(Navigation::PageDown)),
                 0x1c => Some(Key::Byte(b'\n')),
                 0x35 => Some(Key::Byte(b'/')),
                 0x53 => Some(Key::Byte(0x7f)),

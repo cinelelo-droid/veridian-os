@@ -28,7 +28,7 @@ mod tests {
         assert!(compact.contains("desktop_events::Event::Click(update.x,update.y,"));
         let graphics = read_anchor("console/src/graphics.rs");
         assert!(graphics.contains("for _ in 0..15"));
-        assert!(graphics.contains("browser.complete(completion.token, completion.snapshot)"));
+        assert!(graphics.contains("browser.complete(completion.token, snapshot)"));
         assert!(graphics.contains("desktop.write(&mut Hidden, byte)"));
         assert!(graphics.contains("browser.paint(&mut strip, desktop.theme())"));
         assert!(!graphics.contains("services::list_files"));
