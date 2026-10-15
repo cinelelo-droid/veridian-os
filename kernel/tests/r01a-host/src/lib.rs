@@ -6652,6 +6652,11 @@ pub mod exec_loader_bounds;
 // the DMA-authorized window, alignments, double-setup, notify arm-state.
 pub mod virtio_queue_gate;
 
+// Lane-07 (services): Phase-19 broker lifecycle — a Provisioned session
+// exits via `release_provisioned`, not `revoke_device` (the boot_selftest
+// InvalidStateTransition → DMA-denied wedge).
+pub mod r19_provisioned_release;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record

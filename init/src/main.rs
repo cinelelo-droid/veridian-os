@@ -2484,17 +2484,55 @@ fn require_registry(registry_spawned: bool, registry_up: &mut bool) -> Result<()
     if !registry_spawned {
         return Err("registry not spawned");
     }
-    let mut out = RecvOutput::new();
-    match reg_lookup_call(&mut out, 1_000_000) {
-        0 | 1 => {
-            if !*registry_up {
-                print("[INIT] registry up\n");
-                *registry_up = true;
+    // A lookup that fails with u64::MAX is a TRANSIENT by the syscall
+    // contract (e.g. "SYS_CALL: stale receiver frame" while the server is
+    // between dequeue and frame-save on re-arm — the kernel requeues the
+    // receiver, so the next call lands cleanly). Skipping the dependent
+    // spawn on one transient refusal would permanently classify a live
+    // registry as down; bound the retry so a genuinely dead server still
+    // fails fast. Timeouts are NOT retried — the deadline already spent
+    // its wait proving unreachability.
+    let mut attempts = 0u32;
+    loop {
+        let mut out = RecvOutput::new();
+        match reg_lookup_call(&mut out, 1_000_000) {
+            0 | 1 => {
+                if !*registry_up {
+                    print("[INIT] registry up\n");
+                    *registry_up = true;
+                }
+                return Ok(());
             }
-            Ok(())
+            SYS_ERR_IPC_TIMEOUT => return Err("registry lookup timed out"),
+            _ => {
+                attempts += 1;
+                if attempts >= 4 {
+                    return Err("registry lookup failed");
+                }
+                // No deliberate yield: the requeued receiver is
+                // BlockedOnReceive, not runnable — yields cannot unstall
+                // it. The transient clears when the server finishes its
+                // re-arm (timer IRQs still preempt us), so a small
+                // bounded spin is the honest retry.
+                for _ in 0..4096 {
+                    core::hint::spin_loop();
+                }
+            }
         }
-        SYS_ERR_IPC_TIMEOUT => Err("registry lookup timed out"),
-        _ => Err("registry lookup failed"),
+    }
+}
+
+/// Storage-profile ordering (ADR-0009 §10.6): `vfs_server`'s only job is
+/// serving `vfs` over the `blk` provider's chunk stream — when the driver
+/// agent never spawned there is no provider to HELLO, so the spawn is
+/// refused at the gate instead of leaving a parked agent to burn its
+/// bounded `blk` lookup and stall. (Post-spawn registration timing stays
+/// the server's own retry loop.)
+fn require_blk_driver(blk_driver_spawned: bool) -> Result<(), &'static str> {
+    if blk_driver_spawned {
+        Ok(())
+    } else {
+        Err("virtio-blk driver not spawned")
     }
 }
 
@@ -2578,8 +2616,18 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
             }
 
             let archive = tar::TarArchive::new(initramfs_ptr, initramfs_size);
+
+            // ── L07 spawn gate: dependency ledger for the agents below.
+            //    Every spawn verdict is reported as
+            //    `[INIT] agent <name> spawned` / `skipped: <reason>` and
+            //    never faults init — a refused or failed spawn falls
+            //    through to the next service. Each dependent probes the
+            //    registry fresh (a dead-after-first-check server is still
+            //    caught); `registry_up` only latches the "registry up"
+            //    announcement once.
             let mut registry_spawned = false;
             let mut registry_up = false;
+            let mut blk_driver_spawned = false;
 
             // 1. Spawn Registry Server (agent_idx = 0, kind = Registry)
             if let Some(registry_data) = archive.find_file("registry.elf") {
@@ -2770,12 +2818,19 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                     print(
                         "[init] Found and spawning 'virtio_blk_driver.elf' (ring-3 virtio-blk)...\n",
                     );
-                    report_agent_spawn(
+                    // The driver registers `blk` on the registry endpoint —
+                    // with the naming server down its provider role can
+                    // never come up, so it gates on the same probe as the
+                    // dependent agents and records its verdict for the
+                    // vfs gate below.
+                    blk_driver_spawned = report_agent_spawn(
                         "virtio_blk_driver",
-                        crate::loader::spawn_virtio_driver(driver_data),
+                        require_registry(registry_spawned, &mut registry_up)
+                            .and_then(|()| crate::loader::spawn_virtio_driver(driver_data)),
                     );
                 } else {
                     print("[init] Validation FAIL: Invalid 'virtio_blk_driver.elf'.\n");
+                    report_agent_spawn("virtio_blk_driver", Err("invalid elf"));
                 }
             }
 
@@ -2791,20 +2846,24 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                     print("[init] Found and spawning 'vfs_server.elf' (VFS server)...\n");
                     report_agent_spawn(
                         "vfs_server",
-                        require_registry(registry_spawned, &mut registry_up).and_then(|()| {
-                            crate::loader::spawn_agent(
-                                vfs_data,
-                                crate::loader::AgentKind::VfsServer,
-                                None,
-                                crate::loader::VFS_SERVER_AGENT_IDX,
-                            )
-                        }),
+                        require_registry(registry_spawned, &mut registry_up)
+                            .and_then(|()| require_blk_driver(blk_driver_spawned))
+                            .and_then(|()| {
+                                crate::loader::spawn_agent(
+                                    vfs_data,
+                                    crate::loader::AgentKind::VfsServer,
+                                    None,
+                                    crate::loader::VFS_SERVER_AGENT_IDX,
+                                )
+                            }),
                     );
                 } else {
                     print("[init] Validation FAIL: Invalid 'vfs_server.elf'.\n");
+                    report_agent_spawn("vfs_server", Err("invalid elf"));
                 }
             } else {
                 print("[init] File 'vfs_server.elf' not found in initramfs.\n");
+                report_agent_spawn("vfs_server", Err("absent from initramfs"));
             }
         } else {
             print("[init] WARNING: No initramfs provided to init process.\n");
