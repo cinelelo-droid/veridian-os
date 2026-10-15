@@ -266,8 +266,15 @@ const LINUX_GUEST_DEBUG: bool = cfg!(feature = "linux-guest-debug");
 const LINUX_FIRST_UNSUPPORTED_NONE: u64 = 0;
 const LINUX_INIT_MARKER: &[u8] = b"Run /init as init process";
 const LINUX_VERSION_MARKER: &[u8] = b"Linux version";
+const LINUX_USERSPACE_MARKER: &[u8] = b"VeridianOS Linux guest init reached";
 const LINUX_PANIC_MARKER: &[u8] = b"Kernel panic";
 const LINUX_OOPS_MARKER: &[u8] = b"Oops";
+// Bounded post-/init grace: after the kernel-side "Run /init" printk, payload
+// PID 1 still needs a bounded window of VM-exits to emit its userspace banner
+// (docs/phase-11_5-linux-guest-payload.md). The shorter post-userspace grace
+// drains the trailing banner bytes before the VM stops.
+const LINUX_POST_INIT_GRACE_EXITS: u64 = 16_000;
+const LINUX_POST_USERSPACE_GRACE_EXITS: u64 = 512;
 
 const MAX_EPT_TABLE_PAGES: usize = 160;
 // Phase-11.5 contract caps the guest window at 128 MiB
@@ -356,6 +363,9 @@ static LINUX_UART_BYTE_COUNT: AtomicU64 = AtomicU64::new(0);
 static LINUX_UART_LINE_COUNT: AtomicU64 = AtomicU64::new(0);
 static LINUX_VERSION_SEEN: AtomicBool = AtomicBool::new(false);
 static LINUX_INIT_REACHED: AtomicBool = AtomicBool::new(false);
+static LINUX_USERSPACE_SEEN: AtomicBool = AtomicBool::new(false);
+static LINUX_INIT_EXIT_COUNT: AtomicU64 = AtomicU64::new(0);
+static LINUX_USERSPACE_EXIT_COUNT: AtomicU64 = AtomicU64::new(0);
 static LINUX_GUEST_PANIC_SEEN: AtomicBool = AtomicBool::new(false);
 static LINUX_FIRST_UNSUPPORTED_PORT: AtomicU64 = AtomicU64::new(LINUX_FIRST_UNSUPPORTED_NONE);
 static LINUX_FIRST_UNSUPPORTED_MSR: AtomicU64 = AtomicU64::new(LINUX_FIRST_UNSUPPORTED_NONE);
@@ -546,6 +556,7 @@ pub enum LinuxGuestResult {
     FirstUartByte,
     LinuxVersionSeen,
     InitReached,
+    UserspaceReached,
     GuestPanic,
     Halted,
     UnknownExit,
@@ -565,6 +576,7 @@ pub struct LinuxGuestSmokeReport {
     pub uart_output_seen: bool,
     pub linux_version_seen: bool,
     pub init_reached: bool,
+    pub userspace_seen: bool,
     pub guest_panic_seen: bool,
     pub hlt_seen: bool,
     pub exit_count: u64,
@@ -589,6 +601,7 @@ struct UartWriteEvent {
     line_flushed: bool,
     linux_version_seen: bool,
     init_reached: bool,
+    userspace_seen: bool,
     panic_seen: bool,
 }
 
@@ -598,6 +611,7 @@ impl UartWriteEvent {
         self.line_flushed |= other.line_flushed;
         self.linux_version_seen |= other.linux_version_seen;
         self.init_reached |= other.init_reached;
+        self.userspace_seen |= other.userspace_seen;
         self.panic_seen |= other.panic_seen;
     }
 }
@@ -777,6 +791,7 @@ impl VirtualUart16550 {
             line_flushed: true,
             linux_version_seen: self.line_contains(LINUX_VERSION_MARKER),
             init_reached: self.line_contains(LINUX_INIT_MARKER),
+            userspace_seen: self.line_contains(LINUX_USERSPACE_MARKER),
             panic_seen: self.line_contains(LINUX_PANIC_MARKER)
                 || self.line_contains(LINUX_OOPS_MARKER),
         };
@@ -1876,6 +1891,9 @@ fn reset_linux_progress() {
     LINUX_UART_LINE_COUNT.store(0, Ordering::Release);
     LINUX_VERSION_SEEN.store(false, Ordering::Release);
     LINUX_INIT_REACHED.store(false, Ordering::Release);
+    LINUX_USERSPACE_SEEN.store(false, Ordering::Release);
+    LINUX_INIT_EXIT_COUNT.store(0, Ordering::Release);
+    LINUX_USERSPACE_EXIT_COUNT.store(0, Ordering::Release);
     LINUX_GUEST_PANIC_SEEN.store(false, Ordering::Release);
     LINUX_FIRST_UNSUPPORTED_PORT.store(LINUX_FIRST_UNSUPPORTED_NONE, Ordering::Release);
     LINUX_FIRST_UNSUPPORTED_MSR.store(LINUX_FIRST_UNSUPPORTED_NONE, Ordering::Release);
@@ -1903,6 +1921,7 @@ fn linux_report(
         uart_output_seen: LINUX_UART_SEEN.load(Ordering::Acquire),
         linux_version_seen: LINUX_VERSION_SEEN.load(Ordering::Acquire),
         init_reached: LINUX_INIT_REACHED.load(Ordering::Acquire),
+        userspace_seen: LINUX_USERSPACE_SEEN.load(Ordering::Acquire),
         guest_panic_seen: LINUX_GUEST_PANIC_SEEN.load(Ordering::Acquire),
         hlt_seen: LINUX_HLT_SEEN.load(Ordering::Acquire),
         exit_count: LINUX_VMEXIT_COUNT.load(Ordering::Acquire),
@@ -1936,6 +1955,9 @@ fn linux_result(
     }
     if vm_entry_failed {
         return LinuxGuestResult::VmEntryFailure;
+    }
+    if LINUX_USERSPACE_SEEN.load(Ordering::Acquire) {
+        return LinuxGuestResult::UserspaceReached;
     }
     if LINUX_INIT_REACHED.load(Ordering::Acquire) {
         return LinuxGuestResult::InitReached;
@@ -3121,6 +3143,19 @@ pub extern "C" fn handle_vmexit(frame: &mut VmExitFrame) -> VmExitAction {
             LINUX_FAILURE_REASON.store(LINUX_FAIL_EXIT_LIMIT, Ordering::Release);
             return VmExitAction::Stop;
         }
+        if LINUX_USERSPACE_SEEN.load(Ordering::Acquire)
+            && exit_count
+                > LINUX_USERSPACE_EXIT_COUNT.load(Ordering::Acquire)
+                    + LINUX_POST_USERSPACE_GRACE_EXITS
+        {
+            return VmExitAction::Stop;
+        }
+        if LINUX_INIT_REACHED.load(Ordering::Acquire)
+            && exit_count
+                > LINUX_INIT_EXIT_COUNT.load(Ordering::Acquire) + LINUX_POST_INIT_GRACE_EXITS
+        {
+            return VmExitAction::Stop;
+        }
     }
 
     match ctx.basic_reason {
@@ -3344,8 +3379,17 @@ fn handle_port_io_exit(
                     }
                     if event.init_reached {
                         LINUX_INIT_REACHED.store(true, Ordering::Release);
+                        LINUX_INIT_EXIT_COUNT
+                            .store(LINUX_VMEXIT_COUNT.load(Ordering::Acquire), Ordering::Release);
                         crate::serial_println!("[VM][LINUX] /init marker reached via UART");
-                        stop_after_emulation = true;
+                    }
+                    if event.userspace_seen {
+                        LINUX_USERSPACE_SEEN.store(true, Ordering::Release);
+                        LINUX_USERSPACE_EXIT_COUNT
+                            .store(LINUX_VMEXIT_COUNT.load(Ordering::Acquire), Ordering::Release);
+                        crate::serial_println!(
+                            "[VM][LINUX] userspace marker reached via UART"
+                        );
                     }
                     if event.panic_seen {
                         LINUX_GUEST_PANIC_SEEN.store(true, Ordering::Release);
