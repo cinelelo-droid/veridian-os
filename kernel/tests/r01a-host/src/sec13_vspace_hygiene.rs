@@ -43,7 +43,7 @@ use crate::mm::vmm;
 use crate::sched::scheduler::{self, ThreadEntry, TestTcb, THREADS};
 use crate::sched::tcb::ThreadState;
 
-static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+use crate::test_sync::SHARED_STATE as TEST_LOCK;
 
 // ─── Fixtures ────────────────────────────────────────────────────────────
 

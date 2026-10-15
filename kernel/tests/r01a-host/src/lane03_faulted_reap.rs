@@ -33,7 +33,7 @@ mod tests {
     use crate::sched::tcb::ThreadState;
     use crate::vm;
 
-    static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    use crate::test_sync::SHARED_STATE as TEST_LOCK;
 
     fn fresh_space() -> (Box<CapabilitySpace>, u64) {
         CDT.lock().init(2048);

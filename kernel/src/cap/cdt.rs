@@ -34,6 +34,27 @@ pub const CDT_NONE: CdtNodeId = u32::MAX;
 /// spawn (the loader surfaced it as a generic "untypeds exhausted").
 pub const MAX_CDT_NODES: usize = 12288;
 
+/// L14-2 (lane-14 sec-capiso): maximum delegation depth — the number of
+/// parent→child hops a capability may accumulate along one chain.
+///
+/// Every cap-propagating operation (retype, mint, copy, Vm-family spawn,
+/// IPC transfer) derives exactly one child edge per cap, so without a
+/// bound a single delegation chain could grow to the full pool depth and
+/// pin up to `MAX_CDT_NODES` nodes for the lifetime of the held caps.
+/// Bounding chain depth buys three things:
+///   * a single chain consumes at most `MAX_CDT_DEPTH` of
+///     `MAX_CDT_NODES` edges — 64/12288 ≈ 0.5% of the pool — so
+///     depth-driven exhaustion needs ≥ 12288/64 = 192 disjoint chains;
+///   * `depth()` and per-chain walks stay O(64), never O(pool);
+///   * "how far can this authority diffuse" is a decidable distance.
+///
+/// Breadth (sibling count) is NOT bounded by this limit — total node
+/// consumption is still governed by pool capacity plus the fail-closed
+/// `available()` pre-checks at each call site; a per-principal quota is
+/// the remaining mitigation for pool exhaustion (see the lane-14 report,
+/// finding F-L14-2).
+pub const MAX_CDT_DEPTH: usize = 64;
+
 /// R-19-1: a CDT node whose generation reached `u32::MAX` is retired and
 /// never returned to the free list. `CDT_NONE` is a *node id*, not a
 /// generation; the two values do not share semantics.
@@ -130,6 +151,15 @@ impl CapDerivationTree {
     /// Returns `(node id, generation)`.
     pub fn derive(&mut self, parent: CdtNodeId) -> Option<(CdtNodeId, u32)> {
         if parent == CDT_NONE || !self.is_allocated_valid(parent) {
+            return None;
+        }
+
+        // L14-2: refuse delegation past the depth bound. Checked before
+        // `alloc_node` so a depth refusal never burns a slot (a retired-
+        // generation alloc consumes one permanently). Enforced inside
+        // `derive` itself so every path — mint, copy, Vm-family spawn,
+        // IPC deposit — is bounded with no bypass.
+        if self.depth(parent) >= MAX_CDT_DEPTH {
             return None;
         }
 
@@ -250,10 +280,16 @@ impl CapDerivationTree {
     }
 
     /// Get the depth of a node (distance from root).
+    ///
+    /// The walk is hard-capped at `MAX_CDT_NODES` iterations — a parent
+    /// chain can never legitimately exceed the pool, so the cap only
+    /// terminates a (corruption-only) cycle and keeps this O(pool)
+    /// worst-case even though `derive` bounds live chains to
+    /// `MAX_CDT_DEPTH`.
     pub fn depth(&self, node: CdtNodeId) -> usize {
         let mut d: usize = 0;
         let mut current = node;
-        while current != CDT_NONE {
+        while current != CDT_NONE && d <= MAX_CDT_NODES {
             let idx = current as usize;
             if idx >= MAX_CDT_NODES {
                 break;
