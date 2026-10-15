@@ -464,10 +464,7 @@ pub fn quiesce_device(handle: u64) -> Result<usize, HandoffError> {
     #[cfg(feature = "iommu-program")]
     {
         crate::iommu::drain_device_fault_events(bdf).map_err(|err| {
-            crate::serial_println!(
-                "[VIRTIO] device quiesce drain failed: {:?}",
-                err
-            );
+            crate::serial_println!("[VIRTIO] device quiesce drain failed: {:?}", err);
             HandoffError::OrderingViolation
         })?;
     }

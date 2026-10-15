@@ -306,8 +306,7 @@ mod tests {
             .expect("device cap");
 
         // Seed a record bound to the LIVE token at a distinctive epoch.
-        let attachment_id =
-            DeviceAttachmentId::from_device_id(DeviceId::Pci(PCI_COVERED)).unwrap();
+        let attachment_id = DeviceAttachmentId::from_device_id(DeviceId::Pci(PCI_COVERED)).unwrap();
         let token = space.dma_domain_object(domain_id).unwrap().broker_token();
         let epoch7 = DeviceAttachmentGeneration::new(7).unwrap();
         space
@@ -697,8 +696,7 @@ mod tests {
 
         // A record minted against the DEAD epoch: the detach-scope match
         // (attachment_id AND live domain token) can never bind it.
-        let attachment_id =
-            DeviceAttachmentId::from_device_id(DeviceId::Pci(PCI_COVERED)).unwrap();
+        let attachment_id = DeviceAttachmentId::from_device_id(DeviceId::Pci(PCI_COVERED)).unwrap();
         let stale_record = DeviceAttachmentToken::new(
             attachment_id,
             DeviceAttachmentGeneration::new(old_token.generation().get()).unwrap(),
@@ -1592,9 +1590,7 @@ mod tests {
             "syscall 68 has its own dispatch arm"
         );
         assert!(
-            flat.contains(
-                "dma_domain_invalidate(caller_root,frame.rdi,frame.rsi,frame.rdx)"
-            ),
+            flat.contains("dma_domain_invalidate(caller_root,frame.rdi,frame.rsi,frame.rdx)"),
             "verb 68: RDI = domain cptr, RSI = iova, RDX = len"
         );
         assert!(
@@ -1612,8 +1608,7 @@ mod tests {
     /// Helper: install the live-scoped attachment record for `BDF_COVERED`
     /// on `domain_id` (same token shape the detach tests seed).
     fn seed_live_attachment(space: &mut CapabilitySpace, domain_id: u64, epoch: u64) {
-        let attachment_id =
-            DeviceAttachmentId::from_device_id(DeviceId::Pci(PCI_COVERED)).unwrap();
+        let attachment_id = DeviceAttachmentId::from_device_id(DeviceId::Pci(PCI_COVERED)).unwrap();
         let token = space.dma_domain_object(domain_id).unwrap().broker_token();
         space
             .dma_domain_object_mut(domain_id)
@@ -1631,7 +1626,12 @@ mod tests {
 
     /// Helper: register `BDF_COVERED` and install its VirtioDevice cap at
     /// `slot` with the given rights.
-    fn make_device_cap(space: &mut CapabilitySpace, root: u64, slot: usize, rights: CapRights) -> u64 {
+    fn make_device_cap(
+        space: &mut CapabilitySpace,
+        root: u64,
+        slot: usize,
+        rights: CapRights,
+    ) -> u64 {
         let handle = virtio_handle_for(BDF_COVERED);
         space
             .test_insert_cap(
@@ -1654,10 +1654,7 @@ mod tests {
         let (mut space, root) = fresh_space();
         let (domain_id, dom_gen) = make_domain(&mut space, root, 5);
 
-        space
-            .dma_domain_object_mut(domain_id)
-            .unwrap()
-            .iommu_domain = Some(9);
+        space.dma_domain_object_mut(domain_id).unwrap().iommu_domain = Some(9);
         // Recycle the registry epoch out from under the installed cap.
         space.test_set_dma_domain_generation(domain_id, dom_gen.wrapping_add(1));
 
@@ -1683,10 +1680,7 @@ mod tests {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root) = fresh_space();
         let (domain_id, _gen) = make_domain(&mut space, root, 5);
-        space
-            .dma_domain_object_mut(domain_id)
-            .unwrap()
-            .iommu_domain = Some(9);
+        space.dma_domain_object_mut(domain_id).unwrap().iommu_domain = Some(9);
 
         for (iova, len, why) in [
             (0x10001u64, 0x1000u64, "unaligned iova"),
@@ -1755,10 +1749,7 @@ mod tests {
         }
         let (mut space, root) = fresh_space();
         let (domain_id, _gen) = make_domain(&mut space, root, 5);
-        space
-            .dma_domain_object_mut(domain_id)
-            .unwrap()
-            .iommu_domain = Some(9);
+        space.dma_domain_object_mut(domain_id).unwrap().iommu_domain = Some(9);
         let err = space
             .dma_domain_invalidate(root, 5, 0x10000, 0x1000)
             .expect_err("no covering unit must refuse");
@@ -1783,10 +1774,7 @@ mod tests {
         });
         let (mut space, root) = fresh_space();
         let (domain_id, _gen) = make_domain(&mut space, root, 5);
-        space
-            .dma_domain_object_mut(domain_id)
-            .unwrap()
-            .iommu_domain = Some(9);
+        space.dma_domain_object_mut(domain_id).unwrap().iommu_domain = Some(9);
         space
             .dma_domain_invalidate(root, 5, 0x20000, 0x4000)
             .expect("GuestCandidate + bound authority invalidates");
@@ -1812,18 +1800,12 @@ mod tests {
         });
         let (mut space, root) = fresh_space();
         let (domain_id, _gen) = make_domain(&mut space, root, 5);
-        space
-            .dma_domain_object_mut(domain_id)
-            .unwrap()
-            .iommu_domain = Some(9);
+        space.dma_domain_object_mut(domain_id).unwrap().iommu_domain = Some(9);
         let err = space
             .dma_domain_invalidate(root, 5, 0x10000, 0x1000)
             .expect_err("non-GuestCandidate refuses");
         assert!(matches!(err, DmaDomainError::InvalidState(_)), "{err:?}");
-        space
-            .dma_domain_object_mut(domain_id)
-            .unwrap()
-            .iommu_domain = Some(10);
+        space.dma_domain_object_mut(domain_id).unwrap().iommu_domain = Some(10);
         let err = space
             .dma_domain_invalidate(root, 5, 0x10000, 0x1000)
             .expect_err("unbound authority refuses");
@@ -1884,8 +1866,7 @@ mod tests {
         // first domain (the scope then matches neither).
         let (other_id, _gen2) = make_domain(&mut space, root, 6);
         let foreign_token = space.dma_domain_object(other_id).unwrap().broker_token();
-        let attachment_id =
-            DeviceAttachmentId::from_device_id(DeviceId::Pci(PCI_COVERED)).unwrap();
+        let attachment_id = DeviceAttachmentId::from_device_id(DeviceId::Pci(PCI_COVERED)).unwrap();
         space
             .dma_domain_object_mut(domain_id)
             .unwrap()
@@ -2049,12 +2030,7 @@ mod tests {
         seed_live_attachment(&mut space, domain_id, 7);
         // Detach needs READ on the device cap; quiesce needs WRITE —
         // install a READ|WRITE cap to serve both.
-        make_device_cap(
-            &mut space,
-            root,
-            7,
-            CapRights::RW,
-        );
+        make_device_cap(&mut space, root, 7, CapRights::RW);
         space
             .dma_domain_detach_device(root, 5, 7)
             .expect("detach with seeded unit succeeds");
@@ -2083,19 +2059,11 @@ mod tests {
         });
         let (mut space, root) = fresh_space();
         let (domain_id, _gen) = make_domain(&mut space, root, 5);
-        space
-            .dma_domain_object_mut(domain_id)
-            .unwrap()
-            .iommu_domain = Some(9);
+        space.dma_domain_object_mut(domain_id).unwrap().iommu_domain = Some(9);
         let notif_id = space.test_create_notification(root, 8).unwrap();
         let binding = space.test_handle_for(CapType::Notification, notif_id);
         seed_live_attachment(&mut space, domain_id, 7);
-        let handle = make_device_cap(
-            &mut space,
-            root,
-            7,
-            CapRights::RW,
-        );
+        let handle = make_device_cap(&mut space, root, 7, CapRights::RW);
         crate::virtio::handoff::mark_queue_armed(handle, 0, 128, 0x40).unwrap();
 
         // 67 → 68 → 69 → 65.

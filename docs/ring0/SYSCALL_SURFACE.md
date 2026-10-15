@@ -11,7 +11,9 @@
 ## Dispatch guarantees (post-audit)
 
 - Unknown / unallocated numbers → `u64::MAX` + `[SYSCALL] Unknown syscall` log.
-- Reserved 68–69 → `SYS_ERR_DMA_UNSUPPORTED` + log.
+- 68 (`SYS_DMA_DOMAIN_INVALIDATE`) / 69 (`SYS_DMA_DEVICE_QUIESCE`) are
+  implemented per `DMA_DETACH_REPOINT_CONTRACT.md` §5 — hardware proof
+  first, bookkeeping never mutates ahead of it (fail-closed).
 - All CPtr arguments resolve generation-exact under `CAP_SPACE` (REV-01).
 - Scalar narrowing args (`u8`/`u16`/`u32`) are `try_from`-checked, never
   `as`-truncated (Lane-12 fix; see §VM family below and the
@@ -90,7 +92,8 @@
 | 65 | SYS_DMA_DETACH_DEVICE | TYPED-STUB | same — `SYS_ERR_DMA_UNSUPPORTED` |
 | 66 | SYS_DMA_DOMAIN_GETFAULT | IMPLEMENTED | domain cap READ; fault fields → RSI/RDX/R10; none → `u64::MAX` |
 | 67 | SYS_DMA_DOMAIN_BIND_NOTIFICATION | IMPLEMENTED | domain cap WRITE + Notification cap WRITE (signal-authority right); both cptrs resolve in the caller's CSpace (owner scope); stores the generation-exact `ObjectHandle` of the live instance (R-16-D); re-bind replaces, dead binding released by fault path |
-| 68–69 | SYS_DMA_RESERVED_* | RESERVED → TYPED-STUB | `SYS_ERR_DMA_UNSUPPORTED` + log; never allocate without design amendment |
+| 68 | SYS_DMA_DOMAIN_INVALIDATE | IMPLEMENTED | domain cap WRITE; generation-exact domain in GuestCandidate with bound authority; IOVA/len nonzero, page-aligned, overflow- and domain-coverage-checked; materialized IOMMU domain required; every fallible check precedes any backend call — no bookkeeping mutation on this verb at all. Intel: domain-selective IOTLB invalidate (IIRG=0b10, DID[47:32], ECAP drain bits) + bounded poll; AMD-Vi: ranged `INVALIDATE_IOMMU_PAGES` (S=0) for short ranges, whole-domain (S=1) otherwise + completion wait. No covering unit / unproven unit state → `SYS_ERR_DMA_UNSUPPORTED`; timeout → `SYS_ERR_DMA_INVALID` |
+| 69 | SYS_DMA_DEVICE_QUIESCE | IMPLEMENTED | VirtioDevice cap WRITE + live handoff entry + live domain-scoped attachment record (token+generation exact); ordering pinned: transport/device stop → disarm all armed queues → drain pending IOMMU fault/event records → only then bookkeeping may change. No quiesce primitive / unproven drain → `SYS_ERR_DMA_UNSUPPORTED`; stale device/domain caps → typed stale; missing attachment → `SYS_ERR_DMA_INVALID`; on any refusal, active state, queue records, DMA window, and attachment stay authoritative |
 
 ## Flags for other lanes (observed, not fixed — ownership)
 

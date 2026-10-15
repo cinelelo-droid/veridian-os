@@ -3090,32 +3090,26 @@ impl CapabilitySpace {
 
         #[cfg(feature = "iommu-program")]
         {
-            crate::iommu::invalidate_domain_iotlb(
-                crate::iommu::DmaDomainId(did),
-                iova,
-                len,
-            )
-            .map_err(|err| match err {
-                crate::iommu::IommuError::UnsupportedIommu => {
-                    DmaDomainError::UnsupportedBackend(
-                        "no IOMMU unit covers the domain's segment",
-                    )
-                }
-                crate::iommu::IommuError::DomainNotFound => DmaDomainError::InvalidState(
-                    "materialized IOMMU domain record is gone",
-                ),
-                crate::iommu::IommuError::PermissionDenied => DmaDomainError::InvalidState(
-                    "IOMMU domain not GuestCandidate or authority unbound",
-                ),
-                crate::iommu::IommuError::HardwareTimeout => {
-                    DmaDomainError::UnsupportedBackend(
-                        "domain-scoped IOTLB invalidation did not complete",
-                    )
-                }
-                _ => DmaDomainError::UnsupportedBackend(
-                    "domain-scoped invalidation failed",
-                ),
-            })?;
+            crate::iommu::invalidate_domain_iotlb(crate::iommu::DmaDomainId(did), iova, len)
+                .map_err(|err| match err {
+                    crate::iommu::IommuError::UnsupportedIommu => {
+                        DmaDomainError::UnsupportedBackend(
+                            "no IOMMU unit covers the domain's segment",
+                        )
+                    }
+                    crate::iommu::IommuError::DomainNotFound => {
+                        DmaDomainError::InvalidState("materialized IOMMU domain record is gone")
+                    }
+                    crate::iommu::IommuError::PermissionDenied => DmaDomainError::InvalidState(
+                        "IOMMU domain not GuestCandidate or authority unbound",
+                    ),
+                    crate::iommu::IommuError::HardwareTimeout => {
+                        DmaDomainError::UnsupportedBackend(
+                            "domain-scoped IOTLB invalidation did not complete",
+                        )
+                    }
+                    _ => DmaDomainError::UnsupportedBackend("domain-scoped invalidation failed"),
+                })?;
             Ok(())
         }
 
@@ -3241,14 +3235,10 @@ impl CapabilitySpace {
                     DmaDomainError::InvalidState("VirtioDevice entry is not active")
                 }
                 crate::virtio::handoff::HandoffError::OrderingViolation => {
-                    DmaDomainError::UnsupportedBackend(
-                        "device quiesce proof did not complete",
-                    )
+                    DmaDomainError::UnsupportedBackend("device quiesce proof did not complete")
                 }
                 crate::virtio::handoff::HandoffError::Transport(_) => {
-                    DmaDomainError::UnsupportedBackend(
-                        "virtio transport stop did not complete",
-                    )
+                    DmaDomainError::UnsupportedBackend("virtio transport stop did not complete")
                 }
                 _ => DmaDomainError::UnsupportedBackend("device quiesce failed"),
             })?;

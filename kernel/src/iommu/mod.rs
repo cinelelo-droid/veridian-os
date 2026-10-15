@@ -982,11 +982,7 @@ pub fn detach_repoint_device(bdf: crate::pci::device::Bdf) -> Result<(), IommuEr
 /// large range degrades to the all-pages form. Over-invalidation is
 /// always the safe direction; never under.
 #[cfg(feature = "iommu-program")]
-pub fn invalidate_domain_iotlb(
-    domain: DmaDomainId,
-    iova: u64,
-    len: u64,
-) -> Result<(), IommuError> {
+pub fn invalidate_domain_iotlb(domain: DmaDomainId, iova: u64, len: u64) -> Result<(), IommuError> {
     const MAX_RANGED_PAGES: u64 = 64;
     let mut manager = SMOKE_MANAGER.lock();
     let extent = {
@@ -1069,9 +1065,8 @@ pub fn drain_device_fault_events(bdf: Bdf) -> Result<(u32, u32), IommuError> {
                     continue;
                 }
                 // VT-d requester-id form: bus<<8 | dev<<3 | fn.
-                let sid = ((bdf.bus as u16) << 8)
-                    | ((bdf.device as u16) << 3)
-                    | (bdf.function as u16);
+                let sid =
+                    ((bdf.bus as u16) << 8) | ((bdf.device as u16) << 3) | (bdf.function as u16);
                 let (drained, matched) = intel_vtd::drain_fault_records(base, index, Some(sid))?;
                 drained_total += drained;
                 matched_total += matched;

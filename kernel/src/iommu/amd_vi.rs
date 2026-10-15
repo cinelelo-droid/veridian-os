@@ -760,7 +760,10 @@ pub fn drain_event_log(
         // Clear the latched event bits (EVT_OVF / EVENT_INT are W1C on
         // the QEMU model) so a drained log reads clean.
         let status = regs.read64(AMD_MMIO_STATUS);
-        regs.write64(AMD_MMIO_STATUS, status & (AMD_STATUS_EVT_OVF | AMD_STATUS_EVENT_INT));
+        regs.write64(
+            AMD_MMIO_STATUS,
+            status & (AMD_STATUS_EVT_OVF | AMD_STATUS_EVENT_INT),
+        );
         crate::serial_println!(
             "[IOMMU][AMD-Vi] event log drained unit={} entries={} matched={}",
             unit_index,

@@ -5101,10 +5101,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             match space.dma_domain_invalidate(caller_root, frame.rdi, frame.rsi, frame.rdx) {
                 Ok(()) => 0,
                 Err(err) => {
-                    crate::serial_println!(
-                        "[DMA] SYS_DMA_DOMAIN_INVALIDATE: {}",
-                        err.as_str()
-                    );
+                    crate::serial_println!("[DMA] SYS_DMA_DOMAIN_INVALIDATE: {}", err.as_str());
                     err.as_return_code()
                 }
             }
