@@ -402,9 +402,10 @@ remediation landed exactly in the shape this audit prescribed:
   Post-sweep: a released (never-driven) device re-binds immediately; a
   revoked device refuses on `DeviceInactive` — the truthful verdict,
   never the dead latch.
-* Caveat parity: `owner_cspace_root` is a bare id — a recycled root id
-  reads live and defers the sweep to the newer owner's teardown
-  (bounded drift; identical to the `VSpaceRecord` caveat).
+* ~~Caveat parity: `owner_cspace_root` is a bare id~~ — SUPERSEDED by
+  L13-6 (below): the tag is now the generation-exact
+  `(id, generation)` handle; a recycled root id cannot defer the
+  sweep.
 
 Host coverage: `sec13_virtio_owner` (11 tests — driven→tombstone,
 undriven→release+re-issue to a live second owner, per-owner isolation,
@@ -428,12 +429,13 @@ x86_64-unknown-none --features <f>`, this worktree, 2026-10-15):
 | `virtio` | PASS |
 | `pci-program` | PASS |
 | `storage-d1` | PASS |
-| `pi-inheritance` | **FAIL** — E0433 `pi_selftest` unresolved at `sched/mod.rs:43`: the call site is gated on `pi-inheritance` alone while `mod pi_selftest` requires `all(pi-inheritance, bringup-self-tests)`. |
-| `pi-inheritance-order` | **FAIL** — same E0433 (implies `pi-inheritance`) |
+| `pi-inheritance` | **FAIL** — E0433 `pi_selftest` unresolved at `sched/mod.rs:43`: the call site is gated on `pi-inheritance` alone while `mod pi_selftest` requires `all(pi-inheritance, bringup-self-tests)`. *(Resolved by merged lane-10 `6fa4817` — now PASS; see L13-6 re-run below.)* |
+| `pi-inheritance-order` | **FAIL** — same E0433 (implies `pi-inheritance`). *(Resolved — now PASS; see L13-6 re-run below.)* |
 | `pi-inheritance,bringup-self-tests` | PASS |
 
-The `pi-inheritance` standalone break is lane 10's in-flight wiring —
-documented, not fixed by this lane.
+The `pi-inheritance` standalone break was lane 10's in-flight wiring —
+fixed by lane-10 `6fa4817` (merged via `integration/native-alpha`);
+both rows compile clean as of the L13-6 matrix re-run.
 
 ## L13-5 non-registry bearer-token audit + TCB bound-thread generation stamp (sec-remediation r5)
 
@@ -446,7 +448,7 @@ registry-object *interior references* that bypass generation machinery.
 | `CapType` (non-registry) | Names | Owner-death / stale-alias disposition |
 | --- | --- | --- |
 | `Null` | nothing | sentinel, no authority — SAFE |
-| `VSpace` | phys page-table root → `VSpaceRecord` | `sweep_dead_owner_vspaces` at the reclaim drains; bare `owner_cspace_root` id with the documented recycled-id deferral — RECLAIMED (L13 r1) |
+| `VSpace` | phys page-table root → `VSpaceRecord` | `sweep_dead_owner_vspaces` at the reclaim drains; `owner_cspace_root` is the generation-exact handle since L13-6 (the bare-id deferral is closed) — RECLAIMED (L13 r1) |
 | `IoPort` | `[start,end]` range encoded in `object_ref` | effects are copied into the target `Tcb::allowed_io_ranges`; recomputed on revoke — names no mutable registry object — SAFE |
 | `Interrupt` | IRQ range encoded in `object_ref` | source/range authority only; the live binding is a generation-exact `Notification` capability + `sweep_dead_irq_bindings` (IOAPIC mask before slot drop) — RECLAIMED (L13-2) |
 | `Policy` | authority token, `object_ref = 0` | names no mutable object; same-root/cross-root target gates landed with lane-14 — SAFE |
@@ -502,3 +504,71 @@ every `bound_tcb_thread_idx` consumer (`TCB_DELETE`, `SET_PRIORITY`,
 Host coverage: `sec_capiso` L13-5 wave — `bound_tcb_stale_binding_refuses_recycled_slot`,
 `bound_tcb_dead_binding_reissue_without_revoke`,
 `bound_tcb_tombstone_cannot_alias_new_instance` (3 tests).
+
+## L13-6 generation-exact CSpace-owner attribution (sec-remediation r6)
+
+Every `owner_cspace_root` consumer enumerated in the earlier waves stored
+the *bare* CNode registry id. CNode slots recycle (`alloc_object` bumps
+`RegistrySlot.generation` on reuse and retires the slot after overflow),
+so a recycled root id read live to `cspace_root_live` and deferred an
+orphan's reclaim to the newer occupant's teardown — bounded drift,
+closed here rather than merely documented.
+
+* `OWNER_ROOT_NONE = ObjectHandle { id: 0, generation: GEN_NONE }`
+  (`cap/capability.rs`) is the unattributed kernel/bootstrap class —
+  registry ids are 1-based, so `id == 0` never names a live slot: exempt
+  from per-owner quotas, never a sweep candidate, dead to
+  `slot_matches_handle`.
+* `CapabilitySpace::cspace_root_stamp(root_id)` resolves a bare root id
+  into the generation-exact `ObjectHandle` *inside the caller's
+  CAP_SPACE hold*; a dead/absent id degrades to `(id, GEN_NONE)`, which
+  no live instance can ever equal (allocation always assigns
+  generation ≥ 1) — it reads dead to `cspace_root_live` and fails every
+  owner-equality gate rather than minting an unattributed record.
+* `cspace_root_live(owner: ObjectHandle)` is the generation-exact probe
+  (`slot_matches_handle(CapType::CNode, owner)`) — the verdict is
+  terminal at the stamped owner's death: no deferral to a slot
+  re-occupant and never a claim on the wrong generation.
+
+Attribution sites converted to the stamped handle:
+
+| Site | Stamp source | Consumer |
+| --- | --- | --- |
+| `VSpaceRecord.owner_cspace_root` | `current_cspace_root().object_handle()` (SYS_VSPACE_CREATE) / `cap.object_handle()` (loader + component spawn) | orphan sweep `cspace_root_live` + `destroy_vspace_orphan` owner-match claim + per-owner quota + `caller_can_use_vspace` |
+| `VirtioDeviceEntry.owner_cspace_root` | `cspace_root_stamp(root_cnode_id)` in `bind_virtio_to_cnode_slot` | `sweep_dead_virtio_devices` liveness + `sweep_dead_owner_entry`/`tombstone_dead_entry`/`release_dead_entry` identity gates |
+| `FrameObject.owner_cspace_root` | `cspace_root_stamp(root_cnode_id)` at Frame/IoMem retype | IPC deposit cross-CSpace REVOKE gate (full-handle compare vs receiver root) + SYS_FRAME_* owner/share gates |
+| `FrameMapping.mapper_cspace_root` | `add_mapping(..., caller_root)` stamped from the syscall's `object_handle()` | SYS_FRAME_UNMAP / SYS_FRAME_PROTECT mapper-equality gates |
+| `caller_has_tcb_write_cap_for_vspace` | caller `object_handle()` | `slot_matches_handle` gate before the CNode walk — a stale cap naming a recycled slot refuses outright |
+
+IRQ bindings needed no conversion: `BoundInterrupt.notification` is a
+full `Capability` and `sweep_dead_irq_bindings` already probes
+`cap_still_live` (slot generation + CDT edge) — exact since L13-2.
+
+Host coverage: `sec13_virtio_owner` adds
+`recycled_owner_id_sweeps_dead_gen_and_spares_reowner` (dead generation
+swept immediately while the same-id re-occupant stays live and
+untouched) and
+`recycled_owner_live_reowner_devices_survive_dead_gen_sweep` (the
+re-owner's own bound device is never tombstoned by the dead stamp;
+its teardown completes on the re-owner's true death).
+`sec13_vspace_hygiene` / `sec15_syscall_ipc` / `sec_capiso` /
+`r19_*` / `mm_*` fixtures carry the handle through register/claim/
+mapper sites (`live_root_handle` mirrors `cspace_root_stamp`).
+Suite green: 1553 passed / 0 failed / 19 ignored.
+
+Feature compile matrix re-run (same command shape as §L13-3,
+`cargo check -p veridian-kernel --target x86_64-unknown-none --features
+<f>`, post-merge worktree):
+
+| Feature | Result |
+| --- | --- |
+| `iommu-program` | PASS |
+| `gcp-exec` | PASS |
+| `r01b-runtime-ipc` | PASS |
+| `linux-guest-96m` | PASS |
+| `virtio` | PASS |
+| `pci-program` | PASS |
+| `storage-d1` | PASS |
+| `pi-inheritance` | PASS (lane-10 `6fa4817` call-site cfg fix merged) |
+| `pi-inheritance-order` | PASS (same) |
+| `pi-inheritance,bringup-self-tests` | PASS |
