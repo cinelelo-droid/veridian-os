@@ -2625,6 +2625,75 @@ impl CapabilitySpace {
         Ok(domain.fault_log.first().copied())
     }
 
+    /// R0.6 §4.6: `SYS_DMA_DOMAIN_BIND_NOTIFICATION` — bind a
+    /// `Notification` object the caller already holds to the domain's
+    /// asynchronous fault sink (`domain.notification`).
+    ///
+    /// Gates, all fail-closed before any mutation:
+    ///   * the `DmaDomain` cap must carry `WRITE` (the binding mutates
+    ///     the domain's fault surface — same right class as quiesce and
+    ///     detach, never the read-only `GETFAULT` tier);
+    ///   * the `Notification` cap must carry `WRITE` — the
+    ///     signal-authority right `SYS_INTERRUPT_BIND` also requires of
+    ///     its notification;
+    ///   * owner-scope: both cptrs resolve inside the caller's own
+    ///     CSpace root, so the binder can only ever wire a notification
+    ///     it holds — the bind grants no new authority (ADR-0010 /
+    ///     §4.6: the fault word carries word0+label only, no caps);
+    ///   * bounds/liveness: the notification must resolve to a live
+    ///     registry instance; the stored binding is its
+    ///     generation-exact `ObjectHandle` (R-16-D), so a fault can
+    ///     never reach a recycled occupant.
+    ///
+    /// Re-binding replaces the previous binding; there is no unbind
+    /// verb — freeing/revoking the notification deadens the binding and
+    /// the fault path releases it on first use, and domain teardown
+    /// drops it with the object. Binding is permitted in every
+    /// lifecycle state on purpose: post-quarantine faults still signal
+    /// (the containment mechanism working is exactly what the owner
+    /// needs to observe), and the binding is bookkeeping only — the
+    /// quarantine decision is made at fault time, not by the sink.
+    pub(crate) fn dma_domain_bind_notification(
+        &mut self,
+        root_cnode_id: u64,
+        domain_cptr: u64,
+        notification_cptr: u64,
+    ) -> Result<(), DmaDomainError> {
+        let domain_cap =
+            self.lookup_dma_domain_cap(root_cnode_id, domain_cptr, CapRights::WRITE)?;
+        let domain_id = domain_cap.object_ref;
+
+        let notif_cap = self
+            .lookup_slot_cap(root_cnode_id, notification_cptr)
+            .ok_or(DmaDomainError::CapSpace("no Notification cap at cptr"))?;
+        if notif_cap.cap_type != CapType::Notification {
+            return Err(DmaDomainError::CapSpace("cap is not a Notification"));
+        }
+        if !notif_cap.has_right(CapRights::WRITE) {
+            return Err(DmaDomainError::NoAuthority);
+        }
+        // Defence-in-depth edge revalidation, mirroring
+        // `lookup_dma_domain_cap` (`lookup_slot_cap` already gates on it).
+        if notif_cap.cdt_node == CDT_NODE_NONE
+            || !CDT.lock().is_valid_at(notif_cap.cdt_node, notif_cap.cdt_gen)
+        {
+            return Err(DmaDomainError::CdtInvalid);
+        }
+
+        // Read the authoritative handle from the registry slot (not the
+        // cap) so the stored binding is the exact (index, generation)
+        // pair the fault path revalidates against the slot.
+        let binding = self
+            .live_handle(CapType::Notification, notif_cap.object_ref)
+            .ok_or(DmaDomainError::CapSpace("Notification object missing"))?;
+
+        let domain = self
+            .dma_domain_object_mut(domain_id)
+            .ok_or(DmaDomainError::CapSpace("DmaDomain object missing"))?;
+        domain.notification = Some(binding);
+        Ok(())
+    }
+
     /// R0.6 §6: `SYS_DMA_ATTACH_DEVICE(domain_cptr, device_cptr)`.
     ///
     /// Requires `WRITE` on the `DmaDomain` cap and a non-tagged
