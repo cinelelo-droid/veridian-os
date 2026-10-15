@@ -25,7 +25,7 @@ INPUTS = ["shared/src/boot_info.rs", "shared/src/ddenv.rs", "shared/src/inventor
           "console/src/files.rs", "console/src/file_exchange.rs", "console/src/desktop_events.rs",
           "console/src/file_preview.rs", "console/src/exchange.rs", "console/src/controls.rs", "console/src/monitor.rs",
           "console/src/preferences.rs", "console/src/help.rs", "console/src/workspace.rs", "userland_rt/src/process_snapshot.rs", "userland_rt/src/streams.rs", "shared/src/d3_contract.rs", "shared/src/console_contract.rs",
-          "console/src/buffer.rs", "console/src/document.rs", "console/src/document_ops.rs", "console/src/notes.rs", "console/src/dialogs.rs",
+          "console/src/provider.rs", "console/src/buffer.rs", "console/src/document.rs", "console/src/document_ops.rs", "console/src/notes.rs", "console/src/dialogs.rs",
           "userland_rt/src/writer.rs", "userland_rt/src/removal.rs",
           "kernel/tests/r01a-host/fixtures/u53_graphics.rs.in",
           "tools/check-u53-host.py"]
@@ -45,7 +45,7 @@ def main(extra_fixture=None, extra_inputs=()):
     fixture = (ROOT / INPUTS[-2]).read_text()
     prefix, desktop_tests, tests = fixture.split("// SECTION_BOUNDARY\n")
     source += prefix
-    for name in ["buffer", "document", "document_ops", "notes", "dialogs", "fonts", "canvas", "actions", "layout", "theme", "components", "keyboard", "mouse", "pointer", "files", "file_preview", "file_exchange", "desktop_events", "exchange", "controls", "monitor", "preferences", "help", "workspace", "graphics"]:
+    for name in ["provider", "buffer", "document", "document_ops", "notes", "dialogs", "fonts", "canvas", "actions", "layout", "theme", "components", "keyboard", "mouse", "pointer", "files", "file_preview", "file_exchange", "desktop_events", "exchange", "controls", "monitor", "preferences", "help", "workspace", "graphics"]:
         source += f'#[path={json.dumps(str(ROOT / "console/src" / (name + ".rs")))}] mod {name};\n'
     desktop = (ROOT / "console/src/desktop.rs").read_text().replace("//!", "//")
     desktop = desktop.replace('include_bytes!("../../kernel/src/font8x16.raw")',

@@ -10,7 +10,7 @@ u59 = importlib.import_module('run-u59-tcg')
 u57, u55, base = u59.u57, u59.u55, u59.base
 ROOT = Path(__file__).resolve().parents[1]
 SOURCES = list(dict.fromkeys(u59.SOURCES + [f'console/src/{n}.rs' for n in
-    ['buffer', 'document', 'document_ops', 'document_worker', 'notes', 'dialogs']] +
+    ['provider', 'buffer', 'document', 'document_ops', 'document_worker', 'notes', 'dialogs']] +
     ['userland_rt/src/writer.rs', 'userland_rt/src/removal.rs', 'tools/run-u60-tcg.py']))
 
 
@@ -156,7 +156,25 @@ def exercise_documents(session, records):
         qmp.close()
 
 
+def exercise_reply_boundary(session, records):
+    """Exercise the observed graphical-to-serial reply boundary before long scenarios."""
+    session.expect(b'[CONSOLE] desktop composed strips=25',0,180)
+    qmp=u55.u54.u53.Qmp(Path(session.log.name).parent/'monitor.sock')
+    try:
+        for app,key in [(1,'f1'),(6,'f6')]:
+            start=len(session.data);qmp.tap(key)
+            session.expect(f'[DESKTOP] visible app={app}'.encode(),start,120)
+            u55.u54.u53.u51.checked_command(session,records,'echo U60-Reply-First','U60-Reply-First',None)
+            session.expect(b'[DESKTOP] visible app=4',start,120)
+            if b'con_read ERR=' in session.data[start:] or b'[CONSOLE] transport refusal=' in session.data[start:]:
+                raise AssertionError('console reply boundary refused a normal transition')
+        records.append({'reply_before_optional_paint_native':True,'graphical_to_serial_apps':[1,6]})
+    finally:
+        qmp.close()
+
+
 def exercise(session, records):
+    exercise_reply_boundary(session, records)
     u59.exercise(session, records)
     exercise_documents(session, records)
 

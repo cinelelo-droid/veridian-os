@@ -32,9 +32,7 @@ use libveridian::syscalls::{
     tcb_start, wait, yield_now,
 };
 use libveridian::types::MessageRegisters;
-use userland_rt::{
-    call_deadline, entry_rdi, halt, park, print_dec, print_hex, recv_out, reply_one,
-};
+use userland_rt::{call_deadline, entry_rdi, halt, park, print_dec, print_hex, recv_out};
 use veridian_shared::boot_info::*;
 use veridian_shared::console_contract as cc;
 mod actions;
@@ -63,6 +61,7 @@ mod mouse;
 mod notes;
 mod pointer;
 mod preferences;
+mod provider;
 mod theme;
 mod workspace;
 use veridian_shared::slot_layout::{
@@ -586,26 +585,66 @@ extern "C" fn provider_server() -> ! {
     }
     let _ = signal(DOMAIN_SERVICE_REQ_NOTIF_SLOT);
 
-    let door = DOMAIN_SERVICE_SELF_ENDPOINT_SLOT;
-    let mut out = [0u64; 16];
-    let mut w0 = recv_out(door, &mut out, 0);
-    // The epoch: single-requester, bound by HELLO (the D3 discipline).
-    let mut session_open = false;
-    let mut session_tid: u64 = 0;
+    struct Door;
+    impl provider::Door for Door {
+        fn receive(&mut self, out: &mut [u64; 16]) -> u64 {
+            recv_out(DOMAIN_SERVICE_SELF_ENDPOINT_SLOT, out, 0)
+        }
+        fn reply(&mut self, word: u64) -> u64 {
+            // SAFETY: frozen standalone one-word REPLY; no extra words/caps,
+            // reserved inputs zeroed by the existing raw syscall wrapper.
+            unsafe {
+                libveridian::syscalls::syscall(
+                    veridian_shared::syscall_abi::SYS_REPLY,
+                    0,
+                    word,
+                    0,
+                    0,
+                    0,
+                )
+            }
+        }
+        fn failure(&mut self, word: u64) {
+            print("[CONSOLE] transport refusal=");
+            print_hex(word);
+            print("\n");
+        }
+    }
+    struct Service {
+        open: bool,
+        tid: u64,
+    }
+    impl provider::Service for Service {
+        fn begin(&mut self) {
+            graphics::begin_frame();
+        }
+        fn serve(&mut self, request: u64, out: &mut [u64; 16]) -> u64 {
+            let mut words = [0; 8];
+            words.copy_from_slice(&out[4..12]);
+            words[0] = request;
+            dispatch(out[0], &words, out, &mut self.open, &mut self.tid)
+        }
+        fn finish(&mut self) {
+            if GRAPHICAL_USER_SESSION.load(Ordering::Acquire) {
+                graphics::finish_frame();
+            }
+        }
+        fn paint(&mut self, request: u64) {
+            // Startup handshake and CLOSE never wait for the first composition.
+            if GRAPHICAL_USER_SESSION.load(Ordering::Acquire) && request != cc::CONSOLE_OP_CLOSE {
+                graphics::compose_step();
+            }
+        }
+    }
+    let mut door = Door;
+    let mut service = Service {
+        open: false,
+        tid: 0,
+    };
+    let mut out = [0; 16];
+    let mut request = provider::Door::receive(&mut door, &mut out);
     loop {
-        let mut w = [0u64; 8];
-        w.copy_from_slice(&out[4..12]);
-        w[0] = w0;
-        graphics::begin_frame();
-        // Startup handshake replies precede the first user composition.
-        if GRAPHICAL_USER_SESSION.load(Ordering::Acquire) && w[0] != cc::CONSOLE_OP_CLOSE {
-            graphics::compose_step();
-        }
-        let reply = dispatch(out[0], &w, &mut out, &mut session_open, &mut session_tid);
-        if GRAPHICAL_USER_SESSION.load(Ordering::Acquire) {
-            graphics::finish_frame();
-        }
-        w0 = reply_one(door, reply, &mut out);
+        request = provider::step(&mut door, &mut service, request, &mut out);
     }
 }
 

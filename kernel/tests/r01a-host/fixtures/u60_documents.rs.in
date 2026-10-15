@@ -99,3 +99,29 @@ fn u60_notes_and_all_dialogs_are_strip_equivalent_in_both_themes() {
         let mut full=U55Pixels::new();w.paint(&mut full,theme);let mut strips=U55Pixels::new();for top in (0..600).step_by(24) {strips.top=top;strips.bottom=(top+24).min(600);w.paint(&mut strips,theme);}assert_eq!(full.pixels,strips.pixels);assert!(full.pixels[480000..].iter().all(|&p|p==0xdeadbeef));
     }}
 }
+#[test]
+fn u60_provider_replies_before_paint_and_never_dispatches_receive_errors() {
+    use std::rc::Rc;use std::cell::RefCell;
+    struct Door {calls:Rc<RefCell<Vec<&'static str>>>,status:u64}
+    impl provider::Door for Door {
+        fn receive(&mut self,out:&mut[u64;16])->u64 {assert!(out.iter().all(|&w|w==0));self.calls.borrow_mut().push("receive");out[0]=7;8}
+        fn reply(&mut self,word:u64)->u64 {assert_eq!(word,42);self.calls.borrow_mut().push("reply");self.status}
+        fn failure(&mut self,_:u64) {self.calls.borrow_mut().push("failure");}
+    }
+    struct Service(Rc<RefCell<Vec<&'static str>>>);
+    impl provider::Service for Service {
+        fn begin(&mut self) {self.0.borrow_mut().push("begin");}
+        fn serve(&mut self,r:u64,out:&mut[u64;16])->u64 {assert_eq!(r,9);assert_eq!(out[0],11);self.0.borrow_mut().push("dispatch");42}
+        fn finish(&mut self) {self.0.borrow_mut().push("finish");}
+        fn paint(&mut self,r:u64) {assert_eq!(r,9);self.0.borrow_mut().push("paint");}
+    }
+    for status in [0,u64::MAX] {
+        let calls=Rc::new(RefCell::new(Vec::new()));let mut door=Door{calls:calls.clone(),status};let mut service=Service(calls.clone());let mut out=[11;16];
+        assert_eq!(provider::step(&mut door,&mut service,9,&mut out),8);
+        let mut expected=vec!["begin","dispatch","finish","reply"];if status!=0 {expected.push("failure");}else {expected.extend(["begin","paint","finish"]);}expected.push("receive");assert_eq!(*calls.borrow(),expected);assert_eq!(out[0],7);
+    }
+    for error in [u64::MAX,syscall_abi::SYS_ERR_IPC_TIMEOUT,syscall_abi::SYS_ERR_IPC_REPLY_LOST] {
+        let calls=Rc::new(RefCell::new(Vec::new()));let mut door=Door{calls:calls.clone(),status:0};let mut service=Service(calls.clone());let mut out=[11;16];
+        assert_eq!(provider::step(&mut door,&mut service,error,&mut out),8);assert_eq!(*calls.borrow(),vec!["failure","receive"]);
+    }
+}

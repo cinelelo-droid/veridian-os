@@ -73,3 +73,11 @@ removed files through actual native `cat` and `stat` children.
 Evidence and exact gates are recorded in `kernel/logs/u60/validation.json` and
 `kernel/logs/solo-integration/u60.cmd.txt`. TCG only; no hardware, latency,
 persistence, Unicode, overwrite or general window-manager claim.
+
+The provider also replies through the existing standalone `SYS_REPLY` before
+optional scene composition. Transport receive failures are reported and followed
+by a fresh receive; their sentinel words never enter the console dispatcher.
+Dispatch is never replayed after a refused reply. This closes a native finding
+where a graphical-to-serial transition left the old reply/receive loop treating
+an error word as an operation. The production provider cycle has H hooks for
+ordering and refusal recovery; the native scenario checks this transition first.

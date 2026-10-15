@@ -23,6 +23,13 @@ mod tests {
     }
     #[test]
     fn mutations_use_existing_worker_sdk_and_separate_provider_frames() {
+        let provider = read_anchor("console/src/provider.rs");
+        assert!(
+            provider.find("door.reply(reply)").unwrap()
+                < provider.find("service.paint(request)").unwrap()
+        );
+        assert!(provider.contains("is_lapse_word(request)"));
+        assert!(read_anchor("console/src/main.rs").contains("syscall_abi::SYS_REPLY"));
         let worker = read_anchor("console/src/document_worker.rs");
         for s in [
             "services::create_file",
