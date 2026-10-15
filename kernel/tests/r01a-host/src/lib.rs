@@ -6582,6 +6582,13 @@ pub mod mm_teardown_uaf;
 #[cfg(test)]
 pub mod sec13_vspace_hygiene;
 
+// Lane 13 (sec-remediation) r4: VIRTIO_DEVICES owner-death sweep —
+// owner_cspace_root attribution at bind, lawful per-state teardown
+// (revoke vs release) at the reclaim drain points, and the
+// dead-owner latch re-issue policy.
+#[cfg(test)]
+pub mod sec13_virtio_owner;
+
 // Lane-11 (exec-loader): unified canonical user-half bound — kernel
 // load_elf shares USER_CANONICAL_TOP + 1 with the syscall layer and
 // init's elfplan, validates all PT_LOADs before mapping, and honors the
