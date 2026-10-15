@@ -172,7 +172,7 @@ mod tests {
 
         let root = PhysAddr::new(VSPACE);
         let foreign = PhysAddr::new(0x00A0_0000);
-        vmm::register_vspace(root, 0);
+        vmm::register_vspace(root, crate::cap::capability::OWNER_ROOT_NONE);
         PageTableManager::new_for_process(root)
             .map_page(VirtAddr::new(BASE + 3 * PAGE_SIZE), foreign);
 
@@ -214,7 +214,7 @@ mod tests {
         let mut space = fresh_space();
 
         let root = PhysAddr::new(VSPACE);
-        vmm::register_vspace(root, 0);
+        vmm::register_vspace(root, crate::cap::capability::OWNER_ROOT_NONE);
         PMM.lock().set_alloc_budget(4);
 
         let _ = PMM.lock().take_free_log();
@@ -247,7 +247,7 @@ mod tests {
         let mut space = fresh_space();
 
         let root = PhysAddr::new(VSPACE);
-        vmm::register_vspace(root, 0);
+        vmm::register_vspace(root, crate::cap::capability::OWNER_ROOT_NONE);
 
         let _ = PMM.lock().take_free_log();
         let result = model_map_anon(root, BASE, 7, &mut space, Some(5));
@@ -286,7 +286,7 @@ mod tests {
         let mut space = fresh_space();
 
         let root = PhysAddr::new(VSPACE);
-        vmm::register_vspace(root, 0);
+        vmm::register_vspace(root, crate::cap::capability::OWNER_ROOT_NONE);
 
         let _ = PMM.lock().take_free_log();
         model_map_anon(root, BASE, 6, &mut space, None).expect("map anon");
@@ -335,7 +335,7 @@ mod tests {
         );
 
         let root = PhysAddr::new(VSPACE);
-        vmm::register_vspace(root, 0);
+        vmm::register_vspace(root, crate::cap::capability::OWNER_ROOT_NONE);
         // Pre-seed page 2 so the call fails after mapping pages 0,1.
         PageTableManager::new_for_process(root)
             .map_page(VirtAddr::new(BASE + 2 * PAGE_SIZE), PhysAddr::new(0x00B0_0000));

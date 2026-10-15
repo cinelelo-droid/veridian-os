@@ -1129,9 +1129,11 @@ mod tests {
         let _frame_id = space
             .test_create_frame_typed(root, 6, CapType::Frame, root)
             .expect("frame object");
+        // L13-6: the stamp resolves generation-exact — compare against
+        // the live handle for this cnode id.
         assert_eq!(
             space.frame_owner_cspace_root(iomem_id),
-            Some(root),
+            space.test_handle_for(CapType::CNode, root),
             "IoMem shares the frames table's owner tracking"
         );
 
@@ -1266,8 +1268,11 @@ mod tests {
             .expect("iomem frame object");
         assert_eq!(frame.phys_base().as_u64(), 0xFEC0_0000);
         // The retype stamps the caller's root as owner — the use-side
-        // share gate keys off this.
-        assert_eq!(space.frame_owner_cspace_root(iomem.object_ref), Some(root));
+        // share gate keys off this. L13-6: generation-exact compare.
+        assert_eq!(
+            space.frame_owner_cspace_root(iomem.object_ref),
+            space.test_handle_for(CapType::CNode, root)
+        );
 
         // The same untyped refuses RAM-typed carves — the polarity is
         // per-type at the funnel: non-usable ranges yield IoMem only.
@@ -2353,7 +2358,7 @@ mod tests {
     fn bound_tcb_stale_binding_refuses_recycled_slot() {
         use crate::sched::scheduler::{self, TestTcb, ThreadEntry, THREADS};
         let _g = lock();
-        let (caller, _caller_cap, _foreign, foreign_cap) = fresh_global_roots();
+        let (caller, caller_cap, _foreign, foreign_cap) = fresh_global_roots();
         clear_threads();
         install_thread(2, 22, Some(&foreign_cap));
         scheduler::with_tcb_mut(2, |t| t.generation = 11).expect("gen stamp");
@@ -2400,7 +2405,7 @@ mod tests {
             !crate::cap::space::CAP_SPACE
                 .lock()
                 .caller_has_tcb_write_cap_for_vspace(
-                    caller,
+                    caller_cap.object_handle(),
                     crate::mm::address::PhysAddr::new(0x5000)
                 ),
             "stale binding must not confer authority over the recycled thread's VSpace"

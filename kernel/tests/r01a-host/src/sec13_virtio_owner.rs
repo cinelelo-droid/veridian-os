@@ -22,7 +22,7 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::cap::capability::{CapRights, CapType, Capability};
+    use crate::cap::capability::{CapRights, CapType, Capability, ObjectHandle, OWNER_ROOT_NONE};
     use crate::cap::cdt::CDT;
     use crate::cap::space::{cspace_root_live, CAP_SPACE, CapabilitySpace};
     use crate::pci::device::Bdf;
@@ -138,11 +138,20 @@ mod tests {
         drop(space);
     }
 
-    fn entry_owner(handle: u64) -> u64 {
+    /// L13-6: the owner tag is a generation-exact handle.
+    fn entry_owner(handle: u64) -> Option<ObjectHandle> {
         VIRTIO_DEVICES.lock()[handle as usize]
             .as_ref()
             .map(|e| e.owner_cspace_root)
-            .unwrap_or(u64::MAX)
+    }
+
+    /// Live generation-exact stamp for a fixture root — mirrors the
+    /// production `cspace_root_stamp` inside `bind_virtio_to_cnode_slot`.
+    fn live_root_handle(root: u64) -> ObjectHandle {
+        CAP_SPACE
+            .lock()
+            .test_handle_for(CapType::CNode, root)
+            .expect("live root handle")
     }
 
     fn entry(handle: u64) -> crate::virtio::handoff::VirtioDeviceEntry {
@@ -160,9 +169,13 @@ mod tests {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let root = fresh_global_space();
 
-        // Registered, never bound: kernel-owned (owner 0).
+        // Registered, never bound: kernel-owned (OWNER_ROOT_NONE).
         let unbound = register_mock_device();
-        assert_eq!(entry_owner(unbound), 0, "registration must not attribute");
+        assert_eq!(
+            entry_owner(unbound),
+            Some(OWNER_ROOT_NONE),
+            "registration must not attribute"
+        );
 
         let handle = register_mock_device();
         assert!(
@@ -170,14 +183,18 @@ mod tests {
             "bind through the production funnel"
         );
         let e = entry(handle);
-        assert_eq!(e.owner_cspace_root, root, "bind must stamp the owner");
+        assert_eq!(
+            e.owner_cspace_root,
+            live_root_handle(root),
+            "bind must stamp the generation-exact owner"
+        );
         assert!(e.handed_off, "bind claims the mint-once latch");
         assert!(e.active);
 
         // Sweep with the owner LIVE: nothing is touched.
         assert_eq!(sweep_dead_virtio_devices(), 0, "live owner untouched");
         let e = entry(handle);
-        assert!(e.active && e.handed_off && e.owner_cspace_root == root);
+        assert!(e.active && e.handed_off && e.owner_cspace_root == live_root_handle(root));
         // The kernel-owned entry is also untouched.
         assert!(is_device_active(unbound));
     }
@@ -208,19 +225,20 @@ mod tests {
         .expect("record window");
         mark_queue_armed(handle, 0, 8, 0x1000).expect("arm queue 0");
 
+        let stamp = live_root_handle(root);
         kill_owner_no_drain(root);
-        assert!(!cspace_root_live(root), "owner cnode is dead");
+        assert!(!cspace_root_live(stamp), "owner cnode is dead");
 
         // Pre-sweep: the stale-usable state is still observable — the
         // drain point is what closes it.
         let stale = entry(handle);
-        assert!(stale.active && stale.handed_off && stale.owner_cspace_root == root);
+        assert!(stale.active && stale.handed_off && stale.owner_cspace_root == stamp);
 
         assert_eq!(sweep_dead_virtio_devices(), 1, "dead owner's entry swept");
         let e = entry(handle);
         assert!(!e.active, "revoked device is inactive");
         assert!(!e.handed_off, "mint-once latch cleared on sweep");
-        assert_eq!(e.owner_cspace_root, 0, "attribution cleared");
+        assert_eq!(e.owner_cspace_root, OWNER_ROOT_NONE, "attribution cleared");
         assert!(e.window.is_none(), "DMA window record dropped");
         assert!(
             e.queues.iter().all(Option::is_none),
@@ -258,18 +276,22 @@ mod tests {
         let e = entry(handle);
         assert!(e.active, "release keeps a never-driven device live");
         assert!(!e.handed_off, "mint-once latch released");
-        assert_eq!(e.owner_cspace_root, 0, "attribution cleared");
+        assert_eq!(e.owner_cspace_root, OWNER_ROOT_NONE, "attribution cleared");
         assert!(e.window.is_none() && e.queues.iter().all(Option::is_none));
 
         // Re-issue: a different LIVE owner binds the same device.
         let root_b = second_global_space();
-        assert!(cspace_root_live(root_b));
+        assert!(cspace_root_live(live_root_handle(root_b)));
         assert!(
             bind_to_root(root_b, 7, handle).is_ok(),
             "live owner re-issue succeeds — dead latch does not block"
         );
         let e = entry(handle);
-        assert_eq!(e.owner_cspace_root, root_b, "re-bound to the live owner");
+        assert_eq!(
+            e.owner_cspace_root,
+            live_root_handle(root_b),
+            "re-bound to the live owner"
+        );
         assert!(e.handed_off && e.active);
         let cap = {
             let space = CAP_SPACE.lock();
@@ -308,10 +330,10 @@ mod tests {
         assert_eq!(sweep_dead_virtio_devices(), 1, "only the dead owner swept");
 
         let dead = entry(dead_dev);
-        assert!(!dead.active && !dead.handed_off && dead.owner_cspace_root == 0);
+        assert!(!dead.active && !dead.handed_off && dead.owner_cspace_root == OWNER_ROOT_NONE);
         let live = entry(live_dev);
         assert!(
-            live.active && live.handed_off && live.owner_cspace_root == root_b,
+            live.active && live.handed_off && live.owner_cspace_root == live_root_handle(root_b),
             "live owner's entry untouched"
         );
         assert!(live.window.is_some() && live.queues[2].is_some());
@@ -344,7 +366,7 @@ mod tests {
 
         let e = entry(handle);
         assert!(
-            !e.active && !e.handed_off && e.owner_cspace_root == 0,
+            !e.active && !e.handed_off && e.owner_cspace_root == OWNER_ROOT_NONE,
             "destroy_cspace_handle tail must run the virtio sweep"
         );
         assert!(e.queues.iter().all(Option::is_none));
@@ -370,23 +392,25 @@ mod tests {
 
         let e = entry(handle);
         assert!(
-            !e.active && !e.handed_off && e.owner_cspace_root == 0,
+            !e.active && !e.handed_off && e.owner_cspace_root == OWNER_ROOT_NONE,
             "drain_pending_reclaim tail must run the virtio sweep"
         );
         assert!(e.window.is_none());
     }
 
-    /// Recycled-id drift (documented caveat, same shape as CREATED_VSPACES):
-    /// `owner_cspace_root` is a bare id — a recycled root defers the sweep
-    /// until the newer owner's own death. Never the reverse: the deferral
-    /// can only DELAY teardown, and the identity gate still pins the
-    /// recorded owner.
+    /// L13-6 close-out: `owner_cspace_root` is the generation-exact
+    /// stamp — a recycled root id can NOT defer the sweep. The dead
+    /// generation's entry is reclaimed on its true owner's death even
+    /// while a new instance (same id, bumped generation) occupies the
+    /// freed slot; the live re-occupant is never torn down (its stamp
+    /// names a different pair) and its own devices stay untouched.
     #[test]
-    fn recycled_owner_id_defers_sweep_then_completes() {
+    fn recycled_owner_id_sweeps_dead_gen_and_spares_reowner() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let root_a = fresh_global_space();
         let handle = register_mock_device();
         bind_to_root(root_a, 4, handle).expect("bind");
+        let stamp_a = live_root_handle(root_a);
 
         kill_owner_no_drain(root_a);
         // Recycle: the freed CNode slot is re-allocated at the same id.
@@ -405,28 +429,113 @@ mod tests {
         };
         assert_eq!(
             root_b, root_a,
-            "registry must recycle the freed slot for this caveat to apply"
+            "registry must recycle the freed slot for this test to apply"
+        );
+        let stamp_b = live_root_handle(root_b);
+        assert_eq!(stamp_a.id, stamp_b.id, "same recycled root id");
+        assert_ne!(
+            stamp_a.generation, stamp_b.generation,
+            "the re-occupant is a different generation"
         );
 
-        assert_eq!(
-            sweep_dead_virtio_devices(),
-            0,
-            "recycled id reads live — teardown defers to the new owner"
+        // Generation-exact liveness: the dead stamp reads dead even
+        // though a live instance occupies its old id; the re-occupant
+        // reads live.
+        assert!(
+            !cspace_root_live(stamp_a),
+            "recycled id must not keep the dead stamp alive"
         );
-        assert!(entry(handle).active);
+        assert!(cspace_root_live(stamp_b), "re-occupant is live");
 
-        kill_owner_no_drain(root_b);
         assert_eq!(
             sweep_dead_virtio_devices(),
             1,
-            "the deferred sweep completes on the recycled owner's death"
+            "dead generation swept immediately — no deferral to the re-owner"
         );
         // Never driven -> release arm: attribution + latch die with the
         // dead owner; the device itself stays live and re-issuable.
         let e = entry(handle);
         assert!(
-            e.active && !e.handed_off && e.owner_cspace_root == 0,
+            e.active && !e.handed_off && e.owner_cspace_root == OWNER_ROOT_NONE,
             "released entry: unbound but still live for re-issue"
+        );
+        // The live re-occupant survives the sweep untouched.
+        assert!(
+            cspace_root_live(stamp_b),
+            "the sweep must not tear down the live re-owner"
+        );
+        let root_b_cap = {
+            let space = CAP_SPACE.lock();
+            space.test_slot_cap(root_b, 0).expect("re-owner cap still live")
+        };
+        assert_eq!(root_b_cap.object_handle(), stamp_b);
+    }
+
+    /// The reverse direction: a live re-owner's OWN bound device must
+    /// survive the sweep that reclaims the dead generation's entry —
+    /// per-entry attribution keys on the stamped (id, generation) pair,
+    /// so the recycled id cannot pull the re-owner's entry into the
+    /// dead owner's teardown. Then killing the re-owner completes the
+    /// genuinely dead chain's teardown.
+    #[test]
+    fn recycled_owner_live_reowner_devices_survive_dead_gen_sweep() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let root_a = fresh_global_space();
+        let dead_dev = register_mock_device();
+        bind_to_root(root_a, 4, dead_dev).expect("bind dead-owner device");
+        // Never driven -> the dead side takes the release arm.
+
+        kill_owner_no_drain(root_a);
+        // Recycle the slot id under a live owner.
+        let root_b = {
+            let mut space = CAP_SPACE.lock();
+            let b = space.test_create_cnode(6).expect("recycled root cnode");
+            space
+                .test_insert_cap(
+                    b,
+                    0,
+                    Capability::new(CapType::CNode, CapRights::ALL, b),
+                )
+                .expect("recycled self cap");
+            drop(space);
+            b
+        };
+        assert_eq!(root_b, root_a, "slot id must recycle");
+        let stamp_b = live_root_handle(root_b);
+
+        // The live re-owner binds its own device.
+        let live_dev = register_mock_device();
+        bind_to_root(root_b, 4, live_dev).expect("bind re-owner device");
+        assert_eq!(entry(live_dev).owner_cspace_root, stamp_b);
+
+        assert_eq!(
+            sweep_dead_virtio_devices(),
+            1,
+            "only the dead generation's entry is reclaimed"
+        );
+        let dead = entry(dead_dev);
+        assert!(
+            dead.active && !dead.handed_off && dead.owner_cspace_root == OWNER_ROOT_NONE,
+            "dead generation released (undriven arm)"
+        );
+        let live = entry(live_dev);
+        assert!(
+            live.active && live.handed_off && live.owner_cspace_root == stamp_b,
+            "live re-owner's device must not be tombstoned by the dead stamp"
+        );
+
+        // The genuinely dead chain completes: once the re-owner dies
+        // too, its own device tears down on the next sweep.
+        kill_owner_no_drain(root_b);
+        assert_eq!(
+            sweep_dead_virtio_devices(),
+            1,
+            "the re-owner's own death completes its teardown"
+        );
+        let gone = entry(live_dev);
+        assert!(
+            gone.active && !gone.handed_off && gone.owner_cspace_root == OWNER_ROOT_NONE,
+            "re-owner's device released after its real death"
         );
     }
 
@@ -445,7 +554,7 @@ mod tests {
         kill_owner_no_drain(root);
         assert_eq!(sweep_dead_virtio_devices(), 1);
         let e = entry(handle);
-        assert!(!e.active && !e.handed_off && e.owner_cspace_root == 0);
+        assert!(!e.active && !e.handed_off && e.owner_cspace_root == OWNER_ROOT_NONE);
         assert!(e.queues.iter().all(Option::is_none) && e.window.is_none());
     }
 
@@ -513,8 +622,14 @@ mod tests {
         );
         let bind = fn_body(&src, "pub fn bind_virtio_to_cnode_slot");
         assert!(
-            bind.contains("mark_handed_off(device_handle, root_cnode_id)"),
+            bind.contains("mark_handed_off("),
             "bind must stamp latch + owner atomically"
+        );
+        // L13-6: the stamped owner resolves generation-exact inside the
+        // CAP_SPACE hold — a recycled root id cannot alias the tag.
+        assert!(
+            bind.contains("cspace_root_stamp(root_cnode_id)"),
+            "bind must resolve the generation-exact owner stamp"
         );
     }
 
@@ -543,10 +658,10 @@ mod tests {
             entry_fn.contains("entry.owner_cspace_root == owner"),
             "teardown must be identity-gated on the dead owner"
         );
-        // The entry must carry the tag.
+        // The entry must carry the generation-exact tag (L13-6).
         assert!(
-            src.contains("pub owner_cspace_root: u64"),
-            "VirtioDeviceEntry must carry owner_cspace_root"
+            src.contains("pub owner_cspace_root: ObjectHandle"),
+            "VirtioDeviceEntry must carry a generation-exact owner_cspace_root"
         );
     }
 }

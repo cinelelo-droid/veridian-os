@@ -332,6 +332,7 @@ pub mod mm {
     /// translation survived a frame free — and can prove the
     /// unmap-before-free ordering by checking `translate` after reclaim.
     pub mod vmm {
+        use crate::cap::capability::{ObjectHandle, OWNER_ROOT_NONE};
         use crate::mm::address::{PhysAddr, VirtAddr};
         use crate::Mutex;
         use std::collections::BTreeMap;
@@ -409,9 +410,11 @@ pub mod mm {
         /// Mirror of the kernel `VSpaceRecord` (fields the reclaim path and
         /// `syscall::helpers` read). `destroying` mirrors the production
         /// destroy-claim: set/read only under the CREATED_VSPACES lock.
+        /// L13-6: `owner_cspace_root` is the generation-exact stamp, same
+        /// as production — `OWNER_ROOT_NONE` is the unattributed class.
         pub struct VSpaceRecord {
             pub root: PhysAddr,
-            pub owner_cspace_root: u64,
+            pub owner_cspace_root: ObjectHandle,
             pub affinity: crate::mm::tlb::CpuMask,
             pub destroying: bool,
             /// L13-2 mirror of the production live-table observer pin:
@@ -555,7 +558,7 @@ pub mod mm {
         /// untouched.
         fn claim_destroy(
             root: PhysAddr,
-            expected_owner: Option<u64>,
+            expected_owner: Option<ObjectHandle>,
             require_record: bool,
         ) -> bool {
             let mut registry = CREATED_VSPACES.lock();
@@ -641,7 +644,7 @@ pub mod mm {
         /// ran.
         pub fn destroy_vspace_if_orphan(
             root: PhysAddr,
-            owner: u64,
+            owner: ObjectHandle,
             space: &mut crate::cap::space::CapabilitySpace,
         ) -> bool {
             if !claim_destroy(root, Some(owner), true) {
@@ -652,14 +655,16 @@ pub mod mm {
         }
 
         /// L13-T3 mirror of the production per-owner quota: one owning
-        /// CSpace may hold at most this many live records; `owner == 0`
-        /// is the exempt unattributed kernel/test class.
+        /// CSpace may hold at most this many live records;
+        /// `OWNER_ROOT_NONE` is the exempt unattributed kernel/test class.
         pub const MAX_VSPACES_PER_OWNER: usize = 16;
 
         /// Register a live VSpace in the model registry — mirrors the
         /// production `vmm::register_vspace` (dedup + per-owner quota +
         /// first-free slot; false when the quota or all slots refuse).
-        pub fn register_vspace(root: PhysAddr, owner_cspace_root: u64) -> bool {
+        /// L13-6: `owner_cspace_root` is the generation-exact stamp —
+        /// quota counts the exact owner instance.
+        pub fn register_vspace(root: PhysAddr, owner_cspace_root: ObjectHandle) -> bool {
             let mut registry = CREATED_VSPACES.lock();
             if registry
                 .iter()
@@ -668,7 +673,7 @@ pub mod mm {
             {
                 return true;
             }
-            if owner_cspace_root != 0 {
+            if owner_cspace_root != OWNER_ROOT_NONE {
                 let owned = registry
                     .iter()
                     .flatten()
@@ -703,7 +708,7 @@ pub mod mm {
         /// the harness runs tests single-threaded.
         pub fn sweep_dead_owner_vspaces() -> usize {
             let mut reclaimed = 0usize;
-            let mut candidates = [(0u64, 0u64); 128];
+            let mut candidates = [(0u64, OWNER_ROOT_NONE); 128];
             let mut count = 0usize;
             {
                 let registry = CREATED_VSPACES.lock();
@@ -714,7 +719,7 @@ pub mod mm {
                     if entry.affinity.load() != 0 {
                         continue;
                     }
-                    if entry.owner_cspace_root == 0 {
+                    if entry.owner_cspace_root == OWNER_ROOT_NONE {
                         continue;
                     }
                     if entry.destroying {

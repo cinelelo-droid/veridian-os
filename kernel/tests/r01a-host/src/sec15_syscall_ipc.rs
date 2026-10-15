@@ -529,8 +529,9 @@ fn deposit_ipc_caps_frame_requires_revoke_across_roots() {
         .unwrap()
         .object_handle();
 
-    // A frame whose owner_cspace_root (0, per test_create_frame) differs
-    // from the receiver's root id — a cross-root transfer.
+    // A frame whose owner_cspace_root (OWNER_ROOT_NONE, per
+    // test_create_frame) differs from the receiver's root — a cross-root
+    // transfer.
     let frame_id = space.test_create_frame(root, 5).expect("frame");
     let _ = frame_id;
     let frame_cap = space.test_slot_cap(root, 5).unwrap();
@@ -882,18 +883,37 @@ fn register_created_vspace_reports_full() {
     // MAX_VSPACES_PER_OWNER (16) records, so spread the fill across 8
     // owners — 128 under a single owner now refuses at the quota.
     for i in 0..128u64 {
-        let owner = 1 + (i / vmm::MAX_VSPACES_PER_OWNER as u64);
+        // L13-6: the owner stamp is a generation-exact handle — the quota
+        // compares full (id, generation) pairs, so synthetic handles
+        // spread across distinct ids model distinct owners.
+        let owner = ObjectHandle {
+            id: 1 + (i / vmm::MAX_VSPACES_PER_OWNER as u64),
+            generation: 1,
+        };
         assert!(
             helpers::register_created_vspace(PhysAddr::new(0x1000 + i * 0x1000), owner),
-            "slot {i} (owner {owner}) must register"
+            "slot {i} (owner {}) must register",
+            owner.id
         );
     }
     // The 129th distinct root refuses — the caller is now required to roll
     // back the creation (Lane 15 fix). A fresh owner proves it is the
     // full registry refusing, not the per-owner quota.
-    assert!(!helpers::register_created_vspace(PhysAddr::new(0xF0_0000), 200));
+    assert!(!helpers::register_created_vspace(
+        PhysAddr::new(0xF0_0000),
+        ObjectHandle {
+            id: 200,
+            generation: 1
+        }
+    ));
     // Re-registering an existing root is idempotent-Ok.
-    assert!(helpers::register_created_vspace(PhysAddr::new(0x1000), 1));
+    assert!(helpers::register_created_vspace(
+        PhysAddr::new(0x1000),
+        ObjectHandle {
+            id: 1,
+            generation: 1
+        }
+    ));
     vmm::reset_vspaces();
 }
 
@@ -907,17 +927,23 @@ fn vspace_caller_check_uses_current_vspace_or_owned_record() {
     let mine = PhysAddr::new(0x80_0000);
     scheduler::with_tcb_mut(4, |tcb| tcb.vspace_root = mine).expect("thread 4");
 
+    // L13-6: the caller root is the live cap's generation-exact handle.
+    let caller = _cap.object_handle();
     // Caller asks about its own VSpace → allowed.
-    assert_eq!(helpers::caller_can_use_vspace(mine, 1), Ok(true));
+    assert_eq!(helpers::caller_can_use_vspace(mine, caller), Ok(true));
     // A registered VSpace owned by this cspace root → allowed.
     let owned = PhysAddr::new(0x90_0000);
-    assert!(helpers::register_created_vspace(owned, 1));
-    assert_eq!(helpers::caller_can_use_vspace(owned, 1), Ok(true));
+    assert!(helpers::register_created_vspace(owned, caller));
+    assert_eq!(helpers::caller_can_use_vspace(owned, caller), Ok(true));
     // A registered VSpace owned by a *different* root → refused.
-    assert_eq!(helpers::caller_can_use_vspace(owned, 2), Ok(false));
+    let foreign = ObjectHandle {
+        id: caller.id + 999,
+        generation: caller.generation,
+    };
+    assert_eq!(helpers::caller_can_use_vspace(owned, foreign), Ok(false));
     // An unregistered VSpace → refused.
     assert_eq!(
-        helpers::caller_can_use_vspace(PhysAddr::new(0xA0_0000), 1),
+        helpers::caller_can_use_vspace(PhysAddr::new(0xA0_0000), caller),
         Ok(false)
     );
     *scheduler::CURRENT_THREAD_IDX.lock() = None;
@@ -1490,19 +1516,23 @@ fn frame_mapping_table_full_refuses_fifth_record() {
         .retype_into_slot(root, ut_id, CapRights::ALL, 2, CapType::Frame, 12, 1)
         .expect("retype frame");
     let frame_id = frame_cap.object_ref;
+    // L13-6: the mapper stamp resolves generation-exact inside the hold.
+    let root_handle = space
+        .test_handle_for(CapType::CNode, root)
+        .expect("live root handle");
     let frame = space.frame_object_mut(frame_id).expect("frame object");
 
     assert!(!frame.mappings_table_full());
     let vspace = PhysAddr::new(0x500_000);
     for i in 0..4u64 {
         assert!(
-            frame.add_mapping(vspace, 0x40_0000 + i * PAGE_SIZE, 0x1, root),
+            frame.add_mapping(vspace, 0x40_0000 + i * PAGE_SIZE, 0x1, root_handle),
             "record {i} must fit"
         );
     }
     assert!(frame.mappings_table_full());
     assert!(
-        !frame.add_mapping(vspace, 0x50_0000, 0x1, root),
+        !frame.add_mapping(vspace, 0x50_0000, 0x1, root_handle),
         "the fifth record must refuse — a silent drop is the stale-PTE class"
     );
 }
@@ -1923,7 +1953,9 @@ fn gate_tcb_create_scopes_to_caller_spaces() {
     assert!(arm.contains("reserved argument must be zero"));
     assert!(arm.contains("current_cspace_root()"));
     assert!(arm.contains("current_vspace_root()"));
-    assert!(arm.contains("bound_thread_idx().is_some()"));
+    // L13-5: the bound-thread probe is generation-exact — a stale binding
+    // to a dead/recycled slot tombstones and reads as unbound.
+    assert!(arm.contains("bound_thread_live_idx().is_some()"));
     // Rollback: a bind failure must delete the created thread.
     assert!(arm.contains("scheduler::delete_thread(thread_idx)"));
 }
