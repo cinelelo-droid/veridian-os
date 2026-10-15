@@ -15,9 +15,11 @@
 //!    `SYS_TCB_CONFIGURE` auto-provision path (mod.rs) operated on
 //!    VSpaces the registry already considers dead — the reaper window
 //!    between `destroy_vspace` and `delete_thread`. Unmap of a freed
-//!    tree is UAF; the stack free double-frees. Both now refuse on
-//!    `!vspace_is_registered(root)` — the NEW-2 liveness rule
-//!    `delete_thread` already applies.
+//!    tree is UAF; the stack free double-frees. Both now refuse on a
+//!    refused `pin_vspace_walk(root)` — the L13-2 held liveness claim
+//!    that subsumes the NEW-2 `vspace_is_registered` rule
+//!    `delete_thread` already applies (a refused pin means dead,
+//!    mid-teardown, or saturated — all leak-safe to skip).
 //!
 //! Production page-table derefs and the syscall dispatch body are not
 //! compiled on host. These tests mirror the new semantics with the real
@@ -204,15 +206,18 @@ mod tests {
     /// * `destroy_vspace` runs `user_half_teardown_check` BEFORE the
     ///   first `pmm.lock().free`, and the check helper contains the
     ///   PS-bit tests and no `free` of its own.
-    /// * `release_provisioned_user_stack` tests `vspace_is_registered`
-    ///   BEFORE `unmap_page` and the stack `PMM.lock().free`.
-    /// * The `SYS_TCB_CONFIGURE` arm tests `vspace_is_registered`
+    /// * `release_provisioned_user_stack` pins the VSpace
+    ///   (`pin_vspace_walk` — the L13-2 held liveness claim that
+    ///   subsumes the bare `vspace_is_registered` read) BEFORE
+    ///   `unmap_page` and the stack `PMM.lock().free`.
+    /// * The `SYS_TCB_CONFIGURE` arm pins the VSpace
     ///   BEFORE the auto-provision `pmm.allocate(0)` and before
     ///   `configure_user_thread`.
     ///
-    /// Mutation criterion: revert any guard (revert to mid-walk Err, or
-    /// drop either liveness check) and these assertions fail even though
-    /// the model tests still pass.
+    /// Mutation criterion: revert any guard (revert to mid-walk Err,
+    /// drop either pin, or regress to a bare `vspace_is_registered`
+    /// check) and these assertions fail even though the model tests
+    /// still pass.
     #[test]
     fn teardown_uaf_production_wiring_is_pinned_by_source() {
         // ── vmm.rs: validate-then-destroy ────────────────────────────
@@ -271,9 +276,12 @@ mod tests {
             .find("fn release_provisioned_user_stack")
             .expect("release_provisioned_user_stack");
         let rel_window = &helpers_src[rel..(rel + 3000).min(helpers_src.len())];
+        // L13-2: the dead-VSpace guard is now a held walk pin — it
+        // subsumes the liveness read AND keeps the tables live across
+        // the unmap below (the bare check went stale at lock drop).
         let guard = rel_window
-            .find("vspace_is_registered")
-            .expect("dead-VSpace liveness check");
+            .find("pin_vspace_walk")
+            .expect("dead-VSpace liveness check (walk pin)");
         let unmap = rel_window.find("unmap_page").expect("stack unmap");
         let free = rel_window
             .find("PMM.lock().free(stack_phys")
@@ -299,9 +307,12 @@ mod tests {
             .map(|i| arm_start + i)
             .expect("next syscall arm");
         let arm = &mod_src[arm_start..arm_end];
+        // L13-2: the arm's liveness check is a held walk pin spanning
+        // stack provisioning AND the TCB adoption — strictly stronger
+        // than the bare `vspace_is_registered` read it replaces.
         let live = arm
-            .find("vspace_is_registered")
-            .expect("VSpace liveness check in the arm");
+            .find("pin_vspace_walk")
+            .expect("VSpace liveness check in the arm (walk pin)");
         let provision = arm
             .find("pmm.allocate(0)")
             .expect("auto-provision frame allocation");

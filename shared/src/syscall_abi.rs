@@ -101,7 +101,8 @@
 //! | `SYS_DMA_ATTACH_DEVICE` | domain | — | — | — | device_cptr | — | — | 0 / MAX |
 //! | `SYS_DMA_DETACH_DEVICE` | domain | — | — | — | device_cptr | — | — | 0 / MAX |
 //! | `SYS_DMA_DOMAIN_GETFAULT` | domain | — | — | — | — | — | — | 0†† / MAX |
-//! | `SYS_DMA_RESERVED_{67,68,69}` | — | — | — | — | — | — | — | SYS_ERR_DMA_UNSUPPORTED |
+//! | `SYS_DMA_DOMAIN_BIND_NOTIFICATION` | domain | notif_cptr | — | — | — | — | — | 0 / MAX |
+//! | `SYS_DMA_RESERVED_{68,69}` | — | — | — | — | — | — | — | SYS_ERR_DMA_UNSUPPORTED |
 //!
 //! ### `SYS_RECV` / `SYS_REPLY_RECV` / `SYS_CALL` Extended Registers
 //!
@@ -261,8 +262,13 @@ pub const SYS_DMA_DETACH_DEVICE: u64 = 65;
 /// `DmaDomain::get_fault` — RDI=domain_cptr → `0` / `MAX`; on a recorded
 /// fault RSI=reason RDX=iova R10=device_attachment_id (§4.6).
 pub const SYS_DMA_DOMAIN_GETFAULT: u64 = 66;
-/// 67–69 reserved.
-pub const SYS_DMA_RESERVED_67: u64 = 67;
+/// `DmaDomain::bind_notification` — RDI=domain_cptr (WRITE)
+/// RSI=notification_cptr (WRITE) → `0` / `MAX`. Registers the
+/// caller-held Notification as the domain's §4.6 fault sink
+/// (generation-exact binding, R-16-D). Re-bind replaces; a dead
+/// binding is released by the fault path.
+pub const SYS_DMA_DOMAIN_BIND_NOTIFICATION: u64 = 67;
+/// 68–69 reserved.
 pub const SYS_DMA_RESERVED_68: u64 = 68;
 pub const SYS_DMA_RESERVED_69: u64 = 69;
 
