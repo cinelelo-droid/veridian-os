@@ -4,10 +4,11 @@ use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 /// Exclusive upper bound for user-space virtual addresses the init
 /// loader may map: one past `USER_CANONICAL_TOP`
-/// (`kernel/src/syscall/abi.rs` — `0x0000_7FFF_FFFF_FFFF`), the bound
-/// `SYS_VSPACE_MAP_FRAME` enforces per page. Anything a `PT_LOAD` claims
-/// above this is rejected here, before the first frame is staged, rather
-/// than dying mid-spawn on the syscall's per-page check.
+/// (`kernel/src/mm/user_range.rs` — `0x0000_7FFF_FFFF_FFFF`), the bound
+/// `SYS_VSPACE_MAP_FRAME` enforces per page and the kernel-side
+/// `load_elf` derives from the same constant. Anything a `PT_LOAD`
+/// claims above this is rejected here, before the first frame is
+/// staged, rather than dying mid-spawn on the syscall's per-page check.
 const USER_SPACE_LIMIT: u64 = 0x0000_8000_0000_0000;
 
 /// Init's own-VSpace scratch window: a single 4 KiB page used to stage
@@ -81,15 +82,10 @@ const AGENT_CNODE_SLOT: u64 = 200;
 const AGENT_TCB_SLOT: u64 = 201;
 const FRAME_ALLOC_START: u64 = 500;
 const AGENT_MEM_GRANT_SLOT: u64 = 490;
-/// Phase-12 12.1 (A1): cursor over `AGENT_MEM_UNTYPED_SLOTS`. A source
-/// that fails this fixed-shape request (4 KiB Frame, count 1) is dead for
-/// every later request — the kernel untyped watermark is monotone and
-/// nothing revokes/resets the pool caps during provisioning — so
-/// re-probing it on every page only re-logs a known-terminal failure (the
-/// free=0 flood). The cursor is global because the pool is global: each
-/// source's first failure still reaches the kernel log exactly once, and
-/// dead sources are never retried.
-static AGENT_MEM_NEXT_SRC: AtomicUsize = AtomicUsize::new(0);
+const AGENT_MEM_SOURCE_PAGES: usize = 1024;
+const AGENT_MEM_TOTAL_PAGES: usize =
+    AGENT_MEM_SOURCE_PAGES * veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS.len();
+static AGENT_MEM_ALLOCATED_PAGES: AtomicUsize = AtomicUsize::new(0);
 /// Dedicated resource slots for the virtio-blk driver agent.
 ///
 /// The init root CNode has 2^12 slots, so the driver cannot reuse the
@@ -130,52 +126,16 @@ const VFS_SERVER_FRAME_BASE: u64 = 342;
 /// alive, and the child still holds mapped memory, not caps.
 /// Two 12-bit tanks (8192 slots) cover the whole pool (5 x 4 MiB sources
 /// = 5120 pages max demand). Residual bound: each banked cap holds a CDT
-/// node, and MAX_CDT_NODES is 2048 — heaps larger than ~1.8k pages (LLM's
-/// 16 MiB = 4096 pages) still cannot be banked this way and need a
-/// kernel-side provision path (bulk frames, or pin-retained mappings).
+/// node. MAX_CDT_NODES is now 12288 (parity with the frame registry), so
+/// the default-profile demand — 16 MiB LLM heap (4096 pages) + 2 MiB
+/// vision heap + LLM worker stacks ≈ 4.6k live edges — fits, and the
+/// 8192-slot tank capacity (32 MiB of banked pages) is the next
+/// provisioning ceiling, not the CDT.
 const AGENT_MEM_TANK_SLOTS: [u64; 2] = [491, 492];
 const AGENT_MEM_TANK_CAPACITY: usize = 4096 * AGENT_MEM_TANK_SLOTS.len();
-static AGENT_MEM_TANKS_READY: AtomicUsize = AtomicUsize::new(0);
+static AGENT_MEM_TANKS_CREATED: AtomicUsize = AtomicUsize::new(0);
 static AGENT_MEM_TANK_NEXT: AtomicUsize = AtomicUsize::new(0);
-
-/// Total pages the dedicated agent-memory pool can ever grant: each of
-/// `AGENT_MEM_UNTYPED_SLOTS` backs one 4 MiB buddy-safe block
-/// (shared/src/syscall_abi.rs) = 1024 4 KiB pages, dense-packed by the
-/// per-source watermark cursor above.
-const AGENT_MEM_TOTAL_PAGES: usize =
-    1024 * veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS.len();
-/// L07 spawn gate: page-granularity ledger of pool consumption. Advanced
-/// once per successfully retyped grant page (before banking), so a
-/// mid-provision failure still counts what it consumed — the pool
-/// watermark is monotone and never gives a page back.
-static AGENT_MEM_ALLOCATED_PAGES: AtomicUsize = AtomicUsize::new(0);
-/// L07 spawn gate: armed while a grant provision is in flight; left armed
-/// permanently if it ever fails. A partial grant has already banked caps
-/// and consumed pool pages, so later grant-dependent agents are refused
-/// at the gate instead of re-entering a ledger that no longer matches
-/// this static shape.
 static AGENT_MEM_FAILED: AtomicBool = AtomicBool::new(false);
-
-/// Pre-flight check for an agent-memory grant demand (`pages` 4 KiB
-/// pages): refuse what provably cannot fit the remaining pool or grant
-/// tank capacity. The kernel-side CDT bound (MAX_CDT_NODES, currently
-/// 2048 banked caps total) still applies inside the loop — sizing the
-/// pool/regions is L09's remit; this gate only spends the init-visible
-/// ledgers and fails closed on the armed failure latch.
-fn check_agent_memory_budget(pages: usize) -> Result<(), &'static str> {
-    if AGENT_MEM_FAILED.load(Ordering::Relaxed) {
-        return Err("agent-memory provisioning stopped after prior failure; resources retained");
-    }
-    let allocated = AGENT_MEM_ALLOCATED_PAGES.load(Ordering::Relaxed);
-    if pages > AGENT_MEM_TOTAL_PAGES.saturating_sub(allocated) {
-        return Err("insufficient agent-memory pages");
-    }
-    let banked = AGENT_MEM_TANK_NEXT.load(Ordering::Relaxed);
-    if pages > AGENT_MEM_TANK_CAPACITY.saturating_sub(banked) {
-        return Err("insufficient agent-memory grant tank capacity");
-    }
-    Ok(())
-}
 
 pub fn spawn_virtio_driver(elf_data: &[u8]) -> Result<(), &'static str> {
     print("[loader] Spawning virtio-blk driver agent...\n");
@@ -203,6 +163,7 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) -> Result<(), &'static str> {
     if libveridian::syscalls::virtio_bind(
         cnode_slot,
         libveridian::types::CHILD_CSPACE_VIRTIO_DEVICE_SLOT,
+        crate::runtime::CPTR_POLICY_CAP,
         0,
     )
     .is_err()
@@ -324,57 +285,51 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) -> Result<(), &'static str> {
     Ok(())
 }
 
-/// ADR-0005 memory grant: pre-provision a zeroed RW region in the child
-/// VSpace from the dedicated agent-memory untypeds. Per page: retype,
-/// zero through the scratch mapping, map into the child, then revoke the
-/// frame cap so the CNode slot is recycled — the mapping lives in the
-/// child's page tables and the FrameObject registry, and the child holds
-/// mapped memory, not caps.
+fn check_agent_memory_budget(pages: usize) -> Result<(), &'static str> {
+    if AGENT_MEM_FAILED.load(Ordering::Relaxed) {
+        return Err("agent-memory provisioning stopped after prior failure; resources retained");
+    }
+    let allocated = AGENT_MEM_ALLOCATED_PAGES.load(Ordering::Relaxed);
+    if pages > AGENT_MEM_TOTAL_PAGES.saturating_sub(allocated) {
+        return Err("insufficient agent-memory pages");
+    }
+    let banked = AGENT_MEM_TANK_NEXT.load(Ordering::Relaxed);
+    if pages > AGENT_MEM_TANK_CAPACITY.saturating_sub(banked) {
+        return Err("insufficient agent-memory grant tank capacity");
+    }
+    Ok(())
+}
+
 fn provision_zeroed_region(
     vspace_phys: u64,
     base: u64,
     size: u64,
     frame_slot: u64,
 ) -> Result<(), &'static str> {
-    const SCRATCH: u64 = 0x7000_0000_0000;
-    let pages = size / 4096;
-    // L07 spawn gate: refuse a demand the ledgers provably cannot hold
-    // BEFORE consuming anything. The failure latch is then armed for the
-    // duration of the provision; a mid-loop failure leaves it set — the
-    // pool/tank ledgers are partially spent in a shape the gate can no
-    // longer reason about, so all later grant-dependent agents are
-    // refused rather than dying on the same wall.
-    check_agent_memory_budget(pages as usize)?;
+    let pages = (size / 4096) as usize;
+    check_agent_memory_budget(pages)?;
+    // A failed grant may retain an occupied slot; never retry it or revoke shared tanks.
     AGENT_MEM_FAILED.store(true, Ordering::Relaxed);
-    if AGENT_MEM_TANKS_READY.swap(1, Ordering::Relaxed) == 0 {
-        for &tank in AGENT_MEM_TANK_SLOTS.iter() {
-            if crate::runtime::retype_cnode_into(tank, 12) == u64::MAX {
-                return Err("failed to allocate agent-memory grant tank");
-            }
+    let mut created = AGENT_MEM_TANKS_CREATED.load(Ordering::Relaxed);
+    while created < AGENT_MEM_TANK_SLOTS.len() {
+        if crate::runtime::retype_cnode_into(AGENT_MEM_TANK_SLOTS[created], 12) == u64::MAX {
+            return Err("failed to allocate agent-memory grant tank");
         }
+        created += 1;
+        AGENT_MEM_TANKS_CREATED.store(created, Ordering::Relaxed);
     }
     for p in 0..pages {
-        let page_vaddr = base + p * 4096;
-        let mut placed = false;
-        let mut src_idx = AGENT_MEM_NEXT_SRC.load(Ordering::Relaxed);
-        while src_idx < veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS.len() {
-            if crate::runtime::retype_frame_4k_from_into(
-                veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS[src_idx],
-                frame_slot,
-            ) != u64::MAX
-            {
-                placed = true;
-                break;
-            }
-            src_idx += 1;
+        let page_vaddr = base + p as u64 * 4096;
+        let allocated = AGENT_MEM_ALLOCATED_PAGES.load(Ordering::Relaxed);
+        let src_idx = allocated / AGENT_MEM_SOURCE_PAGES;
+        if crate::runtime::retype_frame_4k_from_into(
+            veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS[src_idx],
+            frame_slot,
+        ) == u64::MAX
+        {
+            return Err("failed to retype agent-memory frame");
         }
-        AGENT_MEM_NEXT_SRC.store(src_idx, Ordering::Relaxed);
-        if !placed {
-            return Err("agent-memory untypeds exhausted");
-        }
-        // The retype consumed a pool page — count it before any later
-        // step can fail, so the gate ledger never under-reports.
-        AGENT_MEM_ALLOCATED_PAGES.fetch_add(1, Ordering::Relaxed);
+        AGENT_MEM_ALLOCATED_PAGES.store(allocated + 1, Ordering::Relaxed);
         if frame_map(
             frame_slot,
             SCRATCH_VADDR,
@@ -396,20 +351,14 @@ fn provision_zeroed_region(
         {
             return Err("failed to map agent memory into child vspace");
         }
-        // Bank the frame cap in a grant tank (NOT revoke — phase-19 reclaim
-        // would unmap-and-free the just-installed translation). The grant
-        // slot is freed for the next page while the cap keeps the frame
-        // object — and the child's mapping — alive.
-        let tank_idx = AGENT_MEM_TANK_NEXT.fetch_add(1, Ordering::Relaxed);
-        if tank_idx >= AGENT_MEM_TANK_CAPACITY {
-            return Err("agent-memory grant tanks exhausted");
-        }
+        let tank_idx = AGENT_MEM_TANK_NEXT.load(Ordering::Relaxed);
         let tank_cptr = AGENT_MEM_TANK_SLOTS[tank_idx / 4096];
         if crate::runtime::cnode_move(frame_slot, tank_cptr, (tank_idx % 4096) as u64)
             == u64::MAX
         {
             return Err("failed to bank agent-memory grant cap");
         }
+        AGENT_MEM_TANK_NEXT.store(tank_idx + 1, Ordering::Relaxed);
     }
     AGENT_MEM_FAILED.store(false, Ordering::Relaxed);
     Ok(())
@@ -458,10 +407,6 @@ pub fn spawn_agent(
     } else {
         0
     };
-    // L07 spawn gate: the whole grant demand (heap + worker stacks) is
-    // pre-flighted against the pool/tank ledgers before a single frame is
-    // provisioned — a spawn that cannot be fully funded is refused here,
-    // not mid-provision.
     check_agent_memory_budget((heap_size / 4096) as usize + worker_pages)?;
 
     let vspace_phys = vspace_create();

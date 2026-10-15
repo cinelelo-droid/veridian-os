@@ -297,6 +297,35 @@ impl<'a> DeviceBroker<'a> {
         Ok(())
     }
 
+    /// R-16-F: retire every DMA attachment claim bound to `domain_token`.
+    /// Called by `free_dma_domain` when the domain object is dropped: the
+    /// (device, domain, generation) scope `clear_dma_attachment` needs
+    /// dies with the record, and without this sweep the device's
+    /// `attachment_domain`/`attachment_issued` would outlive every token
+    /// that could clear them — `issue_dma_attachment` would then refuse
+    /// the device forever (`ResourceAlreadyDelivered`).
+    ///
+    /// The F-10 scope is unchanged: only claims recorded against THIS
+    /// domain token are retired — a stale or foreign domain frees
+    /// nothing. Each retired claim advances the per-device
+    /// `attachment_epoch` (F-9), so a re-issued token is never
+    /// byte-identical to a retired one. Returns the claims retired.
+    pub fn clear_dma_attachments_for_domain(&mut self, domain_token: DmaDomainToken) -> usize {
+        let mut released = 0usize;
+        for index in 0..self.attachment_domain.len() {
+            if self.attachment_domain[index] != Some(domain_token) {
+                continue;
+            }
+            self.attachment_domain[index] = None;
+            self.attachment_issued[index] = false;
+            if let Some(epoch) = self.attachment_epoch[index].checked_add(1) {
+                self.attachment_epoch[index] = epoch;
+            }
+            released += 1;
+        }
+        released
+    }
+
     /// S6 (INV-SYM) delivery surface — MMIO. The only path by which a
     /// device-facing MMIO region reaches a provider (native or
     /// driver-domain). Validates the device lifecycle, the range shape

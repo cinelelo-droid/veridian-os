@@ -2622,7 +2622,17 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                         // bounded deadline keeps a missing server from
                         // hanging the boot.
                         let probe = reg_lookup_call(&mut probe_out, 1_000_000);
-                        if probe == u64::MAX || probe == SYS_ERR_IPC_TIMEOUT {
+                        if registry_spawned
+                            && probe != u64::MAX
+                            && probe != SYS_ERR_IPC_TIMEOUT
+                            && !registry_up
+                        {
+                            print("[INIT] registry up\n");
+                            registry_up = true;
+                        }
+                        if !registry_spawned {
+                            print("[REG] reply-failure tolerated: SKIP (registry not spawned)\n");
+                        } else if probe == u64::MAX || probe == SYS_ERR_IPC_TIMEOUT {
                             print("[REG] reply-failure tolerated: SKIP (registry unreachable)\n");
                         } else if retype_tcb(REG_DOOMED_TCB_SLOT) == u64::MAX
                             || tcb_create(REG_DOOMED_TCB_SLOT, 0) == u64::MAX
@@ -2672,9 +2682,11 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                     }
                 } else {
                     print("[init] Validation FAIL: Invalid 'registry.elf'.\n");
+                    report_agent_spawn("registry", Err("invalid elf"));
                 }
             } else {
                 print("[init] File 'registry.elf' not found in initramfs.\n");
+                report_agent_spawn("registry", Err("absent from initramfs"));
             }
 
             // 2. Spawn LLM Agent (agent_idx = 1, kind = Llm)
@@ -2688,22 +2700,32 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                     && agent_data[3] == b'F'
                 {
                     print("[init] Found and spawning 'llm_agent.elf'...\n");
-                    report_agent_spawn(
-                        "llm_agent",
-                        require_registry(registry_spawned, &mut registry_up).and_then(|_| {
-                            crate::loader::spawn_agent(
-                                agent_data,
-                                crate::loader::AgentKind::Llm,
-                                safetensors_data,
-                                1,
-                            )
-                        }),
-                    );
+                    match require_registry(registry_spawned, &mut registry_up) {
+                        Ok(()) if safetensors_data.is_none() => {
+                            report_agent_spawn("llm_agent", Err("weights absent from initramfs"));
+                        }
+                        Ok(()) => {
+                            report_agent_spawn(
+                                "llm_agent",
+                                crate::loader::spawn_agent(
+                                    agent_data,
+                                    crate::loader::AgentKind::Llm,
+                                    safetensors_data,
+                                    1,
+                                ),
+                            );
+                        }
+                        Err(reason) => {
+                            report_agent_spawn("llm_agent", Err(reason));
+                        }
+                    }
                 } else {
                     print("[init] Validation FAIL: Invalid 'llm_agent.elf'.\n");
+                    report_agent_spawn("llm_agent", Err("invalid elf"));
                 }
             } else {
                 print("[init] File 'llm_agent.elf' not found in initramfs.\n");
+                report_agent_spawn("llm_agent", Err("absent from initramfs"));
             }
 
             // 3. Spawn Vision Agent (agent_idx = 2, kind = Vision)
@@ -2717,7 +2739,7 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                     print("[init] Found and spawning 'vision_agent.elf'...\n");
                     report_agent_spawn(
                         "vision_agent",
-                        require_registry(registry_spawned, &mut registry_up).and_then(|_| {
+                        require_registry(registry_spawned, &mut registry_up).and_then(|()| {
                             crate::loader::spawn_agent(
                                 agent_data,
                                 crate::loader::AgentKind::Vision,
@@ -2728,9 +2750,11 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                     );
                 } else {
                     print("[init] Validation FAIL: Invalid 'vision_agent.elf'.\n");
+                    report_agent_spawn("vision_agent", Err("invalid elf"));
                 }
             } else {
                 print("[init] File 'vision_agent.elf' not found in initramfs.\n");
+                report_agent_spawn("vision_agent", Err("absent from initramfs"));
             }
 
             // 4. Spawn the ring-3 virtio-blk driver ONLY when its ELF was
@@ -2746,10 +2770,15 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                     print(
                         "[init] Found and spawning 'virtio_blk_driver.elf' (ring-3 virtio-blk)...\n",
                     );
+                    // The driver registers `blk` on the registry endpoint —
+                    // with the naming server down its provider role can
+                    // never come up, so it gates on the same probe as the
+                    // dependent agents and records its verdict for the
+                    // vfs gate below.
                     blk_driver_spawned = report_agent_spawn(
                         "virtio_blk_driver",
                         require_registry(registry_spawned, &mut registry_up)
-                            .and_then(|_| crate::loader::spawn_virtio_driver(driver_data)),
+                            .and_then(|()| crate::loader::spawn_virtio_driver(driver_data)),
                     );
                 } else {
                     print("[init] Validation FAIL: Invalid 'virtio_blk_driver.elf'.\n");
@@ -2769,8 +2798,8 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                     report_agent_spawn(
                         "vfs_server",
                         require_registry(registry_spawned, &mut registry_up)
-                            .and_then(|_| require_blk_driver(blk_driver_spawned))
-                            .and_then(|_| {
+                            .and_then(|()| require_blk_driver(blk_driver_spawned))
+                            .and_then(|()| {
                                 crate::loader::spawn_agent(
                                     vfs_data,
                                     crate::loader::AgentKind::VfsServer,
