@@ -2584,6 +2584,9 @@ struct SvmLinuxRunState {
     userspace_exit_count: u64,
     post_init_msr_exits: u64,
     post_init_cpl3_exits: u64,
+    post_init_uart_io: u64,
+    init_cr3: u64,
+    stdout_dump_done: bool,
     guest_panic_seen: bool,
     hlt_seen: bool,
     exit_count: u64,
@@ -2617,6 +2620,9 @@ impl SvmLinuxRunState {
             userspace_exit_count: 0,
             post_init_msr_exits: 0,
             post_init_cpl3_exits: 0,
+            post_init_uart_io: 0,
+            init_cr3: 0,
+            stdout_dump_done: false,
             guest_panic_seen: false,
             hlt_seen: false,
             exit_count: 0,
@@ -2865,6 +2871,17 @@ fn run_svm_linux_guest(
         // children) even if its stdout never reaches the UART. Bounded log.
         if state.init_reached && !state.userspace_seen && snapshot.cpl == 3 {
             state.post_init_cpl3_exits += 1;
+            // First CPL3 exit is guaranteed to be inside the guest /init
+            // process context (PID 1 is the only ring-3 task): pin its mm CR3
+            // so post-init forensics can translate user VAs later, when the
+            // CPU may be idle on a borrowed/swapper page table.
+            if state.init_cr3 == 0 {
+                state.init_cr3 = vmcb.read_u64(VMCB_SAVE_CR3).unwrap_or(0);
+                crate::serial_println!(
+                    "[SVM][LINUX] init cr3 pinned: {:#x}",
+                    state.init_cr3
+                );
+            }
             if state.post_init_cpl3_exits <= 8 || state.post_init_cpl3_exits % 4096 == 0 {
                 crate::serial_println!(
                     "[SVM][LINUX] post-init CPL3 exit: exitcode={:#x} rip={:#x} rsp={:#x} (#{})",
@@ -2885,6 +2902,7 @@ fn run_svm_linux_guest(
         if state.init_reached
             && state.exit_count > state.init_exit_count + LINUX_POST_INIT_GRACE_EXITS
         {
+            svm_linux_dump_stdout_buffer(guest, &mut state);
             break;
         }
 
@@ -3064,6 +3082,21 @@ fn handle_svm_linux_ioio_exit(
 
     match io.port {
         UART_COM1_BASE..=UART_COM1_LAST if io.size == 1 => {
+            // Post-/init UART traffic counter: any access here (LSR polls,
+            // THR writes, IER re-arms) proves the guest's tty/8250 path ran.
+            if state.init_reached && !state.userspace_seen {
+                state.post_init_uart_io += 1;
+                if state.post_init_uart_io <= 16 {
+                    crate::serial_println!(
+                        "[SVM][LINUX] post-init UART {} port={:#x} val={:#x} rip={:#x} (#{})",
+                        if io.is_input { "in" } else { "out" },
+                        io.port,
+                        io.value_from_rax(frame.rax),
+                        snapshot.rip,
+                        state.post_init_uart_io
+                    );
+                }
+            }
             let offset = io.port - UART_COM1_BASE;
             if io.is_input {
                 let value = guest.uart.read(offset);
@@ -3184,6 +3217,79 @@ fn svm_linux_guest_walk(guest: &SvmLinuxGuest, cr3: u64, gva: u64) -> Option<u64
         return None;
     }
     Some((entry & PTE_ADDR_MASK) | (gva & 0xfff))
+}
+
+/// One-shot forensic at post-/init grace expiry: the payload /init is a
+/// static glibc binary (`_IO_2_1_stdout_` at VA 0x4b0320 in the embedded
+/// payload) that puts()s the banner then loops on sleep(10). If stdout ended
+/// up fully buffered (isatty() false), the banner sits unflushed in the
+/// stdio buffer and no write() syscall ever reaches the serial driver.
+/// Dump the FILE's write/buf pointers and the buffer bytes through the
+/// pinned init CR3 so the caller can tell buffered-vs-blocked apart.
+#[cfg(feature = "hypervisor-linux-smoke")]
+fn svm_linux_dump_stdout_buffer(guest: &SvmLinuxGuest, state: &mut SvmLinuxRunState) {
+    if state.stdout_dump_done {
+        return;
+    }
+    state.stdout_dump_done = true;
+    // Candidate _IO_2_1_stdout_ VAs: 0x4b0320 = stock phase-11.5 payload
+    // /init; 0x4b1320 = lane04 diagnostic payload. Both static glibc
+    // binaries; dump whichever maps (identical FILE layout).
+    const STDOUT_FILE_VADDRS: [u64; 2] = [0x4b0320, 0x4b1320];
+    let read_gva = |gva: u64| -> Option<u64> {
+        svm_linux_guest_walk(guest, state.init_cr3, gva)
+            .and_then(|gpa| svm_linux_guest_read_u64(guest, gpa))
+    };
+    crate::serial_println!(
+        "[SVM][LINUX] stdout forensic: cr3={:#x} uart_io={}",
+        state.init_cr3,
+        state.post_init_uart_io
+    );
+    if state.init_cr3 == 0 {
+        crate::serial_println!("[SVM][LINUX] stdout forensic: no init cr3 (guest never ran CPL3)");
+        return;
+    }
+    for file_va in STDOUT_FILE_VADDRS {
+        let fileno = read_gva(file_va + 0x68).unwrap_or(u64::MAX);
+        crate::serial_println!(
+            "[SVM][LINUX] FILE candidate {:#x}: fileno={:#x}",
+            file_va,
+            fileno
+        );
+        if fileno == u64::MAX {
+            continue;
+        }
+        for i in 0..14u64 {
+            let gva = file_va + i * 8;
+            crate::serial_println!(
+                "[SVM][LINUX]   _IO_2_1_stdout_+{:#03x} = {:#x}",
+                i * 8,
+                read_gva(gva).unwrap_or(u64::MAX)
+            );
+        }
+        let write_base = read_gva(file_va + 0x20).unwrap_or(0);
+        let write_ptr = read_gva(file_va + 0x28).unwrap_or(0);
+        let buf_base = read_gva(file_va + 0x38).unwrap_or(0);
+        let pending = write_ptr.saturating_sub(write_base);
+        crate::serial_println!(
+            "[SVM][LINUX] stdout buf: base={:#x} write_base={:#x} write_ptr={:#x} pending={}",
+            buf_base,
+            write_base,
+            write_ptr,
+            pending
+        );
+        // Dump the stdio buffer head: unflushed bytes live at
+        // [buf_base, write_ptr); a stream that already issued write() shows
+        // write_ptr == write_base.
+        for i in 0..16u64 {
+            let gva = buf_base.wrapping_add(i * 8);
+            crate::serial_println!(
+                "[SVM][LINUX]   [stdout_buf+{:#03x}] = {:#x}",
+                i * 8,
+                read_gva(gva).unwrap_or(u64::MAX)
+            );
+        }
+    }
 }
 
 #[cfg(feature = "hypervisor-linux-smoke")]
