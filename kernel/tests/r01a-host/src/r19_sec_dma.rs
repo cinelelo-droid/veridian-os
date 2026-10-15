@@ -1332,4 +1332,200 @@ mod tests {
             "default arm: the missing backend is the refuser, got {msg:?}"
         );
     }
+    /// SEC-16 end-to-end polarity chain:
+    /// attach → bind-notify → fault → detach (refused) → fault.
+    ///
+    /// The detach attempt sits BETWEEN two faults so the
+    /// repoint-before-mutation polarity is observable end-to-end. A
+    /// detach that mutated before its re-point proof would drop the
+    /// attachment record while the broker claim — and now the
+    /// notification binding — still named it. Under BOTH cfg arms the
+    /// detach refuses fail-closed (`no programmable IOMMU backend`
+    /// default / `not implemented in this phase` under iommu-program),
+    /// so the record, its epoch, and the binding must survive verbatim
+    /// — and the second fault must still reach the SAME live
+    /// notification instance.
+    ///
+    /// This is also the first host evidence of the production bind
+    /// writer (SYS_DMA_DOMAIN_BIND_NOTIFICATION) feeding the
+    /// generation-exact delivery path: the `notification` field is
+    /// populated by `dma_domain_bind_notification`, not a test seam.
+    #[test]
+    fn attach_bind_fault_detach_fault_sequence_holds_polarity() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, root) = fresh_space();
+        let (domain_id, _gen) = make_domain(&mut space, root, 5);
+
+        // Attach: a broker-issued record bound to the live domain token
+        // (the faithful issuer — `attached_devices` has no production
+        // writer until the attach verb's IR gate lands).
+        let handle = virtio_handle_for(BDF_COVERED);
+        space
+            .test_insert_cap(
+                root,
+                7,
+                Capability::new(CapType::VirtioDevice, CapRights::READ, handle),
+            )
+            .expect("device cap");
+
+        let id = DeviceId::Pci(PCI_COVERED);
+        install_broker(&[id]);
+        let session = {
+            let mut guard = crate::platform::wiring::PHASE2_BROKER.lock();
+            guard.as_mut().unwrap().provision_device::<16>(id).unwrap()
+        };
+        let live = space.dma_domain_object(domain_id).unwrap().broker_token();
+        let attachment = {
+            let mut guard = crate::platform::wiring::PHASE2_BROKER.lock();
+            guard
+                .as_mut()
+                .unwrap()
+                .issue_dma_attachment(id, space.dma_domain_object(domain_id).unwrap(), live)
+                .expect("issue attachment to the live domain")
+        };
+        let epoch0 = attachment.attachment_epoch();
+        space
+            .dma_domain_object_mut(domain_id)
+            .unwrap()
+            .attached_devices
+            .push(attachment)
+            .unwrap();
+
+        // Bind the fault sink via the PRODUCTION writer — syscall 67's
+        // capability-space body.
+        let notif_id = space.test_create_notification(root, 8).unwrap();
+        space
+            .dma_domain_bind_notification(root, 5, 8)
+            .expect("bind succeeds");
+        let bound = space.dma_domain_object(domain_id).unwrap().notification;
+        assert_eq!(
+            bound,
+            space.test_handle_for(CapType::Notification, notif_id),
+            "bind writes the live instance's generation-exact handle"
+        );
+
+        // Raise the budget so fault #1 lands in transient `Faulted`
+        // rather than terminal `Quarantined` — the mid-sequence state.
+        space
+            .dma_domain_object_mut(domain_id)
+            .unwrap()
+            .quarantine_budget = 2;
+
+        // Fault #1 → Faulted; the bound notification takes the word.
+        space.dma_domain_process_fault(domain_id, 0xf1, 0x1000, 1);
+        {
+            let domain = space.dma_domain_object(domain_id).unwrap();
+            assert_eq!(domain.lifecycle, DmaDomainLifecycle::Faulted);
+            assert_eq!(domain.fault_count, 1);
+        }
+        assert_eq!(
+            space.notification_mut(notif_id).unwrap().word,
+            0xf1 | (domain_id << 32),
+            "fault #1 signals through the production-bound handle"
+        );
+
+        // Detach: refused fail-closed under both cfg arms — and the
+        // refusal is mutation-free: the attachment record, its epoch,
+        // and the notification binding survive verbatim.
+        let err = space
+            .dma_domain_detach_device(root, 5, 7)
+            .expect_err("detach is fail-closed under both polarities");
+        assert!(
+            matches!(err, DmaDomainError::UnsupportedBackend(_)),
+            "{err:?}"
+        );
+        {
+            let domain = space.dma_domain_object(domain_id).unwrap();
+            assert_eq!(
+                domain.attached_devices.len(),
+                1,
+                "the refused detach must not drop the attachment record"
+            );
+            assert_eq!(
+                domain.attached_devices[0].attachment_epoch(),
+                epoch0,
+                "the refused detach must not touch the attachment epoch"
+            );
+            assert_eq!(
+                domain.notification, bound,
+                "the refused detach must not touch the notification binding"
+            );
+        }
+
+        // The broker claim also survives — no re-arm after the refused
+        // mutation.
+        {
+            let mut guard = crate::platform::wiring::PHASE2_BROKER.lock();
+            let res = guard.as_mut().unwrap().issue_dma_attachment(
+                id,
+                space.dma_domain_object(domain_id).unwrap(),
+                live,
+            );
+            assert!(
+                matches!(res, Err(BrokerError::ResourceAlreadyDelivered)),
+                "the refused detach must not re-arm issuance, {res:?}"
+            );
+            // The session's only remaining role is Drop-bomb discipline;
+            // release it BEFORE the asserts below so a failing assertion
+            // cannot turn unwind into a process-killing double panic
+            // (DropBomb::drop panics if a session is dropped un-revoked).
+            guard.as_mut().unwrap().release_provisioned(session);
+        }
+
+        // Fault #2 → Quarantined (budget hit); the SAME live binding is
+        // re-signaled — the refusal never severed the fault surface.
+        // `Notification::signal` is bitwise-OR (pending-signal semantics):
+        // the word accumulates both fault deliveries, so the observable
+        // is (0xf1 | 0xf2) = 0xf3 in the reason bits.
+        space.dma_domain_process_fault(domain_id, 0xf2, 0x2000, 1);
+        {
+            let domain = space.dma_domain_object(domain_id).unwrap();
+            assert_eq!(domain.lifecycle, DmaDomainLifecycle::Quarantined);
+            assert_eq!(domain.fault_count, 2);
+        }
+        assert_eq!(
+            space.notification_mut(notif_id).unwrap().word,
+            0xf3 | (domain_id << 32),
+            "fault #2 still reaches the live binding after the refused detach \r
+             (signal words accumulate bitwise-OR: 0xf1 | 0xf2 = 0xf3)"
+        );
+    }
+
+    /// Source gate: syscall 67 dispatches to the capability-space bind
+    /// body — it must never fall through to the reserved stub, and the
+    /// argument order (RDI = domain cptr, RSI = notification cptr) is
+    /// pinned so a future refactor cannot silently swap the caps.
+    #[test]
+    fn bind_notification_dispatch_is_wired() {
+        let src = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../src/syscall/mod.rs"
+        ))
+        .expect("syscall/mod.rs readable");
+        let flat: String = src.chars().filter(|c| !c.is_whitespace()).collect();
+        assert!(
+            flat.contains("SYS_DMA_DOMAIN_BIND_NOTIFICATION=>{"),
+            "syscall 67 has its own dispatch arm"
+        );
+        assert!(
+            flat.contains("dma_domain_bind_notification(caller_root,frame.rdi,frame.rsi)"),
+            "RDI = domain cptr, RSI = notification cptr"
+        );
+        // The reserved family shrank to 68/69 — the typed stub still
+        // refuses them.
+        assert!(
+            flat.contains("SYS_DMA_RESERVED_68")
+                && flat.contains("SYS_DMA_RESERVED_69")
+                && flat.contains("SYS_ERR_DMA_UNSUPPORTED"),
+            "68/69 stay fail-closed reserved"
+        );
+        // And the constant is not ALSO in the reserved arm (no double
+        // match — Rust would have rejected, this pins intent).
+        assert!(
+            !flat.contains(
+                "SYS_DMA_RESERVED_67|crate::syscall::abi::SYS_DMA_RESERVED_68"
+            ),
+            "67 must not remain in the reserved arm"
+        );
+    }
 }

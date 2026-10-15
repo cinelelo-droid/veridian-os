@@ -647,6 +647,10 @@ pub(crate) fn drain_pending_reclaim() -> usize {
     // drain retries. Runs with no locks held; the sweep takes
     // CREATED_VSPACES / CAP_SPACE / PMM internally, in legal order.
     let _ = crate::mm::vmm::sweep_dead_owner_vspaces();
+    // L13-2: same owner-death sweep for the IRQ binding table — a binding
+    // whose notification cap is dead can never fire again; drop the slot
+    // and mask its IOAPIC line so the table and the line do not leak.
+    let _ = crate::syscall::abi::sweep_dead_irq_bindings();
     freed
 }
 
@@ -2623,6 +2627,75 @@ impl CapabilitySpace {
             .dma_domain_object(domain_id)
             .ok_or(DmaDomainError::CapSpace("DmaDomain object missing"))?;
         Ok(domain.fault_log.first().copied())
+    }
+
+    /// R0.6 §4.6: `SYS_DMA_DOMAIN_BIND_NOTIFICATION` — bind a
+    /// `Notification` object the caller already holds to the domain's
+    /// asynchronous fault sink (`domain.notification`).
+    ///
+    /// Gates, all fail-closed before any mutation:
+    ///   * the `DmaDomain` cap must carry `WRITE` (the binding mutates
+    ///     the domain's fault surface — same right class as quiesce and
+    ///     detach, never the read-only `GETFAULT` tier);
+    ///   * the `Notification` cap must carry `WRITE` — the
+    ///     signal-authority right `SYS_INTERRUPT_BIND` also requires of
+    ///     its notification;
+    ///   * owner-scope: both cptrs resolve inside the caller's own
+    ///     CSpace root, so the binder can only ever wire a notification
+    ///     it holds — the bind grants no new authority (ADR-0010 /
+    ///     §4.6: the fault word carries word0+label only, no caps);
+    ///   * bounds/liveness: the notification must resolve to a live
+    ///     registry instance; the stored binding is its
+    ///     generation-exact `ObjectHandle` (R-16-D), so a fault can
+    ///     never reach a recycled occupant.
+    ///
+    /// Re-binding replaces the previous binding; there is no unbind
+    /// verb — freeing/revoking the notification deadens the binding and
+    /// the fault path releases it on first use, and domain teardown
+    /// drops it with the object. Binding is permitted in every
+    /// lifecycle state on purpose: post-quarantine faults still signal
+    /// (the containment mechanism working is exactly what the owner
+    /// needs to observe), and the binding is bookkeeping only — the
+    /// quarantine decision is made at fault time, not by the sink.
+    pub(crate) fn dma_domain_bind_notification(
+        &mut self,
+        root_cnode_id: u64,
+        domain_cptr: u64,
+        notification_cptr: u64,
+    ) -> Result<(), DmaDomainError> {
+        let domain_cap =
+            self.lookup_dma_domain_cap(root_cnode_id, domain_cptr, CapRights::WRITE)?;
+        let domain_id = domain_cap.object_ref;
+
+        let notif_cap = self
+            .lookup_slot_cap(root_cnode_id, notification_cptr)
+            .ok_or(DmaDomainError::CapSpace("no Notification cap at cptr"))?;
+        if notif_cap.cap_type != CapType::Notification {
+            return Err(DmaDomainError::CapSpace("cap is not a Notification"));
+        }
+        if !notif_cap.has_right(CapRights::WRITE) {
+            return Err(DmaDomainError::NoAuthority);
+        }
+        // Defence-in-depth edge revalidation, mirroring
+        // `lookup_dma_domain_cap` (`lookup_slot_cap` already gates on it).
+        if notif_cap.cdt_node == CDT_NODE_NONE
+            || !CDT.lock().is_valid_at(notif_cap.cdt_node, notif_cap.cdt_gen)
+        {
+            return Err(DmaDomainError::CdtInvalid);
+        }
+
+        // Read the authoritative handle from the registry slot (not the
+        // cap) so the stored binding is the exact (index, generation)
+        // pair the fault path revalidates against the slot.
+        let binding = self
+            .live_handle(CapType::Notification, notif_cap.object_ref)
+            .ok_or(DmaDomainError::CapSpace("Notification object missing"))?;
+
+        let domain = self
+            .dma_domain_object_mut(domain_id)
+            .ok_or(DmaDomainError::CapSpace("DmaDomain object missing"))?;
+        domain.notification = Some(binding);
+        Ok(())
     }
 
     /// R0.6 §6: `SYS_DMA_ATTACH_DEVICE(domain_cptr, device_cptr)`.
@@ -5165,20 +5238,17 @@ impl CapabilitySpace {
             }
         }
         for &m in pending.iter() {
-            let vspace_live = crate::mm::vmm::CREATED_VSPACES
-                .lock()
-                .iter()
-                .flatten()
-                .any(|entry| entry.root == m.vspace_root);
-            if !vspace_live {
-                // C2-N1: an UNREGISTERED owner is unprovable — the root
-                // may still belong to a live VSpace that bypassed
-                // registration, in which case the translation is live
-                // and freeing this frame would hand its page back to the
-                // PMM under a valid PTE. `destroy_vspace` sweeps its
-                // records at teardown (`drop_dead_vspace_records`), so a
-                // genuinely-dead owner's record never lingers here —
-                // RETAIN and let the orphan drain retry after the sweep.
+            // L13-2: the liveness check and the table walk below must be
+            // atomic against a concurrent destroy — pin the record under
+            // one CREATED_VSPACES hold. A refused pin means the VSpace is
+            // unregistered (C2-N1: unprovable — the root may still belong
+            // to a live VSpace that bypassed registration, in which case
+            // the translation is live and freeing this frame would hand
+            // its page back to the PMM under a valid PTE), mid-teardown
+            // (the destroyer's own `drop_dead_vspace_records` sweep
+            // retires this record), or pin-saturated — RETAIN in every
+            // case and let the orphan drain retry.
+            if !crate::mm::vmm::pin_vspace_walk(m.vspace_root) {
                 return false;
             }
             let mut vmm = crate::mm::vmm::PageTableManager::new_for_process(m.vspace_root);
@@ -5188,27 +5258,27 @@ impl CapabilitySpace {
             // a PTE that currently maps THIS frame's page is ours to
             // clear; anything else means the record no longer describes
             // reality and is dropped without touching the tables.
-            match vmm.translate(crate::mm::address::VirtAddr::new(m.user_vaddr)) {
-                Some(p) if p == phys_base => match vmm
-                    .unmap_page(crate::mm::address::VirtAddr::new(m.user_vaddr))
-                {
-                    Ok(_) | Err(crate::mm::vmm::UnmapError::NotMapped) => {
-                        if let Some(frame) = self.frame_object_mut(obj_id) {
-                            frame.remove_mapping_exact(m);
-                        }
-                    }
-                    Err(crate::mm::vmm::UnmapError::ShootdownFailed(_)) => {
-                        // R0.1D: shootdown unproven — the frame must not be
-                        // reused while a stale translation may persist.
-                        return false;
-                    }
-                },
-                _ => {
-                    // None (PTE absent) or Some(other) (rebound to a
-                    // different page): stale bookkeeping only.
+            let translated =
+                vmm.translate(crate::mm::address::VirtAddr::new(m.user_vaddr));
+            let acted = match translated {
+                Some(p) if p == phys_base => Some(
+                    vmm.unmap_page(crate::mm::address::VirtAddr::new(m.user_vaddr)),
+                ),
+                _ => None,
+            };
+            crate::mm::vmm::unpin_vspace_walk(m.vspace_root);
+            match acted {
+                Some(Ok(_)) | Some(Err(crate::mm::vmm::UnmapError::NotMapped)) | None => {
+                    // PTE removed, already absent (NotMapped), or stale
+                    // bookkeeping (translate hit nothing/other page).
                     if let Some(frame) = self.frame_object_mut(obj_id) {
                         frame.remove_mapping_exact(m);
                     }
+                }
+                Some(Err(crate::mm::vmm::UnmapError::ShootdownFailed(_))) => {
+                    // R0.1D: shootdown unproven — the frame must not be
+                    // reused while a stale translation may persist.
+                    return false;
                 }
             }
         }
@@ -5574,6 +5644,8 @@ pub fn destroy_cspace(root: &Capability) -> Result<DestroyCspaceReport, &'static
         space.destroy_cspace(root.object_ref)?
     };
     let _ = crate::mm::vmm::sweep_dead_owner_vspaces();
+    // L13-2: dead-owner IRQ bindings ride the same drain point.
+    let _ = crate::syscall::abi::sweep_dead_irq_bindings();
     Ok(report)
 }
 
@@ -5593,6 +5665,8 @@ pub fn destroy_cspace_handle(root: ObjectHandle) -> Result<DestroyCspaceReport, 
         space.destroy_cspace(root.id)?
     };
     let _ = crate::mm::vmm::sweep_dead_owner_vspaces();
+    // L13-2: dead-owner IRQ bindings ride the same drain point.
+    let _ = crate::syscall::abi::sweep_dead_irq_bindings();
     Ok(report)
 }
 
