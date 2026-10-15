@@ -6619,7 +6619,7 @@ pub mod mm_map_anon_atomic;
 // type confusion is rejected.
 pub mod sec_capiso;
 
-/// Lane 09 (memory-mm): per-principal CDT breadth quota — holder-pays
+/// Lane 09 (memory-mm): per-principal CDT breadth quota - holder-pays
 /// charging, revoke refunds, and generation-exact owner isolation.
 pub mod sec_cdt_quota;
 
