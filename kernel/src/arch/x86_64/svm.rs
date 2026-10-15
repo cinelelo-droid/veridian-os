@@ -181,6 +181,26 @@ const LINUX_OOPS_MARKER: &[u8] = b"Oops";
 /// sequence completes. A payload that never prints it simply falls back
 /// to the post-userspace grace bound.
 const LINUX_PAYLOAD_DONE_MARKER: &[u8] = b"lane04 deep-init sequence complete";
+/// Lane04 interactive-session marker: the shell payload's /init writes
+/// this line to the console (COM1) immediately before spawning the
+/// shell on guest ttyS1. It opts the run into the interactive-session
+/// budget — the post-init/post-userspace graces stop applying and the
+/// run instead ends on the first of:
+///   (a) the payload-done drain (shell exited → init emits DONE),
+///   (b) COM2 quiet for `LINUX_SESSION_QUIET_EXITS` exits, or
+///   (c) the absolute cap `LINUX_SESSION_MAX_EXITS` from the marker.
+/// Payloads that never emit the marker keep the original contract —
+/// every bound stays exit-budgeted either way.
+const LINUX_SHELL_SESSION_MARKER: &[u8] = b"lane04 interactive shell up";
+/// Quiet-exit bound for an armed interactive session: if neither the
+/// guest nor the host has touched COM2 for this many exits the session
+/// is declared idle and the run stops. Sized generously — an hlt-idle
+/// guest burns exits at the nested-virt round-trip rate (~tens of µs
+/// each), so this is a few wall-clock seconds of silence.
+const LINUX_SESSION_QUIET_EXITS: u64 = 150_000;
+/// Absolute session cap added to the marker's exit index — bounds a
+/// session that never goes quiet (host keeps poking the socket).
+const LINUX_SESSION_MAX_EXITS: u64 = 2_000_000;
 // Bounded post-/init grace: after the kernel-side "Run /init" printk, payload
 // PID 1 still needs a bounded window of VM-exits to emit its userspace banner
 // (docs/phase-11_5-linux-guest-payload.md). The post-userspace window is no
@@ -196,6 +216,14 @@ const LINUX_POST_USERSPACE_GRACE_EXITS: u64 = 40_000;
 const LINUX_PAYLOAD_DRAIN_EXITS: u64 = 2_048;
 const UART_COM1_BASE: u16 = 0x03f8;
 const UART_COM1_LAST: u16 = UART_COM1_BASE + 7;
+/// COM2 — the lane04 interactive transport. Guest ttyS1 (0x2f8, IRQ3) is
+/// emulated by `SvmLinuxUart2` and bridged byte-for-byte onto the
+/// machine's physical COM2 (`crate::serial::SERIAL2`), which QEMU wires
+/// to the second `-serial` backend (a unix socket under the WSL2-KVM
+/// profile). Transport-only: no GCP framing lives here — COM1 remains
+/// the lane05 protocol channel.
+const UART_COM2_BASE: u16 = 0x02f8;
+const UART_COM2_LAST: u16 = UART_COM2_BASE + 7;
 const UART_RBR_THR_DLL: u16 = 0;
 const UART_IER_DLM: u16 = 1;
 const UART_IIR_FCR: u16 = 2;
@@ -1787,6 +1815,9 @@ struct SvmLinuxUartEvent {
     userspace_seen: bool,
     payload_done_seen: bool,
     panic_seen: bool,
+    /// The lane04 shell payload announced an interactive COM2 session —
+    /// arms the session budget in `SvmLinuxRunState`.
+    shell_session_open: bool,
 }
 
 #[cfg(feature = "hypervisor-linux-smoke")]
@@ -2153,6 +2184,7 @@ impl SvmLinuxUart {
             payload_done_seen: self.line_contains(LINUX_PAYLOAD_DONE_MARKER),
             panic_seen: self.line_contains(LINUX_PANIC_MARKER)
                 || self.line_contains(LINUX_OOPS_MARKER),
+            shell_session_open: self.line_contains(LINUX_SHELL_SESSION_MARKER),
         };
         {
             let serial = &mut *crate::serial::SERIAL.lock();
@@ -2192,6 +2224,311 @@ impl SvmLinuxUartEvent {
         self.userspace_seen |= other.userspace_seen;
         self.payload_done_seen |= other.payload_done_seen;
         self.panic_seen |= other.panic_seen;
+        self.shell_session_open |= other.shell_session_open;
+    }
+}
+
+/// Ring capacity for host→guest COM2 bytes. Deliberately deeper than a
+/// real 16550 FIFO: this is a *transport* queue between the physical
+/// port and the guest's emulated RBR, not a silicon replica — deeper is
+/// strictly better for scripted input bursts while LSR.DR/RDAI semantics
+/// stay faithful.
+#[cfg(feature = "hypervisor-linux-smoke")]
+const UART2_RX_CAPACITY: usize = 1024;
+/// FCR bit: reset/discard the receive FIFO. COM2 drops its queued RX
+/// bytes on a guest FCR reset, matching hardware FIFO semantics (bytes
+/// sent before the port is opened are discarded — a host client must
+/// wait for the guest shell prompt before typing).
+#[cfg(feature = "hypervisor-linux-smoke")]
+const UART2_FCR_CLEAR_RX: u8 = 1 << 1;
+/// MCR bit: OUT2 — on a PC the UART's IRQ line reaches the bus only
+/// while OUT2 is asserted. The real 8250 driver sets it during port
+/// startup / autoconfig-irq; gating IRQ3 on it is faithful and also
+/// proves the driver got far enough to enable the port.
+#[cfg(feature = "hypervisor-linux-smoke")]
+const UART2_MCR_OUT2: u8 = 1 << 3;
+/// MSR read value: CTS|DSR|DCD asserted — "link up" so a tty with
+/// hardware flow control or a getty carrier check doesn't stall.
+#[cfg(feature = "hypervisor-linux-smoke")]
+const UART2_MSR_LINK_UP: u8 = 0xB0;
+
+/// Second emulated UART: guest COM2 (0x2F8, IRQ3), the lane04
+/// interactive transport. Unlike COM1 this port is deliberately
+/// protocol-free — guest THR writes are forwarded byte-for-byte to the
+/// machine's physical COM2 (QEMU's second `-serial` backend) *and*
+/// line-mirrored to the diagnostic log; bytes received on the physical
+/// port queue for the guest's RBR with RDAI/LSR.DR semantics from the
+/// shared `uart16550` model.
+///
+/// Stricter than COM1 where the guest 8250 driver needs it: ttyS1 has no
+/// earlyprintk/console= shortcut, so `autoconfig` probes it from
+/// scratch — IIR carries the FIFO-enable bits the probe reads, SCR is a
+/// real scratch register (the 8250-vs-16550 discriminator), and the IRQ
+/// line is gated by MCR.OUT2 like the real bus connection.
+#[cfg(feature = "hypervisor-linux-smoke")]
+#[derive(Debug)]
+struct SvmLinuxUart2 {
+    rbr: u8,
+    thr: u8,
+    ier: u8,
+    iir: u8,
+    fcr: u8,
+    lcr: u8,
+    mcr: u8,
+    lsr: u8,
+    msr: u8,
+    scr: u8,
+    dll: u8,
+    dlm: u8,
+    /// Host→guest transport ring (write pos `rx_head`, read `rx_tail`).
+    rx_queue: [u8; UART2_RX_CAPACITY],
+    rx_head: usize,
+    rx_tail: usize,
+    /// Bytes dropped when the ring filled — transport loss counter,
+    /// surfaced in the run report.
+    rx_dropped: u64,
+    /// Guest→host bytes forwarded to the physical port.
+    tx_bytes: u64,
+    /// Host→guest bytes the guest actually consumed via RBR.
+    rx_bytes_guest: u64,
+    /// Line mirror buffer for the diagnostic log (evidence when the
+    /// socket backend isn't captured, plus COM1-log parity with UART).
+    line_buffer: [u8; UART_LINE_BUFFER_SIZE],
+    line_len: usize,
+    /// Whether the machine's physical COM2 probed present at guest
+    /// launch; absent → TX bytes log-only, RX queue never fed.
+    host_present: bool,
+    /// Level-latch for the IRQ3 injection edge — same pattern as COM1's
+    /// `irq_asserted`: set on EVENTINJ while any source holds, cleared
+    /// by PIC EOI or when all sources drain.
+    irq_asserted: bool,
+}
+
+#[cfg(feature = "hypervisor-linux-smoke")]
+impl SvmLinuxUart2 {
+    fn new() -> Self {
+        // Probe + init the machine's second 16550 (QEMU's second
+        // -serial backend). Absent port ⇒ transport-less COM2: the
+        // emulated port still works for the guest, it just has no peer.
+        let host_present = {
+            let transport = crate::serial::SERIAL2.lock();
+            let present = transport.probe();
+            if present {
+                transport.init_transport();
+            }
+            present
+        };
+        crate::serial_println!("[SVM][UART2] host COM2 transport present={}", host_present);
+        Self {
+            rbr: 0,
+            thr: 0,
+            ier: 0,
+            iir: UART_IIR_NO_INTERRUPT,
+            fcr: 0,
+            lcr: 0,
+            mcr: 0,
+            lsr: UART_LSR_THRE | UART_LSR_TEMT,
+            msr: 0,
+            scr: 0,
+            dll: 0,
+            dlm: 0,
+            rx_queue: [0; UART2_RX_CAPACITY],
+            rx_head: 0,
+            rx_tail: 0,
+            rx_dropped: 0,
+            tx_bytes: 0,
+            rx_bytes_guest: 0,
+            line_buffer: [0; UART_LINE_BUFFER_SIZE],
+            line_len: 0,
+            host_present,
+            irq_asserted: false,
+        }
+    }
+
+    fn rx_queued(&self) -> bool {
+        self.rx_head != self.rx_tail
+    }
+
+    /// Enqueue a host→guest byte from the physical COM2 drain. Returns
+    /// false (and counts the drop) when the ring is full.
+    fn push_rx(&mut self, byte: u8) -> bool {
+        let next = (self.rx_head + 1) % UART2_RX_CAPACITY;
+        if next == self.rx_tail {
+            self.rx_dropped += 1;
+            return false;
+        }
+        self.rx_queue[self.rx_head] = byte;
+        self.rx_head = next;
+        true
+    }
+
+    fn pop_rx(&mut self) -> Option<u8> {
+        if self.rx_head == self.rx_tail {
+            return None;
+        }
+        let byte = self.rx_queue[self.rx_tail];
+        self.rx_tail = (self.rx_tail + 1) % UART2_RX_CAPACITY;
+        Some(byte)
+    }
+
+    fn read_rbr(&mut self) -> u8 {
+        match self.pop_rx() {
+            Some(byte) => {
+                self.rbr = byte;
+                self.rx_bytes_guest += 1;
+                byte
+            }
+            None => self.rbr,
+        }
+    }
+
+    /// IRQ3 pending: level-triggered, gated by MCR.OUT2 (the real bus
+    /// connection), sources from the shared `uart16550` model — RDAI
+    /// while transport bytes are queued and IER.RDAI armed, THRI while
+    /// IER.THRI armed and THR empty (always, in this model).
+    fn irq_pending(&self) -> bool {
+        (self.mcr & UART2_MCR_OUT2) != 0
+            && super::uart16550::irq_pending(self.ier, self.lsr, self.rx_queued())
+    }
+
+    /// IIR read: shared `pending_iir` priority (RDAI before THRI), plus
+    /// the FIFO-enable bits a real IIR reports in [7:6] — the 8250
+    /// autoconfig probe distinguishes 16550A from earlier parts exactly
+    /// by writing FCR.ENABLE and reading those bits back.
+    fn read_iir(&self) -> u8 {
+        let fifo_bits: u8 = if (self.fcr & 0x01) != 0 { 0xC0 } else { 0x00 };
+        match super::uart16550::pending_iir(self.ier, self.lsr, self.rx_queued()) {
+            Some(code) => code | fifo_bits,
+            None => self.iir | fifo_bits | UART_IIR_NO_INTERRUPT,
+        }
+    }
+
+    /// LSR read: THRE/TEMT pinned (instant transmit model), DR overlaid
+    /// from the transport ring.
+    fn read_lsr(&self) -> u8 {
+        let mut value = self.lsr | UART_LSR_THRE | UART_LSR_TEMT;
+        if self.rx_queued() {
+            value |= UART_LSR_DR;
+        }
+        value
+    }
+
+    fn dlab_enabled(&self) -> bool {
+        (self.lcr & UART_LCR_DLAB) != 0
+    }
+
+    fn read(&mut self, offset: u16) -> u8 {
+        if self.dlab_enabled() {
+            match offset {
+                UART_RBR_THR_DLL => return self.dll,
+                UART_IER_DLM => return self.dlm,
+                _ => {}
+            }
+        }
+        match offset {
+            UART_RBR_THR_DLL => self.read_rbr(),
+            UART_IER_DLM => self.ier,
+            UART_IIR_FCR => self.read_iir(),
+            UART_LCR => self.lcr,
+            UART_MCR => self.mcr,
+            UART_LSR_OFFSET => self.read_lsr(),
+            UART_MSR => self.msr | UART2_MSR_LINK_UP,
+            UART_SCR => self.scr,
+            _ => 0,
+        }
+    }
+
+    fn write(&mut self, offset: u16, value: u8) {
+        if self.dlab_enabled() {
+            match offset {
+                UART_RBR_THR_DLL => {
+                    self.dll = value;
+                    self.log_divisor();
+                    return;
+                }
+                UART_IER_DLM => {
+                    self.dlm = value;
+                    self.log_divisor();
+                    return;
+                }
+                _ => {}
+            }
+        }
+        match offset {
+            UART_RBR_THR_DLL => self.write_thr(value),
+            UART_IER_DLM => self.ier = value,
+            UART_IIR_FCR => {
+                self.fcr = value;
+                if value & UART2_FCR_CLEAR_RX != 0 {
+                    // Hardware FIFO-reset semantics: queued host→guest
+                    // bytes are discarded (e.g. bytes sent before the
+                    // port was opened). Recompute the level latch the
+                    // same way COM1's channel path does.
+                    self.rx_head = 0;
+                    self.rx_tail = 0;
+                    self.irq_asserted = self.irq_pending();
+                }
+            }
+            UART_LCR => self.lcr = value,
+            UART_MCR => self.mcr = value,
+            UART_SCR => self.scr = value,
+            _ => {}
+        }
+    }
+
+    /// Guest→host byte: forward to the physical COM2 backend when wired
+    /// and mirror into the diagnostic log (line discipline matches
+    /// COM1's — printable buffered, '\n' flushes, control bytes noted).
+    fn write_thr(&mut self, value: u8) {
+        self.thr = value;
+        self.lsr |= UART_LSR_THRE | UART_LSR_TEMT;
+        self.tx_bytes += 1;
+        if self.host_present {
+            crate::serial::SERIAL2.lock().write_byte(value);
+        }
+        match value {
+            b'\n' => self.flush_line(),
+            b'\r' => {}
+            b'\t' | 0x20..=0x7e => self.push_printable(value),
+            _ => {
+                self.flush_line();
+                crate::serial_println!("[SVM][UART2][byte] {:#04x}", value);
+            }
+        }
+    }
+
+    fn push_printable(&mut self, value: u8) {
+        if self.line_len == self.line_buffer.len() {
+            self.flush_line();
+        }
+        self.line_buffer[self.line_len] = value;
+        self.line_len += 1;
+    }
+
+    fn flush_line(&mut self) {
+        if self.line_len == 0 {
+            return;
+        }
+        {
+            let serial = &mut *crate::serial::SERIAL.lock();
+            serial.write_string("[SVM][UART2] ");
+            for byte in &self.line_buffer[..self.line_len] {
+                serial.write_byte(*byte);
+            }
+            serial.write_byte(b'\n');
+        }
+        self.line_len = 0;
+    }
+
+    fn log_divisor(&self) {
+        let divisor = ((self.dlm as u16) << 8) | self.dll as u16;
+        if divisor != 0 {
+            crate::serial_println!(
+                "[SVM][UART2] configured divisor {} baud {}",
+                divisor,
+                115_200u32 / divisor as u32
+            );
+        }
     }
 }
 
@@ -2362,6 +2699,8 @@ struct SvmLinuxGuest {
     msrpm: SvmPage,
     npt: Npt,
     uart: SvmLinuxUart,
+    /// Guest COM2 (0x2F8/IRQ3) — lane04 interactive transport UART.
+    uart2: SvmLinuxUart2,
     pio: SvmLinuxPioState,
     msrs: SvmLinuxMsrState,
 }
@@ -2421,6 +2760,7 @@ impl SvmLinuxGuest {
             msrpm,
             npt,
             uart: SvmLinuxUart::new(),
+            uart2: SvmLinuxUart2::new(),
             pio: SvmLinuxPioState::new(),
             msrs: SvmLinuxMsrState::new(),
         })
@@ -2456,6 +2796,11 @@ impl SvmLinuxGuest {
                     // wedging with the queue permanently non-empty.
                     if val & 0x20 != 0 {
                         self.uart.irq_asserted = false;
+                        // Same release for COM2's IRQ3 latch: a
+                        // still-asserted level line re-injects at the
+                        // next entry boundary once the guest EOI's
+                        // without draining the source.
+                        self.uart2.irq_asserted = false;
                     }
                 }
                 true
@@ -2819,6 +3164,18 @@ struct SvmLinuxRunState {
     /// instead of riding the whole post-userspace grace.
     payload_done_seen: bool,
     payload_done_exit_count: u64,
+    /// Interactive-session state (lane04 COM2 shell): armed when the
+    /// payload's /init prints `LINUX_SHELL_SESSION_MARKER` on COM1.
+    /// While armed, the init/userspace grace bounds are replaced by the
+    /// quiet/max session bounds below.
+    shell_session: bool,
+    /// Session ends when COM2 has been quiet since this exit index —
+    /// refreshed by `touch_com2_activity` on every guest access to
+    /// 0x2f8-0x2ff and every host→guest byte enqueued.
+    session_idle_deadline: u64,
+    /// Absolute exit-index cap for the session — the run's effective
+    /// `LINUX_MAX_EXITS` replacement while `shell_session` holds.
+    session_max_exit: u64,
     post_init_msr_exits: u64,
     post_init_cpl3_exits: u64,
     post_init_uart_io: u64,
@@ -2866,6 +3223,9 @@ impl SvmLinuxRunState {
             userspace_exit_count: 0,
             payload_done_seen: false,
             payload_done_exit_count: 0,
+            shell_session: false,
+            session_idle_deadline: 0,
+            session_max_exit: 0,
             post_init_msr_exits: 0,
             post_init_cpl3_exits: 0,
             post_init_uart_io: 0,
@@ -2930,6 +3290,11 @@ impl SvmLinuxRunState {
             self.payload_done_seen = true;
             self.payload_done_exit_count = self.exit_count;
         }
+        if event.shell_session_open && !self.shell_session {
+            self.shell_session = true;
+            self.session_idle_deadline = self.exit_count + LINUX_SESSION_QUIET_EXITS;
+            self.session_max_exit = self.exit_count + LINUX_SESSION_MAX_EXITS;
+        }
         self.guest_panic_seen |= event.panic_seen;
         if !had_output && has_output {
             self.uart_output_seen = true;
@@ -2939,6 +3304,27 @@ impl SvmLinuxRunState {
     fn fail(&mut self, reason: u64) {
         if self.failure_reason == 0 {
             self.failure_reason = reason;
+        }
+    }
+
+    /// COM2 liveness heartbeat for the interactive session: guest port
+    /// access or an enqueued host→guest byte pushes the quiet deadline
+    /// forward. No-op before the session marker — pre-session COM2
+    /// touches (the 8250 boot-time autoconfig probes every legacy port)
+    /// must not imply a session exists.
+    fn touch_com2_activity(&mut self) {
+        if self.shell_session {
+            self.session_idle_deadline = self.exit_count + LINUX_SESSION_QUIET_EXITS;
+        }
+    }
+
+    /// The run's effective exit budget: `LINUX_MAX_EXITS` until the
+    /// interactive-session marker arms the larger session cap.
+    fn exit_budget(&self) -> u64 {
+        if self.shell_session {
+            self.session_max_exit
+        } else {
+            LINUX_MAX_EXITS
         }
     }
 
@@ -3130,6 +3516,60 @@ fn maybe_inject_com1_irq(vmcb: &mut VmcbPage, guest: &mut SvmLinuxGuest) {
     }
 }
 
+/// Delivers a pending COM2 interrupt to the guest as a level-triggered
+/// IRQ3 when the guest is able to take it — identical discipline to
+/// `maybe_inject_com1_irq` (guest RFLAGS.IF set, PIC1 line 3 unmasked),
+/// one PIC line lower (COM2 = IRQ3). Sources: host→guest transport
+/// bytes queued while IER.RDAI is armed, and the THR-empty condition
+/// while IER.THRI is armed — the shell's tty TX drain depends on the
+/// THRI source exactly like the console's does.
+#[cfg(feature = "hypervisor-linux-smoke")]
+fn maybe_inject_com2_irq(vmcb: &mut VmcbPage, guest: &mut SvmLinuxGuest) {
+    if !guest.uart2.irq_pending() {
+        guest.uart2.irq_asserted = false;
+        return;
+    }
+    if guest.uart2.irq_asserted {
+        return;
+    }
+    let interrupts_enabled = (vmcb.read_u64(VMCB_SAVE_RFLAGS).unwrap_or(0) & (1 << 9)) != 0;
+    let irq3_unmasked = (guest.pio.pic1_mask & (1 << 3)) == 0;
+    if !(interrupts_enabled && irq3_unmasked) {
+        return;
+    }
+    let vector = u64::from(guest.pio.pic1_base.wrapping_add(3));
+    let eventinj = vector | (1 << 31); // type 0 = external interrupt, valid=1
+    if vmcb.write_u64(0x0a8, eventinj).is_ok() {
+        guest.uart2.irq_asserted = true;
+        crate::serial_println!("[SVM][UART2] inject COM2 irq3 vector={:#x}", vector);
+    }
+}
+
+/// Drains the machine's physical COM2 (QEMU's second `-serial` backend)
+/// into the emulated COM2's transport ring. Polled once per VM-exit —
+/// cheap `inb` on LSR.DR — and skipped entirely when the port probe at
+/// guest launch found no second backend. Bounded per tick so a flooded
+/// socket can't starve the exit loop.
+#[cfg(feature = "hypervisor-linux-smoke")]
+fn drain_host_com2(guest: &mut SvmLinuxGuest, state: &mut SvmLinuxRunState) {
+    if !guest.uart2.host_present {
+        return;
+    }
+    let transport = crate::serial::SERIAL2.lock();
+    let mut drained = 0u32;
+    while drained < 64 {
+        match transport.try_read() {
+            Some(byte) => {
+                if guest.uart2.push_rx(byte) {
+                    state.touch_com2_activity();
+                }
+                drained += 1;
+            }
+            None => break,
+        }
+    }
+}
+
 #[cfg(feature = "hypervisor-linux-smoke")]
 fn run_svm_linux_guest(
     vmcb: &mut VmcbPage,
@@ -3143,7 +3583,9 @@ fn run_svm_linux_guest(
     frame.rdi = layout.boot_params_gpa;
 
     let mut state = SvmLinuxRunState::new(true, true);
-    for exit_index in 0..LINUX_MAX_EXITS {
+    // The loop bound is `state.exit_budget()` — `LINUX_MAX_EXITS` until a
+    // payload's shell-session marker arms the interactive-session cap.
+    for exit_index in 0..u64::MAX {
         vmcb.set_guest_rax(frame.rax)?;
         if exit_index == 0 || LINUX_GUEST_DEBUG {
             crate::serial_println!(
@@ -3154,12 +3596,18 @@ fn run_svm_linux_guest(
                 layout.boot_params_gpa
             );
         }
+        // COM2 transport: pull host bytes into the emulated UART before
+        // interrupt delivery so a fresh byte earns an IRQ3 this entry.
+        drain_host_com2(guest, &mut state);
         // Deliver a pending COM1 interrupt as a level-triggered IRQ4 when
         // the guest is able to take it (IF=1, PIC1 line 4 unmasked).
         // Sources: host→guest RX bytes under the GCP channel (IER.RDAI
         // armed) and the THR-empty condition (IER.THRI armed) — without
         // the THRI source the guest tty TX path never drains.
         maybe_inject_com1_irq(vmcb, guest);
+        // Same discipline for COM2 (IRQ3) — the interactive ttyS1
+        // transport's RX and TX paths both ride this line.
+        maybe_inject_com2_irq(vmcb, guest);
         let _status = unsafe { svm_vmrun_stub(vmcb.phys(), host_save_pa, &mut frame) };
         frame.rax = vmcb.read_u64(VMCB_SAVE_RAX)?;
 
@@ -3231,17 +3679,37 @@ fn run_svm_linux_guest(
             );
             break;
         }
-        if state.userspace_seen
-            && state.exit_count
-                > state.userspace_exit_count + LINUX_POST_USERSPACE_GRACE_EXITS
-        {
-            break;
-        }
-        if state.init_reached
-            && state.exit_count > state.init_exit_count + LINUX_POST_INIT_GRACE_EXITS
-        {
-            svm_linux_dump_stdout_buffer(guest, &mut state);
-            break;
+        if state.shell_session {
+            // Interactive-session bounds: absolute cap, or COM2 quiet
+            // for the whole quiet window — whichever comes first.
+            if state.exit_count > state.session_max_exit {
+                crate::serial_println!(
+                    "[SVM][LINUX] interactive session cap reached at exit#{}",
+                    state.exit_count
+                );
+                break;
+            }
+            if state.exit_count > state.session_idle_deadline {
+                crate::serial_println!(
+                    "[SVM][LINUX] interactive session idle — COM2 quiet {} exits, stopping at exit#{}",
+                    LINUX_SESSION_QUIET_EXITS,
+                    state.exit_count
+                );
+                break;
+            }
+        } else {
+            if state.userspace_seen
+                && state.exit_count
+                    > state.userspace_exit_count + LINUX_POST_USERSPACE_GRACE_EXITS
+            {
+                break;
+            }
+            if state.init_reached
+                && state.exit_count > state.init_exit_count + LINUX_POST_INIT_GRACE_EXITS
+            {
+                svm_linux_dump_stdout_buffer(guest, &mut state);
+                break;
+            }
         }
 
         let resume = match snapshot.exitcode {
@@ -3261,8 +3729,26 @@ fn run_svm_linux_guest(
                 let interrupts_enabled =
                     (vmcb.read_u64(VMCB_SAVE_RFLAGS).unwrap_or(0) & (1 << 9)) != 0;
                 let irq0_unmasked = (guest.pio.pic1_mask & 1) == 0;
+                let irq3_unmasked = (guest.pio.pic1_mask & (1 << 3)) == 0;
 
-                if interrupts_enabled && irq0_unmasked && guest.pio.pit_ch0_programmed {
+                // Interactive transport takes priority over the timer
+                // wake: a guest halted in its idle loop with COM2 bytes
+                // pending gets IRQ3 now, not one tick later. The timer
+                // path below is unchanged — it still wakes on every
+                // hlt when IRQ0 is armed (that *is* the guest's clock).
+                if guest.uart2.irq_pending() && interrupts_enabled && irq3_unmasked {
+                    let vector = guest.pio.pic1_base.wrapping_add(3);
+                    let eventinj = (vector as u64) | (1 << 31); // type 0=intr, valid=1
+                    if vmcb.write_u64(0x0a8, eventinj).is_ok() {
+                        guest.uart2.irq_asserted = true;
+                        crate::serial_println!(
+                            "[SVM][LINUX][HLT] wake by COM2 irq3 vector={:#x}",
+                            vector
+                        );
+                    }
+                    vmcb.set_guest_rip(snapshot.nrip).unwrap();
+                    true
+                } else if interrupts_enabled && irq0_unmasked && guest.pio.pit_ch0_programmed {
                     let vector = guest.pio.pic1_base;
                     crate::serial_println!("[IRQ] inject irq=0 vector={:#x}", vector);
                     crate::serial_println!("[HLT] wake by timer irq");
@@ -3317,13 +3803,13 @@ fn run_svm_linux_guest(
             break;
         }
 
-        if state.exit_count >= LINUX_MAX_EXITS {
+        if state.exit_count >= state.exit_budget() {
             state.fail(LINUX_FAIL_EXIT_LIMIT);
             break;
         }
     }
 
-    if state.exit_count >= LINUX_MAX_EXITS && state.failure_reason == 0 {
+    if state.exit_count >= state.exit_budget() && state.failure_reason == 0 {
         state.fail(LINUX_FAIL_EXIT_LIMIT);
     }
 
@@ -3359,7 +3845,7 @@ fn run_svm_linux_guest(
 
     let report = state.report();
     crate::serial_println!(
-        "[SVM][LINUX] stopped: result={:?} exits={} cpuid={} io={} msr={} npf={} hlt={} unknown={} cpl3={} payload_done={} uart_bytes={} uart_lines={} failure={:#x} last_exit={:#x}",
+        "[SVM][LINUX] stopped: result={:?} exits={} cpuid={} io={} msr={} npf={} hlt={} unknown={} cpl3={} payload_done={} uart_bytes={} uart_lines={} session={} com2(tx={} rx={} drop={} host={}) failure={:#x} last_exit={:#x}",
         report.result,
         report.exit_count,
         report.cpuid_exits,
@@ -3372,6 +3858,11 @@ fn run_svm_linux_guest(
         report.payload_done_seen,
         report.uart_bytes,
         report.uart_lines,
+        state.shell_session,
+        guest.uart2.tx_bytes,
+        guest.uart2.rx_bytes_guest,
+        guest.uart2.rx_dropped,
+        guest.uart2.host_present,
         report.failure_reason,
         report.last_exit_reason
     );
@@ -3519,6 +4010,13 @@ fn handle_svm_linux_ioio_exit(
                         "[SVM][LINUX] payload sequence marker reached via UART"
                     );
                 }
+                if event.shell_session_open {
+                    crate::serial_println!(
+                        "[SVM][LINUX] interactive session marker — COM2 session budget armed (max+{} quiet={})",
+                        LINUX_SESSION_MAX_EXITS,
+                        LINUX_SESSION_QUIET_EXITS
+                    );
+                }
                 if event.panic_seen {
                     crate::serial_println!(
                         "[SVM][LINUX] panic/oops marker seen via UART (letting it print stack trace)"
@@ -3526,7 +4024,21 @@ fn handle_svm_linux_ioio_exit(
                 }
             }
         }
-        0x2f8..=0x2ff | 0x3e8..=0x3ef | 0x2e8..=0x2ef if io.size == 1 => {
+        UART_COM2_BASE..=UART_COM2_LAST if io.size == 1 => {
+            // COM2 — the lane04 interactive transport. Any guest access
+            // (autoconfig probe, termios setup, shell I/O) counts as
+            // session liveness once the session marker has armed.
+            state.touch_com2_activity();
+            let offset = io.port - UART_COM2_BASE;
+            if io.is_input {
+                let value = guest.uart2.read(offset);
+                io.write_rax(&mut frame.rax, value as u32);
+            } else {
+                let value = io.value_from_rax(frame.rax) as u8;
+                guest.uart2.write(offset, value);
+            }
+        }
+        0x3e8..=0x3ef | 0x2e8..=0x2ef if io.size == 1 => {
             let base = io.port & 0xfff8;
             let offset = io.port & 0x0007;
             if io.is_input {

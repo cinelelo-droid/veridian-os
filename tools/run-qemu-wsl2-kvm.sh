@@ -22,10 +22,18 @@
 #
 # Usage (from Git Bash, repo root of your worktree):
 #   tools/run-qemu-wsl2-kvm.sh [--distro Ubuntu] [--timeout SECS] \
-#       [--memory MiB] [--smp N] [--log PATH]
+#       [--memory MiB] [--smp N] [--log PATH] [--com2-socket PATH]
 #
 # Defaults: distro=Ubuntu, timeout=150s, memory=256M, smp=4,
 #   log=kernel/logs/lane04/wsl2-kvm-<timestamp>.serial.txt
+#
+# --com2-socket PATH adds a second `-serial` backend: the machine's COM2
+#   (0x2f8/IRQ3) becomes a unix-socket server at PATH *inside* the WSL
+#   distro (server=on,wait=off — QEMU does not wait for a client and
+#   guest bytes written while no client is connected are dropped by the
+#   chardev). The SVM Linux model bridges the *guest's* COM2 onto this
+#   port, so PATH is the interactive ttyS1 transport. Connect a client
+#   early — before the guest shell exists — to catch the prompt.
 #
 set -euo pipefail
 
@@ -37,9 +45,10 @@ timeout_s=150
 memory_mib=256
 smp_cpus=4
 log_path=""
+com2_socket=""
 
 usage() {
-    sed -n '2,30p' "${BASH_SOURCE[0]}"
+    sed -n '2,40p' "${BASH_SOURCE[0]}"
 }
 
 while [[ $# -gt 0 ]]; do
@@ -49,6 +58,7 @@ while [[ $# -gt 0 ]]; do
         --memory)  memory_mib="${2:?missing MiB}"; shift 2 ;;
         --smp)     smp_cpus="${2:?missing cpu count}"; shift 2 ;;
         --log)     log_path="${2:?missing path}"; shift 2 ;;
+        --com2-socket) com2_socket="${2:?missing com2 socket path}"; shift 2 ;;
         -h|--help) usage; exit 0 ;;
         *) echo "[ERROR] unknown argument: $1" >&2; exit 1 ;;
     esac
@@ -99,11 +109,21 @@ mkdir -p "$(dirname "$log_path")"
 echo "[QEMU-WSL2] accel=kvm cpu=host,migratable=off,+nx,+xsave,+svm,+npt,+nrip-save mem=${memory_mib}M smp=${smp_cpus} timeout=${timeout_s}s"
 echo "[QEMU-WSL2] serial -> $log_path"
 
+# Second -serial backend → the machine's COM2 (0x2f8/IRQ3). The SVM
+# Linux model bridges guest ttyS1 onto it; unix-socket server so a
+# scripted client can attach/detach without QEMU lifecycle coupling.
+com2_args=""
+if [[ -n "$com2_socket" ]]; then
+    echo "[QEMU-WSL2] com2 -> unix:$com2_socket (server,nowait)"
+    com2_args="-serial unix:${com2_socket},server=on,wait=off"
+fi
+
 set +e
 wsl -d "$distro" -- bash -c "
     timeout --foreground ${timeout_s}s qemu-system-x86_64 \
         -m ${memory_mib}M \
         -serial stdio \
+        ${com2_args} \
         -no-reboot -no-shutdown \
         -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
         -drive if=pflash,format=raw,file=/tmp/veridian-wsl-run/OVMF_VARS.fd \
