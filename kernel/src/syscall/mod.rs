@@ -170,7 +170,17 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 None,
             );
 
-            let extra_words = frame.r10 as usize;
+            // L15 (sec-syscall-ipc): `frame.<reg> as <type>` is banned at the
+            // syscall boundary — every register narrowing goes through a
+            // checked conversion. usize is 64-bit on x86_64 so this cannot
+            // fail here, but the fail-closed form keeps the rule uniform.
+            let extra_words = match usize::try_from(frame.r10) {
+                Ok(v) => v,
+                Err(_) => {
+                    crate::serial_println!("[SYSCALL] SYS_SEND: extra_words out of usize range");
+                    return u64::MAX;
+                }
+            };
             if extra_words > 7 {
                 crate::serial_println!("[SYSCALL] SYS_SEND: extra_words must be <= 7");
                 return u64::MAX;
@@ -197,7 +207,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             }
 
             // Capability transfer
-            let extra_caps = frame.r9 as usize;
+            let extra_caps = match usize::try_from(frame.r9) {
+                Ok(v) => v,
+                Err(_) => {
+                    crate::serial_println!("[SYSCALL] SYS_SEND: extra_caps out of usize range");
+                    return u64::MAX;
+                }
+            };
             if extra_caps > 0 {
                 let root = match current_cspace_root() {
                     Ok(cap) => cap,
@@ -662,7 +678,16 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 return u64::MAX;
             };
 
-            let count = frame.r8 as usize;
+            // Checked narrowing (L15): no `as` on a raw frame register.
+            // validate_retype_request bounds the count per object type, but
+            // the conversion itself must not silently truncate.
+            let count = match usize::try_from(frame.r8) {
+                Ok(v) => v,
+                Err(_) => {
+                    crate::serial_println!("[SYSCALL] SYS_RETYPE: count out of usize range");
+                    return u64::MAX;
+                }
+            };
             if count == 0 {
                 crate::serial_println!("[SYSCALL] SYS_RETYPE: count must be > 0");
                 return u64::MAX;
@@ -1784,10 +1809,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
 
-                // Zero the page via direct map.
+                // Zero the page via direct map. Checked conversion even for
+                // the constant (L15): the module-wide `as`-ban on primitive
+                // integer targets admits no exceptions.
                 unsafe {
                     let ptr = (stack_phys.as_u64() + DIRECT_MAP_OFFSET) as *mut u8;
-                    core::ptr::write_bytes(ptr, 0, PAGE_SIZE as usize);
+                    let page_len = usize::try_from(PAGE_SIZE).unwrap_or(0);
+                    core::ptr::write_bytes(ptr, 0, page_len);
                 }
 
                 let provisioned_top = stack_va.as_u64() + PAGE_SIZE; // top of the 4 KiB page
@@ -1915,7 +1943,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
         }
         SYS_PRINT => {
             // Read string from user memory: RDI = pointer, RSI = length
-            let len = frame.rsi as usize;
+            // Checked narrowing (L15): no `as` on a raw frame register.
+            let len = match usize::try_from(frame.rsi) {
+                Ok(v) => v,
+                Err(_) => {
+                    crate::serial_println!("[SYSCALL] SYS_PRINT: length out of usize range");
+                    return u64::MAX;
+                }
+            };
 
             // Defensive upper bound for debug printing syscall.
             if len > 4096 {
@@ -1989,7 +2024,18 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 );
                 return u64::MAX;
             }
-            let new_rights = CapRights::from_bits(frame.r10 as u32);
+            // The known-bits gate above already proves this conversion, but
+            // `frame.<reg> as <narrow>` is banned outright (L15): the checked
+            // form keeps the proof load-bearing even if the mask ever drifts.
+            let new_rights = CapRights::from_bits(match u32::try_from(frame.r10) {
+                Ok(bits) => bits,
+                Err(_) => {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_CNODE_MINT: rights out of u32 range"
+                    );
+                    return u64::MAX;
+                }
+            });
             let badge = frame.r8;
 
             let root = match current_cspace_root() {
@@ -2739,13 +2785,21 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 return u64::MAX;
             }
 
-            // Legitimately-masked (Lane-12 audit): object_ref packs
-            // (end << 16) | start; each `& 0xFFFF` field is exactly 16 bits,
-            // so the u16 casts are lossless by construction. Range sanity is
-            // enforced upstream — Capability::mint only narrows within the
-            // parent's span and the root IoPort cap spans 0..=0xFFFF.
-            let start = (ioport_cap.object_ref & 0xFFFF) as u16;
-            let end = ((ioport_cap.object_ref >> 16) & 0xFFFF) as u16;
+            // object_ref packs (end << 16) | start; each `& 0xFFFF` field is
+            // exactly 16 bits, so these conversions cannot fail. They are
+            // still checked (L15): the blanket ban on `as`-narrowing in this
+            // module leaves no room for a mask to drift and silently
+            // reintroduce truncation. Range sanity is enforced upstream —
+            // Capability::mint only narrows within the parent's span and the
+            // root IoPort cap spans 0..=0xFFFF.
+            let start = match u16::try_from(ioport_cap.object_ref & 0xFFFF) {
+                Ok(v) => v,
+                Err(_) => return u64::MAX,
+            };
+            let end = match u16::try_from((ioport_cap.object_ref >> 16) & 0xFFFF) {
+                Ok(v) => v,
+                Err(_) => return u64::MAX,
+            };
 
             let result = scheduler::with_tcb_mut(target_idx, |tcb| {
                 let mut found_empty = None;
@@ -2917,7 +2971,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 return u64::MAX;
             };
 
-            let extra_words = frame.r10 as usize;
+            let extra_words = match usize::try_from(frame.r10) {
+                Ok(v) => v,
+                Err(_) => {
+                    crate::serial_println!("[SYSCALL] SYS_CALL: extra_words out of usize range");
+                    return u64::MAX;
+                }
+            };
             if extra_words > 7 {
                 crate::serial_println!("[SYSCALL] SYS_CALL: extra_words must be <= 7");
                 return u64::MAX;
@@ -2943,7 +3003,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 msg.info.length = 1 + extra_words;
             }
 
-            let extra_caps = frame.r9 as usize;
+            let extra_caps = match usize::try_from(frame.r9) {
+                Ok(v) => v,
+                Err(_) => {
+                    crate::serial_println!("[SYSCALL] SYS_CALL: extra_caps out of usize range");
+                    return u64::MAX;
+                }
+            };
             if extra_caps > 0 {
                 let root = match current_cspace_root() {
                     Ok(cap) => cap,
@@ -3318,7 +3384,15 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // validated (fail-closed) but consumed by no delivery path; the
             // dead `ipc_receive_window` TCB store was removed.
 
-            let extra_words = frame.r10 as usize;
+            let extra_words = match usize::try_from(frame.r10) {
+                Ok(v) => v,
+                Err(_) => {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_REPLY_RECV: extra_words out of usize range"
+                    );
+                    return u64::MAX;
+                }
+            };
             if extra_words > 0 {
                 crate::serial_println!("[SYSCALL] SYS_REPLY_RECV: reply extra words unsupported");
                 return u64::MAX;
@@ -3342,7 +3416,15 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // What if we don't need extra_words for SYS_REPLY_RECV? The reply is usually just OP_LOOKUP response (status OK, plus capability). Capability uses `R9` and `R12`.
             // So we don't need extra words for the reply! `word0` and `label` are enough.
 
-            let extra_caps = frame.r9 as usize;
+            let extra_caps = match usize::try_from(frame.r9) {
+                Ok(v) => v,
+                Err(_) => {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_REPLY_RECV: extra_caps out of usize range"
+                    );
+                    return u64::MAX;
+                }
+            };
             if extra_caps > 0 {
                 let root = match current_cspace_root() {
                     Ok(cap) => cap,
@@ -4083,7 +4165,18 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             };
             let target_tid = frame.rsi;
-            let target_cpu = frame.rdx as usize;
+            // Checked narrowing (L15): migrate_thread_core revalidates via
+            // ThreadPlacement::enqueue / placement::valid_cpu, but the
+            // register boundary itself must not `as`-truncate either.
+            let target_cpu = match usize::try_from(frame.rdx) {
+                Ok(cpu) => cpu,
+                Err(_) => {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_TCB_MIGRATE: target CPU out of usize range"
+                    );
+                    return u64::MAX;
+                }
+            };
             let target_idx = match scheduler::thread_idx_by_tid(target_tid) {
                 Some(idx) => idx,
                 None => {
@@ -4297,7 +4390,12 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 Err(_) => return u64::MAX,
             };
             let table = crate::virtio::handoff::VIRTIO_DEVICES.lock();
-            let idx = cap.object_ref as usize;
+            // Checked narrowing (L15): no raw `as` on the capability's
+            // registry handle; the table bound still applies after it.
+            let idx = match usize::try_from(cap.object_ref) {
+                Ok(i) => i,
+                Err(_) => return u64::MAX,
+            };
             if idx >= crate::virtio::handoff::MAX_VIRTIO_DEVICES {
                 return u64::MAX;
             }
@@ -4337,11 +4435,17 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         Err(_) => return u64::MAX,
                     };
                     let device_max = if gate::index_selectable(frame.rsi, num_queues) {
-                        // u16::try_from already proven by index_selectable.
+                        // index_selectable already proves u16::try_from, but
+                        // `frame.<reg> as <narrow>` is banned (L15): keep the
+                        // conversion checked so the proof stays load-bearing.
+                        let queue_index = match u16::try_from(frame.rsi) {
+                            Ok(i) => i,
+                            Err(_) => return u64::MAX,
+                        };
                         match crate::virtio::transport::mmio::select_queue(
                             entry.bar_phys,
                             common.offset,
-                            frame.rsi as u16,
+                            queue_index,
                         ) {
                             Ok(m) => m,
                             Err(_) => return u64::MAX,
@@ -4427,7 +4531,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return setup_queue_epilogue(cap.object_ref, setup.index, setup.size, notify_off);
                 }
             }
-            0
+            // L15/lane-08 residual: an MMIO verb must never report success
+            // for work the kernel did not perform. Reached only when
+            // `pci-program` is compiled out (every registered device has
+            // `common_cfg: Some` — `register_device` requires `mmio_bar()`),
+            // so the queue-select/MMIO path above cannot run: fail closed
+            // instead of returning `0` for an unprogrammed queue.
+            u64::MAX
         }
         #[cfg(feature = "virtio")]
         SYS_VIRTIO_NOTIFY => {
@@ -4436,7 +4546,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 Err(_) => return u64::MAX,
             };
             let table = crate::virtio::handoff::VIRTIO_DEVICES.lock();
-            let idx = cap.object_ref as usize;
+            let idx = match usize::try_from(cap.object_ref) {
+                Ok(i) => i,
+                Err(_) => return u64::MAX,
+            };
             if idx >= crate::virtio::handoff::MAX_VIRTIO_DEVICES {
                 return u64::MAX;
             }
@@ -4467,8 +4580,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
                 return u64::MAX;
             }
+            // L15/lane-08: without the PCI MMIO surface the doorbell write
+            // cannot run — fail closed rather than claim a notify happened.
             #[cfg(not(feature = "pci-program"))]
-            0
+            u64::MAX
         }
         #[cfg(feature = "virtio")]
         SYS_VIRTIO_READ_ISR => {
@@ -4476,7 +4591,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 Ok(c) => c,
                 Err(_) => return u64::MAX,
             };
-            if cap.object_ref as usize >= crate::virtio::handoff::MAX_VIRTIO_DEVICES {
+            let idx = match usize::try_from(cap.object_ref) {
+                Ok(i) => i,
+                Err(_) => return u64::MAX,
+            };
+            if idx >= crate::virtio::handoff::MAX_VIRTIO_DEVICES {
                 return u64::MAX;
             }
             // Copy the hardware facts out under the table lock and release it
@@ -4484,9 +4603,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // non-reentrant.
             let (bar_phys, isr_off, bar_len) = {
                 let table = crate::virtio::handoff::VIRTIO_DEVICES.lock();
-                match table[cap.object_ref as usize].as_ref() {
+                match table[idx].as_ref() {
                     Some(e) if e.active => match e.device.isr_cfg {
                         Some(isr) => (e.bar_phys, isr.offset, e.bar_len),
+                        // A device registered without an ISR capability
+                        // (legal — MSI-X devices need no ISR read) has no
+                        // status register: "nothing pending" is a true
+                        // device fact here, not an unimplemented verb.
                         _ => return 0,
                     },
                     _ => return u64::MAX,
@@ -4525,7 +4648,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     Err(_) => u64::MAX,
                 };
             }
-            0
+            // L15/lane-08: `pci-program` compiled out — the ISR register
+            // exists but cannot be read. Fail closed; `0` would fabricate
+            // a "no interrupt pending" device fact.
+            #[cfg(not(feature = "pci-program"))]
+            u64::MAX
         }
         #[cfg(feature = "virtio")]
         SYS_VIRTIO_GET_STATUS => {
@@ -4534,7 +4661,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 Err(_) => return u64::MAX,
             };
             let table = crate::virtio::handoff::VIRTIO_DEVICES.lock();
-            let idx = cap.object_ref as usize;
+            let idx = match usize::try_from(cap.object_ref) {
+                Ok(i) => i,
+                Err(_) => return u64::MAX,
+            };
             if idx >= crate::virtio::handoff::MAX_VIRTIO_DEVICES {
                 return u64::MAX;
             }
@@ -4561,7 +4691,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     };
                 }
             }
-            0
+            // L15/lane-08: `pci-program` compiled out — the status register
+            // cannot be read. Fail closed; `0` would fabricate a status.
+            u64::MAX
         }
         #[cfg(feature = "virtio")]
         SYS_VIRTIO_SET_STATUS => {
@@ -4570,7 +4702,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 Err(_) => return u64::MAX,
             };
             let table = crate::virtio::handoff::VIRTIO_DEVICES.lock();
-            let idx = cap.object_ref as usize;
+            let idx = match usize::try_from(cap.object_ref) {
+                Ok(i) => i,
+                Err(_) => return u64::MAX,
+            };
             if idx >= crate::virtio::handoff::MAX_VIRTIO_DEVICES {
                 return u64::MAX;
             }
@@ -4645,7 +4780,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return 0;
                 }
             }
-            0
+            // L15/lane-08: `pci-program` compiled out — the status write
+            // cannot run. Fail closed; `0` would claim a device state
+            // transition the kernel never performed.
+            u64::MAX
         }
         #[cfg(feature = "virtio")]
         SYS_VIRTIO_DMA_MAP => {
@@ -4654,7 +4792,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 Err(_) => return u64::MAX,
             };
             let table = crate::virtio::handoff::VIRTIO_DEVICES.lock();
-            let idx = cap.object_ref as usize;
+            let idx = match usize::try_from(cap.object_ref) {
+                Ok(i) => i,
+                Err(_) => return u64::MAX,
+            };
             if idx >= crate::virtio::handoff::MAX_VIRTIO_DEVICES {
                 return u64::MAX;
             }
@@ -4715,7 +4856,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 Err(_) => return u64::MAX,
             };
             let table = crate::virtio::handoff::VIRTIO_DEVICES.lock();
-            let idx = cap.object_ref as usize;
+            let idx = match usize::try_from(cap.object_ref) {
+                Ok(i) => i,
+                Err(_) => return u64::MAX,
+            };
             if idx >= crate::virtio::handoff::MAX_VIRTIO_DEVICES {
                 return u64::MAX;
             }
@@ -5041,7 +5185,16 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
-            let cpu = crate::mm::tlb::current_cpu_index() as u8;
+            // Checked narrowing (L15): the CPU index is kernel-internal and
+            // bounded by MAX_CPUS upstream, but the u8 store must still be
+            // proven, never `as`-truncated onto another CPU's slot.
+            let cpu = match u8::try_from(crate::mm::tlb::current_cpu_index()) {
+                Ok(c) => c,
+                Err(_) => {
+                    crate::serial_println!("[VM] SYS_VCPU_RUN: cpu index out of u8 range");
+                    return u64::MAX;
+                }
+            };
 
             // Mark the runner as entering a vCPU run *before* `CAP_SPACE`.
             let mut active = match crate::sched::scheduler::enter_vcpu_run(runner) {
@@ -5678,7 +5831,10 @@ fn virtio_roundtrip_result(frame: &SyscallFrame) -> u64 {
         Ok(c) => c,
         Err(_) => return u64::MAX,
     };
-    let idx = cap.object_ref as usize;
+    let idx = match usize::try_from(cap.object_ref) {
+        Ok(i) => i,
+        Err(_) => return u64::MAX,
+    };
     if idx >= crate::virtio::handoff::MAX_VIRTIO_DEVICES
         || !crate::virtio::handoff::is_device_active(idx as u64)
     {
@@ -5739,7 +5895,8 @@ fn virtio_roundtrip_result(frame: &SyscallFrame) -> u64 {
         );
         return u64::MAX;
     }
-    if elem_len != (g3::DATA_LEN + g3::STATUS_LEN) as u32 {
+    // L15: compare in the wide domain — no `as`-narrowing even on constants.
+    if u64::from(elem_len) != g3::DATA_LEN + g3::STATUS_LEN {
         crate::serial_println!(
             "[PHASE4] single round-trip FAIL reason=used-len={}",
             elem_len
