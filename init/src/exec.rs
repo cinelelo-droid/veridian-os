@@ -175,11 +175,17 @@ pub fn exec_elf(elf_data: &[u8]) -> Result<SpawnedChild, u64> {
     {
         return Err(EXEC_ERR_RESOURCE);
     }
+    // Scratch frame: RW|GRANT|REVOKE — same set `spawn_agent` grants
+    // (REVOKE is required for cross-CSpace Frame transfers; the mint arm
+    // rejects rights bits outside CapRights::ALL since sec-lane15, so
+    // the former 0xFFFF_FFFF idiom would fail closed here).
     if cnode_mint(
         scratch_slot,
         cnode_slot,
         libveridian::types::CHILD_CSPACE_SCRATCH_FRAME_SLOT,
-        0xFFFF_FFFF,
+        libveridian::types::CapRights::RW.0
+            | libveridian::types::CapRights::GRANT.0
+            | libveridian::types::CapRights::REVOKE.0,
         0,
     ) == u64::MAX
     {
