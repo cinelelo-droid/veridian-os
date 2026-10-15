@@ -176,12 +176,24 @@ const LINUX_INIT_MARKER: &[u8] = b"Run /init as init process";
 const LINUX_USERSPACE_MARKER: &[u8] = b"VeridianOS Linux guest init reached";
 const LINUX_PANIC_MARKER: &[u8] = b"Kernel panic";
 const LINUX_OOPS_MARKER: &[u8] = b"Oops";
+/// Lane04 deep-init payload terminal marker (kernel/payloads/
+/// linux-lane04deep): emitted after the payload's mount/procfs/dev/exec
+/// sequence completes. A payload that never prints it simply falls back
+/// to the post-userspace grace bound.
+const LINUX_PAYLOAD_DONE_MARKER: &[u8] = b"lane04 deep-init sequence complete";
 // Bounded post-/init grace: after the kernel-side "Run /init" printk, payload
 // PID 1 still needs a bounded window of VM-exits to emit its userspace banner
-// (docs/phase-11_5-linux-guest-payload.md). The shorter post-userspace grace
-// drains the trailing banner bytes before the VM stops.
+// (docs/phase-11_5-linux-guest-payload.md). The post-userspace window is no
+// longer a trailing drain: the deep-init payload emits the contract marker
+// *first* and then mounts filesystems, reads /proc and fork+execs a helper —
+// tens of thousands of exits of real work — while a payload that prints the
+// completion marker ends the run after the short drain bound instead.
 const LINUX_POST_INIT_GRACE_EXITS: u64 = 16_000;
-const LINUX_POST_USERSPACE_GRACE_EXITS: u64 = 512;
+const LINUX_POST_USERSPACE_GRACE_EXITS: u64 = 40_000;
+/// Post-completion drain: enough exits for the payload's trailing
+/// poweroff attempt (printk bytes + the ACPI/reset port poke) to land
+/// or fail before the VM stops.
+const LINUX_PAYLOAD_DRAIN_EXITS: u64 = 2_048;
 const UART_COM1_BASE: u16 = 0x03f8;
 const UART_COM1_LAST: u16 = UART_COM1_BASE + 7;
 const UART_RBR_THR_DLL: u16 = 0;
@@ -193,30 +205,23 @@ const UART_LSR_OFFSET: u16 = 5;
 const UART_MSR: u16 = 6;
 const UART_SCR: u16 = 7;
 const UART_LCR_DLAB: u8 = 1 << 7;
-const UART_IIR_NO_INTERRUPT: u8 = 1;
-/// IIR code for a THR-empty (TX) interrupt (bit0 clear, bits[3:1] = 001).
-/// Real 16550 semantics: pending whenever IER.THRI is armed and THR is
-/// empty. The guest 8250 `__start_tx` reads IIR immediately after arming
-/// THRI and pushes the xmit ring synchronously when it sees this code —
-/// without it, guest tty writes sit in the xmit buffer forever waiting
-/// on a TX interrupt this model would never deliver.
-const UART_IIR_THRI: u8 = 0x02;
-/// IER bit: enable THR-empty (TX) interrupts.
-const UART_IER_THRI: u8 = 1 << 1;
-/// IIR code for a received-data-available interrupt (bit0 clear =
-/// interrupt pending, bits[3:1] = 010). Only the GCP-channel RX path
-/// reports it.
-#[cfg(feature = "guest-control")]
-const UART_IIR_RDAI: u8 = 0x04;
-/// IER bit: enable received-data-available interrupts.
-#[cfg(feature = "guest-control")]
-const UART_IER_RDAI: u8 = 1 << 0;
+// Interrupt/line-status bit values are owned by the shared pure module
+// `arch::x86_64::uart16550` (THRI/RDAI pending conditions and the IIR
+// priority readback all live there now, shared with the VMX backend) —
+// the aliases below keep the local names the register-file code was
+// written against. Note on the THRI model: real 16550 semantics report
+// `IIR.THRI` pending whenever IER.THRI is armed and THR is empty; the
+// guest 8250 `__start_tx` reads IIR immediately after arming THRI and
+// pushes the xmit ring synchronously when it sees that code — without
+// it, guest tty writes sit in the xmit buffer forever waiting on a TX
+// interrupt the model would never deliver.
+const UART_IIR_NO_INTERRUPT: u8 = super::uart16550::IIR_NO_INTERRUPT;
 /// FCR bit: reset/discard the receive FIFO.
 #[cfg(feature = "guest-control")]
 const UART_FCR_CLEAR_RX: u8 = 1 << 1;
-const UART_LSR_DR: u8 = 1 << 0;
-const UART_LSR_THRE: u8 = 1 << 5;
-const UART_LSR_TEMT: u8 = 1 << 6;
+const UART_LSR_DR: u8 = super::uart16550::LSR_DR;
+const UART_LSR_THRE: u8 = super::uart16550::LSR_THRE;
+const UART_LSR_TEMT: u8 = super::uart16550::LSR_TEMT;
 const UART_LINE_BUFFER_SIZE: usize = 160;
 const IO_PORT_POST_DELAY: u16 = 0x0080;
 const PIC1_CMD: u16 = 0x0020;
@@ -1752,6 +1757,7 @@ fn svm_linux_payload_missing_report() -> crate::arch::x86_64::vmx::LinuxGuestSmo
         linux_version_seen: false,
         init_reached: false,
         userspace_seen: false,
+        payload_done_seen: false,
         guest_panic_seen: false,
         hlt_seen: false,
         exit_count: 0,
@@ -1779,6 +1785,7 @@ struct SvmLinuxUartEvent {
     linux_version_seen: bool,
     init_reached: bool,
     userspace_seen: bool,
+    payload_done_seen: bool,
     panic_seen: bool,
 }
 
@@ -1960,40 +1967,28 @@ impl SvmLinuxUart {
     /// 16550 THRI interrupt condition: IER.THRI armed while THR is empty.
     /// Level-triggered on real hardware, and our transmit model empties
     /// THR instantly (LSR.THRE pinned set), so the condition reduces to
-    /// "guest armed THRI" — computed, never latched.
+    /// "guest armed THRI" — computed, never latched. Shared pure logic
+    /// with the VMX backend (`uart16550`).
     fn thri_pending(&self) -> bool {
-        (self.ier & UART_IER_THRI) != 0 && (self.lsr & UART_LSR_THRE) != 0
+        super::uart16550::thri_pending(self.ier, self.lsr)
     }
 
     /// Any UART interrupt source pending for IRQ4: queued host→guest RX
-    /// bytes with IER.RDAI armed (channel builds only), or the THR-empty
-    /// condition with IER.THRI armed.
+    /// bytes with IER.RDAI armed (channel builds only — `rx_pending()`
+    /// is false without `guest-control`), or the THR-empty condition
+    /// with IER.THRI armed.
     fn irq_pending(&self) -> bool {
-        #[cfg(feature = "guest-control")]
-        {
-            if self.rx_pending() && (self.ier & UART_IER_RDAI) != 0 {
-                return true;
-            }
-        }
-        self.thri_pending()
+        super::uart16550::irq_pending(self.ier, self.lsr, self.rx_pending())
     }
 
     /// IIR read: interrupt-priority order is RDAI (0x04) before THRI
-    /// (0x02). RDAI reports when bytes are queued *and* the guest armed
+    /// (0x02) — `uart16550::iir_readback` encodes the shared ordering.
+    /// RDAI reports when bytes are queued *and* the guest armed
     /// IER.RDAI; THRI reports whenever the guest armed IER.THRI (the
     /// instant-transmit model keeps THR permanently empty). Otherwise
     /// the register reads as before (no interrupt pending).
     fn read_iir(&self) -> u8 {
-        #[cfg(feature = "guest-control")]
-        {
-            if self.rx_pending() && (self.ier & UART_IER_RDAI) != 0 {
-                return UART_IIR_RDAI;
-            }
-        }
-        if self.thri_pending() {
-            return UART_IIR_THRI;
-        }
-        self.iir | UART_IIR_NO_INTERRUPT
+        super::uart16550::iir_readback(self.ier, self.lsr, self.rx_pending(), self.iir)
     }
 
     /// LSR read: THRE/TEMT always set (the transmit model completes
@@ -2065,7 +2060,11 @@ impl SvmLinuxUart {
                 #[cfg(feature = "guest-control")]
                 if value & UART_FCR_CLEAR_RX != 0 {
                     self.channel.clear_tx();
-                    self.irq_asserted = false;
+                    // The RX source just drained, but THRI may still be
+                    // armed — recompute rather than unconditionally
+                    // clearing so a still-asserted level doesn't earn a
+                    // spurious second injection on the next boundary.
+                    self.irq_asserted = self.irq_pending();
                 }
                 SvmLinuxUartEvent::default()
             }
@@ -2151,6 +2150,7 @@ impl SvmLinuxUart {
             linux_version_seen: self.line_contains(LINUX_VERSION_MARKER),
             init_reached: self.line_contains(LINUX_INIT_MARKER),
             userspace_seen: self.line_contains(LINUX_USERSPACE_MARKER),
+            payload_done_seen: self.line_contains(LINUX_PAYLOAD_DONE_MARKER),
             panic_seen: self.line_contains(LINUX_PANIC_MARKER)
                 || self.line_contains(LINUX_OOPS_MARKER),
         };
@@ -2190,6 +2190,7 @@ impl SvmLinuxUartEvent {
         self.linux_version_seen |= other.linux_version_seen;
         self.init_reached |= other.init_reached;
         self.userspace_seen |= other.userspace_seen;
+        self.payload_done_seen |= other.payload_done_seen;
         self.panic_seen |= other.panic_seen;
     }
 }
@@ -2443,8 +2444,19 @@ impl SvmLinuxGuest {
                     io.write_rax(&mut frame.rax, 0);
                 } else {
                     let val = io.value_from_rax(frame.rax) as u8;
-                    // Note: Basic command tracking. We only really need ICW2 (base).
-                    // If Linux sends ICW1, ICW2 comes to DATA port. We assume standard init order.
+                    // OCW2 EOI — bit5 covers both encodings (non-specific
+                    // 0x20, specific 0x60|irq; ICW1 0x11 / OCW3 0x08-0x0b
+                    // have it clear): an EOI releases the UART IRQ4
+                    // injection latch so a still-asserted level line
+                    // re-injects at the next entry boundary. That mirrors
+                    // a real level-triggered 8259A re-raising IRR once the
+                    // in-service bit clears — a guest ISR that EOI's
+                    // without fully draining the UART source (e.g. a
+                    // partial RBR read) gets re-interrupted instead of
+                    // wedging with the queue permanently non-empty.
+                    if val & 0x20 != 0 {
+                        self.uart.irq_asserted = false;
+                    }
                 }
                 true
             }
@@ -2802,6 +2814,11 @@ struct SvmLinuxRunState {
     init_exit_count: u64,
     userspace_seen: bool,
     userspace_exit_count: u64,
+    /// Lane04 deep-init payload terminal marker seen on the emulated
+    /// UART; once set the run stops after `LINUX_PAYLOAD_DRAIN_EXITS`
+    /// instead of riding the whole post-userspace grace.
+    payload_done_seen: bool,
+    payload_done_exit_count: u64,
     post_init_msr_exits: u64,
     post_init_cpl3_exits: u64,
     post_init_uart_io: u64,
@@ -2847,6 +2864,8 @@ impl SvmLinuxRunState {
             init_exit_count: 0,
             userspace_seen: false,
             userspace_exit_count: 0,
+            payload_done_seen: false,
+            payload_done_exit_count: 0,
             post_init_msr_exits: 0,
             post_init_cpl3_exits: 0,
             post_init_uart_io: 0,
@@ -2907,6 +2926,10 @@ impl SvmLinuxRunState {
             self.userspace_seen = true;
             self.userspace_exit_count = self.exit_count;
         }
+        if event.payload_done_seen && !self.payload_done_seen {
+            self.payload_done_seen = true;
+            self.payload_done_exit_count = self.exit_count;
+        }
         self.guest_panic_seen |= event.panic_seen;
         if !had_output && has_output {
             self.uart_output_seen = true;
@@ -2947,6 +2970,7 @@ impl SvmLinuxRunState {
             linux_version_seen: self.linux_version_seen,
             init_reached: self.init_reached,
             userspace_seen: self.userspace_seen,
+            payload_done_seen: self.payload_done_seen,
             guest_panic_seen: self.guest_panic_seen,
             hlt_seen: self.hlt_seen,
             exit_count: self.exit_count,
@@ -3195,6 +3219,18 @@ fn run_svm_linux_guest(
             }
         }
 
+        if state.payload_done_seen
+            && state.exit_count
+                > state.payload_done_exit_count + LINUX_PAYLOAD_DRAIN_EXITS
+        {
+            // Payload declared itself done — the trailing drain covers
+            // the poweroff attempt's printk/ACPI poke; stop the VM.
+            crate::serial_println!(
+                "[SVM][LINUX] payload-done drain complete at exit#{}",
+                state.exit_count
+            );
+            break;
+        }
         if state.userspace_seen
             && state.exit_count
                 > state.userspace_exit_count + LINUX_POST_USERSPACE_GRACE_EXITS
@@ -3323,7 +3359,7 @@ fn run_svm_linux_guest(
 
     let report = state.report();
     crate::serial_println!(
-        "[SVM][LINUX] stopped: result={:?} exits={} cpuid={} io={} msr={} npf={} hlt={} unknown={} cpl3={} uart_bytes={} uart_lines={} failure={:#x} last_exit={:#x}",
+        "[SVM][LINUX] stopped: result={:?} exits={} cpuid={} io={} msr={} npf={} hlt={} unknown={} cpl3={} payload_done={} uart_bytes={} uart_lines={} failure={:#x} last_exit={:#x}",
         report.result,
         report.exit_count,
         report.cpuid_exits,
@@ -3333,6 +3369,7 @@ fn run_svm_linux_guest(
         report.hlt_exits,
         report.unknown_exits,
         state.post_init_cpl3_exits,
+        report.payload_done_seen,
         report.uart_bytes,
         report.uart_lines,
         report.failure_reason,
@@ -3477,6 +3514,11 @@ fn handle_svm_linux_ioio_exit(
                         "[SVM][LINUX] userspace marker reached via UART"
                     );
                 }
+                if event.payload_done_seen {
+                    crate::serial_println!(
+                        "[SVM][LINUX] payload sequence marker reached via UART"
+                    );
+                }
                 if event.panic_seen {
                     crate::serial_println!(
                         "[SVM][LINUX] panic/oops marker seen via UART (letting it print stack trace)"
@@ -3532,6 +3574,14 @@ fn handle_svm_linux_ioio_exit(
             );
             return Ok(false);
         }
+    }
+
+    // Channel-free builds honour the original smoke contract: the run
+    // stops once the /init marker lands on the wire (the marker bytes
+    // were already emitted by the UART write above, so the evidence is
+    // captured; the RIP doesn't need advancing for a stop).
+    if stop_after_emulation {
+        return Ok(false);
     }
 
     advance_svm_linux_guest_rip(vmcb, snapshot, "ioio")?;

@@ -29,6 +29,11 @@ pub mod timer;
 #[cfg(feature = "r02b-i3af-hpet-tsc-calibration")]
 pub mod tsc_hpet_calibration;
 pub mod tss;
+/// Pure 16550 interrupt-state logic shared by the SVM/VMX virtual UARTs
+/// (lane04). Dependency-free so host tests can mount it by path; the
+/// hypervisor backends carry different feature gates, so the module
+/// compiles unconditionally — `pub` pure functions are never dead code.
+pub mod uart16550;
 #[cfg(feature = "hypervisor-vmx")]
 pub mod vmx;
 

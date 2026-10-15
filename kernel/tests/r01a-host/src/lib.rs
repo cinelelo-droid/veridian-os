@@ -6792,3 +6792,10 @@ pub mod gcp_channel_tests;
 // Lane 09 (memory-mm): MAP_ANON flag-namespace parity + agent-memory
 // grant-tank ceiling audit gates.
 pub mod mm_agent_mem_ceiling;
+
+// Lane 04 (linux-boot): shared 16550 IRQ-state logic — the same pure
+// module both hypervisor backends (SvmLinuxUart, VirtualUart16550) call
+// for the IIR/THRI/RDAI interrupt-ID decision and the level-pending test.
+#[path = "../../../src/arch/x86_64/uart16550.rs"]
+pub mod uart16550;
+pub mod lane04_uart16550_tests;
