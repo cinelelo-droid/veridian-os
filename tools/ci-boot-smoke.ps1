@@ -35,10 +35,15 @@
 #                              <string>. Ignored under -SkipBuild.
 #   -Markers <string[]>        expected-marker spec. Each element is either a
 #                              named profile ($MarkerProfiles: 'default',
-#                              'linux-guest-96m', 'storage') or a literal marker
-#                              string; all entries are matched in order on the
-#                              serial stream. Omit -Markers to keep the
-#                              built-in default chain (unchanged behaviour).
+#                              'linux-guest-96m', 'storage', 'storage-d2') or a
+#                              literal marker string; all entries are matched
+#                              in order on the serial stream. Bare-word tokens
+#                              ([A-Za-z0-9_.-]+ only) are the profile
+#                              namespace: an unknown one is a typo and errors
+#                              out immediately — literal serial strings carry
+#                              their punctuation/context. Omit -Markers to
+#                              keep the built-in default chain (unchanged
+#                              behaviour).
 #   -TargetRoot <path>         gate a different worktree's tree (dedicated
 #                              runner / matrix use). Default: this worktree.
 #   -QemuExtraArgs <string[]>  extra QEMU argv entries, appended after the
@@ -46,21 +51,39 @@
 #                              device the default QEMU line lacks, e.g. the
 #                              'storage' profile needs a virtio-blk drive;
 #                              'linux-guest-96m' needs an SVM-capable accel/cpu.
+#   -CreateDiskArgs <string[]> extra arguments appended verbatim to the
+#                              create-disk.ps1 invocation in the build step
+#                              (e.g. '-StorageD1' to stage the storage-profile
+#                              initramfs ELFs). Every '-Name' token is checked
+#                              against the target tree's create-disk.ps1 param
+#                              surface up front — an unsupported switch fails
+#                              closed with an INFRA reason before any build.
+#                              Ignored under -SkipBuild.
 #   -Profile <name[,name]|all> composite mode (lane-17 r2): runs each named
 #                              row of $GateProfiles through this same gate as
 #                              a bounded child process (row -> KernelFeatures
 #                              + Markers + QemuExtraArgs) and prints a matrix
 #                              summary. -Smp/-ScriptedShell/-SkipBuild/-NoLock
 #                              and all timeouts pass through to every row;
-#                              -KernelFeatures/-Markers/-QemuExtraArgs are
-#                              ignored in profile mode (the row table is
-#                              authoritative). Exit code = WORST row result.
+#                              -KernelFeatures/-Markers/-QemuExtraArgs/
+#                              -CreateDiskArgs are ignored in profile mode
+#                              (the row table is authoritative). Exit code =
+#                              WORST row result.
 #                              The 'storage' row auto-creates a scratch
 #                              virtio-blk image (tools\build_d1_disk.py;
 #                              zeroed 8 MiB fallback) and deletes it after
 #                              the row. 'linux-guest-96m' documents an
 #                              SVM-accelerator requirement — under Windows
 #                              TCG it fails closed at the SVM marker.
+#                              'storage-d2' is a self-activating skeleton: it
+#                              requires create-disk.ps1 to support the row's
+#                              CreateDiskArgs ('-StorageD1', the lane08 recipe
+#                              that stages virtio_blk_driver.elf +
+#                              vfs_server.elf into initramfs.tar). On a tree
+#                              without that wiring the row fails closed in
+#                              seconds with the dependency named; once it
+#                              merges the row runs for real with no edits
+#                              (L02's blk->vfs domain).
 #
 # Exit codes (distinct failure classes for CI triage):
 #   0  PASS          - all ordered markers observed
@@ -81,6 +104,12 @@
 #   powershell -File tools\ci-boot-smoke.ps1 -Profile default,storage
 #   powershell -File tools\ci-boot-smoke.ps1 -Profile all -ScriptedShell
 #   powershell -File tools\ci-boot-smoke.ps1 -Profile storage -TargetRoot C:\path\to\other-worktree
+#
+# Merge-gate preset (canonical "gate before integration" bar, lane-17 r3):
+#   powershell -NoProfile -ExecutionPolicy Bypass -File tools\ci-merge-gate.ps1
+#   == ci-boot-smoke.ps1 -Profile default,storage; all other args pass through
+#   (e.g. -ScriptedShell, -SkipBuild, -TargetRoot). See
+#   kernel\docs\phase7\GATE-DEFINITIONS.md "Native Alpha CI gates".
 
 [CmdletBinding()]
 param(
@@ -99,7 +128,8 @@ param(
     [switch]$QemuDebug,            # pass -D/-d int,cpu_reset like run-qemu.ps1
     [ValidateRange(1,4)] [int]$Smp = 4,
     [switch]$ScriptedShell,
-    [string[]]$Profile = @()       # composite rows from $GateProfiles ('all' = every row)
+    [string[]]$Profile = @(),      # composite rows from $GateProfiles ('all' = every row)
+    [string[]]$CreateDiskArgs = @()# extra args appended verbatim to create-disk.ps1 (row recipes)
 )
 
 $ErrorActionPreference = "Stop"
@@ -173,6 +203,15 @@ $RejectMarkers = @(
 #   storage: pair with -KernelFeatures storage-d1 and attach a virtio-blk
 #     device via -QemuExtraArgs; without one the kernel prints
 #     '[PHASE4] virtio-pci device not present: SKIP' and the row fails closed.
+#   storage-d2 (SKELETON — see $GateProfiles row): the ring-3 blk->vfs chain
+#     (ADR-0008 D2 write-in-place + ADR-0009 D3b server split). Only markers
+#     whose serial order is CAUSALLY guaranteed are listed: init prints its
+#     spawn lines sequentially, but '[D1] driver alive' vs the vfs spawn line
+#     is scheduler-dependent, as is '[VFS] alive'/'blk provider endpoint ok'
+#     vs the provider-thread print — those are deliberately absent. vfs
+#     staging is proven by the server's own markers, which need 'blk'
+#     registered and the provider serving (strictly after the driver's
+#     '[D3] blk provider registered').
 $MarkerProfiles = [ordered]@{
     'default'         = $OrderedMarkers
     'linux-guest-96m' = @(
@@ -215,6 +254,48 @@ $MarkerProfiles = [ordered]@{
         '[init] Initramfs loaded successfully at ring 3!',
         "[init] Found and spawning 'registry.elf'",
         "[init] Found and spawning 'llm_agent.elf'"
+    )
+    'storage-d2'      = @(
+        '[BOOT] VeridianOS Bootloader',
+        '[KERN] VeridianOS boot',
+        '[KERN] BootInfo validated',
+        '[KERN] Memory management initialized',
+        '[PCI] device bdf=',
+        '[D1] blk device found',
+        '[PHASE4] virtio-pci transport initialized',
+        '[PHASE4] broker provisioned virtio-blk',
+        '[D1] broker grant complete',
+        'VeridianOS Phase V: Userland Transition',
+        '[KERN] Found initramfs',
+        '[LOADER] Process spawned and scheduled',
+        '[SCHED] Scheduler started',
+        '[init] Initramfs loaded successfully at ring 3!',
+        "[init] Found and spawning 'registry.elf'",
+        # init's spawn lines are sequential on its own thread
+        # (registry -> llm -> vision -> driver -> vfs_server). The vfs_server
+        # spawn line itself is NOT listed: '[D1] driver alive' can legally
+        # interleave ahead of it once spawn_virtio_driver starts the TCB.
+        "[init] Found and spawning 'virtio_blk_driver.elf'",
+        # Ring-3 driver, storage-d1 feature: fixed-layout mount, D1 read,
+        # D2 write+readback (ADR-0008), D3a multisector stream, then the D3b
+        # split (ADR-0009 10.6): register 'blk', serve ranges on the provider
+        # thread, read back through the separate vfs_server.
+        '[D1] driver alive',
+        '[D1] queue ready',
+        '[D1] blk status ok',
+        '[D1] superblock magic VRD1FS',
+        '[D1] VFS mount ok',
+        '[D1] VFS read "hello.txt"',
+        '[D2] write submitted bytes=44',
+        '[D2] write+readback: PASS bytes equal',
+        '[D3] multisector stream: PASS bytes=768 ops=1',
+        '[D3] blk provider registered',
+        # vfs_server (vfs_server.elf): mounts VRD1FS THROUGH the 'blk'
+        # provider, registers 'vfs'; the driver's client then proves the
+        # server path end-to-end against its own device-read truth.
+        '[D3] vfs server: mount ok',
+        '[VFS] registered as vfs',
+        '[D3] client read via server: PASS bytes=768'
     )
 }
 
@@ -349,9 +430,14 @@ function Write-PassExcerpt {
 function Expand-MarkerSpec {
     # Each -Markers element either names a $MarkerProfiles profile (its whole
     # ordered list is spliced in) or is a literal marker string (matched
-    # verbatim, in order). Empty tokens are skipped; a typo'd profile name
-    # degrades to a literal marker that will not match -> fails closed on the
-    # QEMU bound rather than silently passing.
+    # verbatim, in order). Empty tokens are skipped.
+    #
+    # Bare-word tokens ([A-Za-z0-9_.-]+ only — the profile namespace) MUST
+    # name a known profile: an unknown one is a typo (e.g. 'storag') and is
+    # rejected immediately instead of degrading to a literal that burns the
+    # whole QEMU bound before failing closed. Literal serial strings always
+    # carry their punctuation/context ('[D1] VFS mount ok', not 'vfs'), so
+    # this reservation removes no reachable use.
     param([string[]]$Spec)
     $resolved = New-Object System.Collections.Generic.List[string]
     foreach ($token in $Spec) {
@@ -360,12 +446,31 @@ function Expand-MarkerSpec {
             $list = [string[]]$MarkerProfiles[$token]
             $resolved.AddRange($list)
             Write-Ci ("markers: profile '{0}' -> {1} expected markers" -f $token, $list.Count)
+        } elseif ($token -match '^[A-Za-z0-9][A-Za-z0-9_.-]*$') {
+            throw ("unknown marker profile '{0}' (valid: {1}); literal markers must carry their serial-line punctuation" -f
+                $token, ($MarkerProfiles.Keys -join ', '))
         } else {
             $resolved.Add($token)
             Write-Ci ("markers: literal +1 '{0}'" -f $token) "DarkGray"
         }
     }
     return [string[]]$resolved
+}
+
+function Test-CreateDiskArgsSupported {
+    # Prereq probe for -CreateDiskArgs / row CreateDiskArgs recipes: every
+    # '-Name' token must appear as a $<name> identifier in the TARGET tree's
+    # create-disk.ps1 (param + body share the name). Non-dash values pass
+    # unchecked. Returns $false if the script is missing/unreadable too.
+    param([string]$CreateDiskPath, [string[]]$Args)
+    $src = $null
+    try { $src = [System.IO.File]::ReadAllText($CreateDiskPath) } catch { return $false }
+    foreach ($a in $Args) {
+        if ($a -match '^-([A-Za-z_][A-Za-z0-9_]*)$') {
+            if ($src -notmatch ('\$' + [regex]::Escape($Matches[1]) + '\b')) { return $false }
+        }
+    }
+    return $true
 }
 
 # -- Gate profiles (lane-17 r2, -Profile composite mode) --------------------
@@ -377,6 +482,14 @@ function Expand-MarkerSpec {
 #                  tools\build_d1_disk.py (deterministic VRD1FS image, lane08
 #                  recipe); falls back to a zeroed 8 MiB raw file. Deleted
 #                  after the row finishes, pass or fail.
+#   CreateDiskArgs extra create-disk.ps1 args for the row's child build
+#                  (forwarded as -CreateDiskArgs). Each '-Name' is probed
+#                  against the TARGET tree's create-disk.ps1 param surface
+#                  BEFORE anything runs: unsupported => the row fails closed
+#                  in seconds with RequiresText as the reason. This is the
+#                  skeleton mechanism — a row self-activates when its
+#                  dependency merges, no table edit needed.
+#   RequiresText   dependency sentence used in the prereq-failure reason.
 #   RequiresAccel  human-readable accelerator precondition (docs only —
 #                  enforced honestly by the marker gate itself)
 #   Notes          human-readable row commentary
@@ -395,6 +508,17 @@ function Expand-MarkerSpec {
 #                    host — Windows QEMU runs TCG only and WHPX crashes on
 #                    MSI/MMIO). Under TCG the row fails closed at
 #                    '[HYP] selected backend=SVM' — that is the honest verdict.
+#   storage-d2       SKELETON row — the ring-3 blk->vfs E2E (D1 mount/read,
+#                    ADR-0008 D2 write+readback, ADR-0009 D3b vfs_server
+#                    split). Needs virtio_blk_driver.elf + vfs_server.elf in
+#                    initramfs.tar, which create-disk.ps1 only stages under
+#                    -StorageD1 — lane08's 899f7f5 wiring (L02's blk->vfs
+#                    chain domain), not yet merged. Today the row fails
+#                    closed at the CreateDiskArgs prereq probe with the
+#                    dependency named; once -StorageD1 lands it runs the full
+#                    29-marker chain for real. No separate kernel feature is
+#                    needed: the driver emits every [D1]/[D2]/[D3] marker
+#                    under its existing 'storage-d1' feature.
 $GateProfiles = [ordered]@{
     'default' = @{
         KernelFeatures = ''
@@ -422,6 +546,22 @@ $GateProfiles = [ordered]@{
         QemuExtraArgs  = @('-cpu', 'max')
         RequiresAccel  = 'SVM-capable accelerator (WSL2 /dev/kvm); Windows TCG fails closed at the SVM marker'
     }
+    'storage-d2' = @{
+        KernelFeatures = 'storage-d1'
+        Markers        = @('storage-d2')
+        QemuExtraArgs  = @(
+            '-machine', 'q35',
+            '-cpu', 'max',
+            '-device', 'intel-iommu,dma-translation=on',
+            '-drive', 'file={BLKIMG},if=none,id=testdrv,format=raw',
+            '-device', 'virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on'
+        )
+        Smp            = 1
+        ScratchBlkImg  = $true
+        CreateDiskArgs = @('-StorageD1')
+        RequiresText   = "create-disk.ps1 -StorageD1 initramfs staging of virtio_blk_driver.elf + vfs_server.elf (lane08 899f7f5, pending merge; L02's blk->vfs chain domain)"
+        Notes          = 'SKELETON: needs -StorageD1 staging to reach the vfs-mount path; gates D1 read -> D2 write+readback -> D3b vfs_server mount once wired'
+    }
 }
 
 if ($Profile.Count -gt 0) {
@@ -430,8 +570,8 @@ if ($Profile.Count -gt 0) {
     # the single-run gate below. Per-row verdicts + a matrix summary line;
     # process exit = worst row exit code (highest of the distinct classes:
     # 3 FATAL_MARKER > 2 LOCK_TIMEOUT > 1 BOOT_FAIL > 0 PASS).
-    if (($KernelFeatures.Trim().Length -gt 0) -or ($Markers.Count -gt 0) -or ($QemuExtraArgs.Count -gt 0)) {
-        Write-Ci "profile mode: -KernelFeatures/-Markers/-QemuExtraArgs ignored (row table is authoritative)" "DarkYellow"
+    if (($KernelFeatures.Trim().Length -gt 0) -or ($Markers.Count -gt 0) -or ($QemuExtraArgs.Count -gt 0) -or ($CreateDiskArgs.Count -gt 0)) {
+        Write-Ci "profile mode: -KernelFeatures/-Markers/-QemuExtraArgs/-CreateDiskArgs ignored (row table is authoritative)" "DarkYellow"
     }
     if ($SkipBuild) {
         Write-Ci "profile mode: -SkipBuild forwarded to every row; feature rows may reuse a stale ESP" "DarkYellow"
@@ -492,9 +632,24 @@ if ($Profile.Count -gt 0) {
         $rowExit = $null
         $rowReason = ""
         try {
+            # -- CreateDiskArgs prereq probe (skeleton rows) ---------------
+            # Rows whose recipe needs create-disk.ps1 switches that the
+            # TARGET tree doesn't have fail closed here in seconds — before
+            # scratch-image work or a child build — naming the dependency
+            # instead of burning a build+boot on an unreachable marker list.
+            if ($row.CreateDiskArgs -and ([string[]]$row.CreateDiskArgs).Count -gt 0) {
+                $cdPath = Join-Path $ProjectRoot "tools\create-disk.ps1"
+                if (-not (Test-CreateDiskArgsSupported -CreateDiskPath $cdPath -Args ([string[]]$row.CreateDiskArgs))) {
+                    $rowExit = 1
+                    $dep = if ($row.RequiresText) { $row.RequiresText } else { "target create-disk.ps1 does not support the row args" }
+                    $rowReason = "INFRA: row '$rowName' not wired on this tree - needs $dep"
+                    Write-Ci ("  prereq: " + $rowReason) "DarkYellow"
+                }
+            }
+
             # -- Scratch block-image lifecycle (rows that opt in) ----------
             $extraArgs = [string[]]$row.QemuExtraArgs
-            if ($row.ScratchBlkImg) {
+            if (($null -eq $rowExit) -and $row.ScratchBlkImg) {
                 $blkImg = Join-Path $rowDir "storage-d1.scratch.img"
                 Remove-Item -LiteralPath $blkImg -Force -ErrorAction SilentlyContinue
                 $builder = Join-Path $ProjectRoot "tools\build_d1_disk.py"
@@ -555,6 +710,10 @@ if ($Profile.Count -gt 0) {
                 if ($extraArgs.Count -gt 0) {
                     $rowCmd += " -QemuExtraArgs " +
                         (($extraArgs | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" }) -join ',')
+                }
+                if ($row.CreateDiskArgs -and ([string[]]$row.CreateDiskArgs).Count -gt 0) {
+                    $rowCmd += " -CreateDiskArgs " +
+                        (([string[]]$row.CreateDiskArgs | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" }) -join ',')
                 }
                 if ($SkipBuild) { $rowCmd += " -SkipBuild" }
                 if ($NoLock) { $rowCmd += " -NoLock" }
