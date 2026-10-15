@@ -80,7 +80,7 @@ mod tests {
     };
     use crate::vm;
 
-    static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    use crate::test_sync::SHARED_STATE as TEST_LOCK;
 
     const BDF_COVERED: Bdf = Bdf {
         segment: 0,

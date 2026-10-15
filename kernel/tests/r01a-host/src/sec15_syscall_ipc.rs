@@ -30,7 +30,7 @@ use crate::mm::vmm::{self, PageTableManager};
 use crate::sched::scheduler::{self, TestTcb, ThreadEntry, THREADS};
 use crate::sched::tcb::FaultSnapshot;
 
-static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+use crate::test_sync::SHARED_STATE as TEST_LOCK;
 
 // ─── Fixtures ────────────────────────────────────────────────────────────
 
