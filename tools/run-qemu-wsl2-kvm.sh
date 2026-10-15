@@ -22,9 +22,9 @@
 #
 # Usage (from Git Bash, repo root of your worktree):
 #   tools/run-qemu-wsl2-kvm.sh [--distro Ubuntu] [--timeout SECS] \
-#       [--memory MiB] [--log PATH]
+#       [--memory MiB] [--smp N] [--log PATH]
 #
-# Defaults: distro=Ubuntu, timeout=150s, memory=256M,
+# Defaults: distro=Ubuntu, timeout=150s, memory=256M, smp=4,
 #   log=kernel/logs/lane04/wsl2-kvm-<timestamp>.serial.txt
 #
 set -euo pipefail
@@ -35,6 +35,7 @@ cd "$project_root"
 distro="Ubuntu"
 timeout_s=150
 memory_mib=256
+smp_cpus=4
 log_path=""
 
 usage() {
@@ -46,6 +47,7 @@ while [[ $# -gt 0 ]]; do
         --distro)  distro="${2:?missing distro}"; shift 2 ;;
         --timeout) timeout_s="${2:?missing seconds}"; shift 2 ;;
         --memory)  memory_mib="${2:?missing MiB}"; shift 2 ;;
+        --smp)     smp_cpus="${2:?missing cpu count}"; shift 2 ;;
         --log)     log_path="${2:?missing path}"; shift 2 ;;
         -h|--help) usage; exit 0 ;;
         *) echo "[ERROR] unknown argument: $1" >&2; exit 1 ;;
@@ -94,7 +96,7 @@ if [[ -z "$log_path" ]]; then
 fi
 mkdir -p "$(dirname "$log_path")"
 
-echo "[QEMU-WSL2] accel=kvm cpu=host,migratable=off,+nx,+xsave,+svm,+npt,+nrip-save mem=${memory_mib}M smp=4 timeout=${timeout_s}s"
+echo "[QEMU-WSL2] accel=kvm cpu=host,migratable=off,+nx,+xsave,+svm,+npt,+nrip-save mem=${memory_mib}M smp=${smp_cpus} timeout=${timeout_s}s"
 echo "[QEMU-WSL2] serial -> $log_path"
 
 set +e
@@ -109,7 +111,7 @@ wsl -d "$distro" -- bash -c "
         -display none \
         -accel kvm \
         -cpu host,migratable=off,+nx,+xsave,+svm,+npt,+nrip-save \
-        -smp 4 \
+        -smp ${smp_cpus} \
         -D /tmp/veridian-wsl-run/qemu-debug.log \
         -d int,cpu_reset
 " 2>&1 | tee "$log_path"
