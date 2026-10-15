@@ -582,6 +582,12 @@ pub fn spawn_agent(
     // 4. Scratch Frame (for Zero-Copy IPC) — keeps REVOKE: the kernel
     // requires it for cross-CSpace Frame cap transfers (the vision<->llm
     // shared-frame protocol), and GRANT for the delegation itself.
+    //
+    // LANE-09: rights must be CapRights::ALL (0x1F), not 0xFFFF_FFFF —
+    // SYS_CNODE_MINT now rejects rights words carrying bits outside the
+    // known mask (lane-12 strict-mask merge). 0xFFFF_FFFF used to be
+    // silently masked down to 0x1F by CapRights::from_bits; asking for
+    // ALL explicitly is the same effective grant.
     let scratch_frame_slot = 301 + agent_idx * 10;
     if retype_agent_image_frame(scratch_frame_slot) == u64::MAX {
         return Err("failed to allocate scratch frame");
@@ -590,7 +596,7 @@ pub fn spawn_agent(
         scratch_frame_slot,
         cnode_slot,
         libveridian::types::CHILD_CSPACE_SCRATCH_FRAME_SLOT,
-        0xFFFF_FFFF,
+        libveridian::types::CapRights::ALL.0,
         0,
     ) == u64::MAX
     {
