@@ -1699,3 +1699,83 @@ fn gate_optional_output_uses_write_window() {
         "copy_to_user must require the writable window"
     );
 }
+
+/// SEC-15 (IRQ residual, this pass): the Interrupt cap's packed range
+/// start must be *narrowed*, not `as u8`-truncated - a start above 0xFF
+/// would silently wrap onto an IRQ line the cap does not authorize
+/// (e.g. 0x100 → IRQ 0). Lossless under the mint-containment invariant,
+/// but the check is what makes the invariant load-bearing rather than
+/// assumed.
+#[test]
+fn gate_irq_syscalls_narrow_range_start() {
+    let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let src = kernel_src("syscall/mod.rs");
+    for arm in ["SYS_INTERRUPT_BIND =>", "SYS_IRQ_ACK =>"] {
+        let body = arm_body(&src, arm);
+        assert!(
+            body.contains("u8::try_from(interrupt_cap.object_ref & 0xFFFF)"),
+            "{arm} must narrow the packed IRQ range start, not truncate it"
+        );
+        assert!(
+            !body.contains("(interrupt_cap.object_ref & 0xFFFF) as u8"),
+            "{arm} must not silently wrap the IRQ start"
+        );
+    }
+}
+
+/// SEC-15 (move residual, this pass): `move_cap_between_slots` resolves
+/// its source with a raw `cnode.get` — it never passed through
+/// `lookup_slot_cap`, so the liveness gate (live registry instance +
+/// valid CDT edge) must be applied inline. A stale cap must refuse the
+/// move, mutate nothing, and a live control must still succeed.
+#[test]
+fn move_refuses_stale_source_cap() {
+    let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut space, root) = fresh_space();
+    let notif_id = space.test_create_notification(root, 5).expect("notif");
+    space.test_create_notification(root, 6).expect("live control");
+
+    space.test_free_notification(notif_id);
+    assert!(
+        space.test_move_cap(root, 5, 0, 9).is_err(),
+        "a cap whose object died must not be movable"
+    );
+    assert!(
+        space.test_slot_cap(root, 5).is_some(),
+        "refusal must not consume the stale source slot"
+    );
+    assert!(
+        space.test_slot_cap(root, 9).is_none(),
+        "refusal must not deposit the stale cap"
+    );
+
+    // Positive control: a live cap still moves, same destination slot.
+    space
+        .test_move_cap(root, 6, 0, 9)
+        .expect("live source still moves");
+    assert!(space.test_slot_cap(root, 6).is_none());
+    assert!(space.test_slot_cap(root, 9).is_some());
+}
+
+/// Source pin: the MOVE fast path must carry the same liveness+edge gate
+/// `lookup_slot_cap` applies to the COPY/MINT sources. Bounded to the
+/// method's own span so a gate elsewhere in the file cannot satisfy it.
+#[test]
+fn gate_move_checks_source_liveness() {
+    let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let src = kernel_src("cap/space.rs");
+    let at = src
+        .find("fn move_cap_between_slots")
+        .expect("fn move_cap_between_slots");
+    let rest = &src[at + "fn move_cap_between_slots".len()..];
+    let end = rest
+        .find("
+    fn ")
+        .map(|i| at + "fn move_cap_between_slots".len() + i)
+        .unwrap_or(src.len());
+    let body = &src[at..end];
+    assert!(
+        body.contains("cap_names_live_object") && body.contains("cap_edge_valid"),
+        "MOVE must apply the same liveness+edge gate as the COPY/MINT source resolve"
+    );
+}

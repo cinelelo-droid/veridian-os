@@ -3412,6 +3412,17 @@ impl CapabilitySpace {
             if cap.cap_type == CapType::Null {
                 return Err("source capability is null");
             }
+            // SEC-15 (move residual): the raw `cnode.get` above bypasses
+            // `lookup_slot_cap`, so it must apply that walk's liveness
+            // gate itself - a cap whose registry object is gone, or whose
+            // CDT edge is already invalid but not yet swept, is inert.
+            // Moving it relocates a dead authority into a fresh slot
+            // (the use-side checks still refuse it, but the slot leak and
+            // the deferred sweep are pure loss). Refuse fail-closed, same
+            // as the COPY/MINT sources resolve.
+            if !self.cap_names_live_object(&cap) || !Self::cap_edge_valid(&cap) {
+                return Err("source capability is stale (dead object or revoked edge)");
+            }
         }
 
         let dest_cnode_cap = self.resolve_dest_cnode(root_cnode_id, dest_cnode_cptr)?;

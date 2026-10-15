@@ -2814,12 +2814,23 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     }
                 };
 
-            // Legitimately-masked (Lane-12 audit): object_ref packs a
-            // (end << 16) | start IRQ range; `as u8` is lossless only because
-            // every Interrupt cap derives from the root range 0..=0xFF via
-            // Capability::mint, which refuses a child outside the parent span
-            // (Interrupt is not retypable — validate_retype_request's allowlist).
-            let irq = (interrupt_cap.object_ref & 0xFFFF) as u8;
+            // object_ref packs a (end << 16) | start IRQ range. Under the
+            // mint-containment invariant every Interrupt cap derives from
+            // the root range 0..=0xFF via Capability::mint, which refuses
+            // a child outside the parent span (Interrupt is not retypable —
+            // validate_retype_request's allowlist). The narrowing is still
+            // checked, not assumed: a start above 0xFF would silently wrap
+            // `as u8` (e.g. 0x100 → IRQ 0) and bind a line this cap does
+            // not authorize — fail closed instead.
+            let irq = match u8::try_from(interrupt_cap.object_ref & 0xFFFF) {
+                Ok(irq) => irq,
+                Err(_) => {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_INTERRUPT_BIND: IRQ range start out of range"
+                    );
+                    return u64::MAX;
+                }
+            };
             let badge = frame.rdx;
 
             // The Interrupt cap encodes a 0..=255 source range; only values
@@ -4034,10 +4045,20 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         return u64::MAX;
                     }
                 };
-            // Legitimately-masked (Lane-12 audit): same (end << 16) | start
-            // packing as SYS_INTERRUPT_BIND — `as u8` is lossless under the
-            // mint-containment invariant (all Interrupt caps ⊆ root 0..=0xFF).
-            let irq = (interrupt_cap.object_ref & 0xFFFF) as u8;
+            // Same (end << 16) | start packing as SYS_INTERRUPT_BIND, and
+            // the same checked narrowing: lossless under the mint-
+            // containment invariant (all Interrupt caps ⊆ root 0..=0xFF),
+            // but a start above 0xFF must fail closed rather than wrap
+            // `as u8` onto a different, unauthorized IRQ line.
+            let irq = match u8::try_from(interrupt_cap.object_ref & 0xFFFF) {
+                Ok(irq) => irq,
+                Err(_) => {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_IRQ_ACK: IRQ range start out of range"
+                    );
+                    return u64::MAX;
+                }
+            };
             // Same bound as SYS_INTERRUPT_BIND: the cap can name IRQs up to
             // 255, but only entries the I/O APIC implements may be touched.
             if !crate::arch::x86_64::ioapic::irq_in_range(irq) {
