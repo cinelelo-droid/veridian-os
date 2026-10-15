@@ -46,6 +46,21 @@
 #                              device the default QEMU line lacks, e.g. the
 #                              'storage' profile needs a virtio-blk drive;
 #                              'linux-guest-96m' needs an SVM-capable accel/cpu.
+#   -Profile <name[,name]|all> composite mode (lane-17 r2): runs each named
+#                              row of $GateProfiles through this same gate as
+#                              a bounded child process (row -> KernelFeatures
+#                              + Markers + QemuExtraArgs) and prints a matrix
+#                              summary. -Smp/-ScriptedShell/-SkipBuild/-NoLock
+#                              and all timeouts pass through to every row;
+#                              -KernelFeatures/-Markers/-QemuExtraArgs are
+#                              ignored in profile mode (the row table is
+#                              authoritative). Exit code = WORST row result.
+#                              The 'storage' row auto-creates a scratch
+#                              virtio-blk image (tools\build_d1_disk.py;
+#                              zeroed 8 MiB fallback) and deletes it after
+#                              the row. 'linux-guest-96m' documents an
+#                              SVM-accelerator requirement — under Windows
+#                              TCG it fails closed at the SVM marker.
 #
 # Exit codes (distinct failure classes for CI triage):
 #   0  PASS          - all ordered markers observed
@@ -63,6 +78,9 @@
 #       -KernelFeatures storage-d1 -QemuExtraArgs '-device','virtio-blk-pci,drive=v0','-drive','id=v0,if=none,format=raw,file=D:\vblk.img'
 #   powershell -File tools\ci-boot-smoke.ps1 -Markers linux-guest-96m -KernelFeatures linux-guest-96m   # KVM/SVM host only
 #   powershell -File tools\ci-boot-smoke.ps1 -SkipBuild -Smp 1 -ScriptedShell
+#   powershell -File tools\ci-boot-smoke.ps1 -Profile default,storage
+#   powershell -File tools\ci-boot-smoke.ps1 -Profile all -ScriptedShell
+#   powershell -File tools\ci-boot-smoke.ps1 -Profile storage -TargetRoot C:\path\to\other-worktree
 
 [CmdletBinding()]
 param(
@@ -80,7 +98,8 @@ param(
     [string[]]$QemuExtraArgs = @(),# extra QEMU argv entries (matrix rows needing devices)
     [switch]$QemuDebug,            # pass -D/-d int,cpu_reset like run-qemu.ps1
     [ValidateRange(1,4)] [int]$Smp = 4,
-    [switch]$ScriptedShell
+    [switch]$ScriptedShell,
+    [string[]]$Profile = @()       # composite rows from $GateProfiles ('all' = every row)
 )
 
 $ErrorActionPreference = "Stop"
@@ -178,7 +197,13 @@ $MarkerProfiles = [ordered]@{
         '[KERN] VeridianOS boot',
         '[KERN] BootInfo validated',
         '[KERN] Memory management initialized',
-        '[PCI] probe complete',
+        # Under storage-d1 (= pci-program -> iommu-program) the kernel takes
+        # the iommu-program branch in main.rs, which calls pci::probe_into:
+        # the '[PCI] probe complete' line is only emitted by the non-iommu
+        # branch. The observable enumeration marker is the per-device line
+        # (matches lane08 storage-d1 evidence: '[PCI] device bdf=...' at
+        # serial line ~105, before '[D1] blk device found' at ~150).
+        '[PCI] device bdf=',
         '[D1] blk device found',
         '[PHASE4] virtio-pci transport initialized',
         '[PHASE4] broker provisioned virtio-blk',
@@ -341,6 +366,270 @@ function Expand-MarkerSpec {
         }
     }
     return [string[]]$resolved
+}
+
+# -- Gate profiles (lane-17 r2, -Profile composite mode) --------------------
+# A profile row is a self-contained gate recipe:
+#   name -> @{ KernelFeatures; Markers; QemuExtraArgs } plus optional keys
+#   Smp            per-row -smp override (apex's param; default: runner -Smp)
+#   ScratchBlkImg  create+attach a scratch virtio-blk image; the QEMU args
+#                  reference it through the literal token {BLKIMG}. Built by
+#                  tools\build_d1_disk.py (deterministic VRD1FS image, lane08
+#                  recipe); falls back to a zeroed 8 MiB raw file. Deleted
+#                  after the row finishes, pass or fail.
+#   RequiresAccel  human-readable accelerator precondition (docs only —
+#                  enforced honestly by the marker gate itself)
+#   Notes          human-readable row commentary
+#
+# Row recipes:
+#   default          plain gate; identical to a no-flag invocation.
+#   storage          lane08-proven storage-d1 recipe (q35 + VT-d + D1 image).
+#                    Post-apex phase-19 fix (release_provisioned replaces the
+#                    illegal revoke path) '[PHASE4] broker provisioned
+#                    virtio-blk' + '[D1] broker grant complete' are reachable
+#                    from ring-0. Later QEMU args override earlier ones, so
+#                    '-cpu max' replaces the default qemu64 and '-machine q35'
+#                    selects the chipset intel-iommu requires.
+#   linux-guest-96m  SVM Linux-guest smoke. Needs an SVM-capable accelerator
+#                    (WSL2 /dev/kvm nested SVM is the only proven path on this
+#                    host — Windows QEMU runs TCG only and WHPX crashes on
+#                    MSI/MMIO). Under TCG the row fails closed at
+#                    '[HYP] selected backend=SVM' — that is the honest verdict.
+$GateProfiles = [ordered]@{
+    'default' = @{
+        KernelFeatures = ''
+        Markers        = @('default')
+        QemuExtraArgs  = @()
+        Notes          = 'plain gate; identical to a no-flag invocation'
+    }
+    'storage' = @{
+        KernelFeatures = 'storage-d1'
+        Markers        = @('storage')
+        QemuExtraArgs  = @(
+            '-machine', 'q35',
+            '-cpu', 'max',
+            '-device', 'intel-iommu,dma-translation=on',
+            '-drive', 'file={BLKIMG},if=none,id=testdrv,format=raw',
+            '-device', 'virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on'
+        )
+        Smp            = 1
+        ScratchBlkImg  = $true
+        Notes          = 'virtio-blk + VT-d (lane08 recipe); scratch D1 image auto-created'
+    }
+    'linux-guest-96m' = @{
+        KernelFeatures = 'linux-guest-96m'
+        Markers        = @('linux-guest-96m')
+        QemuExtraArgs  = @('-cpu', 'max')
+        RequiresAccel  = 'SVM-capable accelerator (WSL2 /dev/kvm); Windows TCG fails closed at the SVM marker'
+    }
+}
+
+if ($Profile.Count -gt 0) {
+    # Composite mode: each named row re-invokes THIS script (at $ProjectRoot,
+    # so -TargetRoot gates the target tree's own copy) without -Profile ->
+    # the single-run gate below. Per-row verdicts + a matrix summary line;
+    # process exit = worst row exit code (highest of the distinct classes:
+    # 3 FATAL_MARKER > 2 LOCK_TIMEOUT > 1 BOOT_FAIL > 0 PASS).
+    if (($KernelFeatures.Trim().Length -gt 0) -or ($Markers.Count -gt 0) -or ($QemuExtraArgs.Count -gt 0)) {
+        Write-Ci "profile mode: -KernelFeatures/-Markers/-QemuExtraArgs ignored (row table is authoritative)" "DarkYellow"
+    }
+    if ($SkipBuild) {
+        Write-Ci "profile mode: -SkipBuild forwarded to every row; feature rows may reuse a stale ESP" "DarkYellow"
+    }
+
+    # Case-insensitive name lookup + expand 'all'; validate every name up
+    # front so a typo never burns a boot run. Elements also split on ','
+    # because `powershell -File ... -Profile a,b` binds a single string.
+    $nameMap = @{}
+    foreach ($k in $GateProfiles.Keys) { $nameMap[$k.ToLowerInvariant()] = $k }
+    $rows = New-Object System.Collections.Generic.List[string]
+    $names = New-Object System.Collections.Generic.List[string]
+    foreach ($p in $Profile) { foreach ($n in ($p -split ',')) { $names.Add($n) } }
+    foreach ($p in $names) {
+        if ([string]::IsNullOrWhiteSpace($p)) { continue }
+        if ($p.Trim().ToLowerInvariant() -eq 'all') {
+            foreach ($k in $GateProfiles.Keys) {
+                if (-not $rows.Contains($k)) { $rows.Add($k) }
+            }
+        } elseif ($nameMap.ContainsKey($p.Trim().ToLowerInvariant())) {
+            $canonical = $nameMap[$p.Trim().ToLowerInvariant()]
+            if (-not $rows.Contains($canonical)) { $rows.Add($canonical) }
+        } else {
+            Write-Ci ("profile mode: unknown row '{0}' (valid: {1}, all)" -f $p, ($GateProfiles.Keys -join ', ')) "Red"
+            exit 1
+        }
+    }
+    if ($rows.Count -eq 0) {
+        Write-Ci "profile mode: -Profile resolved to zero rows" "Red"
+        exit 1
+    }
+
+    $childScript = Join-Path $ProjectRoot "tools\ci-boot-smoke.ps1"
+    if (-not (Test-Path -LiteralPath $childScript -PathType Leaf)) {
+        Write-Ci "profile mode: gate script missing at $childScript" "Red"
+        exit 1
+    }
+
+    Write-Ci "====================================================" "Magenta"
+    Write-Ci (" PROFILE MATRIX: {0} row(s) -> [{1}]" -f $rows.Count, ($rows -join ', ')) "Magenta"
+    Write-Ci " worktree: $ProjectRoot"
+    Write-Ci "====================================================" "Magenta"
+
+    $rowResults = New-Object System.Collections.Generic.List[object]
+    $worstExit = 0
+    foreach ($rowName in $rows) {
+        $row = $GateProfiles[$rowName]
+        $rowDir = Join-Path $LogDir ("profile-" + $rowName)
+        New-Item -ItemType Directory -Path $rowDir -Force | Out-Null
+        Write-Ci "----------------------------------------------------" "Magenta"
+        Write-Ci ("ROW '{0}'  features='{1}' markers=[{2}] smp={3}" -f
+            $rowName, $row.KernelFeatures, ($row.Markers -join ', '),
+            $(if ($row.Contains('Smp') -and $row.Smp) { $row.Smp } else { $Smp })) "Magenta"
+        if ($row.Notes) { Write-Ci ("  notes: " + $row.Notes) "DarkGray" }
+        if ($row.RequiresAccel) { Write-Ci ("  accel: " + $row.RequiresAccel) "DarkYellow" }
+
+        $blkImg = $null
+        $rowExit = $null
+        $rowReason = ""
+        try {
+            # -- Scratch block-image lifecycle (rows that opt in) ----------
+            $extraArgs = [string[]]$row.QemuExtraArgs
+            if ($row.ScratchBlkImg) {
+                $blkImg = Join-Path $rowDir "storage-d1.scratch.img"
+                Remove-Item -LiteralPath $blkImg -Force -ErrorAction SilentlyContinue
+                $builder = Join-Path $ProjectRoot "tools\build_d1_disk.py"
+                $py = (Get-Command python -ErrorAction SilentlyContinue).Source
+                if (-not $py) { $py = (Get-Command python3 -ErrorAction SilentlyContinue).Source }
+                $made = $false
+                if ($py -and (Test-Path -LiteralPath $builder -PathType Leaf)) {
+                    Write-Ci "  scratch blk img: build_d1_disk.py -> $blkImg" "DarkGray"
+                    & $py $builder $blkImg | ForEach-Object { Write-Ci "    $_" "DarkGray" }
+                    $made = ($LASTEXITCODE -eq 0) -and (Test-Path -LiteralPath $blkImg -PathType Leaf)
+                }
+                if (-not $made) {
+                    # Fallback: zeroed 8 MiB raw — device presence + transport
+                    # remain provable; only the deeper VFS-read markers would
+                    # need real VRD1FS content.
+                    Write-Ci "  scratch blk img: builder unavailable; writing zeroed 8 MiB fallback" "DarkYellow"
+                    [System.IO.File]::WriteAllBytes($blkImg, (New-Object byte[] (8 * 1024 * 1024)))
+                    $made = Test-Path -LiteralPath $blkImg -PathType Leaf
+                }
+                if (-not $made) {
+                    $rowExit = 1
+                    $rowReason = "INFRA: scratch virtio-blk image creation failed at $blkImg"
+                    Write-Ci "  scratch blk img: FAILED - $rowReason" "Red"
+                } else {
+                    $blkImgQemu = ($blkImg -replace '\\', '/')
+                    $extraArgs = [string[]]($extraArgs | ForEach-Object { $_.Replace('{BLKIMG}', $blkImgQemu) })
+                }
+            }
+
+            if ($null -eq $rowExit) {
+                # -- Child gate invocation ----------------------------------
+                $rowSmp = if ($row.Contains('Smp') -and $row.Smp) { [int]$row.Smp } else { $Smp }
+                $exitFile = Join-Path $rowDir "row.exitcode"
+                $rowOut = Join-Path $rowDir "row.stdout.txt"
+                $rowErr = Join-Path $rowDir "row.stderr.txt"
+                Remove-Item -LiteralPath $exitFile, $rowOut, $rowErr -Force -ErrorAction SilentlyContinue
+                # Same -Command + exitcode-sentinel pattern the build step uses
+                # (PS5.1 Start-Process -PassThru reports an empty ExitCode).
+                $rowCmd = "& '" + ($childScript -replace "'", "''") + "'" +
+                    " -BuildMode '" + ($BuildMode -replace "'", "''") + "'" +
+                    " -BuildTimeoutSec $BuildTimeoutSec -QemuTimeoutSec $QemuTimeoutSec" +
+                    " -LockTimeoutSec $LockTimeoutSec -LockStaleSec $LockStaleSec" +
+                    " -LogDir '" + ($rowDir -replace "'", "''") + "'" +
+                    " -Smp $rowSmp" +
+                    " -KernelFeatures '" + ($row.KernelFeatures -replace "'", "''") + "'"
+                if ($row.Markers.Count -gt 0) {
+                    # Rows are self-contained: expand named marker profiles
+                    # through THIS script's table and forward the literal
+                    # chain, so a -TargetRoot child never depends on its own
+                    # (possibly older) marker tables.
+                    $resolvedMarkers = Expand-MarkerSpec -Spec $row.Markers
+                    if ($resolvedMarkers.Count -eq 0) {
+                        throw "INFRA: row '$rowName' markers resolved to an empty list"
+                    }
+                    $rowCmd += " -Markers " +
+                        (($resolvedMarkers | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" }) -join ',')
+                }
+                if ($extraArgs.Count -gt 0) {
+                    $rowCmd += " -QemuExtraArgs " +
+                        (($extraArgs | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" }) -join ',')
+                }
+                if ($SkipBuild) { $rowCmd += " -SkipBuild" }
+                if ($NoLock) { $rowCmd += " -NoLock" }
+                if ($QemuDebug) { $rowCmd += " -QemuDebug" }
+                if ($ScriptedShell) { $rowCmd += " -ScriptedShell" }
+                $rowCmd += "; Set-Content -LiteralPath '" + ($exitFile -replace "'", "''") +
+                    "' -Value `$LASTEXITCODE"
+                # Parent-side bound: build cap + qemu cap + both lock waits +
+                # process/teardown slack. Rows are self-bounded inside; this
+                # only fires if the child itself wedges.
+                $rowBoundSec = $BuildTimeoutSec + $QemuTimeoutSec + (2 * $LockTimeoutSec) + 180
+                Write-Ci ("  child bound: {0}s (build+queue+2xlock+slack)" -f $rowBoundSec) "DarkGray"
+                Write-Ci ("  cmd: " + $rowCmd) "DarkGray"
+                $proc = Start-Process -FilePath "powershell.exe" `
+                    -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", $rowCmd) `
+                    -WorkingDirectory $ProjectRoot `
+                    -RedirectStandardOutput $rowOut `
+                    -RedirectStandardError $rowErr `
+                    -PassThru -NoNewWindow
+                $finished = $proc.WaitForExit($rowBoundSec * 1000)
+                if (-not $finished) {
+                    & taskkill.exe /F /T /PID $proc.Id 2>&1 | Out-Null
+                    $rowExit = 1
+                    $rowReason = "INFRA: row exceeded parent bound ${rowBoundSec}s (transcript: $rowOut)"
+                } elseif (Test-Path -LiteralPath $exitFile -PathType Leaf) {
+                    try { $rowExit = [int](Get-Content -LiteralPath $exitFile -Raw).Trim() } catch { $rowExit = $null }
+                }
+                if ($null -eq $rowExit) {
+                    $rowExit = 1
+                    $rowReason = "INFRA: row exit-code sentinel missing; child died abnormally (transcript: $rowOut)"
+                }
+                if (-not $rowReason) {
+                    # Lift the child's own verdict detail out of its transcript.
+                    $detail = Get-Content -LiteralPath $rowOut -ErrorAction SilentlyContinue |
+                        Where-Object { $_ -match 'detail: (.+)$' } | Select-Object -Last 1
+                    if ($detail -and ($detail -match 'detail: (.+)$')) {
+                        $rowReason = $Matches[1]
+                    } else {
+                        $rowReason = "(no detail line; transcript: $rowOut)"
+                    }
+                }
+            }
+        } catch {
+            # A runner-side exception fails THIS row honestly; the matrix
+            # continues so one bad row can't hide later verdicts.
+            if ($null -eq $rowExit) { $rowExit = 1 }
+            if (-not $rowReason) {
+                $m = $_.Exception.Message
+                if ($m -notmatch '^(INFRA|BOOT_|LOCK_)') { $m = "INFRA: row runner exception: $m" }
+                $rowReason = $m
+            }
+            Write-Ci ("  row exception: " + $_) "Red"
+        } finally {
+            # Scratch image cleanup happens after EVERY row outcome.
+            if ($blkImg) { Remove-Item -LiteralPath $blkImg -Force -ErrorAction SilentlyContinue }
+        }
+
+        $verdict = if ($rowExit -eq 0) { "PASS" } else { "FAIL" }
+        $verdictColor = if ($rowExit -eq 0) { "Green" } else { "Red" }
+        Write-Ci ("ROW '{0}' verdict: {1} exit={2}  {3}" -f $rowName, $verdict, $rowExit, $rowReason) $verdictColor
+        $rowResults.Add([pscustomobject]@{
+            Row = $rowName; Verdict = $verdict; Exit = $rowExit; Reason = $rowReason; Dir = $rowDir })
+        if ($rowExit -gt $worstExit) { $worstExit = $rowExit }
+    }
+
+    Write-Ci "====================================================" "Magenta"
+    Write-Ci "PROFILE MATRIX SUMMARY" "Magenta"
+    foreach ($r in $rowResults) {
+        $c = if ($r.Exit -eq 0) { "Green" } else { "Red" }
+        Write-Ci ("  {0,-16} {1,-4} exit={2}  {3}" -f $r.Row, $r.Verdict, $r.Exit, $r.Reason) $c
+        Write-Ci ("  {0,-16} logs: {1}" -f "", $r.Dir) "DarkGray"
+    }
+    Write-Ci ("worst row exit: {0}" -f $worstExit) $(if ($worstExit -eq 0) { "Green" } else { "Red" })
+    Write-Ci "====================================================" "Magenta"
+    exit $worstExit
 }
 
 # -- Result state ---------------------------------------------------------
