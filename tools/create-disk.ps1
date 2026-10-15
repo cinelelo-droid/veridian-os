@@ -252,6 +252,22 @@ if ($LASTEXITCODE -ne 0) {
 $VisionAgentElf = "target\x86_64-unknown-none\$Mode\vision_agent"
 Write-Host "[BUILD] Vision Agent ELF: $VisionAgentElf" -ForegroundColor Green
 
+# Lane-11 exec loader: the `run hello` payload — a tiny agent-ABI ELF
+# staged into every profile's initramfs so the exec service always has
+# at least one spawnable program. Always built --release even on debug
+# runs: a debug hello is ~1 MiB (core-lib bloat), which overflows the
+# exec loader's 16-page per-child frame window (EXEC_CHILD_FRAME_SLOTS)
+# — the release build is ~9 KiB / 2 PT_LOAD pages.
+Write-Host "[BUILD] Building hello process (target: x86_64-unknown-none, mode: release)..." -ForegroundColor Cyan
+cargo build --release --bin "hello" --manifest-path "hello\Cargo.toml" --target "x86_64-unknown-none"
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "[ERROR] hello process build failed!" -ForegroundColor Red
+    $env:RUSTFLAGS = $oldRustflags
+    exit 1
+}
+$HelloElf = "target\x86_64-unknown-none\release\hello"
+Write-Host "[BUILD] hello ELF: $HelloElf" -ForegroundColor Green
+
 $env:RUSTFLAGS = $oldRustflags
 
 # -----------------------------------------------------------------------------
@@ -275,6 +291,7 @@ if ($pythonCmd) {
 
 # First, collect all userland ELF files
 Copy-Item $LlmAgentElf -Destination "target\llm_agent.elf"
+Copy-Item $HelloElf -Destination "target\hello.elf"
 if (-not $DisableMultiProcess) {
     Copy-Item $registryElf -Destination "target\registry.elf"
     Copy-Item $VisionAgentElf -Destination "target\vision_agent.elf"
@@ -283,9 +300,9 @@ if (-not $DisableMultiProcess) {
 # Create a tar archive with the agents
 Set-Location target
 # Note: Windows tar might include paths if not careful, so we run it from inside target/
-$initramfsEntries = @("llm_agent.elf", "dummy.safetensors")
+$initramfsEntries = @("llm_agent.elf", "hello.elf", "dummy.safetensors")
 if (-not $DisableMultiProcess) {
-    $initramfsEntries = @("registry.elf", "llm_agent.elf", "vision_agent.elf", "dummy.safetensors")
+    $initramfsEntries = @("registry.elf", "llm_agent.elf", "vision_agent.elf", "hello.elf", "dummy.safetensors")
 }
 # Deterministic archive metadata: pin ownership and mtime to epoch 0 so
 # initramfs.tar is byte-identical across rebuilds and across machines.

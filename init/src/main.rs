@@ -19,6 +19,8 @@ use runtime::*;
 use veridian_shared::syscall_abi::*;
 
 mod elfplan;
+mod exec;
+mod execproto;
 mod loader;
 mod registry_srv;
 mod tar;
@@ -2180,7 +2182,17 @@ fn sender_loop(endpoint_cptr: u64) -> ! {
         }
     }
 
-    // -- Interactive services first: console server + shell --
+    // -- Interactive services first: exec server + console + shell --
+    // The exec service comes up before the shell: its endpoint must
+    // exist when `validate_console_and_shell` provisions the shell
+    // CSpace so the slot-12 mint lands. A failed service degrades to a
+    // shell without `run` — the mint is skipped and every CALL would
+    // fail closed, so boot continues either way.
+    let exec_service_ok = crate::exec::setup_exec_service();
+    if !exec_service_ok {
+        print("[init] exec service unavailable — shell 'run' will be inert\n");
+    }
+
     // The console server and the interactive shell are persistent
     // user-facing services, not self-tests — spawn them before the
     // validation gauntlet so the shell stays reachable even if a later
@@ -2191,7 +2203,7 @@ fn sender_loop(endpoint_cptr: u64) -> ! {
     // this is independent of the Phase 1-5 results. The PS/2 keyboard
     // driver still spawns later in its own phase — the COM1 serial input
     // bridge armed here feeds the console immediately.
-    if !validate_console_and_shell() {
+    if !validate_console_and_shell(exec_service_ok) {
         loop {
             yield_now();
         }
@@ -2552,6 +2564,10 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
 
         if initramfs_size > 0 {
             print("[init] Initramfs loaded successfully at ring 3!\n");
+            // Lane-11 exec loader: keep the archive reachable after this
+            // scope ends so the exec server can resolve `run <prog>`
+            // lookups for the life of the boot.
+            crate::exec::stash_initramfs(initramfs_ptr, initramfs_size);
 
             // Create the Registry Endpoint
             if crate::runtime::retype_endpoint(crate::runtime::CPTR_REGISTRY_ENDPOINT) == u64::MAX {
@@ -5140,6 +5156,90 @@ fn raw_starts_with(a_ptr: *const u8, a_len: usize, b_ptr: *const u8, b_len: usiz
     true
 }
 
+/// Lane-11 exec loader: client-side pre-check of a `run` name —
+/// mirrors `execproto::validate_program_name` exactly (the server
+/// re-validates authoritatively; this only decides which error text
+/// the shell prints for obviously-malformed input).
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_name_valid(name_ptr: *const u8, name_len: usize) -> bool {
+    if name_len == 0 || name_len > 48 {
+        return false;
+    }
+    if name_len == 1 && unsafe { asm_read_u8(name_ptr) } == b'.' {
+        return false;
+    }
+    let mut i = 0usize;
+    while i < name_len {
+        let b = unsafe { asm_read_u8((name_ptr as usize + i) as *const u8) };
+        let ok = (b >= b'a' && b <= b'z')
+            || (b >= b'A' && b <= b'Z')
+            || (b >= b'0' && b <= b'9')
+            || b == b'.'
+            || b == b'_'
+            || b == b'-';
+        if !ok {
+            return false;
+        }
+        if i + 1 < name_len
+            && b == b'.'
+            && unsafe { asm_read_u8((name_ptr as usize + i + 1) as *const u8) } == b'.'
+        {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// Lane-11 exec loader: SYS_CALL on the exec endpoint (shell slot 12).
+/// Returns the reply word0 (TID or EXEC_REPLY_ERR_BIT|code), u64::MAX on
+/// call failure, or SYS_ERR_IPC_TIMEOUT on deadline.
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_exec_call(exec_slot: u64, name_words_ptr: u64, out_ptr: u64, timeout_us: u64) -> u64 {
+    let mut word0: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_CALL => word0,
+            inout("rdi") exec_slot => _,
+            inout("rsi") 1u64 => _,                    // EXEC_CMD_RUN
+            inout("rdx") 0xE5EC_0000_0000_0001u64 => _, // EXEC_REQ_LABEL
+            inout("r10") 7u64 => _,                    // EXEC_NAME_WORDS
+            inout("r8") name_words_ptr => _,
+            inout("r9") 0u64 => _,
+            inout("r12") 0u64 => _,
+            inout("r13") 0u64 => _,
+            inout("r14") out_ptr => _,
+            in("r15") timeout_us,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    word0
+}
+
+/// Lane-11 exec loader: short text for a server-side EXEC_ERR_* code.
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_exec_error_text(shell_shmem: *mut SharedBuffer, code: u64) {
+    match code {
+        1 => shell_write_str(shell_shmem, &raw const *b"protocol error" as *const u8, 14),
+        2 => shell_write_str(shell_shmem, &raw const *b"invalid name" as *const u8, 12),
+        3 => shell_write_str(shell_shmem, &raw const *b"no initramfs" as *const u8, 12),
+        4 => shell_write_str(shell_shmem, &raw const *b"not found" as *const u8, 9),
+        5 => shell_write_str(shell_shmem, &raw const *b"invalid ELF" as *const u8, 11),
+        6 => shell_write_str(shell_shmem, &raw const *b"exec limit reached" as *const u8, 18),
+        7 => shell_write_str(shell_shmem, &raw const *b"program too large" as *const u8, 17),
+        8 => shell_write_str(shell_shmem, &raw const *b"resource exhausted" as *const u8, 18),
+        9 => shell_write_str(shell_shmem, &raw const *b"map failed" as *const u8, 10),
+        10 => shell_write_str(shell_shmem, &raw const *b"thread setup failed" as *const u8, 19),
+        _ => shell_write_str(shell_shmem, &raw const *b"exec error" as *const u8, 10),
+    }
+}
+
 #[inline(never)]
 #[unsafe(link_section = ".shell.text")]
 fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: usize) {
@@ -5174,6 +5274,11 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
             &raw const *b"  cap           Show capability slots layout\r\n" as *const u8,
             46,
         );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  run <prog>    Spawn <prog>.elf from initramfs\r\n" as *const u8,
+            48,
+        );
     } else if raw_starts_with(cmd_ptr, cmd_len, &raw const *b"echo " as *const u8, 5) {
         let msg_ptr = (cmd_ptr as usize + 5) as *const u8;
         let msg_len = if cmd_len >= 5 { cmd_len - 5 } else { 0 };
@@ -5186,6 +5291,116 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
         shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
     } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"echo" as *const u8, 4) {
         shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
+    } else if raw_starts_with(cmd_ptr, cmd_len, &raw const *b"run " as *const u8, 4) {
+        // Lane-11 exec loader: `run <prog>` → SYS_CALL to the exec
+        // service endpoint (slot 12). The name rides in words[1..=7],
+        // little-endian packed, NUL-padded; the reply word0 is either
+        // the child TID or EXEC_REPLY_ERR_BIT | EXEC_ERR_*.
+        let mut name_ptr = (cmd_ptr as usize + 4) as *const u8;
+        let mut name_len = cmd_len - 4;
+        // Trim leading/trailing spaces and tabs — they can never be
+        // part of a member name (not in the charset anyway).
+        while name_len > 0 {
+            let b = unsafe { asm_read_u8(name_ptr) };
+            if b == b' ' || b == b'\t' {
+                name_ptr = (name_ptr as usize + 1) as *const u8;
+                name_len -= 1;
+            } else {
+                break;
+            }
+        }
+        while name_len > 0 {
+            let b = unsafe {
+                asm_read_u8((name_ptr as usize + name_len - 1) as *const u8)
+            };
+            if b == b' ' || b == b'\t' {
+                name_len -= 1;
+            } else {
+                break;
+            }
+        }
+        if !shell_name_valid(name_ptr, name_len) {
+            shell_write_str(
+                shell_shmem,
+                &raw const *b"run: invalid program name\r\n" as *const u8,
+                27,
+            );
+        } else {
+            // Pack the name into the 7-word field (zero-filled first).
+            let mut name_words_raw = core::mem::MaybeUninit::<[u64; 7]>::uninit();
+            let name_words_ptr = name_words_raw.as_mut_ptr() as *mut u64;
+            let mut wi = 0usize;
+            while wi < 7 {
+                unsafe { asm_write_u64((name_words_ptr as usize + wi * 8) as *mut u64, 0) };
+                wi += 1;
+            }
+            let mut bi = 0usize;
+            while bi < name_len {
+                let b = unsafe { asm_read_u8((name_ptr as usize + bi) as *const u8) };
+                let wptr = (name_words_ptr as usize + (bi / 8) * 8) as *mut u64;
+                let cur = unsafe { asm_read_u64(wptr) };
+                unsafe { asm_write_u64(wptr, cur | ((b as u64) << ((bi % 8) * 8))) };
+                bi += 1;
+            }
+            // Reply lands here (kernel writes the full RecvOutput).
+            let mut reply_raw = core::mem::MaybeUninit::<[u64; 16]>::uninit();
+            let reply_ptr = reply_raw.as_mut_ptr() as u64;
+            let word0 = shell_exec_call(12, name_words_ptr as u64, reply_ptr, 20_000_000);
+            if word0 == u64::MAX {
+                shell_write_str(
+                    shell_shmem,
+                    &raw const *b"run: exec call failed\r\n" as *const u8,
+                    23,
+                );
+            } else if word0 == SYS_ERR_IPC_TIMEOUT {
+                shell_write_str(
+                    shell_shmem,
+                    &raw const *b"run: exec service timeout\r\n" as *const u8,
+                    27,
+                );
+            } else if word0 & (1u64 << 63) != 0 {
+                let code = word0 & !(1u64 << 63);
+                shell_write_str(
+                    shell_shmem,
+                    &raw const *b"run: '" as *const u8,
+                    6,
+                );
+                let mut pi = 0usize;
+                while pi < name_len {
+                    let c = unsafe { asm_read_u8((name_ptr as usize + pi) as *const u8) };
+                    shell_write_char(shell_shmem, c);
+                    pi += 1;
+                }
+                shell_write_str(shell_shmem, &raw const *b"' " as *const u8, 2);
+                shell_exec_error_text(shell_shmem, code);
+                shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
+            } else {
+                shell_write_str(
+                    shell_shmem,
+                    &raw const *b"run: '" as *const u8,
+                    6,
+                );
+                let mut pi = 0usize;
+                while pi < name_len {
+                    let c = unsafe { asm_read_u8((name_ptr as usize + pi) as *const u8) };
+                    shell_write_char(shell_shmem, c);
+                    pi += 1;
+                }
+                shell_write_str(
+                    shell_shmem,
+                    &raw const *b"' spawned tid=" as *const u8,
+                    14,
+                );
+                shell_print_u64(shell_shmem, word0);
+                shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
+            }
+        }
+    } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"run" as *const u8, 3) {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"usage: run <program>\r\n" as *const u8,
+            22,
+        );
     } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"mem" as *const u8, 3) {
         let telemetry = 0x7FFF_FF00_0000 as *const TelemetryData;
         let cs = unsafe { asm_read_u64(&raw const (*telemetry).context_switches as *const u64) };
@@ -5299,6 +5514,11 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
             shell_shmem,
             &raw const *b"  Slot 11: Console Signal Endpoint\r\n" as *const u8,
             36,
+        );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  Slot 12: Exec Service Endpoint\r\n" as *const u8,
+            34,
         );
     } else {
         shell_write_str(
@@ -5605,7 +5825,7 @@ fn retype_phase6_frame(dest_cptr: u64) -> u64 {
     retype_frame_4k_from_into(CPTR_FRAME_UNTYPED, dest_cptr)
 }
 
-fn validate_console_and_shell() -> bool {
+fn validate_console_and_shell(exec_service_ok: bool) -> bool {
     print("[init] --- Phase 6: Console Server & Interactive Shell ---\n");
 
     let mut con_tcb = false;
@@ -5744,6 +5964,22 @@ fn validate_console_and_shell() -> bool {
     }
     if cnode_copy(CPTR_CON_NOTIF, CPTR_SHELL_CSPACE_ROOT, 11) == u64::MAX {
         con_fail!("[init] shell copy con_notif failed\n");
+    }
+    // Lane-11 exec loader: `run <prog>` authority — a WRITE-only mint of
+    // the exec service endpoint at shell slot 12 (CALL/SEND authority,
+    // no receive). Absent service → absent cap → shell `run` fails its
+    // own pre-check and prints a clean error instead of calling a dead
+    // slot. Skipping the mint is not a boot failure.
+    if exec_service_ok
+        && cnode_mint(
+            crate::exec::CPTR_EXEC_ENDPOINT,
+            CPTR_SHELL_CSPACE_ROOT,
+            crate::exec::SHELL_CSPACE_EXEC_SLOT,
+            libveridian::types::CapRights::WRITE.0,
+            0,
+        ) == u64::MAX
+    {
+        print("[init] exec endpoint mint to shell failed — 'run' inert\n");
     }
 
     if vspace_map_frame(

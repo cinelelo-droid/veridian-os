@@ -9,7 +9,7 @@ use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 /// `load_elf` derives from the same constant. Anything a `PT_LOAD`
 /// claims above this is rejected here, before the first frame is
 /// staged, rather than dying mid-spawn on the syscall's per-page check.
-const USER_SPACE_LIMIT: u64 = 0x0000_8000_0000_0000;
+pub(crate) const USER_SPACE_LIMIT: u64 = 0x0000_8000_0000_0000;
 
 /// Init's own-VSpace scratch window: a single 4 KiB page used to stage
 /// each child frame before it is mapped into the child's VSpace.
@@ -21,7 +21,10 @@ const SCRATCH_VADDR: u64 = 0x7000_0000_0000;
 ///
 /// All bounds were validated by `elfplan::ElfImage::parse`, so the only
 /// failure modes here are resource failures (retype/map syscalls).
-fn map_elf_image(
+///
+/// `pub(crate)` for `exec.rs` — the `run <prog>` path consumes the same
+/// staging loop with a caller-managed frame-slot window.
+pub(crate) fn map_elf_image(
     image: &elfplan::ElfImage<'_>,
     vspace_phys: u64,
     frame_slot: &mut u64,
@@ -582,12 +585,9 @@ pub fn spawn_agent(
     // 4. Scratch Frame (for Zero-Copy IPC) — keeps REVOKE: the kernel
     // requires it for cross-CSpace Frame cap transfers (the vision<->llm
     // shared-frame protocol), and GRANT for the delegation itself.
-    //
-    // LANE-09: rights must be CapRights::ALL (0x1F), not 0xFFFF_FFFF —
-    // SYS_CNODE_MINT now rejects rights words carrying bits outside the
-    // known mask (lane-12 strict-mask merge). 0xFFFF_FFFF used to be
-    // silently masked down to 0x1F by CapRights::from_bits; asking for
-    // ALL explicitly is the same effective grant.
+    // The former 0xFFFF_FFFF "all bits" idiom is now rejected by
+    // SYS_CNODE_MINT's unknown-bits check — RW|GRANT|REVOKE is the
+    // precise set the comment describes (lanes 06+09+11 fixups).
     let scratch_frame_slot = 301 + agent_idx * 10;
     if retype_agent_image_frame(scratch_frame_slot) == u64::MAX {
         return Err("failed to allocate scratch frame");
@@ -596,11 +596,9 @@ pub fn spawn_agent(
         scratch_frame_slot,
         cnode_slot,
         libveridian::types::CHILD_CSPACE_SCRATCH_FRAME_SLOT,
-        // Strict SYS_CNODE_MINT arg decode rejects rights bits outside
-        // CapRights::ALL=0x1F; the former 0xFFFF_FFFF ("every right")
-        // became malformed input and made every agent spawn fail with
-        // 'failed to inject scratch frame' (lanes 06+09 independent fix).
-        libveridian::types::CapRights::ALL.0,
+        libveridian::types::CapRights::RW.0
+            | libveridian::types::CapRights::GRANT.0
+            | libveridian::types::CapRights::REVOKE.0,
         0,
     ) == u64::MAX
     {

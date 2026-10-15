@@ -5,6 +5,9 @@
 #[path = "../../../src/elfplan.rs"]
 pub mod elfplan;
 
+#[path = "../../../src/execproto.rs"]
+pub mod execproto;
+
 #[cfg(test)]
 mod tests {
     use super::elfplan::*;
@@ -471,5 +474,156 @@ mod tests {
         );
         let image = ElfImage::parse(&elf, USER_LIMIT).unwrap();
         assert_eq!(image.load_segments().count(), 1);
+    }
+}
+
+#[cfg(test)]
+mod execproto_tests {
+    use super::execproto::*;
+
+    fn run_msg(name: &[u8]) -> ([u64; 8], u64) {
+        let mut words = [0u64; 8];
+        words[0] = EXEC_CMD_RUN;
+        let mut field = [0u64; EXEC_NAME_WORDS];
+        pack_name_words(name, &mut field);
+        words[1..=EXEC_NAME_WORDS].copy_from_slice(&field);
+        (words, EXEC_MSG_WORDS)
+    }
+
+    #[test]
+    fn accepts_simple_names() {
+        for name in [b"hello".as_slice(), b"a", b"my-prog_2", b"x.elf", b"A9._-z"] {
+            assert!(
+                validate_program_name(name).is_ok(),
+                "name {name:?} must be accepted"
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_bad_names() {
+        // Empty and oversized.
+        assert_eq!(validate_program_name(b""), Err(EXEC_ERR_BAD_NAME));
+        assert_eq!(
+            validate_program_name(&[b'a'; EXEC_MAX_NAME + 1]),
+            Err(EXEC_ERR_BAD_NAME)
+        );
+        // Charset violations (whitespace, separators, shell metachars,
+        // NUL, high-bit bytes).
+        for name in [
+            b"a b".as_slice(),
+            b"a/b".as_slice(),
+            b"a\\b".as_slice(),
+            b"a\tb".as_slice(),
+            b"a;b".as_slice(),
+            b"a\0b".as_slice(),
+            &[0xC3, 0xA9][..],
+            b"hello.elf\n".as_slice(),
+        ] {
+            assert_eq!(
+                validate_program_name(name),
+                Err(EXEC_ERR_BAD_NAME),
+                "name {name:?} must be rejected"
+            );
+        }
+        // Traversal forms.
+        for name in [b"..".as_slice(), b"a..b", b"..elf", b"x..", b"."] {
+            assert_eq!(
+                validate_program_name(name),
+                Err(EXEC_ERR_BAD_NAME),
+                "name {name:?} must be rejected"
+            );
+        }
+        // Boundary: exactly EXEC_MAX_NAME is legal, one more is not.
+        assert!(validate_program_name(&[b'a'; EXEC_MAX_NAME]).is_ok());
+    }
+
+    #[test]
+    fn filename_gets_elf_suffix() {
+        let mut buf = [0u8; EXEC_FILENAME_CAP];
+        let n = build_filename(b"hello", &mut buf).unwrap();
+        assert_eq!(&buf[..n], b"hello.elf");
+        // Already suffixed names are used as-is.
+        let n = build_filename(b"vfs_server.elf", &mut buf).unwrap();
+        assert_eq!(&buf[..n], b"vfs_server.elf");
+        // Suffix-like but not .elf gets the full extension appended.
+        let n = build_filename(b"x.elff", &mut buf).unwrap();
+        assert_eq!(&buf[..n], b"x.elff.elf");
+    }
+
+    #[test]
+    fn pack_unpack_roundtrip() {
+        for name in [b"hello".as_slice(), b"a", b"registry", b"my-prog_2.elf"] {
+            let (words, len) = run_msg(name);
+            let mut buf = [0u8; EXEC_NAME_WORDS * 8];
+            let got = unpack_name_words(&words, len, &mut buf).unwrap();
+            assert_eq!(got, name);
+        }
+    }
+
+    #[test]
+    fn unpack_rejects_protocol_deviations() {
+        let mut buf = [0u8; EXEC_NAME_WORDS * 8];
+        // Wrong length (short and long).
+        let (words, _) = run_msg(b"hello");
+        for bad_len in [0u64, 1, 7, 9, u64::MAX] {
+            assert_eq!(
+                unpack_name_words(&words, bad_len, &mut buf),
+                Err(EXEC_ERR_PROTOCOL),
+                "length {bad_len} must reject"
+            );
+        }
+        // Wrong command word.
+        let (mut words, len) = run_msg(b"hello");
+        words[0] = 0xDEAD;
+        assert_eq!(
+            unpack_name_words(&words, len, &mut buf),
+            Err(EXEC_ERR_PROTOCOL)
+        );
+        // Valid envelope carrying an illegal name → BAD_NAME (not PROTOCOL).
+        let (words, len) = run_msg(b"a/b");
+        assert_eq!(
+            unpack_name_words(&words, len, &mut buf),
+            Err(EXEC_ERR_BAD_NAME)
+        );
+    }
+
+    #[test]
+    fn reply_encoding_roundtrip() {
+        assert_eq!(decode_reply(reply_ok(17)), Ok(17));
+        assert_eq!(decode_reply(reply_err(EXEC_ERR_NOT_FOUND)), Err(4));
+        // The error bit can never alias a real TID (tids are small
+        // indices, far below bit 63).
+        assert_eq!(decode_reply(reply_ok(0)), Ok(0));
+        assert_eq!(decode_reply(u64::MAX), Err(u64::MAX & !EXEC_REPLY_ERR_BIT));
+    }
+
+    #[test]
+    fn bank_window_math_stays_in_bounds() {
+        // Every bank window must live inside the 1100..1199 gap: above
+        // the console rodata window (ends 1093) and below the
+        // test-registry rodata staging at 1200 — the audit invariant
+        // behind the slot choice (the nominal agent frame windows
+        // 1500+/2500+ are off-limits: llm grows through 2100).
+        for idx in 0..EXEC_BANK_SLOTS {
+            let base = exec_bank_slot_base(idx);
+            assert!(base >= 1100);
+            assert!(base + EXEC_BANK_STRIDE <= 1200);
+        }
+        // Child frame budget: scratch/endpoint/tcb/cnode caps live below
+        // EXEC_OFF_FRAME_BASE, frames above it inside the stride.
+        assert_eq!(
+            EXEC_OFF_FRAME_BASE + exec_frame_budget(),
+            EXEC_BANK_STRIDE
+        );
+        // A child stack always fits inside the frame budget with room
+        // for at least a page of code.
+        assert!(exec_frame_budget() > EXEC_STACK_PAGES);
+    }
+
+    #[test]
+    fn required_pages_counts_stack() {
+        let counts = [2u64, 1].into_iter();
+        assert_eq!(exec_required_pages(counts), 2 + 1 + EXEC_STACK_PAGES);
     }
 }
