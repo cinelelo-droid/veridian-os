@@ -103,6 +103,18 @@ const VMCB_SAVE_RFLAGS: usize = 0x570;
 const VMCB_SAVE_RIP: usize = 0x578;
 const VMCB_SAVE_RSP: usize = 0x5d8;
 const VMCB_SAVE_RAX: usize = 0x5f8;
+// Syscall/swapgs MSR block in the VMCB save area (AMD APM Vol. 2, Table B-1).
+// Guest WRMSRs to these registers must land in the VMCB: SYSCALL, SYSENTER,
+// SYSRET and SWAPGS read the architectural state from the VMCB, not from the
+// emulator's shadow copy of the MSR file.
+const VMCB_SAVE_STAR: usize = 0x600;
+const VMCB_SAVE_LSTAR: usize = 0x608;
+const VMCB_SAVE_CSTAR: usize = 0x610;
+const VMCB_SAVE_SFMASK: usize = 0x618;
+const VMCB_SAVE_KERNEL_GS_BASE: usize = 0x620;
+const VMCB_SAVE_SYSENTER_CS: usize = 0x628;
+const VMCB_SAVE_SYSENTER_ESP: usize = 0x630;
+const VMCB_SAVE_SYSENTER_EIP: usize = 0x638;
 const VMCB_SAVE_CR2: usize = 0x640;
 const VMCB_SAVE_G_PAT: usize = 0x648;
 
@@ -899,6 +911,7 @@ struct SvmExitSnapshot {
     exitintinfo: u64,
     rip: u64,
     nrip: u64,
+    cpl: u8,
 }
 
 impl SvmExitSnapshot {
@@ -910,6 +923,7 @@ impl SvmExitSnapshot {
             exitintinfo: vmcb.read_exitintinfo()?,
             rip: vmcb.read_rip()?,
             nrip: vmcb.read_nrip()?,
+            cpl: vmcb.read_u8(VMCB_SAVE_CPL)?,
         })
     }
 
@@ -2495,7 +2509,7 @@ impl SvmLinuxGuest {
             }
             IA32_KERNEL_GS_BASE => {
                 self.msrs.kernel_gs_base = value;
-                true
+                vmcb.write_u64(VMCB_SAVE_KERNEL_GS_BASE, value).is_ok()
             }
             IA32_APIC_BASE => {
                 if (value & (1 << 11)) != 0 {
@@ -2519,31 +2533,31 @@ impl SvmLinuxGuest {
             }
             IA32_STAR => {
                 self.msrs.star = value;
-                true
+                vmcb.write_u64(VMCB_SAVE_STAR, value).is_ok()
             }
             IA32_LSTAR => {
                 self.msrs.lstar = value;
-                true
+                vmcb.write_u64(VMCB_SAVE_LSTAR, value).is_ok()
             }
             IA32_CSTAR => {
                 self.msrs.cstar = value;
-                true
+                vmcb.write_u64(VMCB_SAVE_CSTAR, value).is_ok()
             }
             IA32_SFMASK => {
                 self.msrs.sfmask = value;
-                true
+                vmcb.write_u64(VMCB_SAVE_SFMASK, value).is_ok()
             }
             IA32_SYSENTER_CS => {
                 self.msrs.sysenter_cs = value;
-                true
+                vmcb.write_u64(VMCB_SAVE_SYSENTER_CS, value).is_ok()
             }
             IA32_SYSENTER_ESP => {
                 self.msrs.sysenter_esp = value;
-                true
+                vmcb.write_u64(VMCB_SAVE_SYSENTER_ESP, value).is_ok()
             }
             IA32_SYSENTER_EIP => {
                 self.msrs.sysenter_eip = value;
-                true
+                vmcb.write_u64(VMCB_SAVE_SYSENTER_EIP, value).is_ok()
             }
             0xc0011029 => {
                 self.msrs.k8_syscfg = value;
@@ -2568,6 +2582,8 @@ struct SvmLinuxRunState {
     init_exit_count: u64,
     userspace_seen: bool,
     userspace_exit_count: u64,
+    post_init_msr_exits: u64,
+    post_init_cpl3_exits: u64,
     guest_panic_seen: bool,
     hlt_seen: bool,
     exit_count: u64,
@@ -2599,6 +2615,8 @@ impl SvmLinuxRunState {
             init_exit_count: 0,
             userspace_seen: false,
             userspace_exit_count: 0,
+            post_init_msr_exits: 0,
+            post_init_cpl3_exits: 0,
             guest_panic_seen: false,
             hlt_seen: false,
             exit_count: 0,
@@ -2842,6 +2860,22 @@ fn run_svm_linux_guest(
             snapshot.log();
         }
 
+        // CPL observer: any intercepted exit taken at guest CPL3 after the
+        // /init printk proves the guest ran ring-3 code (exec'd /init or its
+        // children) even if its stdout never reaches the UART. Bounded log.
+        if state.init_reached && !state.userspace_seen && snapshot.cpl == 3 {
+            state.post_init_cpl3_exits += 1;
+            if state.post_init_cpl3_exits <= 8 || state.post_init_cpl3_exits % 4096 == 0 {
+                crate::serial_println!(
+                    "[SVM][LINUX] post-init CPL3 exit: exitcode={:#x} rip={:#x} rsp={:#x} (#{})",
+                    snapshot.exitcode,
+                    snapshot.rip,
+                    vmcb.read_u64(VMCB_SAVE_RSP).unwrap_or(0),
+                    state.post_init_cpl3_exits
+                );
+            }
+        }
+
         if state.userspace_seen
             && state.exit_count
                 > state.userspace_exit_count + LINUX_POST_USERSPACE_GRACE_EXITS
@@ -2939,7 +2973,7 @@ fn run_svm_linux_guest(
 
     let report = state.report();
     crate::serial_println!(
-        "[SVM][LINUX] stopped: result={:?} exits={} cpuid={} io={} msr={} npf={} hlt={} unknown={} uart_bytes={} uart_lines={} failure={:#x} last_exit={:#x}",
+        "[SVM][LINUX] stopped: result={:?} exits={} cpuid={} io={} msr={} npf={} hlt={} unknown={} cpl3={} uart_bytes={} uart_lines={} failure={:#x} last_exit={:#x}",
         report.result,
         report.exit_count,
         report.cpuid_exits,
@@ -2948,6 +2982,7 @@ fn run_svm_linux_guest(
         report.ept_violations,
         report.hlt_exits,
         report.unknown_exits,
+        state.post_init_cpl3_exits,
         report.uart_bytes,
         report.uart_lines,
         report.failure_reason,
@@ -3110,6 +3145,47 @@ fn handle_svm_linux_ioio_exit(
     Ok(true)
 }
 
+/// Read one qword of guest memory by guest-physical address, through the
+/// NPT translation and the kernel direct map. Diagnostic-only helper for the
+/// post-/init forensic dump.
+#[cfg(feature = "hypervisor-linux-smoke")]
+fn svm_linux_guest_read_u64(guest: &SvmLinuxGuest, gpa: u64) -> Option<u64> {
+    if gpa & 0x7 != 0 {
+        return None;
+    }
+    let hpa = guest.npt.translate(gpa)?;
+    let virt = hpa.as_u64().checked_add(DIRECT_MAP_OFFSET)?;
+    Some(unsafe { core::ptr::read_volatile(virt as *const u64) })
+}
+
+/// Walk the guest's own 4-level page tables (`cr3`, a GPA) to translate `gva`
+/// into a GPA. Handles 4 KiB, 2 MiB and 1 GiB mappings. Diagnostic-only.
+#[cfg(feature = "hypervisor-linux-smoke")]
+fn svm_linux_guest_walk(guest: &SvmLinuxGuest, cr3: u64, gva: u64) -> Option<u64> {
+    const PTE_ADDR_MASK: u64 = 0x000f_ffff_ffff_f000;
+    let mut table = cr3 & PTE_ADDR_MASK;
+    for level in [3u32, 2, 1] {
+        let shift = 12 + 9 * level;
+        let idx = (gva >> shift) & 0x1ff;
+        let entry = svm_linux_guest_read_u64(guest, table + idx * 8)?;
+        if entry & 0x1 == 0 {
+            return None;
+        }
+        if level != 1 && entry & 0x80 != 0 {
+            // Large page: mask off the offset bits of this level.
+            let mask = (1u64 << shift) - 1;
+            return Some((entry & !mask) | (gva & mask));
+        }
+        table = entry & PTE_ADDR_MASK;
+    }
+    let idx = (gva >> 12) & 0x1ff;
+    let entry = svm_linux_guest_read_u64(guest, table + idx * 8)?;
+    if entry & 0x1 == 0 {
+        return None;
+    }
+    Some((entry & PTE_ADDR_MASK) | (gva & 0xfff))
+}
+
 #[cfg(feature = "hypervisor-linux-smoke")]
 fn handle_svm_linux_msr_exit(
     vmcb: &mut VmcbPage,
@@ -3120,6 +3196,111 @@ fn handle_svm_linux_msr_exit(
 ) -> Result<bool, SvmError> {
     let msr = frame.rcx as u32;
     let is_write = (snapshot.exitinfo1 & 1) != 0;
+    // Scoped diagnostic for the post-/init window: when the guest burns MSR
+    // exits without reaching userspace, sample which MSR/RIP it spins on.
+    // Bounded to ~24 lines regardless of storm size.
+    if state.init_reached && !state.userspace_seen {
+        state.post_init_msr_exits += 1;
+        if state.post_init_msr_exits <= 16 || state.post_init_msr_exits % 2048 == 0 {
+            crate::serial_println!(
+                "[SVM][LINUX] post-init {}MSR msr={:#x} rip={:#x} (#{})",
+                if is_write { "WR" } else { "RD" },
+                msr,
+                snapshot.rip,
+                state.post_init_msr_exits
+            );
+        }
+        // One-shot forensic: the spinning RDMSR is paranoid_entry's GS_BASE
+        // probe, so the guest is in an exception/interrupt storm. Dump the
+        // pushed pt_regs on its kernel stack: [rsp+0x78]=vector pushed by the
+        // IDT stub, [rsp+0x80]=interrupted rip, [rsp+0x88]=cs,
+        // [rsp+0x90]=rflags. DR6/DR7 discriminate debug traps from NMI.
+        // Also dump the guest's syscall/swapgs MSR state from the VMCB save
+        // area and the guest IDT vector->stub map.
+        if state.post_init_msr_exits == 1 {
+            let rsp = vmcb.read_u64(VMCB_SAVE_RSP).unwrap_or(0);
+            let cr3 = vmcb.read_u64(VMCB_SAVE_CR3).unwrap_or(0);
+            let dr6 = vmcb.read_u64(VMCB_SAVE_DR6).unwrap_or(0);
+            let dr7 = vmcb.read_u64(VMCB_SAVE_DR7).unwrap_or(0);
+            let rflags = vmcb.read_u64(VMCB_SAVE_RFLAGS).unwrap_or(0);
+            let idtr_base = vmcb.read_u64(VMCB_SAVE_IDTR + 8).unwrap_or(0);
+            let idtr_limit = vmcb.read_u64(VMCB_SAVE_IDTR + 4).unwrap_or(0) & 0xffff_ffff;
+            // VMCB save-area syscall/GS state (AMD APM Vol.2 layout).
+            let gs_base = vmcb.read_u64(VMCB_SAVE_GS + 8).unwrap_or(0);
+            let star = vmcb.read_u64(0x600).unwrap_or(0);
+            let lstar = vmcb.read_u64(0x608).unwrap_or(0);
+            let cstar = vmcb.read_u64(0x610).unwrap_or(0);
+            let sfmask = vmcb.read_u64(0x618).unwrap_or(0);
+            let kgs = vmcb.read_u64(0x620).unwrap_or(0);
+            let se_cs = vmcb.read_u64(0x628).unwrap_or(0);
+            crate::serial_println!(
+                "[SVM][LINUX] post-init forensics: rsp={:#x} cr3={:#x} dr6={:#x} dr7={:#x} rflags={:#x} idtr={:#x}+{:#x} exitint={:#x}",
+                rsp,
+                cr3,
+                dr6,
+                dr7,
+                rflags,
+                idtr_base,
+                idtr_limit,
+                snapshot.exitintinfo
+            );
+            crate::serial_println!(
+                "[SVM][LINUX] forensics msr-state: gs.base={:#x} kgs={:#x} star={:#x} lstar={:#x} cstar={:#x} sfmask={:#x} sysenter_cs={:#x}",
+                gs_base,
+                kgs,
+                star,
+                lstar,
+                cstar,
+                sfmask,
+                se_cs
+            );
+            // Guest IDT vector->stub map (16-byte gates, present bit 15 of type).
+            for v in 0..32u64 {
+                let gate_lo = svm_linux_guest_walk(guest, cr3, idtr_base + v * 16)
+                    .and_then(|gpa| svm_linux_guest_read_u64(guest, gpa))
+                    .unwrap_or(0);
+                let gate_hi = svm_linux_guest_walk(guest, cr3, idtr_base + v * 16 + 8)
+                    .and_then(|gpa| svm_linux_guest_read_u64(guest, gpa))
+                    .unwrap_or(0);
+                let stub = (gate_lo & 0xffff)
+                    | ((gate_lo >> 48 & 0xffff) << 16)
+                    | ((gate_hi & 0xffff_ffff) << 32);
+                crate::serial_println!(
+                    "[SVM][LINUX]   idt[{}] = {:#x} (lo={:#x} hi={:#x})",
+                    v,
+                    stub,
+                    gate_lo,
+                    gate_hi
+                );
+            }
+            for i in 0..24u64 {
+                let gva = rsp.wrapping_add(i * 8);
+                let val = svm_linux_guest_walk(guest, cr3, gva)
+                    .and_then(|gpa| svm_linux_guest_read_u64(guest, gpa));
+                crate::serial_println!(
+                    "[SVM][LINUX]   [rsp+{:#03x}] = {:#x}",
+                    i * 8,
+                    val.unwrap_or(0xffff_ffff_ffff_ffff)
+                );
+            }
+            // Second frame: [rsp+0x30] held rbx = a regs pointer at a user-VA.
+            // Its pt_regs hw-frame (+0x80..+0xa8) reveals the inner exception's
+            // rip/cs/rflags/rsp/ss.
+            let rbx_ptr = svm_linux_guest_walk(guest, cr3, rsp.wrapping_add(0x30))
+                .and_then(|gpa| svm_linux_guest_read_u64(guest, gpa))
+                .unwrap_or(0);
+            for i in 0..28u64 {
+                let gva = rbx_ptr.wrapping_add(i * 8);
+                let val = svm_linux_guest_walk(guest, cr3, gva)
+                    .and_then(|gpa| svm_linux_guest_read_u64(guest, gpa));
+                crate::serial_println!(
+                    "[SVM][LINUX]   [rbx+{:#03x}] = {:#x}",
+                    i * 8,
+                    val.unwrap_or(0xffff_ffff_ffff_ffff)
+                );
+            }
+        }
+    }
     let ok = if is_write {
         let value = ((frame.rdx & 0xffff_ffff) << 32) | (frame.rax & 0xffff_ffff);
         let emulated = guest.write_msr(vmcb, msr, value);
@@ -3134,8 +3315,23 @@ fn handle_svm_linux_msr_exit(
         }
         emulated
     } else {
-        match guest.read_msr(msr) {
+        // GS.base and KernelGsBase are exchanged by every guest SWAPGS, so the
+        // architectural value lives in the VMCB save area and the software
+        // shadow is stale. Answer those RDMSRs from the VMCB; paranoid_entry
+        // decides whether to swapgs from this read, so a stale value sends
+        // Linux down the wrong branch and breaks per-cpu accesses.
+        let live = match msr {
+            IA32_GS_BASE => vmcb.read_u64(VMCB_SAVE_GS + 8).ok(),
+            IA32_KERNEL_GS_BASE => vmcb.read_u64(VMCB_SAVE_KERNEL_GS_BASE).ok(),
+            _ => None,
+        };
+        match live.or_else(|| guest.read_msr(msr)) {
             Some(value) => {
+                match msr {
+                    IA32_GS_BASE => guest.msrs.gs_base = value,
+                    IA32_KERNEL_GS_BASE => guest.msrs.kernel_gs_base = value,
+                    _ => {}
+                }
                 frame.rax = (frame.rax & !0xffff_ffff) | (value & 0xffff_ffff);
                 frame.rdx = (frame.rdx & !0xffff_ffff) | ((value >> 32) & 0xffff_ffff);
                 if LINUX_GUEST_DEBUG {
