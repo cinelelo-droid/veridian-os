@@ -1,0 +1,16 @@
+{
+  "rustc": "rustc 1.100.0-nightly (5db7f4be8 2026-09-01)\nbinary: rustc\ncommit-hash: 5db7f4be8a36c1b8ae19299469e2be2b0f052c21\ncommit-date: 2026-09-01\nhost: x86_64-unknown-linux-gnu\nrelease: 1.100.0-nightly\nLLVM version: 23.1.0",
+  "cargo": "cargo 1.100.0-nightly (e8cb624d5 2026-08-22)",
+  "qemu": "QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)\nCopyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers",
+  "python": "3.12.14 (main, Aug 25 2026, 14:00:49) [Clang 22.1.3 ]",
+  "pillow": "12.3.0",
+  "freetype": "2.14.3",
+  "/workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_CODE_4M.fd": {
+    "bytes": 3653632,
+    "sha256": "624e06de18b4fa535e90db7160d00d3d07d206422b89999bf1e27d920264e4e0"
+  },
+  "/workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_VARS_4M.fd": {
+    "bytes": 540672,
+    "sha256": "5d2ac383371b408398accee7ec27c8c09ea5b74a0de0ceea6513388b15be5d1e"
+  }
+}

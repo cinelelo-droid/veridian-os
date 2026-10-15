@@ -1,0 +1,31 @@
+{
+  "base": "2260728b3d067bbdd697521b3d0f6b04133e692e",
+  "protected": [
+    "kernel/src",
+    "init",
+    "shared",
+    "pm",
+    "shell",
+    "libveridian",
+    "user",
+    "tmpfs",
+    "registry",
+    "assistant",
+    "manifest",
+    "crates",
+    "vfs_server",
+    "docs/ring0",
+    "docs/audits",
+    "conformance/abi-freeze-1.0.manifest.txt",
+    "userland_rt"
+  ],
+  "protected_delta": [],
+  "kernel_census": [
+    251,
+    176388,
+    848,
+    174
+  ],
+  "python_ast": "PASS",
+  "head": "06885dfde51cb366d0863a2f412a320be66cd8a1"
+}

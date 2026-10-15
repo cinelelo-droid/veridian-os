@@ -1,14 +1,87 @@
-TIMESTAMP: 2026-10-15 UTC; implementation record, completed by evidence commit.
+TIMESTAMP: 2026-10-15T06:36:01.495698+00:00
 RUNNER: Codex, second architect; native graphical implementation.
 BASE: U57 2260728b3d067bbdd697521b3d0f6b04133e692e;
   integration c1c46da607a1bdfb5a3d015860be15412c201089.
 BRANCH: feat/u58-native-file-reader
-COMMITS: C1 implementation; C2 final evidence. No PR/merge.
-SCOPE: Native read-only file content view using the existing full-read SDK,
-  bounded prefix, text/hex pages, keyboard navigation and retained list/draft.
-GATES: Final receipts recorded by evidence commit.
-  Host graphics68/0, first staged build25/24 refused by the original budget;
-  package opt-level=z brings console to24/24. No loader ceiling raised.
+COMMITS: C1 06885dfde51cb366d0863a2f412a320be66cd8a1 implementation;
+  C2 evidence contains this completed record. No PR/merge.
+SCOPE: Native read-only text/hex content view; full validated SDK reads,
+  bounded1KiB displayed prefix, typed jobs/results, pages, keyboard navigation,
+  back/root/refresh behavior and retained terminal drafts/list selection.
+GATES:
+  H1: graphics/keyboard/model/mailbox bodies68/0:60 carried plus eight cases
+    for prefix/count bounds, error/cleanup discard, CRLF/tab/wrap, literal
+    controls/binary bytes, stale/back selection, navigation/page limits,
+    concurrent root/name copies and strip/theme loading/error/empty/data.
+    Carried mailbox case re-aimed to typed List/Read API. H device/capability
+    hooks remain H; no native IPC, hardware or timing credit from H.
+  H2: SDK92/0, process71/0, launch113/0; observer parsing/pacing26/0.
+    SDK gate runs real stream/cleanup/codec and provider bodies through
+    registry/UART/IPC/time hooks. Its legacy terminal scaffold now disables
+    optional GUI globals explicitly; it receives no rendering credit.
+  H3: freshly rebuilt C1 selected651/0 including four U58 source witnesses.
+   43 inherited exclusions reproduce at current/pre-U58 roots with the SAME
+    final binary, stable SHA and no missing anchors. This is source comparison,
+    not an independently compiled baseline or full-suite claim. No new failure
+    excluded. Selected651/0 re-derived at clean C1; oom_kill remains0.
+  C1: both mandatory Cargo checks PASS at clean C1; exact argv/HEAD in
+    ../u58/build-results.json. Console24/24 staging slots with package-only
+    opt-level=z; original24-row composition,2MiB aperture,17-program pack
+    and25 staged ELFs. No loader, deadline or retry ceiling raised.
+  N1: clean-C1 full native PASS:17 recorded commands, eight real children,
+    16 qualified unmodified VGA PNGs plus retained overlay snapshot attempts.
+    Carries keyboard edits, real ls/stat/cat/bye and process/theme scenarios;
+    adds actual hello.txt text, binary.bin2051-byte read/1024-byte prefix,
+    extended-key/mouse pages, generated25-byte RAM text, zero-byte file,
+    refresh, theme changes, list selection retention and an actual draft
+    continued after leaving the reader. Full reads require exact EOF/cleanup
+    before publication. No native64KiB, failure or contention scenario credit.
+  N2: independent readback of all pointer masks, eight UI labels and six
+    content lines in original PNGs, including offset00B4 on the second hex
+    page. Reverse-ordered coverage checks account for glyph overhangs.
+    Original UART is lossless gzip, mtime=0; separately normalized final
+    text retained. PNG bytes are verbatim, never edited/generated mockups.
+  A1: full ABI guard at clean C1 PASS:105 amendment-covered transitions,
+    identical frozen surface. No new wire or amendment. Repeated after C2
+    and integration rebase before publication.
+  D1: touched Rust formatting, changed Python AST, manifest and immutable
+    font regeneration PASS. Kernel251/176388/848/174 census and protected
+    sources unchanged; six parked-copy SHA checks PASS. Fonts11906 bytes.
+  D2: source receipts match committed C1/current bytes:127 native inputs,
+    47 graphics-H,17 process-H,49 launch-H,53 SDK-H. 86 artifact receipts in
+    ../u58/validation.json. tools/run-u53-tcg.py forwards to U58 by default.
+TRIALS / DISPOSITIONS:
+  First standalone ELF measurement was25/24 slots at opt-level=s (a size
+    measurement, not a boot/refusal run). opt-level=z measured24/24 and was
+    subsequently admitted by the complete native image/boot guard.
+  First reader probe produced correct binary pixels but its filename check
+    assumed adjacent glyph boxes could not overlap. Native r/y overhang
+    disproved that assumption. Composed-string coverage validation now
+    checks the actual final pixels, preserving all background checks. The
+    retained initial binary PNG independently passes the corrected readback.
+  The legacy SDK-only fixture initially failed to compile because it lacked
+    GUI globals introduced by earlier phases. Headless stubs restore the
+    documented standalone SDK gate; final92/0. Production dispatch unchanged.
+  A reused pre-refactor host binary failed one source witness (650/1) after
+    the image verifier moved to a shared helper. Rebuilt against actual C1
+    sources, reran651/0 and re-derived43 exclusions with the new stable SHA.
+    No source witness or failure was excluded. The stale-binary log is retained.
+  Focused reader-only probe PASS is retained separately; full canonical
+    native credit comes from the clean C1 run with the carried scenarios.
+LIMITS:
+  First1024 bytes displayed, at most64KiB read under the existing SDK60s
+    total and1s per-call/cleanup budgets.15 lines/page,68 text columns or12
+    hex bytes/row. Binary/non-ASCII/control classification uses the captured
+    prefix; the footer names truncation and full read length. No atomic
+    content-snapshot, UTF-8 font, editor, arbitrary execution or graphical
+    mutation claim. Provider roots remain flat. Mouse remains READ-polled;
+    independent frame rate, hardware and KVM are outside this evidence.
+DELIVERABLES:
+  file_preview.rs bounded capture/text/hex component; typed file_exchange
+    jobs/results and contention handling; existing-worker SDK reader;
+    list/reader/input/scene integration; extended Set1 navigation; package
+    size profile; native observer and actual-body gates; guide/quickstart/
+    index and one appended END row; completed evidence and sidecar.
 never_touched: kernel/src, init, shared, pm, shell, libveridian, user,
   tmpfs, registry, assistant, manifest, crates, vfs_server, userland_rt,
   docs/ring0, docs/audits, ABI freeze manifest and parked work.

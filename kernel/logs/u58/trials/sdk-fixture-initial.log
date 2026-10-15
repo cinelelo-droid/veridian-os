@@ -1,0 +1,172 @@
+error[E0425]: cannot find value `GRAPHICAL_USER_SESSION` in this scope
+    --> /workspace/scratch/u58-sdk/native.rs:2419:20
+     |
+2419 |                 if GRAPHICAL_USER_SESSION.load(Ordering::Acquire) {
+     |                    ^^^^^^^^^^^^^^^^^^^^^^ not found in this scope
+
+error[E0433]: cannot find type `Ordering` in this scope
+    --> /workspace/scratch/u58-sdk/native.rs:2419:48
+     |
+2419 |                 if GRAPHICAL_USER_SESSION.load(Ordering::Acquire) {
+     |                                                ^^^^^^^^ use of undeclared type `Ordering`
+     |
+help: consider importing one of these enums
+     |
+2371 | mod terminal { use std::cmp::Ordering;
+     |                +++++++++++++++++++++++
+2371 | mod terminal { use std::sync::atomic::Ordering;
+     |                ++++++++++++++++++++++++++++++++
+
+error[E0425]: cannot find value `GRAPHICAL_USER_SESSION` in this scope
+    --> /workspace/scratch/u58-sdk/native.rs:2482:20
+     |
+2482 |                 if GRAPHICAL_USER_SESSION.load(Ordering::Acquire) {
+     |                    ^^^^^^^^^^^^^^^^^^^^^^ not found in this scope
+
+error[E0433]: cannot find type `Ordering` in this scope
+    --> /workspace/scratch/u58-sdk/native.rs:2482:48
+     |
+2482 |                 if GRAPHICAL_USER_SESSION.load(Ordering::Acquire) {
+     |                                                ^^^^^^^^ use of undeclared type `Ordering`
+     |
+help: consider importing one of these enums
+     |
+2371 | mod terminal { use std::cmp::Ordering;
+     |                +++++++++++++++++++++++
+2371 | mod terminal { use std::sync::atomic::Ordering;
+     |                ++++++++++++++++++++++++++++++++
+
+error[E0425]: cannot find value `GRAPHICAL_USER_SESSION` in this scope
+    --> /workspace/scratch/u58-sdk/native.rs:2491:20
+     |
+2491 |                 if GRAPHICAL_USER_SESSION.load(Ordering::Acquire) {
+     |                    ^^^^^^^^^^^^^^^^^^^^^^ not found in this scope
+
+error[E0433]: cannot find type `Ordering` in this scope
+    --> /workspace/scratch/u58-sdk/native.rs:2491:48
+     |
+2491 |                 if GRAPHICAL_USER_SESSION.load(Ordering::Acquire) {
+     |                                                ^^^^^^^^ use of undeclared type `Ordering`
+     |
+help: consider importing one of these enums
+     |
+2371 | mod terminal { use std::cmp::Ordering;
+     |                +++++++++++++++++++++++
+2371 | mod terminal { use std::sync::atomic::Ordering;
+     |                ++++++++++++++++++++++++++++++++
+
+error[E0425]: cannot find value `TOOLBAR_ACTION` in this scope
+    --> /workspace/scratch/u58-sdk/native.rs:2492:42
+     |
+2492 |                     graphics::echo(byte, TOOLBAR_ACTION.load(Ordering::Acquire));
+     |                                          ^^^^^^^^^^^^^^ not found in this scope
+
+error[E0433]: cannot find type `Ordering` in this scope
+    --> /workspace/scratch/u58-sdk/native.rs:2492:62
+     |
+2492 |                     graphics::echo(byte, TOOLBAR_ACTION.load(Ordering::Acquire));
+     |                                                              ^^^^^^^^ use of undeclared type `Ordering`
+     |
+help: consider importing one of these enums
+     |
+2371 | mod terminal { use std::cmp::Ordering;
+     |                +++++++++++++++++++++++
+2371 | mod terminal { use std::sync::atomic::Ordering;
+     |                ++++++++++++++++++++++++++++++++
+
+error[E0425]: cannot find value `GRAPHICAL_USER_SESSION` in this scope
+    --> /workspace/scratch/u58-sdk/native.rs:2508:28
+     |
+2508 |                         if GRAPHICAL_USER_SESSION.load(Ordering::Acquire) {
+     |                            ^^^^^^^^^^^^^^^^^^^^^^ not found in this scope
+
+error[E0433]: cannot find type `Ordering` in this scope
+    --> /workspace/scratch/u58-sdk/native.rs:2508:56
+     |
+2508 |                         if GRAPHICAL_USER_SESSION.load(Ordering::Acquire) {
+     |                                                        ^^^^^^^^ use of undeclared type `Ordering`
+     |
+help: consider importing one of these enums
+     |
+2371 | mod terminal { use std::cmp::Ordering;
+     |                +++++++++++++++++++++++
+2371 | mod terminal { use std::sync::atomic::Ordering;
+     |                ++++++++++++++++++++++++++++++++
+
+error[E0425]: cannot find value `TOOLBAR_ACTION` in this scope
+    --> /workspace/scratch/u58-sdk/native.rs:2509:50
+     |
+2509 | ...                   graphics::echo(byte, TOOLBAR_ACTION.load(Ordering::Acquire));
+     |                                            ^^^^^^^^^^^^^^ not found in this scope
+
+error[E0433]: cannot find type `Ordering` in this scope
+    --> /workspace/scratch/u58-sdk/native.rs:2509:70
+     |
+2509 | ...                   graphics::echo(byte, TOOLBAR_ACTION.load(Ordering::Acquire));
+     |                                                                ^^^^^^^^ use of undeclared type `Ordering`
+     |
+help: consider importing one of these enums
+     |
+2371 | mod terminal { use std::cmp::Ordering;
+     |                +++++++++++++++++++++++
+2371 | mod terminal { use std::sync::atomic::Ordering;
+     |                ++++++++++++++++++++++++++++++++
+
+warning: unused import: `super::vfs_read_bulk`
+    --> /workspace/scratch/u58-sdk/native.rs:1134:27
+     |
+1134 | mod userland_rt { pub use super::vfs_read_bulk; }
+     |                           ^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `Transport`
+    --> /workspace/scratch/u58-sdk/native.rs:2555:33
+     |
+2555 | use streams::{Error as IoError, Transport};
+     |                                 ^^^^^^^^^
+
+error[E0433]: cannot find module or crate `graphics` in this scope
+    --> /workspace/scratch/u58-sdk/native.rs:2420:21
+     |
+2420 |                     graphics::write(byte);
+     |                     ^^^^^^^^ use of unresolved module or unlinked crate `graphics`
+     |
+     = help: you might be missing a crate named `graphics`
+
+error[E0433]: cannot find module or crate `graphics` in this scope
+    --> /workspace/scratch/u58-sdk/native.rs:2483:21
+     |
+2483 |                     graphics::write(byte);
+     |                     ^^^^^^^^ use of unresolved module or unlinked crate `graphics`
+     |
+     = help: you might be missing a crate named `graphics`
+
+error[E0433]: cannot find module or crate `graphics` in this scope
+    --> /workspace/scratch/u58-sdk/native.rs:2492:21
+     |
+2492 |                     graphics::echo(byte, TOOLBAR_ACTION.load(Ordering::Acquire));
+     |                     ^^^^^^^^ use of unresolved module or unlinked crate `graphics`
+     |
+     = help: you might be missing a crate named `graphics`
+
+error[E0433]: cannot find module or crate `graphics` in this scope
+    --> /workspace/scratch/u58-sdk/native.rs:2509:29
+     |
+2509 | ...                   graphics::echo(byte, TOOLBAR_ACTION.load(Ordering::Acquire));
+     |                       ^^^^^^^^ use of unresolved module or unlinked crate `graphics`
+     |
+     = help: you might be missing a crate named `graphics`
+
+error: aborting due to 16 previous errors; 2 warnings emitted
+
+Some errors have detailed explanations: E0425, E0433.
+For more information about an error, try `rustc --explain E0425`.
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/check-u45-host.py", line 88, in <module>
+    main()
+  File "/workspace/veridian-os/tools/check-u45-host.py", line 82, in main
+    subprocess.run(["rustc", "--edition=2024", "--test", str(driver), "-o", str(output / "native-tests"),
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/subprocess.py", line 571, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['rustc', '--edition=2024', '--test', '/workspace/scratch/u58-sdk/native.rs', '-o', '/workspace/scratch/u58-sdk/native-tests', '--extern', 'veridian_vfs_proto=/workspace/scratch/u58-sdk/libveridian_vfs_proto.rlib']' returned non-zero exit status 1.

@@ -1,0 +1,16 @@
+{
+  "argv": [
+    "cargo",
+    "build",
+    "-p",
+    "console",
+    "--target",
+    "x86_64-unknown-none",
+    "--release"
+  ],
+  "rustflags": "-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker",
+  "load_pages": 19,
+  "total_slots": 24,
+  "limit": 24,
+  "exit": 0
+}

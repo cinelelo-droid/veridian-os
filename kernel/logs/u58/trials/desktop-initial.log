@@ -1,0 +1,332 @@
+warning: use of deprecated method `std::sync::atomic::Atomic::<usize>::fetch_update`: renamed to `try_update` for consistency
+   --> /workspace/veridian-os/console/src/graphics.rs:140:29
+    |
+140 |     let _ = THEME_REQUESTED.fetch_update(Ordering::AcqRel, Ordering::Acquire, |current| {
+    |                             ^^^^^^^^^^^^
+    |
+    = note: `#[warn(deprecated)]` on by default
+help: replace the use of the deprecated method
+    |
+140 -     let _ = THEME_REQUESTED.fetch_update(Ordering::AcqRel, Ordering::Acquire, |current| {
+140 +     let _ = THEME_REQUESTED.try_update(Ordering::AcqRel, Ordering::Acquire, |current| {
+    |
+
+warning: function `at_generation` is never used
+   --> /workspace/veridian-os/console/src/theme.rs:168:8
+    |
+168 | pub fn at_generation(generation: usize) -> &'static Theme {
+    |        ^^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: variant `Preview` is never constructed
+  --> /workspace/veridian-os/console/src/file_exchange.rs:15:5
+   |
+13 | pub enum Content {
+   |          ------- variant in this enum
+14 |     Listing(Snapshot),
+15 |     Preview(Data),
+   |     ^^^^^^^
+   |
+   = note: `Content` has a derived impl for the trait `Clone`, but this is intentionally ignored during dead code analysis
+
+warning: static `EXCHANGE` is never used
+  --> /workspace/veridian-os/console/src/file_exchange.rs:78:12
+   |
+78 | pub static EXCHANGE: Exchange = Exchange::new();
+   |            ^^^^^^^^
+
+warning: variants `Key` and `Navigate` are never constructed
+  --> /workspace/veridian-os/console/src/desktop_events.rs:10:5
+   |
+ 6 | pub enum Event {
+   |          ----- variants in this enum
+...
+10 |     Key(u8),
+   |     ^^^
+11 |     Navigate(crate::keyboard::Navigation),
+   |     ^^^^^^^^
+   |
+   = note: `Event` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+
+warning: constant `FRAMEBUFFER` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:15:7
+   |
+15 | const FRAMEBUFFER: u64 = 0x6000_0000_0000;
+   |       ^^^^^^^^^^^
+
+warning: static `DESKTOP` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:17:12
+   |
+17 | static mut DESKTOP: Option<Desktop> = None;
+   |            ^^^^^^^
+
+warning: static `ACTIVE` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:18:12
+   |
+18 | static mut ACTIVE: u8 = 0;
+   |            ^^^^^^
+
+warning: static `READY` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:19:12
+   |
+19 | static mut READY: bool = false;
+   |            ^^^^^
+
+warning: static `COMPOSED_ROWS` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:20:12
+   |
+20 | static mut COMPOSED_ROWS: usize = 0;
+   |            ^^^^^^^^^^^^^
+
+warning: static `THEME_REQUESTED` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:21:8
+   |
+21 | static THEME_REQUESTED: AtomicUsize = AtomicUsize::new(0);
+   |        ^^^^^^^^^^^^^^^
+
+warning: static `APPLIED_THEME` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:22:12
+   |
+22 | static mut APPLIED_THEME: usize = 0;
+   |            ^^^^^^^^^^^^^
+
+warning: static `POINTER_POSITION` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:23:8
+   |
+23 | static POINTER_POSITION: AtomicUsize = AtomicUsize::new(0);
+   |        ^^^^^^^^^^^^^^^^
+
+warning: static `POINTER` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:24:12
+   |
+24 | static mut POINTER: pointer::Pointer = pointer::Pointer::new();
+   |            ^^^^^^^
+
+warning: static `PAINTED_POSITION` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:25:12
+   |
+25 | static mut PAINTED_POSITION: usize = 0;
+   |            ^^^^^^^^^^^^^^^^
+
+warning: static `EVENTS` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:26:8
+   |
+26 | static EVENTS: desktop_events::Events = desktop_events::Events::new();
+   |        ^^^^^^
+
+warning: static `FILES_FOCUSED` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:27:8
+   |
+27 | static FILES_FOCUSED: AtomicBool = AtomicBool::new(false);
+   |        ^^^^^^^^^^^^^
+
+warning: static `FILES_VISIBLE` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:28:12
+   |
+28 | static mut FILES_VISIBLE: bool = false;
+   |            ^^^^^^^^^^^^^
+
+warning: static `FILES` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:29:12
+   |
+29 | static mut FILES: files::Browser = files::Browser::new();
+   |            ^^^^^
+
+warning: function `files_focused` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:39:8
+   |
+39 | pub fn files_focused() -> bool {
+   |        ^^^^^^^^^^^^^
+
+warning: function `request_event` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:43:8
+   |
+43 | pub fn request_event(event: desktop_events::Event) -> bool {
+   |        ^^^^^^^^^^^^^
+
+warning: function `load_files` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:56:4
+   |
+56 | fn load_files(browser: &mut files::Browser, root: files::Root) {
+   |    ^^^^^^^^^^
+
+warning: function `read_file` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:69:4
+   |
+69 | fn read_file(browser: &mut files::Browser, name: [u8; 32]) {
+   |    ^^^^^^^^^
+
+warning: function `request_pointer` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:79:8
+   |
+79 | pub fn request_pointer(x: usize, y: usize) {
+   |        ^^^^^^^^^^^^^^^
+
+warning: function `enable_pointer` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:86:8
+   |
+86 | pub fn enable_pointer() {
+   |        ^^^^^^^^^^^^^^
+
+warning: function `begin_frame` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:90:8
+   |
+90 | pub fn begin_frame() {
+   |        ^^^^^^^^^^^
+
+warning: function `finish_frame` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:99:8
+   |
+99 | pub fn finish_frame() {
+   |        ^^^^^^^^^^^^
+
+warning: function `decimal` is never used
+   --> /workspace/veridian-os/console/src/graphics.rs:122:4
+    |
+122 | fn decimal(mut value: usize) {
+    |    ^^^^^^^
+
+warning: function `request_next_theme` is never used
+   --> /workspace/veridian-os/console/src/graphics.rs:139:8
+    |
+139 | pub fn request_next_theme() {
+    |        ^^^^^^^^^^^^^^^^^^
+
+warning: function `write_register` is never used
+   --> /workspace/veridian-os/console/src/graphics.rs:192:4
+    |
+192 | fn write_register(index: u16, value: u16) {
+    |    ^^^^^^^^^^^^^^
+
+warning: function `read_register` is never used
+   --> /workspace/veridian-os/console/src/graphics.rs:202:4
+    |
+202 | fn read_register(index: u16) -> u16 {
+    |    ^^^^^^^^^^^^^
+
+warning: struct `NativeMode` is never constructed
+   --> /workspace/veridian-os/console/src/graphics.rs:218:8
+    |
+218 | struct NativeMode;
+    |        ^^^^^^^^^^
+
+warning: struct `NativePixels` is never constructed
+   --> /workspace/veridian-os/console/src/graphics.rs:269:8
+    |
+269 | struct NativePixels;
+    |        ^^^^^^^^^^^^
+
+warning: function `initialize` is never used
+   --> /workspace/veridian-os/console/src/graphics.rs:300:8
+    |
+300 | pub fn initialize(provider_tcb: u64) -> bool {
+    |        ^^^^^^^^^^
+
+warning: function `compose_step` is never used
+   --> /workspace/veridian-os/console/src/graphics.rs:352:8
+    |
+352 | pub fn compose_step() {
+    |        ^^^^^^^^^^^^
+
+warning: function `write` is never used
+   --> /workspace/veridian-os/console/src/graphics.rs:524:8
+    |
+524 | pub fn write(byte: u8) {
+    |        ^^^^^
+
+warning: function `echo` is never used
+   --> /workspace/veridian-os/console/src/graphics.rs:541:8
+    |
+541 | pub fn echo(byte: u8, active: u8) {
+    |        ^^^^
+
+warning: method `theme` is never used
+   --> /workspace/scratch/u58-host/graphics.rs:221:12
+    |
+207 | impl Desktop {
+    | ------------ method in this implementation
+...
+221 |     pub fn theme(&self) -> &'static Theme {
+    |            ^^^^^
+
+warning: function `stage_demand_fits` is never used
+   --> /workspace/veridian-os/init/src/loader/claim_span.rs:186:8
+    |
+186 | pub fn stage_demand_fits(span: SlotSpan, demand_pages: u64) -> bool {
+    |        ^^^^^^^^^^^^^^^^^
+
+warning: 39 warnings emitted
+
+
+running 68 tests
+test absent_or_mismatched_display_keeps_a_mapped_empty_serial_handoff ... ok
+test actual_provisioning_correlates_device_and_grants_only_exact_caps ... ok
+test command_shortcuts_use_kill_line_and_gui_shortcuts_preserve_input ... ok
+test ddenv::tests::corroborate_authority_claim_names_single_slot ... ok
+test ddenv::tests::corroborate_device_names_installed_slots ... ok
+test ddenv::tests::corroborate_dma_device_places_authority_before_handle ... ok
+test ddenv::tests::layout_offsets_are_frozen ... ok
+test ddenv::tests::window_len_matches_install_order ... ok
+test desktop::tests::carriage_return_linefeed_pair_echoes_one_break ... ok
+test desktop::tests::chrome_and_all_drawing_stay_inside_the_admitted_raster ... ok
+test desktop::tests::clear_and_home_do_not_destroy_desktop_chrome ... ok
+test desktop::tests::input_edit_controls_are_not_echoed_twice ... ok
+test desktop::tests::scroll_retains_recent_real_output_and_erases_old_rows ... ok
+test desktop::tests::shortcuts_and_ready_state_only_change_their_visible_controls ... ok
+test extended_fake_shift_and_pause_do_not_corrupt_keyboard_state ... ok
+test failed_mode_readback_restores_original_registers_and_enable_last ... ok
+test input_packet_overflow_never_publishes_a_partial_shortcut ... ok
+test invalid_geometry_is_refused_before_any_display_grant ... ok
+test inventory::tests::page_fits_and_is_aligned ... ok
+test inventory::tests::resolve_authority_record ... ok
+test inventory::tests::resolve_device_record ... ok
+test inventory::tests::resolve_fails_closed ... ok
+test keyboard_decodes_shift_caps_control_and_releases_without_phantom_bytes ... ok
+test metadata_is_a_56_byte_explicit_integer_wire_without_padding ... ok
+test mixed_packets_preserve_byte_order_across_repeated_ring_wraps ... ok
+test mode_selection_requires_a_known_backend_and_exact_geometry_readback ... ok
+test receiver_refuses_stale_or_wrong_device_slot_or_backing ... ok
+test refused_claim_falls_back_but_partial_grant_refuses_with_rollback_credit ... ok
+test spawn_contract::tests::entry_field_roundtrip ... ok
+test spawn_contract::tests::name_field_geometry ... ok
+test spawn_contract::tests::reply_roundtrip ... ok
+test spawn_contract::tests::request_band_is_closed_and_ordered ... ok
+test u54_alpha_blending_preserves_rgb_endpoints_and_intermediate_coverage ... ok
+test u54_f4_returns_to_terminal_without_an_input_packet ... ok
+test u54_font_glyphs_are_bounded_coverage_and_terminal_advances_stay_fixed ... ok
+test u54_font_parser_refuses_truncated_masks_reserved_fields_and_table_offsets ... ok
+test u54_incremental_paint_matches_the_complete_desktop_and_never_writes_outside_its_strip ... ok
+test u54_partial_shapes_labels_and_strokes_clip_at_framebuffer_edges ... ok
+test u55_catalog_drives_key_release_titles_dock_and_local_theme_intent ... ok
+test u55_catalog_rejects_ambiguous_keys_ids_overflow_and_missing_terminal ... ok
+test u55_each_theme_matches_bounded_strip_composition_with_live_controls ... ok
+test u55_layout_reserves_the_terminal_and_derives_centered_dock_slots ... ok
+test u55_theme_change_preserves_text_cursor_pending_escapes_and_echo_pairing ... ok
+test u56_corrupt_partial_overflow_and_held_buttons_cannot_invent_repeated_clicks ... ok
+test u56_hits_follow_catalog_slots_and_exclude_frame_terminal_and_dock_padding ... ok
+test u56_mouse_initialization_masks_irq12_preserves_keyboard_and_proves_packet_type ... ok
+test u56_mouse_setup_refusals_are_bounded_and_do_not_enable_an_unverified_device ... ok
+test u56_mouse_uses_nine_bit_signs_inverts_y_and_clips_both_screen_edges ... ok
+test u56_pointer_does_not_restore_stale_text_after_live_writes_or_theme_composition ... ok
+test u56_pointer_movement_restores_exact_background_and_clips_every_edge ... ok
+test u57_all_sixteen_rows_are_selectable_across_bounded_pages ... ok
+test u57_buttons_use_painted_bounds_and_keys_do_not_become_shell_commands ... ok
+test u57_error_oversize_and_empty_snapshots_never_expose_partial_rows ... ok
+test u57_file_scene_is_strip_equivalent_with_long_names_numbers_and_themes ... ok
+test u57_late_echo_and_output_survive_a_hidden_terminal_without_painting_over_files ... ok
+test u57_mailbox_tokens_track_latest_root_without_losing_a_refresh ... ok
+test u57_root_refresh_refuses_stale_and_duplicate_completions ... ok
+test u57_ui_events_are_fifo_bounded_atomic_and_wrap_without_loss ... ok
+test u57_ui_queue_transfers_intents_between_real_host_threads ... ok
+test u58_arrow_decoding_selects_rows_and_bounds_preview_pages ... ok
+test u58_binary_and_terminal_escapes_are_literal_hex_data ... ok
+test u58_failures_and_wrong_lengths_discard_all_partial_content ... ok
+test u58_prefix_is_bounded_and_counts_the_complete_read ... ok
+test u58_preview_back_keeps_selection_and_rejects_late_reads ... ok
+test u58_preview_loading_error_empty_and_data_match_strip_rendering ... ok
+test u58_read_jobs_keep_root_and_all_name_bytes_under_contention ... ok
+test u58_text_normalizes_crlf_tabs_wraps_and_empty_lines ... ok
+test zero_or_truncated_generation_never_grants_graphics_authority ... ok
+
+test result: ok. 68 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.03s
