@@ -471,8 +471,11 @@ pub fn virtio_dma_unmap(cap_cptr: u64, iova: u64, len: u64) -> Result<(), ()> {
 /// Ask the broker handoff table to mint the VirtioDevice capability for
 /// `device_handle` into `slot` of the CNode addressed by `cnode_cptr`.
 #[inline(always)]
-pub fn virtio_bind(cnode_cptr: u64, slot: u64, device_handle: u64) -> Result<(), ()> {
-    let ret = unsafe { syscall(SYS_VIRTIO_BIND, cnode_cptr, slot, 0, device_handle, 0) };
+/// `auth_cptr` names a `Policy` cap with WRITE — the kernel gates the
+/// device claim on that system-manager authority token (same as
+/// `SYS_TCB_MIGRATE` / `SYS_POLICY_INJECT`).
+pub fn virtio_bind(cnode_cptr: u64, slot: u64, auth_cptr: u64, device_handle: u64) -> Result<(), ()> {
+    let ret = unsafe { syscall(SYS_VIRTIO_BIND, cnode_cptr, slot, auth_cptr, device_handle, 0) };
     if ret == 0 { Ok(()) } else { Err(()) }
 }
 

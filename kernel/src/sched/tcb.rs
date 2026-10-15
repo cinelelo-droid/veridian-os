@@ -80,10 +80,12 @@ pub struct CpuContext {
     pub ss: u64,
 }
 
-/// IPC payload pending delivery to a blocked receiver thread.
+/// Immutable receipt of an IPC delivery, consumed when the receiver resumes.
 #[derive(Debug, Clone)]
 pub struct PendingIpc {
+    /// Trace only; this slot may already belong to another wait or thread.
     pub sender_idx: usize,
+    pub sender_tid: u64,
     pub message: MessageRegisters,
     /// Receiver CSpace slots committed before this pending delivery was made
     /// visible. An empty receipt means the message transferred no caps.

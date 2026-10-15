@@ -98,6 +98,10 @@ hypervisor-common = []
 # Phase 5: Guest Control Protocol no_std port (wire + state). Dependency-free;
 # transport + inprocess remain userland. Sealed source: b82993ae.
 guest-control = []
+# Lane 05 (linux-bridge) / phase 11.5 draft: GCP-EXEC exec extension frames
+# (EXEC_COMMAND/EXEC_OUTPUT payload schemas + adapter glue + ENOSYS stub
+# dispatch). PROPOSAL ONLY — default off; no execution path exists.
+gcp-exec = ["guest-control", "veridian-shared/gcp-exec"]
 hypervisor-vmx = ["hypervisor-common"]
 hypervisor-svm = ["hypervisor-common"]
 hypervisor = ["hypervisor-vmx", "hypervisor-svm"]
