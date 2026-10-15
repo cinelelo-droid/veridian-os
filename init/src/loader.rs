@@ -9,7 +9,7 @@ use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 /// `load_elf` derives from the same constant. Anything a `PT_LOAD`
 /// claims above this is rejected here, before the first frame is
 /// staged, rather than dying mid-spawn on the syscall's per-page check.
-const USER_SPACE_LIMIT: u64 = 0x0000_8000_0000_0000;
+pub(crate) const USER_SPACE_LIMIT: u64 = 0x0000_8000_0000_0000;
 
 /// Init's own-VSpace scratch window: a single 4 KiB page used to stage
 /// each child frame before it is mapped into the child's VSpace.
@@ -21,7 +21,10 @@ const SCRATCH_VADDR: u64 = 0x7000_0000_0000;
 ///
 /// All bounds were validated by `elfplan::ElfImage::parse`, so the only
 /// failure modes here are resource failures (retype/map syscalls).
-fn map_elf_image(
+///
+/// `pub(crate)` for `exec.rs` — the `run <prog>` path consumes the same
+/// staging loop with a caller-managed frame-slot window.
+pub(crate) fn map_elf_image(
     image: &elfplan::ElfImage<'_>,
     vspace_phys: u64,
     frame_slot: &mut u64,

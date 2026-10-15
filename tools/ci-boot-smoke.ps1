@@ -834,7 +834,16 @@ try {
                 @{ Command = 'echo hi'; Expected = "echo hi`nhi`n" },
                 @{ Command = 'mem'; Expected = 'System Telemetry Statistics:' },
                 @{ Command = 'ps'; Expected = 'Active system threads:' },
-                @{ Command = 'cap'; Expected = 'Shell Process Capability Slots Layout:' }
+                @{ Command = 'cap'; Expected = 'Shell Process Capability Slots Layout:' },
+                # Lane-11 exec loader: `run hello` spawns hello.elf from
+                # the initramfs via the exec service; the second run
+                # claims a fresh child window (repeatability), the
+                # traversal-ish name is rejected client-side, and the
+                # absent member fails closed server-side.
+                @{ Command = 'run hello'; Expected = 'spawned tid=' },
+                @{ Command = 'run hello'; Expected = 'spawned tid=' },
+                @{ Command = 'run ..'; Expected = 'invalid program name' },
+                @{ Command = 'run nosuch'; Expected = 'not found' }
             )
             $shellStep = 0
             $shellPending = $false
@@ -915,12 +924,18 @@ try {
                     if (-not $ScriptedShell) { break }
                     if ($serialStream) {
                         if ($shellPending) {
-                            $reply = $text.Substring($shellOffset).Replace("`r`n", "`n")
+                            # The console path emits CR-doubled line endings
+                            # (\r\r\n — shell writes \r\n and the serial
+                            # bridge expands the \n again), so strip every
+                            # CR before matching: \r\r\n, \r\n and \n all
+                            # collapse to \n.
+                            $reply = $text.Substring($shellOffset) -replace "`r", ""
                             $expected = $shellSteps[$shellStep].Expected
                             $responseAt = $reply.IndexOf($expected, [System.StringComparison]::Ordinal)
                             if ($responseAt -ge 0 -and $reply.IndexOf($shellPrompt,
                                     $responseAt + $expected.Length, [System.StringComparison]::Ordinal) -ge 0) {
-                                Write-Ci ("shell {0}/5 @{1:N1}s: {2} + new prompt" -f $shellStep,
+                                Write-Ci ("shell {0}/{1} @{2:N1}s: {3} + new prompt" -f $shellStep,
+                                    ($shellSteps.Count - 1),
                                     $swBoot.Elapsed.TotalSeconds, $shellSteps[$shellStep].Command) "Green"
                                 $shellStep++
                                 $shellPending = $false
@@ -961,7 +976,7 @@ try {
             $script:Result = "PASS"
             $script:Reason = "all $($OrderedMarkers.Count) ordered markers observed"
             if ($ScriptedShell) {
-                $script:Reason += "; all five shell responses and fresh prompts observed"
+                $script:Reason += "; all $($shellSteps.Count - 1) shell responses and fresh prompts observed"
             } else {
                 Write-PassExcerpt -Text $text -Path $excerptFile
             }
@@ -969,7 +984,7 @@ try {
             if ($ScriptedShell -and -not $serialStream) {
                 $script:Reason = "BOOT_TIMEOUT: serial socket connection not established in ${QemuTimeoutSec}s"
             } elseif ($found -eq $OrderedMarkers.Count) {
-                $script:Reason = "BOOT_TIMEOUT: shell step $shellStep/5 '$($shellSteps[$shellStep].Command)' response/new prompt missing in ${QemuTimeoutSec}s"
+                $script:Reason = "BOOT_TIMEOUT: shell step $shellStep/$($shellSteps.Count - 1) '$($shellSteps[$shellStep].Command)' response/new prompt missing in ${QemuTimeoutSec}s"
             } else {
                 $next = $OrderedMarkers[$found]
                 $script:Reason = "BOOT_TIMEOUT: $found/$($OrderedMarkers.Count) markers in ${QemuTimeoutSec}s; next expected: '$next'"
