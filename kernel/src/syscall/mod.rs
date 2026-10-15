@@ -3550,14 +3550,28 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                         tcb.reply_thread = Some(next_idx)
                                     });
                                     scheduler::with_tcb_mut(next_idx, |tcb| {
-                                        tcb.state = ThreadState::BlockedOnReceive
+                                        // L03-IPC: re-state only while the slot
+                                        // still names the popped client.
+                                        if tcb.generation == next_gen {
+                                            tcb.state = ThreadState::BlockedOnReceive;
+                                            // PLAN-PHASE10 10.1: pair the
+                                            // caller-side reply link (T4c.3) —
+                                            // this arm predated the pairing,
+                                            // so a chained SYS_CALL client was
+                                            // left waiting with reply_thread
+                                            // unset: the server's next
+                                            // REPLY_RECV dropped its reply as
+                                            // "not waiting for server" and the
+                                            // client wedged in BlockedOnReceive
+                                            // (lane-02 storage-d2: vfs_server's
+                                            // queued `blk` lookup hit exactly
+                                            // this and never answered again).
+                                            tcb.reply_thread = Some(server_idx);
+                                        }
                                     });
                                     // C2-D3 (feature `pi-inheritance`): the
                                     // chained client now reply-waits on the
-                                    // server — publish the donation. (Note:
-                                    // this arm predates the 10.1 caller-side
-                                    // pairing; the donation edge is recorded
-                                    // explicitly and does not depend on it.)
+                                    // server — publish the donation.
                                     #[cfg(feature = "pi-inheritance")]
                                     scheduler::pi_note_reply_wait(next_idx, server_idx);
                                 } else {
