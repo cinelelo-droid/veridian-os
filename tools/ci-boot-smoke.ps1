@@ -99,6 +99,7 @@ param(
     [switch]$QemuDebug,            # pass -D/-d int,cpu_reset like run-qemu.ps1
     [ValidateRange(1,4)] [int]$Smp = 4,
     [switch]$ScriptedShell,
+    [switch]$StorageD1,            # forward -StorageD1 to create-disk.ps1 (stage virtio-blk driver + vfs_server + D1 image)
     [string[]]$Profile = @()       # composite rows from $GateProfiles ('all' = every row)
 )
 
@@ -455,6 +456,7 @@ $GateProfiles = [ordered]@{
     }
     'storage' = @{
         KernelFeatures = 'storage-d1'
+        StorageD1      = $true   # create-disk.ps1 -StorageD1: stages the ring-3 driver + vfs_server ELFs
         Markers        = @('storage')
         QemuExtraArgs  = @(
             '-machine', 'q35',
@@ -607,6 +609,7 @@ if ($Profile.Count -gt 0) {
                     $rowCmd += " -QemuExtraArgs " +
                         (($extraArgs | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" }) -join ',')
                 }
+                if ($row.StorageD1) { $rowCmd += " -StorageD1" }
                 if ($SkipBuild) { $rowCmd += " -SkipBuild" }
                 if ($NoLock) { $rowCmd += " -NoLock" }
                 if ($QemuDebug) { $rowCmd += " -QemuDebug" }
@@ -791,8 +794,13 @@ try {
             # sentinel file that we read after the wait.
             $buildExitFile = Join-Path $LogDir "boot-smoke.build.exitcode"
             Remove-Item -LiteralPath $buildExitFile -Force -ErrorAction SilentlyContinue
+            # -StorageD1 also forwards verbatim: create-disk.ps1 then stages
+            # virtio_blk_driver.elf + vfs_server.elf into the initramfs and
+            # builds the deterministic VRD1FS image (storage-d2 evidence).
+            $storageD1Arg = ""
+            if ($StorageD1) { $storageD1Arg = " -StorageD1" }
             $buildCmd = "& '" + $createDisk + "' -BuildMode '" + $BuildMode + "'" +
-                $kernelFeaturesArg + "; " +
+                $kernelFeaturesArg + $storageD1Arg + "; " +
                 "Set-Content -LiteralPath '" + $buildExitFile + "' -Value `$LASTEXITCODE"
             $proc = Start-Process -FilePath "powershell.exe" `
                 -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass",
