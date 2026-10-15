@@ -151,7 +151,7 @@ def exercise_documents(session, records):
         start=tap('ret');session.expect(b'[DOCUMENT] operation=remove name=u60-copy.txt status=ready',start,120)
         session.expect(b'[FILES] visible root=tmp: entries=1 status=ready',start,120)
         capture('documents-file-removed',[(192,474,'Ficheiro removido da RAM.',None)])
-        checked('run stat tmp:u60-copy.txt',r'stat: err not-found',1)
+        checked('run stat tmp:u60-copy.txt',u55.u54.u53.u50.raw_literal('stat: err not-found'),1)
         checked('run cat tmp:u60-note.txt',u55.u54.u53.u50.raw_literal(draft))
         records.append({'documents_native_workflow':True,'draft':draft,'exclusive_existing_name_preserved':True,'remove_cancel_preserved':True,'confirmed_remove_observed_not_found':True,'search_sort_identity':'u60-copy.txt','input':'native PS/2 keyboard and mouse','storage':'tmp: RAM only'})
     finally:

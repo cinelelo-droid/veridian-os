@@ -87,3 +87,10 @@ accepts the same QEMU arguments as the full runner. Validation retains both
 sessions with separate source pins: the full carried regression and the final
 focused document run. A complete receive record preserves even an error-valued
 malformed opcode as a delivered request, so its typed refusal can be returned.
+
+`tools/run-u60-removal-tcg.py` isolates final removal postconditions with unequal
+file sizes: sort by bytes reverses name order, the selected copy is removed,
+`stat` returns not-found/code1, and `cat` verifies the original bytes afterwards.
+Known registry diagnostics may split stdout; the observer uses the established
+`raw_literal` comparator. Retained sessions keep their original verdicts; separate
+postvalidation never rewrites a failed observer session into a PASS.
