@@ -615,4 +615,51 @@ mod tests {
             "scratch-frame mint must pass CapRights::ALL, not 0xFFFF_FFFF"
         );
     }
+
+    // ── Lane-07 QEMU finding: registry gate must absorb transient call
+    //    refusal ───────────────────────────────────────────────────────
+    //
+    // Storage-profile serial (target/ci/lane07-storage): with the
+    // registry live and answering, the virtio_blk_driver gate's
+    // reg_lookup_call returned u64::MAX on "SYS_CALL: stale receiver
+    // frame" — the receiver was popped mid-rearm before its syscall
+    // frame was saved; the kernel requeues it and the refusal is
+    // transient by contract ("u64::MAX when the call itself failed").
+    // require_registry must retry a bounded number of times (yielding so
+    // the requeued receiver can run on single-CPU guests) before it may
+    // classify the registry as down — the one-shot check skipped both
+    // driver and vfs on a healthy registry.
+    #[test]
+    fn require_registry_retries_transient_call_refusal() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let main = read_src("init/src/main.rs");
+        let f = main
+            .find("fn require_registry(")
+            .expect("require_registry exists");
+        let body = &main[f..f + 3500];
+
+        // Bounded retry exists and terminates: an attempts counter
+        // increments inside a `loop` and still returns the failure.
+        assert!(body.contains("loop {"), "gate must loop to retry");
+        let attempts = body.find("attempts += 1").expect("retry counter");
+        let bail = body
+            .find("return Err(\"registry lookup failed\")")
+            .expect("bounded bail-out");
+        assert!(attempts < bail, "retry counter precedes the bail");
+        assert!(
+            body.contains("spin_loop"),
+            "retries must pace themselves (bounded spin; the stale receiver is BlockedOnReceive so yields cannot unstall it)"
+        );
+        // A timeout is still terminal without retry (deadline already
+        // proved unreachability).
+        let timeout = body
+            .find("SYS_ERR_IPC_TIMEOUT => return Err")
+            .expect("timeout arm returns");
+        assert!(
+            timeout < attempts || body[..attempts].contains("SYS_ERR_IPC_TIMEOUT"),
+            "timeout arm must not fall into the retry loop"
+        );
+        // Success still marks registry_up exactly once.
+        assert!(body.contains("registry up"), "up marker preserved");
+    }
 }

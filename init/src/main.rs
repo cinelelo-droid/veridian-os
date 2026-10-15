@@ -2469,17 +2469,41 @@ fn require_registry(registry_spawned: bool, registry_up: &mut bool) -> Result<()
     if !registry_spawned {
         return Err("registry not spawned");
     }
-    let mut out = RecvOutput::new();
-    match reg_lookup_call(&mut out, 1_000_000) {
-        0 | 1 => {
-            if !*registry_up {
-                print("[INIT] registry up\n");
-                *registry_up = true;
+    // A lookup that fails with u64::MAX is a TRANSIENT by the syscall
+    // contract (e.g. "SYS_CALL: stale receiver frame" while the server is
+    // between dequeue and frame-save on re-arm — the kernel requeues the
+    // receiver, so the next call lands cleanly). Skipping the dependent
+    // spawn on one transient refusal would permanently classify a live
+    // registry as down; bound the retry so a genuinely dead server still
+    // fails fast. Timeouts are NOT retried — the deadline already spent
+    // its wait proving unreachability.
+    let mut attempts = 0u32;
+    loop {
+        let mut out = RecvOutput::new();
+        match reg_lookup_call(&mut out, 1_000_000) {
+            0 | 1 => {
+                if !*registry_up {
+                    print("[INIT] registry up\n");
+                    *registry_up = true;
+                }
+                return Ok(());
             }
-            Ok(())
+            SYS_ERR_IPC_TIMEOUT => return Err("registry lookup timed out"),
+            _ => {
+                attempts += 1;
+                if attempts >= 4 {
+                    return Err("registry lookup failed");
+                }
+                // No deliberate yield: the requeued receiver is
+                // BlockedOnReceive, not runnable — yields cannot unstall
+                // it. The transient clears when the server finishes its
+                // re-arm (timer IRQs still preempt us), so a small
+                // bounded spin is the honest retry.
+                for _ in 0..4096 {
+                    core::hint::spin_loop();
+                }
+            }
         }
-        SYS_ERR_IPC_TIMEOUT => Err("registry lookup timed out"),
-        _ => Err("registry lookup failed"),
     }
 }
 
