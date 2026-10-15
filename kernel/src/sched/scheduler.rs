@@ -1625,28 +1625,34 @@ pub fn init() {
     crate::serial_println!("[SCHED] Initialized heapless scheduler on BSP");
 }
 
-/// Lane-10 (2026-10-15): spawn-time CPU spread was evaluated and REJECTED
-/// for this tree — not because the `assigned_cpu = 0` default is policy-
-/// load-bearing, but because remote first-dispatch of a never-run thread
-/// crashes `switch_to` (kernel #GP at its `retq`; WSL2-KVM SMP4,
-/// kernel/logs/lane10/ADJUDICATION.md §9). Both candidate deliveries —
-/// direct remote-ready-list push and the ratified migration mailbox —
-/// hit the same fault at the first remote dispatch of a spawned thread,
-/// so the defect lives in cross-core context-switch handling, outside
-/// spawn placement. Threads that have already run migrate fine (R0.1C.2
-/// fixture path); a fresh `Context::new_user_thread` frame first-executed
-/// on an AP does not. Revisit once remote first-dispatch is audited.
+/// Lane-10 (2026-10-15): spawn-time CPU spread — RESOLVED.
 ///
-/// `tcb.assigned_cpu = 0` therefore stays the sole spawn default, and the
-/// ai-daemon's desired-core mailbox (init/src/main.rs RX_DESIRED_CPU) is
-/// the sanctioned lever for moving a live thread off core 0.
+/// The original "cross-core first dispatch crashes `switch_to` at `retq`"
+/// defect (WSL2-KVM SMP4, kernel/logs/lane10/ADJUDICATION.md §9) was
+/// root-caused to an ownership violation, not to spawn placement or the
+/// `Context::new_user_thread` frame: a pushed-back IDLE thread sits in
+/// its core's ready list at priority 0 with an all-CPU affinity mask, so
+/// `handle_pull_task_ipi` work stealing (and the migrate/affinity verbs)
+/// could migrate an idle-reserved index (0..3) into a foreign run queue.
+/// The idle `switch_ctx` is not a portable frame — on the BSP it is the
+/// live boot-execution continuation saved on the physmap-aliased boot
+/// stack — so a remote first dispatch consumed a frame that the owning
+/// core's idle fallback could consume concurrently (double dispatch),
+/// and `switch_to`'s `ret` faulted on the picked-over stack.
+///
+/// Every migration funnel now refuses `idx < 4` via
+/// `placement::migration_candidate_is_legal` (see `begin_remote_migration`
+/// and the r01a-host regression `idle_reserved_indices_can_never_enter_
+/// remote_migration`). With idle placement permanently core-local, remote
+/// first dispatch only ever involves `KERNEL_STACKS`-resident frames —
+/// spread is safe and stays enabled.
 
-/// Lane-10 WIP (instrumented re-test): spawn-time placement cursor for the
-/// round-robin spread over the online CPU set.
+/// Spawn-time placement cursor for the round-robin spread over the
+/// online CPU set.
 static SPAWN_CPU_CURSOR: AtomicU64 = AtomicU64::new(0);
 
-/// Spawn-time placement policy (re-applied under instrumented repro to
-/// isolate the remote first-dispatch fault). See the rejection note above.
+/// Spawn-time placement policy: round-robin over `ONLINE_TLB_CPUS` once
+/// the scheduler is live; BSP-only before that and on UP topologies.
 fn spawn_placement_cpu() -> u8 {
     if !SCHEDULER_ACTIVE.load(Ordering::Acquire) {
         return 0;
@@ -1705,7 +1711,7 @@ pub fn create_user_thread(
     tcb.state = ThreadState::Ready; // CRITICAL: Thread must be ready to be scheduled!
     tcb.configure_user(entry, user_stack_top, vspace);
     tcb.kernel_stack_top = stack_top;
-    // Lane-10 instrumented re-test: spread while scheduler is live.
+    // Lane-10: round-robin spawn spread over the online CPU set.
     let assigned = spawn_placement_cpu();
     tcb.assigned_cpu = assigned;
     tcb.set_user_arg0(user_arg0);
@@ -1765,7 +1771,7 @@ pub fn create_managed_user_thread(
     tcb.vspace_root = vspace_root;
     tcb.set_cspace(cspace_root);
     tcb.set_user_arg0(user_arg0);
-    // Lane-10 instrumented re-test: managed children spread across online CPUs.
+    // Lane-10: managed children spread across online CPUs.
     tcb.assigned_cpu = spawn_placement_cpu();
 
     *THREADS[idx].lock() = Some(ThreadEntry {
@@ -2987,7 +2993,7 @@ pub fn start_thread(thread_idx: usize) -> Result<(), &'static str> {
         drop(thread);
         push_ready_back_inner(&mut q, pri, thread_idx);
         drop(q);
-        // Lane-10 instrumented re-test: a spread start lands on a remote
+        // Lane-10: a spread start lands on a remote
         // queue — wake that core now.
         preempt_remote_if_needed(cpu);
         r01e_trace_tcb("TCB_ENQUEUE", thread_idx);
