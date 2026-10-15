@@ -187,6 +187,51 @@ pub const fn recv_wait_frame_live(
     }
 }
 
+/// L03-IPC (send-side stale-frame drop): the wait-identity check for an
+/// endpoint send-queue waiter — the symmetric twin of
+/// `recv_wait_frame_live`.
+///
+/// A thread only ever enters an endpoint's send queue inside a
+/// send-family syscall — `SYS_SEND` or `SYS_CALL` — so a genuinely
+/// queued `BlockedOnSend` waiter holds a saved `SyscallFrame` decoding
+/// one of those numbers for as long as the wait is live.  Any other
+/// `rax` (a receive frame from a re-block on another edge, a stale
+/// reply-wait frame, arbitrary residue) or the absence of a saved frame
+/// proves the wait ended elsewhere and the intrusive link is leftover:
+/// the pop must DROP the entry, never re-link it, never deliver it, and
+/// never pair it into a reply wait — the reply-pairing consumers
+/// (`is_syscall` → `reply_wait::begin`) must only ever see a live
+/// send-family frame.
+///
+/// Two waiter classes exist on the send queue and this predicate covers
+/// only the `BlockedOnSend` one.  The fault arm's parked `Faulted`
+/// sender (handle_user_fault's queued arm) is NOT a syscall wait — its
+/// saved frame is pre-fault residue and not authoritative — so callers
+/// exempt `Faulted` from this gate while still refusing to reply-pair
+/// it (a parked Faulted thread cannot be a CALL client, and a stale
+/// `SYS_CALL` frame on one must never re-pair it to a server it never
+/// called).  Generation/state cannot make these distinctions — the slot
+/// generation only turns over on reuse, and `BlockedOnSend` +
+/// `SYS_CALL` is also the exact shape of a queued CALL client — so the
+/// frame is the only wait-identity evidence available, the same
+/// limitation documented on `recv_wait_frame_live`.
+///
+/// `saved_rax` is `None` when the TCB holds no saved frame (only
+/// reachable through residual linkage — an in-syscall block always
+/// installs one).  `sys_send`/`sys_call` pass the ABI numbers in so
+/// this module stays dependency-free for the host harness.
+#[inline]
+pub const fn send_wait_frame_live(
+    saved_rax: Option<u64>,
+    sys_send: u64,
+    sys_call: u64,
+) -> bool {
+    match saved_rax {
+        Some(rax) => rax == sys_send || rax == sys_call,
+        None => false,
+    }
+}
+
 /// Errors returned by the hardware-independent run-queue placement model.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PlacementError {

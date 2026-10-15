@@ -782,6 +782,26 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         }
         let next_frame = unsafe { &mut *(next_frame_addr as *mut crate::syscall::SyscallFrame) };
 
+        // L03-IPC (send-side stale-frame drop): the chained fastpath
+        // delivers registers read straight off the queued client's saved
+        // frame and unconditionally re-parks it as a reply-waiter on this
+        // server. That contract is only valid for a queued SYS_CALL
+        // client — a plain SYS_SEND waiter must be woken, not paired; a
+        // Faulted fault-report sender is never a CALL client; and a
+        // stale-frame / residual-link entry must be dropped, never
+        // delivered or paired. All three defer to the slowpath, which
+        // runs the same wait-identity gate (drop permanently, never
+        // re-link, never mis-pair).
+        if next_client_entry.tcb.state != ThreadState::BlockedOnSend
+            || next_client_entry.tcb.active_on_cpu.is_some()
+            || next_frame.rax != 33
+        {
+            drop(next_client_lock);
+            drop(client_lock);
+            current_entry.tcb.reply_thread = Some(reply_idx);
+            return 0;
+        }
+
         let mut q = match crate::sched::scheduler::CORE_QUEUES[cpu as usize].try_lock() {
             Some(lk) => lk,
             None => {
