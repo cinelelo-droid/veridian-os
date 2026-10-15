@@ -6580,3 +6580,6 @@ pub mod gcp_exec;
 pub mod gcp_exec_tests;
 
 
+// Lane 09 (memory-mm): MAP_ANON flag-namespace parity + agent-memory
+// grant-tank ceiling audit gates.
+pub mod mm_agent_mem_ceiling;
