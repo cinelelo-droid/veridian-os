@@ -59,13 +59,10 @@
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tools\ci-boot-smoke.ps1
 #   powershell -File tools\ci-boot-smoke.ps1 -SkipBuild            # reuse ESP
 #   powershell -File tools\ci-boot-smoke.ps1 -BuildTimeoutSec 900  # cold cache
-<<<<<<< HEAD
 #   powershell -File tools\ci-boot-smoke.ps1 -Markers storage `
 #       -KernelFeatures storage-d1 -QemuExtraArgs '-device','virtio-blk-pci,drive=v0','-drive','id=v0,if=none,format=raw,file=D:\vblk.img'
 #   powershell -File tools\ci-boot-smoke.ps1 -Markers linux-guest-96m -KernelFeatures linux-guest-96m   # KVM/SVM host only
-=======
 #   powershell -File tools\ci-boot-smoke.ps1 -SkipBuild -Smp 1 -ScriptedShell
->>>>>>> apex/e2e
 
 [CmdletBinding()]
 param(
@@ -77,17 +74,13 @@ param(
     [string]$LogDir = "",          # default: <repo>\target\ci
     [switch]$SkipBuild,            # reuse existing target\esp image
     [switch]$NoLock,               # skip lane mutexes (dedicated runner)
-<<<<<<< HEAD
     [string]$KernelFeatures = "",  # kernel --features, forwarded to create-disk.ps1
     [string[]]$Markers = @(),      # marker profile names and/or literal markers (ordered)
     [string]$TargetRoot = "",      # gate another worktree's tree; default = this worktree
     [string[]]$QemuExtraArgs = @(),# extra QEMU argv entries (matrix rows needing devices)
-    [switch]$QemuDebug             # pass -D/-d int,cpu_reset like run-qemu.ps1
-=======
     [switch]$QemuDebug,            # pass -D/-d int,cpu_reset like run-qemu.ps1
     [ValidateRange(1,4)] [int]$Smp = 4,
     [switch]$ScriptedShell
->>>>>>> apex/e2e
 )
 
 $ErrorActionPreference = "Stop"
