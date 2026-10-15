@@ -434,3 +434,71 @@ x86_64-unknown-none --features <f>`, this worktree, 2026-10-15):
 
 The `pi-inheritance` standalone break is lane 10's in-flight wiring —
 documented, not fixed by this lane.
+
+## L13-5 non-registry bearer-token audit + TCB bound-thread generation stamp (sec-remediation r5)
+
+L13-4 closed the `VirtioDevice` hole (non-registry bearer tokens naming
+`VIRTIO_DEVICES` state with no generation and no reclaim channel). This
+wave enumerates the whole class — every `CapType` whose
+`registry_table()` returns `None` / carries `GEN_NONE` — plus the
+registry-object *interior references* that bypass generation machinery.
+
+| `CapType` (non-registry) | Names | Owner-death / stale-alias disposition |
+| --- | --- | --- |
+| `Null` | nothing | sentinel, no authority — SAFE |
+| `VSpace` | phys page-table root → `VSpaceRecord` | `sweep_dead_owner_vspaces` at the reclaim drains; bare `owner_cspace_root` id with the documented recycled-id deferral — RECLAIMED (L13 r1) |
+| `IoPort` | `[start,end]` range encoded in `object_ref` | effects are copied into the target `Tcb::allowed_io_ranges`; recomputed on revoke — names no mutable registry object — SAFE |
+| `Interrupt` | IRQ range encoded in `object_ref` | source/range authority only; the live binding is a generation-exact `Notification` capability + `sweep_dead_irq_bindings` (IOAPIC mask before slot drop) — RECLAIMED (L13-2) |
+| `Policy` | authority token, `object_ref = 0` | names no mutable object; same-root/cross-root target gates landed with lane-14 — SAFE |
+| `SharedFrame` | inert token (IPC-transfer-excluded; no syscall verb consumes it) | names no kernel state — SAFE |
+| `VirtioDevice` | `VIRTIO_DEVICES` entry | L13-4 closure: `owner_cspace_root` stamp + `sweep_dead_virtio_devices` + tombstone-no-recycle — CLOSED |
+
+Registry-backed types audited for interior bare references:
+
+| Interior reference | Disposition |
+| --- | --- |
+| Endpoint/notification wait-queue entries | `(idx, generation)` peers — gen-gated since lane-03; `remove_thread(_timed_out)_from_ipc_queues` — SAFE |
+| `BoundInterrupt.notification` | full generation-exact `Capability`; `cap_still_live` probe — SAFE |
+| `DmaDomainObject.notification` | generation-exact `ObjectHandle`; domain teardown drops it — SAFE |
+| `VmObject.vcpu_table` / `VcpuObject.vm_id` / `gmem_id` | bare ids, but every free path is `live_handle`/`slot_matches_handle`-authoritative with identity-checked table clears; children never outlive the parent pass — SAFE |
+| `Tcb.{fault_handler, cspace_root}` | full `Capability` values; `cspace_root` additionally pins the CNode via `PinReason::CspaceRoot` — SAFE |
+| `Tcb.{reply_thread, pi_donated_to, donated_by, pi_counterpart}` | transient intra-scheduler indices, die with the TCB (PI fields are the lane-10 documented TRANSIENT-STALE scope) — SAFE |
+| `TcbObject.bound_thread_idx` | **CONFIRMED HOLE → CLOSED this wave** |
+
+**The hole.** A `Tcb` capability is registry-backed and generation-exact,
+but the *object* bound its scheduler target as a bare `THREADS` slot
+index. `scheduler::delete_thread` frees the slot and a later
+`Tcb::new` recycles it; a TCB object retained in a sibling CSpace (the
+A3 contract deliberately refuses CSpace destruction while it owns a TCB
+object) then kept naming — and controlling — the recycled occupant for
+every `bound_tcb_thread_idx` consumer (`TCB_DELETE`, `SET_PRIORITY`,
+`SUSPEND`, `RESUME`, `CONFIGURE`, `START`, fault-handler/snapshot/reply,
+`IOPORT_ENABLE`, `SET_AFFINITY`) and for
+`caller_has_tcb_write_cap_for_vspace`.
+
+**The fix (same pattern as the IPC-queue `(idx, generation)` peers).**
+
+* `TcbObject.bound_thread_gen: u64` is stamped from `Tcb::generation`
+  inside `bind_thread` (CAP_SPACE → THREADS, the lawful direction).
+  Production generations are monotonic ≥ 1 (`NEXT_GENERATION` starts at
+  1); a binding stamped while the slot is empty records 0 and can never
+  alias a real thread.
+* `bound_tcb_thread_idx` resolves the stamped pair generation-exact —
+  `with_tcb_mut(idx, |t| t.generation == bound_gen)` — and refuses
+  "bound thread no longer exists" on miss. The stale pair stays stored
+  but inert: no consumer can fire it.
+* `caller_has_tcb_write_cap_for_vspace` applies the same gen check, so a
+  dead binding confers no authority over a recycled thread's VSpace.
+* Re-issue policy: `bound_thread_live_idx` (the bind-gate probe in
+  `SYS_TCB_CREATE` × 2, `SYS_TCB_BIND_CURRENT`, `SYS_TCB_BIND_THREAD`)
+  tombstones a dead binding and treats the object as unbound — a
+  WRITE-only cap may re-bind it. Rebind over a *live* foreign binding
+  still requires REVOKE (unchanged).
+* No sweep/latch needed: unlike VIRTIO_DEVICES there is no long-running
+  teardown at death; the binding self-invalidates at resolution, so
+  `delete_thread` never touches CAP_SPACE (THREADS → CAP_SPACE remains
+  forbidden).
+
+Host coverage: `sec_capiso` L13-5 wave — `bound_tcb_stale_binding_refuses_recycled_slot`,
+`bound_tcb_dead_binding_reissue_without_revoke`,
+`bound_tcb_tombstone_cannot_alias_new_instance` (3 tests).

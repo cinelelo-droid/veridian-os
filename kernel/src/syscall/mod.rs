@@ -1160,7 +1160,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
             let priority =
                 match crate::cap::space::with_tcb_object_mut(&tcb_cap, |tcb_obj| {
-                    if tcb_obj.bound_thread_idx().is_some() {
+                    // L13-5: a stale binding (dead/recycled target) is
+                    // tombstoned and counts as unbound — the TCB object is
+                    // re-issuable.
+                    if tcb_obj.bound_thread_live_idx().is_some() {
                         return Err("TCB object already bound to a thread");
                     }
                     Ok(tcb_obj.priority())
@@ -1192,7 +1195,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
             let bind_result =
                 crate::cap::space::with_tcb_object_mut(&tcb_cap, |tcb_obj| {
-                    if tcb_obj.bound_thread_idx().is_some() {
+                    if tcb_obj.bound_thread_live_idx().is_some() {
                         return Err("TCB object became bound during creation");
                     }
                     tcb_obj.bind_thread(thread_idx);
@@ -1367,7 +1370,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
             let result =
                 crate::cap::space::with_tcb_object_mut(&tcb_cap, |tcb_obj| match tcb_obj
-                    .bound_thread_idx()
+                    .bound_thread_live_idx()
                 {
                     Some(existing)
                         if existing != current_idx && !tcb_cap.has_right(CapRights::REVOKE) =>
@@ -1444,7 +1447,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
             let result =
                 crate::cap::space::with_tcb_object_mut(&tcb_cap, |tcb_obj| match tcb_obj
-                    .bound_thread_idx()
+                    .bound_thread_live_idx()
                 {
                     Some(existing)
                         if existing != target_idx && !tcb_cap.has_right(CapRights::REVOKE) =>

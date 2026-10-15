@@ -405,11 +405,16 @@ pub(super) fn rollback_anon_user_pages(
 /// dispatch-arm gate sequence — same visibility idiom as
 /// `ensure_policy_target_isolation` below.
 pub(crate) fn bound_tcb_thread_idx(tcb_cap: &Capability) -> Result<usize, &'static str> {
-    match crate::cap::space::with_tcb_object_mut(tcb_cap, |tcb_obj| {
-        tcb_obj.bound_thread_idx()
-    }) {
-        Some(Some(idx)) => {
-            if scheduler::with_tcb_mut(idx, |_| ()).is_some() {
+    // L13-5: the binding is a stamped (idx, generation) pair. Resolve the
+    // pair under CAP_SPACE, then verify against the scheduler — a bare-idx
+    // check ("is the slot occupied?") would let a stale binding alias a
+    // recycled THREADS slot. The stale binding itself is left in place:
+    // every consumer resolves generation-exact, so it can never fire, and
+    // the bind gates (`bound_thread_live_idx`) tombstone it lazily on the
+    // re-issue path.
+    match crate::cap::space::with_tcb_object_mut(tcb_cap, |tcb_obj| tcb_obj.bound_thread()) {
+        Some(Some((idx, bound_gen))) => {
+            if scheduler::with_tcb_mut(idx, |tcb| tcb.generation == bound_gen).unwrap_or(false) {
                 Ok(idx)
             } else {
                 Err("TCB object bound thread no longer exists")
