@@ -1070,6 +1070,15 @@ pub static AP_BOOTSTRAP_CONTROL_R2: ApBootstrapControlR2 = ApBootstrapControlR2:
 impl ApBootstrapControlR2 {
     /// Internal helper: classify, then attempt the exact CAS; on failure
     /// reclassify the exact word returned by the CAS.
+    ///
+    /// Commit helping is wait-free: a peer helper's forward progress is not a
+    /// rejection. When the live word has already moved off `predecessor`
+    /// (pre-CAS load) or the CAS reports a different word, return that observed
+    /// word so the bounded helping loop re-matches on the new state and keeps
+    /// helping. Same-epoch words only move forward through the chain, so a
+    /// `WrongState` classification here always means peer progress; the loop's
+    /// own match reports genuine wrong states. Stale epoch, terminal words,
+    /// and illegal transitions remain hard rejections.
     fn cas_or_classify_progress(
         &self,
         expected_epoch: AttemptEpoch,
@@ -1077,13 +1086,17 @@ impl ApBootstrapControlR2 {
         successor: ApBootState,
     ) -> Result<EpochStateWord, AdvanceRejected> {
         let current = self.state_word();
-        classify_advance(
+        match classify_advance(
             current,
             expected_epoch,
             predecessor,
             successor,
             OwnerRole::Helper,
-        )?;
+        ) {
+            Ok(()) => {}
+            Err(AdvanceRejected::WrongState { .. }) => return Ok(current),
+            Err(rejected) => return Err(rejected),
+        }
         let next_word = EpochStateWord::pack(expected_epoch, successor, TerminalCause::None);
         match self.word.compare_exchange(
             current.get(),
@@ -1094,14 +1107,16 @@ impl ApBootstrapControlR2 {
             Ok(_) => Ok(next_word),
             Err(observed) => {
                 let observed_word = EpochStateWord(observed);
-                classify_advance(
+                match classify_advance(
                     observed_word,
                     expected_epoch,
                     predecessor,
                     successor,
                     OwnerRole::Helper,
-                )?;
-                Ok(observed_word)
+                ) {
+                    Ok(()) | Err(AdvanceRejected::WrongState { .. }) => Ok(observed_word),
+                    Err(rejected) => Err(rejected),
+                }
             }
         }
     }
