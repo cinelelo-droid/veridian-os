@@ -12,7 +12,7 @@
 #      serial console routed to a log file (-serial file:...), poll the log
 #      for an ordered marker chain and a reject list, stop QEMU as soon as
 #      the chain completes or the bound expires.
-#   4. Print PASS/FAIL summary; exit 0 on PASS, 1 on any failure.
+#   4. Print PASS/FAIL summary; process exit code per the contract below.
 #
 # QEMU args mirror the run-qemu.ps1 default (-NoGraphic) path; -serial stdio
 # is replaced by -serial file:<log> so the guest console is captured while
@@ -29,10 +29,58 @@
 # time for the gated work. Lock waits are contention waits and are bounded
 # separately (-LockTimeoutSec).
 #
+# Matrix mode (lane-17):
+#   -KernelFeatures <string>   forwarded to create-disk.ps1 -KernelFeatures,
+#                              i.e. cargo build -p veridian-kernel --features
+#                              <string>. Ignored under -SkipBuild.
+#   -Markers <string[]>        expected-marker spec. Each element is either a
+#                              named profile ($MarkerProfiles: 'default',
+#                              'linux-guest-96m', 'storage') or a literal marker
+#                              string; all entries are matched in order on the
+#                              serial stream. Omit -Markers to keep the
+#                              built-in default chain (unchanged behaviour).
+#   -TargetRoot <path>         gate a different worktree's tree (dedicated
+#                              runner / matrix use). Default: this worktree.
+#   -QemuExtraArgs <string[]>  extra QEMU argv entries, appended after the
+#                              standard args. Needed by rows that require a
+#                              device the default QEMU line lacks, e.g. the
+#                              'storage' profile needs a virtio-blk drive;
+#                              'linux-guest-96m' needs an SVM-capable accel/cpu.
+#   -Profile <name[,name]|all> composite mode (lane-17 r2): runs each named
+#                              row of $GateProfiles through this same gate as
+#                              a bounded child process (row -> KernelFeatures
+#                              + Markers + QemuExtraArgs) and prints a matrix
+#                              summary. -Smp/-ScriptedShell/-SkipBuild/-NoLock
+#                              and all timeouts pass through to every row;
+#                              -KernelFeatures/-Markers/-QemuExtraArgs are
+#                              ignored in profile mode (the row table is
+#                              authoritative). Exit code = WORST row result.
+#                              The 'storage' row auto-creates a scratch
+#                              virtio-blk image (tools\build_d1_disk.py;
+#                              zeroed 8 MiB fallback) and deletes it after
+#                              the row. 'linux-guest-96m' documents an
+#                              SVM-accelerator requirement — under Windows
+#                              TCG it fails closed at the SVM marker.
+#
+# Exit codes (distinct failure classes for CI triage):
+#   0  PASS          - all ordered markers observed
+#   1  BOOT_FAIL     - build fail/timeout, QEMU early exit, marker timeout,
+#                      or other infra failure (Reason has the detail prefix)
+#   2  LOCK_TIMEOUT  - a lane mutex (.lck-build/.lck-qemu) was not acquired
+#                      within -LockTimeoutSec
+#   3  FATAL_MARKER  - a reject/fatal marker matched the guest serial log
+#
 # Usage:
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tools\ci-boot-smoke.ps1
 #   powershell -File tools\ci-boot-smoke.ps1 -SkipBuild            # reuse ESP
 #   powershell -File tools\ci-boot-smoke.ps1 -BuildTimeoutSec 900  # cold cache
+#   powershell -File tools\ci-boot-smoke.ps1 -Markers storage `
+#       -KernelFeatures storage-d1 -QemuExtraArgs '-device','virtio-blk-pci,drive=v0','-drive','id=v0,if=none,format=raw,file=D:\vblk.img'
+#   powershell -File tools\ci-boot-smoke.ps1 -Markers linux-guest-96m -KernelFeatures linux-guest-96m   # KVM/SVM host only
+#   powershell -File tools\ci-boot-smoke.ps1 -SkipBuild -Smp 1 -ScriptedShell
+#   powershell -File tools\ci-boot-smoke.ps1 -Profile default,storage
+#   powershell -File tools\ci-boot-smoke.ps1 -Profile all -ScriptedShell
+#   powershell -File tools\ci-boot-smoke.ps1 -Profile storage -TargetRoot C:\path\to\other-worktree
 
 [CmdletBinding()]
 param(
@@ -44,11 +92,19 @@ param(
     [string]$LogDir = "",          # default: <repo>\target\ci
     [switch]$SkipBuild,            # reuse existing target\esp image
     [switch]$NoLock,               # skip lane mutexes (dedicated runner)
-    [switch]$QemuDebug             # pass -D/-d int,cpu_reset like run-qemu.ps1
+    [string]$KernelFeatures = "",  # kernel --features, forwarded to create-disk.ps1
+    [string[]]$Markers = @(),      # marker profile names and/or literal markers (ordered)
+    [string]$TargetRoot = "",      # gate another worktree's tree; default = this worktree
+    [string[]]$QemuExtraArgs = @(),# extra QEMU argv entries (matrix rows needing devices)
+    [switch]$QemuDebug,            # pass -D/-d int,cpu_reset like run-qemu.ps1
+    [ValidateRange(1,4)] [int]$Smp = 4,
+    [switch]$ScriptedShell,
+    [string[]]$Profile = @()       # composite rows from $GateProfiles ('all' = every row)
 )
 
 $ErrorActionPreference = "Stop"
 $ProjectRoot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
+if ($TargetRoot) { $ProjectRoot = (Resolve-Path -LiteralPath $TargetRoot).Path }
 $LaneRoot = Split-Path -Parent $ProjectRoot
 
 if (-not $LogDir) { $LogDir = Join-Path $ProjectRoot "target\ci" }
@@ -61,6 +117,7 @@ $qemuOutLog  = Join-Path $LogDir "boot-smoke.qemu-out.log"
 $qemuErrLog  = Join-Path $LogDir "boot-smoke.qemu-err.log"
 $qemuDbgLog  = Join-Path $LogDir "boot-smoke.qemu-dbg.log"
 $excerptFile = Join-Path $LogDir "boot-smoke.pass-excerpt.txt"
+$commandsLog = Join-Path $LogDir "boot-smoke.commands.txt"
 
 # -- Marker contract -----------------------------------------------------
 # Ordered boot markers asserted on the guest serial stream. All strings are
@@ -86,6 +143,12 @@ $OrderedMarkers = @(
     # marker past the QEMU bound. llm_agent spawn is the deepest marker that
     # is deterministic in this environment.
 )
+if ($ScriptedShell) {
+    $OrderedMarkers += @(
+        '[INIT] agent llm_agent spawned',
+        '[INIT] agent vision_agent spawned'
+    )
+}
 
 # Fatal/reject markers: immediate FAIL, no waiting for the rest of the chain.
 # NOTE: '#BP' is deliberately absent (kernel self-tests int3); '#PF'/'#GP'
@@ -97,6 +160,63 @@ $RejectMarkers = @(
     'Invalid BootInfo from bootloader',
     '[FATAL] System halted'
 )
+
+# -- Marker matrix profiles (lane-17) -------------------------------------
+# Named ordered-marker lists selectable through -Markers. 'default' binds to
+# the built-in chain above *by reference*, so the profile always mirrors the
+# historical gate list as defined here.
+#
+# Profile pairing notes:
+#   linux-guest-96m: pair with -KernelFeatures linux-guest-96m. Markers are
+#     only reachable on an SVM-capable accelerator (e.g. WSL2 /dev/kvm with
+#     -cpu host,+svm,+npt,+nrip-save); qemu64-TCG cannot pass.
+#   storage: pair with -KernelFeatures storage-d1 and attach a virtio-blk
+#     device via -QemuExtraArgs; without one the kernel prints
+#     '[PHASE4] virtio-pci device not present: SKIP' and the row fails closed.
+$MarkerProfiles = [ordered]@{
+    'default'         = $OrderedMarkers
+    'linux-guest-96m' = @(
+        '[BOOT] VeridianOS Bootloader',
+        '[KERN] VeridianOS boot',
+        '[KERN] BootInfo validated',
+        '[KERN] Memory management initialized',
+        '[HYP] selected backend=SVM',
+        '[HYP-LINUX] prepared guest RAM: 96 MiB',
+        '[HYP-LINUX] payload validated before VM-entry',
+        '[HYP-LINUX] smoke complete: result=InitReached',
+        'VeridianOS Phase V: Userland Transition',
+        '[KERN] Found initramfs',
+        '[LOADER] Process spawned and scheduled',
+        '[SCHED] Scheduler started',
+        '[init] Initramfs loaded successfully at ring 3!',
+        "[init] Found and spawning 'registry.elf'",
+        "[init] Found and spawning 'llm_agent.elf'"
+    )
+    'storage'         = @(
+        '[BOOT] VeridianOS Bootloader',
+        '[KERN] VeridianOS boot',
+        '[KERN] BootInfo validated',
+        '[KERN] Memory management initialized',
+        # Under storage-d1 (= pci-program -> iommu-program) the kernel takes
+        # the iommu-program branch in main.rs, which calls pci::probe_into:
+        # the '[PCI] probe complete' line is only emitted by the non-iommu
+        # branch. The observable enumeration marker is the per-device line
+        # (matches lane08 storage-d1 evidence: '[PCI] device bdf=...' at
+        # serial line ~105, before '[D1] blk device found' at ~150).
+        '[PCI] device bdf=',
+        '[D1] blk device found',
+        '[PHASE4] virtio-pci transport initialized',
+        '[PHASE4] broker provisioned virtio-blk',
+        '[D1] broker grant complete',
+        'VeridianOS Phase V: Userland Transition',
+        '[KERN] Found initramfs',
+        '[LOADER] Process spawned and scheduled',
+        '[SCHED] Scheduler started',
+        '[init] Initramfs loaded successfully at ring 3!',
+        "[init] Found and spawning 'registry.elf'",
+        "[init] Found and spawning 'llm_agent.elf'"
+    )
+}
 
 # -- Helpers -------------------------------------------------------------
 
@@ -137,6 +257,17 @@ function Test-OrderedMarkers {
     return $found
 }
 
+function Get-RejectMarker {
+    param([string]$Text)
+    foreach ($r in $RejectMarkers) {
+        if ($Text.Contains($r)) { return $r }
+    }
+    if ($ScriptedShell -and $Text -match '(?i)receiver[- ]slot[^\r\n]*reused|unhandled[^\r\n]*fault|\bFATAL\b') {
+        return $Matches[0]
+    }
+    return $null
+}
+
 function Enter-LaneMutex {
     param([string]$Name)
     if ($NoLock) { return $null }
@@ -145,6 +276,9 @@ function Enter-LaneMutex {
     $waited = $false
     $waitStart = Get-Date
     while ($true) {
+        if ($ScriptedShell -and (Get-Date) -ge $deadline) {
+            throw "Timed out (${LockTimeoutSec}s) waiting for lane mutex .lck-$Name at $dir"
+        }
         try {
             New-Item -ItemType Directory -Path $dir -ErrorAction Stop | Out-Null
             Set-Content -LiteralPath (Join-Path $dir "holder.txt") -ErrorAction SilentlyContinue `
@@ -155,20 +289,21 @@ function Enter-LaneMutex {
             }
             return $dir
         } catch {
-            # Held or stale. Reclaim only if clearly stale AND no matching
-            # live process (LANES.md: >10 min stale + no holder process).
-            $item = Get-Item -LiteralPath $dir -ErrorAction SilentlyContinue
-            if ($item -and ((Get-Date) - $item.CreationTime).TotalSeconds -gt $LockStaleSec) {
-                $procs = @()
-                if ($Name -eq "qemu") {
-                    $procs = @(Get-Process -Name "qemu-system-x86_64" -ErrorAction SilentlyContinue)
-                } else {
-                    $procs = @(Get-Process -Name "cargo", "rustc" -ErrorAction SilentlyContinue)
-                }
-                if ($procs.Count -eq 0) {
-                    Write-Ci "reclaiming stale .lck-$Name (age > ${LockStaleSec}s, no live holder)" "Yellow"
-                    Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
-                    continue
+            # Scripted runs never reclaim another lane's lock.
+            if (-not $ScriptedShell) {
+                $item = Get-Item -LiteralPath $dir -ErrorAction SilentlyContinue
+                if ($item -and ((Get-Date) - $item.CreationTime).TotalSeconds -gt $LockStaleSec) {
+                    $procs = @()
+                    if ($Name -eq "qemu") {
+                        $procs = @(Get-Process -Name "qemu-system-x86_64" -ErrorAction SilentlyContinue)
+                    } else {
+                        $procs = @(Get-Process -Name "cargo", "rustc" -ErrorAction SilentlyContinue)
+                    }
+                    if ($procs.Count -eq 0) {
+                        Write-Ci "reclaiming stale .lck-$Name (age > ${LockStaleSec}s, no live holder)" "Yellow"
+                        Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
+                        continue
+                    }
                 }
             }
             if ((Get-Date) -gt $deadline) {
@@ -176,7 +311,11 @@ function Enter-LaneMutex {
             }
             if (-not $waited) { Write-Ci "waiting for .lck-$Name (held by another lane)..." "DarkGray" }
             $waited = $true
-            Start-Sleep -Seconds 5
+            if ($ScriptedShell) {
+                Start-Sleep -Milliseconds ([int][Math]::Max(1, [Math]::Min(500, ($deadline - (Get-Date)).TotalMilliseconds)))
+            } else {
+                Start-Sleep -Seconds 5
+            }
         }
     }
 }
@@ -188,8 +327,8 @@ function Exit-LaneMutex {
 
 function Stop-ProcessTree {
     # taskkill /T walks the whole child tree (powershell -> cargo -> rustc).
-    param([int]$Pid)
-    & taskkill.exe /F /T /PID $Pid 2>&1 | Out-Null
+    param([int]$TargetPid)
+    & taskkill.exe /F /T /PID $TargetPid 2>&1 | Out-Null
 }
 
 function Write-PassExcerpt {
@@ -207,15 +346,305 @@ function Write-PassExcerpt {
     [System.IO.File]::WriteAllText($Path, $header + $excerpt)
 }
 
+function Expand-MarkerSpec {
+    # Each -Markers element either names a $MarkerProfiles profile (its whole
+    # ordered list is spliced in) or is a literal marker string (matched
+    # verbatim, in order). Empty tokens are skipped; a typo'd profile name
+    # degrades to a literal marker that will not match -> fails closed on the
+    # QEMU bound rather than silently passing.
+    param([string[]]$Spec)
+    $resolved = New-Object System.Collections.Generic.List[string]
+    foreach ($token in $Spec) {
+        if ([string]::IsNullOrWhiteSpace($token)) { continue }
+        if ($MarkerProfiles.Contains($token)) {
+            $list = [string[]]$MarkerProfiles[$token]
+            $resolved.AddRange($list)
+            Write-Ci ("markers: profile '{0}' -> {1} expected markers" -f $token, $list.Count)
+        } else {
+            $resolved.Add($token)
+            Write-Ci ("markers: literal +1 '{0}'" -f $token) "DarkGray"
+        }
+    }
+    return [string[]]$resolved
+}
+
+# -- Gate profiles (lane-17 r2, -Profile composite mode) --------------------
+# A profile row is a self-contained gate recipe:
+#   name -> @{ KernelFeatures; Markers; QemuExtraArgs } plus optional keys
+#   Smp            per-row -smp override (apex's param; default: runner -Smp)
+#   ScratchBlkImg  create+attach a scratch virtio-blk image; the QEMU args
+#                  reference it through the literal token {BLKIMG}. Built by
+#                  tools\build_d1_disk.py (deterministic VRD1FS image, lane08
+#                  recipe); falls back to a zeroed 8 MiB raw file. Deleted
+#                  after the row finishes, pass or fail.
+#   RequiresAccel  human-readable accelerator precondition (docs only —
+#                  enforced honestly by the marker gate itself)
+#   Notes          human-readable row commentary
+#
+# Row recipes:
+#   default          plain gate; identical to a no-flag invocation.
+#   storage          lane08-proven storage-d1 recipe (q35 + VT-d + D1 image).
+#                    Post-apex phase-19 fix (release_provisioned replaces the
+#                    illegal revoke path) '[PHASE4] broker provisioned
+#                    virtio-blk' + '[D1] broker grant complete' are reachable
+#                    from ring-0. Later QEMU args override earlier ones, so
+#                    '-cpu max' replaces the default qemu64 and '-machine q35'
+#                    selects the chipset intel-iommu requires.
+#   linux-guest-96m  SVM Linux-guest smoke. Needs an SVM-capable accelerator
+#                    (WSL2 /dev/kvm nested SVM is the only proven path on this
+#                    host — Windows QEMU runs TCG only and WHPX crashes on
+#                    MSI/MMIO). Under TCG the row fails closed at
+#                    '[HYP] selected backend=SVM' — that is the honest verdict.
+$GateProfiles = [ordered]@{
+    'default' = @{
+        KernelFeatures = ''
+        Markers        = @('default')
+        QemuExtraArgs  = @()
+        Notes          = 'plain gate; identical to a no-flag invocation'
+    }
+    'storage' = @{
+        KernelFeatures = 'storage-d1'
+        Markers        = @('storage')
+        QemuExtraArgs  = @(
+            '-machine', 'q35',
+            '-cpu', 'max',
+            '-device', 'intel-iommu,dma-translation=on',
+            '-drive', 'file={BLKIMG},if=none,id=testdrv,format=raw',
+            '-device', 'virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on'
+        )
+        Smp            = 1
+        ScratchBlkImg  = $true
+        Notes          = 'virtio-blk + VT-d (lane08 recipe); scratch D1 image auto-created'
+    }
+    'linux-guest-96m' = @{
+        KernelFeatures = 'linux-guest-96m'
+        Markers        = @('linux-guest-96m')
+        QemuExtraArgs  = @('-cpu', 'max')
+        RequiresAccel  = 'SVM-capable accelerator (WSL2 /dev/kvm); Windows TCG fails closed at the SVM marker'
+    }
+}
+
+if ($Profile.Count -gt 0) {
+    # Composite mode: each named row re-invokes THIS script (at $ProjectRoot,
+    # so -TargetRoot gates the target tree's own copy) without -Profile ->
+    # the single-run gate below. Per-row verdicts + a matrix summary line;
+    # process exit = worst row exit code (highest of the distinct classes:
+    # 3 FATAL_MARKER > 2 LOCK_TIMEOUT > 1 BOOT_FAIL > 0 PASS).
+    if (($KernelFeatures.Trim().Length -gt 0) -or ($Markers.Count -gt 0) -or ($QemuExtraArgs.Count -gt 0)) {
+        Write-Ci "profile mode: -KernelFeatures/-Markers/-QemuExtraArgs ignored (row table is authoritative)" "DarkYellow"
+    }
+    if ($SkipBuild) {
+        Write-Ci "profile mode: -SkipBuild forwarded to every row; feature rows may reuse a stale ESP" "DarkYellow"
+    }
+
+    # Case-insensitive name lookup + expand 'all'; validate every name up
+    # front so a typo never burns a boot run. Elements also split on ','
+    # because `powershell -File ... -Profile a,b` binds a single string.
+    $nameMap = @{}
+    foreach ($k in $GateProfiles.Keys) { $nameMap[$k.ToLowerInvariant()] = $k }
+    $rows = New-Object System.Collections.Generic.List[string]
+    $names = New-Object System.Collections.Generic.List[string]
+    foreach ($p in $Profile) { foreach ($n in ($p -split ',')) { $names.Add($n) } }
+    foreach ($p in $names) {
+        if ([string]::IsNullOrWhiteSpace($p)) { continue }
+        if ($p.Trim().ToLowerInvariant() -eq 'all') {
+            foreach ($k in $GateProfiles.Keys) {
+                if (-not $rows.Contains($k)) { $rows.Add($k) }
+            }
+        } elseif ($nameMap.ContainsKey($p.Trim().ToLowerInvariant())) {
+            $canonical = $nameMap[$p.Trim().ToLowerInvariant()]
+            if (-not $rows.Contains($canonical)) { $rows.Add($canonical) }
+        } else {
+            Write-Ci ("profile mode: unknown row '{0}' (valid: {1}, all)" -f $p, ($GateProfiles.Keys -join ', ')) "Red"
+            exit 1
+        }
+    }
+    if ($rows.Count -eq 0) {
+        Write-Ci "profile mode: -Profile resolved to zero rows" "Red"
+        exit 1
+    }
+
+    $childScript = Join-Path $ProjectRoot "tools\ci-boot-smoke.ps1"
+    if (-not (Test-Path -LiteralPath $childScript -PathType Leaf)) {
+        Write-Ci "profile mode: gate script missing at $childScript" "Red"
+        exit 1
+    }
+
+    Write-Ci "====================================================" "Magenta"
+    Write-Ci (" PROFILE MATRIX: {0} row(s) -> [{1}]" -f $rows.Count, ($rows -join ', ')) "Magenta"
+    Write-Ci " worktree: $ProjectRoot"
+    Write-Ci "====================================================" "Magenta"
+
+    $rowResults = New-Object System.Collections.Generic.List[object]
+    $worstExit = 0
+    foreach ($rowName in $rows) {
+        $row = $GateProfiles[$rowName]
+        $rowDir = Join-Path $LogDir ("profile-" + $rowName)
+        New-Item -ItemType Directory -Path $rowDir -Force | Out-Null
+        Write-Ci "----------------------------------------------------" "Magenta"
+        Write-Ci ("ROW '{0}'  features='{1}' markers=[{2}] smp={3}" -f
+            $rowName, $row.KernelFeatures, ($row.Markers -join ', '),
+            $(if ($row.Contains('Smp') -and $row.Smp) { $row.Smp } else { $Smp })) "Magenta"
+        if ($row.Notes) { Write-Ci ("  notes: " + $row.Notes) "DarkGray" }
+        if ($row.RequiresAccel) { Write-Ci ("  accel: " + $row.RequiresAccel) "DarkYellow" }
+
+        $blkImg = $null
+        $rowExit = $null
+        $rowReason = ""
+        try {
+            # -- Scratch block-image lifecycle (rows that opt in) ----------
+            $extraArgs = [string[]]$row.QemuExtraArgs
+            if ($row.ScratchBlkImg) {
+                $blkImg = Join-Path $rowDir "storage-d1.scratch.img"
+                Remove-Item -LiteralPath $blkImg -Force -ErrorAction SilentlyContinue
+                $builder = Join-Path $ProjectRoot "tools\build_d1_disk.py"
+                $py = (Get-Command python -ErrorAction SilentlyContinue).Source
+                if (-not $py) { $py = (Get-Command python3 -ErrorAction SilentlyContinue).Source }
+                $made = $false
+                if ($py -and (Test-Path -LiteralPath $builder -PathType Leaf)) {
+                    Write-Ci "  scratch blk img: build_d1_disk.py -> $blkImg" "DarkGray"
+                    & $py $builder $blkImg | ForEach-Object { Write-Ci "    $_" "DarkGray" }
+                    $made = ($LASTEXITCODE -eq 0) -and (Test-Path -LiteralPath $blkImg -PathType Leaf)
+                }
+                if (-not $made) {
+                    # Fallback: zeroed 8 MiB raw — device presence + transport
+                    # remain provable; only the deeper VFS-read markers would
+                    # need real VRD1FS content.
+                    Write-Ci "  scratch blk img: builder unavailable; writing zeroed 8 MiB fallback" "DarkYellow"
+                    [System.IO.File]::WriteAllBytes($blkImg, (New-Object byte[] (8 * 1024 * 1024)))
+                    $made = Test-Path -LiteralPath $blkImg -PathType Leaf
+                }
+                if (-not $made) {
+                    $rowExit = 1
+                    $rowReason = "INFRA: scratch virtio-blk image creation failed at $blkImg"
+                    Write-Ci "  scratch blk img: FAILED - $rowReason" "Red"
+                } else {
+                    $blkImgQemu = ($blkImg -replace '\\', '/')
+                    $extraArgs = [string[]]($extraArgs | ForEach-Object { $_.Replace('{BLKIMG}', $blkImgQemu) })
+                }
+            }
+
+            if ($null -eq $rowExit) {
+                # -- Child gate invocation ----------------------------------
+                $rowSmp = if ($row.Contains('Smp') -and $row.Smp) { [int]$row.Smp } else { $Smp }
+                $exitFile = Join-Path $rowDir "row.exitcode"
+                $rowOut = Join-Path $rowDir "row.stdout.txt"
+                $rowErr = Join-Path $rowDir "row.stderr.txt"
+                Remove-Item -LiteralPath $exitFile, $rowOut, $rowErr -Force -ErrorAction SilentlyContinue
+                # Same -Command + exitcode-sentinel pattern the build step uses
+                # (PS5.1 Start-Process -PassThru reports an empty ExitCode).
+                $rowCmd = "& '" + ($childScript -replace "'", "''") + "'" +
+                    " -BuildMode '" + ($BuildMode -replace "'", "''") + "'" +
+                    " -BuildTimeoutSec $BuildTimeoutSec -QemuTimeoutSec $QemuTimeoutSec" +
+                    " -LockTimeoutSec $LockTimeoutSec -LockStaleSec $LockStaleSec" +
+                    " -LogDir '" + ($rowDir -replace "'", "''") + "'" +
+                    " -Smp $rowSmp" +
+                    " -KernelFeatures '" + ($row.KernelFeatures -replace "'", "''") + "'"
+                if ($row.Markers.Count -gt 0) {
+                    # Rows are self-contained: expand named marker profiles
+                    # through THIS script's table and forward the literal
+                    # chain, so a -TargetRoot child never depends on its own
+                    # (possibly older) marker tables.
+                    $resolvedMarkers = Expand-MarkerSpec -Spec $row.Markers
+                    if ($resolvedMarkers.Count -eq 0) {
+                        throw "INFRA: row '$rowName' markers resolved to an empty list"
+                    }
+                    $rowCmd += " -Markers " +
+                        (($resolvedMarkers | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" }) -join ',')
+                }
+                if ($extraArgs.Count -gt 0) {
+                    $rowCmd += " -QemuExtraArgs " +
+                        (($extraArgs | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" }) -join ',')
+                }
+                if ($SkipBuild) { $rowCmd += " -SkipBuild" }
+                if ($NoLock) { $rowCmd += " -NoLock" }
+                if ($QemuDebug) { $rowCmd += " -QemuDebug" }
+                if ($ScriptedShell) { $rowCmd += " -ScriptedShell" }
+                $rowCmd += "; Set-Content -LiteralPath '" + ($exitFile -replace "'", "''") +
+                    "' -Value `$LASTEXITCODE"
+                # Parent-side bound: build cap + qemu cap + both lock waits +
+                # process/teardown slack. Rows are self-bounded inside; this
+                # only fires if the child itself wedges.
+                $rowBoundSec = $BuildTimeoutSec + $QemuTimeoutSec + (2 * $LockTimeoutSec) + 180
+                Write-Ci ("  child bound: {0}s (build+queue+2xlock+slack)" -f $rowBoundSec) "DarkGray"
+                Write-Ci ("  cmd: " + $rowCmd) "DarkGray"
+                $proc = Start-Process -FilePath "powershell.exe" `
+                    -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", $rowCmd) `
+                    -WorkingDirectory $ProjectRoot `
+                    -RedirectStandardOutput $rowOut `
+                    -RedirectStandardError $rowErr `
+                    -PassThru -NoNewWindow
+                $finished = $proc.WaitForExit($rowBoundSec * 1000)
+                if (-not $finished) {
+                    & taskkill.exe /F /T /PID $proc.Id 2>&1 | Out-Null
+                    $rowExit = 1
+                    $rowReason = "INFRA: row exceeded parent bound ${rowBoundSec}s (transcript: $rowOut)"
+                } elseif (Test-Path -LiteralPath $exitFile -PathType Leaf) {
+                    try { $rowExit = [int](Get-Content -LiteralPath $exitFile -Raw).Trim() } catch { $rowExit = $null }
+                }
+                if ($null -eq $rowExit) {
+                    $rowExit = 1
+                    $rowReason = "INFRA: row exit-code sentinel missing; child died abnormally (transcript: $rowOut)"
+                }
+                if (-not $rowReason) {
+                    # Lift the child's own verdict detail out of its transcript.
+                    $detail = Get-Content -LiteralPath $rowOut -ErrorAction SilentlyContinue |
+                        Where-Object { $_ -match 'detail: (.+)$' } | Select-Object -Last 1
+                    if ($detail -and ($detail -match 'detail: (.+)$')) {
+                        $rowReason = $Matches[1]
+                    } else {
+                        $rowReason = "(no detail line; transcript: $rowOut)"
+                    }
+                }
+            }
+        } catch {
+            # A runner-side exception fails THIS row honestly; the matrix
+            # continues so one bad row can't hide later verdicts.
+            if ($null -eq $rowExit) { $rowExit = 1 }
+            if (-not $rowReason) {
+                $m = $_.Exception.Message
+                if ($m -notmatch '^(INFRA|BOOT_|LOCK_)') { $m = "INFRA: row runner exception: $m" }
+                $rowReason = $m
+            }
+            Write-Ci ("  row exception: " + $_) "Red"
+        } finally {
+            # Scratch image cleanup happens after EVERY row outcome.
+            if ($blkImg) { Remove-Item -LiteralPath $blkImg -Force -ErrorAction SilentlyContinue }
+        }
+
+        $verdict = if ($rowExit -eq 0) { "PASS" } else { "FAIL" }
+        $verdictColor = if ($rowExit -eq 0) { "Green" } else { "Red" }
+        Write-Ci ("ROW '{0}' verdict: {1} exit={2}  {3}" -f $rowName, $verdict, $rowExit, $rowReason) $verdictColor
+        $rowResults.Add([pscustomobject]@{
+            Row = $rowName; Verdict = $verdict; Exit = $rowExit; Reason = $rowReason; Dir = $rowDir })
+        if ($rowExit -gt $worstExit) { $worstExit = $rowExit }
+    }
+
+    Write-Ci "====================================================" "Magenta"
+    Write-Ci "PROFILE MATRIX SUMMARY" "Magenta"
+    foreach ($r in $rowResults) {
+        $c = if ($r.Exit -eq 0) { "Green" } else { "Red" }
+        Write-Ci ("  {0,-16} {1,-4} exit={2}  {3}" -f $r.Row, $r.Verdict, $r.Exit, $r.Reason) $c
+        Write-Ci ("  {0,-16} logs: {1}" -f "", $r.Dir) "DarkGray"
+    }
+    Write-Ci ("worst row exit: {0}" -f $worstExit) $(if ($worstExit -eq 0) { "Green" } else { "Red" })
+    Write-Ci "====================================================" "Magenta"
+    exit $worstExit
+}
+
 # -- Result state ---------------------------------------------------------
 $script:Result = "FAIL"
 $script:Reason = "unstarted"
+$script:ExitCode = 1    # FAIL default; remapped after the run (see header)
 $bootSec = 0.0
 $buildSec = 0.0
 $script:LockWaitSec = 0.0
 $qemuProc = $null
 $qemuLockDir = $null
 $buildLockDir = $null
+$serialListener = $null
+$serialClient = $null
+$serialStream = $null
 $swTotal = [System.Diagnostics.Stopwatch]::StartNew()
 
 try {
@@ -224,6 +653,23 @@ try {
     Write-Ci " worktree: $ProjectRoot"
     Write-Ci " logs:     $LogDir"
     Write-Ci "===================================================="
+
+    # -- Marker matrix resolution (-Markers) ------------------------------
+    # With no -Markers the gate is byte-for-byte the historical behaviour.
+    if ($Markers.Count -gt 0) {
+        $OrderedMarkers = Expand-MarkerSpec -Spec $Markers
+        if ($OrderedMarkers.Count -eq 0) {
+            $script:Reason = "INFRA: -Markers resolved to an empty expected-marker list"
+            throw $script:Reason
+        }
+        Write-Ci ("markers: gating on {0} ordered marker(s) via -Markers" -f $OrderedMarkers.Count) "Yellow"
+    }
+    if ($KernelFeatures.Trim().Length -gt 0) {
+        Write-Ci "kernel features: $KernelFeatures (forwarded to kernel build)" "Yellow"
+        if ($SkipBuild) {
+            Write-Ci "note: -KernelFeatures ignored under -SkipBuild (existing ESP reused)" "DarkYellow"
+        }
+    }
 
     # -- QEMU discovery (mirrors run-qemu.ps1) -----------------------------
     $qemuExe = (Get-Command qemu-system-x86_64 -ErrorAction SilentlyContinue).Source
@@ -278,7 +724,14 @@ try {
         $buildLockDir = Enter-LaneMutex "build"
         $swBuild = [System.Diagnostics.Stopwatch]::StartNew()
         try {
-            Write-Ci "build: create-disk.ps1 -BuildMode $BuildMode (cap ${BuildTimeoutSec}s)"
+            # -KernelFeatures forwards verbatim to create-disk.ps1, which
+            # passes it to `cargo build -p veridian-kernel --features`.
+            $kernelFeaturesArg = ""
+            if ($KernelFeatures.Trim().Length -gt 0) {
+                $kernelFeaturesArg = " -KernelFeatures '" + ($KernelFeatures -replace "'", "''") + "'"
+            }
+            Write-Ci ("build: create-disk.ps1 -BuildMode $BuildMode" + $kernelFeaturesArg +
+                " (cap ${BuildTimeoutSec}s)")
             Remove-Item -LiteralPath $buildLog -Force -ErrorAction SilentlyContinue
             Remove-Item -LiteralPath $buildErrLog -Force -ErrorAction SilentlyContinue
             $createDisk = Join-Path $ProjectRoot "tools\create-disk.ps1"
@@ -287,7 +740,8 @@ try {
             # sentinel file that we read after the wait.
             $buildExitFile = Join-Path $LogDir "boot-smoke.build.exitcode"
             Remove-Item -LiteralPath $buildExitFile -Force -ErrorAction SilentlyContinue
-            $buildCmd = "& '" + $createDisk + "' -BuildMode '" + $BuildMode + "'; " +
+            $buildCmd = "& '" + $createDisk + "' -BuildMode '" + $BuildMode + "'" +
+                $kernelFeaturesArg + "; " +
                 "Set-Content -LiteralPath '" + $buildExitFile + "' -Value `$LASTEXITCODE"
             $proc = Start-Process -FilePath "powershell.exe" `
                 -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass",
@@ -298,7 +752,7 @@ try {
                 -PassThru -NoNewWindow
             $finished = $proc.WaitForExit($BuildTimeoutSec * 1000)
             if (-not $finished) {
-                Stop-ProcessTree -Pid $proc.Id
+                Stop-ProcessTree -TargetPid $proc.Id
                 $script:Reason = "BUILD_TIMEOUT: create-disk.ps1 exceeded ${BuildTimeoutSec}s (log: $buildLog)"
                 throw $script:Reason
             }
@@ -332,16 +786,48 @@ try {
     # -- QEMU launch (detached, under .lck-qemu) -----------------------------
     $qemuLockDir = Enter-LaneMutex "qemu"
     try {
-        Remove-Item -LiteralPath $serialLog -Force -ErrorAction SilentlyContinue
+        if ($ScriptedShell) {
+            if (Test-Path -LiteralPath $serialLog) { Remove-Item -LiteralPath $serialLog -Force }
+            Remove-Item -LiteralPath $excerptFile -Force -ErrorAction SilentlyContinue
+            [System.IO.File]::WriteAllText($commandsLog, "")
+        } else {
+            Remove-Item -LiteralPath $serialLog -Force -ErrorAction SilentlyContinue
+        }
         $serialLogQemu = ($serialLog -replace '\\', '/')
 
         $qemuArgs = @(
             "-m", "256M",
-            "-serial", "file:$serialLogQemu",
             "-monitor", "none",
             "-no-reboot",
             "-no-shutdown"
         )
+        if ($ScriptedShell) {
+            $serialListener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
+            $serialListener.Start()
+            $serialPort = $serialListener.LocalEndpoint.Port
+            $serialListener.Stop()
+            $serialListener = $null
+            $chardevLog = $serialLogQemu.Replace(',', ',,')
+            $qemuArgs += @(
+                "-chardev", "`"socket,id=ci_serial,host=127.0.0.1,port=$serialPort,server=on,wait=on,logfile=$chardevLog`"",
+                "-serial", "chardev:ci_serial"
+            )
+            $serialBuffer = New-Object byte[] 8192
+            $shellPrompt = 'veridian> '
+            $shellSteps = @(
+                @{ Command = ''; Expected = "`n" },
+                @{ Command = 'help'; Expected = 'Available commands:' },
+                @{ Command = 'echo hi'; Expected = "echo hi`nhi`n" },
+                @{ Command = 'mem'; Expected = 'System Telemetry Statistics:' },
+                @{ Command = 'ps'; Expected = 'Active system threads:' },
+                @{ Command = 'cap'; Expected = 'Shell Process Capability Slots Layout:' }
+            )
+            $shellStep = 0
+            $shellPending = $false
+            $shellOffset = 0
+        } else {
+            $qemuArgs += @("-serial", "file:$serialLogQemu")
+        }
         if (Test-Path -LiteralPath $ovmfCode) {
             $qemuArgs += @(
                 "-drive", "if=pflash,format=raw,readonly=on,file=$ovmfCode",
@@ -354,14 +840,18 @@ try {
             "-drive", "format=raw,file=fat:rw:$espDir",
             "-display", "none",
             "-cpu", "qemu64,+nx",
-            "-smp", "4"
+            "-smp", "$Smp"
         )
+        if ($QemuExtraArgs.Count -gt 0) {
+            $qemuArgs += $QemuExtraArgs
+        }
         if ($QemuDebug) {
             $qemuArgs += @("-D", $qemuDbgLog, "-d", "int,cpu_reset")
         }
 
         Write-Ci "qemu: launching (cap ${QemuTimeoutSec}s, serial -> $serialLog)"
         Write-Ci ("qemu: " + $qemuExe + " " + ($qemuArgs -join " ")) "DarkGray"
+        $swBoot = [System.Diagnostics.Stopwatch]::StartNew()
         $qemuProc = Start-Process -FilePath $qemuExe `
             -ArgumentList $qemuArgs `
             -WorkingDirectory $ProjectRoot `
@@ -370,15 +860,35 @@ try {
             -PassThru -NoNewWindow
 
         # -- Ordered marker wait ------------------------------------------
-        $swBoot = [System.Diagnostics.Stopwatch]::StartNew()
         $found = 0
         $rejectHit = $null
         while ($swBoot.Elapsed.TotalSeconds -lt $QemuTimeoutSec) {
+            if ($ScriptedShell) {
+                if (-not $serialClient) {
+                    $serialClient = [System.Net.Sockets.TcpClient]::new()
+                    $serialClient.NoDelay = $true
+                    $serialConnect = $serialClient.ConnectAsync([System.Net.IPAddress]::Loopback, $serialPort)
+                }
+                if (-not $serialStream -and $serialConnect.IsCompleted) {
+                    try {
+                        $serialConnect.GetAwaiter().GetResult()
+                        $serialStream = $serialClient.GetStream()
+                    } catch {
+                        $serialClient.Close()
+                        $serialClient = $null
+                    }
+                }
+                if ($serialStream) {
+                    for ($drain = 0; $drain -lt 16 -and $serialStream.DataAvailable; $drain++) {
+                        if ($serialStream.Read($serialBuffer, 0, $serialBuffer.Length) -eq 0) {
+                            throw "BOOT_FAIL: serial socket closed"
+                        }
+                    }
+                }
+            }
             $text = Read-SharedText $serialLog
             if ($text.Length -gt 0) {
-                foreach ($r in $RejectMarkers) {
-                    if ($text.Contains($r)) { $rejectHit = $r; break }
-                }
+                $rejectHit = Get-RejectMarker $text
                 if ($rejectHit) { break }
                 $now = Test-OrderedMarkers $text $OrderedMarkers
                 while ($found -lt $now) {
@@ -387,7 +897,37 @@ try {
                         $OrderedMarkers[$found]) "Green"
                     $found++
                 }
-                if ($found -eq $OrderedMarkers.Count) { break }
+                if ($found -eq $OrderedMarkers.Count) {
+                    if (-not $ScriptedShell) { break }
+                    if ($serialStream) {
+                        if ($shellPending) {
+                            $reply = $text.Substring($shellOffset).Replace("`r`n", "`n")
+                            $expected = $shellSteps[$shellStep].Expected
+                            $responseAt = $reply.IndexOf($expected, [System.StringComparison]::Ordinal)
+                            if ($responseAt -ge 0 -and $reply.IndexOf($shellPrompt,
+                                    $responseAt + $expected.Length, [System.StringComparison]::Ordinal) -ge 0) {
+                                Write-Ci ("shell {0}/5 @{1:N1}s: {2} + new prompt" -f $shellStep,
+                                    $swBoot.Elapsed.TotalSeconds, $shellSteps[$shellStep].Command) "Green"
+                                $shellStep++
+                                $shellPending = $false
+                            }
+                        }
+                        if ($shellStep -eq $shellSteps.Count) { break }
+                        if (-not $shellPending) {
+                            $remainingMs = [int]($QemuTimeoutSec * 1000 - $swBoot.Elapsed.TotalMilliseconds)
+                            if ($remainingMs -le 0) { break }
+                            $serialStream.WriteTimeout = $remainingMs
+                            $shellOffset = $text.Length
+                            $command = $shellSteps[$shellStep].Command
+                            $bytes = [System.Text.Encoding]::ASCII.GetBytes($command + "`n")
+                            $serialStream.Write($bytes, 0, $bytes.Length)
+                            $label = if ($command) { $command } else { '<blank LF>' }
+                            [System.IO.File]::AppendAllText($commandsLog,
+                                ("{0:F3}s: {1}`r`n" -f $swBoot.Elapsed.TotalSeconds, $label))
+                            $shellPending = $true
+                        }
+                    }
+                }
             }
             if ($qemuProc.HasExited) {
                 $qcode = "unknown"
@@ -396,19 +936,30 @@ try {
                 $script:Reason = "BOOT_FAIL: QEMU exited early (code=$qcode); see $qemuErrLog"
                 break
             }
-            Start-Sleep -Milliseconds 500
+            $pollMs = if ($ScriptedShell) { 50 } else { 500 }
+            Start-Sleep -Milliseconds $pollMs
         }
         $bootSec = $swBoot.Elapsed.TotalSeconds
 
         if ($rejectHit) {
             $script:Reason = "BOOT_FAIL: reject marker '$rejectHit' in serial log"
-        } elseif ($found -eq $OrderedMarkers.Count) {
+        } elseif ($found -eq $OrderedMarkers.Count -and (-not $ScriptedShell -or $shellStep -eq $shellSteps.Count)) {
             $script:Result = "PASS"
             $script:Reason = "all $($OrderedMarkers.Count) ordered markers observed"
-            Write-PassExcerpt -Text $text -Path $excerptFile
+            if ($ScriptedShell) {
+                $script:Reason += "; all five shell responses and fresh prompts observed"
+            } else {
+                Write-PassExcerpt -Text $text -Path $excerptFile
+            }
         } elseif (-not $script:Reason -or $script:Reason -eq "unstarted") {
-            $next = $OrderedMarkers[$found]
-            $script:Reason = "BOOT_TIMEOUT: $found/$($OrderedMarkers.Count) markers in ${QemuTimeoutSec}s; next expected: '$next'"
+            if ($ScriptedShell -and -not $serialStream) {
+                $script:Reason = "BOOT_TIMEOUT: serial socket connection not established in ${QemuTimeoutSec}s"
+            } elseif ($found -eq $OrderedMarkers.Count) {
+                $script:Reason = "BOOT_TIMEOUT: shell step $shellStep/5 '$($shellSteps[$shellStep].Command)' response/new prompt missing in ${QemuTimeoutSec}s"
+            } else {
+                $next = $OrderedMarkers[$found]
+                $script:Reason = "BOOT_TIMEOUT: $found/$($OrderedMarkers.Count) markers in ${QemuTimeoutSec}s; next expected: '$next'"
+            }
         }
     } finally {
         # Always kill our QEMU and release the lane mutex.
@@ -420,19 +971,52 @@ try {
         if ($qemuProc -and -not $qemuProc.HasExited) {
             & taskkill.exe /F /T /PID $qemuProc.Id 2>&1 | Out-Null
         }
+        if ($serialStream) { $serialStream.Dispose(); $serialStream = $null }
+        if ($serialClient) { $serialClient.Close(); $serialClient = $null }
+        if ($serialListener) { $serialListener.Stop(); $serialListener = $null }
+        if ($ScriptedShell -and $qemuProc) {
+            $finalText = Read-SharedText $serialLog
+            $rejectHit = Get-RejectMarker $finalText
+            if ($rejectHit) {
+                $script:Result = "FAIL"
+                $script:Reason = "BOOT_FAIL: reject marker '$rejectHit' in serial log"
+            } elseif ($script:Result -eq "PASS" -and -not $finalText) {
+                $script:Result = "FAIL"
+                $script:Reason = "BOOT_FAIL: raw serial log unavailable after QEMU stopped"
+            }
+        }
         Exit-LaneMutex $qemuLockDir
         $qemuLockDir = $null
     }
 } catch {
+    $script:Result = "FAIL"
     if ($script:Reason -eq "unstarted") { $script:Reason = "INFRA: " + $_.Exception.Message }
     Write-Ci ("error: " + $_) "Red"
+    if ("$_" -match 'waiting for lane mutex') {
+        # Re-label so 'detail:' matches the distinct exit code (LOCK_TIMEOUT).
+        $script:Reason = "LOCK_TIMEOUT: $_"
+    }
 } finally {
     # Last-resort cleanup: never leave OUR qemu running; locks must be released.
     if ($qemuProc -and -not $qemuProc.HasExited) {
         Stop-Process -Id $qemuProc.Id -Force -ErrorAction SilentlyContinue
     }
+    if ($serialStream) { $serialStream.Dispose() }
+    if ($serialClient) { $serialClient.Close() }
+    if ($serialListener) { $serialListener.Stop() }
     Exit-LaneMutex $qemuLockDir
     Exit-LaneMutex $buildLockDir
+}
+
+# -- Distinct exit-code mapping (contract documented in the header) --------
+if ($script:Result -eq "PASS") {
+    $script:ExitCode = 0
+} elseif ($script:Reason -match 'waiting for lane mutex|^LOCK_TIMEOUT:') {
+    $script:ExitCode = 2
+} elseif ($script:Reason -match 'reject marker') {
+    $script:ExitCode = 3
+} else {
+    $script:ExitCode = 1
 }
 
 $swTotal.Stop()
@@ -446,10 +1030,14 @@ if ($script:Result -eq "PASS") {
     Write-Ci "RESULT: FAIL" "Red"
 }
 Write-Ci "detail: $($script:Reason)"
+Write-Ci ("exit code: {0}" -f $script:ExitCode) "DarkGray"
 if (Test-Path -LiteralPath $serialLog -PathType Leaf) {
     $finalText = Read-SharedText $serialLog
     Write-Ci "markers: $(Test-OrderedMarkers $finalText $OrderedMarkers)/$($OrderedMarkers.Count) ordered"
     Write-Ci "serial log: $serialLog"
+}
+if ($ScriptedShell -and (Test-Path -LiteralPath $commandsLog -PathType Leaf)) {
+    Write-Ci "injected commands: $commandsLog"
 }
 Write-Ci ("timing: build {0:N1}s + boot {1:N1}s = gate {2:N1}s; total incl. lock waits {3:N1}s" -f $buildSec, $bootSec, ($buildSec + $bootSec), $totalSec)
 if ($script:LockWaitSec -gt 0) {
@@ -457,4 +1045,4 @@ if ($script:LockWaitSec -gt 0) {
 }
 Write-Ci "------------------------------------------------------------"
 
-if ($script:Result -eq "PASS") { exit 0 } else { exit 1 }
+exit $script:ExitCode

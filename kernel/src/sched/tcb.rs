@@ -80,10 +80,12 @@ pub struct CpuContext {
     pub ss: u64,
 }
 
-/// IPC payload pending delivery to a blocked receiver thread.
+/// Immutable receipt of an IPC delivery, consumed when the receiver resumes.
 #[derive(Debug, Clone)]
 pub struct PendingIpc {
+    /// Trace only; this slot may already belong to another wait or thread.
     pub sender_idx: usize,
+    pub sender_tid: u64,
     pub message: MessageRegisters,
     /// Receiver CSpace slots committed before this pending delivery was made
     /// visible. An empty receipt means the message transferred no caps.
@@ -337,8 +339,6 @@ pub struct Tcb {
     pub fpu_init: bool,
     /// Allowed CPU cores for this thread (bitmask). 1 = Core 0, 2 = Core 1, 4 = Core 2, 8 = Core 3.
     pub affinity_mask: u64,
-    /// Optional virtual address window for zero-copy IPC receive mapping.
-    pub ipc_receive_window: Option<u64>,
     /// Preferred cache color for isolating L3 cache usage (Page Tables and User Pages).
     pub cache_color: Option<usize>,
 }
@@ -446,7 +446,6 @@ impl Tcb {
             fpu_state: FpuState::new(),
             fpu_init: false,
             affinity_mask: u64::MAX, // Allow running on any CPU by default
-            ipc_receive_window: None,
             cache_color: cache_color.unwrap_or_else(|| {
                 Some((tid % (crate::mm::pmm::PMM.lock().get_num_colors() as u64).max(1)) as usize)
             }),

@@ -15,6 +15,12 @@ pci-program = []
 # (kernel/src/guest_control/exec.rs) and shared payload schemas for host
 # coverage. DEFAULT OFF — mirrors the kernel feature of the same name.
 gcp-exec = []
+# Lane 16: mirror of the kernel `iommu-program` gate — compiles the
+# `#[cfg(feature = "iommu-program")]` arms inside the #[path]-mounted
+# production sources (cap/space.rs detach/quarantine bodies). The gate
+# flips ONLY which fail-closed arm executes; hardware programming is
+# still stubbed to refuse on host.
+iommu-program = []
 
 [dependencies]
 heapless = { version = "0.8", default-features = false }

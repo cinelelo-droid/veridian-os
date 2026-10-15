@@ -1013,6 +1013,20 @@ pub struct VSpaceRecord {
     /// page tables (sweep-vs-reaper and stale-snapshot candidates were
     /// the holes this closes). The record's release clears the flag.
     pub destroying: bool,
+    /// L13-2: live-table observer pin. A non-zero count refuses
+    /// `claim_vspace_destroy` — code that walks a registered VSpace's
+    /// page tables (`unmap_frame_translations`, provisioned-stack
+    /// unmap, IPC `copy_to_user_in_vspace`, spawn configuration maps)
+    /// takes a pin under one CREATED_VSPACES hold so the PML4 frames
+    /// cannot be reclaimed between the liveness check and the walk —
+    /// the check-then-walk TOCTOU that previously let a concurrent
+    /// sweeper free the tables out from under the walker.
+    ///
+    /// Destroy never *waits* on pins: the claim refuses and every
+    /// destroy entry (sweep, reaper, explicit) retries later. That is
+    /// what keeps the pin deadlock-free — a pinner's `unmap_page` may
+    /// IPI-wait on a CPU that a blocking destroyer would be spinning on.
+    pub walk_pins: u8,
 }
 
 pub static CREATED_VSPACES: Mutex<[Option<VSpaceRecord>; 128]> = Mutex::new([const { None }; 128]);
@@ -1027,6 +1041,59 @@ pub fn vspace_is_registered(root: PhysAddr) -> bool {
         .iter()
         .flatten()
         .any(|entry| entry.root == root)
+}
+
+/// L13-2: upper bound on concurrent live-table observers per registered
+/// VSpace. Walkers are bounded by the tracked-CPU count in practice —
+/// the cap-layer walker (`unmap_frame_translations`, `with_frame_mut`
+/// mapping loops) is serialized under CAP_SPACE, and the scheduler /
+/// syscall / usercopy walkers run at most once per CPU. 16 is generous
+/// headroom; saturation fails closed (the walk is refused, never queued
+/// — a refused pin must be treated like an unprovable-dead VSpace).
+pub const MAX_VSPACE_WALK_PINS: u8 = 16;
+
+/// L13-2: pin a registered VSpace's page tables against reclaim for the
+/// duration of a table walk. The check and the pin are ONE
+/// CREATED_VSPACES hold — a destroyer can no longer interleave between
+/// them (the TOCTOU that let `unmap_frame_translations` walk a PML4 a
+/// concurrent `sweep_dead_owner_vspaces` had just freed).
+///
+/// Returns true only while a live record for `root` is present,
+/// unclaimed by a destroyer, and below `MAX_VSPACE_WALK_PINS`. False
+/// means the VSpace is unregistered (dead or never tracked — the C2-N1
+/// unprovable class), mid-teardown, or pin-saturated: in every case the
+/// caller must NOT touch the tables — retain/fail-closed and let a
+/// later pass retry.
+///
+/// Lock discipline: CREATED_VSPACES stays a strict leaf lock — the pin
+/// is a counter, not a held guard, so taking it inside CAP_SPACE is the
+/// established CAP_SPACE → CREATED_VSPACES order, and the walker may
+/// then take PAGE_TABLE_EDIT_LOCK / the TLB coordinator freely.
+/// `pin`/`unpin` MUST be paired on every path.
+pub fn pin_vspace_walk(root: PhysAddr) -> bool {
+    let mut registry = CREATED_VSPACES.lock();
+    for entry in registry.iter_mut().flatten() {
+        if entry.root == root {
+            if entry.destroying || entry.walk_pins == MAX_VSPACE_WALK_PINS {
+                return false;
+            }
+            entry.walk_pins += 1;
+            return true;
+        }
+    }
+    false
+}
+
+/// L13-2: release a `pin_vspace_walk` claim. No-op when the record is
+/// already gone — destroy cannot have run while the pin was held, so a
+/// missing record means the caller unpinning twice or a stale root.
+pub fn unpin_vspace_walk(root: PhysAddr) {
+    let mut registry = CREATED_VSPACES.lock();
+    for entry in registry.iter_mut().flatten() {
+        if entry.root == root {
+            entry.walk_pins = entry.walk_pins.saturating_sub(1);
+        }
+    }
 }
 
 /// C2-N1: register a live VSpace. Every address space handed to a
@@ -1089,6 +1156,7 @@ pub fn register_vspace(root: PhysAddr, owner_cspace_root: u64) -> bool {
                         owner_cspace_root,
                         affinity: CpuMask::new(0),
                         destroying: false,
+                        walk_pins: 0,
                     });
                     placed = true;
                     break;
@@ -1322,6 +1390,12 @@ fn claim_vspace_destroy(
             }
             if entry.destroying {
                 return Err("VSpace destroy already in progress");
+            }
+            // L13-2: a live-table observer holds the page tables — the
+            // reclaim walk would free them mid-read. Refuse (never wait):
+            // every destroy entry retries on a later pass.
+            if entry.walk_pins != 0 {
+                return Err("VSpace teardown observer active");
             }
             entry.destroying = true;
         }

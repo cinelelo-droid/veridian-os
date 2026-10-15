@@ -10,7 +10,10 @@ pub(super) fn thread_tid(thread_idx: usize) -> Option<u64> {
     scheduler::with_tcb_mut(thread_idx, |tcb| tcb.tid)
 }
 
-pub(super) fn current_cspace_root() -> Result<Capability, &'static str> {
+/// pub(crate) so the host-side sec_capiso suite can compose the
+/// dispatch-arm gate sequence — same visibility idiom as
+/// `ensure_policy_target_isolation` below.
+pub(crate) fn current_cspace_root() -> Result<Capability, &'static str> {
     let idx = scheduler::current_thread_idx().ok_or("no current thread")?;
     let root = scheduler::with_tcb_mut(idx, |tcb| tcb.cspace_root.clone())
         .and_then(|v| v)
@@ -41,7 +44,10 @@ pub(super) fn lookup_cptr(cptr: u64) -> Result<Capability, &'static str> {
     crate::cap::space::lookup_cap(&root, cptr).ok_or("invalid capability pointer")
 }
 
-pub(super) fn lookup_typed_cptr(
+/// pub(crate) so the host-side sec_capiso suite can compose the
+/// dispatch-arm gate sequence — same visibility idiom as
+/// `ensure_policy_target_isolation` below.
+pub(crate) fn lookup_typed_cptr(
     cptr: u64,
     expected_type: CapType,
     required_right: CapRights,
@@ -231,7 +237,8 @@ pub(super) fn decode_vspace_root_for_caller(
 
 /// REV-01: the target's stored CSpace root as an exact `ObjectHandle` —
 /// generation-exact comparison, so a recycled root id can never alias.
-pub(super) fn thread_cspace_root_handle(
+/// `pub(crate)` for the same sec_capiso pinning idiom.
+pub(crate) fn thread_cspace_root_handle(
     thread_idx: usize,
 ) -> Result<crate::cap::capability::ObjectHandle, &'static str> {
     scheduler::with_tcb_mut(thread_idx, |tcb| {
@@ -243,7 +250,10 @@ pub(super) fn thread_cspace_root_handle(
 
 /// Root identity is a full-handle compare: `(id, generation)` — a
 /// recycled CNode slot never aliases the caller's root.
-pub(super) fn ensure_tcb_target_isolation(
+/// pub(crate) so the host-side sec_capiso suite can compose the
+/// dispatch-arm gate sequence — same visibility idiom as
+/// `ensure_policy_target_isolation` below.
+pub(crate) fn ensure_tcb_target_isolation(
     caller_root: crate::cap::capability::ObjectHandle,
     target_root: crate::cap::capability::ObjectHandle,
     tcb_cap: &Capability,
@@ -253,6 +263,34 @@ pub(super) fn ensure_tcb_target_isolation(
     } else {
         Err(
             "target thread outside caller CSpace root (REVOKE right required for cross-root control)",
+        )
+    }
+}
+
+/// L14-F1 (lane-14 sec-capiso): the Policy-authority verbs name their
+/// target thread by raw TID (`SYS_TCB_MIGRATE`, `SYS_POLICY_INJECT`) —
+/// a global namespace with no per-target capability to check, so the
+/// presented authority token itself must bound the reach. The rule is
+/// the `ensure_tcb_target_isolation` idiom transposed onto the
+/// authority cap: a same-root target is in-domain and always allowed;
+/// cross-root administration requires the authority token to carry
+/// REVOKE, the model's delegated-admin passport. The bootstrap Policy
+/// cap (`CapRights::ALL`) keeps the supervisor's full reach; a minted
+/// WRITE-only Policy cap is confined to threads under the holder's own
+/// CSpace root.
+///
+/// `pub(crate)` so the host-side sec_capiso suite can pin the predicate
+/// — same visibility idiom as `write_recv_output` below.
+pub(crate) fn ensure_policy_target_isolation(
+    caller_root: crate::cap::capability::ObjectHandle,
+    target_root: crate::cap::capability::ObjectHandle,
+    authority_cap: &Capability,
+) -> Result<(), &'static str> {
+    if caller_root == target_root || authority_cap.has_right(CapRights::REVOKE) {
+        Ok(())
+    } else {
+        Err(
+            "target thread outside caller CSpace root (REVOKE right required for cross-root policy control)",
         )
     }
 }
@@ -269,17 +307,27 @@ pub(super) fn release_provisioned_user_stack(
     // double-free the stack frame. This is the same liveness rule
     // `delete_thread` applies (scheduler.rs); an unregistered root is
     // dead by that model (component/boot VSpaces are never registered).
-    if vspace_root != PhysAddr::ZERO && !crate::mm::vmm::vspace_is_registered(vspace_root) {
+    //
+    // L13-2: the check alone raced a concurrent destroy between the read
+    // and the unmap — pin the record so the tables stay live across the
+    // walk. A refused pin means dead / mid-teardown / saturated: the
+    // destroyer owns the stack leaf and its tables in every case, so
+    // skipping unmap+free stays leak-safe.
+    let vspace_pinned =
+        vspace_root != PhysAddr::ZERO && crate::mm::vmm::pin_vspace_walk(vspace_root);
+    if vspace_root != PhysAddr::ZERO && !vspace_pinned {
         crate::serial_println!(
-            "[SYSCALL] release_provisioned_user_stack: vspace {:#x} already destroyed — stack {:#x} was reclaimed with its tables",
+            "[SYSCALL] release_provisioned_user_stack: vspace {:#x} dead or reclaiming — stack {:#x} was reclaimed with its tables",
             vspace_root.as_u64(),
             stack_phys.as_u64()
         );
         return;
     }
-    if vspace_root != PhysAddr::ZERO && stack_va != 0 {
+    if vspace_pinned && stack_va != 0 {
         let mut vmm = PageTableManager::new_for_process(vspace_root);
-        match vmm.unmap_page(VirtAddr::new(stack_va)) {
+        let unmapped = vmm.unmap_page(VirtAddr::new(stack_va));
+        crate::mm::vmm::unpin_vspace_walk(vspace_root);
+        match unmapped {
             Ok(_) => {}
             Err(crate::mm::vmm::UnmapError::NotMapped) => {
                 crate::serial_println!(
@@ -297,6 +345,8 @@ pub(super) fn release_provisioned_user_stack(
                 return;
             }
         }
+    } else if vspace_pinned {
+        crate::mm::vmm::unpin_vspace_walk(vspace_root);
     }
 
     let _ = crate::mm::pmm::PMM.lock().free(stack_phys, 0);
@@ -351,7 +401,10 @@ pub(super) fn rollback_anon_user_pages(
     }
 }
 
-pub(super) fn bound_tcb_thread_idx(tcb_cap: &Capability) -> Result<usize, &'static str> {
+/// pub(crate) so the host-side sec_capiso suite can compose the
+/// dispatch-arm gate sequence — same visibility idiom as
+/// `ensure_policy_target_isolation` below.
+pub(crate) fn bound_tcb_thread_idx(tcb_cap: &Capability) -> Result<usize, &'static str> {
     match crate::cap::space::with_tcb_object_mut(tcb_cap, |tcb_obj| {
         tcb_obj.bound_thread_idx()
     }) {

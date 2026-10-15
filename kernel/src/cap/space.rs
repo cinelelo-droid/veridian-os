@@ -37,7 +37,10 @@ use crate::platform::device_tree::DeviceId;
 use crate::platform::interrupt::PciBdf;
 #[cfg(test)]
 use crate::platform::iommu_wiring::{DeviceProtection, resolve_protection};
-#[cfg(test)]
+// PHASE2_BROKER lives in `platform::wiring`, which the kernel compiles
+// only under `r02b-i1-logical-topology`; the host harness mounts wiring
+// unconditionally, so `test` covers the host path.
+#[cfg(any(test, feature = "r02b-i1-logical-topology"))]
 use crate::platform::wiring::PHASE2_BROKER;
 #[cfg(test)]
 use crate::platform::wiring::PHASE2_STATE;
@@ -644,6 +647,10 @@ pub(crate) fn drain_pending_reclaim() -> usize {
     // drain retries. Runs with no locks held; the sweep takes
     // CREATED_VSPACES / CAP_SPACE / PMM internally, in legal order.
     let _ = crate::mm::vmm::sweep_dead_owner_vspaces();
+    // L13-2: same owner-death sweep for the IRQ binding table — a binding
+    // whose notification cap is dead can never fire again; drop the slot
+    // and mask its IOAPIC line so the table and the line do not leak.
+    let _ = crate::syscall::abi::sweep_dead_irq_bindings();
     freed
 }
 
@@ -2473,7 +2480,7 @@ impl CapabilitySpace {
     ) {
         // Record the first fault and increment the count, then release the
         // borrow so the quarantine attempt can re-borrow `self`.
-        let (notif_id, lifecycle, fault_count, budget, cur_containment) = {
+        let (notif_binding, lifecycle, fault_count, budget, cur_containment) = {
             let Some(domain) = self.dma_domain_object_mut(domain_id) else {
                 return;
             };
@@ -2546,12 +2553,30 @@ impl CapabilitySpace {
 
             // §4.6 owner notification: word0 (reason) + label (domain hint),
             // no capability slots.
-            if let Some(notif_id) = notif_id {
-                if let Some(notif) = self.notification_mut(notif_id) {
-                    // Pack fault reason into low 32 bits and the domain id as a
-                    // source hint into the high 32 bits.
-                    let word = (reason & 0xffff_ffff) | ((domain_id & 0xffff_ffff) << 32);
-                    let _ = notif.signal(word);
+            if let Some(binding) = notif_binding {
+                // R-16-D: the fault word may only reach the notification
+                // instance the binding was minted for — (index, generation)
+                // exact. A bound object that has since been freed (whether
+                // or not its slot was recycled) is generation-mismatched or
+                // empty and must never be signaled.
+                let live = self
+                    .registry_live_generation(CapType::Notification, binding.id)
+                    == Some(binding.generation);
+                if live {
+                    if let Some(notif) = self.notification_mut(binding.id) {
+                        // Pack fault reason into low 32 bits and the domain id as a
+                        // source hint into the high 32 bits.
+                        let word = (reason & 0xffff_ffff) | ((domain_id & 0xffff_ffff) << 32);
+                        let _ = notif.signal(word);
+                    }
+                } else {
+                    // The bound instance is dead; a registry slot generation
+                    // never goes backwards, so this binding can never become
+                    // live again — release it rather than leave a stale
+                    // pointer riding every future fault.
+                    if let Some(domain) = self.dma_domain_object_mut(domain_id) {
+                        domain.notification = None;
+                    }
                 }
             }
         }
@@ -4153,6 +4178,17 @@ pub(crate) fn remove_thread_from_ipc_queues(thread_idx: usize) {
     CAP_SPACE.lock().remove_thread_from_ipc_queues(thread_idx);
 }
 
+pub(crate) fn remove_timed_out_thread_from_ipc_queues(thread_idx: usize, generation: u64) -> bool {
+    let mut space = CAP_SPACE.lock();
+    let live = crate::sched::scheduler::with_tcb_mut(thread_idx, |tcb| {
+        tcb.generation == generation && !tcb.dying && tcb.ipc_timed_out
+    }).unwrap_or(false);
+    if live {
+        space.remove_thread_from_ipc_queues(thread_idx);
+    }
+    live
+}
+
 /// REV-01: every operation that walks a CSpace root takes the retained
 /// root `Capability` — `cap_usable` revalidates the exact live instance
 /// (generation + edge) inside the operation's own `CAP_SPACE` hold, so a
@@ -5133,20 +5169,17 @@ impl CapabilitySpace {
             }
         }
         for &m in pending.iter() {
-            let vspace_live = crate::mm::vmm::CREATED_VSPACES
-                .lock()
-                .iter()
-                .flatten()
-                .any(|entry| entry.root == m.vspace_root);
-            if !vspace_live {
-                // C2-N1: an UNREGISTERED owner is unprovable — the root
-                // may still belong to a live VSpace that bypassed
-                // registration, in which case the translation is live
-                // and freeing this frame would hand its page back to the
-                // PMM under a valid PTE. `destroy_vspace` sweeps its
-                // records at teardown (`drop_dead_vspace_records`), so a
-                // genuinely-dead owner's record never lingers here —
-                // RETAIN and let the orphan drain retry after the sweep.
+            // L13-2: the liveness check and the table walk below must be
+            // atomic against a concurrent destroy — pin the record under
+            // one CREATED_VSPACES hold. A refused pin means the VSpace is
+            // unregistered (C2-N1: unprovable — the root may still belong
+            // to a live VSpace that bypassed registration, in which case
+            // the translation is live and freeing this frame would hand
+            // its page back to the PMM under a valid PTE), mid-teardown
+            // (the destroyer's own `drop_dead_vspace_records` sweep
+            // retires this record), or pin-saturated — RETAIN in every
+            // case and let the orphan drain retry.
+            if !crate::mm::vmm::pin_vspace_walk(m.vspace_root) {
                 return false;
             }
             let mut vmm = crate::mm::vmm::PageTableManager::new_for_process(m.vspace_root);
@@ -5156,27 +5189,27 @@ impl CapabilitySpace {
             // a PTE that currently maps THIS frame's page is ours to
             // clear; anything else means the record no longer describes
             // reality and is dropped without touching the tables.
-            match vmm.translate(crate::mm::address::VirtAddr::new(m.user_vaddr)) {
-                Some(p) if p == phys_base => match vmm
-                    .unmap_page(crate::mm::address::VirtAddr::new(m.user_vaddr))
-                {
-                    Ok(_) | Err(crate::mm::vmm::UnmapError::NotMapped) => {
-                        if let Some(frame) = self.frame_object_mut(obj_id) {
-                            frame.remove_mapping_exact(m);
-                        }
-                    }
-                    Err(crate::mm::vmm::UnmapError::ShootdownFailed(_)) => {
-                        // R0.1D: shootdown unproven — the frame must not be
-                        // reused while a stale translation may persist.
-                        return false;
-                    }
-                },
-                _ => {
-                    // None (PTE absent) or Some(other) (rebound to a
-                    // different page): stale bookkeeping only.
+            let translated =
+                vmm.translate(crate::mm::address::VirtAddr::new(m.user_vaddr));
+            let acted = match translated {
+                Some(p) if p == phys_base => Some(
+                    vmm.unmap_page(crate::mm::address::VirtAddr::new(m.user_vaddr)),
+                ),
+                _ => None,
+            };
+            crate::mm::vmm::unpin_vspace_walk(m.vspace_root);
+            match acted {
+                Some(Ok(_)) | Some(Err(crate::mm::vmm::UnmapError::NotMapped)) | None => {
+                    // PTE removed, already absent (NotMapped), or stale
+                    // bookkeeping (translate hit nothing/other page).
                     if let Some(frame) = self.frame_object_mut(obj_id) {
                         frame.remove_mapping_exact(m);
                     }
+                }
+                Some(Err(crate::mm::vmm::UnmapError::ShootdownFailed(_))) => {
+                    // R0.1D: shootdown unproven — the frame must not be
+                    // reused while a stale translation may persist.
+                    return false;
                 }
             }
         }
@@ -5542,6 +5575,8 @@ pub fn destroy_cspace(root: &Capability) -> Result<DestroyCspaceReport, &'static
         space.destroy_cspace(root.object_ref)?
     };
     let _ = crate::mm::vmm::sweep_dead_owner_vspaces();
+    // L13-2: dead-owner IRQ bindings ride the same drain point.
+    let _ = crate::syscall::abi::sweep_dead_irq_bindings();
     Ok(report)
 }
 
@@ -5561,6 +5596,8 @@ pub fn destroy_cspace_handle(root: ObjectHandle) -> Result<DestroyCspaceReport, 
         space.destroy_cspace(root.id)?
     };
     let _ = crate::mm::vmm::sweep_dead_owner_vspaces();
+    // L13-2: dead-owner IRQ bindings ride the same drain point.
+    let _ = crate::syscall::abi::sweep_dead_irq_bindings();
     Ok(report)
 }
 
@@ -6088,6 +6125,22 @@ impl CapabilitySpace {
             // 19.13 REV-09 seam: a backend refusal at the last step of a
             // Phase-B free — the caller must count it retained.
             return false;
+        }
+        // R-16-F: retire the broker's (device, domain, generation)
+        // attachment claims bound to this domain instance BEFORE the
+        // object record drops — the domain token `clear_dma_attachment`
+        // needs dies with the record, and no other reachable path
+        // releases the claim, so a leaked `attachment_issued` would
+        // brick the device for re-issue forever. Domain-token scoped:
+        // claims on other domains are untouched. `PHASE2_BROKER` exists
+        // only where `platform::wiring` does (`r02b-i1-logical-topology`,
+        // or always on the host mirror); a broker-less build can hold
+        // no claims.
+        #[cfg(any(test, feature = "r02b-i1-logical-topology"))]
+        if let Some(domain) = self.dma_domain_object(domain_id) {
+            if let Some(broker) = PHASE2_BROKER.lock().as_mut() {
+                let _ = broker.clear_dma_attachments_for_domain(domain.broker_token());
+            }
         }
         self.dma_domains[(domain_id - 1) as usize].object = None;
         // REV-07: the slot's queue entry dies with the object — no stale

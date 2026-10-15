@@ -231,10 +231,19 @@ pub fn r01e_trace_tcb(event: &str, thread_idx: usize) {
 
     let code_start = rip & !0xfff;
     let stack_start = rsp.saturating_sub(0x1000) & !0xfff;
-    let code = (rip != 0)
+    // L13-2: the traced thread's VSpace can die under this diagnostic
+    // walk (kill races the trace) — pin the record so the page tables
+    // cannot be reclaimed between here and inspect_page; a refused pin
+    // degrades the trace to leaf=0 rather than walking freed tables.
+    let vspace_pinned =
+        vspace != PhysAddr::ZERO && crate::mm::vmm::pin_vspace_walk(vspace);
+    let code = (rip != 0 && vspace_pinned)
         .then(|| PageTableManager::new_for_process(vspace).inspect_page(VirtAddr::new(rip)));
-    let stack = (rsp != 0)
+    let stack = (rsp != 0 && vspace_pinned)
         .then(|| PageTableManager::new_for_process(vspace).inspect_page(VirtAddr::new(rsp - 1)));
+    if vspace_pinned {
+        crate::mm::vmm::unpin_vspace_walk(vspace);
+    }
     let code_leaf = code.and_then(|walk| walk.leaf).unwrap_or(0);
     let stack_leaf = stack.and_then(|walk| walk.leaf).unwrap_or(0);
     crate::serial_println!(
@@ -2025,7 +2034,7 @@ pub fn timer_tick(_tick: u64) {
     // C1 (PLAN-PHASE7 7.4): IPC-timeout collection — filled by the
     // expired-timer loop under the queue lock, purged after it is
     // released (CAP_SPACE never under CORE_QUEUES).
-    let mut ipc_timeouts: [usize; 8] = [0; 8];
+    let mut ipc_timeouts = [(0usize, 0u64); MAX_TIMERS];
     let mut ipc_timeout_count = 0usize;
     if let Some(mut q) = CORE_QUEUES[cpu].try_lock() {
         let elapsed = q.last_programmed_delay;
@@ -2053,8 +2062,7 @@ pub fn timer_tick(_tick: u64) {
             let (event_deadline, thread_idx) = (evt.deadline, evt.thread_idx);
             if event_deadline <= q.local_ticks {
                 q.timer_queue.pop();
-                let mut is_ipc_timeout = false;
-                let mut priority = 0usize;
+                let mut timed_out_generation = None;
                 {
                     let mut thread = THREADS[thread_idx].lock();
                     if let Some(entry) = thread.as_mut() {
@@ -2070,20 +2078,15 @@ pub fn timer_tick(_tick: u64) {
                             entry.tcb.assigned_cpu as usize,
                             cpu,
                         ) {
-                            is_ipc_timeout = true;
+                            timed_out_generation = Some(entry.tcb.generation);
                             entry.tcb.ipc_timed_out = true;
                             entry.tcb.ipc_deadline = 0;
-                            entry.tcb.state = ThreadState::Ready;
-                            priority = entry.tcb.priority as usize;
                         }
                     }
                 };
-                if is_ipc_timeout {
-                    if ipc_timeout_count < 8 {
-                        ipc_timeouts[ipc_timeout_count] = thread_idx;
-                        ipc_timeout_count += 1;
-                    }
-                    push_ready_back_inner(&mut q, priority, thread_idx);
+                if let Some(generation) = timed_out_generation {
+                    ipc_timeouts[ipc_timeout_count] = (thread_idx, generation);
+                    ipc_timeout_count += 1;
                 }
             } else {
                 break;
@@ -2107,13 +2110,10 @@ pub fn timer_tick(_tick: u64) {
     // (CAP_SPACE must never be taken under a CORE_QUEUES lock — the same
     // law delete_thread follows). A later sender can then never deliver
     // into a waiter that already returned SYS_ERR_IPC_TIMEOUT.
-    for i in 0..ipc_timeout_count {
-        // C2-D7 (feature `pi-inheritance`): a timed-out waiter's donation
-        // ends in the same critical path — release its recorded edge before
-        // the queue purge clears the queue-side bookkeeping.
-        #[cfg(feature = "pi-inheritance")]
-        pi_release_donation(ipc_timeouts[i]);
-        crate::cap::space::remove_thread_from_ipc_queues(ipc_timeouts[i]);
+    for &(thread_idx, generation) in &ipc_timeouts[..ipc_timeout_count] {
+        if crate::cap::space::remove_timed_out_thread_from_ipc_queues(thread_idx, generation) {
+            unblock_thread_at(thread_idx, Some(generation));
+        }
     }
 
     // Run outside a core-queue lock: timeout recovery may need to acquire the
@@ -2271,6 +2271,10 @@ pub fn take_ipc_timeout() -> bool {
 
 /// Unblock a thread.
 pub fn unblock_thread(thread_idx: usize) {
+    unblock_thread_at(thread_idx, None);
+}
+
+fn unblock_thread_at(thread_idx: usize, generation: Option<u64>) {
     // C2-D3/D7 (feature `pi-inheritance`): the wait this thread was blocked
     // on has ended — release its recorded donation edge. Runs before any
     // scheduler lock is taken; a thread with no edge is a cheap no-op.
@@ -2293,15 +2297,22 @@ pub fn unblock_thread(thread_idx: usize) {
                 drop(q);
                 continue;
             }
+            if entry.tcb.dying || generation.is_some_and(|g| g != entry.tcb.generation) {
+                return;
+            }
             match entry.tcb.state {
                 ThreadState::BlockedOnSend
                 | ThreadState::BlockedOnReceive
                 | ThreadState::BlockedOnNotification => {
+                    entry.tcb.ipc_deadline = 0;
                     entry.tcb.state = ThreadState::Ready;
                     entry.sched_ctx.replenish(q.local_ticks);
                     let pri = entry.tcb.priority as usize;
                     drop(thread);
                     push_ready_back_inner(&mut q, pri, thread_idx);
+                    if q.current == q.idle_idx {
+                        schedule_next_timer(&mut q);
+                    }
 
                     let my_cpu = crate::mm::tlb::current_cpu_index();
                     if cpu != my_cpu {
@@ -3118,18 +3129,27 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
             // were reclaimed there once. Re-walking them is a UAF and a
             // second free of stack_phys is a double-free — skip both.
             // A live VSpace (lone-thread kill) keeps the old path.
-            let vspace_dead =
-                vspace_root != PhysAddr::ZERO && !crate::mm::vmm::vspace_is_registered(vspace_root);
-            if vspace_dead {
+            //
+            // L13-2: the liveness check alone raced a concurrent destroy —
+            // the record could be released between the read and the unmap,
+            // leaving the walk on freed tables. Pin the record instead: a
+            // refused pin means dead / mid-teardown (the destroyer owns
+            // the stack leaf and its tables) or saturated — in every case
+            // skipping unmap+free is the leak-safe direction.
+            let vspace_pinned = vspace_root != PhysAddr::ZERO
+                && crate::mm::vmm::pin_vspace_walk(vspace_root);
+            if vspace_root != PhysAddr::ZERO && !vspace_pinned {
                 crate::serial_println!(
-                    "[SCHED] delete_thread: vspace {:#x} already destroyed — provisioned stack {:#x} was reclaimed with the tables",
+                    "[SCHED] delete_thread: vspace {:#x} dead or reclaiming — provisioned stack {:#x} was reclaimed with the tables",
                     vspace_root.as_u64(),
                     stack_phys.as_u64()
                 );
             } else {
-                if vspace_root != PhysAddr::ZERO && stack_va != 0 {
+                if vspace_pinned && stack_va != 0 {
                     let mut vmm = PageTableManager::new_for_process(vspace_root);
-                    match vmm.unmap_page(VirtAddr::new(stack_va)) {
+                    let unmapped = vmm.unmap_page(VirtAddr::new(stack_va));
+                    crate::mm::vmm::unpin_vspace_walk(vspace_root);
+                    match unmapped {
                         Ok(_) => {}
                         Err(crate::mm::vmm::UnmapError::NotMapped) => {
                             crate::serial_println!(
@@ -3148,6 +3168,8 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
                             return Ok(());
                         }
                     }
+                } else if vspace_pinned {
+                    crate::mm::vmm::unpin_vspace_walk(vspace_root);
                 }
                 let _ = crate::mm::pmm::PMM.lock().free(stack_phys, 0);
             }
@@ -3384,12 +3406,17 @@ fn reap_exited_thread(thread_idx: usize) {
     // destroyer finished — this VSpace is reclaimed; falling through to
     // the record-drop below is correct, and is NOT a leak.
     let destroy_result = crate::mm::vmm::destroy_vspace_registered(vspace);
+    // L13-2: "teardown observer active" (a walk pin held by e.g.
+    // unmap_frame_translations / a provisioned-stack unmap) is the same
+    // retry class as a live CPU or an in-flight destroy — transient,
+    // never a failure: keep the record and let the next switch retry.
     let still_active = matches!(
         destroy_result,
         Err(
             "cannot destroy the active VSpace"
                 | "cannot destroy a VSpace active on a CPU"
                 | "VSpace destroy already in progress"
+                | "VSpace teardown observer active"
         )
     );
     if still_active {

@@ -224,6 +224,13 @@ pub(crate) const FRAME_MAP_WRITE: u64 = 1 << 0;
 pub(crate) const FRAME_MAP_EXEC: u64 = 1 << 1;
 pub(crate) const FRAME_MAP_WC: u64 = 1 << 2;
 pub(crate) const FRAME_MAP_KNOWN_BITS: u64 = FRAME_MAP_WRITE | FRAME_MAP_EXEC | FRAME_MAP_WC;
+/// Lane-12: the flag vocabulary SYS_VSPACE_MAP_ANON can honor. WRITE and
+/// EXEC are applied (W^X enforced by the arm); FRAME_MAP_WC is excluded --
+/// it is an MMIO cache attribute programmed via PAT on the frame-map
+/// path only, so accepting it here would silently drop the request.
+/// Referenced only under cfg(feature = "vspace-map-anon").
+#[allow(dead_code)]
+pub(crate) const MAP_ANON_KNOWN_BITS: u64 = FRAME_MAP_WRITE | FRAME_MAP_EXEC;
 pub(crate) const FAULT_REPLY_RESTART_AT: u64 = 2;
 pub(crate) const FAULT_REPLY_PATCH_CONTEXT: u64 = 3;
 pub(crate) const FAULT_PATCH_RIP: u64 = 1 << 0;
@@ -264,6 +271,62 @@ pub struct BoundInterrupt {
 
 pub static BOUND_INTERRUPTS: Mutex<[Option<BoundInterrupt>; 16]> =
     Mutex::new([const { None }; 16]);
+
+/// L13-2: drop an IRQ binding whose notification cap is dead — owner-
+/// death reclamation for the BOUND_INTERRUPTS table, which otherwise
+/// leaks the slot AND leaves the IOAPIC redirection line configured
+/// (masked only at bind; an abandoned line keeps firing into a
+/// revalidation that can never succeed — a per-IRQ interrupt storm of
+/// wasted work).
+///
+/// `cap_still_live` is generation-exact and terminal: a false verdict
+/// can never revert (slot recycle bumps the generation), so a dead
+/// binding is permanently dead. Removal is identity-checked — irq AND
+/// the exact `(id, generation)` notification handle — so a recycled
+/// binding at the same IRQ is never pruned, and `ioapic::mask` stops
+/// the line before the slot clears.
+///
+/// Lock order: BOUND_INTERRUPTS → CAP_SPACE. Legal because nothing takes
+/// CAP_SPACE → BOUND_INTERRUPTS (the bind syscall resolves both caps
+/// before locking the table; the IRQ trigger drops the table before its
+/// CAP_SPACE hold). Callers: `trigger_hardware_interrupt`'s dead-resolve
+/// prune and `sweep_dead_irq_bindings`; runs under no other lock.
+pub(crate) fn unbind_irq_if_dead(irq: u8, notification: &crate::cap::capability::Capability) -> bool {
+    if crate::cap::space::cap_still_live(notification) {
+        return false;
+    }
+    let mut registry = BOUND_INTERRUPTS.lock();
+    for slot in registry.iter_mut() {
+        let Some(bound) = slot else { continue };
+        if bound.irq == irq && bound.notification.object_handle() == notification.object_handle() {
+            crate::arch::x86_64::ioapic::mask(irq);
+            *slot = None;
+            return true;
+        }
+    }
+    false
+}
+
+/// L13-2: bounded owner-death sweep of BOUND_INTERRUPTS — same shape as
+/// `sweep_dead_owner_vspaces` (verdict under the table lock is terminal,
+/// so scan + prune fuse into one pass). Run at the reclaim drain points
+/// (`drain_pending_reclaim`, `destroy_cspace{,_handle}` tails) with no
+/// locks held. Returns the number of bindings dropped this pass.
+pub fn sweep_dead_irq_bindings() -> usize {
+    let mut freed = 0usize;
+    let mut registry = BOUND_INTERRUPTS.lock();
+    for slot in registry.iter_mut() {
+        let Some(bound) = slot else { continue };
+        if crate::cap::space::cap_still_live(&bound.notification) {
+            continue;
+        }
+        let irq = bound.irq;
+        crate::arch::x86_64::ioapic::mask(irq);
+        *slot = None;
+        freed += 1;
+    }
+    freed
+}
 
 /// Dispatches a system call.
 ///
