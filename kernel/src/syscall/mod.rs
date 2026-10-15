@@ -779,9 +779,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             tcb.reply_thread = Some(sender_idx)
                         });
                         scheduler::with_tcb_mut(sender_idx, |tcb| {
-                            tcb.state = ThreadState::BlockedOnReceive;
                             // PLAN-PHASE10 10.1: pair the caller-side reply link (T4c.3).
-                            tcb.reply_thread = Some(receiver_idx);
+                            crate::ipc::reply_wait::begin(
+                                &mut tcb.state, &mut tcb.reply_thread, receiver_idx,
+                            );
                         });
                         // C2-D3 (feature `pi-inheritance`): the caller now
                         // reply-waits on the receiver — publish the donation.
@@ -3479,8 +3480,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         }
                         // Publish the reply wait and deadline before the receiver can reply.
                         scheduler::with_tcb_mut(sender_idx, |tcb| {
-                            tcb.reply_thread = Some(rx_idx);
-                            tcb.state = ThreadState::BlockedOnReceive;
+                            crate::ipc::reply_wait::begin(
+                                &mut tcb.state, &mut tcb.reply_thread, rx_idx,
+                            );
                         });
                         arm_ipc_timeout_from_frame(frame);
                         #[cfg(feature = "pi-inheritance")]
@@ -3593,8 +3595,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             Some(Some(true)) => {
                                 // Publish the reply wait and deadline before the receiver can reply.
                                 scheduler::with_tcb_mut(sender_idx, |tcb| {
-                                    tcb.reply_thread = Some(rx_idx);
-                                    tcb.state = ThreadState::BlockedOnReceive;
+                                    crate::ipc::reply_wait::begin(
+                                        &mut tcb.state, &mut tcb.reply_thread, rx_idx,
+                                    );
                                 });
                                 arm_ipc_timeout_from_frame(frame);
                                 #[cfg(feature = "pi-inheritance")]
@@ -4304,9 +4307,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     // L03-IPC: re-state only while the slot
                                     // still names the popped sender.
                                     if tcb.generation == sender.generation {
-                                        tcb.state = ThreadState::BlockedOnReceive;
                                         // PLAN-PHASE10 10.1: pair the caller-side reply link (T4c.3).
-                                        tcb.reply_thread = Some(server_idx);
+                                        crate::ipc::reply_wait::begin(
+                                            &mut tcb.state, &mut tcb.reply_thread, server_idx,
+                                        );
                                     }
                                 });
                                 // C2-D3 (feature `pi-inheritance`): the
@@ -4521,9 +4525,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 // L03-IPC: re-state only while the slot still
                                 // names the popped sender.
                                 if tcb.generation == sender.generation {
-                                    tcb.state = ThreadState::BlockedOnReceive;
                                     // PLAN-PHASE10 10.1: pair the caller-side reply link (T4c.3).
-                                    tcb.reply_thread = Some(server_idx);
+                                    crate::ipc::reply_wait::begin(
+                                        &mut tcb.state, &mut tcb.reply_thread, server_idx,
+                                    );
                                 }
                             });
                             // C2-D3 (feature `pi-inheritance`): the caller

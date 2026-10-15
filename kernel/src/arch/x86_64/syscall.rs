@@ -588,6 +588,18 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             return 0;
         }
 
+        // L03-IPC (reply_wait::belongs_to parity): the fastpath took the
+        // server->client edge (current.reply_thread) but must also prove
+        // the client->server edge still names this server — a stale
+        // pairing leaves a client re-blocked in a *different* receive
+        // wait that is also BlockedOnReceive; without this check the
+        // reply would be injected into that wait's saved frame.
+        if client_entry.tcb.reply_thread != Some(current_idx) {
+            drop(client_lock);
+            current_entry.tcb.reply_thread = Some(reply_idx);
+            return 0;
+        }
+
         let tx_frame_addr = client_entry.tcb.syscall_frame;
         if tx_frame_addr == 0 {
             drop(client_lock);
