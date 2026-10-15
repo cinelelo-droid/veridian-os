@@ -3731,6 +3731,109 @@ fn execute_switch(pending: PendingSwitch) {
             //    }
             //);
         }
+        // L13-7: validate the resume frame switch_to is about to consume.
+        // switch_to loads `new_ctx.rsp`, pops six callee-saved words and
+        // `ret`s on the seventh slot ([rsp + 0x30]): a null or torn slot
+        // becomes a ring-0 fetch at a wild RIP — the latent
+        // `[FATAL] unhandled page fault origin=kernel (rip=0)` class
+        // lane07 observed once on the storage profile. Invariant: a saved
+        // rsp always points inside a kernel stack owned by the target
+        // (normal threads: strictly their own slot's stack; the BSP idle
+        // legitimately lives on the bootloader stack) and the return slot
+        // is always a populated code address (the initial user-thread
+        // trampoline, a deferred switch resume, or the IPC fastpath
+        // resume trampoline). Anything else means the frame was never
+        // populated, was clobbered by a torn cross-stack save, or names a
+        // recycled slot's stack — refuse the switch and halt with the
+        // full context so the next occurrence is self-describing.
+        {
+            let new_rsp = unsafe { (*new_ctx).rsp };
+            let stack_top = pending.new_kernel_stack;
+            let stack_base = stack_top.saturating_sub(STACK_SIZE as u64);
+            let own_stack_ok = stack_top != 0
+                && new_rsp >= stack_base
+                && new_rsp <= stack_top.saturating_sub(0x38)
+                && (new_rsp & 7) == 0;
+            // KERNEL_STACKS is one contiguous static array: a single range
+            // covers every slot's stack.
+            let kstacks_base = unsafe { KERNEL_STACKS[0].bytes.as_ptr() as u64 };
+            let kstacks_end =
+                kstacks_base + (MAX_THREADS as u64) * (STACK_SIZE as u64);
+            let boot_ok = unsafe {
+                crate::BOOT_INFO
+                    .map(|bi| {
+                        let top = bi.kernel_stack_top;
+                        let base = top.saturating_sub(bi.kernel_stack_size);
+                        new_rsp >= base && new_rsp <= top.saturating_sub(0x38)
+                    })
+                    .unwrap_or(false)
+            };
+            let frame_ok = if new_idx >= CORE_QUEUE_COUNT {
+                own_stack_ok
+            } else {
+                // Idle class (idx < CORE_QUEUE_COUNT): AP idles resume on
+                // KERNEL_STACKS[cpu]; the BSP idle's saved context lives on
+                // the bootloader stack.
+                (new_rsp & 7) == 0
+                    && (own_stack_ok
+                        || (new_rsp >= kstacks_base && new_rsp < kstacks_end)
+                        || boot_ok)
+            };
+            let ret_slot = if frame_ok {
+                unsafe { *((new_rsp + 0x30) as *const u64) }
+            } else {
+                0
+            };
+            // Every legitimate resume target is kernel text (the user
+            // thread trampoline, a deferred switch_to return site, the
+            // IPC fastpath resume trampoline): require a canonical
+            // higher-half address so a torn frame holding null *or*
+            // low-garbage is refused before `ret` consumes it.
+            let ret_ok = ret_slot >= 0xFFFF8000_0000_0000;
+            if !frame_ok || !ret_ok {
+                crate::serial_println!(
+                    "[L13-7] CORRUPT RESUME FRAME refused before switch_to: \
+                     cpu={} old_idx={:?} new_idx={} switch_rsp={:#x} \
+                     stack=[{:#x},{:#x}) ret_slot={:#x}",
+                    cpu, pending.old_idx, new_idx, new_rsp, stack_base, stack_top, ret_slot
+                );
+                if frame_ok {
+                    for w in 0..7u64 {
+                        crate::serial_println!(
+                            "[L13-7]   frame+{:#04x} = {:#018x}",
+                            w * 8,
+                            unsafe { *((new_rsp + w * 8) as *const u64) }
+                        );
+                    }
+                }
+                let new_state = THREADS[new_idx].lock().as_ref().map(|e| {
+                    (
+                        e.tcb.state,
+                        e.tcb.generation,
+                        e.tcb.tid,
+                        e.tcb.kernel_stack_top,
+                    )
+                });
+                let old_state = pending.old_idx.and_then(|oi| {
+                    THREADS[oi].lock().as_ref().map(|e| {
+                        (
+                            e.tcb.state,
+                            e.tcb.generation,
+                            e.tcb.tid,
+                            e.tcb.kernel_stack_top,
+                        )
+                    })
+                });
+                crate::serial_println!(
+                    "[L13-7]   new_thread={:?} old_thread={:?}",
+                    new_state, old_state
+                );
+                panic!(
+                    "L13-7 corrupt resume frame: new_idx={} switch_rsp={:#x}",
+                    new_idx, new_rsp
+                );
+            }
+        }
         unsafe { crate::arch::Context::switch_to(old_ctx, new_ctx) };
 
         clear_last_switched_out();
