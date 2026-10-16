@@ -227,3 +227,10 @@ re-emitted verbatim. Exit codes: 0 = PASS, 1 = gate verdict failed
 row), 2 = infra class (repro ERROR/INFRA, boot LOCK_TIMEOUT, check INFRA,
 missing script). Precedence on a merge is `PASS` or the merge does not
 land; `boot=skipped` is acceptable only on QEMU-less hosts.
+
+Verified end-to-end 2026-10-16 on `lane/18-ci-repro` @ afee26f (merge of
+integration tip 7f59026) — evidence `tools/ci-evidence/l18-merge-gate-afee26f.txt`:
+`MERGE-GATE PASS repro=REPRODUCIBLE boot=pass check=pass repro_mode=crosspath`
+with sibling `l18x-verify` at the same HEAD; 18/18 artifacts bit-identical
+across the two checkout paths, boot rows `default`+`storage` green,
+`cargo check` rows `default`+`storage-d1` green.
