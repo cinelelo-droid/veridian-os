@@ -2265,6 +2265,29 @@ pub fn take_ipc_timeout() -> bool {
         timed_out = entry.tcb.ipc_timed_out;
         entry.tcb.ipc_timed_out = false;
         entry.tcb.ipc_deadline = 0;
+        if timed_out {
+            // SEC-15 (lane15): the timed-out wait is DEAD — drain every
+            // wait-instance field it could have committed behind the
+            // flag's back. The `ipc_timed_out` early-return in every
+            // blocking IPC arm abandons the wait without consuming its
+            // outcomes, so a delivery that won the pop→store race against
+            // the timeout purge (the store gates did not consult the flag)
+            // would leave `pending_ipc` armed on a running thread — the
+            // next recv wait it parks reads STALE at every pop
+            // (`pending_ipc.is_some()` fails the delivery gate) while the
+            // link is otherwise live: the observed storage-d2 registry
+            // wedge. Same class for `pending_send_error` (a peer's
+            // error-wake landing in the same window), `reply_thread`
+            // (the reply pairing must die with the wait — the peer side
+            // drops its own pairing when this waiter fails `belongs_to`),
+            // and `notification_bits` (staged signal that lost the race).
+            // A thread that resumes on a NON-timeout edge keeps its fields
+            // for the normal consume paths.
+            entry.tcb.pending_ipc = None;
+            entry.tcb.pending_send_error = None;
+            entry.tcb.reply_thread = None;
+            entry.tcb.notification_bits = 0;
+        }
     }
     timed_out
 }

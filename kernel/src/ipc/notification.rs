@@ -183,17 +183,34 @@ impl Notification {
             self.word = 0;
             Some(val)
         } else {
-            // L03-IPC: the eligibility gate runs BEFORE the state write —
-            // a refused `push_wait` must never leave the caller in
-            // BlockedOnNotification with no queue link behind it (that
-            // wait arms no IPC timeout, so the hang would be unbounded).
-            // Some(0) reports an empty word: a bounded spurious wake
-            // rather than a deadlock over a stale-link inconsistency.
-            let eligible = if let Some(ref entry) = *THREADS[thread_idx].lock() {
-                !entry.tcb.dying
-                    && self.head != Some(thread_idx)
-                    && entry.tcb.prev_blocked.is_none()
-                    && entry.tcb.next_blocked.is_none()
+            // L15-IPC: repair dead-link residue BEFORE the eligibility
+            // gate. A thread calling `wait` is RUNNING, so it cannot hold
+            // a live wait-queue link — links still set are residue from a
+            // wait that ended without an unlink (queue-truncation orphan,
+            // suspend mid-wait). `remove_thread` performs the clean unlink
+            // when the link is reachable from this queue's head (repairing
+            // neighbour pointers); `begin_ipc_wait` then clears whatever
+            // dead fields remain so the push below cannot be refused into
+            // a linkless block. A dying thread still refuses — a bounded
+            // spurious wake rather than a parked thread nobody can wake.
+            let linked = self.head == Some(thread_idx)
+                || THREADS[thread_idx]
+                    .lock()
+                    .as_ref()
+                    .map(|entry| {
+                        entry.tcb.prev_blocked.is_some() || entry.tcb.next_blocked.is_some()
+                    })
+                    .unwrap_or(false);
+            if linked {
+                self.remove_thread(thread_idx);
+            }
+            let eligible = if let Some(ref mut entry) = *THREADS[thread_idx].lock() {
+                if entry.tcb.dying || self.head == Some(thread_idx) {
+                    false
+                } else {
+                    entry.tcb.begin_ipc_wait();
+                    true
+                }
             } else {
                 false
             };

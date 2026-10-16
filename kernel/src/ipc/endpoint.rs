@@ -851,6 +851,12 @@ impl IpcEndpoint {
         } else {
             // No receiver — queue the sender
             if let Some(ref mut entry) = *THREADS[sender_idx].lock() {
+                // L15-IPC: the sender is RUNNING — any blocked-link or
+                // wait-outcome field it still carries is residue from a
+                // dead wait; drain it before the state write so
+                // `push_send` can never refuse this park into an
+                // invisible (linkless) block.
+                entry.tcb.begin_ipc_wait();
                 entry.tcb.ipc_message = msg;
                 entry.tcb.ipc_badge = badge;
                 entry.tcb.state = ThreadState::BlockedOnSend;
@@ -881,8 +887,13 @@ impl IpcEndpoint {
                 message: msg,
             }
         } else {
-            // No sender — queue the receiver
+            // No sender — queue the receiver. L15-IPC: `begin_ipc_wait`
+            // drains wait-instance residue (dead links, an abandoned
+            // `pending_ipc`, stale deadline/timeout) BEFORE the state
+            // write — a parked `BlockedOnReceive` whose fields read stale
+            // fails every later sender pop and wedges the endpoint.
             if let Some(ref mut entry) = *THREADS[receiver_idx].lock() {
+                entry.tcb.begin_ipc_wait();
                 entry.tcb.state = ThreadState::BlockedOnReceive;
             }
             self.push_recv(receiver_idx);
