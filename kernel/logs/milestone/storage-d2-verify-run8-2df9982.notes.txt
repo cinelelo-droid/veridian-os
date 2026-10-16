@@ -1,0 +1,6 @@
+run8 (commit 2df9982, L13-10 gap fix applied): storage-d2 kernel #PF at RIP=0 RECURRED.
+Faulting thread idx=6 (registry tcb-child, tid=7), rsp=0xffffffff809c4f90 = kstack_top-0x80.
+Pushed frame: vec=14, err=0x10, rip=0, cs=8, rfl=0x10086, rsp=f90, ss=0 (run5 had ss=0x10).
+Entire stack window above f50 pristine zero — no init frame, no syscall pushes, no isr frame ever landed on [f58,5010] during this boot — yet tcb.syscall_frame=0x809c4f90 names a real pushed frame; contradiction => region was written then re-zeroed, or pushes landed on a different stack.
+L13-9 ring: all kind=0 (scheduler consumes); last seq25 old=7->new=6 new_rsp=0x809b11b8. idx6 current/Running at fault. No validator panic, no fastpath provenance.
+Conclusion: L13-8+L13-10 do NOT eliminate the crash. Instrumentation added next (L13-11) to capture the producer.
