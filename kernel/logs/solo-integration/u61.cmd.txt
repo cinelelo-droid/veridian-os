@@ -1,15 +1,52 @@
 TIMESTAMP: 2026-10-16 UTC
-RUNNER: Codex / second implementation architect; QEMU TCG only.
-BASE: 04bc21045ab704276b87f227dac3c0c7e78414e5 (delivered U60); integration c1c46da607a1bdfb5a3d015860be15412c201089.
+RUNNER: Codex / second implementation architect. QEMU10.0.13 TCG, cpu=max,
+ smp1, OVMF, -icount shift=3,sleep=on; toolchain in kernel/logs/u61/toolchain.json.
+BASE: 04bc21045ab704276b87f227dac3c0c7e78414e5 (delivered U60);
+ accepted integration c1c46da607a1bdfb5a3d015860be15412c201089.
 BRANCH: feat/u61-editor-workbench
-COMMITS: track u61: implementation followed by retained validation evidence.
+COMMITS: 1f1759129c791e8ee4e6fea0a594f97bc79ca306 implementation;
+ 214446fbb9e746ec86e3b06f0390e0efaab7e401 query focus/help;
+ delivery evidence commit follows with track u61 prefix.
 SCOPE: Native Notes selection, session clipboard, 32-step resident undo/redo,
  case-insensitive query/navigation, atomic range replacement and shared toolbar.
- No service protocol or kernel change. Evidence scope described in U61 guide.
-GATES: Implementation in progress; exact executed results will be retained in
- kernel/logs/u61/validation.json before delivery. No validation credited yet.
+ F1 Notes help; Shift motion input forwarding; model diagnostics for native proof.
+ No service protocol, kernel, thread, staging band or SDK change.
+GATES:
+ - Host production desktop/editor/raster109/0, including eleven new U61 tests;
+   SDK92/0, process71/0, launch113/0. Current source receipts64/54/17/49 files.
+ - Native focused session PASS at 214446fbb, clean implementation: reply boundary,
+   real Shift/Ctrl input, cut/copy/paste, mouse undo/redo, case-insensitive search,
+   result replacement+undo, app/theme retention, saved-revision clean recovery,
+   actual native cat of tmp:u61-edit.txt = Alpha beta ALPHA.
+ - Four original credited VGA PNGs, nine independently reverified text receipts
+   and pointer masks; one mid-overlay attempt retained unmodified.
+ - The first trial remains BOUND: intentionally stopped before editor proof to
+   finish query focus/help. Its original session, image and UART retained;
+   no native PASS credited to it. No full older U53-U60 native rerun claimed.
+ - Selected host source witnesses662/0;43 exact inherited exclusions reproduced
+   on current and pre-U61 source roots with the SAME final compiled binary.
+   Binary SHA256 7cb0aabafd13916772aa4e0c208c829ec0477a0959326301c8a988b048953359.
+   This is source-root comparison, not an independently compiled baseline.
+ - Both CONTRIBUTING cargo checks PASS; ABI freeze PASS105 transitions, frozen
+   surface identical; fonts11906bytes; manifest27; observer tests26/0.
+ - Kernel census251 Rust/176388LF/848 lexical unsafe block/fn/impl/174 asm!
+   substrings; protected paths unchanged from BASE; parked six hashes PASS.
+ - Console44/60 stage slots (39 LOAD+4 stack+1 DDENV); shell99/100 unchanged.
+   Prologues retained as observations, not a complete static stack proof.
+ - Native image/source receipts146 verified; existing D2/D3 startup changes only
+   scratch sector bytes[2560,3072), independently checked against its exact
+   preboot image and existing D3 pattern. Notes saves remain tmp: RAM only.
+ - Mandatory/selected/ABI/protected/artifact gates re-derived on clean delivery
+   before push; final HEAD and remote equality in external publication receipt
+   /workspace/scratch/u61-publication.json (avoids a self-referential commit hash).
 DELIVERABLES: docs/U61_EDITOR_WORKBENCH.md; production editor modules; host and
- focused native runner; one appended U61 ledger row; source witnesses.
+ focused native runner; one appended U61 ledger row; r_u61 wiring witnesses;
+ kernel/logs/u61/validation.json with43 retained artifact receipts. Original UART
+ losslessly gzipped; PNGs byte-verbatim; text normalization explicitly receipted.
+LIMITS: ASCII1024byte document/clipboard, query32bytes, history32 individual edits;
+ clipboard belongs to Notes in the session. RAM-only exclusive Save As. No
+ overwrite, Unicode, persistent writer, host clipboard, mouse-drag selection,
+ hardware or performance claim.
 never_touched: kernel/src, shared, init, userland_rt, libveridian, pm, shell,
  user, tmpfs, registry, assistant, manifest, crates, vfs_server, docs/ring0,
  docs/audits, frozen ABI manifest and parked table-direct-map-retention work.

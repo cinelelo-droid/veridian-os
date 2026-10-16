@@ -1,0 +1,73 @@
+{
+  "backend": "TCG",
+  "smp": 1,
+  "assistant": false,
+  "qemu_argv": [
+    "/workspace/scratch/u41-qemu/usr/bin/qemu-system-x86_64",
+    "-accel",
+    "tcg",
+    "-cpu",
+    "max",
+    "-smp",
+    "1",
+    "-machine",
+    "q35",
+    "-m",
+    "256",
+    "-display",
+    "none",
+    "-net",
+    "none",
+    "-no-reboot",
+    "-no-shutdown",
+    "-device",
+    "intel-iommu,intremap=on,dma-translation=on",
+    "-drive",
+    "if=pflash,format=raw,readonly=on,file=/workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_CODE_4M.fd",
+    "-drive",
+    "if=pflash,format=raw,file=/workspace/scratch/u61-native-tcg/OVMF_VARS.fd",
+    "-drive",
+    "format=raw,file=fat:rw:/workspace/scratch/u61-native-tcg/esp",
+    "-drive",
+    "file=/workspace/scratch/u61-native-tcg/d1.img,if=none,id=testdrv,format=raw",
+    "-device",
+    "virtio-blk-pci,drive=testdrv,bus=pcie.0,addr=0x3,disable-legacy=on,iommu_platform=on",
+    "-chardev",
+    "socket,id=com1,path=/workspace/scratch/u61-native-tcg/com1.sock,server=on,wait=off",
+    "-serial",
+    "chardev:com1",
+    "-L",
+    "/workspace/scratch/u41-qemu/roms",
+    "-icount",
+    "shift=3,sleep=on",
+    "-qmp",
+    "unix:/workspace/scratch/u61-native-tcg/monitor.sock,server=on,wait=off"
+  ],
+  "head": "1f1759129c791e8ee4e6fea0a594f97bc79ca306",
+  "dirty": false,
+  "verdict": "BOUND",
+  "commands": [
+    {
+      "command": "echo U60-Reply-First",
+      "expected": "U60-Reply-First",
+      "exit_code": null,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000074\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=echo\nU60-Reply-First\n[CONSOLE] desktop composed strips=25\n[CONSOLE] desktop theme=Claro\n[DESKTOP] visible app=4\n"
+    },
+    {
+      "command": "echo U60-Reply-First",
+      "expected": "U60-Reply-First",
+      "exit_code": null,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000074\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=echo\nU60-Reply-First\n[CONSOLE] desktop composed strips=25\n[CONSOLE] desktop theme=Claro\n[DESKTOP] visible app=4\n"
+    },
+    {
+      "reply_before_optional_paint_native": true,
+      "graphical_to_serial_apps": [
+        1,
+        6
+      ]
+    }
+  ],
+  "qemu_returncode": 0
+}

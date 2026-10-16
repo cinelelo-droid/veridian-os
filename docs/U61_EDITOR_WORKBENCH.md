@@ -15,6 +15,7 @@ editor actions. Existing exclusive RAM saves and retained application state rema
   keystroke/cut/paste is one step. A new edit after undo discards the redo branch.
   Undo/redo restores cursor, scrolling and content revision. New/imported drafts
   start a new history; application and theme switches keep it.
+- F1 now includes a **Notas** help tab explaining the editor shortcuts.
 - Ctrl+F or **Pesquisar** opens a 32-byte case-insensitive ASCII query. Results
   select the actual document range and scroll into view. The count includes
   overlapping matches. Enter selects the next result and returns typing to the
@@ -28,8 +29,9 @@ editor actions. Existing exclusive RAM saves and retained application state rema
 
 ## Design and limits
 
-`edit_history.rs` owns a fixed ring of 33 resident snapshots (current + 32 past
-edits), copied directly to/from resident document storage. `text_search.rs` owns
+`edit_history.rs` owns a fixed ring of 33 resident snapshots (current + 32
+earlier/later versions), copied directly to/from resident document storage.
+`text_search.rs` owns
 bounded byte matching, counts and wraparound. `document.rs` supplies atomic range
 replacement and visual cursor layout. `notes.rs` coordinates selection, clipboard,
 commands and theme-aware painting; `workspace.rs` routes intents and modals.
@@ -38,7 +40,10 @@ None of these models performs IPC or accesses the framebuffer directly.
 No document-sized clipboard/history temporary is created on the provider stack.
 The existing console I/O worker still handles saves, and reply-before-paint
 ordering stays unchanged. No kernel, ABI, thread, SDK or staging-band change is
-required. Document capacity remains 1024 ASCII bytes. Save As creates a new
+required. The staged console uses 44/60 reserved slots (39 load pages + four
+stack pages + one DDENV page). Measured prologues are retained as observations,
+not a complete static stack proof. Document capacity remains 1024 ASCII bytes.
+Save As creates a new
 `tmp:` file; RAM files disappear on reboot. Unicode, persistent writing, overwrite,
 mouse drag selection and a system-wide clipboard are outside this phase.
 
@@ -58,3 +63,7 @@ older U53–U60 native scenarios; the host gate carries their production model t
 The lane sidecar and `kernel/logs/u61/validation.json` record exact source pins,
 results, resource measurements and evidence scope. TCG only, no hardware or
 performance claim.
+
+Original native captures: [selection](../kernel/logs/u61/tcg/final/editor-selected-light.png),
+[search](../kernel/logs/u61/tcg/final/editor-search-light.png),
+[dark theme](../kernel/logs/u61/tcg/final/editor-dark.png).
