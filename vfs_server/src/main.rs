@@ -198,7 +198,12 @@ fn serve(
                     Ok(fd) => {
                         send_one(target, fd.0 as u64);
                     }
-                    Err(_) => {
+                    Err(e) => {
+                        // Fail-visible: name the reject so a silent
+                        // ERR reply can be told apart from a lost reply.
+                        print("[VFS] open err=");
+                        print_hex(e as i32 as u64);
+                        print("\n");
                         send_one(target, D3_OP_ERR);
                     }
                 }
@@ -211,7 +216,10 @@ fn serve(
                     Ok(bytes) => {
                         send_chunked(target, &file_buf[..bytes as usize]);
                     }
-                    Err(_) => {
+                    Err(e) => {
+                        print("[VFS] read err=");
+                        print_hex(e as i32 as u64);
+                        print("\n");
                         send_one(target, D3_OP_ERR);
                     }
                 }
@@ -295,8 +303,8 @@ fn provider_read_range(ep: u64, lba: u64, count: u64, buf: &mut [u8]) -> VfsResu
         if w0 == D3_OP_DONE {
             return receiver.finish().map_err(|_| VfsError::IoError);
         }
-        if w0 != D3_OP_CHUNK || w0 == u64::MAX || out[2] != 8 {
-            if w0 == u64::MAX {
+        if w0 != D3_OP_CHUNK || w0 >= u64::MAX - 2 || out[2] != 8 {
+            if w0 >= u64::MAX - 2 {
                 print("[VFS] range recv timeout\n");
             } else {
                 print("[VFS] range bad op=");
@@ -419,7 +427,8 @@ fn send_one(ep: u64, word: u64) -> u64 {
 
 /// SYS_RECV with the 128-byte RecvOutput landing in `out` (16 u64 words:
 /// sender_tid, label, length, badge, words[0..8], caps_count, slots).
-/// Returns the received word0 (rax), or MAX on timeout/error.
+/// Returns the received word0 (rax); IPC errors ride the top of the u64
+/// range — MAX (generic), MAX-1 (SYS_ERR_IPC_TIMEOUT), MAX-2 (copyout).
 fn recv_out(ep: u64, out: &mut [u64; 16], timeout_us: u64) -> u64 {
     let ret: u64;
     unsafe {

@@ -313,7 +313,10 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) -> Result<(), &'static str> {
     }
     // The driver's client-role receive endpoint (the main thread receives
     // the VFS chunk streams on it; the provider thread serves `blk` on the
-    // self endpoint — see ADR-0009's 10.6 addendum).
+    // self endpoint — see ADR-0009's 10.6 addendum). GRANT is required: the
+    // D3_VFS_HELLO transfers a copy of this endpoint to the server, and the
+    // kernel rejects IPC transfer of caps minted without GRANT — the HELLO
+    // would be dropped silently, leaving the server's replies undeliverable.
     let client_endpoint_slot = provider_endpoint_slot + 1;
     if crate::runtime::retype_endpoint(client_endpoint_slot) == u64::MAX {
         return Err("failed to allocate driver client endpoint");
@@ -322,7 +325,7 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) -> Result<(), &'static str> {
         client_endpoint_slot,
         cnode_slot,
         libveridian::types::CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT,
-        libveridian::types::CapRights::RW.0,
+        libveridian::types::CapRights::RW.0 | libveridian::types::CapRights::GRANT.0,
         0,
     ) == u64::MAX
     {
