@@ -1,0 +1,20 @@
+{
+  "u62-native-tcg": {
+    "raw_sha256": "f2361ba6ba1a3297d04182820153a4fed11e60f6dafb0fc5d2803a9d26e70708",
+    "prompt_span": [
+      135719,
+      135770
+    ],
+    "raw_prompt_fragment": "veridi[registry] Received IPC! op=OP_REGISTER\r\nan> ",
+    "scope": "literal prompt outside complete diagnostic lines; no session verdict rewrite"
+  },
+  "u62-u61-boot-control": {
+    "raw_sha256": "52de69bd321175b865c594b0b355edff471c39c9f09683eab41309c4eb6400b5",
+    "prompt_span": [
+      135496,
+      135533
+    ],
+    "raw_prompt_fragment": "v[D3] vfs server: mount ok\r\neridian> ",
+    "scope": "literal prompt outside complete diagnostic lines; no session verdict rewrite"
+  }
+}

@@ -1,14 +1,60 @@
 TIMESTAMP: 2026-10-16 UTC
-RUNNER: Codex / second implementation architect; native QEMU TCG only.
-BASE: 050c037258daa1d29055a140c1766c1809c998e0 (delivered U61); integration c1c46da607a1bdfb5a3d015860be15412c201089.
+RUNNER: Codex / second implementation architect; QEMU10.0.13 TCG, cpu=max,
+ smp1, OVMF and -icount shift=3,sleep=on. Exact toolchain retained.
+BASE: 050c037258daa1d29055a140c1766c1809c998e0 (delivered U61);
+ accepted integration c1c46da607a1bdfb5a3d015860be15412c201089.
 BRANCH: feat/u62-global-launcher
-COMMITS: track u62: implementation followed by retained scoped validation.
-SCOPE: Catalog-backed global launcher, recent-app switching, overlay focus,
- shared producer lease and FIFO queued terminal handoff. No kernel/ABI/service change.
-GATES: Implementation candidate; exact executed gates/evidence will be retained
- before publication in kernel/logs/u62/validation.json. No native PASS credited yet.
-DELIVERABLES: docs/U62_GLOBAL_LAUNCHER.md; production modules, host/native runners,
- r_u62 witnesses and one appended U62 ledger row.
+COMMITS: 2c789703c implementation; b54a1dbec formatted dequeue witness;
+ 83f87f981 prompt observer/empty-result test; evidence delivery follows.
+SCOPE: Catalog-backed global launcher, aliases and recent order, Ctrl+Space/F8/
+ menu entry, mouse/keyboard result dispatch, Alt+Tab/F9 previous-app snapshots,
+ versioned overlay focus and FIFO terminal handoff through a shared producer lease.
+ Search/modal cancellation preserves drafts; application choice uses existing Open.
+ No kernel, thread, ABI, SDK, service protocol or staging-band change.
+GATES:
+ - Production desktop/model/raster118/0, including9 U62 cases; SDK92/0,
+   process71/0 and launch113/0; current source receipts68/54/17/49 files.
+ - Selected source witnesses666/0;43 exact inherited exclusions reproduced using
+   the SAME final compiled binary on current and pre-U62 source roots.
+   Binary SHA256 699d25095a6c8b0eaaa5e6e10619fbd372a57feea1b7ffd66ded325ddfe69bb0.
+   Source-root comparison is not an independently compiled baseline crate.
+ - Focused native session PASS at clean 83f87f981: real keyboard Ctrl+Space,
+   alias search and Notes entry; real mouse launch of Files and complete6-row
+   disk snapshot; Alt+Tab returns to dirty12-byte Notes; search cancellation,
+   Enter with zero results, theme action, recent ordering in dark theme.
+ - Real unsubmitted echo Keep- survived the whole workflow. Terminal selection
+   plus ok/newline in one QMP batch completed echo Keep-ok; all3 suffix bytes
+   were observed through provider UI-to-terminal forwarding, with no refusal.
+ - Four credited original VGA captures;7 font-mask text receipts and all pointer
+   masks independently reverified. Two overlay-midframe attempts retained verbatim.
+ - Initial candidate prompt observer and unchanged U61 boot control keep BOUND.
+   Original raw UART proves prompts split by registry/D3 diagnostics. Only those
+   prompt bytes were postvalidated; neither original session verdict was rewritten.
+   Corrected observer excludes diagnostic-only/partial-message prompt lookalikes,
+   retains raw offsets and passes3 new cases (observer total29/0). Product console
+   ELF is identical between the initial and final native runs. No timeout widening.
+ - Both mandatory CONTRIBUTING cargo checks PASS; ABI freeze PASS105 transitions
+   and frozen surface identical; font atlases11906bytes; manifest27 members.
+ - Console45/60 slots (40 LOAD+4 stack+1 DDENV), shell99/100 unchanged. Native
+   prologue observations retained; no complete static stack-proof claim.
+ - All151 native source pins verified. Disk hash delta is solely existing D2/D3
+   startup scratch bytes[2560,3072), checked against the exact preboot image and
+   established D3 pattern. This phase adds no disk writer or persistent settings.
+ - Protected paths unchanged from BASE; kernel census251 Rust/176388LF/848 legacy
+   lexical unsafe block/fn/impl/174 asm! substrings; parked six checksums PASS.
+ - Mandatory/selected/ABI/protected/artifact gates repeated on clean delivery before
+   push. External /workspace/scratch/u62-publication.json binds final HEAD to remote
+   equality without embedding a self-referential commit hash in this sidecar.
+DELIVERABLES: docs/U62_GLOBAL_LAUNCHER.md; production launcher, focus and input-lease
+ modules; shared action/icon/event integration; check-u62-host.py, run-u62-tcg.py,
+ prompt observer/tests; r_u62 witnesses; one appended U62 ledger row;
+ kernel/logs/u62/validation.json with49 raw/saved artifact receipts. UART gzip is
+ lossless; PNGs byte-verbatim; any text normalization is explicitly receipted.
+LIMITS:12 eligible catalog entries,6 visible rows, query32 ASCII bytes. Actions
+ cover registered built-in apps/theme; no shell execution/file-content indexing.
+ Single retained application workspace plus overlay, no floating windows, dynamic
+ installed packages, hardware or performance claim. Older full U53-U61 native
+ scenarios were not rerun; carried production H models remain in the gate.
 never_touched: kernel/src, shared, init, userland_rt, libveridian, pm, shell, user,
  tmpfs, registry, assistant, manifest, crates, vfs_server, docs/ring0, docs/audits,
  frozen ABI manifest and parked table-direct-map-retention work.

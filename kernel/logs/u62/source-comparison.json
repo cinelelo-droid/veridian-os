@@ -1,0 +1,313 @@
+{
+  "binary": "/workspace/scratch/map-retention-base-target/debug/build/r01a-host-invariants/a83d0ab8cadde72a/out/r01a_host_invariants-a83d0ab8cadde72a",
+  "binary_sha256_before": "699d25095a6c8b0eaaa5e6e10619fbd372a57feea1b7ffd66ded325ddfe69bb0",
+  "binary_sha256_after": "699d25095a6c8b0eaaa5e6e10619fbd372a57feea1b7ffd66ded325ddfe69bb0",
+  "baseline_commit": "050c037258daa1d29055a140c1766c1809c998e0",
+  "current_root": "/workspace/veridian-os",
+  "baseline_root": "/workspace/scratch/u62-baseline-source",
+  "same_compiled_binary": true,
+  "independently_compiled_baseline_crate": false,
+  "cases": [
+    {
+      "test": "r28_3::tests::sole_enqueue_path_is_push_timer_event",
+      "current": "FAIL",
+      "current_exit": 101,
+      "baseline": "FAIL",
+      "baseline_exit": 101
+    },
+    {
+      "test": "r28_3::tests::timer_tick_drain_fire_rearm_order",
+      "current": "FAIL",
+      "current_exit": 101,
+      "baseline": "FAIL",
+      "baseline_exit": 101
+    },
+    {
+      "test": "r_audit_sched_smp_timer::tests::census_re_derived_at_pin_point",
+      "current": "FAIL",
+      "current_exit": 101,
+      "baseline": "FAIL",
+      "baseline_exit": 101
+    },
+    {
+      "test": "r_audit_sched_smp_timer::tests::lexical_spine_recount",
+      "current": "FAIL",
+      "current_exit": 101,
+      "baseline": "FAIL",
+      "baseline_exit": 101
+    },
+    {
+      "test": "r_corr_w25_fix_irq_ipi_rev::tests::corr_defect_pins_verbatim",
+      "current": "FAIL",
+      "current_exit": 101,
+      "baseline": "FAIL",
+      "baseline_exit": 101
+    },
+    {
+      "test": "r_lo_audit1::tests::census_counts_and_constants",
+      "current": "FAIL",
+      "current_exit": 101,
+      "baseline": "FAIL",
+      "baseline_exit": 101
+    },
+    {
+      "test": "r_lo_audit1::tests::conformant_note_anchors",
+      "current": "FAIL",
+      "current_exit": 101,
+      "baseline": "FAIL",
+      "baseline_exit": 101
+    },
+    {
+      "test": "r_lo_audit1::tests::f_lo_1_1_user_space_limit_aliases_kernel_half",
+      "current": "FAIL",
+      "current_exit": 101,
+      "baseline": "FAIL",
+      "baseline_exit": 101
+    },
+    {
+      "test": "r_lo_audit1::tests::f_lo_1_2_rwx_segment_reaches_panic",
+      "current": "FAIL",
+      "current_exit": 101,
+      "baseline": "FAIL",
+      "baseline_exit": 101
+    },
+    {
+      "test": "r_lo_audit1::tests::f_lo_1_3_reserved_va_collision_clobber",
+      "current": "FAIL",
+      "current_exit": 101,
+      "baseline": "FAIL",
+      "baseline_exit": 101
+    },
+    {
+      "test": "r_lo_audit1::tests::f_lo_1_4_capacity_check_after_side_effects",
+      "current": "FAIL",
+      "current_exit": 101,
+      "baseline": "FAIL",
+      "baseline_exit": 101
+    },
+    {
+      "test": "r_lo_audit1::tests::f_lo_1_5_to_7_strictness_nits",
+      "current": "FAIL",
+      "current_exit": 101,
+      "baseline": "FAIL",
+      "baseline_exit": 101
+    },
+    {
+      "test": "r_lo_audit1::tests::kernel_src_recount_cell",
+      "current": "FAIL",
+      "current_exit": 101,
+      "baseline": "FAIL",
+      "baseline_exit": 101
+    },
+    {
+      "test": "r_lo_audit1::tests::ledger_row_at_end_and_sidecar_fields",
+      "current": "FAIL",
+      "current_exit": 101,
+      "baseline": "FAIL",
+      "baseline_exit": 101
+    },
+    {
+      "test": "r_rev_spawn_runv_r1::tests::verified_stage_lifecycle_is_epoch_bound",
+      "current": "FAIL",
+      "current_exit": 101,
+      "baseline": "FAIL",
+      "baseline_exit": 101
+    },
+    {
+      "test": "r_rev_w4_scheduler_mutex_leak::tests::discipline_not_timing_fudge",
+      "current": "FAIL",
+      "current_exit": 101,
+      "baseline": "FAIL",
+      "baseline_exit": 101
+    },
+    {
+      "test": "r_spawn_runv_r1_corr::tests::stage_lapse_sites_all_sender_scoped",
+      "current": "FAIL",
+      "current_exit": 101,
+      "baseline": "FAIL",
+      "baseline_exit": 101
+    },
+    {
+      "test": "r_urt_audit1::tests::census_counts_and_constants",
+      "current": "FAIL",
+      "current_exit": 101,
+      "baseline": "FAIL",
+      "baseline_exit": 101
+    },
+    {
+      "test": "r_urt_audit1::tests::kernel_src_recount_cell",
+      "current": "FAIL",
+      "current_exit": 101,
+      "baseline": "FAIL",
+      "baseline_exit": 101
+    },
+    {
+      "test": "r_urt_audit1::tests::ledger_row_at_end_and_sidecar_fields",
+      "current": "FAIL",
+      "current_exit": 101,
+      "baseline": "FAIL",
+      "baseline_exit": 101
+    },
+    {
+      "test": "r_urt_corr::tests::f_urt_1_1_bulk_consumer_census_zero_delinquent",
+      "current": "FAIL",
+      "current_exit": 101,
+      "baseline": "FAIL",
+      "baseline_exit": 101
+    },
+    {
+      "test": "r_urt_corr::tests::f_urt_1_2_parent_check_uniform_all_verbs",
+      "current": "FAIL",
+      "current_exit": 101,
+      "baseline": "FAIL",
+      "baseline_exit": 101
+    },
+    {
+      "test": "r_urt_corr::tests::kernel_src_recount_unchanged_by_lane",
+      "current": "FAIL",
+      "current_exit": 101,
+      "baseline": "FAIL",
+      "baseline_exit": 101
+    },
+    {
+      "test": "r_urt_corr::tests::ledger_row_at_end_and_sidecar_fields",
+      "current": "FAIL",
+      "current_exit": 101,
+      "baseline": "FAIL",
+      "baseline_exit": 101
+    },
+    {
+      "test": "r_urt_r1_corr::tests::f_urt_rev_1_1_span_cell_and_freed_band",
+      "current": "FAIL",
+      "current_exit": 101,
+      "baseline": "FAIL",
+      "baseline_exit": 101
+    },
+    {
+      "test": "r_urt_r1_corr::tests::f_urt_rev_1_2_stage_limit_1405_and_prose",
+      "current": "FAIL",
+      "current_exit": 101,
+      "baseline": "FAIL",
+      "baseline_exit": 101
+    },
+    {
+      "test": "r_urt_r1_corr::tests::recount_cells_merged_truth",
+      "current": "FAIL",
+      "current_exit": 101,
+      "baseline": "FAIL",
+      "baseline_exit": 101
+    },
+    {
+      "test": "r_urt_r1_corr::tests::report_ledger_sidecar_and_last_mod",
+      "current": "FAIL",
+      "current_exit": 101,
+      "baseline": "FAIL",
+      "baseline_exit": 101
+    },
+    {
+      "test": "r_urt_rev1::tests::f_urt_1_2_uniform_name_grammar_census",
+      "current": "FAIL",
+      "current_exit": 101,
+      "baseline": "FAIL",
+      "baseline_exit": 101
+    },
+    {
+      "test": "r_urt_rev1::tests::f_urt_rev_1_2_u5_spawn_merged_band_pinned",
+      "current": "FAIL",
+      "current_exit": 101,
+      "baseline": "FAIL",
+      "baseline_exit": 101
+    },
+    {
+      "test": "r_urt_rev1::tests::recount_cells_merged_truth",
+      "current": "FAIL",
+      "current_exit": 101,
+      "baseline": "FAIL",
+      "baseline_exit": 101
+    },
+    {
+      "test": "r_urt_rev1::tests::report_ledger_sidecar_and_last_mod",
+      "current": "FAIL",
+      "current_exit": 101,
+      "baseline": "FAIL",
+      "baseline_exit": 101
+    },
+    {
+      "test": "r_v_audit1::tests::conformant_anchors_hold",
+      "current": "FAIL",
+      "current_exit": 101,
+      "baseline": "FAIL",
+      "baseline_exit": 101
+    },
+    {
+      "test": "r_vfs2_rev1::tests::kernel_src_zero_drift_recount",
+      "current": "FAIL",
+      "current_exit": 101,
+      "baseline": "FAIL",
+      "baseline_exit": 101
+    },
+    {
+      "test": "u7_demos::tests::u7_runner_is_manifest_driven_and_order_pinned",
+      "current": "FAIL",
+      "current_exit": 101,
+      "baseline": "FAIL",
+      "baseline_exit": 101
+    },
+    {
+      "test": "r26_2::tests::driver_domains_table_pairs_disjoint_source_pin",
+      "current": "FAIL",
+      "current_exit": 101,
+      "baseline": "FAIL",
+      "baseline_exit": 101
+    },
+    {
+      "test": "r26_8::tests::driver_domains_table_pairs_disjoint_source_pin",
+      "current": "FAIL",
+      "current_exit": 101,
+      "baseline": "FAIL",
+      "baseline_exit": 101
+    },
+    {
+      "test": "r36_2::tests::migrated_span_bounds_source_pin",
+      "current": "FAIL",
+      "current_exit": 101,
+      "baseline": "FAIL",
+      "baseline_exit": 101
+    },
+    {
+      "test": "r_exit_status1::tests::recount_cells_lane_truth",
+      "current": "FAIL",
+      "current_exit": 101,
+      "baseline": "FAIL",
+      "baseline_exit": 101
+    },
+    {
+      "test": "r_exit_status_r1_corr::tests::recount_cells_corrective_truth",
+      "current": "FAIL",
+      "current_exit": 101,
+      "baseline": "FAIL",
+      "baseline_exit": 101
+    },
+    {
+      "test": "r_pm_domain::tests::wire_contract_unchanged",
+      "current": "FAIL",
+      "current_exit": 101,
+      "baseline": "FAIL",
+      "baseline_exit": 101
+    },
+    {
+      "test": "r_pmint_r1_corr::tests::f_pmint4_inverted_window_refused",
+      "current": "FAIL",
+      "current_exit": 101,
+      "baseline": "FAIL",
+      "baseline_exit": 101
+    },
+    {
+      "test": "track_u8::tests::u8_version_vb1_max_of_intersection",
+      "current": "FAIL",
+      "current_exit": 101,
+      "baseline": "FAIL",
+      "baseline_exit": 101
+    }
+  ]
+}

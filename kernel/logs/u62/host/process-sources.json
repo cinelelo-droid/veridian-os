@@ -1,0 +1,19 @@
+{
+  "shell/src/process.rs": "679876f6e2d5fdc9b8dcbfbea39af792d3f0b65d4e802df360698c5a87e567d9",
+  "shell/src/process_native.rs": "e232f26b247a55a2dd310d3f79d47fda55071e63df254a99dd19a3e4a4b4ff58",
+  "shared/src/spawn_contract.rs": "e961a658349cfc16d6be2c4e54666b55871bdc3595dfbce27a788bae0f8ffe8f",
+  "shared/src/syscall_abi.rs": "e8cab150c90e3c89afa3a63e202fd44dad0b747c5c45bc3313d5bf766c265997",
+  "shared/src/slot_layout.rs": "208ed3cb0307b6e9d0a0ca6154f8402f76305d798076c386667b304d9d8407a6",
+  "userland_rt/src/lib.rs": "a4e49ac99bf4294eb5c623de345816d6243fa3da4523926e763b44239d9b442f",
+  "console/src/main.rs": "ab3e2b6982689d0830fe2bbe66a6d82f446be2964cdb148a8d8e7ebfc14221cc",
+  "shell/src/program_launch.rs": "072ac481bb31bebd9cc339a83abf4a7fe2e488e3f43350c498a8ebcf27e7e934",
+  "kernel/tests/r01a-host/fixtures/u41_native.rs.in": "7a52f84e7c256c8ce934ec1de1a9625b72f87fbfa50a05c18ef4fc31d5547182",
+  "pm/src/proc_table.rs": "b5d7a2736fe5f5c61ba80f5f2f1eed33e54cb7ac6749abb70bd608a8279f6264",
+  "pm/src/spawn_pool.rs": "5391f9617ad891ef10125d5b15e1fd087f2ab4c1954f551dfde4d9813e71f1b5",
+  "pm/src/spawn_door.rs": "3964a44f47fea0935111feae283778c3d8b1219c761016789536272f52e697aa",
+  "tools/check-u41-host.py": "b08104378f22210912b64e309fac95c77794a2d097f2e62668e7e20d8cd8ff8d",
+  "tools/check-u52-host.py": "a27e2f680667aae83d9b2f02d67702beaf6b1401d1b5817221397d813d2d6b25",
+  "kernel/tests/r01a-host/fixtures/u52_process.rs.in": "e3402674afdb2af12acda3eda13bea22505b78607a2a94a4c4d8cebe87426653",
+  "kernel/tests/r01a-host/fixtures/u52_client.rs.in": "e4eac4f621b78da3d108722ec299b3aa7559e8fbf50ce3e354c3af08a6ff0c3c",
+  "shell/src/main.rs": "fba6ebfdf37224d3a3f6f87bc2b81f4bc2a425d75ec44487a30e53c47728673e"
+}

@@ -1,0 +1,4 @@
+{
+  "reason": "Initial prompt observer required a contiguous literal, but original raw UART contains veridi + a known registry diagnostic + an> . Stop preserves original BOUND verdict; final observer tests diagnostic-gap matching. No product change required.",
+  "at": "2026-10-16T15:40:01.824631+00:00"
+}

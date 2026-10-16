@@ -51,7 +51,9 @@ worker notification IPC. Existing reply-before-optional-paint ordering remains.
 
 Overlay composition uses the existing 24-scanline strips, semantic themes and
 shared icon/control painters. There is no full-screen buffer, new thread, kernel,
-ABI, service protocol or staging-band change. Clipboard/draft/document bounds
+ABI, service protocol or staging-band change. The staged console uses 45/60 slots
+(40 load pages + four stack pages + one DDENV page). Function prologues are
+retained as observations, not a complete static stack proof. Clipboard/draft/document bounds
 from U61 still apply. This is a retained single-application workspace with an
 overlay, not a floating-window manager or a dynamic installed-package launcher.
 
@@ -74,3 +76,16 @@ Exact gates, sources, resource measurements and artifact receipts are retained i
 `kernel/logs/u62/validation.json` and the U62 sidecar. Older full U53–U61 native
 scenarios are not rerun by this focused gate; their production H cases are carried.
 Evidence is QEMU TCG only, with no hardware, latency or persistence claim.
+
+The initial strict prompt observer and an unchanged U61 control both kept their
+original BOUND verdicts. Their raw UART contains a real prompt split by startup
+diagnostics. The U62 observer accepts complete known diagnostic gaps, excludes
+prompt-looking text inside diagnostic lines, and preserves raw offsets. Separate
+postvalidation proves only those literal prompt bytes; it does not rewrite either
+session into a PASS. The final native scenario uses the corrected observer with
+the same console ELF. Its three comparator tests include diagnostic-only and
+incomplete-message refusals.
+
+Original native captures: [launcher](../kernel/logs/u62/tcg/final/launcher-empty-light.png),
+[search](../kernel/logs/u62/tcg/final/launcher-settings-light.png),
+[recent apps in dark theme](../kernel/logs/u62/tcg/final/launcher-recent-dark.png).
