@@ -110,8 +110,10 @@ the state gates observe because it does not travel through `switch_ctx`.
    residue of the double-resume window being repushed.
 2. The `SYS_CALL dropped stale receiver` cleanup fires every boot — evidence
    the double-state path is on the hot path, not an edge case.
-3. The dispatch-side kind=7 check named in 906d42c's message is absent —
-   worth adding if another instrumented run is wanted.
+3. Both kind=7 sites are committed and silent — if another instrumented run is
+   wanted, the next useful probes are watchpoint-style records on writes into
+   `[kernel_stack_top-0x80, kernel_stack_top)` (e.g. a poisoned frame pattern
+   verified at the reply/resume boundaries) rather than more placement checks.
 4. Registry lookup timeouts are a separate lane02 issue — they dominate recent
    runs (10, 11) but are NOT the lane13 crash and should not be conflated.
 
