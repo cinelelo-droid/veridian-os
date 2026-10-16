@@ -3954,7 +3954,7 @@ fn l13_dr_arm(frame_addr: u64) {
             b = in(reg) frame_addr + 0x40,
             c = in(reg) frame_addr + 0x78,
             m = in(reg) DR7_WATCH,
-            options(nomem, nostack)
+            options(nostack)
         );
     }
 }
@@ -3964,7 +3964,7 @@ fn l13_dr_disarm() {
         core::arch::asm!(
             "mov dr7, {m}",
             m = in(reg) 0x400u64, // bit10 reserved-1; all enables clear
-            options(nomem, nostack)
+            options(nostack)
         );
     }
 }
