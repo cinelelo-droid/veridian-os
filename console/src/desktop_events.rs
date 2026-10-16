@@ -7,6 +7,7 @@ pub enum Event {
     Open(crate::actions::App),
     Files,
     Terminal,
+    Launcher,
     Click(usize, usize),
     Key(u8),
     Navigate(crate::keyboard::Navigation),
@@ -55,7 +56,13 @@ impl Events {
         accepted
     }
 
+    #[allow(dead_code)] // Consumers without backpressure may dequeue unconditionally.
     pub fn pop(&self) -> Option<Event> {
+        self.pop_when(|_| true)
+    }
+
+    /// Leave a blocked head in place; the predicate only sees a copied intent.
+    pub fn pop_when(&self, accept: impl FnOnce(Event) -> bool) -> Option<Event> {
         if self.consumer.swap(true, Ordering::Acquire) {
             return None;
         }
@@ -65,8 +72,12 @@ impl Events {
         } else {
             // SAFETY: published slot, leased consumer, copied before reuse.
             let event = unsafe { self.cells.get().cast::<Event>().add(tail).read() };
-            self.tail.store((tail + 1) % 16, Ordering::Release);
-            Some(event)
+            if accept(event) {
+                self.tail.store((tail + 1) % 16, Ordering::Release);
+                Some(event)
+            } else {
+                None
+            }
         };
         self.consumer.store(false, Ordering::Release);
         value

@@ -25,7 +25,7 @@ INPUTS = ["shared/src/boot_info.rs", "shared/src/ddenv.rs", "shared/src/inventor
           "console/src/files.rs", "console/src/file_exchange.rs", "console/src/desktop_events.rs",
           "console/src/file_preview.rs", "console/src/exchange.rs", "console/src/controls.rs", "console/src/monitor.rs",
           "console/src/preferences.rs", "console/src/help.rs", "console/src/workspace.rs", "userland_rt/src/process_snapshot.rs", "userland_rt/src/streams.rs", "shared/src/d3_contract.rs", "shared/src/console_contract.rs",
-          "console/src/edit_history.rs", "console/src/text_search.rs", "console/src/provider.rs", "console/src/buffer.rs", "console/src/document.rs", "console/src/document_ops.rs", "console/src/notes.rs", "console/src/dialogs.rs",
+          "console/src/input_lease.rs", "console/src/launcher.rs", "console/src/ui_focus.rs", "console/src/edit_history.rs", "console/src/text_search.rs", "console/src/provider.rs", "console/src/buffer.rs", "console/src/document.rs", "console/src/document_ops.rs", "console/src/notes.rs", "console/src/dialogs.rs",
           "userland_rt/src/writer.rs", "userland_rt/src/removal.rs",
           "kernel/tests/r01a-host/fixtures/u53_graphics.rs.in",
           "tools/check-u53-host.py"]
@@ -45,7 +45,7 @@ def main(extra_fixture=None, extra_inputs=()):
     fixture = (ROOT / INPUTS[-2]).read_text()
     prefix, desktop_tests, tests = fixture.split("// SECTION_BOUNDARY\n")
     source += prefix
-    for name in ["edit_history", "text_search", "provider", "buffer", "document", "document_ops", "notes", "dialogs", "fonts", "canvas", "actions", "layout", "theme", "components", "keyboard", "mouse", "pointer", "files", "file_preview", "file_exchange", "desktop_events", "exchange", "controls", "monitor", "preferences", "help", "workspace", "graphics"]:
+    for name in ["input_lease", "launcher", "ui_focus", "edit_history", "text_search", "provider", "buffer", "document", "document_ops", "notes", "dialogs", "fonts", "canvas", "actions", "layout", "theme", "components", "keyboard", "mouse", "pointer", "files", "file_preview", "file_exchange", "desktop_events", "exchange", "controls", "monitor", "preferences", "help", "workspace", "graphics"]:
         source += f'#[path={json.dumps(str(ROOT / "console/src" / (name + ".rs")))}] mod {name};\n'
     desktop = (ROOT / "console/src/desktop.rs").read_text().replace("//!", "//")
     desktop = desktop.replace('include_bytes!("../../kernel/src/font8x16.raw")',
@@ -63,8 +63,11 @@ def main(extra_fixture=None, extra_inputs=()):
     source += "mod ring { use super::*; const RX_CAP:usize=256; static mut RX_BUF:[u8;RX_CAP]=[0;RX_CAP]; static RX_HEAD:AtomicUsize=AtomicUsize::new(0); static RX_TAIL:AtomicUsize=AtomicUsize::new(0);\n"
     for name in ["rx_push_batch", "rx_pop"]:
         source += item(console, "fn " + name + "(") + "\n"
+    source += item(console, "pub(crate) fn terminal_available(").replace("pub(crate) fn terminal_available(","pub fn space(")+"\n"
     source += "pub fn reset() {RX_HEAD.store(0,Ordering::Relaxed);RX_TAIL.store(0,Ordering::Relaxed);unsafe{RX_BUF=[0;RX_CAP]}}\n"
     source += "pub fn packet(bytes:&[u8])->bool {rx_push_batch(bytes)} pub fn pop()->Option<u8>{rx_pop()}\n}\n"
+    source += "static INPUT_DRAIN:core::sync::atomic::AtomicBool=core::sync::atomic::AtomicBool::new(false);\n"+item(console, "pub(crate) fn lease_input(")+"\n"
+    source += "pub fn terminal_available()->bool{ring::space()} pub fn terminal_input(b:u8)->bool{ring::packet(&[b])}\n"
     source += tests
     if extra_fixture is not None:
         fixtures = [extra_fixture] if isinstance(extra_fixture, str) else extra_fixture

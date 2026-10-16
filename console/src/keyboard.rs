@@ -29,6 +29,8 @@ pub enum Navigation {
 pub struct Keyboard {
     left_shift: bool,
     right_shift: bool,
+    left_alt: bool,
+    right_alt: bool,
     left_ctrl: bool,
     right_ctrl: bool,
     caps: bool,
@@ -42,6 +44,8 @@ impl Keyboard {
         Self {
             left_shift: false,
             right_shift: false,
+            left_alt: false,
+            right_alt: false,
             left_ctrl: false,
             right_ctrl: false,
             caps: false,
@@ -85,6 +89,14 @@ impl Keyboard {
                 self.right_ctrl = !released;
                 return None;
             }
+            (false, 0x38) => {
+                self.left_alt = !released;
+                return None;
+            }
+            (true, 0x38) => {
+                self.right_alt = !released;
+                return None;
+            }
             (false, 0x3a) => {
                 if !released && !self.caps_down {
                     self.caps = !self.caps;
@@ -121,6 +133,12 @@ impl Keyboard {
             } else {
                 key
             };
+        }
+        if code == 0x39 && (self.left_ctrl || self.right_ctrl) {
+            return Some(Key::Shortcut(8));
+        }
+        if code == 0x0f && (self.left_alt || self.right_alt) {
+            return Some(Key::Shortcut(9));
         }
         if let Some(action) = actions::by_scan_code(code) {
             return Some(Key::Shortcut(action.id));

@@ -26,6 +26,8 @@ pub enum Effect {
     #[allow(dead_code)] // Optional terminal actions remain supported by the catalogue.
     Input(&'static [u8]),
     CycleTheme,
+    Launcher,
+    Previous,
     Files,
     Terminal,
     Open(App),
@@ -109,6 +111,20 @@ pub const ACTIONS: &[Action] = &[
         effect: Effect::Open(App::Notes),
     },
     Action {
+        id: 8,
+        scan_code: 0x42,
+        title: b"Pesquisar",
+        dock: None,
+        effect: Effect::Launcher,
+    },
+    Action {
+        id: 9,
+        scan_code: 0x43,
+        title: b"Ultima app",
+        dock: None,
+        effect: Effect::Previous,
+    },
+    Action {
         id: 5,
         scan_code: 0x3f,
         title: b"Tema",
@@ -117,6 +133,21 @@ pub const ACTIONS: &[Action] = &[
     },
 ];
 
+pub fn app(effect: Effect) -> Option<App> {
+    match effect {
+        Effect::Files => Some(App::Files),
+        Effect::Terminal => Some(App::Terminal),
+        Effect::Open(app) => Some(app),
+        _ => None,
+    }
+}
+pub fn app_from_value(value: u8) -> Option<App> {
+    ACTIONS
+        .iter()
+        .filter_map(|a| app(a.effect))
+        .find(|&app| app as u8 == value)
+}
+pub const SEARCH_MENU: crate::layout::Rect = crate::layout::Rect::new(266, 0, 136, 27);
 /// Configuration mistakes fail the build before a label or input packet can overflow.
 pub const fn valid_catalog(catalog: &[Action]) -> bool {
     let mut index = 0;
@@ -210,6 +241,12 @@ pub fn hit_test(x: usize, y: usize) -> Option<u8> {
         ) {
             return Some(action.id);
         }
+    }
+    if inside(SEARCH_MENU, x, y) {
+        return ACTIONS
+            .iter()
+            .find(|a| a.effect == Effect::Launcher)
+            .map(|a| a.id);
     }
     let area = NATIVE.dock(dock().count());
     for (index, action) in dock().enumerate() {

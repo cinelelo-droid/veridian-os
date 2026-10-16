@@ -15,15 +15,17 @@ const PAGES: &[&[&[u8]]] = &[
         b"Os ficheiros e o terminal mantem o seu estado ao alternar.",
         b"No monitor podes ver processos, filtrar e atualizar a lista.",
         b"Nas definicoes podes escolher um ambiente claro ou escuro.",
+        b"Ctrl+Espaco pesquisa. Alt+Tab regressa a ultima aplicacao.",
     ],
     &[
         b"Move-te com o teclado",
         b"F1 Ajuda     F2 Ficheiros     F3 Processos",
-        b"F4 Terminal     F5 Mudar tema     F6 Definicoes",
+        b"F4 Terminal   F5 Tema   F6 Definicoes   F7 Notas",
         b"Esc volta ao terminal; no leitor volta primeiro a lista.",
         b"Setas selecionam. PageUp e PageDown mudam de pagina.",
         b"Ficheiros: Enter le; R atualiza ou rele o ficheiro.",
         b"Processos: A mostra todos; V mostra ativos; R atualiza.",
+        b"F8 ou Ctrl+Espaco pesquisa apps. F9 ou Alt+Tab alterna.",
     ],
     &[
         b"O terminal continua disponivel",

@@ -1,0 +1,19 @@
+//! Pure focus words: low byte is app/overlay; higher bits version accepted input requests.
+use crate::{actions::App, desktop_events::Event};
+const OVERLAY: usize = 128;
+pub fn captured(word: usize) -> bool {
+    word & 255 != App::Terminal as usize
+}
+pub fn destination(app: App, overlay: bool) -> usize {
+    app as usize | if overlay { OVERLAY } else { 0 }
+}
+pub fn requested(old: usize, event: Event) -> Option<usize> {
+    let low = match event {
+        Event::Launcher => (old & 127) | OVERLAY,
+        Event::Open(app) => app as usize,
+        Event::Files => App::Files as usize,
+        Event::Terminal => App::Terminal as usize,
+        _ => return None,
+    };
+    Some((old.wrapping_add(256) & !255) | low)
+}

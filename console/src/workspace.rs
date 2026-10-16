@@ -10,11 +10,14 @@ pub enum Command {
     File(files::Change),
     RefreshMonitor,
     Theme(usize),
+    NextTheme,
+    TerminalByte(u8),
     Save,
     Remove([u8; 32]),
 }
 pub struct Workspace {
     pub active: App,
+    pub launcher: crate::launcher::Launcher,
     pub files: files::Browser,
     pub monitor: Monitor,
     pub preferences: Preferences,
@@ -30,6 +33,7 @@ impl Workspace {
     pub const fn new() -> Self {
         Self {
             active: App::Terminal,
+            launcher: crate::launcher::Launcher::new(),
             files: files::Browser::new(),
             monitor: Monitor::new(),
             preferences: Preferences::new(),
@@ -45,6 +49,8 @@ impl Workspace {
     pub fn open(&mut self, app: App) -> Command {
         self.dialog = None;
         self.active = app;
+        self.launcher.close();
+        self.launcher.visit(app);
         match app {
             App::Files
                 if !self.files_requested
@@ -60,13 +66,40 @@ impl Workspace {
             _ => Command::Paint,
         }
     }
+    pub fn terminal_key(&self, event: Event) -> bool {
+        self.active == App::Terminal
+            && !self.launcher.open
+            && self.dialog.is_none()
+            && matches!(event, Event::Key(_))
+    }
     pub fn handle(&mut self, event: Event) -> Command {
         match event {
+            Event::Launcher => {
+                self.launcher.show();
+                return Command::Paint;
+            }
             Event::Files => return self.open(App::Files),
             Event::Terminal => return self.open(App::Terminal),
             Event::Open(app) => return self.open(app),
 
             _ => {}
+        }
+        if self.launcher.open {
+            match self.launcher.handle(event) {
+                crate::launcher::Choice::None => return Command::Paint,
+                crate::launcher::Choice::Action(id) => {
+                    if let Some(action) = crate::actions::by_id(id) {
+                        if let Some(app) = crate::actions::app(action.effect) {
+                            return self.open(app);
+                        }
+                        if action.effect == crate::actions::Effect::CycleTheme {
+                            self.launcher.close();
+                            return Command::NextTheme;
+                        }
+                    }
+                    return Command::Paint;
+                }
+            }
         }
         if self.dialog.is_some() {
             return self.modal(event);
@@ -171,7 +204,13 @@ impl Workspace {
                 }
                 Command::Paint
             }
-            App::Terminal => Command::None,
+            App::Terminal => {
+                if let Event::Key(byte) = event {
+                    Command::TerminalByte(byte)
+                } else {
+                    Command::None
+                }
+            }
         }
     }
     fn save_dialog(&mut self) {
@@ -232,6 +271,7 @@ impl Workspace {
         }
         self.dialog = None;
         self.active = App::Notes;
+        self.launcher.visit(App::Notes);
         Command::Paint
     }
     fn modal(&mut self, event: Event) -> Command {

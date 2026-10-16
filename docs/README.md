@@ -141,3 +141,5 @@ commit it names, not a standing contract.
 - [U60 native documents](U60_NATIVE_DOCUMENTS.md) — Notes, exclusive RAM save, import, search/sort and confirmed removal.
 
 - [U61 editor tools](U61_EDITOR_WORKBENCH.md) — selection, undo/redo, clipboard and document search.
+
+- [U62 global launcher](U62_GLOBAL_LAUNCHER.md) — searchable apps/actions, recent switching and preserved input.

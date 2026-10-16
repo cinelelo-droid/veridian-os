@@ -56,6 +56,15 @@ pub fn scene_with_hint(pixels: &mut impl Pixels, theme: &Theme, layout: &Layout,
         p.muted,
         menu,
     );
+    label(
+        pixels,
+        crate::actions::SEARCH_MENU.x + 4,
+        4,
+        b"F8 Pesquisar",
+        UI,
+        p.muted,
+        menu,
+    );
     let (x, y) = layout.theme_label;
     label(pixels, x, y, b"F5 ", UI, p.muted, menu);
     label(
@@ -249,7 +258,7 @@ pub fn readiness(pixels: &mut impl Pixels, theme: &Theme, layout: &Layout, ready
     );
 }
 
-fn icon(
+pub fn icon(
     pixels: &mut impl Pixels,
     x: usize,
     y: usize,

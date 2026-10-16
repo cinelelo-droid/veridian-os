@@ -1,0 +1,70 @@
+// Execute catalog, launcher, focus and queue/producer semantics from production bodies.
+#[test]
+fn u62_global_shortcuts_track_both_control_and_alt_release() {
+    use keyboard::Key as K;let mut k=keyboard::Keyboard::new();
+    k.feed(0x1d);assert_eq!(k.feed(0x39),Some(K::Shortcut(8)));k.feed(0x9d);assert_eq!(k.feed(0x39),Some(K::Byte(b' ')));
+    k.feed(0xe0);k.feed(0x1d);assert_eq!(k.feed(0x39),Some(K::Shortcut(8)));k.feed(0xe0);k.feed(0x9d);
+    k.feed(0x38);assert_eq!(k.feed(0x0f),Some(K::Shortcut(9)));k.feed(0xb8);assert_eq!(k.feed(0x0f),Some(K::Byte(b'\t')));
+    k.feed(0xe0);k.feed(0x38);assert_eq!(k.feed(0x0f),Some(K::Shortcut(9)));k.feed(0xe0);k.feed(0xb8);assert_eq!(k.feed(0x42),Some(K::Shortcut(8)));
+}
+#[test]
+fn u62_catalog_filter_aliases_no_match_and_bounded_field_are_atomic() {
+    use desktop_events::Event as E;let mut l=launcher::Launcher::new();l.show();assert_eq!(l.count(),7);assert_eq!(l.selected_id(),Some(4));
+    for &b in b"NOTES" {l.handle(E::Key(b));}assert_eq!(l.count(),1);assert_eq!(l.selected_id(),Some(7));
+    l.handle(E::Key(21));for &b in b"missing" {l.handle(E::Key(b));}assert_eq!(l.count(),0);assert_eq!(l.handle(E::Key(b'\n')),launcher::Choice::None);
+    l.handle(E::Key(21));for _ in 0..32 {l.handle(E::Key(b'x'));}let before=l.query;l.handle(E::Key(b'y'));assert_eq!(l.query,before);assert!(l.full);l.handle(E::Key(8));assert!(!l.full);assert_eq!(l.query.len,31);
+    assert_eq!(actions::hit_test(270,10),Some(8));assert_eq!(actions::dock().count(),6);
+}
+#[test]
+fn u62_recent_order_is_unique_bounded_and_exact_app_destinations_survive_navigation() {
+    use actions::App::*;let mut l=launcher::Launcher::new();assert_eq!(l.previous(Terminal),4);l.visit(Files);l.visit(Notes);l.visit(Notes);assert_eq!(l.previous(Notes),2);
+    l.show();assert_eq!(l.id_at(0),Some(7));assert_eq!(l.id_at(1),Some(2));assert_eq!(l.id_at(2),Some(4));
+    for _ in 0..30 {l.handle(desktop_events::Event::Navigate(keyboard::Navigation::Down));}assert_eq!(l.selected,6);assert_eq!(l.top,1);assert_eq!(l.selected_id(),Some(5));
+    l.handle(desktop_events::Event::Key(b'\t'));assert_eq!(l.selected,0);assert_eq!(l.top,0);
+    l.handle(desktop_events::Event::Edit(keyboard::Edit::Home));assert_eq!(l.selected_id(),Some(7));
+}
+#[test]
+fn u62_modal_and_dirty_draft_survive_launcher_cancel_and_theme_action() {
+    use desktop_events::Event as E;let mut w=workspace::Workspace::new();w.open(actions::App::Notes);w.notes.key(b'x');w.handle(E::Key(19));assert!(w.dialog.is_some());
+    w.handle(E::Launcher);for &b in b"theme" {w.handle(E::Key(b));}assert!(matches!(w.handle(E::Key(b'\n')),workspace::Command::NextTheme));assert!(!w.launcher.open);assert!(w.dialog.is_some());assert_eq!(w.notes.document.text.value(),b"x");
+    w.handle(E::Launcher);w.handle(E::Key(27));assert!(w.dialog.is_some());assert_eq!(w.active,actions::App::Notes);
+    w.handle(E::Launcher);for &b in b"files" {w.handle(E::Key(b));}assert!(matches!(w.handle(E::Key(b'\n')),workspace::Command::File(files::Change::Load(files::Root::Disk))));assert!(w.dialog.is_none());assert_eq!(w.notes.document.text.value(),b"x");
+}
+#[test]
+fn u62_mouse_launch_or_cancel_consumes_click_without_touching_underlying_app() {
+    use desktop_events::Event as E;let mut w=workspace::Workspace::new();w.open(actions::App::Notes);w.notes.key(b'q');let cursor=w.notes.document.text.cursor;
+    w.handle(E::Launcher);w.handle(E::Click(700,200));assert!(!w.launcher.open);assert_eq!(w.notes.document.text.cursor,cursor);
+    w.handle(E::Launcher);for &b in b"help" {w.handle(E::Key(b));}w.handle(E::Click(300,launcher::ROW_Y+15));assert_eq!(w.active,actions::App::Help);assert!(!w.launcher.open);
+}
+#[test]
+fn u62_focus_versions_preserve_newer_prospective_overlay_and_app_requests() {
+    use core::sync::atomic::{AtomicUsize,Ordering};use desktop_events::Event as E;use actions::App;
+    let focus=AtomicUsize::new(App::Terminal as usize);let before=focus.load(Ordering::Acquire);
+    let requested=ui_focus::requested(before,E::Launcher).unwrap();focus.store(requested,Ordering::Release);assert!(ui_focus::captured(requested));
+    assert!(focus.compare_exchange(before,ui_focus::destination(App::Terminal,false),Ordering::AcqRel,Ordering::Acquire).is_err());
+    let next=ui_focus::requested(requested,E::Open(App::Notes)).unwrap();assert!(next>>8>requested>>8);assert!(ui_focus::captured(next));
+    let terminal=ui_focus::requested(next,E::Terminal).unwrap();assert!(!ui_focus::captured(terminal));assert_eq!(ui_focus::requested(terminal,E::Key(b'x')),None);
+    assert!(ui_focus::captured(ui_focus::requested(usize::MAX&!255|4,E::Launcher).unwrap()));
+}
+#[test]
+fn u62_terminal_transition_keeps_following_queued_bytes_and_backpressure_retains_head() {
+    use desktop_events::Event as E;let mut w=workspace::Workspace::new();w.handle(E::Launcher);w.handle(E::Key(27));assert!(matches!(w.handle(E::Key(b'x')),workspace::Command::TerminalByte(b'x')));
+    w.handle(E::Launcher);for &b in b"terminal" {w.handle(E::Key(b));}w.handle(E::Key(b'\n'));assert!(matches!(w.handle(E::Key(b'y')),workspace::Command::TerminalByte(b'y')));
+    let q=desktop_events::Events::new();q.push(E::Key(b'a'));q.push(E::Open(actions::App::Notes));assert_eq!(q.pop_when(|_|false),None);assert_eq!(q.pop(),Some(E::Key(b'a')));assert_eq!(q.pop(),Some(E::Open(actions::App::Notes)));
+    ring::reset();for _ in 0..255 {assert!(ring::packet(b"z"));}q.push(E::Key(b'a'));assert!(!ring::space());assert_eq!(q.pop_when(|e|!w.terminal_key(e)||ring::space()),None);
+    assert_eq!(ring::pop(),Some(b'z'));assert_eq!(q.pop_when(|e|!w.terminal_key(e)||ring::space()),Some(E::Key(b'a')));assert!(ring::packet(b"a"));for _ in 0..254 {assert_eq!(ring::pop(),Some(b'z'));}assert_eq!(ring::pop(),Some(b'a'));ring::reset();
+}
+#[test]
+fn u62_producer_lease_refuses_contention_and_releases_after_early_return() {
+    use core::sync::atomic::{AtomicBool,Ordering};let flag=AtomicBool::new(false);let guard=input_lease::acquire(&flag).unwrap();assert!(input_lease::acquire(&flag).is_none());drop(guard);assert!(!flag.load(Ordering::Acquire));
+    fn early(flag:&AtomicBool) {let _guard=input_lease::acquire(flag).unwrap();}
+    early(&flag);assert!(input_lease::acquire(&flag).is_some());
+}
+#[test]
+fn u62_launcher_and_query_empty_full_scrolled_states_are_strip_equivalent() {
+    for theme in theme::THEMES.iter() {for query in [b"".as_slice(),b"notes",b"missing",&[b'x';32]] {
+        let mut w=workspace::Workspace::new();w.open(actions::App::Notes);w.notes.key(b'x');w.handle(desktop_events::Event::Launcher);for &b in query {w.handle(desktop_events::Event::Key(b));}
+        if query.is_empty() {w.handle(desktop_events::Event::Navigate(keyboard::Navigation::PageDown));}
+        let mut full=U55Pixels::new();w.paint(&mut full,theme);w.launcher.paint(&mut full,theme);let mut strips=U55Pixels::new();for top in (0..600).step_by(24) {strips.top=top;strips.bottom=(top+24).min(600);w.paint(&mut strips,theme);w.launcher.paint(&mut strips,theme);}assert_eq!(full.pixels,strips.pixels);assert!(full.pixels[480000..].iter().all(|&p|p==0xdeadbeef));
+    }}
+}

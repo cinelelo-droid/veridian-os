@@ -57,6 +57,9 @@ mod fonts;
 mod graphics;
 mod help;
 mod keyboard;
+mod launcher;
+mod input_lease;
+mod ui_focus;
 mod layout;
 mod monitor;
 mod mouse;
@@ -277,12 +280,31 @@ static GRAPHICAL_USER_SESSION: AtomicBool = AtomicBool::new(false);
 static mut KEYBOARD: keyboard::Keyboard = keyboard::Keyboard::new();
 static mut MOUSE: mouse::Mouse = mouse::Mouse::new();
 
+// The provider uses this same producer lease when UI events become terminal input.
+pub(crate) fn lease_input() -> Option<input_lease::Lease<'static>> {
+    input_lease::acquire(&INPUT_DRAIN)
+}
+pub(crate) fn terminal_available() -> bool {
+    let head = RX_HEAD.load(Ordering::Relaxed);
+    let tail = RX_TAIL.load(Ordering::Acquire);
+    (head + 1) % RX_CAP != tail
+}
+pub(crate) fn terminal_input(byte: u8) -> bool {
+    if !rx_push_batch(&[byte]) {
+        return false;
+    }
+    TOOLBAR_ACTION.store(0, Ordering::Release);
+    rx_echo(byte);
+    true
+}
 /// Shared keyboard/click delivery. Reserve whole input packets before publishing.
 fn deliver_action(number: u8, clicked: bool) -> u32 {
     let Some(action) = actions::by_id(number) else {
         return 0;
     };
     let accepted = match action.effect {
+        actions::Effect::Launcher => graphics::request_event(desktop_events::Event::Launcher),
+        actions::Effect::Previous => graphics::request_previous(),
         actions::Effect::CycleTheme => {
             graphics::request_next_theme();
             true

@@ -25,6 +25,7 @@ static mut POINTER: pointer::Pointer = pointer::Pointer::new();
 static mut PAINTED_POSITION: usize = 0;
 static EVENTS: desktop_events::Events = desktop_events::Events::new();
 static APPLICATION_FOCUS: AtomicUsize = AtomicUsize::new(4);
+static PREVIOUS_APP: AtomicUsize = AtomicUsize::new(4);
 static mut APPLICATION_VISIBLE: bool = false;
 static mut WORKSPACE: crate::workspace::Workspace = crate::workspace::Workspace::new();
 
@@ -37,7 +38,7 @@ impl Pixels for Hidden {
 }
 
 pub fn application_focused() -> bool {
-    APPLICATION_FOCUS.load(Ordering::Acquire) & 255 != crate::actions::App::Terminal as usize
+    crate::ui_focus::captured(APPLICATION_FOCUS.load(Ordering::Acquire))
 }
 
 pub fn request_event(event: desktop_events::Event) -> bool {
@@ -45,18 +46,16 @@ pub fn request_event(event: desktop_events::Event) -> bool {
         print("[CONSOLE] UI action refused: busy/full (15 intents)\n");
         return false;
     }
-    let app = match event {
-        desktop_events::Event::Files => Some(crate::actions::App::Files),
-        desktop_events::Event::Terminal => Some(crate::actions::App::Terminal),
-        desktop_events::Event::Open(app) => Some(app),
-        _ => None,
-    };
-    if let Some(app) = app {
-        let _ = APPLICATION_FOCUS.try_update(Ordering::AcqRel, Ordering::Acquire, |old| {
-            Some((old.wrapping_add(256) & !255) | app as usize)
-        });
-    }
+    let _ = APPLICATION_FOCUS.try_update(Ordering::AcqRel, Ordering::Acquire, |old| {
+        crate::ui_focus::requested(old, event)
+    });
     true
+}
+
+pub fn request_previous() -> bool {
+    let id = PREVIOUS_APP.load(Ordering::Acquire) as u8;
+    crate::actions::app_from_value(id)
+        .is_some_and(|app| request_event(desktop_events::Event::Open(app)))
 }
 
 fn load_files(browser: &mut files::Browser, root: files::Root) {
@@ -412,12 +411,17 @@ unsafe fn accept_document(workspace: &mut crate::workspace::Workspace) -> bool {
 // Provider automatic stacks are one page. Keep copied completions out of paint's call chain.
 #[inline(never)]
 unsafe fn route_inputs(workspace: &mut crate::workspace::Workspace) -> bool {
+    let Some(_input_lease) = crate::lease_input() else {
+        return false;
+    };
     let mut wake_worker = false;
     unsafe {
         use crate::{actions::App, workspace::Command};
         let focus_before = APPLICATION_FOCUS.load(Ordering::Acquire);
         for _ in 0..15 {
-            let Some(event) = EVENTS.pop() else {
+            let Some(event) = EVENTS
+                .pop_when(|event| !workspace.terminal_key(event) || crate::terminal_available())
+            else {
                 break;
             };
             let command = workspace.handle(event);
@@ -459,6 +463,14 @@ unsafe fn route_inputs(workspace: &mut crate::workspace::Workspace) -> bool {
                     wake_worker |=
                         submit_document(workspace, crate::document_ops::Kind::Remove, name);
                 }
+                Command::TerminalByte(byte) => {
+                    if !crate::terminal_input(byte) {
+                        print("[CONSOLE] UI terminal input refused: ring full\n");
+                    } else {
+                        print("[CONSOLE] UI terminal byte forwarded\n");
+                    }
+                }
+                Command::NextTheme => request_next_theme(),
                 Command::Theme(index) => {
                     THEME_REQUESTED.store(index % theme::THEMES.len(), Ordering::Release);
                 }
@@ -476,11 +488,16 @@ unsafe fn route_inputs(workspace: &mut crate::workspace::Workspace) -> bool {
         // A newer input-side focus request wins over this consumed batch.
         let _ = APPLICATION_FOCUS.compare_exchange(
             focus_before,
-            (focus_before & !255) | workspace.active as usize,
+            (focus_before & !255)
+                | crate::ui_focus::destination(workspace.active, workspace.launcher.open),
             Ordering::AcqRel,
             Ordering::Acquire,
         );
-        APPLICATION_VISIBLE = workspace.active != App::Terminal;
+        PREVIOUS_APP.store(
+            workspace.launcher.previous(workspace.active) as usize,
+            Ordering::Release,
+        );
+        APPLICATION_VISIBLE = workspace.active != App::Terminal || workspace.launcher.open;
         ACTIVE = if APPLICATION_VISIBLE {
             workspace.active as u8
         } else {
@@ -561,13 +578,14 @@ pub fn compose_step() {
                 top: COMPOSED_ROWS,
                 bottom: (COMPOSED_ROWS + 24).min(HEIGHT),
             };
-            if APPLICATION_VISIBLE {
+            if workspace.active != App::Terminal {
                 workspace.paint(&mut strip, desktop.theme());
             } else {
                 desktop.paint(&mut strip);
             }
             desktop.toolbar(&mut strip, ACTIVE);
             desktop.readiness(&mut strip, READY);
+            workspace.launcher.paint(&mut strip, desktop.theme());
             COMPOSED_ROWS = strip.bottom;
             if COMPOSED_ROWS == HEIGHT {
                 print("[CONSOLE] desktop composed strips=25\n");
@@ -582,6 +600,19 @@ pub fn compose_step() {
                 print("[DESKTOP] visible app=");
                 decimal(workspace.active as usize);
                 print("\n");
+                if workspace.launcher.open {
+                    print("[LAUNCHER] visible query=");
+                    if let Ok(q) = core::str::from_utf8(workspace.launcher.query.value()) {
+                        print(q);
+                    }
+                    print(" count=");
+                    decimal(workspace.launcher.count());
+                    print(" selected=");
+                    decimal(workspace.launcher.selected_id().unwrap_or(0) as usize);
+                    print(" top=");
+                    decimal(workspace.launcher.top);
+                    print("\n");
+                }
                 if workspace.active == App::Processes {
                     print("[MONITOR] visible rows=");
                     decimal(workspace.monitor.data.len);

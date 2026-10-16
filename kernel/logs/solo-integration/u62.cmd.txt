@@ -1,0 +1,14 @@
+TIMESTAMP: 2026-10-16 UTC
+RUNNER: Codex / second implementation architect; native QEMU TCG only.
+BASE: 050c037258daa1d29055a140c1766c1809c998e0 (delivered U61); integration c1c46da607a1bdfb5a3d015860be15412c201089.
+BRANCH: feat/u62-global-launcher
+COMMITS: track u62: implementation followed by retained scoped validation.
+SCOPE: Catalog-backed global launcher, recent-app switching, overlay focus,
+ shared producer lease and FIFO queued terminal handoff. No kernel/ABI/service change.
+GATES: Implementation candidate; exact executed gates/evidence will be retained
+ before publication in kernel/logs/u62/validation.json. No native PASS credited yet.
+DELIVERABLES: docs/U62_GLOBAL_LAUNCHER.md; production modules, host/native runners,
+ r_u62 witnesses and one appended U62 ledger row.
+never_touched: kernel/src, shared, init, userland_rt, libveridian, pm, shell, user,
+ tmpfs, registry, assistant, manifest, crates, vfs_server, docs/ring0, docs/audits,
+ frozen ABI manifest and parked table-direct-map-retention work.

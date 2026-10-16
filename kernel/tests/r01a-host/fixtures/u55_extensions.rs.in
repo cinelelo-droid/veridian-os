@@ -82,10 +82,10 @@ fn u55_catalog_drives_key_release_titles_dock_and_local_theme_intent() {
         );
         match action.effect {
             actions::Effect::Input(bytes) => assert_eq!(keyboard::shortcut(action.id), bytes),
-            actions::Effect::CycleTheme | actions::Effect::Files | actions::Effect::Terminal | actions::Effect::Open(_) => assert!(keyboard::shortcut(action.id).is_empty()),
+            actions::Effect::CycleTheme | actions::Effect::Files | actions::Effect::Terminal | actions::Effect::Open(_) | actions::Effect::Launcher | actions::Effect::Previous => assert!(keyboard::shortcut(action.id).is_empty()),
         }
     }
-    assert_eq!(keyboard.feed(0x42), None); // F8 has no registered intent.
+    assert_eq!(keyboard.feed(0x44), None); // F10 has no registered intent.
     assert_eq!(
         actions::by_id(5).unwrap().effect,
         actions::Effect::CycleTheme
