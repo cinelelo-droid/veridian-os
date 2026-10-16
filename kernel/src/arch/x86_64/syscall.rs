@@ -96,9 +96,23 @@ pub unsafe extern "C" fn syscall_entry() {
         "jmp 11f",               // Go to slowpath
 
         "10:",
-        // Call fastpath lookup
-        "mov rdi, rsp",          // Pass SyscallFrame pointer
+        // Call fastpath lookup.
+        // L13-10: reserve a gap below the SyscallFrame BEFORE the call.
+        // try_fastpath_lookup publishes the blocked thread's mock
+        // switch frame at frame_addr-56..=frame_addr-8 *while the callee
+        // is still live*; with rsp at the frame base that region
+        // overlapped the pushed return address (frame_addr-8) and the
+        // top of the callee's own stack frame, so every publish-path
+        // `ret` popped fastpath_resume_trampoline — ejecting the
+        // *blocking* thread to user mode while q.current/kernel_rsp
+        // already named the other thread (the cross-stack rip=0
+        // mechanism lane07 observed) — and the six zero words trampled
+        // live spill slots. With the gap the mock region is dead stack
+        // for the whole call.
+        "sub rsp, 0x40",           // reserve gap (keeps rsp 16-aligned)
+        "lea rdi, [rsp + 0x40]",   // Pass SyscallFrame pointer
         "call {try_fastpath_lookup}",
+        "add rsp, 0x40",           // reclaim gap; published mock survives
 
         "cmp rax, 1",
         "je 20f",                // Success! Switch context and return
@@ -138,6 +152,9 @@ pub unsafe extern "C" fn syscall_entry() {
         // at an unpopulated frame — the torn window between the Rust
         // store and the post-return asm write that produced a `ret` to
         // RIP=0 (lane07 storage profile) is eliminated structurally.
+        // L13-10: the publication is only safe because the `10:` stub
+        // reserved the 0x40 gap below the frame before calling Rust —
+        // the mock region is dead stack while the callee executes.
 
         // Switch CR3 to target VSpace
         "mov rax, gs:[24]",      // Target CR3
@@ -290,6 +307,11 @@ pub fn set_kernel_stack(rsp: u64) {
 /// `frame_addr` is the live `SyscallFrame` base on the blocked thread's
 /// own kernel stack; the seven words below it are exactly the region
 /// `switch_to` will consume.
+///
+/// SAFETY (L13-10): the mock region `frame_addr-56..=frame_addr-8` must
+/// be dead stack at call time — `syscall_entry`'s `10:` stub reserves a
+/// 0x40 gap below the frame before `call` so the writes below cannot
+/// hit the callee's live frame or the pushed return address.
 unsafe fn publish_fastpath_resume_frame(frame_addr: u64) {
     let base = frame_addr as *mut u64;
     // Layout consumed by switch_to (pop order, lowest address first):
