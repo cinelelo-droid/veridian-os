@@ -3331,7 +3331,7 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
         drop(thread);
         drop(q);
 
-        // LANE-11: release every TCB-object binding that still names
+        // LANE-11: release every dead TCB-object binding that still names
         // this thread index. `alloc_slot` recycles scheduler slots, so a
         // stale `bound_thread_idx` would silently alias the next thread
         // created here - every `SYS_TCB_*` verb resolves its target
@@ -3339,8 +3339,11 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
         // still-bound object (a supervisor's retained TCB cap could then
         // never re-bind for the next generation). TCB objects are
         // scheduler-managed and survive; this sweep is their only
-        // release point. Runs with no scheduler locks held - same
-        // CAP_SPACE ordering contract as `remove_thread_from_ipc_queues`.
+        // release point. L13-5: the sweep is generation-exact — the slot
+        // may already host a new occupant, whose live binding must
+        // survive while the dead generation's pair is tombstoned. Runs
+        // with no scheduler locks held - same CAP_SPACE ordering
+        // contract as `remove_thread_from_ipc_queues`.
         crate::cap::space::unbind_tcb_objects_for_thread(thread_idx);
 
         // C2-D7 (feature `pi-inheritance`): a dying/exited donor leaves no

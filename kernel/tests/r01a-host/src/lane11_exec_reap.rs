@@ -79,6 +79,15 @@ mod tests {
         (tcb_cap, tcb_id)
     }
 
+    /// The facade `THREADS` table is shared across every host suite —
+    /// an earlier test may leave a resident TestTcb at an index this
+    /// suite wants dead. `free_slot` makes the "dead index" state
+    /// explicit (the `*thread = None` a real delete performs); the
+    /// L13-5 generation probe must find the slot empty to release.
+    fn free_slot(idx: usize) {
+        let _ = crate::sched::scheduler::THREADS[idx].lock().take();
+    }
+
     /// A reset global space holding one fresh root CNode — the unbind
     /// sweep walks the whole TCB registry, so every test starts from an
     /// empty space to keep its release counts authoritative.
@@ -94,6 +103,7 @@ mod tests {
     #[test]
     fn unbind_tcbs_of_thread_releases_the_dead_binding() {
         let _g = TEST_LOCK.lock().unwrap();
+        free_slot(7);
         let root = fresh_root();
         let (_cap, tcb_id) = fresh_bound_tcb(root, 10, 40, Some(7));
 
@@ -114,17 +124,41 @@ mod tests {
     #[test]
     fn unbind_tcbs_of_thread_leaves_foreign_bindings_alone() {
         let _g = TEST_LOCK.lock().unwrap();
+        // A live foreign thread: the binding must survive the sweep —
+        // a supervisor holding TCB caps for several live children must
+        // never lose the still-live ones when one dies. (The facade's
+        // TestTcb generation is 0, so a resident TestTcb reads as a
+        // live (idx, 0) pair to the L13-5 probe.)
+        {
+            use crate::sched::scheduler::{ThreadEntry, TestTcb, THREADS};
+            *THREADS[6].lock() = Some(ThreadEntry {
+                tcb: TestTcb::new(),
+            });
+        }
+        free_slot(7);
         let root = fresh_root();
         let (_cap_dead, _dead_id) = fresh_bound_tcb(root, 10, 41, Some(7));
-        let (_cap_live, live_id) = fresh_bound_tcb(root, 11, 42, Some(9));
+        let (_cap_live, live_id) = fresh_bound_tcb(root, 11, 42, Some(6));
 
         let released = CAP_SPACE.lock().unbind_tcbs_of_thread(7);
-        assert_eq!(released, 1, "only the idx-7 binding is released");
+        assert_eq!(released, 1, "only the dead idx-7 binding is released");
         assert_eq!(
             CAP_SPACE.lock().tcb(live_id).and_then(|o| o.bound_thread_idx()),
-            Some(9),
-            "the idx-9 binding survives untouched"
+            Some(6),
+            "the LIVE idx-6 binding survives untouched"
         );
+        // L13-5 exactness: the surviving pair still resolves live —
+        // it only stays while idx 6 hosts the generation stamped at
+        // bind time.
+        assert_eq!(
+            CAP_SPACE
+                .lock()
+                .tcb(live_id)
+                .and_then(|o| o.bound_thread().map(|(i, _)| i)),
+            Some(6),
+            "the surviving pair still names the live thread"
+        );
+        let _ = crate::sched::scheduler::THREADS[6].lock().take();
     }
 
     #[test]
@@ -174,6 +208,7 @@ mod tests {
         // binding is released, the retained TCB object binds a fresh
         // scheduler index — what `SYS_TCB_CREATE` does on respawn.
         let _g = TEST_LOCK.lock().unwrap();
+        free_slot(7);
         let root = fresh_root();
         let (cap, tcb_id) = fresh_bound_tcb(root, 10, 44, Some(7));
 

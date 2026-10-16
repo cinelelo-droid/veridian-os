@@ -1613,27 +1613,21 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 return u64::MAX;
             }
 
-            let clear_result =
-                crate::cap::space::with_tcb_object_mut(&tcb_cap, |tcb_obj| match tcb_obj
-                    .bound_thread_idx()
-                {
-                    Some(bound_idx) if bound_idx == target_idx => {
-                        tcb_obj.unbind_thread();
-                        Ok(())
-                    }
-                    Some(_) => Err("TCB object binding changed during delete"),
-                    // LANE-11: `delete_thread` itself sweeps every TCB
-                    // binding naming the freed slot, so `None` is the
-                    // normal post-delete state - released inside the
-                    // delete, not lost.
-                    None => Ok(()),
+            // LANE-11 + L13-5: `delete_thread` already ran the
+            // generation-exact unbind sweep — the dead (idx, generation)
+            // pair is gone, so an unbound object is the normal
+            // post-delete state, not a failure. A binding that still
+            // resolves live names a NEW-generation rebind that arrived
+            // mid-delete through a second cap to this object (the slot
+            // recycled before the sweep ran): a valid live binding,
+            // never this delete's residue — keep it. The probe
+            // tombstones any dead pair it finds.
+            let post_delete =
+                crate::cap::space::with_tcb_object_mut(&tcb_cap, |tcb_obj| {
+                    let _ = tcb_obj.bound_thread_live_idx();
                 });
-            match clear_result {
-                Some(Ok(())) => 0,
-                Some(Err(err)) => {
-                    crate::serial_println!("[SYSCALL] SYS_TCB_DELETE: {}", err);
-                    u64::MAX
-                }
+            match post_delete {
+                Some(()) => 0,
                 None => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_DELETE: invalid TCB object");
                     u64::MAX

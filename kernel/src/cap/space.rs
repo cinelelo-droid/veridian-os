@@ -4808,7 +4808,8 @@ impl CapabilitySpace {
         }
     }
 
-    /// LANE-11: release every TCB-object binding that names `thread_idx`.
+    /// LANE-11: release every dead TCB-object binding that names
+    /// `thread_idx`.
     ///
     /// Called from `delete_thread` once the scheduler slot is freed:
     /// `alloc_slot` recycles thread indices, so a stale
@@ -4819,12 +4820,23 @@ impl CapabilitySpace {
     /// TCB objects are scheduler-managed and survive deletion; this
     /// sweep is their only release point. Bindings naming other
     /// indices are untouched. Returns the number of bindings released.
+    ///
+    /// L13-5 (merge): the release must be generation-exact. The freed
+    /// slot can be recycled between `*thread = None` and this sweep — a
+    /// concurrent `SYS_TCB_CREATE` on another core allocates idx and
+    /// stamps a binding to the fresh generation — so a bare-idx match
+    /// would tear down the NEXT occupant's live binding too.
+    /// `bound_thread_live_idx` tombstones only a dead
+    /// (idx, generation) pair: an empty slot or a generation mismatch
+    /// releases; a binding stamped with the recycled slot's resident
+    /// generation stays.
     pub(crate) fn unbind_tcbs_of_thread(&mut self, thread_idx: usize) -> usize {
         let mut released = 0usize;
         for slot in self.tcbs.iter_mut() {
             if let Some(tcb_obj) = slot.object.as_mut() {
-                if tcb_obj.bound_thread_idx() == Some(thread_idx) {
-                    tcb_obj.unbind_thread();
+                if tcb_obj.bound_thread_idx() == Some(thread_idx)
+                    && tcb_obj.bound_thread_live_idx().is_none()
+                {
                     released += 1;
                 }
             }
