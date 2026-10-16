@@ -196,6 +196,83 @@ built, what the live run then exposed, and the evidence.
    minutes. The serial-console guest has no PS/2 dependency; skipping
    the initcall removes the stall entirely.
 
+# linux-guest-preempt: bounded-cadence exits for a spinning guest
+
+The accumulator fixed *clock rate*, but live work-session evidence
+(`wsl2-kvm-work-20261016-103844`) confirmed the remaining HLT-bound
+half: a guest task that pure-spins generates zero interceptable
+events — `[SS] hog start 3000ms target` and `[SS] hog done` sit on
+*adjacent* serial lines, then `pending=255` bursts. Ticks accrue but
+can only be injected at a VM-exit boundary, so a CPU-bound guest is
+never preempted.
+
+The `linux-guest-preempt` kernel feature (opt-in, default off) closes
+that gap with the mechanism real hypervisors use — a host periodic
+timer + the physical-interrupt intercept:
+
+* `prepare_vmcb_linux_guest` sets VMCB `intercept_misc1` bit 0
+  (`SVM_INTERCEPT_INTR`): a *pending physical maskable interrupt*
+  while the guest runs yields `#VMEXIT 0x60` instead of vectoring
+  into the guest's IDT.
+* `run_svm_linux_guest` arms a self-contained periodic source before
+  the exit loop. This runs before `init_interrupts` — host IF down,
+  LAPIC uncalibrated, 8259 still firmware-programmed — so the arm
+  sequence masks the PIC (no stray 8259 vector into the pre-init
+  IDT), masks+stops any firmware LVT timer state, enables the BSP
+  LAPIC (SVR bit 8), calibrates against real PIT ch2 when
+  `LAPIC_TICKS_10MS` is still 0, arms 10 ms periodic at vector 32,
+  then raises host IF. `SvmPreemptGuard` disarms (mask timer, then
+  restore IF) on every path out — including early `?` returns.
+* `#VMEXIT 0x60` (`SVM_EXIT_INTR`) resumes the loop: the pending
+  LAPIC tick delivers to the host IDT on resume (`timer_tick` —
+  early-returns while `SCHEDULER_ACTIVE` is clear, always EOIs so
+  the source repeats), and the next loop top's `pit.advance` +
+  `maybe_inject_pit_irq` injects accrued guest IRQ0 at real cadence.
+* New counters: `RunState.intr_exits`, `intr=` in the stopped
+  report, bounded per-tick log lines.
+* Without the feature an `0x60` exit still fails closed as unknown.
+
+VMX parity is intentionally not wired: the equivalent is the VMCS
+pin-based external-interrupt-exiting control plus a host source —
+mechanical to write, but untestable on this AMD host (same honesty
+contract as the COM2 parity note).
+
+## Evidence (preempt run, 2026-10-16, AMD Ryzen 5 7500F WSL2-KVM)
+
+Feature set `hypervisor-linux-smoke,linux-guest-embedded-payload,
+linux-guest-96m,guest-control,linux-guest-preempt`; artifacts
+`kernel/logs/lane04/wsl2-kvm-workpreempt-20261016-105106.{serial,runner,
+com2-transcript}.txt`. Same 13-command COM2 work session as the
+baseline.
+
+**A/B against the HLT-bound baseline (`wsl2-kvm-work-20261016-103844`):**
+
+| signal | baseline | preempt |
+|---|---|---|
+| serial events inside `hog` window | 0 (adjacent lines) | 174 IRQ0 injections, `pending≈0` |
+| IRQ0 after hog | `pending=255` burst | none — cadence held throughout |
+| transcript ordering | `hog done` → `sleep` | `sleep actual=2007ms` → `hog done=3001ms` |
+| INTR exits (0x60) | 0 (unknown class) | `intr=634` |
+| result / failure | UserspaceReached / 0x0 | same — no regression |
+| workload | PASS 8/8 | PASS 8/8 |
+| GCP COM1 | Ready negotiated=0x1 | Ready negotiated=0x1 |
+
+The ordering flip is the scheduling-latency claim: with periodic
+exits the guest's own scheduler preempts the spinning task, the
+concurrent `nanosleep(2000)` task is scheduled *and* wakes at
+~2.0 s of guest time — mid-hog. In the baseline the sleeper could
+not even reach its `nanosleep` call until the hog exited.
+
+Arm/disarm audit trail in the serial log:
+`preempt: INTR intercept armed on VMCB` (prepare) →
+`preempt: LAPIC periodic 10ms armed, INTR intercept on (host_if_was=false)`
++ a fresh `[SMP] LAPIC Timer calibrated: 625160` inside the run →
+`preempt tick exit #1..#8` and `#500` at a *userspace* rip →
+`preempt: LAPIC periodic stopped, host IF restored` → normal
+`[SMP] LAPIC Timer calibrated: 624896` + `Interrupts enabled (STI)` +
+`Scheduler started` — the pre-init arm borrows nothing the normal
+init path can't cleanly re-establish.
+
 ## Evidence
 
 Host tests (`kernel/tests/r01a-host`, run from `/tmp` — the repo's
@@ -226,7 +303,11 @@ PIT-DBG samples); it was the guest's clocksource that raced.
 
 ## Remaining gaps
 
-* VMX path is mechanical parity — untested on this AMD host.
+* VMX path is mechanical parity — untested on this AMD host. The
+  preempt mechanism's VMX twin (pin-based external-interrupt exiting
+  + host source) is not wired; enabling it blind would be unverifiable.
+* `linux-guest-preempt` is opt-in, not default — the default
+  linux-guest feature set keeps the HLT-bound baseline semantics.
 * The PIC model still has no general IRR/ISR queue — only the single
   in-service timer latch; other vectors still edge-inject per
   boundary.

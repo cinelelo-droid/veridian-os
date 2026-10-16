@@ -118,6 +118,12 @@ const VMCB_SAVE_SYSENTER_EIP: usize = 0x638;
 const VMCB_SAVE_CR2: usize = 0x640;
 const VMCB_SAVE_G_PAT: usize = 0x648;
 
+/// Intercept bit 0 (VMCB offset 0x00c, intercept_misc1): physical
+/// maskable-interrupt interception. Set only under linux-guest-preempt —
+/// a pending host interrupt during guest mode then yields #VMEXIT 0x60
+/// instead of vectoring into the guest's IDT.
+#[cfg(feature = "linux-guest-preempt")]
+const SVM_INTERCEPT_INTR: u64 = 1 << 0;
 const SVM_INTERCEPT_CPUID: u64 = 1 << 18;
 const SVM_INTERCEPT_HLT: u64 = 1 << 24;
 const SVM_INTERCEPT_IOIO: u64 = 1 << 27;
@@ -278,6 +284,7 @@ const PCI_CONFIG_DATA_LAST: u16 = 0x0cff;
 const ACPI_PM_BASE: u16 = 0xc000;
 const ACPI_PM_LAST: u16 = 0xc00b;
 
+const SVM_EXIT_INTR: u64 = 0x060;
 const SVM_EXIT_CPUID: u64 = 0x072;
 const SVM_EXIT_HLT: u64 = 0x078;
 const SVM_EXIT_IOIO: u64 = 0x07b;
@@ -1193,6 +1200,23 @@ impl VmcbPage {
             misc1 |= SVM_INTERCEPT_HLT;
         } else {
             misc1 &= !SVM_INTERCEPT_HLT;
+        }
+        self.write_u64(VMCB_CONTROL_INTERCEPT_MISC1, misc1)
+    }
+
+    /// Lane04 linux-guest-preempt: arm or disarm the physical-INTR
+    /// intercept — a pending host interrupt (the 10 ms LAPIC periodic
+    /// source armed for the run) then pulls a #VMEXIT out of the guest
+    /// instead of vectoring into the guest's IDT, so the exit loop gets
+    /// a bounded-cadence boundary to inject accrued IRQ0 ticks even
+    /// while the guest never halts.
+    #[cfg(feature = "linux-guest-preempt")]
+    pub(crate) fn set_intr_intercept(&mut self, enable: bool) -> Result<(), SvmError> {
+        let mut misc1 = self.read_u64(VMCB_CONTROL_INTERCEPT_MISC1)?;
+        if enable {
+            misc1 |= SVM_INTERCEPT_INTR;
+        } else {
+            misc1 &= !SVM_INTERCEPT_INTR;
         }
         self.write_u64(VMCB_CONTROL_INTERCEPT_MISC1, misc1)
     }
@@ -3065,6 +3089,11 @@ struct SvmLinuxRunState {
     msr_exits: u64,
     ept_violations: u64,
     hlt_exits: u64,
+    /// Physical-INTR intercept exits (0x60): only nonzero when the
+    /// lane04 linux-guest-preempt feature arms the LAPIC periodic
+    /// source — each one is a preemption boundary that fired while a
+    /// CPU-spinning guest would otherwise run uninterrupted.
+    intr_exits: u64,
     unknown_exits: u64,
     uart_bytes: u64,
     uart_lines: u64,
@@ -3121,6 +3150,7 @@ impl SvmLinuxRunState {
             msr_exits: 0,
             ept_violations: 0,
             hlt_exits: 0,
+            intr_exits: 0,
             unknown_exits: 0,
             uart_bytes: 0,
             uart_lines: 0,
@@ -3141,6 +3171,7 @@ impl SvmLinuxRunState {
             SVM_EXIT_MSR => self.msr_exits += 1,
             SVM_EXIT_NPF => self.ept_violations += 1,
             SVM_EXIT_HLT => self.hlt_exits += 1,
+            SVM_EXIT_INTR => self.intr_exits += 1,
             _ => {
                 self.unknown_exits += 1;
                 self.record_first_unknown_exit(exitcode);
@@ -3316,6 +3347,11 @@ fn prepare_vmcb_linux_guest(
     crate::serial_println!("[SVM][LINUX] VMCB zeroed for Linux guest");
 
     vmcb.set_intercepts_basic()?;
+    #[cfg(feature = "linux-guest-preempt")]
+    {
+        vmcb.set_intr_intercept(true)?;
+        crate::serial_println!("[SVM][LINUX] preempt: INTR intercept armed on VMCB");
+    }
     vmcb.set_asid(LINUX_ASID)?;
     vmcb.set_iopm_base(guest.iopm.phys.as_u64())?;
     vmcb.set_msrpm_base(guest.msrpm.phys.as_u64())?;
@@ -3639,6 +3675,34 @@ fn svm_linux_hlt_exit(
 }
 
 #[cfg(feature = "hypervisor-linux-smoke")]
+/// Disarm-on-drop guard for the lane04 linux-guest-preempt host state:
+/// stops the LAPIC periodic source and restores host IF on every path
+/// out of `run_svm_linux_guest`, including early `?` returns — a live
+/// periodic tick must never outlive the run it was armed for.
+#[cfg(feature = "linux-guest-preempt")]
+struct SvmPreemptGuard {
+    restore_cli: bool,
+}
+
+#[cfg(feature = "linux-guest-preempt")]
+impl Drop for SvmPreemptGuard {
+    fn drop(&mut self) {
+        // Mask the timer before restoring IF so no tick is pending when
+        // interrupts are masked again; leave the LAPIC enabled and the
+        // legacy PIC masked — `init_interrupts` reconfigures both right
+        // after the smoke.
+        crate::arch::x86_64::smp::lapic_stop_periodic();
+        if self.restore_cli {
+            unsafe {
+                core::arch::asm!("cli", options(nomem, nostack));
+            }
+        }
+        crate::serial_println!(
+            "[SVM][LINUX] preempt: LAPIC periodic stopped, host IF restored"
+        );
+    }
+}
+
 fn run_svm_linux_guest(
     vmcb: &mut VmcbPage,
     caps: SvmCapabilities,
@@ -3651,6 +3715,49 @@ fn run_svm_linux_guest(
     frame.rdi = layout.boot_params_gpa;
 
     let mut state = SvmLinuxRunState::new(true, true);
+
+    // Lane04 preempt plumbing (feature linux-guest-preempt): give a
+    // CPU-spinning guest periodic #VMEXITs. This runs before
+    // `init_interrupts` — host IF is down, the LAPIC timer is
+    // uncalibrated and the 8259 PIC is still firmware-programmed — so
+    // the arm sequence is self-contained: mask the PIC (no stray 8259
+    // vector can hit the pre-init IDT), mask+stop any firmware LVT
+    // timer remnants, enable the BSP LAPIC, calibrate against real
+    // PIT ch2 if needed, arm a 10 ms periodic tick at vector 32, then
+    // raise host IF. Each LAPIC tick then becomes a pending physical
+    // INTR during guest mode → INTR-intercept #VMEXIT (0x60) → the
+    // host takes the tick on resume (its ISR early-returns while
+    // SCHEDULER_ACTIVE is clear, only ticking bookkeeping + EOI) and
+    // the next loop top injects accrued guest IRQ0. Preemption stops
+    // depending on the guest halting.
+    #[cfg(feature = "linux-guest-preempt")]
+    let _preempt_guard = {
+        use crate::arch::x86_64::smp;
+        crate::arch::x86_64::pic::disable();
+        unsafe {
+            smp::lapic_write(0x320, 32 | (1 << 16)); // LVT timer masked
+            smp::lapic_write(0x380, 0); // initial count 0 (stopped)
+            let svr = smp::lapic_read(0xF0);
+            smp::lapic_write(0xF0, svr | (1 << 8) | 0xFF); // LAPIC enable
+        }
+        if smp::lapic_ticks_per_10ms() == 0 {
+            smp::calibrate_lapic_timer();
+        }
+        smp::lapic_set_periodic(10_000);
+        let was_enabled = crate::arch::x86_64::interrupts::interrupts_enabled();
+        if !was_enabled {
+            unsafe {
+                core::arch::asm!("sti", options(nomem, nostack));
+            }
+        }
+        crate::serial_println!(
+            "[SVM][LINUX] preempt: LAPIC periodic 10ms armed, INTR intercept on (host_if_was={})",
+            was_enabled
+        );
+        SvmPreemptGuard {
+            restore_cli: !was_enabled,
+        }
+    };
     // The loop bound is `state.exit_budget()` — `LINUX_MAX_EXITS` until a
     // payload's shell-session marker arms the interactive-session cap.
     for exit_index in 0..u64::MAX {
@@ -3862,6 +3969,32 @@ fn run_svm_linux_guest(
                 state.hlt_seen = true;
                 svm_linux_hlt_exit(vmcb, guest, &mut state, &snapshot)
             }
+            // Physical-interrupt pending while the guest ran — the INTR
+            // intercept pulled us out so the pending LAPIC tick delivers
+            // to the host IDT on resume (host IF=1) and the next loop
+            // top injects accrued guest IRQ0. Not a guest event — a
+            // preemption boundary. Only reachable when the
+            // linux-guest-preempt feature armed the intercept.
+            #[cfg(feature = "linux-guest-preempt")]
+            SVM_EXIT_INTR => {
+                if state.intr_exits <= 8 || state.intr_exits % 500 == 0 {
+                    crate::serial_println!(
+                        "[SVM][LINUX] preempt tick exit #{} rip={:#x} pending={}",
+                        state.intr_exits,
+                        snapshot.rip,
+                        guest.pit.pending()
+                    );
+                }
+                true
+            }
+            #[cfg(not(feature = "linux-guest-preempt"))]
+            SVM_EXIT_INTR => {
+                crate::serial_println!(
+                    "[SVM][LINUX] INTR intercept exit without linux-guest-preempt armed — unknown exit"
+                );
+                state.fail(LINUX_FAIL_UNKNOWN_EXIT);
+                false
+            }
             SVM_EXIT_SHUTDOWN => {
                 crate::serial_println!(
                     "[SVM][LINUX] shutdown exit: exitinfo1={:#x} exitinfo2={:#x} rip={:#x} nrip={:#x}",
@@ -3945,7 +4078,7 @@ fn run_svm_linux_guest(
 
     let report = state.report();
     crate::serial_println!(
-        "[SVM][LINUX] stopped: result={:?} exits={} cpuid={} io={} msr={} npf={} hlt={} unknown={} cpl3={} payload_done={} uart_bytes={} uart_lines={} session={} com2(tx={} rx={} drop={} host={}) failure={:#x} last_exit={:#x}",
+        "[SVM][LINUX] stopped: result={:?} exits={} cpuid={} io={} msr={} npf={} hlt={} intr={} unknown={} cpl3={} payload_done={} uart_bytes={} uart_lines={} session={} com2(tx={} rx={} drop={} host={}) failure={:#x} last_exit={:#x}",
         report.result,
         report.exit_count,
         report.cpuid_exits,
@@ -3953,6 +4086,7 @@ fn run_svm_linux_guest(
         report.msr_exits,
         report.ept_violations,
         report.hlt_exits,
+        state.intr_exits,
         report.unknown_exits,
         state.post_init_cpl3_exits,
         report.payload_done_seen,
