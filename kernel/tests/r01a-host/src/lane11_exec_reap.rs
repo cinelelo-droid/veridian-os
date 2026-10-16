@@ -164,6 +164,7 @@ mod tests {
     #[test]
     fn unbind_tcbs_of_thread_is_idempotent() {
         let _g = TEST_LOCK.lock().unwrap();
+        free_slot(11);
         let root = fresh_root();
         let (_cap, _id) = fresh_bound_tcb(root, 10, 43, Some(11));
 
