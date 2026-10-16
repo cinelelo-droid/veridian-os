@@ -20,7 +20,9 @@ mod tests {
     fn progressive_composition_stays_with_the_serving_provider() {
         let graphics = read_anchor("console/src/graphics.rs");
         assert!(graphics.contains("COMPOSED_ROWS + 24"));
-        assert!(graphics.contains("desktop.toolbar(&mut strip, ACTIVE)"));
+        // U63: toolbar geometry follows the visible session frame.
+        assert!(graphics.contains("crate::components::toolbar(&mut strip"));
+        assert!(graphics.contains("workspace.session.layout()"));
         assert!(graphics.contains("desktop.readiness(&mut strip, READY)"));
         let console = read_anchor("console/src/main.rs");
         // U60: optional composition follows the standalone reply, on this provider.
