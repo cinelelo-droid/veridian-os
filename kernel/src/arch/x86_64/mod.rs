@@ -39,6 +39,14 @@ pub mod uart16550;
 /// pure VMX resume-boundary injection decision. Same mounting contract
 /// as `uart16550` — compiles unconditionally, host tests mount by path.
 pub mod uart16550_com2;
+/// Pure PIT channel-0 tick accumulator + IRQ0 level latch shared by the
+/// SVM and VMX Linux-guest backends — the lane04 guest-timer fix
+/// (docs/lane04-guest-timer-jitter-audit.md): jiffies accrue by elapsed
+/// host TSC, not by hlt-exit count. Same mounting contract as
+/// `uart16550_com2` — compiles unconditionally, host tests mount by
+/// path; the freestanding TSC-clock acquisition lives in a
+/// `cfg(target_os = "none")` submodule.
+pub mod pit_accum;
 #[cfg(feature = "hypervisor-vmx")]
 pub mod vmx;
 

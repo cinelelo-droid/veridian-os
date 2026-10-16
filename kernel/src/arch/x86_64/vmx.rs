@@ -295,8 +295,14 @@ const LINUX_PAYLOAD_DONE_MARKER: &[u8] = b"lane04 deep-init sequence complete";
 // *first* and then mounts filesystems, reads /proc and fork+execs a helper —
 // tens of thousands of exits of real work — while a payload that prints the
 // completion marker ends the run after the short drain bound instead.
-const LINUX_POST_INIT_GRACE_EXITS: u64 = 16_000;
-const LINUX_POST_USERSPACE_GRACE_EXITS: u64 = 40_000;
+// Accumulator-PIT note (lane04): these graces are counted in VM-exits,
+// and the exit count buys less guest progress now that the timer is
+// real — delay/probe loops calibrated against a truthful wall clock
+// (i8042 waits, udelay spin windows) take the exits their *measured*
+// time requires rather than collapsing under the old exit-rate
+// jiffies. Sized for the corrected timing regime (SVM parity).
+const LINUX_POST_INIT_GRACE_EXITS: u64 = 96_000;
+const LINUX_POST_USERSPACE_GRACE_EXITS: u64 = 120_000;
 /// Post-completion drain: enough exits for the payload's trailing
 /// poweroff attempt (printk bytes + the ACPI/reset port poke) to land
 /// or fail before the VM stops.
@@ -342,7 +348,7 @@ const LINUX_KERNEL_GPA: u64 = 0x0100_0000;
 const LINUX_INITRAMFS_GPA: u64 = 0x0400_0000;
 const LINUX_STACK_TOP_GPA: u64 = 0x0008_0000;
 const LINUX_CMDLINE: &[u8] =
-    b"console=ttyS0,115200 earlyprintk=serial,ttyS0,115200 nokaslr init=/init panic=1 nosmp\0";
+    b"console=ttyS0,115200 earlyprintk=serial,ttyS0,115200 nokaslr init=/init panic=1 nosmp initcall_blacklist=i8042_init\0";
 
 const BZ_SETUP_SECTS_OFF: usize = 0x01f1;
 const BZ_BOOT_FLAG_OFF: usize = 0x01fe;
@@ -1206,7 +1212,21 @@ struct VmxHost {
     /// IRQ0 (guest tick) as the lowest-priority candidate — the VMX
     /// counterpart of the SVM hlt path's direct EVENTINJ write, which
     /// likewise loses to a UART injection landing at the same entry.
+    /// Only used on the legacy (uncalibrated) path — the calibrated
+    /// accumulator-PIT supersedes it.
     timer_wake_pending: bool,
+    /// Lane04 accumulator-PIT (docs/lane04-guest-timer-jitter-audit.md):
+    /// wall-clock tick bookkeeping + IRQ0 in-service latch — the same
+    /// `super::pit_accum` device model the SVM backend drives. The
+    /// Resume-boundary injector offers IRQ0 below both UARTs; the HLT
+    /// arm parks the vCPU until an owed tick or transport byte exists.
+    pit: super::pit_accum::PitAccum,
+    /// IRQ0 starve-break flag (accumulator-PIT): set when a UART
+    /// injection won a boundary while a tick was deliverable — the
+    /// next boundary gives the tick the slot first. Bounds UART
+    /// priority to one boundary instead of letting a
+    /// continuously-asserted line (IER.THRI) freeze guest time.
+    pit_deferred: bool,
     linux_msrs: LinuxMsrState,
     linux_pio: LinuxPioState,
 }
@@ -1229,6 +1249,8 @@ impl VmxHost {
             uart: VirtualUart16550::new(),
             uart2: VmxLinuxUart2::new(),
             timer_wake_pending: false,
+            pit: super::pit_accum::PitAccum::new(),
+            pit_deferred: false,
             linux_msrs: LinuxMsrState::new(),
             linux_pio: LinuxPioState::new(),
         }
@@ -2284,12 +2306,12 @@ struct CpuidResult {
     edx: u32,
 }
 
-fn emulate_linux_cpuid(leaf: u32, subleaf: u32) -> CpuidResult {
+fn emulate_linux_cpuid(leaf: u32, subleaf: u32, tsc_hz: u64) -> CpuidResult {
     match leaf {
         0x0000_0000 => {
             let vendor = b"VeridianVM  ";
             CpuidResult {
-                eax: 0x0000_0007,
+                eax: 0x0000_0016,
                 ebx: u32::from_le_bytes([vendor[0], vendor[1], vendor[2], vendor[3]]),
                 edx: u32::from_le_bytes([vendor[4], vendor[5], vendor[6], vendor[7]]),
                 ecx: u32::from_le_bytes([vendor[8], vendor[9], vendor[10], vendor[11]]),
@@ -2326,6 +2348,48 @@ fn emulate_linux_cpuid(leaf: u32, subleaf: u32) -> CpuidResult {
             ecx: 0,
             edx: 0,
         },
+        0x0000_0015 => {
+            // TSC and Core Crystal Clock Information — same contract as
+            // the SVM backend: report the calibrated host TSC rate so
+            // guest fast-calibration agrees with real RDTSC progress.
+            // Fall back to the historical fake 1GHz only while the
+            // accumulator is uncalibrated.
+            if tsc_hz == 0 {
+                CpuidResult {
+                    eax: 1,
+                    ebx: 1,
+                    ecx: 1_000_000_000,
+                    edx: 0,
+                }
+            } else if tsc_hz <= u32::MAX as u64 {
+                CpuidResult {
+                    eax: 1,
+                    ebx: 1,
+                    ecx: tsc_hz as u32,
+                    edx: 0,
+                }
+            } else {
+                CpuidResult {
+                    eax: 1,
+                    ebx: 1000,
+                    ecx: (tsc_hz / 1000) as u32,
+                    edx: 0,
+                }
+            }
+        }
+        0x0000_0016 => {
+            let mhz = if tsc_hz == 0 {
+                0
+            } else {
+                (tsc_hz / 1_000_000) as u32
+            };
+            CpuidResult {
+                eax: mhz,
+                ebx: mhz,
+                ecx: 0,
+                edx: 0,
+            }
+        }
         0x8000_0000 => CpuidResult {
             eax: 0x8000_0004,
             ebx: 0,
@@ -2562,6 +2626,10 @@ fn emulate_linux_pio(io: &PortIoExit, frame: &mut VmExitFrame) -> bool {
                 // distinguish the line), so a partially-drained COM2
                 // source re-injects too.
                 state.uart2.inner.irq_asserted = false;
+                // IRQ0's in-service latch (accumulator-PIT): releases
+                // the level line so the next owed tick injects at the
+                // next entry boundary — same scope as the UART latches.
+                state.pit.note_eoi();
             }
             true
         }
@@ -2611,6 +2679,15 @@ fn emulate_linux_pio(io: &PortIoExit, frame: &mut VmExitFrame) -> bool {
                         state.linux_pio.pit_ch0_latch | ((val as u16) << 8);
                     state.linux_pio.pit_ch0_programmed = true;
                     state.linux_pio.pit_ch0_latch_write = false;
+                    // Accumulator-PIT: a completed reload write
+                    // (re)starts channel 0 — reset the tick epoch so
+                    // pre-arm elapsed time never becomes a backlog
+                    // burst. SVM `emulate_pio` parity.
+                    let ch0_reload = state.linux_pio.pit_ch0_reload;
+                    state.pit.arm_reload(
+                        ch0_reload,
+                        crate::arch::x86_64::bootstrap_deadline::read_ordered_tsc(),
+                    );
                     crate::serial_println!(
                         "[PIT] ch0 programmed reload={:#x}",
                         state.linux_pio.pit_ch0_reload
@@ -3037,6 +3114,16 @@ fn launch_linux_guest_smoke_pinned() -> Result<LinuxGuestSmokeReport, VmxError> 
         // transport — the SVM `SvmLinuxUart2::new` equivalent.
         state.uart2.arm_host_transport();
         state.timer_wake_pending = false;
+        // Lane04 guest-timer fix: calibrate the host TSC once for the
+        // accumulator-PIT before the guest can arm channel 0 — CPUID
+        // 0x15/0x16 first, host PIT channel-2 fallback on hosts (like
+        // this AMD lane) that expose neither leaf. A `None` leaves the
+        // legacy one-tick-per-hlt wake (the audit's degraded mode).
+        state.pit.reset();
+        state.pit_deferred = false;
+        if let Some(hz) = super::pit_accum::detect_or_calibrate_tsc_hz() {
+            state.pit.set_tsc_hz(hz);
+        }
         state.linux_msrs.reset();
         state.linux_pio.reset();
         state.active_guest = GuestKind::Linux;
@@ -3563,7 +3650,8 @@ pub extern "C" fn handle_vmexit(frame: &mut VmExitFrame) -> VmExitAction {
             let leaf = frame.rax as u32;
             let subleaf = frame.rcx as u32;
             let result = if active_guest == GuestKind::Linux {
-                emulate_linux_cpuid(leaf, subleaf)
+                let tsc_hz = BSP_HOST.lock().pit.tsc_hz();
+                emulate_linux_cpuid(leaf, subleaf, tsc_hz)
             } else {
                 let host = core::arch::x86_64::__cpuid_count(leaf, subleaf);
                 CpuidResult {
@@ -3666,56 +3754,12 @@ pub extern "C" fn handle_vmexit(frame: &mut VmExitFrame) -> VmExitAction {
                 VmExitAction::Stop
             } else if active_guest == GuestKind::Linux {
                 LINUX_HLT_SEEN.store(true, Ordering::Release);
-                // SVM hlt-wake parity: a halted guest resumes past the
-                // instruction when a wake source exists — the COM2
-                // transport first (interactive traffic beats the timer),
-                // then the periodic timer tick the guest's clock runs on.
-                // No injection happens here: the Resume-boundary injector
-                // below delivers IRQ3 from the same pending predicate,
-                // and the timer wake rides as its lowest-priority
-                // candidate via `timer_wake_pending` — matching SVM,
-                // where a UART injection written at the same boundary
-                // overwrites the hlt path's EVENTINJ.
-                let mut state = BSP_HOST.lock();
-                let interrupts_enabled = {
-                    let rflags = unsafe { vmread(VMCS_GUEST_RFLAGS) }.unwrap_or(0);
-                    (rflags & (1 << 9)) != 0
-                };
-                let irq3_unmasked = (state.linux_pio.pic1_mask & (1 << 3)) == 0;
-                let irq0_unmasked = (state.linux_pio.pic1_mask & 1) == 0;
-                let com2_wake =
-                    state.uart2.inner.irq_pending() && interrupts_enabled && irq3_unmasked;
-                let timer_wake = interrupts_enabled
-                    && irq0_unmasked
-                    && state.linux_pio.pit_ch0_programmed;
-                if com2_wake {
-                    let vector = state.linux_pio.pic1_base.wrapping_add(3);
-                    crate::serial_println!(
-                        "[VM][LINUX][HLT] wake by COM2 irq3 vector={:#x}",
-                        vector
-                    );
-                } else if timer_wake {
-                    let vector = state.linux_pio.pic1_base;
-                    crate::serial_println!("[IRQ] inject irq=0 vector={:#x}", vector);
-                    crate::serial_println!("[HLT] wake by timer irq");
-                    state.timer_wake_pending = true;
-                }
-                if com2_wake || timer_wake {
-                    if ctx.instruction_len == 0
-                        || advance_guest_rip_by(ctx.guest_rip, ctx.instruction_len).is_err()
-                    {
-                        record_exit_advance_failure(active_guest);
-                        return VmExitAction::Stop;
-                    }
-                    VmExitAction::Resume
-                } else {
-                    crate::serial_println!(
-                        "[HYP] VM-exit HLT guest={:?} rip={:#x} (no wake source)",
-                        active_guest,
-                        ctx.guest_rip
-                    );
-                    VmExitAction::Stop
-                }
+                // Lane04 accumulator-PIT: the hlt arm now parks the vCPU
+                // in a bounded host wait until a real PIC wake exists —
+                // `vmx_linux_hlt_exit` shares `hlt_wake_decision` with
+                // the SVM backend (IRQ0 = owed wall-clock ticks, injected
+                // at the Resume boundary; COM2 = transport bytes).
+                vmx_linux_hlt_exit(&ctx)
             } else {
                 crate::serial_println!(
                     "[HYP] VM-exit HLT guest={:?} rip={:#x}",
@@ -3774,6 +3818,145 @@ pub extern "C" fn handle_vmexit(frame: &mut VmExitFrame) -> VmExitAction {
     action
 }
 
+/// Handles a Linux-guest HLT exit — the VMX half of the lane04
+/// accumulator-PIT wake policy, sharing `hlt_wake_decision` with the
+/// SVM backend's `svm_linux_hlt_exit`.
+///
+/// Calibrated (normal) path: the hlt is a real sleep-until-IRQ, so the
+/// host parks the vCPU in a bounded wait — draining the COM2 transport
+/// and advancing the tick accumulator until a PIC wake condition
+/// exists. No injection happens here either: the Resume-boundary
+/// injector delivers IRQ3/IRQ0 from the same pending predicates. A
+/// deadline expiry with no wakeable PIC source keeps the audited
+/// halt-forever contract: the run stops.
+///
+/// Uncalibrated path: the verbatim pre-fix semantics — COM2 wake, then
+/// `timer_wake_pending` for the boundary injector's legacy IRQ0
+/// candidate.
+fn vmx_linux_hlt_exit(ctx: &VmExitContext) -> VmExitAction {
+    use super::pit_accum::{HltWake, hlt_wake_decision};
+    use crate::arch::x86_64::bootstrap_deadline::read_ordered_tsc;
+
+    let interrupts_enabled = {
+        let rflags = unsafe { vmread(VMCS_GUEST_RFLAGS) }.unwrap_or(0);
+        (rflags & (1 << 9)) != 0
+    };
+
+    if !BSP_HOST.lock().pit.calibrated() {
+        // Legacy semantics (SVM parity): a halted guest resumes past
+        // the instruction when a wake source exists — the COM2
+        // transport first, then `timer_wake_pending` for the boundary
+        // injector's lowest-priority IRQ0 candidate.
+        let mut state = BSP_HOST.lock();
+        let irq3_unmasked = (state.linux_pio.pic1_mask & (1 << 3)) == 0;
+        let irq0_unmasked = (state.linux_pio.pic1_mask & 1) == 0;
+        let com2_wake =
+            state.uart2.inner.irq_pending() && interrupts_enabled && irq3_unmasked;
+        let timer_wake = interrupts_enabled
+            && irq0_unmasked
+            && state.linux_pio.pit_ch0_programmed;
+        if com2_wake {
+            let vector = state.linux_pio.pic1_base.wrapping_add(3);
+            crate::serial_println!(
+                "[VM][LINUX][HLT] wake by COM2 irq3 vector={:#x}",
+                vector
+            );
+        } else if timer_wake {
+            let vector = state.linux_pio.pic1_base;
+            crate::serial_println!("[IRQ] inject irq=0 vector={:#x}", vector);
+            crate::serial_println!("[HLT] wake by timer irq");
+            state.timer_wake_pending = true;
+        }
+        if com2_wake || timer_wake {
+            if ctx.instruction_len == 0
+                || advance_guest_rip_by(ctx.guest_rip, ctx.instruction_len).is_err()
+            {
+                record_exit_advance_failure(GuestKind::Linux);
+                return VmExitAction::Stop;
+            }
+            return VmExitAction::Resume;
+        }
+        crate::serial_println!(
+            "[HYP] VM-exit HLT guest={:?} rip={:#x} (no wake source)",
+            GuestKind::Linux,
+            ctx.guest_rip
+        );
+        return VmExitAction::Stop;
+    }
+
+    // Bounded host wait: the hlt sleeps until the next real wake — an
+    // owed PIT tick (wall-clock) or a COM2 transport byte. The window
+    // is the accumulator's exact next-tick deadline (+ slack) while
+    // armed, a fixed ~25 ms probe otherwise; a never-wakeable halt
+    // resolves on expiry. Mask/IF can't change while the guest is
+    // halted — only the pending sources refresh inside the loop, so
+    // they are read under a fresh BSP_HOST acquisition each pass.
+    let wait_end = {
+        let state = BSP_HOST.lock();
+        read_ordered_tsc().saturating_add(state.pit.hlt_wait_cycles().unwrap_or(0))
+    };
+    let wake = loop {
+        let decision = {
+            let mut state = BSP_HOST.lock();
+            drain_host_com2_locked(&mut state);
+            state.pit.advance(read_ordered_tsc());
+            hlt_wake_decision(
+                interrupts_enabled,
+                (state.linux_pio.pic1_mask & 1) == 0,
+                (state.linux_pio.pic1_mask & (1 << 3)) == 0,
+                state.uart2.inner.irq_pending(),
+                state.pit.pending() > 0,
+                state.pit.armed(),
+                read_ordered_tsc() >= wait_end,
+            )
+        };
+        match decision {
+            HltWake::Wait => {
+                core::hint::spin_loop();
+            }
+            other => break other,
+        }
+    };
+
+    match wake {
+        HltWake::Com2Byte => {
+            let vector = {
+                let state = BSP_HOST.lock();
+                state.linux_pio.pic1_base.wrapping_add(3)
+            };
+            crate::serial_println!(
+                "[VM][LINUX][HLT] wake by COM2 irq3 vector={:#x}",
+                vector
+            );
+        }
+        HltWake::TimerTick => {
+            crate::serial_println!("[VM][LINUX][HLT] wake by timer irq");
+        }
+        HltWake::DeadlineResume => {
+            crate::serial_println!(
+                "[VM][LINUX][HLT] wait deadline passed armed; resume rip={:#x}",
+                ctx.guest_rip
+            );
+        }
+        HltWake::DeadlineStop => {
+            crate::serial_println!(
+                "[HYP] VM-exit HLT guest={:?} rip={:#x} (no wake source)",
+                GuestKind::Linux,
+                ctx.guest_rip
+            );
+            return VmExitAction::Stop;
+        }
+        HltWake::Wait => unreachable!("wait loop only exits on a terminal decision"),
+    }
+    if ctx.instruction_len == 0
+        || advance_guest_rip_by(ctx.guest_rip, ctx.instruction_len).is_err()
+    {
+        record_exit_advance_failure(GuestKind::Linux);
+        return VmExitAction::Stop;
+    }
+    VmExitAction::Resume
+}
+
 /// Drains the machine's physical COM2 (QEMU's second `-serial` backend)
 /// into the emulated COM2's transport ring. Polled once per Resume
 /// boundary — cheap `inb` on LSR.DR — and skipped entirely when the
@@ -3782,6 +3965,13 @@ pub extern "C" fn handle_vmexit(frame: &mut VmExitFrame) -> VmExitAction {
 /// enqueued byte counts as session liveness, same as SVM's drain.
 fn drain_host_com2_vmx() {
     let mut state = BSP_HOST.lock();
+    drain_host_com2_locked(&mut state);
+}
+
+/// The drain body for callers already holding `BSP_HOST` — used by the
+/// HLT arm's bounded wait loop, which refreshes the transport ring
+/// while parking the vCPU. Same bounded 64-byte budget per poll.
+fn drain_host_com2_locked(state: &mut VmxHost) {
     if !state.uart2.host_present {
         return;
     }
@@ -3838,6 +4028,13 @@ fn touch_com2_activity_vmx() {
 /// must never be left behind.
 fn maybe_inject_uart_irqs_vmx() {
     let mut state = BSP_HOST.lock();
+    // Accumulator-PIT: fold host-TSC elapsed since the last entry into
+    // owed guest ticks — jiffies track wall clock, not exit count
+    // (docs/lane04-guest-timer-jitter-audit.md). Runs at every Resume
+    // boundary so a busy (never-hlt) guest accrues time too.
+    state
+        .pit
+        .advance(crate::arch::x86_64::bootstrap_deadline::read_ordered_tsc());
     let interrupts_enabled = {
         let rflags = unsafe { vmread(VMCS_GUEST_RFLAGS) }.unwrap_or(0);
         (rflags & (1 << 9)) != 0
@@ -3860,8 +4057,55 @@ fn maybe_inject_uart_irqs_vmx() {
         deliverable && (state.linux_pio.pic1_mask & (1 << 3)) == 0,
         state.linux_pio.pic1_base.wrapping_add(3),
     );
-    let mut intr_info = super::uart16550_com2::vmx_uart_irq_entry(com1, com2);
+    // Accumulator-PIT IRQ0 rides below both UARTs — the same "loses a
+    // same-entry collision" precedence SVM's write order produces —
+    // but the loss is bounded to one boundary: `pit_deferred` arms when
+    // a UART injection wins while a tick is deliverable, and the next
+    // boundary gives the tick the slot first. Without the bound a
+    // continuously-asserted UART source (IER.THRI level-pending while
+    // THR is empty — normal once the guest's tty driver arms TX
+    // interrupts) claims every boundary and jiffies freeze.
+    //
+    // Level semantics live in the accumulator: `injectable` is false
+    // while a previous IRQ0 awaits the guest's PIC EOI, so a blocked or
+    // busy guest accumulates owed ticks instead of dropping or
+    // queue-bombing them. Undeliverable now (IF=0, masked,
+    // interruptibility shadow) leaves the tick owed for the next
+    // boundary.
+    let pit_candidate = state.pit.injectable()
+        && deliverable
+        && (state.linux_pio.pic1_mask & 1) == 0;
+    let mut intr_info = if state.pit_deferred && pit_candidate {
+        // Starve-break boundary: tick first, UARTs only if it can't go.
+        0
+    } else {
+        super::uart16550_com2::vmx_uart_irq_entry(com1, com2)
+    };
+    state.pit_deferred = false;
+    if intr_info == 0 && pit_candidate {
+        intr_info = super::uart16550_com2::vmx_external_irq_info(state.linux_pio.pic1_base);
+        state.pit.note_inject();
+        crate::serial_println!(
+            "[VM][PIT] inject irq0 vector={:#x} pending={} injected={}",
+            state.linux_pio.pic1_base,
+            state.pit.pending(),
+            state.pit.injected
+        );
+    } else if intr_info != 0 && pit_candidate {
+        // An owed tick lost this collision — it takes priority at the
+        // next boundary rather than starving behind a
+        // continuously-asserted UART line.
+        state.pit_deferred = true;
+    }
+    // The deferred-tick path skipped the UART candidates: if the tick
+    // didn't land either (the interrupt window can close between
+    // candidate evaluation and the write), fall back to them.
+    if intr_info == 0 {
+        intr_info = super::uart16550_com2::vmx_uart_irq_entry(com1, com2);
+    }
 
+    // Legacy (uncalibrated) one-tick-per-hlt wake: only reached when the
+    // accumulator found no TSC reference at launch.
     if intr_info == 0 && state.timer_wake_pending && deliverable {
         intr_info = super::uart16550_com2::vmx_external_irq_info(state.linux_pio.pic1_base);
     }
@@ -4293,6 +4537,8 @@ fn vmxoff_bsp() -> Result<(), VmxError> {
     state.uart.reset();
     state.uart2.reset();
     state.timer_wake_pending = false;
+    state.pit.reset();
+    state.pit_deferred = false;
     state.linux_msrs.reset();
     state.linux_pio.reset();
     restore_bsp_controls_locked(&mut state);
