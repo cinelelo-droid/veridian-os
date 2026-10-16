@@ -96,9 +96,21 @@ pub unsafe extern "C" fn syscall_entry() {
         "jmp 11f",               // Go to slowpath
 
         "10:",
-        // Call fastpath lookup
-        "mov rdi, rsp",          // Pass SyscallFrame pointer
+        // Call fastpath lookup.  L13-7a: `publish_fastpath_resume_frame`
+        // writes the blocked thread's mock switch_to frame at
+        // [frame-0x38, frame) — the ret slot at frame-8 is exactly where a
+        // plain `call` at rsp=frame would park its return address.  Without
+        // shadow space the in-Rust publish overwrites the live return
+        // address, so every successful lookup would `ret` straight into
+        // `fastpath_resume_trampoline` (popping the *caller's* frame and
+        // sysret'ing it back to userland while the scheduler believes it
+        // blocked).  Reserving 0x40 here moves the call-return slot to
+        // frame-0x48 — below the published region — so the frame payload
+        // stays dead until `switch_to` consumes it.
+        "sub rsp, 0x40",
+        "lea rdi, [rsp + 0x40]", // Pass SyscallFrame pointer (pre-sub rsp)
         "call {try_fastpath_lookup}",
+        "add rsp, 0x40",         // rsp = SyscallFrame base again
 
         "cmp rax, 1",
         "je 20f",                // Success! Switch context and return
