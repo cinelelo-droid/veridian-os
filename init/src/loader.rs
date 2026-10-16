@@ -710,6 +710,10 @@ pub fn spawn_agent(
 /// skip the grant entirely.
 ///
 /// Returns true only when the component's TCB was started.
+/// `untyped_cptr` selects which pool every retype draws from. The
+/// bootstrap untyped (slot 1, 4 MiB) is exhausted by boot-time objects,
+/// so the `run`-spawn path passes CPTR_FRAME_UNTYPED — the kernel does
+/// not restrict object types per untyped, only the RAM/IoMem split.
 pub fn spawn_component(
     elf_data: &[u8],
     cnode_slot: u64,
@@ -719,6 +723,7 @@ pub fn spawn_component(
     recycle_slot: u64,
     arg0: u64,
     heap_pages: u64,
+    untyped_cptr: u64,
 ) -> bool {
     print("[loader] Spawning component (dynamic, run-mediated)...\n");
     let image = match elfplan::ElfImage::parse(elf_data, USER_SPACE_LIMIT) {
@@ -734,11 +739,11 @@ pub fn spawn_component(
         print("[loader] Failed to create VSpace\n");
         return false;
     }
-    if retype_tcb(tcb_slot) == u64::MAX {
+    if retype_tcb_from(untyped_cptr, tcb_slot) == u64::MAX {
         print("[loader] Failed to allocate TCB\n");
         return false;
     }
-    if retype_cnode_into(cnode_slot, 12) == u64::MAX {
+    if retype_cnode_from_into(untyped_cptr, cnode_slot, 12) == u64::MAX {
         print("[loader] Failed to allocate CNode\n");
         return false;
     }
@@ -767,7 +772,7 @@ pub fn spawn_component(
         print("[loader] Failed to inject Registry Endpoint\n");
         return false;
     }
-    if crate::runtime::retype_endpoint(endpoint_slot) == u64::MAX {
+    if crate::runtime::retype_endpoint_from(untyped_cptr, endpoint_slot) == u64::MAX {
         print("[loader] Failed to allocate Self Endpoint\n");
         return false;
     }
@@ -782,7 +787,7 @@ pub fn spawn_component(
         print("[loader] Failed to inject Self Endpoint\n");
         return false;
     }
-    if crate::runtime::retype_frame_4k_into(scratch_slot) == u64::MAX {
+    if crate::runtime::retype_frame_4k_from_into(untyped_cptr, scratch_slot) == u64::MAX {
         print("[loader] Failed to allocate Scratch Frame\n");
         return false;
     }
@@ -825,7 +830,7 @@ pub fn spawn_component(
             print("[loader] component frame bank full\n");
             return false;
         }
-        if retype_frame_4k_into(recycle_slot) == u64::MAX {
+        if retype_frame_4k_from_into(untyped_cptr, recycle_slot) == u64::MAX {
             print("[loader] failed to retype component frame\n");
             return false;
         }
@@ -916,9 +921,10 @@ pub fn spawn_component(
         }
     }
 
-    // Bounded heap grant at AGENT_HEAP_BASE from the bootstrap untyped —
-    // retype directly from CPTR_BOOTSTRAP_UNTYPED into the recycling
-    // slot so the AGENT_MEM pool is never touched.
+    // Bounded heap grant at AGENT_HEAP_BASE — retype through the
+    // recycling slot out of `untyped_cptr` so the AGENT_MEM pool is
+    // never touched (and, for `run`, neither is the exhausted bootstrap
+    // untyped).
     for p in 0..heap_pages {
         let page_vaddr = libveridian::types::AGENT_HEAP_BASE + p * 4096;
         if !map_page(

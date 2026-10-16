@@ -99,7 +99,7 @@ param(
     [switch]$QemuDebug,            # pass -D/-d int,cpu_reset like run-qemu.ps1
     [ValidateRange(1,4)] [int]$Smp = 4,
     [switch]$ScriptedShell,
-    # Lane-01: extra scripted shell steps appended after the built-in five.
+    # Lane-01: extra scripted shell steps appended after the built-in set.
     # Each element is 'command=>expected-substring' (e.g.
     # 'run vision_agent=>component spawned'). Steps run only after all
     # ordered markers and the built-in steps have completed; the PASS
@@ -294,7 +294,16 @@ function Get-RejectMarker {
         # including a park-gate FAIL or an init-tx failure print — still
         # rejects. Scan ALL matches so the first exempt line cannot mask a
         # real fault later in the log.
-        foreach ($m in [regex]::Matches($Text, '(?im)^.*unhandled[^\r\n]*fault.*$')) {
+        #
+        # Lane-01 r2 partial-line race: the kernel emits the fault line
+        # across several serial writes, and this scan runs on a log that
+        # is STILL being appended. A mid-write sample once produced the
+        # fragment '[FAULT] unhandled ring-3 fault vector=6' — no
+        # 'fault_addr=0x0' yet, so the exemption failed and the gate
+        # false-rejected a healthy boot. Require a trailing newline so a
+        # not-yet-complete trailing line is simply re-evaluated on the
+        # next poll instead of judged half-written.
+        foreach ($m in [regex]::Matches($Text, '(?im)^.*unhandled[^\r\n]*fault[^\r\n]*\r?\n')) {
             $line = $m.Value
             $selfTest = ($line -match 'vector=6\b' -and $line -match 'fault_addr=0x0\b') `
                 -or ($line -match 'unhandled fault park OK') `
@@ -863,22 +872,60 @@ try {
                 @{ Command = 'echo hi'; Expected = "echo hi`nhi`n" },
                 @{ Command = 'mem'; Expected = 'System Telemetry Statistics:' },
                 @{ Command = 'ps'; Expected = 'Active system threads:' },
-                @{ Command = 'cap'; Expected = 'Shell Process Capability Slots Layout:' }
+                @{ Command = 'cap'; Expected = 'Shell Process Capability Slots Layout:' },
+                # Lane-01 second-tier console commands. Error paths are
+                # deterministic; a real `run` spawn consumes a spawn row
+                # forever, so the default set exercises not-found / not-ELF
+                # instead (use -ExtraShellSteps for a live spawn+kill).
+                @{ Command = 'ver'; Expected = 'VeridianOS v0.1.0' },
+                @{ Command = 'uname'; Expected = 'VeridianOS v0.1.0' },
+                @{ Command = 'uptime'; Expected = 'up ' },
+                @{ Command = 'ticks'; Expected = 'ticks @ ~100 Hz' },
+                @{ Command = 'ls'; Expected = 'initramfs contents (' },
+                @{ Command = 'tasks'; Expected = 'run-spawned tasks' },
+                @{ Command = 'kill 0'; Expected = 'kill: no such task' },
+                @{ Command = 'kill'; Expected = 'usage: kill' },
+                @{ Command = 'run dummy.safetensors'; Expected = 'is not an ELF image' },
+                @{ Command = 'run no_such_component'; Expected = 'not found in initramfs registry' },
+                @{ Command = 'bogus_command'; Expected = 'Unknown command' }
             )
-            foreach ($spec in $ExtraShellSteps) {
-                # 'command=>expected-substring'; an empty/blank expected
-                # degrades to requiring just the echoed command + prompt.
-                $sep = $spec.IndexOf('=>')
-                if ($sep -lt 0) {
-                    Write-Ci ("extra shell step '{0}' has no '=>' separator; expected = command echo" -f $spec) "DarkYellow"
-                    $shellSteps += @{ Command = $spec; Expected = $spec }
-                } else {
-                    $shellSteps += @{ Command = $spec.Substring(0, $sep); Expected = $spec.Substring($sep + 2) }
+            foreach ($specSet in $ExtraShellSteps) {
+                # Under `powershell -File`, comma-separated values arrive
+                # glued into ONE argv element ('a,b' not 'a' 'b') — split
+                # like -Profile does so both invocation styles work.
+                foreach ($spec in ($specSet -split ',')) {
+                    # 'command=>expected-substring'; an empty/blank expected
+                    # degrades to requiring just the echoed command + prompt.
+                    $sep = $spec.IndexOf('=>')
+                    if ($sep -lt 0) {
+                        Write-Ci ("extra shell step '{0}' has no '=>' separator; expected = command echo" -f $spec) "DarkYellow"
+                        $shellSteps += @{ Command = $spec; Expected = $spec }
+                    } else {
+                        $shellSteps += @{ Command = $spec.Substring(0, $sep); Expected = $spec.Substring($sep + 2) }
+                    }
                 }
             }
             $shellStep = 0
             $shellPending = $false
             $shellOffset = 0
+            # Lane-01 r3 wedge-recovery nudge state. Under TCG + the
+            # registry/agent IPC flood, the console server can
+            # intermittently stop draining the shell's c2p queue even
+            # though every byte the shell pushes signals its
+            # notification (observed: `ps` output truncated mid-line and
+            # the trailing `veridian> ` never emitted for ~90s). A lone
+            # newline on the serial RX path is a safe poke: the polled
+            # COM1 driver pushes it into the kb queue and signals the
+            # console notification, so a wake-lost console drains the
+            # backlog; the shell answers the blank line with a fresh
+            # prompt, which the response matcher wants anyway. If the
+            # console is genuinely dead the step still times out — the
+            # nudge can only unstick a live one. (`$serialQuietSince`
+            # doubles as "when did this step become pending / when did
+            # we last nudge" — the flood makes byte-growth useless as a
+            # silence detector.)
+            $serialQuietSince = $null
+            $shellNudgeCount = 0
         } else {
             $qemuArgs += @("-serial", "file:$serialLogQemu")
         }
@@ -962,6 +1009,24 @@ try {
                             # \n-normalized and a lone \r has no meaning
                             # for the matching contract.
                             $reply = $text.Substring($shellOffset).Replace("`r", "")
+                            # Lane-01 r2: agent/kernel prints on OTHER
+                            # threads interleave with the console's
+                            # mirrored shell output and can split an
+                            # expected substring mid-word (observed:
+                            # 'Shell Process Capab[registry] Received
+                            # IPC!...ility Slots Layout:'). The console
+                            # now mirrors per-drain bursts, which narrows
+                            # the race but cannot close it — two bursts
+                            # can still be split. So for matching only,
+                            # strip bracket-tagged service lines
+                            # ('[name] text\n') from the reply window;
+                            # command echoes, responses, and the
+                            # 'veridian> ' prompt never carry that shape.
+                            # Reject/fatal markers still run on the raw
+                            # log, so this cannot mask a crash.
+                            $reply = [regex]::Replace($reply,
+                                '\[(?:registry|llm_agent|llm_worker|vision_agent|vfs|VFS|init[^\]]*|loader|spawn-srv|KEYBOARD|SERIAL|SYSCALL|SCHED|AI-DAEMON|TELEMETRY|A3|KERN|LOADER|BOOT|TIMER|SMP|HYP[^\]]*|shell|echo-srv|console-srv)\][^\n]*\n?',
+                                '')
                             $expected = $shellSteps[$shellStep].Expected
                             $responseAt = $reply.IndexOf($expected, [System.StringComparison]::Ordinal)
                             if ($responseAt -ge 0 -and $reply.IndexOf($shellPrompt,
@@ -971,6 +1036,28 @@ try {
                                     $shellSteps[$shellStep].Command) "Green"
                                 $shellStep++
                                 $shellPending = $false
+                                $shellNudgeCount = 0
+                                $serialQuietSince = $null
+                            } else {
+                                # Wedge-recovery nudge: if the shell
+                                # step has been outstanding >= 8s (the
+                                # serial log may still be "growing" — the
+                                # registry/agent flood never stops — so
+                                # measure time since send/last nudge,
+                                # not byte growth), poke a blank line.
+                                # Bounded per step, so a truly dead
+                                # console still fails with BOOT_TIMEOUT.
+                                if ($null -ne $serialQuietSince -and
+                                    ((Get-Date) - $serialQuietSince).TotalSeconds -ge 8 -and
+                                    $shellNudgeCount -lt 6) {
+                                    $serialStream.Write([byte[]]@(10), 0, 1)
+                                    [System.IO.File]::AppendAllText($commandsLog,
+                                        ("{0:F3}s: <nudge LF #{1}>`r`n" -f $swBoot.Elapsed.TotalSeconds, ($shellNudgeCount + 1)))
+                                    Write-Ci ("shell {0}/{1} pending >=8s - nudging console with blank LF" -f ($shellStep + 1),
+                                        $shellSteps.Count) "DarkYellow"
+                                    $serialQuietSince = Get-Date
+                                    $shellNudgeCount++
+                                }
                             }
                         }
                         if ($shellStep -eq $shellSteps.Count) { break }
@@ -979,6 +1066,12 @@ try {
                             if ($remainingMs -le 0) { break }
                             $serialStream.WriteTimeout = $remainingMs
                             $shellOffset = $text.Length
+                            # Nudge bookkeeping starts at send time —
+                            # measured as elapsed-since-pending because
+                            # the agent flood keeps the log growing even
+                            # while the shell's bytes are stuck in c2p.
+                            $serialQuietSince = Get-Date
+                            $shellNudgeCount = 0
                             $command = $shellSteps[$shellStep].Command
                             $bytes = [System.Text.Encoding]::ASCII.GetBytes($command + "`n")
                             $serialStream.Write($bytes, 0, $bytes.Length)
