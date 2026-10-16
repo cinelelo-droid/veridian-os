@@ -457,7 +457,7 @@ impl Notes {
             }
         });
         let (row, col) = self.document.position();
-        if row >= self.document.top && row < self.document.top + LINES {
+        if !self.search.editing && row >= self.document.top && row < self.document.top + LINES {
             canvas::rect(
                 pixels,
                 64 + col * 8,
@@ -493,6 +493,12 @@ impl Notes {
                 ink,
                 Paint::Solid(bg),
             );
+            if self.search.editing {
+                let x = 64
+                    + crate::fonts::UI
+                        .measure(&self.search.query.value()[..self.search.query.cursor]);
+                canvas::rect(pixels, x, 475, 2, 14, Paint::Solid(p.paper));
+            }
             controls::number(
                 pixels,
                 theme,

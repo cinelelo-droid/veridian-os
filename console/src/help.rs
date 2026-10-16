@@ -7,11 +7,11 @@ use crate::{
     layout::Rect,
     theme::Theme,
 };
-const TABS: &[&[u8]] = &[b"Comecar", b"Atalhos", b"Terminal"];
+const TABS: &[&[u8]] = &[b"Comecar", b"Atalhos", b"Terminal", b"Notas"];
 const PAGES: &[&[&[u8]]] = &[
     &[
         b"Bem-vindo ao VeridianOS",
-        b"Abre uma aplicacao no dock ou usa as teclas F1 a F6.",
+        b"Abre uma aplicacao no dock ou usa as teclas F1 a F7.",
         b"Os ficheiros e o terminal mantem o seu estado ao alternar.",
         b"No monitor podes ver processos, filtrar e atualizar a lista.",
         b"Nas definicoes podes escolher um ambiente claro ou escuro.",
@@ -33,6 +33,15 @@ const PAGES: &[&[&[u8]]] = &[
         b"ps --brief mostra a tabela de processos.",
         b"Ctrl+L limpa o ecra. Ctrl+U apaga a linha atual.",
         b"A entrada pela porta serie abre o terminal automaticamente.",
+    ],
+    &[
+        b"F7 abre as tuas Notas",
+        b"Shift+setas seleciona texto; Ctrl+A seleciona tudo.",
+        b"Ctrl+C copia; Ctrl+X corta; Ctrl+V cola na nota.",
+        b"Ctrl+Z desfaz; Ctrl+Y refaz os ultimos 32 passos.",
+        b"Ctrl+F pesquisa; Enter ou Ctrl+G salta ao resultado seguinte.",
+        b"Ctrl+S guarda como novo ficheiro na RAM; Ctrl+N cria nota.",
+        b"A RAM perde-se ao reiniciar. Esc fecha primeiro a pesquisa.",
     ],
 ];
 pub struct Help {

@@ -66,3 +66,16 @@ fn u61_toolbar_buttons_and_selection_search_raster_match_all_native_strips() {
         w.notes.click(385,150);assert!(w.notes.document.text.len<16);w.notes.click(490,150);w.notes.click(60,150);w.notes.click(170,150);
     }}
 }
+#[test]
+fn u61_failed_selected_paste_keeps_range_and_redo_and_plain_arrows_collapse_selection() {
+    let mut n=notes::Notes::new();for _ in 0..1024 {n.key(b'x');}n.key(1);n.key(3);n.key(b'a');n.key(b'b');n.key(b'c');n.key(26);
+    n.edit(keyboard::Edit::Home);n.select_edit(keyboard::Edit::Right);let revision=n.revision;let redo=n.history.redo_count();
+    n.key(22);assert_eq!(n.document.text.value(),b"ab");assert_eq!(n.selection(),Some((0,1)));assert_eq!(n.revision,revision);assert_eq!(n.history.redo_count(),redo);
+    n.edit(keyboard::Edit::Left);assert_eq!(n.document.text.cursor,0);assert!(n.selection().is_none());
+    n.key(1);n.edit(keyboard::Edit::Right);assert_eq!(n.document.text.cursor,2);assert!(n.selection().is_none());
+}
+
+#[test]
+fn u61_notes_help_is_reachable_without_changing_existing_pages() {
+    let mut h=help::Help::new();for _ in 0..3 {h.key(b'\t');}assert_eq!(h.page,3);h.key(b'\t');assert_eq!(h.page,0);h.click(510,120);assert_eq!(h.page,3);
+}
