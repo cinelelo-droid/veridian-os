@@ -674,7 +674,7 @@ $GateProfiles = [ordered]@{
         )
         Smp            = 1
         ScratchBlkImg  = $true
-        Advisory       = $true   # full D3b chain; stops mid-flight on the same lane13/lane02 kernel bugs as storage-d2 — flip both to blocking when the fixes land
+        Advisory       = $true   # full D3b chain; flip to blocking once a second clean run confirms the lane02 stack/grant fixes hold
         Notes          = 'virtio-blk + VT-d + vfs_server E2E (lane08/lane02 recipe); scratch D1 image auto-created'
     }
     'storage-d2' = @{
