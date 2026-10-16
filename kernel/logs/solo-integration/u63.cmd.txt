@@ -1,15 +1,56 @@
 TIMESTAMP: 2026-10-16 UTC
-RUNNER: Codex / second implementation architect; QEMU TCG native validation pending.
-BASE: 9d3422717794b8d6a9cb7b3ab8010884479c7210; accepted integration c1c46da607a1bdfb5a3d015860be15412c201089.
+RUNNER: Codex / second implementation architect; QEMU10.0.13 TCG, cpu=max,
+ smp1, OVMF, -icount shift=3,sleep=on. Exact toolchain retained.
+BASE: 9d3422717794b8d6a9cb7b3ab8010884479c7210 (delivered U62);
+ accepted integration c1c46da607a1bdfb5a3d015860be15412c201089.
 BRANCH: feat/u63-desktop-session
-COMMITS: Implementation commit follows; delivery commit adds final evidence.
-SCOPE: Bounded view lifecycle and per-view expanded frame; F10 overview, dock state,
- empty desktop; F11 real accepted document operation notices, stable selection,
- bounded history and read management. Retained application models and theme tokens.
-GATES: Production host130/0 at intermediate source. Native, mandatory, ABI and
- selected source witnesses pending; final delivery replaces this pending record.
-DELIVERABLES: docs/U63_DESKTOP_SESSION.md; session/activity/session_view; host/native
- gates and r_u63 witnesses. One END ledger row.
+COMMITS: d7c198463 implementation; f3a325e10 toolbar witness; adc66fc93 collector;
+ 76cbbabe3 corrected native observer; evidence delivery follows.
+SCOPE: Bounded view lifecycle: close/minimize/restore, per-view expanded frame,
+ F10 overview and dock state; empty desktop with physical input capture;
+ F11 operation history, unread badge/toast and stable selection/read management.
+ Application models remain resident and retain drafts/history/terminal input.
+ Shared semantic themes and action catalog. One visible application view; fixed
+ 736x400 contents within default/expanded frame; no free positioning/resizing.
+GATES:
+ - Production desktop/model/raster130/0, including12 new U63 cases. SDK178/0
+   (full U48 provider/removal gate), process71/0 and launch113/0; source receipts
+   cover72/64/17/49 files respectively, all checked against current sources.
+ - Selected source/contract witnesses670/0. All43 exact inherited exclusions
+   reproduced using the SAME final compiled binary against current/pre-U63 roots.
+   SHA256 13b210162eedc99a214d77f4d841ce9453ac6663e7e59256562b9388d573240e.
+   This is a source-root comparison, not an independently compiled baseline crate.
+ - Focused native session PASS at clean 76cbbabe3. Real PS/2 keyboard and mouse:
+   maximize/restore frame, minimize/restore Notes via F10, RAM save, exclusive-name
+   refusal, F11 read management, close all views, ignored desktop keys, launcher
+   reopen of the same14-byte dirty draft, clear read entries and dark theme.
+ - Partial echo Session- survived the whole native workflow. Physical bad keys on
+   the empty desktop did not enter the retained command; completion produced
+   Session-ok. Native cat confirmed the saved original13 bytes, preserving the
+   later14-byte draft. No normal-workflow UI input refusal was observed.
+ - Six credited original VGA captures,12 independently reverified font-mask texts,
+   pointer masks and frame/desktop pixels. Intermediate snapshot attempts retained.
+ - Initial native run remains BOUND: QMP rejected the unmapped punctuation key !.
+   Full replay used mapped ASCII x and the IDENTICAL product console ELF,
+   af2a03ad955ca7a1ded39170e2e7b6ca25ba139224c46dd0bf2a934467554a87.
+   Original verdict, observer source pin, UART and three captures retained.
+ - Initial regression669/1 expected the old fixed toolbar call; witness retargeted
+   to session geometry, no new exclusion. Mistyped unittest invocation retained;
+   correct discovery of the actual observer test files passed29/0.
+ - Both mandatory CONTRIBUTING cargo checks PASS at clean implementation HEAD.
+   ABI freeze PASS105 transitions, frozen surface identical; fonts11906bytes,
+   manifest27 members. Final clean-delivery checks are re-derived before push.
+ - Console49/60 slots (44 LOAD+4 stack+1 DDENV); shell99/100 unchanged; no new TCB.
+   Native prologue observations retained; no complete static stack-proof claim.
+ - All155 native source pins verified. Disk delta solely existing D2/D3 startup
+   scratch bytes[2560,3072), verified against the exact preboot image and pattern.
+ - Protected paths unchanged from BASE; kernel census251 Rust/176388LF/848 legacy
+   lexical unsafe block/fn/impl/174 asm! substrings; parked six checksums PASS.
+ - Older full native scenarios not rerun; their production H models carried.
+DELIVERABLES: docs/U63_DESKTOP_SESSION.md; session/activity/session_view modules;
+ host/native gates, r_u63 witnesses, one END ledger row; kernel/logs/u63/validation.json
+ and53 retained artifacts. External /workspace/scratch/u63-prepush-receipt.json and
+ u63-publication.json bind clean delivery checks and remote equality to final HEAD.
 never_touched: kernel/src, shared, init, pm, shell, libveridian, user, userland_rt,
  tmpfs, registry, assistant, manifest, crates, vfs_server, docs/ring0, docs/audits,
  conformance/abi-freeze-1.0.manifest.txt; parked table-direct-map-retention work.

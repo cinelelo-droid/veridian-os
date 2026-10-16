@@ -1,0 +1,121 @@
+EEEEEEEEEE
+======================================================================
+ERROR: tools/test_u53_tcg (unittest.loader._FailedTest.tools/test_u53_tcg)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: tools/test_u53_tcg
+Traceback (most recent call last):
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/loader.py", line 137, in loadTestsFromName
+    module = __import__(module_name)
+             ^^^^^^^^^^^^^^^^^^^^^^^
+ModuleNotFoundError: No module named 'tools/test_u53_tcg'
+
+
+======================================================================
+ERROR: tools/test_u54_tcg (unittest.loader._FailedTest.tools/test_u54_tcg)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: tools/test_u54_tcg
+Traceback (most recent call last):
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/loader.py", line 137, in loadTestsFromName
+    module = __import__(module_name)
+             ^^^^^^^^^^^^^^^^^^^^^^^
+ModuleNotFoundError: No module named 'tools/test_u54_tcg'
+
+
+======================================================================
+ERROR: tools/test_u55_tcg (unittest.loader._FailedTest.tools/test_u55_tcg)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: tools/test_u55_tcg
+Traceback (most recent call last):
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/loader.py", line 137, in loadTestsFromName
+    module = __import__(module_name)
+             ^^^^^^^^^^^^^^^^^^^^^^^
+ModuleNotFoundError: No module named 'tools/test_u55_tcg'
+
+
+======================================================================
+ERROR: tools/test_u56_tcg (unittest.loader._FailedTest.tools/test_u56_tcg)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: tools/test_u56_tcg
+Traceback (most recent call last):
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/loader.py", line 137, in loadTestsFromName
+    module = __import__(module_name)
+             ^^^^^^^^^^^^^^^^^^^^^^^
+ModuleNotFoundError: No module named 'tools/test_u56_tcg'
+
+
+======================================================================
+ERROR: tools/test_u57_tcg (unittest.loader._FailedTest.tools/test_u57_tcg)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: tools/test_u57_tcg
+Traceback (most recent call last):
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/loader.py", line 137, in loadTestsFromName
+    module = __import__(module_name)
+             ^^^^^^^^^^^^^^^^^^^^^^^
+ModuleNotFoundError: No module named 'tools/test_u57_tcg'
+
+
+======================================================================
+ERROR: tools/test_u58_tcg (unittest.loader._FailedTest.tools/test_u58_tcg)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: tools/test_u58_tcg
+Traceback (most recent call last):
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/loader.py", line 137, in loadTestsFromName
+    module = __import__(module_name)
+             ^^^^^^^^^^^^^^^^^^^^^^^
+ModuleNotFoundError: No module named 'tools/test_u58_tcg'
+
+
+======================================================================
+ERROR: tools/test_u59_tcg (unittest.loader._FailedTest.tools/test_u59_tcg)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: tools/test_u59_tcg
+Traceback (most recent call last):
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/loader.py", line 137, in loadTestsFromName
+    module = __import__(module_name)
+             ^^^^^^^^^^^^^^^^^^^^^^^
+ModuleNotFoundError: No module named 'tools/test_u59_tcg'
+
+
+======================================================================
+ERROR: tools/test_u60_tcg (unittest.loader._FailedTest.tools/test_u60_tcg)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: tools/test_u60_tcg
+Traceback (most recent call last):
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/loader.py", line 137, in loadTestsFromName
+    module = __import__(module_name)
+             ^^^^^^^^^^^^^^^^^^^^^^^
+ModuleNotFoundError: No module named 'tools/test_u60_tcg'
+
+
+======================================================================
+ERROR: tools/test_u61_tcg (unittest.loader._FailedTest.tools/test_u61_tcg)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: tools/test_u61_tcg
+Traceback (most recent call last):
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/loader.py", line 137, in loadTestsFromName
+    module = __import__(module_name)
+             ^^^^^^^^^^^^^^^^^^^^^^^
+ModuleNotFoundError: No module named 'tools/test_u61_tcg'
+
+
+======================================================================
+ERROR: test_u62_tcg (unittest.loader._FailedTest.test_u62_tcg)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: test_u62_tcg
+Traceback (most recent call last):
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/loader.py", line 137, in loadTestsFromName
+    module = __import__(module_name)
+             ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/veridian-os/tools/test_u62_tcg.py", line 4, in <module>
+    m=importlib.import_module('u62_prompt_observer')
+      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/importlib/__init__.py", line 90, in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ModuleNotFoundError: No module named 'u62_prompt_observer'
+
+
+----------------------------------------------------------------------
+Ran 10 tests in 0.001s
+
+FAILED (errors=10)

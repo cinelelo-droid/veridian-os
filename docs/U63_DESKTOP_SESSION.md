@@ -47,4 +47,39 @@ cobrem operações de documentos da interface, não todos os eventos do sistema.
 
 O gate de produção é `tools/check-u63-host.py`; o percurso QEMU é
 `tools/run-u63-tcg.py`. Resultados, fontes identificadas e capturas VGA originais
-serão registados em `kernel/logs/u63/validation.json` na entrega da fase.
+estao registados em [validation.json](../kernel/logs/u63/validation.json).
+
+
+A producao passou 130 testes de modelos, encaminhamento e rasterizacao; os gates
+SDK, processos e lancamento passaram 178, 71 e 113 casos. A regressao selecionada
+passou 670 casos, com 43 exclusoes herdadas reproduzidas no mesmo executavel
+sobre as fontes atuais e anteriores a U63. As duas compilacoes obrigatorias e
+as 105 transicoes da verificacao ABI passaram.
+
+O percurso QEMU TCG passou no commit limpo `76cbbabe3`: minimizar/restaurar,
+expandir/repor a moldura, fechar/reabrir o rascunho, secretária vazia, notificacoes
+reais de gravacao e recusa, leitura/limpeza do historico e tema escuro. O comando
+incompleto `echo Session-` foi preservado; as teclas `bad` na secretária nao
+entraram nele. A leitura final confirmou o ficheiro original de 13 bytes,
+conservando um rascunho posterior de 14 bytes.
+
+Foram retidas seis capturas VGA originais, 12 verificacoes de texto por mascara
+real das fontes e as mascaras do ponteiro. A primeira tentativa conserva o
+veredicto BOUND devido a uma tecla QMP nao convertida pelo guiao. A repeticao
+completa passou com o mesmo ELF da consola. As tentativas intermédias de captura
+tambem foram conservadas. Os cenarios nativos completos das fases anteriores
+nao foram repetidos; os seus modelos de producao integram o gate host desta fase.
+
+A consola ocupa 49 dos 60 slots reservados (44 paginas LOAD, quatro de stack e
+uma DDENV). Os prologos observados nao constituem uma prova completa de stack.
+A unica diferenca no disco de arranque e o padrao de scratch D2/D3 existente,
+verificado no intervalo de bytes 2560–3072. Nao ha um novo escritor de disco.
+
+Nos registos, `[SESSION] visible` identifica a vista apresentada, com zero para
+a secretária. O marcador legado `[DESKTOP] visible app` conserva o identificador
+do ultimo modelo ativo.
+
+Capturas originais: [vista geral](../kernel/logs/u63/tcg/session-overview-light.png),
+[notificacoes](../kernel/logs/u63/tcg/session-notifications-light.png),
+[secretária](../kernel/logs/u63/tcg/session-desktop-light.png) e
+[tema escuro](../kernel/logs/u63/tcg/session-notifications-empty-dark.png).
