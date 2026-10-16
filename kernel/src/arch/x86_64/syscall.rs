@@ -122,6 +122,18 @@ pub unsafe extern "C" fn syscall_entry() {
         "mov rdi, rsp",
         "call {dispatcher}",
 
+        // L13-12e: the frame is about to be consumed word-by-word and
+        // abandoned at sysret — release the watch + DR window here or
+        // the *next* entry's pushes to this canonical slot trap a stale
+        // watchpoint (the #DB flood that masked run storage-d2-l13w2).
+        // rax carries the syscall return value to sysretq — preserve it
+        // across the call.
+        "push rax",
+        "sub rsp, 8",
+        "call {l13_disarm}",
+        "add rsp, 8",
+        "pop rax",
+
         // Restore context from SyscallFrame
         "add rsp, 8",            // Skip RAX
         "pop rdx",
@@ -187,6 +199,7 @@ pub unsafe extern "C" fn syscall_entry() {
 
         dispatcher = sym crate::syscall::dispatch,
         try_fastpath_lookup = sym try_fastpath_lookup,
+        l13_disarm = sym crate::sched::scheduler::l13_watch_disarm_current,
     );
 }
 
