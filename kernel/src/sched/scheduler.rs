@@ -2217,7 +2217,25 @@ pub fn timer_tick(_tick: u64) {
     // into a waiter that already returned SYS_ERR_IPC_TIMEOUT.
     for &(thread_idx, generation) in &ipc_timeouts[..ipc_timeout_count] {
         if crate::cap::space::remove_timed_out_thread_from_ipc_queues(thread_idx, generation) {
-            unblock_thread_at(thread_idx, Some(generation), |_| true);
+            // L03-IPC (dequeue→wake sweep): pin this authority wake to the
+            // wait that actually timed out — `ipc_timed_out` is still set
+            // only for that instance. Between the expiry scan above and
+            // this deferred purge the waiter may have consumed the flag on
+            // a racing delivery wake and re-blocked into a FRESH
+            // same-generation wait (the wait-instance residue
+            // `wake_target_is_live` cannot express); an unpinned
+            // `|_| true` confirm then wakes that new wait with no delivery
+            // — the receiver reads its own unwritten frame (input regs
+            // echoed back), its live receiver link is orphaned for the
+            // next stale-pop, and the mid-`block_current` Ready+enqueue
+            // can push a ready entry whose switch frame was never saved
+            // (L13-7 corrupt resume frame). With the pin, a recycled wait
+            // is refused and completes on its own edge (delivery, armed
+            // deadline); the genuinely timed-out waiter still has the
+            // flag set and is woken exactly as before.
+            unblock_thread_at(thread_idx, Some(generation), |e| {
+                e.tcb.ipc_timed_out
+            });
         }
     }
 

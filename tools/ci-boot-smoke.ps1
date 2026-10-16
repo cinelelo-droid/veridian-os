@@ -525,7 +525,6 @@ $GateProfiles = [ordered]@{
         )
         Smp            = 1
         ScratchBlkImg  = $true
-        StorageD1      = $true   # create-disk.ps1 -StorageD1: stages the ring-3 driver + vfs_server ELFs
         Notes          = 'virtio-blk + VT-d (lane08 recipe); scratch D1 image auto-created'
     }
     'storage-d2' = @{
