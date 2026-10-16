@@ -1018,9 +1018,9 @@ if ($Profile.Count -gt 0) {
         Write-Ci ("  {0,-16} logs: {1}" -f "", $r.Dir) "DarkGray"
     }
     Write-Ci ("worst row exit: {0}" -f $worstExit) $(if ($worstExit -eq 0) { "Green" } else { "Red" })
-    if ($worstAllExit -ne $worstExit) {
-        Write-Ci ("worst row exit incl. advisory: {0}" -f $worstAllExit) "DarkYellow"
-    }
+    # Always printed (even when equal): the rollup pair is part of the
+    # machine-readable contract, so consumers never branch on presence.
+    Write-Ci ("worst row exit incl. advisory: {0}" -f $worstAllExit) "DarkYellow"
 
     # -- Machine-readable result file (CI parses this, not the console) ----
     # Same contract as the PROFILE lines, structured: one row object per
