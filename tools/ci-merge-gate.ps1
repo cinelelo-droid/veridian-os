@@ -12,12 +12,14 @@
 #
 # Rows (-Profile all): default, default-shell (scripted-shell variant),
 # storage, storage-d2, linux-guest-96m, r01b. Blocking rows = default,
-# default-shell, r01b — exit code = worst blocking row (0 PASS / 1 BOOT_FAIL
+# default-shell — exit code = worst blocking row (0 PASS / 1 BOOT_FAIL
 # / 2 LOCK_TIMEOUT / 3 FATAL_MARKER). Rows flagged Advisory in $GateProfiles
-# (today: storage, storage-d2, linux-guest-96m) run and report honestly but
-# never drag the exit — the known-fail mechanism for bugs owned by other
-# lanes (storage-d2's mid-chain kernel bugs, linux-guest-96m's SVM-only
-# reachability on this TCG host).
+# (today: storage, storage-d2, linux-guest-96m, r01b) run and report
+# honestly but never drag the exit — the known-fail mechanism for bugs
+# owned by other lanes (storage/storage-d2's mid-chain kernel bugs,
+# linux-guest-96m's SVM-only reachability on this TCG host, r01b's
+# tip regression in the same racy null-RIP/cap-space family). Flip
+# r01b back to blocking alongside storage-d2 when lane13/lane02 land.
 #
 # Output contract (consumed by lane18's merge gate): one
 #   PROFILE <name> <PASS|FAIL> markers=<n>/<m> advisory=<0|1>

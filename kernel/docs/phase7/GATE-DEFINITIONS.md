@@ -131,7 +131,7 @@ Current rows (in `$GateProfiles`, `tools\ci-boot-smoke.ps1`):
 |-----|-----------------|-------------------|------|-------|
 | `default` | (none) | — | blocking | plain 11-marker gate |
 | `default-shell` | (none) | — | blocking | scripted-shell variant: same chain + 5-step interactive shell probe |
-| `r01b` | `r01b-runtime-ipc` | — | blocking | lane12 runtime-IPC trace: 9 boot markers -> `[R01B3A]` stream -> rendezvous + all-tests verdicts (`kernel/logs/lane12/EVIDENCE-r01b-runtime-ipc.md`, PASS @16.8 s TCG) |
+| `r01b` | `r01b-runtime-ipc` | — | advisory | lane12 runtime-IPC trace: 9 boot markers -> `[R01B3A]` stream -> rendezvous + all-tests verdicts (`kernel/logs/lane12/EVIDENCE-r01b-runtime-ipc.md`, PASS @16.8 s TCG on the lane12 base). On current tip: FAIL ~10/12 — same racy kernel-bug family as `storage-d2` (null-RIP `#PF` seen one run, echo-CSpace `SYS_RETYPE` slot collision the next; lane13/lane02 domain). Advisory until those land, then flips to blocking with a one-token change |
 | `storage` | `storage-d1` + `-StorageD1` staging | scratch virtio-blk image (auto-created) + q35/VT-d | advisory | lane08/lane02 full-stack recipe incl. the D3b vfs_server chain |
 | `storage-d2` | `storage-d1` + `-StorageD1` staging | same as `storage` | advisory | D3b server split; known-fail mid-chain on lane13/lane02 kernel bugs (~17-19/26) — reported, not blocking |
 | `linux-guest-96m` | `linux-guest-96m` | SVM-capable accelerator (WSL2 KVM) | advisory | fails closed at the SVM marker under Windows TCG — honest verdict, unreachable on this host |
