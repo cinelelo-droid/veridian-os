@@ -40,15 +40,15 @@ def exercise(session,records):
         session.expect(marker,start,120)
         records.append({'scroll_receipt':marker.decode(),'raw_interval':[start,len(session.data)]})
     def text(value):
-        for offset in range(0,len(value),8):
+        for offset in range(0,len(value),4):
             start=len(session.data)
-            for char in value[offset:offset+8]:
+            for char in value[offset:offset+4]:
                 shifted=char.isupper() or char in u55.u54.u53.SHIFT
                 key=u55.u54.u53.SHIFT.get(char,u55.u54.u53.PLAIN.get(char,char.lower()))
                 if shifted:qmp.key('shift',True)
                 qmp.tap(key)
                 if shifted:qmp.key('shift',False)
-            note(start,offset+len(value[offset:offset+8]))
+            note(start,offset+len(value[offset:offset+4]))
     def move(x,y):
         while position!=[x,y]:
             dx,dy=max(-80,min(80,x-position[0])),max(-80,min(80,y-position[1]));start=len(session.data)
@@ -113,10 +113,10 @@ def exercise(session,records):
         start=tap('tab','ctrl');note(start,5)
         start=tap('s','ctrl');session.expect(b'[DIALOG] visible kind=save',start,120)
         filename='u66-drag.txt'
-        for offset in range(0,len(filename),8):
+        for offset in range(0,len(filename),4):
             start=len(session.data)
-            for char in filename[offset:offset+8]:qmp.tap(u55.u54.u53.PLAIN.get(char,char))
-            session.expect(f'[DIALOG] visible kind=save name={filename[:offset+8]}'.encode(),start,120)
+            for char in filename[offset:offset+4]:qmp.tap(u55.u54.u53.PLAIN.get(char,char))
+            session.expect(f'[DIALOG] visible kind=save name={filename[:offset+4]}'.encode(),start,120)
         start=tap('ret');session.expect(b'[DOCUMENT] operation=save name=u66-drag.txt status=ready',start,120);note(start,5,dirty=False)
         start=tap('f4');session.expect(b'[SESSION] visible=4',start,120)
         u55.type_text(qmp,session,'ok');qmp.tap('ret');at=session.expect(b'[SHELL] cmd=echo',start,120);session.expect(b'Pointer-ok',at,120)
@@ -126,7 +126,7 @@ def exercise(session,records):
         records.append({'native_pointer_workflow':True,'selected_exact_bytes':'Alpha','clipboard':'mouse Copy / new tab / mouse Paste',
             'note_scroll':{'rows':21,'top':0,'bottom':7,'caret':40,'bytes':40},'preview_scroll':{'bytes':2051,'captured':1024,'last_page':5},
             'monitor_last_page':pages-1,'retained_terminal_command':'echo Pointer-ok','saved_ram_file':filename,'saved_original':'Alpha',
-            'input':'real PS/2 relative motion, held/released left button and keyboard',
+            'input':'real PS/2 relative motion, held/released left button and keyboard; GUI text paced in batches of at most4 characters',
             'scope':'focused U66; flat file list scrollbar covered in H with16 rows; no wheel negotiation or timer autoscroll'})
     finally:qmp.close()
 
