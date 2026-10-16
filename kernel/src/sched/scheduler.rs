@@ -1733,10 +1733,11 @@ pub fn create_user_thread(
     preempt_remote_if_needed(assigned as usize);
 
     crate::serial_println!(
-        "[SCHED] Created user thread \"{}\" idx={}, stack_top={:#x}",
+        "[SCHED] Created user thread \"{}\" idx={}, stack_top={:#x}, cpu={}",
         name,
         idx,
-        stack_top
+        stack_top,
+        assigned
     );
     r01e_trace_tcb("TCB_CREATE", idx);
     r01e_trace_tcb("TCB_CONTEXT_INIT", idx);
@@ -1772,7 +1773,8 @@ pub fn create_managed_user_thread(
     tcb.set_cspace(cspace_root);
     tcb.set_user_arg0(user_arg0);
     // Lane-10: managed children spread across online CPUs.
-    tcb.assigned_cpu = spawn_placement_cpu();
+    let assigned = spawn_placement_cpu();
+    tcb.assigned_cpu = assigned;
 
     *THREADS[idx].lock() = Some(ThreadEntry {
         tcb,
@@ -1781,10 +1783,11 @@ pub fn create_managed_user_thread(
     });
 
     crate::serial_println!(
-        "[SCHED] Created managed user thread \"{}\" idx={}, stack_top={:#x}",
+        "[SCHED] Created managed user thread \"{}\" idx={}, stack_top={:#x}, cpu={}",
         name,
         idx,
-        stack_top
+        stack_top,
+        assigned
     );
     r01e_trace_tcb("TCB_CREATE", idx);
     r01e_trace_tcb("TCB_VSPACE_ASSIGN", idx);
