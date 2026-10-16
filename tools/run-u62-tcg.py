@@ -8,7 +8,8 @@ from PIL import Image
 u=importlib.import_module('run-u61-tcg')
 u57,u55,base=u.u57,u.u55,u.base
 ROOT=Path(__file__).resolve().parents[1]
-SOURCES=list(dict.fromkeys(u.SOURCES+['console/src/launcher.rs','console/src/ui_focus.rs','console/src/input_lease.rs','tools/run-u62-tcg.py']))
+prompt=importlib.import_module('u62_prompt_observer')
+SOURCES=list(dict.fromkeys(u.SOURCES+['console/src/launcher.rs','console/src/ui_focus.rs','console/src/input_lease.rs','tools/run-u62-tcg.py','tools/u62_prompt_observer.py']))
 
 
 def build(args,run):
@@ -83,6 +84,7 @@ def exercise(session,records):
         start=tap('esc');visible(start,7);session.expect(b'[NOTES] visible bytes=12 cursor=12 dirty=yes',start,120)
         start=query('zzzz');launcher(start,'zzzz',0,0)
         capture('launcher-no-results',[(174,208,'Nenhum resultado. Experimenta outro nome.',(121,120,137),palette['paper'])])
+        start=tap('ret');launcher(start,'zzzz',0,0)
         start=tap('u','ctrl');launcher(start)
         text('dark',lambda n:f'[LAUNCHER] visible query={"dark"[:n]} count=1 selected=5'.encode())
         start=tap('ret');session.expect(b'[CONSOLE] desktop theme=Escuro',start,120);visible(start,7);palette=u57.u56.DARK
@@ -105,4 +107,4 @@ def exercise(session,records):
 
 if __name__=='__main__':
     base.diagnose=u55.u54.u53.u50.diagnose
-    base.main(build_image=build,drive=exercise,lane='U62',description=__doc__,validate_image=validate,session_type=u55.u54.u53.u50.Session)
+    base.main(build_image=build,drive=exercise,lane='U62',description=__doc__,validate_image=validate,session_type=prompt.Session)
