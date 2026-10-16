@@ -101,7 +101,7 @@ def exercise(session,records):
         start=drag_end(754,399);scroll(start,2,5,6,1,0)
         capture('pointer-file-preview-last-page-dark',[(200,151,'Dados binarios',palette['paper'],palette['muted'])])
         start=tap('f3');session.expect(b'[MONITOR] visible rows=',start,120)
-        session.expect(b' status=ready',start,120)
+        session.expect(b' filter=all status=ready',start,120)
         view=bytes(session.data[start:]).replace(b'\r',b'')
         found=list(re.finditer(rb'\[MONITOR\] visible rows=(\d+) shown=(\d+) page=0 filter=all status=ready',view));assert found
         count=int(found[-1][2]);pages=(count+5)//6;assert pages>1
