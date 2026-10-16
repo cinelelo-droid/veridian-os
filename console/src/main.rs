@@ -44,6 +44,8 @@ mod desktop;
 mod desktop_events;
 mod dialogs;
 mod document;
+mod edit_history;
+mod text_search;
 mod document_ops;
 mod document_worker;
 mod exchange;
@@ -406,6 +408,16 @@ fn uart_drain_rx() -> u32 {
                 Some(keyboard::Key::Edit(key)) => {
                     if graphics::application_focused() {
                         graphics::request_event(desktop_events::Event::Edit(key));
+                    }
+                }
+                Some(keyboard::Key::SelectEdit(key)) => {
+                    if graphics::application_focused() {
+                        graphics::request_event(desktop_events::Event::SelectEdit(key));
+                    }
+                }
+                Some(keyboard::Key::SelectNavigate(key)) => {
+                    if graphics::application_focused() {
+                        graphics::request_event(desktop_events::Event::SelectNavigate(key));
                     }
                 }
                 None => {}

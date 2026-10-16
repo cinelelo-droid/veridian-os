@@ -71,6 +71,9 @@ impl Workspace {
         if self.dialog.is_some() {
             return self.modal(event);
         }
+        if event == Event::Key(27) && self.active == App::Notes && self.notes.escape() {
+            return Command::Paint;
+        }
         if event == Event::Key(27) && self.active != App::Files {
             return self.open(App::Terminal);
         }
@@ -89,6 +92,8 @@ impl Workspace {
                     Event::Key(byte) => self.notes.key(byte),
                     Event::Edit(key) => self.notes.edit(key),
                     Event::Navigate(key) => self.notes.navigate(key),
+                    Event::SelectEdit(key) => self.notes.select_edit(key),
+                    Event::SelectNavigate(key) => self.notes.select_navigate(key),
                     _ => {}
                 }
                 Command::Paint

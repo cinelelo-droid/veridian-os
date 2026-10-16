@@ -11,6 +11,8 @@ pub enum Event {
     Key(u8),
     Navigate(crate::keyboard::Navigation),
     Edit(crate::keyboard::Edit),
+    SelectEdit(crate::keyboard::Edit),
+    SelectNavigate(crate::keyboard::Navigation),
 }
 
 pub struct Events {

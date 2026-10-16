@@ -1,0 +1,68 @@
+// Execute production editing; fixed snapshots are resident, not service/device substitutes.
+#[test]
+fn u61_shift_motion_decodes_and_releases_without_changing_plain_navigation() {
+    use keyboard::{Key,Edit,Navigation};let mut k=keyboard::Keyboard::new();
+    k.feed(0x2a);k.feed(0xe0);assert_eq!(k.feed(0x4b),Some(Key::SelectEdit(Edit::Left)));
+    k.feed(0xe0);k.feed(0xcb);k.feed(0xe0);assert_eq!(k.feed(0x50),Some(Key::SelectNavigate(Navigation::Down)));
+    k.feed(0xaa);k.feed(0xe0);assert_eq!(k.feed(0x4b),Some(Key::Edit(Edit::Left)));
+    k.feed(0x1d);assert_eq!(k.feed(0x2c),Some(Key::Byte(26)));k.feed(0x9d);
+}
+#[test]
+fn u61_history_wrap_branch_and_navigation_restore_preserve_revision_identity() {
+    let mut n=notes::Notes::new();for _ in 0..36 {n.key(b'x');}
+    assert_eq!(n.history.undo_count(),32);for _ in 0..32 {n.key(26);}assert_eq!(n.document.text.len,4);
+    n.key(26);assert_eq!(n.document.text.len,4);assert_eq!(n.history.redo_count(),32);
+    n.key(25);let abandoned=n.revision;n.edit(keyboard::Edit::Home);n.key(b'!');assert!(n.revision>abandoned);assert_eq!(n.history.redo_count(),0);
+    n.key(26);assert_eq!(n.document.text.cursor,0);assert_eq!(n.document.text.value(),b"xxxxx");n.key(25);assert_eq!(n.document.text.value(),b"!xxxxx");
+}
+#[test]
+fn u61_save_completion_and_undo_redo_track_saved_content_even_during_pending_edits() {
+    use document_ops::{Kind,Outcome};let mut n=notes::Notes::new();n.key(b'a');let saved=n.revision;n.pending=Some(7);n.key(b'b');let changed=n.revision;
+    n.key(26);assert_eq!(n.revision,saved);assert!(n.complete(u60_done(7,Kind::Save,u60_name(b"v1.txt"),saved,Outcome::Saved(1))));assert!(!n.dirty());
+    n.key(25);assert_eq!(n.revision,changed);assert!(n.dirty());n.key(26);assert!(!n.dirty());n.key(b'c');assert!(n.revision>changed);assert!(n.dirty());
+}
+#[test]
+fn u61_selection_crosses_lines_and_clipboard_survives_new_draft_without_history_leak() {
+    use keyboard::{Edit as E,Navigation as N};let mut n=notes::Notes::new();for &b in b"one\ntwo" {n.key(b);}
+    n.select_edit(E::Home);assert_eq!(n.selection(),Some((4,7)));n.select_navigate(N::Up);assert_eq!(n.selection(),Some((0,7)));
+    n.key(3);assert_eq!(n.clipboard_len(),7);n.key(24);assert_eq!(n.document.text.value(),b"");n.key(26);assert_eq!(n.document.text.value(),b"one\ntwo");
+    n.reset();assert_eq!(n.history.undo_count(),0);assert_eq!(n.clipboard_len(),7);n.key(22);assert_eq!(n.document.text.value(),b"one\ntwo");n.key(26);assert_eq!(n.document.text.len,0);
+}
+#[test]
+fn u61_paste_capacity_failure_keeps_selection_document_revision_and_redo() {
+    let mut n=notes::Notes::new();for _ in 0..1024 {n.key(b'x');}n.key(1);n.key(3);n.key(b'a');n.key(b'b');n.key(26);
+    let before=n.revision;let redo=n.history.redo_count();n.key(22);assert_eq!(n.document.text.value(),b"a");assert_eq!(n.revision,before);assert_eq!(n.history.redo_count(),redo);assert_eq!(n.status,Some("Limite de 1024 bytes."));
+    n.key(1);n.key(22);assert_eq!(n.document.text.len,1024);n.key(26);assert_eq!(n.document.text.value(),b"a");
+    // An invalid replacement must not remove a nonempty selection either.
+    n.document.text.cursor=0;n.select_edit(keyboard::Edit::Right);let selected=n.selection();
+    assert!(n.document.replace(0,1,&[0]).is_err());assert_eq!(n.selection(),selected);assert_eq!(n.document.text.value(),b"a");
+}
+#[test]
+fn u61_search_overlaps_case_wrap_empty_and_no_match_are_explicit() {
+    let mut s=text_search::Search::new();s.query.insert(b"ana");let bytes=b"BanANA banana";
+    assert_eq!(s.count(bytes),4);assert_eq!(s.next(bytes,2,false),Some(3));assert_eq!(s.next(bytes,12,false),Some(1));assert_eq!(s.next(bytes,1,true),Some(10));
+    s.query.clear();assert_eq!(s.count(bytes),0);assert_eq!(s.next(bytes,0,false),None);s.query.insert(b"missing");assert_eq!(s.next(bytes,0,true),None);
+}
+#[test]
+fn u61_search_select_replace_and_escape_do_not_confuse_query_with_document() {
+    let mut w=workspace::Workspace::new();w.open(actions::App::Notes);for &b in b"Alpha beta ALPHA" {w.notes.key(b);}
+    let revision=w.notes.revision;w.notes.key(6);for &b in b"alpha" {w.notes.key(b);}assert_eq!(w.notes.selection(),Some((0,5)));assert_eq!(w.notes.revision,revision);assert_eq!(w.notes.search.count(w.notes.document.text.value()),2);
+    w.notes.key(b'\n');assert_eq!(w.notes.selection(),Some((11,16)));w.notes.click(notes::PREVIOUS.x,notes::PREVIOUS.y);assert_eq!(w.notes.selection(),Some((0,5)));
+    w.handle(desktop_events::Event::Key(27));assert_eq!(w.active,actions::App::Notes);assert!(!w.notes.search.open);assert_eq!(w.notes.document.text.value(),b"Alpha beta ALPHA");
+    w.notes.select_edit(keyboard::Edit::Home);w.notes.key(b'!');assert_eq!(w.notes.document.text.value(),b"! beta ALPHA");w.notes.key(26);assert_eq!(w.notes.document.text.value(),b"Alpha beta ALPHA");
+}
+#[test]
+fn u61_search_reveals_offscreen_match_and_app_switch_preserves_history_clipboard() {
+    let mut w=workspace::Workspace::new();w.open(actions::App::Notes);for _ in 0..20 {w.notes.key(b'\n');}for &b in b"target" {w.notes.key(b);}w.notes.key(1);w.notes.key(3);
+    w.notes.key(6);for &b in b"target" {w.notes.key(b);}assert_eq!(w.notes.selection(),Some((20,26)));assert_eq!(w.notes.document.position(),(20,6));assert_eq!(w.notes.document.top,5);
+    w.open(actions::App::Files);w.open(actions::App::Notes);assert_eq!(w.notes.clipboard_len(),26);assert_eq!(w.notes.history.undo_count(),26);assert!(w.notes.search.open);
+}
+#[test]
+fn u61_toolbar_buttons_and_selection_search_raster_match_all_native_strips() {
+    for theme in theme::THEMES.iter() {for search in [false,true] {
+        let mut w=workspace::Workspace::new();w.open(actions::App::Notes);for &b in b"Alpha\nbeta ALPHA" {w.notes.key(b);}w.notes.key(1);w.notes.key(3);
+        if search {w.notes.click(600,150);for &b in b"alpha" {w.notes.key(b);}}
+        let mut full=U55Pixels::new();w.paint(&mut full,theme);let mut strips=U55Pixels::new();for top in (0..600).step_by(24) {strips.top=top;strips.bottom=(top+24).min(600);w.paint(&mut strips,theme);}assert_eq!(full.pixels,strips.pixels);assert!(full.pixels[480000..].iter().all(|&p|p==0xdeadbeef));
+        w.notes.click(385,150);assert!(w.notes.document.text.len<16);w.notes.click(490,150);w.notes.click(60,150);w.notes.click(170,150);
+    }}
+}

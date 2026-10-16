@@ -139,3 +139,5 @@ If a doc is not on this list, treat it as a lane record: true at the
 commit it names, not a standing contract.
 
 - [U60 native documents](U60_NATIVE_DOCUMENTS.md) — Notes, exclusive RAM save, import, search/sort and confirmed removal.
+
+- [U61 editor tools](U61_EDITOR_WORKBENCH.md) — selection, undo/redo, clipboard and document search.

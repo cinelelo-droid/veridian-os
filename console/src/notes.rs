@@ -11,9 +11,35 @@ use crate::{
 pub const NEW: Rect = Rect::new(486, 112, 124, 30);
 pub const SAVE: Rect = Rect::new(622, 112, 128, 30);
 pub const BODY: Rect = Rect::new(56, 170, 688, 264);
+#[derive(Clone, Copy)]
+enum Action {
+    Undo,
+    Redo,
+    Copy,
+    Cut,
+    Paste,
+    Find,
+}
+const TOOLS: [(Rect, &[u8], Action); 6] = [
+    (Rect::new(56, 143, 100, 21), b"Desfazer", Action::Undo),
+    (Rect::new(164, 143, 100, 21), b"Refazer", Action::Redo),
+    (Rect::new(272, 143, 100, 21), b"Copiar", Action::Copy),
+    (Rect::new(380, 143, 100, 21), b"Cortar", Action::Cut),
+    (Rect::new(488, 143, 100, 21), b"Colar", Action::Paste),
+    (Rect::new(596, 143, 148, 21), b"Pesquisar", Action::Find),
+];
+pub const QUERY: Rect = Rect::new(56, 470, 304, 26);
+pub const PREVIOUS: Rect = Rect::new(458, 470, 96, 26);
+pub const NEXT: Rect = Rect::new(562, 470, 88, 26);
+pub const CLOSE: Rect = Rect::new(658, 470, 86, 26);
 pub struct Notes {
     pub document: Document,
     pub revision: u64,
+    next_revision: u64,
+    pub anchor: Option<usize>,
+    clipboard: crate::buffer::Buffer<1024>,
+    pub history: crate::edit_history::History,
+    pub search: crate::text_search::Search,
     pub saved_revision: u64,
     pub name: [u8; 32],
     pub pending: Option<usize>,
@@ -24,6 +50,11 @@ impl Notes {
         Self {
             document: Document::new(),
             revision: 1,
+            next_revision: 1,
+            anchor: None,
+            clipboard: crate::buffer::Buffer::new(),
+            history: crate::edit_history::History::new(),
+            search: crate::text_search::Search::new(),
             saved_revision: 1,
             name: [0; 32],
             pending: None,
@@ -35,7 +66,8 @@ impl Notes {
     }
     pub fn reset(&mut self) {
         self.document = Document::new();
-        self.revision = self.revision.wrapping_add(1).max(1);
+        self.advance_revision();
+        self.clear_edit_state();
         self.saved_revision = self.revision;
         self.name = [0; 32];
         self.status = None;
@@ -48,16 +80,41 @@ impl Notes {
             return Err("Apenas texto ASCII completo ate 1024 bytes.");
         }
         self.document.load(&data.bytes[..data.len])?;
-        self.revision = self.revision.wrapping_add(1).max(1);
+        self.advance_revision();
+        self.clear_edit_state();
         self.saved_revision = 0;
         self.name = [0; 32];
         self.status = Some("Copia aberta. Guarda com um novo nome na RAM.");
         Ok(())
     }
-    pub fn key(&mut self, byte: u8) {
-        match self.document.key(byte) {
+    fn advance_revision(&mut self) {
+        self.next_revision = self.next_revision.wrapping_add(1).max(1);
+        self.revision = self.next_revision;
+    }
+    fn clear_edit_state(&mut self) {
+        self.anchor = None;
+        self.search.open = false;
+        self.search.editing = false;
+        self.history.clear(&self.document, self.revision);
+    }
+    pub fn selection(&self) -> Option<(usize, usize)> {
+        let a = self.anchor?;
+        let b = self.document.text.cursor;
+        (a != b).then_some((a.min(b), a.max(b)))
+    }
+    pub fn clipboard_len(&self) -> usize {
+        self.clipboard.len
+    }
+    fn range(&self) -> (usize, usize) {
+        self.selection()
+            .unwrap_or((self.document.text.cursor, self.document.text.cursor))
+    }
+    fn edited(&mut self, result: Result<bool, &'static str>) {
+        match result {
             Ok(true) => {
-                self.revision = self.revision.wrapping_add(1).max(1);
+                self.advance_revision();
+                self.history.record(&self.document, self.revision);
+                self.anchor = None;
                 if self.pending.is_none() {
                     self.status = None;
                 }
@@ -66,14 +123,218 @@ impl Notes {
             Err(message) => self.status = Some(message),
         }
     }
+    fn replace(&mut self, start: usize, end: usize, bytes: &[u8]) {
+        self.history.sync(&self.document, self.revision);
+        let result = self.document.replace(start, end, bytes);
+        self.edited(result);
+    }
+    fn copy(&mut self) -> bool {
+        if let Some((start, end)) = self.selection() {
+            self.clipboard.len = end - start;
+            self.clipboard.cursor = self.clipboard.len;
+            self.clipboard.bytes[..self.clipboard.len]
+                .copy_from_slice(&self.document.text.bytes[start..end]);
+            self.status = Some("Texto copiado para a area de transferencia da sessao.");
+            true
+        } else {
+            self.status = Some("Seleciona texto com Shift+setas ou Ctrl+A.");
+            false
+        }
+    }
+    fn action(&mut self, action: Action) {
+        match action {
+            Action::Undo | Action::Redo => {
+                self.history.sync(&self.document, self.revision);
+                let changed = match action {
+                    Action::Undo => self.history.undo(&mut self.document, &mut self.revision),
+                    _ => self.history.redo(&mut self.document, &mut self.revision),
+                };
+                if changed {
+                    self.anchor = None;
+                    self.search.editing = false;
+                }
+                self.status = Some(if changed {
+                    "Historico aplicado."
+                } else {
+                    "Sem mais passos no historico."
+                });
+            }
+            Action::Copy => {
+                self.copy();
+            }
+            Action::Cut => {
+                if self.copy() {
+                    let (start, end) = self.range();
+                    self.replace(start, end, &[]);
+                }
+            }
+            Action::Paste => {
+                if self.clipboard.len == 0 {
+                    self.status = Some("A area de transferencia esta vazia.");
+                    return;
+                }
+                let (start, end) = self.range();
+                self.history.sync(&self.document, self.revision);
+                let result = self.document.replace(start, end, self.clipboard.value());
+                self.edited(result);
+                self.search.editing = false;
+            }
+            Action::Find => {
+                self.search.open = true;
+                self.search.editing = true;
+                self.status = None;
+            }
+        }
+    }
+    pub fn find(&mut self, reverse: bool, from_start: bool) {
+        let boundary = if from_start {
+            0
+        } else if let Some((start, _)) = self.selection() {
+            if reverse { start } else { start + 1 }
+        } else {
+            self.document.text.cursor
+        };
+        if let Some(at) = self
+            .search
+            .next(self.document.text.value(), boundary, reverse)
+        {
+            self.anchor = Some(at);
+            self.document.text.cursor = at + self.search.query.len;
+            self.document.sync_cursor();
+        } else {
+            self.anchor = None;
+        }
+    }
+    pub fn escape(&mut self) -> bool {
+        if self.search.open {
+            self.search.open = false;
+            self.search.editing = false;
+            self.anchor = None;
+            true
+        } else {
+            self.anchor.take().is_some()
+        }
+    }
+    pub fn key(&mut self, byte: u8) {
+        let action = match byte {
+            26 => Some(Action::Undo),
+            25 => Some(Action::Redo),
+            3 => Some(Action::Copy),
+            24 => Some(Action::Cut),
+            22 => Some(Action::Paste),
+            6 => Some(Action::Find),
+            _ => None,
+        };
+        if let Some(action) = action {
+            self.action(action);
+            return;
+        }
+        if self.search.open && self.search.editing {
+            if byte == b'\n' || byte == 7 {
+                self.find(false, false);
+                self.search.editing = false;
+            } else if self.search.query.key(byte) {
+                self.find(false, true);
+            }
+            return;
+        }
+        if byte == 1 {
+            self.anchor = Some(0);
+            self.document.text.cursor = self.document.text.len;
+            self.document.sync_cursor();
+            return;
+        }
+        if byte == 7 && self.search.open {
+            self.find(false, false);
+            return;
+        }
+        let (mut start, mut end) = self.range();
+        match byte {
+            8 | 127 => {
+                if start == end {
+                    if byte == 8 {
+                        start = start.saturating_sub(1);
+                    } else {
+                        end = (end + 1).min(self.document.text.len);
+                    }
+                }
+                self.replace(start, end, &[]);
+            }
+            b'\t' => {
+                let mut col = 0;
+                self.document.visit(|i, _, c, _| {
+                    if i == start {
+                        col = c;
+                    }
+                });
+                self.replace(start, end, &b"    "[..4 - col % 4]);
+            }
+            b'\n' | 32..=126 => self.replace(start, end, &[byte]),
+            _ => {}
+        }
+    }
     pub fn edit(&mut self, key: Edit) {
+        if self.search.open && self.search.editing {
+            self.search.query.edit(key);
+            return;
+        }
+        if let Some((start, end)) = self.selection() {
+            if matches!(key, Edit::Left | Edit::Right) {
+                self.document.text.cursor = if key == Edit::Left { start } else { end };
+                self.document.sync_cursor();
+                self.anchor = None;
+                return;
+            }
+        }
+        self.anchor = None;
         self.document.edit(key);
     }
     pub fn navigate(&mut self, key: Navigation) {
+        self.search.editing = false;
+        self.anchor = None;
+        self.document.navigate(key);
+    }
+    pub fn select_edit(&mut self, key: Edit) {
+        if self.search.open && self.search.editing {
+            self.search.query.edit(key);
+            return;
+        }
+        self.anchor.get_or_insert(self.document.text.cursor);
+        self.document.edit(key);
+    }
+    pub fn select_navigate(&mut self, key: Navigation) {
+        self.search.editing = false;
+        self.anchor.get_or_insert(self.document.text.cursor);
         self.document.navigate(key);
     }
     pub fn click(&mut self, x: usize, y: usize) {
+        for &(area, _, action) in &TOOLS {
+            if controls::contains(area, x, y) {
+                self.action(action);
+                return;
+            }
+        }
+        if self.search.open {
+            if controls::contains(QUERY, x, y) {
+                self.search.editing = true;
+                return;
+            }
+            if controls::contains(PREVIOUS, x, y) {
+                self.find(true, false);
+                return;
+            }
+            if controls::contains(NEXT, x, y) {
+                self.find(false, false);
+                return;
+            }
+            if controls::contains(CLOSE, x, y) {
+                self.escape();
+                return;
+            }
+        }
         if controls::contains(BODY, x, y) {
+            self.anchor = None;
+            self.search.editing = false;
             self.document.point(
                 self.document.top + y.saturating_sub(178) / 16,
                 x.saturating_sub(64) / 8,
@@ -154,29 +415,43 @@ impl Notes {
             },
             false,
         );
-        controls::text(
-            pixels,
-            theme,
-            56,
-            147,
-            b"Texto ASCII - 1024 bytes por nota - gravacao na RAM",
-            true,
-        );
+        for &(area, label, action) in &TOOLS {
+            let selected = matches!(action, Action::Find) && self.search.open;
+            controls::button(pixels, theme, area, label, selected);
+        }
         canvas::rect(pixels, 56, 165, 688, 1, Paint::Solid(p.window_rule));
         if self.document.text.len == 0 {
             controls::text(pixels, theme, 64, 178, b"Escreve aqui a tua nota...", true);
         }
-        self.document.visit(|_, row, col, byte| {
+        let selection = self.selection();
+        self.document.visit(|index, row, col, byte| {
+            if byte.is_some()
+                && selection.is_some_and(|(a, b)| (a..b).contains(&index))
+                && row >= self.document.top
+                && row < self.document.top + LINES
+            {
+                canvas::rect(
+                    pixels,
+                    64 + col * 8,
+                    178 + (row - self.document.top) * 16,
+                    8,
+                    16,
+                    Paint::Solid(p.accent),
+                );
+            }
+        });
+        self.document.visit(|index, row, col, byte| {
             if row >= self.document.top && row < self.document.top + LINES {
                 if let Some(byte @ 32..=126) = byte {
+                    let selected = selection.is_some_and(|(a, b)| (a..b).contains(&index));
                     canvas::label(
                         pixels,
                         64 + col * 8,
                         178 + (row - self.document.top) * 16,
                         &[byte],
                         MONO,
-                        p.ink,
-                        Paint::Solid(p.paper),
+                        if selected { p.paper } else { p.ink },
+                        Paint::Solid(if selected { p.accent } else { p.paper }),
                     );
                 }
             }
@@ -198,13 +473,46 @@ impl Notes {
         controls::number(pixels, theme, 288, 446, (row + 1) as u64);
         controls::text(pixels, theme, 368, 446, b"Coluna", true);
         controls::number(pixels, theme, 424, 446, (col + 1) as u64);
+        if self.search.open {
+            controls::button(pixels, theme, QUERY, b"", self.search.editing);
+            let (ink, bg) = if self.search.editing {
+                (p.paper, p.accent)
+            } else {
+                (p.ink, p.menu)
+            };
+            canvas::label(
+                pixels,
+                64,
+                475,
+                if self.search.query.len == 0 {
+                    b"Pesquisar texto..."
+                } else {
+                    self.search.query.value()
+                },
+                crate::fonts::UI,
+                ink,
+                Paint::Solid(bg),
+            );
+            controls::number(
+                pixels,
+                theme,
+                374,
+                475,
+                self.search.count(self.document.text.value()) as u64,
+            );
+            controls::text(pixels, theme, 398, 475, b"vezes", true);
+            controls::button(pixels, theme, PREVIOUS, b"Anterior", false);
+            controls::button(pixels, theme, NEXT, b"Seguinte", false);
+            controls::button(pixels, theme, CLOSE, b"Fechar", false);
+            return;
+        }
         controls::text(
             pixels,
             theme,
             56,
             476,
             self.status
-                .unwrap_or("Ctrl+S guarda como. Ctrl+N cria uma nova nota.")
+                .unwrap_or("Shift+setas seleciona. Ctrl+Z/Y desfaz/refaz. Ctrl+F pesquisa.")
                 .as_bytes(),
             true,
         );

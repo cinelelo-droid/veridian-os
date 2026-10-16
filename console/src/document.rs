@@ -136,6 +136,44 @@ impl Document {
         self.reveal();
         Ok(changed)
     }
+    /// Replace a byte range atomically. Both bounds and full capacity are checked first.
+    pub fn replace(
+        &mut self,
+        start: usize,
+        end: usize,
+        bytes: &[u8],
+    ) -> Result<bool, &'static str> {
+        if start > end || end > self.text.len {
+            return Err("Selecao invalida.");
+        }
+        if bytes
+            .iter()
+            .any(|&b| b != b'\n' && !(32..=126).contains(&b))
+        {
+            return Err("Apenas texto ASCII completo.");
+        }
+        let length = self.text.len - (end - start);
+        if bytes.len() > MAX - length {
+            return Err("Limite de 1024 bytes.");
+        }
+        if self.text.bytes[start..end] == *bytes {
+            return Ok(false);
+        }
+        let old_len = self.text.len;
+        self.text
+            .bytes
+            .copy_within(end..old_len, start + bytes.len());
+        self.text.bytes[start..start + bytes.len()].copy_from_slice(bytes);
+        self.text.len = length + bytes.len();
+        self.text.bytes[self.text.len..].fill(0);
+        self.text.cursor = start + bytes.len();
+        self.sync_cursor();
+        Ok(true)
+    }
+    pub fn sync_cursor(&mut self) {
+        self.goal = self.position().1;
+        self.reveal();
+    }
     /// Validate and count normalization before changing the existing draft.
     pub fn load(&mut self, input: &[u8]) -> Result<(), &'static str> {
         let mut length = 0usize;

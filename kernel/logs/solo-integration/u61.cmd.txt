@@ -1,0 +1,15 @@
+TIMESTAMP: 2026-10-16 UTC
+RUNNER: Codex / second implementation architect; QEMU TCG only.
+BASE: 04bc21045ab704276b87f227dac3c0c7e78414e5 (delivered U60); integration c1c46da607a1bdfb5a3d015860be15412c201089.
+BRANCH: feat/u61-editor-workbench
+COMMITS: track u61: implementation followed by retained validation evidence.
+SCOPE: Native Notes selection, session clipboard, 32-step resident undo/redo,
+ case-insensitive query/navigation, atomic range replacement and shared toolbar.
+ No service protocol or kernel change. Evidence scope described in U61 guide.
+GATES: Implementation in progress; exact executed results will be retained in
+ kernel/logs/u61/validation.json before delivery. No validation credited yet.
+DELIVERABLES: docs/U61_EDITOR_WORKBENCH.md; production editor modules; host and
+ focused native runner; one appended U61 ledger row; source witnesses.
+never_touched: kernel/src, shared, init, userland_rt, libveridian, pm, shell,
+ user, tmpfs, registry, assistant, manifest, crates, vfs_server, docs/ring0,
+ docs/audits, frozen ABI manifest and parked table-direct-map-retention work.

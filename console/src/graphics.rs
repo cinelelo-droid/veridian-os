@@ -619,6 +619,26 @@ pub fn compose_step() {
                     print(" status=");
                     print(workspace.notes.status.unwrap_or("ready"));
                     print("\n");
+                    print("[EDITOR] selected=");
+                    decimal(workspace.notes.selection().map_or(0, |(a, b)| b - a));
+                    print(" undo=");
+                    decimal(workspace.notes.history.undo_count());
+                    print(" redo=");
+                    decimal(workspace.notes.history.redo_count());
+                    print(" clipboard=");
+                    decimal(workspace.notes.clipboard_len());
+                    print(" query=");
+                    if let Ok(query) = core::str::from_utf8(workspace.notes.search.query.value()) {
+                        print(query);
+                    }
+                    print(" matches=");
+                    decimal(
+                        workspace
+                            .notes
+                            .search
+                            .count(workspace.notes.document.text.value()),
+                    );
+                    print("\n");
                 }
                 if let Some(dialog) = workspace.dialog.as_ref() {
                     print("[DIALOG] visible kind=");

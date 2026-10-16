@@ -6,6 +6,8 @@ pub enum Key {
     Shortcut(u8),
     Navigation(Navigation),
     Edit(Edit),
+    SelectEdit(Edit),
+    SelectNavigate(Navigation),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -96,7 +98,7 @@ impl Keyboard {
             return None;
         }
         if extended {
-            return match code {
+            let key = match code {
                 0x4b => Some(Key::Edit(Edit::Left)),
                 0x4d => Some(Key::Edit(Edit::Right)),
                 0x47 => Some(Key::Edit(Edit::Home)),
@@ -109,6 +111,15 @@ impl Keyboard {
                 0x35 => Some(Key::Byte(b'/')),
                 0x53 => Some(Key::Byte(0x7f)),
                 _ => None,
+            };
+            return if self.left_shift || self.right_shift {
+                match key {
+                    Some(Key::Edit(k)) => Some(Key::SelectEdit(k)),
+                    Some(Key::Navigation(k)) => Some(Key::SelectNavigate(k)),
+                    _ => key,
+                }
+            } else {
+                key
             };
         }
         if let Some(action) = actions::by_scan_code(code) {
