@@ -1078,6 +1078,12 @@ $serialStream = $null
 $swTotal = [System.Diagnostics.Stopwatch]::StartNew()
 
 try {
+    # Wipe stale run artifacts FIRST: any early exit below (build/qemu
+    # lock timeout, INFRA) must not leave a previous run's serial log
+    # behind for the matrix parent to recount — a LOCK_TIMEOUT row has
+    # to report markers=0/m, not a stale pass count.
+    Remove-Item -LiteralPath $serialLog, $excerptFile, $commandsLog -Force -ErrorAction SilentlyContinue
+
     Write-Ci "===================================================="
     Write-Ci " VeridianOS headless boot-smoke gate"
     Write-Ci " worktree: $ProjectRoot"
