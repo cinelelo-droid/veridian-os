@@ -489,7 +489,8 @@ unsafe fn route_inputs(workspace: &mut crate::workspace::Workspace) -> bool {
         let _ = APPLICATION_FOCUS.compare_exchange(
             focus_before,
             (focus_before & !255)
-                | crate::ui_focus::destination(workspace.active, workspace.launcher.open),
+                | workspace.session.visible.map(|app| crate::ui_focus::destination(app,
+                    workspace.launcher.open || workspace.session.panel != crate::session::Panel::None)).unwrap_or(0),
             Ordering::AcqRel,
             Ordering::Acquire,
         );
@@ -497,7 +498,8 @@ unsafe fn route_inputs(workspace: &mut crate::workspace::Workspace) -> bool {
             workspace.launcher.previous(workspace.active) as usize,
             Ordering::Release,
         );
-        APPLICATION_VISIBLE = workspace.active != App::Terminal || workspace.launcher.open;
+        APPLICATION_VISIBLE = workspace.session.visible != Some(App::Terminal)
+            || workspace.launcher.open || workspace.session.panel != crate::session::Panel::None;
         ACTIVE = if APPLICATION_VISIBLE {
             workspace.active as u8
         } else {
@@ -557,7 +559,7 @@ pub fn compose_step() {
             (0, self.top, WIDTH, self.bottom)
         }
     }
-    // SAFETY: only the provider calls this, before dispatch, with no IPC in paint.
+    // SAFETY: only the provider calls this after replying; no IPC in paint.
     unsafe {
         if let Some(desktop) = (&mut *(&raw mut DESKTOP)).as_mut() {
             let workspace = &mut *(&raw mut WORKSPACE);
@@ -578,14 +580,16 @@ pub fn compose_step() {
                 top: COMPOSED_ROWS,
                 bottom: (COMPOSED_ROWS + 24).min(HEIGHT),
             };
-            if workspace.active != App::Terminal {
+            if workspace.session.visible != Some(App::Terminal) {
                 workspace.paint(&mut strip, desktop.theme());
             } else {
-                desktop.paint(&mut strip);
+                desktop.paint_in(&mut strip, workspace.session.layout());
             }
-            desktop.toolbar(&mut strip, ACTIVE);
+            crate::components::toolbar(&mut strip,desktop.theme(),workspace.session.layout(),
+                workspace.session.visible.map(|app| app as u8).unwrap_or(255));
             desktop.readiness(&mut strip, READY);
             workspace.launcher.paint(&mut strip, desktop.theme());
+            crate::session_view::paint(workspace,&mut strip,desktop.theme());
             COMPOSED_ROWS = strip.bottom;
             if COMPOSED_ROWS == HEIGHT {
                 print("[CONSOLE] desktop composed strips=25\n");
@@ -599,6 +603,14 @@ pub fn compose_step() {
                 print("\n");
                 print("[DESKTOP] visible app=");
                 decimal(workspace.active as usize);
+                print("\n");
+                print("[SESSION] visible=");
+                decimal(workspace.session.visible.map(|a|a as usize).unwrap_or(0));
+                print(" views="); decimal(workspace.session.count());
+                print(" panel="); decimal(workspace.session.panel as usize);
+                print(" maximized="); decimal(usize::from(workspace.session.layout().window.x == 0));
+                print(" notices="); decimal(workspace.activity.len);
+                print(" unread="); decimal(workspace.activity.unread());
                 print("\n");
                 if workspace.launcher.open {
                     print("[LAUNCHER] visible query=");

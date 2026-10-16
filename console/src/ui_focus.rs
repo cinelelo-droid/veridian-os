@@ -9,7 +9,9 @@ pub fn destination(app: App, overlay: bool) -> usize {
 }
 pub fn requested(old: usize, event: Event) -> Option<usize> {
     let low = match event {
-        Event::Launcher => (old & 127) | OVERLAY,
+        Event::Launcher | Event::Overview | Event::Activity | Event::Click(_, _) => {
+            (old & 127) | OVERLAY
+        }
         Event::Open(app) => app as usize,
         Event::Files => App::Files as usize,
         Event::Terminal => App::Terminal as usize,

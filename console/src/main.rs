@@ -36,6 +36,9 @@ use userland_rt::{call_deadline, entry_rdi, halt, park, print_dec, print_hex, re
 use veridian_shared::boot_info::*;
 use veridian_shared::console_contract as cc;
 mod actions;
+mod activity;
+mod session;
+mod session_view;
 mod buffer;
 mod canvas;
 mod components;
@@ -304,6 +307,8 @@ fn deliver_action(number: u8, clicked: bool) -> u32 {
     };
     let accepted = match action.effect {
         actions::Effect::Launcher => graphics::request_event(desktop_events::Event::Launcher),
+        actions::Effect::Overview => graphics::request_event(desktop_events::Event::Overview),
+        actions::Effect::Activity => graphics::request_event(desktop_events::Event::Activity),
         actions::Effect::Previous => graphics::request_previous(),
         actions::Effect::CycleTheme => {
             graphics::request_next_theme();
@@ -393,7 +398,7 @@ fn uart_drain_rx() -> u32 {
                         if update.left_pressed {
                             if let Some(action) = actions::hit_test(update.x, update.y) {
                                 n += deliver_action(action, true);
-                            } else if graphics::application_focused() {
+                            } else {
                                 graphics::request_event(desktop_events::Event::Click(
                                     update.x, update.y,
                                 ));

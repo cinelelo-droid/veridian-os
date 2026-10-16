@@ -28,6 +28,8 @@ pub enum Effect {
     CycleTheme,
     Launcher,
     Previous,
+    Overview,
+    Activity,
     Files,
     Terminal,
     Open(App),
@@ -131,6 +133,20 @@ pub const ACTIONS: &[Action] = &[
         dock: None,
         effect: Effect::CycleTheme,
     },
+    Action {
+        id: 10,
+        scan_code: 0x44,
+        title: b"Vista geral",
+        dock: None,
+        effect: Effect::Overview,
+    },
+    Action {
+        id: 11,
+        scan_code: 0x57,
+        title: b"Notificacoes",
+        dock: None,
+        effect: Effect::Activity,
+    },
 ];
 
 pub fn app(effect: Effect) -> Option<App> {
@@ -148,6 +164,8 @@ pub fn app_from_value(value: u8) -> Option<App> {
         .find(|&app| app as u8 == value)
 }
 pub const SEARCH_MENU: crate::layout::Rect = crate::layout::Rect::new(266, 0, 136, 27);
+pub const OVERVIEW_MENU: crate::layout::Rect = crate::layout::Rect::new(122, 0, 124, 27);
+pub const ACTIVITY_MENU: crate::layout::Rect = crate::layout::Rect::new(640, 0, 44, 27);
 /// Configuration mistakes fail the build before a label or input packet can overflow.
 pub const fn valid_catalog(catalog: &[Action]) -> bool {
     let mut index = 0;
@@ -247,6 +265,12 @@ pub fn hit_test(x: usize, y: usize) -> Option<u8> {
             .iter()
             .find(|a| a.effect == Effect::Launcher)
             .map(|a| a.id);
+    }
+    if inside(OVERVIEW_MENU, x, y) {
+        return Some(10);
+    }
+    if inside(ACTIVITY_MENU, x, y) {
+        return Some(11);
     }
     let area = NATIVE.dock(dock().count());
     for (index, action) in dock().enumerate() {

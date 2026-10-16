@@ -1,0 +1,85 @@
+// Production session, routing, bounded history and raster checks. No native credit.
+fn u63_completion(token:usize)->document_ops::Completion {
+    let mut name=[0;32];name[..5].copy_from_slice(b"n.txt");
+    document_ops::Completion{token,kind:document_ops::Kind::Save,name,revision:2,outcome:document_ops::Outcome::Saved(1)}
+}
+#[test]
+fn u63_lifecycle_restores_mru_and_never_duplicates_views() {
+    use actions::App::*;use session::{State,Control};let mut s=session::Session::new();
+    s.open(Files);s.open(Notes);s.open(Notes);assert_eq!(s.count(),3);
+    assert_eq!(s.control(Control::Minimize),Some(Files));assert_eq!(s.state(Notes),State::Minimized);
+    s.open(Notes);assert_eq!(s.state(Notes),State::Open);assert_eq!(s.count(),3);
+    assert_eq!(s.control(Control::Close),Some(Files));assert_eq!(s.state(Notes),State::Closed);
+    s.control(Control::Close);assert_eq!(s.visible,Some(Terminal));s.control(Control::Close);assert_eq!(s.visible,None);assert_eq!(s.count(),0);
+}
+#[test]
+fn u63_maximized_geometry_is_per_view_and_controls_follow_frame() {
+    use actions::App::*;use session::Control;let mut s=session::Session::new();
+    assert_eq!(s.hit_control(44,78),Some(Control::Close));assert_eq!(s.hit_control(64,78),Some(Control::Minimize));assert_eq!(s.hit_control(83,78),Some(Control::Maximize));
+    s.control(Control::Maximize);assert_eq!(s.layout().window,layout::MAXIMIZED.window);assert_eq!(s.hit_control(20,48),Some(Control::Close));assert_eq!(s.hit_control(83,78),None);
+    s.open(Notes);assert_eq!(s.layout().window,layout::NATIVE.window);s.open(Terminal);assert_eq!(s.layout().window,layout::MAXIMIZED.window);s.control(Control::Maximize);assert_eq!(s.layout().window,layout::NATIVE.window);
+}
+#[test]
+fn u63_close_minimize_and_restore_retain_dirty_draft_and_undo() {
+    use desktop_events::Event as E;let mut w=workspace::Workspace::new();w.open(actions::App::Notes);w.notes.key(b'x');
+    w.handle(E::Click(64,78));assert_eq!(w.active,actions::App::Terminal);assert_eq!(w.notes.document.text.value(),b"x");
+    w.open(actions::App::Notes);w.handle(E::Click(44,78));assert_eq!(w.session.state(actions::App::Notes),session::State::Closed);
+    w.open(actions::App::Notes);w.notes.key(26);assert_eq!(w.notes.document.text.value(),b"");w.notes.key(25);assert_eq!(w.notes.document.text.value(),b"x");assert!(w.notes.dirty());
+}
+#[test]
+fn u63_empty_desktop_and_pending_click_capture_physical_input() {
+    use desktop_events::Event as E;let mut w=workspace::Workspace::new();w.handle(E::Click(44,78));assert_eq!(w.session.visible,None);
+    assert!(!w.terminal_key(E::Key(b'x')));assert!(matches!(w.handle(E::Key(b'x')),workspace::Command::None));assert!(ui_focus::captured(0));
+    let word=ui_focus::requested(4,E::Click(64,78)).unwrap();assert!(ui_focus::captured(word));assert!(word>255);
+    w.handle(E::Terminal);assert!(w.terminal_key(E::Key(b'x')));assert!(matches!(w.handle(E::Key(b'x')),workspace::Command::TerminalByte(b'x')));
+}
+#[test]
+fn u63_overview_restores_minimized_view_and_consumes_cancel_click() {
+    use desktop_events::Event as E;let mut w=workspace::Workspace::new();w.open(actions::App::Notes);w.notes.key(b'x');w.handle(E::Click(64,78));
+    w.handle(E::Overview);assert_eq!(w.session.at(1),Some(actions::App::Notes));assert!(!w.terminal_key(E::Key(b'x')));w.handle(E::Navigate(keyboard::Navigation::Down));w.handle(E::Key(b'\n'));assert_eq!(w.active,actions::App::Notes);
+    w.handle(E::Overview);let cursor=w.notes.document.text.cursor;w.handle(E::Click(700,200));assert_eq!(w.session.panel,session::Panel::None);assert_eq!(w.notes.document.text.cursor,cursor);
+}
+#[test]
+fn u63_empty_overview_enter_opens_launcher_and_global_actions_are_discoverable() {
+    use desktop_events::Event as E;let mut w=workspace::Workspace::new();w.handle(E::Click(44,78));w.handle(E::Overview);w.handle(E::Key(b'\n'));assert!(w.launcher.open);
+    for &b in b"windows" {w.handle(E::Key(b));}assert_eq!(w.launcher.selected_id(),Some(10));w.handle(E::Key(b'\n'));assert_eq!(w.session.panel,session::Panel::Overview);
+    assert_eq!(keyboard::Keyboard::new().feed(0x44),Some(keyboard::Key::Shortcut(10)));assert_eq!(actions::hit_test(648,10),Some(11));assert_eq!(actions::hit_test(180,10),Some(10));
+}
+#[test]
+fn u63_only_accepted_completion_creates_one_notice_even_when_view_closed() {
+    let mut w=workspace::Workspace::new();assert!(!w.document_complete(u63_completion(1)));assert_eq!(w.activity.len,0);
+    w.open(actions::App::Notes);w.notes.key(b'x');w.notes.pending=Some(1);w.handle(desktop_events::Event::Click(44,78));assert!(w.document_complete(u63_completion(1)));
+    assert_eq!(w.activity.len,1);assert_eq!(w.activity.unread(),1);assert_eq!(w.activity.at(0).unwrap().name,u63_completion(1).name);assert!(!w.document_complete(u63_completion(1)));assert_eq!(w.activity.len,1);
+}
+#[test]
+fn u63_failure_notice_preserves_creation_uncertainty_and_draft() {
+    let mut w=workspace::Workspace::new();w.open(actions::App::Notes);w.notes.key(b'x');w.notes.pending=Some(8);let mut c=u63_completion(8);
+    c.outcome=document_ops::Outcome::SaveFailed(writer::Failure{error:streams::Error::File(d3_contract::D3_VFS_ERR_EXISTS),creation:writer::Creation::NotCreated,acknowledged:0,cleanup_complete:true});
+    assert!(w.document_complete(c));let n=w.activity.at(0).unwrap();assert!(!n.success);assert!(n.detail.contains("existe"));assert!(w.notes.dirty());assert_eq!(w.notes.document.text.value(),b"x");
+}
+#[test]
+fn u63_history_overflow_read_and_clear_preserve_sequences_and_unread_rows() {
+    let mut a=activity::Activity::new();for i in 1..=20 {a.record(u63_completion(i),"Guardado na RAM.");}
+    assert_eq!(a.len,12);assert_eq!(a.dropped,8);assert_eq!(a.at(0).unwrap().sequence,20);assert_eq!(a.at(11).unwrap().sequence,9);
+    a.mark(19);a.clear_read();assert_eq!(a.len,11);assert_eq!(a.unread(),11);assert_eq!(a.at(1).unwrap().sequence,18);a.mark_all();a.clear_read();assert_eq!(a.len,0);assert_eq!(a.unread(),0);assert_eq!(a.toast,None);
+}
+#[test]
+fn u63_activity_selection_keeps_notice_identity_when_new_result_arrives() {
+    use desktop_events::Event as E;let mut w=workspace::Workspace::new();w.activity.record(u63_completion(1),"first");w.handle(E::Activity);let selected=w.activity.selected;
+    w.activity.record(u63_completion(2),"second");assert_eq!(w.activity.selected,selected);w.handle(E::Key(b' '));assert!(w.activity.at(1).unwrap().read);assert!(!w.activity.at(0).unwrap().read);
+    w.handle(E::Key(b'\n'));assert_eq!(w.active,actions::App::Notes);assert_eq!(w.session.panel,session::Panel::None);assert_eq!(w.notes.document.text.value(),b"");
+}
+#[test]
+fn u63_panels_and_toasts_preserve_modal_and_do_not_send_keys_to_app() {
+    use desktop_events::Event as E;let mut w=workspace::Workspace::new();w.open(actions::App::Notes);w.notes.key(b'x');w.handle(E::Key(19));w.handle(E::Activity);w.handle(E::Key(b'y'));w.handle(E::Key(27));assert!(w.dialog.is_some());assert_eq!(w.notes.document.text.value(),b"x");
+    w.activity.record(u63_completion(1),"saved");w.handle(E::Click(754,45));assert_eq!(w.activity.toast,None);assert!(w.dialog.is_some());
+}
+#[test]
+fn u63_session_panels_desktop_and_maximized_frames_are_strip_equivalent() {
+    use desktop_events::Event as E;for theme in theme::THEMES.iter() {for mode in 0..5 {
+        let mut w=workspace::Workspace::new();w.open(actions::App::Notes);w.notes.key(b'x');w.activity.record(u63_completion(1),"Guardado na RAM.");
+        match mode {0=>{w.handle(E::Overview);},1=>{w.handle(E::Activity);},2=>{w.handle(E::Click(83,78));},3=>{w.handle(E::Click(44,78));w.handle(E::Click(44,78));},_=>{}}
+        let mut full=U55Pixels::new();w.paint(&mut full,theme);components::toolbar(&mut full,theme,w.session.layout(),w.session.visible.map(|a|a as u8).unwrap_or(255));session_view::paint(&w,&mut full,theme);
+        let mut strips=U55Pixels::new();for top in (0..600).step_by(24) {strips.top=top;strips.bottom=(top+24).min(600);w.paint(&mut strips,theme);components::toolbar(&mut strips,theme,w.session.layout(),w.session.visible.map(|a|a as u8).unwrap_or(255));session_view::paint(&w,&mut strips,theme);}assert_eq!(full.pixels,strips.pixels);assert!(full.pixels[480000..].iter().all(|&p|p==0xdeadbeef));
+    }}
+}

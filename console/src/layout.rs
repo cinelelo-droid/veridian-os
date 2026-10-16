@@ -34,6 +34,7 @@ impl Rect {
     }
 }
 
+#[derive(Clone, Copy)]
 pub struct Layout {
     pub menu: Rect,
     pub window: Rect,
@@ -92,4 +93,12 @@ pub const NATIVE: Layout = Layout {
     dock_slot: 88,
     icon_size: 36,
     icon_radius: 9,
+};
+
+/// The fixed application viewport stays centered; the session frame uses the work area.
+pub const MAXIMIZED: Layout = Layout {
+    window: Rect::new(0, 28, WIDTH, 502),
+    window_radius: 1,
+    window_title: Rect::new(296, 35, 208, 24),
+    ..NATIVE
 };

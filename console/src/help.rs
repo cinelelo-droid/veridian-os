@@ -12,7 +12,7 @@ const PAGES: &[&[&[u8]]] = &[
     &[
         b"Bem-vindo ao VeridianOS",
         b"Abre uma aplicacao no dock ou usa as teclas F1 a F7.",
-        b"Os ficheiros e o terminal mantem o seu estado ao alternar.",
+        b"Os botoes da moldura fecham, minimizam e expandem vistas.",
         b"No monitor podes ver processos, filtrar e atualizar a lista.",
         b"Nas definicoes podes escolher um ambiente claro ou escuro.",
         b"Ctrl+Espaco pesquisa. Alt+Tab regressa a ultima aplicacao.",
@@ -24,7 +24,7 @@ const PAGES: &[&[&[u8]]] = &[
         b"Esc volta ao terminal; no leitor volta primeiro a lista.",
         b"Setas selecionam. PageUp e PageDown mudam de pagina.",
         b"Ficheiros: Enter le; R atualiza ou rele o ficheiro.",
-        b"Processos: A mostra todos; V mostra ativos; R atualiza.",
+        b"F10 mostra vistas abertas. F11 consulta notificacoes.",
         b"F8 ou Ctrl+Espaco pesquisa apps. F9 ou Alt+Tab alterna.",
     ],
     &[

@@ -8,6 +8,8 @@ pub enum Event {
     Files,
     Terminal,
     Launcher,
+    Overview,
+    Activity,
     Click(usize, usize),
     Key(u8),
     Navigate(crate::keyboard::Navigation),

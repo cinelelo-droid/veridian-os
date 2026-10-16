@@ -1,0 +1,15 @@
+TIMESTAMP: 2026-10-16 UTC
+RUNNER: Codex / second implementation architect; QEMU TCG native validation pending.
+BASE: 9d3422717794b8d6a9cb7b3ab8010884479c7210; accepted integration c1c46da607a1bdfb5a3d015860be15412c201089.
+BRANCH: feat/u63-desktop-session
+COMMITS: Implementation commit follows; delivery commit adds final evidence.
+SCOPE: Bounded view lifecycle and per-view expanded frame; F10 overview, dock state,
+ empty desktop; F11 real accepted document operation notices, stable selection,
+ bounded history and read management. Retained application models and theme tokens.
+GATES: Production host130/0 at intermediate source. Native, mandatory, ABI and
+ selected source witnesses pending; final delivery replaces this pending record.
+DELIVERABLES: docs/U63_DESKTOP_SESSION.md; session/activity/session_view; host/native
+ gates and r_u63 witnesses. One END ledger row.
+never_touched: kernel/src, shared, init, pm, shell, libveridian, user, userland_rt,
+ tmpfs, registry, assistant, manifest, crates, vfs_server, docs/ring0, docs/audits,
+ conformance/abi-freeze-1.0.manifest.txt; parked table-direct-map-retention work.

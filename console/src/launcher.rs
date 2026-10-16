@@ -25,7 +25,12 @@ pub enum Choice {
 const fn launchable(effect: Effect) -> bool {
     matches!(
         effect,
-        Effect::Files | Effect::Terminal | Effect::Open(_) | Effect::CycleTheme
+        Effect::Files
+            | Effect::Terminal
+            | Effect::Open(_)
+            | Effect::CycleTheme
+            | Effect::Overview
+            | Effect::Activity
     )
 }
 const _: () = {
@@ -64,6 +69,8 @@ pub fn description(effect: Effect) -> &'static [u8] {
         Effect::Open(App::Preferences) => b"Escolhe o ambiente e consulta o sistema",
         Effect::Open(App::Help) => b"Descobre aplicacoes e atalhos",
         Effect::CycleTheme => b"Alterna entre os ambientes claro e escuro",
+        Effect::Overview => b"Restaura e alterna entre vistas abertas",
+        Effect::Activity => b"Consulta resultados das operacoes na RAM",
         _ => b"Abrir aplicacao",
     }
 }
@@ -76,6 +83,8 @@ fn aliases(effect: Effect) -> &'static [u8] {
         Effect::Open(App::Preferences) => b"settings preferencias aparencia ajustes",
         Effect::Open(App::Help) => b"help atalhos comecar",
         Effect::CycleTheme => b"theme claro escuro light dark",
+        Effect::Overview => b"windows janelas vistas overview minimizar",
+        Effect::Activity => b"notifications atividade avisos historico",
         _ => b"",
     }
 }

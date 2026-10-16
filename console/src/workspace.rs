@@ -16,6 +16,8 @@ pub enum Command {
     Remove([u8; 32]),
 }
 pub struct Workspace {
+    pub session: crate::session::Session,
+    pub activity: crate::activity::Activity,
     pub active: App,
     pub launcher: crate::launcher::Launcher,
     pub files: files::Browser,
@@ -32,6 +34,8 @@ pub struct Workspace {
 impl Workspace {
     pub const fn new() -> Self {
         Self {
+            session: crate::session::Session::new(),
+            activity: crate::activity::Activity::new(),
             active: App::Terminal,
             launcher: crate::launcher::Launcher::new(),
             files: files::Browser::new(),
@@ -49,6 +53,7 @@ impl Workspace {
     pub fn open(&mut self, app: App) -> Command {
         self.dialog = None;
         self.active = app;
+        self.session.open(app);
         self.launcher.close();
         self.launcher.visit(app);
         match app {
@@ -68,6 +73,8 @@ impl Workspace {
     }
     pub fn terminal_key(&self, event: Event) -> bool {
         self.active == App::Terminal
+            && self.session.visible == Some(App::Terminal)
+            && self.session.panel == crate::session::Panel::None
             && !self.launcher.open
             && self.dialog.is_none()
             && matches!(event, Event::Key(_))
@@ -75,7 +82,19 @@ impl Workspace {
     pub fn handle(&mut self, event: Event) -> Command {
         match event {
             Event::Launcher => {
+                self.session.panel = crate::session::Panel::None;
                 self.launcher.show();
+                return Command::Paint;
+            }
+            Event::Overview | Event::Activity => {
+                self.launcher.close();
+                self.session.show(if event == Event::Overview {
+                    crate::session::Panel::Overview
+                } else {
+                    crate::session::Panel::Activity
+                });
+                self.activity.selected = self.activity.at(0).map(|n| n.sequence);
+                self.activity.toast = None;
                 return Command::Paint;
             }
             Event::Files => return self.open(App::Files),
@@ -96,10 +115,42 @@ impl Workspace {
                             self.launcher.close();
                             return Command::NextTheme;
                         }
+                        if action.effect == crate::actions::Effect::Overview {
+                            return self.handle(Event::Overview);
+                        }
+                        if action.effect == crate::actions::Effect::Activity {
+                            return self.handle(Event::Activity);
+                        }
                     }
                     return Command::Paint;
                 }
             }
+        }
+        if self.session.panel != crate::session::Panel::None {
+            return crate::session_view::handle(self, event);
+        }
+        if let Event::Click(x, y) = event {
+            if self.activity.toast.is_some()
+                && controls::contains(crate::session_view::DISMISS, x, y)
+            {
+                self.activity.toast = None;
+                return Command::Paint;
+            }
+            if self.activity.toast.is_some() && controls::contains(crate::session_view::TOAST, x, y)
+            {
+                return self.handle(Event::Activity);
+            }
+            if self.dialog.is_none() {
+                if let Some(control) = self.session.hit_control(x, y) {
+                    if let Some(app) = self.session.control(control) {
+                        return self.open(app);
+                    }
+                    return Command::Paint;
+                }
+            }
+        }
+        if self.session.visible.is_none() {
+            return Command::None;
         }
         if self.dialog.is_some() {
             return self.modal(event);
@@ -271,6 +322,7 @@ impl Workspace {
         }
         self.dialog = None;
         self.active = App::Notes;
+        self.session.open(App::Notes);
         self.launcher.visit(App::Notes);
         Command::Paint
     }
@@ -326,6 +378,13 @@ impl Workspace {
         };
         if accepted {
             self.files_invalid = true;
+            self.activity.record(
+                completion,
+                match completion.kind {
+                    Kind::Save => self.notes.status.unwrap_or("Resultado da gravacao."),
+                    Kind::Remove => self.file_notice.unwrap_or("Resultado da remocao."),
+                },
+            );
         }
         accepted
     }
@@ -356,7 +415,20 @@ impl Workspace {
     }
     #[inline(never)]
     pub fn paint(&self, pixels: &mut impl Pixels, theme: &Theme) {
-        crate::components::scene_with_hint(pixels, theme, &crate::layout::NATIVE, self.hint());
+        if self.session.visible.is_none() {
+            crate::components::base(pixels, theme, self.session.layout());
+            controls::text(pixels, theme, 268, 260, b"A tua area de trabalho", false);
+            controls::text(
+                pixels,
+                theme,
+                224,
+                290,
+                b"F8 pesquisa aplicacoes. F10 mostra as vistas.",
+                true,
+            );
+            return;
+        }
+        crate::components::scene_with_hint(pixels, theme, self.session.layout(), self.hint());
         match self.active {
             App::Files => self.files.paint(pixels, theme),
             App::Processes => self.monitor.paint(pixels, theme),

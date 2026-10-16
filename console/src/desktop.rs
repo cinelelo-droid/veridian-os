@@ -54,10 +54,13 @@ impl Desktop {
     }
 
     pub fn paint(&self, pixels: &mut impl Pixels) {
-        components::scene(pixels, self.theme, &layout::NATIVE);
+        self.paint_in(pixels, &layout::NATIVE);
+    }
+    pub fn paint_in(&self, pixels: &mut impl Pixels, layout: &layout::Layout) {
+        components::scene(pixels, self.theme, layout);
         self.repaint(pixels);
-        self.toolbar(pixels, 0);
-        self.readiness(pixels, true);
+        components::toolbar(pixels, self.theme, layout, 0);
+        components::readiness(pixels, self.theme, layout, true);
     }
 
     pub fn toolbar(&self, pixels: &mut impl Pixels, active: u8) {

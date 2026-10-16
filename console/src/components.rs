@@ -19,6 +19,11 @@ pub fn scene(pixels: &mut impl Pixels, theme: &Theme, layout: &Layout) {
 }
 
 pub fn scene_with_hint(pixels: &mut impl Pixels, theme: &Theme, layout: &Layout, hint: &[u8]) {
+    base(pixels, theme, layout);
+    frame(pixels, theme, layout, hint);
+}
+
+pub fn base(pixels: &mut impl Pixels, theme: &Theme, layout: &Layout) {
     let p = &theme.palette;
     let wallpaper = Paint::Wallpaper(theme.wallpaper);
     fill(
@@ -76,6 +81,11 @@ pub fn scene_with_hint(pixels: &mut impl Pixels, theme: &Theme, layout: &Layout,
         p.muted,
         menu,
     );
+}
+
+fn frame(pixels: &mut impl Pixels, theme: &Theme, layout: &Layout, hint: &[u8]) {
+    let p = &theme.palette;
+    let wallpaper = Paint::Wallpaper(theme.wallpaper);
     let area = layout.window;
     let radius = layout.window_radius;
     shadow(
@@ -139,7 +149,11 @@ pub fn scene_with_hint(pixels: &mut impl Pixels, theme: &Theme, layout: &Layout,
         hint,
         UI,
         p.hint,
-        wallpaper,
+        if layout.hint_y < area.y + area.height {
+            Paint::Solid(p.paper)
+        } else {
+            wallpaper
+        },
     );
     let dock = layout.dock(actions::dock().count());
     shadow(
@@ -156,7 +170,11 @@ pub fn scene_with_hint(pixels: &mut impl Pixels, theme: &Theme, layout: &Layout,
 
 pub fn toolbar(pixels: &mut impl Pixels, theme: &Theme, layout: &Layout, active: u8) {
     let p = &theme.palette;
-    let title = actions::title(active);
+    let title = if active == 255 {
+        b"Secretaria".as_slice()
+    } else {
+        actions::title(active)
+    };
     fill(pixels, layout.active_menu, Paint::Solid(p.menu));
     label(
         pixels,
@@ -167,16 +185,18 @@ pub fn toolbar(pixels: &mut impl Pixels, theme: &Theme, layout: &Layout, active:
         p.ink,
         Paint::Solid(p.menu),
     );
-    fill(pixels, layout.window_title, theme.title(layout));
-    label(
-        pixels,
-        (WIDTH - UI.measure(title)) / 2,
-        layout.window_title.y + 4,
-        title,
-        UI,
-        p.title_ink,
-        theme.title(layout),
-    );
+    if active != 255 {
+        fill(pixels, layout.window_title, theme.title(layout));
+        label(
+            pixels,
+            (WIDTH - UI.measure(title)) / 2,
+            layout.window_title.y + 4,
+            title,
+            UI,
+            p.title_ink,
+            theme.title(layout),
+        );
+    }
     let dock = layout.dock(actions::dock().count());
     rounded(
         pixels,

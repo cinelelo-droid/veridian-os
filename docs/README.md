@@ -143,3 +143,5 @@ commit it names, not a standing contract.
 - [U61 editor tools](U61_EDITOR_WORKBENCH.md) — selection, undo/redo, clipboard and document search.
 
 - [U62 global launcher](U62_GLOBAL_LAUNCHER.md) — searchable apps/actions, recent switching and preserved input.
+
+- [U63 desktop session](U63_DESKTOP_SESSION.md) — view lifecycle, overview and real operation notifications.
