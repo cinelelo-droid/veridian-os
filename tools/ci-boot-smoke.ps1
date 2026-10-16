@@ -952,6 +952,15 @@ try {
                 # claims a fresh child window (repeatability), the
                 # traversal-ish name is rejected client-side, and the
                 # absent member fails closed server-side.
+                # Lane-11 teardown: hello now exits deliberately (goodbye
+                # + SYS_PROCESS_EXIT), so SIX sequential runs must all
+                # succeed — the old four-window lifetime cap is gone and
+                # each reclaimed bank re-hosts a later generation
+                # ([exec] bank N exit-notify / reclaimed markers).
+                @{ Command = 'run hello'; Expected = 'spawned tid=' },
+                @{ Command = 'run hello'; Expected = 'spawned tid=' },
+                @{ Command = 'run hello'; Expected = 'spawned tid=' },
+                @{ Command = 'run hello'; Expected = 'spawned tid=' },
                 @{ Command = 'run hello'; Expected = 'spawned tid=' },
                 @{ Command = 'run hello'; Expected = 'spawned tid=' },
                 @{ Command = 'run ..'; Expected = 'invalid program name' },

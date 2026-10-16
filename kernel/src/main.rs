@@ -1247,6 +1247,13 @@ fn ipc_self_test() {
         for idx in 4..=7 {
             let mut thread = sched::scheduler::THREADS[idx].lock();
             *thread = None;
+            drop(thread);
+            // LANE-11: the slot-free contract is the same one
+            // `delete_thread` upholds — release any TCB-object binding
+            // naming the freed index (none exist for these dummies, but
+            // the invariant is uniform: a freed slot never leaves a
+            // bound_thread pair behind).
+            crate::cap::space::unbind_tcb_objects_for_thread(idx);
         }
     }
 

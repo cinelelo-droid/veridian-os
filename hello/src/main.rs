@@ -2,16 +2,24 @@
 //!
 //! Staged into the initramfs as `hello.elf` and spawned at runtime by
 //! the init exec service (`init/src/exec.rs`) when the interactive
-//! shell issues `run hello`. Its only job is to prove a real ring-3
-//! process ran under a fresh VSpace/CSpace: it prints a banner and its
-//! own kernel thread id (SYS_THREAD_ID — a live cap-mediated syscall,
-//! not a static string), then parks in a yield loop like every other
-//! long-lived agent.
+//! shell issues `run hello`. It is the *deliberately exiting* child:
+//! it prints a banner and its own kernel thread id (SYS_THREAD_ID — a
+//! live cap-mediated syscall, not a static string), announces its exit
+//! to the exec server with a one-word SYS_SEND goodbye on child slot 4
+//! (`EXEC_CMD_EXIT`), then invokes SYS_PROCESS_EXIT and never returns.
 //!
 //! Child CSpace contract (provisioned by the exec loader): slot 0 =
-//! self TCB (WRITE), slot 1 = registry endpoint (WRITE), slot 2 =
-//! scratch frame, slot 3 = own endpoint (RW|GRANT). `hello` uses none
-//! of them — SYS_PRINT and SYS_THREAD_ID need no caps.
+//! EMPTY (no self-TCB cap — `destroy_cspace` refuses a TCB-bearing
+//! CSpace, so the exec loader leaves it out), slot 1 = registry
+//! endpoint (WRITE), slot 2 = scratch frame, slot 3 = own endpoint
+//! (RW|GRANT), slot 4 = exec endpoint (WRITE — the goodbye channel).
+//!
+//! The goodbye is a rendezvous: SYS_SEND blocks until the exec server
+//! pops the message, so the parent provably learns the child's TID
+//! before `SYS_PROCESS_EXIT` starts the kernel teardown (sibling gate
+//! → CSpace destroy → dying → reaper: VSpace destroy + TCB delete).
+//! Any failure on the goodbye path parks the child instead — a child
+//! that announced nothing must never run the exit path half-way.
 
 #![no_std]
 #![no_main]
@@ -27,18 +35,80 @@ fn panic(_: &PanicInfo) -> ! {
 }
 
 const SYS_YIELD: u64 = 0;
+const SYS_SEND: u64 = 1;
 const SYS_PRINT: u64 = 4;
 const SYS_THREAD_ID: u64 = 5;
+const SYS_PROCESS_EXIT: u64 = 49;
+
+/// Child CSpace slot carrying the WRITE mint of the exec service
+/// endpoint (`EXEC_CHILD_EXEC_EP_SLOT` in init/src/execproto.rs).
+const EXEC_EP_SLOT: u64 = 4;
+/// Exec request label (`EXEC_REQ_LABEL`).
+const EXEC_REQ_LABEL: u64 = 0xE5EC_0000_0000_0001;
+/// One-word exit-notification command (`EXEC_CMD_EXIT`).
+const EXEC_CMD_EXIT: u64 = 2;
 
 #[unsafe(no_mangle)]
 pub extern "C" fn _start() -> ! {
     print(b"[hello] exec-loader child alive, tid=");
     let tid = syscall2(SYS_THREAD_ID, 0, 0);
     print_dec(tid);
-    print(b"\n[hello] parked - exec spawn path verified\n");
+    print(b"\n[hello] exiting via exec goodbye\n");
+
+    // Exit notification: a one-word SYS_SEND on the exec endpoint.
+    // Blocking until the server pops it is the whole point — the
+    // parent records "bank N is exiting" before the teardown starts.
+    let sent = exec_goodbye();
+    if sent == u64::MAX {
+        // The goodbye never reached the server: exiting anyway would
+        // strand the bank in LIVE forever. Park instead — fail-closed.
+        print(b"[hello] goodbye send failed; parking (bank stays live)\n");
+        park();
+    }
+
+    // SYS_PROCESS_EXIT never returns: the kernel tears down the CSpace,
+    // blocks this thread Inactive, and the post-switch reaper destroys
+    // the VSpace and frees the scheduler slot.
+    syscall2(SYS_PROCESS_EXIT, 0, 0);
+
+    // Unreachable on success. If the syscall ever returned an error the
+    // process would be half-torn (CSpace already gutted) — park rather
+    // than execute more code on a destroyed capability space.
+    print(b"[hello] SYS_PROCESS_EXIT returned; parking\n");
+    park();
+}
+
+fn park() -> ! {
     loop {
         syscall2(SYS_YIELD, 0, 0);
     }
+}
+
+/// One-word SYS_SEND: rdi=endpoint, rsi=word0, rdx=label, all extra
+/// fields zero. Returns 0 when the message was delivered (the sender
+/// was popped and unblocked), u64::MAX on failure.
+fn exec_goodbye() -> u64 {
+    let ret: u64;
+    unsafe {
+        asm!(
+            "syscall",
+            inout("rax") SYS_SEND => ret,
+            inout("rdi") EXEC_EP_SLOT => _,
+            inout("rsi") EXEC_CMD_EXIT => _,
+            inout("rdx") EXEC_REQ_LABEL => _,
+            inout("r10") 0u64 => _,
+            inout("r8") 0u64 => _,
+            inout("r9") 0u64 => _,
+            inout("r12") 0u64 => _,
+            inout("r13") 0u64 => _,
+            inout("r14") 0u64 => _,
+            in("r15") 0u64, // block until the server pops us
+            out("rcx") _,
+            out("r11") _,
+            options(nostack)
+        );
+    }
+    ret
 }
 
 fn print(msg: &[u8]) {

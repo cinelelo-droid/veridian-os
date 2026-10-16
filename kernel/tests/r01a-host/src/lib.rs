@@ -1245,23 +1245,30 @@ pub mod sched {
         /// (lone-thread kill) unmaps and frees the stack once.
         pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
             let stack = {
-                let mut entry = THREADS
+                let mut guard = THREADS
                     .get(thread_idx)
                     .ok_or("invalid thread index")?
                     .lock();
-                let entry = entry.as_mut().ok_or("empty thread slot")?;
+                let entry = guard.as_mut().ok_or("empty thread slot")?;
                 if entry.tcb.active_vcpu.load(core::sync::atomic::Ordering::Acquire) != 0 {
                     return Err("thread is running a vCPU");
                 }
-                entry.tcb.dying = true;
-                // In the real kernel there are IPC queue purges and other checks
-                // here.  The host harness simply refuses for active_vcpu.
-                entry.tcb.dying = false;
-                entry
+                // In the real kernel there are IPC queue purges and other
+                // checks here, then `*thread = None` frees the slot BEFORE
+                // the binding sweep and the VMM work. The host mirror now
+                // frees the slot too — the L13-5 generation probe must see
+                // the freed slot as dead for the sweep to release.
+                let stack = entry
                     .tcb
                     .provisioned_user_stack
-                    .map(|phys| (entry.tcb.vspace_root, phys, entry.tcb.provisioned_user_stack_va))
+                    .map(|phys| (entry.tcb.vspace_root, phys, entry.tcb.provisioned_user_stack_va));
+                *guard = None;
+                stack
             };
+            // LANE-11 mirror: production `delete_thread` sweeps every
+            // TCB-object binding naming the freed index so the retained
+            // TCB cap re-binds on the next generation.
+            crate::cap::space::unbind_tcb_objects_for_thread(thread_idx);
             if let Some((vspace_root, stack_phys, stack_va)) = stack {
                 let vspace_dead = vspace_root != crate::mm::address::PhysAddr::ZERO
                     && !crate::mm::vmm::vspace_is_registered(vspace_root);
@@ -6942,6 +6949,11 @@ pub mod lane13_resume_frame_atomicity;
 // init's elfplan, validates all PT_LOADs before mapping, and honors the
 // filesz<=memsz / null-vaddr / wrap-around reject set.
 pub mod exec_loader_bounds;
+
+// Lane-11 (exec-loader) teardown: delete-time unbind of TCB-object
+// bindings — the release point that frees a dead child's binding for
+// slot recycling and lets the retained TCB object re-bind on respawn.
+pub mod lane11_exec_reap;
 
 // Lane-08 (virtio-drivers): SYS_VIRTIO_SETUP_QUEUE / SYS_VIRTIO_NOTIFY
 // fail-closed gate — index/size bounds vs device facts, ring GPAs inside

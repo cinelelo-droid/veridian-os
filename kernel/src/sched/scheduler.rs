@@ -1850,17 +1850,31 @@ fn pick_next_inner(q: &mut CoreQueue) -> usize {
     for pri in (0..NUM_PRIORITIES).rev() {
         let mut curr = q.ready[pri].head;
         while let Some(idx) = curr {
-            let (next, runnable) = {
+            let (next, runnable, save_pending) = {
                 let thread = THREADS[idx].lock();
                 if let Some(ref entry) = *thread {
                     (
                         entry.tcb.next_ready,
                         entry.tcb.state == ThreadState::Ready && !entry.tcb.is_migrating,
+                        entry.tcb.switch_out_pending.is_some(),
                     )
                 } else {
-                    (None, false)
+                    (None, false, false)
                 }
             };
+            // L11 (deferred-save window): a Ready thread whose register
+            // save is still deferred to its outgoing core's switch_to
+            // (`switch_out_pending`) is a legitimate queue entry but its
+            // `switch_ctx` does NOT yet hold the saved context — picking
+            // it now hands switch_to a stale rsp that can point at reused,
+            // zeroed stack (the L13-7 corrupt resume frame). Skip it
+            // WITHOUT unlinking: the entry stays queued and becomes
+            // pickable as soon as the deferred save lands. Truly stale
+            // entries below are still unlinked (the old contract).
+            if save_pending {
+                curr = next;
+                continue;
+            }
             if runnable {
                 remove_from_ready_queues_inner(q, idx);
                 return idx;
@@ -2228,7 +2242,25 @@ pub fn timer_tick(_tick: u64) {
     // into a waiter that already returned SYS_ERR_IPC_TIMEOUT.
     for &(thread_idx, generation) in &ipc_timeouts[..ipc_timeout_count] {
         if crate::cap::space::remove_timed_out_thread_from_ipc_queues(thread_idx, generation) {
-            unblock_thread_at(thread_idx, Some(generation), |_| true);
+            // L03-IPC (dequeue→wake sweep): pin this authority wake to the
+            // wait that actually timed out — `ipc_timed_out` is still set
+            // only for that instance. Between the expiry scan above and
+            // this deferred purge the waiter may have consumed the flag on
+            // a racing delivery wake and re-blocked into a FRESH
+            // same-generation wait (the wait-instance residue
+            // `wake_target_is_live` cannot express); an unpinned
+            // `|_| true` confirm then wakes that new wait with no delivery
+            // — the receiver reads its own unwritten frame (input regs
+            // echoed back), its live receiver link is orphaned for the
+            // next stale-pop, and the mid-`block_current` Ready+enqueue
+            // can push a ready entry whose switch frame was never saved
+            // (L13-7 corrupt resume frame). With the pin, a recycled wait
+            // is refused and completes on its own edge (delivery, armed
+            // deadline); the genuinely timed-out waiter still has the
+            // flag set and is woken exactly as before.
+            unblock_thread_at(thread_idx, Some(generation), |e| {
+                e.tcb.ipc_timed_out
+            });
         }
     }
 
@@ -3406,6 +3438,21 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
         drop(thread);
         drop(q);
 
+        // LANE-11: release every dead TCB-object binding that still names
+        // this thread index. `alloc_slot` recycles scheduler slots, so a
+        // stale `bound_thread_idx` would silently alias the next thread
+        // created here - every `SYS_TCB_*` verb resolves its target
+        // through that binding - and `SYS_TCB_CREATE` refuses a
+        // still-bound object (a supervisor's retained TCB cap could then
+        // never re-bind for the next generation). TCB objects are
+        // scheduler-managed and survive; this sweep is their only
+        // release point. L13-5: the sweep is generation-exact — the slot
+        // may already host a new occupant, whose live binding must
+        // survive while the dead generation's pair is tombstoned. Runs
+        // with no scheduler locks held - same CAP_SPACE ordering
+        // contract as `remove_thread_from_ipc_queues`.
+        crate::cap::space::unbind_tcb_objects_for_thread(thread_idx);
+
         // C2-D7 (feature `pi-inheritance`): a dying/exited donor leaves no
         // stale record — release its donation edge on the recorded peer.
         #[cfg(feature = "pi-inheritance")]
@@ -4099,6 +4146,35 @@ fn execute_switch(pending: PendingSwitch) {
                         e.tcb.kernel_stack_top,
                     )
                 });
+                // Full wait/save context of the refused frame —
+                // `rsp == syscall_frame - 56` names a stale fastpath mock
+                // (a pick consumed the pre-save switch_ctx of a thread
+                // whose deferred switch-out save had not landed), while a
+                // non-matching rsp names a different producer.
+                let new_wait_ctx = THREADS[new_idx].lock().as_ref().map(|e| {
+                    (
+                        e.tcb.syscall_frame,
+                        e.tcb.switch_out_pending,
+                        e.tcb.is_migrating,
+                        e.tcb.dying,
+                        e.tcb.assigned_cpu,
+                        e.tcb.active_on_cpu,
+                        e.tcb.ipc_deadline,
+                    )
+                });
+                crate::serial_println!(
+                    "[L13-7]   new_wait(syscall_frame={:?} sw_out={:?} migr={:?} dying={:?} cpu={:?} on={:?} deadline={:?}) rsp_vs_mock={:?}",
+                    new_wait_ctx.map(|t| t.0),
+                    new_wait_ctx.map(|t| t.1),
+                    new_wait_ctx.map(|t| t.2),
+                    new_wait_ctx.map(|t| t.3),
+                    new_wait_ctx.map(|t| t.4),
+                    new_wait_ctx.map(|t| t.5),
+                    new_wait_ctx.map(|t| t.6),
+                    new_wait_ctx.map(|t| {
+                        if t.0 != 0 { (new_rsp as i64).wrapping_sub(t.0 as i64 - 56) } else { i64::MIN }
+                    })
+                );
                 let old_state = pending.old_idx.and_then(|oi| {
                     THREADS[oi].lock().as_ref().map(|e| {
                         (

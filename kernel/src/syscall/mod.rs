@@ -1613,23 +1613,21 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 return u64::MAX;
             }
 
-            let clear_result =
-                crate::cap::space::with_tcb_object_mut(&tcb_cap, |tcb_obj| match tcb_obj
-                    .bound_thread_idx()
-                {
-                    Some(bound_idx) if bound_idx == target_idx => {
-                        tcb_obj.unbind_thread();
-                        Ok(())
-                    }
-                    Some(_) => Err("TCB object binding changed during delete"),
-                    None => Err("TCB object is not bound to any thread"),
+            // LANE-11 + L13-5: `delete_thread` already ran the
+            // generation-exact unbind sweep — the dead (idx, generation)
+            // pair is gone, so an unbound object is the normal
+            // post-delete state, not a failure. A binding that still
+            // resolves live names a NEW-generation rebind that arrived
+            // mid-delete through a second cap to this object (the slot
+            // recycled before the sweep ran): a valid live binding,
+            // never this delete's residue — keep it. The probe
+            // tombstones any dead pair it finds.
+            let post_delete =
+                crate::cap::space::with_tcb_object_mut(&tcb_cap, |tcb_obj| {
+                    let _ = tcb_obj.bound_thread_live_idx();
                 });
-            match clear_result {
-                Some(Ok(())) => 0,
-                Some(Err(err)) => {
-                    crate::serial_println!("[SYSCALL] SYS_TCB_DELETE: {}", err);
-                    u64::MAX
-                }
+            match post_delete {
+                Some(()) => 0,
                 None => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_DELETE: invalid TCB object");
                     u64::MAX
@@ -4222,7 +4220,68 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             e.tcb.reply_thread == Some(server_idx)
                         });
                         arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
-                        unsafe { core::ptr::read_volatile(&frame.rax) }
+                        // L11: consume a committed pending delivery BEFORE
+                        // trusting the frame — the SYS_SEND arm delivers to
+                        // this pushed receiver slot exclusively through
+                        // `pending_ipc`, while a SYS_CALL sender's reply_recv
+                        // fastpath writes the frame directly.  Reading
+                        // `frame.rax` first dropped every plain-SEND message
+                        // (the exec child's EXEC_CMD_EXIT goodbye) and echoed
+                        // the call's own input registers back to userspace —
+                        // the '[exec] bad label=…0002 word0=34' symptom that
+                        // stranded DRAINING exec banks.  Same contract as the
+                        // sibling `ReceiveResult::Blocked` arm below.
+                        let resumed_idx = match scheduler::current_thread_idx() {
+                            Some(idx) => idx,
+                            None => return u64::MAX,
+                        };
+                        let pending =
+                            scheduler::with_tcb_mut(resumed_idx, |tcb| {
+                                tcb.take_pending_ipc()
+                            })
+                            .flatten();
+                        if let Some(pending) = pending {
+                            let cap_slots = pending.cap_slots;
+                            let cap_count = pending.cap_count;
+                            let rx_out_ptr = frame.r14;
+                            let mut copyout_failed = false;
+                            if rx_out_ptr != 0 {
+                                if let Err(err) = write_recv_output(
+                                    rx_out_ptr,
+                                    pending.sender_tid,
+                                    &pending.message,
+                                    &cap_slots,
+                                    cap_count,
+                                ) {
+                                    crate::serial_println!(
+                                        "[SYSCALL] SYS_REPLY_RECV chained-wait copy_to_user failed: {}",
+                                        err
+                                    );
+                                    copyout_failed = true;
+                                }
+                            }
+                            if copyout_failed {
+                                SYS_ERR_IPC_COPYOUT
+                            } else {
+                                frame.rdx = pending.message.info.label;
+                                frame.rsi = pending.sender_tid;
+                                frame.rdi = endpoint_cap.badge;
+                                frame.r8 = if pending.message.info.length > 1 {
+                                    1
+                                } else {
+                                    0
+                                };
+                                frame.r9 = cap_count as u64;
+                                if cap_count > 0 {
+                                    frame.r12 = cap_slots[0];
+                                } else {
+                                    frame.r12 = 0;
+                                }
+                                pending.message.words[0]
+                            }
+                        } else {
+                            unsafe { core::ptr::read_volatile(&frame.rax) }
+                        }
                     }
                 } else {
                     // L03-IPC (apex residual): capture the popped sender's
