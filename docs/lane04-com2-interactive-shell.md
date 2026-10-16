@@ -62,14 +62,18 @@ marker keep `LINUX_MAX_EXITS` and the init/userspace graces unchanged.
 Same arming on both backends (SVM VMCB path and the VMX
 `LINUX_SESSION_ARMED`/deadline atomics in `vmx.rs`).
 
-## Guest tick = hlt-wake (audit)
+## Guest tick = hlt-wake (audit) + linux-guest-preempt
 
-Jiffies advance only when the guest executes `hlt` and the hypervisor
-injects IRQ0 (or IRQ3 for COM2 traffic, which has priority). There is
-no periodic timer source — see
-`docs/lane04-guest-timer-jitter-audit.md` for the full mechanism, why a
-naive per-exit IRQ0 wire is wrong in both directions (over-ticking and
-lost ticks without an IRR model), and what a real fix requires.
+Without `linux-guest-preempt`, jiffies advance only when the guest
+executes `hlt` (or another interceptable event) and the hypervisor
+injects IRQ0 — the TSC-derived accumulator accrues owed ticks at
+every exit boundary but a pure-spin guest never exits. The opt-in
+`linux-guest-preempt` kernel feature arms a host LAPIC 10 ms periodic
+source + the SVM physical-INTR intercept during the guest run, so a
+CPU-bound guest still yields bounded-cadence `#VMEXIT 0x60`
+preemption points — live-validated 2026-10-16 (`intr=634`; the
+concurrent `nanosleep` task completes mid-hog — see the audit doc's
+A/B evidence table). Details: `docs/lane04-guest-timer-jitter-audit.md`.
 
 ## Evidence (verbatim, kernel/logs/lane04/)
 
