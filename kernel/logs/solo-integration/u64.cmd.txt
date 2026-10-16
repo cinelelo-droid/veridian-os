@@ -1,14 +1,63 @@
 TIMESTAMP: 2026-10-16 UTC
-RUNNER: Codex / second implementation architect; native validation pending.
-BASE: 09024f60c4cf6f8d52ada0fac49261d93714f61f; accepted integration c1c46da607a1bdfb5a3d015860be15412c201089.
+RUNNER: Codex / second implementation architect; QEMU10.0.13 TCG, cpu=max,
+ smp1, OVMF, -icount shift=3,sleep=on. Exact toolchain retained.
+BASE: 09024f60c4cf6f8d52ada0fac49261d93714f61f (delivered U63);
+ accepted integration c1c46da607a1bdfb5a3d015860be15412c201089.
 BRANCH: feat/u64-document-workbench
-COMMITS: Implementation commit follows; final evidence delivery follows validation.
-SCOPE: Four Notes documents, shared snapshot budget with separate timelines,
- cross-document clipboard, protected close, real file import into a new tab,
- per-document pending-save ownership and notifications. Existing RAM-only SDK.
-GATES: Production host143/0; native, mandatory, ABI and source witnesses pending.
-DELIVERABLES: docs/U64_DOCUMENT_WORKBENCH.md; notebook/history/model integration,
- host/native runners and r_u64; one END ledger row.
+COMMITS: 1413ca93c implementation; 9efdac8ef document reuse and empty timeline;
+ 6566fc57c collector; b51c79a4f capture readiness; 47969a879 sampling finding/witness;
+ final evidence delivery follows.
+SCOPE: Four retained Notes documents; global clipboard within Notes; separate
+ timelines in one33-state snapshot pool; typed capacity/pending refusals;
+ Ctrl+Tab/Shift+Ctrl+Tab and mouse routing; protected document close; new-tab file
+ copies; background save completion bound to its pending document. Existing
+ RAM-only, exclusive-name SDK.14 visible editor lines; existing session/themes.
+GATES:
+ - Production143/0 including13 U64 cases: independent state/history, shared
+   clipboard,1200 mixed operations, capacity, pending close, modal protection,
+   background completion/duplicate refusal, import admission and themed strips.
+ - SDK178/0, process71/0 and launch113/0. Source receipts74/64/17/49 files;
+   all source pins verified against the current tree.
+ - Selected source/contract witnesses674/0; all43 exact inherited exclusions
+   reproduced using the SAME final compiled binary on current/pre-U64 source roots.
+   SHA256 f0ec48a3ffe76e80dcb522cba5d0541bdfbf6ebfc3289d82b1db55fc68b6f7bc.
+   Source-root comparison, not an independently compiled baseline crate.
+ - Focused native session PASS at clean b51c79a4f: actual PS/2 keyboard/mouse,
+   A submitted and Ctrl+Tab to B in one QMP batch, background result ownership,
+   Alpha copied/pasted into Beta, per-document undo/redo, mouse close confirmation,
+   cancellation then confirmed discard, mouse add, actual49-byte file import,
+   four-document limit and refusal preserving Fourth, dark theme.
+ - Actual unsubmitted echo Tabs- survived the whole workflow and completed
+   Tabs-ok. Native cat exited0 and returned exactly Alpha, five bytes, between
+   the observed spawn receipt and the same PID's exit after excluding only known
+   complete diagnostic lines. Original response/offsets/digests retained.
+ - Four credited original VGA captures,11 independently reverified UI/mono texts
+   and pointer masks. All157 native source pins verified.
+ - A closed-slot search query leak was reproduced142/1 and corrected143/0. New
+   empty-history recording establishes its own baseline. The candidate replay
+   was explicitly stopped for the correction; original BOUND/stop receipt kept.
+ - Pointer sampler replay remains BOUND. All8 original dark samples are retained;
+   four text masks postvalidated separately without pointer credit. Complete
+   replay waits for fresh painted-position receipts and passes with the same
+   product console ELF, unchanged8-sample retry bound and no timeout widening.
+   ELF SHA256 4c6b83ca8e08773722b32b3faeb5b45fdba9e8229aacec4a8211595b023a7587.
+ - Old viewport expectation16 was retargeted to the admitted14-line area; the
+   initial129/1 production log is retained. No new source-suite exclusion.
+ - Both mandatory CONTRIBUTING cargo checks PASS at clean implementation HEAD;
+   ABI freeze PASS105 transitions and frozen surface identical; fonts11906bytes,
+   manifest27 members; observer helpers29/0; touched small-file format checks.
+   Clean-delivery mandatory/ABI/selected checks are re-derived before push.
+ - Console51/60 slots (46 LOAD+4 stack+1 DDENV); shell99/100 unchanged; no new TCB.
+   Native prologue observations retained; no complete static stack-proof claim.
+ - Disk delta solely existing D2/D3 scratch bytes[2560,3072), verified against the
+   exact preboot image and pattern. All other image hashes unchanged.
+ - Protected paths unchanged from BASE; kernel census251 Rust/176388LF/848 legacy
+   lexical unsafe block/fn/impl/174 asm! substrings; parked six checksums PASS.
+ - Older full native scenarios not rerun; their production H models carried.
+DELIVERABLES: docs/U64_DOCUMENT_WORKBENCH.md; notebook/shared history integration,
+ host/native runners and r_u64; one END ledger row; kernel/logs/u64/validation.json
+ with62 retained artifacts. External /workspace/scratch/u64-prepush-receipt.json
+ and u64-publication.json bind clean delivery gates and remote equality to HEAD.
 never_touched: kernel/src, shared, init, pm, shell, libveridian, user, userland_rt,
  tmpfs, registry, assistant, manifest, crates, vfs_server, docs/ring0, docs/audits,
  conformance/abi-freeze-1.0.manifest.txt; parked table-direct-map-retention files.

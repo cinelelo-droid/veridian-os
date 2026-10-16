@@ -4,6 +4,7 @@ import hashlib
 import importlib
 import importlib.util
 import json
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -38,6 +39,15 @@ def main():
     records=session['commands'];flows=[r for r in records if r.get('notebook_native_workflow')];assert len(flows)==1
     flow=flows[0];assert flow['capacity']==4 and flow['clipboard_across_documents'] and flow['undo_redo_per_document'] and flow['close_cancel_then_confirm'] and flow['actual_file_import_bytes']==49
     assert any(r.get('command')=='run cat tmp:u64-a.txt' and r['completed'] for r in records)
+    saved=load(SCRATCH/'u64-saved-file-postvalidation.json');assert saved['session_sha256']==sha(native/'session.json')
+    response=next(r['response'].encode('ascii') for r in records if r.get('command')=='run cat tmp:u64-a.txt')
+    visible,positions=importlib.import_module('run-u43-tcg').echo_view(response)
+    found=re.search(rb'spawned cat pid=(\d+) state=live\n(.*?)wait pid=\1 exited code=0',visible,re.S)
+    assert found and found[2]==b'Alpha' and saved['bytes']==5
+    assert hashlib.sha256(response).hexdigest()==saved['response_sha256']
+    assert hashlib.sha256(found[2]).hexdigest()==saved['payload_sha256']
+    assert [positions[found.start(2)],positions[found.end(2)-1]+1]==saved['raw_span']
+    keep(SCRATCH/'u64-saved-file-postvalidation.json','saved-file-postvalidation.json')
     captures=[r for r in records if r.get('notebook_glyphs_verified')];assert len(captures)==4
     texts=0
     for rec in captures:
@@ -103,7 +113,7 @@ def main():
     protected=load(SCRATCH/'u64-protected-checks.json');assert protected['protected_delta']==[]
     result={'lane':'U64','base':'09024f60c4cf6f8d52ada0fac49261d93714f61f','head_at_collection':subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(),'dirty_at_collection':bool(subprocess.check_output(['git','status','--porcelain'],cwd=ROOT)),
         'host':host,'selected_source_witnesses':{'passed':674,'inherited_exclusions':43,'comparison':'same final compiled binary on current/pre-U64 source roots; not an independently compiled baseline'},
-        'native':{'verdict':'PASS','implementation_head':session['head'],'implementation_dirty':session['dirty'],'scope':image['scenario'],'captures':4,'independently_reverified_texts':texts,'source_files':len(image['source_sha256']),'console_load_pages':image['console_load_pages'],'console_demand':image['console_demand'],'console_band':image['console_band'],'console_elf_sha256':sha(native/'stage/console.elf'),'same_console_elf_as_pointer_bound':True,'backend':'QEMU 10.0.13 TCG, cpu=max, smp1; no hardware/performance claim','workflow':flow,'older_full_scenarios':'not rerun; production H models carried','startup_disk_scratch':{'range':[offset,offset+512],'before_sha256':image['sha256']['d1.img'],'after_sha256':sha(native/'d1.img'),'scope':'existing D2/D3 startup scratch only; no new disk writer'}},
+        'native':{'verdict':'PASS','implementation_head':session['head'],'implementation_dirty':session['dirty'],'scope':image['scenario'],'captures':4,'independently_reverified_texts':texts,'source_files':len(image['source_sha256']),'console_load_pages':image['console_load_pages'],'console_demand':image['console_demand'],'console_band':image['console_band'],'console_elf_sha256':sha(native/'stage/console.elf'),'same_console_elf_as_pointer_bound':True,'backend':'QEMU 10.0.13 TCG, cpu=max, smp1; no hardware/performance claim','workflow':flow,'saved_file_exact_bytes':saved,'older_full_scenarios':'not rerun; production H models carried','startup_disk_scratch':{'range':[offset,offset+512],'before_sha256':image['sha256']['d1.img'],'after_sha256':sha(native/'d1.img'),'scope':'existing D2/D3 startup scratch only; no new disk writer'}},
         'mandatory_checks':2,'abi_transitions':105,'observer_tests':29,'observer_test_sources':{str(path.relative_to(ROOT)):sha(path) for path in sorted((ROOT/'tools').glob('test_u*_tcg.py'))},'kernel_census':protected['kernel_census'],'fonts_bytes':11906,
         'findings':['pointer sampler run stays BOUND; four dark text masks postvalidated without pointer credit; complete replay uses fresh painted-position receipts with identical product ELF and unchanged8-sample retry bound','old viewport test expected16 visible lines; retargeted to14-line document area','reused document slot retained closed query; reproduced142/1, corrected143/0; candidate native replay remains BOUND after explicit stop','empty timeline record now establishes its own current baseline, never a foreign snapshot reference'],
         'artifacts':artifacts}

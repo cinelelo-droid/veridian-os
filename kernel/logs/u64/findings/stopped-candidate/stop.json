@@ -1,0 +1,26 @@
+{
+  "pid": 30769,
+  "argv": [
+    "python3",
+    "-B",
+    "tools/run-u64-tcg.py",
+    "--run-root",
+    "/workspace/scratch/u64-native-tcg",
+    "--target-dir",
+    "/workspace/scratch/veridian-kernel-target",
+    "--qemu",
+    "/workspace/scratch/u41-qemu/usr/bin/qemu-system-x86_64",
+    "--qemu-data-dir",
+    "/workspace/scratch/u41-qemu/roms",
+    "--ovmf-code",
+    "/workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_CODE_4M.fd",
+    "--ovmf-vars",
+    "/workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_VARS_4M.fd",
+    "--icount",
+    "3",
+    "--timeout",
+    "360"
+  ],
+  "reason": "Stop candidate replay before final validation: reset search state when a closed document slot is reused. Original BOUND retained.",
+  "utc": "2026-10-16T17:25:35.439839+00:00"
+}

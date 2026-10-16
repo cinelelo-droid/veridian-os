@@ -1,0 +1,16 @@
+{
+  "scope": "Postvalidation of four text masks on the original dark VGA sample only; original session remains BOUND and pointer is not credited",
+  "path": "/workspace/scratch/u64-final-tcg/notebook-four-tabs-dark.attempt-8.png",
+  "sha256": "e787c1106481064c3c74082cb5d36591a487067d7a43af3c6fe66cd0a059162f",
+  "texts": 4,
+  "attempt_sha256": {
+    "notebook-four-tabs-dark.attempt-1.png": "e787c1106481064c3c74082cb5d36591a487067d7a43af3c6fe66cd0a059162f",
+    "notebook-four-tabs-dark.attempt-2.png": "e787c1106481064c3c74082cb5d36591a487067d7a43af3c6fe66cd0a059162f",
+    "notebook-four-tabs-dark.attempt-3.png": "e787c1106481064c3c74082cb5d36591a487067d7a43af3c6fe66cd0a059162f",
+    "notebook-four-tabs-dark.attempt-4.png": "e787c1106481064c3c74082cb5d36591a487067d7a43af3c6fe66cd0a059162f",
+    "notebook-four-tabs-dark.attempt-5.png": "e787c1106481064c3c74082cb5d36591a487067d7a43af3c6fe66cd0a059162f",
+    "notebook-four-tabs-dark.attempt-6.png": "e787c1106481064c3c74082cb5d36591a487067d7a43af3c6fe66cd0a059162f",
+    "notebook-four-tabs-dark.attempt-7.png": "e787c1106481064c3c74082cb5d36591a487067d7a43af3c6fe66cd0a059162f",
+    "notebook-four-tabs-dark.attempt-8.png": "e787c1106481064c3c74082cb5d36591a487067d7a43af3c6fe66cd0a059162f"
+  }
+}

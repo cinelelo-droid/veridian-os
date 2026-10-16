@@ -1,0 +1,334 @@
+{
+  "backend": "TCG",
+  "smp": 1,
+  "assistant": false,
+  "qemu_argv": [
+    "/workspace/scratch/u41-qemu/usr/bin/qemu-system-x86_64",
+    "-accel",
+    "tcg",
+    "-cpu",
+    "max",
+    "-smp",
+    "1",
+    "-machine",
+    "q35",
+    "-m",
+    "256",
+    "-display",
+    "none",
+    "-net",
+    "none",
+    "-no-reboot",
+    "-no-shutdown",
+    "-device",
+    "intel-iommu,intremap=on,dma-translation=on",
+    "-drive",
+    "if=pflash,format=raw,readonly=on,file=/workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_CODE_4M.fd",
+    "-drive",
+    "if=pflash,format=raw,file=/workspace/scratch/u64-final-tcg/OVMF_VARS.fd",
+    "-drive",
+    "format=raw,file=fat:rw:/workspace/scratch/u64-final-tcg/esp",
+    "-drive",
+    "file=/workspace/scratch/u64-final-tcg/d1.img,if=none,id=testdrv,format=raw",
+    "-device",
+    "virtio-blk-pci,drive=testdrv,bus=pcie.0,addr=0x3,disable-legacy=on,iommu_platform=on",
+    "-chardev",
+    "socket,id=com1,path=/workspace/scratch/u64-final-tcg/com1.sock,server=on,wait=off",
+    "-serial",
+    "chardev:com1",
+    "-L",
+    "/workspace/scratch/u41-qemu/roms",
+    "-icount",
+    "shift=3,sleep=on",
+    "-qmp",
+    "unix:/workspace/scratch/u64-final-tcg/monitor.sock,server=on,wait=off"
+  ],
+  "head": "9efdac8ef9ec5ac6d8e597bc2fc97734498865ce",
+  "dirty": false,
+  "verdict": "BOUND",
+  "commands": [
+    {
+      "screenshot": "notebook-background-save-light.png",
+      "sha256": "121283954f262e5dace5172f05fe72de6134fea2eec2b340597fea24c756cf44",
+      "bytes": 51953,
+      "source": "actual QEMU VGA framebuffer",
+      "visible_terminal": "  ?????????????????????                  ?                                          ?????\n  ???????????????????????????       ?? ???                                          ?????\n  ?????????????????????                  ?              ??????????????????????????????????\n   ?????????                              ???????       ??????????????????????????????????\n   ?????????????????????????? ????????????????????????????????????????????????????????????\n   ?????????????????????????? ?????????????????????????? ????????????????????????????????\n   ??????????????????????????????????????????????????????????????????????????????????????\n    Beta\n\n\n\n\n\n\n\n\n\n\n\n\n\n   ? ?   ?                ???   ?         ???    ?\n   ????? ?                ????? ?         ?????? ?\n   ??????????????????????????????????????????????????\n   ???????????????????????????????????????????????????",
+      "required_visible_text": [],
+      "anti_aliased_menu_glyphs_verified": true,
+      "pointer_position": [
+        780,
+        420
+      ],
+      "actual_pointer_pixels_verified": true,
+      "snapshot_attempts": 1,
+      "actual_browser_glyphs_verified": [
+        {
+          "x": 56,
+          "y": 113,
+          "text": "u64-a.txt",
+          "background": [
+            246,
+            244,
+            250
+          ],
+          "ink": [
+            48,
+            52,
+            67
+          ]
+        },
+        {
+          "x": 218,
+          "y": 113,
+          "text": "Nota",
+          "background": [
+            99,
+            102,
+            236
+          ],
+          "ink": [
+            253,
+            253,
+            255
+          ]
+        },
+        {
+          "x": 56,
+          "y": 150,
+          "text": "Sem nome",
+          "background": [
+            253,
+            253,
+            255
+          ],
+          "ink": [
+            48,
+            52,
+            67
+          ]
+        }
+      ],
+      "notebook_glyphs_verified": true,
+      "actual_note_glyphs_verified": [
+        {
+          "font": "terminal-mono",
+          "x": 64,
+          "y": 212,
+          "text": "Beta",
+          "ink": [
+            48,
+            52,
+            67
+          ],
+          "background": [
+            253,
+            253,
+            255
+          ]
+        }
+      ]
+    },
+    {
+      "screenshot": "notebook-close-protection.png",
+      "sha256": "3cefb2b0531479b0410da6027fc406c491dbcfac890feb0d8e9ad4c83818f874",
+      "bytes": 54765,
+      "source": "actual QEMU VGA framebuffer",
+      "visible_terminal": "  ?????????????????????                  ?                                          ?????\n  ???????????????????????????       ?? ???                                          ?????\n  ?????????????????????                  ?              ??????????????????????????????????\n   ?????????      ????????????????????????????????????????????????????????????????????????\n   ????????????????                                                      ?????????????????\n   ????????????????  ???????????????????????                             ????????????????\n   ????????????????  ???????????????????????                             ????????????????\n    BetaAlpha     ?  ??????????????????????????????????????              ?\n                  ?                    ?           ?                     ?\n                  ?                                                      ?\n                  ?                                                      ?\n                  ?                                                      ?\n                  ?                                                      ?\n                  ?                                                      ?\n                  ?                                                      ?\n                  ?                                                      ?\n                  ?                 ???????????????? ??       ?       ?  ?\n                  ?                 ???????????????? ?     ??????     ?  ?\n                  ?                 ???????????????? ??               ?  ?\n                  ????????????????????????????????????????????????????????\n\n   ? ?   ?                ???   ?         ???    ??\n   ????? ?                ????? ?         ?????? ??\n   ???????????????\n   ???????????????",
+      "required_visible_text": [],
+      "anti_aliased_menu_glyphs_verified": true,
+      "pointer_position": [
+        780,
+        420
+      ],
+      "actual_pointer_pixels_verified": true,
+      "snapshot_attempts": 1,
+      "actual_browser_glyphs_verified": [
+        {
+          "x": 200,
+          "y": 184,
+          "text": "Fechar documento alterado?",
+          "background": [
+            253,
+            253,
+            255
+          ],
+          "ink": [
+            48,
+            52,
+            67
+          ]
+        }
+      ],
+      "notebook_glyphs_verified": true
+    },
+    {
+      "screenshot": "notebook-import-light.png",
+      "sha256": "fb48be6186bdc38202357365b5ec4e777fc6292a1046ba5b6e3f5b74ed397e00",
+      "bytes": 54645,
+      "source": "actual QEMU VGA framebuffer",
+      "visible_terminal": "  ??????????????????????????????????????????                 ?                      ?????\n  ???????????????????????????????????????????????        ? ???                      ?????\n  ??????????????????????????????????????????            ??????????????????????????????????\n   ?????????                              ???????       ??????????????????????????????????\n   ?????????????????????????? ????????????????????????????????????????????????????????????\n   ?????????????????????????? ?????????????????????????? ????????????????????????????????\n   ??????????????????????????????????????????????????????????????????????????????????????\n    VERIDIAN-D1-FILE-CONTENT-0 hello from virtio-blk\n\n\n\n\n\n\n\n\n\n\n\n\n\n   ? ?   ??               ???   ?         ???    ??\n   ????? ??               ????? ?         ?????? ??\n   ?????????????????????????????????????????\n   ?????????????????????????????????????????",
+      "required_visible_text": [],
+      "anti_aliased_menu_glyphs_verified": true,
+      "pointer_position": [
+        780,
+        420
+      ],
+      "actual_pointer_pixels_verified": true,
+      "snapshot_attempts": 1,
+      "actual_browser_glyphs_verified": [
+        {
+          "x": 56,
+          "y": 150,
+          "text": "Sem nome",
+          "background": [
+            253,
+            253,
+            255
+          ],
+          "ink": [
+            48,
+            52,
+            67
+          ]
+        }
+      ],
+      "notebook_glyphs_verified": true,
+      "actual_note_glyphs_verified": [
+        {
+          "font": "terminal-mono",
+          "x": 64,
+          "y": 212,
+          "text": "VERIDIAN-D1-FILE-CONTENT-0 hello from virtio-blk",
+          "ink": [
+            48,
+            52,
+            67
+          ],
+          "background": [
+            253,
+            253,
+            255
+          ]
+        }
+      ]
+    },
+    {
+      "overlay_snapshot_attempt": "notebook-four-tabs-dark.attempt-1.png",
+      "sha256": "e787c1106481064c3c74082cb5d36591a487067d7a43af3c6fe66cd0a059162f",
+      "source": "actual QEMU VGA framebuffer",
+      "reason": "provider between overlay erase and redraw"
+    },
+    {
+      "overlay_snapshot_attempt": "notebook-four-tabs-dark.attempt-2.png",
+      "sha256": "e787c1106481064c3c74082cb5d36591a487067d7a43af3c6fe66cd0a059162f",
+      "source": "actual QEMU VGA framebuffer",
+      "reason": "provider between overlay erase and redraw"
+    },
+    {
+      "overlay_snapshot_attempt": "notebook-four-tabs-dark.attempt-3.png",
+      "sha256": "e787c1106481064c3c74082cb5d36591a487067d7a43af3c6fe66cd0a059162f",
+      "source": "actual QEMU VGA framebuffer",
+      "reason": "provider between overlay erase and redraw"
+    },
+    {
+      "overlay_snapshot_attempt": "notebook-four-tabs-dark.attempt-4.png",
+      "sha256": "e787c1106481064c3c74082cb5d36591a487067d7a43af3c6fe66cd0a059162f",
+      "source": "actual QEMU VGA framebuffer",
+      "reason": "provider between overlay erase and redraw"
+    },
+    {
+      "overlay_snapshot_attempt": "notebook-four-tabs-dark.attempt-5.png",
+      "sha256": "e787c1106481064c3c74082cb5d36591a487067d7a43af3c6fe66cd0a059162f",
+      "source": "actual QEMU VGA framebuffer",
+      "reason": "provider between overlay erase and redraw"
+    },
+    {
+      "overlay_snapshot_attempt": "notebook-four-tabs-dark.attempt-6.png",
+      "sha256": "e787c1106481064c3c74082cb5d36591a487067d7a43af3c6fe66cd0a059162f",
+      "source": "actual QEMU VGA framebuffer",
+      "reason": "provider between overlay erase and redraw"
+    },
+    {
+      "overlay_snapshot_attempt": "notebook-four-tabs-dark.attempt-7.png",
+      "sha256": "e787c1106481064c3c74082cb5d36591a487067d7a43af3c6fe66cd0a059162f",
+      "source": "actual QEMU VGA framebuffer",
+      "reason": "provider between overlay erase and redraw"
+    },
+    {
+      "overlay_snapshot_attempt": "notebook-four-tabs-dark.attempt-8.png",
+      "sha256": "e787c1106481064c3c74082cb5d36591a487067d7a43af3c6fe66cd0a059162f",
+      "source": "actual QEMU VGA framebuffer",
+      "reason": "provider between overlay erase and redraw"
+    }
+  ],
+  "error": "AssertionError: native pointer coverage absent from all bounded VGA samples",
+  "diagnostic": {
+    "greeting": {
+      "QMP": {
+        "version": {
+          "qemu": {
+            "micro": 13,
+            "minor": 0,
+            "major": 10
+          },
+          "package": "Debian 1:10.0.13+ds-0+deb13u1"
+        },
+        "capabilities": [
+          "oob"
+        ]
+      }
+    },
+    "capabilities": {
+      "return": {},
+      "id": "capabilities"
+    },
+    "status": {
+      "return": {
+        "status": "running",
+        "running": true
+      },
+      "id": "status"
+    },
+    "cpus": {
+      "return": [
+        {
+          "thread-id": 37429,
+          "props": {
+            "core-id": 0,
+            "thread-id": 0,
+            "socket-id": 0
+          },
+          "qom-path": "/machine/unattached/device[0]",
+          "cpu-index": 0,
+          "target": "x86_64"
+        }
+      ],
+      "id": "cpus"
+    },
+    "registers": {
+      "return": "\r\nCPU#0\r\nRAX=0000000000000000 RBX=ffffffff80b414b8 RCX=00000000000003f8 RDX=00000000000003fd\r\nRSI=ffffffff80b41811 RDI=ffffffff80b41810 RBP=0000000000000000 RSP=ffffffff80b41320\r\nR8 =00000000000003fd R9 =0000000000000036 R10=8080808080808080 R11=0000000000000036\r\nR12=0000000000000001 R13=0000000000000000 R14=00007ffefffd7e1b R15=0000000000000000\r\nRIP=ffffffff80079112 RFL=00000046 [---Z-P-] CPL=0 II=0 A20=1 SMM=0 HLT=0\r\nES =0000 0000000000000000 ffffffff 00cf1300\r\nCS =0008 0000000000000000 ffffffff 00a09b00 DPL=0 CS64 [-RA]\r\nSS =0010 0000000000000000 ffffffff 00c09300 DPL=0 DS   [-WA]\r\nDS =0000 0000000000000000 ffffffff 00cf1300\r\nFS =0000 0000000000000000 ffffffff 00cf1300\r\nGS =0000 ffffffff82a39dd0 ffffffff 00cf1300\r\nLDT=0000 0000000000000000 0000ffff 00008200 DPL=0 LDT\r\nTR =0028 ffffffff809179f8 00002068 00008900 DPL=0 TSS64-avl\r\nGDT=     ffffffff80917890 00000037\r\nIDT=     ffffffff829f8d02 00000fff\r\nCR0=8001003b CR2=0000000000000000 CR3=000000000cfa2000 CR4=00340668\r\nDR0=0000000000000000 DR1=0000000000000000 DR2=0000000000000000 DR3=0000000000000000 \r\nDR6=00000000ffff0ff0 DR7=0000000000000400\r\nEFER=0000000000000d01\r\nFCW=037f FSW=0000 [ST=0] FTW=00 MXCSR=00001f80\r\nFPR0=0000000000000000 0000 FPR1=0000000000000000 0000\r\nFPR2=0000000000000000 0000 FPR3=0000000000000000 0000\r\nFPR4=0000000000000000 0000 FPR5=0000000000000000 0000\r\nFPR6=0000000000000000 0000 FPR7=8000000000000000 4006\r\nYMM00=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM01=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM02=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM03=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM04=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM05=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM06=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM07=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM08=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM09=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM10=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM11=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM12=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM13=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM14=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM15=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\n",
+      "id": "registers"
+    },
+    "lapic": {
+      "return": "dumping local APIC state for CPU 0 \r\n\r\nLVT0\t 0x00000700 active-hi edge                              ExtINT (vec 0)\r\nLVT1\t 0x00000400 active-hi edge                              NMI   \r\nLVTPC\t 0x00010000 active-hi edge  masked                      Fixed  (vec 0)\r\nLVTERR\t 0x00010000 active-hi edge  masked                      Fixed  (vec 0)\r\nLVTTHMR\t 0x00010000 active-hi edge  masked                      Fixed  (vec 0)\r\nLVTT\t 0x00000020 active-hi edge                 one-shot     Fixed  (vec 32)\r\nTimer\t DCR=0x3 (divide by 16) initial_count = 62496 current_count = 0\r\nSPIV\t 0x0000010f APIC enabled, focus=off, spurious vec 15\r\nICR\t 0x00000000 physical edge de-assert no-shorthand\r\nICR2\t 0x00000000 cpu 0 (X2APIC ID)\r\nESR\t 0x00000000\r\nISR\t (none)\r\nIRR\t 32 \r\n\r\nAPR 0x00 TPR 0x00 DFR 0x0f LDR 0x00 PPR 0x00\r\n",
+      "id": "lapic"
+    },
+    "pause": {
+      "return": {},
+      "id": "stop"
+    },
+    "paused_registers": {
+      "return": "\r\nCPU#0\r\nRAX=0000000000000000 RBX=ffffffff80b414b8 RCX=00000000000003f8 RDX=00000000000003fd\r\nRSI=ffffffff80b41811 RDI=ffffffff80b41810 RBP=0000000000000000 RSP=ffffffff80b41320\r\nR8 =00000000000003fd R9 =0000000000000036 R10=8080808080808080 R11=0000000000000036\r\nR12=0000000000000001 R13=0000000000000000 R14=00007ffefffd7e1b R15=0000000000000000\r\nRIP=ffffffff80079116 RFL=00000046 [---Z-P-] CPL=0 II=0 A20=1 SMM=0 HLT=0\r\nES =0000 0000000000000000 ffffffff 00cf1300\r\nCS =0008 0000000000000000 ffffffff 00a09b00 DPL=0 CS64 [-RA]\r\nSS =0010 0000000000000000 ffffffff 00c09300 DPL=0 DS   [-WA]\r\nDS =0000 0000000000000000 ffffffff 00cf1300\r\nFS =0000 0000000000000000 ffffffff 00cf1300\r\nGS =0000 ffffffff82a39dd0 ffffffff 00cf1300\r\nLDT=0000 0000000000000000 0000ffff 00008200 DPL=0 LDT\r\nTR =0028 ffffffff809179f8 00002068 00008900 DPL=0 TSS64-avl\r\nGDT=     ffffffff80917890 00000037\r\nIDT=     ffffffff829f8d02 00000fff\r\nCR0=8001003b CR2=0000000000000000 CR3=000000000cfa2000 CR4=00340668\r\nDR0=0000000000000000 DR1=0000000000000000 DR2=0000000000000000 DR3=0000000000000000 \r\nDR6=00000000ffff0ff0 DR7=0000000000000400\r\nEFER=0000000000000d01\r\nFCW=037f FSW=0000 [ST=0] FTW=00 MXCSR=00001f80\r\nFPR0=0000000000000000 0000 FPR1=0000000000000000 0000\r\nFPR2=0000000000000000 0000 FPR3=0000000000000000 0000\r\nFPR4=0000000000000000 0000 FPR5=0000000000000000 0000\r\nFPR6=0000000000000000 0000 FPR7=8000000000000000 4006\r\nYMM00=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM01=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM02=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM03=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM04=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM05=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM06=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM07=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM08=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM09=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM10=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM11=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM12=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM13=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM14=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM15=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\n",
+      "id": "human-monitor-command"
+    },
+    "paused_stack": {
+      "return": "ffffffff80b41320: 0x0000000000000000 0xffffffff8007e9e8\r\nffffffff80b41330: 0x0000000000000000 0x000000000000000c\r\nffffffff80b41340: 0x0000000000000000 0x0000000000000000\r\nffffffff80b41350: 0x0000000000000000 0x0000000000000001\r\nffffffff80b41360: 0x000000000cfa0064 0x000000000000000d\r\nffffffff80b41370: 0x00007ffefffd7e1b 0xffffffff807c1e01\r\nffffffff80b41380: 0x0000000000000000 0x0000000000000019\r\nffffffff80b41390: 0x0000000000000000 0x0000000000000000\r\nffffffff80b413a0: 0xffffffffffffffff 0x0000000000000000\r\nffffffff80b413b0: 0x0000000000000000 0x0000000000000000\r\nffffffff80b413c0: 0x00000000000000ff 0xffffffffffffffff\r\nffffffff80b413d0: 0x0000000000000000 0x0000000000000000\r\nffffffff80b413e0: 0x0000000000000000 0x00000000000000ff\r\nffffffff80b413f0: 0xffffffffffffffff 0x0000000000000000\r\nffffffff80b41400: 0x0000000000000000 0x0000000000000000\r\nffffffff80b41410: 0x00000000000000ff 0x0000000000000000\r\nffffffff80b41420: 0x0000000000000008 0x0000000000000000\r\nffffffff80b41430: 0x0000000000000062 0x0000000000000000\r\nffffffff80b41440: 0x0000000000000000 0x0000000000000000\r\nffffffff80b41450: 0x0000000000000000 0x0000000000000000\r\nffffffff80b41460: 0x0000000000000000 0x0000000000000000\r\nffffffff80b41470: 0x0000000000000000 0x000000000000000f\r\nffffffff80b41480: 0x0000000000000019 0x000000000000000d\r\nffffffff80b41490: 0x0000000000000000 0x0000000000000000\r\nffffffff80b414a0: 0x0000000000000000 0x0000000000000000\r\nffffffff80b414b0: 0x000000000000000f 0x0000000000000000\r\nffffffff80b414c0: 0xffffffff80b41810 0x0000000000000001\r\nffffffff80b414d0: 0x00007ffefffd7f50 0xffffffff80b414ff\r\nffffffff80b414e0: 0x0000000000000019 0x00007ffefffd7f50\r\nffffffff80b414f0: 0x0000000000000000 0xffffffff80b42b48\r\nffffffff80b41500: 0xffffffff800b05ff 0x0000000000000000\r\nffffffff80b41510: 0x0000000000000019 0x0000000000000000\r\nffffffff80b41520: 0xffffffff80093ee9 0x00000000000000ff\r\nffffffff80b41530: 0x0000000000000000 0x0000000000000001\r\nffffffff80b41540: 0x0000000000000000 0x0000000000000068\r\nffffffff80b41550: 0x0000000000000000 0x0000000000000000\r\nffffffff80b41560: 0x0000000000000000 0x0000000000000000\r\nffffffff80b41570: 0x0000000000000000 0x0000000000000000\r\nffffffff80b41580: 0x0000000000000000 0x0000000000000000\r\nffffffff80b41590: 0x000000000000000f 0x0000000000000019\r\nffffffff80b415a0: 0x000000000000000d 0x0000000000000000\r\nffffffff80b415b0: 0x0000000000000000 0x0000000000000000\r\nffffffff80b415c0: 0x0000000000000000 0x0000000000000001\r\nffffffff80b415d0: 0x0000000000000000 0x0000000000000001\r\nffffffff80b415e0: 0x0000000000000000 0x0000000000000000\r\nffffffff80b415f0: 0x0000000000000000 0x000000000000000f\r\nffffffff80b41600: 0x0000000000000000 0x0000000000000000\r\nffffffff80b41610: 0x0000000000000004 0x0000000000000000\r\n",
+      "id": "human-monitor-command"
+    },
+    "resume": {
+      "return": {},
+      "id": "cont"
+    }
+  },
+  "qemu_returncode": 0
+}

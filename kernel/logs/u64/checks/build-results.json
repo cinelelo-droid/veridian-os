@@ -1,0 +1,58 @@
+[
+  {
+    "argv": [
+      "cargo",
+      "check",
+      "-p",
+      "veridian-kernel",
+      "--target",
+      "x86_64-unknown-none"
+    ],
+    "head": "47969a879d027da6ca7bdca5e202331614d07875",
+    "dirty": false,
+    "started": "2026-10-16T17:52:05.325221+00:00",
+    "env": {
+      "CARGO_TARGET_DIR": "/workspace/scratch/veridian-kernel-target",
+      "CARGO_INCREMENTAL": "0"
+    },
+    "exit": 0
+  },
+  {
+    "argv": [
+      "cargo",
+      "check",
+      "-p",
+      "veridian-kernel",
+      "-p",
+      "veridian-shared",
+      "-p",
+      "init",
+      "-p",
+      "libveridian",
+      "-p",
+      "vmm_smoke",
+      "-p",
+      "vfs_server",
+      "-p",
+      "assistant",
+      "-p",
+      "userland_rt",
+      "-p",
+      "console",
+      "-p",
+      "shell",
+      "-p",
+      "tmpfs",
+      "--features",
+      "r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm,hypervisor-vmx"
+    ],
+    "head": "47969a879d027da6ca7bdca5e202331614d07875",
+    "dirty": false,
+    "started": "2026-10-16T17:52:06.013677+00:00",
+    "env": {
+      "CARGO_TARGET_DIR": "/workspace/scratch/veridian-kernel-target",
+      "CARGO_INCREMENTAL": "0"
+    },
+    "exit": 0
+  }
+]
