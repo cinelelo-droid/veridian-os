@@ -38,7 +38,7 @@ const PAGES: &[&[&[u8]]] = &[
     ],
     &[
         b"F7 abre as tuas Notas",
-        b"Shift+setas seleciona texto; Ctrl+A seleciona tudo.",
+        b"Arrasta texto ou usa Shift+setas. Ctrl+A seleciona tudo.",
         b"Ctrl+C copia; Ctrl+X corta; Ctrl+V cola na nota.",
         b"Ctrl+Z desfaz; Ctrl+Y refaz neste documento.",
         b"Ctrl+F pesquisa; Enter ou Ctrl+G salta ao resultado seguinte.",

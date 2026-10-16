@@ -25,7 +25,9 @@ mod tests {
         let focused = main.find("if graphics::application_focused() {").unwrap();
         assert!(main[focused..].contains("continue;"));
         let compact: String = main.split_whitespace().collect();
-        assert!(compact.contains("desktop_events::Event::Click(update.x,update.y,"));
+        // U66: ordered pointer edges become clicks/gestures on the sole provider.
+        assert!(compact.contains("desktop_events::Event::Pointer(intent)"));
+        assert!(read_anchor("console/src/pointer_capture.rs").contains("Event::Click(intent.x, intent.y)"));
         let graphics = read_anchor("console/src/graphics.rs");
         assert!(graphics.contains("for _ in 0..15"));
         assert!(graphics.contains("browser.complete(completion.token, snapshot)"));

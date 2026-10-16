@@ -1,0 +1,17 @@
+#!/usr/bin/env python3
+"""Production pointer ordering, capture cancellation, scrollbars and carried visual gates."""
+import importlib
+import subprocess
+import sys
+from pathlib import Path
+
+gate = importlib.import_module('check-u53-host')
+if __name__ == '__main__':
+    subprocess.run([sys.executable, str(Path(__file__).with_name('check-u59-resources.py'))], check=True)
+    fixtures = [f'kernel/tests/r01a-host/fixtures/{name}.rs.in' for name in
+                ['u54_visual', 'u55_extensions', 'u56_pointer', 'u57_files', 'u58_preview',
+                 'u59_workspace', 'u60_documents', 'u61_editor', 'u62_launcher',
+                 'u63_session', 'u64_notebook', 'u65_damage', 'u66_pointer']]
+    gate.main(extra_fixture=fixtures, extra_inputs=fixtures + ['tools/check-u66-host.py',
+        'tools/check-u59-resources.py', 'console/src/document_worker.rs', 'console/src/file_worker.rs',
+        'userland_rt/src/services.rs', 'init/src/loader.rs'])

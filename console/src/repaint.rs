@@ -61,6 +61,7 @@ struct NoteView {
     selection: Option<(usize, usize)>,
     position: (usize, usize),
     length: usize,
+    rows: usize,
     query: crate::buffer::Buffer<32>,
     search_open: bool,
     search_editing: bool,
@@ -93,6 +94,7 @@ impl NoteView {
             selection: n.selection(),
             position: n.document.position(),
             length: n.document.text.len,
+            rows: n.document.rows(),
             query: n.search.query,
             search_open: n.search.open,
             search_editing: n.search.editing,
@@ -133,6 +135,9 @@ impl NoteView {
         if self.search_open != after.search_open {
             damage.add(Rect::new(56, 176, 688, 28));
         }
+        if switched || self.top != after.top || self.rows != after.rows {
+            damage.add(crate::scrollbar::NOTES);
+        }
         if switched
             || self.revision != after.revision
             || self.top != after.top
@@ -149,6 +154,7 @@ impl NoteView {
         }
         if switched
             || self.length != after.length
+            || self.selection != after.selection
             || self.position != after.position
             || self.query != after.query
             || self.search_open != after.search_open

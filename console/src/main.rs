@@ -68,6 +68,9 @@ mod monitor;
 mod mouse;
 mod notes;
 mod notebook;
+mod pointer_events;
+mod pointer_capture;
+mod scrollbar;
 mod damage;
 mod repaint;
 mod pointer;
@@ -285,6 +288,7 @@ static TOOLBAR_ACTION: AtomicU8 = AtomicU8::new(0);
 static GRAPHICAL_USER_SESSION: AtomicBool = AtomicBool::new(false);
 static mut KEYBOARD: keyboard::Keyboard = keyboard::Keyboard::new();
 static mut MOUSE: mouse::Mouse = mouse::Mouse::new();
+static mut POINTER_STREAM: pointer_events::Stream = pointer_events::Stream::new();
 
 // The provider uses this same producer lease when UI events become terminal input.
 pub(crate) fn lease_input() -> Option<input_lease::Lease<'static>> {
@@ -350,6 +354,22 @@ fn deliver_action(number: u8, clicked: bool) -> u32 {
     actions::input(number).len() as u32
 }
 
+// All callers hold INPUT_DRAIN. Only the provider changes the captured model.
+fn publish_pointer(intent: pointer_events::Intent) {
+    if !graphics::request_event(desktop_events::Event::Pointer(intent)) {
+        graphics::cancel_pointer(intent.id);
+        unsafe { (&mut *(&raw mut POINTER_STREAM)).refused(intent.id); }
+    }
+}
+fn flush_pointer_motion() {
+    let pending = unsafe { (&mut *(&raw mut POINTER_STREAM)).flush() };
+    if let Some(intent) = pending { publish_pointer(intent); }
+}
+fn cancel_pointer_input() {
+    let cancelled = unsafe { (&mut *(&raw mut POINTER_STREAM)).cancel() };
+    if let Some(id) = cancelled { graphics::cancel_pointer(id); }
+}
+
 fn rx_push_batch(bytes: &[u8]) -> bool {
     let head = RX_HEAD.load(Ordering::Relaxed);
     let tail = RX_TAIL.load(Ordering::Acquire);
@@ -389,29 +409,40 @@ fn uart_drain_rx() -> u32 {
                     unsafe {
                         (&mut *(&raw mut MOUSE)).reset_packet();
                     }
+                    cancel_pointer_input();
                 }
                 continue;
             }
             if status & 0x20 != 0 {
                 if MOUSE_READY.load(Ordering::Acquire) {
                     // SAFETY: INPUT_DRAIN owns both decoders; workers publish intent only.
-                    let update = unsafe { (&mut *(&raw mut MOUSE)).feed(raw) };
+                    let (update, held, cancelled) = unsafe {
+                        let mouse = &mut *(&raw mut MOUSE);
+                        (mouse.feed(raw), mouse.held(), mouse.take_cancelled())
+                    };
+                    if cancelled { cancel_pointer_input(); }
                     if let Some(update) = update {
                         graphics::request_pointer(update.x, update.y);
                         if update.left_pressed {
+                            flush_pointer_motion();
+                            cancel_pointer_input();
                             if let Some(action) = actions::hit_test(update.x, update.y) {
                                 n += deliver_action(action, true);
                             } else {
-                                graphics::request_event(desktop_events::Event::Click(
-                                    update.x, update.y,
-                                ));
+                                let intent = unsafe { (&mut *(&raw mut POINTER_STREAM)).start(update.x, update.y) };
+                                if let Some(intent) = intent { publish_pointer(intent); }
+                                else { print("[CONSOLE] pointer gesture refused: sequence exhausted\n"); }
                             }
+                        } else {
+                            let intent = unsafe { (&mut *(&raw mut POINTER_STREAM)).sample(update.x, update.y, held) };
+                            if let Some(intent) = intent { publish_pointer(intent); }
                         }
                     }
                 }
                 continue;
             }
             // SAFETY: decoder is accessed only while holding INPUT_DRAIN.
+            flush_pointer_motion();
             let key = unsafe { (&mut *(&raw mut KEYBOARD)).feed(raw) };
             match key {
                 Some(keyboard::Key::Byte(byte)) => {
@@ -457,6 +488,7 @@ fn uart_drain_rx() -> u32 {
             }
         }
     }
+    flush_pointer_motion();
     INPUT_DRAIN.store(false, Ordering::Release);
     n
 }

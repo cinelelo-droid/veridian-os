@@ -9,6 +9,9 @@ pub fn destination(app: App, overlay: bool) -> usize {
 }
 pub fn requested(old: usize, event: Event) -> Option<usize> {
     let low = match event {
+        Event::Pointer(intent) if intent.phase == crate::pointer_events::Phase::Start => {
+            (old & 127) | OVERLAY
+        }
         Event::Launcher | Event::Overview | Event::Activity | Event::Click(_, _) => {
             (old & 127) | OVERLAY
         }

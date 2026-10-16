@@ -1,0 +1,18 @@
+TIMESTAMP: 2026-10-16 UTC; implementation and validation in progress.
+RUNNER: Codex implementation architect; no subagents; QEMU10.0.13 TCG,
+ cpu=max,smp1,OVMF,icount3. No hardware claim.
+BASE: dc1f9488428a083feae61287e5936758a6ecf9ed (delivered U65);
+ accepted integration c1c46da607a1bdfb5a3d015860be15412c201089.
+BRANCH: feat/u66-pointer-workbench
+COMMITS: implementation and evidence commits follow.
+SCOPE: Ordered/coalesced mouse gestures, drag selection and selection count;
+ shared scrollbars for Notes, file list/preview and process pages; monotonic
+ cancellation on refused/corrupt input; retained text, caret, history, selection
+ identity, terminal and stamped service operations. Existing three-byte PS/2.
+GATES: Initial production167/0. Final checks, native proof and receipts pending.
+DELIVERABLES: docs/U66_POINTER_WORKBENCH.md; pointer_events/pointer_capture/
+ scrollbar production modules; host/native runners and r_u66; one END row;
+ kernel/logs/u66/validation.json with original evidence.
+never_touched: kernel/src,shared,init,pm,shell,libveridian,user,userland_rt,tmpfs,
+ registry,assistant,manifest,crates,vfs_server,docs/ring0,docs/audits,
+ conformance/abi-freeze-1.0.manifest.txt; parked table-direct-map-retention.

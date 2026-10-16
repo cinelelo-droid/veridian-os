@@ -16,6 +16,8 @@ pub enum Command {
     Remove([u8; 32]),
 }
 pub struct Workspace {
+    pub(crate) pointer_capture: Option<crate::pointer_capture::Capture>,
+    pub(crate) pointer_cancelled: usize,
     pub session: crate::session::Session,
     pub activity: crate::activity::Activity,
     pub active: App,
@@ -34,6 +36,8 @@ pub struct Workspace {
 impl Workspace {
     pub const fn new() -> Self {
         Self {
+            pointer_capture: None,
+            pointer_cancelled: 0,
             session: crate::session::Session::new(),
             activity: crate::activity::Activity::new(),
             active: App::Terminal,
@@ -51,6 +55,7 @@ impl Workspace {
         }
     }
     pub fn open(&mut self, app: App) -> Command {
+        self.pointer_capture = None;
         self.dialog = None;
         self.active = app;
         self.session.open(app);
@@ -71,6 +76,12 @@ impl Workspace {
             _ => Command::Paint,
         }
     }
+    pub fn cancel_pointer_through(&mut self, id: usize) {
+        self.pointer_cancelled = self.pointer_cancelled.max(id);
+        if self.pointer_capture.is_some_and(|c| c.id() <= self.pointer_cancelled) {
+            self.pointer_capture = None;
+        }
+    }
     pub fn terminal_key(&self, event: Event) -> bool {
         self.active == App::Terminal
             && self.session.visible == Some(App::Terminal)
@@ -80,6 +91,10 @@ impl Workspace {
             && matches!(event, Event::Key(_))
     }
     pub fn handle(&mut self, event: Event) -> Command {
+        if let Event::Pointer(intent) = event {
+            return crate::pointer_capture::handle(self, intent);
+        }
+        self.pointer_capture = None;
         match event {
             Event::Launcher => {
                 self.session.panel = crate::session::Panel::None;
@@ -449,7 +464,7 @@ impl Workspace {
             App::Processes => b"R atualiza. A todos. V ativos. Setas selecionam. Esc volta.",
             App::Preferences => b"Tab muda de pagina. 1 Claro. 2 Escuro. Esc volta.",
             App::Help => b"Tab ou setas mudam de pagina. Esc volta ao terminal.",
-            App::Notes => b"Ctrl+T novo separador. Ctrl+Tab alterna. Ctrl+W fecha. Ctrl+S guarda.",
+            App::Notes => b"Arrasta texto ou barras. Ctrl+T novo. Ctrl+Tab alterna. Ctrl+S guarda.",
             App::Terminal => b"Ctrl+L limpa. Ctrl+U apaga a linha.",
         }
     }
@@ -477,6 +492,7 @@ impl Workspace {
             App::Notes => self.notes.paint(pixels, theme),
             App::Terminal => {}
         }
+        crate::pointer_capture::paint(self, pixels, theme);
         if self.active == App::Files {
             if let Some(notice) = self.file_notice {
                 crate::canvas::rect(

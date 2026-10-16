@@ -107,6 +107,7 @@ pub struct Mouse {
     x: usize,
     y: usize,
     buttons: u8,
+    cancelled: bool,
 }
 
 impl Mouse {
@@ -117,11 +118,19 @@ impl Mouse {
             x: INITIAL.0,
             y: INITIAL.1,
             buttons: 0,
+            cancelled: false,
         }
     }
 
     pub fn reset_packet(&mut self) {
         self.used = 0;
+        self.cancelled |= self.buttons & 1 != 0;
+    }
+    pub fn held(&self) -> bool {
+        self.buttons & 1 != 0
+    }
+    pub fn take_cancelled(&mut self) -> bool {
+        core::mem::take(&mut self.cancelled)
     }
 
     pub fn feed(&mut self, byte: u8) -> Option<Update> {
@@ -139,6 +148,7 @@ impl Mouse {
         self.buttons = flags & 7;
         // Overflow does not move or activate a control; hold state still advances.
         if flags & 0xc0 != 0 {
+            self.cancelled = true;
             return None;
         }
         let dx = i32::from(self.packet[1]) - if flags & 0x10 != 0 { 256 } else { 0 };

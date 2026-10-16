@@ -25,6 +25,7 @@ static POINTER_POSITION: AtomicUsize = AtomicUsize::new(0);
 static mut POINTER: pointer::Pointer = pointer::Pointer::new();
 static mut PAINTED_POSITION: usize = 0;
 static EVENTS: desktop_events::Events = desktop_events::Events::new();
+static CANCELLED_POINTER: AtomicUsize = AtomicUsize::new(0);
 static APPLICATION_FOCUS: AtomicUsize = AtomicUsize::new(4);
 static PREVIOUS_APP: AtomicUsize = AtomicUsize::new(4);
 static mut APPLICATION_VISIBLE: bool = false;
@@ -57,6 +58,10 @@ pub fn request_previous() -> bool {
     let id = PREVIOUS_APP.load(Ordering::Acquire) as u8;
     crate::actions::app_from_value(id)
         .is_some_and(|app| request_event(desktop_events::Event::Open(app)))
+}
+pub fn cancel_pointer(id: usize) {
+    CANCELLED_POINTER.fetch_max(id, Ordering::AcqRel);
+    print("[CONSOLE] pointer gesture cancelled\n");
 }
 
 fn load_files(browser: &mut files::Browser, root: files::Root) {
@@ -398,6 +403,7 @@ fn submit_document(
 unsafe fn accept_document(workspace: &mut crate::workspace::Workspace) -> bool {
     if let Some(completion) = crate::document_ops::CHANNEL.take_completion() {
         if workspace.document_complete(completion) {
+            workspace.pointer_capture = None;
             unsafe {
                 (&mut *(&raw mut DAMAGE)).full();
             }
@@ -420,6 +426,7 @@ unsafe fn route_inputs(workspace: &mut crate::workspace::Workspace) -> bool {
     unsafe {
         use crate::{actions::App, workspace::Command};
         let focus_before = APPLICATION_FOCUS.load(Ordering::Acquire);
+        workspace.cancel_pointer_through(CANCELLED_POINTER.load(Ordering::Acquire));
         for _ in 0..15 {
             let Some(event) = EVENTS
                 .pop_when(|event| !workspace.terminal_key(event) || crate::terminal_available())
@@ -517,8 +524,9 @@ unsafe fn accept_monitor(workspace: &mut crate::workspace::Workspace) {
     use crate::actions::App;
     unsafe {
         if let Some(result) = crate::monitor::EXCHANGE.take() {
-            if workspace.monitor.complete(result) && workspace.active == App::Processes {
-                (&mut *(&raw mut DAMAGE)).full();
+            if workspace.monitor.complete(result) {
+                workspace.pointer_capture = None;
+                if workspace.active == App::Processes { (&mut *(&raw mut DAMAGE)).full(); }
             }
         }
     }
@@ -537,8 +545,9 @@ unsafe fn accept_files(workspace: &mut crate::workspace::Workspace) {
                     browser.complete_preview(completion.token, data)
                 }
             };
-            if changed && workspace.active == App::Files {
-                (&mut *(&raw mut DAMAGE)).full();
+            if changed {
+                workspace.pointer_capture = None;
+                if workspace.active == App::Files { (&mut *(&raw mut DAMAGE)).full(); }
             }
         }
     }
@@ -559,6 +568,7 @@ pub fn compose_step() {
             wake_worker |= accept_document(workspace);
             let requested = THEME_REQUESTED.load(Ordering::Acquire);
             if requested != APPLIED_THEME {
+                workspace.pointer_capture = None;
                 desktop.set_theme(theme::at_generation(requested));
                 APPLIED_THEME = requested;
                 (&mut *(&raw mut DAMAGE)).full();
@@ -595,6 +605,13 @@ pub fn compose_step() {
                 print("[DESKTOP] visible app=");
                 decimal(workspace.active as usize);
                 print("\n");
+                if let Some(target) = crate::pointer_capture::target(workspace) {
+                    let scroll = crate::pointer_capture::scroll(workspace, target);
+                    print("[SCROLL] app="); decimal(workspace.active as usize);
+                    print(" top="); decimal(scroll.top); print(" total="); decimal(scroll.total);
+                    print(" page="); decimal(scroll.page);
+                    print(" captured="); decimal(usize::from(workspace.pointer_capture.is_some())); print("\n");
+                }
                 print("[SESSION] visible=");
                 decimal(workspace.session.visible.map(|a|a as usize).unwrap_or(0));
                 print(" views="); decimal(workspace.session.count());

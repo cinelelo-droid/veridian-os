@@ -1,0 +1,103 @@
+fn u66_pointer(w:&mut workspace::Workspace,id:usize,phase:pointer_events::Phase,x:usize,y:usize)->workspace::Command {
+    w.handle(desktop_events::Event::Pointer(pointer_events::Intent{id,phase,x,y}))
+}
+#[test]
+fn u66_stream_coalesces_only_adjacent_motion_and_release_keeps_final_endpoint() {
+    use pointer_events::{Phase,Stream};let mut s=Stream::new();let start=s.start(64,212).unwrap();assert_eq!(start.phase,Phase::Start);
+    for i in 0..1000 {assert!(s.sample(i%800,i%600,true).is_none());}
+    let motion=s.flush().unwrap();assert_eq!((motion.id,motion.phase,motion.x,motion.y),(start.id,Phase::Move,199,399));assert!(s.flush().is_none());
+    s.sample(10,20,true);let end=s.sample(30,40,false).unwrap();assert_eq!((end.phase,end.x,end.y),(Phase::End,30,40));assert!(s.flush().is_none());assert!(s.sample(50,60,true).is_none());
+    let next=s.start(1,2).unwrap();assert!(next.id>start.id);assert_eq!(s.cancel(),Some(next.id));assert!(s.sample(2,3,false).is_none());
+}
+#[test]
+fn u66_motion_keyboard_boundary_and_fast_second_stroke_keep_fifo_order() {
+    use pointer_events::Stream;let q=desktop_events::Events::new();let mut s=Stream::new();
+    let push=|p|assert!(q.push(desktop_events::Event::Pointer(p)));
+    push(s.start(64,212).unwrap());s.sample(104,212,true);push(s.flush().unwrap());assert!(q.push(desktop_events::Event::Key(3)));push(s.sample(112,212,false).unwrap());
+    push(s.start(64,212).unwrap());push(s.sample(80,212,false).unwrap());
+    let mut w=workspace::Workspace::new();w.open(actions::App::Notes);for &b in b"Alpha Beta" {w.notes.key(b);}
+    while let Some(e)=q.pop(){w.handle(e);}
+    assert_eq!(w.notes.clipboard_len(),5);assert_eq!(w.notes.selection(),Some((0,2)));assert!(w.pointer_capture.is_none());
+}
+#[test]
+fn u66_queue_refusal_cancels_queued_start_and_later_samples() {
+    use pointer_events::{Stream,Phase};let q=desktop_events::Events::new();let mut s=Stream::new();let start=s.start(64,212).unwrap();assert!(q.push(desktop_events::Event::Pointer(start)));
+    for _ in 1..15 {assert!(q.push(desktop_events::Event::Key(0)));}let end=s.sample(104,212,false).unwrap();assert!(!q.push(desktop_events::Event::Pointer(end)));
+    let mut w=workspace::Workspace::new();w.open(actions::App::Notes);w.notes.key(b'a');let cursor=w.notes.document.text.cursor;w.cancel_pointer_through(end.id);
+    while let Some(e)=q.pop(){w.handle(e);}assert!(w.pointer_capture.is_none());assert_eq!(w.notes.document.text.cursor,cursor);
+    assert!(matches!(u66_pointer(&mut w,start.id,Phase::Move,200,212),workspace::Command::None));
+    let next=s.start(64,212).unwrap();u66_pointer(&mut w,next.id,Phase::Start,64,212);assert!(w.pointer_capture.is_some());
+}
+#[test]
+fn u66_text_drag_forward_reverse_cross_line_and_release_are_exact() {
+    use pointer_events::Phase as P;let mut w=workspace::Workspace::new();w.open(actions::App::Notes);for &b in b"Alpha Beta\nSecond" {w.notes.key(b);}
+    u66_pointer(&mut w,1,P::Start,64,218);u66_pointer(&mut w,1,P::Move,104,218);assert_eq!(w.notes.selection(),Some((0,5)));u66_pointer(&mut w,1,P::End,104,218);assert!(w.pointer_capture.is_none());
+    u66_pointer(&mut w,2,P::Start,104,218);u66_pointer(&mut w,2,P::End,64,218);assert_eq!(w.notes.selection(),Some((0,5)));
+    u66_pointer(&mut w,3,P::Start,64,218);u66_pointer(&mut w,3,P::End,88,234);assert_eq!(w.notes.selection(),Some((0,14)));assert_eq!(w.notes.document.text.value(),b"Alpha Beta\nSecond");
+}
+#[test]
+fn u66_single_click_does_not_select_or_modify_text_and_tools_use_selection() {
+    use pointer_events::Phase as P;let mut w=workspace::Workspace::new();w.open(actions::App::Notes);for &b in b"Alpha Beta"{w.notes.key(b);}
+    u66_pointer(&mut w,1,P::Start,80,218);u66_pointer(&mut w,1,P::End,80,218);assert!(w.notes.selection().is_none());assert_eq!(w.notes.document.text.cursor,2);
+    u66_pointer(&mut w,2,P::Start,64,218);u66_pointer(&mut w,2,P::End,104,218);
+    u66_pointer(&mut w,3,P::Start,320,188);u66_pointer(&mut w,3,P::End,320,188);assert_eq!(w.notes.clipboard_len(),5);
+    w.handle(desktop_events::Event::Key(20));u66_pointer(&mut w,4,P::Start,530,188);u66_pointer(&mut w,4,P::End,530,188);assert_eq!(w.notes.document.text.value(),b"Alpha");
+}
+#[test]
+fn u66_focus_modal_tab_close_and_cancelled_ids_end_capture() {
+    use pointer_events::Phase as P;use desktop_events::Event as E;let mut w=workspace::Workspace::new();w.open(actions::App::Notes);w.notes.key(b'a');
+    for e in [E::Overview,E::Launcher,E::Key(19),E::Key(20),E::Terminal] {
+        w.dialog=None;w.launcher.close();w.session.panel=session::Panel::None;w.open(actions::App::Notes);
+        u66_pointer(&mut w,9,P::Start,64,218);assert!(w.pointer_capture.is_some());w.handle(e);assert!(w.pointer_capture.is_none());
+        let cursor=w.notes.document.text.cursor;u66_pointer(&mut w,9,P::End,700,420);assert_eq!(w.notes.document.text.cursor,cursor);
+    }
+    w.open(actions::App::Notes);u66_pointer(&mut w,10,P::Start,64,218);w.cancel_pointer_through(10);assert!(w.pointer_capture.is_none());u66_pointer(&mut w,10,P::Start,64,218);assert!(w.pointer_capture.is_none());
+}
+#[test]
+fn u66_mouse_overflow_and_partial_packet_reset_cancel_without_synthetic_clicks() {
+    let mut m=mouse::Mouse::new();for b in [9,0,0]{m.feed(b);}assert!(m.held());assert!(!m.take_cancelled());m.reset_packet();assert!(m.take_cancelled());assert!(!m.take_cancelled());
+    assert!(m.feed(0xc8).is_none());assert!(m.feed(0).is_none());assert!(m.feed(0).is_none());assert!(m.take_cancelled());assert!(!m.held());
+    m.feed(9);m.feed(0);assert!(m.feed(0).unwrap().left_pressed);
+}
+#[test]
+fn u66_scroll_mapping_is_monotonic_bounded_and_reaches_both_ends() {
+    use scrollbar::Scroll;let track=scrollbar::NOTES;
+    for total in 0..=1025 {let s=Scroll::new(total,14,usize::MAX);let thumb=s.thumb(track);assert!(thumb.height<=track.height);assert!(thumb.y>=track.y);assert!(thumb.y+thumb.height<=track.y+track.height);
+        let mut last=0;for y in 0..600 {let value=s.drag(track,y,0);assert!(value>=last && value<=s.limit());last=value;}
+        assert_eq!(s.drag(track,0,0),0);if s.limit()>0 {assert_eq!(s.drag(track,599,0),s.limit());}
+    }
+}
+#[test]
+fn u66_scroll_track_pages_once_thumb_preserves_grab_and_short_content_has_no_scroll() {
+    use scrollbar::Scroll;let track=scrollbar::NOTES;let s=Scroll::new(100,14,30);let thumb=s.thumb(track);
+    assert_eq!(s.press(track,thumb.y-1),(16,None));assert_eq!(s.press(track,thumb.y+thumb.height),(44,None));
+    assert_eq!(s.press(track,thumb.y+5),(30,Some(5)));assert!(s.drag(track,thumb.y+5,5).abs_diff(30)<=1);
+    assert_eq!(Scroll::new(1,14,999).limit(),0);assert_eq!(Scroll::new(1,14,999).thumb(track),track);
+}
+#[test]
+fn u66_notes_thumb_scroll_retains_caret_text_history_and_other_document() {
+    use pointer_events::Phase as P;let mut w=workspace::Workspace::new();w.open(actions::App::Notes);for _ in 0..20 {w.notes.key(b'a');w.notes.key(b'\n');}
+    let cursor=w.notes.document.text.cursor;let history=w.notes.history.undo_count();let thumb=pointer_capture::scroll(&w,pointer_capture::Target::Notes).thumb(scrollbar::NOTES);
+    u66_pointer(&mut w,1,P::Start,754,thumb.y+5);u66_pointer(&mut w,1,P::End,754,0);assert_eq!(w.notes.document.top,0);assert_eq!(w.notes.document.text.cursor,cursor);assert_eq!(w.notes.history.undo_count(),history);
+    u66_pointer(&mut w,2,P::Start,754,209);u66_pointer(&mut w,2,P::End,754,599);assert_eq!(w.notes.document.top,7);
+    w.handle(desktop_events::Event::Key(20));assert_eq!(w.notes.document.top,0);w.handle(desktop_events::Event::DocumentNext(false));assert_eq!(w.notes.document.top,7);
+}
+#[test]
+fn u66_file_list_preview_and_monitor_thumb_select_pages_without_changing_identity() {
+    use pointer_events::Phase as P;let mut w=workspace::Workspace::new();w.open(actions::App::Files);w.files.begin(files::Root::Disk,1);w.files.complete(1,u57_snapshot(16));w.files.selected=Some(0);
+    u66_pointer(&mut w,1,P::Start,754,165);u66_pointer(&mut w,1,P::End,754,599);assert_eq!(w.files.page,1);assert_eq!(w.files.selected,Some(0));
+    let mut name=[0;32];name[..6].copy_from_slice(b"sample");w.files.begin_preview(name,2);w.files.complete_preview(2,u58_data(&[b'\n';100]));
+    u66_pointer(&mut w,2,P::Start,754,185);u66_pointer(&mut w,2,P::End,754,599);assert!(w.files.preview.as_ref().unwrap().page>0);
+    w.open(actions::App::Processes);w.monitor.begin(1);w.monitor.complete(monitor::Completion{token:1,content:Ok(u59_snapshot(20))});
+    let count=w.monitor.pages();let selected=w.monitor.selected;
+    u66_pointer(&mut w,3,P::Start,746,285);u66_pointer(&mut w,3,P::End,746,599);assert_eq!(w.monitor.page,count-1);assert_eq!(w.monitor.selected,selected);
+}
+#[test]
+fn u66_drag_and_scroll_regions_match_full_scene_with_both_themes() {
+    use pointer_events::{Intent,Phase as P};use desktop_events::Event as E;for t in theme::THEMES.iter(){let mut w=workspace::Workspace::new();w.open(actions::App::Notes);for _ in 0..20{w.notes.key(b'a');w.notes.key(b'\n');}let mut p=U55Pixels::new();u65_scene(&w,&mut p,t);
+        let thumb=pointer_capture::scroll(&w,pointer_capture::Target::Notes).thumb(scrollbar::NOTES);
+        for (id,phase,x,y) in [(1,P::Start,754,thumb.y+5),(1,P::End,754,0),(2,P::Start,64,218),(2,P::Move,72,250),(2,P::End,700,599)] {
+            u65_input(&mut w,E::Pointer(Intent{id,phase,x,y}),&mut p,t);
+        }
+    }
+}

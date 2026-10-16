@@ -351,7 +351,7 @@ impl Notes {
             self.status = Some("Texto copiado para a area de transferencia da sessao.");
             true
         } else {
-            self.status = Some("Seleciona texto com Shift+setas ou Ctrl+A.");
+            self.status = Some("Seleciona texto por arrasto, Shift+setas ou Ctrl+A.");
             false
         }
     }
@@ -687,6 +687,10 @@ impl Notes {
         controls::number(pixels, theme, 288, 446, (row + 1) as u64);
         controls::text(pixels, theme, 368, 446, b"Coluna", true);
         controls::number(pixels, theme, 424, 446, (col + 1) as u64);
+        if let Some((start, end)) = selection {
+            controls::text(pixels, theme, 532, 446, b"Selecao", true);
+            controls::number(pixels, theme, 600, 446, (end - start) as u64);
+        }
         if self.search.open {
             controls::button(pixels, theme, QUERY, b"", self.search.editing);
             let (ink, bg) = if self.search.editing {
@@ -732,7 +736,7 @@ impl Notes {
             56,
             476,
             self.status
-                .unwrap_or("Shift+setas seleciona. Ctrl+Z/Y desfaz/refaz. Ctrl+F pesquisa.")
+                .unwrap_or("Arrasta para selecionar. Ctrl+Z/Y desfaz/refaz. Ctrl+F pesquisa.")
                 .as_bytes(),
             true,
         );
