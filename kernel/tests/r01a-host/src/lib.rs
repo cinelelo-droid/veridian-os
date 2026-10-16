@@ -7098,3 +7098,12 @@ pub mod uart16550;
 pub mod uart16550_com2;
 pub mod lane04_uart16550_tests;
 pub mod lane04_vmx_com2_tests;
+
+// Lane 04 (linux-boot): shared PIT channel-0 tick accumulator + IRQ0
+// in-service latch (`pit_accum::PitAccum`) — the guest-timer fix from
+// docs/lane04-guest-timer-jitter-audit.md. The pure accounting core
+// mounts verbatim; the freestanding TSC-calibration submodule is
+// `cfg(target_os = "none")` and never reaches the host harness.
+#[path = "../../../src/arch/x86_64/pit_accum.rs"]
+pub mod pit_accum;
+pub mod lane04_pit_accum_tests;
