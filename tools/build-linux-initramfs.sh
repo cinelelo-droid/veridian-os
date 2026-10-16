@@ -82,6 +82,7 @@ if [[ -n "$fixture_dir" ]]; then
         for m in exec noexec; do
             "$wsl_out_dir/gen-hello" "$m" > "$wsl_fixture_dir/vgcp-hello-$m.bin"
         done
+        "$wsl_out_dir/gen-hello" exec exec-cmd > "$wsl_fixture_dir/vgcp-exec-command.bin"
 EOF
     for m in exec noexec; do
         echo "[FIXTURE] $fixture_dir/vgcp-hello-$m.bin ($(wc -c < "$fixture_dir/vgcp-hello-$m.bin") bytes)"

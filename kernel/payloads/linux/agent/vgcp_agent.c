@@ -601,6 +601,13 @@ int main(int argc, char **argv)
         else if (mode_is(argv[1], "late")) mode = MODE_LATE;
         else if (mode_is(argv[1], "silent")) mode = MODE_SILENT;
     }
+    if (argc > 2 && mode_is(argv[2], "exec-cmd")) {
+        u8 eframe[256];
+        usize elen = encode_exec_command(eframe, 0x1eafc001ull, 1,
+                                         0xa1e70001ull, "/sbin/vgcp-nop");
+        write(1, eframe, elen);
+        return 0;
+    }
     u8 frame[BASE_HEADER_LEN + HELLO_PAYLOAD_LEN];
     struct hello me = {
         .role = 2,
