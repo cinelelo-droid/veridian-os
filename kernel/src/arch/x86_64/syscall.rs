@@ -369,6 +369,13 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         }
     }
 
+    // L13-12: the fastpath never reaches dispatch(), so arm the frame
+    // watch here — same snapshot contract (mock slot, gap, 16 words).
+    crate::sched::scheduler::l13_watch_arm(
+        current_idx,
+        frame as *mut crate::syscall::SyscallFrame as u64,
+    );
+
     let mut current_thread_lock = THREADS[current_idx].lock();
     let current_entry = match current_thread_lock.as_mut() {
         Some(entry) => entry,
@@ -539,6 +546,10 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         // the pointer that exposes it (L13-7: single-step publication).
         unsafe { publish_fastpath_resume_frame(frame_addr) };
         current_entry.switch_ctx.rsp = frame_addr - 56;
+        // L13-12: the mock legitimately rewrote the window below the
+        // frame — refresh the baseline so the next check sees the
+        // published state, not the entry-time one.
+        crate::sched::scheduler::l13_watch_arm(current_idx, frame_addr);
         crate::sched::scheduler::swtrace_record(
             4,
             cpu,
@@ -759,6 +770,9 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
                 current_entry.tcb.syscall_frame = frame_addr;
                 unsafe { publish_fastpath_resume_frame(frame_addr) };
                 current_entry.switch_ctx.rsp = frame_addr - 56;
+                // L13-12: same re-arm as the CALL arm — the mock write
+                // is the legitimate window mutation.
+                crate::sched::scheduler::l13_watch_arm(current_idx, frame_addr);
                 crate::sched::scheduler::swtrace_record(
                     4,
                     cpu,

@@ -55,6 +55,10 @@ impl SwitchContext {
         let frame_size = 7 * 8; // 6 callee-saved + 1 return address
         let rsp = stack_top - frame_size;
 
+        // L13-12: an init frame landing inside another thread's armed
+        // syscall-frame window is a cross-stack init — trip the wire.
+        crate::sched::scheduler::l13_watch_note_write(rsp, frame_size, "init-frame");
+
         unsafe {
             let stack = rsp as *mut u64;
             *stack.add(0) = 0; // rbx
@@ -112,6 +116,11 @@ impl SwitchContext {
         // Callee saved (6) + ret addr (1) + IRETQ frame (5) + user RAX seed (1) + RDI (1) + RSI (1) = 15 words
         let frame_size = 15 * 8;
         let rsp = stack_top - frame_size;
+
+        // L13-12: cross-stack init writes are the suspected recycled-slot
+        // writer — trip the wire if this frame lands inside an armed
+        // syscall-frame window.
+        crate::sched::scheduler::l13_watch_note_write(rsp, frame_size, "init-frame");
 
         unsafe {
             let stack = rsp as *mut u64;
