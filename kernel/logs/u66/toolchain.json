@@ -1,0 +1,12 @@
+{
+  "rustc": "rustc 1.100.0-nightly (5db7f4be8 2026-09-01)",
+  "cargo": "cargo 1.100.0-nightly (e8cb624d5 2026-08-22)",
+  "python": "Python 3.12.14",
+  "qemu": "QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)\nCopyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers",
+  "utc": "2026-10-16T21:15:35.113845+00:00",
+  "network": "unrestricted via session proxy",
+  "sdk_fixture": {
+    "path": "/workspace/scratch/u66-native-tcg/stage/user-bye.elf",
+    "sha256": "c82934f43a285ffd7e91aeb2d7a59ab5abae7b1d89e4c0002577f46a49b74d15"
+  }
+}

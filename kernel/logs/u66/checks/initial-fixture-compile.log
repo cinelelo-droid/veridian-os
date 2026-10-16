@@ -1,0 +1,31 @@
+{
+  "console_band": [
+    1440,
+    1500
+  ],
+  "shell_band": [
+    1340,
+    1440
+  ],
+  "first_agent_floor": 1500,
+  "agent_memory_slots_checked": 72,
+  "disjoint": true,
+  "initial_collision_proposal_refused": true
+}
+error[E0425]: cannot find function `u59_process_snapshot` in this scope
+    --> /workspace/scratch/u66-host/graphics.rs:2681:114
+     |
+2681 | ...e(monitor::Completion{token:1,content:Ok(u59_process_snapshot())});
+     |                                             ^^^^^^^^^^^^^^^^^^^^ not found in this scope
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0425`.
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/check-u66-host.py", line 15, in <module>
+    gate.main(extra_fixture=fixtures, extra_inputs=fixtures + ['tools/check-u66-host.py',
+  File "/workspace/veridian-os/tools/check-u53-host.py", line 81, in main
+    subprocess.run(["rustc", "--edition=2024", "--test", str(driver), "-o", str(out / "graphics-tests")], check=True)
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/subprocess.py", line 571, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['rustc', '--edition=2024', '--test', '/workspace/scratch/u66-host/graphics.rs', '-o', '/workspace/scratch/u66-host/graphics-tests']' returned non-zero exit status 1.

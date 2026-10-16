@@ -1,0 +1,12 @@
+{
+  "original_verdict": "BOUND",
+  "expected_first_mixed_batch_bytes": 8,
+  "last_visible_bytes": 7,
+  "intended_batch_hex": "410a420a430a440a",
+  "layer": "unlocalized: QMP injection, emulated device or input delivery",
+  "product_fix_claimed": false,
+  "same_console_elf_sha256": "c65efdc721099e513d16c4de7bb1df0ebd53e90a525fbf7b88f3a26c78c7924c",
+  "replay_scope": "GUI text paced in batches of at most4 logical characters; original120-second expectations and glyph masks unchanged",
+  "limitation": "Paced native PASS does not establish lossless mixed keyboard bursts",
+  "original_observer_sha256": "0e72dd74ef2b704bb3e25799e147a7b4a0c483ed8bec3f7eda368618e1a9e47d"
+}

@@ -1,18 +1,78 @@
-TIMESTAMP: 2026-10-16 UTC; implementation and validation in progress.
-RUNNER: Codex implementation architect; no subagents; QEMU10.0.13 TCG,
- cpu=max,smp1,OVMF,icount3. No hardware claim.
+TIMESTAMP: 2026-10-16 UTC; implementation, native validation and retained evidence.
+RUNNER: Codex implementation architect; no subagents. Rust1.100.0-nightly,
+ Python3.12.14; QEMU10.0.13 TCG,cpu=max,smp1,OVMF,icount3. Exact versions retained.
 BASE: dc1f9488428a083feae61287e5936758a6ecf9ed (delivered U65);
  accepted integration c1c46da607a1bdfb5a3d015860be15412c201089.
 BRANCH: feat/u66-pointer-workbench
-COMMITS: implementation and evidence commits follow.
-SCOPE: Ordered/coalesced mouse gestures, drag selection and selection count;
+COMMITS: d9cb5fa66 implementation; 806c6368f collector; fe5324d30 mixed-key pacing;
+ a6ae7e1d0 monitor presentation readiness; final evidence delivery contains this record.
+SCOPE: Ordered/coalesced pointer gestures, Notes drag selection and selection count;
  shared scrollbars for Notes, file list/preview and process pages; monotonic
  cancellation on refused/corrupt input; retained text, caret, history, selection
- identity, terminal and stamped service operations. Existing three-byte PS/2.
-GATES: Initial production167/0. Final checks, native proof and receipts pending.
+ identity, terminal and stamped operations. Existing three-byte PS/2 input.
+GATES:
+ - Production167/0, including12 U66 tests:1000 adjacent motion samples coalesce;
+   keyboard and release boundaries preserve order; fast second strokes; queue
+   refusal invalidates an already queued start; forward/reverse/cross-line drag;
+   mouse copy/new-tab/paste; modal, tab, focus and cancelled-id protection;
+   overflow/partial reset cancellation; thumb/track geometry over1025 row counts;
+   caret/text/history/selection identity retained by paging; two-theme full/partial
+   pixel equivalence. Existing155 production cases are carried without exclusion.
+ - SDK178/0, process71/0 and launch113/0; source receipts81/64/17/49 files.
+ - Selected source/contract witnesses682/0; all43 exact inherited exclusions
+   reproduced on current/pre-U66 sources using the SAME compiled binary.
+   SHA256 492c833af5f71807bd10f7334f7992816189caf46fc81a102032952fc5740b51.
+   Source-root comparison, not independently compiled baseline crates.
+   U57 ownership witness now follows ordered pointer intent into provider click
+   dispatch. No new exclusion; the existing15-intent bound remains unchanged.
+ - Complete native PASS at a6ae7e1d0, GUI text paced at <=4 logical characters.
+   All164 native/observer source inputs match that committed tree byte for byte.
+   Session metadata correctly retains dirty=true: only guide and evidence
+   collector edits were pending. Native source-cleanliness receipt retained.
+ - Actual PS/2 drag selects exactly Alpha from Alpha Beta; mouse Copy / + / Paste
+   transfers it to another document. Three documents survive app switches.
+   A21-row note scrolls top0/bottom7, preserving40 bytes and caret40. Actual
+   binary read2051/capture1024 scrolls to page5; seven real process rows scroll
+   to page1 of2. Flat16-entry file list paging is H credit only.
+ - RAM save read back as exactly Alpha (5 bytes) between observed cat spawn and the
+   same PID exit0, excluding only complete known diagnostic lines. Original
+   response, raw positions and hashes retained. echo Pointer- remains open
+   throughout and completes Pointer-ok in the terminal. No normal workflow refusal.
+ - Six original VGA captures;12 independently reverified UI/mono masks and
+   pointer masks. Includes actual binary bytes at offset900 and bootcheck pid7
+   on the last monitor page, bound to its backend row receipt. Twelve scroll
+   receipts reverified inside original raw UART intervals.
+ - Original unpaced mixed8-character batch is BOUND at7/8 visible bytes after
+   unchanged120-second wait. No UI queue refusal appeared; delivery layer remains
+   UNLOCALIZED (QMP injection/emulated device/input path). Pacing is not a product
+   fix and PASS does not establish lossless mixed bursts. Original report/raw
+   UART/captures/source observer hash retained; docs name the unresolved limit.
+ - First paced replay remains BOUND: generic status=ready matched an earlier
+   backend receipt while the monitor presentation was only partially printed.
+   Unique filter=all status=ready suffix fixes observer readiness. Original
+   report, UART ending at [MONITOR] visible rows= and five captures retained.
+   Glyph checks and timeout bounds unchanged. All THREE console ELFs identical:
+   c65efdc721099e513d16c4de7bb1df0ebd53e90a525fbf7b88f3a26c78c7924c.
+ - Initial host fixture referenced a misnamed helper; compile log retained.
+   Corrected before final167/0; no product defect inferred from the fixture typo.
+ - Console52/60 slots (47 LOAD+4 stack+1 DDENV), shell99/100 unchanged. No new
+   thread, device authority, mapping or frozen ABI row. Native prologues retained
+   as observations, not a complete static stack proof.
+ - Both mandatory CONTRIBUTING cargo checks PASS; ABI freeze PASS105 transitions
+   and frozen surface identical; fonts11906 bytes, manifest27 members, observer
+   tests29/0; small touched Rust format checks PASS. Final clean-delivery checks
+   repeat mandatory builds, ABI, all682 selected witnesses and integrity checks.
+ - Disk delta only existing startup scratch bytes[2560,3072), verified against
+   the reconstructed exact preboot image and D2/D3 pattern. Other image hashes
+   unchanged; no new disk writer. RAM saves remain exclusive and ephemeral.
+ - Protected paths unchanged; kernel251 Rust/176388 LF/848 legacy lexical unsafe
+   block/fn/impl/174 asm! substrings. Parked six checksums PASS. Older complete
+   native scenarios not rerun; production H models carried.
 DELIVERABLES: docs/U66_POINTER_WORKBENCH.md; pointer_events/pointer_capture/
  scrollbar production modules; host/native runners and r_u66; one END row;
- kernel/logs/u66/validation.json with original evidence.
+ kernel/logs/u66/validation.json with63 artifacts, original captures and findings.
+ External /workspace/scratch/u66-prepush-receipt.json and u66-publication.json
+ bind final clean delivery gates and remote equality to the delivered HEAD.
 never_touched: kernel/src,shared,init,pm,shell,libveridian,user,userland_rt,tmpfs,
  registry,assistant,manifest,crates,vfs_server,docs/ring0,docs/audits,
  conformance/abi-freeze-1.0.manifest.txt; parked table-direct-map-retention.

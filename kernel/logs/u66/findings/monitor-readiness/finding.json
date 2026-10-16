@@ -1,0 +1,9 @@
+{
+  "original_verdict": "BOUND",
+  "reason": "Generic status=ready matched an earlier backend receipt while monitor presentation line was incomplete",
+  "last_uart_suffix": "[MONITOR] visible rows=",
+  "correction": "Wait for unique filter=all status=ready presentation suffix",
+  "same_console_elf_sha256": "c65efdc721099e513d16c4de7bb1df0ebd53e90a525fbf7b88f3a26c78c7924c",
+  "product_fix_claimed": false,
+  "glyph_masks_and_timeouts_unchanged": true
+}

@@ -1,0 +1,1178 @@
+{
+  "lane": "U66",
+  "base": "dc1f9488428a083feae61287e5936758a6ecf9ed",
+  "head_at_collection": "a6ae7e1d0c57fb6cc3c367b649d9893207b88a9c",
+  "dirty_at_collection": true,
+  "host": {
+    "desktop": {
+      "passed": 167,
+      "source_files": 81
+    },
+    "sdk": {
+      "passed": 178,
+      "source_files": 64
+    },
+    "process": {
+      "passed": 71,
+      "source_files": 17
+    },
+    "launch": {
+      "passed": 113,
+      "source_files": 49
+    }
+  },
+  "selected_source_witnesses": {
+    "passed": 682,
+    "inherited_exclusions": 43,
+    "comparison": "same final compiled binary on current/pre-U66 source roots; not an independently compiled baseline"
+  },
+  "native": {
+    "verdict": "PASS",
+    "implementation_head": "a6ae7e1d0c57fb6cc3c367b649d9893207b88a9c",
+    "implementation_dirty": true,
+    "scope": "native-pointer-workbench",
+    "captures": 6,
+    "independently_reverified_texts": 12,
+    "scroll_receipts": [
+      {
+        "scroll_receipt": "[SCROLL] app=7 top=0 total=1 page=14 captured=1",
+        "raw_interval": [
+          142426,
+          142605
+        ]
+      },
+      {
+        "scroll_receipt": "[SCROLL] app=7 top=0 total=1 page=14 captured=0",
+        "raw_interval": [
+          142889,
+          143328
+        ]
+      },
+      {
+        "scroll_receipt": "[SCROLL] app=7 top=7 total=21 page=14 captured=1",
+        "raw_interval": [
+          153120,
+          153296
+        ]
+      },
+      {
+        "scroll_receipt": "[SCROLL] app=7 top=0 total=21 page=14 captured=0",
+        "raw_interval": [
+          153583,
+          153861
+        ]
+      },
+      {
+        "scroll_receipt": "[SCROLL] app=7 top=0 total=21 page=14 captured=1",
+        "raw_interval": [
+          154239,
+          154425
+        ]
+      },
+      {
+        "scroll_receipt": "[SCROLL] app=7 top=7 total=21 page=14 captured=0",
+        "raw_interval": [
+          154764,
+          155043
+        ]
+      },
+      {
+        "scroll_receipt": "[SCROLL] app=7 top=7 total=21 page=14 captured=0",
+        "raw_interval": [
+          155043,
+          155482
+        ]
+      },
+      {
+        "scroll_receipt": "[SCROLL] app=2 top=0 total=6 page=1 captured=1",
+        "raw_interval": [
+          158030,
+          158304
+        ]
+      },
+      {
+        "scroll_receipt": "[SCROLL] app=2 top=5 total=6 page=1 captured=0",
+        "raw_interval": [
+          158585,
+          158864
+        ]
+      },
+      {
+        "scroll_receipt": "[SCROLL] app=3 top=0 total=2 page=1 captured=1",
+        "raw_interval": [
+          160008,
+          160190
+        ]
+      },
+      {
+        "scroll_receipt": "[SCROLL] app=3 top=1 total=2 page=1 captured=0",
+        "raw_interval": [
+          160387,
+          160589
+        ]
+      },
+      {
+        "scroll_receipt": "[SCROLL] app=7 top=7 total=21 page=14 captured=0",
+        "raw_interval": [
+          160766,
+          161217
+        ]
+      }
+    ],
+    "source_files": 164,
+    "console_load_pages": 47,
+    "console_demand": 52,
+    "console_band": [
+      1440,
+      1500
+    ],
+    "console_elf_sha256": "c65efdc721099e513d16c4de7bb1df0ebd53e90a525fbf7b88f3a26c78c7924c",
+    "backend": "QEMU 10.0.13 TCG, cpu=max, smp1; no hardware or latency claim",
+    "workflow": {
+      "native_pointer_workflow": true,
+      "selected_exact_bytes": "Alpha",
+      "clipboard": "mouse Copy / new tab / mouse Paste",
+      "note_scroll": {
+        "rows": 21,
+        "top": 0,
+        "bottom": 7,
+        "caret": 40,
+        "bytes": 40
+      },
+      "preview_scroll": {
+        "bytes": 2051,
+        "captured": 1024,
+        "last_page": 5
+      },
+      "monitor_last_page": 1,
+      "retained_terminal_command": "echo Pointer-ok",
+      "saved_ram_file": "u66-drag.txt",
+      "saved_original": "Alpha",
+      "input": "real PS/2 relative motion, held/released left button and keyboard; GUI text paced in batches of at most4 characters",
+      "scope": "focused U66; flat file list scrollbar covered in H with16 rows; no wheel negotiation or timer autoscroll"
+    },
+    "saved_file_exact_bytes": {
+      "response_sha256": "f72564d1613e76ce8a0ea0d2cd373931f5df0b6f97cc48138e2320950bf21340",
+      "payload_sha256": "b1a96dd646bccaa24cef7a3db22a6f995f05658f4f1c3272913e258c03e6fb24",
+      "bytes": 5,
+      "raw_span": [
+        475,
+        480
+      ],
+      "scope": "exact payload between observed spawn and same PID exit0 after excluding only known complete diagnostic lines"
+    },
+    "actual_file_content_mask": {
+      "screenshot": "pointer-file-preview-last-page-dark.png",
+      "font": "terminal-mono",
+      "x": 200,
+      "y": 175,
+      "file_offset": 900,
+      "text": "0384  00 00 00 00 FF FF FF FF FF FF FF FF    ............",
+      "scope": "independent postvalidation of actual final-page binary content"
+    },
+    "actual_monitor_content_mask": {
+      "screenshot": "pointer-process-last-page-dark.png",
+      "font": "ui-sans",
+      "x": 132,
+      "y": 289,
+      "pid": 7,
+      "text": "bootcheck",
+      "scope": "actual first process on last page, bound to backend row receipt"
+    },
+    "older_full_scenarios": "not rerun; production H models carried",
+    "startup_disk_scratch": {
+      "range": [
+        2560,
+        3072
+      ],
+      "before_sha256": "89622247ee2292ed658639182441b73a59b6da9795fd75ba7b37437058099cd5",
+      "after_sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381"
+    }
+  },
+  "mandatory_checks": 2,
+  "abi_transitions": 105,
+  "observer_tests": 29,
+  "observer_test_sources": {
+    "tools/test_u41_tcg.py": "21ac7edd237d0b60ca84e1f6dfbb30eea8686ab83161b3925103ba39f132befe",
+    "tools/test_u43_tcg.py": "600fbc4f1ef93aca574054a868a2b78e587fde80f79b309f0ab7adfe55d16ff7",
+    "tools/test_u49_tcg.py": "16075c1ace41f8120cbc6dc016bceb8008eeadfa5b7c23d2fd0822f9786000b5",
+    "tools/test_u50_tcg.py": "0f9b562bc0db125c83bc66ca90bb06a18733169b6d81795e4111c8a1a7d01ab1",
+    "tools/test_u51_tcg.py": "0c1760b0cf181fbd60bcc24feeff60454a3069e74a7ef0414a629699964907f7",
+    "tools/test_u62_tcg.py": "0e4000208dee3930d96f9f864814832f2c25ace28d4932e4c045c82421106280"
+  },
+  "kernel_census": [
+    251,
+    176388,
+    848,
+    174
+  ],
+  "fonts_bytes": 11906,
+  "input_delivery_finding": {
+    "original_verdict": "BOUND",
+    "expected_first_mixed_batch_bytes": 8,
+    "last_visible_bytes": 7,
+    "intended_batch_hex": "410a420a430a440a",
+    "layer": "unlocalized: QMP injection, emulated device or input delivery",
+    "product_fix_claimed": false,
+    "same_console_elf_sha256": "c65efdc721099e513d16c4de7bb1df0ebd53e90a525fbf7b88f3a26c78c7924c",
+    "replay_scope": "GUI text paced in batches of at most4 logical characters; original120-second expectations and glyph masks unchanged",
+    "limitation": "Paced native PASS does not establish lossless mixed keyboard bursts",
+    "original_observer_sha256": "0e72dd74ef2b704bb3e25799e147a7b4a0c483ed8bec3f7eda368618e1a9e47d"
+  },
+  "monitor_readiness_finding": {
+    "original_verdict": "BOUND",
+    "reason": "Generic status=ready matched an earlier backend receipt while monitor presentation line was incomplete",
+    "last_uart_suffix": "[MONITOR] visible rows=",
+    "correction": "Wait for unique filter=all status=ready presentation suffix",
+    "same_console_elf_sha256": "c65efdc721099e513d16c4de7bb1df0ebd53e90a525fbf7b88f3a26c78c7924c",
+    "product_fix_claimed": false,
+    "glyph_masks_and_timeouts_unchanged": true
+  },
+  "artifacts": [
+    {
+      "raw_path": "/workspace/scratch/u66-native-source-cleanliness.json",
+      "saved_path": "kernel/logs/u66/native-source-cleanliness.json",
+      "normalization": "byte-verbatim",
+      "raw": {
+        "sha256": "3e02209d78e4c545129ebeb176db798c4bedc01184527916f9e66d8e2de50d1c",
+        "bytes": 17004,
+        "lf_count": 178
+      },
+      "saved": {
+        "sha256": "3e02209d78e4c545129ebeb176db798c4bedc01184527916f9e66d8e2de50d1c",
+        "bytes": 17004,
+        "lf_count": 178
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-saved-file-postvalidation.json",
+      "saved_path": "kernel/logs/u66/saved-file-postvalidation.json",
+      "normalization": "byte-verbatim",
+      "raw": {
+        "sha256": "a83aa1a129c813deb0420a24b31cb1df2deb7d25adebf86bf38a41003b943ae1",
+        "bytes": 355,
+        "lf_count": 10
+      },
+      "saved": {
+        "sha256": "a83aa1a129c813deb0420a24b31cb1df2deb7d25adebf86bf38a41003b943ae1",
+        "bytes": 355,
+        "lf_count": 10
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-verified-tcg/pointer-text-selection-light.png",
+      "saved_path": "kernel/logs/u66/tcg/pointer-text-selection-light.png",
+      "normalization": "byte-verbatim",
+      "raw": {
+        "sha256": "c8591378a2a0a946ea8d0d174ea4752c0c421a7c409be83ebb2c8b018cc6d408",
+        "bytes": 49779,
+        "lf_count": 149
+      },
+      "saved": {
+        "sha256": "c8591378a2a0a946ea8d0d174ea4752c0c421a7c409be83ebb2c8b018cc6d408",
+        "bytes": 49779,
+        "lf_count": 149
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-verified-tcg/pointer-pasted-document-light.png",
+      "saved_path": "kernel/logs/u66/tcg/pointer-pasted-document-light.png",
+      "normalization": "byte-verbatim",
+      "raw": {
+        "sha256": "f458d0b1caf26a05731cdcf4c0034988d8788a1a17514e8d1ef791da441eea99",
+        "bytes": 49684,
+        "lf_count": 172
+      },
+      "saved": {
+        "sha256": "f458d0b1caf26a05731cdcf4c0034988d8788a1a17514e8d1ef791da441eea99",
+        "bytes": 49684,
+        "lf_count": 172
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-verified-tcg/pointer-note-scroll-top-light.png",
+      "saved_path": "kernel/logs/u66/tcg/pointer-note-scroll-top-light.png",
+      "normalization": "byte-verbatim",
+      "raw": {
+        "sha256": "5414aaee9762b07dbe80fbad54df9c7867e51ccec14cfe39e98b1de9cb12d25e",
+        "bytes": 51603,
+        "lf_count": 164
+      },
+      "saved": {
+        "sha256": "5414aaee9762b07dbe80fbad54df9c7867e51ccec14cfe39e98b1de9cb12d25e",
+        "bytes": 51603,
+        "lf_count": 164
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-verified-tcg/pointer-note-scroll-bottom-dark.png",
+      "saved_path": "kernel/logs/u66/tcg/pointer-note-scroll-bottom-dark.png",
+      "normalization": "byte-verbatim",
+      "raw": {
+        "sha256": "7a988c31e553b9c825a5d27deb8ba34dd83e081a4a911b8fdbfb52413f2ddae7",
+        "bytes": 49615,
+        "lf_count": 174
+      },
+      "saved": {
+        "sha256": "7a988c31e553b9c825a5d27deb8ba34dd83e081a4a911b8fdbfb52413f2ddae7",
+        "bytes": 49615,
+        "lf_count": 174
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-verified-tcg/pointer-file-preview-last-page-dark.png",
+      "saved_path": "kernel/logs/u66/tcg/pointer-file-preview-last-page-dark.png",
+      "normalization": "byte-verbatim",
+      "raw": {
+        "sha256": "534d444f560d5a25bd40b3dc354b7f67e9534189318aaa86f8ef14f3b2ad0926",
+        "bytes": 71196,
+        "lf_count": 223
+      },
+      "saved": {
+        "sha256": "534d444f560d5a25bd40b3dc354b7f67e9534189318aaa86f8ef14f3b2ad0926",
+        "bytes": 71196,
+        "lf_count": 223
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-verified-tcg/pointer-process-last-page-dark.png",
+      "saved_path": "kernel/logs/u66/tcg/pointer-process-last-page-dark.png",
+      "normalization": "byte-verbatim",
+      "raw": {
+        "sha256": "f0192fff54df641a4886a4869cf87c3b5ae98ddbe2fde469152b4460cb186fc1",
+        "bytes": 49042,
+        "lf_count": 160
+      },
+      "saved": {
+        "sha256": "f0192fff54df641a4886a4869cf87c3b5ae98ddbe2fde469152b4460cb186fc1",
+        "bytes": 49042,
+        "lf_count": 160
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-verified-tcg/session.json",
+      "saved_path": "kernel/logs/u66/tcg/session.json",
+      "normalization": "byte-verbatim",
+      "raw": {
+        "sha256": "3d010151f73ff9f1b4c57d4a3b806016006d279d0aa8ea43192a001ad8e70e3a",
+        "bytes": 21559,
+        "lf_count": 436
+      },
+      "saved": {
+        "sha256": "3d010151f73ff9f1b4c57d4a3b806016006d279d0aa8ea43192a001ad8e70e3a",
+        "bytes": 21559,
+        "lf_count": 436
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-verified-tcg/image.json",
+      "saved_path": "kernel/logs/u66/tcg/image.json",
+      "normalization": "byte-verbatim",
+      "raw": {
+        "sha256": "4e286aeba67097258f8484db5e4dba0c023467195591931cc2622a1cd83fc259",
+        "bytes": 21773,
+        "lf_count": 318
+      },
+      "saved": {
+        "sha256": "4e286aeba67097258f8484db5e4dba0c023467195591931cc2622a1cd83fc259",
+        "bytes": 21773,
+        "lf_count": 318
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-verified-tcg/build.log",
+      "saved_path": "kernel/logs/u66/tcg/build.log",
+      "normalization": "CRLF to LF; trailing SP/TAB/CR stripped; terminal blank lines dropped",
+      "raw": {
+        "sha256": "5fccbad73cd1793201fa3dfe8b2c7a1cb70a2346b7658860307592c9d4ec43e3",
+        "bytes": 436001,
+        "lf_count": 11211
+      },
+      "saved": {
+        "sha256": "5fccbad73cd1793201fa3dfe8b2c7a1cb70a2346b7658860307592c9d4ec43e3",
+        "bytes": 436001,
+        "lf_count": 11211
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-verified-tcg/qemu.stderr.log",
+      "saved_path": "kernel/logs/u66/tcg/qemu.stderr.log",
+      "normalization": "CRLF to LF; trailing SP/TAB/CR stripped; terminal blank lines dropped",
+      "raw": {
+        "sha256": "edf621ce2cc0ff3731c04fa744f933a4d7aa70c12bbafa5bf15a5a949d4ebad5",
+        "bytes": 70,
+        "lf_count": 1
+      },
+      "saved": {
+        "sha256": "edf621ce2cc0ff3731c04fa744f933a4d7aa70c12bbafa5bf15a5a949d4ebad5",
+        "bytes": 70,
+        "lf_count": 1
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-verified-tcg/serial.raw.log",
+      "saved_path": "kernel/logs/u66/tcg/serial.raw.log.gz",
+      "normalization": "lossless gzip mtime=0",
+      "raw": {
+        "sha256": "ee8d5e9f63a6d8c3e0b19f25234aa556d7ba9bcad2ce6ceab826634d80e19772",
+        "bytes": 169589,
+        "lf_count": 2972
+      },
+      "saved": {
+        "sha256": "8b74c04d7620b1b616b725477749bb1743adee0620551c0d323eab2056c99069",
+        "bytes": 11651,
+        "lf_count": 38
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-verified-tcg.log",
+      "saved_path": "kernel/logs/u66/tcg/runner.log",
+      "normalization": "CRLF to LF; trailing SP/TAB/CR stripped; terminal blank lines dropped",
+      "raw": {
+        "sha256": "862936e876659174d3dbfd4e833afa11b9441ca5a4f8285363c8329044d90e27",
+        "bytes": 841,
+        "lf_count": 10
+      },
+      "saved": {
+        "sha256": "862936e876659174d3dbfd4e833afa11b9441ca5a4f8285363c8329044d90e27",
+        "bytes": 841,
+        "lf_count": 10
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-host.log",
+      "saved_path": "kernel/logs/u66/checks/initial-fixture-compile.log",
+      "normalization": "CRLF to LF; trailing SP/TAB/CR stripped; terminal blank lines dropped",
+      "raw": {
+        "sha256": "373bd4d5482b410925cfd8e3a1d3a7878bdb7172c2a6092e8d268d426b05aa11",
+        "bytes": 1412,
+        "lf_count": 31
+      },
+      "saved": {
+        "sha256": "373bd4d5482b410925cfd8e3a1d3a7878bdb7172c2a6092e8d268d426b05aa11",
+        "bytes": 1412,
+        "lf_count": 31
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-input-finding.json",
+      "saved_path": "kernel/logs/u66/findings/unpaced-burst/finding.json",
+      "normalization": "byte-verbatim",
+      "raw": {
+        "sha256": "3f6fc904cf03120414b2270bf72cea3f68c93560e76ebdca25138d4a174ce2b0",
+        "bytes": 673,
+        "lf_count": 12
+      },
+      "saved": {
+        "sha256": "3f6fc904cf03120414b2270bf72cea3f68c93560e76ebdca25138d4a174ce2b0",
+        "bytes": 673,
+        "lf_count": 12
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-native-tcg/session.json",
+      "saved_path": "kernel/logs/u66/findings/unpaced-burst/session.json",
+      "normalization": "byte-verbatim",
+      "raw": {
+        "sha256": "f738589a5645c694a7fa45a81d48fcf28d09db09ea4ee2d2b3d383ed196cd6ba",
+        "bytes": 16305,
+        "lf_count": 237
+      },
+      "saved": {
+        "sha256": "f738589a5645c694a7fa45a81d48fcf28d09db09ea4ee2d2b3d383ed196cd6ba",
+        "bytes": 16305,
+        "lf_count": 237
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-native-tcg/image.json",
+      "saved_path": "kernel/logs/u66/findings/unpaced-burst/image.json",
+      "normalization": "byte-verbatim",
+      "raw": {
+        "sha256": "75143ef004575447fdc4efbcbd18d663303a76242c8a0e66bcc14540a0aefccc",
+        "bytes": 21773,
+        "lf_count": 318
+      },
+      "saved": {
+        "sha256": "75143ef004575447fdc4efbcbd18d663303a76242c8a0e66bcc14540a0aefccc",
+        "bytes": 21773,
+        "lf_count": 318
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-native-tcg/qemu.stderr.log",
+      "saved_path": "kernel/logs/u66/findings/unpaced-burst/qemu.stderr.log",
+      "normalization": "CRLF to LF; trailing SP/TAB/CR stripped; terminal blank lines dropped",
+      "raw": {
+        "sha256": "772a4379bcb3ae7696c9501b825ff5e908cf0afe1ef7da3e33ce7459e8850070",
+        "bytes": 70,
+        "lf_count": 1
+      },
+      "saved": {
+        "sha256": "772a4379bcb3ae7696c9501b825ff5e908cf0afe1ef7da3e33ce7459e8850070",
+        "bytes": 70,
+        "lf_count": 1
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-native-tcg.log",
+      "saved_path": "kernel/logs/u66/findings/unpaced-burst/runner.log",
+      "normalization": "CRLF to LF; trailing SP/TAB/CR stripped; terminal blank lines dropped",
+      "raw": {
+        "sha256": "6273568826f2c35859410cb4ebb1326586233f433b5e39b2d4a750eda843c302",
+        "bytes": 2193,
+        "lf_count": 27
+      },
+      "saved": {
+        "sha256": "6273568826f2c35859410cb4ebb1326586233f433b5e39b2d4a750eda843c302",
+        "bytes": 2193,
+        "lf_count": 27
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-native-tcg/serial.raw.log",
+      "saved_path": "kernel/logs/u66/findings/unpaced-burst/serial.raw.log.gz",
+      "normalization": "lossless gzip mtime=0",
+      "raw": {
+        "sha256": "c3b988d63f67420202370c7e43ea0fb1de860b6728a3f708a2298f439c395d76",
+        "bytes": 146105,
+        "lf_count": 2363
+      },
+      "saved": {
+        "sha256": "99539ef7373104b1049772d9bcafa76dc799ba6cc56d18d338be749d2cd4b09e",
+        "bytes": 10299,
+        "lf_count": 35
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-native-tcg/pointer-text-selection-light.png",
+      "saved_path": "kernel/logs/u66/findings/unpaced-burst/pointer-text-selection-light.png",
+      "normalization": "byte-verbatim",
+      "raw": {
+        "sha256": "c8591378a2a0a946ea8d0d174ea4752c0c421a7c409be83ebb2c8b018cc6d408",
+        "bytes": 49779,
+        "lf_count": 149
+      },
+      "saved": {
+        "sha256": "c8591378a2a0a946ea8d0d174ea4752c0c421a7c409be83ebb2c8b018cc6d408",
+        "bytes": 49779,
+        "lf_count": 149
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-native-tcg/pointer-pasted-document-light.png",
+      "saved_path": "kernel/logs/u66/findings/unpaced-burst/pointer-pasted-document-light.png",
+      "normalization": "byte-verbatim",
+      "raw": {
+        "sha256": "f458d0b1caf26a05731cdcf4c0034988d8788a1a17514e8d1ef791da441eea99",
+        "bytes": 49684,
+        "lf_count": 172
+      },
+      "saved": {
+        "sha256": "f458d0b1caf26a05731cdcf4c0034988d8788a1a17514e8d1ef791da441eea99",
+        "bytes": 49684,
+        "lf_count": 172
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-monitor-readiness-finding.json",
+      "saved_path": "kernel/logs/u66/findings/monitor-readiness/finding.json",
+      "normalization": "byte-verbatim",
+      "raw": {
+        "sha256": "746de932849381f74fbf40cddd9205c9f510db9140174598f079c7e63be99585",
+        "bytes": 455,
+        "lf_count": 9
+      },
+      "saved": {
+        "sha256": "746de932849381f74fbf40cddd9205c9f510db9140174598f079c7e63be99585",
+        "bytes": 455,
+        "lf_count": 9
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-paced-tcg/session.json",
+      "saved_path": "kernel/logs/u66/findings/monitor-readiness/session.json",
+      "normalization": "byte-verbatim",
+      "raw": {
+        "sha256": "32d090204bf5f8a7fd2bfa4798adf11c09f1857b1ce0c489010411e8cc3a20ee",
+        "bytes": 26853,
+        "lf_count": 421
+      },
+      "saved": {
+        "sha256": "32d090204bf5f8a7fd2bfa4798adf11c09f1857b1ce0c489010411e8cc3a20ee",
+        "bytes": 26853,
+        "lf_count": 421
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-paced-tcg/image.json",
+      "saved_path": "kernel/logs/u66/findings/monitor-readiness/image.json",
+      "normalization": "byte-verbatim",
+      "raw": {
+        "sha256": "1979226b4eb5e743dffd883a3e49faa73d55f6a312962409c1677ad02075e704",
+        "bytes": 21773,
+        "lf_count": 318
+      },
+      "saved": {
+        "sha256": "1979226b4eb5e743dffd883a3e49faa73d55f6a312962409c1677ad02075e704",
+        "bytes": 21773,
+        "lf_count": 318
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-paced-tcg/qemu.stderr.log",
+      "saved_path": "kernel/logs/u66/findings/monitor-readiness/qemu.stderr.log",
+      "normalization": "CRLF to LF; trailing SP/TAB/CR stripped; terminal blank lines dropped",
+      "raw": {
+        "sha256": "3f5f5f56215a7286e101f4f4ae18f8726438bc2692fd1795d043089b849eb460",
+        "bytes": 70,
+        "lf_count": 1
+      },
+      "saved": {
+        "sha256": "3f5f5f56215a7286e101f4f4ae18f8726438bc2692fd1795d043089b849eb460",
+        "bytes": 70,
+        "lf_count": 1
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-paced-tcg.log",
+      "saved_path": "kernel/logs/u66/findings/monitor-readiness/runner.log",
+      "normalization": "CRLF to LF; trailing SP/TAB/CR stripped; terminal blank lines dropped",
+      "raw": {
+        "sha256": "3935b21182fd7b54d27ce87981a97c4f788d9491258a67e3de0e90c23a849086",
+        "bytes": 1467,
+        "lf_count": 18
+      },
+      "saved": {
+        "sha256": "3935b21182fd7b54d27ce87981a97c4f788d9491258a67e3de0e90c23a849086",
+        "bytes": 1467,
+        "lf_count": 18
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-paced-tcg/serial.raw.log",
+      "saved_path": "kernel/logs/u66/findings/monitor-readiness/serial.raw.log.gz",
+      "normalization": "lossless gzip mtime=0",
+      "raw": {
+        "sha256": "1a58fb57841c5a35db9c21d48d9a3b8f2d3c8f8bfb60842d8f11311ed3eae359",
+        "bytes": 160152,
+        "lf_count": 2708
+      },
+      "saved": {
+        "sha256": "b3b4a9fe79d609618878ed89d56f9889fbafd4376e94f0f5bb757f0a8d6f414d",
+        "bytes": 11079,
+        "lf_count": 42
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-paced-tcg/pointer-text-selection-light.png",
+      "saved_path": "kernel/logs/u66/findings/monitor-readiness/pointer-text-selection-light.png",
+      "normalization": "byte-verbatim",
+      "raw": {
+        "sha256": "c8591378a2a0a946ea8d0d174ea4752c0c421a7c409be83ebb2c8b018cc6d408",
+        "bytes": 49779,
+        "lf_count": 149
+      },
+      "saved": {
+        "sha256": "c8591378a2a0a946ea8d0d174ea4752c0c421a7c409be83ebb2c8b018cc6d408",
+        "bytes": 49779,
+        "lf_count": 149
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-paced-tcg/pointer-pasted-document-light.png",
+      "saved_path": "kernel/logs/u66/findings/monitor-readiness/pointer-pasted-document-light.png",
+      "normalization": "byte-verbatim",
+      "raw": {
+        "sha256": "f458d0b1caf26a05731cdcf4c0034988d8788a1a17514e8d1ef791da441eea99",
+        "bytes": 49684,
+        "lf_count": 172
+      },
+      "saved": {
+        "sha256": "f458d0b1caf26a05731cdcf4c0034988d8788a1a17514e8d1ef791da441eea99",
+        "bytes": 49684,
+        "lf_count": 172
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-paced-tcg/pointer-note-scroll-top-light.png",
+      "saved_path": "kernel/logs/u66/findings/monitor-readiness/pointer-note-scroll-top-light.png",
+      "normalization": "byte-verbatim",
+      "raw": {
+        "sha256": "5414aaee9762b07dbe80fbad54df9c7867e51ccec14cfe39e98b1de9cb12d25e",
+        "bytes": 51603,
+        "lf_count": 164
+      },
+      "saved": {
+        "sha256": "5414aaee9762b07dbe80fbad54df9c7867e51ccec14cfe39e98b1de9cb12d25e",
+        "bytes": 51603,
+        "lf_count": 164
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-paced-tcg/pointer-note-scroll-bottom-dark.png",
+      "saved_path": "kernel/logs/u66/findings/monitor-readiness/pointer-note-scroll-bottom-dark.png",
+      "normalization": "byte-verbatim",
+      "raw": {
+        "sha256": "7a988c31e553b9c825a5d27deb8ba34dd83e081a4a911b8fdbfb52413f2ddae7",
+        "bytes": 49615,
+        "lf_count": 174
+      },
+      "saved": {
+        "sha256": "7a988c31e553b9c825a5d27deb8ba34dd83e081a4a911b8fdbfb52413f2ddae7",
+        "bytes": 49615,
+        "lf_count": 174
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-paced-tcg/pointer-file-preview-last-page-dark.png",
+      "saved_path": "kernel/logs/u66/findings/monitor-readiness/pointer-file-preview-last-page-dark.png",
+      "normalization": "byte-verbatim",
+      "raw": {
+        "sha256": "534d444f560d5a25bd40b3dc354b7f67e9534189318aaa86f8ef14f3b2ad0926",
+        "bytes": 71196,
+        "lf_count": 223
+      },
+      "saved": {
+        "sha256": "534d444f560d5a25bd40b3dc354b7f67e9534189318aaa86f8ef14f3b2ad0926",
+        "bytes": 71196,
+        "lf_count": 223
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-host-final.log",
+      "saved_path": "kernel/logs/u66/host/desktop.log",
+      "normalization": "CRLF to LF; trailing SP/TAB/CR stripped; terminal blank lines dropped",
+      "raw": {
+        "sha256": "3893a3b14ed0da8bda03357228ffdc223e7d30a9481756cfc2037b6573eafa8a",
+        "bytes": 24832,
+        "lf_count": 560
+      },
+      "saved": {
+        "sha256": "5813b64acbfc97315703da4fef0896af82414abac5e9b5907c3006caf054da49",
+        "bytes": 24831,
+        "lf_count": 559
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-host-final/source-sha256.json",
+      "saved_path": "kernel/logs/u66/host/desktop-sources.json",
+      "normalization": "byte-verbatim",
+      "raw": {
+        "sha256": "1cc56a594bb3deab96c1d9771ada9d6d54191cd13fb03f7e37adc37a5ba05cdd",
+        "bytes": 8311,
+        "lf_count": 83
+      },
+      "saved": {
+        "sha256": "1cc56a594bb3deab96c1d9771ada9d6d54191cd13fb03f7e37adc37a5ba05cdd",
+        "bytes": 8311,
+        "lf_count": 83
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-sdk-final.log",
+      "saved_path": "kernel/logs/u66/host/sdk.log",
+      "normalization": "CRLF to LF; trailing SP/TAB/CR stripped; terminal blank lines dropped",
+      "raw": {
+        "sha256": "8c25dbdbd08d57c8a8ad07469696c05c42b098aaa026ecc49179225935893413",
+        "bytes": 13722,
+        "lf_count": 193
+      },
+      "saved": {
+        "sha256": "84812ec8517345b6c5cd0b7fc0e242db031b93d88242d302b6f88f8b35ed329a",
+        "bytes": 13721,
+        "lf_count": 192
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-sdk/source-sha256.json",
+      "saved_path": "kernel/logs/u66/host/sdk-sources.json",
+      "normalization": "byte-verbatim",
+      "raw": {
+        "sha256": "ad9f0713dc16449351f777f7517be4c03defd8f598d6b3c06763fd5c3251c98b",
+        "bytes": 6688,
+        "lf_count": 66
+      },
+      "saved": {
+        "sha256": "ad9f0713dc16449351f777f7517be4c03defd8f598d6b3c06763fd5c3251c98b",
+        "bytes": 6688,
+        "lf_count": 66
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-process-final.log",
+      "saved_path": "kernel/logs/u66/host/process.log",
+      "normalization": "CRLF to LF; trailing SP/TAB/CR stripped; terminal blank lines dropped",
+      "raw": {
+        "sha256": "f86801a25a0e8e57d1b369a39aed7ba5904d3265eb260165dab8ffcb790aec03",
+        "bytes": 5519,
+        "lf_count": 76
+      },
+      "saved": {
+        "sha256": "519d226a4a2d605ba119bb086c60cb57f4928c03ef2bba70115814eeb35d8eb4",
+        "bytes": 5518,
+        "lf_count": 75
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-process/source-sha256.json",
+      "saved_path": "kernel/logs/u66/host/process-sources.json",
+      "normalization": "byte-verbatim",
+      "raw": {
+        "sha256": "ac991e3bf700193027947f07ce0c38cd8b2f2e7c23fdb086b555d56be069f7d3",
+        "bytes": 1722,
+        "lf_count": 19
+      },
+      "saved": {
+        "sha256": "ac991e3bf700193027947f07ce0c38cd8b2f2e7c23fdb086b555d56be069f7d3",
+        "bytes": 1722,
+        "lf_count": 19
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-launch-final.log",
+      "saved_path": "kernel/logs/u66/host/launch.log",
+      "normalization": "CRLF to LF; trailing SP/TAB/CR stripped; terminal blank lines dropped",
+      "raw": {
+        "sha256": "6e9f2ee300c1e2b2e1408de4e782b6e37176ab1471f89f49c76693c0830b2d6c",
+        "bytes": 8309,
+        "lf_count": 128
+      },
+      "saved": {
+        "sha256": "4009eef214f97f27f455f2c5958e58aabaaafc386f7b34e575f7d22352911a30",
+        "bytes": 8308,
+        "lf_count": 127
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-launch/source-sha256.json",
+      "saved_path": "kernel/logs/u66/host/launch-sources.json",
+      "normalization": "byte-verbatim",
+      "raw": {
+        "sha256": "6d1c393038bb46433e5ab8898ac22f6037f69c19b4e97a771d67bbdf9038158d",
+        "bytes": 5107,
+        "lf_count": 51
+      },
+      "saved": {
+        "sha256": "6d1c393038bb46433e5ab8898ac22f6037f69c19b4e97a771d67bbdf9038158d",
+        "bytes": 5107,
+        "lf_count": 51
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-source-comparison.json",
+      "saved_path": "kernel/logs/u66/source-comparison.json",
+      "normalization": "byte-verbatim",
+      "raw": {
+        "sha256": "2ff4d8fc7b371d5090b3b6e480b86b4e48c2bb4652af51ef9de20f76691a2d71",
+        "bytes": 8803,
+        "lf_count": 313
+      },
+      "saved": {
+        "sha256": "2ff4d8fc7b371d5090b3b6e480b86b4e48c2bb4652af51ef9de20f76691a2d71",
+        "bytes": 8803,
+        "lf_count": 313
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-regression-command.json",
+      "saved_path": "kernel/logs/u66/regression-command.json",
+      "normalization": "byte-verbatim",
+      "raw": {
+        "sha256": "95b0ef9f3c2dac26a621f11583a8da90f4eea745f838823f3c1aa34419d8ef2a",
+        "bytes": 8815,
+        "lf_count": 245
+      },
+      "saved": {
+        "sha256": "95b0ef9f3c2dac26a621f11583a8da90f4eea745f838823f3c1aa34419d8ef2a",
+        "bytes": 8815,
+        "lf_count": 245
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-regression-at-head-command.json",
+      "saved_path": "kernel/logs/u66/regression-at-head-command.json",
+      "normalization": "byte-verbatim",
+      "raw": {
+        "sha256": "515f0857e7e41779c4234a725e94155dcc3420b483554ef49a4e0b68a0c4b70f",
+        "bytes": 8764,
+        "lf_count": 240
+      },
+      "saved": {
+        "sha256": "515f0857e7e41779c4234a725e94155dcc3420b483554ef49a4e0b68a0c4b70f",
+        "bytes": 8764,
+        "lf_count": 240
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-base-export.json",
+      "saved_path": "kernel/logs/u66/base-export.json",
+      "normalization": "byte-verbatim",
+      "raw": {
+        "sha256": "26c3a0639f194e0d91fc9f759d9b71989220cac9424d785c0ded1941c274ea47",
+        "bytes": 793999,
+        "lf_count": 7631
+      },
+      "saved": {
+        "sha256": "26c3a0639f194e0d91fc9f759d9b71989220cac9424d785c0ded1941c274ea47",
+        "bytes": 793999,
+        "lf_count": 7631
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-protected-checks.json",
+      "saved_path": "kernel/logs/u66/protected-checks.json",
+      "normalization": "byte-verbatim",
+      "raw": {
+        "sha256": "a2d2bf5ccdf87762117a84169155608941eabd613c2f8288e117dfccb0225a6c",
+        "bytes": 688,
+        "lf_count": 33
+      },
+      "saved": {
+        "sha256": "a2d2bf5ccdf87762117a84169155608941eabd613c2f8288e117dfccb0225a6c",
+        "bytes": 688,
+        "lf_count": 33
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-prologues.json",
+      "saved_path": "kernel/logs/u66/prologues.json",
+      "normalization": "byte-verbatim",
+      "raw": {
+        "sha256": "28f999d399cedf4b473552a71ea8ed7f900fa0133bd36f883666df7b68c06c0d",
+        "bytes": 9762,
+        "lf_count": 11
+      },
+      "saved": {
+        "sha256": "28f999d399cedf4b473552a71ea8ed7f900fa0133bd36f883666df7b68c06c0d",
+        "bytes": 9762,
+        "lf_count": 11
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-toolchain.json",
+      "saved_path": "kernel/logs/u66/toolchain.json",
+      "normalization": "byte-verbatim",
+      "raw": {
+        "sha256": "f96d6faa9945725ee650ab5a5e0c9c60bfe02a8751a7775f8e9b4bef0ae2b51f",
+        "bytes": 564,
+        "lf_count": 12
+      },
+      "saved": {
+        "sha256": "f96d6faa9945725ee650ab5a5e0c9c60bfe02a8751a7775f8e9b4bef0ae2b51f",
+        "bytes": 564,
+        "lf_count": 12
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-regression.log",
+      "saved_path": "kernel/logs/u66/checks/regression.log",
+      "normalization": "CRLF to LF; trailing SP/TAB/CR stripped; terminal blank lines dropped",
+      "raw": {
+        "sha256": "92bfe7615fef396bc8022a6479d914a98cd02e8eeb7988e7572f67493c842742",
+        "bytes": 476579,
+        "lf_count": 10130
+      },
+      "saved": {
+        "sha256": "69210dcf8480f624167e3a2f47ce97090f2f288b91641aba67e0c998bb5f86e7",
+        "bytes": 476578,
+        "lf_count": 10129
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-regression-at-head.log",
+      "saved_path": "kernel/logs/u66/checks/regression-at-head.log",
+      "normalization": "CRLF to LF; trailing SP/TAB/CR stripped; terminal blank lines dropped",
+      "raw": {
+        "sha256": "684f079dd50230b20dfd737de475a6929f51f31f1dd20aa12f67b034ce202dca",
+        "bytes": 46798,
+        "lf_count": 687
+      },
+      "saved": {
+        "sha256": "3bbdab4f784b0c8c8372f5715cd7f4806209b4de043232d74205d4bdea845452",
+        "bytes": 46797,
+        "lf_count": 686
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-inherited-current.log",
+      "saved_path": "kernel/logs/u66/checks/inherited-current.log",
+      "normalization": "CRLF to LF; trailing SP/TAB/CR stripped; terminal blank lines dropped",
+      "raw": {
+        "sha256": "e620b6113428793128ab9c96ca134aa506310878d7d90263a6eb08bc16a7776f",
+        "bytes": 45058,
+        "lf_count": 764
+      },
+      "saved": {
+        "sha256": "f0468efb5b9476bf1bd048e3f6f94800ad30433bbde8baa726da0e9f23d2b31e",
+        "bytes": 45014,
+        "lf_count": 763
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-inherited-baseline.log",
+      "saved_path": "kernel/logs/u66/checks/inherited-baseline.log",
+      "normalization": "CRLF to LF; trailing SP/TAB/CR stripped; terminal blank lines dropped",
+      "raw": {
+        "sha256": "de46ad227fa0582622d15d01c3d5f8ca5f91d406c76cc07ec90a214acf4b0bf4",
+        "bytes": 44819,
+        "lf_count": 764
+      },
+      "saved": {
+        "sha256": "f9246e21037beda9b575b99792cbe1d69b4faddb88090d2b0bd06040d5346052",
+        "bytes": 44775,
+        "lf_count": 763
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-abi.log",
+      "saved_path": "kernel/logs/u66/checks/abi.log",
+      "normalization": "CRLF to LF; trailing SP/TAB/CR stripped; terminal blank lines dropped",
+      "raw": {
+        "sha256": "5a75bfdc1bff506748be9e9a9194a635d907406c88ecf0cadc532429c5c80212",
+        "bytes": 11732,
+        "lf_count": 111
+      },
+      "saved": {
+        "sha256": "5a75bfdc1bff506748be9e9a9194a635d907406c88ecf0cadc532429c5c80212",
+        "bytes": 11732,
+        "lf_count": 111
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-fonts.log",
+      "saved_path": "kernel/logs/u66/checks/fonts.log",
+      "normalization": "CRLF to LF; trailing SP/TAB/CR stripped; terminal blank lines dropped",
+      "raw": {
+        "sha256": "f68c124c01ef5a32da02476f23a04a546b72051f79dfdc2b2bec8bdb3e78524f",
+        "bytes": 45,
+        "lf_count": 1
+      },
+      "saved": {
+        "sha256": "f68c124c01ef5a32da02476f23a04a546b72051f79dfdc2b2bec8bdb3e78524f",
+        "bytes": 45,
+        "lf_count": 1
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-manifest.log",
+      "saved_path": "kernel/logs/u66/checks/manifest.log",
+      "normalization": "CRLF to LF; trailing SP/TAB/CR stripped; terminal blank lines dropped",
+      "raw": {
+        "sha256": "a279a3498d1cadf40aba301cb43bdf5898e4e838fe33da2164b37c26a5d2cfd1",
+        "bytes": 77,
+        "lf_count": 1
+      },
+      "saved": {
+        "sha256": "a279a3498d1cadf40aba301cb43bdf5898e4e838fe33da2164b37c26a5d2cfd1",
+        "bytes": 77,
+        "lf_count": 1
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-observer-tests.log",
+      "saved_path": "kernel/logs/u66/checks/observer-tests.log",
+      "normalization": "CRLF to LF; trailing SP/TAB/CR stripped; terminal blank lines dropped",
+      "raw": {
+        "sha256": "1d67f3b3dd32cb18fa9af36ab5dfc28b05e89a5390c469bf8d0d9c929f28b7ef",
+        "bytes": 128,
+        "lf_count": 5
+      },
+      "saved": {
+        "sha256": "1d67f3b3dd32cb18fa9af36ab5dfc28b05e89a5390c469bf8d0d9c929f28b7ef",
+        "bytes": 128,
+        "lf_count": 5
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-parked-check.log",
+      "saved_path": "kernel/logs/u66/checks/parked-check.log",
+      "normalization": "CRLF to LF; trailing SP/TAB/CR stripped; terminal blank lines dropped",
+      "raw": {
+        "sha256": "b230dfb66e584a0805ed82525d22a3a9ff063d4aac5edaec81b4995123b2325d",
+        "bytes": 367,
+        "lf_count": 6
+      },
+      "saved": {
+        "sha256": "b230dfb66e584a0805ed82525d22a3a9ff063d4aac5edaec81b4995123b2325d",
+        "bytes": 367,
+        "lf_count": 6
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-protected.log",
+      "saved_path": "kernel/logs/u66/checks/protected.log",
+      "normalization": "CRLF to LF; trailing SP/TAB/CR stripped; terminal blank lines dropped",
+      "raw": {
+        "sha256": "e49a2d4db8d584d9f9c89c79f708a60ee37fc6768ebaa7b04abfcd51e950ea08",
+        "bytes": 24,
+        "lf_count": 1
+      },
+      "saved": {
+        "sha256": "e49a2d4db8d584d9f9c89c79f708a60ee37fc6768ebaa7b04abfcd51e950ea08",
+        "bytes": 24,
+        "lf_count": 1
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-format-check.log",
+      "saved_path": "kernel/logs/u66/checks/format-check.log",
+      "normalization": "CRLF to LF; trailing SP/TAB/CR stripped; terminal blank lines dropped",
+      "raw": {
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0,
+        "lf_count": 0
+      },
+      "saved": {
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0,
+        "lf_count": 0
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-prepush-checks/build-results-final.json",
+      "saved_path": "kernel/logs/u66/checks/build-results.json",
+      "normalization": "byte-verbatim",
+      "raw": {
+        "sha256": "4aa1a680cd2330828978f4986cda0c1af000fafa714a0bc8b4091cbacba1c227",
+        "bytes": 1190,
+        "lf_count": 58
+      },
+      "saved": {
+        "sha256": "4aa1a680cd2330828978f4986cda0c1af000fafa714a0bc8b4091cbacba1c227",
+        "bytes": 1190,
+        "lf_count": 58
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-prepush-checks/cargo-1-final.log",
+      "saved_path": "kernel/logs/u66/checks/cargo-1.log",
+      "normalization": "CRLF to LF; trailing SP/TAB/CR stripped; terminal blank lines dropped",
+      "raw": {
+        "sha256": "51ab982fe8706001b3333916c0b4979929b451a6674c2c1e73ae9a56a0696a64",
+        "bytes": 204984,
+        "lf_count": 5905
+      },
+      "saved": {
+        "sha256": "51ab982fe8706001b3333916c0b4979929b451a6674c2c1e73ae9a56a0696a64",
+        "bytes": 204984,
+        "lf_count": 5905
+      }
+    },
+    {
+      "raw_path": "/workspace/scratch/u66-prepush-checks/cargo-2-final.log",
+      "saved_path": "kernel/logs/u66/checks/cargo-2.log",
+      "normalization": "CRLF to LF; trailing SP/TAB/CR stripped; terminal blank lines dropped",
+      "raw": {
+        "sha256": "0d679b899be84e170903bb177e905f8a6af7c8a2f7e729198f6b4b356900980a",
+        "bytes": 415834,
+        "lf_count": 11338
+      },
+      "saved": {
+        "sha256": "0d679b899be84e170903bb177e905f8a6af7c8a2f7e729198f6b4b356900980a",
+        "bytes": 415834,
+        "lf_count": 11338
+      }
+    }
+  ]
+}

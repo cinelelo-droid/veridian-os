@@ -31,9 +31,13 @@ def pins(path):
     return len(data)
 
 def main():
-    native=SCRATCH/'u66-native-tcg';session=load(native/'session.json');image=load(native/'image.json')
+    native=SCRATCH/'u66-verified-tcg';session=load(native/'session.json');image=load(native/'image.json')
     assert session['verdict']=='PASS',session.get('error')
-    assert not session['dirty'] and image['lane']=='U66' and image['console_demand']<=60
+    assert image['lane']=='U66' and image['console_demand']<=60
+    committed=load(SCRATCH/'u66-native-source-cleanliness.json')
+    assert committed['head']==session['head'] and committed['all_native_inputs_match_committed_head']
+    assert committed['source_sha256']==image['source_sha256']
+    keep(SCRATCH/'u66-native-source-cleanliness.json','native-source-cleanliness.json')
     for p,digest in image['source_sha256'].items():assert sha(ROOT/p)==digest,p
     for p,digest in image['sha256'].items():
         if p!='d1.img':assert sha(native/p)==digest,p
@@ -72,12 +76,69 @@ def main():
             for x in range(min(14,800-x0)):
                 if pixel.u56.OUTLINE[y]&(1<<x):assert frame.getpixel((x0+x,y0+y))==(palette['paper'] if pixel.u56.FACE[y]&(1<<x) else palette['ink'])
         keep(path,'tcg/'+path.name)
+    preview_frame=Image.open(native/'pointer-file-preview-last-page-dark.png').convert('RGB')
+    hex_text=importlib.import_module('run-u58-tcg').hex_line((native/'binary.bin').read_bytes(),900)
+    pixel.verify_text(preview_frame,'terminal-mono',200,175,hex_text,pixel.u56.DARK['ink'],pixel.u56.DARK['paper'])
+    file_mask={'screenshot':'pointer-file-preview-last-page-dark.png','font':'terminal-mono','x':200,'y':175,
+        'file_offset':900,'text':hex_text,'scope':'independent postvalidation of actual final-page binary content'}
+    texts+=1
+    rows=re.findall(rb'\[MONITOR\] row pid=(\d+) state=\d+ code=\d+ name=([^\r\n]*)',raw)
+    first=flow['monitor_last_page']*6;assert first<len(rows)
+    pid,name=rows[first];name=name.decode('ascii')
+    monitor_frame=Image.open(native/'pointer-process-last-page-dark.png').convert('RGB')
+    pixel.verify_text(monitor_frame,'ui-sans',132,289,name,pixel.u56.DARK['ink'],pixel.u56.DARK['paper'])
+    monitor_mask={'screenshot':'pointer-process-last-page-dark.png','font':'ui-sans','x':132,'y':289,
+        'pid':int(pid),'text':name,'scope':'actual first process on last page, bound to backend row receipt'}
+    texts+=1
     for rec in records:
         if 'overlay_snapshot_attempt' in rec:
             path=native/rec['overlay_snapshot_attempt'];assert sha(path)==rec['sha256'];keep(path,'tcg/'+path.name)
     for name in ['session.json','image.json','build.log','qemu.stderr.log']:keep(native/name,'tcg/'+name,name.endswith('.log'))
-    uart(native/'serial.raw.log','tcg/serial.raw.log.gz');keep(SCRATCH/'u66-native-tcg.log','tcg/runner.log',True)
+    uart(native/'serial.raw.log','tcg/serial.raw.log.gz');keep(SCRATCH/'u66-verified-tcg.log','tcg/runner.log',True)
     keep(SCRATCH/'u66-host.log','checks/initial-fixture-compile.log',True)
+    # The original burst remains BOUND. Pacing is an observer change, not a product fix.
+    trial=SCRATCH/'u66-native-tcg';old=load(trial/'session.json');old_image=load(trial/'image.json')
+    assert old['verdict']=='BOUND' and "visible bytes=8 cursor=8" in old['error']
+    trial_raw=(trial/'serial.raw.log').read_bytes()
+    assert b'[NOTES] visible bytes=7 cursor=7' in trial_raw
+    assert b'UI action refused:' not in trial_raw
+    assert sha(trial/'stage/console.elf')==sha(native/'stage/console.elf')
+    observer=subprocess.check_output(['git','show',old['head']+':tools/run-u66-tcg.py'],cwd=ROOT)
+    assert hashlib.sha256(observer).hexdigest()==old_image['source_sha256']['tools/run-u66-tcg.py']
+    for name,digest in old_image['source_sha256'].items():
+        if name!='tools/run-u66-tcg.py':assert sha(ROOT/name)==digest,name
+    finding={'original_verdict':'BOUND','expected_first_mixed_batch_bytes':8,'last_visible_bytes':7,
+        'intended_batch_hex':'410a420a430a440a','layer':'unlocalized: QMP injection, emulated device or input delivery',
+        'product_fix_claimed':False,'same_console_elf_sha256':sha(native/'stage/console.elf'),
+        'replay_scope':'GUI text paced in batches of at most4 logical characters; original120-second expectations and glyph masks unchanged',
+        'limitation':'Paced native PASS does not establish lossless mixed keyboard bursts',
+        'original_observer_sha256':hashlib.sha256(observer).hexdigest()}
+    (SCRATCH/'u66-input-finding.json').write_text(json.dumps(finding,indent=2)+'\n')
+    keep(SCRATCH/'u66-input-finding.json','findings/unpaced-burst/finding.json')
+    for name in ['session.json','image.json','qemu.stderr.log']:keep(trial/name,'findings/unpaced-burst/'+name,name.endswith('.log'))
+    keep(SCRATCH/'u66-native-tcg.log','findings/unpaced-burst/runner.log',True)
+    uart(trial/'serial.raw.log','findings/unpaced-burst/serial.raw.log.gz')
+    for rec in old['commands']:
+        if rec.get('pointer_workbench_capture'):
+            path=trial/rec['screenshot'];assert sha(path)==rec['sha256'];keep(path,'findings/unpaced-burst/'+path.name)
+    sampler=SCRATCH/'u66-paced-tcg';sampler_report=load(sampler/'session.json')
+    assert sampler_report['verdict']=='BOUND' and sampler_report['error']=='AssertionError: '
+    sampler_raw=(sampler/'serial.raw.log').read_bytes();assert sampler_raw.endswith(b'[MONITOR] visible rows=')
+    sampler_image=load(sampler/'image.json')
+    previous_observer=subprocess.check_output(['git','show',sampler_report['head']+':tools/run-u66-tcg.py'],cwd=ROOT)
+    assert hashlib.sha256(previous_observer).hexdigest()==sampler_image['source_sha256']['tools/run-u66-tcg.py']
+    assert sha(sampler/'stage/console.elf')==sha(native/'stage/console.elf')
+    readiness={'original_verdict':'BOUND','reason':'Generic status=ready matched an earlier backend receipt while monitor presentation line was incomplete',
+        'last_uart_suffix':'[MONITOR] visible rows=','correction':'Wait for unique filter=all status=ready presentation suffix',
+        'same_console_elf_sha256':sha(native/'stage/console.elf'),'product_fix_claimed':False,'glyph_masks_and_timeouts_unchanged':True}
+    (SCRATCH/'u66-monitor-readiness-finding.json').write_text(json.dumps(readiness,indent=2)+'\n')
+    keep(SCRATCH/'u66-monitor-readiness-finding.json','findings/monitor-readiness/finding.json')
+    for name in ['session.json','image.json','qemu.stderr.log']:keep(sampler/name,'findings/monitor-readiness/'+name,name.endswith('.log'))
+    keep(SCRATCH/'u66-paced-tcg.log','findings/monitor-readiness/runner.log',True)
+    uart(sampler/'serial.raw.log','findings/monitor-readiness/serial.raw.log.gz')
+    for rec in sampler_report['commands']:
+        if rec.get('pointer_workbench_capture'):
+            path=sampler/rec['screenshot'];assert sha(path)==rec['sha256'];keep(path,'findings/monitor-readiness/'+path.name)
     host={}
     for label,folder,log,count in [('desktop','u66-host-final','u66-host-final.log',167),('sdk','u66-sdk','u66-sdk-final.log',178),('process','u66-process','u66-process-final.log',71),('launch','u66-launch','u66-launch-final.log',113)]:
         source_count=pins(SCRATCH/folder/'source-sha256.json');assert f'{count} passed; 0 failed;' in (SCRATCH/log).read_text()
@@ -103,12 +164,12 @@ def main():
             'scope':image['scenario'],'captures':6,'independently_reverified_texts':texts,'scroll_receipts':scrolls,
             'source_files':len(image['source_sha256']),'console_load_pages':image['console_load_pages'],
             'console_demand':image['console_demand'],'console_band':image['console_band'],'console_elf_sha256':sha(native/'stage/console.elf'),
-            'backend':'QEMU 10.0.13 TCG, cpu=max, smp1; no hardware or latency claim','workflow':flow,'saved_file_exact_bytes':saved,
+            'backend':'QEMU 10.0.13 TCG, cpu=max, smp1; no hardware or latency claim','workflow':flow,'saved_file_exact_bytes':saved,'actual_file_content_mask':file_mask,'actual_monitor_content_mask':monitor_mask,
             'older_full_scenarios':'not rerun; production H models carried',
             'startup_disk_scratch':{'range':[offset,offset+512],'before_sha256':image['sha256']['d1.img'],'after_sha256':sha(native/'d1.img')}},
         'mandatory_checks':2,'abi_transitions':105,'observer_tests':29,
         'observer_test_sources':{str(p.relative_to(ROOT)):sha(p) for p in sorted((ROOT/'tools').glob('test_u*_tcg.py'))},
-        'kernel_census':protected['kernel_census'],'fonts_bytes':11906,'artifacts':artifacts}
+        'kernel_census':protected['kernel_census'],'fonts_bytes':11906,'input_delivery_finding':finding,'monitor_readiness_finding':readiness,'artifacts':artifacts}
     (DEST/'validation.json').write_text(json.dumps(result,indent=2)+'\n')
     for row in artifacts:
         p=ROOT/row['saved_path'];assert sha(p)==row['saved']['sha256'] and p.stat().st_size==row['saved']['bytes']
