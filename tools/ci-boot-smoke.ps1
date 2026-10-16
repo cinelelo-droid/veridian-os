@@ -632,12 +632,14 @@ function Test-CreateDiskArgsSupported {
 #                    default qemu64 and '-machine q35' selects the chipset
 #                    intel-iommu requires.
 #   storage-d2       alias row of the lane-02 D3b server-split chain (same
-#                    recipe as 'storage'). Advisory on current tip: the chain
-#                    stops mid-flight on kernel bugs owned by lane13/lane02
-#                    (dual failure modes measured by lane06: racy #PF RIP=0
-#                    at vision spawn / registry-timeout vfs skip ->
-#                    ~17-19/26). Reported, not blocking; flip Advisory when
-#                    the fixes land.
+#                    recipe as 'storage'). BLOCKING since the lane02 fixes
+#                    landed (14f6523 per-slot kernel stack 128->256 KiB:
+#                    the debug SYS_TCB_CREATE chain underflowed its 128 KiB
+#                    slot into the neighbour top page, zeroing parked
+#                    syscall frames = both the rip=0 and registry-timeout
+#                    failure modes; 64fcd3b GRANT right on the minted client
+#                    endpoint = the vfs-read-chunk drop). Two independent
+#                    26/26 runs observed (lane02 + integration tip).
 #   linux-guest-96m  SVM Linux-guest smoke. Needs an SVM-capable accelerator
 #                    (WSL2 /dev/kvm nested SVM is the only proven path on this
 #                    host — Windows QEMU runs TCG only and WHPX crashes on
@@ -690,7 +692,7 @@ $GateProfiles = [ordered]@{
         )
         Smp            = 1
         ScratchBlkImg  = $true
-        Advisory       = $true   # known-fail on current tip (~17-19/26): lane13/lane02 kernel bugs (racy #PF RIP=0 / registry-timeout vfs skip) — reported, not blocking
+        Advisory       = $false  # lane02 stack-size + GRANT-endpoint fixes landed (14f6523, 64fcd3b): two independent 26/26 runs — promoted to blocking
         RequiresText   = "create-disk.ps1 -StorageD1 initramfs staging of virtio_blk_driver.elf + vfs_server.elf (lane02, merged ff5dfe7)"
         Notes          = 'D3b server split: vfs mounts via blk provider, driver client passes read+write through vfs'
     }
