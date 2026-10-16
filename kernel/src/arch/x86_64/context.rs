@@ -244,6 +244,13 @@ pub unsafe extern "C" fn fastpath_resume_trampoline() {
         "sub rsp, 8",
         "call {clear_last_switched_out}",
         "add rsp, 8",
+        // L13-12a: this thread is about to pop the rest of its syscall
+        // frame and return to ring 3 — release the frame watch and DR
+        // window so user-mode IRQ pushes into [frame,frame+0x80) don't
+        // false-trip.
+        "sub rsp, 8",
+        "call {l13_disarm}",
+        "add rsp, 8",
         "pop r15",
         "pop r14",
         "pop r13",
@@ -279,6 +286,7 @@ pub unsafe extern "C" fn fastpath_resume_trampoline() {
         "swapgs",
         "sysretq",
         clear_last_switched_out = sym crate::sched::scheduler::clear_last_switched_out,
+        l13_disarm = sym crate::sched::scheduler::l13_watch_disarm_current,
     );
 }
 

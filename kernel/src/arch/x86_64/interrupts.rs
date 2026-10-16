@@ -66,6 +66,13 @@ pub extern "C" fn divide_error_handler(frame: &InterruptFrame) {
 
 /// Debug Exception (#DB, vector 1)
 pub extern "C" fn debug_handler(frame: &InterruptFrame) {
+    // L13-12b: a DR0-DR2 write-watchpoint hit is the syscall-frame
+    // zeroing writer caught in the act — report it (one-shot).
+    crate::sched::scheduler::l13_dr_report(
+        frame.rip,
+        frame.rsp,
+        (frame.rdi, frame.rsi, frame.rcx, frame.rax),
+    );
     crate::serial_println!("[EXCEPTION] #DB Debug at RIP={:#018x}", frame.rip);
 }
 
