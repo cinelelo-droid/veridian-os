@@ -3357,9 +3357,30 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         || tcb.state != ThreadState::BlockedOnReceive
                         || tcb.pending_ipc.is_some()
                     {
+                        if stale_pops == 0 {
+                            crate::serial_println!(
+                                "[L02-DIAG] recv-stale idx={} gen{}->{} dying={} tmo={} st={:?} pend={} sf={:#x}",
+                                peer.idx,
+                                peer.generation,
+                                tcb.generation,
+                                tcb.dying,
+                                tcb.ipc_timed_out,
+                                tcb.state,
+                                tcb.pending_ipc.is_some(),
+                                tcb.syscall_frame
+                            );
+                        }
                         return None;
                     }
                     if tcb.syscall_frame == 0 {
+                        if stale_pops == 0 {
+                            crate::serial_println!(
+                                "[L02-DIAG] recv-stale idx={} REASON=syscall_frame==0 st={:?} rt={:?}",
+                                peer.idx,
+                                tcb.state,
+                                tcb.reply_thread
+                            );
+                        }
                         return None;
                     }
                     let rx_frame = unsafe { &*(tcb.syscall_frame as *const SyscallFrame) };
@@ -3368,6 +3389,64 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         SYS_RECV,
                         SYS_REPLY_RECV,
                     ) {
+                        if stale_pops == 0 {
+                            crate::serial_println!(
+                                "[L02-DIAG] recv-stale idx={} REASON=frame-decode rax={} st={:?}",
+                                peer.idx,
+                                rx_frame.rax,
+                                tcb.state
+                            );
+                            // Wipe forensics: dump the whole 0x80 frame
+                            // plus a nonzero-word scan of its page --
+                            // distinguishes a structure overwrite at
+                            // ktop-0x80 (a foreign frame landed on this
+                            // stack) from a single-field clobber, and a
+                            // whole-page wipe (PMM/direct-map aliasing).
+                            let frame_addr = tcb.syscall_frame;
+                            crate::serial_println!(
+                                "[L02-DIAG]   frame={:#x} ktop={:#x} rt={:?} sw={:?}",
+                                frame_addr,
+                                tcb.kernel_stack_top,
+                                tcb.reply_thread,
+                                tcb.switch_out_pending
+                            );
+                            crate::serial_println!(
+                                "[L02-DIAG]   [rax rdx rsi rdi rbx rbp] {:#x} {:#x} {:#x} {:#x} {:#x} {:#x}",
+                                rx_frame.rax, rx_frame.rdx, rx_frame.rsi,
+                                rx_frame.rdi, rx_frame.rbx, rx_frame.rbp
+                            );
+                            crate::serial_println!(
+                                "[L02-DIAG]   [r8 r9 r10 r12 r13 r14 r15] {:#x} {:#x} {:#x} {:#x} {:#x} {:#x} {:#x}",
+                                rx_frame.r8, rx_frame.r9, rx_frame.r10,
+                                rx_frame.r12, rx_frame.r13, rx_frame.r14,
+                                rx_frame.r15
+                            );
+                            crate::serial_println!(
+                                "[L02-DIAG]   [ursp urflags urip] {:#x} {:#x} {:#x}",
+                                rx_frame.user_rsp, rx_frame.user_rflags,
+                                rx_frame.user_rip
+                            );
+                            let page_base = frame_addr & !0xfffu64;
+                            let (mut lo, mut hi) = (u64::MAX, 0u64);
+                            let mut nz = 0usize;
+                            for off in (0u64..0x1000).step_by(8) {
+                                let v = unsafe { *((page_base + off) as *const u64) };
+                                if v != 0 {
+                                    nz += 1;
+                                    if off < lo {
+                                        lo = off;
+                                    }
+                                    hi = off;
+                                }
+                            }
+                            crate::serial_println!(
+                                "[L02-DIAG]   page={:#x} nonzero_words={} first={:#x} last={:#x}",
+                                page_base,
+                                nz,
+                                if nz == 0 { 0 } else { page_base + lo },
+                                if nz == 0 { 0 } else { page_base + hi },
+                            );
+                        }
                         return None;
                     }
                     Some((
