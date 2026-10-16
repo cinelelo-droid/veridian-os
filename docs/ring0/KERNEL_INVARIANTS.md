@@ -617,3 +617,64 @@ panic or double-refund a recycle path.
 Host evidence: `sec_cdt_quota` (8 tests -- exhaustion isolation, typed
 refusal, revoke/cascade refunds, IPC receiver-pays + fail-closed rollback,
 generation-exact reset and orphan-leak) plus `cap::cdt` unit tests (3).
+
+## L-14 idle-reserved TCB indices are unreachable by every thread verb (sec-capiso)
+
+Closes the Lane-10 adjudication §10 residual. Lane-10 gated the *migration*
+funnel (`migration_candidate_is_legal` on `set_affinity`,
+`migrate_thread_core`, `begin_remote_migration`, `request_current_thread_migration`,
+mailbox delivery, work stealing, `do_switch_inner`) but left the
+non-migration verbs on the claim that their required states make idle TCBs
+(indices `0..CORE_QUEUE_COUNT = 0..4`) unreachable.
+
+Adversarial review disproved that claim: `init_ap_idle` installs idle TCBs
+as `ThreadState::Running`, and `reschedule_current_inner` transitions a
+preempted idle to `Ready` inside its core's ready list — so any verb whose
+state gate admits `Ready`/`Running`/`!= Running` admits an idle, and the
+Suspended-path verbs admit one transitively. Per-verb verdict:
+
+| Verb | Idle-state reachability | Verdict | Gate landed |
+| --- | --- | --- | --- |
+| `suspend_thread` | REACHABLE — preempted idle is `Ready`; the Ready arm admits it | gated | `is_idle_thread_index` → `"cannot suspend an idle-reserved thread"` |
+| `set_thread_priority` | REACHABLE — no state precondition at all; a reprioritised idle is re-pushed at the new priority and starves real work | gated | `"cannot set priority on an idle-reserved thread"` |
+| `resume_thread` | REACHABLE (transitive) — only a suspend away once `suspend_thread` is closable; resume re-queues at the stored priority | gated | `"cannot resume an idle-reserved thread"` |
+| `delete_thread` | REACHABLE — a `Ready`, non-current idle passes the not-current/vCPU/deferred-switch-out gates; freeing its slot leaves `q.idle_idx` dangling → next pick hands `do_switch_inner` a `None` entry (vspace + kernel stack both zero) | gated | `"cannot delete an idle-reserved thread"` |
+| `configure_user_thread` | REACHABLE — `state != Running` does not exclude a `Ready` idle; would rewrite `switch_ctx` to a user frame + caller-chosen PML4 consumed by the next idle-fallback dispatch | gated | `"cannot configure an idle-reserved thread"` |
+| `start_thread` | REACHABLE (transitive) — today's refusal rides on `context.rip == 0`, which a configure would clear; not a durable proof | gated | `"cannot start an idle-reserved thread"` |
+| `fault_reply_thread` | UNREACHABLE-PROOF — requires `Faulted`/`BlockedOnException`, and `handle_user_fault` only routes `frame.cs & 3 == 3`; idles never run ring 3. Gated anyway (defence-in-depth) so the exclusion does not depend on that routing staying intact | unreachable-proof + gated | `"cannot fault-reply an idle-reserved thread"` |
+
+Every gate is placed between the `thread_idx >= MAX_THREADS` bound and the
+first `THREADS[thread_idx]` access, returning a typed fail-closed error in
+the same idiom as `migration_candidate_is_legal`.
+
+Two adjacent closures in the same invariant class:
+
+* `unblock_thread_at` — not a capability verb, but an idle index is never a
+  legitimate wake target (idles are never IPC-blocked; reaching here implies
+  a corrupted queue entry). Silent early-return before `THREADS` access,
+  matching the drop semantics of the pop-receipt gate it composes with.
+* `thread_idx_by_tid` — the raw-TID oracle behind `SYS_TCB_BIND_THREAD`,
+  `SYS_TCB_MIGRATE` and `SYS_POLICY_INJECT`. Idle TCBs carry real positive
+  TIDs for log readability, so they were TID-addressable; the scan now skips
+  the idle band. The downstream `thread_cspace_root_handle` refusal (idles
+  have no CSpace root) was incidental, not a contract — syscall-layer
+  rootless checks do not protect internal callers or `bind_thread`'s
+  `(idx, generation)` stamp.
+
+Not gated (reviewed, no target-side idle acceptance): `TcbObject::bind_thread`
+(stamps whatever idx the TID oracle or BIND_CURRENT hands it — both inputs
+now exclude idles, and every consumer verb refuses them anyway),
+`dma_domain_bind_notification` (binds a notification cap to a DMA domain —
+no thread index), IRQ-bound notification wakeups (waiter idx originates from
+a real `SYS_WAIT` block; the primitive-level `unblock_thread_at` guard is
+the last line), `enter_vcpu_run`/`ensure_fpu_saved`/`record_pending_exit`/
+`reap_exited_thread` (driven by the current/running thread — never an idle
+at a syscall boundary).
+
+Host evidence: `sec15_syscall_ipc::gate_scheduler_verbs_refuse_idle_reserved_index`
+pins gate-before-first-`THREADS`-access and the typed error for all seven
+verbs plus `unblock_thread_at`, and pins the idle-band skip inside
+`thread_idx_by_tid`; the `sec_capiso` fixtures moved into the dynamic band
+(idx ≥ 4, `MAX_THREADS` 8→12) with negative fixtures proving an idle slot
+never resolves by TID. Lane-10's `idle_reserved_indices_can_never_enter_remote_migration`
+continues to pin the migration funnel.
