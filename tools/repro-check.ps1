@@ -12,7 +12,7 @@
 #   target\x86_64-unknown-none\<mode>\registry               (ELF)
 #   target\x86_64-unknown-none\<mode>\llm_agent              (ELF)
 #   target\x86_64-unknown-none\<mode>\vision_agent           (ELF)
-#   target\llm_agent.elf / registry.elf / vision_agent.elf   (tar staging copies)
+#   target\llm_agent.elf / registry.elf / vision_agent.elf / hello.elf   (tar staging copies)
 #   target\dummy.safetensors
 #   target\initramfs.tar
 #   target\esp\EFI\BOOT\BOOTX64.EFI                          (ESP tree copy)
@@ -52,6 +52,17 @@
 # 8/8 artifacts identical between lane18 and l18x-repro checkouts; the .efi
 # and flat kernel.bin are normalized so they are path-independent either way).
 #
+# Cross-path mode: pass -CrossPathRoot <sibling checkout dir> and run 2 builds
+# in THAT tree (its own tools\create-disk.ps1) instead of a second build here;
+# the artifact sets are then compared across the two checkout paths. Guards:
+# the sibling must be a VeridianOS checkout at the SAME commit (HEAD equality
+# is verified via git), must not be this tree, and must not nest inside or
+# contain this tree (an inner checkout inherits the outer .cargo\config.toml
+# rustflags and the kernel link breaks - '-Tkernel/linker.ld' twice). Pair it
+# with -RemapPathPrefix: the canonical prefix must be identical on both sides
+# for ELF comp_dir/panic-path strings to compare equal. Without a sibling,
+# the default two-runs-same-tree mode is unchanged.
+#
 param(
     [string]$BuildMode = "debug",
     [string]$KernelFeatures = "",
@@ -59,6 +70,7 @@ param(
     [switch]$DisableMultiProcess,
     [switch]$FailOnDiff,                  # release-gate mode: exit 1 on NONDETERMINISTIC
     [string]$RemapPathPrefix = "",        # e.g. "veridian" -> cross-path-identical ELFs
+    [string]$CrossPathRoot = "",          # sibling checkout: run2 builds there (same HEAD required)
     [string]$BuildMutexDir = "",          # default: repo-local target\.lck-build
     [switch]$NoClean,                     # keep cargo caches between runs (pack-stage check only)
     [switch]$KeepSnapshots,               # keep target\repro\run1|run2 artifact copies
@@ -110,6 +122,52 @@ Write-Host "[ENV] tar:   $tarVer" -ForegroundColor Cyan
 Write-Host "[ENV] build mode: $BuildMode | mutex: $BuildMutexDir | clean: $(-not $NoClean) | gate: $(if ($FailOnDiff) { 'FailOnDiff' } else { 'advisory' })" -ForegroundColor Cyan
 Write-Host ""
 
+# -- Cross-path sibling validation -------------------------------------------
+# -CrossPathRoot: run 2 builds in the sibling tree. Fail fast (verdict ERROR,
+# exit 2) on any guard violation - a cross-path compare against the wrong
+# source produces a meaningless NONDETERMINISTIC and burns two builds.
+$crossPath = $false
+if ($CrossPathRoot -ne "") {
+    $cpErr = $null
+    try { $CrossPathRoot = (Resolve-Path -LiteralPath $CrossPathRoot).Path }
+    catch { $cpErr = "not a directory: $CrossPathRoot" }
+    if (-not $cpErr -and -not (Test-Path -LiteralPath (Join-Path $CrossPathRoot "tools\create-disk.ps1") -PathType Leaf)) {
+        $cpErr = "not a VeridianOS checkout (tools\create-disk.ps1 missing): $CrossPathRoot"
+    }
+    $resolvedSelf = (Resolve-Path -LiteralPath $ProjectRoot).Path
+    if (-not $cpErr -and ($CrossPathRoot -eq $resolvedSelf)) {
+        $cpErr = "sibling is this same tree: $CrossPathRoot"
+    }
+    if (-not $cpErr -and (($CrossPathRoot + '\') -like ($resolvedSelf + '\*') -or
+                          (($resolvedSelf + '\') -like ($CrossPathRoot + '\*')))) {
+        # Nested checkouts concatenate ancestor .cargo\config.toml rustflags
+        # and the kernel link gets '-Tkernel/linker.ld' twice (lane18 note in
+        # GATE-DEFINITIONS.md). Siblings only, never descendants/ancestors.
+        $cpErr = "sibling must not nest inside or contain this tree: $CrossPathRoot"
+    }
+    $headSelf = $null; $headSib = $null
+    if (-not $cpErr) {
+        $headSelf = (& git -C $ProjectRoot rev-parse HEAD 2>$null)
+        $headSib  = (& git -C $CrossPathRoot rev-parse HEAD 2>$null)
+        if (-not $headSelf -or -not $headSib) {
+            $cpErr = "cannot resolve HEAD via git (self='$headSelf' sibling='$headSib')"
+        } elseif ($headSelf -ne $headSib) {
+            $cpErr = "HEAD mismatch - cross-path compare requires identical source: self=$headSelf sibling=$headSib"
+        }
+    }
+    if ($cpErr) {
+        Write-Host "[ERROR] -CrossPathRoot rejected: $cpErr" -ForegroundColor Red
+        Write-Host (Format-VerdictLine -Status "ERROR") -ForegroundColor Red
+        exit 2
+    }
+    $dirty = (& git -C $CrossPathRoot status --porcelain 2>$null)
+    if ($dirty) {
+        Write-Host "[WARN] sibling worktree has uncommitted changes - compare covers tracked content as built" -ForegroundColor Yellow
+    }
+    $crossPath = $true
+    Write-Host "[ENV] cross-path mode: run2 sibling = $CrossPathRoot (HEAD $headSib)" -ForegroundColor Cyan
+}
+
 # -- Build mutex (same mkdir pattern as LANES.md .lck-build) ----------------
 $script:lockHeld = $false
 function Acquire-BuildMutex {
@@ -151,19 +209,22 @@ function Release-BuildMutex {
 
 # -- Clean step: remove build outputs so run N+1 is a from-scratch build ----
 # Preserves target\repro (snapshots) and target\ovmf (downloaded firmware cache).
+# -Root selects which checkout's outputs are cleaned (cross-path run 2 = the
+# sibling tree).
 function Invoke-Clean {
+    param([string]$Root = $ProjectRoot)
     if ($NoClean) {
         Write-Host "[CLEAN] -NoClean: keeping cargo caches (pack-stage-only check)" -ForegroundColor Yellow
         foreach ($f in @("llm_agent.elf", "registry.elf", "vision_agent.elf",
-                         "initramfs.tar", "dummy.safetensors")) {
-            Remove-Item -LiteralPath (Join-Path $ProjectRoot "target\$f") -Force -ErrorAction SilentlyContinue
+                         "hello.elf", "initramfs.tar", "dummy.safetensors")) {
+            Remove-Item -LiteralPath (Join-Path $Root "target\$f") -Force -ErrorAction SilentlyContinue
         }
-        Remove-Item -LiteralPath (Join-Path $ProjectRoot "target\esp") -Recurse -Force -ErrorAction SilentlyContinue
-        Remove-Item -LiteralPath (Join-Path $ProjectRoot "disk.img") -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath (Join-Path $Root "target\esp") -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath (Join-Path $Root "disk.img") -Force -ErrorAction SilentlyContinue
         return
     }
-    Write-Host "[CLEAN] Removing build outputs under target\ (keeping repro + ovmf)..." -ForegroundColor Yellow
-    $targetDir = Join-Path $ProjectRoot "target"
+    Write-Host "[CLEAN] Removing build outputs under $Root\target\ (keeping repro + ovmf)..." -ForegroundColor Yellow
+    $targetDir = Join-Path $Root "target"
     if (Test-Path $targetDir) {
         Get-ChildItem -LiteralPath $targetDir -Force | Where-Object {
             $_.Name -ne "repro" -and $_.Name -ne "ovmf"
@@ -171,12 +232,13 @@ function Invoke-Clean {
             Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue
         }
     }
-    Remove-Item -LiteralPath (Join-Path $ProjectRoot "disk.img") -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath (Join-Path $Root "disk.img") -Force -ErrorAction SilentlyContinue
 }
 
 # -- Artifact inventory -----------------------------------------------------
 # Relative to $ProjectRoot. Entries that do not exist in either run are SKIP.
 function Get-ArtifactList {
+    param([string]$Root = $ProjectRoot)
     $list = New-Object System.Collections.Generic.List[string]
     $core = @(
         "target\x86_64-unknown-uefi\$BuildMode\veridian-bootloader.efi",
@@ -189,16 +251,17 @@ function Get-ArtifactList {
         "target\llm_agent.elf",
         "target\registry.elf",
         "target\vision_agent.elf",
+        "target\hello.elf",
         "target\dummy.safetensors",
         "target\initramfs.tar",
         "disk.img"
     )
     foreach ($a in $core) { $list.Add($a) }
     # ESP tree: enumerate dynamically so new staged files are picked up
-    $espDir = Join-Path $ProjectRoot "target\esp"
+    $espDir = Join-Path $Root "target\esp"
     if (Test-Path $espDir) {
         Get-ChildItem -LiteralPath $espDir -Recurse -File | ForEach-Object {
-            $rel = $_.FullName.Substring($ProjectRoot.Length + 1)
+            $rel = $_.FullName.Substring($Root.Length + 1)
             if (-not $list.Contains($rel)) { $list.Add($rel) }
         }
     }
@@ -207,14 +270,14 @@ function Get-ArtifactList {
 
 # -- Snapshot + hash one run's artifacts ------------------------------------
 function Save-RunArtifacts {
-    param([int]$Run)
+    param([int]$Run, [string]$Root = $ProjectRoot)
     $snapDir = Join-Path $reproDir "run$Run"
     if (Test-Path $snapDir) { Remove-Item -LiteralPath $snapDir -Recurse -Force }
     New-Item -ItemType Directory -Path $snapDir -Force | Out-Null
 
     $hashes = @{}
-    foreach ($rel in (Get-ArtifactList)) {
-        $src = Join-Path $ProjectRoot $rel
+    foreach ($rel in (Get-ArtifactList -Root $Root)) {
+        $src = Join-Path $Root $rel
         if (-not (Test-Path -LiteralPath $src -PathType Leaf)) { continue }
         $dst = Join-Path $snapDir ($rel -replace '[\\/]', '__')
         Copy-Item -LiteralPath $src -Destination $dst -Force
@@ -222,7 +285,7 @@ function Save-RunArtifacts {
     }
     # Human-readable tar listing aids mtime-vs-content diagnosis.
     # --force-local keeps GNU tar from parsing "C:" as a remote host.
-    $tarFile = Join-Path $ProjectRoot "target\initramfs.tar"
+    $tarFile = Join-Path $Root "target\initramfs.tar"
     if (Test-Path -LiteralPath $tarFile -PathType Leaf) {
         try {
             $listing = & tar --force-local -tvf $tarFile 2>$null
@@ -298,22 +361,28 @@ $runOk = @{}
 $runSeconds = @{}
 
 for ($run = 1; $run -le 2; $run++) {
+    $runRoot = if ($crossPath -and $run -eq 2) { $CrossPathRoot } else { $ProjectRoot }
+    $runCreateDisk = Join-Path $runRoot "tools\create-disk.ps1"
+    $runLabel = if ($crossPath) { "RUN $run of 2  ($runRoot)" } else { "RUN $run of 2" }
     Write-Host ""
     Write-Host "----------------------------------------------------" -ForegroundColor Cyan
-    Write-Host "-               PIPELINE RUN $run of 2             -" -ForegroundColor Cyan
+    Write-Host "-               PIPELINE $runLabel" -ForegroundColor Cyan
     Write-Host "----------------------------------------------------" -ForegroundColor Cyan
 
     Acquire-BuildMutex
     try {
-        Invoke-Clean
-        Push-Location $ProjectRoot
+        Invoke-Clean -Root $runRoot
+        Push-Location $runRoot
         try {
             # Run create-disk in a child powershell process: it calls `exit` on
             # failure, which would otherwise kill this host mid-mutex and leave
             # a stale lock for other lanes. Omit empty/false params because
             # powershell.exe -File parsing drops empty-string arguments.
+            # In cross-path mode run 2 invokes the SIBLING's own copy - both
+            # sides build with the same flags and the same canonical
+            # -RemapPathPrefix, so any residual path coupling surfaces as a diff.
             $cdArgs = @("-NoProfile", "-ExecutionPolicy", "Bypass",
-                        "-File", $createDisk, "-BuildMode", $BuildMode)
+                        "-File", $runCreateDisk, "-BuildMode", $BuildMode)
             if ($KernelFeatures -ne "") { $cdArgs += @("-KernelFeatures", $KernelFeatures) }
             if ($EnableMultiProcess) { $cdArgs += "-EnableMultiProcess" }
             if ($DisableMultiProcess) { $cdArgs += "-DisableMultiProcess" }
@@ -335,7 +404,7 @@ for ($run = 1; $run -le 2; $run++) {
         Write-Host (Format-VerdictLine -Status "ERROR") -ForegroundColor Red
         exit 2
     }
-    $runHashes[$run] = Save-RunArtifacts -Run $run
+    $runHashes[$run] = Save-RunArtifacts -Run $run -Root $runRoot
     Write-Host "[RUN$run] completed in $([int]$runSeconds[$run].TotalSeconds)s, $($runHashes[$run].Count) artifacts hashed" -ForegroundColor Green
 }
 
@@ -347,6 +416,9 @@ Write-Report "==================================================" "Cyan"
 Write-Report ""
 Write-Report ("Environment: {0} | {1} | PowerShell {2}" -f $rustcVer, $tarVer, $PSVersionTable.PSVersion)
 Write-Report ("ProjectRoot: {0}" -f $ProjectRoot)
+if ($crossPath) {
+    Write-Report ("CrossPathRoot: {0}  (run1=this tree, run2=sibling; HEAD {1} both sides)" -f $CrossPathRoot, $headSelf)
+}
 Write-Report ("BuildMode={0} KernelFeatures='{1}' CleanBetweenRuns={2} Mutex={3} RemapPathPrefix='{4}'" -f `
     $BuildMode, $KernelFeatures, (-not $NoClean), $BuildMutexDir, $RemapPathPrefix)
 Write-Report ("Run1: {0}s | Run2: {1}s" -f [int]$runSeconds[1].TotalSeconds, [int]$runSeconds[2].TotalSeconds)
