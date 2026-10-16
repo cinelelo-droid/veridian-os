@@ -295,8 +295,14 @@ const LINUX_PAYLOAD_DONE_MARKER: &[u8] = b"lane04 deep-init sequence complete";
 // *first* and then mounts filesystems, reads /proc and fork+execs a helper —
 // tens of thousands of exits of real work — while a payload that prints the
 // completion marker ends the run after the short drain bound instead.
-const LINUX_POST_INIT_GRACE_EXITS: u64 = 16_000;
-const LINUX_POST_USERSPACE_GRACE_EXITS: u64 = 40_000;
+// Accumulator-PIT note (lane04): these graces are counted in VM-exits,
+// and the exit count buys less guest progress now that the timer is
+// real — delay/probe loops calibrated against a truthful wall clock
+// (i8042 waits, udelay spin windows) take the exits their *measured*
+// time requires rather than collapsing under the old exit-rate
+// jiffies. Sized for the corrected timing regime (SVM parity).
+const LINUX_POST_INIT_GRACE_EXITS: u64 = 96_000;
+const LINUX_POST_USERSPACE_GRACE_EXITS: u64 = 120_000;
 /// Post-completion drain: enough exits for the payload's trailing
 /// poweroff attempt (printk bytes + the ACPI/reset port poke) to land
 /// or fail before the VM stops.
@@ -342,7 +348,7 @@ const LINUX_KERNEL_GPA: u64 = 0x0100_0000;
 const LINUX_INITRAMFS_GPA: u64 = 0x0400_0000;
 const LINUX_STACK_TOP_GPA: u64 = 0x0008_0000;
 const LINUX_CMDLINE: &[u8] =
-    b"console=ttyS0,115200 earlyprintk=serial,ttyS0,115200 nokaslr init=/init panic=1 nosmp\0";
+    b"console=ttyS0,115200 earlyprintk=serial,ttyS0,115200 nokaslr init=/init panic=1 nosmp initcall_blacklist=i8042_init\0";
 
 const BZ_SETUP_SECTS_OFF: usize = 0x01f1;
 const BZ_BOOT_FLAG_OFF: usize = 0x01fe;
@@ -1215,6 +1221,12 @@ struct VmxHost {
     /// Resume-boundary injector offers IRQ0 below both UARTs; the HLT
     /// arm parks the vCPU until an owed tick or transport byte exists.
     pit: super::pit_accum::PitAccum,
+    /// IRQ0 starve-break flag (accumulator-PIT): set when a UART
+    /// injection won a boundary while a tick was deliverable — the
+    /// next boundary gives the tick the slot first. Bounds UART
+    /// priority to one boundary instead of letting a
+    /// continuously-asserted line (IER.THRI) freeze guest time.
+    pit_deferred: bool,
     linux_msrs: LinuxMsrState,
     linux_pio: LinuxPioState,
 }
@@ -1238,6 +1250,7 @@ impl VmxHost {
             uart2: VmxLinuxUart2::new(),
             timer_wake_pending: false,
             pit: super::pit_accum::PitAccum::new(),
+            pit_deferred: false,
             linux_msrs: LinuxMsrState::new(),
             linux_pio: LinuxPioState::new(),
         }
@@ -2293,12 +2306,12 @@ struct CpuidResult {
     edx: u32,
 }
 
-fn emulate_linux_cpuid(leaf: u32, subleaf: u32) -> CpuidResult {
+fn emulate_linux_cpuid(leaf: u32, subleaf: u32, tsc_hz: u64) -> CpuidResult {
     match leaf {
         0x0000_0000 => {
             let vendor = b"VeridianVM  ";
             CpuidResult {
-                eax: 0x0000_0007,
+                eax: 0x0000_0016,
                 ebx: u32::from_le_bytes([vendor[0], vendor[1], vendor[2], vendor[3]]),
                 edx: u32::from_le_bytes([vendor[4], vendor[5], vendor[6], vendor[7]]),
                 ecx: u32::from_le_bytes([vendor[8], vendor[9], vendor[10], vendor[11]]),
@@ -2335,6 +2348,48 @@ fn emulate_linux_cpuid(leaf: u32, subleaf: u32) -> CpuidResult {
             ecx: 0,
             edx: 0,
         },
+        0x0000_0015 => {
+            // TSC and Core Crystal Clock Information — same contract as
+            // the SVM backend: report the calibrated host TSC rate so
+            // guest fast-calibration agrees with real RDTSC progress.
+            // Fall back to the historical fake 1GHz only while the
+            // accumulator is uncalibrated.
+            if tsc_hz == 0 {
+                CpuidResult {
+                    eax: 1,
+                    ebx: 1,
+                    ecx: 1_000_000_000,
+                    edx: 0,
+                }
+            } else if tsc_hz <= u32::MAX as u64 {
+                CpuidResult {
+                    eax: 1,
+                    ebx: 1,
+                    ecx: tsc_hz as u32,
+                    edx: 0,
+                }
+            } else {
+                CpuidResult {
+                    eax: 1,
+                    ebx: 1000,
+                    ecx: (tsc_hz / 1000) as u32,
+                    edx: 0,
+                }
+            }
+        }
+        0x0000_0016 => {
+            let mhz = if tsc_hz == 0 {
+                0
+            } else {
+                (tsc_hz / 1_000_000) as u32
+            };
+            CpuidResult {
+                eax: mhz,
+                ebx: mhz,
+                ecx: 0,
+                edx: 0,
+            }
+        }
         0x8000_0000 => CpuidResult {
             eax: 0x8000_0004,
             ebx: 0,
@@ -3065,6 +3120,7 @@ fn launch_linux_guest_smoke_pinned() -> Result<LinuxGuestSmokeReport, VmxError> 
         // this AMD lane) that expose neither leaf. A `None` leaves the
         // legacy one-tick-per-hlt wake (the audit's degraded mode).
         state.pit.reset();
+        state.pit_deferred = false;
         if let Some(hz) = super::pit_accum::detect_or_calibrate_tsc_hz() {
             state.pit.set_tsc_hz(hz);
         }
@@ -3594,7 +3650,8 @@ pub extern "C" fn handle_vmexit(frame: &mut VmExitFrame) -> VmExitAction {
             let leaf = frame.rax as u32;
             let subleaf = frame.rcx as u32;
             let result = if active_guest == GuestKind::Linux {
-                emulate_linux_cpuid(leaf, subleaf)
+                let tsc_hz = BSP_HOST.lock().pit.tsc_hz();
+                emulate_linux_cpuid(leaf, subleaf, tsc_hz)
             } else {
                 let host = core::arch::x86_64::__cpuid_count(leaf, subleaf);
                 CpuidResult {
@@ -4000,21 +4057,32 @@ fn maybe_inject_uart_irqs_vmx() {
         deliverable && (state.linux_pio.pic1_mask & (1 << 3)) == 0,
         state.linux_pio.pic1_base.wrapping_add(3),
     );
-    let mut intr_info = super::uart16550_com2::vmx_uart_irq_entry(com1, com2);
-
     // Accumulator-PIT IRQ0 rides below both UARTs — the same "loses a
-    // same-entry collision" precedence SVM's write order produces.
+    // same-entry collision" precedence SVM's write order produces —
+    // but the loss is bounded to one boundary: `pit_deferred` arms when
+    // a UART injection wins while a tick is deliverable, and the next
+    // boundary gives the tick the slot first. Without the bound a
+    // continuously-asserted UART source (IER.THRI level-pending while
+    // THR is empty — normal once the guest's tty driver arms TX
+    // interrupts) claims every boundary and jiffies freeze.
+    //
     // Level semantics live in the accumulator: `injectable` is false
     // while a previous IRQ0 awaits the guest's PIC EOI, so a blocked or
     // busy guest accumulates owed ticks instead of dropping or
     // queue-bombing them. Undeliverable now (IF=0, masked,
     // interruptibility shadow) leaves the tick owed for the next
     // boundary.
-    if intr_info == 0
-        && state.pit.injectable()
+    let pit_candidate = state.pit.injectable()
         && deliverable
-        && (state.linux_pio.pic1_mask & 1) == 0
-    {
+        && (state.linux_pio.pic1_mask & 1) == 0;
+    let mut intr_info = if state.pit_deferred && pit_candidate {
+        // Starve-break boundary: tick first, UARTs only if it can't go.
+        0
+    } else {
+        super::uart16550_com2::vmx_uart_irq_entry(com1, com2)
+    };
+    state.pit_deferred = false;
+    if intr_info == 0 && pit_candidate {
         intr_info = super::uart16550_com2::vmx_external_irq_info(state.linux_pio.pic1_base);
         state.pit.note_inject();
         crate::serial_println!(
@@ -4023,6 +4091,17 @@ fn maybe_inject_uart_irqs_vmx() {
             state.pit.pending(),
             state.pit.injected
         );
+    } else if intr_info != 0 && pit_candidate {
+        // An owed tick lost this collision — it takes priority at the
+        // next boundary rather than starving behind a
+        // continuously-asserted UART line.
+        state.pit_deferred = true;
+    }
+    // The deferred-tick path skipped the UART candidates: if the tick
+    // didn't land either (the interrupt window can close between
+    // candidate evaluation and the write), fall back to them.
+    if intr_info == 0 {
+        intr_info = super::uart16550_com2::vmx_uart_irq_entry(com1, com2);
     }
 
     // Legacy (uncalibrated) one-tick-per-hlt wake: only reached when the
@@ -4459,6 +4538,7 @@ fn vmxoff_bsp() -> Result<(), VmxError> {
     state.uart2.reset();
     state.timer_wake_pending = false;
     state.pit.reset();
+    state.pit_deferred = false;
     state.linux_msrs.reset();
     state.linux_pio.reset();
     restore_bsp_controls_locked(&mut state);

@@ -114,6 +114,13 @@ impl PitAccum {
         self.tsc_hz != 0
     }
 
+    /// The calibrated host TSC frequency, or 0 while uncalibrated.
+    /// Backends also surface this through CPUID leaf 0x15/0x16 so the
+    /// guest's own TSC calibration agrees with the rate RDTSC ticks.
+    pub const fn tsc_hz(&self) -> u64 {
+        self.tsc_hz
+    }
+
     /// Guest completed a channel-0 lo/hi reload write: the counter
     /// restarts on real hardware, so the epoch, remainder and any owed
     /// ticks reset — a reprogram must not release a backlog accumulated
