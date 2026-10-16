@@ -28,6 +28,17 @@ use crate::sched::tcb::{PendingIpc, ThreadState};
 
 #[unsafe(no_mangle)]
 pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
+    let ret = dispatch_body(frame);
+    // L13-12: prove the watched frame window survived the whole dispatch
+    // — including any parked span inside block_current where other
+    // threads ran and could have written the frame. Fires only on
+    // mismatch; the watch stays armed while parked so a parked-frame
+    // overwrite is caught at the execute_switch boundaries instead.
+    crate::sched::scheduler::l13_watch_check("dispatch-exit");
+    ret
+}
+
+fn dispatch_body(frame: &mut SyscallFrame) -> u64 {
     record_syscall();
     crate::mm::tlb::synchronize_current_vspace(crate::mm::tlb::current_cpu_index());
 
@@ -37,6 +48,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
         scheduler::with_tcb_mut(idx, |tcb| {
             tcb.syscall_frame = frame_ptr;
         });
+        // L13-12: snapshot the just-pushed frame window (mock slot,
+        // `call dispatch` return slot, all 16 words) as the integrity
+        // baseline for this syscall.
+        scheduler::l13_watch_arm(idx, frame_ptr);
         scheduler::r01e_note_user_entry(idx);
     }
 

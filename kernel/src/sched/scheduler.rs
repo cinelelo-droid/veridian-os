@@ -1617,6 +1617,7 @@ pub fn init_ap_idle(cpu_id: usize) {
     });
 
     CORE_QUEUES[cpu_id].lock().current = Some(cpu_id);
+    l13_cur_set(cpu_id, Some(cpu_id));
 }
 
 /// Initialize the scheduler subsystem on the BSP.
@@ -1701,6 +1702,7 @@ pub fn create_user_thread(
 ) -> usize {
     let idx = alloc_slot().expect("[SCHED] No free thread slots!");
     let stack_top = get_kernel_stack_top(idx);
+    l13_watch_disarm_idx(idx); // L13-12: fresh slot — drop any stale watch
 
     let mut tcb = Tcb::new(name);
     tcb.priority = priority;
@@ -1759,6 +1761,7 @@ pub fn create_managed_user_thread(
 ) -> Result<usize, &'static str> {
     let idx = alloc_slot().ok_or("no free thread slots")?;
     let stack_top = get_kernel_stack_top(idx);
+    l13_watch_disarm_idx(idx); // L13-12: fresh slot — drop any stale watch
 
     let mut tcb = Tcb::new(name);
     tcb.priority = priority;
@@ -2098,6 +2101,7 @@ fn do_switch_inner(
         }
 
         q.current = Some(new_idx);
+        l13_cur_set(cpu, Some(new_idx));
         CONTEXT_SWITCHES.fetch_add(1, Ordering::Relaxed);
         crate::syscall::record_context_switch();
 
@@ -2536,6 +2540,17 @@ pub fn current_thread_idx() -> Option<usize> {
         return None;
     }
     CORE_QUEUES[cpu].lock().current
+}
+
+/// IRQ-safe variant: never spins on a CORE_QUEUES lock the interrupted
+/// context might hold — returns None under contention (bounded
+/// staleness acceptable for the L13-12 diagnostics).
+fn current_thread_idx_trylock() -> Option<usize> {
+    let cpu = crate::mm::tlb::current_cpu_index();
+    if !placement::valid_cpu(cpu) {
+        return None;
+    }
+    CORE_QUEUES[cpu].try_lock().and_then(|q| q.current)
 }
 
 /// Get the cache color of the current running thread.
@@ -3090,6 +3105,7 @@ pub fn configure_user_thread(
     }
     entry_slot.tcb.state = ThreadState::Inactive;
     drop(thread);
+    l13_watch_disarm_idx(thread_idx); // L13-12: init frame repurpose
     r01e_trace_tcb("TCB_CONTEXT_INIT", thread_idx);
     Ok(())
 }
@@ -3230,6 +3246,7 @@ pub fn fault_reply_thread(
                     0, // RDI
                     0, // RSI
                 );
+                l13_watch_disarm_idx(thread_idx); // L13-12: frame repurposed
                 entry.tcb.context = super::tcb::CpuContext::new_user(entry_point, user_stack_top);
                 entry.tcb.context.rflags = user_rflags;
                 entry.tcb.context.rax = user_rax;
@@ -3279,6 +3296,7 @@ pub fn fault_reply_thread(
                     0, // RDI
                     0, // RSI
                 );
+                l13_watch_disarm_idx(thread_idx); // L13-12: frame repurposed
                 entry.tcb.context = super::tcb::CpuContext::new_user(new_rip, new_rsp);
                 entry.tcb.context.rflags = new_rflags;
                 entry.tcb.context.rax = new_rax;
@@ -3453,6 +3471,7 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
         *thread = None;
         drop(thread);
         drop(q);
+        l13_watch_disarm_idx(thread_idx); // L13-12: slot is dead
 
         // LANE-11: release every dead TCB-object binding that still names
         // this thread index. `alloc_slot` recycles scheduler slots, so a
@@ -3940,6 +3959,10 @@ static SWTRACE_SEQ: AtomicU64 = AtomicU64::new(0);
 /// ret_slot = kernel_stack_top); 7 = syscall frame landed off the
 /// canonical stack_top-0x80 slot (new_rsp = frame ptr, ret_slot =
 /// live kernel_rsp) — a stale/cross-thread kernel_rsp named itself.
+/// 8 = L13-12 frame-watch mismatch (new_rsp = watched frame,
+/// ret_slot = diff count); 9 = instrumented writer overlapped an
+/// armed watch window (old = writer cur, new = victim idx,
+/// new_rsp = write addr, ret_slot = victim frame).
 pub fn swtrace_record(
     kind: u8,
     cpu: usize,
@@ -3962,6 +3985,304 @@ pub fn swtrace_record(
             new_rsp,
             ret_slot,
         };
+    }
+}
+
+// ─── L13-12: syscall-frame watch (poisoned-frame canary) ────────────────
+//
+// The storage-d2 rip=0 fault always resolves to a `ret`-class transfer
+// consuming a zeroed slot one word below a live SyscallFrame while the
+// frame itself (and ~0x100 bytes below it) reads all-zero — a region
+// instrumentation proved was populated at syscall-entry. Some writer
+// re-zeroes the window after the pushes land. No site in the kernel
+// legitimately memsets a live stack, so instead of hunting the writer
+// statically we snapshot the 24-word window
+// [frame-0x40, frame+0x80) — covering the published mock switch frame,
+// the `call dispatch` return slot, and the whole SyscallFrame — at
+// dispatch entry and re-verify it at every boundary where a second
+// agent could have run (park/consume/resume/IRQ/reply-write). A check
+// fires only on mismatch; `l13_watch_note_write` additionally catches
+// an instrumented writer in the act by range-overlap.
+const L13W_BELOW: u64 = 0x40;
+const L13W_WORDS: usize = ((L13W_BELOW + 0x80) / 8) as usize; // 24
+
+#[derive(Clone, Copy)]
+struct L13Watch {
+    active: bool,
+    frame: u64,
+    snap: [u64; L13W_WORDS],
+}
+
+const L13W_EMPTY: L13Watch = L13Watch {
+    active: false,
+    frame: 0,
+    snap: [0; L13W_WORDS],
+};
+
+static mut L13_WATCH: [L13Watch; MAX_THREADS] = [L13W_EMPTY; MAX_THREADS];
+
+/// L13-12a: lock-free mirror of `CORE_QUEUES[cpu].current`. The watch
+/// checks fire at scheduler boundaries *inside* the queue lock (where
+/// `try_lock` always fails — the reason the first canary run was silent)
+/// and from a faulting context that may itself hold the lock. Every
+/// `q.current = Some(x)` site stores `x` here under the same lock, so
+/// the value is identical to the locked read.
+static L13_CUR: [core::sync::atomic::AtomicI64; 4] = [
+    core::sync::atomic::AtomicI64::new(-1),
+    core::sync::atomic::AtomicI64::new(-1),
+    core::sync::atomic::AtomicI64::new(-1),
+    core::sync::atomic::AtomicI64::new(-1),
+];
+
+#[inline]
+pub fn l13_cur_set(cpu: usize, idx: Option<usize>) {
+    if cpu < 4 {
+        L13_CUR[cpu].store(idx.map(|i| i as i64).unwrap_or(-1), Ordering::Release);
+    }
+}
+
+/// Lock-free `current_thread_idx` for watch checks and fault dumps.
+#[inline]
+pub fn l13_current_idx() -> Option<usize> {
+    let cpu = crate::mm::tlb::current_cpu_index();
+    if cpu >= 4 {
+        return None;
+    }
+    match L13_CUR[cpu].load(Ordering::Acquire) {
+        v if v >= 0 && (v as usize) < MAX_THREADS => Some(v as usize),
+        _ => None,
+    }
+}
+
+/// L13-12b: DR0-DR2 hardware write-watchpoints over the 16-word frame.
+/// No legitimate writer touches `[frame, frame+0x80)` after the entry
+/// pushes land (reply writes target peer frames on other stacks; the
+/// frame's own fields are read, not rewritten), so any store into the
+/// range is the re-zeroing suspect. #DB traps *after* the instruction
+/// with RIP pointing at the next instruction — the writer's identity.
+fn l13_dr_arm(frame_addr: u64) {
+    // DR7: L0|L1|L2 local enables; RWn=01 (write watch), LENn=11 (8 bytes).
+    const DR7_WATCH: u64 = 0x15
+        | (0b01 << 16) | (0b11 << 18)
+        | (0b01 << 20) | (0b11 << 22)
+        | (0b01 << 24) | (0b11 << 26);
+    unsafe {
+        core::arch::asm!(
+            "mov dr0, {a}",
+            "mov dr1, {b}",
+            "mov dr2, {c}",
+            "mov dr7, {m}",
+            a = in(reg) frame_addr,
+            b = in(reg) frame_addr + 0x40,
+            c = in(reg) frame_addr + 0x78,
+            m = in(reg) DR7_WATCH,
+            options(nomem, nostack)
+        );
+    }
+}
+
+fn l13_dr_disarm() {
+    unsafe {
+        core::arch::asm!(
+            "mov dr7, {m}",
+            m = in(reg) 0x400u64, // bit10 reserved-1; all enables clear
+            options(nomem, nostack)
+        );
+    }
+}
+
+/// #DB handler hook (vector 1): if DR6 shows one of our watchpoints,
+/// the trapped write is the frame-window overwrite — report the writer
+/// RIP and context, then disarm so the runaway memset completes and
+/// the downstream fault evidence stays comparable.
+pub fn l13_dr_report(frame_rip: u64, frame_rsp: u64, regs: (u64, u64, u64, u64)) {
+    let dr6: u64;
+    unsafe { core::arch::asm!("mov {}, dr6", out(reg) dr6, options(nomem, nostack)) };
+    if dr6 & 0xF == 0 {
+        return; // not our watchpoints (single-step / other debug)
+    }
+    let cpu = crate::mm::tlb::current_cpu_index();
+    let cur = l13_current_idx();
+    let watch = cur.map(|idx| unsafe { L13_WATCH[idx] });
+    crate::serial_println!(
+        "[L13W-DR] WRITER CAUGHT: dr6={:#x} rip={:#018x} rsp={:#018x} \
+         cpu={} cur={:?} watch=(active={:?},frame={:#x}) \
+         rdi={:#018x} rsi={:#018x} rcx={:#018x} rax={:#018x}",
+        dr6, frame_rip, frame_rsp, cpu, cur,
+        watch.map(|w| w.active), watch.map(|w| w.frame).unwrap_or(0),
+        regs.0, regs.1, regs.2, regs.3
+    );
+    swtrace_record(9, cpu.min(3), cur.map(|c| c as i64).unwrap_or(-1), -1, frame_rip, dr6);
+    l13_dr_disarm(); // one-shot: let the writer finish; the #PF dump follows
+}
+
+/// Arm the watch on `idx`'s current syscall frame. Called right after
+/// the frame is published (`tcb.syscall_frame` set) from dispatch and
+/// the fastpath — the pushed 16 words plus the 8 words below are
+/// snapshotted as the integrity baseline.
+pub fn l13_watch_arm(idx: usize, frame_addr: u64) {
+    if idx >= MAX_THREADS || frame_addr < L13W_BELOW {
+        return;
+    }
+    let base = frame_addr - L13W_BELOW;
+    let mut snap = [0u64; L13W_WORDS];
+    for (i, w) in snap.iter_mut().enumerate() {
+        *w = unsafe { core::ptr::read_volatile((base + (i as u64) * 8) as *const u64) };
+    }
+    unsafe {
+        L13_WATCH[idx] = L13Watch {
+            active: true,
+            frame: frame_addr,
+            snap,
+        };
+    }
+    // L13-12b: only the *running* thread's frame gets the DR window —
+    // watchpoints are per-CPU and track the live syscall context.
+    if l13_current_idx() == Some(idx) {
+        l13_dr_arm(frame_addr);
+    }
+}
+
+/// Disarm `idx`'s watch — a thread whose frame is legitimately
+/// repurposed (configure/restart/delete) must clear the stale snapshot
+/// or the next check would report the new content as corruption.
+pub fn l13_watch_disarm_idx(idx: usize) {
+    if idx < MAX_THREADS {
+        unsafe { L13_WATCH[idx].active = false };
+        // If the disarmed watch belongs to the running thread, release
+        // the DR window too — a stale watchpoint would trap unrelated
+        // writes into a recycled slot.
+        if l13_current_idx() == Some(idx) {
+            l13_dr_disarm();
+        }
+    }
+}
+
+/// Verify `idx`'s watched window against the arm-time snapshot. Prints
+/// the boundary tag, thread index, and up to 16 word-level diffs on
+/// mismatch, then disarms so one event produces one report.
+pub fn l13_watch_check_idx(idx: usize, tag: &str) {
+    if idx >= MAX_THREADS {
+        return;
+    }
+    let w = unsafe { L13_WATCH[idx] };
+    if !w.active || w.frame < L13W_BELOW {
+        return;
+    }
+    let base = w.frame - L13W_BELOW;
+    let mut diffs = [(0u64, 0u64, 0u64); 16];
+    let mut n = 0usize;
+    let mut total = 0usize;
+    for i in 0..L13W_WORDS {
+        let off = (i as u64) * 8;
+        let got = unsafe { core::ptr::read_volatile((base + off) as *const u64) };
+        if got != w.snap[i] {
+            total += 1;
+            if n < diffs.len() {
+                diffs[n] = (off, w.snap[i], got);
+                n += 1;
+            }
+        }
+    }
+    if total == 0 {
+        return;
+    }
+    let cpu = crate::mm::tlb::current_cpu_index();
+    let cur = l13_current_idx();
+    crate::serial_println!(
+        "[L13W-DIFF] tag={} idx={} frame={:#x} cpu={} cur={:?} diffs={}",
+        tag, idx, w.frame, cpu, cur, total
+    );
+    for &(off, exp, got) in diffs.iter().take(n) {
+        crate::serial_println!(
+            "[L13W-DIFF]   [frame{:+#05x}] exp={:#018x} got={:#018x}",
+            (off as i64) - (L13W_BELOW as i64), exp, got
+        );
+    }
+    swtrace_record(
+        8,
+        cpu.min(3),
+        idx as i64,
+        cur.map(|c| c as i64).unwrap_or(-1),
+        w.frame,
+        total as u64,
+    );
+    unsafe { L13_WATCH[idx].active = false };
+}
+
+/// Verify the *current* thread's watched window — the common boundary
+/// case (dispatch exit, post-resume, IRQ entry/exit). IRQ-safe: the
+/// current-thread read uses try_lock so a contended queue never spins
+/// under an interrupted lock holder.
+pub fn l13_watch_check(tag: &str) {
+    if let Some(idx) = l13_current_idx() {
+        l13_watch_check_idx(idx, tag);
+    }
+}
+
+/// Writer-side tripwire: called from every site that writes inside or
+/// near a syscall-frame window (syscall-entry push, publish mock,
+/// deferred switch_to save, ISR push, init-frame writer, reply-frame
+/// writer). If the written range overlaps any OTHER thread's armed
+/// window, the write is the zeroing suspect — log writer tag, range,
+/// and the victim's frame identity.
+pub fn l13_watch_note_write(addr: u64, len: u64, tag: &str) {
+    if len == 0 {
+        return;
+    }
+    let end = addr.saturating_add(len);
+    let cur = l13_current_idx();
+    let cpu = crate::mm::tlb::current_cpu_index();
+    for idx in 0..MAX_THREADS {
+        let w = unsafe { L13_WATCH[idx] };
+        if !w.active {
+            continue;
+        }
+        let wbase = w.frame.wrapping_sub(L13W_BELOW);
+        let wend = w.frame.saturating_add(0x80);
+        if addr < wend && end > wbase {
+            crate::serial_println!(
+                "[L13W-WRITE] tag={} range=[{:#x},{:#x}) overlaps idx={} frame={:#x} cpu={} cur={:?}",
+                tag, addr, end, idx, w.frame, cpu, cur
+            );
+            swtrace_record(
+                9,
+                cpu.min(3),
+                cur.map(|c| c as i64).unwrap_or(-1),
+                idx as i64,
+                addr,
+                w.frame,
+            );
+        }
+    }
+}
+
+/// Fault-side dump: state of the current thread's watch for the
+/// provenance report. IRQ/fault-safe: try_lock read only.
+pub fn l13_watch_dump_current() {
+    let idx = l13_current_idx();
+    match idx {
+        Some(i) if i < MAX_THREADS => {
+            let w = unsafe { L13_WATCH[i] };
+            crate::serial_println!(
+                "[L13W] current idx={} watch=(active={},frame={:#x})",
+                i, w.active, w.frame
+            );
+        }
+        _ => {
+            crate::serial_println!("[L13W] current idx=None (mirror unset)");
+        }
+    }
+}
+
+/// Disarm the *current* thread's watch + DR window. Called on every
+/// syscall-exit-to-user path: once the thread returns to ring 3 the
+/// frame region is dead stack — the next user-mode IRQ legitimately
+/// pushes its hardware frame into `[frame, frame+0x80)`, which would
+/// falsely trip both the snapshot and the DR watchpoints.
+pub fn l13_watch_disarm_current() {
+    if let Some(idx) = l13_current_idx() {
+        l13_watch_disarm_idx(idx);
     }
 }
 
@@ -4023,6 +4344,7 @@ pub fn dump_fault_provenance() {
             "[L13-9] current idx={} (state,tid,kstack_top,sw_rsp,sysframe,cpu,reply_thread)={:?}",
             idx, info
         );
+        l13_watch_dump_current();
         // L13-11: the run5/run8 rip=0 faults faulted on a window whose
         // pre-fault contents the pushed CPU frame overwrote. The residue
         // that survives is the *rest* of the current thread's kernel
@@ -4395,7 +4717,39 @@ fn execute_switch(pending: PendingSwitch) {
                 ret_slot,
             );
         }
+        // L13-12: the resume frame passed the ret-slot validator above;
+        // now prove the whole watched syscall-frame window is intact
+        // for BOTH sides — a zeroed window here names a writer that ran
+        // while the thread was parked.
+        l13_watch_check_idx(new_idx, "pre-consume");
+        l13_watch_check_idx(old_idx, "pre-park");
+        // L13-12 (writer tripwire): the deferred save below pushes six
+        // callee-saved words + the `call` return slot at the live rsp —
+        // in the `20:`-window race that rsp can sit on a DIFFERENT
+        // thread's stack (q.current already retargeted), punching into
+        // an armed watch window. Catch it at write time.
+        {
+            let live_rsp: u64;
+            unsafe { core::arch::asm!("mov {}, rsp", out(reg) live_rsp, options(nomem, nostack)) };
+            l13_watch_note_write(live_rsp.saturating_sub(0x38), 0x38, "defer-save");
+        }
         unsafe { crate::arch::Context::switch_to(old_ctx, new_ctx) };
+        // L13-12: back on the outgoing (now incoming) thread — its own
+        // frame must still be intact after whatever ran while parked.
+        l13_watch_check("post-resume");
+        // L13-12b: DR watchpoints follow the *live* frame — while this
+        // thread was parked another thread's arm reprogrammed DR0-2 to
+        // its own frame. Re-point them at the resumed frame.
+        if let Some(idx) = l13_current_idx() {
+            if idx < MAX_THREADS {
+                let w = unsafe { L13_WATCH[idx] };
+                if w.active {
+                    l13_dr_arm(w.frame);
+                } else {
+                    l13_dr_disarm();
+                }
+            }
+        }
 
         // L13-11: execution now continues in the *new* thread — `old_ctx`
         // still names the outgoing slot's SwitchContext, whose rsp word was

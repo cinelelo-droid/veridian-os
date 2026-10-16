@@ -369,6 +369,13 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         }
     }
 
+    // L13-12: the fastpath never reaches dispatch(), so arm the frame
+    // watch here — same snapshot contract (mock slot, gap, 16 words).
+    crate::sched::scheduler::l13_watch_arm(
+        current_idx,
+        frame as *mut crate::syscall::SyscallFrame as u64,
+    );
+
     let mut current_thread_lock = THREADS[current_idx].lock();
     let current_entry = match current_thread_lock.as_mut() {
         Some(entry) => entry,
@@ -539,6 +546,10 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         // the pointer that exposes it (L13-7: single-step publication).
         unsafe { publish_fastpath_resume_frame(frame_addr) };
         current_entry.switch_ctx.rsp = frame_addr - 56;
+        // L13-12: the mock legitimately rewrote the window below the
+        // frame — refresh the baseline so the next check sees the
+        // published state, not the entry-time one.
+        crate::sched::scheduler::l13_watch_arm(current_idx, frame_addr);
         crate::sched::scheduler::swtrace_record(
             4,
             cpu,
@@ -552,6 +563,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         receiver_entry.tcb.active_on_cpu = Some(cpu as u8);
 
         q.current = Some(receiver_idx);
+        crate::sched::scheduler::l13_cur_set(cpu as usize, Some(receiver_idx));
         receiver_entry.sched_ctx.replenish(q.local_ticks);
 
         let sender_tid = current_entry.tcb.tid;
@@ -592,6 +604,9 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         //     current_idx, receiver_idx, rx_frame.user_rip, rx_frame.user_rsp, frame.rsi);
 
         crate::mm::tlb::publish_pending_vspace(cpu, new_vspace);
+        // L13-12a: the receiver's frame is consumed by the `20:` tail —
+        // it is dead the instant the thread returns to ring 3.
+        crate::sched::scheduler::l13_watch_disarm_idx(receiver_idx);
         return 1;
     } else if frame.rax == 34 {
         // SYS_REPLY_RECV
@@ -759,6 +774,9 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
                 current_entry.tcb.syscall_frame = frame_addr;
                 unsafe { publish_fastpath_resume_frame(frame_addr) };
                 current_entry.switch_ctx.rsp = frame_addr - 56;
+                // L13-12: same re-arm as the CALL arm — the mock write
+                // is the legitimate window mutation.
+                crate::sched::scheduler::l13_watch_arm(current_idx, frame_addr);
                 crate::sched::scheduler::swtrace_record(
                     4,
                     cpu,
@@ -789,6 +807,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
                 }
 
                 q.current = Some(reply_idx);
+                crate::sched::scheduler::l13_cur_set(cpu as usize, Some(reply_idx));
                 client_entry.sched_ctx.replenish(q.local_ticks);
 
                 let old_vspace = current_entry.tcb.vspace_root;
@@ -833,6 +852,8 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
                 //     current_idx, reply_idx, tx_frame.user_rip, tx_frame.user_rsp, frame.rsi);
 
                 crate::mm::tlb::publish_pending_vspace(cpu, new_vspace);
+                // L13-12a: client's frame is consumed by the `20:` tail.
+                crate::sched::scheduler::l13_watch_disarm_idx(reply_idx);
                 return 1;
             }
         };
@@ -1013,6 +1034,9 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         //     current_idx, next_client_idx, frame.user_rip, frame.user_rsp);
 
         crate::mm::tlb::publish_pending_vspace(cpu, current_entry.tcb.vspace_root);
+        // L13-12a: server (current) stays running and returns to ring 3 —
+        // its frame is consumed by the `20:` tail.
+        crate::sched::scheduler::l13_watch_disarm_idx(current_idx);
         return 1;
     }
 

@@ -144,6 +144,17 @@ extern "C" fn isr_common_stub() {
 
 extern "C" fn interrupt_dispatch(frame: &super::interrupts::InterruptFrame) {
     use super::interrupts::*;
+    // L13-12: the stub just pushed 15 regs + vector (+ CPU frame) at
+    // [interrupted_rsp-0xa8, interrupted_rsp) on the CURRENT stack. If
+    // that rsp sat inside an armed syscall-frame window (the `20:`
+    // fastpath window is the known case), the pushes themselves are the
+    // overwrite — trip the writer wire, then verify window integrity.
+    crate::sched::scheduler::l13_watch_note_write(
+        frame as *const super::interrupts::InterruptFrame as u64,
+        0xc0,
+        "irq-push",
+    );
+    crate::sched::scheduler::l13_watch_check("irq-entry");
     match frame.vector {
         0 => divide_error_handler(frame),
         1 => debug_handler(frame),
@@ -206,6 +217,10 @@ extern "C" fn interrupt_dispatch(frame: &super::interrupts::InterruptFrame) {
         }
         _ => unhandled_interrupt(frame),
     }
+    // L13-12: if this interrupt ran a scheduler cycle (timer preempt,
+    // yield IPI, IRQ-driven work), whatever it did on this stack is done
+    // — verify the interrupted thread's watch still holds before iretq.
+    crate::sched::scheduler::l13_watch_check("irq-exit");
 }
 
 isr_no_error!(isr_0, 0);
