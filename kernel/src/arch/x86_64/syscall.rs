@@ -529,6 +529,15 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             CPU_LOCAL[cpu].target_kframe = rx_frame_addr;
         }
 
+        crate::sched::scheduler::swtrace_record(
+            1,
+            cpu,
+            current_idx as i64,
+            receiver_idx as i64,
+            rx_frame_addr,
+            0,
+        );
+
         // crate::serial_println!("[FASTPATH CALL] current_idx={} -> receiver_idx={}, rip={:#x}, rsp={:#x}, rax={:#x}",
         //     current_idx, receiver_idx, rx_frame.user_rip, rx_frame.user_rsp, frame.rsi);
 
@@ -746,6 +755,15 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
                     CPU_LOCAL[cpu].target_kframe = tx_frame_addr;
                 }
 
+                crate::sched::scheduler::swtrace_record(
+                    2,
+                    cpu,
+                    current_idx as i64,
+                    reply_idx as i64,
+                    tx_frame_addr,
+                    0,
+                );
+
                 // Drop client_lock and current_thread_lock before push_recv to avoid self-deadlock!
                 drop(client_lock);
                 drop(current_thread_lock);
@@ -843,6 +861,14 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         // Transition old client to Ready
         client_entry.tcb.state = ThreadState::Ready;
         client_entry.tcb.active_on_cpu = None;
+        crate::sched::scheduler::swtrace_record(
+            3,
+            cpu,
+            current_idx as i64,
+            reply_idx as i64,
+            client_entry.switch_ctx.rsp,
+            0,
+        );
         // C2-D3/D7 (feature `pi-inheritance`): the reply wait ended —
         // release the client's donation record on the server (current).
         // Both entries are already locked here.

@@ -3756,6 +3756,134 @@ pub extern "C" fn clear_last_switched_out() {
     }
 }
 
+// --- L13-9: consume-provenance ring -----------------------------------
+// The storage-profile kernel #PF at RIP=0 (lane07, kept alive through
+// L13-7/L13-8) showed a `ret` consuming a zeroed slot on a live kernel
+// stack while every validator stayed silent. To name the producer/
+// consumer pair on the next recurrence, every path that hands the CPU
+// another thread's frame records the tuple here; the fatal fault path
+// drains the rings so the last consume before the crash is
+// self-describing. Per-cpu rings: writers never share state across
+// cores (a fault-side reader may still tear a foreign entry -- the seq
+// field exposes that honestly).
+#[derive(Clone, Copy)]
+pub struct SwTraceEntry {
+    pub seq: u64,
+    pub kind: u8,
+    pub cpu: u8,
+    pub old_idx: i64,
+    pub new_idx: i64,
+    pub new_rsp: u64,
+    pub ret_slot: u64,
+}
+
+const SWTRACE_CAP: usize = 8;
+
+const SWTRACE_EMPTY: SwTraceEntry = SwTraceEntry {
+    seq: 0,
+    kind: 0,
+    cpu: 0,
+    old_idx: -1,
+    new_idx: -1,
+    new_rsp: 0,
+    ret_slot: 0,
+};
+
+static mut SWTRACE: [[SwTraceEntry; SWTRACE_CAP]; 4] = [[SWTRACE_EMPTY; SWTRACE_CAP]; 4];
+static SWTRACE_SEQ: AtomicU64 = AtomicU64::new(0);
+
+/// kind: 0 = execute_switch/switch_to consume; 1 = fastpath CALL direct
+/// resume; 2 = fastpath REPLY direct resume; 3 = fastpath chained
+/// requeue of a frame-published client (its published mock is later
+/// consumed by a normal pick).
+pub fn swtrace_record(
+    kind: u8,
+    cpu: usize,
+    old_idx: i64,
+    new_idx: i64,
+    new_rsp: u64,
+    ret_slot: u64,
+) {
+    if cpu >= 4 {
+        return;
+    }
+    let seq = SWTRACE_SEQ.fetch_add(1, Ordering::AcqRel) + 1;
+    unsafe {
+        SWTRACE[cpu][(seq as usize) % SWTRACE_CAP] = SwTraceEntry {
+            seq,
+            kind,
+            cpu: cpu as u8,
+            old_idx,
+            new_idx,
+            new_rsp,
+            ret_slot,
+        };
+    }
+}
+
+/// Drained by the kernel-origin fatal fault path: the last per-cpu
+/// consumes plus the slot state of the thread that was current when
+/// the fault fired.
+pub fn dump_fault_provenance() {
+    let cpu = crate::mm::tlb::current_cpu_index();
+    crate::serial_println!(
+        "[L13-9] consume provenance (kind 0=switch_to 1=fp-call 2=fp-reply 3=fp-requeue):"
+    );
+    for c in 0..4usize {
+        let mut seqs = [0u64; SWTRACE_CAP];
+        let mut count = 0usize;
+        for i in 0..SWTRACE_CAP {
+            let e = unsafe { SWTRACE[c][i] };
+            if e.seq != 0 {
+                seqs[count] = e.seq;
+                count += 1;
+            }
+        }
+        for i in 1..count {
+            let mut j = i;
+            while j > 0 && seqs[j - 1] > seqs[j] {
+                seqs.swap(j - 1, j);
+                j -= 1;
+            }
+        }
+        for s in 0..count {
+            let e = unsafe { SWTRACE[c][(seqs[s] as usize) % SWTRACE_CAP] };
+            if e.seq != seqs[s] {
+                continue;
+            }
+            crate::serial_println!(
+                "[L13-9]   seq={} kind={} cpu={} old={} new={} new_rsp={:#x} ret_slot={:#x}",
+                e.seq, e.kind, e.cpu, e.old_idx, e.new_idx, e.new_rsp, e.ret_slot
+            );
+        }
+    }
+    if cpu < 4 {
+        let cur = unsafe { LAST_SWITCHED_OUT[cpu] };
+        crate::serial_println!("[L13-9] cpu={} last_switched_out={:?}", cpu, cur);
+    }
+    if let Some(idx) = current_thread_idx() {
+        let info = THREADS[idx].try_lock().and_then(|g| {
+            g.as_ref().map(|e| {
+                (
+                    e.tcb.state,
+                    e.tcb.tid,
+                    e.tcb.kernel_stack_top,
+                    e.switch_ctx.rsp,
+                    e.tcb.syscall_frame,
+                    e.tcb.assigned_cpu,
+                    e.tcb.reply_thread,
+                )
+            })
+        });
+        crate::serial_println!(
+            "[L13-9] current idx={} (state,tid,kstack_top,sw_rsp,sysframe,cpu,reply_thread)={:?}",
+            idx, info
+        );
+    } else {
+        crate::serial_println!("[L13-9] current idx=None");
+    }
+}
+
 fn execute_switch(pending: PendingSwitch) {
     clear_last_switched_out();
     let cpu = crate::mm::tlb::current_cpu_index();
@@ -4043,6 +4171,14 @@ fn execute_switch(pending: PendingSwitch) {
                     new_idx, new_rsp
                 );
             }
+            swtrace_record(
+                0,
+                cpu,
+                pending.old_idx.map(|i| i as i64).unwrap_or(-1),
+                new_idx as i64,
+                new_rsp,
+                ret_slot,
+            );
         }
         unsafe { crate::arch::Context::switch_to(old_ctx, new_ctx) };
 

@@ -369,6 +369,9 @@ pub extern "C" fn general_protection_handler(frame: &InterruptFrame) {
     crate::serial_println!("╚══════════════════════════════════════════╝");
 
     dump_kernel_stack_window(frame.rsp);
+    if frame.cs & 3 == 0 {
+        crate::sched::scheduler::dump_fault_provenance();
+    }
     fatal_halt("general protection fault", frame);
 }
 
@@ -454,6 +457,9 @@ pub extern "C" fn page_fault_handler(frame: &InterruptFrame) {
     crate::serial_println!("╚══════════════════════════════════════════╝");
 
     dump_kernel_stack_window(frame.rsp);
+    if frame.cs & 3 == 0 {
+        crate::sched::scheduler::dump_fault_provenance();
+    }
     fatal_halt("page fault", frame);
 }
 
