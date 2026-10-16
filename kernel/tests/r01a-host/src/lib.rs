@@ -1080,6 +1080,15 @@ pub mod sched {
 
         pub const MAX_THREADS: usize = 8;
 
+        /// Lane-15 mirror of the production `sched::tcb::PendingIpc`
+        /// delivery receipt — the host facade only needs identity + payload
+        /// presence; contents are not modelled.
+        #[derive(Debug, Clone)]
+        pub struct TestPendingIpc {
+            pub sender_idx: usize,
+            pub sender_tid: u64,
+        }
+
         pub struct TestTcb {
             /// Lane 15: production `syscall::helpers::thread_tid` reads
             /// `tcb.tid`; the model carries a plain field.
@@ -1093,6 +1102,13 @@ pub mod sched {
             pub cspace_root: Option<crate::cap::capability::Capability>,
             pub dying: bool,
             pub ipc_timed_out: bool,
+            /// SEC-15 mirrors of the production wait-instance fields that
+            /// `begin_ipc_wait`/`take_ipc_timeout` drain.
+            pub pending_ipc: Option<TestPendingIpc>,
+            pub pending_send_error: Option<u64>,
+            pub reply_thread: Option<usize>,
+            pub notification_bits: u64,
+            pub ipc_deadline: u64,
             pub active_vcpu: core::sync::atomic::AtomicU64,
             pub generation: u64,
             /// NEW-2 mirror fields: the auto-provisioned user stack.
@@ -1113,11 +1129,34 @@ pub mod sched {
                     cspace_root: None,
                     dying: false,
                     ipc_timed_out: false,
+                    pending_ipc: None,
+                    pending_send_error: None,
+                    reply_thread: None,
+                    notification_bits: 0,
+                    ipc_deadline: 0,
                     active_vcpu: core::sync::atomic::AtomicU64::new(0),
                     generation: 0,
                     provisioned_user_stack: None,
                     provisioned_user_stack_va: 0,
                 }
+            }
+
+            /// Mirror of the production `Tcb::begin_ipc_wait` park-entry
+            /// hygiene (sched/tcb.rs): drains every wait-instance field a
+            /// running thread could carry into a fresh IPC park —
+            /// dead intrusive links, abandoned delivery/error receipts,
+            /// staged notification bits, and the stale deadline/timeout
+            /// pair. `reply_thread` is deliberately NOT drained: on a
+            /// receiver it is the "you owe this client a reply" pin that
+            /// survives the wait that created it.
+            pub fn begin_ipc_wait(&mut self) {
+                self.prev_blocked = None;
+                self.next_blocked = None;
+                self.pending_ipc = None;
+                self.pending_send_error = None;
+                self.notification_bits = 0;
+                self.ipc_deadline = 0;
+                self.ipc_timed_out = false;
             }
         }
 
@@ -1280,6 +1319,9 @@ pub mod ipc {
     pub mod message;
     #[path = "../../../../src/ipc/notification.rs"]
     pub mod notification;
+    /// SEC-15 (lane15): real reply-wait pairing primitives.
+    #[path = "../../../../src/ipc/reply_wait.rs"]
+    pub mod reply_wait;
 }
 
 #[path = "../../../src/sched/placement.rs"]
@@ -6559,6 +6601,12 @@ pub mod lane03_faulted_reap;
 // threads, requeue helpers are generation-gated, and the CAP_SPACE
 // purge walk unlinks registered waiters.
 pub mod lane03_ipc_stale_queue;
+
+// SEC-15 (sec-syscall-ipc): wait-instance residue hygiene — park-entry
+// drain (Tcb::begin_ipc_wait), timeout-resume outcome drain, reply-wait
+// pairing/drop semantics, wake-free stale-pop relink, and the
+// pending_send_error consume on every blocked-send resume edge.
+pub mod sec15_ipc_wait_residue;
 
 // Phase 19 / R-19-1: dual-generation identity enforcement
 // (registry-slot and CDT-edge identity, propagation, and F-1 regressions).

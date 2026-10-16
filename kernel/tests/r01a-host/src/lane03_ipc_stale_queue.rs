@@ -619,10 +619,13 @@ mod tests {
     }
 
     /// Notification `wait()` on a thread carrying stale intrusive links
-    /// (linked elsewhere or leftover) must never strand it in
-    /// BlockedOnNotification unlinked — notification waits arm no IPC
-    /// timeout, so that shape would hang forever. The eligibility gate
-    /// runs before the state write and reports an empty word instead.
+    /// must never strand it in BlockedOnNotification unlinked —
+    /// notification waits arm no IPC timeout, so that shape would hang
+    /// forever. SEC-15 supersedes the L03 refusal: a RUNNING thread
+    /// cannot hold a live wait-queue link, so residue is repaired
+    /// (`remove_thread` when this queue owns it) then drained
+    /// (`begin_ipc_wait`) and the thread parks LINKED — reachable, never
+    /// refused into a bounded spurious wake.
     #[test]
     fn notification_wait_with_stale_links_returns_empty() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -635,24 +638,32 @@ mod tests {
             t.prev_blocked = Some(0);
             t.next_blocked = Some(1);
         });
-        // Eligibility refuses before any state write — bounded wake, no
-        // state corruption, links untouched for the owning queue.
-        assert_eq!(n.wait(5), Some(0));
-        assert_ne!(
+        // The residue is drained and the thread parks normally — a
+        // linked BlockedOnNotification waiter the signal path can reach.
+        assert_eq!(n.wait(5), None);
+        assert_eq!(
             tcb(5, |t| t.state),
             ThreadState::BlockedOnNotification,
-            "refused wait must not park the thread"
+            "repaired wait must park the thread"
         );
         assert_eq!(
             links(5),
-            (Some(0), Some(1)),
-            "foreign queue's links left intact"
+            (None, None),
+            "dead residue links drained at park entry"
         );
 
-        // A clean thread still waits and is delivered normally.
-        assert_eq!(n.wait(6), None);
-        assert_eq!(n.signal(0x80), Some(6));
-        assert_eq!(links(6), (None, None));
+        // The waiter is deliverable — the wedge case is closed.
+        assert_eq!(n.signal(0x80), Some(5));
+        assert_eq!(links(5), (None, None));
+
+        // The signalled word is retained for the next waiter: a clean
+        // thread receives it directly without parking.
+        assert_eq!(n.wait(6), Some(0x80));
+        assert_eq!(
+            tcb(6, |t| t.state),
+            ThreadState::Ready,
+            "a satisfied wait must not park the thread"
+        );
     }
 
 }

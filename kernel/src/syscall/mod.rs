@@ -280,12 +280,22 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
                     // T4c.1: revalidate the popped receiver before any deposit or
                     // state write. If the slot was reused, do not touch the new TCB.
+                    // L15-IPC: `!ipc_timed_out` — the timeout flag can land
+                    // between the pop and this check; depositing into a wait
+                    // whose resume takes the timeout edge would strand caps
+                    // and leave the popped link dropped with no repair.
                     let revalidated =
-                        scheduler::with_tcb_mut(receiver.idx, |tcb| (tcb.generation, tcb.state));
+                        scheduler::with_tcb_mut(receiver.idx, |tcb| {
+                            (tcb.generation, tcb.state, tcb.ipc_timed_out)
+                        });
                     if !matches!(
                         revalidated,
-                        Some((g, ThreadState::BlockedOnReceive)) if g == receiver.generation
+                        Some((g, ThreadState::BlockedOnReceive, false)) if g == receiver.generation
                     ) {
+                        // L15-IPC: relink a still-live same-generation wait
+                        // the gate refused only for residue/mid-transition;
+                        // dead verdicts (gen/state/dying) take the drop.
+                        let _ = requeue_ipc_receiver(&endpoint_cap, receiver);
                         crate::serial_println!(
                             "[SYSCALL] SYS_SEND: receiver slot {} reused before delivery",
                             receiver.idx
@@ -324,9 +334,17 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         Some(receiver.idx),
                     );
                     let stored = scheduler::with_tcb_mut(receiver.idx, |tcb| {
+                        // L15-IPC: `ipc_timed_out` joins the gate -- the flag
+                        // can land between the pop-side liveness check and
+                        // this store (timeout purge runs on another lock
+                        // set). Committing `pending_ipc` to a waiter whose
+                        // resume will take the timeout early-return would
+                        // leave an unconsumed receipt that reads the slot
+                        // STALE at every later pop -- the wedge class.
                         if tcb.generation != receiver.generation
                             || tcb.state != ThreadState::BlockedOnReceive
                             || tcb.dying
+                            || tcb.ipc_timed_out
                             || tcb.pending_ipc.is_some()
                         {
                             return false;
@@ -481,8 +499,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     // generation match still proves the slot was not reused.
                     // unblock_thread below is a no-op on Faulted, so the
                     // sender stays parked for the fault supervisor.
+                    // L15-IPC: `!ipc_timed_out` — a send wait judged dead by
+                    // the timeout purge (the flag can land between the pop
+                    // and here) must not accept a deposit, an error wake, or
+                    // a reply pairing.
                     let revalidated = scheduler::with_tcb_mut(sender_idx, |tcb| {
                         tcb.generation == sender.generation
+                            && !tcb.ipc_timed_out
                             && (tcb.state == ThreadState::BlockedOnSend
                                 || tcb.state == ThreadState::Faulted)
                     })
@@ -503,8 +526,24 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     "[SYSCALL] SYS_RECV: capability transfer rejected: {}",
                                     err
                                 );
-                                scheduler::with_tcb_mut(sender_idx, |tcb| {
-                                    tcb.pending_send_error = Some(u64::MAX)
+                                // L15-IPC: generation+state gate -- the
+                                // popped-sender receipt must still name a
+                                // live send waiter before the error wake is
+                                // staged; writing `pending_send_error` onto
+                                // a slot that turned over (or already woke
+                                // on a timeout edge) poisons that thread's
+                                // NEXT send wait.
+                                let _armed = scheduler::with_tcb_mut(sender_idx, |tcb| {
+                                    if tcb.generation == sender.generation
+                                        && (tcb.state == ThreadState::BlockedOnSend
+                                            || tcb.state == ThreadState::Faulted)
+                                        && !tcb.ipc_timed_out
+                                    {
+                                        tcb.pending_send_error = Some(u64::MAX);
+                                        true
+                                    } else {
+                                        false
+                                    }
                                 });
                                 scheduler::unblock_thread(sender_idx);
                                 #[cfg(feature = "r01b-runtime-ipc")]
@@ -517,7 +556,23 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 return u64::MAX;
                             }
                         };
+                    // L15-IPC: the reply-wait conversion must re-prove the
+                    // popped sender is still the same live send waiter --
+                    // generation AND still `BlockedOnSend` (a timeout purge
+                    // in the deposit gap leaves the same generation with the
+                    // wait already abandoned: converting it would re-park a
+                    // thread that already resumed, and a later reply would
+                    // overwrite whatever frame its CURRENT syscall saved).
+                    // `Faulted` is deliberately excluded: a fault-parked
+                    // sender must stay `Faulted` for the supervisor, its
+                    // send consumed without a reply channel.
                     let is_syscall = scheduler::with_tcb_mut(sender_idx, |tcb| {
+                        if tcb.generation != sender.generation
+                            || tcb.state != ThreadState::BlockedOnSend
+                            || tcb.ipc_timed_out
+                        {
+                            return false;
+                        }
                         let f_addr = tcb.syscall_frame;
                         if f_addr != 0 {
                             let f = unsafe { &*(f_addr as *const SyscallFrame) };
@@ -529,18 +584,42 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     .unwrap_or(false);
 
                     if is_syscall {
-                        scheduler::with_tcb_mut(receiver_idx, |tcb| {
-                            tcb.reply_thread = Some(sender_idx)
-                        });
-                        scheduler::with_tcb_mut(sender_idx, |tcb| {
-                            tcb.state = ThreadState::BlockedOnReceive;
-                            // PLAN-PHASE10 10.1: pair the caller-side reply link (T4c.3).
-                            tcb.reply_thread = Some(receiver_idx);
-                        });
-                        // C2-D3 (feature `pi-inheritance`): the caller now
-                        // reply-waits on the receiver — publish the donation.
-                        #[cfg(feature = "pi-inheritance")]
-                        scheduler::pi_note_reply_wait(sender_idx, receiver_idx);
+                        // SEC-15: pair the CALLER side first under its own
+                        // lock; pin the receiver only once the caller-side
+                        // reply authority provably exists -- an unpaired
+                        // server-side pin is a dead pairing the next
+                        // SYS_REPLY_RECV takes and fails.
+                        let paired = scheduler::with_tcb_mut(sender_idx, |tcb| {
+                            if tcb.generation == sender.generation
+                                && tcb.state == ThreadState::BlockedOnSend
+                                && !tcb.ipc_timed_out
+                            {
+                                crate::ipc::reply_wait::begin(
+                                    &mut tcb.state,
+                                    &mut tcb.reply_thread,
+                                    receiver_idx,
+                                );
+                                true
+                            } else {
+                                false
+                            }
+                        })
+                        .unwrap_or(false);
+                        if paired {
+                            scheduler::with_tcb_mut(receiver_idx, |tcb| {
+                                tcb.reply_thread = Some(sender_idx)
+                            });
+                            // C2-D3 (feature `pi-inheritance`): the caller
+                            // now reply-waits on the receiver -- publish
+                            // the donation.
+                            #[cfg(feature = "pi-inheritance")]
+                            scheduler::pi_note_reply_wait(sender_idx, receiver_idx);
+                        } else {
+                            // The send wait ended between the frame read and
+                            // the pairing write -- release whatever the
+                            // sender is now (a no-op if it already resumed).
+                            scheduler::unblock_thread(sender_idx);
+                        }
                     } else {
                         scheduler::unblock_thread(sender_idx);
                     }
@@ -3040,12 +3119,20 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             }) = receiver
             {
                 // T4c.2: revalidate the popped receiver before setting reply_thread
-                // or accessing its saved SyscallFrame.
+                // or accessing its saved SyscallFrame. L15-IPC: `ipc_timed_out`
+                // is part of the live-wait identity -- the flag can land after
+                // the pop (timeout purge on a different lock set) and marks a
+                // wait whose resume abandons every field we would commit here.
                 let tcb_snapshot = scheduler::with_tcb_mut(rx_idx, |tcb| {
-                    (tcb.is_migrating, tcb.generation, tcb.state)
+                    (
+                        tcb.is_migrating,
+                        tcb.generation,
+                        tcb.state,
+                        tcb.ipc_timed_out,
+                    )
                 });
                 let revalidated = match tcb_snapshot {
-                    Some((_, g, ThreadState::BlockedOnReceive)) if g == rx_gen => true,
+                    Some((_, g, ThreadState::BlockedOnReceive, false)) if g == rx_gen => true,
                     _ => false,
                 };
                 if !revalidated {
@@ -3057,7 +3144,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
 
                 let rx_migrating = match tcb_snapshot {
-                    Some((mig, _, _)) => mig,
+                    Some((mig, _, _, _)) => mig,
                     None => false,
                 };
                 if rx_migrating {
@@ -3072,6 +3159,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     if tcb.generation != rx_gen
                         || tcb.state != ThreadState::BlockedOnReceive
                         || tcb.dying
+                        || tcb.ipc_timed_out
                         || tcb.pending_ipc.is_some()
                     {
                         return None;
@@ -3084,6 +3172,23 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 })
                 .flatten();
                 let Some((rx_frame_addr, rx_syscall, rx_rip, rx_rsp)) = rx_frame_snapshot else {
+                    // L15-IPC (wake-free stale-pop repair): the pop already
+                    // unlinked this waiter. The gate rejects a live waiter
+                    // only for residue (`pending_ipc` staged but never
+                    // consumed on a previous edge) or a timeout/dying edge
+                    // already being consumed -- and `requeue_ipc_receiver`
+                    // re-proves same-generation + still-BlockedOnReceive +
+                    // clean links before pushing, so this either restores
+                    // reachability for a live wait or drops a dead one. It
+                    // must NOT unblock: a same-generation blocked peer can
+                    // be mid deferred switch-out and a wake here resumes it
+                    // through a frame its resume path has not armed.
+                    if !requeue_ipc_receiver(&endpoint_cap, receiver) {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_CALL: receiver {} failed gate and requeue",
+                            rx_idx
+                        );
+                    }
                     return u64::MAX;
                 };
 
@@ -3111,6 +3216,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             if tcb.generation != rx_gen
                                 || tcb.state != ThreadState::BlockedOnReceive
                                 || tcb.dying
+                                || tcb.ipc_timed_out
                                 || tcb.pending_ipc.is_some()
                                 || tcb.syscall_frame != rx_frame_addr
                             {
@@ -3135,12 +3241,28 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 "[SYSCALL] SYS_CALL: receiver {} changed before pending store",
                                 rx_idx
                             );
+                            // L15-IPC: relink rather than orphan -- the
+                            // strict helper refuses verdicts that own an
+                            // independent wake edge (timed-out -> deferred
+                            // purge; pending_ipc -> delivery in flight;
+                            // gen/state/dying -> dead slot) and restores
+                            // the live remainder (mid-transition frame).
+                            let _ = requeue_ipc_receiver(&endpoint_cap, receiver);
                             return u64::MAX;
                         }
                         // Publish the reply wait and deadline before the receiver can reply.
+                        // SEC-15: drain any residue from the caller's prior
+                        // wait, then establish the caller-side pin with the
+                        // state write (reply_wait::begin) -- a bare state
+                        // change leaves the caller unauthenticated to its
+                        // own reply.
                         scheduler::with_tcb_mut(sender_idx, |tcb| {
-                            tcb.reply_thread = Some(rx_idx);
-                            tcb.state = ThreadState::BlockedOnReceive;
+                            tcb.begin_ipc_wait();
+                            crate::ipc::reply_wait::begin(
+                                &mut tcb.state,
+                                &mut tcb.reply_thread,
+                                rx_idx,
+                            );
                         });
                         arm_ipc_timeout_from_frame(frame);
                         #[cfg(feature = "pi-inheritance")]
@@ -3169,11 +3291,15 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             };
 
                         // T5: all peer SyscallFrame writes and the user copy must run
-                        // while we hold the peer's THREADS lock.
+                        // while we hold the peer's THREADS lock. L15-IPC: a
+                        // waiter already judged timed-out is refused too --
+                        // its resume abandons whatever this frame write and
+                        // reply pairing would commit.
                         let frame_result = scheduler::with_tcb_mut(rx_idx, |tcb| {
                             if tcb.generation != rx_gen
                                 || tcb.state != ThreadState::BlockedOnReceive
                                 || tcb.dying
+                                || tcb.ipc_timed_out
                                 || tcb.pending_ipc.is_some()
                             {
                                 return None;
@@ -3245,9 +3371,16 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         match frame_result {
                             Some(Some(true)) => {
                                 // Publish the reply wait and deadline before the receiver can reply.
+                                // SEC-15: drain stale wait residue, then
+                                // pair the caller-side pin with the state
+                                // write (see the SYS_RECV-delivery arm).
                                 scheduler::with_tcb_mut(sender_idx, |tcb| {
-                                    tcb.reply_thread = Some(rx_idx);
-                                    tcb.state = ThreadState::BlockedOnReceive;
+                                    tcb.begin_ipc_wait();
+                                    crate::ipc::reply_wait::begin(
+                                        &mut tcb.state,
+                                        &mut tcb.reply_thread,
+                                        rx_idx,
+                                    );
                                 });
                                 arm_ipc_timeout_from_frame(frame);
                                 #[cfg(feature = "pi-inheritance")]
@@ -3274,6 +3407,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     "[SYSCALL] SYS_CALL: receiver slot {} reused before frame write",
                                     rx_idx
                                 );
+                                // L15-IPC: relink rather than orphan --
+                                // same wake-free stale-pop repair as the
+                                // snapshot-gate arm above.
+                                let _ = requeue_ipc_receiver(&endpoint_cap, receiver);
                                 u64::MAX
                             }
                         }
@@ -3301,6 +3438,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         return u64::MAX;
                     }
                     scheduler::with_tcb_mut(sender_idx, |tcb| {
+                        // L15-IPC: park-entry hygiene on the manual
+                        // re-park (this path bypasses `ep::send`) -- dead
+                        // links or wait-outcome residue must not be
+                        // carried into the queued send wait.
+                        tcb.begin_ipc_wait();
                         tcb.ipc_message = msg.clone();
                         tcb.ipc_badge = endpoint_cap.badge;
                         tcb.state = ThreadState::BlockedOnSend;
@@ -3314,7 +3456,20 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         return u64::MAX;
                     }
                     arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
-                    unsafe { core::ptr::read_volatile(&frame.rax) }
+                    // L15-IPC: consume a peer-side error wake; returning
+                    // `frame.rax` unread would hand back the live syscall
+                    // number (33) and strand the staged error for the next
+                    // send wait to inherit.
+                    let resumed_idx = match scheduler::current_thread_idx() {
+                        Some(idx) => idx,
+                        None => return u64::MAX,
+                    };
+                    match scheduler::with_tcb_mut(resumed_idx, |tcb| tcb.pending_send_error.take())
+                        .flatten()
+                    {
+                        Some(err) => err,
+                        None => unsafe { core::ptr::read_volatile(&frame.rax) },
+                    }
                 }
             } else {
                 let result = crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
@@ -3323,7 +3478,22 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 match result {
                     Some(SendResult::Blocked) => {
                         arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
-                        unsafe { core::ptr::read_volatile(&frame.rax) }
+                        // L15-IPC: a queued CALL client can be error-woken
+                        // exactly like a SEND sender (peer-side cap deposit
+                        // failure stages `pending_send_error`). Consume it --
+                        // returning `frame.rax` here would hand back the live
+                        // syscall number (33) as the call result AND strand
+                        // the error word for the next wait to inherit.
+                        let resumed_idx = match scheduler::current_thread_idx() {
+                            Some(idx) => idx,
+                            None => return u64::MAX,
+                        };
+                        match scheduler::with_tcb_mut(resumed_idx, |tcb| tcb.pending_send_error.take())
+                            .flatten()
+                        {
+                            Some(err) => err,
+                            None => unsafe { core::ptr::read_volatile(&frame.rax) },
+                        }
                     }
                     _ => {
                         crate::serial_println!("[SYSCALL] SYS_CALL: send failed");
@@ -3450,13 +3620,15 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
             if let Some(tx_idx) = reply_idx {
                 // T4c.3: revalidate the reply target before any deposit or
-                // frame access. `reply_thread == Some(server_idx)` proves the
-                // client is still waiting for this server; `generation` is
-                // captured now and re-checked before the frame is touched.
+                // frame access. `belongs_to` proves the client is still
+                // waiting for THIS server; `generation` is captured now and
+                // re-checked before the frame is touched.
                 let (tx_migrating, tx_gen, tx_ok) = match scheduler::with_tcb_mut(tx_idx, |tcb| {
-                    if tcb.state == ThreadState::BlockedOnReceive
-                        && tcb.reply_thread == Some(server_idx)
-                    {
+                    if crate::ipc::reply_wait::belongs_to(
+                        tcb.state,
+                        tcb.reply_thread,
+                        server_idx,
+                    ) {
                         Some((tcb.is_migrating, tcb.generation))
                     } else {
                         None
@@ -3471,9 +3643,12 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         "[SYSCALL] SYS_REPLY_RECV: reply target {} not waiting for server",
                         tx_idx
                     );
-                    scheduler::with_tcb_mut(server_idx, |tcb| {
-                        tcb.reply_thread = Some(tx_idx);
-                    });
+                    // SEC-15: the pairing is DEAD -- the client left this
+                    // reply wait (timed out, re-paired, or died) or never
+                    // held it. `take()` already consumed the server's pin;
+                    // re-publishing a dead pin makes every later
+                    // SYS_REPLY_RECV take and fail the same entry while a
+                    // live caller waits behind it. Drop it.
                     return u64::MAX;
                 }
 
@@ -3493,6 +3668,33 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     }
                 })
                 .unwrap_or(0);
+
+                if tx_frame_addr == 0 {
+                    // SEC-15 (wake-free): either the client slot turned over
+                    // (dead pairing -- fall through and serve the queue) or
+                    // the client is the SAME live reply wait caught
+                    // mid-transition (`syscall_frame == 0` while its
+                    // deferred switch-out save is in flight). Unblocking a
+                    // mid-transition waiter resumes it through a frame that
+                    // was never written -- the storage-d2 rip=0 -- so for
+                    // the live case the correct repair is to restore the
+                    // server's pin and let a later SYS_REPLY_RECV retry.
+                    let still_ours = scheduler::with_tcb_mut(tx_idx, |tcb| {
+                        tcb.generation == tx_gen
+                            && crate::ipc::reply_wait::belongs_to(
+                                tcb.state,
+                                tcb.reply_thread,
+                                server_idx,
+                            )
+                    })
+                    .unwrap_or(false);
+                    if still_ours {
+                        scheduler::with_tcb_mut(server_idx, |tcb| {
+                            tcb.reply_thread = Some(tx_idx)
+                        });
+                        return u64::MAX;
+                    }
+                }
 
                 if tx_frame_addr != 0 {
                     let tx_frame_addr =
@@ -3590,15 +3792,34 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             Some(true)
                         });
 
-                        if !frame_result.flatten().unwrap_or(false) {
-                            crate::serial_println!(
-                                "[SYSCALL] SYS_REPLY_RECV: reply target {} reused before frame write",
-                                tx_idx
-                            );
-                            scheduler::with_tcb_mut(server_idx, |tcb| {
-                                tcb.reply_thread = Some(tx_idx)
-                            });
-                            return u64::MAX;
+                        match frame_result {
+                            Some(Some(true)) => {}
+                            Some(Some(false)) => {
+                                // The slot still names the same live reply
+                                // wait -- only the saved frame moved
+                                // mid-transition. The pairing is LIVE:
+                                // keep the server's pin so a later
+                                // SYS_REPLY_RECV retries the delivery.
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_REPLY_RECV: reply target {} frame moved before write",
+                                    tx_idx
+                                );
+                                scheduler::with_tcb_mut(server_idx, |tcb| {
+                                    tcb.reply_thread = Some(tx_idx)
+                                });
+                                return u64::MAX;
+                            }
+                            _ => {
+                                // `generation != tx_gen`: the client slot
+                                // turned over -- the pairing is DEAD.
+                                // Re-pinning it would poison every later
+                                // reply attempt on this server (SEC-15).
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_REPLY_RECV: reply target {} slot reused before frame write -- dropping dead pairing",
+                                    tx_idx
+                                );
+                                return u64::MAX;
+                            }
                         }
                     }
 
@@ -3618,6 +3839,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     let next_client = next_client.filter(|peer| {
                         scheduler::with_tcb_mut(peer.idx, |tcb| {
                             tcb.generation == peer.generation
+                                && !tcb.ipc_timed_out
                                 && (tcb.state == ThreadState::BlockedOnSend
                                     || tcb.state == ThreadState::Faulted)
                         })
@@ -3636,13 +3858,19 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             if tcb.generation != next_gen {
                                 return None;
                             }
-                            let is_syscall = if tcb.syscall_frame != 0 {
-                                let f =
-                                    unsafe { &*(tcb.syscall_frame as *const SyscallFrame) };
-                                f.rax == SYS_CALL
-                            } else {
-                                false
-                            };
+                            // SEC-15: a reply channel opens only for a LIVE
+                            // queued send wait -- a Faulted park (its block
+                            // belongs to the supervisor) or a
+                            // timeout-flagged wait must not be converted.
+                            let is_syscall = tcb.state == ThreadState::BlockedOnSend
+                                && !tcb.ipc_timed_out
+                                && if tcb.syscall_frame != 0 {
+                                    let f =
+                                        unsafe { &*(tcb.syscall_frame as *const SyscallFrame) };
+                                    f.rax == SYS_CALL
+                                } else {
+                                    false
+                                };
                             Some((
                                 tcb.tid,
                                 MessageRegisters {
@@ -3682,7 +3910,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                                     generation: next_gen,
                                                 },
                                             );
-                                            scheduler::unblock_thread(tx_idx);
+                                            // L15-IPC: generation-gated wake -- a turned-over
+                                            // slot now names a different thread; an
+                                            // unconditional unblock would steal its wait.
+                                            scheduler::unblock_thread_at_generation(tx_idx, tx_gen);
                                             return u64::MAX;
                                         }
                                     };
@@ -3726,24 +3957,57 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 }
 
                                 if is_syscall {
-                                    scheduler::with_tcb_mut(server_idx, |tcb| {
-                                        tcb.reply_thread = Some(next_idx)
-                                    });
-                                    scheduler::with_tcb_mut(next_idx, |tcb| {
-                                        tcb.state = ThreadState::BlockedOnReceive
-                                    });
-                                    // C2-D3 (feature `pi-inheritance`): the
-                                    // chained client now reply-waits on the
-                                    // server — publish the donation. (Note:
-                                    // this arm predates the 10.1 caller-side
-                                    // pairing; the donation edge is recorded
-                                    // explicitly and does not depend on it.)
-                                    #[cfg(feature = "pi-inheritance")]
-                                    scheduler::pi_note_reply_wait(next_idx, server_idx);
+                                    // SEC-15: establish BOTH halves of the
+                                    // pairing under the client's lock. The
+                                    // pre-pairing arm set only `state` --
+                                    // an unpaired BlockedOnReceive caller
+                                    // fails `belongs_to` forever: the
+                                    // server pin taken by the next
+                                    // SYS_REPLY_RECV is dead on arrival
+                                    // and the caller sits in a block no
+                                    // queue owns and no reply can reach.
+                                    let paired = scheduler::with_tcb_mut(next_idx, |tcb| {
+                                        if tcb.generation == next_gen
+                                            && tcb.state == ThreadState::BlockedOnSend
+                                            && !tcb.ipc_timed_out
+                                        {
+                                            crate::ipc::reply_wait::begin(
+                                                &mut tcb.state,
+                                                &mut tcb.reply_thread,
+                                                server_idx,
+                                            );
+                                            true
+                                        } else {
+                                            false
+                                        }
+                                    })
+                                    .unwrap_or(false);
+                                    if paired {
+                                        scheduler::with_tcb_mut(server_idx, |tcb| {
+                                            tcb.reply_thread = Some(next_idx)
+                                        });
+                                        // C2-D3 (feature `pi-inheritance`):
+                                        // the chained client now reply-waits
+                                        // on the server -- publish the
+                                        // donation.
+                                        #[cfg(feature = "pi-inheritance")]
+                                        scheduler::pi_note_reply_wait(next_idx, server_idx);
+                                    } else {
+                                        // The send wait ended between the
+                                        // pop and the pairing write --
+                                        // release whatever it is now.
+                                        scheduler::unblock_thread_at_generation(
+                                            next_idx,
+                                            next_gen,
+                                        );
+                                    }
                                 } else {
-                                    scheduler::unblock_thread(next_idx);
+                                    scheduler::unblock_thread_at_generation(next_idx, next_gen);
                                 }
-                                scheduler::unblock_thread(tx_idx);
+                                // L15-IPC: generation-gated wake -- a turned-over
+                                            // slot now names a different thread; an
+                                            // unconditional unblock would steal its wait.
+                                            scheduler::unblock_thread_at_generation(tx_idx, tx_gen);
                                 if copyout_failed {
                                     SYS_ERR_IPC_COPYOUT
                                 } else {
@@ -3755,7 +4019,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     "[SYSCALL] SYS_REPLY_RECV: chained client {} has no frame; dropping chain",
                                     next_idx
                                 );
-                                scheduler::unblock_thread(tx_idx);
+                                // L15-IPC: generation-gated wake -- a turned-over
+                                            // slot now names a different thread; an
+                                            // unconditional unblock would steal its wait.
+                                            scheduler::unblock_thread_at_generation(tx_idx, tx_gen);
                                 u64::MAX
                             }
                         }
@@ -3767,7 +4034,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             ep.push_recv(server_idx);
                         });
 
-                        scheduler::unblock_thread(tx_idx);
+                        // L15-IPC: generation-gated wake -- a turned-over
+                                            // slot now names a different thread; an
+                                            // unconditional unblock would steal its wait.
+                                            scheduler::unblock_thread_at_generation(tx_idx, tx_gen);
                         arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
                         unsafe { core::ptr::read_volatile(&frame.rax) }
                     }
@@ -3810,6 +4080,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             // proves the slot was not reused.
                             let revalidated = scheduler::with_tcb_mut(sender_idx, |tcb| {
                                 tcb.generation == sender.generation
+                                    && !tcb.ipc_timed_out
                                     && (tcb.state == ThreadState::BlockedOnSend
                                         || tcb.state == ThreadState::Faulted)
                             })
@@ -3831,8 +4102,16 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 let _ = requeue_ipc_sender(&endpoint_cap, sender);
                                 return u64::MAX;
                             }
+                            // SEC-15: the reply-wait conversion re-proves
+                            // the popped sender is still the same LIVE send
+                            // waiter (generation + BlockedOnSend + not
+                            // timed out). `Faulted` is excluded -- its park
+                            // belongs to the supervisor.
                             let is_syscall = scheduler::with_tcb_mut(sender_idx, |tcb| {
-                                if tcb.generation != sender.generation {
+                                if tcb.generation != sender.generation
+                                    || tcb.state != ThreadState::BlockedOnSend
+                                    || tcb.ipc_timed_out
+                                {
                                     return false;
                                 }
                                 let f_addr = tcb.syscall_frame;
@@ -3845,25 +4124,45 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             })
                             .unwrap_or(false);
                             if is_syscall {
-                                scheduler::with_tcb_mut(server_idx, |tcb| {
-                                    tcb.reply_thread = Some(sender_idx)
-                                });
-                                scheduler::with_tcb_mut(sender_idx, |tcb| {
-                                    // L03-IPC: re-state only while the slot
-                                    // still names the popped sender.
-                                    if tcb.generation == sender.generation {
-                                        tcb.state = ThreadState::BlockedOnReceive;
-                                        // PLAN-PHASE10 10.1: pair the caller-side reply link (T4c.3).
-                                        tcb.reply_thread = Some(server_idx);
+                                // SEC-15: pair the caller side FIRST under
+                                // its own lock; pin the server only once
+                                // the caller-side authority provably exists.
+                                let paired = scheduler::with_tcb_mut(sender_idx, |tcb| {
+                                    if tcb.generation == sender.generation
+                                        && tcb.state == ThreadState::BlockedOnSend
+                                        && !tcb.ipc_timed_out
+                                    {
+                                        crate::ipc::reply_wait::begin(
+                                            &mut tcb.state,
+                                            &mut tcb.reply_thread,
+                                            server_idx,
+                                        );
+                                        true
+                                    } else {
+                                        false
                                     }
-                                });
-                                // C2-D3 (feature `pi-inheritance`): the
-                                // caller now reply-waits on the server —
-                                // publish the donation.
-                                #[cfg(feature = "pi-inheritance")]
-                                scheduler::pi_note_reply_wait(sender_idx, server_idx);
+                                })
+                                .unwrap_or(false);
+                                if paired {
+                                    scheduler::with_tcb_mut(server_idx, |tcb| {
+                                        tcb.reply_thread = Some(sender_idx)
+                                    });
+                                    // C2-D3 (feature `pi-inheritance`): the
+                                    // caller now reply-waits on the server --
+                                    // publish the donation.
+                                    #[cfg(feature = "pi-inheritance")]
+                                    scheduler::pi_note_reply_wait(sender_idx, server_idx);
+                                } else {
+                                    scheduler::unblock_thread_at_generation(
+                                        sender_idx,
+                                        sender.generation,
+                                    );
+                                }
                             } else {
-                                scheduler::unblock_thread(sender_idx);
+                                scheduler::unblock_thread_at_generation(
+                                    sender_idx,
+                                    sender.generation,
+                                );
                             }
 
                             // NO usercopy for registers-only SYS_REPLY_RECV return!

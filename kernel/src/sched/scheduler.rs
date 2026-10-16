@@ -2297,6 +2297,16 @@ pub fn unblock_thread(thread_idx: usize) {
     unblock_thread_at(thread_idx, None);
 }
 
+/// SEC-15 (lane15): generation-gated unblock — the caller holds a
+/// `PoppedPeer`/reply-target receipt captured under an earlier lock take;
+/// between the pop and the wake the slot can be reaped and reused, and an
+/// unconditional `unblock_thread` would steal the NEW occupant's wait.
+/// The generation check happens inside `unblock_thread_at` under the TCB
+/// lock, so the wake is atomic with the identity check.
+pub fn unblock_thread_at_generation(thread_idx: usize, generation: u64) {
+    unblock_thread_at(thread_idx, Some(generation));
+}
+
 fn unblock_thread_at(thread_idx: usize, generation: Option<u64>) {
     // C2-D3/D7 (feature `pi-inheritance`): the wait this thread was blocked
     // on has ended — release its recorded donation edge. Runs before any

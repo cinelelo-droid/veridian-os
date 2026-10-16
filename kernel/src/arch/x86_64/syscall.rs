@@ -426,6 +426,10 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         current_entry.tcb.context.rip = frame.user_rip;
         current_entry.tcb.context.rsp = frame.user_rsp;
         current_entry.tcb.context.rflags = frame.user_rflags;
+        // SEC-15: park-entry hygiene -- drain wait-instance residue before
+        // the reply wait is established (the caller is running, so any
+        // blocked-link or pending-outcome field is dead residue).
+        current_entry.tcb.begin_ipc_wait();
         current_entry.tcb.state = ThreadState::BlockedOnReceive;
         unsafe {
             crate::sched::scheduler::LAST_SWITCHED_OUT[cpu] = Some(current_idx);
@@ -541,9 +545,19 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             return 0;
         }
 
-        if client_entry.tcb.state != ThreadState::BlockedOnReceive {
+        if !crate::ipc::reply_wait::belongs_to(
+            client_entry.tcb.state,
+            client_entry.tcb.reply_thread,
+            current_idx,
+        ) {
+            // SEC-15: DEAD pairing -- the client left this reply wait
+            // (timed out, re-paired, died) or was never paired to THIS
+            // server. `take()` already consumed the server's pin; a bare
+            // `state == BlockedOnReceive` check would deliver the reply to
+            // a QUEUED receive wait or a re-paired caller, and re-pinning a
+            // dead entry makes every later SYS_REPLY_RECV take and fail
+            // the same dead pin while live callers queue behind it. Drop.
             drop(client_lock);
-            current_entry.tcb.reply_thread = Some(reply_idx);
             return 0;
         }
 
@@ -636,6 +650,11 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
                 current_entry.tcb.context.rip = frame.user_rip;
                 current_entry.tcb.context.rsp = frame.user_rsp;
                 current_entry.tcb.context.rflags = frame.user_rflags;
+                // SEC-15: park-entry hygiene on the fastpath too -- the
+                // running server carries no live links, so this only ever
+                // drains residue; a refused push_recv would park the
+                // server in a linkless BlockedOnReceive (the wedge class).
+                current_entry.tcb.begin_ipc_wait();
                 current_entry.tcb.state = ThreadState::BlockedOnReceive;
                 unsafe {
                     crate::sched::scheduler::LAST_SWITCHED_OUT[cpu] = Some(current_idx);
@@ -787,15 +806,27 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         drop(client_lock);
         crate::sched::scheduler::push_ready_back_inner(&mut q, client_pri as usize, reply_idx);
 
-        // Next client becomes BlockedOnReceive (waiting for server reply)
-        next_client_entry.tcb.state = ThreadState::BlockedOnReceive;
-        current_entry.tcb.reply_thread = Some(next_client_idx);
-        next_client_entry.tcb.reply_thread = Some(current_idx);
+        // Next client becomes BlockedOnReceive (waiting for server reply).
+        // SEC-15: pair via reply_wait::begin only while the slot still names
+        // a LIVE send wait -- a Faulted park belongs to the supervisor and
+        // must not be converted (its send was already consumed off the
+        // queue); a timed-out waiter would be re-parked over a wait its
+        // resume already abandoned.
+        let next_paired = next_client_entry.tcb.state == ThreadState::BlockedOnSend
+            && !next_client_entry.tcb.ipc_timed_out;
+        if next_paired {
+            crate::ipc::reply_wait::begin(
+                &mut next_client_entry.tcb.state,
+                &mut next_client_entry.tcb.reply_thread,
+                current_idx,
+            );
+            current_entry.tcb.reply_thread = Some(next_client_idx);
+        }
         // C2-D3 (feature `pi-inheritance`): the next client now reply-waits
         // on the server — record the donation edge, then re-donate any new
         // send-queue head to the still-engaged counterpart (current).
         #[cfg(feature = "pi-inheritance")]
-        {
+        if next_paired {
             next_client_entry.tcb.pi_donated_to = Some(current_idx);
             let donor_eff = next_client_entry.tcb.effective_priority;
             current_entry.tcb.donated_by = crate::sched::pi::apply_offer(
