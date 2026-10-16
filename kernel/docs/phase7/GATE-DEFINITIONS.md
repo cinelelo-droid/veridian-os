@@ -162,6 +162,27 @@ a tree without the wiring (`exit=1`, INFRA class, dependency named).
   lane06 evidence 7263d26). The row is `Advisory` until those land, then
   flips to blocking with a one-token change.
 
+#### Latest full run on tip (`481f098`, merge-gate run 3)
+
+```
+default          PASS  markers=11/11
+default-shell    FAIL  markers=11/11  exit=3  [FATAL] unhandled page fault (RIP=0 #PF during agent window)
+storage          FAIL  markers=17/26  exit=3  (advisory) same null-RIP #PF at virtio_blk spawn
+storage-d2       FAIL  markers=19/26  exit=1  (advisory) stall at '[VFS] alive'
+linux-guest-96m  FAIL  markers=5/15   exit=1  (advisory) SVM unreachable under Windows TCG
+r01b             FAIL  markers=10/12  exit=3  (advisory) same null-RIP #PF mid-trace
+worst row exit: 3  ->  merge gate FAILS on tip
+```
+
+The same racy kernel-bug family (null-RIP `#PF`, `CS=0x8 err=0x10` —
+lane06's documented dispatch-corruption signature, owned by lane13/lane02)
+is **not row-scoped**: run 3 struck the blocking `default-shell` row after
+all 11 boot markers, so the merge bar is red on tip until those fixes land.
+The `[FATAL] unhandled page fault` reject marker converts each strike into a
+fast `exit=3` FATAL_MARKER instead of a full QEMU-timeout stall. Prior run
+(`a1997f7` tree) had `default`+`default-shell` PASS and `r01b` failing at
+10/12 — intermittency confirmed across runs.
+
 ### Build-reproducibility release gate (lane 18)
 
 ```powershell
