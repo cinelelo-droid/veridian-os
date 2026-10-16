@@ -3379,11 +3379,75 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     Some(s) => break Some((peer, s)),
                     None => {
                         stale_pops += 1;
-                        crate::serial_println!(
-                            "[SYSCALL] SYS_CALL: dropped stale receiver slot {} (pop #{})",
-                            peer.idx,
-                            stale_pops
-                        );
+                        // Orphaned-wait repair: a link naming a waiter that
+                        // is STILL BlockedOnReceive was this wait's only
+                        // queue entry — dropping it strands a live block
+                        // with no remaining wake edge (every later sender
+                        // finds an empty recv queue and times out; the
+                        // storage-d2 "registry lookup timed out" wedge).
+                        // The stale verdict came from wait-instance residue
+                        // (a committed-but-unconsumed pending_ipc, a frame
+                        // mid-transition), not from the wait being over.
+                        //
+                        // Two-stage repair: REQUEUE first — restoring the
+                        // consumed link is wake-free, so a mid-block waiter
+                        // (state set BlockedOnReceive by ep.recv while the
+                        // deferred switch-out save is still in flight) is
+                        // never touched — waking it mid-save resumes it
+                        // through a frame that was never written (the
+                        // storage-d2 rip=0). Only when the requeue's own
+                        // revalidation refuses (e.g. pending_ipc residue the
+                        // link contract can't carry) does the error wake
+                        // fire — and by then the waiter is fully blocked,
+                        // so marking its wait timed-out routes it through
+                        // the typed SYS_ERR_IPC_TIMEOUT resume edge, which
+                        // also purges the residue.
+                        let live_wait = scheduler::with_tcb_mut(peer.idx, |tcb| {
+                            tcb.generation == peer.generation
+                                && !tcb.dying
+                                && tcb.state == ThreadState::BlockedOnReceive
+                        })
+                        .unwrap_or(false);
+                        if live_wait {
+                            if requeue_ipc_receiver(&endpoint_cap, peer) {
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_CALL: stale receiver slot {} was a live wait — link restored (pop #{})",
+                                    peer.idx,
+                                    stale_pops
+                                );
+                            } else {
+                                let armed = scheduler::with_tcb_mut(peer.idx, |tcb| {
+                                    if tcb.generation == peer.generation
+                                        && !tcb.dying
+                                        && tcb.state == ThreadState::BlockedOnReceive
+                                    {
+                                        tcb.ipc_timed_out = true;
+                                        true
+                                    } else {
+                                        false
+                                    }
+                                })
+                                .unwrap_or(false);
+                                if armed {
+                                    crate::serial_println!(
+                                        "[SYSCALL] SYS_CALL: stale receiver slot {} was a live wait — error-waking (pop #{})",
+                                        peer.idx,
+                                        stale_pops
+                                    );
+                                    scheduler::unblock_thread_at(
+                                        peer.idx,
+                                        Some(peer.generation),
+                                        |e| e.tcb.ipc_timed_out,
+                                    );
+                                }
+                            }
+                        } else {
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_CALL: dropped stale receiver slot {} (pop #{})",
+                                peer.idx,
+                                stale_pops
+                            );
+                        }
                         if stale_pops > scheduler::MAX_THREADS {
                             crate::serial_println!(
                                 "[SYSCALL] SYS_CALL: stale-pop retry bound exceeded"
