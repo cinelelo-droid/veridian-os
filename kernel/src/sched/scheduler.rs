@@ -4139,6 +4139,21 @@ pub fn l13_watch_check_idx(idx: usize, tag: &str) {
             total += 1;
         }
     }
+    // L13-12f: word 7 is [frame-8] — the published mock's return slot.
+    // The observed fatal transfer is `ret` at rsp=frame-8 popping a 0
+    // (rip=0, rsp=frame, cs=0x8): a parked thread's mock ret word is
+    // written exactly once by publish_fastpath_resume_frame before
+    // switch_ctx.rsp exposes it. Flag when a *published* slot changed,
+    // or when any nonzero snapshot reads back zero (the observed tear)
+    // — a stale-junk snapshot legitimately differs once `call
+    // {dispatcher}` writes its own return address there on `11:`.
+    let ret_snap = w.snap[7];
+    let ret_live =
+        unsafe { core::ptr::read_volatile((base + 7 * 8) as *const u64) };
+    let trampoline =
+        crate::arch::x86_64::context::fastpath_resume_trampoline as *const () as u64;
+    let ret_torn = (ret_snap == trampoline && ret_live != ret_snap)
+        || (ret_snap != 0 && ret_live == 0);
     // L13-12e: a fresh thread's first syscall legitimately pushes 13
     // zero GP regs — only user_rip/user_rsp/user_rflags (words 13..15,
     // i.e. +0x68/+0x70/+0x78) are guaranteed nonzero (rflags bit1 is
@@ -4151,22 +4166,35 @@ pub fn l13_watch_check_idx(idx: usize, tag: &str) {
     // Legit writers leave at most ~11 changed fields (reply delivery)
     // or transient ISR push overlap (~11) — a rep-stosq/movsq-class
     // overwrite of the whole window produces 15-16. Report ≥12.
-    if !zeroed && total < 12 {
+    if !ret_torn && !zeroed && total < 12 {
         return;
     }
     // A mismatch implies a watch was armed — only possible after
     // sched::init — so the APIC read below is safe here.
     let cpu = crate::mm::tlb::current_cpu_index();
     let cur = l13_current_idx();
+    if ret_torn {
+        crate::serial_println!(
+            "[L13W-RET] tag={} idx={} frame={:#x} cpu={} cur={:?} ret_slot exp={:#018x} got={:#018x} — consume would ret to {}",
+            tag, idx, w.frame, cpu, cur, ret_snap, ret_live, ret_live
+        );
+    }
     if zeroed {
         crate::serial_println!(
             "[L13W-ZERO] tag={} idx={} frame={:#x} cpu={} cur={:?} zeros={}/16 diffs={}",
             tag, idx, w.frame, cpu, cur, zeros, total
         );
-    } else {
+    } else if !ret_torn {
         crate::serial_println!(
             "[L13W-DIFF] tag={} idx={} frame={:#x} cpu={} cur={:?} diffs={}",
             tag, idx, w.frame, cpu, cur, total
+        );
+    }
+    {
+        let mark = if ret_live != ret_snap { '*' } else { ' ' };
+        crate::serial_println!(
+            "[L13W-DIFF]{}  [frame-0x08] exp={:#018x} got={:#018x}  <- mock ret slot",
+            mark, ret_snap, ret_live
         );
     }
     // Full frame dump: exp=snap vs live for all 16 words — the survivor
