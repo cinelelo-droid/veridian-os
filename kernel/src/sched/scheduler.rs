@@ -24,10 +24,21 @@ const NUM_PRIORITIES: usize = 256;
 pub const MAX_THREADS: usize = 256;
 /// Size of each kernel stack.
 ///
-/// The syscall dispatcher alone has a 47 KiB debug frame and the managed-TCB
-/// constructor adds roughly 21 KiB.  Keep one fixed 128 KiB stack so that the
-/// same nesting cannot underflow the stack in either build profile.
-pub const STACK_SIZE: usize = 128 * 1024;
+/// `KERNEL_STACKS` is a contiguous static array with no guard pages between
+/// slots, so an underflow silently writes into the neighbouring slot's top
+/// page — which is exactly where a blocked thread's parked syscall frame
+/// lives (`kernel_stack_top - 0x80`). On the debug build the
+/// SYS_TCB_CREATE chain (`dispatch` ~76 KiB + `create_managed_user_thread`
+/// ~22 KiB + `alloc_slot` ~21 KiB + `Tcb` construction ~10 KiB ≈ 130 KiB)
+/// exceeded the previous 128 KiB slot and zeroed a neighbour's parked
+/// frame, surfacing as lost IPC wakes (the storage-d2 late-lookup
+/// timeouts: the registry's BlockedOnReceive waiter's frame read
+/// `rax = 0`, so SYS_CALL pops treated it as residual linkage and dropped
+/// it, leaving the registry parked with no queue link and no wake edge —
+/// and when the wiped `user_rip` was reached on resume, a null/garbage
+/// ring-3 RIP fault). 256 KiB restores ~2x headroom over the measured
+/// worst chain.
+pub const STACK_SIZE: usize = 256 * 1024;
 
 // Measured from the debug ELF for the R0.1E failure path: `dispatch` reserves
 // 0xb798 bytes and `create_managed_user_thread` reserves 0x53c0.  Reserve an

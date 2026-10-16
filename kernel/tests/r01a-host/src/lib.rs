@@ -6626,6 +6626,14 @@ pub mod lane03_faulted_reap;
 // purge walk unlinks registered waiters.
 pub mod lane03_ipc_stale_queue;
 
+// Lane-03 (proc-ipc): kernel-stack-slot headroom — KERNEL_STACKS is one
+// contiguous unguarded array and a blocked thread's parked SyscallFrame
+// lives at kernel_stack_top - 0x80, the exact page a neighbour slot's
+// downward underflow hits. 256 KiB slots are the fix for the ~130 KiB
+// SYS_TCB_CREATE chain that wiped the registry's frame (rax=0/rip=0) and
+// wedged every late SYS_CALL against it.
+pub mod lane03_kernel_stack;
+
 // Phase 19 / R-19-1: dual-generation identity enforcement
 // (registry-slot and CDT-edge identity, propagation, and F-1 regressions).
 pub mod r19_identity_a1;
