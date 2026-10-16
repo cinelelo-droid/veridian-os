@@ -249,27 +249,16 @@ $MarkerProfiles = [ordered]@{
         '[SCHED] Scheduler started',
         '[init] Initramfs loaded successfully at ring 3!',
         "[init] Found and spawning 'registry.elf'",
-        "[init] Found and spawning 'llm_agent.elf'",
-        # storage-d2 (lane-02): the D3b server split. Every marker below is
-        # causally ordered — init prints the spawn lines sequentially;
-        # vfs_server's own chain is single-threaded; the driver's `blk`
-        # registration must precede vfs's lookup success, vfs's HELLO must
-        # precede the provider's hello print, the provider must answer the
-        # mount LOAD_RANGEs before 'mount ok', 'vfs' must exist before the
-        # driver's client lookup succeeds, and the client PASS lines are
-        # sequential on the driver thread. Driver-side D1/D2/D3a markers
-        # are deliberately absent: they interleave with init's later spawn
-        # lines nondeterministically.
-        "[init] Found and spawning 'vision_agent.elf'",
-        "[init] Found and spawning 'virtio_blk_driver.elf'",
-        "[init] Found and spawning 'vfs_server.elf'",
-        '[VFS] alive',
-        '[VFS] blk provider endpoint ok',
-        '[D3] provider hello ok',
-        '[D3] vfs server: mount ok',
-        '[VFS] registered as vfs',
-        '[D3] client read via server: PASS bytes=768',
-        '[D3] client write via server: PASS bytes=48'
+        "[init] Found and spawning 'llm_agent.elf'"
+        # lane18 repair: the integration merge (7f59026) spliced the
+        # storage-d2 D3b chain onto THIS profile too, making 'storage' and
+        # 'storage-d2' identical. 'storage' keeps the lane08 D1 scope:
+        # kernel-side virtio-blk provisioning through '[D1] broker grant
+        # complete' plus the standard agent bring-up. The ring-3
+        # vfs_server/D3 chain lives in 'storage-d2' — currently red on the
+        # known vfs/registry issue (drivers skipped: 'registry lookup timed
+        # out' at spawn; deeper '[D3] client read' red = vfs-read-chunk,
+        # apex E2E-REPORT.md), so it is excluded from the merge bar.
     )
     # storage-d2 (lane-02 + apex): the D3b server split — vfs_server mounts
     # the brokered virtio-blk image and the driver's client passes a real
@@ -525,7 +514,6 @@ $GateProfiles = [ordered]@{
         )
         Smp            = 1
         ScratchBlkImg  = $true
-        StorageD1      = $true   # create-disk.ps1 -StorageD1: stages the ring-3 driver + vfs_server ELFs
         Notes          = 'virtio-blk + VT-d (lane08 recipe); scratch D1 image auto-created'
     }
     'storage-d2' = @{

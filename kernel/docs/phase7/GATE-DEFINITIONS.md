@@ -148,9 +148,89 @@ bytes differ in an equal-size kernel ELF). `BOOTX64.EFI`, `kernel.bin`,
 flat binary). With `tools\create-disk.ps1 -RemapPathPrefix veridian`
 (equivalently `repro-check.ps1 -RemapPathPrefix veridian`) **all 8 measured
 artifacts are bit-identical across the two checkouts** — the guarantee becomes
-same-machine cross-path. Residual limitation: `.cargo\registry` and
-`.rustup` toolchain paths stay absolute (`C:\Users\leo1l\...`), so
-cross-machine/cross-user reproducibility would need registry + sysroot
-remaps as well. Harness caveat: a second checkout nested INSIDE the first
-worktree breaks the kernel link — cargo concatenates ancestor
+same-machine cross-path. Harness caveat: a second checkout nested INSIDE the
+first worktree breaks the kernel link — cargo concatenates ancestor
 `.cargo/config.toml` rustflags and passes `-Tkernel/linker.ld` twice.
+
+Cross-path as a first-class gate mode: `repro-check.ps1 -CrossPathRoot
+<sibling>` builds run 2 in a sibling checkout (its own `create-disk.ps1`)
+instead of a second build in the same tree, then compares the artifact sets
+across the two paths. Guards, all verdict `ERROR` on violation: sibling must
+be a VeridianOS checkout, at the **same HEAD** (verified via `git rev-parse`),
+not this tree, and not nested inside/containing it. The merge gate
+auto-detects same-HEAD `l18x-*` siblings next to the worktree
+(`-CrossPathRoot` overrides, `-NoCrossPath` forces same-path).
+
+Cross-machine (different user/toolchain roots): **measured on lane18 @
+post-merge 06f75be, nightly-2026-09-02** — evidence
+`tools/ci-evidence/l18-sysroot-remap-*.txt`. `-RemapPathPrefix` now also
+remaps the rustup sysroot (`--remap-path-prefix=<rustc --print sysroot>
+=sysroot`) and the cargo home (`<CARGO_HOME>=cargo`), each in literal and
+junction-resolved spellings. rustc 1.100 does **not** auto-remap the sysroot
+under `-Zbuild-std` — core/alloc/compiler_builtins source paths leak into
+DWARF and into panic-location strings (visible even in the flat
+`kernel.bin`), and `.cargo\registry` dep sources leak the same way. Before
+the remap: 95–400 absolute `C:\Users\<user>\...` strings per artifact. After:
+zero machine-local absolute paths; canonical `sysroot\...`, `cargo\...`,
+`veridian\...` roots only, and a real different-sysroot-prefix build (copied
+toolchain + copied cargo home) produces **bit-identical artifacts**.
+Canonicalization note: rustc resolves junctions/reparse points in embedded
+paths, so the remap list covers both literal and resolved spellings —
+junctions alone cannot spoof a second machine.
+
+### Pre-merge gate (lane 18) — REQUIRED before merging into integration
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\ci-merge-gate.ps1
+```
+
+This is the single pre-merge bar. It runs, in order:
+
+1. `repro-check.ps1 -FailOnDiff -RemapPathPrefix veridian` — canonical-roots
+   reproducibility, hard gate. When a same-HEAD `l18x-*` sibling checkout
+   exists next to the worktree (or `-CrossPathRoot` is given), the second
+   build runs there → true cross-path identity; otherwise two same-path
+   builds (`repro_mode` on the verdict line records which ran).
+2. `ci-boot-smoke.ps1 -Profile default,storage` — default boot chain +
+   virtio-blk/VT-d storage row — only when `qemu-system-x86_64` is
+   discoverable on the host; otherwise `boot=skipped` and the gate stands
+   on repro alone. `storage-d2` is **deliberately outside the default
+   bar**: the ring-3 `vfs_server`/`virtio_blk_driver` chain is red on
+   known kernel-side issues (observed on lane18 @ e80ab12: both drivers
+   `skipped: registry lookup timed out` at spawn; deeper still the
+   `[D3] client read` path is red on `vfs-read-chunk` — apex
+   E2E-REPORT.md, `crates/virtio-blk-driver/src/main.rs:950`). To run it
+   tolerated:
+   `-BootProfile default,storage,storage-d2 -ExpectedFailRows storage-d2`
+   → reported `xfail`, does not fail the gate (an unexpected PASS reports
+   `xpass`). `linux-guest-96m` stays off the bar (needs an SVM-capable
+   accelerator; Windows TCG fails closed).
+3. Optional `-CargoCheck`: `cargo check -p veridian-kernel --features <f>`
+   per `-CheckFeatures` row (default `default,storage-d1`, mirroring the
+   boot rows' kernel feature sets). Codegen-free → no lane mutex.
+
+Both build/boot children acquire the shared lane mutexes themselves
+(`veridian-wt\.lck-build` / `.lck-qemu`); the gate takes no extra lock.
+
+Verdict contract (stable for CI):
+
+```
+MERGE-GATE <PASS|FAIL> repro=<REPRODUCIBLE|NONDETERMINISTIC|ERROR|INFRA> boot=<pass|fail|skipped> check=<pass|fail|skipped> repro_mode=<samepath|crosspath>
+MERGE-GATE-ROW leg=<repro|boot|check> row=<name> verdict=<pass|fail|skipped|xfail|xpass> exit=<n> detail="<text>"
+```
+
+Exactly one `MERGE-GATE` line per invocation (also appended to
+`target\ci\merge-gate\merge-gate.summary.txt`), preceded by one
+`MERGE-GATE-ROW` line per leg row; the child's `REPRO-VERDICT` line is
+re-emitted verbatim. Exit codes: 0 = PASS, 1 = gate verdict failed
+(NONDETERMINISTIC, boot FAIL/FATAL_MARKER/unreached row, or a failed check
+row), 2 = infra class (repro ERROR/INFRA, boot LOCK_TIMEOUT, check INFRA,
+missing script). Precedence on a merge is `PASS` or the merge does not
+land; `boot=skipped` is acceptable only on QEMU-less hosts.
+
+Verified end-to-end 2026-10-16 on `lane/18-ci-repro` @ afee26f (merge of
+integration tip 7f59026) — evidence `tools/ci-evidence/l18-merge-gate-afee26f.txt`:
+`MERGE-GATE PASS repro=REPRODUCIBLE boot=pass check=pass repro_mode=crosspath`
+with sibling `l18x-verify` at the same HEAD; 18/18 artifacts bit-identical
+across the two checkout paths, boot rows `default`+`storage` green,
+`cargo check` rows `default`+`storage-d1` green.
