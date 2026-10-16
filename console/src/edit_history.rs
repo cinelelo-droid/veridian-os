@@ -124,6 +124,10 @@ impl History {
         self.slots[t.slots[t.at] as usize].capture(document, revision);
     }
     pub fn record(&mut self, document: &Document, revision: u64) {
+        if self.timelines[self.active].len == 0 {
+            self.sync(document, revision);
+            return;
+        }
         self.timelines[self.active].len = self.timelines[self.active].at + 1;
         let slot = self.allocate();
         let t = &mut self.timelines[self.active];

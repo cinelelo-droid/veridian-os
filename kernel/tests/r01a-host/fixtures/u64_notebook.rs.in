@@ -53,7 +53,7 @@ fn u64_pool_stress_preserves_current_text_and_coherent_per_document_undo_redo() 
 }
 #[test]
 fn u64_closed_slot_reuse_refuses_old_completion_and_keeps_other_history() {
-    let mut n=notes::Notes::new();n.key(b'a');n.new_tab().unwrap();n.key(b'b');n.close_tab().unwrap();n.new_tab().unwrap();assert!(!n.complete(u63_completion(42)));assert_eq!(n.document.text.value(),b"");n.switch_tab(0).unwrap();n.key(26);assert_eq!(n.document.text.value(),b"");n.key(25);assert_eq!(n.document.text.value(),b"a");
+    let mut n=notes::Notes::new();n.key(b'a');n.new_tab().unwrap();n.key(b'b');n.key(6);n.key(b'b');n.key(27);n.close_tab().unwrap();n.new_tab().unwrap();assert!(n.search.query.value().is_empty());assert!(!n.complete(u63_completion(42)));assert_eq!(n.document.text.value(),b"");n.switch_tab(0).unwrap();n.key(26);assert_eq!(n.document.text.value(),b"");n.key(25);assert_eq!(n.document.text.value(),b"a");
 }
 #[test]
 fn u64_ctrl_tab_modifier_release_and_plain_tab_remain_distinct() {
@@ -68,6 +68,7 @@ fn u64_tab_hit_mapping_is_compact_after_close_and_modal_prevents_switching() {
 #[test]
 fn u64_shared_budget_is_bounded_and_single_document_keeps_32_steps() {
     assert!(core::mem::size_of::<edit_history::History>()<37000);assert!(core::mem::size_of::<notes::Notes>()<45000);
+    let mut h=edit_history::History::new();let mut a=document::Document::new();a.key(b'a').unwrap();h.sync(&a,2);let mut b=document::Document::new();b.key(b'b').unwrap();h.select(1,&b,2);h.forget(1);h.record(&b,2);assert_eq!(h.undo_count(),0);assert!(!h.undo(&mut b,&mut 2));assert_eq!(b.text.value(),b"b");
     let mut n=notes::Notes::new();for _ in 0..80 {n.key(b'x');}assert_eq!(n.history.undo_count(),32);for _ in 0..32 {n.key(26);}assert_eq!(n.document.text.len,48);assert_eq!(n.history.undo_count(),0);
 }
 #[test]

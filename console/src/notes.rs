@@ -111,6 +111,7 @@ impl Notes {
         self.notebook.live[index] = true;
         self.switch_tab(index)?;
         self.reset();
+        self.search.query.clear();
         Ok(())
     }
     pub fn open_copy(&mut self, data: &crate::file_preview::Data) -> Result<(), &'static str> {
@@ -147,6 +148,7 @@ impl Notes {
         }
         if self.notebook.count() == 1 {
             self.reset();
+            self.search.query.clear();
             self.status = Some("Documento fechado. Nova nota pronta.");
             return Ok(());
         }

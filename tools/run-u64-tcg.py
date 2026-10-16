@@ -106,7 +106,7 @@ def exercise(session,records):
         capture('notebook-import-light',[(56,150,'Sem nome',palette['ink'],palette['paper'])],payload)
         start=tap('t','ctrl');book(start,3,4,2)
         text('Fourth',lambda n:f'[NOTES] visible bytes={n}'.encode())
-        start=tap('t','ctrl');book(start,3,4,3);session.expect(b'Maximo de4 notas abertas. Fecha um separador.',start,120)
+        start=tap('t','ctrl');book(start,3,4,3);session.expect(b'Maximo de 4 notas abertas. Fecha um separador.',start,120)
         start=tap('f5');session.expect(b'[CONSOLE] desktop theme=Escuro',start,120);palette=dict(u57.u56.DARK,muted=(177,173,195))
         capture('notebook-four-tabs-dark',[(56,113,filename,palette['ink'],palette['menu']),(542,113,'Nota',palette['paper'],palette['cursor']),(56,150,'Sem nome',palette['ink'],palette['paper'])],'Fourth')
         start=tap('f4');session.expect(b'[SESSION] visible=4',start,120)

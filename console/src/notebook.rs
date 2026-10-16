@@ -14,7 +14,7 @@ pub enum Refusal {
 impl Refusal {
     pub fn message(self) -> &'static str {
         match self {
-            Self::Full => "Maximo de4 notas abertas. Fecha um separador.",
+            Self::Full => "Maximo de 4 notas abertas. Fecha um separador.",
             Self::Pending => "Espera pela gravacao deste documento.",
             Self::Invalid => "Separador indisponivel.",
         }
