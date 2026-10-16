@@ -761,12 +761,18 @@ if ($Profile.Count -gt 0) {
     # that duplicated a param/hash key), every child would die before its
     # exit sentinel — probe once up front so each row reports the real INFRA
     # reason in seconds instead of a generic "child died" after a build.
+    # Parser.ParseFile (not PSParser+ReadAllText): decodes the file the
+    # same way 'powershell -File' will - BOM-aware, ANSI for no-BOM files -
+    # so it also catches the no-BOM UTF-8 hazard class (a stray non-ASCII
+    # char like an em-dash inside a double-quoted string decodes to
+    # U+201D, which PS treats as a string terminator) that a strict-UTF8
+    # probe would wave through. Caught live as validate_phase6.ps1:111.
     $childParseErr = $null
     if ($TargetRoot) {
         try {
-            $tokErrs = $null
-            [void][System.Management.Automation.PSParser]::Tokenize(
-                [System.IO.File]::ReadAllText($childScript), [ref]$tokErrs)
+            $tokErrs = $null; $toks = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile(
+                $childScript, [ref]$toks, [ref]$tokErrs)
             if ($tokErrs -and $tokErrs.Count -gt 0) {
                 $childParseErr = $tokErrs[0].Message + " @" + $childScript + ":" + $tokErrs[0].Token.StartLine
             }
