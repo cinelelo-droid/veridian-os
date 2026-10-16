@@ -115,14 +115,22 @@
   return `0` when `virtio` is on but `pci-program` is off — silent
   success on a dead path. (The `as u16`/`as u8` operand truncation in
   the `pci-program` paths is now fail-closed `narrow_arg` — Lane-12.)
-- **L16 (iommu):** `SYS_VIRTIO_DMA_UNMAP` on the software-only arm
-  retires the recorded window — the record IS the authoritative
-  translation state there (removal is the invalidation, G-19-2).
-  Under `iommu-program` the IOMMU unmap + IOTLB flush must succeed
-  BEFORE the record retires; a failed flush returns `MAX` and keeps
-  the record live.
-- `SYS_VIRTIO_DMA_UNMAP` has a redundant `if !entry.active` check after
-  the `Some(e) if e.active` match arm (harmless dead check).
+- ~~**L16 (iommu):** `SYS_VIRTIO_DMA_UNMAP` returns `0` without
+  `iommu-program` — a no-op reported as success.~~ **RESOLVED (L08):**
+  without `iommu-program` the arm returns `SYS_ERR_DMA_UNSUPPORTED`
+  (nothing could have been mapped — the `SYS_VIRTIO_DMA_MAP` twin fails
+  closed via the `dma_map_and_record` stub). Under `iommu-program` the
+  verb is exact-match: `(iova, len)` must name the entry's recorded DMA
+  window, else `SYS_ERR_DMA_DENIED` (unmap-of-unmapped is never a silent
+  success); a bound device with no programmed domain also reports
+  `SYS_ERR_DMA_UNSUPPORTED`. On commit the record retires via
+  `retire_window` strictly AFTER the IOTLB flush (G-19-2 ordering —
+  a failed unmap or flush returns `MAX` and keeps the record live as
+  evidence the device may still translate), so a repeated unmap reports
+  nothing-mapped.
+- ~~`SYS_VIRTIO_DMA_UNMAP` has a redundant `if !entry.active` check after
+  the `Some(e) if e.active` match arm (harmless dead check).~~
+  **RESOLVED (L08):** removed — the match guard already proves `active`.
 
 ## Return-code reference (abi.rs)
 

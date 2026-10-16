@@ -146,6 +146,9 @@ pub enum HandoffError {
     QueueIndexOutOfRange { index: u16 },
     /// The queue slot is already armed (double-setup guard at record time).
     QueueAlreadyArmed { index: u16 },
+    /// `SYS_VIRTIO_DMA_UNMAP` named an `(iova, len)` that does not exactly
+    /// match the recorded DMA window — nothing was unmapped (Lane-08).
+    WindowNotMapped,
     Integration(IntegrationError),
     /// VirtIO transport-level BAR/MMIO operation failed (e.g. address overflow).
     Transport(TransportError),
@@ -329,6 +332,26 @@ pub fn unmap_covers_window(window: Option<DmaWindow>, iova: u64, len: u64) -> bo
     match (iova.checked_add(len), w.iova.checked_add(w.len)) {
         (Some(uend), Some(wend)) => iova <= w.iova && uend >= wend,
         _ => false,
+    }
+}
+
+/// `SYS_VIRTIO_DMA_UNMAP` entry gate (Lane-08 audit closeout): the unmap
+/// verb is exact-match — `(iova, len)` must name the recorded DMA window
+/// (the single-window contract used by the G3/D1 flow). Returning
+/// `Err(WindowNotMapped)` means the call would unmap nothing, so the
+/// dispatch arm reports a typed failure rather than a silent `0`.
+/// On `Ok` the caller retires `entry.window` (via [`retire_window`])
+/// only after the backend unmap + IOTLB flush commit, so a repeated
+/// unmap of the same range correctly reports nothing-mapped.
+pub fn unmap_window_exact(
+    entry: &VirtioDeviceEntry,
+    iova: u64,
+    len: u64,
+) -> Result<DmaWindow, HandoffError> {
+    match entry.window {
+        Some(w) if w.iova == iova && w.len == len => Ok(w),
+        _ => Err(HandoffError::WindowNotMapped),
+
     }
 }
 

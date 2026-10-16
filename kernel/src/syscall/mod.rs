@@ -5653,6 +5653,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
         }
         #[cfg(feature = "virtio")]
         SYS_VIRTIO_DMA_UNMAP => {
+            // RDI = VirtioDevice cap (WRITE), RSI = iova, RDX = len.
+            // Lane-08 audit closeout (L12 surface flags): the return code
+            // must tell the truth about whether anything was unmapped.
             let cap = match lookup_typed_cptr(frame.rdi, CapType::VirtioDevice, CapRights::WRITE) {
                 Ok(c) => c,
                 Err(_) => return u64::MAX,
@@ -5669,51 +5672,63 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 Some(e) if e.active => e,
                 _ => return u64::MAX,
             };
-            if !entry.active {
-                return u64::MAX;
-            }
-            let iova = frame.rsi;
-            let len = frame.rdx;
-            // G-19-2b: while a window record is live, refuse an unmap that
-            // does not cover it entirely. A partial-overlap unmap would
-            // clear only the requested subrange of the IOMMU tables while
-            // the record-retire path drops the whole record — leaving unrecorded
-            // live translations a malicious or buggy driver could keep
-            // using through the still-translating residue. The record and
-            // the hardware state must retire together or not at all. When
-            // no window is recorded the unmap proceeds (idempotent no-op
-            // on the record side; the hardware arm still clears/flushed
-            // any stray PTEs in the named range).
-            if !crate::virtio::handoff::unmap_covers_window(entry.window, iova, len) {
-                return u64::MAX;
+            #[cfg(not(feature = "iommu-program"))]
+            {
+                // No IOMMU backend exists in this build and
+                // SYS_VIRTIO_DMA_MAP fails closed (dma_map_and_record ->
+                // u64::MAX), so nothing could ever have been mapped through
+                // this verb's pair - reporting success would be a lie.
+                // TYPED-STUB contract: the caller learns the operation is
+                // unsupported, matching the reserved 67-69 arms.
+                let _ = entry;
+                crate::serial_println!(
+                    "[VIRTIO] DMA_UNMAP unsupported: no IOMMU backend in this build"
+                );
+                crate::syscall::abi::SYS_ERR_DMA_UNSUPPORTED
             }
             #[cfg(feature = "iommu-program")]
             {
-                match table[idx].as_ref().and_then(|e| e.iommu_domain) {
-                    Some(domain) => {
-                        if crate::iommu::unmap_domain_iova(domain, crate::iommu::Iova(iova), len)
-                            .is_err()
-                        {
-                            return u64::MAX;
-                        }
-                        // G-19-2: the global IOTLB invalidate must complete
-                        // BEFORE the window record retires — a failed flush
-                        // keeps the record as live evidence that the device
-                        // may still translate through a stale TLB entry.
-                        if crate::iommu::flush_domain_iotlb().is_err() {
-                            return u64::MAX;
-                        }
-                    }
-                    None => return u64::MAX,
+                let iova = frame.rsi;
+                let len = frame.rdx;
+                // A bound device with no programmed domain has no backend
+                // for this verb — typed unsupported, not a silent success.
+                let domain = match entry.iommu_domain {
+                    Some(domain) => domain,
+                    None => return crate::syscall::abi::SYS_ERR_DMA_UNSUPPORTED,
+                };
+                // Exact-match contract (R0.6 §2.5 parity with
+                // SYS_DMA_UNMAP): the pair must name the recorded DMA
+                // window; unmap-of-unmapped is a typed denial, not a
+                // silent hardware no-op. Gated BEFORE any hardware write
+                // so a denial leaves zero side effects.
+                if crate::virtio::handoff::unmap_window_exact(entry, iova, len).is_err() {
+                    crate::serial_println!(
+                        "[VIRTIO] DMA_UNMAP denied: no exact recorded window iova={:#x} len={:#x}",
+                        iova,
+                        len
+                    );
+                    return crate::syscall::abi::SYS_ERR_DMA_DENIED;
                 }
+                if crate::iommu::unmap_domain_iova(domain, crate::iommu::Iova(iova), len)
+                    .is_err()
+                {
+                    return u64::MAX;
+                }
+                // G-19-2: the global IOTLB invalidate must complete
+                // BEFORE the window record retires — a failed flush
+                // keeps the record as live evidence that the device
+                // may still translate through a stale TLB entry.
+                if crate::iommu::flush_domain_iotlb().is_err() {
+                    return u64::MAX;
+                }
+                drop(table);
+                // Backend unmap + IOTLB flush committed — retire the
+                // recorded window so a repeated unmap of this range
+                // reports nothing-mapped (the exact-match gate above
+                // guarantees a retireable record exists).
+                crate::virtio::handoff::retire_window(cap.object_ref, iova, len);
+                0
             }
-            drop(table);
-            // G-19-2: retire the recorded window. On the software-only arm
-            // the record IS the authoritative translation state — removal
-            // is the invalidation, so an unmap can never leave a stale
-            // emulated translation behind.
-            crate::virtio::handoff::retire_window(cap.object_ref, iova, len);
-            0
         }
         #[cfg(feature = "virtio")]
         crate::syscall::abi::SYS_VIRTIO_BIND => {

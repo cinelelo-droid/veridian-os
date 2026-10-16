@@ -7017,6 +7017,12 @@ pub mod virtio_queue_gate;
 // exits via `release_provisioned`, not `revoke_device` (the boot_selftest
 // InvalidStateTransition → DMA-denied wedge).
 pub mod r19_provisioned_release;
+// Lane-08 (virtio-drivers): SYS_VIRTIO_DMA_UNMAP audit closeout —
+// exact-match window gate, record lifecycle (single-live-window limit +
+// flush-then-retire ordering), typed-error pins.
+#[cfg(test)]
+pub mod virtio_dma_unmap;
+
 
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the

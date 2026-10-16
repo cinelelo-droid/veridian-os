@@ -72,6 +72,7 @@ function Add-RemapPrefix {
     }
 }
 
+
 # Suffix appended to each RUSTFLAGS assignment when -RemapPathPrefix is set.
 # Both separator spellings are mapped because rustc emits absolute paths
 # verbatim on Windows and tooling may feed either form.
@@ -359,6 +360,7 @@ if ($LASTEXITCODE -ne 0) {
 $HelloElf = "target\x86_64-unknown-none\release\hello"
 Write-Host "[BUILD] hello ELF: $HelloElf" -ForegroundColor Green
 
+
 $env:RUSTFLAGS = $oldRustflags
 
 # -----------------------------------------------------------------------------
@@ -402,6 +404,9 @@ if (-not $DisableMultiProcess) {
 if ($StorageD1) {
     $initramfsEntries += @("virtio_blk_driver.elf", "vfs_server.elf")
 }
+if ($StorageD1) {
+    $initramfsEntries += @("virtio_blk_driver.elf", "vfs_server.elf")
+}
 # Deterministic archive metadata: pin ownership and mtime to epoch 0 so
 # initramfs.tar is byte-identical across rebuilds and across machines.
 # Flag dialects differ between GNU tar and bsdtar (libarchive) - detect first.
@@ -434,6 +439,20 @@ if ($StorageD1) {
     Write-Host "[BUILD] D1 storage image: $d1Image" -ForegroundColor Green
 }
 Write-Host "[BUILD] Initramfs created: $Initramfs" -ForegroundColor Green
+
+if ($StorageD1) {
+    # The deterministic VRD1FS image (fixed-layout superblock + the
+    # writable-masked scratch.bin entry) - attached as a virtio-blk device
+    # by run-qemu.ps1 -StorageD1.
+    Write-Host "[BUILD] Generating deterministic D1 storage image..." -ForegroundColor Cyan
+    $d1Image = Join-Path $ProjectRoot "target\d1\storage-d1.img"
+    & $pythonCmd.Source (Join-Path $ProjectRoot "tools\build_d1_disk.py") $d1Image
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "[ERROR] Failed to build the D1 storage image!" -ForegroundColor Red
+        exit 1
+    }
+    Write-Host "[BUILD] D1 storage image: $d1Image" -ForegroundColor Green
+}
 
 # -- Step 3: Convert kernel ELF to flat binary --------------------------
 Write-Host "[BUILD] Converting kernel ELF to flat binary..." -ForegroundColor Yellow
