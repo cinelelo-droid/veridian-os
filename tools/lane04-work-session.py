@@ -33,9 +33,12 @@ DEFAULT_COMMANDS = [
     "/bin/spinsleep sleep 1000",
     "/bin/spinsleep alt 300 4",
     # HLT-bound probe: a pure-spin hog in the background CANNOT be
-    # preempted (no periodic VM-exit source while it runs). The
-    # concurrent `spinsleep sleep 2000` wake must therefore wait for the
-    # hog's voluntary end: actual ≈ 3000ms (not 2000ms) iff HLT-bound.
+    # preempted without a periodic VM-exit source — the sleeper can't
+    # even reach its nanosleep call until the hog exits. Evidence is
+    # ORDERING: `hog done` before `sleep actual` means HLT-bound
+    # (sleeper only ran post-hog — its ~2s window is all post-hog);
+    # `sleep actual` before `hog done` means the guest preempted the
+    # hog and let the sleeper complete mid-spin.
     "/bin/spinsleep hog 3000 & /bin/spinsleep sleep 2000",
     "wait; echo HOG_DONE",
     "date +%s",
