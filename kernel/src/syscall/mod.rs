@@ -3355,9 +3355,30 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         || tcb.state != ThreadState::BlockedOnReceive
                         || tcb.pending_ipc.is_some()
                     {
+                        if stale_pops == 0 {
+                            crate::serial_println!(
+                                "[L02-DIAG] recv-stale idx={} gen{}->{} dying={} tmo={} st={:?} pend={} sf={:#x}",
+                                peer.idx,
+                                peer.generation,
+                                tcb.generation,
+                                tcb.dying,
+                                tcb.ipc_timed_out,
+                                tcb.state,
+                                tcb.pending_ipc.is_some(),
+                                tcb.syscall_frame
+                            );
+                        }
                         return None;
                     }
                     if tcb.syscall_frame == 0 {
+                        if stale_pops == 0 {
+                            crate::serial_println!(
+                                "[L02-DIAG] recv-stale idx={} REASON=syscall_frame==0 st={:?} rt={:?}",
+                                peer.idx,
+                                tcb.state,
+                                tcb.reply_thread
+                            );
+                        }
                         return None;
                     }
                     let rx_frame = unsafe { &*(tcb.syscall_frame as *const SyscallFrame) };
@@ -3366,6 +3387,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         SYS_RECV,
                         SYS_REPLY_RECV,
                     ) {
+                        if stale_pops == 0 {
+                            crate::serial_println!(
+                                "[L02-DIAG] recv-stale idx={} REASON=frame-decode rax={} st={:?}",
+                                peer.idx,
+                                rx_frame.rax,
+                                tcb.state
+                            );
+                        }
                         return None;
                     }
                     Some((
