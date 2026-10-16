@@ -17,7 +17,7 @@ mod tests {
     #[test]
     fn provider_handoff_has_one_producer_lease_and_preflight_backpressure() {
         let g = read_anchor("console/src/graphics.rs");
-        assert!(g.find("crate::lease_input()").unwrap() < g.find("EVENTS.pop_when").unwrap());
+        assert!(g.find("crate::lease_input()").unwrap() < g.find(".pop_when(").unwrap());
         assert!(g.contains("!workspace.terminal_key(event) || crate::terminal_available()"));
         assert!(g.contains("crate::terminal_input(byte)"));
         let s = read_anchor("console/src/main.rs");
