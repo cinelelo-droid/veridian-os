@@ -23,8 +23,7 @@ param(
     # (tools/ci-evidence/l18-crosspath-400c42a.txt); the .efi and flat
     # kernel.bin are already path-independent via existing normalization.
     # Leave unset to keep native absolute paths in debug info.
-    [string]$RemapPathPrefix = "",
-    [switch]$StorageD1  # Stage the virtio-blk driver + vfs_server and build the D1 image
+    [string]$RemapPathPrefix = ""
 )
 
 $ErrorActionPreference = "Stop"
