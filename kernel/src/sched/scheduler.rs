@@ -241,8 +241,7 @@ pub fn r01e_trace_tcb(event: &str, thread_idx: usize) {
     // walk (kill races the trace) — pin the record so the page tables
     // cannot be reclaimed between here and inspect_page; a refused pin
     // degrades the trace to leaf=0 rather than walking freed tables.
-    let vspace_pinned =
-        vspace != PhysAddr::ZERO && crate::mm::vmm::pin_vspace_walk(vspace);
+    let vspace_pinned = vspace != PhysAddr::ZERO && crate::mm::vmm::pin_vspace_walk(vspace);
     let code = (rip != 0 && vspace_pinned)
         .then(|| PageTableManager::new_for_process(vspace).inspect_page(VirtAddr::new(rip)));
     let stack = (rsp != 0 && vspace_pinned)
@@ -1309,11 +1308,8 @@ fn pi_offer_chain(mut donor: usize, mut peer: usize, hops_done: usize) {
             match guard.as_mut() {
                 Some(entry) if !entry.tcb.dying => {
                     let old_effective = entry.tcb.effective_priority;
-                    let record = crate::sched::pi::apply_offer(
-                        entry.tcb.donated_by,
-                        donor,
-                        donor_eff,
-                    );
+                    let record =
+                        crate::sched::pi::apply_offer(entry.tcb.donated_by, donor, donor_eff);
                     if record != entry.tcb.donated_by {
                         entry.tcb.donated_by = record;
                         entry.tcb.effective_priority =
@@ -1663,8 +1659,8 @@ fn spawn_placement_cpu() -> u8 {
     if !SCHEDULER_ACTIVE.load(Ordering::Acquire) {
         return 0;
     }
-    let online = crate::mm::tlb::ONLINE_TLB_CPUS.load(Ordering::Acquire)
-        & ((1u64 << CORE_QUEUE_COUNT) - 1);
+    let online =
+        crate::mm::tlb::ONLINE_TLB_CPUS.load(Ordering::Acquire) & ((1u64 << CORE_QUEUE_COUNT) - 1);
     if online == 0 || online == 1 {
         return 0; // BSP-only topology (UP boot or pre-AP): nothing to spread across
     }
@@ -1684,10 +1680,8 @@ fn preempt_remote_if_needed(target_cpu: usize) {
     if target_cpu != my_cpu {
         unsafe {
             crate::arch::x86_64::smp::send_preemption_ipi(
-                crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(
-                    target_cpu as u8,
-                )
-                .expect("scheduler target must be a logical CPU"),
+                crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(target_cpu as u8)
+                    .expect("scheduler target must be a logical CPU"),
             );
         }
     }
@@ -2044,9 +2038,7 @@ fn do_switch_inner(
         // idx<4 this cannot trigger; if a stale mailbox or corrupted ready
         // list ever produced a foreign idle index, dispatching it would
         // consume a non-portable frame owned by another core.
-        if crate::sched::placement::is_idle_thread_index(new_idx)
-            && Some(new_idx) != q.idle_idx
-        {
+        if crate::sched::placement::is_idle_thread_index(new_idx) && Some(new_idx) != q.idle_idx {
             drop(second_lock);
             drop(first_lock);
             new_idx = q.idle_idx.unwrap_or(cpu); // Switch to local idle
@@ -2264,9 +2256,7 @@ pub fn timer_tick(_tick: u64) {
             // is refused and completes on its own edge (delivery, armed
             // deadline); the genuinely timed-out waiter still has the
             // flag set and is woken exactly as before.
-            unblock_thread_at(thread_idx, Some(generation), |e| {
-                e.tcb.ipc_timed_out
-            });
+            unblock_thread_at(thread_idx, Some(generation), |e| e.tcb.ipc_timed_out);
         }
     }
 
@@ -2389,7 +2379,9 @@ pub fn block_current(state: ThreadState) {
 /// this is its first.
 pub fn arm_ipc_timeout(timeout_us: u64) {
     let cpu = crate::mm::tlb::current_cpu_index();
-    let Some(idx) = current_thread_idx() else { return };
+    let Some(idx) = current_thread_idx() else {
+        return;
+    };
     let mut q = CORE_QUEUES[cpu].lock();
     let deadline = q.local_ticks.saturating_add(timeout_us);
     let pushed = q
@@ -2421,13 +2413,32 @@ pub fn arm_ipc_timeout(timeout_us: u64) {
 /// a stale delivery — and `reply_thread` in particular doubles as the
 /// reply-wait pin the generation-gated unblocks consult.
 pub fn take_ipc_timeout() -> bool {
-    let Some(idx) = current_thread_idx() else { return false };
+    let Some(idx) = current_thread_idx() else {
+        return false;
+    };
     let mut timed_out = false;
     if let Some(entry) = THREADS[idx].lock().as_mut() {
         timed_out = entry.tcb.ipc_timed_out;
         entry.tcb.ipc_timed_out = false;
         entry.tcb.ipc_deadline = 0;
         if timed_out {
+            // SEC-15 (lane15): the timed-out wait is DEAD — drain every
+            // wait-instance field it could have committed behind the
+            // flag's back. The `ipc_timed_out` early-return in every
+            // blocking IPC arm abandons the wait without consuming its
+            // outcomes, so a delivery that won the pop→store race against
+            // the timeout purge (the store gates did not consult the flag)
+            // would leave `pending_ipc` armed on a running thread — the
+            // next recv wait it parks reads STALE at every pop
+            // (`pending_ipc.is_some()` fails the delivery gate) while the
+            // link is otherwise live: the observed storage-d2 registry
+            // wedge. Same class for `pending_send_error` (a peer's
+            // error-wake landing in the same window), `reply_thread`
+            // (the reply pairing must die with the wait — the peer side
+            // drops its own pairing when this waiter fails `belongs_to`),
+            // and `notification_bits` (staged signal that lost the race).
+            // A thread that resumes on a NON-timeout edge keeps its fields
+            // for the normal consume paths.
             entry.tcb.pending_ipc = None;
             entry.tcb.pending_send_error = None;
             entry.tcb.reply_thread = None;
@@ -2458,11 +2469,8 @@ pub fn take_ipc_timeout() -> bool {
 /// applies.  A `false` return abandons the wake; the caller's committed
 /// state is untouched (the pop already consumed the queue link — the
 /// wait is dropped, matching the stale-pop contract).
-pub(crate) fn unblock_thread_at<F>(
-    thread_idx: usize,
-    generation: Option<u64>,
-    confirm: F,
-) where
+pub(crate) fn unblock_thread_at<F>(thread_idx: usize, generation: Option<u64>, confirm: F)
+where
     F: FnOnce(&mut ThreadEntry) -> bool,
 {
     // Lane-14 (sec-capiso): an idle-reserved index is never a legitimate
@@ -2471,6 +2479,23 @@ pub(crate) fn unblock_thread_at<F>(
     if placement::is_idle_thread_index(thread_idx) {
         return;
     }
+
+    /// Unblock a thread (authority-wake form; no generation receipt, no pin).
+    /// SEC-15 (lane15) compatibility wrapper over the confirm-pin primitive.
+    pub fn unblock_thread(thread_idx: usize) {
+        unblock_thread_at(thread_idx, None, |_| true);
+    }
+
+    /// SEC-15 (lane15): generation-gated unblock — the caller holds a
+    /// `PoppedPeer`/reply-target receipt captured under an earlier lock take;
+    /// between the pop and the wake the slot can be reaped and reused, and an
+    /// unconditional `unblock_thread` would steal the NEW occupant's wait.
+    /// The generation check happens inside `unblock_thread_at` under the TCB
+    /// lock, so the wake is atomic with the identity check.
+    pub fn unblock_thread_at_generation(thread_idx: usize, generation: u64) {
+        unblock_thread_at(thread_idx, Some(generation), |_| true);
+    }
+
     // C2-D3/D7 (feature `pi-inheritance`): the wait this thread was blocked
     // on has ended — release its recorded donation edge. Runs before any
     // scheduler lock is taken; a thread with no edge is a cheap no-op.
@@ -2523,10 +2548,8 @@ pub(crate) fn unblock_thread_at<F>(
             if cpu != my_cpu {
                 unsafe {
                     crate::arch::x86_64::smp::send_preemption_ipi(
-                        crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(
-                            cpu as u8,
-                        )
-                        .expect("scheduler target must be a logical CPU"),
+                        crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(cpu as u8)
+                            .expect("scheduler target must be a logical CPU"),
                     );
                 }
             }
@@ -3496,8 +3519,8 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
             // refused pin means dead / mid-teardown (the destroyer owns
             // the stack leaf and its tables) or saturated — in every case
             // skipping unmap+free is the leak-safe direction.
-            let vspace_pinned = vspace_root != PhysAddr::ZERO
-                && crate::mm::vmm::pin_vspace_walk(vspace_root);
+            let vspace_pinned =
+                vspace_root != PhysAddr::ZERO && crate::mm::vmm::pin_vspace_walk(vspace_root);
             if vspace_root != PhysAddr::ZERO && !vspace_pinned {
                 crate::serial_println!(
                     "[SCHED] delete_thread: vspace {:#x} dead or reclaiming — provisioned stack {:#x} was reclaimed with the tables",
@@ -3772,12 +3795,10 @@ fn reap_exited_thread(thread_idx: usize) {
     // never a failure: keep the record and let the next switch retry.
     let still_active = matches!(
         destroy_result,
-        Err(
-            "cannot destroy the active VSpace"
-                | "cannot destroy a VSpace active on a CPU"
-                | "VSpace destroy already in progress"
-                | "VSpace teardown observer active"
-        )
+        Err("cannot destroy the active VSpace"
+            | "cannot destroy a VSpace active on a CPU"
+            | "VSpace destroy already in progress"
+            | "VSpace teardown observer active")
     );
     if still_active {
         return; // record stays; the next clear_last_switched_out retries
@@ -4003,7 +4024,13 @@ pub fn dump_fault_provenance() {
             }
             crate::serial_println!(
                 "[L13-9]   seq={} kind={} cpu={} old={} new={} new_rsp={:#x} ret_slot={:#x}",
-                e.seq, e.kind, e.cpu, e.old_idx, e.new_idx, e.new_rsp, e.ret_slot
+                e.seq,
+                e.kind,
+                e.cpu,
+                e.old_idx,
+                e.new_idx,
+                e.new_rsp,
+                e.ret_slot
             );
         }
     }
@@ -4027,7 +4054,8 @@ pub fn dump_fault_provenance() {
         });
         crate::serial_println!(
             "[L13-9] current idx={} (state,tid,kstack_top,sw_rsp,sysframe,cpu,reply_thread)={:?}",
-            idx, info
+            idx,
+            info
         );
         // L13-11: the run5/run8 rip=0 faults faulted on a window whose
         // pre-fault contents the pushed CPU frame overwrote. The residue
@@ -4043,7 +4071,8 @@ pub fn dump_fault_provenance() {
                     let base = top.saturating_sub(0x1000);
                     crate::serial_println!(
                         "[L13-11] stack window [{:#x},{:#x}) — all words:",
-                        base, top
+                        base,
+                        top
                     );
                     let mut addr = base;
                     while addr < top {
@@ -4217,7 +4246,11 @@ fn execute_switch(pending: PendingSwitch) {
             if !canonical(new_rsp) || new_rsp == 0 {
                 crate::serial_println!(
                     "[SWX-BAD] cpu={} old_idx={} new_idx={} old_rsp={:#x} new_rsp={:#x} (noncanonical/zero rsp)",
-                    cpu, old_idx, new_idx, old_rsp, new_rsp
+                    cpu,
+                    old_idx,
+                    new_idx,
+                    old_rsp,
+                    new_rsp
                 );
             }
             if canonical(new_rsp) && new_rsp != 0 {
@@ -4237,8 +4270,15 @@ fn execute_switch(pending: PendingSwitch) {
                     };
                     crate::serial_println!(
                         "[SWX-BAD] cpu={} old_idx={} old_rsp={:#x} new_idx={} new_rsp={:#x} ret_slot={:#x} assigned={} state={:?} kstack_top={:#x}",
-                        cpu, old_idx, old_rsp, new_idx, new_rsp, ret_slot,
-                        new_assigned, new_state, new_kstack
+                        cpu,
+                        old_idx,
+                        old_rsp,
+                        new_idx,
+                        new_rsp,
+                        ret_slot,
+                        new_assigned,
+                        new_state,
+                        new_kstack
                     );
                     for off in (0usize..=112).step_by(8) {
                         let w = unsafe { *((new_rsp as usize).wrapping_add(off) as *const u64) };
@@ -4287,8 +4327,7 @@ fn execute_switch(pending: PendingSwitch) {
             // KERNEL_STACKS is one contiguous static array: a single range
             // covers every slot's stack.
             let kstacks_base = unsafe { KERNEL_STACKS[0].bytes.as_ptr() as u64 };
-            let kstacks_end =
-                kstacks_base + (MAX_THREADS as u64) * (STACK_SIZE as u64);
+            let kstacks_end = kstacks_base + (MAX_THREADS as u64) * (STACK_SIZE as u64);
             let boot_ok = unsafe {
                 crate::BOOT_INFO
                     .map(|bi| {
@@ -4325,7 +4364,13 @@ fn execute_switch(pending: PendingSwitch) {
                     "[L13-7] CORRUPT RESUME FRAME refused before switch_to: \
                      cpu={} old_idx={:?} new_idx={} switch_rsp={:#x} \
                      stack=[{:#x},{:#x}) ret_slot={:#x}",
-                    cpu, pending.old_idx, new_idx, new_rsp, stack_base, stack_top, ret_slot
+                    cpu,
+                    pending.old_idx,
+                    new_idx,
+                    new_rsp,
+                    stack_base,
+                    stack_top,
+                    ret_slot
                 );
                 if frame_ok {
                     for w in 0..7u64 {
@@ -4370,7 +4415,11 @@ fn execute_switch(pending: PendingSwitch) {
                     new_wait_ctx.map(|t| t.5),
                     new_wait_ctx.map(|t| t.6),
                     new_wait_ctx.map(|t| {
-                        if t.0 != 0 { (new_rsp as i64).wrapping_sub(t.0 as i64 - 56) } else { i64::MIN }
+                        if t.0 != 0 {
+                            (new_rsp as i64).wrapping_sub(t.0 as i64 - 56)
+                        } else {
+                            i64::MIN
+                        }
                     })
                 );
                 let old_state = pending.old_idx.and_then(|oi| {
@@ -4385,7 +4434,8 @@ fn execute_switch(pending: PendingSwitch) {
                 });
                 crate::serial_println!(
                     "[L13-7]   new_thread={:?} old_thread={:?}",
-                    new_state, old_state
+                    new_state,
+                    old_state
                 );
                 panic!(
                     "L13-7 corrupt resume frame: new_idx={} switch_rsp={:#x}",
