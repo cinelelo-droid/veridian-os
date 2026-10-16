@@ -3381,11 +3381,50 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     Some(s) => break Some((peer, s)),
                     None => {
                         stale_pops += 1;
-                        crate::serial_println!(
-                            "[SYSCALL] SYS_CALL: dropped stale receiver slot {} (pop #{})",
-                            peer.idx,
-                            stale_pops
-                        );
+                        // lane02-diag (storage-d2 timeout hunt): dump which
+                        // gate refused the popped receiver — the endpoint's
+                        // own is_live_waiter already proved !dying /
+                        // !timed_out / BlockedOnReceive, so a stale verdict
+                        // here narrows to generation drift, a committed
+                        // pending_ipc, a missing frame, or a frame whose
+                        // rax no longer decodes a receive wait.
+                        let diag = scheduler::with_tcb_mut(peer.idx, |tcb| {
+                            let rax = if tcb.syscall_frame != 0 {
+                                unsafe {
+                                    (*(tcb.syscall_frame as *const SyscallFrame)).rax
+                                }
+                            } else {
+                                u64::MAX
+                            };
+                            (
+                                tcb.generation,
+                                tcb.dying as u64,
+                                tcb.ipc_timed_out as u64,
+                                tcb.state as u64,
+                                tcb.pending_ipc.is_some() as u64,
+                                tcb.syscall_frame,
+                                rax,
+                                tcb.reply_thread.map(|r| r as u64).unwrap_or(u64::MAX),
+                                tcb.active_on_cpu.map(|c| c as u64).unwrap_or(u64::MAX),
+                                tcb.prev_blocked.map(|p| p as u64).unwrap_or(u64::MAX),
+                                tcb.next_blocked.map(|n| n as u64).unwrap_or(u64::MAX),
+                            )
+                        });
+                        match diag {
+                            Some((tgen, dying, tmo, st, pend, sf, rax, rt, aoc, pb, nb)) => {
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_CALL: dropped stale receiver slot {} (pop #{}) gen {}->{} dying={} tmo={} st={} pend={} sf={:#x} rax={} rt={} aoc={} pb={} nb={}",
+                                    peer.idx, stale_pops, peer.generation, tgen,
+                                    dying, tmo, st, pend, sf, rax, rt, aoc, pb, nb
+                                );
+                            }
+                            None => {
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_CALL: dropped stale receiver slot {} (pop #{}) — slot empty",
+                                    peer.idx, stale_pops
+                                );
+                            }
+                        }
                         if stale_pops > scheduler::MAX_THREADS {
                             crate::serial_println!(
                                 "[SYSCALL] SYS_CALL: stale-pop retry bound exceeded"
@@ -3691,12 +3730,20 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 });
                 match result {
                     Some(SendResult::Blocked) => {
+                        // lane02-diag: the registry was not queued at send
+                        // time — record the park so a subsequent caller
+                        // timeout can be correlated with a stranded server.
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_CALL: caller {} send-queued on ep object {} (no receiver)",
+                            sender_idx,
+                            endpoint_cap.object_ref
+                        );
                         break 'rendezvous {
                             arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
                             unsafe { core::ptr::read_volatile(&frame.rax) }
                         };
                     }
-                    Some(SendResult::Delivered { .. }) => {
+                    Some(SendResult::Delivered { receiver_idx, .. }) => {
                         // A receiver queued between the drain loop's last
                         // empty pop and this send attempt — send() already
                         // consumed the pop. Hand it back to the top of the
@@ -3704,6 +3751,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         // runs the normal delivery (deposit + reply edge +
                         // wake). Dropping it here would lose the receiver's
                         // wait entirely.
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_CALL: fallback send popped receiver {} — recycling",
+                            receiver_idx
+                        );
                         let _ = crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
                             ep.take_last_delivered()
                         });
