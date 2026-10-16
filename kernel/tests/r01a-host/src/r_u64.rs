@@ -29,6 +29,9 @@ mod tests {
     #[test]
     fn native_observer_checks_background_save_real_copy_and_original_pixels() {
         let s = read_anchor("tools/run-u64-tcg.py");
+        let compact: String = s.split_whitespace().collect();
+        assert!(compact.contains("move(779,420)"));
+        assert!(compact.contains("move(780,420)"));
         for marker in [
             "u57.capture",
             "u57.verify_text",
