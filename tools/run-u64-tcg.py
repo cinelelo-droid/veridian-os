@@ -56,6 +56,9 @@ def exercise(session,records):
         for down in [True,False]:qmp.request('input-send-event',{'events':[{'type':'btn','data':{'down':down,'button':'left'}}]})
         return start
     def capture(name,labels,body=None):
+        # A fresh painted-position receipt follows the provider's optional composition.
+        # Repeated captures at the same coordinates otherwise have no readiness edge.
+        move(779,420)
         move(780,420)
         u57.capture(qmp,run,records,name,position,[(x,y,t,bg,ink) for x,y,t,ink,bg in labels],palette)
         records[-1]['notebook_glyphs_verified']=True
@@ -107,7 +110,7 @@ def exercise(session,records):
         start=tap('t','ctrl');book(start,3,4,2)
         text('Fourth',lambda n:f'[NOTES] visible bytes={n}'.encode())
         start=tap('t','ctrl');book(start,3,4,3);session.expect(b'Maximo de 4 notas abertas. Fecha um separador.',start,120)
-        start=tap('f5');session.expect(b'[CONSOLE] desktop theme=Escuro',start,120);palette=dict(u57.u56.DARK,muted=(177,173,195))
+        start=tap('f5');session.expect(b'[CONSOLE] desktop theme=Escuro',start,120);book(start,3,4,3);palette=dict(u57.u56.DARK,muted=(177,173,195))
         capture('notebook-four-tabs-dark',[(56,113,filename,palette['ink'],palette['menu']),(542,113,'Nota',palette['paper'],palette['cursor']),(56,150,'Sem nome',palette['ink'],palette['paper'])],'Fourth')
         start=tap('f4');session.expect(b'[SESSION] visible=4',start,120)
         start=len(session.data);u55.type_text(qmp,session,'ok');qmp.tap('ret');at=session.expect(b'[SHELL] cmd=echo',start,120);session.expect(b'Tabs-ok',at,120)
