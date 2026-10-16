@@ -1,19 +1,63 @@
-TIMESTAMP: 2026-10-16 UTC; implementation and validation in progress.
-RUNNER: Codex implementation architect; no subagents. QEMU10.0.13 TCG,
- cpu=max,smp1,OVMF,icount3. Native evidence only; no hardware claims.
+TIMESTAMP: 2026-10-16 UTC; implementation, native validation and evidence retention.
+RUNNER: Codex implementation architect; no subagents. Rust1.100.0-nightly,
+ Python3.12.14, QEMU10.0.13 TCG,cpu=max,smp1,OVMF,icount3. Exact toolchain retained.
 BASE: 594f91dd8616402984f5326228513dcd8be9c829 (delivered U64);
  accepted integration c1c46da607a1bdfb5a3d015860be15412c201089.
 BRANCH: feat/u65-incremental-compositor
-COMMITS: implementation commit follows; final evidence delivery follows.
+COMMITS: b3245d99d implementation; ccfe11059 collector; final evidence delivery
+ contains the strengthened production fixtures and this record.
 SCOPE: Fixed-storage circular damage bands; two-axis shared clipping; exact
  Notes presentation differences; retained reply-first provider, pointer overlay,
  input ordering and stamped worker operations. Actual render-work diagnostics.
-GATES: In progress. Initial production153/0. Final production, source witnesses,
- inherited-case comparison, native TCG, mandatory builds, ABI, resource and
- protected-tree checks will be recorded before delivery.
-DELIVERABLES: docs/U65_INCREMENTAL_COMPOSITOR.md; damage/repaint production
- modules; production host tests; native observer; r_u65; one END ledger row;
- retained kernel/logs/u65 evidence and final source receipts.
+GATES:
+ - Production155/0, including12 U65 tests: two-theme exact pixel equivalence,
+   cursor, editing, selection, search, clipboard, independent history, tabs,
+   scroll/wrap/empty placeholder, modal/global fallback, file preview hint
+   changes, interrupted initial composition, pointer restoration, overflow
+   clipping, repeated full promotion and circular scheduling under fresh edits.
+   Five hundred varied rectangles retain every requested pixel. Fixed damage
+   storage <=160 bytes and Before snapshot <=384 bytes are checked.
+ - SDK178/0, process71/0 and launch113/0. Source receipts77/64/17/49 files.
+ - Selected source/contract witnesses678/0. All43 exact inherited exclusions
+   reproduced on current/pre-U65 source roots using the SAME compiled binary.
+   SHA256 6169a80336ac34b7e06e5017fe576df61c982a534db71d4f12aa68e8510778f2.
+   Source-root comparison; not independently compiled baseline crates.
+   Existing U54/U55 strip-budget witnesses now read the shared damage scheduler;
+   no new exclusion or weakened pixel comparison.
+ - Focused native PASS at clean b3245d99d. PS/2 keyboard/mouse; actual render
+   counters: stable edit214656 area, first typing batch285312, cursor50016 in5
+   strips versus480000/25 for an undisturbed full scene; ignored arrow0/0.
+   Cursor example uses89.58% less clipped scene area. Eight work receipts
+   reverified inside their original raw UART intervals. This counts clipped
+   scene area, not framebuffer stores, elapsed time or hardware performance.
+ - RAM save completes; exact native cat payload Fast notesx (11 bytes) lies
+   between observed spawn and the same PID exit0, after removing only known
+   complete diagnostic lines. Raw offsets and digests retained.
+ - Cross-tab clipboard, independent undo/redo, dark theme, overview open/close,
+   original saved document and partial terminal command echo Smooth- retained;
+   the command completes Smooth-ok. No normal workflow input refusal.
+ - Three original VGA captures,7 text masks and pointer masks independently
+   reverified. All160 native source pins match. Native console ELF SHA256
+   b5917c66e9198c8b94e43f189da54174456f93147cfccad6e1224c0820e39a96.
+ - Console51/60 slots (46 LOAD+4 stack+1 DDENV); shell99/100 unchanged. No new
+   thread, mapping, capability authority or frozen ABI row. Native prologues
+   retained as observations; no complete static stack proof claimed.
+ - Both mandatory CONTRIBUTING cargo checks PASS at clean implementation HEAD.
+   ABI freeze PASS105 transitions, frozen surface identical; fonts11906 bytes;
+   manifest27 members; observer tests29/0; small touched Rust format checks PASS.
+ - Disk delta only existing D2/D3 scratch bytes[2560,3072), verified against the
+   reconstructed exact preboot image and startup pattern. Other image hashes
+   unchanged. No new disk writer.
+ - Protected paths unchanged from BASE; kernel census251 Rust/176388 LF/848
+   legacy lexical unsafe block/fn/impl/174 asm! substrings; parked six checksums
+   PASS. Older full native scenarios not rerun; production H models carried.
+ - Clean delivery reruns mandatory builds, ABI, all678 selected witnesses and
+   source/artifact integrity checks before pushing. External final receipt
+   binds the delivered HEAD; publication receipt records remote equality.
+DELIVERABLES: docs/U65_INCREMENTAL_COMPOSITOR.md; damage/repaint modules;
+ production host fixture and native observer; r_u65; one END ledger row;
+ kernel/logs/u65/validation.json with39 artifacts and original captures.
+ External /workspace/scratch/u65-prepush-receipt.json and u65-publication.json.
 never_touched: kernel/src,shared,init,pm,shell,libveridian,user,userland_rt,tmpfs,
  registry,assistant,manifest,crates,vfs_server,docs/ring0,docs/audits,
  conformance/abi-freeze-1.0.manifest.txt; parked table-direct-map-retention.

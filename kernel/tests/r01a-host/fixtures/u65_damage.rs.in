@@ -21,6 +21,7 @@ fn u65_input(w: &mut workspace::Workspace, e: desktop_events::Event, p: &mut U55
 #[test]
 fn u65_scheduler_clips_overflow_and_has_fixed_storage() {
     use layout::Rect;let mut d=damage::Damage::new();assert!(core::mem::size_of::<damage::Damage>()<=160);
+    assert!(core::mem::size_of::<repaint::Before>()<=384);
     for r in [Rect::new(800,0,1,1),Rect::new(0,600,1,1),Rect::new(0,0,0,1),Rect::new(usize::MAX,usize::MAX,99,99)] {d.add(r);}
     assert!(d.take().is_none());assert!(d.finish().is_none());
     d.add(Rect::new(799,599,usize::MAX,usize::MAX));assert_eq!(d.take(),Some(Rect::new(799,576,1,24)));
@@ -86,7 +87,13 @@ fn u65_generic_apps_and_hint_transitions_remain_pixel_equivalent() {
     use desktop_events::Event as E;for t in theme::THEMES.iter(){for app in [actions::App::Files,actions::App::Processes,actions::App::Preferences,actions::App::Help]{
         let mut w=workspace::Workspace::new();w.open(app);let mut p=U55Pixels::new();u65_scene(&w,&mut p,t);
         for e in [E::Key(b'a'),E::Key(b'v'),E::Key(b'\t'),E::Navigate(keyboard::Navigation::Down),E::Click(400,250)]{u65_input(&mut w,e,&mut p,t);}
-    }}
+    }
+        let mut w=workspace::Workspace::new();w.open(actions::App::Files);w.files.begin(files::Root::Disk,1);assert!(w.files.complete(1,u57_snapshot(3)));
+        let mut p=U55Pixels::new();u65_scene(&w,&mut p,t);let before=repaint::Before::new(&w);
+        let mut name=[0;32];name[..6].copy_from_slice(b"file-A");w.files.begin_preview(name,2);
+        let mut d=damage::Damage::new();before.invalidate(&w,&mut d);assert!(u65_drain(&w,&mut p,t,&mut d).full);u65_equal(&w,&p,t);
+        assert!(u65_input(&mut w,E::Key(27),&mut p,t).full);
+    }
 }
 #[test]
 fn u65_global_layers_use_full_fallback_and_hidden_terminal_has_no_damage() {

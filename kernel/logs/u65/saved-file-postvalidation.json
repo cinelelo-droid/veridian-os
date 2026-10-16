@@ -1,0 +1,10 @@
+{
+  "response_sha256": "6b2ef6c8c38ed05d03965c68ff21340e6e3c2ed213148ab9e161531f90c9207d",
+  "payload_sha256": "61e7674045f56feb48a70f877a032e20c6c2ffafea82a08d5ce3ad298319e438",
+  "bytes": 11,
+  "raw_span": [
+    475,
+    486
+  ],
+  "scope": "exact payload between observed spawn and same PID exit0 after excluding only known complete diagnostic lines"
+}

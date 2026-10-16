@@ -48,6 +48,8 @@ def main():
     raw=(native/'serial.raw.log').read_bytes();normalized=raw.replace(b'\r\n',b'\n')
     for w in works:
         marker=f"[RENDER] strips={w['strips']} pixels={w['clipped_scene_pixels']} full={int(w['full_invalidation'])}\n".encode()
+        start,end=w['raw_interval'];assert 0<=start<end<=len(raw)
+        assert marker in raw[start:end].replace(b'\r',b'')
         assert marker in normalized
         if w['render_work']=='cursor':assert w['clipped_scene_pixels']<72000 and not w['full_invalidation']
         if w['render_work']=='edit':assert w['clipped_scene_pixels']<336000 and not w['full_invalidation']
