@@ -148,9 +148,50 @@ bytes differ in an equal-size kernel ELF). `BOOTX64.EFI`, `kernel.bin`,
 flat binary). With `tools\create-disk.ps1 -RemapPathPrefix veridian`
 (equivalently `repro-check.ps1 -RemapPathPrefix veridian`) **all 8 measured
 artifacts are bit-identical across the two checkouts** — the guarantee becomes
-same-machine cross-path. Residual limitation: `.cargo\registry` and
-`.rustup` toolchain paths stay absolute (`C:\Users\leo1l\...`), so
-cross-machine/cross-user reproducibility would need registry + sysroot
-remaps as well. Harness caveat: a second checkout nested INSIDE the first
-worktree breaks the kernel link — cargo concatenates ancestor
+same-machine cross-path. Harness caveat: a second checkout nested INSIDE the
+first worktree breaks the kernel link — cargo concatenates ancestor
 `.cargo/config.toml` rustflags and passes `-Tkernel/linker.ld` twice.
+
+Cross-machine (different user/toolchain roots): **measured on lane18 @
+post-merge 06f75be, nightly-2026-09-02** — evidence
+`tools/ci-evidence/l18-sysroot-remap-*.txt`. `-RemapPathPrefix` now also
+remaps the rustup sysroot (`--remap-path-prefix=<rustc --print sysroot>
+=sysroot`) and the cargo home (`<CARGO_HOME>=cargo`), each in literal and
+junction-resolved spellings. rustc 1.100 does **not** auto-remap the sysroot
+under `-Zbuild-std` — core/alloc/compiler_builtins source paths leak into
+DWARF and into panic-location strings (visible even in the flat
+`kernel.bin`), and `.cargo\registry` dep sources leak the same way. Before
+the remap: 95–400 absolute `C:\Users\<user>\...` strings per artifact. After:
+zero machine-local absolute paths; canonical `sysroot\...`, `cargo\...`,
+`veridian\...` roots only, and a real different-sysroot-prefix build (copied
+toolchain + copied cargo home) produces **bit-identical artifacts**.
+Canonicalization note: rustc resolves junctions/reparse points in embedded
+paths, so the remap list covers both literal and resolved spellings —
+junctions alone cannot spoof a second machine.
+
+### Pre-merge gate (lane 18) — REQUIRED before merging into integration
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\ci-merge-gate.ps1
+```
+
+This is the single pre-merge bar. It runs, in order:
+`repro-check.ps1 -FailOnDiff -RemapPathPrefix veridian` (canonical-roots
+reproducibility, hard gate) and — when `qemu-system-x86_64` is discoverable
+on the host — `ci-boot-smoke.ps1 -Profile default,storage` (default boot
+chain + virtio-blk/VT-d storage row). Without QEMU the boot leg reports
+`boot=skipped` and the gate stands on repro alone. Both children acquire the
+shared lane mutexes themselves; the gate takes no extra lock.
+
+Verdict contract (stable for CI):
+
+```
+MERGE-GATE <PASS|FAIL> repro=<REPRODUCIBLE|NONDETERMINISTIC|ERROR|INFRA> boot=<pass|fail|skipped>
+```
+
+Exactly one `MERGE-GATE` line per invocation (also appended to
+`target\ci\merge-gate\merge-gate.summary.txt`); the child's `REPRO-VERDICT`
+line is re-emitted verbatim. Exit codes: 0 = PASS, 1 = gate verdict failed
+(NONDETERMINISTIC or boot FAIL/FATAL_MARKER), 2 = infra class (repro ERROR /
+boot LOCK_TIMEOUT / missing script). Precedence on a merge is `PASS` or the
+merge does not land; `boot=skipped` is acceptable only on QEMU-less hosts.

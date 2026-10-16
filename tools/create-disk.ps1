@@ -14,11 +14,17 @@ param(
     [switch]$DisableMultiProcess,
     # Canonical source-path prefix for cross-path reproducibility. When set,
     # every cargo invocation gets
-    #   --remap-path-prefix=<this checkout root>=<RemapPathPrefix>
-    # (both \ and / spellings), so DWARF comp_dir and other embedded source
-    # paths are identical no matter where the tree is checked out. Verified
-    # 2026-10-15 (lane18, post-apex merge 400c42a): all 8 measured artifacts
-    # bit-identical across the lane18 and l18x-repro checkout paths
+    #   --remap-path-prefix=<checkout root>=<RemapPathPrefix>
+    # plus machine-local prefix remaps discovered at build time:
+    #   --remap-path-prefix=<rustc --print sysroot>=sysroot
+    #   --remap-path-prefix=<CARGO_HOME (default ~\.cargo)>=cargo
+    # Each prefix is mapped in both \ and / spellings and in its
+    # reparse-point-resolved (junction-target) form, so DWARF comp_dir,
+    # panic location strings, and registry/sysroot dep paths are identical
+    # no matter where the tree is checked out AND which machine/user home
+    # the toolchain lives under. Verified 2026-10-15 (lane18, post-apex
+    # merge 400c42a): all 8 measured artifacts bit-identical across the
+    # lane18 and l18x-repro checkout paths
     # (tools/ci-evidence/l18-crosspath-400c42a.txt); the .efi and flat
     # kernel.bin are already path-independent via existing normalization.
     # Leave unset to keep native absolute paths in debug info.
@@ -28,13 +34,49 @@ param(
 $ErrorActionPreference = "Stop"
 $ProjectRoot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 
+# Append --remap-path-prefix pairs for one real directory to a flags string.
+# Emits the literal path AND its reparse-target-resolved spelling (each in
+# both \ and / form): rustc canonicalizes embedded file paths, so a path
+# spelled through a junction on the command line still lands in DWARF as the
+# resolved target - both spellings must be covered for the remap to fire.
+function Add-RemapPrefix {
+    param([string]$From, [string]$To, [ref]$Buf)
+    if (-not $From) { return }
+    $variants = New-Object System.Collections.Generic.List[string]
+    if (-not $variants.Contains($From)) { $variants.Add($From) }
+    try {
+        $item = Get-Item -LiteralPath $From -Force -ErrorAction Stop
+        if ($item.Target -and -not $variants.Contains([string]$item.Target)) {
+            $variants.Add([string]$item.Target)
+        }
+    } catch { }
+    foreach ($v in $variants) {
+        $vf = $v -replace '\\', '/'
+        $Buf.Value += " --remap-path-prefix=$v=$To --remap-path-prefix=$vf=$To"
+    }
+}
+
 # Suffix appended to each RUSTFLAGS assignment when -RemapPathPrefix is set.
 # Both separator spellings are mapped because rustc emits absolute paths
 # verbatim on Windows and tooling may feed either form.
 $remapFlags = ""
 if ($RemapPathPrefix -ne "") {
-    $projectRootFwd = $ProjectRoot -replace '\\', '/'
-    $remapFlags = " --remap-path-prefix=$ProjectRoot=$RemapPathPrefix --remap-path-prefix=$projectRootFwd=$RemapPathPrefix"
+    Add-RemapPrefix -From $ProjectRoot -To $RemapPathPrefix -Buf ([ref]$remapFlags)
+    # Machine-local roots, discovered dynamically (per-machine/user spelling):
+    #  - rustup sysroot: build-std compiles core/alloc/compiler_builtins from
+    #    <sysroot>\lib\rustlib\src\rust\library\... - those absolute paths leak
+    #    into DWARF and into panic-location strings in .rodata (verified: they
+    #    even reach the flat kernel.bin). rustc 1.100 does NOT auto-remap the
+    #    sysroot for -Zbuild-std; no /rustc/<hash> virtual paths observed.
+    #  - CARGO_HOME: registry dep sources (sha2, heapless, ...) embed as
+    #    <CARGO_HOME>\registry\src\<index>\<crate>-<ver>\...
+    $sysrootRemap = (& rustc --print sysroot 2>$null)
+    if ($sysrootRemap) { Add-RemapPrefix -From $sysrootRemap.Trim() -To "sysroot" -Buf ([ref]$remapFlags) }
+    $cargoHomeRemap = $env:CARGO_HOME
+    if (-not $cargoHomeRemap) { $cargoHomeRemap = Join-Path $env:USERPROFILE ".cargo" }
+    if ($cargoHomeRemap -and (Test-Path -LiteralPath $cargoHomeRemap)) {
+        Add-RemapPrefix -From $cargoHomeRemap -To "cargo" -Buf ([ref]$remapFlags)
+    }
 }
 
 Write-Host "==================================================" -ForegroundColor Cyan
