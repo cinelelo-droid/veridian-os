@@ -3389,19 +3389,30 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         // (a committed-but-unconsumed pending_ipc, a frame
                         // mid-transition), not from the wait being over.
                         //
-                        // Two-stage repair: REQUEUE first — restoring the
-                        // consumed link is wake-free, so a mid-block waiter
-                        // (state set BlockedOnReceive by ep.recv while the
-                        // deferred switch-out save is still in flight) is
-                        // never touched — waking it mid-save resumes it
-                        // through a frame that was never written (the
-                        // storage-d2 rip=0). Only when the requeue's own
-                        // revalidation refuses (e.g. pending_ipc residue the
-                        // link contract can't carry) does the error wake
-                        // fire — and by then the waiter is fully blocked,
-                        // so marking its wait timed-out routes it through
-                        // the typed SYS_ERR_IPC_TIMEOUT resume edge, which
-                        // also purges the residue.
+                        // Orphaned-wait repair: a link naming a waiter that
+                        // is STILL BlockedOnReceive was this wait's only
+                        // queue entry — dropping it strands a live block
+                        // with no remaining wake edge (every later sender
+                        // finds an empty recv queue and times out; the
+                        // storage-d2 "registry lookup timed out" wedge).
+                        // The stale verdict came from wait-instance residue
+                        // or a mid-transition window, not from the wait
+                        // being over — so the correct action is to put the
+                        // consumed link BACK, never to wake the waiter:
+                        // waking a thread whose state reads BlockedOnReceive
+                        // but whose deferred switch-out is still in flight
+                        // resumes it through a frame that was never written
+                        // (observed: 2/2 error-wakes followed immediately by
+                        // the storage-d2 rip=0). A relinked wait completes
+                        // on its own edges — transient residue clears when
+                        // the waiter finishes re-arming, pending_ipc implies
+                        // a delivery wake already in flight, ipc_timed_out
+                        // is woken by the deferred purge — and a link that
+                        // turns out residual after all is dropped by the
+                        // next sender's pop. Dead verdicts (gen mismatch /
+                        // dying / no longer blocked) still take the plain
+                        // drop — re-linking those was the head-of-line
+                        // poison.
                         let live_wait = scheduler::with_tcb_mut(peer.idx, |tcb| {
                             tcb.generation == peer.generation
                                 && !tcb.dying
@@ -3409,38 +3420,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         })
                         .unwrap_or(false);
                         if live_wait {
-                            if requeue_ipc_receiver(&endpoint_cap, peer) {
-                                crate::serial_println!(
-                                    "[SYSCALL] SYS_CALL: stale receiver slot {} was a live wait — link restored (pop #{})",
-                                    peer.idx,
-                                    stale_pops
-                                );
-                            } else {
-                                let armed = scheduler::with_tcb_mut(peer.idx, |tcb| {
-                                    if tcb.generation == peer.generation
-                                        && !tcb.dying
-                                        && tcb.state == ThreadState::BlockedOnReceive
-                                    {
-                                        tcb.ipc_timed_out = true;
-                                        true
-                                    } else {
-                                        false
-                                    }
-                                })
-                                .unwrap_or(false);
-                                if armed {
-                                    crate::serial_println!(
-                                        "[SYSCALL] SYS_CALL: stale receiver slot {} was a live wait — error-waking (pop #{})",
-                                        peer.idx,
-                                        stale_pops
-                                    );
-                                    scheduler::unblock_thread_at(
-                                        peer.idx,
-                                        Some(peer.generation),
-                                        |e| e.tcb.ipc_timed_out,
-                                    );
-                                }
-                            }
+                            crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
+                                ep.push_recv(peer.idx);
+                            });
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_CALL: stale receiver slot {} was a live wait — link restored (pop #{})",
+                                peer.idx,
+                                stale_pops
+                            );
                         } else {
                             crate::serial_println!(
                                 "[SYSCALL] SYS_CALL: dropped stale receiver slot {} (pop #{})",
