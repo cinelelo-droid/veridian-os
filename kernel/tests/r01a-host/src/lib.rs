@@ -1101,7 +1101,11 @@ pub mod sched {
         use crate::sched::tcb::ThreadState;
         use crate::Mutex;
 
-        pub const MAX_THREADS: usize = 8;
+        /// Lane-14 (sec-capiso): bumped 8 -> 12 so fixtures can place every
+        /// test thread inside the production dynamic range (idx >= 4); the
+        /// production-reserved idle band 0..4 must now stay empty in tests
+        /// that model the tid/wake namespaces faithfully.
+        pub const MAX_THREADS: usize = 12;
 
         pub struct TestTcb {
             /// Lane 15: production `syscall::helpers::thread_tid` reads
@@ -1188,6 +1192,12 @@ pub mod sched {
         where
             F: FnOnce(&mut ThreadEntry) -> bool,
         {
+            // Lane-14 (sec-capiso): mirror the production idle-reserved
+            // early return — an idle index is never a legitimate wake
+            // target.
+            if crate::placement::is_idle_thread_index(thread_idx) {
+                return;
+            }
             let mut guard = THREADS[thread_idx].lock();
             let Some(entry) = guard.as_mut() else { return };
             let wakeable = matches!(

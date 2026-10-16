@@ -1820,12 +1820,23 @@ pub fn enter_vcpu_run(thread_idx: usize) -> Option<crate::vm::ActiveVcpuGuard> {
 /// Retrieve thread index by TID.
 ///
 /// Placeholder/reserved slots (tid == Tcb::PLACEHOLDER_TID) are never
-/// returned; they are not addressable as real threads.
+/// returned; they are not addressable as real threads.  Idle-reserved
+/// indices (0..3) are never returned either: their TCBs carry real TIDs
+/// for log readability, but the TID namespace is a verb-target oracle
+/// (`SYS_TCB_BIND_THREAD`, `SYS_TCB_MIGRATE`, `SYS_POLICY_INJECT`) and
+/// idles must stay outside it — the downstream CSpace-root gate happens
+/// to refuse them today because idles have no CSpace, which is
+/// incidental, not a contract.
 pub fn thread_idx_by_tid(tid: u64) -> Option<usize> {
     if tid == Tcb::PLACEHOLDER_TID {
         return None;
     }
     for idx in 0..MAX_THREADS {
+        // Lane-14 (sec-capiso): idle-reserved slots are not
+        // TID-addressable.
+        if placement::is_idle_thread_index(idx) {
+            continue;
+        }
         if let Some(entry) = &*THREADS[idx].lock() {
             if entry.tcb.tid == tid && entry.tcb.tid != Tcb::PLACEHOLDER_TID {
                 return Some(idx);
@@ -2416,6 +2427,12 @@ pub(crate) fn unblock_thread_at<F>(
 ) where
     F: FnOnce(&mut ThreadEntry) -> bool,
 {
+    // Lane-14 (sec-capiso): an idle-reserved index is never a legitimate
+    // wake target — idles are never IPC-blocked, so reaching here would
+    // mean a corrupted queue entry; drop rather than touch the slot.
+    if placement::is_idle_thread_index(thread_idx) {
+        return;
+    }
     // C2-D3/D7 (feature `pi-inheritance`): the wait this thread was blocked
     // on has ended — release its recorded donation edge. Runs before any
     // scheduler lock is taken; a thread with no edge is a cheap no-op.
@@ -2571,6 +2588,16 @@ pub fn set_thread_priority(thread_idx: usize, new_priority: u8) -> Result<(), &'
     if thread_idx >= MAX_THREADS {
         return Err("invalid thread index");
     }
+    // Lane-14 (sec-capiso): idle-reserved indices are never legal verb
+    // targets.  A preempted idle sits in its core's ready list at
+    // priority 0 with state `Ready`, so this verb's (absence of) state
+    // preconditions does not exclude it: a reprioritised idle would be
+    // pushed back at the NEW priority and picked ahead of real work —
+    // starvation of the owning core.  Same fail-closed idiom as
+    // `set_affinity`/`migrate_thread_core`.
+    if placement::is_idle_thread_index(thread_idx) {
+        return Err("cannot set priority on an idle-reserved thread");
+    }
     loop {
         let cpu = {
             let thread = THREADS[thread_idx].lock();
@@ -2624,6 +2651,13 @@ pub fn suspend_thread(thread_idx: usize) -> Result<(), &'static str> {
     // `THREADS[thread_idx]` directly.
     if thread_idx >= MAX_THREADS {
         return Err("invalid thread index");
+    }
+    // Lane-14 (sec-capiso): idle-reserved indices are never legal verb
+    // targets.  The `Ready` arm below is not a proof against idles — a
+    // preempted idle IS `Ready` in its core's ready list — so suspend
+    // must fail closed on the index itself.
+    if placement::is_idle_thread_index(thread_idx) {
+        return Err("cannot suspend an idle-reserved thread");
     }
     let irq_was_enabled = disable_interrupts();
     let mut pending = None;
@@ -2705,6 +2739,13 @@ pub fn resume_thread(thread_idx: usize) -> Result<(), &'static str> {
     // indexes `THREADS[thread_idx]` directly.
     if thread_idx >= MAX_THREADS {
         return Err("invalid thread index");
+    }
+    // Lane-14 (sec-capiso): idle-reserved indices are never legal verb
+    // targets — a `Suspended` idle is only reachable through a suspend
+    // that this class now refuses, and resume pushes the index back
+    // into the ready list at its (possibly reprioritised) slot.
+    if placement::is_idle_thread_index(thread_idx) {
+        return Err("cannot resume an idle-reserved thread");
     }
     loop {
         let cpu = {
@@ -2970,6 +3011,16 @@ pub fn configure_user_thread(
     if thread_idx >= MAX_THREADS {
         return Err("invalid thread index");
     }
+    // Lane-14 (sec-capiso): idle-reserved indices are never legal verb
+    // targets.  The `state != Running` gate below does not exclude a
+    // preempted idle (`Ready` in its core's ready list): configuring it
+    // would rewrite `switch_ctx` to a USER frame and its `vspace_root`
+    // to a caller-chosen PML4, and the next idle fallback dispatch
+    // would consume that frame — a ring-3 entry under a kernel-owned
+    // slot.  Fail closed on the index.
+    if placement::is_idle_thread_index(thread_idx) {
+        return Err("cannot configure an idle-reserved thread");
+    }
     let mut thread = THREADS[thread_idx].lock();
     let entry_slot = thread.as_mut().ok_or("thread not found")?;
 
@@ -3001,6 +3052,12 @@ pub fn start_thread(thread_idx: usize) -> Result<(), &'static str> {
     // indexes `THREADS[thread_idx]` directly.
     if thread_idx >= MAX_THREADS {
         return Err("invalid thread index");
+    }
+    // Lane-14 (sec-capiso): idle-reserved indices are never legal verb
+    // targets — today's refusal rides on `context.rip == 0`, which is
+    // incidental (a Suspended+reconfigured idle would clear it).
+    if placement::is_idle_thread_index(thread_idx) {
+        return Err("cannot start an idle-reserved thread");
     }
     loop {
         let cpu = {
@@ -3054,6 +3111,14 @@ pub fn fault_reply_thread(
     // indexes `THREADS[thread_idx]` directly.
     if thread_idx >= MAX_THREADS {
         return Err("invalid thread index");
+    }
+    // Lane-14 (sec-capiso): idle-reserved indices are never legal verb
+    // targets.  `Faulted`/`BlockedOnException` is a genuine
+    // state-proof today (fault entry is ring-3-gated; idles never run
+    // ring 3) — this gate is defence-in-depth so the exclusion does not
+    // depend on that routing staying intact.
+    if placement::is_idle_thread_index(thread_idx) {
+        return Err("cannot fault-reply an idle-reserved thread");
     }
     loop {
         let cpu = {
@@ -3194,6 +3259,16 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
     // and the loop below index `THREADS[thread_idx]` directly.
     if thread_idx >= MAX_THREADS {
         return Err("invalid thread index");
+    }
+    // Lane-14 (sec-capiso): idle-reserved indices are never legal verb
+    // targets.  A preempted idle (`Ready`, not `q.current`, no deferred
+    // switch-out) passes every gate below: freeing its slot leaves
+    // `q.idle_idx` dangling, and the next pick hands `do_switch_inner`
+    // a `None` entry — a dispatch with `new_vspace`/`new_kernel_stack`
+    // both ZERO.  Fail closed before the dying mark so a refused delete
+    // can never poison the idle slot.
+    if placement::is_idle_thread_index(thread_idx) {
+        return Err("cannot delete an idle-reserved thread");
     }
     // AUD-055 (PLAN-PHASE8 8.3) preflight: a thread whose register save is
     // still deferred (mid switch-out) must not enter the dying path at all.
