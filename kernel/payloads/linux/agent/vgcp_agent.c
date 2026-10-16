@@ -432,7 +432,30 @@ static void burn_exits(unsigned n)
 }
 
 #ifndef VGCP_FIXTURE_MAIN
-void _start(void)
+static void run(void) __attribute__((noreturn, used));
+
+/*
+ * ELF entry point. The guest kernel jumps here with rsp == 0 (mod 16)
+ * and argc/argv on the stack — the *process-entry* ABI. GCC, however,
+ * compiles every ordinary function assuming the *post-call* ABI state
+ * (rsp == 8 mod 16 at entry, because call pushed a return address), and
+ * under -O2 it freely emits aligned SSE spills (movaps) relative to
+ * rsp. Entering C straight from the kernel therefore leaves the frame
+ * off by 8 and the first movaps #GP-faults (observed live: traps:
+ * init[1] general protection fault -> panic Attempted to kill init!).
+ * A naked asm stub realigns rsp and does a real call into the actual
+ * body, restoring the ABI state GCC expects.
+ */
+__asm__(
+    ".text\n"
+    ".globl _start\n"
+    "_start:\n"
+    "\tand $-16, %rsp\n"
+    "\txor %ebp, %ebp\n"
+    "\tcall run\n"
+    "\tud2");
+
+static void run(void)
 {
     int mode = read_mode();
     static const char *names[] = { "exec", "noexec", "late", "silent" };
