@@ -20,7 +20,7 @@ def pins(path):
     for name,digest in data.items():assert sha(ROOT/name)==digest,name
     return len(data)
 def main():
-    native=SCRATCH/'u63-native-tcg';session=load(native/'session.json');image=load(native/'image.json')
+    native=SCRATCH/'u63-final-tcg';session=load(native/'session.json');image=load(native/'image.json')
     assert session['verdict']=='PASS',session.get('error')
     assert not session['dirty'] and image['lane']=='U63' and image['console_demand']<=60
     for name,digest in image['source_sha256'].items():assert sha(ROOT/name)==digest,name
@@ -33,7 +33,7 @@ def main():
     pattern=bytearray(range(256))*2;pattern[:22]=b'VERIDIAN-P27-SVC-WRITE'
     assert after[:offset]==before[:offset] and after[offset+512:]==before[offset+512:] and after[offset:offset+512]==pattern
     records=session['commands'];flows=[r for r in records if r.get('session_native_workflow')];assert len(flows)==1
-    flow=flows[0];assert flow['real_operation_notices']==2 and flow['retained_draft']=='Session draft!' and flow['mark_read_clear_read']
+    flow=flows[0];assert flow['real_operation_notices']==2 and flow['retained_draft']=='Session draftx' and flow['mark_read_clear_read']
     assert any(r.get('command')=='run cat tmp:u63-note.txt' and r['completed'] for r in records)
     captures=[r for r in records if r.get('session_glyphs_verified')];assert len(captures)==6
     texts=0
@@ -57,6 +57,16 @@ def main():
     for name in ['session.json','image.json','build.log','qemu.stderr.log']:keep(native/name,'tcg/'+name,name.endswith('.log'))
     raw=(native/'serial.raw.log').read_bytes();target=DEST/'tcg/serial.raw.log.gz';target.write_bytes(gzip.compress(raw,mtime=0));assert gzip.decompress(target.read_bytes())==raw
     artifacts.append({'raw_path':str(native/'serial.raw.log'),'saved_path':str(target.relative_to(ROOT)),'normalization':'lossless gzip mtime=0','raw':retain.stats(raw),'saved':retain.stats(target.read_bytes())})
+    trial=SCRATCH/'u63-native-tcg';original=load(trial/'session.json')
+    assert original['verdict']=='BOUND' and 'does not accept value' in original['error']
+    assert sha(native/'stage/console.elf')==sha(trial/'stage/console.elf')
+    for name in ['session.json','image.json']:keep(trial/name,'findings/observer-qcode-bound/'+name)
+    trial_raw=(trial/'serial.raw.log').read_bytes();trial_target=DEST/'findings/observer-qcode-bound/serial.raw.log.gz';trial_target.write_bytes(gzip.compress(trial_raw,mtime=0));assert gzip.decompress(trial_target.read_bytes())==trial_raw
+    artifacts.append({'raw_path':str(trial/'serial.raw.log'),'saved_path':str(trial_target.relative_to(ROOT)),'normalization':'lossless gzip mtime=0','raw':retain.stats(trial_raw),'saved':retain.stats(trial_target.read_bytes())})
+    for rec in original['commands']:
+        filename=rec.get('screenshot') or rec.get('overlay_snapshot_attempt')
+        if filename:
+            path=trial/filename;assert sha(path)==rec['sha256'];keep(path,'findings/observer-qcode-bound/'+path.name)
     host={}
     for label,folder,log,count in [('desktop','u63-host-final','u63-host-final.log',130),('sdk','u63-sdk','u63-sdk.log',178),('process','u63-process','u63-process.log',71),('launch','u63-launch','u63-launch.log',113)]:
         source_count=pins(SCRATCH/folder/'source-sha256.json');assert f'{count} passed; 0 failed;' in (SCRATCH/log).read_text()
@@ -76,8 +86,8 @@ def main():
     protected=load(SCRATCH/'u63-protected-checks.json');assert protected['protected_delta']==[]
     result={'lane':'U63','base':'9d3422717794b8d6a9cb7b3ab8010884479c7210','head_at_collection':subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(),'dirty_at_collection':bool(subprocess.check_output(['git','status','--porcelain'],cwd=ROOT)),
         'host':host,'selected_source_witnesses':{'passed':670,'inherited_exclusions':43,'comparison':'same final compiled binary on current/pre-U63 source roots; not an independently compiled baseline'},
-        'native':{'verdict':'PASS','implementation_head':session['head'],'implementation_dirty':session['dirty'],'scope':image['scenario'],'captures':6,'independently_reverified_texts':texts,'source_files':len(image['source_sha256']),'console_load_pages':image['console_load_pages'],'console_demand':image['console_demand'],'console_band':image['console_band'],'console_elf_sha256':sha(native/'stage/console.elf'),'backend':'QEMU 10.0.13 TCG, cpu=max, smp1; no hardware/performance claim','workflow':flow,'older_full_scenarios':'not rerun; production H models carried','startup_disk_scratch':{'range':[offset,offset+512],'before_sha256':image['sha256']['d1.img'],'after_sha256':sha(native/'d1.img'),'scope':'existing D2/D3 startup scratch only; no new disk writer'}},
-        'mandatory_checks':2,'abi_transitions':105,'observer_tests':29,'kernel_census':protected['kernel_census'],'fonts_bytes':11906,'findings':['initial source witness expected fixed toolbar call; retargeted to session layout without exclusion','initial unittest invocation used nonexistent slash module paths; corrected to discover actual test files'],'artifacts':artifacts}
+        'native':{'verdict':'PASS','implementation_head':session['head'],'implementation_dirty':session['dirty'],'scope':image['scenario'],'captures':6,'independently_reverified_texts':texts,'source_files':len(image['source_sha256']),'console_load_pages':image['console_load_pages'],'console_demand':image['console_demand'],'console_band':image['console_band'],'console_elf_sha256':sha(native/'stage/console.elf'),'same_console_elf_as_initial_bound':True,'backend':'QEMU 10.0.13 TCG, cpu=max, smp1; no hardware/performance claim','workflow':flow,'older_full_scenarios':'not rerun; production H models carried','startup_disk_scratch':{'range':[offset,offset+512],'before_sha256':image['sha256']['d1.img'],'after_sha256':sha(native/'d1.img'),'scope':'existing D2/D3 startup scratch only; no new disk writer'}},
+        'mandatory_checks':2,'abi_transitions':105,'observer_tests':29,'kernel_census':protected['kernel_census'],'fonts_bytes':11906,'findings':['initial native run stays BOUND because QMP rejected an unmapped punctuation key; complete replay uses mapped ASCII x with identical product console ELF','initial source witness expected fixed toolbar call; retargeted to session layout without exclusion','initial unittest invocation used nonexistent slash module paths; corrected to discover actual test files'],'artifacts':artifacts}
     (DEST/'validation.json').write_text(json.dumps(result,indent=2)+'\n')
     for row in artifacts:
         path=ROOT/row['saved_path'];assert sha(path)==row['saved']['sha256'] and path.stat().st_size==row['saved']['bytes']

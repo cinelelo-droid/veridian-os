@@ -73,7 +73,7 @@ def exercise(session,records):
         name='u63-note.txt';text(name,lambda n:f'[DIALOG] visible kind=save name={name[:n]}'.encode())
         start=tap('ret');session.expect(b'[DOCUMENT] operation=save name=u63-note.txt status=ready',start,120);state(start,7,2,notices=1,unread=1)
         capture('session-save-toast-light',[(460,38,'Nota guardada',palette['cursor'],palette['paper']),(460,61,name,palette['muted'],palette['paper'])])
-        text('!',lambda n:b'[NOTES] visible bytes=14')
+        text('x',lambda n:b'[NOTES] visible bytes=14')
         start=tap('s','ctrl');session.expect(b'[DIALOG] visible kind=save',start,120)
         start=tap('ret');session.expect(b'[DOCUMENT] operation=save name=u63-note.txt status=exists creation=not-created',start,120);state(start,7,2,notices=2,unread=2)
         start=tap('f11');state(start,7,2,panel=2,notices=2,unread=2)
@@ -96,7 +96,7 @@ def exercise(session,records):
         start=len(session.data);u55.type_text(qmp,session,'ok\n');at=session.expect(b'[SHELL] cmd=echo',start,120);session.expect(b'Session-ok',at,120)
         checked('run cat tmp:u63-note.txt',u55.u54.u53.u50.raw_literal(draft))
         if b'UI terminal input refused:' in session.data or b'UI action refused:' in session.data:raise AssertionError('normal session workflow input refused')
-        records.append({'session_native_workflow':True,'retained_draft':draft+'!','saved_original':draft,'minimize_restore':True,'close_reopen':True,'maximize_restore':True,'empty_desktop_keys_ignored':'bad','retained_terminal_command':'echo Session-ok','real_operation_notices':2,'exclusive_name_refusal':True,'mark_read_clear_read':True,'storage':'tmp: RAM only','input':'real PS/2 keyboard and mouse','scope':'focused U63; older full scenarios not rerun'})
+        records.append({'session_native_workflow':True,'retained_draft':draft+'x','saved_original':draft,'minimize_restore':True,'close_reopen':True,'maximize_restore':True,'empty_desktop_keys_ignored':'bad','retained_terminal_command':'echo Session-ok','real_operation_notices':2,'exclusive_name_refusal':True,'mark_read_clear_read':True,'storage':'tmp: RAM only','input':'real PS/2 keyboard and mouse','scope':'focused U63; older full scenarios not rerun'})
     finally:qmp.close()
 
 if __name__=='__main__':
