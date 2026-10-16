@@ -1,0 +1,19 @@
+TIMESTAMP: 2026-10-16 UTC; implementation and validation in progress.
+RUNNER: Codex implementation architect; no subagents. QEMU10.0.13 TCG,
+ cpu=max,smp1,OVMF,icount3. Native evidence only; no hardware claims.
+BASE: 594f91dd8616402984f5326228513dcd8be9c829 (delivered U64);
+ accepted integration c1c46da607a1bdfb5a3d015860be15412c201089.
+BRANCH: feat/u65-incremental-compositor
+COMMITS: implementation commit follows; final evidence delivery follows.
+SCOPE: Fixed-storage circular damage bands; two-axis shared clipping; exact
+ Notes presentation differences; retained reply-first provider, pointer overlay,
+ input ordering and stamped worker operations. Actual render-work diagnostics.
+GATES: In progress. Initial production153/0. Final production, source witnesses,
+ inherited-case comparison, native TCG, mandatory builds, ABI, resource and
+ protected-tree checks will be recorded before delivery.
+DELIVERABLES: docs/U65_INCREMENTAL_COMPOSITOR.md; damage/repaint production
+ modules; production host tests; native observer; r_u65; one END ledger row;
+ retained kernel/logs/u65 evidence and final source receipts.
+never_touched: kernel/src,shared,init,pm,shell,libveridian,user,userland_rt,tmpfs,
+ registry,assistant,manifest,crates,vfs_server,docs/ring0,docs/audits,
+ conformance/abi-freeze-1.0.manifest.txt; parked table-direct-map-retention.

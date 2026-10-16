@@ -30,7 +30,9 @@ mod tests {
         let graphics = read_anchor("console/src/graphics.rs");
         assert!(graphics.contains("THEME_REQUESTED.try_update"));
         assert!(graphics.contains("desktop.set_theme(theme::at_generation(requested))"));
-        assert!(graphics.contains("COMPOSED_ROWS + 24"));
+        // U65: damage can narrow a strip without widening the provider's budget.
+        assert!(read_anchor("console/src/damage.rs").contains("pub const LINES: usize = 24"));
+        assert!(graphics.contains("crate::damage::Clip"));
     }
 
     #[test]

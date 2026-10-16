@@ -17,7 +17,8 @@ const FRAME_BYTES: usize = 1 << 21;
 static mut DESKTOP: Option<Desktop> = None;
 static mut ACTIVE: u8 = 0;
 static mut READY: bool = false;
-static mut COMPOSED_ROWS: usize = 0;
+static mut DAMAGE: crate::damage::Damage = crate::damage::Damage::new();
+static mut REPORT_PENDING: bool = false;
 static THEME_REQUESTED: AtomicUsize = AtomicUsize::new(0);
 static mut APPLIED_THEME: usize = 0;
 static POINTER_POSITION: AtomicUsize = AtomicUsize::new(0);
@@ -347,6 +348,7 @@ pub fn initialize(provider_tcb: u64) -> bool {
     // SAFETY: this function and every later renderer access run on the provider.
     unsafe {
         DESKTOP = Some(desktop);
+        (&mut *(&raw mut DAMAGE)).full();
     }
     print("[CONSOLE] graphics ready backend=bochs width=800 height=600 stride=800 bpp=32\n");
     true
@@ -397,7 +399,7 @@ unsafe fn accept_document(workspace: &mut crate::workspace::Workspace) -> bool {
     if let Some(completion) = crate::document_ops::CHANNEL.take_completion() {
         if workspace.document_complete(completion) {
             unsafe {
-                COMPOSED_ROWS = 0;
+                (&mut *(&raw mut DAMAGE)).full();
             }
             if workspace.refresh_after_document() {
                 load_files(&mut workspace.files, files::Root::Ram);
@@ -424,9 +426,10 @@ unsafe fn route_inputs(workspace: &mut crate::workspace::Workspace) -> bool {
             else {
                 break;
             };
+            let before = crate::repaint::Before::new(workspace);
             let command = workspace.handle(event);
             if !matches!(command, Command::None | Command::File(files::Change::None)) {
-                COMPOSED_ROWS = 0;
+                REPORT_PENDING = !matches!(command, Command::TerminalByte(_)) || REPORT_PENDING;
             }
             match command {
                 Command::File(files::Change::Load(root)) => {
@@ -476,6 +479,7 @@ unsafe fn route_inputs(workspace: &mut crate::workspace::Workspace) -> bool {
                 }
                 _ => {}
             }
+            before.invalidate(workspace, &mut *(&raw mut DAMAGE));
             if workspace.active == App::Terminal
                 && matches!(
                     event,
@@ -514,7 +518,7 @@ unsafe fn accept_monitor(workspace: &mut crate::workspace::Workspace) {
     unsafe {
         if let Some(result) = crate::monitor::EXCHANGE.take() {
             if workspace.monitor.complete(result) && workspace.active == App::Processes {
-                COMPOSED_ROWS = 0;
+                (&mut *(&raw mut DAMAGE)).full();
             }
         }
     }
@@ -534,31 +538,17 @@ unsafe fn accept_files(workspace: &mut crate::workspace::Workspace) {
                 }
             };
             if changed && workspace.active == App::Files {
-                COMPOSED_ROWS = 0;
+                (&mut *(&raw mut DAMAGE)).full();
             }
         }
     }
 }
 
-/// At most24 scanlines per door request: publish UART/keyboard first, then
-/// complete the scene without spending a whole client reply deadline in paint.
+/// At most24 scanlines per door request, after replying. Dirty bands share the
+/// same budget as initial composition; new input never restarts unrelated bands.
 pub fn compose_step() {
     use crate::actions::App;
     let mut wake_worker = false;
-    struct Strip {
-        top: usize,
-        bottom: usize,
-    }
-    impl Pixels for Strip {
-        fn pixel(&mut self, x: usize, y: usize, colour: u32) {
-            if y >= self.top && y < self.bottom {
-                NativePixels.pixel(x, y, colour);
-            }
-        }
-        fn bounds(&self) -> (usize, usize, usize, usize) {
-            (0, self.top, WIDTH, self.bottom)
-        }
-    }
     // SAFETY: only the provider calls this after replying; no IPC in paint.
     unsafe {
         if let Some(desktop) = (&mut *(&raw mut DESKTOP)).as_mut() {
@@ -571,28 +561,29 @@ pub fn compose_step() {
             if requested != APPLIED_THEME {
                 desktop.set_theme(theme::at_generation(requested));
                 APPLIED_THEME = requested;
-                COMPOSED_ROWS = 0;
+                (&mut *(&raw mut DAMAGE)).full();
             }
-            if COMPOSED_ROWS >= HEIGHT {
-                return;
+            let damage = &mut *(&raw mut DAMAGE);
+            if let Some(area) = damage.take() {
+                let mut strip = crate::damage::Clip { pixels: &mut NativePixels, area };
+                if workspace.session.visible != Some(App::Terminal) {
+                    workspace.paint(&mut strip, desktop.theme());
+                } else {
+                    desktop.paint_in(&mut strip, workspace.session.layout());
+                }
+                crate::components::toolbar(&mut strip,desktop.theme(),workspace.session.layout(),
+                    workspace.session.visible.map(|app| app as u8).unwrap_or(255));
+                desktop.readiness(&mut strip, READY);
+                workspace.launcher.paint(&mut strip, desktop.theme());
+                crate::session_view::paint(workspace,&mut strip,desktop.theme());
             }
-            let mut strip = Strip {
-                top: COMPOSED_ROWS,
-                bottom: (COMPOSED_ROWS + 24).min(HEIGHT),
-            };
-            if workspace.session.visible != Some(App::Terminal) {
-                workspace.paint(&mut strip, desktop.theme());
-            } else {
-                desktop.paint_in(&mut strip, workspace.session.layout());
-            }
-            crate::components::toolbar(&mut strip,desktop.theme(),workspace.session.layout(),
-                workspace.session.visible.map(|app| app as u8).unwrap_or(255));
-            desktop.readiness(&mut strip, READY);
-            workspace.launcher.paint(&mut strip, desktop.theme());
-            crate::session_view::paint(workspace,&mut strip,desktop.theme());
-            COMPOSED_ROWS = strip.bottom;
-            if COMPOSED_ROWS == HEIGHT {
-                print("[CONSOLE] desktop composed strips=25\n");
+            if damage.idle() && (REPORT_PENDING || damage.finishable()) {
+                let work = damage.finish().unwrap_or_default();
+                REPORT_PENDING = false;
+                print("[RENDER] strips="); decimal(work.strips);
+                print(" pixels="); decimal(work.pixels);
+                print(" full="); decimal(usize::from(work.full)); print("\n");
+                print("[CONSOLE] desktop composed strips="); decimal(work.strips); print("\n");
                 print("[CONSOLE] desktop theme=");
                 for &byte in desktop.theme().name {
                     let bytes = [byte];

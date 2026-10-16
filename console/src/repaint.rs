@@ -1,0 +1,162 @@
+//! Presentation differences, independent of devices, IPC and event transport.
+//! New applications get a conservative content repaint; global layers get a full one.
+use crate::{actions::App, damage::Damage, layout::Rect, workspace::Workspace};
+
+const CONTENT: Rect = Rect::new(32, 100, 736, 400);
+
+pub struct Before {
+    app: App,
+    visible: Option<App>,
+    overlay: bool,
+    maximized: bool,
+    toast: Option<u64>,
+    hint: &'static [u8],
+    notes: Option<NoteView>,
+}
+impl Before {
+    pub fn new(w: &Workspace) -> Self {
+        Self {
+            app: w.active,
+            visible: w.session.visible,
+            overlay: obscured(w),
+            maximized: w.session.layout().window.x == 0,
+            toast: w.activity.toast,
+            hint: w.hint(),
+            notes: (w.session.visible == Some(App::Notes) && !obscured(w))
+                .then(|| NoteView::new(&w.notes)),
+        }
+    }
+    #[inline(never)]
+    pub fn invalidate(self, w: &Workspace, damage: &mut Damage) {
+        if self.app != w.active
+            || self.visible != w.session.visible
+            || self.overlay
+            || obscured(w)
+            || self.maximized != (w.session.layout().window.x == 0)
+            || self.toast != w.activity.toast
+            || self.hint != w.hint()
+        {
+            damage.full();
+        } else if let Some(before) = self.notes {
+            before.invalidate(&w.notes, damage);
+        } else if w.session.visible.is_some() && w.active != App::Terminal {
+            damage.add(CONTENT);
+        }
+    }
+}
+fn obscured(w: &Workspace) -> bool {
+    w.launcher.open || w.dialog.is_some() || w.session.panel != crate::session::Panel::None
+}
+
+/// Exact small presentation state: no text copies, hashes or model-sized temporaries.
+struct NoteView {
+    active: usize,
+    live: [bool; crate::notebook::CAPACITY],
+    labels: [u64; crate::notebook::CAPACITY],
+    dirty: [bool; crate::notebook::CAPACITY],
+    pending: [bool; crate::notebook::CAPACITY],
+    name: [u8; 32],
+    revision: u64,
+    top: usize,
+    selection: Option<(usize, usize)>,
+    position: (usize, usize),
+    length: usize,
+    query: crate::buffer::Buffer<32>,
+    search_open: bool,
+    search_editing: bool,
+    status: Option<&'static str>,
+}
+impl NoteView {
+    fn new(n: &crate::notes::Notes) -> Self {
+        let active = n.notebook.active;
+        Self {
+            active,
+            live: n.notebook.live,
+            labels: n.notebook.labels,
+            dirty: core::array::from_fn(|i| {
+                if i == active {
+                    n.dirty()
+                } else {
+                    n.notebook.slots[i].dirty()
+                }
+            }),
+            pending: core::array::from_fn(|i| {
+                if i == active {
+                    n.pending.is_some()
+                } else {
+                    n.notebook.slots[i].pending.is_some()
+                }
+            }),
+            name: n.name,
+            revision: n.revision,
+            top: n.document.top,
+            selection: n.selection(),
+            position: n.document.position(),
+            length: n.document.text.len,
+            query: n.search.query,
+            search_open: n.search.open,
+            search_editing: n.search.editing,
+            status: n.status,
+        }
+    }
+    fn caret(&self) -> Option<Rect> {
+        let (row, col) = self.position;
+        (!self.search_editing && row >= self.top && row < self.top + crate::document::LINES).then(
+            || {
+                Rect::new(
+                    64 + col * 8,
+                    crate::notes::TEXT_Y + (row - self.top) * 16,
+                    2,
+                    14,
+                )
+            },
+        )
+    }
+    fn invalidate(self, n: &crate::notes::Notes, damage: &mut Damage) {
+        let after = Self::new(n);
+        let switched = self.active != after.active || self.labels != after.labels;
+        if switched
+            || self.live != after.live
+            || self.dirty != after.dirty
+            || self.pending != after.pending
+            || self.name != after.name
+        {
+            damage.add(Rect::new(32, 100, 736, 44));
+        }
+        if switched
+            || self.name != after.name
+            || self.dirty[self.active] != after.dirty[after.active]
+            || self.pending[self.active] != after.pending[after.active]
+        {
+            damage.add(Rect::new(32, 144, 736, 32));
+        }
+        if self.search_open != after.search_open {
+            damage.add(Rect::new(56, 176, 688, 28));
+        }
+        if switched
+            || self.revision != after.revision
+            || self.top != after.top
+            || self.selection != after.selection
+        {
+            damage.add(crate::notes::BODY);
+        } else if self.position != after.position || self.search_editing != after.search_editing {
+            if let Some(area) = self.caret() {
+                damage.add(area);
+            }
+            if let Some(area) = after.caret() {
+                damage.add(area);
+            }
+        }
+        if switched
+            || self.length != after.length
+            || self.position != after.position
+            || self.query != after.query
+            || self.search_open != after.search_open
+            || self.search_editing != after.search_editing
+            || self.status != after.status
+            || self.revision != after.revision
+        {
+            damage.add(Rect::new(56, 440, 688, 60));
+        }
+    }
+}

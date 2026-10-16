@@ -19,7 +19,9 @@ mod tests {
     #[test]
     fn progressive_composition_stays_with_the_serving_provider() {
         let graphics = read_anchor("console/src/graphics.rs");
-        assert!(graphics.contains("COMPOSED_ROWS + 24"));
+        // U65: progressive and partial composition use the same bounded scheduler.
+        assert!(read_anchor("console/src/damage.rs").contains("pub const LINES: usize = 24"));
+        assert!(graphics.contains("crate::damage::Clip"));
         // U63: toolbar geometry follows the visible session frame.
         assert!(graphics.contains("crate::components::toolbar(&mut strip"));
         assert!(graphics.contains("workspace.session.layout()"));

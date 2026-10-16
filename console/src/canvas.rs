@@ -4,7 +4,7 @@ pub use crate::layout::{HEIGHT, WIDTH};
 
 pub trait Pixels {
     fn pixel(&mut self, x: usize, y: usize, colour: u32);
-    /// Exclusive clip bounds for incremental initial composition.
+    /// Exclusive two-axis clip bounds for progressive and damaged-region composition.
     fn bounds(&self) -> (usize, usize, usize, usize) {
         (0, 0, WIDTH, HEIGHT)
     }

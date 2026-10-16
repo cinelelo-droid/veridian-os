@@ -147,3 +147,4 @@ commit it names, not a standing contract.
 - [U63 desktop session](U63_DESKTOP_SESSION.md) — view lifecycle, overview and real operation notifications.
 
 - [U64 document workbench](U64_DOCUMENT_WORKBENCH.md) — multiple documents, shared history budget and per-document save ownership.
+- [U65 composição incremental](U65_INCREMENTAL_COMPOSITOR.md) — regiões limitadas, atualização seletiva do editor e provas de equivalência visual.

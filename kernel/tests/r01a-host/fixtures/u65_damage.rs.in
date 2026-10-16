@@ -1,0 +1,117 @@
+// These tests execute production scheduling, classification, clipping and painters.
+fn u65_scene(w: &workspace::Workspace, p: &mut impl canvas::Pixels, t: &theme::Theme) {
+    w.paint(p,t);
+    components::toolbar(p,t,w.session.layout(),w.session.visible.map(|a|a as u8).unwrap_or(255));
+    w.launcher.paint(p,t);
+    session_view::paint(w,p,t);
+}
+fn u65_drain(w: &workspace::Workspace, p: &mut U55Pixels, t: &theme::Theme, d: &mut damage::Damage) -> damage::Work {
+    while let Some(area)=d.take() {assert!(area.height<=24);u65_scene(w,&mut damage::Clip{pixels:p,area},t);}
+    d.finish().unwrap_or_default()
+}
+fn u65_equal(w: &workspace::Workspace, p: &U55Pixels, t: &theme::Theme) {
+    let mut full=U55Pixels::new();u65_scene(w,&mut full,t);
+    let mismatch=full.pixels.iter().zip(&p.pixels).position(|(a,b)|a!=b);
+    assert_eq!(mismatch,None,"first wrong pixel at {:?}",mismatch.map(|i|(i%800,i/800)));
+}
+fn u65_input(w: &mut workspace::Workspace, e: desktop_events::Event, p: &mut U55Pixels, t: &theme::Theme) -> damage::Work {
+    let mut d=damage::Damage::new();let before=repaint::Before::new(w);w.handle(e);before.invalidate(w,&mut d);
+    let work=u65_drain(w,p,t,&mut d);u65_equal(w,p,t);work
+}
+#[test]
+fn u65_scheduler_clips_overflow_and_has_fixed_storage() {
+    use layout::Rect;let mut d=damage::Damage::new();assert!(core::mem::size_of::<damage::Damage>()<=160);
+    for r in [Rect::new(800,0,1,1),Rect::new(0,600,1,1),Rect::new(0,0,0,1),Rect::new(usize::MAX,usize::MAX,99,99)] {d.add(r);}
+    assert!(d.take().is_none());assert!(d.finish().is_none());
+    d.add(Rect::new(799,599,usize::MAX,usize::MAX));assert_eq!(d.take(),Some(Rect::new(799,576,1,24)));
+    assert_eq!(d.finish(),Some(damage::Work{strips:1,pixels:24,full:false}));
+}
+#[test]
+fn u65_merge_requeue_and_full_promotion_keep_all_pending_work() {
+    use layout::Rect;let mut d=damage::Damage::new();d.add(Rect::new(10,10,10,2));d.add(Rect::new(15,15,20,1));
+    assert_eq!(d.take(),Some(Rect::new(10,0,25,24)));d.add(Rect::new(50,1,2,2));
+    assert_eq!(d.take(),Some(Rect::new(50,0,2,24)));assert_eq!(d.finish().unwrap().pixels,27*24);
+    d.full();for _ in 0..3 {d.take().unwrap();}d.full();let mut count=0;while d.take().is_some(){count+=1;}
+    let work=d.finish().unwrap();assert_eq!(count,25);assert_eq!(work.strips,28);assert_eq!(work.pixels,28*800*24);assert!(work.full);
+}
+#[test]
+fn u65_round_robin_prevents_top_edit_starvation() {
+    let mut d=damage::Damage::new();d.full();let mut visited=[false;25];
+    for _ in 0..25 {d.add(layout::Rect::new(1,1,1,1));let r=d.take().unwrap();visited[r.y/24]=true;}
+    assert!(visited.into_iter().all(|v|v));assert!(d.take().is_some());assert!(d.take().is_none());
+}
+#[test]
+fn u65_shared_clip_enforces_both_axes_and_parent_bounds() {
+    use canvas::Pixels;let mut p=U55Pixels::new();p.top=10;p.bottom=20;
+    let mut clip=damage::Clip{pixels:&mut p,area:layout::Rect::new(100,5,10,30)};
+    assert_eq!(clip.bounds(),(100,10,110,20));
+    for y in 0..40 {for x in 90..120 {clip.pixel(x,y,7);}}
+    assert_eq!(p.pixels.iter().filter(|&&v|v==7).count(),100);
+    assert!(p.pixels[480000..].iter().all(|&v|v==0xdeadbeef));
+}
+#[test]
+fn u65_cursor_edit_and_ignored_input_have_smaller_exact_work() {
+    use desktop_events::Event as E;let t=&theme::THEMES[0];let mut w=workspace::Workspace::new();w.open(actions::App::Notes);
+    let mut p=U55Pixels::new();u65_scene(&w,&mut p,t);
+    let first=u65_input(&mut w,E::Key(b'a'),&mut p,t);assert!(!first.full);assert!(first.pixels<480000*7/10);
+    let next=u65_input(&mut w,E::Key(b'b'),&mut p,t);assert!(next.pixels<first.pixels);
+    let cursor=u65_input(&mut w,E::Edit(keyboard::Edit::Left),&mut p,t);assert!(cursor.pixels<480000*15/100);assert!(cursor.strips<10);
+    u65_input(&mut w,E::Edit(keyboard::Edit::Home),&mut p,t);
+    let no_op=u65_input(&mut w,E::Edit(keyboard::Edit::Left),&mut p,t);assert_eq!(no_op,damage::Work::default());
+}
+#[test]
+fn u65_notes_selection_search_clipboard_tabs_and_close_match_full_both_themes() {
+    use desktop_events::Event as E;use keyboard::{Edit as K,Navigation as N};
+    for t in theme::THEMES.iter(){let mut w=workspace::Workspace::new();w.open(actions::App::Notes);let mut p=U55Pixels::new();u65_scene(&w,&mut p,t);
+        let events=[E::Key(b'a'),E::Key(b'b'),E::Key(b'\n'),E::Key(b'a'),E::Edit(K::Home),E::SelectEdit(K::Right),E::Key(3),E::Key(24),E::Key(22),E::Key(26),E::Key(25),E::Key(6),E::Key(b'a'),E::Key(b'\n'),E::Key(7),E::Navigate(N::Down),E::Key(27),E::Key(20),E::Key(b'c'),E::DocumentNext(false),E::Key(23),E::Key(27),E::DocumentNext(true),E::Key(23),E::Key(b'\n')];
+        for e in events {u65_input(&mut w,e,&mut p,t);}
+    }
+}
+#[test]
+fn u65_notes_scroll_wrap_empty_placeholder_and_clicks_match_full() {
+    use desktop_events::Event as E;let t=&theme::THEMES[1];let mut w=workspace::Workspace::new();w.open(actions::App::Notes);
+    for _ in 0..81 {w.notes.key(b'x');}for _ in 0..16 {w.notes.key(b'\n');w.notes.key(b'y');}
+    let mut p=U55Pixels::new();u65_scene(&w,&mut p,t);
+    for e in [E::Navigate(keyboard::Navigation::PageUp),E::SelectNavigate(keyboard::Navigation::Up),E::Click(73,231),E::Key(1),E::Key(8),E::Key(26),E::Key(25)] {u65_input(&mut w,e,&mut p,t);}
+}
+#[test]
+fn u65_partial_initial_scene_converges_with_interleaved_edits_and_theme_reset() {
+    use desktop_events::Event as E;for t in theme::THEMES.iter(){let mut w=workspace::Workspace::new();w.open(actions::App::Notes);let mut p=U55Pixels::new();let mut d=damage::Damage::new();d.full();
+        for i in 0..40 {let before=repaint::Before::new(&w);w.handle(E::Key(b'a'+i%26));before.invalidate(&w,&mut d);if let Some(area)=d.take(){u65_scene(&w,&mut damage::Clip{pixels:&mut p,area},t);}}
+        d.full();u65_drain(&w,&mut p,t,&mut d);u65_equal(&w,&p,t);
+    }
+}
+#[test]
+fn u65_generic_apps_and_hint_transitions_remain_pixel_equivalent() {
+    use desktop_events::Event as E;for t in theme::THEMES.iter(){for app in [actions::App::Files,actions::App::Processes,actions::App::Preferences,actions::App::Help]{
+        let mut w=workspace::Workspace::new();w.open(app);let mut p=U55Pixels::new();u65_scene(&w,&mut p,t);
+        for e in [E::Key(b'a'),E::Key(b'v'),E::Key(b'\t'),E::Navigate(keyboard::Navigation::Down),E::Click(400,250)]{u65_input(&mut w,e,&mut p,t);}
+    }}
+}
+#[test]
+fn u65_global_layers_use_full_fallback_and_hidden_terminal_has_no_damage() {
+    use desktop_events::Event as E;let t=&theme::THEMES[0];let mut w=workspace::Workspace::new();let mut d=damage::Damage::new();
+    let before=repaint::Before::new(&w);w.handle(E::Key(b'x'));before.invalidate(&w,&mut d);assert!(d.idle());
+    w.open(actions::App::Notes);let mut p=U55Pixels::new();u65_scene(&w,&mut p,t);
+    for e in [E::Launcher,E::Key(b'n'),E::Key(27),E::Overview,E::Key(27),E::Activity,E::Key(27),E::Key(19),E::Key(b'x'),E::Key(27)]{assert!(u65_input(&mut w,e,&mut p,t).full);}
+}
+#[test]
+fn u65_pointer_restore_partial_repaint_and_move_leave_no_ghosts() {
+    use desktop_events::Event as E;for t in theme::THEMES.iter(){
+        let mut w=workspace::Workspace::new();w.open(actions::App::Notes);w.notes.key(b'a');
+        let mut surface=U56Surface::new();u65_scene(&w,&mut surface,t);let mut pointer=pointer::Pointer::new();pointer.show(&mut surface,t,64,212);
+        let mut d=damage::Damage::new();let before=repaint::Before::new(&w);w.handle(E::Key(b'b'));before.invalidate(&w,&mut d);
+        while let Some(area)=d.take(){pointer.hide(&mut surface);u65_scene(&w,&mut damage::Clip{pixels:&mut surface,area},t);pointer.show(&mut surface,t,64,212);}
+        pointer.hide(&mut surface);pointer.show(&mut surface,t,780,420);
+        let mut full=U56Surface::new();u65_scene(&w,&mut full,t);let mut clean=pointer::Pointer::new();clean.show(&mut full,t,780,420);assert_eq!(surface.0,full.0);
+    }
+}
+#[test]
+fn u65_rect_union_never_loses_requested_pixels() {
+    let mut d=damage::Damage::new();let mut wanted=vec![false;480000];let mut covered=vec![false;480000];let mut seed=41u64;
+    for _ in 0..500 {seed=seed.wrapping_mul(6364136223846793005).wrapping_add(1);let x=(seed>>32) as usize%840;let y=(seed>>42) as usize%640;let width=(seed>>10) as usize%64;let height=(seed>>20) as usize%50;
+        d.add(layout::Rect::new(x,y,width,height));for py in y.min(600)..(y+height).min(600){for px in x.min(800)..(x+width).min(800){wanted[py*800+px]=true;}}
+    }
+    let mut count=0;while let Some(r)=d.take(){count+=1;for y in r.y..r.y+r.height{for x in r.x..r.x+r.width{covered[y*800+x]=true;}}}
+    assert!(count<=25);assert!(wanted.into_iter().zip(covered).all(|(w,c)|!w||c));
+}

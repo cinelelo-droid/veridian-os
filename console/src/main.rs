@@ -68,6 +68,8 @@ mod monitor;
 mod mouse;
 mod notes;
 mod notebook;
+mod damage;
+mod repaint;
 mod pointer;
 mod preferences;
 mod provider;
