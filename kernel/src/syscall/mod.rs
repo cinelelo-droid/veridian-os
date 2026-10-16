@@ -3394,6 +3394,36 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 rx_frame.rax,
                                 tcb.state
                             );
+                            // Wipe forensics: scan the 4 KiB page holding the
+                            // saved frame — count live words below/inside/above
+                            // the 0x80-byte frame slot and dump the first
+                            // nonzero neighborhood. Distinguishes a whole-page
+                            // wipe (PMM/direct-map aliasing) from a
+                            // structure-sized overwrite at ktop-0x80.
+                            let frame_addr = tcb.syscall_frame;
+                            let page_base = frame_addr & !0xfffu64;
+                            let (mut lo, mut hi) = (u64::MAX, 0u64);
+                            let mut nz = 0usize;
+                            for off in (0u64..0x1000).step_by(8) {
+                                let v = unsafe { *((page_base + off) as *const u64) };
+                                if v != 0 {
+                                    nz += 1;
+                                    if off < lo {
+                                        lo = off;
+                                    }
+                                    hi = off;
+                                }
+                            }
+                            crate::serial_println!(
+                                "[L02-DIAG]   frame={:#x} page={:#x} nonzero_words={} first={:#x} last={:#x} ktop={:#x} rt={:?}",
+                                frame_addr,
+                                page_base,
+                                nz,
+                                if nz == 0 { 0 } else { page_base + lo },
+                                if nz == 0 { 0 } else { page_base + hi },
+                                tcb.kernel_stack_top,
+                                tcb.reply_thread
+                            );
                         }
                         return None;
                     }
