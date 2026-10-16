@@ -1839,17 +1839,31 @@ fn pick_next_inner(q: &mut CoreQueue) -> usize {
     for pri in (0..NUM_PRIORITIES).rev() {
         let mut curr = q.ready[pri].head;
         while let Some(idx) = curr {
-            let (next, runnable) = {
+            let (next, runnable, save_pending) = {
                 let thread = THREADS[idx].lock();
                 if let Some(ref entry) = *thread {
                     (
                         entry.tcb.next_ready,
                         entry.tcb.state == ThreadState::Ready && !entry.tcb.is_migrating,
+                        entry.tcb.switch_out_pending.is_some(),
                     )
                 } else {
-                    (None, false)
+                    (None, false, false)
                 }
             };
+            // L11 (deferred-save window): a Ready thread whose register
+            // save is still deferred to its outgoing core's switch_to
+            // (`switch_out_pending`) is a legitimate queue entry but its
+            // `switch_ctx` does NOT yet hold the saved context — picking
+            // it now hands switch_to a stale rsp that can point at reused,
+            // zeroed stack (the L13-7 corrupt resume frame). Skip it
+            // WITHOUT unlinking: the entry stays queued and becomes
+            // pickable as soon as the deferred save lands. Truly stale
+            // entries below are still unlinked (the old contract).
+            if save_pending {
+                curr = next;
+                continue;
+            }
             if runnable {
                 remove_from_ready_queues_inner(q, idx);
                 return idx;
@@ -4057,6 +4071,35 @@ fn execute_switch(pending: PendingSwitch) {
                         e.tcb.kernel_stack_top,
                     )
                 });
+                // Full wait/save context of the refused frame —
+                // `rsp == syscall_frame - 56` names a stale fastpath mock
+                // (a pick consumed the pre-save switch_ctx of a thread
+                // whose deferred switch-out save had not landed), while a
+                // non-matching rsp names a different producer.
+                let new_wait_ctx = THREADS[new_idx].lock().as_ref().map(|e| {
+                    (
+                        e.tcb.syscall_frame,
+                        e.tcb.switch_out_pending,
+                        e.tcb.is_migrating,
+                        e.tcb.dying,
+                        e.tcb.assigned_cpu,
+                        e.tcb.active_on_cpu,
+                        e.tcb.ipc_deadline,
+                    )
+                });
+                crate::serial_println!(
+                    "[L13-7]   new_wait(syscall_frame={:?} sw_out={:?} migr={:?} dying={:?} cpu={:?} on={:?} deadline={:?}) rsp_vs_mock={:?}",
+                    new_wait_ctx.map(|t| t.0),
+                    new_wait_ctx.map(|t| t.1),
+                    new_wait_ctx.map(|t| t.2),
+                    new_wait_ctx.map(|t| t.3),
+                    new_wait_ctx.map(|t| t.4),
+                    new_wait_ctx.map(|t| t.5),
+                    new_wait_ctx.map(|t| t.6),
+                    new_wait_ctx.map(|t| {
+                        if t.0 != 0 { (new_rsp as i64).wrapping_sub(t.0 as i64 - 56) } else { i64::MIN }
+                    })
+                );
                 let old_state = pending.old_idx.and_then(|oi| {
                     THREADS[oi].lock().as_ref().map(|e| {
                         (
