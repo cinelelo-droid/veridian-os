@@ -4,13 +4,16 @@
 //! pattern). Looks the block provider up as `blk`, HELLOs it with a copy
 //! of this server's receive endpoint, mounts the fixed-layout VRD1FS
 //! THROUGH the provider, registers itself as `vfs`, and serves
-//! open/read/close to clients. Per the addendum, data crosses the IPC in
-//! bounded 8-word register chunks over pure SEND+RECV (no reply-chain
-//! machinery on this path); the device-level streaming (one virtio-blk
-//! request per range) stays at the provider. Single-threaded and
-//! single-client: the serve loop and the provider transport calls are
-//! phase-separated, so the one receive endpoint never multiplexes
-//! concurrent traffic.
+//! open/read/write/close to clients. Per the addendum, data crosses the
+//! IPC in bounded 8-word register chunks over pure SEND+RECV (no
+//! reply-chain machinery on this path); the device-level streaming (one
+//! virtio-blk request per range) stays at the provider. Writes arrive as
+//! the same bounded chunks on the requester→server direction
+//! ([`D3_VFS_WCHUNK`], staged exactly like the provider's STORE_CHUNK)
+//! plus a [`D3_VFS_WRITE`] commit — the 10.6 write path the serve loop
+//! was contracted for. Single-threaded and single-client: the serve loop
+//! and the provider transport calls are phase-separated, so the one
+//! receive endpoint never multiplexes concurrent traffic.
 
 #![no_std]
 #![no_main]
@@ -27,9 +30,10 @@ use libveridian::types::{
     MessageRegisters, RecvOutput,
 };
 use veridian_shared::d3_contract::{
-    D3_CHUNK_BYTES, D3_CHUNK_DATA_WORDS, D3_OP_CHUNK, D3_OP_DONE, D3_OP_ERR, D3_OP_HELLO,
-    D3_OP_LOAD_RANGE, D3_OP_STORE_CHUNK, D3_OP_STORE_RANGE, D3_VFS_CLOSE, D3_VFS_HELLO,
-    D3_VFS_OPEN, D3_VFS_READ,
+    pack_chunk_words, splice_write_chunk, D3_CHUNK_BYTES, D3_CHUNK_DATA_WORDS, D3_OP_CHUNK,
+    D3_OP_DONE, D3_OP_ERR,
+    D3_OP_HELLO, D3_OP_LOAD_RANGE, D3_OP_STORE_CHUNK, D3_OP_STORE_RANGE, D3_VFS_CLOSE,
+    D3_VFS_HELLO, D3_VFS_OPEN, D3_VFS_READ, D3_VFS_STAGE_BYTES, D3_VFS_WCHUNK, D3_VFS_WRITE,
 };
 use veridian_vfs_proto::{
     BlockVfsTransport, BufferRef, FileDescriptor, FileMode, OpenFlags, PathRef, ProcessId,
@@ -43,6 +47,13 @@ const OP_TIMEOUT_US: u64 = 5_000_000;
 /// cap transfer) — every client-facing response SENDs here.
 static mut CLIENT_EP: u64 = 0;
 
+/// The write stage (the requester-side mirror of the provider's
+/// PROVIDER_STAGE): D3_VFS_WCHUNK messages splice in sequentially, the
+/// D3_VFS_WRITE commit consumes `stage[..len]`.
+static mut WRITE_STAGE: [u8; D3_VFS_STAGE_BYTES] = [0; D3_VFS_STAGE_BYTES];
+/// Bytes staged so far by the current write stream.
+static mut WRITE_STAGED: usize = 0;
+
 #[panic_handler]
 fn panic(_: &PanicInfo) -> ! {
     loop {
@@ -55,9 +66,11 @@ pub extern "C" fn _start() -> ! {
     print("[VFS] alive\n");
 
     // 1. Look the block provider up (bounded retry — the driver registers
-    //    `blk` after its D1/D2/D3a evidence).
+    //    `blk` only after its whole D1/D2/D3a device-evidence sequence, so
+    //    this rendezvous must outlast it; mirrors the client's 512-round
+    //    `vfs` lookup bound on the other side).
     let mut provider_ep = u64::MAX;
-    for _ in 0..256 {
+    for _ in 0..512 {
         let mut msg = MessageRegisters::new();
         msg.words[0] = OP_LOOKUP;
         let name_words = ServiceName::from_str("blk").into_words();
@@ -166,16 +179,31 @@ fn serve(
             D3_VFS_OPEN => {
                 let name = name_from_words(&out[5..9]);
                 let name_len = name.iter().position(|&byte| byte == 0).unwrap_or(32);
+                // Optional flags word (message word5 → out[9], gated on the
+                // received length — a 5-word OPEN is the pre-extension
+                // READ-only shape). The client library refuses write on a
+                // READ-opened handle, so write streams need WRITE/RDWR here;
+                // the transport still enforces the entry's writable-mask bit.
+                let flags = if out[2] >= 6 {
+                    OpenFlags::from(out[9] as u32)
+                } else {
+                    OpenFlags::READ
+                };
                 let response = client.open(
                     PathRef::new(name.as_ptr() as u64, name_len as u32),
-                    OpenFlags::READ,
+                    flags,
                     FileMode::empty(),
                 );
                 match response {
                     Ok(fd) => {
                         send_one(target, fd.0 as u64);
                     }
-                    Err(_) => {
+                    Err(e) => {
+                        // Fail-visible: name the reject so a silent
+                        // ERR reply can be told apart from a lost reply.
+                        print("[VFS] open err=");
+                        print_hex(e as i32 as u64);
+                        print("\n");
                         send_one(target, D3_OP_ERR);
                     }
                 }
@@ -188,7 +216,10 @@ fn serve(
                     Ok(bytes) => {
                         send_chunked(target, &file_buf[..bytes as usize]);
                     }
-                    Err(_) => {
+                    Err(e) => {
+                        print("[VFS] read err=");
+                        print_hex(e as i32 as u64);
+                        print("\n");
                         send_one(target, D3_OP_ERR);
                     }
                 }
@@ -197,6 +228,47 @@ fn serve(
                 let fd = FileDescriptor::new(out[5] as i32);
                 let _ = client.close(fd);
                 send_one(target, 0);
+            }
+            D3_VFS_WCHUNK => {
+                // Requester→server write stream (the STORE_CHUNK mirror):
+                // sequential splice into WRITE_STAGE; a dropped chunk only
+                // fails the commit's coverage check — never a response here,
+                // the commit carries the verdict.
+                let off = out[5] as usize;
+                let words: &[u64; D3_CHUNK_DATA_WORDS] =
+                    out[6..6 + D3_CHUNK_DATA_WORDS].try_into().unwrap();
+                unsafe {
+                    splice_write_chunk(
+                        &mut *(&raw mut WRITE_STAGE),
+                        &mut *(&raw mut WRITE_STAGED),
+                        off,
+                        words,
+                    );
+                }
+            }
+            D3_VFS_WRITE => {
+                let fd = FileDescriptor::new(out[5] as i32);
+                let len = out[6] as usize;
+                let staged = unsafe { WRITE_STAGED };
+                let result = if len <= D3_VFS_STAGE_BYTES && len <= staged {
+                    let stage = unsafe { &*(&raw const WRITE_STAGE) };
+                    client.write(fd, BufferRef::new(stage.as_ptr() as u64, len as u32))
+                } else {
+                    Err(VfsError::InvalidInput)
+                };
+                // The stage belongs to the stream that committed — never
+                // let its coverage leak into a later stream.
+                unsafe {
+                    WRITE_STAGED = 0;
+                }
+                match result {
+                    Ok(bytes) if bytes as usize == len => {
+                        send_one(target, D3_OP_DONE);
+                    }
+                    _ => {
+                        send_one(target, D3_OP_ERR);
+                    }
+                }
             }
             _ => {
                 send_one(target, D3_OP_ERR);
@@ -221,6 +293,7 @@ fn name_from_words(words: &[u64]) -> [u8; 32] {
 fn provider_read_range(ep: u64, lba: u64, count: u64, buf: &mut [u8]) -> VfsResult<()> {
     let req = [D3_OP_LOAD_RANGE, lba, count, 0, 0, 0, 0, 0];
     if send_words(ep, &req) != 0 {
+        print("[VFS] range send fail\n");
         return Err(VfsError::IoError);
     }
     let mut out = [0u64; 16];
@@ -230,7 +303,14 @@ fn provider_read_range(ep: u64, lba: u64, count: u64, buf: &mut [u8]) -> VfsResu
         if w0 == D3_OP_DONE {
             return receiver.finish().map_err(|_| VfsError::IoError);
         }
-        if w0 != D3_OP_CHUNK || w0 == u64::MAX || out[2] != 8 {
+        if w0 != D3_OP_CHUNK || w0 >= u64::MAX - 2 || out[2] != 8 {
+            if w0 >= u64::MAX - 2 {
+                print("[VFS] range recv timeout\n");
+            } else {
+                print("[VFS] range bad op=");
+                print_hex(w0);
+                print("\n");
+            }
             return Err(VfsError::IoError);
         }
         receiver.push(out[5], &out[6..12]).map_err(|_| VfsError::IoError)?;
@@ -246,12 +326,11 @@ fn provider_write_range(ep: u64, lba: u64, data: &[u8]) -> VfsResult<()> {
         let mut msg = [0u64; 8];
         msg[0] = D3_OP_STORE_CHUNK;
         msg[1] = off as u64;
-        for i in 0..D3_CHUNK_DATA_WORDS {
-            let base = off + i * 8;
-            let mut word_bytes = [0u8; 8];
-            word_bytes.copy_from_slice(&data[base..base + 8]);
-            msg[2 + i] = u64::from_le_bytes(word_bytes);
-        }
+        // pack_chunk_words bounds the tail: 512 % 48 = 32, so the last
+        // chunk of every sector write carries 4 words + zero pad — the
+        // unguarded copy this replaces panicked on data[len..len+8].
+        let end = core::cmp::min(off + D3_CHUNK_BYTES, data.len());
+        msg[2..8].copy_from_slice(&pack_chunk_words(&data[off..end]));
         if send_words(ep, &msg) != 0 {
             return Err(VfsError::IoError);
         }
@@ -284,14 +363,11 @@ fn send_chunked(ep: u64, data: &[u8]) {
         let mut msg = [0u64; 8];
         msg[0] = D3_OP_CHUNK;
         msg[1] = off as u64;
-        for i in 0..D3_CHUNK_DATA_WORDS {
-            let base = off + i * 8;
-            if base + 8 <= data.len() {
-                let mut word_bytes = [0u8; 8];
-                word_bytes.copy_from_slice(&data[base..base + 8]);
-                msg[2 + i] = u64::from_le_bytes(word_bytes);
-            }
-        }
+        // Partial tail words must carry their real bytes (zero-padded) —
+        // a whole-words-only copy silently zeroes the last len%8 bytes of
+        // an arbitrary-length file read.
+        let end = core::cmp::min(off + D3_CHUNK_BYTES, data.len());
+        msg[2..8].copy_from_slice(&pack_chunk_words(&data[off..end]));
         if send_words(ep, &msg) != 0 {
             return;
         }
@@ -351,7 +427,8 @@ fn send_one(ep: u64, word: u64) -> u64 {
 
 /// SYS_RECV with the 128-byte RecvOutput landing in `out` (16 u64 words:
 /// sender_tid, label, length, badge, words[0..8], caps_count, slots).
-/// Returns the received word0 (rax), or MAX on timeout/error.
+/// Returns the received word0 (rax); IPC errors ride the top of the u64
+/// range — MAX (generic), MAX-1 (SYS_ERR_IPC_TIMEOUT), MAX-2 (copyout).
 fn recv_out(ep: u64, out: &mut [u64; 16], timeout_us: u64) -> u64 {
     let ret: u64;
     unsafe {
@@ -375,4 +452,16 @@ fn park() -> ! {
     loop {
         yield_now();
     }
+}
+
+/// Diagnostic hex dump of one u64 (serial-only debug aid).
+fn print_hex(v: u64) {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut buf = [0u8; 18];
+    buf[0] = b'0';
+    buf[1] = b'x';
+    for i in 0..16 {
+        buf[2 + i] = HEX[((v >> (60 - i * 4)) & 0xf) as usize];
+    }
+    print(unsafe { core::str::from_utf8_unchecked(&buf) });
 }
