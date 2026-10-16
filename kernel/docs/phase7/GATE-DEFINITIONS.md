@@ -152,6 +152,15 @@ same-machine cross-path. Harness caveat: a second checkout nested INSIDE the
 first worktree breaks the kernel link — cargo concatenates ancestor
 `.cargo/config.toml` rustflags and passes `-Tkernel/linker.ld` twice.
 
+Cross-path as a first-class gate mode: `repro-check.ps1 -CrossPathRoot
+<sibling>` builds run 2 in a sibling checkout (its own `create-disk.ps1`)
+instead of a second build in the same tree, then compares the artifact sets
+across the two paths. Guards, all verdict `ERROR` on violation: sibling must
+be a VeridianOS checkout, at the **same HEAD** (verified via `git rev-parse`),
+not this tree, and not nested inside/containing it. The merge gate
+auto-detects same-HEAD `l18x-*` siblings next to the worktree
+(`-CrossPathRoot` overrides, `-NoCrossPath` forces same-path).
+
 Cross-machine (different user/toolchain roots): **measured on lane18 @
 post-merge 06f75be, nightly-2026-09-02** — evidence
 `tools/ci-evidence/l18-sysroot-remap-*.txt`. `-RemapPathPrefix` now also
@@ -176,22 +185,45 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\ci-merge-gate.ps1
 ```
 
 This is the single pre-merge bar. It runs, in order:
-`repro-check.ps1 -FailOnDiff -RemapPathPrefix veridian` (canonical-roots
-reproducibility, hard gate) and — when `qemu-system-x86_64` is discoverable
-on the host — `ci-boot-smoke.ps1 -Profile default,storage` (default boot
-chain + virtio-blk/VT-d storage row). Without QEMU the boot leg reports
-`boot=skipped` and the gate stands on repro alone. Both children acquire the
-shared lane mutexes themselves; the gate takes no extra lock.
+
+1. `repro-check.ps1 -FailOnDiff -RemapPathPrefix veridian` — canonical-roots
+   reproducibility, hard gate. When a same-HEAD `l18x-*` sibling checkout
+   exists next to the worktree (or `-CrossPathRoot` is given), the second
+   build runs there → true cross-path identity; otherwise two same-path
+   builds (`repro_mode` on the verdict line records which ran).
+2. `ci-boot-smoke.ps1 -Profile default,storage` — default boot chain +
+   virtio-blk/VT-d storage row — only when `qemu-system-x86_64` is
+   discoverable on the host; otherwise `boot=skipped` and the gate stands
+   on repro alone. `storage-d2` is **deliberately outside the default
+   bar**: the ring-3 `vfs_server`/`virtio_blk_driver` chain is red on
+   known kernel-side issues (observed on lane18 @ e80ab12: both drivers
+   `skipped: registry lookup timed out` at spawn; deeper still the
+   `[D3] client read` path is red on `vfs-read-chunk` — apex
+   E2E-REPORT.md, `crates/virtio-blk-driver/src/main.rs:950`). To run it
+   tolerated:
+   `-BootProfile default,storage,storage-d2 -ExpectedFailRows storage-d2`
+   → reported `xfail`, does not fail the gate (an unexpected PASS reports
+   `xpass`). `linux-guest-96m` stays off the bar (needs an SVM-capable
+   accelerator; Windows TCG fails closed).
+3. Optional `-CargoCheck`: `cargo check -p veridian-kernel --features <f>`
+   per `-CheckFeatures` row (default `default,storage-d1`, mirroring the
+   boot rows' kernel feature sets). Codegen-free → no lane mutex.
+
+Both build/boot children acquire the shared lane mutexes themselves
+(`veridian-wt\.lck-build` / `.lck-qemu`); the gate takes no extra lock.
 
 Verdict contract (stable for CI):
 
 ```
-MERGE-GATE <PASS|FAIL> repro=<REPRODUCIBLE|NONDETERMINISTIC|ERROR|INFRA> boot=<pass|fail|skipped>
+MERGE-GATE <PASS|FAIL> repro=<REPRODUCIBLE|NONDETERMINISTIC|ERROR|INFRA> boot=<pass|fail|skipped> check=<pass|fail|skipped> repro_mode=<samepath|crosspath>
+MERGE-GATE-ROW leg=<repro|boot|check> row=<name> verdict=<pass|fail|skipped|xfail|xpass> exit=<n> detail="<text>"
 ```
 
 Exactly one `MERGE-GATE` line per invocation (also appended to
-`target\ci\merge-gate\merge-gate.summary.txt`); the child's `REPRO-VERDICT`
-line is re-emitted verbatim. Exit codes: 0 = PASS, 1 = gate verdict failed
-(NONDETERMINISTIC or boot FAIL/FATAL_MARKER), 2 = infra class (repro ERROR /
-boot LOCK_TIMEOUT / missing script). Precedence on a merge is `PASS` or the
-merge does not land; `boot=skipped` is acceptable only on QEMU-less hosts.
+`target\ci\merge-gate\merge-gate.summary.txt`), preceded by one
+`MERGE-GATE-ROW` line per leg row; the child's `REPRO-VERDICT` line is
+re-emitted verbatim. Exit codes: 0 = PASS, 1 = gate verdict failed
+(NONDETERMINISTIC, boot FAIL/FATAL_MARKER/unreached row, or a failed check
+row), 2 = infra class (repro ERROR/INFRA, boot LOCK_TIMEOUT, check INFRA,
+missing script). Precedence on a merge is `PASS` or the merge does not
+land; `boot=skipped` is acceptable only on QEMU-less hosts.

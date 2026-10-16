@@ -20,11 +20,16 @@
 #   2. ci-boot-smoke.ps1 -Profile <rows>    headless QEMU boot smoke. Default
 #                                          rows: default,storage. Row notes:
 #                                          - storage-d2 is DELIBERATELY not in
-#                                            the default bar: the vfs client
-#                                            read is red on the known kernel/
-#                                            driver bug 'vfs-read-chunk'
-#                                            (apex E2E-REPORT.md, virtio-blk
-#                                            main.rs:950). To run it anyway:
+#                                            the default bar: the ring-3
+#                                            vfs_server/virtio_blk_driver chain
+#                                            is red on known kernel-side issues
+#                                            (verified lane18 @ e80ab12: both
+#                                            drivers 'skipped: registry lookup
+#                                            timed out' at spawn; deeper still,
+#                                            '[D3] client read' = vfs-read-chunk
+#                                            per apex E2E-REPORT.md /
+#                                            virtio-blk main.rs:950). To run it
+#                                            anyway:
 #                                            -BootProfile default,storage,storage-d2
 #                                            -ExpectedFailRows storage-d2
 #                                            -> reports xfail, does not gate.
