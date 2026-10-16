@@ -1,23 +1,33 @@
 # VeridianOS - CI Merge Gate (Lane 17 / ci-e2e)
 #
 # Canonical "gate before integration" preset: a thin wrapper over
-# ci-boot-smoke.ps1 composite mode fixing the merge bar at the
-# default + storage rows. Every argument is forwarded verbatim, so the
-# full gate surface remains reachable:
+# ci-boot-smoke.ps1 composite mode running the FULL sweep (-Profile all).
+# Every argument is forwarded verbatim, so the full gate surface remains
+# reachable:
 #
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tools\ci-merge-gate.ps1
 #   powershell -File tools\ci-merge-gate.ps1 -ScriptedShell
 #   powershell -File tools\ci-merge-gate.ps1 -SkipBuild -QemuTimeoutSec 90
 #   powershell -File tools\ci-merge-gate.ps1 -TargetRoot C:\path\to\other-worktree
 #
-# Output contract (consumed by lane18's merge-gate): one
-#   PROFILE <name> <PASS|FAIL> markers=<n>/<m>
-# line per row plus 'worst row exit: <n>'; process exit code = worst row
-# exit (0 PASS / 1 BOOT_FAIL / 2 LOCK_TIMEOUT / 3 FATAL_MARKER). See
-# kernel\docs\phase7\GATE-DEFINITIONS.md "Native Alpha CI gates".
+# Rows (-Profile all): default, default-shell (scripted-shell variant),
+# storage, storage-d2, linux-guest-96m, r01b. Blocking rows = default,
+# default-shell, r01b — exit code = worst blocking row (0 PASS / 1 BOOT_FAIL
+# / 2 LOCK_TIMEOUT / 3 FATAL_MARKER). Rows flagged Advisory in $GateProfiles
+# (today: storage, storage-d2, linux-guest-96m) run and report honestly but
+# never drag the exit — the known-fail mechanism for bugs owned by other
+# lanes (storage-d2's mid-chain kernel bugs, linux-guest-96m's SVM-only
+# reachability on this TCG host).
+#
+# Output contract (consumed by lane18's merge gate): one
+#   PROFILE <name> <PASS|FAIL> markers=<n>/<m> advisory=<0|1>
+# line per row, plus 'worst row exit: <n>' / 'worst row exit incl.
+# advisory: <n>' rollups, plus a structured result file at
+#   <LogDir>\profile-matrix.result.json
+# See kernel\docs\phase7\GATE-DEFINITIONS.md "Native Alpha CI gates".
 #
 # Note: -Profile is owned by this preset; do not pass it here (pick rows by
 # invoking ci-boot-smoke.ps1 directly instead).
 
-& (Join-Path $PSScriptRoot "ci-boot-smoke.ps1") -Profile default,storage @args
+& (Join-Path $PSScriptRoot "ci-boot-smoke.ps1") -Profile all @args
 exit $LASTEXITCODE

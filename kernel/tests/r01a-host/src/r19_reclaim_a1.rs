@@ -20,7 +20,7 @@ mod tests {
     use crate::sched::scheduler;
     use crate::vm::{self, GmemBackendState, VmBackendState, VmmBackend};
 
-    static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    use crate::test_sync::SHARED_STATE as TEST_LOCK;
 
     fn setup_usable_ram() {
         unsafe {
@@ -302,8 +302,10 @@ mod tests {
         // slot that scans after the 256 entry bound: a derived child edge
         // of the endpoint cap's node placed at wide[400].
         let ep = space.test_slot_cap(root, 2).expect("ep cap");
-        let (dnode, dgen) = CapabilitySpace::test_derive_cdt_node(ep.cdt_node, ep.cdt_gen)
-            .expect("child edge under the ep subtree");
+        let owner = space.test_cdt_owner(root).expect("root principal");
+        let (dnode, dgen) =
+            CapabilitySpace::test_derive_cdt_node(ep.cdt_node, ep.cdt_gen, owner)
+                .expect("child edge under the ep subtree");
         let dhandle = space.test_alloc_dma_domain().expect("alloc domain");
         let mut dcap = Capability::for_object(
             CapType::DmaDomain,

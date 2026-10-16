@@ -154,6 +154,8 @@ pub fn run_boot_test(mcfg_entries: &[McfgEntry], topology: &PciTopology) {
         Ok(g) => g,
         Err(err) => {
             crate::serial_println!("[PHASE4] broker deliver_mmio FAILED reason={:?} bar={:#x}", err, bar_phys);
+            // ProvisionedState session: F-11 made revoke_device
+            // Bound/Active-only — the legal exit is release_provisioned.
             broker.release_provisioned(broker_session);
             return;
         }
@@ -256,11 +258,20 @@ pub fn run_boot_test(mcfg_entries: &[McfgEntry], topology: &PciTopology) {
         Ok(h) => h,
         Err(err) => {
             crate::serial_println!("[PHASE4] broker provision FAILED reason=register {:?}", err);
+            // ProvisionedState session — release_provisioned is the
+            // legal exit (F-11; see the success path below).
             broker.release_provisioned(broker_session);
             return;
         }
     };
-    // The handoff owns the grant; this local session was never Bound.
+    // The MMIO grant is now carried by the handoff entry; the broker
+    // session's lifecycle exit defuses the Drop bomb. This session was
+    // provisioned but never bound (the consuming driver is the ring-3
+    // agent, not a bootstrap_devices native driver), so the legal exit
+    // is release_provisioned: F-11 made revoke_device Bound/Active-only,
+    // and the missed migration here used to early-return before
+    // authorize_range/set_iommu_domain, leaving every ring-3
+    // virtio_dma_map unauthorized.
     broker.release_provisioned(broker_session);
     if let Err(err) = crate::virtio::handoff::authorize_range(
         handle,

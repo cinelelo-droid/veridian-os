@@ -12,7 +12,7 @@ use crate::sched::tcb::ThreadState;
 
 /// Popped peer descriptor carrying the slot index and the generation that was
 /// current at the moment the peer was removed from the queue.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PoppedPeer {
     pub idx: usize,
     pub generation: u64,

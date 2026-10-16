@@ -15,7 +15,7 @@ mod tests {
         create_broker_mmio_grant, create_mock_authority, create_mock_device,
     };
 
-    static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    use crate::test_sync::SHARED_STATE as TEST_LOCK;
 
     fn fresh_space() -> (Box<CapabilitySpace>, u64, u64) {
         CDT.lock().init(2048);
@@ -171,7 +171,10 @@ mod tests {
             cdt.revoke(cap.cdt_node);
             // The freed node id is at the head of the LIFO free list.
             // Creating a new root pops it and reuses the same id.
-            let _ = cdt.create_root().expect("recycle freed node id");
+            let owner = crate::cap::cdt::principal_key(1, 1);
+            let _ = cdt
+                .create_root(owner)
+                .expect("recycle freed node id");
         }
 
         // The snapshot now carries a stale (revoked + recycled) edge.
