@@ -3815,7 +3815,9 @@ static SWTRACE_SEQ: AtomicU64 = AtomicU64::new(0);
 /// mock (new_rsp = published switch_ctx.rsp, ret_slot = trampoline);
 /// 5 = switch_to deferred save parked `old` at the rsp in new_rsp;
 /// 6 = configure_user_thread wrote an init frame (new_rsp = frame rsp,
-/// ret_slot = kernel_stack_top).
+/// ret_slot = kernel_stack_top); 7 = syscall frame landed off the
+/// canonical stack_top-0x80 slot (new_rsp = frame ptr, ret_slot =
+/// live kernel_rsp) — a stale/cross-thread kernel_rsp named itself.
 pub fn swtrace_record(
     kind: u8,
     cpu: usize,
@@ -3847,7 +3849,7 @@ pub fn swtrace_record(
 pub fn dump_fault_provenance() {
     let cpu = crate::mm::tlb::current_cpu_index();
     crate::serial_println!(
-        "[L13-9] consume provenance (kind 0=switch_to 1=fp-call 2=fp-reply 3=fp-requeue 4=publish 5=defer-save 6=configure):"
+        "[L13-9] consume provenance (kind 0=switch_to 1=fp-call 2=fp-reply 3=fp-requeue 4=publish 5=defer-save 6=configure 7=xstack-frame):"
     );
     for c in 0..4usize {
         let mut seqs = [0u64; SWTRACE_CAP];
@@ -3927,6 +3929,23 @@ pub fn dump_fault_provenance() {
     } else {
         crate::serial_println!("[L13-9] current idx=None");
     }
+}
+
+/// L13-11: (live CPU_LOCAL.kernel_rsp, THREADS[idx].tcb.kernel_stack_top).
+/// The syscall frame should always land at stack_top-0x80; a divergence
+/// means `mov rsp, gs:[8]` consumed a stale/cross-thread kernel_rsp.
+pub fn kernel_rsp_and_stack_top(idx: usize) -> (u64, u64) {
+    let cpu = crate::mm::tlb::current_cpu_index();
+    let krsp = if cpu < 4 {
+        unsafe { crate::arch::x86_64::syscall::CPU_LOCAL[cpu].kernel_rsp }
+    } else {
+        0
+    };
+    let ktop = THREADS[idx]
+        .try_lock()
+        .and_then(|g| g.as_ref().map(|e| e.tcb.kernel_stack_top))
+        .unwrap_or(0);
+    (krsp, ktop)
 }
 
 fn execute_switch(pending: PendingSwitch) {

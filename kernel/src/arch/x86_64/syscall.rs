@@ -349,6 +349,26 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         None => return 0,
     };
 
+    // L13-11: same xstack-frame divergence check as the slowpath — a
+    // fastpath frame pushed on a stale kernel_rsp lands off the current
+    // thread's canonical stack_top-0x80 slot; the publish below would
+    // then build a mock on the *wrong* stack and point switch_ctx.rsp
+    // at it. Emit only on divergence so the fast path stays silent.
+    {
+        let (krsp, ktop) = crate::sched::scheduler::kernel_rsp_and_stack_top(current_idx);
+        let frame_ptr = frame as *mut crate::syscall::SyscallFrame as u64;
+        if frame_ptr != ktop.wrapping_sub(0x80) {
+            crate::sched::scheduler::swtrace_record(
+                7,
+                cpu,
+                -1,
+                current_idx as i64,
+                frame_ptr,
+                krsp,
+            );
+        }
+    }
+
     let mut current_thread_lock = THREADS[current_idx].lock();
     let current_entry = match current_thread_lock.as_mut() {
         Some(entry) => entry,
