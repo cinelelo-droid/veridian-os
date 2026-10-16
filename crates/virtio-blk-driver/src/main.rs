@@ -941,7 +941,9 @@ mod d3b {
         ipc_send(vfs_ep, &open_msg);
         let mut rx = [0u64; 16];
         let handle = recv_words(CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT, &mut rx, OP_TIMEOUT_US);
-        if handle == d3::D3_OP_ERR || handle == u64::MAX {
+        // IPC errors ride the top of the u64 range (MAX generic, MAX-1
+        // timeout, MAX-2 copyout) — the recv_words timeout is *not* MAX.
+        if handle == d3::D3_OP_ERR || handle >= u64::MAX - 2 {
             print("[D3] FAIL reason=vfs-open\n");
             park();
         }
@@ -960,7 +962,13 @@ mod d3b {
             if w0 == d3::D3_OP_DONE {
                 break;
             }
-            if w0 != d3::D3_OP_CHUNK || w0 == u64::MAX {
+            if w0 != d3::D3_OP_CHUNK || w0 >= u64::MAX - 2 {
+                // Fail-visible: dump the unexpected word0 (ERR/timeout/
+                // stray) so a dropped reply is distinguishable from a
+                // server-side reject.
+                print("[D3] read-chunk w0=");
+                print_hex(w0);
+                print("\n");
                 print("[D3] FAIL reason=vfs-read-chunk\n");
                 park();
             }
@@ -1035,7 +1043,7 @@ mod d3b {
             if w0 == d3::D3_OP_DONE {
                 return Ok(received);
             }
-            if w0 != d3::D3_OP_CHUNK || w0 == u64::MAX {
+            if w0 != d3::D3_OP_CHUNK || w0 >= u64::MAX - 2 {
                 return Err(());
             }
             let off = rx[5] as usize;
@@ -1098,7 +1106,7 @@ mod d3b {
             u64::from(veridian_vfs_proto::OpenFlags::WRITE.raw()),
             &mut rx,
         );
-        if whandle == d3::D3_OP_ERR || whandle == u64::MAX {
+        if whandle == d3::D3_OP_ERR || whandle >= u64::MAX - 2 {
             print("[D3] FAIL reason=vfs-open-write\n");
             park();
         }
@@ -1129,7 +1137,7 @@ mod d3b {
             u64::from(veridian_vfs_proto::OpenFlags::READ.raw()),
             &mut rx,
         );
-        if rhandle == d3::D3_OP_ERR || rhandle == u64::MAX {
+        if rhandle == d3::D3_OP_ERR || rhandle >= u64::MAX - 2 {
             print("[D3] FAIL reason=vfs-open-readback\n");
             park();
         }
@@ -1304,7 +1312,9 @@ mod d3b {
     }
 
     /// SYS_RECV with the 128-byte RecvOutput landing in `out` (16 u64
-    /// words). Returns the received word0 (rax), or MAX on timeout/error.
+    /// words). Returns the received word0 (rax); IPC errors ride the top
+    /// of the u64 range — MAX (generic), MAX-1 (SYS_ERR_IPC_TIMEOUT),
+    /// MAX-2 (SYS_ERR_IPC_COPYOUT).
     fn recv_words(ep: u64, out: &mut [u64; 16], timeout_us: u64) -> u64 {
         let ret: u64;
         unsafe {
@@ -1322,6 +1332,18 @@ mod d3b {
             );
         }
         ret
+    }
+
+    /// Hex dump of one u64 (serial-only diagnostic aid, failure paths).
+    fn print_hex(v: u64) {
+        const HEX: &[u8; 16] = b"0123456789abcdef";
+        let mut buf = [0u8; 18];
+        buf[0] = b'0';
+        buf[1] = b'x';
+        for i in 0..16 {
+            buf[2 + i] = HEX[((v >> (60 - i * 4)) & 0xf) as usize];
+        }
+        print(unsafe { core::str::from_utf8_unchecked(&buf) });
     }
 
     fn park() -> ! {
