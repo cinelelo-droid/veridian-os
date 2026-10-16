@@ -29,6 +29,16 @@ pub mod timer;
 #[cfg(feature = "r02b-i3af-hpet-tsc-calibration")]
 pub mod tsc_hpet_calibration;
 pub mod tss;
+/// Pure 16550 interrupt-state logic shared by the SVM/VMX virtual UARTs
+/// (lane04). Dependency-free so host tests can mount it by path; the
+/// hypervisor backends carry different feature gates, so the module
+/// compiles unconditionally — `pub` pure functions are never dead code.
+pub mod uart16550;
+/// Pure guest-COM2 (0x2F8/IRQ3) transport-UART model shared by the SVM
+/// and VMX Linux-guest backends (lane04 interactive shell), plus the
+/// pure VMX resume-boundary injection decision. Same mounting contract
+/// as `uart16550` — compiles unconditionally, host tests mount by path.
+pub mod uart16550_com2;
 #[cfg(feature = "hypervisor-vmx")]
 pub mod vmx;
 
@@ -111,6 +121,10 @@ impl crate::arch::Timer for X86Timer {
 
     fn set_oneshot(micros: u64) {
         smp::lapic_set_oneshot(micros);
+    }
+
+    fn oneshot_max_micros() -> u64 {
+        smp::lapic_oneshot_max_micros()
     }
 }
 

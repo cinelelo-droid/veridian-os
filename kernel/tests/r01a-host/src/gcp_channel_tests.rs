@@ -1,0 +1,630 @@
+//! LANE-05 (linux-bridge) r3 — guest-channel host tests.
+//!
+//! Exercises `kernel/src/guest_control/channel.rs` — the transport-bound
+//! feed point that binds `StreamDecoder` + `Negotiation` + a TX queue for
+//! a hypervisor exit handler (the SVM COM1 UART). The channel is fed
+//! *scripted byte streams* here exactly as the UART's THR-write path
+//! produces them: console text interleaved with `VGCP` frames.
+//!
+//! Covered, in both `gcp-exec` feature states where applicable:
+//!
+//! - scripted HELLO exchange driving `Init → HelloSent → CapsExchanged →
+//!   Ready` purely from transport bytes (send side queued on TX, receive
+//!   side from `feed_rx`);
+//! - the on-wire refusal shape for unadmitted `EXEC_COMMAND` requests —
+//!   `StatusCode::INVALID_STATE` `EXTENSION|RESPONSE|ACK` frame, echoing
+//!   the request id, empty payload (decision recorded in
+//!   `docs/phase-11_5-gcp-exec-proposal.md`);
+//! - post-`Ready` admission: negotiated `guest_exec` admits
+//!   `EXEC_COMMAND` and queues the ENOSYS stub result;
+//! - honest degradation without `gcp-exec`: the same frame is an unknown
+//!   kind, refused silently (`unsupported_kinds`), no bytes fabricated;
+//! - noise resync, duplicate/early HELLO handling, deadline timeout,
+//!   `fail()` retroactive closure, TX pop ordering, and TX overflow/
+//!   FIFO-reset accounting.
+
+#[cfg(test)]
+mod tests {
+    use crate::guest_control::adapter::encode_hello;
+    use crate::guest_control::channel::{ChannelError, GuestChannel};
+    use crate::guest_control::state::{NegotiationError, NegotiationState};
+    use crate::guest_control::wire::{
+        Flags, Frame, HelloPayload, Role, Version, VersionRange,
+        FEATURE_BIDIRECTIONAL_REQUESTS, FEATURE_GUEST_EXEC, MAX_MESSAGE_LEN,
+    };
+    #[cfg(feature = "gcp-exec")]
+    use crate::guest_control::wire::{encode_frame, Header, StatusCode};
+
+    const EPOCH: u64 = 7;
+    const TIMEOUT: u64 = 100;
+    const V10: Version = Version { major: 1, minor: 0 };
+
+    /// Local supervisor HELLO for channel tests — advertises
+    /// `bidirectional_requests` plus the caller's exec-bit choice.
+    fn local_hello(features: u64) -> HelloPayload {
+        HelloPayload {
+            role: Role::Supervisor,
+            versions: VersionRange::new(V10, Version { major: 1, minor: 1 }),
+            minimum_acceptable: V10,
+            epoch: EPOCH,
+            instance_id: 0xAA,
+            features,
+            max_message_len: MAX_MESSAGE_LEN,
+            max_pending_requests: 16,
+            session_nonce: 0xAAAA_0001,
+        }
+    }
+
+    /// Scripted peer (guest-agent) HELLO.
+    fn peer_hello(features: u64) -> HelloPayload {
+        HelloPayload {
+            role: Role::GuestAgent,
+            versions: VersionRange::new(V10, Version { major: 1, minor: 1 }),
+            minimum_acceptable: V10,
+            epoch: EPOCH,
+            instance_id: 0xBB,
+            features,
+            max_message_len: MAX_MESSAGE_LEN,
+            max_pending_requests: 16,
+            session_nonce: 0xBBBB_0002,
+        }
+    }
+
+    /// Wire bytes of a peer HELLO event frame — what a guest agent would
+    /// put on the wire.
+    fn peer_hello_bytes(features: u64) -> ([u8; 256], usize) {
+        let mut out = [0u8; 256];
+        let n = encode_hello(&peer_hello(features), &mut out).unwrap();
+        (out, n)
+    }
+
+    /// Wire bytes of a peer HELLO whose feature word was *patched after
+    /// encoding* — the encoder validates features, so advertising an
+    /// unnegotiable bit is exactly what a malformed or hostile peer
+    /// emits on the wire (base header 64 B, `features` at payload+32).
+    fn tampered_feature_hello_bytes(features: u64) -> ([u8; 256], usize) {
+        let (mut out, n) = peer_hello_bytes(FEATURE_BIDIRECTIONAL_REQUESTS);
+        out[96..104].copy_from_slice(&features.to_le_bytes());
+        (out, n)
+    }
+
+    /// Drains the channel TX queue into `buf`; returns the drained length.
+    fn drain_tx(channel: &mut GuestChannel, buf: &mut [u8]) -> usize {
+        let mut len = 0;
+        while let Some(b) = channel.pop_tx() {
+            buf[len] = b;
+            len += 1;
+        }
+        len
+    }
+
+    // ─── Negotiation driven by real transport bytes ────────────────────
+
+    #[test]
+    fn channel_hello_exchange_over_byte_stream() {
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        assert_eq!(channel.negotiation().state(), NegotiationState::Init);
+        assert_eq!(channel.tx_pending(), 0);
+
+        // Arm: local HELLO is serialized into TX and the deadline commits.
+        let framed = channel.arm(10).unwrap();
+        assert_eq!(channel.negotiation().state(), NegotiationState::HelloSent);
+        assert_eq!(channel.negotiation().deadline(), 10 + TIMEOUT);
+        assert_eq!(channel.tx_pending(), framed);
+
+        // The queued bytes are exactly one Hello event frame.
+        let mut tx = [0u8; 256];
+        let n = drain_tx(&mut channel, &mut tx);
+        assert_eq!(n, framed);
+        let hello_frame = Frame::decode(&tx[..n]).unwrap();
+        assert_eq!(
+            crate::guest_control::wire::MessageType::from_raw(hello_frame.header.message_type),
+            Some(crate::guest_control::wire::MessageType::Hello)
+        );
+        assert!(hello_frame.header.flags.contains(Flags::EVENT));
+        let sent = HelloPayload::decode(hello_frame.payload).unwrap();
+        assert_eq!(sent.role, Role::Supervisor);
+        assert_eq!(sent.epoch, EPOCH);
+
+        // Feed the peer HELLO as transport bytes — console noise first,
+        // like printk text sharing the wire.
+        let (hello, hn) = peer_hello_bytes(FEATURE_BIDIRECTIONAL_REQUESTS);
+        channel.feed_rx(b"[    0.1234] guest boot noise\r\n");
+        channel.feed_rx(&hello[..hn]);
+        // The seam committed Ready inside feed_rx — no second caller step.
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        assert_eq!(
+            channel.negotiation().negotiated_features(),
+            FEATURE_BIDIRECTIONAL_REQUESTS
+        );
+        let stats = channel.stats();
+        assert_eq!(stats.hello_accepted, 1);
+        assert_eq!(stats.ready_commits, 1);
+        assert_eq!(stats.frames, 1);
+        assert!(channel.stream_stats().dropped > 0); // console text dropped
+    }
+
+    #[test]
+    fn channel_peer_hello_before_arm_is_sequencing_error() {
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        let (hello, hn) = peer_hello_bytes(FEATURE_BIDIRECTIONAL_REQUESTS);
+        channel.feed_rx(&hello[..hn]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Init);
+        assert_eq!(channel.stats().negotiation_errors, 1);
+        assert_eq!(channel.stats().hello_accepted, 0);
+    }
+
+    #[test]
+    fn channel_deadline_timeout_fails_closed() {
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        channel.arm(10).unwrap();
+        channel.tick(10 + TIMEOUT - 1);
+        assert_eq!(channel.negotiation().state(), NegotiationState::HelloSent);
+        channel.tick(10 + TIMEOUT);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Failed);
+        assert_eq!(channel.stats().negotiation_errors, 1);
+        // The refusal reason is retained for the transport log.
+        assert_eq!(
+            channel.stats().last_negotiation_error,
+            Some(crate::guest_control::adapter::AdapterError::Negotiation(
+                NegotiationError::Timeout
+            ))
+        );
+        // A late peer HELLO cannot resurrect the session.
+        let (hello, hn) = peer_hello_bytes(FEATURE_BIDIRECTIONAL_REQUESTS);
+        channel.feed_rx(&hello[..hn]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Failed);
+        assert_eq!(channel.stats().hello_accepted, 0);
+    }
+
+    #[test]
+    fn channel_duplicate_peer_hello_is_harmless() {
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        channel.arm(0).unwrap();
+        let (hello, hn) = peer_hello_bytes(FEATURE_BIDIRECTIONAL_REQUESTS);
+        channel.feed_rx(&hello[..hn]);
+        channel.feed_rx(&hello[..hn]); // byte-identical repeat
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        assert_eq!(channel.stats().negotiation_errors, 1); // DuplicateHello counted
+        assert_eq!(channel.stats().hello_accepted, 1);
+    }
+
+    #[test]
+    fn channel_conflicting_second_hello_fails_closed() {
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        channel.arm(0).unwrap();
+        let (hello, hn) = peer_hello_bytes(FEATURE_BIDIRECTIONAL_REQUESTS);
+        channel.feed_rx(&hello[..hn]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        let mut out = [0u8; 256];
+        let mut other = peer_hello(FEATURE_BIDIRECTIONAL_REQUESTS);
+        other.instance_id = 0xCC;
+        let n = encode_hello(&other, &mut out).unwrap();
+        channel.feed_rx(&out[..n]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Failed);
+        assert_eq!(
+            channel.stats().last_negotiation_error,
+            Some(crate::guest_control::adapter::AdapterError::Negotiation(
+                NegotiationError::ConflictingHello
+            ))
+        );
+    }
+
+    #[test]
+    fn channel_hello_with_unknown_feature_bit_is_rejected() {
+        // Feature-bit tampering on the wire: patch an unnegotiable bit
+        // (1<<40 — inside the extension space but unassigned in every
+        // build) into a peer HELLO. The bit fails bounded payload
+        // validation, so the frame is a malformed-wire rejection: the
+        // session is NOT failed by garbage (a noise byte must not be
+        // able to kill a negotiation — the deadline still bounds it),
+        // but it cannot advance either, and the reason is retained.
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        channel.arm(0).unwrap();
+        let (tampered, tn) =
+            tampered_feature_hello_bytes(FEATURE_BIDIRECTIONAL_REQUESTS | (1 << 40));
+        channel.feed_rx(&tampered[..tn]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::HelloSent);
+        assert_eq!(channel.stats().negotiation_errors, 1);
+        assert_eq!(channel.stats().hello_accepted, 0);
+        assert_eq!(
+            channel.stats().last_negotiation_error,
+            Some(crate::guest_control::adapter::AdapterError::Payload(
+                crate::guest_control::wire::PayloadError::UnsupportedFeatures
+            ))
+        );
+        // The session is still bounded and honest: a subsequent *valid*
+        // peer HELLO negotiates normally — the rejected frame neither
+        // advanced nor killed the exchange.
+        let (hello, hn) = peer_hello_bytes(FEATURE_BIDIRECTIONAL_REQUESTS);
+        channel.feed_rx(&hello[..hn]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        assert_eq!(
+            channel.negotiation().negotiated_features(),
+            FEATURE_BIDIRECTIONAL_REQUESTS
+        );
+    }
+
+    #[test]
+    fn channel_fail_closes_ready_session_retroactively() {
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        channel.arm(0).unwrap();
+        let (hello, hn) = peer_hello_bytes(FEATURE_BIDIRECTIONAL_REQUESTS);
+        channel.feed_rx(&hello[..hn]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        channel.fail(); // transport loss
+        assert_eq!(channel.negotiation().state(), NegotiationState::Failed);
+        assert_eq!(channel.negotiation().negotiated_features(), 0);
+    }
+
+    #[test]
+    fn channel_tx_overflow_truncates_and_counts() {
+        // A HELLO frame is 120 B — a 64 B TX queue can only hold part of it.
+        let mut channel =
+            GuestChannel::<256, 64>::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT)
+                .unwrap();
+        channel.arm(0).unwrap();
+        assert_eq!(channel.tx_pending(), 64);
+        assert_eq!(channel.stats().tx_queued, 64);
+        assert_eq!(channel.stats().tx_dropped, 56);
+    }
+
+    #[test]
+    fn channel_clear_tx_models_fifo_reset() {
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        let len = channel.arm(0).unwrap();
+        assert_eq!(channel.tx_pending(), len);
+        channel.clear_tx();
+        assert_eq!(channel.tx_pending(), 0);
+        assert_eq!(channel.stats().tx_dropped, len as u64);
+        assert_eq!(channel.pop_tx(), None);
+    }
+
+    #[test]
+    fn channel_arm_after_ready_is_invalid_transition() {
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        channel.arm(0).unwrap();
+        let (hello, hn) = peer_hello_bytes(FEATURE_BIDIRECTIONAL_REQUESTS);
+        channel.feed_rx(&hello[..hn]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        assert_eq!(
+            channel.arm(1),
+            Err(ChannelError::Adapter(
+                crate::guest_control::adapter::AdapterError::Negotiation(
+                    NegotiationError::InvalidTransition
+                )
+            ))
+        );
+    }
+
+    #[test]
+    fn channel_heartbeat_is_classified_not_negotiated() {
+        // A ratified event that is not HELLO flows to registry
+        // classification — the negotiation seam does not claim it and no
+        // dispatch exists yet (counted only).
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        channel.arm(0).unwrap();
+        let (hello, hn) = peer_hello_bytes(FEATURE_BIDIRECTIONAL_REQUESTS);
+        channel.feed_rx(&hello[..hn]);
+        let mut buf = [0u8; 128];
+        let flags = Flags::from_bits(Flags::EVENT).unwrap();
+        let header = crate::guest_control::wire::Header::new_for_version(
+            V10,
+            crate::guest_control::wire::MessageType::Heartbeat,
+            flags,
+            0,
+            EPOCH,
+            0,
+            crate::guest_control::wire::StatusCode::OK,
+            32,
+        )
+        .unwrap();
+        let n = crate::guest_control::wire::encode_frame(header, &[], &[0u8; 32], &mut buf).unwrap();
+        channel.feed_rx(&buf[..n]);
+        assert_eq!(channel.stats().registry_events, 1);
+        assert_eq!(channel.stats().hello_accepted, 1);
+    }
+
+    // ─── Extension-frame refusal/admission on the wire ─────────────────
+
+    /// Builds a raw `EXEC_COMMAND` request frame via the shipped header
+    /// API (independent of `gcp-exec`: the kind is just a number here).
+    #[cfg(feature = "gcp-exec")]
+    fn exec_command_bytes(request_id: u64, out: &mut [u8]) -> usize {
+        // Minimal well-formed argv payload: exec_token + flags + one arg.
+        let args: [&[u8]; 1] = [b"/bin/true"];
+        let spec = crate::gcp_exec::ExecCommandSpec {
+            exec_token: 0xE0E0_0001,
+            flags: crate::gcp_exec::EXEC_FLAG_STDOUT,
+            timeout_ms: 1000,
+            args: &args,
+        };
+        crate::guest_control::exec::encode_exec_command_frame(&spec, request_id, EPOCH, V10, out)
+            .unwrap()
+    }
+
+    #[cfg(feature = "gcp-exec")]
+    #[test]
+    fn channel_pre_ready_exec_request_gets_invalid_state_on_wire() {
+        // Decision (proposal §6): a well-formed EXEC_COMMAND request
+        // arriving before the feature is committed gets an on-wire
+        // INVALID_STATE refusal, not silence.
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        channel.arm(0).unwrap();
+        let mut cmd = [0u8; 256];
+        let cn = exec_command_bytes(0x1234, &mut cmd);
+        channel.feed_rx(&cmd[..cn]);
+        // Refused: nothing dispatched, one INVALID_STATE queued.
+        assert_eq!(channel.stats().exec_dispatched, 0);
+        assert_eq!(channel.stats().refusal_frames_sent, 1);
+        assert_eq!(channel.stats().refused_silent, 0);
+        let mut tx = [0u8; 256];
+        let total = drain_tx(&mut channel, &mut tx);
+        // TX holds two frames back-to-back; the first frame's length is
+        // the header's total_len field (LE at offset 12 — same wire
+        // offset the StreamDecoder reads).
+        let hello_len = u32::from_le_bytes(tx[12..16].try_into().unwrap()) as usize;
+        let hello = Frame::decode(&tx[..hello_len]).unwrap();
+        assert_eq!(hello.header.total_len as usize, hello_len);
+        let refusal = Frame::decode(&tx[hello_len..total]).unwrap();
+        assert_eq!(
+            refusal.header.message_type,
+            crate::gcp_exec::EXEC_COMMAND_TYPE
+        );
+        assert_eq!(
+            refusal.header.flags.bits(),
+            Flags::EXTENSION | Flags::RESPONSE | Flags::ACK
+        );
+        assert_eq!(refusal.header.request_id, 0x1234);
+        assert_eq!(refusal.header.status, StatusCode::INVALID_STATE);
+        assert!(refusal.payload.is_empty());
+    }
+
+    #[cfg(feature = "gcp-exec")]
+    #[test]
+    fn channel_exec_output_pre_ready_is_silent_refusal() {
+        // EXEC_OUTPUT is an event — no response shape exists to carry a
+        // refusal, so it is refused adapter-side and counted.
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        channel.arm(0).unwrap();
+        let mut out = [0u8; 256];
+        let flags = Flags::from_bits(Flags::EXTENSION | Flags::EVENT).unwrap();
+        let header = Header::new_with_extension_for_version(
+            V10,
+            crate::gcp_exec::EXEC_OUTPUT_TYPE,
+            flags,
+            0,
+            EPOCH,
+            0,
+            StatusCode::OK,
+            0,
+            16,
+        )
+        .unwrap();
+        let n = encode_frame(header, &[], &[0u8; 16], &mut out).unwrap();
+        channel.feed_rx(&out[..n]);
+        assert_eq!(channel.stats().refused_silent, 1);
+        assert_eq!(channel.stats().refusal_frames_sent, 0);
+        assert_eq!(channel.stats().frames, 1);
+    }
+
+    #[cfg(feature = "gcp-exec")]
+    #[test]
+    fn channel_post_ready_exec_admitted_and_stub_answers() {
+        // Both sides advertise guest_exec → committed → EXEC_COMMAND is
+        // admitted and the ENOSYS stub result goes on the wire.
+        let mut channel: GuestChannel = GuestChannel::new(
+            local_hello(FEATURE_BIDIRECTIONAL_REQUESTS | FEATURE_GUEST_EXEC),
+            TIMEOUT,
+        )
+        .unwrap();
+        channel.arm(0).unwrap();
+        let (hello, hn) = peer_hello_bytes(FEATURE_BIDIRECTIONAL_REQUESTS | FEATURE_GUEST_EXEC);
+        channel.feed_rx(&hello[..hn]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        assert!(channel.negotiation().feature_negotiated(FEATURE_GUEST_EXEC));
+
+        let mut cmd = [0u8; 256];
+        let cn = exec_command_bytes(0x7777, &mut cmd);
+        channel.feed_rx(&cmd[..cn]);
+        assert_eq!(channel.stats().exec_dispatched, 1);
+        assert_eq!(channel.stats().refusal_frames_sent, 0);
+
+        // TX = HELLO frame then EXEC_COMMAND result frame; slice the
+        // HELLO by its header total_len (LE at offset 12 on the wire).
+        let mut tx = [0u8; 512];
+        let total = drain_tx(&mut channel, &mut tx);
+        let consumed = u32::from_le_bytes(tx[12..16].try_into().unwrap()) as usize;
+        let hello = Frame::decode(&tx[..consumed]).unwrap();
+        assert_eq!(hello.header.total_len as usize, consumed);
+        let result = Frame::decode(&tx[consumed..total]).unwrap();
+        assert_eq!(
+            result.header.message_type,
+            crate::gcp_exec::EXEC_COMMAND_TYPE
+        );
+        assert_eq!(result.header.status, StatusCode::OK);
+        assert_eq!(result.header.request_id, 0x7777);
+        let payload = crate::gcp_exec::ExecResultPayload::decode(result.payload).unwrap();
+        assert_eq!(
+            payload.term_reason,
+            crate::gcp_exec::ExecTermReason::NotImplemented
+        );
+        assert_eq!(payload.errno, crate::gcp_exec::ERRNO_ENOSYS);
+        assert_eq!(payload.exec_token, 0xE0E0_0001);
+    }
+
+    #[cfg(feature = "gcp-exec")]
+    #[test]
+    fn channel_exec_refused_when_peer_did_not_offer_bit() {
+        // Session reaches Ready with only bidirectional_requests — the
+        // exec bit was never committed, so a later EXEC_COMMAND still
+        // gets INVALID_STATE.
+        let mut channel: GuestChannel = GuestChannel::new(
+            local_hello(FEATURE_BIDIRECTIONAL_REQUESTS | FEATURE_GUEST_EXEC),
+            TIMEOUT,
+        )
+        .unwrap();
+        channel.arm(0).unwrap();
+        let (hello, hn) = peer_hello_bytes(FEATURE_BIDIRECTIONAL_REQUESTS);
+        channel.feed_rx(&hello[..hn]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        assert!(!channel.negotiation().feature_negotiated(FEATURE_GUEST_EXEC));
+        let mut cmd = [0u8; 256];
+        let cn = exec_command_bytes(0x99, &mut cmd);
+        channel.feed_rx(&cmd[..cn]);
+        assert_eq!(channel.stats().refusal_frames_sent, 1);
+        assert_eq!(channel.stats().exec_dispatched, 0);
+    }
+
+    #[cfg(feature = "gcp-exec")]
+    #[test]
+    fn channel_exec_after_failed_session_is_refused() {
+        // A contradictory HELLO fails the session; exec frames arriving
+        // afterwards are refused (never admitted by a dead machine).
+        let mut channel: GuestChannel = GuestChannel::new(
+            local_hello(FEATURE_BIDIRECTIONAL_REQUESTS | FEATURE_GUEST_EXEC),
+            TIMEOUT,
+        )
+        .unwrap();
+        channel.arm(0).unwrap();
+        channel.tick(0);
+        // Peer HELLO with a stale epoch fails the machine closed.
+        let mut bad_peer = peer_hello(FEATURE_GUEST_EXEC);
+        bad_peer.epoch = EPOCH + 1; // future epoch → FutureEpoch, fail closed
+        let mut buf = [0u8; 256];
+        let n = encode_hello(&bad_peer, &mut buf).unwrap();
+        channel.feed_rx(&buf[..n]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Failed);
+        let mut cmd = [0u8; 256];
+        let cn = exec_command_bytes(0x42, &mut cmd);
+        channel.feed_rx(&cmd[..cn]);
+        assert_eq!(channel.stats().exec_dispatched, 0);
+        assert_eq!(channel.stats().refusal_frames_sent, 1);
+    }
+
+    #[cfg(feature = "gcp-exec")]
+    #[test]
+    fn channel_peer_cannot_force_unoffered_exec_bit() {
+        // Feature-bit tampering at negotiation: the peer HELLO *does*
+        // advertise guest_exec, but the local offer never included it —
+        // the committed intersection must not contain the bit, and a
+        // later EXEC_COMMAND still gets INVALID_STATE.
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        channel.arm(0).unwrap();
+        let (hello, hn) =
+            peer_hello_bytes(FEATURE_BIDIRECTIONAL_REQUESTS | FEATURE_GUEST_EXEC);
+        channel.feed_rx(&hello[..hn]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        assert_eq!(
+            channel.negotiation().negotiated_features(),
+            FEATURE_BIDIRECTIONAL_REQUESTS
+        );
+        assert!(!channel
+            .negotiation()
+            .feature_negotiated(FEATURE_GUEST_EXEC));
+        let mut cmd = [0u8; 256];
+        let cn = exec_command_bytes(0x55, &mut cmd);
+        channel.feed_rx(&cmd[..cn]);
+        assert_eq!(channel.stats().refusal_frames_sent, 1);
+        assert_eq!(channel.stats().exec_dispatched, 0);
+    }
+
+    #[cfg(feature = "gcp-exec")]
+    #[test]
+    fn channel_exec_before_any_hello_is_refused() {
+        // No half-open state: an EXEC_COMMAND arriving while the machine
+        // is still `Init` (not even the local HELLO emitted) gets the
+        // same deterministic INVALID_STATE refusal — nothing bypasses
+        // the seam, and no HELLO is fabricated in response.
+        let mut channel: GuestChannel = GuestChannel::new(
+            local_hello(FEATURE_BIDIRECTIONAL_REQUESTS | FEATURE_GUEST_EXEC),
+            TIMEOUT,
+        )
+        .unwrap();
+        let mut cmd = [0u8; 256];
+        let cn = exec_command_bytes(0x77, &mut cmd);
+        channel.feed_rx(&cmd[..cn]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Init);
+        assert_eq!(channel.stats().exec_dispatched, 0);
+        assert_eq!(channel.stats().refusal_frames_sent, 1);
+        assert_eq!(channel.stats().ready_commits, 0);
+        // And the refusal is a well-formed INVALID_STATE response.
+        let mut tx = [0u8; 256];
+        let total = drain_tx(&mut channel, &mut tx);
+        let refusal = Frame::decode(&tx[..total]).unwrap();
+        assert_eq!(refusal.header.status, StatusCode::INVALID_STATE);
+        assert_eq!(refusal.header.request_id, 0x77);
+        assert!(refusal.payload.is_empty());
+    }
+
+    /// With `gcp-exec` off the bit itself is unknown: a peer HELLO
+    /// advertising `FEATURE_GUEST_EXEC` fails bounded validation — the
+    /// session can never commit a capability the build does not have.
+    #[cfg(not(feature = "gcp-exec"))]
+    #[test]
+    fn channel_guest_exec_bit_is_unknown_without_feature() {
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        channel.arm(0).unwrap();
+        let (tampered, tn) =
+            tampered_feature_hello_bytes(FEATURE_BIDIRECTIONAL_REQUESTS | FEATURE_GUEST_EXEC);
+        channel.feed_rx(&tampered[..tn]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::HelloSent);
+        assert_eq!(channel.stats().negotiation_errors, 1);
+        assert_eq!(
+            channel.stats().last_negotiation_error,
+            Some(crate::guest_control::adapter::AdapterError::Payload(
+                crate::guest_control::wire::PayloadError::UnsupportedFeatures
+            ))
+        );
+    }
+
+    /// Same wire bytes, no `gcp-exec`: the exec kind is unknown — refused
+    /// silently via `UnsupportedMessageType`, no response fabricated.
+    #[cfg(not(feature = "gcp-exec"))]
+    #[test]
+    fn channel_exec_frame_is_unknown_kind_without_feature() {
+        use crate::guest_control::wire::{encode_frame, Header, StatusCode};
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        channel.arm(0).unwrap();
+        let (hello, hn) = peer_hello_bytes(FEATURE_BIDIRECTIONAL_REQUESTS);
+        channel.feed_rx(&hello[..hn]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        let mut out = [0u8; 256];
+        let flags = Flags::from_bits(Flags::EXTENSION).unwrap();
+        let header = Header::new_with_extension_for_version(
+            V10,
+            0x8000,
+            flags,
+            0x1234,
+            EPOCH,
+            0,
+            StatusCode::OK,
+            0,
+            16,
+        )
+        .unwrap();
+        let n = encode_frame(header, &[], &[0u8; 16], &mut out).unwrap();
+        let tx_before = channel.stats().tx_queued;
+        channel.feed_rx(&out[..n]);
+        assert_eq!(channel.stats().unsupported_kinds, 1);
+        assert_eq!(channel.stats().refusal_frames_sent, 0);
+        assert_eq!(channel.stats().refused_silent, 0);
+        // Nothing was put on the wire.
+        assert_eq!(channel.stats().tx_queued, tx_before);
+    }
+}

@@ -37,7 +37,7 @@ mod tests {
     use crate::mm::address::PhysAddr;
     use crate::mm::pmm::PMM;
 
-    static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    use crate::test_sync::SHARED_STATE as TEST_LOCK;
 
     fn lock() -> std::sync::MutexGuard<'static, ()> {
         TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner())
@@ -1129,9 +1129,11 @@ mod tests {
         let _frame_id = space
             .test_create_frame_typed(root, 6, CapType::Frame, root)
             .expect("frame object");
+        // L13-6: the stamp resolves generation-exact — compare against
+        // the live handle for this cnode id.
         assert_eq!(
             space.frame_owner_cspace_root(iomem_id),
-            Some(root),
+            space.test_handle_for(CapType::CNode, root),
             "IoMem shares the frames table's owner tracking"
         );
 
@@ -1266,8 +1268,11 @@ mod tests {
             .expect("iomem frame object");
         assert_eq!(frame.phys_base().as_u64(), 0xFEC0_0000);
         // The retype stamps the caller's root as owner — the use-side
-        // share gate keys off this.
-        assert_eq!(space.frame_owner_cspace_root(iomem.object_ref), Some(root));
+        // share gate keys off this. L13-6: generation-exact compare.
+        assert_eq!(
+            space.frame_owner_cspace_root(iomem.object_ref),
+            space.test_handle_for(CapType::CNode, root)
+        );
 
         // The same untyped refuses RAM-typed carves — the polarity is
         // per-type at the funnel: non-usable ranges yield IoMem only.
@@ -1744,7 +1749,7 @@ mod tests {
     /// root — the `TestTcb` fields are what `thread_cspace_root_handle`
     /// and the `thread_idx_by_tid` scan read in production.
     fn install_thread(idx: usize, tid: u64, root: Option<&Capability>) {
-        use crate::sched::scheduler::{TestTcb, ThreadEntry, THREADS};
+        use crate::sched::scheduler::{self, TestTcb, ThreadEntry, THREADS};
         let mut tcb = TestTcb::new();
         tcb.tid = tid;
         tcb.cspace_root = root.cloned();
@@ -2299,10 +2304,11 @@ mod tests {
         // The TCB object is still bound to the foreign thread idx 2.
         let (full, rw) = install_tcb_caps(caller, 5, 6, Some(2));
 
-        // The arm's rebind predicate, verbatim.
+        // The arm's rebind predicate, verbatim (L13-5: live-binding probe —
+        // a stale binding is tombstoned and counts as unbound).
         let attempt = |cap: &Capability, cur: usize| {
             crate::cap::space::with_tcb_object_mut(cap, |tcb_obj| {
-                match tcb_obj.bound_thread_idx() {
+                match tcb_obj.bound_thread_live_idx() {
                     Some(existing)
                         if existing != cur && !cap.has_right(CapRights::REVOKE) =>
                     {
@@ -2332,5 +2338,671 @@ mod tests {
         assert_eq!(helpers::bound_tcb_thread_idx(&rw), Ok(current_idx));
 
         clear_threads();
+    }
+
+    // ─── L13-5: bound-thread identity — generation-stamped bindings ──
+    //
+    // The TCB capability is registry-backed (gen-exact cap), but the
+    // TcbObject's bound-thread reference used to be a bare THREADS slot
+    // index: a dead process's TCB cap retained in a sibling CSpace could
+    // keep naming — and controlling — whatever thread next recycled the
+    // slot. L13-5 stamps the scheduler generation at bind time; every
+    // consumer resolves (idx, generation) exactly, and the bind gates
+    // tombstone a dead binding so the object is re-issuable.
+
+    /// Stale-binding refusal: kill the bound thread, recycle its slot with
+    /// a new thread instance at a different generation — every
+    /// bound_tcb_thread_idx consumer must refuse, not control the new
+    /// occupant.
+    #[test]
+    fn bound_tcb_stale_binding_refuses_recycled_slot() {
+        use crate::sched::scheduler::{self, TestTcb, ThreadEntry, THREADS};
+        let _g = lock();
+        let (caller, caller_cap, _foreign, foreign_cap) = fresh_global_roots();
+        clear_threads();
+        install_thread(2, 22, Some(&foreign_cap));
+        scheduler::with_tcb_mut(2, |t| t.generation = 11).expect("gen stamp");
+
+        let (full, _rw) = install_tcb_caps(caller, 5, 6, Some(2));
+        assert_eq!(helpers::bound_tcb_thread_idx(&full), Ok(2));
+        assert_eq!(
+            crate::cap::space::with_tcb_object_mut(&full, |o| o.bound_thread()),
+            Some(Some((2, 11))),
+            "binding carries the stamped generation"
+        );
+
+        // Death + slot recycle: same idx, different instance.
+        *THREADS[2].lock() = Some(ThreadEntry {
+            tcb: {
+                let mut t = TestTcb::new();
+                t.tid = 77;
+                t.generation = 12;
+                t.cspace_root = Some(foreign_cap.clone());
+                t
+            },
+        });
+
+        // Every consumer resolves generation-exact: the recycled occupant
+        // is NOT the bound thread.
+        assert_eq!(
+            helpers::bound_tcb_thread_idx(&full).unwrap_err(),
+            "TCB object bound thread no longer exists"
+        );
+        // The stale (idx, gen) stays stored but is inert — it can never
+        // fire, and the live re-issue probe tombstones it.
+        assert_eq!(
+            crate::cap::space::with_tcb_object_mut(&full, |o| o.bound_thread()),
+            Some(Some((2, 11)))
+        );
+
+        // The vspace-authority probe is also generation-exact: give the
+        // recycled occupant a VSpace and prove the stale binding does not
+        // confer authority over it.
+        scheduler::with_tcb_mut(2, |t| {
+            t.vspace_root = crate::mm::address::PhysAddr::new(0x5000)
+        });
+        assert!(
+            !crate::cap::space::CAP_SPACE
+                .lock()
+                .caller_has_tcb_write_cap_for_vspace(
+                    caller_cap.object_handle(),
+                    crate::mm::address::PhysAddr::new(0x5000)
+                ),
+            "stale binding must not confer authority over the recycled thread's VSpace"
+        );
+        clear_threads();
+    }
+
+    /// Re-issue policy: once the bound thread is dead, the next bind gate
+    /// (`bound_thread_live_idx`) tombstones the stale pair and treats the
+    /// object as unbound — a WRITE-only cap may re-bind it. Contrast with
+    /// rebind-over-LIVE-foreign-binding, which still requires REVOKE.
+    #[test]
+    fn bound_tcb_dead_binding_reissue_without_revoke() {
+        use crate::sched::scheduler::{self, TestTcb, ThreadEntry, THREADS};
+        let _g = lock();
+        let (caller, _caller_cap, _foreign, foreign_cap) = fresh_global_roots();
+        clear_threads();
+        install_thread(2, 22, Some(&foreign_cap));
+        scheduler::with_tcb_mut(2, |t| t.generation = 11).expect("gen stamp");
+        let (_full, rw) = install_tcb_caps(caller, 5, 6, Some(2));
+        assert_eq!(helpers::bound_tcb_thread_idx(&rw), Ok(2));
+
+        // Kill + recycle at a new generation.
+        *THREADS[2].lock() = Some(ThreadEntry {
+            tcb: {
+                let mut t = TestTcb::new();
+                t.tid = 88;
+                t.generation = 12;
+                t
+            },
+        });
+
+        // The arm's bind predicate (verbatim): a dead binding tombstones
+        // and does not demand REVOKE — there is nothing live to steal.
+        let rebind = crate::cap::space::with_tcb_object_mut(&rw, |tcb_obj| {
+            match tcb_obj.bound_thread_live_idx() {
+                Some(existing)
+                    if existing != 2 && !rw.has_right(CapRights::REVOKE) =>
+                {
+                    Err("TCB object already bound; REVOKE right required to rebind")
+                }
+                _ => {
+                    tcb_obj.bind_thread(2);
+                    Ok(tcb_obj.priority())
+                }
+            }
+        });
+        assert!(matches!(rebind, Some(Ok(_))), "dead binding is re-issuable");
+        // New binding names the CURRENT instance — generation 12.
+        assert_eq!(
+            crate::cap::space::with_tcb_object_mut(&rw, |o| o.bound_thread()),
+            Some(Some((2, 12)))
+        );
+        assert_eq!(helpers::bound_tcb_thread_idx(&rw), Ok(2));
+
+        // Control: a LIVE foreign binding at a different idx still refuses
+        // without REVOKE.
+        install_thread(4, 44, Some(&foreign_cap));
+        scheduler::with_tcb_mut(4, |t| t.generation = 21).expect("gen stamp");
+        crate::cap::space::with_tcb_object_mut(&rw, |o| o.bind_thread(4));
+        let steal = crate::cap::space::with_tcb_object_mut(&rw, |tcb_obj| {
+            match tcb_obj.bound_thread_live_idx() {
+                Some(existing)
+                    if existing != 2 && !rw.has_right(CapRights::REVOKE) =>
+                {
+                    Err("TCB object already bound; REVOKE right required to rebind")
+                }
+                _ => {
+                    tcb_obj.bind_thread(2);
+                    Ok(tcb_obj.priority())
+                }
+            }
+        });
+        assert!(
+            matches!(steal, Some(Err(_))),
+            "live foreign binding needs REVOKE"
+        );
+        clear_threads();
+    }
+
+    /// Tombstone non-aliasing: a binding stamped while the slot held a
+    /// generation-g thread never resolves against a generation-h occupant,
+    /// and clearing the slot entirely is also refused.
+    #[test]
+    fn bound_tcb_tombstone_cannot_alias_new_instance() {
+        use crate::sched::scheduler::{self, TestTcb, ThreadEntry, THREADS};
+        let _g = lock();
+        let (caller, _caller_cap, _foreign, foreign_cap) = fresh_global_roots();
+        clear_threads();
+        install_thread(3, 33, Some(&foreign_cap));
+        scheduler::with_tcb_mut(3, |t| t.generation = 5).expect("gen stamp");
+        let (full, _rw) = install_tcb_caps(caller, 7, 8, Some(3));
+        assert_eq!(helpers::bound_tcb_thread_idx(&full), Ok(3));
+
+        // Empty slot → refused.
+        *THREADS[3].lock() = None;
+        assert!(helpers::bound_tcb_thread_idx(&full).is_err());
+
+        // Recycled slot, different generation → refused (no aliasing).
+        *THREADS[3].lock() = Some(ThreadEntry {
+            tcb: {
+                let mut t = TestTcb::new();
+                t.generation = 6;
+                t
+            },
+        });
+        assert!(helpers::bound_tcb_thread_idx(&full).is_err());
+        assert_eq!(
+            crate::cap::space::with_tcb_object_mut(&full, |o| o.bound_thread()),
+            Some(Some((3, 5))),
+            "the tombstone still carries the original generation"
+        );
+        clear_threads();
+    }
+
+    // ─── E. untyped→CNode namespace confinement (G-2 / G-3) ──────────
+    //
+    // Lane-14 capiso surface: the retype source is revalidated
+    // generation-exact + edge-valid inside the use-side hold (G-3), and
+    // `move_cap_between_slots`'s raw-slot source path refuses dead or
+    // revoked caps (G-2). Destination confinement is pinned: retype
+    // destinations are raw root-slot indices and copy/mint/move resolve
+    // the destination CNode through `lookup_slot_cap` — a cap the caller
+    // must actually hold in its own namespace.
+
+    /// E1: G-3 — the retype source gate refuses wrong-typed, WRITE-less,
+    /// dead-edge, and stale-generation caps. A recycled untyped slot's
+    /// occupant is never carved by a stale cap.
+    #[test]
+    fn retype_source_revalidation_refuses_stale_typed_and_write_less() {
+        let _g = lock();
+        setup_usable_ram();
+        let (mut space, root, _foreign) = fresh_space();
+        let ut_h = space
+            .alloc_untyped(UntypedMemory::new_owned(PhysAddr::new(0xA0_0000), 16, 4))
+            .expect("untyped alloc");
+
+        // Wrong type tag — a cap forged Endpoint over the untyped's handle
+        // is not an Untyped source.
+        let forged = Capability::for_object(CapType::Endpoint, CapRights::ALL, ut_h);
+        assert!(
+            space
+                .retype_cap_into_slot(root, &forged, 3, CapType::Frame, 12, 1)
+                .is_err(),
+            "non-Untyped source tag refused"
+        );
+
+        // Missing WRITE right on the source untyped.
+        let ro = Capability::for_object(CapType::Untyped, CapRights::READ, ut_h);
+        assert!(
+            space
+                .retype_cap_into_slot(root, &ro, 3, CapType::Frame, 12, 1)
+                .is_err(),
+            "WRITE-less source refused"
+        );
+
+        // Dead derivation edge: install the cap (stamps a CDT node), then
+        // revoke that node — the retained cap value is inert.
+        let installed = Capability::for_object(CapType::Untyped, CapRights::ALL, ut_h);
+        space
+            .test_insert_cap(root, 30, installed)
+            .expect("install untyped cap");
+        let stale_edge = space.test_slot_cap(root, 30).expect("stamped cap");
+        CDT.lock().revoke(stale_edge.cdt_node);
+        assert!(
+            space
+                .retype_cap_into_slot(root, &stale_edge, 3, CapType::Frame, 12, 1)
+                .is_err(),
+            "dead-edge source refused"
+        );
+        space.test_remove_cap(root, 30);
+
+        // Stale generation: free the untyped, then recycle the slot with a
+        // new untyped over a DIFFERENT phys range at a bumped generation.
+        // The old cap must not carve the recycled occupant.
+        space.test_free_untyped(ut_h.id);
+        let recycled_h = space
+            .alloc_untyped(UntypedMemory::new_owned(PhysAddr::new(0xB0_0000), 16, 4))
+            .expect("recycled untyped");
+        assert_eq!(recycled_h.id, ut_h.id, "slot recycled at same index");
+        assert_ne!(recycled_h.generation, ut_h.generation);
+        let stale = Capability::for_object(CapType::Untyped, CapRights::ALL, ut_h);
+        assert!(
+            space
+                .retype_cap_into_slot(root, &stale, 3, CapType::Frame, 12, 1)
+                .is_err(),
+            "stale-generation cap must not carve the recycled occupant"
+        );
+        assert_eq!(
+            space.untyped_object(ut_h.id).unwrap().watermark,
+            0,
+            "nothing was carved from the recycled untyped"
+        );
+
+        // Control: the live recycled untyped carves under its own cap.
+        let live = Capability::for_object(CapType::Untyped, CapRights::ALL, recycled_h);
+        let carved = space
+            .retype_cap_into_slot(root, &live, 3, CapType::Frame, 12, 1)
+            .expect("control carve");
+        let frame = space.frame_object(carved.object_ref).expect("frame object");
+        assert_eq!(frame.phys_base().as_u64(), 0xB0_0000);
+    }
+
+    /// E2: the carve is confined to the untyped the cap names — there is
+    /// no offset operand, the watermark is monotonic, and exhaustion is a
+    /// refusal. A second untyped's range is unreachable through A's cap.
+    #[test]
+    fn retype_carve_is_confined_to_the_resolved_untyped() {
+        let _g = lock();
+        setup_usable_ram();
+        let (mut space, root, _foreign) = fresh_space();
+        let ut_a = space
+            .alloc_untyped(UntypedMemory::new_owned(PhysAddr::new(0xA0_0000), 16, 4))
+            .expect("untyped A");
+        let ut_b = space
+            .alloc_untyped(UntypedMemory::new_owned(PhysAddr::new(0xB0_0000), 16, 4))
+            .expect("untyped B");
+        let cap_a = Capability::for_object(CapType::Untyped, CapRights::ALL, ut_a);
+        let cap_b = Capability::for_object(CapType::Untyped, CapRights::ALL, ut_b);
+
+        // Sixteen 4 KiB frames exactly fill A (size_bits 16 → 64 KiB).
+        let mut seen = Vec::new();
+        for i in 0..16usize {
+            let cap = space
+                .retype_cap_into_slot(root, &cap_a, 10 + i as u64, CapType::Frame, 12, 1)
+                .expect("carve inside A");
+            let phys = space
+                .frame_object(cap.object_ref)
+                .expect("frame object")
+                .phys_base()
+                .as_u64();
+            assert!(
+                (0xA0_0000..0xA1_0000).contains(&phys),
+                "carve escaped A's phys range: {phys:#x}"
+            );
+            seen.push(phys);
+        }
+        // Every carve landed at a distinct offset — no overlap possible.
+        seen.sort_unstable();
+        seen.dedup();
+        assert_eq!(seen.len(), 16);
+        assert_eq!(space.untyped_object(ut_a.id).unwrap().watermark, 0x1_0000);
+
+        // The 17th carve would overlap/exceed the region — refused; A's
+        // watermark and B are untouched.
+        assert!(space
+            .retype_cap_into_slot(root, &cap_a, 30, CapType::Frame, 12, 1)
+            .is_err());
+        assert_eq!(space.untyped_object(ut_a.id).unwrap().watermark, 0x1_0000);
+        assert_eq!(space.untyped_object(ut_b.id).unwrap().watermark, 0);
+
+        // B's cap carves B's range — authority follows the named object.
+        let cap = space
+            .retype_cap_into_slot(root, &cap_b, 30, CapType::Frame, 12, 1)
+            .expect("carve inside B");
+        assert_eq!(
+            space
+                .frame_object(cap.object_ref)
+                .unwrap()
+                .phys_base()
+                .as_u64(),
+            0xB0_0000
+        );
+    }
+
+    /// E3: destination CNodes resolve only through caps the caller holds.
+    /// An unreachable registry CNode cannot be named by any cptr, a stale
+    /// (dead-object) CNode cap resolves as empty, and a WRITE-delegated
+    /// foreign CNode is the only cross-namespace destination — by design.
+    #[test]
+    fn foreign_or_dead_destination_cnodes_are_refused() {
+        let _g = lock();
+        let (mut space, root, foreign) = fresh_space();
+        space.test_create_notification(root, 4).expect("source notif");
+        // A registry CNode the caller holds no cap to: no cptr can name it.
+        let _stray = space.test_create_cnode(5).expect("stray CNode");
+        for dest in [17u64, 33u64, u64::MAX] {
+            assert!(space.test_copy_cap(root, 4, dest, 3).is_err());
+            assert!(space
+                .test_mint_cap(root, 4, dest, 3, CapRights::ALL, 0)
+                .is_err());
+            assert!(space.test_move_cap(root, 4, dest, 3).is_err());
+        }
+
+        // A stale destination: install a WRITE CNode cap, then kill the
+        // object — the cap resolves as empty and every verb refuses it.
+        let dead = space.test_create_cnode(5).expect("doomed CNode");
+        space
+            .test_insert_cap(
+                root,
+                8,
+                Capability::new(CapType::CNode, CapRights::WRITE, dead),
+            )
+            .expect("doomed cnode cap");
+        space.test_free_cnode(dead);
+        assert!(space.test_copy_cap(root, 4, 8, 3).is_err());
+        assert!(space
+            .test_mint_cap(root, 4, 8, 3, CapRights::ALL, 0)
+            .is_err());
+        assert!(space.test_move_cap(root, 4, 8, 3).is_err());
+
+        // Control: the WRITE-delegated foreign CNode at slot 2 accepts the
+        // copy — delegated authority is the model, not a hole.
+        space
+            .test_copy_cap(root, 4, 2, 3)
+            .expect("delegated destination");
+        assert!(space.test_slot_cap(foreign, 3).is_some());
+    }
+
+    /// E4: G-2 — `move_cap_between_slots` resolves its source as a raw
+    /// root slot, bypassing `lookup_slot_cap`'s liveness filter; the new
+    /// gate refuses dead-object and revoked-edge sources and leaves the
+    /// source slot untouched.
+    #[test]
+    fn move_refuses_dead_or_revoked_source() {
+        let _g = lock();
+        let (mut space, root, foreign) = fresh_space();
+
+        // Control: a live source moves root → delegated foreign CNode.
+        space.test_create_notification(root, 4).expect("n1");
+        space.test_move_cap(root, 4, 2, 3).expect("control move");
+        assert!(space.test_slot_cap(root, 4).is_none());
+        assert!(space.test_slot_cap(foreign, 3).is_some());
+
+        // Dead object behind the source cap → refused, slot retained.
+        let n2 = space.test_create_notification(root, 4).expect("n2");
+        space.test_free_notification(n2);
+        assert!(
+            space.test_move_cap(root, 4, 2, 4).is_err(),
+            "dead-object source refused"
+        );
+        assert!(space.test_slot_cap(root, 4).is_some());
+        assert!(space.test_slot_cap(foreign, 4).is_none());
+
+        // Revoked derivation edge behind the source cap → refused.
+        let _n3 = space.test_create_notification(root, 5).expect("n3");
+        let cap5 = space.test_slot_cap(root, 5).expect("cap5");
+        CDT.lock().revoke(cap5.cdt_node);
+        assert!(
+            space.test_move_cap(root, 5, 2, 5).is_err(),
+            "revoked-edge source refused"
+        );
+        assert!(space.test_slot_cap(root, 5).is_some());
+        assert!(space.test_slot_cap(foreign, 5).is_none());
+    }
+
+    /// E5: the retype destination operand is a raw index into the caller's
+    /// OWN root CNode — a bit-pattern that would name a foreign CNode slot
+    /// under cptr translation is just an out-of-range index and is refused;
+    /// no foreign CNode slot is ever written.
+    #[test]
+    fn retype_destination_is_confined_to_caller_root_slots() {
+        let _g = lock();
+        setup_usable_ram();
+        let (mut space, root, foreign) = fresh_space();
+        let ut_h = space
+            .alloc_untyped(UntypedMemory::new_owned(PhysAddr::new(0xA0_0000), 16, 4))
+            .expect("untyped");
+        let cap = Capability::for_object(CapType::Untyped, CapRights::ALL, ut_h);
+
+        // `2 | (3 << 6)` = 194 would translate to foreign-slot-3 under the
+        // two-hop cptr walk; as a raw index it is beyond the 64-slot root.
+        assert!(space
+            .retype_cap_into_slot(root, &cap, 2 | (3 << 6), CapType::Endpoint, 6, 1)
+            .is_err());
+        assert!(
+            space.test_slot_cap(foreign, 3).is_none(),
+            "no foreign slot was written"
+        );
+        // Control: a raw in-range index lands in the caller's own root.
+        space
+            .retype_cap_into_slot(root, &cap, 5, CapType::Endpoint, 6, 1)
+            .expect("control retype");
+        assert!(space.test_slot_cap(root, 5).is_some());
+    }
+
+    // ─── F. Funnel consolidation + delegation depth (lane-14) ─────────
+
+    /// F1: `move_cap_between_slots` routes its destination write through
+    /// the `insert_cap_slot` funnel — the Vm-family/DmaDomain EXECUTE
+    /// tripwire fires on a move, the refusal leaves the source cap in
+    /// place, and an edge-less cap is stamped exactly like any other
+    /// insert (funnel equivalence on both branches).
+    #[test]
+    fn move_routes_through_the_insert_funnel() {
+        use crate::cap::capability::CDT_NODE_NONE;
+        let _g = lock();
+        let (mut space, root, foreign) = fresh_space();
+
+        // A live DmaDomain object + a rights-poisoned cap installed via
+        // the RAW seam (the funnel itself would refuse it — that is the
+        // point: the tripwire must still fire downstream of a bypass).
+        let handle = space.test_alloc_dma_domain().expect("domain object");
+        space
+            .test_raw_insert_cap(
+                root,
+                4,
+                Capability::for_object(CapType::DmaDomain, CapRights::ALL, handle),
+            )
+            .expect("raw poisoned cap");
+        assert!(
+            space.test_slot_cap(root, 4).is_some(),
+            "poisoned cap resolves at the raw slot level"
+        );
+
+        assert!(
+            space.test_move_cap(root, 4, 2, 9).is_err(),
+            "EXECUTE on DmaDomain must be refused at the move's funnel"
+        );
+        // Fail-closed: a refused move loses nothing — the source slot is
+        // retained and no destination slot was written.
+        let retained = space.test_slot_cap(root, 4).expect("source retained");
+        assert_eq!(retained.cdt_node, CDT_NODE_NONE, "cap value untouched");
+        assert!(space.test_slot_cap(foreign, 9).is_none(), "dest empty");
+
+        // Success-path equivalence: an edge-less cap moved through the
+        // funnel is stamped a root edge by `ensure_root_cdt_node`.
+        let handle2 = space.test_alloc_dma_domain().expect("domain object 2");
+        space
+            .test_raw_insert_cap(
+                root,
+                5,
+                Capability::for_object(
+                    CapType::DmaDomain,
+                    CapRights::DMA_DOMAIN_FAMILY,
+                    handle2,
+                ),
+            )
+            .expect("raw family-legal cap");
+        space
+            .test_move_cap(root, 5, 2, 10)
+            .expect("legal move succeeds through the funnel");
+        assert!(space.test_slot_cap(root, 5).is_none(), "source cleared");
+        let moved = space.test_slot_cap(foreign, 10).expect("moved cap");
+        assert_ne!(
+            moved.cdt_node, CDT_NODE_NONE,
+            "edge-less cap stamped by the funnel during the move"
+        );
+        assert!(CapabilitySpace::test_cap_edge_valid(&moved));
+    }
+
+    /// F2: the IPC deposit path mirrors the funnel's EXECUTE tripwire in
+    /// its validation phase — a rights-poisoned cap is refused before any
+    /// receiver slot is written, preserving transaction atomicity.
+    #[test]
+    fn ipc_deposit_mirrors_the_execute_tripwire() {
+        let _g = lock();
+        let (mut space, _root, receiver) = fresh_space();
+        let handle = space.test_alloc_dma_domain().expect("domain object");
+        let recv = receiver_handle(&space, receiver);
+
+        let poisoned =
+            Capability::for_object(CapType::DmaDomain, CapRights::ALL, handle);
+        let caps = [Some(poisoned), None, None];
+        assert!(
+            space
+                .deposit_ipc_caps_transactional(recv, &caps, 1)
+                .is_err(),
+            "EXECUTE-carrying DmaDomain cap refused in validation"
+        );
+        // Nothing deposited — the scan starts at slot 16.
+        for slot in 16..20 {
+            assert!(
+                space.test_slot_cap(receiver, slot).is_none(),
+                "no partial deposit at slot {slot}"
+            );
+        }
+
+        // Control: the same domain with family-legal rights deposits.
+        let legal = Capability::for_object(
+            CapType::DmaDomain,
+            CapRights::DMA_DOMAIN_FAMILY,
+            handle,
+        );
+        let caps = [Some(legal), None, None];
+        let (slots, n) = space
+            .deposit_ipc_caps_transactional(recv, &caps, 1)
+            .expect("family-legal deposit succeeds");
+        assert_eq!(n, 1);
+        assert!(space.test_slot_cap(receiver, slots[0] as usize).is_some());
+    }
+
+    /// F3: `CDT::derive` enforces MAX_CDT_DEPTH — a chain grows to the
+    /// bound and no further, a depth refusal consumes no node, and
+    /// breadth (a sibling derived at depth MAX-1) is unaffected.
+    #[test]
+    fn cdt_derive_refuses_past_max_delegation_depth() {
+        use crate::cap::cdt::{CapDerivationTree, MAX_CDT_DEPTH, principal_key};
+        let _g = lock();
+        let mut cdt = CapDerivationTree::new();
+        cdt.init(2 * MAX_CDT_DEPTH + 8);
+        let owner = principal_key(1, 1);
+        let (mut node, _gen) = cdt.create_root(owner).expect("root");
+        let mut penultimate = node;
+        for expected_depth in 1..=MAX_CDT_DEPTH {
+            penultimate = node;
+            let (child, _g) = cdt.derive(node, owner).expect("derive within bound");
+            assert_eq!(cdt.depth(child), expected_depth);
+            node = child;
+        }
+        // `node` sits at exactly MAX_CDT_DEPTH; `penultimate` at MAX-1.
+        let count_at_bound = cdt.count();
+        assert!(
+            cdt.derive(node, owner).is_err(),
+            "delegation past MAX_CDT_DEPTH refused"
+        );
+        assert_eq!(
+            cdt.count(),
+            count_at_bound,
+            "a depth refusal consumes no node"
+        );
+        let (sibling, _sg) = cdt
+            .derive(penultimate, owner)
+            .expect("depth MAX-1 parent still derives");
+        assert_eq!(cdt.depth(sibling), MAX_CDT_DEPTH);
+    }
+
+    /// F4: the bound holds end-to-end — minting along a delegation chain
+    /// is refused at MAX_CDT_DEPTH, and an IPC deposit off a bound-depth
+    /// cap fails with its partial CDT preparation rolled back (no leaked
+    /// node, no written receiver slot).
+    #[test]
+    fn delegation_depth_bound_holds_through_mint_and_ipc() {
+        use crate::cap::cdt::MAX_CDT_DEPTH;
+        let _g = lock();
+        let (mut space, root, foreign) = fresh_space();
+
+        // A wide CNode at root slot 3 carries the chain — radix 7 gives
+        // 128 slots, comfortably past MAX_CDT_DEPTH+2.
+        let big = space.test_create_cnode(7).expect("big cnode");
+        space
+            .test_insert_cap(
+                root,
+                3,
+                Capability::new(CapType::CNode, CapRights::ALL, big),
+            )
+            .expect("big cnode cap");
+        space.test_create_notification(root, 4).expect("seed notif");
+
+        // Mint hop k installs a depth-k cap at big[k]. The cptr naming
+        // big[s] from the root (radix 6) is `3 | (s << 6)`; slot 0 of a
+        // child cnode is unaddressable (zero remaining bits terminate the
+        // walk), so the chain uses slots 1..=MAX_CDT_DEPTH.
+        let mut src_cptr = 4u64;
+        for hop in 1..=MAX_CDT_DEPTH {
+            space
+                .test_mint_cap(root, src_cptr, 3, hop, CapRights::ALL, 0)
+                .expect("mint within bound");
+            src_cptr = 3 | ((hop as u64) << 6);
+        }
+        let deepest = space
+            .test_slot_cap(big, MAX_CDT_DEPTH)
+            .expect("deepest cap");
+        assert_eq!(CDT.lock().depth(deepest.cdt_node), MAX_CDT_DEPTH);
+
+        // Hop MAX+1: the source edge sits exactly at the bound — refused,
+        // and no destination slot was written.
+        assert!(
+            space
+                .test_mint_cap(
+                    root,
+                    src_cptr,
+                    3,
+                    MAX_CDT_DEPTH + 1,
+                    CapRights::ALL,
+                    0
+                )
+                .is_err(),
+            "mint past MAX_CDT_DEPTH refused"
+        );
+        assert!(space.test_slot_cap(big, MAX_CDT_DEPTH + 1).is_none());
+
+        // IPC deposit of a bound-depth cap fails; the sibling edge
+        // prepared at index 0 of the same transaction is revoked, so the
+        // CDT count is unchanged and no receiver slot was written.
+        let root_cap = root_cap_of(&space, root);
+        let caps = space
+            .resolve_ipc_send_caps(&root_cap, &[4, src_cptr])
+            .expect("resolve seed + bound-depth caps");
+        let recv = receiver_handle(&space, foreign);
+        let count_before = CDT.lock().count();
+        assert!(
+            space
+                .deposit_ipc_caps_transactional(recv, &caps, 2)
+                .is_err(),
+            "depositing a bound-depth cap fails"
+        );
+        assert_eq!(
+            CDT.lock().count(),
+            count_before,
+            "the index-0 child prepared this transaction was revoked"
+        );
+        for slot in 16..18 {
+            assert!(
+                space.test_slot_cap(foreign, slot).is_none(),
+                "no partial deposit at slot {slot}"
+            );
+        }
     }
 }

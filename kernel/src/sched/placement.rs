@@ -8,6 +8,33 @@
 /// Number of run queues supported by the current scheduler topology.
 pub const CORE_QUEUE_COUNT: usize = 4;
 
+/// First dynamically allocatable scheduler slot. Indices `0..4` are the
+/// per-CPU idle thread slots: `alloc_slot` never hands them out and they must
+/// never move between queues. An idle thread's `switch_ctx` is not a portable
+/// frame — on the BSP it is the live continuation of the boot execution
+/// context (saved on the physmap-aliased boot stack), so a remote first
+/// dispatch of an idle index consumes a frame that belongs to another CPU's
+/// bootstrap and can be concurrently re-consumed by the owning core's idle
+/// fallback. That is the lane-10 cross-core `switch_to` fault.
+pub const FIRST_DYNAMIC_THREAD_INDEX: usize = CORE_QUEUE_COUNT;
+
+/// Whether a thread index is a per-CPU idle-reserved slot (0..4).
+#[inline]
+pub const fn is_idle_thread_index(thread_idx: usize) -> bool {
+    thread_idx < FIRST_DYNAMIC_THREAD_INDEX
+}
+
+/// Whether a thread index may legally enter the remote-migration funnel
+/// (`begin_remote_migration`): it must be a real dynamically allocated TCB.
+/// Idle-reserved indices (0..3) are permanently owned by their CPU and are
+/// rejected here and at every caller so no path — affinity, explicit
+/// migrate, self-migration, or work stealing — can queue an idle frame on a
+/// foreign core.
+#[inline]
+pub const fn migration_candidate_is_legal(thread_idx: usize) -> bool {
+    !is_idle_thread_index(thread_idx)
+}
+
 /// Whether a CPU index identifies a scheduler run queue.
 #[inline]
 pub const fn valid_cpu(cpu: usize) -> bool {
@@ -104,6 +131,145 @@ pub const fn expired_timer_is_live_wake(
         && armed_cpu == firing_cpu
         && armed_deadline != 0
         && armed_deadline == event_deadline
+}
+
+/// L03-IPC: the dequeue→wake liveness gate — the unblock-side twin of the
+/// pop/push `is_live_waiter` discipline.
+///
+/// A wait-queue pop proved the peer was a live waiter AT unlink time, but
+/// the wake that follows runs without the queue lock held: between pop
+/// and unblock the slot may have timed out, been purged, died, or been
+/// recycled (freed and re-bound to a new thread that can itself be parked
+/// in a fresh IPC wait).  An ungated wake then flips a NEW occupant's
+/// `BlockedOn*` state to `Ready` while its intrusive links still chain a
+/// wait-queue it expects to complete — the stale-wake/stale-link class
+/// closed on the enqueue side.
+///
+/// `expected_generation` is the generation the pop receipt (`PoppedPeer`)
+/// pinned.  `Some` refuses any other occupant of the slot; `None` is the
+/// authority-wake form for callers holding no receipt (e.g. a supervisor
+/// restart), which the gate reduces to the `dying`+state checks alone.
+/// The full `Option` is taken rather than a bare `u64` so a missing
+/// receipt is an explicit choice at the call site, never a silent gap.
+///
+/// `blocked_on_ipc` reports the state component separately so the caller
+/// can reuse the production `BlockedOnSend | BlockedOnReceive |
+/// BlockedOnNotification` wakeable set.  The WAIT-instance residue (a
+/// same-generation thread that consumed this delivery and re-blocked) is
+/// not expressible here — `unblock_thread_at` composes this predicate
+/// with the caller's `confirm` pin under one TCB+queue lock hold.
+#[inline]
+pub const fn wake_target_is_live(
+    blocked_on_ipc: bool,
+    dying: bool,
+    slot_generation: u64,
+    expected_generation: Option<u64>,
+) -> bool {
+    blocked_on_ipc
+        && !dying
+        && match expected_generation {
+            Some(g) => g == slot_generation,
+            None => true,
+        }
+}
+
+/// L03-IPC (stale-frame drop): the wait-identity check for an endpoint
+/// receive-queue waiter.
+///
+/// A thread only ever enters an endpoint's recv queue inside a receive
+/// syscall — `SYS_RECV` or `SYS_REPLY_RECV` — so a genuinely-queued
+/// waiter's saved `SyscallFrame` decodes one of those numbers for as long
+/// as the wait is live.  Any other `rax` (a `SYS_CALL` reply-wait, a fresh
+/// syscall after a stale wake, arbitrary residue) or the absence of a
+/// saved frame proves the wait ended on a different edge and the intrusive
+/// link is leftover: the pop must DROP the entry, never re-link it.
+///
+/// Generation alone cannot make this distinction — the per-slot
+/// generation only turns over on slot REUSE, so a same-generation thread
+/// that timed out, consumed the flag, and re-blocked in a different
+/// `BlockedOnReceive` wait passes every slot gate while still being the
+/// wrong waiter for this queue.  The requeue sites (`requeue_ipc_receiver`)
+/// that trusted the slot gate therefore re-linked residual entries; once
+/// such an entry fronted the queue every later `SYS_CALL` re-popped it,
+/// refused the delivery, requeued it, and failed — the head-of-line poison
+/// lane-07 observed on the registry endpoint.
+///
+/// Dropping is safe for the popped thread: its real wait carries its own
+/// completion edges (reply link, armed deadline, notification word) — the
+/// endpoint queue link was never its lifeline.
+///
+/// `saved_rax` is `None` when the TCB holds no saved frame (only reachable
+/// through residual linkage — an in-syscall block always installs one).
+/// `sys_recv`/`sys_reply_recv` pass the ABI numbers in so this module
+/// stays dependency-free for the host harness.
+#[inline]
+pub const fn recv_wait_frame_live(
+    saved_rax: Option<u64>,
+    sys_recv: u64,
+    sys_reply_recv: u64,
+) -> bool {
+    match saved_rax {
+        Some(rax) => rax == sys_recv || rax == sys_reply_recv,
+        None => false,
+    }
+}
+
+/// L03-IPC (send-side stale-frame drop): the wait-identity check for an
+/// endpoint send-queue waiter — the symmetric twin of
+/// `recv_wait_frame_live`.
+///
+/// A thread only ever enters an endpoint's send queue inside a
+/// send-family syscall — `SYS_SEND` or `SYS_CALL` — so a genuinely
+/// queued `BlockedOnSend` waiter holds a saved `SyscallFrame` decoding
+/// one of those numbers for as long as the wait is live, with ONE ABI
+/// exception: the `SYS_SEND` blocked arm pre-writes the default wake
+/// result (`rax = 0`, "delivered") over the queued waiter's saved frame
+/// before it parks (PLAN-PHASE10 10.2 — a later reply delivery or wake
+/// reads what the frame carries).  A queued `SYS_SEND` waiter's `rax`
+/// therefore reads `0` in steady state, not `SYS_SEND` — the window
+/// where it still reads `SYS_SEND` is the sub-microsecond between the
+/// `ep.send` link install and the volatile pre-write.  `SYS_CALL`
+/// waiters are unaffected: the call path never pre-writes `rax`, so a
+/// queued CALL client keeps `33`.  Live `rax` values are thus
+/// `{0, SYS_SEND, SYS_CALL}`.
+///
+/// Any other `rax` (a receive frame from a re-block on another edge, a
+/// stale reply-wait frame, arbitrary residue) or the absence of a saved
+/// frame proves the wait ended elsewhere and the intrusive link is
+/// leftover: the pop must DROP the entry, never re-link it, never
+/// deliver it, and never pair it into a reply wait — the reply-pairing
+/// consumers (`is_syscall` → `reply_wait::begin`) must only ever see a
+/// live send-family frame.  Accepting `0` weakens the gate only for
+/// residue that happens to read exactly `0`; every frame that moved on
+/// to a different syscall still fails closed.
+///
+/// Two waiter classes exist on the send queue and this predicate covers
+/// only the `BlockedOnSend` one.  The fault arm's parked `Faulted`
+/// sender (handle_user_fault's queued arm) is NOT a syscall wait — its
+/// saved frame is pre-fault residue and not authoritative — so callers
+/// exempt `Faulted` from this gate while still refusing to reply-pair
+/// it (a parked Faulted thread cannot be a CALL client, and a stale
+/// `SYS_CALL` frame on one must never re-pair it to a server it never
+/// called).  Generation/state cannot make these distinctions — the slot
+/// generation only turns over on reuse, and `BlockedOnSend` +
+/// `SYS_CALL` is also the exact shape of a queued CALL client — so the
+/// frame is the only wait-identity evidence available, the same
+/// limitation documented on `recv_wait_frame_live`.
+///
+/// `saved_rax` is `None` when the TCB holds no saved frame (only
+/// reachable through residual linkage — an in-syscall block always
+/// installs one).  `sys_send`/`sys_call` pass the ABI numbers in so
+/// this module stays dependency-free for the host harness.
+#[inline]
+pub const fn send_wait_frame_live(
+    saved_rax: Option<u64>,
+    sys_send: u64,
+    sys_call: u64,
+) -> bool {
+    match saved_rax {
+        Some(rax) => rax == sys_send || rax == sys_call || rax == 0,
+        None => false,
+    }
 }
 
 /// Errors returned by the hardware-independent run-queue placement model.
@@ -463,6 +629,11 @@ impl SmpOwnershipModel {
     pub fn request_migration(&mut self, destination: usize) -> Result<(), SmpOwnershipError> {
         if !valid_cpu(destination) {
             return Err(SmpOwnershipError::InvalidCpu);
+        }
+        // Idle-reserved TCB indices can never be migration candidates; the
+        // production `begin_remote_migration` enforces the same check.
+        if !migration_candidate_is_legal(self.tcb_id) {
+            return Err(SmpOwnershipError::InvalidState);
         }
         let SmpOwnershipState::Runnable(source) = self.state else {
             return Err(match self.state {

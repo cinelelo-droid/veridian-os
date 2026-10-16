@@ -12,6 +12,7 @@ param(
     [string]$KernelFeatures = "",
     [switch]$EnableMultiProcess,
     [switch]$DisableMultiProcess,
+    [switch]$StorageD1,  # Stage the virtio-blk driver + vfs_server and build the D1 image
     # Canonical source-path prefix for cross-path reproducibility. When set,
     # every cargo invocation gets
     #   --remap-path-prefix=<checkout root>=<RemapPathPrefix>
@@ -33,6 +34,21 @@ param(
 
 $ErrorActionPreference = "Stop"
 $ProjectRoot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
+
+if ($StorageD1 -and $DisableMultiProcess) {
+    Write-Host "[ERROR] -StorageD1 requires the multiprocess profile (registry + agents)." -ForegroundColor Red
+    exit 1
+}
+if ($StorageD1) {
+    # The storage profile needs the kernel's pci-program/iommu-program chain;
+    # extend rather than require the caller to spell it (run-phase4-virtio.sh
+    # line 78 parity).
+    $hasStorageFeature = $KernelFeatures -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ -eq "storage-d1" }
+    if (-not $hasStorageFeature) {
+        $KernelFeatures = (@($KernelFeatures) + "storage-d1" | Where-Object { $_ }) -join ","
+        Write-Host "[BUILD] Kernel features extended for storage profile: $KernelFeatures" -ForegroundColor Cyan
+    }
+}
 
 # Append --remap-path-prefix pairs for one real directory to a flags string.
 # Emits the literal path AND its reparse-target-resolved spelling (each in
@@ -70,7 +86,11 @@ if ($RemapPathPrefix -ne "") {
     #    sysroot for -Zbuild-std; no /rustc/<hash> virtual paths observed.
     #  - CARGO_HOME: registry dep sources (sha2, heapless, ...) embed as
     #    <CARGO_HOME>\registry\src\<index>\<crate>-<ver>\...
-    $sysrootRemap = (& rustc --print sysroot 2>$null)
+    # rustc resolves the toolchain from the caller's cwd via rustup; anchor
+    # to $ProjectRoot so the pinned nightly's sysroot (rust-toolchain.toml)
+    # is what gets remapped regardless of where the script was invoked.
+    Push-Location $ProjectRoot
+    try { $sysrootRemap = (& rustc --print sysroot 2>$null) } finally { Pop-Location }
     if ($sysrootRemap) { Add-RemapPrefix -From $sysrootRemap.Trim() -To "sysroot" -Buf ([ref]$remapFlags) }
     $cargoHomeRemap = $env:CARGO_HOME
     if (-not $cargoHomeRemap) { $cargoHomeRemap = Join-Path $env:USERPROFILE ".cargo" }
@@ -294,6 +314,51 @@ if ($LASTEXITCODE -ne 0) {
 $VisionAgentElf = "target\x86_64-unknown-none\$Mode\vision_agent"
 Write-Host "[BUILD] Vision Agent ELF: $VisionAgentElf" -ForegroundColor Green
 
+# Storage profile (run-phase4-virtio.sh --storage-d1 parity): the ring-3
+# virtio-blk driver and the separate vfs_server agent. Both build in
+# RELEASE regardless of $BuildMode - init's loader retypes one 4 KiB frame
+# per ELF page from its bootstrap Untyped pool, and the dev-profile ELFs
+# exceed the headroom the other initramfs agents leave.
+$VirtioDriverElf = $null
+$VfsServerElf = $null
+if ($StorageD1) {
+    Write-Host "[BUILD] Building virtio-blk driver (feature storage-d1, release)..." -ForegroundColor Cyan
+    cargo build --bin virtio-blk-driver --manifest-path "crates\virtio-blk-driver\Cargo.toml" --target "x86_64-unknown-none" --release --features storage-d1
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "[ERROR] virtio-blk driver build failed!" -ForegroundColor Red
+        $env:RUSTFLAGS = $oldRustflags
+        exit 1
+    }
+    $VirtioDriverElf = "target\x86_64-unknown-none\release\virtio-blk-driver"
+    Write-Host "[BUILD] virtio-blk driver ELF: $VirtioDriverElf" -ForegroundColor Green
+
+    Write-Host "[BUILD] Building vfs_server (release)..." -ForegroundColor Cyan
+    cargo build -p vfs_server --target "x86_64-unknown-none" --release
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "[ERROR] vfs_server build failed!" -ForegroundColor Red
+        $env:RUSTFLAGS = $oldRustflags
+        exit 1
+    }
+    $VfsServerElf = "target\x86_64-unknown-none\release\vfs_server"
+    Write-Host "[BUILD] vfs_server ELF: $VfsServerElf" -ForegroundColor Green
+}
+
+# Lane-11 exec loader: the `run hello` payload — a tiny agent-ABI ELF
+# staged into every profile's initramfs so the exec service always has
+# at least one spawnable program. Always built --release even on debug
+# runs: a debug hello is ~1 MiB (core-lib bloat), which overflows the
+# exec loader's 16-page per-child frame window (EXEC_CHILD_FRAME_SLOTS)
+# — the release build is ~9 KiB / 2 PT_LOAD pages.
+Write-Host "[BUILD] Building hello process (target: x86_64-unknown-none, mode: release)..." -ForegroundColor Cyan
+cargo build --release --bin "hello" --manifest-path "hello\Cargo.toml" --target "x86_64-unknown-none"
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "[ERROR] hello process build failed!" -ForegroundColor Red
+    $env:RUSTFLAGS = $oldRustflags
+    exit 1
+}
+$HelloElf = "target\x86_64-unknown-none\release\hello"
+Write-Host "[BUILD] hello ELF: $HelloElf" -ForegroundColor Green
+
 $env:RUSTFLAGS = $oldRustflags
 
 # -----------------------------------------------------------------------------
@@ -317,17 +382,25 @@ if ($pythonCmd) {
 
 # First, collect all userland ELF files
 Copy-Item $LlmAgentElf -Destination "target\llm_agent.elf"
+Copy-Item $HelloElf -Destination "target\hello.elf"
 if (-not $DisableMultiProcess) {
     Copy-Item $registryElf -Destination "target\registry.elf"
     Copy-Item $VisionAgentElf -Destination "target\vision_agent.elf"
+}
+if ($StorageD1) {
+    Copy-Item $VirtioDriverElf -Destination "target\virtio_blk_driver.elf"
+    Copy-Item $VfsServerElf -Destination "target\vfs_server.elf"
 }
 
 # Create a tar archive with the agents
 Set-Location target
 # Note: Windows tar might include paths if not careful, so we run it from inside target/
-$initramfsEntries = @("llm_agent.elf", "dummy.safetensors")
+$initramfsEntries = @("llm_agent.elf", "hello.elf", "dummy.safetensors")
 if (-not $DisableMultiProcess) {
-    $initramfsEntries = @("registry.elf", "llm_agent.elf", "vision_agent.elf", "dummy.safetensors")
+    $initramfsEntries = @("registry.elf", "llm_agent.elf", "vision_agent.elf", "hello.elf", "dummy.safetensors")
+}
+if ($StorageD1) {
+    $initramfsEntries += @("virtio_blk_driver.elf", "vfs_server.elf")
 }
 # Deterministic archive metadata: pin ownership and mtime to epoch 0 so
 # initramfs.tar is byte-identical across rebuilds and across machines.
@@ -346,6 +419,20 @@ if ($LASTEXITCODE -ne 0) {
 }
 Set-Location ..
 $Initramfs = "target\initramfs.tar"
+
+if ($StorageD1) {
+    # The deterministic VRD1FS image (fixed-layout superblock + the
+    # writable-masked scratch.bin entry) - attached as a virtio-blk device
+    # by run-qemu.ps1 -StorageD1.
+    Write-Host "[BUILD] Generating deterministic D1 storage image..." -ForegroundColor Cyan
+    $d1Image = Join-Path $ProjectRoot "target\d1\storage-d1.img"
+    & $pythonCmd.Source (Join-Path $ProjectRoot "tools\build_d1_disk.py") $d1Image
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "[ERROR] Failed to build the D1 storage image!" -ForegroundColor Red
+        exit 1
+    }
+    Write-Host "[BUILD] D1 storage image: $d1Image" -ForegroundColor Green
+}
 Write-Host "[BUILD] Initramfs created: $Initramfs" -ForegroundColor Green
 
 # -- Step 3: Convert kernel ELF to flat binary --------------------------

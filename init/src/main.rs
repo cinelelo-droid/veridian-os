@@ -6,6 +6,16 @@ use core::panic::PanicInfo;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 static RX_TID: AtomicU64 = AtomicU64::new(0);
+/// Lane-10 (migrate-spam fix): desired-placement mailbox for the bootstrap
+/// receiver. The AI daemon posts a target core here instead of invoking
+/// `SYS_TCB_MIGRATE` directly on a Running/IPC-blocked thread — the verb's
+/// contract (`migrate_thread_core`) only accepts a *non-running Ready*
+/// thread, so third-party calls were refused 177x per boot. The receiver
+/// itself is the only entity that may legally migrate a running thread:
+/// the SYS_TCB_MIGRATE self path arms `pending_migration_target`, consumed
+/// at the next scheduler handoff (`request_current_thread_migration`).
+/// `u64::MAX` = no pending request.
+static RX_DESIRED_CPU: AtomicU64 = AtomicU64::new(u64::MAX);
 static KB_SHMEM_PTR: AtomicU64 = AtomicU64::new(0);
 static KB_SIGNAL_NOTIF: AtomicU64 = AtomicU64::new(0);
 static IPC_BOOTSTRAP_READY: AtomicU64 = AtomicU64::new(0);
@@ -19,8 +29,11 @@ use runtime::*;
 use veridian_shared::syscall_abi::*;
 
 mod elfplan;
+mod exec;
+mod execproto;
 mod loader;
 mod registry_srv;
+mod spawn_report;
 mod tar;
 
 unsafe extern "C" {
@@ -1352,7 +1365,13 @@ fn validate_multi_process() -> bool {
 
     for page_idx in 0..reg_pages {
         let frame_slot = CPTR_TEST_REGISTRY_CODE_FRAME_BASE + page_idx as u64;
-        if retype_frame_4k_into(frame_slot) == u64::MAX {
+        // LANE-09: transient frame-heavy validation copies draw from the
+        // dedicated frame untyped (bootstrap slot 23), not the generic
+        // bootstrap untyped — see create_root_cspace's frame-untyped
+        // comment and the map_init_image_into_vspace precedent. The
+        // agent-image pool offload plus this split keep the 4 MiB
+        // bootstrap region for small kernel objects only.
+        if retype_phase6_frame(frame_slot) == u64::MAX {
             fail!("[init-tx] reg code frame retype failed\n");
         }
         let local_map = TEST_FRAME_VADDR + (page_idx as u64 * 0x1000);
@@ -1382,7 +1401,7 @@ fn validate_multi_process() -> bool {
 
     for page_idx in 0..rodata_pages {
         let frame_slot = CPTR_TEST_REGISTRY_RODATA_FRAME_BASE + page_idx as u64;
-        if retype_frame_4k_into(frame_slot) == u64::MAX {
+        if retype_phase6_frame(frame_slot) == u64::MAX {
             fail!("[init-tx] reg rodata frame retype failed\n");
         }
         let local_map = TEST_FRAME_VADDR + (page_idx as u64 * 0x1000);
@@ -1491,7 +1510,7 @@ fn validate_multi_process() -> bool {
 
     for page_idx in 0..echo_pages {
         let frame_slot = CPTR_ECHO_CODE_FRAME_BASE + page_idx as u64;
-        if retype_frame_4k_into(frame_slot) == u64::MAX {
+        if retype_phase6_frame(frame_slot) == u64::MAX {
             fail!("[init-tx] echo code frame retype failed\n");
         }
         let local_map = TEST_FRAME_VADDR + (page_idx as u64 * 0x1000);
@@ -1521,7 +1540,7 @@ fn validate_multi_process() -> bool {
 
     for page_idx in 0..rodata_pages {
         let frame_slot = CPTR_TEST_ECHO_RODATA_FRAME_BASE + page_idx as u64;
-        if retype_frame_4k_into(frame_slot) == u64::MAX {
+        if retype_phase6_frame(frame_slot) == u64::MAX {
             fail!("[init-tx] echo rodata frame retype failed\n");
         }
         let local_map = TEST_FRAME_VADDR + (page_idx as u64 * 0x1000);
@@ -1667,7 +1686,8 @@ fn setup_r01b3_echo_service() -> bool {
         let frame_slot = CPTR_ECHO_CODE_FRAME_BASE + page_idx as u64;
         let local_map = TEST_FRAME_VADDR + (page_idx as u64 * 0x1000);
         let target_vaddr = echo_start_page + (page_idx as u64 * 0x1000);
-        if retype_frame_4k_into(frame_slot) == u64::MAX
+        // LANE-09: frame-untyped source (slot 23) — see validate_multi_process.
+        if retype_phase6_frame(frame_slot) == u64::MAX
             || frame_map(frame_slot, local_map, FRAME_MAP_WRITE) == u64::MAX
         {
             fail!("[R01B3] echo code frame setup failed\n");
@@ -1694,7 +1714,7 @@ fn setup_r01b3_echo_service() -> bool {
         let frame_slot = CPTR_TEST_ECHO_RODATA_FRAME_BASE + page_idx as u64;
         let local_map = TEST_FRAME_VADDR + (page_idx as u64 * 0x1000);
         let target_vaddr = rodata_start_page + (page_idx as u64 * 0x1000);
-        if retype_frame_4k_into(frame_slot) == u64::MAX
+        if retype_phase6_frame(frame_slot) == u64::MAX
             || frame_map(frame_slot, local_map, FRAME_MAP_WRITE) == u64::MAX
         {
             fail!("[R01B3] echo rodata frame setup failed\n");
@@ -1907,7 +1927,26 @@ fn receiver_loop(endpoint_cptr: u64) -> ! {
     }
     print("[init-rx] bootstrap IPC endpoint ready\n");
 
+    // Last target core this thread requested for itself. The AI daemon's
+    // desired placements are consumed below at this loop's wait boundary
+    // (the point where the receiver is parked on its endpoint): a running
+    // thread migrates only via the SYS_TCB_MIGRATE self path, so the
+    // request is issued here — never by the daemon on our behalf — and
+    // only when it differs from the last target we already requested.
+    let mut last_requested_cpu = u64::MAX;
+
     loop {
+        let want = RX_DESIRED_CPU.swap(u64::MAX, Ordering::AcqRel);
+        if want != u64::MAX && want != last_requested_cpu {
+            if tcb_migrate(self_tid, want) == u64::MAX {
+                print("[init-rx] self-migration request failed\n");
+            } else {
+                last_requested_cpu = want;
+            }
+            // Let the scheduler handoff consume pending_migration_target.
+            yield_now();
+        }
+
         let mut out = RecvOutput::new();
         let word = runtime::recv_word(endpoint_cptr, &mut out);
         if word == 0 {
@@ -2161,7 +2200,7 @@ fn r01c2_sender_loop(endpoint_cptr: u64) -> ! {
     }
 }
 
-fn sender_loop(endpoint_cptr: u64) -> ! {
+fn sender_loop(_endpoint_cptr: u64) -> ! {
     if R01B3_RUNTIME_MODE.load(Ordering::Acquire) {
         if !setup_r01b3_echo_service() || !validate_r01b3_runtime_ipc() {
             loop {
@@ -2173,7 +2212,17 @@ fn sender_loop(endpoint_cptr: u64) -> ! {
         }
     }
 
-    // -- Interactive services first: console server + shell --
+    // -- Interactive services first: exec server + console + shell --
+    // The exec service comes up before the shell: its endpoint must
+    // exist when `validate_console_and_shell` provisions the shell
+    // CSpace so the slot-12 mint lands. A failed service degrades to a
+    // shell without `run` — the mint is skipped and every CALL would
+    // fail closed, so boot continues either way.
+    let exec_service_ok = crate::exec::setup_exec_service();
+    if !exec_service_ok {
+        print("[init] exec service unavailable — shell 'run' will be inert\n");
+    }
+
     // The console server and the interactive shell are persistent
     // user-facing services, not self-tests — spawn them before the
     // validation gauntlet so the shell stays reachable even if a later
@@ -2184,12 +2233,37 @@ fn sender_loop(endpoint_cptr: u64) -> ! {
     // this is independent of the Phase 1-5 results. The PS/2 keyboard
     // driver still spawns later in its own phase — the COM1 serial input
     // bridge armed here feeds the console immediately.
-    if !validate_console_and_shell() {
+    if !validate_console_and_shell(exec_service_ok) {
         loop {
             yield_now();
         }
     }
 
+    // Normal startup leaves the persistent services running. The diagnostic
+    // profile below deliberately creates faults, revokes bootstrap objects,
+    // and injects shell input; it must not compete with the live COM1 session.
+    #[cfg(not(feature = "boot-self-tests"))]
+    {
+        if retype_notification(CPTR_NOTIFICATION) == u64::MAX {
+            print("[INIT] failed to allocate startup idle notification\n");
+            loop {
+                yield_now();
+            }
+        }
+        print("[INIT] interactive services ready\n");
+        loop {
+            // This private notification has no producer. Block the bootstrap
+            // supervisor instead of continuously yielding above the services.
+            let _ = sys_wait(CPTR_NOTIFICATION);
+        }
+    }
+
+    #[cfg(feature = "boot-self-tests")]
+    run_boot_self_tests(_endpoint_cptr)
+}
+
+#[cfg(feature = "boot-self-tests")]
+fn run_boot_self_tests(endpoint_cptr: u64) -> ! {
     // -- Phase 1: Setup (existing tests) --
     if retype_tcb(CPTR_AUX_TCB) == u64::MAX {
         print("[init-tx] tcb retype failed\n");
@@ -2445,37 +2519,67 @@ fn sender_loop(endpoint_cptr: u64) -> ! {
 }
 
 fn report_agent_spawn(name: &str, result: Result<(), &'static str>) -> bool {
-    print("[INIT] agent ");
-    print(name);
-    match result {
-        Ok(()) => {
-            print(" spawned\n");
-            true
-        }
-        Err(reason) => {
-            print(" skipped: ");
-            print(reason);
-            print("\n");
-            false
-        }
+    let mut buffer = [0u8; 256];
+    match spawn_report::format_spawn_report(&mut buffer, name, result) {
+        Ok(line) => print(line),
+        Err(()) => print("[INIT] agent report failed: marker exceeds buffer\n"),
     }
+    result.is_ok()
 }
 
 fn require_registry(registry_spawned: bool, registry_up: &mut bool) -> Result<(), &'static str> {
     if !registry_spawned {
         return Err("registry not spawned");
     }
-    let mut out = RecvOutput::new();
-    match reg_lookup_call(&mut out, 1_000_000) {
-        0 | 1 => {
-            if !*registry_up {
-                print("[INIT] registry up\n");
-                *registry_up = true;
+    // A lookup that fails with u64::MAX is a TRANSIENT by the syscall
+    // contract (e.g. "SYS_CALL: stale receiver frame" while the server is
+    // between dequeue and frame-save on re-arm — the kernel requeues the
+    // receiver, so the next call lands cleanly). Skipping the dependent
+    // spawn on one transient refusal would permanently classify a live
+    // registry as down; bound the retry so a genuinely dead server still
+    // fails fast. Timeouts are NOT retried — the deadline already spent
+    // its wait proving unreachability.
+    let mut attempts = 0u32;
+    loop {
+        let mut out = RecvOutput::new();
+        match reg_lookup_call(&mut out, 1_000_000) {
+            0 | 1 => {
+                if !*registry_up {
+                    print("[INIT] registry up\n");
+                    *registry_up = true;
+                }
+                return Ok(());
             }
-            Ok(())
+            SYS_ERR_IPC_TIMEOUT => return Err("registry lookup timed out"),
+            _ => {
+                attempts += 1;
+                if attempts >= 4 {
+                    return Err("registry lookup failed");
+                }
+                // No deliberate yield: the requeued receiver is
+                // BlockedOnReceive, not runnable — yields cannot unstall
+                // it. The transient clears when the server finishes its
+                // re-arm (timer IRQs still preempt us), so a small
+                // bounded spin is the honest retry.
+                for _ in 0..4096 {
+                    core::hint::spin_loop();
+                }
+            }
         }
-        SYS_ERR_IPC_TIMEOUT => Err("registry lookup timed out"),
-        _ => Err("registry lookup failed"),
+    }
+}
+
+/// Storage-profile ordering (ADR-0009 §10.6): `vfs_server`'s only job is
+/// serving `vfs` over the `blk` provider's chunk stream — when the driver
+/// agent never spawned there is no provider to HELLO, so the spawn is
+/// refused at the gate instead of leaving a parked agent to burn its
+/// bounded `blk` lookup and stall. (Post-spawn registration timing stays
+/// the server's own retry loop.)
+fn require_blk_driver(blk_driver_spawned: bool) -> Result<(), &'static str> {
+    if blk_driver_spawned {
+        Ok(())
+    } else {
+        Err("virtio-blk driver not spawned")
     }
 }
 
@@ -2545,6 +2649,10 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
 
         if initramfs_size > 0 {
             print("[init] Initramfs loaded successfully at ring 3!\n");
+            // Lane-11 exec loader: keep the archive reachable after this
+            // scope ends so the exec server can resolve `run <prog>`
+            // lookups for the life of the boot.
+            crate::exec::stash_initramfs(initramfs_ptr, initramfs_size);
 
             // Create the Registry Endpoint
             if crate::runtime::retype_endpoint(crate::runtime::CPTR_REGISTRY_ENDPOINT) == u64::MAX {
@@ -2555,8 +2663,18 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
             }
 
             let archive = tar::TarArchive::new(initramfs_ptr, initramfs_size);
+
+            // ── L07 spawn gate: dependency ledger for the agents below.
+            //    Every spawn verdict is reported as
+            //    `[INIT] agent <name> spawned` / `skipped: <reason>` and
+            //    never faults init — a refused or failed spawn falls
+            //    through to the next service. Each dependent probes the
+            //    registry fresh (a dead-after-first-check server is still
+            //    caught); `registry_up` only latches the "registry up"
+            //    announcement once.
             let mut registry_spawned = false;
             let mut registry_up = false;
+            let mut blk_driver_spawned = false;
 
             // 1. Spawn Registry Server (agent_idx = 0, kind = Registry)
             if let Some(registry_data) = archive.find_file("registry.elf") {
@@ -2747,12 +2865,19 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                     print(
                         "[init] Found and spawning 'virtio_blk_driver.elf' (ring-3 virtio-blk)...\n",
                     );
-                    report_agent_spawn(
+                    // The driver registers `blk` on the registry endpoint —
+                    // with the naming server down its provider role can
+                    // never come up, so it gates on the same probe as the
+                    // dependent agents and records its verdict for the
+                    // vfs gate below.
+                    blk_driver_spawned = report_agent_spawn(
                         "virtio_blk_driver",
-                        crate::loader::spawn_virtio_driver(driver_data),
+                        require_registry(registry_spawned, &mut registry_up)
+                            .and_then(|()| crate::loader::spawn_virtio_driver(driver_data)),
                     );
                 } else {
                     print("[init] Validation FAIL: Invalid 'virtio_blk_driver.elf'.\n");
+                    report_agent_spawn("virtio_blk_driver", Err("invalid elf"));
                 }
             }
 
@@ -2766,22 +2891,31 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                     && vfs_data[3] == b'F';
                 if magic_ok {
                     print("[init] Found and spawning 'vfs_server.elf' (VFS server)...\n");
+                    // VFS_SERVER_AGENT_IDX (4): metadata slots 240/241/340/341
+                    // are the next free decade (0=registry, 1=llm, 2=vision,
+                    // 3=virtio driver). Its ELF frame window comes from
+                    // loader::VFS_SERVER_FRAME_BASE — the idx-derived 4500+
+                    // would exceed the 12-bit root CNode.
                     report_agent_spawn(
                         "vfs_server",
-                        require_registry(registry_spawned, &mut registry_up).and_then(|()| {
-                            crate::loader::spawn_agent(
-                                vfs_data,
-                                crate::loader::AgentKind::VfsServer,
-                                None,
-                                crate::loader::VFS_SERVER_AGENT_IDX,
-                            )
-                        }),
+                        require_registry(registry_spawned, &mut registry_up)
+                            .and_then(|()| require_blk_driver(blk_driver_spawned))
+                            .and_then(|()| {
+                                crate::loader::spawn_agent(
+                                    vfs_data,
+                                    crate::loader::AgentKind::VfsServer,
+                                    None,
+                                    crate::loader::VFS_SERVER_AGENT_IDX,
+                                )
+                            }),
                     );
                 } else {
                     print("[init] Validation FAIL: Invalid 'vfs_server.elf'.\n");
+                    report_agent_spawn("vfs_server", Err("invalid elf"));
                 }
             } else {
                 print("[init] File 'vfs_server.elf' not found in initramfs.\n");
+                report_agent_spawn("vfs_server", Err("absent from initramfs"));
             }
         } else {
             print("[init] WARNING: No initramfs provided to init process.\n");
@@ -3232,6 +3366,9 @@ extern "C" fn ai_daemon_entry() -> ! {
 
     let telemetry = 0x7FFF_FF00_0000 as *const TelemetryData;
     let mut last_switches = 0u64;
+    // Last desired core posted to the receiver (u64::MAX = none yet) — the
+    // edge trigger that keeps the migration mailbox write-once-per-decision.
+    let mut posted_cpu = u64::MAX;
 
     loop {
         let cs = unsafe {
@@ -3303,27 +3440,22 @@ extern "C" fn ai_daemon_entry() -> ! {
 
             let diff = max_val - min_val;
             if max_val > 5 && (diff * 100) / max_val > 30 {
-                print("[AI-DAEMON] Core imbalance detected, migrating TID ");
-                print_u64(rx_tid);
-                print(" to Core ");
-                print_u64(min_idx as u64);
-                print("\n");
-
-                let ret = unsafe {
-                    syscall(
-                        SYS_TCB_MIGRATE,
-                        CPTR_POLICY_CAP,
-                        rx_tid,
-                        min_idx as u64,
-                        0,
-                        0,
-                    )
-                };
-
-                if ret == 0 {
-                    print("[AI-DAEMON] Thread migrated successfully!\n");
-                } else {
-                    print("[AI-DAEMON] Thread migration failed\n");
+                // Lane-10: do NOT call SYS_TCB_MIGRATE on rx_tid here — the
+                // receiver is Running or IPC-blocked, and the third-party
+                // verb only accepts a non-running Ready thread (this loop
+                // produced 177 refused calls + kernel error lines per boot).
+                // Instead post the desired core: the receiver honors it at
+                // its wait boundary through the self-migration handoff, the
+                // only migrate legal for a Running thread. Edge-triggered —
+                // repost only when the placement decision actually changes.
+                if posted_cpu != min_idx as u64 {
+                    print("[AI-DAEMON] Core imbalance detected, requesting TID ");
+                    print_u64(rx_tid);
+                    print(" move to Core ");
+                    print_u64(min_idx as u64);
+                    print("\n");
+                    RX_DESIRED_CPU.store(min_idx as u64, Ordering::Release);
+                    posted_cpu = min_idx as u64;
                 }
             }
 
@@ -3581,7 +3713,8 @@ fn validate_demand_paging() -> bool {
     }
 
     // Allocate frame for the faulting page
-    if retype_frame_4k_into(CPTR_P8_FRAME) == u64::MAX {
+    // LANE-09: validation frames draw from the frame untyped (slot 23).
+    if retype_phase6_frame(CPTR_P8_FRAME) == u64::MAX {
         print("[init] demand paging: failed to retype frame\n");
         return false;
     }
@@ -4089,7 +4222,8 @@ fn validate_vm_pager_exception_ipc() -> bool {
     }
 
     // Allocate frame for the faulting page
-    if retype_frame_4k_into(CPTR_P5_FRAME) == u64::MAX {
+    // LANE-09: validation frames draw from the frame untyped (slot 23).
+    if retype_phase6_frame(CPTR_P5_FRAME) == u64::MAX {
         print("[init] VM Pager: failed to retype frame\n");
         return false;
     }
@@ -4343,7 +4477,8 @@ fn validate_shared_memory_ipc() -> bool {
     }
 
     // 5. Retype the Shared Memory Frame
-    if retype_frame_4k_into(CPTR_SHMEM_FRAME) == u64::MAX {
+    // LANE-09: validation frames draw from the frame untyped (slot 23).
+    if retype_phase6_frame(CPTR_SHMEM_FRAME) == u64::MAX {
         fail!("[init-tx] shmem frame retype failed\n");
     }
     has_frame = true;
@@ -4377,9 +4512,10 @@ fn validate_shared_memory_ipc() -> bool {
     }
 
     // 6. Copy child server code pages
+    // LANE-09: validation frames draw from the frame untyped (slot 23).
     for page_idx in 0..payload_pages {
         let frame_slot = CPTR_SHMEM_CODE_FRAME_BASE + page_idx as u64;
-        if retype_frame_4k_into(frame_slot) == u64::MAX {
+        if retype_phase6_frame(frame_slot) == u64::MAX {
             fail!("[init-tx] shmem code frame retype failed\n");
         }
         code_pages += 1;
@@ -4633,6 +4769,28 @@ fn console_srv_yield_now() {
 }
 
 #[inline(always)]
+fn console_serial_prompt_complete(buffer: *const u8, length: usize) -> bool {
+    if length < 10 {
+        return false;
+    }
+    let prompt = &raw const *b"veridian> " as *const u8;
+    // A for-loop would call core's iterator outside the mapped payload in
+    // the debug profile; keep this comparison entirely in the console text.
+    let mut i = 0usize;
+    while i < 10 {
+        // Avoid ptr::add's debug UB-check helper: this isolated payload
+        // only maps its own text, not the parent's core helper routines.
+        if unsafe { asm_read_u8((buffer as usize + length - 10 + i) as *const u8) }
+            != unsafe { asm_read_u8((prompt as usize + i) as *const u8) }
+        {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+#[inline(always)]
 #[unsafe(link_section = ".console_srv.text")]
 fn console_to_pixel(r: u8, g: u8, b: u8, format_val: u32) -> u32 {
     if format_val == 1 {
@@ -4860,6 +5018,14 @@ fn console_server_main() -> ! {
     let kb_queue = unsafe { &raw mut (*kb_shmem).queue as *mut ShmemQueue };
     let shell_p2c = unsafe { &raw mut (*shell_shmem).p2c as *mut ShmemQueue };
     let shell_c2p = unsafe { &raw mut (*shell_shmem).c2p as *mut ShmemQueue };
+    // SYS_PRINT serializes one buffer, not a series of one-byte syscalls.
+    // Stage lines (and the unterminated prompt) so service logs cannot be
+    // inserted between the characters of a shell reply. Framebuffer echo
+    // still updates per character below. No external memset is needed in
+    // this isolated console payload.
+    let mut serial_buffer = core::mem::MaybeUninit::<[u8; 256]>::uninit();
+    let serial_ptr = serial_buffer.as_mut_ptr() as *mut u8;
+    let mut serial_length = 0usize;
 
     loop {
         let bits = console_srv_wait(10);
@@ -4882,12 +5048,18 @@ fn console_server_main() -> ! {
 
         while let Some(c_val) = con_shmem_pop(shell_c2p) {
             let c = c_val as u8;
-            // Mirror the shell's output onto COM1 so a headless
-            // `-serial stdio` boot sees the console transcript too.
-            // '\r' is skipped: the kernel serial writer already expands
-            // '\n' to "\r\n" for terminal compatibility.
+            // The kernel expands LF to CRLF. Flush complete lines/prompts
+            // in one syscall; cap long lines at the fixed buffer size.
             if c != b'\r' {
-                console_srv_print(&raw const c, 1);
+                unsafe { asm_write_u8((serial_ptr as usize + serial_length) as *mut u8, c) };
+                serial_length += 1;
+                if c == b'\n'
+                    || serial_length == 256
+                    || (c == b' ' && console_serial_prompt_complete(serial_ptr, serial_length))
+                {
+                    console_srv_print(serial_ptr, serial_length);
+                    serial_length = 0;
+                }
             }
             match c {
                 b'\n' => {
@@ -5129,6 +5301,90 @@ fn raw_starts_with(a_ptr: *const u8, a_len: usize, b_ptr: *const u8, b_len: usiz
     true
 }
 
+/// Lane-11 exec loader: client-side pre-check of a `run` name —
+/// mirrors `execproto::validate_program_name` exactly (the server
+/// re-validates authoritatively; this only decides which error text
+/// the shell prints for obviously-malformed input).
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_name_valid(name_ptr: *const u8, name_len: usize) -> bool {
+    if name_len == 0 || name_len > 48 {
+        return false;
+    }
+    if name_len == 1 && unsafe { asm_read_u8(name_ptr) } == b'.' {
+        return false;
+    }
+    let mut i = 0usize;
+    while i < name_len {
+        let b = unsafe { asm_read_u8((name_ptr as usize + i) as *const u8) };
+        let ok = (b >= b'a' && b <= b'z')
+            || (b >= b'A' && b <= b'Z')
+            || (b >= b'0' && b <= b'9')
+            || b == b'.'
+            || b == b'_'
+            || b == b'-';
+        if !ok {
+            return false;
+        }
+        if i + 1 < name_len
+            && b == b'.'
+            && unsafe { asm_read_u8((name_ptr as usize + i + 1) as *const u8) } == b'.'
+        {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// Lane-11 exec loader: SYS_CALL on the exec endpoint (shell slot 12).
+/// Returns the reply word0 (TID or EXEC_REPLY_ERR_BIT|code), u64::MAX on
+/// call failure, or SYS_ERR_IPC_TIMEOUT on deadline.
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_exec_call(exec_slot: u64, name_words_ptr: u64, out_ptr: u64, timeout_us: u64) -> u64 {
+    let mut word0: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_CALL => word0,
+            inout("rdi") exec_slot => _,
+            inout("rsi") 1u64 => _,                    // EXEC_CMD_RUN
+            inout("rdx") 0xE5EC_0000_0000_0001u64 => _, // EXEC_REQ_LABEL
+            inout("r10") 7u64 => _,                    // EXEC_NAME_WORDS
+            inout("r8") name_words_ptr => _,
+            inout("r9") 0u64 => _,
+            inout("r12") 0u64 => _,
+            inout("r13") 0u64 => _,
+            inout("r14") out_ptr => _,
+            in("r15") timeout_us,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    word0
+}
+
+/// Lane-11 exec loader: short text for a server-side EXEC_ERR_* code.
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_exec_error_text(shell_shmem: *mut SharedBuffer, code: u64) {
+    match code {
+        1 => shell_write_str(shell_shmem, &raw const *b"protocol error" as *const u8, 14),
+        2 => shell_write_str(shell_shmem, &raw const *b"invalid name" as *const u8, 12),
+        3 => shell_write_str(shell_shmem, &raw const *b"no initramfs" as *const u8, 12),
+        4 => shell_write_str(shell_shmem, &raw const *b"not found" as *const u8, 9),
+        5 => shell_write_str(shell_shmem, &raw const *b"invalid ELF" as *const u8, 11),
+        6 => shell_write_str(shell_shmem, &raw const *b"exec limit reached" as *const u8, 18),
+        7 => shell_write_str(shell_shmem, &raw const *b"program too large" as *const u8, 17),
+        8 => shell_write_str(shell_shmem, &raw const *b"resource exhausted" as *const u8, 18),
+        9 => shell_write_str(shell_shmem, &raw const *b"map failed" as *const u8, 10),
+        10 => shell_write_str(shell_shmem, &raw const *b"thread setup failed" as *const u8, 19),
+        _ => shell_write_str(shell_shmem, &raw const *b"exec error" as *const u8, 10),
+    }
+}
+
 #[inline(never)]
 #[unsafe(link_section = ".shell.text")]
 fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: usize) {
@@ -5163,6 +5419,11 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
             &raw const *b"  cap           Show capability slots layout\r\n" as *const u8,
             46,
         );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  run <prog>    Spawn <prog>.elf from initramfs\r\n" as *const u8,
+            48,
+        );
     } else if raw_starts_with(cmd_ptr, cmd_len, &raw const *b"echo " as *const u8, 5) {
         let msg_ptr = (cmd_ptr as usize + 5) as *const u8;
         let msg_len = if cmd_len >= 5 { cmd_len - 5 } else { 0 };
@@ -5175,6 +5436,116 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
         shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
     } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"echo" as *const u8, 4) {
         shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
+    } else if raw_starts_with(cmd_ptr, cmd_len, &raw const *b"run " as *const u8, 4) {
+        // Lane-11 exec loader: `run <prog>` → SYS_CALL to the exec
+        // service endpoint (slot 12). The name rides in words[1..=7],
+        // little-endian packed, NUL-padded; the reply word0 is either
+        // the child TID or EXEC_REPLY_ERR_BIT | EXEC_ERR_*.
+        let mut name_ptr = (cmd_ptr as usize + 4) as *const u8;
+        let mut name_len = cmd_len - 4;
+        // Trim leading/trailing spaces and tabs — they can never be
+        // part of a member name (not in the charset anyway).
+        while name_len > 0 {
+            let b = unsafe { asm_read_u8(name_ptr) };
+            if b == b' ' || b == b'\t' {
+                name_ptr = (name_ptr as usize + 1) as *const u8;
+                name_len -= 1;
+            } else {
+                break;
+            }
+        }
+        while name_len > 0 {
+            let b = unsafe {
+                asm_read_u8((name_ptr as usize + name_len - 1) as *const u8)
+            };
+            if b == b' ' || b == b'\t' {
+                name_len -= 1;
+            } else {
+                break;
+            }
+        }
+        if !shell_name_valid(name_ptr, name_len) {
+            shell_write_str(
+                shell_shmem,
+                &raw const *b"run: invalid program name\r\n" as *const u8,
+                27,
+            );
+        } else {
+            // Pack the name into the 7-word field (zero-filled first).
+            let mut name_words_raw = core::mem::MaybeUninit::<[u64; 7]>::uninit();
+            let name_words_ptr = name_words_raw.as_mut_ptr() as *mut u64;
+            let mut wi = 0usize;
+            while wi < 7 {
+                unsafe { asm_write_u64((name_words_ptr as usize + wi * 8) as *mut u64, 0) };
+                wi += 1;
+            }
+            let mut bi = 0usize;
+            while bi < name_len {
+                let b = unsafe { asm_read_u8((name_ptr as usize + bi) as *const u8) };
+                let wptr = (name_words_ptr as usize + (bi / 8) * 8) as *mut u64;
+                let cur = unsafe { asm_read_u64(wptr) };
+                unsafe { asm_write_u64(wptr, cur | ((b as u64) << ((bi % 8) * 8))) };
+                bi += 1;
+            }
+            // Reply lands here (kernel writes the full RecvOutput).
+            let mut reply_raw = core::mem::MaybeUninit::<[u64; 16]>::uninit();
+            let reply_ptr = reply_raw.as_mut_ptr() as u64;
+            let word0 = shell_exec_call(12, name_words_ptr as u64, reply_ptr, 20_000_000);
+            if word0 == u64::MAX {
+                shell_write_str(
+                    shell_shmem,
+                    &raw const *b"run: exec call failed\r\n" as *const u8,
+                    23,
+                );
+            } else if word0 == SYS_ERR_IPC_TIMEOUT {
+                shell_write_str(
+                    shell_shmem,
+                    &raw const *b"run: exec service timeout\r\n" as *const u8,
+                    27,
+                );
+            } else if word0 & (1u64 << 63) != 0 {
+                let code = word0 & !(1u64 << 63);
+                shell_write_str(
+                    shell_shmem,
+                    &raw const *b"run: '" as *const u8,
+                    6,
+                );
+                let mut pi = 0usize;
+                while pi < name_len {
+                    let c = unsafe { asm_read_u8((name_ptr as usize + pi) as *const u8) };
+                    shell_write_char(shell_shmem, c);
+                    pi += 1;
+                }
+                shell_write_str(shell_shmem, &raw const *b"' " as *const u8, 2);
+                shell_exec_error_text(shell_shmem, code);
+                shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
+            } else {
+                shell_write_str(
+                    shell_shmem,
+                    &raw const *b"run: '" as *const u8,
+                    6,
+                );
+                let mut pi = 0usize;
+                while pi < name_len {
+                    let c = unsafe { asm_read_u8((name_ptr as usize + pi) as *const u8) };
+                    shell_write_char(shell_shmem, c);
+                    pi += 1;
+                }
+                shell_write_str(
+                    shell_shmem,
+                    &raw const *b"' spawned tid=" as *const u8,
+                    14,
+                );
+                shell_print_u64(shell_shmem, word0);
+                shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
+            }
+        }
+    } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"run" as *const u8, 3) {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"usage: run <program>\r\n" as *const u8,
+            22,
+        );
     } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"mem" as *const u8, 3) {
         let telemetry = 0x7FFF_FF00_0000 as *const TelemetryData;
         let cs = unsafe { asm_read_u64(&raw const (*telemetry).context_switches as *const u64) };
@@ -5288,6 +5659,11 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
             shell_shmem,
             &raw const *b"  Slot 11: Console Signal Endpoint\r\n" as *const u8,
             36,
+        );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  Slot 12: Exec Service Endpoint\r\n" as *const u8,
+            34,
         );
     } else {
         shell_write_str(
@@ -5594,7 +5970,7 @@ fn retype_phase6_frame(dest_cptr: u64) -> u64 {
     retype_frame_4k_from_into(CPTR_FRAME_UNTYPED, dest_cptr)
 }
 
-fn validate_console_and_shell() -> bool {
+fn validate_console_and_shell(exec_service_ok: bool) -> bool {
     print("[init] --- Phase 6: Console Server & Interactive Shell ---\n");
 
     let mut con_tcb = false;
@@ -5733,6 +6109,22 @@ fn validate_console_and_shell() -> bool {
     }
     if cnode_copy(CPTR_CON_NOTIF, CPTR_SHELL_CSPACE_ROOT, 11) == u64::MAX {
         con_fail!("[init] shell copy con_notif failed\n");
+    }
+    // Lane-11 exec loader: `run <prog>` authority — a WRITE-only mint of
+    // the exec service endpoint at shell slot 12 (CALL/SEND authority,
+    // no receive). Absent service → absent cap → shell `run` fails its
+    // own pre-check and prints a clean error instead of calling a dead
+    // slot. Skipping the mint is not a boot failure.
+    if exec_service_ok
+        && cnode_mint(
+            crate::exec::CPTR_EXEC_ENDPOINT,
+            CPTR_SHELL_CSPACE_ROOT,
+            crate::exec::SHELL_CSPACE_EXEC_SLOT,
+            libveridian::types::CapRights::WRITE.0,
+            0,
+        ) == u64::MAX
+    {
+        print("[init] exec endpoint mint to shell failed — 'run' inert\n");
     }
 
     if vspace_map_frame(
@@ -5986,6 +6378,18 @@ fn validate_console_and_shell() -> bool {
         print("[init] WARNING: serial input driver spawn failed; PS/2-only input\n");
     }
 
+    #[cfg(not(feature = "boot-self-tests"))]
+    {
+        print("[init] Interactive shell is live on COM1\n");
+        true
+    }
+
+    #[cfg(feature = "boot-self-tests")]
+    validate_shell_commands(shell_shmem_init)
+}
+
+#[cfg(feature = "boot-self-tests")]
+fn validate_shell_commands(shell_shmem_init: *mut SharedBuffer) -> bool {
     for _ in 0..15 {
         yield_now();
     }

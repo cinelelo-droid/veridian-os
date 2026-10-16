@@ -20,7 +20,7 @@ mod tests {
     use crate::syscall::abi as syscall;
     use crate::vm::{self, GmemBackendState, VmBackendState, VmmBackend, VmmError};
 
-    static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    use crate::test_sync::SHARED_STATE as TEST_LOCK;
 
     fn fresh_space() -> (Box<CapabilitySpace>, u64, u64) {
         CDT.lock().init(2048);
@@ -117,8 +117,8 @@ mod tests {
         assert_eq!(syscall::SYS_DMA_DETACH_DEVICE, 65);
         assert_eq!(syscall::SYS_DMA_DOMAIN_GETFAULT, 66);
         assert_eq!(syscall::SYS_DMA_DOMAIN_BIND_NOTIFICATION, 67);
-        assert_eq!(syscall::SYS_DMA_RESERVED_68, 68);
-        assert_eq!(syscall::SYS_DMA_RESERVED_69, 69);
+        assert_eq!(syscall::SYS_DMA_DOMAIN_INVALIDATE, 68);
+        assert_eq!(syscall::SYS_DMA_DEVICE_QUIESCE, 69);
 
         assert_eq!(syscall::SYS_ERR_DMA_UNSUPPORTED, u64::MAX - 6);
         assert_eq!(syscall::SYS_ERR_DMA_DENIED, u64::MAX - 7);
