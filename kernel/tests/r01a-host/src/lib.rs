@@ -12723,6 +12723,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_u61", /* Bounded native document editing. */
         "r_u62", /* Global application launcher and focus handoff. */
         "r_u63", /* Native desktop session lifecycle. */
+        "r_u64", /* Native multi-document workbench. */
         /* Re-aim (u40) */
         "r_u4", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_u5", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -13139,6 +13140,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| U61 |", /* Bounded native document editing END row. */
         "| U62 |", /* Global application launcher END row. */
         "| U63 |", /* Native desktop session END row. */
+        "| U64 |", /* Native multi-document END row. */
         "| U4 |",
         "| U5 |",
         "| U6 |",
@@ -32283,3 +32285,5 @@ pub mod r_u61;
 pub mod r_u62;
 
 pub mod r_u63;
+
+pub mod r_u64;

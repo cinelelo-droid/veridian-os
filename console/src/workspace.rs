@@ -164,6 +164,24 @@ impl Workspace {
         match self.active {
             App::Notes => {
                 match event {
+                    Event::Key(20) => {
+                        self.new_tab();
+                    }
+                    Event::Key(23) => return self.close_tab(),
+                    Event::DocumentNext(reverse) => {
+                        let next = self.notes.notebook.next(reverse);
+                        let _ = self.notes.switch_tab(next);
+                    }
+                    Event::Click(x, y) if controls::contains(crate::notes::ADD_TAB, x, y) => {
+                        self.new_tab();
+                    }
+                    Event::Click(x, y) if self.notes.tab_hit(x, y).is_some() => {
+                        let (index, close) = self.notes.tab_hit(x, y).unwrap();
+                        let _ = self.notes.switch_tab(index);
+                        if close {
+                            return self.close_tab();
+                        }
+                    }
                     Event::Key(19) => self.save_dialog(),
                     Event::Key(14) => return self.replace_note(false),
                     Event::Click(x, y) if controls::contains(crate::notes::SAVE, x, y) => {
@@ -264,6 +282,24 @@ impl Workspace {
             }
         }
     }
+    fn new_tab(&mut self) {
+        if let Err(error) = self.notes.new_tab() {
+            self.notes.status = Some(error.message());
+        }
+    }
+    fn close_tab(&mut self) -> Command {
+        if self.notes.pending.is_some() {
+            self.notes.status = Some(crate::notebook::Refusal::Pending.message());
+        } else if self.notes.dirty() {
+            self.dialog = Some(crate::dialogs::Dialog::new(
+                crate::dialogs::Kind::CloseTab,
+                self.notes.name,
+            ));
+        } else if let Err(error) = self.notes.close_tab() {
+            self.notes.status = Some(error.message());
+        }
+        Command::Paint
+    }
     fn save_dialog(&mut self) {
         if self.notes.pending.is_none() {
             self.dialog = Some(crate::dialogs::Dialog::new(
@@ -273,30 +309,24 @@ impl Workspace {
         }
     }
     fn replace_note(&mut self, import: bool) -> Command {
+        if import {
+            if let Some(preview) = self.files.preview.as_ref().filter(|p| !p.loading) {
+                if let Err(error) = self.notes.open_copy(&preview.data) {
+                    self.file_notice = Some(error);
+                    return Command::Paint;
+                }
+                return self.open(App::Notes);
+            }
+            self.file_notice = Some("Abre primeiro um ficheiro de texto completo.");
+            return Command::Paint;
+        }
         if self.notes.pending.is_some() {
             self.notes.status = Some("Espera pela gravacao.");
             return Command::Paint;
         }
-        if import {
-            let valid = self.files.preview.as_ref().is_some_and(|p| {
-                !p.loading
-                    && p.data.valid()
-                    && p.data.error.is_none()
-                    && p.data.text()
-                    && p.data.total == p.data.len as u64
-            });
-            if !valid {
-                self.file_notice = Some("Apenas texto ASCII completo ate 1024 bytes.");
-                return Command::Paint;
-            }
-        }
         if self.notes.dirty() {
             self.dialog = Some(crate::dialogs::Dialog::new(
-                if import {
-                    crate::dialogs::Kind::Import
-                } else {
-                    crate::dialogs::Kind::New
-                },
+                crate::dialogs::Kind::New,
                 [0; 32],
             ));
             return Command::Paint;
@@ -347,6 +377,13 @@ impl Workspace {
                 Kind::Remove => Command::Remove(dialog.name.bytes),
                 Kind::New => self.apply_replacement(false),
                 Kind::Import => self.apply_replacement(true),
+                Kind::CloseTab => {
+                    self.dialog = None;
+                    if let Err(error) = self.notes.close_tab() {
+                        self.notes.status = Some(error.message());
+                    }
+                    Command::Paint
+                }
             };
         }
         let dialog = self.dialog.as_mut().unwrap();
@@ -381,7 +418,10 @@ impl Workspace {
             self.activity.record(
                 completion,
                 match completion.kind {
-                    Kind::Save => self.notes.status.unwrap_or("Resultado da gravacao."),
+                    Kind::Save => self
+                        .notes
+                        .completion_notice
+                        .unwrap_or("Resultado da gravacao."),
                     Kind::Remove => self.file_notice.unwrap_or("Resultado da remocao."),
                 },
             );
@@ -409,7 +449,7 @@ impl Workspace {
             App::Processes => b"R atualiza. A todos. V ativos. Setas selecionam. Esc volta.",
             App::Preferences => b"Tab muda de pagina. 1 Claro. 2 Escuro. Esc volta.",
             App::Help => b"Tab ou setas mudam de pagina. Esc volta ao terminal.",
-            App::Notes => b"Ctrl+S guarda como na RAM. Ctrl+N nova nota. F2 ficheiros.",
+            App::Notes => b"Ctrl+T novo separador. Ctrl+Tab alterna. Ctrl+W fecha. Ctrl+S guarda.",
             App::Terminal => b"Ctrl+L limpa. Ctrl+U apaga a linha.",
         }
     }

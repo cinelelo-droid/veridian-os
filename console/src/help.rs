@@ -40,10 +40,10 @@ const PAGES: &[&[&[u8]]] = &[
         b"F7 abre as tuas Notas",
         b"Shift+setas seleciona texto; Ctrl+A seleciona tudo.",
         b"Ctrl+C copia; Ctrl+X corta; Ctrl+V cola na nota.",
-        b"Ctrl+Z desfaz; Ctrl+Y refaz os ultimos 32 passos.",
+        b"Ctrl+Z desfaz; Ctrl+Y refaz neste documento.",
         b"Ctrl+F pesquisa; Enter ou Ctrl+G salta ao resultado seguinte.",
-        b"Ctrl+S guarda como novo ficheiro na RAM; Ctrl+N cria nota.",
-        b"A RAM perde-se ao reiniciar. Esc fecha primeiro a pesquisa.",
+        b"Ctrl+S guarda na RAM; Ctrl+N limpa a nota atual.",
+        b"Ctrl+T novo separador. Ctrl+Tab alterna. Ctrl+W fecha.",
     ],
 ];
 pub struct Help {

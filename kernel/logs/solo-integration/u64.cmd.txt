@@ -1,0 +1,14 @@
+TIMESTAMP: 2026-10-16 UTC
+RUNNER: Codex / second implementation architect; native validation pending.
+BASE: 09024f60c4cf6f8d52ada0fac49261d93714f61f; accepted integration c1c46da607a1bdfb5a3d015860be15412c201089.
+BRANCH: feat/u64-document-workbench
+COMMITS: Implementation commit follows; final evidence delivery follows validation.
+SCOPE: Four Notes documents, shared snapshot budget with separate timelines,
+ cross-document clipboard, protected close, real file import into a new tab,
+ per-document pending-save ownership and notifications. Existing RAM-only SDK.
+GATES: Production host143/0; native, mandatory, ABI and source witnesses pending.
+DELIVERABLES: docs/U64_DOCUMENT_WORKBENCH.md; notebook/history/model integration,
+ host/native runners and r_u64; one END ledger row.
+never_touched: kernel/src, shared, init, pm, shell, libveridian, user, userland_rt,
+ tmpfs, registry, assistant, manifest, crates, vfs_server, docs/ring0, docs/audits,
+ conformance/abi-freeze-1.0.manifest.txt; parked table-direct-map-retention files.

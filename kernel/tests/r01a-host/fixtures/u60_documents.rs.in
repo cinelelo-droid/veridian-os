@@ -24,7 +24,7 @@ fn u60_editor_wrap_end_scroll_and_capacity_are_bounded() {
     let mut d=document::Document::new();d.load(&[b'x';80]).unwrap();d.edit(keyboard::Edit::End);
     assert_eq!(d.text.cursor,80);assert_eq!(d.position(),(1,0));d.key(b'\n').unwrap();assert_eq!(d.position(),(1,0));
     let mut wrapped=vec![b'x';80];wrapped.extend_from_slice(b"\nq");d.load(&wrapped).unwrap();d.point(1,0);assert_eq!(d.text.cursor,81);d.key(b'z').unwrap();assert_eq!(&d.text.value()[80..],b"\nzq");
-    d.load(&[b'\n';1024]).unwrap();d.navigate(keyboard::Navigation::PageDown);assert_eq!(d.position(),(16,0));assert_eq!(d.top,1);
+    d.load(&[b'\n';1024]).unwrap();d.navigate(keyboard::Navigation::PageDown);assert_eq!(d.position(),(document::LINES,0));assert_eq!(d.top,1);
     assert!(d.key(b'z').is_err());assert_eq!(d.text.len,1024);d.key(127).unwrap();assert!(d.key(b'z').unwrap());
 }
 #[test]

@@ -1,0 +1,78 @@
+// Production multi-document behavior; no native device or transport credit.
+#[test]
+fn u64_tabs_keep_text_selection_search_cursor_and_independent_history() {
+    use keyboard::Edit;let mut n=notes::Notes::new();for &b in b"first" {n.key(b);}n.key(1);n.key(6);n.key(b'f');n.key(27);
+    let cursor=n.document.text.cursor;let selection=n.selection();let query=n.search.query;
+    n.new_tab().unwrap();for &b in b"second" {n.key(b);}n.key(26);assert_eq!(n.document.text.value(),b"secon");
+    n.switch_tab(0).unwrap();assert_eq!(n.document.text.value(),b"first");assert_eq!(n.document.text.cursor,cursor);assert_eq!(n.selection(),selection);assert_eq!(n.search.query,query);
+    n.key(26);assert_eq!(n.document.text.value(),b"firs");n.switch_tab(1).unwrap();n.key(25);assert_eq!(n.document.text.value(),b"second");n.edit(Edit::Home);assert_eq!(n.document.text.cursor,0);
+    n.switch_tab(0).unwrap();assert_eq!(n.document.text.value(),b"firs");n.key(25);assert_eq!(n.document.text.value(),b"first");
+}
+#[test]
+fn u64_clipboard_crosses_tabs_and_paste_undo_stays_local() {
+    let mut n=notes::Notes::new();for &b in b"Shared text" {n.key(b);}n.key(1);n.key(3);n.new_tab().unwrap();n.key(22);assert_eq!(n.document.text.value(),b"Shared text");n.key(26);assert_eq!(n.document.text.value(),b"");n.switch_tab(0).unwrap();assert_eq!(n.document.text.value(),b"Shared text");assert_eq!(n.clipboard_len(),11);
+}
+#[test]
+fn u64_capacity_refuses_without_replacing_or_switching_a_document() {
+    let mut n=notes::Notes::new();for i in 0..4 {if i>0 {n.new_tab().unwrap();}n.key(b'a'+i as u8);}
+    let active=n.notebook.active;assert_eq!(n.new_tab(),Err(notebook::Refusal::Full));assert_eq!(n.notebook.active,active);assert_eq!(n.notebook.count(),4);
+    for i in 0..4 {n.switch_tab(i).unwrap();assert_eq!(n.document.text.value(),&[b'a'+i as u8]);}
+}
+#[test]
+fn u64_background_save_updates_its_own_document_and_notice_only_once() {
+    let mut w=workspace::Workspace::new();w.open(actions::App::Notes);w.notes.key(b'a');let revision=w.notes.revision;w.notes.pending=Some(99);w.notes.key(b'b');w.notes.new_tab().unwrap();w.notes.key(b'z');
+    let mut c=u63_completion(99);c.revision=revision;
+    assert!(w.document_complete(c));assert_eq!(w.notes.notebook.active,1);assert_eq!(w.notes.document.text.value(),b"z");assert_eq!(w.notes.name,[0;32]);assert!(w.notes.dirty());assert_eq!(w.notes.pending_count(),0);assert_eq!(w.activity.len,1);assert!(w.activity.at(0).unwrap().detail.contains("posteriores"));
+    assert!(!w.document_complete(c));w.notes.switch_tab(0).unwrap();assert_eq!(w.notes.document.text.value(),b"ab");assert_eq!(w.notes.name,c.name);assert!(w.notes.dirty());w.notes.key(26);assert!(!w.notes.dirty());
+}
+#[test]
+fn u64_pending_document_cannot_close_but_navigation_and_new_tabs_continue() {
+    let mut n=notes::Notes::new();n.key(b'p');n.pending=Some(7);n.new_tab().unwrap();n.key(b'q');n.switch_tab(0).unwrap();assert_eq!(n.close_tab(),Err(notebook::Refusal::Pending));assert_eq!(n.notebook.count(),2);assert_eq!(n.document.text.value(),b"p");
+    n.switch_tab(1).unwrap();n.close_tab().unwrap();assert_eq!(n.notebook.active,0);assert_eq!(n.pending,Some(7));
+}
+#[test]
+fn u64_dirty_close_cancel_confirm_and_reuse_leave_other_documents_untouched() {
+    use desktop_events::Event as E;let mut w=workspace::Workspace::new();w.open(actions::App::Notes);w.notes.key(b'a');w.handle(E::Key(20));w.notes.key(b'b');w.handle(E::Key(23));assert_eq!(w.dialog.as_ref().unwrap().kind,dialogs::Kind::CloseTab);
+    w.handle(E::DocumentNext(false));assert_eq!(w.notes.notebook.active,1);w.handle(E::Key(27));assert_eq!(w.notes.document.text.value(),b"b");
+    w.handle(E::Key(23));w.handle(E::Key(b'\n'));assert_eq!(w.notes.notebook.count(),1);assert_eq!(w.notes.document.text.value(),b"a");w.handle(E::Key(20));assert_eq!(w.notes.document.text.value(),b"");assert!(!w.notes.dirty());assert_eq!(w.notes.history.undo_count(),0);assert!(w.notes.pending.is_none());assert!(!w.notes.search.open);
+}
+#[test]
+fn u64_import_copy_is_atomic_for_invalid_normalization_full_capacity_and_pending_original() {
+    let mut n=notes::Notes::new();n.key(b'a');n.pending=Some(8);
+    let mut capture=file_preview::Capture::new();capture.append(&[b'\t';257]);let invalid=capture.finish(Ok(257));assert!(n.open_copy(&invalid).is_err());assert_eq!(n.notebook.count(),1);assert_eq!(n.document.text.value(),b"a");
+    let mut capture=file_preview::Capture::new();capture.append(b"from file");let data=capture.finish(Ok(9));n.open_copy(&data).unwrap();assert_eq!(n.notebook.count(),2);assert_eq!(n.document.text.value(),b"from file");assert!(n.dirty());n.new_tab().unwrap();n.new_tab().unwrap();let active=n.notebook.active;assert!(n.open_copy(&data).is_err());assert_eq!(n.notebook.active,active);assert_eq!(n.notebook.count(),4);n.switch_tab(0).unwrap();assert_eq!(n.document.text.value(),b"a");assert_eq!(n.pending,Some(8));
+}
+#[test]
+fn u64_pool_stress_preserves_current_text_and_coherent_per_document_undo_redo() {
+    let mut n=notes::Notes::new();for _ in 1..4 {n.new_tab().unwrap();}let mut lengths=[0usize;4];let mut seed=17u64;
+    for _ in 0..1200 {seed=seed.wrapping_mul(6364136223846793005).wrapping_add(1);let index=(seed>>32) as usize%4;n.switch_tab(index).unwrap();assert_eq!(n.document.text.len,lengths[index]);
+        match (seed>>40)%5 {0=>{let old=n.history.undo_count();n.key(26);if old>0 {lengths[index]-=1;}},1=>{let old=n.history.redo_count();n.key(25);if old>0 {lengths[index]+=1;}},_=>{n.key(b'a'+index as u8);lengths[index]+=1;}}
+        assert_eq!(n.document.text.len,lengths[index]);assert!(n.document.text.value().iter().all(|&b|b==b'a'+index as u8));assert!(n.history.undo_count()+n.history.redo_count()<=32);
+    }
+    let mut total=0;for (i,len) in lengths.into_iter().enumerate() {n.switch_tab(i).unwrap();assert_eq!(n.document.text.len,len);total+=n.history.undo_count()+n.history.redo_count();}assert!(total<=29);
+}
+#[test]
+fn u64_closed_slot_reuse_refuses_old_completion_and_keeps_other_history() {
+    let mut n=notes::Notes::new();n.key(b'a');n.new_tab().unwrap();n.key(b'b');n.close_tab().unwrap();n.new_tab().unwrap();assert!(!n.complete(u63_completion(42)));assert_eq!(n.document.text.value(),b"");n.switch_tab(0).unwrap();n.key(26);assert_eq!(n.document.text.value(),b"");n.key(25);assert_eq!(n.document.text.value(),b"a");
+}
+#[test]
+fn u64_ctrl_tab_modifier_release_and_plain_tab_remain_distinct() {
+    use keyboard::Key as K;let mut k=keyboard::Keyboard::new();k.feed(0x1d);assert_eq!(k.feed(0x0f),Some(K::DocumentNext(false)));k.feed(0x2a);assert_eq!(k.feed(0x0f),Some(K::DocumentNext(true)));k.feed(0xaa);k.feed(0x9d);assert_eq!(k.feed(0x0f),Some(K::Byte(b'\t')));
+    k.feed(0xe0);k.feed(0x1d);assert_eq!(k.feed(0x0f),Some(K::DocumentNext(false)));k.feed(0xe0);k.feed(0x9d);assert_eq!(k.feed(0x0f),Some(K::Byte(b'\t')));
+}
+#[test]
+fn u64_tab_hit_mapping_is_compact_after_close_and_modal_prevents_switching() {
+    use desktop_events::Event as E;let mut w=workspace::Workspace::new();w.open(actions::App::Notes);for _ in 1..4 {w.notes.new_tab().unwrap();}w.notes.switch_tab(1).unwrap();w.notes.close_tab().unwrap();assert_eq!(w.notes.tab_hit(notes::tab(1).x+5,116),Some((2,false)));
+    w.handle(E::Key(19));w.handle(E::DocumentNext(false));assert_eq!(w.notes.notebook.active,2);assert!(w.dialog.is_some());
+}
+#[test]
+fn u64_shared_budget_is_bounded_and_single_document_keeps_32_steps() {
+    assert!(core::mem::size_of::<edit_history::History>()<37000);assert!(core::mem::size_of::<notes::Notes>()<45000);
+    let mut n=notes::Notes::new();for _ in 0..80 {n.key(b'x');}assert_eq!(n.history.undo_count(),32);for _ in 0..32 {n.key(26);}assert_eq!(n.document.text.len,48);assert_eq!(n.history.undo_count(),0);
+}
+#[test]
+fn u64_tabs_copy_and_close_dialog_are_strip_equivalent_with_both_themes() {
+    use desktop_events::Event as E;for theme in theme::THEMES.iter() {for mode in 0..3 {let mut w=workspace::Workspace::new();w.open(actions::App::Notes);w.notes.key(b'a');for _ in 1..4 {w.notes.new_tab().unwrap();w.notes.key(b'b');}if mode==1 {w.handle(E::Key(23));}if mode==2 {w.notes.key(6);w.notes.key(b'b');}
+        let mut full=U55Pixels::new();w.paint(&mut full,theme);let mut strips=U55Pixels::new();for top in (0..600).step_by(24) {strips.top=top;strips.bottom=(top+24).min(600);w.paint(&mut strips,theme);}assert_eq!(full.pixels,strips.pixels);assert!(full.pixels[480000..].iter().all(|&p|p==0xdeadbeef));
+    }}
+}

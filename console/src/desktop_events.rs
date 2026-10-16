@@ -10,6 +10,7 @@ pub enum Event {
     Launcher,
     Overview,
     Activity,
+    DocumentNext(bool),
     Click(usize, usize),
     Key(u8),
     Navigate(crate::keyboard::Navigation),

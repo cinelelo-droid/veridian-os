@@ -5,7 +5,7 @@ use crate::{
 };
 pub const MAX: usize = 1024;
 pub const COLUMNS: usize = 80;
-pub const LINES: usize = 16;
+pub const LINES: usize = 14;
 pub struct Document {
     pub text: Buffer<MAX>,
     pub top: usize,
@@ -18,6 +18,14 @@ impl Document {
             top: 0,
             goal: 0,
         }
+    }
+    /// Swap resident text in place; never materialize a1KiB document on a provider stack.
+    pub fn swap_storage(&mut self, other: &mut Self) {
+        self.text.bytes.swap_with_slice(&mut other.text.bytes);
+        core::mem::swap(&mut self.text.len, &mut other.text.len);
+        core::mem::swap(&mut self.text.cursor, &mut other.text.cursor);
+        core::mem::swap(&mut self.top, &mut other.top);
+        core::mem::swap(&mut self.goal, &mut other.goal);
     }
     /// Walk bytes and insertion positions together, with soft wrapping and literal LF.
     pub fn visit(&self, mut sink: impl FnMut(usize, usize, usize, Option<u8>)) {
@@ -175,7 +183,7 @@ impl Document {
         self.reveal();
     }
     /// Validate and count normalization before changing the existing draft.
-    pub fn load(&mut self, input: &[u8]) -> Result<(), &'static str> {
+    pub fn validate(input: &[u8]) -> Result<(), &'static str> {
         let mut length = 0usize;
         let mut col = 0;
         let mut cr = false;
@@ -206,10 +214,14 @@ impl Document {
                 return Err("Limite de 1024 bytes.");
             }
         }
+        Ok(())
+    }
+    pub fn load(&mut self, input: &[u8]) -> Result<(), &'static str> {
+        Self::validate(input)?;
+        let mut cr = false;
         self.text.clear();
         self.top = 0;
         self.goal = 0;
-        cr = false;
         for &b in input {
             if b == b'\n' && cr {
                 cr = false;

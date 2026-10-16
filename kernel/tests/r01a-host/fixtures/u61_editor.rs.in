@@ -54,7 +54,7 @@ fn u61_search_select_replace_and_escape_do_not_confuse_query_with_document() {
 #[test]
 fn u61_search_reveals_offscreen_match_and_app_switch_preserves_history_clipboard() {
     let mut w=workspace::Workspace::new();w.open(actions::App::Notes);for _ in 0..20 {w.notes.key(b'\n');}for &b in b"target" {w.notes.key(b);}w.notes.key(1);w.notes.key(3);
-    w.notes.key(6);for &b in b"target" {w.notes.key(b);}assert_eq!(w.notes.selection(),Some((20,26)));assert_eq!(w.notes.document.position(),(20,6));assert_eq!(w.notes.document.top,5);
+    w.notes.key(6);for &b in b"target" {w.notes.key(b);}assert_eq!(w.notes.selection(),Some((20,26)));assert_eq!(w.notes.document.position(),(20,6));assert_eq!(w.notes.document.top,21-document::LINES);
     w.open(actions::App::Files);w.open(actions::App::Notes);assert_eq!(w.notes.clipboard_len(),26);assert_eq!(w.notes.history.undo_count(),26);assert!(w.notes.search.open);
 }
 #[test]
@@ -63,7 +63,7 @@ fn u61_toolbar_buttons_and_selection_search_raster_match_all_native_strips() {
         let mut w=workspace::Workspace::new();w.open(actions::App::Notes);for &b in b"Alpha\nbeta ALPHA" {w.notes.key(b);}w.notes.key(1);w.notes.key(3);
         if search {w.notes.click(600,150);for &b in b"alpha" {w.notes.key(b);}}
         let mut full=U55Pixels::new();w.paint(&mut full,theme);let mut strips=U55Pixels::new();for top in (0..600).step_by(24) {strips.top=top;strips.bottom=(top+24).min(600);w.paint(&mut strips,theme);}assert_eq!(full.pixels,strips.pixels);assert!(full.pixels[480000..].iter().all(|&p|p==0xdeadbeef));
-        w.notes.click(385,150);assert!(w.notes.document.text.len<16);w.notes.click(490,150);w.notes.click(60,150);w.notes.click(170,150);
+        w.notes.click(385,185);assert!(w.notes.document.text.len<16);w.notes.click(490,185);w.notes.click(60,185);w.notes.click(170,185);
     }}
 }
 #[test]

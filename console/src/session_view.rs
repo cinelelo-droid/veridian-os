@@ -283,11 +283,11 @@ pub fn paint(w: &Workspace, pixels: &mut impl Pixels, theme: &Theme) {
                     206,
                     y + 23,
                     if app == App::Notes
-                        && w.notes.dirty()
+                        && w.notes.any_dirty()
                         && w.session.state(app) == State::Minimized
                     {
                         b"Minimizada - rascunho com alteracoes"
-                    } else if app == App::Notes && w.notes.dirty() {
+                    } else if app == App::Notes && w.notes.any_dirty() {
                         b"Rascunho com alteracoes"
                     } else if w.session.state(app) == State::Minimized {
                         b"Minimizada - Enter restaura"

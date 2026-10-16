@@ -67,6 +67,7 @@ mod layout;
 mod monitor;
 mod mouse;
 mod notes;
+mod notebook;
 mod pointer;
 mod preferences;
 mod provider;
@@ -426,6 +427,9 @@ fn uart_drain_rx() -> u32 {
                 }
                 Some(keyboard::Key::Shortcut(number)) => {
                     n += deliver_action(number, false);
+                }
+                Some(keyboard::Key::DocumentNext(reverse)) => {
+                    if graphics::application_focused() {graphics::request_event(desktop_events::Event::DocumentNext(reverse));}
                 }
                 Some(keyboard::Key::Navigation(key)) => {
                     if graphics::application_focused() {

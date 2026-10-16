@@ -8,9 +8,9 @@ use crate::{
     layout::Rect,
     theme::Theme,
 };
-pub const NEW: Rect = Rect::new(486, 112, 124, 30);
-pub const SAVE: Rect = Rect::new(622, 112, 128, 30);
-pub const BODY: Rect = Rect::new(56, 170, 688, 264);
+pub const NEW: Rect = Rect::new(486, 144, 124, 30);
+pub const SAVE: Rect = Rect::new(622, 144, 128, 30);
+pub const BODY: Rect = Rect::new(56, 204, 688, 232);
 #[derive(Clone, Copy)]
 enum Action {
     Undo,
@@ -21,18 +21,28 @@ enum Action {
     Find,
 }
 const TOOLS: [(Rect, &[u8], Action); 6] = [
-    (Rect::new(56, 143, 100, 21), b"Desfazer", Action::Undo),
-    (Rect::new(164, 143, 100, 21), b"Refazer", Action::Redo),
-    (Rect::new(272, 143, 100, 21), b"Copiar", Action::Copy),
-    (Rect::new(380, 143, 100, 21), b"Cortar", Action::Cut),
-    (Rect::new(488, 143, 100, 21), b"Colar", Action::Paste),
-    (Rect::new(596, 143, 148, 21), b"Pesquisar", Action::Find),
+    (Rect::new(56, 178, 100, 21), b"Desfazer", Action::Undo),
+    (Rect::new(164, 178, 100, 21), b"Refazer", Action::Redo),
+    (Rect::new(272, 178, 100, 21), b"Copiar", Action::Copy),
+    (Rect::new(380, 178, 100, 21), b"Cortar", Action::Cut),
+    (Rect::new(488, 178, 100, 21), b"Colar", Action::Paste),
+    (Rect::new(596, 178, 148, 21), b"Pesquisar", Action::Find),
 ];
 pub const QUERY: Rect = Rect::new(56, 470, 304, 26);
 pub const PREVIOUS: Rect = Rect::new(458, 470, 96, 26);
 pub const NEXT: Rect = Rect::new(562, 470, 88, 26);
 pub const CLOSE: Rect = Rect::new(658, 470, 86, 26);
+pub const ADD_TAB: Rect = Rect::new(704, 108, 40, 28);
+pub const TEXT_Y: usize = 212;
+pub fn tab(row: usize) -> Rect {
+    Rect::new(48 + row * 162, 108, 156, 28)
+}
+pub fn tab_close(row: usize) -> Rect {
+    Rect::new(48 + row * 162 + 132, 112, 20, 20)
+}
 pub struct Notes {
+    pub notebook: crate::notebook::Notebook,
+    pub completion_notice: Option<&'static str>,
     pub document: Document,
     pub revision: u64,
     next_revision: u64,
@@ -48,6 +58,8 @@ pub struct Notes {
 impl Notes {
     pub const fn new() -> Self {
         Self {
+            notebook: crate::notebook::Notebook::new(),
+            completion_notice: None,
             document: Document::new(),
             revision: 1,
             next_revision: 1,
@@ -60,6 +72,206 @@ impl Notes {
             pending: None,
             status: None,
         }
+    }
+    fn swap_slot(&mut self, index: usize) {
+        let d = &mut self.notebook.slots[index];
+        self.document.swap_storage(&mut d.document);
+        core::mem::swap(&mut self.revision, &mut d.revision);
+        core::mem::swap(&mut self.next_revision, &mut d.next_revision);
+        core::mem::swap(&mut self.anchor, &mut d.anchor);
+        core::mem::swap(&mut self.search, &mut d.search);
+        core::mem::swap(&mut self.saved_revision, &mut d.saved_revision);
+        core::mem::swap(&mut self.name, &mut d.name);
+        core::mem::swap(&mut self.pending, &mut d.pending);
+        core::mem::swap(&mut self.status, &mut d.status);
+    }
+    pub fn switch_tab(&mut self, index: usize) -> Result<(), crate::notebook::Refusal> {
+        if index >= crate::notebook::CAPACITY || !self.notebook.live[index] {
+            return Err(crate::notebook::Refusal::Invalid);
+        }
+        if index == self.notebook.active {
+            return Ok(());
+        }
+        self.history.sync(&self.document, self.revision);
+        self.swap_slot(self.notebook.active);
+        self.swap_slot(index);
+        self.notebook.active = index;
+        self.history.select(index, &self.document, self.revision);
+        Ok(())
+    }
+    pub fn new_tab(&mut self) -> Result<(), crate::notebook::Refusal> {
+        let index = self
+            .notebook
+            .live
+            .iter()
+            .position(|&live| !live)
+            .ok_or(crate::notebook::Refusal::Full)?;
+        self.notebook.labels[index] = self.notebook.next_label;
+        self.notebook.next_label = self.notebook.next_label.saturating_add(1);
+        self.notebook.live[index] = true;
+        self.switch_tab(index)?;
+        self.reset();
+        Ok(())
+    }
+    pub fn open_copy(&mut self, data: &crate::file_preview::Data) -> Result<(), &'static str> {
+        if data.error.is_some() || !data.valid() || data.total != data.len as u64 || !data.text() {
+            return Err("Apenas texto ASCII completo ate 1024 bytes.");
+        }
+        Document::validate(&data.bytes[..data.len])?;
+        self.new_tab().map_err(|e| e.message())?;
+        self.import(data)
+    }
+    pub fn dirty_count(&self) -> usize {
+        usize::from(self.dirty())
+            + (0..crate::notebook::CAPACITY)
+                .filter(|&i| {
+                    i != self.notebook.active
+                        && self.notebook.live[i]
+                        && self.notebook.slots[i].dirty()
+                })
+                .count()
+    }
+    pub fn pending_count(&self) -> usize {
+        usize::from(self.pending.is_some())
+            + (0..crate::notebook::CAPACITY)
+                .filter(|&i| {
+                    i != self.notebook.active
+                        && self.notebook.live[i]
+                        && self.notebook.slots[i].pending.is_some()
+                })
+                .count()
+    }
+    pub fn close_tab(&mut self) -> Result<(), crate::notebook::Refusal> {
+        if self.pending.is_some() {
+            return Err(crate::notebook::Refusal::Pending);
+        }
+        if self.notebook.count() == 1 {
+            self.reset();
+            self.status = Some("Documento fechado. Nova nota pronta.");
+            return Ok(());
+        }
+        let old = self.notebook.active;
+        let next = self.notebook.next(false);
+        self.switch_tab(next)?;
+        self.notebook.live[old] = false;
+        self.history.forget(old);
+        Ok(())
+    }
+    pub fn any_dirty(&self) -> bool {
+        self.dirty()
+            || (0..crate::notebook::CAPACITY).any(|i| {
+                i != self.notebook.active && self.notebook.live[i] && self.notebook.slots[i].dirty()
+            })
+    }
+    pub fn tab_hit(&self, x: usize, y: usize) -> Option<(usize, bool)> {
+        let mut row = 0;
+        for i in 0..crate::notebook::CAPACITY {
+            if self.notebook.live[i] {
+                if controls::contains(tab(row), x, y) {
+                    return Some((i, controls::contains(tab_close(row), x, y)));
+                }
+                row += 1;
+            }
+        }
+        None
+    }
+    pub fn tab_name(&self, index: usize) -> &[u8] {
+        let name = if index == self.notebook.active {
+            &self.name
+        } else {
+            &self.notebook.slots[index].name
+        };
+        let len = name.iter().position(|&b| b == 0).unwrap_or(32);
+        if len == 0 { b"Sem nome" } else { &name[..len] }
+    }
+    fn paint_tabs(&self, pixels: &mut impl Pixels, theme: &Theme) {
+        let p = &theme.palette;
+        let mut row = 0;
+        for i in 0..crate::notebook::CAPACITY {
+            if self.notebook.live[i] {
+                let active = i == self.notebook.active;
+                let area = tab(row);
+                let bg = if active { p.accent } else { p.menu };
+                let ink = if active { p.paper } else { p.ink };
+                canvas::rounded(
+                    pixels,
+                    area.x,
+                    area.y,
+                    area.width,
+                    area.height,
+                    6,
+                    Paint::Solid(bg),
+                    Paint::Solid(p.paper),
+                );
+                let dirty = if active {
+                    self.dirty()
+                } else {
+                    self.notebook.slots[i].dirty()
+                };
+                let pending = if active {
+                    self.pending.is_some()
+                } else {
+                    self.notebook.slots[i].pending.is_some()
+                };
+                if self.tab_name(i) == b"Sem nome" {
+                    let mut digits = [0u8; 20];
+                    canvas::label(
+                        pixels,
+                        area.x + 8,
+                        area.y + 5,
+                        b"Nota",
+                        crate::fonts::UI,
+                        ink,
+                        Paint::Solid(bg),
+                    );
+                    canvas::label(
+                        pixels,
+                        area.x + 42,
+                        area.y + 5,
+                        crate::files::number(self.notebook.labels[i], &mut digits),
+                        crate::fonts::UI,
+                        ink,
+                        Paint::Solid(bg),
+                    );
+                } else {
+                    controls::name_label(
+                        pixels,
+                        area.x + 8,
+                        area.y + 5,
+                        self.tab_name(i),
+                        105,
+                        ink,
+                        Paint::Solid(bg),
+                    );
+                }
+                canvas::label(
+                    pixels,
+                    area.x + 116,
+                    area.y + 5,
+                    if pending {
+                        b"~"
+                    } else if dirty {
+                        b"*"
+                    } else {
+                        b" "
+                    },
+                    crate::fonts::UI,
+                    ink,
+                    Paint::Solid(bg),
+                );
+                canvas::label(
+                    pixels,
+                    area.x + 136,
+                    area.y + 5,
+                    b"x",
+                    crate::fonts::UI,
+                    ink,
+                    Paint::Solid(bg),
+                );
+                row += 1;
+            }
+        }
+        controls::button(pixels, theme, ADD_TAB, b"+", false);
     }
     pub fn dirty(&self) -> bool {
         self.revision != self.saved_revision
@@ -336,52 +548,45 @@ impl Notes {
             self.anchor = None;
             self.search.editing = false;
             self.document.point(
-                self.document.top + y.saturating_sub(178) / 16,
+                self.document.top + y.saturating_sub(TEXT_Y) / 16,
                 x.saturating_sub(64) / 8,
             );
         }
     }
     pub fn complete(&mut self, completion: crate::document_ops::Completion) -> bool {
-        if completion.kind != crate::document_ops::Kind::Save
-            || self.pending != Some(completion.token)
-        {
-            return false;
+        if crate::notebook::complete(
+            completion,
+            self.revision,
+            &mut self.pending,
+            &mut self.name,
+            &mut self.saved_revision,
+            &mut self.status,
+        ) {
+            self.completion_notice = self.status;
+            return true;
         }
-        self.pending = None;
-        use crate::document_ops::Outcome;
-        self.status = Some(match completion.outcome {
-            Outcome::Saved(_) => {
-                self.name = completion.name;
-                self.saved_revision = completion.revision;
-                if self.dirty() {
-                    "Copia guardada; ha alteracoes posteriores."
-                } else {
-                    "Guardado na RAM. Perde-se ao reiniciar."
-                }
+        for i in 0..crate::notebook::CAPACITY {
+            if i != self.notebook.active
+                && self.notebook.live[i]
+                && self.notebook.slots[i].complete(completion)
+            {
+                self.completion_notice = self.notebook.slots[i].status;
+                return true;
             }
-            Outcome::SaveFailed(error) => match error.creation {
-                userland_rt::writer::Creation::NotCreated => {
-                    if error.error.name() == "exists" {
-                        "Ja existe. Escolhe outro nome; rascunho mantido."
-                    } else {
-                        error.error.name()
-                    }
-                }
-                _ => "O ficheiro pode conter dados. Rascunho mantido.",
-            },
-            _ => "Resultado inesperado; rascunho mantido.",
-        });
-        true
+        }
+        false
     }
+
     #[inline(never)]
     pub fn paint(&self, pixels: &mut impl Pixels, theme: &Theme) {
         let p = &theme.palette;
         canvas::rect(pixels, 32, 100, 736, 400, Paint::Solid(p.paper));
+        self.paint_tabs(pixels, theme);
         let len = self.name.iter().position(|&b| b == 0).unwrap_or(32);
         controls::name_label(
             pixels,
             56,
-            118,
+            150,
             if len == 0 {
                 b"Sem nome"
             } else {
@@ -395,7 +600,7 @@ impl Notes {
             pixels,
             theme,
             368,
-            118,
+            150,
             if self.dirty() {
                 b"Alterado"
             } else {
@@ -403,7 +608,7 @@ impl Notes {
             },
             true,
         );
-        controls::button(pixels, theme, NEW, b"Novo", false);
+        controls::button(pixels, theme, NEW, b"Limpar", false);
         controls::button(
             pixels,
             theme,
@@ -419,9 +624,16 @@ impl Notes {
             let selected = matches!(action, Action::Find) && self.search.open;
             controls::button(pixels, theme, area, label, selected);
         }
-        canvas::rect(pixels, 56, 165, 688, 1, Paint::Solid(p.window_rule));
+        canvas::rect(pixels, 56, 201, 688, 1, Paint::Solid(p.window_rule));
         if self.document.text.len == 0 {
-            controls::text(pixels, theme, 64, 178, b"Escreve aqui a tua nota...", true);
+            controls::text(
+                pixels,
+                theme,
+                64,
+                TEXT_Y,
+                b"Escreve aqui a tua nota...",
+                true,
+            );
         }
         let selection = self.selection();
         self.document.visit(|index, row, col, byte| {
@@ -433,7 +645,7 @@ impl Notes {
                 canvas::rect(
                     pixels,
                     64 + col * 8,
-                    178 + (row - self.document.top) * 16,
+                    TEXT_Y + (row - self.document.top) * 16,
                     8,
                     16,
                     Paint::Solid(p.accent),
@@ -447,7 +659,7 @@ impl Notes {
                     canvas::label(
                         pixels,
                         64 + col * 8,
-                        178 + (row - self.document.top) * 16,
+                        TEXT_Y + (row - self.document.top) * 16,
                         &[byte],
                         MONO,
                         if selected { p.paper } else { p.ink },
@@ -461,7 +673,7 @@ impl Notes {
             canvas::rect(
                 pixels,
                 64 + col * 8,
-                178 + (row - self.document.top) * 16,
+                TEXT_Y + (row - self.document.top) * 16,
                 2,
                 14,
                 Paint::Solid(p.accent),

@@ -647,6 +647,10 @@ pub fn compose_step() {
                     print("\n");
                 }
                 if workspace.active == App::Notes {
+                    print("[NOTEBOOK] active=");decimal(workspace.notes.notebook.active);
+                    print(" documents=");decimal(workspace.notes.notebook.count());
+                    print(" dirty=");decimal(workspace.notes.dirty_count());
+                    print(" pending=");decimal(workspace.notes.pending_count());print("\n");
                     print("[NOTES] visible bytes=");
                     decimal(workspace.notes.document.text.len);
                     print(" cursor=");
@@ -690,6 +694,7 @@ pub fn compose_step() {
                         crate::dialogs::Kind::New => "new",
                         crate::dialogs::Kind::Import => "import",
                         crate::dialogs::Kind::Remove => "remove",
+                        crate::dialogs::Kind::CloseTab => "close-tab",
                     });
                     print(" name=");
                     if let Ok(name) = core::str::from_utf8(dialog.name.value()) {

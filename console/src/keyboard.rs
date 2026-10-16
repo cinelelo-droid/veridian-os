@@ -4,6 +4,7 @@ use crate::actions;
 pub enum Key {
     Byte(u8),
     Shortcut(u8),
+    DocumentNext(bool),
     Navigation(Navigation),
     Edit(Edit),
     SelectEdit(Edit),
@@ -136,6 +137,9 @@ impl Keyboard {
         }
         if code == 0x39 && (self.left_ctrl || self.right_ctrl) {
             return Some(Key::Shortcut(8));
+        }
+        if code == 0x0f && (self.left_ctrl || self.right_ctrl) {
+            return Some(Key::DocumentNext(self.left_shift || self.right_shift));
         }
         if code == 0x0f && (self.left_alt || self.right_alt) {
             return Some(Key::Shortcut(9));

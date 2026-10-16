@@ -16,6 +16,7 @@ pub enum Kind {
     New,
     Import,
     Remove,
+    CloseTab,
 }
 pub struct Dialog {
     pub kind: Kind,
@@ -72,6 +73,11 @@ impl Dialog {
                 b"As alteracoes por guardar serao perdidas.",
                 b"Descartar",
             ),
+            Kind::CloseTab => (
+                b"Fechar documento alterado?",
+                b"As alteracoes deste separador serao perdidas.",
+                b"Fechar",
+            ),
             Kind::Remove => (
                 b"Remover ficheiro da RAM?",
                 b"Esta acao remove o nome indicado.",
@@ -108,7 +114,7 @@ impl Dialog {
                 b"Local: tmp: (RAM, perde-se ao reiniciar)",
                 true,
             );
-        } else if self.kind == Kind::Remove {
+        } else if matches!(self.kind, Kind::Remove | Kind::CloseTab) {
             controls::name_label(
                 pixels,
                 200,
