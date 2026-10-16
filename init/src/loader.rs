@@ -15,6 +15,12 @@ pub(crate) const USER_SPACE_LIMIT: u64 = 0x0000_8000_0000_0000;
 /// each child frame before it is mapped into the child's VSpace.
 const SCRATCH_VADDR: u64 = 0x7000_0000_0000;
 
+/// ELF, scratch and stack pages use the dedicated frame untyped. Keep the
+/// bootstrap untyped available for CNodes, TCBs and the grant tanks.
+fn retype_loader_frame(dest_cptr: u64) -> u64 {
+    retype_frame_4k_from_into(CPTR_FRAME_UNTYPED, dest_cptr)
+}
+
 /// Map every validated `PT_LOAD` segment of `image` into `vspace_phys`,
 /// staging bytes through the scratch window. `frame_slot` is the running
 /// root-CNode frame-cursor; it is advanced once per mapped page.
@@ -364,6 +370,14 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) -> Result<(), &'static str> {
 }
 
 fn check_agent_memory_budget(pages: usize) -> Result<(), &'static str> {
+    // Heap-exempt kinds (Registry, VfsServer) carry a zero-page request:
+    // they hold no pool or tank claim, so a prior consumer's
+    // mid-provision failure latch must not cascade-skip their spawn —
+    // the retained-slot hazard the latch guards can never apply to a
+    // request that touches nothing.
+    if pages == 0 {
+        return Ok(());
+    }
     if AGENT_MEM_FAILED.load(Ordering::Relaxed) {
         return Err("agent-memory provisioning stopped after prior failure; resources retained");
     }
@@ -504,6 +518,9 @@ pub fn spawn_agent(
     // (llm 4096+12 workers + vision 512 = 4620 used of 5120; 512 more
     // overflows), turning every vfs spawn into a guaranteed skip.
     let heap_size = match agent_kind {
+        // VfsServer is grant-exempt (see the provisioning comment below):
+        // accounting a heap it will never receive would only tighten the
+        // budget check against pages nothing allocates.
         AgentKind::Registry | AgentKind::VfsServer => 0,
         AgentKind::Llm => libveridian::types::LLM_HEAP_SIZE,
         AgentKind::Vision => libveridian::types::VISION_HEAP_SIZE,
@@ -600,10 +617,20 @@ pub fn spawn_agent(
     if retype_agent_image_frame(scratch_frame_slot) == u64::MAX {
         return Err("failed to allocate scratch frame");
     }
+    // Rights must spell the full CapRights mask, not all-bits: the
+    // SYS_CNODE_MINT gate rejects any value with bits outside
+    // CapRights::ALL (0x1F) fail-closed — 0xFFFF_FFFF previously relied on
+    // the kernel masking down to ALL and now fails the rights validation,
+    // skipping every agent spawn.
     if cnode_mint(
         scratch_frame_slot,
         cnode_slot,
         libveridian::types::CHILD_CSPACE_SCRATCH_FRAME_SLOT,
+        // SEC-15 strict decode: SYS_CNODE_MINT rejects rights outside
+        // CapRights::ALL — the pre-gate all-ones wildcard minted
+        // nothing and every spawn skipped on 'failed to inject scratch
+        // frame'. RW|GRANT|REVOKE is the precise set the scratch frame
+        // needs (EXECUTE excluded — least privilege, lane11 resolution).
         libveridian::types::CapRights::RW.0
             | libveridian::types::CapRights::GRANT.0
             | libveridian::types::CapRights::REVOKE.0,
@@ -739,10 +766,11 @@ pub fn spawn_agent(
     // fatal to the spawn — an agent must never run on a partial heap.
     //
     // VfsServer is exempt alongside Registry (8aabe1d): the crate carries
-    // no allocator — every buffer is a static or stack frame — so a heap
-    // grant can never be touched, and on the full initramfs the llm grant
-    // leaves <512 pool pages, so the spawn would be rejected here and the
-    // storage profile would never see "[VFS] alive".
+    // no allocator — every buffer is a static or stack frame (WRITE_STAGE,
+    // the 2 KiB serve buffer) — so a heap grant can never be touched, and
+    // on the full initramfs the llm grant leaves <512 pool pages, so the
+    // spawn would be rejected here and the storage profile would never see
+    // "[VFS] alive".
     if agent_kind != AgentKind::Registry && agent_kind != AgentKind::VfsServer {
         provision_zeroed_region(
             vspace_phys,

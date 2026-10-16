@@ -75,7 +75,7 @@
 #   powershell -File tools\ci-boot-smoke.ps1 -SkipBuild            # reuse ESP
 #   powershell -File tools\ci-boot-smoke.ps1 -BuildTimeoutSec 900  # cold cache
 #   powershell -File tools\ci-boot-smoke.ps1 -Markers storage `
-#       -KernelFeatures storage-d1 -QemuExtraArgs '-device','virtio-blk-pci,drive=v0','-drive','id=v0,if=none,format=raw,file=D:\vblk.img'
+#       -KernelFeatures storage-d1 -StorageD1 -QemuExtraArgs '-device','virtio-blk-pci,drive=v0','-drive','id=v0,if=none,format=raw,file=D:\vblk.img'
 #   powershell -File tools\ci-boot-smoke.ps1 -Markers linux-guest-96m -KernelFeatures linux-guest-96m   # KVM/SVM host only
 #   powershell -File tools\ci-boot-smoke.ps1 -SkipBuild -Smp 1 -ScriptedShell
 #   powershell -File tools\ci-boot-smoke.ps1 -Profile default,storage
@@ -99,6 +99,7 @@ param(
     [switch]$QemuDebug,            # pass -D/-d int,cpu_reset like run-qemu.ps1
     [ValidateRange(1,4)] [int]$Smp = 4,
     [switch]$ScriptedShell,
+    [switch]$StorageD1,            # forward -StorageD1 to create-disk.ps1 (stage virtio-blk driver + vfs_server + D1 image)
     [string[]]$Profile = @()       # composite rows from $GateProfiles ('all' = every row)
 )
 
@@ -175,9 +176,11 @@ $RejectMarkers = @(
 #   linux-guest-96m: pair with -KernelFeatures linux-guest-96m. Markers are
 #     only reachable on an SVM-capable accelerator (e.g. WSL2 /dev/kvm with
 #     -cpu host,+svm,+npt,+nrip-save); qemu64-TCG cannot pass.
-#   storage: pair with -KernelFeatures storage-d1 and attach a virtio-blk
-#     device via -QemuExtraArgs; without one the kernel prints
-#     '[PHASE4] virtio-pci device not present: SKIP' and the row fails closed.
+#   storage: pair with -KernelFeatures storage-d1 -StorageD1 (the latter
+#     stages virtio_blk_driver.elf + vfs_server.elf into the initramfs) and
+#     attach a virtio-blk device via -QemuExtraArgs; without one the kernel
+#     prints '[PHASE4] virtio-pci device not present: SKIP' and the row
+#     fails closed.
 $MarkerProfiles = [ordered]@{
     'default'         = $OrderedMarkers
     'linux-guest-96m' = @(
@@ -246,7 +249,63 @@ $MarkerProfiles = [ordered]@{
         '[SCHED] Scheduler started',
         '[init] Initramfs loaded successfully at ring 3!',
         "[init] Found and spawning 'registry.elf'",
-        "[init] Found and spawning 'llm_agent.elf'"
+        "[init] Found and spawning 'llm_agent.elf'",
+        # storage-d2 (lane-02): the D3b server split. Every marker below is
+        # causally ordered — init prints the spawn lines sequentially;
+        # vfs_server's own chain is single-threaded; the driver's `blk`
+        # registration must precede vfs's lookup success, vfs's HELLO must
+        # precede the provider's hello print, the provider must answer the
+        # mount LOAD_RANGEs before 'mount ok', 'vfs' must exist before the
+        # driver's client lookup succeeds, and the client PASS lines are
+        # sequential on the driver thread. Driver-side D1/D2/D3a markers
+        # are deliberately absent: they interleave with init's later spawn
+        # lines nondeterministically.
+        "[init] Found and spawning 'vision_agent.elf'",
+        "[init] Found and spawning 'virtio_blk_driver.elf'",
+        "[init] Found and spawning 'vfs_server.elf'",
+        '[VFS] alive',
+        '[VFS] blk provider endpoint ok',
+        '[D3] provider hello ok',
+        '[D3] vfs server: mount ok',
+        '[VFS] registered as vfs',
+        '[D3] client read via server: PASS bytes=768',
+        '[D3] client write via server: PASS bytes=48'
+    )
+    # storage-d2 (lane-02 + apex): the D3b server split — vfs_server mounts
+    # the brokered virtio-blk image and the driver's client passes a real
+    # read+write through it. Every marker below is causally ordered (init
+    # prints spawn lines sequentially; vfs's HELLO must precede the
+    # provider's hello print; 'vfs' must exist before the driver's client
+    # lookup succeeds). Driver-side D1/D2/D3a markers are deliberately
+    # absent: they interleave with init's later spawn lines
+    # nondeterministically.
+    'storage-d2'      = @(
+        '[BOOT] VeridianOS Bootloader',
+        '[KERN] VeridianOS boot',
+        '[KERN] BootInfo validated',
+        '[KERN] Memory management initialized',
+        '[PCI] device bdf=',
+        '[D1] blk device found',
+        '[PHASE4] virtio-pci transport initialized',
+        '[PHASE4] broker provisioned virtio-blk',
+        '[D1] broker grant complete',
+        'VeridianOS Phase V: Userland Transition',
+        '[KERN] Found initramfs',
+        '[LOADER] Process spawned and scheduled',
+        '[SCHED] Scheduler started',
+        '[init] Initramfs loaded successfully at ring 3!',
+        "[init] Found and spawning 'registry.elf'",
+        "[init] Found and spawning 'llm_agent.elf'",
+        "[init] Found and spawning 'vision_agent.elf'",
+        "[init] Found and spawning 'virtio_blk_driver.elf'",
+        "[init] Found and spawning 'vfs_server.elf'",
+        '[VFS] alive',
+        '[VFS] blk provider endpoint ok',
+        '[D3] provider hello ok',
+        '[D3] vfs server: mount ok',
+        '[VFS] registered as vfs',
+        '[D3] client read via server: PASS bytes=768',
+        '[D3] client write via server: PASS bytes=48'
     )
 }
 
@@ -455,7 +514,24 @@ $GateProfiles = [ordered]@{
     }
     'storage' = @{
         KernelFeatures = 'storage-d1'
+        StorageD1      = $true   # create-disk.ps1 -StorageD1: stages the ring-3 driver + vfs_server ELFs
         Markers        = @('storage')
+        QemuExtraArgs  = @(
+            '-machine', 'q35',
+            '-cpu', 'max',
+            '-device', 'intel-iommu,dma-translation=on',
+            '-drive', 'file={BLKIMG},if=none,id=testdrv,format=raw',
+            '-device', 'virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on'
+        )
+        Smp            = 1
+        ScratchBlkImg  = $true
+        StorageD1      = $true   # create-disk.ps1 -StorageD1: stages the ring-3 driver + vfs_server ELFs
+        Notes          = 'virtio-blk + VT-d (lane08 recipe); scratch D1 image auto-created'
+    }
+    'storage-d2' = @{
+        KernelFeatures = 'storage-d1'
+        StorageD1      = $true
+        Markers        = @('storage-d2')
         QemuExtraArgs  = @(
             '-machine', 'q35',
             '-cpu', 'max',
@@ -607,6 +683,7 @@ if ($Profile.Count -gt 0) {
                     $rowCmd += " -QemuExtraArgs " +
                         (($extraArgs | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" }) -join ',')
                 }
+                if ($row.StorageD1) { $rowCmd += " -StorageD1" }
                 if ($SkipBuild) { $rowCmd += " -SkipBuild" }
                 if ($NoLock) { $rowCmd += " -NoLock" }
                 if ($QemuDebug) { $rowCmd += " -QemuDebug" }
@@ -791,8 +868,13 @@ try {
             # sentinel file that we read after the wait.
             $buildExitFile = Join-Path $LogDir "boot-smoke.build.exitcode"
             Remove-Item -LiteralPath $buildExitFile -Force -ErrorAction SilentlyContinue
+            # -StorageD1 also forwards verbatim: create-disk.ps1 then stages
+            # virtio_blk_driver.elf + vfs_server.elf into the initramfs and
+            # builds the deterministic VRD1FS image (storage-d2 evidence).
+            $storageD1Arg = ""
+            if ($StorageD1) { $storageD1Arg = " -StorageD1" }
             $buildCmd = "& '" + $createDisk + "' -BuildMode '" + $BuildMode + "'" +
-                $kernelFeaturesArg + "; " +
+                $kernelFeaturesArg + $storageD1Arg + "; " +
                 "Set-Content -LiteralPath '" + $buildExitFile + "' -Value `$LASTEXITCODE"
             $proc = Start-Process -FilePath "powershell.exe" `
                 -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass",

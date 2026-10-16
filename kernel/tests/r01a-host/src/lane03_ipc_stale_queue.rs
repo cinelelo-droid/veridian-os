@@ -651,8 +651,499 @@ mod tests {
 
         // A clean thread still waits and is delivered normally.
         assert_eq!(n.wait(6), None);
-        assert_eq!(n.signal(0x80), Some(6));
+        assert_eq!(
+            n.signal(0x80),
+            Some(PoppedPeer {
+                idx: 6,
+                generation: 0
+            })
+        );
         assert_eq!(links(6), (None, None));
+    }
+
+    // ── L03-IPC stale-frame head-of-line (lane07 registry block) ───────
+
+    /// Minimal saved-frame stand-in: the kernel reads `rax` off the parked
+    /// thread's `SyscallFrame` to run the wait-identity check; the host
+    /// model needs only that one word. Pointed to via
+    /// `TestTcb::syscall_frame` exactly like production.
+    #[repr(C)]
+    struct FakeSavedFrame {
+        rax: u64,
+    }
+
+    /// The frame read under an already-held TCB lock — mirrors the
+    /// kernel's `&*(tcb.syscall_frame as *const SyscallFrame)` inside the
+    /// same `with_tcb_mut` hold.
+    fn saved_rax_locked(t: &TestTcb) -> Option<u64> {
+        if t.syscall_frame == 0 {
+            None
+        } else {
+            Some(unsafe { (*(t.syscall_frame as *const FakeSavedFrame)).rax })
+        }
+    }
+
+    /// Faithful replica of the validated pop loop the SYS_SEND and
+    /// SYS_CALL arms in `kernel/src/syscall/mod.rs` now run: pop, apply
+    /// the slot gates plus `placement::recv_wait_frame_live` on the saved
+    /// frame, DROP failures (the pop already unlinked them — never
+    /// re-link), retry the next waiter. The facade has no `pending_ipc`,
+    /// so that one sub-gate is absent here; every other gate and the
+    /// predicate are the production ones. Bounds match (`MAX_THREADS`).
+    fn pop_live_receiver(ep: &mut IpcEndpoint) -> Option<PoppedPeer> {
+        let mut stale_pops = 0usize;
+        loop {
+            let peer = ep.pop_recv()?;
+            let live = tcb(peer.idx, |t| {
+                if t.generation != peer.generation
+                    || t.dying
+                    || t.ipc_timed_out
+                    || t.state != ThreadState::BlockedOnReceive
+                {
+                    return false;
+                }
+                crate::placement::recv_wait_frame_live(
+                    saved_rax_locked(t),
+                    crate::syscall::abi::SYS_RECV,
+                    crate::syscall::abi::SYS_REPLY_RECV,
+                )
+            });
+            if live {
+                return Some(peer);
+            }
+            stale_pops += 1;
+            assert!(
+                stale_pops <= MAX_THREADS,
+                "stale-pop retry bound exceeded"
+            );
+        }
+    }
+
+    /// THE lane07-reported head-of-line bug: a recv-queue head whose saved
+    /// frame no longer decodes the receive that queued it — same
+    /// generation, still `BlockedOnReceive`, not dying, not timed out —
+    /// must be DROPPED at pop so the valid waiter behind it receives the
+    /// message. Before the frame gate, this exact shape survived every
+    /// slot check and the delivery-failure arm requeued it, so each later
+    /// SYS_CALL re-popped the same dead head and failed — the observed
+    /// `[SYSCALL] SYS_CALL: stale receiver frame` loop that starved
+    /// `vfs_server` / `virtio_blk_driver` behind the registry endpoint.
+    ///
+    /// Scenario provenance: thread 1 parked via SYS_RECV; its wait was
+    /// later consumed by a reply edge (re-parked in a SYS_CALL
+    /// reply-wait, still `BlockedOnReceive`) while the recv-queue link
+    /// was never removed — residual linkage. Generation and state alone
+    /// cannot see it; only the frame does.
+    #[test]
+    fn stale_recv_head_dropped_valid_waiter_delivers() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        install_threads();
+        let mut ep = IpcEndpoint::new();
+
+        // Two receivers park FIFO (queue: 1 -> 2), each carrying a saved
+        // frame that decodes the receive syscall it parked inside.
+        let f_recv1 = FakeSavedFrame {
+            rax: crate::syscall::abi::SYS_RECV,
+        };
+        let f_recv2 = FakeSavedFrame {
+            rax: crate::syscall::abi::SYS_REPLY_RECV,
+        };
+        assert!(matches!(ep.receive(1), ReceiveResult::Blocked));
+        tcb(1, |t| t.syscall_frame = &f_recv1 as *const _ as u64);
+        assert!(matches!(ep.receive(2), ReceiveResult::Blocked));
+        tcb(2, |t| t.syscall_frame = &f_recv2 as *const _ as u64);
+        assert_eq!(ep.recv_head(), Some(1));
+
+        // Thread 1's receive wait ends on another edge and it re-parks in
+        // a SYS_CALL reply-wait — the saved frame now decodes SYS_CALL —
+        // while the endpoint recv-queue link is left behind. Every slot
+        // gate still passes (same generation, still BlockedOnReceive).
+        let f_call1 = FakeSavedFrame {
+            rax: crate::syscall::abi::SYS_CALL,
+        };
+        tcb(1, |t| t.syscall_frame = &f_call1 as *const _ as u64);
+
+        // The pop loop must drop the stale head and reach thread 2 —
+        // i.e. the valid waiter's delivery proceeds past the zombie.
+        let peer =
+            pop_live_receiver(&mut ep).expect("valid waiter behind stale head must be reached");
+        assert_eq!(peer.idx, 2, "message must reach the live waiter");
+        assert_eq!(
+            ep.recv_head(),
+            None,
+            "stale head unlinked AND live tail consumed"
+        );
+        assert_eq!(links(1), (None, None), "dropped zombie's links cleared");
+        assert_eq!(
+            tcb(1, |t| t.state),
+            ThreadState::BlockedOnReceive,
+            "the zombie's REAL wait is untouched — it completes on its own edge"
+        );
+    }
+
+    /// The complementary half: a popped receiver that is STILL the same
+    /// live wait — generation, state, links clear AND a frame decoding
+    /// its receive — must requeue through the gated helper contract, not
+    /// be dropped. Only the frame/slot shift refuses.
+    #[test]
+    fn live_waiter_requeues_only_frame_stale_refuses() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        install_threads();
+        let mut ep = IpcEndpoint::new();
+
+        let f_recv = FakeSavedFrame {
+            rax: crate::syscall::abi::SYS_RECV,
+        };
+        assert!(matches!(ep.receive(1), ReceiveResult::Blocked));
+        tcb(1, |t| t.syscall_frame = &f_recv as *const _ as u64);
+
+        // Replica of `requeue_ipc_receiver`'s gate in syscall/mod.rs —
+        // the same predicates, including the frame check, in the same
+        // order under one TCB hold.
+        let requeue_admits = |peer: PoppedPeer| -> bool {
+            tcb(peer.idx, |t| {
+                if !(t.generation == peer.generation
+                    && t.state == ThreadState::BlockedOnReceive
+                    && !t.dying
+                    && !t.ipc_timed_out
+                    && t.prev_blocked.is_none()
+                    && t.next_blocked.is_none())
+                {
+                    return false;
+                }
+                crate::placement::recv_wait_frame_live(
+                    saved_rax_locked(t),
+                    crate::syscall::abi::SYS_RECV,
+                    crate::syscall::abi::SYS_REPLY_RECV,
+                )
+            })
+        };
+
+        let peer = ep.pop_recv().expect("live waiter pops");
+        assert!(
+            requeue_admits(peer),
+            "still-live waiter must pass the requeue gate"
+        );
+        assert!(ep.push_recv_if_waiter(peer), "endpoint re-links it");
+        assert_eq!(ep.recv_head(), Some(1));
+
+        // Pop it again, shift the frame (wait ended on another edge, link
+        // residue left), and the SAME gate must now refuse the requeue.
+        let peer = ep.pop_recv().expect("waiter pops again");
+        let f_call = FakeSavedFrame {
+            rax: crate::syscall::abi::SYS_CALL,
+        };
+        tcb(1, |t| t.syscall_frame = &f_call as *const _ as u64);
+        assert!(
+            !requeue_admits(peer),
+            "frame-stale waiter must fail the requeue gate — re-linking was the poison"
+        );
+    }
+
+    /// The wait-identity predicate itself, pinned against the real
+    /// syscall-number constants.
+    #[test]
+    fn recv_wait_frame_live_classifier() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        use crate::placement::recv_wait_frame_live as live;
+        use crate::syscall::abi::{SYS_CALL, SYS_RECV, SYS_REPLY_RECV, SYS_SEND};
+
+        assert!(live(Some(SYS_RECV), SYS_RECV, SYS_REPLY_RECV));
+        assert!(live(Some(SYS_REPLY_RECV), SYS_RECV, SYS_REPLY_RECV));
+        assert!(
+            !live(Some(SYS_CALL), SYS_RECV, SYS_REPLY_RECV),
+            "a SYS_CALL reply-wait frame is NOT this queue's receive waiter"
+        );
+        assert!(
+            !live(Some(SYS_SEND), SYS_RECV, SYS_REPLY_RECV),
+            "a send-frame residue is NOT a receive waiter"
+        );
+        assert!(
+            !live(None, SYS_RECV, SYS_REPLY_RECV),
+            "no saved frame => residual linkage, never a live wait"
+        );
+        // A genuinely queued receiver mid-park is the positive pair: the
+        // head-of-line test above composes both halves.
+    }
+
+    // ── L03-IPC send-side stale-frame (the symmetric residual link) ──
+
+    /// Mirror of `queued_sender_frame_live` in `kernel/src/syscall/mod.rs`
+    /// — the wait-identity gate for a send-queue waiter. `BlockedOnSend`
+    /// requires a saved frame decoding SYS_SEND/SYS_CALL; `Faulted` is the
+    /// documented fault-report exemption; any other state is stale. The
+    /// production gate additionally passes a RUNNING `BlockedOnSend`
+    /// entry (`active_on_cpu` set — the fault arm's mid-park window);
+    /// the facade's `TestTcb` has no `active_on_cpu`, so the replica
+    /// covers only the genuinely-blocked case, which is the gate's whole
+    /// reason to exist.
+    fn sender_frame_live(t: &TestTcb) -> bool {
+        match t.state {
+            ThreadState::BlockedOnSend => crate::placement::send_wait_frame_live(
+                saved_rax_locked(t),
+                crate::syscall::abi::SYS_SEND,
+                crate::syscall::abi::SYS_CALL,
+            ),
+            ThreadState::Faulted => true,
+            _ => false,
+        }
+    }
+
+    /// Mirror of `queued_sender_is_call` — the reply-pair gate: only a
+    /// genuinely-blocked `BlockedOnSend` waiter whose frame still decodes
+    /// `SYS_CALL` may be transitioned into a reply wait. (The production
+    /// gate also requires `active_on_cpu.is_none()`; every facade Tcb
+    /// models a parked thread.)
+    fn sender_is_call(t: &TestTcb) -> bool {
+        t.state == ThreadState::BlockedOnSend
+            && t.syscall_frame != 0
+            && saved_rax_locked(t) == Some(crate::syscall::abi::SYS_CALL)
+    }
+
+    /// Faithful replica of the validated send-pop loop the SYS_RECV and
+    /// SYS_REPLY_RECV arms in `kernel/src/syscall/mod.rs` now run — the
+    /// send-side twin of `pop_live_receiver` above: pop, apply the slot
+    /// gates plus `sender_frame_live` on the saved frame, DROP failures
+    /// (the pop already unlinked them — never re-link), retry the next
+    /// waiter. Bounds match (`MAX_THREADS`).
+    fn pop_live_sender(ep: &mut IpcEndpoint) -> Option<PoppedPeer> {
+        let mut stale_pops = 0usize;
+        loop {
+            let peer = ep.pop_send()?;
+            let live = tcb(peer.idx, |t| {
+                if t.generation != peer.generation || t.dying {
+                    return false;
+                }
+                sender_frame_live(t)
+            });
+            if live {
+                return Some(peer);
+            }
+            stale_pops += 1;
+            assert!(
+                stale_pops <= MAX_THREADS,
+                "stale-pop retry bound exceeded"
+            );
+        }
+    }
+
+    /// THE symmetric send-side head-of-line bug: a send-queue head whose
+    /// saved frame no longer decodes the send/call that queued it — same
+    /// generation, still `BlockedOnSend`, not dying, not timed out —
+    /// must be DROPPED at pop so the valid sender behind it is reached.
+    /// Without the frame gate this exact shape survives every slot
+    /// check: it is delivered with stale `ipc_message` payload, or
+    /// worse — if the residue decodes `SYS_CALL` — `reply_wait::begin`
+    /// re-pairs it to a server it never called (the unauthorized
+    /// pairing `belongs_to` was built to refuse but the delivery path
+    /// manufactured anyway).
+    ///
+    /// Scenario provenance: thread 1 parked via SYS_SEND; a stale wake
+    /// ended that wait on another edge and the thread re-parked into a
+    /// receive wait on another endpoint — its saved frame now decodes
+    /// SYS_RECV — while a racing state write left `BlockedOnSend` and
+    /// the send-queue link behind. Every slot gate still passes; only
+    /// the frame sees the wait is over.
+    #[test]
+    fn stale_send_head_dropped_valid_sender_delivers() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        install_threads();
+        let mut ep = IpcEndpoint::new();
+
+        // Two senders park FIFO (queue: 1 -> 2), each carrying a saved
+        // frame that decodes the send-family wait it parked inside —
+        // sender 1's reads rax=0: the SYS_SEND blocked arm pre-writes the
+        // wake result over a queued waiter's frame (PLAN-PHASE10 10.2).
+        let f_send1 = FakeSavedFrame { rax: 0 };
+        let f_call2 = FakeSavedFrame {
+            rax: crate::syscall::abi::SYS_CALL,
+        };
+        assert!(matches!(
+            ep.send(1, MessageRegisters::one_word(7, 111), 0),
+            SendResult::Blocked
+        ));
+        tcb(1, |t| t.syscall_frame = &f_send1 as *const _ as u64);
+        assert!(matches!(
+            ep.send(2, MessageRegisters::one_word(7, 222), 0),
+            SendResult::Blocked
+        ));
+        tcb(2, |t| t.syscall_frame = &f_call2 as *const _ as u64);
+        assert_eq!(ep.send_head(), Some(1));
+
+        // Thread 1's send wait ends on another edge; it re-parks into a
+        // receive wait elsewhere — saved frame now decodes SYS_RECV —
+        // while the endpoint send-queue link is left behind and a racing
+        // write left the state field reading BlockedOnSend. Generation
+        // and state alone cannot see it; only the frame does.
+        let f_recv1 = FakeSavedFrame {
+            rax: crate::syscall::abi::SYS_RECV,
+        };
+        tcb(1, |t| t.syscall_frame = &f_recv1 as *const _ as u64);
+
+        // The pop loop must drop the stale head and reach thread 2 —
+        // i.e. the receive proceeds past the zombie instead of failing
+        // on a dead slot or misdelivering its residue.
+        let peer = pop_live_sender(&mut ep)
+            .expect("valid sender behind stale head must be reached");
+        assert_eq!(peer.idx, 2, "delivery must reach the live sender");
+        assert_eq!(
+            ep.send_head(),
+            None,
+            "stale head unlinked AND live tail consumed"
+        );
+        assert_eq!(links(1), (None, None), "dropped zombie's links cleared");
+        assert_eq!(
+            tcb(1, |t| t.state),
+            ThreadState::BlockedOnSend,
+            "the zombie's real wait state is untouched — it completes on its own edge"
+        );
+        // And the reply-pair gate never armed it to a server: a stale
+        // SYS_RECV frame can never decode a CALL.
+        assert!(!tcb(1, |t| sender_is_call(t)));
+        assert!(tcb(2, |t| sender_is_call(t)));
+    }
+
+    /// Deliberate exception — the send-side twin of
+    /// `faulted_queued_sender_still_delivers`, narrowed to the frame
+    /// gate: a `Faulted` parked fault-report sender carries pre-fault
+    /// frame residue (here: a SYS_RECV frame), which is NOT wait
+    /// identity — the gate must not drop it, and the delivery must still
+    /// never reply-pair it even when the residue decodes SYS_CALL.
+    #[test]
+    fn faulted_queued_sender_frame_residue_still_delivers_never_pairs() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        install_threads();
+        let mut ep = IpcEndpoint::new();
+
+        assert!(matches!(
+            ep.send(0, MessageRegisters::one_word(2, 0xFA07), 0),
+            SendResult::Blocked
+        ));
+        // handle_user_fault's Blocked arm parks the thread mid-queue;
+        // its saved frame is whatever the last pre-fault syscall left —
+        // here a SYS_RECV residue that would fail the BlockedOnSend gate.
+        set_state(0, ThreadState::Faulted);
+        let f_residue = FakeSavedFrame {
+            rax: crate::syscall::abi::SYS_RECV,
+        };
+        tcb(0, |t| t.syscall_frame = &f_residue as *const _ as u64);
+
+        let peer = pop_live_sender(&mut ep)
+            .expect("Faulted parked sender must still be reached");
+        assert_eq!(peer.idx, 0);
+        assert_eq!(ep.send_head(), None);
+        // The frame gate's other half: a Faulted entry is never a CALL
+        // client — even if its residue had decoded SYS_CALL, the state
+        // half of the pair gate refuses the reply pairing.
+        assert!(!tcb(0, |t| sender_is_call(t)));
+
+        // Same pin with the strongest adversarial residue: a stale
+        // SYS_CALL frame on the Faulted entry still must not pair.
+        let mut ep2 = IpcEndpoint::new();
+        assert!(matches!(
+            ep2.send(3, MessageRegisters::one_word(2, 0xCA11), 0),
+            SendResult::Blocked
+        ));
+        set_state(3, ThreadState::Faulted);
+        let f_call_residue = FakeSavedFrame {
+            rax: crate::syscall::abi::SYS_CALL,
+        };
+        tcb(3, |t| t.syscall_frame = &f_call_residue as *const _ as u64);
+        let peer = pop_live_sender(&mut ep2).expect("Faulted sender reached");
+        assert_eq!(peer.idx, 3);
+        assert!(
+            !tcb(3, |t| sender_is_call(t)),
+            "a Faulted sender with a stale SYS_CALL frame must never be reply-paired"
+        );
+    }
+
+    /// The send-queue requeue gate (replica of `requeue_ipc_sender`):
+    /// a popped sender requeues only while generation, links, liveness
+    /// AND the frame identity all still hold — a `BlockedOnSend` entry
+    /// whose frame went stale is never re-linked (the requeue half of
+    /// the residual-link poison).
+    #[test]
+    fn send_requeue_admits_live_frame_stale_refuses() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        install_threads();
+        let mut ep = IpcEndpoint::new();
+
+        let f_send = FakeSavedFrame {
+            rax: crate::syscall::abi::SYS_SEND,
+        };
+        assert!(matches!(
+            ep.send(1, MessageRegisters::one_word(4, 33), 0),
+            SendResult::Blocked
+        ));
+        tcb(1, |t| t.syscall_frame = &f_send as *const _ as u64);
+
+        // Replica of the requeue_ipc_sender gate — same predicates in
+        // the same order under one TCB hold.
+        let requeue_admits = |peer: PoppedPeer| -> bool {
+            tcb(peer.idx, |t| {
+                t.generation == peer.generation
+                    && !t.dying
+                    && !t.ipc_timed_out
+                    && t.prev_blocked.is_none()
+                    && t.next_blocked.is_none()
+                    && sender_frame_live(t)
+            })
+        };
+
+        let peer = ep.pop_send().expect("live sender pops");
+        assert!(
+            requeue_admits(peer),
+            "still-live send waiter must pass the requeue gate"
+        );
+        assert!(ep.push_send_if_waiter(peer), "endpoint re-links it");
+        assert_eq!(ep.send_head(), Some(1));
+
+        // Pop again, shift the frame — wait ended on another edge, link
+        // residue left — and the SAME gate must refuse the requeue.
+        let peer = ep.pop_send().expect("sender pops again");
+        let f_recv = FakeSavedFrame {
+            rax: crate::syscall::abi::SYS_RECV,
+        };
+        tcb(1, |t| t.syscall_frame = &f_recv as *const _ as u64);
+        assert!(
+            !requeue_admits(peer),
+            "frame-stale sender must fail the requeue gate — re-linking was the poison"
+        );
+    }
+
+    /// The send-side wait-identity predicate itself, pinned against the
+    /// real syscall-number constants.
+    #[test]
+    fn send_wait_frame_live_classifier() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        use crate::placement::send_wait_frame_live as live;
+        use crate::syscall::abi::{SYS_CALL, SYS_RECV, SYS_REPLY_RECV, SYS_SEND};
+
+        assert!(live(Some(SYS_SEND), SYS_SEND, SYS_CALL));
+        assert!(live(Some(SYS_CALL), SYS_SEND, SYS_CALL));
+        assert!(
+            live(Some(0), SYS_SEND, SYS_CALL),
+            "rax=0 IS a live send wait — the SYS_SEND blocked arm \
+             pre-writes the wake result over the queued frame (10.2)"
+        );
+        assert!(
+            !live(Some(SYS_RECV), SYS_SEND, SYS_CALL),
+            "a SYS_RECV frame is NOT this queue's send waiter"
+        );
+        assert!(
+            !live(Some(SYS_REPLY_RECV), SYS_SEND, SYS_CALL),
+            "a reply-recv wait frame is NOT a send waiter"
+        );
+        assert!(
+            !live(None, SYS_SEND, SYS_CALL),
+            "no saved frame => residual linkage, never a live wait"
+        );
+        assert!(
+            !live(Some(0xDEAD_BEEF), SYS_SEND, SYS_CALL),
+            "arbitrary residue => residual linkage, never a live wait"
+        );
+        // A genuinely queued sender mid-park is the positive pair: the
+        // head-of-line test above composes both halves.
     }
 
 }

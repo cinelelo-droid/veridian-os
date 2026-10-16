@@ -102,7 +102,8 @@
 //! | `SYS_DMA_DETACH_DEVICE` | domain | — | — | — | device_cptr | — | — | 0 / MAX |
 //! | `SYS_DMA_DOMAIN_GETFAULT` | domain | — | — | — | — | — | — | 0†† / MAX |
 //! | `SYS_DMA_DOMAIN_BIND_NOTIFICATION` | domain | notif_cptr | — | — | — | — | — | 0 / MAX |
-//! | `SYS_DMA_RESERVED_{68,69}` | — | — | — | — | — | — | — | SYS_ERR_DMA_UNSUPPORTED |
+//! | `SYS_DMA_DOMAIN_INVALIDATE` | domain | iova | len | — | — | — | — | 0 / typed |
+//! | `SYS_DMA_DEVICE_QUIESCE` | device_cptr | — | — | — | — | — | — | 0 / typed |
 //!
 //! ### `SYS_RECV` / `SYS_REPLY_RECV` / `SYS_CALL` Extended Registers
 //!
@@ -125,8 +126,7 @@
 //! - **ᶻ** Feature-gated: `SYS_VIRTIO_*` dispatch exists only under the
 //!   kernel `virtio` feature, `SYS_VSPACE_MAP_ANON` under
 //!   `vspace-map-anon`; otherwise the number falls to the unknown-syscall
-//!   arm and returns `u64::MAX` (reserved DMA slots return
-//!   `SYS_ERR_DMA_UNSUPPORTED`).
+//!   arm and returns `u64::MAX`.
 //! - **††** `SYS_DMA_DOMAIN_GETFAULT`: on a recorded fault (RAX=0) the
 //!   record is returned in RSI=reason, RDX=iova, R10=device_attachment_id.
 //!
@@ -260,9 +260,18 @@ pub const SYS_DMA_DOMAIN_GETFAULT: u64 = 66;
 /// (generation-exact binding, R-16-D). Re-bind replaces; a dead
 /// binding is released by the fault path.
 pub const SYS_DMA_DOMAIN_BIND_NOTIFICATION: u64 = 67;
-/// 68–69 reserved.
-pub const SYS_DMA_RESERVED_68: u64 = 68;
-pub const SYS_DMA_RESERVED_69: u64 = 69;
+/// `DmaDomain::invalidate` — RDI=domain_cptr (WRITE) RSI=iova RDX=len
+/// → `0` / typed DMA error. Domain-scoped IOTLB invalidation through
+/// the real backend ops (F-19): page-aligned nonzero range; the domain
+/// must hold a materialized `GuestCandidate` IOMMU domain with bound
+/// authority. Fail-closed; no bookkeeping mutation precedes the
+/// hardware proof.
+pub const SYS_DMA_DOMAIN_INVALIDATE: u64 = 68;
+/// `DmaDevice::quiesce` — RDI=device_cptr (WRITE on `VirtioDevice`) →
+/// `0` / typed DMA error. Device-side quiesce proof before domain
+/// teardown: requires the domain's live attachment record; transport
+/// reset + IOMMU event-log drain, then the armed-queue table clears.
+pub const SYS_DMA_DEVICE_QUIESCE: u64 = 69;
 
 /// `SYS_VM_CREATE` backend hint / return encodings.
 pub const VM_BACKEND_AUTO: u64 = 0;
@@ -494,7 +503,12 @@ pub struct PolicyRules {
 /// and worker stacks, so children never need the uncapped anon-mapping
 /// concession. Children get mapped memory, not caps — they cannot unmap,
 /// share, or grow the grant.
-pub const AGENT_MEM_UNTYPED_SLOTS: [u64; 5] = [24, 25, 26, 27, 28];
+/// Six blocks (24 MiB) cover the LLM, vision and VFS heaps (20 MiB),
+/// plus the LLM worker stacks, while keeping each allocation buddy-safe.
+/// The sixth block lives on root slot 32 — 29/31 are the loader-image
+/// pool and 30 is the policy object (apex reserved 29 on its branch;
+/// renumbered here to avoid the collision).
+pub const AGENT_MEM_UNTYPED_SLOTS: [u64; 6] = [24, 25, 26, 27, 28, 32];
 
 /// ADR-0005 loader-image ABI: dedicated SystemManager untypeds (one 4 MiB
 /// buddy-safe block each) from which the loader carves agent ELF `PT_LOAD`

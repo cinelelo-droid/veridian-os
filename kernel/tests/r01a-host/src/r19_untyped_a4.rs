@@ -245,8 +245,9 @@ mod tests {
         // generation differs, so the rejection isolates the generation
         // check (not edge death).
         let parent = space.test_slot_cap(root, 0).expect("self cap");
+        let owner = space.test_cdt_owner(root).expect("root principal");
         let (enode, egen) =
-            CapabilitySpace::test_derive_cdt_node(parent.cdt_node, parent.cdt_gen)
+            CapabilitySpace::test_derive_cdt_node(parent.cdt_node, parent.cdt_gen, owner)
                 .expect("live edge under the root");
         let mut stale = Capability::for_object(
             CapType::IoMem,

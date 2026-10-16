@@ -1129,9 +1129,11 @@ mod tests {
         let _frame_id = space
             .test_create_frame_typed(root, 6, CapType::Frame, root)
             .expect("frame object");
+        // L13-6: the stamp resolves generation-exact — compare against
+        // the live handle for this cnode id.
         assert_eq!(
             space.frame_owner_cspace_root(iomem_id),
-            Some(root),
+            space.test_handle_for(CapType::CNode, root),
             "IoMem shares the frames table's owner tracking"
         );
 
@@ -1266,8 +1268,11 @@ mod tests {
             .expect("iomem frame object");
         assert_eq!(frame.phys_base().as_u64(), 0xFEC0_0000);
         // The retype stamps the caller's root as owner — the use-side
-        // share gate keys off this.
-        assert_eq!(space.frame_owner_cspace_root(iomem.object_ref), Some(root));
+        // share gate keys off this. L13-6: generation-exact compare.
+        assert_eq!(
+            space.frame_owner_cspace_root(iomem.object_ref),
+            space.test_handle_for(CapType::CNode, root)
+        );
 
         // The same untyped refuses RAM-typed carves — the polarity is
         // per-type at the funnel: non-usable ranges yield IoMem only.
@@ -1744,7 +1749,7 @@ mod tests {
     /// root — the `TestTcb` fields are what `thread_cspace_root_handle`
     /// and the `thread_idx_by_tid` scan read in production.
     fn install_thread(idx: usize, tid: u64, root: Option<&Capability>) {
-        use crate::sched::scheduler::{TestTcb, ThreadEntry, THREADS};
+        use crate::sched::scheduler::{self, TestTcb, ThreadEntry, THREADS};
         let mut tcb = TestTcb::new();
         tcb.tid = tid;
         tcb.cspace_root = root.cloned();
@@ -2299,10 +2304,11 @@ mod tests {
         // The TCB object is still bound to the foreign thread idx 2.
         let (full, rw) = install_tcb_caps(caller, 5, 6, Some(2));
 
-        // The arm's rebind predicate, verbatim.
+        // The arm's rebind predicate, verbatim (L13-5: live-binding probe —
+        // a stale binding is tombstoned and counts as unbound).
         let attempt = |cap: &Capability, cur: usize| {
             crate::cap::space::with_tcb_object_mut(cap, |tcb_obj| {
-                match tcb_obj.bound_thread_idx() {
+                match tcb_obj.bound_thread_live_idx() {
                     Some(existing)
                         if existing != cur && !cap.has_right(CapRights::REVOKE) =>
                     {
@@ -2331,6 +2337,187 @@ mod tests {
         assert!(matches!(attempt(&rw, current_idx), Some(Ok(_))));
         assert_eq!(helpers::bound_tcb_thread_idx(&rw), Ok(current_idx));
 
+        clear_threads();
+    }
+
+    // ─── L13-5: bound-thread identity — generation-stamped bindings ──
+    //
+    // The TCB capability is registry-backed (gen-exact cap), but the
+    // TcbObject's bound-thread reference used to be a bare THREADS slot
+    // index: a dead process's TCB cap retained in a sibling CSpace could
+    // keep naming — and controlling — whatever thread next recycled the
+    // slot. L13-5 stamps the scheduler generation at bind time; every
+    // consumer resolves (idx, generation) exactly, and the bind gates
+    // tombstone a dead binding so the object is re-issuable.
+
+    /// Stale-binding refusal: kill the bound thread, recycle its slot with
+    /// a new thread instance at a different generation — every
+    /// bound_tcb_thread_idx consumer must refuse, not control the new
+    /// occupant.
+    #[test]
+    fn bound_tcb_stale_binding_refuses_recycled_slot() {
+        use crate::sched::scheduler::{self, TestTcb, ThreadEntry, THREADS};
+        let _g = lock();
+        let (caller, caller_cap, _foreign, foreign_cap) = fresh_global_roots();
+        clear_threads();
+        install_thread(2, 22, Some(&foreign_cap));
+        scheduler::with_tcb_mut(2, |t| t.generation = 11).expect("gen stamp");
+
+        let (full, _rw) = install_tcb_caps(caller, 5, 6, Some(2));
+        assert_eq!(helpers::bound_tcb_thread_idx(&full), Ok(2));
+        assert_eq!(
+            crate::cap::space::with_tcb_object_mut(&full, |o| o.bound_thread()),
+            Some(Some((2, 11))),
+            "binding carries the stamped generation"
+        );
+
+        // Death + slot recycle: same idx, different instance.
+        *THREADS[2].lock() = Some(ThreadEntry {
+            tcb: {
+                let mut t = TestTcb::new();
+                t.tid = 77;
+                t.generation = 12;
+                t.cspace_root = Some(foreign_cap.clone());
+                t
+            },
+        });
+
+        // Every consumer resolves generation-exact: the recycled occupant
+        // is NOT the bound thread.
+        assert_eq!(
+            helpers::bound_tcb_thread_idx(&full).unwrap_err(),
+            "TCB object bound thread no longer exists"
+        );
+        // The stale (idx, gen) stays stored but is inert — it can never
+        // fire, and the live re-issue probe tombstones it.
+        assert_eq!(
+            crate::cap::space::with_tcb_object_mut(&full, |o| o.bound_thread()),
+            Some(Some((2, 11)))
+        );
+
+        // The vspace-authority probe is also generation-exact: give the
+        // recycled occupant a VSpace and prove the stale binding does not
+        // confer authority over it.
+        scheduler::with_tcb_mut(2, |t| {
+            t.vspace_root = crate::mm::address::PhysAddr::new(0x5000)
+        });
+        assert!(
+            !crate::cap::space::CAP_SPACE
+                .lock()
+                .caller_has_tcb_write_cap_for_vspace(
+                    caller_cap.object_handle(),
+                    crate::mm::address::PhysAddr::new(0x5000)
+                ),
+            "stale binding must not confer authority over the recycled thread's VSpace"
+        );
+        clear_threads();
+    }
+
+    /// Re-issue policy: once the bound thread is dead, the next bind gate
+    /// (`bound_thread_live_idx`) tombstones the stale pair and treats the
+    /// object as unbound — a WRITE-only cap may re-bind it. Contrast with
+    /// rebind-over-LIVE-foreign-binding, which still requires REVOKE.
+    #[test]
+    fn bound_tcb_dead_binding_reissue_without_revoke() {
+        use crate::sched::scheduler::{self, TestTcb, ThreadEntry, THREADS};
+        let _g = lock();
+        let (caller, _caller_cap, _foreign, foreign_cap) = fresh_global_roots();
+        clear_threads();
+        install_thread(2, 22, Some(&foreign_cap));
+        scheduler::with_tcb_mut(2, |t| t.generation = 11).expect("gen stamp");
+        let (_full, rw) = install_tcb_caps(caller, 5, 6, Some(2));
+        assert_eq!(helpers::bound_tcb_thread_idx(&rw), Ok(2));
+
+        // Kill + recycle at a new generation.
+        *THREADS[2].lock() = Some(ThreadEntry {
+            tcb: {
+                let mut t = TestTcb::new();
+                t.tid = 88;
+                t.generation = 12;
+                t
+            },
+        });
+
+        // The arm's bind predicate (verbatim): a dead binding tombstones
+        // and does not demand REVOKE — there is nothing live to steal.
+        let rebind = crate::cap::space::with_tcb_object_mut(&rw, |tcb_obj| {
+            match tcb_obj.bound_thread_live_idx() {
+                Some(existing)
+                    if existing != 2 && !rw.has_right(CapRights::REVOKE) =>
+                {
+                    Err("TCB object already bound; REVOKE right required to rebind")
+                }
+                _ => {
+                    tcb_obj.bind_thread(2);
+                    Ok(tcb_obj.priority())
+                }
+            }
+        });
+        assert!(matches!(rebind, Some(Ok(_))), "dead binding is re-issuable");
+        // New binding names the CURRENT instance — generation 12.
+        assert_eq!(
+            crate::cap::space::with_tcb_object_mut(&rw, |o| o.bound_thread()),
+            Some(Some((2, 12)))
+        );
+        assert_eq!(helpers::bound_tcb_thread_idx(&rw), Ok(2));
+
+        // Control: a LIVE foreign binding at a different idx still refuses
+        // without REVOKE.
+        install_thread(4, 44, Some(&foreign_cap));
+        scheduler::with_tcb_mut(4, |t| t.generation = 21).expect("gen stamp");
+        crate::cap::space::with_tcb_object_mut(&rw, |o| o.bind_thread(4));
+        let steal = crate::cap::space::with_tcb_object_mut(&rw, |tcb_obj| {
+            match tcb_obj.bound_thread_live_idx() {
+                Some(existing)
+                    if existing != 2 && !rw.has_right(CapRights::REVOKE) =>
+                {
+                    Err("TCB object already bound; REVOKE right required to rebind")
+                }
+                _ => {
+                    tcb_obj.bind_thread(2);
+                    Ok(tcb_obj.priority())
+                }
+            }
+        });
+        assert!(
+            matches!(steal, Some(Err(_))),
+            "live foreign binding needs REVOKE"
+        );
+        clear_threads();
+    }
+
+    /// Tombstone non-aliasing: a binding stamped while the slot held a
+    /// generation-g thread never resolves against a generation-h occupant,
+    /// and clearing the slot entirely is also refused.
+    #[test]
+    fn bound_tcb_tombstone_cannot_alias_new_instance() {
+        use crate::sched::scheduler::{self, TestTcb, ThreadEntry, THREADS};
+        let _g = lock();
+        let (caller, _caller_cap, _foreign, foreign_cap) = fresh_global_roots();
+        clear_threads();
+        install_thread(3, 33, Some(&foreign_cap));
+        scheduler::with_tcb_mut(3, |t| t.generation = 5).expect("gen stamp");
+        let (full, _rw) = install_tcb_caps(caller, 7, 8, Some(3));
+        assert_eq!(helpers::bound_tcb_thread_idx(&full), Ok(3));
+
+        // Empty slot → refused.
+        *THREADS[3].lock() = None;
+        assert!(helpers::bound_tcb_thread_idx(&full).is_err());
+
+        // Recycled slot, different generation → refused (no aliasing).
+        *THREADS[3].lock() = Some(ThreadEntry {
+            tcb: {
+                let mut t = TestTcb::new();
+                t.generation = 6;
+                t
+            },
+        });
+        assert!(helpers::bound_tcb_thread_idx(&full).is_err());
+        assert_eq!(
+            crate::cap::space::with_tcb_object_mut(&full, |o| o.bound_thread()),
+            Some(Some((3, 5))),
+            "the tombstone still carries the original generation"
+        );
         clear_threads();
     }
 
@@ -2706,22 +2893,23 @@ mod tests {
     /// breadth (a sibling derived at depth MAX-1) is unaffected.
     #[test]
     fn cdt_derive_refuses_past_max_delegation_depth() {
-        use crate::cap::cdt::{CapDerivationTree, MAX_CDT_DEPTH};
+        use crate::cap::cdt::{CapDerivationTree, MAX_CDT_DEPTH, principal_key};
         let _g = lock();
         let mut cdt = CapDerivationTree::new();
         cdt.init(2 * MAX_CDT_DEPTH + 8);
-        let (mut node, _gen) = cdt.create_root().expect("root");
+        let owner = principal_key(1, 1);
+        let (mut node, _gen) = cdt.create_root(owner).expect("root");
         let mut penultimate = node;
         for expected_depth in 1..=MAX_CDT_DEPTH {
             penultimate = node;
-            let (child, _g) = cdt.derive(node).expect("derive within bound");
+            let (child, _g) = cdt.derive(node, owner).expect("derive within bound");
             assert_eq!(cdt.depth(child), expected_depth);
             node = child;
         }
         // `node` sits at exactly MAX_CDT_DEPTH; `penultimate` at MAX-1.
         let count_at_bound = cdt.count();
         assert!(
-            cdt.derive(node).is_none(),
+            cdt.derive(node, owner).is_err(),
             "delegation past MAX_CDT_DEPTH refused"
         );
         assert_eq!(
@@ -2730,7 +2918,7 @@ mod tests {
             "a depth refusal consumes no node"
         );
         let (sibling, _sg) = cdt
-            .derive(penultimate)
+            .derive(penultimate, owner)
             .expect("depth MAX-1 parent still derives");
         assert_eq!(cdt.depth(sibling), MAX_CDT_DEPTH);
     }
