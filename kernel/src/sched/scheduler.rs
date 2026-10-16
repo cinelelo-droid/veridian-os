@@ -2984,6 +2984,22 @@ pub fn configure_user_thread(
         0,
         0,
     );
+    // L13-11: record where this thread's init frame landed. The rip=0
+    // recurrences faulted on a stack whose top carried no init frame at
+    // all — if the consumed thread's frame was written at a different
+    // kernel_stack_top than the stack it later faulted on, the ring pair
+    // (this record vs the [L13-9] slot dump) names the divergence.
+    {
+        let cpu = crate::mm::tlb::current_cpu_index();
+        swtrace_record(
+            6,
+            cpu,
+            -1,
+            thread_idx as i64,
+            entry_slot.switch_ctx.rsp,
+            entry_slot.tcb.kernel_stack_top,
+        );
+    }
     entry_slot.tcb.context = super::tcb::CpuContext::new_user(entry, user_stack_top);
     entry_slot.tcb.vspace_root = vspace;
     if let Some(root_cap) = cspace_root {
@@ -3777,7 +3793,7 @@ pub struct SwTraceEntry {
     pub ret_slot: u64,
 }
 
-const SWTRACE_CAP: usize = 8;
+const SWTRACE_CAP: usize = 16;
 
 const SWTRACE_EMPTY: SwTraceEntry = SwTraceEntry {
     seq: 0,
@@ -3795,7 +3811,11 @@ static SWTRACE_SEQ: AtomicU64 = AtomicU64::new(0);
 /// kind: 0 = execute_switch/switch_to consume; 1 = fastpath CALL direct
 /// resume; 2 = fastpath REPLY direct resume; 3 = fastpath chained
 /// requeue of a frame-published client (its published mock is later
-/// consumed by a normal pick).
+/// consumed by a normal pick); 4 = publish_fastpath_resume_frame wrote a
+/// mock (new_rsp = published switch_ctx.rsp, ret_slot = trampoline);
+/// 5 = switch_to deferred save parked `old` at the rsp in new_rsp;
+/// 6 = configure_user_thread wrote an init frame (new_rsp = frame rsp,
+/// ret_slot = kernel_stack_top).
 pub fn swtrace_record(
     kind: u8,
     cpu: usize,
@@ -3827,7 +3847,7 @@ pub fn swtrace_record(
 pub fn dump_fault_provenance() {
     let cpu = crate::mm::tlb::current_cpu_index();
     crate::serial_println!(
-        "[L13-9] consume provenance (kind 0=switch_to 1=fp-call 2=fp-reply 3=fp-requeue):"
+        "[L13-9] consume provenance (kind 0=switch_to 1=fp-call 2=fp-reply 3=fp-requeue 4=publish 5=defer-save 6=configure):"
     );
     for c in 0..4usize {
         let mut seqs = [0u64; SWTRACE_CAP];
@@ -3879,6 +3899,31 @@ pub fn dump_fault_provenance() {
             "[L13-9] current idx={} (state,tid,kstack_top,sw_rsp,sysframe,cpu,reply_thread)={:?}",
             idx, info
         );
+        // L13-11: the run5/run8 rip=0 faults faulted on a window whose
+        // pre-fault contents the pushed CPU frame overwrote. The residue
+        // that survives is the *rest* of the current thread's kernel
+        // stack — abandoned ISR frames, published mocks, stale call
+        // frames. Dense-dump the top 4 KiB: every word shown, so a
+        // publish that landed off the canonical frame base (or a second
+        // frame above it) cannot hide behind the zero padding.
+        if let Some(g) = THREADS[idx].try_lock() {
+            if let Some(e) = g.as_ref() {
+                let top = e.tcb.kernel_stack_top;
+                if top >= 0xffff_8000_0000_0000 {
+                    let base = top.saturating_sub(0x1000);
+                    crate::serial_println!(
+                        "[L13-11] stack window [{:#x},{:#x}) — all words:",
+                        base, top
+                    );
+                    let mut addr = base;
+                    while addr < top {
+                        let w = unsafe { *(addr as *const u64) };
+                        crate::serial_println!("[L13-11]   {:#018x}: {:#018x}", addr, w);
+                        addr += 8;
+                    }
+                }
+            }
+        }
     } else {
         crate::serial_println!("[L13-9] current idx=None");
     }
@@ -4181,6 +4226,24 @@ fn execute_switch(pending: PendingSwitch) {
             );
         }
         unsafe { crate::arch::Context::switch_to(old_ctx, new_ctx) };
+
+        // L13-11: execution now continues in the *new* thread — `old_ctx`
+        // still names the outgoing slot's SwitchContext, whose rsp word was
+        // just written by switch_to's deferred save (`mov [rdi+48], rsp`).
+        // Record that parked position: on the rip=0 recurrences the fatal
+        // thread's *own* sw_rsp is a deep save (0x…b11b8), and this gives
+        // the ring the store-side counterpart of every consume.
+        {
+            let old_saved_rsp = unsafe { (*old_ctx).rsp };
+            swtrace_record(
+                5,
+                cpu,
+                pending.old_idx.map(|i| i as i64).unwrap_or(-1),
+                new_idx as i64,
+                old_saved_rsp,
+                0,
+            );
+        }
 
         clear_last_switched_out();
     }
