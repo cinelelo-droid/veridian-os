@@ -14,12 +14,15 @@
 //!    doorbells the armed queue; hardware MUST record the translation fault
 //!    (FSTS/FRCD) — absence fails the sequence instead of being papered over.
 //! 4. G-19-2: at most ONE live DMA window is recorded per device, and the
-//!    record retires on every unmap that overlaps it (`retire_window`) and
-//!    on revocation (`teardown_device`). On the `iommu-program` arm the
-//!    hardware unmap + global IOTLB invalidate must complete first; on the
-//!    software-only arm the record itself is the authoritative translation
-//!    state, so its removal is the invalidation — no stale translation can
-//!    remain observable through it.
+//!    record retires on every unmap that overlaps it (`retire_window`),
+//!    on revocation (`teardown_device`), and on a driver-initiated device
+//!    reset (`device_reset` — which also clears the armed-queue records;
+//!    both describe configured hardware state the reset destroyed). On
+//!    the `iommu-program` arm the hardware unmap + global IOTLB
+//!    invalidate must complete first; on the software-only arm the
+//!    record itself is the authoritative translation state, so its
+//!    removal is the invalidation — no stale translation can remain
+//!    observable through it.
 
 use spin::Mutex;
 
@@ -413,6 +416,66 @@ pub fn retire_window(handle: u64, iova: u64, len: u64) -> bool {
     overlaps
 }
 
+/// Driver-initiated device reset bookkeeping (`SYS_VIRTIO_SET_STATUS`
+/// status = 0).
+///
+/// A full virtio device reset destroys every piece of device-side state
+/// the kernel recorded for the session: the hardware queue programming
+/// (armed records) and the DMA window the driver mapped for its rings.
+/// If the records outlived the reset, re-initialization would wedge —
+/// `validate_queue_setup` would report `AlreadyConfigured` for queues the
+/// device no longer has, `record_window` would report `OrderingViolation`
+/// for a window the session that created it ended, and `SYS_VIRTIO_NOTIFY`
+/// could target a doorbell offset whose queue is gone.
+///
+/// What survives: the device stays `active` (a reset is a
+/// re-configuration boundary, not a revocation), the mint-once
+/// `handed_off` latch stays (the outstanding capability is still the same
+/// registration — reset does not revoke it), and the broker authority /
+/// bound IOMMU domain are untouched (the attachment persists).
+///
+/// Lawful order (G-19-2, mirrored from the DMA_UNMAP arm): on the
+/// `iommu-program` arm the recorded window's IOMMU unmap + IOTLB flush
+/// must commit BEFORE the record drops — a failed backend unmap keeps
+/// the record as the only evidence of a still-live translation and the
+/// call reports `OrderingViolation` (the queue records are still
+/// cleared: they describe hardware state the reset already erased,
+/// independent of the unmap outcome). On the software-record arm the
+/// record IS the authoritative translation, so its removal is the
+/// invalidation.
+pub fn device_reset(device_handle: u64) -> Result<(), HandoffError> {
+    let mut table = VIRTIO_DEVICES.lock();
+    let idx = device_handle as usize;
+    if idx >= MAX_VIRTIO_DEVICES {
+        return Err(HandoffError::DeviceNotFound);
+    }
+    let entry = table[idx].as_mut().ok_or(HandoffError::DeviceNotFound)?;
+    if !entry.active {
+        return Err(HandoffError::DeviceInactive);
+    }
+    // Armed-queue records describe device-programmed state the reset
+    // destroyed: cleared unconditionally, before the window work, so a
+    // failed unmap below cannot leave them claiming live hardware queues.
+    entry.queues = [None; MAX_TRACKED_QUEUES];
+    #[cfg(feature = "iommu-program")]
+    {
+        if let Some(window) = entry.window {
+            if let Some(domain) = entry.iommu_domain {
+                crate::iommu::unmap_domain_iova(
+                    domain,
+                    crate::iommu::Iova(window.iova),
+                    window.len,
+                )
+                .map_err(|_| HandoffError::OrderingViolation)?;
+                crate::iommu::flush_domain_iotlb()
+                    .map_err(|_| HandoffError::OrderingViolation)?;
+            }
+        }
+    }
+    entry.window = None;
+    Ok(())
+}
+
 /// Record queue `index` as armed with its doorbell offset. Called by the
 /// SETUP_QUEUE epilogue only after the gate AND the once-per-boot
 /// translation proof succeeded; re-arms are rejected so a recorded slot
@@ -694,8 +757,13 @@ fn teardown_device(device_handle: u64) -> Result<(), HandoffError> {
     let entry = table[idx].as_mut().ok_or(HandoffError::DeviceNotFound)?;
     // G-19-2: the recorded window dies with the device — the record must
     // never outlive the revocation it described, or a later observer
-    // would read a translation the device can no longer perform.
+    // would read a translation the device can no longer perform. The
+    // armed-queue records die with it for the same reason: they describe
+    // hardware queue programming the reset/revocation erased, so the
+    // tombstone must not claim configured queues the device no longer
+    // has (and no future slot reuse may inherit them).
     entry.window = None;
+    entry.queues = [None; MAX_TRACKED_QUEUES];
     entry.active = false;
     Ok(())
 }
