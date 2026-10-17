@@ -32,7 +32,12 @@ pub const MAX_THREADS: usize = 256;
 /// ~22 KiB + `alloc_slot` ~21 KiB + `Tcb` construction ~10 KiB ≈ 130 KiB)
 /// exceeded the previous 128 KiB slot and zeroed a neighbour's parked
 /// frame, surfacing as lost IPC wakes (the storage-d2 late-lookup
-/// timeouts). 256 KiB restores ~2x headroom over the measured worst chain.
+/// timeouts: the registry's BlockedOnReceive waiter's frame read
+/// `rax = 0`, so SYS_CALL pops treated it as residual linkage — and the
+/// lane-04 build's stale-pop repair then re-linked it unconditionally,
+/// creating the durable head-of-line poison behind "Failed to
+/// register!"). 256 KiB restores ~2x headroom over the measured worst
+/// chain.
 pub const STACK_SIZE: usize = 256 * 1024;
 
 // Measured from the debug ELF for the R0.1E failure path: `dispatch` reserves
