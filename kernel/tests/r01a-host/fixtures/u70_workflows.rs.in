@@ -68,7 +68,10 @@ fn u70_alt_history_releases_modifier_without_leaking_editor_navigation() {
 }
 #[test]
 fn u70_physical_guard_precedes_the_destructive_controller_read() {
-    let s = std::fs::read_to_string(concat!(env!("PWD"), "/console/src/main.rs")).unwrap();
+    let s = std::fs::read_to_string(
+        std::path::Path::new(CONSOLE_REPO_ROOT).join("console/src/main.rs"),
+    )
+    .unwrap();
     let drain = &s[s.find("fn uart_drain_rx()").unwrap()..];
     assert!(
         drain.find("if !graphics::input_ready()").unwrap()

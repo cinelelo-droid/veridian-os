@@ -39,6 +39,7 @@ def main(extra_fixture=None, extra_inputs=()):
     out = Path(args.output_dir).resolve()
     out.mkdir(parents=True, exist_ok=True)
     source = "extern crate self as veridian_shared;\nextern crate self as libveridian;\nextern crate self as userland_rt;\n"
+    source += "#[allow(dead_code)] const CONSOLE_REPO_ROOT:&str=" + json.dumps(str(ROOT)) + ";\n"
     for module in ["boot_info", "ddenv", "inventory", "slot_layout", "syscall_abi", "spawn_contract", "d3_contract", "console_contract"]:
         source += f'#[path={json.dumps(str(ROOT / "shared/src" / (module + ".rs")))}] pub mod {module};\n'
     for name in ["streams", "process_snapshot", "writer", "removal"]:
