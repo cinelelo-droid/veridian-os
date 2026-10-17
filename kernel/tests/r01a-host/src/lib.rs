@@ -6804,24 +6804,6 @@ pub mod iommu {
     pub fn flush_domain_iotlb() -> Result<(), IommuError> {
         Err(IommuError::DomainNotFound)
     }
-
-    /// Mirrors the fail-closed arm of the kernel's `unmap_domain_iova`:
-    /// no host-side domain was ever programmed through this facade, so
-    /// the unmap cannot commit — the same arm a not-found domain takes.
-    /// `virtio::handoff::device_reset` consumes this for its
-    /// window-retirement ordering (a failed unmap keeps the record).
-    pub fn unmap_domain_iova(
-        _domain: DmaDomainId,
-        _iova: Iova,
-        _len: u64,
-    ) -> Result<(), IommuError> {
-        Err(IommuError::DomainNotFound)
-    }
-
-    /// Mirrors the kernel's `flush_domain_iotlb` fail-closed arm.
-    pub fn flush_domain_iotlb() -> Result<(), IommuError> {
-        Err(IommuError::DomainNotFound)
-    }
 }
 
 // Phase 4 S2: PCI model types by #[path]

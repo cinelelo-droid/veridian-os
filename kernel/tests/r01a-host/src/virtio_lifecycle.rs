@@ -262,6 +262,8 @@ fn acquire_complete(
 /// SETUP_QUEUE (`AlreadyConfigured`).
 #[test]
 fn device_reset_retires_window_and_queue_arms() {
+    let _g = crate::test_sync::lock();
+
     let handle = registered_handle();
     record_default_window(handle);
     mark_queue_armed(handle, 0, 256, 0x1010).unwrap();
@@ -305,6 +307,8 @@ fn device_reset_retires_window_and_queue_arms() {
 /// NOTIFY must not reach a doorbell whose queue the reset erased.
 #[test]
 fn device_reset_notify_no_longer_targets_stale_doorbell() {
+    let _g = crate::test_sync::lock();
+
     let handle = registered_handle();
     mark_queue_armed(handle, 0, 256, 0x1010).unwrap();
     device_reset(handle).unwrap();
@@ -324,6 +328,8 @@ fn device_reset_notify_no_longer_targets_stale_doorbell() {
 /// survive teardown.
 #[test]
 fn revoke_retires_window_and_queue_arms() {
+    let _g = crate::test_sync::lock();
+
     let handle = registered_handle();
     record_default_window(handle);
     mark_queue_armed(handle, 0, 256, 0x1010).unwrap();
@@ -368,6 +374,8 @@ fn revoke_retires_window_and_queue_arms() {
 /// and unknown handles fail closed.
 #[test]
 fn device_reset_rejects_inactive_and_unknown() {
+    let _g = crate::test_sync::lock();
+
     let handle = registered_handle();
     revoke_device(handle).unwrap();
     assert_eq!(
@@ -387,6 +395,8 @@ fn device_reset_rejects_inactive_and_unknown() {
 /// capability is still the same registration — reset does not re-mint.
 #[test]
 fn device_reset_idempotent_and_keeps_handoff_latch() {
+    let _g = crate::test_sync::lock();
+
     let handle = registered_handle();
     let cap = mint_device_capability(handle, CapRights::RW).expect("mint ok");
     assert_eq!(cap.cap_type, CapType::VirtioDevice);
@@ -411,6 +421,8 @@ fn device_reset_idempotent_and_keeps_handoff_latch() {
 /// `Some` window is still retired.
 #[test]
 fn device_reset_on_unconfigured_entry_is_clean() {
+    let _g = crate::test_sync::lock();
+
     let handle = registered_handle();
     device_reset(handle).unwrap();
     crate::virtio::handoff::with_entry(handle, |e| {
@@ -430,6 +442,8 @@ fn device_reset_on_unconfigured_entry_is_clean() {
 #[cfg(feature = "iommu-program")]
 #[test]
 fn device_reset_failed_backend_unmap_keeps_record() {
+    let _g = crate::test_sync::lock();
+
     use crate::iommu_domain::DmaDomainId;
 
     let handle = registered_handle();
@@ -456,6 +470,8 @@ fn device_reset_failed_backend_unmap_keeps_record() {
 #[cfg(feature = "iommu-program")]
 #[test]
 fn device_reset_window_without_domain_clears() {
+    let _g = crate::test_sync::lock();
+
     let handle = registered_handle();
     record_default_window(handle);
     device_reset(handle).expect("reset ok");
@@ -836,6 +852,8 @@ fn deferred_used_event_never_loses_completions() {
 /// the device stays active and the outstanding cap is not re-mintable.
 #[test]
 fn reset_cycle_allows_full_reinit() {
+    let _g = crate::test_sync::lock();
+
     let handle = registered_handle();
     let cap = mint_device_capability(handle, CapRights::RW).expect("mint ok");
     assert_eq!(cap.cap_type, CapType::VirtioDevice);
@@ -904,6 +922,8 @@ fn reset_cycle_allows_full_reinit() {
 /// stale VirtioDevice capability would silently alias.
 #[test]
 fn tombstoned_slots_are_never_recycled() {
+    let _g = crate::test_sync::lock();
+
     crate::virtio::handoff::reset_devices();
     let mut handles = Vec::new();
     for _ in 0..crate::virtio::handoff::MAX_VIRTIO_DEVICES {
@@ -947,6 +967,8 @@ fn tombstoned_slots_are_never_recycled() {
 /// no configured state remains for the tombstone either way.
 #[test]
 fn reset_then_revoke_leaves_clean_tombstone() {
+    let _g = crate::test_sync::lock();
+
     let handle = registered_handle();
     record_default_window(handle);
     mark_queue_armed(handle, 2, 256, 0x1014).unwrap();
@@ -965,6 +987,8 @@ fn reset_then_revoke_leaves_clean_tombstone() {
 /// does not disturb other arms (rollback-path idempotence).
 #[test]
 fn disarm_queue_idempotent_and_selective() {
+    let _g = crate::test_sync::lock();
+
     let handle = registered_handle();
     mark_queue_armed(handle, 0, 256, 0x1010).unwrap();
     mark_queue_armed(handle, 1, 256, 0x1012).unwrap();

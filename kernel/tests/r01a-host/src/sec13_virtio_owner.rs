@@ -18,7 +18,9 @@
 //!
 //! GLOBAL STATE: tests share the production `CAP_SPACE`, the
 //! `VIRTIO_DEVICES` table, the CDT, and the DRAINING latch — serialised
-//! on `TEST_LOCK` like the sibling `sec13_vspace_hygiene` suite.
+//! on the suite-wide `SHARED_STATE` gate (a file-local lock cannot
+//! exclude the sibling virtio suites that mutate the same table —
+//! the cross-module fixture-reset flake the merged suite exhibited).
 
 #[cfg(test)]
 mod tests {
@@ -26,6 +28,7 @@ mod tests {
     use crate::cap::cdt::CDT;
     use crate::cap::space::{cspace_root_live, CAP_SPACE, CapabilitySpace};
     use crate::pci::device::Bdf;
+    use crate::test_sync::SHARED_STATE as TEST_LOCK;
     use crate::virtio::handoff::{
         is_device_active, mark_queue_armed, mint_device_capability, record_window,
         register_device, reset_devices, sweep_dead_virtio_devices, DmaWindow, HandoffError,
@@ -34,8 +37,6 @@ mod tests {
     use crate::virtio_tests::handoff::{
         create_broker_mmio_grant, create_mock_authority, create_mock_device,
     };
-
-    static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     const BDF: Bdf = Bdf {
         segment: 0,

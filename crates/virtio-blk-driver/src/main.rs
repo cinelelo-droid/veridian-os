@@ -1019,6 +1019,11 @@ mod d3b {
         // scratch.bin back through the fresh mount and verify the
         // written bytes survived the mount cycle.
         persistence_roundtrip(vfs_ep);
+
+        // ── Lane-08 churn increment: repeated unmount→remount→read
+        // cycles interleaved with writes — the queue-lifecycle soak the
+        // single round-trip never reaches.
+        mount_churn(vfs_ep);
         park();
     }
 
@@ -1224,6 +1229,115 @@ mod d3b {
             print("[D3] client persistence readback: FAIL bytes-or-mismatch\n");
             park();
         }
+    }
+
+    /// Lane-08 churn increment (queue-lifecycle soak): CHURN_CYCLES rounds
+    /// of write → sync → unmount → remount → readback through the server.
+    /// Every remount re-probes the superblock THROUGH the provider (a real
+    /// device round-trip) and every write/read commits a real device
+    /// request on queue 0, so the loop beats on the virtqueue's
+    /// descriptor/avail→used cycle and the provider/serve endpoint
+    /// exchanges far past the single round-trip: descriptor drift, a
+    /// suppressed notify losing a completion, or an endpoint/slot leak
+    /// would all stall this loop where the one-shot paths never reach.
+    /// The per-cycle pattern stamps the cycle index, so a readback of an
+    /// earlier cycle's bytes (or the D3B pattern) fails the byte check.
+    fn mount_churn(vfs_ep: u64) {
+        const CHURN_CYCLES: u64 = 12;
+        let mut rx = [0u64; 16];
+        for cycle in 1..=CHURN_CYCLES {
+            // Distinct 48-byte payload per cycle: the printable head
+            // carries the cycle number, the tail a per-cycle fill byte.
+            let mut pattern = [0u8; 48];
+            pattern[..19].copy_from_slice(b"VERIDIAN-D3-CHURN c");
+            pattern[19] = b'0' + (cycle / 10) as u8;
+            pattern[20] = b'0' + (cycle % 10) as u8;
+            pattern[21] = b' ';
+            for byte in &mut pattern[22..] {
+                *byte = b'A' + (cycle as u8 - 1);
+            }
+
+            // Interleaved write: land this cycle's pattern on the device
+            // through the server before tearing the mount down.
+            let whandle = vfs_open(
+                vfs_ep,
+                "scratch.bin",
+                u64::from(veridian_vfs_proto::OpenFlags::WRITE.raw()),
+                &mut rx,
+            );
+            if whandle == d3::D3_OP_ERR || whandle >= u64::MAX - 2 {
+                print("[D3] FAIL reason=churn-open-write\n");
+                park();
+            }
+            if !send_wchunks(vfs_ep, &pattern) {
+                print("[D3] FAIL reason=churn-write-chunk\n");
+                park();
+            }
+            let mut commit = MessageRegisters::new();
+            commit.words[0] = d3::D3_VFS_WRITE;
+            commit.words[1] = whandle;
+            commit.words[2] = pattern.len() as u64;
+            commit.info.length = 3;
+            ipc_send(vfs_ep, &commit);
+            if recv_words(CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT, &mut rx, OP_TIMEOUT_US)
+                != d3::D3_OP_DONE
+            {
+                print("[D3] FAIL reason=churn-write-commit\n");
+                park();
+            }
+            if vfs_close(vfs_ep, whandle, &mut rx) != 0 {
+                print("[D3] FAIL reason=churn-close-write\n");
+                park();
+            }
+
+            // SYNC, then the mount teardown/rebuild pair whose replies
+            // order the server's 'unmount ok'/'remount ok' prints.
+            if vfs_op(vfs_ep, d3::D3_VFS_SYNC, &mut rx) != d3::D3_OP_DONE {
+                print("[D3] FAIL reason=churn-sync\n");
+                park();
+            }
+            if vfs_op(vfs_ep, d3::D3_VFS_UNMOUNT, &mut rx) != d3::D3_OP_DONE {
+                print("[D3] FAIL reason=churn-unmount\n");
+                park();
+            }
+            if vfs_op(vfs_ep, d3::D3_VFS_REMOUNT, &mut rx) != d3::D3_OP_DONE {
+                print("[D3] FAIL reason=churn-remount\n");
+                park();
+            }
+
+            // Fresh READ handle on the NEW mount — this cycle's bytes
+            // must come off the device, never the dropped mount's state.
+            let rhandle = vfs_open(
+                vfs_ep,
+                "scratch.bin",
+                u64::from(veridian_vfs_proto::OpenFlags::READ.raw()),
+                &mut rx,
+            );
+            if rhandle == d3::D3_OP_ERR || rhandle >= u64::MAX - 2 {
+                print("[D3] FAIL reason=churn-open-read\n");
+                park();
+            }
+            let mut echo = [0u8; 48];
+            if vfs_read(vfs_ep, rhandle, &mut echo, &mut rx).is_err() {
+                print("[D3] FAIL reason=churn-read\n");
+                park();
+            }
+            let _ = vfs_close(vfs_ep, rhandle, &mut rx);
+            if echo != pattern {
+                print("[D3] FAIL reason=churn-bytes\n");
+                park();
+            }
+
+            // Per-cycle progress marker: '[D3] churn cycle NN/12 ok'.
+            let mut line = [0u8; 32];
+            line[..17].copy_from_slice(b"[D3] churn cycle ");
+            line[17] = b'0' + (cycle / 10) as u8;
+            line[18] = b'0' + (cycle % 10) as u8;
+            line[19..26].copy_from_slice(b"/12 ok\n");
+            // All-ASCII by construction — a decode failure is impossible.
+            print(core::str::from_utf8(&line[..26]).unwrap_or("[D3] churn cycle ??/12 ok\n"));
+        }
+        print("[D3] churn complete: PASS cycles=12\n");
     }
 
     /// The `blk` provider server thread: a pure RECV+SEND loop (no
