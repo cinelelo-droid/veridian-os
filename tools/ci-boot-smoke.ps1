@@ -616,6 +616,12 @@ function ConvertTo-ShellReplyView {
     #      partial records are left for Find-ShellResponseEnd's bounded
     #      split fallback / the next poll (fail-closed on in-flight data).
     #
+    # [spawn-srv] is deliberately NOT stripped: its records carry the
+    # gate-significant dyn-row evidence ('[spawn-srv] spawned row N',
+    # 'dynamic spawn table full', 'reclaimed') that the lane-03/lane-09
+    # steps assert directly. Noise-gap checks still treat them as noise,
+    # so one bisecting a response remains a tolerated tear.
+    #
     # Tag alphabet covers every observed printk prefix ([init], [init-tx],
     # [init-ioport], [SCHED], [SYSCALL], [spawn-srv], [registry],
     # [console-srv], [llm_*], [vision_agent], [shell], [echo-srv], [KERN],
@@ -627,7 +633,7 @@ function ConvertTo-ShellReplyView {
     # fail-closed (miss), never fail-open.
     param([string]$Raw)
     $r = $Raw.Replace("`r", "")
-    $r = [regex]::Replace($r, '\[[ A-Za-z#][A-Za-z0-9#_ ./+-]{0,31}\][^\n]*\n', '')
+    $r = [regex]::Replace($r, '\[(?!spawn-srv\])[ A-Za-z#][A-Za-z0-9#_ ./+-]{0,31}\][^\n]*\n', '')
     $r = [regex]::Replace($r, '\d{1,3}(?::\d{1,3})*[.,]\d{1,3}s: [^\n]*\n', '')
     return $r
 }
@@ -1648,14 +1654,16 @@ try {
                 # 'echo ZHISTver' and answer 'Unknown command' instead.
                 @{ Command = [string][char]27 + '[A' + [char]27 + '[Bver'
                    Expected = 'VeridianOS v0.1.0' },
-                # TAB unique-prefix completion: 'he' matches only
-                # 'hello.txt' in the initramfs LS table; the completed
-                # 'cat hello.txt ' then runs and streams the file. Under
-                # the old literal-space TAB the line would submit
-                # 'cat he' and answer 'not found' instead.
-                @{ Command = 'cat he' + [char]9
-                   Expected = 'Hello from the VeridianOS initramfs' },
-                # Lane-01 r2: mid-line cursor editing. ESC[D / ESC O D
+                # TAB unique-prefix completion: 'hello.t' matches only
+                # 'hello.txt' in the initramfs LS table (the merged
+                # initramfs also carries hello.elf, so the old 'he'
+                # prefix is ambiguous and correctly no-ops); the
+                # completed 'cat hello.txt ' then runs and streams the
+                # file. Under the old literal-space TAB the line would
+                # submit 'cat hello.t' and answer 'not found' instead.
+                @{ Command = 'cat hello.t' + [char]9
+                   Expected = 'Hello from the VeridianOS initramfs' }
+# Lane-01 r2: mid-line cursor editing. ESC[D / ESC O D
                 # retreat the insertion cursor (a bare BS rides the
                 # wire); ESC[C / ESC O C advance it by re-echoing the
                 # covered byte. Printable bytes INSERT at the cursor -
@@ -1725,7 +1733,37 @@ try {
                 @{ Command = 'echo settle-c'; Expected = 'settle-c' },
                 @{ Command = 'tasks'; Expected = 'run-spawned tasks' },
                 @{ Command = 'tasks'; Expected = 'run-spawned tasks' },
-                @{ Command = 'run hello'; Expected = 'spawned row 1' }
+                @{ Command = 'run hello'; Expected = 'spawned row 1' },
+                # LANE-09 live spawn-table ceiling (round 2): the natural-
+                # exit proof above leaves rows 0 and 1 holding parked
+                # hellos, so two more `run hello` fill rows 2 and 3 and
+                # `tasks` must render the 4/4 header. The fifth `run`
+                # then exercises spawn_op_run's `alloc_row -> None` arm
+                # (init/src/main.rs - SPAWN_REPLY_TABLE_FULL): the shell
+                # must print the bounded 'run: spawn table full (max 4
+                # components)' error, NOT wedge - and the `tasks` poll
+                # right after proves the service still answers (a wedged
+                # handler would time the step out). `kill 0` then reaps
+                # the row-0 hello and the sixth `run hello` must land on
+                # that freed lowest row - '[spawn-srv] spawned row 0'
+                # AFTER the refusal is the release-and-reuse proof the
+                # host-side `table_full_when_all_rows_live` test cannot
+                # give live. The four trailing kills drain every row so
+                # -ExtraShellSteps callers inherit an empty table.
+                @{ Command = 'run hello'; Expected = 'spawned row 2' },
+                @{ Command = 'run hello'; Expected = 'spawned row 3' },
+                @{ Command = 'tasks'; Expected = 'run-spawned tasks (4/4 rows in use)' },
+                @{ Command = 'run hello'; Expected = 'run: spawn table full (max 4 components)' },
+                @{ Command = 'tasks'; Expected = 'run-spawned tasks (4/4 rows in use)' },
+                @{ Command = 'kill 0'; Expected = 'kill: task 0 terminated' },
+                @{ Command = 'tasks'; Expected = 'run-spawned tasks (3/4 rows in use)' },
+                @{ Command = 'run hello'; Expected = 'spawned row 0' },
+                @{ Command = 'tasks'; Expected = 'run-spawned tasks (4/4 rows in use)' },
+                @{ Command = 'kill 0'; Expected = 'kill: task 0 terminated' },
+                @{ Command = 'kill 1'; Expected = 'kill: task 1 terminated' },
+                @{ Command = 'kill 2'; Expected = 'kill: task 2 terminated' },
+                @{ Command = 'kill 3'; Expected = 'kill: task 3 terminated' },
+                @{ Command = 'tasks'; Expected = 'run-spawned tasks (0/4 rows in use)' }
             )
             foreach ($specSet in $ExtraShellSteps) {
                 # Under `powershell -File`, comma-separated values arrive

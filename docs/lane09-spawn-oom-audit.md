@@ -206,6 +206,24 @@ reject marker). Evidence excerpt:
 remains `kernel/tests/r01a-host/src/mm_spawn_rollback.rs`.
 
 The interactive shell's command set (`init/src/main.rs`) supports
-`help`, `echo`, `mem`, `ps`, `cap` — there is no `run`/spawn verb, so
-the probe runs at the end of the spawn sequence instead of via
-`ExtraShellSteps`.
+`help`, `echo`, `mem`, `ps`, `cap` — there is no `run`/spawn verb on
+the pre-merge lane tree, so the probe runs at the end of the spawn
+sequence instead of via `ExtraShellSteps`.
+
+## Dynamic spawn-table ceiling (round 2, merged tree)
+
+Post-merge the shell *does* have `run`/`tasks`/`kill` backed by the
+spawn service and its 4-row `DynRows` table (`init/src/dynrows.rs`,
+`DYN_SPAWN_MAX = 4`). The scripted-shell gate now proves the live
+ceiling end-to-end: four `run hello` calls occupy all rows (hello parks
+forever under the spawn-srv child-CSpace contract — its lane-11 goodbye
+endpoint at slot 4 is unprovisioned, so the send fails closed into
+`park()`), `tasks` renders `run-spawned tasks (4/4 rows in use)`, a
+fifth `run` is refused with the bounded reply `run: spawn table full
+(max 4 components)` (`SPAWN_REPLY_TABLE_FULL` — the `alloc_row → None`
+arm of `spawn_op_run`, init/src/main.rs), a subsequent `tasks` still
+answers (service not wedged by the refusal), `kill 0` drains row 0
+(`row 0 reclaimed — free for reuse`), and a sixth `run hello` lands
+`spawned row 0` — release-and-reuse on the freed lowest row. Gate
+PASS: 13/13 markers + 48/48 shell steps. Evidence:
+`kernel/logs/lane09/gate-ceiling/` + `LANE09-SPAWN-CEILING.md`.
