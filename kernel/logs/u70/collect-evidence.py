@@ -99,7 +99,7 @@ def main():
     assert capacity['sha256'] == sha(run / 'stage/console.elf') and capacity['total'] == 60
     keep(SCRATCH / 'u70-console-capacity.json', 'capacity.json')
     hosts = {}
-    for label, folder, log, count in [('desktop', 'u70-host', 'u70-host-layout.log', 257),
+    for label, folder, log, count in [('desktop', 'u70-host', 'u70-host-layout-final.log', 257),
                                      ('sdk', 'u70-sdk', 'u70-sdk.log', 178),
                                      ('process', 'u70-process', 'u70-process.log', 71),
                                      ('launch', 'u70-launch', 'u70-launch.log', 113)]:
@@ -160,7 +160,7 @@ def main():
     keep(SCRATCH / 'u70-verified-command.json', 'findings/toolchain-path/command.json')
     keep(SCRATCH / 'u70-verified-tcg.log', 'findings/toolchain-path/runner.log', True)
     compressed(SCRATCH / 'u70-qemu-10.0.13-ps2.c', 'findings/qemu-10.0.13-ps2.c.gz')
-    for log in ['u70-host-initial.log', 'u70-host-carried.log', 'u70-host-workflows.log', 'u70-host-workflows-v2.log', 'u70-host-at-head.log']:
+    for log in ['u70-host-initial.log', 'u70-host-carried.log', 'u70-host-workflows.log', 'u70-host-workflows-v2.log', 'u70-host-at-head.log', 'u70-host-layout.log']:
         compressed(SCRATCH / log, 'findings/' + log + '.gz')
     keep(SCRATCH / 'u70-host-at-head-sources.json', 'findings/help-delete-regression-sources.json')
     result = {'status': 'PASS', 'implementations': 5, 'native_head': session['head'],
