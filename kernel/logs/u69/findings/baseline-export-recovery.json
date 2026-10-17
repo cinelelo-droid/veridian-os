@@ -1,0 +1,8 @@
+{
+  "utc": "2026-10-17T17:18:33.491818+00:00",
+  "reason": "Full git archive baseline export exhausted workspace disk before completion. Remove only this task-owned incomplete export and repeat the predecessor source-only selection.",
+  "root": "/workspace/scratch/u69-baseline-source",
+  "removed_generated_files": 2584,
+  "removed_bytes": 276187373,
+  "authored_or_unique_evidence_deleted": false
+}

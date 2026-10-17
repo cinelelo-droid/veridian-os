@@ -1,0 +1,12 @@
+{
+  "before_head": "7997fe649e6c22c29090b4cdcad274232ef504eb",
+  "pointer_source_sha256": "73532629e392d6e7d5b95787103a43e923cac6299223f37916b86f9e0d4fb3e2",
+  "driver_sha256": "f65a2be6ed98c9559fe3a4df2e0a430b213ad6907ac558f44ae8d45b60f40704",
+  "test": "u69_tools_pointer_press_release_never_captures_text_under_the_modal",
+  "production_tree_reverted": false,
+  "exit": 101,
+  "passed": 0,
+  "failed": 1,
+  "filtered": 230,
+  "assertion": "modal must not start a document drag"
+}

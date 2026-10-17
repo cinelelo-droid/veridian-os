@@ -1,0 +1,53 @@
+{
+  "console_band": [
+    1440,
+    1500
+  ],
+  "shell_band": [
+    1340,
+    1440
+  ],
+  "first_agent_floor": 1500,
+  "agent_memory_slots_checked": 72,
+  "disjoint": true,
+  "initial_collision_proposal_refused": true
+}
+error[E0277]: no implementation for `u32 & i32`
+    --> /workspace/scratch/u69-host-final/graphics.rs:3236:66
+     |
+3236 |     fn luminance(rgb:u32)->f64 {let c=|shift|{let v=((rgb>>shift)&255) as f64/255.;if v<=0.04045 {v/12.92} else {((v+0.055)/1.055)...
+     |                                                                  ^ no implementation for `u32 & i32`
+     |
+     = help: the trait `BitAnd<i32>` is not implemented for `u32`
+help: the following other types implement trait `BitAnd<Rhs>`
+    --> /home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/internal_macros.rs:22:9
+     |
+  22 |         const impl $imp<$u> for &$t {
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^ `&u32` implements `BitAnd<u32>`
+...
+  33 |         const impl $imp<&$u> for $t {
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^ `u32` implements `BitAnd<&u32>`
+...
+  44 |         const impl $imp<&$u> for &$t {
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `&u32` implements `BitAnd`
+     |
+    ::: /home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ops/bit.rs:174:9
+     |
+ 174 |         const impl BitAnd for $t {
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^ `u32` implements `BitAnd`
+...
+ 187 | bitand_impl! { bool usize u8 u16 u32 u64 u128 isize i8 i16 i32 i64 i128 }
+     | ------------------------------------------------------------------------- in this macro invocation
+     = note: this error originates in the macro `forward_ref_binop` which comes from the expansion of the macro `bitand_impl` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0277`.
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/check-u69-host.py", line 15, in <module>
+    gate.main(extra_fixture=fixtures, extra_inputs=fixtures + ['tools/check-u69-host.py',
+  File "/workspace/veridian-os/tools/check-u53-host.py", line 81, in main
+    subprocess.run(["rustc", "--edition=2024", "--test", str(driver), "-o", str(out / "graphics-tests")], check=True)
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/subprocess.py", line 571, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['rustc', '--edition=2024', '--test', '/workspace/scratch/u69-host-final/graphics.rs', '-o', '/workspace/scratch/u69-host-final/graphics-tests']' returned non-zero exit status 1.

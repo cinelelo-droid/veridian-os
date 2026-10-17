@@ -1,0 +1,5 @@
+# Experimental override added temporarily to the root Cargo.toml, then removed.
+[profile.release.package.libveridian]
+opt-level = "z"
+[profile.release.package.veridian-shared]
+opt-level = "z"

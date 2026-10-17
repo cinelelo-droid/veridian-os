@@ -53,3 +53,7 @@ Original native captures:
 - [Complete streamed properties](../kernel/logs/u69/tcg/shared-reader-properties.png)
 - [Green accent in the light theme](../kernel/logs/u69/tcg/preferences-accent-green.png)
 - [Same choice in the dark theme](../kernel/logs/u69/tcg/preferences-accent-dark.png)
+
+The complete corrected native replay passed at 74e133357e83cbf0a1d86c31391691061b176438 with a clean starting tree. All 181 native inputs match the committed input and delivered sources. Nine original captures independently verify 22 text masks and nine pointer masks. Terminal capture retains the 14-byte original draft and resumes the exact partial shell command. Native POSIX checksum verifies the 2051-byte RAM copy and the 18736-byte properties read. The green accent survives the theme change. Console 55 LOAD +4 main-stack +1 DDENV=60/60 leaves no page headroom.
+
+A preceding observer replay stopped after a successful binary copy because it invoked cksum as a builtin. The corrected observer uses `run cksum`, its standard output and the same child's native exit 0. The original BOUND remains; all 26 staged ELFs are identical between that replay and the final PASS.

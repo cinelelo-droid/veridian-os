@@ -1,0 +1,5 @@
+{
+  "sha256": "ce9d437dfcbe8dab2ebec187c84cc8517485c437dc169d5747ef06e457b0a042",
+  "load_pages": 56,
+  "flags": "-C link-arg=-Tconsole/linker.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker"
+}

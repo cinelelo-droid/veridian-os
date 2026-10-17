@@ -1,0 +1,14 @@
+
+running 1 test
+
+thread 'u69_tools_pointer_press_release_never_captures_text_under_the_modal' (9367) panicked at /workspace/scratch/u69-modal-regression/graphics.rs:3621:9:
+modal must not start a document drag
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test u69_tools_pointer_press_release_never_captures_text_under_the_modal ... FAILED
+
+failures:
+
+failures:
+    u69_tools_pointer_press_release_never_captures_text_under_the_modal
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 230 filtered out; finished in 0.00s

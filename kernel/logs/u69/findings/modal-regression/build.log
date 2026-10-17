@@ -1,0 +1,441 @@
+warning: static `INPUT_DRAIN` is never used
+   --> /workspace/scratch/u69-modal-regression/graphics.rs:787:8
+    |
+787 | static INPUT_DRAIN:core::sync::atomic::AtomicBool=core::sync::atomic::AtomicBool::new(false);
+    |        ^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `lease_input` is never used
+   --> /workspace/scratch/u69-modal-regression/graphics.rs:788:15
+    |
+788 | pub(crate) fn lease_input() -> Option<input_lease::Lease<'static>> {
+    |               ^^^^^^^^^^^
+
+warning: function `print` is never used
+ --> /workspace/veridian-os/console/src/console_log.rs:4:8
+  |
+4 | pub fn print(value: &str) {
+  |        ^^^^^
+
+warning: method `refused` is never used
+  --> /workspace/veridian-os/console/src/pointer_events.rs:64:12
+   |
+21 | impl Stream {
+   | ----------- method in this implementation
+...
+64 |     pub fn refused(&mut self, id: usize) {
+   |            ^^^^^^^
+
+warning: method `finishable` is never used
+  --> /workspace/veridian-os/console/src/damage.rs:63:12
+   |
+26 | impl Damage {
+   | ----------- method in this implementation
+...
+63 |     pub fn finishable(&self) -> bool {
+   |            ^^^^^^^^^^
+
+warning: variant `CopyFailed` is never constructed
+  --> /workspace/veridian-os/console/src/document_ops.rs:41:5
+   |
+35 | pub enum Outcome {
+   |          ------- variant in this enum
+...
+41 |     CopyFailed(crate::file_copy::Failure),
+   |     ^^^^^^^^^^
+   |
+   = note: `Outcome` has a derived impl for the trait `Clone`, but this is intentionally ignored during dead code analysis
+
+warning: static `CHANNEL` is never used
+   --> /workspace/veridian-os/console/src/document_ops.rs:169:12
+    |
+169 | pub static CHANNEL: Channel = Channel::new();
+    |            ^^^^^^^
+
+warning: method `dirty_count` is never used
+   --> /workspace/veridian-os/console/src/notes.rs:130:12
+    |
+ 62 | impl Notes {
+    | ---------- method in this implementation
+...
+130 |     pub fn dirty_count(&self) -> usize {
+    |            ^^^^^^^^^^^
+
+warning: function `at_generation` is never used
+   --> /workspace/veridian-os/console/src/theme.rs:174:8
+    |
+174 | pub fn at_generation(generation: usize) -> &'static Theme {
+    |        ^^^^^^^^^^^^^
+
+warning: field `0` is never read
+  --> /workspace/veridian-os/console/src/files.rs:93:13
+   |
+93 |     Inspect(Row),
+   |     ------- ^^^
+   |     |
+   |     field in this variant
+   |
+help: consider changing the field to be of unit type to suppress this warning while preserving the field numbering, or remove the field
+   |
+93 -     Inspect(Row),
+93 +     Inspect(()),
+   |
+
+warning: variant `Inspect` is never constructed
+ --> /workspace/veridian-os/console/src/file_exchange.rs:8:5
+  |
+5 | pub enum Job {
+  |          --- variant in this enum
+...
+8 |     Inspect(Root, [u8; 32]),
+  |     ^^^^^^^
+  |
+  = note: `Job` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+
+warning: variants `Preview` and `Inspection` are never constructed
+  --> /workspace/veridian-os/console/src/file_exchange.rs:13:5
+   |
+11 | pub enum Content {
+   |          ------- variants in this enum
+12 |     Listing(Snapshot),
+13 |     Preview(Data),
+   |     ^^^^^^^
+14 |     Inspection(crate::file_inspect::Report),
+   |     ^^^^^^^^^^
+   |
+   = note: `Content` has a derived impl for the trait `Clone`, but this is intentionally ignored during dead code analysis
+
+warning: static `EXCHANGE` is never used
+  --> /workspace/veridian-os/console/src/file_exchange.rs:23:12
+   |
+23 | pub static EXCHANGE: Exchange = Exchange::new();
+   |            ^^^^^^^^
+
+warning: static `EXCHANGE` is never used
+  --> /workspace/veridian-os/console/src/monitor.rs:17:12
+   |
+17 | pub static EXCHANGE: crate::exchange::Exchange<(), Result<Snapshot, Error>> =
+   |            ^^^^^^^^
+
+warning: field `0` is never read
+  --> /workspace/veridian-os/console/src/workspace.rs:19:12
+   |
+19 |     Remove([u8; 32]),
+   |     ------ ^^^^^^^^
+   |     |
+   |     field in this variant
+   |
+help: consider changing the field to be of unit type to suppress this warning while preserving the field numbering, or remove the field
+   |
+19 -     Remove([u8; 32]),
+19 +     Remove(()),
+   |
+
+warning: field `1` is never read
+  --> /workspace/veridian-os/console/src/workspace.rs:20:36
+   |
+20 |     Copy(crate::file_copy::Source, [u8; 32]),
+   |     ---- field in this variant     ^^^^^^^^
+   |
+help: consider changing the field to be of unit type to suppress this warning while preserving the field numbering, or remove the field
+   |
+20 -     Copy(crate::file_copy::Source, [u8; 32]),
+20 +     Copy(crate::file_copy::Source, ()),
+   |
+
+warning: method `refresh_after_document` is never used
+   --> /workspace/veridian-os/console/src/workspace.rs:566:12
+    |
+ 43 | impl Workspace {
+    | -------------- method in this implementation
+...
+566 |     pub fn refresh_after_document(&mut self) -> bool {
+    |            ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `FRAMEBUFFER` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:16:7
+   |
+16 | const FRAMEBUFFER: u64 = 0x6000_0000_0000;
+   |       ^^^^^^^^^^^
+
+warning: static `DESKTOP` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:19:12
+   |
+19 | static mut DESKTOP: Option<Desktop> = Some(Desktop::new());
+   |            ^^^^^^^
+
+warning: static `ENABLED` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:20:12
+   |
+20 | static mut ENABLED: bool = false;
+   |            ^^^^^^^
+
+warning: static `ACTIVE` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:21:12
+   |
+21 | static mut ACTIVE: u8 = 0;
+   |            ^^^^^^
+
+warning: static `READY` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:22:12
+   |
+22 | static mut READY: bool = false;
+   |            ^^^^^
+
+warning: static `DAMAGE` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:23:12
+   |
+23 | static mut DAMAGE: crate::damage::Damage = crate::damage::Damage::new();
+   |            ^^^^^^
+
+warning: static `REPORT_PENDING` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:24:12
+   |
+24 | static mut REPORT_PENDING: bool = false;
+   |            ^^^^^^^^^^^^^^
+
+warning: static `THEME_REQUESTED` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:25:8
+   |
+25 | static THEME_REQUESTED: AtomicUsize = AtomicUsize::new(0);
+   |        ^^^^^^^^^^^^^^^
+
+warning: static `APPLIED_THEME` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:26:12
+   |
+26 | static mut APPLIED_THEME: usize = 0;
+   |            ^^^^^^^^^^^^^
+
+warning: static `APPLIED_ACCENT` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:27:12
+   |
+27 | static mut APPLIED_ACCENT:u8=0;
+   |            ^^^^^^^^^^^^^^
+
+warning: static `APPLIED_ACCESS` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:28:12
+   |
+28 | static mut APPLIED_ACCESS: crate::accessibility::Settings = crate::accessibility::Settings::new();
+   |            ^^^^^^^^^^^^^^
+
+warning: static `POINTER_POSITION` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:29:8
+   |
+29 | static POINTER_POSITION: AtomicUsize = AtomicUsize::new(0);
+   |        ^^^^^^^^^^^^^^^^
+
+warning: static `POINTER` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:30:12
+   |
+30 | static mut POINTER: pointer::Pointer = pointer::Pointer::new();
+   |            ^^^^^^^
+
+warning: static `PAINTED_POSITION` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:31:12
+   |
+31 | static mut PAINTED_POSITION: usize = 0;
+   |            ^^^^^^^^^^^^^^^^
+
+warning: static `EVENTS` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:32:8
+   |
+32 | static EVENTS: desktop_events::Events = desktop_events::Events::new();
+   |        ^^^^^^
+
+warning: static `CANCELLED_POINTER` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:33:8
+   |
+33 | static CANCELLED_POINTER: AtomicUsize = AtomicUsize::new(0);
+   |        ^^^^^^^^^^^^^^^^^
+
+warning: static `APPLICATION_FOCUS` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:34:8
+   |
+34 | static APPLICATION_FOCUS: AtomicUsize = AtomicUsize::new(4);
+   |        ^^^^^^^^^^^^^^^^^
+
+warning: static `PREVIOUS_APP` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:35:8
+   |
+35 | static PREVIOUS_APP: AtomicUsize = AtomicUsize::new(4);
+   |        ^^^^^^^^^^^^
+
+warning: static `APPLICATION_VISIBLE` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:36:12
+   |
+36 | static mut APPLICATION_VISIBLE: bool = false;
+   |            ^^^^^^^^^^^^^^^^^^^
+
+warning: static `WORKSPACE` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:37:12
+   |
+37 | static mut WORKSPACE: crate::workspace::Workspace = crate::workspace::Workspace::new();
+   |            ^^^^^^^^^
+
+warning: function `application_focused` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:47:8
+   |
+47 | pub fn application_focused() -> bool {
+   |        ^^^^^^^^^^^^^^^^^^^
+
+warning: function `request_event` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:51:8
+   |
+51 | pub fn request_event(event: desktop_events::Event) -> bool {
+   |        ^^^^^^^^^^^^^
+
+warning: function `request_previous` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:62:8
+   |
+62 | pub fn request_previous() -> bool {
+   |        ^^^^^^^^^^^^^^^^
+
+warning: function `cancel_pointer` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:67:8
+   |
+67 | pub fn cancel_pointer(id: usize) {
+   |        ^^^^^^^^^^^^^^
+
+warning: function `load_files` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:72:4
+   |
+72 | fn load_files(browser: &mut files::Browser, root: files::Root) {
+   |    ^^^^^^^^^^
+
+warning: function `read_file` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:85:4
+   |
+85 | fn read_file(browser: &mut files::Browser, name: [u8; 32]) {
+   |    ^^^^^^^^^
+
+warning: function `request_pointer` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:95:8
+   |
+95 | pub fn request_pointer(x: usize, y: usize) {
+   |        ^^^^^^^^^^^^^^^
+
+warning: function `enable_pointer` is never used
+   --> /workspace/veridian-os/console/src/graphics.rs:102:8
+    |
+102 | pub fn enable_pointer() {
+    |        ^^^^^^^^^^^^^^
+
+warning: function `begin_frame` is never used
+   --> /workspace/veridian-os/console/src/graphics.rs:107:8
+    |
+107 | pub fn begin_frame() {
+    |        ^^^^^^^^^^^
+
+warning: function `finish_frame` is never used
+   --> /workspace/veridian-os/console/src/graphics.rs:117:8
+    |
+117 | pub fn finish_frame() {
+    |        ^^^^^^^^^^^^
+
+warning: function `decimal` is never used
+   --> /workspace/veridian-os/console/src/graphics.rs:141:4
+    |
+141 | fn decimal(mut value: usize) {
+    |    ^^^^^^^
+
+warning: function `request_next_theme` is never used
+   --> /workspace/veridian-os/console/src/graphics.rs:158:8
+    |
+158 | pub fn request_next_theme() {
+    |        ^^^^^^^^^^^^^^^^^^
+
+warning: function `write_register` is never used
+   --> /workspace/veridian-os/console/src/graphics.rs:211:4
+    |
+211 | fn write_register(index: u16, value: u16) {
+    |    ^^^^^^^^^^^^^^
+
+warning: function `read_register` is never used
+   --> /workspace/veridian-os/console/src/graphics.rs:221:4
+    |
+221 | fn read_register(index: u16) -> u16 {
+    |    ^^^^^^^^^^^^^
+
+warning: struct `NativeMode` is never constructed
+   --> /workspace/veridian-os/console/src/graphics.rs:237:8
+    |
+237 | struct NativeMode;
+    |        ^^^^^^^^^^
+
+warning: struct `NativePixels` is never constructed
+   --> /workspace/veridian-os/console/src/graphics.rs:288:8
+    |
+288 | struct NativePixels;
+    |        ^^^^^^^^^^^^
+
+warning: function `initialize` is never used
+   --> /workspace/veridian-os/console/src/graphics.rs:319:8
+    |
+319 | pub fn initialize(provider_tcb: u64) -> bool {
+    |        ^^^^^^^^^^
+
+warning: function `submit_document` is never used
+   --> /workspace/veridian-os/console/src/graphics.rs:371:4
+    |
+371 | fn submit_document(
+    |    ^^^^^^^^^^^^^^^
+
+warning: function `accept_document` is never used
+   --> /workspace/veridian-os/console/src/graphics.rs:415:11
+    |
+415 | unsafe fn accept_document(workspace: &mut crate::workspace::Workspace) -> bool {
+    |           ^^^^^^^^^^^^^^^
+
+warning: function `route_inputs` is never used
+   --> /workspace/veridian-os/console/src/graphics.rs:433:11
+    |
+433 | unsafe fn route_inputs(workspace: &mut crate::workspace::Workspace, desktop: &mut Desktop) -> bool {
+    |           ^^^^^^^^^^^^
+
+warning: function `accept_monitor` is never used
+   --> /workspace/veridian-os/console/src/graphics.rs:560:11
+    |
+560 | unsafe fn accept_monitor(workspace: &mut crate::workspace::Workspace) {
+    |           ^^^^^^^^^^^^^^
+
+warning: function `accept_files` is never used
+   --> /workspace/veridian-os/console/src/graphics.rs:572:11
+    |
+572 | unsafe fn accept_files(workspace: &mut crate::workspace::Workspace) {
+    |           ^^^^^^^^^^^^
+
+warning: function `compose_step` is never used
+   --> /workspace/veridian-os/console/src/graphics.rs:596:8
+    |
+596 | pub fn compose_step() {
+    |        ^^^^^^^^^^^^
+
+warning: function `write` is never used
+   --> /workspace/veridian-os/console/src/graphics.rs:860:8
+    |
+860 | pub fn write(byte: u8) {
+    |        ^^^^^
+
+warning: function `echo` is never used
+   --> /workspace/veridian-os/console/src/graphics.rs:879:8
+    |
+879 | pub fn echo(byte: u8, active: u8) {
+    |        ^^^^
+
+warning: method `set_accent` is never used
+   --> /workspace/scratch/u69-modal-regression/graphics.rs:283:12
+    |
+255 | impl Desktop {
+    | ------------ method in this implementation
+...
+283 |     pub fn set_accent(&mut self, colour: u32) {
+    |            ^^^^^^^^^^
+
+warning: function `stage_demand_fits` is never used
+   --> /workspace/veridian-os/init/src/loader/claim_span.rs:186:8
+    |
+186 | pub fn stage_demand_fits(span: SlotSpan, demand_pages: u64) -> bool {
+    |        ^^^^^^^^^^^^^^^^^
+
+warning: 64 warnings emitted

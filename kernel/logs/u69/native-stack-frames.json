@@ -1,0 +1,149 @@
+{
+  "console_elf_sha256": "3453c55174a6d8448b411e05b87fbd76be7c1039a9a3e67e13234d44ee0f5fb3",
+  "scope": "Actual function prologues, not whole-call-chain stack proof",
+  "provider_stack_bytes": 4096,
+  "io_worker_stack_bytes": 16384,
+  "functions": {
+    "console::provider_server": {
+      "prologue": [
+        "  40c6f2:\t55                   \tpush   %rbp",
+        "  40c6f3:\t41 57                \tpush   %r15",
+        "  40c6f5:\t41 56                \tpush   %r14",
+        "  40c6f7:\t41 55                \tpush   %r13",
+        "  40c6f9:\t41 54                \tpush   %r12",
+        "  40c6fb:\t53                   \tpush   %rbx",
+        "  40c6fc:\t48 81 ec 98 00 00 00 \tsub    $0x98,%rsp",
+        "  40c703:\t6a 1f                \tpush   $0x1f",
+        "  40c705:\t58                   \tpop    %rax",
+        "  40c706:\t6a 62                \tpush   $0x62",
+        "  40c708:\t5f                   \tpop    %rdi",
+        "  40c709:\t6a 20                \tpush   $0x20",
+        "  40c70b:\t5d                   \tpop    %rbp",
+        "  40c70c:\t31 d2                \txor    %edx,%edx",
+        "  40c70e:\t45 31 d2             \txor    %r10d,%r10d",
+        "  40c711:\t45 31 c0             \txor    %r8d,%r8d",
+        "  40c714:\t45 31 c9             \txor    %r9d,%r9d",
+        "  40c717:\t45 31 e4             \txor    %r12d,%r12d",
+        "  40c71a:\t45 31 ed             \txor    %r13d,%r13d",
+        "  40c71d:\t45 31 f6             \txor    %r14d,%r14d",
+        "  40c720:\t45 31 ff             \txor    %r15d,%r15d",
+        "  40c723:\t48 89 ee             \tmov    %rbp,%rsi",
+        "  40c726:\t0f 05                \tsyscall",
+        "  40c728:\t48 85 c0             \ttest   %rax,%rax",
+        "  40c72b:\t0f 85 fa 05 00 00    \tjne    40cd2b <console::provider_server+0x639>",
+        "  40c731:\t6a 1e                \tpush   $0x1e",
+        "  40c733:\t5e                   \tpop    %rsi",
+        "  40c734:\tbf 50 12 42 00       \tmov    $0x421250,%edi"
+      ],
+      "observed_subtractions": [
+        152
+      ]
+    },
+    "console::graphics::route_inputs": {
+      "prologue": [
+        "  419831:\t55                   \tpush   %rbp",
+        "  419832:\t41 57                \tpush   %r15",
+        "  419834:\t41 56                \tpush   %r14",
+        "  419836:\t41 55                \tpush   %r13",
+        "  419838:\t41 54                \tpush   %r12",
+        "  41983a:\t53                   \tpush   %rbx",
+        "  41983b:\t48 81 ec b8 05 00 00 \tsub    $0x5b8,%rsp",
+        "  419842:\t45 31 ff             \txor    %r15d,%r15d",
+        "  419845:\tb1 01                \tmov    $0x1,%cl",
+        "  419847:\t31 c0                \txor    %eax,%eax",
+        "  419849:\tf0 0f b0 0d a7 c1 01 \tlock cmpxchg %cl,0x1c1a7(%rip)        # 4359f8 <console::INPUT_DRAIN>",
+        "  419850:\t00 ",
+        "  419851:\tb8 f8 59 43 00       \tmov    $0x4359f8,%eax",
+        "  419856:\tb9 00 00 00 00       \tmov    $0x0,%ecx",
+        "  41985b:\t48 0f 44 c8          \tcmove  %rax,%rcx",
+        "  41985f:\t0f 85 cb 0a 00 00    \tjne    41a330 <console::graphics::route_inputs+0xaff>",
+        "  419865:\t48 89 4c 24 78       \tmov    %rcx,0x78(%rsp)",
+        "  41986a:\t48 8b 05 47 e5 00 00 \tmov    0xe547(%rip),%rax        # 427db8 <console::graphics::APPLICATION_FOCUS>",
+        "  419871:\t48 89 44 24 28       \tmov    %rax,0x28(%rsp)",
+        "  419876:\t48 8b 05 d3 d1 01 00 \tmov    0x1d1d3(%rip),%rax        # 436a50 <console::graphics::CANCELLED_POINTER>",
+        "  41987d:\t48 8b 0d 4c c0 01 00 \tmov    0x1c04c(%rip),%rcx        # 4358d0 <console::graphics::WORKSPACE+0xb708>",
+        "  419884:\t48 39 c1             \tcmp    %rax,%rcx",
+        "  419887:\t48 0f 47 c1          \tcmova  %rcx,%rax",
+        "  41988b:\t48 89 05 3e c0 01 00 \tmov    %rax,0x1c03e(%rip)        # 4358d0 <console::graphics::WORKSPACE+0xb708>",
+        "  419892:\t80 3d a7 bf 01 00 02 \tcmpb   $0x2,0x1bfa7(%rip)        # 435840 <console::graphics::WORKSPACE+0xb678>",
+        "  419899:\t74 10                \tje     4198ab <console::graphics::route_inputs+0x7a>",
+        "  41989b:\t48 39 05 a6 bf 01 00 \tcmp    %rax,0x1bfa6(%rip)        # 435848 <console::graphics::WORKSPACE+0xb680>",
+        "  4198a2:\t77 07                \tja     4198ab <console::graphics::route_inputs+0x7a>"
+      ],
+      "observed_subtractions": [
+        1464
+      ]
+    },
+    "console::file_worker::run": {
+      "prologue": [
+        "  4163be:\t55                   \tpush   %rbp",
+        "  4163bf:\t41 57                \tpush   %r15",
+        "  4163c1:\t41 56                \tpush   %r14",
+        "  4163c3:\t41 55                \tpush   %r13",
+        "  4163c5:\t41 54                \tpush   %r12",
+        "  4163c7:\t53                   \tpush   %rbx",
+        "  4163c8:\t48 81 ec 00 10 00 00 \tsub    $0x1000,%rsp",
+        "  4163cf:\t48 c7 04 24 00 00 00 \tmovq   $0x0,(%rsp)",
+        "  4163d6:\t00 ",
+        "  4163d7:\t48 81 ec 68 07 00 00 \tsub    $0x768,%rsp",
+        "  4163de:\t48 c7 44 24 68 00 00 \tmovq   $0x0,0x68(%rsp)",
+        "  4163e5:\t00 00 ",
+        "  4163e7:\t48 c7 44 24 10 00 00 \tmovq   $0x0,0x10(%rsp)",
+        "  4163ee:\t00 00 ",
+        "  4163f0:\t6a 19                \tpush   $0x19",
+        "  4163f2:\t58                   \tpop    %rax",
+        "  4163f3:\t31 f6                \txor    %esi,%esi",
+        "  4163f5:\t31 d2                \txor    %edx,%edx",
+        "  4163f7:\t45 31 d2             \txor    %r10d,%r10d",
+        "  4163fa:\t45 31 c0             \txor    %r8d,%r8d",
+        "  4163fd:\t45 31 c9             \txor    %r9d,%r9d",
+        "  416400:\t45 31 e4             \txor    %r12d,%r12d",
+        "  416403:\t45 31 ed             \txor    %r13d,%r13d",
+        "  416406:\t45 31 f6             \txor    %r14d,%r14d",
+        "  416409:\t6a 64                \tpush   $0x64",
+        "  41640b:\t5f                   \tpop    %rdi",
+        "  41640c:\t45 31 ff             \txor    %r15d,%r15d",
+        "  41640f:\t0f 05                \tsyscall"
+      ],
+      "observed_subtractions": [
+        4096,
+        1896
+      ]
+    },
+    "console::document_worker::step": {
+      "prologue": [
+        "  41804d:\t55                   \tpush   %rbp",
+        "  41804e:\t41 57                \tpush   %r15",
+        "  418050:\t41 56                \tpush   %r14",
+        "  418052:\t41 55                \tpush   %r13",
+        "  418054:\t41 54                \tpush   %r12",
+        "  418056:\t53                   \tpush   %rbx",
+        "  418057:\t48 81 ec 18 0e 00 00 \tsub    $0xe18,%rsp",
+        "  41805e:\t6a 28                \tpush   $0x28",
+        "  418060:\t5d                   \tpop    %rbp",
+        "  418061:\t48 8d 9c 24 90 00 00 \tlea    0x90(%rsp),%rbx",
+        "  418068:\t00 ",
+        "  418069:\tb0 01                \tmov    $0x1,%al",
+        "  41806b:\t86 05 df f4 00 00    \txchg   %al,0xf4df(%rip)        # 427550 <console::document_ops::CHANNEL+0x4f8>",
+        "  418071:\t84 c0                \ttest   %al,%al",
+        "  418073:\t0f 85 be 00 00 00    \tjne    418137 <console::document_worker::step+0xea>",
+        "  418079:\t80 3d c8 f4 00 00 01 \tcmpb   $0x1,0xf4c8(%rip)        # 427548 <console::document_ops::CHANNEL+0x4f0>",
+        "  418080:\t0f 85 a6 01 00 00    \tjne    41822c <console::document_worker::step+0x1df>",
+        "  418086:\tc6 05 bb f4 00 00 02 \tmovb   $0x2,0xf4bb(%rip)        # 427548 <console::document_ops::CHANNEL+0x4f0>",
+        "  41808d:\t44 8a 15 4c f0 00 00 \tmov    0xf04c(%rip),%r10b        # 4270e0 <console::document_ops::CHANNEL+0x88>",
+        "  418094:\tb9 1f 04 00 00       \tmov    $0x41f,%ecx",
+        "  418099:\tbe e1 70 42 00       \tmov    $0x4270e1,%esi",
+        "  41809e:\t48 8d 94 24 90 05 00 \tlea    0x590(%rsp),%rdx",
+        "  4180a5:\t00 ",
+        "  4180a6:\t48 89 d7             \tmov    %rdx,%rdi",
+        "  4180a9:\tf3 a4                \trep movsb %ds:(%rsi),%es:(%rdi)",
+        "  4180ab:\t4c 8b 35 4e f4 00 00 \tmov    0xf44e(%rip),%r14        # 427500 <console::document_ops::CHANNEL+0x4a8>",
+        "  4180b2:\t4c 8b 1d 4f f4 00 00 \tmov    0xf44f(%rip),%r11        # 427508 <console::document_ops::CHANNEL+0x4b0>",
+        "  4180b9:\t4c 8b 25 50 f4 00 00 \tmov    0xf450(%rip),%r12        # 427510 <console::document_ops::CHANNEL+0x4b8>"
+      ],
+      "observed_subtractions": [
+        3608
+      ]
+    }
+  }
+}

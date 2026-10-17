@@ -1,0 +1,12 @@
+{
+  "utc": "2026-10-17T17:17:02.554510+00:00",
+  "classification": "controlled replay cancellation; no functional pass claim",
+  "stage": "Calculator phase after the first successful expression and while validating zero division",
+  "reason": "Strengthen the observer before publication: prove original-draft survival by actual tab switches and a native pixel capture instead of recording an unexecuted boolean assertion",
+  "processes": [
+    {
+      "pid": 2452,
+      "argv": "python3 -B tools/run-u69-tcg.py --run-root /workspace/scratch/u69-native-tcg --target-dir /workspace/scratch/veridian-kernel-target --qemu /workspace/scratch/u41-qemu/usr/bin/qemu-system-x86_64 --qemu-data-dir /workspace/scratch/u41-qemu/roms --ovmf-code /workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_CODE_4M.fd --ovmf-vars /workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_VARS_4M.fd --icount 3 --timeout 360"
+    }
+  ]
+}

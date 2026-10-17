@@ -103,8 +103,8 @@ def main():
     keep(SCRATCH/'u69-verified-tcg.log','findings/modal-gesture/runner.log',True)
     keep(SCRATCH/'u69-modal-regression.json','findings/modal-regression.json')
     keep(SCRATCH/'u69-modal-regression.log','findings/modal-regression.log',True)
-    keep(SCRATCH/'u69-modal-regression/pointer_capture_before.rs','findings/modal-regression/pointer_capture_before.rs')
-    keep(SCRATCH/'u69-modal-regression/graphics.rs','findings/modal-regression/graphics.rs')
+    compressed(SCRATCH/'u69-modal-regression/pointer_capture_before.rs','findings/modal-regression/pointer_capture_before.rs.gz')
+    compressed(SCRATCH/'u69-modal-regression/graphics.rs','findings/modal-regression/graphics.rs.gz')
     keep(SCRATCH/'u69-modal-regression-build.log','findings/modal-regression/build.log',True)
     compressed(SCRATCH/'u69-regression-before-reader-pin.log','findings/previous-reader-pin.log.gz')
 

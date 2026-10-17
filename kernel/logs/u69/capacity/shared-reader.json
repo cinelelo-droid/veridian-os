@@ -1,0 +1,21 @@
+{
+  "base_head": "71604a189a374abf938d6bb3ec43b0be04db2406",
+  "before": {
+    "sha256": "989fee3ea263d01f6ac2e8d45042e51400d57a736753112df7e4710a82ec2cdb",
+    "load_pages": 55
+  },
+  "shared_reader": {
+    "sha256": "5ee7169a0dd65be18cfcdd0ea5fa456eb18c45297ead37146fbe5681162d4618",
+    "load_pages": 54
+  },
+  "argv": [
+    "cargo",
+    "build",
+    "-p",
+    "console",
+    "--target",
+    "x86_64-unknown-none",
+    "--release"
+  ],
+  "flags": "-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker"
+}

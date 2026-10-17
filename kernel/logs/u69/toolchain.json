@@ -1,0 +1,34 @@
+{
+  "versions": [
+    {
+      "argv": [
+        "/home/agent/.cargo/bin/rustc",
+        "-Vv"
+      ],
+      "output": "rustc 1.100.0-nightly (5db7f4be8 2026-09-01)\nbinary: rustc\ncommit-hash: 5db7f4be8a36c1b8ae19299469e2be2b0f052c21\ncommit-date: 2026-09-01\nhost: x86_64-unknown-linux-gnu\nrelease: 1.100.0-nightly\nLLVM version: 23.1.0\n"
+    },
+    {
+      "argv": [
+        "/home/agent/.cargo/bin/cargo",
+        "-V"
+      ],
+      "output": "cargo 1.100.0-nightly (e8cb624d5 2026-08-22)\n"
+    },
+    {
+      "argv": [
+        "python3",
+        "--version"
+      ],
+      "output": "Python 3.12.14\n"
+    },
+    {
+      "argv": [
+        "/workspace/scratch/u41-qemu/usr/bin/qemu-system-x86_64",
+        "--version"
+      ],
+      "output": "QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)\nCopyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers\n"
+    }
+  ],
+  "qemu_sha256": "d3c1a558ad220e77a4412048c8d96b44f8c2b41c7ad2a4ecfe522a4b122fe067",
+  "utc": "2026-10-17T17:40:01.299260+00:00"
+}
