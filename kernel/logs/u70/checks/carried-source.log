@@ -697,4 +697,4 @@ test u7_demos::tests::u7_demo_program_shape ... ok
 test u7_demos::tests::u7_manifest_parses_and_declares_roster ... ok
 test u7_demos::tests::u7_parser_is_host_side ... ok
 
-test result: ok. 696 passed; 0 failed; 0 ignored; 0 measured; 15521 filtered out; finished in 3.30s
+test result: ok. 696 passed; 0 failed; 0 ignored; 0 measured; 15521 filtered out; finished in 3.42s

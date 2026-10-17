@@ -25,6 +25,43 @@ workspace: /workspace/veridian-os/Cargo.toml
 warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
 package:   /workspace/veridian-os/crates/e1000-claim-stub/Cargo.toml
 workspace: /workspace/veridian-os/Cargo.toml
+   Compiling core v0.0.0 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+   Compiling compiler_builtins v0.1.160 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/compiler-builtins/compiler-builtins)
+   Compiling alloc v0.0.0 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc)
+    Checking scopeguard v1.2.0
+    Checking veridian-shared v0.1.0 (/workspace/veridian-os/shared)
+    Checking lock_api v0.4.14
+    Checking spinning_top v0.2.5
+    Checking linked_list_allocator v0.10.6
+    Checking byteorder v1.5.0
+    Checking libveridian v0.1.0 (/workspace/veridian-os/libveridian)
+    Checking hash32 v0.3.1
+    Checking libm v0.2.16
+    Checking userland_rt v0.1.0 (/workspace/veridian-os/userland_rt)
+    Checking microtensor-core v0.1.0 (/workspace/veridian-os/crates/microtensor-core)
+    Checking veridian-vfs-proto v0.1.0 (/workspace/veridian-os/crates/veridian-vfs-core)
+    Checking assistant-model v0.1.0 (/workspace/veridian-os/assist_engine/model)
+    Checking stable_deref_trait v1.2.1
+    Checking microtensor-kv-cache v0.1.0 (/workspace/veridian-os/crates/microtensor-kv-cache)
+    Checking assistant-decode v0.1.0 (/workspace/veridian-os/assist_engine/decode)
+    Checking heapless v0.8.0
+    Checking spin v0.9.8
+    Checking assistant-tokenizer v0.1.0 (/workspace/veridian-os/assist_engine/tokenizer)
+    Checking log v0.4.29
+    Checking assistant v0.1.0 (/workspace/veridian-os/assistant)
+    Checking veridian-kernel v0.1.0 (/workspace/veridian-os/kernel)
+    Checking vfs_server v0.1.0 (/workspace/veridian-os/vfs_server)
+warning: unused import: `D3_OP_ERR`
+  --> vfs_server/src/main.rs:59:43
+   |
+59 |     D3_OP_CHUNK, D3_OP_CLOSE, D3_OP_DONE, D3_OP_ERR, D3_OP_HELLO, D3_OP_LOAD_RANGE,
+   |                                           ^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: `vfs_server` (bin "vfs_server") generated 1 warning (run `cargo fix --bin "vfs_server" -p vfs_server` to apply 1 suggestion)
+    Checking tmpfs v0.1.0 (/workspace/veridian-os/tmpfs)
+    Checking console v0.1.0 (/workspace/veridian-os/console)
 warning: unused import: `MAX_CDT_NODES`
   --> kernel/src/cap/space.rs:19:42
    |
@@ -405,6 +442,74 @@ warning: unexpected `cfg` condition value: `alloc`
    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
    = note: `#[warn(unexpected_cfgs)]` on by default
 
+warning: methods `set_theme` and `paint` are never used
+  --> console/src/desktop.rs:56:12
+   |
+35 | impl Desktop {
+   | ------------ methods in this implementation
+...
+56 |     pub fn set_theme(&mut self, theme: &'static Theme) {
+   |            ^^^^^^^^^
+...
+70 |     pub fn paint(&self, pixels: &mut impl Pixels) {
+   |            ^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: field `end` is never read
+  --> console/src/text_tools.rs:21:9
+   |
+18 | pub struct Report {
+   |            ------ field in this struct
+...
+21 |     pub end: usize,
+   |         ^^^
+
+warning: variant `Import` is never constructed
+  --> console/src/dialogs.rs:17:5
+   |
+14 | pub enum Kind {
+   |          ---- variant in this enum
+...
+17 |     Import,
+   |     ^^^^^^
+   |
+   = note: `Kind` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+
+warning: `console` (bin "console") generated 3 warnings
+    Checking shell v0.1.0 (/workspace/veridian-os/shell)
+warning: constant `COPY_MAX_BYTES` is never used
+    --> shell/src/main.rs:2016:7
+     |
+2016 | const COPY_MAX_BYTES: u64 = 64 * 1024;
+     |       ^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `shell` (bin "shell") generated 1 warning
+    Checking init v0.1.0 (/workspace/veridian-os/init)
+warning: use of deprecated method `core::panic::PanicInfo::<'a>::payload`: this never returns anything useful
+   --> init/src/main.rs:470:29
+    |
+470 |     if let Some(msg) = info.payload().downcast_ref::<&'static str>() {
+    |                             ^^^^^^^
+    |
+    = note: `#[warn(deprecated)]` on by default
+
+warning: variant `Bytes` is never constructed
+    --> init/src/loader.rs:2077:5
+     |
+2073 | pub enum PayloadSkip {
+     |          ----------- variant in this enum
+...
+2077 |     Bytes(u64),
+     |     ^^^^^
+     |
+     = note: `PayloadSkip` has a derived impl for the trait `Clone`, but this is intentionally ignored during dead code analysis
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `init` (bin "init") generated 2 warnings
+    Checking vmm_smoke v0.1.0 (/workspace/veridian-os/vmm_smoke)
 warning: use of deprecated method `core::sync::atomic::Atomic::<u64>::fetch_update`: renamed to `try_update` for consistency
     --> kernel/src/cap/space.rs:1228:26
      |
@@ -467,6 +572,44 @@ warning: unreachable expression
 7710 |             0
      |             ^ unreachable expression
 
+warning: value assigned to `w25in_stage` is never read
+     --> vmm_smoke/src/linux_leg.rs:23361:37
+      |
+23361 | ...                           w25in_stage = Some((port, in_size, in_rip, v));
+      |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this value is reassigned later and never used
+...
+23369 | ...                   w25in_stage = None;
+      |                       ------------------ `w25in_stage` is overwritten here before the previous value is read
+      |
+      = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: constant `W24_REIRQ_MAX` is never used
+    --> vmm_smoke/src/linux_leg.rs:1027:7
+     |
+1027 | const W24_REIRQ_MAX: u64 = 8;
+     |       ^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: constant `W24_REIRQ_STRIDE` is never used
+    --> vmm_smoke/src/linux_leg.rs:1032:7
+     |
+1032 | const W24_REIRQ_STRIDE: u64 = 16;
+     |       ^^^^^^^^^^^^^^^^
+
+warning: fields `reirq` and `reirq_tick` are never read
+    --> vmm_smoke/src/linux_leg.rs:5577:5
+     |
+5544 | struct W14Msix {
+     |        ------- fields in this struct
+...
+5577 |     reirq: u64,
+     |     ^^^^^
+...
+5581 |     reirq_tick: u64,
+     |     ^^^^^^^^^^
+
+warning: `vmm_smoke` (bin "vmm_smoke") generated 4 warnings
 warning[E0133]: call to unsafe function `core::ptr::write_volatile` is unsafe and requires unsafe block
   --> kernel/src/arch/x86_64/ioapic.rs:71:5
    |
@@ -11235,117 +11378,4 @@ warning: associated items `new`, `reset_target`, `release_target`, `targets`, an
 
 For more information about this error, try `rustc --explain E0133`.
 warning: `veridian-kernel` (bin "veridian-kernel") generated 1115 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 80 suggestions)
-warning: unused import: `D3_OP_ERR`
-  --> vfs_server/src/main.rs:59:43
-   |
-59 |     D3_OP_CHUNK, D3_OP_CLOSE, D3_OP_DONE, D3_OP_ERR, D3_OP_HELLO, D3_OP_LOAD_RANGE,
-   |                                           ^^^^^^^^^
-   |
-   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
-
-    Checking console v0.1.0 (/workspace/veridian-os/console)
-warning: `vfs_server` (bin "vfs_server") generated 1 warning (run `cargo fix --bin "vfs_server" -p vfs_server` to apply 1 suggestion)
-warning: constant `COPY_MAX_BYTES` is never used
-    --> shell/src/main.rs:2016:7
-     |
-2016 | const COPY_MAX_BYTES: u64 = 64 * 1024;
-     |       ^^^^^^^^^^^^^^
-     |
-     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
-
-warning: `shell` (bin "shell") generated 1 warning
-warning: value assigned to `w25in_stage` is never read
-     --> vmm_smoke/src/linux_leg.rs:23361:37
-      |
-23361 | ...                           w25in_stage = Some((port, in_size, in_rip, v));
-      |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this value is reassigned later and never used
-...
-23369 | ...                   w25in_stage = None;
-      |                       ------------------ `w25in_stage` is overwritten here before the previous value is read
-      |
-      = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
-
-warning: constant `W24_REIRQ_MAX` is never used
-    --> vmm_smoke/src/linux_leg.rs:1027:7
-     |
-1027 | const W24_REIRQ_MAX: u64 = 8;
-     |       ^^^^^^^^^^^^^
-     |
-     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
-
-warning: constant `W24_REIRQ_STRIDE` is never used
-    --> vmm_smoke/src/linux_leg.rs:1032:7
-     |
-1032 | const W24_REIRQ_STRIDE: u64 = 16;
-     |       ^^^^^^^^^^^^^^^^
-
-warning: fields `reirq` and `reirq_tick` are never read
-    --> vmm_smoke/src/linux_leg.rs:5577:5
-     |
-5544 | struct W14Msix {
-     |        ------- fields in this struct
-...
-5577 |     reirq: u64,
-     |     ^^^^^
-...
-5581 |     reirq_tick: u64,
-     |     ^^^^^^^^^^
-
-warning: `vmm_smoke` (bin "vmm_smoke") generated 4 warnings
-warning: use of deprecated method `core::panic::PanicInfo::<'a>::payload`: this never returns anything useful
-   --> init/src/main.rs:470:29
-    |
-470 |     if let Some(msg) = info.payload().downcast_ref::<&'static str>() {
-    |                             ^^^^^^^
-    |
-    = note: `#[warn(deprecated)]` on by default
-
-warning: variant `Bytes` is never constructed
-    --> init/src/loader.rs:2077:5
-     |
-2073 | pub enum PayloadSkip {
-     |          ----------- variant in this enum
-...
-2077 |     Bytes(u64),
-     |     ^^^^^
-     |
-     = note: `PayloadSkip` has a derived impl for the trait `Clone`, but this is intentionally ignored during dead code analysis
-     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
-
-warning: `init` (bin "init") generated 2 warnings
-warning: methods `set_theme` and `paint` are never used
-  --> console/src/desktop.rs:56:12
-   |
-35 | impl Desktop {
-   | ------------ methods in this implementation
-...
-56 |     pub fn set_theme(&mut self, theme: &'static Theme) {
-   |            ^^^^^^^^^
-...
-70 |     pub fn paint(&self, pixels: &mut impl Pixels) {
-   |            ^^^^^
-   |
-   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
-
-warning: field `end` is never read
-  --> console/src/text_tools.rs:21:9
-   |
-18 | pub struct Report {
-   |            ------ field in this struct
-...
-21 |     pub end: usize,
-   |         ^^^
-
-warning: variant `Import` is never constructed
-  --> console/src/dialogs.rs:17:5
-   |
-14 | pub enum Kind {
-   |          ---- variant in this enum
-...
-17 |     Import,
-   |     ^^^^^^
-   |
-   = note: `Kind` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
-
-warning: `console` (bin "console") generated 3 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.66s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 22.63s

@@ -1,7 +1,7 @@
 {
   "binary": "/workspace/scratch/map-retention-base-target/debug/build/r01a-host-invariants/a83d0ab8cadde72a/out/r01a_host_invariants-a83d0ab8cadde72a",
-  "binary_sha256": "f135afa5bd1a0987855573b4de37329023c040c1154784be7a5caa817cc9caee",
-  "compiled_in": "U69; reused source-reading witnesses, not a fresh complete host-crate build",
+  "binary_sha256": "4324305b75ce726635f2b18f9a9814105ebc52f2f46eef0c797d60eb79b71972",
+  "compiled_in": "U70 fresh compilation of the complete pin crate; 696 selected witnesses executed, 43 inherited exclusions retained",
   "inherited_exclusions": [
     "r28_3::tests::sole_enqueue_path_is_push_timer_event",
     "r28_3::tests::timer_tick_drain_fire_rearm_order",

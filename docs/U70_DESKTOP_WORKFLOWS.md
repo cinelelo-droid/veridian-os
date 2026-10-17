@@ -44,7 +44,7 @@ Canvas primitives, common controls and desktop components share a surface interf
 
 Run `python 3 tools/check-u70-host.py --output-dir <scratch>` for the actual production models, carried GUI cases and new behavior/pixel regressions. `tools/run-u70-tcg.py --help` describes the native observer. Evidence and original screenshots are retained under `kernel/logs/u70/`; exact commands and final results are recorded in `kernel/logs/solo-integration/u70.cmd.txt`.
 
-Native claims are limited to QEMU TCG/Bochs 800×600 with one virtual CPU. Neither hardware nor KVM support is claimed. A source-reading U69 test binary is reused for the 696 carried witnesses; that is not a fresh build of the entire source pin crate. The 43 inherited exclusions remain explicit. Mandatory Cargo configurations and the frozen ABI guard are rerun separately.
+Native claims are limited to QEMU TCG/Bochs 800×600 with one virtual CPU. Neither hardware nor KVM support is claimed. A fresh U70 compilation of the complete source pin crate runs the 696 carried witnesses; that is not a claim that the complete test suite passed. The 43 inherited exclusions remain explicit. Mandatory Cargo configurations and the frozen ABI guard are rerun separately.
 
 ## Header layout regression
 
@@ -52,7 +52,7 @@ Visual inspection of the earlier full native replay found that the new Back arro
 
 ## Recorded validation
 
-GUI 257/0 comprises 231 carried tests and 26 new regressions. It runs from a neutral directory with 103 pinned inputs. SDK 178/0, process 71/0 and launch 113/0 pass. The 696 carried source witnesses use the explicitly retained U69 binary and 43 inherited exclusions; no fresh full source-crate or independently compiled baseline claim is made. Both mandatory Cargo configurations, the 105-transition ABI guard, the 27-member manifest, all 11906 font bytes and 29 observer tests pass.
+GUI 257/0 comprises 231 carried tests and 26 new regressions. It runs from a neutral directory with 103 pinned inputs. SDK 178/0, process 71/0 and launch 113/0 pass. The complete 16217-case source pin crate is freshly compiled for U70; the 696 carried witnesses pass with the same 43 inherited exclusions. The complete suite was not executed and the baseline crate was not independently compiled. Both mandatory Cargo configurations, the 105-transition ABI guard, the 27-member manifest, all 11906 font bytes and 29 observer tests pass.
 
 The final native replay passed at 6761c6b0dcfcb87367b4ee48de4e4f95e32fc57a with a clean starting tree. All 185 native inputs match that committed head and delivered sources. Nine original accepted captures independently verify 15 text masks and nine pointer masks. Only console.elf differs among the 26 staged ELFs from the earlier full replay with the observed header defects. Final console demand remains 55 LOAD +4 main-stack +1 DDENV=60/60. The original disk differs only at the established startup service-write sector.
 
@@ -67,3 +67,5 @@ Original final captures:
 - [Calculator memory recalled into an expression](../kernel/logs/u70/tcg/calculator-memory-recall.png)
 - [Last answer and restored partial draft](../kernel/logs/u70/tcg/calculator-last-answer.png)
 - [Help search across sections](../kernel/logs/u70/tcg/help-search-calculator.png)
+
+The first post-ledger delivery check exposed 48 bookkeeping failures because the cached U69 binary did not admit the U70 successor. U70 is now explicitly registered in the shared ROWS table. A fresh compilation restores all 696 selected cases without adding any exclusion or removing an assertion; the original failure log and both binary digests are retained.

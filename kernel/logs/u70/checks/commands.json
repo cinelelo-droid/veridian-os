@@ -184,8 +184,8 @@
       "r_u58::"
     ],
     "cwd": "/tmp",
-    "head": "d2517196b3f9c231e95e433f224b6b94e6842579",
-    "started": "2026-10-17T20:47:11.296897+00:00",
+    "head": "8a1e6efb35f83c9eca614bacdfaa0f7c6b2a61a2",
+    "started": "2026-10-17T20:58:58.589205+00:00",
     "env": {
       "RUST_MIN_STACK": "16777216",
       "CARGO_INCREMENTAL": "0",
@@ -206,8 +206,8 @@
       "x86_64-unknown-none"
     ],
     "cwd": "/workspace/veridian-os",
-    "head": "d2517196b3f9c231e95e433f224b6b94e6842579",
-    "started": "2026-10-17T20:47:14.610512+00:00",
+    "head": "8a1e6efb35f83c9eca614bacdfaa0f7c6b2a61a2",
+    "started": "2026-10-17T20:59:02.020386+00:00",
     "env": {
       "CARGO_TARGET_DIR": "/workspace/scratch/veridian-kernel-target",
       "CARGO_INCREMENTAL": "0"
@@ -245,8 +245,8 @@
       "r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm,hypervisor-vmx"
     ],
     "cwd": "/workspace/veridian-os",
-    "head": "d2517196b3f9c231e95e433f224b6b94e6842579",
-    "started": "2026-10-17T20:47:14.793156+00:00",
+    "head": "8a1e6efb35f83c9eca614bacdfaa0f7c6b2a61a2",
+    "started": "2026-10-17T20:59:20.335038+00:00",
     "env": {
       "CARGO_TARGET_DIR": "/workspace/scratch/veridian-kernel-target",
       "CARGO_INCREMENTAL": "0"
@@ -260,8 +260,8 @@
       "tools/check-abi-freeze.sh"
     ],
     "cwd": "/workspace/veridian-os",
-    "head": "d2517196b3f9c231e95e433f224b6b94e6842579",
-    "started": "2026-10-17T20:47:15.489985+00:00",
+    "head": "8a1e6efb35f83c9eca614bacdfaa0f7c6b2a61a2",
+    "started": "2026-10-17T20:59:43.008081+00:00",
     "env": {},
     "exit": 0
   },
@@ -273,8 +273,8 @@
       "check"
     ],
     "cwd": "/workspace/veridian-os",
-    "head": "d2517196b3f9c231e95e433f224b6b94e6842579",
-    "started": "2026-10-17T20:47:25.927565+00:00",
+    "head": "8a1e6efb35f83c9eca614bacdfaa0f7c6b2a61a2",
+    "started": "2026-10-17T20:59:53.243933+00:00",
     "env": {},
     "exit": 0
   },
@@ -286,8 +286,8 @@
       "SHA256SUMS"
     ],
     "cwd": "/workspace/scratch/parked-table-direct-map-retention",
-    "head": "d2517196b3f9c231e95e433f224b6b94e6842579",
-    "started": "2026-10-17T20:47:25.942697+00:00",
+    "head": "8a1e6efb35f83c9eca614bacdfaa0f7c6b2a61a2",
+    "started": "2026-10-17T20:59:53.257845+00:00",
     "env": {},
     "exit": 0
   }

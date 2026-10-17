@@ -119,6 +119,10 @@ def main():
     for item in checks:
         keep(SCRATCH / ('u70-' + item['name'] + '.log'), 'checks/' + item['name'] + '.log', True)
     keep(SCRATCH / 'u70-carried-source-provenance.json', 'checks/carried-source-provenance.json')
+    keep(SCRATCH / 'u70-source-compile-command.json', 'checks/source-compile-command.json')
+    compressed(SCRATCH / 'u70-source-compile.log', 'checks/source-compile.log.gz')
+    keep(SCRATCH / 'u70-original-source-provenance.json', 'findings/original-source-provenance.json')
+    compressed(SCRATCH / 'u70-prepush-before-successor-admission.log', 'findings/unadmitted-successor.log.gz')
     assert 'all 105 manifest-touching transition(s)' in (SCRATCH / 'u70-abi.log').read_text()
     assert 'all 27 expected members declared' in (SCRATCH / 'u70-manifest.log').read_text()
     assert (SCRATCH / 'u70-parked.log').read_text().count(': OK') == 6
@@ -179,7 +183,7 @@ def main():
     keep(SCRATCH / 'u70-host-at-head-sources.json', 'findings/help-delete-regression-sources.json')
     result = {'status': 'PASS', 'implementations': 5, 'native_head': session['head'],
               'native_clean': not session['dirty'], 'native_inputs': len(image['source_sha256']),
-              'hosts': hosts, 'carried_source_witnesses': 696, 'carried_source_binary_reused_from': 'U69',
+              'hosts': hosts, 'carried_source_witnesses': 696, 'source_witness_binary': 'fresh U70 compilation; 696 selected, not the complete suite',
               'new_gui_tests': 26, 'original_captures': len(captures), 'text_masks_rechecked': masks,
               'pointer_masks_rechecked': len(captures), 'console_demand': 60, 'console_limit': 60,
               'physical_unpaced_input_finding': 'open; successful observer uses bounded acknowledged batches',
