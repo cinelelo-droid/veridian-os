@@ -234,6 +234,12 @@ fn run_phase11a_probe(boot_info: &'static BootInfo) {
                         .unwrap_or(&empty_mcfg);
                     virtio::boot_selftest::run_boot_test(mcfg_entries, &topology);
                 }
+                // Step 9 PREP: bounded map/unmap/flush round-trip +
+                // fault-path self-test, after broker ownership and before
+                // user-space — and AFTER the virtio attach above, which is
+                // what brings translation live on the covering unit
+                // (lane-08: the pre-attach site could only ever SKIP).
+                iommu::run_selftest();
             }
         }
         Err(err) => {

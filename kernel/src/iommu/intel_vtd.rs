@@ -543,6 +543,22 @@ pub fn program_device_context(
         regs.write32(VT_D_GCMD_REG, GCMD_SRTP | GCMD_TE);
         poll_status32(&regs, VT_D_GSTS_REG, GSTS_TES, GSTS_TES)?;
     }
+    // TE is live on this unit — either it was already on (the confirm-te
+    // blocked-domain path) or the poll above just confirmed GSTS.TES.
+    // Record it on the unit so every bookkeeping consumer sees the real
+    // hardware state: the post-attach PHASE3 self-test gate, the detach
+    // flush scope (deprogram_device_context skips its invalidations on a
+    // TE-disabled unit only because nothing could be cached), and the
+    // domain-scoped IOTLB invalidate (flush_domain_id). Without this the
+    // attach path left the flag false while hardware translated — a
+    // stale "untranslated" verdict and wrongly-skipped invalidations.
+    if !manager.units[unit_index].translation_enabled {
+        manager.units[unit_index].translation_enabled = true;
+        crate::serial_println!(
+            "[IOMMU][VT-d] translation enabled unit={} (device attach)",
+            unit_index
+        );
+    }
     Ok(())
 }
 

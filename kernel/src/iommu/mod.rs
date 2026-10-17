@@ -792,9 +792,6 @@ pub fn program(acpi_tables: &AcpiTables, pci_topology: &PciTopology) {
                     report.dry_run,
                     report.te_enabled_units
                 );
-                // Step 9 PREP: bounded map/unmap/flush round-trip + fault-path
-                // self-test, after broker ownership and before user-space.
-                selftest::run_selftest(&mut manager);
             }
             Err(err) => {
                 crate::serial_println!("[IOMMU] program failed closed: {:?}", err);
@@ -809,6 +806,28 @@ pub fn program(acpi_tables: &AcpiTables, pci_topology: &PciTopology) {
             crate::serial_println!("[IOMMU] program failed closed: {:?}", err);
         }
     }
+}
+
+/// Step 9 PREP bounded self-test, post-attach site (lane-08 follow-up).
+///
+/// The test used to run inside `program()` — before
+/// `virtio::boot_selftest::run_boot_test` had attached the virtio-blk
+/// device and (through `program_device_context`) enabled translation on
+/// the covering unit. Under the default dry-run blocked-domain policy no
+/// unit could ever have TE live at that point, so the gate always
+/// reported `SKIP reason=translation-not-enabled` even though the attach
+/// path enabled hardware translation moments later.
+///
+/// The boot hook now calls this AFTER the virtio attach has had its
+/// chance to program the real device context (pci-program builds) — or
+/// directly after `program()` on iommu-program builds without a device
+/// attach. Fail-closed is unchanged: if discovery/programming/attach all
+/// failed or no unit reached TE, the self-test still emits its honest
+/// `SKIP reason=translation-not-enabled` pair rather than nothing.
+#[cfg(feature = "iommu-program")]
+pub fn run_selftest() {
+    let mut manager = SMOKE_MANAGER.lock();
+    selftest::run_selftest(&mut manager);
 }
 
 fn is_page_aligned(value: u64) -> bool {

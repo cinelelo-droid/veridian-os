@@ -467,54 +467,6 @@ $MarkerProfiles = [ordered]@{
         '[D3] churn cycle 12/12 ok',
         '[D3] churn complete: PASS cycles=12'
     )
-    # storage-d3 (lane-08): the storage-d2 chain plus the queue-lifecycle
-    # churn — 12 rounds of write→sync→unmount→remount→readback through
-    # the 'vfs' server, each round landing a distinct 48-byte pattern on
-    # scratch.bin and re-reading it through a fresh mount (a real
-    # superblock re-probe through the 'blk' provider each time). The
-    # per-cycle markers are distinct strings, so the ordered chain below
-    # also bounds WHERE a stall lands: cycle 01 proves the loop entered,
-    # cycle 12 + the summary prove all rounds completed (a failed cycle
-    # parks the client before its marker — the chain stalls, never
-    # false-passes). The churn beats on the virtqueue descriptor/notify
-    # path and the provider/serve endpoint traffic far past the single
-    # round-trip: descriptor drift, a suppressed notify, or an
-    # endpoint/slot leak all surface here first.
-    'storage-d3'      = @(
-        '[BOOT] VeridianOS Bootloader',
-        '[KERN] VeridianOS boot',
-        '[KERN] BootInfo validated',
-        '[KERN] Memory management initialized',
-        '[PCI] device bdf=',
-        '[D1] blk device found',
-        '[PHASE4] virtio-pci transport initialized',
-        '[PHASE4] broker provisioned virtio-blk',
-        '[D1] broker grant complete',
-        'VeridianOS Phase V: Userland Transition',
-        '[KERN] Found initramfs',
-        '[LOADER] Process spawned and scheduled',
-        '[SCHED] Scheduler started',
-        '[init] Initramfs loaded successfully at ring 3!',
-        "[init] Found and spawning 'registry.elf'",
-        "[init] Found and spawning 'llm_agent.elf'",
-        "[init] Found and spawning 'vision_agent.elf'",
-        "[init] Found and spawning 'virtio_blk_driver.elf'",
-        "[init] Found and spawning 'vfs_server.elf'",
-        '[VFS] alive',
-        '[VFS] blk provider endpoint ok',
-        '[D3] provider hello ok',
-        '[D3] vfs server: mount ok',
-        '[VFS] registered as vfs',
-        '[D3] client read via server: PASS bytes=768',
-        '[D3] client write via server: PASS bytes=48',
-        '[D3] client sync via server: PASS',
-        '[D3] vfs server: unmount ok',
-        '[D3] vfs server: remount ok',
-        '[D3] client persistence readback: PASS bytes=48',
-        '[D3] churn cycle 01/12 ok',
-        '[D3] churn cycle 12/12 ok',
-        '[D3] churn complete: PASS cycles=12'
-    )
     'r01b'            = @(
         # lane12 runtime-IPC trace (kernel/logs/lane12/
         # EVIDENCE-r01b-runtime-ipc.md). Pair with -KernelFeatures
