@@ -736,6 +736,10 @@ function Test-CreateDiskArgsSupported {
 #                    failure modes; 64fcd3b GRANT right on the minted client
 #                    endpoint = the vfs-read-chunk drop). Two independent
 #                    26/26 runs observed (lane02 + integration tip).
+#   storage-d3       lane-08 queue-lifecycle churn (the storage-d2 chain +
+#                    12x write/sync/unmount/remount/readback). BLOCKING —
+#                    three consecutive 33/33 runs on lane/08-virtio-drivers
+#                    (promotion runs 1-3, kernel/logs/lane08/storage-d3-promo-*).
 #   linux-guest-96m  SVM Linux-guest smoke. Needs an SVM-capable accelerator
 #                    (WSL2 /dev/kvm nested SVM is the only proven path on this
 #                    host — Windows QEMU runs TCG only and WHPX crashes on
@@ -805,7 +809,7 @@ $GateProfiles = [ordered]@{
         )
         Smp            = 1
         ScratchBlkImg  = $true
-        Advisory       = $true   # lane08 churn row — new coverage; flip to blocking after repeat clean runs (same discipline as 'storage')
+        Advisory       = $false  # lane08 churn row — three consecutive 33/33 runs on this branch -> promoted to blocking (same discipline as storage-d2)
         RequiresText   = "create-disk.ps1 -StorageD1 initramfs staging of virtio_blk_driver.elf + vfs_server.elf (lane02, merged ff5dfe7)"
         Notes          = 'storage-d2 chain + 12x write/sync/unmount/remount/readback churn (virtqueue + provider endpoint lifecycle soak)'
     }
