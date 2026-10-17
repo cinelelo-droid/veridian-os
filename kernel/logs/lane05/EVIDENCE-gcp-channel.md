@@ -125,3 +125,63 @@ evidence lines above were emitted.
   run-qemu.ps1's hard refusal of the TCG fallback. WHPX also fails on
   this box (OVMF MMIO emulation error). WSL2-KVM is the only working
   nested-SVM route here.
+
+## Host gate — negotiation edge coverage (r01a-host)
+
+The live agent speaks one correct HELLO; the edges a hostile, buggy, or
+late peer can put on the same wire are covered host-side in
+`gcp_channel_tests.rs` ("Negotiation edges over transport bytes"), all
+driven through `feed_rx`/`tick`/`arm` exactly as the SVM COM1 binding
+calls them. New coverage:
+
+- `channel_rearm_requeues_identical_hello_for_retry` — **retry**: a
+  second `arm()` while `HelloSent` re-queues a byte-identical HELLO and
+  leaves the committed deadline unmoved (it bounds the window, not one
+  emit); the peer HELLO still commits `Ready`.
+- `channel_peer_claiming_supervisor_role_fails_closed` — peer HELLO
+  claiming the supervisor role on the wire → `Failed`,
+  `last_negotiation_error = InvalidRole` (the value the
+  `[SVM][GCP] channel:` marker prints), and the session cannot be
+  resurrected by a later well-formed HELLO.
+- `channel_stale_epoch_peer_hello_fails_closed` /
+  `channel_future_epoch_peer_hello_fails_closed` — wire-driven epoch
+  contradictions → `Failed` with `StaleEpoch`/`FutureEpoch` retained.
+- `channel_tick_regression_is_counted_and_survivable` — logical-clock
+  regression (the SVM binding feeds exit counts as ticks) is counted
+  with `TickWentBackwards` retained, not fatal; session completes.
+- `channel_disjoint_version_offers_still_commit_features` — **version
+  mismatch layering**: peers with disjoint minor ranges, a floor above
+  our ceiling, or a disjoint major still reach `Ready` at this seam —
+  it commits *capability bits* only. Each pairing is cross-checked
+  against `select_version` (the exact function
+  `Handshake::begin_negotiation` calls at state.rs:7427), which returns
+  `NoCommonVersion`/`MinimumNotMet` — so no operational session can ever
+  bind to a feature set the two sides cannot speak.
+- `channel_hello_with_wrong_flags_is_stream_noise` — a HELLO without
+  exactly `EVENT` flags fails `validate_message_flags` at
+  `Frame::decode`: `stream_rejected`, zero frames, zero negotiation
+  errors; a clean HELLO still negotiates.
+- `channel_two_frames_in_one_feed_are_both_consumed` — HELLO+Heartbeat
+  back-to-back in one `feed_rx` are both consumed by the poll loop.
+
+Reproduce (r01a-host mounts production `guest_control/{wire,state,
+adapter,channel,exec}.rs` by path):
+
+```
+cd <neutral dir>   # NOT inside the worktree — see note below
+RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path kernel/tests/r01a-host/Cargo.toml gcp_channel_tests::
+#   default (gcp-exec OFF):  23 passed — r01a-host-gcp-channel-default.txt
+RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path kernel/tests/r01a-host/Cargo.toml \
+    --features gcp-exec gcp_channel_tests::
+#   gcp-exec ON:             29 passed — r01a-host-gcp-channel-exec.txt
+#   full crate, both states: 1662 / 1689 passed, 0 failed
+```
+
+Gate quirk (pinned in the evidence file headers): running cargo with a
+cwd inside the worktree picks up the repo-root `.cargo/config.toml`
+`build-std` stanza, which injects a second `core` into the host build
+(`error[E0152]: duplicate lang item 'sized'`). The harness isolates its
+*workspace* via `[workspace]` in its own Cargo.toml, but `.cargo/config`
+discovery is cwd-relative — so the gate must run from a neutral dir.
