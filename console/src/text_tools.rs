@@ -166,6 +166,8 @@ pub const TOOLS: [(Rect, &[u8], Transform); 4] = [
     ),
 ];
 pub struct Panel {
+    pub outline: bool,
+    pub selected: usize,
     pub open: bool,
     pub line: Buffer<5>,
     pub error: Option<&'static str>,
@@ -173,12 +175,18 @@ pub struct Panel {
 impl Panel {
     pub const fn new() -> Self {
         Self {
+            outline: false,
+            selected: 0,
             open: false,
             line: Buffer::new(),
             error: None,
         }
     }
     pub fn paint(&self, pixels: &mut impl Pixels, theme: &Theme, bytes: &[u8]) {
+        if self.outline {
+            crate::outline::paint(pixels, theme, bytes, self.selected);
+            return;
+        }
         let p = &theme.palette;
         canvas::rect(pixels, 168, 146, 464, 316, Paint::Solid(p.window_border));
         canvas::rect(pixels, 170, 148, 460, 312, Paint::Solid(p.paper));

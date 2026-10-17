@@ -75,6 +75,9 @@ mod fonts;
 mod graphics;
 mod help;
 mod keyboard;
+mod file_history;
+mod outline;
+mod compact_text;
 mod launcher;
 mod input_lease;
 mod ui_focus;
@@ -413,6 +416,11 @@ fn uart_drain_rx() -> u32 {
     let mut n = uart_drain_rx_owned();
     if KEYBOARD_READY.load(Ordering::Acquire) && GRAPHICAL_USER_SESSION.load(Ordering::Acquire) {
         for _ in 0..64 {
+            // Leave bytes in the controller while its downstream queues are
+            // full. The provider drains UI intents under this same lease;
+            // IRQ ACK/late drain and shell polling resume the physical stream.
+            // Never consume a make/break byte that we cannot deliver in order.
+            if !graphics::input_ready() { break; }
             let status = inb(0x64);
             if status & 1 == 0 {
                 break;
@@ -475,6 +483,9 @@ fn uart_drain_rx() -> u32 {
                 }
                 Some(keyboard::Key::Shortcut(number)) => {
                     n += deliver_action(number, false);
+                }
+                Some(keyboard::Key::History(forward)) => {
+                    graphics::request_event(desktop_events::Event::History(forward));
                 }
                 Some(keyboard::Key::DocumentNext(reverse)) => {
                     if graphics::application_focused() {graphics::request_event(desktop_events::Event::DocumentNext(reverse));}

@@ -153,7 +153,29 @@ pub struct Entry {
     pub expression: Buffer<64>,
     pub value: i64,
 }
+#[derive(Clone, Copy, Debug)]
+pub enum Memory {
+    Add,
+    Subtract,
+    Recall,
+    Clear,
+    Answer,
+}
+#[derive(Clone, Copy)]
+struct Draft {
+    input: Buffer<64>,
+    result: Option<i64>,
+    error: Option<&'static str>,
+    fresh: bool,
+}
+pub fn memory_rect(index: usize) -> Rect {
+    Rect::new(428 + index * 62, 458, 56, 28)
+}
 pub struct Calculator {
+    pub memory: i64,
+    pub answer: Option<i64>,
+    pub history_index: Option<usize>,
+    draft: Option<Draft>,
     pub input: Buffer<64>,
     pub result: Option<i64>,
     pub error: Option<&'static str>,
@@ -169,6 +191,10 @@ pub fn key_rect(index: usize) -> Rect {
 impl Calculator {
     pub const fn new() -> Self {
         Self {
+            memory: 0,
+            answer: None,
+            history_index: None,
+            draft: None,
             input: Buffer::new(),
             result: None,
             error: None,
@@ -177,12 +203,118 @@ impl Calculator {
             fresh: false,
         }
     }
+    #[inline(never)]
+    pub fn memory_action(&mut self, action: Memory) {
+        self.error = None;
+        match action {
+            Memory::Clear => self.memory = 0,
+            Memory::Recall => self.insert_value(self.memory),
+            Memory::Answer => {
+                if let Some(value) = self.answer {
+                    self.insert_value(value);
+                } else {
+                    self.error = Some("Ainda nao ha resultado valido.");
+                }
+            }
+            Memory::Add | Memory::Subtract => {
+                if let Some(value) = self.result {
+                    let next = if matches!(action, Memory::Add) {
+                        self.memory.checked_add(value)
+                    } else {
+                        self.memory.checked_sub(value)
+                    };
+                    if let Some(n) = next {
+                        self.memory = n;
+                    } else {
+                        self.error = Some(Error::Overflow.message());
+                    }
+                } else {
+                    self.error = Some("Calcula um resultado antes de acumular.");
+                }
+            }
+        }
+    }
+    fn insert_value(&mut self, value: i64) {
+        let mut digits = [0; 21];
+        let text = number(value, &mut digits);
+        if !self.fresh && self.input.len + text.len() + if value < 0 { 2 } else { 0 } > 64 {
+            self.error = Some("Maximo de 64 caracteres.");
+            return;
+        }
+        if self.fresh {
+            self.input.clear();
+        }
+        self.fresh = false;
+        self.history_index = None;
+        self.draft = None;
+        if value < 0 {
+            self.input.insert(b"(");
+        }
+        self.input.insert(text);
+        if value < 0 {
+            self.input.insert(b")");
+        }
+        self.result = None;
+    }
+    #[inline(never)]
+    pub fn navigate(&mut self, key: crate::keyboard::Navigation) {
+        use crate::keyboard::Navigation as N;
+        if self.len == 0 {
+            return;
+        }
+        let backward = matches!(key, N::Up | N::PageUp);
+        let next = match (self.history_index, backward) {
+            (None, true) => {
+                self.draft = Some(Draft {
+                    input: self.input,
+                    result: self.result,
+                    error: self.error,
+                    fresh: self.fresh,
+                });
+                Some(0)
+            }
+            (Some(i), true) => Some((i + 1).min(self.len - 1)),
+            (Some(0), false) => None,
+            (Some(i), false) => Some(i - 1),
+            (None, false) => return,
+        };
+        self.history_index = next;
+        if let Some(i) = next {
+            if let Some(entry) = self.history[i] {
+                self.input = entry.expression;
+                self.result = Some(entry.value);
+                self.error = None;
+                self.fresh = false;
+            }
+        } else if let Some(draft) = self.draft.take() {
+            self.input = draft.input;
+            self.result = draft.result;
+            self.error = draft.error;
+            self.fresh = draft.fresh;
+        }
+    }
+    #[inline(never)]
     pub fn key(&mut self, byte: u8) {
+        let action = match byte {
+            b'm' | b'M' => Some(Memory::Add),
+            b'n' | b'N' => Some(Memory::Subtract),
+            b'r' | b'R' => Some(Memory::Recall),
+            b'k' | b'K' => Some(Memory::Clear),
+            b'a' | b'A' => Some(Memory::Answer),
+            _ => None,
+        };
+        if let Some(action) = action {
+            self.memory_action(action);
+            return;
+        }
+        self.history_index = None;
+        self.draft = None;
         self.error = None;
         match byte {
             b'\n' | b'\r' | b'=' => match evaluate(self.input.value()) {
                 Ok(value) => {
                     self.result = Some(value);
+                    self.answer = Some(value);
                     self.history.copy_within(0..3, 1);
                     self.history[0] = Some(Entry {
                         expression: self.input,
@@ -225,10 +357,28 @@ impl Calculator {
         }
     }
     pub fn edit(&mut self, key: Edit) {
+        self.history_index = None;
+        self.draft = None;
         self.fresh = false;
         self.input.edit(key);
     }
+    #[inline(never)]
     pub fn click(&mut self, x: usize, y: usize) {
+        for (i, action) in [
+            Memory::Add,
+            Memory::Subtract,
+            Memory::Recall,
+            Memory::Clear,
+            Memory::Answer,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            if controls::contains(memory_rect(i), x, y) {
+                self.memory_action(action);
+                return;
+            }
+        }
         for (i, &key) in KEYS.iter().enumerate() {
             if controls::contains(key_rect(i), x, y) {
                 self.key(match key {
@@ -242,6 +392,8 @@ impl Calculator {
         for i in 0..self.len {
             if controls::contains(Rect::new(428, 154 + i * 66, 308, 60), x, y) {
                 if let Some(row) = self.history[i] {
+                    self.history_index = None;
+                    self.draft = None;
                     self.input = row.expression;
                     self.result = Some(row.value);
                     self.fresh = false;
@@ -340,16 +492,33 @@ impl Calculator {
                 );
             }
         }
-        controls::text(
+        controls::text(pixels, theme, 428, 430, b"Memoria:", true);
+        let mut digits = [0; 21];
+        canvas::label(
             pixels,
-            theme,
-            428,
-            434,
-            b"Clica num calculo para o reutilizar.",
-            true,
+            496,
+            430,
+            number(self.memory, &mut digits),
+            MONO,
+            p.ink,
+            Paint::Solid(p.paper),
         );
+        for (i, label) in [b"M+" as &[u8], b"M-", b"MR", b"MC", b"Ans"]
+            .iter()
+            .enumerate()
+        {
+            controls::button(pixels, theme, memory_rect(i), label, false);
+        }
         if let Some(error) = self.error {
-            controls::text(pixels, theme, 56, 480, error.as_bytes(), true);
+            controls::name_label(
+                pixels,
+                56,
+                480,
+                error.as_bytes(),
+                340,
+                p.muted,
+                Paint::Solid(p.paper),
+            );
         }
     }
 }

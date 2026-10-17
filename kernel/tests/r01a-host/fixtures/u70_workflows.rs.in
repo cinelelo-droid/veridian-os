@@ -1,0 +1,430 @@
+use keyboard::Navigation as U70Nav;
+#[test]
+fn u70_physical_backpressure_preserves_more_than_fifteen_decoded_keys() {
+    let q = desktop_events::Events::new();
+    let mut k = keyboard::Keyboard::new();
+    let raw: Vec<u8> = (0..80)
+        .flat_map(|i| {
+            let code = if i % 2 == 0 { 0x1e } else { 0x02 };
+            [code, code | 0x80]
+        })
+        .collect();
+    let mut at = 0;
+    let mut received = Vec::new();
+    let mut stops = 0;
+    while at < raw.len() {
+        while at < raw.len() && q.room_for_packet() {
+            if let Some(keyboard::Key::Byte(b)) = k.feed(raw[at]) {
+                assert!(q.push(desktop_events::Event::Key(b)));
+            }
+            at += 1;
+        }
+        if at < raw.len() {
+            stops += 1;
+        }
+        while let Some(desktop_events::Event::Key(b)) = q.pop() {
+            received.push(b);
+        }
+    }
+    assert!(stops > 0);
+    assert_eq!(
+        received,
+        (0..80)
+            .map(|i| if i % 2 == 0 { b'a' } else { b'1' })
+            .collect::<Vec<_>>()
+    );
+}
+#[test]
+fn u70_packet_room_reserves_motion_and_edge_across_wrap() {
+    let q = desktop_events::Events::new();
+    for _ in 0..64 {
+        for i in 0..14 {
+            assert!(q.room_for_packet());
+            assert!(q.push(desktop_events::Event::Key(i)));
+        }
+        assert!(!q.room_for_packet());
+        assert!(q.push(desktop_events::Event::Key(14)));
+        assert!(!q.room_for_packet());
+        for i in 0..15 {
+            assert_eq!(q.pop(), Some(desktop_events::Event::Key(i)));
+        }
+        assert!(q.room_for_packet());
+    }
+}
+#[test]
+fn u70_alt_history_releases_modifier_without_leaking_editor_navigation() {
+    let mut k = keyboard::Keyboard::new();
+    k.feed(0x38);
+    k.feed(0xe0);
+    assert_eq!(k.feed(0x4b), Some(keyboard::Key::History(false)));
+    k.feed(0xe0);
+    assert_eq!(k.feed(0x4d), Some(keyboard::Key::History(true)));
+    k.feed(0xb8);
+    k.feed(0xe0);
+    assert_eq!(
+        k.feed(0x4b),
+        Some(keyboard::Key::Edit(keyboard::Edit::Left))
+    );
+}
+#[test]
+fn u70_physical_guard_precedes_the_destructive_controller_read() {
+    let s = std::fs::read_to_string(concat!(env!("PWD"), "/console/src/main.rs")).unwrap();
+    let drain = &s[s.find("fn uart_drain_rx()").unwrap()..];
+    assert!(
+        drain.find("if !graphics::input_ready()").unwrap()
+            < drain.find("let raw = inb(0x60)").unwrap()
+    );
+}
+#[test]
+fn u70_navigation_branches_evicts_oldest_and_keeps_refresh_forward() {
+    use file_history::{History, Location};
+    use files::Root;
+    let mut h = History::new();
+    assert_eq!(h.step(false), None);
+    h.visit(Location::Root(Root::Ram));
+    assert_eq!(h.step(false), Some(Location::Root(Root::Disk)));
+    h.visit(Location::Root(Root::Disk));
+    assert!(h.can_step(true));
+    h.visit(Location::Places(file_places::Mode::Recent));
+    assert!(!h.can_step(true));
+    for i in 0..12 {
+        let mut name = [0; 32];
+        name[0] = b'a' + i;
+        h.visit(Location::File(file_places::Place {
+            root: Root::Disk,
+            name,
+        }));
+    }
+    assert_eq!(h.len, 8);
+    assert_eq!(h.position, 7);
+    for _ in 0..7 {
+        assert!(h.step(false).is_some());
+    }
+    assert_eq!(h.step(false), None);
+}
+#[test]
+fn u70_file_history_reopens_through_fresh_io_and_rejects_old_completions() {
+    let mut b = files::Browser::new();
+    let mut name = [0; 32];
+    name[..5].copy_from_slice(b"a.txt");
+    b.begin(files::Root::Disk, 1);
+    b.complete(1, files::Snapshot::EMPTY);
+    b.begin_preview(name, 2);
+    assert!(matches!(
+        b.travel(false),
+        files::Change::Load(files::Root::Disk)
+    ));
+    b.begin(files::Root::Disk, 3);
+    assert!(!b.complete_preview(2, file_preview::Data::EMPTY));
+    b.complete(3, files::Snapshot::EMPTY);
+    assert!(matches!(b.travel(true),files::Change::ReadAt(p) if p.name==name));
+    b.open_place(file_places::Place {
+        root: files::Root::Disk,
+        name,
+    });
+    b.begin_preview(name, 4);
+    assert!(!b.complete_preview(2, file_preview::Data::EMPTY));
+    assert_eq!(b.history.len, 2);
+}
+#[test]
+fn u70_history_restores_places_and_can_cancel_inflight_preview() {
+    let mut b = files::Browser::new();
+    b.click(100, 246);
+    assert_eq!(b.places.mode, file_places::Mode::Favorites);
+    b.begin(files::Root::Ram, 2);
+    assert!(matches!(b.travel(false), files::Change::Paint));
+    assert_eq!(b.places.mode, file_places::Mode::Favorites);
+    assert!(!b.complete(2, files::Snapshot::EMPTY));
+}
+#[test]
+fn u70_outline_indexes_only_real_headings_and_tasks_with_exact_offsets() {
+    let text = b"# One\nbody # nope\n  ## Two\n- [ ] work\n* [X] done\n####### no\n#no\n";
+    let items: Vec<_> = outline::entries(text).collect();
+    assert_eq!(items.len(), 4);
+    assert_eq!(items[0].label, b"One");
+    assert_eq!(items[1].start, 18);
+    assert_eq!(items[2].task, Some(30));
+    assert_eq!(items[3].label, b"[X] done");
+}
+fn u70_note(text: &[u8]) -> notes::Notes {
+    let mut n = notes::Notes::new();
+    for &b in text {
+        n.key(b);
+    }
+    n
+}
+#[test]
+fn u70_task_toggle_is_one_undo_step_and_navigation_does_not_edit() {
+    let mut n = u70_note(b"# Plan\n- [ ] ship\n");
+    let rev = n.revision;
+    n.key(15);
+    n.tool_navigate(U70Nav::Down);
+    n.tool_key(b' ');
+    assert_eq!(n.document.text.value(), b"# Plan\n- [x] ship\n");
+    assert_ne!(n.revision, rev);
+    n.tool_key(27);
+    n.key(26);
+    assert_eq!(n.document.text.value(), b"# Plan\n- [ ] ship\n");
+    n.key(25);
+    assert_eq!(n.document.text.value(), b"# Plan\n- [x] ship\n");
+    let rev = n.revision;
+    n.key(15);
+    n.tool_navigate(U70Nav::Down);
+    n.tool_key(b'\n');
+    assert_eq!(n.document.text.cursor, 7);
+    assert_eq!(n.revision, rev);
+    assert!(!n.tools.open);
+}
+#[test]
+fn u70_outline_pages_over_eight_entries_and_ignores_empty_document() {
+    let mut n = u70_note(b"");
+    n.key(15);
+    n.tool_navigate(U70Nav::PageDown);
+    n.tool_key(b'\n');
+    assert!(n.tools.open);
+    n.tool_key(27);
+    for _ in 0..12 {
+        for &b in b"# title\n" {
+            n.key(b);
+        }
+    }
+    n.key(15);
+    n.tool_navigate(U70Nav::PageDown);
+    assert_eq!(n.tools.selected, 8);
+    n.tool_navigate(U70Nav::PageDown);
+    assert_eq!(n.tools.selected, 11);
+    n.tool_navigate(U70Nav::PageUp);
+    assert_eq!(n.tools.selected, 3);
+}
+#[test]
+fn u70_outline_modal_pointer_does_not_create_underlying_text_gesture() {
+    use desktop_events::Event as E;
+    let mut w = workspace::Workspace::new();
+    w.open(actions::App::Notes);
+    for b in b"# One\n- [ ] work" {
+        w.handle(E::Key(*b));
+    }
+    w.handle(E::Key(15));
+    let rev = w.notes.revision;
+    for phase in [pointer_events::Phase::Start, pointer_events::Phase::End] {
+        w.handle(E::Pointer(pointer_events::Intent {
+            id: 1,
+            phase,
+            x: 250,
+            y: 224,
+        }));
+    }
+    assert_eq!(w.notes.document.text.cursor, 6);
+    assert!(!w.notes.tools.open);
+    assert!(w.pointer_capture.is_none());
+    assert_eq!(w.notes.revision, rev);
+}
+#[test]
+fn u70_live_outline_rebuilds_after_document_switch_and_undo() {
+    let mut n = u70_note(b"# first");
+    n.new_tab().unwrap();
+    for b in b"# second" {
+        n.key(*b);
+    }
+    assert_eq!(
+        outline::entries(n.document.text.value())
+            .next()
+            .unwrap()
+            .label,
+        b"second"
+    );
+    n.switch_tab(0).unwrap();
+    assert_eq!(
+        outline::entries(n.document.text.value())
+            .next()
+            .unwrap()
+            .label,
+        b"first"
+    );
+}
+fn u70_calc(text: &[u8]) -> calculator::Calculator {
+    let mut c = calculator::Calculator::new();
+    for &b in text {
+        c.key(b);
+    }
+    c
+}
+#[test]
+fn u70_memory_accumulates_recalls_and_clears_independently_of_history() {
+    use calculator::Memory as M;
+    let mut c = u70_calc(b"2+3\n");
+    c.memory_action(M::Add);
+    c.memory_action(M::Add);
+    assert_eq!(c.memory, 10);
+    c.memory_action(M::Subtract);
+    assert_eq!(c.memory, 5);
+    c.key(b'c');
+    c.memory_action(M::Recall);
+    assert_eq!(c.input.value(), b"5");
+    c.key(b'\n');
+    assert_eq!(c.result, Some(5));
+    c.memory_action(M::Clear);
+    assert_eq!(c.memory, 0);
+    assert_eq!(c.len, 2);
+}
+#[test]
+fn u70_memory_overflow_and_absent_result_preserve_register() {
+    use calculator::Memory as M;
+    let mut c = u70_calc(b"9223372036854775807\n");
+    c.memory_action(M::Add);
+    c.memory_action(M::Add);
+    assert_eq!(c.memory, i64::MAX);
+    assert!(c.error.is_some());
+    c.key(b'c');
+    c.memory_action(M::Subtract);
+    assert_eq!(c.memory, i64::MAX);
+    assert!(c.error.is_some());
+}
+#[test]
+fn u70_answer_survives_ac_and_errors_negative_recall_has_precedence() {
+    let mut c = u70_calc(b"-3\n");
+    c.key(b'm');
+    for &b in b"1/0\n" {
+        c.key(b);
+    }
+    assert_eq!(c.answer, Some(-3));
+    c.key(b'c');
+    for &b in b"2*r\n" {
+        c.key(b);
+    }
+    assert_eq!(c.result, Some(-6));
+    c.key(b'c');
+    c.key(b'a');
+    assert_eq!(c.input.value(), b"(-6)");
+}
+#[test]
+fn u70_recall_capacity_failure_is_atomic() {
+    let mut c = calculator::Calculator::new();
+    c.memory = i64::MIN;
+    c.input.insert(&[b'1'; 60]);
+    let before = c.input;
+    c.key(b'r');
+    assert_eq!(c.input, before);
+    assert_eq!(c.memory, i64::MIN);
+    assert!(c.error.is_some());
+}
+#[test]
+fn u70_calculator_history_restores_partial_draft_and_caret() {
+    let mut c = u70_calc(b"1+1\n2+2\n7*");
+    c.edit(keyboard::Edit::Left);
+    let draft = c.input;
+    c.navigate(U70Nav::Up);
+    assert_eq!(c.input.value(), b"2+2");
+    c.navigate(U70Nav::Up);
+    assert_eq!(c.input.value(), b"1+1");
+    c.navigate(U70Nav::Down);
+    c.navigate(U70Nav::Down);
+    assert_eq!(c.input, draft);
+    assert_eq!(c.history_index, None);
+}
+#[test]
+fn u70_help_searches_all_six_sections_case_insensitively_and_navigates_hits() {
+    let mut h = help::Help::new();
+    for &b in b"MEMORIA" {
+        h.key(b);
+    }
+    assert_eq!(h.count(), 1);
+    assert_eq!(h.page, 5);
+    h.navigate(U70Nav::Down);
+    assert_eq!(h.page, 5);
+    h.key(27);
+    assert_eq!(h.count(), 6);
+    assert!(!h.searching);
+}
+#[test]
+fn u70_help_no_matches_capacity_and_editor_boundaries_are_visible() {
+    let mut h = help::Help::new();
+    h.key(8);
+    h.key(127);
+    assert!(h.error.is_none());
+    for _ in 0..32 {
+        h.key(b'z');
+    }
+    assert_eq!(h.count(), 0);
+    h.key(b'z');
+    assert_eq!(h.query.len, 32);
+    assert!(h.error.is_some());
+    h.edit(keyboard::Edit::Home);
+    h.key(127);
+    assert_eq!(h.query.len, 31);
+    h.key(b'\n');
+    assert!(!h.searching);
+}
+#[test]
+fn u70_help_escape_clears_search_then_returns_to_terminal() {
+    use desktop_events::Event as E;
+    let mut w = workspace::Workspace::new();
+    w.open(actions::App::Help);
+    w.handle(E::Key(b'z'));
+    w.handle(E::Key(27));
+    assert_eq!(w.active, actions::App::Help);
+    assert_eq!(w.help.query.len, 0);
+    w.handle(E::Key(27));
+    assert_eq!(w.active, actions::App::Terminal);
+}
+#[test]
+fn u70_history_codec_round_trips_full_alphabet_padding_and_all_positions() {
+    let mut text = [0; 1024];
+    let alphabet: Vec<u8> = core::iter::once(0)
+        .chain(core::iter::once(b'\n'))
+        .chain(b' '..=b'~')
+        .collect();
+    for (i, b) in text.iter_mut().enumerate() {
+        *b = alphabet[i % 97];
+    }
+    let mut p = compact_text::Packed::EMPTY;
+    p.capture(&text);
+    let mut restored = [255; 1024];
+    p.restore(&mut restored);
+    assert_eq!(restored, text);
+    assert_eq!(compact_text::BYTES, 855);
+    assert!(core::mem::size_of::<edit_history::History>() < 30000);
+}
+#[test]
+fn u70_full_length_documents_keep_all_thirty_two_undo_steps() {
+    let mut n = u70_note(&[b'~'; 1024]);
+    for _ in 0..31 {
+        n.document.text.cursor = 0;
+        n.key(127);
+        n.key(b'#');
+    }
+    let before = n.document.text.bytes;
+    for _ in 0..32 {
+        n.key(26);
+    }
+    for _ in 0..32 {
+        n.key(25);
+    }
+    assert_eq!(n.document.text.bytes, before);
+    assert_eq!(n.document.text.len, 1024);
+}
+#[test]
+fn u70_new_views_match_full_composition_in_both_themes() {
+    use desktop_events::Event as E;
+    for t in theme::THEMES {
+        let mut w = workspace::Workspace::new();
+        w.open(actions::App::Notes);
+        for b in b"# Plan\n- [ ] ship" {
+            w.handle(E::Key(*b));
+        }
+        let mut p = U55Pixels::new();
+        u65_scene(&w, &mut p, t);
+        u65_input(&mut w, E::Key(15), &mut p, t);
+        u65_input(&mut w, E::Navigate(U70Nav::Down), &mut p, t);
+        u65_input(&mut w, E::Key(b' '), &mut p, t);
+        u65_input(&mut w, E::Key(b'\n'), &mut p, t);
+        u65_input(&mut w, E::Open(actions::App::Help), &mut p, t);
+        for b in b"memoria" {
+            u65_input(&mut w, E::Key(*b), &mut p, t);
+        }
+        u65_input(&mut w, E::Open(actions::App::Calculator), &mut p, t);
+        for b in b"2+3\nm" {
+            u65_input(&mut w, E::Key(*b), &mut p, t);
+        }
+    }
+}

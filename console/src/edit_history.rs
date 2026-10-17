@@ -1,10 +1,10 @@
 //! One resident snapshot pool shared by bounded document timelines. No allocation.
-use crate::document::{Document, MAX};
+use crate::document::Document;
 pub const DEPTH: usize = 32;
 pub const DOCUMENTS: usize = 4;
 const SLOTS: usize = DEPTH + 1;
 struct Snapshot {
-    bytes: [u8; MAX],
+    bytes: crate::compact_text::Packed,
     len: u16,
     cursor: u16,
     top: u16,
@@ -13,7 +13,7 @@ struct Snapshot {
 }
 impl Snapshot {
     const EMPTY: Self = Self {
-        bytes: [0; MAX],
+        bytes: crate::compact_text::Packed::EMPTY,
         len: 0,
         cursor: 0,
         top: 0,
@@ -21,14 +21,14 @@ impl Snapshot {
         age: 0,
     };
     fn capture(&mut self, document: &Document, revision: u64) {
-        self.bytes.copy_from_slice(&document.text.bytes);
+        self.bytes.capture(&document.text.bytes);
         self.len = u16::try_from(document.text.len).expect("bounded document length");
         self.cursor = u16::try_from(document.text.cursor).expect("bounded document cursor");
         self.top = u16::try_from(document.top).expect("bounded document viewport");
         self.revision = revision;
     }
     fn restore(&self, document: &mut Document, revision: &mut u64) {
-        document.text.bytes.copy_from_slice(&self.bytes);
+        self.bytes.restore(&mut document.text.bytes);
         document.text.len = usize::from(self.len);
         document.text.cursor = usize::from(self.cursor);
         document.top = usize::from(self.top);

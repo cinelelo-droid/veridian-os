@@ -77,5 +77,5 @@ fn u61_failed_selected_paste_keeps_range_and_redo_and_plain_arrows_collapse_sele
 
 #[test]
 fn u61_notes_help_is_reachable_without_changing_existing_pages() {
-    let mut h=help::Help::new();for _ in 0..3 {h.key(b'\t');}assert_eq!(h.page,3);h.key(b'\t');assert_eq!(h.page,0);h.click(510,120);assert_eq!(h.page,3);
+    let mut h=help::Help::new();for _ in 0..3 {h.key(b'\t');}assert_eq!(h.page,3);for _ in 0..3 {h.key(b'\t');}assert_eq!(h.page,0);h.click(450,120);assert_eq!(h.page,3);
 }

@@ -5,6 +5,7 @@ pub enum Key {
     Byte(u8),
     Shortcut(u8),
     DocumentNext(bool),
+    History(bool),
     Text(crate::text_navigation::Command, bool),
     Navigation(Navigation),
     Edit(Edit),
@@ -110,6 +111,9 @@ impl Keyboard {
         }
         if released {
             return None;
+        }
+        if extended && (self.left_alt || self.right_alt) && matches!(code, 0x4b | 0x4d) {
+            return Some(Key::History(code == 0x4d));
         }
         if self.left_ctrl || self.right_ctrl {
             use crate::text_navigation::Command as C;

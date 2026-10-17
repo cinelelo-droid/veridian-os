@@ -280,7 +280,53 @@ impl Notes {
         }
         controls::button(pixels, theme, ADD_TAB, b"+", false);
     }
+    pub fn tool_navigate(&mut self, key: Navigation) {
+        if !self.tools.outline {
+            return;
+        }
+        let count = crate::outline::entries(self.document.text.value()).count();
+        let distance = if matches!(key, Navigation::PageUp | Navigation::PageDown) {
+            8
+        } else {
+            1
+        };
+        self.tools.selected = if matches!(key, Navigation::Down | Navigation::PageDown) {
+            self.tools
+                .selected
+                .saturating_add(distance)
+                .min(count.saturating_sub(1))
+        } else {
+            self.tools.selected.saturating_sub(distance)
+        };
+    }
     pub fn tool_key(&mut self, byte: u8) {
+        if self.tools.outline {
+            if byte == 27 {
+                self.tools.open = false;
+                return;
+            }
+            let entry = crate::outline::entries(self.document.text.value())
+                .nth(self.tools.selected)
+                .map(|e| (e.start, e.task));
+            if let Some((start, task)) = entry {
+                if byte == b'\n' || byte == b'\r' {
+                    self.document.text.cursor = start;
+                    self.anchor = None;
+                    self.document.sync_cursor();
+                    self.tools.open = false;
+                } else if byte == b' ' {
+                    if let Some(at) = task {
+                        let b = if self.document.text.bytes[at] == b' ' {
+                            b'x'
+                        } else {
+                            b' '
+                        };
+                        self.replace(at, at + 1, &[b]);
+                    }
+                }
+            }
+            return;
+        }
         self.tools.error = None;
         match byte {
             27 => self.tools.open = false,
@@ -307,6 +353,27 @@ impl Notes {
     }
     pub fn tool_click(&mut self, x: usize, y: usize) {
         use crate::text_tools as tools;
+        if self.tools.outline {
+            if controls::contains(tools::CLOSE, x, y) {
+                self.tools.open = false;
+            } else if controls::contains(crate::outline::TOGGLE, x, y) {
+                self.tool_key(b' ');
+            } else {
+                let top = self.tools.selected / 8 * 8;
+                for i in 0..8 {
+                    if controls::contains(crate::outline::row(i), x, y)
+                        && crate::outline::entries(self.document.text.value())
+                            .nth(top + i)
+                            .is_some()
+                    {
+                        self.tools.selected = top + i;
+                        self.tool_key(b'\n');
+                        break;
+                    }
+                }
+            }
+            return;
+        }
         if controls::contains(tools::CLOSE, x, y) {
             self.tools.open = false;
         } else if controls::contains(tools::GO, x, y) {
@@ -505,7 +572,14 @@ impl Notes {
     }
     #[inline(never)]
     pub fn key(&mut self, byte: u8) {
+        if byte == 15 && !self.search.replace.open {
+            self.tools.open = true;
+            self.tools.outline = true;
+            self.tools.selected = 0;
+            return;
+        }
         if byte == 7 && !self.search.replace.open {
+            self.tools.outline = false;
             self.tools.open = true;
             self.tools.line.clear();
             self.tools.error = None;
@@ -719,6 +793,10 @@ impl Notes {
     }
     #[inline(never)]
     pub fn click(&mut self, x: usize, y: usize) {
+        if controls::contains(crate::outline::OPEN, x, y) && !self.search.open {
+            self.key(15);
+            return;
+        }
         if self.tools.open {
             self.tool_click(x, y);
             return;
@@ -1003,6 +1081,7 @@ impl Notes {
             controls::button(pixels, theme, DUPLICATE_LINE, b"Duplicar (Ctrl+D)", false);
             controls::button(pixels, theme, DELETE_LINE, b"Apagar (Ctrl+K)", false);
             controls::text(pixels, theme, 382, 476, b"Ctrl+G", true);
+            controls::button(pixels, theme, crate::outline::OPEN, b"Estrutura", false);
             return;
         }
         controls::text(

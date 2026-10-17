@@ -14,7 +14,7 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 item = importlib.import_module("check-u41-host").item
-INPUTS = ["console/src/console_log.rs","console/src/calculator.rs", "console/src/appearance.rs", "console/src/transcript.rs", "console/src/text_tools.rs", "console/src/file_places.rs", "console/src/file_read.rs", "Cargo.toml", "shared/src/boot_info.rs", "shared/src/ddenv.rs", "shared/src/inventory.rs",
+INPUTS = ["console/src/compact_text.rs","console/src/outline.rs","console/src/file_history.rs","console/src/console_log.rs","console/src/calculator.rs", "console/src/appearance.rs", "console/src/transcript.rs", "console/src/text_tools.rs", "console/src/file_places.rs", "console/src/file_read.rs", "Cargo.toml", "shared/src/boot_info.rs", "shared/src/ddenv.rs", "shared/src/inventory.rs",
           "shared/src/slot_layout.rs", "shared/src/syscall_abi.rs", "shared/src/spawn_contract.rs", "init/src/runtime.rs",
           "init/src/console_graphics.rs", "init/src/loader/claim_span.rs", "console/src/graphics.rs",
           "console/src/desktop.rs", "console/src/keyboard.rs", "console/src/main.rs",
@@ -46,7 +46,7 @@ def main(extra_fixture=None, extra_inputs=()):
     fixture = (ROOT / INPUTS[-2]).read_text()
     prefix, desktop_tests, tests = fixture.split("// SECTION_BOUNDARY\n")
     source += prefix
-    for name in ["console_log", "calculator", "appearance", "transcript", "text_tools", "file_places", "terminal_search", "text_navigation", "file_inspect", "accessibility", "scrollback", "text_replace", "file_copy", "pointer_events", "pointer_capture", "scrollbar", "damage", "repaint", "notebook", "activity", "session", "session_view", "input_lease", "launcher", "ui_focus", "edit_history", "text_search", "provider", "buffer", "document", "document_ops", "notes", "dialogs", "fonts", "canvas", "actions", "layout", "theme", "components", "keyboard", "mouse", "pointer", "files", "file_preview", "file_exchange", "desktop_events", "exchange", "controls", "monitor", "preferences", "help", "workspace", "graphics"]:
+    for name in ["compact_text", "outline", "file_history", "console_log", "calculator", "appearance", "transcript", "text_tools", "file_places", "terminal_search", "text_navigation", "file_inspect", "accessibility", "scrollback", "text_replace", "file_copy", "pointer_events", "pointer_capture", "scrollbar", "damage", "repaint", "notebook", "activity", "session", "session_view", "input_lease", "launcher", "ui_focus", "edit_history", "text_search", "provider", "buffer", "document", "document_ops", "notes", "dialogs", "fonts", "canvas", "actions", "layout", "theme", "components", "keyboard", "mouse", "pointer", "files", "file_preview", "file_exchange", "desktop_events", "exchange", "controls", "monitor", "preferences", "help", "workspace", "graphics"]:
         source += f'#[path={json.dumps(str(ROOT / "console/src" / (name + ".rs")))}] mod {name};\n'
     desktop = (ROOT / "console/src/desktop.rs").read_text().replace("//!", "//")
     desktop = desktop.replace('include_bytes!("../../kernel/src/font8x16.raw")',

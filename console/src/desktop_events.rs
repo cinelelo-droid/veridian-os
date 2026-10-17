@@ -11,6 +11,7 @@ pub enum Event {
     Overview,
     Activity,
     DocumentNext(bool),
+    History(bool),
     Text(crate::text_navigation::Command, bool),
     Click(usize, usize),
     Pointer(crate::pointer_events::Intent),
@@ -34,6 +35,13 @@ pub struct Events {
 unsafe impl Sync for Events {}
 
 impl Events {
+    /// Called by the input owner before reading a physical packet. Two slots
+    /// cover a flushed pointer motion followed by its keyboard/button edge.
+    pub fn room_for_packet(&self) -> bool {
+        let head = self.head.load(Ordering::Acquire);
+        let tail = self.tail.load(Ordering::Acquire);
+        (tail + 16 - head - 1) % 16 >= 2
+    }
     pub const fn new() -> Self {
         Self {
             cells: UnsafeCell::new([Event::Terminal; 16]),

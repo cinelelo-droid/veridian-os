@@ -8,14 +8,8 @@ use crate::{
 pub fn contains(area: Rect, x: usize, y: usize) -> bool {
     x >= area.x && y >= area.y && x < area.x + area.width && y < area.y + area.height
 }
-pub fn text(
-    pixels: &mut impl Pixels,
-    theme: &Theme,
-    x: usize,
-    y: usize,
-    bytes: &[u8],
-    muted: bool,
-) {
+#[inline(never)]
+pub fn text(pixels: &mut dyn Pixels, theme: &Theme, x: usize, y: usize, bytes: &[u8], muted: bool) {
     let p = &theme.palette;
     canvas::label(
         pixels,
@@ -27,7 +21,8 @@ pub fn text(
         Paint::Solid(p.paper),
     );
 }
-pub fn button(pixels: &mut impl Pixels, theme: &Theme, area: Rect, label: &[u8], selected: bool) {
+#[inline(never)]
+pub fn button(pixels: &mut dyn Pixels, theme: &Theme, area: Rect, label: &[u8], selected: bool) {
     button_on(
         pixels,
         theme,
@@ -38,8 +33,9 @@ pub fn button(pixels: &mut impl Pixels, theme: &Theme, area: Rect, label: &[u8],
     );
 }
 
+#[inline(never)]
 pub fn button_on(
-    pixels: &mut impl Pixels,
+    pixels: &mut dyn Pixels,
     theme: &Theme,
     area: Rect,
     label: &[u8],
@@ -72,7 +68,8 @@ pub fn button_on(
         Paint::Solid(bg),
     );
 }
-pub fn number(pixels: &mut impl Pixels, theme: &Theme, x: usize, y: usize, mut value: u64) {
+#[inline(never)]
+pub fn number(pixels: &mut dyn Pixels, theme: &Theme, x: usize, y: usize, mut value: u64) {
     let mut bytes = [0; 20];
     let mut at = bytes.len();
     loop {
@@ -86,8 +83,9 @@ pub fn number(pixels: &mut impl Pixels, theme: &Theme, x: usize, y: usize, mut v
     text(pixels, theme, x, y, &bytes[at..], false);
 }
 
+#[inline(never)]
 pub fn name_label(
-    pixels: &mut impl Pixels,
+    pixels: &mut dyn Pixels,
     x: usize,
     y: usize,
     text: &[u8],

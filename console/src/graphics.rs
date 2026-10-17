@@ -48,6 +48,10 @@ pub fn application_focused() -> bool {
     crate::ui_focus::captured(APPLICATION_FOCUS.load(Ordering::Acquire))
 }
 
+pub fn input_ready() -> bool {
+    EVENTS.room_for_packet() && crate::terminal_available()
+}
+
 pub fn request_event(event: desktop_events::Event) -> bool {
     if !EVENTS.push(event) {
         print("[CONSOLE] UI action refused: busy/full (15 intents)\n");

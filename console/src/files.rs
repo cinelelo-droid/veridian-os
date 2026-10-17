@@ -93,6 +93,7 @@ pub enum Change {
     Inspect(Row),
 }
 pub struct Browser {
+    pub history: crate::file_history::History,
     pub places: crate::file_places::Places,
     place_read: bool,
     pub root: Root,
@@ -112,6 +113,7 @@ pub struct Browser {
 impl Browser {
     pub const fn new() -> Self {
         Self {
+            history: crate::file_history::History::new(),
             places: crate::file_places::Places::new(),
             place_read: false,
             root: Root::Disk,
@@ -130,6 +132,8 @@ impl Browser {
         }
     }
     pub fn begin(&mut self, root: Root, token: usize) {
+        self.history
+            .visit(crate::file_history::Location::Root(root));
         self.place_read = false;
         self.places.show(crate::file_places::Mode::Directory);
         self.inspection = None;
@@ -171,6 +175,12 @@ impl Browser {
         self.place_read = true;
     }
     pub fn begin_preview(&mut self, name: [u8; 32], token: usize) {
+        self.history.visit(crate::file_history::Location::File(
+            crate::file_places::Place {
+                root: self.root,
+                name,
+            },
+        ));
         self.inspection = None;
         self.token = token;
         self.preview = Some(Preview::new(name));
@@ -214,6 +224,7 @@ impl Browser {
         }
         true
     }
+    #[inline(never)]
     pub fn rebuild(&mut self) {
         self.visible = 0;
         for (index, row) in self
@@ -343,7 +354,32 @@ impl Browser {
         self.page = next / PAGE;
         Change::Paint
     }
+    pub fn travel(&mut self, forward: bool) -> Change {
+        use crate::file_history::Location;
+        match self.history.step(forward) {
+            None => Change::None,
+            Some(Location::Root(root)) => Change::Load(root),
+            Some(Location::File(place)) => Change::ReadAt(place),
+            Some(Location::Places(mode)) => {
+                self.preview = None;
+                self.inspection = None;
+                self.token = 0;
+                self.loading = false;
+                self.places.show(mode);
+                Change::Paint
+            }
+        }
+    }
+    #[inline(never)]
     pub fn click(&mut self, x: usize, y: usize) -> Change {
+        for (area, forward) in [
+            (crate::file_history::BACK, false),
+            (crate::file_history::FORWARD, true),
+        ] {
+            if inside(area, x, y) {
+                return self.travel(forward);
+            }
+        }
         use crate::file_places as places;
         for (area, mode) in [
             (places::FAVORITES, places::Mode::Favorites),
@@ -354,6 +390,8 @@ impl Browser {
                 self.inspection = None;
                 self.token = 0;
                 self.loading = false;
+                self.history
+                    .visit(crate::file_history::Location::Places(mode));
                 self.places.show(mode);
                 return Change::Paint;
             }
@@ -480,6 +518,7 @@ impl Browser {
             _ => Change::None,
         }
     }
+    #[inline(never)]
     pub fn key(&mut self, byte: u8) -> Change {
         use crate::file_places::{Mode, Place};
         if byte == 2 && !self.searching {
@@ -505,6 +544,8 @@ impl Browser {
         if self.places.mode != Mode::Directory && self.preview.is_none() {
             return match byte {
                 27 => {
+                    self.history
+                        .visit(crate::file_history::Location::Root(self.root));
                     self.places.show(Mode::Directory);
                     if self.place_read {
                         Change::Load(self.root)
@@ -561,6 +602,8 @@ impl Browser {
         }
         if byte == 27 {
             return if self.preview.take().is_some() {
+                self.history
+                    .visit(crate::file_history::Location::Root(self.root));
                 self.token = 0;
                 if self.place_read {
                     self.place_read = false;
@@ -583,6 +626,7 @@ impl Browser {
             Change::None
         }
     }
+    #[inline(never)]
     pub fn paint(&self, pixels: &mut impl Pixels, theme: &Theme) {
         let p = &theme.palette;
         let paper = Paint::Solid(p.paper);
@@ -597,6 +641,20 @@ impl Browser {
             UI,
             p.muted,
             Paint::Solid(p.menu),
+        );
+        button(
+            pixels,
+            crate::file_history::BACK,
+            b"<",
+            self.history.can_step(false),
+            theme,
+        );
+        button(
+            pixels,
+            crate::file_history::FORWARD,
+            b">",
+            self.history.can_step(true),
+            theme,
         );
         button(pixels, DISK, b"Disco", self.root == Root::Disk, theme);
         button(pixels, RAM, b"RAM", self.root == Root::Ram, theme);

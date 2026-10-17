@@ -208,11 +208,19 @@ impl Workspace {
         if event == Event::Key(27) && self.active == App::Notes && self.notes.escape() {
             return Command::Paint;
         }
+        if event == Event::Key(27)
+            && self.active == App::Help
+            && (self.help.searching || self.help.query.len != 0)
+        {
+            self.help.clear();
+            return Command::Paint;
+        }
         if event == Event::Key(27) && self.active != App::Files {
             return self.open(App::Terminal);
         }
         if self.active == App::Notes && self.notes.tools.open {
             match event {
+                Event::Navigate(key) => self.notes.tool_navigate(key),
                 Event::Key(byte) => self.notes.tool_key(byte),
                 Event::Click(x, y) => self.notes.tool_click(x, y),
                 Event::Edit(key) => self.notes.tools.line.edit(key),
@@ -233,6 +241,7 @@ impl Workspace {
             App::Calculator => {
                 match event {
                     Event::Key(byte) => self.calculator.key(byte),
+                    Event::Navigate(key) => self.calculator.navigate(key),
                     Event::Edit(key) => self.calculator.edit(key),
                     Event::Click(x, y) => self.calculator.click(x, y),
                     _ => {}
@@ -279,6 +288,9 @@ impl Workspace {
                 Command::Paint
             }
             App::Files => {
+                if let Event::History(forward) = event {
+                    return Command::File(self.files.travel(forward));
+                }
                 self.file_notice = None;
                 let change = match event {
                     Event::Click(x, y) => self.files.click(x, y),
@@ -357,6 +369,7 @@ impl Workspace {
                         }
                     }
                     Event::Key(byte) => self.help.key(byte),
+                    Event::Edit(key) => self.help.edit(key),
                     Event::Navigate(key) => self.help.navigate(key),
                     _ => {}
                 }
@@ -588,7 +601,7 @@ impl Workspace {
             App::Files => b"Enter le o ficheiro selecionado. R atualiza. Esc volta.",
             App::Processes => b"R atualiza. A todos. V ativos. Setas selecionam. Esc volta.",
             App::Preferences => b"Tab muda de pagina. 1 Claro. 2 Escuro. Esc volta.",
-            App::Help => b"Tab ou setas mudam de pagina. Esc volta ao terminal.",
+            App::Help => b"Ctrl+F pesquisa toda a ajuda. Setas percorrem resultados. Esc limpa.",
             App::Notes => b"Ctrl+R substitui. Ctrl+T novo. Ctrl+Tab alterna. Ctrl+S guarda.",
             App::Terminal => b"PageUp/PageDown: historico. Direto: saida atual. Escrever retoma.",
         }

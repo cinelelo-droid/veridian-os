@@ -5,11 +5,12 @@ use crate::fonts::UI;
 use crate::layout::{Layout, Rect, WIDTH};
 use crate::theme::Theme;
 
-fn fill(pixels: &mut impl Pixels, area: Rect, paint: Paint) {
+fn fill(pixels: &mut dyn Pixels, area: Rect, paint: Paint) {
     rect(pixels, area.x, area.y, area.width, area.height, paint);
 }
 
-pub fn scene(pixels: &mut impl Pixels, theme: &Theme, layout: &Layout) {
+#[inline(never)]
+pub fn scene(pixels: &mut dyn Pixels, theme: &Theme, layout: &Layout) {
     scene_with_hint(
         pixels,
         theme,
@@ -18,12 +19,14 @@ pub fn scene(pixels: &mut impl Pixels, theme: &Theme, layout: &Layout) {
     );
 }
 
-pub fn scene_with_hint(pixels: &mut impl Pixels, theme: &Theme, layout: &Layout, hint: &[u8]) {
+#[inline(never)]
+pub fn scene_with_hint(pixels: &mut dyn Pixels, theme: &Theme, layout: &Layout, hint: &[u8]) {
     base(pixels, theme, layout);
     frame(pixels, theme, layout, hint);
 }
 
-pub fn base(pixels: &mut impl Pixels, theme: &Theme, layout: &Layout) {
+#[inline(never)]
+pub fn base(pixels: &mut dyn Pixels, theme: &Theme, layout: &Layout) {
     let p = &theme.palette;
     let wallpaper = Paint::Wallpaper(theme.wallpaper);
     fill(
@@ -83,7 +86,7 @@ pub fn base(pixels: &mut impl Pixels, theme: &Theme, layout: &Layout) {
     );
 }
 
-fn frame(pixels: &mut impl Pixels, theme: &Theme, layout: &Layout, hint: &[u8]) {
+fn frame(pixels: &mut dyn Pixels, theme: &Theme, layout: &Layout, hint: &[u8]) {
     let p = &theme.palette;
     let wallpaper = Paint::Wallpaper(theme.wallpaper);
     let area = layout.window;
@@ -168,7 +171,8 @@ fn frame(pixels: &mut impl Pixels, theme: &Theme, layout: &Layout, hint: &[u8]) 
     );
 }
 
-pub fn toolbar(pixels: &mut impl Pixels, theme: &Theme, layout: &Layout, active: u8) {
+#[inline(never)]
+pub fn toolbar(pixels: &mut dyn Pixels, theme: &Theme, layout: &Layout, active: u8) {
     let p = &theme.palette;
     let title = if active == 255 {
         b"Secretaria".as_slice()
@@ -252,7 +256,8 @@ pub fn toolbar(pixels: &mut impl Pixels, theme: &Theme, layout: &Layout, active:
     }
 }
 
-pub fn readiness(pixels: &mut impl Pixels, theme: &Theme, layout: &Layout, ready: bool) {
+#[inline(never)]
+pub fn readiness(pixels: &mut dyn Pixels, theme: &Theme, layout: &Layout, ready: bool) {
     let p = &theme.palette;
     let area = layout.readiness;
     let menu = Paint::Solid(p.menu);
@@ -278,8 +283,9 @@ pub fn readiness(pixels: &mut impl Pixels, theme: &Theme, layout: &Layout, ready
     );
 }
 
+#[inline(never)]
 pub fn icon(
-    pixels: &mut impl Pixels,
+    pixels: &mut dyn Pixels,
     x: usize,
     y: usize,
     app: Icon,

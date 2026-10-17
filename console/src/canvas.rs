@@ -96,8 +96,9 @@ impl Paint {
     }
 }
 
+#[inline(never)]
 pub fn rect(
-    pixels: &mut impl Pixels,
+    pixels: &mut dyn Pixels,
     x: usize,
     y: usize,
     width: usize,
@@ -112,8 +113,9 @@ pub fn rect(
     }
 }
 
+#[inline(never)]
 pub fn rounded(
-    pixels: &mut impl Pixels,
+    pixels: &mut dyn Pixels,
     x: usize,
     y: usize,
     width: usize,
@@ -128,7 +130,7 @@ pub fn rounded(
 /// A covered interior needs no stores or wallpaper composition. Keep the
 /// corner band so curved borders and shadows remain continuous.
 pub fn rounded_border(
-    pixels: &mut impl Pixels,
+    pixels: &mut dyn Pixels,
     x: usize,
     y: usize,
     width: usize,
@@ -193,7 +195,7 @@ pub fn rounded_border(
 }
 
 pub fn shadow(
-    pixels: &mut impl Pixels,
+    pixels: &mut dyn Pixels,
     x: usize,
     y: usize,
     width: usize,
@@ -222,8 +224,9 @@ pub fn shadow(
     }
 }
 
+#[inline(never)]
 pub fn label(
-    pixels: &mut impl Pixels,
+    pixels: &mut dyn Pixels,
     mut x: usize,
     y: usize,
     bytes: &[u8],
@@ -260,7 +263,7 @@ pub fn label(
 
 /// Small icon strokes, with rounded caps and 4x4 coverage at their edges.
 pub fn stroke(
-    pixels: &mut impl Pixels,
+    pixels: &mut dyn Pixels,
     a: (usize, usize),
     b: (usize, usize),
     width: usize,

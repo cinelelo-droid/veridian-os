@@ -7,7 +7,15 @@ use crate::{
     layout::Rect,
     theme::Theme,
 };
-const TABS: &[&[u8]] = &[b"Comecar", b"Atalhos", b"Terminal", b"Notas"];
+const TABS: &[&[u8]] = &[
+    b"Comecar",
+    b"Atalhos",
+    b"Terminal",
+    b"Notas",
+    b"Ficheiros",
+    b"Calculo",
+];
+pub const QUERY: Rect = Rect::new(56, 154, 688, 30);
 const PAGES: &[&[&[u8]]] = &[
     &[
         b"Bem-vindo ao VeridianOS",
@@ -41,35 +49,113 @@ const PAGES: &[&[&[u8]]] = &[
         b"Arrasta texto ou usa Shift+setas. Ctrl+A seleciona tudo.",
         b"Ctrl+C copia; Ctrl+X corta; Ctrl+V cola na nota.",
         b"Ctrl+Z desfaz; Ctrl+Y refaz neste documento.",
-        b"Ctrl+F pesquisa; Enter ou Ctrl+G salta ao resultado seguinte.",
+        b"Ctrl+F pesquisa. Ctrl+G abre ferramentas; Ctrl+O mostra estrutura.",
         b"Ctrl+S guarda na RAM; Ctrl+N limpa a nota atual.",
         b"Ctrl+T novo separador. Ctrl+Tab alterna. Ctrl+W fecha.",
+    ],
+    &[
+        b"Navegar e ler ficheiros",
+        b"Disco e RAM sao raizes planas. Alt+setas percorre o historico.",
+        b"Ctrl+F filtra nomes; Ordem alterna nome e tamanho.",
+        b"Enter le texto ou hexadecimal. Ctrl+P abre propriedades.",
+        b"Ctrl+B guarda um favorito. Recentes guarda leituras aceites.",
+        b"Copiar p/ RAM cria um nome novo; nao substitui ficheiros.",
+        b"Favoritos, Recentes e ficheiros RAM duram esta sessao.",
+    ],
+    &[
+        b"Calculadora de inteiros (F12)",
+        b"Usa + - * / %, parenteses e Enter. A divisao trunca para zero.",
+        b"M+ e M- acumulam o resultado; MR insere memoria; MC limpa.",
+        b"A insere o ultimo resultado valido. Setas recuperam calculos.",
+        b"Overflow e divisao por zero recusam a operacao.",
+        b"A memoria e o historico duram esta sessao.",
     ],
 ];
 pub struct Help {
     pub page: usize,
+    pub query: crate::buffer::Buffer<32>,
+    pub searching: bool,
+    pub error: Option<&'static str>,
 }
 impl Help {
     pub const fn new() -> Self {
-        Self { page: 0 }
+        Self {
+            page: 0,
+            query: crate::buffer::Buffer::new(),
+            searching: false,
+            error: None,
+        }
     }
     fn tab(index: usize) -> Rect {
-        Rect::new(52 + index * 150, 112, 136, 32)
+        Rect::new(52 + index * 116, 112, 108, 32)
     }
+    #[inline(never)]
+    pub fn matches(&self, page: usize) -> bool {
+        self.query.len == 0
+            || core::iter::once(TABS[page])
+                .chain(PAGES[page].iter().copied())
+                .any(|line| {
+                    line.windows(self.query.len)
+                        .any(|w| w.eq_ignore_ascii_case(self.query.value()))
+                })
+    }
+    #[inline(never)]
+    pub fn count(&self) -> usize {
+        (0..PAGES.len()).filter(|&i| self.matches(i)).count()
+    }
+    pub fn clear(&mut self) {
+        self.query.clear();
+        self.searching = false;
+        self.error = None;
+    }
+    #[inline(never)]
     pub fn navigate(&mut self, key: Navigation) {
-        self.page = match key {
-            Navigation::Up | Navigation::PageUp => self.page.saturating_sub(1),
-            Navigation::Down | Navigation::PageDown => (self.page + 1).min(PAGES.len() - 1),
-        };
+        let forward = matches!(key, Navigation::Down | Navigation::PageDown);
+        for distance in 1..=PAGES.len() {
+            let page = if forward {
+                (self.page + distance) % PAGES.len()
+            } else {
+                (self.page + PAGES.len() - distance) % PAGES.len()
+            };
+            if self.matches(page) {
+                self.page = page;
+                break;
+            }
+        }
     }
+    pub fn edit(&mut self, key: crate::keyboard::Edit) {
+        if self.searching {
+            self.query.edit(key);
+        }
+    }
+    #[inline(never)]
     pub fn key(&mut self, byte: u8) {
-        if byte == b'\t' {
-            self.page = (self.page + 1) % PAGES.len();
+        self.error = None;
+        match byte {
+            6 => self.searching = true,
+            27 => self.clear(),
+            b'\n' | b'\r' => self.searching = false,
+            b'\t' => self.navigate(Navigation::Down),
+            8 | 127 | 21 | b' '..=b'~' => {
+                self.searching = true;
+                if !self.query.key(byte) && byte >= 32 {
+                    self.error = Some("Maximo de 32 caracteres.");
+                }
+                if !self.matches(self.page) {
+                    self.navigate(Navigation::Down);
+                }
+            }
+            _ => {}
         }
     }
     pub fn click(&mut self, x: usize, y: usize) -> Option<App> {
+        if controls::contains(QUERY, x, y) {
+            self.searching = true;
+            return None;
+        }
         for index in 0..TABS.len() {
             if controls::contains(Self::tab(index), x, y) {
+                self.clear();
                 self.page = index;
             }
         }
@@ -83,13 +169,52 @@ impl Help {
         }
         None
     }
+    #[inline(never)]
     pub fn paint(&self, pixels: &mut impl Pixels, theme: &Theme) {
         canvas::rect(pixels, 32, 100, 736, 400, Paint::Solid(theme.palette.paper));
         for (index, label) in TABS.iter().enumerate() {
             controls::button(pixels, theme, Self::tab(index), label, self.page == index);
         }
-        for (index, line) in PAGES[self.page].iter().enumerate() {
-            controls::text(pixels, theme, 56, 174 + index * 35, line, index != 0);
+        controls::button(pixels, theme, QUERY, b"", self.searching);
+        let bg = if self.searching {
+            theme.palette.accent
+        } else {
+            theme.palette.menu
+        };
+        let ink = if self.searching {
+            theme.palette.paper
+        } else {
+            theme.palette.ink
+        };
+        crate::canvas::label(
+            pixels,
+            64,
+            162,
+            if self.query.len == 0 {
+                b"Pesquisar em toda a ajuda (Ctrl+F)"
+            } else {
+                self.query.value()
+            },
+            crate::fonts::UI,
+            ink,
+            Paint::Solid(bg),
+        );
+        let count = self.count();
+        if count == 0 {
+            controls::text(
+                pixels,
+                theme,
+                56,
+                208,
+                b"Sem resultados. Esc limpa a pesquisa.",
+                true,
+            );
+        }
+        for (index, line) in PAGES[self.page].iter().filter(|_| count != 0).enumerate() {
+            controls::text(pixels, theme, 56, 196 + index * 30, line, index != 0);
+        }
+        if let Some(error) = self.error {
+            controls::text(pixels, theme, 56, 426, error.as_bytes(), true);
         }
         for (index, label) in [
             b"Abrir Ficheiros" as &[u8],
