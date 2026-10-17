@@ -7,7 +7,7 @@ mod tests {
     fn appearance_and_geometry_are_separate_from_terminal_state() {
         let model = read_anchor("console/src/desktop.rs");
         assert!(model.contains("components::scene("));
-        assert!(model.contains("self.theme = theme"));
+        assert!(model.contains("self.theme = *theme"));
         assert!(!model.contains("0xfdfdff"));
         assert!(!model.contains("0x303443"));
         assert!(read_anchor("console/src/theme.rs").contains("pub const THEMES"));
@@ -29,7 +29,9 @@ mod tests {
         );
         let graphics = read_anchor("console/src/graphics.rs");
         assert!(graphics.contains("THEME_REQUESTED.try_update"));
-        assert!(graphics.contains("desktop.set_theme(theme::at_generation(requested))"));
+        assert!(graphics.contains(
+            "desktop.set_accessible(theme::at_generation(requested),workspace.preferences.access)"
+        ));
         // U65: damage can narrow a strip without widening the provider's budget.
         assert!(read_anchor("console/src/damage.rs").contains("pub const LINES: usize = 24"));
         assert!(graphics.contains("crate::damage::Clip"));
