@@ -936,14 +936,18 @@ try {
                 # repeatable (no retype failure, no truncated output).
                 @{ Command = 'mem'; Expected = 'System Telemetry Statistics:' },
                 @{ Command = 'mem'; Expected = 'System Telemetry Statistics:' },
-                # Lane-11 exec loader: `run hello` spawns hello.elf from
-                # the initramfs via the exec service; the second run
-                # claims a fresh child window (repeatability), the
-                # traversal-ish name is rejected client-side, and the
-                # absent member fails closed server-side.
-                @{ Command = 'run hello'; Expected = 'spawned tid=' },
-                @{ Command = 'run hello'; Expected = 'spawned tid=' },
-                @{ Command = 'run ..'; Expected = 'invalid program name' },
+                # LANE-03 dynamic-spawn lifecycle gate: `run hello`
+                # claims dynamic row 0 via the spawn service, `kill 0`
+                # tears it down (TCB delete, then cnode/endpoint/scratch
+                # revoke with the doomed VSpace reaped kernel-side), and
+                # the second `run hello` must spawn on the reclaimed row —
+                # proving slots are reusable. `tasks` lists the table;
+                # traversal-ish and absent names still fail closed.
+                @{ Command = 'run hello'; Expected = 'component spawned' },
+                @{ Command = 'tasks'; Expected = 'run-spawned tasks' },
+                @{ Command = 'kill 0'; Expected = 'kill: task 0 terminated' },
+                @{ Command = 'run hello'; Expected = 'component spawned' },
+                @{ Command = 'run ..'; Expected = 'invalid component name' },
                 @{ Command = 'run nosuch'; Expected = 'not found' }
             )
             $shellStep = 0

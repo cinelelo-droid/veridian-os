@@ -256,10 +256,19 @@ pub(crate) fn recv_word(endpoint_cptr: u64, out: &mut libveridian::types::RecvOu
 }
 
 pub(crate) fn retype_endpoint(dest_cptr: u64) -> u64 {
+    retype_endpoint_from(CPTR_BOOTSTRAP_UNTYPED, dest_cptr)
+}
+
+/// Lane-03 (spawn-srv): source-parameterized endpoint retype. The
+/// dynamic-spawn path draws objects from `CPTR_FRAME_UNTYPED` (the
+/// dedicated frame pool still has headroom after the bootstrap untyped
+/// reaches its watermark); boot-time services keep the bootstrap
+/// variant above.
+pub(crate) fn retype_endpoint_from(source_cptr: u64, dest_cptr: u64) -> u64 {
     unsafe {
         syscall(
             SYS_RETYPE,
-            CPTR_BOOTSTRAP_UNTYPED,
+            source_cptr,
             dest_cptr,
             CAP_TYPE_ENDPOINT,
             ENDPOINT_SIZE_BITS as u64,
@@ -269,10 +278,16 @@ pub(crate) fn retype_endpoint(dest_cptr: u64) -> u64 {
 }
 
 pub(crate) fn retype_cnode_into(dest_cptr: u64, radix_bits: u64) -> u64 {
+    retype_cnode_from_into(CPTR_BOOTSTRAP_UNTYPED, dest_cptr, radix_bits)
+}
+
+/// Lane-03 (spawn-srv): source-parameterized cnode retype (see
+/// `retype_endpoint_from`).
+pub(crate) fn retype_cnode_from_into(source_cptr: u64, dest_cptr: u64, radix_bits: u64) -> u64 {
     unsafe {
         syscall(
             SYS_RETYPE,
-            CPTR_BOOTSTRAP_UNTYPED,
+            source_cptr,
             dest_cptr,
             CAP_TYPE_CNODE,
             radix_bits,
@@ -452,10 +467,16 @@ pub(crate) fn retype_frame_4k() -> u64 {
 }
 
 pub(crate) fn retype_tcb(dest_cptr: u64) -> u64 {
+    retype_tcb_from(CPTR_BOOTSTRAP_UNTYPED, dest_cptr)
+}
+
+/// Lane-03 (spawn-srv): source-parameterized TCB retype (see
+/// `retype_endpoint_from`).
+pub(crate) fn retype_tcb_from(source_cptr: u64, dest_cptr: u64) -> u64 {
     unsafe {
         syscall(
             SYS_RETYPE,
-            CPTR_BOOTSTRAP_UNTYPED,
+            source_cptr,
             dest_cptr,
             CAP_TYPE_TCB,
             TCB_SIZE_BITS as u64,

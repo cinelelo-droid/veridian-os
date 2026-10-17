@@ -28,9 +28,8 @@ use libveridian::types::*;
 use runtime::*;
 use veridian_shared::syscall_abi::*;
 
+mod dynrows;
 mod elfplan;
-mod exec;
-mod execproto;
 mod loader;
 mod registry_srv;
 mod spawn_report;
@@ -2212,16 +2211,11 @@ fn sender_loop(_endpoint_cptr: u64) -> ! {
         }
     }
 
-    // -- Interactive services first: exec server + console + shell --
-    // The exec service comes up before the shell: its endpoint must
-    // exist when `validate_console_and_shell` provisions the shell
-    // CSpace so the slot-12 mint lands. A failed service degrades to a
-    // shell without `run` — the mint is skipped and every CALL would
-    // fail closed, so boot continues either way.
-    let exec_service_ok = crate::exec::setup_exec_service();
-    if !exec_service_ok {
-        print("[init] exec service unavailable — shell 'run' will be inert\n");
-    }
+    // -- Interactive services first: spawn server + console + shell --
+    // The spawn service is provisioned inside `validate_console_and_shell`
+    // itself (its endpoint mint targets the shell CSpace created there).
+    // A failed service degrades to a shell without `run` — the mint is
+    // skipped and every CALL fails closed, so boot continues either way.
 
     // The console server and the interactive shell are persistent
     // user-facing services, not self-tests — spawn them before the
@@ -2233,7 +2227,7 @@ fn sender_loop(_endpoint_cptr: u64) -> ! {
     // this is independent of the Phase 1-5 results. The PS/2 keyboard
     // driver still spawns later in its own phase — the COM1 serial input
     // bridge armed here feeds the console immediately.
-    if !validate_console_and_shell(exec_service_ok) {
+    if !validate_console_and_shell() {
         loop {
             yield_now();
         }
@@ -2649,10 +2643,11 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
 
         if initramfs_size > 0 {
             print("[init] Initramfs loaded successfully at ring 3!\n");
-            // Lane-11 exec loader: keep the archive reachable after this
-            // scope ends so the exec server can resolve `run <prog>`
-            // lookups for the life of the boot.
-            crate::exec::stash_initramfs(initramfs_ptr, initramfs_size);
+            // Lane-03 spawn service: keep the archive reachable after
+            // this scope ends so the spawn server can resolve `run
+            // <name>` lookups for the life of the boot.
+            INITRAMFS_BASE.store(initramfs_ptr as u64, Ordering::Release);
+            INITRAMFS_LEN.store(initramfs_size as u64, Ordering::Release);
 
             // Create the Registry Endpoint
             if crate::runtime::retype_endpoint(crate::runtime::CPTR_REGISTRY_ENDPOINT) == u64::MAX {
@@ -5104,6 +5099,594 @@ extern "C" fn console_server_entry() -> ! {
 #[unsafe(link_section = ".console_srv.text.end")]
 static CONSOLE_SRV_PAYLOAD_END: u8 = 0;
 
+// ─── Lane-03 `run <name>` dynamic component spawn service ─────────────
+// An init-managed thread (init's own VSpace/CSpace) answers IPC requests
+// on CPTR_SPAWN_ENDPOINT, resolves component names against the embedded
+// initramfs registry and calls `loader::spawn_component`. All cap
+// authority (untyped retype, CNode ops, VSpace creation, TCB control)
+// stays inside init: the shell only ever holds a WRITE endpoint cap.
+//
+// Lane-03 lifecycle: rows are REUSABLE. `kill <idx>` tears the row down
+// for real — SYS_TCB_DELETE (which records the orphaned child VSpace for
+// the kernel's post-switch reaper and unbinds the TCB object), then
+// SYS_CNODE_REVOKE on the child's root CNode (CDT subtree: every minted
+// endpoint/scratch/registry cap and every banked frame cap dies with the
+// object), plus revokes on the init-side endpoint/scratch mint roots so
+// those objects are reclaimed too. The TCB cap itself is kept: TCB
+// objects are scheduler-managed (never freed by cap reclamation), so the
+// surviving unbound object is REBOUND by `tcb_create` on the next spawn
+// instead of leaking a registry slot per cycle. A component that exits
+// on its own is detected lazily on the next request: the TCB probe
+// (SYS_TCB_SET_PRIORITY on the row's cap) fails once the kernel reaper
+// has unbound the dead generation, and the row is reaped identically.
+
+/// Initramfs location published at boot so the spawn server can resolve
+/// component names long after the boot-time spawn phase ran.
+static INITRAMFS_BASE: AtomicU64 = AtomicU64::new(0);
+static INITRAMFS_LEN: AtomicU64 = AtomicU64::new(0);
+
+/// Root-CNode slots for the spawn service itself.
+const CPTR_SPAWN_ENDPOINT: u64 = 142;
+const CPTR_SPAWN_TCB: u64 = 143;
+/// Slot inside the shell's own CSpace where the spawn endpoint cap is
+/// minted (shell CSpace layout: 0=self, 10=wait notif, 11=console notif).
+const SHELL_CSPACE_SPAWN_SLOT: u64 = 12;
+
+/// `run` request: word0 of the SYS_CALL payload carries this opcode.
+const SPAWN_OP_RUN: u64 = 1;
+/// `ls`/`lsinit`: enumerate initramfs members into the svc page.
+const SPAWN_OP_LS: u64 = 2;
+/// `tasks`/`threads`: dump the run-spawned component table into the
+/// svc page.
+const SPAWN_OP_TASKS: u64 = 3;
+/// `kill <idx>`: tear down run-spawn row `out.words[1]` (see header).
+const SPAWN_OP_KILL: u64 = 4;
+/// Label used on both the request and the reply for log-line auditing.
+const SPAWN_LABEL: u64 = 0x5255_4E00; // "RUN\0"
+const SPAWN_REPLY_OK: u64 = 0;
+const SPAWN_REPLY_NOT_FOUND: u64 = 1;
+const SPAWN_REPLY_SPAWN_FAILED: u64 = 2;
+const SPAWN_REPLY_TABLE_FULL: u64 = 3;
+const SPAWN_REPLY_BAD_NAME: u64 = 4;
+const SPAWN_REPLY_BAD_OP: u64 = 5;
+/// Name resolved in the initramfs but the member bytes are not an ELF
+/// image (e.g. `run dummy.safetensors`) — distinct from NOT_FOUND so the
+/// shell can tell "typo" apart from "not a program".
+const SPAWN_REPLY_NOT_ELF: u64 = 6;
+/// `kill <idx>`: row index outside 0..DYN_SPAWN_MAX.
+const SPAWN_REPLY_BAD_INDEX: u64 = 7;
+/// `kill <idx>`: row exists but is not LIVE (never spawned, mid-drain,
+/// or already reaped).
+const SPAWN_REPLY_NOT_RUNNING: u64 = 8;
+/// `kill <idx>`: SYS_TCB_DELETE refused (target owns a core switch
+/// slot / mid switch-out / in a vCPU run) — transient, retryable.
+const SPAWN_REPLY_KILL_FAILED: u64 = 9;
+/// Data-op reply tag: reply word0 = SPAWN_REPLY_DATA | page_byte_len.
+/// Bit 63 is impossible to confuse with the small status codes above —
+/// but it IS set in the u64::MAX-class error sentinels, so the shell
+/// must test IPC errors BEFORE testing this tag.
+const SPAWN_REPLY_DATA: u64 = 1 << 63;
+
+/// One 4 KiB frame shared between init (spawn-srv formats `ls`/`tasks`
+/// listings here, RW) and the shell (read-only). Mapped at the same
+/// vaddr in both VSpaces. The IPC reply carries the byte count
+/// (SPAWN_REPLY_DATA|len), so a full listing costs exactly one SYS_CALL
+/// round-trip — the reply direction carries word0+label only, no extra
+/// words.
+const CPTR_SHELL_SVC_FRAME: u64 = 2004;
+const SVC_PAGE_VADDR: u64 = 0x9400_0000;
+const SVC_PAGE_SIZE: usize = 4096;
+
+/// Spawn-service thread stack: the kernel's auto-provisioned user stack
+/// is a single 4 KiB page — far too small for the OP_RUN path, which
+/// walks the initramfs tar and parses/loads ELF headers (ElfImage::parse
+/// + spawn_component). Provision 64 KiB of RW stack pages in init's
+/// VSpace instead and pass an explicit top. Slots 2100.. sit above the
+/// shell rodata frames (2005..209x) and below the 3100 self-test window.
+const CPTR_SPAWN_STACK_FRAME_BASE: u64 = 2100;
+const SPAWN_SRV_STACK_PAGES: u64 = 16;
+const SPAWN_SRV_STACK_VADDR: u64 = 0x9500_0000;
+/// Set once the frame is mapped into init's VSpace; spawn-srv refuses
+/// data ops until then so a torn-down Phase 6 can never write an
+/// unmapped page from the service thread.
+static SVC_PAGE_LIVE: AtomicBool = AtomicBool::new(false);
+
+/// Component name wire format: up to 7 extra u64 words = 56 bytes.
+const SPAWN_NAME_MAX: usize = dynrows::SPAWN_NAME_MAX;
+/// Dynamic-spawn rows: (cnode, tcb, endpoint, scratch) per component,
+/// disjoint from every boot-time slot window. The cnode/tcb pair lives
+/// in the agent-pattern block 250+row*10/251+row*10 (agent_idx 5..=8
+/// are never used by boot-time agents); the endpoint/scratch pair lives
+/// at 144+row*4/145+row*4 — NOT the old 350+row*10 window, which the
+/// merged VFS server claims as its frame window (342..490).
+const DYN_SPAWN_MAX: u64 = dynrows::DYN_SPAWN_MAX as u64;
+/// Single root frame slot recycled for every mapped component page.
+/// Slot 493 sits in the free gap between the AGENT_MEM grant tanks
+/// (491/492) and the agent frame window base (500).
+const DYN_FRAME_RECYCLE_SLOT: u64 = 493;
+/// Bounded heap grant per component (64 × 4 KiB = 256 KiB) at
+/// AGENT_HEAP_BASE, sourced from the frame untyped — never from the
+/// exhausted AGENT_MEM pool that boot-time agents draw on.
+const DYN_HEAP_PAGES: u64 = 64;
+
+/// Only the spawn-server thread reads/writes this table (requests
+/// serialize on the endpoint), so a plain `static mut` + `&raw` access
+/// is sound — no second accessor exists to race. The row model itself
+/// (FREE/LIVE/DRAINING transitions, lowest-free allocation, `tcb_warm`
+/// rebind tracking) is the pure state machine in `init/src/dynrows.rs`,
+/// host-tested in `init/tests/exec-loader-host`.
+static mut DYN_TASKS: dynrows::DynRows = dynrows::DynRows::new();
+
+/// Revoke the row's init-side caps that die on teardown. The child
+/// CNode root (250+row*10) takes its whole CDT subtree with it — the
+/// minted self-TCB/registry/endpoint/scratch caps AND every banked
+/// frame cap — so the contained objects lose their last references and
+/// the deferred reclaim/orphan sweep frees them. The endpoint
+/// (144+row*4) and scratch frame (145+row*4) mint roots in init's own
+/// CSpace are revoked so their objects are reclaimed too. The TCB cap
+/// at 251+row*10 is deliberately kept: the object is scheduler-managed
+/// (rebind on respawn) and its cap holds no reclaimable memory.
+///
+/// Return: true once every revoke was accepted (0 or
+/// SYS_ERR_RECLAIM_RETAINED — authority is gone either way; a retained
+/// verdict only defers the object free, the slots are already empty).
+/// u64::MAX means "no cap in that slot" (already clean) or a real
+/// refusal; both are treated as retryable here — a row whose retypes
+/// later collide with a surviving cap fails spawn and re-drains.
+fn spawn_reap_row(row: u64) -> bool {
+    let cnode_slot = 250 + row * 10;
+    let endpoint_slot = 144 + row * 4;
+    let scratch_slot = 145 + row * 4;
+    let mut clean = true;
+    for slot in [cnode_slot, endpoint_slot, scratch_slot] {
+        let rc = cnode_revoke(slot);
+        if rc == u64::MAX {
+            // Empty slot (nothing to do) is the common case on respawn
+            // after a partial spawn; a real refusal stays retried via
+            // the DRAINING state.
+            clean = false;
+        } else if rc == SYS_ERR_RECLAIM_RETAINED {
+            print("[spawn-srv] revoke retained (deferred reclaim) slot=");
+            print_u64(slot);
+            print("\n");
+        }
+    }
+    clean
+}
+
+/// Probe whether a LIVE row's child thread is still bound. After the
+/// kernel reaps an exited thread (`reap_exited_thread` → delete_thread
+/// → unbind sweep) the TCB object's binding is dead and this probe
+/// fails — the row's caps are then revoked and the row returns to FREE.
+/// A `kill`-style SYS_TCB_DELETE lands in the same state. The probe
+/// itself is idempotent: the spawn path sets priority 128 at create
+/// time, so re-setting 128 on a healthy child changes nothing.
+fn spawn_row_alive(row: u64) -> bool {
+    tcb_set_priority(251 + row * 10, 128) != u64::MAX
+}
+
+/// Exit-detection sweep: run at the top of every spawn-srv request.
+/// LIVE rows whose TCB binding died (natural exit reaped by the kernel,
+/// or a SYS_TCB_DELETE that outran the row flag) are drained; DRAINING
+/// rows retry their outstanding revokes and graduate to FREE once the
+/// slots report clean. Never blocks: every op is a single syscall.
+fn sweep_spawn_rows() {
+    let rows = &raw mut DYN_TASKS;
+    for i in 0..DYN_SPAWN_MAX {
+        let state = unsafe { (*rows).state(i as usize) };
+        match state {
+            dynrows::DYN_ROW_LIVE => {
+                if !spawn_row_alive(i) {
+                    unsafe {
+                        (*rows).begin_drain(i as usize);
+                    }
+                    print("[spawn-srv] row ");
+                    print_u64(i);
+                    print(" thread gone — draining\n");
+                }
+            }
+            dynrows::DYN_ROW_DRAINING => {
+                if spawn_reap_row(i) {
+                    unsafe {
+                        (*rows).finish_drain(i as usize);
+                    }
+                    print("[spawn-srv] row ");
+                    print_u64(i);
+                    print(" reclaimed — free for reuse\n");
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Byte-wise writer over the shared svc page (init-side mapping at
+/// SVC_PAGE_VADDR). Bounded: every write is checked against
+/// SVC_PAGE_SIZE; `full` latches the truncation so callers can append
+/// a trailer. Stale bytes beyond `pos` are never republished — the
+/// reply word carries `pos` as the authoritative length.
+struct SvcWriter {
+    pos: usize,
+    full: bool,
+}
+impl SvcWriter {
+    fn new() -> Self {
+        Self {
+            pos: 0,
+            full: false,
+        }
+    }
+    fn byte(&mut self, b: u8) {
+        if self.pos >= SVC_PAGE_SIZE {
+            self.full = true;
+            return;
+        }
+        unsafe {
+            core::ptr::write_volatile((SVC_PAGE_VADDR as *mut u8).add(self.pos), b);
+        }
+        self.pos += 1;
+    }
+    fn bytes(&mut self, s: &[u8]) {
+        for &b in s {
+            self.byte(b);
+        }
+    }
+    /// Decimal, right-aligned in `width` columns (space-padded).
+    fn u64_pad(&mut self, val: u64, width: usize) {
+        let mut buf = [0u8; 20];
+        let mut n = 0usize;
+        let mut v = val;
+        if v == 0 {
+            buf[0] = b'0';
+            n = 1;
+        }
+        while v > 0 {
+            buf[n] = b'0' + (v % 10) as u8;
+            n += 1;
+            v /= 10;
+        }
+        let mut pad = width.saturating_sub(n);
+        while pad > 0 {
+            self.byte(b' ');
+            pad -= 1;
+        }
+        while n > 0 {
+            n -= 1;
+            self.byte(buf[n]);
+        }
+    }
+    fn u64_dec(&mut self, val: u64) {
+        self.u64_pad(val, 0);
+    }
+    /// Room check for a worst-case line of `need` bytes (entry names
+    /// can reach 100 bytes) so a truncated tail is a clean trailer
+    /// line instead of a half-written row.
+    fn room(&self, need: usize) -> bool {
+        self.pos + need <= SVC_PAGE_SIZE
+    }
+}
+
+/// Spawn-service request dispatcher. The shell holds only a WRITE cap
+/// on CPTR_SPAWN_ENDPOINT, so every op lands here serialized on the
+/// service thread. The row sweep runs first so a component that exited
+/// since the last request is reclaimed before allocation decisions.
+fn handle_spawn_request(word0: u64, out: &RecvOutput) -> u64 {
+    sweep_spawn_rows();
+    match word0 {
+        SPAWN_OP_RUN => spawn_op_run(out),
+        SPAWN_OP_LS => spawn_op_ls(),
+        SPAWN_OP_TASKS => spawn_op_tasks(),
+        SPAWN_OP_KILL => spawn_op_kill(out.words[1]),
+        _ => {
+            print("[spawn-srv] bad op word0\n");
+            SPAWN_REPLY_BAD_OP
+        }
+    }
+}
+
+/// `ls`/`lsinit`: enumerate initramfs members into the svc page —
+/// header with the entry count, then one `  <size>  <name>` line each.
+/// Reply: SPAWN_REPLY_DATA|written_len.
+fn spawn_op_ls() -> u64 {
+    if !SVC_PAGE_LIVE.load(Ordering::Acquire) {
+        print("[spawn-srv] ls refused: svc page not mapped\n");
+        return SPAWN_REPLY_SPAWN_FAILED;
+    }
+    let base = INITRAMFS_BASE.load(Ordering::Acquire);
+    let len = INITRAMFS_LEN.load(Ordering::Acquire);
+    if base == 0 || len == 0 {
+        print("[spawn-srv] ls: no initramfs published\n");
+        return SPAWN_REPLY_SPAWN_FAILED;
+    }
+    let archive = tar::TarArchive::new(base as *const u8, len as usize);
+    let mut count = 0usize;
+    archive.for_each_entry(|_, _| count += 1);
+    let mut w = SvcWriter::new();
+    w.bytes(b"initramfs contents (");
+    w.u64_dec(count as u64);
+    w.bytes(b" entries):\r\n");
+    archive.for_each_entry(|name, size| {
+        // Worst-case line: 2 + 8 + 2 + 100 + 2 = 114 bytes.
+        if w.room(114) {
+            w.bytes(b"  ");
+            w.u64_pad(size as u64, 8);
+            w.bytes(b"  ");
+            w.bytes(name.as_bytes());
+            w.bytes(b"\r\n");
+        } else {
+            w.full = true;
+        }
+    });
+    if w.full {
+        w.bytes(b"  ... (truncated)\r\n");
+    }
+    print("[spawn-srv] ls served ");
+    print_u64(count as u64);
+    print(" initramfs entries\n");
+    SPAWN_REPLY_DATA | (w.pos as u64)
+}
+
+/// `tasks`/`threads`: dump the run-spawn table into the svc page.
+/// Reply: SPAWN_REPLY_DATA|written_len.
+fn spawn_op_tasks() -> u64 {
+    if !SVC_PAGE_LIVE.load(Ordering::Acquire) {
+        return SPAWN_REPLY_SPAWN_FAILED;
+    }
+    let mut w = SvcWriter::new();
+    let rows = &raw mut DYN_TASKS;
+    let used = unsafe { (*rows).in_use() } as u64;
+    w.bytes(b"run-spawned tasks (");
+    w.u64_dec(used);
+    w.bytes(b"/");
+    w.u64_dec(DYN_SPAWN_MAX);
+    w.bytes(b" rows in use):\r\n");
+    for i in 0..DYN_SPAWN_MAX {
+        if !w.room(80) {
+            w.full = true;
+            break;
+        }
+        let state = unsafe { (*rows).state(i as usize) };
+        w.bytes(b"  [");
+        w.u64_dec(i);
+        w.bytes(b"]  ");
+        match state {
+            dynrows::DYN_ROW_FREE => {
+                w.bytes(b"(free)\r\n");
+                continue;
+            }
+            dynrows::DYN_ROW_LIVE => {
+                w.bytes(unsafe { (*rows).name(i as usize) });
+                w.bytes(b"  tcb_slot=");
+                w.u64_dec(251 + i * 10);
+                w.bytes(b"  spawned");
+            }
+            _ => {
+                w.bytes(unsafe { (*rows).name(i as usize) });
+                w.bytes(b"  tcb_slot=");
+                w.u64_dec(251 + i * 10);
+                w.bytes(b"  draining");
+            }
+        }
+        w.bytes(b"\r\n");
+    }
+    if used == 0 {
+        w.bytes(b"  (none - 'run <name>' spawns one)\r\n");
+    }
+    if w.full {
+        w.bytes(b"  ... (truncated)\r\n");
+    }
+    SPAWN_REPLY_DATA | (w.pos as u64)
+}
+
+/// `kill <idx>`: full teardown of a run-spawn row. Order:
+///   1. SYS_TCB_DELETE on the row's TCB cap — the kernel unbinds the
+///      dead generation's TCB-object binding and (lane-03) records the
+///      orphaned child VSpace for the post-switch reaper, which destroys
+///      it once it is no longer any CPU's active CR3. The TCB cap at
+///      251+idx*10 survives: the scheduler-managed object is rebound on
+///      the row's next spawn.
+///   2. `spawn_reap_row` revokes the child CNode subtree plus the
+///      endpoint/scratch mint roots — the child CSpace, every banked
+///      frame cap, and the init-side mint roots die; the deferred
+///      reclaim pass frees the objects.
+/// Refusals are fail-closed in the kernel: a busy thread keeps running
+/// unharmed and the row stays LIVE for a retry.
+fn spawn_op_kill(idx: u64) -> u64 {
+    if idx >= DYN_SPAWN_MAX {
+        print("[spawn-srv] kill: index out of range\n");
+        return SPAWN_REPLY_BAD_INDEX;
+    }
+    let rows = &raw mut DYN_TASKS;
+    let state = unsafe { (*rows).state(idx as usize) };
+    if state != dynrows::DYN_ROW_LIVE {
+        print("[spawn-srv] kill: task not running\n");
+        return SPAWN_REPLY_NOT_RUNNING;
+    }
+    let tcb_slot = 251 + idx * 10;
+    if tcb_delete(tcb_slot) == u64::MAX {
+        print("[spawn-srv] kill refused (thread busy/mid-switch)\n");
+        return SPAWN_REPLY_KILL_FAILED;
+    }
+    unsafe {
+        (*rows).begin_drain(idx as usize);
+    }
+    if spawn_reap_row(idx) {
+        unsafe {
+            (*rows).finish_drain(idx as usize);
+        }
+        print("[spawn-srv] row ");
+        print_u64(idx);
+        print(" reclaimed — free for reuse\n");
+    }
+    print("[spawn-srv] killed run-component row ");
+    print_u64(idx);
+    print("\n");
+    SPAWN_REPLY_OK
+}
+
+/// Resolve `<name>` or `<name>.elf` in the initramfs registry and spawn
+/// it. Runs on the spawn-server thread (init VSpace/CSpace).
+fn spawn_op_run(out: &RecvOutput) -> u64 {
+    // Unpack the name: little-endian bytes across out.words[1..=7],
+    // NUL- or boundary-terminated. out.words[0] duplicates word0.
+    let mut name = [0u8; 64];
+    let mut name_len = 0usize;
+    'unpack: for w in 1..8usize {
+        let word = out.words[w];
+        for b in 0..8usize {
+            let byte = ((word >> (b * 8)) & 0xFF) as u8;
+            if byte == 0 {
+                break 'unpack;
+            }
+            if name_len >= SPAWN_NAME_MAX {
+                break 'unpack;
+            }
+            name[name_len] = byte;
+            name_len += 1;
+        }
+    }
+
+    // Sanitize: printable component names only — letters, digits, and
+    // `_ . -`; no path separators, no leading dot, bounded length.
+    if name_len == 0 || name_len > SPAWN_NAME_MAX || name[0] == b'.' {
+        print("[spawn-srv] rejected empty/oversized/dot-leading name\n");
+        return SPAWN_REPLY_BAD_NAME;
+    }
+    // Snapshot the requested name length NOW for the task table: the
+    // `<name>.elf` fallback below mutates `name`, and the row should
+    // record what the user typed, not the resolved filename.
+    let typed_name_len = name_len;
+    for i in 0..name_len {
+        let c = name[i];
+        let ok = c.is_ascii_alphanumeric() || c == b'_' || c == b'.' || c == b'-';
+        if !ok {
+            print("[spawn-srv] rejected name with illegal byte\n");
+            return SPAWN_REPLY_BAD_NAME;
+        }
+    }
+
+    let base = INITRAMFS_BASE.load(Ordering::Acquire);
+    let len = INITRAMFS_LEN.load(Ordering::Acquire);
+    if base == 0 || len == 0 {
+        print("[spawn-srv] no initramfs published\n");
+        return SPAWN_REPLY_SPAWN_FAILED;
+    }
+    let archive = tar::TarArchive::new(base as *const u8, len as usize);
+
+    // Exact lookup first, then `<name>.elf` (the registry convention).
+    let elf_data = if let Ok(name_str) = core::str::from_utf8(&name[..name_len]) {
+        match archive.find_file(name_str) {
+            Some(d) => Some(d),
+            None => {
+                if name_len + 4 <= 64 {
+                    name[name_len] = b'.';
+                    name[name_len + 1] = b'e';
+                    name[name_len + 2] = b'l';
+                    name[name_len + 3] = b'f';
+                    match core::str::from_utf8(&name[..name_len + 4]) {
+                        Ok(elf_name) => archive.find_file(elf_name),
+                        Err(_) => None,
+                    }
+                } else {
+                    None
+                }
+            }
+        }
+    } else {
+        None
+    };
+
+    let Some(elf_data) = elf_data else {
+        print("[spawn-srv] component not found in initramfs registry\n");
+        return SPAWN_REPLY_NOT_FOUND;
+    };
+    if elf_data.len() < 4
+        || elf_data[0] != 0x7F
+        || elf_data[1] != b'E'
+        || elf_data[2] != b'L'
+        || elf_data[3] != b'F'
+    {
+        print("[spawn-srv] named file is not an ELF\n");
+        return SPAWN_REPLY_NOT_ELF;
+    }
+
+    // Allocate a dynamic-spawn row — REUSABLE: the lowest FREE index
+    // wins, so a killed or exited row is handed out again.
+    let Some(row) = (unsafe { (*(&raw const DYN_TASKS)).alloc_row() }) else {
+        print("[spawn-srv] dynamic spawn table full\n");
+        return SPAWN_REPLY_TABLE_FULL;
+    };
+    let row = row as u64;
+    let cnode_slot = 250 + row * 10;
+    let tcb_slot = 251 + row * 10;
+    let endpoint_slot = 144 + row * 4;
+    let scratch_slot = 145 + row * 4;
+    let arg0 = 5 + row; // dynamic components take agent-arg0 5..=8
+    let tcb_warm = unsafe { (*(&raw const DYN_TASKS)).tcb_warm(row as usize) };
+
+    if !crate::loader::spawn_component(
+        elf_data,
+        cnode_slot,
+        tcb_slot,
+        endpoint_slot,
+        scratch_slot,
+        DYN_FRAME_RECYCLE_SLOT,
+        arg0,
+        DYN_HEAP_PAGES,
+        // The bootstrap untyped is fully consumed by boot-time
+        // allocations (watermark == size on every TCB retype); the
+        // dedicated frame untyped still has headroom and carries no
+        // per-type restriction.
+        crate::runtime::CPTR_FRAME_UNTYPED,
+        tcb_warm,
+    ) {
+        print("[spawn-srv] component spawn failed\n");
+        // The loader rollback journal already revoked every slot it
+        // touched (TCB cap included) - sweep the row slots anyway for
+        // paranoia, then clear the warm marker: the cap is gone, so
+        // the next spawn must retype a fresh TCB rather than rebind.
+        let _ = spawn_reap_row(row);
+        unsafe {
+            (*(&raw mut DYN_TASKS)).clear_tcb_warm(row as usize);
+        }
+        return SPAWN_REPLY_SPAWN_FAILED;
+    }
+    // Record the row AFTER a successful spawn — the table then never
+    // advertises a LIVE row whose thread does not exist.
+    unsafe {
+        (*(&raw mut DYN_TASKS)).mark_live(row as usize, &name[..typed_name_len]);
+    }
+    print("[spawn-srv] spawned row ");
+    print_u64(row);
+    print(" component via `run`\n");
+    SPAWN_REPLY_OK
+}
+
+/// Spawn-service server loop: reply to the previous caller, then block
+/// for the next request on CPTR_SPAWN_ENDPOINT. Managed thread inside
+/// init's VSpace/CSpace, so it may call the loader and all cap services.
+extern "C" fn spawn_server_entry() -> ! {
+    print("[spawn-srv] online: `run <name>` component spawn service\n");
+    let mut reply_word = SPAWN_REPLY_OK;
+    loop {
+        let reply = MessageRegisters::one_word(reply_word, SPAWN_LABEL);
+        let mut out = RecvOutput::new();
+        let word0 =
+            libveridian::syscalls::ipc_reply_recv(CPTR_SPAWN_ENDPOINT, &reply, &mut out, 0);
+        if word0 == u64::MAX {
+            yield_now();
+            continue;
+        }
+        // One line per received request proves the shell→server IPC leg
+        // in the serial log (a hung `run`/`ls` then splits cleanly into
+        // "never delivered" vs "replied but lost").
+        print("[spawn-srv] request w0=");
+        print_u64(word0);
+        print("\n");
+        reply_word = handle_spawn_request(word0, &out);
+    }
+}
+
 #[unsafe(no_mangle)]
 #[unsafe(link_section = ".shell.text.start")]
 static SHELL_PAYLOAD_START: u8 = 0;
@@ -5296,87 +5879,422 @@ fn raw_starts_with(a_ptr: *const u8, a_len: usize, b_ptr: *const u8, b_len: usiz
     true
 }
 
-/// Lane-11 exec loader: client-side pre-check of a `run` name —
-/// mirrors `execproto::validate_program_name` exactly (the server
-/// re-validates authoritatively; this only decides which error text
-/// the shell prints for obviously-malformed input).
+/// Lane-03 spawn service: SYS_CALL the spawn endpoint (shell CSpace
+/// slot 12). Full call-frame ABI mirrors libveridian::syscalls::ipc_call
+/// — the shell payload is freestanding, so the sequence is spelled out
+/// here. `out_ptr` must name a writable buffer in the shell VSpace;
+/// `deadline_us` bounds the reply-wait so a dead service can never hang
+/// the shell (SYS_ERR_IPC_TIMEOUT on expiry).
 #[inline(never)]
 #[unsafe(link_section = ".shell.text")]
-fn shell_name_valid(name_ptr: *const u8, name_len: usize) -> bool {
-    if name_len == 0 || name_len > 48 {
-        return false;
-    }
-    if name_len == 1 && unsafe { asm_read_u8(name_ptr) } == b'.' {
-        return false;
-    }
-    let mut i = 0usize;
-    while i < name_len {
-        let b = unsafe { asm_read_u8((name_ptr as usize + i) as *const u8) };
-        let ok = (b >= b'a' && b <= b'z')
-            || (b >= b'A' && b <= b'Z')
-            || (b >= b'0' && b <= b'9')
-            || b == b'.'
-            || b == b'_'
-            || b == b'-';
-        if !ok {
-            return false;
-        }
-        if i + 1 < name_len
-            && b == b'.'
-            && unsafe { asm_read_u8((name_ptr as usize + i + 1) as *const u8) } == b'.'
-        {
-            return false;
-        }
-        i += 1;
-    }
-    true
-}
-
-/// Lane-11 exec loader: SYS_CALL on the exec endpoint (shell slot 12).
-/// Returns the reply word0 (TID or EXEC_REPLY_ERR_BIT|code), u64::MAX on
-/// call failure, or SYS_ERR_IPC_TIMEOUT on deadline.
-#[inline(never)]
-#[unsafe(link_section = ".shell.text")]
-fn shell_exec_call(exec_slot: u64, name_words_ptr: u64, out_ptr: u64, timeout_us: u64) -> u64 {
-    let mut word0: u64;
+fn shell_ipc_call(
+    endpoint: u64,
+    word0: u64,
+    label: u64,
+    extra_count: u64,
+    extra_ptr: u64,
+    out_ptr: u64,
+    deadline_us: u64,
+) -> u64 {
+    let mut ret: u64;
     unsafe {
         core::arch::asm!(
             "syscall",
-            inout("rax") SYS_CALL => word0,
-            inout("rdi") exec_slot => _,
-            inout("rsi") 1u64 => _,                    // EXEC_CMD_RUN
-            inout("rdx") 0xE5EC_0000_0000_0001u64 => _, // EXEC_REQ_LABEL
-            inout("r10") 7u64 => _,                    // EXEC_NAME_WORDS
-            inout("r8") name_words_ptr => _,
+            inout("rax") SYS_CALL => ret,
+            inout("rdi") endpoint => _,
+            inout("rsi") word0 => _,
+            inout("rdx") label => _,
+            inout("r10") extra_count => _,
+            inout("r8") extra_ptr => _,
             inout("r9") 0u64 => _,
             inout("r12") 0u64 => _,
             inout("r13") 0u64 => _,
             inout("r14") out_ptr => _,
-            in("r15") timeout_us,
+            in("r15") deadline_us,
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
         );
     }
-    word0
+    ret
 }
 
-/// Lane-11 exec loader: short text for a server-side EXEC_ERR_* code.
+/// Echo `len` bytes of `ptr` through the console queue — split out of
+/// `shell_run_command` as a named `fn` because closures do not inherit
+/// `#[link_section]` and would be emitted into unmapped `.text`.
 #[inline(never)]
 #[unsafe(link_section = ".shell.text")]
-fn shell_exec_error_text(shell_shmem: *mut SharedBuffer, code: u64) {
-    match code {
-        1 => shell_write_str(shell_shmem, &raw const *b"protocol error" as *const u8, 14),
-        2 => shell_write_str(shell_shmem, &raw const *b"invalid name" as *const u8, 12),
-        3 => shell_write_str(shell_shmem, &raw const *b"no initramfs" as *const u8, 12),
-        4 => shell_write_str(shell_shmem, &raw const *b"not found" as *const u8, 9),
-        5 => shell_write_str(shell_shmem, &raw const *b"invalid ELF" as *const u8, 11),
-        6 => shell_write_str(shell_shmem, &raw const *b"exec limit reached" as *const u8, 18),
-        7 => shell_write_str(shell_shmem, &raw const *b"program too large" as *const u8, 17),
-        8 => shell_write_str(shell_shmem, &raw const *b"resource exhausted" as *const u8, 18),
-        9 => shell_write_str(shell_shmem, &raw const *b"map failed" as *const u8, 10),
-        10 => shell_write_str(shell_shmem, &raw const *b"thread setup failed" as *const u8, 19),
-        _ => shell_write_str(shell_shmem, &raw const *b"exec error" as *const u8, 10),
+fn shell_echo_span(shell_shmem: *mut SharedBuffer, ptr: *const u8, len: usize) {
+    let mut ni = 0usize;
+    while ni < len {
+        let c = unsafe { asm_read_u8((ptr as usize + ni) as *const u8) };
+        shell_write_char(shell_shmem, c);
+        ni += 1;
+    }
+}
+
+/// Lane-03 `run <name>`: pack the component name into up to 7 message
+/// words (56 bytes, little-endian, NUL-padded) and CALL init's spawn
+/// service. Reply word0 is the spawn status (SPAWN_REPLY_*).
+///
+/// Async output: a spawned component is a detached ring-3 process whose
+/// SYS_PRINT goes straight to the serial console — the shell cannot
+/// capture it in-band. The reply only reports spawn success/failure;
+/// the child's boot banner may interleave with the next prompt.
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_run_command(shell_shmem: *mut SharedBuffer, mut name_ptr: *const u8, mut name_len: usize) {
+    // Trim leading spaces after `run `.
+    while name_len > 0 && unsafe { asm_read_u8(name_ptr) } == b' ' {
+        name_ptr = (name_ptr as usize + 1) as *const u8;
+        name_len -= 1;
+    }
+    // Trim trailing spaces/tabs too — they can never be part of a
+    // member name (not in the charset anyway).
+    while name_len > 0 {
+        let b = unsafe { asm_read_u8((name_ptr as usize + name_len - 1) as *const u8) };
+        if b == b' ' || b == b'\t' {
+            name_len -= 1;
+        } else {
+            break;
+        }
+    }
+    if name_len == 0 {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"usage: run <component-name>\r\n" as *const u8,
+            29,
+        );
+        return;
+    }
+    if name_len > 48 {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"run: name too long (max 48 chars)\r\n" as *const u8,
+            35,
+        );
+        return;
+    }
+    // Client-side name scan — fail fast with a precise message instead
+    // of burning an IPC round-trip for a reply the server would reject
+    // with the same verdict. Space inside the name means the user typed
+    // extra arguments: that is a usage error, not a bad name.
+    let mut i = 0usize;
+    while i < name_len {
+        let c = unsafe { asm_read_u8((name_ptr as usize + i) as *const u8) };
+        if c == b' ' {
+            shell_write_str(
+                shell_shmem,
+                &raw const *b"usage: run <component-name>\r\n" as *const u8,
+                29,
+            );
+            return;
+        }
+        let ok = (c >= b'a' && c <= b'z')
+            || (c >= b'A' && c <= b'Z')
+            || (c >= b'0' && c <= b'9')
+            || c == b'_'
+            || c == b'.'
+            || c == b'-';
+        if !ok {
+            shell_write_str(
+                shell_shmem,
+                &raw const *b"run: illegal character in name (allowed: A-Z a-z 0-9 _ . -)\r\n"
+                    as *const u8,
+                61,
+            );
+            return;
+        }
+        i += 1;
+    }
+
+    // Pack name bytes little-endian into message words. NOTE: pointer
+    // arithmetic must use integer math + cast — `ptr.add()` lowers to a
+    // `precondition_check`/`check_language_ub` call into .text, which is
+    // not mapped in the shell VSpace and would fault on first use.
+    let mut words_raw = core::mem::MaybeUninit::<[u64; 7]>::uninit();
+    let words_ptr = words_raw.as_mut_ptr() as *mut u64;
+    let mut wi = 0usize;
+    while wi < 7 {
+        unsafe { asm_write_u64((words_ptr as usize + wi * 8) as *mut u64, 0) };
+        wi += 1;
+    }
+    let mut i = 0usize;
+    while i < name_len {
+        let c = unsafe { asm_read_u8((name_ptr as usize + i) as *const u8) };
+        let w = i / 8;
+        let shift = (i % 8) * 8;
+        let wptr = (words_ptr as usize + w * 8) as *mut u64;
+        let cur = unsafe { asm_read_u64(wptr) };
+        unsafe { asm_write_u64(wptr, cur | ((c as u64) << shift)) };
+        i += 1;
+    }
+
+    // Writable reply buffer in the shell VSpace (RecvOutput-sized).
+    let mut out_raw = core::mem::MaybeUninit::<[u64; 16]>::uninit();
+    let out_ptr = out_raw.as_mut_ptr() as *mut u64;
+    let mut oi = 0usize;
+    while oi < 16 {
+        unsafe { asm_write_u64((out_ptr as usize + oi * 8) as *mut u64, 0) };
+        oi += 1;
+    }
+
+    shell_write_str(
+        shell_shmem,
+        &raw const *b"run: requesting init spawn for '" as *const u8,
+        32,
+    );
+    shell_echo_span(shell_shmem, name_ptr, name_len);
+    shell_write_str(shell_shmem, &raw const *b"'...\r\n" as *const u8, 6);
+    let reply = shell_ipc_call(
+        12,          // SHELL_CSPACE_SPAWN_SLOT
+        1,           // SPAWN_OP_RUN
+        0x5255_4E00, // SPAWN_LABEL
+        ((name_len + 7) / 8) as u64,
+        words_ptr as u64,
+        out_ptr as u64,
+        30_000_000, // 30s reply deadline — spawn is slow under TCG
+    );
+
+    if reply == 0 {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"run: component spawned '" as *const u8,
+            24,
+        );
+        shell_echo_span(shell_shmem, name_ptr, name_len);
+        // Detached process: its SYS_PRINT goes straight to the serial
+        // console and may interleave with the next prompt — say so.
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"' (detached; child output on serial)\r\n" as *const u8,
+            38,
+        );
+    } else if reply == 1 {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"run: component not found in initramfs registry\r\n" as *const u8,
+            48,
+        );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  hint: 'ls' lists initramfs entries\r\n" as *const u8,
+            38,
+        );
+    } else if reply == 2 {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"run: spawn failed (see serial log)\r\n" as *const u8,
+            36,
+        );
+    } else if reply == 3 {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"run: spawn table full (max 4 components)\r\n" as *const u8,
+            42,
+        );
+    } else if reply == 4 {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"run: invalid component name\r\n" as *const u8,
+            29,
+        );
+    } else if reply == 6 {
+        // SPAWN_REPLY_NOT_ELF — name resolved in the initramfs but the
+        // bytes are not a valid ELF image (e.g. `run dummy.safetensors`).
+        shell_write_str(shell_shmem, &raw const *b"run: '" as *const u8, 6);
+        shell_echo_span(shell_shmem, name_ptr, name_len);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"' is not an ELF image\r\n" as *const u8,
+            23,
+        );
+    } else if reply == SYS_ERR_IPC_TIMEOUT || reply == u64::MAX {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"run: spawn service unavailable\r\n" as *const u8,
+            32,
+        );
+    } else {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"run: unexpected reply\r\n" as *const u8,
+            23,
+        );
+    }
+}
+
+/// `ls`/`tasks` shared transport: SYS_CALL the spawn service with a
+/// data op; on a SPAWN_REPLY_DATA reply, stream `len` bytes of the
+/// listing the server formatted into the shared svc page
+/// (SVC_PAGE_VADDR, mapped read-only into this VSpace at spawn time).
+/// All output still flows through the c2p console queue, so it renders
+/// on the framebuffer console AND the COM1 mirror — unlike a server-
+/// side SYS_PRINT, which would only reach the serial log.
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_svc_dump(shell_shmem: *mut SharedBuffer, op: u64) {
+    let mut out_raw = core::mem::MaybeUninit::<[u64; 16]>::uninit();
+    let out_ptr = out_raw.as_mut_ptr() as *mut u64;
+    let mut oi = 0usize;
+    while oi < 16 {
+        // Integer-address arithmetic only — see shell_run_command.
+        unsafe { asm_write_u64((out_ptr as usize + oi * 8) as *mut u64, 0) };
+        oi += 1;
+    }
+    // 10s reply deadline: listing formatting is cheap tar walking, so a
+    // timeout here means the service is dead rather than merely slow.
+    let reply = shell_ipc_call(
+        12, // SHELL_CSPACE_SPAWN_SLOT
+        op,
+        0x5255_4E00, // SPAWN_LABEL
+        0,
+        0,
+        out_ptr as u64,
+        10_000_000,
+    );
+    if reply == SYS_ERR_IPC_TIMEOUT || reply == u64::MAX {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"spawn service unavailable\r\n" as *const u8,
+            27,
+        );
+    } else if reply == 5 {
+        // SPAWN_REPLY_BAD_OP — service predates the data ops.
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"spawn service does not support this op\r\n" as *const u8,
+            40,
+        );
+    } else if reply == 2 {
+        // SPAWN_REPLY_SPAWN_FAILED — e.g. svc page or initramfs absent.
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"spawn service: listing unavailable\r\n" as *const u8,
+            36,
+        );
+    } else if (reply >> 63) != 0 {
+        // SPAWN_REPLY_DATA|len — the tag bit is also set in the
+        // u64::MAX-class error sentinels, which is why they are tested
+        // first (see SPAWN_REPLY_DATA's comment init-side). Strip the
+        // tag bit, then clamp: a full page is 4096 bytes and a bare
+        // `& 0xFFF` mask would wrap that to 0.
+        let len = (reply & !(1u64 << 63)) as usize;
+        let len = if len > 4096 { 4096 } else { len };
+        let page = 0x9400_0000 as *const u8; // SVC_PAGE_VADDR
+        let mut i = 0usize;
+        while i < len {
+            let c = unsafe { asm_read_u8((page as usize + i) as *const u8) };
+            shell_write_char(shell_shmem, c);
+            i += 1;
+        }
+    } else {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"spawn service: unexpected reply\r\n" as *const u8,
+            33,
+        );
+    }
+}
+
+/// `kill <idx>`: parse a decimal row index, send SPAWN_OP_KILL with the
+/// index packed in request word1, decode the reply.
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_kill_command(shell_shmem: *mut SharedBuffer, mut arg_ptr: *const u8, mut arg_len: usize) {
+    while arg_len > 0 && unsafe { asm_read_u8(arg_ptr) } == b' ' {
+        arg_ptr = (arg_ptr as usize + 1) as *const u8;
+        arg_len -= 1;
+    }
+    if arg_len == 0 {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"usage: kill <task-idx>   (see 'tasks' for indices)\r\n" as *const u8,
+            53,
+        );
+        return;
+    }
+    // Strict decimal parse — reject junk instead of silently killing
+    // task 0 on a typo like `kill abc`.
+    let mut idx: u64 = 0;
+    let mut i = 0usize;
+    let mut bad = false;
+    while i < arg_len {
+        let c = unsafe { asm_read_u8((arg_ptr as usize + i) as *const u8) };
+        if c < b'0' || c > b'9' {
+            bad = true;
+            break;
+        }
+        if idx > 1_000_000 {
+            bad = true; // absurd index; cap before u64 overflow
+            break;
+        }
+        idx = idx * 10 + (c - b'0') as u64;
+        i += 1;
+    }
+    if bad {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"kill: invalid task index (decimal expected)\r\n" as *const u8,
+            44,
+        );
+        return;
+    }
+
+    let mut word_raw = core::mem::MaybeUninit::<u64>::uninit();
+    let word_ptr = word_raw.as_mut_ptr() as *mut u64;
+    unsafe { asm_write_u64(word_ptr, idx) };
+    let mut out_raw = core::mem::MaybeUninit::<[u64; 16]>::uninit();
+    let out_ptr = out_raw.as_mut_ptr() as *mut u64;
+    let mut oi = 0usize;
+    while oi < 16 {
+        // Integer-address arithmetic only — see shell_run_command.
+        unsafe { asm_write_u64((out_ptr as usize + oi * 8) as *mut u64, 0) };
+        oi += 1;
+    }
+    let reply = shell_ipc_call(
+        12,
+        4, // SPAWN_OP_KILL
+        0x5255_4E00,
+        1,
+        word_ptr as u64,
+        out_ptr as u64,
+        10_000_000,
+    );
+    if reply == 0 {
+        shell_write_str(shell_shmem, &raw const *b"kill: task " as *const u8, 11);
+        shell_print_u64(shell_shmem, idx);
+        shell_write_str(shell_shmem, &raw const *b" terminated\r\n" as *const u8, 12);
+    } else if reply == 7 {
+        // SPAWN_REPLY_BAD_INDEX
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"kill: no such task - 'tasks' lists spawn rows\r\n" as *const u8,
+            46,
+        );
+    } else if reply == 8 {
+        // SPAWN_REPLY_NOT_RUNNING
+        shell_write_str(shell_shmem, &raw const *b"kill: task " as *const u8, 11);
+        shell_print_u64(shell_shmem, idx);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b" is not running\r\n" as *const u8,
+            17,
+        );
+    } else if reply == 9 {
+        // SPAWN_REPLY_KILL_FAILED — kernel refused (thread owns a core
+        // switch slot or is mid switch-out). Transient: retry works.
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"kill: refused - thread busy on a core; retry\r\n" as *const u8,
+            45,
+        );
+    } else {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"kill: spawn service unavailable\r\n" as *const u8,
+            33,
+        );
     }
 }
 
@@ -5416,9 +6334,39 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
         );
         shell_write_str(
             shell_shmem,
-            &raw const *b"  run <prog>    Spawn <prog>.elf from initramfs\r\n" as *const u8,
-            48,
+            &raw const *b"  run <name>    Spawn an initramfs component (detached)\r\n" as *const u8,
+            57,
         );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  ls            List initramfs contents (alias: lsinit)\r\n" as *const u8,
+            57,
+        );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  tasks         List components spawned via run (alias: threads)\r\n"
+                as *const u8,
+            66,
+        );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  kill <idx>    Terminate a run-spawned component\r\n" as *const u8,
+            50,
+        );
+    } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"ls" as *const u8, 2)
+        || raw_eq(cmd_ptr, cmd_len, &raw const *b"lsinit" as *const u8, 6)
+    {
+        shell_svc_dump(shell_shmem, 2); // SPAWN_OP_LS
+    } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"tasks" as *const u8, 5)
+        || raw_eq(cmd_ptr, cmd_len, &raw const *b"threads" as *const u8, 7)
+    {
+        shell_svc_dump(shell_shmem, 3); // SPAWN_OP_TASKS
+    } else if raw_starts_with(cmd_ptr, cmd_len, &raw const *b"kill " as *const u8, 5) {
+        let arg_ptr = (cmd_ptr as usize + 5) as *const u8;
+        let arg_len = if cmd_len > 5 { cmd_len - 5 } else { 0 };
+        shell_kill_command(shell_shmem, arg_ptr, arg_len);
+    } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"kill" as *const u8, 4) {
+        shell_kill_command(shell_shmem, cmd_ptr, 0);
     } else if raw_starts_with(cmd_ptr, cmd_len, &raw const *b"echo " as *const u8, 5) {
         let msg_ptr = (cmd_ptr as usize + 5) as *const u8;
         let msg_len = if cmd_len >= 5 { cmd_len - 5 } else { 0 };
@@ -5432,114 +6380,14 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
     } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"echo" as *const u8, 4) {
         shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
     } else if raw_starts_with(cmd_ptr, cmd_len, &raw const *b"run " as *const u8, 4) {
-        // Lane-11 exec loader: `run <prog>` → SYS_CALL to the exec
-        // service endpoint (slot 12). The name rides in words[1..=7],
-        // little-endian packed, NUL-padded; the reply word0 is either
-        // the child TID or EXEC_REPLY_ERR_BIT | EXEC_ERR_*.
-        let mut name_ptr = (cmd_ptr as usize + 4) as *const u8;
-        let mut name_len = cmd_len - 4;
-        // Trim leading/trailing spaces and tabs — they can never be
-        // part of a member name (not in the charset anyway).
-        while name_len > 0 {
-            let b = unsafe { asm_read_u8(name_ptr) };
-            if b == b' ' || b == b'\t' {
-                name_ptr = (name_ptr as usize + 1) as *const u8;
-                name_len -= 1;
-            } else {
-                break;
-            }
-        }
-        while name_len > 0 {
-            let b = unsafe {
-                asm_read_u8((name_ptr as usize + name_len - 1) as *const u8)
-            };
-            if b == b' ' || b == b'\t' {
-                name_len -= 1;
-            } else {
-                break;
-            }
-        }
-        if !shell_name_valid(name_ptr, name_len) {
-            shell_write_str(
-                shell_shmem,
-                &raw const *b"run: invalid program name\r\n" as *const u8,
-                27,
-            );
-        } else {
-            // Pack the name into the 7-word field (zero-filled first).
-            let mut name_words_raw = core::mem::MaybeUninit::<[u64; 7]>::uninit();
-            let name_words_ptr = name_words_raw.as_mut_ptr() as *mut u64;
-            let mut wi = 0usize;
-            while wi < 7 {
-                unsafe { asm_write_u64((name_words_ptr as usize + wi * 8) as *mut u64, 0) };
-                wi += 1;
-            }
-            let mut bi = 0usize;
-            while bi < name_len {
-                let b = unsafe { asm_read_u8((name_ptr as usize + bi) as *const u8) };
-                let wptr = (name_words_ptr as usize + (bi / 8) * 8) as *mut u64;
-                let cur = unsafe { asm_read_u64(wptr) };
-                unsafe { asm_write_u64(wptr, cur | ((b as u64) << ((bi % 8) * 8))) };
-                bi += 1;
-            }
-            // Reply lands here (kernel writes the full RecvOutput).
-            let mut reply_raw = core::mem::MaybeUninit::<[u64; 16]>::uninit();
-            let reply_ptr = reply_raw.as_mut_ptr() as u64;
-            let word0 = shell_exec_call(12, name_words_ptr as u64, reply_ptr, 20_000_000);
-            if word0 == u64::MAX {
-                shell_write_str(
-                    shell_shmem,
-                    &raw const *b"run: exec call failed\r\n" as *const u8,
-                    23,
-                );
-            } else if word0 == SYS_ERR_IPC_TIMEOUT {
-                shell_write_str(
-                    shell_shmem,
-                    &raw const *b"run: exec service timeout\r\n" as *const u8,
-                    27,
-                );
-            } else if word0 & (1u64 << 63) != 0 {
-                let code = word0 & !(1u64 << 63);
-                shell_write_str(
-                    shell_shmem,
-                    &raw const *b"run: '" as *const u8,
-                    6,
-                );
-                let mut pi = 0usize;
-                while pi < name_len {
-                    let c = unsafe { asm_read_u8((name_ptr as usize + pi) as *const u8) };
-                    shell_write_char(shell_shmem, c);
-                    pi += 1;
-                }
-                shell_write_str(shell_shmem, &raw const *b"' " as *const u8, 2);
-                shell_exec_error_text(shell_shmem, code);
-                shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
-            } else {
-                shell_write_str(
-                    shell_shmem,
-                    &raw const *b"run: '" as *const u8,
-                    6,
-                );
-                let mut pi = 0usize;
-                while pi < name_len {
-                    let c = unsafe { asm_read_u8((name_ptr as usize + pi) as *const u8) };
-                    shell_write_char(shell_shmem, c);
-                    pi += 1;
-                }
-                shell_write_str(
-                    shell_shmem,
-                    &raw const *b"' spawned tid=" as *const u8,
-                    14,
-                );
-                shell_print_u64(shell_shmem, word0);
-                shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
-            }
-        }
+        let name_ptr = (cmd_ptr as usize + 4) as *const u8;
+        let name_len = if cmd_len > 4 { cmd_len - 4 } else { 0 };
+        shell_run_command(shell_shmem, name_ptr, name_len);
     } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"run" as *const u8, 3) {
         shell_write_str(
             shell_shmem,
-            &raw const *b"usage: run <program>\r\n" as *const u8,
-            22,
+            &raw const *b"usage: run <component-name>\r\n" as *const u8,
+            29,
         );
     } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"mem" as *const u8, 3) {
         let telemetry = 0x7FFF_FF00_0000 as *const TelemetryData;
@@ -5657,7 +6505,7 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
         );
         shell_write_str(
             shell_shmem,
-            &raw const *b"  Slot 12: Exec Service Endpoint\r\n" as *const u8,
+            &raw const *b"  Slot 12: Spawn Service Endpoint\r\n" as *const u8,
             34,
         );
     } else {
@@ -5965,7 +6813,7 @@ fn retype_phase6_frame(dest_cptr: u64) -> u64 {
     retype_frame_4k_from_into(CPTR_FRAME_UNTYPED, dest_cptr)
 }
 
-fn validate_console_and_shell(exec_service_ok: bool) -> bool {
+fn validate_console_and_shell() -> bool {
     print("[init] --- Phase 6: Console Server & Interactive Shell ---\n");
 
     let mut con_tcb = false;
@@ -6105,23 +6953,6 @@ fn validate_console_and_shell(exec_service_ok: bool) -> bool {
     if cnode_copy(CPTR_CON_NOTIF, CPTR_SHELL_CSPACE_ROOT, 11) == u64::MAX {
         con_fail!("[init] shell copy con_notif failed\n");
     }
-    // Lane-11 exec loader: `run <prog>` authority — a WRITE-only mint of
-    // the exec service endpoint at shell slot 12 (CALL/SEND authority,
-    // no receive). Absent service → absent cap → shell `run` fails its
-    // own pre-check and prints a clean error instead of calling a dead
-    // slot. Skipping the mint is not a boot failure.
-    if exec_service_ok
-        && cnode_mint(
-            crate::exec::CPTR_EXEC_ENDPOINT,
-            CPTR_SHELL_CSPACE_ROOT,
-            crate::exec::SHELL_CSPACE_EXEC_SLOT,
-            libveridian::types::CapRights::WRITE.0,
-            0,
-        ) == u64::MAX
-    {
-        print("[init] exec endpoint mint to shell failed — 'run' inert\n");
-    }
-
     if vspace_map_frame(
         CPTR_CON_KB_SHMEM_FRAME,
         con_vspace,
@@ -6149,6 +6980,24 @@ fn validate_console_and_shell(exec_service_ok: bool) -> bool {
     {
         con_fail!("[init] map shell shmem to shell vspace failed\n");
     }
+
+    // Lane-03 svc page (see SPAWN_REPLY_DATA above): one frame at the
+    // same vaddr in both spaces — init writes `ls`/`tasks` listings,
+    // the shell reads them after the reply. Read-only on the shell side
+    // so the console cannot corrupt a listing mid-format.
+    if retype_phase6_frame(CPTR_SHELL_SVC_FRAME) == u64::MAX {
+        con_fail!("[init] shell svc frame retype failed\n");
+    }
+    if frame_map(CPTR_SHELL_SVC_FRAME, SVC_PAGE_VADDR, FRAME_MAP_WRITE) == u64::MAX {
+        con_fail!("[init] shell svc frame init map failed\n");
+    }
+    unsafe {
+        core::ptr::write_bytes(SVC_PAGE_VADDR as *mut u8, 0, 4096);
+    }
+    if vspace_map_frame(CPTR_SHELL_SVC_FRAME, shell_vspace, SVC_PAGE_VADDR, 0) == u64::MAX {
+        con_fail!("[init] map shell svc page to shell vspace failed\n");
+    }
+    SVC_PAGE_LIVE.store(true, Ordering::Release);
 
     // Copy console server code pages
     let con_payload_start = console_srv_payload_start_addr();
@@ -6341,6 +7190,53 @@ fn validate_console_and_shell(exec_service_ok: bool) -> bool {
     }
     if tcb_start(CPTR_SHELL_TCB) == u64::MAX {
         con_fail!("[init] shell thread start failed\n");
+    }
+
+    // 10a. Lane-03 `run <name>` spawn service: mint a WRITE endpoint cap
+    // into shell CSpace slot 12 and start the init-mediated spawn server
+    // (managed thread in init's own VSpace/CSpace — all cap authority
+    // stays here; the shell only ever requests). Failure is non-fatal:
+    // the shell keeps working and `run` reports the service down.
+    // The spawn service runs the ELF-load path (tar walk + ElfImage::parse
+    // + spawn_component) inside init's VSpace — much deeper than the
+    // single-page stack `tcb_configure` auto-provisions. Map a dedicated
+    // 64 KiB stack before configuring the TCB.
+    let mut spawn_stack_ok = true;
+    let mut spi = 0u64;
+    while spi < SPAWN_SRV_STACK_PAGES {
+        let slot = CPTR_SPAWN_STACK_FRAME_BASE + spi;
+        let vaddr = SPAWN_SRV_STACK_VADDR + spi * 4096;
+        if retype_phase6_frame(slot) == u64::MAX
+            || frame_map(slot, vaddr, FRAME_MAP_WRITE) == u64::MAX
+        {
+            spawn_stack_ok = false;
+            break;
+        }
+        spi += 1;
+    }
+    let spawn_svc_ok = spawn_stack_ok
+        && retype_endpoint(CPTR_SPAWN_ENDPOINT) != u64::MAX
+        && cnode_mint(
+            CPTR_SPAWN_ENDPOINT,
+            CPTR_SHELL_CSPACE_ROOT,
+            SHELL_CSPACE_SPAWN_SLOT,
+            libveridian::types::CapRights::WRITE.0,
+            0,
+        ) != u64::MAX
+        && retype_tcb(CPTR_SPAWN_TCB) != u64::MAX
+        && tcb_create(CPTR_SPAWN_TCB, 0) != u64::MAX
+        && tcb_configure(
+            CPTR_SPAWN_TCB,
+            spawn_server_entry as *const () as u64,
+            SPAWN_SRV_STACK_VADDR + SPAWN_SRV_STACK_PAGES * 4096, // explicit stack top
+            0,                                                  // inherit init VSpace
+            0,                                                  // inherit init CSpace
+        ) != u64::MAX
+        && tcb_start(CPTR_SPAWN_TCB) != u64::MAX;
+    if spawn_svc_ok {
+        print("[init] Spawn service online ('run <name>' via init-mediated IPC)\n");
+    } else {
+        print("[init] WARNING: spawn service unavailable; 'run' will fail\n");
     }
 
     // 10b. Serial input driver: bridges COM1 RX bytes into the console's

@@ -797,3 +797,408 @@ pub fn spawn_agent(
 
     Ok(())
 }
+
+
+// --- LANE-03: mid-spawn rollback journal for the dynamic `run` path ----
+//
+// Mirrors the SpawnGuard discipline spawn_agent/spawn_virtio_driver use:
+// every error return between `vspace_create` and the final `tcb_start`
+// would otherwise strand the TCB/CNode/endpoint/scratch caps, the banked
+// component frames, and - once `tcb_create` landed - a bound scheduler
+// thread. `DynSpawnGuard` records each root-CNode slot the spawn
+// populates; `Drop` before `commit()` revokes them all.
+//
+// Revoke ordering is load-bearing:
+//   1. `tcb_delete` first - a bound thread pins the child CNode as its
+//      `cspace_root`, so the CNode object cannot be freed until the
+//      thread is gone.
+//   2. The child CNode BEFORE the other object slots - while that CNode
+//      lives, the mints banked inside it keep the TCB/endpoint/frame
+//      objects referenced and their revokes would retain
+//      (SYS_ERR_RECLAIM_RETAINED) instead of freeing them.
+//
+// Documented residual (bounded, by design): the doomed VSpace -
+// SYS_VSPACE_CREATE registers under the caller's CSpace and there is no
+// destroy syscall; bounded by the per-owner VSpace quota, then create
+// fails closed. The TCB object itself is scheduler-pinned - the cap is
+// revoked so the row goes cold (the next spawn retypes a fresh TCB) and
+// the pinned slot is the bounded residual.
+struct DynSpawnGuard {
+    /// Root-CNode slot of the child TCB cap (u64::MAX = not retyped).
+    /// On a warm row the pre-existing cap is tracked too - a failed
+    /// respawn revokes it so the row returns fully cold.
+    tcb_slot: u64,
+    /// `tcb_create` bound the object to a thread - delete before revoke.
+    tcb_bound: bool,
+    /// Root-CNode slot of the child CNode cap (u64::MAX = not retyped).
+    cnode_slot: u64,
+    /// Root-CNode slot of the child self-endpoint cap.
+    endpoint_slot: u64,
+    /// Root-CNode slot of the scratch-frame cap.
+    scratch_slot: u64,
+    /// Set once the doomed VSpace was created - reported (not reclaimed)
+    /// in the rollback marker as the documented residual.
+    vspace_created: bool,
+    committed: bool,
+}
+
+impl DynSpawnGuard {
+    fn new() -> Self {
+        DynSpawnGuard {
+            tcb_slot: u64::MAX,
+            tcb_bound: false,
+            cnode_slot: u64::MAX,
+            endpoint_slot: u64::MAX,
+            scratch_slot: u64::MAX,
+            vspace_created: false,
+            committed: false,
+        }
+    }
+
+    fn commit(&mut self) {
+        self.committed = true;
+    }
+}
+
+impl Drop for DynSpawnGuard {
+    fn drop(&mut self) {
+        if self.committed {
+            return;
+        }
+        let allocated = (self.tcb_slot != u64::MAX)
+            || (self.cnode_slot != u64::MAX)
+            || (self.endpoint_slot != u64::MAX)
+            || (self.scratch_slot != u64::MAX);
+        if !allocated && !self.vspace_created {
+            return;
+        }
+        // 1. A bound thread pins the child CNode (`CspaceRoot`) - delete
+        //    it first. Errors are non-fatal: the revokes still run.
+        if self.tcb_bound {
+            let _ = tcb_delete(self.tcb_slot);
+        }
+        let mut revoked = 0u64;
+        let mut retained = 0u64;
+        let mut failed = 0u64;
+        let mut revoke = |slot: u64| {
+            let r = cnode_revoke(slot);
+            if r == 0 {
+                revoked += 1;
+            } else if r == u64::MAX {
+                failed += 1;
+            } else {
+                retained += 1;
+            }
+        };
+        // 2. The child CNode first - while it lives, the staged mints
+        //    keep the objects below referenced and revokes would retain.
+        if self.cnode_slot != u64::MAX {
+            revoke(self.cnode_slot);
+        }
+        // 3. Object slots (endpoint, scratch frame).
+        if self.endpoint_slot != u64::MAX {
+            revoke(self.endpoint_slot);
+        }
+        if self.scratch_slot != u64::MAX {
+            revoke(self.scratch_slot);
+        }
+        // 4. The TCB cap - the object itself is scheduler-pinned (the
+        //    bounded residual); the cap dies so the row is cold again.
+        if self.tcb_slot != u64::MAX {
+            revoke(self.tcb_slot);
+        }
+        print("[loader] dyn-spawn rollback: revoked=");
+        crate::print_u64(revoked);
+        print(" retained=");
+        crate::print_u64(retained);
+        print(" failed=");
+        crate::print_u64(failed);
+        if self.vspace_created {
+            print(" vspace-leaked=1");
+        }
+        print("
+");
+    }
+}
+
+/// Lane-03 (spawn-srv): spawn a `run`-requested component into a dynamic
+/// row. Same CHILD_CSPACE contract as `spawn_agent`, but every typed
+/// object is retyped out of `untyped_cptr` (the dedicated frame untyped —
+/// the bootstrap untyped is exhausted by boot-time TCB retypes) and every
+/// mapped page's frame cap is *banked into the child's own CNode* so the
+/// whole subtree is reclaimable with one `cnode_revoke` on the child's
+/// root CNode cap.
+///
+/// `tcb_reuse` selects the row-reuse path: a killed component keeps its
+/// TCB cap in `tcb_slot` (SYS_TCB_DELETE unbinds the dead generation but
+/// TCB objects are scheduler-managed and survive), so a respawn on the
+/// same row skips the retype and rebinds the existing object through
+/// `tcb_create`. On a fresh row `tcb_reuse == false` retypes first.
+pub fn spawn_component(
+    elf_data: &[u8],
+    cnode_slot: u64,
+    tcb_slot: u64,
+    endpoint_slot: u64,
+    scratch_slot: u64,
+    recycle_slot: u64,
+    arg0: u64,
+    heap_pages: u64,
+    untyped_cptr: u64,
+    tcb_reuse: bool,
+) -> bool {
+    print("[loader] Spawning component (dynamic, run-mediated)...\n");
+    let image = match elfplan::ElfImage::parse(elf_data, USER_SPACE_LIMIT) {
+        Ok(image) => image,
+        Err(_) => {
+            print("[loader] invalid ELF\n");
+            return false;
+        }
+    };
+
+    // LANE-03: rollback journal - any error return below revokes every
+    // recorded slot (and deletes a half-bound thread) via Drop.
+    let mut guard = DynSpawnGuard::new();
+    let vspace_phys = vspace_create();
+    if vspace_phys == u64::MAX {
+        print("[loader] Failed to create VSpace\n");
+        return false;
+    }
+    guard.vspace_created = true;
+    if !tcb_reuse {
+        if retype_tcb_from(untyped_cptr, tcb_slot) == u64::MAX {
+            print("[loader] Failed to allocate TCB\n");
+            return false;
+        }
+    }
+    // A cold row that passed the retype - and a warm row whose cap
+    // survived the last kill - both hold a TCB cap here; record the
+    // slot either way so a later failure revokes it.
+    guard.tcb_slot = tcb_slot;
+    if retype_cnode_from_into(untyped_cptr, cnode_slot, 12) == u64::MAX {
+        print("[loader] Failed to allocate CNode\n");
+        return false;
+    }
+    guard.cnode_slot = cnode_slot;
+
+    // Same CHILD_CSPACE contract as spawn_agent: self TCB (WRITE only),
+    // registry endpoint (WRITE), self endpoint (RW|GRANT), scratch frame.
+    if cnode_mint(
+        tcb_slot,
+        cnode_slot,
+        libveridian::types::CHILD_CSPACE_SELF_SLOT,
+        libveridian::types::CapRights::WRITE.0,
+        0,
+    ) == u64::MAX
+    {
+        print("[loader] Failed to inject TCB\n");
+        return false;
+    }
+    if cnode_mint(
+        CPTR_REGISTRY_ENDPOINT,
+        cnode_slot,
+        libveridian::types::CHILD_CSPACE_REGISTRY_SLOT,
+        libveridian::types::CapRights::WRITE.0,
+        0,
+    ) == u64::MAX
+    {
+        print("[loader] Failed to inject Registry Endpoint\n");
+        return false;
+    }
+    if crate::runtime::retype_endpoint_from(untyped_cptr, endpoint_slot) == u64::MAX {
+        print("[loader] Failed to allocate Self Endpoint\n");
+        return false;
+    }
+    guard.endpoint_slot = endpoint_slot;
+    if cnode_mint(
+        endpoint_slot,
+        cnode_slot,
+        libveridian::types::CHILD_CSPACE_SELF_ENDPOINT_SLOT,
+        libveridian::types::CapRights::RW.0 | libveridian::types::CapRights::GRANT.0,
+        0,
+    ) == u64::MAX
+    {
+        print("[loader] Failed to inject Self Endpoint\n");
+        return false;
+    }
+    if crate::runtime::retype_frame_4k_from_into(untyped_cptr, scratch_slot) == u64::MAX {
+        print("[loader] Failed to allocate Scratch Frame\n");
+        return false;
+    }
+    guard.scratch_slot = scratch_slot;
+    if cnode_mint(
+        scratch_slot,
+        cnode_slot,
+        libveridian::types::CHILD_CSPACE_SCRATCH_FRAME_SLOT,
+        // SEC-15 strict decode: SYS_CNODE_MINT rejects rights outside
+        // CapRights::ALL — same fix as spawn_agent above.
+        libveridian::types::CapRights::RW.0
+            | libveridian::types::CapRights::GRANT.0
+            | libveridian::types::CapRights::REVOKE.0,
+        0,
+    ) == u64::MAX
+    {
+        print("[loader] Failed to inject Scratch Frame\n");
+        return false;
+    }
+
+    // Component-owned frame caps are banked into the child's own CNode
+    // starting here — above the CHILD_CSPACE_* contract slots (0..=5),
+    // the LLM worker window (256..=288), and the virtio device slot
+    // (320), none of which a `run`-spawned component receives.
+    const CHILD_FRAME_BANK_BASE: u64 = 512;
+    // The child CNode is 12-bit: 4096 - 512 = 3584 bankable frames
+    // (~14 MiB) per component — generous for any initramfs member.
+    const CHILD_FRAME_BANK_CAPACITY: u64 = 4096 - CHILD_FRAME_BANK_BASE;
+
+    // Map a page into the child through `recycle_slot`: retype, fill via
+    // the init-side scratch window, map into the child VSpace, then move
+    // the frame cap into the child CNode so the slot is free for the
+    // next page while the object (and the child's PTE) stays alive.
+    // `src_len == 0` means "no file bytes" (stack/heap/BSS pages).
+    let mut banked: u64 = 0;
+    let scratch_base = SCRATCH_VADDR;
+    let mut map_page = |vspace_phys: u64,
+                        page_vaddr: u64,
+                        src_off: u64,
+                        dst_off: u64,
+                        src_len: u64,
+                        flags: u64,
+                        elf_data: &[u8]| -> bool {
+        if banked >= CHILD_FRAME_BANK_CAPACITY {
+            print("[loader] component frame bank full\n");
+            return false;
+        }
+        if retype_frame_4k_from_into(untyped_cptr, recycle_slot) == u64::MAX {
+            print("[loader] failed to retype component frame\n");
+            return false;
+        }
+        if frame_map(
+            recycle_slot,
+            scratch_base,
+            veridian_shared::syscall_abi::FRAME_MAP_WRITE,
+        ) == u64::MAX
+        {
+            print("[loader] failed component scratch map\n");
+            let _ = cnode_revoke(recycle_slot);
+            return false;
+        }
+        unsafe {
+            core::ptr::write_bytes(scratch_base as *mut u8, 0, 4096);
+            if src_len > 0 && src_off + src_len <= elf_data.len() as u64 && dst_off + src_len <= 4096
+            {
+                core::ptr::copy_nonoverlapping(
+                    elf_data.as_ptr().add(src_off as usize),
+                    (scratch_base + dst_off) as *mut u8,
+                    src_len as usize,
+                );
+            }
+        }
+        if frame_unmap(recycle_slot) == u64::MAX {
+            print("[loader] failed component scratch unmap\n");
+            let _ = cnode_revoke(recycle_slot);
+            return false;
+        }
+        if vspace_map_frame(recycle_slot, vspace_phys, page_vaddr, flags) == u64::MAX {
+            print("[loader] failed to map frame into component vspace\n");
+            let _ = cnode_revoke(recycle_slot);
+            return false;
+        }
+        // The frame is mapped into the child: hand its cap to the
+        // component's CNode (a live cap keeps object + PTE alive). If
+        // the hand-off fails the spawn is abandoned — revoke is then the
+        // correct cleanup: R-19-3 unmaps the child PTE and frees the
+        // frame rather than leaving an owned-but-unreachable mapping.
+        if cnode_move(recycle_slot, cnode_slot, CHILD_FRAME_BANK_BASE + banked) == u64::MAX {
+            print("[loader] failed to bank component frame cap\n");
+            let _ = cnode_revoke(recycle_slot);
+            return false;
+        }
+        banked += 1;
+        true
+    };
+
+    for seg in image.load_segments() {
+        let mut flags = 0;
+        if seg.flags & elfplan::PF_X != 0 {
+            flags |= veridian_shared::syscall_abi::FRAME_MAP_EXEC;
+        }
+        if seg.flags & elfplan::PF_W != 0 {
+            flags |= veridian_shared::syscall_abi::FRAME_MAP_WRITE;
+        }
+        let mut page_vaddr = seg.start_page();
+        for _ in 0..seg.page_count() {
+            let (src_off, dst_off, src_len) = match seg.file_range_for_page(page_vaddr) {
+                Some((file_offset, copy_len, dst_page_offset)) => {
+                    (file_offset, dst_page_offset as u64, copy_len as u64)
+                }
+                None => (0, 0, 0),
+            };
+            if !map_page(vspace_phys, page_vaddr, src_off, dst_off, src_len, flags, elf_data) {
+                return false;
+            }
+            page_vaddr += elfplan::PAGE_SIZE;
+        }
+    }
+
+    // Stack: 4 pages at the canonical top, RW.
+    let stack_pages = 4u64;
+    let stack_top = 0x7FFF_FFFF_0000;
+    let stack_start = stack_top - stack_pages * 4096;
+    for p in 0..stack_pages {
+        if !map_page(
+            vspace_phys,
+            stack_start + p * 4096,
+            0,
+            0,
+            0,
+            veridian_shared::syscall_abi::FRAME_MAP_WRITE,
+            elf_data,
+        ) {
+            print("[loader] failed component stack frame\n");
+            return false;
+        }
+    }
+
+    // Bounded heap grant at AGENT_HEAP_BASE — retype through the
+    // recycling slot out of `untyped_cptr` so the AGENT_MEM pool is
+    // never touched (and, for `run`, neither is the exhausted bootstrap
+    // untyped).
+    for p in 0..heap_pages {
+        let page_vaddr = libveridian::types::AGENT_HEAP_BASE + p * 4096;
+        if !map_page(
+            vspace_phys,
+            page_vaddr,
+            0,
+            0,
+            0,
+            veridian_shared::syscall_abi::FRAME_MAP_WRITE,
+            elf_data,
+        ) {
+            print("[loader] failed component heap frame\n");
+            return false;
+        }
+    }
+
+    if tcb_create(tcb_slot, arg0) == u64::MAX {
+        print("[loader] failed to create component TCB\n");
+        return false;
+    }
+    // A bound thread exists from here on - Drop must delete it before
+    // the CNode revoke can free the CNode object it pins.
+    guard.tcb_bound = true;
+    if tcb_configure(tcb_slot, image.entry(), stack_top, vspace_phys, cnode_slot) == u64::MAX {
+        print("[loader] failed to configure component TCB\n");
+        return false;
+    }
+    if tcb_set_priority(tcb_slot, 128) == u64::MAX {
+        print("[loader] failed to set component priority\n");
+        return false;
+    }
+    if tcb_start(tcb_slot) == u64::MAX {
+        print("[loader] failed to start component TCB\n");
+        return false;
+    }
+    guard.commit();
+    print("[loader] Component spawned successfully!\n");
+    true
+}

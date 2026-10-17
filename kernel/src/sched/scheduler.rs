@@ -3227,6 +3227,12 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
                 entry.tcb.provisioned_user_stack_va,
             )
         });
+        // LANE-03 kill-side teardown: the dead thread's (vspace,
+        // generation) identity, captured before the slot clears so a
+        // recycled occupant can never be mistaken for this generation
+        // by the pending-exit reaper.
+        let doomed_vspace = entry.tcb.vspace_root;
+        let doomed_gen = entry.tcb.generation;
 
         // Free the slot and release BOTH scheduler locks before any VMM
         // edit: unmap_page takes the page-table edit lock and the TLB
@@ -3235,6 +3241,21 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
         *thread = None;
         drop(thread);
         drop(q);
+
+        // LANE-03: release every dead TCB-object binding that still names
+        // this thread index. `alloc_slot` recycles scheduler slots, so a
+        // stale `bound_thread_idx` would silently alias the next thread
+        // created here — every `SYS_TCB_*` verb resolves its target
+        // through that binding — and `SYS_TCB_CREATE` refuses a
+        // still-bound object (a supervisor's retained TCB cap could then
+        // never re-bind for the next generation). TCB objects are
+        // scheduler-managed and survive; this sweep is their only
+        // release point. The sweep is generation-exact — the slot may
+        // already host a new occupant, whose live binding must survive
+        // while the dead generation's pair is tombstoned. Runs with no
+        // scheduler locks held — same CAP_SPACE ordering contract as
+        // `remove_thread_from_ipc_queues`.
+        crate::cap::space::unbind_tcb_objects_for_thread(thread_idx);
 
         // C2-D7 (feature `pi-inheritance`): a dying/exited donor leaves no
         // stale record — release its donation edge on the recorded peer.
@@ -3294,6 +3315,26 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
                 }
                 let _ = crate::mm::pmm::PMM.lock().free(stack_phys, 0);
             }
+        }
+
+        // LANE-03 kill-side teardown: when the deleted thread was the
+        // last tenant of a registered, non-shared VSpace, record the
+        // destroy intent so the post-switch reaper
+        // (`clear_last_switched_out` → `reap_exited_thread`) tears the
+        // address space down exactly as it does for SYS_PROCESS_EXIT.
+        // Skipped when another thread still references the root (shared
+        // VSpace), when the root was never registered, or when the
+        // reaper already owns it (the exit path records before the
+        // sibling gate deletes). A full pending table drops the record —
+        // the slot's object stays allocated and `sweep_dead_owner_vspaces`
+        // remains the backstop; it is bounded (≤ live children) in
+        // practice.
+        if doomed_vspace != PhysAddr::ZERO
+            && crate::mm::vmm::vspace_is_registered(doomed_vspace)
+            && !vspace_referenced(doomed_vspace)
+            && !pending_exit_names(doomed_vspace)
+        {
+            let _ = record_pending_exit(thread_idx, doomed_gen, doomed_vspace);
         }
 
         return Ok(());
@@ -3423,20 +3464,34 @@ pub static mut LAST_SWITCHED_OUT: [Option<usize>; CORE_QUEUE_COUNT] = [None; COR
 
 // ─── A3 process-exit machinery (PLAN-PHASE7 7.3) ────────────────────────
 
-/// VSpaces whose owning process exited: the thread index (not yet reaped)
-/// and the VSpace root to destroy once that thread is switched out for
-/// good. Recorded by the SYS_PROCESS_EXIT handler before it blocks itself
-/// permanently; consumed by the reaper below.
-pub static PENDING_EXIT_VSPACES: Mutex<[(usize, crate::mm::address::PhysAddr); 8]> =
-    Mutex::new([(0, crate::mm::address::PhysAddr::ZERO); 8]);
+/// VSpaces whose owning process exited or was killed: the thread index,
+/// the thread's generation stamp, and the VSpace root to destroy once
+/// that thread is switched out for good (exit path) or already deleted
+/// (kill path). Recorded by the SYS_PROCESS_EXIT handler before it
+/// blocks itself permanently and by `delete_thread` for a killed
+/// thread's last-tenant VSpace; consumed by the reaper below.
+///
+/// LANE-03: the generation stamps the exact dead thread. A scheduler
+/// slot is recycled on death, so a record carrying only the index could
+/// linger against a new-generation occupant — the reaper would then
+/// wait forever for a thread that never dies, and its trailing
+/// `delete_thread` could even kill the WRONG (live, recycled) thread.
+/// The readiness gate below treats a generation mismatch exactly like
+/// an empty slot: the recorded generation is gone, reap now.
+pub static PENDING_EXIT_VSPACES: Mutex<[(usize, u64, crate::mm::address::PhysAddr); 8]> =
+    Mutex::new([(0, 0, crate::mm::address::PhysAddr::ZERO); 8]);
 
-/// Record an exiting process's teardown intent. Bounded; a full table
+/// Record a dead/dying process's teardown intent. Bounded; a full table
 /// refuses (fail-closed — the process stays blocked, the reaper retries).
-pub fn record_pending_exit(thread_idx: usize, vspace: crate::mm::address::PhysAddr) -> bool {
+pub fn record_pending_exit(
+    thread_idx: usize,
+    generation: u64,
+    vspace: crate::mm::address::PhysAddr,
+) -> bool {
     let mut table = PENDING_EXIT_VSPACES.lock();
     for slot in table.iter_mut() {
         if slot.0 == 0 {
-            *slot = (thread_idx, vspace);
+            *slot = (thread_idx, generation, vspace);
             return true;
         }
     }
@@ -3445,12 +3500,13 @@ pub fn record_pending_exit(thread_idx: usize, vspace: crate::mm::address::PhysAd
 
 /// R-19-3 §3.10: undo a `record_pending_exit` when the CSpace destroy it
 /// preceded fails — the record was speculative and the process stays
-/// intact, so the table entry must not leak.
-pub fn release_pending_exit(thread_idx: usize) {
+/// intact, so the table entry must not leak. LANE-03: matched on
+/// `(idx, generation)` — a recycled slot's newer record must survive.
+pub fn release_pending_exit(thread_idx: usize, generation: u64) {
     let mut table = PENDING_EXIT_VSPACES.lock();
     for slot in table.iter_mut() {
-        if slot.0 == thread_idx {
-            *slot = (0, crate::mm::address::PhysAddr::ZERO);
+        if slot.0 == thread_idx && slot.1 == generation {
+            *slot = (0, 0, crate::mm::address::PhysAddr::ZERO);
         }
     }
 }
@@ -3466,7 +3522,7 @@ pub fn release_pending_exit(thread_idx: usize) {
 /// have index >= 4.
 pub fn pending_exit_names(root: crate::mm::address::PhysAddr) -> bool {
     let table = PENDING_EXIT_VSPACES.lock();
-    table.iter().any(|slot| slot.0 != 0 && slot.1 == root)
+    table.iter().any(|slot| slot.0 != 0 && slot.2 == root)
 }
 
 /// L13-T1: does any thread slot still name `root` as its VSpace? The
@@ -3503,14 +3559,16 @@ pub static A3_EXIT_BASELINE: Mutex<Option<(usize, crate::cap::space::RegistryCou
 /// next `clear_last_switched_out` retries — correct under any switch
 /// interleaving. A non-active destroy error is logged and the record
 /// dropped (that VSpace leaks, visibly, rather than wedging process exit).
-fn reap_exited_thread(thread_idx: usize) {
-    // Find the pending record.
+fn reap_exited_thread(thread_idx: usize, thread_gen: u64) {
+    // Find the pending record — LANE-03: matched on (idx, generation)
+    // so a recycled slot's newer record (or a live reoccupant) is never
+    // confused with this dead generation's teardown intent.
     let vspace = {
         let table = PENDING_EXIT_VSPACES.lock();
         let mut found = crate::mm::address::PhysAddr::ZERO;
         for slot in table.iter() {
-            if slot.0 == thread_idx {
-                found = slot.1;
+            if slot.0 == thread_idx && slot.1 == thread_gen {
+                found = slot.2;
             }
         }
         found
@@ -3548,8 +3606,8 @@ fn reap_exited_thread(thread_idx: usize) {
     {
         let mut table = PENDING_EXIT_VSPACES.lock();
         for slot in table.iter_mut() {
-            if slot.0 == thread_idx {
-                *slot = (0, crate::mm::address::PhysAddr::ZERO);
+            if slot.0 == thread_idx && slot.1 == thread_gen {
+                *slot = (0, 0, crate::mm::address::PhysAddr::ZERO);
             }
         }
     }
@@ -3565,7 +3623,18 @@ fn reap_exited_thread(thread_idx: usize) {
             );
         }
     }
-    let _ = delete_thread(thread_idx);
+    // LANE-03: only delete when the slot still hosts the recorded
+    // generation. On the kill path the slot is already empty (or was
+    // recycled by a new-generation occupant) — deleting unconditionally
+    // would tear down a live re-spawned thread that happens to share
+    // the index.
+    let occupant_gen = {
+        let thread = THREADS[thread_idx].lock();
+        thread.as_ref().map(|e| e.tcb.generation)
+    };
+    if occupant_gen == Some(thread_gen) {
+        let _ = delete_thread(thread_idx);
+    }
 
     // Bringup evidence: when the last pending exit is reaped and a
     // baseline exists, assert full conservation (PMM + typed registries).
@@ -3629,34 +3698,40 @@ pub extern "C" fn clear_last_switched_out() {
     }
 
     // A3 reaper sweep: process every pending exit whose thread is already
-    // dying + Inactive (permanently blocked). Runs in this (current)
-    // context with no scheduler locks held; reap_exited_thread retries
-    // while the recorded VSpace is still the active CR3 somewhere.
-    let due: [usize; 8] = {
+    // dying + Inactive (permanently blocked). LANE-03: an empty slot or a
+    // generation mismatch is equally ready — the recorded generation is
+    // gone (kill path: `delete_thread` erased it before recording), so
+    // only the VSpace teardown remains. Runs in this (current) context
+    // with no scheduler locks held; reap_exited_thread retries while the
+    // recorded VSpace is still the active CR3 somewhere.
+    let due: [(usize, u64); 8] = {
         let table = PENDING_EXIT_VSPACES.lock();
-        let mut idxs = [0usize; 8];
+        let mut idxs = [(0usize, 0u64); 8];
         let mut n = 0usize;
         for slot in table.iter() {
             if slot.0 != 0 && n < 8 {
-                idxs[n] = slot.0;
+                idxs[n] = (slot.0, slot.1);
                 n += 1;
             }
         }
         idxs
     };
-    for idx in due.iter() {
+    for (idx, thread_gen) in due.iter() {
         if *idx == 0 {
             continue;
         }
         let ready = {
             let thread = THREADS[*idx].lock();
             match thread.as_ref() {
-                Some(entry) => entry.tcb.dying && entry.tcb.state == ThreadState::Inactive,
-                None => false,
+                Some(entry) => {
+                    entry.tcb.generation != *thread_gen
+                        || (entry.tcb.dying && entry.tcb.state == ThreadState::Inactive)
+                }
+                None => true,
             }
         };
         if ready {
-            reap_exited_thread(*idx);
+            reap_exited_thread(*idx, *thread_gen);
         }
     }
 }

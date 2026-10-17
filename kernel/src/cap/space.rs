@@ -4476,6 +4476,36 @@ impl CapabilitySpace {
         }
     }
 
+    /// LANE-03: release every TCB-object binding that still names
+    /// `thread_idx` once that thread is dead. `alloc_slot` recycles
+    /// scheduler slots, so a stale `bound_thread_idx` would silently
+    /// alias the next thread created here — every `SYS_TCB_*` verb
+    /// resolves its target through that binding — and `SYS_TCB_CREATE`
+    /// refuses a still-bound object (a supervisor's retained TCB cap
+    /// could then never re-bind for the next generation). TCB objects
+    /// are scheduler-managed and survive; this sweep is their release
+    /// point. Generation-exact via `bound_thread_live_idx`: a slot that
+    /// already hosts a new-generation occupant keeps its live binding
+    /// while the dead generation's pair is tombstoned.
+    ///
+    /// Lock order: runs under the caller's CAP_SPACE hold; the
+    /// `bound_thread_live_idx` probe takes THREADS per slot —
+    /// CAP_SPACE → THREADS is the lawful direction.
+    pub(crate) fn unbind_tcbs_of_thread(&mut self, thread_idx: usize) -> usize {
+        let mut released = 0usize;
+        for slot in self.tcbs.iter_mut() {
+            if let Some(tcb_obj) = slot.object.as_mut() {
+                if tcb_obj.bound_thread_idx() == Some(thread_idx)
+                    && tcb_obj.bound_thread_live_idx().is_none()
+                {
+                    tcb_obj.unbind_thread();
+                    released += 1;
+                }
+            }
+        }
+        released
+    }
+
     /// R-19-2 test helper: read the `ParentRef` of a registry slot.
     #[cfg(test)]
     pub(crate) fn test_slot_parent(&self, cap_type: CapType, id: u64) -> Option<ParentRef> {
@@ -4608,6 +4638,13 @@ where
 
 pub(crate) fn remove_thread_from_ipc_queues(thread_idx: usize) {
     CAP_SPACE.lock().remove_thread_from_ipc_queues(thread_idx);
+}
+
+/// LANE-03: `delete_thread` callsite context runs with no CAP_SPACE
+/// hold (same lock-order contract as `remove_thread_from_ipc_queues`
+/// — CAP_SPACE is taken here, never under a scheduler lock).
+pub(crate) fn unbind_tcb_objects_for_thread(thread_idx: usize) -> usize {
+    CAP_SPACE.lock().unbind_tcbs_of_thread(thread_idx)
 }
 
 pub(crate) fn remove_timed_out_thread_from_ipc_queues(thread_idx: usize, generation: u64) -> bool {
