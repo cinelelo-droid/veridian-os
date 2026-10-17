@@ -171,12 +171,12 @@ adapter,channel,exec}.rs` by path):
 cd <neutral dir>   # NOT inside the worktree — see note below
 RUST_MIN_STACK=16777216 cargo test \
     --manifest-path kernel/tests/r01a-host/Cargo.toml gcp_channel_tests::
-#   default (gcp-exec OFF):  23 passed — r01a-host-gcp-channel-default.txt
+#   default (gcp-exec OFF):  33 passed — r01a-host-gcp-channel-default.txt
 RUST_MIN_STACK=16777216 cargo test \
     --manifest-path kernel/tests/r01a-host/Cargo.toml \
     --features gcp-exec gcp_channel_tests::
-#   gcp-exec ON:             29 passed — r01a-host-gcp-channel-exec.txt
-#   full crate, both states: 1662 / 1689 passed, 0 failed
+#   gcp-exec ON:             43 passed — r01a-host-gcp-channel-exec.txt
+#   full crate, both states: 1672 / 1703 passed, 0 failed
 ```
 
 Gate quirk (pinned in the evidence file headers): running cargo with a
@@ -185,3 +185,109 @@ cwd inside the worktree picks up the repo-root `.cargo/config.toml`
 (`error[E0152]: duplicate lang item 'sized'`). The harness isolates its
 *workspace* via `[workspace]` in its own Cargo.toml, but `.cargo/config`
 discovery is cwd-relative — so the gate must run from a neutral dir.
+
+## Host gate — data-plane boundary post-`Ready` (r01a-host)
+
+The negotiated session advertises `FEATURE_BIDIRECTIONAL_REQUESTS` (and
+`FEATURE_GUEST_EXEC` under `gcp-exec`), so the next question is what a
+`Ready` channel can *do* with a data frame. The precise answer — this is
+a documented gap, pinned rather than papered over:
+
+**No data plane is bound to the channel seam.** `channel.rs::route_frame`
+maps every non-HELLO ratified frame through `classify_inbound` into the
+`registry_requests`/`registry_responses`/`registry_events` audit
+counters and stops. What does not exist at this seam:
+
+- **No admission verdicts** — `InboundRequestLedger`
+  (state.rs:1798, `admit_request` at 2268), `OutboundRequestTracker`
+  (state.rs:840, `apply_response` at 1556), and the telemetry monitor
+  own `DuplicateRequest`/`OrphanResponse`/`FeatureNotNegotiated`/
+  `WrongDirection`/`InvalidEpoch`/sequencing verdicts; none is bound.
+- **No payload-schema consumer for ratified kinds** — VGCP v1 carries
+  no frame CRC; `Frame::decode` is structural only (header lengths,
+  flag rules, reserved-zero fields). Payload decode is the consumer's
+  job, and no consumer is bound. A bit-flipped payload that is
+  schema-invalid for any real consumer is still a counted frame.
+- **No host→guest data emit** — `GuestChannel`'s public surface is
+  `arm`/`feed_rx`/`tick`/`pop_tx`/`fail`/`clear_tx`; TX carries HELLOs,
+  exec refusals, and (under `gcp-exec`) exec stub results only. There
+  is no request/response send API to round-trip against.
+- **No request→response round trip for ratified kinds** — the only
+  seam that turns an inbound request into an outbound frame is the
+  `gcp-exec` ENOSYS stub (`EXEC_COMMAND` → `ExecResultPayload::
+  not_implemented`), already pinned by
+  `channel_post_ready_exec_admitted_and_stub_answers` and extended here
+  for ordering/duplicates.
+
+New coverage, all driven through `feed_rx`/`tick`/`arm` over transport
+bytes (frames built by the production `encode_request_frame` /
+`encode_response_frame` / `encode_event_frame` with real schema-encoded
+payloads — `UnregisterServicePayload`, `ShutdownGuestResponsePayload`,
+`HeartbeatPayload`, `ShutdownGuestPayload`):
+
+- `channel_post_ready_frames_are_classified_and_accounted` — a
+  direction-correct `UNREGISTER_SERVICE` request, a `SHUTDOWN_GUEST`
+  response, and a `HEARTBEAT` event post-`Ready` each land in the right
+  audit counter (cross-checked against `classify_inbound` on the same
+  wire bytes); TX still holds only the HELLO — nothing is admitted,
+  answered, or consumed.
+- `channel_classification_is_structural_not_semantic` — feature
+  dependencies are not gated here: `UNREGISTER_SERVICE` counts on a
+  session that never negotiated `service_registry`, and a frame stamped
+  on a foreign epoch counts too (both are ledger verdicts).
+- `channel_corrupt_frame_is_stream_rejected_and_session_survives` —
+  reserved-field and `total_len`-mismatch tampering → `stream_rejected`,
+  `frames` untouched, `Ready` survives, a clean frame still classifies.
+- `channel_oversized_and_giant_declared_lengths_are_skipped` —
+  `total_len` 9000 (> `CHANNEL_RX_CAPACITY`, < `MAX_MESSAGE_LEN`) is
+  skipped as `oversized`; `total_len` 200000 (> `MAX_MESSAGE_LEN`) is
+  insane → resync only. Neither reaches `Frame::decode`.
+- `channel_duplicate_and_out_of_order_ids_are_counted_not_admitted` —
+  byte-identical request retransmission counts twice; an orphan
+  `RESPONSE|ACK` counts once; reordered heartbeat sequences count
+  twice. Dedup/orphan/ordering are the unbound ledger's verdicts.
+- `channel_registry_payload_content_is_not_validated_at_this_seam` —
+  **the "CRC" gap, pinned honestly**: zeroing the registration key
+  inside the payload (schema-invalid: `UnregisterServicePayload::decode`
+  → `InvalidRegistrationKey`) still yields a counted frame. There is no
+  CRC to catch it; payload verdicts belong to the unbound consumer.
+- `channel_ready_session_ignores_negotiation_deadline` — ticks far past
+  the armed deadline are inert post-`Ready` (the deadline bounds the
+  HELLO window only; session lifetime is the transport's).
+- `channel_shutdown_request_does_not_close_the_channel` — a
+  `SHUTDOWN_GUEST` *request* on the wire (even direction-backwards)
+  cannot tear the channel down; only `fail()` can, and no answer is
+  fabricated.
+- `channel_frames_after_fail_are_counted_never_admitted` — post-
+  `fail()` frames are still decoded and counted (audit records what
+  the wire did) but nothing can admit them; HELLO/arm are refused and
+  the machine stays `Failed`.
+- `channel_pre_ready_request_is_classified_never_admitted` — the
+  requested "pre-negotiation data frame" case, pinned at the seam's
+  actual boundary: a request in `Init` or `HelloSent` is decoded and
+  counted but **cannot be admitted** (nothing here admits anything) —
+  it neither advances nor poisons the negotiation, which then commits
+  `Ready` normally. The sequencing verdict belongs to the Handshake/
+  ledger seam. For extension kinds the pre-`Ready` refusal IS
+  implemented: `channel_pre_ready_exec_request_gets_invalid_state_on_wire`
+  and `channel_exec_before_any_hello_is_refused` put `INVALID_STATE` on
+  the wire.
+- `channel_exec_round_trips_answer_in_request_order` (`gcp-exec`) —
+  the seam's one real request/response path: two `EXEC_COMMAND`s queue
+  two ENOSYS results on TX in request order, request ids echoed.
+- `channel_exec_duplicate_request_id_is_answered_again` (`gcp-exec`) —
+  byte-identical retransmission is answered again: the stub does no
+  `DuplicateRequest` dedup (the ledger's verdict, unbound).
+- `channel_exec_payload_corruption_is_an_exec_error` (`gcp-exec`) —
+  contrast with ratified kinds: extension classification DOES decode
+  payloads — a zeroed `exec_token` is `exec_errors`, never dispatched.
+- `channel_registry_frame_on_exec_session_still_classifies`
+  (`gcp-exec`) — ratified kinds still classify normally on an
+  exec-negotiated session; the surfaces coexist.
+
+Test counts: 33 passed (default) / 43 passed (`gcp-exec`); full crate
+1672 / 1703, 0 failed both ways. One unrelated flake observed:
+`sec13_virtio_owner::tests::dead_owner_presweep_latch_still_refuses_
+until_swept` failed once under parallel load (the cross-module shared-
+statics race class documented in `lib.rs::test_sync`), passes in
+isolation and on re-run — no channel test touches shared statics.
