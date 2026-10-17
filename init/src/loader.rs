@@ -814,3 +814,280 @@ pub fn spawn_agent(
 
     Ok(())
 }
+
+/// Lane-01 `run <name>` (shell UX): spawn a generic component by name.
+///
+/// Unlike `spawn_agent` — which derives every root-CNode slot from a
+/// boot-time `agent_idx` and grants a kind-sized heap from the fixed
+/// AGENT_MEM untypeds — a `run`-spawned component takes its slots from
+/// the caller's dedicated dynamic-spawn row and recycles ONE root frame
+/// slot for every mapped page. R-19-3/REV-02 note: `SYS_CNODE_REVOKE`
+/// now unmaps-and-frees the object, so the old "revoke the recycle slot,
+/// the child PTE keeps the frame alive" pattern would tear down every
+/// page it installed. Instead each mapped frame cap is MOVED into the
+/// component's own CNode (the grant tank pattern, without a separate
+/// tank object): the cap stays live, so the frame object and the child
+/// mapping stay live, and the component ends up holding caps to its own
+/// memory. Bank base CHILD_FRAME_BANK_BASE sits above every
+/// CHILD_CSPACE_* contract slot.
+///
+/// Heap: `heap_pages` pages are granted at AGENT_HEAP_BASE from the
+/// bootstrap untyped via the same recycling slot — bounded and
+/// independent of the (typically exhausted) AGENT_MEM pool. Pass 0 to
+/// skip the grant entirely.
+///
+/// Returns true only when the component's TCB was started.
+/// `untyped_cptr` selects which pool every retype draws from. The
+/// bootstrap untyped (slot 1, 4 MiB) is exhausted by boot-time objects,
+/// so the `run`-spawn path passes CPTR_FRAME_UNTYPED — the kernel does
+/// not restrict object types per untyped, only the RAM/IoMem split.
+pub fn spawn_component(
+    elf_data: &[u8],
+    cnode_slot: u64,
+    tcb_slot: u64,
+    endpoint_slot: u64,
+    scratch_slot: u64,
+    recycle_slot: u64,
+    arg0: u64,
+    heap_pages: u64,
+    untyped_cptr: u64,
+) -> bool {
+    print("[loader] Spawning component (dynamic, run-mediated)...\n");
+    let image = match elfplan::ElfImage::parse(elf_data, USER_SPACE_LIMIT) {
+        Ok(image) => image,
+        Err(_) => {
+            print("[loader] invalid ELF\n");
+            return false;
+        }
+    };
+
+    let vspace_phys = vspace_create();
+    if vspace_phys == u64::MAX {
+        print("[loader] Failed to create VSpace\n");
+        return false;
+    }
+    if retype_tcb_from(untyped_cptr, tcb_slot) == u64::MAX {
+        print("[loader] Failed to allocate TCB\n");
+        return false;
+    }
+    if retype_cnode_from_into(untyped_cptr, cnode_slot, 12) == u64::MAX {
+        print("[loader] Failed to allocate CNode\n");
+        return false;
+    }
+
+    // Same CHILD_CSPACE contract as spawn_agent: self TCB (WRITE only),
+    // registry endpoint (WRITE), self endpoint (RW|GRANT), scratch frame.
+    if cnode_mint(
+        tcb_slot,
+        cnode_slot,
+        libveridian::types::CHILD_CSPACE_SELF_SLOT,
+        libveridian::types::CapRights::WRITE.0,
+        0,
+    ) == u64::MAX
+    {
+        print("[loader] Failed to inject TCB\n");
+        return false;
+    }
+    if cnode_mint(
+        CPTR_REGISTRY_ENDPOINT,
+        cnode_slot,
+        libveridian::types::CHILD_CSPACE_REGISTRY_SLOT,
+        libveridian::types::CapRights::WRITE.0,
+        0,
+    ) == u64::MAX
+    {
+        print("[loader] Failed to inject Registry Endpoint\n");
+        return false;
+    }
+    if crate::runtime::retype_endpoint_from(untyped_cptr, endpoint_slot) == u64::MAX {
+        print("[loader] Failed to allocate Self Endpoint\n");
+        return false;
+    }
+    if cnode_mint(
+        endpoint_slot,
+        cnode_slot,
+        libveridian::types::CHILD_CSPACE_SELF_ENDPOINT_SLOT,
+        libveridian::types::CapRights::RW.0 | libveridian::types::CapRights::GRANT.0,
+        0,
+    ) == u64::MAX
+    {
+        print("[loader] Failed to inject Self Endpoint\n");
+        return false;
+    }
+    if crate::runtime::retype_frame_4k_from_into(untyped_cptr, scratch_slot) == u64::MAX {
+        print("[loader] Failed to allocate Scratch Frame\n");
+        return false;
+    }
+    if cnode_mint(
+        scratch_slot,
+        cnode_slot,
+        libveridian::types::CHILD_CSPACE_SCRATCH_FRAME_SLOT,
+        // SEC-15 strict decode: SYS_CNODE_MINT rejects rights outside
+        // CapRights::ALL — same fix as spawn_agent above.
+        libveridian::types::CapRights::RW.0
+            | libveridian::types::CapRights::GRANT.0
+            | libveridian::types::CapRights::REVOKE.0,
+        0,
+    ) == u64::MAX
+    {
+        print("[loader] Failed to inject Scratch Frame\n");
+        return false;
+    }
+
+    // Component-owned frame caps are banked into the child's own CNode
+    // starting here — above the CHILD_CSPACE_* contract slots (0..=5),
+    // the LLM worker window (256..=288), and the virtio device slot
+    // (320), none of which a `run`-spawned component receives.
+    const CHILD_FRAME_BANK_BASE: u64 = 512;
+    // The child CNode is 12-bit: 4096 - 512 = 3584 bankable frames
+    // (~14 MiB) per component — generous for any initramfs member.
+    const CHILD_FRAME_BANK_CAPACITY: u64 = 4096 - CHILD_FRAME_BANK_BASE;
+
+    // Map a page into the child through `recycle_slot`: retype, fill via
+    // the init-side scratch window, map into the child VSpace, then move
+    // the frame cap into the child CNode so the slot is free for the
+    // next page while the object (and the child's PTE) stays alive.
+    // `src_len == 0` means "no file bytes" (stack/heap/BSS pages).
+    let mut banked: u64 = 0;
+    let scratch_base = SCRATCH_VADDR;
+    let mut map_page = |vspace_phys: u64,
+                        page_vaddr: u64,
+                        src_off: u64,
+                        dst_off: u64,
+                        src_len: u64,
+                        flags: u64,
+                        elf_data: &[u8]| -> bool {
+        if banked >= CHILD_FRAME_BANK_CAPACITY {
+            print("[loader] component frame bank full\n");
+            return false;
+        }
+        if retype_frame_4k_from_into(untyped_cptr, recycle_slot) == u64::MAX {
+            print("[loader] failed to retype component frame\n");
+            return false;
+        }
+        if frame_map(
+            recycle_slot,
+            scratch_base,
+            veridian_shared::syscall_abi::FRAME_MAP_WRITE,
+        ) == u64::MAX
+        {
+            print("[loader] failed component scratch map\n");
+            let _ = cnode_revoke(recycle_slot);
+            return false;
+        }
+        unsafe {
+            core::ptr::write_bytes(scratch_base as *mut u8, 0, 4096);
+            if src_len > 0 && src_off + src_len <= elf_data.len() as u64 && dst_off + src_len <= 4096
+            {
+                core::ptr::copy_nonoverlapping(
+                    elf_data.as_ptr().add(src_off as usize),
+                    (scratch_base + dst_off) as *mut u8,
+                    src_len as usize,
+                );
+            }
+        }
+        if frame_unmap(recycle_slot) == u64::MAX {
+            print("[loader] failed component scratch unmap\n");
+            let _ = cnode_revoke(recycle_slot);
+            return false;
+        }
+        if vspace_map_frame(recycle_slot, vspace_phys, page_vaddr, flags) == u64::MAX {
+            print("[loader] failed to map frame into component vspace\n");
+            let _ = cnode_revoke(recycle_slot);
+            return false;
+        }
+        // The frame is mapped into the child: hand its cap to the
+        // component's CNode (a live cap keeps object + PTE alive). If
+        // the hand-off fails the spawn is abandoned — revoke is then the
+        // correct cleanup: R-19-3 unmaps the child PTE and frees the
+        // frame rather than leaving an owned-but-unreachable mapping.
+        if cnode_move(recycle_slot, cnode_slot, CHILD_FRAME_BANK_BASE + banked) == u64::MAX {
+            print("[loader] failed to bank component frame cap\n");
+            let _ = cnode_revoke(recycle_slot);
+            return false;
+        }
+        banked += 1;
+        true
+    };
+
+    for seg in image.load_segments() {
+        let mut flags = 0;
+        if seg.flags & elfplan::PF_X != 0 {
+            flags |= veridian_shared::syscall_abi::FRAME_MAP_EXEC;
+        }
+        if seg.flags & elfplan::PF_W != 0 {
+            flags |= veridian_shared::syscall_abi::FRAME_MAP_WRITE;
+        }
+        let mut page_vaddr = seg.start_page();
+        for _ in 0..seg.page_count() {
+            let (src_off, dst_off, src_len) = match seg.file_range_for_page(page_vaddr) {
+                Some((file_offset, copy_len, dst_page_offset)) => {
+                    (file_offset, dst_page_offset as u64, copy_len as u64)
+                }
+                None => (0, 0, 0),
+            };
+            if !map_page(vspace_phys, page_vaddr, src_off, dst_off, src_len, flags, elf_data) {
+                return false;
+            }
+            page_vaddr += elfplan::PAGE_SIZE;
+        }
+    }
+
+    // Stack: 4 pages at the canonical top, RW.
+    let stack_pages = 4u64;
+    let stack_top = 0x7FFF_FFFF_0000;
+    let stack_start = stack_top - stack_pages * 4096;
+    for p in 0..stack_pages {
+        if !map_page(
+            vspace_phys,
+            stack_start + p * 4096,
+            0,
+            0,
+            0,
+            veridian_shared::syscall_abi::FRAME_MAP_WRITE,
+            elf_data,
+        ) {
+            print("[loader] failed component stack frame\n");
+            return false;
+        }
+    }
+
+    // Bounded heap grant at AGENT_HEAP_BASE — retype through the
+    // recycling slot out of `untyped_cptr` so the AGENT_MEM pool is
+    // never touched (and, for `run`, neither is the exhausted bootstrap
+    // untyped).
+    for p in 0..heap_pages {
+        let page_vaddr = libveridian::types::AGENT_HEAP_BASE + p * 4096;
+        if !map_page(
+            vspace_phys,
+            page_vaddr,
+            0,
+            0,
+            0,
+            veridian_shared::syscall_abi::FRAME_MAP_WRITE,
+            elf_data,
+        ) {
+            print("[loader] failed component heap frame\n");
+            return false;
+        }
+    }
+
+    if tcb_create(tcb_slot, arg0) == u64::MAX {
+        print("[loader] failed to create component TCB\n");
+        return false;
+    }
+    if tcb_configure(tcb_slot, image.entry(), stack_top, vspace_phys, cnode_slot) == u64::MAX {
+        print("[loader] failed to configure component TCB\n");
+        return false;
+    }
+    if tcb_set_priority(tcb_slot, 128) == u64::MAX {
+        print("[loader] failed to set component priority\n");
+        return false;
+    }
+    if tcb_start(tcb_slot) == u64::MAX {
+        print("[loader] failed to start component TCB\n");
+        return false;
+    }
+    print("[loader] Component spawned successfully!\n");
+    true
+}

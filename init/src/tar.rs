@@ -62,6 +62,32 @@ impl<'a> TarArchive<'a> {
         None
     }
 
+    /// Iterate every member header in order, yielding
+    /// `(name, size)` per entry. Lane-01 `ls`: the spawn service uses
+    /// this to enumerate the initramfs — `find_file` alone cannot list.
+    /// Names longer than the 100-byte ustar field are skipped (they
+    /// cannot occur in our generated archives, which use plain short
+    /// names).
+    pub fn for_each_entry(&self, mut f: impl FnMut(&str, usize)) {
+        let mut offset = 0;
+        while offset + 512 <= self.data.len() {
+            let header = &self.data[offset..offset + 512];
+            // A completely empty header (all zeros) marks the end.
+            if header[0] == 0 {
+                break;
+            }
+            let name_bytes = &header[0..100];
+            let name_len = name_bytes.iter().position(|&b| b == 0).unwrap_or(100);
+            let size_bytes = &header[124..136];
+            let size = Self::parse_octal(size_bytes);
+            if let Ok(name) = core::str::from_utf8(&name_bytes[..name_len]) {
+                f(name, size);
+            }
+            let padding = (512 - (size % 512)) % 512;
+            offset += 512 + size + padding;
+        }
+    }
+
     /// Parses a TAR ASCII octal string into a usize.
     /// Ignores leading spaces/zeros, stops at first null or space.
     fn parse_octal(bytes: &[u8]) -> usize {

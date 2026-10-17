@@ -492,8 +492,16 @@ pub struct TelemetryData {
     pub context_switches: AtomicU64,
     pub syscall_count: AtomicU64,
     pub page_faults: AtomicU64,
+    /// Scheduler ticks summed across ALL cores (one bump per timer IRQ
+    /// per core). A raw activity counter — not a wall clock; under -smp 4
+    /// it advances ~4x faster than `uptime_ticks`.
     pub cpu_ticks: AtomicU64,
     pub context_switches_cores: [AtomicU64; 4],
+    /// Lane-01 shell `uptime`: BSP-only (cpu0) scheduler ticks at the
+    /// PIT rate (~100 Hz, TIMER_HZ in kernel/arch/x86_64/timer.rs), so
+    /// `uptime_ticks / 100` approximates wall seconds since scheduler
+    /// start. cpu0-only so the count does not scale with -smp.
+    pub uptime_ticks: AtomicU64,
 }
 
 /// Dynamic scheduling policy rules sent by the AI daemon
