@@ -1169,6 +1169,17 @@ mod d3b {
         // one. Finally recreate `persist.bin` at a NEW byte_len as a
         // fresh tail entry, byte-verify, delete, park.
         created_persistence(vfs_ep);
+
+        // ── Filesystem semantics on the same wire: the write ceiling is
+        // the declared byte_len (a commit one byte past refuses and
+        // lands nothing; exactly byte_len commits), reopen(WRITE) is
+        // write-in-place with the tail retained (TRUNC/APPEND/CREATE
+        // flag opens refuse outright — there is no truncate path), the
+        // open-handle table pins at 16 with close-refill, two live
+        // handles keep independent offsets and never cross streams (the
+        // staged-coverage gate refuses a mid-flight-switched commit),
+        // and DELETE on a live-handled victim refuses until close.
+        semantics_ops(vfs_ep);
         park();
     }
 
@@ -1224,6 +1235,24 @@ mod d3b {
         msg.words[0] = d3::D3_VFS_CLOSE;
         msg.words[1] = handle;
         msg.info.length = 2;
+        ipc_send(vfs_ep, &msg);
+        recv_words(CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT, rx, OP_TIMEOUT_US)
+    }
+
+    /// Send the `D3_VFS_WRITE` commit alone (the WCHUNK stream lands
+    /// separately via [`send_wchunks`]): returns the reply word —
+    /// `D3_OP_DONE` when `stage[..len]` committed at the handle's
+    /// offset, `D3_OP_ERR` on any refusal (len past the stage bound or
+    /// past the staged coverage, an unwritable handle, or the entry's
+    /// declared-length ceiling). The serve loop drains the staged
+    /// coverage on every commit either way, so the next stream always
+    /// starts clean.
+    fn vfs_write_commit(vfs_ep: u64, handle: u64, len: u64, rx: &mut [u64; 16]) -> u64 {
+        let mut msg = MessageRegisters::new();
+        msg.words[0] = d3::D3_VFS_WRITE;
+        msg.words[1] = handle;
+        msg.words[2] = len;
+        msg.info.length = 3;
         ipc_send(vfs_ep, &msg);
         recv_words(CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT, rx, OP_TIMEOUT_US)
     }
@@ -2000,6 +2029,412 @@ mod d3b {
             park();
         }
         print("[D3] client persisted recreate: PASS bytes=256 files=4\n");
+    }
+
+    /// Reopen/write-in-place + open-handle semantics — the chain's last
+    /// phase, run after `created_persistence` leaves the image at its
+    /// four-entry ground truth. The phase mints `sem.bin` (512 B
+    /// declared extent) and removes it again before returning.
+    ///
+    /// a. WRITE boundary is the declared byte_len — byte-exact: a 513 B
+    ///    commit on the 512 B entry refuses ERR and lands nothing (the
+    ///    minted extent still reads all-zero); a commit at exactly
+    ///    byte_len commits — the length never grows, STAT stays 512.
+    /// b. Reopen(WRITE) is write-in-place at offset 0 — the fixed
+    ///    layout has no truncate at all: OPEN carrying the TRUNC,
+    ///    APPEND, or CREATE flag bits refuses ERR outright, and a
+    ///    shorter second write leaves the previous extent readable
+    ///    past the new prefix (the tail is retained content, not a
+    ///    leak — no logical shrink exists for it to escape).
+    /// c. The open-handle table pins at D1_MAX_OPEN_HANDLES (16):
+    ///    the 17th simultaneous open answers ERR, and closing one slot
+    ///    refills cleanly.
+    /// d. Handles are independent: two live READ handles keep
+    ///    per-handle offsets (interleaved reads return each stream's
+    ///    own bytes), and two live WRITE handles land their staged
+    ///    streams in their own extents — while the single global stage
+    ///    still refuses a commit that outruns staged coverage (a
+    ///    stream switched mid-flight: staged 48 < len 96 → ERR, and
+    ///    nothing lands in either file).
+    /// e. DELETE-busy: a live handle on the victim refuses the delete
+    ///    (Busy → ERR), keeps reading consistent bytes afterward, and
+    ///    the delete succeeds once the handle closes — leaving the
+    ///    image at its four-entry ground truth.
+    /// Filesystem semantics over the same wire — five phases, each its
+    /// own function. The ring-3 stack is one page plus a guard page
+    /// (auto-provisioned), so no single frame may carry every phase's
+    /// staging, readback, and truth buffers at once; the marker order
+    /// below is the append order the smoke profile expects.
+    fn semantics_ops(vfs_ep: u64) {
+        semantics_boundary(vfs_ep);
+        semantics_reopen(vfs_ep);
+        semantics_handle_bound(vfs_ep);
+        semantics_isolation(vfs_ep);
+        semantics_delete_busy(vfs_ep);
+    }
+
+    /// (a) Byte-exact write ceiling: CREATE `sem.bin` (512 B, tail
+    /// entry), then prove a 513-byte commit refuses ERR and lands
+    /// nothing — the extent is still the create's zero-fill — while a
+    /// commit of exactly byte_len lands whole. Position-tagged fills
+    /// mean a landed prefix could never hide as zeros, and later phases
+    /// re-derive the same formula instead of keeping the pattern live.
+    #[inline(never)]
+    fn semantics_boundary(vfs_ep: u64) {
+        let mut rx = [0u64; 16];
+        let write_flags = u64::from(veridian_vfs_proto::OpenFlags::WRITE.raw());
+
+        // CREATE the phase's scratch entry — the tagged reply reports it.
+        let created = vfs_create(vfs_ep, "sem.bin", 512, &mut rx);
+        if created != d3::D3_VFS_CREATE
+            || rx[5] != 1
+            || rx[6] != 512
+            || rx[7] != u64::from(veridian_vfs_proto::FileType::File.raw())
+            || rx[8] != 1
+        {
+            print("[D3] FAIL reason=vfs-sem-create\n");
+            park();
+        }
+
+        let sem_w = vfs_open(vfs_ep, "sem.bin", write_flags, &mut rx);
+        if sem_w == d3::D3_OP_ERR || sem_w >= u64::MAX - 2 {
+            print("[D3] FAIL reason=vfs-sem-open-w\n");
+            park();
+        }
+        // One work buffer serves every staging/readback step of this
+        // phase — the 4 KiB ring-3 stack cannot carry per-step arrays.
+        let mut work = [0xFFu8; 512 + d3::D3_CHUNK_BYTES];
+        for (i, b) in work[..513].iter_mut().enumerate() {
+            *b = (i as u8) ^ 0xC3;
+        }
+        if !send_wchunks(vfs_ep, &work[..513]) {
+            print("[D3] FAIL reason=vfs-sem-over-chunk\n");
+            park();
+        }
+        if vfs_write_commit(vfs_ep, sem_w, 513, &mut rx) != d3::D3_OP_ERR {
+            print("[D3] FAIL reason=vfs-sem-over-commit\n");
+            park();
+        }
+        if vfs_close(vfs_ep, sem_w, &mut rx) != 0 {
+            print("[D3] FAIL reason=vfs-sem-over-close\n");
+            park();
+        }
+        for b in work.iter_mut() {
+            *b = 0xFF;
+        }
+        match vfs_read_file(vfs_ep, "sem.bin", &mut work, &mut rx) {
+            Ok(received)
+                if received == 528
+                    && work[..512].iter().all(|&b| b == 0)
+                    && work[528..].iter().all(|&b| b == 0xFF) => {}
+            _ => {
+                print("[D3] FAIL reason=vfs-sem-over-landed\n");
+                park();
+            }
+        }
+        // The boundary itself commits: exactly byte_len lands whole.
+        // The fill is position-tagged (`b[i] = i ^ 0xA5`) so the later
+        // readbacks can prove the retained tail byte-for-byte without
+        // carrying this buffer out of frame.
+        for (i, b) in work[..512].iter_mut().enumerate() {
+            *b = (i as u8) ^ 0xA5;
+        }
+        if !vfs_write_file(vfs_ep, "sem.bin", &work[..512], &mut rx) {
+            print("[D3] FAIL reason=vfs-sem-fill-write\n");
+            park();
+        }
+        let hit = vfs_stat(vfs_ep, "sem.bin", &mut rx);
+        if hit != d3::D3_VFS_STAT || rx[5] != 1 || rx[6] != 512 {
+            print("[D3] FAIL reason=vfs-sem-boundary-stat\n");
+            park();
+        }
+        print("[D3] client write-boundary: PASS len512=done len513=err\n");
+    }
+
+    /// (b) There is no truncate on this wire: the flag bits that would
+    /// mean create/truncate/append are format-level rejections on ANY
+    /// entry, so an open for write can only ever be write-in-place at
+    /// offset 0. A shorter payload leaves the previous tail READABLE:
+    /// the declared length never shrank, so bytes [32..512) must be the
+    /// retained fill from phase (a), position-exact.
+    #[inline(never)]
+    fn semantics_reopen(vfs_ep: u64) {
+        let mut rx = [0u64; 16];
+        let write_flags = u64::from(veridian_vfs_proto::OpenFlags::WRITE.raw());
+        let trunc_flags = write_flags | u64::from(veridian_vfs_proto::OpenFlags::TRUNC.raw());
+        let append_flags = write_flags | u64::from(veridian_vfs_proto::OpenFlags::APPEND.raw());
+        let create_flags = write_flags | u64::from(veridian_vfs_proto::OpenFlags::CREATE.raw());
+        if vfs_open(vfs_ep, "sem.bin", trunc_flags, &mut rx) != d3::D3_OP_ERR
+            || vfs_open(vfs_ep, "sem.bin", append_flags, &mut rx) != d3::D3_OP_ERR
+            || vfs_open(vfs_ep, "sem.bin", create_flags, &mut rx) != d3::D3_OP_ERR
+        {
+            print("[D3] FAIL reason=vfs-sem-flag-open\n");
+            park();
+        }
+        // A plain WRITE reopen overwrites from offset 0 — `i ^ 0x5A`
+        // for 32 bytes.
+        let mut shrt = [0u8; 32];
+        for (i, b) in shrt.iter_mut().enumerate() {
+            *b = (i as u8) ^ 0x5A;
+        }
+        if !vfs_write_file(vfs_ep, "sem.bin", &shrt, &mut rx) {
+            print("[D3] FAIL reason=vfs-sem-reopen-write\n");
+            park();
+        }
+        let mut extent = [0xFFu8; 512 + d3::D3_CHUNK_BYTES];
+        match vfs_read_file(vfs_ep, "sem.bin", &mut extent, &mut rx) {
+            Ok(received)
+                if received == 528
+                    && extent[..32] == shrt[..]
+                    && extent[32..512]
+                        .iter()
+                        .enumerate()
+                        .all(|(i, &b)| b == ((32 + i) as u8) ^ 0xA5)
+                    && extent[528..].iter().all(|&b| b == 0xFF) => {}
+            _ => {
+                print("[D3] FAIL reason=vfs-sem-reopen-readback\n");
+                park();
+            }
+        }
+        let hit = vfs_stat(vfs_ep, "sem.bin", &mut rx);
+        if hit != d3::D3_VFS_STAT || rx[5] != 1 || rx[6] != 512 {
+            print("[D3] FAIL reason=vfs-sem-reopen-stat\n");
+            park();
+        }
+        print("[D3] client reopen-write: PASS bytes=512 tail=kept\n");
+    }
+
+    /// (c) The handle table pins at 16: opens 1..16 succeed, the 17th
+    /// answers the clean ERR, and a close frees the slot for a
+    /// successful refill.
+    #[inline(never)]
+    fn semantics_handle_bound(vfs_ep: u64) {
+        let mut rx = [0u64; 16];
+        let read_flags = u64::from(veridian_vfs_proto::OpenFlags::READ.raw());
+        let mut handles = [0u64; 16];
+        for slot in handles.iter_mut() {
+            *slot = vfs_open(vfs_ep, "sem.bin", read_flags, &mut rx);
+            if *slot == d3::D3_OP_ERR || *slot >= u64::MAX - 2 {
+                print("[D3] FAIL reason=vfs-sem-open16\n");
+                park();
+            }
+        }
+        if vfs_open(vfs_ep, "sem.bin", read_flags, &mut rx) != d3::D3_OP_ERR {
+            print("[D3] FAIL reason=vfs-sem-open17\n");
+            park();
+        }
+        if vfs_close(vfs_ep, handles[0], &mut rx) != 0 {
+            print("[D3] FAIL reason=vfs-sem-close-slot\n");
+            park();
+        }
+        handles[0] = vfs_open(vfs_ep, "sem.bin", read_flags, &mut rx);
+        if handles[0] == d3::D3_OP_ERR || handles[0] >= u64::MAX - 2 {
+            print("[D3] FAIL reason=vfs-sem-refill\n");
+            park();
+        }
+        for slot in handles.iter() {
+            if vfs_close(vfs_ep, *slot, &mut rx) != 0 {
+                print("[D3] FAIL reason=vfs-sem-close16\n");
+                park();
+            }
+        }
+        print("[D3] client handle-bound: PASS max=16 refill=ok\n");
+    }
+
+    /// (d) Two live handles are independent streams: interleaved reads
+    /// keep per-handle offsets, and staged write streams land in the
+    /// committing handle's own extent. The stage is global — a commit
+    /// that outruns its staged coverage refuses (a stream switched
+    /// mid-flight can never land short bytes).
+    #[inline(never)]
+    fn semantics_isolation(vfs_ep: u64) {
+        let mut rx = [0u64; 16];
+        let write_flags = u64::from(veridian_vfs_proto::OpenFlags::WRITE.raw());
+        let read_flags = u64::from(veridian_vfs_proto::OpenFlags::READ.raw());
+
+        let ra = vfs_open(vfs_ep, "multisector.bin", read_flags, &mut rx);
+        let rb = vfs_open(vfs_ep, "hello.txt", read_flags, &mut rx);
+        if ra == d3::D3_OP_ERR || ra >= u64::MAX - 2 || rb == d3::D3_OP_ERR || rb >= u64::MAX - 2 {
+            print("[D3] FAIL reason=vfs-sem-open-pair\n");
+            park();
+        }
+        // read r_a [0..48), r_b [0..48), then r_a again — a shared or
+        // cross-charged offset would serve [96..144), not [48..96).
+        let truth = unsafe { &*(&raw const CLIENT_TRUTH) };
+        const HELLO_CONTENT: &[u8; 49] = b"VERIDIAN-D1-FILE-CONTENT-0 hello from virtio-blk\n";
+        let mut first_a = [0u8; 48];
+        let mut first_b = [0u8; 48];
+        let mut second_a = [0u8; 48];
+        let interleaved_ok = vfs_read(vfs_ep, ra, &mut first_a, &mut rx) == Ok(48)
+            && first_a[..] == truth[..48]
+            && vfs_read(vfs_ep, rb, &mut first_b, &mut rx) == Ok(48)
+            && first_b[..] == HELLO_CONTENT[..48]
+            && vfs_read(vfs_ep, ra, &mut second_a, &mut rx) == Ok(48)
+            && second_a[..] == truth[48..96];
+        if !interleaved_ok {
+            print("[D3] FAIL reason=vfs-sem-offsets\n");
+            park();
+        }
+        if vfs_close(vfs_ep, ra, &mut rx) != 0 || vfs_close(vfs_ep, rb, &mut rx) != 0 {
+            print("[D3] FAIL reason=vfs-sem-close-pair\n");
+            park();
+        }
+
+        // Two live WRITE handles on two files: the full stream commits
+        // into sem.bin through h_a; a partial stream switched to h_b's
+        // commit len fails the coverage gate and lands nothing; the
+        // drained stage then takes a fresh stream into scratch.bin.
+        let ha = vfs_open(vfs_ep, "sem.bin", write_flags, &mut rx);
+        let hb = vfs_open(vfs_ep, "scratch.bin", write_flags, &mut rx);
+        if ha == d3::D3_OP_ERR || ha >= u64::MAX - 2 || hb == d3::D3_OP_ERR || hb >= u64::MAX - 2 {
+            print("[D3] FAIL reason=vfs-sem-open-wpair\n");
+            park();
+        }
+        let mut iso_a = [0u8; 96];
+        for (i, b) in iso_a.iter_mut().enumerate() {
+            *b = (i as u8) ^ 0x33;
+        }
+        if !send_wchunks(vfs_ep, &iso_a) {
+            print("[D3] FAIL reason=vfs-sem-isoa-chunk\n");
+            park();
+        }
+        if vfs_write_commit(vfs_ep, ha, iso_a.len() as u64, &mut rx) != d3::D3_OP_DONE {
+            print("[D3] FAIL reason=vfs-sem-isoa-commit\n");
+            park();
+        }
+        // Mid-flight-switched stream: 48 bytes stage for h_b's file but
+        // the commit asks for 96 — coverage refuses (48 < 96) and the
+        // stage drains. Neither file may change.
+        let mut iso_b = [0u8; 48];
+        for (i, b) in iso_b.iter_mut().enumerate() {
+            *b = (i as u8) ^ 0x66;
+        }
+        if !send_wchunks(vfs_ep, &iso_b) {
+            print("[D3] FAIL reason=vfs-sem-isob-chunk\n");
+            park();
+        }
+        if vfs_write_commit(vfs_ep, hb, 96, &mut rx) != d3::D3_OP_ERR {
+            print("[D3] FAIL reason=vfs-sem-switch-commit\n");
+            park();
+        }
+        // scratch.bin still carries the earlier D3B evidence head and
+        // zero tail — the refused commit wrote nothing. One reused work
+        // buffer keeps this frame shallow.
+        let mut work = [0xFFu8; 512 + d3::D3_CHUNK_BYTES];
+        match vfs_read_file(vfs_ep, "scratch.bin", &mut work, &mut rx) {
+            Ok(received)
+                if received == 528
+                    && work[..D3B_PATTERN.len()] == *D3B_PATTERN
+                    && work[D3B_PATTERN.len()..512].iter().all(|&b| b == 0)
+                    && work[528..].iter().all(|&b| b == 0xFF) => {}
+            _ => {
+                print("[D3] FAIL reason=vfs-sem-switch-landed\n");
+                park();
+            }
+        }
+        // The drained stage takes the fresh stream whole: h_b's 48
+        // bytes land in scratch.bin at the handle's offset — still 0,
+        // since the refused commit never advanced it — so [0..48)
+        // carries iso_b.
+        if !send_wchunks(vfs_ep, &iso_b) {
+            print("[D3] FAIL reason=vfs-sem-isob-rechunk\n");
+            park();
+        }
+        if vfs_write_commit(vfs_ep, hb, iso_b.len() as u64, &mut rx) != d3::D3_OP_DONE {
+            print("[D3] FAIL reason=vfs-sem-isob-commit\n");
+            park();
+        }
+        if vfs_close(vfs_ep, ha, &mut rx) != 0 || vfs_close(vfs_ep, hb, &mut rx) != 0 {
+            print("[D3] FAIL reason=vfs-sem-close-wpair\n");
+            park();
+        }
+        // Byte-exact readback of both files: sem.bin holds iso_a's 96
+        // bytes then the retained fill tail (`pos ^ 0xA5`); scratch.bin
+        // holds iso_b then zeros. Nothing crossed handles.
+        for b in work.iter_mut() {
+            *b = 0xFF;
+        }
+        match vfs_read_file(vfs_ep, "sem.bin", &mut work, &mut rx) {
+            Ok(received)
+                if received == 528
+                    && work[..96] == iso_a[..]
+                    && work[96..512]
+                        .iter()
+                        .enumerate()
+                        .all(|(i, &b)| b == ((96 + i) as u8) ^ 0xA5)
+                    && work[528..].iter().all(|&b| b == 0xFF) => {}
+            _ => {
+                print("[D3] FAIL reason=vfs-sem-isoa-readback\n");
+                park();
+            }
+        }
+        for b in work.iter_mut() {
+            *b = 0xFF;
+        }
+        match vfs_read_file(vfs_ep, "scratch.bin", &mut work, &mut rx) {
+            Ok(received)
+                if received == 528
+                    && work[..48] == iso_b[..]
+                    && work[48..512].iter().all(|&b| b == 0)
+                    && work[528..].iter().all(|&b| b == 0xFF) => {}
+            _ => {
+                print("[D3] FAIL reason=vfs-sem-isob-readback\n");
+                park();
+            }
+        }
+        print("[D3] client stream-isolation: PASS files=2 gate=err\n");
+    }
+
+    /// (e) DELETE on a live-handled victim refuses (Busy → ERR); the
+    /// open handle still reads consistent bytes — the entry never
+    /// moved — and the delete succeeds once the handle closes.
+    #[inline(never)]
+    fn semantics_delete_busy(vfs_ep: u64) {
+        let mut rx = [0u64; 16];
+        let read_flags = u64::from(veridian_vfs_proto::OpenFlags::READ.raw());
+        let hdel = vfs_open(vfs_ep, "sem.bin", read_flags, &mut rx);
+        if hdel == d3::D3_OP_ERR || hdel >= u64::MAX - 2 {
+            print("[D3] FAIL reason=vfs-sem-open-del\n");
+            park();
+        }
+        if vfs_delete(vfs_ep, "sem.bin", &mut rx) != d3::D3_OP_ERR {
+            print("[D3] FAIL reason=vfs-sem-delete-busy\n");
+            park();
+        }
+        // Post-refusal consistency: the live handle reads the entry's
+        // current content — iso_a's head (`i ^ 0x33`) + the retained
+        // fill tail (`pos ^ 0xA5`) — undisturbed by the refused delete.
+        let mut extent = [0xFFu8; 512 + d3::D3_CHUNK_BYTES];
+        let held_ok = vfs_read(vfs_ep, hdel, &mut extent, &mut rx) == Ok(528)
+            && extent[..96]
+                .iter()
+                .enumerate()
+                .all(|(i, &b)| b == (i as u8) ^ 0x33)
+            && extent[96..512]
+                .iter()
+                .enumerate()
+                .all(|(i, &b)| b == ((96 + i) as u8) ^ 0xA5)
+            && extent[528..].iter().all(|&b| b == 0xFF);
+        if !held_ok {
+            print("[D3] FAIL reason=vfs-sem-busy-readback\n");
+            park();
+        }
+        if vfs_close(vfs_ep, hdel, &mut rx) != 0 {
+            print("[D3] FAIL reason=vfs-sem-close-del\n");
+            park();
+        }
+        let deleted = vfs_delete(vfs_ep, "sem.bin", &mut rx);
+        if deleted != d3::D3_VFS_DELETE || rx[5] != 1 || rx[6] != 512 || rx[8] != 1 {
+            print("[D3] FAIL reason=vfs-sem-delete\n");
+            park();
+        }
+        if !list_matches(vfs_ep, &IMAGE_ENTRIES)
+            || vfs_stat(vfs_ep, "sem.bin", &mut rx) != d3::D3_OP_ERR
+        {
+            print("[D3] FAIL reason=vfs-sem-delete-list\n");
+            park();
+        }
+        print("[D3] client delete-busy: PASS open=err closed=ok\n");
     }
 
     /// The `blk` provider server thread: a pure RECV+SEND loop (no
