@@ -85,12 +85,12 @@ fn u55_catalog_drives_key_release_titles_dock_and_local_theme_intent() {
             actions::Effect::CycleTheme | actions::Effect::Files | actions::Effect::Terminal | actions::Effect::Open(_) | actions::Effect::Launcher | actions::Effect::Previous | actions::Effect::Overview | actions::Effect::Activity => assert!(keyboard::shortcut(action.id).is_empty()),
         }
     }
-    assert_eq!(keyboard.feed(0x58), None); // F12 has no registered intent.
+    assert_eq!(keyboard.feed(0x58), Some(keyboard::Key::Shortcut(12))); // F12 opens the registered calculator.
     assert_eq!(
         actions::by_id(5).unwrap().effect,
         actions::Effect::CycleTheme
     );
-    assert_eq!(actions::dock().count(), 6);
+    assert_eq!(actions::dock().count(), 7);
     for action in actions::dock() {
         assert!(fonts::UI.measure(action.dock.as_ref().unwrap().label) < layout::NATIVE.dock_slot);
         assert!(fonts::UI.measure(action.title) < layout::NATIVE.active_menu.width - 15);

@@ -44,6 +44,7 @@ pub fn tab_close(row: usize) -> Rect {
     Rect::new(48 + row * 162 + 132, 112, 20, 20)
 }
 pub struct Notes {
+    pub tools: crate::text_tools::Panel,
     pub notebook: crate::notebook::Notebook,
     pub completion_notice: Option<&'static str>,
     pub document: Document,
@@ -61,6 +62,7 @@ pub struct Notes {
 impl Notes {
     pub const fn new() -> Self {
         Self {
+            tools: crate::text_tools::Panel::new(),
             notebook: crate::notebook::Notebook::new(),
             completion_notice: None,
             document: Document::new(),
@@ -96,8 +98,8 @@ impl Notes {
             return Ok(());
         }
         self.history.sync(&self.document, self.revision);
-        self.swap_slot(self.notebook.active);
         self.swap_slot(index);
+        self.notebook.slots.activate(self.notebook.active, index);
         self.notebook.active = index;
         self.history.select(index, &self.document, self.revision);
         Ok(())
@@ -278,6 +280,65 @@ impl Notes {
         }
         controls::button(pixels, theme, ADD_TAB, b"+", false);
     }
+    pub fn tool_key(&mut self, byte: u8) {
+        self.tools.error = None;
+        match byte {
+            27 => self.tools.open = false,
+            b'\n' | b'\r' => {
+                let line = self
+                    .tools
+                    .line
+                    .value()
+                    .iter()
+                    .fold(0usize, |v, &b| v * 10 + (b - b'0') as usize);
+                match crate::text_tools::jump(&mut self.document, line) {
+                    Ok(()) => {
+                        self.anchor = None;
+                        self.tools.open = false;
+                    }
+                    Err(error) => self.tools.error = Some(error),
+                }
+            }
+            b'0'..=b'9' | 8 | 127 => {
+                self.tools.line.key(byte);
+            }
+            _ => {}
+        }
+    }
+    pub fn tool_click(&mut self, x: usize, y: usize) {
+        use crate::text_tools as tools;
+        if controls::contains(tools::CLOSE, x, y) {
+            self.tools.open = false;
+        } else if controls::contains(tools::GO, x, y) {
+            self.tool_key(b'\n');
+        } else {
+            for &(area, _, op) in &tools::TOOLS {
+                if controls::contains(area, x, y) {
+                    self.tool_transform(op);
+                    break;
+                }
+            }
+        }
+    }
+    pub fn tool_transform(&mut self, operation: crate::text_tools::Transform) {
+        self.history.sync(&self.document, self.revision);
+        let selection = self.selection();
+        match crate::text_tools::apply(&mut self.document, selection, operation) {
+            Ok(report) => {
+                self.edited(Ok(report.changed));
+                if report.changed {
+                    self.anchor = Some(report.start);
+                }
+                self.tools.error = None;
+            }
+            Err(error) => self.tools.error = Some(error),
+        }
+    }
+    pub fn finish_transcript(&mut self) {
+        self.document.sync_cursor();
+        self.edited(Ok(self.document.text.len != 0));
+        self.status = Some("Copia de ate 10 linhas visiveis do Terminal.");
+    }
     pub fn dirty(&self) -> bool {
         self.revision != self.saved_revision
     }
@@ -425,6 +486,10 @@ impl Notes {
         }
     }
     pub fn escape(&mut self) -> bool {
+        if self.tools.open {
+            self.tools.open = false;
+            return true;
+        }
         if self.search.replace.open {
             self.search.replace.open = false;
             return true;
@@ -440,6 +505,12 @@ impl Notes {
     }
     #[inline(never)]
     pub fn key(&mut self, byte: u8) {
+        if byte == 7 && !self.search.replace.open {
+            self.tools.open = true;
+            self.tools.line.clear();
+            self.tools.error = None;
+            return;
+        }
         if byte == 18 && !self.search.replace.open {
             self.search.replace.open = true;
             self.search.replace.replacement_focus = false;
@@ -648,6 +719,18 @@ impl Notes {
     }
     #[inline(never)]
     pub fn click(&mut self, x: usize, y: usize) {
+        if self.tools.open {
+            self.tool_click(x, y);
+            return;
+        }
+        if controls::contains(crate::text_tools::OPEN, x, y)
+            && !self.search.open
+            && !self.search.replace.open
+            && self.status.is_none()
+        {
+            self.key(7);
+            return;
+        }
         if self.search.replace.open {
             use crate::text_replace as r;
             if controls::contains(r::QUERY, x, y) {
@@ -910,16 +993,16 @@ impl Notes {
             return;
         }
         if self.status.is_none() {
-            controls::button(pixels, theme, DUPLICATE_LINE, b"Duplicar (Ctrl+D)", false);
-            controls::button(pixels, theme, DELETE_LINE, b"Apagar (Ctrl+K)", false);
-            controls::text(
+            controls::button(
                 pixels,
                 theme,
-                382,
-                476,
-                b"Ctrl+setas: palavras; Shift seleciona",
-                true,
+                crate::text_tools::OPEN,
+                b"Ferramentas",
+                false,
             );
+            controls::button(pixels, theme, DUPLICATE_LINE, b"Duplicar (Ctrl+D)", false);
+            controls::button(pixels, theme, DELETE_LINE, b"Apagar (Ctrl+K)", false);
+            controls::text(pixels, theme, 382, 476, b"Ctrl+G", true);
             return;
         }
         controls::text(

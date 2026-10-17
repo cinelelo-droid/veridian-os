@@ -5,8 +5,9 @@ use crate::desktop::{Desktop, HEIGHT, Pixels, WIDTH};
 use crate::theme;
 use crate::{desktop_events, file_exchange, files, mouse, pointer};
 use core::sync::atomic::{AtomicUsize, Ordering};
+use crate::console_log::print;
 use libveridian::syscalls::{
-    cnode_revoke, ioport_enable, print, retype, signal, vspace_map_frame_into,
+    cnode_revoke, ioport_enable, retype, signal, vspace_map_frame_into,
 };
 use veridian_shared::boot_info::*;
 use veridian_shared::ddenv::*;
@@ -23,6 +24,7 @@ static mut DAMAGE: crate::damage::Damage = crate::damage::Damage::new();
 static mut REPORT_PENDING: bool = false;
 static THEME_REQUESTED: AtomicUsize = AtomicUsize::new(0);
 static mut APPLIED_THEME: usize = 0;
+static mut APPLIED_ACCENT:u8=0;
 static mut APPLIED_ACCESS: crate::accessibility::Settings = crate::accessibility::Settings::new();
 static POINTER_POSITION: AtomicUsize = AtomicUsize::new(0);
 static mut POINTER: pointer::Pointer = pointer::Pointer::new();
@@ -101,6 +103,7 @@ pub fn enable_pointer() {
     request_pointer(mouse::INITIAL.0, mouse::INITIAL.1);
 }
 
+#[inline(never)]
 pub fn begin_frame() {
     // SAFETY: provider only; the overlay is removed before any frame/text mutation.
     unsafe {
@@ -110,6 +113,7 @@ pub fn begin_frame() {
     }
 }
 
+#[inline(never)]
 pub fn finish_frame() {
     // SAFETY: provider only; all references end before reply/receive IPC.
     unsafe {
@@ -451,6 +455,9 @@ unsafe fn route_inputs(workspace: &mut crate::workspace::Workspace, desktop: &mu
                     load_files(&mut workspace.files, root);
                     wake_worker = true;
                 }
+                Command::File(files::Change::ReadAt(place))=>{
+                    workspace.files.open_place(place);read_file(&mut workspace.files,place.name);wake_worker=true;
+                }
                 Command::File(files::Change::Read(name)) => {
                     read_file(&mut workspace.files, name);
                     wake_worker = true;
@@ -499,6 +506,12 @@ unsafe fn route_inputs(workspace: &mut crate::workspace::Workspace, desktop: &mu
                 }
                 Command::TerminalScroll(pages) => {
                     if desktop.scroll(pages) { (&mut *(&raw mut DAMAGE)).full(); }
+                }
+                Command::Transcript=>{
+                    match workspace.capture_terminal(desktop) {
+                        Ok(lines)=>{print("[TRANSCRIPT] lines=");decimal(lines);print(" bytes=");decimal(workspace.notes.document.text.len);print(" status=ready\n");}
+                        Err(error)=>{print("[TRANSCRIPT] status=");print(error);print("\n");}
+                    }
                 }
                 Command::TerminalSearch(event) => {
                     desktop.search_event(event);
@@ -598,9 +611,11 @@ pub fn compose_step() {
             accept_files(workspace);
             wake_worker |= accept_document(workspace);
             let requested = THEME_REQUESTED.load(Ordering::Acquire);
-            if requested != APPLIED_THEME || workspace.preferences.access != APPLIED_ACCESS {
+            if requested != APPLIED_THEME || workspace.preferences.access != APPLIED_ACCESS || workspace.preferences.accent != APPLIED_ACCENT {
                 workspace.pointer_capture = None;
                 desktop.set_accessible(theme::at_generation(requested),workspace.preferences.access);
+                if !workspace.preferences.access.contrast {desktop.set_accent(crate::appearance::colour(theme::at_generation(requested),workspace.preferences.accent));}
+                APPLIED_ACCENT=workspace.preferences.accent;
                 APPLIED_ACCESS=workspace.preferences.access;
                 APPLIED_THEME = requested;
                 (&mut *(&raw mut DAMAGE)).full();
@@ -643,6 +658,19 @@ pub fn compose_step() {
                     print(" col="); decimal(desktop.search.selected.map_or(0,|h|h.col));
                     print(" query="); if let Ok(q)=core::str::from_utf8(desktop.search.query.value()) { print(q); }
                     print(" status=ready\n");
+                }
+                if workspace.active==App::Calculator {
+                    print("[CALC] input=");if let Ok(value)=core::str::from_utf8(workspace.calculator.input.value()) {print(value);}
+                    print(" result=");if let Some(value)=workspace.calculator.result {let mut digits=[0;21];if let Ok(s)=core::str::from_utf8(crate::calculator::number(value,&mut digits)) {print(s);}}else {print("none");}
+                    print(" history=");decimal(workspace.calculator.len);print(" status=");print(workspace.calculator.error.unwrap_or("ready"));print("\n");
+                }
+                print("[STYLE] accent=");decimal(workspace.preferences.accent as usize);print(" colour=");decimal(desktop.theme().palette.accent as usize);print("\n");
+                if workspace.active==App::Files {
+                    print("[PLACES] mode=");decimal(workspace.files.places.mode as usize);print(" favorites=");decimal(workspace.files.places.favorite_count());print(" recent=");decimal(workspace.files.places.recent_count());print("\n");
+                }
+                if workspace.active==App::Notes && workspace.notes.tools.open {
+                    let stats=crate::text_tools::stats(workspace.notes.document.text.value());
+                    print("[TEXTTOOLS] words=");decimal(stats.words);print(" lines=");decimal(stats.lines);print(" query=");if let Ok(s)=core::str::from_utf8(workspace.notes.tools.line.value()) {print(s);}print(" status=");print(workspace.notes.tools.error.unwrap_or("ready"));print("\n");
                 }
                 print("[A11Y] contrast=");decimal(usize::from(workspace.preferences.access.contrast));
                 print(" caret=");decimal(usize::from(workspace.preferences.access.caret));print(" status=ready\n");

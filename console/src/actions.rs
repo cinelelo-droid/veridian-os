@@ -8,6 +8,7 @@ pub enum Icon {
     Help,
     Preferences,
     Notes,
+    Calculator,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -19,6 +20,7 @@ pub enum App {
     Terminal = 4,
     Preferences = 6,
     Notes = 7,
+    Calculator = 12,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -111,6 +113,16 @@ pub const ACTIONS: &[Action] = &[
             icon: Icon::Notes,
         }),
         effect: Effect::Open(App::Notes),
+    },
+    Action {
+        id: 12,
+        scan_code: 0x58,
+        title: b"Calculadora",
+        dock: Some(DockEntry {
+            label: b"F12 Calculo",
+            icon: Icon::Calculator,
+        }),
+        effect: Effect::Open(App::Calculator),
     },
     Action {
         id: 8,

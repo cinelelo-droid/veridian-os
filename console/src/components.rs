@@ -301,6 +301,28 @@ pub fn icon(
         behind,
     );
     match app {
+        Icon::Calculator => {
+            rect(
+                pixels,
+                x + 8,
+                y + 6,
+                20,
+                8,
+                Paint::Solid(theme.palette.paper),
+            );
+            for row in 0..3 {
+                for col in 0..3 {
+                    rect(
+                        pixels,
+                        x + 8 + col * 8,
+                        y + 19 + row * 7,
+                        4,
+                        4,
+                        Paint::Solid(theme.palette.paper),
+                    );
+                }
+            }
+        }
         Icon::Notes => {
             rounded(
                 pixels,

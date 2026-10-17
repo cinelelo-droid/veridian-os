@@ -4,13 +4,14 @@ use crate::{
     layout::{self, Layout, Rect},
 };
 
-pub const APPS: [App; 6] = [
+pub const APPS: [App; 7] = [
     App::Terminal,
     App::Files,
     App::Processes,
     App::Help,
     App::Preferences,
     App::Notes,
+    App::Calculator,
 ];
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum State {
@@ -31,9 +32,9 @@ pub enum Control {
     Maximize,
 }
 pub struct Session {
-    states: [State; 6],
-    maximized: [bool; 6],
-    recent: [App; 6],
+    states: [State; 7],
+    maximized: [bool; 7],
+    recent: [App; 7],
     pub visible: Option<App>,
     pub panel: Panel,
     pub selected: usize,
@@ -53,8 +54,9 @@ impl Session {
                 State::Closed,
                 State::Closed,
                 State::Closed,
+                State::Closed,
             ],
-            maximized: [false; 6],
+            maximized: [false; 7],
             recent: APPS,
             visible: Some(App::Terminal),
             panel: Panel::None,

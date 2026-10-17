@@ -1,6 +1,7 @@
 //! Mutations run only on the existing desktop I/O TCB, outside model leases.
+use crate::console_log::print;
 use crate::document_ops::{CHANNEL, Completion, Kind, Outcome};
-use libveridian::syscalls::{print, yield_now};
+use libveridian::syscalls::yield_now;
 use userland_rt::services;
 struct CopyBackend;
 impl crate::file_copy::Backend for CopyBackend {
@@ -9,7 +10,7 @@ impl crate::file_copy::Backend for CopyBackend {
         path: &str,
         sink: &mut dyn FnMut(&[u8]) -> Result<(), userland_rt::streams::Error>,
     ) -> Result<u64, userland_rt::streams::Error> {
-        services::read_file(path, sink)
+        crate::file_read::read(path, sink)
     }
     fn create(&mut self, path: &str, bytes: &[u8]) -> Result<u64, userland_rt::writer::Failure> {
         services::create_file(path, bytes)

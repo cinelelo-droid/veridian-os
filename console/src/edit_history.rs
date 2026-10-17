@@ -5,9 +5,9 @@ pub const DOCUMENTS: usize = 4;
 const SLOTS: usize = DEPTH + 1;
 struct Snapshot {
     bytes: [u8; MAX],
-    len: usize,
-    cursor: usize,
-    top: usize,
+    len: u16,
+    cursor: u16,
+    top: u16,
     revision: u64,
     age: u64,
 }
@@ -22,16 +22,16 @@ impl Snapshot {
     };
     fn capture(&mut self, document: &Document, revision: u64) {
         self.bytes.copy_from_slice(&document.text.bytes);
-        self.len = document.text.len;
-        self.cursor = document.text.cursor;
-        self.top = document.top;
+        self.len = u16::try_from(document.text.len).expect("bounded document length");
+        self.cursor = u16::try_from(document.text.cursor).expect("bounded document cursor");
+        self.top = u16::try_from(document.top).expect("bounded document viewport");
         self.revision = revision;
     }
     fn restore(&self, document: &mut Document, revision: &mut u64) {
         document.text.bytes.copy_from_slice(&self.bytes);
-        document.text.len = self.len;
-        document.text.cursor = self.cursor;
-        document.top = self.top;
+        document.text.len = usize::from(self.len);
+        document.text.cursor = usize::from(self.cursor);
+        document.top = usize::from(self.top);
         document.sync_cursor();
         *revision = self.revision;
     }

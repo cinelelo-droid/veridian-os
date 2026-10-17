@@ -45,6 +45,9 @@ impl Before {
     }
 }
 fn obscured(w: &Workspace) -> bool {
+    if w.active == App::Notes && w.notes.tools.open {
+        return true;
+    }
     w.launcher.open
         || w.dialog.is_some()
         || w.session.panel != crate::session::Panel::None

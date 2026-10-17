@@ -84,6 +84,7 @@ pub enum Change {
     Paint,
     Load(Root),
     Read([u8; 32]),
+    ReadAt(crate::file_places::Place),
     Terminal,
     NewNote,
     Import,
@@ -92,6 +93,8 @@ pub enum Change {
     Inspect(Row),
 }
 pub struct Browser {
+    pub places: crate::file_places::Places,
+    place_read: bool,
     pub root: Root,
     pub loading: bool,
     pub snapshot: Snapshot,
@@ -109,6 +112,8 @@ pub struct Browser {
 impl Browser {
     pub const fn new() -> Self {
         Self {
+            places: crate::file_places::Places::new(),
+            place_read: false,
             root: Root::Disk,
             loading: false,
             snapshot: Snapshot::EMPTY,
@@ -125,6 +130,8 @@ impl Browser {
         }
     }
     pub fn begin(&mut self, root: Root, token: usize) {
+        self.place_read = false;
+        self.places.show(crate::file_places::Mode::Directory);
         self.inspection = None;
         self.root = root;
         self.token = token;
@@ -150,6 +157,18 @@ impl Browser {
         self.loading = false;
         self.rebuild();
         true
+    }
+    pub fn open_place(&mut self, place: crate::file_places::Place) {
+        self.root = place.root;
+        self.snapshot = Snapshot::EMPTY;
+        self.selected = None;
+        self.visible = 0;
+        self.page = 0;
+        self.loading = false;
+        self.query.clear();
+        self.searching = false;
+        self.places.show(crate::file_places::Mode::Directory);
+        self.place_read = true;
     }
     pub fn begin_preview(&mut self, name: [u8; 32], token: usize) {
         self.inspection = None;
@@ -187,6 +206,12 @@ impl Browser {
             return false;
         }
         preview.apply(data);
+        if preview.data.error.is_none() && preview.data.valid() {
+            self.places.record(crate::file_places::Place {
+                root: self.root,
+                name: preview.name,
+            });
+        }
         true
     }
     pub fn rebuild(&mut self) {
@@ -244,6 +269,9 @@ impl Browser {
         }
     }
     pub fn selected_row(&self) -> Option<&Row> {
+        if self.places.mode != crate::file_places::Mode::Directory {
+            return None;
+        }
         if self.loading || self.snapshot.error.is_some() {
             return None;
         }
@@ -264,6 +292,23 @@ impl Browser {
         }
     }
     pub fn navigate(&mut self, key: Navigation) -> Change {
+        if self.places.mode != crate::file_places::Mode::Directory && self.preview.is_none() {
+            let n = self.places.count();
+            if n == 0 {
+                return Change::None;
+            }
+            self.places.selected = Some(match self.places.selected {
+                None => 0,
+                Some(i) => {
+                    if matches!(key, Navigation::Down | Navigation::PageDown) {
+                        (i + 1).min(n - 1)
+                    } else {
+                        i.saturating_sub(1)
+                    }
+                }
+            });
+            return Change::Paint;
+        }
         if self.inspection.is_some() {
             return Change::None;
         }
@@ -299,6 +344,38 @@ impl Browser {
         Change::Paint
     }
     pub fn click(&mut self, x: usize, y: usize) -> Change {
+        use crate::file_places as places;
+        for (area, mode) in [
+            (places::FAVORITES, places::Mode::Favorites),
+            (places::RECENT, places::Mode::Recent),
+        ] {
+            if inside(area, x, y) {
+                self.preview = None;
+                self.inspection = None;
+                self.token = 0;
+                self.loading = false;
+                self.places.show(mode);
+                return Change::Paint;
+            }
+        }
+        if inside(places::PIN, x, y) {
+            return self.key(2);
+        }
+        if self.places.mode != places::Mode::Directory && self.preview.is_none() {
+            if inside(DISK, x, y) {
+                return Change::Load(Root::Disk);
+            }
+            if inside(RAM, x, y) {
+                return Change::Load(Root::Ram);
+            }
+            for i in 0..self.places.count() {
+                if inside(places::Places::row(i), x, y) {
+                    self.places.selected = Some(i);
+                    return Change::Paint;
+                }
+            }
+            return Change::None;
+        }
         if self.inspection.is_some() {
             if inside(DISK, x, y) {
                 return Change::Load(Root::Disk);
@@ -404,6 +481,52 @@ impl Browser {
         }
     }
     pub fn key(&mut self, byte: u8) -> Change {
+        use crate::file_places::{Mode, Place};
+        if byte == 2 && !self.searching {
+            let place = self
+                .preview
+                .as_ref()
+                .filter(|p| !p.loading && p.data.error.is_none())
+                .map(|p| Place {
+                    root: self.root,
+                    name: p.name,
+                })
+                .or_else(|| {
+                    self.selected_row().filter(|r| !r.directory).map(|r| Place {
+                        root: self.root,
+                        name: r.name,
+                    })
+                });
+            if let Some(place) = place {
+                self.places.notice = self.places.toggle(place).err();
+                return Change::Paint;
+            }
+        }
+        if self.places.mode != Mode::Directory && self.preview.is_none() {
+            return match byte {
+                27 => {
+                    self.places.show(Mode::Directory);
+                    if self.place_read {
+                        Change::Load(self.root)
+                    } else {
+                        Change::Paint
+                    }
+                }
+                b'\n' | b'\r' => self
+                    .places
+                    .selected
+                    .and_then(|i| self.places.at(i))
+                    .map(Change::ReadAt)
+                    .unwrap_or(Change::None),
+                127 if self.places.mode == Mode::Favorites => {
+                    if let Some(p) = self.places.selected.and_then(|i| self.places.at(i)) {
+                        let _ = self.places.toggle(p);
+                    }
+                    Change::Paint
+                }
+                _ => Change::None,
+            };
+        }
         if let Some(info) = self.inspection.as_ref() {
             return match byte {
                 27 => {
@@ -439,7 +562,12 @@ impl Browser {
         if byte == 27 {
             return if self.preview.take().is_some() {
                 self.token = 0;
-                Change::Paint
+                if self.place_read {
+                    self.place_read = false;
+                    Change::Load(self.root)
+                } else {
+                    Change::Paint
+                }
             } else {
                 Change::Terminal
             };
@@ -472,23 +600,19 @@ impl Browser {
         );
         button(pixels, DISK, b"Disco", self.root == Root::Disk, theme);
         button(pixels, RAM, b"RAM", self.root == Root::Ram, theme);
-        label(
+        button(
             pixels,
-            48,
-            244,
-            b"F4 Terminal",
-            UI,
-            p.muted,
-            Paint::Solid(p.menu),
+            crate::file_places::FAVORITES,
+            b"Favoritos",
+            self.places.mode == crate::file_places::Mode::Favorites,
+            theme,
         );
-        label(
+        button(
             pixels,
-            48,
-            264,
-            b"Esc volta",
-            UI,
-            p.muted,
-            Paint::Solid(p.menu),
+            crate::file_places::RECENT,
+            b"Recentes",
+            self.places.mode == crate::file_places::Mode::Recent,
+            theme,
         );
         label(
             pixels,
@@ -510,6 +634,42 @@ impl Browser {
             false,
             theme,
         );
+        if self.places.mode != crate::file_places::Mode::Directory && self.preview.is_none() {
+            self.places.paint(pixels, theme);
+            return;
+        }
+        let place = self
+            .preview
+            .as_ref()
+            .filter(|p| !p.loading && p.data.error.is_none())
+            .map(|p| crate::file_places::Place {
+                root: self.root,
+                name: p.name,
+            })
+            .or_else(|| {
+                self.selected_row()
+                    .filter(|r| !r.directory)
+                    .map(|r| crate::file_places::Place {
+                        root: self.root,
+                        name: r.name,
+                    })
+            });
+        if let Some(place) = place {
+            button(
+                pixels,
+                crate::file_places::PIN,
+                if self.places.contains(place) {
+                    b"Retirar favorito"
+                } else {
+                    b"Favoritar"
+                },
+                self.places.contains(place),
+                theme,
+            );
+        }
+        if let Some(error) = self.places.notice {
+            label(pixels, 192, 146, error.as_bytes(), UI, p.muted, paper);
+        }
         if let Some(info) = self.inspection.as_ref() {
             info.paint(pixels, theme);
             return;

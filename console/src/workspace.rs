@@ -14,11 +14,13 @@ pub enum Command {
     TerminalByte(u8),
     TerminalScroll(i8),
     TerminalSearch(Event),
+    Transcript,
     Save,
     Remove([u8; 32]),
     Copy(crate::file_copy::Source, [u8; 32]),
 }
 pub struct Workspace {
+    pub calculator: crate::calculator::Calculator,
     pub(crate) pointer_capture: Option<crate::pointer_capture::Capture>,
     pub(crate) pointer_cancelled: usize,
     pub session: crate::session::Session,
@@ -41,6 +43,7 @@ pub struct Workspace {
 impl Workspace {
     pub const fn new() -> Self {
         Self {
+            calculator: crate::calculator::Calculator::new(),
             pointer_capture: None,
             pointer_cancelled: 0,
             session: crate::session::Session::new(),
@@ -62,6 +65,7 @@ impl Workspace {
         }
     }
     pub fn open(&mut self, app: App) -> Command {
+        self.notes.tools.open = false;
         self.terminal_search = false;
         self.pointer_capture = None;
         self.dialog = None;
@@ -207,6 +211,15 @@ impl Workspace {
         if event == Event::Key(27) && self.active != App::Files {
             return self.open(App::Terminal);
         }
+        if self.active == App::Notes && self.notes.tools.open {
+            match event {
+                Event::Key(byte) => self.notes.tool_key(byte),
+                Event::Click(x, y) => self.notes.tool_click(x, y),
+                Event::Edit(key) => self.notes.tools.line.edit(key),
+                _ => {}
+            }
+            return Command::Paint;
+        }
         if self.active == App::Notes && self.notes.search.replace.open {
             match event {
                 Event::Key(byte) => self.notes.key(byte),
@@ -217,6 +230,15 @@ impl Workspace {
             return Command::Paint;
         }
         match self.active {
+            App::Calculator => {
+                match event {
+                    Event::Key(byte) => self.calculator.key(byte),
+                    Event::Edit(key) => self.calculator.edit(key),
+                    Event::Click(x, y) => self.calculator.click(x, y),
+                    _ => {}
+                }
+                Command::Paint
+            }
             App::Notes => {
                 match event {
                     Event::Key(20) => {
@@ -341,6 +363,10 @@ impl Workspace {
                 Command::Paint
             }
             App::Terminal => {
+                if matches!(event, Event::Click(x,y) if controls::contains(crate::transcript::button(self.session.layout()),x,y))
+                {
+                    return Command::Transcript;
+                }
                 if let Event::Navigate(key) = event {
                     return match key {
                         crate::keyboard::Navigation::PageUp => Command::TerminalScroll(1),
@@ -363,6 +389,22 @@ impl Workspace {
                 }
             }
         }
+    }
+    pub fn capture_terminal(
+        &mut self,
+        desktop: &crate::desktop::Desktop,
+    ) -> Result<usize, &'static str> {
+        if let Err(error) = self.notes.new_tab() {
+            self.notes.status = Some(error.message());
+            return Err(error.message());
+        }
+        let lines = desktop.transcript(&mut self.notes.document.text);
+        self.notes.finish_transcript();
+        let _ = self.open(App::Notes);
+        if lines == 0 {
+            self.notes.status = Some("O Terminal nao tinha texto visivel.");
+        }
+        Ok(lines)
     }
     fn new_tab(&mut self) {
         if let Err(error) = self.notes.new_tab() {
@@ -527,6 +569,7 @@ impl Workspace {
             && self.files.root == files::Root::Ram
             && self.files.preview.is_none()
             && self.files.inspection.is_none()
+            && self.files.places.mode == crate::file_places::Mode::Directory
         {
             self.files_invalid = false;
             true
@@ -536,6 +579,9 @@ impl Workspace {
     }
     pub fn hint(&self) -> &'static [u8] {
         match self.active {
+            App::Calculator => {
+                b"Enter calcula. AC limpa. Historico: clica para reutilizar. Esc volta."
+            }
             App::Files if self.files.preview.is_some() => {
                 b"Esc volta a lista. R rele. Setas mudam de pagina."
             }
@@ -564,11 +610,19 @@ impl Workspace {
         }
         crate::components::scene_with_hint(pixels, theme, self.session.layout(), self.hint());
         match self.active {
+            App::Calculator => self.calculator.paint(pixels, theme),
             App::Files => self.files.paint(pixels, theme),
             App::Processes => self.monitor.paint(pixels, theme),
             App::Preferences => self.preferences.paint(pixels, theme),
             App::Help => self.help.paint(pixels, theme),
-            App::Notes => self.notes.paint(pixels, theme),
+            App::Notes => {
+                self.notes.paint(pixels, theme);
+                if self.notes.tools.open {
+                    self.notes
+                        .tools
+                        .paint(pixels, theme, self.notes.document.text.value());
+                }
+            }
             App::Terminal => {}
         }
         crate::pointer_capture::paint(self, pixels, theme);

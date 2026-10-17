@@ -1,0 +1,498 @@
+#[test]
+fn u69_calculator_precedence_unary_parentheses_and_signed_extremes() {
+    for (expression, value) in [
+        ("2+3*4", 14),
+        ("(2+3)*4", 20),
+        ("-7/2", -3),
+        ("-7%2", -1),
+        ("1--2", 3),
+        ("--(3+2)", 5),
+        ("-9223372036854775808", i64::MIN),
+        ("9223372036854775807", i64::MAX),
+    ] {
+        assert_eq!(
+            calculator::evaluate(expression.as_bytes()),
+            Ok(value),
+            "{expression}"
+        );
+    }
+}
+#[test]
+fn u69_calculator_refuses_overflow_zero_bad_syntax_and_depth() {
+    use calculator::Error as E;
+    for (input, error) in [
+        ("", E::Empty),
+        (" ", E::Empty),
+        ("1/0", E::Zero),
+        ("2%0", E::Zero),
+        ("9223372036854775807+1", E::Overflow),
+        ("-9223372036854775808/-1", E::Overflow),
+        ("-(-9223372036854775808)", E::Overflow),
+        ("1 2", E::Syntax),
+        ("2a", E::Syntax),
+        ("(1", E::Parentheses),
+    ] {
+        assert_eq!(
+            calculator::evaluate(input.as_bytes()),
+            Err(error),
+            "{input}"
+        );
+    }
+    assert_eq!(calculator::evaluate(b"((((((((1))))))))"), Ok(1));
+    assert_eq!(
+        calculator::evaluate(b"(((((((((1)))))))))"),
+        Err(E::Parentheses)
+    );
+    assert_eq!(calculator::evaluate(&[b'1'; 65]), Err(E::Syntax));
+}
+#[test]
+fn u69_calculator_history_reuse_chaining_and_errors_are_bounded() {
+    let mut c = calculator::Calculator::new();
+    for b in b"2+3*4\n+1\n" {
+        c.key(*b);
+    }
+    assert_eq!(c.result, Some(15));
+    for b in b"1/0\n" {
+        c.key(*b);
+    }
+    assert!(c.error.is_some());
+    assert_eq!(c.result, None);
+    assert_eq!(c.len, 2);
+    c.click(440, 160);
+    assert_eq!(c.input.value(), b"14+1");
+    c.key(b'\n');
+    assert_eq!(c.result, Some(15));
+    for i in 0..10 {
+        c.key(27);
+        c.key(b'0' + i);
+        c.key(b'\n');
+    }
+    assert_eq!(c.len, 4);
+    assert_eq!(c.history[0].unwrap().value, 9);
+    assert_eq!(c.history[3].unwrap().value, 6);
+    let mut digits = [0; 21];
+    assert_eq!(
+        calculator::number(i64::MIN, &mut digits),
+        b"-9223372036854775808"
+    );
+}
+#[test]
+fn u69_calculator_mouse_keys_and_expression_capacity_keep_valid_input() {
+    let mut c = calculator::Calculator::new();
+    for ch in b"7*6=" {
+        let i = calculator::KEYS.iter().position(|b| b == ch).unwrap();
+        let r = calculator::key_rect(i);
+        c.click(r.x + 2, r.y + 2);
+    }
+    assert_eq!(c.result, Some(42));
+    c.key(27);
+    for _ in 0..64 {
+        c.key(b'1');
+    }
+    let before = c.input;
+    c.key(b'2');
+    assert_eq!(c.input, before);
+    assert!(c.error.is_some());
+}
+#[test]
+fn u69_calculator_is_registered_in_dock_launcher_keyboard_focus_and_session() {
+    use actions::App;
+    assert!(actions::valid_catalog(actions::ACTIONS));
+    assert_eq!(
+        keyboard::Keyboard::new().feed(0x58),
+        Some(keyboard::Key::Shortcut(12))
+    );
+    assert_eq!(actions::app_from_value(12), Some(App::Calculator));
+    assert_eq!(session::APPS.len(), 7);
+    let mut w = workspace::Workspace::new();
+    w.open(App::Calculator);
+    assert_eq!(w.session.visible, Some(App::Calculator));
+    w.handle(desktop_events::Event::Key(b'8'));
+    assert_eq!(w.calculator.input.value(), b"8");
+    let focus = ui_focus::destination(App::Calculator, false);
+    assert!(ui_focus::captured(focus));
+    let mut l = launcher::Launcher::new();
+    l.show();
+    for b in b"calculo" {
+        l.handle(desktop_events::Event::Key(*b));
+    }
+    assert_eq!(l.selected_id(), Some(12));
+}
+fn u69_document(bytes: &[u8]) -> document::Document {
+    let mut d = document::Document::new();
+    d.load(bytes).unwrap();
+    d
+}
+#[test]
+fn u69_block_indentation_excludes_next_line_at_selection_boundary() {
+    use text_tools::{self as t, Transform as T};
+    let mut d = u69_document(b"one\ntwo\nthree");
+    let report = t::apply(&mut d, Some((0, 8)), T::Indent).unwrap();
+    assert_eq!(d.text.value(), b"    one\n    two\nthree");
+    assert_eq!((report.start, report.end), (0, 16));
+    t::apply(&mut d, Some((0, 16)), T::Outdent).unwrap();
+    assert_eq!(d.text.value(), b"one\ntwo\nthree");
+}
+#[test]
+fn u69_outdent_removes_up_to_four_spaces_and_retains_other_lines() {
+    let mut d = u69_document(b" x\n  y\n     z\nend");
+    text_tools::apply(&mut d, Some((0, 14)), text_tools::Transform::Outdent).unwrap();
+    assert_eq!(d.text.value(), b"x\ny\n z\nend");
+}
+#[test]
+fn u69_transformation_capacity_failure_is_atomic_and_empty_final_lines_work() {
+    let mut d = u69_document(&[b'x'; 1024]);
+    d.text.cursor = 512;
+    let bytes = d.text;
+    let top = d.top;
+    assert!(text_tools::apply(&mut d, None, text_tools::Transform::Indent).is_err());
+    assert_eq!(d.text, bytes);
+    assert_eq!(d.top, top);
+    let mut d = u69_document(b"x\n");
+    d.text.cursor = 2;
+    text_tools::apply(&mut d, None, text_tools::Transform::Indent).unwrap();
+    assert_eq!(d.text.value(), b"x\n    ");
+}
+#[test]
+fn u69_case_conversion_targets_selection_or_current_logical_line() {
+    let mut d = u69_document(b"abc def\nGhi");
+    text_tools::apply(&mut d, Some((1, 5)), text_tools::Transform::Upper).unwrap();
+    assert_eq!(d.text.value(), b"aBC Def\nGhi");
+    d.text.cursor = 10;
+    text_tools::apply(&mut d, None, text_tools::Transform::Lower).unwrap();
+    assert_eq!(d.text.value(), b"aBC Def\nghi");
+    assert!(
+        !text_tools::apply(&mut d, None, text_tools::Transform::Lower)
+            .unwrap()
+            .changed
+    );
+}
+#[test]
+fn u69_transform_is_one_undo_revision_and_refusal_does_not_dirty_note() {
+    let mut n = notes::Notes::new();
+    for b in b"one\ntwo" {
+        n.key(*b);
+    }
+    n.anchor = Some(0);
+    let undo = n.history.undo_count();
+    n.tool_transform(text_tools::Transform::Indent);
+    assert_eq!(n.document.text.value(), b"    one\n    two");
+    assert_eq!(n.history.undo_count(), undo + 1);
+    n.key(26);
+    assert_eq!(n.document.text.value(), b"one\ntwo");
+    n.key(25);
+    assert_eq!(n.document.text.value(), b"    one\n    two");
+    n.document.load(&[b'x'; 1024]).unwrap();
+    n.document.text.cursor = 0;
+    n.anchor = None;
+    let revision = n.revision;
+    n.tool_transform(text_tools::Transform::Indent);
+    assert_eq!(n.revision, revision);
+    assert!(n.tools.error.is_some());
+}
+#[test]
+fn u69_jump_uses_logical_lines_not_soft_wrap_and_refuses_without_moving() {
+    let mut d = u69_document(&[b'x'; 170]);
+    d.text.cursor = 170;
+    d.key(b'\n').unwrap();
+    d.key(b'y').unwrap();
+    text_tools::jump(&mut d, 2).unwrap();
+    assert_eq!(d.text.cursor, 171);
+    assert!(d.position().0 >= 2);
+    let cursor = d.text.cursor;
+    assert!(text_tools::jump(&mut d, 3).is_err());
+    assert_eq!(d.text.cursor, cursor);
+    assert!(text_tools::jump(&mut d, 0).is_err());
+    assert_eq!(text_tools::stats(b"one,two three_4\n").words, 3);
+    assert_eq!(text_tools::stats(b"one\n").lines, 2);
+}
+#[test]
+fn u69_tools_modal_owns_input_and_navigation_preserves_revision() {
+    use desktop_events::Event as E;
+    let mut w = workspace::Workspace::new();
+    w.open(actions::App::Notes);
+    for b in b"a\nb" {
+        w.handle(E::Key(*b));
+    }
+    let revision = w.notes.revision;
+    w.handle(E::Key(7));
+    assert!(w.notes.tools.open);
+    assert!(pointer_capture::target(&w).is_none());
+    w.handle(E::Key(b'2'));
+    assert_eq!(w.notes.tools.line.value(), b"2");
+    assert_eq!(w.notes.document.text.value(), b"a\nb");
+    w.handle(E::Key(b'\n'));
+    assert!(!w.notes.tools.open);
+    assert_eq!(w.notes.document.text.cursor, 2);
+    assert_eq!(w.notes.revision, revision);
+}
+#[test]
+fn u69_transcript_trims_padding_and_exports_at_most_ten_complete_rows() {
+    let h = scrollback::Scrollback::new();
+    let mut live = [b' '; layout::COLS * layout::ROWS];
+    for row in 0..20 {
+        live[row * layout::COLS] = b'A' + row as u8;
+    }
+    let mut out = buffer::Buffer::new();
+    assert_eq!(transcript::export(&h, &live, &mut out), 10);
+    assert_eq!(out.value(), b"K\nL\nM\nN\nO\nP\nQ\nR\nS\nT\n");
+    live.fill(b'x');
+    assert_eq!(transcript::export(&h, &live, &mut out), 10);
+    assert_eq!(out.len, 930);
+}
+#[test]
+fn u69_transcript_reads_the_current_scrolled_view_not_hidden_live_rows() {
+    let mut h = scrollback::Scrollback::new();
+    let live = [b'L'; layout::COLS * layout::ROWS];
+    let row = [b'H'; layout::COLS];
+    for _ in 0..30 {
+        h.archive(&row);
+    }
+    h.offset = 30;
+    let mut out = buffer::Buffer::new();
+    transcript::export(&h, &live, &mut out);
+    assert!(out.value().iter().all(|b| *b == b'H' || *b == b'\n'));
+}
+struct U69Hidden;
+impl canvas::Pixels for U69Hidden {
+    fn pixel(&mut self, _: usize, _: usize, _: u32) {}
+    fn bounds(&self) -> (usize, usize, usize, usize) {
+        (0, 0, 0, 0)
+    }
+}
+#[test]
+fn u69_terminal_capture_opens_a_dirty_tab_and_preserves_existing_draft() {
+    let mut d = desktop::Desktop::new();
+    for b in b"proof\n" {
+        d.write(&mut U69Hidden, *b);
+    }
+    let mut w = workspace::Workspace::new();
+    w.open(actions::App::Notes);
+    w.notes.key(b'x');
+    let old = w.notes.notebook.active;
+    w.capture_terminal(&d).unwrap();
+    assert_eq!(w.active, actions::App::Notes);
+    assert_eq!(w.notes.document.text.value(), b"proof\n");
+    assert!(w.notes.dirty());
+    w.notes.switch_tab(old).unwrap();
+    assert_eq!(w.notes.document.text.value(), b"x");
+}
+#[test]
+fn u69_full_notebook_refuses_terminal_capture_without_losing_or_switching_draft() {
+    let mut w = workspace::Workspace::new();
+    for _ in 0..3 {
+        w.notes.new_tab().unwrap();
+    }
+    w.notes.key(b'x');
+    let before = w.notes.notebook.active;
+    assert!(w.capture_terminal(&desktop::Desktop::new()).is_err());
+    assert_eq!(w.notes.notebook.active, before);
+    assert_eq!(w.notes.document.text.value(), b"x");
+}
+fn u69_place(root: files::Root, name: u8) -> file_places::Place {
+    let mut bytes = [0; 32];
+    bytes[0] = name;
+    file_places::Place { root, name: bytes }
+}
+#[test]
+fn u69_favorites_are_unique_root_qualified_bounded_and_remove_without_io() {
+    let mut p = file_places::Places::new();
+    for b in b'a'..=b'h' {
+        assert_eq!(p.toggle(u69_place(files::Root::Disk, b)), Ok(true));
+    }
+    assert!(p.toggle(u69_place(files::Root::Ram, b'a')).is_err());
+    assert_eq!(p.favorite_count(), 8);
+    assert_eq!(p.toggle(u69_place(files::Root::Disk, b'b')), Ok(false));
+    assert_eq!(p.favorite_count(), 7);
+    p.show(file_places::Mode::Favorites);
+    assert_eq!(p.at(1).unwrap().name[0], b'c');
+    assert_eq!(p.toggle(u69_place(files::Root::Ram, b'a')), Ok(true));
+}
+#[test]
+fn u69_recent_references_deduplicate_move_to_front_and_evict_the_oldest() {
+    let mut p = file_places::Places::new();
+    for b in b'a'..=b'j' {
+        p.record(u69_place(files::Root::Disk, b));
+    }
+    assert_eq!(p.recent_count(), 8);
+    p.record(u69_place(files::Root::Disk, b'e'));
+    p.show(file_places::Mode::Recent);
+    assert_eq!(p.at(0).unwrap().name[0], b'e');
+    assert_eq!(p.at(1).unwrap().name[0], b'j');
+    assert_eq!(p.at(7).unwrap().name[0], b'c');
+}
+#[test]
+fn u69_only_successful_current_preview_completion_records_a_recent_reference() {
+    let mut b = files::Browser::new();
+    let place = u69_place(files::Root::Disk, b'a');
+    b.begin_preview(place.name, 4);
+    assert!(!b.complete_preview(3, file_preview::Data::EMPTY));
+    assert_eq!(b.places.recent_count(), 0);
+    assert!(b.complete_preview(4, file_preview::Data::failed("denied")));
+    assert_eq!(b.places.recent_count(), 0);
+    b.begin_preview(place.name, 5);
+    assert!(b.complete_preview(5, file_preview::Data::EMPTY));
+    assert_eq!(b.places.recent_count(), 1);
+}
+#[test]
+fn u69_place_open_revalidates_path_and_hides_stale_directory_rows() {
+    let mut b = files::Browser::new();
+    let p = u69_place(files::Root::Ram, b'a');
+    b.places.record(p);
+    b.places.show(file_places::Mode::Recent);
+    b.navigate(keyboard::Navigation::Down);
+    assert!(matches!(b.key(b'\n'),files::Change::ReadAt(found) if found==p));
+    b.open_place(p);
+    assert_eq!(b.root, files::Root::Ram);
+    assert_eq!(b.snapshot.len, 0);
+    assert!(b.selected_row().is_none());
+    b.begin_preview(p.name, 10);
+    b.complete_preview(10, file_preview::Data::failed("missing"));
+    assert!(matches!(b.key(27), files::Change::Load(files::Root::Ram)));
+}
+#[test]
+fn u69_favorites_mode_disables_directory_actions_and_delete_removes_only_reference() {
+    let mut b = files::Browser::new();
+    let p = u69_place(files::Root::Ram, b'a');
+    b.places.toggle(p).unwrap();
+    b.click(file_places::FAVORITES.x + 1, file_places::FAVORITES.y + 1);
+    b.navigate(keyboard::Navigation::Down);
+    assert!(b.selected_row().is_none());
+    assert!(matches!(b.copy(), files::Change::None));
+    assert!(matches!(b.key(127), files::Change::Paint));
+    assert_eq!(b.places.favorite_count(), 0);
+}
+#[test]
+fn u69_accent_choices_reset_and_accessibility_shortcuts_are_contextual() {
+    let mut p = preferences::Preferences::new();
+    p.key(b'c');
+    assert_eq!(p.accent, 1);
+    let r = appearance::swatch(4);
+    p.click(r.x + 1, r.y + 1);
+    assert_eq!(p.accent, 4);
+    p.key(b'\t');
+    p.key(b'\t');
+    p.key(b'c');
+    assert!(p.access.contrast);
+    assert_eq!(p.accent, 4);
+    p.key(b'\t');
+    p.key(b'0');
+    assert_eq!(p.accent, 0);
+    assert!(p.access.contrast);
+}
+#[test]
+fn u69_accent_choices_are_legible_and_catalogue_descriptors_stay_immutable() {
+    fn luminance(rgb: u32) -> f64 {
+        let c = |shift: u32| {
+            let v = ((rgb >> shift) & 255u32) as f64 / 255.;
+            if v <= 0.04045 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * c(16) + 0.7152 * c(8) + 0.0722 * c(0)
+    }
+    for base in theme::THEMES {
+        for i in 1..appearance::COUNT {
+            let a = luminance(appearance::colour(base, i as u8));
+            let b = luminance(base.palette.paper);
+            let ratio = (a.max(b) + 0.05) / (a.min(b) + 0.05);
+            assert!(
+                ratio >= 4.5,
+                "{} {i} {ratio}",
+                String::from_utf8_lossy(base.name)
+            );
+        }
+    }
+    assert_eq!(
+        appearance::colour(&theme::LIGHT, 0),
+        theme::LIGHT.palette.accent
+    );
+    let mut d = desktop::Desktop::new();
+    d.set_accessible(
+        &theme::LIGHT,
+        accessibility::Settings {
+            contrast: true,
+            caret: true,
+        },
+    );
+    let before = d.theme().palette.accent;
+    let w = workspace::Workspace::new();
+    assert_eq!(w.preferences.accent, 0);
+    assert_eq!(before, 0x1639b9);
+    assert_eq!(theme::LIGHT.palette.accent, 0x6366ec);
+}
+#[test]
+fn u69_compact_inactive_slots_preserve_identities_and_background_completions() {
+    let mut n = notes::Notes::new();
+    n.key(b'a');
+    for i in 1..4 {
+        n.new_tab().unwrap();
+        n.key(b'a' + i as u8);
+    }
+    for round in 0..128 {
+        let i = round % 4;
+        n.switch_tab(i).unwrap();
+        assert_eq!(n.document.text.value(), &[b'a' + i as u8]);
+    }
+    assert!(
+        core::mem::size_of::<notebook::DraftSlots>() < 4 * core::mem::size_of::<notebook::Draft>()
+    );
+}
+#[test]
+fn u69_new_views_and_modal_tools_match_whole_scene_and_strips() {
+    for t in theme::THEMES {
+        let mut w = workspace::Workspace::new();
+        for b in b"7*6\n" {
+            w.calculator.key(*b);
+        }
+        w.files
+            .places
+            .toggle(u69_place(files::Root::Disk, b'a'))
+            .unwrap();
+        for app in [
+            actions::App::Calculator,
+            actions::App::Files,
+            actions::App::Preferences,
+            actions::App::Notes,
+        ] {
+            w.open(app);
+            if app == actions::App::Files {
+                w.files.places.show(file_places::Mode::Favorites);
+            }
+            if app == actions::App::Notes {
+                w.notes.tools.open = true;
+            }
+            let mut frame = U55Pixels::new();
+            let mut damage = damage::Damage::new();
+            damage.full();
+            u65_drain(&w, &mut frame, t, &mut damage);
+            u65_equal(&w, &frame, t);
+        }
+    }
+}
+#[test]
+fn u69_tools_open_transform_jump_and_close_repaint_exactly() {
+    use desktop_events::Event as E;
+    for t in theme::THEMES {
+        let mut w = workspace::Workspace::new();
+        w.open(actions::App::Notes);
+        for b in b"alpha\nbeta" {
+            w.notes.key(*b);
+        }
+        let mut frame = U55Pixels::new();
+        u65_scene(&w, &mut frame, t);
+        for e in [
+            E::Key(7),
+            E::Key(b'1'),
+            E::Click(220, 280),
+            E::Click(220, 330),
+            E::Key(27),
+            E::Key(26),
+            E::Key(25),
+        ] {
+            u65_input(&mut w, e, &mut frame, t);
+        }
+    }
+}

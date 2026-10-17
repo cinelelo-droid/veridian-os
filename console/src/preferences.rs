@@ -16,6 +16,7 @@ pub fn choice(index: usize) -> Rect {
     Rect::new(232 + (index % 2) * 250, 192, 222, 160)
 }
 pub struct Preferences {
+    pub accent: u8,
     pub information: bool,
     pub focused: usize,
     pub accessibility_page: bool,
@@ -24,6 +25,7 @@ pub struct Preferences {
 impl Preferences {
     pub const fn new() -> Self {
         Self {
+            accent: 0,
             information: false,
             focused: 0,
             accessibility_page: false,
@@ -53,6 +55,10 @@ impl Preferences {
             return None;
         }
         match byte {
+            b'c' | b'C' if !self.information => {
+                self.accent = (self.accent + 1) % crate::appearance::COUNT as u8;
+                return None;
+            }
             b'1'..=b'9' => {
                 let index = (byte - b'1') as usize;
                 if index < theme::THEMES.len() {
@@ -61,6 +67,7 @@ impl Preferences {
                 }
             }
             b'0' => {
+                self.accent = 0;
                 self.focused = 0;
                 return Some(0);
             }
@@ -104,6 +111,12 @@ impl Preferences {
             return None;
         }
         if !self.information {
+            for i in 0..crate::appearance::COUNT {
+                if controls::contains(crate::appearance::swatch(i), x, y) {
+                    self.accent = i as u8;
+                    return None;
+                }
+            }
             for index in
                 (self.focused / 2 * 2)..((self.focused / 2 * 2 + 2).min(theme::THEMES.len()))
             {
@@ -113,6 +126,7 @@ impl Preferences {
                 }
             }
             if controls::contains(RESET, x, y) {
+                self.accent = 0;
                 self.focused = 0;
                 return Some(0);
             }
@@ -223,7 +237,11 @@ impl Preferences {
             current,
             232,
             152,
-            b"A mudanca aplica-se a todas as aplicacoes.",
+            if self.access.contrast {
+                b"Alto contraste define a cor; esta escolha fica guardada."
+            } else {
+                b"A mudanca aplica-se a todas as aplicacoes."
+            },
             true,
         );
         for (index, theme) in theme::THEMES
@@ -301,10 +319,32 @@ impl Preferences {
             pixels,
             current,
             232,
-            392,
+            364,
             b"1 Claro   2 Escuro   Setas + Enter para escolher",
             true,
         );
         controls::button(pixels, current, RESET, b"0 Repor preferencias", false);
+        let base = theme::THEMES
+            .iter()
+            .find(|base| base.name == current.name)
+            .unwrap_or(current);
+        for i in 0..crate::appearance::COUNT {
+            controls::button(
+                pixels,
+                current,
+                crate::appearance::swatch(i),
+                crate::appearance::label(i as u8),
+                self.accent as usize == i,
+            );
+            let area = crate::appearance::swatch(i);
+            canvas::rect(
+                pixels,
+                area.x + 8,
+                area.y + 23,
+                area.width - 16,
+                3,
+                Paint::Solid(crate::appearance::colour(base, i as u8)),
+            );
+        }
     }
 }

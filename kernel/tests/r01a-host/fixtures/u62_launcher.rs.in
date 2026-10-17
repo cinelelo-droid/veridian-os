@@ -9,17 +9,17 @@ fn u62_global_shortcuts_track_both_control_and_alt_release() {
 }
 #[test]
 fn u62_catalog_filter_aliases_no_match_and_bounded_field_are_atomic() {
-    use desktop_events::Event as E;let mut l=launcher::Launcher::new();l.show();assert_eq!(l.count(),9);assert_eq!(l.selected_id(),Some(4));
+    use desktop_events::Event as E;let mut l=launcher::Launcher::new();l.show();assert_eq!(l.count(),10);assert_eq!(l.selected_id(),Some(4));
     for &b in b"NOTES" {l.handle(E::Key(b));}assert_eq!(l.count(),1);assert_eq!(l.selected_id(),Some(7));
     l.handle(E::Key(21));for &b in b"missing" {l.handle(E::Key(b));}assert_eq!(l.count(),0);assert_eq!(l.handle(E::Key(b'\n')),launcher::Choice::None);
     l.handle(E::Key(21));for _ in 0..32 {l.handle(E::Key(b'x'));}let before=l.query;l.handle(E::Key(b'y'));assert_eq!(l.query,before);assert!(l.full);l.handle(E::Key(8));assert!(!l.full);assert_eq!(l.query.len,31);
-    assert_eq!(actions::hit_test(270,10),Some(8));assert_eq!(actions::dock().count(),6);
+    assert_eq!(actions::hit_test(270,10),Some(8));assert_eq!(actions::dock().count(),7);
 }
 #[test]
 fn u62_recent_order_is_unique_bounded_and_exact_app_destinations_survive_navigation() {
     use actions::App::*;let mut l=launcher::Launcher::new();assert_eq!(l.previous(Terminal),4);l.visit(Files);l.visit(Notes);l.visit(Notes);assert_eq!(l.previous(Notes),2);
     l.show();assert_eq!(l.id_at(0),Some(7));assert_eq!(l.id_at(1),Some(2));assert_eq!(l.id_at(2),Some(4));
-    for _ in 0..30 {l.handle(desktop_events::Event::Navigate(keyboard::Navigation::Down));}assert_eq!(l.selected,8);assert_eq!(l.top,3);assert_eq!(l.selected_id(),Some(11));
+    for _ in 0..30 {l.handle(desktop_events::Event::Navigate(keyboard::Navigation::Down));}assert_eq!(l.selected,9);assert_eq!(l.top,4);assert_eq!(l.selected_id(),Some(11));
     l.handle(desktop_events::Event::Key(b'\t'));assert_eq!(l.selected,0);assert_eq!(l.top,0);
     l.handle(desktop_events::Event::Edit(keyboard::Edit::Home));assert_eq!(l.selected_id(),Some(7));
 }

@@ -60,6 +60,12 @@ impl Desktop {
     pub fn set_accessible(&mut self, base: &Theme, settings: crate::accessibility::Settings) {
         self.theme = crate::accessibility::apply(base, settings);
     }
+    pub fn set_accent(&mut self, colour: u32) {
+        self.theme.palette.accent = colour;
+    }
+    pub fn transcript(&self, out: &mut crate::buffer::Buffer<1024>) -> usize {
+        crate::transcript::export(&self.history, &self.cells, out)
+    }
 
     pub fn paint(&self, pixels: &mut impl Pixels) {
         self.paint_in(pixels, &layout::NATIVE);
@@ -72,7 +78,15 @@ impl Desktop {
         self.history_controls(pixels, layout);
     }
 
+    #[inline(never)]
     pub fn history_controls(&self, pixels: &mut impl Pixels, layout: &layout::Layout) {
+        crate::controls::button(
+            pixels,
+            &self.theme,
+            crate::transcript::button(layout),
+            b"Nota",
+            false,
+        );
         crate::controls::button(
             pixels,
             &self.theme,
@@ -164,10 +178,12 @@ impl Desktop {
         self.history.scroll(pages)
     }
 
+    #[inline(never)]
     pub fn toolbar(&self, pixels: &mut impl Pixels, active: u8) {
         components::toolbar(pixels, &self.theme, &layout::NATIVE, active);
     }
 
+    #[inline(never)]
     pub fn readiness(&self, pixels: &mut impl Pixels, ready: bool) {
         components::readiness(pixels, &self.theme, &layout::NATIVE, ready);
     }
@@ -294,6 +310,7 @@ impl Desktop {
 
     /// Input echo belongs to READ; edits/control actions are displayed by
     /// the shell's existing WRITE erasure/redraw sequence, avoiding double erase.
+    #[inline(never)]
     pub fn echo(&mut self, pixels: &mut impl Pixels, byte: u8) {
         if self.history.scroll(0) {
             self.repaint(pixels);

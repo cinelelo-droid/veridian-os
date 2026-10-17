@@ -26,9 +26,10 @@
 
 use core::panic::PanicInfo;
 use core::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering};
+use crate::console_log::print;
 use libveridian::ddenv::DDENV_MAP_VADDR;
 use libveridian::syscalls::{
-    cnode_revoke, interrupt_bind, ioport_enable, irq_ack, print, signal, tcb_configure, tcb_create,
+    cnode_revoke, interrupt_bind, ioport_enable, irq_ack, signal, tcb_configure, tcb_create,
     tcb_start, wait, yield_now,
 };
 use libveridian::types::MessageRegisters;
@@ -50,6 +51,13 @@ mod text_navigation;
 mod text_replace;
 mod file_copy;
 mod file_inspect;
+mod file_read;
+mod console_log;
+mod calculator;
+mod appearance;
+mod transcript;
+mod text_tools;
+mod file_places;
 mod accessibility;
 mod desktop_events;
 mod dialogs;

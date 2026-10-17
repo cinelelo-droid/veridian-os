@@ -74,7 +74,14 @@ fn set(w: &mut Workspace, target: Target, top: usize) {
 }
 pub fn target(w: &Workspace) -> Option<Target> {
     match w.active {
+        App::Notes if w.notes.tools.open => None,
         App::Notes => Some(Target::Notes),
+        App::Files
+            if w.files.places.mode != crate::file_places::Mode::Directory
+                && w.files.preview.is_none() =>
+        {
+            None
+        }
         App::Files if w.files.inspection.is_some() => None,
         App::Files if w.files.preview.is_some() => Some(Target::Preview),
         App::Files => Some(Target::Files),

@@ -59,8 +59,37 @@ impl Draft {
         )
     }
 }
+/// Only inactive documents need storage here. The live document belongs to Notes.
+/// Logical tab identities retain their indices while the three storage cells rotate.
+pub struct DraftSlots {
+    storage: [Draft; CAPACITY - 1],
+    mapping: [u8; CAPACITY],
+}
+impl DraftSlots {
+    const fn new() -> Self {
+        Self {
+            storage: [const { Draft::new() }; CAPACITY - 1],
+            mapping: [255, 0, 1, 2],
+        }
+    }
+    pub fn activate(&mut self, old: usize, next: usize) {
+        self.mapping[old] = self.mapping[next];
+        self.mapping[next] = 255;
+    }
+}
+impl core::ops::Index<usize> for DraftSlots {
+    type Output = Draft;
+    fn index(&self, index: usize) -> &Draft {
+        &self.storage[self.mapping[index] as usize]
+    }
+}
+impl core::ops::IndexMut<usize> for DraftSlots {
+    fn index_mut(&mut self, index: usize) -> &mut Draft {
+        &mut self.storage[self.mapping[index] as usize]
+    }
+}
 pub struct Notebook {
-    pub slots: [Draft; CAPACITY],
+    pub slots: DraftSlots,
     pub live: [bool; CAPACITY],
     pub active: usize,
     pub labels: [u64; CAPACITY],
@@ -69,7 +98,7 @@ pub struct Notebook {
 impl Notebook {
     pub const fn new() -> Self {
         Self {
-            slots: [const { Draft::new() }; CAPACITY],
+            slots: DraftSlots::new(),
             live: [true, false, false, false],
             active: 0,
             labels: [1, 0, 0, 0],

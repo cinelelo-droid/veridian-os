@@ -1,0 +1,14 @@
+TIMESTAMP: 2026-10-17 UTC
+RUNNER: Codex native implementation architect
+BASE: 71604a189a374abf938d6bb3ec43b0be04db2406
+BRANCH: feat/u69-desktop-expansion
+COMMITS: track u69: (see branch log)
+SCOPE: Calculator; transactional Notes tools and logical-line navigation; visible Terminal capture into a new tab; favourite/recent file references; per-theme session accent choices. Reader/log code sharing and compact inactive draft storage preserve the existing console memory reservation.
+GATES: In progress; carried production GUI204/0 before new tests. Native image must remain within60 slots.
+DELIVERABLES: console/src/{calculator,text_tools,transcript,file_places,appearance,file_read,console_log}.rs; tools/check-u69-host.py; tools/run-u69-tcg.py; docs/U69_DESKTOP_EXPANSION.md; kernel/logs/u69/validation.json.
+never_touched: kernel/src, shared, init, pm, shell, libveridian, user, userland_rt, tmpfs, registry, assistant, manifest, crates, vfs_server, agent.ld, docs/ring0, docs/audits, frozen ABI, parked files. No new syscall, capability grant, service wire or worker.
+COMPATIBILITY RE-AIMS: U55 now checks the registered F12 calculator and seven dock entries. U62 retains catalog/search/MRU assertions with ten launchable choices and the corresponding final page. U57 retains the paper-margin sample at x230/y110 because the former x350 sample is inside the new favourite control; the Properties fill at x400 remains. No case removed or excluded.
+CAPACITY TRIALS: Shared reader reduces55 LOAD pages to54; five features then require58. Shared debug transport reduces that to56. Inactive storage and checked history metadata bring the candidate to55 LOAD +4 main-stack +1 DDENV=60/60. Alternative dependency profiles and a console-specific linker did not recover a page; neither is delivered. Actual final image admission remains mandatory.
+LIMITS: QEMU TCG only. Integer calculator64-byte input, eight parenthesis levels, four history records. Notes1024 bytes, four tabs,32 undo steps. Capture at most ten display rows/930 bytes. Eight favourites/eight recent metadata records, session only. Six session accent choices. U66 fast mixed-key burst loss remains open; observer paces four logical UI characters/checkpoint.
+
+CONTRAST FINDING: the new preset check initially included the inherited Theme option. The unchanged light default measured4.452668579:1, below4.5; all five custom accents meet4.5:1. The test now separates custom-preset contrast from exact preservation of the inherited Theme option. Original229/1 result retained. Default theme palette and U68 high-contrast palettes are not changed.

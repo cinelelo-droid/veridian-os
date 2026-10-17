@@ -64,6 +64,7 @@ pub fn description(effect: Effect) -> &'static [u8] {
     match effect {
         Effect::Files => b"Explora disco e RAM; le e organiza ficheiros",
         Effect::Terminal => b"Comandos e programas do sistema",
+        Effect::Open(App::Calculator) => b"Calculos com parenteses e historico da sessao",
         Effect::Open(App::Notes) => b"Escreve, pesquisa e guarda notas na RAM",
         Effect::Open(App::Processes) => b"Consulta processos e atividade do sistema",
         Effect::Open(App::Preferences) => b"Escolhe o ambiente e consulta o sistema",
@@ -78,6 +79,7 @@ fn aliases(effect: Effect) -> &'static [u8] {
     match effect {
         Effect::Files => b"files finder arquivos disco ram",
         Effect::Terminal => b"shell console comandos",
+        Effect::Open(App::Calculator) => b"calculator calculo contas matematica",
         Effect::Open(App::Notes) => b"notes texto editor documentos",
         Effect::Open(App::Processes) => b"processes monitor atividade tarefas",
         Effect::Open(App::Preferences) => b"settings preferencias aparencia ajustes",

@@ -1,8 +1,9 @@
 //! Fair desktop I/O worker on the startup client's existing main TCB after CLOSE.
+use crate::console_log::print;
 use crate::file_exchange::{Completion, Content, EXCHANGE, Job};
 use crate::file_preview::Capture;
 use crate::files::{Row, Snapshot};
-use libveridian::syscalls::{print, wait, yield_now};
+use libveridian::syscalls::{wait, yield_now};
 use userland_rt::{directory::Kind, services};
 use veridian_shared::slot_layout::DOMAIN_SERVICE_REQ_NOTIF_SLOT;
 
@@ -63,7 +64,7 @@ pub fn run() -> ! {
                 path[4..4 + len].copy_from_slice(&name[..len]);
                 let mut scanner = crate::file_inspect::Scanner::new();
                 let result = match core::str::from_utf8(&path[..4 + len]) {
-                    Ok(path) => services::read_file(path, |bytes| scanner.append(bytes)),
+                    Ok(path) => crate::file_read::read(path, &mut |bytes| scanner.append(bytes)),
                     Err(_) => Err(userland_rt::streams::Error::Malformed),
                 };
                 let report = scanner.finish(result);
@@ -83,7 +84,7 @@ pub fn run() -> ! {
                 path[4..4 + len].copy_from_slice(&name[..len]);
                 let mut capture = Capture::new();
                 let result = match core::str::from_utf8(&path[..4 + len]) {
-                    Ok(path) => services::read_file(path, |bytes| {
+                    Ok(path) => crate::file_read::read(path, &mut |bytes| {
                         capture.append(bytes);
                         Ok(())
                     })
