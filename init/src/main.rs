@@ -6067,6 +6067,30 @@ fn spawn_row_alive(row: u64) -> bool {
     tcb_set_priority(251 + row * 10, 128) != u64::MAX
 }
 
+/// Fault probe for the `tasks` render: is the row's bound child
+/// thread parked on a fault? A faulting user thread is parked
+/// `ThreadState::Faulted` with a `fault_snapshot` on its TCB — the
+/// binding stays ALIVE (the thread is resumable via
+/// SYS_TCB_FAULT_REPLY, reapable via SYS_TCB_DELETE), so
+/// `spawn_row_alive` can't distinguish it from a healthy run and the
+/// dead-probe sweep never reaps it. SYS_TCB_FAULT_GET_SNAPSHOT is the
+/// distinguishing read the kernel exposes: rc==0 fills the snapshot
+/// (vector/rip rendered by `tasks`); u64::MAX means no fault context
+/// (healthy — or, post-teardown, a dead binding the sweep owns).
+///
+/// Called ONLY from `spawn_op_tasks`, on LIVE rows: the kernel logs a
+/// refusal line per empty snapshot, so probing in the 250ms sweep
+/// would spam serial ~16 lines/s on healthy rows; on-demand probing
+/// keeps the render fresh at zero idle cost.
+fn spawn_row_fault_probe(row: u64) -> Option<(u64, u64)> {
+    let mut snap = FaultSnapshotAbi::default();
+    if tcb_fault_get_snapshot(251 + row * 10, &mut snap) == 0 {
+        Some((snap.vector, snap.rip))
+    } else {
+        None
+    }
+}
+
 /// Exit-detection sweep: run at the top of every spawn-srv request AND
 /// on every deadline wake of the service's bounded-wait recv
 /// (SPAWN_SRV_SWEEP_US), so a dead row reaps within ~250ms instead of
@@ -6094,7 +6118,12 @@ fn sweep_spawn_rows() {
             dynrows::DYN_ROW_LIVE => {
                 if !spawn_row_alive(i) {
                     unsafe {
-                        (*rows).begin_drain(i as usize);
+                        // Dead binding with no kill in flight on this
+                        // table — self-exit (SYS_PROCESS_EXIT) or an
+                        // external teardown; both honestly read
+                        // "exited" (the kernel exposes no post-mortem
+                        // cause bit — see dynrows.rs).
+                        (*rows).begin_drain(i as usize, dynrows::DYN_CAUSE_EXITED);
                     }
                     print("[spawn-srv] row ");
                     print_u64(i);
@@ -6292,7 +6321,13 @@ fn spawn_op_ls() -> u64 {
 }
 
 /// `tasks`/`threads`: dump the run-spawn table into the svc page.
-/// Reply: SPAWN_REPLY_DATA|written_len.
+/// Reply: SPAWN_REPLY_DATA|written_len. Row lines are rendered by
+/// `dynrows::DynRows::write_tasks_row` (host-tested format): FREE
+/// rows carry the `last: <name> <exited|killed>` epitaph recorded at
+/// the LIVE→DRAINING edge, DEAD rows append `last: <cause>` to the
+/// retired verdict, and LIVE rows are fault-probed so a parked
+/// `ThreadState::Faulted` child renders `faulted` instead of
+/// `spawned`.
 fn spawn_op_tasks() -> u64 {
     if !SVC_PAGE_LIVE.load(Ordering::Acquire) {
         return SPAWN_REPLY_SPAWN_FAILED;
@@ -6307,43 +6342,30 @@ fn spawn_op_tasks() -> u64 {
     w.bytes(b" rows in use):\r\n");
     for i in 0..DYN_SPAWN_MAX {
         // Worst-case line: 6 + 48 (name) + 15 (slot) + ~40 (state
-        // suffix — the DEAD verdict is the longest) stays under 110.
-        if !w.room(110) {
+        // suffix) + ~60 (`last:` epitaph on FREE, `faulted` on LIVE)
+        // stays under 140. The exact format lives in
+        // `dynrows::write_tasks_row` — host-tested — so this loop only
+        // feeds it fresh probe data for LIVE rows.
+        if !w.room(140) {
             w.full = true;
             break;
         }
-        let state = unsafe { (*rows).state(i as usize) };
-        w.bytes(b"  [");
-        w.u64_dec(i);
-        w.bytes(b"]  ");
-        match state {
-            dynrows::DYN_ROW_FREE => {
-                w.bytes(b"(free)\r\n");
-                continue;
-            }
-            dynrows::DYN_ROW_LIVE => {
-                w.bytes(unsafe { (*rows).name(i as usize) });
-                w.bytes(b"  tcb_slot=");
-                w.u64_dec(251 + i * 10);
-                w.bytes(b"  spawned");
-            }
-            dynrows::DYN_ROW_DEAD => {
-                w.bytes(unsafe { (*rows).name(i as usize) });
-                w.bytes(b"  tcb_slot=");
-                w.u64_dec(251 + i * 10);
-                w.bytes(b"  DEAD (drain retry bound - row retired)");
-            }
-            _ => {
-                w.bytes(unsafe { (*rows).name(i as usize) });
-                w.bytes(b"  tcb_slot=");
-                w.u64_dec(251 + i * 10);
-                w.bytes(b"  draining f=");
-                w.u64_dec(unsafe { (*rows).drain_fails(i as usize) } as u64);
-                w.bytes(b"/");
-                w.u64_dec(dynrows::DRAIN_RETRY_MAX as u64);
+        if unsafe { (*rows).state(i as usize) } == dynrows::DYN_ROW_LIVE {
+            // A fault-parked child keeps its TCB binding alive — the
+            // dead-probe can't see it, so ask the kernel directly and
+            // let the row render `faulted` rather than `spawned`.
+            match spawn_row_fault_probe(i) {
+                Some((vec, rip)) => unsafe {
+                    (*rows).note_faulted(i as usize, vec, rip);
+                },
+                None => unsafe {
+                    (*rows).clear_faulted(i as usize);
+                },
             }
         }
-        w.bytes(b"\r\n");
+        unsafe {
+            (*rows).write_tasks_row(i as usize, &mut |b| w.byte(b));
+        }
     }
     if used == 0 {
         w.bytes(b"  (none - 'run <name>' spawns one)\r\n");
@@ -6394,7 +6416,8 @@ fn spawn_op_kill(idx: u64) -> u64 {
         return SPAWN_REPLY_KILL_FAILED;
     }
     unsafe {
-        (*rows).begin_drain(idx as usize);
+        // The delete above just landed — attribute the teardown.
+        (*rows).begin_drain(idx as usize, dynrows::DYN_CAUSE_KILLED);
     }
     if spawn_reap_row(idx) {
         unsafe {

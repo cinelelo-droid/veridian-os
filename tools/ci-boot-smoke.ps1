@@ -1821,6 +1821,32 @@ try {
                 @{ Command = 'kill 2'; Expected = 'kill: task 2 terminated' },
                 @{ Command = 'kill 3'; Expected = 'kill: task 3 terminated' },
                 @{ Command = 'tasks'; Expected = 'run-spawned tasks (0/4 rows in use)' }
+
+                # Re-populate rows 0-1: the L09 ceiling block above killed
+                # every row, but the exit-status epitaph proof below needs
+                # a live row-1 hello to kill and a free row for spawn_exit.
+                @{ Command = 'run hello'; Expected = 'component spawned' },
+                @{ Command = 'run hello'; Expected = 'spawned row 1' },
+                # LANE-03 exit-status gate: the `last:` epitaph answers
+                # "how did the component on this row end". `kill 1`
+                # synchronously reaps the row-1 hello (kill runs its
+                # revoke pass inline), so the next `tasks` must show
+                #   [1]  (free)  last: hello killed
+                # while row 0's hello stays LIVE. `run spawn_exit`
+                # then re-claims row 1 (lowest free), the component
+                # self-exits via SYS_PROCESS_EXIT, and the timed sweep
+                # reaps it — the second poll must render
+                #   [1]  (free)  last: spawn_exit exited
+                # proving dead-probe sweeps attribute the exit without
+                # a kill. The echo + first tasks poll buy the pending-
+                # exit reaper + sweep wall-clock slack under TCG, same
+                # pattern as the settle-a/b/c steps above.
+                @{ Command = 'kill 1'; Expected = 'kill: task 1 terminated' },
+                @{ Command = 'tasks'; Expected = 'last: hello killed' },
+                @{ Command = 'run spawn_exit'; Expected = 'component spawned' },
+                @{ Command = 'echo settle-d'; Expected = 'settle-d' },
+                @{ Command = 'tasks'; Expected = 'run-spawned tasks' },
+                @{ Command = 'tasks'; Expected = 'last: spawn_exit exited' }
             )
             foreach ($specSet in $ExtraShellSteps) {
                 # Under `powershell -File`, comma-separated values arrive
