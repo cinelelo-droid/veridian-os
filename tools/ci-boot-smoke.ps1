@@ -350,6 +350,11 @@ $MarkerProfiles = [ordered]@{
     # unmount→remount cycle (fresh superblock probe through the provider,
     # fresh handle, bytes off the device — never the dropped mount's
     # memory).
+    # Lane-02 file navigation (D3 wire): post-remount, LIST must
+    # enumerate all four mounted files with their sizes (chunk-streamed
+    # fixed records) and STAT must report scratch.bin's declared size on
+    # a hit while answering a clean ERR on a name miss — both replies
+    # bounded by the contract, never a hang.
     'storage-d2'      = @(
         '[BOOT] VeridianOS Bootloader',
         '[KERN] VeridianOS boot',
@@ -380,7 +385,9 @@ $MarkerProfiles = [ordered]@{
         '[D3] client sync via server: PASS',
         '[D3] vfs server: unmount ok',
         '[D3] vfs server: remount ok',
-        '[D3] client persistence readback: PASS bytes=48'
+        '[D3] client persistence readback: PASS bytes=48',
+        '[D3] client list via server: PASS files=4',
+        '[D3] client stat via server: PASS size=512 miss=err'
     )
     # storage-d3 (lane-08): the storage-d2 chain plus the queue-lifecycle
     # churn — 12 rounds of write→sync→unmount→remount→readback through

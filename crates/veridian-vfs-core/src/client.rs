@@ -909,7 +909,15 @@ impl<T: VfsTransport> VfsClient<T> {
         Ok(())
     }
 
-    // -- transport access (test-only) ---------------------------------------
+    // -- transport access ----------------------------------------------------
+
+    /// Read-only access to the mounted transport. The D3 wire server's
+    /// directory-navigation ops (LIST/STAT) probe the mount's entry
+    /// table directly: a navigation op mints no handle, so it can never
+    /// exhaust the fd table or perturb open state.
+    pub fn transport(&self) -> &T {
+        &self.transport
+    }
 
     /// Return a mutable reference to the underlying transport.
     ///
