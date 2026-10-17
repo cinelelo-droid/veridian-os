@@ -15,8 +15,13 @@
 //!       truncated cap leaves `msix: None` and the device stays on
 //!       polling semantics.
 //!   (b) Table-entry encode + grant containment — the table must live
-//!       inside the single broker-granted BAR; anything else is a
-//!       refused program, never a silently mis-targeted MMIO write.
+//!       inside a broker-granted BAR, and stage-2 grants whichever BAR
+//!       the capability's BIR names (QEMU: BAR1) as a bounded second
+//!       MMIO window alongside the register BAR (BAR4); anything else
+//!       is a refused program, never a silently mis-targeted MMIO
+//!       write. `table_grant_len` sizing coverage pins the second
+//!       grant's extent to the table span page-rounded up, clamped by
+//!       the probed BAR decode size.
 //!   (c) The claimed-token registry — `claim_msix_token` reserves the
 //!       bookkeeping token so `SYS_INTERRUPT_BIND` records an
 //!       `IrqDelivery::Msix` binding; sweeps and dispatch skip the
@@ -46,8 +51,9 @@ mod tests {
     };
     use crate::test_sync::SHARED_STATE as TEST_LOCK;
     use crate::virtio::msix::{
-        encode_entry, enable_message_control, queue_msix_word, table_entry_in_grant, MsixCap,
-        MsixError, PCI_CAP_ID_MSIX, VIRTIO_BLK_VECTOR,
+        encode_entry, enable_message_control, queue_msix_word, table_bytes_needed,
+        table_entry_in_grant, table_grant_len, MsixCap, MsixError, PCI_CAP_ID_MSIX,
+        VIRTIO_BLK_VECTOR,
     };
     use crate::virtio::transport::{
         VirtioPciDevice, PCI_CAP_ID_VNDR, VIRTIO_PCI_DEVICE_ID_BLOCK, VIRTIO_PCI_VENDOR_ID,
@@ -226,6 +232,84 @@ mod tests {
             table_entry_in_grant(&cap, 4, 0x400F, 0),
             Err(MsixError::TableOutsideGrant)
         );
+    }
+
+    /// Lane-08 stage-2: QEMU's real layout — registers in BAR4 but the
+    /// table+PBA in BAR1 (table_bir=1, table_off=0, pba_off=0x800). The
+    /// placement check now runs against a SECOND grant over BAR1, so the
+    /// BIR names the table BAR rather than the register BAR.
+    #[test]
+    fn msix_table_reachable_through_second_bar_grant() {
+        // QEMU shape: 4-entry table at BAR1+0x0, PBA at BAR1+0x800.
+        let cap = MsixCap {
+            cap_offset: 0x50,
+            message_control: 0x0003,
+            table_bir: 1,
+            table_offset: 0x0,
+            pba_bir: 1,
+            pba_offset: 0x800,
+        };
+        // The granted window is BAR1 (4 KiB), NOT the register BAR.
+        assert_eq!(table_entry_in_grant(&cap, 1, 0x1000, 0), Ok(0x0));
+        assert_eq!(table_entry_in_grant(&cap, 1, 0x1000, 3), Ok(0x30));
+        assert_eq!(
+            table_entry_in_grant(&cap, 1, 0x1000, 4),
+            Err(MsixError::EntryOutOfRange)
+        );
+        // Passing the register BAR (BAR4) is still TableBarNotGranted —
+        // the check binds the write to the BAR the CAPABILITY declares,
+        // not merely to "some granted BAR".
+        assert_eq!(
+            table_entry_in_grant(&cap, 4, 0x1000, 0),
+            Err(MsixError::TableBarNotGranted)
+        );
+        // A too-short second grant still refuses the spilling entries:
+        // table at 0xFF0, 4 entries*16B — entry 0 ends exactly at the
+        // grant edge (Ok), entry 1's last byte is 0x1010 > 0x1000.
+        let mut spill = cap;
+        spill.table_offset = 0xFF0;
+        assert_eq!(table_entry_in_grant(&spill, 1, 0x1000, 0), Ok(0xFF0));
+        assert_eq!(
+            table_entry_in_grant(&spill, 1, 0x1000, 1),
+            Err(MsixError::TableOutsideGrant)
+        );
+    }
+
+    /// Grant sizing for the second BAR: `table_bytes_needed` counts the
+    /// table's own span (offset + entries*16); `table_grant_len` rounds
+    /// it to pages and clamps at the probed BAR decode size, refusing a
+    /// BAR the table cannot fit.
+    #[test]
+    fn msix_table_grant_len_sizes_to_probed_bar() {
+        // QEMU shape: 4 entries at offset 0 → 64 bytes → one 4 KiB page
+        // inside QEMU's 4 KiB BAR1.
+        let cap = MsixCap {
+            cap_offset: 0x50,
+            message_control: 0x0003,
+            table_bir: 1,
+            table_offset: 0x0,
+            pba_bir: 1,
+            pba_offset: 0x800,
+        };
+        assert_eq!(table_bytes_needed(&cap), 64);
+        assert_eq!(table_grant_len(&cap, 0x1000), Some(0x1000));
+        // A larger BAR still yields only the table's page-rounded span —
+        // the grant names reality, not the whole decode window.
+        assert_eq!(table_grant_len(&cap, 0x4000), Some(0x1000));
+        // Table straddling a page boundary rounds up to cover entry N's
+        // last byte (0xFF0 + 0x40 = 0x1030 → 0x2000).
+        let mut wide = cap;
+        wide.table_offset = 0xFF0;
+        assert_eq!(table_bytes_needed(&wide), 0x1030);
+        assert_eq!(table_grant_len(&wide, 0x2000), Some(0x2000));
+        // The table cannot fit the BAR: refused — the caller logs a SKIP
+        // and the driver stays on polling.
+        assert_eq!(table_grant_len(&wide, 0x1000), None);
+        // An absent/unsized BAR can never be granted.
+        assert_eq!(table_grant_len(&cap, 0), None);
+        // A non-page-multiple probe is a malformed BAR — refused rather
+        // than granted (deliver_mmio rejects non-page lengths anyway).
+        assert_eq!(table_grant_len(&cap, 0x1800), None);
     }
 
     #[test]

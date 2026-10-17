@@ -33,12 +33,17 @@
 //!
 //! ## Placement contract
 //!
-//! The grant is a single BAR window (`entry.bar`, `entry.length`). The
-//! MSI-X table must live inside it: the parser records the raw BIR, and
-//! [`table_entry_in_grant`] refuses to derive an MMIO address unless
-//! the BIR names the granted BAR AND the entry's 16 bytes fit inside
-//! the grant. Anything else is a programmed-elsewhere table the driver
-//! cannot have paged — refused, polling fallback stays.
+//! The MSI-X table must live inside a broker-granted BAR window. The
+//! parser records the raw BIR; [`table_entry_in_grant`] refuses to
+//! derive an MMIO address unless the BIR names a granted BAR AND the
+//! entry's 16 bytes fit inside that grant. Stage-1 granted only the
+//! register BAR (BAR4), so QEMU's BAR1-resident table was refused with
+//! `TableBarNotGranted`; the broker now issues a bounded second grant
+//! (`platform::broker::resource::MAX_MMIO_GRANTS_PER_DEVICE`), and the
+//! boot path grants whichever BAR `table_bir` names
+//! ([`table_grant_len`] sizes the request to the probed BAR). A table
+//! in a BAR the grant model still can't cover stays refused — polling
+//! fallback unchanged.
 
 use veridian_shared::slot_layout::VIRTIO_BLK_IRQ_TOKEN;
 
@@ -119,9 +124,44 @@ pub enum MsixError {
     ConfigWriteFailed,
 }
 
-/// Prove that table entry `entry_idx` is reachable through the
-/// single-BAR grant, returning its absolute offset inside the granted
-/// BAR window (to be added to `bar_phys` at map time).
+/// Bytes of the table BAR that must lie inside its broker grant:
+/// `table_offset + table_entries * 16`. The PBA is deliberately
+/// excluded — no code path masks a vector, so the PBA is never
+/// dereferenced and need not be inside the window.
+pub const fn table_bytes_needed(cap: &MsixCap) -> u64 {
+    cap.table_offset as u64 + cap.table_entries() as u64 * 16
+}
+
+/// Grant length to request for the MSI-X table BAR: the page-rounded
+/// span covering the whole table, never more than the probed BAR decode
+/// size. Returns `None` when the table cannot fit the BAR (refused —
+/// the caller logs a SKIP and stays on polling) or when `bar_size` is
+/// not a page-multiple `deliver_mmio` could accept.
+///
+/// Granting the table's full span rather than a bare 16-byte entry
+/// keeps the grant honest: the issued window describes every entry the
+/// device may later route (config-change sharing, future per-queue
+/// vectors), not only the entry this round happens to program.
+pub const fn table_grant_len(cap: &MsixCap, bar_size: u64) -> Option<u64> {
+    if bar_size == 0 || bar_size % 4096 != 0 {
+        return None;
+    }
+    let need = table_bytes_needed(cap);
+    if need == 0 || need > bar_size {
+        return None;
+    }
+    // `need <= bar_size` and bar_size is a page multiple, so the
+    // round-up cannot overflow and stays within the BAR.
+    let rounded = need.div_ceil(4096) * 4096;
+    Some(rounded)
+}
+
+/// Prove that table entry `entry_idx` is reachable through the grant
+/// over the table's BAR, returning its absolute offset inside the
+/// granted BAR window (to be added to the granted BAR's physical base
+/// at map time). `grant_bar` is the BAR INDEX the grant covers — the
+/// broker never grants a BAR by name, so the caller passes the BIR of
+/// the BAR it actually resolved and granted.
 ///
 /// The PBA is deliberately not checked: no code path masks a vector,
 /// so pending-bit state can never accumulate.
