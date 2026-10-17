@@ -3349,59 +3349,67 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 // delivery pending, and a frame that still decodes the
                 // receive syscall that queued it.
                 let snap = scheduler::with_tcb_mut(peer.idx, |tcb| {
+                    // Lane-04 diagnostic: report EVERY stale pop (bounded) so
+                    // a repeated same-slot verdict proves durable-vs-transient
+                    // residue. reason: 1=slot 2=noframe 3=frame-decode.
+                    let reason: u8;
+                    let mut fr_rax = u64::MAX;
+                    let mut fr_rip = u64::MAX;
+                    let mut fr_rsi = u64::MAX;
                     if tcb.generation != peer.generation
                         || tcb.dying
                         || tcb.ipc_timed_out
                         || tcb.state != ThreadState::BlockedOnReceive
                         || tcb.pending_ipc.is_some()
                     {
-                        if stale_pops == 0 {
-                            crate::serial_println!(
-                                "[L02-DIAG] recv-stale idx={} gen{}->{} dying={} tmo={} st={:?} pend={} sf={:#x}",
-                                peer.idx,
-                                peer.generation,
-                                tcb.generation,
-                                tcb.dying,
-                                tcb.ipc_timed_out,
-                                tcb.state,
-                                tcb.pending_ipc.is_some(),
-                                tcb.syscall_frame
-                            );
-                        }
-                        return None;
-                    }
-                    if tcb.syscall_frame == 0 {
-                        if stale_pops == 0 {
-                            crate::serial_println!(
-                                "[L02-DIAG] recv-stale idx={} REASON=syscall_frame==0 st={:?} rt={:?}",
-                                peer.idx,
-                                tcb.state,
-                                tcb.reply_thread
-                            );
-                        }
-                        return None;
-                    }
-                    let rx_frame = unsafe { &*(tcb.syscall_frame as *const SyscallFrame) };
-                    if !crate::sched::placement::recv_wait_frame_live(
-                        Some(rx_frame.rax),
-                        SYS_RECV,
-                        SYS_REPLY_RECV,
-                    ) {
-                        if stale_pops == 0 {
-                            crate::serial_println!(
-                                "[L02-DIAG] recv-stale idx={} REASON=frame-decode rax={} st={:?}",
-                                peer.idx,
+                        reason = 1;
+                    } else if tcb.syscall_frame == 0 {
+                        reason = 2;
+                    } else {
+                        let rx_frame =
+                            unsafe { &*(tcb.syscall_frame as *const SyscallFrame) };
+                        fr_rax = rx_frame.rax;
+                        fr_rip = rx_frame.user_rip;
+                        fr_rsi = rx_frame.rsi;
+                        if !crate::sched::placement::recv_wait_frame_live(
+                            Some(rx_frame.rax),
+                            SYS_RECV,
+                            SYS_REPLY_RECV,
+                        ) {
+                            reason = 3;
+                        } else {
+                            return Some((
+                                tcb.is_migrating,
+                                tcb.syscall_frame,
                                 rx_frame.rax,
-                                tcb.state
-                            );
+                            ));
                         }
-                        return None;
                     }
-                    Some((
-                        tcb.is_migrating,
-                        tcb.syscall_frame,
-                        rx_frame.rax,
-                    ))
+                    if stale_pops < 8 || stale_pops % 64 == 0 {
+                        crate::serial_println!(
+                            "[L04-DIAG] recv-stale pop#{} sender={} idx={} r={} gen{}->{} dying={} tmo={} st={:?} pend={} rt={:?} act={:?} migr={} pv={:?} nx={:?} sf={:#x} fr(rax={} rsi={} rip={:#x})",
+                            stale_pops + 1,
+                            sender_idx,
+                            peer.idx,
+                            reason,
+                            peer.generation,
+                            tcb.generation,
+                            tcb.dying,
+                            tcb.ipc_timed_out,
+                            tcb.state,
+                            tcb.pending_ipc.is_some(),
+                            tcb.reply_thread,
+                            tcb.active_on_cpu,
+                            tcb.is_migrating,
+                            tcb.prev_blocked,
+                            tcb.next_blocked,
+                            tcb.syscall_frame,
+                            fr_rax,
+                            fr_rsi,
+                            fr_rip
+                        );
+                    }
+                    None
                 })
                 .flatten();
                 match snap {
