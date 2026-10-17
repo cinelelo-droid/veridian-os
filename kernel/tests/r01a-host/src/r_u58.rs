@@ -6,7 +6,10 @@ mod tests {
     #[test]
     fn reader_uses_the_existing_validated_sdk_on_the_existing_worker() {
         let worker = read_anchor("console/src/file_worker.rs");
-        assert!(worker.contains("services::read_file(path,"));
+        assert!(worker.contains("crate::file_read::read(path,"));
+        let bridge = read_anchor("console/src/file_read.rs");
+        assert!(bridge.contains("userland_rt::services::read_file(path, sink)"));
+        assert!(bridge.contains("#[inline(never)]"));
         assert!(worker.contains("capture.append(bytes)"));
         assert!(worker.contains("capture.finish(result)"));
         assert!(worker.contains("Content::Preview(data)"));

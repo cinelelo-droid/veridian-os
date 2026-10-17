@@ -496,3 +496,40 @@ fn u69_tools_open_transform_jump_and_close_repaint_exactly() {
         }
     }
 }
+#[test]
+fn u69_tools_pointer_press_release_never_captures_text_under_the_modal() {
+    use desktop_events::Event as E;
+    use pointer_events::{Intent, Phase};
+    let mut w = workspace::Workspace::new();
+    w.open(actions::App::Notes);
+    for b in b"alpha\nbeta" {
+        w.notes.key(*b);
+    }
+    w.notes.document.text.cursor = 6;
+    w.notes.document.sync_cursor();
+    w.handle(E::Key(7));
+    for (id, x, y) in [(1, 250, 334), (2, 250, 284), (3, 320, 224)] {
+        w.handle(E::Pointer(Intent {
+            id,
+            phase: Phase::Start,
+            x,
+            y,
+        }));
+        assert!(
+            w.pointer_capture.is_none(),
+            "modal must not start a document drag"
+        );
+        let cursor = w.notes.document.text.cursor;
+        let selection = w.notes.selection();
+        w.handle(E::Pointer(Intent {
+            id,
+            phase: Phase::End,
+            x,
+            y,
+        }));
+        assert_eq!(w.notes.document.text.cursor, cursor);
+        assert_eq!(w.notes.selection(), selection);
+    }
+    assert_eq!(w.notes.document.text.value(), b"alpha\n    BETA");
+    assert_eq!(w.notes.selection(), Some((6, 14)));
+}

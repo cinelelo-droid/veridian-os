@@ -100,7 +100,7 @@ pub fn handle(w: &mut Workspace, intent: Intent) -> Command {
     }
     let enabled = w.session.visible == Some(w.active)
         && w.dialog.is_none()
-        && !(w.active == App::Notes && w.notes.search.replace.open)
+        && !(w.active == App::Notes && (w.notes.search.replace.open || w.notes.tools.open))
         && !w.launcher.open
         && w.session.panel == crate::session::Panel::None;
     if intent.phase == Phase::Start {
