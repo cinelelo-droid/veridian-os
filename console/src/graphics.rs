@@ -14,7 +14,9 @@ use veridian_shared::syscall_abi::*;
 
 const FRAMEBUFFER: u64 = 0x6000_0000_0000;
 const FRAME_BYTES: usize = 1 << 21;
-static mut DESKTOP: Option<Desktop> = None;
+// Construct resident storage at link time: provider stacks are one page.
+static mut DESKTOP: Option<Desktop> = Some(Desktop::new());
+static mut ENABLED: bool = false;
 static mut ACTIVE: u8 = 0;
 static mut READY: bool = false;
 static mut DAMAGE: crate::damage::Damage = crate::damage::Damage::new();
@@ -101,7 +103,7 @@ pub fn enable_pointer() {
 pub fn begin_frame() {
     // SAFETY: provider only; the overlay is removed before any frame/text mutation.
     unsafe {
-        if (&*(&raw const DESKTOP)).is_some() {
+        if ENABLED && (&*(&raw const DESKTOP)).is_some() {
             (&mut *(&raw mut POINTER)).hide(&mut NativePixels);
         }
     }
@@ -110,6 +112,7 @@ pub fn begin_frame() {
 pub fn finish_frame() {
     // SAFETY: provider only; all references end before reply/receive IPC.
     unsafe {
+        if !ENABLED { return; }
         let position = POINTER_POSITION.load(Ordering::Acquire);
         if position & (1 << 20) == 0 {
             return;
@@ -347,12 +350,11 @@ pub fn initialize(provider_tcb: u64) -> bool {
         print("[CONSOLE] graphics unavailable: mode readback refused; prior mode restored\n");
         return false;
     }
-    let desktop = Desktop::new();
     // Keep device/service readiness ahead of the first expensive composition.
     // User WRITE/READ begins after registration and the startup client's CLOSE.
     // SAFETY: this function and every later renderer access run on the provider.
     unsafe {
-        DESKTOP = Some(desktop);
+        ENABLED = true;
         (&mut *(&raw mut DAMAGE)).full();
     }
     print("[CONSOLE] graphics ready backend=bochs width=800 height=600 stride=800 bpp=32\n");
@@ -573,6 +575,7 @@ pub fn compose_step() {
     let mut wake_worker = false;
     // SAFETY: only the provider calls this after replying; no IPC in paint.
     unsafe {
+        if !ENABLED { return; }
         if let Some(desktop) = (&mut *(&raw mut DESKTOP)).as_mut() {
             let workspace = &mut *(&raw mut WORKSPACE);
             wake_worker = route_inputs(workspace);
@@ -800,6 +803,7 @@ pub fn compose_step() {
 pub fn write(byte: u8) {
     // SAFETY: provider is the sole renderer owner; no reference survives IPC.
     unsafe {
+        if !ENABLED { return; }
         if let Some(desktop) = (&mut *(&raw mut DESKTOP)).as_mut() {
             if !READY {
                 desktop.readiness(&mut NativePixels, true);
@@ -817,6 +821,7 @@ pub fn write(byte: u8) {
 pub fn echo(byte: u8, active: u8) {
     // SAFETY: only the provider's READ dispatch accesses this model.
     unsafe {
+        if !ENABLED { return; }
         if let Some(desktop) = (&mut *(&raw mut DESKTOP)).as_mut() {
             if !READY {
                 desktop.readiness(&mut NativePixels, true);

@@ -19,7 +19,10 @@ mod tests {
         assert!(worker.contains("crate::file_copy::copy"));
         assert!(worker.contains("Creation::Possible"));
         assert!(read_anchor("console/src/document_ops.rs").contains("bytes == source.size"));
-        assert!(read_anchor("console/src/graphics.rs").contains("Command::TerminalScroll"));
+        let graphics = read_anchor("console/src/graphics.rs");
+        assert!(graphics.contains("Command::TerminalScroll"));
+        assert!(graphics.contains("static mut DESKTOP: Option<Desktop> = Some(Desktop::new())"));
+        assert!(!graphics.contains("let desktop = Desktop::new()"));
     }
     #[test]
     fn native_workflow_checks_complete_binary_and_original_pixels() {
