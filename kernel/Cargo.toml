@@ -115,6 +115,14 @@ linux-guest-embedded-payload = ["hypervisor-linux-smoke"]
 # only exposes ~114 MiB of order-10-capable frames). Still above the ~66 MiB
 # floor implied by the fixed initramfs GPA (0x0400_0000 + payload size).
 linux-guest-96m = ["hypervisor-linux-smoke"]
+# Lane04 scheduling-latency validation: during the SVM Linux-guest run,
+# arm a host LAPIC periodic timer (10 ms, vector 32) + the SVM physical-
+# INTR intercept + host IF so every LAPIC tick pulls a #VMEXIT out of a
+# CPU-spinning guest. The exit loop's PIT accumulator then injects accrued
+# IRQ0 at real cadence instead of accumulating debt until the guest's next
+# HLT (baseline evidence: 'hog start/done 3000ms' on adjacent serial lines
+# followed by pending=255 burst). Default off — opt-in audit surface.
+linux-guest-preempt = ["hypervisor-linux-smoke"]
 
 # Phase 5 / C4: component manifest subsystem (declarative, fail-closed).
 # Adds sha2 (no_std, default-features=false) as the sole authorized Cargo.lock
@@ -142,6 +150,24 @@ pi-inheritance = []
 # queues (FIFO retained among equal effective priorities). Lands on top of
 # the donation core and is never enabled without it.
 pi-inheritance-order = ["pi-inheritance"]
+
+# LANE-09 live spawn-rollback evidence: records-live serial prints on
+# VSpace register/destroy so a scripted init-side failed-spawn run
+# (init feature of the same name, forwarded by create-disk.ps1) can be
+# asserted against CREATED_VSPACES state on the serial log. Default off;
+# production builds print nothing extra.
+lane09-spawn-rollback-probe = []
+
+# LANE-09 live frame-exhaustion evidence (the audit's remaining OOM gap):
+# a kernel-side probe (mm/exhaustion_probe.rs) runs right after mm::init
+# and drains the PMM through the real order-0 alloc path to a clean
+# refusal - drained-state bookkeeping check, still-drained re-refusal,
+# alive marker, bounded free+realloc recovery, free-all - printing an
+# ordered [LANE09] frame-exhaustion marker chain for the
+# lane09-frame-exhaust QEMU profile. Default off; production boots carry
+# no probe code. Kernel-only feature: create-disk.ps1 forwards
+# -KernelFeatures verbatim to the kernel build, no init side exists.
+lane09-frame-exhaustion-probe = []
 
 [dependencies]
 veridian-shared = { path = "../shared" }

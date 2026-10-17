@@ -837,6 +837,17 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
 
     // ── Phase 7: Memory Management (PMM + VMM + Heap) ─────────────────
     mm::init(boot_info);
+
+    // LANE-09 live frame-exhaustion boundary proof (feature
+    // `lane09-frame-exhaustion-probe`, default off): drains the PMM
+    // through the real order-0 alloc path to a clean refusal, verifies
+    // drained-state bookkeeping + bounded recovery, frees everything,
+    // then prints verdict=PASS/FAIL for the lane09-frame-exhaust marker
+    // profile. Runs here — PMM + direct map live, IRQs unarmed, single
+    // thread — so the held window cannot starve a concurrent allocator.
+    #[cfg(feature = "lane09-frame-exhaustion-probe")]
+    mm::exhaustion_probe::run();
+
     syscall::init_telemetry_page();
 
     // Switch the kernel stack to use the direct map instead of the identity map.
@@ -1247,6 +1258,13 @@ fn ipc_self_test() {
         for idx in 4..=7 {
             let mut thread = sched::scheduler::THREADS[idx].lock();
             *thread = None;
+            drop(thread);
+            // LANE-11: the slot-free contract is the same one
+            // `delete_thread` upholds — release any TCB-object binding
+            // naming the freed index (none exist for these dummies, but
+            // the invariant is uniform: a freed slot never leaves a
+            // bound_thread pair behind).
+            crate::cap::space::unbind_tcb_objects_for_thread(idx);
         }
     }
 

@@ -4,13 +4,34 @@
 use core::panic::PanicInfo;
 use core::sync::atomic::{compiler_fence, Ordering};
 use libveridian::syscalls::{
-    print, virtio_dma_map, virtio_dma_unmap, virtio_get_status, virtio_notify, virtio_read_isr,
-    virtio_set_status, virtio_setup_queue, yield_now,
+    interrupt_bind, irq_ack, print, virtio_dma_map, virtio_dma_unmap, virtio_get_status,
+    virtio_notify, virtio_read_isr, virtio_set_status, virtio_setup_queue, wait_timeout, yield_now,
 };
 #[cfg(not(feature = "storage-d1"))]
 use libveridian::syscalls::virtio_roundtrip_result;
-use libveridian::types::CHILD_CSPACE_VIRTIO_DEVICE_SLOT;
+use libveridian::types::{
+    CHILD_CSPACE_VIRTIO_DEVICE_SLOT, CHILD_CSPACE_VIRTIO_IRQ_CAP_SLOT,
+    CHILD_CSPACE_VIRTIO_IRQ_NOTIF_SLOT,
+};
 use veridian_shared::g3_contract as g3;
+use veridian_shared::syscall_abi::SYS_ERR_IPC_TIMEOUT;
+use veridian_shared::virtio_irq_wait::{wait_for_used_idx, WaitOutcome, WaitVerdict};
+
+/// Lane-08 IRQ stage-1: badge the kernel latches into the IRQ
+/// notification's word when the virtio-blk MSI-X vector arrives. The
+/// value is a marker only — completion is arbitrated on the used ring,
+/// never on badge bits, so spurious/coalesced wakes are safe.
+const IRQ_NOTIF_BADGE: u64 = 0xB1;
+/// Per-wait deadline for `wait_timeout` on the IRQ notification. A
+/// delivered MSI-X interrupt lands in µs even under TCG; two seconds
+/// exists solely to un-wedge a dead line, after which `irq_armed` drops
+/// and the bounded poll below is the completion path for the rest of
+/// the boot.
+const IRQ_WAIT_US: u64 = 2_000_000;
+/// Bound on notification waits per request: every wake (real or
+/// spurious shared-vector) consumes one. On a live line the first wait
+/// delivers; a dead line exits the IRQ path on its first timeout.
+const IRQ_MAX_WAITS: u32 = 8;
 
 /// VirtIO Split Descriptor (spec §2.6.5).
 #[repr(C)]
@@ -145,6 +166,16 @@ struct VirtioBlkDriver {
     /// Completed streaming reads (the D3 evidence counts the transport's
     /// device requests per operation).
     read_ops: u64,
+    /// Lane-08 IRQ stage-1: the interrupt delivery pair — notification the
+    /// kernel signals on queue IRQs, and the narrowed Interrupt cap bound
+    /// to it. `irq_armed` is false when the bind was refused (or after a
+    /// first bounded-wait timeout proves the line dead): either way the
+    /// bounded poll loop is the completion path.
+    irq_notif_cptr: u64,
+    irq_cap_cptr: u64,
+    irq_armed: bool,
+    /// One-shot log latch so the IRQ-wake evidence line prints once.
+    irq_woke_logged: bool,
 }
 
 impl VirtioBlkDriver {
@@ -181,13 +212,17 @@ impl VirtioBlkDriver {
             return Err(DriverError::UnexpectedIova);
         }
 
-        let driver = Self {
+        let mut driver = Self {
             cap_cptr,
             window,
             dma_iova,
             avail_idx: 0,
             used_idx: 0,
             read_ops: 0,
+            irq_notif_cptr: CHILD_CSPACE_VIRTIO_IRQ_NOTIF_SLOT,
+            irq_cap_cptr: CHILD_CSPACE_VIRTIO_IRQ_CAP_SLOT,
+            irq_armed: false,
+            irq_woke_logged: false,
         };
         unsafe {
             // Descriptor chain: header(dev-reads) -> data(dev-writes) -> status.
@@ -247,6 +282,21 @@ impl VirtioBlkDriver {
             let _ = virtio_dma_unmap(cap_cptr, dma_iova, g3::G3_DMA_WINDOW_LEN);
             return Err(DriverError::SetupQueue);
         }
+
+        // LANE-08 IRQ stage-1: bind the provisioned interrupt pair once.
+        // Slot 6 = the notification the kernel signals when the MSI-X
+        // vector arrives; slot 7 = the Interrupt cap narrowed to the
+        // virtio-blk token. The queue is already armed (MSI-X vector
+        // programmed inside setup_queue) so the first notify can deliver.
+        // A refused bind — unprovisioned spawn, unclaimed token, or a
+        // full registry — leaves `irq_armed` false and every request
+        // falls back to the bounded poll, byte-identical to before.
+        driver.irq_armed = interrupt_bind(
+            driver.irq_cap_cptr,
+            driver.irq_notif_cptr,
+            IRQ_NOTIF_BADGE,
+        )
+        .is_ok();
         Ok(driver)
     }
 
@@ -270,6 +320,88 @@ impl VirtioBlkDriver {
             return Err(DriverError::InvalidRange);
         }
         Ok(())
+    }
+
+    /// Lane-08 IRQ stage-1: completion wait ladder for one in-flight
+    /// request — fast-path drain → bounded IRQ waits (drain-then-ack per
+    /// wake) → the unchanged bounded poll as the final floor.
+    ///
+    /// Ordering safety: the used ring is re-read BEFORE every
+    /// `irq_ack` (drain-then-ack), and a completion that lands between
+    /// the fast-path check and `SYS_WAIT` entry is still observed —
+    /// the kernel latches notification signals, so the wake word waits
+    /// for the syscall rather than racing it. A dead line (MSI-X never
+    /// programmed, bind refused earlier) costs one bounded timeout, then
+    /// `irq_armed` drops permanently so the wedge cannot recur per
+    /// request.
+    fn await_completion(&mut self, expected_used: u16) -> bool {
+        if unsafe { self.read::<u16>(g3::OFF_USED + 2) } == expected_used {
+            return true;
+        }
+        if self.irq_armed {
+            // Copy the fields the closures need — the wait ladder borrows
+            // them, not `self`.
+            let window = self.window;
+            let cap = self.cap_cptr;
+            let notif = self.irq_notif_cptr;
+            let irq_cap = self.irq_cap_cptr;
+            // Set when the ladder actually parked on the notification —
+            // distinguishes an IRQ-delivered wake from a fast-path drain.
+            let mut parked = false;
+            let verdict = wait_for_used_idx(
+                expected_used,
+                IRQ_MAX_WAITS,
+                IRQ_WAIT_US,
+                &mut || unsafe {
+                    core::ptr::read_volatile(window.add((g3::OFF_USED + 2) as usize).cast::<u16>())
+                },
+                &mut |timeout_us| {
+                    parked = true;
+                    match wait_timeout(notif, timeout_us) {
+                        SYS_ERR_IPC_TIMEOUT => WaitOutcome::TimedOut,
+                        u64::MAX => WaitOutcome::Failed,
+                        _ => WaitOutcome::Woke,
+                    }
+                },
+                &mut || {
+                    // Drain-then-ack: the ISR read is informational under
+                    // MSI-X (bit0 may stay clear) but keeps the fault-snapshot
+                    // arm exercised; `irq_ack` is a bookkeeping no-op for the
+                    // message-signalled token and the real unmask for any
+                    // IOAPIC fallback line.
+                    let _ = virtio_read_isr(cap);
+                    let _ = irq_ack(irq_cap);
+                },
+            );
+            match verdict {
+                WaitVerdict::Delivered => {
+                    if parked && !self.irq_woke_logged {
+                        self.irq_woke_logged = true;
+                        let _ = print("[BLK] irq wake path live");
+                    }
+                    return true;
+                }
+                WaitVerdict::FallBackToPoll => {
+                    self.irq_armed = false;
+                    let _ = print("[BLK] irq path disabled, polling");
+                }
+            }
+        }
+
+        // Bounded completion polling: ISR reads plus volatile memory
+        // observation — the bring-up floor, byte-identical to before.
+        let mut spins = 0u64;
+        while unsafe { self.read::<u16>(g3::OFF_USED + 2) } != expected_used
+            && spins < 10_000_000
+        {
+            spins += 1;
+            if spins & 0x3ff == 0 {
+                let _ = virtio_read_isr(self.cap_cptr);
+            }
+            core::hint::spin_loop();
+        }
+        let observed = unsafe { self.read::<u16>(g3::OFF_USED + 2) };
+        observed == expected_used
     }
 
     /// Submit one real virtio-blk READ covering `count` sectors (one request;
@@ -298,19 +430,10 @@ impl VirtioBlkDriver {
 
         virtio_notify(self.cap_cptr, 0).map_err(|_| DriverError::Notify)?;
 
-        // Bounded completion polling: ISR reads plus volatile memory observation.
+        // Completion wait: IRQ notification ladder first (when armed),
+        // bounded poll as the correctness floor (lane-08 IRQ stage-1).
         let expected_used = self.used_idx.wrapping_add(1);
-        let mut spins = 0u64;
-        while unsafe { self.read::<u16>(g3::OFF_USED + 2) } != expected_used
-            && spins < 10_000_000
-        {
-            spins += 1;
-            if spins & 0x3ff == 0 {
-                let _ = virtio_read_isr(self.cap_cptr);
-            }
-            core::hint::spin_loop();
-        }
-        if unsafe { self.read::<u16>(g3::OFF_USED + 2) } != expected_used {
+        if !self.await_completion(expected_used) {
             return Err(DriverError::PollTimeout);
         }
         compiler_fence(Ordering::Acquire);
@@ -392,18 +515,10 @@ impl VirtioBlkDriver {
 
         virtio_notify(self.cap_cptr, 0).map_err(|_| DriverError::Notify)?;
 
+        // Completion wait: IRQ notification ladder first (when armed),
+        // bounded poll as the correctness floor (lane-08 IRQ stage-1).
         let expected_used = self.used_idx.wrapping_add(1);
-        let mut spins = 0u64;
-        while unsafe { self.read::<u16>(g3::OFF_USED + 2) } != expected_used
-            && spins < 10_000_000
-        {
-            spins += 1;
-            if spins & 0x3ff == 0 {
-                let _ = virtio_read_isr(self.cap_cptr);
-            }
-            core::hint::spin_loop();
-        }
-        if unsafe { self.read::<u16>(g3::OFF_USED + 2) } != expected_used {
+        if !self.await_completion(expected_used) {
             return Err(DriverError::PollTimeout);
         }
         compiler_fence(Ordering::Acquire);
@@ -842,7 +957,7 @@ mod d3b {
     static mut REQUESTER_EP: u64 = 0;
 
     const OP_TIMEOUT_US: u64 = 5_000_000;
-    const VFS_LOOKUP_RETRIES: u32 = 512;
+    const VFS_LOOKUP_RETRIES: u32 = 65536;
     /// The D3b write pattern — also the persistence round-trip's truth.
     /// It differs from the D2 in-process pattern, so a stale-content
     /// readback cannot masquerade as a landed write.
@@ -1030,6 +1145,10 @@ mod d3b {
         // carries, and STAT on a name that does not resolve must
         // answer a clean ERR word — bounded, never a hang.
         navigation_ops(vfs_ep);
+        // ── Lane-08 churn increment: repeated unmount→remount→read
+        // cycles interleaved with writes — the queue-lifecycle soak the
+        // single round-trip never reaches.
+        mount_churn(vfs_ep);
 
         // ── File-mutation ops on the same wire: CREATE mints a fresh
         // writable tail entry, a write+readback round proves its data
@@ -1509,6 +1628,115 @@ mod d3b {
             park();
         }
         print("[D3] client stat via server: PASS size=512 miss=err\n");
+    }
+
+    /// Lane-08 churn increment (queue-lifecycle soak): CHURN_CYCLES rounds
+    /// of write → sync → unmount → remount → readback through the server.
+    /// Every remount re-probes the superblock THROUGH the provider (a real
+    /// device round-trip) and every write/read commits a real device
+    /// request on queue 0, so the loop beats on the virtqueue's
+    /// descriptor/avail→used cycle and the provider/serve endpoint
+    /// exchanges far past the single round-trip: descriptor drift, a
+    /// suppressed notify losing a completion, or an endpoint/slot leak
+    /// would all stall this loop where the one-shot paths never reach.
+    /// The per-cycle pattern stamps the cycle index, so a readback of an
+    /// earlier cycle's bytes (or the D3B pattern) fails the byte check.
+    fn mount_churn(vfs_ep: u64) {
+        const CHURN_CYCLES: u64 = 12;
+        let mut rx = [0u64; 16];
+        for cycle in 1..=CHURN_CYCLES {
+            // Distinct 48-byte payload per cycle: the printable head
+            // carries the cycle number, the tail a per-cycle fill byte.
+            let mut pattern = [0u8; 48];
+            pattern[..19].copy_from_slice(b"VERIDIAN-D3-CHURN c");
+            pattern[19] = b'0' + (cycle / 10) as u8;
+            pattern[20] = b'0' + (cycle % 10) as u8;
+            pattern[21] = b' ';
+            for byte in &mut pattern[22..] {
+                *byte = b'A' + (cycle as u8 - 1);
+            }
+
+            // Interleaved write: land this cycle's pattern on the device
+            // through the server before tearing the mount down.
+            let whandle = vfs_open(
+                vfs_ep,
+                "scratch.bin",
+                u64::from(veridian_vfs_proto::OpenFlags::WRITE.raw()),
+                &mut rx,
+            );
+            if whandle == d3::D3_OP_ERR || whandle >= u64::MAX - 2 {
+                print("[D3] FAIL reason=churn-open-write\n");
+                park();
+            }
+            if !send_wchunks(vfs_ep, &pattern) {
+                print("[D3] FAIL reason=churn-write-chunk\n");
+                park();
+            }
+            let mut commit = MessageRegisters::new();
+            commit.words[0] = d3::D3_VFS_WRITE;
+            commit.words[1] = whandle;
+            commit.words[2] = pattern.len() as u64;
+            commit.info.length = 3;
+            ipc_send(vfs_ep, &commit);
+            if recv_words(CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT, &mut rx, OP_TIMEOUT_US)
+                != d3::D3_OP_DONE
+            {
+                print("[D3] FAIL reason=churn-write-commit\n");
+                park();
+            }
+            if vfs_close(vfs_ep, whandle, &mut rx) != 0 {
+                print("[D3] FAIL reason=churn-close-write\n");
+                park();
+            }
+
+            // SYNC, then the mount teardown/rebuild pair whose replies
+            // order the server's 'unmount ok'/'remount ok' prints.
+            if vfs_op(vfs_ep, d3::D3_VFS_SYNC, &mut rx) != d3::D3_OP_DONE {
+                print("[D3] FAIL reason=churn-sync\n");
+                park();
+            }
+            if vfs_op(vfs_ep, d3::D3_VFS_UNMOUNT, &mut rx) != d3::D3_OP_DONE {
+                print("[D3] FAIL reason=churn-unmount\n");
+                park();
+            }
+            if vfs_op(vfs_ep, d3::D3_VFS_REMOUNT, &mut rx) != d3::D3_OP_DONE {
+                print("[D3] FAIL reason=churn-remount\n");
+                park();
+            }
+
+            // Fresh READ handle on the NEW mount — this cycle's bytes
+            // must come off the device, never the dropped mount's state.
+            let rhandle = vfs_open(
+                vfs_ep,
+                "scratch.bin",
+                u64::from(veridian_vfs_proto::OpenFlags::READ.raw()),
+                &mut rx,
+            );
+            if rhandle == d3::D3_OP_ERR || rhandle >= u64::MAX - 2 {
+                print("[D3] FAIL reason=churn-open-read\n");
+                park();
+            }
+            let mut echo = [0u8; 48];
+            if vfs_read(vfs_ep, rhandle, &mut echo, &mut rx).is_err() {
+                print("[D3] FAIL reason=churn-read\n");
+                park();
+            }
+            let _ = vfs_close(vfs_ep, rhandle, &mut rx);
+            if echo != pattern {
+                print("[D3] FAIL reason=churn-bytes\n");
+                park();
+            }
+
+            // Per-cycle progress marker: '[D3] churn cycle NN/12 ok'.
+            let mut line = [0u8; 32];
+            line[..17].copy_from_slice(b"[D3] churn cycle ");
+            line[17] = b'0' + (cycle / 10) as u8;
+            line[18] = b'0' + (cycle % 10) as u8;
+            line[19..26].copy_from_slice(b"/12 ok\n");
+            // All-ASCII by construction — a decode failure is impossible.
+            print(core::str::from_utf8(&line[..26]).unwrap_or("[D3] churn cycle ??/12 ok\n"));
+        }
+        print("[D3] churn complete: PASS cycles=12\n");
     }
 
     /// The pattern written onto the minted entry's extent — distinct

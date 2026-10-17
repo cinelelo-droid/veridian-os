@@ -27,6 +27,14 @@ pub mod user_range;
 pub mod usercopy;
 pub mod vmm;
 
+// LANE-09 live frame-exhaustion boundary probe — drains the PMM through
+// the real order-0 alloc path to a clean refusal, checks drained-state
+// bookkeeping, recovers a bounded subset, frees all, and prints an
+// ordered marker chain for the lane09-frame-exhaust QEMU gate.
+// Feature `lane09-frame-exhaustion-probe`, default OFF.
+#[cfg(feature = "lane09-frame-exhaustion-probe")]
+pub mod exhaustion_probe;
+
 use veridian_shared::BootInfo;
 
 /// Initialize the memory management subsystem.

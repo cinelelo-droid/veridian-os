@@ -1,0 +1,27 @@
+15,396s: <blank LF>
+18,764s: help
+19,717s: echo hi
+20,287s: mem
+20,611s: ps
+28,630s: <nudge LF #1>
+28,836s: cap
+36,896s: <nudge LF #1>
+37,096s: ver
+37,555s: uname
+37,980s: uptime
+38,368s: ticks
+38,772s: ls
+46,792s: <nudge LF #1>
+47,017s: tasks
+47,488s: kill 0
+47,697s: kill
+48,005s: run dummy.safetensors
+56,082s: <nudge LF #1>
+56,319s: run no_such_component
+64,321s: <nudge LF #1>
+64,487s: bogus_command
+64,796s: echo ZHIST
+[A
+65,388s: [A[Bver
+73,412s: <nudge LF #1>
+73,668s: cat he	

@@ -648,6 +648,34 @@ fn navigation_opcodes_join_the_distinct_wire_space() {
     }
 }
 
+// ── Lane-08 churn: repeated unmount→remount→read cycles ──────────────────
+// The storage-d3 churn row runs 12 write→sync→unmount→remount→readback
+// rounds against the live serve loop. These tests pin the wire-level
+// invariants that loop relies on: the mount gate cycles cleanly an
+// unbounded number of times, the provider's requester endpoint (set once
+// by HELLO) keeps answering across every remount's superblock probe, and
+// an aborted write stream can never leak coverage across a cycle.
+
+#[test]
+fn mount_gate_cycles_cleanly_across_churn_rounds() {
+    // The churn loop's skeleton: each round is sync→unmount→remount with
+    // file ops live on both sides of the teardown. The gate must accept
+    // every round identically — a state leak (e.g. a mount flag stuck
+    // set, or staged coverage surviving) breaks round N the same way it
+    // would break round 2.
+    let mut gate = MountGate::new();
+    for round in 0..12 {
+        assert_eq!(gate.on_sync(), D3_OP_DONE, "sync before round {round}");
+        assert_eq!(gate.file_op_reply(), D3_OP_DONE, "file ops live round {round}");
+        assert_eq!(gate.on_unmount(), D3_OP_DONE, "unmount round {round}");
+        // While unmounted mid-churn, file ops and sync fail closed.
+        assert_eq!(gate.file_op_reply(), D3_OP_ERR, "round {round} must fail closed");
+        assert_eq!(gate.on_sync(), D3_OP_ERR);
+        assert_eq!(gate.on_remount(true), D3_OP_DONE, "remount round {round}");
+        assert_eq!(gate.file_op_reply(), D3_OP_DONE);
+    }
+}
+
 #[test]
 fn list_records_survive_the_chunk_stream_round_trip() {
     // Serialize the mounted table exactly as the server does, stream it
@@ -693,6 +721,37 @@ fn list_reply_is_bounded_by_the_layout_ceiling() {
     assert_eq!(
         serialize_listing(&six, &mut tight),
         5 * D3_VFS_LIST_ENTRY_BYTES
+    );
+}
+
+#[test]
+fn provider_requester_endpoint_survives_every_remount_probe() {
+    // The provider learns REQUESTER_EP exactly once (the boot HELLO) and
+    // serves every later LOAD_RANGE on it — each remount's superblock
+    // probe included. If the endpoint deposit were per-mount or the
+    // provider dropped it, round 2's probe would have no one to answer:
+    // the host-visible shape of the 'provider endpoint exhaustion' churn
+    // hazard. Model: ONE hello, then a probe per churn round.
+    let mut wire = ProviderWire::new();
+    wire.on_hello(7);
+    for round in 0..12 {
+        let events = wire
+            .on_load_range(0, 1)
+            .unwrap_or_else(|_| panic!("round {round} probe lost the requester endpoint"));
+        // And the stream still reassembles byte-exact every round.
+        let got = replay_read_stream(512, &events).unwrap();
+        assert_eq!(got, vec![0xABu8; 512]);
+    }
+    // Twelve probes logged after the single hello — no re-deposit needed.
+    let probes = wire
+        .log
+        .iter()
+        .filter(|&&op| op == D3_OP_LOAD_RANGE)
+        .count();
+    assert_eq!(probes, 12);
+    assert_eq!(
+        wire.log.iter().filter(|&&op| op == D3_OP_HELLO).count(),
+        1
     );
 }
 
@@ -776,6 +835,37 @@ fn navigation_ops_fail_closed_while_unmounted() {
     // Remount restores the gate (the table re-probes off the device).
     gate.on_remount(true);
     assert_eq!(gate.on_stat(true), D3_VFS_STAT);
+}
+
+#[test]
+fn churn_write_stream_coverage_never_crosses_a_cycle() {
+    // Every churn round writes its own 48-byte pattern and commits before
+    // the unmount. Pin that a stream interrupted by the teardown can't
+    // supply coverage to the NEXT round's commit: the unmount drains
+    // `staged`, and splice's restart rule (byte_off==0) additionally
+    // means a fresh stream never inherits offsets.
+    let mut stage = vec![0u8; D3_VFS_STAGE_BYTES];
+    let mut gate = MountGate::new();
+    for round in 0..12u8 {
+        let fill = 0x41 + round; // 'A'..'L', the per-cycle fill byte
+        // Round's write stream: one WCHUNK carrying the 48-byte pattern.
+        assert!(feed_wchunk(
+            &mut stage,
+            &mut gate.staged,
+            0,
+            &[fill; D3_CHUNK_BYTES]
+        ));
+        assert!(vfs_commit_ok(gate.staged, 48));
+        // Teardown drains the coverage; the remount starts clean.
+        assert_eq!(gate.on_unmount(), D3_OP_DONE);
+        assert_eq!(gate.staged, 0);
+        assert!(!vfs_commit_ok(gate.staged, 48));
+        assert_eq!(gate.on_remount(true), D3_OP_DONE);
+    }
+    // The LAST round's bytes are what the post-teardown stage still
+    // physically holds — but coverage is 0, so nothing commits.
+    assert_eq!(&stage[..48], &[0x41 + 11; 48]);
+    assert!(!vfs_commit_ok(gate.staged, 48));
 }
 
 // ── File-mutation ops (CREATE / DELETE) ────────────────────────────────

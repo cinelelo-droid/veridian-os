@@ -78,8 +78,12 @@ pub fn timer_tick() {
         }
     }
 
-    // Increment CPU ticks in telemetry page
+    // Increment CPU ticks in telemetry page (all cores) plus the
+    // BSP-only uptime counter used by the shell's `uptime` command.
     crate::syscall::record_cpu_tick();
+    if cpu == 0 {
+        crate::syscall::record_uptime_tick();
+    }
 
     // Acknowledge the interrupt on the Local APIC.
     unsafe {

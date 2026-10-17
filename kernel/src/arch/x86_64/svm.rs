@@ -118,6 +118,12 @@ const VMCB_SAVE_SYSENTER_EIP: usize = 0x638;
 const VMCB_SAVE_CR2: usize = 0x640;
 const VMCB_SAVE_G_PAT: usize = 0x648;
 
+/// Intercept bit 0 (VMCB offset 0x00c, intercept_misc1): physical
+/// maskable-interrupt interception. Set only under linux-guest-preempt —
+/// a pending host interrupt during guest mode then yields #VMEXIT 0x60
+/// instead of vectoring into the guest's IDT.
+#[cfg(feature = "linux-guest-preempt")]
+const SVM_INTERCEPT_INTR: u64 = 1 << 0;
 const SVM_INTERCEPT_CPUID: u64 = 1 << 18;
 const SVM_INTERCEPT_HLT: u64 = 1 << 24;
 const SVM_INTERCEPT_IOIO: u64 = 1 << 27;
@@ -208,8 +214,14 @@ const LINUX_SESSION_MAX_EXITS: u64 = 2_000_000;
 // *first* and then mounts filesystems, reads /proc and fork+execs a helper —
 // tens of thousands of exits of real work — while a payload that prints the
 // completion marker ends the run after the short drain bound instead.
-const LINUX_POST_INIT_GRACE_EXITS: u64 = 16_000;
-const LINUX_POST_USERSPACE_GRACE_EXITS: u64 = 40_000;
+// Accumulator-PIT note (lane04): these graces are counted in VM-exits,
+// and the exit count buys less guest progress now that the timer is
+// real — delay/probe loops calibrated against a truthful wall clock
+// (i8042 waits, udelay spin windows) take the exits their *measured*
+// time requires rather than collapsing under the old exit-rate
+// jiffies. Sized for the corrected timing regime.
+const LINUX_POST_INIT_GRACE_EXITS: u64 = 96_000;
+const LINUX_POST_USERSPACE_GRACE_EXITS: u64 = 120_000;
 /// Post-completion drain: enough exits for the payload's trailing
 /// poweroff attempt (printk bytes + the ACPI/reset port poke) to land
 /// or fail before the VM stops.
@@ -272,6 +284,7 @@ const PCI_CONFIG_DATA_LAST: u16 = 0x0cff;
 const ACPI_PM_BASE: u16 = 0xc000;
 const ACPI_PM_LAST: u16 = 0xc00b;
 
+const SVM_EXIT_INTR: u64 = 0x060;
 const SVM_EXIT_CPUID: u64 = 0x072;
 const SVM_EXIT_HLT: u64 = 0x078;
 const SVM_EXIT_IOIO: u64 = 0x07b;
@@ -1187,6 +1200,23 @@ impl VmcbPage {
             misc1 |= SVM_INTERCEPT_HLT;
         } else {
             misc1 &= !SVM_INTERCEPT_HLT;
+        }
+        self.write_u64(VMCB_CONTROL_INTERCEPT_MISC1, misc1)
+    }
+
+    /// Lane04 linux-guest-preempt: arm or disarm the physical-INTR
+    /// intercept — a pending host interrupt (the 10 ms LAPIC periodic
+    /// source armed for the run) then pulls a #VMEXIT out of the guest
+    /// instead of vectoring into the guest's IDT, so the exit loop gets
+    /// a bounded-cadence boundary to inject accrued IRQ0 ticks even
+    /// while the guest never halts.
+    #[cfg(feature = "linux-guest-preempt")]
+    pub(crate) fn set_intr_intercept(&mut self, enable: bool) -> Result<(), SvmError> {
+        let mut misc1 = self.read_u64(VMCB_CONTROL_INTERCEPT_MISC1)?;
+        if enable {
+            misc1 |= SVM_INTERCEPT_INTR;
+        } else {
+            misc1 &= !SVM_INTERCEPT_INTR;
         }
         self.write_u64(VMCB_CONTROL_INTERCEPT_MISC1, misc1)
     }
@@ -2533,6 +2563,13 @@ struct SvmLinuxGuest {
     /// Guest COM2 (0x2F8/IRQ3) — lane04 interactive transport UART.
     uart2: SvmLinuxUart2,
     pio: SvmLinuxPioState,
+    /// Lane04 accumulator-PIT (docs/lane04-guest-timer-jitter-audit.md):
+    /// wall-clock tick bookkeeping + IRQ0 in-service latch, the device
+    /// model shared with the VMX backend via `super::pit_accum`. The
+    /// host TSC rate is calibrated once here at guest construction —
+    /// CPUID 0x15/0x16 first, host PIT channel-2 one-shot fallback on
+    /// hosts (like this AMD lane) that expose neither leaf.
+    pit: super::pit_accum::PitAccum,
     msrs: SvmLinuxMsrState,
 }
 
@@ -2585,6 +2622,15 @@ impl SvmLinuxGuest {
             layout.initramfs_size
         );
 
+        // Lane04 guest-timer fix: calibrate the host TSC for the PIT
+        // accumulator before the guest can arm channel 0. A `None`
+        // leaves the accumulator uncalibrated — the run keeps the
+        // audited legacy one-tick-per-hlt semantics (degraded mode).
+        let mut pit = super::pit_accum::PitAccum::new();
+        if let Some(hz) = super::pit_accum::detect_or_calibrate_tsc_hz() {
+            pit.set_tsc_hz(hz);
+        }
+
         Ok(Self {
             prepared,
             iopm,
@@ -2593,6 +2639,7 @@ impl SvmLinuxGuest {
             uart: SvmLinuxUart::new(),
             uart2: SvmLinuxUart2::new(),
             pio: SvmLinuxPioState::new(),
+            pit,
             msrs: SvmLinuxMsrState::new(),
         })
     }
@@ -2632,6 +2679,10 @@ impl SvmLinuxGuest {
                         // next entry boundary once the guest EOI's
                         // without draining the source.
                         self.uart2.inner.irq_asserted = false;
+                        // IRQ0's in-service latch (accumulator-PIT):
+                        // releases the level line so the next owed tick
+                        // injects at the next entry boundary.
+                        self.pit.note_eoi();
                     }
                 }
                 true
@@ -2682,6 +2733,14 @@ impl SvmLinuxGuest {
                         self.pio.pit_ch0_reload = self.pio.pit_ch0_latch | ((val as u16) << 8);
                         self.pio.pit_ch0_programmed = true;
                         self.pio.pit_ch0_latch_write = false;
+                        // Accumulator-PIT: a completed reload write
+                        // (re)starts channel 0 — reset the tick epoch
+                        // so pre-arm elapsed time never becomes a
+                        // backlog burst.
+                        self.pit.arm_reload(
+                            self.pio.pit_ch0_reload,
+                            crate::arch::x86_64::bootstrap_deadline::read_ordered_tsc(),
+                        );
                         crate::serial_println!(
                             "[PIT] ch0 programmed reload={:#x}",
                             self.pio.pit_ch0_reload
@@ -3007,6 +3066,16 @@ struct SvmLinuxRunState {
     /// Absolute exit-index cap for the session — the run's effective
     /// `LINUX_MAX_EXITS` replacement while `shell_session` holds.
     session_max_exit: u64,
+    /// IRQ0 starve-break flag (accumulator-PIT): set when a UART
+    /// injection won a boundary while a tick was injectable — the next
+    /// boundary gives the tick the EVENTINJ slot first. Bounds UART
+    /// priority to one boundary instead of letting a
+    /// continuously-asserted line (IER.THRI) freeze guest time.
+    pit_deferred: bool,
+    /// Evidence-only: last emulated PIO port (exitinfo1[31:16]) — the
+    /// 8192-exit PIT-DBG sampler prints it so a silent spin window
+    /// names the port the guest is polling.
+    last_io_port: u16,
     post_init_msr_exits: u64,
     post_init_cpl3_exits: u64,
     post_init_uart_io: u64,
@@ -3020,6 +3089,11 @@ struct SvmLinuxRunState {
     msr_exits: u64,
     ept_violations: u64,
     hlt_exits: u64,
+    /// Physical-INTR intercept exits (0x60): only nonzero when the
+    /// lane04 linux-guest-preempt feature arms the LAPIC periodic
+    /// source — each one is a preemption boundary that fired while a
+    /// CPU-spinning guest would otherwise run uninterrupted.
+    intr_exits: u64,
     unknown_exits: u64,
     uart_bytes: u64,
     uart_lines: u64,
@@ -3057,6 +3131,8 @@ impl SvmLinuxRunState {
             shell_session: false,
             session_idle_deadline: 0,
             session_max_exit: 0,
+            pit_deferred: false,
+            last_io_port: 0,
             post_init_msr_exits: 0,
             post_init_cpl3_exits: 0,
             post_init_uart_io: 0,
@@ -3074,6 +3150,7 @@ impl SvmLinuxRunState {
             msr_exits: 0,
             ept_violations: 0,
             hlt_exits: 0,
+            intr_exits: 0,
             unknown_exits: 0,
             uart_bytes: 0,
             uart_lines: 0,
@@ -3094,6 +3171,7 @@ impl SvmLinuxRunState {
             SVM_EXIT_MSR => self.msr_exits += 1,
             SVM_EXIT_NPF => self.ept_violations += 1,
             SVM_EXIT_HLT => self.hlt_exits += 1,
+            SVM_EXIT_INTR => self.intr_exits += 1,
             _ => {
                 self.unknown_exits += 1;
                 self.record_first_unknown_exit(exitcode);
@@ -3269,6 +3347,11 @@ fn prepare_vmcb_linux_guest(
     crate::serial_println!("[SVM][LINUX] VMCB zeroed for Linux guest");
 
     vmcb.set_intercepts_basic()?;
+    #[cfg(feature = "linux-guest-preempt")]
+    {
+        vmcb.set_intr_intercept(true)?;
+        crate::serial_println!("[SVM][LINUX] preempt: INTR intercept armed on VMCB");
+    }
     vmcb.set_asid(LINUX_ASID)?;
     vmcb.set_iopm_base(guest.iopm.phys.as_u64())?;
     vmcb.set_msrpm_base(guest.msrpm.phys.as_u64())?;
@@ -3326,25 +3409,27 @@ fn prepare_vmcb_linux_guest(
 /// This runs at the VMRUN boundary, on the same `EVENTINJ` mechanism the
 /// PIT-IRQ0 wake uses.
 #[cfg(feature = "hypervisor-linux-smoke")]
-fn maybe_inject_com1_irq(vmcb: &mut VmcbPage, guest: &mut SvmLinuxGuest) {
+fn maybe_inject_com1_irq(vmcb: &mut VmcbPage, guest: &mut SvmLinuxGuest) -> bool {
     if !guest.uart.irq_pending() {
         guest.uart.irq_asserted = false;
-        return;
+        return false;
     }
     if guest.uart.irq_asserted {
-        return;
+        return false;
     }
     let interrupts_enabled = (vmcb.read_u64(VMCB_SAVE_RFLAGS).unwrap_or(0) & (1 << 9)) != 0;
     let irq4_unmasked = (guest.pio.pic1_mask & (1 << 4)) == 0;
     if !(interrupts_enabled && irq4_unmasked) {
-        return;
+        return false;
     }
     let vector = u64::from(guest.pio.pic1_base.wrapping_add(4));
     let eventinj = vector | (1 << 31); // type 0 = external interrupt, valid=1
     if vmcb.write_u64(0x0a8, eventinj).is_ok() {
         guest.uart.irq_asserted = true;
         crate::serial_println!("[SVM][UART] inject COM1 irq4 vector={:#x}", vector);
+        return true;
     }
+    false
 }
 
 /// Delivers a pending COM2 interrupt to the guest as a level-triggered
@@ -3355,24 +3440,83 @@ fn maybe_inject_com1_irq(vmcb: &mut VmcbPage, guest: &mut SvmLinuxGuest) {
 /// while IER.THRI is armed — the shell's tty TX drain depends on the
 /// THRI source exactly like the console's does.
 #[cfg(feature = "hypervisor-linux-smoke")]
-fn maybe_inject_com2_irq(vmcb: &mut VmcbPage, guest: &mut SvmLinuxGuest) {
+fn maybe_inject_com2_irq(vmcb: &mut VmcbPage, guest: &mut SvmLinuxGuest) -> bool {
     if !guest.uart2.irq_pending() {
         guest.uart2.inner.irq_asserted = false;
-        return;
+        return false;
     }
     if guest.uart2.inner.irq_asserted {
-        return;
+        return false;
     }
     let interrupts_enabled = (vmcb.read_u64(VMCB_SAVE_RFLAGS).unwrap_or(0) & (1 << 9)) != 0;
     let irq3_unmasked = (guest.pio.pic1_mask & (1 << 3)) == 0;
     if !(interrupts_enabled && irq3_unmasked) {
-        return;
+        return false;
     }
     let vector = u64::from(guest.pio.pic1_base.wrapping_add(3));
     let eventinj = vector | (1 << 31); // type 0 = external interrupt, valid=1
     if vmcb.write_u64(0x0a8, eventinj).is_ok() {
         guest.uart2.inner.irq_asserted = true;
         crate::serial_println!("[SVM][UART2] inject COM2 irq3 vector={:#x}", vector);
+        return true;
+    }
+    false
+}
+
+/// Delivers an owed guest-timer tick as a level-triggered IRQ0 — the
+/// lane04 accumulator-PIT's injection half, the wall-clock replacement
+/// for the audited one-tick-per-hlt wake. Runs at the VMRUN boundary
+/// *after* the UART injectors and only when neither fired this
+/// boundary: SVM's last-EVENTINJ-wins ordering makes IRQ0 strictly
+/// lowest priority, exactly the precedence the audit documented
+/// (interactive traffic beats the tick). Level semantics come from the
+/// accumulator: `injectable` is false while a previous IRQ0 awaits the
+/// guest's PIC EOI, so a blocked or busy guest accumulates owed ticks
+/// instead of dropping or queue-bombing them. Undeliverable now
+/// (IF=0 / masked) leaves the tick owed for the next boundary.
+#[cfg(feature = "hypervisor-linux-smoke")]
+fn maybe_inject_pit_irq(vmcb: &mut VmcbPage, guest: &mut SvmLinuxGuest, exit_index: u64) {
+    // Evidence-only diagnostics (lane04 timer work): once every 8192
+    // boundaries, report why an armed accumulator is not injecting —
+    // pending=0 (no ticks), in_service (EOI never released), IF=0, or
+    // PIC-masked. Lets a silent run state be attributed to exactly one
+    // gate from the serial log.
+    if exit_index & 0x1fff == 0 && guest.pit.armed() && !guest.pit.injectable() {
+        crate::serial_println!(
+            "[SVM][PIT-DBG] hold: pending={} in_service={} lost={} injected={}",
+            guest.pit.pending(),
+            guest.pit.in_service(),
+            guest.pit.lost_overflow,
+            guest.pit.injected
+        );
+    }
+    if !guest.pit.injectable() {
+        return;
+    }
+    let interrupts_enabled = (vmcb.read_u64(VMCB_SAVE_RFLAGS).unwrap_or(0) & (1 << 9)) != 0;
+    let irq0_unmasked = (guest.pio.pic1_mask & 1) == 0;
+    if !(interrupts_enabled && irq0_unmasked) {
+        if exit_index & 0x1fff == 0 {
+            crate::serial_println!(
+                "[SVM][PIT-DBG] gate: pending={} IF={} irq0_unmasked={} mask={:#x}",
+                guest.pit.pending(),
+                interrupts_enabled,
+                irq0_unmasked,
+                guest.pio.pic1_mask
+            );
+        }
+        return;
+    }
+    let vector = u64::from(guest.pio.pic1_base);
+    let eventinj = vector | (1 << 31); // type 0 = external interrupt, valid=1
+    if vmcb.write_u64(0x0a8, eventinj).is_ok() {
+        guest.pit.note_inject();
+        crate::serial_println!(
+            "[SVM][PIT] inject irq0 vector={:#x} pending={} injected={}",
+            vector,
+            guest.pit.pending(),
+            guest.pit.injected
+        );
     }
 }
 
@@ -3401,7 +3545,164 @@ fn drain_host_com2(guest: &mut SvmLinuxGuest, state: &mut SvmLinuxRunState) {
     }
 }
 
+/// Handles a guest HLT exit — the lane04 accumulator-PIT wake policy.
+///
+/// Calibrated (normal) path: the hlt is a real sleep-until-IRQ, so the
+/// host parks the vCPU in a bounded wait — polling the COM2 transport
+/// and the tick accumulator until a PIC wake condition exists
+/// (`hlt_wake_decision`, shared with VMX). The timer IRQ0 itself is
+/// injected by the entry-boundary `maybe_inject_pit_irq`, not here;
+/// COM2 keeps its direct EVENTINJ wake (interactive traffic beats the
+/// tick). A deadline expiry with no wakeable PIC source keeps the
+/// audited halt-forever contract: the run stops.
+///
+/// Uncalibrated path (no TSC reference): the verbatim pre-fix
+/// semantics — one injected tick per hlt while armed.
 #[cfg(feature = "hypervisor-linux-smoke")]
+fn svm_linux_hlt_exit(
+    vmcb: &mut VmcbPage,
+    guest: &mut SvmLinuxGuest,
+    state: &mut SvmLinuxRunState,
+    snapshot: &SvmExitSnapshot,
+) -> bool {
+    use crate::arch::x86_64::bootstrap_deadline::read_ordered_tsc;
+    use crate::arch::x86_64::pit_accum::{HltWake, hlt_wake_decision};
+
+    let interrupts_enabled = (vmcb.read_u64(VMCB_SAVE_RFLAGS).unwrap_or(0) & (1 << 9)) != 0;
+    let irq0_unmasked = (guest.pio.pic1_mask & 1) == 0;
+    let irq3_unmasked = (guest.pio.pic1_mask & (1 << 3)) == 0;
+
+    if !guest.pit.calibrated() {
+        // Legacy semantics: a halted guest with a wake source resumes
+        // past the instruction — COM2 first (interactive traffic beats
+        // the timer), then one injected tick per hlt while the PIT is
+        // armed. Anything else stops the run.
+        if guest.uart2.irq_pending() && interrupts_enabled && irq3_unmasked {
+            let vector = guest.pio.pic1_base.wrapping_add(3);
+            let eventinj = (vector as u64) | (1 << 31); // type 0=intr, valid=1
+            if vmcb.write_u64(0x0a8, eventinj).is_ok() {
+                guest.uart2.inner.irq_asserted = true;
+                crate::serial_println!(
+                    "[SVM][LINUX][HLT] wake by COM2 irq3 vector={:#x}",
+                    vector
+                );
+            }
+            vmcb.set_guest_rip(snapshot.nrip).unwrap();
+            return true;
+        }
+        if interrupts_enabled && irq0_unmasked && guest.pio.pit_ch0_programmed {
+            let vector = guest.pio.pic1_base;
+            crate::serial_println!("[IRQ] inject irq=0 vector={:#x}", vector);
+            crate::serial_println!("[HLT] wake by timer irq");
+
+            let eventinj = (vector as u64) | (0 << 8) | (1 << 31); // type 0=intr, valid=1
+            vmcb.write_u64(0x0a8, eventinj).unwrap(); // VMCB_CONTROL_EVENTINJ
+            vmcb.set_guest_rip(snapshot.nrip).unwrap();
+            return true;
+        }
+        crate::serial_println!("[SVM][LINUX] HLT exit rip={:#x}", snapshot.rip);
+        return false;
+    }
+
+    // Bounded host wait: the hlt sleeps until the next real wake — an
+    // owed PIT tick (wall-clock) or a COM2 transport byte. The window
+    // is the accumulator's exact next-tick deadline (+ slack) while
+    // armed, a fixed ~25 ms probe otherwise; a never-wakeable halt
+    // resolves on expiry. Mask/IF can't change while the guest is
+    // halted — only the pending sources refresh inside the loop.
+    let wait_end = read_ordered_tsc()
+        .saturating_add(guest.pit.hlt_wait_cycles().unwrap_or(0));
+    loop {
+        drain_host_com2(guest, state);
+        guest.pit.advance(read_ordered_tsc());
+        match hlt_wake_decision(
+            interrupts_enabled,
+            irq0_unmasked,
+            irq3_unmasked,
+            guest.uart2.irq_pending(),
+            guest.pit.pending() > 0,
+            guest.pit.armed(),
+            read_ordered_tsc() >= wait_end,
+        ) {
+            HltWake::Wait => {
+                core::hint::spin_loop();
+            }
+            HltWake::Com2Byte => {
+                // COM2 wake — unchanged: the transport's level line
+                // also earns a direct EVENTINJ at this boundary.
+                let vector = guest.pio.pic1_base.wrapping_add(3);
+                let eventinj = (vector as u64) | (1 << 31); // type 0=intr, valid=1
+                if vmcb.write_u64(0x0a8, eventinj).is_ok() {
+                    guest.uart2.inner.irq_asserted = true;
+                    crate::serial_println!(
+                        "[SVM][LINUX][HLT] wake by COM2 irq3 vector={:#x}",
+                        vector
+                    );
+                }
+                vmcb.set_guest_rip(snapshot.nrip).unwrap();
+                return true;
+            }
+            HltWake::TimerTick => {
+                // Owed tick — resume past the hlt; the entry-boundary
+                // injector delivers the actual IRQ0 next VMRUN.
+                crate::serial_println!(
+                    "[SVM][LINUX][HLT] wake by timer irq pending={}",
+                    guest.pit.pending()
+                );
+                vmcb.set_guest_rip(snapshot.nrip).unwrap();
+                return true;
+            }
+            HltWake::DeadlineResume => {
+                // Armed line stalled past its own deadline — wake the
+                // guest anyway so it re-halts into a fresh wait rather
+                // than hanging here.
+                crate::serial_println!(
+                    "[SVM][LINUX][HLT] wait deadline passed armed; resume rip={:#x}",
+                    snapshot.rip
+                );
+                vmcb.set_guest_rip(snapshot.nrip).unwrap();
+                return true;
+            }
+            HltWake::DeadlineStop => {
+                crate::serial_println!(
+                    "[SVM][LINUX] HLT exit rip={:#x} (no wake source)",
+                    snapshot.rip
+                );
+                return false;
+            }
+        }
+    }
+}
+
+#[cfg(feature = "hypervisor-linux-smoke")]
+/// Disarm-on-drop guard for the lane04 linux-guest-preempt host state:
+/// stops the LAPIC periodic source and restores host IF on every path
+/// out of `run_svm_linux_guest`, including early `?` returns — a live
+/// periodic tick must never outlive the run it was armed for.
+#[cfg(feature = "linux-guest-preempt")]
+struct SvmPreemptGuard {
+    restore_cli: bool,
+}
+
+#[cfg(feature = "linux-guest-preempt")]
+impl Drop for SvmPreemptGuard {
+    fn drop(&mut self) {
+        // Mask the timer before restoring IF so no tick is pending when
+        // interrupts are masked again; leave the LAPIC enabled and the
+        // legacy PIC masked — `init_interrupts` reconfigures both right
+        // after the smoke.
+        crate::arch::x86_64::smp::lapic_stop_periodic();
+        if self.restore_cli {
+            unsafe {
+                core::arch::asm!("cli", options(nomem, nostack));
+            }
+        }
+        crate::serial_println!(
+            "[SVM][LINUX] preempt: LAPIC periodic stopped, host IF restored"
+        );
+    }
+}
+
 fn run_svm_linux_guest(
     vmcb: &mut VmcbPage,
     caps: SvmCapabilities,
@@ -3414,6 +3715,49 @@ fn run_svm_linux_guest(
     frame.rdi = layout.boot_params_gpa;
 
     let mut state = SvmLinuxRunState::new(true, true);
+
+    // Lane04 preempt plumbing (feature linux-guest-preempt): give a
+    // CPU-spinning guest periodic #VMEXITs. This runs before
+    // `init_interrupts` — host IF is down, the LAPIC timer is
+    // uncalibrated and the 8259 PIC is still firmware-programmed — so
+    // the arm sequence is self-contained: mask the PIC (no stray 8259
+    // vector can hit the pre-init IDT), mask+stop any firmware LVT
+    // timer remnants, enable the BSP LAPIC, calibrate against real
+    // PIT ch2 if needed, arm a 10 ms periodic tick at vector 32, then
+    // raise host IF. Each LAPIC tick then becomes a pending physical
+    // INTR during guest mode → INTR-intercept #VMEXIT (0x60) → the
+    // host takes the tick on resume (its ISR early-returns while
+    // SCHEDULER_ACTIVE is clear, only ticking bookkeeping + EOI) and
+    // the next loop top injects accrued guest IRQ0. Preemption stops
+    // depending on the guest halting.
+    #[cfg(feature = "linux-guest-preempt")]
+    let _preempt_guard = {
+        use crate::arch::x86_64::smp;
+        crate::arch::x86_64::pic::disable();
+        unsafe {
+            smp::lapic_write(0x320, 32 | (1 << 16)); // LVT timer masked
+            smp::lapic_write(0x380, 0); // initial count 0 (stopped)
+            let svr = smp::lapic_read(0xF0);
+            smp::lapic_write(0xF0, svr | (1 << 8) | 0xFF); // LAPIC enable
+        }
+        if smp::lapic_ticks_per_10ms() == 0 {
+            smp::calibrate_lapic_timer();
+        }
+        smp::lapic_set_periodic(10_000);
+        let was_enabled = crate::arch::x86_64::interrupts::interrupts_enabled();
+        if !was_enabled {
+            unsafe {
+                core::arch::asm!("sti", options(nomem, nostack));
+            }
+        }
+        crate::serial_println!(
+            "[SVM][LINUX] preempt: LAPIC periodic 10ms armed, INTR intercept on (host_if_was={})",
+            was_enabled
+        );
+        SvmPreemptGuard {
+            restore_cli: !was_enabled,
+        }
+    };
     // The loop bound is `state.exit_budget()` — `LINUX_MAX_EXITS` until a
     // payload's shell-session marker arms the interactive-session cap.
     for exit_index in 0..u64::MAX {
@@ -3430,15 +3774,75 @@ fn run_svm_linux_guest(
         // COM2 transport: pull host bytes into the emulated UART before
         // interrupt delivery so a fresh byte earns an IRQ3 this entry.
         drain_host_com2(guest, &mut state);
+        // Accumulator-PIT: fold host-TSC elapsed since the last entry
+        // into owed guest ticks — jiffies now track wall clock, not
+        // exit count (docs/lane04-guest-timer-jitter-audit.md).
+        guest
+            .pit
+            .advance(crate::arch::x86_64::bootstrap_deadline::read_ordered_tsc());
+        // Evidence-only diagnostics (lane04 timer work): once every
+        // 8192 exits, dump the accumulator + gate state so a silent
+        // run attributes to exactly one condition — pending=0 (no
+        // ticks), in_service (EOI never released), IF=0, or PIC-masked.
+        if state.exit_count & 0x1fff == 0 {
+            crate::serial_println!(
+                "[SVM][PIT-DBG] x={} armed={} pending={} in_service={} lost={} injected={} mask={:#x} if={} deferred={} last_port={:#x}",
+                state.exit_count,
+                guest.pit.armed(),
+                guest.pit.pending(),
+                guest.pit.in_service(),
+                guest.pit.lost_overflow,
+                guest.pit.injected,
+                guest.pio.pic1_mask,
+                (vmcb.read_u64(VMCB_SAVE_RFLAGS).unwrap_or(0) & (1 << 9)) != 0,
+                state.pit_deferred,
+                state.last_io_port
+            );
+        }
         // Deliver a pending COM1 interrupt as a level-triggered IRQ4 when
         // the guest is able to take it (IF=1, PIC1 line 4 unmasked).
         // Sources: host→guest RX bytes under the GCP channel (IER.RDAI
         // armed) and the THR-empty condition (IER.THRI armed) — without
         // the THRI source the guest tty TX path never drains.
-        maybe_inject_com1_irq(vmcb, guest);
-        // Same discipline for COM2 (IRQ3) — the interactive ttyS1
-        // transport's RX and TX paths both ride this line.
-        maybe_inject_com2_irq(vmcb, guest);
+        if state.pit_deferred {
+            // Starve-break: an owed tick that lost the previous
+            // boundary's UART collision gets the EVENTINJ slot first
+            // this boundary. Without it a continuously-asserted UART
+            // source (IER.THRI level-pending while THR is empty —
+            // normal once the guest's tty driver arms TX interrupts)
+            // claims every boundary and jiffies freeze: the guest's
+            // first post-init sleep never completes. One deferred
+            // boundary keeps "UART beats tick" true for a genuine
+            // same-boundary collision while bounding the loss.
+            state.pit_deferred = false;
+            maybe_inject_pit_irq(vmcb, guest, exit_index);
+            if !guest.pit.in_service() {
+                // Tick couldn't go this boundary either (armed race or
+                // a deny gate) — the slot falls back to the UARTs.
+                let com1_injected = maybe_inject_com1_irq(vmcb, guest);
+                let com2_injected = maybe_inject_com2_irq(vmcb, guest);
+                if com1_injected || com2_injected {
+                    state.pit_deferred = guest.pit.injectable();
+                }
+            }
+        } else {
+            let com1_injected = maybe_inject_com1_irq(vmcb, guest);
+            // Same discipline for COM2 (IRQ3) — the interactive ttyS1
+            // transport's RX and TX paths both ride this line.
+            let com2_injected = maybe_inject_com2_irq(vmcb, guest);
+            // IRQ0 is strictly lowest priority: it only injects when no
+            // UART injection claimed this boundary's EVENTINJ (last write
+            // wins — an overwritten tick would be consumed-but-undelivered,
+            // so the accumulator is only charged on a real injection).
+            if !(com1_injected || com2_injected) {
+                maybe_inject_pit_irq(vmcb, guest, exit_index);
+            } else {
+                // An owed tick lost this collision — it takes priority
+                // at the next boundary rather than starving behind a
+                // continuously-asserted UART line.
+                state.pit_deferred = guest.pit.injectable();
+            }
+        }
         let _status = unsafe { svm_vmrun_stub(vmcb.phys(), host_save_pa, &mut frame) };
         frame.rax = vmcb.read_u64(VMCB_SAVE_RAX)?;
 
@@ -3544,8 +3948,14 @@ fn run_svm_linux_guest(
         }
 
         let resume = match snapshot.exitcode {
-            SVM_EXIT_CPUID => handle_svm_linux_cpuid_exit(vmcb, &mut frame, snapshot)?,
+            SVM_EXIT_CPUID => {
+                handle_svm_linux_cpuid_exit(vmcb, &mut frame, snapshot, guest.pit.tsc_hz())?
+            }
             SVM_EXIT_IOIO => {
+                // Evidence-only: remember the last PIO port so the
+                // 8192-exit PIT-DBG sampler can name what the guest
+                // is spinning on during a silent window.
+                state.last_io_port = (snapshot.exitinfo1 >> 16) as u16;
                 handle_svm_linux_ioio_exit(vmcb, guest, &mut frame, snapshot, &mut state)?
             }
             SVM_EXIT_MSR => {
@@ -3557,41 +3967,33 @@ fn run_svm_linux_guest(
             }
             SVM_EXIT_HLT => {
                 state.hlt_seen = true;
-                let interrupts_enabled =
-                    (vmcb.read_u64(VMCB_SAVE_RFLAGS).unwrap_or(0) & (1 << 9)) != 0;
-                let irq0_unmasked = (guest.pio.pic1_mask & 1) == 0;
-                let irq3_unmasked = (guest.pio.pic1_mask & (1 << 3)) == 0;
-
-                // Interactive transport takes priority over the timer
-                // wake: a guest halted in its idle loop with COM2 bytes
-                // pending gets IRQ3 now, not one tick later. The timer
-                // path below is unchanged — it still wakes on every
-                // hlt when IRQ0 is armed (that *is* the guest's clock).
-                if guest.uart2.irq_pending() && interrupts_enabled && irq3_unmasked {
-                    let vector = guest.pio.pic1_base.wrapping_add(3);
-                    let eventinj = (vector as u64) | (1 << 31); // type 0=intr, valid=1
-                    if vmcb.write_u64(0x0a8, eventinj).is_ok() {
-                        guest.uart2.inner.irq_asserted = true;
-                        crate::serial_println!(
-                            "[SVM][LINUX][HLT] wake by COM2 irq3 vector={:#x}",
-                            vector
-                        );
-                    }
-                    vmcb.set_guest_rip(snapshot.nrip).unwrap();
-                    true
-                } else if interrupts_enabled && irq0_unmasked && guest.pio.pit_ch0_programmed {
-                    let vector = guest.pio.pic1_base;
-                    crate::serial_println!("[IRQ] inject irq=0 vector={:#x}", vector);
-                    crate::serial_println!("[HLT] wake by timer irq");
-
-                    let eventinj = (vector as u64) | (0 << 8) | (1 << 31); // type 0=intr, valid=1
-                    vmcb.write_u64(0x0a8, eventinj).unwrap(); // VMCB_CONTROL_EVENTINJ
-                    vmcb.set_guest_rip(snapshot.nrip).unwrap();
-                    true
-                } else {
-                    crate::serial_println!("[SVM][LINUX] HLT exit rip={:#x}", snapshot.rip);
-                    false
+                svm_linux_hlt_exit(vmcb, guest, &mut state, &snapshot)
+            }
+            // Physical-interrupt pending while the guest ran — the INTR
+            // intercept pulled us out so the pending LAPIC tick delivers
+            // to the host IDT on resume (host IF=1) and the next loop
+            // top injects accrued guest IRQ0. Not a guest event — a
+            // preemption boundary. Only reachable when the
+            // linux-guest-preempt feature armed the intercept.
+            #[cfg(feature = "linux-guest-preempt")]
+            SVM_EXIT_INTR => {
+                if state.intr_exits <= 8 || state.intr_exits % 500 == 0 {
+                    crate::serial_println!(
+                        "[SVM][LINUX] preempt tick exit #{} rip={:#x} pending={}",
+                        state.intr_exits,
+                        snapshot.rip,
+                        guest.pit.pending()
+                    );
                 }
+                true
+            }
+            #[cfg(not(feature = "linux-guest-preempt"))]
+            SVM_EXIT_INTR => {
+                crate::serial_println!(
+                    "[SVM][LINUX] INTR intercept exit without linux-guest-preempt armed — unknown exit"
+                );
+                state.fail(LINUX_FAIL_UNKNOWN_EXIT);
+                false
             }
             SVM_EXIT_SHUTDOWN => {
                 crate::serial_println!(
@@ -3676,7 +4078,7 @@ fn run_svm_linux_guest(
 
     let report = state.report();
     crate::serial_println!(
-        "[SVM][LINUX] stopped: result={:?} exits={} cpuid={} io={} msr={} npf={} hlt={} unknown={} cpl3={} payload_done={} uart_bytes={} uart_lines={} session={} com2(tx={} rx={} drop={} host={}) failure={:#x} last_exit={:#x}",
+        "[SVM][LINUX] stopped: result={:?} exits={} cpuid={} io={} msr={} npf={} hlt={} intr={} unknown={} cpl3={} payload_done={} uart_bytes={} uart_lines={} session={} com2(tx={} rx={} drop={} host={}) failure={:#x} last_exit={:#x}",
         report.result,
         report.exit_count,
         report.cpuid_exits,
@@ -3684,6 +4086,7 @@ fn run_svm_linux_guest(
         report.msr_exits,
         report.ept_violations,
         report.hlt_exits,
+        state.intr_exits,
         report.unknown_exits,
         state.post_init_cpl3_exits,
         report.payload_done_seen,
@@ -3706,10 +4109,11 @@ fn handle_svm_linux_cpuid_exit(
     vmcb: &mut VmcbPage,
     frame: &mut SvmExitFrame,
     snapshot: SvmExitSnapshot,
+    tsc_hz: u64,
 ) -> Result<bool, SvmError> {
     let leaf = frame.rax as u32;
     let subleaf = frame.rcx as u32;
-    let result = svm_emulate_linux_cpuid(leaf, subleaf);
+    let result = svm_emulate_linux_cpuid(leaf, subleaf, tsc_hz);
     frame.rax = result.eax as u64;
     frame.rbx = result.ebx as u64;
     frame.rcx = result.ecx as u64;
@@ -4273,7 +4677,7 @@ fn advance_svm_linux_guest_rip(
 }
 
 #[cfg(feature = "hypervisor-linux-smoke")]
-fn svm_emulate_linux_cpuid(leaf: u32, subleaf: u32) -> SvmCpuidResult {
+fn svm_emulate_linux_cpuid(leaf: u32, subleaf: u32, tsc_hz: u64) -> SvmCpuidResult {
     match leaf {
         0x0000_0000 => {
             let vendor = b"GenuineIntel";
@@ -4315,12 +4719,51 @@ fn svm_emulate_linux_cpuid(leaf: u32, subleaf: u32) -> SvmCpuidResult {
             edx: 0,
         },
         0x0000_0015 => {
-            // Time Stamp Counter and Core Crystal Clock Information
-            // Provide a fake 1GHz TSC frequency to prevent calibration hangs
+            // Time Stamp Counter and Core Crystal Clock Information.
+            // Report the real calibrated TSC rate so the guest's fast
+            // calibration lands — the lane04 fake-1GHz stub made guest
+            // time run ~(real/1GHz)x fast whenever RDTSC was readable.
+            // TSC freq = crystal_hz * numerator / denominator; keep the
+            // crystal field within u32 by reporting kHz units when the
+            // calibrated rate exceeds 4.29 GHz.
+            if tsc_hz == 0 {
+                // Uncalibrated launch fallback: keep the old 1GHz story
+                // rather than zeroing the leaf (a zero crystal makes
+                // Linux skip the leaf entirely and PIT-calibrate).
+                SvmCpuidResult {
+                    eax: 1,
+                    ebx: 1,
+                    ecx: 1_000_000_000,
+                    edx: 0,
+                }
+            } else if tsc_hz <= u32::MAX as u64 {
+                SvmCpuidResult {
+                    eax: 1,                 // denominator
+                    ebx: 1,                 // numerator
+                    ecx: tsc_hz as u32,     // crystal = TSC rate exactly
+                    edx: 0,
+                }
+            } else {
+                SvmCpuidResult {
+                    eax: 1,
+                    ebx: 1000,
+                    ecx: (tsc_hz / 1000) as u32,
+                    edx: 0,
+                }
+            }
+        }
+        0x0000_0016 => {
+            // Processor Frequency Information: base/max MHz. Zero while
+            // uncalibrated so Linux ignores the leaf.
+            let mhz = if tsc_hz == 0 {
+                0
+            } else {
+                (tsc_hz / 1_000_000) as u32
+            };
             SvmCpuidResult {
-                eax: 1,             // Denominator
-                ebx: 1,             // Numerator
-                ecx: 1_000_000_000, // Core crystal clock frequency (1 GHz)
+                eax: mhz,
+                ebx: mhz,
+                ecx: 0,
                 edx: 0,
             }
         }

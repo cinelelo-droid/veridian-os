@@ -106,6 +106,12 @@ pub struct VirtioPciDevice {
     pub notify_cfg: Option<VirtioPciCap>,
     pub isr_cfg: Option<VirtioPciCap>,
     pub device_cfg: Option<VirtioPciCap>,
+    /// MSI-X capability when the PCI function exposes one (lane-08 IRQ
+    /// stage-1). `None` = the transport cannot deliver interrupts and the
+    /// ring-3 driver stays on its bounded polling path; `Some` is only a
+    /// *decode* — the capability is armed solely via the single-BAR-grant
+    /// check in [`crate::virtio::msix`].
+    pub msix: Option<crate::virtio::msix::MsixCap>,
 }
 
 impl VirtioPciDevice {
@@ -119,6 +125,7 @@ impl VirtioPciDevice {
             notify_cfg: None,
             isr_cfg: None,
             device_cfg: None,
+            msix: None,
         }
     }
 
@@ -153,6 +160,42 @@ impl VirtioPciDevice {
             hops += 1;
             let cap_id = config_space[cap_ptr];
             let next_ptr = config_space[cap_ptr + 1] as usize;
+
+            // Lane-08 IRQ stage-1: record the PCI MSI-X capability
+            // alongside the vendor caps. Decode-only — the BIR fields are
+            // raw device claims validated at program time against the
+            // granted BAR (`msix::table_entry_in_grant`); a malformed or
+            // grant-escaping table is refused there, never trusted here.
+            // A device with no MSI-X cap simply keeps `msix: None` and
+            // the driver stays on polling.
+            if cap_id == crate::virtio::msix::PCI_CAP_ID_MSIX
+                && cap_ptr + crate::virtio::msix::MSIX_CAP_LEN <= config_space.len()
+            {
+                let message_control = u16::from_le_bytes([
+                    config_space[cap_ptr + 2],
+                    config_space[cap_ptr + 3],
+                ]);
+                let table = u32::from_le_bytes([
+                    config_space[cap_ptr + 4],
+                    config_space[cap_ptr + 5],
+                    config_space[cap_ptr + 6],
+                    config_space[cap_ptr + 7],
+                ]);
+                let pba = u32::from_le_bytes([
+                    config_space[cap_ptr + 8],
+                    config_space[cap_ptr + 9],
+                    config_space[cap_ptr + 10],
+                    config_space[cap_ptr + 11],
+                ]);
+                self.msix = Some(crate::virtio::msix::MsixCap {
+                    cap_offset: cap_ptr as u8,
+                    message_control,
+                    table_bir: (table & 0x7) as u8,
+                    table_offset: table & !0x7,
+                    pba_bir: (pba & 0x7) as u8,
+                    pba_offset: pba & !0x7,
+                });
+            }
 
             if cap_id == PCI_CAP_ID_VNDR && cap_ptr + 16 <= config_space.len() {
                 let _cap_len = config_space[cap_ptr + 2];
@@ -402,9 +445,12 @@ pub mod mmio {
     /// FIRST so the device stops treating the GPAs as a live DMA surface,
     /// then zero the ring addresses and size. Used on every post-select
     /// setup failure so a rejected/failed syscall leaves no armed queue.
+    /// `queue_msix_vector` returns to the no-vector sentinel (lane-08 IRQ
+    /// stage-1) so a cleared queue can never deliver into a stale entry.
     pub fn clear_queue(bar_base: u64, common_offset: u32, queue_idx: u16) -> Result<(), TransportError> {
         write_bar16(bar_base, common_offset + 22, queue_idx)?; // select
         write_bar16(bar_base, common_offset + 28, 0)?; // queue_enable = 0
+        write_bar16(bar_base, common_offset + 26, 0xFFFF)?; // queue_msix_vector = none
         write_bar64(bar_base, common_offset + 32, 0)?; // queue_desc = 0
         write_bar64(bar_base, common_offset + 40, 0)?; // queue_avail = 0
         write_bar64(bar_base, common_offset + 48, 0)?; // queue_used = 0
@@ -412,18 +458,24 @@ pub mod mmio {
         Ok(())
     }
 
-    /// Program queue configuration: size, descriptors, avail, used addresses, and enable.
+    /// Program queue configuration: size, MSI-X vector (lane-08 IRQ
+    /// stage-1 — written BEFORE `queue_enable` per VirtIO §4.1.4.3.1, so
+    /// the first completion cannot arrive unrouted), descriptors, avail,
+    /// used addresses, and enable. `msix_vector` is the value for
+    /// `queue_msix_vector`: a table entry index or `0xFFFF` (no vector).
     pub fn setup_queue(
         bar_base: u64,
         common_offset: u32,
         queue_idx: u16,
         queue_size: u16,
+        msix_vector: u16,
         desc_iova: u64,
         avail_iova: u64,
         used_iova: u64,
     ) -> Result<u16, TransportError> {
         write_bar16(bar_base, common_offset + 22, queue_idx)?;
         write_bar16(bar_base, common_offset + 24, queue_size)?;
+        write_bar16(bar_base, common_offset + 26, msix_vector)?; // queue_msix_vector
         write_bar64(bar_base, common_offset + 32, desc_iova)?;
         write_bar64(bar_base, common_offset + 40, avail_iova)?;
         write_bar64(bar_base, common_offset + 48, used_iova)?;

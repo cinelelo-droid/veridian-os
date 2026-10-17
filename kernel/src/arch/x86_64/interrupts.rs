@@ -369,6 +369,9 @@ pub extern "C" fn general_protection_handler(frame: &InterruptFrame) {
     crate::serial_println!("╚══════════════════════════════════════════╝");
 
     dump_kernel_stack_window(frame.rsp);
+    if frame.cs & 3 == 0 {
+        crate::sched::scheduler::dump_fault_provenance();
+    }
     fatal_halt("general protection fault", frame);
 }
 
@@ -454,6 +457,9 @@ pub extern "C" fn page_fault_handler(frame: &InterruptFrame) {
     crate::serial_println!("╚══════════════════════════════════════════╝");
 
     dump_kernel_stack_window(frame.rsp);
+    if frame.cs & 3 == 0 {
+        crate::sched::scheduler::dump_fault_provenance();
+    }
     fatal_halt("page fault", frame);
 }
 
@@ -668,6 +674,10 @@ fn handle_user_fault(frame: &InterruptFrame, fault_addr: u64) -> bool {
             crate::sched::scheduler::block_current(crate::sched::tcb::ThreadState::Faulted);
             true
         }
+        // L07: the fault-handler endpoint is latched server-dead — the
+        // report can never be served; fall back to the default handler
+        // rather than parking on a dead letter.
+        Some((crate::ipc::endpoint::SendResult::PeerDead, _)) => false,
         None => false,
     }
 }
