@@ -45,6 +45,7 @@ impl Before {
     }
 }
 fn obscured(w: &Workspace) -> bool {
+    if w.workbench.open { return true; }
     if w.active == App::Notes && w.notes.tools.open {
         return true;
     }

@@ -44,7 +44,10 @@ impl Data {
     /// One pass: CRLF is one ending, tabs use four columns. An explicit newline
     /// just after an exact wrap does not invent an extra empty row.
     pub fn visit_lines(&self, mut sink: impl FnMut(usize, &[u8])) -> usize {
-        if !self.text() {
+        self.visit_mode(false, &mut sink)
+    }
+    pub fn visit_mode(&self, hex: bool, mut sink: impl FnMut(usize, &[u8])) -> usize {
+        if hex || !self.text() {
             for (index, chunk) in self.bytes[..self.len].chunks(HEX_WIDTH).enumerate() {
                 let mut line = [b' '; 57];
                 let offset = index * HEX_WIDTH;
@@ -137,6 +140,7 @@ impl Capture {
 }
 
 pub struct Preview {
+    pub hex: bool,
     pub name: [u8; 32],
     pub loading: bool,
     pub data: Data,
@@ -145,6 +149,7 @@ pub struct Preview {
 impl Preview {
     pub fn new(name: [u8; 32]) -> Self {
         Self {
+            hex: false,
             name,
             loading: true,
             data: Data::EMPTY,
@@ -163,7 +168,10 @@ impl Preview {
         self.page = 0;
     }
     pub fn pages(&self) -> usize {
-        self.data.visit_lines(|_, _| {}).div_ceil(LINES).max(1)
+        self.data
+            .visit_mode(self.hex, |_, _| {})
+            .div_ceil(LINES)
+            .max(1)
     }
     pub fn advance(&mut self, forward: bool) -> bool {
         let next = if forward {
@@ -186,7 +194,7 @@ impl Preview {
             151,
             if self.loading || self.data.error.is_some() {
                 b"Leitura"
-            } else if self.data.text() {
+            } else if self.data.text() && !self.hex {
                 b"Texto"
             } else {
                 BINARY_LABEL
@@ -221,7 +229,7 @@ impl Preview {
                 paper,
             );
         } else {
-            self.data.visit_lines(|row, line| {
+            self.data.visit_mode(self.hex, |row, line| {
                 if row / LINES == self.page {
                     label(
                         pixels,

@@ -20,6 +20,7 @@ pub enum Command {
     Copy(crate::file_copy::Source, [u8; 32]),
 }
 pub struct Workspace {
+    pub workbench: crate::workbench::Panel,
     pub calculator: crate::calculator::Calculator,
     pub(crate) pointer_capture: Option<crate::pointer_capture::Capture>,
     pub(crate) pointer_cancelled: usize,
@@ -43,6 +44,7 @@ pub struct Workspace {
 impl Workspace {
     pub const fn new() -> Self {
         Self {
+            workbench: crate::workbench::Panel::new(),
             calculator: crate::calculator::Calculator::new(),
             pointer_capture: None,
             pointer_cancelled: 0,
@@ -65,6 +67,7 @@ impl Workspace {
         }
     }
     pub fn open(&mut self, app: App) -> Command {
+        self.workbench.open = false;
         self.notes.tools.open = false;
         self.terminal_search = false;
         self.pointer_capture = None;
@@ -105,7 +108,8 @@ impl Workspace {
             && !self.launcher.open
             && self.dialog.is_none()
             && !self.terminal_search
-            && event != Event::Key(6)
+            && !self.workbench.open
+            && event != Event::Key(6) && event != Event::Key(5)
             && matches!(event, Event::Key(_))
     }
     pub fn handle(&mut self, event: Event) -> Command {
@@ -113,6 +117,19 @@ impl Workspace {
             return crate::pointer_capture::handle(self, intent);
         }
         self.pointer_capture = None;
+        if self.workbench.open {
+            match event {
+                Event::Open(_) | Event::Files | Event::Terminal | Event::Launcher | Event::Overview | Event::Activity => self.workbench.open=false,
+                _ => return crate::workbench::handle(self,event),
+            }
+        }
+        if self.dialog.is_none() && !self.launcher.open && self.session.panel == crate::session::Panel::None
+            && !self.notes.tools.open && !self.notes.search.replace.open
+            && (event == Event::Key(5) || matches!(event,Event::Click(x,y) if controls::contains(crate::workbench::MENU,x,y))) {
+            self.terminal_search=false;
+            self.workbench.show();
+            return Command::Paint;
+        }
         match event {
             Event::Launcher => {
                 self.session.panel = crate::session::Panel::None;
@@ -663,5 +680,6 @@ impl Workspace {
         if let Some(dialog) = self.dialog.as_ref() {
             dialog.paint(pixels, theme);
         }
+        if self.workbench.open { crate::workbench::paint(self,pixels,theme); }
     }
 }

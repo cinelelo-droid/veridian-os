@@ -52,6 +52,7 @@ const PAGES: &[&[&[u8]]] = &[
         b"Ctrl+F pesquisa. Ctrl+G abre ferramentas; Ctrl+O mostra estrutura.",
         b"Ctrl+S guarda na RAM; Ctrl+N limpa a nota atual.",
         b"Ctrl+T novo separador. Ctrl+Tab alterna. Ctrl+W fecha.",
+        b"Ctrl+E: modelos, Markdown, pesquisa global, comparar e proteger.",
     ],
     &[
         b"Navegar e ler ficheiros",
@@ -61,6 +62,7 @@ const PAGES: &[&[&[u8]]] = &[
         b"Ctrl+B guarda um favorito. Recentes guarda leituras aceites.",
         b"Copiar p/ RAM cria um nome novo; nao substitui ficheiros.",
         b"Favoritos, Recentes e ficheiros RAM duram esta sessao.",
+        b"Ctrl+E: filtros avancados, procurar bytes e inspecionar offsets.",
     ],
     &[
         b"Calculadora de inteiros (F12)",
@@ -69,6 +71,7 @@ const PAGES: &[&[&[u8]]] = &[
         b"A insere o ultimo resultado valido. Setas recuperam calculos.",
         b"Overflow e divisao por zero recusam a operacao.",
         b"A memoria e o historico duram esta sessao.",
+        b"Ctrl+E abre o modo programador e o conversor de unidades.",
     ],
 ];
 pub struct Help {

@@ -3423,7 +3423,11 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     // U59 relocates staging from910..934 into1440..1500 (60 slots),
     // after the shell reserve1340..1440 and below agent idx-1 at1500.
     // AGENT_MEM_UNTYPED_SLOTS owns1065..1112; it is NOT free.
-    // Old console band stays vacant; no new authority or TCB.
+    // U71: reserve1200..1340 in INIT root, freeing1440..1500. The
+    // legacy1200/1300 rodata probes now run in BOOTCHECK root (Wave A c3);
+    // provision_bootcheck_authority mints into spec.cnode_slot, never init root.
+    // This is an explicit staging-budget relocation, not a child grant or ABI change.
+    // Full shell1340..1440 and agent-memory1065..1112 stay reserved.
     // The image observer measures PT_LOAD +4 stack +1 DDENV, refusing overflow.
     DriverDomainSpec {
         elf_name: "console.elf",
@@ -3434,8 +3438,8 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         tcb_slot: 891,
         anchor_base: 899,
         stage_span: SlotSpan {
-            base: 1440,
-            limit: 1500,
+            base: 1200,
+            limit: 1340,
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,

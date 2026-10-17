@@ -44,6 +44,8 @@ pub fn tab_close(row: usize) -> Rect {
     Rect::new(48 + row * 162 + 132, 112, 20, 20)
 }
 pub struct Notes {
+    pub locked: u8,
+    pub clips: crate::clipboard::Clips,
     pub tools: crate::text_tools::Panel,
     pub notebook: crate::notebook::Notebook,
     pub completion_notice: Option<&'static str>,
@@ -60,8 +62,53 @@ pub struct Notes {
     pub status: Option<&'static str>,
 }
 impl Notes {
+    pub fn is_locked(&self) -> bool {
+        self.locked & (1 << self.notebook.active) != 0
+    }
+    pub fn writable(&mut self) -> bool {
+        if self.is_locked() {
+            self.status = Some("Documento protegido contra edicao.");
+            false
+        } else {
+            true
+        }
+    }
+    /// Shared mutation entry for workbench tools. A failed preflight leaves history intact.
+    pub fn apply_bytes(&mut self, bytes: &[u8], whole: bool) -> Result<(), &'static str> {
+        if !self.writable() {
+            return Err("Documento protegido contra edicao.");
+        }
+        Document::validate(bytes)?;
+        let (a, b) = if whole {
+            (0, self.document.text.len)
+        } else {
+            self.range()
+        };
+        if bytes.len() > 1024 - (self.document.text.len - (b - a)) {
+            return Err("Limite de 1024 bytes; texto mantido.");
+        }
+        self.replace(a, b, bytes);
+        Ok(())
+    }
+    pub fn paste_clip(&mut self, index: usize) -> Result<(), &'static str> {
+        if !self.writable() {
+            return Err("Documento protegido contra edicao.");
+        }
+        if index >= self.clips.len {
+            return Err("A area de transferencia esta vazia.");
+        }
+        self.clipboard = self.clips.entries[index];
+        let (a, b) = self.range();
+        if self.clipboard.len > 1024 - (self.document.text.len - (b - a)) {
+            return Err("Limite de 1024 bytes; texto mantido.");
+        }
+        self.action(Action::Paste);
+        Ok(())
+    }
     pub const fn new() -> Self {
         Self {
+            locked: 0,
+            clips: crate::clipboard::Clips::new(),
             tools: crate::text_tools::Panel::new(),
             notebook: crate::notebook::Notebook::new(),
             completion_notice: None,
@@ -388,6 +435,9 @@ impl Notes {
         }
     }
     pub fn tool_transform(&mut self, operation: crate::text_tools::Transform) {
+        if !self.writable() {
+            return;
+        }
         self.history.sync(&self.document, self.revision);
         let selection = self.selection();
         match crate::text_tools::apply(&mut self.document, selection, operation) {
@@ -410,6 +460,7 @@ impl Notes {
         self.revision != self.saved_revision
     }
     pub fn reset(&mut self) {
+        self.locked &= !(1 << self.notebook.active);
         self.document = Document::new();
         self.advance_revision();
         self.clear_edit_state();
@@ -418,6 +469,9 @@ impl Notes {
         self.status = None;
     }
     pub fn import(&mut self, data: &crate::file_preview::Data) -> Result<(), &'static str> {
+        if !self.writable() {
+            return Err("Documento protegido contra edicao.");
+        }
         if self.pending.is_some() {
             return Err("Espera pela gravacao.");
         }
@@ -451,6 +505,11 @@ impl Notes {
     pub fn clipboard_len(&self) -> usize {
         self.clipboard.len
     }
+    pub fn clear_clips(&mut self) {
+        self.clips.clear();
+        self.clipboard.bytes.fill(0);
+        self.clipboard.clear();
+    }
     fn range(&self) -> (usize, usize) {
         self.selection()
             .unwrap_or((self.document.text.cursor, self.document.text.cursor))
@@ -470,6 +529,9 @@ impl Notes {
         }
     }
     fn replace(&mut self, start: usize, end: usize, bytes: &[u8]) {
+        if !self.writable() {
+            return;
+        }
         self.history.sync(&self.document, self.revision);
         let result = self.document.replace(start, end, bytes);
         self.edited(result);
@@ -480,6 +542,7 @@ impl Notes {
             self.clipboard.cursor = self.clipboard.len;
             self.clipboard.bytes[..self.clipboard.len]
                 .copy_from_slice(&self.document.text.bytes[start..end]);
+            self.clips.push(self.clipboard.value());
             self.status = Some("Texto copiado para a area de transferencia da sessao.");
             true
         } else {
@@ -489,6 +552,13 @@ impl Notes {
     }
     #[inline(never)]
     fn action(&mut self, action: Action) {
+        if matches!(
+            action,
+            Action::Undo | Action::Redo | Action::Cut | Action::Paste
+        ) && !self.writable()
+        {
+            return;
+        }
         match action {
             Action::Undo | Action::Redo => {
                 self.history.sync(&self.document, self.revision);
@@ -673,6 +743,9 @@ impl Notes {
         }
     }
     fn line_action(&mut self, duplicate: bool) {
+        if !self.writable() {
+            return;
+        }
         self.history.sync(&self.document, self.revision);
         let result = if duplicate {
             crate::text_navigation::duplicate(&mut self.document)
@@ -709,6 +782,9 @@ impl Notes {
         }
     }
     pub fn replace_matches(&mut self, all: bool) {
+        if !self.writable() {
+            return;
+        }
         let boundary = self
             .selection()
             .filter(|&(a, b)| {
@@ -923,7 +999,9 @@ impl Notes {
             theme,
             368,
             150,
-            if self.dirty() {
+            if self.is_locked() {
+                b"Protegido"
+            } else if self.dirty() {
                 b"Alterado"
             } else {
                 b"Sem alteracoes"

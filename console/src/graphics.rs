@@ -542,7 +542,7 @@ unsafe fn route_inputs(workspace: &mut crate::workspace::Workspace, desktop: &mu
             focus_before,
             (focus_before & !255)
                 | workspace.session.visible.map(|app| crate::ui_focus::destination(app,
-                    workspace.launcher.open || workspace.session.panel != crate::session::Panel::None || workspace.terminal_search)).unwrap_or(0),
+                    workspace.workbench.open || workspace.launcher.open || workspace.session.panel != crate::session::Panel::None || workspace.terminal_search)).unwrap_or(0),
             Ordering::AcqRel,
             Ordering::Acquire,
         );
@@ -551,7 +551,7 @@ unsafe fn route_inputs(workspace: &mut crate::workspace::Workspace, desktop: &mu
             Ordering::Release,
         );
         APPLICATION_VISIBLE = workspace.session.visible != Some(App::Terminal)
-            || workspace.launcher.open || workspace.session.panel != crate::session::Panel::None;
+            || workspace.workbench.open || workspace.launcher.open || workspace.session.panel != crate::session::Panel::None;
         ACTIVE = if APPLICATION_VISIBLE {
             workspace.active as u8
         } else {
@@ -631,6 +631,7 @@ pub fn compose_step() {
                     workspace.paint(&mut strip, desktop.theme());
                 } else {
                     desktop.paint_in(&mut strip, workspace.session.layout());
+                    if workspace.workbench.open {crate::workbench::paint(workspace,&mut strip,desktop.theme());}
                 }
                 crate::components::toolbar(&mut strip,desktop.theme(),workspace.session.layout(),
                     workspace.session.visible.map(|app| app as u8).unwrap_or(255));
@@ -667,6 +668,13 @@ pub fn compose_step() {
                     print("[CALC] input=");if let Ok(value)=core::str::from_utf8(workspace.calculator.input.value()) {print(value);}
                     print(" result=");if let Some(value)=workspace.calculator.result {let mut digits=[0;21];if let Ok(s)=core::str::from_utf8(crate::calculator::number(value,&mut digits)) {print(s);}}else {print("none");}
                     print(" history=");decimal(workspace.calculator.len);print(" status=");print(workspace.calculator.error.unwrap_or("ready"));print("\n");
+                }
+                if workspace.workbench.open {
+                    print("[WORKBENCH] mode=");decimal(match workspace.workbench.mode {crate::workbench::Mode::Catalog=>0,crate::workbench::Mode::Tool(t)=>t as usize+1});
+                    print(" query=");if let Ok(s)=core::str::from_utf8(workspace.workbench.query.value()){print(s);}
+                    print(" selected=");decimal(workspace.workbench.selected);print(" value=");if let Some(v)=workspace.workbench.value{decimal(v as usize);}else{print("none");}
+                    print(" result=");if let Ok(s)=core::str::from_utf8(workspace.workbench.result.value()){print(s);}
+                    print(" status=");print(workspace.workbench.status.unwrap_or("ready"));print("\n");
                 }
                 print("[STYLE] accent=");decimal(workspace.preferences.accent as usize);print(" colour=");decimal(desktop.theme().palette.accent as usize);print("\n");
                 if workspace.active==App::Files {
@@ -841,7 +849,7 @@ pub fn compose_step() {
                         print(" page=");
                         decimal(preview.page);
                         print(" mode=");
-                        print(if preview.data.text() { "text" } else { "hex" });
+                        print(if preview.data.text() && !preview.hex { "text" } else { "hex" });
                         print(" status=");
                         print(if preview.loading {
                             "loading"

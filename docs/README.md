@@ -6,6 +6,8 @@ what it is and who it's for.
 
 ## User-facing
 
+- [U71_NATIVE_WORKBENCH.md](U71_NATIVE_WORKBENCH.md) — Oficina nativa: quinze grupos de implementação, ferramentas para documentos, inspeção de ficheiros e cálculo, com reserva de expansão medida.
+
 - [QUICKSTART.md](QUICKSTART.md) — the TCG boot path verbatim:
   prerequisites, the one-command run, expected output, the honesty
   boundary. For anyone booting the system.

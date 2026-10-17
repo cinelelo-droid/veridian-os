@@ -1,0 +1,9 @@
+TIMESTAMP: 2026-10-17 UTC
+RUNNER: Codex second implementation architect; native QEMU TCG, one CPU, no KVM/hardware claim.
+BASE: 3d7a9b5d605dc8aaf2b07c75b3aad52f517f9037 (completed U70).
+BRANCH: feat/u71-native-workbench
+COMMITS: track u71: (exact publication commit recorded in the outside-tree receipt).
+SCOPE: Fifteen native implementation groups, documented in docs/U71_NATIVE_WORKBENCH.md. Explicit console INIT-root staging relocation1200..1340; shell reserve and child authority unchanged.
+GATES: Final measured results are retained in kernel/logs/u71/validation.json; mandatory Cargo configurations and frozen ABI are re-derived at publication HEAD.
+DELIVERABLES: Production modules, integrated native workbench, functional and pixel regressions, resource census with collision controls, native observer, original screenshots and pinned receipts.
+NEVER_TOUCHED: kernel/src; shared/ frozen wires; shell; tmpfs; userland_rt; font assets; normative docs/ring0; existing ledger rows; parked direct-map retention files.

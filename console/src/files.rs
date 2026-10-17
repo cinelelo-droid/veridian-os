@@ -234,11 +234,7 @@ impl Browser {
             .take(self.snapshot.len)
             .enumerate()
         {
-            if self.query.len == 0
-                || row
-                    .name()
-                    .windows(self.query.len)
-                    .any(|w| w.eq_ignore_ascii_case(self.query.value()))
+            if crate::preview_tools::matches(row,self.query.value())
             {
                 self.view[self.visible] = index;
                 self.visible += 1;

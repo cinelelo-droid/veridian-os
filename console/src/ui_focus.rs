@@ -9,7 +9,7 @@ pub fn destination(app: App, overlay: bool) -> usize {
 }
 pub fn requested(old: usize, event: Event) -> Option<usize> {
     let low = match event {
-        Event::Key(6) if old & 255 == App::Terminal as usize => App::Terminal as usize | OVERLAY,
+        Event::Key(5 | 6) if old & 255 == App::Terminal as usize => App::Terminal as usize | OVERLAY,
         Event::Pointer(intent) if intent.phase == crate::pointer_events::Phase::Start => {
             (old & 127) | OVERLAY
         }

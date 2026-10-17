@@ -78,6 +78,14 @@ mod keyboard;
 mod file_history;
 mod outline;
 mod compact_text;
+mod clipboard;
+mod text_batch;
+mod notebook_query;
+mod markup;
+mod preview_tools;
+mod integer_expr;
+mod units;
+mod workbench;
 mod launcher;
 mod input_lease;
 mod ui_focus;
@@ -469,7 +477,7 @@ fn uart_drain_rx() -> u32 {
             let key = unsafe { (&mut *(&raw mut KEYBOARD)).feed(raw) };
             match key {
                 Some(keyboard::Key::Byte(byte)) => {
-                    if graphics::application_focused() || byte == 6 {
+                    if graphics::application_focused() || byte == 6 || byte == 5 {
                         graphics::request_event(desktop_events::Event::Key(byte));
                         continue;
                     }

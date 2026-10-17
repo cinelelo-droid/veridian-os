@@ -1,0 +1,754 @@
+//! Native tool catalogue/controller. Pure model changes; no IPC or device access.
+use crate::{
+    actions::App,
+    buffer::Buffer,
+    canvas::{self, Paint, Pixels},
+    controls,
+    desktop_events::Event,
+    keyboard::Navigation,
+    layout::Rect,
+    theme::Theme,
+    workspace::{Command, Workspace},
+};
+pub const MENU: Rect = Rect::new(418, 0, 116, 27);
+pub const FIELD: Rect = Rect::new(128, 166, 544, 30);
+pub const BACK: Rect = Rect::new(128, 466, 124, 28);
+pub const RUN: Rect = Rect::new(548, 466, 124, 28);
+pub const SECOND: Rect = Rect::new(394, 466, 144, 28);
+pub fn row(i: usize) -> Rect {
+    Rect::new(128, 208 + i * 30, 544, 28)
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tool {
+    Templates,
+    Clean,
+    Sort,
+    Unique,
+    Preview,
+    AllSearch,
+    Clips,
+    Compare,
+    Lock,
+    Filter,
+    Find,
+    HexFind,
+    Offset,
+    HexView,
+    Programmer,
+    Units,
+}
+pub struct Entry {
+    pub tool: Tool,
+    pub title: &'static [u8],
+    pub detail: &'static [u8],
+}
+pub const CATALOG: &[Entry] = &[
+    Entry {
+        tool: Tool::Templates,
+        title: b"Notas: modelos de documentos",
+        detail: b"Reuniao, projeto e lista de tarefas; insercao atomica.",
+    },
+    Entry {
+        tool: Tool::Clean,
+        title: b"Notas: limpar espacos e linhas vazias",
+        detail: b"Documento inteiro; remove espacos finais e vazios repetidos.",
+    },
+    Entry {
+        tool: Tool::Sort,
+        title: b"Notas: ordenar linhas",
+        detail: b"Selecao ou documento inteiro; ordem ASCII estavel.",
+    },
+    Entry {
+        tool: Tool::Unique,
+        title: b"Notas: ordenar e remover duplicados",
+        detail: b"Selecao ou documento inteiro; uma etapa de desfazer.",
+    },
+    Entry {
+        tool: Tool::Preview,
+        title: b"Notas: pre-visualizar Markdown",
+        detail: b"Titulos, tarefas, citacoes e blocos de codigo; so leitura.",
+    },
+    Entry {
+        tool: Tool::AllSearch,
+        title: b"Notas: pesquisar todos os separadores",
+        detail: b"Pesquisa ASCII sem distinguir maiusculas; Enter abre resultado.",
+    },
+    Entry {
+        tool: Tool::Clips,
+        title: b"Notas: historico da area de transferencia",
+        detail: b"Quatro textos completos; Enter cola, Limpar apaga todos.",
+    },
+    Entry {
+        tool: Tool::Compare,
+        title: b"Notas: comparar separadores",
+        detail: b"Compara linhas na mesma posicao; Tab muda o outro documento.",
+    },
+    Entry {
+        tool: Tool::Lock,
+        title: b"Notas: proteger ou permitir edicao",
+        detail: b"Protecao por separador; permite navegar, copiar e guardar.",
+    },
+    Entry {
+        tool: Tool::Filter,
+        title: b"Ficheiros: filtro avancado",
+        detail: b"AND: *.txt !old ext:txt min:10 max:900 type:file/dir/exec",
+    },
+    Entry {
+        tool: Tool::Find,
+        title: b"Ficheiros: procurar texto no conteudo",
+        detail: b"Pesquisa apenas os ate 1024 bytes capturados; sem distinguir caixa.",
+    },
+    Entry {
+        tool: Tool::HexFind,
+        title: b"Ficheiros: procurar sequencia hexadecimal",
+        detail: b"Exemplo: 48 65 6C 6C 6F. Nao le alem do prefixo capturado.",
+    },
+    Entry {
+        tool: Tool::Offset,
+        title: b"Ficheiros: ir para byte e inspecionar",
+        detail: b"Offset decimal ou 0xHEX; mostra decimal, hexadecimal e binario.",
+    },
+    Entry {
+        tool: Tool::HexView,
+        title: b"Ficheiros: alternar vista hexadecimal",
+        detail: b"Texto e bytes partilham os mesmos dados e o mesmo limite.",
+    },
+    Entry {
+        tool: Tool::Programmer,
+        title: b"Calculo: modo programador de 64 bits",
+        detail: b"0xHEX, 0bBIN, + - * / % & | ^ ~ << >> e parenteses.",
+    },
+    Entry {
+        tool: Tool::Units,
+        title: b"Calculo: converter unidades exatas",
+        detail: b"Exemplo: 12.5 km m. Ate seis casas; sem arredondamento.",
+    },
+];
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    Catalog,
+    Tool(Tool),
+}
+pub struct Panel {
+    pub open: bool,
+    pub mode: Mode,
+    pub query: Buffer<64>,
+    pub selected: usize,
+    pub top: usize,
+    pub other: usize,
+    pub hit: Option<usize>,
+    pub status: Option<&'static str>,
+    pub value: Option<u64>,
+    pub result: Buffer<64>,
+    pub scratch: Buffer<1024>,
+}
+impl Panel {
+    pub const fn new() -> Self {
+        Self {
+            open: false,
+            mode: Mode::Catalog,
+            query: Buffer::new(),
+            selected: 0,
+            top: 0,
+            other: 0,
+            hit: None,
+            status: None,
+            value: None,
+            result: Buffer::new(),
+            scratch: Buffer::new(),
+        }
+    }
+    pub fn show(&mut self) {
+        self.open = true;
+        self.mode = Mode::Catalog;
+        self.query.clear();
+        self.selected = 0;
+        self.top = 0;
+        self.status = None;
+    }
+    fn matches(&self, e: &Entry) -> bool {
+        self.query.len == 0
+            || e.title
+                .windows(self.query.len)
+                .any(|s| s.eq_ignore_ascii_case(self.query.value()))
+    }
+    fn count(&self, w: &Workspace) -> usize {
+        match self.mode {
+            Mode::Catalog => CATALOG.iter().filter(|e| self.matches(e)).count(),
+            Mode::Tool(Tool::Templates) => crate::text_batch::TEMPLATES.len(),
+            Mode::Tool(Tool::Clips) => w.notes.clips.len,
+            Mode::Tool(Tool::AllSearch) => {
+                crate::notebook_query::visit(&w.notes, self.query.value(), |_| {})
+            }
+            Mode::Tool(Tool::Compare) => other_bytes(w).map_or(0, |b| {
+                crate::notebook_query::differences(w.notes.document.text.value(), b, |_| {})
+            }),
+            Mode::Tool(Tool::Preview) => {
+                crate::markup::visit(w.notes.document.text.value(), |_, _, _| {})
+            }
+            _ => 0,
+        }
+    }
+}
+fn other_bytes(w: &Workspace) -> Option<&[u8]> {
+    let tab = w.workbench.other;
+    (tab != w.notes.notebook.active && w.notes.notebook.live.get(tab).copied().unwrap_or(false))
+        .then(|| crate::notebook_query::bytes(&w.notes, tab))
+}
+fn activate(w: &mut Workspace, tool: Tool) {
+    if matches!(
+        tool,
+        Tool::Filter | Tool::Find | Tool::HexFind | Tool::Offset | Tool::HexView
+    ) && w.active != App::Files
+    {
+        w.workbench.status = Some("Abre Ficheiros (F2) e escolhe este comando.");
+        return;
+    }
+    if matches!(
+        tool,
+        Tool::Find | Tool::HexFind | Tool::Offset | Tool::HexView
+    ) && w
+        .files
+        .preview
+        .as_ref()
+        .is_none_or(|p| p.loading || p.data.error.is_some())
+    {
+        w.workbench.status = Some("Abre primeiro um ficheiro e espera pela leitura.");
+        return;
+    }
+    if !matches!(
+        tool,
+        Tool::Filter
+            | Tool::Find
+            | Tool::HexFind
+            | Tool::Offset
+            | Tool::HexView
+            | Tool::Programmer
+            | Tool::Units
+    ) {
+        let _ = w.open(App::Notes);
+        w.workbench.open = true;
+    }
+    w.workbench.mode = Mode::Tool(tool);
+    w.workbench.query.clear();
+    w.workbench.selected = 0;
+    w.workbench.top = 0;
+    w.workbench.hit = None;
+    w.workbench.value = None;
+    w.workbench.result.clear();
+    w.workbench.status = None;
+    match tool {
+        Tool::Lock => {
+            w.notes.locked ^= 1 << w.notes.notebook.active;
+            w.notes.status = Some(if w.notes.is_locked() {
+                "Documento protegido contra edicao."
+            } else {
+                "Edicao permitida."
+            });
+            w.workbench.open = false;
+        }
+        Tool::Clean | Tool::Sort | Tool::Unique => {
+            let (a, b) = if tool == Tool::Clean {
+                (0, w.notes.document.text.len)
+            } else {
+                w.notes
+                    .selection()
+                    .unwrap_or((0, w.notes.document.text.len))
+            };
+            let op = match tool {
+                Tool::Clean => crate::text_batch::Operation::Clean,
+                Tool::Sort => crate::text_batch::Operation::Sort,
+                _ => crate::text_batch::Operation::Unique,
+            };
+            let result = crate::text_batch::apply(
+                &w.notes.document.text.bytes[a..b],
+                op,
+                &mut w.workbench.scratch,
+            )
+            .and_then(|_| {
+                if !w.notes.writable() {
+                    return Err("Documento protegido contra edicao.");
+                }
+                w.notes.anchor = Some(a);
+                w.notes.document.text.cursor = b;
+                w.notes.apply_bytes(w.workbench.scratch.value(), false)
+            });
+            w.workbench.status = Some(match result {
+                Ok(()) => "Transformacao aplicada. Ctrl+Z desfaz numa etapa.",
+                Err(e) => e,
+            });
+        }
+        Tool::Compare => {
+            w.workbench.other = (0..4)
+                .find(|&i| i != w.notes.notebook.active && w.notes.notebook.live[i])
+                .unwrap_or(w.notes.notebook.active);
+        }
+        Tool::Filter => {
+            w.workbench.query.insert(w.files.query.value());
+        }
+        Tool::HexView => {
+            let p = w.files.preview.as_mut().unwrap();
+            p.hex = !p.hex;
+            p.page = 0;
+            w.workbench.open = false;
+        }
+        _ => {}
+    }
+}
+fn run(w: &mut Workspace) {
+    let selected = w.workbench.selected;
+    let Mode::Tool(tool) = w.workbench.mode else {
+        if let Some(e) = CATALOG
+            .iter()
+            .filter(|e| w.workbench.matches(e))
+            .nth(selected)
+        {
+            activate(w, e.tool);
+        }
+        return;
+    };
+    if matches!(tool, Tool::Find | Tool::HexFind | Tool::Offset)
+        && w.files
+            .preview
+            .as_ref()
+            .is_none_or(|p| p.loading || p.data.error.is_some())
+    {
+        w.workbench.status = Some("Pre-visualizacao indisponivel; volta a abrir o ficheiro.");
+        return;
+    }
+    if matches!(
+        tool,
+        Tool::Clean | Tool::Sort | Tool::Unique | Tool::Preview
+    ) {
+        w.workbench.open = false;
+        return;
+    }
+    let result = match tool {
+        Tool::Templates => crate::text_batch::TEMPLATES
+            .get(selected)
+            .ok_or("Modelo indisponivel.")
+            .and_then(|(_, text)| w.notes.apply_bytes(text, false)),
+        Tool::Clips => w.notes.paste_clip(selected),
+        Tool::AllSearch => {
+            let mut hit = None;
+            let mut i = 0;
+            crate::notebook_query::visit(&w.notes, w.workbench.query.value(), |h| {
+                if i == selected {
+                    hit = Some(h);
+                }
+                i += 1;
+            });
+            hit.ok_or("Sem resultados.")
+                .and_then(|h| crate::notebook_query::jump(&mut w.notes, h))
+        }
+        Tool::Compare => {
+            let mut hit = None;
+            let mut i = 0;
+            if let Some(b) = other_bytes(w) {
+                crate::notebook_query::differences(w.notes.document.text.value(), b, |d| {
+                    if i == selected {
+                        hit = Some(d);
+                    }
+                    i += 1;
+                });
+            }
+            hit.ok_or("Sem diferencas; Tab escolhe outro documento.")
+                .map(|d| {
+                    w.notes.anchor = None;
+                    w.notes.document.text.cursor = d.left.min(w.notes.document.text.len);
+                    w.notes.document.sync_cursor();
+                })
+        }
+        Tool::Filter => {
+            if w.workbench.query.len > 32 {
+                Err("Filtro limitado a 32 caracteres.")
+            } else {
+                w.files.query.clear();
+                w.files.query.insert(w.workbench.query.value());
+                w.files.rebuild();
+                w.files.searching = false;
+                Ok(())
+            }
+        }
+        Tool::Find | Tool::HexFind => {
+            let p = w.files.preview.as_mut().unwrap();
+            let from = w.workbench.hit.map_or(0, |n| n + 1);
+            crate::preview_tools::find(
+                &p.data.bytes[..p.data.len],
+                w.workbench.query.value(),
+                from,
+                tool == Tool::HexFind,
+            )
+            .ok_or("Sem resultado ou sequencia hexadecimal invalida.")
+            .map(|at| {
+                w.workbench.hit = Some(at);
+                w.workbench.value = Some(at as u64);
+                p.hex = true;
+                p.page = at / (12 * crate::file_preview::LINES);
+            })
+        }
+        Tool::Offset => {
+            let p = w.files.preview.as_mut().unwrap();
+            crate::preview_tools::unsigned(w.workbench.query.value())
+                .filter(|&n| n < (p.data.len as u64))
+                .ok_or("Byte fora do prefixo capturado (ate 1024).")
+                .map(|n| {
+                    w.workbench.hit = Some(n as usize);
+                    w.workbench.value = Some(p.data.bytes[n as usize] as u64);
+                    p.hex = true;
+                    p.page = n as usize / (12 * crate::file_preview::LINES);
+                })
+        }
+        Tool::Programmer => crate::integer_expr::evaluate(w.workbench.query.value())
+            .map(|v| w.workbench.value = Some(v)),
+        Tool::Units => crate::units::convert(w.workbench.query.value())
+            .map(|v| crate::units::format(v, &mut w.workbench.result)),
+        _ => Ok(()),
+    };
+    match result {
+        Ok(()) => {
+            w.workbench.status = Some("Concluido.");
+            if matches!(
+                tool,
+                Tool::Templates | Tool::Clips | Tool::AllSearch | Tool::Compare | Tool::Filter
+            ) {
+                w.workbench.open = false;
+            }
+        }
+        Err(e) => w.workbench.status = Some(e),
+    }
+}
+fn navigate(w: &mut Workspace, key: Navigation) {
+    let count = w.workbench.count(w);
+    let step = if matches!(key, Navigation::PageUp | Navigation::PageDown) {
+        8
+    } else {
+        1
+    };
+    let forward = matches!(key, Navigation::Down | Navigation::PageDown);
+    if w.workbench.mode == Mode::Tool(Tool::Preview) {
+        w.workbench.top = if forward {
+            (w.workbench.top + step).min(count.saturating_sub(11))
+        } else {
+            w.workbench.top.saturating_sub(step)
+        };
+    } else {
+        w.workbench.selected = if forward {
+            (w.workbench.selected + step).min(count.saturating_sub(1))
+        } else {
+            w.workbench.selected.saturating_sub(step)
+        };
+        w.workbench.top = w.workbench.selected / 8 * 8;
+    }
+}
+pub fn handle(w: &mut Workspace, event: Event) -> Command {
+    match event {
+        Event::Key(27) => {
+            if w.workbench.mode == Mode::Catalog {
+                w.workbench.open = false;
+            } else {
+                w.workbench.show();
+            }
+        }
+        Event::Key(10 | 13) => run(w),
+        Event::Key(9) if w.workbench.mode == Mode::Tool(Tool::Compare) => {
+            for offset in 1..=4 {
+                let i = (w.workbench.other + offset) % 4;
+                if i != w.notes.notebook.active && w.notes.notebook.live[i] {
+                    w.workbench.other = i;
+                    break;
+                }
+            }
+            w.workbench.selected = 0;
+            w.workbench.top = 0;
+        }
+        Event::Key(b) => {
+            if !matches!(
+                w.workbench.mode,
+                Mode::Tool(
+                    Tool::Preview
+                        | Tool::Templates
+                        | Tool::Clips
+                        | Tool::Compare
+                        | Tool::Clean
+                        | Tool::Sort
+                        | Tool::Unique
+                )
+            ) {
+                if w.workbench.query.key(b) {
+                    w.workbench.selected = 0;
+                    w.workbench.top = 0;
+                    w.workbench.hit = None;
+                    w.workbench.value = None;
+                    w.workbench.result.clear();
+                    w.workbench.status = None;
+                } else if (32..=126).contains(&b) {
+                    w.workbench.status = Some("Campo limitado a 64 caracteres.");
+                }
+            }
+        }
+        Event::Edit(e) => w.workbench.query.edit(e),
+        Event::Navigate(n) => navigate(w, n),
+        Event::Click(x, y) => {
+            if controls::contains(BACK, x, y) {
+                return handle(w, Event::Key(27));
+            }
+            if controls::contains(RUN, x, y) {
+                run(w);
+            } else if controls::contains(SECOND, x, y) {
+                match w.workbench.mode {
+                    Mode::Tool(Tool::Clips) => {
+                        w.notes.clear_clips();
+                        w.workbench.selected = 0;
+                        w.workbench.status = Some("Historico e area de transferencia apagados.");
+                    }
+                    Mode::Tool(Tool::Find | Tool::HexFind | Tool::Offset) => {
+                        w.workbench.open = false
+                    }
+                    Mode::Tool(Tool::Compare) => return handle(w, Event::Key(9)),
+                    _ => {}
+                }
+            } else if y >= 208
+                && y < 448
+                && x >= 128
+                && x < 672
+                && !matches!(w.workbench.mode, Mode::Tool(Tool::Preview))
+            {
+                let i = w.workbench.top + (y - 208) / 30;
+                if i < w.workbench.count(w) {
+                    w.workbench.selected = i;
+                    run(w);
+                }
+            }
+        }
+        _ => {}
+    }
+    Command::Paint
+}
+pub fn paint(w: &Workspace, p: &mut dyn Pixels, t: &Theme) {
+    let s = &w.workbench;
+    let paper = Paint::Solid(t.palette.paper);
+    canvas::rect(p, 108, 104, 584, 400, Paint::Solid(t.palette.window_border));
+    canvas::rect(p, 110, 106, 580, 396, paper);
+    let title = match s.mode {
+        Mode::Catalog => b"Oficina - comandos e ferramentas" as &[u8],
+        Mode::Tool(tool) => CATALOG.iter().find(|e| e.tool == tool).unwrap().title,
+    };
+    controls::text(p, t, 128, 118, title, false);
+    let detail = match s.mode {
+        Mode::Catalog => {
+            b"Pesquisa comandos. Setas selecionam. Enter executa. Ctrl+E abre." as &[u8]
+        }
+        Mode::Tool(tool) => CATALOG.iter().find(|e| e.tool == tool).unwrap().detail,
+    };
+    controls::name_label(p, 128, 144, detail, 544, t.palette.muted, paper);
+    controls::button(p, t, FIELD, b"", true);
+    canvas::label(
+        p,
+        136,
+        173,
+        s.query.value(),
+        crate::fonts::MONO,
+        t.palette.paper,
+        Paint::Solid(t.palette.accent),
+    );
+    if matches!(
+        s.mode,
+        Mode::Catalog
+            | Mode::Tool(
+                Tool::AllSearch
+                    | Tool::Filter
+                    | Tool::Find
+                    | Tool::HexFind
+                    | Tool::Offset
+                    | Tool::Programmer
+                    | Tool::Units
+            )
+    ) {
+        canvas::rect(
+            p,
+            136 + s.query.cursor * 8,
+            173,
+            crate::accessibility::caret_width(t),
+            16,
+            Paint::Solid(t.palette.paper),
+        );
+    }
+    let mut index = 0;
+    let mut draw = |text: &[u8], prefix: Option<usize>| {
+        let i = index;
+        index += 1;
+        if i < s.top || i >= s.top + 8 {
+            return;
+        }
+        let r = row(i - s.top);
+        controls::button(p, t, r, b"", i == s.selected);
+        let ink = if i == s.selected {
+            t.palette.paper
+        } else {
+            t.palette.ink
+        };
+        controls::name_label(
+            p,
+            if prefix.is_some() { 184 } else { 136 },
+            r.y + 7,
+            text,
+            if prefix.is_some() { 478 } else { 528 },
+            ink,
+            if i == s.selected {
+                Paint::Solid(t.palette.accent)
+            } else {
+                paper
+            },
+        );
+        if let Some(n) = prefix {
+            controls::number(p, t, 136, r.y + 7, n as u64);
+        }
+    };
+    match s.mode {
+        Mode::Catalog => {
+            for e in CATALOG.iter().filter(|e| s.matches(e)) {
+                draw(e.title, None);
+            }
+        }
+        Mode::Tool(Tool::Templates) => {
+            for &(title, _) in crate::text_batch::TEMPLATES {
+                draw(title, None);
+            }
+        }
+        Mode::Tool(Tool::Clips) => {
+            for i in 0..w.notes.clips.len {
+                draw(w.notes.clips.entries[i].value(), Some(i + 1));
+            }
+        }
+        Mode::Tool(Tool::AllSearch) => {
+            crate::notebook_query::visit(&w.notes, s.query.value(), |h| {
+                let bytes = crate::notebook_query::bytes(&w.notes, h.tab);
+                let end = (h.offset + 54).min(bytes.len());
+                draw(&bytes[h.offset..end], Some(h.tab + 1));
+            });
+        }
+        Mode::Tool(Tool::Compare) => {
+            if let Some(b) = other_bytes(w) {
+                let mut index = 0;
+                crate::notebook_query::differences(w.notes.document.text.value(), b, |d| {
+                    let a = w.notes.document.text.value();
+                    let at = d.left.min(a.len());
+                    let line = a[at..].split(|&b| b == b'\n').next().unwrap_or(&[]);
+                    let right = b[d.right.min(b.len())..]
+                        .split(|&b| b == b'\n')
+                        .next()
+                        .unwrap_or(&[]);
+                    let i = index;
+                    index += 1;
+                    if i < s.top || i >= s.top + 8 {
+                        return;
+                    }
+                    let r = row(i - s.top);
+                    controls::button(p, t, r, b"", i == s.selected);
+                    let ink = if i == s.selected {
+                        t.palette.paper
+                    } else {
+                        t.palette.ink
+                    };
+                    let bg = if i == s.selected {
+                        Paint::Solid(t.palette.accent)
+                    } else {
+                        paper
+                    };
+                    controls::number(p, t, 136, r.y + 7, (d.line + 1) as u64);
+                    controls::name_label(p, 176, r.y + 7, line, 216, ink, bg);
+                    controls::name_label(p, 420, r.y + 7, right, 240, ink, bg);
+                });
+            }
+        }
+        Mode::Tool(Tool::Preview) => {
+            crate::markup::paint(p, t, w.notes.document.text.value(), s.top)
+        }
+        Mode::Tool(Tool::Units) => {
+            for (i, text) in [
+                b"Comprimento: m km cm mm in ft" as &[u8],
+                b"Tempo: ms s min h",
+                b"Dados: B KiB MiB GiB (base 1024)",
+                b"Exemplo: 1.5 h min",
+                s.result.value(),
+            ]
+            .iter()
+            .enumerate()
+            {
+                controls::text(p, t, 136, 218 + i * 32, text, false);
+            }
+        }
+        _ => {
+            if let Some(value) = s.value {
+                let mut text = [0; 64];
+                for (i, radix) in [10, 16, 2].iter().enumerate() {
+                    controls::text(
+                        p,
+                        t,
+                        136,
+                        218 + i * 56,
+                        match i {
+                            0 => b"Decimal",
+                            1 => b"Hexadecimal",
+                            _ => b"Binario",
+                        },
+                        true,
+                    );
+                    canvas::label(
+                        p,
+                        136,
+                        238 + i * 56,
+                        crate::integer_expr::format(value, *radix, &mut text),
+                        crate::fonts::MONO,
+                        t.palette.ink,
+                        paper,
+                    );
+                }
+                if let Some(offset) = s.hit {
+                    controls::text(p, t, 136, 398, b"Offset capturado:", true);
+                    controls::number(p, t, 280, 398, offset as u64);
+                }
+            }
+        }
+    }
+    if s.count(w) == 0
+        && matches!(
+            s.mode,
+            Mode::Catalog | Mode::Tool(Tool::AllSearch | Tool::Compare | Tool::Clips)
+        )
+    {
+        controls::text(
+            p,
+            t,
+            136,
+            218,
+            b"Sem resultados. Dados apenas desta sessao.",
+            true,
+        );
+    }
+    if let Some(status) = s.status {
+        controls::name_label(p, 128, 448, status.as_bytes(), 544, t.palette.muted, paper);
+    }
+    controls::button(p, t, BACK, b"Voltar / Esc", false);
+    controls::button(
+        p,
+        t,
+        RUN,
+        if matches!(s.mode, Mode::Tool(Tool::Find | Tool::HexFind)) {
+            b"Proximo"
+        } else {
+            b"Executar"
+        },
+        false,
+    );
+    let second = match s.mode {
+        Mode::Tool(Tool::Clips) => Some(b"Limpar" as &[u8]),
+        Mode::Tool(Tool::Compare) => Some(b"Outro / Tab" as &[u8]),
+        Mode::Tool(Tool::Find | Tool::HexFind | Tool::Offset) => Some(b"Ver ficheiro" as &[u8]),
+        _ => None,
+    };
+    if let Some(label) = second {
+        controls::button(p, t, SECOND, label, false);
+    }
+}

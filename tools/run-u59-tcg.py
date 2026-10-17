@@ -30,8 +30,12 @@ def build(args, run):
 def validate(data, run):
     if data.get('lane') != 'U59' or not set(SOURCES).issubset(data.get('source_sha256', {})):
         raise ValueError('U59 requires actual routing, PM client, app and observer receipts')
-    if data['console_band'] != [1440, 1500] or data['console_demand'] > 60:
-        raise ValueError('console must fit its relocated, declared 60-slot reservation')
+    # Historical U59 reservation remains valid for retained images. U71 explicitly
+    # relocates INIT-root staging after the bootcheck CNode extraction.
+    if data['console_band'] not in ([1440, 1500], [1200, 1340]):
+        raise ValueError('console requires a surveyed, declared reservation')
+    if data['console_demand'] > data['console_band'][1] - data['console_band'][0]:
+        raise ValueError('console exceeds its declared staging reservation')
     u58.validate(dict(data, lane='U58'), run)
 
 

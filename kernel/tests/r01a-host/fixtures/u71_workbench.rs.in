@@ -1,0 +1,565 @@
+// Execute production models; device registers and capability calls retain H hooks.
+mod u71 {
+    use super::*;
+    use desktop_events::Event as E;
+    use workbench::{Mode, Tool};
+    fn choose(w: &mut workspace::Workspace, tool: Tool) {
+        w.workbench.show();
+        let title = workbench::CATALOG
+            .iter()
+            .find(|e| e.tool == tool)
+            .unwrap()
+            .title;
+        assert!(w.workbench.query.insert(title));
+        w.handle(E::Key(13));
+    }
+    fn field(w: &mut workspace::Workspace, text: &[u8]) {
+        w.workbench.query.clear();
+        assert!(w.workbench.query.insert(text));
+    }
+    fn notes(text: &[u8]) -> workspace::Workspace {
+        let mut w = workspace::Workspace::new();
+        w.open(actions::App::Notes);
+        w.notes.apply_bytes(text, true).unwrap();
+        w
+    }
+    fn preview(bytes: &[u8]) -> workspace::Workspace {
+        let mut w = workspace::Workspace::new();
+        w.open(actions::App::Files);
+        let mut d = file_preview::Data::EMPTY;
+        d.bytes[..bytes.len()].copy_from_slice(bytes);
+        d.len = bytes.len();
+        d.total = bytes.len() as u64;
+        w.files.begin_preview([0; 32], 41);
+        assert!(w.files.complete_preview(41, d));
+        w
+    }
+    #[test]
+    fn catalogue_is_unique_and_resolves_every_action_from_search() {
+        for (i, e) in workbench::CATALOG.iter().enumerate() {
+            assert!(e.title.len() <= 64);
+            assert!(!e.detail.is_empty());
+            assert!(
+                !workbench::CATALOG[..i]
+                    .iter()
+                    .any(|x| x.tool == e.tool || x.title == e.title)
+            );
+        }
+        let mut w = notes(b"x");
+        choose(&mut w, Tool::Templates);
+        assert_eq!(w.workbench.mode, Mode::Tool(Tool::Templates));
+    }
+    #[test]
+    fn keyboard_focus_owns_the_modal_and_restores_terminal_input() {
+        let mut w = workspace::Workspace::new();
+        assert!(!w.terminal_key(E::Key(5)));
+        assert_eq!(ui_focus::requested(4, E::Key(5)), Some(388));
+        w.handle(E::Key(5));
+        assert!(w.workbench.open);
+        assert!(!w.terminal_key(E::Key(b'x')));
+        w.handle(E::Key(b'x'));
+        assert_eq!(w.workbench.query.value(), b"x");
+        w.handle(E::Key(27));
+        assert!(!w.workbench.open);
+        assert!(w.terminal_key(E::Key(b'x')));
+        w.handle(E::Click(430, 12));
+        assert!(w.workbench.open);
+        w.handle(E::Open(actions::App::Help));
+        assert!(!w.workbench.open);
+    }
+    #[test]
+    fn existing_confirmation_cannot_be_bypassed_by_the_workbench() {
+        let mut w = notes(b"draft");
+        w.handle(E::Click(notes::NEW.x + 2, notes::NEW.y + 2));
+        assert!(w.dialog.is_some());
+        w.handle(E::Key(5));
+        assert!(!w.workbench.open);
+        assert!(w.dialog.is_some());
+    }
+    #[test]
+    fn template_insert_is_one_undo_and_refuses_capacity_atomically() {
+        let mut w = notes(b"prefix\n");
+        choose(&mut w, Tool::Templates);
+        w.handle(E::Key(13));
+        assert!(
+            w.notes
+                .document
+                .text
+                .value()
+                .ends_with(text_batch::TEMPLATES[0].1)
+        );
+        w.notes.key(26);
+        assert_eq!(w.notes.document.text.value(), b"prefix\n");
+        w.notes.apply_bytes(&[b'x'; 1024], true).unwrap();
+        let revision = w.notes.revision;
+        let undo = w.notes.history.undo_count();
+        choose(&mut w, Tool::Templates);
+        w.handle(E::Key(13));
+        assert_eq!(w.notes.revision, revision);
+        assert_eq!(w.notes.history.undo_count(), undo);
+        assert!(w.workbench.status.unwrap().contains("1024"));
+    }
+    #[test]
+    fn cleanup_preserves_one_leading_blank_and_is_idempotent() {
+        let mut out = buffer::Buffer::new();
+        text_batch::apply(
+            b"\n\nalpha   \n \n\nbeta  \n",
+            text_batch::Operation::Clean,
+            &mut out,
+        )
+        .unwrap();
+        assert_eq!(out.value(), b"\nalpha\n\nbeta\n");
+        let saved = out;
+        text_batch::apply(saved.value(), text_batch::Operation::Clean, &mut out).unwrap();
+        assert_eq!(out, saved);
+    }
+    #[test]
+    fn sort_and_unique_match_an_independent_line_reference() {
+        let mut out = buffer::Buffer::new();
+        for seed in 0..128usize {
+            let mut data = Vec::new();
+            for i in 0..23 {
+                data.extend_from_slice(format!("{}\n", (seed * 17 + i * 7) % 9).as_bytes());
+            }
+            let body = &data[..data.len() - 1];
+            let mut lines = body.split(|&b| b == b'\n').collect::<Vec<_>>();
+            lines.sort();
+            for op in [text_batch::Operation::Sort, text_batch::Operation::Unique] {
+                let mut expected = lines.clone();
+                if op == text_batch::Operation::Unique {
+                    expected.dedup();
+                }
+                let mut reference = expected.join(&b'\n');
+                reference.push(b'\n');
+                text_batch::apply(&data, op, &mut out).unwrap();
+                assert_eq!(out.value(), reference);
+            }
+        }
+    }
+    #[test]
+    fn whole_and_selected_batch_edits_have_exact_undo() {
+        let mut w = notes(b"keep\nz\na\nz\nend");
+        w.notes.anchor = Some(5);
+        w.notes.document.text.cursor = 11;
+        choose(&mut w, Tool::Unique);
+        assert_eq!(w.notes.document.text.value(), b"keep\na\nz\nend");
+        w.workbench.open = false;
+        w.notes.key(26);
+        assert_eq!(w.notes.document.text.value(), b"keep\nz\na\nz\nend");
+    }
+    #[test]
+    fn markdown_classification_wrap_and_fences_are_read_only() {
+        let data = b"# Title\n- [ ] todo\n- [x] done\n> quote\n```\n# literal\n```\nbody";
+        let mut rows = Vec::new();
+        assert_eq!(markup::visit(data, |_, k, s| rows.push((k, s.to_vec()))), 8);
+        assert_eq!(rows[0], (markup::Kind::Heading, b"Title".to_vec()));
+        assert_eq!(rows[1].0, markup::Kind::Task(false));
+        assert_eq!(rows[5].0, markup::Kind::Code);
+        assert_eq!(rows[7].0, markup::Kind::Body);
+        assert_eq!(markup::visit(&[b'x'; 1024], |_, _, _| {}), 16);
+        let mut w = notes(data);
+        let revision = w.notes.revision;
+        choose(&mut w, Tool::Preview);
+        w.handle(E::Key(b'x'));
+        w.handle(E::Navigate(keyboard::Navigation::PageDown));
+        assert_eq!(w.notes.revision, revision);
+    }
+    #[test]
+    fn search_all_tabs_jumps_without_dirtying_or_overwriting_drafts() {
+        let mut w = notes(b"alpha shared");
+        let first = w.notes.notebook.active;
+        w.notes.new_tab().unwrap();
+        w.notes.apply_bytes(b"SHARED beta shared", true).unwrap();
+        let second = w.notes.notebook.active;
+        let mut hits = Vec::new();
+        assert_eq!(
+            notebook_query::visit(&w.notes, b"shared", |h| hits.push(h)),
+            3
+        );
+        assert_eq!(
+            hits.iter().map(|h| h.tab).collect::<Vec<_>>(),
+            [first, second, second]
+        );
+        let rev = w.notes.revision;
+        notebook_query::jump(&mut w.notes, hits[1]).unwrap();
+        assert_eq!(w.notes.revision, rev);
+        choose(&mut w, Tool::AllSearch);
+        field(&mut w, b"alpha");
+        w.handle(E::Key(13));
+        assert_eq!(w.notes.notebook.active, first);
+        assert_eq!(w.notes.selection(), Some((0, 5)));
+    }
+    #[test]
+    fn search_rejects_stale_or_closed_tab_offsets() {
+        let mut w = notes(b"a");
+        assert!(
+            notebook_query::jump(
+                &mut w.notes,
+                notebook_query::Hit {
+                    tab: 3,
+                    offset: 0,
+                    len: 1
+                }
+            )
+            .is_err()
+        );
+        assert!(
+            notebook_query::jump(
+                &mut w.notes,
+                notebook_query::Hit {
+                    tab: 0,
+                    offset: usize::MAX,
+                    len: 1
+                }
+            )
+            .is_err()
+        );
+    }
+    #[test]
+    fn clipboard_keeps_four_exact_clips_deduplicates_and_zeroes() {
+        let mut c = clipboard::Clips::new();
+        for i in 0..6 {
+            c.push(&[b'a' + i; 1024]);
+        }
+        assert_eq!(c.len, 4);
+        assert_eq!(c.entries[3].bytes, [b'c'; 1024]);
+        c.push(&[b'd'; 1024]);
+        assert_eq!(c.len, 4);
+        assert_eq!(c.entries[0].bytes, [b'd'; 1024]);
+        c.clear();
+        assert_eq!(c.len, 0);
+        assert!(c.entries.iter().all(|e| e.bytes == [0; 1024]));
+    }
+    #[test]
+    fn clipboard_history_paste_is_atomic_undoable_and_can_be_erased() {
+        let mut w = notes(b"first");
+        w.notes.key(1);
+        w.notes.key(3);
+        w.notes.document.text.cursor = 5;
+        w.notes.anchor = None;
+        w.notes.apply_bytes(b"second", true).unwrap();
+        w.notes.key(1);
+        w.notes.key(3);
+        w.notes.anchor = None;
+        w.notes.document.text.cursor = 6;
+        assert_eq!(w.notes.clips.len, 2);
+        w.notes.paste_clip(1).unwrap();
+        assert_eq!(w.notes.document.text.value(), b"secondfirst");
+        w.notes.key(26);
+        assert_eq!(w.notes.document.text.value(), b"second");
+        w.notes.clear_clips();
+        assert_eq!(w.notes.clipboard_len(), 0);
+        assert_eq!(w.notes.clips.len, 0);
+    }
+    #[test]
+    fn compare_reports_both_missing_lines_and_positional_changes() {
+        let mut differences = Vec::new();
+        assert_eq!(
+            notebook_query::differences(b"a\nb\nc", b"a\nx", |d| differences.push(d)),
+            2
+        );
+        assert_eq!(
+            differences[0],
+            notebook_query::Difference {
+                line: 1,
+                left: 2,
+                right: 2
+            }
+        );
+        assert_eq!(differences[1].line, 2);
+        assert_eq!(
+            notebook_query::differences(b"same\n", b"same\n", |_| panic!()),
+            0
+        );
+    }
+    #[test]
+    fn compare_selects_other_tabs_without_mutation_and_jumps() {
+        let mut w = notes(b"a\nb");
+        w.notes.new_tab().unwrap();
+        w.notes.apply_bytes(b"a\nx", true).unwrap();
+        let rev = w.notes.revision;
+        choose(&mut w, Tool::Compare);
+        assert_ne!(w.workbench.other, w.notes.notebook.active);
+        w.handle(E::Key(13));
+        assert_eq!(w.notes.document.text.cursor, 2);
+        assert_eq!(w.notes.revision, rev);
+    }
+    #[test]
+    fn protection_covers_keyboard_batch_undo_replace_and_clipboard_routes() {
+        let mut w = notes(b"abc\n- [ ] task");
+        w.notes.key(1);
+        w.notes.key(3);
+        let text = w.notes.document.text.value().to_vec();
+        let rev = w.notes.revision;
+        choose(&mut w, Tool::Lock);
+        assert!(w.notes.is_locked());
+        for b in [b'x', 8, 127, 26, 25, 24, 22, 4, 11] {
+            w.notes.key(b);
+            assert_eq!(w.notes.document.text.value(), text);
+            assert_eq!(w.notes.revision, rev);
+        }
+        assert!(w.notes.apply_bytes(b"no", true).is_err());
+        assert!(w.notes.paste_clip(0).is_err());
+        w.notes.tool_transform(text_tools::Transform::Upper);
+        w.notes.replace_matches(true);
+        assert_eq!(w.notes.document.text.value(), text);
+        w.notes.key(1);
+        w.notes.key(3);
+        assert!(w.notes.clips.len > 0);
+        choose(&mut w, Tool::Lock);
+        assert!(!w.notes.is_locked());
+        w.notes.key(b'x');
+        assert_ne!(w.notes.revision, rev);
+    }
+    #[test]
+    fn protection_is_per_identity_and_new_tabs_are_writable() {
+        let mut w = notes(b"first");
+        let first = w.notes.notebook.active;
+        choose(&mut w, Tool::Lock);
+        w.notes.new_tab().unwrap();
+        assert!(!w.notes.is_locked());
+        w.notes.key(b'z');
+        w.notes.switch_tab(first).unwrap();
+        assert!(w.notes.is_locked());
+    }
+    #[test]
+    fn filters_combine_wildcards_types_extensions_and_size_bounds() {
+        let mut row = files::Row::EMPTY;
+        row.name[..10].copy_from_slice(b"Report.TXT");
+        row.size = 512;
+        for query in [
+            b"*.txt min:500 max:512 type:file" as &[u8],
+            b"ext:txt !old",
+            b"r?port.*",
+        ] {
+            assert!(preview_tools::matches(&row, query));
+        }
+        for query in [
+            b"max:511" as &[u8],
+            b"type:dir",
+            b"min:invalid",
+            b"unknown:x",
+            b"ext:",
+            b"!",
+            b"*nomatch*",
+        ] {
+            assert!(!preview_tools::matches(&row, query));
+        }
+        row.directory = true;
+        assert!(preview_tools::matches(&row, b"type:dir"));
+    }
+    #[test]
+    fn file_filter_changes_visible_rows_and_uses_existing_query_storage() {
+        let mut w = workspace::Workspace::new();
+        w.open(actions::App::Files);
+        w.files.snapshot.len = 2;
+        w.files.snapshot.rows[0].name[..5].copy_from_slice(b"a.txt");
+        w.files.snapshot.rows[1].name[..4].copy_from_slice(b"b.rs");
+        choose(&mut w, Tool::Filter);
+        field(&mut w, b"ext:rs");
+        w.handle(E::Key(13));
+        assert_eq!(w.files.visible, 1);
+        assert_eq!(w.files.query.value(), b"ext:rs");
+    }
+    #[test]
+    fn byte_search_is_bounded_case_folded_wrapping_and_binary_exact() {
+        assert_eq!(
+            preview_tools::find(b"aHELLO hello", b"hello", 0, false),
+            Some(1)
+        );
+        assert_eq!(
+            preview_tools::find(b"aHELLO hello", b"hello", 2, false),
+            Some(7)
+        );
+        assert_eq!(
+            preview_tools::find(b"aHELLO hello", b"hello", 8, false),
+            Some(1)
+        );
+        assert_eq!(
+            preview_tools::find(&[0, 255, 1], b"00 FF", 0, true),
+            Some(0)
+        );
+        for q in [b"0" as &[u8], b"GG", b"", b" "] {
+            assert_eq!(preview_tools::find(&[0, 255, 1], q, 0, true), None);
+        }
+    }
+    #[test]
+    fn file_search_and_offset_drive_the_actual_hex_page() {
+        let mut data = [b'a'; 1024];
+        data[1000..1003].copy_from_slice(b"XYZ");
+        let mut w = preview(&data);
+        choose(&mut w, Tool::Find);
+        field(&mut w, b"xyz");
+        w.handle(E::Key(13));
+        assert_eq!(w.workbench.hit, Some(1000));
+        assert_eq!(w.files.preview.as_ref().unwrap().page, 5);
+        choose(&mut w, Tool::Offset);
+        field(&mut w, b"0x3E8");
+        w.handle(E::Key(13));
+        assert_eq!(w.workbench.value, Some(b'X' as u64));
+        field(&mut w, b"1024");
+        w.handle(E::Key(13));
+        assert!(w.workbench.status.unwrap().contains("prefixo"));
+    }
+    #[test]
+    fn forced_hex_preserves_data_and_pagination_for_ascii() {
+        let mut w = preview(&[b'x'; 1024]);
+        let before = w.files.preview.as_ref().unwrap().pages();
+        choose(&mut w, Tool::HexView);
+        let p = w.files.preview.as_ref().unwrap();
+        assert!(p.hex);
+        assert_eq!(p.pages(), 6);
+        assert!(p.pages() > before);
+        assert_eq!(p.data.bytes, [b'x'; 1024]);
+        let mut first = Vec::new();
+        p.data.visit_mode(true, |row, line| {
+            if row == 0 {
+                first = line.to_vec()
+            }
+        });
+        assert!(first.starts_with(b"0000  78 78"));
+    }
+    #[test]
+    fn programmer_precedence_radices_and_checked_boundaries() {
+        for (text, expected) in [
+            ("0xFF & 0b1010", 10),
+            ("1 + 2 * 3 << 2", 28),
+            ("~0", u64::MAX),
+            ("(3|4)^2", 5),
+            ("18446744073709551615 >> 63", 1),
+            ("10%3", 1),
+        ] {
+            assert_eq!(
+                integer_expr::evaluate(text.as_bytes()),
+                Ok(expected),
+                "{text}"
+            );
+        }
+        for text in [
+            "18446744073709551615+1",
+            "0-1",
+            "1<<64",
+            "0x8000000000000000<<1",
+            "1/0",
+            "1<2",
+            "0b2",
+            "0x",
+            "1 2",
+            "((((((((((1))))))))))",
+        ] {
+            assert!(integer_expr::evaluate(text.as_bytes()).is_err(), "{text}");
+        }
+    }
+    #[test]
+    fn programmer_bit_operations_match_integer_reference() {
+        for n in 0..128u64 {
+            for shift in 0..8 {
+                let expr = format!("(0x{n:X} << {shift}) ^ 0b10101");
+                assert_eq!(
+                    integer_expr::evaluate(expr.as_bytes()),
+                    Ok((n << shift) ^ 21)
+                );
+            }
+        }
+    }
+    #[test]
+    fn programmer_formats_full_width_and_native_panel_runs() {
+        let mut out = [0; 64];
+        assert_eq!(integer_expr::format(u64::MAX, 2, &mut out), [b'1'; 64]);
+        let mut w = workspace::Workspace::new();
+        choose(&mut w, Tool::Programmer);
+        field(&mut w, b"0xFF & 0b1010");
+        w.handle(E::Key(13));
+        assert_eq!(w.workbench.value, Some(10));
+    }
+    #[test]
+    fn units_convert_exact_values_and_reject_cross_dimensions_and_loss() {
+        for (text, expected) in [
+            ("12.5 km m", 12_500_000_000),
+            ("1 in mm", 25_400_000),
+            ("1.5 h min", 90_000_000),
+            ("2 MiB KiB", 2_048_000_000),
+            ("-1 ft cm", -30_480_000),
+        ] {
+            assert_eq!(units::convert(text.as_bytes()), Ok(expected), "{text}");
+        }
+        for text in [
+            "1 m s",
+            "1 m inch",
+            "1.0000001 m m",
+            "1 mm ft",
+            "1 m m extra",
+            "m m",
+            "9999999999999 km mm",
+        ] {
+            assert!(units::convert(text.as_bytes()).is_err(), "{text}");
+        }
+    }
+    #[test]
+    fn units_format_negative_and_small_values_without_float_rounding() {
+        let mut out = buffer::Buffer::new();
+        for (value, text) in [
+            (0, "0"),
+            (-1, "-0.000001"),
+            (25_400_000, "25.4"),
+            (i64::MIN, "-9223372036854.775808"),
+        ] {
+            units::format(value, &mut out);
+            assert_eq!(out.value(), text.as_bytes());
+        }
+        let mut w = workspace::Workspace::new();
+        choose(&mut w, Tool::Units);
+        field(&mut w, b"1.5 h min");
+        w.handle(E::Key(13));
+        assert_eq!(w.workbench.result.value(), b"90");
+    }
+    #[test]
+    fn pointer_gestures_cannot_edit_the_document_under_the_modal() {
+        let mut w = notes(b"protect this");
+        choose(&mut w, Tool::Templates);
+        assert!(pointer_capture::target(&w).is_none());
+        let revision = w.notes.revision;
+        w.handle(E::Pointer(pointer_events::Intent {
+            id: 10,
+            phase: pointer_events::Phase::Start,
+            x: 70,
+            y: 220,
+        }));
+        w.handle(E::Pointer(pointer_events::Intent {
+            id: 10,
+            phase: pointer_events::Phase::Move,
+            x: 200,
+            y: 250,
+        }));
+        assert!(w.pointer_capture.is_none());
+        assert_eq!(w.notes.revision, revision);
+    }
+    #[test]
+    fn all_panels_are_full_and_strip_equivalent_in_both_themes() {
+        for t in theme::THEMES.iter() {
+            let mut w = notes(b"# Title\n- [ ] task\n> quotation\n```\ncode\n```\nbody");
+            w.notes.new_tab().unwrap();
+            w.notes.apply_bytes(b"second note", true).unwrap();
+            for tool in [
+                Tool::Templates,
+                Tool::Preview,
+                Tool::AllSearch,
+                Tool::Clips,
+                Tool::Compare,
+                Tool::Programmer,
+                Tool::Units,
+            ] {
+                choose(&mut w, tool);
+                let mut p = U55Pixels::new();
+                u65_scene(&w, &mut p, t);
+                let mut d = damage::Damage::new();
+                d.full();
+                let mut strips = U55Pixels::new();
+                u65_drain(&w, &mut strips, t, &mut d);
+                assert_eq!(p.pixels, strips.pixels, "{tool:?}");
+                u65_input(&mut w, E::Key(27), &mut p, t);
+                u65_input(&mut w, E::Key(27), &mut p, t);
+            }
+        }
+    }
+}

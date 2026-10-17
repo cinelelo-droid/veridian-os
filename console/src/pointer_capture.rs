@@ -73,6 +73,7 @@ fn set(w: &mut Workspace, target: Target, top: usize) {
     }
 }
 pub fn target(w: &Workspace) -> Option<Target> {
+    if w.workbench.open { return None; }
     match w.active {
         App::Notes if w.notes.tools.open => None,
         App::Notes => Some(Target::Notes),
@@ -99,6 +100,7 @@ pub fn handle(w: &mut Workspace, intent: Intent) -> Command {
         return Command::None;
     }
     let enabled = w.session.visible == Some(w.active)
+        && !w.workbench.open
         && w.dialog.is_none()
         && !(w.active == App::Notes && (w.notes.search.replace.open || w.notes.tools.open))
         && !w.launcher.open
