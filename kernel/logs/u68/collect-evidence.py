@@ -23,7 +23,7 @@ def pins(path):
     for name,digest in data.items():assert sha(ROOT/name)==digest,name
     return len(data)
 def main():
-    native=SCRATCH/'u68-verified-tcg';session=load(native/'session.json');image=load(native/'image.json')
+    native=SCRATCH/'u68-final-tcg';session=load(native/'session.json');image=load(native/'image.json')
     assert session['verdict']=='PASS',session.get('error');assert image['lane']=='U68' and image['console_demand']<=60
     for name,digest in image['source_sha256'].items():
         assert sha(ROOT/name)==digest,name
@@ -60,7 +60,7 @@ def main():
     assert carets==1
     for path in native.glob('*.attempt-*.png'):keep(path,'tcg/'+path.name)
     for name in ['session.json','image.json','binary.bin','qemu.stderr.log']:keep(native/name,'tcg/'+name)
-    compressed(native/'serial.raw.log','tcg/serial.raw.log.gz');keep(SCRATCH/'u68-verified-tcg.log','tcg/runner.log',True)
+    compressed(native/'serial.raw.log','tcg/serial.raw.log.gz');keep(SCRATCH/'u68-final-tcg.log','tcg/runner.log',True)
     hosts={}
     for label,folder,log,count in [('desktop','u68-host-final','u68-host-final.log',204),('sdk','u68-sdk','u68-sdk.log',178),('process','u68-process','u68-process.log',71),('launch','u68-launch','u68-launch.log',113)]:
         assert f'{count} passed; 0 failed;' in (SCRATCH/log).read_text(),label
@@ -89,6 +89,12 @@ def main():
     keep(trial/'terminal-retained-search.png','findings/header-overlap/terminal-retained-search.png')
     compressed(trial/'serial.raw.log','findings/header-overlap/serial.raw.log.gz')
     keep(SCRATCH/'u68-native-tcg.log','findings/header-overlap/runner.log',True)
+    cancelled=SCRATCH/'u68-verified-tcg'
+    keep(SCRATCH/'u68-replay-cancellation.json','findings/cancelled-hitbox-replay/cancellation.json')
+    for name in ['image.json','session.json']:
+        if (cancelled/name).exists():keep(cancelled/name,'findings/cancelled-hitbox-replay/'+name)
+    if (cancelled/'serial.raw.log').exists():compressed(cancelled/'serial.raw.log','findings/cancelled-hitbox-replay/serial.raw.log.gz')
+    keep(SCRATCH/'u68-verified-tcg.log','findings/cancelled-hitbox-replay/runner.log',True)
     result={'lane':'U68','status':'PASS','implementations':4,'native':'QEMU TCG / Bochs only; no hardware/KVM claim','native_head':session['head'],'session_dirty':session['dirty'],
         'native_source_pins':len(image['source_sha256']),'screenshots':len(captures),'independently_reverified_text_masks':masks,'strong_caret_masks':carets,
         'console':{'load_pages':image['console_load_pages'],'demand':image['console_demand'],'reservation':60},'host':hosts,
