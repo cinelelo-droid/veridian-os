@@ -3416,50 +3416,40 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     Some(s) => break Some((peer, s)),
                     None => {
                         stale_pops += 1;
-                        // Orphaned-wait repair: a link naming a waiter that
-                        // is STILL BlockedOnReceive was this wait's only
-                        // queue entry — dropping it strands a live block
-                        // with no remaining wake edge (every later sender
-                        // finds an empty recv queue and times out; the
-                        // storage-d2 "registry lookup timed out" wedge).
-                        // The stale verdict came from wait-instance residue
-                        // (a committed-but-unconsumed pending_ipc, a frame
-                        // mid-transition), not from the wait being over.
+                        // Orphaned-wait repair, frame-gated: a link naming a
+                        // waiter that is STILL the same live receive wait
+                        // was this wait's only queue entry — the pop consumed
+                        // it, so put it back through the SAME gen+state+frame
+                        // gate `requeue_ipc_receiver` applies. NEVER wake the
+                        // waiter: waking a thread whose deferred switch-out
+                        // is still in flight resumes it through a frame that
+                        // was never written (the storage-d2 rip=0 crash
+                        // class), and waking a parked waiter whose frame was
+                        // destroyed reaches the wiped `user_rip` at ring 3.
                         //
-                        // Orphaned-wait repair: a link naming a waiter that
-                        // is STILL BlockedOnReceive was this wait's only
-                        // queue entry — dropping it strands a live block
-                        // with no remaining wake edge (every later sender
-                        // finds an empty recv queue and times out; the
-                        // storage-d2 "registry lookup timed out" wedge).
-                        // The stale verdict came from wait-instance residue
-                        // or a mid-transition window, not from the wait
-                        // being over — so the correct action is to put the
-                        // consumed link BACK, never to wake the waiter:
-                        // waking a thread whose state reads BlockedOnReceive
-                        // but whose deferred switch-out is still in flight
-                        // resumes it through a frame that was never written
-                        // (observed: 2/2 error-wakes followed immediately by
-                        // the storage-d2 rip=0). A relinked wait completes
-                        // on its own edges — transient residue clears when
-                        // the waiter finishes re-arming, pending_ipc implies
-                        // a delivery wake already in flight, ipc_timed_out
-                        // is woken by the deferred purge — and a link that
-                        // turns out residual after all is dropped by the
-                        // next sender's pop. Dead verdicts (gen mismatch /
-                        // dying / no longer blocked) still take the plain
-                        // drop — re-linking those was the head-of-line
-                        // poison.
-                        let live_wait = scheduler::with_tcb_mut(peer.idx, |tcb| {
-                            tcb.generation == peer.generation
-                                && !tcb.dying
-                                && tcb.state == ThreadState::BlockedOnReceive
-                        })
-                        .unwrap_or(false);
-                        if live_wait {
-                            crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
-                                ep.push_recv(peer.idx);
-                            });
+                        // The frame gate is the whole point: a popped waiter
+                        // whose saved frame no longer decodes
+                        // SYS_RECV/SYS_REPLY_RECV — a wiped frame (the
+                        // neighbour-slot stack underflow zeroed
+                        // `kernel_stack_top - 0x80`: rax=0/rsi=0/rip=0), a
+                        // reply-wait re-block, or any other wait-identity
+                        // residue — is NOT serviceable through this link. The
+                        // previous `live_wait` check (generation + state
+                        // only) re-linked exactly those entries: every later
+                        // SYS_CALL re-popped the same frame-dead head,
+                        // re-linked it, and spun until the retry bound — the
+                        // durable "Failed to register!" head-of-line poison.
+                        // The relink must therefore run under the full
+                        // wait-identity gate: for every stale reason the pop
+                        // loop enumerates (gen / dying / timed-out / state /
+                        // pending_ipc / missing or non-receive frame) the
+                        // gate refuses and the entry stays dropped — a
+                        // genuine waiter's frame was written at syscall
+                        // entry before its link was ever published, so the
+                        // frame gate can never refuse a live wait, and the
+                        // waiter's real edges (reply link, armed IPC
+                        // deadline) survive the drop regardless.
+                        if requeue_ipc_receiver(&endpoint_cap, peer) {
                             crate::serial_println!(
                                 "[SYSCALL] SYS_CALL: stale receiver slot {} was a live wait — link restored (pop #{})",
                                 peer.idx,
