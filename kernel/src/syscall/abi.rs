@@ -165,6 +165,18 @@ pub const SYS_DMA_DEVICE_QUIESCE: u64 = 69;
 /// Allocated past the reserved R0.6 block (68–69 stay reserved).
 pub const SYS_VSPACE_DESTROY: u64 = 70;
 
+// ── Lane-07 service liveness ─────────────────────────────────────────
+/// `Tcb::state` probe keyed by TID — `SYS_TCB_STATE(tid)`: RDI = tid →
+/// RAX = the schedulable `ThreadState` discriminant, or `u64::MAX` when
+/// the tid names nothing a caller could still reach (absent/recycled
+/// slot, `dying`, or permanently `Inactive`). Read-only and cap-free:
+/// the tid is the same kernel-delivered identity the IPC receive path
+/// already returns as `sender_tid`, and tids are allocated monotonically
+/// so a recycled slot can never alias the probe target. Backing verb for
+/// the registry's lazy-liveness sweep (a dead binding's endpoint is a
+/// dead letter, so the lookup tombstones it instead of resolving).
+pub const SYS_TCB_STATE: u64 = 70;
+
 // ── C1/C3 (PLAN-PHASE7 7.4): typed IPC errors ──────────────────────────
 //
 // Distinct from u64::MAX (generic error) so callers can distinguish the

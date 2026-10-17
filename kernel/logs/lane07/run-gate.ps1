@@ -3,10 +3,15 @@
 # Ordered-marker gate over the FULL lifecycle proof:
 #   [L07-EMB] ...  embedded twin (registry_srv, SEND-based reply protocol)
 #                  inside validate_multi_process — kill echo → unrelated
-#                  lookup → stale binding → dependent typed timeout →
-#                  supervisor dereg → respawn + re-register + echo.
+#                  lookup → dead-name lookup LAZY TOMBSTONE (NOT_FOUND,
+#                  no deregister) → dependent typed timeout → respawn +
+#                  re-register + echo.
 #   [L07] ...      real naming server (registry.elf, OP_* reply/recv
-#                  protocol) — same proof on 'svc-dead'.
+#                  protocol) — same proof on 'svc-dead': kill → unrelated
+#                  lookup → dead-owner DENIED still holds → lazy
+#                  tombstone → tombstone persists → cached-cap timeout →
+#                  respawn fresh-binds → supervisor dereg on the rebound
+#                  binding.
 # -ExtraShellSteps adds one post-fixture shell round-trip: the console
 #   serial->shell->echo path must still be alive after both kills.
 #
@@ -36,15 +41,20 @@ $repo = Split-Path -Parent (Split-Path -Parent (
         '[init] Initramfs loaded successfully at ring 3!',
         "[init] Found and spawning 'registry.elf'",
         '[L07] service killed',
+        '[L07] unprivileged deregister denied',
+        '[L07] dead-name lookup -> not-found (lazy tombstone, no deregister)',
+        '[L07] tombstone persists (repeat lookup -> not-found)',
         '[L07] dependent bounded call -> SYS_ERR_IPC_TIMEOUT',
-        '[L07] supervisor deregister OK; dead-name lookup -> not-found',
         '[L07] respawn re-register + call OK',
+        '[L07] supervisor deregister OK; dead-name lookup -> not-found',
         '[L07] lifecycle PASS',
         "[init] Found and spawning 'llm_agent.elf'",
         '[llm_agent] Heap initialized',
         '[vision_agent] Booting',
         '[L07-EMB] service killed',
+        '[L07-EMB] dead-name lookup -> not-found (lazy tombstone, no deregister)',
         '[L07-EMB] dependent bounded send -> SYS_ERR_IPC_TIMEOUT',
+        '[L07-EMB] respawn re-register + echo roundtrip OK',
         '[L07-EMB] lifecycle PASS'
     )
 exit $LASTEXITCODE

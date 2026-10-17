@@ -115,6 +115,12 @@
 |---|------|--------|------------------|
 | 70 | SYS_VSPACE_DESTROY | IMPLEMENTED | RDI = PML4 phys from SYS_VSPACE_CREATE, nonzero + page-aligned (`parse_vspace_root`); owner-exact — caller's CSpace root must still own the `CREATED_VSPACES` record (`destroy_vspace_owned` atomic claim: record-present + owner-match + affinity-clear + `!destroying` + `walk_pins == 0`); callers run it AFTER their cap revokes unmap the leaf frames (LANE-09 SpawnGuard step 7) |
 
+## Lane-07 service liveness (70)
+
+| # | Name | Status | Input validation |
+|---|------|--------|------------------|
+| 70 | SYS_TCB_STATE | IMPLEMENTED | read-only tid → schedulable-state probe: `u64::MAX` when the tid names nothing live (absent/recycled slot, `dying`, or permanently `Inactive`); Suspended/Faulted stay live. Cap-free by design — the tid is the kernel-delivered `sender_tid` identity already disclosed on IPC receive, and tids are monotonic (`NEXT_TID`) so a recycled slot can never alias the target (re-checked under the slot lock). Grants no authority over the thread. Backs the registry's lazy-liveness sweep on OP_LOOKUP. |
+
 ## Flags for other lanes (observed, not fixed — ownership)
 
 - **L08 (virtio):** `SYS_VIRTIO_{SETUP_QUEUE,NOTIFY,READ_ISR,GET_STATUS,SET_STATUS}`

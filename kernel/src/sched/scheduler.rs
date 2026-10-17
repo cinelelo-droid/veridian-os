@@ -1849,6 +1849,34 @@ pub fn thread_idx_by_tid(tid: u64) -> Option<usize> {
     None
 }
 
+/// L07 lazy-liveness probe backing `SYS_TCB_STATE`: does `tid` still
+/// name a schedulable thread? Returns its `ThreadState` discriminant, or
+/// `None` when the tid names nothing a caller could still reach —
+/// * an absent or recycled slot (the tid is re-checked under the slot
+///   lock: tids are allocated monotonically from `NEXT_TID` and never
+///   reused, so a slot re-bound between the index lookup and the read
+///   can never alias the probe target),
+/// * a `dying` thread (`SYS_TCB_DELETE`/`SYS_PROCESS_EXIT` mark it
+///   before teardown — it is never rescheduled even while the slot
+///   still exists), or
+/// * a permanently `Inactive` thread (the exit-park and fault-restart
+///   state — an Inactive thread never resumes on its own).
+///
+/// `Suspended`/`Faulted`/`BlockedOnException` count as LIVE: a
+/// supervisor or fault handler can still resume/restart them, so the
+/// registered binding keeps resolving.
+pub fn tid_state_if_live(tid: u64) -> Option<u8> {
+    let idx = thread_idx_by_tid(tid)?;
+    with_tcb_mut(idx, |tcb| {
+        if tcb.tid == tid && !tcb.dying && tcb.state != ThreadState::Inactive {
+            Some(tcb.state as u8)
+        } else {
+            None
+        }
+    })
+    .flatten()
+}
+
 fn pick_next_inner(q: &mut CoreQueue) -> usize {
     for pri in (0..NUM_PRIORITIES).rev() {
         let mut curr = q.ready[pri].head;
