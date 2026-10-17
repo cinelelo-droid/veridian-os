@@ -92,6 +92,12 @@
 | 67 | SYS_DMA_DOMAIN_BIND_NOTIFICATION | IMPLEMENTED | domain cap WRITE + Notification cap WRITE (signal-authority right); both cptrs resolve in the caller's CSpace (owner scope); stores the generation-exact `ObjectHandle` of the live instance (R-16-D); re-bind replaces, dead binding released by fault path |
 | 68–69 | SYS_DMA_RESERVED_* | RESERVED → TYPED-STUB | `SYS_ERR_DMA_UNSUPPORTED` + log; never allocate without design amendment |
 
+## Lane-07 service liveness (70)
+
+| # | Name | Status | Input validation |
+|---|------|--------|------------------|
+| 70 | SYS_TCB_STATE | IMPLEMENTED | read-only tid → schedulable-state probe: `u64::MAX` when the tid names nothing live (absent/recycled slot, `dying`, or permanently `Inactive`); Suspended/Faulted stay live. Cap-free by design — the tid is the kernel-delivered `sender_tid` identity already disclosed on IPC receive, and tids are monotonic (`NEXT_TID`) so a recycled slot can never alias the target (re-checked under the slot lock). Grants no authority over the thread. Backs the registry's lazy-liveness sweep on OP_LOOKUP. |
+
 ## Flags for other lanes (observed, not fixed — ownership)
 
 - **L08 (virtio):** `SYS_VIRTIO_{SETUP_QUEUE,NOTIFY,READ_ISR,GET_STATUS,SET_STATUS}`

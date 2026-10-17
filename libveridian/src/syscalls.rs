@@ -279,6 +279,18 @@ pub fn thread_id() -> u64 {
     unsafe { syscall(SYS_THREAD_ID, 0, 0, 0, 0, 0) }
 }
 
+/// Lane-07 lazy liveness: probe a thread's schedulable state by TID
+/// (`SYS_TCB_STATE`). Returns the `ThreadState` discriminant for a live
+/// thread (Ready/Running/Blocked*/Suspended/Faulted), or `u64::MAX` when
+/// the tid names nothing a caller could still reach — absent or recycled
+/// slot, a `dying` thread, or a permanently `Inactive` one. Read-only
+/// and cap-free: tids are the kernel-delivered identity already exposed
+/// as `sender_tid` on every IPC receive.
+#[inline(always)]
+pub fn tcb_state(tid: u64) -> u64 {
+    unsafe { syscall(SYS_TCB_STATE, tid, 0, 0, 0, 0) }
+}
+
 /// Initial user argument supplied when the current thread was created.
 #[inline(always)]
 pub fn thread_arg0() -> u64 {

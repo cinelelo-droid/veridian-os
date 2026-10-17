@@ -201,6 +201,34 @@ fn registry_srv_store_u64(base: *mut u64, index: usize, value: u64) {
     }
 }
 
+/// Lane-07 lazy liveness: swap-remove binding `idx` — the tail entry
+/// moves into the freed slot. Shared by the DEREGISTER arm and the
+/// LOOKUP-arm tombstone of a dead-owner binding.
+#[inline(never)]
+#[unsafe(link_section = ".registry_srv.text")]
+fn registry_srv_remove_at(
+    names_ptr: *mut u64,
+    cptrs_ptr: *mut u64,
+    owners_ptr: *mut u64,
+    count: usize,
+    idx: usize,
+) {
+    let last = count - 1;
+    if idx != last {
+        let tail_base = last * REGISTRY_MAX_NAME_WORDS;
+        let mut w = 0usize;
+        while w < REGISTRY_MAX_NAME_WORDS {
+            let v = registry_srv_load_indexed_u64(names_ptr, tail_base + w);
+            registry_srv_store_u64(names_ptr, idx * REGISTRY_MAX_NAME_WORDS + w, v);
+            w += 1;
+        }
+        let tail_cap = registry_srv_load_indexed_u64(cptrs_ptr, last);
+        registry_srv_store_u64(cptrs_ptr, idx, tail_cap);
+        let tail_owner = registry_srv_load_indexed_u64(owners_ptr, last);
+        registry_srv_store_u64(owners_ptr, idx, tail_owner);
+    }
+}
+
 #[inline(never)]
 #[unsafe(link_section = ".registry_srv.text")]
 fn registry_srv_load_indexed_u64(base: *const u64, index: usize) -> u64 {
@@ -298,6 +326,21 @@ fn registry_server_main() -> ! {
                 }
             }
         } else if cmd == REGISTRY_CMD_LOOKUP {
+            // Lane-07 lazy liveness: probe the binding's recorded owner
+            // tid via SYS_TCB_STATE — a dead owner (absent slot, dying,
+            // or permanently Inactive) makes the deposited endpoint a
+            // dead letter, so the binding is tombstoned in place and the
+            // lookup answers NOT_FOUND with no explicit DEREGISTER.
+            // Suspended/faulted owners stay bound — a supervisor can
+            // still resume them.
+            if found_idx != usize::MAX {
+                let owner = registry_srv_load_indexed_u64(owners_ptr, found_idx);
+                if registry_srv_syscall(SYS_TCB_STATE, owner, 0, 0, 0, 0) == u64::MAX {
+                    registry_srv_remove_at(names_ptr, cptrs_ptr, owners_ptr, count, found_idx);
+                    count -= 1;
+                    found_idx = usize::MAX;
+                }
+            }
             let extra_caps_count = registry_srv_load_u64(out_ptr, RECV_EXTRA_CAPS_COUNT_OFFSET);
             if extra_caps_count >= 1 {
                 let reply_ep = registry_srv_load_u64(out_ptr, RECV_CAP_SLOTS_OFFSET);
@@ -318,24 +361,8 @@ fn registry_server_main() -> ! {
                 if supervisor || owner == sender_tid {
                     // swap-remove: the binding count shrinks, the tail
                     // entry moves into the freed slot.
+                    registry_srv_remove_at(names_ptr, cptrs_ptr, owners_ptr, count, found_idx);
                     count -= 1;
-                    if found_idx != count {
-                        let tail_base = count * REGISTRY_MAX_NAME_WORDS;
-                        let mut w = 0usize;
-                        while w < REGISTRY_MAX_NAME_WORDS {
-                            let v = registry_srv_load_indexed_u64(names_ptr, tail_base + w);
-                            registry_srv_store_u64(
-                                names_ptr,
-                                found_idx * REGISTRY_MAX_NAME_WORDS + w,
-                                v,
-                            );
-                            w += 1;
-                        }
-                        let tail_cap = registry_srv_load_indexed_u64(cptrs_ptr, count);
-                        registry_srv_store_u64(cptrs_ptr, found_idx, tail_cap);
-                        let tail_owner = registry_srv_load_indexed_u64(owners_ptr, count);
-                        registry_srv_store_u64(owners_ptr, found_idx, tail_owner);
-                    }
                     status = 0;
                 } else {
                     status = 5; // DENIED

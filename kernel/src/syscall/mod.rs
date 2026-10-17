@@ -5272,6 +5272,22 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             );
             crate::syscall::abi::SYS_ERR_DMA_UNSUPPORTED
         }
+        SYS_TCB_STATE => {
+            // Lane-07 lazy liveness (registry lookup sweep):
+            // RDI = tid — the unforgeable kernel-delivered `sender_tid`
+            // a REGISTER bound to the name. Read-only and cap-free: the
+            // tid is the same identity the IPC receive path already
+            // discloses, and the probe grants no authority over the
+            // thread (contrast: minting the registry a service TCB cap
+            // would hand it delete/suspend — strictly more authority).
+            // RAX = schedulable ThreadState, or u64::MAX when the tid
+            // names nothing live (absent slot, dying, or permanently
+            // Inactive). Suspended/Faulted stay live — a supervisor can
+            // still resume them, so the binding keeps resolving.
+            scheduler::tid_state_if_live(frame.rdi)
+                .map(|state| state as u64)
+                .unwrap_or(u64::MAX)
+        }
         _ => {
             crate::serial_println!("[SYSCALL] Unknown syscall: {}", syscall_num);
             u64::MAX // -1

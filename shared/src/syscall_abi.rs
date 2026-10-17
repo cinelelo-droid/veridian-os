@@ -264,6 +264,18 @@ pub const SYS_DMA_DOMAIN_BIND_NOTIFICATION: u64 = 67;
 pub const SYS_DMA_RESERVED_68: u64 = 68;
 pub const SYS_DMA_RESERVED_69: u64 = 69;
 
+// ── Lane-07 service liveness ─────────────────────────────────────────
+/// `Tcb::state` probe keyed by TID — `SYS_TCB_STATE(tid)`: RDI = tid →
+/// RAX = the schedulable `ThreadState` discriminant, or `u64::MAX` when
+/// the tid names nothing a caller could still reach (absent/recycled
+/// slot, `dying`, or permanently `Inactive`). Read-only and cap-free:
+/// the tid is the same kernel-delivered identity the IPC receive path
+/// already returns as `sender_tid`, and tids are allocated monotonically
+/// so a recycled slot can never alias the probe target. Backing verb for
+/// the registry's lazy-liveness sweep (a dead binding's endpoint is a
+/// dead letter, so the lookup tombstones it instead of resolving).
+pub const SYS_TCB_STATE: u64 = 70;
+
 /// `SYS_VM_CREATE` backend hint / return encodings.
 pub const VM_BACKEND_AUTO: u64 = 0;
 pub const VM_BACKEND_VMX: u64 = 1;

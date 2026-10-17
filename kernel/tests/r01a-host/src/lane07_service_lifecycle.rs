@@ -9,20 +9,27 @@
 //!       per-thread event (`SYS_TCB_DELETE`), never a registry event.
 //!       Independent bindings are unaffected.
 //!   (b) A lookup of the dead name is a CLEAN error path, not a hang:
-//!       the stale binding still resolves (the registry is a naming
-//!       oracle, not a liveness oracle — bearer capability semantics),
-//!       and the dependent's BOUNDED call to the dead endpoint returns
-//!       `SYS_ERR_IPC_TIMEOUT`. After supervisor teardown the lookup
-//!       itself answers NOT_FOUND.
-//!   (c) Restart is supervisor-mediated: the supervisor deregisters
-//!       the stale name (badge-authorized) and the respawned service
-//!       re-registers — the owner-tid rule keeps an unprivileged
-//!       thread from squatting a bound name.
+//!       the registry lazily probes the binding's recorded owner tid
+//!       via `SYS_TCB_STATE` on the LOOKUP path. A dead owner (absent
+//!       slot, `dying`, or permanently `Inactive`) means the deposited
+//!       endpoint is a dead letter, so the binding is tombstoned in
+//!       place and the lookup answers NOT_FOUND — no explicit
+//!       DEREGISTER is required. A dependent that cached the endpoint
+//!       before the death still gets the bounded typed error
+//!       `SYS_ERR_IPC_TIMEOUT` on the dead-endpoint call, never a
+//!       wedge.
+//!   (c) Restart needs no supervisor teardown for the dead binding —
+//!       the tombstone already freed the name, so the respawned
+//!       service re-registers under its NEW owner tid. Supervisor
+//!       badge authority is unchanged: it can still deregister a live
+//!       binding, and a stranger is DENIED even when the owner is dead
+//!       (a dead owner never hands a stranger teardown authority).
 //!
 //! Two halves, same convention as the other lane files:
 //!   1. A policy model mirroring the production table logic (owner tid
 //!      + supervisor-badge authorization, replace-on-register,
-//!      deregister) exercised for every transition the fixture covers.
+//!      deregister, lazy-liveness lookup) exercised for every
+//!      transition the fixture covers.
 //!   2. Source pins proving the production code implements the contract
 //!      the model documents — the mirrors cannot drift.
 
@@ -42,13 +49,17 @@ mod tests {
     //
     // The model mirrors the PRODUCTION contract:
     //   * binding = (name, cap, owner_tid); owner_tid is the kernel-
-    //     delivered sender_tid of the accepted REGISTER — unforgeable.
+    //     delivered sender_tid of the accepted REGISTER — unforgeable,
+    //     and monotonic (NEXT_TID) so it can never alias a later thread.
     //   * REGISTER on an existing name: replace iff sender is the owner
     //     or presents the supervisor badge, else DENIED (binding kept).
     //   * DEREGISTER: owner or supervisor badge removes; a missing name
-    //     answers NOT_FOUND; a stranger is DENIED (binding kept).
-    //   * LOOKUP returns the stored cap with no liveness check —
-    //     bearer-capability semantics by design.
+    //     answers NOT_FOUND; a stranger is DENIED (binding kept) — a
+    //     dead owner does NOT hand a stranger teardown authority.
+    //   * LOOKUP probes the recorded owner tid's liveness (the model's
+    //     `is_live` plays the kernel's SYS_TCB_STATE fold). A live
+    //     owner resolves the deposited cap; a dead owner tombstones
+    //     the binding in place and the lookup answers "not found".
     const ST_OK: u64 = 0;
     const ST_NOT_FOUND: u64 = 1;
     const ST_FULL: u64 = 3;
@@ -109,10 +120,21 @@ mod tests {
             }
         }
 
-        /// Bearer semantics: returns the stored cap unconditionally —
-        /// the registry does not (and cannot) know the owner died.
-        fn lookup(&self, name: u64) -> Option<u64> {
-            self.slot_of(name).map(|i| self.entries[i].1)
+        /// Lazy liveness: the lookup sweeps instead of resolving a
+        /// dead binding. `is_live` is the probe-side test double for
+        /// `SYS_TCB_STATE` — tids not in the live set answer `u64::MAX`
+        /// (the kernel's fold of absent / `dying` / permanently
+        /// `Inactive`). A dead owner tombstones the binding in place;
+        /// a live owner resolves its deposited cap.
+        fn lookup(&mut self, name: u64, is_live: impl Fn(u64) -> bool) -> Option<u64> {
+            match self.slot_of(name) {
+                Some(idx) if is_live(self.entries[idx].2) => Some(self.entries[idx].1),
+                Some(idx) => {
+                    self.entries.swap_remove(idx);
+                    None
+                }
+                None => None,
+            }
         }
     }
 
@@ -124,6 +146,13 @@ mod tests {
     const TID_STRANGER: u64 = 27;
     const TID_SUPERVISOR: u64 = 8; // init-tx, badge is what matters
 
+    /// Probe-side test double: the tids the kernel would still call
+    /// schedulable. Anything absent answers dead (the `u64::MAX` fold
+    /// of absent / `dying` / permanently `Inactive`).
+    fn live(live_tids: &[u64]) -> impl Fn(u64) -> bool + '_ {
+        move |tid| live_tids.contains(&tid)
+    }
+
     /// (a) Other bindings are unaffected by one service's lifecycle —
     /// the "registry keeps serving" invariant.
     #[test]
@@ -133,37 +162,50 @@ mod tests {
         assert_eq!(reg.register(NAME_ECHO, 0xEC0, TID_SERVICE_V1, 0), ST_OK);
         assert_eq!(reg.register(NAME_DEAD, 0xDEAD, TID_STRANGER, 0), ST_OK);
 
-        // svc-dead dies and is torn down; echo's binding still resolves.
+        // svc-dead dies (TID_STRANGER leaves the scheduler). Echo's
+        // binding still resolves — the kill touched no registry state.
         assert_eq!(
-            reg.deregister(NAME_DEAD, TID_SUPERVISOR, SUPERVISOR_BADGE),
-            ST_OK
+            reg.lookup(NAME_ECHO, live(&[TID_SERVICE_V1, TID_STRANGER])),
+            Some(0xEC0)
         );
-        assert_eq!(reg.lookup(NAME_ECHO), Some(0xEC0));
-        assert_eq!(reg.lookup(NAME_DEAD), None);
-        assert_eq!(reg.lookup(NAME_NONE), None);
+        // The dead name is swept by the NEXT lookup of it — no
+        // DEREGISTER was ever issued.
+        assert_eq!(reg.lookup(NAME_DEAD, live(&[TID_SERVICE_V1])), None);
+        // And the sweep touched only the dead binding.
+        assert_eq!(reg.lookup(NAME_ECHO, live(&[TID_SERVICE_V1])), Some(0xEC0));
+        assert_eq!(reg.lookup(NAME_NONE, live(&[TID_SERVICE_V1])), None);
     }
 
-    /// (b) Bearer semantics: a dead service's binding still resolves —
-    /// lookup proves the name resolves, never that the service lives.
-    /// The dependent's bounded IPC deadline is the liveness check.
+    /// (b) Lazy liveness: a dead service's binding does NOT stay valid.
+    /// The lookup itself probes the recorded owner tid — a dead owner
+    /// tombstones the binding in place and the lookup answers
+    /// NOT_FOUND. The dependent's bounded IPC deadline remains the
+    /// liveness check only for an already-cached endpoint cap.
     #[test]
-    fn dead_name_lookup_returns_stale_binding() {
+    fn dead_name_lookup_tombstones_lazily() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let mut reg = ModelRegistry::with_capacity(32);
         assert_eq!(reg.register(NAME_DEAD, 0xDEAD, TID_SERVICE_V1, 0), ST_OK);
 
-        // "Service dies" is invisible to the table: the cap resolves.
-        assert_eq!(reg.lookup(NAME_DEAD), Some(0xDEAD));
-        // …until the binding is explicitly removed.
+        // Live owner: the cap resolves.
+        assert_eq!(reg.lookup(NAME_DEAD, live(&[TID_SERVICE_V1])), Some(0xDEAD));
+        // Owner dies: the SAME lookup sweeps the binding and answers
+        // NOT_FOUND — no DEREGISTER was issued.
+        assert_eq!(reg.lookup(NAME_DEAD, live(&[])), None);
+        // The tombstone persists: repeat lookups keep answering
+        // NOT_FOUND, and a supervisor DEREGISTER of the swept name is
+        // a clean NOT_FOUND, not a double-free.
+        assert_eq!(reg.lookup(NAME_DEAD, live(&[])), None);
         assert_eq!(
             reg.deregister(NAME_DEAD, TID_SUPERVISOR, SUPERVISOR_BADGE),
-            ST_OK
+            ST_NOT_FOUND
         );
-        assert_eq!(reg.lookup(NAME_DEAD), None);
     }
 
     /// Authorization matrix for DEREGISTER: owner-tid or supervisor
-    /// badge only; the binding survives every refusal.
+    /// badge only; the binding survives every refusal — including the
+    /// refusal on a DEAD owner's binding, which a lookup must then
+    /// sweep (a dead owner grants no stranger teardown authority).
     #[test]
     fn deregister_authorization_matrix() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -172,14 +214,15 @@ mod tests {
 
         // Stranger, unbadged — refused, binding intact.
         assert_eq!(reg.deregister(NAME_DEAD, TID_STRANGER, 0), ST_DENIED);
-        assert_eq!(reg.lookup(NAME_DEAD), Some(0xDEAD));
+        assert_eq!(reg.lookup(NAME_DEAD, live(&[TID_SERVICE_V1])), Some(0xDEAD));
 
         // Absent name — NOT_FOUND (distinct from DENIED).
         assert_eq!(reg.deregister(NAME_NONE, TID_STRANGER, 0), ST_NOT_FOUND);
 
-        // Owner tid — allowed.
-        assert_eq!(reg.deregister(NAME_DEAD, TID_SERVICE_V1, 0), ST_OK);
-        assert_eq!(reg.lookup(NAME_DEAD), None);
+        // Dead owner, stranger dereg — still DENIED; the binding is
+        // only swept when a LOOKUP probes the dead owner.
+        assert_eq!(reg.deregister(NAME_DEAD, TID_STRANGER, 0), ST_DENIED);
+        assert_eq!(reg.lookup(NAME_DEAD, live(&[])), None);
 
         // Re-bind and let the supervisor remove it from a third tid.
         assert_eq!(reg.register(NAME_DEAD, 0xDEAD, TID_SERVICE_V1, 0), ST_OK);
@@ -187,7 +230,12 @@ mod tests {
             reg.deregister(NAME_DEAD, TID_SUPERVISOR, SUPERVISOR_BADGE),
             ST_OK
         );
-        assert_eq!(reg.lookup(NAME_DEAD), None);
+        assert_eq!(reg.lookup(NAME_DEAD, live(&[TID_SERVICE_V1])), None);
+
+        // Owner tid — allowed.
+        assert_eq!(reg.register(NAME_DEAD, 0xDEAD, TID_SERVICE_V1, 0), ST_OK);
+        assert_eq!(reg.deregister(NAME_DEAD, TID_SERVICE_V1, 0), ST_OK);
+        assert_eq!(reg.lookup(NAME_DEAD, live(&[TID_SERVICE_V1])), None);
     }
 
     /// Replace-on-register: the owner refreshes its binding; a stranger
@@ -200,44 +248,66 @@ mod tests {
 
         // Owner re-register replaces the stored cap in place.
         assert_eq!(reg.register(NAME_DEAD, 0xBEEF, TID_SERVICE_V1, 0), ST_OK);
-        assert_eq!(reg.lookup(NAME_DEAD), Some(0xBEEF));
+        assert_eq!(reg.lookup(NAME_DEAD, live(&[TID_SERVICE_V1])), Some(0xBEEF));
 
         // Stranger cannot squat a bound name — old cap AND owner kept.
         assert_eq!(reg.register(NAME_DEAD, 0xBAAD, TID_STRANGER, 0), ST_DENIED);
-        assert_eq!(reg.lookup(NAME_DEAD), Some(0xBEEF));
+        assert_eq!(reg.lookup(NAME_DEAD, live(&[TID_SERVICE_V1])), Some(0xBEEF));
         assert_eq!(reg.deregister(NAME_DEAD, TID_SERVICE_V1, 0), ST_OK);
 
         // Supervisor re-register on behalf of a dead owner binds to the
-        // supervisor's tid — whoever successfully binds owns it.
+        // supervisor's tid — whoever successfully binds owns it. (The
+        // probe-side live set confirms the owner field moved: resolving
+        // under only the supervisor tid proves it.)
         assert_eq!(
             reg.register(NAME_DEAD, 0x5EED, TID_SUPERVISOR, SUPERVISOR_BADGE),
             ST_OK
         );
-        assert_eq!(reg.lookup(NAME_DEAD), Some(0x5EED));
+        assert_eq!(reg.lookup(NAME_DEAD, live(&[TID_SUPERVISOR])), Some(0x5EED));
         assert_eq!(reg.deregister(NAME_DEAD, TID_SERVICE_V1, 0), ST_DENIED);
     }
 
-    /// (c) The restart protocol, in fixture order: kill → stale proof →
-    /// supervisor dereg → respawn (new tid) fresh-binds → lookup+call.
+    /// (c) The restart protocol under lazy liveness, in fixture order:
+    /// kill → dead-owner DENIED still holds → dead-name lookup
+    /// tombstones (no dereg) → respawn (new tid) fresh-binds →
+    /// lookup+call → supervisor dereg on the LIVE rebound binding.
+    #[test]
+    fn lazy_respawn_sequence_needs_no_supervisor_deregister() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut reg = ModelRegistry::with_capacity(32);
+        assert_eq!(reg.register(NAME_DEAD, 0x0A1D, TID_SERVICE_V1, 0), ST_OK);
+
+        // Dead: binding present until swept — stranger can't steal it.
+        assert_eq!(reg.register(NAME_DEAD, 0x0FF, TID_SERVICE_V2, 0), ST_DENIED);
+        // First dead-name lookup: the probe misses the tid → tombstone.
+        assert_eq!(reg.lookup(NAME_DEAD, live(&[])), None);
+        // Respawned instance (NEW tid) fresh-binds WITHOUT any
+        // supervisor DEREGISTER — the tombstone already freed the name.
+        assert_eq!(reg.register(NAME_DEAD, 0x0FF, TID_SERVICE_V2, 0), ST_OK);
+        assert_eq!(reg.lookup(NAME_DEAD, live(&[TID_SERVICE_V2])), Some(0x0FF));
+        // And the new owner — not the old tid — controls it now.
+        assert_eq!(reg.deregister(NAME_DEAD, TID_SERVICE_V1, 0), ST_DENIED);
+        assert_eq!(reg.deregister(NAME_DEAD, TID_SERVICE_V2, 0), ST_OK);
+    }
+
+    /// The supervisor-mediated path is unchanged where the supervisor
+    /// still drives it: badge-authorized deregister removes a bound
+    /// (live) name; the respawned service fresh-binds on the free name.
     #[test]
     fn supervisor_mediated_respawn_sequence() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let mut reg = ModelRegistry::with_capacity(32);
         assert_eq!(reg.register(NAME_DEAD, 0x0A1D, TID_SERVICE_V1, 0), ST_OK);
 
-        // Dead: binding stale → stranger can't steal it → supervisor
-        // deregisters → respawned instance (NEW tid) fresh-binds.
-        assert_eq!(reg.register(NAME_DEAD, 0x0FF, TID_SERVICE_V2, 0), ST_DENIED);
+        // Supervisor deregisters a LIVE binding, then the respawned
+        // instance (NEW tid) fresh-binds.
         assert_eq!(
             reg.deregister(NAME_DEAD, TID_SUPERVISOR, SUPERVISOR_BADGE),
             ST_OK
         );
-        assert_eq!(reg.lookup(NAME_DEAD), None);
+        assert_eq!(reg.lookup(NAME_DEAD, live(&[TID_SERVICE_V1])), None);
         assert_eq!(reg.register(NAME_DEAD, 0x0FF, TID_SERVICE_V2, 0), ST_OK);
-        assert_eq!(reg.lookup(NAME_DEAD), Some(0x0FF));
-        // And the new owner — not the old tid — controls it now.
-        assert_eq!(reg.deregister(NAME_DEAD, TID_SERVICE_V1, 0), ST_DENIED);
-        assert_eq!(reg.deregister(NAME_DEAD, TID_SERVICE_V2, 0), ST_OK);
+        assert_eq!(reg.lookup(NAME_DEAD, live(&[TID_SERVICE_V2])), Some(0x0FF));
     }
 
     /// Capacity: a full registry refuses NEW names but still allows
@@ -252,13 +322,14 @@ mod tests {
         // Replace still succeeds at capacity — the dependent liveness
         // story never pays for the table's bound.
         assert_eq!(reg.register(NAME_ECHO, 9, TID_SERVICE_V1, 0), ST_OK);
-        assert_eq!(reg.lookup(NAME_ECHO), Some(9));
+        assert_eq!(reg.lookup(NAME_ECHO, live(&[TID_SERVICE_V1])), Some(9));
     }
 
     // ── Source pins: the production code must match the contract ─────
 
     /// The shared ABI carries the lifecycle op, the supervisor badge,
-    /// and the DENIED status — with the badge minted so only init can
+    /// the DENIED status, and the SYS_TCB_STATE liveness probe the lazy
+    /// sweep is built on — with the badge minted so only init can
     /// create it (agents hold WRITE-only mints, no CNode authority).
     #[test]
     fn shared_abi_declares_lifecycle_protocol() {
@@ -269,9 +340,55 @@ mod tests {
             "pub const REGISTRY_SUPERVISOR_BADGE: u64 = u64::from_le_bytes(*b\"SUPERVIS\");"
         ));
         assert!(abi.contains("pub const REGISTRY_STATUS_DENIED: u64 = 5;"));
+        // The probe verb the lazy sweep runs on — dense numbering puts
+        // it at 70, appended after the DMA-reserved pair.
+        assert!(abi.contains("pub const SYS_TCB_STATE: u64 = 70;"));
     }
 
-    /// libveridian exposes OP_DEREGISTER and a name-only request type.
+    /// The kernel twin carries the same constant (the abi_gates
+    /// name-set/dense-numbering gates hold the twins equal), the
+    /// scheduler exposes the tid→liveness helper the arm calls, and the
+    /// dispatcher wires SYS_TCB_STATE to it.
+    #[test]
+    fn kernel_tcb_state_probe_folds_death() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let abi = read_src("kernel/src/syscall/abi.rs");
+        assert!(abi.contains("pub const SYS_TCB_STATE: u64 = 70;"));
+
+        let sched = read_src("kernel/src/sched/scheduler.rs");
+        let f = sched
+            .find("pub fn tid_state_if_live(")
+            .expect("tid_state_if_live helper exists");
+        let body = &sched[f..f + 1200];
+        // The whole liveness predicate in one lock hold: the tid is
+        // re-checked under the slot lock (monotonic, never reused — a
+        // slot recycled between the index scan and the read can never
+        // alias the probe target), `dying` folds into dead, permanently
+        // `Inactive` folds into dead.
+        assert!(
+            body.contains("tcb.tid == tid"),
+            "tid re-check under the lock"
+        );
+        assert!(body.contains("!tcb.dying"), "dying folds into dead");
+        assert!(
+            body.contains("tcb.state != ThreadState::Inactive"),
+            "Inactive folds into dead"
+        );
+
+        let dispatch = read_src("kernel/src/syscall/mod.rs");
+        let flat: String = dispatch.chars().filter(|c| !c.is_whitespace()).collect();
+        assert!(
+            flat.contains("SYS_TCB_STATE=>{"),
+            "syscall 70 has its own dispatch arm"
+        );
+        assert!(
+            flat.contains("scheduler::tid_state_if_live(frame.rdi)"),
+            "the arm probes the RDI tid"
+        );
+    }
+
+    /// libveridian exposes OP_DEREGISTER, a name-only request type, and
+    /// the `tcb_state` wrapper the registry's lazy sweep calls.
     #[test]
     fn libveridian_exposes_deregister() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -280,11 +397,18 @@ mod tests {
         assert!(ipc.contains("pub struct DeregisterRequest"));
         assert!(ipc.contains("msg.words[0] != OP_DEREGISTER"));
         assert!(ipc.contains("msg.words[0] = OP_DEREGISTER;"));
+
+        let sc = read_src("libveridian/src/syscalls.rs");
+        assert!(sc.contains("pub fn tcb_state(tid: u64) -> u64"));
+        assert!(sc.contains("SYS_TCB_STATE, tid"));
     }
 
     /// The real naming server implements owner tracking, authorized
-    /// deregister, and replace-on-register — and keeps the reply-failure
-    /// tolerance (a dead client cannot kill the naming server).
+    /// deregister, replace-on-register, AND the lazy-liveness lookup:
+    /// the recorded owner tid is probed via `SYS_TCB_STATE`, a dead
+    /// owner tombstones the binding in place and answers NOT_FOUND. The
+    /// reply-failure tolerance stays (a dead client cannot kill the
+    /// naming server).
     #[test]
     fn registry_elf_implements_lifecycle_contract() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -317,13 +441,40 @@ mod tests {
         assert!(reg.contains("OP_DEREGISTER =>"));
         assert!(reg.contains("status = 5; // DENIED"));
 
+        // Lazy liveness inside the LOOKUP arm: probe the recorded owner
+        // tid via SYS_TCB_STATE; a dead owner tombstones the binding in
+        // place and answers NOT_FOUND — a live owner still resolves its
+        // deposited endpoint cap.
+        let lookup_start = reg.find("OP_LOOKUP =>").expect("lookup arm");
+        let dereg_start = reg.find("OP_DEREGISTER =>").expect("deregister arm");
+        assert!(
+            lookup_start < dereg_start,
+            "LOOKUP arm must precede DEREGISTER in the match"
+        );
+        let lookup_arm = &reg[lookup_start..dereg_start];
+        assert!(
+            lookup_arm.contains("tcb_state(registry.owner_of(idx)) != u64::MAX"),
+            "LOOKUP must probe the owner tid via SYS_TCB_STATE"
+        );
+        assert!(
+            lookup_arm.contains("registry.remove(idx)"),
+            "a dead owner tombstones the binding in place"
+        );
+        assert!(
+            lookup_arm.contains("registry.cap_of(idx)"),
+            "a live owner still resolves its endpoint cap"
+        );
+
         // The naming server still outlives a dead client.
         assert!(reg.contains("reply-failure tolerated: re-arming receive"));
     }
 
     /// The embedded twin implements the same contract over the
-    /// SEND-based reply protocol, and its IPC syscalls pin r15=0 — a
-    /// stale deadline in r15 must never fire on the registry's behalf.
+    /// SEND-based reply protocol — including the lazy tombstone: LOOKUP
+    /// probes the recorded owner via SYS_TCB_STATE and swap-removes the
+    /// dead binding through the shared `registry_srv_remove_at`. Its
+    /// IPC syscalls pin r15=0 — a stale deadline in r15 must never fire
+    /// on the registry's behalf.
     #[test]
     fn embedded_registry_mirrors_lifecycle_contract() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -340,6 +491,29 @@ mod tests {
             "replace + deregister must share the owner/supervisor gate"
         );
         assert!(srv.contains("status = 5; // DENIED"));
+
+        // Lazy liveness: the LOOKUP arm probes the recorded owner tid
+        // and tombstones through the shared swap-remove helper — which
+        // must serve exactly the tombstone AND the DEREGISTER.
+        assert!(
+            srv.contains("registry_srv_syscall(SYS_TCB_STATE, owner, 0, 0, 0, 0) == u64::MAX"),
+            "LOOKUP must probe the owner tid via SYS_TCB_STATE"
+        );
+        assert_eq!(
+            srv.matches(
+                "registry_srv_remove_at(names_ptr, cptrs_ptr, owners_ptr, count, found_idx)"
+            )
+            .count(),
+            2,
+            "the swap-remove must serve LOOKUP tombstone AND DEREGISTER"
+        );
+        // The tombstone fires on the dead-owner path, before the reply.
+        let flat: String = srv.chars().filter(|c| !c.is_whitespace()).collect();
+        assert!(
+            flat.contains("==u64::MAX{registry_srv_remove_at("),
+            "dead owner -> remove + NOT_FOUND reply"
+        );
+
         assert_eq!(
             srv.matches("in(\"r15\") 0u64").count(),
             2,
@@ -348,9 +522,11 @@ mod tests {
     }
 
     /// init orchestrates the whole proof on BOTH registries: kill →
-    /// unrelated lookup → stale binding → dependent typed timeout →
-    /// dereg auth → supervisor dereg → respawn + re-register. The order
-    /// is the evidence — each assertion pins position, not just presence.
+    /// unrelated lookup → dead-owner DENIED still holds → lazy
+    /// tombstone (NOT_FOUND, no dereg) → tombstone persists → cached-cap
+    /// typed timeout → respawn fresh-binds → supervisor dereg on the
+    /// live rebound binding. The order is the evidence — each assertion
+    /// pins position, not just presence.
     #[test]
     fn init_fixture_proves_the_lifecycle_order() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -360,7 +536,7 @@ mod tests {
         let f = main
             .find("fn validate_service_lifecycle()")
             .expect("real-registry lifecycle fixture exists");
-        let body = &main[f..f + 14_000];
+        let body = &main[f..f + 18_000];
         let pos = |needle: &str| {
             body.find(needle)
                 .unwrap_or_else(|| panic!("missing {needle}"))
@@ -368,21 +544,23 @@ mod tests {
 
         let kill = pos("tcb_delete(L07_SVC_TCB_SLOT)");
         let survives = pos("registry survives service death");
-        let stale = pos("dead-name lookup returns stale binding");
-        let timeout = pos("dependent bounded call -> SYS_ERR_IPC_TIMEOUT");
         let denied = pos("unprivileged deregister denied");
-        let dereg = pos("supervisor deregister OK");
+        let tombstone = pos("dead-name lookup -> not-found (lazy tombstone, no deregister)");
+        let persists = pos("tombstone persists (repeat lookup -> not-found)");
+        let timeout = pos("dependent bounded call -> SYS_ERR_IPC_TIMEOUT");
         let respawn = pos("respawn re-register + call OK");
+        let dereg = pos("supervisor deregister OK; dead-name lookup -> not-found");
         let pass = pos("[L07] lifecycle PASS");
         assert!(
             kill < survives
-                && survives < stale
-                && stale < timeout
-                && timeout < denied
-                && denied < dereg
-                && dereg < respawn
-                && respawn < pass,
-            "fixture order: kill→survives→stale→timeout→denied→dereg→respawn→PASS"
+                && survives < denied
+                && denied < tombstone
+                && tombstone < persists
+                && persists < timeout
+                && timeout < respawn
+                && respawn < dereg
+                && dereg < pass,
+            "fixture order: kill→survives→denied→tombstone→persists→timeout→respawn→dereg→PASS"
         );
         // The dependent's error path is the typed deadline, never a hang.
         assert!(body.contains("r == SYS_ERR_IPC_TIMEOUT"));
@@ -394,21 +572,32 @@ mod tests {
         let f = main
             .find("fn validate_embedded_lifecycle(echo_vspace: u64)")
             .expect("embedded lifecycle fixture exists");
-        let ebody = &main[f..f + 12_000];
+        let ebody = &main[f..f + 16_000];
         let epos = |needle: &str| {
             ebody
                 .find(needle)
                 .unwrap_or_else(|| panic!("missing {needle}"))
         };
+        let edenied = epos("unprivileged deregister denied");
         let ekill = epos("tcb_kill_bounded(CPTR_ECHO_TCB)");
         let esurvives = epos("registry survives service death");
-        let estale = epos("dead-name lookup returns stale binding");
+        let etombstone = epos("dead-name lookup -> not-found (lazy tombstone, no deregister)");
+        let epersists = epos("tombstone persists (repeat lookup -> not-found)");
         let etimeout = epos("dependent bounded send -> SYS_ERR_IPC_TIMEOUT");
-        let edereg = epos("supervisor deregister OK");
         let erespawn = epos("respawn re-register + echo roundtrip OK");
+        let edereg = epos("supervisor deregister OK; dead-name lookup -> not-found");
         let epass = epos("[L07-EMB] lifecycle PASS");
-        assert!(ekill < esurvives && esurvives < estale && estale < etimeout);
-        assert!(etimeout < edereg && edereg < erespawn && erespawn < epass);
+        assert!(
+            edenied < ekill
+                && ekill < esurvives
+                && esurvives < etombstone
+                && etombstone < epersists
+                && epersists < etimeout
+                && etimeout < erespawn
+                && erespawn < edereg
+                && edereg < epass,
+            "embedded order: denied→kill→survives→tombstone→persists→timeout→respawn→dereg→PASS"
+        );
         assert!(ebody.contains("== SYS_ERR_IPC_TIMEOUT"));
         assert!(ebody.contains("REGISTRY_STATUS_DENIED"));
 
@@ -486,8 +675,7 @@ mod tests {
             let window_start = pos.saturating_sub(600);
             let window_end = (pos + 200).min(src.len());
             let window = &src[window_start..window_end];
-            if window.contains("push_recv")
-            {
+            if window.contains("push_recv") {
                 // The server re-arm site: the server blocks ITSELF back on
                 // the receive queue — not a queued-caller conversion.
                 cursor = pos + 1;

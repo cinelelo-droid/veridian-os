@@ -7,7 +7,7 @@ use libveridian::ipc::{
     DeregisterRequest, LookupRequest, OP_DEREGISTER, OP_LOOKUP, OP_REGISTER, RegisterRequest,
     ServiceName,
 };
-use libveridian::syscalls::{ipc_receive, ipc_reply_recv, print};
+use libveridian::syscalls::{ipc_receive, ipc_reply_recv, print, tcb_state};
 use libveridian::types::{
     CHILD_CSPACE_REGISTRY_SLOT, CapRights, CapType, Capability, MessageRegisters, RecvOutput,
 };
@@ -18,9 +18,17 @@ const MAX_SERVICES: usize = 32;
 /// The owner tid is the kernel-delivered `sender_tid` of the REGISTER
 /// that created the binding — it cannot be forged by the sender. Only
 /// the owner (or the supervisor badge) may replace or deregister the
-/// binding; a dead service's name therefore cannot be squatted by an
+/// binding; a live service's name therefore cannot be squatted by an
 /// unrelated thread, and supervisor teardown (`SYS_TCB_DELETE` +
-/// OP_DEREGISTER) is the restart path.
+/// OP_DEREGISTER) remains the managed restart path.
+///
+/// Lazy liveness (no orphan pinning): an OP_LOOKUP probes the recorded
+/// owner tid via `SYS_TCB_STATE`. A dead owner — absent slot, `dying`,
+/// or permanently `Inactive` — means the deposited endpoint is a dead
+/// letter, so the binding is tombstoned in place and the lookup answers
+/// NOT_FOUND; no explicit DEREGISTER is needed and the freed name can be
+/// re-bound by the next REGISTER. A merely suspended or faulted owner
+/// stays bound: a supervisor can still resume it.
 struct Registry {
     services: [(ServiceName, u64, u64); MAX_SERVICES],
     count: usize,
@@ -73,8 +81,8 @@ impl Registry {
         self.services[idx].2
     }
 
-    fn lookup(&self, name: &ServiceName) -> Option<u64> {
-        self.slot_of(name).map(|i| self.services[i].1)
+    fn cap_of(&self, idx: usize) -> u64 {
+        self.services[idx].1
     }
 }
 
@@ -154,11 +162,29 @@ pub extern "C" fn _start() -> ! {
             }
             OP_LOOKUP => {
                 if let Some(req) = LookupRequest::from_message(&msg) {
-                    if let Some(cap) = registry.lookup(&req.name) {
-                        status = 0; // OK
-                        reply_cap = Some(cap);
-                    } else {
-                        status = 1; // NOT_FOUND
+                    match registry.slot_of(&req.name) {
+                        Some(idx) => {
+                            // Lane-07 lazy liveness: probe the binding's
+                            // recorded owner tid (kernel-delivered at
+                            // REGISTER — unforgeable, and monotonic so it
+                            // can never alias a recycled slot). A dead
+                            // owner means the deposited endpoint is a
+                            // dead letter: tombstone the binding here and
+                            // answer NOT_FOUND — no explicit DEREGISTER
+                            // needed. Suspended/faulted owners stay bound
+                            // (a supervisor can still revive them).
+                            if tcb_state(registry.owner_of(idx)) != u64::MAX {
+                                status = 0; // OK
+                                reply_cap = Some(registry.cap_of(idx));
+                            } else {
+                                registry.remove(idx);
+                                status = 1; // NOT_FOUND — lazily tombstoned
+                                print("[registry] lazy tombstone: dead owner\n");
+                            }
+                        }
+                        None => {
+                            status = 1; // NOT_FOUND
+                        }
                     }
                 } else {
                     status = 2; // BAD_REQUEST

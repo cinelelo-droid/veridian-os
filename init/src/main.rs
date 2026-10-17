@@ -1351,9 +1351,10 @@ fn tcb_kill_bounded(tcb_cptr: u64) -> bool {
 /// Lane-07 embedded-twin lifecycle proof, run at the end of
 /// `validate_multi_process` while the test registry + echo service are
 //  live. Mirrors validate_service_lifecycle on the SEND-based protocol:
-/// kill → unrelated lookup clean → stale binding documented → dependent
-/// typed timeout → unprivileged dereg denied → supervisor dereg →
-/// respawn + re-register + echo roundtrip.
+/// kill → unrelated lookup clean → dead-name lookup tombstones lazily
+/// (NOT_FOUND, no DEREGISTER) → cached-cap send times out typed →
+/// respawn + fresh re-register + echo roundtrip → supervisor dereg on
+/// the live rebound binding.
 fn validate_embedded_lifecycle(echo_vspace: u64) -> bool {
     macro_rules! fail {
         ($msg:expr) => {{
@@ -1375,6 +1376,13 @@ fn validate_embedded_lifecycle(echo_vspace: u64) -> bool {
         _ => fail!("[L07-EMB] FAIL: unprivileged deregister not denied\n"),
     }
 
+    // Cache the live binding's endpoint cap BEFORE the kill — the
+    // dead-letter proof below sends to it after the service is gone.
+    let cached_cap = match test_registry_lookup(ECHO_SERVICE_NAME_WORD0) {
+        Some((0, cap)) => cap,
+        _ => fail!("[L07-EMB] FAIL: pre-kill lookup\n"),
+    };
+
     // Kill the registered echo service.
     if !tcb_kill_bounded(CPTR_ECHO_TCB) {
         fail!("[L07-EMB] lifecycle SKIP: echo delete refused\n");
@@ -1389,24 +1397,37 @@ fn validate_embedded_lifecycle(echo_vspace: u64) -> bool {
         _ => fail!("[L07-EMB] FAIL: unrelated lookup after kill\n"),
     }
 
-    // Documented bearer semantics: the stale binding still resolves.
-    let stale_cap = match test_registry_lookup(ECHO_SERVICE_NAME_WORD0) {
-        Some((0, cap)) => {
-            print("[L07-EMB] dead-name lookup returns stale binding (documented)\n");
-            cap
+    // (b) LAZY LIVENESS — the proof this lane adds: the first dead-name
+    // LOOKUP probes the recorded owner tid (SYS_TCB_STATE), finds it
+    // dead, tombstones the binding in place, and answers NOT_FOUND.
+    // No DEREGISTER of any kind was issued.
+    match test_registry_lookup(ECHO_SERVICE_NAME_WORD0) {
+        Some((1, _)) => {
+            print("[L07-EMB] dead-name lookup -> not-found (lazy tombstone, no deregister)\n")
         }
-        _ => fail!("[L07-EMB] FAIL: dead-name lookup\n"),
-    };
+        _ => fail!("[L07-EMB] FAIL: dead-name lookup did not tombstone\n"),
+    }
+    // The tombstone is a removal, not a per-call miss: a repeat lookup
+    // answers NOT_FOUND again.
+    match test_registry_lookup(ECHO_SERVICE_NAME_WORD0) {
+        Some((1, _)) => {
+            print("[L07-EMB] tombstone persists (repeat lookup -> not-found)\n")
+        }
+        _ => fail!("[L07-EMB] FAIL: tombstoned name resolved again\n"),
+    }
 
-    // (b) dependent bounded send to the dead endpoint -> typed timeout.
-    if send_words_deadline(stale_cap, ECHO_LABEL, &[ECHO_MAGIC], 300_000) == SYS_ERR_IPC_TIMEOUT {
+    // A dependent that cached the endpoint cap BEFORE the kill still
+    // holds a dead letter — its bounded send returns the typed timeout.
+    // Lookup-side liveness cannot rewrite already-held caps; the R15
+    // deadline remains the dependent-side guard.
+    if send_words_deadline(cached_cap, ECHO_LABEL, &[ECHO_MAGIC], 300_000) == SYS_ERR_IPC_TIMEOUT {
         print("[L07-EMB] dependent bounded send -> SYS_ERR_IPC_TIMEOUT\n");
     } else {
         fail!("[L07-EMB] FAIL: dead-endpoint send returned non-timeout\n");
     }
 
-    // Supervisor DEREGISTER: mint the badge onto a dedicated slot (only
-    // init can mint it), then remove the stale binding.
+    // Supervisor authority is minted ahead of the respawn proof — only
+    // init can create the badged cap.
     if cnode_mint(
         CPTR_TEST_REGISTRY_ENDPOINT,
         0,
@@ -1417,23 +1438,11 @@ fn validate_embedded_lifecycle(echo_vspace: u64) -> bool {
     {
         fail!("[L07-EMB] lifecycle SKIP: supervisor mint failed\n");
     }
-    match test_registry_cmd_status(
-        L07_TEST_REGISTRY_SUPERVISOR_SLOT,
-        REGISTRY_CMD_DEREGISTER,
-        ECHO_SERVICE_NAME_WORD0,
-    ) {
-        Some(0) => {}
-        _ => fail!("[L07-EMB] FAIL: supervisor deregister refused\n"),
-    }
-    match test_registry_lookup(ECHO_SERVICE_NAME_WORD0) {
-        Some((1, _)) => {
-            print("[L07-EMB] supervisor deregister OK; dead-name lookup -> not-found\n")
-        }
-        _ => fail!("[L07-EMB] FAIL: deregistered name still resolves\n"),
-    }
 
     // (c) restart: same TCB slot (cap persists across delete), same
-    // VSpace/CSpace — a fresh tid re-runs the entry and re-registers.
+    // VSpace/CSpace — a fresh tid re-runs the entry. The tombstone
+    // already freed the name, so the re-register is a fresh bind: no
+    // supervisor DEREGISTER was needed.
     if tcb_create(CPTR_ECHO_TCB, 0) == u64::MAX
         || tcb_configure(
             CPTR_ECHO_TCB,
@@ -1473,6 +1482,24 @@ fn validate_embedded_lifecycle(echo_vspace: u64) -> bool {
         fail!("[L07-EMB] FAIL: respawned echo response mismatch\n");
     }
     print("[L07-EMB] respawn re-register + echo roundtrip OK\n");
+
+    // Supervisor authority is unchanged on a LIVE binding: the badged
+    // DEREGISTER removes the rebound name and the next lookup answers
+    // NOT_FOUND.
+    match test_registry_cmd_status(
+        L07_TEST_REGISTRY_SUPERVISOR_SLOT,
+        REGISTRY_CMD_DEREGISTER,
+        ECHO_SERVICE_NAME_WORD0,
+    ) {
+        Some(0) => {}
+        _ => fail!("[L07-EMB] FAIL: supervisor deregister refused\n"),
+    }
+    match test_registry_lookup(ECHO_SERVICE_NAME_WORD0) {
+        Some((1, _)) => {
+            print("[L07-EMB] supervisor deregister OK; dead-name lookup -> not-found\n")
+        }
+        _ => fail!("[L07-EMB] FAIL: deregistered name still resolves\n"),
+    }
     print("[L07-EMB] lifecycle PASS\n");
     true
 }
@@ -3498,11 +3525,17 @@ fn reg_lookup_call(out: &mut RecvOutput, timeout_us: u64) -> u64 {
 //   (a) does the registry keep serving unrelated lookups after a
 //       registered service dies — yes, proven by NOT_FOUND on a
 //       never-registered name after the kill;
-//   (b) what does a dependent see on a dead service — a clean error,
-//       not a hang: the bounded CALL returns SYS_ERR_IPC_TIMEOUT;
-//   (c) is restart supported — supervisor-mediated: init kills the
-//       service, DEREGISTERs the stale name (supervisor badge), and the
-//       respawned instance REGISTERs again.
+//   (b) what does a dependent see on a dead service — the dead-name
+//       LOOKUP itself returns NOT_FOUND: the registry lazily probes the
+//       binding's recorded owner tid via SYS_TCB_STATE and tombstones
+//       the dead binding in place, with NO explicit DEREGISTER; a
+//       dependent that still holds a pre-death endpoint cap sees its
+//       bounded CALL return SYS_ERR_IPC_TIMEOUT — clean errors both
+//       ways, never a hang;
+//   (c) is restart supported — the tombstone frees the name, so the
+//       respawned instance (new tid) REGISTERs fresh without waiting
+//       for supervisor teardown; the supervisor-badged DEREGISTER path
+//       still works on a live binding.
 //
 // The fixture service is a managed thread inside init's own VSpace/
 // CSpace (same discipline as the 11.4 doomed client): it registers a
@@ -3872,33 +3905,9 @@ fn validate_service_lifecycle() {
         return;
     }
 
-    // Documented bearer-capability semantics: the stale binding is
-    // still returned — the registry is a naming service, not a liveness
-    // oracle. A lookup succeeding proves the name resolves, NOT that
-    // the service is alive.
-    let stale_cap = l07_lookup_svc_cap();
-    if stale_cap.is_some() {
-        print("[L07] dead-name lookup returns stale binding (documented)\n");
-    } else {
-        // Also acceptable if a future lane adds proactive reaping.
-        print("[L07] dead-name lookup already clean\n");
-    }
-
-    // (b) a dependent bounded call to the dead endpoint returns the
-    // typed timeout — clean error, never a wedge.
-    if let Some(cap) = stale_cap {
-        let r = l07_call_deadline(cap, L07_CALL_MAGIC, 500_000);
-        if r == SYS_ERR_IPC_TIMEOUT {
-            print("[L07] dependent bounded call -> SYS_ERR_IPC_TIMEOUT\n");
-        } else {
-            print("[L07] FAIL: dead-endpoint call returned non-timeout\n");
-            return;
-        }
-    }
-
-    // Unprivileged DEREGISTER is refused: init's plain endpoint cap
-    // carries badge 0 and init-tx's tid is not the recorded owner —
-    // the binding survives.
+    // The dead-owner binding is still present until a LOOKUP sweeps it:
+    // an unprivileged DEREGISTER is refused (badge 0, init-tx is not the
+    // recorded owner) — lazy tombstoning is not an authorization bypass.
     let dead_name = [L07_SVC_NAME_W0, 0, 0, 0];
     let mut out = RecvOutput::new();
     let denied = l07_registry_call(
@@ -3916,8 +3925,82 @@ fn validate_service_lifecycle() {
         return;
     }
 
-    // Supervisor DEREGISTER removes the stale binding; the next lookup
-    // answers NOT_FOUND — the clean dead-service error.
+    // (b) LAZY LIVENESS — the proof this lane adds: the FIRST dead-name
+    // LOOKUP probes the recorded owner tid (SYS_TCB_STATE), finds it
+    // dead, tombstones the binding in place, and answers NOT_FOUND.
+    // No DEREGISTER of any kind was issued.
+    let mut out = RecvOutput::new();
+    let dead_status = l07_registry_call(
+        CPTR_REGISTRY_ENDPOINT,
+        2, // OP_LOOKUP
+        &dead_name,
+        &[],
+        &mut out,
+        1_000_000,
+    );
+    if dead_status == 1 && out.extra_caps_count == 0 {
+        print("[L07] dead-name lookup -> not-found (lazy tombstone, no deregister)\n");
+    } else {
+        print("[L07] FAIL: dead-name lookup did not tombstone\n");
+        return;
+    }
+
+    // The tombstone is a removal, not a per-call miss: a repeat lookup
+    // answers NOT_FOUND again.
+    let mut out = RecvOutput::new();
+    let still_gone = l07_registry_call(
+        CPTR_REGISTRY_ENDPOINT,
+        2, // OP_LOOKUP
+        &dead_name,
+        &[],
+        &mut out,
+        1_000_000,
+    );
+    if still_gone == 1 && out.extra_caps_count == 0 {
+        print("[L07] tombstone persists (repeat lookup -> not-found)\n");
+    } else {
+        print("[L07] FAIL: tombstoned name resolved again\n");
+        return;
+    }
+
+    // A dependent that cached the endpoint cap BEFORE the kill still
+    // holds a dead letter — its bounded call returns the typed timeout.
+    // Lookup-side liveness cannot rewrite already-held caps; the R15
+    // deadline remains the dependent-side guard.
+    let r = l07_call_deadline(svc_cap, L07_CALL_MAGIC, 500_000);
+    if r == SYS_ERR_IPC_TIMEOUT {
+        print("[L07] dependent bounded call -> SYS_ERR_IPC_TIMEOUT\n");
+    } else {
+        print("[L07] FAIL: dead-endpoint call returned non-timeout\n");
+        return;
+    }
+
+    // (c) restart: respawn the service — a NEW tid running the same
+    // entry. The tombstone already freed the name, so its REGISTER is a
+    // fresh bind: no supervisor DEREGISTER was needed.
+    if !l07_spawn_service() {
+        print("[L07] FAIL: respawn register never landed\n");
+        return;
+    }
+    let mut respawn_ok = false;
+    match l07_lookup_svc_cap() {
+        Some(cap) => {
+            if l07_call_deadline(cap, L07_CALL_MAGIC, 1_000_000) == L07_CALL_MAGIC ^ L07_REPLY_XOR {
+                print("[L07] respawn re-register + call OK\n");
+                respawn_ok = true;
+            } else {
+                print("[L07] FAIL: respawned service did not answer\n");
+            }
+        }
+        None => print("[L07] FAIL: respawned name did not resolve\n"),
+    }
+    if !respawn_ok {
+        return;
+    }
+
+    // Supervisor authority is unchanged on a LIVE binding: the badged
+    // DEREGISTER removes the rebound name and the next lookup answers
+    // NOT_FOUND.
     let mut out = RecvOutput::new();
     let removed = l07_registry_call(
         L07_REGISTRY_SUPERVISOR_SLOT,
@@ -3946,24 +4029,7 @@ fn validate_service_lifecycle() {
         print("[L07] FAIL: deregistered name still resolves\n");
         return;
     }
-
-    // (c) restart: respawn the service (new tid, supervisor-mediated —
-    // the name was deregistered, so the re-register is a fresh bind).
-    if !l07_spawn_service() {
-        print("[L07] FAIL: respawn register never landed\n");
-        return;
-    }
-    match l07_lookup_svc_cap() {
-        Some(cap) => {
-            if l07_call_deadline(cap, L07_CALL_MAGIC, 1_000_000) == L07_CALL_MAGIC ^ L07_REPLY_XOR {
-                print("[L07] respawn re-register + call OK\n");
-                print("[L07] lifecycle PASS\n");
-            } else {
-                print("[L07] FAIL: respawned service did not answer\n");
-            }
-        }
-        None => print("[L07] FAIL: respawned name did not resolve\n"),
-    }
+    print("[L07] lifecycle PASS\n");
 }
 
 extern "C" fn ai_daemon_entry() -> ! {
