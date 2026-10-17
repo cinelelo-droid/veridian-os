@@ -306,6 +306,22 @@ pub fn record_window(handle: u64, window: DmaWindow) -> Result<(), HandoffError>
     if !entry.active {
         return Err(HandoffError::DeviceInactive);
     }
+    // Window-shape validation: the record must describe a non-empty,
+    // non-wrapping range on BOTH ends of the translation. A `len == 0`
+    // or end-overflowing window can never be retired by
+    // `retire_window`'s overlap math (a zero-length window fails the
+    // `iova < window_end` half of the overlap test, an overflowing end
+    // makes `window_end` itself `None`), so the exact-match unmap arm
+    // would report success forever while the record stayed wedged in
+    // the single-live-window slot — blocking every later map.
+    if window.len == 0 {
+        return Err(HandoffError::Integration(IntegrationError::EmptyDescriptor));
+    }
+    if window.iova.checked_add(window.len).is_none()
+        || window.hpa.checked_add(window.len).is_none()
+    {
+        return Err(HandoffError::Integration(IntegrationError::RangeOverflow));
+    }
     if entry.window.is_some() {
         return Err(HandoffError::OrderingViolation);
     }
@@ -367,6 +383,13 @@ pub fn unmap_window_exact(
 /// passed the [`unmap_covers_window`] gate, so an intersect here can only
 /// be a full-cover unmap. Returns `true` when a record was retired.
 pub fn retire_window(handle: u64, iova: u64, len: u64) -> bool {
+    // An empty unmap range overlaps nothing: [iova, iova) is the empty
+    // set, but the half-open overlap test below would otherwise treat a
+    // zero-length point strictly inside the window as "overlapping" and
+    // let a no-op verb destroy a live translation record.
+    if len == 0 {
+        return false;
+    }
     let mut table = VIRTIO_DEVICES.lock();
     let idx = handle as usize;
     if idx >= MAX_VIRTIO_DEVICES {
