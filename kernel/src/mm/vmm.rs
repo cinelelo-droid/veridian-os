@@ -1366,7 +1366,7 @@ pub(crate) fn destroy_vspace_orphan(
 /// the bounded residual rather than a half-freed address space.
 pub(crate) fn destroy_vspace_owned(
     root: PhysAddr,
-    owner: u64,
+    owner: ObjectHandle,
 ) -> Result<DestroyVSpaceReport, &'static str> {
     destroy_vspace_checked(root, Some(owner), true)
 }

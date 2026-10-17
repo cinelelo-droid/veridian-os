@@ -119,7 +119,7 @@
 
 | # | Name | Status | Input validation |
 |---|------|--------|------------------|
-| 70 | SYS_TCB_STATE | IMPLEMENTED | read-only tid → schedulable-state probe: `u64::MAX` when the tid names nothing live (absent/recycled slot, `dying`, or permanently `Inactive`); Suspended/Faulted stay live. Cap-free by design — the tid is the kernel-delivered `sender_tid` identity already disclosed on IPC receive, and tids are monotonic (`NEXT_TID`) so a recycled slot can never alias the target (re-checked under the slot lock). Grants no authority over the thread. Backs the registry's lazy-liveness sweep on OP_LOOKUP. |
+| 71 | SYS_TCB_STATE | IMPLEMENTED | read-only tid → schedulable-state probe: `u64::MAX` when the tid names nothing live (absent/recycled slot, `dying`, or permanently `Inactive`); Suspended/Faulted stay live. Cap-free by design — the tid is the kernel-delivered `sender_tid` identity already disclosed on IPC receive, and tids are monotonic (`NEXT_TID`) so a recycled slot can never alias the target (re-checked under the slot lock). Grants no authority over the thread. Backs the registry's lazy-liveness sweep on OP_LOOKUP. |
 
 ## Flags for other lanes (observed, not fixed — ownership)
 

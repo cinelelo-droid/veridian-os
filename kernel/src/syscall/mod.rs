@@ -3040,7 +3040,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // released, owner mismatch, active-CPU affinity, mid-destroy,
             // walk-pinned, active self) leave the VSpace fully intact.
             let caller_root = match current_cspace_root() {
-                Ok(root) => root.object_ref,
+                Ok(root) => root.object_handle(),
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_VSPACE_DESTROY: {}", err);
                     return u64::MAX;

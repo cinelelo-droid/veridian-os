@@ -341,8 +341,8 @@ mod tests {
         ));
         assert!(abi.contains("pub const REGISTRY_STATUS_DENIED: u64 = 5;"));
         // The probe verb the lazy sweep runs on — dense numbering puts
-        // it at 70, appended after the DMA-reserved pair.
-        assert!(abi.contains("pub const SYS_TCB_STATE: u64 = 70;"));
+        // it at 71, appended after SYS_VSPACE_DESTROY (70).
+        assert!(abi.contains("pub const SYS_TCB_STATE: u64 = 71;"));
     }
 
     /// The kernel twin carries the same constant (the abi_gates
@@ -353,7 +353,7 @@ mod tests {
     fn kernel_tcb_state_probe_folds_death() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let abi = read_src("kernel/src/syscall/abi.rs");
-        assert!(abi.contains("pub const SYS_TCB_STATE: u64 = 70;"));
+        assert!(abi.contains("pub const SYS_TCB_STATE: u64 = 71;"));
 
         let sched = read_src("kernel/src/sched/scheduler.rs");
         let f = sched
@@ -379,7 +379,7 @@ mod tests {
         let flat: String = dispatch.chars().filter(|c| !c.is_whitespace()).collect();
         assert!(
             flat.contains("SYS_TCB_STATE=>{"),
-            "syscall 70 has its own dispatch arm"
+            "syscall 71 has its own dispatch arm"
         );
         assert!(
             flat.contains("scheduler::tid_state_if_live(frame.rdi)"),

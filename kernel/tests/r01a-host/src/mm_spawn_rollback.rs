@@ -42,7 +42,7 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::cap::capability::{CapRights, CapType, Capability};
+    use crate::cap::capability::{CapRights, CapType, Capability, ObjectHandle};
     use crate::cap::cdt::CDT;
     use crate::cap::space::CapabilitySpace;
     use crate::cap::untyped::UntypedMemory;
@@ -383,22 +383,26 @@ mod tests {
             2,
             "tcb_started marker per spawn path"
         );
+        // Twice for SpawnGuard (spawn_agent + spawn_virtio_driver) plus
+        // once for the DynSpawnGuard dynamic `run` path.
         assert_eq!(
             src.matches("guard.commit();").count(),
-            2,
+            3,
             "commit() per spawn path"
         );
         // Thread bind journaled before the failable configure stage.
+        // DynSpawnGuard journals the same marker on the `run` path.
         assert_eq!(
             src.matches("guard.tcb_bound = true;").count(),
-            2,
+            3,
             "tcb_bound marker per spawn path"
         );
         // VSpace creation journaled (documented residual, reported in the
         // rollback marker).
+        // DynSpawnGuard journals the same marker on the `run` path.
         assert_eq!(
             src.matches("guard.vspace_created = true;").count(),
-            2,
+            3,
             "vspace_created marker per spawn path"
         );
 
@@ -588,6 +592,9 @@ mod tests {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root) = fresh_space();
         vmm::reset_vspaces();
+        let root_h = space
+            .test_handle_for(CapType::CNode, root)
+            .expect("live root handle");
 
         // Three independent failed spawns — each must return the
         // registry to EMPTY so a retry loop never drains the 16-per-owner
@@ -595,7 +602,7 @@ mod tests {
         for attempt in 0..3u64 {
             let doomed = PhysAddr::new(0x0303_0000 + attempt * 0x10_0000);
             // `vspace_create`: the record is owned by init's CSpace root.
-            assert!(vmm::register_vspace(doomed, root));
+            assert!(vmm::register_vspace(doomed, root_h));
 
             // One ELF-page frame staged into the doomed VSpace — a real
             // frame cap init holds in the frame window, with the mapping
@@ -612,7 +619,7 @@ mod tests {
                 space
                     .frame_object_mut(id)
                     .expect("frame")
-                    .add_mapping(doomed, leaf_va, 0, root),
+                    .add_mapping(doomed, leaf_va, 0, root_h),
                 "mapping recorded — the table must never be full here"
             );
 
@@ -641,14 +648,21 @@ mod tests {
 
             // Owner-exact gate: a foreign owner is refused — record stays.
             assert!(
-                !vmm::destroy_vspace_owned(doomed, root ^ 0xA5A5, &mut space),
+                !vmm::destroy_vspace_owned(
+                    doomed,
+                    ObjectHandle {
+                        id: root_h.id ^ 0xA5A5,
+                        generation: root_h.generation,
+                    },
+                    &mut space,
+                ),
                 "owner mismatch must refuse — the record is not theirs"
             );
             assert!(vmm::vspace_is_registered(doomed));
 
             // Step 7: the owning caller's destroy releases the record.
             assert!(
-                vmm::destroy_vspace_owned(doomed, root, &mut space),
+                vmm::destroy_vspace_owned(doomed, root_h, &mut space),
                 "owning caller's destroy must run"
             );
 
@@ -671,14 +685,17 @@ mod tests {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root) = fresh_space();
         vmm::reset_vspaces();
+        let root_h = space
+            .test_handle_for(CapType::CNode, root)
+            .expect("live root handle");
 
         let doomed = PhysAddr::new(0x0311_0000);
-        assert!(vmm::register_vspace(doomed, root));
+        assert!(vmm::register_vspace(doomed, root_h));
 
         // An in-flight unmap_frame_translations holds this pin.
         assert!(vmm::pin_vspace_walk(doomed), "live record pins");
         assert!(
-            !vmm::destroy_vspace_owned(doomed, root, &mut space),
+            !vmm::destroy_vspace_owned(doomed, root_h, &mut space),
             "walk-pinned record refuses the destroy claim"
         );
         assert!(
@@ -688,7 +705,7 @@ mod tests {
 
         vmm::unpin_vspace_walk(doomed);
         assert!(
-            vmm::destroy_vspace_owned(doomed, root, &mut space),
+            vmm::destroy_vspace_owned(doomed, root_h, &mut space),
             "pin released — the destroy now runs"
         );
         assert!(!vmm::vspace_is_registered(doomed));

@@ -309,7 +309,7 @@ pub const SYS_VSPACE_DESTROY: u64 = 70;
 /// so a recycled slot can never alias the probe target. Backing verb for
 /// the registry's lazy-liveness sweep (a dead binding's endpoint is a
 /// dead letter, so the lookup tombstones it instead of resolving).
-pub const SYS_TCB_STATE: u64 = 70;
+pub const SYS_TCB_STATE: u64 = 71;
 
 /// `SYS_VM_CREATE` backend hint / return encodings.
 pub const VM_BACKEND_AUTO: u64 = 0;

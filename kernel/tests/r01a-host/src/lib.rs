@@ -678,7 +678,7 @@ pub mod mm {
         /// the destroy ran; a refused claim leaves the record intact.
         pub fn destroy_vspace_owned(
             root: PhysAddr,
-            owner: u64,
+            owner: ObjectHandle,
             space: &mut crate::cap::space::CapabilitySpace,
         ) -> bool {
             if !claim_destroy(root, Some(owner), true) {

@@ -175,7 +175,7 @@ pub const SYS_VSPACE_DESTROY: u64 = 70;
 /// so a recycled slot can never alias the probe target. Backing verb for
 /// the registry's lazy-liveness sweep (a dead binding's endpoint is a
 /// dead letter, so the lookup tombstones it instead of resolving).
-pub const SYS_TCB_STATE: u64 = 70;
+pub const SYS_TCB_STATE: u64 = 71;
 
 // ── C1/C3 (PLAN-PHASE7 7.4): typed IPC errors ──────────────────────────
 //
