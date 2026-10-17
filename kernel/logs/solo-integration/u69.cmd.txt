@@ -32,3 +32,5 @@ REPRODUCTION COMMANDS (actual workspace paths):
   PYTHONPATH=tools python3 -B -m unittest discover -s tools -p 'test_u*_tcg.py'
   python3 -B kernel/logs/u69/collect-evidence.py
   The selected argv, environment, binary hash, all43 exclusions and source-only export are in kernel/logs/u69/{regression-command,source-comparison,base-export}.json. Final clean-delivery checks and remote equality follow the evidence commit in /workspace/scratch/u69-prepush-receipt.json and u69-publication.json.
+
+OBSERVER COMMAND FINDING: the corrected-product replay at38106e206 returnedBOUND after Calculator, Notes, Terminal capture/restoration, favourites/recents and a successful complete binary copy. The observer invoked cksum as a shell builtin; the shell correctly returned unknown command. The checksum utility must be launched with run, following the already verified U67 invocation and native child-exit check. The original verdict, UART, image and six successful captures remain. Final full replay uses the corrected observer; all staged ELFs must be byte-identical to this earlier replay.

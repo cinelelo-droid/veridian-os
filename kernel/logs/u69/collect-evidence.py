@@ -23,7 +23,7 @@ def pins(path):
     for name,digest in data.items():assert sha(ROOT/name)==digest,name
     return len(data)
 def main():
-    native=SCRATCH/'u69-final-tcg';session=load(native/'session.json');info=load(native/'image.json')
+    native=SCRATCH/'u69-release-tcg';session=load(native/'session.json');info=load(native/'image.json')
     assert session['verdict']=='PASS' and not session['dirty'];assert info['lane']=='U69' and info['console_demand']<=60
     for name,digest in info['source_sha256'].items():
         assert sha(ROOT/name)==digest,name
@@ -59,7 +59,7 @@ def main():
     assert masks==22
     for path in native.glob('*.attempt-*.png'):keep(path,'tcg/'+path.name)
     for name in ['session.json','image.json','binary.bin','qemu.stderr.log']:keep(native/name,'tcg/'+name)
-    compressed(native/'serial.raw.log','tcg/serial.raw.log.gz');keep(SCRATCH/'u69-final-tcg.log','tcg/runner.log',True)
+    compressed(native/'serial.raw.log','tcg/serial.raw.log.gz');keep(SCRATCH/'u69-release-tcg.log','tcg/runner.log',True)
     hosts={}
     for label,folder,log,count in [('desktop','u69-host-final','u69-host-after-modal.log',231),('sdk','u69-sdk','u69-sdk-recovery.log',178),('process','u69-process','u69-process-final.log',71),('launch','u69-launch','u69-launch-final.log',113)]:
         assert f'{count} passed; 0 failed;' in (SCRATCH/log).read_text(),label
@@ -108,6 +108,15 @@ def main():
     keep(SCRATCH/'u69-modal-regression-build.log','findings/modal-regression/build.log',True)
     compressed(SCRATCH/'u69-regression-before-reader-pin.log','findings/previous-reader-pin.log.gz')
 
+    observer_failed=SCRATCH/'u69-final-tcg';previous=load(observer_failed/'session.json');previous_image=load(observer_failed/'image.json')
+    assert previous['verdict']=='BOUND' and 'cksum' in previous['error']
+    assert [name for name,digest in info['source_sha256'].items() if previous_image['source_sha256'].get(name)!=digest]==['tools/run-u69-tcg.py']
+    for name,digest in info['sha256'].items():
+        if name.endswith('.elf'):assert previous_image['sha256'][name]==digest,name
+    for name in ['session.json','image.json']:keep(observer_failed/name,'findings/checksum-command/'+name)
+    for p in observer_failed.glob('*.png'):keep(p,'findings/checksum-command/'+p.name)
+    compressed(observer_failed/'serial.raw.log','findings/checksum-command/serial.raw.log.gz')
+    keep(SCRATCH/'u69-final-tcg.log','findings/checksum-command/runner.log',True)
     result={'lane':'U69','status':'PASS','implementations':5,'native':'QEMU TCG / Bochs only; no hardware/KVM claim','native_head':session['head'],'session_dirty':session['dirty'],
         'native_source_pins':len(info['source_sha256']),'screenshots':len(captures),'independently_reverified_text_masks':masks,'pointer_masks':len(captures),
         'console':{'load_pages':info['console_load_pages'],'demand':info['console_demand'],'reservation':60},'host':hosts,

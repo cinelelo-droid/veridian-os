@@ -61,7 +61,7 @@ def exercise(session,records):
             x,y,width,height,colour=caret
             assert all(frame.getpixel((xx,yy))==colour for yy in range(y,y+height) for xx in range(x,x+width))
             records[-1]['strong_caret_pixels']={'x':x,'y':y,'width':width,'height':height,'colour':colour}
-    checked=lambda command,expected:u55.u54.u53.u51.checked_command(session,records,command,expected)
+    checked=lambda command,expected,exit_code=None:u55.u54.u53.u51.checked_command(session,records,command,expected,exit_code)
     try:
         start=tap('f12');session.expect(b'[SESSION] visible=12',start,120)
         expression='(12+8)*3'
@@ -130,7 +130,7 @@ def exercise(session,records):
         start=tap('ret');session.expect(b'[DOCUMENT] operation=copy name=u69-copy.bin status=ready',start,120)
         start=tap('f4');session.expect(b'[SESSION] visible=4',start,120)
         crc,length=subprocess.check_output(['cksum',str(run/'binary.bin')],text=True).split()[:2]
-        checked('cksum tmp:u69-copy.bin',[rf'{crc} {length} tmp:u69-copy.bin'])
+        checked('run cksum tmp:u69-copy.bin',[rf'\b{crc} {length} tmp:u69-copy\.bin\b'],0)
         records.append({'shared_reader_copy':{'name':'tmp:u69-copy.bin','crc':int(crc),'bytes':int(length)},'favorites_delete_mutates_reference_only':True})
         start=tap('f2');session.expect(b'[FILES] visible root=blk: entries=6 status=ready',start,120)
         for _ in range(3):start=tap('down')
