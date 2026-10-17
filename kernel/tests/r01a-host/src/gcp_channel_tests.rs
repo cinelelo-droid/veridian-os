@@ -37,7 +37,8 @@
 //!   epoch, and telemetry sequence violations are refused with the state
 //!   machines' own verdicts retained in `last_admission_error`;
 //!   ledger-produced answers (cancel results, retained-response replays)
-//!   are the only new bytes on TX. Stream-level fail-closed on corrupted
+//!   and `send_request`'s emitted request frames are the only new bytes
+//!   on TX. Stream-level fail-closed on corrupted
 //!   or oversized declared lengths, `fail()`/`tick`/wire-kind teardown
 //!   semantics, and pre-`Ready`/unbound-session refusals are pinned the
 //!   same way.
@@ -51,7 +52,7 @@ mod tests {
     use crate::guest_control::channel::{AdmissionError, ChannelError, GuestChannel};
     use crate::guest_control::state::{
         select_version, HandshakeState, InboundResponse, NegotiationError, NegotiationState,
-        RequestError, TelemetryError, VersionSelectionError,
+        OutboundRequestState, RequestError, TelemetryError, VersionSelectionError,
     };
     use crate::guest_control::wire::{
         request_fingerprint, CancelRequestPayload, CancelResponsePayload, CancelResult, Flags,
@@ -723,10 +724,14 @@ mod tests {
     // - ledger-produced responses (cancel results, retained replays)
     //   are emitted on TX — the first registry request→response round
     //   trip on this seam;
-    // - still absent: a host→guest request emit (no outbound record is
-    //   ever prepared, so every response is `OrphanResponse`), and the
-    //   operation dispatcher that would complete admitted requests —
-    //   admission is not execution.
+    // - `send_request` is the host→guest emit half: it prepares a
+    //   retained outbound record through the tracker, serializes it
+    //   with the production encoder at the selected version, and
+    //   queues the frame on TX — a peer response carrying the
+    //   allocated request id is `Accepted`/`DuplicateIdentical`/
+    //   `LateResponse`, never `OrphanResponse`;
+    // - still absent: the operation dispatcher that would complete
+    //   admitted requests — admission is not execution.
     //
     // Frames that intend to *pass* admission are encoded at the selected
     // version the machines require (1.1 for these HELLOs) — `meta.
@@ -830,7 +835,7 @@ mod tests {
 
         // Direction-correct, correctly-stamped response: classified,
         // then refused `OrphanResponse` — no outbound record exists for
-        // the id (this seam still emits no host requests).
+        // the id (`send_request` never ran in this test).
         let mut resp = [0u8; 256];
         let pn = guest_response_bytes(0x1001, &mut resp);
         channel.feed_rx(&resp[..pn]);
@@ -1399,6 +1404,383 @@ mod tests {
         assert_eq!(
             Frame::decode(&tx[..tn2]).unwrap().header.request_id,
             0xC1
+        );
+    }
+
+    // ─── Host → guest emit seam (send_request) ──────────────────────
+    //
+    // `send_request` is the emit half the admission seam lacked: the
+    // channel prepares a retained `OutboundRequest` through the
+    // tracker (its own direction/feature/kind/schema verdicts),
+    // serializes it with `encode_request` at the selected version,
+    // queues the frame on TX, and drives the record to `Pending`.
+    // From there a peer response carrying the allocated request id is
+    // the tracker's own verdict — `Accepted`, `DuplicateIdentical`,
+    // `LateResponse` — while an id that was never sent stays
+    // `OrphanResponse`. Sends are refused `Inactive` until the binding
+    // exists and after it dies.
+
+    /// Schema-encoded `SHUTDOWN_GUEST` body matching the response the
+    /// `guest_response_bytes` helper fabricates (the response must
+    /// echo the request's mode + reason_code to correlate).
+    fn shutdown_request_payload() -> [u8; 16] {
+        ShutdownGuestPayload {
+            mode: ShutdownMode::Graceful,
+            reason_code: 0xD0,
+        }
+        .encode()
+        .unwrap()
+    }
+
+    #[test]
+    fn channel_send_request_emits_wire_frame_and_response_admits() {
+        // send → response round trip, host-originated for the first
+        // time on this seam: the emitted bytes are a real request
+        // frame on TX, the record is live, and the correlated guest
+        // response ADMITS — `Accepted`, record completed.
+        let mut channel = ready_channel(FEATURE_BIDIRECTIONAL_REQUESTS);
+        let hello_len = channel.tx_pending();
+
+        let payload = shutdown_request_payload();
+        let id = channel
+            .send_request(MessageType::ShutdownGuest, &payload, 1_000)
+            .unwrap();
+        assert_eq!(channel.stats().sent_requests, 1);
+        assert_eq!(channel.stats().send_refused, 0);
+
+        // The queued bytes are exactly one request frame after the
+        // HELLO: right kind, the allocated id, session epoch, no
+        // flags, the selected version, byte-identical payload.
+        let mut tx = [0u8; 512];
+        let total = drain_tx(&mut channel, &mut tx);
+        let frame = Frame::decode(&tx[hello_len..total]).unwrap();
+        assert_eq!(
+            frame.header.message_type,
+            MessageType::ShutdownGuest as u16
+        );
+        assert_eq!(frame.header.request_id, id);
+        assert_eq!(frame.header.epoch, EPOCH);
+        assert_eq!(frame.header.flags, Flags::empty());
+        assert_eq!((frame.header.major, frame.header.minor), (1, 1));
+        assert_eq!(frame.payload, &payload[..]);
+
+        // The retained record is live and awaiting the response.
+        let record = channel.outbound().get(id).unwrap();
+        assert_eq!(record.state, OutboundRequestState::Pending);
+        assert_eq!(record.kind, MessageType::ShutdownGuest);
+        assert_eq!(record.epoch, EPOCH);
+
+        // The peer's response — echoing the request fields as the
+        // shutdown schema requires — is admitted `Accepted`.
+        let mut resp = [0u8; 256];
+        let rn = guest_response_bytes(id, &mut resp);
+        channel.feed_rx(&resp[..rn]);
+        assert_eq!(channel.stats().registry_responses, 1);
+        assert_eq!(channel.stats().admitted_responses, 1);
+        assert_eq!(channel.stats().admission_refused, 0);
+        let record = channel.outbound().get(id).unwrap();
+        assert_eq!(
+            record.state,
+            OutboundRequestState::Completed(
+                crate::guest_control::wire::StatusCode::OK
+            )
+        );
+    }
+
+    #[test]
+    fn channel_response_for_never_sent_id_is_still_orphan() {
+        // Registered outbound records do not weaken correlation: a
+        // response naming an id that was never sent is `OrphanResponse`
+        // even while a real record is outstanding.
+        let mut channel = ready_channel(FEATURE_BIDIRECTIONAL_REQUESTS);
+        let id = channel
+            .send_request(
+                MessageType::ShutdownGuest,
+                &shutdown_request_payload(),
+                1_000,
+            )
+            .unwrap();
+
+        // Adjacent to the allocated id but never emitted.
+        let mut resp = [0u8; 256];
+        let rn = guest_response_bytes(id + 1, &mut resp);
+        channel.feed_rx(&resp[..rn]);
+        assert_eq!(channel.stats().registry_responses, 1);
+        assert_eq!(channel.stats().admitted_responses, 0);
+        assert_eq!(channel.stats().admission_refused, 1);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Request(RequestError::OrphanResponse))
+        );
+        // The sent record is untouched — still pending.
+        assert_eq!(
+            channel.outbound().get(id).unwrap().state,
+            OutboundRequestState::Pending
+        );
+    }
+
+    #[test]
+    fn channel_send_request_before_ready_is_refused_inactive() {
+        // Send is fail-closed on the binding, not just on the machine
+        // state: no record is allocated, no bytes are queued, and the
+        // refusal is retained exactly like an inbound verdict.
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        let payload = shutdown_request_payload();
+        assert_eq!(
+            channel.send_request(MessageType::ShutdownGuest, &payload, 1_000),
+            Err(ChannelError::Admission(AdmissionError::Inactive))
+        );
+        assert_eq!(channel.stats().send_refused, 1);
+        assert_eq!(channel.stats().sent_requests, 0);
+        assert_eq!(channel.tx_pending(), 0);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Inactive)
+        );
+        assert!(channel.outbound().get(1).is_none());
+
+        // Still refused while the HELLO exchange is in flight.
+        channel.arm(0).unwrap();
+        let tx_len = channel.tx_pending();
+        assert_eq!(
+            channel.send_request(MessageType::ShutdownGuest, &payload, 1_000),
+            Err(ChannelError::Admission(AdmissionError::Inactive))
+        );
+        assert_eq!(channel.stats().send_refused, 2);
+        assert_eq!(channel.tx_pending(), tx_len); // nothing added
+
+        // And refused again once the session dies post-Ready.
+        let (hello, hn) = peer_hello_bytes(FEATURE_BIDIRECTIONAL_REQUESTS);
+        channel.feed_rx(&hello[..hn]);
+        assert!(channel.admission_bound());
+        channel.fail();
+        assert_eq!(
+            channel.send_request(MessageType::ShutdownGuest, &payload, 1_000),
+            Err(ChannelError::Admission(AdmissionError::Inactive))
+        );
+        assert_eq!(channel.stats().send_refused, 3);
+    }
+
+    #[test]
+    fn channel_send_request_passes_through_the_trackers_verdicts() {
+        // No parallel admission logic on the emit side either: a kind
+        // the supervisor may not originate is the tracker's
+        // `WrongDirection` — refused before a record is allocated —
+        // and a schema-invalid body for a sendable kind is its
+        // `InvalidPayload`. Nothing reaches TX.
+        let mut channel =
+            ready_channel(FEATURE_BIDIRECTIONAL_REQUESTS | FEATURE_SERVICE_REGISTRY);
+        let tx_len = channel.tx_pending();
+        let payload = UnregisterServicePayload {
+            service_id: ServiceId::new(0x515).unwrap(),
+            registration_key: ServiceRegistrationKey::new(0xCAFE_0001).unwrap(),
+            reason_code: 7,
+        }
+        .encode()
+        .unwrap();
+        assert_eq!(
+            channel.send_request(MessageType::UnregisterService, &payload, 1_000),
+            Err(ChannelError::Admission(AdmissionError::Request(
+                RequestError::WrongDirection
+            )))
+        );
+        assert_eq!(channel.stats().send_refused, 1);
+        assert_eq!(channel.stats().sent_requests, 0);
+        assert_eq!(channel.tx_pending(), tx_len);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Request(RequestError::WrongDirection))
+        );
+
+        // Wrong byte count for the shutdown schema → InvalidPayload.
+        assert!(matches!(
+            channel.send_request(MessageType::ShutdownGuest, &[0xFF; 4], 1_000),
+            Err(ChannelError::Admission(AdmissionError::Request(
+                RequestError::InvalidPayload(_)
+            )))
+        ));
+        assert_eq!(channel.stats().send_refused, 2);
+        assert_eq!(channel.tx_pending(), tx_len);
+    }
+
+    #[test]
+    fn channel_send_duplicate_payloads_allocate_distinct_outstanding() {
+        // Duplicate outstanding: two sends carrying byte-identical
+        // schema bytes allocate distinct live records — correlation is
+        // by request id, never by content. Each response binds to its
+        // own record, and replays meet the tracker's own verdicts.
+        let mut channel = ready_channel(FEATURE_BIDIRECTIONAL_REQUESTS);
+        let payload = shutdown_request_payload();
+        let a = channel
+            .send_request(MessageType::ShutdownGuest, &payload, 1_000)
+            .unwrap();
+        let b = channel
+            .send_request(MessageType::ShutdownGuest, &payload, 1_000)
+            .unwrap();
+        assert_ne!(a, b);
+        assert_eq!(channel.stats().sent_requests, 2);
+        assert_eq!(
+            channel.outbound().get(a).unwrap().state,
+            OutboundRequestState::Pending
+        );
+        assert_eq!(
+            channel.outbound().get(b).unwrap().state,
+            OutboundRequestState::Pending
+        );
+
+        // Responses may arrive out of order — each admits on its own id.
+        let mut resp = [0u8; 256];
+        let rb = guest_response_bytes(b, &mut resp);
+        channel.feed_rx(&resp[..rb]);
+        let ra = guest_response_bytes(a, &mut resp);
+        channel.feed_rx(&resp[..ra]);
+        assert_eq!(channel.stats().admitted_responses, 2);
+        assert_eq!(channel.stats().admission_refused, 0);
+        assert_eq!(
+            channel.outbound().get(b).unwrap().state,
+            OutboundRequestState::Completed(
+                crate::guest_control::wire::StatusCode::OK
+            )
+        );
+
+        // A byte-identical replay of A's response is the tracker's
+        // `DuplicateIdentical` — idempotent, not a re-admission.
+        channel.feed_rx(&resp[..ra]);
+        assert_eq!(channel.stats().duplicate_responses, 1);
+        assert_eq!(channel.stats().admitted_responses, 2);
+
+        // A *conflicting* replay against completed B (same id and kind,
+        // different status) is refused `ConflictingResponse`.
+        let sp = ShutdownGuestResponsePayload {
+            mode: ShutdownMode::Graceful,
+            reason_code: 0xD0,
+        }
+        .encode()
+        .unwrap();
+        let mut stored = [0u8; MAX_GCP_PAYLOAD_LEN];
+        stored[..sp.len()].copy_from_slice(&sp);
+        let conflicting = InboundResponse {
+            request_id: b,
+            message_type: MessageType::ShutdownGuest,
+            status: crate::guest_control::wire::StatusCode::CANCELLED,
+            payload_len: sp.len() as u8,
+            payload: stored,
+        };
+        let mut conf = [0u8; 256];
+        let cn = encode_response_frame(&conflicting, EPOCH, V11, &mut conf).unwrap();
+        channel.feed_rx(&conf[..cn]);
+        assert_eq!(channel.stats().admission_refused, 1);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Request(
+                RequestError::ConflictingResponse
+            ))
+        );
+    }
+
+    #[test]
+    fn channel_send_request_deadline_expires_on_tick() {
+        // The response deadline rides the same logical clock as the
+        // negotiation deadline: `tick` at the boundary expires the
+        // live record (`Pending → OutcomeUnknown`), and a response
+        // arriving afterwards is the tracker's `LateResponse` —
+        // recorded on the record, never re-admitted.
+        let mut channel = ready_channel(FEATURE_BIDIRECTIONAL_REQUESTS);
+        let id = channel
+            .send_request(
+                MessageType::ShutdownGuest,
+                &shutdown_request_payload(),
+                60,
+            )
+            .unwrap();
+
+        channel.tick(59);
+        assert_eq!(
+            channel.outbound().get(id).unwrap().state,
+            OutboundRequestState::Pending
+        );
+        channel.tick(60);
+        assert_eq!(
+            channel.outbound().get(id).unwrap().state,
+            OutboundRequestState::OutcomeUnknown
+        );
+
+        // The late response is recorded (status lands on the record)
+        // but it is not a fresh completion.
+        let mut resp = [0u8; 256];
+        let rn = guest_response_bytes(id, &mut resp);
+        channel.feed_rx(&resp[..rn]);
+        assert_eq!(channel.stats().registry_responses, 1);
+        assert_eq!(channel.stats().admitted_responses, 0);
+        assert_eq!(channel.stats().late_responses, 1);
+        assert_eq!(channel.stats().admission_refused, 0);
+        let record = channel.outbound().get(id).unwrap();
+        assert_eq!(record.state, OutboundRequestState::OutcomeUnknown);
+        assert_eq!(
+            record.response_status,
+            Some(crate::guest_control::wire::StatusCode::OK)
+        );
+
+        // A send whose deadline already elapsed on the caller clock is
+        // refused `InvalidDeadline` at send time — the tracker's own
+        // verdict, fail-closed before a record is retained.
+        assert_eq!(
+            channel.send_request(
+                MessageType::ShutdownGuest,
+                &shutdown_request_payload(),
+                60,
+            ),
+            Err(ChannelError::Admission(AdmissionError::Request(
+                RequestError::InvalidDeadline
+            )))
+        );
+    }
+
+    #[test]
+    fn channel_send_request_truncated_by_tx_queue_is_not_sent() {
+        // A send the TX queue cannot hold is a fragment on the wire —
+        // never a valid frame to the peer. The channel terminalizes
+        // the record `NotSent` and refuses `TransportLost`: no live
+        // record may correlate a response to bytes never delivered.
+        let mut channel =
+            GuestChannel::<256, 100>::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT)
+                .unwrap();
+        channel.arm(0).unwrap(); // 120 B HELLO into a 100 B queue — full
+        let (hello, hn) = peer_hello_bytes(FEATURE_BIDIRECTIONAL_REQUESTS);
+        channel.feed_rx(&hello[..hn]);
+        assert!(channel.admission_bound());
+        assert_eq!(channel.tx_pending(), 100);
+
+        let id = channel.send_request(
+            MessageType::ShutdownGuest,
+            &shutdown_request_payload(),
+            1_000,
+        );
+        assert_eq!(
+            id,
+            Err(ChannelError::Admission(AdmissionError::Request(
+                RequestError::TransportLost
+            )))
+        );
+        assert_eq!(channel.stats().sent_requests, 0);
+        assert_eq!(channel.stats().send_refused, 1);
+        // The whole frame dropped; the record exists but is terminal —
+        // a response to it is refused `InvalidTransition`, not admitted.
+        assert_eq!(channel.stats().tx_dropped, 20 + 80);
+        assert_eq!(
+            channel.outbound().get(1).unwrap().state,
+            OutboundRequestState::NotSent
+        );
+        let mut resp = [0u8; 256];
+        let rn = guest_response_bytes(1, &mut resp);
+        channel.feed_rx(&resp[..rn]);
+        assert_eq!(channel.stats().admitted_responses, 0);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Request(
+                RequestError::InvalidTransition
+            ))
         );
     }
 
