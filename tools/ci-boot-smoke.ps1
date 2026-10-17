@@ -960,7 +960,22 @@ try {
                 # the proof is the final `run hello`: lowest-free alloc
                 # must hand it the reclaimed row 1, not a fresh row 2 —
                 # '[spawn-srv] spawned row 1' on serial is the evidence.
+                #
+                # LANE-03 round-2 TIMED-REAP extension: the spawn-srv loop
+                # now blocks on a 250ms R15-deadline REPLY_RECV and sweeps
+                # on every wake, so the reap must fire WHILE THE SHELL IS
+                # IDLE. The three `echo` steps are spawn-endpoint-quiet
+                # builtins — they only buy wall-clock slack (~1s under
+                # TCG) so the deadline sweep can print
+                # '[spawn-srv] row 1 thread gone — draining' /
+                # 'reclaimed — free for reuse' BEFORE the next
+                # '[spawn-srv] request' line. That serial ordering (drain
+                # lines with no preceding request) is the timing proof;
+                # the `tasks` polls then re-confirm the reclaimed row.
                 @{ Command = 'run spawn_exit'; Expected = 'component spawned' },
+                @{ Command = 'echo settle-a'; Expected = 'settle-a' },
+                @{ Command = 'echo settle-b'; Expected = 'settle-b' },
+                @{ Command = 'echo settle-c'; Expected = 'settle-c' },
                 @{ Command = 'tasks'; Expected = 'run-spawned tasks' },
                 @{ Command = 'tasks'; Expected = 'run-spawned tasks' },
                 @{ Command = 'run hello'; Expected = 'spawned row 1' }
