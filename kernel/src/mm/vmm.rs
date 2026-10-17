@@ -1356,6 +1356,21 @@ pub(crate) fn destroy_vspace_orphan(
     destroy_vspace_checked(root, Some(owner), true)
 }
 
+/// `SYS_VSPACE_DESTROY` entry (LANE-09 SpawnGuard teardown): destroy
+/// only while the registry still holds a record for `root` AND that
+/// record still names `owner` — the caller's live CSpace root — so an
+/// agent can tear down only the address spaces it created itself.
+/// Same atomic claim as the orphan sweep; a refused claim (record
+/// released, owner mismatch, live CPU affinity, mid-destroy, walk-pinned)
+/// leaves the record intact for a later attempt — the caller reports
+/// the bounded residual rather than a half-freed address space.
+pub(crate) fn destroy_vspace_owned(
+    root: PhysAddr,
+    owner: u64,
+) -> Result<DestroyVSpaceReport, &'static str> {
+    destroy_vspace_checked(root, Some(owner), true)
+}
+
 fn destroy_vspace_checked(
     root: PhysAddr,
     expected_owner: Option<ObjectHandle>,

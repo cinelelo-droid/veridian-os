@@ -359,6 +359,16 @@ pub fn request_heap(vaddr: u64, size: u64, map_flags: u64) -> u64 {
     unsafe { syscall(SYS_VSPACE_MAP_ANON, vaddr, size, map_flags, 0, 0) }
 }
 
+/// Destroy a VSpace the caller created (`SYS_VSPACE_CREATE` handle in
+/// `vspace_phys`). Owner-exact: the kernel destroys only while the
+/// registry record still names the caller's CSpace root. Run AFTER
+/// revoking the frame caps mapped into it — the revokes do the leaf
+/// unmaps against the still-registered record.
+#[inline(always)]
+pub fn vspace_destroy(vspace_phys: u64) -> u64 {
+    unsafe { syscall(SYS_VSPACE_DESTROY, vspace_phys, 0, 0, 0, 0) }
+}
+
 /// Revoke the capability at `cptr` (root CNode slot) — removes it and every
 /// derivation from all CSpaces. Used by the loader to recycle grant slots
 /// after mappings are installed.

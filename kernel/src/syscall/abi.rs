@@ -153,6 +153,18 @@ pub const SYS_DMA_DOMAIN_INVALIDATE: u64 = 68;
 /// drain cannot be proven.
 pub const SYS_DMA_DEVICE_QUIESCE: u64 = 69;
 
+/// `VSpace::destroy` — RDI=vspace_root (a PML4 physical address returned
+/// by `SYS_VSPACE_CREATE`) → `0` / `MAX`. Owner-exact: the caller's
+/// CSpace root must still own the `CREATED_VSPACES` record, so an agent
+/// tears down only the address spaces it created; the record-present +
+/// owner-match + affinity/`destroying`/`walk_pins` claim is the same
+/// atomic check the orphan sweep uses. Callers run it AFTER their cap
+/// revokes have unmapped the leaf frames — `unmap_frame_translations`
+/// pins the live record while it walks, so destroying first would
+/// strand every leaf frame as a `SYS_ERR_RECLAIM_RETAINED` orphan.
+/// Allocated past the reserved R0.6 block (68–69 stay reserved).
+pub const SYS_VSPACE_DESTROY: u64 = 70;
+
 // ── C1/C3 (PLAN-PHASE7 7.4): typed IPC errors ──────────────────────────
 //
 // Distinct from u64::MAX (generic error) so callers can distinguish the

@@ -104,6 +104,7 @@
 //! | `SYS_DMA_DOMAIN_BIND_NOTIFICATION` | domain | notif_cptr | — | — | — | — | — | 0 / MAX |
 //! | `SYS_DMA_DOMAIN_INVALIDATE` | domain | iova | len | — | — | — | — | 0 / typed |
 //! | `SYS_DMA_DEVICE_QUIESCE` | device_cptr | — | — | — | — | — | — | 0 / typed |
+//! | `SYS_VSPACE_DESTROY` | vspaceʷ | — | — | — | — | — | — | 0 / MAX |
 //!
 //! ### `SYS_RECV` / `SYS_REPLY_RECV` / `SYS_CALL` Extended Registers
 //!
@@ -122,7 +123,12 @@
 //!   (ADR-0010 word parity).
 //! - **ʷ** `SYS_VSPACE_MAP_FRAME`: RSI is the target VSpace PML4 physical
 //!   address returned by `SYS_VSPACE_CREATE`; 0 maps into the caller's own
-//!   VSpace. Requires a Frame/IoMem cap with WRITE.
+//!   VSpace. Requires a Frame/IoMem cap with WRITE. On `SYS_VSPACE_DESTROY`
+//!   the same handle rides RDI: owner-exact teardown — the caller's CSpace
+//!   root must still own the `CREATED_VSPACES` record, so a process can
+//!   destroy only the address spaces it created itself. Runs after the
+//!   caller's cap revokes have unmapped the leaf frames (a live record is
+//!   what `unmap_frame_translations` pins while it walks).
 //! - **ᶻ** Feature-gated: `SYS_VIRTIO_*` dispatch exists only under the
 //!   kernel `virtio` feature, `SYS_VSPACE_MAP_ANON` under
 //!   `vspace-map-anon`; otherwise the number falls to the unknown-syscall
@@ -280,6 +286,18 @@ pub const SYS_DMA_DOMAIN_INVALIDATE: u64 = 68;
 /// teardown: requires the domain's live attachment record; transport
 /// reset + IOMMU event-log drain, then the armed-queue table clears.
 pub const SYS_DMA_DEVICE_QUIESCE: u64 = 69;
+
+/// `VSpace::destroy` — RDI=vspace_root (a PML4 physical address returned
+/// by `SYS_VSPACE_CREATE`) → `0` / `MAX`. Owner-exact: the caller's
+/// CSpace root must still own the `CREATED_VSPACES` record, so an agent
+/// tears down only the address spaces it created; the record-present +
+/// owner-match + affinity/`destroying`/`walk_pins` claim is the same
+/// atomic check the orphan sweep uses. Callers run it AFTER their cap
+/// revokes have unmapped the leaf frames — `unmap_frame_translations`
+/// pins the live record while it walks, so destroying first would
+/// strand every leaf frame as a `SYS_ERR_RECLAIM_RETAINED` orphan.
+/// Allocated past the reserved R0.6 block (68–69 stay reserved).
+pub const SYS_VSPACE_DESTROY: u64 = 70;
 
 /// `SYS_VM_CREATE` backend hint / return encodings.
 pub const VM_BACKEND_AUTO: u64 = 0;

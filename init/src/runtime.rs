@@ -611,3 +611,14 @@ pub(crate) fn vspace_map_frame(
         )
     }
 }
+
+/// LANE-09 (spawn rollback): teardown for a doomed child VSpace —
+/// `SpawnGuard::drop`'s last step, after the cap revokes have unmapped
+/// every leaf frame. Owner-exact: the kernel destroys only while the
+/// registry record still names this CSpace root, and refuses (nonzero
+/// `MAX`) when the VSpace is active on a CPU, mid-teardown, or
+/// walk-pinned — the caller then reports the bounded `vspace-leaked`
+/// residual.
+pub(crate) fn vspace_destroy(vspace_phys: u64) -> u64 {
+    unsafe { syscall(SYS_VSPACE_DESTROY, vspace_phys, 0, 0, 0, 0) }
+}
