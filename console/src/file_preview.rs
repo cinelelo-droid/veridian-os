@@ -4,7 +4,8 @@ use crate::files::{NEXT, PREVIOUS, button, number};
 use crate::fonts::{MONO, UI};
 use crate::theme::Theme;
 
-pub const NAME: crate::layout::Rect = crate::layout::Rect::new(244, 151, 398, 16);
+pub const NAME: crate::layout::Rect = crate::layout::Rect::new(428, 151, 316, 16);
+pub const BINARY_LABEL: &[u8] = b"Dados binarios - hexadecimal";
 pub const CAPACITY: usize = 1024;
 pub const READ_MAX: u64 = 64 * 1024;
 pub const COLUMNS: usize = 68;
@@ -188,7 +189,7 @@ impl Preview {
             } else if self.data.text() {
                 b"Texto"
             } else {
-                b"Dados binarios - hexadecimal"
+                BINARY_LABEL
             },
             UI,
             p.muted,

@@ -457,8 +457,9 @@ fn u70_file_history_controls_leave_caption_and_preview_name_disjoint() {
         assert!(r.width >= 24 && r.height >= 24);
     }
     assert!(file_preview::NAME.y >= file_places::PIN.y + file_places::PIN.height + 8);
-    assert!(file_preview::NAME.x >= 200 + fonts::UI.measure(b"Texto") + 8);
+    assert!(file_preview::NAME.x >= 200 + fonts::UI.measure(file_preview::BINARY_LABEL) + 8);
     assert!(file_preview::NAME.y + file_preview::NAME.height <= 172);
+    assert!(file_preview::NAME.x + file_preview::NAME.width <= 744);
 }
 #[test]
 fn u70_reading_a_file_never_obscures_the_favourite_button_in_either_theme() {

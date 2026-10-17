@@ -102,10 +102,10 @@ def exercise(session,records):
         start=tap('ret');session.expect(b'[FILES] preview name=hello.txt bytes=49 captured=49',start,120)
         start=tap('left',('alt',));session.expect(b'[FILES] visible root=blk: entries=6 status=ready',start,120)
         start=tap('right',('alt',));session.expect(b'[FILES] opening',start,120);session.expect(b'[FILES] preview name=hello.txt bytes=49 captured=49',start,120)
-        capture('files-history-fresh-preview',texts=[('ui-sans',200,151,'Texto',palette['muted'],palette['paper']),('ui-sans',244,151,'hello.txt',palette['ink'],palette['paper'])])
+        capture('files-history-fresh-preview',texts=[('ui-sans',200,151,'Texto',palette['muted'],palette['paper']),('ui-sans',428,151,'hello.txt',palette['ink'],palette['paper'])])
         start=click(100,204);session.expect(b'[FILES] visible root=tmp:',start,120)
         start=click(104,118);session.expect(b'[FILES] preview name=hello.txt bytes=49 captured=49',start,120)
-        capture('files-history-pointer-back',texts=[('ui-sans',200,151,'Texto',palette['muted'],palette['paper']),('ui-sans',244,151,'hello.txt',palette['ink'],palette['paper'])])
+        capture('files-history-pointer-back',texts=[('ui-sans',200,151,'Texto',palette['muted'],palette['paper']),('ui-sans',428,151,'hello.txt',palette['ink'],palette['paper'])])
 
         start=tap('f12');session.expect(b'[SESSION] visible=12',start,120)
         field('12+8',lambda n:('[CALC] input='+'12+8'[:n]).encode())
