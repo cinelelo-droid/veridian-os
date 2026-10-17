@@ -591,6 +591,98 @@ function Test-ShellPrompt {
     return $false
 }
 
+function ConvertTo-ShellReplyView {
+    # Matching-only normalization of the post-injection serial window.
+    # Lane-06 r2 follow-up to 3a42bd3 (residual-premerge-N10 run03,
+    # 2026-10-17): the same serial-mux interleave that bisected the
+    # 'veridian> ' prompt also tears the per-step EXPECTED literal — 'help'
+    # answered 'Available comma' + 15 racing printk lines + 'nds:', and the
+    # orchestrator's 'run no_such_component' step got its response split by
+    # a host injection-annotation line ('32:117,430s: run ...') mid-'hint:'.
+    # The guest DID emit the bytes; strict contiguous IndexOf then burned
+    # the whole QEMU bound on a real response.
+    #
+    # Two transforms, both match-only (the reject-marker scan still runs on
+    # the RAW log, so a crash can never be masked):
+    #   1. strip every '\r' — Windows QEMU chardev-logfile writes the
+    #      guest's on-wire '\r\n' as '\r\r\n' (see shellPending comment).
+    #   2. remove COMPLETE interleaved noise records, glued or line-
+    #      anchored: '[TAG] ...' kernel/service printk lines and host
+    #      injection annotations '117,430s: run nosuch' /
+    #      '32:117,430s: ...' (digit groups, comma/dot decimal, 's: '
+    #      terminator — the boot-smoke.commands.txt annotation shape).
+    #      A record is removed ONLY through its terminating '\n': an
+    #      unterminated tail may be the expected text itself resuming, so
+    #      partial records are left for Find-ShellResponseEnd's bounded
+    #      split fallback / the next poll (fail-closed on in-flight data).
+    #
+    # Tag alphabet covers every observed printk prefix ([init], [init-tx],
+    # [init-ioport], [SCHED], [SYSCALL], [spawn-srv], [registry],
+    # [console-srv], [llm_*], [vision_agent], [shell], [echo-srv], [KERN],
+    # [LOADER], [PMM init], [TIMER DEBUG], [#PF DEBUG], [FAULT], [CAP],
+    # [ELF], [SERIAL], [SMP], [PCI], [D1], [HYP-LINUX], [AI-DAEMON],
+    # [L04-DIAG], [ INFO] ...): '[' then space/letter/'#' then <=31 of
+    # [alnum # _ space . / + -]. Shell response text never emits a
+    # tag-shaped run; a coincidental '[x] ...' inside a response would only
+    # fail-closed (miss), never fail-open.
+    param([string]$Raw)
+    $r = $Raw.Replace("`r", "")
+    $r = [regex]::Replace($r, '\[[ A-Za-z#][A-Za-z0-9#_ ./+-]{0,31}\][^\n]*\n', '')
+    $r = [regex]::Replace($r, '\d{1,3}(?::\d{1,3})*[.,]\d{1,3}s: [^\n]*\n', '')
+    return $r
+}
+
+function Test-NoiseOnlyGap {
+    # True iff $Gap consists solely of interleaved noise: whitespace and
+    # newlines, '[tag] ...' printk runs (trailing newline optional — a
+    # residual fragment means the record landed unterminated, same tear
+    # family), and host 'N[,N][.N]s: <cmd>' injection annotations. Anything
+    # else (real shell text, another command's output) is NOT a tear.
+    param([string]$Gap)
+    $r = [regex]::Replace($Gap, '\[[ A-Za-z#][A-Za-z0-9#_ ./+-]{0,31}\][^\n]*', '')
+    $r = [regex]::Replace($r, '\d{1,3}(?::\d{1,3})*[.,]\d{1,3}s: [^\n]*', '')
+    $r = $r -replace '\s', ''
+    return ($r.Length -eq 0)
+}
+
+function Find-ShellResponseEnd {
+    # Returns the offset just past $Expected in the NORMALIZED reply view,
+    # or -1. Contiguous IndexOf first (strict contract); otherwise a single
+    # bounded bisection — same technique as Test-ShellPrompt (3a42bd3):
+    # every expected byte must be emitted in order, split at most once by
+    # interposed noise <= 1024 bytes. Strictness guards vs
+    # substring-anywhere acceptance:
+    #   * both fragments >= 3 chars — a 1-2 char tail ('d', 'nd') is not
+    #     evidence the response emitted (Expected < 6 chars can't split at
+    #     all under this rule and stays contiguous-only);
+    #   * every interposed byte must satisfy Test-NoiseOnlyGap — a gap
+    #     carrying real text (e.g. another shell line) is not a tear.
+    param([string]$Reply, [string]$Expected)
+    $idx = $Reply.IndexOf($Expected, [System.StringComparison]::Ordinal)
+    if ($idx -ge 0) { return $idx + $Expected.Length }
+    if ($Expected.Length -lt 6) { return -1 }
+    for ($i = 3; $i -le $Expected.Length - 3; $i++) {
+        $prefix = $Expected.Substring(0, $i)
+        $suffix = $Expected.Substring($i)
+        $p = $Reply.IndexOf($prefix, [System.StringComparison]::Ordinal)
+        while ($p -ge 0) {
+            $lo = $p + $prefix.Length + 1          # gap must be non-empty
+            $hi = [Math]::Min($Reply.Length, $p + $prefix.Length + 1024)
+            if ($lo -lt $hi) {
+                $s = $Reply.IndexOf($suffix, $lo, [System.StringComparison]::Ordinal)
+                while ($s -ge 0 -and $s -le $hi) {
+                    if (Test-NoiseOnlyGap $Reply.Substring($lo, $s - $lo)) {
+                        return $s + $suffix.Length
+                    }
+                    $s = $Reply.IndexOf($suffix, $s + 1, [System.StringComparison]::Ordinal)
+                }
+            }
+            $p = $Reply.IndexOf($prefix, $p + 1, [System.StringComparison]::Ordinal)
+        }
+    }
+    return -1
+}
+
 function Get-RejectMarker {
     param([string]$Text)
     foreach ($r in $RejectMarkers) {
@@ -1758,37 +1850,25 @@ try {
                             # multi-line 'echo hi' literal can match; observed
                             # 2026-10-15: all 5782 log lines ended CRCRLF while
                             # a same-tree WSL2 capture showed plain CRLF.
-
-                            $reply = $text.Substring($shellOffset).Replace("`r", "")                            # Lane-01: the serial stream is `\r\r\n`
-                            # (SYS_PRINT translates \n -> \r\n while the
-                            # caller already carries \r\n), so strip ALL
-                            # carriage returns; expected strings are
-                            # \n-normalized and a lone \r has no meaning
-                            # for the matching contract.
-                            $reply = $text.Substring($shellOffset).Replace("`r", "")
-                            # Lane-01 r2: agent/kernel prints on OTHER
-                            # threads interleave with the console's
-                            # mirrored shell output and can split an
-                            # expected substring mid-word (observed:
-                            # 'Shell Process Capab[registry] Received
-                            # IPC!...ility Slots Layout:'). The console
-                            # now mirrors per-drain bursts, which narrows
-                            # the race but cannot close it — two bursts
-                            # can still be split. So for matching only,
-                            # strip bracket-tagged service lines
-                            # ('[name] text\n') from the reply window;
-                            # command echoes, responses, and the
-                            # 'veridian> ' prompt never carry that shape.
-                            # Reject/fatal markers still run on the raw
-                            # log, so this cannot mask a crash.
-                            $reply = [regex]::Replace($reply,
-                                '\[(?:registry|llm_agent|llm_worker|vision_agent|vfs|VFS|init[^\]]*|loader|spawn-srv|KEYBOARD|SERIAL|SYSCALL|SCHED|AI-DAEMON|TELEMETRY|A3|KERN|LOADER|BOOT|TIMER|SMP|HYP[^\]]*|shell|echo-srv|console-srv)\][^\n]*\n?',
-                                '')
+                            #
+                            # Lane-06 r2: the reply window is normalized by
+                            # ConvertTo-ShellReplyView ('\r' strip + complete
+                            # interleaved '[tag]'/injection-annotation noise
+                            # records removed) and the expected literal is
+                            # matched by Find-ShellResponseEnd (contiguous,
+                            # else single bounded noise-shaped bisection) —
+                            # the response tear that timed out residual-
+                            # premerge-N10 run03 ('Available comma'/'nds:')
+                            # and the orchestrator's 'run no_such_component'
+                            # step both become matches. Genuinely missing or
+                            # truncated responses still fail: every expected
+                            # byte must appear in order.
+                            $reply = ConvertTo-ShellReplyView $text.Substring($shellOffset)
                             $expected = $shellSteps[$shellStep].Expected
-                            $responseAt = $reply.IndexOf($expected, [System.StringComparison]::Ordinal)
+                            $responseEnd = Find-ShellResponseEnd $reply $expected
                             $promptOk = $false
-                            if ($responseAt -ge 0) {
-                                $promptOk = Test-ShellPrompt $reply ($responseAt + $expected.Length)
+                            if ($responseEnd -ge 0) {
+                                $promptOk = Test-ShellPrompt $reply $responseEnd
                             }
                             if ($promptOk) {
                                 Write-Ci ("shell {0}/{1} @{2:N1}s: {3} + new prompt" -f ($shellStep + 1),
