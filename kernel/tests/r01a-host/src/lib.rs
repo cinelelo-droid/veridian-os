@@ -7328,3 +7328,32 @@ pub mod lane04_kernel_stack;
 // poison.
 #[cfg(test)]
 pub mod lane04_recv_stale_repair;
+
+/// Facade for the kernel `irqmutex::IrqMutex` (lane-04 residual-wedge
+/// fix): on the kernel it is an irqsave `spin::Mutex`; on host the IRQ
+/// edge does not exist, so it forwards to the same mutual-exclusion
+/// shim. The mounted kernel sources resolve it as
+/// `crate::irqmutex::IrqMutex`.
+pub mod irqmutex {
+    use super::{Mutex, MutexGuard};
+
+    pub struct IrqMutex<T>(Mutex<T>);
+
+    impl<T> IrqMutex<T> {
+        pub const fn new(value: T) -> Self {
+            Self(Mutex::new(value))
+        }
+
+        pub fn lock(&self) -> MutexGuard<'_, T> {
+            self.0.lock()
+        }
+
+        pub fn try_lock(&self) -> Option<MutexGuard<'_, T>> {
+            self.0.try_lock()
+        }
+
+        pub fn is_locked(&self) -> bool {
+            self.0.try_lock().is_none()
+        }
+    }
+}

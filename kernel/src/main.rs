@@ -30,6 +30,9 @@ mod platform;
 mod sched;
 mod serial;
 mod syscall;
+mod irqmutex;
+#[cfg(feature = "l04-stall-dump")]
+mod l04_stall_dump;
 // R0.5 (Phase 14): unconditional Vm-family object model — creation fails
 // closed without a compiled hypervisor-* backend feature.
 mod vm;
@@ -48,8 +51,8 @@ use veridian_shared::BootInfo;
 pub static mut BOOT_INFO: Option<&'static BootInfo> = None;
 
 #[cfg(feature = "iommu-smoke")]
-static IOMMU_SMOKE_TOPOLOGY: spin::Mutex<pci::topology::PciTopology> =
-    spin::Mutex::new(pci::topology::PciTopology::new());
+static IOMMU_SMOKE_TOPOLOGY: irqmutex::IrqMutex<pci::topology::PciTopology> =
+    irqmutex::IrqMutex::new(pci::topology::PciTopology::new());
 
 #[cfg(feature = "boot-trace")]
 fn log_syscall_frame_layout() {

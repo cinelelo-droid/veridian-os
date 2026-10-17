@@ -9,7 +9,7 @@
 
 use super::capability::Capability;
 use crate::arch::x86_64::interrupts::without_interrupts;
-use spin::Mutex;
+use crate::irqmutex::IrqMutex as Mutex;
 
 const CNODE_POOL_SIZE: usize = 65536;
 

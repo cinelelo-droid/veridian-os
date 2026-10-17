@@ -11,7 +11,7 @@ pub mod selftest;
 pub mod tables;
 
 use heapless::Vec;
-use spin::Mutex;
+use crate::irqmutex::IrqMutex as Mutex;
 
 use crate::acpi::AcpiTables;
 use crate::mm::address::{DIRECT_MAP_OFFSET, PAGE_SIZE, PhysAddr};
