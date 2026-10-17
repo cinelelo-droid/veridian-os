@@ -12,6 +12,12 @@ pub mod g3_contract;
 #[path = "../../../../shared/src/d3_contract.rs"]
 pub mod d3_contract;
 
+// Lane-08 IRQ stage-1: the drain-then-ack bounded wait ladder the ring-3
+// virtio-blk driver runs -- mounted verbatim so the host suite executes
+// the same ordering code (wait -> drain -> ack), never a copy of it.
+#[path = "../../../../shared/src/virtio_irq_wait.rs"]
+pub mod virtio_irq_wait;
+
 #[path = "../../../../vfs_server/src/chunk_receiver.rs"]
 mod vfs_chunk_receiver;
 
@@ -7056,6 +7062,12 @@ pub mod virtio_queue_dma_edge;
 // (tombstoned slots, cleared configured state, kept mint-once latch).
 #[cfg(test)]
 pub mod virtio_lifecycle;
+
+// Lane-08 IRQ stage-1: MSI-X decode/encode/placement, the claimed-token
+// delivery registry (bind/dispatch/ack skip the IOAPIC for MSI-X), and
+// the drain-then-ack bounded wait ladder with scripted outcomes.
+#[cfg(test)]
+pub mod virtio_irq;
 
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the

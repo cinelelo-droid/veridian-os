@@ -106,7 +106,7 @@ fn boot() {
     //    this rendezvous must outlast it; mirrors the client's 512-round
     //    `vfs` lookup bound on the other side).
     let mut provider_ep = u64::MAX;
-    for _ in 0..512 {
+    for _ in 0..65536 {
         let mut msg = MessageRegisters::new();
         msg.words[0] = OP_LOOKUP;
         let name_words = ServiceName::from_str("blk").into_words();

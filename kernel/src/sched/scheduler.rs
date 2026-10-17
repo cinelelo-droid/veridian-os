@@ -2197,9 +2197,18 @@ pub fn timer_tick(_tick: u64) {
                 {
                     let mut thread = THREADS[thread_idx].lock();
                     if let Some(entry) = thread.as_mut() {
+                        // Lane-08 IRQ stage-1: BlockedOnNotification joins
+                        // the timeout set — SYS_WAIT arms the same r15
+                        // deadline as IPC (0 = forever, and
+                        // `armed_deadline != 0` inside
+                        // `expired_timer_is_live_wake` keeps unarmed waits
+                        // untouchable: their timer events are stale and
+                        // drop without waking).
                         let ipc_blocked = matches!(
                             entry.tcb.state,
-                            ThreadState::BlockedOnSend | ThreadState::BlockedOnReceive
+                            ThreadState::BlockedOnSend
+                                | ThreadState::BlockedOnReceive
+                                | ThreadState::BlockedOnNotification
                         );
                         if placement::expired_timer_is_live_wake(
                             ipc_blocked,

@@ -288,6 +288,40 @@ pub fn run_boot_test(mcfg_entries: &[McfgEntry], topology: &PciTopology) {
         );
         return;
     }
+
+    // ── Lane-08 IRQ stage-1: MSI-X program ─────────────────────────────
+    // Best-effort, fail-open: any refusal logs a SKIP and leaves the
+    // ring-3 driver on its bounded polling path. A successful program
+    // claims IRQ token 11 (vector 43) so the driver's later
+    // SYS_INTERRUPT_BIND records a message-signalled binding, and stamps
+    // `msix_queue_vector` on the handoff entry so SYS_VIRTIO_SETUP_QUEUE
+    // routes queue interrupts through table entry 0.
+    match program_msix_queue0(
+        &device_model,
+        entry_cfg,
+        dev.bdf,
+        bar_phys,
+        mmio_grant.length(),
+        handle,
+    ) {
+        Ok(()) => crate::serial_println!(
+            "[PHASE4] virtio msix armed entry=0 vector={} irq_token={}",
+            crate::virtio::msix::VIRTIO_BLK_VECTOR,
+            veridian_shared::slot_layout::VIRTIO_BLK_IRQ_TOKEN
+        ),
+        Err(err) => {
+            if let Some(c) = device_model.msix {
+                crate::serial_println!(
+                    "[PHASE4] virtio msix SKIP reason={:?} table_bir={} table_off={:#x} pba_bir={} pba_off={:#x} grant_bar={:?}",
+                    err, c.table_bir, c.table_offset, c.pba_bir, c.pba_offset,
+                    device_model.mmio_bar()
+                )
+            } else {
+                crate::serial_println!("[PHASE4] virtio msix SKIP reason={:?} cap=none", err)
+            }
+        }
+    }
+
     let _ = common_cap;
 
     crate::serial_println!("[PHASE4] broker provisioned virtio-blk");
@@ -361,4 +395,113 @@ fn build_manager_authority()
         )
         .map_err(|_| "add-range")?;
     Ok(authority)
+}
+
+/// Lane-08 IRQ stage-1: program the virtio-blk MSI-X capability so queue
+/// completions arrive as a message-signalled delivery on
+/// [`crate::virtio::msix::VIRTIO_BLK_VECTOR`], recovered by dispatch as
+/// IRQ token [`veridian_shared::slot_layout::VIRTIO_BLK_IRQ_TOKEN`].
+///
+/// Sequence (VirtIO §4.1.4.5 + PCI §6.8.2), each step fail-open:
+///
+///   1. `claim_msix_token` — reserve the bookkeeping token BEFORE any
+///      device state changes, so a refused claim never leaves a
+///      programmed device pointing at an unclaimed token.
+///   2. Table entry 0 in the granted BAR = `encode_entry(bsp_apic_id,
+///      vector)` — address `0xFEE0_0000 | (apic << 12)`, unmasked.
+///   3. `msix_config` (common +0x10) = 0 — config-change interrupts share
+///      entry 0; a coalesced config wake is a spurious-wake the driver's
+///      drain check absorbs.
+///   4. Message Control RMW via ECAM — enable bit set, function mask
+///      cleared. Delivery is inert until this lands; it is LAST.
+///
+/// `queue_msix_vector` is deliberately NOT written here: per VirtIO the
+/// field belongs to the queue being programmed, and `setup_queue` writes
+/// it before `queue_enable` on the syscall path — this function only
+/// records the entry index via `set_msix_queue_vector`.
+///
+/// The MSI target address is NOT routed through the guest IOMMU: the
+/// storage gate runs `intel-iommu,dma-translation=on` with no interrupt
+/// remapping, so `0xFEExxxxx` writes reach the LAPIC untranslated.
+#[cfg(all(feature = "pci-program", feature = "iommu-program"))]
+fn program_msix_queue0(
+    device: &crate::virtio::transport::VirtioPciDevice,
+    entry_cfg: &McfgEntry,
+    bdf: crate::pci::device::Bdf,
+    bar_phys: u64,
+    grant_len: u64,
+    handle: u64,
+) -> Result<(), crate::virtio::msix::MsixError> {
+    use crate::virtio::msix;
+
+    // Compile-time-vs-contract assert: the vector must be exactly
+    // IRQ_BASE + token so `interrupt_dispatch` recovers the token.
+    if msix::VIRTIO_BLK_VECTOR
+        != crate::arch::x86_64::pic::IRQ_BASE
+            + veridian_shared::slot_layout::VIRTIO_BLK_IRQ_TOKEN as u8
+    {
+        return Err(msix::MsixError::ConfigWriteFailed);
+    }
+
+    let cap = device.msix.ok_or(msix::MsixError::NoCapability)?;
+    let grant_bar = device
+        .mmio_bar()
+        .map_err(|_| msix::MsixError::TableBarNotGranted)?;
+    let entry_off = msix::table_entry_in_grant(&cap, grant_bar, grant_len, 0)?;
+
+    // Step 1 — claim before touching hardware.
+    if !crate::syscall::abi::claim_msix_token(
+        veridian_shared::slot_layout::VIRTIO_BLK_IRQ_TOKEN as u8,
+    ) {
+        return Err(msix::MsixError::ConfigWriteFailed);
+    }
+
+    // Step 2 — table entry 0. The BSP LAPIC id is read live (bits 31:24
+    // of the ID register at 0xFEE0_0020); on the single-CPU storage
+    // profile this is 0, but the live read keeps the encode honest on
+    // any enumeration where it isn't.
+    let bsp_apic_id = unsafe {
+        let lapic = (0xFEE0_0020u64 + crate::mm::address::DIRECT_MAP_OFFSET) as *const u32;
+        (core::ptr::read_volatile(lapic) >> 24) as u8
+    };
+    let msg = msix::encode_entry(bsp_apic_id, msix::VIRTIO_BLK_VECTOR);
+    for (i, dword) in msg.iter().enumerate() {
+        crate::virtio::transport::mmio::write_bar32(
+            bar_phys,
+            (entry_off as u32) + (i as u32) * 4,
+            *dword,
+        )
+        .map_err(|_| msix::MsixError::WindowUnmappable)?;
+    }
+
+    // Step 3 — config-change vector shares entry 0 (msix_config).
+    let common = device
+        .common_cfg
+        .ok_or(msix::MsixError::NoCapability)?;
+    crate::virtio::transport::mmio::write_bar16(bar_phys, common.offset + 0x10, 0)
+        .map_err(|_| msix::MsixError::WindowUnmappable)?;
+
+    // Step 4 — enable MSI-X: RMW the Message Control u16 inside the cap
+    // dword (id + next-pointer live in the low half and are preserved).
+    // A fresh dump is the read side — `read_config_u32` is ecam-private.
+    let fresh = ecam::read_config_dump(entry_cfg, bdf);
+    let cap_off = cap.cap_offset as usize;
+    let cur = u32::from_le_bytes([
+        fresh[cap_off],
+        fresh[cap_off + 1],
+        fresh[cap_off + 2],
+        fresh[cap_off + 3],
+    ]);
+    let new_mc = msix::enable_message_control(((cur >> 16) & 0xFFFF) as u16);
+    let new_dword = (cur & 0xFFFF) | ((new_mc as u32) << 16);
+    ecam::write_config_u32(entry_cfg, bdf, cap.cap_offset as u16, new_dword)
+        .map_err(|_| msix::MsixError::ConfigWriteFailed)?;
+
+    // Record the routing for SYS_VIRTIO_SETUP_QUEUE. A refusal here is a
+    // dead handoff entry — leave the token claimed (harmless without a
+    // bind) but do not stamp the queue vector.
+    crate::virtio::handoff::set_msix_queue_vector(handle, 0)
+        .map_err(|_| msix::MsixError::ConfigWriteFailed)?;
+
+    Ok(())
 }

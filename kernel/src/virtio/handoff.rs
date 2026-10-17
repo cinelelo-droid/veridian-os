@@ -74,6 +74,15 @@ pub struct VirtioDeviceEntry {
     /// may only name an armed index — an unarmed/out-of-range index is
     /// rejected instead of silently hitting queue 0's doorbell.
     pub queues: [Option<ArmedQueue>; MAX_TRACKED_QUEUES],
+    /// Lane-08 IRQ stage-1: the MSI-X table-entry index queue interrupts
+    /// route through, recorded iff `boot_selftest` actually programmed
+    /// the device's MSI-X capability. `SYS_VIRTIO_SETUP_QUEUE` writes it
+    /// into `queue_msix_vector` before `queue_enable`; `None` maps to the
+    /// `0xFFFF` no-vector sentinel, so a device never granted an MSI-X
+    /// program keeps pure polling semantics with zero behavior change.
+    /// Provision-time state (like `device`/`bar_phys`): it survives
+    /// `device_reset`, whose next `setup_queue` re-programs the vector.
+    pub msix_queue_vector: Option<u8>,
     /// Hardware-recorded IOMMU fault observed after mapping removal.
     #[cfg(all(feature = "iommu-program", feature = "pci-program"))]
     pub fault_observed: Option<(u32, u64, u64)>,
@@ -116,6 +125,7 @@ impl VirtioDeviceEntry {
             iommu_domain: None,
             handed_off: false,
             queues: [None; MAX_TRACKED_QUEUES],
+            msix_queue_vector: None,
             #[cfg(all(feature = "iommu-program", feature = "pci-program"))]
             fault_observed: None,
             window: None,
@@ -222,6 +232,26 @@ pub fn authorize_range(handle: u64, base: u64, len: u64) -> Result<(), HandoffEr
             DmaBufferKind::Pinned,
         )
         .map_err(HandoffError::from)?;
+    Ok(())
+}
+
+/// Lane-08 IRQ stage-1: record the MSI-X table-entry index the boot path
+/// programmed for queue interrupts. Called only after the table write +
+/// MSI-X enable have both landed (`boot_selftest::program_msix_queue0`);
+/// the record is what `SYS_VIRTIO_SETUP_QUEUE` turns into the
+/// `queue_msix_vector` word. Fail-closed on an inactive/absent device —
+/// the caller treats `Err` as "MSI-X unusable, stay on polling".
+pub fn set_msix_queue_vector(handle: u64, entry_idx: u8) -> Result<(), HandoffError> {
+    let mut table = VIRTIO_DEVICES.lock();
+    let idx = handle as usize;
+    if idx >= MAX_VIRTIO_DEVICES {
+        return Err(HandoffError::DeviceNotFound);
+    }
+    let entry = table[idx].as_mut().ok_or(HandoffError::DeviceNotFound)?;
+    if !entry.active {
+        return Err(HandoffError::DeviceInactive);
+    }
+    entry.msix_queue_vector = Some(entry_idx);
     Ok(())
 }
 

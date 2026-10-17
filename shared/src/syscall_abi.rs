@@ -116,6 +116,13 @@
 //!   rejected fail-closed (ADR-0010). R8 is the receive window, R9/R12 the
 //!   reply cap transfer (count, CPtr array ptr), R14 the next-receive
 //!   `RecvOutput` out-pointer.
+//! - `SYS_WAIT` (lane-08 IRQ stage-1): R15 carries an optional bounded
+//!   deadline in microseconds (0 = block forever, the pre-existing
+//!   semantic). On expiry the waiter wakes with `SYS_ERR_IPC_TIMEOUT`
+//!   instead of a notification word; a notification delivered before the
+//!   deadline returns the latched word as before. The timeout arms only
+//!   on the block path — a nonzero latched word still returns
+//!   immediately regardless of R15.
 //! - `SYS_CALL`: R14 is accepted for ABI symmetry but the reply is
 //!   register-delivered (RAX=word0, RDX=label, RDI=badge, R9=cap_count,
 //!   R12=first cap slot); no `RecvOutput` copyout occurs on the reply path
