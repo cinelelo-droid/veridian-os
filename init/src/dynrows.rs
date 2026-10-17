@@ -27,7 +27,11 @@
 //!   removal is in flight — the child CNode subtree plus the init-side
 //!   endpoint/scratch mint roots still need their revokes confirmed.
 //!   `finish_drain` graduates the row back to FREE once the caller's
-//!   revoke pass reports clean.
+//!   revoke pass reports clean. While DRAINING the row is invisible to
+//!   `alloc_row` (a spawn must never alias a dying generation's caps)
+//!   and refuses a second `kill` — the in-flight drain already owns
+//!   the teardown, so `spawn_op_kill` answers SPAWN_REPLY_DRAINING
+//!   instead of running a concurrent revoke pass.
 //! - `DEAD`: terminal. The revoke pass reported a refusal
 //!   (`u64::MAX`) on `DRAIN_RETRY_MAX` consecutive sweeps. Every
 //!   u64::MAX the kernel's `SYS_CNODE_REVOKE` can return names a
@@ -113,6 +117,18 @@ impl DynRows {
     }
 
     /// Lowest FREE row, or None when the table is exhausted.
+    ///
+    /// ALLOC CONTRACT (lane-03 alloc-vs-drain): ONLY `DYN_ROW_FREE` is
+    /// claimable. A DRAINING row is mid-teardown — its TCB cap,
+    /// endpoint/scratch mints, and banked frame caps are being revoked
+    /// by the in-flight reap — so handing it to `run` would let the
+    /// new generation alias the dying component's TCB/VSpace/frames.
+    /// A DEAD row is permanently retired (a stale cap may still occupy
+    /// its slots and would collide with retype). Both stay invisible
+    /// to allocation; the 250ms sweep's `finish_drain` is the only
+    /// path back to claimable. With every row non-FREE the honest
+    /// bounded answer is `None` → SPAWN_REPLY_TABLE_FULL, never a
+    /// wait for a drain to converge.
     pub fn alloc_row(&self) -> Option<usize> {
         self.rows
             .iter()
