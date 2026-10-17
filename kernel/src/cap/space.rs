@@ -6,7 +6,7 @@
 
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-use spin::Mutex;
+use crate::irqmutex::IrqMutex as Mutex;
 
 use crate::ipc::endpoint::IpcEndpoint;
 use crate::ipc::notification::Notification;

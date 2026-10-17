@@ -15,7 +15,7 @@ use core::arch::asm;
 // `#[derive(Copy)]`, compilation fails with E0204.
 
 use heapless::Vec;
-use spin::Mutex;
+use crate::irqmutex::IrqMutex as Mutex;
 
 use crate::arch::x86_64::hypervisor::cpu::{
     CpuVendor, detect_cpu_vendor, detect_svm_support_probe_only, max_extended_leaf,

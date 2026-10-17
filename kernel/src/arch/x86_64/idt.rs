@@ -144,6 +144,10 @@ extern "C" fn isr_common_stub() {
 
 extern "C" fn interrupt_dispatch(frame: &super::interrupts::InterruptFrame) {
     use super::interrupts::*;
+    // Lane-04 stall watchdog (feature l04-stall-dump): an IRQ heartbeat so a
+    // dump whose value freezes across snapshots names an IRQ-context wedge.
+    #[cfg(feature = "l04-stall-dump")]
+    crate::l04_stall_dump::L04_IRQ_SEQ.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
     match frame.vector {
         0 => divide_error_handler(frame),
         1 => debug_handler(frame),
