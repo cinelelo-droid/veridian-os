@@ -50,6 +50,8 @@ fn registered_handle() -> u64 {
 
 #[test]
 fn unmap_gate_requires_exact_recorded_window() {
+    let _g = crate::test_sync::lock();
+
     let handle = registered_handle();
     record_window(
         handle,
@@ -95,6 +97,8 @@ fn unmap_gate_requires_exact_recorded_window() {
 
 #[test]
 fn unmap_gate_rejects_entry_without_window() {
+    let _g = crate::test_sync::lock();
+
     let handle = registered_handle();
     let table = VIRTIO_DEVICES.lock();
     let entry = table[handle as usize].as_ref().unwrap();
@@ -111,6 +115,8 @@ fn unmap_gate_rejects_entry_without_window() {
 
 #[test]
 fn unmap_record_clear_makes_second_unmap_report_not_mapped() {
+    let _g = crate::test_sync::lock();
+
     let handle = registered_handle();
     record_window(
         handle,
@@ -146,6 +152,8 @@ fn unmap_record_clear_makes_second_unmap_report_not_mapped() {
 
 #[test]
 fn record_window_refuses_second_live_window_and_unmap_follows_record() {
+    let _g = crate::test_sync::lock();
+
     // G-19-2 single-live-window limit: `record_window` refuses a second
     // live window with `OrderingViolation` (the map path rolls the
     // hardware mapping back on that refusal, so nothing unrecorded can
@@ -188,6 +196,8 @@ fn record_window_refuses_second_live_window_and_unmap_follows_record() {
 
 #[test]
 fn record_window_rejects_inactive_device() {
+    let _g = crate::test_sync::lock();
+
     let handle = registered_handle();
     // Deactivate the device the same way teardown does.
     {

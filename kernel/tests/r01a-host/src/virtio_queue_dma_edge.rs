@@ -937,6 +937,8 @@ fn used_ring_wraps_u16_index() {
 /// EVENT_IDX comparison and avail delta both use wrapping u16 math).
 #[test]
 fn wrap_arithmetic_boundaries() {
+    let _g = crate::test_sync::lock();
+
     // pending: full u16 domain behaves correctly around the seam.
     assert_eq!(pending_avail(0xFFFF, 0), 1);
     assert_eq!(pending_avail(0xFFFE, 0x0001), 3);
@@ -966,6 +968,8 @@ fn wrap_arithmetic_boundaries() {
 /// new map could be recorded.
 #[test]
 fn record_window_rejects_unretirable_shapes() {
+    let _g = crate::test_sync::lock();
+
     let handle = registered_handle();
     // len == 0
     assert_eq!(
@@ -1026,6 +1030,8 @@ fn record_window_rejects_unretirable_shapes() {
 /// first window is never silently replaced.
 #[test]
 fn record_window_refuses_overlapping_and_disjoint_second_map() {
+    let _g = crate::test_sync::lock();
+
     let handle = registered_handle();
     record_default_window(handle);
     // Overlapping the live window's tail.
@@ -1079,6 +1085,8 @@ fn record_window_refuses_overlapping_and_disjoint_second_map() {
 /// is the rejection point for anything that is not the whole window.)
 #[test]
 fn unmap_gate_rejects_partial_overlaps() {
+    let _g = crate::test_sync::lock();
+
     let handle = registered_handle();
     record_default_window(handle);
     let table = VIRTIO_DEVICES.lock();
@@ -1129,6 +1137,8 @@ fn unmap_gate_rejects_partial_overlaps() {
 ///     nothing even when positioned strictly inside the window.
 #[test]
 fn retire_window_overlap_and_empty_unmap_semantics() {
+    let _g = crate::test_sync::lock();
+
     let handle = registered_handle();
     record_default_window(handle);
     // Empty unmap inside the window: must NOT retire.
@@ -1172,6 +1182,8 @@ fn retire_window_overlap_and_empty_unmap_semantics() {
 /// fails closed before any window record exists.
 #[test]
 fn authorize_range_rejects_overlapping_add() {
+    let _g = crate::test_sync::lock();
+
     let handle = registered_handle();
     // [0x1000_8000, 0x1000_9000) overlaps the mock RW window
     // [0x1000_0000, 0x1001_0000).
@@ -1190,6 +1202,8 @@ fn authorize_range_rejects_overlapping_add() {
 /// u64 is `NotAuthorized(RangeOverflow)`, never a wrapped probe.
 #[test]
 fn setup_rejects_ring_extent_u64_overflow() {
+    let _g = crate::test_sync::lock();
+
     let auth = create_mock_authority();
     let queues: [Option<ArmedQueue>; MAX_TRACKED_QUEUES] = [None; MAX_TRACKED_QUEUES];
     let args = QueueSetupArgs {
@@ -1219,6 +1233,8 @@ fn setup_rejects_ring_extent_u64_overflow() {
 /// the dispatch arm depends on.
 #[test]
 fn unmap_gate_success_does_not_retire_until_commit() {
+    let _g = crate::test_sync::lock();
+
     let handle = registered_handle();
     record_default_window(handle);
 

@@ -61,3 +61,7 @@ kernel/tests/phase4-fuzz/fuzz/corpus/
 
 # Lane 12 syscall-e2e evidence serial logs are tracked (BOOTED rung proof).
 !kernel/logs/lane12/**/*.log
+
+# Lane 08 virtio/storage churn evidence serial logs are tracked.
+!kernel/logs/lane08/**/*.log
+!kernel/logs/lane08/**/*.serial.log
