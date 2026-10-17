@@ -65,7 +65,7 @@ def exercise(session,records):
         start=tap('l',('ctrl',));session.expect(b'[CONSOLE] rx drained n=1',start,120)
         checked('seq 1 28',[r'\n1\n2\n',r'\n27\n28\n'])
         u55.type_text(qmp,session,'echo kept-')
-        start=tap('f',('ctrl',));session.expect(b'[TERMSEARCH] open=1 matches=0',start,120)
+        start=click(200,78);session.expect(b'[TERMSEARCH] open=1 matches=0',start,120)
         field('seq',lambda n:('query='+'seq'[:n]+' status=ready').encode())
         session.expect(b'[TERMSEARCH] open=1 matches=1 row=0 col=10 query=seq status=ready',start,120)
         glyphs=u55.u54.glyphs('ui-sans',palette['paper'],palette['cursor'])

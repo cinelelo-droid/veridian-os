@@ -185,7 +185,7 @@ impl Workspace {
             return self.modal(event);
         }
         if self.active == App::Terminal {
-            let search_button = matches!(event,Event::Click(x,y) if controls::contains(crate::layout::Rect::new(440,self.session.layout().window.y+8,80,24),x,y));
+            let search_button = matches!(event,Event::Click(x,y) if controls::contains(crate::terminal_search::button(self.session.layout()),x,y));
             if event == Event::Key(6) || search_button {
                 self.terminal_search = true;
             }
