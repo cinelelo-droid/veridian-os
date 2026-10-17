@@ -1149,6 +1149,9 @@ try {
         }
         Write-Ci ("markers: gating on {0} ordered marker(s) via -Markers" -f $OrderedMarkers.Count) "Yellow"
     }
+    if ($ExtraShellSteps.Count -gt 0 -and -not $ScriptedShell) {
+        Write-Ci "note: -ExtraShellSteps requires -ScriptedShell; ignored" "DarkYellow"
+    }
     if ($KernelFeatures.Trim().Length -gt 0) {
         Write-Ci "kernel features: $KernelFeatures (forwarded to kernel build)" "Yellow"
         if ($SkipBuild) {
@@ -1607,14 +1610,16 @@ try {
             $script:Result = "PASS"
             $script:Reason = "all $($OrderedMarkers.Count) ordered markers observed"
             if ($ScriptedShell) {
-                $script:Reason += "; all $($shellSteps.Count) shell responses and fresh prompts observed"            } else {
+                $script:Reason += "; all $($shellSteps.Count) shell responses and fresh prompts observed"
+            } else {
                 Write-PassExcerpt -Text $text -Path $excerptFile
             }
         } elseif (-not $script:Reason -or $script:Reason -eq "unstarted") {
             if ($ScriptedShell -and -not $serialStream) {
                 $script:Reason = "BOOT_TIMEOUT: serial socket connection not established in ${QemuTimeoutSec}s"
             } elseif ($found -eq $OrderedMarkers.Count) {
-                $script:Reason = "BOOT_TIMEOUT: shell step $shellStep/$($shellSteps.Count) '$($shellSteps[$shellStep].Command)' response/new prompt missing in ${QemuTimeoutSec}s"            } else {
+                $script:Reason = "BOOT_TIMEOUT: shell step $($shellStep + 1)/$($shellSteps.Count) '$($shellSteps[$shellStep].Command)' response/new prompt missing in ${QemuTimeoutSec}s"
+            } else {
                 $next = $OrderedMarkers[$found]
                 $script:Reason = "BOOT_TIMEOUT: $found/$($OrderedMarkers.Count) markers in ${QemuTimeoutSec}s; next expected: '$next'"
             }

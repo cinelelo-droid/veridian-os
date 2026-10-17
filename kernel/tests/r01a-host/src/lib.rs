@@ -7226,3 +7226,6 @@ pub mod lane04_pit_accum_tests;
 // alloc/insert failure (real CapabilitySpace via #[path]), spawn_component
 // teardown ordering, and the theoretical concurrent-spawn ceiling.
 pub mod mm_spawn_rollback;
+// Lane-07 (services): registered-service lifecycle — kill/deregister/
+// respawn policy model + production source pins.
+pub mod lane07_service_lifecycle;

@@ -1,0 +1,50 @@
+# Lane-07 service-lifecycle gate — reproducible invocation.
+#
+# Ordered-marker gate over the FULL lifecycle proof:
+#   [L07-EMB] ...  embedded twin (registry_srv, SEND-based reply protocol)
+#                  inside validate_multi_process — kill echo → unrelated
+#                  lookup → stale binding → dependent typed timeout →
+#                  supervisor dereg → respawn + re-register + echo.
+#   [L07] ...      real naming server (registry.elf, OP_* reply/recv
+#                  protocol) — same proof on 'svc-dead'.
+# -ExtraShellSteps adds one post-fixture shell round-trip: the console
+#   serial->shell->echo path must still be alive after both kills.
+#
+# NOTE: -Markers is bound through -Command (not -File) so the array
+# binds element-wise; with -File each argv token binds positionally.
+# Exit codes per ci-boot-smoke.ps1: 0 PASS / 1 BOOT_FAIL / 2 LOCK / 3 FATAL.
+
+$ErrorActionPreference = "Stop"
+# kernel\logs\lane07\run-gate.ps1 -> four parents = repo root
+$repo = Split-Path -Parent (Split-Path -Parent (
+        Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)))
+
+& (Join-Path $repo "tools\ci-boot-smoke.ps1") `
+    -BuildTimeoutSec 900 `
+    -QemuTimeoutSec 180 `
+    -ScriptedShell `
+    -ExtraShellSteps @('echo l07-shell-alive|l07-shell-alive') `
+    -Markers @(
+        '[BOOT] VeridianOS Bootloader',
+        '[KERN] VeridianOS boot',
+        '[KERN] BootInfo validated',
+        '[KERN] Memory management initialized',
+        'VeridianOS Phase V: Userland Transition',
+        '[KERN] Found initramfs',
+        '[LOADER] Process spawned and scheduled',
+        '[SCHED] Scheduler started',
+        '[init] Initramfs loaded successfully at ring 3!',
+        "[init] Found and spawning 'registry.elf'",
+        '[L07] service killed',
+        '[L07] dependent bounded call -> SYS_ERR_IPC_TIMEOUT',
+        '[L07] supervisor deregister OK; dead-name lookup -> not-found',
+        '[L07] respawn re-register + call OK',
+        '[L07] lifecycle PASS',
+        "[init] Found and spawning 'llm_agent.elf'",
+        '[llm_agent] Heap initialized',
+        '[vision_agent] Booting',
+        '[L07-EMB] service killed',
+        '[L07-EMB] dependent bounded send -> SYS_ERR_IPC_TIMEOUT',
+        '[L07-EMB] lifecycle PASS'
+    )
+exit $LASTEXITCODE

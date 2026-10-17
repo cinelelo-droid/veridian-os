@@ -467,6 +467,23 @@ pub const IPC_MAX_EXTRA_CAPS: usize = 3;
 
 pub const REGISTRY_CMD_REGISTER: u64 = 0x1000;
 pub const REGISTRY_CMD_LOOKUP: u64 = 0x1001;
+/// Lane-07 lifecycle: remove a name binding. Authorized senders only —
+/// the registering thread (`sender_tid` equals the recorded owner) or a
+/// supervisor presenting `REGISTRY_SUPERVISOR_BADGE`.
+pub const REGISTRY_CMD_DEREGISTER: u64 = 0x1002;
+
+/// Lane-07 lifecycle: badge carried by a supervisor-minted registry
+/// endpoint cap. Only the party holding the original registry endpoint
+/// cap (init) can mint a badged derivative — agents receive WRITE-only
+/// mints and hold no CNode authority, so the badge is unforgeable inside
+/// the delegation model. `u64::from_le_bytes(*b"SUPERVIS")`.
+pub const REGISTRY_SUPERVISOR_BADGE: u64 = u64::from_le_bytes(*b"SUPERVIS");
+
+/// Lane-07 lifecycle: reply status returned when a DEREGISTER (or a
+/// REGISTER over an existing name) arrives from a sender that is neither
+/// the recorded owner tid nor the supervisor badge. Distinct from
+/// NOT_FOUND (name absent) — the binding stays intact.
+pub const REGISTRY_STATUS_DENIED: u64 = 5;
 
 pub const REGISTRY_MAX_NAME_BYTES: usize = 32;
 pub const REGISTRY_MAX_NAME_WORDS: usize = 4;

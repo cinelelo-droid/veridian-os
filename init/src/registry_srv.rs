@@ -3,9 +3,18 @@ use veridian_shared::syscall_abi::*;
 
 const CHILD_CSPACE_REGISTRY_SLOT: u64 = 1;
 const REGISTRY_SERVICE_CAPACITY: usize = 16;
+const RECV_SENDER_TID_OFFSET: usize = 0;
+const RECV_BADGE_OFFSET: usize = 24;
 const RECV_WORDS_OFFSET: usize = 32;
 const RECV_EXTRA_CAPS_COUNT_OFFSET: usize = 96;
 const RECV_CAP_SLOTS_OFFSET: usize = 104;
+
+// Lane-07 lifecycle: reply statuses for DEREGISTER (and the embedded
+// twin of registry.elf's authorization contract). 0 = OK (removed),
+// 1 = NOT_FOUND (name absent), 5 = DENIED (sender is neither the
+// recorded owner tid nor the supervisor badge). The badge constant
+// itself is `REGISTRY_SUPERVISOR_BADGE` in shared/src/syscall_abi.rs —
+// only init can mint it, so no agent send can forge it.
 
 #[repr(C)]
 struct RegistryRecvOutput {
@@ -90,6 +99,7 @@ fn registry_srv_syscall7(
             inout("r8") arg5 => _,
             inout("r9") arg6 => _,
             inout("r12") arg7 => _,
+            in("r15") 0u64, // C1: never arm an IPC deadline from stale r15
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -125,6 +135,7 @@ fn registry_srv_recv_word(endpoint_cptr: u64, out: *mut RegistryRecvOutput) -> u
             inout("r8") 0u64 => _,
             inout("r9") 0u64 => _,
             inout("r14") out as u64 => _,
+            in("r15") 0u64, // C1: block forever — never arm a stale deadline
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -218,8 +229,10 @@ fn registry_server_main() -> ! {
     let mut names =
         MaybeUninit::<[[u64; REGISTRY_MAX_NAME_WORDS]; REGISTRY_SERVICE_CAPACITY]>::uninit();
     let mut cptrs = MaybeUninit::<[u64; REGISTRY_SERVICE_CAPACITY]>::uninit();
+    let mut owners = MaybeUninit::<[u64; REGISTRY_SERVICE_CAPACITY]>::uninit();
     let names_ptr = names.as_mut_ptr() as *mut u64;
     let cptrs_ptr = cptrs.as_mut_ptr() as *mut u64;
+    let owners_ptr = owners.as_mut_ptr() as *mut u64;
     let mut count: usize = 0;
 
     loop {
@@ -237,44 +250,101 @@ fn registry_server_main() -> ! {
         let word2 = registry_srv_load_u64(out_ptr, RECV_WORDS_OFFSET + 16);
         let word3 = registry_srv_load_u64(out_ptr, RECV_WORDS_OFFSET + 24);
         let word4 = registry_srv_load_u64(out_ptr, RECV_WORDS_OFFSET + 32);
+        // Lane-07 lifecycle: kernel-delivered sender identity + cap badge —
+        // both unforgeable by the sender (badge lives on the endpoint cap;
+        // sender_tid is filled by the kernel at delivery).
+        let sender_tid = registry_srv_load_u64(out_ptr, RECV_SENDER_TID_OFFSET);
+        let sender_badge = registry_srv_load_u64(out_ptr, RECV_BADGE_OFFSET);
+        let supervisor = sender_badge == REGISTRY_SUPERVISOR_BADGE;
+
+        // Name match helper state: index of the binding, if present.
+        let mut found_idx: usize = usize::MAX;
+        let mut i = 0usize;
+        while i < count {
+            let base = i * REGISTRY_MAX_NAME_WORDS;
+            if registry_srv_load_indexed_u64(names_ptr, base) == word1
+                && registry_srv_load_indexed_u64(names_ptr, base + 1) == word2
+                && registry_srv_load_indexed_u64(names_ptr, base + 2) == word3
+                && registry_srv_load_indexed_u64(names_ptr, base + 3) == word4
+            {
+                found_idx = i;
+                break;
+            }
+            i += 1;
+        }
 
         if cmd == REGISTRY_CMD_REGISTER {
             let extra_caps_count = registry_srv_load_u64(out_ptr, RECV_EXTRA_CAPS_COUNT_OFFSET);
-            if extra_caps_count >= 1 && count < REGISTRY_SERVICE_CAPACITY {
-                let base = count * REGISTRY_MAX_NAME_WORDS;
-                registry_srv_store_u64(names_ptr, base, word1);
-                registry_srv_store_u64(names_ptr, base + 1, word2);
-                registry_srv_store_u64(names_ptr, base + 2, word3);
-                registry_srv_store_u64(names_ptr, base + 3, word4);
+            if extra_caps_count >= 1 {
                 let cap_slot = registry_srv_load_u64(out_ptr, RECV_CAP_SLOTS_OFFSET);
-                registry_srv_store_u64(cptrs_ptr, count, cap_slot);
-                count += 1;
+                if found_idx != usize::MAX {
+                    // Replace-on-register: the recorded owner tid or the
+                    // supervisor badge only — a stranger cannot squat a
+                    // bound (possibly dead) service name.
+                    let owner = registry_srv_load_indexed_u64(owners_ptr, found_idx);
+                    if supervisor || owner == sender_tid {
+                        registry_srv_store_u64(cptrs_ptr, found_idx, cap_slot);
+                        registry_srv_store_u64(owners_ptr, found_idx, sender_tid);
+                    }
+                } else if count < REGISTRY_SERVICE_CAPACITY {
+                    let base = count * REGISTRY_MAX_NAME_WORDS;
+                    registry_srv_store_u64(names_ptr, base, word1);
+                    registry_srv_store_u64(names_ptr, base + 1, word2);
+                    registry_srv_store_u64(names_ptr, base + 2, word3);
+                    registry_srv_store_u64(names_ptr, base + 3, word4);
+                    registry_srv_store_u64(cptrs_ptr, count, cap_slot);
+                    registry_srv_store_u64(owners_ptr, count, sender_tid);
+                    count += 1;
+                }
             }
         } else if cmd == REGISTRY_CMD_LOOKUP {
-            let mut found_cptr = u64::MAX;
-            let mut i = 0;
-            while i < count {
-                let base = i * REGISTRY_MAX_NAME_WORDS;
-                if registry_srv_load_indexed_u64(names_ptr, base) == word1
-                    && registry_srv_load_indexed_u64(names_ptr, base + 1) == word2
-                    && registry_srv_load_indexed_u64(names_ptr, base + 2) == word3
-                    && registry_srv_load_indexed_u64(names_ptr, base + 3) == word4
-                {
-                    found_cptr = registry_srv_load_indexed_u64(cptrs_ptr, i);
-                    break;
-                }
-                i += 1;
-            }
-
             let extra_caps_count = registry_srv_load_u64(out_ptr, RECV_EXTRA_CAPS_COUNT_OFFSET);
             if extra_caps_count >= 1 {
                 let reply_ep = registry_srv_load_u64(out_ptr, RECV_CAP_SLOTS_OFFSET);
-                if found_cptr != u64::MAX {
-                    let cap = found_cptr;
+                if found_idx != usize::MAX {
+                    let cap = registry_srv_load_indexed_u64(cptrs_ptr, found_idx);
                     let _ = registry_srv_send_raw(reply_ep, 0, 0, 1, &cap as *const u64 as u64);
                 } else {
                     let _ = registry_srv_send_raw(reply_ep, 0, 1, 0, 0);
                 }
+            }
+        } else if cmd == REGISTRY_CMD_DEREGISTER {
+            // Reply protocol matches LOOKUP: status word0 to the
+            // requester-supplied reply endpoint (extra cap slot 0).
+            //   0 = removed, 1 = NOT_FOUND, 5 = DENIED.
+            let mut status: u64 = 1;
+            if found_idx != usize::MAX {
+                let owner = registry_srv_load_indexed_u64(owners_ptr, found_idx);
+                if supervisor || owner == sender_tid {
+                    // swap-remove: the binding count shrinks, the tail
+                    // entry moves into the freed slot.
+                    count -= 1;
+                    if found_idx != count {
+                        let tail_base = count * REGISTRY_MAX_NAME_WORDS;
+                        let mut w = 0usize;
+                        while w < REGISTRY_MAX_NAME_WORDS {
+                            let v = registry_srv_load_indexed_u64(names_ptr, tail_base + w);
+                            registry_srv_store_u64(
+                                names_ptr,
+                                found_idx * REGISTRY_MAX_NAME_WORDS + w,
+                                v,
+                            );
+                            w += 1;
+                        }
+                        let tail_cap = registry_srv_load_indexed_u64(cptrs_ptr, count);
+                        registry_srv_store_u64(cptrs_ptr, found_idx, tail_cap);
+                        let tail_owner = registry_srv_load_indexed_u64(owners_ptr, count);
+                        registry_srv_store_u64(owners_ptr, found_idx, tail_owner);
+                    }
+                    status = 0;
+                } else {
+                    status = 5; // DENIED
+                }
+            }
+            let extra_caps_count = registry_srv_load_u64(out_ptr, RECV_EXTRA_CAPS_COUNT_OFFSET);
+            if extra_caps_count >= 1 {
+                let reply_ep = registry_srv_load_u64(out_ptr, RECV_CAP_SLOTS_OFFSET);
+                let _ = registry_srv_send_raw(reply_ep, 0, status, 0, 0);
             }
         }
     }
