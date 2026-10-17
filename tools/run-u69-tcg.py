@@ -94,9 +94,12 @@ def exercise(session,records):
         glyphs=u55.u54.glyphs('ui-sans',palette['paper'],palette['menu'])
         label_x=248+(48-sum(glyphs[b][0] for b in b'Nota'))//2
         capture('terminal-capture-control',[(label_x,70,'Nota',palette['menu'])])
-        start=click(272,78);session.expect(b'[TRANSCRIPT] lines=10 bytes=',start,120)
+        start=click(272,78);session.expect(b'[TRANSCRIPT] lines=10 bytes=42 status=ready',start,120)
         session.expect(b'[SESSION] visible=7',start,120)
         capture('terminal-captured-note',[(56,150,'Sem nome',palette['paper'])],texts=[('terminal-mono',64,212,'4',palette['ink'],palette['paper']),('terminal-mono',64,356,'veridian> echo kept-',palette['ink'],palette['paper'])])
+        start=tap('tab',('ctrl','shift'));note(start,14,14)
+        capture('notes-draft-restored',[(56,150,'Sem nome',palette['paper'])],texts=[('terminal-mono',64,212,'alpha',palette['ink'],palette['paper']),('terminal-mono',96,228,'BETA',palette['ink'],palette['paper'])])
+        start=tap('tab',('ctrl',));note(start,42,42)
         start=tap('f4');session.expect(b'[SESSION] visible=4',start,120)
         start=len(session.data);u55.type_text(qmp,session,'ok\n');at=session.expect(b'[SHELL] cmd=echo',start,120);at=session.expect(b'kept-ok',at,120);session.expect(b'veridian> ',at+7,120)
         records.append({'terminal_capture_preserves_shell_draft':'echo kept-ok','existing_note_retained':True})
