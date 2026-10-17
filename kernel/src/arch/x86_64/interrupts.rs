@@ -638,6 +638,10 @@ fn handle_user_fault(frame: &InterruptFrame, fault_addr: u64) -> bool {
             crate::sched::scheduler::block_current(crate::sched::tcb::ThreadState::Faulted);
             true
         }
+        // L07: the fault-handler endpoint is latched server-dead — the
+        // report can never be served; fall back to the default handler
+        // rather than parking on a dead letter.
+        Some((crate::ipc::endpoint::SendResult::PeerDead, _)) => false,
         None => false,
     }
 }

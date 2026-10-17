@@ -41,6 +41,17 @@ pub struct IpcEndpoint {
     /// recv side never donates through this edge.
     #[cfg(feature = "pi-inheritance")]
     pi_counterpart: Option<usize>,
+    /// L07 dead-endpoint delivery: the thread that most recently
+    /// expressed receive intent on this endpoint (`receive`/`push_recv`)
+    /// — a hint naming the serving thread, not ownership. `delete_thread`
+    /// uses it to find the endpoints a dying thread served so their
+    /// queued senders can be failed instead of wedged.
+    last_receiver: Option<usize>,
+    /// L07: latched when the last engaged receiver died leaving queued
+    /// senders unservable — new `send()`s fail `PeerDead` instead of
+    /// queueing onto a dead letter. Cleared when a receiver re-engages
+    /// (a respawned service's first `receive`/`push_recv` reopens it).
+    server_dead: bool,
 }
 
 impl IpcEndpoint {
@@ -55,6 +66,8 @@ impl IpcEndpoint {
             last_received: None,
             #[cfg(feature = "pi-inheritance")]
             pi_counterpart: None,
+            last_receiver: None,
+            server_dead: false,
         }
     }
 
@@ -333,6 +346,11 @@ impl IpcEndpoint {
     }
 
     pub fn push_recv(&mut self, thread_idx: usize) {
+        // L07: a receive-side engage is the endpoint's server mark —
+        // record it and reopen a dead-latched endpoint (the respawned
+        // service's first wait makes it servable again).
+        self.last_receiver = Some(thread_idx);
+        self.server_dead = false;
         {
             let guard = THREADS[thread_idx].lock();
             let Some(entry) = guard.as_ref() else { return };
@@ -802,6 +820,116 @@ impl IpcEndpoint {
         self.send_head
     }
 
+    /// L07: the endpoint's recorded server — the thread that most
+    /// recently expressed receive intent (`receive`/`push_recv`).
+    pub fn last_receiver(&self) -> Option<usize> {
+        self.last_receiver
+    }
+
+    /// L07: is a new send to this endpoint a dead letter — the serving
+    /// thread died and no receiver has re-engaged since?
+    pub fn server_dead(&self) -> bool {
+        self.server_dead
+    }
+
+    /// L07: first LIVE waiter parked on the receive queue, or `None`.
+    /// `delete_thread` uses it to decide whether a dying thread's death
+    /// orphans the endpoint — a surviving parked receiver inherits the
+    /// server mark instead of the queue being drained.
+    fn first_live_recv_waiter(&self) -> Option<usize> {
+        let mut cur = self.recv_head;
+        for _ in 0..MAX_THREADS {
+            let Some(idx) = cur else { break };
+            match THREADS[idx].lock().as_ref() {
+                Some(entry) if Self::is_live_waiter(entry, false) => return Some(idx),
+                Some(entry) => cur = entry.tcb.next_blocked,
+                None => break,
+            }
+        }
+        None
+    }
+
+    /// L07 dead-endpoint drain: `dying` was this endpoint's recorded
+    /// server and is gone. If a surviving live receiver is parked here
+    /// the endpoint stays alive — the mark hands off to it. Otherwise
+    /// latch `server_dead` (new sends fail fast) and fail every queued
+    /// sender with `error`: the typed error is stamped into
+    /// `pending_send_error` (the `SYS_SEND` resume slot) AND the saved
+    /// frame's `rax` (the `SYS_CALL` queued-sender resume reads the
+    /// frame), and `reply_thread` is cleared so no dead name survives.
+    /// The popped waiters are pushed into `woken` for the caller to
+    /// unblock after CAP_SPACE is released (collect-then-unblock, the
+    /// same discipline as the IPC-timeout purge). Returns how many
+    /// senders were popped.
+    ///
+    /// Must be called under the CAP_SPACE hold that iterates
+    /// `space.endpoints` — `THREADS[i].lock()` taken here honours the
+    /// CAP_SPACE -> THREADS order.
+    pub fn dead_server_drain(
+        &mut self,
+        dying: usize,
+        error: u64,
+        woken: &mut heapless::Vec<PoppedPeer, MAX_THREADS>,
+    ) -> usize {
+        if self.last_receiver != Some(dying) {
+            return 0;
+        }
+        if let Some(next) = self.first_live_recv_waiter() {
+            self.last_receiver = Some(next);
+            return 0;
+        }
+        self.last_receiver = None;
+        self.server_dead = true;
+        let mut count = 0usize;
+        // Bounded unlink loop: remove the first LIVE send waiter, stamp
+        // the typed error where each resume shape reads it
+        // (`pending_send_error` for the SYS_SEND resume, the saved
+        // frame's `rax` for the SYS_CALL queued-sender resume), and
+        // repeat until none remain. Blocking THREADS locks are used —
+        // never try_lock — because under the CAP_SPACE hold the
+        // CAP_SPACE -> THREADS order is honoured, and a contended node
+        // must not cut the drain short and leave a waiter wedged on a
+        // dead endpoint. Already-dead waiters (dying / timed-out) are
+        // left linked: their own delete/timeout paths unlink them.
+        loop {
+            let mut cur = self.send_head;
+            let mut found: Option<(usize, u64)> = None;
+            for _ in 0..MAX_THREADS {
+                let Some(idx) = cur else { break };
+                match THREADS[idx].lock().as_ref() {
+                    Some(entry) => {
+                        if Self::is_live_waiter(entry, true) {
+                            found = Some((idx, entry.tcb.generation));
+                            break;
+                        }
+                        cur = entry.tcb.next_blocked;
+                    }
+                    None => break,
+                }
+            }
+            let Some((idx, generation)) = found else { break };
+            Self::remove_from_queue(&mut self.send_head, &mut self.send_tail, idx);
+            // The slot may have turned over between the live check and
+            // this lock — only a generation-matching entry gets the typed
+            // error (a stale peer's wake is gen-gated by the caller too).
+            if let Some(ref mut entry) = *THREADS[idx].lock() {
+                if entry.tcb.generation == generation {
+                    entry.tcb.pending_send_error = Some(error);
+                    entry.tcb.reply_thread = None;
+                    let f = entry.tcb.syscall_frame;
+                    if f != 0 {
+                        unsafe {
+                            (*(f as *mut crate::syscall::abi::SyscallFrame)).rax = error;
+                        }
+                    }
+                }
+            }
+            let _ = woken.push(PoppedPeer { idx, generation });
+            count += 1;
+        }
+        count
+    }
+
     /// Bounded diagnostic snapshot for feature-gated IPC tracing.
     pub fn queue_lengths(&self) -> (usize, usize) {
         fn count_from(mut current: Option<usize>) -> usize {
@@ -839,6 +967,11 @@ impl IpcEndpoint {
 
     pub fn send(&mut self, sender_idx: usize, msg: MessageRegisters, badge: u64) -> SendResult {
         self.last_delivered = None;
+        // L07: a send to a dead-latched endpoint is a dead letter — fail
+        // fast instead of queueing a waiter no receiver will ever pop.
+        if self.server_dead {
+            return SendResult::PeerDead;
+        }
         if let Some(receiver) = self.pop_recv() {
             // Receiver is waiting — deliver directly
             let mut delivered_msg = msg;
@@ -866,6 +999,10 @@ impl IpcEndpoint {
     /// Otherwise, queue the receiver and block it.
     pub fn receive(&mut self, receiver_idx: usize) -> ReceiveResult {
         self.last_received = None;
+        // L07: record the engaged receiver (the endpoint's server mark)
+        // and reopen a dead-latched endpoint.
+        self.last_receiver = Some(receiver_idx);
+        self.server_dead = false;
         if let Some(sender) = self.pop_send() {
             // Sender is waiting — receive directly
             let mut msg = MessageRegisters::empty();
@@ -901,6 +1038,13 @@ pub enum SendResult {
     },
     /// No receiver ready — sender has been queued and should be blocked.
     Blocked,
+    /// L07 dead-endpoint delivery: the endpoint is latched server-dead —
+    /// its last engaged receiver died with no other receiver parked.
+    /// The send fails fast with `SYS_ERR_IPC_PEER_DEAD` instead of
+    /// queueing a dead letter. The latch clears when a receiver
+    /// re-engages (`receive`/`push_recv` — a respawned service reopens
+    /// the endpoint).
+    PeerDead,
 }
 
 /// Result of a receive operation.

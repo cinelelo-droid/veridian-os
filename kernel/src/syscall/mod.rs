@@ -375,6 +375,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         None => unsafe { core::ptr::read_volatile(&frame.rax) },
                     }
                 }
+                // L07: a send to a dead-latched endpoint fails fast with
+                // the typed error instead of queueing a dead letter.
+                SendResult::PeerDead => SYS_ERR_IPC_PEER_DEAD,
             }
         }
         SYS_RECV => {
@@ -3076,6 +3079,25 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             tcb.reply_thread = Some(rx_idx);
                             tcb.state = ThreadState::BlockedOnReceive;
                         });
+                        // L07 dead-endpoint: the server may have been
+                        // deleted between the pending store above and this
+                        // publish — the delete sweep only sees links that
+                        // are already published. Re-validate before
+                        // blocking: a dead or recycled server means the
+                        // reply can never arrive; fail boundedly instead.
+                        let server_live = scheduler::with_tcb_mut(rx_idx, |tcb| {
+                            tcb.generation == rx_gen
+                                && !tcb.dying
+                                && tcb.reply_thread == Some(sender_idx)
+                        })
+                        .unwrap_or(false);
+                        if !server_live {
+                            scheduler::with_tcb_mut(sender_idx, |tcb| {
+                                tcb.reply_thread = None;
+                                tcb.state = ThreadState::Running;
+                            });
+                            return SYS_ERR_IPC_PEER_DEAD;
+                        }
                         arm_ipc_timeout_from_frame(frame);
                         #[cfg(feature = "pi-inheritance")]
                         scheduler::pi_note_reply_wait(sender_idx, rx_idx);
@@ -3183,6 +3205,27 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     tcb.reply_thread = Some(rx_idx);
                                     tcb.state = ThreadState::BlockedOnReceive;
                                 });
+                                // L07 dead-endpoint: the server may have
+                                // been deleted between the frame store
+                                // above and this publish — the delete
+                                // sweep only sees links already published.
+                                // Re-validate before blocking: a dead or
+                                // recycled server means the reply can
+                                // never arrive; fail boundedly instead.
+                                let server_live =
+                                    scheduler::with_tcb_mut(rx_idx, |tcb| {
+                                        tcb.generation == rx_gen
+                                            && !tcb.dying
+                                            && tcb.reply_thread == Some(sender_idx)
+                                    })
+                                    .unwrap_or(false);
+                                if !server_live {
+                                    scheduler::with_tcb_mut(sender_idx, |tcb| {
+                                        tcb.reply_thread = None;
+                                        tcb.state = ThreadState::Running;
+                                    });
+                                    return SYS_ERR_IPC_PEER_DEAD;
+                                }
                                 arm_ipc_timeout_from_frame(frame);
                                 #[cfg(feature = "pi-inheritance")]
                                 scheduler::pi_note_reply_wait(sender_idx, rx_idx);
@@ -3234,18 +3277,29 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         crate::serial_println!("[SYSCALL] SYS_CALL: failed to requeue receiver");
                         return u64::MAX;
                     }
-                    scheduler::with_tcb_mut(sender_idx, |tcb| {
-                        tcb.ipc_message = msg.clone();
-                        tcb.ipc_badge = endpoint_cap.badge;
-                        tcb.state = ThreadState::BlockedOnSend;
-                    });
-                    if crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
+                    // L07: the dead check, the waiter state publish, and
+                    // the queue link all run under the same CAP_SPACE
+                    // hold — a dead_server_drain cannot slip between them
+                    // and leave a dead letter queued on a latched
+                    // endpoint.
+                    match crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
+                        if ep.server_dead() {
+                            return false;
+                        }
+                        scheduler::with_tcb_mut(sender_idx, |tcb| {
+                            tcb.ipc_message = msg.clone();
+                            tcb.ipc_badge = endpoint_cap.badge;
+                            tcb.state = ThreadState::BlockedOnSend;
+                        });
                         ep.push_send(sender_idx);
-                    })
-                    .is_none()
-                    {
-                        crate::serial_println!("[SYSCALL] SYS_CALL: failed to requeue sender");
-                        return u64::MAX;
+                        true
+                    }) {
+                        Some(true) => {}
+                        Some(false) => return SYS_ERR_IPC_PEER_DEAD,
+                        None => {
+                            crate::serial_println!("[SYSCALL] SYS_CALL: failed to requeue sender");
+                            return u64::MAX;
+                        }
                     }
                     arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
                     unsafe { core::ptr::read_volatile(&frame.rax) }
@@ -3259,6 +3313,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
                         unsafe { core::ptr::read_volatile(&frame.rax) }
                     }
+                    // L07: dead-latched endpoint — fail fast, never queue
+                    // a dead letter.
+                    Some(SendResult::PeerDead) => SYS_ERR_IPC_PEER_DEAD,
                     _ => {
                         crate::serial_println!("[SYSCALL] SYS_CALL: send failed");
                         u64::MAX

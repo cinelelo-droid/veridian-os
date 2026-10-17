@@ -1095,6 +1095,12 @@ pub mod sched {
             pub ipc_timed_out: bool,
             pub active_vcpu: core::sync::atomic::AtomicU64,
             pub generation: u64,
+            /// L07 mirrors: the fields the dead-endpoint drain stamps —
+            /// the SYS_SEND resume slot, the saved-frame pointer whose
+            /// `rax` the CALL resume reads, and the reply link.
+            pub pending_send_error: Option<u64>,
+            pub reply_thread: Option<usize>,
+            pub syscall_frame: u64,
             /// NEW-2 mirror fields: the auto-provisioned user stack.
             pub provisioned_user_stack: Option<crate::mm::address::PhysAddr>,
             pub provisioned_user_stack_va: u64,
@@ -1115,6 +1121,9 @@ pub mod sched {
                     ipc_timed_out: false,
                     active_vcpu: core::sync::atomic::AtomicU64::new(0),
                     generation: 0,
+                    pending_send_error: None,
+                    reply_thread: None,
+                    syscall_frame: 0,
                     provisioned_user_stack: None,
                     provisioned_user_stack_va: 0,
                 }
@@ -1159,6 +1168,30 @@ pub mod sched {
         /// the current runner.
         pub fn current_thread_idx() -> Option<usize> {
             *CURRENT_THREAD_IDX.lock()
+        }
+
+        /// L07 mirror: generation-gated unblock used by
+        /// `cap::space::fail_dead_server_endpoints` — flips a live
+        /// blocked IPC waiter to Ready. The host harness has no ready
+        /// queues; the state transition is the observable.
+        pub fn unblock_thread_at_gen(thread_idx: usize, generation: Option<u64>) {
+            let Some(mutex) = THREADS.get(thread_idx) else { return };
+            let mut guard = mutex.lock();
+            if let Some(entry) = guard.as_mut() {
+                if entry.tcb.dying
+                    || generation.is_some_and(|g| g != entry.tcb.generation)
+                {
+                    return;
+                }
+                match entry.tcb.state {
+                    ThreadState::BlockedOnSend
+                    | ThreadState::BlockedOnReceive
+                    | ThreadState::BlockedOnNotification => {
+                        entry.tcb.state = ThreadState::Ready;
+                    }
+                    _ => {}
+                }
+            }
         }
 
         /// §9.4/A3: refuse deletion while the thread is running a vCPU.  On
@@ -2182,6 +2215,7 @@ mod tests {
                 assert_eq!(delivered_msg.words[0], 99);
             }
             SendResult::Blocked => panic!("receiver should be queued"),
+            SendResult::PeerDead => panic!("endpoint is not dead-latched"),
         }
         assert_eq!(endpoint.recv_head(), None);
         assert_eq!(THREADS[1].lock().as_ref().unwrap().tcb.prev_blocked, None);
@@ -2228,6 +2262,7 @@ mod tests {
                             paired[operation] = Some(receiver_idx);
                         }
                         SendResult::Blocked => {}
+                        SendResult::PeerDead => panic!("endpoint is not dead-latched"),
                     },
                     2 | 3 => match endpoint.receive(operation) {
                         ReceiveResult::Received {
