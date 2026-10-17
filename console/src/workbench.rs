@@ -10,7 +10,8 @@ use crate::{
     theme::Theme,
     workspace::{Command, Workspace},
 };
-pub const MENU: Rect = Rect::new(418, 0, 116, 27);
+pub const MENU: Rect = Rect::new(370, 0, 56, 27);
+pub const MENU_LABEL: &[u8] = b"Oficina";
 pub const FIELD: Rect = Rect::new(128, 166, 544, 30);
 pub const BACK: Rect = Rect::new(128, 466, 124, 28);
 pub const RUN: Rect = Rect::new(548, 466, 124, 28);

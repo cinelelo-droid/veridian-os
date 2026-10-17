@@ -29,3 +29,9 @@ Uma tentativa inicial de partilhar mais métodos de desenho não libertou págin
 `python3 tools/check-u71-host.py --output-dir <scratch>` compila os modelos de produção com os H hooks existentes e executa os testes gráficos herdados e novos. `tools/run-u71-tcg.py --help` descreve a execução nativa e os caminhos de QEMU/OVMF necessários. O observador usa até dois caracteres lógicos por lote, com confirmação do modelo entre lotes; isto não resolve a limitação herdada de entrada física sem pacing.
 
 Os resultados finais, os comandos e as capturas originais são registados na evidência U71 e no sidecar. As alegações nativas ficam limitadas a QEMU TCG, Bochs800×600 e um vCPU. Não há alegação de hardware, KVM, persistência do clipboard ou execução da suite completa de mais de16000 pins.
+
+## Correções encontradas na validação
+
+A captura original da primeira execução revelou que o novo menu se sobrepunha ao seletor de tema. Essa execução foi interrompida com o resultado BOUND, preservando a imagem, os pins e a saída UART; não é apresentada como um replay aprovado. O menu Pesquisa tem agora uma área de96 pixels, seguida de um intervalo, do menu Oficina de56 pixels e de outro intervalo antes do controlo do tema. O novo teste mede os textos efetivamente desenhados e verifica as áreas clicáveis. O replay final volta a percorrer os fluxos completos com a geometria corrigida.
+
+A primeira compilação dos pins executou695 casos com sucesso e encontrou uma falha num teste que exigia literalmente apenas o padrão antigo de Ctrl+F. O pin passa a exigir explicitamente `Event::Key(5 | 6)` para a captura antecipada de ambos os atalhos. A segunda compilação executou os696 casos com sucesso, mantendo as43 exclusões herdadas. A falha original e os dois comandos são conservados.

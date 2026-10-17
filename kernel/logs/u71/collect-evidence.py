@@ -27,10 +27,10 @@ def git(*argv):
 
 
 def main():
-    run = SCRATCH / 'u71-native-tcg'
+    run = SCRATCH / 'u71-final-tcg'
     session = json.loads((run / 'session.json').read_text())
     image = json.loads((run / 'image.json').read_text())
-    command = json.loads((SCRATCH / 'u71-native-command.json').read_text())
+    command = json.loads((SCRATCH / 'u71-final-command.json').read_text())
     assert session['verdict'] == 'PASS' and session['backend'] == 'TCG' and session['smp'] == 1
     assert not session['dirty'] and command['exit'] == 0 and command['head'] == session['head']
     assert any(r.get('native_workbench_complete') for r in session['commands'])
@@ -38,6 +38,16 @@ def main():
     for name, digest in image['source_sha256'].items():
         assert sha((ROOT / name).read_bytes()) == digest, name
         assert sha(git('show', session['head']+':'+name)) == digest, name
+    for name,digest in image['sha256'].items():
+        if name!='d1.img': assert sha((run/name).read_bytes())==digest,name
+    builder=importlib.import_module('build_d1_disk')
+    before=builder.build_image(extras=[('runtime.elf',(run/'stage/user-bye.elf').read_bytes()),('binary.bin',(run/'binary.bin').read_bytes())])
+    after=(run/'d1.img').read_bytes()
+    assert sha(before)==image['sha256']['d1.img']
+    offset=int.from_bytes(before[16+3*80+64:16+3*80+72],'little')*512
+    pattern=bytearray(range(256))*2;pattern[:22]=b'VERIDIAN-P27-SVC-WRITE'
+    assert after[:offset]==before[:offset] and after[offset+512:]==before[offset+512:]
+    assert after[offset:offset+512]==pattern
     artifacts = {}
 
     def keep(source, name, compress=False):
@@ -54,8 +64,8 @@ def main():
         keep(run/name, 'tcg/'+name)
     for name in ['serial.raw.log','build.log','qemu.stderr.log']:
         keep(run/name, 'tcg/'+name+'.gz', True)
-    keep(SCRATCH/'u71-native-command.json', 'tcg/command.json')
-    keep(SCRATCH/'u71-native.log', 'tcg/runner.log.gz', True)
+    keep(SCRATCH/'u71-final-command.json', 'tcg/command.json')
+    keep(SCRATCH/'u71-final.log', 'tcg/runner.log.gz', True)
     for source, name in [(run/'stage/console.elf','console.elf.gz'), (run/'esp/EFI/veridian/init.elf','init.elf.gz')]:
         keep(source,'tcg/'+name,True)
     captures = []
@@ -80,7 +90,7 @@ def main():
         captures.append(p.name)
     assert len(captures) == 11 and text_masks >= 17
 
-    suites = [('gui','u71-verified-host','u71-verified-host.log',285),
+    suites = [('gui','u71-final-host','u71-final-host.log',286),
               ('sdk','u71-sdk','u71-sdk.log',178),('process','u71-process','u71-process.log',71),
               ('launch','u71-launch','u71-launch.log',113)]
     hosts = {}
@@ -114,6 +124,15 @@ def main():
     assert '11906 bytes; CHECK PASS' in (SCRATCH/'u71-fonts.log').read_text()
     for name in ['cache-recovery.json','resource-negative-initial.log','shared-render-trial.patch','render-host.log','render-build.log']:
         keep(SCRATCH/('u71-'+name),'findings/'+name+('.gz' if not name.endswith('.json') else ''),not name.endswith('.json'))
+    for name in ['source-first-command.json','source-first-provenance.json','interrupted-native.json']:
+        keep(SCRATCH/('u71-'+name),'findings/'+name)
+    keep(SCRATCH/'u71-source-first-failure.log','findings/source-first-failure.log.gz',True)
+    initial=SCRATCH/'u71-native-tcg'
+    for name in ['session.json','image.json','notes-document-template.png']:
+        keep(initial/name,'findings/menu-overlap/'+name)
+    keep(initial/'serial.raw.log','findings/menu-overlap/serial.raw.log.gz',True)
+    keep(SCRATCH/'u71-native-command.json','findings/menu-overlap/command.json')
+    keep(SCRATCH/'u71-native.log','findings/menu-overlap/runner.log.gz',True)
     protected=['kernel/src','shared','shell','tmpfs','userland_rt','libveridian','registry','pm','user','manifest','Cargo.toml','agent.ld','console/assets','docs/ring0','conformance/abi-freeze-1.0.manifest.txt']
     assert not git('diff',BASE,'--',*protected)
     previous=git('show',BASE+':TRACK-U-NATIVE-USERLAND.md')

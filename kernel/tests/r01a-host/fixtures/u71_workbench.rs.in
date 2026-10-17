@@ -62,7 +62,7 @@ mod u71 {
         w.handle(E::Key(27));
         assert!(!w.workbench.open);
         assert!(w.terminal_key(E::Key(b'x')));
-        w.handle(E::Click(430, 12));
+        w.handle(E::Click(workbench::MENU.x + 4, 12));
         assert!(w.workbench.open);
         w.handle(E::Open(actions::App::Help));
         assert!(!w.workbench.open);
@@ -561,5 +561,16 @@ mod u71 {
                 u65_input(&mut w, E::Key(27), &mut p, t);
             }
         }
+    }
+    #[test]
+    fn menu_text_and_hit_regions_leave_the_theme_control_clear() {
+        let search = actions::SEARCH_MENU;
+        let menu = workbench::MENU;
+        assert!(search.x + 4 + fonts::UI.measure(b"F8 Pesquisar") <= search.x + search.width);
+        assert!(search.x + search.width + 4 <= menu.x);
+        assert!(menu.x + 4 + fonts::UI.measure(workbench::MENU_LABEL) <= menu.x + menu.width);
+        assert!(menu.x + menu.width <= layout::NATIVE.theme_label.0 - 4);
+        let historical = layout::Rect::new(418, 0, 116, 27);
+        assert!(historical.x + historical.width > layout::NATIVE.theme_label.0 - 4);
     }
 }

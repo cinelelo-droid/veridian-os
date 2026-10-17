@@ -175,7 +175,7 @@ pub fn app_from_value(value: u8) -> Option<App> {
         .filter_map(|a| app(a.effect))
         .find(|&app| app as u8 == value)
 }
-pub const SEARCH_MENU: crate::layout::Rect = crate::layout::Rect::new(266, 0, 136, 27);
+pub const SEARCH_MENU: crate::layout::Rect = crate::layout::Rect::new(266, 0, 96, 27);
 pub const OVERVIEW_MENU: crate::layout::Rect = crate::layout::Rect::new(122, 0, 124, 27);
 pub const ACTIVITY_MENU: crate::layout::Rect = crate::layout::Rect::new(640, 0, 44, 27);
 /// Configuration mistakes fail the build before a label or input packet can overflow.

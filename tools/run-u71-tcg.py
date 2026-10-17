@@ -96,8 +96,15 @@ def exercise(session, records):
             session.expect(b'[SESSION] visible=', start, 120)
         start = tap('e', ('ctrl',))
         session.expect(b'[WORKBENCH] mode=0 query= selected=0', start, 120)
-        type_text(query, lambda n: ('[WORKBENCH] mode=0 query='+query[:n]+' selected=0').encode())
-        start = tap('ret')
+        if app is None:
+            type_text(query, lambda n: ('[WORKBENCH] mode=0 query='+query[:n]+' selected=0').encode())
+            start = tap('ret')
+        else:
+            index = mode-1 if mode else {'proteger':8, 'alternar vista':13}[query]
+            if index >= 8:
+                start = tap('pgdn')
+                session.expect(b'[WORKBENCH] mode=0 query= selected=8', start, 120)
+            start = click(300, 222+(index%8)*30)
         if mode:
             session.expect(f'[WORKBENCH] mode={mode} query='.encode(), start, 120)
         return start

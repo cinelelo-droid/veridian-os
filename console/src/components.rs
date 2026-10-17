@@ -73,7 +73,7 @@ pub fn base(pixels: &mut dyn Pixels, theme: &Theme, layout: &Layout) {
         p.muted,
         menu,
     );
-    label(pixels,crate::workbench::MENU.x+4,4,b"Oficina ^E",UI,p.muted,menu);
+    label(pixels,crate::workbench::MENU.x+4,4,crate::workbench::MENU_LABEL,UI,p.muted,menu);
     let (x, y) = layout.theme_label;
     label(pixels, x, y, b"F5 ", UI, p.muted, menu);
     label(
