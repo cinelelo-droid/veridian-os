@@ -9,7 +9,7 @@
 //! with hardware. All unsafe operations are encapsulated in safe abstractions.
 
 use core::fmt;
-use spin::Mutex;
+use crate::irqmutex::IrqMutex as Mutex;
 
 /// Base I/O port for COM1.
 const COM1_PORT: u16 = 0x3F8;
@@ -156,6 +156,15 @@ impl SerialPort {
                 core::hint::spin_loop();
             }
             outb(self.base + DATA_REG, byte);
+        }
+        // Lane-04 stall watchdog (feature l04-stall-dump): COM1 traffic is
+        // the wedge's liveness heartbeat — bump per byte so a silent span
+        // triggers the thread-table dump. COM2 carries the guest-transport
+        // and must not count (it is silent by design in this profile).
+        #[cfg(feature = "l04-stall-dump")]
+        if self.base == COM1_PORT {
+            crate::l04_stall_dump::L04_UART_SEQ
+                .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
         }
     }
 

@@ -16,7 +16,7 @@ use super::address::{DIRECT_MAP_OFFSET, HUGE_PAGE_SIZE, PAGE_SIZE, PhysAddr, Vir
 // PhysFrame and FrameAllocator available via super::frame if needed in future.
 use super::pmm::PMM;
 use core::sync::atomic::{AtomicBool, Ordering};
-use spin::Mutex;
+use crate::irqmutex::IrqMutex as Mutex;
 
 // ─── Page Table Entry Flags ─────────────────────────────────────────────
 

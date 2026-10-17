@@ -7,7 +7,7 @@
 #[cfg(feature = "r01c2-smp-migration")]
 use core::sync::atomic::AtomicUsize;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use spin::Mutex;
+use crate::irqmutex::IrqMutex as Mutex;
 
 use super::placement::{self, ThreadPlacement, CORE_QUEUE_COUNT};
 use super::sc::SchedContext;

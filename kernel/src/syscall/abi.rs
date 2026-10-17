@@ -8,7 +8,7 @@
 //! (there is no SYS_SPAWN). The user-space contract twin is
 //! `shared/src/syscall_abi.rs` — the drift gate keeps both in sync.
 
-use spin::Mutex;
+use crate::irqmutex::IrqMutex as Mutex;
 
 /// System Call Numbers
 pub const SYS_YIELD: u64 = 0;

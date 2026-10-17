@@ -18,7 +18,7 @@ use core::arch::asm;
 use core::cmp::min;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use heapless::Vec;
-use spin::Mutex;
+use crate::irqmutex::IrqMutex as Mutex;
 
 const IA32_FEATURE_CONTROL: u32 = 0x0000_003a;
 const IA32_APIC_BASE: u32 = 0x0000_001b;

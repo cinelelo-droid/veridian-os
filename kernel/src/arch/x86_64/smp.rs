@@ -396,7 +396,7 @@ fn wait_for_ap_stage(
 }
 
 #[cfg(feature = "r02b-i1-logical-topology")]
-static R02BI1_FROZEN_TOPOLOGY: spin::Mutex<Option<FrozenCpuTopology>> = spin::Mutex::new(None);
+static R02BI1_FROZEN_TOPOLOGY: crate::irqmutex::IrqMutex<Option<FrozenCpuTopology>> = crate::irqmutex::IrqMutex::new(None);
 
 #[cfg(feature = "r02b-i1-logical-topology")]
 pub fn r02bi1_publish_topology(topology: FrozenCpuTopology) -> Result<(), ModelError> {

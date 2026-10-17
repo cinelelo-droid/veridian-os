@@ -98,6 +98,13 @@ pub fn timer_tick() {
 
     // Signal the scheduler to check for preemption
     crate::sched::scheduler::timer_tick(tick);
+
+    // Lane-04 stall watchdog (feature l04-stall-dump): BSP tick counts
+    // COM1 silence and dumps the TCB table past the quiet bound.
+    #[cfg(feature = "l04-stall-dump")]
+    if cpu == 0 {
+        crate::l04_stall_dump::on_tick();
+    }
 }
 
 /// Get the current tick count.

@@ -685,9 +685,16 @@ function ConvertTo-ShellReplyView {
     # [alnum # _ space . / + -]. Shell response text never emits a
     # tag-shaped run; a coincidental '[x] ...' inside a response would only
     # fail-closed (miss), never fail-open.
+    #
+    # [line truncated ...] is deliberately NOT stripped either: it is the
+    # shell's own 128-byte cmd_buf notice (init/src/main.rs emits
+    # '[line truncated at 128 bytes]\r\n'), asserted verbatim by the
+    # capacity steps. It is bracket-shaped, so without the exemption the
+    # strip erased the very record the step waits for — a deterministic
+    # false BOOT_TIMEOUT at step 41/42 observed on the lane-04 run.
     param([string]$Raw)
     $r = $Raw.Replace("`r", "")
-    $r = [regex]::Replace($r, '\[(?!spawn-srv\])[ A-Za-z#][A-Za-z0-9#_ ./+-]{0,31}\][^\n]*\n', '')
+    $r = [regex]::Replace($r, '\[(?!spawn-srv\])(?!line truncated)[ A-Za-z#][A-Za-z0-9#_ ./+-]{0,31}\][^\n]*\n', '')
     $r = [regex]::Replace($r, '\d{1,3}(?::\d{1,3})*[.,]\d{1,3}s: [^\n]*\n', '')
     return $r
 }

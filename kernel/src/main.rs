@@ -30,6 +30,9 @@ mod platform;
 mod sched;
 mod serial;
 mod syscall;
+mod irqmutex;
+#[cfg(feature = "l04-stall-dump")]
+mod l04_stall_dump;
 // R0.5 (Phase 14): unconditional Vm-family object model — creation fails
 // closed without a compiled hypervisor-* backend feature.
 mod vm;
@@ -48,8 +51,8 @@ use veridian_shared::BootInfo;
 pub static mut BOOT_INFO: Option<&'static BootInfo> = None;
 
 #[cfg(feature = "iommu-smoke")]
-static IOMMU_SMOKE_TOPOLOGY: spin::Mutex<pci::topology::PciTopology> =
-    spin::Mutex::new(pci::topology::PciTopology::new());
+static IOMMU_SMOKE_TOPOLOGY: irqmutex::IrqMutex<pci::topology::PciTopology> =
+    irqmutex::IrqMutex::new(pci::topology::PciTopology::new());
 
 #[cfg(feature = "boot-trace")]
 fn log_syscall_frame_layout() {
@@ -234,6 +237,12 @@ fn run_phase11a_probe(boot_info: &'static BootInfo) {
                         .unwrap_or(&empty_mcfg);
                     virtio::boot_selftest::run_boot_test(mcfg_entries, &topology);
                 }
+                // Step 9 PREP: bounded map/unmap/flush round-trip +
+                // fault-path self-test, after broker ownership and before
+                // user-space — and AFTER the virtio attach above, which is
+                // what brings translation live on the covering unit
+                // (lane-08: the pre-attach site could only ever SKIP).
+                iommu::run_selftest();
             }
         }
         Err(err) => {

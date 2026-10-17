@@ -15,7 +15,7 @@ use crate::sched::tcb::ThreadState;
 #[cfg(feature = "r01d-tlb-ack")]
 use core::sync::atomic::AtomicBool;
 use core::sync::atomic::{AtomicU8, AtomicU64, Ordering};
-use spin::Mutex;
+use crate::irqmutex::IrqMutex as Mutex;
 
 /// There are four scheduler queues.  Do not widen this through the TLB path.
 pub const MAX_ONLINE_TLB_CPUS: usize = 4;

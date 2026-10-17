@@ -24,7 +24,7 @@
 //!    removal is the invalidation — no stale translation can remain
 //!    observable through it.
 
-use spin::Mutex;
+use crate::irqmutex::IrqMutex as Mutex;
 
 use crate::cap::capability::{
     CapRights, CapType, Capability, ObjectHandle, OWNER_ROOT_NONE,
