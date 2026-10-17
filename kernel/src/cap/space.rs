@@ -4143,6 +4143,7 @@ impl CapabilitySpace {
             match self.reclaim_pass(ReclaimScope {
                 candidates: &candidates,
                 tree: &tree,
+                retain_referenced_root: false,
             }) {
                 Ok(report) => {
                     retained += report.retained;
@@ -5336,6 +5337,15 @@ struct ReclaimScope<'a> {
     candidates: &'a heapless::Vec<(CapType, ObjectHandle), 256>,
     /// CNode ids being destroyed; empty for the revoke trigger.
     tree: &'a heapless::Vec<u64, 64>,
+    /// LANE-03 self-exit teardown: when true, a root CNode still
+    /// referenced by a FOREIGN cap after Phase 2b teardown is RETAINED
+    /// (counted, orphan-sweep eligible) instead of refusing the destroy.
+    /// Only `destroy_cspace_self_exit` sets this — the exiting process
+    /// cannot drop a supervisor's mint-root cap it does not own, and a
+    /// refusal would leave an immortal zombie whose spawn row can never
+    /// be reaped (REV-05 precedent: a foreign-ownership pin is retain
+    /// semantics, never a refusal).
+    retain_referenced_root: bool,
 }
 
 /// R-19-3 §3.7: why an unreferenced object is still not reclaimable.
@@ -5394,6 +5404,30 @@ impl CapabilitySpace {
     pub(crate) fn destroy_cspace(
         &mut self,
         root_cnode_id: u64,
+    ) -> Result<DestroyCspaceReport, &'static str> {
+        self.destroy_cspace_inner(root_cnode_id, false)
+    }
+
+    /// LANE-03 self-exit variant: identical teardown, but a root CNode
+    /// still referenced by a FOREIGN cap after teardown is retained
+    /// rather than refused. `SYS_PROCESS_EXIT` runs this: the spawn
+    /// service's mint-root cap (init slot 250+row*10) necessarily pins
+    /// the child's root CNode — the dying process cannot release a cap
+    /// it does not own — and the supervisor's later `cnode_revoke`
+    /// drops the last reference, freeing the object. Every other
+    /// fail-closed preflight (TCB-owned, DMA quiescence, vCPU park)
+    /// still refuses.
+    pub(crate) fn destroy_cspace_self_exit(
+        &mut self,
+        root_cnode_id: u64,
+    ) -> Result<DestroyCspaceReport, &'static str> {
+        self.destroy_cspace_inner(root_cnode_id, true)
+    }
+
+    fn destroy_cspace_inner(
+        &mut self,
+        root_cnode_id: u64,
+        retain_referenced_root: bool,
     ) -> Result<DestroyCspaceReport, &'static str> {
         let space = self;
         if space.cnode(root_cnode_id).is_none() {
@@ -5467,6 +5501,7 @@ impl CapabilitySpace {
         let mut report = space.reclaim_pass(ReclaimScope {
             candidates: &candidates,
             tree: &tree,
+            retain_referenced_root,
         })?;
 
         // R-19-3 §3.7: bounded orphan sweep at the tail of a successful
@@ -5839,6 +5874,19 @@ impl CapabilitySpace {
             } else if !space.slot_matches_handle(CapType::CNode, root_handle) {
                 // Stale root handle: the slot is already gone or recycled —
                 // no-op, not an error.
+            } else if scope.retain_referenced_root {
+                // LANE-03 self-exit: the remaining reference is a
+                // foreign mint-root cap the dying process cannot drop
+                // (spawn service holds it for exactly this moment).
+                // Phase 2b already revoked every cap INSIDE the tree —
+                // authority is gone; the empty root object is a corpse
+                // whose free rides on the supervisor's later revoke
+                // (or the orphan sweep). Retained, never a refusal —
+                // refusing strands an immortal zombie the row model
+                // can never reap. Latches stay latched: the destroy
+                // committed, same as the fully-freed path.
+                report.retained += 1;
+                mark_orphan_work();
             } else {
                 // LANE-11: a still-referenced root is *retained*, not an
                 // error. Returning Err here was the last post-commit
@@ -6462,6 +6510,27 @@ pub fn destroy_cspace(root: &Capability) -> Result<DestroyCspaceReport, &'static
         // object_ref is walked as a CNode id (`require_live_cnode_root`).
         space.require_live_cnode_root(root)?;
         space.destroy_cspace(root.object_ref)?
+    };
+    let _ = crate::mm::vmm::sweep_dead_owner_vspaces();
+    // L13-2: dead-owner IRQ bindings ride the same drain point.
+    let _ = crate::syscall::abi::sweep_dead_irq_bindings();
+    // L13-4: dead-owner virtio device entries ride the same drain point.
+    #[cfg(any(feature = "virtio", test))]
+    let _ = crate::virtio::handoff::sweep_dead_virtio_devices();
+    Ok(report)
+}
+
+/// LANE-03: self-exit destroy entry for `SYS_PROCESS_EXIT` — teardown
+/// identical to `destroy_cspace`, except a root CNode still referenced
+/// by a foreign cap (the supervisor's mint root) is retained instead of
+/// refusing the whole exit. Same dead-owner/IRQ/virtio drain points.
+pub fn destroy_cspace_self_exit(root: &Capability) -> Result<DestroyCspaceReport, &'static str> {
+    let report = {
+        let mut space = CAP_SPACE.lock();
+        // F-L14-1: a live non-CNode root is refused before its
+        // object_ref is walked as a CNode id (`require_live_cnode_root`).
+        space.require_live_cnode_root(root)?;
+        space.destroy_cspace_self_exit(root.object_ref)?
     };
     let _ = crate::mm::vmm::sweep_dead_owner_vspaces();
     // L13-2: dead-owner IRQ bindings ride the same drain point.

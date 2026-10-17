@@ -6036,10 +6036,14 @@ fn spawn_row_alive(row: u64) -> bool {
 }
 
 /// Exit-detection sweep: run at the top of every spawn-srv request.
-/// LIVE rows whose TCB binding died (natural exit reaped by the kernel,
-/// or a SYS_TCB_DELETE that outran the row flag) are drained; DRAINING
-/// rows retry their outstanding revokes and graduate to FREE once the
-/// slots report clean. Never blocks: every op is a single syscall.
+/// LIVE rows whose TCB binding died (natural exit reaped by the
+/// kernel's pending-exit path, or a SYS_TCB_DELETE that outran the row
+/// flag) are drained in the same pass with kill's revoke ordering minus
+/// the delete itself — the probe already proves the thread is gone, so
+/// re-issuing SYS_TCB_DELETE could only fail on the empty binding; the
+/// warm TCB cap is kept, never double-deleted. A refused revoke leaves
+/// the row DRAINING and the DRAINING branch retries it next request, so
+/// a retained reclaim defers FREE, never resurrects. Never blocks.
 fn sweep_spawn_rows() {
     let rows = &raw mut DYN_TASKS;
     for i in 0..DYN_SPAWN_MAX {
@@ -6053,6 +6057,18 @@ fn sweep_spawn_rows() {
                     print("[spawn-srv] row ");
                     print_u64(i);
                     print(" thread gone — draining\n");
+                    // Same revoke pass `kill` runs after its delete: the
+                    // row's cap roots die in this same request so the
+                    // `tasks`/`run` that detected the exit also reclaims
+                    // the row — it never surfaces as spawned again.
+                    if spawn_reap_row(i) {
+                        unsafe {
+                            (*rows).finish_drain(i as usize);
+                        }
+                        print("[spawn-srv] row ");
+                        print_u64(i);
+                        print(" reclaimed — free for reuse\n");
+                    }
                 }
             }
             dynrows::DYN_ROW_DRAINING => {

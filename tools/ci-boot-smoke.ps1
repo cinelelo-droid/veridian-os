@@ -1505,6 +1505,25 @@ try {
                 # 'cat he' and answer 'not found' instead.
                 @{ Command = 'cat he' + [char]9
                    Expected = 'Hello from the VeridianOS initramfs' }
+                # Row-0 filler for the natural-exit proof below: prior
+                # kill steps left every row free, so this hello claims
+                # row 0 and stays live (it loops until killed).
+                @{ Command = 'run hello'; Expected = 'spawned row 0' },
+                # LANE-03 natural-exit gate: `run spawn_exit` claims row 1
+                # (row 0 still holds the live hello); the component drops
+                # its self-TCB cap (A3 preflight: an exiting CSpace must
+                # own no TCB object) and calls SYS_PROCESS_EXIT. The
+                # pending-exit reaper tears the child down, the next
+                # spawn-srv request's sweep sees the dead TCB binding and
+                # reaps row 1 LIVE->DRAINING->FREE — no `kill` involved.
+                # Two `tasks` polls give the exit+reaper slack under TCG;
+                # the proof is the final `run hello`: lowest-free alloc
+                # must hand it the reclaimed row 1, not a fresh row 2 —
+                # '[spawn-srv] spawned row 1' on serial is the evidence.
+                @{ Command = 'run spawn_exit'; Expected = 'component spawned' },
+                @{ Command = 'tasks'; Expected = 'run-spawned tasks' },
+                @{ Command = 'tasks'; Expected = 'run-spawned tasks' },
+                @{ Command = 'run hello'; Expected = 'spawned row 1' }
             )
             foreach ($specSet in $ExtraShellSteps) {
                 # Under `powershell -File`, comma-separated values arrive

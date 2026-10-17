@@ -360,6 +360,20 @@ if ($LASTEXITCODE -ne 0) {
 $HelloElf = "target\x86_64-unknown-none\release\hello"
 Write-Host "[BUILD] hello ELF: $HelloElf" -ForegroundColor Green
 
+# Lane-03 natural-exit evidence payload: `run spawn_exit` spawns the
+# component, which revokes its own self-TCB cap (the A3 exit gate
+# refuses a CSpace still owning a TCB object) and calls
+# SYS_PROCESS_EXIT — the spawn row must then be reclaimed without a
+# `kill`. Same agent.ld ABI and release-mode discipline as hello.
+Write-Host "[BUILD] Building spawn_exit process (target: x86_64-unknown-none, mode: release)..." -ForegroundColor Cyan
+cargo build --release --bin "spawn_exit" --manifest-path "spawn_exit\Cargo.toml" --target "x86_64-unknown-none"
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "[ERROR] spawn_exit process build failed!" -ForegroundColor Red
+    $env:RUSTFLAGS = $oldRustflags
+    exit 1
+}
+$SpawnExitElf = "target\x86_64-unknown-none\release\spawn_exit"
+Write-Host "[BUILD] spawn_exit ELF: $SpawnExitElf" -ForegroundColor Green
 
 $env:RUSTFLAGS = $oldRustflags
 
@@ -385,6 +399,7 @@ if ($pythonCmd) {
 # First, collect all userland ELF files
 Copy-Item $LlmAgentElf -Destination "target\llm_agent.elf"
 Copy-Item $HelloElf -Destination "target\hello.elf"
+Copy-Item $SpawnExitElf -Destination "target\spawn_exit.elf"
 if (-not $DisableMultiProcess) {
     Copy-Item $registryElf -Destination "target\registry.elf"
     Copy-Item $VisionAgentElf -Destination "target\vision_agent.elf"
@@ -403,9 +418,9 @@ Set-Location target
 # picks it up by bare name like the other members.
 Set-Content -Path "hello.txt" -Value "Hello from the VeridianOS initramfs!`nThis file is served by 'cat' through the spawn service.`n" -NoNewline -Encoding Ascii
 # Note: Windows tar might include paths if not careful, so we run it from inside target/
-$initramfsEntries = @("llm_agent.elf", "hello.elf", "dummy.safetensors", "hello.txt")
+$initramfsEntries = @("llm_agent.elf", "hello.elf", "spawn_exit.elf", "dummy.safetensors", "hello.txt")
 if (-not $DisableMultiProcess) {
-    $initramfsEntries = @("registry.elf", "llm_agent.elf", "vision_agent.elf", "hello.elf", "dummy.safetensors", "hello.txt")
+    $initramfsEntries = @("registry.elf", "llm_agent.elf", "vision_agent.elf", "hello.elf", "spawn_exit.elf", "dummy.safetensors", "hello.txt")
 }
 if ($StorageD1) {
     $initramfsEntries += @("virtio_blk_driver.elf", "vfs_server.elf")
