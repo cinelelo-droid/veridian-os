@@ -151,6 +151,13 @@ pi-inheritance = []
 # the donation core and is never enabled without it.
 pi-inheritance-order = ["pi-inheritance"]
 
+# LANE-09 live spawn-rollback evidence: records-live serial prints on
+# VSpace register/destroy so a scripted init-side failed-spawn run
+# (init feature of the same name, forwarded by create-disk.ps1) can be
+# asserted against CREATED_VSPACES state on the serial log. Default off;
+# production builds print nothing extra.
+lane09-spawn-rollback-probe = []
+
 [dependencies]
 veridian-shared = { path = "../shared" }
 spin = "0.9"

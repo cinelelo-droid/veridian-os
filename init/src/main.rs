@@ -3149,6 +3149,14 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                 print("[init] File 'vfs_server.elf' not found in initramfs.\n");
                 report_agent_spawn("vfs_server", Err("absent from initramfs"));
             }
+
+            // LANE-09 (feature `lane09-spawn-rollback-probe`): scripted
+            // dyn-spawn rollback evidence — the audit's "runtime
+            // exhaustion proof" gap. Runs once, after the real spawn
+            // sequence, only in probe builds; see
+            // loader::spawn_rollback_probe.
+            #[cfg(feature = "lane09-spawn-rollback-probe")]
+            crate::loader::spawn_rollback_probe(registry_spawned);
         } else {
             print("[init] WARNING: No initramfs provided to init process.\n");
         }

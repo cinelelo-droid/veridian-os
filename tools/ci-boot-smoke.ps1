@@ -224,6 +224,9 @@ $RejectMarkers = @(
     'INVALID OPCODE',
     'Invalid BootInfo from bootloader',
     '[FATAL] System halted',
+    # LANE-09 spawn-rollback probe verdict (only printable in
+    # lane09-spawn-rollback-probe builds — inert on every other profile).
+    'verdict=FAIL',
     '[FATAL] unhandled page fault'
 )
 
@@ -390,14 +393,14 @@ $MarkerProfiles = [ordered]@{
         '[D3] client stat via server: PASS size=512 miss=err'
     )
     # storage-d3 (lane-08): the storage-d2 chain plus the queue-lifecycle
-    # churn — 12 rounds of write→sync→unmount→remount→readback through
+    # churn â€” 12 rounds of writeâ†’syncâ†’unmountâ†’remountâ†’readback through
     # the 'vfs' server, each round landing a distinct 48-byte pattern on
     # scratch.bin and re-reading it through a fresh mount (a real
     # superblock re-probe through the 'blk' provider each time). The
     # per-cycle markers are distinct strings, so the ordered chain below
     # also bounds WHERE a stall lands: cycle 01 proves the loop entered,
     # cycle 12 + the summary prove all rounds completed (a failed cycle
-    # parks the client before its marker — the chain stalls, never
+    # parks the client before its marker â€” the chain stalls, never
     # false-passes). The churn beats on the virtqueue descriptor/notify
     # path and the provider/serve endpoint traffic far past the single
     # round-trip: descriptor drift, a suppressed notify, or an
@@ -459,7 +462,35 @@ $MarkerProfiles = [ordered]@{
         '[R01B3A] minimal rendezvous passed',
         '[R01B3] all runtime tests passed'
     )
-    }
+    # LANE-09 live spawn-rollback evidence — pair with
+    #   -KernelFeatures lane09-spawn-rollback-probe
+    # which forwards the init feature of the same name (create-disk.ps1)
+    # and turns on the kernel's records-live serial prints. The probe
+    # then runs 18 forced dyn-spawn failures at journaled stages
+    # (alternating occupied-tcb-slot / stack-window blockers) — 18 >
+    # MAX_VSPACES_PER_OWNER (16), so reaching attempt 17 at all proves
+    # every failed spawn's VSpace record was reclaimed. Each rollback
+    # must end `vspace-destroyed=1` and the summary must report
+    # vspace-leaked=0 or the run prints verdict=FAIL, which sits in
+    # $RejectMarkers.
+    'lane09-rollback' = @(
+        '[BOOT] VeridianOS Bootloader',
+        '[KERN] VeridianOS boot',
+        '[KERN] BootInfo validated',
+        '[KERN] Memory management initialized',
+        'VeridianOS Phase V: Userland Transition',
+        '[KERN] Found initramfs',
+        '[LOADER] Process spawned and scheduled',
+        '[SCHED] Scheduler started',
+        '[init] Initramfs loaded successfully at ring 3!',
+        "[init] Found and spawning 'registry.elf'",
+        '[LANE09] rollback-probe: begin',
+        '[VMM] vspace-destroy ok: records-live=',
+        'vspace-destroyed=1',
+        '[LANE09] rollback-probe: rollbacks=',
+        'verdict=PASS'
+    )
+}
 
 # -- Helpers -------------------------------------------------------------
 
