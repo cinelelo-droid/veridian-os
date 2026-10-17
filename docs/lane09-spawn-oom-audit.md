@@ -227,3 +227,37 @@ answers (service not wedged by the refusal), `kill 0` drains row 0
 `spawned row 0` — release-and-reuse on the freed lowest row. Gate
 PASS: 13/13 markers + 48/48 shell steps. Evidence:
 `kernel/logs/lane09/gate-ceiling/` + `LANE09-SPAWN-CEILING.md`.
+
+## Physical frame-exhaustion boundary (round 3, merged tree)
+
+**Demonstrated under QEMU** (feature `lane09-frame-exhaustion-probe`).
+The spawn-table ceiling and rollback probes covered *object* ceilings;
+the remaining OOM gap was the PMM itself. `kernel/src/mm/exhaustion_probe.rs`
+runs once right after `mm::init` - PMM + direct map live, IRQs unarmed,
+single boot thread - and drains `PMM::allocate(0)` (the same order-0
+path every `FrameAllocator` client takes) until it returns `None`.
+The drained-frame ledger is written into the held frames themselves
+via the direct map (first 8 bytes = previous frame's address), so the
+probe needs no heap and no size-dependent table.
+
+Ordered marker chain (gate profile `lane09-frame-exhaust`):
+`begin baseline=<F0>` -> `alloc-until-refusal count=<N> residual=0` ->
+`refusal=clean re-refused=yes consistent-drained=yes` (a still-drained
+retry refuses again and `verify_reservations` walks consistent empty
+lists) -> `alive post-refusal` (serial + PMM lock cycle while holding
+every frame) -> `freed=16 realloc-ok=16` (bounded recovery window) ->
+`recovered baseline=<F0> free=<F1> consistent=yes` -> `verdict=PASS`.
+The downstream boot chain - initramfs, loader spawn, ring-3 init,
+registry spawn - runs *after* full exhaustion and is the post-refusal
+liveness proof. `verdict=FAIL` and the panic/halt markers are global
+rejects, so a wedge or leaked accounting fails closed.
+
+Host side: `kernel/tests/r01a-host/src/phase2_tests/pmm_frame_exhaustion.rs`
+drives the production `BuddyAllocator` (`mm_s7a::pmm` #[path] mount,
+identity mode) through the same boundary - clean+repeated refusal,
+alloc-after-free, bounded subset recovery, second-drain identical
+ceiling, typed `PmmError` refusal under pressure, plus a
+descending-order drain-ladder variant and a LIFO free-all scaling
+diagnostic (the data behind the live probe's drain-shape note).
+Evidence: `kernel/logs/lane09/frame-exhaustion.serial.txt` +
+`kernel/logs/lane09/FRAME-EXHAUSTION-QEMU.md`.

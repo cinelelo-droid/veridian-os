@@ -517,6 +517,40 @@ $MarkerProfiles = [ordered]@{
         '[LANE09] rollback-probe: rollbacks=',
         'verdict=PASS'
     )
+    # LANE-09 live frame-exhaustion evidence - pair with
+    #   -KernelFeatures lane09-frame-exhaustion-probe
+    # (kernel-only feature; create-disk.ps1 forwards it verbatim to the
+    # kernel build, there is no init side). The probe runs once right
+    # after mm::init - single thread, IRQs unarmed - and drains the PMM
+    # through the real order-0 alloc path until it refuses. Ordered
+    # assertions: alloc-until-refusal count, clean+bounded refusal
+    # (a still-drained retry must refuse again, free lists consistent),
+    # alive marker while fully drained, bounded free+realloc recovery,
+    # free-all restoring the baseline, then the normal boot chain
+    # (initramfs -> loader spawn -> ring-3 init -> registry spawn) is the
+    # post-exhaustion liveness proof. verdict=FAIL sits in the global
+    # reject-marker list; any panic/wedge stops the chain and fails closed.
+    'lane09-frame-exhaust' = @(
+        '[BOOT] VeridianOS Bootloader',
+        '[KERN] VeridianOS boot',
+        '[KERN] BootInfo validated',
+        '[KERN] Memory management initialized',
+        '[LANE09] frame-exhaustion: begin',
+        '[LANE09] frame-exhaustion: alloc-until-refusal count=',
+        'refusal=clean',
+        're-refused=yes',
+        'consistent-drained=yes',
+        '[LANE09] frame-exhaustion: alive post-refusal',
+        'realloc-ok=',
+        '[LANE09] frame-exhaustion: recovered',
+        'verdict=PASS',
+        'VeridianOS Phase V: Userland Transition',
+        '[KERN] Found initramfs',
+        '[LOADER] Process spawned and scheduled',
+        '[SCHED] Scheduler started',
+        '[init] Initramfs loaded successfully at ring 3!',
+        "[init] Found and spawning 'registry.elf'"
+    )
 }
 
 # -- Helpers -------------------------------------------------------------
