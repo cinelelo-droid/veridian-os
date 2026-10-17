@@ -150,7 +150,7 @@ impl<'a> DeviceBroker<'a> {
             bundle: ResourceBundle {
                 dma_authority,
                 interrupt_route: None,
-                mmio: None,
+                mmio: [None; super::resource::MAX_MMIO_GRANTS_PER_DEVICE],
             },
             driver: (),
             _state: core::marker::PhantomData,
@@ -331,7 +331,18 @@ impl<'a> DeviceBroker<'a> {
     /// driver-domain). Validates the device lifecycle, the range shape
     /// (page-aligned base, non-zero page-multiple length, no overflow,
     /// within the physical address space), and enforces broker-wide
-    /// non-overlap: two devices never hold overlapping MMIO.
+    /// non-overlap: no MMIO grant may overlap another, INCLUDING this
+    /// device's own earlier grants.
+    ///
+    /// Lane-08 (MSI-X multi-BAR): a single device may hold up to
+    /// [`super::resource::MAX_MMIO_GRANTS_PER_DEVICE`] disjoint MMIO
+    /// grants — the QEMU virtio-blk-pci register file lives in BAR4 while
+    /// its MSI-X table+PBA live in BAR1, and both windows must be
+    /// granted before MSI-X can be programmed. The bound replaces the
+    /// old single-issuance rule; the session's bundle mirrors it
+    /// (`receive_mmio` fills the same bounded slot array), and the
+    /// revoke/release ledgers already sweep every entry owned by the
+    /// device, so the revocation story is unchanged per grant.
     pub fn deliver_mmio(
         &mut self,
         id: DeviceId,
@@ -358,15 +369,22 @@ impl<'a> DeviceBroker<'a> {
             return Err(BrokerError::InvalidMmioRange);
         }
 
+        let mut device_grants = 0usize;
         for i in 0..self.issued_mmio_count {
             let (owner, b, l) = self.issued_mmio[i];
             if owner == Some(id) {
-                return Err(BrokerError::ResourceAlreadyDelivered);
+                device_grants += 1;
             }
             // Half-open interval overlap: [base, end) vs [b, b + l).
+            // Checked against EVERY issued grant — a device may not
+            // double-grant its own live window either (the second grant
+            // is for a DIFFERENT BAR, not a second copy of the first).
             if base < b + l && b < end {
                 return Err(BrokerError::MmioRangeConflict);
             }
+        }
+        if device_grants >= super::resource::MAX_MMIO_GRANTS_PER_DEVICE {
+            return Err(BrokerError::ResourceAlreadyDelivered);
         }
 
         if self.issued_mmio_count >= MAX_ISSUED_MMIO {

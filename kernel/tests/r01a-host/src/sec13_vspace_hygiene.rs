@@ -294,7 +294,7 @@ fn orphan_sweep_defers_to_pending_exit_reaper() {
     let vspace = PhysAddr::new(0x0400_3000);
     assert!(vmm::register_vspace(vspace, live_root_handle(root)));
 
-    assert!(scheduler::record_pending_exit(5, vspace));
+    assert!(scheduler::record_pending_exit(5, 5, vspace));
     crate::cap::space::destroy_cspace_handle(root_cap.object_handle())
         .expect("destroy owner cspace");
     assert!(
@@ -302,7 +302,7 @@ fn orphan_sweep_defers_to_pending_exit_reaper() {
         "pending-exit VSpace must be left to reap_exited_thread"
     );
 
-    scheduler::release_pending_exit(5);
+    scheduler::release_pending_exit(5, 5);
     assert_eq!(vmm::sweep_dead_owner_vspaces(), 1);
     assert!(!vmm::vspace_is_registered(vspace));
 }
@@ -359,17 +359,17 @@ fn pending_exit_capacity_is_bounded_and_reusable() {
     reset_all();
     for i in 0..8usize {
         assert!(
-            scheduler::record_pending_exit(4 + i, PhysAddr::new(0x5000_0000 + i as u64)),
+            scheduler::record_pending_exit(4 + i, (4 + i) as u64, PhysAddr::new(0x5000_0000 + i as u64)),
             "pending-exit record {i} must fit"
         );
     }
     assert!(
-        !scheduler::record_pending_exit(12, PhysAddr::new(0x5000_8000)),
+        !scheduler::record_pending_exit(12, 12, PhysAddr::new(0x5000_8000)),
         "the 9th pending exit must refuse, leaving the process intact"
     );
-    scheduler::release_pending_exit(4);
+    scheduler::release_pending_exit(4, 4);
     assert!(
-        scheduler::record_pending_exit(12, PhysAddr::new(0x5000_8000)),
+        scheduler::record_pending_exit(12, 12, PhysAddr::new(0x5000_8000)),
         "a reaped/released slot must be reusable"
     );
 }
@@ -973,6 +973,7 @@ fn irq_binding_sweep_drops_dead_binding_and_masks_line() {
             irq: 7,
             notification: notif_cap.clone(),
             badge: 0xAB,
+            delivery: crate::syscall::abi::IrqDelivery::IoApic,
         });
     }
 
@@ -1018,6 +1019,7 @@ fn irq_binding_sweep_keeps_live_binding() {
             irq: 11,
             notification: notif_cap,
             badge: 0xCD,
+            delivery: crate::syscall::abi::IrqDelivery::IoApic,
         });
     assert_eq!(crate::syscall::abi::sweep_dead_irq_bindings(), 0);
     assert!(
@@ -1061,11 +1063,13 @@ fn unbind_irq_if_dead_is_identity_exact() {
             irq: 9,
             notification: dead_notif_cap.clone(),
             badge: 1,
+            delivery: crate::syscall::abi::IrqDelivery::IoApic,
         });
         table[1] = Some(crate::syscall::abi::BoundInterrupt {
             irq: 9,
             notification: live_notif_cap.clone(),
             badge: 2,
+            delivery: crate::syscall::abi::IrqDelivery::IoApic,
         });
     }
     {
@@ -1110,6 +1114,7 @@ fn destroy_cspace_tail_sweeps_dead_irq_bindings() {
             irq: 13,
             notification: notif_cap,
             badge: 0xEE,
+            delivery: crate::syscall::abi::IrqDelivery::IoApic,
         });
 
     crate::cap::space::destroy_cspace_handle(owner_cap.object_handle())

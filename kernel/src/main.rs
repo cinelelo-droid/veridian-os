@@ -234,6 +234,12 @@ fn run_phase11a_probe(boot_info: &'static BootInfo) {
                         .unwrap_or(&empty_mcfg);
                     virtio::boot_selftest::run_boot_test(mcfg_entries, &topology);
                 }
+                // Step 9 PREP: bounded map/unmap/flush round-trip +
+                // fault-path self-test, after broker ownership and before
+                // user-space — and AFTER the virtio attach above, which is
+                // what brings translation live on the covering unit
+                // (lane-08: the pre-attach site could only ever SKIP).
+                iommu::run_selftest();
             }
         }
         Err(err) => {
@@ -837,6 +843,17 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
 
     // ── Phase 7: Memory Management (PMM + VMM + Heap) ─────────────────
     mm::init(boot_info);
+
+    // LANE-09 live frame-exhaustion boundary proof (feature
+    // `lane09-frame-exhaustion-probe`, default off): drains the PMM
+    // through the real order-0 alloc path to a clean refusal, verifies
+    // drained-state bookkeeping + bounded recovery, frees everything,
+    // then prints verdict=PASS/FAIL for the lane09-frame-exhaust marker
+    // profile. Runs here — PMM + direct map live, IRQs unarmed, single
+    // thread — so the held window cannot starve a concurrent allocator.
+    #[cfg(feature = "lane09-frame-exhaustion-probe")]
+    mm::exhaustion_probe::run();
+
     syscall::init_telemetry_page();
 
     // Switch the kernel stack to use the direct map instead of the identity map.

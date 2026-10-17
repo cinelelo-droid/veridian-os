@@ -108,7 +108,7 @@ Emit '15' $B 'PS1 twin native execution (PowerShell 5.1; run on Windows/WSL host
 
 # --- VERDICT ----------------------------------------------------------------
 if ($script:FailCount -eq 0) {
-  [Console]::Write("VERDICT: PHASE 6 VALIDATION PASS (SANDBOX GATES) — HOST-GATED OPEN: WS4-CANON-1-23/23 PS1-TWIN-EXECUTION`n")
+  [Console]::Write("VERDICT: PHASE 6 VALIDATION PASS (SANDBOX GATES) - HOST-GATED OPEN: WS4-CANON-1-23/23 PS1-TWIN-EXECUTION`n")
   exit 0
 } else {
   [Console]::Write("VERDICT: VALIDATION FAIL`n")

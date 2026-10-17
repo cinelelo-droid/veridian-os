@@ -22,9 +22,12 @@
 //!    loop's commit gate pin the write-stream coverage contract.
 
 use crate::d3_contract::{
-    pack_chunk_words, splice_write_chunk, D3_CHUNK_BYTES, D3_CHUNK_DATA_WORDS, D3_OP_CHUNK,
-    D3_OP_DONE, D3_OP_ERR, D3_OP_HELLO, D3_OP_LOAD_RANGE, D3_OP_STORE_CHUNK, D3_OP_STORE_RANGE,
-    D3_VFS_STAGE_BYTES, D3_VFS_WCHUNK, D3_VFS_WRITE,
+    pack_chunk_words, pack_list_record, splice_write_chunk, D3_CHUNK_BYTES, D3_OP_ACK,
+    D3_OP_CHUNK, D3_OP_DONE, D3_OP_ERR, D3_OP_HELLO, D3_OP_LOAD_RANGE, D3_OP_STORE_CHUNK,
+    D3_OP_STORE_RANGE, D3_VFS_CLOSE, D3_VFS_CREATE, D3_VFS_DELETE, D3_VFS_LIST,
+    D3_VFS_LIST_ENTRY_BYTES, D3_VFS_LIST_MAX_BYTES, D3_VFS_LIST_NAME_LEN, D3_VFS_OPEN,
+    D3_VFS_READ, D3_VFS_REMOUNT, D3_VFS_STAGE_BYTES, D3_VFS_STAT, D3_VFS_SYNC,
+    D3_VFS_UNMOUNT, D3_VFS_WCHUNK, D3_VFS_WRITE,
 };
 use crate::vfs_chunk_receiver::ChunkReceiver;
 
@@ -435,10 +438,1599 @@ fn wchunk_and_chunk_opcodes_never_alias_across_directions() {
         D3_OP_STORE_RANGE,
         D3_VFS_WCHUNK,
         D3_VFS_WRITE,
+        D3_VFS_SYNC,
+        D3_VFS_UNMOUNT,
+        D3_VFS_REMOUNT,
     ];
     for (i, a) in request_ops.iter().enumerate() {
         for b in &request_ops[i + 1..] {
             assert_ne!(a, b);
         }
     }
+}
+
+// ── Persistence round-trip ops (SYNC / UNMOUNT / REMOUNT) ─────────────────
+
+/// Wire-level model of the serve loop's mount gate, exactly as
+/// `vfs_server::serve` runs it: `None` == unmounted. File ops and SYNC
+/// answer ERR while unmounted; UNMOUNT of a live mount drops the client
+/// and drains the staged write coverage; REMOUNT refuses over a live
+/// mount and re-probes the superblock otherwise (a failed probe leaves
+/// the gate unmounted).
+struct MountGate {
+    mounted: bool,
+    staged: usize,
+}
+
+impl MountGate {
+    fn new() -> Self {
+        Self { mounted: true, staged: 0 }
+    }
+
+    /// The shared gate every file op (OPEN/READ/CLOSE/WRITE) passes.
+    fn file_op_reply(&self) -> u64 {
+        if self.mounted { D3_OP_DONE } else { D3_OP_ERR }
+    }
+
+    fn on_sync(&self) -> u64 {
+        self.file_op_reply()
+    }
+
+    fn on_unmount(&mut self) -> u64 {
+        if !self.mounted {
+            return D3_OP_ERR;
+        }
+        self.mounted = false;
+        self.staged = 0;
+        D3_OP_DONE
+    }
+
+    /// `probe_ok` models the remount's `BlockVfsTransport::new` result —
+    /// the fresh superblock read through the provider.
+    fn on_remount(&mut self, probe_ok: bool) -> u64 {
+        if self.mounted || !probe_ok {
+            return D3_OP_ERR;
+        }
+        self.mounted = true;
+        D3_OP_DONE
+    }
+
+    /// The LIST arm's gate — same fail-closed shape as every file op
+    /// (mounted, the chunk stream runs to its DONE terminator; the gate
+    /// verdict is that terminal word).
+    fn on_list(&self) -> u64 {
+        self.file_op_reply()
+    }
+
+    /// The STAT arm's gate — `name_hit` models the entry-table probe:
+    /// an unmounted server or a name that does not resolve both answer
+    /// the clean ERR; only a mounted hit returns the tagged reply.
+    fn on_stat(&self, name_hit: bool) -> u64 {
+        if self.mounted && name_hit {
+            D3_VFS_STAT
+        } else {
+            D3_OP_ERR
+        }
+    }
+}
+
+#[test]
+fn persistence_ops_are_distinct_across_the_wire_space() {
+    let ops = [
+        D3_VFS_SYNC,
+        D3_VFS_UNMOUNT,
+        D3_VFS_REMOUNT,
+        D3_VFS_WRITE,
+        D3_VFS_WCHUNK,
+        D3_OP_HELLO,
+        D3_OP_STORE_RANGE,
+        D3_OP_DONE,
+        D3_OP_ERR,
+    ];
+    for (i, a) in ops.iter().enumerate() {
+        for b in &ops[i + 1..] {
+            assert_ne!(*a, *b);
+        }
+    }
+}
+
+#[test]
+fn unmount_fails_file_ops_closed_until_remount() {
+    let mut gate = MountGate::new();
+    assert_eq!(gate.on_sync(), D3_OP_DONE);
+    assert_eq!(gate.on_unmount(), D3_OP_DONE);
+    // Unmounted: every file op — and SYNC — fails closed.
+    assert_eq!(gate.file_op_reply(), D3_OP_ERR);
+    assert_eq!(gate.on_sync(), D3_OP_ERR);
+    // A second unmount is an error, never a silent no-op.
+    assert_eq!(gate.on_unmount(), D3_OP_ERR);
+    // A failed superblock probe leaves the gate unmounted.
+    assert_eq!(gate.on_remount(false), D3_OP_ERR);
+    assert_eq!(gate.file_op_reply(), D3_OP_ERR);
+    // A successful remount reopens the gate.
+    assert_eq!(gate.on_remount(true), D3_OP_DONE);
+    assert_eq!(gate.file_op_reply(), D3_OP_DONE);
+    assert_eq!(gate.on_sync(), D3_OP_DONE);
+}
+
+#[test]
+fn remount_refuses_over_a_live_mount() {
+    // Silently orphaning handles would hide the state transition the op
+    // exists to evidence — REMOUNT over a mounted client fails closed.
+    let mut gate = MountGate::new();
+    assert_eq!(gate.on_remount(true), D3_OP_ERR);
+    assert_eq!(gate.file_op_reply(), D3_OP_DONE);
+}
+
+#[test]
+fn unmount_drains_the_staged_write_coverage() {
+    // A write stream that dies mid-flight cannot satisfy a commit issued
+    // after the next mount — the stage's coverage drops with the mount.
+    let mut gate = MountGate::new();
+    gate.staged = 96; // mid-stream coverage
+    assert_eq!(gate.on_unmount(), D3_OP_DONE);
+    assert_eq!(gate.staged, 0);
+    assert!(!vfs_commit_ok(gate.staged, 48));
+    assert_eq!(gate.on_remount(true), D3_OP_DONE);
+    assert!(!vfs_commit_ok(gate.staged, 48));
+}
+
+// ── File-navigation ops (LIST / STAT) ─────────────────────────────────
+// The wire contract's directory surface: LIST replies with a chunk
+// stream of fixed D3_VFS_LIST_ENTRY_BYTES records serialized by the
+// production pack_list_record; STAT replies with one 8-word typed
+// message [D3_VFS_STAT, exists, byte_len, file_type, writable, 0,0,0] or
+// a clean D3_OP_ERR on a name miss. Both arms fail closed while
+// unmounted, exactly like every other file op.
+
+/// Mirror of the server's LIST serialize: one production
+/// [`pack_list_record`] per mounted entry, sequentially, bounded by the
+/// reply buffer — a refused record only shrinks the stream.
+fn serialize_listing(entries: &[(&[u8], u64)], buf: &mut [u8]) -> usize {
+    let mut off = 0usize;
+    for &(name, byte_len) in entries {
+        if off + D3_VFS_LIST_ENTRY_BYTES <= buf.len()
+            && pack_list_record(&mut buf[off..off + D3_VFS_LIST_ENTRY_BYTES], name, byte_len)
+        {
+            off += D3_VFS_LIST_ENTRY_BYTES;
+        }
+    }
+    off
+}
+
+/// Mirror of the client's record walk: whole records only, name_len in
+/// bounds, then (name, byte_len) per record.
+fn parse_listing(payload: &[u8]) -> Result<Vec<(Vec<u8>, u64)>, ()> {
+    if payload.len() % D3_VFS_LIST_ENTRY_BYTES != 0 {
+        return Err(());
+    }
+    let mut out = Vec::new();
+    for rec in payload.chunks_exact(D3_VFS_LIST_ENTRY_BYTES) {
+        let name_len = u64::from_le_bytes(rec[..8].try_into().unwrap()) as usize;
+        if name_len == 0 || name_len > D3_VFS_LIST_NAME_LEN {
+            return Err(());
+        }
+        let byte_len = u64::from_le_bytes(rec[8..16].try_into().unwrap());
+        out.push((rec[16..16 + name_len].to_vec(), byte_len));
+    }
+    Ok(out)
+}
+
+#[test]
+fn navigation_opcodes_join_the_distinct_wire_space() {
+    // LIST/STAT are client→server requests like the other 0x4x ops:
+    // they must alias neither a request, a write-stream chunk, nor the
+    // reply terminators.
+    let ops = [
+        D3_VFS_LIST,
+        D3_VFS_STAT,
+        D3_VFS_OPEN,
+        D3_VFS_READ,
+        D3_VFS_CLOSE,
+        D3_VFS_WRITE,
+        D3_VFS_WCHUNK,
+        D3_VFS_SYNC,
+        D3_VFS_UNMOUNT,
+        D3_VFS_REMOUNT,
+        D3_OP_HELLO,
+        D3_OP_LOAD_RANGE,
+        D3_OP_STORE_CHUNK,
+        D3_OP_STORE_RANGE,
+        D3_OP_CHUNK,
+        D3_OP_DONE,
+        D3_OP_ACK,
+        D3_OP_ERR,
+    ];
+    for (i, a) in ops.iter().enumerate() {
+        for b in &ops[i + 1..] {
+            assert_ne!(*a, *b);
+        }
+    }
+}
+
+// ── Lane-08 churn: repeated unmount→remount→read cycles ──────────────────
+// The storage-d3 churn row runs 12 write→sync→unmount→remount→readback
+// rounds against the live serve loop. These tests pin the wire-level
+// invariants that loop relies on: the mount gate cycles cleanly an
+// unbounded number of times, the provider's requester endpoint (set once
+// by HELLO) keeps answering across every remount's superblock probe, and
+// an aborted write stream can never leak coverage across a cycle.
+
+#[test]
+fn mount_gate_cycles_cleanly_across_churn_rounds() {
+    // The churn loop's skeleton: each round is sync→unmount→remount with
+    // file ops live on both sides of the teardown. The gate must accept
+    // every round identically — a state leak (e.g. a mount flag stuck
+    // set, or staged coverage surviving) breaks round N the same way it
+    // would break round 2.
+    let mut gate = MountGate::new();
+    for round in 0..12 {
+        assert_eq!(gate.on_sync(), D3_OP_DONE, "sync before round {round}");
+        assert_eq!(gate.file_op_reply(), D3_OP_DONE, "file ops live round {round}");
+        assert_eq!(gate.on_unmount(), D3_OP_DONE, "unmount round {round}");
+        // While unmounted mid-churn, file ops and sync fail closed.
+        assert_eq!(gate.file_op_reply(), D3_OP_ERR, "round {round} must fail closed");
+        assert_eq!(gate.on_sync(), D3_OP_ERR);
+        assert_eq!(gate.on_remount(true), D3_OP_DONE, "remount round {round}");
+        assert_eq!(gate.file_op_reply(), D3_OP_DONE);
+    }
+}
+
+#[test]
+fn list_records_survive_the_chunk_stream_round_trip() {
+    // Serialize the mounted table exactly as the server does, stream it
+    // as chunk events (the READ reply discipline), then reassemble and
+    // parse it the way the client does — production code on both ends.
+    let entries: [(&[u8], u64); 4] = [
+        (b"hello.txt", 49),
+        (b"about.txt", 57),
+        (b"multisector.bin", 768),
+        (b"scratch.bin", 512),
+    ];
+    let mut payload = vec![0xEEu8; D3_VFS_LIST_MAX_BYTES];
+    let len = serialize_listing(&entries, &mut payload);
+    assert_eq!(len, 4 * D3_VFS_LIST_ENTRY_BYTES);
+    let events = provider_stream(&payload[..len]);
+    let got = replay_read_stream(len, &events).unwrap();
+    let parsed = parse_listing(&got).unwrap();
+    assert_eq!(parsed.len(), entries.len());
+    for ((name, size), (want_name, want_size)) in parsed.iter().zip(entries.iter()) {
+        assert_eq!(name.as_slice(), *want_name);
+        assert_eq!(*size, *want_size);
+    }
+}
+
+#[test]
+fn list_reply_is_bounded_by_the_layout_ceiling() {
+    // The mounted layout caps at six entries: a full table serializes
+    // to exactly D3_VFS_LIST_MAX_BYTES — and the serializer refuses to
+    // write past the buffer rather than emit a partial record.
+    let six: [(&[u8], u64); 6] = [
+        (b"a", 1),
+        (b"b", 2),
+        (b"c", 3),
+        (b"d", 4),
+        (b"e", 5),
+        (b"f", 6),
+    ];
+    let mut payload = vec![0u8; D3_VFS_LIST_MAX_BYTES];
+    assert_eq!(serialize_listing(&six, &mut payload), D3_VFS_LIST_MAX_BYTES);
+    // One byte short of the last record's room: five records land, the
+    // sixth is refused — bounded, never malformed.
+    let mut tight = vec![0u8; D3_VFS_LIST_MAX_BYTES - 1];
+    assert_eq!(
+        serialize_listing(&six, &mut tight),
+        5 * D3_VFS_LIST_ENTRY_BYTES
+    );
+}
+
+#[test]
+fn provider_requester_endpoint_survives_every_remount_probe() {
+    // The provider learns REQUESTER_EP exactly once (the boot HELLO) and
+    // serves every later LOAD_RANGE on it — each remount's superblock
+    // probe included. If the endpoint deposit were per-mount or the
+    // provider dropped it, round 2's probe would have no one to answer:
+    // the host-visible shape of the 'provider endpoint exhaustion' churn
+    // hazard. Model: ONE hello, then a probe per churn round.
+    let mut wire = ProviderWire::new();
+    wire.on_hello(7);
+    for round in 0..12 {
+        let events = wire
+            .on_load_range(0, 1)
+            .unwrap_or_else(|_| panic!("round {round} probe lost the requester endpoint"));
+        // And the stream still reassembles byte-exact every round.
+        let got = replay_read_stream(512, &events).unwrap();
+        assert_eq!(got, vec![0xABu8; 512]);
+    }
+    // Twelve probes logged after the single hello — no re-deposit needed.
+    let probes = wire
+        .log
+        .iter()
+        .filter(|&&op| op == D3_OP_LOAD_RANGE)
+        .count();
+    assert_eq!(probes, 12);
+    assert_eq!(
+        wire.log.iter().filter(|&&op| op == D3_OP_HELLO).count(),
+        1
+    );
+}
+
+#[test]
+fn list_truncated_or_malformed_records_fail_closed() {
+    let entries: [(&[u8], u64); 2] = [(b"hello.txt", 49), (b"about.txt", 57)];
+    let mut payload = vec![0u8; D3_VFS_LIST_MAX_BYTES];
+    let len = serialize_listing(&entries, &mut payload);
+    assert_eq!(len, 2 * D3_VFS_LIST_ENTRY_BYTES);
+    // A stream that ends mid-record (received % 80 != 0) — the client
+    // never consumes a torn record.
+    assert!(parse_listing(&payload[..len - 1]).is_err());
+    // A record whose name_len escapes its field bound refuses rather
+    // than slicing out of the record.
+    payload[..8].copy_from_slice(&65u64.to_le_bytes());
+    assert!(parse_listing(&payload[..len]).is_err());
+    // And pack_list_record itself refuses an over-long name outright.
+    let mut rec = [0u8; D3_VFS_LIST_ENTRY_BYTES];
+    assert!(!pack_list_record(
+        &mut rec,
+        &[b'n'; D3_VFS_LIST_NAME_LEN + 1],
+        1
+    ));
+}
+
+/// The server's STAT reply as a wire event: one 8-word message whose
+/// word0 echoes the request op — the tag that keeps the typed payload
+/// from ever aliasing ERR/DONE.
+fn stat_reply_event(
+    exists: u64,
+    byte_len: u64,
+    file_type: u64,
+    writable: u64,
+) -> (u64, [u64; 16]) {
+    let words = [D3_VFS_STAT, exists, byte_len, file_type, writable, 0, 0, 0];
+    (D3_VFS_STAT, wire_out(8, &words))
+}
+
+/// Mirror of the client's stat decode: word0 tags the reply; the fields
+/// land at out[5..9] (message words 1..5).
+fn decode_stat_reply(w0: u64, out: &[u64; 16]) -> Result<(u64, u64, u64, u64), ()> {
+    if w0 == D3_VFS_STAT {
+        Ok((out[5], out[6], out[7], out[8]))
+    } else {
+        Err(())
+    }
+}
+
+#[test]
+fn stat_reply_carries_size_type_and_writable_without_aliasing() {
+    // A hit on a 512-byte writable regular file.
+    let (w0, out) = stat_reply_event(1, 512, 1, 1);
+    let (exists, size, ftype, writable) = decode_stat_reply(w0, &out).unwrap();
+    assert_eq!((exists, size, ftype, writable), (1, 512, 1, 1));
+    // The tag is what carries the verdict: a payload word equal to
+    // D3_OP_ERR (a 55-byte file) still decodes — no aliasing.
+    let (w0, out) = stat_reply_event(1, D3_OP_ERR, 1, 0);
+    assert_eq!(decode_stat_reply(w0, &out).unwrap().1, D3_OP_ERR);
+    // A miss answers ERR — the clean error word, distinct from the tag
+    // and from a hang (the recv timeout rides u64::MAX-1).
+    let miss = (D3_OP_ERR, wire_out(1, &[D3_OP_ERR, 0, 0, 0, 0, 0, 0, 0]));
+    assert!(decode_stat_reply(miss.0, &miss.1).is_err());
+    assert_ne!(miss.0, u64::MAX - 1);
+}
+
+#[test]
+fn navigation_ops_fail_closed_while_unmounted() {
+    // Both arms sit behind the same mounted gate as every file op: the
+    // entry table exists only under a live mount.
+    let mut gate = MountGate::new();
+    // Mounted: LIST's stream runs to DONE; STAT's tag reply on a hit,
+    // clean ERR on a miss.
+    assert_eq!(gate.on_list(), D3_OP_DONE);
+    assert_eq!(gate.on_stat(true), D3_VFS_STAT);
+    assert_eq!(gate.on_stat(false), D3_OP_ERR);
+    gate.on_unmount();
+    assert_eq!(gate.on_list(), D3_OP_ERR);
+    // Even a name that exists on the disk answers ERR while unmounted —
+    // the probe has no table to consult.
+    assert_eq!(gate.on_stat(true), D3_OP_ERR);
+    // Remount restores the gate (the table re-probes off the device).
+    gate.on_remount(true);
+    assert_eq!(gate.on_stat(true), D3_VFS_STAT);
+}
+
+#[test]
+fn churn_write_stream_coverage_never_crosses_a_cycle() {
+    // Every churn round writes its own 48-byte pattern and commits before
+    // the unmount. Pin that a stream interrupted by the teardown can't
+    // supply coverage to the NEXT round's commit: the unmount drains
+    // `staged`, and splice's restart rule (byte_off==0) additionally
+    // means a fresh stream never inherits offsets.
+    let mut stage = vec![0u8; D3_VFS_STAGE_BYTES];
+    let mut gate = MountGate::new();
+    for round in 0..12u8 {
+        let fill = 0x41 + round; // 'A'..'L', the per-cycle fill byte
+        // Round's write stream: one WCHUNK carrying the 48-byte pattern.
+        assert!(feed_wchunk(
+            &mut stage,
+            &mut gate.staged,
+            0,
+            &[fill; D3_CHUNK_BYTES]
+        ));
+        assert!(vfs_commit_ok(gate.staged, 48));
+        // Teardown drains the coverage; the remount starts clean.
+        assert_eq!(gate.on_unmount(), D3_OP_DONE);
+        assert_eq!(gate.staged, 0);
+        assert!(!vfs_commit_ok(gate.staged, 48));
+        assert_eq!(gate.on_remount(true), D3_OP_DONE);
+    }
+    // The LAST round's bytes are what the post-teardown stage still
+    // physically holds — but coverage is 0, so nothing commits.
+    assert_eq!(&stage[..48], &[0x41 + 11; 48]);
+    assert!(!vfs_commit_ok(gate.staged, 48));
+}
+
+// ── File-mutation ops (CREATE / DELETE) ────────────────────────────────
+// The wire contract's mutation surface: CREATE carries `[op, name0..3,
+// byte_len]` (STAT's name shape + the declared fixed length at message
+// word5); DELETE carries `[op, name0..3]`. Both answer ONE 8-word tagged
+// message `[op, 1, byte_len, file_type, writable, 0,0,0]` on success —
+// the STAT field shape, op-tagged so the payload can never alias
+// ERR/DONE — and a clean D3_OP_ERR on any reject or while unmounted.
+
+/// Pack a name into the four message words exactly as the client's
+/// `ServiceName::from_str(name).into_words()` does: 32 bytes little-endian
+/// across four u64s, zero-padded.
+fn name_words(name: &[u8]) -> [u64; 4] {
+    let mut bytes = [0u8; 32];
+    let n = name.len().min(32);
+    bytes[..n].copy_from_slice(&name[..n]);
+    [
+        u64::from_le_bytes(bytes[0..8].try_into().unwrap()),
+        u64::from_le_bytes(bytes[8..16].try_into().unwrap()),
+        u64::from_le_bytes(bytes[16..24].try_into().unwrap()),
+        u64::from_le_bytes(bytes[24..32].try_into().unwrap()),
+    ]
+}
+
+/// The client's CREATE request as a wire event: `[D3_VFS_CREATE,
+/// name0..3, byte_len]`, six message words.
+fn create_request(name: &[u8], byte_len: u64) -> (u64, [u64; 16]) {
+    let words = name_words(name);
+    let msg = [
+        D3_VFS_CREATE,
+        words[0],
+        words[1],
+        words[2],
+        words[3],
+        byte_len,
+        0,
+        0,
+    ];
+    (D3_VFS_CREATE, wire_out(6, &msg))
+}
+
+/// The client's DELETE request as a wire event: `[D3_VFS_DELETE,
+/// name0..3]`, five message words — STAT's exact request shape.
+fn delete_request(name: &[u8]) -> (u64, [u64; 16]) {
+    let words = name_words(name);
+    let msg = [
+        D3_VFS_DELETE,
+        words[0],
+        words[1],
+        words[2],
+        words[3],
+        0,
+        0,
+        0,
+    ];
+    (D3_VFS_DELETE, wire_out(5, &msg))
+}
+
+/// The server's CREATE/DELETE reply as a wire event: one 8-word message
+/// whose word0 echoes the request op (the same tag discipline STAT
+/// uses).
+fn mutation_reply_event(
+    op: u64,
+    verdict: u64,
+    byte_len: u64,
+    file_type: u64,
+    writable: u64,
+) -> (u64, [u64; 16]) {
+    let words = [op, verdict, byte_len, file_type, writable, 0, 0, 0];
+    (op, wire_out(8, &words))
+}
+
+/// Mirror of the client's tagged-reply decode: word0 must carry the
+/// request's own op tag; the fields land at out[5..9]. ERR/mistagged
+/// replies fail closed.
+fn decode_mutation_reply(w0: u64, out: &[u64; 16], op: u64) -> Result<(u64, u64, u64, u64), ()> {
+    if w0 == op {
+        Ok((out[5], out[6], out[7], out[8]))
+    } else {
+        Err(())
+    }
+}
+
+/// Mirror of the serve loop's CREATE arm: mount gate → the six-word
+/// length gate (`out[2] < 6` rejects before the name/length fields are
+/// read, the OPEN flags-word convention) → the transport's entry-table
+/// verdict.
+fn serve_create_reply(gate: &MountGate, out: &[u64; 16], entry_ok: bool) -> u64 {
+    if !gate.mounted || out[2] < 6 {
+        return D3_OP_ERR;
+    }
+    if entry_ok {
+        D3_VFS_CREATE
+    } else {
+        D3_OP_ERR
+    }
+}
+
+/// Mirror of the serve loop's DELETE arm: mount gate → the five-word
+/// length gate → the transport's table verdict (miss, busy victim, or
+/// device failure all answer ERR).
+fn serve_delete_reply(gate: &MountGate, out: &[u64; 16], entry_ok: bool) -> u64 {
+    if !gate.mounted || out[2] < 5 {
+        return D3_OP_ERR;
+    }
+    if entry_ok {
+        D3_VFS_DELETE
+    } else {
+        D3_OP_ERR
+    }
+}
+
+#[test]
+fn mutation_opcodes_join_the_distinct_wire_space() {
+    // CREATE/DELETE are client→server requests in the 0x4x space like
+    // the other navigation ops — they must alias neither a request, a
+    // chunk op in either direction, nor the reply terminators.
+    let ops = [
+        D3_VFS_CREATE,
+        D3_VFS_DELETE,
+        D3_VFS_LIST,
+        D3_VFS_STAT,
+        D3_VFS_OPEN,
+        D3_VFS_READ,
+        D3_VFS_CLOSE,
+        D3_VFS_WRITE,
+        D3_VFS_WCHUNK,
+        D3_VFS_SYNC,
+        D3_VFS_UNMOUNT,
+        D3_VFS_REMOUNT,
+        D3_OP_HELLO,
+        D3_OP_LOAD_RANGE,
+        D3_OP_CHUNK,
+        D3_OP_STORE_CHUNK,
+        D3_OP_STORE_RANGE,
+        D3_OP_DONE,
+        D3_OP_ACK,
+        D3_OP_ERR,
+    ];
+    for (i, a) in ops.iter().enumerate() {
+        for b in &ops[i + 1..] {
+            assert_ne!(*a, *b);
+        }
+    }
+}
+
+#[test]
+fn create_request_wire_shape_carries_name_and_declared_length() {
+    // The client's message: op at word0, the 32-byte ServiceName name
+    // across words1..4, byte_len at word5, length 6.
+    let (w0, out) = create_request(b"created.bin", 512);
+    assert_eq!(w0, D3_VFS_CREATE);
+    assert_eq!(out[2], 6, "CREATE is a six-word message");
+    assert_eq!(out[4], D3_VFS_CREATE);
+    assert_eq!(out[9], 512, "byte_len is message word5 → out[9]");
+    // The name words round-trip to the raw bytes the server decodes
+    // (name_from_words: four LE u64s → 32 bytes, first NUL bounds it).
+    let mut name_bytes = [0u8; 32];
+    for i in 0..4 {
+        name_bytes[i * 8..i * 8 + 8].copy_from_slice(&out[5 + i].to_le_bytes());
+    }
+    let name_len = name_bytes.iter().position(|&b| b == 0).unwrap_or(32);
+    assert_eq!(&name_bytes[..name_len], b"created.bin");
+    // Words 6..8 are unused padding — the declared length rides word5
+    // only.
+    assert_eq!(out[10], 0);
+}
+
+#[test]
+fn delete_request_wire_shape_is_the_stat_name_shape() {
+    let (w0, out) = delete_request(b"created.bin");
+    assert_eq!(w0, D3_VFS_DELETE);
+    assert_eq!(out[2], 5, "DELETE is a five-word message");
+    assert_eq!(out[4], D3_VFS_DELETE);
+    let mut name_bytes = [0u8; 32];
+    for i in 0..4 {
+        name_bytes[i * 8..i * 8 + 8].copy_from_slice(&out[5 + i].to_le_bytes());
+    }
+    let name_len = name_bytes.iter().position(|&b| b == 0).unwrap_or(32);
+    assert_eq!(&name_bytes[..name_len], b"created.bin");
+}
+
+#[test]
+fn mutation_tagged_replies_decode_without_aliasing() {
+    // A CREATE hit on a minted 512-byte writable regular file.
+    let (w0, out) = mutation_reply_event(D3_VFS_CREATE, 1, 512, 1, 1);
+    let (created, size, ftype, writable) =
+        decode_mutation_reply(w0, &out, D3_VFS_CREATE).unwrap();
+    assert_eq!((created, size, ftype, writable), (1, 512, 1, 1));
+    // The op tag is the verdict's carrier: a payload field equal to
+    // D3_OP_ERR (a 55-byte minted file) still decodes — no aliasing.
+    let (w0, out) = mutation_reply_event(D3_VFS_CREATE, 1, D3_OP_ERR, 1, 1);
+    assert_eq!(decode_mutation_reply(w0, &out, D3_VFS_CREATE).unwrap().1, D3_OP_ERR);
+    // A DELETE hit reports the removed entry's former attributes.
+    let (w0, out) = mutation_reply_event(D3_VFS_DELETE, 1, 512, 1, 1);
+    let (removed, size, _, _) = decode_mutation_reply(w0, &out, D3_VFS_DELETE).unwrap();
+    assert_eq!((removed, size), (1, 512));
+    // A mistagged reply (a STAT tag where CREATE was requested) fails
+    // closed — the decode binds the reply to its own op.
+    let (w0, out) = mutation_reply_event(D3_VFS_STAT, 1, 512, 1, 1);
+    assert!(decode_mutation_reply(w0, &out, D3_VFS_CREATE).is_err());
+    // A reject answers the clean ERR word — distinct from the tag and
+    // from a hang (the recv timeout rides u64::MAX-1).
+    let miss = (D3_OP_ERR, wire_out(1, &[D3_OP_ERR, 0, 0, 0, 0, 0, 0, 0]));
+    assert!(decode_mutation_reply(miss.0, &miss.1, D3_VFS_DELETE).is_err());
+    assert_ne!(miss.0, u64::MAX - 1);
+}
+
+#[test]
+fn malformed_mutation_requests_fail_the_serve_length_gates() {
+    let gate = MountGate::new();
+    // A CREATE carrying only the five-word name shape (no byte_len
+    // field — a truncated message or a pre-extension client) must be
+    // rejected at the length gate, never decode stale register words
+    // as a declared size.
+    let (_, mut out) = create_request(b"x.bin", 512);
+    out[2] = 5;
+    assert_eq!(serve_create_reply(&gate, &out, true), D3_OP_ERR);
+    out[2] = 0;
+    assert_eq!(serve_create_reply(&gate, &out, true), D3_OP_ERR);
+    // The full six-word shape reaches the transport.
+    let (_, out) = create_request(b"x.bin", 512);
+    assert_eq!(serve_create_reply(&gate, &out, true), D3_VFS_CREATE);
+    // And a transport-side reject (bad name, duplicate, full table,
+    // out-of-bound length, device failure) is a clean ERR.
+    assert_eq!(serve_create_reply(&gate, &out, false), D3_OP_ERR);
+    // DELETE's gate is five words — the name shape alone.
+    let (_, mut out) = delete_request(b"x.bin");
+    out[2] = 4;
+    assert_eq!(serve_delete_reply(&gate, &out, true), D3_OP_ERR);
+    let (_, out) = delete_request(b"x.bin");
+    assert_eq!(serve_delete_reply(&gate, &out, true), D3_VFS_DELETE);
+    // A name miss answers ERR, never a silent success.
+    assert_eq!(serve_delete_reply(&gate, &out, false), D3_OP_ERR);
+}
+
+#[test]
+fn mutation_ops_fail_closed_while_unmounted() {
+    // Both arms sit behind the same mounted gate as every file op: the
+    // entry table exists only under a live mount — mints and removes
+    // alike answer ERR while unmounted, even for well-formed requests
+    // naming a file the disk carries.
+    let mut gate = MountGate::new();
+    let (_, create_out) = create_request(b"created.bin", 512);
+    let (_, delete_out) = delete_request(b"scratch.bin");
+    assert_eq!(serve_create_reply(&gate, &create_out, true), D3_VFS_CREATE);
+    assert_eq!(serve_delete_reply(&gate, &delete_out, true), D3_VFS_DELETE);
+    gate.on_unmount();
+    assert_eq!(serve_create_reply(&gate, &create_out, true), D3_OP_ERR);
+    assert_eq!(serve_delete_reply(&gate, &delete_out, true), D3_OP_ERR);
+    gate.on_remount(true);
+    assert_eq!(serve_delete_reply(&gate, &delete_out, true), D3_VFS_DELETE);
+}
+
+#[test]
+fn mutation_listings_reflect_the_table_after_each_op() {
+    // The mutation chain's LIST verifies: serialize the grown and the
+    // shrunk tables exactly as the server does and prove the client's
+    // record walk sees the minted entry appear and disappear.
+    let grown: [(&[u8], u64); 5] = [
+        (b"hello.txt", 49),
+        (b"about.txt", 57),
+        (b"multisector.bin", 768),
+        (b"scratch.bin", 512),
+        (b"created.bin", 512),
+    ];
+    let mut payload = vec![0u8; D3_VFS_LIST_MAX_BYTES];
+    let len = serialize_listing(&grown, &mut payload);
+    assert_eq!(len, 5 * D3_VFS_LIST_ENTRY_BYTES);
+    let parsed = parse_listing(&payload[..len]).unwrap();
+    assert_eq!(parsed.len(), 5);
+    assert_eq!(parsed[4].0, b"created.bin");
+    assert_eq!(parsed[4].1, 512);
+    // After DELETE the table compacts back to the image's four — the
+    // fifth record is simply absent, never a torn tail.
+    let shrunk: [(&[u8], u64); 4] = [
+        (b"hello.txt", 49),
+        (b"about.txt", 57),
+        (b"multisector.bin", 768),
+        (b"scratch.bin", 512),
+    ];
+    let len = serialize_listing(&shrunk, &mut payload);
+    let parsed = parse_listing(&payload[..len]).unwrap();
+    assert_eq!(parsed.len(), 4);
+    assert!(parsed.iter().all(|(name, _)| name.as_slice() != b"created.bin"));
+}
+
+// ── Mutation persistence across unmount/remount ──────────────────────────
+// The storage-d2 chain's deepest evidence: a CREATED entry must survive a
+// real mount teardown. `create_entry`/`delete_entry` persist their
+// candidate table into the superblock through the sector writer BEFORE
+// the live table commits, so a fresh `BlockVfsTransport::new` probe —
+// the vfs_server REMOUNT body — rebuilds it off the device. These tests
+// drive the PRODUCTION transport (the `veridian-vfs-proto` crate
+// vfs_server itself consumes) over a shared in-memory sector store:
+// dropping the transport and mounting again is the host stand-in for
+// the wire's UNMOUNT → REMOUNT — a real sector-0 re-probe, never a
+// cached table. A persisted form that dropped created entries or let a
+// tombstone resurrect would fail these mounts, not the live table.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+use veridian_vfs_proto::{
+    BlockVfsTransport, BufferRef, FileMode, OpenFlags, PathRef, ProcessId, SeekWhence, VfsClient,
+    VfsError, VfsResult,
+};
+
+/// In-memory VRD1FS device shared across mount generations: the
+/// persisted superblock at LBA 0 plus each entry's extent, in 512-byte
+/// sector slots. `mount()` builds a fresh `BlockVfsTransport` whose
+/// sector accessors read and write THIS store — the same closures the
+/// provider protocol would stand in front of on the wire.
+struct HostImage {
+    sectors: Rc<RefCell<Vec<[u8; 512]>>>,
+}
+
+impl HostImage {
+    /// The deterministic storage-d2 image, byte-identical to
+    /// tools/build_d1_disk.py's layout: four entries (hello.txt 49 B,
+    /// about.txt 57 B, multisector.bin 768 B, scratch.bin 512 B) with
+    /// writable mask bit 3 and tail-packed extents from LBA 1. Each
+    /// extent carries a per-file tag byte so a wrong-LBA or stale read
+    /// is distinguishable from real content.
+    fn seeded() -> Self {
+        let mut sectors = vec![[0u8; 512]; 64];
+        sectors[0][..8].copy_from_slice(b"VRD1FS\0\0");
+        sectors[0][8..12].copy_from_slice(&4u32.to_le_bytes());
+        sectors[0][12..16].copy_from_slice(&(1u32 << 3).to_le_bytes());
+        let files: [(&[u8], u64, u8); 4] = [
+            (b"hello.txt", 49, 0x11),
+            (b"about.txt", 57, 0x22),
+            (b"multisector.bin", 768, 0x33),
+            (b"scratch.bin", 512, 0x44),
+        ];
+        let mut lba = 1u64;
+        for (index, (name, len, tag)) in files.iter().enumerate() {
+            let base = 16 + index * 80;
+            sectors[0][base..base + name.len()].copy_from_slice(name);
+            sectors[0][base + 64..base + 72].copy_from_slice(&lba.to_le_bytes());
+            sectors[0][base + 72..base + 80].copy_from_slice(&len.to_le_bytes());
+            let extent_sectors = len.div_ceil(512) as usize;
+            for slot in sectors.iter_mut().skip(lba as usize).take(extent_sectors) {
+                slot.fill(*tag);
+            }
+            lba += extent_sectors as u64;
+        }
+        Self { sectors: Rc::new(RefCell::new(sectors)) }
+    }
+
+    /// Mount a fresh transport over the shared store — the REMOUNT
+    /// body: `BlockVfsTransport::new` re-reads and re-validates sector 0
+    /// every call, so the mounted table comes off "the device".
+    fn mount(
+        &self,
+    ) -> VfsResult<
+        BlockVfsTransport<
+            impl FnMut(u64, u64, &mut [u8]) -> VfsResult<()>,
+            impl FnMut(u64, &[u8]) -> VfsResult<()>,
+        >,
+    > {
+        let read_store = Rc::clone(&self.sectors);
+        let write_store = Rc::clone(&self.sectors);
+        BlockVfsTransport::new(
+            move |lba: u64, count: u64, out: &mut [u8]| -> VfsResult<()> {
+                let store = read_store.borrow();
+                if out.len() != count as usize * 512 {
+                    return Err(VfsError::IoError);
+                }
+                for (i, dst) in out.chunks_exact_mut(512).enumerate() {
+                    let sector = store.get(lba as usize + i).ok_or(VfsError::IoError)?;
+                    dst.copy_from_slice(sector);
+                }
+                Ok(())
+            },
+            move |lba: u64, data: &[u8]| -> VfsResult<()> {
+                let mut store = write_store.borrow_mut();
+                if data.is_empty() || data.len() % 512 != 0 {
+                    return Err(VfsError::IoError);
+                }
+                for (i, src) in data.chunks_exact(512).enumerate() {
+                    let sector =
+                        store.get_mut(lba as usize + i).ok_or(VfsError::IoError)?;
+                    sector.copy_from_slice(src);
+                }
+                Ok(())
+            },
+        )
+    }
+
+    fn sector(&self, lba: usize) -> [u8; 512] {
+        self.sectors.borrow()[lba]
+    }
+}
+
+/// Collect the mounted table the way the wire's LIST backend serializes
+/// it: `(name, byte_len)` per entry in superblock order.
+fn mounted_listing<F2, G2>(transport: &BlockVfsTransport<F2, G2>) -> Vec<(Vec<u8>, u64)>
+where
+    F2: FnMut(u64, u64, &mut [u8]) -> VfsResult<()>,
+    G2: FnMut(u64, &[u8]) -> VfsResult<()>,
+{
+    let mut out = Vec::new();
+    transport.for_each_entry(|name, byte_len| out.push((name.to_vec(), byte_len)));
+    out
+}
+
+/// The seed image's four records — the ground truth every remount
+/// starts from.
+fn image_listing() -> Vec<(Vec<u8>, u64)> {
+    vec![
+        (b"hello.txt".to_vec(), 49),
+        (b"about.txt".to_vec(), 57),
+        (b"multisector.bin".to_vec(), 768),
+        (b"scratch.bin".to_vec(), 512),
+    ]
+}
+
+fn path_ref(name: &[u8]) -> PathRef {
+    PathRef::new(name.as_ptr() as u64, name.len() as u32)
+}
+
+fn buf_ref(buf: &[u8]) -> BufferRef {
+    BufferRef::new(buf.as_ptr() as u64, buf.len() as u32)
+}
+
+fn buf_ref_mut(buf: &mut [u8]) -> BufferRef {
+    BufferRef::new(buf.as_mut_ptr() as u64, buf.len() as u32)
+}
+
+/// The payload landed on the first `persist.bin` extent — 96 bytes so
+/// its tail occupies [48..96) of the minted sector: the span a skipped
+/// zero-fill on the recreate path would surface as stale bytes (the
+/// recreated entry reuses the same tail LBA).
+const HOST_PERSIST_PATTERN: &[u8; 96] =
+    b"VERIDIAN-D3-PERSIST-0 0123456789abcdef0123456789abcdef VERIDIAN-D3-PERSIST-TAIL-0 0123456789abcd";
+
+#[test]
+fn created_entry_round_trips_through_the_persisted_superblock() {
+    // Candidate-table commit across unmount: the create must land in
+    // the persisted superblock, not just the live table — a persisted
+    // form that dropped unwritten-but-created entries would remount at
+    // four entries.
+    let image = HostImage::seeded();
+    {
+        let mut mounted = image.mount().unwrap();
+        mounted.create_entry(b"persist.bin", 512).unwrap();
+        assert_eq!(mounted_listing(&mounted).len(), 5);
+        // Dropping the transport here is UNMOUNT: only the device —
+        // the sector store — survives.
+    }
+    // REMOUNT: a fresh superblock probe rebuilds the table off the
+    // device. The minted entry rides the persisted candidate: tail
+    // index, declared length, and the writable bit re-derived at its
+    // persisted slot (mask bit 4).
+    let mounted = image.mount().unwrap();
+    let listed = mounted_listing(&mounted);
+    let mut want = image_listing();
+    want.push((b"persist.bin".to_vec(), 512));
+    assert_eq!(listed, want);
+    assert_eq!(mounted.stat_name(b"persist.bin"), Some((512, true)));
+    // The persisted superblock itself carries the minted record:
+    // entry_count 5, slot 4 holds the name + LBA + length, and the
+    // writable mask picked up bit 4 alongside the seed's bit 3.
+    let sb = image.sector(0);
+    assert_eq!(u32::from_le_bytes(sb[8..12].try_into().unwrap()), 5);
+    assert_eq!(u32::from_le_bytes(sb[12..16].try_into().unwrap()), (1 << 3) | (1 << 4));
+    assert_eq!(&sb[16 + 4 * 80..16 + 4 * 80 + 11], b"persist.bin");
+    assert_eq!(
+        u64::from_le_bytes(sb[16 + 4 * 80 + 72..16 + 4 * 80 + 80].try_into().unwrap()),
+        512
+    );
+    // The seed entries' mask bits are untouched by the rebuild.
+    assert_eq!(mounted.stat_name(b"hello.txt"), Some((49, false)));
+    assert_eq!(mounted.stat_name(b"scratch.bin"), Some((512, true)));
+}
+
+#[test]
+fn created_file_payload_survives_unmount_remount() {
+    // The whole extent must round-trip: the pattern lands through the
+    // write path before teardown and reads back byte-exact through a
+    // handle minted on the NEW mount.
+    let image = HostImage::seeded();
+    {
+        let mounted = image.mount().unwrap();
+        let mut client = VfsClient::new(ProcessId::new(7), mounted);
+        client
+            .transport_mut()
+            .create_entry(b"persist.bin", 512)
+            .unwrap();
+        let fd = client
+            .open(path_ref(b"persist.bin"), OpenFlags::WRITE, FileMode::empty())
+            .unwrap();
+        assert_eq!(
+            client.write(fd, buf_ref(HOST_PERSIST_PATTERN)).unwrap() as usize,
+            HOST_PERSIST_PATTERN.len()
+        );
+        client.close(fd).unwrap();
+    }
+    let mounted = image.mount().unwrap();
+    let mut client = VfsClient::new(ProcessId::new(7), mounted);
+    let fd = client
+        .open(path_ref(b"persist.bin"), OpenFlags::READ, FileMode::empty())
+        .unwrap();
+    let mut extent = [0xEEu8; 512];
+    assert_eq!(client.read(fd, buf_ref_mut(&mut extent)).unwrap(), 512);
+    assert_eq!(&extent[..HOST_PERSIST_PATTERN.len()], HOST_PERSIST_PATTERN);
+    // The create's zero-fill — not a previous occupant's bytes — owns
+    // the rest of the declared extent.
+    assert!(extent[HOST_PERSIST_PATTERN.len()..].iter().all(|&b| b == 0));
+    // The declared length bounds the stream: a second read hits EOF.
+    assert_eq!(client.read(fd, buf_ref_mut(&mut extent)).unwrap(), 0);
+    client.close(fd).unwrap();
+}
+
+#[test]
+fn deleted_entry_stays_deleted_across_remount() {
+    // Tombstone persistence: DELETE compacts the table AND persists it
+    // — the shrunk entry_count is the tombstone. A remount that
+    // resurrected the deleted name would mean only the live table
+    // shrank.
+    let image = HostImage::seeded();
+    {
+        let mounted = image.mount().unwrap();
+        let mut client = VfsClient::new(ProcessId::new(7), mounted);
+        client
+            .transport_mut()
+            .create_entry(b"persist.bin", 512)
+            .unwrap();
+        // Land payload bytes so the abandoned extent is provably stale
+        // (not just coincidentally zero).
+        let fd = client
+            .open(path_ref(b"persist.bin"), OpenFlags::WRITE, FileMode::empty())
+            .unwrap();
+        client.write(fd, buf_ref(HOST_PERSIST_PATTERN)).unwrap();
+        client.close(fd).unwrap();
+        // A live handle would refuse (Busy) — closed above.
+        client.transport_mut().delete_entry(b"persist.bin").unwrap();
+        assert_eq!(mounted_listing(client.transport()), image_listing());
+    }
+    // Fresh probe: four entries, the name resolves nowhere.
+    let mounted = image.mount().unwrap();
+    assert_eq!(mounted_listing(&mounted), image_listing());
+    assert_eq!(mounted.stat_name(b"persist.bin"), None);
+    // The persisted superblock says so too — entry_count 4 and the
+    // vacated record slot reads zero (the candidate's EMPTY tail).
+    let sb = image.sector(0);
+    assert_eq!(u32::from_le_bytes(sb[8..12].try_into().unwrap()), 4);
+    assert_eq!(u32::from_le_bytes(sb[12..16].try_into().unwrap()), 1 << 3);
+    assert!(sb[16 + 4 * 80..16 + 5 * 80].iter().all(|&b| b == 0));
+    // The abandoned extent still holds the deleted file's bytes — the
+    // format has no free-space map, so delete abandons rather than
+    // scrubs (tail allocation only ever grows past them). Unreachable
+    // by name; only create's zero-fill keeps them from resurfacing.
+    let old_lba = 6; // seed tail end: 1+1+1+2+1 sectors → next free LBA
+    assert_eq!(
+        &image.sector(old_lba)[..HOST_PERSIST_PATTERN.len()],
+        HOST_PERSIST_PATTERN
+    );
+}
+
+#[test]
+fn recreate_same_name_after_delete_mints_a_fresh_tail_entry() {
+    // The recreate edge: after DELETE the name carries no lingering
+    // tombstone — CREATE at the same name but a NEW byte_len must mint
+    // a fresh tail entry (same LBA the victim occupied: tail allocation
+    // recomputes over the shrunk table), declared at the new length.
+    let image = HostImage::seeded();
+    let mounted = image.mount().unwrap();
+    let mut client = VfsClient::new(ProcessId::new(7), mounted);
+    client
+        .transport_mut()
+        .create_entry(b"persist.bin", 512)
+        .unwrap();
+    let fd = client
+        .open(path_ref(b"persist.bin"), OpenFlags::WRITE, FileMode::empty())
+        .unwrap();
+    client.write(fd, buf_ref(HOST_PERSIST_PATTERN)).unwrap();
+    client.close(fd).unwrap();
+    // A live handle would refuse the delete (Busy) — closed above.
+    client.transport_mut().delete_entry(b"persist.bin").unwrap();
+
+    // Same name, new declared length: the mint succeeds — the deleted
+    // name left no tombstone in the live table.
+    client
+        .transport_mut()
+        .create_entry(b"persist.bin", 256)
+        .unwrap();
+    // Tail position, NEW byte_len, writable bit — not the victim's 512.
+    let mut want = image_listing();
+    want.push((b"persist.bin".to_vec(), 256));
+    assert_eq!(mounted_listing(client.transport()), want);
+    assert_eq!(client.transport().stat_name(b"persist.bin"), Some((256, true)));
+    // The fresh extent reused the victim's LBA — its zero-fill must
+    // have cleared the old payload tail ([48..96) held the pattern).
+    let fd = client
+        .open(path_ref(b"persist.bin"), OpenFlags::READ, FileMode::empty())
+        .unwrap();
+    let mut extent = [0xEEu8; 512];
+    // Read is bounded by the NEW declared length — a stale 512-byte
+    // table entry would answer 512.
+    assert_eq!(client.read(fd, buf_ref_mut(&mut extent)).unwrap(), 256);
+    assert!(extent[..256].iter().all(|&b| b == 0), "fresh extent must be zero-filled");
+    client.close(fd).unwrap();
+}
+
+#[test]
+fn recreate_on_a_fresh_mount_sees_the_persisted_tail() {
+    // Full lifecycle through mount generations: create → remount →
+    // delete → remount → recreate at a new length → remount. Every hop
+    // re-probes the persisted superblock, so each stage's truth is the
+    // device, not a carried-over table.
+    let image = HostImage::seeded();
+    {
+        let mut mounted = image.mount().unwrap();
+        mounted.create_entry(b"persist.bin", 512).unwrap();
+    }
+    {
+        let mut mounted = image.mount().unwrap();
+        assert_eq!(mounted.stat_name(b"persist.bin"), Some((512, true)));
+        mounted.delete_entry(b"persist.bin").unwrap();
+    }
+    {
+        let mut mounted = image.mount().unwrap();
+        assert_eq!(mounted_listing(&mounted), image_listing());
+        // Recreate off the freshly probed table: same name, new length.
+        mounted.create_entry(b"persist.bin", 256).unwrap();
+        assert_eq!(mounted.stat_name(b"persist.bin"), Some((256, true)));
+    }
+    let mounted = image.mount().unwrap();
+    let mut want = image_listing();
+    want.push((b"persist.bin".to_vec(), 256));
+    assert_eq!(mounted_listing(&mounted), want);
+    // The recreated record persisted with its new length — and the
+    // writable bit rode to its persisted slot.
+    let sb = image.sector(0);
+    assert_eq!(u32::from_le_bytes(sb[8..12].try_into().unwrap()), 5);
+    assert_eq!(u32::from_le_bytes(sb[12..16].try_into().unwrap()), (1 << 3) | (1 << 4));
+}
+
+#[test]
+fn mutation_requests_stay_gated_across_the_unmount_cycle() {
+    // Wire-side mirror: the serve loop's mount gate never lets a
+    // mutation reach a dead table — CREATE/DELETE between UNMOUNT and
+    // REMOUNT answer the clean ERR, and the ops resume only after the
+    // fresh mount's probe lands.
+    let mut gate = MountGate::new();
+    let (_, create_out) = create_request(b"persist.bin", 512);
+    let (_, delete_out) = delete_request(b"persist.bin");
+    assert_eq!(serve_create_reply(&gate, &create_out, true), D3_VFS_CREATE);
+    assert_eq!(serve_delete_reply(&gate, &delete_out, true), D3_VFS_DELETE);
+    assert_eq!(gate.on_unmount(), D3_OP_DONE);
+    assert_eq!(serve_create_reply(&gate, &create_out, true), D3_OP_ERR);
+    assert_eq!(serve_delete_reply(&gate, &delete_out, true), D3_OP_ERR);
+    // A failed probe leaves the gate unmounted — mutations still ERR.
+    assert_eq!(gate.on_remount(false), D3_OP_ERR);
+    assert_eq!(serve_create_reply(&gate, &create_out, true), D3_OP_ERR);
+    assert_eq!(gate.on_remount(true), D3_OP_DONE);
+    assert_eq!(serve_create_reply(&gate, &create_out, true), D3_VFS_CREATE);
+    assert_eq!(serve_delete_reply(&gate, &delete_out, true), D3_VFS_DELETE);
+}
+
+// ── Reopen/write-in-place + open-handle semantics ─────────────────────
+// The storage-d2 semantics pins, driven through the PRODUCTION
+// `BlockVfsTransport` (the `veridian-vfs-proto` crate vfs_server itself
+// consumes) over the shared in-memory sector store — the wire ops map
+// 1:1 onto these transport calls (OPEN → client.open, WCHUNK+WRITE →
+// stage + client.write, DELETE → delete_entry), so the behaviours below
+// ARE the wire behaviours the driver chain observes:
+//
+// - reopen(WRITE) is bounded write-in-place at offset 0 — the fixed
+//   layout has no truncate at all (the TRUNC/APPEND/CREATE flag bits
+//   are format-level rejections at open), so a shorter rewrite leaves
+//   the previous tail readable past the new prefix: retained content,
+//   never a leak — the declared byte_len cannot shrink for it to bleed
+//   past.
+// - the declared byte_len is the write ceiling, byte-exact — a commit
+//   whose end overruns it refuses `NoSpace` and lands nothing; the
+//   length never grows.
+// - the open table pins at `D1_MAX_OPEN_HANDLES` (16); a close frees
+//   the slot for a clean refill.
+// - handles are independent — per-handle offsets interleave cleanly
+//   and writes land in the committing handle's own extent.
+// - DELETE on a live-handled victim refuses `Busy`; the handle keeps
+//   reading consistent bytes and the delete succeeds once it closes.
+
+/// A position-tagged extent fill (every byte distinct) — the retained
+/// tail checks prove position-exact retention, not just "nonzero".
+fn tagged_fill(len: usize, salt: u8) -> Vec<u8> {
+    (0..len).map(|i| (i as u8) ^ salt).collect()
+}
+
+#[test]
+fn reopen_for_write_is_in_place_the_declared_tail_is_retained() {
+    // Write a full extent, close, reopen WRITE, write a shorter
+    // payload: the second open does NOT truncate — the old tail stays
+    // readable because the entry's declared length is immutable.
+    let image = HostImage::seeded();
+    let mounted = image.mount().unwrap();
+    let mut client = VfsClient::new(ProcessId::new(7), mounted);
+    client
+        .transport_mut()
+        .create_entry(b"sem.bin", 512)
+        .unwrap();
+
+    let fill = tagged_fill(512, 0xA5);
+    let fd = client
+        .open(path_ref(b"sem.bin"), OpenFlags::WRITE, FileMode::empty())
+        .unwrap();
+    assert_eq!(client.write(fd, buf_ref(&fill)).unwrap(), 512);
+    client.close(fd).unwrap();
+
+    // Reopen(WRITE) + a shorter write: lands at offset 0, in place.
+    let shrt = tagged_fill(32, 0x5A);
+    let fd = client
+        .open(path_ref(b"sem.bin"), OpenFlags::WRITE, FileMode::empty())
+        .unwrap();
+    assert_eq!(client.write(fd, buf_ref(&shrt)).unwrap(), 32);
+    client.close(fd).unwrap();
+
+    // Readback of the whole declared extent: new prefix + the previous
+    // fill's retained tail — the format's pinned semantics.
+    let fd = client
+        .open(path_ref(b"sem.bin"), OpenFlags::READ, FileMode::empty())
+        .unwrap();
+    let mut extent = [0xEEu8; 512];
+    assert_eq!(client.read(fd, buf_ref_mut(&mut extent)).unwrap(), 512);
+    assert_eq!(&extent[..32], &shrt[..]);
+    assert_eq!(
+        &extent[32..],
+        &fill[32..],
+        "tail past the short rewrite is retained content"
+    );
+    // The declared length never shrank — STAT still reports 512 and a
+    // second read hits EOF.
+    assert_eq!(client.transport().stat_name(b"sem.bin"), Some((512, true)));
+    assert_eq!(client.read(fd, buf_ref_mut(&mut extent)).unwrap(), 0);
+    client.close(fd).unwrap();
+}
+
+#[test]
+fn open_flag_bits_are_format_level_rejections() {
+    // TRUNC, APPEND, CREATE are rejected at open on ANY entry — the
+    // fixed layout has no truncate path at all, so "reopen-for-write"
+    // can only ever mean write-in-place.
+    let image = HostImage::seeded();
+    let mounted = image.mount().unwrap();
+    let mut client = VfsClient::new(ProcessId::new(7), mounted);
+    for flags in [
+        OpenFlags::WRITE.union(OpenFlags::TRUNC),
+        OpenFlags::WRITE.union(OpenFlags::APPEND),
+        OpenFlags::WRITE.union(OpenFlags::CREATE),
+        // Even a plain flag-only combination: TRUNC alone is still a
+        // truncate request.
+        OpenFlags::TRUNC,
+        OpenFlags::APPEND,
+        OpenFlags::CREATE,
+    ] {
+        assert_eq!(
+            client.open(path_ref(b"scratch.bin"), flags, FileMode::empty()),
+            Err(VfsError::ReadOnly),
+            "flags {:05x}",
+            flags.raw()
+        );
+    }
+    // DIRECTORY on a regular file is its own refusal.
+    assert_eq!(
+        client.open(
+            path_ref(b"scratch.bin"),
+            OpenFlags::READ.union(OpenFlags::DIRECTORY),
+            FileMode::empty()
+        ),
+        Err(VfsError::NotDirectory)
+    );
+    // The writable-mask bit still gates write intent independently:
+    // WRITE on the unmasked hello.txt is ReadOnly, READ is fine.
+    assert_eq!(
+        client.open(path_ref(b"hello.txt"), OpenFlags::WRITE, FileMode::empty()),
+        Err(VfsError::ReadOnly)
+    );
+    let fd = client
+        .open(path_ref(b"hello.txt"), OpenFlags::READ, FileMode::empty())
+        .unwrap();
+    client.close(fd).unwrap();
+    // And a plain WRITE open on the masked entry still mints a handle.
+    let fd = client
+        .open(
+            path_ref(b"scratch.bin"),
+            OpenFlags::WRITE,
+            FileMode::empty(),
+        )
+        .unwrap();
+    client.close(fd).unwrap();
+}
+
+#[test]
+fn write_past_declared_byte_len_refuses_byte_exact() {
+    // The write ceiling is the declared byte_len: a commit ending one
+    // byte past it refuses `NoSpace` and lands nothing — the length
+    // never grows and the device is untouched.
+    let image = HostImage::seeded();
+    let mounted = image.mount().unwrap();
+    let mut client = VfsClient::new(ProcessId::new(7), mounted);
+    client
+        .transport_mut()
+        .create_entry(b"sem.bin", 512)
+        .unwrap();
+    let fd = client
+        .open(path_ref(b"sem.bin"), OpenFlags::WRITE, FileMode::empty())
+        .unwrap();
+
+    // The boundary lands whole: exactly byte_len.
+    let fill = tagged_fill(512, 0xA5);
+    assert_eq!(client.write(fd, buf_ref(&fill)).unwrap(), 512);
+    // The handle's offset is now 512 — one more byte would end at 513.
+    let one = tagged_fill(1, 0x11);
+    assert_eq!(
+        client.write(fd, buf_ref(&one)),
+        Err(VfsError::NoSpace),
+        "write ending past byte_len refuses"
+    );
+    // Mid-extent boundary: seek back to 500 — 12 bytes end at exactly
+    // 512 (commits), 13 end at 513 (refuses).
+    assert_eq!(client.seek(fd, 500, SeekWhence::Set).unwrap(), 500);
+    let over = tagged_fill(13, 0x77);
+    assert_eq!(client.write(fd, buf_ref(&over)), Err(VfsError::NoSpace));
+    let fit = tagged_fill(12, 0x77);
+    assert_eq!(client.write(fd, buf_ref(&fit)).unwrap(), 12);
+    client.close(fd).unwrap();
+
+    // byte_len never grew, and the refused writes landed nothing: the
+    // extent is fill[0..500] + fit[0..12] at the tail.
+    assert_eq!(client.transport().stat_name(b"sem.bin"), Some((512, true)));
+    let fd = client
+        .open(path_ref(b"sem.bin"), OpenFlags::READ, FileMode::empty())
+        .unwrap();
+    let mut extent = [0xEEu8; 512];
+    assert_eq!(client.read(fd, buf_ref_mut(&mut extent)).unwrap(), 512);
+    assert_eq!(&extent[..500], &fill[..500]);
+    assert_eq!(&extent[500..512], &fit[..]);
+    client.close(fd).unwrap();
+}
+
+#[test]
+fn the_handle_table_pins_at_sixteen_and_close_frees_the_slot() {
+    // D1_MAX_OPEN_HANDLES (16) is the wire's simultaneous-open bound:
+    // the 17th open answers TooManyOpenFiles (the serve loop's ERR),
+    // a close frees the slot, and the freed slot refills cleanly.
+    let image = HostImage::seeded();
+    let mounted = image.mount().unwrap();
+    let mut client = VfsClient::new(ProcessId::new(7), mounted);
+
+    let mut fds = Vec::new();
+    for _ in 0..16 {
+        fds.push(
+            client
+                .open(path_ref(b"scratch.bin"), OpenFlags::READ, FileMode::empty())
+                .unwrap(),
+        );
+    }
+    // All distinct — handles are independent slots, not aliases.
+    for (i, a) in fds.iter().enumerate() {
+        for b in &fds[i + 1..] {
+            assert_ne!(a, b);
+        }
+    }
+    // Lowest-slot fd allocation keeps every reply below the wire's
+    // ERR word (0x37) — a handle can never alias the error reply.
+    assert!(fds.iter().all(|fd| fd.0 < D3_OP_ERR as i32));
+    assert_eq!(
+        client.open(path_ref(b"scratch.bin"), OpenFlags::READ, FileMode::empty()),
+        Err(VfsError::TooManyOpenFiles),
+        "the 17th simultaneous open refuses"
+    );
+    // Close frees a slot: the refill open succeeds.
+    let freed = fds.pop().unwrap();
+    client.close(freed).unwrap();
+    let refill = client
+        .open(path_ref(b"scratch.bin"), OpenFlags::READ, FileMode::empty())
+        .unwrap();
+    fds.push(refill);
+    for fd in fds {
+        client.close(fd).unwrap();
+    }
+    // Fully drained: another 16 opens succeed — the bound is on
+    // simultaneous handles, not a lifetime counter.
+    for _ in 0..16 {
+        client
+            .open(path_ref(b"scratch.bin"), OpenFlags::READ, FileMode::empty())
+            .unwrap();
+    }
+    assert_eq!(
+        client.open(path_ref(b"scratch.bin"), OpenFlags::READ, FileMode::empty()),
+        Err(VfsError::TooManyOpenFiles)
+    );
+}
+
+#[test]
+fn interleaved_reads_on_two_handles_keep_independent_offsets() {
+    // Two live READ handles on different files carry their own offsets:
+    // interleaving reads returns each stream's own next bytes — a
+    // shared or cross-charged offset would serve the wrong span.
+    let image = HostImage::seeded();
+    let mounted = image.mount().unwrap();
+    let mut client = VfsClient::new(ProcessId::new(7), mounted);
+    let r_a = client
+        .open(
+            path_ref(b"multisector.bin"),
+            OpenFlags::READ,
+            FileMode::empty(),
+        )
+        .unwrap();
+    let r_b = client
+        .open(path_ref(b"hello.txt"), OpenFlags::READ, FileMode::empty())
+        .unwrap();
+    let mut a1 = [0u8; 48];
+    let mut b1 = [0u8; 48];
+    let mut a2 = [0u8; 48];
+    assert_eq!(client.read(r_a, buf_ref_mut(&mut a1)).unwrap(), 48);
+    assert_eq!(client.read(r_b, buf_ref_mut(&mut b1)).unwrap(), 48);
+    assert_eq!(client.read(r_a, buf_ref_mut(&mut a2)).unwrap(), 48);
+    // The host image's extents are tag-filled: multisector.bin carries
+    // 0x33, hello.txt 0x11. The sharper offset pin is hello.txt's
+    // length — 49 bytes — so r_b's next read must return exactly ONE
+    // byte (offset 48 → EOF at 49): a shared offset parked at 96 would
+    // answer 0, and an unadvanced one 48.
+    assert!(a1.iter().all(|&b| b == 0x33));
+    assert!(b1.iter().all(|&b| b == 0x11));
+    assert!(a2.iter().all(|&b| b == 0x33));
+    let mut b2 = [0u8; 48];
+    assert_eq!(client.read(r_b, buf_ref_mut(&mut b2)).unwrap(), 1);
+    assert_eq!(b2[0], 0x11);
+    assert_eq!(client.read(r_b, buf_ref_mut(&mut b2)).unwrap(), 0);
+    client.close(r_a).unwrap();
+    client.close(r_b).unwrap();
+}
+
+#[test]
+fn writes_through_two_handles_land_in_their_own_extents() {
+    // Two live WRITE handles on two writable entries: each stream lands
+    // in the committing handle's own extent — bytes never cross files
+    // and a third file's extent is untouched.
+    let image = HostImage::seeded();
+    let mounted = image.mount().unwrap();
+    let mut client = VfsClient::new(ProcessId::new(7), mounted);
+    client
+        .transport_mut()
+        .create_entry(b"mixa.bin", 512)
+        .unwrap();
+    let h_a = client
+        .open(path_ref(b"mixa.bin"), OpenFlags::WRITE, FileMode::empty())
+        .unwrap();
+    let h_b = client
+        .open(
+            path_ref(b"scratch.bin"),
+            OpenFlags::WRITE,
+            FileMode::empty(),
+        )
+        .unwrap();
+    let a_bytes = tagged_fill(96, 0x33);
+    let b_bytes = tagged_fill(48, 0x66);
+    // Interleave the two writes at the call granularity.
+    assert_eq!(client.write(h_a, buf_ref(&a_bytes)).unwrap(), 96);
+    assert_eq!(client.write(h_b, buf_ref(&b_bytes)).unwrap(), 48);
+    client.close(h_a).unwrap();
+    client.close(h_b).unwrap();
+
+    let h_a = client
+        .open(path_ref(b"mixa.bin"), OpenFlags::READ, FileMode::empty())
+        .unwrap();
+    let mut extent = [0xEEu8; 512];
+    assert_eq!(client.read(h_a, buf_ref_mut(&mut extent)).unwrap(), 512);
+    assert_eq!(&extent[..96], &a_bytes[..]);
+    assert!(
+        extent[96..].iter().all(|&b| b == 0),
+        "created extents are zero-filled — mixa's tail"
+    );
+    client.close(h_a).unwrap();
+
+    let h_b = client
+        .open(path_ref(b"scratch.bin"), OpenFlags::READ, FileMode::empty())
+        .unwrap();
+    let mut extent = [0xEEu8; 512];
+    assert_eq!(client.read(h_b, buf_ref_mut(&mut extent)).unwrap(), 512);
+    assert_eq!(&extent[..48], &b_bytes[..]);
+    // scratch.bin's seeded tail tag (0x44) survives past the write —
+    // write-in-place never disturbs bytes past the span.
+    assert!(extent[48..].iter().all(|&b| b == 0x44));
+    client.close(h_b).unwrap();
+
+    // And a bystander file is byte-identical to its seeded tag fill.
+    let h_c = client
+        .open(path_ref(b"hello.txt"), OpenFlags::READ, FileMode::empty())
+        .unwrap();
+    let mut hello = [0u8; 49];
+    assert_eq!(client.read(h_c, buf_ref_mut(&mut hello)).unwrap(), 49);
+    assert!(hello.iter().all(|&b| b == 0x11));
+    client.close(h_c).unwrap();
+}
+
+#[test]
+fn delete_with_live_handle_refuses_and_the_handle_stays_consistent() {
+    // A live handle on the delete victim refuses Busy: the entry is
+    // never shifted under it, reads stay consistent, and the delete
+    // succeeds once the handle closes.
+    let image = HostImage::seeded();
+    let mounted = image.mount().unwrap();
+    let mut client = VfsClient::new(ProcessId::new(7), mounted);
+    client
+        .transport_mut()
+        .create_entry(b"sem.bin", 512)
+        .unwrap();
+    let fill = tagged_fill(96, 0x33);
+    let fd = client
+        .open(path_ref(b"sem.bin"), OpenFlags::WRITE, FileMode::empty())
+        .unwrap();
+    client.write(fd, buf_ref(&fill)).unwrap();
+    client.close(fd).unwrap();
+
+    // Open a READ handle on the victim, then delete: Busy.
+    let held = client
+        .open(path_ref(b"sem.bin"), OpenFlags::READ, FileMode::empty())
+        .unwrap();
+    assert_eq!(
+        client.transport_mut().delete_entry(b"sem.bin"),
+        Err(VfsError::Busy)
+    );
+    // The refused delete changed nothing: the live handle still reads
+    // the entry's full content — consistent post-refusal.
+    let mut extent = [0xEEu8; 512];
+    assert_eq!(client.read(held, buf_ref_mut(&mut extent)).unwrap(), 512);
+    assert_eq!(&extent[..96], &fill[..]);
+    assert!(extent[96..].iter().all(|&b| b == 0));
+    // The name still resolves — the entry is fully live.
+    assert_eq!(client.transport().stat_name(b"sem.bin"), Some((512, true)));
+    // Close frees the victim: the delete now succeeds and the name is
+    // gone from the mounted table.
+    client.close(held).unwrap();
+    assert_eq!(
+        client.transport_mut().delete_entry(b"sem.bin"),
+        Ok((512, true))
+    );
+    assert_eq!(client.transport().stat_name(b"sem.bin"), None);
+    assert_eq!(mounted_listing(client.transport()), image_listing());
+}
+
+#[test]
+fn delete_reindexes_handles_on_later_entries() {
+    // Handles on entries AFTER the victim survive the compaction: they
+    // re-index and still name their own file — the delete never
+    // orphans a surviving open into aliasing the wrong extent.
+    let image = HostImage::seeded();
+    let mounted = image.mount().unwrap();
+    let mut client = VfsClient::new(ProcessId::new(7), mounted);
+    client
+        .transport_mut()
+        .create_entry(b"first.bin", 512)
+        .unwrap();
+    client
+        .transport_mut()
+        .create_entry(b"second.bin", 512)
+        .unwrap();
+    let payload = tagged_fill(64, 0x99);
+    let fd = client
+        .open(path_ref(b"second.bin"), OpenFlags::WRITE, FileMode::empty())
+        .unwrap();
+    client.write(fd, buf_ref(&payload)).unwrap();
+    client.close(fd).unwrap();
+
+    // Hold a handle on second.bin (the tail entry), delete first.bin.
+    let survivor = client
+        .open(path_ref(b"second.bin"), OpenFlags::READ, FileMode::empty())
+        .unwrap();
+    assert_eq!(
+        client.transport_mut().delete_entry(b"first.bin"),
+        Ok((512, true))
+    );
+    // The survivor handle still names second.bin — its bytes come back.
+    let mut extent = [0xEEu8; 512];
+    assert_eq!(
+        client.read(survivor, buf_ref_mut(&mut extent)).unwrap(),
+        512
+    );
+    assert_eq!(&extent[..64], &payload[..]);
+    assert!(extent[64..].iter().all(|&b| b == 0));
+    client.close(survivor).unwrap();
+    // The compacted table lists second.bin at the tail slot.
+    let mut want = image_listing();
+    want.push((b"second.bin".to_vec(), 512));
+    assert_eq!(mounted_listing(client.transport()), want);
+}
+
+// ── Wire mirrors for the semantics pins ──────────────────────────────
+// The serve-loop arms these tests model: OPEN decodes the optional
+// flags word only when the received length carries it (5-word = the
+// pre-extension READ-only shape); WRITE commits only when `len` fits
+// the stage AND the staged coverage — the transport's own verdict
+// (writable bit, byte_len ceiling) maps to DONE/ERR behind that gate.
+
+/// Mirror of the serve loop's D3_VFS_OPEN flags decode: the flags word
+/// is message word5 (`out[9]`) and is only read when the received
+/// length reaches six words — anything shorter is the pre-extension
+/// READ-only open.
+fn serve_open_flags(out: &[u64; 16]) -> OpenFlags {
+    if out[2] >= 6 {
+        OpenFlags::from(out[9] as u32)
+    } else {
+        OpenFlags::READ
+    }
+}
+
+/// Mirror of the serve loop's D3_VFS_WRITE verdict: the commit is
+/// gated on `len <= D3_VFS_STAGE_BYTES && len <= staged` before the
+/// transport's write is even consulted; a transport verdict then maps
+/// all-or-error onto DONE/ERR, and a short write (bytes != len) is ERR.
+fn serve_write_reply(mounted: bool, staged: usize, len: usize, verdict: Result<u32, ()>) -> u64 {
+    if !mounted || len > D3_VFS_STAGE_BYTES || len > staged {
+        return D3_OP_ERR;
+    }
+    match verdict {
+        Ok(bytes) if bytes as usize == len => D3_OP_DONE,
+        _ => D3_OP_ERR,
+    }
+}
+
+#[test]
+fn serve_open_decodes_the_flags_word_only_at_full_length() {
+    // Five-word OPEN (pre-extension): no flags word is read at all —
+    // a stale register value at out[9] can never inject TRUNC bits.
+    let mut out = wire_out(5, &[D3_VFS_OPEN, 1, 2, 3, 4, u64::MAX, 0, 0]);
+    assert_eq!(serve_open_flags(&out), OpenFlags::READ);
+    // Six-word OPEN carries the raw flag bits, masked to 0x03FF: a
+    // WRITE|TRUNC request (0x12) decodes is_truncate — the transport
+    // then refuses it ReadOnly — and an over-wide word (0xFFFF) masks
+    // down inside the defined flag space. Note 0x0400 (DIRECTORY) sits
+    // ABOVE the 0x03FF mask, so a wire flags word can never request it:
+    // the masked value keeps TRUNC+APPEND (both refusals) but drops
+    // DIRECTORY.
+    out = wire_out(6, &[D3_VFS_OPEN, 1, 2, 3, 4, 0x12, 0, 0]);
+    let flags = serve_open_flags(&out);
+    assert!(flags.is_writable());
+    assert!(flags.is_truncate());
+    out = wire_out(6, &[D3_VFS_OPEN, 1, 2, 3, 4, 0xFFFF, 0, 0]);
+    let flags = serve_open_flags(&out);
+    assert_eq!(flags.raw(), 0x03FF);
+    assert!(flags.is_truncate() && flags.is_append());
+    assert!(!flags.is_directory(), "0x0400 is above the wire mask");
+}
+
+#[test]
+fn serve_write_commit_maps_every_refusal_to_err() {
+    // The commit arm is all-or-error: DONE only when the transport
+    // reports exactly `len` bytes landed.
+    // Gate failures first — before the transport is consulted.
+    assert_eq!(serve_write_reply(false, 2048, 512, Ok(512)), D3_OP_ERR);
+    assert_eq!(serve_write_reply(true, 48, 96, Ok(96)), D3_OP_ERR);
+    assert_eq!(
+        serve_write_reply(true, 2048, D3_VFS_STAGE_BYTES + 1, Ok(0)),
+        D3_OP_ERR
+    );
+    // Transport-level refusals (NoSpace on the byte_len ceiling,
+    // ReadOnly on the mask bit, BadHandle) all surface as ERR.
+    assert_eq!(serve_write_reply(true, 528, 513, Err(())), D3_OP_ERR);
+    // A hypothetical short write can never masquerade as DONE.
+    assert_eq!(serve_write_reply(true, 528, 512, Ok(256)), D3_OP_ERR);
+    // The boundary itself: staged coverage at exactly len commits.
+    assert_eq!(serve_write_reply(true, 512, 512, Ok(512)), D3_OP_DONE);
 }

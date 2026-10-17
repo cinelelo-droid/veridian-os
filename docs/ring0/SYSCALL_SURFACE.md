@@ -109,20 +109,40 @@
 | 68 | SYS_DMA_DOMAIN_INVALIDATE | IMPLEMENTED | domain cap WRITE; generation-exact domain in GuestCandidate with bound authority; IOVA/len nonzero, page-aligned, overflow- and domain-coverage-checked; materialized IOMMU domain required; every fallible check precedes any backend call — no bookkeeping mutation on this verb at all. Intel: domain-selective IOTLB invalidate (IIRG=0b10, DID[47:32], ECAP drain bits) + bounded poll; AMD-Vi: ranged `INVALIDATE_IOMMU_PAGES` (S=0) for short ranges, whole-domain (S=1) otherwise + completion wait. No covering unit / unproven unit state → `SYS_ERR_DMA_UNSUPPORTED`; timeout → `SYS_ERR_DMA_INVALID` |
 | 69 | SYS_DMA_DEVICE_QUIESCE | IMPLEMENTED | VirtioDevice cap WRITE + live handoff entry + live domain-scoped attachment record (token+generation exact); ordering pinned: transport/device stop → disarm all armed queues → drain pending IOMMU fault/event records → only then bookkeeping may change. No quiesce primitive / unproven drain → `SYS_ERR_DMA_UNSUPPORTED`; stale device/domain caps → typed stale; missing attachment → `SYS_ERR_DMA_INVALID`; on any refusal, active state, queue records, DMA window, and attachment stay authoritative |
 
+## Memory management (70+)
+
+| # | Name | Status | Input validation |
+|---|------|--------|------------------|
+| 70 | SYS_VSPACE_DESTROY | IMPLEMENTED | RDI = PML4 phys from SYS_VSPACE_CREATE, nonzero + page-aligned (`parse_vspace_root`); owner-exact — caller's CSpace root must still own the `CREATED_VSPACES` record (`destroy_vspace_owned` atomic claim: record-present + owner-match + affinity-clear + `!destroying` + `walk_pins == 0`); callers run it AFTER their cap revokes unmap the leaf frames (LANE-09 SpawnGuard step 7) |
+
+## Lane-07 service liveness (70)
+
+| # | Name | Status | Input validation |
+|---|------|--------|------------------|
+| 71 | SYS_TCB_STATE | IMPLEMENTED | read-only tid → schedulable-state probe: `u64::MAX` when the tid names nothing live (absent/recycled slot, `dying`, or permanently `Inactive`); Suspended/Faulted stay live. Cap-free by design — the tid is the kernel-delivered `sender_tid` identity already disclosed on IPC receive, and tids are monotonic (`NEXT_TID`) so a recycled slot can never alias the target (re-checked under the slot lock). Grants no authority over the thread. Backs the registry's lazy-liveness sweep on OP_LOOKUP. |
+
 ## Flags for other lanes (observed, not fixed — ownership)
 
 - **L08 (virtio):** `SYS_VIRTIO_{SETUP_QUEUE,NOTIFY,READ_ISR,GET_STATUS,SET_STATUS}`
   return `0` when `virtio` is on but `pci-program` is off — silent
   success on a dead path. (The `as u16`/`as u8` operand truncation in
   the `pci-program` paths is now fail-closed `narrow_arg` — Lane-12.)
-- **L16 (iommu):** `SYS_VIRTIO_DMA_UNMAP` on the software-only arm
-  retires the recorded window — the record IS the authoritative
-  translation state there (removal is the invalidation, G-19-2).
-  Under `iommu-program` the IOMMU unmap + IOTLB flush must succeed
-  BEFORE the record retires; a failed flush returns `MAX` and keeps
-  the record live.
-- `SYS_VIRTIO_DMA_UNMAP` has a redundant `if !entry.active` check after
-  the `Some(e) if e.active` match arm (harmless dead check).
+- ~~**L16 (iommu):** `SYS_VIRTIO_DMA_UNMAP` returns `0` without
+  `iommu-program` — a no-op reported as success.~~ **RESOLVED (L08):**
+  without `iommu-program` the arm returns `SYS_ERR_DMA_UNSUPPORTED`
+  (nothing could have been mapped — the `SYS_VIRTIO_DMA_MAP` twin fails
+  closed via the `dma_map_and_record` stub). Under `iommu-program` the
+  verb is exact-match: `(iova, len)` must name the entry's recorded DMA
+  window, else `SYS_ERR_DMA_DENIED` (unmap-of-unmapped is never a silent
+  success); a bound device with no programmed domain also reports
+  `SYS_ERR_DMA_UNSUPPORTED`. On commit the record retires via
+  `retire_window` strictly AFTER the IOTLB flush (G-19-2 ordering —
+  a failed unmap or flush returns `MAX` and keeps the record live as
+  evidence the device may still translate), so a repeated unmap reports
+  nothing-mapped.
+- ~~`SYS_VIRTIO_DMA_UNMAP` has a redundant `if !entry.active` check after
+  the `Some(e) if e.active` match arm (harmless dead check).~~
+  **RESOLVED (L08):** removed — the match guard already proves `active`.
 
 ## Return-code reference (abi.rs)
 

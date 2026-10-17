@@ -72,6 +72,7 @@ function Add-RemapPrefix {
     }
 }
 
+
 # Suffix appended to each RUSTFLAGS assignment when -RemapPathPrefix is set.
 # Both separator spellings are mapped because rustc emits absolute paths
 # verbatim on Windows and tooling may feed either form.
@@ -250,6 +251,14 @@ if ($KernelFeatures -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $
     Write-Host "[BUILD] Init R0.1C.2 runtime: enabled" -ForegroundColor Cyan
     $buildArgsInit += @("--features", "r01c2-runtime")
 }
+if ($KernelFeatures -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ -eq "lane09-spawn-rollback-probe" }) {
+    # LANE-09 live rollback evidence: the kernel feature of the same name
+    # (records-live serial prints) arrives through the normal kernel
+    # --features passthrough; here the init side opts in so the scripted
+    # failed-spawn probe runs at the end of init's spawn sequence.
+    Write-Host "[BUILD] Init spawn-rollback probe: enabled" -ForegroundColor Cyan
+    $buildArgsInit += @("--features", "lane09-spawn-rollback-probe")
+}
 $oldRustflags = $env:RUSTFLAGS
 $env:RUSTFLAGS = "-C link-arg=-Tinit/linker.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker$remapFlags"
 & cargo $buildArgsInit
@@ -359,6 +368,21 @@ if ($LASTEXITCODE -ne 0) {
 $HelloElf = "target\x86_64-unknown-none\release\hello"
 Write-Host "[BUILD] hello ELF: $HelloElf" -ForegroundColor Green
 
+# Lane-03 natural-exit evidence payload: `run spawn_exit` spawns the
+# component, which revokes its own self-TCB cap (the A3 exit gate
+# refuses a CSpace still owning a TCB object) and calls
+# SYS_PROCESS_EXIT — the spawn row must then be reclaimed without a
+# `kill`. Same agent.ld ABI and release-mode discipline as hello.
+Write-Host "[BUILD] Building spawn_exit process (target: x86_64-unknown-none, mode: release)..." -ForegroundColor Cyan
+cargo build --release --bin "spawn_exit" --manifest-path "spawn_exit\Cargo.toml" --target "x86_64-unknown-none"
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "[ERROR] spawn_exit process build failed!" -ForegroundColor Red
+    $env:RUSTFLAGS = $oldRustflags
+    exit 1
+}
+$SpawnExitElf = "target\x86_64-unknown-none\release\spawn_exit"
+Write-Host "[BUILD] spawn_exit ELF: $SpawnExitElf" -ForegroundColor Green
+
 $env:RUSTFLAGS = $oldRustflags
 
 # -----------------------------------------------------------------------------
@@ -383,6 +407,7 @@ if ($pythonCmd) {
 # First, collect all userland ELF files
 Copy-Item $LlmAgentElf -Destination "target\llm_agent.elf"
 Copy-Item $HelloElf -Destination "target\hello.elf"
+Copy-Item $SpawnExitElf -Destination "target\spawn_exit.elf"
 if (-not $DisableMultiProcess) {
     Copy-Item $registryElf -Destination "target\registry.elf"
     Copy-Item $VisionAgentElf -Destination "target\vision_agent.elf"
@@ -394,10 +419,16 @@ if ($StorageD1) {
 
 # Create a tar archive with the agents
 Set-Location target
+# Lane-01 shell `cat` fixture: the stock members are all binary, which
+# leaves `cat` with no positive path to exercise. A fixed-content text
+# file keeps the deterministic tar byte-identical across rebuilds (the
+# flags below pin mtime/owner anyway). Written inside target/ so tar
+# picks it up by bare name like the other members.
+Set-Content -Path "hello.txt" -Value "Hello from the VeridianOS initramfs!`nThis file is served by 'cat' through the spawn service.`n" -NoNewline -Encoding Ascii
 # Note: Windows tar might include paths if not careful, so we run it from inside target/
-$initramfsEntries = @("llm_agent.elf", "hello.elf", "dummy.safetensors")
+$initramfsEntries = @("llm_agent.elf", "hello.elf", "spawn_exit.elf", "dummy.safetensors", "hello.txt")
 if (-not $DisableMultiProcess) {
-    $initramfsEntries = @("registry.elf", "llm_agent.elf", "vision_agent.elf", "hello.elf", "dummy.safetensors")
+    $initramfsEntries = @("registry.elf", "llm_agent.elf", "vision_agent.elf", "hello.elf", "spawn_exit.elf", "dummy.safetensors", "hello.txt")
 }
 if ($StorageD1) {
     $initramfsEntries += @("virtio_blk_driver.elf", "vfs_server.elf")
@@ -434,6 +465,20 @@ if ($StorageD1) {
     Write-Host "[BUILD] D1 storage image: $d1Image" -ForegroundColor Green
 }
 Write-Host "[BUILD] Initramfs created: $Initramfs" -ForegroundColor Green
+
+if ($StorageD1) {
+    # The deterministic VRD1FS image (fixed-layout superblock + the
+    # writable-masked scratch.bin entry) - attached as a virtio-blk device
+    # by run-qemu.ps1 -StorageD1.
+    Write-Host "[BUILD] Generating deterministic D1 storage image..." -ForegroundColor Cyan
+    $d1Image = Join-Path $ProjectRoot "target\d1\storage-d1.img"
+    & $pythonCmd.Source (Join-Path $ProjectRoot "tools\build_d1_disk.py") $d1Image
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "[ERROR] Failed to build the D1 storage image!" -ForegroundColor Red
+        exit 1
+    }
+    Write-Host "[BUILD] D1 storage image: $d1Image" -ForegroundColor Green
+}
 
 # -- Step 3: Convert kernel ELF to flat binary --------------------------
 Write-Host "[BUILD] Converting kernel ELF to flat binary..." -ForegroundColor Yellow

@@ -246,8 +246,7 @@ pub fn r01e_trace_tcb(event: &str, thread_idx: usize) {
     // walk (kill races the trace) — pin the record so the page tables
     // cannot be reclaimed between here and inspect_page; a refused pin
     // degrades the trace to leaf=0 rather than walking freed tables.
-    let vspace_pinned =
-        vspace != PhysAddr::ZERO && crate::mm::vmm::pin_vspace_walk(vspace);
+    let vspace_pinned = vspace != PhysAddr::ZERO && crate::mm::vmm::pin_vspace_walk(vspace);
     let code = (rip != 0 && vspace_pinned)
         .then(|| PageTableManager::new_for_process(vspace).inspect_page(VirtAddr::new(rip)));
     let stack = (rsp != 0 && vspace_pinned)
@@ -1314,11 +1313,8 @@ fn pi_offer_chain(mut donor: usize, mut peer: usize, hops_done: usize) {
             match guard.as_mut() {
                 Some(entry) if !entry.tcb.dying => {
                     let old_effective = entry.tcb.effective_priority;
-                    let record = crate::sched::pi::apply_offer(
-                        entry.tcb.donated_by,
-                        donor,
-                        donor_eff,
-                    );
+                    let record =
+                        crate::sched::pi::apply_offer(entry.tcb.donated_by, donor, donor_eff);
                     if record != entry.tcb.donated_by {
                         entry.tcb.donated_by = record;
                         entry.tcb.effective_priority =
@@ -1668,8 +1664,8 @@ fn spawn_placement_cpu() -> u8 {
     if !SCHEDULER_ACTIVE.load(Ordering::Acquire) {
         return 0;
     }
-    let online = crate::mm::tlb::ONLINE_TLB_CPUS.load(Ordering::Acquire)
-        & ((1u64 << CORE_QUEUE_COUNT) - 1);
+    let online =
+        crate::mm::tlb::ONLINE_TLB_CPUS.load(Ordering::Acquire) & ((1u64 << CORE_QUEUE_COUNT) - 1);
     if online == 0 || online == 1 {
         return 0; // BSP-only topology (UP boot or pre-AP): nothing to spread across
     }
@@ -1689,10 +1685,8 @@ fn preempt_remote_if_needed(target_cpu: usize) {
     if target_cpu != my_cpu {
         unsafe {
             crate::arch::x86_64::smp::send_preemption_ipi(
-                crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(
-                    target_cpu as u8,
-                )
-                .expect("scheduler target must be a logical CPU"),
+                crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(target_cpu as u8)
+                    .expect("scheduler target must be a logical CPU"),
             );
         }
     }
@@ -1744,10 +1738,11 @@ pub fn create_user_thread(
     preempt_remote_if_needed(assigned as usize);
 
     crate::serial_println!(
-        "[SCHED] Created user thread \"{}\" idx={}, stack_top={:#x}",
+        "[SCHED] Created user thread \"{}\" idx={}, stack_top={:#x}, cpu={}",
         name,
         idx,
-        stack_top
+        stack_top,
+        assigned
     );
     r01e_trace_tcb("TCB_CREATE", idx);
     r01e_trace_tcb("TCB_CONTEXT_INIT", idx);
@@ -1783,7 +1778,8 @@ pub fn create_managed_user_thread(
     tcb.set_cspace(cspace_root);
     tcb.set_user_arg0(user_arg0);
     // Lane-10: managed children spread across online CPUs.
-    tcb.assigned_cpu = spawn_placement_cpu();
+    let assigned = spawn_placement_cpu();
+    tcb.assigned_cpu = assigned;
 
     *THREADS[idx].lock() = Some(ThreadEntry {
         tcb,
@@ -1792,10 +1788,11 @@ pub fn create_managed_user_thread(
     });
 
     crate::serial_println!(
-        "[SCHED] Created managed user thread \"{}\" idx={}, stack_top={:#x}",
+        "[SCHED] Created managed user thread \"{}\" idx={}, stack_top={:#x}, cpu={}",
         name,
         idx,
-        stack_top
+        stack_top,
+        assigned
     );
     r01e_trace_tcb("TCB_CREATE", idx);
     r01e_trace_tcb("TCB_VSPACE_ASSIGN", idx);
@@ -1855,6 +1852,34 @@ pub fn thread_idx_by_tid(tid: u64) -> Option<usize> {
         }
     }
     None
+}
+
+/// L07 lazy-liveness probe backing `SYS_TCB_STATE`: does `tid` still
+/// name a schedulable thread? Returns its `ThreadState` discriminant, or
+/// `None` when the tid names nothing a caller could still reach —
+/// * an absent or recycled slot (the tid is re-checked under the slot
+///   lock: tids are allocated monotonically from `NEXT_TID` and never
+///   reused, so a slot re-bound between the index lookup and the read
+///   can never alias the probe target),
+/// * a `dying` thread (`SYS_TCB_DELETE`/`SYS_PROCESS_EXIT` mark it
+///   before teardown — it is never rescheduled even while the slot
+///   still exists), or
+/// * a permanently `Inactive` thread (the exit-park and fault-restart
+///   state — an Inactive thread never resumes on its own).
+///
+/// `Suspended`/`Faulted`/`BlockedOnException` count as LIVE: a
+/// supervisor or fault handler can still resume/restart them, so the
+/// registered binding keeps resolving.
+pub fn tid_state_if_live(tid: u64) -> Option<u8> {
+    let idx = thread_idx_by_tid(tid)?;
+    with_tcb_mut(idx, |tcb| {
+        if tcb.tid == tid && !tcb.dying && tcb.state != ThreadState::Inactive {
+            Some(tcb.state as u8)
+        } else {
+            None
+        }
+    })
+    .flatten()
 }
 
 fn pick_next_inner(q: &mut CoreQueue) -> usize {
@@ -2049,9 +2074,7 @@ fn do_switch_inner(
         // idx<4 this cannot trigger; if a stale mailbox or corrupted ready
         // list ever produced a foreign idle index, dispatching it would
         // consume a non-portable frame owned by another core.
-        if crate::sched::placement::is_idle_thread_index(new_idx)
-            && Some(new_idx) != q.idle_idx
-        {
+        if crate::sched::placement::is_idle_thread_index(new_idx) && Some(new_idx) != q.idle_idx {
             drop(second_lock);
             drop(first_lock);
             new_idx = q.idle_idx.unwrap_or(cpu); // Switch to local idle
@@ -2207,9 +2230,18 @@ pub fn timer_tick(_tick: u64) {
                 {
                     let mut thread = THREADS[thread_idx].lock();
                     if let Some(entry) = thread.as_mut() {
+                        // Lane-08 IRQ stage-1: BlockedOnNotification joins
+                        // the timeout set — SYS_WAIT arms the same r15
+                        // deadline as IPC (0 = forever, and
+                        // `armed_deadline != 0` inside
+                        // `expired_timer_is_live_wake` keeps unarmed waits
+                        // untouchable: their timer events are stale and
+                        // drop without waking).
                         let ipc_blocked = matches!(
                             entry.tcb.state,
-                            ThreadState::BlockedOnSend | ThreadState::BlockedOnReceive
+                            ThreadState::BlockedOnSend
+                                | ThreadState::BlockedOnReceive
+                                | ThreadState::BlockedOnNotification
                         );
                         if placement::expired_timer_is_live_wake(
                             ipc_blocked,
@@ -2269,9 +2301,7 @@ pub fn timer_tick(_tick: u64) {
             // is refused and completes on its own edge (delivery, armed
             // deadline); the genuinely timed-out waiter still has the
             // flag set and is woken exactly as before.
-            unblock_thread_at(thread_idx, Some(generation), |e| {
-                e.tcb.ipc_timed_out
-            });
+            unblock_thread_at(thread_idx, Some(generation), |e| e.tcb.ipc_timed_out);
         }
     }
 
@@ -2394,7 +2424,9 @@ pub fn block_current(state: ThreadState) {
 /// this is its first.
 pub fn arm_ipc_timeout(timeout_us: u64) {
     let cpu = crate::mm::tlb::current_cpu_index();
-    let Some(idx) = current_thread_idx() else { return };
+    let Some(idx) = current_thread_idx() else {
+        return;
+    };
     let mut q = CORE_QUEUES[cpu].lock();
     let deadline = q.local_ticks.saturating_add(timeout_us);
     let pushed = q
@@ -2426,13 +2458,32 @@ pub fn arm_ipc_timeout(timeout_us: u64) {
 /// a stale delivery — and `reply_thread` in particular doubles as the
 /// reply-wait pin the generation-gated unblocks consult.
 pub fn take_ipc_timeout() -> bool {
-    let Some(idx) = current_thread_idx() else { return false };
+    let Some(idx) = current_thread_idx() else {
+        return false;
+    };
     let mut timed_out = false;
     if let Some(entry) = THREADS[idx].lock().as_mut() {
         timed_out = entry.tcb.ipc_timed_out;
         entry.tcb.ipc_timed_out = false;
         entry.tcb.ipc_deadline = 0;
         if timed_out {
+            // SEC-15 (lane15): the timed-out wait is DEAD — drain every
+            // wait-instance field it could have committed behind the
+            // flag's back. The `ipc_timed_out` early-return in every
+            // blocking IPC arm abandons the wait without consuming its
+            // outcomes, so a delivery that won the pop→store race against
+            // the timeout purge (the store gates did not consult the flag)
+            // would leave `pending_ipc` armed on a running thread — the
+            // next recv wait it parks reads STALE at every pop
+            // (`pending_ipc.is_some()` fails the delivery gate) while the
+            // link is otherwise live: the observed storage-d2 registry
+            // wedge. Same class for `pending_send_error` (a peer's
+            // error-wake landing in the same window), `reply_thread`
+            // (the reply pairing must die with the wait — the peer side
+            // drops its own pairing when this waiter fails `belongs_to`),
+            // and `notification_bits` (staged signal that lost the race).
+            // A thread that resumes on a NON-timeout edge keeps its fields
+            // for the normal consume paths.
             entry.tcb.pending_ipc = None;
             entry.tcb.pending_send_error = None;
             entry.tcb.reply_thread = None;
@@ -2463,11 +2514,14 @@ pub fn take_ipc_timeout() -> bool {
 /// applies.  A `false` return abandons the wake; the caller's committed
 /// state is untouched (the pop already consumed the queue link — the
 /// wait is dropped, matching the stale-pop contract).
-pub(crate) fn unblock_thread_at<F>(
-    thread_idx: usize,
-    generation: Option<u64>,
-    confirm: F,
-) where
+/// L07: generation-gated unblock for the dead-endpoint drain — a slot
+/// that turned over between queue-pop and wake refuses the wake.
+pub(crate) fn unblock_thread_at_gen(thread_idx: usize, generation: Option<u64>) {
+    unblock_thread_at(thread_idx, generation, |_| true);
+}
+
+pub(crate) fn unblock_thread_at<F>(thread_idx: usize, generation: Option<u64>, confirm: F)
+where
     F: FnOnce(&mut ThreadEntry) -> bool,
 {
     // Lane-14 (sec-capiso): an idle-reserved index is never a legitimate
@@ -2476,6 +2530,23 @@ pub(crate) fn unblock_thread_at<F>(
     if placement::is_idle_thread_index(thread_idx) {
         return;
     }
+
+    /// Unblock a thread (authority-wake form; no generation receipt, no pin).
+    /// SEC-15 (lane15) compatibility wrapper over the confirm-pin primitive.
+    pub fn unblock_thread(thread_idx: usize) {
+        unblock_thread_at(thread_idx, None, |_| true);
+    }
+
+    /// SEC-15 (lane15): generation-gated unblock — the caller holds a
+    /// `PoppedPeer`/reply-target receipt captured under an earlier lock take;
+    /// between the pop and the wake the slot can be reaped and reused, and an
+    /// unconditional `unblock_thread` would steal the NEW occupant's wait.
+    /// The generation check happens inside `unblock_thread_at` under the TCB
+    /// lock, so the wake is atomic with the identity check.
+    pub fn unblock_thread_at_generation(thread_idx: usize, generation: u64) {
+        unblock_thread_at(thread_idx, Some(generation), |_| true);
+    }
+
     // C2-D3/D7 (feature `pi-inheritance`): the wait this thread was blocked
     // on has ended — release its recorded donation edge. Runs before any
     // scheduler lock is taken; a thread with no edge is a cheap no-op.
@@ -2528,16 +2599,82 @@ pub(crate) fn unblock_thread_at<F>(
             if cpu != my_cpu {
                 unsafe {
                     crate::arch::x86_64::smp::send_preemption_ipi(
-                        crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(
-                            cpu as u8,
-                        )
-                        .expect("scheduler target must be a logical CPU"),
+                        crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(cpu as u8)
+                            .expect("scheduler target must be a logical CPU"),
                     );
                 }
             }
         }
         break;
     }
+}
+
+/// L07 dead-endpoint delivery: fail every waiter bound to a just-deleted
+/// thread — the dead-service wedge fix. Callers get a bounded typed
+/// failure (`SYS_ERR_IPC_PEER_DEAD`) instead of waiting on a reply (or a
+/// dequeue) that can never arrive.
+///
+/// (c) Reply-waiters: a `SYS_CALL` client parked in `BlockedOnReceive`
+/// with `reply_thread == Some(dying_idx)` waits on a reply that can never
+/// be sent — the typed error is stamped into its saved frame's `rax`
+/// (where the CALL resume reads the result) and the thread is unblocked.
+/// A `reply_thread` naming the dead thread on a non-CALL waiter is a
+/// stale one-sided link (reply and timeout paths never re-clear the
+/// caller's record) — it is cleared so a dead name cannot wedge a later
+/// reply check.
+///
+/// (a)/(b) Senders queued on the dead thread's endpoints are drained by
+/// `cap::space::fail_dead_server_endpoints`, which also latches each
+/// orphaned endpoint server-dead.
+///
+/// Called from `delete_thread` after the slot is freed, with no
+/// scheduler locks held; every THREADS visit here is a fresh lock, and
+/// `unblock_thread` honours the established CORE_QUEUES -> THREADS
+/// pairing.
+fn fail_dead_ipc_peers(dying_idx: usize) {
+    for idx in 0..MAX_THREADS {
+        if idx == dying_idx {
+            continue;
+        }
+        let wake = {
+            let mut guard = THREADS[idx].lock();
+            match guard.as_mut() {
+                Some(entry) if entry.tcb.reply_thread == Some(dying_idx) => {
+                    entry.tcb.reply_thread = None;
+                    let reply_waiter = !entry.tcb.dying
+                        && entry.tcb.state == ThreadState::BlockedOnReceive
+                        && entry.tcb.syscall_frame != 0
+                        && unsafe {
+                            (*(entry.tcb.syscall_frame
+                                as *const crate::syscall::abi::SyscallFrame))
+                                .rax
+                                == crate::syscall::abi::SYS_CALL
+                        };
+                    if reply_waiter {
+                        unsafe {
+                            (*(entry.tcb.syscall_frame
+                                as *mut crate::syscall::abi::SyscallFrame))
+                                .rax = crate::syscall::abi::SYS_ERR_IPC_PEER_DEAD;
+                        }
+                        Some(entry.tcb.generation)
+                    } else {
+                        None
+                    }
+                }
+                _ => None,
+            }
+        };
+        if let Some(generation) = wake {
+            // Generation-gated wake: a slot that turned over between the
+            // stamp and here refuses the wake.
+            unblock_thread_at_gen(idx, Some(generation));
+        }
+    }
+
+    crate::cap::space::fail_dead_server_endpoints(
+        dying_idx,
+        crate::syscall::abi::SYS_ERR_IPC_PEER_DEAD,
+    );
 }
 
 /// Get the index of the current running thread on the local CPU.
@@ -3456,6 +3593,12 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
                 entry.tcb.provisioned_user_stack_va,
             )
         });
+        // LANE-03 kill-side teardown: the dead thread's (vspace,
+        // generation) identity, captured before the slot clears so a
+        // recycled occupant can never be mistaken for this generation
+        // by the pending-exit reaper.
+        let doomed_vspace = entry.tcb.vspace_root;
+        let doomed_gen = entry.tcb.generation;
 
         // Free the slot and release BOTH scheduler locks before any VMM
         // edit: unmap_page takes the page-table edit lock and the TLB
@@ -3465,20 +3608,35 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
         drop(thread);
         drop(q);
 
-        // LANE-11: release every dead TCB-object binding that still names
+        // LANE-03: release every dead TCB-object binding that still names
         // this thread index. `alloc_slot` recycles scheduler slots, so a
         // stale `bound_thread_idx` would silently alias the next thread
-        // created here - every `SYS_TCB_*` verb resolves its target
-        // through that binding - and `SYS_TCB_CREATE` refuses a
+        // created here — every `SYS_TCB_*` verb resolves its target
+        // through that binding — and `SYS_TCB_CREATE` refuses a
         // still-bound object (a supervisor's retained TCB cap could then
         // never re-bind for the next generation). TCB objects are
         // scheduler-managed and survive; this sweep is their only
-        // release point. L13-5: the sweep is generation-exact — the slot
-        // may already host a new occupant, whose live binding must
-        // survive while the dead generation's pair is tombstoned. Runs
-        // with no scheduler locks held - same CAP_SPACE ordering
-        // contract as `remove_thread_from_ipc_queues`.
+        // release point. The sweep is generation-exact — the slot may
+        // already host a new occupant, whose live binding must survive
+        // while the dead generation's pair is tombstoned. Runs with no
+        // scheduler locks held — same CAP_SPACE ordering contract as
+        // `remove_thread_from_ipc_queues`.
         crate::cap::space::unbind_tcb_objects_for_thread(thread_idx);
+        // L07 dead-endpoint delivery — runs only after the delete has
+        // committed (a refused delete must never touch callers). A caller
+        // bound to the dead thread gets a bounded failure, never an
+        // unbounded wedge:
+        //   (c) every reply-waiter (BlockedOnReceive naming this thread in
+        //       `reply_thread` from a SYS_CALL frame) wakes to
+        //       SYS_ERR_IPC_PEER_DEAD; stale one-sided links to the dead
+        //       thread are cleared;
+        //   (a)/(b) every sender queued on an endpoint this thread last
+        //       served (and that has no other receiver parked) wakes to
+        //       the same typed error, and the endpoint latches server-dead
+        //       so a later send fails immediately until a receiver
+        //       re-engages.
+        // No scheduler lock is held here; the sweeps take their own.
+        fail_dead_ipc_peers(thread_idx);
 
         // C2-D7 (feature `pi-inheritance`): a dying/exited donor leaves no
         // stale record — release its donation edge on the recorded peer.
@@ -3501,8 +3659,8 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
             // refused pin means dead / mid-teardown (the destroyer owns
             // the stack leaf and its tables) or saturated — in every case
             // skipping unmap+free is the leak-safe direction.
-            let vspace_pinned = vspace_root != PhysAddr::ZERO
-                && crate::mm::vmm::pin_vspace_walk(vspace_root);
+            let vspace_pinned =
+                vspace_root != PhysAddr::ZERO && crate::mm::vmm::pin_vspace_walk(vspace_root);
             if vspace_root != PhysAddr::ZERO && !vspace_pinned {
                 crate::serial_println!(
                     "[SCHED] delete_thread: vspace {:#x} dead or reclaiming — provisioned stack {:#x} was reclaimed with the tables",
@@ -3538,6 +3696,26 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
                 }
                 let _ = crate::mm::pmm::PMM.lock().free(stack_phys, 0);
             }
+        }
+
+        // LANE-03 kill-side teardown: when the deleted thread was the
+        // last tenant of a registered, non-shared VSpace, record the
+        // destroy intent so the post-switch reaper
+        // (`clear_last_switched_out` → `reap_exited_thread`) tears the
+        // address space down exactly as it does for SYS_PROCESS_EXIT.
+        // Skipped when another thread still references the root (shared
+        // VSpace), when the root was never registered, or when the
+        // reaper already owns it (the exit path records before the
+        // sibling gate deletes). A full pending table drops the record —
+        // the slot's object stays allocated and `sweep_dead_owner_vspaces`
+        // remains the backstop; it is bounded (≤ live children) in
+        // practice.
+        if doomed_vspace != PhysAddr::ZERO
+            && crate::mm::vmm::vspace_is_registered(doomed_vspace)
+            && !vspace_referenced(doomed_vspace)
+            && !pending_exit_names(doomed_vspace)
+        {
+            let _ = record_pending_exit(thread_idx, doomed_gen, doomed_vspace);
         }
 
         return Ok(());
@@ -3667,20 +3845,34 @@ pub static mut LAST_SWITCHED_OUT: [Option<usize>; CORE_QUEUE_COUNT] = [None; COR
 
 // ─── A3 process-exit machinery (PLAN-PHASE7 7.3) ────────────────────────
 
-/// VSpaces whose owning process exited: the thread index (not yet reaped)
-/// and the VSpace root to destroy once that thread is switched out for
-/// good. Recorded by the SYS_PROCESS_EXIT handler before it blocks itself
-/// permanently; consumed by the reaper below.
-pub static PENDING_EXIT_VSPACES: Mutex<[(usize, crate::mm::address::PhysAddr); 8]> =
-    Mutex::new([(0, crate::mm::address::PhysAddr::ZERO); 8]);
+/// VSpaces whose owning process exited or was killed: the thread index,
+/// the thread's generation stamp, and the VSpace root to destroy once
+/// that thread is switched out for good (exit path) or already deleted
+/// (kill path). Recorded by the SYS_PROCESS_EXIT handler before it
+/// blocks itself permanently and by `delete_thread` for a killed
+/// thread's last-tenant VSpace; consumed by the reaper below.
+///
+/// LANE-03: the generation stamps the exact dead thread. A scheduler
+/// slot is recycled on death, so a record carrying only the index could
+/// linger against a new-generation occupant — the reaper would then
+/// wait forever for a thread that never dies, and its trailing
+/// `delete_thread` could even kill the WRONG (live, recycled) thread.
+/// The readiness gate below treats a generation mismatch exactly like
+/// an empty slot: the recorded generation is gone, reap now.
+pub static PENDING_EXIT_VSPACES: Mutex<[(usize, u64, crate::mm::address::PhysAddr); 8]> =
+    Mutex::new([(0, 0, crate::mm::address::PhysAddr::ZERO); 8]);
 
-/// Record an exiting process's teardown intent. Bounded; a full table
+/// Record a dead/dying process's teardown intent. Bounded; a full table
 /// refuses (fail-closed — the process stays blocked, the reaper retries).
-pub fn record_pending_exit(thread_idx: usize, vspace: crate::mm::address::PhysAddr) -> bool {
+pub fn record_pending_exit(
+    thread_idx: usize,
+    generation: u64,
+    vspace: crate::mm::address::PhysAddr,
+) -> bool {
     let mut table = PENDING_EXIT_VSPACES.lock();
     for slot in table.iter_mut() {
         if slot.0 == 0 {
-            *slot = (thread_idx, vspace);
+            *slot = (thread_idx, generation, vspace);
             return true;
         }
     }
@@ -3689,12 +3881,13 @@ pub fn record_pending_exit(thread_idx: usize, vspace: crate::mm::address::PhysAd
 
 /// R-19-3 §3.10: undo a `record_pending_exit` when the CSpace destroy it
 /// preceded fails — the record was speculative and the process stays
-/// intact, so the table entry must not leak.
-pub fn release_pending_exit(thread_idx: usize) {
+/// intact, so the table entry must not leak. LANE-03: matched on
+/// `(idx, generation)` — a recycled slot's newer record must survive.
+pub fn release_pending_exit(thread_idx: usize, generation: u64) {
     let mut table = PENDING_EXIT_VSPACES.lock();
     for slot in table.iter_mut() {
-        if slot.0 == thread_idx {
-            *slot = (0, crate::mm::address::PhysAddr::ZERO);
+        if slot.0 == thread_idx && slot.1 == generation {
+            *slot = (0, 0, crate::mm::address::PhysAddr::ZERO);
         }
     }
 }
@@ -3710,7 +3903,7 @@ pub fn release_pending_exit(thread_idx: usize) {
 /// have index >= 4.
 pub fn pending_exit_names(root: crate::mm::address::PhysAddr) -> bool {
     let table = PENDING_EXIT_VSPACES.lock();
-    table.iter().any(|slot| slot.0 != 0 && slot.1 == root)
+    table.iter().any(|slot| slot.0 != 0 && slot.2 == root)
 }
 
 /// L13-T1: does any thread slot still name `root` as its VSpace? The
@@ -3747,14 +3940,16 @@ pub static A3_EXIT_BASELINE: Mutex<Option<(usize, crate::cap::space::RegistryCou
 /// next `clear_last_switched_out` retries — correct under any switch
 /// interleaving. A non-active destroy error is logged and the record
 /// dropped (that VSpace leaks, visibly, rather than wedging process exit).
-fn reap_exited_thread(thread_idx: usize) {
-    // Find the pending record.
+fn reap_exited_thread(thread_idx: usize, thread_gen: u64) {
+    // Find the pending record — LANE-03: matched on (idx, generation)
+    // so a recycled slot's newer record (or a live reoccupant) is never
+    // confused with this dead generation's teardown intent.
     let vspace = {
         let table = PENDING_EXIT_VSPACES.lock();
         let mut found = crate::mm::address::PhysAddr::ZERO;
         for slot in table.iter() {
-            if slot.0 == thread_idx {
-                found = slot.1;
+            if slot.0 == thread_idx && slot.1 == thread_gen {
+                found = slot.2;
             }
         }
         found
@@ -3777,12 +3972,10 @@ fn reap_exited_thread(thread_idx: usize) {
     // never a failure: keep the record and let the next switch retry.
     let still_active = matches!(
         destroy_result,
-        Err(
-            "cannot destroy the active VSpace"
-                | "cannot destroy a VSpace active on a CPU"
-                | "VSpace destroy already in progress"
-                | "VSpace teardown observer active"
-        )
+        Err("cannot destroy the active VSpace"
+            | "cannot destroy a VSpace active on a CPU"
+            | "VSpace destroy already in progress"
+            | "VSpace teardown observer active")
     );
     if still_active {
         return; // record stays; the next clear_last_switched_out retries
@@ -3792,8 +3985,8 @@ fn reap_exited_thread(thread_idx: usize) {
     {
         let mut table = PENDING_EXIT_VSPACES.lock();
         for slot in table.iter_mut() {
-            if slot.0 == thread_idx {
-                *slot = (0, crate::mm::address::PhysAddr::ZERO);
+            if slot.0 == thread_idx && slot.1 == thread_gen {
+                *slot = (0, 0, crate::mm::address::PhysAddr::ZERO);
             }
         }
     }
@@ -3809,7 +4002,18 @@ fn reap_exited_thread(thread_idx: usize) {
             );
         }
     }
-    let _ = delete_thread(thread_idx);
+    // LANE-03: only delete when the slot still hosts the recorded
+    // generation. On the kill path the slot is already empty (or was
+    // recycled by a new-generation occupant) — deleting unconditionally
+    // would tear down a live re-spawned thread that happens to share
+    // the index.
+    let occupant_gen = {
+        let thread = THREADS[thread_idx].lock();
+        thread.as_ref().map(|e| e.tcb.generation)
+    };
+    if occupant_gen == Some(thread_gen) {
+        let _ = delete_thread(thread_idx);
+    }
 
     // Bringup evidence: when the last pending exit is reaped and a
     // baseline exists, assert full conservation (PMM + typed registries).
@@ -3873,34 +4077,40 @@ pub extern "C" fn clear_last_switched_out() {
     }
 
     // A3 reaper sweep: process every pending exit whose thread is already
-    // dying + Inactive (permanently blocked). Runs in this (current)
-    // context with no scheduler locks held; reap_exited_thread retries
-    // while the recorded VSpace is still the active CR3 somewhere.
-    let due: [usize; 8] = {
+    // dying + Inactive (permanently blocked). LANE-03: an empty slot or a
+    // generation mismatch is equally ready — the recorded generation is
+    // gone (kill path: `delete_thread` erased it before recording), so
+    // only the VSpace teardown remains. Runs in this (current) context
+    // with no scheduler locks held; reap_exited_thread retries while the
+    // recorded VSpace is still the active CR3 somewhere.
+    let due: [(usize, u64); 8] = {
         let table = PENDING_EXIT_VSPACES.lock();
-        let mut idxs = [0usize; 8];
+        let mut idxs = [(0usize, 0u64); 8];
         let mut n = 0usize;
         for slot in table.iter() {
             if slot.0 != 0 && n < 8 {
-                idxs[n] = slot.0;
+                idxs[n] = (slot.0, slot.1);
                 n += 1;
             }
         }
         idxs
     };
-    for idx in due.iter() {
+    for (idx, thread_gen) in due.iter() {
         if *idx == 0 {
             continue;
         }
         let ready = {
             let thread = THREADS[*idx].lock();
             match thread.as_ref() {
-                Some(entry) => entry.tcb.dying && entry.tcb.state == ThreadState::Inactive,
-                None => false,
+                Some(entry) => {
+                    entry.tcb.generation != *thread_gen
+                        || (entry.tcb.dying && entry.tcb.state == ThreadState::Inactive)
+                }
+                None => true,
             }
         };
         if ready {
-            reap_exited_thread(*idx);
+            reap_exited_thread(*idx, *thread_gen);
         }
     }
 }
@@ -4008,7 +4218,13 @@ pub fn dump_fault_provenance() {
             }
             crate::serial_println!(
                 "[L13-9]   seq={} kind={} cpu={} old={} new={} new_rsp={:#x} ret_slot={:#x}",
-                e.seq, e.kind, e.cpu, e.old_idx, e.new_idx, e.new_rsp, e.ret_slot
+                e.seq,
+                e.kind,
+                e.cpu,
+                e.old_idx,
+                e.new_idx,
+                e.new_rsp,
+                e.ret_slot
             );
         }
     }
@@ -4032,7 +4248,8 @@ pub fn dump_fault_provenance() {
         });
         crate::serial_println!(
             "[L13-9] current idx={} (state,tid,kstack_top,sw_rsp,sysframe,cpu,reply_thread)={:?}",
-            idx, info
+            idx,
+            info
         );
         // L13-11: the run5/run8 rip=0 faults faulted on a window whose
         // pre-fault contents the pushed CPU frame overwrote. The residue
@@ -4048,7 +4265,8 @@ pub fn dump_fault_provenance() {
                     let base = top.saturating_sub(0x1000);
                     crate::serial_println!(
                         "[L13-11] stack window [{:#x},{:#x}) — all words:",
-                        base, top
+                        base,
+                        top
                     );
                     let mut addr = base;
                     while addr < top {
@@ -4222,7 +4440,11 @@ fn execute_switch(pending: PendingSwitch) {
             if !canonical(new_rsp) || new_rsp == 0 {
                 crate::serial_println!(
                     "[SWX-BAD] cpu={} old_idx={} new_idx={} old_rsp={:#x} new_rsp={:#x} (noncanonical/zero rsp)",
-                    cpu, old_idx, new_idx, old_rsp, new_rsp
+                    cpu,
+                    old_idx,
+                    new_idx,
+                    old_rsp,
+                    new_rsp
                 );
             }
             if canonical(new_rsp) && new_rsp != 0 {
@@ -4242,8 +4464,15 @@ fn execute_switch(pending: PendingSwitch) {
                     };
                     crate::serial_println!(
                         "[SWX-BAD] cpu={} old_idx={} old_rsp={:#x} new_idx={} new_rsp={:#x} ret_slot={:#x} assigned={} state={:?} kstack_top={:#x}",
-                        cpu, old_idx, old_rsp, new_idx, new_rsp, ret_slot,
-                        new_assigned, new_state, new_kstack
+                        cpu,
+                        old_idx,
+                        old_rsp,
+                        new_idx,
+                        new_rsp,
+                        ret_slot,
+                        new_assigned,
+                        new_state,
+                        new_kstack
                     );
                     for off in (0usize..=112).step_by(8) {
                         let w = unsafe { *((new_rsp as usize).wrapping_add(off) as *const u64) };
@@ -4292,14 +4521,24 @@ fn execute_switch(pending: PendingSwitch) {
             // KERNEL_STACKS is one contiguous static array: a single range
             // covers every slot's stack.
             let kstacks_base = unsafe { KERNEL_STACKS[0].bytes.as_ptr() as u64 };
-            let kstacks_end =
-                kstacks_base + (MAX_THREADS as u64) * (STACK_SIZE as u64);
+            let kstacks_end = kstacks_base + (MAX_THREADS as u64) * (STACK_SIZE as u64);
             let boot_ok = unsafe {
                 crate::BOOT_INFO
                     .map(|bi| {
+                        // BootInfo records the boot stack's PHYSICAL
+                        // bounds (bootloader `stack_phys`), while the
+                        // BSP idle's saved continuation rsp dereferences
+                        // through the physmap alias — accept either
+                        // domain, or the first BSP-idle resume reads as
+                        // corrupt and panics (observed deterministically
+                        // on the lane-07 svc-kill path).
                         let top = bi.kernel_stack_top;
                         let base = top.saturating_sub(bi.kernel_stack_size);
-                        new_rsp >= base && new_rsp <= top.saturating_sub(0x38)
+                        let dm = crate::mm::address::DIRECT_MAP_OFFSET;
+                        let in_win = |rsp: u64| {
+                            rsp >= base && rsp <= top.saturating_sub(0x38)
+                        };
+                        in_win(new_rsp) || (new_rsp >= dm && in_win(new_rsp - dm))
                     })
                     .unwrap_or(false)
             };
@@ -4330,7 +4569,13 @@ fn execute_switch(pending: PendingSwitch) {
                     "[L13-7] CORRUPT RESUME FRAME refused before switch_to: \
                      cpu={} old_idx={:?} new_idx={} switch_rsp={:#x} \
                      stack=[{:#x},{:#x}) ret_slot={:#x}",
-                    cpu, pending.old_idx, new_idx, new_rsp, stack_base, stack_top, ret_slot
+                    cpu,
+                    pending.old_idx,
+                    new_idx,
+                    new_rsp,
+                    stack_base,
+                    stack_top,
+                    ret_slot
                 );
                 if frame_ok {
                     for w in 0..7u64 {
@@ -4375,7 +4620,11 @@ fn execute_switch(pending: PendingSwitch) {
                     new_wait_ctx.map(|t| t.5),
                     new_wait_ctx.map(|t| t.6),
                     new_wait_ctx.map(|t| {
-                        if t.0 != 0 { (new_rsp as i64).wrapping_sub(t.0 as i64 - 56) } else { i64::MIN }
+                        if t.0 != 0 {
+                            (new_rsp as i64).wrapping_sub(t.0 as i64 - 56)
+                        } else {
+                            i64::MIN
+                        }
                     })
                 );
                 let old_state = pending.old_idx.and_then(|oi| {
@@ -4390,7 +4639,8 @@ fn execute_switch(pending: PendingSwitch) {
                 });
                 crate::serial_println!(
                     "[L13-7]   new_thread={:?} old_thread={:?}",
-                    new_state, old_state
+                    new_state,
+                    old_state
                 );
                 panic!(
                     "L13-7 corrupt resume frame: new_idx={} switch_rsp={:#x}",

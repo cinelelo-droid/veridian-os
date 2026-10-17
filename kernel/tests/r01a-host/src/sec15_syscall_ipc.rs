@@ -1931,7 +1931,7 @@ fn gate_scheduler_verbs_refuse_idle_reserved_index() {
 
     // The wake primitive is not a capability verb, but an idle index is
     // never a legitimate wake target — same fail-closed discipline.
-    let body = fn_body(&src, "pub(crate) fn unblock_thread_at");
+    let body = fn_body(&src, "pub(crate) fn unblock_thread_at<");
     let gate = body
         .find("is_idle_thread_index(thread_idx)")
         .expect("unblock_thread_at: idle-reserved gate");
