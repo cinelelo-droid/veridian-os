@@ -7194,3 +7194,8 @@ pub mod lane04_vmx_com2_tests;
 #[path = "../../../src/arch/x86_64/pit_accum.rs"]
 pub mod pit_accum;
 pub mod lane04_pit_accum_tests;
+// Lane 09 (memory-mm): spawn OOM/exhaustion rollback — SpawnGuard
+// journal coverage in the loader, retype_into_slot watermark restore on
+// alloc/insert failure (real CapabilitySpace via #[path]), spawn_component
+// teardown ordering, and the theoretical concurrent-spawn ceiling.
+pub mod mm_spawn_rollback;

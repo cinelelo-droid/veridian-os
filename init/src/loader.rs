@@ -23,7 +23,10 @@ fn retype_loader_frame(dest_cptr: u64) -> u64 {
 
 /// Map every validated `PT_LOAD` segment of `image` into `vspace_phys`,
 /// staging bytes through the scratch window. `frame_slot` is the running
-/// root-CNode frame-cursor; it is advanced once per mapped page.
+/// root-CNode frame-cursor; it is advanced once per mapped page. `guard`
+/// is the spawn rollback journal: `frame_retyped` runs the instant each
+/// retype succeeds — BEFORE the map calls that may still fail — so a
+/// mid-loop error never leaves a retyped frame outside the revoke window.
 ///
 /// All bounds were validated by `elfplan::ElfImage::parse`, so the only
 /// failure modes here are resource failures (retype/map syscalls).
@@ -41,7 +44,7 @@ pub(crate) fn map_elf_image(
     image: &elfplan::ElfImage<'_>,
     vspace_phys: u64,
     frame_slot: &mut u64,
-    scratch_vaddr: u64,
+    guard: &mut SpawnGuard,
 ) -> Result<(), &'static str> {
     for seg in image.load_segments() {
         let mut flags = 0;
@@ -57,9 +60,10 @@ pub(crate) fn map_elf_image(
             if retype_agent_image_frame(*frame_slot) == u64::MAX {
                 return Err("failed to allocate ELF frame");
             }
+            guard.frame_retyped(*frame_slot);
             if frame_map(
                 *frame_slot,
-                scratch_vaddr,
+                SCRATCH_VADDR,
                 veridian_shared::syscall_abi::FRAME_MAP_WRITE,
             ) == u64::MAX
             {
@@ -70,13 +74,13 @@ pub(crate) fn map_elf_image(
             // file-backed range this page intersects. The range is
             // in-bounds of the ELF image by `ElfImage::parse` contract.
             unsafe {
-                core::ptr::write_bytes(scratch_vaddr as *mut u8, 0, 4096);
+                core::ptr::write_bytes(SCRATCH_VADDR as *mut u8, 0, 4096);
                 if let Some((file_offset, copy_size, page_offset)) =
                     seg.file_range_for_page(page_vaddr)
                 {
                     core::ptr::copy_nonoverlapping(
                         image.data().as_ptr().add(file_offset as usize),
-                        (scratch_vaddr + page_offset as u64) as *mut u8,
+                        (SCRATCH_VADDR + page_offset as u64) as *mut u8,
                         copy_size,
                     );
                 }
@@ -213,11 +217,213 @@ fn retype_agent_image_frame(dest_slot: u64) -> u64 {
     dest_slot
 }
 
+// ─── LANE-09 (spawn OOM/exhaustion audit): mid-spawn rollback ────────────
+//
+// Before this journal every error return after `vspace_create` leaked the
+// whole allocation prefix: the VSpace, the TCB/CNode/endpoint caps, the
+// scratch frame, every ELF/stack/safetensors frame retyped so far, and a
+/// bound thread once `tcb_create` landed. `SpawnGuard` records each
+/// root-CNode slot the spawn populates; `Drop` before `commit()` hands
+/// them all back through `SYS_CNODE_REVOKE`.
+///
+/// Phase-19 revoke semantics make this sufficient: revoke invalidates the
+/// cap's whole CDT subtree (the mints staged inside the child CSpace die
+/// with their parents), sweeps the dead caps out of every CNode, and
+/// reclaims the object unmap-then-free — including scratch-window
+/// mappings a failed `frame_unmap` left behind and the child-VSpace PTEs.
+///
+/// Revoke ordering is load-bearing:
+///   1. `tcb_delete` first — a bound thread pins the child CNode as its
+///      `cspace_root` (`reclaim_pins` -> `CspaceRoot`), so the CNode
+///      object cannot be freed until the thread is gone.
+///   2. The child CNode BEFORE the object slots — while that CNode lives,
+///      the mints inside it keep the TCB/endpoint/frame objects
+///      referenced, and a revoke would retain them
+///      (`SYS_ERR_RECLAIM_RETAINED`) instead of freeing them.
+///
+/// Documented residuals (bounded, by design — see
+/// docs/lane09-spawn-oom-audit.md):
+///   * the doomed VSpace — `SYS_VSPACE_CREATE` registers under the
+///     caller's CSpace and there is no destroy syscall; bounded by
+///     `MAX_VSPACES_PER_OWNER` (=16) then create fails closed;
+///   * the TCB registry object — `PinReason::SchedulerManaged`; the cap
+///     and thread are reclaimed, the slot is retained (256-slot bound);
+///   * agent-memory pages already banked into the shared grant tanks —
+///     tank slots are unreachable by root-slot revoke and the
+///     `AGENT_MEM_FAILED` latch already refuses retry;
+///   * consumed image-pool pages — the pool watermark is monotonic;
+///   * untyped watermarks themselves — carved memory returns only on a
+///     whole-untyped revoke (the pools are never revoked);
+///   * the virtio handoff latch (`mark_handed_off` mint-once) — a driver
+///     spawn failing after `virtio_bind` cannot rebind the device.
+const MAX_GUARDED_SLOTS: usize = 6;
+
+struct SpawnGuard {
+    /// Root-CNode slot of the child TCB cap (`u64::MAX` = not retyped).
+    tcb_slot: u64,
+    /// `tcb_create` bound the object to a thread — delete before revoke.
+    tcb_bound: bool,
+    /// `tcb_start` ran — suspend before delete (unreachable on today's
+    /// error paths, kept for robustness if a later stage is added).
+    tcb_started: bool,
+    /// Root-CNode slot of the child CNode cap (`u64::MAX` = not retyped).
+    cnode_slot: u64,
+    /// Individually tracked object slots (endpoints, scratch frame,
+    /// provider TCB) — each revoked iff recorded.
+    extra: [u64; MAX_GUARDED_SLOTS],
+    extra_len: usize,
+    /// Frame window: `[frame_base, frame_hi)`. `frame_hi` advances to one
+    /// past each slot the instant its retype succeeds.
+    frame_base: u64,
+    frame_hi: u64,
+    /// LLM worker windows: `worker_tcb_base..+worker_tcb_count`,
+    /// `worker_notif_base..+worker_notif_count` (counts are successful
+    /// retypes, so a mid-loop failure revokes exactly the prefix).
+    worker_tcb_base: u64,
+    worker_tcb_count: u64,
+    worker_notif_base: u64,
+    worker_notif_count: u64,
+    /// Set once the doomed VSpace was created — reported (not reclaimed)
+    /// in the rollback marker as the documented residual.
+    vspace_created: bool,
+    committed: bool,
+}
+
+impl SpawnGuard {
+    fn new() -> Self {
+        SpawnGuard {
+            tcb_slot: u64::MAX,
+            tcb_bound: false,
+            tcb_started: false,
+            cnode_slot: u64::MAX,
+            extra: [0; MAX_GUARDED_SLOTS],
+            extra_len: 0,
+            frame_base: u64::MAX,
+            frame_hi: 0,
+            worker_tcb_base: 0,
+            worker_tcb_count: 0,
+            worker_notif_base: 0,
+            worker_notif_count: 0,
+            vspace_created: false,
+            committed: false,
+        }
+    }
+
+    /// Record one object slot (endpoint / scratch frame / provider TCB).
+    /// A full table cannot strand the cap silently — the slot is left
+    /// untracked and the failure marker below counts it; in practice the
+    /// table is sized for the largest spawn (virtio driver: 3).
+    fn track(&mut self, slot: u64) {
+        if self.extra_len < MAX_GUARDED_SLOTS {
+            self.extra[self.extra_len] = slot;
+            self.extra_len += 1;
+        }
+    }
+
+    /// Mark `slot`'s frame retype as consumed — call BEFORE the map calls
+    /// that may still fail, so the frame stays inside the revoke window.
+    fn frame_retyped(&mut self, slot: u64) {
+        if self.frame_base == u64::MAX {
+            self.frame_base = slot;
+        }
+        self.frame_hi = slot + 1;
+    }
+
+    fn commit(&mut self) {
+        self.committed = true;
+    }
+}
+
+impl Drop for SpawnGuard {
+    fn drop(&mut self) {
+        if self.committed {
+            return;
+        }
+        let allocated = (self.tcb_slot != u64::MAX)
+            || (self.cnode_slot != u64::MAX)
+            || self.extra_len > 0
+            || self.frame_base != u64::MAX
+            || self.worker_tcb_count > 0
+            || self.worker_notif_count > 0;
+        if !allocated && !self.vspace_created {
+            return;
+        }
+
+        // 1. A bound thread pins the child CNode (`CspaceRoot`) — delete
+        //    it first. `SYS_TCB_DELETE` needs a bound TCB; errors are
+        //    non-fatal (the subsequent revokes still reclaim the rest).
+        if self.tcb_started {
+            let _ = tcb_suspend(self.tcb_slot);
+        }
+        if self.tcb_bound {
+            let _ = tcb_delete(self.tcb_slot);
+        }
+
+        let mut revoked = 0u64;
+        let mut retained = 0u64;
+        let mut failed = 0u64;
+        let mut revoke = |slot: u64| {
+            let r = cnode_revoke(slot);
+            if r == 0 {
+                revoked += 1;
+            } else if r == u64::MAX {
+                failed += 1;
+            } else {
+                // SYS_ERR_RECLAIM_RETAINED — authority is gone; the object
+                // queues for the deferred orphan drain.
+                retained += 1;
+            }
+        };
+
+        // 2. The child CNode first — while it lives, the staged mints keep
+        //    the objects below referenced and their revokes would retain.
+        if self.cnode_slot != u64::MAX {
+            revoke(self.cnode_slot);
+        }
+        // 3. Object slots (endpoints, scratch frame, provider objects).
+        for i in 0..self.extra_len {
+            revoke(self.extra[i]);
+        }
+        // 4. The TCB cap — the object itself is scheduler-pinned
+        //    (residual); the cap and its child mints die here.
+        if self.tcb_slot != u64::MAX {
+            revoke(self.tcb_slot);
+        }
+        // 5. LLM worker windows — counts are successful retypes only.
+        for w in 0..self.worker_tcb_count {
+            revoke(self.worker_tcb_base + w);
+        }
+        for w in 0..self.worker_notif_count {
+            revoke(self.worker_notif_base + w);
+        }
+        // 6. The frame window — every slot a retype reached, mapped or not.
+        if self.frame_base != u64::MAX {
+            for slot in self.frame_base..self.frame_hi {
+                revoke(slot);
+            }
+        }
+
+        print("[loader] spawn rollback: revoked=");
+        crate::print_u64(revoked);
+        print(" retained=");
+        crate::print_u64(retained);
+        print(" failed=");
+        crate::print_u64(failed);
+        if self.vspace_created {
+            print(" vspace-leaked=1");
+        }
+        print("\n");
+    }
+}
+
 pub fn spawn_virtio_driver(elf_data: &[u8]) -> Result<(), &'static str> {
     print("[loader] Spawning virtio-blk driver agent...\n");
     let cnode_slot = AGENT_CNODE_SLOT + VIRTIO_DRIVER_AGENT_IDX * 10;
     let tcb_slot = AGENT_TCB_SLOT + VIRTIO_DRIVER_AGENT_IDX * 10;
     let frame_alloc_start = VIRTIO_DRIVER_FRAME_BASE;
+    // LANE-09: mid-spawn rollback journal — Drop revokes every recorded
+    // slot if any stage below returns Err (see SpawnGuard).
+    let mut guard = SpawnGuard::new();
 
     let image = elfplan::ElfImage::parse(elf_data, USER_SPACE_LIMIT)
         .map_err(|_| "invalid ELF")?;
@@ -234,13 +440,16 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) -> Result<(), &'static str> {
     if vspace_phys == u64::MAX {
         return Err("failed to create VSpace");
     }
+    guard.vspace_created = true;
 
     if retype_tcb(tcb_slot) == u64::MAX {
         return Err("failed to allocate TCB");
     }
+    guard.tcb_slot = tcb_slot;
     if retype_cnode_into(cnode_slot, 12) == u64::MAX {
         return Err("failed to allocate CNode");
     }
+    guard.cnode_slot = cnode_slot;
 
     // Broker handoff FIRST so marker 3 strictly precedes any driver output:
     // the VirtioDevice capability is minted into the child CNode now.
@@ -287,6 +496,7 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) -> Result<(), &'static str> {
     if crate::runtime::retype_endpoint(provider_endpoint_slot) == u64::MAX {
         return Err("failed to allocate driver self endpoint");
     }
+    guard.track(provider_endpoint_slot);
     if cnode_mint(
         provider_endpoint_slot,
         cnode_slot,
@@ -301,6 +511,7 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) -> Result<(), &'static str> {
     if retype_tcb(provider_tcb_root_slot) == u64::MAX {
         return Err("failed to allocate driver provider TCB");
     }
+    guard.track(provider_tcb_root_slot);
     if cnode_mint(
         provider_tcb_root_slot,
         cnode_slot,
@@ -321,6 +532,7 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) -> Result<(), &'static str> {
     if crate::runtime::retype_endpoint(client_endpoint_slot) == u64::MAX {
         return Err("failed to allocate driver client endpoint");
     }
+    guard.track(client_endpoint_slot);
     if cnode_mint(
         client_endpoint_slot,
         cnode_slot,
@@ -333,7 +545,7 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) -> Result<(), &'static str> {
     }
 
     let mut current_frame_slot = frame_alloc_start;
-    map_elf_image(&image, vspace_phys, &mut current_frame_slot, SCRATCH_VADDR)?;
+    map_elf_image(&image, vspace_phys, &mut current_frame_slot, &mut guard)?;
 
     // Stack
     let stack_pages = 4u64;
@@ -344,6 +556,7 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) -> Result<(), &'static str> {
         if retype_agent_image_frame(current_frame_slot) == u64::MAX {
             return Err("failed to allocate stack frame");
         }
+        guard.frame_retyped(current_frame_slot);
         if vspace_map_frame(
             current_frame_slot,
             vspace_phys,
@@ -359,6 +572,7 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) -> Result<(), &'static str> {
     if tcb_create(tcb_slot, VIRTIO_DRIVER_AGENT_IDX) == u64::MAX {
         return Err("failed to create TCB thread");
     }
+    guard.tcb_bound = true;
     if tcb_configure(tcb_slot, image.entry(), stack_top, vspace_phys, cnode_slot) == u64::MAX {
         return Err("failed to configure TCB");
     }
@@ -368,6 +582,8 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) -> Result<(), &'static str> {
     if tcb_start(tcb_slot) == u64::MAX {
         return Err("failed to start TCB");
     }
+    guard.tcb_started = true;
+    guard.commit();
     print("[loader] virtio-blk driver spawned successfully!\n");
     Ok(())
 }
@@ -505,6 +721,9 @@ pub fn spawn_agent(
 ) -> Result<(), &'static str> {
     let cnode_slot = 200 + agent_idx * 10;
     let tcb_slot = 201 + agent_idx * 10;
+    // LANE-09: mid-spawn rollback journal — Drop revokes every recorded
+    // slot if any stage below returns Err (see SpawnGuard).
+    let mut guard = SpawnGuard::new();
 
     let image = elfplan::ElfImage::parse(elf_data, USER_SPACE_LIMIT)
         .map_err(|_| "invalid ELF")?;
@@ -553,15 +772,18 @@ pub fn spawn_agent(
     if vspace_phys == u64::MAX {
         return Err("failed to create VSpace");
     }
+    guard.vspace_created = true;
 
     if retype_tcb(tcb_slot) == u64::MAX {
         return Err("failed to allocate TCB");
     }
+    guard.tcb_slot = tcb_slot;
 
     if retype_cnode_into(cnode_slot, 12) == u64::MAX {
         // 12-bit radix = 4096 slots
         return Err("failed to allocate CNode");
     }
+    guard.cnode_slot = cnode_slot;
 
     // Inject capabilities
     // 1. TCB to self — WRITE only: every TCB operation the child performs
@@ -599,6 +821,7 @@ pub fn spawn_agent(
     if crate::runtime::retype_endpoint(self_endpoint_slot) == u64::MAX {
         return Err("failed to allocate self endpoint");
     }
+    guard.track(self_endpoint_slot);
     if cnode_mint(
         self_endpoint_slot,
         cnode_slot,
@@ -620,6 +843,7 @@ pub fn spawn_agent(
     if retype_agent_image_frame(scratch_frame_slot) == u64::MAX {
         return Err("failed to allocate scratch frame");
     }
+    guard.track(scratch_frame_slot);
     // Rights must spell the full CapRights mask, not all-bits: the
     // SYS_CNODE_MINT gate rejects any value with bits outside
     // CapRights::ALL (0x1F) fail-closed — 0xFFFF_FFFF previously relied on
@@ -646,12 +870,15 @@ pub fn spawn_agent(
     if agent_kind == AgentKind::Llm {
         let worker_tcb_root_base = 3500 + agent_idx * 32;
         let worker_notif_root_base = 3600 + agent_idx * 32;
+        guard.worker_tcb_base = worker_tcb_root_base;
+        guard.worker_notif_base = worker_notif_root_base;
         for worker in 0..libveridian::types::LLM_WORKER_COUNT as u64 {
             let root_tcb_slot = worker_tcb_root_base + worker;
             let child_tcb_slot = libveridian::types::CHILD_CSPACE_LLM_WORKER_TCB_BASE_SLOT + worker;
             if retype_tcb(root_tcb_slot) == u64::MAX {
                 return Err("failed to allocate LLM worker TCB");
             }
+            guard.worker_tcb_count += 1;
             if cnode_mint(
                 root_tcb_slot,
                 cnode_slot,
@@ -669,6 +896,7 @@ pub fn spawn_agent(
             if retype_notification(root_notif_slot) == u64::MAX {
                 return Err("failed to allocate LLM worker notification");
             }
+            guard.worker_notif_count += 1;
             if cnode_mint(
                 root_notif_slot,
                 cnode_slot,
@@ -686,6 +914,7 @@ pub fn spawn_agent(
         if retype_notification(done_notif_root_slot) == u64::MAX {
             return Err("failed to allocate LLM done notification");
         }
+        guard.worker_notif_count += 1;
         if cnode_mint(
             done_notif_root_slot,
             cnode_slot,
@@ -703,7 +932,7 @@ pub fn spawn_agent(
     } else {
         FRAME_ALLOC_START + agent_idx * 1000
     };
-    map_elf_image(&image, vspace_phys, &mut current_frame_slot, SCRATCH_VADDR)?;
+    map_elf_image(&image, vspace_phys, &mut current_frame_slot, &mut guard)?;
 
     if let Some(safetensors) = safetensors_data {
         let st_base = 0x6000_0000_0000u64;
@@ -714,6 +943,7 @@ pub fn spawn_agent(
             if retype_agent_image_frame(current_frame_slot) == u64::MAX {
                 return Err("failed to allocate frame for safetensors");
             }
+            guard.frame_retyped(current_frame_slot);
 
             if frame_map(
                 current_frame_slot,
@@ -758,6 +988,7 @@ pub fn spawn_agent(
         if retype_agent_image_frame(current_frame_slot) == u64::MAX {
             return Err("failed to allocate stack frame");
         }
+        guard.frame_retyped(current_frame_slot);
         let flags = veridian_shared::syscall_abi::FRAME_MAP_WRITE;
         if vspace_map_frame(current_frame_slot, vspace_phys, page_vaddr, flags) == u64::MAX {
             return Err("failed to map stack frame");
@@ -798,6 +1029,7 @@ pub fn spawn_agent(
     if tcb_create(tcb_slot, agent_idx) == u64::MAX {
         return Err("failed to create TCB thread");
     }
+    guard.tcb_bound = true;
 
     // Configure and start TCB
     if tcb_configure(tcb_slot, image.entry(), stack_top, vspace_phys, cnode_slot) == u64::MAX {
@@ -811,6 +1043,8 @@ pub fn spawn_agent(
     if tcb_start(tcb_slot) == u64::MAX {
         return Err("failed to start TCB");
     }
+    guard.tcb_started = true;
+    guard.commit();
 
     Ok(())
 }

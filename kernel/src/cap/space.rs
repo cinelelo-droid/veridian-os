@@ -1606,6 +1606,19 @@ impl CapabilitySpace {
             }
         }
 
+        // LANE-09 (spawn OOM/exhaustion audit): the watermark captured
+        // here is the rollback point — `untyped.retype` below advances it
+        // BEFORE the registry object exists, so every later failure must
+        // restore it or the carved region is charged to the untyped with
+        // no object ever owning it. Untyped memory only returns on a
+        // whole-untyped revoke, so a registry-full retry loop would
+        // otherwise convert a recoverable condition into permanent pool
+        // exhaustion (count*object_size lost per failed call).
+        let prior_watermark = self
+            .untyped(source_untyped_id)
+            .map(|untyped| untyped.watermark)
+            .unwrap_or(0);
+
         let retyped = {
             let Some(untyped) = self.untyped_mut(source_untyped_id) else {
                 crate::serial_println!("[CAP] retype_into_slot: invalid Untyped object");
@@ -1645,69 +1658,109 @@ impl CapabilitySpace {
         // REVOKE is always granted, EXECUTE comes from the family mask.
         let created_rights = created_cap_rights(object_type, source_rights);
 
-        let new_cap = match object_type {
-            CapType::Endpoint => {
-                let handle = self.alloc_endpoint(IpcEndpoint::new())?;
-                self.endpoints[(handle.id - 1) as usize].parent = parent_ref;
-                Capability::for_object(CapType::Endpoint, created_rights, handle)
+        // LANE-09 (spawn OOM/exhaustion audit): the carve above already
+        // advanced the untyped watermark. A registry alloc failure below
+        // leaves NO object owning the carved region — restore the
+        // watermark so a registry-full retry does not permanently burn
+        // untyped bytes. Closure form keeps the `?` arms intact while
+        // funneling every alloc error through one unwind point.
+        let alloc_result: Result<Capability, &'static str> = (|| {
+            Ok(match object_type {
+                CapType::Endpoint => {
+                    let handle = self.alloc_endpoint(IpcEndpoint::new())?;
+                    self.endpoints[(handle.id - 1) as usize].parent = parent_ref;
+                    Capability::for_object(CapType::Endpoint, created_rights, handle)
+                }
+                CapType::Notification => {
+                    let handle = self.alloc_notification(Notification::new())?;
+                    self.notifications[(handle.id - 1) as usize].parent = parent_ref;
+                    Capability::for_object(CapType::Notification, created_rights, handle)
+                }
+                CapType::CNode => {
+                    let cnode = CNode::new(object_size_bits, 0, 0)
+                        .ok_or("failed to create CNode (slots pool full)")?;
+                    let handle = self.alloc_cnode(cnode)?;
+                    self.cnodes[(handle.id - 1) as usize].parent = parent_ref;
+                    Capability::for_object(CapType::CNode, created_rights, handle)
+                }
+                CapType::Tcb => {
+                    let handle = self.alloc_tcb(TcbObject {
+                        _phys_base: retyped.phys_base,
+                        _size_bits: object_size_bits,
+                        priority: 128,
+                        bound_thread_idx: None,
+                        bound_thread_gen: 0,
+                    })?;
+                    self.tcbs[(handle.id - 1) as usize].parent = parent_ref;
+                    Capability::for_object(CapType::Tcb, created_rights, handle)
+                }
+                CapType::Frame => {
+                    let handle = self.alloc_frame(FrameObject {
+                        phys_base: retyped.phys_base,
+                        size_bits: object_size_bits,
+                        // L13-6: generation-exact owner stamp — a recycled
+                        // root id cannot alias this object into the newer
+                        // occupant's epoch at the share gates.
+                        owner_cspace_root: self.cspace_root_stamp(root_cnode_id),
+                        mappings: [None; MAX_MAPPINGS],
+                        dma_ref_count: 0,
+                        pmm_order: None,
+                    })?;
+                    self.frames[(handle.id - 1) as usize].parent = parent_ref;
+                    Capability::for_object(CapType::Frame, created_rights, handle)
+                }
+                CapType::IoMem => {
+                    let handle = self.alloc_frame(FrameObject {
+                        phys_base: retyped.phys_base,
+                        size_bits: object_size_bits,
+                        // L13-6: generation-exact owner stamp — a recycled
+                        // root id cannot alias this object into the newer
+                        // occupant's epoch at the share gates.
+                        owner_cspace_root: self.cspace_root_stamp(root_cnode_id),
+                        mappings: [None; MAX_MAPPINGS],
+                        dma_ref_count: 0,
+                        pmm_order: None,
+                    })?;
+                    self.frames[(handle.id - 1) as usize].parent = parent_ref;
+                    Capability::for_object(CapType::IoMem, created_rights, handle)
+                }
+                _ => unreachable!("validated by validate_retype_request"),
+            })
+        })();
+
+        let new_cap = match alloc_result {
+            Ok(cap) => cap,
+            Err(err) => {
+                // No registry object exists for the carve — hand the
+                // region back to the untyped so the failure is clean and
+                // the retry sees the same headroom it started with.
+                if let Some(untyped) = self.untyped_mut(source_untyped_id) {
+                    untyped.watermark = prior_watermark;
+                }
+                return Err(err);
             }
-            CapType::Notification => {
-                let handle = self.alloc_notification(Notification::new())?;
-                self.notifications[(handle.id - 1) as usize].parent = parent_ref;
-                Capability::for_object(CapType::Notification, created_rights, handle)
-            }
-            CapType::CNode => {
-                let cnode = CNode::new(object_size_bits, 0, 0)
-                    .ok_or("failed to create CNode (slots pool full)")?;
-                let handle = self.alloc_cnode(cnode)?;
-                self.cnodes[(handle.id - 1) as usize].parent = parent_ref;
-                Capability::for_object(CapType::CNode, created_rights, handle)
-            }
-            CapType::Tcb => {
-                let handle = self.alloc_tcb(TcbObject {
-                    _phys_base: retyped.phys_base,
-                    _size_bits: object_size_bits,
-                    priority: 128,
-                    bound_thread_idx: None,
-                    bound_thread_gen: 0,
-                })?;
-                self.tcbs[(handle.id - 1) as usize].parent = parent_ref;
-                Capability::for_object(CapType::Tcb, created_rights, handle)
-            }
-            CapType::Frame => {
-                let handle = self.alloc_frame(FrameObject {
-                    phys_base: retyped.phys_base,
-                    size_bits: object_size_bits,
-                    // L13-6: generation-exact owner stamp — a recycled
-                    // root id cannot alias this object into the newer
-                    // occupant's epoch at the share gates.
-                    owner_cspace_root: self.cspace_root_stamp(root_cnode_id),
-                    mappings: [None; MAX_MAPPINGS],
-                    dma_ref_count: 0,
-                    pmm_order: None,
-                })?;
-                self.frames[(handle.id - 1) as usize].parent = parent_ref;
-                Capability::for_object(CapType::Frame, created_rights, handle)
-            }
-            CapType::IoMem => {
-                let handle = self.alloc_frame(FrameObject {
-                    phys_base: retyped.phys_base,
-                    size_bits: object_size_bits,
-                    // L13-6: generation-exact owner stamp — a recycled
-                    // root id cannot alias this object into the newer
-                    // occupant's epoch at the share gates.
-                    owner_cspace_root: self.cspace_root_stamp(root_cnode_id),
-                    mappings: [None; MAX_MAPPINGS],
-                    dma_ref_count: 0,
-                    pmm_order: None,
-                })?;
-                self.frames[(handle.id - 1) as usize].parent = parent_ref;
-                Capability::for_object(CapType::IoMem, created_rights, handle)
-            }
-            _ => unreachable!("validated by validate_retype_request"),
         };
 
-        self.insert_cap_slot(root_cnode_id, dest_slot, new_cap.clone(), root_cnode_id)?;
+        if let Err(err) =
+            self.insert_cap_slot(root_cnode_id, dest_slot, new_cap.clone(), root_cnode_id)
+        {
+            // The object exists but was never installed: drop it through
+            // the same orphan helper the reclaim pass uses, THEN restore
+            // the watermark — but only when the drop actually happened.
+            // A TCB is scheduler-pinned (`free_orphan` returns false): it
+            // still names the carved range, so the watermark must stay
+            // consumed or a later retype could re-issue the same range to
+            // a second owner (capability aliasing). That residual is
+            // bounded and consistent with monotonic-untyped semantics.
+            let mut report = DestroyCspaceReport::empty();
+            let freed = self.free_orphan(object_type, new_cap.object_handle(), &mut report);
+            if freed {
+                if let Some(untyped) = self.untyped_mut(source_untyped_id) {
+                    untyped.watermark = prior_watermark;
+                }
+            }
+            return Err(err);
+        }
         Ok(new_cap)
     }
 
