@@ -30,15 +30,16 @@ use libveridian::types::{
     MessageRegisters, RecvOutput,
 };
 use veridian_shared::d3_contract::{
-    pack_chunk_words, splice_write_chunk, D3_CHUNK_BYTES, D3_CHUNK_DATA_WORDS, D3_OP_CHUNK,
-    D3_OP_DONE, D3_OP_ERR,
+    pack_chunk_words, pack_list_record, splice_write_chunk, D3_CHUNK_BYTES, D3_CHUNK_DATA_WORDS,
+    D3_OP_CHUNK, D3_OP_DONE, D3_OP_ERR,
     D3_OP_HELLO, D3_OP_LOAD_RANGE, D3_OP_STORE_CHUNK, D3_OP_STORE_RANGE, D3_VFS_CLOSE,
-    D3_VFS_HELLO, D3_VFS_OPEN, D3_VFS_READ, D3_VFS_REMOUNT, D3_VFS_STAGE_BYTES,
-    D3_VFS_SYNC, D3_VFS_UNMOUNT, D3_VFS_WCHUNK, D3_VFS_WRITE,
+    D3_VFS_HELLO, D3_VFS_LIST, D3_VFS_LIST_ENTRY_BYTES, D3_VFS_OPEN, D3_VFS_READ,
+    D3_VFS_REMOUNT, D3_VFS_STAGE_BYTES, D3_VFS_STAT, D3_VFS_SYNC, D3_VFS_UNMOUNT, D3_VFS_WCHUNK,
+    D3_VFS_WRITE,
 };
 use veridian_vfs_proto::{
-    BlockVfsTransport, BufferRef, FileDescriptor, FileMode, OpenFlags, PathRef, ProcessId,
-    VfsClient, VfsError, VfsResult,
+    BlockVfsTransport, BufferRef, FileDescriptor, FileMode, FileType, OpenFlags, PathRef,
+    ProcessId, VfsClient, VfsError, VfsResult,
 };
 
 /// Fail-visible deadline for every provider hop (C1 typed timeouts).
@@ -231,7 +232,10 @@ fn remount_into(slot: &mut Option<VfsClient<Mounted>>) -> bool {
 /// the write-through commit point, UNMOUNT drops the mounted client
 /// wholesale (every handle dies with it and the staged write coverage
 /// drains), REMOUNT rebuilds it from a fresh superblock probe through
-/// the provider. While unmounted every file op — and SYNC — replies ERR.
+/// the provider, and the navigation ops serve directory enumeration
+/// (LIST, a bounded record chunk-stream) and name → metadata probes
+/// (STAT, one typed reply word-set — a name miss is a clean ERR, never
+/// a hang). While unmounted every file op — and SYNC — replies ERR.
 fn serve() -> ! {
     let mut out = [0u64; 16];
     loop {
@@ -400,6 +404,69 @@ fn serve() -> ! {
                 } else {
                     print("[VFS] FAIL reason=remount\n");
                     send_one(target, D3_OP_ERR);
+                }
+            }
+            D3_VFS_LIST => {
+                // Directory enumeration: serialize the mounted entry
+                // table into FILE_BUF as fixed D3_VFS_LIST_ENTRY_BYTES
+                // records, then stream it back on the READ reply
+                // discipline (chunk messages + DONE) — a bounded
+                // payload (≤ 6 × 80 = 480 B) that mints no handle.
+                // Unmounted fails closed.
+                let Some(client) = client.as_ref() else {
+                    send_one(target, D3_OP_ERR);
+                    continue;
+                };
+                let file_buf = unsafe { &mut *(&raw mut FILE_BUF) };
+                let mut off = 0usize;
+                let listed = client.transport().for_each_entry(|name, byte_len| {
+                    if off + D3_VFS_LIST_ENTRY_BYTES <= file_buf.len()
+                        && pack_list_record(
+                            &mut file_buf[off..off + D3_VFS_LIST_ENTRY_BYTES],
+                            name,
+                            byte_len,
+                        )
+                    {
+                        off += D3_VFS_LIST_ENTRY_BYTES;
+                    }
+                });
+                print("[D3] vfs server: list entries=");
+                print_hex(listed as u64);
+                print("\n");
+                send_chunked(target, &file_buf[..off]);
+            }
+            D3_VFS_STAT => {
+                // Name → metadata probe: resolve directly against the
+                // mounted entry table (no handle is minted — a stat can
+                // never exhaust the table). A miss is a clean ERR word,
+                // never a hang; an OK reply is one 8-word message
+                // [D3_VFS_STAT, exists, byte_len, file_type, writable,
+                // 0,0,0] — the echoed op tags it, so payload values can
+                // never alias ERR/DONE.
+                let Some(client) = client.as_ref() else {
+                    send_one(target, D3_OP_ERR);
+                    continue;
+                };
+                let name = name_from_words(&out[5..9]);
+                let name_len = name.iter().position(|&byte| byte == 0).unwrap_or(32);
+                match client.transport().stat_name(&name[..name_len]) {
+                    Some((byte_len, writable)) => {
+                        let reply = [
+                            D3_VFS_STAT,
+                            1, // exists
+                            byte_len,
+                            FileType::File.raw() as u64,
+                            writable as u64,
+                            0,
+                            0,
+                            0,
+                        ];
+                        let _ = send_words(target, &reply);
+                    }
+                    None => {
+                        print("[VFS] stat miss\n");
+                        send_one(target, D3_OP_ERR);
+                    }
                 }
             }
             _ => {

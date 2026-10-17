@@ -190,6 +190,35 @@ where
         })
     }
 
+    /// Directory enumeration (the D3_VFS_LIST wire op's backend): `emit`
+    /// fires once per mounted entry in superblock order as
+    /// `(name, byte_len)`. A pure probe — no handle is minted and open
+    /// state is untouched. Returns the live entry count.
+    pub fn for_each_entry(&self, mut emit: impl FnMut(&[u8], u64)) -> usize {
+        for entry in &self.entries[..self.entry_count] {
+            emit(&entry.name[..entry.name_len as usize], entry.byte_len);
+        }
+        self.entry_count
+    }
+
+    /// Name → `(byte_len, writable)` for the D3_VFS_STAT wire op: a pure
+    /// directory probe — no handle is minted, so a stat can never
+    /// exhaust the handle table or perturb open state. `None` = the
+    /// name is not in the mount (the wire's clean error). A single
+    /// leading '/' is stripped, matching `send_open`'s normalization.
+    pub fn stat_name(&self, name: &[u8]) -> Option<(u64, bool)> {
+        let name = name.strip_prefix(b"/").unwrap_or(name);
+        if name.is_empty() || name.len() > D1_NAME_LEN {
+            return None;
+        }
+        self.entries[..self.entry_count]
+            .iter()
+            .find(|entry| {
+                entry.name_len as usize == name.len() && entry.name[..name.len()] == *name
+            })
+            .map(|entry| (entry.byte_len, entry.writable))
+    }
+
     fn handle_index(&self, handle: VfsHandle, owner: ProcessId) -> Option<usize> {
         self.handles.iter().position(|slot| {
             slot.is_some_and(|open| open.handle == handle && open.owner == owner)

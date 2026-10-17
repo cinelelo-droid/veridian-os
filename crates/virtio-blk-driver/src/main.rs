@@ -810,8 +810,12 @@ pub extern "C" fn _start(_arg0: u64, _arg1: u64) -> ! {
 /// separate vfs_server, verifying byte equality against its own device
 /// read, then writes `scratch.bin` (the writable-masked entry) through a
 /// D3_VFS_WCHUNK stream + D3_VFS_WRITE commit and reads it back through a
-/// fresh handle. The two roles are separate threads and use separate
-/// receive endpoints (the loader provisions both).
+/// fresh handle. After the unmount/remount persistence round-trip it
+/// exercises the navigation ops: D3_VFS_LIST must enumerate all four
+/// mounted files with their sizes, D3_VFS_STAT must report scratch.bin's
+/// size/type/writability, and a stat on a missing name must answer a
+/// clean ERR — never a hang. The two roles are separate threads and use
+/// separate receive endpoints (the loader provisions both).
 #[cfg(feature = "storage-d1")]
 mod d3b {
     use super::*;
@@ -1019,6 +1023,13 @@ mod d3b {
         // scratch.bin back through the fresh mount and verify the
         // written bytes survived the mount cycle.
         persistence_roundtrip(vfs_ep);
+
+        // ── File-navigation ops on the same wire: LIST must enumerate
+        // every mounted file (names + sizes, superblock order), STAT on
+        // scratch.bin must report the size the remounted FS still
+        // carries, and STAT on a name that does not resolve must
+        // answer a clean ERR word — bounded, never a hang.
+        navigation_ops(vfs_ep);
         park();
     }
 
@@ -1224,6 +1235,135 @@ mod d3b {
             print("[D3] client persistence readback: FAIL bytes-or-mismatch\n");
             park();
         }
+    }
+
+    /// Client-side LIST through the server: `[D3_VFS_LIST]` alone — the
+    /// reply is a chunk stream of fixed [`d3::D3_VFS_LIST_ENTRY_BYTES`]
+    /// records + DONE (the READ reply discipline minus the handle).
+    /// `buf` bounds the accepted payload; the caller validates the
+    /// whole-record count.
+    fn vfs_list(vfs_ep: u64, buf: &mut [u8], rx: &mut [u64; 16]) -> Result<usize, ()> {
+        let mut msg = MessageRegisters::new();
+        msg.words[0] = d3::D3_VFS_LIST;
+        msg.info.length = 1;
+        ipc_send(vfs_ep, &msg);
+        let mut received = 0usize;
+        loop {
+            let w0 = recv_words(CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT, rx, OP_TIMEOUT_US);
+            if w0 == d3::D3_OP_DONE {
+                // The chunk tail is zero-padded to the 48-byte stride
+                // (the READ reply discipline has no length word), so the
+                // counted extent overshoots the real payload by < 48
+                // bytes. The payload is whole 80-byte records and the
+                // padding always fits inside one record slot, so the
+                // record floor of the extent is the exact length.
+                return Ok(received - received % d3::D3_VFS_LIST_ENTRY_BYTES);
+            }
+            if w0 != d3::D3_OP_CHUNK || w0 >= u64::MAX - 2 {
+                return Err(());
+            }
+            let off = rx[5] as usize;
+            if off + d3::D3_CHUNK_BYTES > buf.len() {
+                return Err(());
+            }
+            for i in 0..d3::D3_CHUNK_DATA_WORDS {
+                let word = rx[6 + i];
+                buf[off + i * 8..off + i * 8 + 8].copy_from_slice(&word.to_le_bytes());
+            }
+            received += d3::D3_CHUNK_BYTES;
+        }
+    }
+
+    /// Client-side STAT through the server: `[D3_VFS_STAT, name0..3]`.
+    /// Returns the reply word0 — on a `D3_VFS_STAT` tag the fields land
+    /// at `rx[5..9]` (exists, byte_len, file_type, writable). A name
+    /// miss replies `D3_OP_ERR` — a clean, bounded error that can never
+    /// alias a transport failure (a hang rides the top of u64).
+    fn vfs_stat(vfs_ep: u64, name: &str, rx: &mut [u64; 16]) -> u64 {
+        let mut msg = MessageRegisters::new();
+        msg.words[0] = d3::D3_VFS_STAT;
+        let name_words = ServiceName::from_str(name).into_words();
+        msg.words[1..5].copy_from_slice(&name_words);
+        msg.info.length = 5;
+        ipc_send(vfs_ep, &msg);
+        recv_words(CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT, rx, OP_TIMEOUT_US)
+    }
+
+    /// File-navigation evidence after the persistence readback: LIST
+    /// must enumerate all four mounted files with their on-device
+    /// sizes, STAT on scratch.bin must report the size the remounted
+    /// FS still carries (write-in-place lands bytes, never metadata —
+    /// the entry's byte_len is the file's declared size), and STAT on
+    /// a name that does not resolve must answer a clean ERR word.
+    fn navigation_ops(vfs_ep: u64) {
+        let mut rx = [0u64; 16];
+
+        // LIST — one chunk stream of fixed [name_len][byte_len][name]
+        // records, whole records only.
+        let mut listing = [0u8; d3::D3_VFS_LIST_MAX_BYTES];
+        let listed = match vfs_list(vfs_ep, &mut listing, &mut rx) {
+            Ok(bytes) if bytes % d3::D3_VFS_LIST_ENTRY_BYTES == 0 => bytes,
+            _ => {
+                print("[D3] FAIL reason=vfs-list\n");
+                park();
+            }
+        };
+        const EXPECTED: [(&[u8], u64); 4] = [
+            (b"hello.txt", 49),
+            (b"about.txt", 57),
+            (b"multisector.bin", 768),
+            (b"scratch.bin", 512),
+        ];
+        // Every expected name must appear exactly once, with its size;
+        // a duplicate, an unknown name, or a wrong size fails closed.
+        let mut seen = 0u8;
+        let mut recs_ok = listed / d3::D3_VFS_LIST_ENTRY_BYTES == EXPECTED.len();
+        for rec in listing[..listed].chunks_exact(d3::D3_VFS_LIST_ENTRY_BYTES) {
+            let name_len = u64::from_le_bytes(rec[..8].try_into().unwrap()) as usize;
+            let byte_len = u64::from_le_bytes(rec[8..16].try_into().unwrap());
+            if name_len == 0 || name_len > d3::D3_VFS_LIST_NAME_LEN {
+                recs_ok = false;
+                break;
+            }
+            let name = &rec[16..16 + name_len];
+            match EXPECTED.iter().position(|(want, _)| *want == name) {
+                Some(index) if EXPECTED[index].1 == byte_len && seen & (1 << index) == 0 => {
+                    seen |= 1 << index;
+                }
+                _ => recs_ok = false,
+            }
+        }
+        if recs_ok && seen == (1 << EXPECTED.len()) - 1 {
+            print("[D3] client list via server: PASS files=4\n");
+        } else {
+            print("[D3] FAIL reason=vfs-list-entries\n");
+            park();
+        }
+
+        // STAT hit — scratch.bin reports its fixed-length size after the
+        // write round-trip; the ADR-0008 mask bit rides word4 of the
+        // typed reply.
+        let hit = vfs_stat(vfs_ep, "scratch.bin", &mut rx);
+        let stat_ok = hit == d3::D3_VFS_STAT
+            && rx[5] == 1 // exists
+            && rx[6] == 512 // byte_len
+            && rx[7] == u64::from(veridian_vfs_proto::FileType::File.raw())
+            && rx[8] == 1; // writable mask bit
+        if !stat_ok {
+            print("[D3] FAIL reason=vfs-stat\n");
+            park();
+        }
+
+        // STAT miss — a name that does not resolve answers a clean ERR
+        // word, bounded: a hang (a silent server) would ride the top of
+        // u64 off the recv timeout instead, and a typed reply with
+        // exists=0 would pass the tag check — neither counts.
+        let miss = vfs_stat(vfs_ep, "nonexistent.bin", &mut rx);
+        if miss != d3::D3_OP_ERR {
+            print("[D3] FAIL reason=vfs-stat-miss\n");
+            park();
+        }
+        print("[D3] client stat via server: PASS size=512 miss=err\n");
     }
 
     /// The `blk` provider server thread: a pure RECV+SEND loop (no

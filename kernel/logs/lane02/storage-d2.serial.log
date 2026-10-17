@@ -9,7 +9,7 @@ BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [ INFO]: bootloader\src\main.rs@092: [BOOT] Loading initrd...
 [ INFO]: bootloader\src\main.rs@103: [BOOT] Initrd loaded: 4983672 bytes at phys 0xcba5000
 [ INFO]: bootloader\src\main.rs@112: [BOOT] Loading initramfs...
-[ INFO]: bootloader\src\main.rs@123: [BOOT] Initramfs loaded: 16066560 bytes at phys 0xa0c6000
+[ INFO]: bootloader\src\main.rs@123: [BOOT] Initramfs loaded: 16076800 bytes at phys 0xa0c1000
 [ INFO]: bootloader\src\main.rs@138: [BOOT] ACPI RSDP found at 0xfb7e000
 [ INFO]: bootloader\src\main.rs@148: [BOOT] Kernel stack: 0xcaa5000-0xcba5000
 [ INFO]: bootloader\src\main.rs@152: [BOOT] Setting up page tables...
@@ -40,7 +40,7 @@ BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [PMM init] region: 0x100000 - 0x800000
 [PMM init] region: 0x808000 - 0x80b000
 [PMM init] region: 0x80c000 - 0x811000
-[PMM init] region: 0x1780000 - 0xa0c6000
+[PMM init] region: 0x1780000 - 0xa0c1000
 [PMM init] region: 0xbf8c000 - 0xcaa5000
 [PMM init] region: 0xde44000 - 0xde75000
 [PMM init] region: 0xe0f3000 - 0xe0f5000
@@ -48,16 +48,16 @@ BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [PMM init] region: 0xe786000 - 0xe788000
 [PMM init] region: 0xfe00000 - 0xfe46000
 [PMM] reservation self-test passed (17 ranges)
-[KERN] PMM: 25138 frames available (98 MiB usable)
+[KERN] PMM: 25133 frames available (98 MiB usable)
 [VMM] Setting up Direct Physical Map: 1 GiB at 0xffff800000000000
 [VMM] Direct Physical Map: 1024 MiB mapped (1 PDPT entries)
 [PMM] Switched to Direct Physical Map for metadata access
 [PMM] Buddy Allocator Statistics:
-[PMM]   Total: 25138 frames (98 MiB)
-[PMM]   Free:  25130 frames (98 MiB)
+[PMM]   Total: 25133 frames (98 MiB)
+[PMM]   Free:  25125 frames (98 MiB)
 [PMM]   Used:  8 frames (32 KiB)
-[PMM]   Color 0 Order 1: 1 blocks × 8 KiB = 8 KiB
-[PMM]   Color 0 Order 2: 6 blocks × 16 KiB = 96 KiB
+[PMM]   Color 0 Order 0: 1 blocks × 4 KiB = 4 KiB
+[PMM]   Color 0 Order 2: 5 blocks × 16 KiB = 80 KiB
 [PMM]   Color 0 Order 3: 2 blocks × 32 KiB = 64 KiB
 [PMM]   Color 0 Order 4: 4 blocks × 64 KiB = 256 KiB
 [PMM]   Color 0 Order 5: 2 blocks × 128 KiB = 256 KiB
@@ -78,7 +78,7 @@ BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [VMM]   ✓ Map → write → translate → unmap cycle OK
 [VMM] All self-tests passed ✓
 [KERN] Memory management initialized ✓
-[TELEMETRY] Shared telemetry page initialized at phys 0xa0c4000
+[TELEMETRY] Shared telemetry page initialized at phys 0xfe45000
 [ACPI] RSDP found phys=0xfb7e000 revision=0 rsdt=0xfb7d000 xsdt=0x0
 [ACPI] table FACP found phys=0xfb79000 length=244
 [ACPI] table APIC found phys=0xfb78000 length=120
@@ -118,12 +118,12 @@ BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [IOMMU][VT-d] device scope type=1 bus=0x00 dev=0x1f fn=2 enum_id=0
 [IOMMU][VT-d] device scope type=1 bus=0x00 dev=0x1f fn=3 enum_id=0
 [IOMMU][VT-d] DRHD segment=0 base=0xfed90000 include_all=false scopes=8
-[IOMMU][VT-d] prepared Root/Context tables segment=0 root=0xca9a000 context=0xca9b000 programmed=false
+[IOMMU][VT-d] prepared Root/Context tables segment=0 root=0xca9f000 context=0xbfa0000 programmed=false
 [IOMMU] IVRS missing
 [IOMMU] backend=IntelVtd units=1
 [IOMMU] backend=AmdVi units=0
 [IOMMU] program blocked domains start confirm_te=false
-[IOMMU] domain id=0 state=Blocked root=0xca9c000
+[IOMMU] domain id=0 state=Blocked root=0xbfa1000
 [IOMMU] device bdf=0000:00:00.0 domain=0 state=Blocked programmed=false
 [IOMMU] device bdf=0000:00:01.0 domain=0 state=Blocked programmed=false
 [IOMMU] device bdf=0000:00:02.0 domain=0 state=Blocked programmed=false
@@ -132,16 +132,16 @@ BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [IOMMU] device bdf=0000:00:1f.2 domain=0 state=Blocked programmed=false
 [IOMMU] device bdf=0000:00:1f.3 domain=0 state=Blocked programmed=false
 [IOMMU][VT-d] program start unit=0 segment=0 base=0xfed90000 confirm_te=false
-[IOMMU][VT-d] root table=0xca9a000 context table=0xca9b000 default_context_present=false
+[IOMMU][VT-d] root table=0xca9f000 context table=0xbfa0000 default_context_present=false
 [IOMMU][VT-d] cap=0x80d2008c222f0606 ecap=0x0000000000f00f4a gsts=0x00000000
 [IOMMU][VT-d] unit=0 fault status clear
 [IOMMU][VT-d] dry-run complete, TE not enabled
 [IOMMU] program summary dry_run=true devices=7 blocked=7 gpu_blocked=0 intel_units=1 amd_units=0 te_enabled_units=0
 [IOMMU] summary units=1 domains=1 assignments=7 table_pages=3
 [IOMMU] default policy=blocked
-[IOMMU] prepared table kind=IntelRootTable phys=0xca9a000 aligned_4k=true zeroed=true programmed=false
-[IOMMU] prepared table kind=IntelContextTable phys=0xca9b000 aligned_4k=true zeroed=true programmed=false
-[IOMMU] prepared table kind=IntelSecondLevelRoot phys=0xca9c000 aligned_4k=true zeroed=true programmed=false
+[IOMMU] prepared table kind=IntelRootTable phys=0xca9f000 aligned_4k=true zeroed=true programmed=false
+[IOMMU] prepared table kind=IntelContextTable phys=0xbfa0000 aligned_4k=true zeroed=true programmed=false
+[IOMMU] prepared table kind=IntelSecondLevelRoot phys=0xbfa1000 aligned_4k=true zeroed=true programmed=false
 [IOMMU] program complete dry_run=true te_enabled_units=0
 [PHASE3] iommu self-test start
 [PHASE3] iommu roundtrip SKIP reason=translation-not-enabled
@@ -150,8 +150,8 @@ BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [D1] blk device found bdf=0000:00:03.0 vendor=1af4 device=1042
 [PHASE4] virtio-pci transport initialized
 [PHASE4] broker MMIO grant issued base=0xc000000000 len=0x10000
-[IOMMU] authorized guest-candidate domain id=1 root=0xbfa0000
-[IOMMU][VT-d] context programmed bdf=0000:00:03.0 did=1 slpt=0xbfa0000 ce@0xca9b180
+[IOMMU] authorized guest-candidate domain id=1 root=0xbfa5000
+[IOMMU][VT-d] context programmed bdf=0000:00:03.0 did=1 slpt=0xbfa5000 ce@0xbfa0180
 [PHASE4] broker provisioned virtio-blk
 [D1] broker grant complete handle=0
 [CAP] Initializing capability system...
@@ -161,7 +161,7 @@ BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [SCHED] Scheduler initialized with boot/idle thread
 [KERN] Legacy 8259 PIC disabled
 [TIMER] PIT initialized at ~100 Hz (divisor=11931, IRQ 0 → vector 32)
-[SMP] LAPIC Timer calibrated: 624950 ticks per 10ms
+[SMP] LAPIC Timer calibrated: 625900 ticks per 10ms
 [KERN] Local APIC Timer configured on BSP
 [KERN] I/O APIC IRQ routing configured
 [R02BI3B] no topology source in build profile; BSP-only (fixed AP list removed)
@@ -174,7 +174,7 @@ BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
   Awaiting init process...
 ═══════════════════════════════════════════════════
 [KERN] Found initrd at phys 0xcba5000 (4983672 bytes)
-[KERN] Found initramfs at phys 0xa0c6000 (16066560 bytes)
+[KERN] Found initramfs at phys 0xa0c1000 (16076800 bytes)
 [LOADER] Spawning new user process...
 [ELF] Loading segment: VAddr 0x400000 - 0x507396 (264 pages) flags: P|U
 [ELF] Loading segment: VAddr 0x508000 - 0x52e390 (39 pages) flags: P|U|NX
@@ -182,7 +182,7 @@ BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [LOADER] Telemetry page mapped at virtual 0x7fffff000000
 [LOADER] User stack allocated at 0x700000000000
 [LOADER] User stack allocated at 0x700000010000
-[LOADER] Initramfs mapped at virtual 0x600000000000 (16066560 bytes)
+[LOADER] Initramfs mapped at virtual 0x600000000000 (16076800 bytes)
 [LOADER] User entry point: 0x407de0
 [CAP] Created MMIO/Reserved Untyped at slot 20 for phys 0x800000
 [CAP] Created Framebuffer Untyped at slot 21 for phys 0x80000000 (size_bits=22)
@@ -192,13 +192,13 @@ BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [SCHED] Scheduler started — preemptive multitasking active
 [TIMER DEBUG] cpu=0 tick=1
 [TIMER DEBUG] cpu=0 tick=2
+[TIMER DEBUG] cpu=0 tick=3
 [init-rx] receiver online
 [init-tx] bootstrap IPC endpoint ready
 [init] Initramfs loaded successfully at ring 3!
-[TIMER DEBUG] cpu=0 tick=3
 [init-rx] bootstrap IPC endpoint ready
 [init] Found and spawning 'registry.elf' (Naming Server)...
-[VMM] Created new VSpace: PML4 at 0xca2f000, kernel entries copied from 0xbfa1000
+[VMM] Created new VSpace: PML4 at 0xca34000, kernel entries copied from 0xbfa6000
 [SCHED] Created managed user thread "tcb-child" idx=6, stack_top=0xffffffff80aa3000
 [INIT] agent registry spawned
 [SYSCALL] SYS_CALL: caller 4 send-queued on ep object 2 (no receiver)
@@ -219,7 +219,7 @@ BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [init] Found and spawning 'llm_agent.elf'...
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: UNKNOWN
-[VMM] Created new VSpace: PML4 at 0xca37000, kernel entries copied from 0xbfa1000
+[VMM] Created new VSpace: PML4 at 0xca3c000, kernel entries copied from 0xbfa6000
 [SCHED] Created managed user thread "tcb-child" idx=7, stack_top=0xffffffff80ae3000
 [INIT] agent llm_agent spawned
 [init] Found and spawning 'vision_agent.elf'...
@@ -231,7 +231,7 @@ BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [llm_worker] started
 [SYSCALL] SYS_SET_AFFINITY error: affinity mask has no online CPU
 [SCHED] Created managed user thread "tcb-child" idx=9, stack_top=0xffffffff80b63000
-[VMM] Created new VSpace: PML4 at 0xca51000, kernel entries copied from 0xbfa1000
+[VMM] Created new VSpace: PML4 at 0xca56000, kernel entries copied from 0xbfa6000
 [llm_worker] started
 [SYSCALL] SYS_SET_AFFINITY error: affinity mask has no online CPU
 [SCHED] Created managed user thread "tcb-child" idx=10, stack_top=0xffffffff80ba3000
@@ -246,11 +246,11 @@ BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [llm_agent] Extracting Zero-Copy Weights from 0x6000_0000_0000...
 [llm_agent] f32 matmul start
 [llm_agent] f32 matmul done
-[llm_agent] f32 backend=avx2_f32 cycles=428332090 checksum_x1000=2048000
+[llm_agent] f32 backend=avx2_f32 cycles=455515879 checksum_x1000=2048000
 [llm_agent] f32 validation OK
 [llm_agent] int4 matmul start
 [llm_agent] int4 matmul done
-[llm_agent] int4 backend=int4_avx2 cycles=464985179 checksum_x1000=2048000
+[llm_agent] int4 backend=int4_avx2 cycles=557661669 checksum_x1000=2048000
 [llm_agent] INT4 validation OK
 [llm_agent] SMP INT4 scalar start
 [llm_agent] SMP INT4 scalar done
@@ -261,7 +261,7 @@ BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [llm_worker] job
 [llm_worker] done
 [llm_agent] worker done bits=7
-[llm_agent] smp_f32 backend=smp_avx2 cycles=104139572 checksum_x1000=256000
+[llm_agent] smp_f32 backend=smp_avx2 cycles=166781328 checksum_x1000=256000
 [llm_agent] SMP f32 validation OK
 [llm_agent] SMP INT4 run start
 [llm_worker] job
@@ -271,11 +271,11 @@ BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [llm_worker] job
 [llm_worker] done
 [llm_agent] worker done bits=7
-[llm_agent] smp_int4 backend=smp_avx2 cycles=126338536 checksum_x1000=512000
+[llm_agent] smp_int4 backend=smp_avx2 cycles=129170922 checksum_x1000=512000
 [llm_agent] SMP INT4 validation OK
 [llm_agent] bench_32 matmul start
 [llm_agent] bench_32 matmul done
-[llm_agent] bench_32 backend=avx2_f32 cycles=3007833063 checksum_x1000=6144000
+[llm_agent] bench_32 backend=avx2_f32 cycles=3168728419 checksum_x1000=6144000
 [llm_agent] bench_64 matmul start
 [SCHED] Created managed user thread "tcb-child" idx=11, stack_top=0xffffffff80be3000
 [INIT] agent vision_agent spawned
@@ -289,91 +289,91 @@ Vision Matrix Ready
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: UNKNOWN
 [loader] Spawning virtio-blk driver agent...
-[VMM] Created new VSpace: PML4 at 0xca5c000, kernel entries copied from 0xbfa1000
+[VMM] Created new VSpace: PML4 at 0xca61000, kernel entries copied from 0xbfa6000
 [PHASE4] capability handoff complete
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: UNKNOWN
+[SCHED] Created managed user thread "tcb-child" idx=12, stack_top=0xffffffff80c23000
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: UNKNOWN
-[SCHED] Created managed user thread "tcb-child" idx=12, stack_top=0xffffffff80c23000
+[D1] driver alive
 [loader] virtio-blk driver spawned successfully!
 [INIT] agent virtio_blk_driver spawned
 [init] Found and spawning 'vfs_server.elf' (VFS server)...
-[D1] driver alive
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: UNKNOWN
-[D1] VT-d leaf iova=0x40020000 hpa=0x87c6000 pte=0x87c6003
+[D1] VT-d leaf iova=0x40020000 hpa=0x87c7000 pte=0x87c7003
 [PHASE4] dma translation verified (IOVA != HPA)
-[VMM] Created new VSpace: PML4 at 0xca69000, kernel entries copied from 0xbfa1000
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: UNKNOWN
 [D1] queue ready
+[VMM] Created new VSpace: PML4 at 0xca6e000, kernel entries copied from 0xbfa6000
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
 [D1] blk status ok
 [D1] superblock magic VRD1FS
 [D1] VFS mount ok
+[D1] VFS read "hello.txt" = VERIDIAN-D1-FILE-CONTENT-0 hello from virtio-blk
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: UNKNOWN
-[D1] VFS read "hello.txt" = VERIDIAN-D1-FILE-CONTENT-0 hello from virtio-blk
 [D2] write submitted bytes=44
 [D2] write+readback: PASS bytes equal
-[SCHED] Created managed user thread "tcb-child" idx=13, stack_top=0xffffffff80c63000
-[INIT] agent vfs_server spawned
-[SCHED] Created managed user thread "tcb-child" idx=14, stack_top=0xffffffff80ca3000
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: UNKNOWN
 [D3] multisector stream: PASS bytes=768 ops=1
-[VFS] alive
-[SYSCALL] SYS_CALL: caller 13 send-queued on ep object 2 (no receiver)
-[init] --- Phase 6: Console Server & Interactive Shell ---
-[VMM] Created new VSpace: PML4 at 0xca74000, kernel entries copied from 0xbfa1000
-[VMM] Created new VSpace: PML4 at 0xca78000, kernel entries copied from 0xbfa1000
+[SYSCALL] SYS_CALL: caller 11 send-queued on ep object 2 (no receiver)
 [registry] Received IPC! op=OP_REGISTER
 [registry] Received IPC! op=OP_LOOKUP
-[exec] server online
+[registry] Returning error status! Words: UNKNOWN
 [D3] blk provider registered
-[SCHED] Created managed user thread "tcb-child" idx=15, stack_top=0xffffffff80ce3000
-[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffd1000, top 0x7ffefffd2000
+[SCHED] Created managed user thread "tcb-child" idx=13, stack_top=0xffffffff80c63000
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffd5000, top 0x7ffefffd6000
 [D3] provider thread started
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[SCHED] Created managed user thread "tcb-child" idx=14, stack_top=0xffffffff80ca3000
+[INIT] agent vfs_server spawned
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[VFS] alive
+[SCHED] Created managed user thread "tcb-child" idx=15, stack_top=0xffffffff80ce3000
+[init] --- Phase 6: Console Server & Interactive Shell ---
+[VMM] Created new VSpace: PML4 at 0xca7c000, kernel entries copied from 0xbfa6000
+[VMM] Created new VSpace: PML4 at 0xa000000, kernel entries copied from 0xbfa6000
 [SYSCALL] SYS_CALL: caller 12 send-queued on ep object 2 (no receiver)
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[exec] server online
 [VFS] blk provider endpoint ok
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: UNKNOWN
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: UNKNOWN
 [D3] provider hello ok
-[SYSCALL] SYS_CALL: caller 12 send-queued on ep object 2 (no receiver)
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: UNKNOWN
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: UNKNOWN
-[SYSCALL] SYS_CALL: caller 12 send-queued on ep object 2 (no receiver)
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: UNKNOWN
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: UNKNOWN
-[SYSCALL] SYS_CALL: caller 12 send-queued on ep object 2 (no receiver)
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: UNKNOWN
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: UNKNOWN
-[SYSCALL] SYS_CALL: caller 12 send-queued on ep object 2 (no receiver)
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: UNKNOWN
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: UNKNOWN
-[SYSCALL] SYS_CALL: caller 12 send-queued on ep object 2 (no receiver)
 [D3] vfs server: mount ok
-[SYSCALL] SYS_CALL: caller 13 send-queued on ep object 2 (no receiver)
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: UNKNOWN
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: UNKNOWN
-[registry] Received IPC! op=OP_REGISTER
-[VFS] registered as vfs
 [SYSCALL] SYS_CALL: caller 12 send-queued on ep object 2 (no receiver)
+[registry] Received IPC! op=OP_REGISTER
+[registry] Received IPC! op=OP_LOOKUP
+[VFS] registered as vfs
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: UNKNOWN
 [registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: UNKNOWN
 [registry] Received IPC! op=OP_LOOKUP
@@ -384,20 +384,12 @@ Vision Matrix Ready
 [SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffcd000, top 0x7ffefffce000
 [SCHED] Created managed user thread "tcb-child" idx=18, stack_top=0xffffffff80da3000
 [SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffcb000, top 0x7ffefffcc000
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: UNKNOWN
-[console-srv] TTY online
-[shell] online
 [init] Serial input driver spawned (COM1 -> console queue)
 [init] Interactive shell is live on COM1
 [INIT] interactive services ready
+[console-srv] TTY online
+[shell] online
 [SERIAL] COM1 input driver online (polled 0x3F8-0x3FF)
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: UNKNOWN
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: UNKNOWN
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: UNKNOWN
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: UNKNOWN
 [registry] Received IPC! op=OP_LOOKUP
@@ -467,30 +459,42 @@ Vision Matrix Ready
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: UNKNOWN
 [D3] vfs server: remount ok
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
 
 ==================================================
   VeridianOS Interactive Shell - Ring 3 (no_std)  
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
 ==================================================
 Type 'help' for a list of available commands.
 
 veridian> [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: UNKNOWN
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: UNKNOWN
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: UNKNOWN
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: UNKNOWN
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: UNKNOWN
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: UNKNOWN
-[D3] client persistence readback: PASS bytes=48
 [llm_agent] bench_64 matmul done
-[llm_agent] bench_64 backend=avx2_f32 cycles=25440568115 checksum_x1000=49152000
+[llm_agent] bench_64 backend=avx2_f32 cycles=26095454867 checksum_x1000=[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+49152000
 [llm_agent] bench_256 matmul start
+[D3] client persistence readback: PASS bytes=48
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: UNKNOWN
+[D3] vfs server: list entries=0x0000000000000004
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[D3] client list via server: PASS files=4
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[VFS] stat miss
+[D3] client stat via server: PASS size=512 miss=err
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: UNKNOWN
 [registry] Received IPC! op=OP_LOOKUP

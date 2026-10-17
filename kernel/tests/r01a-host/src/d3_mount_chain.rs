@@ -22,9 +22,11 @@
 //!    loop's commit gate pin the write-stream coverage contract.
 
 use crate::d3_contract::{
-    pack_chunk_words, splice_write_chunk, D3_CHUNK_BYTES, D3_OP_CHUNK,
-    D3_OP_DONE, D3_OP_ERR, D3_OP_HELLO, D3_OP_LOAD_RANGE, D3_OP_STORE_CHUNK, D3_OP_STORE_RANGE,
-    D3_VFS_REMOUNT, D3_VFS_STAGE_BYTES, D3_VFS_SYNC, D3_VFS_UNMOUNT, D3_VFS_WCHUNK, D3_VFS_WRITE,
+    pack_chunk_words, pack_list_record, splice_write_chunk, D3_CHUNK_BYTES, D3_OP_ACK,
+    D3_OP_CHUNK, D3_OP_DONE, D3_OP_ERR, D3_OP_HELLO, D3_OP_LOAD_RANGE, D3_OP_STORE_CHUNK,
+    D3_OP_STORE_RANGE, D3_VFS_CLOSE, D3_VFS_LIST, D3_VFS_LIST_ENTRY_BYTES,
+    D3_VFS_LIST_MAX_BYTES, D3_VFS_LIST_NAME_LEN, D3_VFS_OPEN, D3_VFS_READ, D3_VFS_REMOUNT,
+    D3_VFS_STAGE_BYTES, D3_VFS_STAT, D3_VFS_SYNC, D3_VFS_UNMOUNT, D3_VFS_WCHUNK, D3_VFS_WRITE,
 };
 use crate::vfs_chunk_receiver::ChunkReceiver;
 
@@ -491,6 +493,24 @@ impl MountGate {
         self.mounted = true;
         D3_OP_DONE
     }
+
+    /// The LIST arm's gate — same fail-closed shape as every file op
+    /// (mounted, the chunk stream runs to its DONE terminator; the gate
+    /// verdict is that terminal word).
+    fn on_list(&self) -> u64 {
+        self.file_op_reply()
+    }
+
+    /// The STAT arm's gate — `name_hit` models the entry-table probe:
+    /// an unmounted server or a name that does not resolve both answer
+    /// the clean ERR; only a mounted hit returns the tagged reply.
+    fn on_stat(&self, name_hit: bool) -> u64 {
+        if self.mounted && name_hit {
+            D3_VFS_STAT
+        } else {
+            D3_OP_ERR
+        }
+    }
 }
 
 #[test]
@@ -552,4 +572,207 @@ fn unmount_drains_the_staged_write_coverage() {
     assert!(!vfs_commit_ok(gate.staged, 48));
     assert_eq!(gate.on_remount(true), D3_OP_DONE);
     assert!(!vfs_commit_ok(gate.staged, 48));
+}
+
+// ── File-navigation ops (LIST / STAT) ─────────────────────────────────
+// The wire contract's directory surface: LIST replies with a chunk
+// stream of fixed D3_VFS_LIST_ENTRY_BYTES records serialized by the
+// production pack_list_record; STAT replies with one 8-word typed
+// message [D3_VFS_STAT, exists, byte_len, file_type, writable, 0,0,0] or
+// a clean D3_OP_ERR on a name miss. Both arms fail closed while
+// unmounted, exactly like every other file op.
+
+/// Mirror of the server's LIST serialize: one production
+/// [`pack_list_record`] per mounted entry, sequentially, bounded by the
+/// reply buffer — a refused record only shrinks the stream.
+fn serialize_listing(entries: &[(&[u8], u64)], buf: &mut [u8]) -> usize {
+    let mut off = 0usize;
+    for &(name, byte_len) in entries {
+        if off + D3_VFS_LIST_ENTRY_BYTES <= buf.len()
+            && pack_list_record(&mut buf[off..off + D3_VFS_LIST_ENTRY_BYTES], name, byte_len)
+        {
+            off += D3_VFS_LIST_ENTRY_BYTES;
+        }
+    }
+    off
+}
+
+/// Mirror of the client's record walk: whole records only, name_len in
+/// bounds, then (name, byte_len) per record.
+fn parse_listing(payload: &[u8]) -> Result<Vec<(Vec<u8>, u64)>, ()> {
+    if payload.len() % D3_VFS_LIST_ENTRY_BYTES != 0 {
+        return Err(());
+    }
+    let mut out = Vec::new();
+    for rec in payload.chunks_exact(D3_VFS_LIST_ENTRY_BYTES) {
+        let name_len = u64::from_le_bytes(rec[..8].try_into().unwrap()) as usize;
+        if name_len == 0 || name_len > D3_VFS_LIST_NAME_LEN {
+            return Err(());
+        }
+        let byte_len = u64::from_le_bytes(rec[8..16].try_into().unwrap());
+        out.push((rec[16..16 + name_len].to_vec(), byte_len));
+    }
+    Ok(out)
+}
+
+#[test]
+fn navigation_opcodes_join_the_distinct_wire_space() {
+    // LIST/STAT are client→server requests like the other 0x4x ops:
+    // they must alias neither a request, a write-stream chunk, nor the
+    // reply terminators.
+    let ops = [
+        D3_VFS_LIST,
+        D3_VFS_STAT,
+        D3_VFS_OPEN,
+        D3_VFS_READ,
+        D3_VFS_CLOSE,
+        D3_VFS_WRITE,
+        D3_VFS_WCHUNK,
+        D3_VFS_SYNC,
+        D3_VFS_UNMOUNT,
+        D3_VFS_REMOUNT,
+        D3_OP_HELLO,
+        D3_OP_LOAD_RANGE,
+        D3_OP_STORE_CHUNK,
+        D3_OP_STORE_RANGE,
+        D3_OP_CHUNK,
+        D3_OP_DONE,
+        D3_OP_ACK,
+        D3_OP_ERR,
+    ];
+    for (i, a) in ops.iter().enumerate() {
+        for b in &ops[i + 1..] {
+            assert_ne!(*a, *b);
+        }
+    }
+}
+
+#[test]
+fn list_records_survive_the_chunk_stream_round_trip() {
+    // Serialize the mounted table exactly as the server does, stream it
+    // as chunk events (the READ reply discipline), then reassemble and
+    // parse it the way the client does — production code on both ends.
+    let entries: [(&[u8], u64); 4] = [
+        (b"hello.txt", 49),
+        (b"about.txt", 57),
+        (b"multisector.bin", 768),
+        (b"scratch.bin", 512),
+    ];
+    let mut payload = vec![0xEEu8; D3_VFS_LIST_MAX_BYTES];
+    let len = serialize_listing(&entries, &mut payload);
+    assert_eq!(len, 4 * D3_VFS_LIST_ENTRY_BYTES);
+    let events = provider_stream(&payload[..len]);
+    let got = replay_read_stream(len, &events).unwrap();
+    let parsed = parse_listing(&got).unwrap();
+    assert_eq!(parsed.len(), entries.len());
+    for ((name, size), (want_name, want_size)) in parsed.iter().zip(entries.iter()) {
+        assert_eq!(name.as_slice(), *want_name);
+        assert_eq!(*size, *want_size);
+    }
+}
+
+#[test]
+fn list_reply_is_bounded_by_the_layout_ceiling() {
+    // The mounted layout caps at six entries: a full table serializes
+    // to exactly D3_VFS_LIST_MAX_BYTES — and the serializer refuses to
+    // write past the buffer rather than emit a partial record.
+    let six: [(&[u8], u64); 6] = [
+        (b"a", 1),
+        (b"b", 2),
+        (b"c", 3),
+        (b"d", 4),
+        (b"e", 5),
+        (b"f", 6),
+    ];
+    let mut payload = vec![0u8; D3_VFS_LIST_MAX_BYTES];
+    assert_eq!(serialize_listing(&six, &mut payload), D3_VFS_LIST_MAX_BYTES);
+    // One byte short of the last record's room: five records land, the
+    // sixth is refused — bounded, never malformed.
+    let mut tight = vec![0u8; D3_VFS_LIST_MAX_BYTES - 1];
+    assert_eq!(
+        serialize_listing(&six, &mut tight),
+        5 * D3_VFS_LIST_ENTRY_BYTES
+    );
+}
+
+#[test]
+fn list_truncated_or_malformed_records_fail_closed() {
+    let entries: [(&[u8], u64); 2] = [(b"hello.txt", 49), (b"about.txt", 57)];
+    let mut payload = vec![0u8; D3_VFS_LIST_MAX_BYTES];
+    let len = serialize_listing(&entries, &mut payload);
+    assert_eq!(len, 2 * D3_VFS_LIST_ENTRY_BYTES);
+    // A stream that ends mid-record (received % 80 != 0) — the client
+    // never consumes a torn record.
+    assert!(parse_listing(&payload[..len - 1]).is_err());
+    // A record whose name_len escapes its field bound refuses rather
+    // than slicing out of the record.
+    payload[..8].copy_from_slice(&65u64.to_le_bytes());
+    assert!(parse_listing(&payload[..len]).is_err());
+    // And pack_list_record itself refuses an over-long name outright.
+    let mut rec = [0u8; D3_VFS_LIST_ENTRY_BYTES];
+    assert!(!pack_list_record(
+        &mut rec,
+        &[b'n'; D3_VFS_LIST_NAME_LEN + 1],
+        1
+    ));
+}
+
+/// The server's STAT reply as a wire event: one 8-word message whose
+/// word0 echoes the request op — the tag that keeps the typed payload
+/// from ever aliasing ERR/DONE.
+fn stat_reply_event(
+    exists: u64,
+    byte_len: u64,
+    file_type: u64,
+    writable: u64,
+) -> (u64, [u64; 16]) {
+    let words = [D3_VFS_STAT, exists, byte_len, file_type, writable, 0, 0, 0];
+    (D3_VFS_STAT, wire_out(8, &words))
+}
+
+/// Mirror of the client's stat decode: word0 tags the reply; the fields
+/// land at out[5..9] (message words 1..5).
+fn decode_stat_reply(w0: u64, out: &[u64; 16]) -> Result<(u64, u64, u64, u64), ()> {
+    if w0 == D3_VFS_STAT {
+        Ok((out[5], out[6], out[7], out[8]))
+    } else {
+        Err(())
+    }
+}
+
+#[test]
+fn stat_reply_carries_size_type_and_writable_without_aliasing() {
+    // A hit on a 512-byte writable regular file.
+    let (w0, out) = stat_reply_event(1, 512, 1, 1);
+    let (exists, size, ftype, writable) = decode_stat_reply(w0, &out).unwrap();
+    assert_eq!((exists, size, ftype, writable), (1, 512, 1, 1));
+    // The tag is what carries the verdict: a payload word equal to
+    // D3_OP_ERR (a 55-byte file) still decodes — no aliasing.
+    let (w0, out) = stat_reply_event(1, D3_OP_ERR, 1, 0);
+    assert_eq!(decode_stat_reply(w0, &out).unwrap().1, D3_OP_ERR);
+    // A miss answers ERR — the clean error word, distinct from the tag
+    // and from a hang (the recv timeout rides u64::MAX-1).
+    let miss = (D3_OP_ERR, wire_out(1, &[D3_OP_ERR, 0, 0, 0, 0, 0, 0, 0]));
+    assert!(decode_stat_reply(miss.0, &miss.1).is_err());
+    assert_ne!(miss.0, u64::MAX - 1);
+}
+
+#[test]
+fn navigation_ops_fail_closed_while_unmounted() {
+    // Both arms sit behind the same mounted gate as every file op: the
+    // entry table exists only under a live mount.
+    let mut gate = MountGate::new();
+    // Mounted: LIST's stream runs to DONE; STAT's tag reply on a hit,
+    // clean ERR on a miss.
+    assert_eq!(gate.on_list(), D3_OP_DONE);
+    assert_eq!(gate.on_stat(true), D3_VFS_STAT);
+    assert_eq!(gate.on_stat(false), D3_OP_ERR);
+    gate.on_unmount();
+    assert_eq!(gate.on_list(), D3_OP_ERR);
+    // Even a name that exists on the disk answers ERR while unmounted —
+    // the probe has no table to consult.
+    assert_eq!(gate.on_stat(true), D3_OP_ERR);
+    // Remount restores the gate (the table re-probes off the device).
+    gate.on_remount(true);
+    assert_eq!(gate.on_stat(true), D3_VFS_STAT);
 }

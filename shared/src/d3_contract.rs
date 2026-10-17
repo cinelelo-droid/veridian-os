@@ -107,6 +107,43 @@ pub const D3_VFS_UNMOUNT: u64 = 0x47;
 /// FS is still mounted or the superblock probe fails; the server stays
 /// unmounted after a failed remount.
 pub const D3_VFS_REMOUNT: u64 = 0x48;
+/// Client → `vfs` server: words `[op]` — enumerate the mounted
+/// directory. The reply is a [`D3_OP_CHUNK`] stream (the [`D3_VFS_READ`]
+/// reply discipline) whose payload is `entry_count` fixed
+/// [`D3_VFS_LIST_ENTRY_BYTES`]-byte records in superblock order,
+/// terminated by `D3_OP_DONE` — bounded by the mounted layout's
+/// entry ceiling ([`D3_VFS_LIST_MAX_BYTES`]). While unmounted the
+/// server replies [`D3_OP_ERR`] — fail-closed.
+pub const D3_VFS_LIST: u64 = 0x49;
+/// Client → `vfs` server: words `[op, name0..name3]` (the 32-byte
+/// ServiceName encoding — the same name shape [`D3_VFS_OPEN`] carries)
+/// — a name → metadata probe over the mounted directory. The reply is
+/// ONE 8-word message `[D3_VFS_STAT, exists, byte_len, file_type,
+/// writable, 0, 0, 0]`: word0 echoes the request op so the typed reply
+/// can never alias [`D3_OP_ERR`]/[`D3_OP_DONE`] whatever size or type
+/// the payload carries. `exists` is 1 on a hit; a name that does not
+/// resolve replies [`D3_OP_ERR`] — the wire's clean error, never a
+/// hang (the server always answers). `file_type` carries the vfs-core
+/// `FileType` raw value (the fixed layout only ever reports `File`);
+/// `writable` is the entry's ADR-0008 mask bit. While unmounted the
+/// server replies [`D3_OP_ERR`].
+pub const D3_VFS_STAT: u64 = 0x4A;
+
+/// Byte length of one [`D3_VFS_LIST`] record inside the reply's chunk
+/// payload: `[name_len u64][byte_len u64][name 64B NUL-padded]` — the
+/// superblock's 80-byte entry stride carried up to the client without
+/// the device geometry (lba_start stays server-internal).
+pub const D3_VFS_LIST_ENTRY_BYTES: usize = 80;
+/// The name field's capacity inside a list record (the mounted layout's
+/// on-disk name bound).
+pub const D3_VFS_LIST_NAME_LEN: usize = 64;
+/// The mounted layout's entry ceiling — bounds the serialized
+/// [`D3_VFS_LIST`] payload ([`D3_VFS_LIST_MAX_BYTES`]) well below every
+/// stage/buffer on the path.
+pub const D3_VFS_LIST_MAX_ENTRIES: usize = 6;
+/// Bound on the serialized [`D3_VFS_LIST`] chunk payload.
+pub const D3_VFS_LIST_MAX_BYTES: usize =
+    D3_VFS_LIST_MAX_ENTRIES * D3_VFS_LIST_ENTRY_BYTES;
 
 /// Bound of the server's write stage — the same 2048 bytes the provider
 /// stages for a device range (the 10.6-addendum geometry carried upward).
@@ -170,6 +207,22 @@ pub fn splice_write_chunk(
     true
 }
 
+/// Serialize one [`D3_VFS_LIST`] record (`[name_len u64][byte_len u64]
+/// [name 64B NUL-padded]`) into `out`. Returns `false` — `out`
+/// untouched — when `out` is shorter than the record or `name` exceeds
+/// [`D3_VFS_LIST_NAME_LEN`]: a refused record only shrinks the stream,
+/// it never writes a malformed one into it.
+pub fn pack_list_record(out: &mut [u8], name: &[u8], byte_len: u64) -> bool {
+    if out.len() < D3_VFS_LIST_ENTRY_BYTES || name.len() > D3_VFS_LIST_NAME_LEN {
+        return false;
+    }
+    out[..8].copy_from_slice(&(name.len() as u64).to_le_bytes());
+    out[8..16].copy_from_slice(&byte_len.to_le_bytes());
+    out[16..16 + name.len()].copy_from_slice(name);
+    out[16 + name.len()..D3_VFS_LIST_ENTRY_BYTES].fill(0);
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -194,6 +247,8 @@ mod tests {
             D3_VFS_SYNC,
             D3_VFS_UNMOUNT,
             D3_VFS_REMOUNT,
+            D3_VFS_LIST,
+            D3_VFS_STAT,
         ];
         for (i, a) in ops.iter().enumerate() {
             for b in &ops[i + 1..] {
@@ -211,6 +266,39 @@ mod tests {
         assert_eq!(D3_CHUNK_BYTES, D3_CHUNK_DATA_WORDS * 8);
         assert_eq!(D3_VFS_STAGE_BYTES, 2048);
         assert_eq!(D3_VFS_STAGE_BYTES / D3_CHUNK_BYTES, 42);
+    }
+
+    #[test]
+    fn list_record_geometry_stays_inside_the_stage_bound() {
+        // Six 80-byte records serialize to 480 bytes — under the chunk
+        // stream's practical bounds (the READ buffer and the write
+        // stage alike), so a full directory always fits one bounded
+        // reply.
+        assert_eq!(D3_VFS_LIST_ENTRY_BYTES, 16 + D3_VFS_LIST_NAME_LEN);
+        assert_eq!(D3_VFS_LIST_MAX_BYTES, 6 * D3_VFS_LIST_ENTRY_BYTES);
+        assert!(D3_VFS_LIST_MAX_BYTES <= D3_VFS_STAGE_BYTES);
+    }
+
+    #[test]
+    fn pack_list_record_layout_and_bounds() {
+        let mut rec = [0xFFu8; D3_VFS_LIST_ENTRY_BYTES];
+        assert!(pack_list_record(&mut rec, b"hello.txt", 49));
+        // name_len and byte_len are the two leading u64s.
+        assert_eq!(&rec[..8], &9u64.to_le_bytes());
+        assert_eq!(&rec[8..16], &49u64.to_le_bytes());
+        assert_eq!(&rec[16..25], b"hello.txt");
+        assert!(rec[16 + 9..].iter().all(|&byte| byte == 0));
+        // A short destination or an over-long name refuses without a
+        // partial write.
+        let mut short = [0u8; 8];
+        assert!(!pack_list_record(&mut short, b"a", 1));
+        let mut full = [0xAAu8; D3_VFS_LIST_ENTRY_BYTES];
+        assert!(!pack_list_record(&mut full, &[b'x'; D3_VFS_LIST_NAME_LEN + 1], 1));
+        assert!(full.iter().all(|&byte| byte == 0xAA));
+        // A name at the exact boundary lands whole.
+        let name = [b'y'; D3_VFS_LIST_NAME_LEN];
+        assert!(pack_list_record(&mut full, &name, 7));
+        assert_eq!(&full[16..], &name[..]);
     }
 
     fn chunk(bytes: &[u8; D3_CHUNK_BYTES]) -> [u64; D3_CHUNK_DATA_WORDS] {
