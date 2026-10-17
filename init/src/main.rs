@@ -5155,12 +5155,18 @@ const SPAWN_REPLY_BAD_OP: u64 = 5;
 const SPAWN_REPLY_NOT_ELF: u64 = 6;
 /// `kill <idx>`: row index outside 0..DYN_SPAWN_MAX.
 const SPAWN_REPLY_BAD_INDEX: u64 = 7;
-/// `kill <idx>`: row exists but is not LIVE (never spawned, mid-drain,
-/// or already reaped).
+/// `kill <idx>`: row exists but is not LIVE (never spawned or already
+/// reaped — a DEAD row lands here too: the task is honestly gone).
 const SPAWN_REPLY_NOT_RUNNING: u64 = 8;
 /// `kill <idx>`: SYS_TCB_DELETE refused (target owns a core switch
 /// slot / mid switch-out / in a vCPU run) — transient, retryable.
 const SPAWN_REPLY_KILL_FAILED: u64 = 9;
+/// `kill <idx>`: row is DRAINING — teardown already in flight (kill's
+/// own revoke pass or the sweep's dead-probe drain). Refusal, not a
+/// second teardown: the in-flight drain frees the row once its revoke
+/// pass converges, so the verdict is distinct from NOT_RUNNING — the
+/// task is on its way out, not absent.
+const SPAWN_REPLY_DRAINING: u64 = 10;
 /// Data-op reply tag: reply word0 = SPAWN_REPLY_DATA | page_byte_len.
 /// Bit 63 is impossible to confuse with the small status codes above —
 /// but it IS set in the u64::MAX-class error sentinels, so the shell
@@ -5556,7 +5562,13 @@ fn spawn_op_tasks() -> u64 {
 ///      frame cap, and the init-side mint roots die; the deferred
 ///      reclaim pass frees the objects.
 /// Refusals are fail-closed in the kernel: a busy thread keeps running
-/// unharmed and the row stays LIVE for a retry.
+/// unharmed and the row stays LIVE for a retry. A `kill` landing on a
+/// DRAINING row is refused with SPAWN_REPLY_DRAINING — teardown is
+/// already in flight (this op's own revoke pass or the sweep's
+/// dead-probe drain), so no second teardown may run alongside it; the
+/// row is never LIVE so `begin_drain` would no-op anyway, but the
+/// early refusal keeps SYS_TCB_DELETE off a row whose binding is
+/// already dead. FREE and DEAD rows stay NOT_RUNNING.
 fn spawn_op_kill(idx: u64) -> u64 {
     if idx >= DYN_SPAWN_MAX {
         print("[spawn-srv] kill: index out of range\n");
@@ -5564,6 +5576,10 @@ fn spawn_op_kill(idx: u64) -> u64 {
     }
     let rows = &raw mut DYN_TASKS;
     let state = unsafe { (*rows).state(idx as usize) };
+    if state == dynrows::DYN_ROW_DRAINING {
+        print("[spawn-srv] kill: task draining — teardown already in flight\n");
+        return SPAWN_REPLY_DRAINING;
+    }
     if state != dynrows::DYN_ROW_LIVE {
         print("[spawn-srv] kill: task not running\n");
         return SPAWN_REPLY_NOT_RUNNING;
@@ -6426,6 +6442,16 @@ fn shell_kill_command(shell_shmem: *mut SharedBuffer, mut arg_ptr: *const u8, mu
             shell_shmem,
             &raw const *b"kill: refused - thread busy on a core; retry\r\n" as *const u8,
             45,
+        );
+    } else if reply == 10 {
+        // SPAWN_REPLY_DRAINING — teardown already in flight on the row;
+        // the sweep's revoke pass frees it inside the 250ms window.
+        shell_write_str(shell_shmem, &raw const *b"kill: task " as *const u8, 11);
+        shell_print_u64(shell_shmem, idx);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b" is draining - teardown in flight\r\n" as *const u8,
+            35,
         );
     } else {
         shell_write_str(

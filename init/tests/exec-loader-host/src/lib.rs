@@ -751,4 +751,223 @@ mod dynrows_tests {
         assert!(!rows.note_reap_failure(0), "LIVE row must be a no-op");
         assert_eq!(rows.state(0), DYN_ROW_LIVE);
     }
+
+    // ---- lane-03 alloc-vs-drain contract pins ----
+    //
+    // spawn_op_run / spawn_op_kill live in init/src/main.rs and cannot
+    // be mounted here (they issue cap syscalls); what IS host-testable
+    // is the state machine those ops compose. The tests below pin the
+    // exact primitives the ops rely on:
+    //   * spawn_op_run claims a row ONLY via alloc_row() → a FREE row;
+    //     DRAINING/DEAD/LIVE are invisible to it, so a spawn can never
+    //     alias a dying generation's TCB/VSpace/frames.
+    //   * spawn_op_kill gates on state() == DYN_ROW_LIVE before issuing
+    //     SYS_TCB_DELETE; DRAINING answers SPAWN_REPLY_DRAINING (10),
+    //     anything else SPAWN_REPLY_NOT_RUNNING (8) — never a second
+    //     teardown.
+    //   * an all-non-FREE table yields alloc_row() == None → the op's
+    //     bounded SPAWN_REPLY_TABLE_FULL answer, never a wedge.
+
+    /// Full state matrix: with one row in each state, alloc_row claims
+    /// the FREE row and nothing else — DRAINING mid-reap, LIVE, and
+    /// DEAD are all invisible to `run`.
+    #[test]
+    fn alloc_row_claims_only_free_in_mixed_table() {
+        let mut rows = DynRows::new();
+        // Row 0: DRAINING (killed, revoke pass in flight).
+        rows.mark_live(0, b"dying");
+        assert!(rows.begin_drain(0));
+        // Row 1: LIVE.
+        rows.mark_live(1, b"alive");
+        // Row 2: left FREE — the only claimable row.
+        // Row 3: DEAD (drain retry bound fired).
+        rows.mark_live(3, b"doomed");
+        assert!(rows.begin_drain(3));
+        for _ in 0..DRAIN_RETRY_MAX {
+            rows.note_reap_failure(3);
+        }
+        assert_eq!(rows.state(3), DYN_ROW_DEAD);
+
+        assert_eq!(
+            rows.alloc_row(),
+            Some(2),
+            "alloc must skip DRAINING row 0, LIVE row 1, DEAD row 3"
+        );
+        // Committing the spawn on row 2 must not disturb the others.
+        rows.mark_live(2, b"new_gen");
+        assert_eq!(rows.state(0), DYN_ROW_DRAINING);
+        assert_eq!(rows.state(1), DYN_ROW_LIVE);
+        assert_eq!(rows.state(3), DYN_ROW_DEAD);
+        assert_eq!(rows.alloc_row(), None, "table now fully non-FREE");
+    }
+
+    /// The mid-reap window: a row sits DRAINING while its revoke pass
+    /// retries. alloc_row never hands it out across the whole window;
+    /// only finish_drain (the sweep's clean pass) makes it claimable —
+    /// and then it is the LOWEST free row, so the reused slot is the
+    /// honest answer to the next `run`.
+    #[test]
+    fn draining_row_invisible_to_alloc_until_reap_converges() {
+        let mut rows = DynRows::new();
+        rows.mark_live(0, b"first");
+        assert!(rows.begin_drain(0));
+        assert_eq!(rows.state(0), DYN_ROW_DRAINING);
+        // Across repeated alloc probes mid-reap the row stays hidden —
+        // the drain may take several 250ms sweeps to converge.
+        for _ in 0..DRAIN_RETRY_MAX - 1 {
+            assert!(!rows.note_reap_failure(0));
+            assert_eq!(rows.alloc_row(), Some(1), "row 0 must stay unclaimable mid-reap");
+        }
+        // The converged reap: FREE, then immediately the lowest claim.
+        assert!(rows.finish_drain(0));
+        assert_eq!(rows.alloc_row(), Some(0), "reclaimed row is the next spawn's slot");
+    }
+
+    /// `kill` on a DRAINING row: the state machine refuses a second
+    /// drain entry — begin_drain is a no-op off LIVE, so even a caller
+    /// that skipped the LIVE gate could not start a concurrent
+    /// teardown. spawn_op_kill's gate (state != LIVE → refuse) makes
+    /// that refusal the wire-level SPAWN_REPLY_DRAINING verdict; this
+    /// pin proves the model underneath it can never double-reap.
+    #[test]
+    fn kill_during_drain_runs_no_second_teardown() {
+        let mut rows = DynRows::new();
+        rows.mark_live(0, b"victim");
+        assert!(rows.begin_drain(0), "first teardown owns the row");
+        assert_eq!(rows.state(0), DYN_ROW_DRAINING);
+
+        // A second kill observes DRAINING: the gate refuses before any
+        // SYS_TCB_DELETE, and begin_drain's own no-op is the backstop —
+        // the drain continues with ONE owner.
+        assert!(
+            !rows.begin_drain(0),
+            "second drain entry must be refused — teardown already in flight"
+        );
+        assert_eq!(rows.state(0), DYN_ROW_DRAINING);
+        assert_eq!(rows.drain_fails(0), 0, "refused kill must not perturb the drain");
+
+        // The in-flight drain completes normally and frees the row.
+        assert!(rows.finish_drain(0));
+        assert_eq!(rows.state(0), DYN_ROW_FREE);
+        assert_eq!(rows.alloc_row(), Some(0), "row reusable after single teardown");
+    }
+
+    /// All four rows DRAINING at once + a `run` request: alloc_row
+    /// answers None — the bounded SPAWN_REPLY_TABLE_FULL the shell
+    /// renders as 'spawn table full'. The endpoint loop never waits on
+    /// a drain; each 250ms sweep wake retries the revoke passes, and
+    /// the FIRST converged row becomes claimable — progress is
+    /// guaranteed by the deadline, never by blocking the request.
+    #[test]
+    fn all_rows_draining_spawn_exhausted_then_progress() {
+        let mut rows = DynRows::new();
+        for i in 0..DYN_SPAWN_MAX {
+            rows.mark_live(i, b"draining");
+            assert!(rows.begin_drain(i));
+        }
+        assert_eq!(rows.in_use(), DYN_SPAWN_MAX);
+        assert_eq!(
+            rows.alloc_row(),
+            None,
+            "all-DRAINING table must answer exhausted — bounded refusal, not a wedge"
+        );
+
+        // Sweep convergence frees row 0 first; the NEXT request then
+        // claims it — retry-on-next-sweep, not a stuck endpoint.
+        assert!(rows.finish_drain(0));
+        assert_eq!(rows.alloc_row(), Some(0));
+        // Rows still draining stay hidden until their own pass cleans.
+        assert_eq!(rows.state(1), DYN_ROW_DRAINING);
+        assert_eq!(rows.in_use(), DYN_SPAWN_MAX - 1);
+    }
+
+    /// DEAD rows are never claimable — even when they are the only
+    /// non-FREE occupants left. An all-DEAD table is as exhausted as
+    /// an all-LIVE one: alloc_row answers None forever rather than
+    /// risking a retype collision with a stale surviving cap.
+    #[test]
+    fn all_dead_table_is_permanently_exhausted() {
+        let mut rows = DynRows::new();
+        for i in 0..DYN_SPAWN_MAX {
+            rows.mark_live(i, b"doomed");
+            assert!(rows.begin_drain(i));
+            for _ in 0..DRAIN_RETRY_MAX {
+                rows.note_reap_failure(i);
+            }
+            assert_eq!(rows.state(i), DYN_ROW_DEAD);
+        }
+        assert_eq!(rows.in_use(), DYN_SPAWN_MAX);
+        assert_eq!(rows.alloc_row(), None, "DEAD rows never return to the alloc pool");
+        // No transition can resurrect them for allocation.
+        for i in 0..DYN_SPAWN_MAX {
+            assert!(!rows.begin_drain(i));
+            assert!(!rows.finish_drain(i));
+            assert_eq!(rows.state(i), DYN_ROW_DEAD);
+        }
+        assert_eq!(rows.alloc_row(), None);
+    }
+
+    /// Generation isolation across a drain: row 0 mid-reap while its
+    /// neighbour runs a fresh generation. The DRAINING row's counters,
+    /// name, and terminal transitions never leak into the LIVE row —
+    /// the dying generation cannot alias the new one's slot state.
+    #[test]
+    fn draining_row_never_aliases_live_neighbour_generation() {
+        let mut rows = DynRows::new();
+        rows.mark_live(0, b"old_gen");
+        rows.mark_live(1, b"new_gen");
+        assert!(rows.begin_drain(0));
+        // Drive row 0's drain to the DEAD bound while row 1 runs.
+        for _ in 0..DRAIN_RETRY_MAX {
+            rows.note_reap_failure(0);
+        }
+        assert_eq!(rows.state(0), DYN_ROW_DEAD);
+        assert_eq!(rows.state(1), DYN_ROW_LIVE);
+        assert_eq!(rows.name(1), b"new_gen", "live generation untouched by row 0's death");
+        assert_eq!(rows.drain_fails(1), 0);
+        assert!(rows.tcb_warm(1), "live row's warm cap never cleared by neighbour's drain");
+    }
+
+    /// The spawn-failure path (spawn_op_run): a claimed-but-never-LIVE
+    /// row stays FREE and clear_tcb_warm marks it cold — the loader's
+    /// rollback journal revoked the row's TCB cap, so the next spawn
+    /// must retype rather than rebind. Pin both halves: the row is
+    /// immediately reclaimable AND the warm flag clears on a non-LIVE
+    /// row only.
+    #[test]
+    fn spawn_failure_row_reclaimable_and_cold() {
+        let mut rows = DynRows::new();
+        let r = rows.alloc_row().unwrap();
+        // Simulate a prior generation leaving the warm flag behind.
+        rows.mark_live(r, b"prior");
+        assert!(rows.tcb_warm(r));
+        assert!(rows.begin_drain(r));
+        assert!(rows.finish_drain(r));
+        // Spawn claims the warm row, spawn_component fails, rollback
+        // revokes the TCB cap → the row stays FREE but must go cold.
+        rows.clear_tcb_warm(r);
+        assert_eq!(rows.state(r), DYN_ROW_FREE, "failed spawn never leaves LIVE");
+        assert!(!rows.tcb_warm(r), "revoked TCB cap means next spawn retypes");
+        // And it is handed out again immediately — no leak per failure.
+        assert_eq!(rows.alloc_row(), Some(r));
+    }
+
+    /// A DRAINING row keeps its name and warm TCB flag so `tasks`
+    /// renders 'draining f=N/8' against the component that is actually
+    /// dying — the verdict display never collapses to '(free)' while
+    /// teardown is in flight.
+    #[test]
+    fn draining_row_keeps_identity_for_tasks_display() {
+        let mut rows = DynRows::new();
+        rows.mark_live(0, b"vision_agent");
+        assert!(rows.begin_drain(0));
+        assert_eq!(rows.name(0), b"vision_agent", "name survives the drain for display");
+        assert!(rows.tcb_warm(0), "TCB cap stays warm through teardown");
+        assert!(!rows.note_reap_failure(0), "one failure is below the DEAD bound");
+        assert_eq!(rows.drain_fails(0), 1);
+        assert_eq!(rows.name(0), b"vision_agent");
+        // Only finish_drain clears the identity — mid-drain is honest.
+        assert!(rows.finish_drain(0));
+        assert_eq!(rows.name(0), b"");
+    }
 }
