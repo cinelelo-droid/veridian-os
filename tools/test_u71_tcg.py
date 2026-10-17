@@ -6,9 +6,37 @@ from unittest.mock import patch
 
 observer = importlib.import_module('run-u71-tcg')
 resources = importlib.import_module('check-u59-resources')
+physical = importlib.import_module('u71_physical_input')
 
 
 class WorkbenchObserverTests(unittest.TestCase):
+    def test_all_printable_ascii_and_newline_have_physical_keys(self):
+        for char in ''.join(chr(i) for i in range(32,127))+'\n':
+            key,shifted=physical.physical_key(char)
+            self.assertTrue(key)
+            self.assertIsInstance(shifted,bool)
+
+    def test_bitwise_symbols_use_actual_qcodes_and_shift(self):
+        for char,key in [('&','7'),('|','backslash'),('^','6'),('~','grave_accent'),('<','comma'),('>','dot')]:
+            self.assertEqual(physical.physical_key(char),(key,True))
+
+    def test_batches_preserve_every_key_and_never_exceed_twelve_set2_bytes(self):
+        for text in ['abcde','ABCDE','0xFF & 0b1010','1.5 h min',''.join(chr(i)for i in range(32,127))+'\n']:
+            at=0
+            for end,keys,cost in physical.batches(text):
+                self.assertEqual(keys,tuple(physical.physical_key(c)for c in text[at:end]))
+                self.assertEqual(cost,sum(6 if shift else 3 for _,shift in keys))
+                self.assertLessEqual(cost,12)
+                self.assertLessEqual(len(keys),4)
+                at=end
+            self.assertEqual(at,len(text))
+        self.assertEqual(next(physical.batches('abcd'))[0],4)
+        self.assertEqual(next(physical.batches('ABCD'))[0],2)
+
+    def test_unsupported_characters_are_refused_before_qmp(self):
+        for char in ['','ab','\x00','é']:
+            with self.assertRaises(ValueError):physical.physical_key(char)
+
     def setUp(self):
         self.loader = (observer.ROOT / 'init/src/loader.rs').read_text()
         self.abi = (observer.ROOT / 'shared/src/syscall_abi.rs').read_text()

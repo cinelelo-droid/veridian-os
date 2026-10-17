@@ -27,13 +27,16 @@ def git(*argv):
 
 
 def main():
-    run = SCRATCH / 'u71-release-tcg'
+    run = SCRATCH / 'u71-verified-tcg'
     session = json.loads((run / 'session.json').read_text())
     image = json.loads((run / 'image.json').read_text())
-    command = json.loads((SCRATCH / 'u71-release-command.json').read_text())
+    command = json.loads((SCRATCH / 'u71-verified-command.json').read_text())
     assert session['verdict'] == 'PASS' and session['backend'] == 'TCG' and session['smp'] == 1
     assert not session['dirty'] and command['exit'] == 0 and command['head'] == session['head']
-    assert any(r.get('native_workbench_complete') for r in session['commands'])
+    completed=next(r for r in session['commands']if r.get('native_workbench_complete'))
+    assert completed['physical_input_batch_limit']==4 and completed['set2_bytes_upper_bound']==12
+    assert completed['input_batches']
+    assert all(1<=b['logical_characters']<=4 and b['set2_bytes_upper_bound']<=12 and b['set2_bytes_upper_bound']==3*(b['logical_characters']+b['shifted_characters']) for b in completed['input_batches'])
     native.validate(image, run)
     for name, digest in image['source_sha256'].items():
         assert sha((ROOT / name).read_bytes()) == digest, name
@@ -64,8 +67,8 @@ def main():
         keep(run/name, 'tcg/'+name)
     for name in ['serial.raw.log','build.log','qemu.stderr.log']:
         keep(run/name, 'tcg/'+name+'.gz', True)
-    keep(SCRATCH/'u71-release-command.json', 'tcg/command.json')
-    keep(SCRATCH/'u71-release.log', 'tcg/runner.log.gz', True)
+    keep(SCRATCH/'u71-verified-command.json', 'tcg/command.json')
+    keep(SCRATCH/'u71-verified.log', 'tcg/runner.log.gz', True)
     keep(SCRATCH/'u71-qemu-version.log','tcg/qemu-version.log.gz',True)
     for source, name in [(run/'stage/console.elf','console.elf.gz'), (run/'esp/EFI/veridian/init.elf','init.elf.gz')]:
         keep(source,'tcg/'+name,True)
@@ -127,7 +130,7 @@ def main():
         keep(SCRATCH/('u71-'+name+'.log'),'checks/'+name+'.log.gz',True)
     for name in ['observers-all','fonts','format']:
         keep(SCRATCH/('u71-'+name+'.log'),'checks/'+name+'.log.gz',True)
-    assert 'Ran 33 tests' in (SCRATCH/'u71-observers-all.log').read_text()
+    assert 'Ran 37 tests' in (SCRATCH/'u71-observers-all.log').read_text()
     assert '11906 bytes; CHECK PASS' in (SCRATCH/'u71-fonts.log').read_text()
     formatting=json.loads((SCRATCH/'u71-format-command.json').read_text())
     assert formatting['exit']==0 and formatting['files']==12
@@ -148,6 +151,34 @@ def main():
     keep(initial/'serial.raw.log','findings/menu-overlap/serial.raw.log.gz',True)
     keep(SCRATCH/'u71-native-command.json','findings/menu-overlap/command.json')
     keep(SCRATCH/'u71-native.log','findings/menu-overlap/runner.log.gz',True)
+    presentation=SCRATCH/'u71-final-tcg'
+    old_session=json.loads((presentation/'session.json').read_text())
+    old_image=json.loads((presentation/'image.json').read_text())
+    assert not old_session['dirty']
+    for name,digest in old_image['source_sha256'].items():
+        assert sha(git('show',old_session['head']+':'+name))==digest,name
+    for name in ['session.json','image.json']:
+        keep(presentation/name,'findings/presentation-before/'+name)
+    keep(presentation/'serial.raw.log','findings/presentation-before/serial.raw.log.gz',True)
+    keep(SCRATCH/'u71-final-command.json','findings/presentation-before/command.json')
+    keep(SCRATCH/'u71-final.log','findings/presentation-before/runner.log.gz',True)
+    for p in sorted(presentation.glob('*.png')):
+        keep(p,'findings/presentation-before/'+p.name)
+    mapping=SCRATCH/'u71-release-tcg'
+    mapping_session=json.loads((mapping/'session.json').read_text())
+    mapping_image=json.loads((mapping/'image.json').read_text())
+    assert mapping_session['verdict']=='BOUND' and not mapping_session['dirty']
+    for name,digest in mapping_image['source_sha256'].items():
+        assert sha(git('show',mapping_session['head']+':'+name))==digest,name
+    for name in ['session.json','image.json']:
+        keep(mapping/name,'findings/observer-mapping/'+name)
+    for name in ['serial.raw.log','qemu.stderr.log']:
+        keep(mapping/name,'findings/observer-mapping/'+name+'.gz',True)
+    keep(SCRATCH/'u71-release-command.json','findings/observer-mapping/command.json')
+    keep(SCRATCH/'u71-release.log','findings/observer-mapping/runner.log.gz',True)
+    keep(SCRATCH/'u71-observer-mapping-interruption.json','findings/observer-mapping/interruption.json')
+    for p in sorted(mapping.glob('*.png')):
+        keep(p,'findings/observer-mapping/'+p.name)
     protected=['kernel/src','shared','shell','tmpfs','userland_rt','libveridian','registry','pm','user','manifest','Cargo.toml','agent.ld','console/assets','docs/ring0','conformance/abi-freeze-1.0.manifest.txt']
     assert not git('diff',BASE,'--',*protected)
     previous=git('show',BASE+':TRACK-U-NATIVE-USERLAND.md')
@@ -161,6 +192,7 @@ def main():
     assert changed_elfs==['console.elf'],changed_elfs
     report={'verdict':'PASS','native_head':session['head'],'native_clean_start':True,
         'native_source_pins':len(image['source_sha256']),'implementation_groups':15,
+        'qemu_version':(SCRATCH/'u71-qemu-version.log').read_text().splitlines()[0],
         'console':{'band':image['console_band'],'load_pages':image['console_load_pages'],'stack_pages':4,'ddenv_pages':1,'demand':image['console_demand'],'headroom':140-image['console_demand']},
         'host':hosts,'source':{'selected_passed':696,'inherited_exclusions':43,'fresh_compilation':True,'compiled_test_cases':compiled['compiled_test_cases'],'full_suite_executed':False},
         'native_captures':captures,'retained_snapshot_attempts':attempts,'independently_rechecked_text_masks':text_masks,

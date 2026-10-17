@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import subprocess
 from PIL import Image
+import u71_physical_input as physical
 
 u = importlib.import_module('run-u70-tcg')
 u57, u55, base = u.u57, u.u55, u.base
@@ -13,7 +14,7 @@ prompt = importlib.import_module('u62_prompt_observer')
 ROOT = Path(__file__).resolve().parents[1]
 SOURCES = list(dict.fromkeys(u.SOURCES + ['console/src/' + n + '.rs' for n in
     ['clipboard', 'text_batch', 'notebook_query', 'markup', 'preview_tools', 'integer_expr', 'units', 'workbench']]
-    + ['tools/run-u71-tcg.py', 'tools/check-u59-resources.py', 'bootcheck/src/runtime.rs', 'init/src/main.rs']))
+    + ['tools/run-u71-tcg.py', 'tools/u71_physical_input.py', 'tools/check-u59-resources.py', 'bootcheck/src/runtime.rs', 'init/src/main.rs']))
 
 
 def build(args, run):
@@ -42,7 +43,7 @@ def exercise(session, records):
     qmp = u55.u54.u53.Qmp(run / 'monitor.sock')
     position = [12, 36]
     palette = dict(u57.u56.LIGHT, muted=(121, 120, 137))
-    shifted_keys = dict(u55.u54.u53.SHIFT, **{'(': '9', ')': '0', '*': '8', '%': '5', '#': '3'})
+    input_batches = []
 
     def tap(key, modifiers=()):
         start = len(session.data)
@@ -72,17 +73,18 @@ def exercise(session, records):
         return start
 
     def type_text(value, marker):
-        for offset in range(0, len(value), 2):
+        accepted = 0
+        for end, keys, cost in physical.batches(value):
             start = len(session.data)
-            for char in value[offset:offset+2]:
-                shifted = char.isupper() or char in shifted_keys
-                key = 'ret' if char == '\n' else shifted_keys.get(char, u55.u54.u53.PLAIN.get(char, char.lower()))
+            for key, shifted in keys:
                 if shifted:
                     qmp.key('shift', True)
                 qmp.tap(key)
                 if shifted:
                     qmp.key('shift', False)
-            session.expect(marker(min(offset+2, len(value))), start, 120)
+            session.expect(marker(end), start, 120)
+            input_batches.append({'logical_characters':end-accepted,'set2_bytes_upper_bound':cost,'shifted_characters':sum(int(shift)for _,shift in keys)})
+            accepted = end
 
     def note(start, length, cursor=None):
         prefix = f'[NOTES] visible bytes={length}'
@@ -240,7 +242,7 @@ def exercise(session, records):
         session.expect(b'[SESSION] visible=4', start, 120)
         u55.u54.u53.u51.checked_command(session, records, 'echo Workbench-ok', [r'\nWorkbench-ok\n'])
         records.append({'native_workbench_complete': True, 'implementation_groups': 15,
-            'physical_input_batch_limit': 2, 'set2_bytes_upper_bound': 12,
+            'physical_input_batch_limit': 4, 'set2_bytes_upper_bound': 12, 'input_batches':input_batches,
             'claims': 'QEMU TCG only; bounded/acknowledged PS2 input; no arbitrary-speed keyboard guarantee'})
     finally:
         qmp.close()

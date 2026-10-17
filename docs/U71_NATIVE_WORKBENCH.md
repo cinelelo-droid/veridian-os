@@ -32,7 +32,7 @@ As vistas usam os papéis de `Theme::palette` e as fontes partilhadas. Um tema n
 
 ## Verificação reproduzível
 
-`python3 tools/check-u71-host.py --output-dir <scratch>` compila os modelos de produção com os H hooks existentes e executa os testes gráficos herdados e novos. `tools/run-u71-tcg.py --help` descreve a execução nativa e os caminhos de QEMU/OVMF necessários. O observador usa até dois caracteres lógicos por lote, com confirmação do modelo entre lotes; isto não resolve a limitação herdada de entrada física sem pacing.
+`python3 tools/check-u71-host.py --output-dir <scratch>` compila os modelos de produção com os H hooks existentes e executa os testes gráficos herdados e novos. `tools/run-u71-tcg.py --help` descreve a execução nativa e os caminhos de QEMU/OVMF necessários. O observador usa até12 bytes Set-2 por lote: até quatro caracteres sem modificador ou dois com Shift, com confirmação do modelo entre lotes; isto não resolve a limitação herdada de entrada física sem pacing.
 
 Os resultados finais, os comandos e as capturas originais são registados na evidência U71 e no sidecar. As alegações nativas ficam limitadas a QEMU TCG, Bochs 800×600 e um vCPU. Não há alegação de hardware, KVM, persistência do clipboard ou execução da suite completa de mais de 16000 pins.
 
@@ -41,3 +41,5 @@ Os resultados finais, os comandos e as capturas originais são registados na evi
 A captura original da primeira execução revelou que o novo menu se sobrepunha ao seletor de tema. Essa execução foi interrompida com o resultado BOUND, preservando a imagem, os pins e a saída UART; não é apresentada como um replay aprovado. O menu Pesquisa tem agora uma área de 96 pixels, seguida de um intervalo, do menu Oficina de 56 pixels e de outro intervalo antes do controlo do tema. O novo teste mede os textos efetivamente desenhados e verifica as áreas clicáveis. O replay final volta a percorrer os fluxos completos com a geometria corrigida.
 
 A primeira compilação dos pins executou 695 casos com sucesso e encontrou uma falha num teste que exigia literalmente apenas o padrão antigo de Ctrl+F. O pin passa a exigir explicitamente `Event::Key(5 | 6)` para a captura antecipada de ambos os atalhos. A segunda compilação executou os 696 casos com sucesso, mantendo as 43 exclusões herdadas. A falha original e os dois comandos são conservados.
+
+O replay de cálculo encontrou uma falha no adaptador do observador: o mapa herdado não incluía `&`, e o QMP recusou esse nome como tecla. A tabela US ASCII foi completada e isolada em `u71_physical_input.py`, com testes para todos os caracteres imprimíveis, operadores e limites dos lotes. A imagem concorrente foi interrompida; os dois resultados BOUND ficam preservados. O replay de entrega usa o adaptador corrigido. A implementação do sistema operativo não precisou de mudar.
