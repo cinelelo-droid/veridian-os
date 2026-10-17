@@ -948,7 +948,22 @@ try {
                 @{ Command = 'kill 0'; Expected = 'kill: task 0 terminated' },
                 @{ Command = 'run hello'; Expected = 'component spawned' },
                 @{ Command = 'run ..'; Expected = 'invalid component name' },
-                @{ Command = 'run nosuch'; Expected = 'not found' }
+                @{ Command = 'run nosuch'; Expected = 'not found' },
+                # LANE-03 natural-exit gate: `run spawn_exit` claims row 1
+                # (row 0 still holds the live hello); the component drops
+                # its self-TCB cap (A3 preflight: an exiting CSpace must
+                # own no TCB object) and calls SYS_PROCESS_EXIT. The
+                # pending-exit reaper tears the child down, the next
+                # spawn-srv request's sweep sees the dead TCB binding and
+                # reaps row 1 LIVE->DRAINING->FREE — no `kill` involved.
+                # Two `tasks` polls give the exit+reaper slack under TCG;
+                # the proof is the final `run hello`: lowest-free alloc
+                # must hand it the reclaimed row 1, not a fresh row 2 —
+                # '[spawn-srv] spawned row 1' on serial is the evidence.
+                @{ Command = 'run spawn_exit'; Expected = 'component spawned' },
+                @{ Command = 'tasks'; Expected = 'run-spawned tasks' },
+                @{ Command = 'tasks'; Expected = 'run-spawned tasks' },
+                @{ Command = 'run hello'; Expected = 'spawned row 1' }
             )
             $shellStep = 0
             $shellPending = $false
