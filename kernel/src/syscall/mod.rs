@@ -1553,7 +1553,15 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
             // CSpace teardown. A TCB-bearing CSpace refuses (the process
             // must release its TCB caps first — A3 documented contract).
-            if let Err(err) = crate::cap::space::destroy_cspace(&own_cspace) {
+            // LANE-03: `destroy_cspace_self_exit` — a root CNode still
+            // named by a FOREIGN cap (the supervisor's mint root at
+            // init slot 250+row*10, held precisely so it can revoke the
+            // subtree later) is retained instead of refusing the exit:
+            // the dying process cannot drop a cap it does not own, and a
+            // refusal would leave an immortal LIVE zombie the spawn row
+            // could never reap. The empty root object frees when the
+            // supervisor's sweep revokes that cap.
+            if let Err(err) = crate::cap::space::destroy_cspace_self_exit(&own_cspace) {
                 // R-19-3 §3.10: the pending-exit record was speculative —
                 // a failed destroy must release it, not leak the slot.
                 scheduler::release_pending_exit(self_idx, self_gen);

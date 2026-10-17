@@ -17,6 +17,21 @@
 //!    generation is a no-op; a recycled index's newer record survives.
 //! 4. An unbound TCB object rebinds to the slot's next generation — the
 //!    `SYS_TCB_CREATE` reuse the spawn service's `tcb_warm` path needs.
+//!
+//! Natural-exit arm (the component calls `SYS_PROCESS_EXIT` itself; no
+//! `kill` is ever issued):
+//! 5. The exit path's own pending-exit record must not be duplicated by
+//!    the reaper-side `delete_thread` (`!pending_exit_names` guard) — a
+//!    double record would wedge the table against a recycled slot.
+//! 6. After the reaper's delete, the supervisor's retained TCB cap
+//!    resolves a dead live-binding — the sweep's dead-probe verdict —
+//!    while the object stays re-bindable for the row's next generation.
+//!
+//! 7. `SYS_PROCESS_EXIT` destroys the child CSpace through
+//!    `destroy_cspace_self_exit`: a root CNode still named by the
+//!    supervisor's mint-root cap is RETAINED (never a refusal) — the
+//!    dying process cannot drop a cap it does not own, and the init-side
+//!    revoke finishes the free. The strict destroy entry keeps refusing.
 
 #[cfg(test)]
 mod tests {
@@ -324,5 +339,146 @@ mod tests {
         scheduler::release_pending_exit(4, 100);
         assert!(scheduler::record_pending_exit(4, 200, PhysAddr::new(0x7000_0100)));
         clear_threads();
+    }
+
+    /// Natural-exit ordering pin: `SYS_PROCESS_EXIT` writes the
+    /// pending-exit record BEFORE the thread dies, so when the reaper
+    /// side runs `delete_thread`, the last-tenant block must NOT append
+    /// a duplicate record — the `!pending_exit_names(vspace)` guard is
+    /// what stands between a clean reaper slot and a stale (idx, gen)
+    /// record that would wedge a recycled slot forever.
+    #[test]
+    fn exit_path_delete_does_not_double_record_pending_exit() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _root = fresh_global_root();
+        clear_threads();
+        scheduler::reset_pending_exits();
+        let vspace = PhysAddr::new(0x0602_0000);
+        assert!(vmm::register_vspace(
+            vspace,
+            crate::cap::capability::OWNER_ROOT_NONE
+        ));
+        install_thread(4, 9, vspace.as_u64());
+
+        // The SYS_PROCESS_EXIT arm records the doomed VSpace first,
+        // then the thread blocks Inactive; the reaper's trailing
+        // delete_thread is the only deletion the row model sees.
+        assert!(scheduler::record_pending_exit(4, 9, vspace));
+        assert_eq!(scheduler::pending_exit_count(), 1);
+        scheduler::delete_thread(4).expect("reaper-side delete");
+        assert_eq!(
+            scheduler::pending_exit_count(),
+            1,
+            "the exit path's own record must not be duplicated by delete"
+        );
+        scheduler::release_pending_exit(4, 9);
+        assert_eq!(scheduler::pending_exit_count(), 0);
+        clear_threads();
+    }
+
+    /// The observable contract init's spawn-srv sweep rides on: after a
+    /// self-exited thread is reaped (record pending exit → delete_thread,
+    /// exactly what `reap_exited_thread` does), the supervisor's retained
+    /// TCB *cap* resolves a dead live-binding — `bound_thread_live_idx`
+    /// returns None, which is what every `SYS_TCB_*` verb (the row's
+    /// `tcb_set_priority` probe included) reduces to — while the TCB
+    /// *object* survives, still re-bindable for the row's next generation.
+    #[test]
+    fn exit_reaped_thread_dead_to_supervisor_probe_but_rebindable() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let root = fresh_global_root();
+        clear_threads();
+        scheduler::reset_pending_exits();
+        let vspace = PhysAddr::new(0x0603_0000);
+        assert!(vmm::register_vspace(
+            vspace,
+            crate::cap::capability::OWNER_ROOT_NONE
+        ));
+        install_thread(4, 9, vspace.as_u64());
+        let cap = install_bound_tcb(root, 4);
+        assert_eq!(tcb_binding(&cap), Some((4, 9)));
+
+        // Natural-exit sequence: the record exists (SYS_PROCESS_EXIT),
+        // the reaper deletes — no SYS_TCB_DELETE from the supervisor.
+        assert!(scheduler::record_pending_exit(4, 9, vspace));
+        scheduler::delete_thread(4).expect("reaper delete");
+
+        // The probe init's sweep performs: the dead generation's
+        // binding is gone — dead means reap.
+        let live = space::with_tcb_object_mut(&cap, |o| o.bound_thread_live_idx())
+            .expect("tcb object present");
+        assert_eq!(live, None, "dead thread must fail the binding probe");
+        // Object retained (scheduler-managed): rebinds generation-exact.
+        install_thread(4, 10, 0);
+        space::with_tcb_object_mut(&cap, |o| o.bind_thread(4)).expect("rebind");
+        assert_eq!(tcb_binding(&cap), Some((4, 10)));
+        clear_threads();
+    }
+
+    /// LANE-03 self-exit teardown pin: the spawn service's mint-root cap
+    /// (init slot 250+row*10) necessarily keeps the child's root CNode
+    /// referenced — a cap the dying process cannot drop. The strict
+    /// destroy entry still refuses on it (B-3 contract), while
+    /// `destroy_cspace_self_exit` commits the teardown, counts the root
+    /// retained, and leaves the object for the supervisor's later
+    /// revoke — the `spawn_reap_row` cnode_revoke in init — to finish.
+    #[test]
+    fn self_exit_destroy_retains_supervisor_referenced_root() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        CDT.lock().init(2048);
+        let mut space = Box::new(CapabilitySpace::new());
+        // Supervisor cspace (init stand-in) and the child's root CNode.
+        let sup = space.test_create_cnode(6).expect("supervisor cnode");
+        let child = space.test_create_cnode(6).expect("child cnode");
+        space
+            .test_insert_cap(
+                sup,
+                0,
+                Capability::new(CapType::CNode, CapRights::ALL, sup),
+            )
+            .expect("supervisor self cap");
+        // The supervisor's mint root naming the child CSpace — this is
+        // the external reference the strict destroy refuses on.
+        space
+            .test_insert_cap(
+                sup,
+                7,
+                Capability::new(CapType::CNode, CapRights::ALL, child),
+            )
+            .expect("supervisor mint root to child");
+        space
+            .test_insert_cap(
+                child,
+                0,
+                Capability::new(CapType::CNode, CapRights::ALL, child),
+            )
+            .expect("child self cap");
+
+        // Strict contract unchanged: a foreign-referenced root refuses.
+        assert_eq!(
+            space.destroy_cspace(child),
+            Err("root CNode still referenced after teardown"),
+            "strict destroy keeps refusing a supervisor-pinned root"
+        );
+        // Refusal already tore down the tree contents but the child
+        // root object survives (still referenced) — the self-exit entry
+        // must commit anyway and count the root retained.
+        let report = space
+            .destroy_cspace_self_exit(child)
+            .expect("self-exit destroy commits");
+        assert!(
+            space.cnode(child).is_some(),
+            "referenced root CNode retained, not freed under the cap"
+        );
+        assert!(report.retained >= 1, "retained root is counted");
+
+        // The supervisor's revoke (spawn_reap_row's cnode_revoke) drops
+        // the last reference; the object is then reclaimable.
+        space.cnode_mut(sup).unwrap().remove(7);
+        let _ = space.orphan_sweep(usize::MAX);
+        assert!(
+            space.cnode(child).is_none(),
+            "root frees once the supervisor cap is gone"
+        );
     }
 }
