@@ -138,7 +138,7 @@ impl Help {
             b'\t' => self.navigate(Navigation::Down),
             8 | 127 | 21 | b' '..=b'~' => {
                 self.searching = true;
-                if !self.query.key(byte) && byte >= 32 {
+                if !self.query.key(byte) && (32..=126).contains(&byte) {
                     self.error = Some("Maximo de 32 caracteres.");
                 }
                 if !self.matches(self.page) {
