@@ -24,9 +24,10 @@
 use crate::d3_contract::{
     pack_chunk_words, pack_list_record, splice_write_chunk, D3_CHUNK_BYTES, D3_OP_ACK,
     D3_OP_CHUNK, D3_OP_DONE, D3_OP_ERR, D3_OP_HELLO, D3_OP_LOAD_RANGE, D3_OP_STORE_CHUNK,
-    D3_OP_STORE_RANGE, D3_VFS_CLOSE, D3_VFS_LIST, D3_VFS_LIST_ENTRY_BYTES,
-    D3_VFS_LIST_MAX_BYTES, D3_VFS_LIST_NAME_LEN, D3_VFS_OPEN, D3_VFS_READ, D3_VFS_REMOUNT,
-    D3_VFS_STAGE_BYTES, D3_VFS_STAT, D3_VFS_SYNC, D3_VFS_UNMOUNT, D3_VFS_WCHUNK, D3_VFS_WRITE,
+    D3_OP_STORE_RANGE, D3_VFS_CLOSE, D3_VFS_CREATE, D3_VFS_DELETE, D3_VFS_LIST,
+    D3_VFS_LIST_ENTRY_BYTES, D3_VFS_LIST_MAX_BYTES, D3_VFS_LIST_NAME_LEN, D3_VFS_OPEN,
+    D3_VFS_READ, D3_VFS_REMOUNT, D3_VFS_STAGE_BYTES, D3_VFS_STAT, D3_VFS_SYNC,
+    D3_VFS_UNMOUNT, D3_VFS_WCHUNK, D3_VFS_WRITE,
 };
 use crate::vfs_chunk_receiver::ChunkReceiver;
 
@@ -865,4 +866,290 @@ fn churn_write_stream_coverage_never_crosses_a_cycle() {
     // physically holds — but coverage is 0, so nothing commits.
     assert_eq!(&stage[..48], &[0x41 + 11; 48]);
     assert!(!vfs_commit_ok(gate.staged, 48));
+}
+
+// ── File-mutation ops (CREATE / DELETE) ────────────────────────────────
+// The wire contract's mutation surface: CREATE carries `[op, name0..3,
+// byte_len]` (STAT's name shape + the declared fixed length at message
+// word5); DELETE carries `[op, name0..3]`. Both answer ONE 8-word tagged
+// message `[op, 1, byte_len, file_type, writable, 0,0,0]` on success —
+// the STAT field shape, op-tagged so the payload can never alias
+// ERR/DONE — and a clean D3_OP_ERR on any reject or while unmounted.
+
+/// Pack a name into the four message words exactly as the client's
+/// `ServiceName::from_str(name).into_words()` does: 32 bytes little-endian
+/// across four u64s, zero-padded.
+fn name_words(name: &[u8]) -> [u64; 4] {
+    let mut bytes = [0u8; 32];
+    let n = name.len().min(32);
+    bytes[..n].copy_from_slice(&name[..n]);
+    [
+        u64::from_le_bytes(bytes[0..8].try_into().unwrap()),
+        u64::from_le_bytes(bytes[8..16].try_into().unwrap()),
+        u64::from_le_bytes(bytes[16..24].try_into().unwrap()),
+        u64::from_le_bytes(bytes[24..32].try_into().unwrap()),
+    ]
+}
+
+/// The client's CREATE request as a wire event: `[D3_VFS_CREATE,
+/// name0..3, byte_len]`, six message words.
+fn create_request(name: &[u8], byte_len: u64) -> (u64, [u64; 16]) {
+    let words = name_words(name);
+    let msg = [
+        D3_VFS_CREATE,
+        words[0],
+        words[1],
+        words[2],
+        words[3],
+        byte_len,
+        0,
+        0,
+    ];
+    (D3_VFS_CREATE, wire_out(6, &msg))
+}
+
+/// The client's DELETE request as a wire event: `[D3_VFS_DELETE,
+/// name0..3]`, five message words — STAT's exact request shape.
+fn delete_request(name: &[u8]) -> (u64, [u64; 16]) {
+    let words = name_words(name);
+    let msg = [
+        D3_VFS_DELETE,
+        words[0],
+        words[1],
+        words[2],
+        words[3],
+        0,
+        0,
+        0,
+    ];
+    (D3_VFS_DELETE, wire_out(5, &msg))
+}
+
+/// The server's CREATE/DELETE reply as a wire event: one 8-word message
+/// whose word0 echoes the request op (the same tag discipline STAT
+/// uses).
+fn mutation_reply_event(
+    op: u64,
+    verdict: u64,
+    byte_len: u64,
+    file_type: u64,
+    writable: u64,
+) -> (u64, [u64; 16]) {
+    let words = [op, verdict, byte_len, file_type, writable, 0, 0, 0];
+    (op, wire_out(8, &words))
+}
+
+/// Mirror of the client's tagged-reply decode: word0 must carry the
+/// request's own op tag; the fields land at out[5..9]. ERR/mistagged
+/// replies fail closed.
+fn decode_mutation_reply(w0: u64, out: &[u64; 16], op: u64) -> Result<(u64, u64, u64, u64), ()> {
+    if w0 == op {
+        Ok((out[5], out[6], out[7], out[8]))
+    } else {
+        Err(())
+    }
+}
+
+/// Mirror of the serve loop's CREATE arm: mount gate → the six-word
+/// length gate (`out[2] < 6` rejects before the name/length fields are
+/// read, the OPEN flags-word convention) → the transport's entry-table
+/// verdict.
+fn serve_create_reply(gate: &MountGate, out: &[u64; 16], entry_ok: bool) -> u64 {
+    if !gate.mounted || out[2] < 6 {
+        return D3_OP_ERR;
+    }
+    if entry_ok {
+        D3_VFS_CREATE
+    } else {
+        D3_OP_ERR
+    }
+}
+
+/// Mirror of the serve loop's DELETE arm: mount gate → the five-word
+/// length gate → the transport's table verdict (miss, busy victim, or
+/// device failure all answer ERR).
+fn serve_delete_reply(gate: &MountGate, out: &[u64; 16], entry_ok: bool) -> u64 {
+    if !gate.mounted || out[2] < 5 {
+        return D3_OP_ERR;
+    }
+    if entry_ok {
+        D3_VFS_DELETE
+    } else {
+        D3_OP_ERR
+    }
+}
+
+#[test]
+fn mutation_opcodes_join_the_distinct_wire_space() {
+    // CREATE/DELETE are client→server requests in the 0x4x space like
+    // the other navigation ops — they must alias neither a request, a
+    // chunk op in either direction, nor the reply terminators.
+    let ops = [
+        D3_VFS_CREATE,
+        D3_VFS_DELETE,
+        D3_VFS_LIST,
+        D3_VFS_STAT,
+        D3_VFS_OPEN,
+        D3_VFS_READ,
+        D3_VFS_CLOSE,
+        D3_VFS_WRITE,
+        D3_VFS_WCHUNK,
+        D3_VFS_SYNC,
+        D3_VFS_UNMOUNT,
+        D3_VFS_REMOUNT,
+        D3_OP_HELLO,
+        D3_OP_LOAD_RANGE,
+        D3_OP_CHUNK,
+        D3_OP_STORE_CHUNK,
+        D3_OP_STORE_RANGE,
+        D3_OP_DONE,
+        D3_OP_ACK,
+        D3_OP_ERR,
+    ];
+    for (i, a) in ops.iter().enumerate() {
+        for b in &ops[i + 1..] {
+            assert_ne!(*a, *b);
+        }
+    }
+}
+
+#[test]
+fn create_request_wire_shape_carries_name_and_declared_length() {
+    // The client's message: op at word0, the 32-byte ServiceName name
+    // across words1..4, byte_len at word5, length 6.
+    let (w0, out) = create_request(b"created.bin", 512);
+    assert_eq!(w0, D3_VFS_CREATE);
+    assert_eq!(out[2], 6, "CREATE is a six-word message");
+    assert_eq!(out[4], D3_VFS_CREATE);
+    assert_eq!(out[9], 512, "byte_len is message word5 → out[9]");
+    // The name words round-trip to the raw bytes the server decodes
+    // (name_from_words: four LE u64s → 32 bytes, first NUL bounds it).
+    let mut name_bytes = [0u8; 32];
+    for i in 0..4 {
+        name_bytes[i * 8..i * 8 + 8].copy_from_slice(&out[5 + i].to_le_bytes());
+    }
+    let name_len = name_bytes.iter().position(|&b| b == 0).unwrap_or(32);
+    assert_eq!(&name_bytes[..name_len], b"created.bin");
+    // Words 6..8 are unused padding — the declared length rides word5
+    // only.
+    assert_eq!(out[10], 0);
+}
+
+#[test]
+fn delete_request_wire_shape_is_the_stat_name_shape() {
+    let (w0, out) = delete_request(b"created.bin");
+    assert_eq!(w0, D3_VFS_DELETE);
+    assert_eq!(out[2], 5, "DELETE is a five-word message");
+    assert_eq!(out[4], D3_VFS_DELETE);
+    let mut name_bytes = [0u8; 32];
+    for i in 0..4 {
+        name_bytes[i * 8..i * 8 + 8].copy_from_slice(&out[5 + i].to_le_bytes());
+    }
+    let name_len = name_bytes.iter().position(|&b| b == 0).unwrap_or(32);
+    assert_eq!(&name_bytes[..name_len], b"created.bin");
+}
+
+#[test]
+fn mutation_tagged_replies_decode_without_aliasing() {
+    // A CREATE hit on a minted 512-byte writable regular file.
+    let (w0, out) = mutation_reply_event(D3_VFS_CREATE, 1, 512, 1, 1);
+    let (created, size, ftype, writable) =
+        decode_mutation_reply(w0, &out, D3_VFS_CREATE).unwrap();
+    assert_eq!((created, size, ftype, writable), (1, 512, 1, 1));
+    // The op tag is the verdict's carrier: a payload field equal to
+    // D3_OP_ERR (a 55-byte minted file) still decodes — no aliasing.
+    let (w0, out) = mutation_reply_event(D3_VFS_CREATE, 1, D3_OP_ERR, 1, 1);
+    assert_eq!(decode_mutation_reply(w0, &out, D3_VFS_CREATE).unwrap().1, D3_OP_ERR);
+    // A DELETE hit reports the removed entry's former attributes.
+    let (w0, out) = mutation_reply_event(D3_VFS_DELETE, 1, 512, 1, 1);
+    let (removed, size, _, _) = decode_mutation_reply(w0, &out, D3_VFS_DELETE).unwrap();
+    assert_eq!((removed, size), (1, 512));
+    // A mistagged reply (a STAT tag where CREATE was requested) fails
+    // closed — the decode binds the reply to its own op.
+    let (w0, out) = mutation_reply_event(D3_VFS_STAT, 1, 512, 1, 1);
+    assert!(decode_mutation_reply(w0, &out, D3_VFS_CREATE).is_err());
+    // A reject answers the clean ERR word — distinct from the tag and
+    // from a hang (the recv timeout rides u64::MAX-1).
+    let miss = (D3_OP_ERR, wire_out(1, &[D3_OP_ERR, 0, 0, 0, 0, 0, 0, 0]));
+    assert!(decode_mutation_reply(miss.0, &miss.1, D3_VFS_DELETE).is_err());
+    assert_ne!(miss.0, u64::MAX - 1);
+}
+
+#[test]
+fn malformed_mutation_requests_fail_the_serve_length_gates() {
+    let gate = MountGate::new();
+    // A CREATE carrying only the five-word name shape (no byte_len
+    // field — a truncated message or a pre-extension client) must be
+    // rejected at the length gate, never decode stale register words
+    // as a declared size.
+    let (_, mut out) = create_request(b"x.bin", 512);
+    out[2] = 5;
+    assert_eq!(serve_create_reply(&gate, &out, true), D3_OP_ERR);
+    out[2] = 0;
+    assert_eq!(serve_create_reply(&gate, &out, true), D3_OP_ERR);
+    // The full six-word shape reaches the transport.
+    let (_, out) = create_request(b"x.bin", 512);
+    assert_eq!(serve_create_reply(&gate, &out, true), D3_VFS_CREATE);
+    // And a transport-side reject (bad name, duplicate, full table,
+    // out-of-bound length, device failure) is a clean ERR.
+    assert_eq!(serve_create_reply(&gate, &out, false), D3_OP_ERR);
+    // DELETE's gate is five words — the name shape alone.
+    let (_, mut out) = delete_request(b"x.bin");
+    out[2] = 4;
+    assert_eq!(serve_delete_reply(&gate, &out, true), D3_OP_ERR);
+    let (_, out) = delete_request(b"x.bin");
+    assert_eq!(serve_delete_reply(&gate, &out, true), D3_VFS_DELETE);
+    // A name miss answers ERR, never a silent success.
+    assert_eq!(serve_delete_reply(&gate, &out, false), D3_OP_ERR);
+}
+
+#[test]
+fn mutation_ops_fail_closed_while_unmounted() {
+    // Both arms sit behind the same mounted gate as every file op: the
+    // entry table exists only under a live mount — mints and removes
+    // alike answer ERR while unmounted, even for well-formed requests
+    // naming a file the disk carries.
+    let mut gate = MountGate::new();
+    let (_, create_out) = create_request(b"created.bin", 512);
+    let (_, delete_out) = delete_request(b"scratch.bin");
+    assert_eq!(serve_create_reply(&gate, &create_out, true), D3_VFS_CREATE);
+    assert_eq!(serve_delete_reply(&gate, &delete_out, true), D3_VFS_DELETE);
+    gate.on_unmount();
+    assert_eq!(serve_create_reply(&gate, &create_out, true), D3_OP_ERR);
+    assert_eq!(serve_delete_reply(&gate, &delete_out, true), D3_OP_ERR);
+    gate.on_remount(true);
+    assert_eq!(serve_delete_reply(&gate, &delete_out, true), D3_VFS_DELETE);
+}
+
+#[test]
+fn mutation_listings_reflect_the_table_after_each_op() {
+    // The mutation chain's LIST verifies: serialize the grown and the
+    // shrunk tables exactly as the server does and prove the client's
+    // record walk sees the minted entry appear and disappear.
+    let grown: [(&[u8], u64); 5] = [
+        (b"hello.txt", 49),
+        (b"about.txt", 57),
+        (b"multisector.bin", 768),
+        (b"scratch.bin", 512),
+        (b"created.bin", 512),
+    ];
+    let mut payload = vec![0u8; D3_VFS_LIST_MAX_BYTES];
+    let len = serialize_listing(&grown, &mut payload);
+    assert_eq!(len, 5 * D3_VFS_LIST_ENTRY_BYTES);
+    let parsed = parse_listing(&payload[..len]).unwrap();
+    assert_eq!(parsed.len(), 5);
+    assert_eq!(parsed[4].0, b"created.bin");
+    assert_eq!(parsed[4].1, 512);
+    // After DELETE the table compacts back to the image's four — the
+    // fifth record is simply absent, never a torn tail.
+    let shrunk: [(&[u8], u64); 4] = [
+        (b"hello.txt", 49),
+        (b"about.txt", 57),
+        (b"multisector.bin", 768),
+        (b"scratch.bin", 512),
+    ];
+    let len = serialize_listing(&shrunk, &mut payload);
+    let parsed = parse_listing(&payload[..len]).unwrap();
+    assert_eq!(parsed.len(), 4);
+    assert!(parsed.iter().all(|(name, _)| name.as_slice() != b"created.bin"));
 }

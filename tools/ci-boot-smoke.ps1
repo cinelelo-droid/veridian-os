@@ -390,7 +390,17 @@ $MarkerProfiles = [ordered]@{
         '[D3] vfs server: remount ok',
         '[D3] client persistence readback: PASS bytes=48',
         '[D3] client list via server: PASS files=4',
-        '[D3] client stat via server: PASS size=512 miss=err'
+        '[D3] client stat via server: PASS size=512 miss=err',
+        # Lane-02 file mutation (D3 wire): post-navigation, CREATE mints a
+        # writable tail entry (created.bin, 512 B), a write+readback round
+        # and a five-entry LIST verify precede this marker; DELETE then
+        # compacts the table and the closing four-entry LIST + STAT-miss
+        # verify precede the last marker. Both replies are op-tagged on
+        # the STAT field shape — additive markers, appended at the END of
+        # the ordered sequence so the existing 32-marker chain is
+        # byte-identical.
+        '[D3] client create via server: PASS files=5',
+        '[D3] client delete via server: PASS files=4'
     )
     # storage-d3 (lane-08): the storage-d2 chain plus the queue-lifecycle
     # churn â€” 12 rounds of writeâ†’syncâ†’unmountâ†’remountâ†’readback through
