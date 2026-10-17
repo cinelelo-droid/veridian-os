@@ -7608,6 +7608,33 @@ fn shell_main() -> ! {
         while let Some(key_val) = shell_shmem_pop(shell_p2c) {
             let key = key_val as u8;
 
+            // Ctrl-C (0x03) is the line abort and runs ahead of even
+            // the escape-state machine: arriving inside a CSI/SS3
+            // sequence (or right after a lone ESC) it must still
+            // cancel -- inside the swallow below it would be eaten as
+            // a param/final byte and the half-typed line survive.
+            // Canceling also clears a pending esc_state -- the sane
+            // semantic: the half-received sequence dies with the
+            // line. The cursor walks to end first so the killed line
+            // stays whole on screen ('echo MID^C') instead of '^C'
+            // splintering the tail past the mid-line park cell.
+            if key == 0x03 {
+                esc_state = 0;
+                shell_cursor_to_end(
+                    shell_shmem,
+                    cmd_buf_ptr,
+                    cmd_len,
+                    &mut cmd_cur,
+                );
+                cmd_len = 0;
+                cmd_cur = 0;
+                hist_active = false;
+                last_eol = 0;
+                shell_write_str(shell_shmem, &raw const *b"^C\r\n" as *const u8, 4);
+                shell_write_str(shell_shmem, &raw const *b"veridian> " as *const u8, 10);
+                continue;
+            }
+
             // Escape-sequence handling runs ahead of everything else.
             // CSI/SS3 'A'/'B' (Up/Down) drive the history slot; 'C'/'D'
             // (Right/Left) move the insertion cursor; CSI '3' '~' is
@@ -7779,17 +7806,6 @@ fn shell_main() -> ! {
                     cmd_len = 0;
                     cmd_cur = 0;
                     hist_active = false;
-                    shell_write_str(shell_shmem, &raw const *b"veridian> " as *const u8, 10);
-                }
-                0x03 => {
-                    // Ctrl-C: cancel the line — standard shell affordance,
-                    // also the escape hatch when a half-typed command is
-                    // no longer wanted (e.g. mistyped `run` mid-init).
-                    cmd_len = 0;
-                    cmd_cur = 0;
-                    hist_active = false;
-                    last_eol = 0;
-                    shell_write_str(shell_shmem, &raw const *b"^C\r\n" as *const u8, 4);
                     shell_write_str(shell_shmem, &raw const *b"veridian> " as *const u8, 10);
                 }
                 0x15 => {

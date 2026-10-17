@@ -946,7 +946,57 @@ try {
                 # between 'W' and 'X', 'q' inserts mid-line. A recall
                 # that left the cursor at 0 would submit 'qecho WXZ'.
                 @{ Command = [char]27 + '[A' + [char]27 + '[D' + [char]27 + '[Dq'
-                   Expected = "WqXZ`n" }
+                   Expected = "WqXZ`n" },
+                # Lane-01 r4: Ctrl-C (0x03) cancels the line. The
+                # abort runs ahead of the CSI/SS3 swallow and walks
+                # a mid-line cursor to end first so the killed line
+                # prints whole as 'echo MID^C'. The buffer, cursor,
+                # recall state, and any pending esc_state all reset
+                # before the fresh prompt; the '^C' echo marks it.
+                # If the byte were merely dropped (old control-byte
+                # path) 'ver' would glue onto the dead text and the
+                # line would submit 'echo DROPMEver' - echo output,
+                # never the version banner.
+                @{ Command = 'echo DROPME' + [char]3 + 'ver'
+                   Expected = "^C`nveridian> ver`nVeridianOS v0.1.0" },
+                # Mid-line cursor: LEFT x2 parks on 'D', Ctrl-C
+                # still cancels (cursor walks to end, 'echo MIDX'
+                # prints whole ahead of ^C); 'uname' runs clean.
+                @{ Command = 'echo MIDX' + [char]27 + '[D' + [char]27 + '[D' + [char]3 + 'uname'
+                   Expected = "^C`nveridian> uname`nVeridianOS v0.1.0" },
+                # Ctrl-C inside a half-received CSI: ESC [ leaves
+                # esc_state=2 where 0x03 would be swallowed as a
+                # param byte and 'ver' glued onto 'echo CSIX' (or
+                # eaten as the sequence final). The abort preempts.
+                @{ Command = 'echo CSIX' + [char]27 + '[' + [char]3 + 'ver'
+                   Expected = "^C`nveridian> ver`nVeridianOS v0.1.0" },
+                # Ctrl-C on a recalled history line: Up fetches the
+                # last submitted 'ver', the cancel clears it AND
+                # resets hist_active - a swallowed cancel would
+                # submit 'verver' and answer 'Unknown command'.
+                @{ Command = [char]27 + '[A' + [char]3 + 'ver'
+                   Expected = "^C`nveridian> ver`nVeridianOS v0.1.0" },
+                # Lane-01 r4: 128-byte cmd_buf bound, byte-exact.
+                # 135 keystrokes for a 128-cell buffer: 'echo ' (5)
+                # + 123 A's fill it; the last 7 A's are refused with
+                # BEL. Byte-exactness is anchored on the paced input
+                # echo, not the echo command's output: a 123-byte
+                # output burst is decimated by c2p queue drops under
+                # the registry/IPC flood (observed 18/123 survive),
+                # while per-keystroke echo drains between bytes. 'echo
+                # '+exactly 123 A's+BEL means 123 accepted, 124th
+                # refused - a 122 or 124 run both miss the anchor.
+                @{ Command = 'echo ' + ('A' * 130)
+                   Expected = 'echo ' + ('A' * 123) + [char]7 },
+                # Mid-line insert at capacity refuses too: buffer
+                # full at 'echo '+123 B's, LEFT retreats the cursor
+                # (bare BS on the wire), 'Z' gets BEL + drop (the tail
+                # shift would write buf[128] - out of bounds). Enter
+                # then warns '[line truncated at 128 bytes]' - the
+                # anchor spans B*123 + BS + BEL + newline + notice,
+                # all paced bytes, no reliance on the output burst.
+                @{ Command = 'echo ' + ('B' * 123) + [char]27 + '[D' + 'Z'
+                   Expected = ('B' * 123) + [char]8 + [char]7 + "`n[line truncated at 128 bytes]" }
             )
             foreach ($specSet in $ExtraShellSteps) {
                 # Under `powershell -File`, comma-separated values arrive
