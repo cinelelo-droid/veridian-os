@@ -3648,7 +3648,18 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                         tcb.reply_thread = Some(next_idx)
                                     });
                                     scheduler::with_tcb_mut(next_idx, |tcb| {
-                                        tcb.state = ThreadState::BlockedOnReceive
+                                        // L07: pair the caller-side reply link
+                                        // exactly like the ep.receive() pop
+                                        // paths (PLAN-PHASE10 10.1, T4c.3) —
+                                        // without `reply_thread` the server's
+                                        // next REPLY fails its
+                                        // "still waiting for me" check and
+                                        // the queued CALL caller burns out
+                                        // its deadline on a dropped reply.
+                                        if tcb.generation == next_gen {
+                                            tcb.state = ThreadState::BlockedOnReceive;
+                                            tcb.reply_thread = Some(server_idx);
+                                        }
                                     });
                                     // C2-D3 (feature `pi-inheritance`): the
                                     // chained client now reply-waits on the

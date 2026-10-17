@@ -46,6 +46,21 @@
 #                              device the default QEMU line lacks, e.g. the
 #                              'storage' profile needs a virtio-blk drive;
 #                              'linux-guest-96m' needs an SVM-capable accel/cpu.
+#   -ExtraShellSteps <string[]>  extra scripted-shell steps, each element
+#                              'command|expected-substring'. Requires
+#                              -ScriptedShell. Steps run AFTER the built-in
+#                              chain, in order; each is gated on the expected
+#                              substring appearing after the command's echo,
+#                              followed by a fresh 'veridian> ' prompt. The
+#                              separator is the first '|' (the guest shell
+#                              grammar has no '|'). An empty command sends a
+#                              bare LF — same as the built-in <blank LF> step.
+#                              Used to prove post-boot liveness beyond the
+#                              canned commands, e.g. lane07's service
+#                              lifecycle fixture runs at init time, so an
+#                              extra 'echo <tag>|<tag>' step proves the
+#                              serial->console->shell path is still alive
+#                              after the fixture's service kill.
 #   -Profile <name[,name]|all> composite mode (lane-17 r2): runs each named
 #                              row of $GateProfiles through this same gate as
 #                              a bounded child process (row -> KernelFeatures
@@ -99,6 +114,7 @@ param(
     [switch]$QemuDebug,            # pass -D/-d int,cpu_reset like run-qemu.ps1
     [ValidateRange(1,4)] [int]$Smp = 4,
     [switch]$ScriptedShell,
+    [string[]]$ExtraShellSteps = @(), # 'command|expected' pairs appended to the scripted-shell chain
     [string[]]$Profile = @()       # composite rows from $GateProfiles ('all' = every row)
 )
 
@@ -678,6 +694,9 @@ try {
         }
         Write-Ci ("markers: gating on {0} ordered marker(s) via -Markers" -f $OrderedMarkers.Count) "Yellow"
     }
+    if ($ExtraShellSteps.Count -gt 0 -and -not $ScriptedShell) {
+        Write-Ci "note: -ExtraShellSteps requires -ScriptedShell; ignored" "DarkYellow"
+    }
     if ($KernelFeatures.Trim().Length -gt 0) {
         Write-Ci "kernel features: $KernelFeatures (forwarded to kernel build)" "Yellow"
         if ($SkipBuild) {
@@ -836,6 +855,16 @@ try {
                 @{ Command = 'ps'; Expected = 'Active system threads:' },
                 @{ Command = 'cap'; Expected = 'Shell Process Capability Slots Layout:' }
             )
+            foreach ($spec in $ExtraShellSteps) {
+                $sep = $spec.IndexOf('|')
+                if ($sep -lt 0) {
+                    throw "INFRA: -ExtraShellSteps element lacks '|' separator: '$spec'"
+                }
+                $shellSteps += @{
+                    Command  = $spec.Substring(0, $sep)
+                    Expected = $spec.Substring($sep + 1)
+                }
+            }
             $shellStep = 0
             $shellPending = $false
             $shellOffset = 0
@@ -915,13 +944,21 @@ try {
                     if (-not $ScriptedShell) { break }
                     if ($serialStream) {
                         if ($shellPending) {
-                            $reply = $text.Substring($shellOffset).Replace("`r`n", "`n")
+                            # The serial stream uses CRLF, and the kernel
+                            # console emits '\r\n' through a TX layer that
+                            # also expands bare '\n' -> '\r\n', producing
+                            # '\r\r\n' on the wire. A single '\r\n'->'\n'
+                            # pass leaves a stray '\r' that breaks the
+                            # expected 'echo hi\nhi\n' match — strip every
+                            # carriage return so expectations see pure LF.
+                            $reply = $text.Substring($shellOffset).Replace("`r", "")
                             $expected = $shellSteps[$shellStep].Expected
                             $responseAt = $reply.IndexOf($expected, [System.StringComparison]::Ordinal)
                             if ($responseAt -ge 0 -and $reply.IndexOf($shellPrompt,
                                     $responseAt + $expected.Length, [System.StringComparison]::Ordinal) -ge 0) {
-                                Write-Ci ("shell {0}/5 @{1:N1}s: {2} + new prompt" -f $shellStep,
-                                    $swBoot.Elapsed.TotalSeconds, $shellSteps[$shellStep].Command) "Green"
+                                Write-Ci ("shell {0}/{1} @{2:N1}s: {3} + new prompt" -f ($shellStep + 1),
+                                    $shellSteps.Count, $swBoot.Elapsed.TotalSeconds,
+                                    $shellSteps[$shellStep].Command) "Green"
                                 $shellStep++
                                 $shellPending = $false
                             }
@@ -961,7 +998,7 @@ try {
             $script:Result = "PASS"
             $script:Reason = "all $($OrderedMarkers.Count) ordered markers observed"
             if ($ScriptedShell) {
-                $script:Reason += "; all five shell responses and fresh prompts observed"
+                $script:Reason += "; all $($shellSteps.Count) shell responses and fresh prompts observed"
             } else {
                 Write-PassExcerpt -Text $text -Path $excerptFile
             }
@@ -969,7 +1006,7 @@ try {
             if ($ScriptedShell -and -not $serialStream) {
                 $script:Reason = "BOOT_TIMEOUT: serial socket connection not established in ${QemuTimeoutSec}s"
             } elseif ($found -eq $OrderedMarkers.Count) {
-                $script:Reason = "BOOT_TIMEOUT: shell step $shellStep/5 '$($shellSteps[$shellStep].Command)' response/new prompt missing in ${QemuTimeoutSec}s"
+                $script:Reason = "BOOT_TIMEOUT: shell step $($shellStep + 1)/$($shellSteps.Count) '$($shellSteps[$shellStep].Command)' response/new prompt missing in ${QemuTimeoutSec}s"
             } else {
                 $next = $OrderedMarkers[$found]
                 $script:Reason = "BOOT_TIMEOUT: $found/$($OrderedMarkers.Count) markers in ${QemuTimeoutSec}s; next expected: '$next'"

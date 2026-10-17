@@ -213,6 +213,48 @@ pub(crate) fn send_words(endpoint_cptr: u64, label: u64, words: &[u64]) -> u64 {
     }
 }
 
+/// Lane-07 lifecycle: like `send_words` but arms the IPC deadline in
+/// R15 — a dead (receive-absent) endpoint blocks the sender at the
+/// rendezvous; the deadline converts that into the typed
+/// `SYS_ERR_IPC_TIMEOUT` instead of an unbounded wedge.
+pub(crate) fn send_words_deadline(
+    endpoint_cptr: u64,
+    label: u64,
+    words: &[u64],
+    timeout_us: u64,
+) -> u64 {
+    if words.is_empty() || words.len() > 8 {
+        return u64::MAX;
+    }
+
+    let word0 = words[0];
+    let extra = words.len() - 1;
+    let extra_ptr = if extra == 0 {
+        0
+    } else {
+        words[1..].as_ptr() as u64
+    };
+    let mut ret: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_SEND => ret,
+            in("rdi") endpoint_cptr,
+            in("rsi") word0,
+            in("rdx") label,
+            in("r10") extra as u64,
+            in("r8") extra_ptr,
+            in("r9") 0u64,
+            in("r12") 0u64,
+            in("r15") timeout_us,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    ret
+}
+
 /// Send with data words AND capability transfer.
 pub(crate) fn send_words_with_caps(
     endpoint_cptr: u64,
