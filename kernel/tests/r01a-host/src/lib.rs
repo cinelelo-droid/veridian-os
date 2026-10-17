@@ -13151,6 +13151,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| U67 |", /* Native productivity tools END row. */
         "| U68 |", /* Native desktop toolkit END row. */
         "| U69 |", /* Native desktop expansion END row. */
+        "| U70 |", /* Native desktop workflows END row. */
         "| U4 |",
         "| U5 |",
         "| U6 |",
