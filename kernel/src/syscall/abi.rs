@@ -130,9 +130,28 @@ pub const SYS_DMA_DOMAIN_GETFAULT: u64 = 66;
 /// the reserved block under the R0.6 §4.6 design amendment —
 /// owner notification was always design-sanctioned; this is its verb.
 pub const SYS_DMA_DOMAIN_BIND_NOTIFICATION: u64 = 67;
-/// 68–69 reserved; never allocate without a design-doc amendment.
-pub const SYS_DMA_RESERVED_68: u64 = 68;
-pub const SYS_DMA_RESERVED_69: u64 = 69;
+/// `DmaDomain::invalidate(domain, iova, len)` — §6.6/F-19: explicit
+/// domain-scoped IOTLB invalidation. RDI=domain_cptr (WRITE)
+/// RSI=iova RDX=len, both page-aligned with len > 0. The domain must
+/// hold a materialized IOMMU domain (`iommu_domain`) in `GuestCandidate`
+/// state with bound authority; the invalidation issues through the real
+/// backend ops (AMD-Vi `INVALIDATE_IOMMU_PAGES` S=0 ranged / S=1 whole
+/// domain; VT-d domain-selective IOTLB_IVT with DID + ECAP drain bits)
+/// with bounded polls — `HardwareTimeout` on expiry, fail-closed
+/// `UnsupportedBackend` when no unit covers. No bookkeeping mutation
+/// precedes the hardware proof. Allocated from the reserved block under
+/// the `DMA_DETACH_REPOINT_CONTRACT` §5 amendment.
+pub const SYS_DMA_DOMAIN_INVALIDATE: u64 = 68;
+/// `DmaDevice::quiesce(device_cptr)` — §5: device-side quiesce proof
+/// before domain teardown (closes the posted-transaction residual of
+/// detach). RDI=device_cptr (WRITE on the `VirtioDevice` cap) and the
+/// domain's LIVE attachment record for the device. Issues the
+/// device-model stop (virtio transport reset), drains the IOMMU event
+/// log for pending faults, THEN clears the armed-queue table — no
+/// bookkeeping mutates before the hardware proof. `UnsupportedBackend`
+/// on device families with no quiesce primitive and where the event
+/// drain cannot be proven.
+pub const SYS_DMA_DEVICE_QUIESCE: u64 = 69;
 
 /// `VSpace::destroy` — RDI=vspace_root (a PML4 physical address returned
 /// by `SYS_VSPACE_CREATE`) → `0` / `MAX`. Owner-exact: the caller's
@@ -145,6 +164,18 @@ pub const SYS_DMA_RESERVED_69: u64 = 69;
 /// strand every leaf frame as a `SYS_ERR_RECLAIM_RETAINED` orphan.
 /// Allocated past the reserved R0.6 block (68–69 stay reserved).
 pub const SYS_VSPACE_DESTROY: u64 = 70;
+
+// ── Lane-07 service liveness ─────────────────────────────────────────
+/// `Tcb::state` probe keyed by TID — `SYS_TCB_STATE(tid)`: RDI = tid →
+/// RAX = the schedulable `ThreadState` discriminant, or `u64::MAX` when
+/// the tid names nothing a caller could still reach (absent/recycled
+/// slot, `dying`, or permanently `Inactive`). Read-only and cap-free:
+/// the tid is the same kernel-delivered identity the IPC receive path
+/// already returns as `sender_tid`, and tids are allocated monotonically
+/// so a recycled slot can never alias the probe target. Backing verb for
+/// the registry's lazy-liveness sweep (a dead binding's endpoint is a
+/// dead letter, so the lookup tombstones it instead of resolving).
+pub const SYS_TCB_STATE: u64 = 71;
 
 // ── C1/C3 (PLAN-PHASE7 7.4): typed IPC errors ──────────────────────────
 //

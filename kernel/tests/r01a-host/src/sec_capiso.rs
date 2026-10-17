@@ -1129,9 +1129,11 @@ mod tests {
         let _frame_id = space
             .test_create_frame_typed(root, 6, CapType::Frame, root)
             .expect("frame object");
+        // L13-6: the stamp resolves generation-exact — compare against
+        // the live handle for this cnode id.
         assert_eq!(
             space.frame_owner_cspace_root(iomem_id),
-            Some(root),
+            space.test_handle_for(CapType::CNode, root),
             "IoMem shares the frames table's owner tracking"
         );
 
@@ -1266,8 +1268,11 @@ mod tests {
             .expect("iomem frame object");
         assert_eq!(frame.phys_base().as_u64(), 0xFEC0_0000);
         // The retype stamps the caller's root as owner — the use-side
-        // share gate keys off this.
-        assert_eq!(space.frame_owner_cspace_root(iomem.object_ref), Some(root));
+        // share gate keys off this. L13-6: generation-exact compare.
+        assert_eq!(
+            space.frame_owner_cspace_root(iomem.object_ref),
+            space.test_handle_for(CapType::CNode, root)
+        );
 
         // The same untyped refuses RAM-typed carves — the polarity is
         // per-type at the funnel: non-usable ranges yield IoMem only.
@@ -1495,16 +1500,17 @@ mod tests {
         let _g = lock();
         let (_caller_id, caller_cap, _foreign_id, foreign_cap) = fresh_global_roots();
 
-        for idx in 0..4 {
+        // Lane-14: fixtures live in the dynamic range (idx >= 4).
+        for idx in 4..8 {
             *THREADS[idx].lock() = Some(ThreadEntry {
                 tcb: TestTcb::new(),
             });
         }
-        // caller = thread 0; same-domain target = 1; foreign-domain
-        // target = 2; rootless target (kernel thread) = 3.
-        scheduler::with_tcb_mut(0, |tcb| tcb.cspace_root = Some(caller_cap.clone()));
-        scheduler::with_tcb_mut(1, |tcb| tcb.cspace_root = Some(caller_cap.clone()));
-        scheduler::with_tcb_mut(2, |tcb| tcb.cspace_root = Some(foreign_cap.clone()));
+        // caller = thread 4; same-domain target = 5; foreign-domain
+        // target = 6; rootless target (kernel thread) = 7.
+        scheduler::with_tcb_mut(4, |tcb| tcb.cspace_root = Some(caller_cap.clone()));
+        scheduler::with_tcb_mut(5, |tcb| tcb.cspace_root = Some(caller_cap.clone()));
+        scheduler::with_tcb_mut(6, |tcb| tcb.cspace_root = Some(foreign_cap.clone()));
 
         let caller_root = caller_cap.object_handle();
         let write_only =
@@ -1520,7 +1526,7 @@ mod tests {
         // Same-domain target: in-domain reach — WRITE-only suffices
         // (the bootstrap AI-daemon flow: daemon and managed threads
         // share init's root).
-        let same = root_of(1).expect("same-domain target root");
+        let same = root_of(5).expect("same-domain target root");
         assert!(
             helpers::ensure_policy_target_isolation(caller_root, same, &write_only)
                 .is_ok()
@@ -1529,7 +1535,7 @@ mod tests {
         // Foreign-domain target: the gap this gate closes — WRITE-only
         // refused outright, and only a REVOKE-carrying (delegated-admin)
         // token reaches it.
-        let foreign = root_of(2).expect("foreign target root");
+        let foreign = root_of(6).expect("foreign target root");
         assert!(
             helpers::ensure_policy_target_isolation(caller_root, foreign, &write_only)
                 .is_err()
@@ -1543,11 +1549,11 @@ mod tests {
         // lookup itself yields nothing — the arm errors before any
         // mutation. Fail-closed.
         assert!(
-            root_of(3).is_none(),
+            root_of(7).is_none(),
             "rootless target must not be reachable"
         );
 
-        for idx in 0..4 {
+        for idx in 4..8 {
             *THREADS[idx].lock() = None;
         }
     }
@@ -1744,7 +1750,7 @@ mod tests {
     /// root — the `TestTcb` fields are what `thread_cspace_root_handle`
     /// and the `thread_idx_by_tid` scan read in production.
     fn install_thread(idx: usize, tid: u64, root: Option<&Capability>) {
-        use crate::sched::scheduler::{TestTcb, ThreadEntry, THREADS};
+        use crate::sched::scheduler::{self, TestTcb, ThreadEntry, THREADS};
         let mut tcb = TestTcb::new();
         tcb.tid = tid;
         tcb.cspace_root = root.cloned();
@@ -1763,13 +1769,18 @@ mod tests {
 
     /// Faithful mirror of `scheduler::thread_idx_by_tid` — the production
     /// scan lives in kernel-only `sched::scheduler`; same contract: tid 0
-    /// (`Tcb::PLACEHOLDER_TID`) never resolves, first occupied slot wins.
+    /// (`Tcb::PLACEHOLDER_TID`) never resolves, first occupied slot wins,
+    /// and idle-reserved indices (0..4) are never TID-addressable
+    /// (Lane-14: the raw-TID verb namespace must not name an idle).
     fn host_idx_by_tid(tid: u64) -> Option<usize> {
         use crate::sched::scheduler::{MAX_THREADS, THREADS};
         if tid == 0 {
             return None;
         }
         for idx in 0..MAX_THREADS {
+            if crate::placement::is_idle_thread_index(idx) {
+                continue;
+            }
             if let Some(entry) = &*THREADS[idx].lock() {
                 if entry.tcb.tid == tid && entry.tcb.tid != 0 {
                     return Some(idx);
@@ -1851,15 +1862,18 @@ mod tests {
         let (caller, caller_cap, foreign, foreign_cap) = fresh_global_roots();
         clear_threads();
 
-        // caller = idx 0 (running); same-root target = idx 1 (tid 11);
-        // foreign-domain target = idx 2 (tid 22); rootless kernel thread
-        // = idx 3 (tid 33); placeholder = idx 4 (tid 0).
-        install_thread(0, 100, Some(&caller_cap));
-        install_thread(1, 11, Some(&caller_cap));
-        install_thread(2, 22, Some(&foreign_cap));
-        install_thread(3, 33, None);
-        install_thread(4, 0, None);
-        *scheduler::CURRENT_THREAD_IDX.lock() = Some(0);
+        // Lane-14: fixtures live in the dynamic range (idx >= 4) — idx
+        // 0..4 is the production idle-reserved band and is now skipped by
+        // `thread_idx_by_tid`. caller = idx 4 (running); same-root target
+        // = idx 5 (tid 11); foreign-domain target = idx 6 (tid 22);
+        // rootless kernel thread = idx 7 (tid 33); placeholder = idx 8
+        // (tid 0).
+        install_thread(4, 100, Some(&caller_cap));
+        install_thread(5, 11, Some(&caller_cap));
+        install_thread(6, 22, Some(&foreign_cap));
+        install_thread(7, 33, None);
+        install_thread(8, 0, None);
+        *scheduler::CURRENT_THREAD_IDX.lock() = Some(4);
 
         // The authority caps live in the CALLER's root: slot 5 = ALL,
         // slot 6 = R|W mint; the object stays unbound (the arm binds it).
@@ -1898,9 +1912,13 @@ mod tests {
         // (2) Raw-TID resolution: the arm refuses tid 0 up front and
         //     `thread_idx_by_tid` never resolves the placeholder.
         assert_eq!(host_idx_by_tid(0), None);
-        assert_eq!(host_idx_by_tid(11), Some(1));
-        assert_eq!(host_idx_by_tid(22), Some(2));
+        assert_eq!(host_idx_by_tid(11), Some(5));
+        assert_eq!(host_idx_by_tid(22), Some(6));
         assert_eq!(host_idx_by_tid(0xDEAD), None);
+        //     Lane-14: an idle-reserved slot is never TID-addressable —
+        //     install a thread in the 0..4 band and prove the scan skips it.
+        install_thread(2, 55, Some(&caller_cap));
+        assert_eq!(host_idx_by_tid(55), None);
 
         // (3) The arm's gate sequence.
         let caller_root = helpers::current_cspace_root()
@@ -1909,13 +1927,13 @@ mod tests {
 
         //     Same-root target: WRITE-only authority suffices — binding
         //     the domain's own child is the intended reach.
-        let same_root = helpers::thread_cspace_root_handle(1).expect("same-root target");
+        let same_root = helpers::thread_cspace_root_handle(5).expect("same-root target");
         assert!(helpers::ensure_tcb_target_isolation(caller_root, same_root, &tcb_rw).is_ok());
 
         //     Foreign target: the TID resolved, the TCB cap is live and
         //     WRITE-held — and the op is STILL refused without REVOKE.
         //     That is the gate that closes the namespace.
-        let foreign_root = helpers::thread_cspace_root_handle(2).expect("foreign target");
+        let foreign_root = helpers::thread_cspace_root_handle(6).expect("foreign target");
         assert!(
             helpers::ensure_tcb_target_isolation(caller_root, foreign_root, &tcb_rw).is_err()
         );
@@ -1926,7 +1944,7 @@ mod tests {
 
         //     Rootless target (kernel thread): fails closed — the arm
         //     errors at `thread_cspace_root_handle` before any bind.
-        assert!(helpers::thread_cspace_root_handle(3).is_err());
+        assert!(helpers::thread_cspace_root_handle(7).is_err());
 
         clear_threads();
     }
@@ -1942,11 +1960,11 @@ mod tests {
         let (caller, caller_cap, _foreign, foreign_cap) = fresh_global_roots();
         clear_threads();
 
-        install_thread(0, 100, Some(&caller_cap));
-        install_thread(1, 11, Some(&caller_cap));
-        install_thread(2, 22, Some(&foreign_cap));
-        install_thread(3, 33, None);
-        *scheduler::CURRENT_THREAD_IDX.lock() = Some(0);
+        install_thread(4, 100, Some(&caller_cap));
+        install_thread(5, 11, Some(&caller_cap));
+        install_thread(6, 22, Some(&foreign_cap));
+        install_thread(7, 33, None);
+        *scheduler::CURRENT_THREAD_IDX.lock() = Some(4);
 
         // Policy authority tokens in the caller's root: slot 8 = the
         // minted R|W shape a domain hands its scheduler agent, slot 9 =
@@ -1983,7 +2001,7 @@ mod tests {
             .object_handle();
 
         // Same-root target: the minted daemon token reaches in-domain.
-        let same_root = helpers::thread_cspace_root_handle(1).expect("same-root target");
+        let same_root = helpers::thread_cspace_root_handle(5).expect("same-root target");
         assert!(
             helpers::ensure_policy_target_isolation(caller_root, same_root, &policy_rw)
                 .is_ok()
@@ -1991,8 +2009,8 @@ mod tests {
 
         // Foreign target: resolved TID or not, the WRITE-only token is
         // refused; only the REVOKE-carrying bootstrap token crosses.
-        assert_eq!(host_idx_by_tid(22), Some(2));
-        let foreign_root = helpers::thread_cspace_root_handle(2).expect("foreign target");
+        assert_eq!(host_idx_by_tid(22), Some(6));
+        let foreign_root = helpers::thread_cspace_root_handle(6).expect("foreign target");
         assert!(
             helpers::ensure_policy_target_isolation(caller_root, foreign_root, &policy_rw)
                 .is_err()
@@ -2003,7 +2021,12 @@ mod tests {
         );
 
         // Rootless target fails closed before any migration request.
-        assert!(helpers::thread_cspace_root_handle(3).is_err());
+        assert!(helpers::thread_cspace_root_handle(7).is_err());
+
+        // Lane-14: an idle-reserved target never resolves by TID — the
+        // arm would fail at `thread_idx_by_tid` itself, before Policy.
+        install_thread(1, 55, Some(&foreign_cap));
+        assert_eq!(host_idx_by_tid(55), None);
 
         clear_threads();
     }
@@ -2020,10 +2043,10 @@ mod tests {
         let (caller, caller_cap, _foreign, foreign_cap) = fresh_global_roots();
         clear_threads();
 
-        install_thread(0, 100, Some(&caller_cap));
-        install_thread(1, 11, Some(&caller_cap));
-        install_thread(2, 22, Some(&foreign_cap));
-        *scheduler::CURRENT_THREAD_IDX.lock() = Some(0);
+        install_thread(4, 100, Some(&caller_cap));
+        install_thread(5, 11, Some(&caller_cap));
+        install_thread(6, 22, Some(&foreign_cap));
+        *scheduler::CURRENT_THREAD_IDX.lock() = Some(4);
 
         {
             let mut space = crate::cap::space::CAP_SPACE.lock();
@@ -2071,7 +2094,7 @@ mod tests {
         );
 
         // Same-root target passes on the minted token.
-        let same_root = helpers::thread_cspace_root_handle(1).expect("same-root target");
+        let same_root = helpers::thread_cspace_root_handle(5).expect("same-root target");
         assert!(
             helpers::ensure_policy_target_isolation(caller_root, same_root, &policy_rw)
                 .is_ok()
@@ -2098,15 +2121,15 @@ mod tests {
         let (caller, caller_cap, _foreign, foreign_cap) = fresh_global_roots();
         clear_threads();
 
-        install_thread(0, 100, Some(&caller_cap));
-        install_thread(1, 11, Some(&caller_cap));
-        install_thread(2, 22, Some(&foreign_cap));
-        *scheduler::CURRENT_THREAD_IDX.lock() = Some(0);
+        install_thread(4, 100, Some(&caller_cap));
+        install_thread(5, 11, Some(&caller_cap));
+        install_thread(6, 22, Some(&foreign_cap));
+        *scheduler::CURRENT_THREAD_IDX.lock() = Some(4);
 
-        // The TCB object is bound to the FOREIGN thread idx 2 — the
+        // The TCB object is bound to the FOREIGN thread idx 6 — the
         // shape a transferred/foreign-issued TCB cap takes in the
         // caller's CSpace.
-        let (full, rw) = install_tcb_caps(caller, 5, 6, Some(2));
+        let (full, rw) = install_tcb_caps(caller, 5, 6, Some(6));
 
         // (a) The cap is consulted: the WRITE TCB cptr resolves out of
         //     the caller's root; an out-of-space or wrong-type cptr
@@ -2136,7 +2159,7 @@ mod tests {
         ] {
             let target_idx =
                 helpers::bound_tcb_thread_idx(&tcb_rw).expect("bound target resolves");
-            assert_eq!(target_idx, 2, "{site}: bound to the foreign thread");
+            assert_eq!(target_idx, 6, "{site}: bound to the foreign thread");
             let target_root =
                 helpers::thread_cspace_root_handle(target_idx).expect("foreign root");
             assert!(
@@ -2175,12 +2198,12 @@ mod tests {
         assert!(helpers::lookup_typed_cptr(14, CapType::IoPort, CapRights::READ).is_err());
 
         // (d) Positive control: rebind the object to the SAME-root
-        //     thread 1 — the identical WRITE-only cap now passes the
+        //     thread 5 — the identical WRITE-only cap now passes the
         //     gate, proving the refusal was scope, not rights-floor.
-        crate::cap::space::with_tcb_object_mut(&full, |o| o.bind_thread(1))
+        crate::cap::space::with_tcb_object_mut(&full, |o| o.bind_thread(5))
             .expect("rebind to same-root thread");
         let target_idx = helpers::bound_tcb_thread_idx(&rw).expect("bound idx");
-        assert_eq!(target_idx, 1);
+        assert_eq!(target_idx, 5);
         let same_root = helpers::thread_cspace_root_handle(target_idx).expect("same root");
         assert!(helpers::ensure_tcb_target_isolation(caller_root, same_root, &tcb_rw).is_ok());
 
@@ -2203,14 +2226,14 @@ mod tests {
         let (caller, caller_cap, _foreign, foreign_cap) = fresh_global_roots();
         clear_threads();
 
-        install_thread(0, 100, Some(&caller_cap));
-        install_thread(2, 22, Some(&foreign_cap));
-        *scheduler::CURRENT_THREAD_IDX.lock() = Some(0);
+        install_thread(4, 100, Some(&caller_cap));
+        install_thread(6, 22, Some(&foreign_cap));
+        *scheduler::CURRENT_THREAD_IDX.lock() = Some(4);
 
         // TCB object bound to the foreign thread; caps: 5=ALL, 6=R|W,
         // plus a READ-only mint at slot 7 — the weakest floor the family
         // accepts (GET_SNAPSHOT).
-        let (_full, _rw) = install_tcb_caps(caller, 5, 6, Some(2));
+        let (_full, _rw) = install_tcb_caps(caller, 5, 6, Some(6));
         {
             use crate::cap::space::CAP_SPACE;
             CAP_SPACE
@@ -2261,7 +2284,7 @@ mod tests {
             .object_handle();
         for cap in [&tcb_ro, &tcb_rw] {
             let idx = helpers::bound_tcb_thread_idx(cap).expect("bound target");
-            assert_eq!(idx, 2);
+            assert_eq!(idx, 6);
             let target_root = helpers::thread_cspace_root_handle(idx).expect("foreign");
             assert!(
                 helpers::ensure_tcb_target_isolation(caller_root, target_root, cap)
@@ -2270,7 +2293,7 @@ mod tests {
             );
         }
         //     REVOKE remains the only cross-root passport.
-        let foreign_root = helpers::thread_cspace_root_handle(2).expect("foreign target");
+        let foreign_root = helpers::thread_cspace_root_handle(6).expect("foreign target");
         assert!(
             helpers::ensure_tcb_target_isolation(caller_root, foreign_root, &tcb_all).is_ok()
         );
@@ -2291,18 +2314,19 @@ mod tests {
         let (caller, caller_cap, _foreign, foreign_cap) = fresh_global_roots();
         clear_threads();
 
-        install_thread(0, 100, Some(&caller_cap));
-        install_thread(2, 22, Some(&foreign_cap));
-        *scheduler::CURRENT_THREAD_IDX.lock() = Some(0);
+        install_thread(4, 100, Some(&caller_cap));
+        install_thread(6, 22, Some(&foreign_cap));
+        *scheduler::CURRENT_THREAD_IDX.lock() = Some(4);
         let current_idx = scheduler::current_thread_idx().expect("caller is current");
 
-        // The TCB object is still bound to the foreign thread idx 2.
-        let (full, rw) = install_tcb_caps(caller, 5, 6, Some(2));
+        // The TCB object is still bound to the foreign thread idx 6.
+        let (full, rw) = install_tcb_caps(caller, 5, 6, Some(6));
 
-        // The arm's rebind predicate, verbatim.
+        // The arm's rebind predicate, verbatim (L13-5: live-binding probe —
+        // a stale binding is tombstoned and counts as unbound).
         let attempt = |cap: &Capability, cur: usize| {
             crate::cap::space::with_tcb_object_mut(cap, |tcb_obj| {
-                match tcb_obj.bound_thread_idx() {
+                match tcb_obj.bound_thread_live_idx() {
                     Some(existing)
                         if existing != cur && !cap.has_right(CapRights::REVOKE) =>
                     {
@@ -2331,6 +2355,187 @@ mod tests {
         assert!(matches!(attempt(&rw, current_idx), Some(Ok(_))));
         assert_eq!(helpers::bound_tcb_thread_idx(&rw), Ok(current_idx));
 
+        clear_threads();
+    }
+
+    // ─── L13-5: bound-thread identity — generation-stamped bindings ──
+    //
+    // The TCB capability is registry-backed (gen-exact cap), but the
+    // TcbObject's bound-thread reference used to be a bare THREADS slot
+    // index: a dead process's TCB cap retained in a sibling CSpace could
+    // keep naming — and controlling — whatever thread next recycled the
+    // slot. L13-5 stamps the scheduler generation at bind time; every
+    // consumer resolves (idx, generation) exactly, and the bind gates
+    // tombstone a dead binding so the object is re-issuable.
+
+    /// Stale-binding refusal: kill the bound thread, recycle its slot with
+    /// a new thread instance at a different generation — every
+    /// bound_tcb_thread_idx consumer must refuse, not control the new
+    /// occupant.
+    #[test]
+    fn bound_tcb_stale_binding_refuses_recycled_slot() {
+        use crate::sched::scheduler::{self, TestTcb, ThreadEntry, THREADS};
+        let _g = lock();
+        let (caller, caller_cap, _foreign, foreign_cap) = fresh_global_roots();
+        clear_threads();
+        install_thread(6, 22, Some(&foreign_cap));
+        scheduler::with_tcb_mut(6, |t| t.generation = 11).expect("gen stamp");
+
+        let (full, _rw) = install_tcb_caps(caller, 5, 6, Some(6));
+        assert_eq!(helpers::bound_tcb_thread_idx(&full), Ok(6));
+        assert_eq!(
+            crate::cap::space::with_tcb_object_mut(&full, |o| o.bound_thread()),
+            Some(Some((6, 11))),
+            "binding carries the stamped generation"
+        );
+
+        // Death + slot recycle: same idx, different instance.
+        *THREADS[6].lock() = Some(ThreadEntry {
+            tcb: {
+                let mut t = TestTcb::new();
+                t.tid = 77;
+                t.generation = 12;
+                t.cspace_root = Some(foreign_cap.clone());
+                t
+            },
+        });
+
+        // Every consumer resolves generation-exact: the recycled occupant
+        // is NOT the bound thread.
+        assert_eq!(
+            helpers::bound_tcb_thread_idx(&full).unwrap_err(),
+            "TCB object bound thread no longer exists"
+        );
+        // The stale (idx, gen) stays stored but is inert — it can never
+        // fire, and the live re-issue probe tombstones it.
+        assert_eq!(
+            crate::cap::space::with_tcb_object_mut(&full, |o| o.bound_thread()),
+            Some(Some((6, 11)))
+        );
+
+        // The vspace-authority probe is also generation-exact: give the
+        // recycled occupant a VSpace and prove the stale binding does not
+        // confer authority over it.
+        scheduler::with_tcb_mut(6, |t| {
+            t.vspace_root = crate::mm::address::PhysAddr::new(0x5000)
+        });
+        assert!(
+            !crate::cap::space::CAP_SPACE
+                .lock()
+                .caller_has_tcb_write_cap_for_vspace(
+                    caller_cap.object_handle(),
+                    crate::mm::address::PhysAddr::new(0x5000)
+                ),
+            "stale binding must not confer authority over the recycled thread's VSpace"
+        );
+        clear_threads();
+    }
+
+    /// Re-issue policy: once the bound thread is dead, the next bind gate
+    /// (`bound_thread_live_idx`) tombstones the stale pair and treats the
+    /// object as unbound — a WRITE-only cap may re-bind it. Contrast with
+    /// rebind-over-LIVE-foreign-binding, which still requires REVOKE.
+    #[test]
+    fn bound_tcb_dead_binding_reissue_without_revoke() {
+        use crate::sched::scheduler::{self, TestTcb, ThreadEntry, THREADS};
+        let _g = lock();
+        let (caller, _caller_cap, _foreign, foreign_cap) = fresh_global_roots();
+        clear_threads();
+        install_thread(6, 22, Some(&foreign_cap));
+        scheduler::with_tcb_mut(6, |t| t.generation = 11).expect("gen stamp");
+        let (_full, rw) = install_tcb_caps(caller, 5, 6, Some(6));
+        assert_eq!(helpers::bound_tcb_thread_idx(&rw), Ok(6));
+
+        // Kill + recycle at a new generation.
+        *THREADS[6].lock() = Some(ThreadEntry {
+            tcb: {
+                let mut t = TestTcb::new();
+                t.tid = 88;
+                t.generation = 12;
+                t
+            },
+        });
+
+        // The arm's bind predicate (verbatim): a dead binding tombstones
+        // and does not demand REVOKE — there is nothing live to steal.
+        let rebind = crate::cap::space::with_tcb_object_mut(&rw, |tcb_obj| {
+            match tcb_obj.bound_thread_live_idx() {
+                Some(existing)
+                    if existing != 6 && !rw.has_right(CapRights::REVOKE) =>
+                {
+                    Err("TCB object already bound; REVOKE right required to rebind")
+                }
+                _ => {
+                    tcb_obj.bind_thread(6);
+                    Ok(tcb_obj.priority())
+                }
+            }
+        });
+        assert!(matches!(rebind, Some(Ok(_))), "dead binding is re-issuable");
+        // New binding names the CURRENT instance — generation 12.
+        assert_eq!(
+            crate::cap::space::with_tcb_object_mut(&rw, |o| o.bound_thread()),
+            Some(Some((6, 12)))
+        );
+        assert_eq!(helpers::bound_tcb_thread_idx(&rw), Ok(6));
+
+        // Control: a LIVE foreign binding at a different idx still refuses
+        // without REVOKE.
+        install_thread(8, 44, Some(&foreign_cap));
+        scheduler::with_tcb_mut(8, |t| t.generation = 21).expect("gen stamp");
+        crate::cap::space::with_tcb_object_mut(&rw, |o| o.bind_thread(8));
+        let steal = crate::cap::space::with_tcb_object_mut(&rw, |tcb_obj| {
+            match tcb_obj.bound_thread_live_idx() {
+                Some(existing)
+                    if existing != 6 && !rw.has_right(CapRights::REVOKE) =>
+                {
+                    Err("TCB object already bound; REVOKE right required to rebind")
+                }
+                _ => {
+                    tcb_obj.bind_thread(6);
+                    Ok(tcb_obj.priority())
+                }
+            }
+        });
+        assert!(
+            matches!(steal, Some(Err(_))),
+            "live foreign binding needs REVOKE"
+        );
+        clear_threads();
+    }
+
+    /// Tombstone non-aliasing: a binding stamped while the slot held a
+    /// generation-g thread never resolves against a generation-h occupant,
+    /// and clearing the slot entirely is also refused.
+    #[test]
+    fn bound_tcb_tombstone_cannot_alias_new_instance() {
+        use crate::sched::scheduler::{self, TestTcb, ThreadEntry, THREADS};
+        let _g = lock();
+        let (caller, _caller_cap, _foreign, foreign_cap) = fresh_global_roots();
+        clear_threads();
+        install_thread(7, 33, Some(&foreign_cap));
+        scheduler::with_tcb_mut(7, |t| t.generation = 5).expect("gen stamp");
+        let (full, _rw) = install_tcb_caps(caller, 7, 8, Some(7));
+        assert_eq!(helpers::bound_tcb_thread_idx(&full), Ok(7));
+
+        // Empty slot → refused.
+        *THREADS[7].lock() = None;
+        assert!(helpers::bound_tcb_thread_idx(&full).is_err());
+
+        // Recycled slot, different generation → refused (no aliasing).
+        *THREADS[7].lock() = Some(ThreadEntry {
+            tcb: {
+                let mut t = TestTcb::new();
+                t.generation = 6;
+                t
+            },
+        });
+        assert!(helpers::bound_tcb_thread_idx(&full).is_err());
+        assert_eq!(
+            crate::cap::space::with_tcb_object_mut(&full, |o| o.bound_thread()),
+            Some(Some((7, 5))),
+            "the tombstone still carries the original generation"
+        );
         clear_threads();
     }
 

@@ -14,16 +14,21 @@
 //!    doorbells the armed queue; hardware MUST record the translation fault
 //!    (FSTS/FRCD) — absence fails the sequence instead of being papered over.
 //! 4. G-19-2: at most ONE live DMA window is recorded per device, and the
-//!    record retires on every unmap that overlaps it (`retire_window`) and
-//!    on revocation (`teardown_device`). On the `iommu-program` arm the
-//!    hardware unmap + global IOTLB invalidate must complete first; on the
-//!    software-only arm the record itself is the authoritative translation
-//!    state, so its removal is the invalidation — no stale translation can
-//!    remain observable through it.
+//!    record retires on every unmap that overlaps it (`retire_window`),
+//!    on revocation (`teardown_device`), and on a driver-initiated device
+//!    reset (`device_reset` — which also clears the armed-queue records;
+//!    both describe configured hardware state the reset destroyed). On
+//!    the `iommu-program` arm the hardware unmap + global IOTLB
+//!    invalidate must complete first; on the software-only arm the
+//!    record itself is the authoritative translation state, so its
+//!    removal is the invalidation — no stale translation can remain
+//!    observable through it.
 
 use spin::Mutex;
 
-use crate::cap::capability::{CapRights, CapType, Capability};
+use crate::cap::capability::{
+    CapRights, CapType, Capability, ObjectHandle, OWNER_ROOT_NONE,
+};
 use crate::cap::cnode::CNode;
 #[cfg(feature = "iommu-program")]
 use crate::iommu::DmaDomainId as IommuDomainId;
@@ -74,19 +79,23 @@ pub struct VirtioDeviceEntry {
     pub fault_observed: Option<(u32, u64, u64)>,
     /// The one recorded full-window DMA mapping used by round-trip verification.
     pub window: Option<DmaWindow>,
-    /// L13-4: CSpace-root id of the process this device's capability was
-    /// bound into (`bind_virtio_to_cnode_slot` → `mark_handed_off`), set
-    /// atomically with the mint-once latch. `0` = kernel-owned /
-    /// never-bound — the same unattributed class `CREATED_VSPACES` uses
-    /// for kernel records; `sweep_dead_virtio_devices` never touches it.
+    /// L13-4: CSpace-root handle of the process this device's capability
+    /// was bound into (`bind_virtio_to_cnode_slot` → `mark_handed_off`),
+    /// set atomically with the mint-once latch. `OWNER_ROOT_NONE` =
+    /// kernel-owned / never-bound — the same unattributed class
+    /// `CREATED_VSPACES` uses for kernel records;
+    /// `sweep_dead_virtio_devices` never touches it.
     ///
-    /// Bare-id caveat (same shape as `VSpaceRecord.owner_cspace_root`):
-    /// a recycled root id reads live to `cspace_root_live`, so the sweep
-    /// defers a re-attributed id until the newer owner's own teardown —
-    /// bounded drift. The owner tag exists precisely so a dead binding
-    /// cannot keep live hardware DMA translations onto freed/reused
-    /// frames (the L13-3 stale-usable finding).
-    pub owner_cspace_root: u64,
+    /// L13-6: the tag is the generation-exact `(id, generation)` handle —
+    /// the bare-id stamp it replaced let a recycled root id read live to
+    /// `cspace_root_live` and defer the sweep to the newer occupant's
+    /// teardown. With the handle the liveness verdict is terminal at the
+    /// stamped owner's death: no deferred drift, and the identity gate
+    /// can never tombstone a different generation's entry. The owner tag
+    /// exists precisely so a dead binding cannot keep live hardware DMA
+    /// translations onto freed/reused frames (the L13-3 stale-usable
+    /// finding).
+    pub owner_cspace_root: ObjectHandle,
 }
 
 impl VirtioDeviceEntry {
@@ -110,7 +119,7 @@ impl VirtioDeviceEntry {
             #[cfg(all(feature = "iommu-program", feature = "pci-program"))]
             fault_observed: None,
             window: None,
-            owner_cspace_root: 0,
+            owner_cspace_root: OWNER_ROOT_NONE,
         }
     }
 }
@@ -140,6 +149,9 @@ pub enum HandoffError {
     QueueIndexOutOfRange { index: u16 },
     /// The queue slot is already armed (double-setup guard at record time).
     QueueAlreadyArmed { index: u16 },
+    /// `SYS_VIRTIO_DMA_UNMAP` named an `(iova, len)` that does not exactly
+    /// match the recorded DMA window — nothing was unmapped (Lane-08).
+    WindowNotMapped,
     Integration(IntegrationError),
     /// VirtIO transport-level BAR/MMIO operation failed (e.g. address overflow).
     Transport(TransportError),
@@ -263,11 +275,12 @@ pub fn mint_device_capability(
 ///
 /// L13-4: the latch and the owner tag are claimed in the same write —
 /// a `handed_off` entry always names the CSpace root that holds the
-/// delivered cap (`bind_virtio_to_cnode_slot` passes its
-/// `root_cnode_id`). The pair runs inside the caller's `CAP_SPACE` hold
+/// delivered cap (`bind_virtio_to_cnode_slot` resolves its
+/// `root_cnode_id` into the generation-exact handle under its
+/// `CAP_SPACE` hold). The pair runs inside that hold
 /// (`CAP_SPACE` → `VIRTIO_DEVICES` — the only legal direction), so the
 /// tag can never describe a bind that lost the mint race.
-pub fn mark_handed_off(device_handle: u64, owner_cspace_root: u64) {
+pub fn mark_handed_off(device_handle: u64, owner_cspace_root: ObjectHandle) {
     let mut table = VIRTIO_DEVICES.lock();
     let idx = device_handle as usize;
     if idx < MAX_VIRTIO_DEVICES {
@@ -295,6 +308,22 @@ pub fn record_window(handle: u64, window: DmaWindow) -> Result<(), HandoffError>
     let entry = table[idx].as_mut().ok_or(HandoffError::DeviceNotFound)?;
     if !entry.active {
         return Err(HandoffError::DeviceInactive);
+    }
+    // Window-shape validation: the record must describe a non-empty,
+    // non-wrapping range on BOTH ends of the translation. A `len == 0`
+    // or end-overflowing window can never be retired by
+    // `retire_window`'s overlap math (a zero-length window fails the
+    // `iova < window_end` half of the overlap test, an overflowing end
+    // makes `window_end` itself `None`), so the exact-match unmap arm
+    // would report success forever while the record stayed wedged in
+    // the single-live-window slot — blocking every later map.
+    if window.len == 0 {
+        return Err(HandoffError::Integration(IntegrationError::EmptyDescriptor));
+    }
+    if window.iova.checked_add(window.len).is_none()
+        || window.hpa.checked_add(window.len).is_none()
+    {
+        return Err(HandoffError::Integration(IntegrationError::RangeOverflow));
     }
     if entry.window.is_some() {
         return Err(HandoffError::OrderingViolation);
@@ -325,6 +354,26 @@ pub fn unmap_covers_window(window: Option<DmaWindow>, iova: u64, len: u64) -> bo
     }
 }
 
+/// `SYS_VIRTIO_DMA_UNMAP` entry gate (Lane-08 audit closeout): the unmap
+/// verb is exact-match — `(iova, len)` must name the recorded DMA window
+/// (the single-window contract used by the G3/D1 flow). Returning
+/// `Err(WindowNotMapped)` means the call would unmap nothing, so the
+/// dispatch arm reports a typed failure rather than a silent `0`.
+/// On `Ok` the caller retires `entry.window` (via [`retire_window`])
+/// only after the backend unmap + IOTLB flush commit, so a repeated
+/// unmap of the same range correctly reports nothing-mapped.
+pub fn unmap_window_exact(
+    entry: &VirtioDeviceEntry,
+    iova: u64,
+    len: u64,
+) -> Result<DmaWindow, HandoffError> {
+    match entry.window {
+        Some(w) if w.iova == iova && w.len == len => Ok(w),
+        _ => Err(HandoffError::WindowNotMapped),
+
+    }
+}
+
 /// G-19-2 (emulated-record arm): retire the recorded window when the
 /// driver unmaps it. The emulated/software IOMMU has no separate TLB —
 /// the recorded window IS the authoritative translation record — so
@@ -337,6 +386,13 @@ pub fn unmap_covers_window(window: Option<DmaWindow>, iova: u64, len: u64) -> bo
 /// passed the [`unmap_covers_window`] gate, so an intersect here can only
 /// be a full-cover unmap. Returns `true` when a record was retired.
 pub fn retire_window(handle: u64, iova: u64, len: u64) -> bool {
+    // An empty unmap range overlaps nothing: [iova, iova) is the empty
+    // set, but the half-open overlap test below would otherwise treat a
+    // zero-length point strictly inside the window as "overlapping" and
+    // let a no-op verb destroy a live translation record.
+    if len == 0 {
+        return false;
+    }
     let mut table = VIRTIO_DEVICES.lock();
     let idx = handle as usize;
     if idx >= MAX_VIRTIO_DEVICES {
@@ -358,6 +414,66 @@ pub fn retire_window(handle: u64, iova: u64, len: u64) -> bool {
         entry.window = None;
     }
     overlaps
+}
+
+/// Driver-initiated device reset bookkeeping (`SYS_VIRTIO_SET_STATUS`
+/// status = 0).
+///
+/// A full virtio device reset destroys every piece of device-side state
+/// the kernel recorded for the session: the hardware queue programming
+/// (armed records) and the DMA window the driver mapped for its rings.
+/// If the records outlived the reset, re-initialization would wedge —
+/// `validate_queue_setup` would report `AlreadyConfigured` for queues the
+/// device no longer has, `record_window` would report `OrderingViolation`
+/// for a window the session that created it ended, and `SYS_VIRTIO_NOTIFY`
+/// could target a doorbell offset whose queue is gone.
+///
+/// What survives: the device stays `active` (a reset is a
+/// re-configuration boundary, not a revocation), the mint-once
+/// `handed_off` latch stays (the outstanding capability is still the same
+/// registration — reset does not revoke it), and the broker authority /
+/// bound IOMMU domain are untouched (the attachment persists).
+///
+/// Lawful order (G-19-2, mirrored from the DMA_UNMAP arm): on the
+/// `iommu-program` arm the recorded window's IOMMU unmap + IOTLB flush
+/// must commit BEFORE the record drops — a failed backend unmap keeps
+/// the record as the only evidence of a still-live translation and the
+/// call reports `OrderingViolation` (the queue records are still
+/// cleared: they describe hardware state the reset already erased,
+/// independent of the unmap outcome). On the software-record arm the
+/// record IS the authoritative translation, so its removal is the
+/// invalidation.
+pub fn device_reset(device_handle: u64) -> Result<(), HandoffError> {
+    let mut table = VIRTIO_DEVICES.lock();
+    let idx = device_handle as usize;
+    if idx >= MAX_VIRTIO_DEVICES {
+        return Err(HandoffError::DeviceNotFound);
+    }
+    let entry = table[idx].as_mut().ok_or(HandoffError::DeviceNotFound)?;
+    if !entry.active {
+        return Err(HandoffError::DeviceInactive);
+    }
+    // Armed-queue records describe device-programmed state the reset
+    // destroyed: cleared unconditionally, before the window work, so a
+    // failed unmap below cannot leave them claiming live hardware queues.
+    entry.queues = [None; MAX_TRACKED_QUEUES];
+    #[cfg(feature = "iommu-program")]
+    {
+        if let Some(window) = entry.window {
+            if let Some(domain) = entry.iommu_domain {
+                crate::iommu::unmap_domain_iova(
+                    domain,
+                    crate::iommu::Iova(window.iova),
+                    window.len,
+                )
+                .map_err(|_| HandoffError::OrderingViolation)?;
+                crate::iommu::flush_domain_iotlb()
+                    .map_err(|_| HandoffError::OrderingViolation)?;
+            }
+        }
+    }
+    entry.window = None;
+    Ok(())
 }
 
 /// Record queue `index` as armed with its doorbell offset. Called by the
@@ -409,6 +525,110 @@ pub fn disarm_queue(handle: u64, index: u16) -> Result<(), HandoffError> {
     Ok(())
 }
 
+/// Verb 69 (`SYS_DMA_DEVICE_QUIESCE`, §5 of the detach contract):
+/// device-side quiesce proof before teardown — the only surface that
+/// can bound posted transactions the IOMMU flush cannot recall.
+///
+/// Fail-closed order — NOTHING mutates before the last step:
+///   1. device-model stop: virtio transport reset (`device_status = 0`)
+///      under `pci-program`. The host model has no BAR surface; the
+///      recorded entry IS the device state, so an already-revoked
+///      (`active = false`) device refuses `DeviceInactive` and a live
+///      one is stopped by the table transition below — the same arm
+///      the software profile runs.
+///   2. armed-queue drain: under `pci-program` every armed index gets
+///      `clear_queue` (queue_enable = 0 + ring GPAs zeroed) BEFORE its
+///      record dies — the drain observation the contract requires.
+///   3. IOMMU event drain: `crate::iommu::drain_device_fault_events`
+///      on the entry's BDF under `iommu-program`. Without a
+///      programmable IOMMU no event surface exists — the drain is
+///      vacuous truth, not a skipped step.
+///   4. bookkeeping LAST: every armed slot clears. The window record
+///      and `active` latch are NOT quiesce's to retire (unmap/revoke
+///      own them); the domain's attachment record is never touched
+///      here — detach retires it.
+///
+/// Any failure above leaves the armed table, window record, and entry
+/// state exactly as found — the caller's attachment evidence stays
+/// authoritative. Caller is `cfg(test)`-gated until a production
+/// attach path lands (A-18-c); the hardware arms are the same code a
+/// production caller would run.
+#[allow(dead_code)] // production caller arrives with the production attach path
+pub fn quiesce_device(handle: u64) -> Result<usize, HandoffError> {
+    let (bar_phys, common_off, bdf, armed) = {
+        let table = VIRTIO_DEVICES.lock();
+        let idx = handle as usize;
+        if idx >= MAX_VIRTIO_DEVICES {
+            return Err(HandoffError::DeviceNotFound);
+        }
+        let entry = table[idx].as_ref().ok_or(HandoffError::DeviceNotFound)?;
+        if !entry.active {
+            return Err(HandoffError::DeviceInactive);
+        }
+        (
+            entry.bar_phys,
+            entry.device.common_cfg.map(|c| c.offset),
+            entry.bdf,
+            entry.queues,
+        )
+    };
+
+    // Steps 1+2: transport-level stop, then per-queue drain. Skipped
+    // exactly on the host model — `transport::mmio` does not exist
+    // without a mapped BAR (pci-program is kernel-side only for the
+    // volatile access surface).
+    #[cfg(all(feature = "pci-program", not(test)))]
+    {
+        if let Some(common_off) = common_off {
+            crate::virtio::transport::mmio::reset_device(bar_phys, common_off)?;
+            for (index, queue) in armed.iter().enumerate() {
+                if queue.is_some() {
+                    crate::virtio::transport::mmio::clear_queue(
+                        bar_phys,
+                        common_off,
+                        index as u16,
+                    )?;
+                }
+            }
+        }
+    }
+    let _ = (bar_phys, common_off, armed);
+
+    // Step 3: IOMMU event drain — a covering unit's pending fault
+    // records for this device must be consumed before bookkeeping
+    // clears, so post-quiesce evidence can never be misattributed to a
+    // still-live stream. `map_err` keeps the failure typed without
+    // leaking backend detail through the handoff surface.
+    #[cfg(feature = "iommu-program")]
+    {
+        crate::iommu::drain_device_fault_events(bdf).map_err(|err| {
+            crate::serial_println!("[VIRTIO] device quiesce drain failed: {:?}", err);
+            HandoffError::OrderingViolation
+        })?;
+    }
+    let _ = bdf;
+
+    // Step 4: bookkeeping LAST — every armed slot clears only after
+    // the stop + drain proofs above.
+    let idx = handle as usize;
+    let mut table = VIRTIO_DEVICES.lock();
+    let entry = table[idx].as_mut().ok_or(HandoffError::DeviceNotFound)?;
+    let mut cleared = 0usize;
+    for slot in entry.queues.iter_mut() {
+        if slot.is_some() {
+            *slot = None;
+            cleared += 1;
+        }
+    }
+    if cleared != 0 {
+        crate::serial_println!(
+            "[VIRTIO] device quiesce: {} armed queue(s) drained",
+            cleared
+        );
+    }
+    Ok(cleared)
+}
+
 /// Read-only closure access over an entry (shared lock scope bounded).
 pub fn with_entry<R>(handle: u64, f: impl FnOnce(&VirtioDeviceEntry) -> R) -> Option<R> {
     let table = VIRTIO_DEVICES.lock();
@@ -431,6 +651,21 @@ pub fn with_entry<R>(handle: u64, f: impl FnOnce(&VirtioDeviceEntry) -> R) -> Op
 ///      after steps 1–2 completed.
 #[allow(unused_variables)]
 pub fn revoke_device(device_handle: u64) -> Result<(), HandoffError> {
+    // Lane-07 lifecycle gate (F-11 analogue at table scope): revocation
+    // is a live-entry transition. Every other mutator in this module
+    // (`authorize_range`, `record_window`, `mark_queue_armed`,
+    // `mint_device_capability`) refuses `!active` — this one must too:
+    // a re-invocation on a tombstoned device would otherwise re-run the
+    // unmap+probe+reset ceremony and print a second "revocation PASS"
+    // for hardware work that did not happen. `!active` is reachable only
+    // via `teardown_device` below, so refusal can never strand a
+    // half-quiesced device — the ceremony already ran.
+    match with_entry(device_handle, |e| e.active) {
+        Some(true) => {}
+        Some(false) => return Err(HandoffError::DeviceInactive),
+        None => return Err(HandoffError::DeviceNotFound),
+    }
+
     #[cfg(feature = "iommu-program")]
     let _had_domain = {
         let domain = with_entry(device_handle, |e| e.iommu_domain).flatten();
@@ -522,8 +757,13 @@ fn teardown_device(device_handle: u64) -> Result<(), HandoffError> {
     let entry = table[idx].as_mut().ok_or(HandoffError::DeviceNotFound)?;
     // G-19-2: the recorded window dies with the device — the record must
     // never outlive the revocation it described, or a later observer
-    // would read a translation the device can no longer perform.
+    // would read a translation the device can no longer perform. The
+    // armed-queue records die with it for the same reason: they describe
+    // hardware queue programming the reset/revocation erased, so the
+    // tombstone must not claim configured queues the device no longer
+    // has (and no future slot reuse may inherit them).
     entry.window = None;
+    entry.queues = [None; MAX_TRACKED_QUEUES];
     entry.active = false;
     Ok(())
 }
@@ -624,13 +864,13 @@ pub fn sweep_dead_virtio_devices() -> usize {
     if VIRTIO_SWEEP_ACTIVE.swap(true, core::sync::atomic::Ordering::AcqRel) {
         return 0;
     }
-    let mut candidates = [(0u64, 0u64); MAX_VIRTIO_DEVICES];
+    let mut candidates = [(0u64, OWNER_ROOT_NONE); MAX_VIRTIO_DEVICES];
     let mut count = 0usize;
     {
         let table = VIRTIO_DEVICES.lock();
         for (idx, slot) in table.iter().enumerate() {
             let Some(entry) = slot else { continue };
-            if entry.owner_cspace_root == 0 {
+            if entry.owner_cspace_root == OWNER_ROOT_NONE {
                 continue;
             }
             candidates[count] = (idx as u64, entry.owner_cspace_root);
@@ -639,9 +879,11 @@ pub fn sweep_dead_virtio_devices() -> usize {
     }
     let mut swept = 0usize;
     for &(handle, owner) in candidates[..count].iter() {
-        // Bare-id verdict: a recycled root id reads live and defers to
-        // the newer owner's teardown — bounded drift, never a UAF claim
-        // on the wrong owner (teardown is identity-gated below).
+        // Generation-exact verdict (L13-6): a recycled slot id cannot
+        // keep the stamped generation alive — the dead owner's entry is
+        // reclaimed now, never deferred to the re-occupant's teardown
+        // and never a claim on the wrong owner (teardown below is
+        // identity-gated on the same handle).
         if crate::cap::space::cspace_root_live(owner) {
             continue;
         }
@@ -653,10 +895,12 @@ pub fn sweep_dead_virtio_devices() -> usize {
     swept
 }
 
-/// Per-candidate teardown. `owner` is the snapshotted dead root: every
-/// mutation is identity-gated on `entry.owner_cspace_root == owner`, so
-/// a slot re-attributed between snapshot and teardown is never touched.
-fn sweep_dead_owner_entry(handle: u64, owner: u64) -> bool {
+/// Per-candidate teardown. `owner` is the snapshotted dead root handle:
+/// every mutation is identity-gated on `entry.owner_cspace_root == owner`
+/// — a full `(id, generation)` compare — so a slot re-attributed between
+/// snapshot and teardown, or one stamped for a different generation of
+/// the same root id, is never touched.
+fn sweep_dead_owner_entry(handle: u64, owner: ObjectHandle) -> bool {
     enum Action {
         Skip,
         TombstoneOnly,
@@ -693,18 +937,20 @@ fn sweep_dead_owner_entry(handle: u64, owner: u64) -> bool {
             let _ = revoke_device(handle);
             tombstone_dead_entry(handle, owner);
             crate::serial_println!(
-                "[L13] virtio owner-death sweep: handle={} owner={:#x} transition=revoke",
+                "[L13] virtio owner-death sweep: handle={} owner={:#x}.gen{} transition=revoke",
                 handle,
-                owner
+                owner.id,
+                owner.generation
             );
             true
         }
         Action::Release => {
             release_dead_entry(handle, owner);
             crate::serial_println!(
-                "[L13] virtio owner-death sweep: handle={} owner={:#x} transition=release",
+                "[L13] virtio owner-death sweep: handle={} owner={:#x}.gen{} transition=release",
                 handle,
-                owner
+                owner.id,
+                owner.generation
             );
             true
         }
@@ -715,7 +961,7 @@ fn sweep_dead_owner_entry(handle: u64, owner: u64) -> bool {
 /// mint-once latch dies with the revoked device; `active` is forced
 /// false as the tombstone invariant (the revoke already left it false;
 /// the `!active` arm confirms it).
-fn tombstone_dead_entry(handle: u64, owner: u64) {
+fn tombstone_dead_entry(handle: u64, owner: ObjectHandle) {
     let mut table = VIRTIO_DEVICES.lock();
     let Some(entry) = table
         .get_mut(handle as usize)
@@ -728,7 +974,7 @@ fn tombstone_dead_entry(handle: u64, owner: u64) {
     }
     entry.active = false;
     entry.handed_off = false;
-    entry.owner_cspace_root = 0;
+    entry.owner_cspace_root = OWNER_ROOT_NONE;
     entry.window = None;
     entry.queues = [None; MAX_TRACKED_QUEUES];
     #[cfg(feature = "iommu-program")]
@@ -747,7 +993,7 @@ fn tombstone_dead_entry(handle: u64, owner: u64) {
 /// live owner may re-bind it. `window`/`queues` are provably empty
 /// (`!entry_driven` selected this arm); cleared anyway — cheap and the
 /// invariant is written down, not assumed.
-fn release_dead_entry(handle: u64, owner: u64) {
+fn release_dead_entry(handle: u64, owner: ObjectHandle) {
     let mut table = VIRTIO_DEVICES.lock();
     let Some(entry) = table
         .get_mut(handle as usize)
@@ -759,7 +1005,7 @@ fn release_dead_entry(handle: u64, owner: u64) {
         return;
     }
     entry.handed_off = false;
-    entry.owner_cspace_root = 0;
+    entry.owner_cspace_root = OWNER_ROOT_NONE;
     entry.window = None;
     entry.queues = [None; MAX_TRACKED_QUEUES];
 }

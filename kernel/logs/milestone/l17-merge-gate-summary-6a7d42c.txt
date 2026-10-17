@@ -1,0 +1,6 @@
+2026-10-16T11:18:03.6691068+01:00  MERGE-GATE PASS repro=REPRODUCIBLE boot=pass check=pass repro_mode=crosspath  buildmode=debug remap='veridian' profile='default,storage' xfail=''
+    MERGE-GATE-ROW leg=repro row=build-crosspath verdict=pass exit=0 detail="status=REPRODUCIBLE artifacts=18 diffs=0 missing=0 fail_on_diff=1"
+    MERGE-GATE-ROW leg=boot row=default verdict=pass exit=0 detail="all 11 ordered markers observed"
+    MERGE-GATE-ROW leg=boot row=storage verdict=pass exit=0 detail="all 16 ordered markers observed"
+    MERGE-GATE-ROW leg=check row=default verdict=pass exit=0 detail=""
+    MERGE-GATE-ROW leg=check row=storage-d1 verdict=pass exit=0 detail=""

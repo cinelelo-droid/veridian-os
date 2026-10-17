@@ -529,8 +529,9 @@ fn deposit_ipc_caps_frame_requires_revoke_across_roots() {
         .unwrap()
         .object_handle();
 
-    // A frame whose owner_cspace_root (0, per test_create_frame) differs
-    // from the receiver's root id — a cross-root transfer.
+    // A frame whose owner_cspace_root (OWNER_ROOT_NONE, per
+    // test_create_frame) differs from the receiver's root — a cross-root
+    // transfer.
     let frame_id = space.test_create_frame(root, 5).expect("frame");
     let _ = frame_id;
     let frame_cap = space.test_slot_cap(root, 5).unwrap();
@@ -882,18 +883,37 @@ fn register_created_vspace_reports_full() {
     // MAX_VSPACES_PER_OWNER (16) records, so spread the fill across 8
     // owners — 128 under a single owner now refuses at the quota.
     for i in 0..128u64 {
-        let owner = 1 + (i / vmm::MAX_VSPACES_PER_OWNER as u64);
+        // L13-6: the owner stamp is a generation-exact handle — the quota
+        // compares full (id, generation) pairs, so synthetic handles
+        // spread across distinct ids model distinct owners.
+        let owner = ObjectHandle {
+            id: 1 + (i / vmm::MAX_VSPACES_PER_OWNER as u64),
+            generation: 1,
+        };
         assert!(
             helpers::register_created_vspace(PhysAddr::new(0x1000 + i * 0x1000), owner),
-            "slot {i} (owner {owner}) must register"
+            "slot {i} (owner {}) must register",
+            owner.id
         );
     }
     // The 129th distinct root refuses — the caller is now required to roll
     // back the creation (Lane 15 fix). A fresh owner proves it is the
     // full registry refusing, not the per-owner quota.
-    assert!(!helpers::register_created_vspace(PhysAddr::new(0xF0_0000), 200));
+    assert!(!helpers::register_created_vspace(
+        PhysAddr::new(0xF0_0000),
+        ObjectHandle {
+            id: 200,
+            generation: 1
+        }
+    ));
     // Re-registering an existing root is idempotent-Ok.
-    assert!(helpers::register_created_vspace(PhysAddr::new(0x1000), 1));
+    assert!(helpers::register_created_vspace(
+        PhysAddr::new(0x1000),
+        ObjectHandle {
+            id: 1,
+            generation: 1
+        }
+    ));
     vmm::reset_vspaces();
 }
 
@@ -907,17 +927,23 @@ fn vspace_caller_check_uses_current_vspace_or_owned_record() {
     let mine = PhysAddr::new(0x80_0000);
     scheduler::with_tcb_mut(4, |tcb| tcb.vspace_root = mine).expect("thread 4");
 
+    // L13-6: the caller root is the live cap's generation-exact handle.
+    let caller = _cap.object_handle();
     // Caller asks about its own VSpace → allowed.
-    assert_eq!(helpers::caller_can_use_vspace(mine, 1), Ok(true));
+    assert_eq!(helpers::caller_can_use_vspace(mine, caller), Ok(true));
     // A registered VSpace owned by this cspace root → allowed.
     let owned = PhysAddr::new(0x90_0000);
-    assert!(helpers::register_created_vspace(owned, 1));
-    assert_eq!(helpers::caller_can_use_vspace(owned, 1), Ok(true));
+    assert!(helpers::register_created_vspace(owned, caller));
+    assert_eq!(helpers::caller_can_use_vspace(owned, caller), Ok(true));
     // A registered VSpace owned by a *different* root → refused.
-    assert_eq!(helpers::caller_can_use_vspace(owned, 2), Ok(false));
+    let foreign = ObjectHandle {
+        id: caller.id + 999,
+        generation: caller.generation,
+    };
+    assert_eq!(helpers::caller_can_use_vspace(owned, foreign), Ok(false));
     // An unregistered VSpace → refused.
     assert_eq!(
-        helpers::caller_can_use_vspace(PhysAddr::new(0xA0_0000), 1),
+        helpers::caller_can_use_vspace(PhysAddr::new(0xA0_0000), caller),
         Ok(false)
     );
     *scheduler::CURRENT_THREAD_IDX.lock() = None;
@@ -1490,19 +1516,23 @@ fn frame_mapping_table_full_refuses_fifth_record() {
         .retype_into_slot(root, ut_id, CapRights::ALL, 2, CapType::Frame, 12, 1)
         .expect("retype frame");
     let frame_id = frame_cap.object_ref;
+    // L13-6: the mapper stamp resolves generation-exact inside the hold.
+    let root_handle = space
+        .test_handle_for(CapType::CNode, root)
+        .expect("live root handle");
     let frame = space.frame_object_mut(frame_id).expect("frame object");
 
     assert!(!frame.mappings_table_full());
     let vspace = PhysAddr::new(0x500_000);
     for i in 0..4u64 {
         assert!(
-            frame.add_mapping(vspace, 0x40_0000 + i * PAGE_SIZE, 0x1, root),
+            frame.add_mapping(vspace, 0x40_0000 + i * PAGE_SIZE, 0x1, root_handle),
             "record {i} must fit"
         );
     }
     assert!(frame.mappings_table_full());
     assert!(
-        !frame.add_mapping(vspace, 0x50_0000, 0x1, root),
+        !frame.add_mapping(vspace, 0x50_0000, 0x1, root_handle),
         "the fifth record must refuse — a silent drop is the stale-PTE class"
     );
 }
@@ -1778,4 +1808,516 @@ fn gate_move_checks_source_liveness() {
         body.contains("cap_names_live_object") && body.contains("cap_edge_valid"),
         "MOVE must apply the same liveness+edge gate as the COPY/MINT source resolve"
     );
+}
+
+// ════════════════════════════════════════════════════════════════════════
+// I. Round-3: TCB/Policy/VSpace closeout pins (SYS_TCB_* surface audit)
+//
+// Every TCB-targeted verb resolves through a WRITE TCB cap's bound
+// thread index plus the same-root-or-REVOKE isolation rule; the pins
+// below record that shape AND the two state-machine bounds this pass
+// closed — a foreign-core `Running` suspend target can no longer drive
+// a local `execute_switch`, and every syscall-reachable scheduler verb
+// bounds `thread_idx` before indexing `THREADS`.
+// ════════════════════════════════════════════════════════════════════════
+
+/// SEC-15 (this pass): `suspend_thread` previously took the local
+/// switch-out path for ANY `Running` target — including one executing
+/// on a DIFFERENT core, where `execute_switch` would save THIS cpu's
+/// registers into the foreign thread's `switch_ctx` and resume a
+/// thread pinned elsewhere while the real target kept running marked
+/// `Suspended`. The `Running` arm must refuse
+/// `cpu != current_cpu_index()` BEFORE the Suspended write and before
+/// any `pick_next_inner`/`do_switch_inner` machinery.
+#[test]
+fn gate_suspend_running_target_must_be_local() {
+    let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let src = kernel_src("sched/scheduler.rs");
+    let body = fn_body(&src, "pub fn suspend_thread");
+    let arm_at = body.find("ThreadState::Running => {").expect("Running arm");
+    let arm = &body[arm_at..];
+    let refusal = arm
+        .find("current_cpu_index()")
+        .expect("foreign-core locality check");
+    let write = arm
+        .find("entry.tcb.state = ThreadState::Suspended")
+        .expect("suspend write");
+    assert!(
+        refusal < write,
+        "the cross-core refusal must precede the Suspended write"
+    );
+    assert!(
+        arm[..write].contains("another core"),
+        "the refusal must name the other-core case"
+    );
+    // And the switch machinery may only run after the write.
+    assert!(
+        arm[..write].find("do_switch_inner").is_none(),
+        "no switch work before the locality-gated write"
+    );
+}
+
+/// SEC-15 (this pass): every syscall-reachable scheduler verb bounds
+/// `thread_idx` before indexing `THREADS` — an out-of-table index is a
+/// typed refusal, never a panic.
+#[test]
+fn gate_scheduler_verbs_bound_thread_index() {
+    let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let src = kernel_src("sched/scheduler.rs");
+    for f in [
+        "pub fn suspend_thread",
+        "pub fn resume_thread",
+        "pub fn set_thread_priority",
+        "pub fn configure_user_thread",
+        "pub fn start_thread",
+        "pub fn fault_reply_thread",
+        "pub fn delete_thread",
+        "pub fn migrate_thread_core",
+        "pub fn set_affinity",
+        "pub fn request_current_thread_migration",
+    ] {
+        let body = fn_body(&src, f);
+        assert!(
+            body.contains("thread_idx >= MAX_THREADS"),
+            "{f}: must bound thread_idx before indexing THREADS"
+        );
+    }
+}
+
+/// Lane-14 (`sec-capiso`): every syscall-reachable scheduler verb refuses
+/// an idle-reserved `thread_idx` (0..4) BEFORE touching scheduler state.
+///
+/// Lane-10 closed the *migration* funnel (`migration_candidate_is_legal`)
+/// but left the non-migration verbs on the documented residual "the states
+/// they require make them unreachable for idles today". Adversarial review
+/// disproved that for five of seven: a preempted idle sits in its core's
+/// ready list with state `Ready`, so `suspend_thread`'s Ready arm,
+/// `set_thread_priority`'s unconditional write, `delete_thread`'s
+/// not-current gate set, and `configure_user_thread`'s `!= Running` check
+/// all ADMIT an idle-reserved index — and `resume_thread`/`start_thread`
+/// admit one transitively (a `Suspended` idle is only a suspend away).
+/// Only `fault_reply_thread` is genuinely state-proofed (`Faulted` /
+/// `BlockedOnException` entry is ring-3-gated; idles never run ring 3) —
+/// it is gated anyway so the exclusion no longer rides on fault routing.
+#[test]
+fn gate_scheduler_verbs_refuse_idle_reserved_index() {
+    let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let src = kernel_src("sched/scheduler.rs");
+    for f in [
+        "pub fn suspend_thread",
+        "pub fn resume_thread",
+        "pub fn set_thread_priority",
+        "pub fn configure_user_thread",
+        "pub fn start_thread",
+        "pub fn fault_reply_thread",
+        "pub fn delete_thread",
+    ] {
+        let body = fn_body(&src, f);
+        let gate = body
+            .find("is_idle_thread_index(thread_idx)")
+            .unwrap_or_else(|| panic!("{f}: idle-reserved index gate missing"));
+        let touch = body
+            .find("THREADS[thread_idx].lock()")
+            .unwrap_or_else(|| panic!("{f}: THREADS access"));
+        assert!(
+            gate < touch,
+            "{f}: the idle-reserved refusal must precede any THREADS access"
+        );
+        assert!(
+            body.contains("idle-reserved thread"),
+            "{f}: the refusal must be the typed idle-reserved error"
+        );
+    }
+
+    // The wake primitive is not a capability verb, but an idle index is
+    // never a legitimate wake target — same fail-closed discipline.
+    let body = fn_body(&src, "pub(crate) fn unblock_thread_at");
+    let gate = body
+        .find("is_idle_thread_index(thread_idx)")
+        .expect("unblock_thread_at: idle-reserved gate");
+    let touch = body
+        .find("THREADS[thread_idx].lock()")
+        .expect("unblock_thread_at: THREADS access");
+    assert!(
+        gate < touch,
+        "unblock_thread_at: the refusal must precede any THREADS access"
+    );
+
+    // The raw-TID target oracle is the namespace hole: SYS_TCB_BIND_THREAD,
+    // SYS_TCB_MIGRATE and SYS_POLICY_INJECT all resolve through it. An idle
+    // must never resolve — upstream of the CSpace-root gate that only
+    // incidentally refused it (idles carry no CSpace root).
+    let body = fn_body(&src, "pub fn thread_idx_by_tid");
+    assert!(
+        body.contains("is_idle_thread_index(idx)"),
+        "thread_idx_by_tid must skip the idle-reserved band"
+    );
+}
+
+/// Every TCB-targeted dispatch arm resolves a WRITE TCB cap (the one
+/// read-only exception is FAULT_GET_SNAPSHOT) and applies the
+/// same-root-or-REVOKE isolation rule BEFORE touching scheduler state.
+/// The raw-TID arm (BIND_THREAD) resolves through
+/// `thread_idx_by_tid` first — the cap-family equivalent of the
+/// L14 POLICY/MIGRATE raw-namespace fix.
+#[test]
+fn gate_tcb_targeted_arms_write_then_isolate() {
+    let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let src = kernel_src("syscall/mod.rs");
+    // (arm, mutating call that must follow the isolation gate)
+    let cases: &[(&str, &str)] = &[
+        ("SYS_TCB_DELETE =>", "scheduler::delete_thread("),
+        ("SYS_TCB_BIND_THREAD =>", "bind_thread(target_idx)"),
+        ("SYS_TCB_SET_PRIORITY =>", "scheduler::set_thread_priority("),
+        ("SYS_TCB_SUSPEND =>", "scheduler::suspend_thread("),
+        ("SYS_TCB_RESUME =>", "scheduler::resume_thread("),
+        ("SYS_TCB_CONFIGURE =>", "scheduler::configure_user_thread("),
+        ("SYS_TCB_START =>", "scheduler::start_thread("),
+        ("SYS_TCB_SET_FAULT_HANDLER =>", "set_fault_handler("),
+        ("SYS_TCB_FAULT_REPLY =>", "scheduler::fault_reply_thread("),
+        ("SYS_SET_AFFINITY =>", "scheduler::set_affinity("),
+        ("SYS_IOPORT_ENABLE =>", "allowed_io_ranges"),
+    ];
+    for (arm_name, mutation) in cases {
+        let arm = arm_body(&src, arm_name);
+        let write = arm
+            .find("CapType::Tcb, CapRights::WRITE")
+            .unwrap_or_else(|| panic!("{arm_name}: WRITE TCB lookup"));
+        let gate = arm
+            .find("ensure_tcb_target_isolation(")
+            .unwrap_or_else(|| panic!("{arm_name}: isolation gate"));
+        let effect = arm
+            .find(mutation)
+            .unwrap_or_else(|| panic!("{arm_name}: mutating call"));
+        assert!(write < gate, "{arm_name}: WRITE lookup precedes isolation");
+        assert!(gate < effect, "{arm_name}: isolation precedes the mutation");
+    }
+    // The read-only exception: FAULT_GET_SNAPSHOT needs READ only.
+    let snap = arm_body(&src, "SYS_TCB_FAULT_GET_SNAPSHOT =>");
+    let read = snap
+        .find("CapType::Tcb, CapRights::READ")
+        .expect("READ TCB lookup");
+    let gate = snap
+        .find("ensure_tcb_target_isolation(")
+        .expect("isolation gate");
+    let out = snap
+        .find("write_fault_snapshot_output(")
+        .expect("snapshot copyout");
+    assert!(read < gate && gate < out);
+    // BIND_CURRENT needs no isolation gate (target is always the caller)
+    // but must still hold WRITE and demand REVOKE to rebind a foreign idx.
+    let bind_cur = arm_body(&src, "SYS_TCB_BIND_CURRENT =>");
+    assert!(bind_cur.contains("CapType::Tcb, CapRights::WRITE"));
+    assert!(bind_cur.contains("CapRights::REVOKE"));
+}
+
+/// SYS_TCB_CREATE adopts only the CALLER's CSpace/VSpace roots (never
+/// user-supplied handles), refuses a TCB object already bound, and
+/// rolls the new thread back if the bind fails.
+#[test]
+fn gate_tcb_create_scopes_to_caller_spaces() {
+    let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let src = kernel_src("syscall/mod.rs");
+    let arm = arm_body(&src, "SYS_TCB_CREATE =>");
+    assert!(arm.contains("CapType::Tcb, CapRights::WRITE"));
+    assert!(arm.contains("reserved argument must be zero"));
+    assert!(arm.contains("current_cspace_root()"));
+    assert!(arm.contains("current_vspace_root()"));
+    // L13-5 renamed the check: a stale (dead/recycled) binding tombstones
+    // and counts as unbound — the generation-stamped live variant is the
+    // strictly stronger gate.
+    assert!(arm.contains("bound_thread_live_idx().is_some()"));
+    // Rollback: a bind failure must delete the created thread.
+    assert!(arm.contains("scheduler::delete_thread(thread_idx)"));
+}
+
+/// SYS_POLICY_INJECT: WRITE Policy cap → fixed-size rules copyin →
+/// field validation (period != 0, budget <= period) → raw-TID target
+/// resolve → cross-root scope → apply. The priority field can only
+/// de-amplify (`min`), never raise above the current priority.
+#[test]
+fn gate_policy_inject_validates_fields_then_scopes() {
+    let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let src = kernel_src("syscall/mod.rs");
+    let body = fn_body(&src, "fn sys_policy_inject");
+    let write = body
+        .find("CapType::Policy, CapRights::WRITE")
+        .expect("WRITE Policy cap");
+    let copyin = body.find("copy_from_user").expect("rules copyin");
+    let period = body.find("rules.new_period == 0").expect("period bound");
+    let budget = body
+        .find("rules.new_budget > rules.new_period")
+        .expect("budget bound");
+    let target = body.find("thread_idx_by_tid").expect("target resolve");
+    let scope = body
+        .find("ensure_policy_target_isolation(")
+        .expect("cross-root scope");
+    let apply = body
+        .find("scheduler::set_thread_priority")
+        .expect("apply step");
+    assert!(
+        write < copyin && copyin < period && period < budget,
+        "cap + copyin + field validation precede the target lookup"
+    );
+    assert!(
+        budget < target && target < scope && scope < apply,
+        "field checks then target resolve then isolation then apply"
+    );
+    assert!(
+        body.contains("old_pri.min(rules.priority_cap)"),
+        "priority_cap may only de-amplify (never raise above current)"
+    );
+}
+
+/// SYS_TCB_FAULT_REPLY: the action word is dispatched strictly -- the
+/// scheduler rejects any unlisted action (the `_` arm is fail-closed,
+/// never a default-to-restart), and the dispatcher's per-action arms
+/// require every unused argument register to be zero.
+#[test]
+fn gate_fault_reply_unknown_action_fails_closed() {
+    let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let src = kernel_src("sched/scheduler.rs");
+    let body = fn_body(&src, "pub fn fault_reply_thread");
+    assert!(body.contains("match action"));
+    assert!(
+        body.contains("_ => return Err(\"invalid fault reply action\")"),
+        "an unlisted action must refuse, not default"
+    );
+    let dispatch = kernel_src("syscall/mod.rs");
+    let arm = arm_body(&dispatch, "SYS_TCB_FAULT_REPLY =>");
+    assert!(arm.contains("reserved arguments must be zero for restart-at"));
+    assert!(arm.contains("reserved arguments must be zero for this action"));
+}
+
+/// Switch semantics: the CR3 a context switch loads comes only from the
+/// INCOMING thread's stored `vspace_root` -- configured at TCB_CONFIGURE
+/// under a liveness pin -- never from a switch-time argument. A live
+/// thread's reference also keeps the record out of the orphan sweep
+/// (`vspace_referenced`), so the loaded PML4 cannot dangle.
+#[test]
+fn gate_switch_vspace_comes_from_target_tcb() {
+    let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let src = kernel_src("sched/scheduler.rs");
+    let body = fn_body(&src, "fn do_switch_inner");
+    assert!(
+        body.contains("new_vspace = entry.tcb.vspace_root"),
+        "switch vspace must come from the incoming TCB, not an argument"
+    );
+    let exec = fn_body(&src, "fn execute_switch");
+    assert!(exec.contains("pending.new_vspace"));
+    // A zero (kernel/idle) root is never installed into CR3.
+    assert!(
+        exec.contains("pending.new_vspace.as_u64() != 0"),
+        "zero vspace must skip the CR3 write"
+    );
+}
+
+
+// ─── L15 closeout pins: the `as`-truncation class stays closed ──────────
+//
+// The truncation class kept recurring across sweeps (IRQ `as u8`, queue
+// `as u16`, MSR `as u32`, DMA perms, `frame.<reg> as usize`). Dispatch is
+// not host-runnable, so these are SOURCE gates: they scan the production
+// dispatcher and fail the suite the moment a raw narrowing returns — the
+// class cannot regress without tripping a pin.
+
+/// Strip `//` line comments so the pattern gates never match prose.
+/// (Audited: no string literal in syscall/** contains "//".)
+fn strip_line_comments(src: &str) -> String {
+    src.lines()
+        .map(|l| l.split("//").next().unwrap_or(""))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Whole-word occurrences of `receiver.field` followed (after whitespace)
+/// by the `as` keyword — i.e. a raw `as` cast on that field.
+fn field_cast_hits(src: &str, receiver: &str, field: &str) -> Vec<String> {
+    let needle = format!("{receiver}.{field}");
+    let mut hits = Vec::new();
+    let mut from = 0;
+    while let Some(off) = src[from..].find(&needle) {
+        let start = from + off;
+        // Word boundary on the receiver: `tcb.syscall_frame` must not
+        // match a `frame.` needle.
+        if start > 0 {
+            let prev = src.as_bytes()[start - 1] as char;
+            if prev.is_ascii_alphanumeric() || prev == '_' {
+                from = start + needle.len();
+                continue;
+            }
+        }
+        let mut j = start + needle.len();
+        while j < src.len() && (src.as_bytes()[j] as char).is_whitespace() {
+            j += 1;
+        }
+        if src[j..].starts_with("as")
+            && src[j + 2..]
+                .chars()
+                .next()
+                .map(|c| !(c.is_ascii_alphanumeric() || c == '_'))
+                .unwrap_or(false)
+        {
+            hits.push(format!("{needle} as ... byte {start}"));
+        }
+        from = start + needle.len();
+    }
+    hits
+}
+
+/// Strip `#[cfg(feature = "<feat>")] { ... }` regions (brace-balanced) so
+/// the remainder is what compiles when the feature is OFF.
+fn strip_cfg_blocks(src: &str, feat: &str) -> String {
+    let marker = format!("#[cfg(feature = \"{feat}\")]");
+    let mut out = String::new();
+    let mut rest = src;
+    while let Some(at) = rest.find(&marker) {
+        out.push_str(&rest[..at]);
+        let after = &rest[at + marker.len()..];
+        let brace = after.find('{').unwrap_or_else(|| panic!("cfg block for {feat}"));
+        let mut depth = 0usize;
+        let mut end = None;
+        for (i, c) in after[brace..].char_indices() {
+            match c {
+                '{' => depth += 1,
+                '}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        end = Some(brace + i + 1);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        rest = &after[end.unwrap_or_else(|| panic!("unbalanced cfg block for {feat}"))..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Every SyscallFrame register field: any `as` on these is a raw boundary
+/// cast and is banned — narrowing must go through `try_from`/`narrow_arg`.
+const FRAME_FIELDS: &[&str] = &[
+    "rax", "rbx", "rbp", "rdi", "rsi", "rdx", "r8", "r9", "r10", "r12", "r13",
+    "r14", "r15", "user_rsp", "user_rflags", "user_rip",
+];
+
+/// Source-pin: zero raw `as` casts on any `frame.<reg>` anywhere in
+/// `kernel/src/syscall/`, and zero direct `as` casts on `object_ref`
+/// (masked field extraction like `(x.object_ref & 0xFFFF)` stays legal —
+/// the mask token sits between the field and any conversion).
+#[test]
+fn frame_registers_and_object_ref_never_raw_cast() {
+    for file in ["mod.rs", "helpers.rs", "abi.rs", "telemetry.rs", "r01b3_trace.rs"] {
+        let src = strip_line_comments(&kernel_src(&format!("syscall/{file}")));
+        for field in FRAME_FIELDS {
+            let hits = field_cast_hits(&src, "frame", field);
+            assert!(
+                hits.is_empty(),
+                "kernel/src/syscall/{file}: raw `frame.{field} as` casts {hits:?} —                  use narrow_arg/try_from (fail-closed), never `as`"
+            );
+        }
+        // `object_ref as` — only the masked `( … & 0xFFFF) as` shapes pass,
+        // because `&`/`>>` separate the field from the conversion.
+        let mut hits = Vec::new();
+        let mut from = 0;
+        while let Some(off) = src[from..].find("object_ref") {
+            let start = from + off;
+            let mut j = start + "object_ref".len();
+            while j < src.len() && (src.as_bytes()[j] as char).is_whitespace() {
+                j += 1;
+            }
+            if src[j..].starts_with("as")
+                && src[j + 2..]
+                    .chars()
+                    .next()
+                    .map(|c| !(c.is_ascii_alphanumeric() || c == '_'))
+                    .unwrap_or(false)
+            {
+                hits.push(format!("object_ref as ... byte {start}"));
+            }
+            from = start + "object_ref".len();
+        }
+        assert!(
+            hits.is_empty(),
+            "kernel/src/syscall/{file}: raw `object_ref as` casts {hits:?} —              registry handles convert via usize::try_from (fail-closed)"
+        );
+    }
+}
+
+/// Source-pin: inside `kernel/src/syscall/` no `as` cast may target a
+/// primitive integer that narrows a u64 datum — u8/u16/u32/usize and the
+/// signed family. Widenings to u64/u128 and pointer casts stay legal.
+/// This is the blanket rule that keeps `frame.<reg>` (the per-field pin
+/// above) honest even when a register is first bound to a local.
+#[test]
+fn no_narrowing_as_casts_anywhere_in_syscall_dir() {
+    const BANNED: &[&str] = &[
+        "as u8", "as u16", "as u32", "as usize", "as i8", "as i16", "as i32",
+        "as i64", "as isize",
+    ];
+    for file in ["mod.rs", "helpers.rs", "abi.rs", "telemetry.rs", "r01b3_trace.rs"] {
+        let src = strip_line_comments(&kernel_src(&format!("syscall/{file}")));
+        for pat in BANNED {
+            for (idx, _) in src.match_indices(pat) {
+                // `as` must be token-delimited on both sides.
+                let before = src[..idx].chars().next_back().unwrap_or(' ');
+                let after = src[idx + pat.len()..].chars().next().unwrap_or(' ');
+                let bounded = !(before.is_ascii_alphanumeric() || before == '_')
+                    && !(after.is_ascii_alphanumeric() || after == '_');
+                assert!(
+                    !bounded,
+                    "kernel/src/syscall/{file}: raw `{pat}` narrowing at byte {idx} —                      use try_from/narrow_arg or a widened compare"
+                );
+            }
+        }
+    }
+}
+
+/// lane-08 residual closed: `SYS_VIRTIO_{SETUP_QUEUE,NOTIFY,READ_ISR,
+/// GET_STATUS,SET_STATUS}` (ABI rows 40–44) are MMIO verbs. With
+/// `pci-program` compiled out none of them can run — they must fail
+/// closed (`u64::MAX`), never return `0` for work not performed. This pin
+/// strips the `#[cfg(feature = "pci-program")]` regions and asserts no
+/// `0`-valued success survives outside them. The single allowed `0` is
+/// READ_ISR's `isr_cfg: None` arm — a device fact, not a missing verb.
+#[test]
+fn virtio_mmio_verbs_fail_closed_without_pci_program() {
+    let src = kernel_src("syscall/mod.rs");
+    for arm_name in [
+        "SYS_VIRTIO_SETUP_QUEUE =>",
+        "SYS_VIRTIO_NOTIFY =>",
+        "SYS_VIRTIO_READ_ISR =>",
+        "SYS_VIRTIO_GET_STATUS =>",
+        "SYS_VIRTIO_SET_STATUS =>",
+    ] {
+        let arm = arm_body(&src, arm_name);
+        assert!(
+            arm.contains("#[cfg(feature = \"pci-program\")]"),
+            "{arm_name}: the MMIO path must stay gated behind pci-program"
+        );
+        let mut off = strip_cfg_blocks(&strip_line_comments(arm), "pci-program");
+        if arm_name == "SYS_VIRTIO_READ_ISR =>" {
+            // The `isr_cfg: None` arm is the documented device-fact `0`.
+            let n = off.matches("_ => return 0,").count();
+            assert!(
+                n == 1,
+                "READ_ISR: exactly one isr_cfg-absent `0` arm is allowed, found {n}"
+            );
+            off = off.replacen("_ => return 0,", "_ => return u64::MAX,", 1);
+        }
+        assert!(
+            !off.contains("return 0"),
+            "{arm_name}: a `return 0` outside the pci-program gate reports              success for an MMIO verb that cannot run"
+        );
+        assert!(
+            !off.lines().any(|l| l.trim() == "0"),
+            "{arm_name}: a bare `0` tail outside the pci-program gate is a              silent success for an unimplemented verb — must be u64::MAX"
+        );
+        assert!(
+            off.contains("u64::MAX"),
+            "{arm_name}: without pci-program the verb must fail closed"
+        );
+    }
 }

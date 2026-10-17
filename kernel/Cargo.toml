@@ -115,6 +115,14 @@ linux-guest-embedded-payload = ["hypervisor-linux-smoke"]
 # only exposes ~114 MiB of order-10-capable frames). Still above the ~66 MiB
 # floor implied by the fixed initramfs GPA (0x0400_0000 + payload size).
 linux-guest-96m = ["hypervisor-linux-smoke"]
+# Lane04 scheduling-latency validation: during the SVM Linux-guest run,
+# arm a host LAPIC periodic timer (10 ms, vector 32) + the SVM physical-
+# INTR intercept + host IF so every LAPIC tick pulls a #VMEXIT out of a
+# CPU-spinning guest. The exit loop's PIT accumulator then injects accrued
+# IRQ0 at real cadence instead of accumulating debt until the guest's next
+# HLT (baseline evidence: 'hog start/done 3000ms' on adjacent serial lines
+# followed by pending=255 burst). Default off — opt-in audit surface.
+linux-guest-preempt = ["hypervisor-linux-smoke"]
 
 # Phase 5 / C4: component manifest subsystem (declarative, fail-closed).
 # Adds sha2 (no_std, default-features=false) as the sole authorized Cargo.lock

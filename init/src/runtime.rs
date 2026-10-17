@@ -213,6 +213,48 @@ pub(crate) fn send_words(endpoint_cptr: u64, label: u64, words: &[u64]) -> u64 {
     }
 }
 
+/// Lane-07 lifecycle: like `send_words` but arms the IPC deadline in
+/// R15 — a dead (receive-absent) endpoint blocks the sender at the
+/// rendezvous; the deadline converts that into the typed
+/// `SYS_ERR_IPC_TIMEOUT` instead of an unbounded wedge.
+pub(crate) fn send_words_deadline(
+    endpoint_cptr: u64,
+    label: u64,
+    words: &[u64],
+    timeout_us: u64,
+) -> u64 {
+    if words.is_empty() || words.len() > 8 {
+        return u64::MAX;
+    }
+
+    let word0 = words[0];
+    let extra = words.len() - 1;
+    let extra_ptr = if extra == 0 {
+        0
+    } else {
+        words[1..].as_ptr() as u64
+    };
+    let mut ret: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_SEND => ret,
+            in("rdi") endpoint_cptr,
+            in("rsi") word0,
+            in("rdx") label,
+            in("r10") extra as u64,
+            in("r8") extra_ptr,
+            in("r9") 0u64,
+            in("r12") 0u64,
+            in("r15") timeout_us,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    ret
+}
+
 /// Send with data words AND capability transfer.
 pub(crate) fn send_words_with_caps(
     endpoint_cptr: u64,
@@ -256,10 +298,19 @@ pub(crate) fn recv_word(endpoint_cptr: u64, out: &mut libveridian::types::RecvOu
 }
 
 pub(crate) fn retype_endpoint(dest_cptr: u64) -> u64 {
+    retype_endpoint_from(CPTR_BOOTSTRAP_UNTYPED, dest_cptr)
+}
+
+/// Lane-03 (spawn-srv): source-parameterized endpoint retype. The
+/// dynamic-spawn path draws objects from `CPTR_FRAME_UNTYPED` (the
+/// dedicated frame pool still has headroom after the bootstrap untyped
+/// reaches its watermark); boot-time services keep the bootstrap
+/// variant above.
+pub(crate) fn retype_endpoint_from(source_cptr: u64, dest_cptr: u64) -> u64 {
     unsafe {
         syscall(
             SYS_RETYPE,
-            CPTR_BOOTSTRAP_UNTYPED,
+            source_cptr,
             dest_cptr,
             CAP_TYPE_ENDPOINT,
             ENDPOINT_SIZE_BITS as u64,
@@ -269,10 +320,16 @@ pub(crate) fn retype_endpoint(dest_cptr: u64) -> u64 {
 }
 
 pub(crate) fn retype_cnode_into(dest_cptr: u64, radix_bits: u64) -> u64 {
+    retype_cnode_from_into(CPTR_BOOTSTRAP_UNTYPED, dest_cptr, radix_bits)
+}
+
+/// Lane-03 (spawn-srv): source-parameterized cnode retype (see
+/// `retype_endpoint_from`).
+pub(crate) fn retype_cnode_from_into(source_cptr: u64, dest_cptr: u64, radix_bits: u64) -> u64 {
     unsafe {
         syscall(
             SYS_RETYPE,
-            CPTR_BOOTSTRAP_UNTYPED,
+            source_cptr,
             dest_cptr,
             CAP_TYPE_CNODE,
             radix_bits,
@@ -452,10 +509,16 @@ pub(crate) fn retype_frame_4k() -> u64 {
 }
 
 pub(crate) fn retype_tcb(dest_cptr: u64) -> u64 {
+    retype_tcb_from(CPTR_BOOTSTRAP_UNTYPED, dest_cptr)
+}
+
+/// Lane-03 (spawn-srv): source-parameterized TCB retype (see
+/// `retype_endpoint_from`).
+pub(crate) fn retype_tcb_from(source_cptr: u64, dest_cptr: u64) -> u64 {
     unsafe {
         syscall(
             SYS_RETYPE,
-            CPTR_BOOTSTRAP_UNTYPED,
+            source_cptr,
             dest_cptr,
             CAP_TYPE_TCB,
             TCB_SIZE_BITS as u64,

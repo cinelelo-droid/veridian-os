@@ -37,12 +37,12 @@
 //! 4. **Theoretical spawn ceiling.** Arithmetic mirrors bound the
 //!    maximum CONCURRENT live dynamic spawns per resource; the tightest
 //!    bound is `MAX_VSPACES_PER_OWNER` (= 16) for heap-free agents, and
-//!    the agent-memory pool (5120 pages) for heap-carrying kinds.
+//!    the agent-memory pool (6144 pages) for heap-carrying kinds.
 //!    Software-model + production-code evidence only — no hardware claim.
 
 #[cfg(test)]
 mod tests {
-    use crate::cap::capability::{CapRights, CapType, Capability};
+    use crate::cap::capability::{CapRights, CapType, Capability, ObjectHandle};
     use crate::cap::cdt::CDT;
     use crate::cap::space::CapabilitySpace;
     use crate::cap::untyped::UntypedMemory;
@@ -383,22 +383,26 @@ mod tests {
             2,
             "tcb_started marker per spawn path"
         );
+        // Twice for SpawnGuard (spawn_agent + spawn_virtio_driver) plus
+        // once for the DynSpawnGuard dynamic `run` path.
         assert_eq!(
             src.matches("guard.commit();").count(),
-            2,
+            3,
             "commit() per spawn path"
         );
         // Thread bind journaled before the failable configure stage.
+        // DynSpawnGuard journals the same marker on the `run` path.
         assert_eq!(
             src.matches("guard.tcb_bound = true;").count(),
-            2,
+            3,
             "tcb_bound marker per spawn path"
         );
         // VSpace creation journaled (documented residual, reported in the
         // rollback marker).
+        // DynSpawnGuard journals the same marker on the `run` path.
         assert_eq!(
             src.matches("guard.vspace_created = true;").count(),
-            2,
+            3,
             "vspace_created marker per spawn path"
         );
 
@@ -475,7 +479,7 @@ mod tests {
 
     /// Mirror constants — twins of the production sources (each pinned
     /// below): five 4 MiB agent-memory untypeds, two 4 MiB image untypeds.
-    const MEM_POOL_PAGES: usize = 5 * 1024; // AGENT_MEM slots 24..28
+    const MEM_POOL_PAGES: usize = 6 * 1024; // AGENT_MEM slots 24..28,32
     const IMG_POOL_PAGES: usize = 2 * 1024; // AGENT_IMAGE slots 29, 31
     const MAX_VSPACES_PER_OWNER: usize = 16; // vmm.rs
     const MAX_THREADS: usize = 256; // scheduler.rs
@@ -516,13 +520,13 @@ mod tests {
     #[test]
     fn theoretical_concurrent_spawn_ceiling() {
         // LLM: 4096 heap + 3 workers x 4 pages = 4108 pool pages per live
-        // agent — a SECOND concurrent LLM needs 8216 > 5120.
+        // agent — a SECOND concurrent LLM needs 8216 > 6144.
         let llm_mem = LLM_HEAP_PAGES + LLM_WORKER_COUNT * LLM_WORKER_STACK_PAGES;
         assert_eq!(llm_mem, 4108);
         assert_eq!(max_concurrent(llm_mem, 0), 1, "LLM is agent-memory bound");
 
-        // Vision: 512 pool pages -> 10 concurrent by memory.
-        assert_eq!(max_concurrent(VISION_HEAP_PAGES, 0), 10);
+        // Vision: 512 pool pages -> 12 concurrent by memory.
+        assert_eq!(max_concurrent(VISION_HEAP_PAGES, 0), 12);
 
         // Heap-free agent (registry/vfs shape): 0 pool pages — the bound
         // is the per-owner VSpace record cap, not any untyped pool.
@@ -542,7 +546,7 @@ mod tests {
         // Pin every mirror constant above to its production definition so
         // the ceiling arithmetic cannot drift from the shipped values.
         let shared = read_src("shared/src/syscall_abi.rs");
-        assert!(shared.contains("AGENT_MEM_UNTYPED_SLOTS: [u64; 5]"), "5 mem sources");
+        assert!(shared.contains("AGENT_MEM_UNTYPED_SLOTS: [u64; 6]"), "6 mem sources");
         assert!(
             shared.contains("AGENT_IMAGE_UNTYPED_SLOTS: [u64; 2]"),
             "2 image sources"
@@ -588,6 +592,9 @@ mod tests {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root) = fresh_space();
         vmm::reset_vspaces();
+        let root_h = space
+            .test_handle_for(CapType::CNode, root)
+            .expect("live root handle");
         // The record owner must be NONZERO: owner 0 is the model's
         // exempt unattributed class and bypasses the per-owner quota,
         // which would make the 18-cycle run below prove nothing about
@@ -595,7 +602,10 @@ mod tests {
         // staged frame/mapping/revoke calls; `OWNER` is only the owner
         // field stamped on the doomed record (init's CSpace root in
         // production is likewise nonzero).
-        const OWNER: u64 = 0x1A7E;
+        const OWNER: ObjectHandle = ObjectHandle {
+            id: 0x1A7E,
+            generation: 1,
+        };
 
         // MAX_VSPACES_PER_OWNER + 2 independent failed spawns — each
         // must return the registry to EMPTY so a retry loop never drains
@@ -626,7 +636,7 @@ mod tests {
                 space
                     .frame_object_mut(id)
                     .expect("frame")
-                    .add_mapping(doomed, leaf_va, 0, root),
+                    .add_mapping(doomed, leaf_va, 0, root_h),
                 "mapping recorded — the table must never be full here"
             );
 
@@ -655,7 +665,14 @@ mod tests {
 
             // Owner-exact gate: a foreign owner is refused — record stays.
             assert!(
-                !vmm::destroy_vspace_owned(doomed, OWNER ^ 0xA5A5, &mut space),
+                !vmm::destroy_vspace_owned(
+                    doomed,
+                    ObjectHandle {
+                        id: OWNER.id ^ 0xA5A5,
+                        generation: OWNER.generation,
+                    },
+                    &mut space,
+                ),
                 "owner mismatch must refuse — the record is not theirs"
             );
             assert!(vmm::vspace_is_registered(doomed));
@@ -689,7 +706,10 @@ mod tests {
         vmm::reset_vspaces();
         // Nonzero owner again — owner 0 would bypass the quota this
         // test exists to exercise.
-        const OWNER: u64 = 0x1A7E;
+        const OWNER: ObjectHandle = ObjectHandle {
+            id: 0x1A7E,
+            generation: 1,
+        };
 
         // 18 sequential failed-spawn cycles: register under init's owner
         // root, then owner-exact destroy — each returns the record.
@@ -741,14 +761,17 @@ mod tests {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root) = fresh_space();
         vmm::reset_vspaces();
+        let root_h = space
+            .test_handle_for(CapType::CNode, root)
+            .expect("live root handle");
 
         let doomed = PhysAddr::new(0x0311_0000);
-        assert!(vmm::register_vspace(doomed, root));
+        assert!(vmm::register_vspace(doomed, root_h));
 
         // An in-flight unmap_frame_translations holds this pin.
         assert!(vmm::pin_vspace_walk(doomed), "live record pins");
         assert!(
-            !vmm::destroy_vspace_owned(doomed, root, &mut space),
+            !vmm::destroy_vspace_owned(doomed, root_h, &mut space),
             "walk-pinned record refuses the destroy claim"
         );
         assert!(
@@ -758,7 +781,7 @@ mod tests {
 
         vmm::unpin_vspace_walk(doomed);
         assert!(
-            vmm::destroy_vspace_owned(doomed, root, &mut space),
+            vmm::destroy_vspace_owned(doomed, root_h, &mut space),
             "pin released — the destroy now runs"
         );
         assert!(!vmm::vspace_is_registered(doomed));

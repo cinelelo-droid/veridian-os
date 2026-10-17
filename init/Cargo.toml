@@ -6,6 +6,9 @@ edition = "2024"
 [features]
 default = ["experimental-multiprocess"]
 experimental-multiprocess = []
+# Destructive bootstrap diagnostics (including an unrouted UD2 fault) are
+# exercised explicitly, independently of the normal interactive boot.
+boot-self-tests = []
 r01c2-runtime = []
 # LANE-09 live rollback evidence (docs/lane09-spawn-oom-audit.md
 # "Runtime exhaustion proof"): a scripted dyn-spawn failure loop runs at
