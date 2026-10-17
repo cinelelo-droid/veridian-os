@@ -645,4 +645,110 @@ mod dynrows_tests {
         rows.mark_live(r, b"hello");
         assert_eq!(rows.state(r), DYN_ROW_LIVE);
     }
+
+    /// Lane-03 round-2 livelock bound: every u64::MAX the kernel's
+    /// SYS_CNODE_REVOKE returns names a permanent condition (empty
+    /// slot, dead CDT node, out of range — cap/space.rs
+    /// `revoke_cap_in_slot` has no transient refusal), and an
+    /// already-cleared slot keeps answering MAX on every later pass —
+    /// so an unbounded DRAINING retry can never converge. The model
+    /// must convert DRAIN_RETRY_MAX consecutive failures into the
+    /// terminal DEAD verdict, reporting the transition edge exactly
+    /// once.
+    #[test]
+    fn drain_retry_bound_transitions_to_dead() {
+        let mut rows = DynRows::new();
+        let r = rows.alloc_row().unwrap();
+        rows.mark_live(r, b"stuck");
+        assert!(rows.begin_drain(r));
+        assert_eq!(rows.state(r), DYN_ROW_DRAINING);
+
+        // Failures 1..MAX-1 keep the row DRAINING and count up.
+        for n in 1..DRAIN_RETRY_MAX {
+            assert!(
+                !rows.note_reap_failure(r),
+                "failure {n} must not transition before the bound"
+            );
+            assert_eq!(rows.state(r), DYN_ROW_DRAINING);
+            assert_eq!(rows.drain_fails(r), n);
+        }
+        // The bound-th failure transitions once — the print-once edge.
+        assert!(rows.note_reap_failure(r));
+        assert_eq!(rows.state(r), DYN_ROW_DEAD);
+        // Idempotent verdict: further calls never resurrect, never
+        // re-report the edge, and the fail count reads 0 off DRAINING.
+        assert!(!rows.note_reap_failure(r));
+        assert_eq!(rows.drain_fails(r), 0);
+        // A stale finish_drain on the dead row is a no-op — DEAD is
+        // terminal, not a drain phase.
+        assert!(!rows.finish_drain(r));
+        assert_eq!(rows.state(r), DYN_ROW_DEAD);
+    }
+
+    /// A DEAD row is permanently retired: `alloc_row` never hands it
+    /// out (a stale cap could still occupy its slots and collide with
+    /// retype — the honest answer is to lose the row), `begin_drain`
+    /// cannot re-enter a drain, and it still counts as in-use.
+    #[test]
+    fn dead_row_never_reallocates() {
+        let mut rows = DynRows::new();
+        let r0 = rows.alloc_row().unwrap();
+        rows.mark_live(r0, b"doomed");
+        assert!(rows.begin_drain(r0));
+        for _ in 0..DRAIN_RETRY_MAX {
+            rows.note_reap_failure(r0);
+        }
+        assert_eq!(rows.state(r0), DYN_ROW_DEAD);
+        assert_eq!(rows.in_use(), 1, "DEAD rows stay in-use — never free");
+
+        // Next alloc skips the dead row entirely.
+        assert_eq!(rows.alloc_row(), Some(1));
+        rows.mark_live(1, b"hello");
+        // Kill on a DEAD index fails the not-running gate the same way
+        // a FREE index does — state is not LIVE.
+        assert!(!rows.begin_drain(r0));
+        assert_eq!(rows.state(r0), DYN_ROW_DEAD);
+    }
+
+    /// Failure counts do not leak across lifecycle edges: a drain that
+    /// converges before the bound resets the counter, and a fresh
+    /// drain cycle on a later generation gets the full budget again.
+    #[test]
+    fn reap_failure_count_resets_on_drain_edges() {
+        let mut rows = DynRows::new();
+        let r = rows.alloc_row().unwrap();
+        rows.mark_live(r, b"flaky");
+        assert!(rows.begin_drain(r));
+        // Some failures, then a clean pass — row graduates FREE with
+        // the counter reset.
+        for _ in 0..(DRAIN_RETRY_MAX - 1) {
+            assert!(!rows.note_reap_failure(r));
+        }
+        assert!(rows.finish_drain(r));
+        assert_eq!(rows.state(r), DYN_ROW_FREE);
+        assert_eq!(rows.drain_fails(r), 0);
+
+        // New generation, new drain: full DRAIN_RETRY_MAX budget —
+        // the earlier failures did not erode it.
+        rows.mark_live(r, b"flaky2");
+        assert!(rows.begin_drain(r));
+        assert_eq!(rows.drain_fails(r), 0);
+        for n in 1..DRAIN_RETRY_MAX {
+            assert!(!rows.note_reap_failure(r), "fresh budget at failure {n}");
+        }
+        assert!(rows.note_reap_failure(r));
+        assert_eq!(rows.state(r), DYN_ROW_DEAD);
+    }
+
+    /// The sweep's counter only advances while DRAINING: calls on
+    /// LIVE or FREE rows are no-ops, so the request-side sweep and
+    /// the periodic deadline wake can both probe unconditionally.
+    #[test]
+    fn reap_failure_ignores_non_draining_rows() {
+        let mut rows = DynRows::new();
+        assert!(!rows.note_reap_failure(0), "FREE row must be a no-op");
+        rows.mark_live(0, b"x");
+        assert!(!rows.note_reap_failure(0), "LIVE row must be a no-op");
+        assert_eq!(rows.state(0), DYN_ROW_LIVE);
+    }
 }

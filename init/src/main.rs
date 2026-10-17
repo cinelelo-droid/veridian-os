@@ -5964,10 +5964,24 @@ const HEXDUMP_MAX_BYTES: usize = 1024;
 const CPTR_SPAWN_STACK_FRAME_BASE: u64 = 2100;
 const SPAWN_SRV_STACK_PAGES: u64 = 16;
 const SPAWN_SRV_STACK_VADDR: u64 = 0x9500_0000;
+/// Lane-03 round-2: spawn-srv re-check period, in microseconds — the
+/// R15 deadline armed on the service's blocking REPLY_RECV. With no
+/// request in flight the kernel wakes the server with
+/// SYS_ERR_IPC_TIMEOUT every 250ms so `sweep_spawn_rows` reaps exited
+/// components without waiting for user input; a queued request still
+/// wakes the wait immediately (a deadline is a ceiling on the wait,
+/// never a delay on delivery). Chosen inside the 200–500ms band:
+/// 4 wakes/s × ≤DYN_SPAWN_MAX nonblocking probes is unmeasurable
+/// overhead; worst-case reap latency after kernel teardown is
+/// exit→reaper + ≤250ms.
+const SPAWN_SRV_SWEEP_US: u64 = 250_000;
 /// Set once the frame is mapped into init's VSpace; spawn-srv refuses
 /// data ops until then so a torn-down Phase 6 can never write an
 /// unmapped page from the service thread.
 static SVC_PAGE_LIVE: AtomicBool = AtomicBool::new(false);
+/// Diag (lane-03 r2): set on the first SYS_ERR_IPC_TIMEOUT wake so the
+/// serial log proves the armed R15 deadline reached a real fire.
+static SPAWN_SRV_WAKE_SEEN: AtomicBool = AtomicBool::new(false);
 
 /// Component name wire format: up to 7 extra u64 words = 56 bytes.
 const SPAWN_NAME_MAX: usize = dynrows::SPAWN_NAME_MAX;
@@ -6043,15 +6057,25 @@ fn spawn_row_alive(row: u64) -> bool {
     tcb_set_priority(251 + row * 10, 128) != u64::MAX
 }
 
-/// Exit-detection sweep: run at the top of every spawn-srv request.
+/// Exit-detection sweep: run at the top of every spawn-srv request AND
+/// on every deadline wake of the service's bounded-wait recv
+/// (SPAWN_SRV_SWEEP_US), so a dead row reaps within ~250ms instead of
+/// waiting for the next typed command.
 /// LIVE rows whose TCB binding died (natural exit reaped by the
 /// kernel's pending-exit path, or a SYS_TCB_DELETE that outran the row
 /// flag) are drained in the same pass with kill's revoke ordering minus
 /// the delete itself — the probe already proves the thread is gone, so
 /// re-issuing SYS_TCB_DELETE could only fail on the empty binding; the
 /// warm TCB cap is kept, never double-deleted. A refused revoke leaves
-/// the row DRAINING and the DRAINING branch retries it next request, so
-/// a retained reclaim defers FREE, never resurrects. Never blocks.
+/// the row DRAINING and the DRAINING branch retries it on the next
+/// wake — bounded: `note_reap_failure` retires the row DEAD after
+/// DRAIN_RETRY_MAX consecutive failures, so a permanently refusing
+/// slot converts a guaranteed livelock into a terminal verdict instead
+/// of retrying forever (every u64::MAX the kernel returns for
+/// SYS_CNODE_REVOKE names a permanent condition — see dynrows.rs). The
+/// reap itself is idempotent: a repeated cnode_revoke on an
+/// already-cleared slot is a harmless empty-slot verdict, never a
+/// double-free. Never blocks.
 fn sweep_spawn_rows() {
     let rows = &raw mut DYN_TASKS;
     for i in 0..DYN_SPAWN_MAX {
@@ -6076,6 +6100,8 @@ fn sweep_spawn_rows() {
                         print("[spawn-srv] row ");
                         print_u64(i);
                         print(" reclaimed — free for reuse\n");
+                    } else {
+                        note_reap_bounded(i);
                     }
                 }
             }
@@ -6087,10 +6113,23 @@ fn sweep_spawn_rows() {
                     print("[spawn-srv] row ");
                     print_u64(i);
                     print(" reclaimed — free for reuse\n");
+                } else {
+                    note_reap_bounded(i);
                 }
             }
             _ => {}
         }
+    }
+}
+
+/// Count a failed `spawn_reap_row` pass against a DRAINING row; on the
+/// `DRAIN_RETRY_MAX` transition edge print the terminal verdict once.
+fn note_reap_bounded(row: u64) {
+    let rows = &raw mut DYN_TASKS;
+    if unsafe { (*rows).note_reap_failure(row as usize) } {
+        print("[spawn-srv] row ");
+        print_u64(row);
+        print(" drain retry bound reached — permanently DEAD\n");
     }
 }
 
@@ -6257,7 +6296,9 @@ fn spawn_op_tasks() -> u64 {
     w.u64_dec(DYN_SPAWN_MAX);
     w.bytes(b" rows in use):\r\n");
     for i in 0..DYN_SPAWN_MAX {
-        if !w.room(80) {
+        // Worst-case line: 6 + 48 (name) + 15 (slot) + ~40 (state
+        // suffix — the DEAD verdict is the longest) stays under 110.
+        if !w.room(110) {
             w.full = true;
             break;
         }
@@ -6276,11 +6317,20 @@ fn spawn_op_tasks() -> u64 {
                 w.u64_dec(251 + i * 10);
                 w.bytes(b"  spawned");
             }
+            dynrows::DYN_ROW_DEAD => {
+                w.bytes(unsafe { (*rows).name(i as usize) });
+                w.bytes(b"  tcb_slot=");
+                w.u64_dec(251 + i * 10);
+                w.bytes(b"  DEAD (drain retry bound - row retired)");
+            }
             _ => {
                 w.bytes(unsafe { (*rows).name(i as usize) });
                 w.bytes(b"  tcb_slot=");
                 w.u64_dec(251 + i * 10);
-                w.bytes(b"  draining");
+                w.bytes(b"  draining f=");
+                w.u64_dec(unsafe { (*rows).drain_fails(i as usize) } as u64);
+                w.bytes(b"/");
+                w.u64_dec(dynrows::DRAIN_RETRY_MAX as u64);
             }
         }
         w.bytes(b"\r\n");
@@ -6333,6 +6383,11 @@ fn spawn_op_kill(idx: u64) -> u64 {
         print("[spawn-srv] row ");
         print_u64(idx);
         print(" reclaimed — free for reuse\n");
+    } else {
+        // Same bound as the sweep's DRAINING branch: a permanently
+        // refusing slot retires the row DEAD instead of retrying
+        // forever on later wakes.
+        note_reap_bounded(idx);
     }
     print("[spawn-srv] killed run-component row ");
     print_u64(idx);
@@ -6649,17 +6704,84 @@ fn spawn_op_read(out: &RecvOutput, hex: bool) -> u64 {
     SPAWN_REPLY_DATA | (data.len() as u64)
 }
 
-/// Spawn-service server loop: reply to the previous caller, then block
-/// for the next request on CPTR_SPAWN_ENDPOINT. Managed thread inside
-/// init's VSpace/CSpace, so it may call the loader and all cap services.
+/// Bounded-wait variant of `libveridian::syscalls::ipc_reply_recv` for
+/// the spawn service: identical SYS_REPLY_RECV register ABI, but R15
+/// carries `timeout_us` (the C1 deadline, microseconds; 0 = block
+/// forever — see shared/src/syscall_abi.rs "C1/C3" policy). The service
+/// only ever replies word0 + SPAWN_LABEL with no caps and uses no
+/// receive window, so the helper passes zero on R8/R9/R12 directly
+/// rather than duplicating the shared wrapper's cap-transfer plumbing —
+/// same precedent as `reg_lookup_call`'s local R15-armed SYS_CALL.
+///
+/// Kernel ordering (syscall/mod.rs SYS_REPLY_RECV arm): the reply leg
+/// is delivered to the pending caller BEFORE the wait arms — a timeout
+/// can never drop an owed reply. If the reply target is mid-migration
+/// the kernel re-parks `reply_thread` and the next call retries the
+/// SAME reply_word0 (unchanged here — only handle_spawn_request
+/// produces a new one).
+///
+/// Return: received word0 on a queued/delivered request,
+/// SYS_ERR_IPC_TIMEOUT (u64::MAX-1) when the deadline fired with no
+/// request, or u64::MAX on a real IPC error.
+fn spawn_srv_reply_recv(endpoint_cptr: u64, reply_word0: u64, out: &mut RecvOutput, timeout_us: u64) -> u64 {
+    let mut badge: u64;
+    let mut msg_word0: u64;
+    let mut label: u64;
+    let mut sender_tid: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_REPLY_RECV => msg_word0,
+            inout("rdi") endpoint_cptr => badge,
+            inout("rsi") reply_word0 => sender_tid,
+            inout("rdx") SPAWN_LABEL => label,
+            in("r10") 0u64,     // reply extra-words rejected fail-closed (ADR-0010)
+            in("r8") 0u64,      // no zero-copy receive window
+            in("r9") 0u64,      // no reply cap transfer
+            in("r12") 0u64,
+            inout("r14") out as *mut RecvOutput as u64 => _,
+            in("r15") timeout_us, // C1 deadline (us) — 250ms periodic re-check
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    out.badge = badge;
+    out.label = label;
+    out.sender_tid = sender_tid;
+    out.words[0] = msg_word0;
+    msg_word0
+}
+
+/// Spawn-service server loop: reply to the previous caller, then wait
+/// for the next request on CPTR_SPAWN_ENDPOINT — bounded at
+/// SPAWN_SRV_SWEEP_US by the R15 deadline, so the row sweep also runs
+/// on every deadline wake (SYS_ERR_IPC_TIMEOUT) and a self-exited
+/// component's row is reaped within ~250ms even when the shell is
+/// idle; request-driven sweeps (handle_spawn_request) remain the
+/// fast path. Managed thread inside init's VSpace/CSpace, so it may
+/// call the loader and all cap services.
 extern "C" fn spawn_server_entry() -> ! {
     print("[spawn-srv] online: `run <name>` component spawn service\n");
     let mut reply_word = SPAWN_REPLY_OK;
     loop {
-        let reply = MessageRegisters::one_word(reply_word, SPAWN_LABEL);
         let mut out = RecvOutput::new();
-        let word0 =
-            libveridian::syscalls::ipc_reply_recv(CPTR_SPAWN_ENDPOINT, &reply, &mut out, 0);
+        let word0 = spawn_srv_reply_recv(
+            CPTR_SPAWN_ENDPOINT,
+            reply_word,
+            &mut out,
+            SPAWN_SRV_SWEEP_US,
+        );
+        if word0 == SYS_ERR_IPC_TIMEOUT {
+            // Deadline wake, no request queued: the periodic re-check.
+            // The owed reply was already delivered before the wait
+            // armed; reply_word stays for the next real request.
+            if !SPAWN_SRV_WAKE_SEEN.swap(true, Ordering::Relaxed) {
+                print("[spawn-srv] first timed wake fired\n");
+            }
+            sweep_spawn_rows();
+            continue;
+        }
         if word0 == u64::MAX {
             yield_now();
             continue;
