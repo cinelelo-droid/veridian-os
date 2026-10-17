@@ -447,3 +447,46 @@ fn u70_negative_control_without_backpressure_reproduces_fifteen_slot_refusal() {
     }
     assert_eq!((retained, refused), (15, 65));
 }
+
+#[test]
+fn u70_file_history_controls_leave_caption_and_preview_name_disjoint() {
+    assert!(48 + fonts::UI.measure(b"Locais") + 6 <= file_history::BACK.x);
+    assert!(file_history::BACK.x + file_history::BACK.width + 8 <= file_history::FORWARD.x);
+    assert!(file_history::FORWARD.x + file_history::FORWARD.width <= 168);
+    for r in [file_history::BACK, file_history::FORWARD] {
+        assert!(r.width >= 24 && r.height >= 24);
+    }
+    assert!(file_preview::NAME.y >= file_places::PIN.y + file_places::PIN.height + 8);
+    assert!(file_preview::NAME.x >= 200 + fonts::UI.measure(b"Texto") + 8);
+    assert!(file_preview::NAME.y + file_preview::NAME.height <= 172);
+}
+#[test]
+fn u70_reading_a_file_never_obscures_the_favourite_button_in_either_theme() {
+    let mut b = files::Browser::new();
+    let mut snapshot = files::Snapshot::EMPTY;
+    snapshot.len = 1;
+    snapshot.rows[0].name[..10].copy_from_slice(b"sample.txt");
+    let name = snapshot.rows[0].name;
+    b.begin(files::Root::Disk, 1);
+    assert!(b.complete(1, snapshot));
+    b.selected = Some(0);
+    for t in theme::THEMES {
+        b.preview = None;
+        let mut before = U55Pixels::new();
+        b.paint(&mut before, t);
+        b.begin_preview(name, 2);
+        assert!(b.complete_preview(2, file_preview::Data::EMPTY));
+        let mut after = U55Pixels::new();
+        b.paint(&mut after, t);
+        let r = file_places::PIN;
+        for y in r.y..r.y + r.height {
+            for x in r.x..r.x + r.width {
+                assert_eq!(
+                    before.pixels[y * 800 + x],
+                    after.pixels[y * 800 + x],
+                    "favourite label obscured at {x},{y}"
+                );
+            }
+        }
+    }
+}

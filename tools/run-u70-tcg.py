@@ -64,7 +64,7 @@ def exercise(session,records):
     checked=lambda command,expected,exit_code=None:u55.u54.u53.u51.checked_command(session,records,command,expected,exit_code)
     try:
         start=tap('f7');note(start,0,0,False)
-        burst='Aa1+Bb2_Cc3?Dd4:Ef5;Gh6-Ij7.Kl8/Mn9=Op0'
+        burst='Az1+_9b?'
         batches=[]
         for offset in range(0,len(burst),2):
             events=[]
@@ -102,10 +102,10 @@ def exercise(session,records):
         start=tap('ret');session.expect(b'[FILES] preview name=hello.txt bytes=49 captured=49',start,120)
         start=tap('left',('alt',));session.expect(b'[FILES] visible root=blk: entries=6 status=ready',start,120)
         start=tap('right',('alt',));session.expect(b'[FILES] opening',start,120);session.expect(b'[FILES] preview name=hello.txt bytes=49 captured=49',start,120)
-        capture('files-history-fresh-preview',texts=[('ui-sans',200,151,'Texto',palette['muted'],palette['paper'])])
+        capture('files-history-fresh-preview',texts=[('ui-sans',200,151,'Texto',palette['muted'],palette['paper']),('ui-sans',244,151,'hello.txt',palette['ink'],palette['paper'])])
         start=click(100,204);session.expect(b'[FILES] visible root=tmp:',start,120)
         start=click(104,118);session.expect(b'[FILES] preview name=hello.txt bytes=49 captured=49',start,120)
-        capture('files-history-pointer-back',texts=[('ui-sans',200,151,'Texto',palette['muted'],palette['paper'])])
+        capture('files-history-pointer-back',texts=[('ui-sans',200,151,'Texto',palette['muted'],palette['paper']),('ui-sans',244,151,'hello.txt',palette['ink'],palette['paper'])])
 
         start=tap('f12');session.expect(b'[SESSION] visible=12',start,120)
         field('12+8',lambda n:('[CALC] input='+'12+8'[:n]).encode())

@@ -4,8 +4,8 @@ use crate::{
     files::Root,
     layout::Rect,
 };
-pub const BACK: Rect = Rect::new(88, 104, 32, 28);
-pub const FORWARD: Rect = Rect::new(128, 104, 32, 28);
+pub const BACK: Rect = Rect::new(100, 104, 28, 28);
+pub const FORWARD: Rect = Rect::new(136, 104, 28, 28);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Location {
     Root(Root),

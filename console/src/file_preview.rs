@@ -4,6 +4,7 @@ use crate::files::{NEXT, PREVIOUS, button, number};
 use crate::fonts::{MONO, UI};
 use crate::theme::Theme;
 
+pub const NAME: crate::layout::Rect = crate::layout::Rect::new(244, 151, 398, 16);
 pub const CAPACITY: usize = 1024;
 pub const READ_MAX: u64 = 64 * 1024;
 pub const COLUMNS: usize = 68;
@@ -177,7 +178,7 @@ impl Preview {
         let p = &theme.palette;
         let paper = Paint::Solid(p.paper);
         let name = &self.name[..self.name.iter().position(|&b| b == 0).unwrap_or(32)];
-        crate::files::name_label(pixels, 244, 114, name, 398, p.ink, paper);
+        crate::files::name_label(pixels, NAME.x, NAME.y, name, NAME.width, p.ink, paper);
         label(
             pixels,
             200,

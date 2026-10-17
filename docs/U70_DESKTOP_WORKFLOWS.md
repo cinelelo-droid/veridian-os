@@ -8,7 +8,7 @@ Before consuming another physical PS/2 byte, the input owner checks downstream r
 
 The production queue/decoder test delivers 80 characters across repeated saturation and wrap. Its negative control, without admission control, retains 15 and refuses 65. This proves the downstream queue behavior, not an arbitrary physical-input guarantee.
 
-The first native observer injected all 39 mixed characters in one QMP input-send-event request and timed out at five accepted characters. The original BOUND is retained. QEMU 10.0.13 upstream `hw/input/ps 2.c` declares a 16-byte PS/2 queue; Set-2 make/break and Shift bytes consume that budget before controller translation. The corrected observer injects at most two logical characters per request (at most 12 Set-2 bytes), waiting for model acceptance between batches. It verifies the entire resulting text against original VGA pixels. This pacing is an observer constraint, not a fix for the inherited U66 unpaced physical-key loss. That broader finding remains open.
+The first native observer injected all 39 mixed characters in one QMP input-send-event request and timed out at five accepted characters. The original BOUND is retained. QEMU 10.0.13 upstream `hw/input/ps 2.c` declares a 16-byte PS/2 queue; Set-2 make/break and Shift bytes consume that budget before controller translation. The corrected observer injects at most two logical characters per request (at most 12 Set-2 bytes), waiting for model acceptance between batches. The earlier full replay verifies all 39 resulting characters against original VGA pixels; the final replay uses an eight-character mixed sample and checks it again. This pacing is an observer constraint, not a fix for the inherited U66 unpaced physical-key loss. That broader finding remains open.
 
 ## File navigation
 
@@ -45,3 +45,7 @@ Canvas primitives, common controls and desktop components share a surface interf
 Run `python 3 tools/check-u70-host.py --output-dir <scratch>` for the actual production models, carried GUI cases and new behavior/pixel regressions. `tools/run-u70-tcg.py --help` describes the native observer. Evidence and original screenshots are retained under `kernel/logs/u70/`; exact commands and final results are recorded in `kernel/logs/solo-integration/u70.cmd.txt`.
 
 Native claims are limited to QEMU TCG/Bochs 800×600 with one virtual CPU. Neither hardware nor KVM support is claimed. A source-reading U69 test binary is reused for the 696 carried witnesses; that is not a fresh build of the entire source pin crate. The 43 inherited exclusions remain explicit. Mandatory Cargo configurations and the frozen ABI guard are rerun separately.
+
+## Header layout regression
+
+Visual inspection of the earlier full native replay found that the new Back arrow overlapped Locais and the inherited preview filename crossed the Favourite control. The arrows now leave a measured gap after the caption; the filename sits beside Texto below the toolbar. A geometry check and a comparison of the entire Favourite button before/after opening a preview reproduce two failures against the historical painter/coordinates. Both themes are covered. Original before images remain under findings/header-layout; final native images additionally verify the filename at its new position.
