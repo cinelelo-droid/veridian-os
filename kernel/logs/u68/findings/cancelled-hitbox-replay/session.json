@@ -1,0 +1,62 @@
+{
+  "backend": "TCG",
+  "smp": 1,
+  "assistant": false,
+  "qemu_argv": [
+    "/workspace/scratch/u41-qemu/usr/bin/qemu-system-x86_64",
+    "-accel",
+    "tcg",
+    "-cpu",
+    "max",
+    "-smp",
+    "1",
+    "-machine",
+    "q35",
+    "-m",
+    "256",
+    "-display",
+    "none",
+    "-net",
+    "none",
+    "-no-reboot",
+    "-no-shutdown",
+    "-device",
+    "intel-iommu,intremap=on,dma-translation=on",
+    "-drive",
+    "if=pflash,format=raw,readonly=on,file=/workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_CODE_4M.fd",
+    "-drive",
+    "if=pflash,format=raw,file=/workspace/scratch/u68-verified-tcg/OVMF_VARS.fd",
+    "-drive",
+    "format=raw,file=fat:rw:/workspace/scratch/u68-verified-tcg/esp",
+    "-drive",
+    "file=/workspace/scratch/u68-verified-tcg/d1.img,if=none,id=testdrv,format=raw",
+    "-device",
+    "virtio-blk-pci,drive=testdrv,bus=pcie.0,addr=0x3,disable-legacy=on,iommu_platform=on",
+    "-chardev",
+    "socket,id=com1,path=/workspace/scratch/u68-verified-tcg/com1.sock,server=on,wait=off",
+    "-serial",
+    "chardev:com1",
+    "-L",
+    "/workspace/scratch/u41-qemu/roms",
+    "-icount",
+    "shift=3,sleep=on",
+    "-qmp",
+    "unix:/workspace/scratch/u68-verified-tcg/monitor.sock,server=on,wait=off"
+  ],
+  "head": "ac70b65750f98f0a2d31ef13cc85fc3e829b3479",
+  "dirty": false,
+  "verdict": "BOUND",
+  "commands": [
+    {
+      "command": "seq 1 28",
+      "expected": [
+        "\\n1\\n2\\n",
+        "\\n27\\n28\\n"
+      ],
+      "exit_code": null,
+      "completed": true,
+      "response": "[CONSOLE] rx byte=0x0000000000000038\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[CONSOLE] irq4 fired\n\n[CONSOLE] rx byte=0x000000000000000a\n[CONSOLE] rx drained n=1\n[CONSOLE] irq4 fired\n[SHELL] cmd=seq\n1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n27\n28\n rows=28\n"
+    }
+  ],
+  "qemu_returncode": 0
+}

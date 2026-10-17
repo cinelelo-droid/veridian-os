@@ -1,0 +1,12 @@
+{
+  "utc": "2026-10-17T09:41:36.843999+00:00",
+  "reason": "Stop the just-started replay to align the mouse hitbox with the corrected shared button geometry before final validation",
+  "processes": [
+    {
+      "pid": 25595,
+      "argv": "python3 -B tools/run-u68-tcg.py --run-root /workspace/scratch/u68-verified-tcg --target-dir /workspace/scratch/veridian-kernel-target --qemu /workspace/scratch/u41-qemu/usr/bin/qemu-system-x86_64 --qemu-data-dir /workspace/scratch/u41-qemu/roms --ovmf-code /workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_CODE_4M.fd --ovmf-vars /workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_VARS_4M.fd --icount 3 --timeout 360"
+    }
+  ],
+  "stage": "after boot, during the first Terminal search checkpoint",
+  "classification": "controlled replay cancellation to finish shared painter/hitbox correction; no functional pass claim"
+}

@@ -1,0 +1,26 @@
+[
+  {
+    "name": "empty",
+    "length": 0,
+    "posix_crc": 4294967295,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "name": "digits",
+    "length": 9,
+    "posix_crc": 930766865,
+    "sha256": "15e2b0d3c33891ebb0f1ef609ec419420c20e320ce94c65fbc8c3312448eb225"
+  },
+  {
+    "name": "4097",
+    "length": 4097,
+    "posix_crc": 2527448371,
+    "sha256": "1e973d029df2b2c66cb42a942c5edb45966f02abaff29fe99410e44d271d0efc"
+  },
+  {
+    "name": "65536",
+    "length": 65536,
+    "posix_crc": 3547434670,
+    "sha256": "7daca2095d0438260fa849183dfc67faa459fdf4936e1bc91eec6b281b27e4c2"
+  }
+]

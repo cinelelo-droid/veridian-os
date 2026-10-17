@@ -41,9 +41,15 @@ Input routing receives the provider's existing mutable Desktop reference explici
 
 `tools/check-u68-host.py` mounts the real production models and carries the earlier GUI gates. New tests cover retained search/wrap/eviction, prospective focus, word boundaries/modifier release, transactional logical-line edits and exact repaint differences, independent POSIX checksum vectors through 64 KiB, cleanup failures and stale completions, and both accessible palettes. `tools/run-u68-tcg.py` drives all four features in one genuine QEMU/Bochs boot and checks original text, pointer and caret pixels.
 
-The console's actual linked image must fit its unchanged 60-slot reservation before boot. Main I/O worker stack16 KiB and provider automatic stack4 KiB remain unchanged; new state is resident or small. Resource and function-prologue observations are recorded with the evidence, without claiming a whole-call-chain stack proof. Native evidence is QEMU TCG only. The U66 fast mixed-key burst finding remains unlocalized; the observer explicitly paces at most four logical UI characters per checkpoint.
+The console's actual linked image must fit its unchanged 60-slot reservation before boot. Main I/O worker stack 16 KiB and provider automatic stack 4 KiB remain unchanged; new state is resident or small. Resource and function-prologue observations are recorded with the evidence, without claiming a whole-call-chain stack proof. Native evidence is QEMU TCG only. The U66 fast mixed-key burst finding remains unlocalized; the observer explicitly paces at most four logical UI characters per checkpoint.
 
 Final results, captures and bounds: `kernel/logs/u68/validation.json` and `kernel/logs/solo-integration/u68.cmd.txt`.
+
+The delivered gates comprise 204 production GUI tests (183 carried and 21 new), 178 SDK tests, 71 process tests, 113 launch tests, and 690 selected source tests (686 carried and four new). All pass. The 43 inherited source exclusions were reproduced against current and pre-U68 sources using the same compiled binary; this is not an independently compiled baseline. Both mandatory Cargo configurations, the 105-transition ABI guard, font assets, the 27-member manifest and 29 observer tests pass.
+
+The complete native scenario preserves the shell draft `echo kept-` across a search for `seq`, then executes `echo kept-ok`. It verifies word selection and line edits with undo/redo; reads all 18,736 bytes of `runtime.elf`, obtaining POSIX checksum 2484396160; and keeps both accessibility settings across the theme change. Five captures check ten text masks, five pointer masks and the 56 pixels of the emphasized caret. All 173 native/observer source inputs match their committed input and the delivery sources.
+
+The console uses 55 LOAD pages plus four main-stack pages and one DDENV page: **60/60 reserved slots, with no remaining page headroom**. Later implementations must account for that budget. Disk comparison permits only the existing startup test sector; inspection adds no file mutation. Native validation covers QEMU TCG/Bochs, without a hardware or KVM claim.
 
 ## Original native captures
 

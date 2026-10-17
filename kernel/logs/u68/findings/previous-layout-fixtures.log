@@ -1,0 +1,786 @@
+{
+  "console_band": [
+    1440,
+    1500
+  ],
+  "shell_band": [
+    1340,
+    1440
+  ],
+  "first_agent_floor": 1500,
+  "agent_memory_slots_checked": 72,
+  "disjoint": true,
+  "initial_collision_proposal_refused": true
+}
+warning: static `INPUT_DRAIN` is never used
+   --> /workspace/scratch/u68-carried-host/graphics.rs:707:8
+    |
+707 | static INPUT_DRAIN:core::sync::atomic::AtomicBool=core::sync::atomic::AtomicBool::new(false);
+    |        ^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `lease_input` is never used
+   --> /workspace/scratch/u68-carried-host/graphics.rs:708:15
+    |
+708 | pub(crate) fn lease_input() -> Option<input_lease::Lease<'static>> {
+    |               ^^^^^^^^^^^
+
+warning: method `refresh` is never used
+  --> /workspace/veridian-os/console/src/terminal_search.rs:20:12
+   |
+16 | impl Search {
+   | ----------- method in this implementation
+...
+20 |     pub fn refresh(&mut self, history:&Scrollback, live:&[u8], advance:Option<bool>) {
+   |            ^^^^^^^
+
+warning: field `bytes` is never read
+ --> /workspace/veridian-os/console/src/file_inspect.rs:8:24
+  |
+8 | pub struct Report {pub bytes:u64,pub crc:u32,pub error:Option<Error>}
+  |            ------      ^^^^^
+  |            |
+  |            field in this struct
+  |
+  = note: `Report` has a derived impl for the trait `Clone`, but this is intentionally ignored during dead code analysis
+
+warning: associated function `failed` is never used
+ --> /workspace/veridian-os/console/src/file_inspect.rs:9:22
+  |
+9 | impl Report { pub fn failed(error:Error)->Self {Self{bytes:0,crc:0,error:Some(error)}} }
+  | -----------          ^^^^^^
+  | |
+  | associated function in this implementation
+
+warning: struct `Scanner` is never constructed
+  --> /workspace/veridian-os/console/src/file_inspect.rs:10:12
+   |
+10 | pub struct Scanner {crc:u32,bytes:u64}
+   |            ^^^^^^^
+
+warning: associated items `new`, `append`, and `finish` are never used
+  --> /workspace/veridian-os/console/src/file_inspect.rs:12:18
+   |
+11 | impl Scanner {
+   | ------------ associated items in this implementation
+12 |     pub const fn new()->Self {Self{crc:0,bytes:0}}
+   |                  ^^^
+13 |     pub fn append(&mut self,bytes:&[u8])->Result<(),Error> {
+   |            ^^^^^^
+...
+18 |     pub fn finish(self,result:Result<u64,Error>)->Report {
+   |            ^^^^^^
+
+warning: function `update` is never used
+  --> /workspace/veridian-os/console/src/file_inspect.rs:29:4
+   |
+29 | fn update(mut crc:u32,byte:u8)->u32 {
+   |    ^^^^^^
+
+warning: field `token` is never read
+  --> /workspace/veridian-os/console/src/file_inspect.rs:34:54
+   |
+34 | pub struct Inspection {pub root:Root,pub row:Row,pub token:usize,pub result:Option<Report>}
+   |            ---------- field in this struct           ^^^^^
+
+warning: associated items `new` and `complete` are never used
+  --> /workspace/veridian-os/console/src/file_inspect.rs:36:18
+   |
+35 | impl Inspection {
+   | --------------- associated items in this implementation
+36 |     pub const fn new(root:Root,row:Row,token:usize)->Self {Self{root,row,token,result:None}}
+   |                  ^^^
+37 |     pub fn complete(&mut self,token:usize,mut report:Report)->bool {
+   |            ^^^^^^^^
+
+warning: function `apply` is never used
+ --> /workspace/veridian-os/console/src/accessibility.rs:6:8
+  |
+6 | pub fn apply(base:&Theme,settings:Settings)->Theme {
+  |        ^^^^^
+
+warning: method `refused` is never used
+  --> /workspace/veridian-os/console/src/pointer_events.rs:64:12
+   |
+21 | impl Stream {
+   | ----------- method in this implementation
+...
+64 |     pub fn refused(&mut self, id: usize) {
+   |            ^^^^^^^
+
+warning: method `finishable` is never used
+  --> /workspace/veridian-os/console/src/damage.rs:63:12
+   |
+26 | impl Damage {
+   | ----------- method in this implementation
+...
+63 |     pub fn finishable(&self) -> bool {
+   |            ^^^^^^^^^^
+
+warning: variant `CopyFailed` is never constructed
+  --> /workspace/veridian-os/console/src/document_ops.rs:41:5
+   |
+35 | pub enum Outcome {
+   |          ------- variant in this enum
+...
+41 |     CopyFailed(crate::file_copy::Failure),
+   |     ^^^^^^^^^^
+   |
+   = note: `Outcome` has a derived impl for the trait `Clone`, but this is intentionally ignored during dead code analysis
+
+warning: static `CHANNEL` is never used
+   --> /workspace/veridian-os/console/src/document_ops.rs:169:12
+    |
+169 | pub static CHANNEL: Channel = Channel::new();
+    |            ^^^^^^^
+
+warning: method `dirty_count` is never used
+   --> /workspace/veridian-os/console/src/notes.rs:128:12
+    |
+ 61 | impl Notes {
+    | ---------- method in this implementation
+...
+128 |     pub fn dirty_count(&self) -> usize {
+    |            ^^^^^^^^^^^
+
+warning: function `app_from_value` is never used
+   --> /workspace/veridian-os/console/src/actions.rs:160:8
+    |
+160 | pub fn app_from_value(value: u8) -> Option<App> {
+    |        ^^^^^^^^^^^^^^
+
+warning: function `at_generation` is never used
+   --> /workspace/veridian-os/console/src/theme.rs:173:8
+    |
+173 | pub fn at_generation(generation: usize) -> &'static Theme {
+    |        ^^^^^^^^^^^^^
+
+warning: field `0` is never read
+  --> /workspace/veridian-os/console/src/files.rs:92:13
+   |
+92 |     Inspect(Row),
+   |     ------- ^^^
+   |     |
+   |     field in this variant
+   |
+help: consider changing the field to be of unit type to suppress this warning while preserving the field numbering, or remove the field
+   |
+92 -     Inspect(Row),
+92 +     Inspect(()),
+   |
+
+warning: methods `begin_inspection` and `complete_inspection` are never used
+   --> /workspace/veridian-os/console/src/files.rs:162:12
+    |
+109 | impl Browser {
+    | ------------ methods in this implementation
+...
+162 |     pub fn begin_inspection(&mut self,row:Row,token:usize) {
+    |            ^^^^^^^^^^^^^^^^
+...
+165 |     pub fn complete_inspection(&mut self,token:usize,report:crate::file_inspect::Report)->bool {
+    |            ^^^^^^^^^^^^^^^^^^^
+
+warning: variant `Inspect` is never constructed
+ --> /workspace/veridian-os/console/src/file_exchange.rs:8:5
+  |
+5 | pub enum Job {
+  |          --- variant in this enum
+...
+8 |     Inspect(Root,[u8;32]),
+  |     ^^^^^^^
+  |
+  = note: `Job` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+
+warning: variants `Preview` and `Inspection` are never constructed
+  --> /workspace/veridian-os/console/src/file_exchange.rs:13:5
+   |
+11 | pub enum Content {
+   |          ------- variants in this enum
+12 |     Listing(Snapshot),
+13 |     Preview(Data),
+   |     ^^^^^^^
+14 |     Inspection(crate::file_inspect::Report),
+   |     ^^^^^^^^^^
+   |
+   = note: `Content` has a derived impl for the trait `Clone`, but this is intentionally ignored during dead code analysis
+
+warning: static `EXCHANGE` is never used
+  --> /workspace/veridian-os/console/src/file_exchange.rs:23:12
+   |
+23 | pub static EXCHANGE: Exchange = Exchange::new();
+   |            ^^^^^^^^
+
+warning: variant `Text` is never constructed
+  --> /workspace/veridian-os/console/src/desktop_events.rs:14:5
+   |
+ 6 | pub enum Event {
+   |          ----- variant in this enum
+...
+14 |     Text(crate::text_navigation::Command,bool),
+   |     ^^^^
+   |
+   = note: `Event` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+
+warning: static `EXCHANGE` is never used
+  --> /workspace/veridian-os/console/src/monitor.rs:17:12
+   |
+17 | pub static EXCHANGE: crate::exchange::Exchange<(), Result<Snapshot, Error>> =
+   |            ^^^^^^^^
+
+warning: field `0` is never read
+  --> /workspace/veridian-os/console/src/workspace.rs:16:20
+   |
+16 |     TerminalSearch(Event),
+   |     -------------- ^^^^^
+   |     |
+   |     field in this variant
+   |
+help: consider changing the field to be of unit type to suppress this warning while preserving the field numbering, or remove the field
+   |
+16 -     TerminalSearch(Event),
+16 +     TerminalSearch(()),
+   |
+
+warning: field `0` is never read
+  --> /workspace/veridian-os/console/src/workspace.rs:18:12
+   |
+18 |     Remove([u8; 32]),
+   |     ------ ^^^^^^^^
+   |     |
+   |     field in this variant
+   |
+help: consider changing the field to be of unit type to suppress this warning while preserving the field numbering, or remove the field
+   |
+18 -     Remove([u8; 32]),
+18 +     Remove(()),
+   |
+
+warning: field `1` is never read
+  --> /workspace/veridian-os/console/src/workspace.rs:19:36
+   |
+19 |     Copy(crate::file_copy::Source, [u8; 32]),
+   |     ---- field in this variant     ^^^^^^^^
+   |
+help: consider changing the field to be of unit type to suppress this warning while preserving the field numbering, or remove the field
+   |
+19 -     Copy(crate::file_copy::Source, [u8; 32]),
+19 +     Copy(crate::file_copy::Source, ()),
+   |
+
+warning: method `refresh_after_document` is never used
+   --> /workspace/veridian-os/console/src/workspace.rs:515:12
+    |
+ 41 | impl Workspace {
+    | -------------- method in this implementation
+...
+515 |     pub fn refresh_after_document(&mut self) -> bool {
+    |            ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `FRAMEBUFFER` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:15:7
+   |
+15 | const FRAMEBUFFER: u64 = 0x6000_0000_0000;
+   |       ^^^^^^^^^^^
+
+warning: static `DESKTOP` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:18:12
+   |
+18 | static mut DESKTOP: Option<Desktop> = Some(Desktop::new());
+   |            ^^^^^^^
+
+warning: static `ENABLED` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:19:12
+   |
+19 | static mut ENABLED: bool = false;
+   |            ^^^^^^^
+
+warning: static `ACTIVE` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:20:12
+   |
+20 | static mut ACTIVE: u8 = 0;
+   |            ^^^^^^
+
+warning: static `READY` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:21:12
+   |
+21 | static mut READY: bool = false;
+   |            ^^^^^
+
+warning: static `DAMAGE` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:22:12
+   |
+22 | static mut DAMAGE: crate::damage::Damage = crate::damage::Damage::new();
+   |            ^^^^^^
+
+warning: static `REPORT_PENDING` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:23:12
+   |
+23 | static mut REPORT_PENDING: bool = false;
+   |            ^^^^^^^^^^^^^^
+
+warning: static `THEME_REQUESTED` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:24:8
+   |
+24 | static THEME_REQUESTED: AtomicUsize = AtomicUsize::new(0);
+   |        ^^^^^^^^^^^^^^^
+
+warning: static `APPLIED_THEME` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:25:12
+   |
+25 | static mut APPLIED_THEME: usize = 0;
+   |            ^^^^^^^^^^^^^
+
+warning: static `APPLIED_ACCESS` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:26:12
+   |
+26 | static mut APPLIED_ACCESS: crate::accessibility::Settings = crate::accessibility::Settings::new();
+   |            ^^^^^^^^^^^^^^
+
+warning: static `POINTER_POSITION` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:27:8
+   |
+27 | static POINTER_POSITION: AtomicUsize = AtomicUsize::new(0);
+   |        ^^^^^^^^^^^^^^^^
+
+warning: static `POINTER` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:28:12
+   |
+28 | static mut POINTER: pointer::Pointer = pointer::Pointer::new();
+   |            ^^^^^^^
+
+warning: static `PAINTED_POSITION` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:29:12
+   |
+29 | static mut PAINTED_POSITION: usize = 0;
+   |            ^^^^^^^^^^^^^^^^
+
+warning: static `EVENTS` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:30:8
+   |
+30 | static EVENTS: desktop_events::Events = desktop_events::Events::new();
+   |        ^^^^^^
+
+warning: static `CANCELLED_POINTER` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:31:8
+   |
+31 | static CANCELLED_POINTER: AtomicUsize = AtomicUsize::new(0);
+   |        ^^^^^^^^^^^^^^^^^
+
+warning: static `APPLICATION_FOCUS` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:32:8
+   |
+32 | static APPLICATION_FOCUS: AtomicUsize = AtomicUsize::new(4);
+   |        ^^^^^^^^^^^^^^^^^
+
+warning: static `PREVIOUS_APP` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:33:8
+   |
+33 | static PREVIOUS_APP: AtomicUsize = AtomicUsize::new(4);
+   |        ^^^^^^^^^^^^
+
+warning: static `APPLICATION_VISIBLE` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:34:12
+   |
+34 | static mut APPLICATION_VISIBLE: bool = false;
+   |            ^^^^^^^^^^^^^^^^^^^
+
+warning: static `WORKSPACE` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:35:12
+   |
+35 | static mut WORKSPACE: crate::workspace::Workspace = crate::workspace::Workspace::new();
+   |            ^^^^^^^^^
+
+warning: function `application_focused` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:45:8
+   |
+45 | pub fn application_focused() -> bool {
+   |        ^^^^^^^^^^^^^^^^^^^
+
+warning: function `request_event` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:49:8
+   |
+49 | pub fn request_event(event: desktop_events::Event) -> bool {
+   |        ^^^^^^^^^^^^^
+
+warning: function `request_previous` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:60:8
+   |
+60 | pub fn request_previous() -> bool {
+   |        ^^^^^^^^^^^^^^^^
+
+warning: function `cancel_pointer` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:65:8
+   |
+65 | pub fn cancel_pointer(id: usize) {
+   |        ^^^^^^^^^^^^^^
+
+warning: function `load_files` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:70:4
+   |
+70 | fn load_files(browser: &mut files::Browser, root: files::Root) {
+   |    ^^^^^^^^^^
+
+warning: function `read_file` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:83:4
+   |
+83 | fn read_file(browser: &mut files::Browser, name: [u8; 32]) {
+   |    ^^^^^^^^^
+
+warning: function `request_pointer` is never used
+  --> /workspace/veridian-os/console/src/graphics.rs:93:8
+   |
+93 | pub fn request_pointer(x: usize, y: usize) {
+   |        ^^^^^^^^^^^^^^^
+
+warning: function `enable_pointer` is never used
+   --> /workspace/veridian-os/console/src/graphics.rs:100:8
+    |
+100 | pub fn enable_pointer() {
+    |        ^^^^^^^^^^^^^^
+
+warning: function `begin_frame` is never used
+   --> /workspace/veridian-os/console/src/graphics.rs:104:8
+    |
+104 | pub fn begin_frame() {
+    |        ^^^^^^^^^^^
+
+warning: function `finish_frame` is never used
+   --> /workspace/veridian-os/console/src/graphics.rs:113:8
+    |
+113 | pub fn finish_frame() {
+    |        ^^^^^^^^^^^^
+
+warning: function `decimal` is never used
+   --> /workspace/veridian-os/console/src/graphics.rs:137:4
+    |
+137 | fn decimal(mut value: usize) {
+    |    ^^^^^^^
+
+warning: function `request_next_theme` is never used
+   --> /workspace/veridian-os/console/src/graphics.rs:154:8
+    |
+154 | pub fn request_next_theme() {
+    |        ^^^^^^^^^^^^^^^^^^
+
+warning: function `write_register` is never used
+   --> /workspace/veridian-os/console/src/graphics.rs:207:4
+    |
+207 | fn write_register(index: u16, value: u16) {
+    |    ^^^^^^^^^^^^^^
+
+warning: function `read_register` is never used
+   --> /workspace/veridian-os/console/src/graphics.rs:217:4
+    |
+217 | fn read_register(index: u16) -> u16 {
+    |    ^^^^^^^^^^^^^
+
+warning: struct `NativeMode` is never constructed
+   --> /workspace/veridian-os/console/src/graphics.rs:233:8
+    |
+233 | struct NativeMode;
+    |        ^^^^^^^^^^
+
+warning: struct `NativePixels` is never constructed
+   --> /workspace/veridian-os/console/src/graphics.rs:284:8
+    |
+284 | struct NativePixels;
+    |        ^^^^^^^^^^^^
+
+warning: function `initialize` is never used
+   --> /workspace/veridian-os/console/src/graphics.rs:315:8
+    |
+315 | pub fn initialize(provider_tcb: u64) -> bool {
+    |        ^^^^^^^^^^
+
+warning: function `submit_document` is never used
+   --> /workspace/veridian-os/console/src/graphics.rs:367:4
+    |
+367 | fn submit_document(
+    |    ^^^^^^^^^^^^^^^
+
+warning: function `accept_document` is never used
+   --> /workspace/veridian-os/console/src/graphics.rs:411:11
+    |
+411 | unsafe fn accept_document(workspace: &mut crate::workspace::Workspace) -> bool {
+    |           ^^^^^^^^^^^^^^^
+
+warning: function `route_inputs` is never used
+   --> /workspace/veridian-os/console/src/graphics.rs:429:11
+    |
+429 | unsafe fn route_inputs(workspace: &mut crate::workspace::Workspace, desktop: &mut Desktop) -> bool {
+    |           ^^^^^^^^^^^^
+
+warning: function `accept_monitor` is never used
+   --> /workspace/veridian-os/console/src/graphics.rs:547:11
+    |
+547 | unsafe fn accept_monitor(workspace: &mut crate::workspace::Workspace) {
+    |           ^^^^^^^^^^^^^^
+
+warning: function `accept_files` is never used
+   --> /workspace/veridian-os/console/src/graphics.rs:559:11
+    |
+559 | unsafe fn accept_files(workspace: &mut crate::workspace::Workspace) {
+    |           ^^^^^^^^^^^^
+
+warning: function `compose_step` is never used
+   --> /workspace/veridian-os/console/src/graphics.rs:583:8
+    |
+583 | pub fn compose_step() {
+    |        ^^^^^^^^^^^^
+
+warning: function `write` is never used
+   --> /workspace/veridian-os/console/src/graphics.rs:832:8
+    |
+832 | pub fn write(byte: u8) {
+    |        ^^^^^
+
+warning: function `echo` is never used
+   --> /workspace/veridian-os/console/src/graphics.rs:851:8
+    |
+851 | pub fn echo(byte: u8, active: u8) {
+    |        ^^^^
+
+warning: methods `theme`, `set_accessible`, `refresh_search`, and `search_event` are never used
+   --> /workspace/scratch/u68-carried-host/graphics.rs:265:12
+    |
+249 | impl Desktop {
+    | ------------ methods in this implementation
+...
+265 |     pub fn theme(&self) -> &Theme {
+    |            ^^^^^
+...
+274 |     pub fn set_accessible(&mut self, base:&Theme, settings:crate::accessibility::Settings) {self.theme=crate::accessibility::apply(...
+    |            ^^^^^^^^^^^^^^
+...
+310 |     pub fn refresh_search(&mut self, advance:Option<bool>) {
+    |            ^^^^^^^^^^^^^^
+...
+314 |     pub fn search_event(&mut self, event:crate::desktop_events::Event) {
+    |            ^^^^^^^^^^^^
+
+warning: function `stage_demand_fits` is never used
+   --> /workspace/veridian-os/init/src/loader/claim_span.rs:186:8
+    |
+186 | pub fn stage_demand_fits(span: SlotSpan, demand_pages: u64) -> bool {
+    |        ^^^^^^^^^^^^^^^^^
+
+warning: 75 warnings emitted
+
+
+running 183 tests
+test absent_or_mismatched_display_keeps_a_mapped_empty_serial_handoff ... ok
+test actual_provisioning_correlates_device_and_grants_only_exact_caps ... ok
+test command_shortcuts_use_kill_line_and_gui_shortcuts_preserve_input ... ok
+test console_contract::tests::bounds_hold_the_geometry ... ok
+test console_contract::tests::err_space_closed_and_named ... ok
+test console_contract::tests::negotiation_is_vb1 ... ok
+test console_contract::tests::op_alphabets_disjoint_and_banded ... ok
+test console_contract::tests::reply_pack_round_trips ... ok
+test ddenv::tests::corroborate_authority_claim_names_single_slot ... ok
+test ddenv::tests::corroborate_device_names_installed_slots ... ok
+test ddenv::tests::corroborate_dma_device_places_authority_before_handle ... ok
+test ddenv::tests::layout_offsets_are_frozen ... ok
+test ddenv::tests::window_len_matches_install_order ... ok
+test desktop::tests::carriage_return_linefeed_pair_echoes_one_break ... ok
+test desktop::tests::chrome_and_all_drawing_stay_inside_the_admitted_raster ... ok
+test desktop::tests::clear_and_home_do_not_destroy_desktop_chrome ... ok
+test desktop::tests::input_edit_controls_are_not_echoed_twice ... ok
+test desktop::tests::scroll_retains_recent_real_output_and_erases_old_rows ... ok
+test desktop::tests::shortcuts_and_ready_state_only_change_their_visible_controls ... ok
+test extended_fake_shift_and_pause_do_not_corrupt_keyboard_state ... ok
+test failed_mode_readback_restores_original_registers_and_enable_last ... ok
+test input_packet_overflow_never_publishes_a_partial_shortcut ... ok
+test invalid_geometry_is_refused_before_any_display_grant ... ok
+test inventory::tests::page_fits_and_is_aligned ... ok
+test inventory::tests::resolve_authority_record ... ok
+test inventory::tests::resolve_device_record ... ok
+test inventory::tests::resolve_fails_closed ... ok
+test keyboard_decodes_shift_caps_control_and_releases_without_phantom_bytes ... ok
+test metadata_is_a_56_byte_explicit_integer_wire_without_padding ... ok
+test mixed_packets_preserve_byte_order_across_repeated_ring_wraps ... ok
+test mode_selection_requires_a_known_backend_and_exact_geometry_readback ... ok
+test receiver_refuses_stale_or_wrong_device_slot_or_backing ... ok
+test refused_claim_falls_back_but_partial_grant_refuses_with_rollback_credit ... ok
+test spawn_contract::tests::entry_field_roundtrip ... ok
+test spawn_contract::tests::name_field_geometry ... ok
+test spawn_contract::tests::reply_roundtrip ... ok
+test spawn_contract::tests::request_band_is_closed_and_ordered ... ok
+test u54_alpha_blending_preserves_rgb_endpoints_and_intermediate_coverage ... ok
+test u54_f4_returns_to_terminal_without_an_input_packet ... ok
+test u54_font_glyphs_are_bounded_coverage_and_terminal_advances_stay_fixed ... ok
+test u54_font_parser_refuses_truncated_masks_reserved_fields_and_table_offsets ... ok
+test u54_incremental_paint_matches_the_complete_desktop_and_never_writes_outside_its_strip ... ok
+test u54_partial_shapes_labels_and_strokes_clip_at_framebuffer_edges ... ok
+test u55_catalog_drives_key_release_titles_dock_and_local_theme_intent ... ok
+test u55_catalog_rejects_ambiguous_keys_ids_overflow_and_missing_terminal ... ok
+test u55_each_theme_matches_bounded_strip_composition_with_live_controls ... ok
+test u55_layout_reserves_the_terminal_and_derives_centered_dock_slots ... ok
+test u55_theme_change_preserves_text_cursor_pending_escapes_and_echo_pairing ... ok
+test u56_corrupt_partial_overflow_and_held_buttons_cannot_invent_repeated_clicks ... ok
+test u56_hits_follow_catalog_slots_and_exclude_frame_terminal_and_dock_padding ... ok
+test u56_mouse_initialization_masks_irq12_preserves_keyboard_and_proves_packet_type ... ok
+test u56_mouse_setup_refusals_are_bounded_and_do_not_enable_an_unverified_device ... ok
+test u56_mouse_uses_nine_bit_signs_inverts_y_and_clips_both_screen_edges ... ok
+test u56_pointer_does_not_restore_stale_text_after_live_writes_or_theme_composition ... ok
+test u56_pointer_movement_restores_exact_background_and_clips_every_edge ... ok
+test u57_all_sixteen_rows_are_selectable_across_bounded_pages ... ok
+test u57_buttons_use_painted_bounds_and_keys_do_not_become_shell_commands ... ok
+test u57_error_oversize_and_empty_snapshots_never_expose_partial_rows ... ok
+test u57_file_scene_is_strip_equivalent_with_long_names_numbers_and_themes ... FAILED
+test u57_late_echo_and_output_survive_a_hidden_terminal_without_painting_over_files ... ok
+test u57_mailbox_tokens_track_latest_root_without_losing_a_refresh ... ok
+test u57_root_refresh_refuses_stale_and_duplicate_completions ... ok
+test u57_ui_events_are_fifo_bounded_atomic_and_wrap_without_loss ... ok
+test u57_ui_queue_transfers_intents_between_real_host_threads ... ok
+test u58_arrow_decoding_selects_rows_and_bounds_preview_pages ... ok
+test u58_binary_and_terminal_escapes_are_literal_hex_data ... ok
+test u58_failures_and_wrong_lengths_discard_all_partial_content ... ok
+test u58_prefix_is_bounded_and_counts_the_complete_read ... ok
+test u58_preview_back_keeps_selection_and_rejects_late_reads ... ok
+test u58_preview_loading_error_empty_and_data_match_strip_rendering ... ok
+test u58_read_jobs_keep_root_and_all_name_bytes_under_contention ... ok
+test u58_text_normalizes_crlf_tabs_wraps_and_empty_lines ... ok
+test u59_all_application_states_are_strip_equivalent_in_both_themes ... ok
+test u59_help_launch_controls_open_real_models_without_command_packets ... ok
+test u59_independent_mailboxes_keep_both_pending_jobs_under_concurrent_writes ... ok
+test u59_monitor_busy_error_and_oversize_hide_stale_rows ... ok
+test u59_monitor_filters_pages_and_preserves_identity_across_refresh ... ok
+test u59_pm_bounds_and_malformed_rows_discard_the_whole_snapshot ... ok
+test u59_pm_busy_hello_revokes_without_closing_a_foreign_epoch ... ok
+test u59_pm_cleanup_failure_never_publishes_successful_rows ... ok
+test u59_pm_complete_snapshot_requires_exact_tail_close_and_revoke ... ok
+test u59_pm_preserves_typed_looking_data_but_refuses_early_sentinels ... ok
+test u59_settings_keyboard_and_mouse_use_the_theme_catalogue ... FAILED
+test u59_switching_apps_preserves_preview_selection_page_and_help_state ... ok
+test u60_ambiguous_save_and_remove_preserve_draft_and_never_retry ... ok
+test u60_concurrent_mutations_admit_exactly_one_payload_without_overwrite ... ok
+test u60_editor_import_is_atomic_and_normalizes_newlines_tabs ... ok
+test u60_editor_insert_delete_and_visual_line_navigation ... ok
+test u60_editor_wrap_end_scroll_and_capacity_are_bounded ... ok
+test u60_import_rejects_truncated_binary_and_normalization_overflow_atomically ... ok
+test u60_mutation_reservation_survives_execution_and_unconsumed_result ... ok
+test u60_notes_and_all_dialogs_are_strip_equivalent_in_both_themes ... ok
+test u60_provider_replies_before_paint_and_never_dispatches_receive_errors ... ok
+test u60_save_name_validation_and_pending_replacement_are_explicit ... ok
+test u60_save_revision_never_marks_later_edits_clean ... ok
+test u60_search_sort_click_open_and_remove_keep_underlying_identity ... ok
+test u60_unsaved_modal_can_cancel_and_switch_apps_without_losing_draft ... ok
+test u61_failed_selected_paste_keeps_range_and_redo_and_plain_arrows_collapse_selection ... ok
+test u61_history_wrap_branch_and_navigation_restore_preserve_revision_identity ... ok
+test u61_notes_help_is_reachable_without_changing_existing_pages ... ok
+test u61_paste_capacity_failure_keeps_selection_document_revision_and_redo ... ok
+test u61_save_completion_and_undo_redo_track_saved_content_even_during_pending_edits ... ok
+test u61_search_overlaps_case_wrap_empty_and_no_match_are_explicit ... ok
+test u61_search_reveals_offscreen_match_and_app_switch_preserves_history_clipboard ... ok
+test u61_search_select_replace_and_escape_do_not_confuse_query_with_document ... ok
+test u61_selection_crosses_lines_and_clipboard_survives_new_draft_without_history_leak ... ok
+test u61_shift_motion_decodes_and_releases_without_changing_plain_navigation ... ok
+test u61_toolbar_buttons_and_selection_search_raster_match_all_native_strips ... ok
+test u62_catalog_filter_aliases_no_match_and_bounded_field_are_atomic ... ok
+test u62_focus_versions_preserve_newer_prospective_overlay_and_app_requests ... ok
+test u62_global_shortcuts_track_both_control_and_alt_release ... ok
+test u62_launcher_and_query_empty_full_scrolled_states_are_strip_equivalent ... ok
+test u62_modal_and_dirty_draft_survive_launcher_cancel_and_theme_action ... ok
+test u62_mouse_launch_or_cancel_consumes_click_without_touching_underlying_app ... ok
+test u62_producer_lease_refuses_contention_and_releases_after_early_return ... ok
+test u62_recent_order_is_unique_bounded_and_exact_app_destinations_survive_navigation ... ok
+test u62_terminal_transition_keeps_following_queued_bytes_and_backpressure_retains_head ... ok
+test u63_activity_selection_keeps_notice_identity_when_new_result_arrives ... ok
+test u63_close_minimize_and_restore_retain_dirty_draft_and_undo ... ok
+test u63_empty_desktop_and_pending_click_capture_physical_input ... ok
+test u63_empty_overview_enter_opens_launcher_and_global_actions_are_discoverable ... ok
+test u63_failure_notice_preserves_creation_uncertainty_and_draft ... ok
+test u63_history_overflow_read_and_clear_preserve_sequences_and_unread_rows ... ok
+test u63_lifecycle_restores_mru_and_never_duplicates_views ... ok
+test u63_maximized_geometry_is_per_view_and_controls_follow_frame ... ok
+test u63_only_accepted_completion_creates_one_notice_even_when_view_closed ... ok
+test u63_overview_restores_minimized_view_and_consumes_cancel_click ... ok
+test u63_panels_and_toasts_preserve_modal_and_do_not_send_keys_to_app ... ok
+test u63_session_panels_desktop_and_maximized_frames_are_strip_equivalent ... ok
+test u64_background_save_updates_its_own_document_and_notice_only_once ... ok
+test u64_capacity_refuses_without_replacing_or_switching_a_document ... ok
+test u64_clipboard_crosses_tabs_and_paste_undo_stays_local ... ok
+test u64_closed_slot_reuse_refuses_old_completion_and_keeps_other_history ... ok
+test u64_ctrl_tab_modifier_release_and_plain_tab_remain_distinct ... ok
+test u64_dirty_close_cancel_confirm_and_reuse_leave_other_documents_untouched ... ok
+test u64_import_copy_is_atomic_for_invalid_normalization_full_capacity_and_pending_original ... ok
+test u64_pending_document_cannot_close_but_navigation_and_new_tabs_continue ... ok
+test u64_pool_stress_preserves_current_text_and_coherent_per_document_undo_redo ... ok
+test u64_shared_budget_is_bounded_and_single_document_keeps_32_steps ... ok
+test u64_tab_hit_mapping_is_compact_after_close_and_modal_prevents_switching ... ok
+test u64_tabs_copy_and_close_dialog_are_strip_equivalent_with_both_themes ... ok
+test u64_tabs_keep_text_selection_search_cursor_and_independent_history ... ok
+test u65_cursor_edit_and_ignored_input_have_smaller_exact_work ... ok
+test u65_generic_apps_and_hint_transitions_remain_pixel_equivalent ... ok
+test u65_global_layers_use_full_fallback_and_hidden_terminal_has_no_damage ... ok
+test u65_merge_requeue_and_full_promotion_keep_all_pending_work ... ok
+test u65_notes_scroll_wrap_empty_placeholder_and_clicks_match_full ... ok
+test u65_notes_selection_search_clipboard_tabs_and_close_match_full_both_themes ... ok
+test u65_partial_initial_scene_converges_with_interleaved_edits_and_theme_reset ... ok
+test u65_pointer_restore_partial_repaint_and_move_leave_no_ghosts ... ok
+test u65_rect_union_never_loses_requested_pixels ... ok
+test u65_round_robin_prevents_top_edit_starvation ... ok
+test u65_scheduler_clips_overflow_and_has_fixed_storage ... ok
+test u65_shared_clip_enforces_both_axes_and_parent_bounds ... ok
+test u66_drag_and_scroll_regions_match_full_scene_with_both_themes ... ok
+test u66_file_list_preview_and_monitor_thumb_select_pages_without_changing_identity ... ok
+test u66_focus_modal_tab_close_and_cancelled_ids_end_capture ... ok
+test u66_motion_keyboard_boundary_and_fast_second_stroke_keep_fifo_order ... ok
+test u66_mouse_overflow_and_partial_packet_reset_cancel_without_synthetic_clicks ... ok
+test u66_notes_thumb_scroll_retains_caret_text_history_and_other_document ... ok
+test u66_queue_refusal_cancels_queued_start_and_later_samples ... ok
+test u66_scroll_mapping_is_monotonic_bounded_and_reaches_both_ends ... ok
+test u66_scroll_track_pages_once_thumb_preserves_grab_and_short_content_has_no_scroll ... ok
+test u66_single_click_does_not_select_or_modify_text_and_tools_use_selection ... ok
+test u66_stream_coalesces_only_adjacent_motion_and_release_keeps_final_endpoint ... ok
+test u66_text_drag_forward_reverse_cross_line_and_release_are_exact ... ok
+test u67_copy_channel_rejects_incoherent_or_stale_completions ... ok
+test u67_copy_dialog_routes_snapshot_and_records_one_background_result ... ok
+test u67_copy_never_creates_after_read_failure_or_size_change ... ok
+test u67_copy_preserves_every_binary_byte_including_beyond_preview_prefix ... ok
+test u67_copy_refuses_alias_or_malformed_destination_before_reading ... ok
+test u67_copy_retains_creation_and_cleanup_uncertainty_without_retry ... ok
+test u67_history_anchors_a_reader_until_eviction ... ok
+test u67_history_wraps_and_retains_chronological_rows ... ok
+test u67_replace_all_has_one_undo_boundary_and_keeps_saved_revision ... ok
+test u67_replace_fields_are_per_tab_and_modal_pointer_does_not_capture_text ... ok
+test u67_replace_is_non_overlapping_and_does_not_reprocess_inserted_bytes ... ok
+test u67_replace_modal_changes_match_full_scene_pixels ... ok
+test u67_replace_one_wraps_and_identical_replacements_are_not_edits ... ok
+test u67_replace_preflights_whole_growth_and_preserves_cursor_on_refusal ... ok
+test u67_terminal_output_does_not_resume_history_but_input_does ... ok
+test u67_terminal_routes_pages_and_title_buttons_without_shell_bytes ... ok
+test zero_or_truncated_generation_never_grants_graphics_authority ... ok
+
+failures:
+
+---- u57_file_scene_is_strip_equivalent_with_long_names_numbers_and_themes stdout ----
+
+thread 'u57_file_scene_is_strip_equivalent_with_long_names_numbers_and_themes' (16896) panicked at /workspace/scratch/u68-carried-host/graphics.rs:1737:9:
+assertion `left == right` failed
+  left: 16184570
+ right: 16645631
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- u59_settings_keyboard_and_mouse_use_the_theme_catalogue stdout ----
+
+thread 'u59_settings_keyboard_and_mouse_use_the_theme_catalogue' (17060) panicked at /workspace/scratch/u68-carried-host/graphics.rs:2052:5:
+assertion failed: matches!(w.handle(desktop_events::Event::Key(b'\n')),workspace::Command::Theme(1))
+
+
+failures:
+    u57_file_scene_is_strip_equivalent_with_long_names_numbers_and_themes
+    u59_settings_keyboard_and_mouse_use_the_theme_catalogue
+
+test result: FAILED. 181 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 67.45s
+
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/check-u67-host.py", line 15, in <module>
+    gate.main(extra_fixture=fixtures, extra_inputs=fixtures + ['tools/check-u67-host.py',
+  File "/workspace/veridian-os/tools/check-u53-host.py", line 82, in main
+    subprocess.run([str(out / "graphics-tests"), "--test-threads=1"], check=True)
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/subprocess.py", line 571, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['/workspace/scratch/u68-carried-host/graphics-tests', '--test-threads=1']' returned non-zero exit status 101.
