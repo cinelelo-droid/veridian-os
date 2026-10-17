@@ -1,0 +1,63 @@
+{
+  "console_band": [
+    1440,
+    1500
+  ],
+  "shell_band": [
+    1340,
+    1440
+  ],
+  "first_agent_floor": 1500,
+  "agent_memory_slots_checked": 72,
+  "disjoint": true,
+  "initial_collision_proposal_refused": true
+}
+error[E0308]: arguments to this function are incorrect
+    --> /workspace/scratch/u67-host/graphics.rs:2783:158
+     |
+2783 | ... mut screen=U55Pixels::new();u65_scene(&w,t,&mut screen);
+     |                                 ^^^^^^^^^    - ----------- expected `&Theme`, found `&mut U55Pixels`
+     |                                              |
+     |                                              expected `&mut _`, found `&Theme`
+     |
+note: function defined here
+    --> /workspace/scratch/u67-host/graphics.rs:2485:4
+     |
+2485 | fn u65_scene(w: &workspace::Workspace, p: &mut impl canvas::Pixels, t: &theme::Theme) {
+     |    ^^^^^^^^^
+help: swap these arguments
+     |
+2783 -     use desktop_events::Event as E;let t=&theme::THEMES[0];let mut w=workspace::Workspace::new();w.open(actions::App::Notes);let mut screen=U55Pixels::new();u65_scene(&w,t,&mut screen);
+2783 +     use desktop_events::Event as E;let t=&theme::THEMES[0];let mut w=workspace::Workspace::new();w.open(actions::App::Notes);let mut screen=U55Pixels::new();u65_scene(&w, &mut screen, t);
+     |
+
+error[E0308]: arguments to this function are incorrect
+    --> /workspace/scratch/u67-host/graphics.rs:2784:114
+     |
+2784 | ...ey(18),E::Key(27),E::Key(26)] {u65_input(&mut w,t,&mut screen,e);}
+     |                                   ^^^^^^^^^        -             - expected `&Theme`, found `Event`
+     |                                                    |
+     |                                                    expected `Event`, found `&Theme`
+     |
+note: function defined here
+    --> /workspace/scratch/u67-host/graphics.rs:2500:4
+     |
+2500 | fn u65_input(w: &mut workspace::Workspace, e: desktop_events::Event, p: &mut U55Pixels, t: &theme::Theme) -> damage::Work {
+     |    ^^^^^^^^^
+help: swap these arguments
+     |
+2784 -     for e in [E::Key(b'a'),E::Key(18),E::Key(b'a'),E::Key(b'\t'),E::Key(b'b'),E::Key(18),E::Key(27),E::Key(26)] {u65_input(&mut w,t,&mut screen,e);}
+2784 +     for e in [E::Key(b'a'),E::Key(18),E::Key(b'a'),E::Key(b'\t'),E::Key(b'b'),E::Key(18),E::Key(27),E::Key(26)] {u65_input(&mut w, e, &mut screen, t);}
+     |
+
+error: aborting due to 2 previous errors
+
+For more information about this error, try `rustc --explain E0308`.
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/check-u67-host.py", line 15, in <module>
+    gate.main(extra_fixture=fixtures, extra_inputs=fixtures + ['tools/check-u67-host.py',
+  File "/workspace/veridian-os/tools/check-u53-host.py", line 81, in main
+    subprocess.run(["rustc", "--edition=2024", "--test", str(driver), "-o", str(out / "graphics-tests")], check=True)
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/subprocess.py", line 571, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['rustc', '--edition=2024', '--test', '/workspace/scratch/u67-host/graphics.rs', '-o', '/workspace/scratch/u67-host/graphics-tests']' returned non-zero exit status 1.

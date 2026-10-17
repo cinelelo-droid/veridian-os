@@ -4,7 +4,7 @@ BASE: a886ce4beb6ca840b286eed2938540194550b2b8
 BRANCH: feat/u67-native-productivity
 COMMITS: track u67: (see branch log)
 SCOPE: Three implementations: terminal scrollback, Notes search/replace, graphical binary copies to RAM. Existing Ring3 console and I/O worker only.
-GATES: In progress; final receipts will be recorded before delivery.
+GATES: Production GUI183/0 (167 carried +16 new); SDK178/0; process71/0; launch113/0; selected source686/0 (682 carried +4 new); inherited43 exclusions reproduced against pre-U67 sources in the same compiled binary, not an independently compiled baseline; mandatory default/featured Cargo checks PASS; ABI105 transitions PASS; font asset check PASS; manifest27 members PASS; observer29/0; native replay PASS.
 DELIVERABLES: console/src/{scrollback,text_replace,file_copy}.rs; docs/U67_NATIVE_PRODUCTIVITY.md; tools/check-u67-host.py; tools/run-u67-tcg.py; kernel/logs/u67/validation.json.
 never_touched: kernel/src, shared, init, pm, shell, libveridian, user, userland_rt, tmpfs, registry, assistant, manifest, crates, vfs_server, docs/ring0, docs/audits, frozen ABI, parked files. No new capability/TCB/syscall/wire.
 LIMITS: QEMU TCG only; terminal history64 rows; document1024 bytes; fields32 bytes; graphical copy4096 bytes; session RAM only. U66 fast-key burst finding remains open, observer input paced to4 logical characters/checkpoint.
@@ -12,3 +12,22 @@ LIMITS: QEMU TCG only; terminal history64 rows; document1024 bytes; fields32 byt
 SOURCE-WITNESS RE-AIM: U65 compositor pin now permits only the exact disabled-device guard before route_inputs; it continues rejecting every early return after input/effect acceptance. This guard is required because terminal storage is initialized at link time. No new inherited exclusion.
 PREBOOT FINDING: actual first linked provider_server prologue reserved0x2e38 bytes (two4096-byte probes), exceeding its existing4096-byte automatic stack. Resident static initialization removed the temporary; revised actual prologue reserves0x98 bytes plus saved registers. Original disassembly/image receipt retained. This is a local frame observation, not a whole-call-chain stack proof.
 NATIVE OBSERVER FINDING: first boot BOUND after two successful original Notes captures because the driver invoked nonexistent Session.expect_prompt. Product replacement/undo/redo reached their checkpoints; driver corrected to existing raw command/output/literal-prompt receipts. Original verdict, UART, image and captures retained. Product ELF must remain identical across both boots.
+
+REPRODUCTION COMMANDS (actual workspace paths):
+  . "$HOME/.cargo/env"
+  python3 -B tools/check-u67-host.py --output-dir /workspace/scratch/u67-host-final
+  python3 -B tools/check-u48-host.py --output-dir /workspace/scratch/u67-sdk --elf /workspace/scratch/u67-native-tcg/stage/user-bye.elf
+  python3 -B tools/check-u52-host.py --output-dir /workspace/scratch/u67-process
+  python3 -B tools/check-u49-host.py --output-dir /workspace/scratch/u67-launch
+  LD_LIBRARY_PATH=/workspace/scratch/u41-qemu/usr/lib/x86_64-linux-gnu python3 -B tools/run-u67-tcg.py --run-root /workspace/scratch/u67-verified-tcg --target-dir /workspace/scratch/veridian-kernel-target --qemu /workspace/scratch/u41-qemu/usr/bin/qemu-system-x86_64 --qemu-data-dir /workspace/scratch/u41-qemu/roms --ovmf-code /workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_CODE_4M.fd --ovmf-vars /workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_VARS_4M.fd --icount 3 --timeout 360
+  CARGO_TARGET_DIR=/workspace/scratch/veridian-kernel-target cargo check -p veridian-kernel --target x86_64-unknown-none
+  CARGO_TARGET_DIR=/workspace/scratch/veridian-kernel-target cargo check -p veridian-kernel -p veridian-shared -p init -p libveridian -p vmm_smoke -p vfs_server -p assistant -p userland_rt -p console -p shell -p tmpfs --features r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm,hypervisor-vmx
+  bash tools/check-abi-freeze.sh
+  python3 -B tools/build-u54-fonts.py --check
+  python3 -B tools/manifest.py check
+  PYTHONPATH=tools python3 -B -m unittest discover -s tools -p 'test_u*_tcg.py'
+  python3 -B kernel/logs/u67/collect-evidence.py
+  Selected source test argv, environment, binary hash, baseline export and all43 explicit exclusions are retained in kernel/logs/u67/{regression-command,source-comparison,base-export}.json. Fresh final-HEAD checks and remote publication are recorded separately in /workspace/scratch/u67-prepush-receipt.json and u67-publication.json.
+
+NATIVE PASS: clean replay at a4df54a70ff6f164b5ce6e66d76141821bb41a37; all168 native/observer source files byte-equal committed input and delivery sources. Console ELF e914cdc0662c752d56f82bafbcf8dca248beb7275987f3a027a97c1c28c8186c is identical to the earlier observer-failed trial. Four original VGA PNGs and seven independently reverified text masks plus four pointer masks. Notes14 bytes/three replacements, undo to11 bytes and redo to14; terminal12 archived lines viewed then restored; binary2051 bytes copied, preview captures1024, same-name refusal creation=not-created acknowledged=0 cleanup=complete, native cksum3453661188/2051 for tmp:u67-copy.bin, pid8 exited0. Console53 LOAD +4 main-stack +1 DDENV=58/60. Existing startup disk sector is the only block delta; copies remain RAM-only.
+EVIDENCE: kernel/logs/u67/validation.json; original failed observer trial retained with BOUND verdict, preboot stack discovery retained separately, no hardware/KVM or independently compiled baseline claim. Final clean-HEAD gates and remote equality follow the delivery commit.

@@ -56,7 +56,9 @@ def main():
     assert flow['copy_reference'] == {'algorithm':'POSIX cksum','crc':image['binary_posix_crc'],'bytes':2051}
     crc = next(r for r in records if r.get('command') == 'run cksum tmp:u67-copy.bin')
     assert crc['completed'] and re.search(rf"\b{image['binary_posix_crc']} 2051 tmp:u67-copy\.bin\b", crc['response'])
-    assert re.search(r'wait pid=\d+ exited code=0\b', crc['response'])
+    child = re.search(r'spawned cksum pid=(\d+) state=live\b', crc['response']); assert child
+    result = crc['response'] + ''.join(r.get('response','') for r in records if r.get('command') == f'wait -t 60s {child[1]}')
+    assert re.search(rf'wait pid={child[1]} exited code=0\b', result)
     raw = (native/'serial.raw.log').read_bytes().replace(b'\r', b'')
     for marker in [b'replace=1 replaced=3',b'[TERMINAL] history=12 offset=12',b'[TERMINAL] history=12 offset=0',
         b'[DOCUMENT] operation=copy name=u67-copy.bin status=ready', b'[DOCUMENT] operation=copy name=u67-copy.bin status=exists']:
@@ -86,10 +88,12 @@ def main():
     assert comparison['binary_sha256_before'] == comparison['binary_sha256_after'] == sha(comparison['binary'])
     assert all(r['current']=='FAIL' and r['baseline']=='FAIL' for r in comparison['cases'])
     assert '686 passed; 0 failed;' in (SCRATCH/'u67-regression-at-head.log').read_text()
-    for name in ['source-comparison.json','regression-command.json','regression-at-head-command.json','base-export.json','protected-checks.json','native-stack-frames.json','cache-reclaim.json']:
+    for name in ['source-comparison.json','regression-command.json','regression-at-head-command.json','base-export.json','protected-checks.json','native-stack-frames.json','cache-reclaim.json','toolchain.json']:
         keep(SCRATCH/('u67-'+name),name)
-    for name in ['regression-at-head','inherited-current','inherited-baseline','fonts','manifest','observer-tests','abi']:
+    for name in ['regression-at-head','inherited-current','inherited-baseline','fonts','manifest','observer-tests','abi','format','parked']:
         keep(SCRATCH/('u67-'+name+'.log'),'checks/'+name+'.log',True)
+    assert not (SCRATCH/'u67-format.log').read_bytes()
+    assert (SCRATCH/'u67-parked.log').read_text().count(': OK') == 6
     assert 'Ran 29 tests' in (SCRATCH/'u67-observer-tests.log').read_text() and '\nOK\n' in (SCRATCH/'u67-observer-tests.log').read_text()
     assert 'all 105 manifest-touching transition(s)' in (SCRATCH/'u67-abi.log').read_text()
     builds = load(SCRATCH/'u67-prepush-checks/build-results-final.json'); assert len(builds)==2 and all(r['exit']==0 for r in builds)

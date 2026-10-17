@@ -1,0 +1,204 @@
+{
+  "backend": "TCG",
+  "smp": 1,
+  "assistant": false,
+  "qemu_argv": [
+    "/workspace/scratch/u41-qemu/usr/bin/qemu-system-x86_64",
+    "-accel",
+    "tcg",
+    "-cpu",
+    "max",
+    "-smp",
+    "1",
+    "-machine",
+    "q35",
+    "-m",
+    "256",
+    "-display",
+    "none",
+    "-net",
+    "none",
+    "-no-reboot",
+    "-no-shutdown",
+    "-device",
+    "intel-iommu,intremap=on,dma-translation=on",
+    "-drive",
+    "if=pflash,format=raw,readonly=on,file=/workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_CODE_4M.fd",
+    "-drive",
+    "if=pflash,format=raw,file=/workspace/scratch/u67-native-tcg/OVMF_VARS.fd",
+    "-drive",
+    "format=raw,file=fat:rw:/workspace/scratch/u67-native-tcg/esp",
+    "-drive",
+    "file=/workspace/scratch/u67-native-tcg/d1.img,if=none,id=testdrv,format=raw",
+    "-device",
+    "virtio-blk-pci,drive=testdrv,bus=pcie.0,addr=0x3,disable-legacy=on,iommu_platform=on",
+    "-chardev",
+    "socket,id=com1,path=/workspace/scratch/u67-native-tcg/com1.sock,server=on,wait=off",
+    "-serial",
+    "chardev:com1",
+    "-L",
+    "/workspace/scratch/u41-qemu/roms",
+    "-icount",
+    "shift=3,sleep=on",
+    "-qmp",
+    "unix:/workspace/scratch/u67-native-tcg/monitor.sock,server=on,wait=off"
+  ],
+  "head": "ab0b930c7dafc6405673e035c6d96f02b44d6206",
+  "dirty": false,
+  "verdict": "BOUND",
+  "commands": [
+    {
+      "screenshot": "notes-replace-all.png",
+      "sha256": "418d48282fda97e3ef3273e5b2a1ce00f66466ce7cbe5c36980e62e1fc2c3fd5",
+      "bytes": 55961,
+      "source": "actual QEMU VGA framebuffer",
+      "visible_terminal": "  ?                 ??                                                              ?????\n  ???????       ?? ? ?                                                              ?????\n  ?                 ??                                  ??????????????????????????????????\n   ?????????                              ???????       ??????????????????????????????????\n   ?????????????????????????? ????????????????????????????????????????????????????????????\n   ?????????????????????????? ?????????????????????????? ????????????????????????????????\n   ??????????????????????????????????????????????????????????????????????????????????????\n    blue blue blue?  ?????????????????                                   ?\n                  ?  ?????????????????                                   ?\n                  ?  ????????????????????????                            ?\n                  ?  ??????????????????????????????????????????????????  ?\n                  ?  ??????????????????????????????????????????????????  ?\n                  ?  ????????????                                        ?\n                  ?  ???     ?                                       ??  ?\n                  ?  ?????                                            ?  ?\n                  ?  ??????????????????????????????????????????????????  ?\n                  ?  ??????????????????????????????????????????????????  ?\n                  ?  ??????????????????????????????????????????????????  ?\n                  ?  ??  ?????????????????????????????                   ?\n                  ?                                ?                     ?\n                  ????????????????????????????????????????????????????????\n   ? ?   ??               ???   ?         ???    ??                          ????????????\n   ????? ??               ????? ?         ?????? ??                          ?????????? ?\n\n",
+      "required_visible_text": [],
+      "anti_aliased_menu_glyphs_verified": true,
+      "pointer_position": [
+        780,
+        420
+      ],
+      "actual_pointer_pixels_verified": true,
+      "snapshot_attempts": 1,
+      "actual_browser_glyphs_verified": [
+        {
+          "x": 202,
+          "y": 220,
+          "text": "Procurar e substituir",
+          "background": [
+            253,
+            253,
+            255
+          ],
+          "ink": [
+            48,
+            52,
+            67
+          ]
+        }
+      ],
+      "productivity_glyphs_verified": []
+    },
+    {
+      "screenshot": "notes-replacement-undone-redone.png",
+      "sha256": "781e34a32be67c1a8be329ee9d901b8207a5763ee5bbdb9f53b3709cc5de0d64",
+      "bytes": 46959,
+      "source": "actual QEMU VGA framebuffer",
+      "visible_terminal": "  ?                 ??                                                              ?????\n  ???????       ?? ? ?                                                              ?????\n  ?                 ??                                  ??????????????????????????????????\n   ?????????                              ???????       ??????????????????????????????????\n   ?????????????????????????? ????????????????????????????????????????????????????????????\n   ?????????????????????????? ?????????????????????????? ????????????????????????????????\n   ??????????????????????????????????????????????????????????????????????????????????????\n    blue blue blue\n\n\n\n\n\n\n\n\n\n\n\n\n\n   ? ?   ??               ???   ?         ???    ??                          ????????????\n   ????? ??               ????? ?         ?????? ??                          ????????????\n   ???????????????\n   ???????????????",
+      "required_visible_text": [],
+      "anti_aliased_menu_glyphs_verified": true,
+      "pointer_position": [
+        780,
+        420
+      ],
+      "actual_pointer_pixels_verified": true,
+      "snapshot_attempts": 1,
+      "actual_browser_glyphs_verified": [
+        {
+          "x": 56,
+          "y": 150,
+          "text": "Sem nome",
+          "background": [
+            253,
+            253,
+            255
+          ],
+          "ink": [
+            48,
+            52,
+            67
+          ]
+        }
+      ],
+      "productivity_glyphs_verified": [
+        {
+          "font": "terminal-mono",
+          "x": 64,
+          "y": 212,
+          "text": "blue blue blue",
+          "ink": [
+            48,
+            52,
+            67
+          ],
+          "background": [
+            253,
+            253,
+            255
+          ]
+        }
+      ]
+    }
+  ],
+  "error": "AttributeError: 'Session' object has no attribute 'expect_prompt'",
+  "diagnostic": {
+    "greeting": {
+      "QMP": {
+        "version": {
+          "qemu": {
+            "micro": 13,
+            "minor": 0,
+            "major": 10
+          },
+          "package": "Debian 1:10.0.13+ds-0+deb13u1"
+        },
+        "capabilities": [
+          "oob"
+        ]
+      }
+    },
+    "capabilities": {
+      "return": {},
+      "id": "capabilities"
+    },
+    "status": {
+      "return": {
+        "status": "running",
+        "running": true
+      },
+      "id": "status"
+    },
+    "cpus": {
+      "return": [
+        {
+          "thread-id": 4612,
+          "props": {
+            "core-id": 0,
+            "thread-id": 0,
+            "socket-id": 0
+          },
+          "qom-path": "/machine/unattached/device[0]",
+          "cpu-index": 0,
+          "target": "x86_64"
+        }
+      ],
+      "id": "cpus"
+    },
+    "registers": {
+      "return": "\r\nCPU#0\r\nRAX=ffff8000fee00020 RBX=ffffffff807b85c0 RCX=ffffffff807b8600 RDX=ffffffff80917a60\r\nRSI=ffffffff807b8600 RDI=ffffffff80a630b0 RBP=ffffffff807b7040 RSP=ffffffff80a41110\r\nR8 =ffffffff807b7040 R9 =0000000000000000 R10=000000000fe04000 R11=0000000000000000\r\nR12=0000000000000005 R13=ffffffff807b7000 R14=000000000fe69000 R15=ffffffff807b8600\r\nRIP=ffffffff80093e70 RFL=00000082 [--S----] CPL=0 II=0 A20=1 SMM=0 HLT=0\r\nES =0000 0000000000000000 ffffffff 00cf1300\r\nCS =0008 0000000000000000 ffffffff 00a09b00 DPL=0 CS64 [-RA]\r\nSS =0010 0000000000000000 ffffffff 00c09300 DPL=0 DS   [-WA]\r\nDS =0000 0000000000000000 ffffffff 00cf1300\r\nFS =0000 0000000000000000 ffffffff 00cf1300\r\nGS =0000 ffffffff82a39dd0 ffffffff 00cf1300\r\nLDT=0000 0000000000000000 0000ffff 00008200 DPL=0 LDT\r\nTR =0028 ffffffff809179f8 00002068 00008900 DPL=0 TSS64-avl\r\nGDT=     ffffffff80917890 00000037\r\nIDT=     ffffffff829f8d02 00000fff\r\nCR0=8001003b CR2=0000000000000000 CR3=000000000fe04000 CR4=00340668\r\nDR0=0000000000000000 DR1=0000000000000000 DR2=0000000000000000 DR3=0000000000000000 \r\nDR6=00000000ffff0ff0 DR7=0000000000000400\r\nEFER=0000000000000d01\r\nFCW=037f FSW=0000 [ST=0] FTW=00 MXCSR=00001f80\r\nFPR0=0000000000000000 0000 FPR1=0000000000000000 0000\r\nFPR2=0000000000000000 0000 FPR3=0000000000000000 0000\r\nFPR4=0000000000000000 0000 FPR5=0000000000000000 0000\r\nFPR6=0000000000000000 0000 FPR7=8000000000000000 4006\r\nYMM00=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM01=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM02=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM03=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM04=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM05=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM06=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM07=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM08=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM09=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM10=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM11=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM12=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM13=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM14=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM15=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\n",
+      "id": "registers"
+    },
+    "lapic": {
+      "return": "dumping local APIC state for CPU 0 \r\n\r\nLVT0\t 0x00000700 active-hi edge                              ExtINT (vec 0)\r\nLVT1\t 0x00000400 active-hi edge                              NMI   \r\nLVTPC\t 0x00010000 active-hi edge  masked                      Fixed  (vec 0)\r\nLVTERR\t 0x00010000 active-hi edge  masked                      Fixed  (vec 0)\r\nLVTTHMR\t 0x00010000 active-hi edge  masked                      Fixed  (vec 0)\r\nLVTT\t 0x00000020 active-hi edge                 one-shot     Fixed  (vec 32)\r\nTimer\t DCR=0x3 (divide by 16) initial_count = 62496 current_count = 44637\r\nSPIV\t 0x0000010f APIC enabled, focus=off, spurious vec 15\r\nICR\t 0x00000000 physical edge de-assert no-shorthand\r\nICR2\t 0x00000000 cpu 0 (X2APIC ID)\r\nESR\t 0x00000000\r\nISR\t (none)\r\nIRR\t (none)\r\n\r\nAPR 0x00 TPR 0x00 DFR 0x0f LDR 0x00 PPR 0x00\r\n",
+      "id": "lapic"
+    },
+    "pause": {
+      "return": {},
+      "id": "stop"
+    },
+    "paused_registers": {
+      "return": "\r\nCPU#0\r\nRAX=ffff8000fee00020 RBX=0000000000000000 RCX=0000000000000000 RDX=0000000000000000\r\nRSI=ffffffff80ba1128 RDI=ffffffff80ba12a8 RBP=00000000000006d9 RSP=ffffffff80ba2f80\r\nR8 =0000000000000000 R9 =0000000000000000 R10=000000000bfca000 R11=0000000000000000\r\nR12=0000000000000000 R13=0000000000000000 R14=0000000000000000 R15=0000000000000000\r\nRIP=ffffffff80093e72 RFL=00000082 [--S----] CPL=0 II=0 A20=1 SMM=0 HLT=0\r\nES =0000 0000000000000000 ffffffff 00cf1300\r\nCS =0008 0000000000000000 ffffffff 00a09b00 DPL=0 CS64 [-RA]\r\nSS =0010 0000000000000000 ffffffff 00c09300 DPL=0 DS   [-WA]\r\nDS =0000 0000000000000000 ffffffff 00cf1300\r\nFS =0000 0000000000000000 ffffffff 00cf1300\r\nGS =0000 ffffffff82a39dd0 ffffffff 00cf1300\r\nLDT=0000 0000000000000000 0000ffff 00008200 DPL=0 LDT\r\nTR =0028 ffffffff809179f8 00002068 00008900 DPL=0 TSS64-avl\r\nGDT=     ffffffff80917890 00000037\r\nIDT=     ffffffff829f8d02 00000fff\r\nCR0=8001003b CR2=0000000000000000 CR3=000000000bfca000 CR4=00340668\r\nDR0=0000000000000000 DR1=0000000000000000 DR2=0000000000000000 DR3=0000000000000000 \r\nDR6=00000000ffff0ff0 DR7=0000000000000400\r\nEFER=0000000000000d01\r\nFCW=037f FSW=0000 [ST=0] FTW=00 MXCSR=00001f80\r\nFPR0=0000000000000000 0000 FPR1=0000000000000000 0000\r\nFPR2=0000000000000000 0000 FPR3=0000000000000000 0000\r\nFPR4=0000000000000000 0000 FPR5=0000000000000000 0000\r\nFPR6=0000000000000000 0000 FPR7=8000000000000000 4006\r\nYMM00=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM01=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM02=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM03=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM04=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM05=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM06=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM07=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM08=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM09=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM10=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM11=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM12=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM13=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM14=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\nYMM15=0000000000000000 0000000000000000 0000000000000000 0000000000000000\r\n",
+      "id": "human-monitor-command"
+    },
+    "paused_stack": {
+      "return": "ffffffff80ba2f80: 0x0000000000000000 0x0000000000000000\r\nffffffff80ba2f90: 0x0000000000000000 0x0000000000000000\r\nffffffff80ba2fa0: 0x0000000000000000 0x0000000000000000\r\nffffffff80ba2fb0: 0x0000000000020000 0x0000000000000000\r\nffffffff80ba2fc0: 0x0000000000000000 0x0000000000020000\r\nffffffff80ba2fd0: 0x0000000000000000 0x0000000000000000\r\nffffffff80ba2fe0: 0x0000000000020000 0x0000000000000000\r\nffffffff80ba2ff0: 0x0000000000000000 0x0000000000000000\r\nffffffff80ba3000: 0x00000000000006d9 0xffffffff800a5bdf\r\nffffffff80ba3010: 0x0000000000000000 0xffffffff800c3bae\r\nffffffff80ba3020: 0x0000000000000000 0xffffffff8000a39f\r\nffffffff80ba3030: 0x0000000000000000 0x0000000000000000\r\nffffffff80ba3040: 0x0000000000000000 0x0000000000000000\r\nffffffff80ba3050: 0x0000000000000000 0x00000000000006d9\r\nffffffff80ba3060: 0x0000000000000000 0x0000000000000000\r\nffffffff80ba3070: 0x0000000000000000 0x0000000000000000\r\nffffffff80ba3080: 0x0000000000000000 0x0000000000000000\r\nffffffff80ba3090: 0x0000000000000000 0x00007ffffffefdf0\r\nffffffff80ba30a0: 0x0000000000000246 0x000000000040938f\r\nffffffff80ba30b0: 0x0000000000000000 0x0000000000000000\r\nffffffff80ba30c0: 0x0000000000000000 0x0000000000000000\r\nffffffff80ba30d0: 0x0000000000000000 0x0000000000000000\r\nffffffff80ba30e0: 0x0000000000000000 0x0000000000000000\r\nffffffff80ba30f0: 0x0000000000000000 0x0000000000000000\r\nffffffff80ba3100: 0x0000000000000000 0x0000000000000000\r\nffffffff80ba3110: 0x0000000000000000 0x0000000000000000\r\nffffffff80ba3120: 0x0000000000000000 0x0000000000000000\r\nffffffff80ba3130: 0x0000000000000000 0x0000000000000000\r\nffffffff80ba3140: 0x0000000000000000 0x0000000000000000\r\nffffffff80ba3150: 0x0000000000000000 0x0000000000000000\r\nffffffff80ba3160: 0x0000000000000000 0x0000000000000000\r\nffffffff80ba3170: 0x0000000000000000 0x0000000000000000\r\nffffffff80ba3180: 0x0000000000000000 0x0000000000000000\r\nffffffff80ba3190: 0x0000000000000000 0x0000000000000000\r\nffffffff80ba31a0: 0x0000000000000000 0x0000000000000000\r\nffffffff80ba31b0: 0x0000000000000000 0x0000000000000000\r\nffffffff80ba31c0: 0x0000000000000000 0x0000000000000000\r\nffffffff80ba31d0: 0x0000000000000000 0x0000000000000000\r\nffffffff80ba31e0: 0x0000000000000000 0x0000000000000000\r\nffffffff80ba31f0: 0x0000000000000000 0x0000000000000000\r\nffffffff80ba3200: 0x0000000000000000 0x0000000000000000\r\nffffffff80ba3210: 0x0000000000000000 0x0000000000000000\r\nffffffff80ba3220: 0x0000000000000000 0x0000000000000000\r\nffffffff80ba3230: 0x0000000000000000 0x0000000000000000\r\nffffffff80ba3240: 0x0000000000000000 0x0000000000000000\r\nffffffff80ba3250: 0x0000000000000000 0x0000000000000000\r\nffffffff80ba3260: 0x0000000000000000 0x0000000000000000\r\nffffffff80ba3270: 0x0000000000000000 0x0000000000000000\r\n",
+      "id": "human-monitor-command"
+    },
+    "resume": {
+      "return": {},
+      "id": "cont"
+    }
+  },
+  "qemu_returncode": 0
+}
