@@ -283,7 +283,7 @@ cleanup — reclaimed, leaked, or stale-usable? After this wave the answer is:
 | `CAP_SPACE` object arrays (cnodes, untypeds, endpoints, notifications, tcbs, frames, vms, vcpus, gmems, dma_domains) | object id via CDT | `destroy_cspace` frees the tree; the bounded internal orphan sweep (`orphan_cursor` + `ORPHAN_STATE` epoch) retries retained objects — RECLAIMED |
 | `CDT` derivation edges | cap slot | dies with the owning CSpace — RECLAIMED |
 | `PENDING_RECLAIM` / `CLAIMED_RECLAIM` | DmaDomain slot id (generation-exact `ObjectHandle`) | bounded quiesce queue; `purge_pending_reclaim` on free + `drain_pending_reclaim` retries — RECLAIMED (bounded at `MAX_DMA_DOMAINS`) |
-| `CREATED_VSPACES` | VSpace root + `owner_cspace_root` | `sweep_dead_owner_vspaces` at the reclaim drain points (L13 r1) — RECLAIMED |
+| `CREATED_VSPACES` | VSpace root + `owner_cspace_root` | owner teardown via `SYS_VSPACE_DESTROY` (L-09 SpawnGuard step 7 — owner-exact claim, runs after the cap revokes so `unmap_frame_translations` still pins the live record) + `sweep_dead_owner_vspaces` at the reclaim drain points (L13 r1) — RECLAIMED |
 | `PENDING_EXIT_VSPACES` | VSpace root | `reap_exited_thread` retries at every switch; pin/"in-flight"/live-CPU refusals are transient — RECLAIMED |
 | `BOUND_INTERRUPTS` | IRQ + notification cap (generation-exact) | **this wave**: `sweep_dead_irq_bindings` at the same drain points + `unbind_irq_if_dead` fast-prune inside `trigger_hardware_interrupt`; `ioapic::mask` precedes slot drop — RECLAIMED |
 | `THREADS` / `KERNEL_STACKS` | thread index | `delete_thread`/`reap_exited_thread` free the slot + stack — RECLAIMED |

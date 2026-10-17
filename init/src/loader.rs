@@ -227,9 +227,13 @@ fn retype_agent_image_frame(dest_slot: u64) -> u64 {
 ///
 /// Documented residuals (bounded, by design — see
 /// docs/lane09-spawn-oom-audit.md):
-///   * the doomed VSpace — `SYS_VSPACE_CREATE` registers under the
-///     caller's CSpace and there is no destroy syscall; bounded by
-///     `MAX_VSPACES_PER_OWNER` (=16) then create fails closed;
+///   * the doomed VSpace — reclaimed by `SYS_VSPACE_DESTROY` (step 7):
+///     the owner-exact teardown releases the `CREATED_VSPACES` record,
+///     page tables and PML4. Only a REFUSED destroy (live-CPU affinity,
+///     mid-destroy claim, or a live-table observer pin — none reachable
+///     from a never-started doomed child) still reports
+///     `vspace-leaked=1`; the orphan sweep remains the backstop if
+///     init's own CSpace ever dies with records outstanding;
 ///   * the TCB registry object — `PinReason::SchedulerManaged`; the cap
 ///     and thread are reclaimed, the slot is retained (256-slot bound);
 ///   * agent-memory pages already banked into the shared grant tanks —
@@ -267,9 +271,15 @@ struct SpawnGuard {
     worker_tcb_count: u64,
     worker_notif_base: u64,
     worker_notif_count: u64,
-    /// Set once the doomed VSpace was created — reported (not reclaimed)
-    /// in the rollback marker as the documented residual.
+    /// Set once the doomed VSpace was created — destroyed in `drop` via
+    /// `SYS_VSPACE_DESTROY` (see step 7); only reported as `vspace-leaked`
+    /// when the kernel refuses the teardown.
     vspace_created: bool,
+    /// The `vspace_create` handle (PML4 phys) — `u64::MAX` when not
+    /// recorded. Kept separate from `vspace_created` so a path that
+    /// flags creation without recording the handle still reports the
+    /// residual instead of destroying an arbitrary root.
+    vspace_root: u64,
     committed: bool,
 }
 
@@ -289,6 +299,7 @@ impl SpawnGuard {
             worker_notif_base: 0,
             worker_notif_count: 0,
             vspace_created: false,
+            vspace_root: u64::MAX,
             committed: false,
         }
     }
@@ -387,13 +398,33 @@ impl Drop for SpawnGuard {
             }
         }
 
+        // 7. The doomed VSpace — LAST, strictly after every cap revoke
+        //    above. A frame revoke unmaps its leaf PTEs through
+        //    `unmap_frame_translations`, which must pin the still-live
+        //    registry record before walking the tables — destroying
+        //    first would flip every leaf frame to RETAINED orphans.
+        //    With the leaves gone, `SYS_VSPACE_DESTROY` reclaims the
+        //    page-table frames + PML4 + the record; its leaf walk skips
+        //    any cap-owned frame a retained revoke left behind (the
+        //    mapping dies with the tables and `drop_dead_vspace_records`
+        //    retires the stale record, unblocking the orphan drain).
+        //    Owner-exact, so only a record init itself registered can be
+        //    destroyed; a refusal leaves the VSpace intact and is
+        //    reported below as the bounded `vspace-leaked` residual.
+        let mut vspace_destroyed = false;
+        if self.vspace_created && self.vspace_root != u64::MAX {
+            vspace_destroyed = vspace_destroy(self.vspace_root) == 0;
+        }
+
         print("[loader] spawn rollback: revoked=");
         crate::print_u64(revoked);
         print(" retained=");
         crate::print_u64(retained);
         print(" failed=");
         crate::print_u64(failed);
-        if self.vspace_created {
+        if vspace_destroyed {
+            print(" vspace-destroyed=1");
+        } else if self.vspace_created {
             print(" vspace-leaked=1");
         }
         print("\n");
@@ -425,6 +456,7 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) -> Result<(), &'static str> {
         return Err("failed to create VSpace");
     }
     guard.vspace_created = true;
+    guard.vspace_root = vspace_phys;
 
     if retype_tcb(tcb_slot) == u64::MAX {
         return Err("failed to allocate TCB");
@@ -743,6 +775,7 @@ pub fn spawn_agent(
         return Err("failed to create VSpace");
     }
     guard.vspace_created = true;
+    guard.vspace_root = vspace_phys;
 
     if retype_tcb(tcb_slot) == u64::MAX {
         return Err("failed to allocate TCB");

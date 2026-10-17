@@ -23,7 +23,7 @@ entire allocation prefix. The stages, in order:
 
 | # | Stage | Object charged on failure (pre-fix) |
 |---|-------|--------------------------------------|
-| 1 | `vspace_create` | VSpace record (registry) |
+| 1 | `vspace_create` | VSpace record (registry) — reclaimed by step 7 |
 | 2 | `retype_tcb` | TCB cap + object |
 | 3 | `retype_cnode_into` | child CNode cap + object |
 | 4 | `virtio_bind` (driver only) | handoff latch (mint-once) |
@@ -56,8 +56,20 @@ calls that may still fail). `Drop` before `commit()` runs:
    die with their parents) and reclaims the object unmap-then-free,
    including scratch-window mappings a failed `frame_unmap` left behind
    and child-VSpace PTEs.
-4. Emits `[loader] spawn rollback: revoked=N retained=N failed=N
-   vspace-leaked=1` so a rollback is greppably distinct from silence.
+4. `SYS_VSPACE_DESTROY` on the journaled VSpace root — LAST, strictly
+   after every cap revoke. A frame revoke unmaps its leaf PTEs through
+   `unmap_frame_translations`, which must pin the still-live
+   `CREATED_VSPACES` record while it walks the tables; destroying first
+   would flip every leaf frame's revoke to `SYS_ERR_RECLAIM_RETAINED`.
+   The destroy is owner-exact (record-present + owner-match + the same
+   atomic claim the orphan sweep uses) and reclaims the page-table
+   frames, the PML4, and the registry record; cap-owned leaf frames a
+   retained revoke left behind are skipped by the leaf walk — their
+   PTEs die with the tables and `drop_dead_vspace_records` retires the
+   stale mapping records.
+5. Emits `[loader] spawn rollback: revoked=N retained=N failed=N
+   vspace-destroyed=1` (or `vspace-leaked=1` when the kernel refused the
+   teardown) so a rollback is greppably distinct from silence.
 
 On success `guard.commit()` disarms the guard. **Every allocation stage
 listed above now fails without leaking the prefix it consumed** —
@@ -103,10 +115,19 @@ leaves + page tables + the registry record) then `destroy_cspace_handle`.
 
 ## Documented residuals (bounded, by design)
 
-* **Doomed VSpace (loader path).** `SYS_VSPACE_CREATE` registers under
-  the caller's CSpace and there is no destroy syscall for user mode;
-  bounded by `MAX_VSPACES_PER_OWNER` (= 16), after which create fails
-  closed. Reported as `vspace-leaked=1` in the rollback marker.
+* **Doomed VSpace (loader path) — RECLAIMED.** `SYS_VSPACE_DESTROY`
+  (ABI 70) lets the owner tear down a `SYS_VSPACE_CREATE`d VSpace:
+  `SpawnGuard::drop` step 7 calls it after the cap revokes, releasing
+  the `CREATED_VSPACES` record, page tables, and PML4 — a failed spawn
+  leaves zero VSpace records (host-pinned:
+  `failed_spawn_leaves_zero_vspace_records`). The residual shrinks to a
+  REFUSED destroy — live-CPU affinity, a concurrent destroy claim, or a
+  walk pin held by an in-flight `unmap_frame_translations`; none is
+  reachable from a never-started doomed child. Even then the record
+  stays bounded by `MAX_VSPACES_PER_OWNER` (= 16) and the orphan sweep
+  remains the backstop should init's own CSpace die with records
+  outstanding. Reported as `vspace-leaked=1` only on refusal, else
+  `vspace-destroyed=1`.
 * **TCB registry object.** `PinReason::SchedulerManaged`; the cap and
   thread are reclaimed, the registry slot is retained (256-slot bound;
   the orphan sweep does not free pinned objects).

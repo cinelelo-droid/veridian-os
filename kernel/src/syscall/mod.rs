@@ -2689,6 +2689,39 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             }
         }
+        SYS_VSPACE_DESTROY => {
+            // RDI = target VSpace PML4 phys address (from SYS_VSPACE_CREATE).
+            // Owner-exact teardown (LANE-09 SpawnGuard residual): the
+            // caller's CSpace root must still own the CREATED_VSPACES
+            // record — an agent reclaims only the address spaces it
+            // created. Callers run this AFTER their cap revokes unmapped
+            // the leaf frames: `unmap_frame_translations` pins the live
+            // record while it walks each PTE, so destroying first would
+            // strand every leaf as a RETAINED orphan. Refusals (record
+            // released, owner mismatch, active-CPU affinity, mid-destroy,
+            // walk-pinned, active self) leave the VSpace fully intact.
+            let caller_root = match current_cspace_root() {
+                Ok(root) => root.object_ref,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_VSPACE_DESTROY: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let root = match parse_vspace_root(frame.rdi) {
+                Ok(root) => root,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_VSPACE_DESTROY: {}", err);
+                    return u64::MAX;
+                }
+            };
+            match crate::mm::vmm::destroy_vspace_owned(root, caller_root) {
+                Ok(_) => 0,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_VSPACE_DESTROY: {}", err);
+                    u64::MAX
+                }
+            }
+        }
         SYS_IOPORT_ENABLE => {
             // RDI = TCB CPtr of target thread
             // RSI = IoPort capability CPtr

@@ -651,6 +651,24 @@ pub mod mm {
             true
         }
 
+        /// Mirror of production `destroy_vspace_owned` (the
+        /// `SYS_VSPACE_DESTROY` entry, LANE-09 SpawnGuard teardown):
+        /// same atomic claim as the orphan sweep — record-present AND
+        /// still owned by `owner` — but the caller is the live owner
+        /// itself, not a sweep over a dead CSpace. Returns true when
+        /// the destroy ran; a refused claim leaves the record intact.
+        pub fn destroy_vspace_owned(
+            root: PhysAddr,
+            owner: u64,
+            space: &mut crate::cap::space::CapabilitySpace,
+        ) -> bool {
+            if !claim_destroy(root, Some(owner), true) {
+                return false;
+            }
+            destroy_vspace_claimed(root, space);
+            true
+        }
+
         /// L13-T3 mirror of the production per-owner quota: one owning
         /// CSpace may hold at most this many live records; `owner == 0`
         /// is the exempt unattributed kernel/test class.

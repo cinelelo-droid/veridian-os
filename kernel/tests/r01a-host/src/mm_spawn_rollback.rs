@@ -46,8 +46,9 @@ mod tests {
     use crate::cap::cdt::CDT;
     use crate::cap::space::CapabilitySpace;
     use crate::cap::untyped::UntypedMemory;
-    use crate::mm::address::PhysAddr;
+    use crate::mm::address::{PhysAddr, VirtAddr};
     use crate::mm::pmm::PMM;
+    use crate::mm::vmm::{self, PageTableManager};
 
     use crate::test_sync::SHARED_STATE as TEST_LOCK;
 
@@ -568,5 +569,198 @@ mod tests {
         let loader = read_src("init/src/loader.rs");
         assert!(loader.contains("AGENT_IMG_SOURCE_PAGES: usize = 1024"));
         assert!(loader.contains("AGENT_MEM_SOURCE_PAGES: usize = 1024"));
+    }
+
+    // ── 7. SYS_VSPACE_DESTROY — a failed spawn leaves zero records ─────
+
+    /// SpawnGuard step-7 model on the REAL `CapabilitySpace`: the doomed
+    /// VSpace's registry record is released by the owner-exact destroy
+    /// (`SYS_VSPACE_DESTROY` → `destroy_vspace_owned`) AFTER every cap
+    /// revoke — each revoke drives the production
+    /// `unmap_frame_translations`, which pins the still-live record while
+    /// it removes the leaf PTE. The pin/claim interlock makes the order
+    /// load-bearing: a held walk pin refuses a destroy, a set `destroying`
+    /// flag refuses a pin — so destroying first would flip every leaf
+    /// frame's revoke to RETAINED (bounded-orphan residual), exactly the
+    /// hazard step 7's position avoids.
+    #[test]
+    fn failed_spawn_leaves_zero_vspace_records() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, root) = fresh_space();
+        vmm::reset_vspaces();
+
+        // Three independent failed spawns — each must return the
+        // registry to EMPTY so a retry loop never drains the 16-per-owner
+        // quota (the pre-fix residual bound).
+        for attempt in 0..3u64 {
+            let doomed = PhysAddr::new(0x0303_0000 + attempt * 0x10_0000);
+            // `vspace_create`: the record is owned by init's CSpace root.
+            assert!(vmm::register_vspace(doomed, root));
+
+            // One ELF-page frame staged into the doomed VSpace — a real
+            // frame cap init holds in the frame window, with the mapping
+            // recorded on the FrameObject exactly like SYS_VSPACE_MAP_FRAME.
+            let slot = 500usize;
+            let leaf_va = 0x0000_0040_0000u64;
+            let id = space
+                .test_create_frame_typed(root, slot, CapType::Frame, root)
+                .expect("stage ELF frame");
+            let phys = space.frame_object(id).expect("frame").phys_base();
+            PageTableManager::new_for_process(doomed)
+                .map_page(VirtAddr::new(leaf_va), phys);
+            assert!(
+                space
+                    .frame_object_mut(id)
+                    .expect("frame")
+                    .add_mapping(doomed, leaf_va, 0, root),
+                "mapping recorded — the table must never be full here"
+            );
+
+            // SpawnGuard::drop condensed: the frame-window revoke runs
+            // FIRST (production unmap_frame_translations pins the live
+            // record), the VSpace destroy LAST.
+            space
+                .test_revoke_cap(root, slot as u64)
+                .expect("revoke staged leaf");
+
+            // The leaf PTE died while the record was live — and the
+            // revoke alone never touches the registry record.
+            assert_eq!(
+                PageTableManager::new_for_process(doomed).translate(VirtAddr::new(leaf_va)),
+                None,
+                "revoke unmapped the leaf through the live record"
+            );
+            assert!(
+                vmm::vspace_is_registered(doomed),
+                "the record outlives the leaf revokes — destroy is step 7"
+            );
+            assert!(
+                !space.cap_owns_phys(phys),
+                "the frame object was reclaimed by the revoke"
+            );
+
+            // Owner-exact gate: a foreign owner is refused — record stays.
+            assert!(
+                !vmm::destroy_vspace_owned(doomed, root ^ 0xA5A5, &mut space),
+                "owner mismatch must refuse — the record is not theirs"
+            );
+            assert!(vmm::vspace_is_registered(doomed));
+
+            // Step 7: the owning caller's destroy releases the record.
+            assert!(
+                vmm::destroy_vspace_owned(doomed, root, &mut space),
+                "owning caller's destroy must run"
+            );
+
+            // The failed spawn left ZERO VSpace records.
+            assert!(!vmm::vspace_is_registered(doomed));
+            assert_eq!(
+                vmm::CREATED_VSPACES.lock().iter().flatten().count(),
+                0,
+                "attempt {attempt}: failed spawn leaves zero CREATED_VSPACES records"
+            );
+        }
+    }
+
+    /// The pin/claim interlock the ordering relies on: a walk-pinned
+    /// record refuses `destroy_vspace_owned` (the leaf unmaps must
+    /// finish first), and the refused destroy frees nothing — the same
+    /// call succeeds once the pin drops.
+    #[test]
+    fn vspace_destroy_refused_while_walk_pinned() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, root) = fresh_space();
+        vmm::reset_vspaces();
+
+        let doomed = PhysAddr::new(0x0311_0000);
+        assert!(vmm::register_vspace(doomed, root));
+
+        // An in-flight unmap_frame_translations holds this pin.
+        assert!(vmm::pin_vspace_walk(doomed), "live record pins");
+        assert!(
+            !vmm::destroy_vspace_owned(doomed, root, &mut space),
+            "walk-pinned record refuses the destroy claim"
+        );
+        assert!(
+            vmm::vspace_is_registered(doomed),
+            "a refused claim leaves the record intact"
+        );
+
+        vmm::unpin_vspace_walk(doomed);
+        assert!(
+            vmm::destroy_vspace_owned(doomed, root, &mut space),
+            "pin released — the destroy now runs"
+        );
+        assert!(!vmm::vspace_is_registered(doomed));
+    }
+
+    /// Source pins for the destroy verb and the step-7 ordering: the ABI
+    /// constant, the dispatch arm, the init-side wrapper, and the Drop
+    /// position AFTER the frame-window revoke loop.
+    #[test]
+    fn vspace_destroy_verb_and_ordering_are_pinned() {
+        let shared = read_src("shared/src/syscall_abi.rs");
+        let kabi = read_src("kernel/src/syscall/abi.rs");
+        assert!(
+            shared.contains("SYS_VSPACE_DESTROY: u64 = 70"),
+            "shared ABI allocates 70 (past the reserved 68-69 DMA block)"
+        );
+        assert!(
+            kabi.contains("SYS_VSPACE_DESTROY: u64 = 70"),
+            "kernel ABI twin carries the same number"
+        );
+
+        let dispatch = read_src("kernel/src/syscall/mod.rs");
+        let arm = dispatch
+            .split("SYS_VSPACE_DESTROY =>")
+            .nth(1)
+            .expect("dispatch arm");
+        // The arm ends before the next match pattern.
+        // The arm ends at the next match pattern (SYS_IOPORT_ENABLE).
+        let arm = arm.split("SYS_IOPORT_ENABLE =>").next().unwrap();
+        assert!(
+            arm.contains("current_cspace_root()") && arm.contains("parse_vspace_root(frame.rdi)"),
+            "owner-exact destroy: caller root gates the claim"
+        );
+        assert!(
+            arm.contains("destroy_vspace_owned(root, caller_root)"),
+            "arm routes to the owner-exact vmm entry"
+        );
+
+        let vmm_src = read_src("kernel/src/mm/vmm.rs");
+        assert!(
+            vmm_src.contains("fn destroy_vspace_owned"),
+            "owner-exact entry exists next to the orphan sweep entry"
+        );
+
+        let runtime = read_src("init/src/runtime.rs");
+        assert!(runtime.contains("fn vspace_destroy"), "init wrapper");
+
+        let loader = read_src("init/src/loader.rs");
+        // Both spawn paths record the doomed root alongside the flag.
+        assert_eq!(
+            loader.matches("guard.vspace_root = vspace_phys;").count(),
+            2,
+            "vspace_root journaled per spawn path"
+        );
+        let drop_body = loader
+            .split("impl Drop for SpawnGuard")
+            .nth(1)
+            .expect("Drop impl");
+        let frame_window_revoke = drop_body
+            .find("for slot in self.frame_base..self.frame_hi")
+            .expect("frame window revoke loop");
+        let destroy_pos = drop_body
+            .find("vspace_destroy(self.vspace_root)")
+            .expect("step-7 destroy call");
+        assert!(
+            frame_window_revoke < destroy_pos,
+            "SYS_VSPACE_DESTROY runs strictly after every cap revoke"
+        );
+        assert!(
+            drop_body.contains("vspace-destroyed=1")
+                && drop_body.contains("vspace-leaked=1"),
+            "rollback marker reports destroy vs refused-leak"
+        );
     }
 }
