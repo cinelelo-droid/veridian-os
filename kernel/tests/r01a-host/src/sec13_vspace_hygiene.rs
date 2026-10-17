@@ -34,7 +34,7 @@
 //! CREATED_VSPACES/TRANSLATIONS, the mirror THREADS and PENDING_EXIT
 //! table — all tests serialise on TEST_LOCK and reset shared state.
 
-use crate::cap::capability::{CapRights, CapType, Capability};
+use crate::cap::capability::{CapRights, CapType, Capability, ObjectHandle, OWNER_ROOT_NONE};
 use crate::cap::space::{CAP_SPACE, CapabilitySpace};
 use crate::cap::cdt::CDT;
 use crate::mm::address::PhysAddr;
@@ -43,7 +43,7 @@ use crate::mm::vmm;
 use crate::sched::scheduler::{self, ThreadEntry, TestTcb, THREADS};
 use crate::sched::tcb::ThreadState;
 
-static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+use crate::test_sync::SHARED_STATE as TEST_LOCK;
 
 // ─── Fixtures ────────────────────────────────────────────────────────────
 
@@ -114,6 +114,16 @@ fn install_thread_on_vspace(idx: usize, vspace: PhysAddr, state: ThreadState) {
     });
 }
 
+/// L13-6: resolve the live generation-exact owner stamp for a fixture
+/// root — mirrors the production `cspace_root_stamp` resolution the
+/// attribution sites perform inside their CAP_SPACE hold.
+fn live_root_handle(root: u64) -> ObjectHandle {
+    CAP_SPACE
+        .lock()
+        .test_handle_for(CapType::CNode, root)
+        .expect("live root handle")
+}
+
 // ─── T3: per-owner VSpace quota ─────────────────────────────────────────
 
 /// One owning CSpace may hold at most MAX_VSPACES_PER_OWNER live records;
@@ -125,7 +135,12 @@ fn install_thread_on_vspace(idx: usize, vspace: PhysAddr, state: ThreadState) {
 fn vspace_quota_bounds_one_owner() {
     let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     reset_all();
-    let owner = 42u64;
+    // L13-6: quota keys off the generation-exact stamp — a synthetic
+    // handle models an owner instance.
+    let owner = ObjectHandle {
+        id: 42,
+        generation: 1,
+    };
     for i in 0..vmm::MAX_VSPACES_PER_OWNER {
         let root = PhysAddr::new(0x1000_0000 + (i as u64) * 0x1000);
         assert!(
@@ -140,7 +155,13 @@ fn vspace_quota_bounds_one_owner() {
     );
     // A different owner is unaffected.
     assert!(
-        vmm::register_vspace(over, 43),
+        vmm::register_vspace(
+            over,
+            ObjectHandle {
+                id: 43,
+                generation: 1
+            }
+        ),
         "quota is per-owner, not global"
     );
     // Releasing a record frees quota room.
@@ -154,8 +175,8 @@ fn vspace_quota_bounds_one_owner() {
     );
 }
 
-/// owner == 0 is the unattributed kernel/test class — unreachable from
-/// userland — and exempt, so bootstrap bookkeeping cannot wedge itself.
+/// `OWNER_ROOT_NONE` is the unattributed kernel/test class — unreachable
+/// from userland — and exempt, so bootstrap bookkeeping cannot wedge itself.
 /// The same exemption fills the registry to prove the global-full
 /// refusal still stands at 128.
 #[test]
@@ -165,16 +186,22 @@ fn vspace_quota_exempts_owner_zero_and_full_registry_refuses() {
     for i in 0..128u64 {
         let root = PhysAddr::new(0x2000_0000 + i * 0x1000);
         assert!(
-            vmm::register_vspace(root, 0),
+            vmm::register_vspace(root, OWNER_ROOT_NONE),
             "unattributed record {i} must not hit the per-owner quota"
         );
     }
     assert!(
-        !vmm::register_vspace(PhysAddr::new(0x2FFF_F000), 0),
+        !vmm::register_vspace(PhysAddr::new(0x2FFF_F000), OWNER_ROOT_NONE),
         "registry full at 128 must refuse regardless of owner"
     );
     assert!(
-        !vmm::register_vspace(PhysAddr::new(0x2FFF_E000), 77),
+        !vmm::register_vspace(
+            PhysAddr::new(0x2FFF_E000),
+            ObjectHandle {
+                id: 77,
+                generation: 1
+            }
+        ),
         "a live owner cannot register into a full registry either"
     );
 }
@@ -196,7 +223,7 @@ fn orphan_sweep_reclaims_vspace_when_owner_cspace_dies() {
     let vspace = PhysAddr::new(0x0400_0000);
     let leaf_va = crate::mm::address::VirtAddr::new(0x0040_0000);
     let leaf_phys = PhysAddr::new(0x00A0_0000);
-    assert!(vmm::register_vspace(vspace, root));
+    assert!(vmm::register_vspace(vspace, live_root_handle(root)));
     vmm::PageTableManager::new_for_process(vspace).map_page(leaf_va, leaf_phys);
     let _ = PMM.lock().take_free_log();
 
@@ -223,7 +250,7 @@ fn orphan_sweep_keeps_live_owner() {
     reset_all();
     let (root, _cap) = fresh_global_space();
     let vspace = PhysAddr::new(0x0400_1000);
-    assert!(vmm::register_vspace(vspace, root));
+    assert!(vmm::register_vspace(vspace, live_root_handle(root)));
     assert_eq!(vmm::sweep_dead_owner_vspaces(), 0);
     assert!(vmm::vspace_is_registered(vspace));
 }
@@ -238,7 +265,7 @@ fn orphan_sweep_keeps_thread_referenced_vspace() {
     reset_all();
     let (root, root_cap) = fresh_global_space();
     let vspace = PhysAddr::new(0x0400_2000);
-    assert!(vmm::register_vspace(vspace, root));
+    assert!(vmm::register_vspace(vspace, live_root_handle(root)));
 
     // A live (merely blocked) tenant still names this VSpace.
     install_thread_on_vspace(5, vspace, ThreadState::BlockedOnReceive);
@@ -265,7 +292,7 @@ fn orphan_sweep_defers_to_pending_exit_reaper() {
     reset_all();
     let (root, root_cap) = fresh_global_space();
     let vspace = PhysAddr::new(0x0400_3000);
-    assert!(vmm::register_vspace(vspace, root));
+    assert!(vmm::register_vspace(vspace, live_root_handle(root)));
 
     assert!(scheduler::record_pending_exit(5, vspace));
     crate::cap::space::destroy_cspace_handle(root_cap.object_handle())
@@ -280,14 +307,15 @@ fn orphan_sweep_defers_to_pending_exit_reaper() {
     assert!(!vmm::vspace_is_registered(vspace));
 }
 
-/// Unattributed kernel records (owner 0) are never sweep candidates.
+/// Unattributed kernel records (`OWNER_ROOT_NONE`) are never sweep
+/// candidates.
 #[test]
 fn orphan_sweep_skips_unattributed_records() {
     let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     reset_all();
     let _ = fresh_global_space();
     let vspace = PhysAddr::new(0x0400_4000);
-    assert!(vmm::register_vspace(vspace, 0));
+    assert!(vmm::register_vspace(vspace, OWNER_ROOT_NONE));
     assert_eq!(vmm::sweep_dead_owner_vspaces(), 0);
     assert!(vmm::vspace_is_registered(vspace));
 }
@@ -300,7 +328,7 @@ fn drain_pending_reclaim_runs_orphan_sweep() {
     reset_all();
     let (root, root_cap) = fresh_global_space();
     let vspace = PhysAddr::new(0x0400_5000);
-    assert!(vmm::register_vspace(vspace, root));
+    assert!(vmm::register_vspace(vspace, live_root_handle(root)));
 
     // Kill the owner via the inner `CapabilitySpace::destroy_cspace`
     // method — the orphan sweep lives in the free-function wrappers, so
@@ -309,7 +337,7 @@ fn drain_pending_reclaim_runs_orphan_sweep() {
         let mut space = CAP_SPACE.lock();
         space.destroy_cspace(root).expect("free root cnode");
     }
-    let _ = root_cap; // cap is now stale; the sweep only needs the dead id.
+    let _ = root_cap; // cap is now stale; the sweep only needs the dead handle.
 
     let _ = crate::cap::space::drain_pending_reclaim();
     assert!(
@@ -477,14 +505,21 @@ fn orphan_claim_checks_owner_and_blocks_second_destroyer() {
     reset_all();
     let (root, _cap) = fresh_global_space();
     let vspace = PhysAddr::new(0x0400_6000);
-    assert!(vmm::register_vspace(vspace, root));
+    assert!(vmm::register_vspace(vspace, live_root_handle(root)));
 
     // Owner mismatch refuses; the record is untouched.
     {
         let mut space = CAP_SPACE.lock();
         assert!(
-            !vmm::destroy_vspace_if_orphan(vspace, root + 999, &mut space),
-            "a stale snapshot naming a recycled root must refuse"
+            !vmm::destroy_vspace_if_orphan(
+                vspace,
+                ObjectHandle {
+                    id: root + 999,
+                    generation: 1
+                },
+                &mut space
+            ),
+            "a stale snapshot naming a recycled owner must refuse"
         );
     }
     assert!(vmm::vspace_is_registered(vspace));
@@ -499,9 +534,15 @@ fn orphan_claim_checks_owner_and_blocks_second_destroyer() {
             .expect("record present");
         entry.destroying = true;
     }
+    // Resolve outside the CAP_SPACE hold — the helper takes the lock.
+    let owner_handle = live_root_handle(root);
     {
         let mut space = CAP_SPACE.lock();
-        assert!(!vmm::destroy_vspace_if_orphan(vspace, root, &mut space));
+        assert!(!vmm::destroy_vspace_if_orphan(
+            vspace,
+            owner_handle,
+            &mut space
+        ));
         vmm::destroy_vspace(vspace, &mut space); // plain destroy refused too
     }
     assert!(
@@ -519,9 +560,14 @@ fn orphan_claim_checks_owner_and_blocks_second_destroyer() {
             .expect("record present");
         entry.destroying = false;
     }
+    let owner_handle = live_root_handle(root);
     {
         let mut space = CAP_SPACE.lock();
-        assert!(vmm::destroy_vspace_if_orphan(vspace, root, &mut space));
+        assert!(vmm::destroy_vspace_if_orphan(
+            vspace,
+            owner_handle,
+            &mut space
+        ));
     }
     assert!(!vmm::vspace_is_registered(vspace));
 }
@@ -534,7 +580,7 @@ fn orphan_sweep_skips_claimed_record() {
     reset_all();
     let (root, _cap) = fresh_global_space();
     let vspace = PhysAddr::new(0x0400_7000);
-    assert!(vmm::register_vspace(vspace, root));
+    assert!(vmm::register_vspace(vspace, live_root_handle(root)));
 
     // Kill the owner CNode directly (no sweep tail), then mark the
     // record claimed as a mid-walk destroyer would leave it.
@@ -654,7 +700,7 @@ fn walk_pin_blocks_destroy_until_released() {
     let vspace = PhysAddr::new(0x0500_0000);
     let leaf_va = crate::mm::address::VirtAddr::new(0x0040_0000);
     let leaf_phys = PhysAddr::new(0x00B0_0000);
-    assert!(vmm::register_vspace(vspace, root));
+    assert!(vmm::register_vspace(vspace, live_root_handle(root)));
     vmm::PageTableManager::new_for_process(vspace).map_page(leaf_va, leaf_phys);
 
     assert!(
@@ -699,7 +745,7 @@ fn walk_pin_refuses_missing_destroying_and_saturated() {
     assert!(!vmm::pin_vspace_walk(PhysAddr::new(0xDEAD_0000)));
 
     let vspace = PhysAddr::new(0x0500_1000);
-    assert!(vmm::register_vspace(vspace, root));
+    assert!(vmm::register_vspace(vspace, live_root_handle(root)));
 
     // Mid-teardown: a claimed destroy owns the tables — no new walkers.
     {
@@ -750,7 +796,7 @@ fn walk_pin_defers_orphan_sweep() {
     reset_all();
     let (root, _root_cap) = fresh_global_space();
     let vspace = PhysAddr::new(0x0500_2000);
-    assert!(vmm::register_vspace(vspace, root));
+    assert!(vmm::register_vspace(vspace, live_root_handle(root)));
 
     // The walker pins while the record is live; then the owner dies via
     // the INNER destroy (no drain tail) so the record is orphaned under
@@ -826,14 +872,15 @@ fn revoke_retains_frame_while_target_vspace_tearing_down() {
 
     let vspace = PhysAddr::new(0x0500_3000);
     let va = crate::mm::address::VirtAddr::new(0x0040_0000);
-    assert!(vmm::register_vspace(vspace, root));
+    assert!(vmm::register_vspace(vspace, live_root_handle(root)));
     vmm::PageTableManager::new_for_process(vspace).map_page(va, frame_phys);
+    let mapper_handle = live_root_handle(root);
     {
         let mut space = CAP_SPACE.lock();
         space
             .frame_object_mut(frame_id)
             .expect("frame mut")
-            .add_mapping(vspace, va.as_u64(), 0x1, root);
+            .add_mapping(vspace, va.as_u64(), 0x1, mapper_handle);
     }
 
     // The owner begins teardown: claim held → every walk pin refuses.

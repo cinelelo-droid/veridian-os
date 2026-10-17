@@ -28,6 +28,7 @@ pub fn init_telemetry_page() {
                     core::sync::atomic::AtomicU64::new(0),
                     core::sync::atomic::AtomicU64::new(0),
                 ],
+                uptime_ticks: core::sync::atomic::AtomicU64::new(0),
             },
         );
     }
@@ -81,6 +82,21 @@ pub fn record_cpu_tick() {
             let ptr = (TELEMETRY_PHYS_FRAME + crate::mm::address::DIRECT_MAP_OFFSET)
                 as *const TelemetryData;
             (*ptr).cpu_ticks.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+}
+
+/// Lane-01 shell `uptime`: bump the BSP-only tick counter. Called from
+/// the timer IRQ path only when `current_cpu_index() == 0`, so the field
+/// advances at the PIT rate (~100 Hz) regardless of the -smp count —
+/// unlike `cpu_ticks`, which sums all cores.
+#[inline]
+pub fn record_uptime_tick() {
+    unsafe {
+        if TELEMETRY_PHYS_FRAME != 0 {
+            let ptr = (TELEMETRY_PHYS_FRAME + crate::mm::address::DIRECT_MAP_OFFSET)
+                as *const TelemetryData;
+            (*ptr).uptime_ticks.fetch_add(1, Ordering::Relaxed);
         }
     }
 }

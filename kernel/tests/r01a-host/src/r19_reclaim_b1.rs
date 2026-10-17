@@ -22,7 +22,7 @@ mod tests {
     use crate::mm::pmm::PMM;
     use crate::vm::{self, GmemBackendState, VmBackendState, VmmBackend};
 
-    static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    use crate::test_sync::SHARED_STATE as TEST_LOCK;
 
     const FULL_SWEEP: usize = usize::MAX;
 
@@ -533,8 +533,10 @@ mod tests {
         }
         // A distinct domain past the 256-entry bound, inside the subtree.
         let ep = space.test_slot_cap(root, 2).expect("ep cap");
-        let (dnode, dgen) = CapabilitySpace::test_derive_cdt_node(ep.cdt_node, ep.cdt_gen)
-            .expect("child edge");
+        let owner = space.test_cdt_owner(root).expect("root principal");
+        let (dnode, dgen) =
+            CapabilitySpace::test_derive_cdt_node(ep.cdt_node, ep.cdt_gen, owner)
+                .expect("child edge");
         let dhandle = space.test_alloc_dma_domain().expect("alloc domain");
         let mut dcap = Capability::for_object(
             CapType::DmaDomain,

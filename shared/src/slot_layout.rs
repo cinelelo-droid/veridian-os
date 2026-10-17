@@ -19,6 +19,11 @@
 //!
 //! The agent memory-grant untyped slots live in
 //! [`crate::syscall_abi::AGENT_MEM_UNTYPED_SLOTS`] (same contract status).
+//!
+//! Policy note (lane-09, 2026-09): the loader-image untyped slots 29 and 31
+//! also live in `crate::syscall_abi` (`AGENT_IMAGE_UNTYPED_SLOTS`). They sit
+//! in the kernel-reserved bootstrap region alongside the agent-mem pool —
+//! init's own CPTR allocations must not claim them.
 
 #![allow(dead_code)]
 

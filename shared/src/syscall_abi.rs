@@ -102,7 +102,8 @@
 //! | `SYS_DMA_DETACH_DEVICE` | domain | — | — | — | device_cptr | — | — | 0 / MAX |
 //! | `SYS_DMA_DOMAIN_GETFAULT` | domain | — | — | — | — | — | — | 0†† / MAX |
 //! | `SYS_DMA_DOMAIN_BIND_NOTIFICATION` | domain | notif_cptr | — | — | — | — | — | 0 / MAX |
-//! | `SYS_DMA_RESERVED_{68,69}` | — | — | — | — | — | — | — | SYS_ERR_DMA_UNSUPPORTED |
+//! | `SYS_DMA_DOMAIN_INVALIDATE` | domain | iova | len | — | — | — | — | 0 / typed |
+//! | `SYS_DMA_DEVICE_QUIESCE` | device_cptr | — | — | — | — | — | — | 0 / typed |
 //!
 //! ### `SYS_RECV` / `SYS_REPLY_RECV` / `SYS_CALL` Extended Registers
 //!
@@ -125,8 +126,7 @@
 //! - **ᶻ** Feature-gated: `SYS_VIRTIO_*` dispatch exists only under the
 //!   kernel `virtio` feature, `SYS_VSPACE_MAP_ANON` under
 //!   `vspace-map-anon`; otherwise the number falls to the unknown-syscall
-//!   arm and returns `u64::MAX` (reserved DMA slots return
-//!   `SYS_ERR_DMA_UNSUPPORTED`).
+//!   arm and returns `u64::MAX`.
 //! - **††** `SYS_DMA_DOMAIN_GETFAULT`: on a recorded fault (RAX=0) the
 //!   record is returned in RSI=reason, RDX=iova, R10=device_attachment_id.
 //! - **ⁱ** `SYS_VIRTIO_DMA_UNMAP` (Lane-08 audit closeout): exact-match
@@ -268,9 +268,18 @@ pub const SYS_DMA_DOMAIN_GETFAULT: u64 = 66;
 /// (generation-exact binding, R-16-D). Re-bind replaces; a dead
 /// binding is released by the fault path.
 pub const SYS_DMA_DOMAIN_BIND_NOTIFICATION: u64 = 67;
-/// 68–69 reserved.
-pub const SYS_DMA_RESERVED_68: u64 = 68;
-pub const SYS_DMA_RESERVED_69: u64 = 69;
+/// `DmaDomain::invalidate` — RDI=domain_cptr (WRITE) RSI=iova RDX=len
+/// → `0` / typed DMA error. Domain-scoped IOTLB invalidation through
+/// the real backend ops (F-19): page-aligned nonzero range; the domain
+/// must hold a materialized `GuestCandidate` IOMMU domain with bound
+/// authority. Fail-closed; no bookkeeping mutation precedes the
+/// hardware proof.
+pub const SYS_DMA_DOMAIN_INVALIDATE: u64 = 68;
+/// `DmaDevice::quiesce` — RDI=device_cptr (WRITE on `VirtioDevice`) →
+/// `0` / typed DMA error. Device-side quiesce proof before domain
+/// teardown: requires the domain's live attachment record; transport
+/// reset + IOMMU event-log drain, then the armed-queue table clears.
+pub const SYS_DMA_DEVICE_QUIESCE: u64 = 69;
 
 /// `SYS_VM_CREATE` backend hint / return encodings.
 pub const VM_BACKEND_AUTO: u64 = 0;
@@ -483,8 +492,16 @@ pub struct TelemetryData {
     pub context_switches: AtomicU64,
     pub syscall_count: AtomicU64,
     pub page_faults: AtomicU64,
+    /// Scheduler ticks summed across ALL cores (one bump per timer IRQ
+    /// per core). A raw activity counter — not a wall clock; under -smp 4
+    /// it advances ~4x faster than `uptime_ticks`.
     pub cpu_ticks: AtomicU64,
     pub context_switches_cores: [AtomicU64; 4],
+    /// Lane-01 shell `uptime`: BSP-only (cpu0) scheduler ticks at the
+    /// PIT rate (~100 Hz, TIMER_HZ in kernel/arch/x86_64/timer.rs), so
+    /// `uptime_ticks / 100` approximates wall seconds since scheduler
+    /// start. cpu0-only so the count does not scale with -smp.
+    pub uptime_ticks: AtomicU64,
 }
 
 /// Dynamic scheduling policy rules sent by the AI daemon
@@ -502,7 +519,33 @@ pub struct PolicyRules {
 /// and worker stacks, so children never need the uncapped anon-mapping
 /// concession. Children get mapped memory, not caps — they cannot unmap,
 /// share, or grow the grant.
-pub const AGENT_MEM_UNTYPED_SLOTS: [u64; 5] = [24, 25, 26, 27, 28];
+/// Six blocks (24 MiB) cover the LLM, vision and VFS heaps (20 MiB),
+/// plus the LLM worker stacks, while keeping each allocation buddy-safe.
+/// The sixth block lives on root slot 32 — 29/31 are the loader-image
+/// pool and 30 is the policy object (apex reserved 29 on its branch;
+/// renumbered here to avoid the collision).
+pub const AGENT_MEM_UNTYPED_SLOTS: [u64; 6] = [24, 25, 26, 27, 28, 32];
+
+/// ADR-0005 loader-image ABI: dedicated SystemManager untypeds (one 4 MiB
+/// buddy-safe block each) from which the loader carves agent ELF `PT_LOAD`
+/// pages, agent main-thread stacks, per-agent scratch frames, and the
+/// safetensors payload mapping.
+///
+/// This is a separate pool from [`AGENT_MEM_UNTYPED_SLOTS`] on purpose:
+/// heap grants are banked page-by-page into the holding CNodes (the
+/// grant model), while image frames stay at their permanent init-CNode
+/// window slots — they are never banked — and are mapped with mixed
+/// R/X/RW rights. Keeping the domains separate also keeps the ceiling
+/// markers diagnosable (`AGENT-IMG CEILING` vs `AGENT-MEM CEILING`).
+///
+/// Lane-09 (2026-09): these two pools offload the ~928 pages the three
+/// default-profile agent images charge onto the bootstrap untyped
+/// (registry 272 + llm 339 + vision 301 pages, +12 stack +3 scratch
+/// +1 safetensors). Without them the 4 MiB bootstrap region exhausts
+/// mid-way through the echo-service rodata copy. Root slots 29 and 31
+/// were free (20/21 MMIO+FB, 23 frame pool, 24-28 agent-mem, 30 policy);
+/// this assignment is a wire contract — do not renumber.
+pub const AGENT_IMAGE_UNTYPED_SLOTS: [u64; 2] = [29, 31];
 pub const AGENT_HEAP_BASE: u64 = 0x5000_0000_0000;
 pub const LLM_HEAP_SIZE: u64 = 16 * 1024 * 1024;
 pub const VISION_HEAP_SIZE: u64 = 2 * 1024 * 1024;

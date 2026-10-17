@@ -3,7 +3,7 @@ resolver = "2"
 members = [
     "shared",
     "kernel",
-    "bootloader", "init", "read_elf", "libveridian", "registry", "llm_agent", "vision_agent",
+    "bootloader", "init", "read_elf", "libveridian", "registry", "llm_agent", "vision_agent", "hello",
     "vfs_server",
     "roottask", "provider_svc", "roottask_exit", "ipc_timeout", "ipc_copyout",
     "vmm_smoke",

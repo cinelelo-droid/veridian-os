@@ -38,7 +38,7 @@
 //!     described hardware queue programming the revocation reset
 //!     erased — a tombstone must not claim configured queues.
 
-use crate::cap::capability::{CapRights, CapType};
+use crate::cap::capability::{CapRights, CapType, ObjectHandle};
 use crate::pci::device::Bdf;
 use crate::virtio::core::*;
 use crate::virtio::handoff::{
@@ -328,7 +328,7 @@ fn revoke_retires_window_and_queue_arms() {
     record_default_window(handle);
     mark_queue_armed(handle, 0, 256, 0x1010).unwrap();
     mark_queue_armed(handle, 1, 256, 0x1012).unwrap();
-    mark_handed_off(handle);
+    mark_handed_off(handle, ObjectHandle { id: 1, generation: 1 });
 
     revoke_device(handle).expect("revoke ok");
     assert!(!is_device_active(handle));
@@ -390,7 +390,7 @@ fn device_reset_idempotent_and_keeps_handoff_latch() {
     let handle = registered_handle();
     let cap = mint_device_capability(handle, CapRights::RW).expect("mint ok");
     assert_eq!(cap.cap_type, CapType::VirtioDevice);
-    mark_handed_off(handle);
+    mark_handed_off(handle, ObjectHandle { id: 1, generation: 1 });
 
     device_reset(handle).unwrap();
     device_reset(handle).unwrap();
@@ -839,7 +839,7 @@ fn reset_cycle_allows_full_reinit() {
     let handle = registered_handle();
     let cap = mint_device_capability(handle, CapRights::RW).expect("mint ok");
     assert_eq!(cap.cap_type, CapType::VirtioDevice);
-    mark_handed_off(handle);
+    mark_handed_off(handle, ObjectHandle { id: 1, generation: 1 });
     record_default_window(handle);
     mark_queue_armed(handle, 0, 256, 0x1010).unwrap();
 

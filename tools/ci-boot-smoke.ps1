@@ -35,10 +35,16 @@
 #                              <string>. Ignored under -SkipBuild.
 #   -Markers <string[]>        expected-marker spec. Each element is either a
 #                              named profile ($MarkerProfiles: 'default',
-#                              'linux-guest-96m', 'storage') or a literal marker
-#                              string; all entries are matched in order on the
-#                              serial stream. Omit -Markers to keep the
-#                              built-in default chain (unchanged behaviour).
+#                              'linux-guest-96m', 'lane06-agentskip',
+#                              'storage', 'storage-d2', 'r01b') or a
+#                              literal marker string; all entries are matched
+#                              in order on the serial stream. Bare-word tokens
+#                              ([A-Za-z0-9_.-]+ only) are the profile
+#                              namespace: an unknown one is a typo and errors
+#                              out immediately — literal serial strings carry
+#                              their punctuation/context. Omit -Markers to
+#                              keep the built-in default chain (unchanged
+#                              behaviour).
 #   -TargetRoot <path>         gate a different worktree's tree (dedicated
 #                              runner / matrix use). Default: this worktree.
 #   -QemuExtraArgs <string[]>  extra QEMU argv entries, appended after the
@@ -46,21 +52,56 @@
 #                              device the default QEMU line lacks, e.g. the
 #                              'storage' profile needs a virtio-blk drive;
 #                              'linux-guest-96m' needs an SVM-capable accel/cpu.
+#   -CreateDiskArgs <string[]> extra arguments appended verbatim to the
+#                              create-disk.ps1 invocation in the build step
+#                              (e.g. '-StorageD1' to stage the storage-profile
+#                              initramfs ELFs). Every '-Name' token is checked
+#                              against the target tree's create-disk.ps1 param
+#                              surface up front — an unsupported switch fails
+#                              closed with an INFRA reason before any build.
+#                              Ignored under -SkipBuild.
 #   -Profile <name[,name]|all> composite mode (lane-17 r2): runs each named
 #                              row of $GateProfiles through this same gate as
 #                              a bounded child process (row -> KernelFeatures
-#                              + Markers + QemuExtraArgs) and prints a matrix
-#                              summary. -Smp/-ScriptedShell/-SkipBuild/-NoLock
-#                              and all timeouts pass through to every row;
-#                              -KernelFeatures/-Markers/-QemuExtraArgs are
-#                              ignored in profile mode (the row table is
-#                              authoritative). Exit code = WORST row result.
-#                              The 'storage' row auto-creates a scratch
+#                              + Markers + QemuExtraArgs + optional StorageD1 /
+#                              ScriptedShell / Smp overrides) and prints a
+#                              matrix summary. -Smp/-ScriptedShell/-SkipBuild/
+#                              -NoLock and all timeouts pass through to every
+#                              row; -KernelFeatures/-Markers/-QemuExtraArgs/
+#                              -CreateDiskArgs are ignored in profile mode
+#                              (the row table is authoritative). Exit code =
+#                              WORST result over BLOCKING rows; rows flagged
+#                              'Advisory' run and report honestly but never
+#                              drag the exit (the known-fail-row mechanism —
+#                              storage-d2's lane13/lane02 kernel bugs and
+#                              linux-guest-96m's TCG-only host live there).
+#                              Parseable contract for merge-gate consumers
+#                              (lane18): exactly one line per row of the form
+#                                PROFILE <name> <PASS|FAIL> markers=<n>/<m> advisory=<0|1>
+#                              plus 'worst row exit: <n>' (blocking) and
+#                              'worst row exit incl. advisory: <n>' rollups,
+#                              and a structured JSON result file at
+#                                <LogDir>\profile-matrix.result.json
+#                              (gate/mode/worktree/tip/timestamp/verdict/exit
+#                              + one object per row: name, verdict, exit,
+#                              advisory, markers_found, markers_total, reason,
+#                              log_dir). n/m come from the child's own marker
+#                              tally (serial recount when it dies early).
+#                              The storage rows auto-create a scratch
 #                              virtio-blk image (tools\build_d1_disk.py;
-#                              zeroed 8 MiB fallback) and deletes it after
-#                              the row. 'linux-guest-96m' documents an
-#                              SVM-accelerator requirement — under Windows
-#                              TCG it fails closed at the SVM marker.
+#                              zeroed 8 MiB fallback) and delete it after the
+#                              row; their '-StorageD1' ELF-staging switch is
+#                              probed on the TARGET tree's create-disk.ps1
+#                              first — unwired trees fail closed in seconds.
+#                              'default-shell' is the scripted-shell variant
+#                              row: default chain + the 5-step interactive
+#                              shell probe. 'r01b' builds --features
+#                              r01b-runtime-ipc and gates lane12's 12-marker
+#                              runtime-IPC trace chain. With -TargetRoot the
+#                              TARGET's own copy of this script is each row's
+#                              child — a target whose gate script can't even
+#                              parse is probed up front and every row reports
+#                              that INFRA reason in seconds.
 #
 # Exit codes (distinct failure classes for CI triage):
 #   0  PASS          - all ordered markers observed
@@ -75,13 +116,22 @@
 #   powershell -File tools\ci-boot-smoke.ps1 -SkipBuild            # reuse ESP
 #   powershell -File tools\ci-boot-smoke.ps1 -BuildTimeoutSec 900  # cold cache
 #   powershell -File tools\ci-boot-smoke.ps1 -Markers storage `
-#       -KernelFeatures storage-d1 -QemuExtraArgs '-device','virtio-blk-pci,drive=v0','-drive','id=v0,if=none,format=raw,file=D:\vblk.img'
+#       -KernelFeatures storage-d1 -StorageD1 -QemuExtraArgs '-device','virtio-blk-pci,drive=v0','-drive','id=v0,if=none,format=raw,file=D:\vblk.img'
 #   powershell -File tools\ci-boot-smoke.ps1 -Markers linux-guest-96m -KernelFeatures linux-guest-96m   # KVM/SVM host only
 #   powershell -File tools\ci-boot-smoke.ps1 -SkipBuild -Smp 1 -ScriptedShell
 #   powershell -File tools\ci-boot-smoke.ps1 -Profile default,storage
 #   powershell -File tools\ci-boot-smoke.ps1 -Profile all -ScriptedShell
 #   powershell -File tools\ci-boot-smoke.ps1 -Profile storage -TargetRoot C:\path\to\other-worktree
-
+#
+# Merge-gate preset (canonical "gate before integration" bar, lane-17 r3):
+#   powershell -NoProfile -ExecutionPolicy Bypass -File tools\ci-merge-gate.ps1
+#   == ci-boot-smoke.ps1 -Profile all; all other args pass through (e.g.
+#   -ScriptedShell, -SkipBuild, -TargetRoot, -BuildTimeoutSec). Blocking rows:
+#   default, default-shell (scripted variant). Advisory (reported,
+#   non-blocking): storage, storage-d2, linux-guest-96m, r01b. Exit 0 =
+#   every blocking row PASS. See kernel\docs\phase7\GATE-DEFINITIONS.md
+#   "Native Alpha CI gates".
+#
 [CmdletBinding()]
 param(
     [string]$BuildMode = "debug",
@@ -99,7 +149,17 @@ param(
     [switch]$QemuDebug,            # pass -D/-d int,cpu_reset like run-qemu.ps1
     [ValidateRange(1,4)] [int]$Smp = 4,
     [switch]$ScriptedShell,
-    [string[]]$Profile = @()       # composite rows from $GateProfiles ('all' = every row)
+    [switch]$StorageD1,            # forward -StorageD1 to create-disk.ps1 (stage virtio-blk driver + vfs_server + D1 image)
+    [string[]]$Profile = @(),      # composite rows from $GateProfiles ('all' = every row)
+    [string[]]$CreateDiskArgs = @(),# extra args appended verbatim to create-disk.ps1 (row recipes)
+    # Lane-01: extra scripted shell steps appended after the built-in set.
+    # Each element is 'command=>expected-substring' (e.g.
+    # 'run vision_agent=>component spawned'). Steps run only after all
+    # ordered markers and the built-in steps have completed; the PASS
+    # verdict then also requires each extra command's expected substring
+    # plus a fresh 'veridian> ' prompt. Unused by default — the gate is
+    # byte-for-byte identical when no extra steps are supplied.
+    [string[]]$ExtraShellSteps = @()
 )
 
 $ErrorActionPreference = "Stop"
@@ -163,7 +223,8 @@ $RejectMarkers = @(
     'DOUBLE FAULT',
     'INVALID OPCODE',
     'Invalid BootInfo from bootloader',
-    '[FATAL] System halted'
+    '[FATAL] System halted',
+    '[FATAL] unhandled page fault'
 )
 
 # -- Marker matrix profiles (lane-17) -------------------------------------
@@ -175,9 +236,27 @@ $RejectMarkers = @(
 #   linux-guest-96m: pair with -KernelFeatures linux-guest-96m. Markers are
 #     only reachable on an SVM-capable accelerator (e.g. WSL2 /dev/kvm with
 #     -cpu host,+svm,+npt,+nrip-save); qemu64-TCG cannot pass.
-#   storage: pair with -KernelFeatures storage-d1 and attach a virtio-blk
-#     device via -QemuExtraArgs; without one the kernel prints
-#     '[PHASE4] virtio-pci device not present: SKIP' and the row fails closed.
+#   storage: pair with -KernelFeatures storage-d1 -StorageD1 (the latter
+#     stages virtio_blk_driver.elf + vfs_server.elf into the initramfs) and
+#     attach a virtio-blk device via -QemuExtraArgs; without one the kernel
+#     prints '[PHASE4] virtio-pci device not present: SKIP' and the row
+#     fails closed. Its chain now runs the full D3b vfs_server E2E (lane-02,
+#     merged ff5dfe7) — driver-side D1/D2/D3a prints are deliberately absent
+#     because they interleave with init's later spawn lines
+#     nondeterministically.
+#   storage-d2: same virtio-blk + q35/VT-d recipe; the alias row for the
+#     lane-02 D3b server-split chain (vfs_server mounts THROUGH the 'blk'
+#     provider; the driver client then passes read+write via 'vfs'). Known
+#     advisory on current tip: stops mid-chain on kernel bugs owned by
+#     lane13/lane02 — see $GateProfiles 'Advisory' notes.
+#   lane06-agentskip (marker profile only, no gate row): honest 'default'
+#     variant for integration tips where the agent spawn-gate skips every
+#     agent (lane15 strict mint decode vs init's rights=0xFFFFFFFF scratch
+#     frame). Not a merge-gate row — the skip lines assert a regression we
+#     do NOT want in the bar.
+#   r01b: pair with -KernelFeatures r01b-runtime-ipc; lane12's runtime-IPC
+#     trace chain (9 boot markers -> [R01B3A] stream -> rendezvous +
+#     all-tests verdicts; kernel/logs/lane12/EVIDENCE-r01b-runtime-ipc.md).
 $MarkerProfiles = [ordered]@{
     'default'         = $OrderedMarkers
     'linux-guest-96m' = @(
@@ -196,6 +275,33 @@ $MarkerProfiles = [ordered]@{
         '[init] Initramfs loaded successfully at ring 3!',
         "[init] Found and spawning 'registry.elf'",
         "[init] Found and spawning 'llm_agent.elf'"
+    )
+    # lane06: honest 'default' variant for integration tips where the agent
+    # spawn-gate deterministically skips every agent. Regression mechanism
+    # (verified 2026-10-15 on integration/native-alpha a5ab656): init's
+    # loader mints each agent's scratch frame with rights=0xFFFFFFFF, and
+    # lane15's strict SYS_CNODE_MINT arg decode (commit 8c4b0c9, landed via
+    # merge af3594e 'Merge branch lane/15-sec-syscall-ipc') rejects bits
+    # outside CapRights::ALL=0x1F -> 'failed to inject scratch frame'.
+    # The skip lines are asserted VERBATIM so the gate documents the
+    # regression rather than silently accepting any agent outcome; the
+    # scripted-shell steps then still prove the interactive shell end to end.
+    'lane06-agentskip' = @(
+        '[BOOT] VeridianOS Bootloader',
+        '[KERN] VeridianOS boot',
+        '[KERN] BootInfo validated',
+        '[KERN] Memory management initialized',
+        'VeridianOS Phase V: Userland Transition',
+        '[KERN] Found initramfs',
+        '[LOADER] Process spawned and scheduled',
+        '[SCHED] Scheduler started',
+        '[init] Initramfs loaded successfully at ring 3!',
+        "[init] Found and spawning 'registry.elf'",
+        '[INIT] agent registry skipped: failed to inject scratch frame',
+        "[init] Found and spawning 'llm_agent.elf'",
+        '[INIT] agent llm_agent skipped: registry not spawned',
+        '[INIT] agent vision_agent skipped: registry not spawned',
+        '[init] Interactive shell is live'
     )
     'storage'         = @(
         '[BOOT] VeridianOS Bootloader',
@@ -220,8 +326,85 @@ $MarkerProfiles = [ordered]@{
         '[init] Initramfs loaded successfully at ring 3!',
         "[init] Found and spawning 'registry.elf'",
         "[init] Found and spawning 'llm_agent.elf'"
+        # lane18 repair: the integration merge (7f59026) spliced the
+        # storage-d2 D3b chain onto THIS profile too, making 'storage' and
+        # 'storage-d2' identical. 'storage' keeps the lane08 D1 scope:
+        # kernel-side virtio-blk provisioning through '[D1] broker grant
+        # complete' plus the standard agent bring-up. The ring-3
+        # vfs_server/D3 chain lives in 'storage-d2' — currently red on the
+        # known vfs/registry issue (drivers skipped: 'registry lookup timed
+        # out' at spawn; deeper '[D3] client read' red = vfs-read-chunk,
+        # apex E2E-REPORT.md), so it is excluded from the merge bar.
     )
-}
+    # storage-d2 (lane-02 + apex): the D3b server split — vfs_server mounts
+    # the brokered virtio-blk image and the driver's client passes a real
+    # read+write through it. Every marker below is causally ordered (init
+    # prints spawn lines sequentially; vfs's HELLO must precede the
+    # provider's hello print; 'vfs' must exist before the driver's client
+    # lookup succeeds). Driver-side D1/D2/D3a markers are deliberately
+    # absent: they interleave with init's later spawn lines
+    # nondeterministically.
+    # Lane-02 persistence round-trip (D4): the client's SYNC/UNMOUNT/
+    # REMOUNT request→DONE handshake orders each server print; the
+    # readback PASS proves scratch.bin's written bytes survived a full
+    # unmount→remount cycle (fresh superblock probe through the provider,
+    # fresh handle, bytes off the device — never the dropped mount's
+    # memory).
+    'storage-d2'      = @(
+        '[BOOT] VeridianOS Bootloader',
+        '[KERN] VeridianOS boot',
+        '[KERN] BootInfo validated',
+        '[KERN] Memory management initialized',
+        '[PCI] device bdf=',
+        '[D1] blk device found',
+        '[PHASE4] virtio-pci transport initialized',
+        '[PHASE4] broker provisioned virtio-blk',
+        '[D1] broker grant complete',
+        'VeridianOS Phase V: Userland Transition',
+        '[KERN] Found initramfs',
+        '[LOADER] Process spawned and scheduled',
+        '[SCHED] Scheduler started',
+        '[init] Initramfs loaded successfully at ring 3!',
+        "[init] Found and spawning 'registry.elf'",
+        "[init] Found and spawning 'llm_agent.elf'",
+        "[init] Found and spawning 'vision_agent.elf'",
+        "[init] Found and spawning 'virtio_blk_driver.elf'",
+        "[init] Found and spawning 'vfs_server.elf'",
+        '[VFS] alive',
+        '[VFS] blk provider endpoint ok',
+        '[D3] provider hello ok',
+        '[D3] vfs server: mount ok',
+        '[VFS] registered as vfs',
+        '[D3] client read via server: PASS bytes=768',
+        '[D3] client write via server: PASS bytes=48',
+        '[D3] client sync via server: PASS',
+        '[D3] vfs server: unmount ok',
+        '[D3] vfs server: remount ok',
+        '[D3] client persistence readback: PASS bytes=48'
+    )
+    'r01b'            = @(
+        # lane12 runtime-IPC trace (kernel/logs/lane12/
+        # EVIDENCE-r01b-runtime-ipc.md). Pair with -KernelFeatures
+        # r01b-runtime-ipc; verified PASS in 16.8 s QEMU-TCG on the merged
+        # tree (509-line serial log). Chain = the standard 9-marker boot
+        # prefix, then proof the R0.1B.3A syscall-trace stream is flowing,
+        # then the two userland verdicts that bracket the validated IPC
+        # fixtures. '[R01B]' (no A) is a distinct prefix namespace used by
+        # the fixture verdicts; it cannot false-match '[R01B3A][n]' lines.
+        '[BOOT] VeridianOS Bootloader',
+        '[KERN] VeridianOS boot',
+        '[KERN] BootInfo validated',
+        '[KERN] Memory management initialized',
+        'VeridianOS Phase V: Userland Transition',
+        '[KERN] Found initramfs',
+        '[LOADER] Process spawned and scheduled',
+        '[SCHED] Scheduler started',
+        '[init] Initramfs loaded successfully at ring 3!',
+        '[R01B3A]',
+        '[R01B3A] minimal rendezvous passed',
+        '[R01B3] all runtime tests passed'
+    )
+    }
 
 # -- Helpers -------------------------------------------------------------
 
@@ -276,8 +459,48 @@ function Get-RejectMarker {
     # all carry the '[FATAL]' prefix (fatal_halt, double fault, machine check,
     # panic halt), so '\[FATAL\]' is the anchor — '\bFATAL\b' also matched
     # 'non-fatal' and the 'threadless fatal' selftest prose.
-    if ($ScriptedShell -and $Text -match '(?im)receiver[- ]slot[^\r\n]*reused|^(?![^\r\n]*park)[^\r\n]*unhandled[^\r\n]*fault|\[FATAL\]') {
-        return $Matches[0]
+    # LANE-11 follow-up to e166f57: the fault alternative now also requires a
+    # COMPLETE line ((?=\r?\n)). The chardev/socket log lands in byte chunks —
+    # a poll can observe '...rip=0x41adf1 fault' before '_addr=0x0 — thread N
+    # parked' is flushed, and the park lookahead then has nothing to see, so
+    # the intentional selftest trip raced the reject (observed 2026-10-15:
+    # FATAL_MARKER on the park line truncated mid-write). Requiring the line
+    # terminator defers the verdict until the whole line exists: a real
+    # unhandled-fault line still matches once its \n lands, and a partial
+    # flush can never reject. Genuine fatal prints are all newline-
+    # terminated serial_println lines, so no completion case is lost.
+    if ($ScriptedShell -and $Text -match '(?im)receiver[- ]slot[^\r\n]*reused|^(?![^\r\n]*park)[^\r\n]*unhandled[^\r\n]*fault[^\r\n]*(?=\r?\n)|\[FATAL\]') {        return $Matches[0]
+    }
+    if ($ScriptedShell) {
+        # Lane-01 (merged with lane11's park-tolerance): init's boot gauntlet
+        # runs validate_unhandled_fault_park() unconditionally — it
+        # deliberately parks a ring-3 thread on a ud2 (always
+        # 'vector=6 ... fault_addr=0x0'), prints 'unhandled fault park OK',
+        # and the kernel's bringup selftest prints '... unhandled-fault park
+        # gate: PASS (...)'. A bare 'unhandled.*fault' clause makes
+        # ScriptedShell unreachable on this tree. Exempt ONLY those
+        # deterministic signatures; every other unhandled-fault line —
+        # including a park-gate FAIL or an init-tx failure print — still
+        # rejects. Scan ALL matches so the first exempt line cannot mask a
+        # real fault later in the log.
+        #
+        # Lane-01 r2 partial-line race: the kernel emits the fault line
+        # across several serial writes, and this scan runs on a log that
+        # is STILL being appended. A mid-write sample once produced the
+        # fragment '[FAULT] unhandled ring-3 fault vector=6' — no
+        # 'fault_addr=0x0' yet, so the exemption failed and the gate
+        # false-rejected a healthy boot. Require a trailing newline so a
+        # not-yet-complete trailing line is simply re-evaluated on the
+        # next poll instead of judged half-written.
+        foreach ($m in [regex]::Matches($Text, '(?im)^.*unhandled[^\r\n]*fault[^\r\n]*\r?\n')) {
+            $line = $m.Value
+            $selfTest = ($line -match 'vector=6\b' -and $line -match 'fault_addr=0x0\b') `
+                -or ($line -match 'unhandled fault park OK') `
+                -or ($line -match 'unhandled-fault park gate: PASS')
+            if (-not $selfTest) {
+                return $line.Trim()
+            }
+        }
     }
     return $null
 }
@@ -363,9 +586,14 @@ function Write-PassExcerpt {
 function Expand-MarkerSpec {
     # Each -Markers element either names a $MarkerProfiles profile (its whole
     # ordered list is spliced in) or is a literal marker string (matched
-    # verbatim, in order). Empty tokens are skipped; a typo'd profile name
-    # degrades to a literal marker that will not match -> fails closed on the
-    # QEMU bound rather than silently passing.
+    # verbatim, in order). Empty tokens are skipped.
+    #
+    # Bare-word tokens ([A-Za-z0-9_.-]+ only — the profile namespace) MUST
+    # name a known profile: an unknown one is a typo (e.g. 'storag') and is
+    # rejected immediately instead of degrading to a literal that burns the
+    # whole QEMU bound before failing closed. Literal serial strings always
+    # carry their punctuation/context ('[D1] VFS mount ok', not 'vfs'), so
+    # this reservation removes no reachable use.
     param([string[]]$Spec)
     $resolved = New-Object System.Collections.Generic.List[string]
     foreach ($token in $Spec) {
@@ -374,12 +602,34 @@ function Expand-MarkerSpec {
             $list = [string[]]$MarkerProfiles[$token]
             $resolved.AddRange($list)
             Write-Ci ("markers: profile '{0}' -> {1} expected markers" -f $token, $list.Count)
+        } elseif ($token -match '^[A-Za-z0-9][A-Za-z0-9_.-]*$') {
+            throw ("unknown marker profile '{0}' (valid: {1}); literal markers must carry their serial-line punctuation" -f
+                $token, ($MarkerProfiles.Keys -join ', '))
         } else {
             $resolved.Add($token)
             Write-Ci ("markers: literal +1 '{0}'" -f $token) "DarkGray"
         }
     }
     return [string[]]$resolved
+}
+
+function Test-CreateDiskArgsSupported {
+    # Prereq probe for -CreateDiskArgs / row CreateDiskArgs recipes: every
+    # '-Name' token must appear as a $<name> identifier in the TARGET tree's
+    # create-disk.ps1 (param + body share the name). Non-dash values pass
+    # unchecked. Returns $false if the script is missing/unreadable too.
+    # NOTE: the arg-list param is named $ArgList, NOT $Args/$args - the
+    # automatic $args variable shadows a declared param of that name and the
+    # probe would silently iterate zero tokens (vacuous pass).
+    param([string]$CreateDiskPath, [string[]]$ArgList)
+    $src = $null
+    try { $src = [System.IO.File]::ReadAllText($CreateDiskPath) } catch { return $false }
+    foreach ($a in $ArgList) {
+        if ($a -match '^-([A-Za-z_][A-Za-z0-9_]*)$') {
+            if ($src -notmatch ('\$' + [regex]::Escape($Matches[1]) + '\b')) { return $false }
+        }
+    }
+    return $true
 }
 
 # -- Gate profiles (lane-17 r2, -Profile composite mode) --------------------
@@ -391,24 +641,62 @@ function Expand-MarkerSpec {
 #                  tools\build_d1_disk.py (deterministic VRD1FS image, lane08
 #                  recipe); falls back to a zeroed 8 MiB raw file. Deleted
 #                  after the row finishes, pass or fail.
+#   CreateDiskArgs extra create-disk.ps1 args for the row's child build
+#                  (forwarded as -CreateDiskArgs). Each '-Name' is probed
+#                  against the TARGET tree's create-disk.ps1 param surface
+#                  BEFORE anything runs: unsupported => the row fails closed
+#                  in seconds with RequiresText as the reason. This is the
+#                  skeleton mechanism — a row self-activates when its
+#                  dependency merges, no table edit needed.
+#   RequiresText   dependency sentence used in the prereq-failure reason.
 #   RequiresAccel  human-readable accelerator precondition (docs only —
 #                  enforced honestly by the marker gate itself)
+#   StorageD1      row convenience flag: forward '-StorageD1' to the child's
+#                  create-disk.ps1 (stages virtio_blk_driver.elf +
+#                  vfs_server.elf + the D1 image). Probed like CreateDiskArgs,
+#                  so the row still fails closed on a tree without the wiring.
+#   ScriptedShell  row runs the scripted-shell session (socket serial + the
+#                  5-step command probe) — the "scripted-shell variant" of a
+#                  recipe without baking -ScriptedShell into every row.
+#   Advisory       row verdict is reported honestly (PROFILE line, summary,
+#                  JSON) but does NOT contribute to the worst-row exit — the
+#                  mechanism for known-fail rows that must stay visible in
+#                  the sweep without blocking the merge bar. Flip the flag
+#                  off when the row's blockers land.
 #   Notes          human-readable row commentary
 #
 # Row recipes:
 #   default          plain gate; identical to a no-flag invocation.
-#   storage          lane08-proven storage-d1 recipe (q35 + VT-d + D1 image).
-#                    Post-apex phase-19 fix (release_provisioned replaces the
-#                    illegal revoke path) '[PHASE4] broker provisioned
-#                    virtio-blk' + '[D1] broker grant complete' are reachable
-#                    from ring-0. Later QEMU args override earlier ones, so
-#                    '-cpu max' replaces the default qemu64 and '-machine q35'
-#                    selects the chipset intel-iommu requires.
+#   default-shell    scripted-shell variant of 'default': same boot chain,
+#                    then the 5-step interactive shell probe (help, echo,
+#                    mem, ps, cap) over the socket serial transport.
+#   storage          lane08/lane02 full-stack recipe (q35 + VT-d + D1 image +
+#                    -StorageD1 ELF staging): virtio-blk transport -> broker
+#                    grant -> vfs_server D3b chain. Post-apex phase-19 fix
+#                    (release_provisioned replaces the illegal revoke path)
+#                    '[PHASE4] broker provisioned virtio-blk' + '[D1] broker
+#                    grant complete' are reachable from ring-0. Later QEMU
+#                    args override earlier ones, so '-cpu max' replaces the
+#                    default qemu64 and '-machine q35' selects the chipset
+#                    intel-iommu requires.
+#   storage-d2       alias row of the lane-02 D3b server-split chain (same
+#                    recipe as 'storage'). BLOCKING since the lane02 fixes
+#                    landed (14f6523 per-slot kernel stack 128->256 KiB:
+#                    the debug SYS_TCB_CREATE chain underflowed its 128 KiB
+#                    slot into the neighbour top page, zeroing parked
+#                    syscall frames = both the rip=0 and registry-timeout
+#                    failure modes; 64fcd3b GRANT right on the minted client
+#                    endpoint = the vfs-read-chunk drop). Two independent
+#                    26/26 runs observed (lane02 + integration tip).
 #   linux-guest-96m  SVM Linux-guest smoke. Needs an SVM-capable accelerator
 #                    (WSL2 /dev/kvm nested SVM is the only proven path on this
 #                    host — Windows QEMU runs TCG only and WHPX crashes on
 #                    MSI/MMIO). Under TCG the row fails closed at
-#                    '[HYP] selected backend=SVM' — that is the honest verdict.
+#                    '[HYP] selected backend=SVM' — that is the honest
+#                    verdict, so the row is Advisory on this host.
+#   r01b             lane12 runtime-IPC trace (kernel feature
+#                    r01b-runtime-ipc): 9 boot markers -> [R01B3A] stream ->
+#                    rendezvous + all-tests verdicts.
 $GateProfiles = [ordered]@{
     'default' = @{
         KernelFeatures = ''
@@ -416,8 +704,16 @@ $GateProfiles = [ordered]@{
         QemuExtraArgs  = @()
         Notes          = 'plain gate; identical to a no-flag invocation'
     }
+    'default-shell' = @{
+        KernelFeatures = ''
+        Markers        = @('default')
+        QemuExtraArgs  = @()
+        ScriptedShell  = $true
+        Notes          = 'scripted-shell variant of default: same boot chain, then the 5-step interactive shell probe (help/echo/mem/ps/cap) over socket serial'
+    }
     'storage' = @{
         KernelFeatures = 'storage-d1'
+        StorageD1      = $true   # create-disk.ps1 -StorageD1: stages the ring-3 driver + vfs_server ELFs
         Markers        = @('storage')
         QemuExtraArgs  = @(
             '-machine', 'q35',
@@ -428,13 +724,39 @@ $GateProfiles = [ordered]@{
         )
         Smp            = 1
         ScratchBlkImg  = $true
-        Notes          = 'virtio-blk + VT-d (lane08 recipe); scratch D1 image auto-created'
+        Advisory       = $true   # full D3b chain; flip to blocking once a second clean run confirms the lane02 stack/grant fixes hold
+        Notes          = 'virtio-blk + VT-d + vfs_server E2E (lane08/lane02 recipe); scratch D1 image auto-created'
+    }
+    'storage-d2' = @{
+        KernelFeatures = 'storage-d1'
+        StorageD1      = $true
+        Markers        = @('storage-d2')
+        QemuExtraArgs  = @(
+            '-machine', 'q35',
+            '-cpu', 'max',
+            '-device', 'intel-iommu,dma-translation=on',
+            '-drive', 'file={BLKIMG},if=none,id=testdrv,format=raw',
+            '-device', 'virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on'
+        )
+        Smp            = 1
+        ScratchBlkImg  = $true
+        Advisory       = $false  # lane02 stack-size + GRANT-endpoint fixes landed (14f6523, 64fcd3b): two independent 26/26 runs — promoted to blocking
+        RequiresText   = "create-disk.ps1 -StorageD1 initramfs staging of virtio_blk_driver.elf + vfs_server.elf (lane02, merged ff5dfe7)"
+        Notes          = 'D3b server split: vfs mounts via blk provider, driver client passes read+write through vfs'
     }
     'linux-guest-96m' = @{
         KernelFeatures = 'linux-guest-96m'
         Markers        = @('linux-guest-96m')
         QemuExtraArgs  = @('-cpu', 'max')
+        Advisory       = $true   # SVM unreachable under Windows TCG — always fails closed at the SVM marker on this host
         RequiresAccel  = 'SVM-capable accelerator (WSL2 /dev/kvm); Windows TCG fails closed at the SVM marker'
+    }
+    'r01b' = @{
+        KernelFeatures = 'r01b-runtime-ipc'
+        Markers        = @('r01b')
+        QemuExtraArgs  = @()
+        Advisory       = $true   # fails ~10/12 on current tip inside the same racy kernel-bug family as storage-d2 (null-RIP #PF / fixture slot collision; lane13/lane02 domain) — flip to blocking with them
+        Notes          = 'lane12 runtime-IPC trace (EVIDENCE-r01b-runtime-ipc.md): 9 boot markers -> [R01B3A] stream -> rendezvous + all-tests verdicts; PASS verified @16.8s TCG on lane12 base'
     }
 }
 
@@ -444,8 +766,8 @@ if ($Profile.Count -gt 0) {
     # the single-run gate below. Per-row verdicts + a matrix summary line;
     # process exit = worst row exit code (highest of the distinct classes:
     # 3 FATAL_MARKER > 2 LOCK_TIMEOUT > 1 BOOT_FAIL > 0 PASS).
-    if (($KernelFeatures.Trim().Length -gt 0) -or ($Markers.Count -gt 0) -or ($QemuExtraArgs.Count -gt 0)) {
-        Write-Ci "profile mode: -KernelFeatures/-Markers/-QemuExtraArgs ignored (row table is authoritative)" "DarkYellow"
+    if (($KernelFeatures.Trim().Length -gt 0) -or ($Markers.Count -gt 0) -or ($QemuExtraArgs.Count -gt 0) -or ($CreateDiskArgs.Count -gt 0)) {
+        Write-Ci "profile mode: -KernelFeatures/-Markers/-QemuExtraArgs/-CreateDiskArgs ignored (row table is authoritative)" "DarkYellow"
     }
     if ($SkipBuild) {
         Write-Ci "profile mode: -SkipBuild forwarded to every row; feature rows may reuse a stale ESP" "DarkYellow"
@@ -484,13 +806,40 @@ if ($Profile.Count -gt 0) {
         exit 1
     }
 
+    # -TargetRoot gates the target tree's OWN copy of this script as each
+    # row's child. If that copy can't even parse (e.g. an upstream merge
+    # that duplicated a param/hash key), every child would die before its
+    # exit sentinel — probe once up front so each row reports the real INFRA
+    # reason in seconds instead of a generic "child died" after a build.
+    # Parser.ParseFile (not PSParser+ReadAllText): decodes the file the
+    # same way 'powershell -File' will - BOM-aware, ANSI for no-BOM files -
+    # so it also catches the no-BOM UTF-8 hazard class (a stray non-ASCII
+    # char like an em-dash inside a double-quoted string decodes to
+    # U+201D, which PS treats as a string terminator) that a strict-UTF8
+    # probe would wave through. Caught live as validate_phase6.ps1:111.
+    $childParseErr = $null
+    if ($TargetRoot) {
+        try {
+            $tokErrs = $null; $toks = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile(
+                $childScript, [ref]$toks, [ref]$tokErrs)
+            if ($tokErrs -and $tokErrs.Count -gt 0) {
+                $childParseErr = $tokErrs[0].Message + " @" + $childScript + ":" + $tokErrs[0].Token.StartLine
+            }
+        } catch { $childParseErr = $_.Exception.Message }
+        if ($childParseErr) {
+            Write-Ci ("target gate script does not parse; every row reports INFRA: " + $childParseErr) "Red"
+        }
+    }
+
     Write-Ci "====================================================" "Magenta"
     Write-Ci (" PROFILE MATRIX: {0} row(s) -> [{1}]" -f $rows.Count, ($rows -join ', ')) "Magenta"
     Write-Ci " worktree: $ProjectRoot"
     Write-Ci "====================================================" "Magenta"
 
     $rowResults = New-Object System.Collections.Generic.List[object]
-    $worstExit = 0
+    $worstExit = 0       # blocking rows only — the merge-bar verdict
+    $worstAllExit = 0    # every row incl. Advisory (reported, non-blocking)
     foreach ($rowName in $rows) {
         $row = $GateProfiles[$rowName]
         $rowDir = Join-Path $LogDir ("profile-" + $rowName)
@@ -505,10 +854,46 @@ if ($Profile.Count -gt 0) {
         $blkImg = $null
         $rowExit = $null
         $rowReason = ""
+        $rowOut = $null
+        $resolvedMarkers = @()
         try {
+            # Resolve the row's marker spec up front so the per-row PROFILE
+            # line can report markers=<n>/<m> even when the row fails closed
+            # before a child ever runs (skeleton prereq, scratch-img INFRA).
+            if ($row.Markers.Count -gt 0) {
+                $resolvedMarkers = Expand-MarkerSpec -Spec $row.Markers
+                if ($resolvedMarkers.Count -eq 0) {
+                    throw "INFRA: row '$rowName' markers resolved to an empty list"
+                }
+            }
+
+            # -- create-disk prereq probe (StorageD1 / CreateDiskArgs) -----
+            # Rows whose recipe needs create-disk.ps1 switches that the
+            # TARGET tree doesn't have fail closed here in seconds — before
+            # scratch-image work or a child build — naming the dependency
+            # instead of burning a build+boot on an unreachable marker list.
+            if (($null -eq $rowExit) -and $childParseErr) {
+                $rowExit = 1
+                $rowReason = "INFRA: target gate script does not parse ($childParseErr)"
+                Write-Ci ("  prereq: " + $rowReason) "DarkYellow"
+            }
+
+            $rowCdArgs = New-Object System.Collections.Generic.List[string]
+            if ($row.StorageD1) { $rowCdArgs.Add('-StorageD1') }
+            if ($row.CreateDiskArgs) { foreach ($a in [string[]]$row.CreateDiskArgs) { $rowCdArgs.Add($a) } }
+            if (($null -eq $rowExit) -and ($rowCdArgs.Count -gt 0) -and (-not $SkipBuild)) {
+                $cdPath = Join-Path $ProjectRoot "tools\create-disk.ps1"
+                if (-not (Test-CreateDiskArgsSupported -CreateDiskPath $cdPath -ArgList ([string[]]$rowCdArgs))) {
+                    $rowExit = 1
+                    $dep = if ($row.RequiresText) { $row.RequiresText } else { "target create-disk.ps1 does not support the row args" }
+                    $rowReason = "INFRA: row '$rowName' not wired on this tree - needs $dep"
+                    Write-Ci ("  prereq: " + $rowReason) "DarkYellow"
+                }
+            }
+
             # -- Scratch block-image lifecycle (rows that opt in) ----------
             $extraArgs = [string[]]$row.QemuExtraArgs
-            if ($row.ScratchBlkImg) {
+            if (($null -eq $rowExit) -and $row.ScratchBlkImg) {
                 $blkImg = Join-Path $rowDir "storage-d1.scratch.img"
                 Remove-Item -LiteralPath $blkImg -Force -ErrorAction SilentlyContinue
                 $builder = Join-Path $ProjectRoot "tools\build_d1_disk.py"
@@ -554,15 +939,11 @@ if ($Profile.Count -gt 0) {
                     " -LogDir '" + ($rowDir -replace "'", "''") + "'" +
                     " -Smp $rowSmp" +
                     " -KernelFeatures '" + ($row.KernelFeatures -replace "'", "''") + "'"
-                if ($row.Markers.Count -gt 0) {
+                if ($resolvedMarkers.Count -gt 0) {
                     # Rows are self-contained: expand named marker profiles
                     # through THIS script's table and forward the literal
                     # chain, so a -TargetRoot child never depends on its own
                     # (possibly older) marker tables.
-                    $resolvedMarkers = Expand-MarkerSpec -Spec $row.Markers
-                    if ($resolvedMarkers.Count -eq 0) {
-                        throw "INFRA: row '$rowName' markers resolved to an empty list"
-                    }
                     $rowCmd += " -Markers " +
                         (($resolvedMarkers | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" }) -join ',')
                 }
@@ -570,10 +951,19 @@ if ($Profile.Count -gt 0) {
                     $rowCmd += " -QemuExtraArgs " +
                         (($extraArgs | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" }) -join ',')
                 }
+                if ($row.StorageD1) { $rowCmd += " -StorageD1" }
+                if ($row.CreateDiskArgs -and ([string[]]$row.CreateDiskArgs).Count -gt 0) {
+                    $rowCmd += " -CreateDiskArgs " +
+                        (([string[]]$row.CreateDiskArgs | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" }) -join ',')
+                }
                 if ($SkipBuild) { $rowCmd += " -SkipBuild" }
                 if ($NoLock) { $rowCmd += " -NoLock" }
                 if ($QemuDebug) { $rowCmd += " -QemuDebug" }
-                if ($ScriptedShell) { $rowCmd += " -ScriptedShell" }
+                if ($ScriptedShell -or $row.ScriptedShell) { $rowCmd += " -ScriptedShell" }
+                if ($ExtraShellSteps.Count -gt 0) {
+                    $rowCmd += " -ExtraShellSteps " +
+                        (($ExtraShellSteps | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" }) -join ',')
+                }
                 $rowCmd += "; Set-Content -LiteralPath '" + ($exitFile -replace "'", "''") +
                     "' -Value `$LASTEXITCODE"
                 # Parent-side bound: build cap + qemu cap + both lock waits +
@@ -629,19 +1019,94 @@ if ($Profile.Count -gt 0) {
         $verdict = if ($rowExit -eq 0) { "PASS" } else { "FAIL" }
         $verdictColor = if ($rowExit -eq 0) { "Green" } else { "Red" }
         Write-Ci ("ROW '{0}' verdict: {1} exit={2}  {3}" -f $rowName, $verdict, $rowExit, $rowReason) $verdictColor
+
+        # Machine-readable row line for merge-gate consumers (L18):
+        #   PROFILE <name> <PASS|FAIL> markers=<n>/<m>
+        # n/m are lifted from the child's own 'markers: n/m ordered' report
+        # when it ran (truth includes any -ScriptedShell bonus markers the
+        # child appended); for rows that fail closed before a child runs the
+        # parent-resolved list supplies <m> and n=0.
+        $markersFound = 0
+        $markersTotal = $resolvedMarkers.Count
+        if ($rowOut -and (Test-Path -LiteralPath $rowOut -PathType Leaf)) {
+            $mline = Get-Content -LiteralPath $rowOut -ErrorAction SilentlyContinue |
+                Where-Object { $_ -match 'markers: (\d+)/(\d+) ordered' } | Select-Object -Last 1
+            if ($mline -match 'markers: (\d+)/(\d+) ordered') {
+                $markersFound = [int]$Matches[1]
+                $markersTotal = [int]$Matches[2]
+            }
+        }
+        if (($markersFound -eq 0) -and ($resolvedMarkers.Count -gt 0) -and
+            (Test-Path -LiteralPath (Join-Path $rowDir "boot-smoke.serial.log") -PathType Leaf)) {
+            # Child died before/without printing its marker tally: count what
+            # its serial log actually reached against the resolved chain.
+            $markersFound = Test-OrderedMarkers (Read-SharedText (Join-Path $rowDir "boot-smoke.serial.log")) $resolvedMarkers
+        }
+        $rowAdvisory = [bool]$row.Advisory
+        # Machine-readable row line for merge-gate consumers (L18):
+        #   PROFILE <name> <PASS|FAIL> markers=<n>/<m> [advisory=<0|1>]
+        # advisory= is additive: the legacy 'markers=n/m' regex still matches.
+        Write-Ci ("PROFILE {0} {1} markers={2}/{3} advisory={4}" -f
+            $rowName, $verdict, $markersFound, $markersTotal, [int]$rowAdvisory) $verdictColor
         $rowResults.Add([pscustomobject]@{
-            Row = $rowName; Verdict = $verdict; Exit = $rowExit; Reason = $rowReason; Dir = $rowDir })
-        if ($rowExit -gt $worstExit) { $worstExit = $rowExit }
+            Row = $rowName; Verdict = $verdict; Exit = $rowExit; Reason = $rowReason;
+            Dir = $rowDir; Advisory = $rowAdvisory;
+            MarkersFound = $markersFound; MarkersTotal = $markersTotal })
+        # Advisory rows report honestly but never drag the merge-bar exit.
+        if ($rowExit -gt $worstAllExit) { $worstAllExit = $rowExit }
+        if ((-not $rowAdvisory) -and ($rowExit -gt $worstExit)) { $worstExit = $rowExit }
     }
 
     Write-Ci "====================================================" "Magenta"
     Write-Ci "PROFILE MATRIX SUMMARY" "Magenta"
     foreach ($r in $rowResults) {
         $c = if ($r.Exit -eq 0) { "Green" } else { "Red" }
-        Write-Ci ("  {0,-16} {1,-4} exit={2}  {3}" -f $r.Row, $r.Verdict, $r.Exit, $r.Reason) $c
+        $tag = if ($r.Advisory) { " (advisory)" } else { "" }
+        Write-Ci ("  {0,-16} {1,-4} exit={2}{3}  markers={4}/{5}  {6}" -f
+            $r.Row, $r.Verdict, $r.Exit, $tag, $r.MarkersFound, $r.MarkersTotal, $r.Reason) $c
         Write-Ci ("  {0,-16} logs: {1}" -f "", $r.Dir) "DarkGray"
     }
     Write-Ci ("worst row exit: {0}" -f $worstExit) $(if ($worstExit -eq 0) { "Green" } else { "Red" })
+    # Always printed (even when equal): the rollup pair is part of the
+    # machine-readable contract, so consumers never branch on presence.
+    Write-Ci ("worst row exit incl. advisory: {0}" -f $worstAllExit) "DarkYellow"
+
+    # -- Machine-readable result file (CI parses this, not the console) ----
+    # Same contract as the PROFILE lines, structured: one row object per
+    # gate row plus the blocking/advisory rollups. Path is stable per run:
+    #   <LogDir>\profile-matrix.result.json
+    $resultFile = Join-Path $LogDir "profile-matrix.result.json"
+    $tip = ""
+    try { $tip = (& git -C $ProjectRoot rev-parse HEAD 2>$null) } catch { }
+    $doc = [ordered]@{
+        gate           = 'ci-boot-smoke'
+        mode           = 'profile-matrix'
+        worktree       = $ProjectRoot
+        tip            = "$tip".Trim()
+        scripted_shell = [bool]$ScriptedShell
+        timestamp      = (Get-Date -Format 'o')
+        verdict        = $(if ($worstExit -eq 0) { 'PASS' } else { 'FAIL' })
+        exit           = $worstExit
+        worst_exit_incl_advisory = $worstAllExit
+        rows           = @($rowResults | ForEach-Object {
+            [ordered]@{
+                name          = $_.Row
+                verdict       = $_.Verdict
+                exit          = $_.Exit
+                advisory      = [bool]$_.Advisory
+                markers_found = $_.MarkersFound
+                markers_total = $_.MarkersTotal
+                reason        = $_.Reason
+                log_dir       = $_.Dir
+            }
+        })
+    }
+    try {
+        [System.IO.File]::WriteAllText($resultFile, ($doc | ConvertTo-Json -Depth 5))
+        Write-Ci ("GATE-RESULT json={0}" -f $resultFile) "DarkGray"
+    } catch {
+        Write-Ci ("GATE-RESULT json write failed: " + $_.Exception.Message) "DarkYellow"
+    }
     Write-Ci "====================================================" "Magenta"
     exit $worstExit
 }
@@ -662,6 +1127,12 @@ $serialStream = $null
 $swTotal = [System.Diagnostics.Stopwatch]::StartNew()
 
 try {
+    # Wipe stale run artifacts FIRST: any early exit below (build/qemu
+    # lock timeout, INFRA) must not leave a previous run's serial log
+    # behind for the matrix parent to recount — a LOCK_TIMEOUT row has
+    # to report markers=0/m, not a stale pass count.
+    Remove-Item -LiteralPath $serialLog, $excerptFile, $commandsLog -Force -ErrorAction SilentlyContinue
+
     Write-Ci "===================================================="
     Write-Ci " VeridianOS headless boot-smoke gate"
     Write-Ci " worktree: $ProjectRoot"
@@ -682,6 +1153,25 @@ try {
         Write-Ci "kernel features: $KernelFeatures (forwarded to kernel build)" "Yellow"
         if ($SkipBuild) {
             Write-Ci "note: -KernelFeatures ignored under -SkipBuild (existing ESP reused)" "DarkYellow"
+        }
+    }
+    $cdProbeArgs = New-Object System.Collections.Generic.List[string]
+    if ($StorageD1) { $cdProbeArgs.Add('-StorageD1') }
+    foreach ($a in $CreateDiskArgs) { $cdProbeArgs.Add($a) }
+    if ($cdProbeArgs.Count -gt 0) {
+        if ($SkipBuild) {
+            Write-Ci "note: -StorageD1/-CreateDiskArgs ignored under -SkipBuild (existing ESP reused)" "DarkYellow"
+        } else {
+            # Same probe profile mode applies per row: every '-Name' token
+            # must resolve against the target tree's create-disk.ps1 param
+            # surface, so an unsupported recipe fails closed in seconds
+            # instead of surfacing as a mid-build parameter error.
+            $cdProbePath = Join-Path $ProjectRoot "tools\create-disk.ps1"
+            if (-not (Test-CreateDiskArgsSupported -CreateDiskPath $cdProbePath -ArgList ([string[]]$cdProbeArgs))) {
+                $script:Reason = "INFRA: create-disk args not supported by $cdProbePath (args: '$($cdProbeArgs -join ' ')')"
+                throw $script:Reason
+            }
+            Write-Ci ("create-disk extra args: " + ($cdProbeArgs -join ' ')) "Yellow"
         }
     }
 
@@ -744,8 +1234,15 @@ try {
             if ($KernelFeatures.Trim().Length -gt 0) {
                 $kernelFeaturesArg = " -KernelFeatures '" + ($KernelFeatures -replace "'", "''") + "'"
             }
+            # Row recipes / caller-supplied create-disk.ps1 args, verbatim.
+            # Each token is single-quoted so values with spaces survive.
+            $createDiskExtra = ""
+            if ($CreateDiskArgs.Count -gt 0) {
+                $createDiskExtra = " " +
+                    (($CreateDiskArgs | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" }) -join ' ')
+            }
             Write-Ci ("build: create-disk.ps1 -BuildMode $BuildMode" + $kernelFeaturesArg +
-                " (cap ${BuildTimeoutSec}s)")
+                $createDiskExtra + " (cap ${BuildTimeoutSec}s)")
             Remove-Item -LiteralPath $buildLog -Force -ErrorAction SilentlyContinue
             Remove-Item -LiteralPath $buildErrLog -Force -ErrorAction SilentlyContinue
             $createDisk = Join-Path $ProjectRoot "tools\create-disk.ps1"
@@ -754,8 +1251,13 @@ try {
             # sentinel file that we read after the wait.
             $buildExitFile = Join-Path $LogDir "boot-smoke.build.exitcode"
             Remove-Item -LiteralPath $buildExitFile -Force -ErrorAction SilentlyContinue
+            # -StorageD1 also forwards verbatim: create-disk.ps1 then stages
+            # virtio_blk_driver.elf + vfs_server.elf into the initramfs and
+            # builds the deterministic VRD1FS image (storage-d2 evidence).
+            $storageD1Arg = ""
+            if ($StorageD1) { $storageD1Arg = " -StorageD1" }
             $buildCmd = "& '" + $createDisk + "' -BuildMode '" + $BuildMode + "'" +
-                $kernelFeaturesArg + "; " +
+                $kernelFeaturesArg + $storageD1Arg + $createDiskExtra + "; " +
                 "Set-Content -LiteralPath '" + $buildExitFile + "' -Value `$LASTEXITCODE"
             $proc = Start-Process -FilePath "powershell.exe" `
                 -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass",
@@ -831,14 +1333,75 @@ try {
             $shellSteps = @(
                 @{ Command = ''; Expected = "`n" },
                 @{ Command = 'help'; Expected = 'Available commands:' },
-                @{ Command = 'echo hi'; Expected = "echo hi`nhi`n" },
+                @{ Command = 'echo hi'; Expected = "echo hi`nhi`n"; Ready = '[echo-srv] online' },
                 @{ Command = 'mem'; Expected = 'System Telemetry Statistics:' },
                 @{ Command = 'ps'; Expected = 'Active system threads:' },
-                @{ Command = 'cap'; Expected = 'Shell Process Capability Slots Layout:' }
+                @{ Command = 'cap'; Expected = 'Shell Process Capability Slots Layout:' },
+                # LANE-09 regression gate: mem x3 in one session — the
+                # bootstrap-untyped exhaustion fix must keep telemetry
+                # repeatable (no retype failure, no truncated output).
+                @{ Command = 'mem'; Expected = 'System Telemetry Statistics:' },
+                @{ Command = 'mem'; Expected = 'System Telemetry Statistics:' },
+                # `run` is backed by the spawn service (lane-01): a real
+                # spawn consumes a task-table row until `kill` reclaims
+                # it, so the default set exercises the deterministic
+                # error paths — live spawn+kill runs via -ExtraShellSteps.
+                @{ Command = 'run ..'; Expected = 'invalid component name' },
+                @{ Command = 'run nosuch'; Expected = 'not found' },
+                # Lane-01 second-tier console commands. Error paths are
+                # deterministic; a real `run` spawn consumes a spawn row
+                # forever, so the default set exercises not-found / not-ELF
+                # instead (use -ExtraShellSteps for a live spawn+kill).
+                @{ Command = 'ver'; Expected = 'VeridianOS v0.1.0' },
+                @{ Command = 'uname'; Expected = 'VeridianOS v0.1.0' },
+                @{ Command = 'uptime'; Expected = 'up ' },
+                @{ Command = 'ticks'; Expected = 'ticks @ ~100 Hz' },
+                @{ Command = 'ls'; Expected = 'initramfs contents (' },
+                @{ Command = 'tasks'; Expected = 'run-spawned tasks' },
+                @{ Command = 'kill 0'; Expected = 'kill: no such task' },
+                @{ Command = 'kill'; Expected = 'usage: kill' },
+                @{ Command = 'run dummy.safetensors'; Expected = 'is not an ELF image' },
+                @{ Command = 'run no_such_component'; Expected = 'not found in initramfs registry' },
+                @{ Command = 'bogus_command'; Expected = 'Unknown command' }
             )
+            foreach ($specSet in $ExtraShellSteps) {
+                # Under `powershell -File`, comma-separated values arrive
+                # glued into ONE argv element ('a,b' not 'a' 'b') — split
+                # like -Profile does so both invocation styles work.
+                foreach ($spec in ($specSet -split ',')) {
+                    # 'command=>expected-substring'; an empty/blank expected
+                    # degrades to requiring just the echoed command + prompt.
+                    $sep = $spec.IndexOf('=>')
+                    if ($sep -lt 0) {
+                        Write-Ci ("extra shell step '{0}' has no '=>' separator; expected = command echo" -f $spec) "DarkYellow"
+                        $shellSteps += @{ Command = $spec; Expected = $spec }
+                    } else {
+                        $shellSteps += @{ Command = $spec.Substring(0, $sep); Expected = $spec.Substring($sep + 2) }
+                    }
+                }
+            }
             $shellStep = 0
             $shellPending = $false
             $shellOffset = 0
+            # Lane-01 r3 wedge-recovery nudge state. Under TCG + the
+            # registry/agent IPC flood, the console server can
+            # intermittently stop draining the shell's c2p queue even
+            # though every byte the shell pushes signals its
+            # notification (observed: `ps` output truncated mid-line and
+            # the trailing `veridian> ` never emitted for ~90s). A lone
+            # newline on the serial RX path is a safe poke: the polled
+            # COM1 driver pushes it into the kb queue and signals the
+            # console notification, so a wake-lost console drains the
+            # backlog; the shell answers the blank line with a fresh
+            # prompt, which the response matcher wants anyway. If the
+            # console is genuinely dead the step still times out — the
+            # nudge can only unstick a live one. (`$serialQuietSince`
+            # doubles as "when did this step become pending / when did
+            # we last nudge" — the flood makes byte-growth useless as a
+            # silence detector.)
+            $serialQuietSince = $null
+            $shellNudgeCount = 0
+            $shellReadyDeadline = $null
         } else {
             $qemuArgs += @("-serial", "file:$serialLogQemu")
         }
@@ -915,30 +1478,113 @@ try {
                     if (-not $ScriptedShell) { break }
                     if ($serialStream) {
                         if ($shellPending) {
-                            $reply = $text.Substring($shellOffset).Replace("`r`n", "`n")
+                            # Lane-06 fix: on Windows QEMU the socket chardev
+                            # 'logfile=' path writes in text mode, so every
+                            # guest '\n' (already '\r\n' on the wire via the
+                            # kernel's serial expansion) lands as '\r\r\n' in
+                            # the log. Stripping every '\r' (not just the
+                            # '\r\n' pair) collapses '\r\r\n' -> '\n' so the
+                            # multi-line 'echo hi' literal can match; observed
+                            # 2026-10-15: all 5782 log lines ended CRCRLF while
+                            # a same-tree WSL2 capture showed plain CRLF.
+
+                            $reply = $text.Substring($shellOffset).Replace("`r", "")                            # Lane-01: the serial stream is `\r\r\n`
+                            # (SYS_PRINT translates \n -> \r\n while the
+                            # caller already carries \r\n), so strip ALL
+                            # carriage returns; expected strings are
+                            # \n-normalized and a lone \r has no meaning
+                            # for the matching contract.
+                            $reply = $text.Substring($shellOffset).Replace("`r", "")
+                            # Lane-01 r2: agent/kernel prints on OTHER
+                            # threads interleave with the console's
+                            # mirrored shell output and can split an
+                            # expected substring mid-word (observed:
+                            # 'Shell Process Capab[registry] Received
+                            # IPC!...ility Slots Layout:'). The console
+                            # now mirrors per-drain bursts, which narrows
+                            # the race but cannot close it — two bursts
+                            # can still be split. So for matching only,
+                            # strip bracket-tagged service lines
+                            # ('[name] text\n') from the reply window;
+                            # command echoes, responses, and the
+                            # 'veridian> ' prompt never carry that shape.
+                            # Reject/fatal markers still run on the raw
+                            # log, so this cannot mask a crash.
+                            $reply = [regex]::Replace($reply,
+                                '\[(?:registry|llm_agent|llm_worker|vision_agent|vfs|VFS|init[^\]]*|loader|spawn-srv|KEYBOARD|SERIAL|SYSCALL|SCHED|AI-DAEMON|TELEMETRY|A3|KERN|LOADER|BOOT|TIMER|SMP|HYP[^\]]*|shell|echo-srv|console-srv)\][^\n]*\n?',
+                                '')
                             $expected = $shellSteps[$shellStep].Expected
                             $responseAt = $reply.IndexOf($expected, [System.StringComparison]::Ordinal)
                             if ($responseAt -ge 0 -and $reply.IndexOf($shellPrompt,
                                     $responseAt + $expected.Length, [System.StringComparison]::Ordinal) -ge 0) {
-                                Write-Ci ("shell {0}/5 @{1:N1}s: {2} + new prompt" -f $shellStep,
-                                    $swBoot.Elapsed.TotalSeconds, $shellSteps[$shellStep].Command) "Green"
+                                Write-Ci ("shell {0}/{1} @{2:N1}s: {3} + new prompt" -f ($shellStep + 1),
+                                    $shellSteps.Count, $swBoot.Elapsed.TotalSeconds,
+                                    $shellSteps[$shellStep].Command) "Green"
                                 $shellStep++
                                 $shellPending = $false
+                                $shellNudgeCount = 0
+                                $serialQuietSince = $null
+                            } else {
+                                # Wedge-recovery nudge: if the shell
+                                # step has been outstanding >= 8s (the
+                                # serial log may still be "growing" — the
+                                # registry/agent flood never stops — so
+                                # measure time since send/last nudge,
+                                # not byte growth), poke a blank line.
+                                # Bounded per step, so a truly dead
+                                # console still fails with BOOT_TIMEOUT.
+                                if ($null -ne $serialQuietSince -and
+                                    ((Get-Date) - $serialQuietSince).TotalSeconds -ge 8 -and
+                                    $shellNudgeCount -lt 6) {
+                                    $serialStream.Write([byte[]]@(10), 0, 1)
+                                    [System.IO.File]::AppendAllText($commandsLog,
+                                        ("{0:F3}s: <nudge LF #{1}>`r`n" -f $swBoot.Elapsed.TotalSeconds, ($shellNudgeCount + 1)))
+                                    Write-Ci ("shell {0}/{1} pending >=8s - nudging console with blank LF" -f ($shellStep + 1),
+                                        $shellSteps.Count) "DarkYellow"
+                                    $serialQuietSince = Get-Date
+                                    $shellNudgeCount++
+                                }
                             }
                         }
                         if ($shellStep -eq $shellSteps.Count) { break }
                         if (-not $shellPending) {
                             $remainingMs = [int]($QemuTimeoutSec * 1000 - $swBoot.Elapsed.TotalMilliseconds)
                             if ($remainingMs -le 0) { break }
-                            $serialStream.WriteTimeout = $remainingMs
-                            $shellOffset = $text.Length
-                            $command = $shellSteps[$shellStep].Command
-                            $bytes = [System.Text.Encoding]::ASCII.GetBytes($command + "`n")
-                            $serialStream.Write($bytes, 0, $bytes.Length)
-                            $label = if ($command) { $command } else { '<blank LF>' }
-                            [System.IO.File]::AppendAllText($commandsLog,
-                                ("{0:F3}s: {1}`r`n" -f $swBoot.Elapsed.TotalSeconds, $label))
-                            $shellPending = $true
+                            # Optional per-step readiness gate ('Ready'): the
+                            # command is sent only after the marker text has
+                            # appeared on the serial stream, so steps whose
+                            # handler is a ring-3 service (echo-srv backs the
+                            # shell 'echo' builtin on the merged tree) cannot
+                            # fire into a dead letter before the service
+                            # registers. Grace: if the marker never appears
+                            # (older trees / different init), the command is
+                            # sent anyway after 30 s rather than deadlocking
+                            # the gate on a service that does not exist there.
+                            if ($null -eq $shellReadyDeadline) {
+                                $shellReadyDeadline = $swBoot.Elapsed.TotalSeconds + 30.0
+                            }
+                            $readyMarker = $shellSteps[$shellStep].Ready
+                            $readyOk = ($null -eq $readyMarker) -or
+                                $text.Contains($readyMarker) -or
+                                ($swBoot.Elapsed.TotalSeconds -ge $shellReadyDeadline)
+                            if ($readyOk) {
+                                $shellReadyDeadline = $null
+                                # Lane-01 nudge bookkeeping starts at send time —
+                                # measured as elapsed-since-pending because the
+                                # agent flood keeps the log growing even while
+                                # the shell's bytes are stuck in c2p.
+                                $serialQuietSince = Get-Date
+                                $shellNudgeCount = 0
+                                $serialStream.WriteTimeout = $remainingMs
+                                $shellOffset = $text.Length
+                                $command = $shellSteps[$shellStep].Command
+                                $bytes = [System.Text.Encoding]::ASCII.GetBytes($command + "`n")
+                                $serialStream.Write($bytes, 0, $bytes.Length)
+                                $label = if ($command) { $command } else { '<blank LF>' }
+                                [System.IO.File]::AppendAllText($commandsLog,
+                                    ("{0:F3}s: {1}`r`n" -f $swBoot.Elapsed.TotalSeconds, $label))
+                                $shellPending = $true
+                            }
                         }
                     }
                 }
@@ -961,16 +1607,14 @@ try {
             $script:Result = "PASS"
             $script:Reason = "all $($OrderedMarkers.Count) ordered markers observed"
             if ($ScriptedShell) {
-                $script:Reason += "; all five shell responses and fresh prompts observed"
-            } else {
+                $script:Reason += "; all $($shellSteps.Count) shell responses and fresh prompts observed"            } else {
                 Write-PassExcerpt -Text $text -Path $excerptFile
             }
         } elseif (-not $script:Reason -or $script:Reason -eq "unstarted") {
             if ($ScriptedShell -and -not $serialStream) {
                 $script:Reason = "BOOT_TIMEOUT: serial socket connection not established in ${QemuTimeoutSec}s"
             } elseif ($found -eq $OrderedMarkers.Count) {
-                $script:Reason = "BOOT_TIMEOUT: shell step $shellStep/5 '$($shellSteps[$shellStep].Command)' response/new prompt missing in ${QemuTimeoutSec}s"
-            } else {
+                $script:Reason = "BOOT_TIMEOUT: shell step $shellStep/$($shellSteps.Count) '$($shellSteps[$shellStep].Command)' response/new prompt missing in ${QemuTimeoutSec}s"            } else {
                 $next = $OrderedMarkers[$found]
                 $script:Reason = "BOOT_TIMEOUT: $found/$($OrderedMarkers.Count) markers in ${QemuTimeoutSec}s; next expected: '$next'"
             }

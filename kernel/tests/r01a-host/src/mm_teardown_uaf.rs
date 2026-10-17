@@ -36,7 +36,7 @@ mod tests {
     use crate::sched::scheduler;
     use std::collections::BTreeSet;
 
-    static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    use crate::test_sync::SHARED_STATE as TEST_LOCK;
 
     fn fresh_space() -> Box<CapabilitySpace> {
         const EMPTY: CapabilitySpace = CapabilitySpace::new();
@@ -96,7 +96,7 @@ mod tests {
         let vspace = PhysAddr::new(0x0303_0000);
         let leaf_a = PhysAddr::new(0x0090_0000);
         let leaf_b = PhysAddr::new(0x0090_1000);
-        vmm::register_vspace(vspace, 0);
+        vmm::register_vspace(vspace, crate::cap::capability::OWNER_ROOT_NONE);
         let mut pt = PageTableManager::new_for_process(vspace);
         pt.map_page(VirtAddr::new(0x0000_0040_0000), leaf_a);
         pt.map_page(VirtAddr::new(0x0000_0040_1000), leaf_b);
@@ -142,7 +142,7 @@ mod tests {
         let vspace = PhysAddr::new(0x0304_0000);
         let stack_phys = PhysAddr::new(0x0091_0000);
         let stack_va = 0x0000_7F20_0000u64;
-        vmm::register_vspace(vspace, 0);
+        vmm::register_vspace(vspace, crate::cap::capability::OWNER_ROOT_NONE);
         let mut pt = PageTableManager::new_for_process(vspace);
         pt.map_page(VirtAddr::new(stack_va), stack_phys);
 
@@ -162,7 +162,7 @@ mod tests {
         let vspace2 = PhysAddr::new(0x0305_0000);
         let stack2 = PhysAddr::new(0x0092_0000);
         let stack2_va = 0x0000_7F30_0000u64;
-        vmm::register_vspace(vspace2, 0);
+        vmm::register_vspace(vspace2, crate::cap::capability::OWNER_ROOT_NONE);
         PageTableManager::new_for_process(vspace2)
             .map_page(VirtAddr::new(stack2_va), stack2);
         let _ = PMM.lock().take_free_log();

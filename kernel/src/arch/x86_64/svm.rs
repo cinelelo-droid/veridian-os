@@ -103,9 +103,27 @@ const VMCB_SAVE_RFLAGS: usize = 0x570;
 const VMCB_SAVE_RIP: usize = 0x578;
 const VMCB_SAVE_RSP: usize = 0x5d8;
 const VMCB_SAVE_RAX: usize = 0x5f8;
+// Syscall/swapgs MSR block in the VMCB save area (AMD APM Vol. 2, Table B-1).
+// Guest WRMSRs to these registers must land in the VMCB: SYSCALL, SYSENTER,
+// SYSRET and SWAPGS read the architectural state from the VMCB, not from the
+// emulator's shadow copy of the MSR file.
+const VMCB_SAVE_STAR: usize = 0x600;
+const VMCB_SAVE_LSTAR: usize = 0x608;
+const VMCB_SAVE_CSTAR: usize = 0x610;
+const VMCB_SAVE_SFMASK: usize = 0x618;
+const VMCB_SAVE_KERNEL_GS_BASE: usize = 0x620;
+const VMCB_SAVE_SYSENTER_CS: usize = 0x628;
+const VMCB_SAVE_SYSENTER_ESP: usize = 0x630;
+const VMCB_SAVE_SYSENTER_EIP: usize = 0x638;
 const VMCB_SAVE_CR2: usize = 0x640;
 const VMCB_SAVE_G_PAT: usize = 0x648;
 
+/// Intercept bit 0 (VMCB offset 0x00c, intercept_misc1): physical
+/// maskable-interrupt interception. Set only under linux-guest-preempt —
+/// a pending host interrupt during guest mode then yields #VMEXIT 0x60
+/// instead of vectoring into the guest's IDT.
+#[cfg(feature = "linux-guest-preempt")]
+const SVM_INTERCEPT_INTR: u64 = 1 << 0;
 const SVM_INTERCEPT_CPUID: u64 = 1 << 18;
 const SVM_INTERCEPT_HLT: u64 = 1 << 24;
 const SVM_INTERCEPT_IOIO: u64 = 1 << 27;
@@ -161,10 +179,63 @@ const LINUX_FAIL_EXIT_LIMIT: u64 = 0x104;
 const LINUX_FIRST_UNSUPPORTED_NONE: u64 = 0;
 const LINUX_VERSION_MARKER: &[u8] = b"Linux version";
 const LINUX_INIT_MARKER: &[u8] = b"Run /init as init process";
+const LINUX_USERSPACE_MARKER: &[u8] = b"VeridianOS Linux guest init reached";
 const LINUX_PANIC_MARKER: &[u8] = b"Kernel panic";
 const LINUX_OOPS_MARKER: &[u8] = b"Oops";
+/// Lane04 deep-init payload terminal marker (kernel/payloads/
+/// linux-lane04deep): emitted after the payload's mount/procfs/dev/exec
+/// sequence completes. A payload that never prints it simply falls back
+/// to the post-userspace grace bound.
+const LINUX_PAYLOAD_DONE_MARKER: &[u8] = b"lane04 deep-init sequence complete";
+/// Lane04 interactive-session marker: the shell payload's /init writes
+/// this line to the console (COM1) immediately before spawning the
+/// shell on guest ttyS1. It opts the run into the interactive-session
+/// budget — the post-init/post-userspace graces stop applying and the
+/// run instead ends on the first of:
+///   (a) the payload-done drain (shell exited → init emits DONE),
+///   (b) COM2 quiet for `LINUX_SESSION_QUIET_EXITS` exits, or
+///   (c) the absolute cap `LINUX_SESSION_MAX_EXITS` from the marker.
+/// Payloads that never emit the marker keep the original contract —
+/// every bound stays exit-budgeted either way.
+const LINUX_SHELL_SESSION_MARKER: &[u8] = b"lane04 interactive shell up";
+/// Quiet-exit bound for an armed interactive session: if neither the
+/// guest nor the host has touched COM2 for this many exits the session
+/// is declared idle and the run stops. Sized generously — an hlt-idle
+/// guest burns exits at the nested-virt round-trip rate (~tens of µs
+/// each), so this is a few wall-clock seconds of silence.
+const LINUX_SESSION_QUIET_EXITS: u64 = 150_000;
+/// Absolute session cap added to the marker's exit index — bounds a
+/// session that never goes quiet (host keeps poking the socket).
+const LINUX_SESSION_MAX_EXITS: u64 = 2_000_000;
+// Bounded post-/init grace: after the kernel-side "Run /init" printk, payload
+// PID 1 still needs a bounded window of VM-exits to emit its userspace banner
+// (docs/phase-11_5-linux-guest-payload.md). The post-userspace window is no
+// longer a trailing drain: the deep-init payload emits the contract marker
+// *first* and then mounts filesystems, reads /proc and fork+execs a helper —
+// tens of thousands of exits of real work — while a payload that prints the
+// completion marker ends the run after the short drain bound instead.
+// Accumulator-PIT note (lane04): these graces are counted in VM-exits,
+// and the exit count buys less guest progress now that the timer is
+// real — delay/probe loops calibrated against a truthful wall clock
+// (i8042 waits, udelay spin windows) take the exits their *measured*
+// time requires rather than collapsing under the old exit-rate
+// jiffies. Sized for the corrected timing regime.
+const LINUX_POST_INIT_GRACE_EXITS: u64 = 96_000;
+const LINUX_POST_USERSPACE_GRACE_EXITS: u64 = 120_000;
+/// Post-completion drain: enough exits for the payload's trailing
+/// poweroff attempt (printk bytes + the ACPI/reset port poke) to land
+/// or fail before the VM stops.
+const LINUX_PAYLOAD_DRAIN_EXITS: u64 = 2_048;
 const UART_COM1_BASE: u16 = 0x03f8;
 const UART_COM1_LAST: u16 = UART_COM1_BASE + 7;
+/// COM2 — the lane04 interactive transport. Guest ttyS1 (0x2f8, IRQ3) is
+/// emulated by `SvmLinuxUart2` and bridged byte-for-byte onto the
+/// machine's physical COM2 (`crate::serial::SERIAL2`), which QEMU wires
+/// to the second `-serial` backend (a unix socket under the WSL2-KVM
+/// profile). Transport-only: no GCP framing lives here — COM1 remains
+/// the lane05 protocol channel.
+const UART_COM2_BASE: u16 = 0x02f8;
+const UART_COM2_LAST: u16 = UART_COM2_BASE + 7;
 const UART_RBR_THR_DLL: u16 = 0;
 const UART_IER_DLM: u16 = 1;
 const UART_IIR_FCR: u16 = 2;
@@ -174,9 +245,23 @@ const UART_LSR_OFFSET: u16 = 5;
 const UART_MSR: u16 = 6;
 const UART_SCR: u16 = 7;
 const UART_LCR_DLAB: u8 = 1 << 7;
-const UART_IIR_NO_INTERRUPT: u8 = 1;
-const UART_LSR_THRE: u8 = 1 << 5;
-const UART_LSR_TEMT: u8 = 1 << 6;
+// Interrupt/line-status bit values are owned by the shared pure module
+// `arch::x86_64::uart16550` (THRI/RDAI pending conditions and the IIR
+// priority readback all live there now, shared with the VMX backend) —
+// the aliases below keep the local names the register-file code was
+// written against. Note on the THRI model: real 16550 semantics report
+// `IIR.THRI` pending whenever IER.THRI is armed and THR is empty; the
+// guest 8250 `__start_tx` reads IIR immediately after arming THRI and
+// pushes the xmit ring synchronously when it sees that code — without
+// it, guest tty writes sit in the xmit buffer forever waiting on a TX
+// interrupt the model would never deliver.
+const UART_IIR_NO_INTERRUPT: u8 = super::uart16550::IIR_NO_INTERRUPT;
+/// FCR bit: reset/discard the receive FIFO.
+#[cfg(feature = "guest-control")]
+const UART_FCR_CLEAR_RX: u8 = 1 << 1;
+const UART_LSR_DR: u8 = super::uart16550::LSR_DR;
+const UART_LSR_THRE: u8 = super::uart16550::LSR_THRE;
+const UART_LSR_TEMT: u8 = super::uart16550::LSR_TEMT;
 const UART_LINE_BUFFER_SIZE: usize = 160;
 const IO_PORT_POST_DELAY: u16 = 0x0080;
 const PIC1_CMD: u16 = 0x0020;
@@ -199,6 +284,7 @@ const PCI_CONFIG_DATA_LAST: u16 = 0x0cff;
 const ACPI_PM_BASE: u16 = 0xc000;
 const ACPI_PM_LAST: u16 = 0xc00b;
 
+const SVM_EXIT_INTR: u64 = 0x060;
 const SVM_EXIT_CPUID: u64 = 0x072;
 const SVM_EXIT_HLT: u64 = 0x078;
 const SVM_EXIT_IOIO: u64 = 0x07b;
@@ -892,6 +978,7 @@ struct SvmExitSnapshot {
     exitintinfo: u64,
     rip: u64,
     nrip: u64,
+    cpl: u8,
 }
 
 impl SvmExitSnapshot {
@@ -903,6 +990,7 @@ impl SvmExitSnapshot {
             exitintinfo: vmcb.read_exitintinfo()?,
             rip: vmcb.read_rip()?,
             nrip: vmcb.read_nrip()?,
+            cpl: vmcb.read_u8(VMCB_SAVE_CPL)?,
         })
     }
 
@@ -1112,6 +1200,23 @@ impl VmcbPage {
             misc1 |= SVM_INTERCEPT_HLT;
         } else {
             misc1 &= !SVM_INTERCEPT_HLT;
+        }
+        self.write_u64(VMCB_CONTROL_INTERCEPT_MISC1, misc1)
+    }
+
+    /// Lane04 linux-guest-preempt: arm or disarm the physical-INTR
+    /// intercept — a pending host interrupt (the 10 ms LAPIC periodic
+    /// source armed for the run) then pulls a #VMEXIT out of the guest
+    /// instead of vectoring into the guest's IDT, so the exit loop gets
+    /// a bounded-cadence boundary to inject accrued IRQ0 ticks even
+    /// while the guest never halts.
+    #[cfg(feature = "linux-guest-preempt")]
+    pub(crate) fn set_intr_intercept(&mut self, enable: bool) -> Result<(), SvmError> {
+        let mut misc1 = self.read_u64(VMCB_CONTROL_INTERCEPT_MISC1)?;
+        if enable {
+            misc1 |= SVM_INTERCEPT_INTR;
+        } else {
+            misc1 &= !SVM_INTERCEPT_INTR;
         }
         self.write_u64(VMCB_CONTROL_INTERCEPT_MISC1, misc1)
     }
@@ -1709,6 +1814,8 @@ fn svm_linux_payload_missing_report() -> crate::arch::x86_64::vmx::LinuxGuestSmo
         uart_output_seen: false,
         linux_version_seen: false,
         init_reached: false,
+        userspace_seen: false,
+        payload_done_seen: false,
         guest_panic_seen: false,
         hlt_seen: false,
         exit_count: 0,
@@ -1735,7 +1842,12 @@ struct SvmLinuxUartEvent {
     line_flushed: bool,
     linux_version_seen: bool,
     init_reached: bool,
+    userspace_seen: bool,
+    payload_done_seen: bool,
     panic_seen: bool,
+    /// The lane04 shell payload announced an interactive COM2 session —
+    /// arms the session budget in `SvmLinuxRunState`.
+    shell_session_open: bool,
 }
 
 #[cfg(feature = "hypervisor-linux-smoke")]
@@ -1756,10 +1868,108 @@ struct SvmLinuxUart {
     line_buffer: [u8; UART_LINE_BUFFER_SIZE],
     line_len: usize,
     saw_output: bool,
+    /// GCP session bound to this UART's byte stream (lane05 r3): guest
+    /// THR writes feed the protocol decoder, RBR reads drain the
+    /// channel's TX queue, LSR.DR / IIR.RDAI reflect queue occupancy.
+    /// Present only when `guest-control` is compiled in.
+    #[cfg(feature = "guest-control")]
+    channel: crate::guest_control::channel::GuestChannel,
+    /// Level-latch for the COM1 (IRQ4) injection edge: asserted after an
+    /// EVENTINJ while any UART interrupt source (RX data under the
+    /// channel, or the THR-empty condition) is pending, cleared when all
+    /// sources drain — a level-triggered line reasserts only after the
+    /// guest services the cause.
+    irq_asserted: bool,
 }
+
+/// Local supervisor HELLO for the GCP channel on COM1 (lane05 r3). The
+/// offer is the ratified request-direction root plus whatever extension
+/// drafts are compiled (`EXTENSION_FEATURES` folds to
+/// `FEATURE_GUEST_EXEC` under `gcp-exec`, else 0 — the feature tables
+/// enforce that mask either way). Identity fields are per-launch
+/// constants: opaque instance tags, not authentication material. The
+/// version span is 1.0..=1.1 so a non-zero feature word is legal, and
+/// `max_message_len` advertises the channel's real RX bound — a peer
+/// sending a bigger frame is honestly told its size limit up front.
+#[cfg(feature = "guest-control")]
+fn svm_linux_supervisor_hello() -> crate::guest_control::wire::HelloPayload {
+    use crate::guest_control::channel::CHANNEL_RX_CAPACITY;
+    use crate::guest_control::wire::{
+        HelloPayload, Role, Version, VersionRange, EXTENSION_FEATURES,
+        FEATURE_BIDIRECTIONAL_REQUESTS, MAX_SUPPORTED_MINOR, MIN_SUPPORTED_MINOR, SUPPORTED_MAJOR,
+    };
+    HelloPayload {
+        role: Role::Supervisor,
+        versions: VersionRange::new(
+            Version {
+                major: SUPPORTED_MAJOR,
+                minor: MIN_SUPPORTED_MINOR,
+            },
+            Version {
+                major: SUPPORTED_MAJOR,
+                minor: MAX_SUPPORTED_MINOR,
+            },
+        ),
+        minimum_acceptable: Version {
+            major: SUPPORTED_MAJOR,
+            minor: MIN_SUPPORTED_MINOR,
+        },
+        epoch: GCP_SESSION_EPOCH,
+        instance_id: GCP_SUPERVISOR_INSTANCE,
+        features: FEATURE_BIDIRECTIONAL_REQUESTS | EXTENSION_FEATURES,
+        max_message_len: CHANNEL_RX_CAPACITY as u32,
+        max_pending_requests: 16,
+        session_nonce: GCP_SUPERVISOR_NONCE,
+    }
+}
+
+/// Session constants for the COM1 GCP channel (lane05 r3). The timeout is
+/// in *exit counts* — the SVM exit handler is the only logical clock this
+/// binding has; a production binding would pass timer ticks.
+#[cfg(feature = "guest-control")]
+const GCP_SESSION_EPOCH: u64 = 1;
+/// Opaque supervisor instance tag for this launch.
+#[cfg(feature = "guest-control")]
+const GCP_SUPERVISOR_INSTANCE: u64 = 0x5645_5249_4449_4101;
+/// Opaque per-session nonce for this launch (not a cryptographic token).
+#[cfg(feature = "guest-control")]
+const GCP_SUPERVISOR_NONCE: u64 = 0x4756_4d5f_4e4f_4e43;
+/// Peer-HELLO window in VM-exit ticks (covers the whole smoke budget).
+#[cfg(feature = "guest-control")]
+const GCP_HELLO_TIMEOUT_TICKS: u64 = 60_000;
 
 #[cfg(feature = "hypervisor-linux-smoke")]
 impl SvmLinuxUart {
+    #[cfg(feature = "guest-control")]
+    fn new() -> Self {
+        let channel: crate::guest_control::channel::GuestChannel =
+            crate::guest_control::channel::GuestChannel::new(
+                svm_linux_supervisor_hello(),
+                GCP_HELLO_TIMEOUT_TICKS,
+            )
+            .expect("statically-valid supervisor HELLO and non-zero timeout");
+        Self {
+            rbr: 0,
+            thr: 0,
+            ier: 0,
+            iir: UART_IIR_NO_INTERRUPT,
+            fcr: 0,
+            lcr: 0,
+            mcr: 0,
+            lsr: UART_LSR_THRE | UART_LSR_TEMT,
+            msr: 0,
+            scr: 0,
+            dll: 0,
+            dlm: 0,
+            line_buffer: [0; UART_LINE_BUFFER_SIZE],
+            line_len: 0,
+            saw_output: false,
+            channel,
+            irq_asserted: false,
+        }
+    }
+
+    #[cfg(not(feature = "guest-control"))]
     const fn new() -> Self {
         Self {
             rbr: 0,
@@ -1777,7 +1987,79 @@ impl SvmLinuxUart {
             line_buffer: [0; UART_LINE_BUFFER_SIZE],
             line_len: 0,
             saw_output: false,
+            irq_asserted: false,
         }
+    }
+
+    /// Whether host→guest bytes are waiting for the guest to read — the
+    /// wire-level `LSR.DR` source. Always false without the GCP channel:
+    /// no host→guest producer exists in that build.
+    fn rx_pending(&self) -> bool {
+        #[cfg(feature = "guest-control")]
+        {
+            self.channel.tx_pending() != 0
+        }
+        #[cfg(not(feature = "guest-control"))]
+        {
+            false
+        }
+    }
+
+    /// RBR data path. With the channel bound, a read pops the next queued
+    /// host→guest byte; an empty queue returns the register's latched
+    /// value, matching real 16550 behavior of reading RBR with DR clear.
+    fn read_rbr(&mut self) -> u8 {
+        #[cfg(feature = "guest-control")]
+        {
+            match self.channel.pop_tx() {
+                Some(byte) => {
+                    self.rbr = byte;
+                    byte
+                }
+                None => self.rbr,
+            }
+        }
+        #[cfg(not(feature = "guest-control"))]
+        {
+            self.rbr
+        }
+    }
+
+    /// 16550 THRI interrupt condition: IER.THRI armed while THR is empty.
+    /// Level-triggered on real hardware, and our transmit model empties
+    /// THR instantly (LSR.THRE pinned set), so the condition reduces to
+    /// "guest armed THRI" — computed, never latched. Shared pure logic
+    /// with the VMX backend (`uart16550`).
+    fn thri_pending(&self) -> bool {
+        super::uart16550::thri_pending(self.ier, self.lsr)
+    }
+
+    /// Any UART interrupt source pending for IRQ4: queued host→guest RX
+    /// bytes with IER.RDAI armed (channel builds only — `rx_pending()`
+    /// is false without `guest-control`), or the THR-empty condition
+    /// with IER.THRI armed.
+    fn irq_pending(&self) -> bool {
+        super::uart16550::irq_pending(self.ier, self.lsr, self.rx_pending())
+    }
+
+    /// IIR read: interrupt-priority order is RDAI (0x04) before THRI
+    /// (0x02) — `uart16550::iir_readback` encodes the shared ordering.
+    /// RDAI reports when bytes are queued *and* the guest armed
+    /// IER.RDAI; THRI reports whenever the guest armed IER.THRI (the
+    /// instant-transmit model keeps THR permanently empty). Otherwise
+    /// the register reads as before (no interrupt pending).
+    fn read_iir(&self) -> u8 {
+        super::uart16550::iir_readback(self.ier, self.lsr, self.rx_pending(), self.iir)
+    }
+
+    /// LSR read: THRE/TEMT always set (the transmit model completes
+    /// instantly); DR is overlaid from the channel queue when bound.
+    fn read_lsr(&self) -> u8 {
+        let mut value = self.lsr | UART_LSR_THRE | UART_LSR_TEMT;
+        if self.rx_pending() {
+            value |= UART_LSR_DR;
+        }
+        value
     }
 
     fn has_output(&self) -> bool {
@@ -1794,12 +2076,12 @@ impl SvmLinuxUart {
         }
 
         match offset {
-            UART_RBR_THR_DLL => self.rbr,
+            UART_RBR_THR_DLL => self.read_rbr(),
             UART_IER_DLM => self.ier,
-            UART_IIR_FCR => self.iir | UART_IIR_NO_INTERRUPT,
+            UART_IIR_FCR => self.read_iir(),
             UART_LCR => self.lcr,
             UART_MCR => self.mcr,
-            UART_LSR_OFFSET => self.lsr | UART_LSR_THRE | UART_LSR_TEMT,
+            UART_LSR_OFFSET => self.read_lsr(),
             UART_MSR => self.msr,
             UART_SCR => self.scr,
             _ => 0,
@@ -1831,6 +2113,20 @@ impl SvmLinuxUart {
             }
             UART_IIR_FCR => {
                 self.fcr = value;
+                // Hardware FIFO-reset semantics: a guest writing
+                // FCR_RCVR_RESET discards pending RX bytes — with the
+                // channel bound that discards the queued host→guest data
+                // (counted in `tx_dropped`). Without it there is nothing
+                // to clear.
+                #[cfg(feature = "guest-control")]
+                if value & UART_FCR_CLEAR_RX != 0 {
+                    self.channel.clear_tx();
+                    // The RX source just drained, but THRI may still be
+                    // armed — recompute rather than unconditionally
+                    // clearing so a still-asserted level doesn't earn a
+                    // spurious second injection on the next boundary.
+                    self.irq_asserted = self.irq_pending();
+                }
                 SvmLinuxUartEvent::default()
             }
             UART_LCR => {
@@ -1868,6 +2164,13 @@ impl SvmLinuxUart {
         self.thr = value;
         self.lsr |= UART_LSR_THRE | UART_LSR_TEMT;
         self.saw_output = true;
+
+        // GCP feed point (lane05 r3): every guest→host data byte enters
+        // the channel decoder alongside the console line discipline —
+        // protocol frames and printk text share this wire, so the
+        // decoder resyncs on the VGCP marker and drops text bytes.
+        #[cfg(feature = "guest-control")]
+        self.channel.feed_rx(&[value]);
 
         let mut event = SvmLinuxUartEvent {
             byte_emitted: true,
@@ -1907,8 +2210,11 @@ impl SvmLinuxUart {
             line_flushed: true,
             linux_version_seen: self.line_contains(LINUX_VERSION_MARKER),
             init_reached: self.line_contains(LINUX_INIT_MARKER),
+            userspace_seen: self.line_contains(LINUX_USERSPACE_MARKER),
+            payload_done_seen: self.line_contains(LINUX_PAYLOAD_DONE_MARKER),
             panic_seen: self.line_contains(LINUX_PANIC_MARKER)
                 || self.line_contains(LINUX_OOPS_MARKER),
+            shell_session_open: self.line_contains(LINUX_SHELL_SESSION_MARKER),
         };
         {
             let serial = &mut *crate::serial::SERIAL.lock();
@@ -1945,7 +2251,145 @@ impl SvmLinuxUartEvent {
         self.line_flushed |= other.line_flushed;
         self.linux_version_seen |= other.linux_version_seen;
         self.init_reached |= other.init_reached;
+        self.userspace_seen |= other.userspace_seen;
+        self.payload_done_seen |= other.payload_done_seen;
         self.panic_seen |= other.panic_seen;
+        self.shell_session_open |= other.shell_session_open;
+    }
+}
+
+/// Second emulated UART: guest COM2 (0x2F8, IRQ3), the lane04
+/// interactive transport. The register file, transport ring and
+/// interrupt semantics live in the shared `uart16550_com2::Com2Uart`
+/// model (single source of truth with the VMX backend); this wrapper
+/// carries only the host-visible halves — the physical COM2 forward
+/// and the diagnostic line mirror.
+///
+/// Unlike COM1 this port is deliberately protocol-free — guest THR
+/// writes are forwarded byte-for-byte to the machine's physical COM2
+/// (QEMU's second `-serial` backend) *and* line-mirrored to the
+/// diagnostic log; bytes received on the physical port queue for the
+/// guest's RBR with RDAI/LSR.DR semantics from the shared `uart16550`
+/// model.
+///
+/// Stricter than COM1 where the guest 8250 driver needs it: ttyS1 has no
+/// earlyprintk/console= shortcut, so `autoconfig` probes it from
+/// scratch — IIR carries the FIFO-enable bits the probe reads, SCR is a
+/// real scratch register (the 8250-vs-16550 discriminator), and the IRQ
+/// line is gated by MCR.OUT2 like the real bus connection.
+#[cfg(feature = "hypervisor-linux-smoke")]
+#[derive(Debug)]
+struct SvmLinuxUart2 {
+    /// Shared COM2 device model — registers, RX ring, counters, latch.
+    inner: super::uart16550_com2::Com2Uart,
+    /// Whether the machine's physical COM2 probed present at guest
+    /// launch; absent → TX bytes log-only, RX queue never fed.
+    host_present: bool,
+    /// Line mirror buffer for the diagnostic log (evidence when the
+    /// socket backend isn't captured, plus COM1-log parity with UART).
+    line_buffer: [u8; UART_LINE_BUFFER_SIZE],
+    line_len: usize,
+}
+
+#[cfg(feature = "hypervisor-linux-smoke")]
+impl SvmLinuxUart2 {
+    fn new() -> Self {
+        // Probe + init the machine's second 16550 (QEMU's second
+        // -serial backend). Absent port ⇒ transport-less COM2: the
+        // emulated port still works for the guest, it just has no peer.
+        let host_present = {
+            let transport = crate::serial::SERIAL2.lock();
+            let present = transport.probe();
+            if present {
+                transport.init_transport();
+            }
+            present
+        };
+        crate::serial_println!("[SVM][UART2] host COM2 transport present={}", host_present);
+        Self {
+            inner: super::uart16550_com2::Com2Uart::new(),
+            host_present,
+            line_buffer: [0; UART_LINE_BUFFER_SIZE],
+            line_len: 0,
+        }
+    }
+
+    fn irq_pending(&self) -> bool {
+        self.inner.irq_pending()
+    }
+
+    /// Enqueue a host→guest byte from the physical COM2 drain.
+    fn push_rx(&mut self, byte: u8) -> bool {
+        self.inner.push_rx(byte)
+    }
+
+    fn read(&mut self, offset: u16) -> u8 {
+        self.inner.read(offset)
+    }
+
+    /// Guest register write: shared register-file effects first, then
+    /// the host-visible halves — THR bytes forward to the physical COM2
+    /// backend and mirror into the diagnostic log.
+    fn write(&mut self, offset: u16, value: u8) {
+        let effect = self.inner.write(offset, value);
+        if effect.divisor_written {
+            self.log_divisor();
+        }
+        if let Some(byte) = effect.tx_byte {
+            self.forward_thr(byte);
+        }
+    }
+
+    /// Guest→host byte: forward to the physical COM2 backend when wired
+    /// and mirror into the diagnostic log (line discipline matches
+    /// COM1's — printable buffered, '\n' flushes, control bytes noted).
+    fn forward_thr(&mut self, value: u8) {
+        if self.host_present {
+            crate::serial::SERIAL2.lock().write_byte(value);
+        }
+        match value {
+            b'\n' => self.flush_line(),
+            b'\r' => {}
+            b'\t' | 0x20..=0x7e => self.push_printable(value),
+            _ => {
+                self.flush_line();
+                crate::serial_println!("[SVM][UART2][byte] {:#04x}", value);
+            }
+        }
+    }
+
+    fn push_printable(&mut self, value: u8) {
+        if self.line_len == self.line_buffer.len() {
+            self.flush_line();
+        }
+        self.line_buffer[self.line_len] = value;
+        self.line_len += 1;
+    }
+
+    fn flush_line(&mut self) {
+        if self.line_len == 0 {
+            return;
+        }
+        {
+            let serial = &mut *crate::serial::SERIAL.lock();
+            serial.write_string("[SVM][UART2] ");
+            for byte in &self.line_buffer[..self.line_len] {
+                serial.write_byte(*byte);
+            }
+            serial.write_byte(b'\n');
+        }
+        self.line_len = 0;
+    }
+
+    fn log_divisor(&self) {
+        let divisor = self.inner.divisor();
+        if divisor != 0 {
+            crate::serial_println!(
+                "[SVM][UART2] configured divisor {} baud {}",
+                divisor,
+                115_200u32 / divisor as u32
+            );
+        }
     }
 }
 
@@ -2116,7 +2560,16 @@ struct SvmLinuxGuest {
     msrpm: SvmPage,
     npt: Npt,
     uart: SvmLinuxUart,
+    /// Guest COM2 (0x2F8/IRQ3) — lane04 interactive transport UART.
+    uart2: SvmLinuxUart2,
     pio: SvmLinuxPioState,
+    /// Lane04 accumulator-PIT (docs/lane04-guest-timer-jitter-audit.md):
+    /// wall-clock tick bookkeeping + IRQ0 in-service latch, the device
+    /// model shared with the VMX backend via `super::pit_accum`. The
+    /// host TSC rate is calibrated once here at guest construction —
+    /// CPUID 0x15/0x16 first, host PIT channel-2 one-shot fallback on
+    /// hosts (like this AMD lane) that expose neither leaf.
+    pit: super::pit_accum::PitAccum,
     msrs: SvmLinuxMsrState,
 }
 
@@ -2169,13 +2622,24 @@ impl SvmLinuxGuest {
             layout.initramfs_size
         );
 
+        // Lane04 guest-timer fix: calibrate the host TSC for the PIT
+        // accumulator before the guest can arm channel 0. A `None`
+        // leaves the accumulator uncalibrated — the run keeps the
+        // audited legacy one-tick-per-hlt semantics (degraded mode).
+        let mut pit = super::pit_accum::PitAccum::new();
+        if let Some(hz) = super::pit_accum::detect_or_calibrate_tsc_hz() {
+            pit.set_tsc_hz(hz);
+        }
+
         Ok(Self {
             prepared,
             iopm,
             msrpm,
             npt,
             uart: SvmLinuxUart::new(),
+            uart2: SvmLinuxUart2::new(),
             pio: SvmLinuxPioState::new(),
+            pit,
             msrs: SvmLinuxMsrState::new(),
         })
     }
@@ -2198,8 +2662,28 @@ impl SvmLinuxGuest {
                     io.write_rax(&mut frame.rax, 0);
                 } else {
                     let val = io.value_from_rax(frame.rax) as u8;
-                    // Note: Basic command tracking. We only really need ICW2 (base).
-                    // If Linux sends ICW1, ICW2 comes to DATA port. We assume standard init order.
+                    // OCW2 EOI — bit5 covers both encodings (non-specific
+                    // 0x20, specific 0x60|irq; ICW1 0x11 / OCW3 0x08-0x0b
+                    // have it clear): an EOI releases the UART IRQ4
+                    // injection latch so a still-asserted level line
+                    // re-injects at the next entry boundary. That mirrors
+                    // a real level-triggered 8259A re-raising IRR once the
+                    // in-service bit clears — a guest ISR that EOI's
+                    // without fully draining the UART source (e.g. a
+                    // partial RBR read) gets re-interrupted instead of
+                    // wedging with the queue permanently non-empty.
+                    if val & 0x20 != 0 {
+                        self.uart.irq_asserted = false;
+                        // Same release for COM2's IRQ3 latch: a
+                        // still-asserted level line re-injects at the
+                        // next entry boundary once the guest EOI's
+                        // without draining the source.
+                        self.uart2.inner.irq_asserted = false;
+                        // IRQ0's in-service latch (accumulator-PIT):
+                        // releases the level line so the next owed tick
+                        // injects at the next entry boundary.
+                        self.pit.note_eoi();
+                    }
                 }
                 true
             }
@@ -2249,6 +2733,14 @@ impl SvmLinuxGuest {
                         self.pio.pit_ch0_reload = self.pio.pit_ch0_latch | ((val as u16) << 8);
                         self.pio.pit_ch0_programmed = true;
                         self.pio.pit_ch0_latch_write = false;
+                        // Accumulator-PIT: a completed reload write
+                        // (re)starts channel 0 — reset the tick epoch
+                        // so pre-arm elapsed time never becomes a
+                        // backlog burst.
+                        self.pit.arm_reload(
+                            self.pio.pit_ch0_reload,
+                            crate::arch::x86_64::bootstrap_deadline::read_ordered_tsc(),
+                        );
                         crate::serial_println!(
                             "[PIT] ch0 programmed reload={:#x}",
                             self.pio.pit_ch0_reload
@@ -2484,7 +2976,7 @@ impl SvmLinuxGuest {
             }
             IA32_KERNEL_GS_BASE => {
                 self.msrs.kernel_gs_base = value;
-                true
+                vmcb.write_u64(VMCB_SAVE_KERNEL_GS_BASE, value).is_ok()
             }
             IA32_APIC_BASE => {
                 if (value & (1 << 11)) != 0 {
@@ -2508,31 +3000,31 @@ impl SvmLinuxGuest {
             }
             IA32_STAR => {
                 self.msrs.star = value;
-                true
+                vmcb.write_u64(VMCB_SAVE_STAR, value).is_ok()
             }
             IA32_LSTAR => {
                 self.msrs.lstar = value;
-                true
+                vmcb.write_u64(VMCB_SAVE_LSTAR, value).is_ok()
             }
             IA32_CSTAR => {
                 self.msrs.cstar = value;
-                true
+                vmcb.write_u64(VMCB_SAVE_CSTAR, value).is_ok()
             }
             IA32_SFMASK => {
                 self.msrs.sfmask = value;
-                true
+                vmcb.write_u64(VMCB_SAVE_SFMASK, value).is_ok()
             }
             IA32_SYSENTER_CS => {
                 self.msrs.sysenter_cs = value;
-                true
+                vmcb.write_u64(VMCB_SAVE_SYSENTER_CS, value).is_ok()
             }
             IA32_SYSENTER_ESP => {
                 self.msrs.sysenter_esp = value;
-                true
+                vmcb.write_u64(VMCB_SAVE_SYSENTER_ESP, value).is_ok()
             }
             IA32_SYSENTER_EIP => {
                 self.msrs.sysenter_eip = value;
-                true
+                vmcb.write_u64(VMCB_SAVE_SYSENTER_EIP, value).is_ok()
             }
             0xc0011029 => {
                 self.msrs.k8_syscfg = value;
@@ -2555,6 +3047,40 @@ struct SvmLinuxRunState {
     linux_version_seen: bool,
     init_reached: bool,
     init_exit_count: u64,
+    userspace_seen: bool,
+    userspace_exit_count: u64,
+    /// Lane04 deep-init payload terminal marker seen on the emulated
+    /// UART; once set the run stops after `LINUX_PAYLOAD_DRAIN_EXITS`
+    /// instead of riding the whole post-userspace grace.
+    payload_done_seen: bool,
+    payload_done_exit_count: u64,
+    /// Interactive-session state (lane04 COM2 shell): armed when the
+    /// payload's /init prints `LINUX_SHELL_SESSION_MARKER` on COM1.
+    /// While armed, the init/userspace grace bounds are replaced by the
+    /// quiet/max session bounds below.
+    shell_session: bool,
+    /// Session ends when COM2 has been quiet since this exit index —
+    /// refreshed by `touch_com2_activity` on every guest access to
+    /// 0x2f8-0x2ff and every host→guest byte enqueued.
+    session_idle_deadline: u64,
+    /// Absolute exit-index cap for the session — the run's effective
+    /// `LINUX_MAX_EXITS` replacement while `shell_session` holds.
+    session_max_exit: u64,
+    /// IRQ0 starve-break flag (accumulator-PIT): set when a UART
+    /// injection won a boundary while a tick was injectable — the next
+    /// boundary gives the tick the EVENTINJ slot first. Bounds UART
+    /// priority to one boundary instead of letting a
+    /// continuously-asserted line (IER.THRI) freeze guest time.
+    pit_deferred: bool,
+    /// Evidence-only: last emulated PIO port (exitinfo1[31:16]) — the
+    /// 8192-exit PIT-DBG sampler prints it so a silent spin window
+    /// names the port the guest is polling.
+    last_io_port: u16,
+    post_init_msr_exits: u64,
+    post_init_cpl3_exits: u64,
+    post_init_uart_io: u64,
+    init_cr3: u64,
+    stdout_dump_done: bool,
     guest_panic_seen: bool,
     hlt_seen: bool,
     exit_count: u64,
@@ -2563,6 +3089,11 @@ struct SvmLinuxRunState {
     msr_exits: u64,
     ept_violations: u64,
     hlt_exits: u64,
+    /// Physical-INTR intercept exits (0x60): only nonzero when the
+    /// lane04 linux-guest-preempt feature arms the LAPIC periodic
+    /// source — each one is a preemption boundary that fired while a
+    /// CPU-spinning guest would otherwise run uninterrupted.
+    intr_exits: u64,
     unknown_exits: u64,
     uart_bytes: u64,
     uart_lines: u64,
@@ -2571,6 +3102,15 @@ struct SvmLinuxRunState {
     first_unsupported_port: u64,
     first_unsupported_msr: u64,
     first_unknown_exit: u64,
+    /// Whether the COM1 GCP channel has been armed (local HELLO queued)
+    /// — the lane05 feed point arms once, at the `/init` marker.
+    #[cfg(feature = "guest-control")]
+    gcp_armed: bool,
+    /// Set once the GCP session's terminal `Failed` state has been
+    /// logged with its retained reason — bounded logging: one serial
+    /// line per failed session, never per offending byte.
+    #[cfg(feature = "guest-control")]
+    gcp_failure_logged: bool,
 }
 
 #[cfg(feature = "hypervisor-linux-smoke")]
@@ -2584,6 +3124,24 @@ impl SvmLinuxRunState {
             linux_version_seen: false,
             init_reached: false,
             init_exit_count: 0,
+            userspace_seen: false,
+            userspace_exit_count: 0,
+            payload_done_seen: false,
+            payload_done_exit_count: 0,
+            shell_session: false,
+            session_idle_deadline: 0,
+            session_max_exit: 0,
+            pit_deferred: false,
+            last_io_port: 0,
+            post_init_msr_exits: 0,
+            post_init_cpl3_exits: 0,
+            post_init_uart_io: 0,
+            init_cr3: 0,
+            stdout_dump_done: false,
+            #[cfg(feature = "guest-control")]
+            gcp_armed: false,
+            #[cfg(feature = "guest-control")]
+            gcp_failure_logged: false,
             guest_panic_seen: false,
             hlt_seen: false,
             exit_count: 0,
@@ -2592,6 +3150,7 @@ impl SvmLinuxRunState {
             msr_exits: 0,
             ept_violations: 0,
             hlt_exits: 0,
+            intr_exits: 0,
             unknown_exits: 0,
             uart_bytes: 0,
             uart_lines: 0,
@@ -2612,6 +3171,7 @@ impl SvmLinuxRunState {
             SVM_EXIT_MSR => self.msr_exits += 1,
             SVM_EXIT_NPF => self.ept_violations += 1,
             SVM_EXIT_HLT => self.hlt_exits += 1,
+            SVM_EXIT_INTR => self.intr_exits += 1,
             _ => {
                 self.unknown_exits += 1;
                 self.record_first_unknown_exit(exitcode);
@@ -2631,6 +3191,19 @@ impl SvmLinuxRunState {
             self.init_reached = true;
             self.init_exit_count = self.exit_count;
         }
+        if event.userspace_seen && !self.userspace_seen {
+            self.userspace_seen = true;
+            self.userspace_exit_count = self.exit_count;
+        }
+        if event.payload_done_seen && !self.payload_done_seen {
+            self.payload_done_seen = true;
+            self.payload_done_exit_count = self.exit_count;
+        }
+        if event.shell_session_open && !self.shell_session {
+            self.shell_session = true;
+            self.session_idle_deadline = self.exit_count + LINUX_SESSION_QUIET_EXITS;
+            self.session_max_exit = self.exit_count + LINUX_SESSION_MAX_EXITS;
+        }
         self.guest_panic_seen |= event.panic_seen;
         if !had_output && has_output {
             self.uart_output_seen = true;
@@ -2640,6 +3213,27 @@ impl SvmLinuxRunState {
     fn fail(&mut self, reason: u64) {
         if self.failure_reason == 0 {
             self.failure_reason = reason;
+        }
+    }
+
+    /// COM2 liveness heartbeat for the interactive session: guest port
+    /// access or an enqueued host→guest byte pushes the quiet deadline
+    /// forward. No-op before the session marker — pre-session COM2
+    /// touches (the 8250 boot-time autoconfig probes every legacy port)
+    /// must not imply a session exists.
+    fn touch_com2_activity(&mut self) {
+        if self.shell_session {
+            self.session_idle_deadline = self.exit_count + LINUX_SESSION_QUIET_EXITS;
+        }
+    }
+
+    /// The run's effective exit budget: `LINUX_MAX_EXITS` until the
+    /// interactive-session marker arms the larger session cap.
+    fn exit_budget(&self) -> u64 {
+        if self.shell_session {
+            self.session_max_exit
+        } else {
+            LINUX_MAX_EXITS
         }
     }
 
@@ -2670,6 +3264,8 @@ impl SvmLinuxRunState {
             uart_output_seen: self.uart_output_seen,
             linux_version_seen: self.linux_version_seen,
             init_reached: self.init_reached,
+            userspace_seen: self.userspace_seen,
+            payload_done_seen: self.payload_done_seen,
             guest_panic_seen: self.guest_panic_seen,
             hlt_seen: self.hlt_seen,
             exit_count: self.exit_count,
@@ -2697,6 +3293,9 @@ impl SvmLinuxRunState {
         }
         if self.vm_entry_failed {
             return LinuxGuestResult::VmEntryFailure;
+        }
+        if self.userspace_seen {
+            return LinuxGuestResult::UserspaceReached;
         }
         if self.init_reached {
             return LinuxGuestResult::InitReached;
@@ -2748,6 +3347,11 @@ fn prepare_vmcb_linux_guest(
     crate::serial_println!("[SVM][LINUX] VMCB zeroed for Linux guest");
 
     vmcb.set_intercepts_basic()?;
+    #[cfg(feature = "linux-guest-preempt")]
+    {
+        vmcb.set_intr_intercept(true)?;
+        crate::serial_println!("[SVM][LINUX] preempt: INTR intercept armed on VMCB");
+    }
     vmcb.set_asid(LINUX_ASID)?;
     vmcb.set_iopm_base(guest.iopm.phys.as_u64())?;
     vmcb.set_msrpm_base(guest.msrpm.phys.as_u64())?;
@@ -2786,7 +3390,319 @@ fn prepare_vmcb_linux_guest(
     Ok(())
 }
 
+/// Delivers queued host→guest COM1 bytes as a level-triggered IRQ4 when
+/// the guest can take it: guest `RFLAGS.IF` set, PIC1 line 4 unmasked,
+/// and the UART's `IER.RDAI` armed. Injection is latched while the line
+/// stays asserted and re-arms only after the queue drains to empty — a
+/// guest ISR that reads until `IIR` reports no-interrupt drains the whole
+/// queue, so one injection per empty→non-empty edge is faithful for a
+/// level-triggered line (no IRQ storms from byte-granularity arrivals).
+/// This runs at the VMRUN boundary, on the same `EVENTINJ` mechanism the
+/// PIT-IRQ0 wake uses.
+/// Delivers a pending COM1 interrupt to the guest as a level-triggered
+/// IRQ4 when the guest is able to take it (IF=1, PIC1 line 4 unmasked).
+/// Sources: queued host→guest RX bytes under the GCP channel (IER.RDAI
+/// armed), and the THR-empty (TX) condition while the guest arms
+/// IER.THRI — real 16550 semantics, needed so the guest 8250 driver's
+/// interrupt-driven TX path actually drains the xmit ring instead of
+/// stalling on an interrupt this model would otherwise never deliver.
+/// This runs at the VMRUN boundary, on the same `EVENTINJ` mechanism the
+/// PIT-IRQ0 wake uses.
 #[cfg(feature = "hypervisor-linux-smoke")]
+fn maybe_inject_com1_irq(vmcb: &mut VmcbPage, guest: &mut SvmLinuxGuest) -> bool {
+    if !guest.uart.irq_pending() {
+        guest.uart.irq_asserted = false;
+        return false;
+    }
+    if guest.uart.irq_asserted {
+        return false;
+    }
+    let interrupts_enabled = (vmcb.read_u64(VMCB_SAVE_RFLAGS).unwrap_or(0) & (1 << 9)) != 0;
+    let irq4_unmasked = (guest.pio.pic1_mask & (1 << 4)) == 0;
+    if !(interrupts_enabled && irq4_unmasked) {
+        return false;
+    }
+    let vector = u64::from(guest.pio.pic1_base.wrapping_add(4));
+    let eventinj = vector | (1 << 31); // type 0 = external interrupt, valid=1
+    if vmcb.write_u64(0x0a8, eventinj).is_ok() {
+        guest.uart.irq_asserted = true;
+        crate::serial_println!("[SVM][UART] inject COM1 irq4 vector={:#x}", vector);
+        return true;
+    }
+    false
+}
+
+/// Delivers a pending COM2 interrupt to the guest as a level-triggered
+/// IRQ3 when the guest is able to take it — identical discipline to
+/// `maybe_inject_com1_irq` (guest RFLAGS.IF set, PIC1 line 3 unmasked),
+/// one PIC line lower (COM2 = IRQ3). Sources: host→guest transport
+/// bytes queued while IER.RDAI is armed, and the THR-empty condition
+/// while IER.THRI is armed — the shell's tty TX drain depends on the
+/// THRI source exactly like the console's does.
+#[cfg(feature = "hypervisor-linux-smoke")]
+fn maybe_inject_com2_irq(vmcb: &mut VmcbPage, guest: &mut SvmLinuxGuest) -> bool {
+    if !guest.uart2.irq_pending() {
+        guest.uart2.inner.irq_asserted = false;
+        return false;
+    }
+    if guest.uart2.inner.irq_asserted {
+        return false;
+    }
+    let interrupts_enabled = (vmcb.read_u64(VMCB_SAVE_RFLAGS).unwrap_or(0) & (1 << 9)) != 0;
+    let irq3_unmasked = (guest.pio.pic1_mask & (1 << 3)) == 0;
+    if !(interrupts_enabled && irq3_unmasked) {
+        return false;
+    }
+    let vector = u64::from(guest.pio.pic1_base.wrapping_add(3));
+    let eventinj = vector | (1 << 31); // type 0 = external interrupt, valid=1
+    if vmcb.write_u64(0x0a8, eventinj).is_ok() {
+        guest.uart2.inner.irq_asserted = true;
+        crate::serial_println!("[SVM][UART2] inject COM2 irq3 vector={:#x}", vector);
+        return true;
+    }
+    false
+}
+
+/// Delivers an owed guest-timer tick as a level-triggered IRQ0 — the
+/// lane04 accumulator-PIT's injection half, the wall-clock replacement
+/// for the audited one-tick-per-hlt wake. Runs at the VMRUN boundary
+/// *after* the UART injectors and only when neither fired this
+/// boundary: SVM's last-EVENTINJ-wins ordering makes IRQ0 strictly
+/// lowest priority, exactly the precedence the audit documented
+/// (interactive traffic beats the tick). Level semantics come from the
+/// accumulator: `injectable` is false while a previous IRQ0 awaits the
+/// guest's PIC EOI, so a blocked or busy guest accumulates owed ticks
+/// instead of dropping or queue-bombing them. Undeliverable now
+/// (IF=0 / masked) leaves the tick owed for the next boundary.
+#[cfg(feature = "hypervisor-linux-smoke")]
+fn maybe_inject_pit_irq(vmcb: &mut VmcbPage, guest: &mut SvmLinuxGuest, exit_index: u64) {
+    // Evidence-only diagnostics (lane04 timer work): once every 8192
+    // boundaries, report why an armed accumulator is not injecting —
+    // pending=0 (no ticks), in_service (EOI never released), IF=0, or
+    // PIC-masked. Lets a silent run state be attributed to exactly one
+    // gate from the serial log.
+    if exit_index & 0x1fff == 0 && guest.pit.armed() && !guest.pit.injectable() {
+        crate::serial_println!(
+            "[SVM][PIT-DBG] hold: pending={} in_service={} lost={} injected={}",
+            guest.pit.pending(),
+            guest.pit.in_service(),
+            guest.pit.lost_overflow,
+            guest.pit.injected
+        );
+    }
+    if !guest.pit.injectable() {
+        return;
+    }
+    let interrupts_enabled = (vmcb.read_u64(VMCB_SAVE_RFLAGS).unwrap_or(0) & (1 << 9)) != 0;
+    let irq0_unmasked = (guest.pio.pic1_mask & 1) == 0;
+    if !(interrupts_enabled && irq0_unmasked) {
+        if exit_index & 0x1fff == 0 {
+            crate::serial_println!(
+                "[SVM][PIT-DBG] gate: pending={} IF={} irq0_unmasked={} mask={:#x}",
+                guest.pit.pending(),
+                interrupts_enabled,
+                irq0_unmasked,
+                guest.pio.pic1_mask
+            );
+        }
+        return;
+    }
+    let vector = u64::from(guest.pio.pic1_base);
+    let eventinj = vector | (1 << 31); // type 0 = external interrupt, valid=1
+    if vmcb.write_u64(0x0a8, eventinj).is_ok() {
+        guest.pit.note_inject();
+        crate::serial_println!(
+            "[SVM][PIT] inject irq0 vector={:#x} pending={} injected={}",
+            vector,
+            guest.pit.pending(),
+            guest.pit.injected
+        );
+    }
+}
+
+/// Drains the machine's physical COM2 (QEMU's second `-serial` backend)
+/// into the emulated COM2's transport ring. Polled once per VM-exit —
+/// cheap `inb` on LSR.DR — and skipped entirely when the port probe at
+/// guest launch found no second backend. Bounded per tick so a flooded
+/// socket can't starve the exit loop.
+#[cfg(feature = "hypervisor-linux-smoke")]
+fn drain_host_com2(guest: &mut SvmLinuxGuest, state: &mut SvmLinuxRunState) {
+    if !guest.uart2.host_present {
+        return;
+    }
+    let transport = crate::serial::SERIAL2.lock();
+    let mut drained = 0u32;
+    while drained < 64 {
+        match transport.try_read() {
+            Some(byte) => {
+                if guest.uart2.push_rx(byte) {
+                    state.touch_com2_activity();
+                }
+                drained += 1;
+            }
+            None => break,
+        }
+    }
+}
+
+/// Handles a guest HLT exit — the lane04 accumulator-PIT wake policy.
+///
+/// Calibrated (normal) path: the hlt is a real sleep-until-IRQ, so the
+/// host parks the vCPU in a bounded wait — polling the COM2 transport
+/// and the tick accumulator until a PIC wake condition exists
+/// (`hlt_wake_decision`, shared with VMX). The timer IRQ0 itself is
+/// injected by the entry-boundary `maybe_inject_pit_irq`, not here;
+/// COM2 keeps its direct EVENTINJ wake (interactive traffic beats the
+/// tick). A deadline expiry with no wakeable PIC source keeps the
+/// audited halt-forever contract: the run stops.
+///
+/// Uncalibrated path (no TSC reference): the verbatim pre-fix
+/// semantics — one injected tick per hlt while armed.
+#[cfg(feature = "hypervisor-linux-smoke")]
+fn svm_linux_hlt_exit(
+    vmcb: &mut VmcbPage,
+    guest: &mut SvmLinuxGuest,
+    state: &mut SvmLinuxRunState,
+    snapshot: &SvmExitSnapshot,
+) -> bool {
+    use crate::arch::x86_64::bootstrap_deadline::read_ordered_tsc;
+    use crate::arch::x86_64::pit_accum::{HltWake, hlt_wake_decision};
+
+    let interrupts_enabled = (vmcb.read_u64(VMCB_SAVE_RFLAGS).unwrap_or(0) & (1 << 9)) != 0;
+    let irq0_unmasked = (guest.pio.pic1_mask & 1) == 0;
+    let irq3_unmasked = (guest.pio.pic1_mask & (1 << 3)) == 0;
+
+    if !guest.pit.calibrated() {
+        // Legacy semantics: a halted guest with a wake source resumes
+        // past the instruction — COM2 first (interactive traffic beats
+        // the timer), then one injected tick per hlt while the PIT is
+        // armed. Anything else stops the run.
+        if guest.uart2.irq_pending() && interrupts_enabled && irq3_unmasked {
+            let vector = guest.pio.pic1_base.wrapping_add(3);
+            let eventinj = (vector as u64) | (1 << 31); // type 0=intr, valid=1
+            if vmcb.write_u64(0x0a8, eventinj).is_ok() {
+                guest.uart2.inner.irq_asserted = true;
+                crate::serial_println!(
+                    "[SVM][LINUX][HLT] wake by COM2 irq3 vector={:#x}",
+                    vector
+                );
+            }
+            vmcb.set_guest_rip(snapshot.nrip).unwrap();
+            return true;
+        }
+        if interrupts_enabled && irq0_unmasked && guest.pio.pit_ch0_programmed {
+            let vector = guest.pio.pic1_base;
+            crate::serial_println!("[IRQ] inject irq=0 vector={:#x}", vector);
+            crate::serial_println!("[HLT] wake by timer irq");
+
+            let eventinj = (vector as u64) | (0 << 8) | (1 << 31); // type 0=intr, valid=1
+            vmcb.write_u64(0x0a8, eventinj).unwrap(); // VMCB_CONTROL_EVENTINJ
+            vmcb.set_guest_rip(snapshot.nrip).unwrap();
+            return true;
+        }
+        crate::serial_println!("[SVM][LINUX] HLT exit rip={:#x}", snapshot.rip);
+        return false;
+    }
+
+    // Bounded host wait: the hlt sleeps until the next real wake — an
+    // owed PIT tick (wall-clock) or a COM2 transport byte. The window
+    // is the accumulator's exact next-tick deadline (+ slack) while
+    // armed, a fixed ~25 ms probe otherwise; a never-wakeable halt
+    // resolves on expiry. Mask/IF can't change while the guest is
+    // halted — only the pending sources refresh inside the loop.
+    let wait_end = read_ordered_tsc()
+        .saturating_add(guest.pit.hlt_wait_cycles().unwrap_or(0));
+    loop {
+        drain_host_com2(guest, state);
+        guest.pit.advance(read_ordered_tsc());
+        match hlt_wake_decision(
+            interrupts_enabled,
+            irq0_unmasked,
+            irq3_unmasked,
+            guest.uart2.irq_pending(),
+            guest.pit.pending() > 0,
+            guest.pit.armed(),
+            read_ordered_tsc() >= wait_end,
+        ) {
+            HltWake::Wait => {
+                core::hint::spin_loop();
+            }
+            HltWake::Com2Byte => {
+                // COM2 wake — unchanged: the transport's level line
+                // also earns a direct EVENTINJ at this boundary.
+                let vector = guest.pio.pic1_base.wrapping_add(3);
+                let eventinj = (vector as u64) | (1 << 31); // type 0=intr, valid=1
+                if vmcb.write_u64(0x0a8, eventinj).is_ok() {
+                    guest.uart2.inner.irq_asserted = true;
+                    crate::serial_println!(
+                        "[SVM][LINUX][HLT] wake by COM2 irq3 vector={:#x}",
+                        vector
+                    );
+                }
+                vmcb.set_guest_rip(snapshot.nrip).unwrap();
+                return true;
+            }
+            HltWake::TimerTick => {
+                // Owed tick — resume past the hlt; the entry-boundary
+                // injector delivers the actual IRQ0 next VMRUN.
+                crate::serial_println!(
+                    "[SVM][LINUX][HLT] wake by timer irq pending={}",
+                    guest.pit.pending()
+                );
+                vmcb.set_guest_rip(snapshot.nrip).unwrap();
+                return true;
+            }
+            HltWake::DeadlineResume => {
+                // Armed line stalled past its own deadline — wake the
+                // guest anyway so it re-halts into a fresh wait rather
+                // than hanging here.
+                crate::serial_println!(
+                    "[SVM][LINUX][HLT] wait deadline passed armed; resume rip={:#x}",
+                    snapshot.rip
+                );
+                vmcb.set_guest_rip(snapshot.nrip).unwrap();
+                return true;
+            }
+            HltWake::DeadlineStop => {
+                crate::serial_println!(
+                    "[SVM][LINUX] HLT exit rip={:#x} (no wake source)",
+                    snapshot.rip
+                );
+                return false;
+            }
+        }
+    }
+}
+
+#[cfg(feature = "hypervisor-linux-smoke")]
+/// Disarm-on-drop guard for the lane04 linux-guest-preempt host state:
+/// stops the LAPIC periodic source and restores host IF on every path
+/// out of `run_svm_linux_guest`, including early `?` returns — a live
+/// periodic tick must never outlive the run it was armed for.
+#[cfg(feature = "linux-guest-preempt")]
+struct SvmPreemptGuard {
+    restore_cli: bool,
+}
+
+#[cfg(feature = "linux-guest-preempt")]
+impl Drop for SvmPreemptGuard {
+    fn drop(&mut self) {
+        // Mask the timer before restoring IF so no tick is pending when
+        // interrupts are masked again; leave the LAPIC enabled and the
+        // legacy PIC masked — `init_interrupts` reconfigures both right
+        // after the smoke.
+        crate::arch::x86_64::smp::lapic_stop_periodic();
+        if self.restore_cli {
+            unsafe {
+                core::arch::asm!("cli", options(nomem, nostack));
+            }
+        }
+        crate::serial_println!(
+            "[SVM][LINUX] preempt: LAPIC periodic stopped, host IF restored"
+        );
+    }
+}
+
 fn run_svm_linux_guest(
     vmcb: &mut VmcbPage,
     caps: SvmCapabilities,
@@ -2799,7 +3715,52 @@ fn run_svm_linux_guest(
     frame.rdi = layout.boot_params_gpa;
 
     let mut state = SvmLinuxRunState::new(true, true);
-    for exit_index in 0..LINUX_MAX_EXITS {
+
+    // Lane04 preempt plumbing (feature linux-guest-preempt): give a
+    // CPU-spinning guest periodic #VMEXITs. This runs before
+    // `init_interrupts` — host IF is down, the LAPIC timer is
+    // uncalibrated and the 8259 PIC is still firmware-programmed — so
+    // the arm sequence is self-contained: mask the PIC (no stray 8259
+    // vector can hit the pre-init IDT), mask+stop any firmware LVT
+    // timer remnants, enable the BSP LAPIC, calibrate against real
+    // PIT ch2 if needed, arm a 10 ms periodic tick at vector 32, then
+    // raise host IF. Each LAPIC tick then becomes a pending physical
+    // INTR during guest mode → INTR-intercept #VMEXIT (0x60) → the
+    // host takes the tick on resume (its ISR early-returns while
+    // SCHEDULER_ACTIVE is clear, only ticking bookkeeping + EOI) and
+    // the next loop top injects accrued guest IRQ0. Preemption stops
+    // depending on the guest halting.
+    #[cfg(feature = "linux-guest-preempt")]
+    let _preempt_guard = {
+        use crate::arch::x86_64::smp;
+        crate::arch::x86_64::pic::disable();
+        unsafe {
+            smp::lapic_write(0x320, 32 | (1 << 16)); // LVT timer masked
+            smp::lapic_write(0x380, 0); // initial count 0 (stopped)
+            let svr = smp::lapic_read(0xF0);
+            smp::lapic_write(0xF0, svr | (1 << 8) | 0xFF); // LAPIC enable
+        }
+        if smp::lapic_ticks_per_10ms() == 0 {
+            smp::calibrate_lapic_timer();
+        }
+        smp::lapic_set_periodic(10_000);
+        let was_enabled = crate::arch::x86_64::interrupts::interrupts_enabled();
+        if !was_enabled {
+            unsafe {
+                core::arch::asm!("sti", options(nomem, nostack));
+            }
+        }
+        crate::serial_println!(
+            "[SVM][LINUX] preempt: LAPIC periodic 10ms armed, INTR intercept on (host_if_was={})",
+            was_enabled
+        );
+        SvmPreemptGuard {
+            restore_cli: !was_enabled,
+        }
+    };
+    // The loop bound is `state.exit_budget()` — `LINUX_MAX_EXITS` until a
+    // payload's shell-session marker arms the interactive-session cap.
+    for exit_index in 0..u64::MAX {
         vmcb.set_guest_rax(frame.rax)?;
         if exit_index == 0 || LINUX_GUEST_DEBUG {
             crate::serial_println!(
@@ -2810,22 +3771,191 @@ fn run_svm_linux_guest(
                 layout.boot_params_gpa
             );
         }
+        // COM2 transport: pull host bytes into the emulated UART before
+        // interrupt delivery so a fresh byte earns an IRQ3 this entry.
+        drain_host_com2(guest, &mut state);
+        // Accumulator-PIT: fold host-TSC elapsed since the last entry
+        // into owed guest ticks — jiffies now track wall clock, not
+        // exit count (docs/lane04-guest-timer-jitter-audit.md).
+        guest
+            .pit
+            .advance(crate::arch::x86_64::bootstrap_deadline::read_ordered_tsc());
+        // Evidence-only diagnostics (lane04 timer work): once every
+        // 8192 exits, dump the accumulator + gate state so a silent
+        // run attributes to exactly one condition — pending=0 (no
+        // ticks), in_service (EOI never released), IF=0, or PIC-masked.
+        if state.exit_count & 0x1fff == 0 {
+            crate::serial_println!(
+                "[SVM][PIT-DBG] x={} armed={} pending={} in_service={} lost={} injected={} mask={:#x} if={} deferred={} last_port={:#x}",
+                state.exit_count,
+                guest.pit.armed(),
+                guest.pit.pending(),
+                guest.pit.in_service(),
+                guest.pit.lost_overflow,
+                guest.pit.injected,
+                guest.pio.pic1_mask,
+                (vmcb.read_u64(VMCB_SAVE_RFLAGS).unwrap_or(0) & (1 << 9)) != 0,
+                state.pit_deferred,
+                state.last_io_port
+            );
+        }
+        // Deliver a pending COM1 interrupt as a level-triggered IRQ4 when
+        // the guest is able to take it (IF=1, PIC1 line 4 unmasked).
+        // Sources: host→guest RX bytes under the GCP channel (IER.RDAI
+        // armed) and the THR-empty condition (IER.THRI armed) — without
+        // the THRI source the guest tty TX path never drains.
+        if state.pit_deferred {
+            // Starve-break: an owed tick that lost the previous
+            // boundary's UART collision gets the EVENTINJ slot first
+            // this boundary. Without it a continuously-asserted UART
+            // source (IER.THRI level-pending while THR is empty —
+            // normal once the guest's tty driver arms TX interrupts)
+            // claims every boundary and jiffies freeze: the guest's
+            // first post-init sleep never completes. One deferred
+            // boundary keeps "UART beats tick" true for a genuine
+            // same-boundary collision while bounding the loss.
+            state.pit_deferred = false;
+            maybe_inject_pit_irq(vmcb, guest, exit_index);
+            if !guest.pit.in_service() {
+                // Tick couldn't go this boundary either (armed race or
+                // a deny gate) — the slot falls back to the UARTs.
+                let com1_injected = maybe_inject_com1_irq(vmcb, guest);
+                let com2_injected = maybe_inject_com2_irq(vmcb, guest);
+                if com1_injected || com2_injected {
+                    state.pit_deferred = guest.pit.injectable();
+                }
+            }
+        } else {
+            let com1_injected = maybe_inject_com1_irq(vmcb, guest);
+            // Same discipline for COM2 (IRQ3) — the interactive ttyS1
+            // transport's RX and TX paths both ride this line.
+            let com2_injected = maybe_inject_com2_irq(vmcb, guest);
+            // IRQ0 is strictly lowest priority: it only injects when no
+            // UART injection claimed this boundary's EVENTINJ (last write
+            // wins — an overwritten tick would be consumed-but-undelivered,
+            // so the accumulator is only charged on a real injection).
+            if !(com1_injected || com2_injected) {
+                maybe_inject_pit_irq(vmcb, guest, exit_index);
+            } else {
+                // An owed tick lost this collision — it takes priority
+                // at the next boundary rather than starving behind a
+                // continuously-asserted UART line.
+                state.pit_deferred = guest.pit.injectable();
+            }
+        }
         let _status = unsafe { svm_vmrun_stub(vmcb.phys(), host_save_pa, &mut frame) };
         frame.rax = vmcb.read_u64(VMCB_SAVE_RAX)?;
 
         let snapshot = SvmExitSnapshot::read(vmcb)?;
         state.record_exit(snapshot.exitcode);
+        // The channel's logical clock is the VM-exit count: pump the
+        // negotiation deadline once per exit, then log a terminal
+        // `Failed` transition exactly once — the retained reason (bad
+        // caps, wrong version, contradictory HELLO, deadline) is what a
+        // bring-up log needs, and bounded logging survives a peer that
+        // spams offending bytes.
+        #[cfg(feature = "guest-control")]
+        {
+            guest.uart.channel.tick(state.exit_count);
+            if !state.gcp_failure_logged
+                && matches!(
+                    guest.uart.channel.negotiation().state(),
+                    crate::guest_control::state::NegotiationState::Failed
+                )
+            {
+                state.gcp_failure_logged = true;
+                crate::serial_println!(
+                    "[SVM][GCP] negotiation FAILED: reason={:?} stats={:?}",
+                    guest.uart.channel.stats().last_negotiation_error,
+                    guest.uart.channel.stats()
+                );
+            }
+        }
         if LINUX_GUEST_DEBUG || state.exit_count <= 8 {
             snapshot.log();
         }
 
-        if state.init_reached && state.exit_count > state.init_exit_count + 1000 {
+        // CPL observer: any intercepted exit taken at guest CPL3 after the
+        // /init printk proves the guest ran ring-3 code (exec'd /init or its
+        // children) even if its stdout never reaches the UART. Bounded log.
+        if state.init_reached && !state.userspace_seen && snapshot.cpl == 3 {
+            state.post_init_cpl3_exits += 1;
+            // First CPL3 exit is guaranteed to be inside the guest /init
+            // process context (PID 1 is the only ring-3 task): pin its mm CR3
+            // so post-init forensics can translate user VAs later, when the
+            // CPU may be idle on a borrowed/swapper page table.
+            if state.init_cr3 == 0 {
+                state.init_cr3 = vmcb.read_u64(VMCB_SAVE_CR3).unwrap_or(0);
+                crate::serial_println!(
+                    "[SVM][LINUX] init cr3 pinned: {:#x}",
+                    state.init_cr3
+                );
+            }
+            if state.post_init_cpl3_exits <= 8 || state.post_init_cpl3_exits % 4096 == 0 {
+                crate::serial_println!(
+                    "[SVM][LINUX] post-init CPL3 exit: exitcode={:#x} rip={:#x} rsp={:#x} (#{})",
+                    snapshot.exitcode,
+                    snapshot.rip,
+                    vmcb.read_u64(VMCB_SAVE_RSP).unwrap_or(0),
+                    state.post_init_cpl3_exits
+                );
+            }
+        }
+
+        if state.payload_done_seen
+            && state.exit_count
+                > state.payload_done_exit_count + LINUX_PAYLOAD_DRAIN_EXITS
+        {
+            // Payload declared itself done — the trailing drain covers
+            // the poweroff attempt's printk/ACPI poke; stop the VM.
+            crate::serial_println!(
+                "[SVM][LINUX] payload-done drain complete at exit#{}",
+                state.exit_count
+            );
             break;
+        }
+        if state.shell_session {
+            // Interactive-session bounds: absolute cap, or COM2 quiet
+            // for the whole quiet window — whichever comes first.
+            if state.exit_count > state.session_max_exit {
+                crate::serial_println!(
+                    "[SVM][LINUX] interactive session cap reached at exit#{}",
+                    state.exit_count
+                );
+                break;
+            }
+            if state.exit_count > state.session_idle_deadline {
+                crate::serial_println!(
+                    "[SVM][LINUX] interactive session idle — COM2 quiet {} exits, stopping at exit#{}",
+                    LINUX_SESSION_QUIET_EXITS,
+                    state.exit_count
+                );
+                break;
+            }
+        } else {
+            if state.userspace_seen
+                && state.exit_count
+                    > state.userspace_exit_count + LINUX_POST_USERSPACE_GRACE_EXITS
+            {
+                break;
+            }
+            if state.init_reached
+                && state.exit_count > state.init_exit_count + LINUX_POST_INIT_GRACE_EXITS
+            {
+                svm_linux_dump_stdout_buffer(guest, &mut state);
+                break;
+            }
         }
 
         let resume = match snapshot.exitcode {
-            SVM_EXIT_CPUID => handle_svm_linux_cpuid_exit(vmcb, &mut frame, snapshot)?,
+            SVM_EXIT_CPUID => {
+                handle_svm_linux_cpuid_exit(vmcb, &mut frame, snapshot, guest.pit.tsc_hz())?
+            }
             SVM_EXIT_IOIO => {
+                // Evidence-only: remember the last PIO port so the
+                // 8192-exit PIT-DBG sampler can name what the guest
+                // is spinning on during a silent window.
+                state.last_io_port = (snapshot.exitinfo1 >> 16) as u16;
                 handle_svm_linux_ioio_exit(vmcb, guest, &mut frame, snapshot, &mut state)?
             }
             SVM_EXIT_MSR => {
@@ -2837,23 +3967,33 @@ fn run_svm_linux_guest(
             }
             SVM_EXIT_HLT => {
                 state.hlt_seen = true;
-                let interrupts_enabled =
-                    (vmcb.read_u64(VMCB_SAVE_RFLAGS).unwrap_or(0) & (1 << 9)) != 0;
-                let irq0_unmasked = (guest.pio.pic1_mask & 1) == 0;
-
-                if interrupts_enabled && irq0_unmasked && guest.pio.pit_ch0_programmed {
-                    let vector = guest.pio.pic1_base;
-                    crate::serial_println!("[IRQ] inject irq=0 vector={:#x}", vector);
-                    crate::serial_println!("[HLT] wake by timer irq");
-
-                    let eventinj = (vector as u64) | (0 << 8) | (1 << 31); // type 0=intr, valid=1
-                    vmcb.write_u64(0x0a8, eventinj).unwrap(); // VMCB_CONTROL_EVENTINJ
-                    vmcb.set_guest_rip(snapshot.nrip).unwrap();
-                    true
-                } else {
-                    crate::serial_println!("[SVM][LINUX] HLT exit rip={:#x}", snapshot.rip);
-                    false
+                svm_linux_hlt_exit(vmcb, guest, &mut state, &snapshot)
+            }
+            // Physical-interrupt pending while the guest ran — the INTR
+            // intercept pulled us out so the pending LAPIC tick delivers
+            // to the host IDT on resume (host IF=1) and the next loop
+            // top injects accrued guest IRQ0. Not a guest event — a
+            // preemption boundary. Only reachable when the
+            // linux-guest-preempt feature armed the intercept.
+            #[cfg(feature = "linux-guest-preempt")]
+            SVM_EXIT_INTR => {
+                if state.intr_exits <= 8 || state.intr_exits % 500 == 0 {
+                    crate::serial_println!(
+                        "[SVM][LINUX] preempt tick exit #{} rip={:#x} pending={}",
+                        state.intr_exits,
+                        snapshot.rip,
+                        guest.pit.pending()
+                    );
                 }
+                true
+            }
+            #[cfg(not(feature = "linux-guest-preempt"))]
+            SVM_EXIT_INTR => {
+                crate::serial_println!(
+                    "[SVM][LINUX] INTR intercept exit without linux-guest-preempt armed — unknown exit"
+                );
+                state.fail(LINUX_FAIL_UNKNOWN_EXIT);
+                false
             }
             SVM_EXIT_SHUTDOWN => {
                 crate::serial_println!(
@@ -2896,19 +4036,49 @@ fn run_svm_linux_guest(
             break;
         }
 
-        if state.exit_count >= LINUX_MAX_EXITS {
+        if state.exit_count >= state.exit_budget() {
             state.fail(LINUX_FAIL_EXIT_LIMIT);
             break;
         }
     }
 
-    if state.exit_count >= LINUX_MAX_EXITS && state.failure_reason == 0 {
+    if state.exit_count >= state.exit_budget() && state.failure_reason == 0 {
         state.fail(LINUX_FAIL_EXIT_LIMIT);
+    }
+
+    #[cfg(feature = "guest-control")]
+    {
+        let gcp = guest.uart.channel.stats();
+        let neg = guest.uart.channel.negotiation();
+        crate::serial_println!(
+            "[SVM][GCP] channel: state={:?} negotiated={:#x} frames={} hello_rx={} commits={} neg_err={} last_neg_err={:?} stream_rej={} registry(req/rsp/ev)={}/{}/{} unsup={} refused(silent={} invalid_state={}) exec(disp={} obs={} err={}) tx(q={} pop={} drop={}) rx_bytes={}",
+            neg.state(),
+            neg.negotiated_features(),
+            gcp.frames,
+            gcp.hello_accepted,
+            gcp.ready_commits,
+            gcp.negotiation_errors,
+            gcp.last_negotiation_error,
+            gcp.stream_rejected,
+            gcp.registry_requests,
+            gcp.registry_responses,
+            gcp.registry_events,
+            gcp.unsupported_kinds,
+            gcp.refused_silent,
+            gcp.refusal_frames_sent,
+            gcp.exec_dispatched,
+            gcp.exec_observed,
+            gcp.exec_errors,
+            gcp.tx_queued,
+            gcp.tx_popped,
+            gcp.tx_dropped,
+            gcp.rx_bytes,
+        );
     }
 
     let report = state.report();
     crate::serial_println!(
-        "[SVM][LINUX] stopped: result={:?} exits={} cpuid={} io={} msr={} npf={} hlt={} unknown={} uart_bytes={} uart_lines={} failure={:#x} last_exit={:#x}",
+        "[SVM][LINUX] stopped: result={:?} exits={} cpuid={} io={} msr={} npf={} hlt={} intr={} unknown={} cpl3={} payload_done={} uart_bytes={} uart_lines={} session={} com2(tx={} rx={} drop={} host={}) failure={:#x} last_exit={:#x}",
         report.result,
         report.exit_count,
         report.cpuid_exits,
@@ -2916,9 +4086,17 @@ fn run_svm_linux_guest(
         report.msr_exits,
         report.ept_violations,
         report.hlt_exits,
+        state.intr_exits,
         report.unknown_exits,
+        state.post_init_cpl3_exits,
+        report.payload_done_seen,
         report.uart_bytes,
         report.uart_lines,
+        state.shell_session,
+        guest.uart2.inner.tx_bytes,
+        guest.uart2.inner.rx_bytes_guest,
+        guest.uart2.inner.rx_dropped,
+        guest.uart2.host_present,
         report.failure_reason,
         report.last_exit_reason
     );
@@ -2931,10 +4109,11 @@ fn handle_svm_linux_cpuid_exit(
     vmcb: &mut VmcbPage,
     frame: &mut SvmExitFrame,
     snapshot: SvmExitSnapshot,
+    tsc_hz: u64,
 ) -> Result<bool, SvmError> {
     let leaf = frame.rax as u32;
     let subleaf = frame.rcx as u32;
-    let result = svm_emulate_linux_cpuid(leaf, subleaf);
+    let result = svm_emulate_linux_cpuid(leaf, subleaf, tsc_hz);
     frame.rax = result.eax as u64;
     frame.rbx = result.ebx as u64;
     frame.rcx = result.ecx as u64;
@@ -2996,9 +4175,28 @@ fn handle_svm_linux_ioio_exit(
         );
     }
 
+    // `guest-control` builds never set this (init marker arms the channel
+    // and the run continues on budget); the flag survives for the
+    // channel-free smoke path.
+    #[cfg_attr(feature = "guest-control", allow(unused_mut))]
     let mut stop_after_emulation = false;
     match io.port {
         UART_COM1_BASE..=UART_COM1_LAST if io.size == 1 => {
+            // Post-/init UART traffic counter: any access here (LSR polls,
+            // THR writes, IER re-arms) proves the guest's tty/8250 path ran.
+            if state.init_reached && !state.userspace_seen {
+                state.post_init_uart_io += 1;
+                if state.post_init_uart_io <= 16 {
+                    crate::serial_println!(
+                        "[SVM][LINUX] post-init UART {} port={:#x} val={:#x} rip={:#x} (#{})",
+                        if io.is_input { "in" } else { "out" },
+                        io.port,
+                        io.value_from_rax(frame.rax),
+                        snapshot.rip,
+                        state.post_init_uart_io
+                    );
+                }
+            }
             let offset = io.port - UART_COM1_BASE;
             if io.is_input {
                 let value = guest.uart.read(offset);
@@ -3013,7 +4211,46 @@ fn handle_svm_linux_ioio_exit(
                 }
                 if event.init_reached {
                     crate::serial_println!("[SVM][LINUX] /init marker reached via UART");
-                    stop_after_emulation = true;
+                    // With the GCP channel bound, reaching /init is where
+                    // the supervisor-side session starts, not where the
+                    // run ends: arm the negotiation (HELLO queued for
+                    // guest RX) and keep running on the existing exit
+                    // budget so a payload-side agent can answer. Without
+                    // `guest-control` the smoke's success condition is
+                    // unchanged — stop at the marker.
+                    #[cfg(feature = "guest-control")]
+                    if !state.gcp_armed {
+                        state.gcp_armed = true;
+                        match guest.uart.channel.arm(state.exit_count) {
+                            Ok(len) => crate::serial_println!(
+                                "[SVM][GCP] armed at init: HELLO {len}B queued for guest RX"
+                            ),
+                            Err(err) => crate::serial_println!(
+                                "[SVM][GCP] arm failed: {err:?}"
+                            ),
+                        }
+                    }
+                    #[cfg(not(feature = "guest-control"))]
+                    {
+                        stop_after_emulation = true;
+                    }
+                }
+                if event.userspace_seen {
+                    crate::serial_println!(
+                        "[SVM][LINUX] userspace marker reached via UART"
+                    );
+                }
+                if event.payload_done_seen {
+                    crate::serial_println!(
+                        "[SVM][LINUX] payload sequence marker reached via UART"
+                    );
+                }
+                if event.shell_session_open {
+                    crate::serial_println!(
+                        "[SVM][LINUX] interactive session marker — COM2 session budget armed (max+{} quiet={})",
+                        LINUX_SESSION_MAX_EXITS,
+                        LINUX_SESSION_QUIET_EXITS
+                    );
                 }
                 if event.panic_seen {
                     crate::serial_println!(
@@ -3022,7 +4259,21 @@ fn handle_svm_linux_ioio_exit(
                 }
             }
         }
-        0x2f8..=0x2ff | 0x3e8..=0x3ef | 0x2e8..=0x2ef if io.size == 1 => {
+        UART_COM2_BASE..=UART_COM2_LAST if io.size == 1 => {
+            // COM2 — the lane04 interactive transport. Any guest access
+            // (autoconfig probe, termios setup, shell I/O) counts as
+            // session liveness once the session marker has armed.
+            state.touch_com2_activity();
+            let offset = io.port - UART_COM2_BASE;
+            if io.is_input {
+                let value = guest.uart2.read(offset);
+                io.write_rax(&mut frame.rax, value as u32);
+            } else {
+                let value = io.value_from_rax(frame.rax) as u8;
+                guest.uart2.write(offset, value);
+            }
+        }
+        0x3e8..=0x3ef | 0x2e8..=0x2ef if io.size == 1 => {
             let base = io.port & 0xfff8;
             let offset = io.port & 0x0007;
             if io.is_input {
@@ -3072,8 +4323,130 @@ fn handle_svm_linux_ioio_exit(
         }
     }
 
+    // Channel-free builds honour the original smoke contract: the run
+    // stops once the /init marker lands on the wire (the marker bytes
+    // were already emitted by the UART write above, so the evidence is
+    // captured; the RIP doesn't need advancing for a stop).
+    if stop_after_emulation {
+        return Ok(false);
+    }
+
     advance_svm_linux_guest_rip(vmcb, snapshot, "ioio")?;
-    Ok(!stop_after_emulation)
+    Ok(true)
+}
+
+/// Read one qword of guest memory by guest-physical address, through the
+/// NPT translation and the kernel direct map. Diagnostic-only helper for the
+/// post-/init forensic dump.
+#[cfg(feature = "hypervisor-linux-smoke")]
+fn svm_linux_guest_read_u64(guest: &SvmLinuxGuest, gpa: u64) -> Option<u64> {
+    if gpa & 0x7 != 0 {
+        return None;
+    }
+    let hpa = guest.npt.translate(gpa)?;
+    let virt = hpa.as_u64().checked_add(DIRECT_MAP_OFFSET)?;
+    Some(unsafe { core::ptr::read_volatile(virt as *const u64) })
+}
+
+/// Walk the guest's own 4-level page tables (`cr3`, a GPA) to translate `gva`
+/// into a GPA. Handles 4 KiB, 2 MiB and 1 GiB mappings. Diagnostic-only.
+#[cfg(feature = "hypervisor-linux-smoke")]
+fn svm_linux_guest_walk(guest: &SvmLinuxGuest, cr3: u64, gva: u64) -> Option<u64> {
+    const PTE_ADDR_MASK: u64 = 0x000f_ffff_ffff_f000;
+    let mut table = cr3 & PTE_ADDR_MASK;
+    for level in [3u32, 2, 1] {
+        let shift = 12 + 9 * level;
+        let idx = (gva >> shift) & 0x1ff;
+        let entry = svm_linux_guest_read_u64(guest, table + idx * 8)?;
+        if entry & 0x1 == 0 {
+            return None;
+        }
+        if level != 1 && entry & 0x80 != 0 {
+            // Large page: mask off the offset bits of this level.
+            let mask = (1u64 << shift) - 1;
+            return Some((entry & !mask) | (gva & mask));
+        }
+        table = entry & PTE_ADDR_MASK;
+    }
+    let idx = (gva >> 12) & 0x1ff;
+    let entry = svm_linux_guest_read_u64(guest, table + idx * 8)?;
+    if entry & 0x1 == 0 {
+        return None;
+    }
+    Some((entry & PTE_ADDR_MASK) | (gva & 0xfff))
+}
+
+/// One-shot forensic at post-/init grace expiry: the payload /init is a
+/// static glibc binary (`_IO_2_1_stdout_` at VA 0x4b0320 in the embedded
+/// payload) that puts()s the banner then loops on sleep(10). If stdout ended
+/// up fully buffered (isatty() false), the banner sits unflushed in the
+/// stdio buffer and no write() syscall ever reaches the serial driver.
+/// Dump the FILE's write/buf pointers and the buffer bytes through the
+/// pinned init CR3 so the caller can tell buffered-vs-blocked apart.
+#[cfg(feature = "hypervisor-linux-smoke")]
+fn svm_linux_dump_stdout_buffer(guest: &SvmLinuxGuest, state: &mut SvmLinuxRunState) {
+    if state.stdout_dump_done {
+        return;
+    }
+    state.stdout_dump_done = true;
+    // Candidate _IO_2_1_stdout_ VAs: 0x4b0320 = stock phase-11.5 payload
+    // /init; 0x4b1320 = lane04 diagnostic payload. Both static glibc
+    // binaries; dump whichever maps (identical FILE layout).
+    const STDOUT_FILE_VADDRS: [u64; 2] = [0x4b0320, 0x4b1320];
+    let read_gva = |gva: u64| -> Option<u64> {
+        svm_linux_guest_walk(guest, state.init_cr3, gva)
+            .and_then(|gpa| svm_linux_guest_read_u64(guest, gpa))
+    };
+    crate::serial_println!(
+        "[SVM][LINUX] stdout forensic: cr3={:#x} uart_io={}",
+        state.init_cr3,
+        state.post_init_uart_io
+    );
+    if state.init_cr3 == 0 {
+        crate::serial_println!("[SVM][LINUX] stdout forensic: no init cr3 (guest never ran CPL3)");
+        return;
+    }
+    for file_va in STDOUT_FILE_VADDRS {
+        let fileno = read_gva(file_va + 0x68).unwrap_or(u64::MAX);
+        crate::serial_println!(
+            "[SVM][LINUX] FILE candidate {:#x}: fileno={:#x}",
+            file_va,
+            fileno
+        );
+        if fileno == u64::MAX {
+            continue;
+        }
+        for i in 0..14u64 {
+            let gva = file_va + i * 8;
+            crate::serial_println!(
+                "[SVM][LINUX]   _IO_2_1_stdout_+{:#03x} = {:#x}",
+                i * 8,
+                read_gva(gva).unwrap_or(u64::MAX)
+            );
+        }
+        let write_base = read_gva(file_va + 0x20).unwrap_or(0);
+        let write_ptr = read_gva(file_va + 0x28).unwrap_or(0);
+        let buf_base = read_gva(file_va + 0x38).unwrap_or(0);
+        let pending = write_ptr.saturating_sub(write_base);
+        crate::serial_println!(
+            "[SVM][LINUX] stdout buf: base={:#x} write_base={:#x} write_ptr={:#x} pending={}",
+            buf_base,
+            write_base,
+            write_ptr,
+            pending
+        );
+        // Dump the stdio buffer head: unflushed bytes live at
+        // [buf_base, write_ptr); a stream that already issued write() shows
+        // write_ptr == write_base.
+        for i in 0..16u64 {
+            let gva = buf_base.wrapping_add(i * 8);
+            crate::serial_println!(
+                "[SVM][LINUX]   [stdout_buf+{:#03x}] = {:#x}",
+                i * 8,
+                read_gva(gva).unwrap_or(u64::MAX)
+            );
+        }
+    }
 }
 
 #[cfg(feature = "hypervisor-linux-smoke")]
@@ -3086,6 +4459,111 @@ fn handle_svm_linux_msr_exit(
 ) -> Result<bool, SvmError> {
     let msr = frame.rcx as u32;
     let is_write = (snapshot.exitinfo1 & 1) != 0;
+    // Scoped diagnostic for the post-/init window: when the guest burns MSR
+    // exits without reaching userspace, sample which MSR/RIP it spins on.
+    // Bounded to ~24 lines regardless of storm size.
+    if state.init_reached && !state.userspace_seen {
+        state.post_init_msr_exits += 1;
+        if state.post_init_msr_exits <= 16 || state.post_init_msr_exits % 2048 == 0 {
+            crate::serial_println!(
+                "[SVM][LINUX] post-init {}MSR msr={:#x} rip={:#x} (#{})",
+                if is_write { "WR" } else { "RD" },
+                msr,
+                snapshot.rip,
+                state.post_init_msr_exits
+            );
+        }
+        // One-shot forensic: the spinning RDMSR is paranoid_entry's GS_BASE
+        // probe, so the guest is in an exception/interrupt storm. Dump the
+        // pushed pt_regs on its kernel stack: [rsp+0x78]=vector pushed by the
+        // IDT stub, [rsp+0x80]=interrupted rip, [rsp+0x88]=cs,
+        // [rsp+0x90]=rflags. DR6/DR7 discriminate debug traps from NMI.
+        // Also dump the guest's syscall/swapgs MSR state from the VMCB save
+        // area and the guest IDT vector->stub map.
+        if state.post_init_msr_exits == 1 {
+            let rsp = vmcb.read_u64(VMCB_SAVE_RSP).unwrap_or(0);
+            let cr3 = vmcb.read_u64(VMCB_SAVE_CR3).unwrap_or(0);
+            let dr6 = vmcb.read_u64(VMCB_SAVE_DR6).unwrap_or(0);
+            let dr7 = vmcb.read_u64(VMCB_SAVE_DR7).unwrap_or(0);
+            let rflags = vmcb.read_u64(VMCB_SAVE_RFLAGS).unwrap_or(0);
+            let idtr_base = vmcb.read_u64(VMCB_SAVE_IDTR + 8).unwrap_or(0);
+            let idtr_limit = vmcb.read_u64(VMCB_SAVE_IDTR + 4).unwrap_or(0) & 0xffff_ffff;
+            // VMCB save-area syscall/GS state (AMD APM Vol.2 layout).
+            let gs_base = vmcb.read_u64(VMCB_SAVE_GS + 8).unwrap_or(0);
+            let star = vmcb.read_u64(0x600).unwrap_or(0);
+            let lstar = vmcb.read_u64(0x608).unwrap_or(0);
+            let cstar = vmcb.read_u64(0x610).unwrap_or(0);
+            let sfmask = vmcb.read_u64(0x618).unwrap_or(0);
+            let kgs = vmcb.read_u64(0x620).unwrap_or(0);
+            let se_cs = vmcb.read_u64(0x628).unwrap_or(0);
+            crate::serial_println!(
+                "[SVM][LINUX] post-init forensics: rsp={:#x} cr3={:#x} dr6={:#x} dr7={:#x} rflags={:#x} idtr={:#x}+{:#x} exitint={:#x}",
+                rsp,
+                cr3,
+                dr6,
+                dr7,
+                rflags,
+                idtr_base,
+                idtr_limit,
+                snapshot.exitintinfo
+            );
+            crate::serial_println!(
+                "[SVM][LINUX] forensics msr-state: gs.base={:#x} kgs={:#x} star={:#x} lstar={:#x} cstar={:#x} sfmask={:#x} sysenter_cs={:#x}",
+                gs_base,
+                kgs,
+                star,
+                lstar,
+                cstar,
+                sfmask,
+                se_cs
+            );
+            // Guest IDT vector->stub map (16-byte gates, present bit 15 of type).
+            for v in 0..32u64 {
+                let gate_lo = svm_linux_guest_walk(guest, cr3, idtr_base + v * 16)
+                    .and_then(|gpa| svm_linux_guest_read_u64(guest, gpa))
+                    .unwrap_or(0);
+                let gate_hi = svm_linux_guest_walk(guest, cr3, idtr_base + v * 16 + 8)
+                    .and_then(|gpa| svm_linux_guest_read_u64(guest, gpa))
+                    .unwrap_or(0);
+                let stub = (gate_lo & 0xffff)
+                    | ((gate_lo >> 48 & 0xffff) << 16)
+                    | ((gate_hi & 0xffff_ffff) << 32);
+                crate::serial_println!(
+                    "[SVM][LINUX]   idt[{}] = {:#x} (lo={:#x} hi={:#x})",
+                    v,
+                    stub,
+                    gate_lo,
+                    gate_hi
+                );
+            }
+            for i in 0..24u64 {
+                let gva = rsp.wrapping_add(i * 8);
+                let val = svm_linux_guest_walk(guest, cr3, gva)
+                    .and_then(|gpa| svm_linux_guest_read_u64(guest, gpa));
+                crate::serial_println!(
+                    "[SVM][LINUX]   [rsp+{:#03x}] = {:#x}",
+                    i * 8,
+                    val.unwrap_or(0xffff_ffff_ffff_ffff)
+                );
+            }
+            // Second frame: [rsp+0x30] held rbx = a regs pointer at a user-VA.
+            // Its pt_regs hw-frame (+0x80..+0xa8) reveals the inner exception's
+            // rip/cs/rflags/rsp/ss.
+            let rbx_ptr = svm_linux_guest_walk(guest, cr3, rsp.wrapping_add(0x30))
+                .and_then(|gpa| svm_linux_guest_read_u64(guest, gpa))
+                .unwrap_or(0);
+            for i in 0..28u64 {
+                let gva = rbx_ptr.wrapping_add(i * 8);
+                let val = svm_linux_guest_walk(guest, cr3, gva)
+                    .and_then(|gpa| svm_linux_guest_read_u64(guest, gpa));
+                crate::serial_println!(
+                    "[SVM][LINUX]   [rbx+{:#03x}] = {:#x}",
+                    i * 8,
+                    val.unwrap_or(0xffff_ffff_ffff_ffff)
+                );
+            }
+        }
+    }
     let ok = if is_write {
         let value = ((frame.rdx & 0xffff_ffff) << 32) | (frame.rax & 0xffff_ffff);
         let emulated = guest.write_msr(vmcb, msr, value);
@@ -3100,8 +4578,23 @@ fn handle_svm_linux_msr_exit(
         }
         emulated
     } else {
-        match guest.read_msr(msr) {
+        // GS.base and KernelGsBase are exchanged by every guest SWAPGS, so the
+        // architectural value lives in the VMCB save area and the software
+        // shadow is stale. Answer those RDMSRs from the VMCB; paranoid_entry
+        // decides whether to swapgs from this read, so a stale value sends
+        // Linux down the wrong branch and breaks per-cpu accesses.
+        let live = match msr {
+            IA32_GS_BASE => vmcb.read_u64(VMCB_SAVE_GS + 8).ok(),
+            IA32_KERNEL_GS_BASE => vmcb.read_u64(VMCB_SAVE_KERNEL_GS_BASE).ok(),
+            _ => None,
+        };
+        match live.or_else(|| guest.read_msr(msr)) {
             Some(value) => {
+                match msr {
+                    IA32_GS_BASE => guest.msrs.gs_base = value,
+                    IA32_KERNEL_GS_BASE => guest.msrs.kernel_gs_base = value,
+                    _ => {}
+                }
                 frame.rax = (frame.rax & !0xffff_ffff) | (value & 0xffff_ffff);
                 frame.rdx = (frame.rdx & !0xffff_ffff) | ((value >> 32) & 0xffff_ffff);
                 if LINUX_GUEST_DEBUG {
@@ -3184,7 +4677,7 @@ fn advance_svm_linux_guest_rip(
 }
 
 #[cfg(feature = "hypervisor-linux-smoke")]
-fn svm_emulate_linux_cpuid(leaf: u32, subleaf: u32) -> SvmCpuidResult {
+fn svm_emulate_linux_cpuid(leaf: u32, subleaf: u32, tsc_hz: u64) -> SvmCpuidResult {
     match leaf {
         0x0000_0000 => {
             let vendor = b"GenuineIntel";
@@ -3226,12 +4719,51 @@ fn svm_emulate_linux_cpuid(leaf: u32, subleaf: u32) -> SvmCpuidResult {
             edx: 0,
         },
         0x0000_0015 => {
-            // Time Stamp Counter and Core Crystal Clock Information
-            // Provide a fake 1GHz TSC frequency to prevent calibration hangs
+            // Time Stamp Counter and Core Crystal Clock Information.
+            // Report the real calibrated TSC rate so the guest's fast
+            // calibration lands — the lane04 fake-1GHz stub made guest
+            // time run ~(real/1GHz)x fast whenever RDTSC was readable.
+            // TSC freq = crystal_hz * numerator / denominator; keep the
+            // crystal field within u32 by reporting kHz units when the
+            // calibrated rate exceeds 4.29 GHz.
+            if tsc_hz == 0 {
+                // Uncalibrated launch fallback: keep the old 1GHz story
+                // rather than zeroing the leaf (a zero crystal makes
+                // Linux skip the leaf entirely and PIT-calibrate).
+                SvmCpuidResult {
+                    eax: 1,
+                    ebx: 1,
+                    ecx: 1_000_000_000,
+                    edx: 0,
+                }
+            } else if tsc_hz <= u32::MAX as u64 {
+                SvmCpuidResult {
+                    eax: 1,                 // denominator
+                    ebx: 1,                 // numerator
+                    ecx: tsc_hz as u32,     // crystal = TSC rate exactly
+                    edx: 0,
+                }
+            } else {
+                SvmCpuidResult {
+                    eax: 1,
+                    ebx: 1000,
+                    ecx: (tsc_hz / 1000) as u32,
+                    edx: 0,
+                }
+            }
+        }
+        0x0000_0016 => {
+            // Processor Frequency Information: base/max MHz. Zero while
+            // uncalibrated so Linux ignores the leaf.
+            let mhz = if tsc_hz == 0 {
+                0
+            } else {
+                (tsc_hz / 1_000_000) as u32
+            };
             SvmCpuidResult {
-                eax: 1,             // Denominator
-                ebx: 1,             // Numerator
-                ecx: 1_000_000_000, // Core crystal clock frequency (1 GHz)
+                eax: mhz,
+                ebx: mhz,
+                ecx: 0,
                 edx: 0,
             }
         }

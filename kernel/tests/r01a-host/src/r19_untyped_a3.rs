@@ -17,7 +17,7 @@ mod tests {
     use crate::mm::vmm;
     use crate::vm::{self, GmemBackendState, VmBackendState, VmmBackend};
 
-    static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    use crate::test_sync::SHARED_STATE as TEST_LOCK;
 
     fn setup_usable_ram() {
         unsafe {
@@ -243,13 +243,18 @@ mod tests {
         // A live VSpace — independent of the dying CSpace — translating
         // user VA 0x40_0000 → the frame's HPA.
         let vspace_root = PhysAddr::new(0x500_000);
-        vmm::register_vspace(vspace_root, root);
+        // L13-6: the owner stamp is generation-exact — resolve the live
+        // handle inside the same space hold that minted the caps.
+        let root_handle = space
+            .test_handle_for(CapType::CNode, root)
+            .expect("live root handle");
+        vmm::register_vspace(vspace_root, root_handle);
         vmm::PageTableManager::new_for_process(vspace_root)
             .map_page(VirtAddr::new(0x40_0000), hpa);
         space
             .frame_object_mut(frame_id)
             .unwrap()
-            .add_mapping(vspace_root, 0x40_0000, 0x1, root);
+            .add_mapping(vspace_root, 0x40_0000, 0x1, root_handle);
 
         // Destroy the owning CSpace: the frame dies while the VSpace lives.
         let report = space.destroy_cspace(root).expect("destroy root");

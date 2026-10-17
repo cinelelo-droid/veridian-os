@@ -31,6 +31,16 @@ pub struct ObjectHandle {
     pub generation: u32,
 }
 
+/// L13-6: the unattributed CSpace-owner stamp. Registry ids are 1-based,
+/// so `id == 0` can never name a live slot — this is the
+/// kernel-owned/bootstrap class every `owner_cspace_root` starts from:
+/// exempt from owner-scoped quotas, never a sweep candidate, and dead
+/// to the generation-exact `slot_matches_handle` probe.
+pub const OWNER_ROOT_NONE: ObjectHandle = ObjectHandle {
+    id: 0,
+    generation: GEN_NONE,
+};
+
 /// R-19-1 (§1.3): which registry table a `CapType` resolves to. `Frame` and
 /// `IoMem` share the `frames` table — the identity triple is `(table,
 /// index, generation)`, and both tags map to `TableId::Frame`.
@@ -416,6 +426,15 @@ impl Capability {
 
         if self.cap_type == CapType::IoPort || self.cap_type == CapType::Interrupt {
             if badge != 0 {
+                // SEC-15 (mint residual): the badge IS the packed
+                // `(end << 16) | start` sub-range — 32 bits total. Bits
+                // ≥32 are not part of the encoding: they would be copied
+                // wholesale into the child's `object_ref` below, leaving
+                // a range cap whose object reference carries garbage the
+                // range decoders mask away. Reject rather than retain.
+                if badge >> 32 != 0 {
+                    return None;
+                }
                 let parent_start = (self.object_ref & 0xFFFF) as u16;
                 let parent_end = ((self.object_ref >> 16) & 0xFFFF) as u16;
                 let child_start = (badge & 0xFFFF) as u16;
