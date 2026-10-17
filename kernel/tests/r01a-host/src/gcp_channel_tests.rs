@@ -56,16 +56,19 @@ mod tests {
         select_version, AdmittedRequestToken, ComponentRegistryState, GuestControlPlane,
         Handshake, HandshakeState, HelloDisposition, InboundRequestState, InboundResponse,
         NegotiationError, NegotiationState, OutboundRequestState, RequestDisposition,
-        RequestError, TelemetryError, VersionSelectionError,
+        RequestError, TelemetryError, VersionSelectionError, MAX_INBOUND_RECORDS,
+        MAX_OUTBOUND_RECORDS,
     };
     use crate::guest_control::wire::{
         request_fingerprint, CancelRequestPayload, CancelResponsePayload, CancelResult,
-        ComponentInstanceId, ComponentTypeId, Flags, Frame, HeartbeatPayload, HelloPayload,
-        LaunchProfileId, MessageType, Role, ServiceId, ServiceRegistrationKey,
-        ShutdownGuestPayload, ShutdownGuestResponsePayload, ShutdownMode, StartComponentPayload,
-        StatusCode, StopComponentPayload, UnregisterServicePayload, Version, VersionRange,
-        VersionSelectionPayload, FEATURE_BIDIRECTIONAL_REQUESTS, FEATURE_GUEST_EXEC,
-        FEATURE_SERVICE_REGISTRY, MAX_GCP_PAYLOAD_LEN, MAX_MESSAGE_LEN, SUPPORTED_FEATURES,
+        ComponentInstanceId, ComponentState, ComponentTypeId, Flags, Frame, HeartbeatPayload,
+        HelloPayload, LaunchProfileId, MessageType, PayloadError, ResetEpochPayload, Role,
+        ServiceId, ServiceRegistrationKey, ShutdownGuestPayload, ShutdownGuestResponsePayload,
+        ShutdownMode, StartComponentPayload, StartComponentResponsePayload, StatusCode,
+        StopComponentPayload, StopComponentResponsePayload, UnregisterServicePayload, Version,
+        VersionRange, VersionSelectionPayload, FEATURE_BIDIRECTIONAL_REQUESTS,
+        FEATURE_GUEST_EXEC, FEATURE_SERVICE_REGISTRY, MAX_GCP_PAYLOAD_LEN, MAX_MESSAGE_LEN,
+        MAX_TELEMETRY_SEQUENCE, SUPPORTED_FEATURES,
     };
     #[cfg(feature = "gcp-exec")]
     use crate::guest_control::wire::{encode_frame, Header};
@@ -3297,5 +3300,1327 @@ mod tests {
         feed_bytes_bytewise(&mut channel, AGENT_EXEC_COMMAND);
         assert_eq!(channel.stats().exec_dispatched, 1);
         assert_eq!(channel.stats().exec_errors, 0);
+    }
+
+    // ─── Adversarial frames & ledger edge states ─────────────────────
+    //
+    // The round-trip tests above prove the happy path over real wire
+    // bytes. This section attacks the same live path: the outbound
+    // window filled to its bound, replays and contradictions injected
+    // at *both* ledger hops, torn and patched frames mid-stream,
+    // teardown with traffic still in flight, and the edges of the id /
+    // sequence / deadline spaces. Every assertion is on the machines'
+    // own counters and retained records — a refusal that never reached
+    // a ledger cannot corrupt one, and a re-admission that did cannot
+    // hide.
+
+    /// Wire bytes of a `START_COMPONENT` response for `component` at a
+    /// caller-chosen epoch — the direction-correct guest answer
+    /// carrying the canonical post-commit state the tracker requires
+    /// (`Running` on OK).
+    fn component_response_bytes_at(
+        request_id: u64,
+        component: u64,
+        epoch: u64,
+        out: &mut [u8],
+    ) -> usize {
+        let payload = StartComponentResponsePayload {
+            component_instance_id: ComponentInstanceId::new(component).unwrap(),
+            state: ComponentState::Running,
+            reason_code: 0,
+        }
+        .encode()
+        .unwrap();
+        let mut stored = [0u8; MAX_GCP_PAYLOAD_LEN];
+        stored[..payload.len()].copy_from_slice(&payload);
+        let response = InboundResponse {
+            request_id,
+            message_type: MessageType::StartComponent,
+            status: StatusCode::OK,
+            payload_len: payload.len() as u8,
+            payload: stored,
+        };
+        encode_response_frame(&response, epoch, V11, out).unwrap()
+    }
+
+    /// Same at the session epoch — the common case.
+    fn component_response_bytes(request_id: u64, component: u64, out: &mut [u8]) -> usize {
+        component_response_bytes_at(request_id, component, EPOCH, out)
+    }
+
+    /// Wire bytes of a `HEARTBEAT` with an explicit guest logical tick —
+    /// `guest_heartbeat_bytes` derives `tick = 1000 + sequence`, which
+    /// overflows at the top of the sequence space this section probes.
+    fn heartbeat_at(sequence: u64, guest_logical_tick: u64, out: &mut [u8]) -> usize {
+        let payload = HeartbeatPayload {
+            sequence,
+            guest_logical_tick,
+            last_health_sequence: 0,
+        }
+        .encode()
+        .unwrap();
+        encode_event_frame(MessageType::Heartbeat, EPOCH, &payload, V11, out).unwrap()
+    }
+
+    #[test]
+    fn channel_outbound_window_full_refuses_bounded_not_wrap() {
+        // The credit window is the tracker's fixed record table:
+        // `MAX_OUTBOUND_RECORDS` live+terminal records, never evicted
+        // inside an epoch. Fill every slot over real sends, then the
+        // next send must meet the tracker's own bounded refusal — no
+        // id reuse, no wrap to 0 or `u64::MAX`, no silent overwrite.
+        let mut channel = ready_channel(SUPPORTED_FEATURES);
+        let mut scratch = [0u8; 512];
+        let mut payload = [0u8; 64];
+
+        let mut ids = [0u64; MAX_OUTBOUND_RECORDS];
+        for (index, slot) in ids.iter_mut().enumerate() {
+            let plen = start_component_bytes(index as u64 + 1, &mut payload);
+            *slot = channel
+                .send_request(MessageType::StartComponent, &payload[..plen], 1_000_000)
+                .unwrap();
+            // Keep the 2 KiB TX queue out of the equation — the
+            // tracker bound, not the transport bound, is under test.
+            drain_tx(&mut channel, &mut scratch);
+        }
+        assert_eq!(
+            channel.stats().sent_requests,
+            MAX_OUTBOUND_RECORDS as u64
+        );
+        // Sequential, never wrapping: ids are exactly 1..=64 — 0 and
+        // `u64::MAX` are structurally unreachable for the allocator.
+        for (index, &id) in ids.iter().enumerate() {
+            assert_eq!(id, index as u64 + 1);
+            assert_eq!(
+                channel.outbound().get(id).unwrap().state,
+                OutboundRequestState::Pending
+            );
+        }
+        assert!(channel
+            .outbound()
+            .get(MAX_OUTBOUND_RECORDS as u64 + 1)
+            .is_none());
+
+        // The 65th send is refused by the tracker itself — no record,
+        // no id burned, no bytes queued. (`max_pending_requests` in
+        // HELLO is an advertised hint; this table is the enforced
+        // bound.)
+        let plen = start_component_bytes(65, &mut payload);
+        assert_eq!(
+            channel.send_request(MessageType::StartComponent, &payload[..plen], 1_000_000),
+            Err(ChannelError::Admission(AdmissionError::Request(
+                RequestError::ResourceExhausted
+            )))
+        );
+        assert_eq!(channel.stats().send_refused, 1);
+        assert_eq!(
+            channel.stats().sent_requests,
+            MAX_OUTBOUND_RECORDS as u64
+        );
+        assert_eq!(channel.tx_pending(), 0);
+        assert!(channel
+            .outbound()
+            .get(MAX_OUTBOUND_RECORDS as u64 + 1)
+            .is_none());
+
+        // Completion does not free the slot: terminal records are
+        // retained for duplicate/conflict classification, so the
+        // window stays full and id 1 is never re-issued this epoch.
+        let mut resp = [0u8; 256];
+        let rn = component_response_bytes(ids[0], 1, &mut resp);
+        channel.feed_rx(&resp[..rn]);
+        assert_eq!(channel.stats().admitted_responses, 1);
+        assert_eq!(
+            channel.outbound().get(ids[0]).unwrap().state,
+            OutboundRequestState::Completed(StatusCode::OK)
+        );
+        assert_eq!(
+            channel.send_request(MessageType::StartComponent, &payload[..plen], 1_000_000),
+            Err(ChannelError::Admission(AdmissionError::Request(
+                RequestError::ResourceExhausted
+            )))
+        );
+        assert_eq!(channel.stats().send_refused, 2);
+
+        // The full window does not weaken correlation either: a
+        // response for a still-live record admits normally.
+        let rn = component_response_bytes(ids[1], 2, &mut resp);
+        channel.feed_rx(&resp[..rn]);
+        assert_eq!(channel.stats().admitted_responses, 2);
+        assert_eq!(
+            channel.outbound().get(ids[1]).unwrap().state,
+            OutboundRequestState::Completed(StatusCode::OK)
+        );
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        assert!(channel.admission_bound());
+    }
+
+    /// Sixty-four complete round trips fill the host tracker *and*
+    /// the guest inbound ledger on the same wire bytes — then both
+    /// machines refuse the next request at their own bound while
+    /// byte-identical replays still classify on the saturated tables.
+    #[test]
+    fn channel_guest_peer_both_ledgers_fill_and_refuse_at_bounds() {
+        let (mut channel, mut peer) = bound_pair(0);
+        let mut wire = [0u8; 512];
+        let mut payload = [0u8; 64];
+        let mut first_request = [0u8; 256];
+        let mut first_len = 0usize;
+
+        for component in 1..=(MAX_OUTBOUND_RECORDS as u64) {
+            let plen = start_component_bytes(component, &mut payload);
+            let id = channel
+                .send_request(MessageType::StartComponent, &payload[..plen], 1_000_000)
+                .unwrap();
+            // The allocator hands out dense ids — its only order.
+            assert_eq!(id, component);
+            let n = drain_tx(&mut channel, &mut wire);
+            if component == 1 {
+                first_request[..n].copy_from_slice(&wire[..n]);
+                first_len = n;
+            }
+            peer.feed_rx(&wire[..n]);
+            let n = drain_peer_tx(&mut peer, &mut wire);
+            channel.feed_rx(&wire[..n]);
+        }
+
+        // Both bounds landed on real traffic: 64 host records all
+        // `Completed(OK)`, 64 guest records all `Completed(OK)`, 64
+        // components `Running`.
+        assert_eq!(
+            channel.stats().sent_requests,
+            MAX_OUTBOUND_RECORDS as u64
+        );
+        assert_eq!(
+            channel.stats().admitted_responses,
+            MAX_OUTBOUND_RECORDS as u64
+        );
+        assert_eq!(peer.stats().admitted, MAX_INBOUND_RECORDS as u64);
+        assert_eq!(peer.stats().refused, 0);
+        for component in 1..=(MAX_INBOUND_RECORDS as u64) {
+            assert_eq!(
+                channel.outbound().get(component).unwrap().state,
+                OutboundRequestState::Completed(StatusCode::OK)
+            );
+            assert_eq!(
+                peer.plane().inbound().get(component).unwrap().state,
+                InboundRequestState::Completed(StatusCode::OK)
+            );
+            assert_eq!(
+                peer
+                    .plane()
+                    .components()
+                    .get(ComponentInstanceId::new(component).unwrap())
+                    .unwrap()
+                    .state,
+                ComponentRegistryState::Running
+            );
+        }
+
+        // Host bound: the 65th send is refused before a record or an
+        // id exists — terminal slots are never evicted inside an epoch.
+        let plen = start_component_bytes(65, &mut payload);
+        assert_eq!(
+            channel.send_request(MessageType::StartComponent, &payload[..plen], 1_000_000),
+            Err(ChannelError::Admission(AdmissionError::Request(
+                RequestError::ResourceExhausted
+            )))
+        );
+        assert_eq!(channel.stats().send_refused, 1);
+        assert_eq!(channel.tx_pending(), 0);
+
+        // Guest bound: a fabricated 65th request (the host allocator
+        // can no longer issue one) is refused by the ledger's own
+        // `first_free` — `ResourceExhausted`, no record retained.
+        let mut req = [0u8; 256];
+        let rn = encode_request_frame(
+            MessageType::StartComponent,
+            0xF00D,
+            EPOCH,
+            &payload[..plen],
+            V11,
+            &mut req,
+        )
+        .unwrap();
+        peer.feed_rx(&req[..rn]);
+        assert_eq!(peer.stats().refused, 1);
+        assert_eq!(
+            peer.stats().last_error,
+            Some(RequestError::ResourceExhausted)
+        );
+        assert!(peer.plane().inbound().get(0xF00D).is_none());
+        assert_eq!(peer.stats().admitted, MAX_INBOUND_RECORDS as u64);
+
+        // Saturation does not weaken dedup: a byte-identical replay of
+        // request 1 on the *full* ledger still hits `find_index` →
+        // `DuplicateIdentical` → replays the retained response.
+        peer.feed_rx(&first_request[..first_len]);
+        assert_eq!(peer.stats().duplicates, 1);
+        assert_eq!(peer.stats().admitted, MAX_INBOUND_RECORDS as u64);
+        assert_eq!(
+            peer.stats().responses_sent,
+            MAX_OUTBOUND_RECORDS as u64 + 1
+        );
+
+        // The replayed response is the tracker's own
+        // `DuplicateIdentical` — counted, never a re-completion.
+        let n = drain_peer_tx(&mut peer, &mut wire);
+        channel.feed_rx(&wire[..n]);
+        assert_eq!(
+            channel.stats().admitted_responses,
+            MAX_OUTBOUND_RECORDS as u64
+        );
+        assert_eq!(channel.stats().duplicate_responses, 1);
+        assert_eq!(
+            channel.outbound().get(1).unwrap().state,
+            OutboundRequestState::Completed(StatusCode::OK)
+        );
+    }
+
+    /// Replay and contradiction injected at BOTH hops: the guest
+    /// ledger refuses a same-id/different-payload re-admission and
+    /// replays the byte-identical one; the host tracker refuses a
+    /// conflicting terminal response and a kind-confused one, and
+    /// counts byte-identical re-delivery `DuplicateIdentical` forever —
+    /// terminal records are the audit anchor and never reopen.
+    #[test]
+    fn channel_guest_peer_replay_and_conflict_at_both_hops() {
+        let (mut channel, mut peer) = bound_pair(0);
+        let mut wire = [0u8; 512];
+        let mut payload = [0u8; 64];
+
+        let plen = start_component_bytes(9, &mut payload);
+        let id = channel
+            .send_request(MessageType::StartComponent, &payload[..plen], 1_000)
+            .unwrap();
+        let n = drain_tx(&mut channel, &mut wire);
+        let mut request = [0u8; 256];
+        request[..n].copy_from_slice(&wire[..n]);
+        let request_len = n;
+        peer.feed_rx(&request[..request_len]);
+        let n = drain_peer_tx(&mut peer, &mut wire);
+        let mut response = [0u8; 256];
+        response[..n].copy_from_slice(&wire[..n]);
+        let response_len = n;
+        channel.feed_rx(&response[..response_len]);
+        assert_eq!(
+            channel.outbound().get(id).unwrap().state,
+            OutboundRequestState::Completed(StatusCode::OK)
+        );
+
+        // ── Guest hop: same id, different payload → `RequestConflict`;
+        // nothing is retained, nothing is answered.
+        let conflict_len = start_component_bytes(99, &mut payload);
+        let mut conflict = [0u8; 256];
+        let cn = encode_request_frame(
+            MessageType::StartComponent,
+            id,
+            EPOCH,
+            &payload[..conflict_len],
+            V11,
+            &mut conflict,
+        )
+        .unwrap();
+        let fingerprint_before = peer.plane().inbound().get(id).unwrap().fingerprint;
+        peer.feed_rx(&conflict[..cn]);
+        assert_eq!(peer.stats().refused, 1);
+        assert_eq!(
+            peer.stats().last_error,
+            Some(RequestError::RequestConflict)
+        );
+        assert_eq!(peer.stats().admitted, 1); // unchanged
+        assert_eq!(peer.stats().responses_sent, 1); // refused silently
+        let record = peer.plane().inbound().get(id).unwrap();
+        assert_eq!(record.fingerprint, fingerprint_before);
+        assert_eq!(
+            record.state,
+            InboundRequestState::Completed(StatusCode::OK)
+        );
+        assert!(peer
+            .plane()
+            .components()
+            .get(ComponentInstanceId::new(99).unwrap())
+            .is_none()); // the conflicting component was never observed
+
+        // ── Guest hop: byte-identical re-delivery →
+        // `DuplicateIdentical`, the retained response is replayed —
+        // not re-executed.
+        peer.feed_rx(&request[..request_len]);
+        assert_eq!(peer.stats().duplicates, 1);
+        assert_eq!(peer.stats().admitted, 1);
+        assert_eq!(peer.stats().responses_sent, 2);
+        // The replayed frame is byte-identical to the first answer —
+        // the ledger emits what it retained.
+        let n = drain_peer_tx(&mut peer, &mut wire);
+        assert_eq!(&wire[..n], &response[..response_len]);
+
+        // ── Host hop: the replayed response is `DuplicateIdentical`;
+        // re-delivering again classifies the same way — terminal
+        // records never reopen.
+        channel.feed_rx(&response[..response_len]);
+        channel.feed_rx(&response[..response_len]);
+        assert_eq!(channel.stats().admitted_responses, 1);
+        assert_eq!(channel.stats().duplicate_responses, 2);
+        assert_eq!(
+            channel.outbound().get(id).unwrap().state,
+            OutboundRequestState::Completed(StatusCode::OK)
+        );
+
+        // ── Host hop: a *conflicting* terminal response — same id,
+        // coherent failure shape, different outcome — is refused
+        // `ConflictingResponse`; the retained answer is untouched.
+        let failed = StartComponentResponsePayload {
+            component_instance_id: ComponentInstanceId::new(9).unwrap(),
+            state: ComponentState::StartFailed,
+            reason_code: 7,
+        }
+        .encode()
+        .unwrap();
+        let mut stored = [0u8; MAX_GCP_PAYLOAD_LEN];
+        stored[..failed.len()].copy_from_slice(&failed);
+        let contradiction = InboundResponse {
+            request_id: id,
+            message_type: MessageType::StartComponent,
+            status: StatusCode::INVALID_STATE,
+            payload_len: failed.len() as u8,
+            payload: stored,
+        };
+        let mut bad = [0u8; 256];
+        let bn = encode_response_frame(&contradiction, EPOCH, V11, &mut bad).unwrap();
+        channel.feed_rx(&bad[..bn]);
+        assert_eq!(channel.stats().admission_refused, 1);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Request(
+                RequestError::ConflictingResponse
+            ))
+        );
+        let record = channel.outbound().get(id).unwrap();
+        assert_eq!(record.state, OutboundRequestState::Completed(StatusCode::OK));
+        assert_eq!(record.response_status, Some(StatusCode::OK));
+
+        // ── Host hop: a response of the *wrong kind* for the record —
+        // a syntactically valid STOP_COMPONENT answer to a START —
+        // is `WrongMessageKind`, refused before state is consulted.
+        let stopped = StopComponentResponsePayload {
+            component_instance_id: ComponentInstanceId::new(9).unwrap(),
+            state: ComponentState::Stopped,
+            reason_code: 0,
+        }
+        .encode()
+        .unwrap();
+        let mut stored = [0u8; MAX_GCP_PAYLOAD_LEN];
+        stored[..stopped.len()].copy_from_slice(&stopped);
+        let wrong_kind = InboundResponse {
+            request_id: id,
+            message_type: MessageType::StopComponent,
+            status: StatusCode::OK,
+            payload_len: stopped.len() as u8,
+            payload: stored,
+        };
+        let wn = encode_response_frame(&wrong_kind, EPOCH, V11, &mut bad).unwrap();
+        channel.feed_rx(&bad[..wn]);
+        assert_eq!(channel.stats().admission_refused, 2);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Request(RequestError::WrongMessageKind))
+        );
+        let record = channel.outbound().get(id).unwrap();
+        assert_eq!(record.state, OutboundRequestState::Completed(StatusCode::OK));
+        assert_eq!(record.response_status, Some(StatusCode::OK));
+        assert!(channel.admission_bound());
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+    }
+
+    /// Malformed mid-stream frames never reach a ledger: a shrunken
+    /// declared `total_len`, a physically torn frame reassembled
+    /// against the next frame's head, a zero request id, a nonzero id
+    /// on an EVENT — each is the stream layer's own rejection, the
+    /// decoder resynchronizes onto the next real frame, and the
+    /// session, ledgers, and retained records are exactly as before.
+    #[test]
+    fn channel_guest_peer_malformed_frames_resync_without_corruption() {
+        let (mut channel, mut peer) = bound_pair(0);
+        let mut wire = [0u8; 512];
+        let mut payload = [0u8; 64];
+
+        // A real record on each side first — corruption would show.
+        let plen = start_component_bytes(9, &mut payload);
+        let id = channel
+            .send_request(MessageType::StartComponent, &payload[..plen], 1_000)
+            .unwrap();
+        let n = drain_tx(&mut channel, &mut wire);
+        let mut request = [0u8; 256];
+        request[..n].copy_from_slice(&wire[..n]);
+        let request_len = n;
+        peer.feed_rx(&request[..request_len]);
+        let n = drain_peer_tx(&mut peer, &mut wire);
+        channel.feed_rx(&wire[..n]);
+        assert_eq!(
+            channel.outbound().get(id).unwrap().state,
+            OutboundRequestState::Completed(StatusCode::OK)
+        );
+        let ledger_fingerprint = peer.plane().inbound().get(id).unwrap().fingerprint;
+
+        // (a) Declared `total_len` shrunk by one inside a buffered
+        // stream: decode never runs, one byte is dropped, the next
+        // frame's magic resynchronizes — and the heartbeat after the
+        // garbage still admits.
+        let mut bad = [0u8; 256];
+        let rn = guest_response_bytes(0x7777, &mut bad);
+        bad[12..16].copy_from_slice(&(rn as u32 - 1).to_le_bytes());
+        let mut hb = [0u8; 256];
+        let hn = guest_heartbeat_bytes(1, &mut hb);
+        let mut stream = [0u8; 512];
+        stream[..rn].copy_from_slice(&bad[..rn]);
+        stream[rn..rn + hn].copy_from_slice(&hb[..hn]);
+        channel.feed_rx(&stream[..rn + hn]);
+        assert_eq!(channel.stats().stream_rejected, 1);
+        assert_eq!(channel.stats().admitted_events, 1);
+        assert!(channel.outbound().get(0x7777).is_none());
+        assert_eq!(channel.stats().admission_refused, 0);
+
+        // Same construction at the guest hop: a shrunken declared
+        // length on a request, then a real request — resync, admit.
+        let plen2 = start_component_bytes(10, &mut payload);
+        let mut req2 = [0u8; 256];
+        let rn2 = encode_request_frame(
+            MessageType::StartComponent,
+            0xABCD,
+            EPOCH,
+            &payload[..plen2],
+            V11,
+            &mut req2,
+        )
+        .unwrap();
+        req2[12..16].copy_from_slice(&(rn2 as u32 - 1).to_le_bytes());
+        let plen3 = start_component_bytes(11, &mut payload);
+        let mut req3 = [0u8; 256];
+        let rn3 = encode_request_frame(
+            MessageType::StartComponent,
+            0xABCE,
+            EPOCH,
+            &payload[..plen3],
+            V11,
+            &mut req3,
+        )
+        .unwrap();
+        let mut gstream = [0u8; 512];
+        gstream[..rn2].copy_from_slice(&req2[..rn2]);
+        gstream[rn2..rn2 + rn3].copy_from_slice(&req3[..rn3]);
+        peer.feed_rx(&gstream[..rn2 + rn3]);
+        assert_eq!(peer.stats().stream_rejected, 1);
+        assert_eq!(peer.stats().admitted, 2);
+        assert!(peer.plane().inbound().get(0xABCD).is_none());
+        assert_eq!(
+            peer.plane().inbound().get(0xABCE).unwrap().state,
+            InboundRequestState::Completed(StatusCode::OK)
+        );
+
+        // (b) A physically torn delivery: half a request frame, then a
+        // different whole frame — the reassembled garbage fails decode,
+        // the decoder drains to the next magic, and the second frame
+        // still admits. The torn prefix never became a record.
+        let mut torn = [0u8; 512];
+        torn[..40].copy_from_slice(&request[..40]);
+        let plen4 = start_component_bytes(12, &mut payload);
+        let mut req4 = [0u8; 256];
+        let rn4 = encode_request_frame(
+            MessageType::StartComponent,
+            0xABCF,
+            EPOCH,
+            &payload[..plen4],
+            V11,
+            &mut req4,
+        )
+        .unwrap();
+        torn[40..40 + rn4].copy_from_slice(&req4[..rn4]);
+        peer.feed_rx(&torn[..40 + rn4]);
+        assert_eq!(peer.stats().stream_rejected, 2);
+        assert_eq!(peer.stats().admitted, 3);
+        assert!(peer.plane().inbound().get(0xABCF).is_some());
+        assert_eq!(
+            peer.plane().inbound().get(id).unwrap().fingerprint,
+            ledger_fingerprint
+        );
+
+        // The host decoder tears the same way: half a response then a
+        // heartbeat — the heartbeat admits, the fragment never did.
+        let mut torn2 = [0u8; 512];
+        let mut resp2 = [0u8; 256];
+        let _prn = guest_response_bytes(0x8888, &mut resp2);
+        torn2[..40].copy_from_slice(&resp2[..40]);
+        let h2 = guest_heartbeat_bytes(2, &mut hb);
+        torn2[40..40 + h2].copy_from_slice(&hb[..h2]);
+        channel.feed_rx(&torn2[..40 + h2]);
+        assert_eq!(channel.stats().stream_rejected, 2);
+        assert_eq!(channel.stats().admitted_events, 2);
+        assert!(channel.outbound().get(0x8888).is_none());
+
+        // (c) Header-invariant violations die at decode — before any
+        // ledger could see them: a zero request id on a request…
+        let mut zero = request;
+        zero[20..28].copy_from_slice(&0u64.to_le_bytes());
+        peer.feed_rx(&zero[..request_len]);
+        assert_eq!(peer.stats().stream_rejected, 3);
+        channel.feed_rx(&zero[..request_len]);
+        assert_eq!(channel.stats().stream_rejected, 3);
+
+        // …and a nonzero correlation id on an EVENT frame.
+        let mut event = hb;
+        event[20..28].copy_from_slice(&7u64.to_le_bytes());
+        channel.feed_rx(&event[..h2]);
+        assert_eq!(channel.stats().stream_rejected, 4);
+        assert_eq!(channel.stats().admitted_events, 2);
+
+        // The session is untouched by all of it.
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        assert!(channel.admission_bound());
+        assert_eq!(channel.stats().negotiation_errors, 0);
+        assert!(peer.bound());
+        assert_eq!(peer.session().state(), HandshakeState::Operational);
+    }
+
+    /// A frame stamped for any epoch but the session's is refused at
+    /// the machine that owns the verdict — `InvalidEpoch` on requests,
+    /// `StaleResponse`/`InvalidEpoch` split on responses,
+    /// `TelemetryError::InvalidEpoch` on heartbeats — and nothing
+    /// moves: record states and the session are exactly as before
+    /// each injection.
+    #[test]
+    fn channel_guest_peer_wrong_epoch_frames_refused_at_both_hops() {
+        let (mut channel, mut peer) = bound_pair(0);
+        let mut wire = [0u8; 512];
+        let mut payload = [0u8; 64];
+
+        let plen = start_component_bytes(9, &mut payload);
+        let id = channel
+            .send_request(MessageType::StartComponent, &payload[..plen], 1_000)
+            .unwrap();
+        let n = drain_tx(&mut channel, &mut wire);
+        peer.feed_rx(&wire[..n]);
+        let n = drain_peer_tx(&mut peer, &mut wire);
+        channel.feed_rx(&wire[..n]);
+
+        // A pending record too — epoch-refused responses must leave it
+        // live.
+        let plen = start_component_bytes(10, &mut payload);
+        let live = channel
+            .send_request(MessageType::StartComponent, &payload[..plen], 1_000)
+            .unwrap();
+
+        // A request stamped one epoch ahead — refused `InvalidEpoch`
+        // at the host inbound ledger…
+        let mut req = [0u8; 256];
+        let rn = guest_request_bytes(0xE001, EPOCH + 1, &mut req);
+        channel.feed_rx(&req[..rn]);
+        assert_eq!(channel.stats().admission_refused, 1);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Request(RequestError::InvalidEpoch))
+        );
+        assert!(channel.inbound().get(0xE001).is_none());
+
+        // …and the same epoch-shifted host→guest request refused at
+        // the guest ledger.
+        let plen = start_component_bytes(11, &mut payload);
+        let rn = encode_request_frame(
+            MessageType::StartComponent,
+            0xE002,
+            EPOCH + 1,
+            &payload[..plen],
+            V11,
+            &mut req,
+        )
+        .unwrap();
+        peer.feed_rx(&req[..rn]);
+        assert_eq!(peer.stats().refused, 1);
+        assert_eq!(peer.stats().last_error, Some(RequestError::InvalidEpoch));
+        assert!(peer.plane().inbound().get(0xE002).is_none());
+
+        // Responses stamped with the wrong epoch split the verdicts
+        // the tracker owns: older than the epoch → `StaleResponse`,
+        // newer → `InvalidEpoch` — refused before any record is
+        // consulted.
+        let mut resp = [0u8; 256];
+        let rn = component_response_bytes_at(live, 10, EPOCH - 1, &mut resp);
+        channel.feed_rx(&resp[..rn]);
+        assert_eq!(channel.stats().admission_refused, 2);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Request(RequestError::StaleResponse))
+        );
+        let rn = component_response_bytes_at(live, 10, EPOCH + 1, &mut resp);
+        channel.feed_rx(&resp[..rn]);
+        assert_eq!(channel.stats().admission_refused, 3);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Request(RequestError::InvalidEpoch))
+        );
+
+        // A heartbeat stamped for another epoch is the monitor's own
+        // `InvalidEpoch` — the floor is not touched.
+        let mut hb = [0u8; 256];
+        let hn = {
+            let payload = HeartbeatPayload {
+                sequence: 5,
+                guest_logical_tick: 1005,
+                last_health_sequence: 0,
+            }
+            .encode()
+            .unwrap();
+            encode_event_frame(MessageType::Heartbeat, EPOCH + 9, &payload, V11, &mut hb)
+                .unwrap()
+        };
+        channel.feed_rx(&hb[..hn]);
+        assert_eq!(channel.stats().admission_refused, 4);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Telemetry(TelemetryError::InvalidEpoch))
+        );
+
+        // Nothing moved — and the live record still completes on a
+        // correctly-stamped answer: the refusals poisoned nothing.
+        assert_eq!(
+            channel.outbound().get(id).unwrap().state,
+            OutboundRequestState::Completed(StatusCode::OK)
+        );
+        assert_eq!(
+            channel.outbound().get(live).unwrap().state,
+            OutboundRequestState::Pending
+        );
+        assert!(peer.bound());
+        assert_eq!(peer.session().state(), HandshakeState::Operational);
+        let rn = component_response_bytes(live, 10, &mut resp);
+        channel.feed_rx(&resp[..rn]);
+        assert_eq!(channel.stats().admitted_responses, 2);
+        assert_eq!(
+            channel.outbound().get(live).unwrap().state,
+            OutboundRequestState::Completed(StatusCode::OK)
+        );
+    }
+
+    /// The session nonce lives in HELLO — a "corrupted nonce" on this
+    /// wire is a HELLO whose session identity no longer matches the
+    /// established peer. The two machines answer that differently by
+    /// design: the host's negotiation seam is fail-closed (a
+    /// contradiction tears the session down through
+    /// `drop_admission_if_failed`, in-flight records terminalize), the
+    /// guest's GCP-2 handshake counts `ConflictingHello` and keeps the
+    /// operational session. Both are pinned.
+    #[test]
+    fn channel_guest_peer_conflicting_nonce_hello_teardown_semantics() {
+        let (mut channel, mut peer) = bound_pair(0);
+        let mut wire = [0u8; 512];
+        let mut payload = [0u8; 64];
+
+        let plen = start_component_bytes(9, &mut payload);
+        let id = channel
+            .send_request(MessageType::StartComponent, &payload[..plen], 1_000)
+            .unwrap();
+        assert_eq!(
+            channel.outbound().get(id).unwrap().state,
+            OutboundRequestState::Pending
+        );
+
+        // A HELLO whose nonce field is ZEROED fails payload decode
+        // (`InvalidInstance`) — counted at the seam, the machine never
+        // sees it: `Ready` and the binding stay.
+        let (mut zero_nonce, zn) = peer_hello_bytes(SUPPORTED_FEATURES);
+        // `session_nonce` sits at payload offset 48 → wire byte 112.
+        zero_nonce[112..120].copy_from_slice(&0u64.to_le_bytes());
+        channel.feed_rx(&zero_nonce[..zn]);
+        assert_eq!(channel.stats().negotiation_errors, 1);
+        assert_eq!(
+            channel.stats().last_negotiation_error,
+            Some(AdapterError::Payload(PayloadError::InvalidInstance))
+        );
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        assert!(channel.admission_bound());
+
+        // A byte-identical HELLO is the seam's `DuplicateHello` —
+        // counted, harmless.
+        let (dup, dn) = peer_hello_bytes(SUPPORTED_FEATURES);
+        channel.feed_rx(&dup[..dn]);
+        assert_eq!(channel.stats().negotiation_errors, 2);
+        assert_eq!(
+            channel.stats().last_negotiation_error,
+            Some(AdapterError::Negotiation(NegotiationError::DuplicateHello))
+        );
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        assert!(channel.admission_bound());
+
+        // A *valid* HELLO with a different session nonce — the peer
+        // identity the session is bound to changed underneath it —
+        // is `ConflictingHello`: the seam fails closed, the binding
+        // drops, the in-flight record terminalizes `TransportLost`,
+        // and the channel never admits again.
+        let conflicting = HelloPayload {
+            session_nonce: 0xDEAD_BEEF,
+            ..peer_hello(SUPPORTED_FEATURES)
+        };
+        let mut hello = [0u8; 256];
+        let hn = encode_hello(&conflicting, &mut hello).unwrap();
+        channel.feed_rx(&hello[..hn]);
+        assert_eq!(channel.stats().negotiation_errors, 3);
+        assert_eq!(
+            channel.stats().last_negotiation_error,
+            Some(AdapterError::Negotiation(
+                NegotiationError::ConflictingHello
+            ))
+        );
+        assert_eq!(channel.negotiation().state(), NegotiationState::Failed);
+        assert!(!channel.admission_bound());
+        assert_eq!(channel.handshake().state(), HandshakeState::Reconnecting);
+        assert_eq!(
+            channel.outbound().get(id).unwrap().state,
+            OutboundRequestState::TransportLost
+        );
+
+        // Everything afterwards is `Inactive` — send and inbound alike.
+        assert_eq!(
+            channel.send_request(MessageType::StartComponent, &payload[..plen], 1_000),
+            Err(ChannelError::Admission(AdmissionError::Inactive))
+        );
+        let mut req = [0u8; 256];
+        let rn = guest_request_bytes(0xAAAA, EPOCH, &mut req);
+        channel.feed_rx(&req[..rn]);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Inactive)
+        );
+
+        // The guest's GCP-2 machine answers the same frames with its
+        // own rule — a zeroed nonce never decodes, a contradictory
+        // HELLO is `ConflictingHello` counted while `Operational` is
+        // kept: the established binding outlives a hostile re-HELLO
+        // on the guest endpoint.
+        peer.feed_rx(&zero_nonce[..zn]);
+        assert_eq!(peer.stats().classify_errors, 1);
+        peer.feed_rx(&hello[..hn]);
+        assert_eq!(peer.stats().negotiation_errors, 1);
+        assert!(peer.bound());
+        assert_eq!(peer.session().state(), HandshakeState::Operational);
+
+        // …and still admits real work on the established session.
+        let plen = start_component_bytes(20, &mut payload);
+        let mut req = [0u8; 256];
+        let rn = encode_request_frame(
+            MessageType::StartComponent,
+            0xB0,
+            EPOCH,
+            &payload[..plen],
+            V11,
+            &mut req,
+        )
+        .unwrap();
+        peer.feed_rx(&req[..rn]);
+        assert_eq!(peer.stats().admitted, 1);
+        assert_eq!(
+            peer.plane().inbound().get(0xB0).unwrap().state,
+            InboundRequestState::Completed(StatusCode::OK)
+        );
+        let _ = drain_peer_tx(&mut peer, &mut wire);
+    }
+
+    /// Teardown mid-flight, host side: `fail()` while a request is
+    /// outstanding — the binding drops, the record terminalizes
+    /// `TransportLost`, and the guest's real response arriving after
+    /// the fact is refused `Inactive` at the admission gate — never
+    /// correlated, never reopening the record.
+    #[test]
+    fn channel_guest_peer_response_after_teardown_never_reopens() {
+        let (mut channel, mut peer) = bound_pair(0);
+        let mut wire = [0u8; 512];
+
+        let payload = shutdown_request_payload();
+        let id = channel
+            .send_request(MessageType::ShutdownGuest, &payload, 1_000)
+            .unwrap();
+        let n = drain_tx(&mut channel, &mut wire);
+        peer.feed_rx(&wire[..n]);
+        // The guest committed the shutdown and queued its answer; the
+        // host has not seen it yet.
+        assert_eq!(peer.session().state(), HandshakeState::ShuttingDown);
+        assert_eq!(
+            channel.outbound().get(id).unwrap().state,
+            OutboundRequestState::Pending
+        );
+
+        // Transport dies mid-flight.
+        channel.fail();
+        assert_eq!(channel.negotiation().state(), NegotiationState::Failed);
+        assert!(!channel.admission_bound());
+        assert_eq!(channel.handshake().state(), HandshakeState::Reconnecting);
+        assert_eq!(
+            channel.outbound().get(id).unwrap().state,
+            OutboundRequestState::TransportLost
+        );
+
+        // The in-flight response arrives — classified on the wire,
+        // refused `Inactive` at the gate: `bound` is false, so the
+        // tracker is never consulted. The record stays
+        // `TransportLost`, no response is retained.
+        let n = drain_peer_tx(&mut peer, &mut wire);
+        channel.feed_rx(&wire[..n]);
+        assert_eq!(channel.stats().registry_responses, 1);
+        assert_eq!(channel.stats().admitted_responses, 0);
+        assert_eq!(channel.stats().late_responses, 0);
+        assert_eq!(channel.stats().admission_refused, 1);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Inactive)
+        );
+        let record = channel.outbound().get(id).unwrap();
+        assert_eq!(record.state, OutboundRequestState::TransportLost);
+        assert_eq!(record.response_status, None);
+
+        // Nothing sends again either.
+        assert_eq!(
+            channel.send_request(MessageType::ShutdownGuest, &payload, 1_000),
+            Err(ChannelError::Admission(AdmissionError::Inactive))
+        );
+
+        // The guest side was never told — its session is still
+        // `ShuttingDown` and closes on its own machine.
+        assert_eq!(peer.session().state(), HandshakeState::ShuttingDown);
+        peer.close();
+        assert_eq!(peer.session().state(), HandshakeState::Closed);
+    }
+
+    /// Teardown mid-flight, guest side: after a committed
+    /// `SHUTDOWN_GUEST` the guest session is `ShuttingDown` — new
+    /// requests are refused `InvalidState` (only cancels remain
+    /// admissible), while a re-delivery of the shutdown itself still
+    /// classifies `DuplicateIdentical` and replays the retained
+    /// response — dedup precedes the session-state check, so an
+    /// idempotent shutdown stays idempotent across the boundary. The
+    /// host records the silent refusal honestly: the unanswered
+    /// request goes `OutcomeUnknown` on its deadline.
+    #[test]
+    fn channel_guest_peer_request_after_guest_shutdown_refused() {
+        let (mut channel, mut peer) = bound_pair(0);
+        let mut wire = [0u8; 512];
+
+        // Shut the guest down for real — the round trip completes.
+        let payload = shutdown_request_payload();
+        let id = channel
+            .send_request(MessageType::ShutdownGuest, &payload, 1_000)
+            .unwrap();
+        let n = drain_tx(&mut channel, &mut wire);
+        let mut shutdown_request = [0u8; 256];
+        shutdown_request[..n].copy_from_slice(&wire[..n]);
+        let shutdown_len = n;
+        peer.feed_rx(&shutdown_request[..shutdown_len]);
+        assert_eq!(peer.session().state(), HandshakeState::ShuttingDown);
+        let n = drain_peer_tx(&mut peer, &mut wire);
+        channel.feed_rx(&wire[..n]);
+        assert_eq!(
+            channel.outbound().get(id).unwrap().state,
+            OutboundRequestState::Completed(StatusCode::OK)
+        );
+
+        // A new request against the dead session: the host sends it
+        // (its own session is still `Operational`), the guest ledger
+        // refuses `InvalidState` — a `ShuttingDown` session admits
+        // only cancels — retaining no record and answering nothing.
+        let mut payload = [0u8; 64];
+        let plen = start_component_bytes(9, &mut payload);
+        let live = channel
+            .send_request(MessageType::StartComponent, &payload[..plen], 5_000)
+            .unwrap();
+        let n = drain_tx(&mut channel, &mut wire);
+        peer.feed_rx(&wire[..n]);
+        assert_eq!(peer.stats().refused, 1);
+        assert_eq!(peer.stats().last_error, Some(RequestError::InvalidState));
+        assert!(peer.plane().inbound().get(live).is_none());
+        assert_eq!(peer.tx_pending(), 0); // refusals are silent
+
+        // The host's unanswered request meets its honest terminal
+        // verdict on the deadline — `OutcomeUnknown`, not a fabricated
+        // response.
+        channel.tick(5_000);
+        assert_eq!(
+            channel.outbound().get(live).unwrap().state,
+            OutboundRequestState::OutcomeUnknown
+        );
+
+        // But a re-delivery of the shutdown request still classifies:
+        // `DuplicateIdentical`, replaying the retained response — the
+        // dedup lookup precedes the session-state check.
+        peer.feed_rx(&shutdown_request[..shutdown_len]);
+        assert_eq!(peer.stats().duplicates, 1);
+        assert_eq!(peer.stats().refused, 1); // still just the one refusal
+        let n = drain_peer_tx(&mut peer, &mut wire);
+        channel.feed_rx(&wire[..n]);
+        assert_eq!(channel.stats().duplicate_responses, 1);
+        assert_eq!(
+            channel.outbound().get(id).unwrap().state,
+            OutboundRequestState::Completed(StatusCode::OK)
+        );
+
+        peer.close();
+        assert_eq!(peer.session().state(), HandshakeState::Closed);
+    }
+
+    /// The id space's own edges: `u64::MAX` is a ledger verdict
+    /// (`InvalidEpoch` on requests — the sentinel check shares that
+    /// arm — `OrphanResponse` on responses), `0` never decodes (the
+    /// stream layer rejects the frame before a machine can see it),
+    /// and the allocator's dense 1..=64 sequence can never reach
+    /// either value.
+    #[test]
+    fn channel_guest_peer_id_sentinels_refuse_at_every_layer() {
+        let (mut channel, mut peer) = bound_pair(0);
+        let mut req = [0u8; 256];
+        let mut resp = [0u8; 256];
+
+        // `u64::MAX` on a guest→host request — decodes fine (the wire
+        // bars only zero), then the ledger's sentinel check refuses it
+        // `InvalidEpoch` — no record, no answer.
+        let rn = guest_request_bytes(u64::MAX, EPOCH, &mut req);
+        channel.feed_rx(&req[..rn]);
+        assert_eq!(channel.stats().admission_refused, 1);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Request(RequestError::InvalidEpoch))
+        );
+        assert!(channel.inbound().get(u64::MAX).is_none());
+
+        // `u64::MAX` on a host→guest request — same verdict at the
+        // guest ledger.
+        let mut payload = [0u8; 64];
+        let plen = start_component_bytes(9, &mut payload);
+        let rn = encode_request_frame(
+            MessageType::StartComponent,
+            u64::MAX,
+            EPOCH,
+            &payload[..plen],
+            V11,
+            &mut req,
+        )
+        .unwrap();
+        peer.feed_rx(&req[..rn]);
+        assert_eq!(peer.stats().refused, 1);
+        assert_eq!(peer.stats().last_error, Some(RequestError::InvalidEpoch));
+        assert!(peer.plane().inbound().get(u64::MAX).is_none());
+
+        // `u64::MAX` on a response — correlation never finds a record:
+        // `OrphanResponse`.
+        let rn = guest_response_bytes(u64::MAX, &mut resp);
+        channel.feed_rx(&resp[..rn]);
+        assert_eq!(channel.stats().admission_refused, 2);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Request(RequestError::OrphanResponse))
+        );
+
+        // Zero is below the wire's own floor: `Frame::decode` refuses
+        // it — the frame is stream noise, never a ledger input. (The
+        // encoder agrees — `Header::new` rejects id 0 — so the bytes
+        // are patched after encoding: exactly what a hostile peer
+        // emits.)
+        let rn = guest_request_bytes(0x5EED, EPOCH, &mut req);
+        req[20..28].copy_from_slice(&0u64.to_le_bytes());
+        channel.feed_rx(&req[..rn]);
+        assert_eq!(channel.stats().stream_rejected, 1);
+        assert_eq!(channel.stats().registry_requests, 1); // only the MAX one classified
+        assert!(channel.inbound().get(0x5EED).is_none());
+
+        // Same for a zero response id — `RESPONSE` with no correlation
+        // id is structurally invalid.
+        let rn = guest_response_bytes(0x5EED, &mut resp);
+        resp[20..28].copy_from_slice(&0u64.to_le_bytes());
+        channel.feed_rx(&resp[..rn]);
+        assert_eq!(channel.stats().stream_rejected, 2);
+
+        // The session is untouched.
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        assert!(channel.admission_bound());
+        assert!(peer.bound());
+    }
+
+    /// The telemetry sequence floor at the top of its space: a
+    /// heartbeat at `MAX_TELEMETRY_SEQUENCE` admits and raises the
+    /// floor to the largest legal sequence — `u64::MAX` itself is a
+    /// payload verdict (`InvalidSequence`), a re-sent floor is
+    /// `DuplicateIdentical`, a changed floor is `ConflictingDuplicate`,
+    /// and any smaller sequence is `Stale` — a "wrapped" heartbeat
+    /// cannot reopen the window.
+    #[test]
+    fn channel_telemetry_floor_at_top_of_sequence_space() {
+        let mut channel = ready_channel(SUPPORTED_FEATURES);
+        let mut hb = [0u8; 256];
+
+        let top = heartbeat_at(MAX_TELEMETRY_SEQUENCE, 9_000, &mut hb);
+        channel.feed_rx(&hb[..top]);
+        assert_eq!(channel.stats().admitted_events, 1);
+
+        // `u64::MAX` is outside the legal sequence space — the payload
+        // validator refuses before the floor is consulted.
+        let mut raw = [0u8; 32];
+        raw[0..8].copy_from_slice(&u64::MAX.to_le_bytes());
+        raw[8..16].copy_from_slice(&9_001u64.to_le_bytes());
+        let n = encode_event_frame(MessageType::Heartbeat, EPOCH, &raw, V11, &mut hb).unwrap();
+        channel.feed_rx(&hb[..n]);
+        assert_eq!(channel.stats().admission_refused, 1);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Telemetry(TelemetryError::InvalidPayload(
+                PayloadError::InvalidSequence
+            )))
+        );
+
+        // The floor at the top: byte-identical re-send → duplicate;
+        // same sequence, different tick → `ConflictingDuplicate`;
+        // anything smaller → `Stale` — the floor never walks back.
+        let dup = heartbeat_at(MAX_TELEMETRY_SEQUENCE, 9_000, &mut hb);
+        channel.feed_rx(&hb[..dup]);
+        assert_eq!(channel.stats().duplicate_events, 1);
+
+        let conflict = heartbeat_at(MAX_TELEMETRY_SEQUENCE, 9_002, &mut hb);
+        channel.feed_rx(&hb[..conflict]);
+        assert_eq!(channel.stats().admission_refused, 2);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Telemetry(
+                TelemetryError::ConflictingDuplicate
+            ))
+        );
+
+        let wrapped = heartbeat_at(1, 10, &mut hb);
+        channel.feed_rx(&hb[..wrapped]);
+        assert_eq!(channel.stats().stale_events, 1);
+
+        // And the session is fine.
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        assert!(channel.admission_bound());
+    }
+
+    /// The deadline space's own edge: a request sent with
+    /// `deadline = u64::MAX` is live until the clock reaches it —
+    /// `tick(u64::MAX)` expires it `OutcomeUnknown`, its late response
+    /// is recorded `LateResponse`, and after the clock has saturated
+    /// no deadline can ever be fresh — `InvalidDeadline` closes the
+    /// send surface for the rest of the epoch.
+    #[test]
+    fn channel_send_deadline_at_top_of_tick_space() {
+        let mut channel = ready_channel(FEATURE_BIDIRECTIONAL_REQUESTS);
+        let payload = shutdown_request_payload();
+        let id = channel
+            .send_request(MessageType::ShutdownGuest, &payload, u64::MAX)
+            .unwrap();
+
+        channel.tick(u64::MAX - 1);
+        assert_eq!(
+            channel.outbound().get(id).unwrap().state,
+            OutboundRequestState::Pending
+        );
+        channel.tick(u64::MAX);
+        assert_eq!(
+            channel.outbound().get(id).unwrap().state,
+            OutboundRequestState::OutcomeUnknown
+        );
+
+        // The response crossing at the top of the clock is recorded —
+        // `LateResponse`, never a reopen.
+        let mut resp = [0u8; 256];
+        let rn = guest_response_bytes(id, &mut resp);
+        channel.feed_rx(&resp[..rn]);
+        assert_eq!(channel.stats().late_responses, 1);
+        assert_eq!(
+            channel.outbound().get(id).unwrap().response_status,
+            Some(StatusCode::OK)
+        );
+
+        // The clock cannot regress…
+        channel.tick(7);
+        assert_eq!(channel.stats().negotiation_errors, 1);
+        assert_eq!(
+            channel.stats().last_negotiation_error,
+            Some(AdapterError::Negotiation(
+                NegotiationError::TickWentBackwards
+            ))
+        );
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+
+        // …and once it has saturated, no deadline is ever in the
+        // future — every send is `InvalidDeadline`. The epoch's send
+        // surface is terminally closed; the session itself stays up.
+        assert_eq!(
+            channel.send_request(MessageType::ShutdownGuest, &payload, u64::MAX),
+            Err(ChannelError::Admission(AdmissionError::Request(
+                RequestError::InvalidDeadline
+            )))
+        );
+        assert!(channel.admission_bound());
+    }
+
+    /// `NEGOTIATE_VERSION` and `RESET_EPOCH` are legal request shapes
+    /// on the wire but handshake-owned: on this seam the ledger never
+    /// routes them to the session machine — `WrongDirection` at both
+    /// hops, epoch and state untouched. There is no wire path from a
+    /// decoded frame to `start_new_epoch` here.
+    #[test]
+    fn channel_guest_peer_handshake_kinds_never_move_the_session() {
+        let (mut channel, mut peer) = bound_pair(0);
+        let mut req = [0u8; 256];
+
+        // A NEGOTIATE_VERSION request carrying a well-formed selection
+        // — refused `WrongDirection`, not negotiated.
+        let selection = VersionSelectionPayload {
+            version: V11,
+            features: SUPPORTED_FEATURES,
+            peer_instance_id: 0xBB,
+            session_nonce: 0xBBBB_0002,
+        }
+        .encode()
+        .unwrap();
+        let rn = encode_request_frame(
+            MessageType::NegotiateVersion,
+            0xC001,
+            EPOCH,
+            &selection,
+            V11,
+            &mut req,
+        )
+        .unwrap();
+        channel.feed_rx(&req[..rn]);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Request(RequestError::WrongDirection))
+        );
+        peer.feed_rx(&req[..rn]);
+        assert_eq!(peer.stats().last_error, Some(RequestError::WrongDirection));
+
+        // A RESET_EPOCH request proposing the next epoch — refused
+        // `WrongDirection`; the epoch is a handshake commitment, not a
+        // wire frame away.
+        let reset = ResetEpochPayload {
+            new_epoch: EPOCH + 1,
+            peer_instance_id: 0xBB,
+            session_nonce: 0xBBBB_0002,
+        }
+        .encode()
+        .unwrap();
+        let rn = encode_request_frame(
+            MessageType::ResetEpoch,
+            0xC002,
+            EPOCH,
+            &reset,
+            V11,
+            &mut req,
+        )
+        .unwrap();
+        channel.feed_rx(&req[..rn]);
+        peer.feed_rx(&req[..rn]);
+        assert_eq!(peer.stats().last_error, Some(RequestError::WrongDirection));
+
+        assert_eq!(channel.stats().admission_refused, 2);
+        assert_eq!(peer.stats().refused, 2);
+        assert_eq!(channel.handshake().epoch(), EPOCH);
+        assert_eq!(peer.session().epoch(), EPOCH);
+        assert_eq!(channel.handshake().state(), HandshakeState::Operational);
+        assert_eq!(peer.session().state(), HandshakeState::Operational);
+        assert!(channel.inbound().get(0xC001).is_none());
+        assert!(peer.plane().inbound().get(0xC002).is_none());
+    }
+
+    /// The host inbound ledger's own bound: `MAX_INBOUND_RECORDS`
+    /// parked guest→host requests fill the table, the 65th is refused
+    /// `ResourceExhausted` — and a byte-identical retransmission on
+    /// the saturated table still classifies `DuplicateIdentical`
+    /// instead of taking the free-slot path.
+    #[test]
+    fn channel_inbound_window_full_refuses_bounded() {
+        let mut channel = ready_channel(SUPPORTED_FEATURES);
+        let mut req = [0u8; 256];
+        // `arm` left the local HELLO queued — the refusal pins below
+        // check no *new* bytes ever reach TX.
+        let hello_len = channel.tx_pending();
+
+        // Sixty-four distinct guest→host requests park in the
+        // inbound ledger — each admitted, none executed (this seam
+        // retains; dispatch is not wired at it).
+        let mut first = [0u8; 256];
+        let mut first_len = 0usize;
+        for index in 0..MAX_INBOUND_RECORDS {
+            let request_id = 0xD000 + index as u64;
+            let rn = guest_request_bytes(request_id, EPOCH, &mut req);
+            if index == 0 {
+                first[..rn].copy_from_slice(&req[..rn]);
+                first_len = rn;
+            }
+            channel.feed_rx(&req[..rn]);
+        }
+        assert_eq!(
+            channel.stats().admitted_requests,
+            MAX_INBOUND_RECORDS as u64
+        );
+        assert_eq!(channel.stats().admission_refused, 0);
+        for index in 0..MAX_INBOUND_RECORDS {
+            assert!(channel.inbound().get(0xD000 + index as u64).is_some());
+        }
+
+        // The 65th meets the ledger's own `first_free` bound —
+        // `ResourceExhausted`, no record retained.
+        let rn = guest_request_bytes(0xDEAD, EPOCH, &mut req);
+        channel.feed_rx(&req[..rn]);
+        assert_eq!(channel.stats().admission_refused, 1);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Request(
+                RequestError::ResourceExhausted
+            ))
+        );
+        assert!(channel.inbound().get(0xDEAD).is_none());
+        assert_eq!(
+            channel.stats().admitted_requests,
+            MAX_INBOUND_RECORDS as u64
+        );
+
+        // Saturation does not weaken dedup either: a byte-identical
+        // retransmission of the first request still hits `find_index`
+        // → `DuplicateIdentical`, and since the parked request has no
+        // retained response yet, nothing is fabricated onto TX.
+        channel.feed_rx(&first[..first_len]);
+        assert_eq!(channel.stats().duplicate_requests, 1);
+        assert_eq!(
+            channel.stats().admitted_requests,
+            MAX_INBOUND_RECORDS as u64
+        );
+        assert_eq!(channel.stats().admission_responses_sent, 0);
+        assert_eq!(channel.tx_pending(), hello_len);
+
+        // A conflicting re-admission — same id, different payload —
+        // is still `RequestConflict` on the full table: the
+        // fingerprint check precedes the free-slot hunt.
+        let mut conflict = [0u8; 256];
+        let cn = {
+            let payload = UnregisterServicePayload {
+                service_id: ServiceId::new(0x515).unwrap(),
+                registration_key: ServiceRegistrationKey::new(0xCAFE_00FF).unwrap(),
+                reason_code: 9,
+            }
+            .encode()
+            .unwrap();
+            encode_request_frame(
+                MessageType::UnregisterService,
+                0xD000,
+                EPOCH,
+                &payload,
+                V11,
+                &mut conflict,
+            )
+            .unwrap()
+        };
+        channel.feed_rx(&conflict[..cn]);
+        assert_eq!(channel.stats().admission_refused, 2);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Request(RequestError::RequestConflict))
+        );
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        assert!(channel.admission_bound());
     }
 }
