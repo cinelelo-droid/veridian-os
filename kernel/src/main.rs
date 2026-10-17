@@ -886,7 +886,7 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
         match arch::x86_64::hypervisor::launch_linux_guest_smoke() {
             Ok(report) => {
                 kprintln!(
-                    "[HYP-LINUX] smoke complete: result={:?} payload={} attempted={} entry_failed={} uart={} linux_version={} init={} panic={} exits={} cpuid={} io={} msr={} ept={} hlt={} unknown={} uart_bytes={} uart_lines={} failure={:#x} first_port={:#x} first_msr={:#x} first_exit={:#x}",
+                    "[HYP-LINUX] smoke complete: result={:?} payload={} attempted={} entry_failed={} uart={} linux_version={} init={} userspace={} payload_done={} panic={} exits={} cpuid={} io={} msr={} ept={} hlt={} unknown={} uart_bytes={} uart_lines={} failure={:#x} first_port={:#x} first_msr={:#x} first_exit={:#x}",
                     report.result,
                     report.payload_present,
                     report.vm_entry_attempted,
@@ -894,6 +894,8 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
                     report.uart_output_seen,
                     report.linux_version_seen,
                     report.init_reached,
+                    report.userspace_seen,
+                    report.payload_done_seen,
                     report.guest_panic_seen,
                     report.exit_count,
                     report.cpuid_exits,
@@ -1245,6 +1247,13 @@ fn ipc_self_test() {
         for idx in 4..=7 {
             let mut thread = sched::scheduler::THREADS[idx].lock();
             *thread = None;
+            drop(thread);
+            // LANE-11: the slot-free contract is the same one
+            // `delete_thread` upholds — release any TCB-object binding
+            // naming the freed index (none exist for these dummies, but
+            // the invariant is uniform: a freed slot never leaves a
+            // bound_thread pair behind).
+            crate::cap::space::unbind_tcb_objects_for_thread(idx);
         }
     }
 

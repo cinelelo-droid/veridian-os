@@ -72,6 +72,8 @@ pub const AMD_MMIO_EVT_LOG_BASE: u64 = 0x0010;
 pub const AMD_MMIO_CONTROL: u64 = 0x0018;
 pub const AMD_MMIO_CMD_HEAD: u64 = 0x2000;
 pub const AMD_MMIO_CMD_TAIL: u64 = 0x2008;
+pub const AMD_MMIO_EVT_HEAD: u64 = 0x2010;
+pub const AMD_MMIO_EVT_TAIL: u64 = 0x2018;
 pub const AMD_MMIO_STATUS: u64 = 0x2020;
 
 pub const AMD_CONTROL_IOMMU_EN: u64 = 1 << 0;
@@ -226,6 +228,23 @@ pub const fn encode_invalidate_iommu_pages(domain_id: u16) -> [u64; 2] {
     let w0 = (AMD_CMD_INVALIDATE_IOMMU_PAGES << AMD_CMD_OPCODE_SHIFT) | ((domain_id as u64) << 32);
     let w1 = AMD_PT_ADDR_MASK | 1; // address = all pages, S = 1
     [w0, w1]
+}
+
+/// INVALIDATE_IOMMU_PAGES, ranged form (verb 68): S=0 invalidates the
+/// single 4 KiB page containing `iova` within `domain_id`'s address
+/// space. The command has no multi-page operand — a range invalidates
+/// one command per page (the caller bounds the loop).
+pub const fn encode_invalidate_iommu_pages_range(domain_id: u16, iova: u64) -> [u64; 2] {
+    let w0 = (AMD_CMD_INVALIDATE_IOMMU_PAGES << AMD_CMD_OPCODE_SHIFT) | ((domain_id as u64) << 32);
+    let w1 = iova & AMD_PT_ADDR_MASK; // S = 0: single page at the address
+    [w0, w1]
+}
+
+/// Decode helper for one 32-byte event-log entry: `(devid, event_code)`
+/// from word 0 — DeviceID in bits [15:0], the event type code in bits
+/// [31:28] (48882 §2.5 event formats all share this word-0 layout).
+pub const fn decode_event_word0(word0: u64) -> (u16, u8) {
+    ((word0 & 0xFFFF) as u16, ((word0 >> 28) & 0xF) as u8)
 }
 
 /// COMPLETION_WAIT (opcode 0x01): store the 8-byte `data` at `store_addr`

@@ -1,0 +1,377 @@
+﻿{
+    "generated":  "2026-10-17T16:16:03.9527402+01:00",
+    "gitSha":  "01238b7",
+    "runs":  10,
+    "smp":  4,
+    "scripted":  true,
+    "verdict":  "FLAKY",
+    "runMetrics":  [
+                       {
+                           "Run":  1,
+                           "Verdict":  "PASS",
+                           "ExitCode":  0,
+                           "MarkersFound":  13,
+                           "ShellSteps":  12,
+                           "WallSec":  32.5,
+                           "Detail":  "all 13 ordered markers observed; all 11 shell responses and fresh prompts observed",
+                           "Aux":  {
+                                       "registry-UNKNOWN-reply":  5,
+                                       "registry-IPC-recv":  7,
+                                       "agent-skip-line":  1,
+                                       "kernel-fault-line":  1,
+                                       "llm-interleave":  0,
+                                       "serial-bytes":  19664,
+                                       "serial-lines":  393
+                                   }
+                       },
+                       {
+                           "Run":  2,
+                           "Verdict":  "PASS",
+                           "ExitCode":  0,
+                           "MarkersFound":  13,
+                           "ShellSteps":  12,
+                           "WallSec":  24.9,
+                           "Detail":  "all 13 ordered markers observed; all 11 shell responses and fresh prompts observed",
+                           "Aux":  {
+                                       "registry-UNKNOWN-reply":  5,
+                                       "registry-IPC-recv":  7,
+                                       "agent-skip-line":  1,
+                                       "kernel-fault-line":  1,
+                                       "llm-interleave":  0,
+                                       "serial-bytes":  21284,
+                                       "serial-lines":  420
+                                   }
+                       },
+                       {
+                           "Run":  3,
+                           "Verdict":  "FAIL",
+                           "ExitCode":  1,
+                           "MarkersFound":  13,
+                           "ShellSteps":  1,
+                           "WallSec":  120.5,
+                           "Detail":  "BOOT_TIMEOUT: shell step 1/11 \u0027help\u0027 response/new prompt missing in 120s",
+                           "Aux":  {
+                                       "registry-UNKNOWN-reply":  5,
+                                       "registry-IPC-recv":  7,
+                                       "agent-skip-line":  1,
+                                       "kernel-fault-line":  1,
+                                       "llm-interleave":  0,
+                                       "serial-bytes":  22651,
+                                       "serial-lines":  413
+                                   }
+                       },
+                       {
+                           "Run":  4,
+                           "Verdict":  "PASS",
+                           "ExitCode":  0,
+                           "MarkersFound":  13,
+                           "ShellSteps":  12,
+                           "WallSec":  26.2,
+                           "Detail":  "all 13 ordered markers observed; all 11 shell responses and fresh prompts observed",
+                           "Aux":  {
+                                       "registry-UNKNOWN-reply":  5,
+                                       "registry-IPC-recv":  7,
+                                       "agent-skip-line":  1,
+                                       "kernel-fault-line":  1,
+                                       "llm-interleave":  0,
+                                       "serial-bytes":  19667,
+                                       "serial-lines":  393
+                                   }
+                       },
+                       {
+                           "Run":  5,
+                           "Verdict":  "PASS",
+                           "ExitCode":  0,
+                           "MarkersFound":  13,
+                           "ShellSteps":  12,
+                           "WallSec":  26.3,
+                           "Detail":  "all 13 ordered markers observed; all 11 shell responses and fresh prompts observed",
+                           "Aux":  {
+                                       "registry-UNKNOWN-reply":  5,
+                                       "registry-IPC-recv":  7,
+                                       "agent-skip-line":  1,
+                                       "kernel-fault-line":  1,
+                                       "llm-interleave":  0,
+                                       "serial-bytes":  21280,
+                                       "serial-lines":  420
+                                   }
+                       },
+                       {
+                           "Run":  6,
+                           "Verdict":  "PASS",
+                           "ExitCode":  0,
+                           "MarkersFound":  13,
+                           "ShellSteps":  12,
+                           "WallSec":  27,
+                           "Detail":  "all 13 ordered markers observed; all 11 shell responses and fresh prompts observed",
+                           "Aux":  {
+                                       "registry-UNKNOWN-reply":  5,
+                                       "registry-IPC-recv":  7,
+                                       "agent-skip-line":  1,
+                                       "kernel-fault-line":  1,
+                                       "llm-interleave":  0,
+                                       "serial-bytes":  19042,
+                                       "serial-lines":  385
+                                   }
+                       },
+                       {
+                           "Run":  7,
+                           "Verdict":  "PASS",
+                           "ExitCode":  0,
+                           "MarkersFound":  13,
+                           "ShellSteps":  12,
+                           "WallSec":  28.3,
+                           "Detail":  "all 13 ordered markers observed; all 11 shell responses and fresh prompts observed",
+                           "Aux":  {
+                                       "registry-UNKNOWN-reply":  5,
+                                       "registry-IPC-recv":  7,
+                                       "agent-skip-line":  1,
+                                       "kernel-fault-line":  1,
+                                       "llm-interleave":  0,
+                                       "serial-bytes":  21288,
+                                       "serial-lines":  420
+                                   }
+                       },
+                       {
+                           "Run":  8,
+                           "Verdict":  "PASS",
+                           "ExitCode":  0,
+                           "MarkersFound":  13,
+                           "ShellSteps":  12,
+                           "WallSec":  24.7,
+                           "Detail":  "all 13 ordered markers observed; all 11 shell responses and fresh prompts observed",
+                           "Aux":  {
+                                       "registry-UNKNOWN-reply":  5,
+                                       "registry-IPC-recv":  7,
+                                       "agent-skip-line":  1,
+                                       "kernel-fault-line":  1,
+                                       "llm-interleave":  0,
+                                       "serial-bytes":  19664,
+                                       "serial-lines":  393
+                                   }
+                       },
+                       {
+                           "Run":  9,
+                           "Verdict":  "PASS",
+                           "ExitCode":  0,
+                           "MarkersFound":  13,
+                           "ShellSteps":  12,
+                           "WallSec":  24.2,
+                           "Detail":  "all 13 ordered markers observed; all 11 shell responses and fresh prompts observed",
+                           "Aux":  {
+                                       "registry-UNKNOWN-reply":  5,
+                                       "registry-IPC-recv":  7,
+                                       "agent-skip-line":  1,
+                                       "kernel-fault-line":  1,
+                                       "llm-interleave":  0,
+                                       "serial-bytes":  20710,
+                                       "serial-lines":  411
+                                   }
+                       },
+                       {
+                           "Run":  10,
+                           "Verdict":  "PASS",
+                           "ExitCode":  0,
+                           "MarkersFound":  13,
+                           "ShellSteps":  12,
+                           "WallSec":  25.3,
+                           "Detail":  "all 13 ordered markers observed; all 11 shell responses and fresh prompts observed",
+                           "Aux":  {
+                                       "registry-UNKNOWN-reply":  5,
+                                       "registry-IPC-recv":  7,
+                                       "agent-skip-line":  1,
+                                       "kernel-fault-line":  1,
+                                       "llm-interleave":  0,
+                                       "serial-bytes":  21285,
+                                       "serial-lines":  420
+                                   }
+                       }
+                   ],
+    "markers":  [
+                    {
+                        "Marker":  "[BOOT] VeridianOS Bootloader",
+                        "Present":  "10/10",
+                        "TMin":  2.1,
+                        "TMean":  2.18,
+                        "TMax":  2.3,
+                        "TSd":  0.05999999999999997,
+                        "OffMin":  408,
+                        "OffMax":  408,
+                        "LineMin":  3,
+                        "LineMax":  3,
+                        "CtxCount":  1,
+                        "Flags":  ""
+                    },
+                    {
+                        "Marker":  "[KERN] VeridianOS boot",
+                        "Present":  "10/10",
+                        "TMin":  4.9,
+                        "TMean":  5.01,
+                        "TMax":  5.1,
+                        "TSd":  0.053851648071344856,
+                        "OffMin":  1501,
+                        "OffMax":  1501,
+                        "LineMin":  18,
+                        "LineMax":  18,
+                        "CtxCount":  1,
+                        "Flags":  ""
+                    },
+                    {
+                        "Marker":  "[KERN] BootInfo validated",
+                        "Present":  "10/10",
+                        "TMin":  4.9,
+                        "TMean":  5.01,
+                        "TMax":  5.1,
+                        "TSd":  0.053851648071344856,
+                        "OffMin":  1558,
+                        "OffMax":  1558,
+                        "LineMin":  20,
+                        "LineMax":  20,
+                        "CtxCount":  1,
+                        "Flags":  ""
+                    },
+                    {
+                        "Marker":  "[KERN] Memory management initialized",
+                        "Present":  "10/10",
+                        "TMin":  5.6,
+                        "TMean":  5.8899999999999988,
+                        "TMax":  6.1,
+                        "TSd":  0.13000000000000006,
+                        "OffMin":  4238,
+                        "OffMax":  4238,
+                        "LineMin":  76,
+                        "LineMax":  76,
+                        "CtxCount":  1,
+                        "Flags":  ""
+                    },
+                    {
+                        "Marker":  "VeridianOS Phase V: Userland Transition",
+                        "Present":  "10/10",
+                        "TMin":  5.7,
+                        "TMean":  5.9099999999999993,
+                        "TMax":  6.1,
+                        "TSd":  0.1135781669160054,
+                        "OffMin":  5042,
+                        "OffMax":  5042,
+                        "LineMin":  93,
+                        "LineMax":  93,
+                        "CtxCount":  1,
+                        "Flags":  ""
+                    },
+                    {
+                        "Marker":  "[KERN] Found initramfs",
+                        "Present":  "10/10",
+                        "TMin":  5.7,
+                        "TMean":  5.9399999999999995,
+                        "TMax":  6.1,
+                        "TSd":  0.11999999999999986,
+                        "OffMin":  5261,
+                        "OffMax":  5261,
+                        "LineMin":  98,
+                        "LineMax":  98,
+                        "CtxCount":  1,
+                        "Flags":  ""
+                    },
+                    {
+                        "Marker":  "[LOADER] Process spawned and scheduled",
+                        "Present":  "10/10",
+                        "TMin":  6.4,
+                        "TMean":  6.67,
+                        "TMax":  6.9,
+                        "TSd":  0.17916472867168917,
+                        "OffMin":  6156,
+                        "OffMax":  6156,
+                        "LineMin":  112,
+                        "LineMax":  112,
+                        "CtxCount":  1,
+                        "Flags":  ""
+                    },
+                    {
+                        "Marker":  "[SCHED] Scheduler started",
+                        "Present":  "10/10",
+                        "TMin":  6.4,
+                        "TMean":  6.68,
+                        "TMax":  6.9,
+                        "TSd":  0.17204650534085256,
+                        "OffMin":  6197,
+                        "OffMax":  6197,
+                        "LineMin":  113,
+                        "LineMax":  113,
+                        "CtxCount":  1,
+                        "Flags":  ""
+                    },
+                    {
+                        "Marker":  "[init] Initramfs loaded successfully at ring 3!",
+                        "Present":  "10/10",
+                        "TMin":  6.5,
+                        "TMean":  6.7299999999999995,
+                        "TMax":  6.9,
+                        "TSd":  0.16155494421403532,
+                        "OffMin":  6414,
+                        "OffMax":  6414,
+                        "LineMin":  119,
+                        "LineMax":  119,
+                        "CtxCount":  1,
+                        "Flags":  ""
+                    },
+                    {
+                        "Marker":  "[init] Found and spawning \u0027registry.elf\u0027",
+                        "Present":  "10/10",
+                        "TMin":  6.5,
+                        "TMean":  6.74,
+                        "TMax":  7,
+                        "TSd":  0.17435595774162707,
+                        "OffMin":  6464,
+                        "OffMax":  6505,
+                        "LineMin":  120,
+                        "LineMax":  121,
+                        "CtxCount":  1,
+                        "Flags":  ""
+                    },
+                    {
+                        "Marker":  "[init] Found and spawning \u0027llm_agent.elf\u0027",
+                        "Present":  "10/10",
+                        "TMin":  7.4,
+                        "TMean":  7.7900000000000009,
+                        "TMax":  8.1,
+                        "TSd":  0.24677925358506123,
+                        "OffMin":  7451,
+                        "OffMax":  7451,
+                        "LineMin":  138,
+                        "LineMax":  138,
+                        "CtxCount":  1,
+                        "Flags":  ""
+                    },
+                    {
+                        "Marker":  "[llm_agent] Heap initialized",
+                        "Present":  "10/10",
+                        "TMin":  12.5,
+                        "TMean":  13.459999999999997,
+                        "TMax":  15,
+                        "TSd":  0.77485482511242054,
+                        "OffMin":  7868,
+                        "OffMax":  7960,
+                        "LineMin":  146,
+                        "LineMax":  148,
+                        "CtxCount":  1,
+                        "Flags":  ""
+                    },
+                    {
+                        "Marker":  "[vision_agent] Booting",
+                        "Present":  "10/10",
+                        "TMin":  14.8,
+                        "TMean":  16.29,
+                        "TMax":  19.1,
+                        "TSd":  1.3597426227047531,
+                        "OffMin":  10324,
+                        "OffMax":  10763,
+                        "LineMin":  202,
+                        "LineMax":  209,
+                        "CtxCount":  2,
+                        "Flags":  "CONTEXT-VARIANT x2"
+                    }
+                ],
+    "inversions":  [
+
+                   ]
+}

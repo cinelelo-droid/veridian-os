@@ -221,6 +221,11 @@ mod tests {
         }
 
         fn check_budget(&self, pages: usize) -> Result<(), &'static str> {
+            // Mirror of the lane07 fix: zero-page consumers (heap-exempt
+            // kinds) skip the latch — they hold no pool claim.
+            if pages == 0 {
+                return Ok(());
+            }
             if self.failed {
                 return Err("latched");
             }
@@ -235,7 +240,10 @@ mod tests {
 
         /// Mirror of one `provision_zeroed_region` page step. `fail_at`
         /// injects a mid-loop syscall failure at that step count.
+        /// Production only calls it with `pages > 0` — the zero-page
+        /// kinds (Registry/VfsServer) never reach the provision loop.
         fn provision(&mut self, pages: usize, fail_at: Option<usize>) -> Result<(), &'static str> {
+            assert!(pages > 0, "production never provisions a zero-page region");
             self.check_budget(pages)?;
             self.failed = true; // armed for the whole loop
             for step in 0..pages {
@@ -315,6 +323,32 @@ mod tests {
         assert_eq!(m.allocated, 16);
     }
 
+    /// LANE-07 spawn-after-skip edge: a mid-provision failure latches the
+    /// pool for real consumers, but heap-exempt agents (Registry,
+    /// VfsServer — `heap_size == 0`, worker-free) carry a zero-page
+    /// preflight and must still pass the gate. Without the exemption, a
+    /// failed llm/vision heap would cascade-skip vfs_server — which can
+    /// never touch the retained slots the latch guards.
+    #[test]
+    fn zero_page_consumers_survive_the_failure_latch() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut m = GrantModel::new();
+
+        // Latch the pool with a mid-loop failure.
+        assert_eq!(m.provision(64, Some(3)), Err("mid-loop failure"));
+        assert!(m.failed);
+
+        // Heap-exempt spawn preflights (registry idx 0, vfs idx 4) still
+        // pass: zero pages can never touch the retained state.
+        assert_eq!(m.check_budget(0), Ok(()));
+        assert_eq!(m.check_budget(0), Ok(()));
+
+        // Real consumers remain refused at the latch.
+        assert_eq!(m.check_budget(1), Err("latched"));
+        assert_eq!(m.provision(1, None), Err("latched"));
+        assert_eq!(m.allocated, 3, "no cursor drift under the latch");
+    }
+
     /// Pool is the binding ceiling today: 5120 pool < 8192 tank. The
     /// tank bound is the structural ceiling if the pool ever grows —
     /// both must be probed, neither alone suffices.
@@ -373,6 +407,17 @@ mod tests {
             .map(|i| fn_at + i)
             .expect("fn end");
         let check_fn = &loader[fn_at..fn_end];
+        // Zero-page requests (heap-exempt kinds) exit BEFORE the
+        // AGENT_MEM_FAILED latch — a failed consumer must not
+        // cascade-skip a spawn that holds no pool claim (lane07).
+        let zero_exempt = check_fn.find("if pages == 0").expect("zero-page exemption");
+        let latch = check_fn
+            .find("AGENT_MEM_FAILED.load")
+            .expect("failure latch");
+        assert!(
+            zero_exempt < latch,
+            "the zero-page exemption must precede the failure latch"
+        );
         assert!(
             check_fn.contains("AGENT_MEM_TOTAL_PAGES.saturating_sub(allocated)"),
             "pool bound must gate agent-memory pages"
@@ -809,5 +854,130 @@ mod tests {
             tail.contains("FRAME_UNTYPED_ORDER"),
             "image-pool untypeds must use the 4 MiB buddy-safe order"
         );
+    }
+
+    // ── Lane-07 QEMU finding: spawn-path mint rights must be in-mask ─────
+    //
+    // Serial evidence (target/ci/lane07-default): SYS_CNODE_MINT rejected
+    // `rights = 0xFFFF_FFFF` — "rights value has unknown bits" — which
+    // wedged REGISTRY at the scratch-frame mint and cascade-skipped
+    // llm/vision ("registry not spawned"). Pre-gate kernels clamped
+    // `r10 as u32` through `CapRights::from_bits`, so the all-ones word
+    // silently meant ALL; the unknown-bits gate now refuses it BEFORE the
+    // clamp. Every spawn-path mint must spell its mask with the shared
+    // CapRights constants — never an all-ones literal.
+    #[test]
+    fn spawn_path_mint_rights_stay_in_mask() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        const CAP_RIGHT_ALL: u64 = 0x1F; // twin of shared CAP_RIGHT_ALL
+
+        // Kernel-side pin: the SYS_CNODE_MINT arm really does reject
+        // out-of-mask bits before resolving the root — the gate this
+        // finding depends on.
+        let mod_src = read_src("kernel/src/syscall/mod.rs");
+        let mint_arm = mod_src
+            .find("SYS_CNODE_MINT =>")
+            .expect("SYS_CNODE_MINT arm");
+        let arm_body = &mod_src[mint_arm..mint_arm + 3500];
+        let gate = arm_body
+            .find("CapRights::ALL.bits()")
+            .expect("unknown-rights-bits gate must exist in the mint arm");
+        let root_resolve = arm_body
+            .find("current_cspace_root()")
+            .expect("mint arm resolves the caller root");
+        assert!(
+            gate < root_resolve,
+            "rights-mask gate must precede root resolution"
+        );
+
+        // Init-side pin: no cnode_mint call site may pass an all-ones
+        // literal as the rights argument. Slice each call's argument list
+        // and check any 0xFFFF token inside it is in-mask.
+        let loader = read_src("init/src/loader.rs");
+        let mut cursor = 0usize;
+        let mut checked = 0usize;
+        while let Some(rel) = loader[cursor..].find("cnode_mint(") {
+            let call = cursor + rel + "cnode_mint(".len();
+            let end = loader[call..]
+                .find(')')
+                .map(|e| call + e)
+                .expect("cnode_mint call terminates");
+            let args = &loader[call..end];
+            for tok in args.split(',') {
+                let tok = tok.trim();
+                if let Some(hex) = tok.strip_prefix("0x") {
+                    if let Ok(v) = u64::from_str_radix(hex.trim_end_matches(|c: char| c == '_' || c == 'u'), 16) {
+                        assert!(
+                            v & !CAP_RIGHT_ALL == 0,
+                            "cnode_mint rights literal {tok} ({v:#x}) has bits outside CAP_RIGHT_ALL"
+                        );
+                    }
+                }
+            }
+            checked += 1;
+            cursor = end;
+        }
+        assert!(checked >= 5, "expected to audit every spawn-path mint");
+
+        // And the specific regression site spells CapRights::ALL.
+        let scratch = loader
+            .find("CHILD_CSPACE_SCRATCH_FRAME_SLOT,")
+            .expect("scratch-frame mint call");
+        let scratch_args = &loader[scratch..scratch + 400];
+        assert!(
+            scratch_args.contains("CapRights::"),
+            "scratch-frame mint must spell shared CapRights constants"
+        );
+        assert!(
+            !scratch_args.contains("0xFFFF"),
+            "scratch-frame mint must not use all-ones rights literal"
+        );
+    }
+
+    // ── Lane-07 QEMU finding: registry gate must absorb transient call
+    //    refusal ───────────────────────────────────────────────────────
+    //
+    // Storage-profile serial (target/ci/lane07-storage): with the
+    // registry live and answering, the virtio_blk_driver gate's
+    // reg_lookup_call returned u64::MAX on "SYS_CALL: stale receiver
+    // frame" — the receiver was popped mid-rearm before its syscall
+    // frame was saved; the kernel requeues it and the refusal is
+    // transient by contract ("u64::MAX when the call itself failed").
+    // require_registry must retry a bounded number of times (yielding so
+    // the requeued receiver can run on single-CPU guests) before it may
+    // classify the registry as down — the one-shot check skipped both
+    // driver and vfs on a healthy registry.
+    #[test]
+    fn require_registry_retries_transient_call_refusal() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let main = read_src("init/src/main.rs");
+        let f = main
+            .find("fn require_registry(")
+            .expect("require_registry exists");
+        let body = &main[f..f + 3500];
+
+        // Bounded retry exists and terminates: an attempts counter
+        // increments inside a `loop` and still returns the failure.
+        assert!(body.contains("loop {"), "gate must loop to retry");
+        let attempts = body.find("attempts += 1").expect("retry counter");
+        let bail = body
+            .find("return Err(\"registry lookup failed\")")
+            .expect("bounded bail-out");
+        assert!(attempts < bail, "retry counter precedes the bail");
+        assert!(
+            body.contains("spin_loop"),
+            "retries must pace themselves (bounded spin; the stale receiver is BlockedOnReceive so yields cannot unstall it)"
+        );
+        // A timeout is still terminal without retry (deadline already
+        // proved unreachability).
+        let timeout = body
+            .find("SYS_ERR_IPC_TIMEOUT => return Err")
+            .expect("timeout arm returns");
+        assert!(
+            timeout < attempts || body[..attempts].contains("SYS_ERR_IPC_TIMEOUT"),
+            "timeout arm must not fall into the retry loop"
+        );
+        // Success still marks registry_up exactly once.
+        assert!(body.contains("registry up"), "up marker preserved");
     }
 }

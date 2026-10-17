@@ -965,6 +965,126 @@ pub fn detach_repoint_device(bdf: crate::pci::device::Bdf) -> Result<(), IommuEr
     Ok(())
 }
 
+/// Verb 68 (`SYS_DMA_DOMAIN_INVALIDATE`, F-19): domain-scoped IOTLB
+/// invalidation through the real backend ops — the §6.6 domain-scoped
+/// flush as a first-class verb instead of the global-flush approximation.
+///
+/// Gate order (fail-closed, matching `map_iova`): the domain must exist,
+/// be `GuestCandidate`, and hold a bound authority — before ANY unit is
+/// touched. No covering units at all => `UnsupportedIommu`. A unit with
+/// translation never enabled is skipped exactly (nothing could be
+/// cached — same doctrine as `detach_repoint_device`).
+///
+/// Scope selection: `whole_domain` is true when the caller's range
+/// covers the domain's recorded mapping extent (or none is recorded —
+/// stale DID-tagged entries outlive dropped records) and when the range
+/// exceeds `MAX_RANGED_PAGES` — AMD's S=0 form is single-page, so a
+/// large range degrades to the all-pages form. Over-invalidation is
+/// always the safe direction; never under.
+#[cfg(feature = "iommu-program")]
+pub fn invalidate_domain_iotlb(domain: DmaDomainId, iova: u64, len: u64) -> Result<(), IommuError> {
+    const MAX_RANGED_PAGES: u64 = 64;
+    let mut manager = SMOKE_MANAGER.lock();
+    let extent = {
+        let d = manager.domain(domain)?;
+        if d.state != DmaDomainState::GuestCandidate || d.authority.is_none() {
+            return Err(IommuError::PermissionDenied);
+        }
+        let mut lo = u64::MAX;
+        let mut hi = 0u64;
+        for m in d.mappings.iter() {
+            lo = lo.min(m.iova.0);
+            hi = hi.max(m.iova.0 + m.len);
+        }
+        if lo <= hi {
+            Some((lo, hi))
+        } else {
+            None
+        }
+    };
+    if manager.units.is_empty() {
+        return Err(IommuError::UnsupportedIommu);
+    }
+    let covers_extent = match extent {
+        None => true,
+        Some((lo, hi)) => iova <= lo && iova + len >= hi,
+    };
+    let whole_domain = covers_extent || len / PAGE_SIZE > MAX_RANGED_PAGES;
+    let did = domain.0;
+    // Intel iterates its TE-enabled units internally (domain-selective
+    // IOTLB_IVT with the DID field + ECAP drain bits); AMD submits the
+    // S=1/S=0 INVALIDATE_IOMMU_PAGES per unit through the command ring.
+    if manager
+        .units
+        .iter()
+        .any(|u| u.backend == IommuBackendKind::IntelVtd)
+    {
+        intel_vtd::flush_domain_id(&manager, did)?;
+    }
+    for index in 0..manager.units.len() {
+        if manager.units[index].backend == IommuBackendKind::AmdVi {
+            amd_vi::invalidate_domain_pages(&mut manager, index, did, iova, len, whole_domain)?;
+        }
+    }
+    Ok(())
+}
+
+/// Verb 69 (`SYS_DMA_DEVICE_QUIESCE`): drain pending IOMMU fault/event
+/// records for `bdf` on every covering unit — Intel reads and
+/// write-clears its FRCD surface, AMD walks the event log head→tail.
+/// Returns `(drained, matched)` totals where `matched` counts records
+/// naming the device itself (its requester id / AMD devid). TE-disabled
+/// units contribute a vacuous proof (an unarmed log records nothing).
+/// `UnsupportedIommu` when no unit covers the device — a quiesce that
+/// cannot inspect any event surface is unproven.
+#[cfg(feature = "iommu-program")]
+pub fn drain_device_fault_events(bdf: Bdf) -> Result<(u32, u32), IommuError> {
+    let mut manager = SMOKE_MANAGER.lock();
+    let mut covered = false;
+    let mut drained_total = 0u32;
+    let mut matched_total = 0u32;
+    for index in 0..manager.units.len() {
+        let (backend, in_scope) = {
+            let unit = &manager.units[index];
+            (
+                unit.backend,
+                unit.segment == bdf.segment || unit.include_all,
+            )
+        };
+        if !in_scope {
+            continue;
+        }
+        covered = true;
+        match backend {
+            IommuBackendKind::IntelVtd => {
+                let (base, enabled) = {
+                    let unit = &manager.units[index];
+                    (unit.register_base, unit.translation_enabled)
+                };
+                if !enabled {
+                    continue;
+                }
+                // VT-d requester-id form: bus<<8 | dev<<3 | fn.
+                let sid =
+                    ((bdf.bus as u16) << 8) | ((bdf.device as u16) << 3) | (bdf.function as u16);
+                let (drained, matched) = intel_vtd::drain_fault_records(base, index, Some(sid))?;
+                drained_total += drained;
+                matched_total += matched;
+            }
+            IommuBackendKind::AmdVi => {
+                let devid = amd_encoding::devtable_index(bdf.bus, bdf.device, bdf.function);
+                let (drained, matched) = amd_vi::drain_event_log(&mut manager, index, devid)?;
+                drained_total += drained;
+                matched_total += matched;
+            }
+        }
+    }
+    if !covered {
+        return Err(IommuError::UnsupportedIommu);
+    }
+    Ok((drained_total, matched_total))
+}
+
 /// Phase-3-style readback over every mapped page of `domain`: leaf PTE must be
 /// present, address-match the recorded HPA, and differ from the IOVA
 /// (IOVA != HPA is itself an enforced property of this contract).

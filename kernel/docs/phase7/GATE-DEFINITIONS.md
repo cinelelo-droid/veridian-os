@@ -102,6 +102,87 @@ serial routed to `target\ci\boot-smoke.serial.log`, and asserts an ordered
 llm_agent spawn) with a reject list (KERNEL PANIC, DOUBLE FAULT, ...).
 Exit 0 = PASS, 1 = FAIL/INFRA/BOOT_TIMEOUT. Logs under `target\ci\`.
 
+#### Composite profile mode (`-Profile`)
+
+`-Profile <name[,name]|all>` runs each named `$GateProfiles` row through the
+same gate as a bounded child process (row table supplies KernelFeatures +
+Markers + QemuExtraArgs per row, plus optional `StorageD1`/`ScriptedShell`/
+`Smp`/`ScratchBlkImg` row flags; `-Smp`/`-ScriptedShell`/`-SkipBuild`/`-NoLock`
+and all timeouts pass through). Exit code = worst exit over **blocking** rows.
+Rows flagged `Advisory` run and report honestly but never drag the exit — the
+known-fail-row mechanism. Machine-readable output for merge-gate consumers —
+exactly one line per row:
+
+```
+PROFILE <name> <PASS|FAIL> markers=<n>/<m> advisory=<0|1>
+```
+
+plus `worst row exit: <n>` (blocking rows) and `worst row exit incl.
+advisory: <n>` rollups, and a structured JSON result file at
+`<LogDir>\profile-matrix.result.json` (one object per row: name, verdict,
+exit, advisory, markers_found, markers_total, reason, log_dir; top-level
+verdict/exit/worst_exit_incl_advisory + worktree/tip/timestamp).
+`tools\ci-merge-gate.ps1` is the canonical preset — `-Profile all`, every
+other arg forwarded verbatim.
+
+Current rows (in `$GateProfiles`, `tools\ci-boot-smoke.ps1`):
+
+| row | kernel features | devices / prereqs | role | notes |
+|-----|-----------------|-------------------|------|-------|
+| `default` | (none) | — | blocking | plain 11-marker gate |
+| `default-shell` | (none) | — | blocking | scripted-shell variant: same chain + 5-step interactive shell probe |
+| `r01b` | `r01b-runtime-ipc` | — | advisory | lane12 runtime-IPC trace: 9 boot markers -> `[R01B3A]` stream -> rendezvous + all-tests verdicts (`kernel/logs/lane12/EVIDENCE-r01b-runtime-ipc.md`, PASS @16.8 s TCG on the lane12 base). On current tip: FAIL ~10/12 — same racy kernel-bug family as `storage-d2` (null-RIP `#PF` seen one run, echo-CSpace `SYS_RETYPE` slot collision the next; lane13/lane02 domain). Advisory until those land, then flips to blocking with a one-token change |
+| `storage` | `storage-d1` + `-StorageD1` staging | scratch virtio-blk image (auto-created) + q35/VT-d | advisory | lane08/lane02 full-stack recipe incl. the D3b vfs_server chain |
+| `storage-d2` | `storage-d1` + `-StorageD1` staging | same as `storage` | advisory | D3b server split; known-fail mid-chain on lane13/lane02 kernel bugs (~17-19/26) — reported, not blocking |
+| `linux-guest-96m` | `linux-guest-96m` | SVM-capable accelerator (WSL2 KVM) | advisory | fails closed at the SVM marker under Windows TCG — honest verdict, unreachable on this host |
+
+#### `storage-d2` row (wired since lane02 merge ff5dfe7)
+
+The D2/D3b ring-3 chain (ADR-0008 write-in-place, ADR-0009 server split)
+needs `virtio_blk_driver.elf` + `vfs_server.elf` staged into initramfs.tar —
+`create-disk.ps1 -StorageD1`, now merged. The row carries `StorageD1 = $true`;
+the runner probes `-StorageD1` against the *target* tree's `create-disk.ps1`
+param surface before any build/boot, so it still fails closed in seconds on
+a tree without the wiring (`exit=1`, INFRA class, dependency named).
+
+- **QEMU delta vs `storage`:** none — identical recipe (q35 +
+  `intel-iommu,dma-translation=on`, scratch virtio-blk image on
+  `disable-legacy=on,iommu_platform=on`, `-cpu max`, `-smp 1`).
+- **Marker chain (`-Markers storage-d2`, 26 literals, lane-02):** the
+  `storage` boot prefix through `broker grant complete` ->
+  initramfs/userland boot -> `registry`/`llm_agent`/`vision_agent`/
+  `virtio_blk_driver`/`vfs_server` spawn lines -> `[VFS] alive` + `blk
+  provider endpoint ok` -> `[D3] provider hello ok` -> `[D3] vfs server:
+  mount ok` -> `[VFS] registered as vfs` -> `[D3] client read via server:
+  PASS bytes=768` -> `[D3] client write via server: PASS bytes=48`. Driver-
+  side D1/D2/D3a prints are deliberately absent — they interleave with
+  init's later spawn lines nondeterministically (lane-02 ordering audit).
+- **Current verdict on tip:** FAIL mid-chain (~17-19/26) — lane13/lane02
+  kernel bugs (racy `#PF` RIP=0 at vision spawn, registry-timeout vfs skip;
+  lane06 evidence 7263d26). The row is `Advisory` until those land, then
+  flips to blocking with a one-token change.
+
+#### Latest full run on tip (`481f098`, merge-gate run 3)
+
+```
+default          PASS  markers=11/11
+default-shell    FAIL  markers=11/11  exit=3  [FATAL] unhandled page fault (RIP=0 #PF during agent window)
+storage          FAIL  markers=17/26  exit=3  (advisory) same null-RIP #PF at virtio_blk spawn
+storage-d2       FAIL  markers=19/26  exit=1  (advisory) stall at '[VFS] alive'
+linux-guest-96m  FAIL  markers=5/15   exit=1  (advisory) SVM unreachable under Windows TCG
+r01b             FAIL  markers=10/12  exit=3  (advisory) same null-RIP #PF mid-trace
+worst row exit: 3  ->  merge gate FAILS on tip
+```
+
+The same racy kernel-bug family (null-RIP `#PF`, `CS=0x8 err=0x10` —
+lane06's documented dispatch-corruption signature, owned by lane13/lane02)
+is **not row-scoped**: run 3 struck the blocking `default-shell` row after
+all 11 boot markers, so the merge bar is red on tip until those fixes land.
+The `[FATAL] unhandled page fault` reject marker converts each strike into a
+fast `exit=3` FATAL_MARKER instead of a full QEMU-timeout stall. Prior run
+(`a1997f7` tree) had `default`+`default-shell` PASS and `r01b` failing at
+10/12 — intermittency confirmed across runs.
+
 ### Build-reproducibility release gate (lane 18)
 
 ```powershell
@@ -148,9 +229,89 @@ bytes differ in an equal-size kernel ELF). `BOOTX64.EFI`, `kernel.bin`,
 flat binary). With `tools\create-disk.ps1 -RemapPathPrefix veridian`
 (equivalently `repro-check.ps1 -RemapPathPrefix veridian`) **all 8 measured
 artifacts are bit-identical across the two checkouts** — the guarantee becomes
-same-machine cross-path. Residual limitation: `.cargo\registry` and
-`.rustup` toolchain paths stay absolute (`C:\Users\leo1l\...`), so
-cross-machine/cross-user reproducibility would need registry + sysroot
-remaps as well. Harness caveat: a second checkout nested INSIDE the first
-worktree breaks the kernel link — cargo concatenates ancestor
+same-machine cross-path. Harness caveat: a second checkout nested INSIDE the
+first worktree breaks the kernel link — cargo concatenates ancestor
 `.cargo/config.toml` rustflags and passes `-Tkernel/linker.ld` twice.
+
+Cross-path as a first-class gate mode: `repro-check.ps1 -CrossPathRoot
+<sibling>` builds run 2 in a sibling checkout (its own `create-disk.ps1`)
+instead of a second build in the same tree, then compares the artifact sets
+across the two paths. Guards, all verdict `ERROR` on violation: sibling must
+be a VeridianOS checkout, at the **same HEAD** (verified via `git rev-parse`),
+not this tree, and not nested inside/containing it. The merge gate
+auto-detects same-HEAD `l18x-*` siblings next to the worktree
+(`-CrossPathRoot` overrides, `-NoCrossPath` forces same-path).
+
+Cross-machine (different user/toolchain roots): **measured on lane18 @
+post-merge 06f75be, nightly-2026-09-02** — evidence
+`tools/ci-evidence/l18-sysroot-remap-*.txt`. `-RemapPathPrefix` now also
+remaps the rustup sysroot (`--remap-path-prefix=<rustc --print sysroot>
+=sysroot`) and the cargo home (`<CARGO_HOME>=cargo`), each in literal and
+junction-resolved spellings. rustc 1.100 does **not** auto-remap the sysroot
+under `-Zbuild-std` — core/alloc/compiler_builtins source paths leak into
+DWARF and into panic-location strings (visible even in the flat
+`kernel.bin`), and `.cargo\registry` dep sources leak the same way. Before
+the remap: 95–400 absolute `C:\Users\<user>\...` strings per artifact. After:
+zero machine-local absolute paths; canonical `sysroot\...`, `cargo\...`,
+`veridian\...` roots only, and a real different-sysroot-prefix build (copied
+toolchain + copied cargo home) produces **bit-identical artifacts**.
+Canonicalization note: rustc resolves junctions/reparse points in embedded
+paths, so the remap list covers both literal and resolved spellings —
+junctions alone cannot spoof a second machine.
+
+### Pre-merge gate (lane 18) — REQUIRED before merging into integration
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\ci-merge-gate.ps1
+```
+
+This is the single pre-merge bar. It runs, in order:
+
+1. `repro-check.ps1 -FailOnDiff -RemapPathPrefix veridian` — canonical-roots
+   reproducibility, hard gate. When a same-HEAD `l18x-*` sibling checkout
+   exists next to the worktree (or `-CrossPathRoot` is given), the second
+   build runs there → true cross-path identity; otherwise two same-path
+   builds (`repro_mode` on the verdict line records which ran).
+2. `ci-boot-smoke.ps1 -Profile default,storage` — default boot chain +
+   virtio-blk/VT-d storage row — only when `qemu-system-x86_64` is
+   discoverable on the host; otherwise `boot=skipped` and the gate stands
+   on repro alone. `storage-d2` is **deliberately outside the default
+   bar**: the ring-3 `vfs_server`/`virtio_blk_driver` chain is red on
+   known kernel-side issues (observed on lane18 @ e80ab12: both drivers
+   `skipped: registry lookup timed out` at spawn; deeper still the
+   `[D3] client read` path is red on `vfs-read-chunk` — apex
+   E2E-REPORT.md, `crates/virtio-blk-driver/src/main.rs:950`). To run it
+   tolerated:
+   `-BootProfile default,storage,storage-d2 -ExpectedFailRows storage-d2`
+   → reported `xfail`, does not fail the gate (an unexpected PASS reports
+   `xpass`). `linux-guest-96m` stays off the bar (needs an SVM-capable
+   accelerator; Windows TCG fails closed).
+3. Optional `-CargoCheck`: `cargo check -p veridian-kernel --features <f>`
+   per `-CheckFeatures` row (default `default,storage-d1`, mirroring the
+   boot rows' kernel feature sets). Codegen-free → no lane mutex.
+
+Both build/boot children acquire the shared lane mutexes themselves
+(`veridian-wt\.lck-build` / `.lck-qemu`); the gate takes no extra lock.
+
+Verdict contract (stable for CI):
+
+```
+MERGE-GATE <PASS|FAIL> repro=<REPRODUCIBLE|NONDETERMINISTIC|ERROR|INFRA> boot=<pass|fail|skipped> check=<pass|fail|skipped> repro_mode=<samepath|crosspath>
+MERGE-GATE-ROW leg=<repro|boot|check> row=<name> verdict=<pass|fail|skipped|xfail|xpass> exit=<n> detail="<text>"
+```
+
+Exactly one `MERGE-GATE` line per invocation (also appended to
+`target\ci\merge-gate\merge-gate.summary.txt`), preceded by one
+`MERGE-GATE-ROW` line per leg row; the child's `REPRO-VERDICT` line is
+re-emitted verbatim. Exit codes: 0 = PASS, 1 = gate verdict failed
+(NONDETERMINISTIC, boot FAIL/FATAL_MARKER/unreached row, or a failed check
+row), 2 = infra class (repro ERROR/INFRA, boot LOCK_TIMEOUT, check INFRA,
+missing script). Precedence on a merge is `PASS` or the merge does not
+land; `boot=skipped` is acceptable only on QEMU-less hosts.
+
+Verified end-to-end 2026-10-16 on `lane/18-ci-repro` @ afee26f (merge of
+integration tip 7f59026) — evidence `tools/ci-evidence/l18-merge-gate-afee26f.txt`:
+`MERGE-GATE PASS repro=REPRODUCIBLE boot=pass check=pass repro_mode=crosspath`
+with sibling `l18x-verify` at the same HEAD; 18/18 artifacts bit-identical
+across the two checkout paths, boot rows `default`+`storage` green,
+`cargo check` rows `default`+`storage-d1` green.

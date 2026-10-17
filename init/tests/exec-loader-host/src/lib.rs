@@ -5,6 +5,9 @@
 #[path = "../../../src/elfplan.rs"]
 pub mod elfplan;
 
+#[path = "../../../src/dynrows.rs"]
+pub mod dynrows;
+
 #[cfg(test)]
 mod tests {
     use super::elfplan::*;
@@ -471,5 +474,175 @@ mod tests {
         );
         let image = ElfImage::parse(&elf, USER_LIMIT).unwrap();
         assert_eq!(image.load_segments().count(), 1);
+    }
+}
+
+#[cfg(test)]
+mod dynrows_tests {
+    //! Lane-03 dynamic-row lifecycle: lowest-free reuse after kill,
+    //! generation-safe drains, and the tcb_warm rebind flag. This is
+    //! the exact state machine `init/src/main.rs` spawn-srv drives.
+    use super::dynrows::*;
+
+    #[test]
+    fn first_alloc_is_row_zero() {
+        let rows = DynRows::new();
+        assert_eq!(rows.alloc_row(), Some(0));
+        assert_eq!(rows.in_use(), 0);
+    }
+
+    #[test]
+    fn alloc_prefers_lowest_free_after_kill() {
+        // The kill->respawn slot-reuse proof: row 0 goes LIVE, is
+        // drained to FREE, and the next alloc must return row 0 again -
+        // not a monotonic counter advance.
+        let mut rows = DynRows::new();
+        let r0 = rows.alloc_row().unwrap();
+        rows.mark_live(r0, b"vision_agent");
+        let r1 = rows.alloc_row().unwrap();
+        rows.mark_live(r1, b"hello");
+        assert_eq!((r0, r1), (0, 1));
+        assert_eq!(rows.in_use(), 2);
+
+        assert!(rows.begin_drain(r0));
+        // DRAINING rows are not allocatable.
+        assert_eq!(rows.alloc_row(), Some(2));
+        assert!(rows.finish_drain(r0));
+        assert_eq!(rows.alloc_row(), Some(0), "killed row 0 must be handed out next");
+    }
+
+    #[test]
+    fn stale_kill_cannot_reclaim_new_occupant() {
+        // Row freed then re-spawned: a duplicated/stale begin_drain on
+        // the row must not resurrect or kill the new LIVE generation -
+        // begin_drain is only valid LIVE->DRAINING once.
+        let mut rows = DynRows::new();
+        let row = rows.alloc_row().unwrap();
+        rows.mark_live(row, b"old_gen");
+        assert!(rows.begin_drain(row));
+        assert!(rows.finish_drain(row));
+        // New generation occupies the same row index.
+        rows.mark_live(row, b"new_gen");
+        assert_eq!(rows.name(row), b"new_gen");
+        // A stale finish_drain (from a torn kill reply) is a no-op.
+        assert!(!rows.finish_drain(row));
+        assert_eq!(rows.state(row), DYN_ROW_LIVE);
+    }
+
+    #[test]
+    fn begin_drain_rejects_non_live_rows() {
+        let mut rows = DynRows::new();
+        // FREE row: a kill reply for a never-spawned row is a no-op.
+        assert!(!rows.begin_drain(0));
+        assert_eq!(rows.state(0), DYN_ROW_FREE);
+        // DRAINING row: a duplicate kill reply is a no-op.
+        rows.mark_live(0, b"x");
+        assert!(rows.begin_drain(0));
+        assert!(!rows.begin_drain(0));
+        assert_eq!(rows.state(0), DYN_ROW_DRAINING);
+    }
+
+    #[test]
+    fn table_full_when_all_rows_live() {
+        let mut rows = DynRows::new();
+        for i in 0..DYN_SPAWN_MAX {
+            let row = rows.alloc_row().expect("row available");
+            assert_eq!(row, i);
+            rows.mark_live(row, b"n");
+        }
+        assert_eq!(rows.alloc_row(), None);
+        assert_eq!(rows.in_use(), DYN_SPAWN_MAX);
+    }
+
+    #[test]
+    fn tcb_warm_survives_drain_for_rebind() {
+        // The TCB object is scheduler-managed and outlives the row
+        // generation: after finish_drain the row is FREE but the warm
+        // flag keeps telling spawn to rebind via tcb_create.
+        let mut rows = DynRows::new();
+        assert!(!rows.tcb_warm(0));
+        rows.mark_live(0, b"x");
+        assert!(rows.tcb_warm(0));
+        rows.begin_drain(0);
+        rows.finish_drain(0);
+        assert!(rows.tcb_warm(0), "TCB cap stays warm across generations");
+        assert_eq!(rows.state(0), DYN_ROW_FREE);
+    }
+
+    #[test]
+    fn name_cleared_on_finish_drain() {
+        let mut rows = DynRows::new();
+        rows.mark_live(0, b"vision_agent");
+        assert_eq!(rows.name(0), b"vision_agent");
+        rows.begin_drain(0);
+        rows.finish_drain(0);
+        assert_eq!(rows.name(0), b"");
+    }
+
+    #[test]
+    fn name_truncates_at_wire_limit() {
+        let mut rows = DynRows::new();
+        let long = [b'a'; SPAWN_NAME_MAX + 10];
+        rows.mark_live(0, &long);
+        assert_eq!(rows.name(0).len(), SPAWN_NAME_MAX);
+    }
+
+    /// Lane-03 natural exit: a component that terminates itself
+    /// (SYS_PROCESS_EXIT — no `kill`) leaves a dead TCB binding; the
+    /// spawn-srv sweep's dead-probe then drives the exact transition
+    /// scripted here: LIVE → DRAINING → FREE in one request pass, and
+    /// the reclaimed row — NOT the next fresh index — is what
+    /// `alloc_row` hands the following `run` while a neighbour stays
+    /// LIVE.
+    #[test]
+    fn natural_exit_reclaimed_row_is_lowest_free_for_respawn() {
+        let mut rows = DynRows::new();
+        let r0 = rows.alloc_row().unwrap();
+        rows.mark_live(r0, b"hello"); // parks forever — stays LIVE
+        let r1 = rows.alloc_row().unwrap();
+        rows.mark_live(r1, b"spawn_exit"); // self-terminating payload
+        assert_eq!((r0, r1), (0, 1));
+        assert_eq!(rows.in_use(), 2);
+
+        // The sweep's single-pass drain for a dead-probed LIVE row:
+        // begin_drain (LIVE→DRAINING) then finish_drain (→FREE) once
+        // the revoke pass reports clean — same sequence kill runs.
+        assert!(rows.begin_drain(r1));
+        assert_eq!(rows.state(r1), DYN_ROW_DRAINING);
+        // Mid-drain the row is neither allocatable nor LIVE — `tasks`
+        // can never render it "spawned" again.
+        assert_ne!(rows.state(r1), DYN_ROW_LIVE);
+        assert!(rows.alloc_row() != Some(r1));
+        assert!(rows.finish_drain(r1));
+        assert_eq!(rows.state(r1), DYN_ROW_FREE);
+        assert_eq!(rows.name(r1), b"", "freed row name cleared — tasks shows (free)");
+        assert_eq!(rows.in_use(), 1, "only the live neighbour counts");
+
+        // Row reuse is the gate's proof: lowest FREE is row 1, so the
+        // next `run hello` must land exactly where the exited component
+        // lived — '[spawn-srv] spawned row 1' on serial.
+        assert_eq!(rows.alloc_row(), Some(r1));
+        rows.mark_live(r1, b"hello");
+        assert_eq!(rows.in_use(), 2);
+    }
+
+    /// The exit path never issues SYS_TCB_DELETE — the thread is
+    /// already gone — but the TCB *cap* is kept (never revoked, never
+    /// double-deleted): `tcb_warm` survives the drain so the next spawn
+    /// on the row rebinds the scheduler-managed object instead of
+    /// retyping a fresh TCB.
+    #[test]
+    fn natural_exit_drain_keeps_tcb_warm_for_rebind() {
+        let mut rows = DynRows::new();
+        let r = rows.alloc_row().unwrap();
+        rows.mark_live(r, b"spawn_exit");
+        assert!(rows.tcb_warm(r));
+        assert!(rows.begin_drain(r));
+        assert!(rows.finish_drain(r));
+        assert_eq!(rows.state(r), DYN_ROW_FREE);
+        assert!(rows.tcb_warm(r), "exit drain must keep the warm TCB cap");
+        // And a respawn on the reused row marks LIVE normally.
+        rows.mark_live(r, b"hello");
+        assert_eq!(rows.state(r), DYN_ROW_LIVE);
     }
 }

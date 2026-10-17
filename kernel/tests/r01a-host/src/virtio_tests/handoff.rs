@@ -215,6 +215,50 @@ fn revocation_lawful_order_enforced() {
     assert!(matches!(res, Err(HandoffError::DeviceInactive)));
 }
 
+/// Lane-07 (lifecycle audit): the broker's `revoke_device` admits only
+/// Bound/Active — the handoff-table analogue must refuse the same way.
+/// Every sibling mutator already gates `entry.active`; without the gate
+/// a re-invocation on a tombstoned entry re-ran the unmap+probe+reset
+/// ceremony and printed a second "revocation PASS" for hardware work
+/// that did not happen (a false truthful emitter), while `DeviceNotFound`
+/// on an empty/absent handle was unreachable before the ceremony ran.
+#[test]
+fn revocation_refuses_a_tombstoned_or_absent_device() {
+    let _suite = crate::test_sync::lock();
+    let auth = create_mock_authority();
+    let dev = create_mock_device();
+    let handle = register_device(dev, auth, create_broker_mmio_grant(), Bdf { segment: 0, bus: 0, device: 4, function: 0 }).expect("registration ok");
+
+    // First revoke on the live entry: lawful ceremony, Ok.
+    revoke_device(handle).expect("first revoke");
+    assert!(!is_device_active(handle));
+
+    // Second revoke: the entry is a tombstone — the transition is invalid
+    // for its state and must refuse BEFORE any ceremony side effects.
+    assert_eq!(
+        revoke_device(handle),
+        Err(HandoffError::DeviceInactive),
+        "a revoked device cannot be revoked twice"
+    );
+
+    // An absent handle and an out-of-range handle both refuse as
+    // DeviceNotFound — no ceremony ran for either.
+    let empty_slot = (0..crate::virtio::handoff::MAX_VIRTIO_DEVICES as u64)
+        .find(|h| {
+            crate::virtio::handoff::with_entry(*h, |_| ()).is_none()
+        })
+        .expect("an empty table slot exists");
+    assert_eq!(
+        revoke_device(empty_slot),
+        Err(HandoffError::DeviceNotFound)
+    );
+    assert_eq!(
+        revoke_device(u64::MAX),
+        Err(HandoffError::DeviceNotFound),
+        "out-of-range handle must refuse, not index the table"
+    );
+}
+
 #[test]
 fn register_rejects_divergent_cap_bars() {
     let _suite = crate::test_sync::lock();
