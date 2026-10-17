@@ -158,6 +158,17 @@ pi-inheritance-order = ["pi-inheritance"]
 # production builds print nothing extra.
 lane09-spawn-rollback-probe = []
 
+# LANE-09 live frame-exhaustion evidence (the audit's remaining OOM gap):
+# a kernel-side probe (mm/exhaustion_probe.rs) runs right after mm::init
+# and drains the PMM through the real order-0 alloc path to a clean
+# refusal - drained-state bookkeeping check, still-drained re-refusal,
+# alive marker, bounded free+realloc recovery, free-all - printing an
+# ordered [LANE09] frame-exhaustion marker chain for the
+# lane09-frame-exhaust QEMU profile. Default off; production boots carry
+# no probe code. Kernel-only feature: create-disk.ps1 forwards
+# -KernelFeatures verbatim to the kernel build, no init side exists.
+lane09-frame-exhaustion-probe = []
+
 [dependencies]
 veridian-shared = { path = "../shared" }
 spin = "0.9"
