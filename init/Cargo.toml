@@ -7,6 +7,16 @@ edition = "2024"
 default = ["experimental-multiprocess"]
 experimental-multiprocess = []
 r01c2-runtime = []
+# LANE-09 live rollback evidence (docs/lane09-spawn-oom-audit.md
+# "Runtime exhaustion proof"): a scripted dyn-spawn failure loop runs at
+# the end of init's spawn sequence — forced failures at journaled
+# (post-VSpace-create) stages, more attempts than the kernel's
+# MAX_VSPACES_PER_OWNER quota, so consecutive `vspace-destroyed=1`
+# markers prove record reclamation under QEMU. Enabled by passing
+# -KernelFeatures lane09-spawn-rollback-probe to create-disk.ps1 (the
+# kernel feature of the same name also turns on the records-live serial
+# prints); default off — production boots carry no probe code.
+lane09-spawn-rollback-probe = []
 
 [dependencies]
 veridian-shared = { path = "../shared" }

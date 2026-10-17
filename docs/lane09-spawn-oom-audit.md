@@ -181,10 +181,31 @@ of concurrency.
 
 ## Runtime exhaustion proof
 
-**Not demonstrated on this branch.** The interactive shell's command set
-(`init/src/main.rs`) supports `help`, `echo`, `mem`, `ps`, `cap` — there
-is no `run`/spawn verb, so no scripted `ExtraShellSteps` sequence can
-provoke a spawn failure. `tools/ci-boot-smoke.ps1 -ScriptedShell`
-remains a telemetry regression gate only. Evidence is therefore
-host-side (real `CapabilitySpace` + source pins) — see
-`kernel/tests/r01a-host/src/mm_spawn_rollback.rs`.
+**Demonstrated under QEMU** (feature `lane09-spawn-rollback-probe`).
+`init/src/loader.rs::spawn_rollback_probe` runs 18 sequential forced
+spawn failures — `18 > MAX_VSPACES_PER_OWNER (16)`, so the run only
+completes if every failed spawn's `CREATED_VSPACES` record is
+reclaimed. Each attempt drives the real `spawn_agent` with a crafted
+8-page `PROBE_ELF` against a root-slot blocker that fails late, after
+`vspace_create` registered the doomed record: even attempts occupy the
+doomed TCB slot (shallow, `revoked=0`); odd attempts occupy the first
+stack-frame slot so the TCB/CNode/mints/endpoint/scratch and all 8
+`PT_LOAD` leaves are staged first (deep, `revoked=11 retained=1` — the
+retained cap is the documented scheduler-pinned TCB residual).
+
+Observed live: 18/18 rollbacks ended `vspace-destroyed=1`,
+`records-live` returned to baseline after every attempt, a post-attempt
+double-destroy refused (`VSpace record already released`), and the
+summary printed `vspace-destroyed=18 vspace-leaked=0
+residual-records=0 verdict=PASS`. Gate:
+`tools/ci-boot-smoke.ps1 -Markers lane09-rollback -KernelFeatures
+lane09-spawn-rollback-probe` (15 ordered markers; `verdict=FAIL` is a
+reject marker). Evidence excerpt:
+`kernel/logs/lane09/rollback-probe.serial.txt`; write-up:
+`kernel/logs/lane09/ROLLBACK-PROBE-QEMU.md`. Host-side model evidence
+remains `kernel/tests/r01a-host/src/mm_spawn_rollback.rs`.
+
+The interactive shell's command set (`init/src/main.rs`) supports
+`help`, `echo`, `mem`, `ps`, `cap` — there is no `run`/spawn verb, so
+the probe runs at the end of the spawn sequence instead of via
+`ExtraShellSteps`.

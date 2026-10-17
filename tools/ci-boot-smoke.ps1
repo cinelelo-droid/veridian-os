@@ -163,7 +163,10 @@ $RejectMarkers = @(
     'DOUBLE FAULT',
     'INVALID OPCODE',
     'Invalid BootInfo from bootloader',
-    '[FATAL] System halted'
+    '[FATAL] System halted',
+    # LANE-09 spawn-rollback probe verdict (only printable in
+    # lane09-spawn-rollback-probe builds — inert on every other profile).
+    'verdict=FAIL'
 )
 
 # -- Marker matrix profiles (lane-17) -------------------------------------
@@ -220,6 +223,34 @@ $MarkerProfiles = [ordered]@{
         '[init] Initramfs loaded successfully at ring 3!',
         "[init] Found and spawning 'registry.elf'",
         "[init] Found and spawning 'llm_agent.elf'"
+    )
+    # LANE-09 live spawn-rollback evidence — pair with
+    #   -KernelFeatures lane09-spawn-rollback-probe
+    # which forwards the init feature of the same name (create-disk.ps1)
+    # and turns on the kernel's records-live serial prints. The probe
+    # then runs 18 forced dyn-spawn failures at journaled stages
+    # (alternating occupied-tcb-slot / stack-window blockers) — 18 >
+    # MAX_VSPACES_PER_OWNER (16), so reaching attempt 17 at all proves
+    # every failed spawn's VSpace record was reclaimed. Each rollback
+    # must end `vspace-destroyed=1` and the summary must report
+    # vspace-leaked=0 or the run prints verdict=FAIL, which sits in
+    # $RejectMarkers.
+    'lane09-rollback' = @(
+        '[BOOT] VeridianOS Bootloader',
+        '[KERN] VeridianOS boot',
+        '[KERN] BootInfo validated',
+        '[KERN] Memory management initialized',
+        'VeridianOS Phase V: Userland Transition',
+        '[KERN] Found initramfs',
+        '[LOADER] Process spawned and scheduled',
+        '[SCHED] Scheduler started',
+        '[init] Initramfs loaded successfully at ring 3!',
+        "[init] Found and spawning 'registry.elf'",
+        '[LANE09] rollback-probe: begin',
+        '[VMM] vspace-destroy ok: records-live=',
+        'vspace-destroyed=1',
+        '[LANE09] rollback-probe: rollbacks=',
+        'verdict=PASS'
     )
 }
 

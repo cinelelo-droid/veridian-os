@@ -246,6 +246,23 @@ fn retype_agent_image_frame(dest_slot: u64) -> u64 {
 ///     spawn failing after `virtio_bind` cannot rebind the device.
 const MAX_GUARDED_SLOTS: usize = 6;
 
+/// LANE-09 rollback outcome counters — `SpawnGuard::drop` bumps exactly
+/// one of these per rollback that journaled a VSpace: `DESTROYED` when
+/// the owner-exact `SYS_VSPACE_DESTROY` released the record, `LEAKED`
+/// when the kernel refused it (the bounded `vspace-leaked=1` residual).
+/// Always maintained (not probe-gated) so the tally stays honest on
+/// production boots; the scripted probe reads deltas around its forced
+/// failures — it is also the small status read the spawn service
+/// otherwise lacked for surfacing post-rollback VSpace outcomes.
+pub(crate) static ROLLBACK_VSPACE_DESTROYED: AtomicUsize = AtomicUsize::new(0);
+pub(crate) static ROLLBACK_VSPACE_LEAKED: AtomicUsize = AtomicUsize::new(0);
+
+/// Last VSpace root a `spawn_agent` attempt registered — the probe reads
+/// this to post-check that the doomed record is really gone (a second
+/// `SYS_VSPACE_DESTROY` on it must refuse). Written on every spawn, not
+/// just probe builds: a stale value is harmless outside the probe.
+pub(crate) static PROBE_LAST_VSPACE_ROOT: AtomicUsize = AtomicUsize::new(usize::MAX);
+
 struct SpawnGuard {
     /// Root-CNode slot of the child TCB cap (`u64::MAX` = not retyped).
     tcb_slot: u64,
@@ -423,8 +440,10 @@ impl Drop for SpawnGuard {
         print(" failed=");
         crate::print_u64(failed);
         if vspace_destroyed {
+            ROLLBACK_VSPACE_DESTROYED.fetch_add(1, Ordering::Relaxed);
             print(" vspace-destroyed=1");
         } else if self.vspace_created {
+            ROLLBACK_VSPACE_LEAKED.fetch_add(1, Ordering::Relaxed);
             print(" vspace-leaked=1");
         }
         print("\n");
@@ -776,6 +795,7 @@ pub fn spawn_agent(
     }
     guard.vspace_created = true;
     guard.vspace_root = vspace_phys;
+    PROBE_LAST_VSPACE_ROOT.store(vspace_phys as usize, Ordering::Relaxed);
 
     if retype_tcb(tcb_slot) == u64::MAX {
         return Err("failed to allocate TCB");
@@ -1040,4 +1060,214 @@ pub fn spawn_agent(
     guard.commit();
 
     Ok(())
+}
+
+// ─── LANE-09 dynamic-spawn-rollback live probe ──────────────────────────
+//
+// Feature `lane09-spawn-rollback-probe`, QEMU-gated via
+// `tools/ci-boot-smoke.ps1 -Markers lane09-rollback -KernelFeatures
+// lane09-spawn-rollback-probe`.
+//
+// Before this probe, the lane's spawn-rollback evidence was host-model
+// only (`mm_spawn_rollback` drives the registry and a synthetic
+// frame-cap revoke): no LIVE proof existed that a mid-spawn failure
+// under QEMU actually reclaims the doomed `VSpace`. This entry point
+// supplies it. Each attempt drives the REAL `spawn_agent` against a
+// failure injected after `SYS_VSPACE_CREATE` has registered the doomed
+// VSpace, then lets `SpawnGuard::drop` run the production rollback —
+// `SYS_VSPACE_DESTROY`, step 7 of `docs/lane09-spawn-oom-audit.md`.
+// Nothing outside the normal syscall surface is touched.
+//
+// The probe ELF is a crafted 8-page `PT_LOAD` image (PROBE_ELF below):
+// every real initramfs agent is ~270+ pages, which would push the
+// doomed frame window past the free slot ranges (VFS base 342 collides
+// with the 491/492 grant tanks; `500 + idx*1000` fits only idx<=3 and
+// 3500.. overlaps the live LLM worker windows at 3532+). An 8-page
+// image keeps the VfsServer frame window at 342..354 — inside the
+// post-VFS gap on this profile (vfs_server.elf is never staged) — while
+// `agent_idx` 60..77 gives every attempt a fresh, never-live set of
+// cnode/tcb/endpoint/scratch root slots.
+//
+// Failure-injection ladder (alternates by attempt parity):
+//   * `tcb-slot` (even) — the doomed child's TCB root slot is
+//     pre-occupied with an endpoint cap, so the first object retype
+//     after `vspace_create` fails. The shallowest post-VSpace rollback:
+//     `revoked=0 retained=0 failed=0 vspace-destroyed=1` — pure
+//     registry-record churn.
+//   * `stack-window` (odd) — the first stack-frame slot of the doomed
+//     frame window (342 + 8 = 350) is pre-occupied, so the spawn stages
+//     its TCB, CNode, mints, endpoint, scratch frame AND all 8 PT_LOAD
+//     leaf mappings, then fails at the stack retype. The guard's
+//     frame-window revoke walks the still-live doomed page tables (the
+//     pin/interlock step 7 relies on) before `SYS_VSPACE_DESTROY` runs.
+//     Blockers are endpoints, which revoke cleanly — a TCB blocker
+//     would leave the documented scheduler-pinned residual behind.
+//
+// `PROBE_ATTEMPTS = 18 > MAX_VSPACES_PER_OWNER (16)` is the
+// quota-reclamation bound the ask wanted demonstrated live: 18
+// sequential failed spawns can only all reach the rollback stage if
+// every failed spawn's VSpace record is reclaimed — a single leak
+// makes the 17th `vspace_create` refuse. The kernel-side
+// `lane09-spawn-rollback-probe` records-live prints put
+// `CREATED_VSPACES`' state at register/destroy on the same serial
+// line, and the post-attempt double-destroy on PROBE_LAST_VSPACE_ROOT
+// must REFUSE — proof the record is gone, not just reported gone.
+#[cfg(feature = "lane09-spawn-rollback-probe")]
+static PROBE_ELF: [u8; 0x9000] = {
+    let mut b = [0u8; 0x9000];
+    // ELF64 header: x86-64 EXEC, entry 0x400000, phoff=64, one phdr.
+    b[0] = 0x7F;
+    b[1] = b'E';
+    b[2] = b'L';
+    b[3] = b'F';
+    b[4] = 2; // ELFCLASS64
+    b[5] = 1; // ELFDATA2LSB
+    b[6] = 1; // EV_CURRENT
+    b[16] = 2; // e_type = ET_EXEC
+    b[18] = 0x3E; // e_machine = EM_X86_64
+    b[20] = 1; // e_version
+    b[26] = 0x40; // e_entry = 0x400000 (LE qword)
+    b[32] = 64; // e_phoff
+    b[52] = 64; // e_ehsize
+    b[54] = 56; // e_phentsize
+    b[56] = 1; // e_phnum
+    // Program header @64: PT_LOAD R+X, file 0x1000..0x9000 -> 0x400000.
+    b[64] = 1; // p_type = PT_LOAD
+    b[68] = 5; // p_flags = PF_R|PF_X
+    b[73] = 0x10; // p_offset = 0x1000
+    b[82] = 0x40; // p_vaddr = 0x400000
+    b[97] = 0x80; // p_filesz = 0x8000
+    b[105] = 0x80; // p_memsz = 0x8000
+    b[113] = 0x10; // p_align = 0x1000
+    b
+};
+
+#[cfg(feature = "lane09-spawn-rollback-probe")]
+pub fn spawn_rollback_probe(registry_spawned: bool) {
+    const PROBE_ATTEMPTS: u64 = 18; // > MAX_VSPACES_PER_OWNER (16)
+    const PROBE_IDX_BASE: u64 = 60; // agent_idx 60..77 -> slots 800..1071
+
+    print("[LANE09] rollback-probe: begin attempts=");
+    crate::print_u64(PROBE_ATTEMPTS);
+    print(" registry_up=");
+    crate::print_u64(registry_spawned as u64);
+    print("\n");
+
+    // Replicate spawn_agent's page count so the deep injection can aim
+    // at the FIRST stack-frame slot — one past the last PT_LOAD page.
+    let image_pages: u64 = match elfplan::ElfImage::parse(&PROBE_ELF, USER_SPACE_LIMIT) {
+        Ok(image) => image
+            .load_segments()
+            .map(|seg| seg.page_count() as u64)
+            .sum(),
+        Err(_) => {
+            print("[LANE09] rollback-probe: SKIP (PROBE_ELF fails elfplan)\n");
+            print("[LANE09] rollback-probe: verdict=FAIL\n");
+            return;
+        }
+    };
+    // VfsServer kind stages frames at VFS_SERVER_FRAME_BASE (342); the
+    // stack window starts one page past the image. Refuse to run if the
+    // doomed window would reach the grant tanks or the 4096-slot root.
+    let stack_slot0 = VFS_SERVER_FRAME_BASE + image_pages;
+    if stack_slot0 + 4 >= AGENT_MEM_TANK_SLOTS[0] || stack_slot0 + 4 >= 4096 {
+        print("[LANE09] rollback-probe: SKIP (doomed frame window overflows)\n");
+        print("[LANE09] rollback-probe: verdict=FAIL\n");
+        return;
+    }
+
+    let destroyed_before = ROLLBACK_VSPACE_DESTROYED.load(Ordering::Relaxed);
+    let leaked_before = ROLLBACK_VSPACE_LEAKED.load(Ordering::Relaxed);
+    let mut ran = 0u64; // attempts that journaled a VSpace and rolled back
+    let mut pre_vspace_skip = 0u64; // setup/injection or pre-VSpace failure
+    let mut residual_records = 0u64; // doomed record still live post-rollback
+    let mut unexpected_ok = 0u64;
+
+    for attempt in 0..PROBE_ATTEMPTS {
+        let idx = PROBE_IDX_BASE + attempt;
+        let deep = (attempt & 1) == 1;
+        // The doomed child's slots for this idx (spawn_agent formulas).
+        let tcb_slot = 201 + idx * 10;
+        let blocker = if deep { stack_slot0 } else { tcb_slot };
+        print("[LANE09] rollback-probe: attempt=");
+        crate::print_u64(attempt);
+        if deep {
+            print(" injection=stack-window\n");
+        } else {
+            print(" injection=tcb-slot\n");
+        }
+
+        if retype_endpoint(blocker) == u64::MAX {
+            print("[LANE09] rollback-probe: setup blocker retype failed\n");
+            pre_vspace_skip += 1;
+            continue;
+        }
+        PROBE_LAST_VSPACE_ROOT.store(usize::MAX, Ordering::Relaxed);
+        let outcome = spawn_agent(&PROBE_ELF, AgentKind::VfsServer, None, idx);
+        // The blocker endpoint must still be there — the injection works
+        // only because the spawn could not retype over it.
+        let _ = cnode_revoke(blocker);
+        match outcome {
+            Ok(()) => {
+                // Not expected with a live blocker; sweep the real spawn
+                // so the next attempt's slots are free either way.
+                print("[LANE09] rollback-probe: UNEXPECTED spawn ok\n");
+                unexpected_ok += 1;
+                let _ = tcb_suspend(tcb_slot);
+                let _ = tcb_delete(tcb_slot);
+                let _ = cnode_revoke(200 + idx * 10);
+                let _ = cnode_revoke(tcb_slot);
+                let _ = cnode_revoke(300 + idx * 10);
+                let _ = cnode_revoke(301 + idx * 10);
+            }
+            Err(e) => {
+                print("[LANE09] rollback-probe: forced failure: ");
+                print(e);
+                print("\n");
+                let root = PROBE_LAST_VSPACE_ROOT.load(Ordering::Relaxed) as u64;
+                if root == u64::MAX {
+                    // Failed before vspace_create — no rollback evidence.
+                    pre_vspace_skip += 1;
+                } else {
+                    ran += 1;
+                    // Post-rollback proof the record is GONE: a second
+                    // owner-exact destroy on the doomed root must refuse.
+                    if vspace_destroy(root) != u64::MAX {
+                        print("[LANE09] rollback-probe: residual record destroyed late\n");
+                        residual_records += 1;
+                    }
+                    PROBE_LAST_VSPACE_ROOT.store(usize::MAX, Ordering::Relaxed);
+                }
+            }
+        }
+    }
+
+    let destroyed_delta =
+        ROLLBACK_VSPACE_DESTROYED.load(Ordering::Relaxed) - destroyed_before;
+    let leaked_delta = ROLLBACK_VSPACE_LEAKED.load(Ordering::Relaxed) - leaked_before;
+    print("[LANE09] rollback-probe: rollbacks=");
+    crate::print_u64(ran);
+    print(" pre-vspace-skips=");
+    crate::print_u64(pre_vspace_skip);
+    print(" unexpected-ok=");
+    crate::print_u64(unexpected_ok);
+    print(" vspace-destroyed=");
+    crate::print_u64(destroyed_delta as u64);
+    print(" vspace-leaked=");
+    crate::print_u64(leaked_delta as u64);
+    print(" residual-records=");
+    crate::print_u64(residual_records);
+    // PASS needs the full quota-reclamation bound: 18 post-VSpace
+    // rollbacks, every one destroyed, none leaked, no late residuals —
+    // 18 > 16 proves failed spawns returned every record to the quota.
+    if ran == PROBE_ATTEMPTS
+        && destroyed_delta == PROBE_ATTEMPTS as usize
+        && leaked_delta == 0
+        && residual_records == 0
+        && unexpected_ok == 0
+    {
+        print(" verdict=PASS\n");
+    } else {
+        print(" verdict=FAIL\n");
+    }
 }

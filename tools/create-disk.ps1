@@ -188,6 +188,14 @@ if ($KernelFeatures -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $
     Write-Host "[BUILD] Init R0.1C.2 runtime: enabled" -ForegroundColor Cyan
     $buildArgsInit += @("--features", "r01c2-runtime")
 }
+if ($KernelFeatures -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ -eq "lane09-spawn-rollback-probe" }) {
+    # LANE-09 live rollback evidence: the kernel feature of the same name
+    # (records-live serial prints) arrives through the normal kernel
+    # --features passthrough; here the init side opts in so the scripted
+    # failed-spawn probe runs at the end of init's spawn sequence.
+    Write-Host "[BUILD] Init spawn-rollback probe: enabled" -ForegroundColor Cyan
+    $buildArgsInit += @("--features", "lane09-spawn-rollback-probe")
+}
 $oldRustflags = $env:RUSTFLAGS
 $env:RUSTFLAGS = "-C link-arg=-Tinit/linker.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker$remapFlags"
 & cargo $buildArgsInit
