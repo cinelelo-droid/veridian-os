@@ -428,3 +428,19 @@ fn u70_new_views_match_full_composition_in_both_themes() {
         }
     }
 }
+
+#[test]
+fn u70_negative_control_without_backpressure_reproduces_fifteen_slot_refusal() {
+    let q = desktop_events::Events::new();
+    let mut refused = 0;
+    for _ in 0..80 {
+        if !q.push(desktop_events::Event::Key(b'a')) {
+            refused += 1;
+        }
+    }
+    let mut retained = 0;
+    while q.pop().is_some() {
+        retained += 1;
+    }
+    assert_eq!((retained, refused), (15, 65));
+}

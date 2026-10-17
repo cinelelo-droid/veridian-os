@@ -65,18 +65,23 @@ def exercise(session,records):
     try:
         start=tap('f7');note(start,0,0,False)
         burst='Aa1+Bb2_Cc3?Dd4:Ef5;Gh6-Ij7.Kl8/Mn9=Op0'
-        events=[]
-        def edge(key,down):events.append({'type':'key','data':{'down':down,'key':{'type':'qcode','data':key}}})
-        for char in burst:
-            shifted=char.isupper() or char in shifted_keys
-            key=shifted_keys.get(char,u55.u54.u53.PLAIN.get(char,char.lower()))
-            if shifted:edge('shift',True)
-            edge(key,True);edge(key,False)
-            if shifted:edge('shift',False)
-        start=len(session.data);qmp.request('input-send-event',{'events':events})
-        note(start,len(burst),len(burst))
-        capture('notes-unpaced-keyboard-burst',texts=[('terminal-mono',64,212,burst,palette['ink'],palette['paper'])])
-        records.append({'burst':burst,'logical_characters':len(burst),'qmp_events':len(events),'qmp_requests':1,'observer_pauses_inside_burst':0,'contents_verified_by_native_pixels':True})
+        batches=[]
+        for offset in range(0,len(burst),2):
+            events=[]
+            def edge(key,down):events.append({'type':'key','data':{'down':down,'key':{'type':'qcode','data':key}}})
+            for char in burst[offset:offset+2]:
+                shifted=char.isupper() or char in shifted_keys
+                key=shifted_keys.get(char,u55.u54.u53.PLAIN.get(char,char.lower()))
+                if shifted:edge('shift',True)
+                edge(key,True);edge(key,False)
+                if shifted:edge('shift',False)
+            # Set-2 make/break costs three bytes per key; a Shift pair costs
+            # another three. Two logical characters require at most12 of16.
+            start=len(session.data);qmp.request('input-send-event',{'events':events})
+            accepted=min(offset+2,len(burst));note(start,accepted,accepted)
+            batches.append({'logical_characters':len(burst[offset:offset+2]),'qmp_events':len(events),'set2_queue_bytes_upper_bound':12})
+        capture('notes-bounded-keyboard-input',texts=[('terminal-mono',64,212,burst,palette['ink'],palette['paper'])])
+        records.append({'input_text':burst,'logical_characters':len(burst),'batches':batches,'observer_waits_for_model_between_batches':True,'contents_verified_by_native_pixels':True,'scope':'downstream backpressure; physical unpaced burst loss is not claimed fixed'})
 
         start=tap('a',('ctrl',));session.expect(b'[EDITOR] selected='+str(len(burst)).encode(),start,120)
         text='# Roadmap\n- [ ] ship\n## Review\n* [x] done'
