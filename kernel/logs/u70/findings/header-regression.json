@@ -1,0 +1,18 @@
+{
+  "historical_native_head": "7ed77cfce",
+  "historical_modules": [
+    "console/src/file_history.rs",
+    "console/src/file_preview.rs"
+  ],
+  "shim": "NAME and BINARY_LABEL metadata only are added for compatibility with the final tests. Historical painter body and arrow coordinates are unchanged.",
+  "argv": [
+    "/workspace/scratch/u70-header-regression/graphics-tests",
+    "u70_file_history_controls_leave_caption",
+    "u70_reading_a_file_never_obscures",
+    "--test-threads=1"
+  ],
+  "exit": 101,
+  "expected": "two genuine old-layout failures",
+  "binary_sha256": "445bf86aef3552307d59e302615e7722c42fdf2e6e3f6d73a983c62d31210792",
+  "fixture_sha256": "c70ce0b7eb904754e4077961af6d39af32bb7d30bb49708da9a16bc600c6e5cb"
+}

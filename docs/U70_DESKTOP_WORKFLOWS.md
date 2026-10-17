@@ -49,3 +49,21 @@ Native claims are limited to QEMU TCG/Bochs 800×600 with one virtual CPU. Neith
 ## Header layout regression
 
 Visual inspection of the earlier full native replay found that the new Back arrow overlapped Locais and the inherited preview filename crossed the Favourite control. The arrows now leave a measured gap after the caption; the filename sits to the right of the text/binary caption below the toolbar. A geometry check and a comparison of the entire Favourite button before/after opening a preview reproduce two failures against the historical painter/coordinates. Both themes are covered. Original before images remain under findings/header-layout; final native images additionally verify the filename at its new position.
+
+## Recorded validation
+
+GUI 257/0 comprises 231 carried tests and 26 new regressions. It runs from a neutral directory with 103 pinned inputs. SDK 178/0, process 71/0 and launch 113/0 pass. The 696 carried source witnesses use the explicitly retained U69 binary and 43 inherited exclusions; no fresh full source-crate or independently compiled baseline claim is made. Both mandatory Cargo configurations, the 105-transition ABI guard, the 27-member manifest, all 11906 font bytes and 29 observer tests pass.
+
+The final native replay passed at 6761c6b0dcfcb87367b4ee48de4e4f95e32fc57a with a clean starting tree. All 185 native inputs match that committed head and delivered sources. Nine original accepted captures independently verify 15 text masks and nine pointer masks. Only console.elf differs among the 26 staged ELFs from the earlier full replay with the observed header defects. Final console demand remains 55 LOAD +4 main-stack +1 DDENV=60/60. The original disk differs only at the established startup service-write sector.
+
+Original final captures:
+
+- [Bounded mixed keyboard input](../kernel/logs/u70/tcg/notes-bounded-keyboard-input.png)
+- [Live heading and task index](../kernel/logs/u70/tcg/notes-live-structure.png)
+- [Task completed](../kernel/logs/u70/tcg/notes-task-completed.png)
+- [Task change undone](../kernel/logs/u70/tcg/notes-task-undo.png)
+- [Fresh file read through keyboard history](../kernel/logs/u70/tcg/files-history-fresh-preview.png)
+- [Return across roots with the mouse](../kernel/logs/u70/tcg/files-history-pointer-back.png)
+- [Calculator memory recalled into an expression](../kernel/logs/u70/tcg/calculator-memory-recall.png)
+- [Last answer and restored partial draft](../kernel/logs/u70/tcg/calculator-last-answer.png)
+- [Help search across sections](../kernel/logs/u70/tcg/help-search-calculator.png)

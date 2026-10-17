@@ -1,0 +1,26 @@
+
+running 2 tests
+test u70_file_history_controls_leave_caption_and_preview_name_disjoint ... FAILED
+test u70_reading_a_file_never_obscures_the_favourite_button_in_either_theme ... FAILED
+
+failures:
+
+---- u70_file_history_controls_leave_caption_and_preview_name_disjoint stdout ----
+
+thread 'u70_file_history_controls_leave_caption_and_preview_name_disjoint' (39484) panicked at /workspace/scratch/u70-header-regression/graphics.rs:4095:5:
+assertion failed: 48 + fonts::UI.measure(b"Locais") + 6 <= file_history::BACK.x
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- u70_reading_a_file_never_obscures_the_favourite_button_in_either_theme stdout ----
+
+thread 'u70_reading_a_file_never_obscures_the_favourite_button_in_either_theme' (39485) panicked at /workspace/scratch/u70-header-regression/graphics.rs:4127:17:
+assertion `left == right` failed: favourite label obscured at 281,116
+  left: 3159107
+ right: 6053740
+
+
+failures:
+    u70_file_history_controls_leave_caption_and_preview_name_disjoint
+    u70_reading_a_file_never_obscures_the_favourite_button_in_either_theme
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 255 filtered out; finished in 0.02s

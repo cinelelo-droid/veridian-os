@@ -1,0 +1,29 @@
+{
+  "argv": [
+    "python3",
+    "tools/run-u70-tcg.py",
+    "--run-root",
+    "/workspace/scratch/u70-final-tcg",
+    "--target-dir",
+    "/workspace/scratch/veridian-kernel-target",
+    "--qemu",
+    "/workspace/scratch/u41-qemu/usr/bin/qemu-system-x86_64",
+    "--qemu-data-dir",
+    "/workspace/scratch/u41-qemu/roms",
+    "--ovmf-code",
+    "/workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_CODE_4M.fd",
+    "--ovmf-vars",
+    "/workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_VARS_4M.fd",
+    "--icount",
+    "3",
+    "--timeout",
+    "360"
+  ],
+  "head": "6761c6b0dcfcb87367b4ee48de4e4f95e32fc57a",
+  "started": "2026-10-17T20:38:41.585048+00:00",
+  "env": {
+    "LD_LIBRARY_PATH": "/workspace/scratch/u41-qemu/usr/lib/x86_64-linux-gnu"
+  },
+  "exit": 0,
+  "finished": "2026-10-17T20:52:05.140976+00:00"
+}

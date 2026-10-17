@@ -1,0 +1,18 @@
+{
+  "argv": [
+    "cargo",
+    "build",
+    "-p",
+    "console",
+    "--target",
+    "x86_64-unknown-none",
+    "--release"
+  ],
+  "flags": "-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker",
+  "sha256": "38de3360cb1e8bd2ab671ab9955bb365a291f8cf094a55f7bb1163b27309afc2",
+  "load_pages": 55,
+  "stack_pages": 4,
+  "ddenv_pages": 1,
+  "total": 60,
+  "limit": 60
+}

@@ -1,0 +1,32 @@
+{
+  "base": "ab44a562220abd79f9fef9356d9b843b1da45987",
+  "protected_paths": [
+    "kernel/src",
+    "shared",
+    "init",
+    "pm",
+    "shell",
+    "libveridian",
+    "user",
+    "userland_rt",
+    "tmpfs",
+    "registry",
+    "assistant",
+    "manifest",
+    "crates",
+    "vfs_server",
+    "agent.ld",
+    "docs/ring0",
+    "docs/audits",
+    "conformance/abi-freeze-1.0.manifest.txt"
+  ],
+  "delta": [],
+  "kernel_census": [
+    251,
+    176388,
+    848,
+    174
+  ],
+  "font_bytes": 11906,
+  "head": "d2517196b3f9c231e95e433f224b6b94e6842579"
+}

@@ -1,0 +1,31 @@
+TIMESTAMP: 2026-10-17T20:52:50.204195+00:00
+RUNNER: Codex implementation architect; nightly-2026-09-02; x86_64-unknown-none; QEMU 10.0.13 TCG/cpu max/smp 1/Bochs 800x600; Python 3.12. No hardware or KVM claim.
+BASE: U69 ab44a562220abd79f9fef9356d9b843b1da45987; origin/wave1-integration c1c46da607a1bdfb5a3d015860be15412c201089 is an ancestor.
+BRANCH: feat/u70-desktop-workflows
+COMMITS: track u70: commits after BASE; final native implementation head 6761c6b0dcfcb87367b4ee48de4e4f95e32fc57a. Exact final delivery HEAD is re-derived by verify-delivery.py after the evidence commit and retained in /workspace/scratch/u70-prepush-receipt.json; remote equality is retained in u70-publication.json. Push lane, no PR.
+SCOPE: Five native workflows: PS2 downstream admission/backpressure; eight-destination fresh-read file navigation; live Notes heading/task index with undoable checkboxes; checked calculator memory/Ans and history draft restoration; searchable six-section Help. Lossless base97 snapshot storage and shared surface primitives preserve all existing editing bounds within the existing memory reserve. Header overlap regressions are fixed and reproduced against historical rendering.
+GATES: GUI 257/0=231 carried+26 new, neutral cwd and 103 source pins; SDK 178/0, process 71/0, launch 113/0. Source 696/0 uses the same compiled U69 source-reading binary with 43 inherited exclusions, not a fresh full crate or independent baseline build. Default and featured Cargo checks, ABI 105 transitions, manifest 27, fonts 11906 bytes, observer 29/0, formatting and all six parked checksums PASS. All native/model source pins match delivered files. Protected paths and kernel census 251/176388 LF/848 lexical unsafe/174 asm! unchanged. Clean delivery checks are repeated by verify-delivery.py.
+DELIVERABLES: console/src/file_history.rs, outline.rs, compact_text.rs; calculator/help/input/controller/render integration; actual model fixtures; native observer; guide/index/ONE END ledger row; kernel/logs/u70/validation.json and original retained images/receipts.
+NEVER_TOUCHED: kernel/src, shared, init, pm, shell, libveridian, user, userland_rt, tmpfs, registry, assistant, manifest, crates, vfs_server, agent.ld, Cargo.toml, font assets, docs/ring0, docs/audits, conformance/abi-freeze-1.0.manifest.txt. Parked direct-map retention files preserved.
+
+VALIDATION COMMANDS (activate the pinned Rust toolchain with . "$HOME/.cargo/env"):
+  cd /tmp
+  python3 -B /workspace/veridian-os/tools/check-u70-host.py --output-dir /workspace/scratch/u70-host
+  cd /workspace/veridian-os
+  python3 -B tools/check-u48-host.py --output-dir /workspace/scratch/u70-sdk --elf /workspace/scratch/u70-final-tcg/stage/user-bye.elf
+  python3 -B tools/check-u52-host.py --output-dir /workspace/scratch/u70-process
+  python3 -B tools/check-u49-host.py --output-dir /workspace/scratch/u70-launch
+  LD_LIBRARY_PATH=/workspace/scratch/u41-qemu/usr/lib/x86_64-linux-gnu python3 -B tools/run-u70-tcg.py --run-root /workspace/scratch/u70-final-tcg --target-dir /workspace/scratch/veridian-kernel-target --qemu /workspace/scratch/u41-qemu/usr/bin/qemu-system-x86_64 --qemu-data-dir /workspace/scratch/u41-qemu/roms --ovmf-code /workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_CODE_4M.fd --ovmf-vars /workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_VARS_4M.fd --icount 3 --timeout 360
+  CARGO_TARGET_DIR=/workspace/scratch/veridian-kernel-target cargo check -p veridian-kernel --target x86_64-unknown-none
+  CARGO_TARGET_DIR=/workspace/scratch/veridian-kernel-target cargo check -p veridian-kernel -p veridian-shared -p init -p libveridian -p vmm_smoke -p vfs_server -p assistant -p userland_rt -p console -p shell -p tmpfs --features r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm,hypervisor-vmx
+  bash tools/check-abi-freeze.sh
+  python3 -B tools/build-u54-fonts.py --check
+  python3 -B tools/manifest.py check
+  PYTHONPATH=tools python3 -B -m unittest discover -s tools -p 'test_u*_tcg.py'
+  python3 -B kernel/logs/u70/collect-evidence.py
+  python3 -B kernel/logs/u70/verify-delivery.py
+  Exact selected source argv, environment, binary digest and 43 exclusions are retained in checks/commands.json and checks/carried-source-provenance.json. Formatting covers 16 touched small modules; main.rs and graphics.rs receive focused edits without whole-file reformatting.
+
+NATIVE: Complete final PASS at 6761c6b0dcfcb87367b4ee48de4e4f95e32fc57a, dirty=false; 185 pinned inputs. Nine accepted original VGA captures, 15 independently rechecked text masks and nine pointer masks. Bounded mixed input is received exactly; Notes index/toggle/jump/undo/redo; real file 49-byte rereads across roots by keyboard and mouse; memory 20 recalled into 2*20=40, history restores 7*, Ans produces 280; Help finds memoria; shell prints Five-workflows-ok. 55 LOAD +4 main-stack +1 DDENV=60/60, console ELF 38de3360cb1e8bd2ab671ab9955bb365a291f8cf094a55f7bb1163b27309afc2. All 26 staged ELFs except console are identical to the retained earlier full replay.
+
+FINDINGS: Original oversized all-at-once 39-character QMP injection remains BOUND at five accepted bytes; upstream QEMU 10.0.13 PS2_QUEUE_SIZE 16 source is retained. Successful native observations acknowledge at most two logical characters (at most 12 Set-2 bytes) per batch; this is observer pacing, not closure of the inherited U66 unpaced physical-input finding. A missing cargo PATH launch is retained separately. Earlier full native replay at 7ed77cfce passes the five functional paths and 39 characters, but original images show Locais/Back and Favourite/filename overlaps. Two real new regressions fail against its historical coordinates/painter (only NAME/BINARY_LABEL metadata shimmed for compilation), pass against the fix in both themes, and final native images verify the unobstructed filename. Original compile/test findings and generated-cache recovery receipts are retained. No new inherited source exclusion or claimed full 16k pass.

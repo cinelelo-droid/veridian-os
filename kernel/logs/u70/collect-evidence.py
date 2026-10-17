@@ -66,8 +66,10 @@ def main():
     assert len(captures) == 9
     masks = 0
     for row in captures:
-        path = Path(row['capture'])
+        path = run / row['screenshot']
+        assert sha(path) == row['sha256']
         frame = Image.open(path).convert('RGB')
+        assert frame.size == (800, 600)
         p, (x0, y0) = row['palette'], row['pointer_position']
         assert row['actual_pointer_pixels_verified']
         assert all(frame.getpixel((x0 + x, y0 + y)) == tuple(p['paper'] if pixel.u56.FACE[y] & (1 << x) else p['ink'])
@@ -128,6 +130,7 @@ def main():
     keep(SCRATCH / 'u70-format.log', 'checks/format.log')
     assert not (SCRATCH / 'u70-format.log').read_bytes()
     keep(SCRATCH / 'u70-cache-recovery.json', 'findings/cache-recovery.json')
+    compressed(SCRATCH / 'u70-retain-before-path-fix.log', 'findings/collector-screenshot-key.log.gz')
     # Keep the full earlier replay and its visible header defects, rather than
     # implying that text/pointer masks alone establish an unobstructed layout.
     previous = SCRATCH / 'u70-release-tcg'

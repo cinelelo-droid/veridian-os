@@ -1,0 +1,74 @@
+Traceback (most recent call last):
+  File "/workspace/veridian-os/tools/run-u70-tcg.py", line 136, in <module>
+    base.main(build_image=build,drive=exercise,lane='U70',description=__doc__,validate_image=validate,session_type=prompt.Session)
+  File "/workspace/veridian-os/tools/run-u41-tcg.py", line 231, in main
+    build_image(args, run)
+  File "/workspace/veridian-os/tools/run-u70-tcg.py", line 15, in build
+    u.build(args,run);path=run/'image.json';data=json.loads(path.read_text());data.update(lane='U70',scenario='native-desktop-workflows')
+    ^^^^^^^^^^^^^^^^^
+  File "/workspace/veridian-os/tools/run-u69-tcg.py", line 15, in build
+    u.build(args,run);path=run/'image.json';data=json.loads(path.read_text());data.update(lane='U69',scenario='native-desktop-expansion')
+    ^^^^^^^^^^^^^^^^^
+  File "/workspace/veridian-os/tools/run-u68-tcg.py", line 15, in build
+    u.build(args,run);path=run/'image.json';data=json.loads(path.read_text());data.update(lane='U68',scenario='native-desktop-toolkit')
+    ^^^^^^^^^^^^^^^^^
+  File "/workspace/veridian-os/tools/run-u67-tcg.py", line 18, in build
+    u.build(args, run)
+  File "/workspace/veridian-os/tools/run-u66-tcg.py", line 16, in build
+    u.build(args,run)
+  File "/workspace/veridian-os/tools/run-u65-tcg.py", line 18, in build
+    u.build(args, run)
+  File "/workspace/veridian-os/tools/run-u64-tcg.py", line 15, in build
+    u.build(args,run)
+  File "/workspace/veridian-os/tools/run-u63-tcg.py", line 13, in build
+    u.build(args,run)
+  File "/workspace/veridian-os/tools/run-u62-tcg.py", line 16, in build
+    u.build(args,run)
+  File "/workspace/veridian-os/tools/run-u61-tcg.py", line 15, in build
+    u.build(args, run)
+  File "/workspace/veridian-os/tools/run-u60-tcg.py", line 18, in build
+    u59.build(args, run)
+  File "/workspace/veridian-os/tools/run-u59-tcg.py", line 20, in build
+    u58.build(args, run)
+  File "/workspace/veridian-os/tools/run-u58-tcg.py", line 17, in build
+    u57.build(args, run)
+  File "/workspace/veridian-os/tools/run-u57-tcg.py", line 21, in build
+    u56.build(args, run)
+  File "/workspace/veridian-os/tools/run-u56-tcg.py", line 27, in build
+    u55.build(args, run)
+  File "/workspace/veridian-os/tools/run-u55-tcg.py", line 17, in build
+    u54.build(args, run)
+  File "/workspace/veridian-os/tools/run-u54-tcg.py", line 21, in build
+    u53.build(args, run)
+  File "/workspace/veridian-os/tools/run-u53-tcg.py", line 26, in build
+    u52.build(args, run)
+  File "/workspace/veridian-os/tools/run-u52-tcg.py", line 23, in build
+    u51.build(args, run)
+  File "/workspace/veridian-os/tools/run-u51-tcg.py", line 24, in build
+    u50.build(args, run)
+  File "/workspace/veridian-os/tools/run-u50-tcg.py", line 94, in build
+    u49.build(args, run)
+  File "/workspace/veridian-os/tools/run-u49-tcg.py", line 20, in build
+    u48.build(args, run)
+  File "/workspace/veridian-os/tools/run-u48-tcg.py", line 20, in build
+    u47.build(args, run)
+  File "/workspace/veridian-os/tools/run-u47-tcg.py", line 21, in build
+    u46.build(args, run)
+  File "/workspace/veridian-os/tools/run-u46-tcg.py", line 21, in build
+    u45.build(args, run)
+  File "/workspace/veridian-os/tools/run-u45-tcg.py", line 24, in build
+    u44.build(args, run)
+  File "/workspace/veridian-os/tools/run-u44-tcg.py", line 26, in build
+    base.build(args, run)
+  File "/workspace/veridian-os/tools/run-u41-tcg.py", line 74, in build
+    cargo("veridian-bootloader", "x86_64-unknown-uefi")
+  File "/workspace/veridian-os/tools/run-u41-tcg.py", line 72, in cargo
+    subprocess.run(command, cwd=ROOT, env=child_env, stdout=log, stderr=log, check=True)
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+FileNotFoundError: [Errno 2] No such file or directory: 'cargo'

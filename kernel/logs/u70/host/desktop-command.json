@@ -1,0 +1,12 @@
+{
+  "argv": [
+    "python3",
+    "-B",
+    "/workspace/veridian-os/tools/check-u70-host.py",
+    "--output-dir",
+    "/workspace/scratch/u70-host"
+  ],
+  "cwd": "/tmp",
+  "exit": 0,
+  "root_is_explicit": true
+}
