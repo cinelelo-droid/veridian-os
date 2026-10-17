@@ -6539,6 +6539,13 @@ pub mod virtio_queue_gate;
 #[cfg(test)]
 pub mod virtio_dma_unmap;
 
+// Lane-08 (virtio-drivers): queue + DMA-window stress/edge coverage —
+// descriptor-chain edges (0-len, max chain, table wrap-around, cycles),
+// avail/used ring wrap incl. u16 idx wraparound, double/partial-overlap
+// map/unmap contract, live-window vs post-retire ordering.
+#[cfg(test)]
+pub mod virtio_queue_dma_edge;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record
