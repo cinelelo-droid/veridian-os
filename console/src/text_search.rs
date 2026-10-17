@@ -4,6 +4,7 @@ pub struct Search {
     pub query: Buffer<32>,
     pub open: bool,
     pub editing: bool,
+    pub replace: crate::text_replace::Panel,
 }
 impl Search {
     pub const fn new() -> Self {
@@ -11,6 +12,7 @@ impl Search {
             query: Buffer::new(),
             open: false,
             editing: false,
+            replace: crate::text_replace::Panel::new(),
         }
     }
     pub fn matches(&self, text: &[u8], at: usize) -> bool {

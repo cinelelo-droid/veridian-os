@@ -22,6 +22,7 @@ fn text(pixels: &mut impl Pixels, x: usize, y: usize, bytes: &[u8], fg: u32, bg:
 pub struct Desktop {
     theme: &'static Theme,
     cells: [u8; COLS * ROWS],
+    pub history: crate::scrollback::Scrollback,
     col: usize,
     row: usize,
     escape: u8,
@@ -35,6 +36,7 @@ impl Desktop {
         Self {
             theme: &crate::theme::LIGHT,
             cells: [b' '; COLS * ROWS],
+            history: crate::scrollback::Scrollback::new(),
             col: 0,
             row: 0,
             escape: 0,
@@ -61,6 +63,22 @@ impl Desktop {
         self.repaint(pixels);
         components::toolbar(pixels, self.theme, layout, 0);
         components::readiness(pixels, self.theme, layout, true);
+        self.history_controls(pixels, layout);
+    }
+
+    pub fn history_controls(&self, pixels: &mut impl Pixels, layout: &layout::Layout) {
+        for (x, label) in [(530, b"Acima" as &[u8]), (608, b"Abaixo"), (686, b"Direto")] {
+            crate::controls::button(
+                pixels,
+                self.theme,
+                layout::Rect::new(x, layout.window.y + 8, 70, 24),
+                label,
+                x == 686 && self.history.offset == 0,
+            );
+        }
+    }
+    pub fn scroll(&mut self, pages: i8) -> bool {
+        self.history.scroll(pages)
     }
 
     pub fn toolbar(&self, pixels: &mut impl Pixels, active: u8) {
@@ -76,7 +94,7 @@ impl Desktop {
             pixels,
             layout::NATIVE.terminal.x + col * CELL_WIDTH,
             layout::NATIVE.terminal.y + row * CELL_HEIGHT,
-            &self.cells[row * COLS + col..row * COLS + col + 1],
+            &self.history.line(&self.cells, row)[col..col + 1],
             self.theme.palette.ink,
             self.theme.palette.paper,
         );
@@ -92,6 +110,9 @@ impl Desktop {
     }
 
     fn cursor(&self, pixels: &mut impl Pixels, visible: bool) {
+        if self.history.offset != 0 {
+            return;
+        }
         rect(
             pixels,
             layout::NATIVE.terminal.x + self.col * CELL_WIDTH,
@@ -111,6 +132,7 @@ impl Desktop {
         if self.row + 1 < ROWS {
             self.row += 1;
         } else {
+            self.history.archive(&self.cells[..COLS]);
             self.cells.copy_within(COLS.., 0);
             self.cells[(ROWS - 1) * COLS..].fill(b' ');
             self.repaint(pixels);
@@ -133,6 +155,7 @@ impl Desktop {
             } else {
                 if byte == b'J' && self.parameter == 2 {
                     self.cells.fill(b' ');
+                    self.history.clear();
                     self.col = 0;
                     self.row = 0;
                     self.repaint(pixels);
@@ -158,7 +181,9 @@ impl Desktop {
             }
             32..=126 => {
                 self.cells[self.row * COLS + self.col] = byte;
-                self.cell(pixels, self.col, self.row);
+                if self.history.offset == 0 {
+                    self.cell(pixels, self.col, self.row);
+                }
                 if self.col + 1 == COLS {
                     self.newline(pixels);
                 } else {
@@ -173,6 +198,9 @@ impl Desktop {
     /// Input echo belongs to READ; edits/control actions are displayed by
     /// the shell's existing WRITE erasure/redraw sequence, avoiding double erase.
     pub fn echo(&mut self, pixels: &mut impl Pixels, byte: u8) {
+        if self.history.scroll(0) {
+            self.repaint(pixels);
+        }
         if self.echo_escape != 0 {
             self.echo_escape = match self.echo_escape {
                 1 if byte == b'[' || byte == b'O' => 2,

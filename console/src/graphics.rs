@@ -375,6 +375,7 @@ fn submit_document(
             workspace.notes.document.text.value(),
         ),
         Kind::Remove => CHANNEL.submit(kind, name, 0, &[]),
+        Kind::Copy(_) => CHANNEL.submit(kind, name, 0, &[]),
     };
     match result {
         Ok(token) => {
@@ -386,6 +387,10 @@ fn submit_document(
                 Kind::Remove => {
                     workspace.pending_remove = Some(token);
                     workspace.file_notice = Some("A remover da RAM...");
+                }
+                Kind::Copy(_) => {
+                    workspace.pending_copy = Some(token);
+                    workspace.file_notice = Some("A copiar para a RAM...");
                 }
             }
             workspace.dialog = None;
@@ -473,11 +478,19 @@ unsafe fn route_inputs(workspace: &mut crate::workspace::Workspace) -> bool {
                     wake_worker |=
                         submit_document(workspace, crate::document_ops::Kind::Remove, name);
                 }
+                Command::Copy(source, name) => {
+                    wake_worker |= submit_document(workspace, crate::document_ops::Kind::Copy(source), name);
+                }
                 Command::TerminalByte(byte) => {
                     if !crate::terminal_input(byte) {
                         print("[CONSOLE] UI terminal input refused: ring full\n");
                     } else {
                         print("[CONSOLE] UI terminal byte forwarded\n");
+                    }
+                }
+                Command::TerminalScroll(pages) => {
+                    if let Some(desktop) = (&mut *(&raw mut DESKTOP)).as_mut() {
+                        if desktop.scroll(pages) { (&mut *(&raw mut DAMAGE)).full(); }
                     }
                 }
                 Command::NextTheme => request_next_theme(),
@@ -602,6 +615,10 @@ pub fn compose_step() {
                     }
                 }
                 print("\n");
+                if workspace.session.visible == Some(crate::actions::App::Terminal) {
+                    print("[TERMINAL] history="); decimal(desktop.history.len);
+                    print(" offset="); decimal(desktop.history.offset); print("\n");
+                }
                 print("[DESKTOP] visible app=");
                 decimal(workspace.active as usize);
                 print("\n");
@@ -682,6 +699,8 @@ pub fn compose_step() {
                     decimal(workspace.notes.history.redo_count());
                     print(" clipboard=");
                     decimal(workspace.notes.clipboard_len());
+                    print(" replace="); decimal(usize::from(workspace.notes.search.replace.open));
+                    print(" replaced="); decimal(workspace.notes.search.replace.count);
                     print(" query=");
                     if let Ok(query) = core::str::from_utf8(workspace.notes.search.query.value()) {
                         print(query);
@@ -698,6 +717,7 @@ pub fn compose_step() {
                 if let Some(dialog) = workspace.dialog.as_ref() {
                     print("[DIALOG] visible kind=");
                     print(match dialog.kind {
+                        crate::dialogs::Kind::Copy(_) => "copy",
                         crate::dialogs::Kind::Save => "save",
                         crate::dialogs::Kind::New => "new",
                         crate::dialogs::Kind::Import => "import",
@@ -812,7 +832,9 @@ pub fn echo(byte: u8, active: u8) {
                 desktop.toolbar(&mut NativePixels, active);
                 ACTIVE = active;
             }
+            let browsing = desktop.history.offset != 0;
             desktop.echo(&mut NativePixels, byte);
+            if browsing { desktop.history_controls(&mut NativePixels, (&*(&raw const WORKSPACE)).session.layout()); }
         }
     }
 }

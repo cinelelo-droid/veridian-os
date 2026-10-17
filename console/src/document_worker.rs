@@ -2,6 +2,20 @@
 use crate::document_ops::{CHANNEL, Completion, Kind, Outcome};
 use libveridian::syscalls::{print, yield_now};
 use userland_rt::services;
+struct CopyBackend;
+impl crate::file_copy::Backend for CopyBackend {
+    fn read(
+        &mut self,
+        path: &str,
+        sink: &mut dyn FnMut(&[u8]) -> Result<(), userland_rt::streams::Error>,
+    ) -> Result<u64, userland_rt::streams::Error> {
+        services::read_file(path, sink)
+    }
+    fn create(&mut self, path: &str, bytes: &[u8]) -> Result<u64, userland_rt::writer::Failure> {
+        services::create_file(path, bytes)
+    }
+}
+static mut COPY_BUFFER: crate::file_copy::Buffer = crate::file_copy::Buffer::new();
 #[inline(never)]
 pub fn step() -> bool {
     let request = loop {
@@ -17,6 +31,15 @@ pub fn step() -> bool {
     path[4..4 + length].copy_from_slice(&request.name[..length]);
     let path = core::str::from_utf8(&path[..4 + length]);
     let outcome = match request.kind {
+        Kind::Copy(source) => {
+            // SAFETY: only this existing I/O worker accesses its private staging buffer.
+            match crate::file_copy::copy(&mut CopyBackend, source, request.name, unsafe {
+                &mut *(&raw mut COPY_BUFFER)
+            }) {
+                Ok(bytes) => Outcome::Copied(bytes),
+                Err(error) => Outcome::CopyFailed(error),
+            }
+        }
         Kind::Save => match path {
             Ok(path) => match services::create_file(path, &request.bytes[..request.len]) {
                 Ok(bytes) => Outcome::Saved(bytes),
@@ -37,10 +60,10 @@ pub fn step() -> bool {
         },
     };
     print("[DOCUMENT] operation=");
-    print(if request.kind == Kind::Save {
-        "save"
-    } else {
-        "remove"
+    print(match request.kind {
+        Kind::Save => "save",
+        Kind::Remove => "remove",
+        Kind::Copy(_) => "copy",
     });
     print(" name=");
     if let Ok(name) = core::str::from_utf8(&request.name[..length]) {
@@ -48,12 +71,14 @@ pub fn step() -> bool {
     }
     print(" status=");
     print(match outcome {
-        Outcome::Saved(_) | Outcome::Removed => "ready",
+        Outcome::Saved(_) | Outcome::Removed | Outcome::Copied(_) => "ready",
+        Outcome::CopyFailed(error) => error.message(),
         Outcome::SaveFailed(error) => error.error.name(),
         Outcome::RemoveFailed(error) => error.error.name(),
     });
     match outcome {
-        Outcome::SaveFailed(failure) => {
+        Outcome::SaveFailed(failure)
+        | Outcome::CopyFailed(crate::file_copy::Failure::Write(failure)) => {
             print(" creation=");
             print(match failure.creation {
                 userland_rt::writer::Creation::NotCreated => "not-created",

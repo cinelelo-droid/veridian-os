@@ -20,7 +20,7 @@ INPUTS = ["shared/src/boot_info.rs", "shared/src/ddenv.rs", "shared/src/inventor
           "console/src/desktop.rs", "console/src/keyboard.rs", "console/src/main.rs",
           "kernel/src/font8x16.raw", "console/src/canvas.rs", "console/src/fonts.rs",
           "console/assets/ui-sans.bin", "console/assets/terminal-mono.bin",
-          "console/src/pointer_events.rs", "console/src/pointer_capture.rs", "console/src/scrollbar.rs", "console/src/damage.rs", "console/src/repaint.rs", "console/src/activity.rs", "console/src/session.rs", "console/src/session_view.rs",
+          "console/src/scrollback.rs", "console/src/text_replace.rs", "console/src/file_copy.rs", "console/src/pointer_events.rs", "console/src/pointer_capture.rs", "console/src/scrollbar.rs", "console/src/damage.rs", "console/src/repaint.rs", "console/src/activity.rs", "console/src/session.rs", "console/src/session_view.rs",
           "console/src/actions.rs", "console/src/layout.rs", "console/src/theme.rs", "console/src/components.rs",
           "console/src/mouse.rs", "console/src/pointer.rs",
           "console/src/files.rs", "console/src/file_exchange.rs", "console/src/desktop_events.rs",
@@ -46,7 +46,7 @@ def main(extra_fixture=None, extra_inputs=()):
     fixture = (ROOT / INPUTS[-2]).read_text()
     prefix, desktop_tests, tests = fixture.split("// SECTION_BOUNDARY\n")
     source += prefix
-    for name in ["pointer_events", "pointer_capture", "scrollbar", "damage", "repaint", "notebook", "activity", "session", "session_view", "input_lease", "launcher", "ui_focus", "edit_history", "text_search", "provider", "buffer", "document", "document_ops", "notes", "dialogs", "fonts", "canvas", "actions", "layout", "theme", "components", "keyboard", "mouse", "pointer", "files", "file_preview", "file_exchange", "desktop_events", "exchange", "controls", "monitor", "preferences", "help", "workspace", "graphics"]:
+    for name in ["scrollback", "text_replace", "file_copy", "pointer_events", "pointer_capture", "scrollbar", "damage", "repaint", "notebook", "activity", "session", "session_view", "input_lease", "launcher", "ui_focus", "edit_history", "text_search", "provider", "buffer", "document", "document_ops", "notes", "dialogs", "fonts", "canvas", "actions", "layout", "theme", "components", "keyboard", "mouse", "pointer", "files", "file_preview", "file_exchange", "desktop_events", "exchange", "controls", "monitor", "preferences", "help", "workspace", "graphics"]:
         source += f'#[path={json.dumps(str(ROOT / "console/src" / (name + ".rs")))}] mod {name};\n'
     desktop = (ROOT / "console/src/desktop.rs").read_text().replace("//!", "//")
     desktop = desktop.replace('include_bytes!("../../kernel/src/font8x16.raw")',

@@ -39,7 +39,10 @@ impl Activity {
             self.dropped = self.dropped.saturating_add(1);
             return;
         };
-        let success = matches!(completion.outcome, Outcome::Saved(_) | Outcome::Removed);
+        let success = matches!(
+            completion.outcome,
+            Outcome::Saved(_) | Outcome::Removed | Outcome::Copied(_)
+        );
         self.rows.copy_within(0..CAPACITY - 1, 1);
         if self.len == CAPACITY {
             self.dropped = self.dropped.saturating_add(1);
@@ -56,6 +59,8 @@ impl Activity {
                 (Kind::Save, false) => b"Gravacao sem sucesso",
                 (Kind::Remove, true) => b"Ficheiro removido",
                 (Kind::Remove, false) => b"Remocao sem sucesso",
+                (Kind::Copy(_), true) => b"Ficheiro copiado",
+                (Kind::Copy(_), false) => b"Copia sem sucesso",
             },
             detail,
             name: completion.name,

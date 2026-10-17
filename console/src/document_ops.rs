@@ -10,6 +10,7 @@ use userland_rt::{removal, writer};
 pub enum Kind {
     Save,
     Remove,
+    Copy(crate::file_copy::Source),
 }
 #[derive(Clone, Copy)]
 pub struct Request {
@@ -36,6 +37,8 @@ pub enum Outcome {
     SaveFailed(writer::Failure),
     Removed,
     RemoveFailed(removal::Failure),
+    Copied(u64),
+    CopyFailed(crate::file_copy::Failure),
 }
 #[derive(Clone, Copy)]
 pub struct Completion {
@@ -135,6 +138,8 @@ impl Channel {
                 return false;
             }
             let coherent = match (completion.kind, completion.outcome) {
+                (Kind::Copy(source), Outcome::Copied(bytes)) => bytes == source.size,
+                (Kind::Copy(_), Outcome::CopyFailed(_)) => true,
                 (Kind::Save, Outcome::Saved(bytes)) => bytes == s.request.len as u64,
                 (Kind::Save, Outcome::SaveFailed(_))
                 | (Kind::Remove, Outcome::Removed | Outcome::RemoveFailed(_)) => true,

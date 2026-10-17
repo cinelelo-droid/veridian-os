@@ -12,8 +12,10 @@ pub enum Command {
     Theme(usize),
     NextTheme,
     TerminalByte(u8),
+    TerminalScroll(i8),
     Save,
     Remove([u8; 32]),
+    Copy(crate::file_copy::Source, [u8; 32]),
 }
 pub struct Workspace {
     pub(crate) pointer_capture: Option<crate::pointer_capture::Capture>,
@@ -30,6 +32,7 @@ pub struct Workspace {
     pub notes: crate::notes::Notes,
     pub dialog: Option<crate::dialogs::Dialog>,
     pub pending_remove: Option<usize>,
+    pub pending_copy: Option<usize>,
     pub file_notice: Option<&'static str>,
     files_invalid: bool,
 }
@@ -50,6 +53,7 @@ impl Workspace {
             notes: crate::notes::Notes::new(),
             dialog: None,
             pending_remove: None,
+            pending_copy: None,
             file_notice: None,
             files_invalid: false,
         }
@@ -78,7 +82,10 @@ impl Workspace {
     }
     pub fn cancel_pointer_through(&mut self, id: usize) {
         self.pointer_cancelled = self.pointer_cancelled.max(id);
-        if self.pointer_capture.is_some_and(|c| c.id() <= self.pointer_cancelled) {
+        if self
+            .pointer_capture
+            .is_some_and(|c| c.id() <= self.pointer_cancelled)
+        {
             self.pointer_capture = None;
         }
     }
@@ -176,6 +183,15 @@ impl Workspace {
         if event == Event::Key(27) && self.active != App::Files {
             return self.open(App::Terminal);
         }
+        if self.active == App::Notes && self.notes.search.replace.open {
+            match event {
+                Event::Key(byte) => self.notes.key(byte),
+                Event::Edit(key) | Event::SelectEdit(key) => self.notes.edit(key),
+                Event::Click(x, y) => self.notes.click(x, y),
+                _ => {}
+            }
+            return Command::Paint;
+        }
         match self.active {
             App::Notes => {
                 match event {
@@ -228,6 +244,17 @@ impl Workspace {
                     return self.open(App::Terminal);
                 }
                 match change {
+                    files::Change::Copy(source) => {
+                        if self.pending_copy.is_none() {
+                            self.dialog = Some(crate::dialogs::Dialog::new(
+                                crate::dialogs::Kind::Copy(source),
+                                [0; 32],
+                            ));
+                        } else {
+                            self.file_notice = Some("Espera pela copia em curso.");
+                        }
+                        Command::Paint
+                    }
                     files::Change::NewNote => self.replace_note(false),
                     files::Change::Import => self.replace_note(true),
                     files::Change::Remove(name) => {
@@ -289,6 +316,21 @@ impl Workspace {
                 Command::Paint
             }
             App::Terminal => {
+                if let Event::Navigate(key) = event {
+                    return match key {
+                        crate::keyboard::Navigation::PageUp => Command::TerminalScroll(1),
+                        crate::keyboard::Navigation::PageDown => Command::TerminalScroll(-1),
+                        _ => Command::None,
+                    };
+                }
+                if let Event::Click(x, y) = event {
+                    let row = self.session.layout().window.y + 8;
+                    for (left, pages) in [(530, 1), (608, -1), (686, 0)] {
+                        if controls::contains(crate::layout::Rect::new(left, row, 70, 24), x, y) {
+                            return Command::TerminalScroll(pages);
+                        }
+                    }
+                }
                 if let Event::Key(byte) = event {
                     Command::TerminalByte(byte)
                 } else {
@@ -384,11 +426,12 @@ impl Workspace {
         {
             let dialog = self.dialog.as_mut().unwrap();
             return match dialog.kind {
-                Kind::Save if !dialog.valid_name() => {
+                Kind::Save | Kind::Copy(_) if !dialog.valid_name() => {
                     dialog.error = Some("Nome: letras, numeros, ponto, - ou _.");
                     Command::Paint
                 }
                 Kind::Save => Command::Save,
+                Kind::Copy(source) => Command::Copy(source, dialog.name.bytes),
                 Kind::Remove => Command::Remove(dialog.name.bytes),
                 Kind::New => self.apply_replacement(false),
                 Kind::Import => self.apply_replacement(true),
@@ -413,6 +456,15 @@ impl Workspace {
     pub fn document_complete(&mut self, completion: crate::document_ops::Completion) -> bool {
         use crate::document_ops::{Kind, Outcome};
         let accepted = match completion.kind {
+            Kind::Copy(_) if self.pending_copy == Some(completion.token) => {
+                self.pending_copy = None;
+                self.file_notice = Some(match completion.outcome {
+                    Outcome::Copied(_) => "Copia completa criada na RAM.",
+                    Outcome::CopyFailed(error) => error.message(),
+                    _ => "Resultado inesperado.",
+                });
+                true
+            }
             Kind::Save => self.notes.complete(completion),
             Kind::Remove if self.pending_remove == Some(completion.token) => {
                 self.pending_remove = None;
@@ -438,6 +490,7 @@ impl Workspace {
                         .completion_notice
                         .unwrap_or("Resultado da gravacao."),
                     Kind::Remove => self.file_notice.unwrap_or("Resultado da remocao."),
+                    Kind::Copy(_) => self.file_notice.unwrap_or("Resultado da copia."),
                 },
             );
         }
@@ -464,8 +517,8 @@ impl Workspace {
             App::Processes => b"R atualiza. A todos. V ativos. Setas selecionam. Esc volta.",
             App::Preferences => b"Tab muda de pagina. 1 Claro. 2 Escuro. Esc volta.",
             App::Help => b"Tab ou setas mudam de pagina. Esc volta ao terminal.",
-            App::Notes => b"Arrasta texto ou barras. Ctrl+T novo. Ctrl+Tab alterna. Ctrl+S guarda.",
-            App::Terminal => b"Ctrl+L limpa. Ctrl+U apaga a linha.",
+            App::Notes => b"Ctrl+R substitui. Ctrl+T novo. Ctrl+Tab alterna. Ctrl+S guarda.",
+            App::Terminal => b"PageUp/PageDown: historico. Direto: saida atual. Escrever retoma.",
         }
     }
     #[inline(never)]

@@ -33,6 +33,7 @@ pub const PREVIOUS: Rect = Rect::new(458, 470, 96, 26);
 pub const NEXT: Rect = Rect::new(562, 470, 88, 26);
 pub const CLOSE: Rect = Rect::new(658, 470, 86, 26);
 pub const ADD_TAB: Rect = Rect::new(704, 108, 40, 28);
+pub const REPLACE: Rect = Rect::new(652, 440, 92, 24);
 pub const TEXT_Y: usize = 212;
 pub fn tab(row: usize) -> Rect {
     Rect::new(48 + row * 162, 108, 156, 28)
@@ -307,6 +308,7 @@ impl Notes {
     }
     fn clear_edit_state(&mut self) {
         self.anchor = None;
+        self.search.replace.open = false;
         self.search.open = false;
         self.search.editing = false;
         self.history.clear(&self.document, self.revision);
@@ -420,6 +422,10 @@ impl Notes {
         }
     }
     pub fn escape(&mut self) -> bool {
+        if self.search.replace.open {
+            self.search.replace.open = false;
+            return true;
+        }
         if self.search.open {
             self.search.open = false;
             self.search.editing = false;
@@ -430,6 +436,32 @@ impl Notes {
         }
     }
     pub fn key(&mut self, byte: u8) {
+        if byte == 18 && !self.search.replace.open {
+            self.search.replace.open = true;
+            self.search.replace.replacement_focus = false;
+            self.search.replace.error = None;
+            self.search.open = false;
+            return;
+        }
+        if self.search.replace.open {
+            match byte {
+                27 => self.search.replace.open = false,
+                b'\t' => {
+                    self.search.replace.replacement_focus = !self.search.replace.replacement_focus
+                }
+                b'\n' | b'\r' => self.replace_matches(false),
+                18 => self.replace_matches(true),
+                _ => {
+                    if self.search.replace.replacement_focus {
+                        self.search.replace.value.key(byte);
+                    } else {
+                        self.search.query.key(byte);
+                    }
+                    self.search.replace.error = None;
+                }
+            }
+            return;
+        }
         let action = match byte {
             26 => Some(Action::Undo),
             25 => Some(Action::Redo),
@@ -487,7 +519,46 @@ impl Notes {
             _ => {}
         }
     }
+    pub fn replace_matches(&mut self, all: bool) {
+        let boundary = self
+            .selection()
+            .filter(|&(a, b)| {
+                b - a == self.search.query.len && self.search.matches(self.document.text.value(), a)
+            })
+            .map(|(a, _)| a)
+            .unwrap_or(self.document.text.cursor);
+        self.history.sync(&self.document, self.revision);
+        match crate::text_replace::apply(
+            &mut self.document,
+            self.search.query.value(),
+            self.search.replace.value.value(),
+            all,
+            boundary,
+        ) {
+            Ok(report) => {
+                self.search.replace.count = report.matches;
+                self.search.replace.error = if report.matches == 0 {
+                    Some("Nenhuma ocorrencia encontrada.")
+                } else {
+                    None
+                };
+                if report.changed {
+                    self.edited(Ok(true));
+                }
+                self.anchor = None;
+            }
+            Err(error) => self.search.replace.error = Some(error),
+        }
+    }
     pub fn edit(&mut self, key: Edit) {
+        if self.search.replace.open {
+            if self.search.replace.replacement_focus {
+                self.search.replace.value.edit(key);
+            } else {
+                self.search.query.edit(key);
+            }
+            return;
+        }
         if self.search.open && self.search.editing {
             self.search.query.edit(key);
             return;
@@ -504,11 +575,18 @@ impl Notes {
         self.document.edit(key);
     }
     pub fn navigate(&mut self, key: Navigation) {
+        if self.search.replace.open {
+            return;
+        }
         self.search.editing = false;
         self.anchor = None;
         self.document.navigate(key);
     }
     pub fn select_edit(&mut self, key: Edit) {
+        if self.search.replace.open {
+            self.edit(key);
+            return;
+        }
         if self.search.open && self.search.editing {
             self.search.query.edit(key);
             return;
@@ -517,11 +595,37 @@ impl Notes {
         self.document.edit(key);
     }
     pub fn select_navigate(&mut self, key: Navigation) {
+        if self.search.replace.open {
+            return;
+        }
         self.search.editing = false;
         self.anchor.get_or_insert(self.document.text.cursor);
         self.document.navigate(key);
     }
     pub fn click(&mut self, x: usize, y: usize) {
+        if self.search.replace.open {
+            use crate::text_replace as r;
+            if controls::contains(r::QUERY, x, y) {
+                self.search.replace.replacement_focus = false;
+            }
+            if controls::contains(r::VALUE, x, y) {
+                self.search.replace.replacement_focus = true;
+            }
+            if controls::contains(r::ONE, x, y) {
+                self.replace_matches(false);
+            }
+            if controls::contains(r::ALL, x, y) {
+                self.replace_matches(true);
+            }
+            if controls::contains(r::CLOSE, x, y) {
+                self.search.replace.open = false;
+            }
+            return;
+        }
+        if controls::contains(REPLACE, x, y) {
+            self.key(18);
+            return;
+        }
         for &(area, _, action) in &TOOLS {
             if controls::contains(area, x, y) {
                 self.action(action);
@@ -690,6 +794,19 @@ impl Notes {
         if let Some((start, end)) = selection {
             controls::text(pixels, theme, 532, 446, b"Selecao", true);
             controls::number(pixels, theme, 600, 446, (end - start) as u64);
+        }
+        controls::button(
+            pixels,
+            theme,
+            REPLACE,
+            b"Substituir",
+            self.search.replace.open,
+        );
+        if self.search.replace.open {
+            self.search
+                .replace
+                .paint(pixels, theme, self.search.query.value());
+            return;
         }
         if self.search.open {
             controls::button(pixels, theme, QUERY, b"", self.search.editing);

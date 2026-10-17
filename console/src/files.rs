@@ -11,6 +11,7 @@ pub const QUERY: Rect = Rect::new(44, 338, 116, 28);
 pub const SORT: Rect = Rect::new(44, 382, 116, 28);
 pub const NEW_NOTE: Rect = Rect::new(44, 426, 116, 28);
 pub const REMOVE: Rect = Rect::new(44, 466, 116, 28);
+pub const COPY: Rect = Rect::new(516, 108, 128, 28);
 pub const MAX: usize = 16;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Sort {
@@ -87,6 +88,7 @@ pub enum Change {
     NewNote,
     Import,
     Remove([u8; 32]),
+    Copy(crate::file_copy::Source),
 }
 pub struct Browser {
     pub root: Root,
@@ -269,6 +271,9 @@ impl Browser {
         Change::Paint
     }
     pub fn click(&mut self, x: usize, y: usize) -> Change {
+        if inside(COPY, x, y) && self.preview.is_none() {
+            return self.copy();
+        }
         if inside(DISK, x, y) {
             return Change::Load(Root::Disk);
         }
@@ -336,6 +341,19 @@ impl Browser {
         }
         Change::None
     }
+    pub fn copy(&self) -> Change {
+        if self.loading || self.snapshot.error.is_some() {
+            return Change::None;
+        }
+        match self.selected_row() {
+            Some(row) if !row.directory => Change::Copy(crate::file_copy::Source {
+                root: self.root,
+                name: row.name,
+                size: row.size,
+            }),
+            _ => Change::None,
+        }
+    }
     pub fn key(&mut self, byte: u8) -> Change {
         if self.searching {
             if byte == 27 || byte == b'\n' {
@@ -349,6 +367,9 @@ impl Browser {
         if byte == 6 && self.preview.is_none() {
             self.searching = true;
             return Change::Paint;
+        }
+        if byte == 4 && self.preview.is_none() {
+            return self.copy();
         }
         if byte == 127 && self.preview.is_none() {
             return self.remove();
@@ -428,6 +449,9 @@ impl Browser {
             theme,
         );
         button(pixels, NEW_NOTE, b"Nova nota", false, theme);
+        if self.preview.is_none() && matches!(self.copy(), Change::Copy(_)) {
+            button(pixels, COPY, b"Copiar p/ RAM", false, theme);
+        }
         if self.preview.is_none() {
             button(pixels, SEARCH, b"Pesquisar", self.searching, theme);
             name_label(

@@ -17,6 +17,7 @@ pub enum Kind {
     Import,
     Remove,
     CloseTab,
+    Copy(crate::file_copy::Source),
 }
 pub struct Dialog {
     pub kind: Kind,
@@ -45,7 +46,7 @@ impl Dialog {
             && self.name.value() != b".."
     }
     pub fn key(&mut self, byte: u8) {
-        if self.kind == Kind::Save {
+        if matches!(self.kind, Kind::Save | Kind::Copy(_)) {
             if !self.name.key(byte) && (32..=126).contains(&byte) {
                 self.error = Some("Maximo de 32 caracteres.");
             } else {
@@ -54,7 +55,7 @@ impl Dialog {
         }
     }
     pub fn edit(&mut self, key: Edit) {
-        if self.kind == Kind::Save {
+        if matches!(self.kind, Kind::Save | Kind::Copy(_)) {
             self.name.edit(key);
         }
     }
@@ -63,6 +64,11 @@ impl Dialog {
         canvas::rect(pixels, 176, 160, 448, 260, Paint::Solid(p.window_border));
         canvas::rect(pixels, 178, 162, 444, 256, Paint::Solid(p.paper));
         let (title, message, action): (&[u8], &[u8], &[u8]) = match self.kind {
+            Kind::Copy(_) => (
+                b"Copiar para a RAM",
+                b"Copia completa ate 4096 bytes; escolhe um novo nome.",
+                b"Copiar",
+            ),
             Kind::Save => (
                 b"Guardar como" as &[u8],
                 b"Novo ficheiro na RAM; nao substitui nomes existentes." as &[u8],
@@ -86,7 +92,7 @@ impl Dialog {
         };
         controls::text(pixels, theme, 200, 184, title, false);
         controls::text(pixels, theme, 200, 214, message, true);
-        if self.kind == Kind::Save {
+        if matches!(self.kind, Kind::Save | Kind::Copy(_)) {
             canvas::rect(pixels, 200, 242, 400, 34, Paint::Solid(p.accent));
             canvas::rect(pixels, 201, 243, 398, 32, Paint::Solid(p.paper));
             canvas::label(

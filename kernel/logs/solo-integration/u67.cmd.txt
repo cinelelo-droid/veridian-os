@@ -1,0 +1,10 @@
+TIMESTAMP: 2026-10-17 UTC
+RUNNER: Codex, native implementation architect
+BASE: a886ce4beb6ca840b286eed2938540194550b2b8
+BRANCH: feat/u67-native-productivity
+COMMITS: track u67: (see branch log)
+SCOPE: Three implementations: terminal scrollback, Notes search/replace, graphical binary copies to RAM. Existing Ring3 console and I/O worker only.
+GATES: In progress; final receipts will be recorded before delivery.
+DELIVERABLES: console/src/{scrollback,text_replace,file_copy}.rs; docs/U67_NATIVE_PRODUCTIVITY.md; tools/check-u67-host.py; tools/run-u67-tcg.py; kernel/logs/u67/validation.json.
+never_touched: kernel/src, shared, init, pm, shell, libveridian, user, userland_rt, tmpfs, registry, assistant, manifest, crates, vfs_server, docs/ring0, docs/audits, frozen ABI, parked files. No new capability/TCB/syscall/wire.
+LIMITS: QEMU TCG only; terminal history64 rows; document1024 bytes; fields32 bytes; graphical copy4096 bytes; session RAM only. U66 fast-key burst finding remains open, observer input paced to4 logical characters/checkpoint.

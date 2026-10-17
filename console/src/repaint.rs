@@ -45,7 +45,10 @@ impl Before {
     }
 }
 fn obscured(w: &Workspace) -> bool {
-    w.launcher.open || w.dialog.is_some() || w.session.panel != crate::session::Panel::None
+    w.launcher.open
+        || w.dialog.is_some()
+        || w.session.panel != crate::session::Panel::None
+        || (w.active == App::Notes && w.notes.search.replace.open)
 }
 
 /// Exact small presentation state: no text copies, hashes or model-sized temporaries.

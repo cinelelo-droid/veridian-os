@@ -1,0 +1,120 @@
+#[test]
+fn u67_history_wraps_and_retains_chronological_rows() {
+    use layout::{COLS,ROWS};let mut h=scrollback::Scrollback::new();let live=[b'!';COLS*ROWS];
+    for i in 0..100u8 {h.archive(&[i;COLS]);}
+    assert_eq!(h.len,64);for _ in 0..4 {h.scroll(1);}assert_eq!(h.offset,64);
+    assert_eq!(h.line(&live,0),&[36;COLS]);assert_eq!(h.line(&live,24),&[60;COLS]);
+    h.scroll(0);assert_eq!(h.line(&live,0),&[b'!';COLS]);h.clear();assert_eq!((h.len,h.offset),(0,0));
+}
+#[test]
+fn u67_history_anchors_a_reader_until_eviction() {
+    use layout::{COLS,ROWS};let mut h=scrollback::Scrollback::new();let live=[0;COLS*ROWS];
+    for i in 0..40u8 {h.archive(&[i;COLS]);}h.scroll(1);let before=h.line(&live,0).to_vec();
+    for i in 40..50u8 {h.archive(&[i;COLS]);}assert_eq!(h.line(&live,0),before);assert_eq!(h.offset,34);
+    assert!(h.scroll(-1));assert_eq!(h.offset,10);h.scroll(0);assert!(!h.scroll(-1));
+}
+#[test]
+fn u67_terminal_output_does_not_resume_history_but_input_does() {
+    let mut d=desktop::Desktop::new();let mut hidden=graphics::Hidden;
+    for _ in 0..50 {d.write(&mut hidden,b'X');d.write(&mut hidden,b'\n');}
+    assert!(d.scroll(1));let offset=d.history.offset;d.write(&mut hidden,b'Y');assert_eq!(d.history.offset,offset);
+    d.write(&mut hidden,b'\n');assert_eq!(d.history.offset,offset+1);d.echo(&mut hidden,b'a');assert_eq!(d.history.offset,0);
+    for &b in b"\x1b[2J" {d.write(&mut hidden,b);}assert_eq!((d.history.len,d.history.offset),(0,0));
+}
+#[test]
+fn u67_terminal_routes_pages_and_title_buttons_without_shell_bytes() {
+    use desktop_events::Event as E;let mut w=workspace::Workspace::new();
+    assert!(matches!(w.handle(E::Navigate(keyboard::Navigation::PageUp)),workspace::Command::TerminalScroll(1)));
+    assert!(matches!(w.handle(E::Click(550,80)),workspace::Command::TerminalScroll(1)));
+    assert!(matches!(w.handle(E::Click(710,80)),workspace::Command::TerminalScroll(0)));
+    w.session.control(session::Control::Maximize);let y=w.session.layout().window.y+10;
+    assert!(matches!(w.handle(E::Click(630,y)),workspace::Command::TerminalScroll(-1)));
+}
+fn u67_document(bytes:&[u8])->document::Document {let mut d=document::Document::new();d.replace(0,0,bytes).unwrap();d}
+#[test]
+fn u67_replace_is_non_overlapping_and_does_not_reprocess_inserted_bytes() {
+    let mut d=u67_document(b"aaaa Aaa");let r=text_replace::apply(&mut d,b"aa",b"aaa",true,0).unwrap();
+    assert_eq!((r.matches,r.changed),(3,true));assert_eq!(d.text.value(),b"aaaaaa aaaa");
+    let r=text_replace::apply(&mut d,b"aaa",b"",true,0).unwrap();assert_eq!(r.matches,3);assert_eq!(d.text.value(),b" a");
+}
+#[test]
+fn u67_replace_preflights_whole_growth_and_preserves_cursor_on_refusal() {
+    let mut d=u67_document(&[b'a';1024]);d.text.cursor=42;d.top=0;
+    assert_eq!(text_replace::apply(&mut d,b"a",b"bb",true,0),Err("Limite de 1024 bytes."));
+    assert_eq!(d.text.value(),&[b'a';1024]);assert_eq!((d.text.cursor,d.top),(42,0));
+    assert!(text_replace::apply(&mut d,b"",b"x",true,0).is_err());
+    assert!(text_replace::apply(&mut d,b"a",&[0],true,0).is_err());assert_eq!(d.text.cursor,42);
+}
+#[test]
+fn u67_replace_one_wraps_and_identical_replacements_are_not_edits() {
+    let mut d=u67_document(b"one ONE");let r=text_replace::apply(&mut d,b"one",b"one",false,0).unwrap();assert!(!r.changed);assert_eq!(r.matches,1);
+    text_replace::apply(&mut d,b"one",b"two",false,4).unwrap();assert_eq!(d.text.value(),b"one two");
+    text_replace::apply(&mut d,b"one",b"X",false,7).unwrap();assert_eq!(d.text.value(),b"X two");
+    assert_eq!(text_replace::apply(&mut d,b"missing",b"",true,0).unwrap().matches,0);
+}
+#[test]
+fn u67_replace_all_has_one_undo_boundary_and_keeps_saved_revision() {
+    let mut n=notes::Notes::new();for &b in b"Red red RED" {n.key(b);}let revision=n.revision;n.saved_revision=revision;
+    n.key(18);for &b in b"red" {n.key(b);}n.key(b'\t');for &b in b"blue" {n.key(b);}let steps=n.history.undo_count();n.key(18);
+    assert_eq!(n.document.text.value(),b"blue blue blue");assert_eq!(n.search.replace.count,3);assert_eq!(n.history.undo_count(),steps+1);assert!(n.dirty());
+    n.escape();n.key(26);assert_eq!(n.document.text.value(),b"Red red RED");assert_eq!(n.revision,revision);assert!(!n.dirty());
+    n.key(25);assert_eq!(n.document.text.value(),b"blue blue blue");assert!(n.dirty());
+}
+#[test]
+fn u67_replace_fields_are_per_tab_and_modal_pointer_does_not_capture_text() {
+    let mut w=workspace::Workspace::new();w.open(actions::App::Notes);w.notes.key(b'x');w.notes.key(18);w.notes.key(b'x');w.notes.key(b'\t');w.notes.key(b'y');
+    u66_pointer(&mut w,1,pointer_events::Phase::Start,220,325);assert!(w.pointer_capture.is_none());
+    let first=w.notes.notebook.active;w.notes.new_tab().unwrap();assert!(!w.notes.search.replace.open);w.notes.key(b'z');w.notes.switch_tab(first).unwrap();
+    assert!(w.notes.search.replace.open);assert_eq!(w.notes.search.query.value(),b"x");assert_eq!(w.notes.search.replace.value.value(),b"y");
+    w.notes.key(8);assert!(w.notes.search.replace.value.value().is_empty());assert_eq!(w.notes.document.text.value(),b"x");
+}
+#[test]
+fn u67_replace_modal_changes_match_full_scene_pixels() {
+    use desktop_events::Event as E;let t=&theme::THEMES[0];let mut w=workspace::Workspace::new();w.open(actions::App::Notes);let mut screen=U55Pixels::new();u65_scene(&w,&mut screen,t);
+    for e in [E::Key(b'a'),E::Key(18),E::Key(b'a'),E::Key(b'\t'),E::Key(b'b'),E::Key(18),E::Key(27),E::Key(26)] {u65_input(&mut w,e,&mut screen,t);}
+}
+struct U67Copy {bytes:Vec<u8>,written:Vec<u8>,creates:usize,read_error:Option<streams::Error>,write_error:Option<writer::Failure>,reported:Option<u64>}
+impl U67Copy {fn new(bytes:&[u8])->Self {Self{bytes:bytes.to_vec(),written:vec![],creates:0,read_error:None,write_error:None,reported:None}}}
+impl file_copy::Backend for U67Copy {
+    fn read(&mut self,path:&str,sink:&mut dyn FnMut(&[u8])->Result<(),streams::Error>)->Result<u64,streams::Error>{assert_eq!(path,"blk:source.bin");for part in self.bytes.chunks(13){sink(part)?;}if let Some(e)=self.read_error{return Err(e);}Ok(self.reported.unwrap_or(self.bytes.len() as u64))}
+    fn create(&mut self,path:&str,bytes:&[u8])->Result<u64,writer::Failure>{assert_eq!(path,"tmp:copy.bin");self.creates+=1;if let Some(e)=self.write_error{return Err(e);}self.written=bytes.to_vec();Ok(bytes.len() as u64)}
+}
+fn u67_name(value:&[u8])->[u8;32]{let mut n=[0;32];n[..value.len()].copy_from_slice(value);n}
+fn u67_source(size:u64)->file_copy::Source {file_copy::Source{root:files::Root::Disk,name:u67_name(b"source.bin"),size}}
+#[test]
+fn u67_copy_preserves_every_binary_byte_including_beyond_preview_prefix() {
+    let bytes:Vec<u8>=(0..4096).map(|n|(n%256)as u8).collect();let mut io=U67Copy::new(&bytes);let mut buffer=file_copy::Buffer::new();
+    assert_eq!(file_copy::copy(&mut io,u67_source(4096),u67_name(b"copy.bin"),&mut buffer),Ok(4096));assert_eq!(io.written,bytes);assert_eq!(io.creates,1);
+    let mut empty=U67Copy::new(&[]);assert_eq!(file_copy::copy(&mut empty,u67_source(0),u67_name(b"copy.bin"),&mut buffer),Ok(0));assert!(empty.written.is_empty());
+}
+#[test]
+fn u67_copy_never_creates_after_read_failure_or_size_change() {
+    for (data,size,reported,error) in [(vec![1;12],12,None,Some(streams::Error::Cleanup)),(vec![1;13],12,None,None),(vec![1;12],12,Some(11),None),(vec![1;4097],12,None,None)] {
+        let mut io=U67Copy::new(&data);io.reported=reported;io.read_error=error;assert!(file_copy::copy(&mut io,u67_source(size),u67_name(b"copy.bin"),&mut file_copy::Buffer::new()).is_err());assert_eq!(io.creates,0);
+    }
+    let mut io=U67Copy::new(&[]);assert_eq!(file_copy::copy(&mut io,u67_source(4097),u67_name(b"copy.bin"),&mut file_copy::Buffer::new()),Err(file_copy::Failure::Read(streams::Error::TooLarge)));assert_eq!(io.creates,0);
+}
+#[test]
+fn u67_copy_retains_creation_and_cleanup_uncertainty_without_retry() {
+    let failure=writer::Failure{error:streams::Error::Deadline,creation:writer::Creation::Possible,acknowledged:40,cleanup_complete:false};let mut io=U67Copy::new(b"hi");io.write_error=Some(failure);
+    let result=file_copy::copy(&mut io,u67_source(2),u67_name(b"copy.bin"),&mut file_copy::Buffer::new());assert_eq!(result,Err(file_copy::Failure::Write(failure)));assert_eq!(io.creates,1);assert!(result.unwrap_err().message().contains("incompleto"));
+}
+#[test]
+fn u67_copy_refuses_alias_or_malformed_destination_before_reading() {
+    let mut io=U67Copy::new(b"hi");let mut source=u67_source(2);source.root=files::Root::Ram;source.name=u67_name(b"copy.bin");
+    assert!(file_copy::copy(&mut io,source,u67_name(b"copy.bin"),&mut file_copy::Buffer::new()).is_err());
+    let mut bad=u67_name(b"a");bad[5]=b'z';assert!(file_copy::copy(&mut io,u67_source(2),bad,&mut file_copy::Buffer::new()).is_err());assert_eq!(io.creates,0);
+}
+#[test]
+fn u67_copy_channel_rejects_incoherent_or_stale_completions() {
+    use document_ops::{Channel,Kind,Completion,Outcome};let q=Channel::new();let source=u67_source(2051);let kind=Kind::Copy(source);let name=u67_name(b"copy.bin");let token=q.submit(kind,name,0,&[]).unwrap();assert!(q.take_request().unwrap().is_some());
+    let mut c=Completion{token,kind,name,revision:0,outcome:Outcome::Copied(1024)};assert!(!q.publish(c).unwrap());c.outcome=Outcome::Copied(2051);c.kind=Kind::Copy(u67_source(1024));assert!(!q.publish(c).unwrap());c.kind=kind;assert!(q.publish(c).unwrap());assert!(q.submit(kind,name,0,&[]).is_err());assert!(q.take_completion().is_some());assert!(q.take_completion().is_none());assert!(!q.publish(c).unwrap());
+}
+#[test]
+fn u67_copy_dialog_routes_snapshot_and_records_one_background_result() {
+    use desktop_events::Event as E;let mut w=workspace::Workspace::new();w.open(actions::App::Files);w.files.begin(files::Root::Disk,1);let mut snapshot=u57_snapshot(1);snapshot.rows[0].name=u67_name(b"source.bin");snapshot.rows[0].size=2051;snapshot.rows[0].directory=false;w.files.complete(1,snapshot);w.files.selected=Some(0);
+    w.handle(E::Key(4));assert!(matches!(w.dialog.as_ref().unwrap().kind,dialogs::Kind::Copy(_)));for &b in b"copy.bin" {w.handle(E::Key(b));}
+    assert!(matches!(w.handle(E::Key(b'\n')),workspace::Command::Copy(file_copy::Source{size:2051,..},_)));
+    w.pending_copy=Some(5);w.dialog=None;w.open(actions::App::Notes);let c=document_ops::Completion{token:5,kind:document_ops::Kind::Copy(u67_source(2051)),name:u67_name(b"copy.bin"),revision:0,outcome:document_ops::Outcome::Copied(2051)};
+    assert!(w.document_complete(c));assert_eq!(w.activity.len,1);assert!(!w.document_complete(c));assert_eq!(w.activity.len,1);assert_eq!(w.active,actions::App::Notes);
+}

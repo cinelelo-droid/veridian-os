@@ -44,6 +44,9 @@ mod canvas;
 mod components;
 mod controls;
 mod desktop;
+mod scrollback;
+mod text_replace;
+mod file_copy;
 mod desktop_events;
 mod dialogs;
 mod document;
@@ -465,7 +468,7 @@ fn uart_drain_rx() -> u32 {
                     if graphics::application_focused() {graphics::request_event(desktop_events::Event::DocumentNext(reverse));}
                 }
                 Some(keyboard::Key::Navigation(key)) => {
-                    if graphics::application_focused() {
+                    if graphics::application_focused() || matches!(key, keyboard::Navigation::PageUp | keyboard::Navigation::PageDown) {
                         graphics::request_event(desktop_events::Event::Navigate(key));
                     }
                 }
