@@ -28,7 +28,7 @@
 //!   endpoint/scratch mint roots still need their revokes confirmed.
 //!   `finish_drain` graduates the row back to FREE once the caller's
 //!   revoke pass reports clean. While DRAINING the row is invisible to
-//!   `alloc_row` (a spawn must never alias a dying generation's caps)
+//!   `alloc_row` (a spawn can never alias a dying generation's caps)
 //!   and refuses a second `kill` — the in-flight drain already owns
 //!   the teardown, so `spawn_op_kill` answers SPAWN_REPLY_DRAINING
 //!   instead of running a concurrent revoke pass.
@@ -47,6 +47,35 @@
 //!   reallocated (a stale cap could still occupy its slots and would
 //!   collide with retype), stops burning sweep syscalls, and `tasks`
 //!   reports the honest verdict instead of an eternal "draining".
+//!
+//! Exit-cause reporting (lane-03 round-4):
+//!   The kernel's post-mortem surface is deliberately thin: once a
+//!   thread generation dies, the only observable residue is the dead
+//!   TCB *binding* (the sweep's `spawn_row_alive` probe). A dead
+//!   binding cannot distinguish SYS_PROCESS_EXIT from an external
+//!   SYS_TCB_DELETE — the pending-exit record (`PENDING_EXIT_VSPACES`)
+//!   carries (thread_idx, generation, vspace) only, no cause bit, and
+//!   is kernel-internal anyway. What IS distinguishable is WHO drove
+//!   the teardown on this table's single accessor: `spawn_op_kill`
+//!   records `DYN_CAUSE_KILLED` when its SYS_TCB_DELETE succeeds; the
+//!   sweep's dead-probe records `DYN_CAUSE_EXITED` — a binding that
+//!   died with no kill in flight is a self-exit (or an external
+//!   teardown init did not drive — both honestly read "exited").
+//!   `last_*` snapshots the dying generation's name+cause at the
+//!   LIVE→DRAINING edge so `tasks` can render
+//!   `  [1]  (free)  last: hello exited` after the row is reclaimed,
+//!   and `last: killed` on a DEAD row whose drain never converged.
+//!
+//!   A *faulted* component is a different shape entirely: the kernel
+//!   parks it `ThreadState::Faulted` with a `fault_snapshot` on its
+//!   TCB and the binding stays ALIVE — the dead-probe can never see
+//!   it, and it is not an exit (the thread is resumable via
+//!   SYS_TCB_FAULT_REPLY, reapable via SYS_TCB_DELETE). The row stays
+//!   LIVE; the `faulted` flag + vector/rip — fed by the
+//!   `SYS_TCB_FAULT_GET_SNAPSHOT` probe `spawn_op_tasks` runs on LIVE
+//!   rows — let `tasks` render `faulted` instead of a lying
+//!   `spawned`. A supervisor `kill` on a parked-faulted row then
+//!   records KILLED like any other.
 
 /// Row states.
 pub const DYN_ROW_FREE: u8 = 0;
@@ -71,6 +100,27 @@ pub const SPAWN_NAME_MAX: usize = 48;
 /// 144+row*4 / 145+row*4.
 pub const DYN_SPAWN_MAX: usize = 4;
 
+/// No completed teardown recorded on this row (never spawned, or the
+/// record was cleared by `mark_live` when a new generation took over).
+pub const DYN_CAUSE_NONE: u8 = 0;
+/// The generation's TCB binding died with no kill in flight — the
+/// sweep's dead-probe found it dead on a LIVE row. Covers self-exit
+/// (`SYS_PROCESS_EXIT`) and any external teardown init did not drive;
+/// the dead binding alone cannot distinguish them (see module doc).
+pub const DYN_CAUSE_EXITED: u8 = 1;
+/// `spawn_op_kill` issued the row's SYS_TCB_DELETE — supervisor kill.
+pub const DYN_CAUSE_KILLED: u8 = 2;
+
+/// Printable verdict word for a recorded cause — the `tasks` `last:`
+/// field renders exactly these.
+pub fn cause_str(cause: u8) -> &'static str {
+    match cause {
+        DYN_CAUSE_EXITED => "exited",
+        DYN_CAUSE_KILLED => "killed",
+        _ => "unknown",
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct DynRow {
     pub state: u8,
@@ -83,6 +133,27 @@ pub struct DynRow {
     pub drain_fails: u8,
     pub name_len: u8,
     pub name: [u8; SPAWN_NAME_MAX],
+    /// How the row's last completed generation ended — `DYN_CAUSE_*`.
+    /// Recorded at the LIVE→DRAINING edge (kill path or dead-probe
+    /// sweep), rendered by `tasks` while the row is FREE/DEAD, and
+    /// cleared by `mark_live` when a new generation claims the row.
+    pub last_cause: u8,
+    /// The last completed generation's name, snapshotted at the same
+    /// edge — `name` itself is cleared by `finish_drain` (the row is
+    /// free), but the `last:` epitaph must still name what died.
+    pub last_name_len: u8,
+    pub last_name: [u8; SPAWN_NAME_MAX],
+    /// A LIVE row whose bound TCB carries a kernel `fault_snapshot` —
+    /// the thread is parked `ThreadState::Faulted`, not dead, so the
+    /// dead-probe can never see it. Set/cleared by the
+    /// `SYS_TCB_FAULT_GET_SNAPSHOT` probe `spawn_op_tasks` runs at
+    /// render time; cleared on the drain edge (a dead thread is no
+    /// longer parked) and on `mark_live`.
+    pub faulted: bool,
+    /// Snapshot fields kept for the `tasks` render: exception vector
+    /// and faulting RIP.
+    pub fault_vec: u64,
+    pub fault_rip: u64,
 }
 
 const DYN_ROW_EMPTY: DynRow = DynRow {
@@ -91,6 +162,12 @@ const DYN_ROW_EMPTY: DynRow = DynRow {
     drain_fails: 0,
     name_len: 0,
     name: [0; SPAWN_NAME_MAX],
+    last_cause: DYN_CAUSE_NONE,
+    last_name_len: 0,
+    last_name: [0; SPAWN_NAME_MAX],
+    faulted: false,
+    fault_vec: 0,
+    fault_rip: 0,
 };
 
 pub struct DynRows {
@@ -138,7 +215,9 @@ impl DynRows {
     /// Successful spawn commits the row: LIVE, name recorded, and the
     /// TCB cap is now warm for the rest of the row's existence.
     /// `name` is truncated to SPAWN_NAME_MAX defensively (the spawn op
-    /// already validates length).
+    /// already validates length). Row reuse clears the previous
+    /// generation's exit epitaph — the `last:` field answers "how did
+    /// the component on this row end" only until a new one claims it.
     pub fn mark_live(&mut self, row: usize, name: &[u8]) {
         let n = name.len().min(SPAWN_NAME_MAX);
         let r = &mut self.rows[row];
@@ -147,25 +226,42 @@ impl DynRows {
         r.drain_fails = 0;
         r.name_len = n as u8;
         r.name[..n].copy_from_slice(&name[..n]);
+        r.last_cause = DYN_CAUSE_NONE;
+        r.last_name_len = 0;
+        r.faulted = false;
+        r.fault_vec = 0;
+        r.fault_rip = 0;
     }
 
     /// The row's thread is confirmed dead (SYS_TCB_DELETE succeeded, or
     /// the TCB-binding probe failed on a live row — natural exit reaped
     /// by the kernel). Authority removal begins: LIVE → DRAINING, and a
     /// fresh drain cycle gets the full `DRAIN_RETRY_MAX` budget.
+    /// `cause` (`DYN_CAUSE_*`) is recorded as the generation's exit
+    /// epitaph — DYN_CAUSE_KILLED from `spawn_op_kill`, DYN_CAUSE_EXITED
+    /// from the sweep's dead-probe — and the dying name is snapshotted
+    /// into `last_name` for the post-reap `last:` render. The `faulted`
+    /// flag clears: a dead thread is no longer parked.
     /// No-op on non-LIVE rows (a stale kill reply can never resurrect).
-    pub fn begin_drain(&mut self, row: usize) -> bool {
+    pub fn begin_drain(&mut self, row: usize, cause: u8) -> bool {
         if self.rows[row].state != DYN_ROW_LIVE {
             return false;
         }
-        self.rows[row].state = DYN_ROW_DRAINING;
-        self.rows[row].drain_fails = 0;
+        let r = &mut self.rows[row];
+        r.state = DYN_ROW_DRAINING;
+        r.drain_fails = 0;
+        r.last_cause = cause;
+        r.last_name_len = r.name_len;
+        r.last_name = r.name;
+        r.faulted = false;
         true
     }
 
     /// The revoke pass on the row's cap slots completed — the slots are
     /// empty (authority gone) even if object reclamation still defers.
-    /// DRAINING → FREE; the name clears so `tasks` shows `(free)`.
+    /// DRAINING → FREE; the live name clears so `tasks` shows `(free)`,
+    /// while the `last_*` epitaph recorded at `begin_drain` persists so
+    /// the freed row still reports `last: <name> <cause>`.
     /// No-op unless the row is DRAINING.
     pub fn finish_drain(&mut self, row: usize) -> bool {
         if self.rows[row].state != DYN_ROW_DRAINING {
@@ -224,11 +320,163 @@ impl DynRows {
         self.rows[row].tcb_warm = false;
     }
 
+    /// Recorded cause of the row's last completed generation
+    /// (`DYN_CAUSE_*`) — `DYN_CAUSE_NONE` before the first teardown and
+    /// after `mark_live` reclaims the row for a fresh generation.
+    pub fn last_cause(&self, row: usize) -> u8 {
+        self.rows[row].last_cause
+    }
+
+    /// Name of the row's last completed generation — the epitaph the
+    /// `last:` field renders on FREE rows (on DEAD rows `name` still
+    /// holds it; both fields were snapshotted from the same edge).
+    pub fn last_name(&self, row: usize) -> &[u8] {
+        &self.rows[row].last_name[..self.rows[row].last_name_len as usize]
+    }
+
+    /// `spawn_op_tasks`'s fault-snapshot probe found the LIVE row's
+    /// bound TCB parked on a fault — record the vector/RIP for the
+    /// render. No-op off LIVE (a DRAINING row's epitaph already carries
+    /// how the generation ended).
+    pub fn note_faulted(&mut self, row: usize, vector: u64, rip: u64) {
+        if self.rows[row].state != DYN_ROW_LIVE {
+            return;
+        }
+        self.rows[row].faulted = true;
+        self.rows[row].fault_vec = vector;
+        self.rows[row].fault_rip = rip;
+    }
+
+    /// The probe found no snapshot — the row renders `spawned`, not
+    /// `faulted` (a previously parked thread whose handler resumed it
+    /// clears back to healthy display). No-op off LIVE.
+    pub fn clear_faulted(&mut self, row: usize) {
+        if self.rows[row].state != DYN_ROW_LIVE {
+            return;
+        }
+        self.rows[row].faulted = false;
+    }
+
+    /// Is the LIVE row's thread parked on a fault (vs. running)?
+    /// Reads false on any non-LIVE state.
+    pub fn faulted(&self, row: usize) -> bool {
+        self.rows[row].state == DYN_ROW_LIVE && self.rows[row].faulted
+    }
+
     /// Count of non-FREE rows (the `tasks` header figure).
     pub fn in_use(&self) -> usize {
         self.rows
             .iter()
             .filter(|r| r.state != DYN_ROW_FREE)
             .count()
+    }
+
+    /// Render this row's `tasks` line — the exact bytes
+    /// `spawn_op_tasks` emits per row, kept here so the format is
+    /// host-testable (`init/tests/exec-loader-host`):
+    ///   FREE:     `  [i]  (free)` + `  last: <name> <cause>` when a
+    ///             completed generation left an epitaph
+    ///   LIVE:     `  [i]  <name>  tcb_slot=<251+i*10>  spawned`, or
+    ///             `  faulted vec=<v> rip=0x<rip>` while parked
+    ///   DRAINING: `  [i]  <name>  tcb_slot=<251+i*10>  draining f=n/8`
+    ///   DEAD:     `  [i]  <name>  tcb_slot=<251+i*10>  DEAD (drain
+    ///             retry bound - row retired)  last: <cause>`
+    /// `emit` receives one byte at a time (SvcWriter::byte in
+    /// main.rs); the line ends with CRLF.
+    pub fn write_tasks_row(&self, row: usize, emit: &mut dyn FnMut(u8)) {
+        let r = &self.rows[row];
+        emit_all(emit, b"  [");
+        emit_dec(emit, row as u64);
+        emit_all(emit, b"]  ");
+        match r.state {
+            DYN_ROW_FREE => {
+                emit_all(emit, b"(free)");
+                if self.last_cause(row) != DYN_CAUSE_NONE {
+                    emit_all(emit, b"  last: ");
+                    emit_all(emit, self.last_name(row));
+                    emit(b' ');
+                    emit_all(emit, cause_str(self.last_cause(row)).as_bytes());
+                }
+            }
+            DYN_ROW_LIVE => {
+                emit_all(emit, self.name(row));
+                emit_all(emit, b"  tcb_slot=");
+                emit_dec(emit, 251 + row as u64 * 10);
+                if self.faulted(row) {
+                    emit_all(emit, b"  faulted vec=");
+                    emit_dec(emit, r.fault_vec);
+                    emit_all(emit, b" rip=");
+                    emit_hex(emit, r.fault_rip);
+                } else {
+                    emit_all(emit, b"  spawned");
+                }
+            }
+            DYN_ROW_DEAD => {
+                emit_all(emit, self.name(row));
+                emit_all(emit, b"  tcb_slot=");
+                emit_dec(emit, 251 + row as u64 * 10);
+                emit_all(emit, b"  DEAD (drain retry bound - row retired)");
+                if self.last_cause(row) != DYN_CAUSE_NONE {
+                    emit_all(emit, b"  last: ");
+                    emit_all(emit, cause_str(self.last_cause(row)).as_bytes());
+                }
+            }
+            _ => {
+                emit_all(emit, self.name(row));
+                emit_all(emit, b"  tcb_slot=");
+                emit_dec(emit, 251 + row as u64 * 10);
+                emit_all(emit, b"  draining f=");
+                emit_dec(emit, self.drain_fails(row) as u64);
+                emit_all(emit, b"/");
+                emit_dec(emit, DRAIN_RETRY_MAX as u64);
+            }
+        }
+        emit_all(emit, b"\r\n");
+    }
+}
+
+fn emit_all(emit: &mut dyn FnMut(u8), s: &[u8]) {
+    for &b in s {
+        emit(b);
+    }
+}
+
+/// Decimal digits, no padding.
+fn emit_dec(emit: &mut dyn FnMut(u8), val: u64) {
+    let mut buf = [0u8; 20];
+    let mut n = 0usize;
+    let mut v = val;
+    if v == 0 {
+        buf[0] = b'0';
+        n = 1;
+    }
+    while v > 0 {
+        buf[n] = b'0' + (v % 10) as u8;
+        n += 1;
+        v /= 10;
+    }
+    while n > 0 {
+        n -= 1;
+        emit(buf[n]);
+    }
+}
+
+/// `0x`-prefixed lowercase hex (fault RIP render).
+fn emit_hex(emit: &mut dyn FnMut(u8), val: u64) {
+    emit(b'0');
+    emit(b'x');
+    if val == 0 {
+        emit(b'0');
+        return;
+    }
+    let mut started = false;
+    let mut shift = 60i32;
+    while shift >= 0 {
+        let nib = ((val >> shift) & 0xF) as u8;
+        if nib != 0 || started {
+            started = true;
+            emit(if nib < 10 { b'0' + nib } else { b'a' + nib - 10 });
+        }
+        shift -= 4;
     }
 }
