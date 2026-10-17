@@ -2302,6 +2302,22 @@ mod d3b {
             print("[D3] FAIL reason=vfs-sem-isoa-commit\n");
             park();
         }
+        // The refused commit must land NOTHING in scratch.bin. Snapshot
+        // the file before the mid-flight stream — earlier phases may
+        // already have rewritten it — then compare byte-for-byte after.
+        let mut work = [0xFFu8; 512 + d3::D3_CHUNK_BYTES];
+        let mut snap = [0u8; 512 + 64];
+        let snap_len = match vfs_read_file(vfs_ep, "scratch.bin", &mut work, &mut rx) {
+            Ok(received) if received <= snap.len() => {
+                snap[..received].copy_from_slice(&work[..received]);
+                received
+            }
+            _ => {
+                print("[D3] FAIL reason=vfs-sem-switch-snap
+");
+                park();
+            }
+        };
         // Mid-flight-switched stream: 48 bytes stage for h_b's file but
         // the commit asks for 96 — coverage refuses (48 < 96) and the
         // stage drains. Neither file may change.
@@ -2317,20 +2333,18 @@ mod d3b {
             print("[D3] FAIL reason=vfs-sem-switch-commit\n");
             park();
         }
-        // scratch.bin still carries the earlier D3B evidence head and
-        // zero tail — the refused commit wrote nothing. One reused work
-        // buffer keeps this frame shallow.
-        let mut work = [0xFFu8; 512 + d3::D3_CHUNK_BYTES];
-        match vfs_read_file(vfs_ep, "scratch.bin", &mut work, &mut rx) {
-            Ok(received)
-                if received == 528
-                    && work[..D3B_PATTERN.len()] == *D3B_PATTERN
-                    && work[D3B_PATTERN.len()..512].iter().all(|&b| b == 0)
-                    && work[528..].iter().all(|&b| b == 0xFF) => {}
+        let post = match vfs_read_file(vfs_ep, "scratch.bin", &mut work, &mut rx) {
+            Ok(received) => received,
             _ => {
-                print("[D3] FAIL reason=vfs-sem-switch-landed\n");
+                print("[D3] FAIL reason=vfs-sem-switch-landed
+");
                 park();
             }
+        };
+        if post != snap_len || work[..post] != snap[..post] {
+            print("[D3] FAIL reason=vfs-sem-switch-landed
+");
+            park();
         }
         // The drained stage takes the fresh stream whole: h_b's 48
         // bytes land in scratch.bin at the handle's offset — still 0,
