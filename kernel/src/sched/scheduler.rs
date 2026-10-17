@@ -2500,6 +2500,12 @@ pub fn take_ipc_timeout() -> bool {
 /// applies.  A `false` return abandons the wake; the caller's committed
 /// state is untouched (the pop already consumed the queue link — the
 /// wait is dropped, matching the stale-pop contract).
+/// L07: generation-gated unblock for the dead-endpoint drain — a slot
+/// that turned over between queue-pop and wake refuses the wake.
+pub(crate) fn unblock_thread_at_gen(thread_idx: usize, generation: Option<u64>) {
+    unblock_thread_at(thread_idx, generation, |_| true);
+}
+
 pub(crate) fn unblock_thread_at<F>(thread_idx: usize, generation: Option<u64>, confirm: F)
 where
     F: FnOnce(&mut ThreadEntry) -> bool,
@@ -2587,6 +2593,74 @@ where
         }
         break;
     }
+}
+
+/// L07 dead-endpoint delivery: fail every waiter bound to a just-deleted
+/// thread — the dead-service wedge fix. Callers get a bounded typed
+/// failure (`SYS_ERR_IPC_PEER_DEAD`) instead of waiting on a reply (or a
+/// dequeue) that can never arrive.
+///
+/// (c) Reply-waiters: a `SYS_CALL` client parked in `BlockedOnReceive`
+/// with `reply_thread == Some(dying_idx)` waits on a reply that can never
+/// be sent — the typed error is stamped into its saved frame's `rax`
+/// (where the CALL resume reads the result) and the thread is unblocked.
+/// A `reply_thread` naming the dead thread on a non-CALL waiter is a
+/// stale one-sided link (reply and timeout paths never re-clear the
+/// caller's record) — it is cleared so a dead name cannot wedge a later
+/// reply check.
+///
+/// (a)/(b) Senders queued on the dead thread's endpoints are drained by
+/// `cap::space::fail_dead_server_endpoints`, which also latches each
+/// orphaned endpoint server-dead.
+///
+/// Called from `delete_thread` after the slot is freed, with no
+/// scheduler locks held; every THREADS visit here is a fresh lock, and
+/// `unblock_thread` honours the established CORE_QUEUES -> THREADS
+/// pairing.
+fn fail_dead_ipc_peers(dying_idx: usize) {
+    for idx in 0..MAX_THREADS {
+        if idx == dying_idx {
+            continue;
+        }
+        let wake = {
+            let mut guard = THREADS[idx].lock();
+            match guard.as_mut() {
+                Some(entry) if entry.tcb.reply_thread == Some(dying_idx) => {
+                    entry.tcb.reply_thread = None;
+                    let reply_waiter = !entry.tcb.dying
+                        && entry.tcb.state == ThreadState::BlockedOnReceive
+                        && entry.tcb.syscall_frame != 0
+                        && unsafe {
+                            (*(entry.tcb.syscall_frame
+                                as *const crate::syscall::abi::SyscallFrame))
+                                .rax
+                                == crate::syscall::abi::SYS_CALL
+                        };
+                    if reply_waiter {
+                        unsafe {
+                            (*(entry.tcb.syscall_frame
+                                as *mut crate::syscall::abi::SyscallFrame))
+                                .rax = crate::syscall::abi::SYS_ERR_IPC_PEER_DEAD;
+                        }
+                        Some(entry.tcb.generation)
+                    } else {
+                        None
+                    }
+                }
+                _ => None,
+            }
+        };
+        if let Some(generation) = wake {
+            // Generation-gated wake: a slot that turned over between the
+            // stamp and here refuses the wake.
+            unblock_thread_at_gen(idx, Some(generation));
+        }
+    }
+
+    crate::cap::space::fail_dead_server_endpoints(
+        dying_idx,
+        crate::syscall::abi::SYS_ERR_IPC_PEER_DEAD,
+    );
 }
 
 /// Get the index of the current running thread on the local CPU.
@@ -3534,6 +3608,21 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
         // scheduler locks held — same CAP_SPACE ordering contract as
         // `remove_thread_from_ipc_queues`.
         crate::cap::space::unbind_tcb_objects_for_thread(thread_idx);
+        // L07 dead-endpoint delivery — runs only after the delete has
+        // committed (a refused delete must never touch callers). A caller
+        // bound to the dead thread gets a bounded failure, never an
+        // unbounded wedge:
+        //   (c) every reply-waiter (BlockedOnReceive naming this thread in
+        //       `reply_thread` from a SYS_CALL frame) wakes to
+        //       SYS_ERR_IPC_PEER_DEAD; stale one-sided links to the dead
+        //       thread are cleared;
+        //   (a)/(b) every sender queued on an endpoint this thread last
+        //       served (and that has no other receiver parked) wakes to
+        //       the same typed error, and the endpoint latches server-dead
+        //       so a later send fails immediately until a receiver
+        //       re-engages.
+        // No scheduler lock is held here; the sweeps take their own.
+        fail_dead_ipc_peers(thread_idx);
 
         // C2-D7 (feature `pi-inheritance`): a dying/exited donor leaves no
         // stale record — release its donation edge on the recorded peer.

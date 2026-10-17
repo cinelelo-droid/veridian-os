@@ -155,6 +155,7 @@ mod tests {
             SendResult::Delivered { receiver_idx, .. } => {
                 panic!("delivered to dying slot {receiver_idx}");
             }
+            SendResult::PeerDead => panic!("endpoint is not dead-latched"),
         }
         assert_eq!(ep.recv_head(), None, "stale head must be unlinked");
         assert_eq!(links(1), (None, None), "dropped waiter's links cleared");
@@ -186,6 +187,7 @@ mod tests {
             SendResult::Delivered { receiver_idx, .. } => {
                 panic!("delivered to woken slot {receiver_idx}");
             }
+            SendResult::PeerDead => panic!("endpoint is not dead-latched"),
         }
         assert_eq!(ep.recv_head(), None);
         assert_eq!(links(1), (None, None));
@@ -341,6 +343,7 @@ mod tests {
         match ep.send(0, MessageRegisters::one_word(4, 55), 0) {
             SendResult::Delivered { receiver_idx, .. } => assert_eq!(receiver_idx, 1),
             SendResult::Blocked => panic!("live waiter must deliver"),
+            SendResult::PeerDead => panic!("endpoint is not dead-latched"),
         }
     }
 
@@ -593,6 +596,7 @@ mod tests {
             SendResult::Delivered { receiver_idx, .. } => {
                 panic!("delivered to timed-out slot {receiver_idx}");
             }
+            SendResult::PeerDead => panic!("endpoint is not dead-latched"),
         }
         assert_eq!(ep.recv_head(), None);
         assert_eq!(links(1), (None, None));

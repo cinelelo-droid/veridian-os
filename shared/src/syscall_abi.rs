@@ -366,6 +366,16 @@ pub const SYS_ERR_DMA_INVALID: u64 = u64::MAX - 8;
 /// distinguish "authority gone, resources pending" from a clean `0`.
 pub const SYS_ERR_RECLAIM_RETAINED: u64 = u64::MAX - 9;
 
+// ── L07 dead-endpoint delivery ────────────────────────────────────────
+/// The thread a blocked IPC was bound to died before the transfer could
+/// complete: a reply-waiting `SYS_CALL` caller whose server was deleted,
+/// or a sender queued on an endpoint whose last engaged receiver died
+/// with no other receiver parked. Bounded failure — the waiter gets this
+/// typed error instead of wedging on a dead service. Also returned
+/// immediately by `SYS_SEND`/`SYS_CALL` to an endpoint latched
+/// server-dead (until a live receiver re-engages it).
+pub const SYS_ERR_IPC_PEER_DEAD: u64 = u64::MAX - 10;
+
 // ── R0.5 guest-memory map permission flags (Phase 14.2/A2) ─────────────
 pub const GMAP_PERM_READ: u64 = 1 << 0;
 pub const GMAP_PERM_WRITE: u64 = 1 << 1;

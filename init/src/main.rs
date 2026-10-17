@@ -1429,13 +1429,16 @@ fn validate_embedded_lifecycle(echo_vspace: u64) -> bool {
     }
 
     // A dependent that cached the endpoint cap BEFORE the kill still
-    // holds a dead letter — its bounded send returns the typed timeout.
-    // Lookup-side liveness cannot rewrite already-held caps; the R15
-    // deadline remains the dependent-side guard.
-    if send_words_deadline(cached_cap, ECHO_LABEL, &[ECHO_MAGIC], 300_000) == SYS_ERR_IPC_TIMEOUT {
-        print("[L07-EMB] dependent bounded send -> SYS_ERR_IPC_TIMEOUT\n");
+    // holds a dead letter — its send now fails immediately with
+    // SYS_ERR_IPC_PEER_DEAD: deleting the service drained its endpoint
+    // and latched it server-dead, so no waiter (bounded or not) can
+    // wedge on it.
+    if send_words_deadline(cached_cap, ECHO_LABEL, &[ECHO_MAGIC], 300_000)
+        == SYS_ERR_IPC_PEER_DEAD
+    {
+        print("[L07-EMB] dependent send -> SYS_ERR_IPC_PEER_DEAD\n");
     } else {
-        fail!("[L07-EMB] FAIL: dead-endpoint send returned non-timeout\n");
+        fail!("[L07-EMB] FAIL: dead-endpoint send returned non-peer-dead\n");
     }
 
     // Supervisor authority is minted ahead of the respawn proof — only
@@ -4049,14 +4052,15 @@ fn validate_service_lifecycle() {
     }
 
     // A dependent that cached the endpoint cap BEFORE the kill still
-    // holds a dead letter — its bounded call returns the typed timeout.
-    // Lookup-side liveness cannot rewrite already-held caps; the R15
-    // deadline remains the dependent-side guard.
+    // holds a dead letter — its call now fails immediately with
+    // SYS_ERR_IPC_PEER_DEAD: deleting the service drained the endpoint
+    // and latched it server-dead, so no caller can wedge on it even
+    // without an armed deadline.
     let r = l07_call_deadline(svc_cap, L07_CALL_MAGIC, 500_000);
-    if r == SYS_ERR_IPC_TIMEOUT {
-        print("[L07] dependent bounded call -> SYS_ERR_IPC_TIMEOUT\n");
+    if r == SYS_ERR_IPC_PEER_DEAD {
+        print("[L07] dependent call -> SYS_ERR_IPC_PEER_DEAD\n");
     } else {
-        print("[L07] FAIL: dead-endpoint call returned non-timeout\n");
+        print("[L07] FAIL: dead-endpoint call returned non-peer-dead\n");
         return;
     }
 

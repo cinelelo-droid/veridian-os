@@ -1165,6 +1165,9 @@ pub mod sched {
             /// SYS_CALL/SYS_SEND pop loops read it to run
             /// `placement::recv_wait_frame_live`; host tests point it at a
             /// stack-resident fake frame carrying just `rax`.
+            /// L07 note: `pending_send_error`/`reply_thread` declared
+            /// above (SEC-15 block) already mirror the dead-endpoint
+            /// drain's stamp targets.
             pub syscall_frame: u64,
             /// NEW-2 mirror fields: the auto-provisioned user stack.
             pub provisioned_user_stack: Option<crate::mm::address::PhysAddr>,
@@ -1290,6 +1293,30 @@ pub mod sched {
         /// the current runner.
         pub fn current_thread_idx() -> Option<usize> {
             *CURRENT_THREAD_IDX.lock()
+        }
+
+        /// L07 mirror: generation-gated unblock used by
+        /// `cap::space::fail_dead_server_endpoints` — flips a live
+        /// blocked IPC waiter to Ready. The host harness has no ready
+        /// queues; the state transition is the observable.
+        pub fn unblock_thread_at_gen(thread_idx: usize, generation: Option<u64>) {
+            let Some(mutex) = THREADS.get(thread_idx) else { return };
+            let mut guard = mutex.lock();
+            if let Some(entry) = guard.as_mut() {
+                if entry.tcb.dying
+                    || generation.is_some_and(|g| g != entry.tcb.generation)
+                {
+                    return;
+                }
+                match entry.tcb.state {
+                    ThreadState::BlockedOnSend
+                    | ThreadState::BlockedOnReceive
+                    | ThreadState::BlockedOnNotification => {
+                        entry.tcb.state = ThreadState::Ready;
+                    }
+                    _ => {}
+                }
+            }
         }
 
         /// §9.4/A3: refuse deletion while the thread is running a vCPU.  On
@@ -2341,6 +2368,7 @@ mod tests {
                 assert_eq!(delivered_msg.words[0], 99);
             }
             SendResult::Blocked => panic!("receiver should be queued"),
+            SendResult::PeerDead => panic!("endpoint is not dead-latched"),
         }
         assert_eq!(endpoint.recv_head(), None);
         assert_eq!(THREADS[1].lock().as_ref().unwrap().tcb.prev_blocked, None);
@@ -2387,6 +2415,7 @@ mod tests {
                             paired[operation] = Some(receiver_idx);
                         }
                         SendResult::Blocked => {}
+                        SendResult::PeerDead => panic!("endpoint is not dead-latched"),
                     },
                     2 | 3 => match endpoint.receive(operation) {
                         ReceiveResult::Received {

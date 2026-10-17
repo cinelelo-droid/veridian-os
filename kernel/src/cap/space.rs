@@ -5040,6 +5040,32 @@ pub(crate) fn unbind_tcb_objects_for_thread(thread_idx: usize) -> usize {
     CAP_SPACE.lock().unbind_tcbs_of_thread(thread_idx)
 }
 
+/// L07 dead-endpoint delivery: `thread_idx` died. For every endpoint it
+/// was the recorded server of — one with no other live receiver parked —
+/// fail each queued sender with `error` (a bounded typed failure, never
+/// a wedge) and latch the endpoint server-dead so later sends fail
+/// immediately until a receiver re-engages. The error stamps run under
+/// the CAP_SPACE hold; the wakes run after it is released — the same
+/// collect-then-unblock discipline as the IPC-timeout purge, so this
+/// never takes a ready-queue lock while holding CAP_SPACE.
+pub(crate) fn fail_dead_server_endpoints(thread_idx: usize, error: u64) {
+    let mut woken: heapless::Vec<
+        crate::ipc::endpoint::PoppedPeer,
+        { crate::sched::scheduler::MAX_THREADS },
+    > = heapless::Vec::new();
+    {
+        let mut space = CAP_SPACE.lock();
+        for slot in space.endpoints.iter_mut() {
+            if let Some(endpoint) = slot.object.as_mut() {
+                endpoint.dead_server_drain(thread_idx, error, &mut woken);
+            }
+        }
+    }
+    for peer in woken {
+        crate::sched::scheduler::unblock_thread_at_gen(peer.idx, Some(peer.generation));
+    }
+}
+
 pub(crate) fn remove_timed_out_thread_from_ipc_queues(thread_idx: usize, generation: u64) -> bool {
     let mut space = CAP_SPACE.lock();
     let live = crate::sched::scheduler::with_tcb_mut(thread_idx, |tcb| {

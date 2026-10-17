@@ -15,9 +15,12 @@
 //!       endpoint is a dead letter, so the binding is tombstoned in
 //!       place and the lookup answers NOT_FOUND — no explicit
 //!       DEREGISTER is required. A dependent that cached the endpoint
-//!       before the death still gets the bounded typed error
-//!       `SYS_ERR_IPC_TIMEOUT` on the dead-endpoint call, never a
-//!       wedge.
+//!       before the death gets the bounded typed error
+//!       `SYS_ERR_IPC_PEER_DEAD` on the dead-endpoint call, never a
+//!       wedge — `SYS_TCB_DELETE` wakes every caller bound to the dead
+//!       thread (reply-waiters and queued senders) and latches the
+//!       orphaned endpoint server-dead, so even a deadline-free send
+//!       fails fast.
 //!   (c) Restart needs no supervisor teardown for the dead binding —
 //!       the tombstone already freed the name, so the respawned
 //!       service re-registers under its NEW owner tid. Supervisor
@@ -547,7 +550,7 @@ mod tests {
         let denied = pos("unprivileged deregister denied");
         let tombstone = pos("dead-name lookup -> not-found (lazy tombstone, no deregister)");
         let persists = pos("tombstone persists (repeat lookup -> not-found)");
-        let timeout = pos("dependent bounded call -> SYS_ERR_IPC_TIMEOUT");
+        let peer_dead = pos("dependent call -> SYS_ERR_IPC_PEER_DEAD");
         let respawn = pos("respawn re-register + call OK");
         let dereg = pos("supervisor deregister OK; dead-name lookup -> not-found");
         let pass = pos("[L07] lifecycle PASS");
@@ -556,14 +559,15 @@ mod tests {
                 && survives < denied
                 && denied < tombstone
                 && tombstone < persists
-                && persists < timeout
-                && timeout < respawn
+                && persists < peer_dead
+                && peer_dead < respawn
                 && respawn < dereg
                 && dereg < pass,
-            "fixture order: kill→survives→denied→tombstone→persists→timeout→respawn→dereg→PASS"
+            "fixture order: kill→survives→denied→tombstone→persists→peer_dead→respawn→dereg→PASS"
         );
-        // The dependent's error path is the typed deadline, never a hang.
-        assert!(body.contains("r == SYS_ERR_IPC_TIMEOUT"));
+        // The dependent's error path is the typed peer-dead failure the
+        // kernel's dead-endpoint drain produces — never a hang.
+        assert!(body.contains("r == SYS_ERR_IPC_PEER_DEAD"));
         assert!(body.contains("denied == REGISTRY_STATUS_DENIED"));
         // Supervisor authority is a badged mint, not a widened right.
         assert!(body.contains("REGISTRY_SUPERVISOR_BADGE"));
@@ -583,7 +587,7 @@ mod tests {
         let esurvives = epos("registry survives service death");
         let etombstone = epos("dead-name lookup -> not-found (lazy tombstone, no deregister)");
         let epersists = epos("tombstone persists (repeat lookup -> not-found)");
-        let etimeout = epos("dependent bounded send -> SYS_ERR_IPC_TIMEOUT");
+        let epeer_dead = epos("dependent send -> SYS_ERR_IPC_PEER_DEAD");
         let erespawn = epos("respawn re-register + echo roundtrip OK");
         let edereg = epos("supervisor deregister OK; dead-name lookup -> not-found");
         let epass = epos("[L07-EMB] lifecycle PASS");
@@ -592,13 +596,13 @@ mod tests {
                 && ekill < esurvives
                 && esurvives < etombstone
                 && etombstone < epersists
-                && epersists < etimeout
-                && etimeout < erespawn
+                && epersists < epeer_dead
+                && epeer_dead < erespawn
                 && erespawn < edereg
                 && edereg < epass,
-            "embedded order: denied→kill→survives→tombstone→persists→timeout→respawn→dereg→PASS"
+            "embedded order: denied→kill→survives→tombstone→persists→peer_dead→respawn→dereg→PASS"
         );
-        assert!(ebody.contains("== SYS_ERR_IPC_TIMEOUT"));
+        assert!(ebody.contains("== SYS_ERR_IPC_PEER_DEAD"));
         assert!(ebody.contains("REGISTRY_STATUS_DENIED"));
 
         // The fixture runs on the real naming server at boot, after the
@@ -721,6 +725,322 @@ mod tests {
         assert!(
             conversions >= 3,
             "expected the queued-caller conversion sites to be checked"
+        );
+    }
+
+    // ── Dead-endpoint delivery model (twin of the kernel L07 path) ────
+    //
+    // Mirrors kernel/src/ipc/endpoint.rs (`server_dead` latch +
+    // `last_receiver` mark + `dead_server_drain`) and
+    // kernel/src/sched/scheduler.rs `fail_dead_ipc_peers` (the delete-
+    // time reply-waiter sweep). The contract it encodes: a caller bound
+    // to a dead thread gets a bounded typed failure, never an unbounded
+    // wedge — queued senders and reply-waiters are woken with
+    // PEER_DEAD, and a later send to an orphaned endpoint fails fast
+    // until a receiver re-engages (respawn reopens).
+    const ERR_PEER_DEAD: u64 = u64::MAX - 10;
+
+    #[derive(Default)]
+    struct ModelEndpoint {
+        send_waiters: Vec<u64>, // queued sender tids, FIFO
+        recv_waiters: Vec<u64>, // parked receiver tids, FIFO
+        last_receiver: Option<u64>,
+        server_dead: bool,
+    }
+
+    /// What a send/receive returns in the model.
+    enum Io {
+        Queued,    // caller parked on the endpoint
+        Delivered, // rendezvous matched a parked peer
+        Dead,      // ERR_PEER_DEAD
+    }
+
+    impl ModelEndpoint {
+        fn send(&mut self, tid: u64) -> Io {
+            if self.server_dead {
+                return Io::Dead;
+            }
+            if self.recv_waiters.first().is_some() {
+                self.recv_waiters.remove(0);
+                Io::Delivered
+            } else {
+                self.send_waiters.push(tid);
+                Io::Queued
+            }
+        }
+
+        fn receive(&mut self, tid: u64) -> Io {
+            // The receive-side engage is the server mark and reopens a
+            // dead-latched endpoint (the respawn's first wait).
+            self.last_receiver = Some(tid);
+            self.server_dead = false;
+            if self.send_waiters.first().is_some() {
+                self.send_waiters.remove(0);
+                Io::Delivered
+            } else {
+                self.recv_waiters.push(tid);
+                Io::Queued
+            }
+        }
+
+        /// `dead_server_drain`: `dying` was this endpoint's recorded
+        /// server. Returns the tids to wake with ERR_PEER_DEAD.
+        fn dead_server_drain(&mut self, dying: u64) -> Vec<u64> {
+            if self.last_receiver != Some(dying) {
+                return Vec::new();
+            }
+            // A surviving parked receiver inherits the mark — the
+            // endpoint is not orphaned by this death.  itself is
+            // skipped: the kernel's queue purge already unlinked it
+            // before the drain ran (and  rejects it).
+            if let Some(&next) = self.recv_waiters.iter().find(|&&t| t != dying) {
+                self.last_receiver = Some(next);
+                return Vec::new();
+            }
+            self.last_receiver = None;
+            self.server_dead = true;
+            self.send_waiters.drain(..).collect()
+        }
+    }
+
+    /// Model delete_thread: fail every reply-waiter bound to the dead
+    /// thread (c), then drain its endpoints (a/b).
+    fn model_delete_thread(
+        dying: u64,
+        reply_links: &mut Vec<(u64, u64)>, // (caller, server)
+        endpoints: &mut [&mut ModelEndpoint],
+        wake_log: &mut Vec<(u64, u64)>,    // (woken tid, error)
+    ) {
+        reply_links.retain(|(caller, server)| {
+            if *server == dying {
+                wake_log.push((*caller, ERR_PEER_DEAD));
+                false // link cleared — no dead name survives
+            } else {
+                true
+            }
+        });
+        for ep in endpoints.iter_mut() {
+            for tid in ep.dead_server_drain(dying) {
+                wake_log.push((tid, ERR_PEER_DEAD));
+            }
+        }
+    }
+
+    /// A caller blocked on SEND to the dead service's endpoint and a
+    /// caller blocked waiting for its reply both wake to the typed
+    /// error — the two wedge shapes the lane was filed for.
+    #[test]
+    fn model_server_death_fails_queued_senders_and_reply_waiters() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        const SVC: u64 = 90;
+        let mut ep = ModelEndpoint::default();
+        // Server engages (no sender → parks; the mark records it).
+        assert!(matches!(ep.receive(SVC), Io::Queued));
+        // A caller's send pops the parked server and delivers; the
+        // caller moves to reply-wait on the server.
+        assert!(matches!(ep.send(11), Io::Delivered));
+        // Two more callers arrive while the server runs — they queue.
+        assert!(matches!(ep.send(12), Io::Queued));
+        assert!(matches!(ep.send(13), Io::Queued));
+        let mut links = vec![(11u64, SVC)]; // caller -> server reply link
+        let mut woken = Vec::new();
+        model_delete_thread(SVC, &mut links, &mut [&mut ep], &mut woken);
+        assert_eq!(
+            woken,
+            vec![(11, ERR_PEER_DEAD), (12, ERR_PEER_DEAD), (13, ERR_PEER_DEAD)],
+            "reply-waiter AND both queued senders wake with the typed error"
+        );
+        assert!(links.is_empty(), "no reply link survives a dead name");
+        // A post-death send fails fast — no deadline needed.
+        assert!(matches!(ep.send(14), Io::Dead));
+        assert!(ep.send_waiters.is_empty(), "dead letter is never queued");
+        // Respawn: the first receive re-engages and reopens the endpoint.
+        const SVC2: u64 = 91;
+        assert!(ep.server_dead);
+        assert!(matches!(ep.receive(SVC2), Io::Queued));
+        assert!(!ep.server_dead, "respawned receiver clears the latch");
+        assert!(matches!(ep.send(15), Io::Delivered));
+    }
+
+    /// A second live receiver parked on the endpoint inherits the
+    /// server mark — death of the recorded receiver does not orphan
+    /// callers that the survivor can still serve.
+    #[test]
+    fn model_surviving_receiver_inherits_the_endpoint() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        const SVC_A: u64 = 90;
+        const SVC_B: u64 = 91;
+        let mut ep = ModelEndpoint::default();
+        // Two servers parked on the endpoint; A is the recorded mark.
+        assert!(matches!(ep.receive(SVC_A), Io::Queued));
+        assert!(matches!(ep.receive(SVC_B), Io::Queued));
+        ep.last_receiver = Some(SVC_A);
+        // A sender queued while a third (already-popped) server was
+        // processing — BlockedOnSend is the (b) shape.
+        ep.send_waiters.push(11);
+        let woken = ep.dead_server_drain(SVC_A);
+        assert!(woken.is_empty(), "surviving receiver keeps callers queued");
+        assert_eq!(ep.last_receiver, Some(SVC_B), "mark hands off");
+        assert!(!ep.server_dead, "endpoint stays servable");
+        assert_eq!(ep.send_waiters, vec![11], "queued sender is NOT failed");
+    }
+
+    /// The kernel implements the model: dead-endpoint delivery exists
+    /// in the delete path, the endpoint latch, the syscall surfaces,
+    /// and both ABI twins.
+    #[test]
+    fn kernel_dead_endpoint_delivery_is_pinned() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+
+        // ── Typed error in both ABI twins ──
+        let shared = read_src("shared/src/syscall_abi.rs");
+        let kabi = read_src("kernel/src/syscall/abi.rs");
+        for abi in [&shared, &kabi] {
+            assert!(
+                abi.contains("pub const SYS_ERR_IPC_PEER_DEAD: u64 = u64::MAX - 10;"),
+                "both ABI twins must declare the peer-dead error"
+            );
+        }
+
+        // ── Endpoint latch + mark + drain ──
+        let ep = read_src("kernel/src/ipc/endpoint.rs");
+        assert!(
+            ep.contains("server_dead: bool"),
+            "endpoint carries the dead latch"
+        );
+        assert!(
+            ep.contains("last_receiver: Option<usize>"),
+            "endpoint carries the server mark"
+        );
+        assert!(
+            ep.contains("if self.server_dead {\n            return SendResult::PeerDead;"),
+            "send() fails fast on a dead-latched endpoint"
+        );
+        assert!(
+            ep.contains("fn dead_server_drain("),
+            "the delete-time drain exists"
+        );
+        assert!(
+            ep.contains("fn first_live_recv_waiter("),
+            "survivor hand-off check exists"
+        );
+        // The mark is published by the receive-side engages and the
+        // latch is cleared there (respawn reopens).
+        let recv = ep.find("pub fn receive(&mut self").expect("receive exists");
+        let recv_body = &ep[recv..recv + 800];
+        assert!(
+            recv_body.contains("self.last_receiver = Some(receiver_idx)")
+                && recv_body.contains("self.server_dead = false"),
+            "receive() records the server mark and reopens the endpoint"
+        );
+        let push = ep
+            .find("pub fn push_recv(&mut self")
+            .expect("push_recv exists");
+        let push_body = &ep[push..push + 700];
+        assert!(
+            push_body.contains("self.last_receiver = Some(thread_idx)")
+                && push_body.contains("self.server_dead = false"),
+            "push_recv() records the server mark and reopens the endpoint"
+        );
+        // The drain stamps BOTH resume slots (SYS_SEND reads
+        // pending_send_error, the SYS_CALL queued-sender resume reads
+        // frame.rax) and clears the dead reply link.
+        let drain = ep.find("fn dead_server_drain(").unwrap();
+        let drain_body = &ep[drain..drain + 4000];
+        assert!(
+            drain_body.contains("entry.tcb.pending_send_error = Some(error)"),
+            "SYS_SEND resume reads pending_send_error"
+        );
+        assert!(
+            drain_body.contains(")).rax = error"),
+            "SYS_CALL queued-sender resume reads frame.rax"
+        );
+        assert!(
+            drain_body.contains("entry.tcb.reply_thread = None"),
+            "no dead reply link survives the drain"
+        );
+
+        // ── Delete-time peer sweep ──
+        let sched = read_src("kernel/src/sched/scheduler.rs");
+        assert!(
+            sched.contains("fn fail_dead_ipc_peers(dying_idx: usize)"),
+            "the reply-waiter sweep exists"
+        );
+        let sweep = sched.find("fn fail_dead_ipc_peers(").unwrap();
+        let sweep_body = &sched[sweep..sweep + 4000];
+        assert!(
+            sweep_body.contains("entry.tcb.reply_thread == Some(dying_idx)"),
+            "the sweep finds callers bound to the dead thread"
+        );
+        assert!(sweep_body.contains("SYS_ERR_IPC_PEER_DEAD"));
+        assert!(
+            sweep_body.contains("fail_dead_server_endpoints"),
+            "the endpoint drain is invoked"
+        );
+        // It runs only after the delete commits — a refused delete must
+        // never touch callers — i.e. after the slot-free `*thread = None`.
+        let del = sched.find("pub fn delete_thread(").unwrap();
+        let del_body = &sched[del..];
+        let free = del_body.find("*thread = None;").expect("slot free exists");
+        let call = del_body
+            .find("fail_dead_ipc_peers(thread_idx)")
+            .expect("sweep call exists");
+        assert!(
+            free < call,
+            "fail_dead_ipc_peers must run after the committed slot free"
+        );
+        // And after the dying mark — the mark must precede every wake.
+        let mark = del_body.find("entry.tcb.dying = true;").expect("dying mark");
+        assert!(mark < call, "the dying mark precedes the peer sweep");
+
+        // ── cap::space drain fan-out ──
+        let space = read_src("kernel/src/cap/space.rs");
+        assert!(
+            space.contains("fn fail_dead_server_endpoints("),
+            "the CAP_SPACE endpoint drain exists"
+        );
+        let fs = space.find("fn fail_dead_server_endpoints(").unwrap();
+        let fs_body = &space[fs..fs + 1600];
+        assert!(
+            fs_body.contains("space.endpoints.iter_mut()") && fs_body.contains("dead_server_drain"),
+            "every endpoint is drained under CAP_SPACE"
+        );
+        assert!(
+            fs_body.contains("unblock_thread_at_gen"),
+            "wakes run generation-gated after the hold is released"
+        );
+
+        // ── Syscall surfaces ──
+        let sc = read_src("kernel/src/syscall/mod.rs");
+        assert!(
+            sc.matches("SendResult::PeerDead => SYS_ERR_IPC_PEER_DEAD").count()
+                + sc.matches("SendResult::PeerDead => break SYS_ERR_IPC_PEER_DEAD").count()
+                + sc.matches("Some(SendResult::PeerDead) => SYS_ERR_IPC_PEER_DEAD").count()
+                + sc.matches("Some(SendResult::PeerDead) => {").count()
+                >= 2,
+            "SYS_SEND and SYS_CALL both surface PeerDead"
+        );
+        // Integration note: the merged send paths exit through
+        // `break`/`break 'rendezvous` (labeled loop forms), so the arm
+        // shapes above count the semantic surface, not one spelling. The
+        // typed error must still reach the caller in both paths:
+        assert!(
+            sc.matches("SYS_ERR_IPC_PEER_DEAD").count() >= 3,
+            "PEER_DEAD reaches SYS_SEND, SYS_CALL, and at least one publish path"
+        );
+        assert!(
+            sc.matches("let server_live =").count() >= 2,
+            "both reply-wait publishes re-validate a still-live server"
+        );
+        assert!(
+            sc.contains("if ep.server_dead()"),
+            "the queued-sender requeue checks the dead latch"
+        );
+        // ── Fault-report fallback handles the new result ──
+        let irq = read_src("kernel/src/arch/x86_64/interrupts.rs");
+        assert!(
+            irq.contains("SendResult::PeerDead"),
+            "fault-report path must not queue onto a dead handler endpoint"
         );
     }
 }
