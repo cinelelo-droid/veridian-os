@@ -82,10 +82,10 @@ def main():
     for n in [1,2]:keep(SCRATCH/f'u69-prepush-checks/cargo-{n}-final.log',f'checks/cargo-{n}.log',True)
     for path in (SCRATCH/'u69-capacity').iterdir():
         if path.suffix=='.log':keep(path,'capacity/'+path.name,True)
-        elif path.suffix in ['.json','.ld']:keep(path,'capacity/'+path.name)
+        elif path.suffix in ['.json','.ld','.toml']:keep(path,'capacity/'+path.name)
     for name in ['carried-host','tests-before-luminance-types','default-accent-contrast']:
         keep(SCRATCH/('u69-'+name+'.log'),'findings/'+name+'.log',True)
-    for name in ['baseline-export-recovery','cache-recovery','replay-cancellation']:
+    for name in ['baseline-export-recovery','cache-recovery','baseline-dedup','replay-cancellation']:
         keep(SCRATCH/('u69-'+name+'.json'),'findings/'+name+'.json')
     for name in ['sdk','process','launch','regression-before-cache-recovery']:
         compressed(SCRATCH/('u69-'+name+'.log'),'findings/environment-'+name+'.log.gz')
@@ -103,6 +103,9 @@ def main():
     keep(SCRATCH/'u69-verified-tcg.log','findings/modal-gesture/runner.log',True)
     keep(SCRATCH/'u69-modal-regression.json','findings/modal-regression.json')
     keep(SCRATCH/'u69-modal-regression.log','findings/modal-regression.log',True)
+    keep(SCRATCH/'u69-modal-regression/pointer_capture_before.rs','findings/modal-regression/pointer_capture_before.rs')
+    keep(SCRATCH/'u69-modal-regression/graphics.rs','findings/modal-regression/graphics.rs')
+    keep(SCRATCH/'u69-modal-regression-build.log','findings/modal-regression/build.log',True)
     compressed(SCRATCH/'u69-regression-before-reader-pin.log','findings/previous-reader-pin.log.gz')
 
     result={'lane':'U69','status':'PASS','implementations':5,'native':'QEMU TCG / Bochs only; no hardware/KVM claim','native_head':session['head'],'session_dirty':session['dirty'],

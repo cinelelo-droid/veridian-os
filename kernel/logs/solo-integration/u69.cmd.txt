@@ -4,7 +4,7 @@ BASE: 71604a189a374abf938d6bb3ec43b0be04db2406
 BRANCH: feat/u69-desktop-expansion
 COMMITS: track u69: (see branch log)
 SCOPE: Calculator; transactional Notes tools and logical-line navigation; visible Terminal capture into a new tab; favourite/recent file references; per-theme session accent choices. Reader/log code sharing and compact inactive draft storage preserve the existing console memory reservation.
-GATES: In progress; carried production GUI204/0 before new tests. Native image must remain within60 slots.
+GATES: Production GUI231/0 (204 carried +27 new); SDK178/0; process71/0; launch113/0; selected source696/0 (690 carried +6 new); inherited43 comparisons reproduced in the same compiled binary against pre-U69 source-only export, not an independently compiled baseline. Default/featured Cargo, ABI105 transitions, fonts11906 bytes, manifest27 members and observer29/0 PASS. Complete corrected native replay in progress; admission55 LOAD +4 main-stack +1 DDENV=60/60.
 DELIVERABLES: console/src/{calculator,text_tools,transcript,file_places,appearance,file_read,console_log}.rs; tools/check-u69-host.py; tools/run-u69-tcg.py; docs/U69_DESKTOP_EXPANSION.md; kernel/logs/u69/validation.json.
 never_touched: kernel/src, shared, init, pm, shell, libveridian, user, userland_rt, tmpfs, registry, assistant, manifest, crates, vfs_server, agent.ld, docs/ring0, docs/audits, frozen ABI, parked files. No new syscall, capability grant, service wire or worker.
 COMPATIBILITY RE-AIMS: U55 now checks the registered F12 calculator and seven dock entries. U62 retains catalog/search/MRU assertions with ten launchable choices and the corresponding final page. U57 retains the paper-margin sample at x230/y110 because the former x350 sample is inside the new favourite control; the Properties fill at x400 remains. No case removed or excluded.
@@ -16,3 +16,19 @@ CONTRAST FINDING: the new preset check initially included the inherited Theme op
 SOURCE-WITNESS RE-AIM: the first selected-source run returned695/1 because U58 still required the reader call to be inlined in file_worker. The witness now binds file_worker to crate::file_read::read and that bridge to the unchanged userland_rt::services::read_file SDK. All capture, completion, revoke and worker-ownership assertions remain. No exclusion added.
 NATIVE FINDING: corrected-observer replay at7997fe649 returnedBOUND after successful Calculator and Notes mutation checkpoints: the original Notes modal capture showed BETA in normal ink because a modal button press still started a document text gesture. The release then cleared the transformed selection. The original verdict, image, UART and captures are retained. Pointer gesture eligibility now excludes the tools modal, matching the existing replace-modal rule. A real press/release regression is run against the historical pointer body and the correction. Final complete replay binds the corrected source.
 ENVIRONMENT FINDING: a full baseline git archive exhausted disk. Remove only that task-owned incomplete export and repeat the predecessor source-only selector (5842 files). The first source compilation also exhausted disk; failed object files, Cargo metadata cache and two obsolete task-owned GUI binaries were removed with per-file SHA/byte receipts. Authored files, evidence and native snapshots remain. Original failing commands/logs and successful repeated checks are retained separately.
+
+REPRODUCTION COMMANDS (actual workspace paths):
+  . "$HOME/.cargo/env"
+  python3 -B tools/check-u69-host.py --output-dir /workspace/scratch/u69-host-final
+  python3 -B tools/check-u48-host.py --output-dir /workspace/scratch/u69-sdk --elf /workspace/scratch/u69-final-tcg/stage/user-bye.elf
+  python3 -B tools/check-u52-host.py --output-dir /workspace/scratch/u69-process
+  python3 -B tools/check-u49-host.py --output-dir /workspace/scratch/u69-launch
+  LD_LIBRARY_PATH=/workspace/scratch/u41-qemu/usr/lib/x86_64-linux-gnu python3 -B tools/run-u69-tcg.py --run-root /workspace/scratch/u69-final-tcg --target-dir /workspace/scratch/veridian-kernel-target --qemu /workspace/scratch/u41-qemu/usr/bin/qemu-system-x86_64 --qemu-data-dir /workspace/scratch/u41-qemu/roms --ovmf-code /workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_CODE_4M.fd --ovmf-vars /workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_VARS_4M.fd --icount 3 --timeout 360
+  CARGO_TARGET_DIR=/workspace/scratch/veridian-kernel-target cargo check -p veridian-kernel --target x86_64-unknown-none
+  CARGO_TARGET_DIR=/workspace/scratch/veridian-kernel-target cargo check -p veridian-kernel -p veridian-shared -p init -p libveridian -p vmm_smoke -p vfs_server -p assistant -p userland_rt -p console -p shell -p tmpfs --features r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm,hypervisor-vmx
+  bash tools/check-abi-freeze.sh
+  python3 -B tools/build-u54-fonts.py --check
+  python3 -B tools/manifest.py check
+  PYTHONPATH=tools python3 -B -m unittest discover -s tools -p 'test_u*_tcg.py'
+  python3 -B kernel/logs/u69/collect-evidence.py
+  The selected argv, environment, binary hash, all43 exclusions and source-only export are in kernel/logs/u69/{regression-command,source-comparison,base-export}.json. Final clean-delivery checks and remote equality follow the evidence commit in /workspace/scratch/u69-prepush-receipt.json and u69-publication.json.
