@@ -27,9 +27,11 @@
 //! - [`channel`] — transport-bound session pump: one
 //!   [`StreamDecoder`](adapter::StreamDecoder) (guest → host), one
 //!   [`Negotiation`](state::Negotiation), one bounded TX queue
-//!   (host → guest), plus the refusal policy for unadmitted extension
-//!   frames. This is the feed point a hypervisor exit handler drives —
-//!   today the SVM COM1 UART model.
+//!   (host → guest), the admission layer that binds the
+//!   ledger/tracker/telemetry machines once `Ready` commits, plus the
+//!   refusal policy for unadmitted extension frames. This is the feed
+//!   point a hypervisor exit handler drives — today the SVM COM1 UART
+//!   model.
 
 #![allow(dead_code)]
 #![allow(unused_imports)]

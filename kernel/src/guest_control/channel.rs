@@ -18,8 +18,8 @@
 //!   (`HelloSent` → `CapsExchanged`, committed to `Ready` here), and only
 //!   frames the seam does not claim reach classification. Extension kinds
 //!   (the `gcp-exec` draft) are gated on the *committed* negotiated bit;
-//!   ratified kinds are classified and counted — ledger admission is the
-//!   next seam above this one.
+//!   ratified kinds are classified, counted, and handed to the admission
+//!   layer ([`Admission`]) — see below.
 //! - **Outbound (host → guest)** — [`arm`](Self::arm) serializes the local
 //!   HELLO into the TX queue (committing the peer deadline), and every
 //!   emitted refusal/response lands in the same queue. The transport pops
@@ -51,13 +51,60 @@
 //! refused adapter-side and counted — no response shape exists for them.
 //! With `gcp-exec` off the kinds are simply unknown and meet the shipped
 //! `UnsupportedMessageType` refusal, also silent.
+//!
+//! ## Admission layer (lane 05 — bound seam)
+//!
+//! Once the negotiation seam commits `Ready`, ratified request/response/
+//! event frames are routed through the real protocol machines — the
+//! `InboundRequestLedger`, `OutboundRequestTracker`, and
+//! `TelemetryMonitor` of `state` — driven against a GCP-2 [`Handshake`]
+//! the channel carries to `Operational`. The HELLO exchange already puts
+//! both version offers and both feature words on the wire, so for a
+//! supervisor-local channel the selection is *derived*, not exchanged:
+//! [`Handshake::begin_negotiation`] computes exactly `select_version`
+//! over the two HELLOs and [`Handshake::confirm_negotiation`] commits it
+//! — no `NEGOTIATE_VERSION` frame is emitted (the peer derives the same
+//! selection from the same HELLOs; a peer that disagrees simply stamps
+//! headers the machines refuse). A session that cannot produce a common
+//! version — or a non-supervisor local role, whose binding needs the
+//! inbound `NEGOTIATE_VERSION` path not wired here — never binds: every
+//! classified frame is refused `Inactive`, fail-closed.
+//!
+//! What admission enforces now (all verdicts are the state machines' own;
+//! the classify counters above stay as the audit trail underneath):
+//!
+//! - duplicate request ids — a byte-identical resend is the ledger's
+//!   `DuplicateIdentical` (idempotent, retained response replayed when
+//!   one exists), a same-id/different-body is `RequestConflict`;
+//! - orphan responses — `apply_response` with no retained outbound
+//!   record is `OrphanResponse` (every response today: this seam still
+//!   has no host→guest request emit to prepare records);
+//! - negotiated-feature violations (`FeatureNotNegotiated`), wrong
+//!   direction (`WrongDirection`), wrong/foreign epoch (`InvalidEpoch`,
+//!   `StaleResponse`), header/version mismatches (`InvalidHeader`,
+//!   `InvalidVersion`), and payload-schema failures (`InvalidPayload`)
+//!   are all refused before any record is retained;
+//! - telemetry sequencing — stale and conflicting heartbeat/health/
+//!   crash sequences are the monitor's `Stale`/`ConflictingDuplicate`
+//!   verdicts, never silently recounted;
+//! - ledger-produced answers (e.g. a `CancelRequest` result, or a
+//!   retained response replayed for a duplicate) are the only new bytes
+//!   on TX — admission refusals themselves are silent + retained in
+//!   `last_admission_error`, matching the negotiation-seam discipline.
 
 use crate::guest_control::adapter::{
-    classify_inbound, negotiation_receive_frame, negotiation_send_hello, AdapterError,
-    InboundClass, StreamDecoder, StreamPoll, StreamStats,
+    classify_inbound, encode_response_frame, negotiation_receive_frame, negotiation_send_hello,
+    AdapterError, InboundClass, StreamDecoder, StreamPoll, StreamStats,
 };
-use crate::guest_control::state::{Negotiation, NegotiationError, NegotiationState};
-use crate::guest_control::wire::{Frame, HelloPayload};
+use crate::guest_control::state::{
+    Handshake, HandshakeState, InboundRequestLedger, InboundResponse, Negotiation,
+    NegotiationError, NegotiationState, OutboundRequestTracker, RequestDisposition, RequestError,
+    RequestMeta, TelemetryConfig, TelemetryDisposition, TelemetryError, TelemetryMeta,
+    TelemetryMonitor,
+};
+use crate::guest_control::wire::{
+    CrashReport, Frame, HealthPayload, HeartbeatPayload, HelloPayload, MessageType,
+};
 #[cfg(feature = "gcp-exec")]
 use crate::guest_control::wire::{Flags, StatusCode, Version, BASE_HEADER_LEN};
 #[cfg(feature = "gcp-exec")]
@@ -119,6 +166,45 @@ pub struct ChannelStats {
     /// (should be unreachable — `Frame::decode` has already enforced
     /// header invariants).
     pub classify_errors: u64,
+    /// Request frames admitted by the inbound ledger — a retained record
+    /// exists (`Accepted`, or `CancelledBeforeArrival` for a pre-cancel
+    /// tombstone hit). Admission is not execution: the request parks in
+    /// the ledger for an operation dispatcher this seam does not have.
+    pub admitted_requests: u64,
+    /// Byte-identical request retransmissions recognized by the ledger
+    /// (`DuplicateIdentical` — never re-admitted; a retained response is
+    /// replayed on TX when one exists).
+    pub duplicate_requests: u64,
+    /// Response frames accepted by the outbound tracker (requires a
+    /// retained outbound record — none is prepared at this seam today,
+    /// so every well-formed response is currently `OrphanResponse`).
+    pub admitted_responses: u64,
+    /// Telemetry events admitted by the monitor with new content.
+    pub admitted_events: u64,
+    /// Telemetry events older than the retained sequence floor — the
+    /// monitor's `Stale` disposition.
+    pub stale_events: u64,
+    /// Byte-identical telemetry retransmissions — `DuplicateIdentical`.
+    pub duplicate_events: u64,
+    /// Inbound frames refused by the admission layer: every
+    /// ledger/tracker/monitor verdict (`RequestConflict`,
+    /// `OrphanResponse`, `FeatureNotNegotiated`, `WrongDirection`,
+    /// `InvalidEpoch`, `InvalidHeader`, `InvalidPayload`, telemetry
+    /// sequencing and header errors), plus every classified frame
+    /// arriving while no operational binding exists (`Inactive`).
+    pub admission_refused: u64,
+    /// The most recent admission refusal — the *reason* a frame was not
+    /// admitted, retained the way `last_negotiation_error` retains seam
+    /// rejections. `None` until the first refusal.
+    pub last_admission_error: Option<AdmissionError>,
+    /// Ledger-produced response frames queued on TX (cancel results and
+    /// retained-response replays — the only registry answers this seam
+    /// emits; refusals themselves stay silent).
+    pub admission_responses_sent: u64,
+    /// A ledger-produced response could not be serialized or had no
+    /// selected version — unreachable for bounded response kinds on a
+    /// bound session; counted, never silently dropped.
+    pub admission_emit_errors: u64,
     /// `EXEC_COMMAND` requests answered `INVALID_STATE` on the wire.
     pub refusal_frames_sent: u64,
     /// Unadmitted extension frames refused adapter-side (no response
@@ -140,6 +226,24 @@ pub struct ChannelStats {
     /// transport FIFO reset ([`clear_tx`](GuestChannel::clear_tx)); a
     /// queued byte is never lost without count.
     pub tx_dropped: u64,
+}
+
+/// Why an inbound frame was refused by the admission layer — the
+/// retained reason behind [`ChannelStats::admission_refused`]. Refusals
+/// are silent on the wire; this is the audit record a transport owner or
+/// serial log reports instead of a fabricated response.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum AdmissionError {
+    /// No operational binding exists — pre-`Ready`, no common version
+    /// across the HELLO offers, a non-supervisor local role (the
+    /// guest-side `NEGOTIATE_VERSION` path is not wired at this seam),
+    /// or after `fail()`. Fail-closed: nothing is admitted.
+    Inactive,
+    /// Request/response admission verdict from the request machines
+    /// (`InboundRequestLedger` / `OutboundRequestTracker`).
+    Request(RequestError),
+    /// Event admission verdict from the telemetry monitor.
+    Telemetry(TelemetryError),
 }
 
 /// Errors on the channel's send/arm surface. Inbound bytes never error
@@ -209,13 +313,287 @@ impl<const CAP: usize> TxQueue<CAP> {
     }
 }
 
+/// Telemetry-monitor thresholds on the channel's caller clock.
+///
+/// `now` reaches the monitor through the last `tick`/`arm` value, so the
+/// liveness thresholds are bring-up placeholders on the caller's tick
+/// domain: they move `LivenessState` only, never admission. The verdicts
+/// this binding exists for — sequence floors, content conflicts, crash
+/// terminality — are threshold-independent. Values are scaled to the SVM
+/// binding's exit-count clock (~60 k tick HELLO window); the event
+/// budget matches the `max_pending_requests` the HELLOs advertise.
+const CHANNEL_TELEMETRY_CONFIG: TelemetryConfig = TelemetryConfig {
+    first_heartbeat_after: 30_000,
+    degraded_after: 45_000,
+    unresponsive_after: 60_000,
+    max_events_per_tick: 16,
+};
+
+// Compile-time proof the constant config passes the monitor's own
+// validation — `TelemetryMonitor::new` below cannot fail on it.
+const _: () = assert!(CHANNEL_TELEMETRY_CONFIG.validate().is_ok());
+
+/// Synthetic correlation id for the locally-derived version selection.
+/// [`Handshake::begin_negotiation`] and [`Handshake::confirm_negotiation`]
+/// pair on it; nothing is ever put on the wire.
+const VERSION_SELECT_ID: u64 = 1;
+
+/// The admission seam bound above `Ready`: the GCP-2 [`Handshake`]
+/// carried to `Operational` from the same bilateral HELLOs the
+/// capability seam consumed, plus the machines that own the real
+/// admission verdicts — [`InboundRequestLedger`] (requests),
+/// [`OutboundRequestTracker`] (responses), and [`TelemetryMonitor`]
+/// (events).
+///
+/// Binding is derived, not exchanged: the wire negotiation at this seam
+/// is HELLO-only, and both HELLOs already carry the version offers and
+/// feature words `select_version` consumes. A supervisor-local channel
+/// therefore runs `begin_negotiation` + `confirm_negotiation` locally at
+/// `Ready` — the exact computation a real `NEGOTIATE_VERSION` exchange
+/// would commit — and starts all three machines on the resulting
+/// operational binding. Anything that cannot produce the selection
+/// (non-supervisor local role, disjoint version offers) leaves `bound`
+/// false: admission refuses `Inactive`, fail-closed.
+struct Admission {
+    handshake: Handshake,
+    inbound: InboundRequestLedger,
+    outbound: OutboundRequestTracker,
+    telemetry: TelemetryMonitor,
+    /// `true` once the handshake is `Operational` and every machine has
+    /// started its initial epoch on the same binding.
+    bound: bool,
+    /// Latest accepted logical tick — the `now` supplied to telemetry
+    /// admission and liveness deadlines.
+    last_tick: u64,
+}
+
+impl Admission {
+    /// Creates an inactive admission layer. The handshake fails only on
+    /// HELLO validation, which `Negotiation::new` already ran on the
+    /// same payload — unreachable in a deterministic machine.
+    fn new(local: HelloPayload) -> Result<Self, NegotiationError> {
+        let handshake = match Handshake::new(local) {
+            Ok(handshake) => handshake,
+            Err(_) => return Err(NegotiationError::InvalidTransition),
+        };
+        // CHANNEL_TELEMETRY_CONFIG is const-proven valid above.
+        let telemetry = match TelemetryMonitor::new(CHANNEL_TELEMETRY_CONFIG) {
+            Ok(monitor) => monitor,
+            Err(_) => return Err(NegotiationError::InvalidDeadline),
+        };
+        Ok(Self {
+            handshake,
+            inbound: InboundRequestLedger::new(),
+            outbound: OutboundRequestTracker::new(),
+            telemetry,
+            bound: false,
+            last_tick: 0,
+        })
+    }
+
+    /// Mirrors `arm`'s local-HELLO send commit into the session machine:
+    /// `Disconnected → TransportReady → LocalHelloReady`. Re-arms are
+    /// legal re-reads of the same committed HELLO, matching the
+    /// capability seam's retransmit semantics.
+    fn local_hello_sent(&mut self) {
+        if self.handshake.state() == HandshakeState::Disconnected {
+            let _ = self.handshake.transport_ready();
+        }
+        let _ = self.handshake.local_hello_to_send();
+    }
+
+    /// Mirrors a peer HELLO the negotiation seam accepted: both machines
+    /// validate the same HELLO identically, so acceptance carries over.
+    fn peer_hello(&mut self, hello: HelloPayload) {
+        let _ = self.handshake.receive_hello(hello);
+    }
+
+    /// Attempts the operational binding after the capability seam
+    /// committed `Ready`. Any gap in the derivation leaves `bound`
+    /// false — fail-closed, nothing is admitted.
+    fn bind(&mut self) {
+        if self.bound || self.handshake.state() != HandshakeState::HelloExchanged {
+            return;
+        }
+        // `begin_negotiation` also enforces the supervisor-local role —
+        // a guest-side channel's selection must arrive on the wire
+        // instead (inbound `NEGOTIATE_VERSION` — not wired here).
+        let Ok(selection) = self.handshake.begin_negotiation(VERSION_SELECT_ID) else {
+            return;
+        };
+        if self
+            .handshake
+            .confirm_negotiation(VERSION_SELECT_ID, selection)
+            .is_err()
+        {
+            return;
+        }
+        // Every epoch start re-validates the same operational binding;
+        // if any disagrees the layer stays inactive.
+        self.bound = self.inbound.start_initial_epoch(&self.handshake).is_ok()
+            && self.outbound.start_initial_epoch(&self.handshake).is_ok()
+            && self
+                .telemetry
+                .start_initial_epoch(&self.handshake, self.last_tick)
+                .is_ok();
+    }
+
+    /// Transport loss: the session drops to `Reconnecting` (peer and
+    /// selection cleared) and the machines terminalize in-flight
+    /// records. Errors are states a machine never reached — e.g.
+    /// disconnect before `Operational` — so they are absorbed.
+    fn disconnect(&mut self, epoch: u64) {
+        let _ = self.handshake.disconnect();
+        let _ = self.inbound.on_disconnect(epoch);
+        let _ = self.outbound.on_disconnect(epoch);
+        let _ = self.telemetry.on_disconnect(epoch);
+        self.bound = false;
+    }
+
+    /// Advances the monitor's liveness deadlines on the caller's clock.
+    /// The only failure mode is a tick regression, which `tick` already
+    /// refused before this runs.
+    fn pump(&mut self, now: u64) {
+        if self.bound {
+            let _ = self.telemetry.advance(now);
+        }
+    }
+
+    /// Queues a ledger-produced response on TX (a cancel result or a
+    /// retained-response replay for a duplicate). This is the only place
+    /// the registry side fabricates bytes: refusals stay silent.
+    fn emit_response<const CAP: usize>(
+        &self,
+        tx: &mut TxQueue<CAP>,
+        epoch: u64,
+        response: &InboundResponse,
+        stats: &mut ChannelStats,
+    ) {
+        let Some(version) = self.handshake.selected_version() else {
+            // `bound` implies `Operational`, which implies a selection —
+            // unreachable; counted, never silently dropped.
+            stats.admission_emit_errors += 1;
+            return;
+        };
+        let mut out = [0u8; 256];
+        match encode_response_frame(response, epoch, version, &mut out) {
+            Ok(len) => {
+                enqueue_tx(tx, &out[..len], stats);
+                stats.admission_responses_sent += 1;
+            }
+            Err(_) => stats.admission_emit_errors += 1,
+        }
+    }
+
+    /// Routes a ratified request frame through the inbound ledger.
+    fn admit_request<const CAP: usize>(
+        &mut self,
+        tx: &mut TxQueue<CAP>,
+        epoch: u64,
+        meta: RequestMeta,
+        payload: &[u8],
+        stats: &mut ChannelStats,
+    ) {
+        if !self.bound {
+            stats.admission_refused += 1;
+            stats.last_admission_error = Some(AdmissionError::Inactive);
+            return;
+        }
+        match self.inbound.admit_request(&self.handshake, meta, payload) {
+            Ok((RequestDisposition::DuplicateIdentical, response)) => {
+                stats.duplicate_requests += 1;
+                if let Some(response) = response {
+                    self.emit_response(tx, epoch, &response, stats);
+                }
+            }
+            Ok((_, response)) => {
+                stats.admitted_requests += 1;
+                if let Some(response) = response {
+                    self.emit_response(tx, epoch, &response, stats);
+                }
+            }
+            Err(error) => {
+                stats.admission_refused += 1;
+                stats.last_admission_error = Some(AdmissionError::Request(error));
+            }
+        }
+    }
+
+    /// Routes a ratified response frame through the outbound tracker.
+    fn apply_response(&mut self, meta: RequestMeta, payload: &[u8], stats: &mut ChannelStats) {
+        if !self.bound {
+            stats.admission_refused += 1;
+            stats.last_admission_error = Some(AdmissionError::Inactive);
+            return;
+        }
+        match self.outbound.apply_response(&self.handshake, meta, payload) {
+            Ok(_) => stats.admitted_responses += 1,
+            Err(error) => {
+                stats.admission_refused += 1;
+                stats.last_admission_error = Some(AdmissionError::Request(error));
+            }
+        }
+    }
+
+    /// Routes a ratified event frame through the telemetry monitor.
+    /// `Hello` can never reach here — the negotiation seam claims it.
+    fn admit_event(&mut self, meta: RequestMeta, payload: &[u8], stats: &mut ChannelStats) {
+        if !self.bound {
+            stats.admission_refused += 1;
+            stats.last_admission_error = Some(AdmissionError::Inactive);
+            return;
+        }
+        let telemetry_meta = TelemetryMeta {
+            message_type: meta.message_type,
+            flags: meta.flags,
+            request_id: meta.request_id,
+            epoch: meta.epoch,
+            service_id: meta.service_id,
+            status: meta.status,
+            version: meta.version,
+        };
+        let now = self.last_tick;
+        let result = match meta.message_type {
+            MessageType::Heartbeat => HeartbeatPayload::decode(payload)
+                .map_err(TelemetryError::InvalidPayload)
+                .and_then(|report| {
+                    self.telemetry
+                        .accept_heartbeat(&self.handshake, telemetry_meta, report, now)
+                }),
+            MessageType::ReportHealth => HealthPayload::decode(payload)
+                .map_err(TelemetryError::InvalidPayload)
+                .and_then(|report| {
+                    self.telemetry
+                        .accept_health(&self.handshake, telemetry_meta, report, now)
+                }),
+            MessageType::ReportCrash => CrashReport::decode(payload)
+                .map_err(TelemetryError::InvalidPayload)
+                .and_then(|report| {
+                    self.telemetry
+                        .accept_crash(&self.handshake, telemetry_meta, report, now)
+                }),
+            _ => Err(TelemetryError::InvalidHeader),
+        };
+        match result {
+            Ok(TelemetryDisposition::Accepted) => stats.admitted_events += 1,
+            Ok(TelemetryDisposition::DuplicateIdentical) => stats.duplicate_events += 1,
+            Ok(TelemetryDisposition::Stale) => stats.stale_events += 1,
+            Err(error) => {
+                stats.admission_refused += 1;
+                stats.last_admission_error = Some(AdmissionError::Telemetry(error));
+            }
+        }
+    }
+}
+
 /// Transport-bound GCP session: one resyncing decoder, one negotiation
-/// machine, one TX queue. This is the feed point a hypervisor exit
-/// handler (or a userland bridge pump) calls; it owns no OS or device
-/// types itself.
+/// machine, one TX queue, and the admission layer the `Ready` commit
+/// binds. This is the feed point a hypervisor exit handler (or a
+/// userland bridge pump) calls; it owns no OS or device types itself.
 pub struct GuestChannel<const RX_CAP: usize = CHANNEL_RX_CAPACITY, const TX_CAP: usize = CHANNEL_TX_CAPACITY> {
     decoder: StreamDecoder<RX_CAP>,
     negotiation: Negotiation,
+    admission: Admission,
     tx: TxQueue<TX_CAP>,
     /// Session epoch sourced from the local HELLO; stamped on every
     /// outbound frame this channel emits.
@@ -231,6 +609,8 @@ impl<const RX_CAP: usize, const TX_CAP: usize> core::fmt::Debug
         // identity is the machine state plus counters.
         f.debug_struct("GuestChannel")
             .field("state", &self.negotiation.state())
+            .field("handshake", &self.admission.handshake.state())
+            .field("bound", &self.admission.bound)
             .field("negotiated", &self.negotiation.negotiated_features())
             .field("tx_pending", &self.tx.len())
             .field("stats", &self.stats)
@@ -248,6 +628,7 @@ impl<const RX_CAP: usize, const TX_CAP: usize> GuestChannel<RX_CAP, TX_CAP> {
         Ok(Self {
             decoder: StreamDecoder::new(),
             negotiation,
+            admission: Admission::new(local)?,
             tx: TxQueue::new(),
             epoch: local.epoch,
             stats: ChannelStats::default(),
@@ -257,6 +638,35 @@ impl<const RX_CAP: usize, const TX_CAP: usize> GuestChannel<RX_CAP, TX_CAP> {
     /// The negotiation machine (read-only view for gating and logging).
     pub const fn negotiation(&self) -> &Negotiation {
         &self.negotiation
+    }
+
+    /// Whether the admission layer is bound: the session is `Ready` and
+    /// the carried GCP-2 handshake reached `Operational` with all three
+    /// machines started. When `false`, every classified frame is refused
+    /// `Inactive` — fail-closed, the classify counters still audit it.
+    pub const fn admission_bound(&self) -> bool {
+        self.admission.bound
+    }
+
+    /// The GCP-2 session machine the admission layer is keyed on
+    /// (read-only audit view).
+    pub const fn handshake(&self) -> &Handshake {
+        &self.admission.handshake
+    }
+
+    /// The inbound request ledger (read-only audit view).
+    pub const fn inbound(&self) -> &InboundRequestLedger {
+        &self.admission.inbound
+    }
+
+    /// The outbound request tracker (read-only audit view).
+    pub const fn outbound(&self) -> &OutboundRequestTracker {
+        &self.admission.outbound
+    }
+
+    /// The telemetry monitor (read-only audit view).
+    pub const fn telemetry(&self) -> &TelemetryMonitor {
+        &self.admission.telemetry
     }
 
     /// Cumulative channel accounting.
@@ -297,6 +707,11 @@ impl<const RX_CAP: usize, const TX_CAP: usize> GuestChannel<RX_CAP, TX_CAP> {
         let mut out = [0u8; 256];
         let len = negotiation_send_hello(&mut self.negotiation, now, &mut out)
             .map_err(ChannelError::Adapter)?;
+        // The GCP-2 machine sees the same send commit — its
+        // `LocalHelloReady` is what lets a later peer HELLO reach
+        // `HelloExchanged`, the state `bind` requires.
+        self.admission.local_hello_sent();
+        self.admission.last_tick = now;
         let dropped = self.tx.enqueue(&out[..len]);
         self.stats.tx_queued += (len - dropped) as u64;
         self.stats.tx_dropped += dropped as u64;
@@ -329,11 +744,25 @@ impl<const RX_CAP: usize, const TX_CAP: usize> GuestChannel<RX_CAP, TX_CAP> {
                         match negotiation_receive_frame(&mut self.negotiation, &frame) {
                             Ok(true) => {
                                 self.stats.hello_accepted += 1;
+                                // The accepted peer HELLO drives the
+                                // carried GCP-2 machine too — identical
+                                // validation, so acceptance is guaranteed.
+                                if let Ok(hello) = HelloPayload::decode(frame.payload) {
+                                    self.admission.peer_hello(hello);
+                                }
                                 if self.negotiation.state()
                                     == NegotiationState::CapsExchanged
                                 {
                                     match self.negotiation.commit() {
-                                        Ok(_) => self.stats.ready_commits += 1,
+                                        Ok(_) => {
+                                            self.stats.ready_commits += 1;
+                                            // `Ready` commits the
+                                            // capability bits; `bind`
+                                            // derives the operational
+                                            // session the admission
+                                            // layer keys on.
+                                            self.admission.bind();
+                                        }
                                         Err(error) => {
                                             self.stats.negotiation_errors += 1;
                                             self.stats.last_negotiation_error =
@@ -345,6 +774,7 @@ impl<const RX_CAP: usize, const TX_CAP: usize> GuestChannel<RX_CAP, TX_CAP> {
                             Ok(false) => Self::route_frame(
                                 &mut self.tx,
                                 &mut self.negotiation,
+                                &mut self.admission,
                                 self.epoch,
                                 &mut self.stats,
                                 &frame,
@@ -354,6 +784,12 @@ impl<const RX_CAP: usize, const TX_CAP: usize> GuestChannel<RX_CAP, TX_CAP> {
                                 self.stats.last_negotiation_error = Some(error);
                             }
                         }
+                        // A negotiation that failed on semantics —
+                        // conflicting HELLO, stale/future epoch, a bad
+                        // commit — must tear the binding down exactly
+                        // like `fail()` does: otherwise `bound` would
+                        // keep admitting frames on a dead session.
+                        self.drop_admission_if_failed();
                     }
                     self.decoder.consume();
                 }
@@ -364,19 +800,46 @@ impl<const RX_CAP: usize, const TX_CAP: usize> GuestChannel<RX_CAP, TX_CAP> {
     /// Pumps the negotiation deadline on the caller's logical clock.
     /// Terminal states ignore ticks; the error (timeout) is counted, not
     /// returned — a `Failed` machine is observable via
-    /// [`negotiation`](Self::negotiation) and never admits again.
+    /// [`negotiation`](Self::negotiation) and never admits again. An
+    /// accepted tick also feeds the telemetry monitor's liveness
+    /// deadlines and becomes the `now` seen by event admission.
     pub fn tick(&mut self, now: u64) {
-        if let Err(error) = self.negotiation.tick(now) {
-            self.stats.negotiation_errors += 1;
-            self.stats.last_negotiation_error = Some(AdapterError::Negotiation(error));
+        match self.negotiation.tick(now) {
+            Ok(()) => {
+                self.admission.last_tick = now;
+                self.admission.pump(now);
+            }
+            Err(error) => {
+                self.stats.negotiation_errors += 1;
+                self.stats.last_negotiation_error = Some(AdapterError::Negotiation(error));
+                // Deadline timeout (or any other terminal transition)
+                // drops the admission binding too — same teardown as
+                // `fail()`.
+                self.drop_admission_if_failed();
+            }
+        }
+    }
+
+    /// Mirrors a terminal `Failed` negotiation into the admission
+    /// layer: the session drops to `Reconnecting` and in-flight
+    /// records terminalize exactly as [`fail`](Self::fail) does — a
+    /// channel that died on negotiation semantics (conflicting HELLO,
+    /// epoch contradiction, timeout) must not keep admitting frames.
+    /// No-op unless a binding was ever established.
+    fn drop_admission_if_failed(&mut self) {
+        if self.negotiation.state() == NegotiationState::Failed && self.admission.bound {
+            self.admission.disconnect(self.epoch);
         }
     }
 
     /// Terminal veto — transport loss or teardown. The negotiated set
     /// does not outlive its transport; extension frames are refused from
-    /// this point on.
+    /// this point on, and the admission layer disconnects: the session
+    /// drops to `Reconnecting`, in-flight records terminalize, and every
+    /// later frame is refused `Inactive`.
     pub fn fail(&mut self) {
         self.negotiation.fail();
+        self.admission.disconnect(self.epoch);
     }
 
     /// Drops every queued host → guest byte — the transport's FIFO-reset
@@ -390,17 +853,19 @@ impl<const RX_CAP: usize, const TX_CAP: usize> GuestChannel<RX_CAP, TX_CAP> {
 
     /// Routes one non-HELLO frame: extension dispatch under `gcp-exec`
     /// (gated on the committed negotiated bit, refusals per the documented
-    /// policy), else ratified classification counted for the ledger seam
-    /// that follows.
+    /// policy), else ratified classification — counted for audit, then
+    /// routed through the admission layer (`Admission`) which owns every
+    /// admit/refuse verdict.
     fn route_frame(
         tx: &mut TxQueue<TX_CAP>,
         negotiation: &mut Negotiation,
+        admission: &mut Admission,
         epoch: u64,
         stats: &mut ChannelStats,
         frame: &Frame<'_>,
     ) {
         #[cfg(not(feature = "gcp-exec"))]
-        let _ = (tx, negotiation, epoch);
+        let _ = negotiation;
         #[cfg(feature = "gcp-exec")]
         {
             match classify_exec(frame, negotiation) {
@@ -437,9 +902,18 @@ impl<const RX_CAP: usize, const TX_CAP: usize> GuestChannel<RX_CAP, TX_CAP> {
             }
         }
         match classify_inbound(frame) {
-            Ok(InboundClass::Request(_)) => stats.registry_requests += 1,
-            Ok(InboundClass::Response(_)) => stats.registry_responses += 1,
-            Ok(InboundClass::Event(_)) => stats.registry_events += 1,
+            Ok(InboundClass::Request(meta)) => {
+                stats.registry_requests += 1;
+                admission.admit_request(tx, epoch, meta, frame.payload, stats);
+            }
+            Ok(InboundClass::Response(meta)) => {
+                stats.registry_responses += 1;
+                admission.apply_response(meta, frame.payload, stats);
+            }
+            Ok(InboundClass::Event(meta)) => {
+                stats.registry_events += 1;
+                admission.admit_event(meta, frame.payload, stats);
+            }
             Err(AdapterError::UnsupportedMessageType(_)) => stats.unsupported_kinds += 1,
             Err(_) => stats.classify_errors += 1,
         }
