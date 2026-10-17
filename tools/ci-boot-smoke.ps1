@@ -1410,16 +1410,23 @@ try {
                 # repeatable (no retype failure, no truncated output).
                 @{ Command = 'mem'; Expected = 'System Telemetry Statistics:' },
                 @{ Command = 'mem'; Expected = 'System Telemetry Statistics:' },
-                # `run` is backed by the spawn service (lane-01): a real
-                # spawn consumes a task-table row until `kill` reclaims
-                # it, so the default set exercises the deterministic
-                # error paths — live spawn+kill runs via -ExtraShellSteps.
+                # LANE-03 dynamic-spawn lifecycle gate: `run hello` claims
+                # dynamic row 0, `kill 0` reaps it (TCB delete, then
+                # cnode/endpoint/scratch revoke with the doomed VSpace
+                # reaped kernel-side), and the second `run hello` must
+                # spawn on the reclaimed row - proving slots reusable.
+                # The trailing `kill 0` reaps the respawn so the
+                # deterministic battery below sees an empty table.
+                @{ Command = 'run hello'; Expected = 'component spawned' },
+                @{ Command = 'tasks'; Expected = 'run-spawned tasks' },
+                @{ Command = 'kill 0'; Expected = 'kill: task 0 terminated' },
+                @{ Command = 'run hello'; Expected = 'component spawned' },
+                @{ Command = 'kill 0'; Expected = 'kill: task 0 terminated' },
+                # `run` is backed by the spawn service (lane-01): the
+                # deterministic error paths below, plus the lane-01
+                # second-tier console commands.
                 @{ Command = 'run ..'; Expected = 'invalid component name' },
                 @{ Command = 'run nosuch'; Expected = 'not found' },
-                # Lane-01 second-tier console commands. Error paths are
-                # deterministic; a real `run` spawn consumes a spawn row
-                # forever, so the default set exercises not-found / not-ELF
-                # instead (use -ExtraShellSteps for a live spawn+kill).
                 @{ Command = 'ver'; Expected = 'VeridianOS v0.1.0' },
                 @{ Command = 'uname'; Expected = 'VeridianOS v0.1.0' },
                 @{ Command = 'uptime'; Expected = 'up ' },

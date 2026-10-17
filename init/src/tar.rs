@@ -63,7 +63,7 @@ impl<'a> TarArchive<'a> {
     }
 
     /// Iterate every member header in order, yielding
-    /// `(name, size)` per entry. Lane-01 `ls`: the spawn service uses
+    /// `(name, size)` per entry. The spawn service's `ls` op uses
     /// this to enumerate the initramfs — `find_file` alone cannot list.
     /// Names longer than the 100-byte ustar field are skipped (they
     /// cannot occur in our generated archives, which use plain short

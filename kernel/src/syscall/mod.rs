@@ -1564,7 +1564,12 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
             // Record the teardown intent BEFORE destroying anything: a
             // full pending table refuses with the process fully intact.
-            if !scheduler::record_pending_exit(self_idx, own_vspace) {
+            // LANE-03: the generation stamps the exact dying thread - a
+            // recycled index can never have its teardown reaped under a
+            // new-generation occupant.
+            let self_gen =
+                scheduler::with_tcb_mut(self_idx, |tcb| tcb.generation).unwrap_or(0);
+            if !scheduler::record_pending_exit(self_idx, self_gen, own_vspace) {
                 crate::serial_println!(
                     "[SYSCALL] SYS_PROCESS_EXIT: refused — pending-exit table full"
                 );
@@ -1576,7 +1581,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             if let Err(err) = crate::cap::space::destroy_cspace(&own_cspace) {
                 // R-19-3 §3.10: the pending-exit record was speculative —
                 // a failed destroy must release it, not leak the slot.
-                scheduler::release_pending_exit(self_idx);
+                scheduler::release_pending_exit(self_idx, self_gen);
                 crate::serial_println!("[SYSCALL] SYS_PROCESS_EXIT: cspace destroy: {}", err);
                 return u64::MAX;
             }

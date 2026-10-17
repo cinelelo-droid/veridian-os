@@ -28,6 +28,7 @@ use libveridian::types::*;
 use runtime::*;
 use veridian_shared::syscall_abi::*;
 
+mod dynrows;
 mod elfplan;
 mod loader;
 mod registry_srv;
@@ -2400,7 +2401,12 @@ fn sender_loop(_endpoint_cptr: u64) -> ! {
         }
     }
 
-    // -- Interactive services first: console server + shell --
+    // -- Interactive services first: spawn server + console + shell --
+    // The spawn service is provisioned inside `validate_console_and_shell`
+    // itself (its endpoint mint targets the shell CSpace created there).
+    // A failed service degrades to a shell without `run` — the mint is
+    // skipped and every CALL fails closed, so boot continues either way.
+
     // The console server and the interactive shell are persistent
     // user-facing services, not self-tests — spawn them before the
     // validation gauntlet so the shell stays reachable even if a later
@@ -2833,6 +2839,11 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
 
         if initramfs_size > 0 {
             print("[init] Initramfs loaded successfully at ring 3!\n");
+            // Lane-03 spawn service: keep the archive reachable after
+            // this scope ends so the spawn server can resolve `run
+            // <name>` lookups for the life of the boot.
+            INITRAMFS_BASE.store(initramfs_ptr as u64, Ordering::Release);
+            INITRAMFS_LEN.store(initramfs_size as u64, Ordering::Release);
 
             // Create the Registry Endpoint
             if crate::runtime::retype_endpoint(crate::runtime::CPTR_REGISTRY_ENDPOINT) == u64::MAX {
@@ -4762,687 +4773,6 @@ extern "C" fn serial_input_thread_entry() -> ! {
     }
 }
 
-// ── Lane-01 `run <name>`: init-mediated component spawn service ───────
-//
-// The interactive shell is a separate Ring-3 process with a minimal
-// CSpace (wait/signal notifications only) — it cannot retype, map, or
-// spawn anything itself. `run <name>` therefore goes through this
-// service: the shell SYS_CALLs a dedicated endpoint with the component
-// name packed into message words; this server thread — a managed thread
-// inside init's own VSpace/CSpace — resolves the name in the initramfs
-// component registry and calls `loader::spawn_component`. All cap
-// authority (untyped retype, CNode ops, VSpace creation, TCB control)
-// stays inside init: the shell only ever holds a WRITE endpoint cap.
-
-/// Initramfs location published by `_start` so the spawn server can
-/// resolve component names long after the boot-time spawn phase ran.
-static INITRAMFS_BASE: AtomicU64 = AtomicU64::new(0);
-static INITRAMFS_LEN: AtomicU64 = AtomicU64::new(0);
-
-/// Root-CNode slots for the spawn service itself.
-const CPTR_SPAWN_ENDPOINT: u64 = 142;
-const CPTR_SPAWN_TCB: u64 = 143;
-/// Slot inside the shell's own CSpace where the spawn endpoint cap is
-/// minted (shell CSpace layout: 0=self, 10=wait notif, 11=console notif).
-const SHELL_CSPACE_SPAWN_SLOT: u64 = 12;
-
-/// `run` request: word0 of the SYS_CALL payload carries this opcode.
-const SPAWN_OP_RUN: u64 = 1;
-/// `ls`/`lsinit`: enumerate initramfs members into the svc page.
-const SPAWN_OP_LS: u64 = 2;
-/// `tasks`/`threads`: dump the run-spawned component table into the
-/// svc page.
-const SPAWN_OP_TASKS: u64 = 3;
-/// `kill <idx>`: SYS_TCB_DELETE the TCB of run-spawn row `out.words[1]`.
-const SPAWN_OP_KILL: u64 = 4;
-/// `cat <name>`: copy the named initramfs member's raw bytes into the
-/// svc span (words[1..=7] carry the name, same wire format as `run`).
-const SPAWN_OP_READ: u64 = 5;
-/// `hexdump <name>`: same lookup, but the server formats a hex+ASCII
-/// listing into the svc span - printable output even for binaries.
-const SPAWN_OP_HEXDUMP: u64 = 6;
-/// Label used on both the request and the reply for log-line auditing.
-const SPAWN_LABEL: u64 = 0x5255_4E00; // "RUN\0"
-const SPAWN_REPLY_OK: u64 = 0;
-const SPAWN_REPLY_NOT_FOUND: u64 = 1;
-const SPAWN_REPLY_SPAWN_FAILED: u64 = 2;
-const SPAWN_REPLY_TABLE_FULL: u64 = 3;
-const SPAWN_REPLY_BAD_NAME: u64 = 4;
-const SPAWN_REPLY_BAD_OP: u64 = 5;
-/// Name resolved in the initramfs but the member bytes are not an ELF
-/// image (e.g. `run dummy.safetensors`) — distinct from NOT_FOUND so the
-/// shell can tell "typo" apart from "not a program".
-const SPAWN_REPLY_NOT_ELF: u64 = 6;
-/// `kill <idx>`: row index outside 0..DYN_SPAWN_NEXT (never spawned).
-const SPAWN_REPLY_BAD_INDEX: u64 = 7;
-/// `kill <idx>`: row exists but its thread is already gone (killed or
-/// exited) — deleting again would target a stale TCB binding.
-const SPAWN_REPLY_NOT_RUNNING: u64 = 8;
-/// `kill <idx>`: SYS_TCB_DELETE refused (target owns a core switch
-/// slot / mid switch-out / in a vCPU run) — transient, retryable.
-const SPAWN_REPLY_KILL_FAILED: u64 = 9;
-/// `cat <name>`: the member exists but its size exceeds the svc span -
-/// the file is rejected whole rather than silently truncated
-/// mid-content, so the shell can print a precise "too large" message.
-const SPAWN_REPLY_TOO_BIG: u64 = 10;
-/// `cat <name>`: the member holds non-printable bytes. `cat` is a text
-/// viewer - a raw binary dump would spray the console queue with
-/// control codes, so the server refuses and the shell points the user
-/// at `hexdump` instead.
-const SPAWN_REPLY_BINARY: u64 = 11;
-/// Data-op reply tag: reply word0 = SPAWN_REPLY_DATA | page_byte_len.
-/// Bit 63 is impossible to confuse with the small status codes above —
-/// but it IS set in the u64::MAX-class error sentinels, so the shell
-/// must test IPC errors BEFORE testing this tag.
-const SPAWN_REPLY_DATA: u64 = 1 << 63;
-
-/// Lane-01 bulk-output channel: two contiguous 4 KiB frames shared
-/// between init (spawn-srv formats `ls`/`tasks`/`cat`/`hexdump`
-/// replies here, RW) and the shell
-/// (read-only). Mapped at the same vaddr in both VSpaces. The IPC reply
-/// carries the byte count (SPAWN_REPLY_DATA|len), so a full listing
-/// costs exactly one SYS_CALL round-trip — the alternative (packing
-/// output into reply words) is impossible: the reply direction carries
-/// word0+label only, no extra words.
-const CPTR_SHELL_SVC_FRAME: u64 = 2004;
-/// Second svc-page frame (the upper half of the span). Slot 2005 sits
-/// in the free gap between the shell control caps (2000..2004) and the
-/// shell code-frame window (2010+).
-const CPTR_SHELL_SVC_FRAME_HI: u64 = 2005;
-const SVC_PAGE_VADDR: u64 = 0x9400_0000;
-const SVC_PAGE_SIZE: usize = 4096;
-/// Total writable span behind SVC_PAGE_VADDR (both pages, contiguous).
-/// `cat` accepts members up to this size; `ls`/`tasks` simply get more
-/// listing headroom than the original single page.
-const SVC_SPAN_SIZE: usize = SVC_PAGE_SIZE * 2;
-/// `hexdump` input cap: at 80 bytes per 16-byte output line this keeps
-/// a full dump inside the span (64 lines ~ 5 KiB) with room for the
-/// truncation trailer.
-const HEXDUMP_MAX_BYTES: usize = 1024;
-
-/// Spawn-service thread stack: the kernel's auto-provisioned user stack
-/// (`user_stack_top == 0`) is a single 4 KiB page — far too small for
-/// the OP_RUN path, which walks the initramfs tar and parses/loads ELF
-/// headers (ElfImage::parse + spawn_component). Provision 64 KiB of
-/// RW stack pages in init's VSpace instead and pass an explicit top.
-/// Slots 2100.. are free (shell rodata frames end below 2094).
-const CPTR_SPAWN_STACK_FRAME_BASE: u64 = 2100;
-const SPAWN_SRV_STACK_PAGES: u64 = 16;
-const SPAWN_SRV_STACK_VADDR: u64 = 0x9500_0000;
-/// Set once the frame is mapped into init's VSpace; spawn-srv refuses
-/// data ops until then so a torn-down Phase 6 can never write an
-/// unmapped page from the service thread.
-static SVC_PAGE_LIVE: AtomicBool = AtomicBool::new(false);
-
-/// Component name wire format: up to 7 extra u64 words = 56 bytes.
-const SPAWN_NAME_MAX: usize = 48;
-/// Dynamic-spawn rows: (cnode, tcb, endpoint, scratch) per component,
-/// disjoint from every boot-time slot window. The cnode/tcb pair lives
-/// in the agent-pattern block 250+row*10/251+row*10 (agent_idx 5..=8
-/// are never used by boot-time agents); the endpoint/scratch pair lives
-/// at 144+row*4/145+row*4 — NOT the old 350+row*10 window, which the
-/// merged VFS server claims as its frame window (342..490).
-const DYN_SPAWN_MAX: u64 = 4;
-/// Single root frame slot recycled for every mapped component page.
-/// Slot 493 sits in the free gap between the AGENT_MEM grant tanks
-/// (491/492 — the old 492 assignment collided with tank 2) and the
-/// agent frame window base (500).
-const DYN_FRAME_RECYCLE_SLOT: u64 = 493;
-/// Bounded heap grant per component (64 × 4 KiB = 256 KiB) at
-/// AGENT_HEAP_BASE, sourced from the bootstrap untyped — never from the
-/// exhausted AGENT_MEM pool that boot-time agents draw on.
-const DYN_HEAP_PAGES: u64 = 64;
-
-static DYN_SPAWN_NEXT: AtomicU64 = AtomicU64::new(0);
-
-/// One `run`-spawned component's bookkeeping row, filled by the spawn
-/// service on successful spawn. `name` holds the raw bytes the user
-/// typed (no NUL); `alive` flips false on an acknowledged `kill`.
-/// A component that exits on its own still shows "spawned" — the
-/// kernel reaps the thread but delivers no exit notification to the
-/// spawn service (no such verb exists), so the table is authoritative
-/// for kill-history only.
-#[derive(Clone, Copy)]
-struct DynTask {
-    alive: bool,
-    name_len: u8,
-    name: [u8; SPAWN_NAME_MAX],
-}
-const DYN_TASK_EMPTY: DynTask = DynTask {
-    alive: false,
-    name_len: 0,
-    name: [0; SPAWN_NAME_MAX],
-};
-/// Only the spawn-server thread reads/writes this table (requests
-/// serialize on the endpoint), so plain cells under `static mut` +
-/// `&raw` access are sound — no second accessor exists to race.
-static mut DYN_TASKS: [DynTask; DYN_SPAWN_MAX as usize] = [DYN_TASK_EMPTY; DYN_SPAWN_MAX as usize];
-
-/// Byte-wise writer over the shared svc span (init-side mapping at
-/// SVC_PAGE_VADDR). Bounded: every write is checked against
-/// SVC_SPAN_SIZE; `full` latches the truncation so callers can append
-/// a trailer. Stale bytes beyond `pos` are never republished — the
-/// reply word carries `pos` as the authoritative length.
-struct SvcWriter {
-    pos: usize,
-    full: bool,
-}
-impl SvcWriter {
-    fn new() -> Self {
-        Self {
-            pos: 0,
-            full: false,
-        }
-    }
-    fn byte(&mut self, b: u8) {
-        if self.pos >= SVC_SPAN_SIZE {
-            self.full = true;
-            return;
-        }
-        unsafe {
-            core::ptr::write_volatile((SVC_PAGE_VADDR as *mut u8).add(self.pos), b);
-        }
-        self.pos += 1;
-    }
-    fn bytes(&mut self, s: &[u8]) {
-        for &b in s {
-            self.byte(b);
-        }
-    }
-    /// Decimal, right-aligned in `width` columns (space-padded).
-    fn u64_pad(&mut self, val: u64, width: usize) {
-        let mut buf = [0u8; 20];
-        let mut n = 0usize;
-        let mut v = val;
-        if v == 0 {
-            buf[0] = b'0';
-            n = 1;
-        }
-        while v > 0 {
-            buf[n] = b'0' + (v % 10) as u8;
-            n += 1;
-            v /= 10;
-        }
-        let mut pad = width.saturating_sub(n);
-        while pad > 0 {
-            self.byte(b' ');
-            pad -= 1;
-        }
-        while n > 0 {
-            n -= 1;
-            self.byte(buf[n]);
-        }
-    }
-    fn u64_dec(&mut self, val: u64) {
-        self.u64_pad(val, 0);
-    }
-    /// Room check for a worst-case line of `need` bytes (entry names
-    /// can reach 100 bytes) so a truncated tail is a clean trailer
-    /// line instead of a half-written row.
-    fn room(&self, need: usize) -> bool {
-        self.pos + need <= SVC_SPAN_SIZE
-    }
-    /// One lowercase hex digit - arithmetic instead of a table lookup
-    /// so no bounds check can panic inside the service thread.
-    fn nib(&mut self, n: u8) {
-        let d = n & 0xF;
-        self.byte(if d < 10 { b'0' + d } else { b'a' + (d - 10) });
-    }
-    /// `digits` lowercase hex nibbles of `val`, most significant first
-    /// - the hexdump offset column.
-    fn hex_val(&mut self, val: u64, digits: usize) {
-        let mut i = digits;
-        while i > 0 {
-            i -= 1;
-            self.nib(((val >> (i * 4)) & 0xF) as u8);
-        }
-    }
-    /// Two lowercase hex digits + trailing space - the hexdump cell.
-    fn hex_cell(&mut self, b: u8) {
-        self.nib(b >> 4);
-        self.nib(b);
-        self.byte(b' ');
-    }
-}
-
-/// Spawn-service request dispatcher. The shell holds only a WRITE cap
-/// on CPTR_SPAWN_ENDPOINT, so every op lands here serialized on the
-/// service thread.
-fn handle_spawn_request(word0: u64, out: &RecvOutput) -> u64 {
-    match word0 {
-        SPAWN_OP_RUN => spawn_op_run(out),
-        SPAWN_OP_LS => spawn_op_ls(),
-        SPAWN_OP_TASKS => spawn_op_tasks(),
-        SPAWN_OP_KILL => spawn_op_kill(out.words[1]),
-        SPAWN_OP_READ => spawn_op_read(out, false),
-        SPAWN_OP_HEXDUMP => spawn_op_read(out, true),
-        _ => {
-            print("[spawn-srv] bad op word0\n");
-            SPAWN_REPLY_BAD_OP
-        }
-    }
-}
-
-/// `ls`/`lsinit`: enumerate initramfs members into the svc page —
-/// header with the entry count, then one `  <size>  <name>` line each.
-/// Reply: SPAWN_REPLY_DATA|written_len.
-fn spawn_op_ls() -> u64 {
-    if !SVC_PAGE_LIVE.load(Ordering::Acquire) {
-        print("[spawn-srv] ls refused: svc page not mapped\n");
-        return SPAWN_REPLY_SPAWN_FAILED;
-    }
-    let base = INITRAMFS_BASE.load(Ordering::Acquire);
-    let len = INITRAMFS_LEN.load(Ordering::Acquire);
-    if base == 0 || len == 0 {
-        print("[spawn-srv] ls: no initramfs published\n");
-        return SPAWN_REPLY_SPAWN_FAILED;
-    }
-    let archive = tar::TarArchive::new(base as *const u8, len as usize);
-    let mut count = 0usize;
-    archive.for_each_entry(|_, _| count += 1);
-    let mut w = SvcWriter::new();
-    w.bytes(b"initramfs contents (");
-    w.u64_dec(count as u64);
-    w.bytes(b" entries):\r\n");
-    archive.for_each_entry(|name, size| {
-        // Worst-case line: 2 + 8 + 2 + 100 + 2 = 114 bytes.
-        if w.room(114) {
-            w.bytes(b"  ");
-            w.u64_pad(size as u64, 8);
-            w.bytes(b"  ");
-            w.bytes(name.as_bytes());
-            w.bytes(b"\r\n");
-        } else {
-            w.full = true;
-        }
-    });
-    if w.full {
-        w.bytes(b"  ... (truncated)\r\n");
-    }
-    print("[spawn-srv] ls served ");
-    print_u64(count as u64);
-    print(" initramfs entries\n");
-    SPAWN_REPLY_DATA | (w.pos as u64)
-}
-
-/// `tasks`/`threads`: dump the run-spawn table into the svc page.
-/// Reply: SPAWN_REPLY_DATA|written_len.
-fn spawn_op_tasks() -> u64 {
-    if !SVC_PAGE_LIVE.load(Ordering::Acquire) {
-        return SPAWN_REPLY_SPAWN_FAILED;
-    }
-    let next = DYN_SPAWN_NEXT.load(Ordering::Acquire);
-    let mut w = SvcWriter::new();
-    w.bytes(b"run-spawned tasks (");
-    w.u64_dec(next);
-    w.bytes(b"/");
-    w.u64_dec(DYN_SPAWN_MAX);
-    w.bytes(b" rows):\r\n");
-    let rows = &raw mut DYN_TASKS;
-    for i in 0..next {
-        if !w.room(80) {
-            w.full = true;
-            break;
-        }
-        let (alive, nlen, name) = unsafe {
-            let t = (*rows)[i as usize];
-            (t.alive, t.name_len as usize, t.name)
-        };
-        w.bytes(b"  [");
-        w.u64_dec(i);
-        w.bytes(b"]  ");
-        w.bytes(&name[..nlen]);
-        w.bytes(b"  tcb_slot=");
-        w.u64_dec(251 + i * 10);
-        w.bytes(b"  ");
-        if alive {
-            w.bytes(b"spawned");
-        } else {
-            w.bytes(b"killed");
-        }
-        w.bytes(b"\r\n");
-    }
-    if next == 0 {
-        w.bytes(b"  (none - 'run <name>' spawns one)\r\n");
-    }
-    if w.full {
-        w.bytes(b"  ... (truncated)\r\n");
-    }
-    SPAWN_REPLY_DATA | (w.pos as u64)
-}
-
-/// `kill <idx>`: SYS_TCB_DELETE on the row's TCB cap (251+idx*10, held
-/// in init's CSpace with full rights — REVOKE covers the cross-root
-/// isolation gate). Refusals are fail-closed in the kernel: a busy
-/// thread keeps running unharmed.
-fn spawn_op_kill(idx: u64) -> u64 {
-    let next = DYN_SPAWN_NEXT.load(Ordering::Acquire);
-    if idx >= next || idx >= DYN_SPAWN_MAX {
-        print("[spawn-srv] kill: index out of range\n");
-        return SPAWN_REPLY_BAD_INDEX;
-    }
-    let rows = &raw mut DYN_TASKS;
-    let alive = unsafe { (*rows)[idx as usize].alive };
-    if !alive {
-        print("[spawn-srv] kill: task not running\n");
-        return SPAWN_REPLY_NOT_RUNNING;
-    }
-    let tcb_slot = 251 + idx * 10;
-    if tcb_delete(tcb_slot) == u64::MAX {
-        print("[spawn-srv] kill refused (thread busy/mid-switch)\n");
-        return SPAWN_REPLY_KILL_FAILED;
-    }
-    unsafe {
-        (*rows)[idx as usize].alive = false;
-    }
-    print("[spawn-srv] killed run-component row ");
-    print_u64(idx);
-    print("\n");
-    SPAWN_REPLY_OK
-}
-
-/// Unpack and sanitize a `<name>` argument packed into request
-/// words[1..=7] — little-endian bytes, NUL- or boundary-terminated;
-/// out.words[0] duplicates word0. Shared by every name-bearing op
-/// (`run`, `cat`, `hexdump`) so they all apply one rule set: printable
-/// component names only — letters, digits, and `_ . -`; no path
-/// separators, no leading dot, bounded length. Returns the name length;
-/// 0 means the caller must answer SPAWN_REPLY_BAD_NAME.
-fn spawn_unpack_name(out: &RecvOutput, name: &mut [u8; 64]) -> usize {
-    let mut name_len = 0usize;
-    'unpack: for w in 1..8usize {
-        let word = out.words[w];
-        for b in 0..8usize {
-            let byte = ((word >> (b * 8)) & 0xFF) as u8;
-            if byte == 0 {
-                break 'unpack;
-            }
-            if name_len >= SPAWN_NAME_MAX {
-                break 'unpack;
-            }
-            name[name_len] = byte;
-            name_len += 1;
-        }
-    }
-
-    // Sanitize: printable component names only — letters, digits, and
-    // `_ . -`; no path separators, no leading dot, bounded length.
-    if name_len == 0 || name_len > SPAWN_NAME_MAX || name[0] == b'.' {
-        print("[spawn-srv] rejected empty/oversized/dot-leading name\n");
-        return 0;
-    }
-    for i in 0..name_len {
-        let c = name[i];
-        let ok = c.is_ascii_alphanumeric() || c == b'_' || c == b'.' || c == b'-';
-        if !ok {
-            print("[spawn-srv] rejected name with illegal byte\n");
-            return 0;
-        }
-    }
-    name_len
-}
-
-/// Resolve `<name>` or `<name>.elf` in the initramfs registry and spawn
-/// it. Runs on the spawn-server thread (init VSpace/CSpace).
-fn spawn_op_run(out: &RecvOutput) -> u64 {
-    let mut name = [0u8; 64];
-    let name_len = spawn_unpack_name(out, &mut name);
-    if name_len == 0 {
-        return SPAWN_REPLY_BAD_NAME;
-    }
-    // Snapshot the requested name length NOW for the task table: the
-    // `<name>.elf` fallback below mutates `name`, and the row should
-    // record what the user typed, not the resolved filename.
-    let typed_name_len = name_len;
-
-    let base = INITRAMFS_BASE.load(Ordering::Acquire);
-    let len = INITRAMFS_LEN.load(Ordering::Acquire);
-    if base == 0 || len == 0 {
-        print("[spawn-srv] no initramfs published\n");
-        return SPAWN_REPLY_SPAWN_FAILED;
-    }
-    let archive = tar::TarArchive::new(base as *const u8, len as usize);
-
-    // Exact lookup first, then `<name>.elf` (the registry convention).
-    let elf_data = if let Ok(name_str) = core::str::from_utf8(&name[..name_len]) {
-        match archive.find_file(name_str) {
-            Some(d) => Some(d),
-            None => {
-                if name_len + 4 <= 64 {
-                    name[name_len] = b'.';
-                    name[name_len + 1] = b'e';
-                    name[name_len + 2] = b'l';
-                    name[name_len + 3] = b'f';
-                    match core::str::from_utf8(&name[..name_len + 4]) {
-                        Ok(elf_name) => archive.find_file(elf_name),
-                        Err(_) => None,
-                    }
-                } else {
-                    None
-                }
-            }
-        }
-    } else {
-        None
-    };
-
-    let Some(elf_data) = elf_data else {
-        print("[spawn-srv] component not found in initramfs registry\n");
-        return SPAWN_REPLY_NOT_FOUND;
-    };
-    if elf_data.len() < 4
-        || elf_data[0] != 0x7F
-        || elf_data[1] != b'E'
-        || elf_data[2] != b'L'
-        || elf_data[3] != b'F'
-    {
-        print("[spawn-srv] named file is not an ELF\n");
-        return SPAWN_REPLY_NOT_ELF;
-    }
-
-    // Allocate a dynamic-spawn row (single-threaded server: plain load
-    // then store — no CAS needed, requests serialize on the endpoint).
-    let row = DYN_SPAWN_NEXT.load(Ordering::Acquire);
-    if row >= DYN_SPAWN_MAX {
-        print("[spawn-srv] dynamic spawn table full\n");
-        return SPAWN_REPLY_TABLE_FULL;
-    }
-    let cnode_slot = 250 + row * 10;
-    let tcb_slot = 251 + row * 10;
-    let endpoint_slot = 144 + row * 4;
-    let scratch_slot = 145 + row * 4;
-    let arg0 = 5 + row; // dynamic components take agent-arg0 5..=8
-
-    if !crate::loader::spawn_component(
-        elf_data,
-        cnode_slot,
-        tcb_slot,
-        endpoint_slot,
-        scratch_slot,
-        DYN_FRAME_RECYCLE_SLOT,
-        arg0,
-        DYN_HEAP_PAGES,
-        // The bootstrap untyped is fully consumed by boot-time
-        // allocations (watermark == size on every TCB retype); the
-        // dedicated frame untyped still has headroom and carries no
-        // per-type restriction.
-        crate::runtime::CPTR_FRAME_UNTYPED,
-    ) {
-        print("[spawn-srv] component spawn failed\n");
-        return SPAWN_REPLY_SPAWN_FAILED;
-    }
-    // Record the row BEFORE bumping the counter so `tasks`/`kill` see a
-    // populated entry the moment the index becomes reachable.
-    {
-        let rows = &raw mut DYN_TASKS;
-        unsafe {
-            let t = &mut (*rows)[row as usize];
-            t.alive = true;
-            t.name_len = typed_name_len as u8;
-            t.name[..typed_name_len].copy_from_slice(&name[..typed_name_len]);
-        }
-    }
-    DYN_SPAWN_NEXT.store(row + 1, Ordering::Release);
-    print("[spawn-srv] component spawned via `run`\n");
-    SPAWN_REPLY_OK
-}
-
-/// `hexdump` server-side rendering: `data` is formatted as
-/// offset/hex/ASCII lines into the svc span - `hexdump -C` style, 16
-/// bytes per line. Input is capped at HEXDUMP_MAX_BYTES so a full dump
-/// always fits the span; a larger member still yields a complete,
-/// printable listing plus an explicit truncation trailer instead of a
-/// hard reject - a hex viewer loses nothing by truncating.
-/// Reply: SPAWN_REPLY_DATA|written_len.
-fn spawn_fmt_hexdump(data: &[u8]) -> u64 {
-    let shown = if data.len() > HEXDUMP_MAX_BYTES {
-        HEXDUMP_MAX_BYTES
-    } else {
-        data.len()
-    };
-    let mut w = SvcWriter::new();
-    let mut off = 0usize;
-    // Worst-case line is 80 bytes: 8 offset digits + 2 + 16 cells of
-    // 3 + group space + " |" + 16 ASCII + "|" + CRLF. The room check
-    // keeps a truncated tail a clean trailer, never a half-row.
-    while off < shown && w.room(80) {
-        w.hex_val(off as u64, 8);
-        w.bytes(b"  ");
-        let mut i = 0usize;
-        while i < 16 {
-            if off + i < shown {
-                w.hex_cell(data[off + i]);
-            } else {
-                w.bytes(b"   ");
-            }
-            if i == 7 {
-                w.byte(b' ');
-            }
-            i += 1;
-        }
-        w.bytes(b" |");
-        let mut i = 0usize;
-        while i < 16 {
-            if off + i < shown {
-                let b = data[off + i];
-                // Printable ASCII verbatim; the rest collapse to '.'.
-                w.byte(if (0x20..0x7F).contains(&b) { b } else { b'.' });
-            }
-            i += 1;
-        }
-        w.bytes(b"|\r\n");
-        off += 16;
-    }
-    if data.len() > shown {
-        w.bytes(b"... (");
-        w.u64_dec(shown as u64);
-        w.bytes(b" of ");
-        w.u64_dec(data.len() as u64);
-        w.bytes(b" bytes shown)\r\n");
-    } else if data.is_empty() {
-        w.bytes(b"(empty file)\r\n");
-    }
-    print("[spawn-srv] hexdump served ");
-    print_u64(shown as u64);
-    print(" bytes\n");
-    SPAWN_REPLY_DATA | (w.pos as u64)
-}
-
-/// `cat <name>` / `hexdump <name>`: resolve the member in the
-/// initramfs tar (exact name - unlike `run` there is no `.elf`
-/// fallback) and stage the result in the svc span. `hex` selects the
-/// server-side rendering: raw bytes (cat, SPAWN_REPLY_TOO_BIG past the
-/// span cap) or a formatted hex+ASCII listing (hexdump, truncated with
-/// a trailer past HEXDUMP_MAX_BYTES).
-/// Reply: SPAWN_REPLY_DATA|len on success, status code otherwise.
-fn spawn_op_read(out: &RecvOutput, hex: bool) -> u64 {
-    if !SVC_PAGE_LIVE.load(Ordering::Acquire) {
-        print("[spawn-srv] read refused: svc span not mapped\n");
-        return SPAWN_REPLY_SPAWN_FAILED;
-    }
-    let mut name = [0u8; 64];
-    let name_len = spawn_unpack_name(out, &mut name);
-    if name_len == 0 {
-        return SPAWN_REPLY_BAD_NAME;
-    }
-    let base = INITRAMFS_BASE.load(Ordering::Acquire);
-    let len = INITRAMFS_LEN.load(Ordering::Acquire);
-    if base == 0 || len == 0 {
-        print("[spawn-srv] read: no initramfs published\n");
-        return SPAWN_REPLY_SPAWN_FAILED;
-    }
-    let archive = tar::TarArchive::new(base as *const u8, len as usize);
-    let Ok(name_str) = core::str::from_utf8(&name[..name_len]) else {
-        print("[spawn-srv] read: name is not UTF-8\n");
-        return SPAWN_REPLY_BAD_NAME;
-    };
-    let Some(data) = archive.find_file(name_str) else {
-        print("[spawn-srv] read: member not found\n");
-        return SPAWN_REPLY_NOT_FOUND;
-    };
-    if hex {
-        return spawn_fmt_hexdump(data);
-    }
-    if data.len() > SVC_SPAN_SIZE {
-        print("[spawn-srv] read: member exceeds span cap\n");
-        return SPAWN_REPLY_TOO_BIG;
-    }
-    // `cat` is a text viewer: scan the source slice for non-printable
-    // bytes (TAB/LF/CR are the only tolerated control codes) so an
-    // accidental `cat registry.elf` cannot pump the console queue full
-    // of unprintable garbage. Binary members go through `hexdump`.
-    let mut bi = 0usize;
-    while bi < data.len() {
-        let b = data[bi];
-        let ok = (0x20..0x7F).contains(&b) || b == b'\t' || b == b'\n' || b == b'\r';
-        if !ok {
-            print("[spawn-srv] read: binary member refused for cat\n");
-            return SPAWN_REPLY_BINARY;
-        }
-        bi += 1;
-    }
-    if data.is_empty() {
-        // Stage a note instead of a zero-length span so the user sees
-        // the lookup succeeded rather than a silent no-op.
-        let mut w = SvcWriter::new();
-        w.bytes(b"(empty file)\r\n");
-        return SPAWN_REPLY_DATA | (w.pos as u64);
-    }
-    // init-side mapping is RW - one bulk copy fills the span. The svc
-    // span never aliases the initramfs window, so the copy cannot
-    // overlap.
-    unsafe {
-        core::ptr::copy_nonoverlapping(data.as_ptr(), SVC_PAGE_VADDR as *mut u8, data.len());
-    }
-    print("[spawn-srv] read served ");
-    print_u64(data.len() as u64);
-    print(" bytes\n");
-    SPAWN_REPLY_DATA | (data.len() as u64)
-}
-
-/// Spawn-service server loop: reply to the previous caller, then block
-/// for the next request on CPTR_SPAWN_ENDPOINT. Managed thread inside
-/// init's VSpace/CSpace, so it may call the loader and all cap services.
-extern "C" fn spawn_server_entry() -> ! {
-    print("[spawn-srv] online: `run <name>` component spawn service\n");
-    let mut reply_word = SPAWN_REPLY_OK;
-    loop {
-        let reply = MessageRegisters::one_word(reply_word, SPAWN_LABEL);
-        let mut out = RecvOutput::new();
-        let word0 = libveridian::syscalls::ipc_reply_recv(CPTR_SPAWN_ENDPOINT, &reply, &mut out, 0);
-        if word0 == u64::MAX {
-            yield_now();
-            continue;
-        }
-        // Lane-01 gate-debug: one line per received request proves the
-        // shell→server IPC leg in the serial log (a hung `run`/`ls` then
-        // splits cleanly into "never delivered" vs "replied but lost").
-        print("[spawn-srv] request w0=");
-        print_u64(word0);
-        print("\n");
-        reply_word = handle_spawn_request(word0, &out);
-    }
-}
 
 const CPTR_PAGER_ENDPOINT: u64 = 170;
 const CPTR_P5_TEST_TCB: u64 = 171;
@@ -6444,6 +5774,813 @@ extern "C" fn console_server_entry() -> ! {
 #[unsafe(link_section = ".console_srv.text.end")]
 static CONSOLE_SRV_PAYLOAD_END: u8 = 0;
 
+// ─── Lane-03 `run <name>` dynamic component spawn service ─────────────
+// An init-managed thread (init's own VSpace/CSpace) answers IPC requests
+// on CPTR_SPAWN_ENDPOINT, resolves component names against the embedded
+// initramfs registry and calls `loader::spawn_component`. All cap
+// authority (untyped retype, CNode ops, VSpace creation, TCB control)
+// stays inside init: the shell only ever holds a WRITE endpoint cap.
+//
+// Lane-03 lifecycle: rows are REUSABLE. `kill <idx>` tears the row down
+// for real — SYS_TCB_DELETE (which records the orphaned child VSpace for
+// the kernel's post-switch reaper and unbinds the TCB object), then
+// SYS_CNODE_REVOKE on the child's root CNode (CDT subtree: every minted
+// endpoint/scratch/registry cap and every banked frame cap dies with the
+// object), plus revokes on the init-side endpoint/scratch mint roots so
+// those objects are reclaimed too. The TCB cap itself is kept: TCB
+// objects are scheduler-managed (never freed by cap reclamation), so the
+// surviving unbound object is REBOUND by `tcb_create` on the next spawn
+// instead of leaking a registry slot per cycle. A component that exits
+// on its own is detected lazily on the next request: the TCB probe
+// (SYS_TCB_SET_PRIORITY on the row's cap) fails once the kernel reaper
+// has unbound the dead generation, and the row is reaped identically.
+
+/// Initramfs location published at boot so the spawn server can resolve
+/// component names long after the boot-time spawn phase ran.
+static INITRAMFS_BASE: AtomicU64 = AtomicU64::new(0);
+static INITRAMFS_LEN: AtomicU64 = AtomicU64::new(0);
+
+/// Root-CNode slots for the spawn service itself.
+const CPTR_SPAWN_ENDPOINT: u64 = 142;
+const CPTR_SPAWN_TCB: u64 = 143;
+/// Slot inside the shell's own CSpace where the spawn endpoint cap is
+/// minted (shell CSpace layout: 0=self, 10=wait notif, 11=console notif).
+const SHELL_CSPACE_SPAWN_SLOT: u64 = 12;
+
+/// `run` request: word0 of the SYS_CALL payload carries this opcode.
+const SPAWN_OP_RUN: u64 = 1;
+/// `ls`/`lsinit`: enumerate initramfs members into the svc page.
+const SPAWN_OP_LS: u64 = 2;
+/// `tasks`/`threads`: dump the run-spawned component table into the
+/// svc page.
+const SPAWN_OP_TASKS: u64 = 3;
+/// `kill <idx>`: tear down run-spawn row `out.words[1]` (see header).
+const SPAWN_OP_KILL: u64 = 4;
+/// svc span (words[1..=7] carry the name, same wire format as `run`).
+const SPAWN_OP_READ: u64 = 5;
+/// `hexdump <name>`: same lookup, but the server formats a hex+ASCII
+/// listing into the svc span - printable output even for binaries.
+const SPAWN_OP_HEXDUMP: u64 = 6;
+/// Label used on both the request and the reply for log-line auditing.
+/// Label used on both the request and the reply for log-line auditing.
+const SPAWN_LABEL: u64 = 0x5255_4E00; // "RUN\0"
+const SPAWN_REPLY_OK: u64 = 0;
+const SPAWN_REPLY_NOT_FOUND: u64 = 1;
+const SPAWN_REPLY_SPAWN_FAILED: u64 = 2;
+const SPAWN_REPLY_TABLE_FULL: u64 = 3;
+const SPAWN_REPLY_BAD_NAME: u64 = 4;
+const SPAWN_REPLY_BAD_OP: u64 = 5;
+/// Name resolved in the initramfs but the member bytes are not an ELF
+/// image (e.g. `run dummy.safetensors`) — distinct from NOT_FOUND so the
+/// shell can tell "typo" apart from "not a program".
+const SPAWN_REPLY_NOT_ELF: u64 = 6;
+/// `kill <idx>`: row index outside 0..DYN_SPAWN_MAX.
+const SPAWN_REPLY_BAD_INDEX: u64 = 7;
+/// `kill <idx>`: row exists but is not LIVE (never spawned, mid-drain,
+/// or already reaped).
+const SPAWN_REPLY_NOT_RUNNING: u64 = 8;
+/// `kill <idx>`: SYS_TCB_DELETE refused (target owns a core switch
+/// slot / mid switch-out / in a vCPU run) — transient, retryable.
+const SPAWN_REPLY_KILL_FAILED: u64 = 9;
+/// the file is rejected whole rather than silently truncated
+/// mid-content, so the shell can print a precise "too large" message.
+const SPAWN_REPLY_TOO_BIG: u64 = 10;
+/// `cat <name>`: the member holds non-printable bytes. `cat` is a text
+/// viewer - a raw binary dump would spray the console queue with
+/// control codes, so the server refuses and the shell points the user
+/// at `hexdump` instead.
+const SPAWN_REPLY_BINARY: u64 = 11;
+/// Data-op reply tag: reply word0 = SPAWN_REPLY_DATA | page_byte_len.
+/// Bit 63 is impossible to confuse with the small status codes above —
+/// but it IS set in the u64::MAX-class error sentinels, so the shell
+/// must test IPC errors BEFORE testing this tag.
+const SPAWN_REPLY_DATA: u64 = 1 << 63;
+
+/// One 4 KiB frame shared between init (spawn-srv formats `ls`/`tasks`
+/// listings here, RW) and the shell (read-only). Mapped at the same
+/// vaddr in both VSpaces. The IPC reply carries the byte count
+/// (SPAWN_REPLY_DATA|len), so a full listing costs exactly one SYS_CALL
+/// round-trip — the reply direction carries word0+label only, no extra
+/// words.
+const CPTR_SHELL_SVC_FRAME: u64 = 2004;
+const SVC_PAGE_VADDR: u64 = 0x9400_0000;
+const SVC_PAGE_SIZE: usize = 4096;
+/// Second svc-page frame (the upper half of the span). Slot 2005 sits
+/// in the free gap between the shell control caps (2000..2004) and the
+/// shell code-frame window (2010+).
+const CPTR_SHELL_SVC_FRAME_HI: u64 = 2005;
+/// Total writable span behind SVC_PAGE_VADDR (both pages, contiguous).
+/// `cat` accepts members up to this size; `ls`/`tasks` simply get more
+/// listing headroom than the original single page.
+const SVC_SPAN_SIZE: usize = SVC_PAGE_SIZE * 2;
+/// `hexdump` input cap: at 80 bytes per 16-byte output line this keeps
+/// a full dump inside the span (64 lines ~ 5 KiB) with room for the
+/// truncation trailer.
+const HEXDUMP_MAX_BYTES: usize = 1024;
+
+/// Spawn-service thread stack: the kernel's auto-provisioned user stack
+/// is a single 4 KiB page — far too small for the OP_RUN path, which
+/// walks the initramfs tar and parses/loads ELF headers (ElfImage::parse
+/// + spawn_component). Provision 64 KiB of RW stack pages in init's
+/// VSpace instead and pass an explicit top. Slots 2100.. sit above the
+/// shell rodata frames (2005..209x) and below the 3100 self-test window.
+const CPTR_SPAWN_STACK_FRAME_BASE: u64 = 2100;
+const SPAWN_SRV_STACK_PAGES: u64 = 16;
+const SPAWN_SRV_STACK_VADDR: u64 = 0x9500_0000;
+/// Set once the frame is mapped into init's VSpace; spawn-srv refuses
+/// data ops until then so a torn-down Phase 6 can never write an
+/// unmapped page from the service thread.
+static SVC_PAGE_LIVE: AtomicBool = AtomicBool::new(false);
+
+/// Component name wire format: up to 7 extra u64 words = 56 bytes.
+const SPAWN_NAME_MAX: usize = dynrows::SPAWN_NAME_MAX;
+/// Dynamic-spawn rows: (cnode, tcb, endpoint, scratch) per component,
+/// disjoint from every boot-time slot window. The cnode/tcb pair lives
+/// in the agent-pattern block 250+row*10/251+row*10 (agent_idx 5..=8
+/// are never used by boot-time agents); the endpoint/scratch pair lives
+/// at 144+row*4/145+row*4 — NOT the old 350+row*10 window, which the
+/// merged VFS server claims as its frame window (342..490).
+const DYN_SPAWN_MAX: u64 = dynrows::DYN_SPAWN_MAX as u64;
+/// Single root frame slot recycled for every mapped component page.
+/// Slot 493 sits in the free gap between the AGENT_MEM grant tanks
+/// (491/492) and the agent frame window base (500).
+const DYN_FRAME_RECYCLE_SLOT: u64 = 493;
+/// Bounded heap grant per component (64 × 4 KiB = 256 KiB) at
+/// AGENT_HEAP_BASE, sourced from the frame untyped — never from the
+/// exhausted AGENT_MEM pool that boot-time agents draw on.
+const DYN_HEAP_PAGES: u64 = 64;
+
+/// Only the spawn-server thread reads/writes this table (requests
+/// serialize on the endpoint), so a plain `static mut` + `&raw` access
+/// is sound — no second accessor exists to race. The row model itself
+/// (FREE/LIVE/DRAINING transitions, lowest-free allocation, `tcb_warm`
+/// rebind tracking) is the pure state machine in `init/src/dynrows.rs`,
+/// host-tested in `init/tests/exec-loader-host`.
+static mut DYN_TASKS: dynrows::DynRows = dynrows::DynRows::new();
+
+/// Revoke the row's init-side caps that die on teardown. The child
+/// CNode root (250+row*10) takes its whole CDT subtree with it — the
+/// minted self-TCB/registry/endpoint/scratch caps AND every banked
+/// frame cap — so the contained objects lose their last references and
+/// the deferred reclaim/orphan sweep frees them. The endpoint
+/// (144+row*4) and scratch frame (145+row*4) mint roots in init's own
+/// CSpace are revoked so their objects are reclaimed too. The TCB cap
+/// at 251+row*10 is deliberately kept: the object is scheduler-managed
+/// (rebind on respawn) and its cap holds no reclaimable memory.
+///
+/// Return: true once every revoke was accepted (0 or
+/// SYS_ERR_RECLAIM_RETAINED — authority is gone either way; a retained
+/// verdict only defers the object free, the slots are already empty).
+/// u64::MAX means "no cap in that slot" (already clean) or a real
+/// refusal; both are treated as retryable here — a row whose retypes
+/// later collide with a surviving cap fails spawn and re-drains.
+fn spawn_reap_row(row: u64) -> bool {
+    let cnode_slot = 250 + row * 10;
+    let endpoint_slot = 144 + row * 4;
+    let scratch_slot = 145 + row * 4;
+    let mut clean = true;
+    for slot in [cnode_slot, endpoint_slot, scratch_slot] {
+        let rc = cnode_revoke(slot);
+        if rc == u64::MAX {
+            // Empty slot (nothing to do) is the common case on respawn
+            // after a partial spawn; a real refusal stays retried via
+            // the DRAINING state.
+            clean = false;
+        } else if rc == SYS_ERR_RECLAIM_RETAINED {
+            print("[spawn-srv] revoke retained (deferred reclaim) slot=");
+            print_u64(slot);
+            print("\n");
+        }
+    }
+    clean
+}
+
+/// Probe whether a LIVE row's child thread is still bound. After the
+/// kernel reaps an exited thread (`reap_exited_thread` → delete_thread
+/// → unbind sweep) the TCB object's binding is dead and this probe
+/// fails — the row's caps are then revoked and the row returns to FREE.
+/// A `kill`-style SYS_TCB_DELETE lands in the same state. The probe
+/// itself is idempotent: the spawn path sets priority 128 at create
+/// time, so re-setting 128 on a healthy child changes nothing.
+fn spawn_row_alive(row: u64) -> bool {
+    tcb_set_priority(251 + row * 10, 128) != u64::MAX
+}
+
+/// Exit-detection sweep: run at the top of every spawn-srv request.
+/// LIVE rows whose TCB binding died (natural exit reaped by the kernel,
+/// or a SYS_TCB_DELETE that outran the row flag) are drained; DRAINING
+/// rows retry their outstanding revokes and graduate to FREE once the
+/// slots report clean. Never blocks: every op is a single syscall.
+fn sweep_spawn_rows() {
+    let rows = &raw mut DYN_TASKS;
+    for i in 0..DYN_SPAWN_MAX {
+        let state = unsafe { (*rows).state(i as usize) };
+        match state {
+            dynrows::DYN_ROW_LIVE => {
+                if !spawn_row_alive(i) {
+                    unsafe {
+                        (*rows).begin_drain(i as usize);
+                    }
+                    print("[spawn-srv] row ");
+                    print_u64(i);
+                    print(" thread gone — draining\n");
+                }
+            }
+            dynrows::DYN_ROW_DRAINING => {
+                if spawn_reap_row(i) {
+                    unsafe {
+                        (*rows).finish_drain(i as usize);
+                    }
+                    print("[spawn-srv] row ");
+                    print_u64(i);
+                    print(" reclaimed — free for reuse\n");
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Byte-wise writer over the shared svc page (init-side mapping at
+/// SVC_PAGE_VADDR). Bounded: every write is checked against
+/// SVC_PAGE_SIZE; `full` latches the truncation so callers can append
+/// a trailer. Stale bytes beyond `pos` are never republished — the
+/// reply word carries `pos` as the authoritative length.
+struct SvcWriter {
+    pos: usize,
+    full: bool,
+}
+impl SvcWriter {
+    fn new() -> Self {
+        Self {
+            pos: 0,
+            full: false,
+        }
+    }
+    fn byte(&mut self, b: u8) {
+        if self.pos >= SVC_SPAN_SIZE {
+            self.full = true;
+            return;
+        }
+        unsafe {
+            core::ptr::write_volatile((SVC_PAGE_VADDR as *mut u8).add(self.pos), b);
+        }
+        self.pos += 1;
+    }
+    fn bytes(&mut self, s: &[u8]) {
+        for &b in s {
+            self.byte(b);
+        }
+    }
+    /// Decimal, right-aligned in `width` columns (space-padded).
+    fn u64_pad(&mut self, val: u64, width: usize) {
+        let mut buf = [0u8; 20];
+        let mut n = 0usize;
+        let mut v = val;
+        if v == 0 {
+            buf[0] = b'0';
+            n = 1;
+        }
+        while v > 0 {
+            buf[n] = b'0' + (v % 10) as u8;
+            n += 1;
+            v /= 10;
+        }
+        let mut pad = width.saturating_sub(n);
+        while pad > 0 {
+            self.byte(b' ');
+            pad -= 1;
+        }
+        while n > 0 {
+            n -= 1;
+            self.byte(buf[n]);
+        }
+    }
+    fn u64_dec(&mut self, val: u64) {
+        self.u64_pad(val, 0);
+    }
+    /// Room check for a worst-case line of `need` bytes (entry names
+    /// can reach 100 bytes) so a truncated tail is a clean trailer
+    /// line instead of a half-written row.
+    fn room(&self, need: usize) -> bool {
+        self.pos + need <= SVC_PAGE_SIZE
+    }
+    /// so no bounds check can panic inside the service thread.
+    fn nib(&mut self, n: u8) {
+        let d = n & 0xF;
+        self.byte(if d < 10 { b'0' + d } else { b'a' + (d - 10) });
+    }
+    /// `digits` lowercase hex nibbles of `val`, most significant first
+    /// - the hexdump offset column.
+    fn hex_val(&mut self, val: u64, digits: usize) {
+        let mut i = digits;
+        while i > 0 {
+            i -= 1;
+            self.nib(((val >> (i * 4)) & 0xF) as u8);
+        }
+    }
+    /// Two lowercase hex digits + trailing space - the hexdump cell.
+    fn hex_cell(&mut self, b: u8) {
+        self.nib(b >> 4);
+        self.nib(b);
+        self.byte(b' ');
+    }
+}
+
+/// Spawn-service request dispatcher. The shell holds only a WRITE cap
+/// on CPTR_SPAWN_ENDPOINT, so every op lands here serialized on the
+/// service thread. The row sweep runs first so a component that exited
+/// since the last request is reclaimed before allocation decisions.
+fn handle_spawn_request(word0: u64, out: &RecvOutput) -> u64 {
+    sweep_spawn_rows();
+    match word0 {
+        SPAWN_OP_RUN => spawn_op_run(out),
+        SPAWN_OP_LS => spawn_op_ls(),
+        SPAWN_OP_TASKS => spawn_op_tasks(),
+        SPAWN_OP_KILL => spawn_op_kill(out.words[1]),
+        SPAWN_OP_READ => spawn_op_read(out, false),
+        SPAWN_OP_HEXDUMP => spawn_op_read(out, true),
+        _ => {
+            print("[spawn-srv] bad op word0\n");
+            SPAWN_REPLY_BAD_OP
+        }
+    }
+}
+
+/// `ls`/`lsinit`: enumerate initramfs members into the svc page —
+/// header with the entry count, then one `  <size>  <name>` line each.
+/// Reply: SPAWN_REPLY_DATA|written_len.
+fn spawn_op_ls() -> u64 {
+    if !SVC_PAGE_LIVE.load(Ordering::Acquire) {
+        print("[spawn-srv] ls refused: svc page not mapped\n");
+        return SPAWN_REPLY_SPAWN_FAILED;
+    }
+    let base = INITRAMFS_BASE.load(Ordering::Acquire);
+    let len = INITRAMFS_LEN.load(Ordering::Acquire);
+    if base == 0 || len == 0 {
+        print("[spawn-srv] ls: no initramfs published\n");
+        return SPAWN_REPLY_SPAWN_FAILED;
+    }
+    let archive = tar::TarArchive::new(base as *const u8, len as usize);
+    let mut count = 0usize;
+    archive.for_each_entry(|_, _| count += 1);
+    let mut w = SvcWriter::new();
+    w.bytes(b"initramfs contents (");
+    w.u64_dec(count as u64);
+    w.bytes(b" entries):\r\n");
+    archive.for_each_entry(|name, size| {
+        // Worst-case line: 2 + 8 + 2 + 100 + 2 = 114 bytes.
+        if w.room(114) {
+            w.bytes(b"  ");
+            w.u64_pad(size as u64, 8);
+            w.bytes(b"  ");
+            w.bytes(name.as_bytes());
+            w.bytes(b"\r\n");
+        } else {
+            w.full = true;
+        }
+    });
+    if w.full {
+        w.bytes(b"  ... (truncated)\r\n");
+    }
+    print("[spawn-srv] ls served ");
+    print_u64(count as u64);
+    print(" initramfs entries\n");
+    SPAWN_REPLY_DATA | (w.pos as u64)
+}
+
+/// `tasks`/`threads`: dump the run-spawn table into the svc page.
+/// Reply: SPAWN_REPLY_DATA|written_len.
+fn spawn_op_tasks() -> u64 {
+    if !SVC_PAGE_LIVE.load(Ordering::Acquire) {
+        return SPAWN_REPLY_SPAWN_FAILED;
+    }
+    let mut w = SvcWriter::new();
+    let rows = &raw mut DYN_TASKS;
+    let used = unsafe { (*rows).in_use() } as u64;
+    w.bytes(b"run-spawned tasks (");
+    w.u64_dec(used);
+    w.bytes(b"/");
+    w.u64_dec(DYN_SPAWN_MAX);
+    w.bytes(b" rows in use):\r\n");
+    for i in 0..DYN_SPAWN_MAX {
+        if !w.room(80) {
+            w.full = true;
+            break;
+        }
+        let state = unsafe { (*rows).state(i as usize) };
+        w.bytes(b"  [");
+        w.u64_dec(i);
+        w.bytes(b"]  ");
+        match state {
+            dynrows::DYN_ROW_FREE => {
+                w.bytes(b"(free)\r\n");
+                continue;
+            }
+            dynrows::DYN_ROW_LIVE => {
+                w.bytes(unsafe { (*rows).name(i as usize) });
+                w.bytes(b"  tcb_slot=");
+                w.u64_dec(251 + i * 10);
+                w.bytes(b"  spawned");
+            }
+            _ => {
+                w.bytes(unsafe { (*rows).name(i as usize) });
+                w.bytes(b"  tcb_slot=");
+                w.u64_dec(251 + i * 10);
+                w.bytes(b"  draining");
+            }
+        }
+        w.bytes(b"\r\n");
+    }
+    if used == 0 {
+        w.bytes(b"  (none - 'run <name>' spawns one)\r\n");
+    }
+    if w.full {
+        w.bytes(b"  ... (truncated)\r\n");
+    }
+    SPAWN_REPLY_DATA | (w.pos as u64)
+}
+
+/// `kill <idx>`: full teardown of a run-spawn row. Order:
+///   1. SYS_TCB_DELETE on the row's TCB cap — the kernel unbinds the
+///      dead generation's TCB-object binding and (lane-03) records the
+///      orphaned child VSpace for the post-switch reaper, which destroys
+///      it once it is no longer any CPU's active CR3. The TCB cap at
+///      251+idx*10 survives: the scheduler-managed object is rebound on
+///      the row's next spawn.
+///   2. `spawn_reap_row` revokes the child CNode subtree plus the
+///      endpoint/scratch mint roots — the child CSpace, every banked
+///      frame cap, and the init-side mint roots die; the deferred
+///      reclaim pass frees the objects.
+/// Refusals are fail-closed in the kernel: a busy thread keeps running
+/// unharmed and the row stays LIVE for a retry.
+fn spawn_op_kill(idx: u64) -> u64 {
+    if idx >= DYN_SPAWN_MAX {
+        print("[spawn-srv] kill: index out of range\n");
+        return SPAWN_REPLY_BAD_INDEX;
+    }
+    let rows = &raw mut DYN_TASKS;
+    let state = unsafe { (*rows).state(idx as usize) };
+    if state != dynrows::DYN_ROW_LIVE {
+        print("[spawn-srv] kill: task not running\n");
+        return SPAWN_REPLY_NOT_RUNNING;
+    }
+    let tcb_slot = 251 + idx * 10;
+    if tcb_delete(tcb_slot) == u64::MAX {
+        print("[spawn-srv] kill refused (thread busy/mid-switch)\n");
+        return SPAWN_REPLY_KILL_FAILED;
+    }
+    unsafe {
+        (*rows).begin_drain(idx as usize);
+    }
+    if spawn_reap_row(idx) {
+        unsafe {
+            (*rows).finish_drain(idx as usize);
+        }
+        print("[spawn-srv] row ");
+        print_u64(idx);
+        print(" reclaimed — free for reuse\n");
+    }
+    print("[spawn-srv] killed run-component row ");
+    print_u64(idx);
+    print("\n");
+    SPAWN_REPLY_OK
+}
+
+/// Resolve `<name>` or `<name>.elf` in the initramfs registry and spawn
+/// it. Runs on the spawn-server thread (init VSpace/CSpace).
+fn spawn_op_run(out: &RecvOutput) -> u64 {
+    // Unpack the name: little-endian bytes across out.words[1..=7],
+    // NUL- or boundary-terminated. out.words[0] duplicates word0.
+    let mut name = [0u8; 64];
+    let mut name_len = 0usize;
+    'unpack: for w in 1..8usize {
+        let word = out.words[w];
+        for b in 0..8usize {
+            let byte = ((word >> (b * 8)) & 0xFF) as u8;
+            if byte == 0 {
+                break 'unpack;
+            }
+            if name_len >= SPAWN_NAME_MAX {
+                break 'unpack;
+            }
+            name[name_len] = byte;
+            name_len += 1;
+        }
+    }
+
+    // Sanitize: printable component names only — letters, digits, and
+    // `_ . -`; no path separators, no leading dot, bounded length.
+    if name_len == 0 || name_len > SPAWN_NAME_MAX || name[0] == b'.' {
+        print("[spawn-srv] rejected empty/oversized/dot-leading name\n");
+        return SPAWN_REPLY_BAD_NAME;
+    }
+    // Snapshot the requested name length NOW for the task table: the
+    // `<name>.elf` fallback below mutates `name`, and the row should
+    // record what the user typed, not the resolved filename.
+    let typed_name_len = name_len;
+    for i in 0..name_len {
+        let c = name[i];
+        let ok = c.is_ascii_alphanumeric() || c == b'_' || c == b'.' || c == b'-';
+        if !ok {
+            print("[spawn-srv] rejected name with illegal byte\n");
+            return SPAWN_REPLY_BAD_NAME;
+        }
+    }
+
+    let base = INITRAMFS_BASE.load(Ordering::Acquire);
+    let len = INITRAMFS_LEN.load(Ordering::Acquire);
+    if base == 0 || len == 0 {
+        print("[spawn-srv] no initramfs published\n");
+        return SPAWN_REPLY_SPAWN_FAILED;
+    }
+    let archive = tar::TarArchive::new(base as *const u8, len as usize);
+
+    // Exact lookup first, then `<name>.elf` (the registry convention).
+    let elf_data = if let Ok(name_str) = core::str::from_utf8(&name[..name_len]) {
+        match archive.find_file(name_str) {
+            Some(d) => Some(d),
+            None => {
+                if name_len + 4 <= 64 {
+                    name[name_len] = b'.';
+                    name[name_len + 1] = b'e';
+                    name[name_len + 2] = b'l';
+                    name[name_len + 3] = b'f';
+                    match core::str::from_utf8(&name[..name_len + 4]) {
+                        Ok(elf_name) => archive.find_file(elf_name),
+                        Err(_) => None,
+                    }
+                } else {
+                    None
+                }
+            }
+        }
+    } else {
+        None
+    };
+
+    let Some(elf_data) = elf_data else {
+        print("[spawn-srv] component not found in initramfs registry\n");
+        return SPAWN_REPLY_NOT_FOUND;
+    };
+    if elf_data.len() < 4
+        || elf_data[0] != 0x7F
+        || elf_data[1] != b'E'
+        || elf_data[2] != b'L'
+        || elf_data[3] != b'F'
+    {
+        print("[spawn-srv] named file is not an ELF\n");
+        return SPAWN_REPLY_NOT_ELF;
+    }
+
+    // Allocate a dynamic-spawn row — REUSABLE: the lowest FREE index
+    // wins, so a killed or exited row is handed out again.
+    let Some(row) = (unsafe { (*(&raw const DYN_TASKS)).alloc_row() }) else {
+        print("[spawn-srv] dynamic spawn table full\n");
+        return SPAWN_REPLY_TABLE_FULL;
+    };
+    let row = row as u64;
+    let cnode_slot = 250 + row * 10;
+    let tcb_slot = 251 + row * 10;
+    let endpoint_slot = 144 + row * 4;
+    let scratch_slot = 145 + row * 4;
+    let arg0 = 5 + row; // dynamic components take agent-arg0 5..=8
+    let tcb_warm = unsafe { (*(&raw const DYN_TASKS)).tcb_warm(row as usize) };
+
+    if !crate::loader::spawn_component(
+        elf_data,
+        cnode_slot,
+        tcb_slot,
+        endpoint_slot,
+        scratch_slot,
+        DYN_FRAME_RECYCLE_SLOT,
+        arg0,
+        DYN_HEAP_PAGES,
+        // The bootstrap untyped is fully consumed by boot-time
+        // allocations (watermark == size on every TCB retype); the
+        // dedicated frame untyped still has headroom and carries no
+        // per-type restriction.
+        crate::runtime::CPTR_FRAME_UNTYPED,
+        tcb_warm,
+    ) {
+        print("[spawn-srv] component spawn failed\n");
+        // The loader rollback journal already revoked every slot it
+        // touched (TCB cap included) - sweep the row slots anyway for
+        // paranoia, then clear the warm marker: the cap is gone, so
+        // the next spawn must retype a fresh TCB rather than rebind.
+        let _ = spawn_reap_row(row);
+        unsafe {
+            (*(&raw mut DYN_TASKS)).clear_tcb_warm(row as usize);
+        }
+        return SPAWN_REPLY_SPAWN_FAILED;
+    }
+    // Record the row AFTER a successful spawn — the table then never
+    // advertises a LIVE row whose thread does not exist.
+    unsafe {
+        (*(&raw mut DYN_TASKS)).mark_live(row as usize, &name[..typed_name_len]);
+    }
+    print("[spawn-srv] spawned row ");
+    print_u64(row);
+    print(" component via `run`\n");
+    SPAWN_REPLY_OK
+}
+
+/// component names only — letters, digits, and `_ . -`; no path
+/// separators, no leading dot, bounded length. Returns the name length;
+/// 0 means the caller must answer SPAWN_REPLY_BAD_NAME.
+fn spawn_unpack_name(out: &RecvOutput, name: &mut [u8; 64]) -> usize {
+    let mut name_len = 0usize;
+    'unpack: for w in 1..8usize {
+        let word = out.words[w];
+        for b in 0..8usize {
+            let byte = ((word >> (b * 8)) & 0xFF) as u8;
+            if byte == 0 {
+                break 'unpack;
+            }
+            if name_len >= SPAWN_NAME_MAX {
+                break 'unpack;
+            }
+            name[name_len] = byte;
+            name_len += 1;
+        }
+    }
+
+    // Sanitize: printable component names only — letters, digits, and
+    // `_ . -`; no path separators, no leading dot, bounded length.
+    if name_len == 0 || name_len > SPAWN_NAME_MAX || name[0] == b'.' {
+        print("[spawn-srv] rejected empty/oversized/dot-leading name\n");
+        return 0;
+    }
+    for i in 0..name_len {
+        let c = name[i];
+        let ok = c.is_ascii_alphanumeric() || c == b'_' || c == b'.' || c == b'-';
+        if !ok {
+            print("[spawn-srv] rejected name with illegal byte\n");
+            return 0;
+        }
+    }
+    name_len
+}
+
+/// `hexdump` server-side rendering: `data` is formatted as
+/// offset/hex/ASCII lines into the svc span - `hexdump -C` style, 16
+/// bytes per line. Input is capped at HEXDUMP_MAX_BYTES so a full dump
+/// always fits the span; a larger member still yields a complete,
+/// printable listing plus an explicit truncation trailer instead of a
+/// hard reject - a hex viewer loses nothing by truncating.
+/// Reply: SPAWN_REPLY_DATA|written_len.
+fn spawn_fmt_hexdump(data: &[u8]) -> u64 {
+    let shown = if data.len() > HEXDUMP_MAX_BYTES {
+        HEXDUMP_MAX_BYTES
+    } else {
+        data.len()
+    };
+    let mut w = SvcWriter::new();
+    let mut off = 0usize;
+    // Worst-case line is 80 bytes: 8 offset digits + 2 + 16 cells of
+    // 3 + group space + " |" + 16 ASCII + "|" + CRLF. The room check
+    // keeps a truncated tail a clean trailer, never a half-row.
+    while off < shown && w.room(80) {
+        w.hex_val(off as u64, 8);
+        w.bytes(b"  ");
+        let mut i = 0usize;
+        while i < 16 {
+            if off + i < shown {
+                w.hex_cell(data[off + i]);
+            } else {
+                w.bytes(b"   ");
+            }
+            if i == 7 {
+                w.byte(b' ');
+            }
+            i += 1;
+        }
+        w.bytes(b" |");
+        let mut i = 0usize;
+        while i < 16 {
+            if off + i < shown {
+                let b = data[off + i];
+                // Printable ASCII verbatim; the rest collapse to '.'.
+                w.byte(if (0x20..0x7F).contains(&b) { b } else { b'.' });
+            }
+            i += 1;
+        }
+        w.bytes(b"|\r\n");
+        off += 16;
+    }
+    if data.len() > shown {
+        w.bytes(b"... (");
+        w.u64_dec(shown as u64);
+        w.bytes(b" of ");
+        w.u64_dec(data.len() as u64);
+        w.bytes(b" bytes shown)\r\n");
+    } else if data.is_empty() {
+        w.bytes(b"(empty file)\r\n");
+    }
+    print("[spawn-srv] hexdump served ");
+    print_u64(shown as u64);
+    print(" bytes\n");
+    SPAWN_REPLY_DATA | (w.pos as u64)
+}
+
+/// `cat <name>` / `hexdump <name>`: resolve the member in the
+/// initramfs tar (exact name - unlike `run` there is no `.elf`
+/// fallback) and stage the result in the svc span. `hex` selects the
+/// server-side rendering: raw bytes (cat, SPAWN_REPLY_TOO_BIG past the
+/// span cap) or a formatted hex+ASCII listing (hexdump, truncated with
+/// a trailer past HEXDUMP_MAX_BYTES).
+/// Reply: SPAWN_REPLY_DATA|len on success, status code otherwise.
+
+fn spawn_op_read(out: &RecvOutput, hex: bool) -> u64 {
+    if !SVC_PAGE_LIVE.load(Ordering::Acquire) {
+        print("[spawn-srv] read refused: svc span not mapped\n");
+        return SPAWN_REPLY_SPAWN_FAILED;
+    }
+    let mut name = [0u8; 64];
+    let name_len = spawn_unpack_name(out, &mut name);
+    if name_len == 0 {
+        return SPAWN_REPLY_BAD_NAME;
+    }
+    let base = INITRAMFS_BASE.load(Ordering::Acquire);
+    let len = INITRAMFS_LEN.load(Ordering::Acquire);
+    if base == 0 || len == 0 {
+        print("[spawn-srv] read: no initramfs published\n");
+        return SPAWN_REPLY_SPAWN_FAILED;
+    }
+    let archive = tar::TarArchive::new(base as *const u8, len as usize);
+    let Ok(name_str) = core::str::from_utf8(&name[..name_len]) else {
+        print("[spawn-srv] read: name is not UTF-8\n");
+        return SPAWN_REPLY_BAD_NAME;
+    };
+    let Some(data) = archive.find_file(name_str) else {
+        print("[spawn-srv] read: member not found\n");
+        return SPAWN_REPLY_NOT_FOUND;
+    };
+    if hex {
+        return spawn_fmt_hexdump(data);
+    }
+    if data.len() > SVC_SPAN_SIZE {
+        print("[spawn-srv] read: member exceeds span cap\n");
+        return SPAWN_REPLY_TOO_BIG;
+    }
+    // `cat` is a text viewer: scan the source slice for non-printable
+    // bytes (TAB/LF/CR are the only tolerated control codes) so an
+    // accidental `cat registry.elf` cannot pump the console queue full
+    // of unprintable garbage. Binary members go through `hexdump`.
+    let mut bi = 0usize;
+    while bi < data.len() {
+        let b = data[bi];
+        let ok = (0x20..0x7F).contains(&b) || b == b'\t' || b == b'\n' || b == b'\r';
+        if !ok {
+            print("[spawn-srv] read: binary member refused for cat\n");
+            return SPAWN_REPLY_BINARY;
+        }
+        bi += 1;
+    }
+    if data.is_empty() {
+        // Stage a note instead of a zero-length span so the user sees
+        // the lookup succeeded rather than a silent no-op.
+        let mut w = SvcWriter::new();
+        w.bytes(b"(empty file)\r\n");
+        return SPAWN_REPLY_DATA | (w.pos as u64);
+    }
+    // init-side mapping is RW - one bulk copy fills the span. The svc
+    // span never aliases the initramfs window, so the copy cannot
+    // overlap.
+    unsafe {
+        core::ptr::copy_nonoverlapping(data.as_ptr(), SVC_PAGE_VADDR as *mut u8, data.len());
+    }
+    print("[spawn-srv] read served ");
+    print_u64(data.len() as u64);
+    print(" bytes\n");
+    SPAWN_REPLY_DATA | (data.len() as u64)
+}
+
+/// Spawn-service server loop: reply to the previous caller, then block
+/// for the next request on CPTR_SPAWN_ENDPOINT. Managed thread inside
+/// init's VSpace/CSpace, so it may call the loader and all cap services.
+extern "C" fn spawn_server_entry() -> ! {
+    print("[spawn-srv] online: `run <name>` component spawn service\n");
+    let mut reply_word = SPAWN_REPLY_OK;
+    loop {
+        let reply = MessageRegisters::one_word(reply_word, SPAWN_LABEL);
+        let mut out = RecvOutput::new();
+        let word0 =
+            libveridian::syscalls::ipc_reply_recv(CPTR_SPAWN_ENDPOINT, &reply, &mut out, 0);
+        if word0 == u64::MAX {
+            yield_now();
+            continue;
+        }
+        // One line per received request proves the shell→server IPC leg
+        // in the serial log (a hung `run`/`ls` then splits cleanly into
+        // "never delivered" vs "replied but lost").
+        print("[spawn-srv] request w0=");
+        print_u64(word0);
+        print("\n");
+        reply_word = handle_spawn_request(word0, &out);
+    }
+}
+
 #[unsafe(no_mangle)]
 #[unsafe(link_section = ".shell.text.start")]
 static SHELL_PAYLOAD_START: u8 = 0;
@@ -6681,9 +6818,9 @@ fn raw_starts_with(a_ptr: *const u8, a_len: usize, b_ptr: *const u8, b_len: usiz
     true
 }
 
-/// Lane-01 `run <name>`: SYS_CALL the spawn endpoint (shell CSpace slot
-/// 12). Full call-frame ABI mirrors libveridian::syscalls::ipc_call —
-/// the shell payload is freestanding, so the sequence is spelled out
+/// Lane-03 spawn service: SYS_CALL the spawn endpoint (shell CSpace
+/// slot 12). Full call-frame ABI mirrors libveridian::syscalls::ipc_call
+/// — the shell payload is freestanding, so the sequence is spelled out
 /// here. `out_ptr` must name a writable buffer in the shell VSpace;
 /// `deadline_us` bounds the reply-wait so a dead service can never hang
 /// the shell (SYS_ERR_IPC_TIMEOUT on expiry).
@@ -6707,11 +6844,13 @@ fn shell_ipc_call(
             inout("rsi") word0 => _,
             inout("rdx") label => _,
             inout("r10") extra_count => _,
-            inout("r8") extra_ptr => _,            inout("r9") 0u64 => _,
+            inout("r8") extra_ptr => _,
+            inout("r9") 0u64 => _,
             inout("r12") 0u64 => _,
             inout("r13") 0u64 => _,
             inout("r14") out_ptr => _,
-            inout("r15") deadline_us => _,            out("rcx") _,
+            in("r15") deadline_us,
+            out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
         );
@@ -6761,6 +6900,16 @@ fn shell_run_command(shell_shmem: *mut SharedBuffer, mut name_ptr: *const u8, mu
     while name_len > 0 && unsafe { asm_read_u8(name_ptr) } == b' ' {
         name_ptr = (name_ptr as usize + 1) as *const u8;
         name_len -= 1;
+    }
+    // Trim trailing spaces/tabs too — they can never be part of a
+    // member name (not in the charset anyway).
+    while name_len > 0 {
+        let b = unsafe { asm_read_u8((name_ptr as usize + name_len - 1) as *const u8) };
+        if b == b' ' || b == b'\t' {
+            name_len -= 1;
+        } else {
+            break;
+        }
     }
     if name_len == 0 {
         shell_write_str(
@@ -8471,7 +8620,7 @@ fn validate_console_and_shell() -> bool {
         con_fail!("[init] shell thread start failed\n");
     }
 
-    // 10a. Lane-01 `run <name>` spawn service: mint a WRITE endpoint cap
+    // 10a. Lane-03 `run <name>` spawn service: mint a WRITE endpoint cap
     // into shell CSpace slot 12 and start the init-mediated spawn server
     // (managed thread in init's own VSpace/CSpace — all cap authority
     // stays here; the shell only ever requests). Failure is non-fatal:

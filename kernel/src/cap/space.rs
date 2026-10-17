@@ -4890,6 +4890,7 @@ impl CapabilitySpace {
                 if tcb_obj.bound_thread_idx() == Some(thread_idx)
                     && tcb_obj.bound_thread_live_idx().is_none()
                 {
+                    tcb_obj.unbind_thread();
                     released += 1;
                 }
             }
@@ -5031,9 +5032,9 @@ pub(crate) fn remove_thread_from_ipc_queues(thread_idx: usize) {
     CAP_SPACE.lock().remove_thread_from_ipc_queues(thread_idx);
 }
 
-/// LANE-11: `delete_thread` release point for TCB-object bindings.
-/// Same lock-ordering contract as `remove_thread_from_ipc_queues`:
-/// takes CAP_SPACE with no scheduler locks held.
+/// LANE-03: `delete_thread` callsite context runs with no CAP_SPACE
+/// hold (same lock-order contract as `remove_thread_from_ipc_queues`
+/// — CAP_SPACE is taken here, never under a scheduler lock).
 pub(crate) fn unbind_tcb_objects_for_thread(thread_idx: usize) -> usize {
     CAP_SPACE.lock().unbind_tcbs_of_thread(thread_idx)
 }

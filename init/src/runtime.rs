@@ -301,9 +301,11 @@ pub(crate) fn retype_endpoint(dest_cptr: u64) -> u64 {
     retype_endpoint_from(CPTR_BOOTSTRAP_UNTYPED, dest_cptr)
 }
 
-/// Lane-01: source-parameterized endpoint retype — `run`-spawned
-/// components draw from CPTR_FRAME_UNTYPED because the bootstrap
-/// untyped is exhausted by boot-time allocations.
+/// Lane-03 (spawn-srv): source-parameterized endpoint retype. The
+/// dynamic-spawn path draws objects from `CPTR_FRAME_UNTYPED` (the
+/// dedicated frame pool still has headroom after the bootstrap untyped
+/// reaches its watermark); boot-time services keep the bootstrap
+/// variant above.
 pub(crate) fn retype_endpoint_from(source_cptr: u64, dest_cptr: u64) -> u64 {
     unsafe {
         syscall(
@@ -321,7 +323,8 @@ pub(crate) fn retype_cnode_into(dest_cptr: u64, radix_bits: u64) -> u64 {
     retype_cnode_from_into(CPTR_BOOTSTRAP_UNTYPED, dest_cptr, radix_bits)
 }
 
-/// Lane-01: source-parameterized cnode retype (see retype_endpoint_from).
+/// Lane-03 (spawn-srv): source-parameterized cnode retype (see
+/// `retype_endpoint_from`).
 pub(crate) fn retype_cnode_from_into(source_cptr: u64, dest_cptr: u64, radix_bits: u64) -> u64 {
     unsafe {
         syscall(
@@ -509,7 +512,8 @@ pub(crate) fn retype_tcb(dest_cptr: u64) -> u64 {
     retype_tcb_from(CPTR_BOOTSTRAP_UNTYPED, dest_cptr)
 }
 
-/// Lane-01: source-parameterized TCB retype (see retype_endpoint_from).
+/// Lane-03 (spawn-srv): source-parameterized TCB retype (see
+/// `retype_endpoint_from`).
 pub(crate) fn retype_tcb_from(source_cptr: u64, dest_cptr: u64) -> u64 {
     unsafe {
         syscall(

@@ -1049,32 +1049,142 @@ pub fn spawn_agent(
     Ok(())
 }
 
-/// Lane-01 `run <name>` (shell UX): spawn a generic component by name.
+
+// --- LANE-03: mid-spawn rollback journal for the dynamic `run` path ----
+//
+// Mirrors the SpawnGuard discipline spawn_agent/spawn_virtio_driver use:
+// every error return between `vspace_create` and the final `tcb_start`
+// would otherwise strand the TCB/CNode/endpoint/scratch caps, the banked
+// component frames, and - once `tcb_create` landed - a bound scheduler
+// thread. `DynSpawnGuard` records each root-CNode slot the spawn
+// populates; `Drop` before `commit()` revokes them all.
+//
+// Revoke ordering is load-bearing:
+//   1. `tcb_delete` first - a bound thread pins the child CNode as its
+//      `cspace_root`, so the CNode object cannot be freed until the
+//      thread is gone.
+//   2. The child CNode BEFORE the other object slots - while that CNode
+//      lives, the mints banked inside it keep the TCB/endpoint/frame
+//      objects referenced and their revokes would retain
+//      (SYS_ERR_RECLAIM_RETAINED) instead of freeing them.
+//
+// Documented residual (bounded, by design): the doomed VSpace -
+// SYS_VSPACE_CREATE registers under the caller's CSpace and there is no
+// destroy syscall; bounded by the per-owner VSpace quota, then create
+// fails closed. The TCB object itself is scheduler-pinned - the cap is
+// revoked so the row goes cold (the next spawn retypes a fresh TCB) and
+// the pinned slot is the bounded residual.
+struct DynSpawnGuard {
+    /// Root-CNode slot of the child TCB cap (u64::MAX = not retyped).
+    /// On a warm row the pre-existing cap is tracked too - a failed
+    /// respawn revokes it so the row returns fully cold.
+    tcb_slot: u64,
+    /// `tcb_create` bound the object to a thread - delete before revoke.
+    tcb_bound: bool,
+    /// Root-CNode slot of the child CNode cap (u64::MAX = not retyped).
+    cnode_slot: u64,
+    /// Root-CNode slot of the child self-endpoint cap.
+    endpoint_slot: u64,
+    /// Root-CNode slot of the scratch-frame cap.
+    scratch_slot: u64,
+    /// Set once the doomed VSpace was created - reported (not reclaimed)
+    /// in the rollback marker as the documented residual.
+    vspace_created: bool,
+    committed: bool,
+}
+
+impl DynSpawnGuard {
+    fn new() -> Self {
+        DynSpawnGuard {
+            tcb_slot: u64::MAX,
+            tcb_bound: false,
+            cnode_slot: u64::MAX,
+            endpoint_slot: u64::MAX,
+            scratch_slot: u64::MAX,
+            vspace_created: false,
+            committed: false,
+        }
+    }
+
+    fn commit(&mut self) {
+        self.committed = true;
+    }
+}
+
+impl Drop for DynSpawnGuard {
+    fn drop(&mut self) {
+        if self.committed {
+            return;
+        }
+        let allocated = (self.tcb_slot != u64::MAX)
+            || (self.cnode_slot != u64::MAX)
+            || (self.endpoint_slot != u64::MAX)
+            || (self.scratch_slot != u64::MAX);
+        if !allocated && !self.vspace_created {
+            return;
+        }
+        // 1. A bound thread pins the child CNode (`CspaceRoot`) - delete
+        //    it first. Errors are non-fatal: the revokes still run.
+        if self.tcb_bound {
+            let _ = tcb_delete(self.tcb_slot);
+        }
+        let mut revoked = 0u64;
+        let mut retained = 0u64;
+        let mut failed = 0u64;
+        let mut revoke = |slot: u64| {
+            let r = cnode_revoke(slot);
+            if r == 0 {
+                revoked += 1;
+            } else if r == u64::MAX {
+                failed += 1;
+            } else {
+                retained += 1;
+            }
+        };
+        // 2. The child CNode first - while it lives, the staged mints
+        //    keep the objects below referenced and revokes would retain.
+        if self.cnode_slot != u64::MAX {
+            revoke(self.cnode_slot);
+        }
+        // 3. Object slots (endpoint, scratch frame).
+        if self.endpoint_slot != u64::MAX {
+            revoke(self.endpoint_slot);
+        }
+        if self.scratch_slot != u64::MAX {
+            revoke(self.scratch_slot);
+        }
+        // 4. The TCB cap - the object itself is scheduler-pinned (the
+        //    bounded residual); the cap dies so the row is cold again.
+        if self.tcb_slot != u64::MAX {
+            revoke(self.tcb_slot);
+        }
+        print("[loader] dyn-spawn rollback: revoked=");
+        crate::print_u64(revoked);
+        print(" retained=");
+        crate::print_u64(retained);
+        print(" failed=");
+        crate::print_u64(failed);
+        if self.vspace_created {
+            print(" vspace-leaked=1");
+        }
+        print("
+");
+    }
+}
+
+/// Lane-03 (spawn-srv): spawn a `run`-requested component into a dynamic
+/// row. Same CHILD_CSPACE contract as `spawn_agent`, but every typed
+/// object is retyped out of `untyped_cptr` (the dedicated frame untyped —
+/// the bootstrap untyped is exhausted by boot-time TCB retypes) and every
+/// mapped page's frame cap is *banked into the child's own CNode* so the
+/// whole subtree is reclaimable with one `cnode_revoke` on the child's
+/// root CNode cap.
 ///
-/// Unlike `spawn_agent` — which derives every root-CNode slot from a
-/// boot-time `agent_idx` and grants a kind-sized heap from the fixed
-/// AGENT_MEM untypeds — a `run`-spawned component takes its slots from
-/// the caller's dedicated dynamic-spawn row and recycles ONE root frame
-/// slot for every mapped page. R-19-3/REV-02 note: `SYS_CNODE_REVOKE`
-/// now unmaps-and-frees the object, so the old "revoke the recycle slot,
-/// the child PTE keeps the frame alive" pattern would tear down every
-/// page it installed. Instead each mapped frame cap is MOVED into the
-/// component's own CNode (the grant tank pattern, without a separate
-/// tank object): the cap stays live, so the frame object and the child
-/// mapping stay live, and the component ends up holding caps to its own
-/// memory. Bank base CHILD_FRAME_BANK_BASE sits above every
-/// CHILD_CSPACE_* contract slot.
-///
-/// Heap: `heap_pages` pages are granted at AGENT_HEAP_BASE from the
-/// bootstrap untyped via the same recycling slot — bounded and
-/// independent of the (typically exhausted) AGENT_MEM pool. Pass 0 to
-/// skip the grant entirely.
-///
-/// Returns true only when the component's TCB was started.
-/// `untyped_cptr` selects which pool every retype draws from. The
-/// bootstrap untyped (slot 1, 4 MiB) is exhausted by boot-time objects,
-/// so the `run`-spawn path passes CPTR_FRAME_UNTYPED — the kernel does
-/// not restrict object types per untyped, only the RAM/IoMem split.
+/// `tcb_reuse` selects the row-reuse path: a killed component keeps its
+/// TCB cap in `tcb_slot` (SYS_TCB_DELETE unbinds the dead generation but
+/// TCB objects are scheduler-managed and survive), so a respawn on the
+/// same row skips the retype and rebinds the existing object through
+/// `tcb_create`. On a fresh row `tcb_reuse == false` retypes first.
 pub fn spawn_component(
     elf_data: &[u8],
     cnode_slot: u64,
@@ -1085,6 +1195,7 @@ pub fn spawn_component(
     arg0: u64,
     heap_pages: u64,
     untyped_cptr: u64,
+    tcb_reuse: bool,
 ) -> bool {
     print("[loader] Spawning component (dynamic, run-mediated)...\n");
     let image = match elfplan::ElfImage::parse(elf_data, USER_SPACE_LIMIT) {
@@ -1095,19 +1206,30 @@ pub fn spawn_component(
         }
     };
 
+    // LANE-03: rollback journal - any error return below revokes every
+    // recorded slot (and deletes a half-bound thread) via Drop.
+    let mut guard = DynSpawnGuard::new();
     let vspace_phys = vspace_create();
     if vspace_phys == u64::MAX {
         print("[loader] Failed to create VSpace\n");
         return false;
     }
-    if retype_tcb_from(untyped_cptr, tcb_slot) == u64::MAX {
-        print("[loader] Failed to allocate TCB\n");
-        return false;
+    guard.vspace_created = true;
+    if !tcb_reuse {
+        if retype_tcb_from(untyped_cptr, tcb_slot) == u64::MAX {
+            print("[loader] Failed to allocate TCB\n");
+            return false;
+        }
     }
+    // A cold row that passed the retype - and a warm row whose cap
+    // survived the last kill - both hold a TCB cap here; record the
+    // slot either way so a later failure revokes it.
+    guard.tcb_slot = tcb_slot;
     if retype_cnode_from_into(untyped_cptr, cnode_slot, 12) == u64::MAX {
         print("[loader] Failed to allocate CNode\n");
         return false;
     }
+    guard.cnode_slot = cnode_slot;
 
     // Same CHILD_CSPACE contract as spawn_agent: self TCB (WRITE only),
     // registry endpoint (WRITE), self endpoint (RW|GRANT), scratch frame.
@@ -1137,6 +1259,7 @@ pub fn spawn_component(
         print("[loader] Failed to allocate Self Endpoint\n");
         return false;
     }
+    guard.endpoint_slot = endpoint_slot;
     if cnode_mint(
         endpoint_slot,
         cnode_slot,
@@ -1152,6 +1275,7 @@ pub fn spawn_component(
         print("[loader] Failed to allocate Scratch Frame\n");
         return false;
     }
+    guard.scratch_slot = scratch_slot;
     if cnode_mint(
         scratch_slot,
         cnode_slot,
@@ -1310,6 +1434,9 @@ pub fn spawn_component(
         print("[loader] failed to create component TCB\n");
         return false;
     }
+    // A bound thread exists from here on - Drop must delete it before
+    // the CNode revoke can free the CNode object it pins.
+    guard.tcb_bound = true;
     if tcb_configure(tcb_slot, image.entry(), stack_top, vspace_phys, cnode_slot) == u64::MAX {
         print("[loader] failed to configure component TCB\n");
         return false;
@@ -1322,6 +1449,7 @@ pub fn spawn_component(
         print("[loader] failed to start component TCB\n");
         return false;
     }
+    guard.commit();
     print("[loader] Component spawned successfully!\n");
     true
 }
