@@ -869,13 +869,32 @@ pub fn create_new_vspace(color: Option<usize>) -> Option<PhysAddr> {
             let mut vspace_mgr = PageTableManager::new_for_process(new_pml4_phys).with_color(color);
             let telemetry_user_va = 0x7FFF_FF00_0000u64;
             let pte_flags = PageFlags::PRESENT | PageFlags::USER;
-            vspace_mgr
+            if vspace_mgr
                 .map_page(
                     VirtAddr(telemetry_user_va),
                     crate::mm::address::PhysAddr::new(telemetry_phys),
                     pte_flags,
                 )
-                .expect("[VMM] telemetry mapping: page table OOM during boot");
+                .is_err()
+            {
+                // LANE-09 (mid-op OOM boundary): this arm is ring-3
+                // reachable — SYS_VSPACE_CREATE runs it on every agent
+                // spawn — so a PMM `None` inside the page-table walk
+                // must refuse the VSpace, not panic the kernel. The
+                // failed walk may have linked empty intermediate tables
+                // into the user half; the same unregistered-root
+                // `destroy_vspace` the SYS_VSPACE_CREATE handler runs on
+                // a registry-full refusal frees them plus the PML4.
+                // The shared telemetry leaf is never touched by the
+                // walk (TELEMETRY_USER_VA rule), and it was never
+                // installed here — map_page only writes the leaf PTE
+                // after every table alloc succeeded.
+                crate::serial_println!(
+                    "[VMM] create_new_vspace: telemetry map page-table OOM — refusing VSpace"
+                );
+                let _ = destroy_vspace(new_pml4_phys);
+                return None;
+            }
         }
     }
 

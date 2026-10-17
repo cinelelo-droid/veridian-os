@@ -9,5 +9,11 @@ pub mod pmm_reservation;
 // diagnostic backing the live QEMU probe's order-0 drain shape
 // (kernel/src/mm/exhaustion_probe.rs, feature lane09-frame-exhaustion-probe).
 pub mod pmm_frame_exhaustion;
+// LANE-09: mid-operation PMM-`None` propagation boundary — a drained
+// PMM must refuse a multi-frame operation, not panic mid-flight, and
+// must hand back the partial frame prefix. Models the
+// create_new_vspace/telemetry footprint on the real BuddyAllocator and
+// pins the production arms (vmm.rs, elf.rs, syscall/mod.rs) by source.
+pub mod pmm_mid_op_refusal;
 pub mod ownership;
 pub mod broker_delivery;
