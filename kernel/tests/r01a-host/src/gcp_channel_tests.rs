@@ -21,13 +21,20 @@
 //!   kind, refused silently (`unsupported_kinds`), no bytes fabricated;
 //! - noise resync, duplicate/early HELLO handling, deadline timeout,
 //!   `fail()` retroactive closure, TX pop ordering, and TX overflow/
-//!   FIFO-reset accounting.
+//!   FIFO-reset accounting;
+//! - negotiation edges a live agent cannot produce on demand: HELLO
+//!   retransmission (retry), peer identity/epoch contradictions that fail
+//!   closed on the wire, logical-clock regression, a malformed-flag HELLO
+//!   rejected by the stream layer, and the layering boundary that leaves
+//!   version selection to the GCP-2 `Handshake`/`select_version` seam.
 
 #[cfg(test)]
 mod tests {
-    use crate::guest_control::adapter::encode_hello;
+    use crate::guest_control::adapter::{encode_hello, AdapterError};
     use crate::guest_control::channel::{ChannelError, GuestChannel};
-    use crate::guest_control::state::{NegotiationError, NegotiationState};
+    use crate::guest_control::state::{
+        select_version, NegotiationError, NegotiationState, VersionSelectionError,
+    };
     use crate::guest_control::wire::{
         Flags, Frame, HelloPayload, Role, Version, VersionRange,
         FEATURE_BIDIRECTIONAL_REQUESTS, FEATURE_GUEST_EXEC, MAX_MESSAGE_LEN,
@@ -333,6 +340,295 @@ mod tests {
         channel.feed_rx(&buf[..n]);
         assert_eq!(channel.stats().registry_events, 1);
         assert_eq!(channel.stats().hello_accepted, 1);
+    }
+
+    // ─── Negotiation edges over transport bytes ──────────────────────
+    //
+    // The checked-in agent fixture speaks exactly one correct HELLO;
+    // these are the edges a hostile, buggy, or merely late peer can put
+    // on the same wire — driven through `feed_rx`/`tick`/`arm` exactly
+    // as the SVM COM1 binding calls them. Where a machine-level twin
+    // exists in gcp_exec_tests, these pin that the transport-bound feed
+    // point delivers the same verdicts *and* retains the reason for the
+    // `[SVM][GCP] channel:` marker line (`last_negotiation_error`).
+
+    #[test]
+    fn channel_rearm_requeues_identical_hello_for_retry() {
+        // Retry semantics: the transport may re-arm while `HelloSent`
+        // (e.g. the guest missed the first emit — the 16550 only makes
+        // queued bytes visible on the next RBR read). The channel must
+        // re-queue a byte-identical frame and must NOT move the peer
+        // deadline — it bounds the negotiation window, not one emit.
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        let framed = channel.arm(10).unwrap();
+        let mut first = [0u8; 256];
+        let first_len = drain_tx(&mut channel, &mut first);
+        assert_eq!(first_len, framed);
+        assert_eq!(channel.tx_pending(), 0);
+
+        let reframed = channel.arm(20).unwrap();
+        assert_eq!(reframed, framed);
+        assert_eq!(channel.negotiation().state(), NegotiationState::HelloSent);
+        assert_eq!(channel.negotiation().deadline(), 10 + TIMEOUT);
+        let mut second = [0u8; 256];
+        let second_len = drain_tx(&mut channel, &mut second);
+        assert_eq!(second[..second_len], first[..first_len]);
+        assert_eq!(channel.stats().tx_queued, (first_len + second_len) as u64);
+        assert_eq!(channel.stats().tx_popped, (first_len + second_len) as u64);
+        assert_eq!(channel.stats().tx_dropped, 0);
+
+        // The retransmitted emit changed nothing about the exchange:
+        // the peer HELLO still commits Ready on the original deadline.
+        let (hello, hn) = peer_hello_bytes(FEATURE_BIDIRECTIONAL_REQUESTS);
+        channel.feed_rx(&hello[..hn]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        assert_eq!(channel.stats().ready_commits, 1);
+        assert_eq!(channel.stats().negotiation_errors, 0);
+    }
+
+    #[test]
+    fn channel_peer_claiming_supervisor_role_fails_closed() {
+        // A peer HELLO claiming our own role is contradictory: the seam
+        // fails closed on the wire and retains InvalidRole as the reason.
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        channel.arm(0).unwrap();
+        let mut usurper = peer_hello(FEATURE_BIDIRECTIONAL_REQUESTS);
+        usurper.role = Role::Supervisor;
+        let mut out = [0u8; 256];
+        let n = encode_hello(&usurper, &mut out).unwrap();
+        channel.feed_rx(&out[..n]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Failed);
+        assert_eq!(channel.stats().hello_accepted, 0);
+        assert_eq!(channel.stats().ready_commits, 0);
+        assert_eq!(
+            channel.stats().last_negotiation_error,
+            Some(AdapterError::Negotiation(NegotiationError::InvalidRole))
+        );
+        // Terminal: a well-formed peer HELLO cannot resurrect the session.
+        let (hello, hn) = peer_hello_bytes(FEATURE_BIDIRECTIONAL_REQUESTS);
+        channel.feed_rx(&hello[..hn]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Failed);
+        assert_eq!(channel.stats().hello_accepted, 0);
+        assert_eq!(channel.stats().negotiation_errors, 2);
+    }
+
+    #[test]
+    fn channel_stale_epoch_peer_hello_fails_closed() {
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        channel.arm(0).unwrap();
+        let mut stale = peer_hello(FEATURE_BIDIRECTIONAL_REQUESTS);
+        stale.epoch = EPOCH - 1;
+        let mut out = [0u8; 256];
+        let n = encode_hello(&stale, &mut out).unwrap();
+        channel.feed_rx(&out[..n]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Failed);
+        assert_eq!(
+            channel.stats().last_negotiation_error,
+            Some(AdapterError::Negotiation(NegotiationError::StaleEpoch))
+        );
+    }
+
+    #[test]
+    fn channel_future_epoch_peer_hello_fails_closed() {
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        channel.arm(0).unwrap();
+        let mut future = peer_hello(FEATURE_BIDIRECTIONAL_REQUESTS);
+        future.epoch = EPOCH + 1;
+        let mut out = [0u8; 256];
+        let n = encode_hello(&future, &mut out).unwrap();
+        channel.feed_rx(&out[..n]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Failed);
+        assert_eq!(
+            channel.stats().last_negotiation_error,
+            Some(AdapterError::Negotiation(NegotiationError::FutureEpoch))
+        );
+    }
+
+    #[test]
+    fn channel_tick_regression_is_counted_and_survivable() {
+        // The SVM binding feeds exit counts as logical ticks; a counter
+        // glitch must be visible (counted, reason retained) without
+        // killing or perturbing the session — the committed deadline
+        // still bounds the exchange from the arm tick.
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        channel.arm(10).unwrap();
+        channel.tick(9); // logical clock moved backwards
+        assert_eq!(channel.negotiation().state(), NegotiationState::HelloSent);
+        assert_eq!(channel.stats().negotiation_errors, 1);
+        assert_eq!(
+            channel.stats().last_negotiation_error,
+            Some(AdapterError::Negotiation(
+                NegotiationError::TickWentBackwards
+            ))
+        );
+        // In-window ticks still behave; the session completes normally.
+        channel.tick(10 + TIMEOUT - 1);
+        assert_eq!(channel.negotiation().state(), NegotiationState::HelloSent);
+        let (hello, hn) = peer_hello_bytes(FEATURE_BIDIRECTIONAL_REQUESTS);
+        channel.feed_rx(&hello[..hn]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        assert_eq!(channel.stats().ready_commits, 1);
+    }
+
+    #[test]
+    fn channel_disjoint_version_offers_still_commit_features() {
+        // Layering boundary: this seam negotiates *capability bits*, not
+        // versions — HELLOs only advertise ranges. A peer whose range
+        // cannot produce a common version still reaches Ready here; the
+        // GCP-2 `Handshake::begin_negotiation` rejects the pairing via
+        // `select_version` (state.rs), so no operational session can ever
+        // bind to a negotiated set the two sides cannot speak. These
+        // assertions pin that split so a future change cannot silently
+        // move version binding into the capability seam (or vice versa).
+
+        // Same major, disjoint minor ranges: commits the shared feature,
+        // yet `select_version` finds no common version.
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        channel.arm(0).unwrap();
+        let mut peer = peer_hello(FEATURE_BIDIRECTIONAL_REQUESTS);
+        peer.versions = VersionRange::new(Version { major: 1, minor: 5 }, Version {
+            major: 1,
+            minor: 9,
+        });
+        peer.minimum_acceptable = Version { major: 1, minor: 5 };
+        let mut out = [0u8; 256];
+        let n = encode_hello(&peer, &mut out).unwrap();
+        channel.feed_rx(&out[..n]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        assert_eq!(
+            channel.negotiation().negotiated_features(),
+            FEATURE_BIDIRECTIONAL_REQUESTS
+        );
+        assert_eq!(channel.stats().negotiation_errors, 0);
+        let local = channel.negotiation().local_hello();
+        let accepted = channel.negotiation().peer_hello().unwrap();
+        assert_eq!(
+            select_version(
+                local.versions,
+                local.minimum_acceptable,
+                accepted.versions,
+                accepted.minimum_acceptable,
+            ),
+            Err(VersionSelectionError::NoCommonVersion)
+        );
+
+        // Overlapping range but peer floor above our ceiling: features
+        // still commit; the handshake would refuse with MinimumNotMet.
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        channel.arm(0).unwrap();
+        let mut peer = peer_hello(FEATURE_BIDIRECTIONAL_REQUESTS);
+        peer.versions = VersionRange::new(Version { major: 1, minor: 0 }, Version {
+            major: 1,
+            minor: 9,
+        });
+        peer.minimum_acceptable = Version { major: 1, minor: 7 };
+        let n = encode_hello(&peer, &mut out).unwrap();
+        channel.feed_rx(&out[..n]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        let local = channel.negotiation().local_hello();
+        let accepted = channel.negotiation().peer_hello().unwrap();
+        assert_eq!(
+            select_version(
+                local.versions,
+                local.minimum_acceptable,
+                accepted.versions,
+                accepted.minimum_acceptable,
+            ),
+            Err(VersionSelectionError::MinimumNotMet)
+        );
+
+        // Disjoint major: a 2.0-only peer must advertise zero features
+        // (max.minor == 0 forbids a feature word), so nothing commits —
+        // and again `select_version` is where the pairing dies.
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        channel.arm(0).unwrap();
+        let mut peer = peer_hello(0);
+        peer.versions = VersionRange::new(Version { major: 2, minor: 0 }, Version {
+            major: 2,
+            minor: 0,
+        });
+        peer.minimum_acceptable = Version { major: 2, minor: 0 };
+        let n = encode_hello(&peer, &mut out).unwrap();
+        channel.feed_rx(&out[..n]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        assert_eq!(channel.negotiation().negotiated_features(), 0);
+        let local = channel.negotiation().local_hello();
+        let accepted = channel.negotiation().peer_hello().unwrap();
+        assert_eq!(
+            select_version(
+                local.versions,
+                local.minimum_acceptable,
+                accepted.versions,
+                accepted.minimum_acceptable,
+            ),
+            Err(VersionSelectionError::NoCommonVersion)
+        );
+    }
+
+    #[test]
+    fn channel_hello_with_wrong_flags_is_stream_noise() {
+        // A HELLO carrying any flag combination but exactly EVENT fails
+        // the kind's flag rule at `Frame::decode` — it never reaches the
+        // negotiation seam (no frame counted, no negotiation error) and
+        // cannot poison the exchange: a clean HELLO still negotiates.
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        channel.arm(0).unwrap();
+        let (mut malformed, mn) = peer_hello_bytes(FEATURE_BIDIRECTIONAL_REQUESTS);
+        malformed[10] = 0; // flags u16 LE at wire offset 10 — strip EVENT
+        malformed[11] = 0;
+        channel.feed_rx(&malformed[..mn]);
+        assert_eq!(channel.stats().stream_rejected, 1);
+        assert_eq!(channel.stats().frames, 0);
+        assert_eq!(channel.stats().negotiation_errors, 0);
+        assert_eq!(channel.negotiation().state(), NegotiationState::HelloSent);
+        let (hello, hn) = peer_hello_bytes(FEATURE_BIDIRECTIONAL_REQUESTS);
+        channel.feed_rx(&hello[..hn]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        assert_eq!(channel.stats().hello_accepted, 1);
+    }
+
+    #[test]
+    fn channel_two_frames_in_one_feed_are_both_consumed() {
+        // The feed loop must drain every complete frame per call: HELLO
+        // followed immediately by a ratified event in the same transport
+        // burst — exactly what a guest flushing its THR back-to-back
+        // produces.
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        channel.arm(0).unwrap();
+        let (hello, hn) = peer_hello_bytes(FEATURE_BIDIRECTIONAL_REQUESTS);
+        let mut buf = [0u8; 128];
+        let flags = Flags::from_bits(Flags::EVENT).unwrap();
+        let header = crate::guest_control::wire::Header::new_for_version(
+            V10,
+            crate::guest_control::wire::MessageType::Heartbeat,
+            flags,
+            0,
+            EPOCH,
+            0,
+            crate::guest_control::wire::StatusCode::OK,
+            32,
+        )
+        .unwrap();
+        let hb = crate::guest_control::wire::encode_frame(header, &[], &[0u8; 32], &mut buf)
+            .unwrap();
+        let mut burst = [0u8; 512];
+        burst[..hn].copy_from_slice(&hello[..hn]);
+        burst[hn..hn + hb].copy_from_slice(&buf[..hb]);
+        channel.feed_rx(&burst[..hn + hb]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        assert_eq!(channel.stats().frames, 2);
+        assert_eq!(channel.stats().hello_accepted, 1);
+        assert_eq!(channel.stats().registry_events, 1);
     }
 
     // ─── Extension-frame refusal/admission on the wire ─────────────────
