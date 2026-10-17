@@ -396,13 +396,16 @@ if ($StorageD1) {
 
 # Create a tar archive with the agents
 Set-Location target
+# Lane-01 shell `cat` fixture: the stock members are all binary, which
+# leaves `cat` with no positive path to exercise. A fixed-content text
+# file keeps the deterministic tar byte-identical across rebuilds (the
+# flags below pin mtime/owner anyway). Written inside target/ so tar
+# picks it up by bare name like the other members.
+Set-Content -Path "hello.txt" -Value "Hello from the VeridianOS initramfs!`nThis file is served by 'cat' through the spawn service.`n" -NoNewline -Encoding Ascii
 # Note: Windows tar might include paths if not careful, so we run it from inside target/
-$initramfsEntries = @("llm_agent.elf", "hello.elf", "dummy.safetensors")
+$initramfsEntries = @("llm_agent.elf", "hello.elf", "dummy.safetensors", "hello.txt")
 if (-not $DisableMultiProcess) {
-    $initramfsEntries = @("registry.elf", "llm_agent.elf", "vision_agent.elf", "hello.elf", "dummy.safetensors")
-}
-if ($StorageD1) {
-    $initramfsEntries += @("virtio_blk_driver.elf", "vfs_server.elf")
+    $initramfsEntries = @("registry.elf", "llm_agent.elf", "vision_agent.elf", "hello.elf", "dummy.safetensors", "hello.txt")
 }
 if ($StorageD1) {
     $initramfsEntries += @("virtio_blk_driver.elf", "vfs_server.elf")

@@ -4119,6 +4119,12 @@ const SPAWN_OP_LS: u64 = 2;
 const SPAWN_OP_TASKS: u64 = 3;
 /// `kill <idx>`: SYS_TCB_DELETE the TCB of run-spawn row `out.words[1]`.
 const SPAWN_OP_KILL: u64 = 4;
+/// `cat <name>`: copy the named initramfs member's raw bytes into the
+/// svc span (words[1..=7] carry the name, same wire format as `run`).
+const SPAWN_OP_READ: u64 = 5;
+/// `hexdump <name>`: same lookup, but the server formats a hex+ASCII
+/// listing into the svc span - printable output even for binaries.
+const SPAWN_OP_HEXDUMP: u64 = 6;
 /// Label used on both the request and the reply for log-line auditing.
 const SPAWN_LABEL: u64 = 0x5255_4E00; // "RUN\0"
 const SPAWN_REPLY_OK: u64 = 0;
@@ -4139,22 +4145,44 @@ const SPAWN_REPLY_NOT_RUNNING: u64 = 8;
 /// `kill <idx>`: SYS_TCB_DELETE refused (target owns a core switch
 /// slot / mid switch-out / in a vCPU run) — transient, retryable.
 const SPAWN_REPLY_KILL_FAILED: u64 = 9;
+/// `cat <name>`: the member exists but its size exceeds the svc span -
+/// the file is rejected whole rather than silently truncated
+/// mid-content, so the shell can print a precise "too large" message.
+const SPAWN_REPLY_TOO_BIG: u64 = 10;
+/// `cat <name>`: the member holds non-printable bytes. `cat` is a text
+/// viewer - a raw binary dump would spray the console queue with
+/// control codes, so the server refuses and the shell points the user
+/// at `hexdump` instead.
+const SPAWN_REPLY_BINARY: u64 = 11;
 /// Data-op reply tag: reply word0 = SPAWN_REPLY_DATA | page_byte_len.
 /// Bit 63 is impossible to confuse with the small status codes above —
 /// but it IS set in the u64::MAX-class error sentinels, so the shell
 /// must test IPC errors BEFORE testing this tag.
 const SPAWN_REPLY_DATA: u64 = 1 << 63;
 
-/// Lane-01 bulk-output channel: one 4 KiB frame shared between init
-/// (spawn-srv formats `ls`/`tasks` listings here, RW) and the shell
+/// Lane-01 bulk-output channel: two contiguous 4 KiB frames shared
+/// between init (spawn-srv formats `ls`/`tasks`/`cat`/`hexdump`
+/// replies here, RW) and the shell
 /// (read-only). Mapped at the same vaddr in both VSpaces. The IPC reply
 /// carries the byte count (SPAWN_REPLY_DATA|len), so a full listing
 /// costs exactly one SYS_CALL round-trip — the alternative (packing
 /// output into reply words) is impossible: the reply direction carries
 /// word0+label only, no extra words.
 const CPTR_SHELL_SVC_FRAME: u64 = 2004;
+/// Second svc-page frame (the upper half of the span). Slot 2005 sits
+/// in the free gap between the shell control caps (2000..2004) and the
+/// shell code-frame window (2010+).
+const CPTR_SHELL_SVC_FRAME_HI: u64 = 2005;
 const SVC_PAGE_VADDR: u64 = 0x9400_0000;
 const SVC_PAGE_SIZE: usize = 4096;
+/// Total writable span behind SVC_PAGE_VADDR (both pages, contiguous).
+/// `cat` accepts members up to this size; `ls`/`tasks` simply get more
+/// listing headroom than the original single page.
+const SVC_SPAN_SIZE: usize = SVC_PAGE_SIZE * 2;
+/// `hexdump` input cap: at 80 bytes per 16-byte output line this keeps
+/// a full dump inside the span (64 lines ~ 5 KiB) with room for the
+/// truncation trailer.
+const HEXDUMP_MAX_BYTES: usize = 1024;
 
 /// Spawn-service thread stack: the kernel's auto-provisioned user stack
 /// (`user_stack_top == 0`) is a single 4 KiB page — far too small for
@@ -4214,9 +4242,9 @@ const DYN_TASK_EMPTY: DynTask = DynTask {
 /// `&raw` access are sound — no second accessor exists to race.
 static mut DYN_TASKS: [DynTask; DYN_SPAWN_MAX as usize] = [DYN_TASK_EMPTY; DYN_SPAWN_MAX as usize];
 
-/// Byte-wise writer over the shared svc page (init-side mapping at
+/// Byte-wise writer over the shared svc span (init-side mapping at
 /// SVC_PAGE_VADDR). Bounded: every write is checked against
-/// SVC_PAGE_SIZE; `full` latches the truncation so callers can append
+/// SVC_SPAN_SIZE; `full` latches the truncation so callers can append
 /// a trailer. Stale bytes beyond `pos` are never republished — the
 /// reply word carries `pos` as the authoritative length.
 struct SvcWriter {
@@ -4231,7 +4259,7 @@ impl SvcWriter {
         }
     }
     fn byte(&mut self, b: u8) {
-        if self.pos >= SVC_PAGE_SIZE {
+        if self.pos >= SVC_SPAN_SIZE {
             self.full = true;
             return;
         }
@@ -4276,7 +4304,28 @@ impl SvcWriter {
     /// can reach 100 bytes) so a truncated tail is a clean trailer
     /// line instead of a half-written row.
     fn room(&self, need: usize) -> bool {
-        self.pos + need <= SVC_PAGE_SIZE
+        self.pos + need <= SVC_SPAN_SIZE
+    }
+    /// One lowercase hex digit - arithmetic instead of a table lookup
+    /// so no bounds check can panic inside the service thread.
+    fn nib(&mut self, n: u8) {
+        let d = n & 0xF;
+        self.byte(if d < 10 { b'0' + d } else { b'a' + (d - 10) });
+    }
+    /// `digits` lowercase hex nibbles of `val`, most significant first
+    /// - the hexdump offset column.
+    fn hex_val(&mut self, val: u64, digits: usize) {
+        let mut i = digits;
+        while i > 0 {
+            i -= 1;
+            self.nib(((val >> (i * 4)) & 0xF) as u8);
+        }
+    }
+    /// Two lowercase hex digits + trailing space - the hexdump cell.
+    fn hex_cell(&mut self, b: u8) {
+        self.nib(b >> 4);
+        self.nib(b);
+        self.byte(b' ');
     }
 }
 
@@ -4289,6 +4338,8 @@ fn handle_spawn_request(word0: u64, out: &RecvOutput) -> u64 {
         SPAWN_OP_LS => spawn_op_ls(),
         SPAWN_OP_TASKS => spawn_op_tasks(),
         SPAWN_OP_KILL => spawn_op_kill(out.words[1]),
+        SPAWN_OP_READ => spawn_op_read(out, false),
+        SPAWN_OP_HEXDUMP => spawn_op_read(out, true),
         _ => {
             print("[spawn-srv] bad op word0\n");
             SPAWN_REPLY_BAD_OP
@@ -4414,12 +4465,14 @@ fn spawn_op_kill(idx: u64) -> u64 {
     SPAWN_REPLY_OK
 }
 
-/// Resolve `<name>` or `<name>.elf` in the initramfs registry and spawn
-/// it. Runs on the spawn-server thread (init VSpace/CSpace).
-fn spawn_op_run(out: &RecvOutput) -> u64 {
-    // Unpack the name: little-endian bytes across out.words[1..=7],
-    // NUL- or boundary-terminated. out.words[0] duplicates word0.
-    let mut name = [0u8; 64];
+/// Unpack and sanitize a `<name>` argument packed into request
+/// words[1..=7] — little-endian bytes, NUL- or boundary-terminated;
+/// out.words[0] duplicates word0. Shared by every name-bearing op
+/// (`run`, `cat`, `hexdump`) so they all apply one rule set: printable
+/// component names only — letters, digits, and `_ . -`; no path
+/// separators, no leading dot, bounded length. Returns the name length;
+/// 0 means the caller must answer SPAWN_REPLY_BAD_NAME.
+fn spawn_unpack_name(out: &RecvOutput, name: &mut [u8; 64]) -> usize {
     let mut name_len = 0usize;
     'unpack: for w in 1..8usize {
         let word = out.words[w];
@@ -4440,20 +4493,31 @@ fn spawn_op_run(out: &RecvOutput) -> u64 {
     // `_ . -`; no path separators, no leading dot, bounded length.
     if name_len == 0 || name_len > SPAWN_NAME_MAX || name[0] == b'.' {
         print("[spawn-srv] rejected empty/oversized/dot-leading name\n");
+        return 0;
+    }
+    for i in 0..name_len {
+        let c = name[i];
+        let ok = c.is_ascii_alphanumeric() || c == b'_' || c == b'.' || c == b'-';
+        if !ok {
+            print("[spawn-srv] rejected name with illegal byte\n");
+            return 0;
+        }
+    }
+    name_len
+}
+
+/// Resolve `<name>` or `<name>.elf` in the initramfs registry and spawn
+/// it. Runs on the spawn-server thread (init VSpace/CSpace).
+fn spawn_op_run(out: &RecvOutput) -> u64 {
+    let mut name = [0u8; 64];
+    let name_len = spawn_unpack_name(out, &mut name);
+    if name_len == 0 {
         return SPAWN_REPLY_BAD_NAME;
     }
     // Snapshot the requested name length NOW for the task table: the
     // `<name>.elf` fallback below mutates `name`, and the row should
     // record what the user typed, not the resolved filename.
     let typed_name_len = name_len;
-    for i in 0..name_len {
-        let c = name[i];
-        let ok = c.is_ascii_alphanumeric() || c == b'_' || c == b'.' || c == b'-';
-        if !ok {
-            print("[spawn-srv] rejected name with illegal byte\n");
-            return SPAWN_REPLY_BAD_NAME;
-        }
-    }
 
     let base = INITRAMFS_BASE.load(Ordering::Acquire);
     let len = INITRAMFS_LEN.load(Ordering::Acquire);
@@ -4545,6 +4609,139 @@ fn spawn_op_run(out: &RecvOutput) -> u64 {
     DYN_SPAWN_NEXT.store(row + 1, Ordering::Release);
     print("[spawn-srv] component spawned via `run`\n");
     SPAWN_REPLY_OK
+}
+
+/// `hexdump` server-side rendering: `data` is formatted as
+/// offset/hex/ASCII lines into the svc span - `hexdump -C` style, 16
+/// bytes per line. Input is capped at HEXDUMP_MAX_BYTES so a full dump
+/// always fits the span; a larger member still yields a complete,
+/// printable listing plus an explicit truncation trailer instead of a
+/// hard reject - a hex viewer loses nothing by truncating.
+/// Reply: SPAWN_REPLY_DATA|written_len.
+fn spawn_fmt_hexdump(data: &[u8]) -> u64 {
+    let shown = if data.len() > HEXDUMP_MAX_BYTES {
+        HEXDUMP_MAX_BYTES
+    } else {
+        data.len()
+    };
+    let mut w = SvcWriter::new();
+    let mut off = 0usize;
+    // Worst-case line is 80 bytes: 8 offset digits + 2 + 16 cells of
+    // 3 + group space + " |" + 16 ASCII + "|" + CRLF. The room check
+    // keeps a truncated tail a clean trailer, never a half-row.
+    while off < shown && w.room(80) {
+        w.hex_val(off as u64, 8);
+        w.bytes(b"  ");
+        let mut i = 0usize;
+        while i < 16 {
+            if off + i < shown {
+                w.hex_cell(data[off + i]);
+            } else {
+                w.bytes(b"   ");
+            }
+            if i == 7 {
+                w.byte(b' ');
+            }
+            i += 1;
+        }
+        w.bytes(b" |");
+        let mut i = 0usize;
+        while i < 16 {
+            if off + i < shown {
+                let b = data[off + i];
+                // Printable ASCII verbatim; the rest collapse to '.'.
+                w.byte(if (0x20..0x7F).contains(&b) { b } else { b'.' });
+            }
+            i += 1;
+        }
+        w.bytes(b"|\r\n");
+        off += 16;
+    }
+    if data.len() > shown {
+        w.bytes(b"... (");
+        w.u64_dec(shown as u64);
+        w.bytes(b" of ");
+        w.u64_dec(data.len() as u64);
+        w.bytes(b" bytes shown)\r\n");
+    } else if data.is_empty() {
+        w.bytes(b"(empty file)\r\n");
+    }
+    print("[spawn-srv] hexdump served ");
+    print_u64(shown as u64);
+    print(" bytes\n");
+    SPAWN_REPLY_DATA | (w.pos as u64)
+}
+
+/// `cat <name>` / `hexdump <name>`: resolve the member in the
+/// initramfs tar (exact name - unlike `run` there is no `.elf`
+/// fallback) and stage the result in the svc span. `hex` selects the
+/// server-side rendering: raw bytes (cat, SPAWN_REPLY_TOO_BIG past the
+/// span cap) or a formatted hex+ASCII listing (hexdump, truncated with
+/// a trailer past HEXDUMP_MAX_BYTES).
+/// Reply: SPAWN_REPLY_DATA|len on success, status code otherwise.
+fn spawn_op_read(out: &RecvOutput, hex: bool) -> u64 {
+    if !SVC_PAGE_LIVE.load(Ordering::Acquire) {
+        print("[spawn-srv] read refused: svc span not mapped\n");
+        return SPAWN_REPLY_SPAWN_FAILED;
+    }
+    let mut name = [0u8; 64];
+    let name_len = spawn_unpack_name(out, &mut name);
+    if name_len == 0 {
+        return SPAWN_REPLY_BAD_NAME;
+    }
+    let base = INITRAMFS_BASE.load(Ordering::Acquire);
+    let len = INITRAMFS_LEN.load(Ordering::Acquire);
+    if base == 0 || len == 0 {
+        print("[spawn-srv] read: no initramfs published\n");
+        return SPAWN_REPLY_SPAWN_FAILED;
+    }
+    let archive = tar::TarArchive::new(base as *const u8, len as usize);
+    let Ok(name_str) = core::str::from_utf8(&name[..name_len]) else {
+        print("[spawn-srv] read: name is not UTF-8\n");
+        return SPAWN_REPLY_BAD_NAME;
+    };
+    let Some(data) = archive.find_file(name_str) else {
+        print("[spawn-srv] read: member not found\n");
+        return SPAWN_REPLY_NOT_FOUND;
+    };
+    if hex {
+        return spawn_fmt_hexdump(data);
+    }
+    if data.len() > SVC_SPAN_SIZE {
+        print("[spawn-srv] read: member exceeds span cap\n");
+        return SPAWN_REPLY_TOO_BIG;
+    }
+    // `cat` is a text viewer: scan the source slice for non-printable
+    // bytes (TAB/LF/CR are the only tolerated control codes) so an
+    // accidental `cat registry.elf` cannot pump the console queue full
+    // of unprintable garbage. Binary members go through `hexdump`.
+    let mut bi = 0usize;
+    while bi < data.len() {
+        let b = data[bi];
+        let ok = (0x20..0x7F).contains(&b) || b == b'\t' || b == b'\n' || b == b'\r';
+        if !ok {
+            print("[spawn-srv] read: binary member refused for cat\n");
+            return SPAWN_REPLY_BINARY;
+        }
+        bi += 1;
+    }
+    if data.is_empty() {
+        // Stage a note instead of a zero-length span so the user sees
+        // the lookup succeeded rather than a silent no-op.
+        let mut w = SvcWriter::new();
+        w.bytes(b"(empty file)\r\n");
+        return SPAWN_REPLY_DATA | (w.pos as u64);
+    }
+    // init-side mapping is RW - one bulk copy fills the span. The svc
+    // span never aliases the initramfs window, so the copy cannot
+    // overlap.
+    unsafe {
+        core::ptr::copy_nonoverlapping(data.as_ptr(), SVC_PAGE_VADDR as *mut u8, data.len());
+    }
+    print("[spawn-srv] read served ");
+    print_u64(data.len() as u64);
+    print(" bytes\n");
+    SPAWN_REPLY_DATA | (data.len() as u64)
 }
 
 /// Spawn-service server loop: reply to the previous caller, then block
@@ -6070,9 +6267,31 @@ fn shell_run_command(shell_shmem: *mut SharedBuffer, mut name_ptr: *const u8, mu
     }
 }
 
+/// Stream `len` bytes of the svc span (SVC_PAGE_VADDR, mapped
+/// read-only into this VSpace at spawn time) out the console queue -
+/// the shared tail of every data-op reply (`ls`/`tasks`/`cat`/
+/// `hexdump`). The length is clamped at the mapped span: two pages =
+/// 8192 bytes, and a bare `& 0xFFF` mask would wrap a full 4096 to 0
+/// while an out-of-span read would fault on the unmapped page above
+/// the channel.
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_svc_stream(shell_shmem: *mut SharedBuffer, len: usize) {
+    let len = if len > 8192 { 8192 } else { len };
+    let page = 0x9400_0000 as *const u8; // SVC_PAGE_VADDR
+    let mut i = 0usize;
+    while i < len {
+        let c = unsafe { asm_read_u8((page as usize + i) as *const u8) };
+        if !shell_write_char(shell_shmem, c) {
+            return;
+        }
+        i += 1;
+    }
+}
+
 /// `ls`/`tasks` shared transport: SYS_CALL the spawn service with a
 /// data op; on a SPAWN_REPLY_DATA reply, stream `len` bytes of the
-/// listing the server formatted into the shared svc page
+/// listing the server formatted into the shared svc span
 /// (SVC_PAGE_VADDR, mapped read-only into this VSpace at spawn time).
 /// All output still flows through the c2p console queue, so it renders
 /// on the framebuffer console AND the COM1 mirror — unlike a server-
@@ -6123,19 +6342,9 @@ fn shell_svc_dump(shell_shmem: *mut SharedBuffer, op: u64) {
         // SPAWN_REPLY_DATA|len — the tag bit is also set in the
         // u64::MAX-class error sentinels, which is why they are tested
         // first (see SPAWN_REPLY_DATA's comment init-side). Strip the
-        // tag bit, then clamp: a full page is 4096 bytes and a bare
-        // `& 0xFFF` mask would wrap that to 0.
+        // tag bit; the stream helper clamps at the mapped span.
         let len = (reply & !(1u64 << 63)) as usize;
-        let len = if len > 4096 { 4096 } else { len };
-        let page = 0x9400_0000 as *const u8; // SVC_PAGE_VADDR
-        let mut i = 0usize;
-        while i < len {
-            let c = unsafe { asm_read_u8((page as usize + i) as *const u8) };
-            if !shell_write_char(shell_shmem, c) {
-                return;
-            }
-            i += 1;
-        }
+        shell_svc_stream(shell_shmem, len);
     } else {
         shell_write_str(
             shell_shmem,
@@ -6245,6 +6454,208 @@ fn shell_kill_command(shell_shmem: *mut SharedBuffer, mut arg_ptr: *const u8, mu
         );    }
 }
 
+/// `cat <name>` / `hexdump <name>` shared transport: the same
+/// argument packing and request channel as `run`, but a successful
+/// reply carries SPAWN_REPLY_DATA|len - the server staged the member's
+/// bytes (cat, printable text only) or a rendered hex+ASCII listing
+/// (hexdump) in the svc span. `op` selects SPAWN_OP_READ or
+/// SPAWN_OP_HEXDUMP; `verb_*` carries the command name for messages so
+/// one body serves both.
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_read_command(
+    shell_shmem: *mut SharedBuffer,
+    mut name_ptr: *const u8,
+    mut name_len: usize,
+    op: u64,
+    verb_ptr: *const u8,
+    verb_len: usize,
+) {
+    // Trim leading spaces after `cat `/`hexdump `.
+    while name_len > 0 && unsafe { asm_read_u8(name_ptr) } == b' ' {
+        name_ptr = (name_ptr as usize + 1) as *const u8;
+        name_len -= 1;
+    }
+    if name_len == 0 {
+        shell_write_str(shell_shmem, &raw const *b"usage: " as *const u8, 7);
+        shell_echo_span(shell_shmem, verb_ptr, verb_len);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b" <member-name>\r\n" as *const u8,
+            16,
+        );
+        return;
+    }
+    if name_len > 48 {
+        shell_echo_span(shell_shmem, verb_ptr, verb_len);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b": name too long (max 48 chars)\r\n" as *const u8,
+            32,
+        );
+        return;
+    }
+    // Same client-side scan as `run` (see shell_run_command): fail
+    // fast instead of paying an IPC round-trip for a reject. A space
+    // means extra arguments - a usage error, not a bad name.
+    let mut illegal = false;
+    let mut i = 0usize;
+    while i < name_len {
+        let c = unsafe { asm_read_u8((name_ptr as usize + i) as *const u8) };
+        if c == b' ' {
+            shell_write_str(shell_shmem, &raw const *b"usage: " as *const u8, 7);
+            shell_echo_span(shell_shmem, verb_ptr, verb_len);
+            shell_write_str(
+                shell_shmem,
+                &raw const *b" <member-name>\r\n" as *const u8,
+                16,
+            );
+            return;
+        }
+        let ok = (c >= b'a' && c <= b'z')
+            || (c >= b'A' && c <= b'Z')
+            || (c >= b'0' && c <= b'9')
+            || c == b'_'
+            || c == b'.'
+            || c == b'-';
+        if !ok {
+            illegal = true;
+            break;
+        }
+        i += 1;
+    }
+    if illegal {
+        shell_echo_span(shell_shmem, verb_ptr, verb_len);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b": illegal character in name (allowed: A-Z a-z 0-9 _ . -)\r\n"
+                as *const u8,
+            58,
+        );
+        return;
+    }
+
+    // Pack name bytes little-endian into message words - identical to
+    // shell_run_command: integer address math + casts only, because
+    // `ptr.add()` lowers to a call into .text, which is not mapped in
+    // this VSpace.
+    let mut words_raw = core::mem::MaybeUninit::<[u64; 7]>::uninit();
+    let words_ptr = words_raw.as_mut_ptr() as *mut u64;
+    let mut wi = 0usize;
+    while wi < 7 {
+        unsafe { asm_write_u64((words_ptr as usize + wi * 8) as *mut u64, 0) };
+        wi += 1;
+    }
+    let mut i = 0usize;
+    while i < name_len {
+        let c = unsafe { asm_read_u8((name_ptr as usize + i) as *const u8) };
+        let w = i / 8;
+        let shift = (i % 8) * 8;
+        let wptr = (words_ptr as usize + w * 8) as *mut u64;
+        let cur = unsafe { asm_read_u64(wptr) };
+        unsafe { asm_write_u64(wptr, cur | ((c as u64) << shift)) };
+        i += 1;
+    }
+
+    // Writable reply buffer in the shell VSpace (RecvOutput-sized).
+    let mut out_raw = core::mem::MaybeUninit::<[u64; 16]>::uninit();
+    let out_ptr = out_raw.as_mut_ptr() as *mut u64;
+    let mut oi = 0usize;
+    while oi < 16 {
+        unsafe { asm_write_u64((out_ptr as usize + oi * 8) as *mut u64, 0) };
+        oi += 1;
+    }
+    // 10s reply deadline: read/hexdump do a tar walk plus at most one
+    // 8 KiB copy or a ~5 KiB format - a timeout means the service is
+    // dead, not merely slow.
+    let reply = shell_ipc_call(
+        12,          // SHELL_CSPACE_SPAWN_SLOT
+        op,
+        0x5255_4E00, // SPAWN_LABEL
+        ((name_len + 7) / 8) as u64,
+        words_ptr as u64,
+        out_ptr as u64,
+        10_000_000,
+    );
+    if reply == SYS_ERR_IPC_TIMEOUT || reply == u64::MAX {
+        shell_echo_span(shell_shmem, verb_ptr, verb_len);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b": spawn service unavailable\r\n" as *const u8,
+            29,
+        );
+    } else if (reply >> 63) != 0 {
+        // SPAWN_REPLY_DATA|len - tested only after the u64::MAX-class
+        // sentinels, which also carry bit 63.
+        let len = (reply & !(1u64 << 63)) as usize;
+        shell_svc_stream(shell_shmem, len);
+    } else if reply == 1 {
+        // SPAWN_REPLY_NOT_FOUND
+        shell_echo_span(shell_shmem, verb_ptr, verb_len);
+        shell_write_str(shell_shmem, &raw const *b": '" as *const u8, 3);
+        shell_echo_span(shell_shmem, name_ptr, name_len);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"' not found in initramfs\r\n" as *const u8,
+            26,
+        );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  hint: 'ls' lists initramfs entries\r\n" as *const u8,
+            38,
+        );
+    } else if reply == 4 {
+        // SPAWN_REPLY_BAD_NAME
+        shell_echo_span(shell_shmem, verb_ptr, verb_len);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b": invalid member name\r\n" as *const u8,
+            23,
+        );
+    } else if reply == 10 {
+        // SPAWN_REPLY_TOO_BIG
+        shell_echo_span(shell_shmem, verb_ptr, verb_len);
+        shell_write_str(shell_shmem, &raw const *b": '" as *const u8, 3);
+        shell_echo_span(shell_shmem, name_ptr, name_len);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"' exceeds the 8192-byte read cap\r\n" as *const u8,
+            33,
+        );
+    } else if reply == 11 {
+        // SPAWN_REPLY_BINARY
+        shell_echo_span(shell_shmem, verb_ptr, verb_len);
+        shell_write_str(shell_shmem, &raw const *b": '" as *const u8, 3);
+        shell_echo_span(shell_shmem, name_ptr, name_len);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"' is binary (not printable text)\r\n" as *const u8,
+            34,
+        );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  hint: 'hexdump <name>' shows a hex dump\r\n" as *const u8,
+            43,
+        );
+    } else if reply == 2 {
+        // SPAWN_REPLY_SPAWN_FAILED - svc span or initramfs absent.
+        shell_echo_span(shell_shmem, verb_ptr, verb_len);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b": read unavailable (svc span or initramfs absent)\r\n"
+                as *const u8,
+            52,
+        );
+    } else {
+        shell_echo_span(shell_shmem, verb_ptr, verb_len);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b": unexpected reply\r\n" as *const u8,
+            20,
+        );
+    }
+}
+
 #[inline(never)]
 #[unsafe(link_section = ".shell.text")]
 fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: usize) {
@@ -6302,6 +6713,16 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
         );
         shell_write_str(
             shell_shmem,
+            &raw const *b"  cat <name>    Print an initramfs text member\r\n" as *const u8,
+            48,
+        );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  hexdump <name>  Dump an initramfs member as hex\r\n" as *const u8,
+            51,
+        );
+        shell_write_str(
+            shell_shmem,
             &raw const *b"  ver           OS version and build info (alias: uname)\r\n"
                 as *const u8,
             57,
@@ -6331,6 +6752,18 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
         shell_kill_command(shell_shmem, arg_ptr, arg_len);
     } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"kill" as *const u8, 4) {
         shell_kill_command(shell_shmem, cmd_ptr, 0);
+    } else if raw_starts_with(cmd_ptr, cmd_len, &raw const *b"cat " as *const u8, 4) {
+        let arg_ptr = (cmd_ptr as usize + 4) as *const u8;
+        let arg_len = if cmd_len > 4 { cmd_len - 4 } else { 0 };
+        shell_read_command(shell_shmem, arg_ptr, arg_len, 5, &raw const *b"cat" as *const u8, 3);
+    } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"cat" as *const u8, 3) {
+        shell_read_command(shell_shmem, cmd_ptr, 0, 5, &raw const *b"cat" as *const u8, 3);
+    } else if raw_starts_with(cmd_ptr, cmd_len, &raw const *b"hexdump " as *const u8, 8) {
+        let arg_ptr = (cmd_ptr as usize + 8) as *const u8;
+        let arg_len = if cmd_len > 8 { cmd_len - 8 } else { 0 };
+        shell_read_command(shell_shmem, arg_ptr, arg_len, 6, &raw const *b"hexdump" as *const u8, 7);
+    } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"hexdump" as *const u8, 7) {
+        shell_read_command(shell_shmem, cmd_ptr, 0, 6, &raw const *b"hexdump" as *const u8, 7);
     } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"ver" as *const u8, 3)
         || raw_eq(cmd_ptr, cmd_len, &raw const *b"uname" as *const u8, 5)
     {
@@ -6884,6 +7317,7 @@ fn cleanup_console_and_shell_resources(
     shell_notif: bool,
     shell_shmem: bool,
     shell_svc: bool,
+    shell_svc_hi: bool,
     shell_code: usize,
     shell_rodata: usize,
 ) {
@@ -6909,10 +7343,16 @@ fn cleanup_console_and_shell_resources(
         let _ = frame_unmap(CPTR_SHELL_SHMEM_FRAME);
         let _ = cnode_revoke(CPTR_SHELL_SHMEM_FRAME);
     }
-    if shell_svc {
+    if shell_svc || shell_svc_hi {
         SVC_PAGE_LIVE.store(false, Ordering::Release);
+    }
+    if shell_svc {
         let _ = frame_unmap(CPTR_SHELL_SVC_FRAME);
         let _ = cnode_revoke(CPTR_SHELL_SVC_FRAME);
+    }
+    if shell_svc_hi {
+        let _ = frame_unmap(CPTR_SHELL_SVC_FRAME_HI);
+        let _ = cnode_revoke(CPTR_SHELL_SVC_FRAME_HI);
     }
     for i in 0..con_code {
         let _ = cnode_revoke(CPTR_CON_CODE_FRAME_BASE + i as u64);
@@ -6969,6 +7409,7 @@ fn validate_console_and_shell() -> bool {
     let mut shell_notif = false;
     let mut shell_shmem = false;
     let mut shell_svc = false;
+    let mut shell_svc_hi = false;
     let mut shell_code = 0usize;
     let mut shell_rodata = 0usize;
 
@@ -6989,6 +7430,7 @@ fn validate_console_and_shell() -> bool {
                 shell_notif,
                 shell_shmem,
                 shell_svc,
+                shell_svc_hi,
                 shell_code,
                 shell_rodata,
             );
@@ -7125,10 +7567,12 @@ fn validate_console_and_shell() -> bool {
         con_fail!("[init] map shell shmem to shell vspace failed\n");
     }
 
-    // Lane-01 svc page (see SPAWN_REPLY_DATA above): one frame at the
-    // same vaddr in both spaces — init writes `ls`/`tasks` listings,
-    // the shell reads them after the reply. Read-only on the shell side
-    // so the console cannot corrupt a listing mid-format.
+    // Lane-01 svc span (see SPAWN_REPLY_DATA above): two contiguous
+    // frames at the same vaddrs in both spaces — init writes
+    // `ls`/`tasks`/`cat`/`hexdump` replies, the shell reads them after
+    // the reply. Read-only on the shell side so the console cannot
+    // corrupt a reply mid-format. 8 KiB because a `cat` reply is bulk
+    // file data, not a few listing lines.
     if retype_phase6_frame(CPTR_SHELL_SVC_FRAME) == u64::MAX {
         con_fail!("[init] shell svc frame retype failed\n");
     }
@@ -7141,6 +7585,20 @@ fn validate_console_and_shell() -> bool {
     }
     if vspace_map_frame(CPTR_SHELL_SVC_FRAME, shell_vspace, SVC_PAGE_VADDR, 0) == u64::MAX {
         con_fail!("[init] map shell svc page to shell vspace failed\n");
+    }
+    // Upper half of the span - same treatment, adjacent vaddr.
+    if retype_phase6_frame(CPTR_SHELL_SVC_FRAME_HI) == u64::MAX {
+        con_fail!("[init] shell svc hi frame retype failed\n");
+    }
+    shell_svc_hi = true;
+    if frame_map(CPTR_SHELL_SVC_FRAME_HI, SVC_PAGE_VADDR + 4096, FRAME_MAP_WRITE) == u64::MAX {
+        con_fail!("[init] shell svc hi frame init map failed\n");
+    }
+    unsafe {
+        core::ptr::write_bytes((SVC_PAGE_VADDR + 4096) as *mut u8, 0, 4096);
+    }
+    if vspace_map_frame(CPTR_SHELL_SVC_FRAME_HI, shell_vspace, SVC_PAGE_VADDR + 4096, 0) == u64::MAX {
+        con_fail!("[init] map shell svc hi page to shell vspace failed\n");
     }
     SVC_PAGE_LIVE.store(true, Ordering::Release);
 
