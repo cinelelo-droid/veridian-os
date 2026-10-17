@@ -65,3 +65,6 @@ kernel/tests/phase4-fuzz/fuzz/corpus/
 # Lane 08 virtio/storage churn evidence serial logs are tracked.
 !kernel/logs/lane08/**/*.log
 !kernel/logs/lane08/**/*.serial.log
+# Lane 01 shell-UX gate evidence serial logs are tracked (raw control bytes
+# are the wire-level proof for backspace/^U/^C/ANSI clear).
+!kernel/logs/lane01/**/*.log
