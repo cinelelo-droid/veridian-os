@@ -4394,9 +4394,20 @@ fn execute_switch(pending: PendingSwitch) {
             let boot_ok = unsafe {
                 crate::BOOT_INFO
                     .map(|bi| {
+                        // BootInfo records the boot stack's PHYSICAL
+                        // bounds (bootloader `stack_phys`), while the
+                        // BSP idle's saved continuation rsp dereferences
+                        // through the physmap alias — accept either
+                        // domain, or the first BSP-idle resume reads as
+                        // corrupt and panics (observed deterministically
+                        // on the lane-07 svc-kill path).
                         let top = bi.kernel_stack_top;
                         let base = top.saturating_sub(bi.kernel_stack_size);
-                        new_rsp >= base && new_rsp <= top.saturating_sub(0x38)
+                        let dm = crate::mm::address::DIRECT_MAP_OFFSET;
+                        let in_win = |rsp: u64| {
+                            rsp >= base && rsp <= top.saturating_sub(0x38)
+                        };
+                        in_win(new_rsp) || (new_rsp >= dm && in_win(new_rsp - dm))
                     })
                     .unwrap_or(false)
             };

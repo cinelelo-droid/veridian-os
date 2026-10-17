@@ -1433,7 +1433,7 @@ try {
                 @{ Command = 'ticks'; Expected = 'ticks @ ~100 Hz' },
                 @{ Command = 'ls'; Expected = 'initramfs contents (' },
                 @{ Command = 'tasks'; Expected = 'run-spawned tasks' },
-                @{ Command = 'kill 0'; Expected = 'kill: no such task' },
+                @{ Command = 'kill 0'; Expected = 'is not running' },
                 @{ Command = 'kill'; Expected = 'usage: kill' },
                 @{ Command = 'run dummy.safetensors'; Expected = 'is not an ELF image' },
                 @{ Command = 'run no_such_component'; Expected = 'not found in initramfs registry' },

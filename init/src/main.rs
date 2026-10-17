@@ -3584,12 +3584,15 @@ fn reg_lookup_call(out: &mut RecvOutput, timeout_us: u64) -> u64 {
 // one reply loop on its endpoint, and is killed by SYS_TCB_DELETE. From
 // the registry's perspective it is indistinguishable from a
 // loader-spawned agent.
-const L07_SVC_TCB_SLOT: u64 = 142;
-const L07_SVC_ENDPOINT_SLOT: u64 = 143;
-const L07_REGISTRY_SUPERVISOR_SLOT: u64 = 144;
+// Root-CNode slots for the fixture — 158+ keeps clear of the spawn
+// service's endpoint/TCB pair (142/143), the dynamic-spawn row window
+// (144..157 for 4 rows), and REG_DOOMED (141).
+const L07_SVC_TCB_SLOT: u64 = 158;
+const L07_SVC_ENDPOINT_SLOT: u64 = 159;
+const L07_REGISTRY_SUPERVISOR_SLOT: u64 = 160;
 /// Supervisor-badged cap of the embedded test registry endpoint — the
 /// embedded lifecycle phase in `validate_multi_process` mints into it.
-const L07_TEST_REGISTRY_SUPERVISOR_SLOT: u64 = 145;
+const L07_TEST_REGISTRY_SUPERVISOR_SLOT: u64 = 161;
 const L07_SVC_NAME_W0: u64 = u64::from_le_bytes(*b"svc-dead");
 const L07_NONE_NAME_W0: u64 = u64::from_le_bytes(*b"svc-none");
 const L07_CALL_MAGIC: u64 = 0x0E57_CA11_CA11_CA11;
