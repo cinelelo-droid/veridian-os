@@ -6331,7 +6331,7 @@ pub mod amd_encoding;
 /// also need the virtio-MMIO transport facade.)
 #[cfg(feature = "iommu-program")]
 pub mod iommu {
-    pub use crate::iommu_domain::DmaDomainId;
+    pub use crate::iommu_domain::{DmaDomainId, Iova};
 
     /// Minimal mirror of `kernel::iommu::IommuError` — the kernel enum
     /// lives in the unmounted `iommu/mod.rs`; only the variant the
@@ -6345,6 +6345,24 @@ pub mod iommu {
     /// `revoke_domain_mappings`: nothing was programmed through this
     /// surface, so there is no domain whose mappings can be walked.
     pub fn revoke_domain_mappings(_domain: DmaDomainId) -> Result<usize, IommuError> {
+        Err(IommuError::DomainNotFound)
+    }
+
+    /// Mirrors the fail-closed arm of the kernel's `unmap_domain_iova`:
+    /// no host-side domain was ever programmed through this facade, so
+    /// the unmap cannot commit — the same arm a not-found domain takes.
+    /// `virtio::handoff::device_reset` consumes this for its
+    /// window-retirement ordering (a failed unmap keeps the record).
+    pub fn unmap_domain_iova(
+        _domain: DmaDomainId,
+        _iova: Iova,
+        _len: u64,
+    ) -> Result<(), IommuError> {
+        Err(IommuError::DomainNotFound)
+    }
+
+    /// Mirrors the kernel's `flush_domain_iotlb` fail-closed arm.
+    pub fn flush_domain_iotlb() -> Result<(), IommuError> {
         Err(IommuError::DomainNotFound)
     }
 }
@@ -6545,6 +6563,15 @@ pub mod virtio_dma_unmap;
 // map/unmap contract, live-window vs post-retire ordering.
 #[cfg(test)]
 pub mod virtio_queue_dma_edge;
+
+// Lane-08 (virtio-drivers): device-lifecycle + notification-suppression
+// correctness — driver-initiated device reset with live window/armed
+// queues (record retirement + lawful unmap ordering), VIRTQ suppression
+// bits (avail.flags / used_event / avail_event / need_event) with
+// completion accounting pinned, deactivate→activate reuse hygiene
+// (tombstoned slots, cleared configured state, kept mint-once latch).
+#[cfg(test)]
+pub mod virtio_lifecycle;
 
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the

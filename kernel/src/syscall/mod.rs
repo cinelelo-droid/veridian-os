@@ -4472,6 +4472,19 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     {
                         return u64::MAX;
                     }
+                    // Status 0 is a full virtio device reset (§2.1.2 /
+                    // §4.1.4.3.1): the device forgot every programmed queue
+                    // and the session's DMA window. Retire the kernel
+                    // records so re-initialization can proceed — a stale
+                    // armed record would wedge re-setup on
+                    // AlreadyConfigured and a stale window on
+                    // OrderingViolation (Lane-08 lifecycle fix).
+                    if status == 0 {
+                        drop(table);
+                        if crate::virtio::handoff::device_reset(cap.object_ref).is_err() {
+                            return u64::MAX;
+                        }
+                    }
                     return 0;
                 }
             }
