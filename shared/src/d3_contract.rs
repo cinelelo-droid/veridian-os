@@ -128,6 +128,49 @@ pub const D3_VFS_LIST: u64 = 0x49;
 /// `writable` is the entry's ADR-0008 mask bit. While unmounted the
 /// server replies [`D3_OP_ERR`].
 pub const D3_VFS_STAT: u64 = 0x4A;
+/// Client → `vfs` server: words `[op, name0..name3, byte_len]` (the
+/// 32-byte ServiceName name shape [`D3_VFS_OPEN`] carries, plus the
+/// file's declared fixed length at message word5) — mint a fresh
+/// directory entry at the next free tail extent. The fixed layout
+/// carries no free-space map: allocation is monotone at the tail and
+/// delete-abandoned extents are not reclaimed. The minted entry is
+/// writable by construction — create implies write intent, so its
+/// ADR-0008 mask bit lands set in the persisted superblock — and its
+/// extent is zero-filled through the provider before the rebuilt
+/// superblock commits, so a fresh file can never surface an abandoned
+/// extent's stale bytes. Success replies ONE 8-word tagged message
+/// `[D3_VFS_CREATE, 1, byte_len, file_type, writable, 0, 0, 0]` — the
+/// [`D3_VFS_STAT`] reply shape reporting the minted entry; word0 echoes
+/// the request op so the payload can never alias
+/// [`D3_OP_ERR`]/[`D3_OP_DONE`]. A bad name (empty, over-long,
+/// non-ASCII, '/'-carrying), a name already present, a full directory
+/// (the layout's [`D3_VFS_LIST_MAX_ENTRIES`] ceiling), or a `byte_len`
+/// outside `1..=D3_VFS_CREATE_MAX_BYTES` replies [`D3_OP_ERR`]; a
+/// request shorter than six words never reaches the name/length fields
+/// (the received length gates them, the [`D3_VFS_OPEN`] flags-word
+/// convention) and fails the same way. While unmounted the server
+/// replies [`D3_OP_ERR`] — fail-closed.
+pub const D3_VFS_CREATE: u64 = 0x4B;
+/// Client → `vfs` server: words `[op, name0..name3]` — remove the named
+/// entry. The directory table compacts in superblock order (the mount
+/// probe rejects interior holes), the writable mask re-derives from the
+/// shifted entries inside the rebuilt superblock, and the candidate
+/// table persists through the provider BEFORE the mounted table
+/// commits — a failed device write leaves both sides untouched. A live
+/// handle on the victim refuses (it would alias a shifted entry);
+/// handles on later entries re-index with the compaction, so a delete
+/// never orphans a surviving open. Success replies ONE 8-word tagged
+/// message `[D3_VFS_DELETE, 1, byte_len, file_type, writable, 0, 0, 0]`
+/// reporting the removed entry's former attributes; a name that does
+/// not resolve replies [`D3_OP_ERR`], and while unmounted the server
+/// replies [`D3_OP_ERR`].
+pub const D3_VFS_DELETE: u64 = 0x4C;
+
+/// Bound on [`D3_VFS_CREATE`]'s declared byte length — the write-stage
+/// geometry: a created file's whole extent always fits one commit
+/// stream's stage, so create→write evidence never needs a multi-commit
+/// span. The mounted transport enforces the same bound.
+pub const D3_VFS_CREATE_MAX_BYTES: u64 = D3_VFS_STAGE_BYTES as u64;
 
 /// Byte length of one [`D3_VFS_LIST`] record inside the reply's chunk
 /// payload: `[name_len u64][byte_len u64][name 64B NUL-padded]` — the
@@ -249,6 +292,8 @@ mod tests {
             D3_VFS_REMOUNT,
             D3_VFS_LIST,
             D3_VFS_STAT,
+            D3_VFS_CREATE,
+            D3_VFS_DELETE,
         ];
         for (i, a) in ops.iter().enumerate() {
             for b in &ops[i + 1..] {

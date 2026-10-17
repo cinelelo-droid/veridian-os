@@ -1030,6 +1030,16 @@ mod d3b {
         // carries, and STAT on a name that does not resolve must
         // answer a clean ERR word — bounded, never a hang.
         navigation_ops(vfs_ep);
+
+        // ── File-mutation ops on the same wire: CREATE mints a fresh
+        // writable tail entry, a write+readback round proves its data
+        // path, LIST verifies the grown table, DELETE compacts it away,
+        // and a closing LIST + STAT prove the name resolves nowhere.
+        // Runs last — after the mount churn (persistence round-trip)
+        // and the navigation probes — and removes its entry before
+        // parking, so the chain leaves the image at its four-entry
+        // ground truth.
+        mutation_ops(vfs_ep);
         park();
     }
 
@@ -1289,6 +1299,135 @@ mod d3b {
         recv_words(CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT, rx, OP_TIMEOUT_US)
     }
 
+    /// Client-side CREATE through the server: `[D3_VFS_CREATE,
+    /// name0..3, byte_len]` — STAT's name shape plus the declared fixed
+    /// length at message word5. Returns the reply word0; on the
+    /// `D3_VFS_CREATE` tag the minted entry's (created, byte_len,
+    /// file_type, writable) fields land at `rx[5..9]` — the same typed
+    /// reply decode STAT uses. A reject answers `D3_OP_ERR`.
+    fn vfs_create(vfs_ep: u64, name: &str, byte_len: u64, rx: &mut [u64; 16]) -> u64 {
+        let mut msg = MessageRegisters::new();
+        msg.words[0] = d3::D3_VFS_CREATE;
+        let name_words = ServiceName::from_str(name).into_words();
+        msg.words[1..5].copy_from_slice(&name_words);
+        msg.words[5] = byte_len;
+        msg.info.length = 6;
+        ipc_send(vfs_ep, &msg);
+        recv_words(CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT, rx, OP_TIMEOUT_US)
+    }
+
+    /// Client-side DELETE through the server: `[D3_VFS_DELETE,
+    /// name0..3]` — STAT's request shape. Returns the reply word0; on
+    /// the `D3_VFS_DELETE` tag the removed entry's former fields land
+    /// at `rx[5..9]`. A name that does not resolve answers
+    /// `D3_OP_ERR` — a clean, bounded error, never a hang.
+    fn vfs_delete(vfs_ep: u64, name: &str, rx: &mut [u64; 16]) -> u64 {
+        let mut msg = MessageRegisters::new();
+        msg.words[0] = d3::D3_VFS_DELETE;
+        let name_words = ServiceName::from_str(name).into_words();
+        msg.words[1..5].copy_from_slice(&name_words);
+        msg.info.length = 5;
+        ipc_send(vfs_ep, &msg);
+        recv_words(CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT, rx, OP_TIMEOUT_US)
+    }
+
+    /// One write-through-server round on a single handle: open `name`
+    /// WRITE, stream `data` as WCHUNKs, commit D3_VFS_WRITE, close.
+    /// False on any wire-level rejection (ERR, timeout, failed commit).
+    fn vfs_write_file(vfs_ep: u64, name: &str, data: &[u8], rx: &mut [u64; 16]) -> bool {
+        let handle = vfs_open(
+            vfs_ep,
+            name,
+            u64::from(veridian_vfs_proto::OpenFlags::WRITE.raw()),
+            rx,
+        );
+        if handle == d3::D3_OP_ERR || handle >= u64::MAX - 2 {
+            return false;
+        }
+        if !send_wchunks(vfs_ep, data) {
+            return false;
+        }
+        let mut commit = MessageRegisters::new();
+        commit.words[0] = d3::D3_VFS_WRITE;
+        commit.words[1] = handle;
+        commit.words[2] = data.len() as u64;
+        commit.info.length = 3;
+        ipc_send(vfs_ep, &commit);
+        if recv_words(CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT, rx, OP_TIMEOUT_US)
+            != d3::D3_OP_DONE
+        {
+            return false;
+        }
+        vfs_close(vfs_ep, handle, rx) == 0
+    }
+
+    /// One read-through-server round on a single handle: open `name`
+    /// READ, splice the reply chunk stream into `buf` until DONE,
+    /// close. `buf` must hold the stream's zero-padded extent — a
+    /// `len`-byte file lands `ceil(len/48)` chunks. Returns the padded
+    /// byte count received.
+    fn vfs_read_file(
+        vfs_ep: u64,
+        name: &str,
+        buf: &mut [u8],
+        rx: &mut [u64; 16],
+    ) -> Result<usize, ()> {
+        let handle = vfs_open(
+            vfs_ep,
+            name,
+            u64::from(veridian_vfs_proto::OpenFlags::READ.raw()),
+            rx,
+        );
+        if handle == d3::D3_OP_ERR || handle >= u64::MAX - 2 {
+            return Err(());
+        }
+        let received = vfs_read(vfs_ep, handle, buf, rx)?;
+        let _ = vfs_close(vfs_ep, handle, rx);
+        Ok(received)
+    }
+
+    /// The mounted image's four fixed entries — the LIST/STAT ground
+    /// truth every phase checks against.
+    const IMAGE_ENTRIES: [(&[u8], u64); 4] = [
+        (b"hello.txt", 49),
+        (b"about.txt", 57),
+        (b"multisector.bin", 768),
+        (b"scratch.bin", 512),
+    ];
+
+    /// LIST + record walk shared by the navigation and mutation
+    /// phases: the chunk-streamed payload must parse into exactly
+    /// `expected` (name, byte_len) pairs, each appearing once — a
+    /// duplicate, an unknown name, a wrong size, or a torn record
+    /// fails closed.
+    fn list_matches(vfs_ep: u64, expected: &[(&[u8], u64)]) -> bool {
+        let mut rx = [0u64; 16];
+        let mut listing = [0u8; d3::D3_VFS_LIST_MAX_BYTES];
+        let listed = match vfs_list(vfs_ep, &mut listing, &mut rx) {
+            Ok(bytes) if bytes % d3::D3_VFS_LIST_ENTRY_BYTES == 0 => bytes,
+            _ => return false,
+        };
+        if listed / d3::D3_VFS_LIST_ENTRY_BYTES != expected.len() {
+            return false;
+        }
+        let mut seen = 0u32;
+        for rec in listing[..listed].chunks_exact(d3::D3_VFS_LIST_ENTRY_BYTES) {
+            let name_len = u64::from_le_bytes(rec[..8].try_into().unwrap()) as usize;
+            if name_len == 0 || name_len > d3::D3_VFS_LIST_NAME_LEN {
+                return false;
+            }
+            let byte_len = u64::from_le_bytes(rec[8..16].try_into().unwrap());
+            let name = &rec[16..16 + name_len];
+            match expected.iter().position(|(want, _)| *want == name) {
+                Some(index) if expected[index].1 == byte_len && seen & (1 << index) == 0 => {
+                    seen |= 1 << index;
+                }
+                _ => return false,
+            }
+        }
+        seen == (1 << expected.len()) - 1
+    }
+
     /// File-navigation evidence after the persistence readback: LIST
     /// must enumerate all four mounted files with their on-device
     /// sizes, STAT on scratch.bin must report the size the remounted
@@ -1300,40 +1439,7 @@ mod d3b {
 
         // LIST — one chunk stream of fixed [name_len][byte_len][name]
         // records, whole records only.
-        let mut listing = [0u8; d3::D3_VFS_LIST_MAX_BYTES];
-        let listed = match vfs_list(vfs_ep, &mut listing, &mut rx) {
-            Ok(bytes) if bytes % d3::D3_VFS_LIST_ENTRY_BYTES == 0 => bytes,
-            _ => {
-                print("[D3] FAIL reason=vfs-list\n");
-                park();
-            }
-        };
-        const EXPECTED: [(&[u8], u64); 4] = [
-            (b"hello.txt", 49),
-            (b"about.txt", 57),
-            (b"multisector.bin", 768),
-            (b"scratch.bin", 512),
-        ];
-        // Every expected name must appear exactly once, with its size;
-        // a duplicate, an unknown name, or a wrong size fails closed.
-        let mut seen = 0u8;
-        let mut recs_ok = listed / d3::D3_VFS_LIST_ENTRY_BYTES == EXPECTED.len();
-        for rec in listing[..listed].chunks_exact(d3::D3_VFS_LIST_ENTRY_BYTES) {
-            let name_len = u64::from_le_bytes(rec[..8].try_into().unwrap()) as usize;
-            let byte_len = u64::from_le_bytes(rec[8..16].try_into().unwrap());
-            if name_len == 0 || name_len > d3::D3_VFS_LIST_NAME_LEN {
-                recs_ok = false;
-                break;
-            }
-            let name = &rec[16..16 + name_len];
-            match EXPECTED.iter().position(|(want, _)| *want == name) {
-                Some(index) if EXPECTED[index].1 == byte_len && seen & (1 << index) == 0 => {
-                    seen |= 1 << index;
-                }
-                _ => recs_ok = false,
-            }
-        }
-        if recs_ok && seen == (1 << EXPECTED.len()) - 1 {
+        if list_matches(vfs_ep, &IMAGE_ENTRIES) {
             print("[D3] client list via server: PASS files=4\n");
         } else {
             print("[D3] FAIL reason=vfs-list-entries\n");
@@ -1364,6 +1470,105 @@ mod d3b {
             park();
         }
         print("[D3] client stat via server: PASS size=512 miss=err\n");
+    }
+
+    /// The pattern written onto the minted entry's extent — distinct
+    /// from the D2 and D3B patterns, so a stale-content readback can
+    /// never masquerade as a landed write.
+    const CREATED_PATTERN: &[u8; 48] = b"VERIDIAN-D3-CREATED-FILE-0 0123456789abcdef01234";
+
+    /// File-mutation evidence after the navigation probes: CREATE mints
+    /// a fresh writable tail entry (`created.bin`, 512-byte declared
+    /// extent), a write+readback through it proves the minted extent's
+    /// data path, a LIST verify asserts the grown five-entry table,
+    /// DELETE compacts the entry away, and the closing LIST + STAT
+    /// prove the name resolves nowhere — every reply tagged on the
+    /// STAT field shape or a clean ERR, never a hang. Runs after the
+    /// navigation probes as the chain's last phase: the created entry
+    /// is deleted before parking, so the image is left at its
+    /// four-entry ground truth.
+    fn mutation_ops(vfs_ep: u64) {
+        let mut rx = [0u64; 16];
+
+        // CREATE mints the entry — the tagged reply reports it on the
+        // STAT field shape (created, byte_len, file_type, writable).
+        let created = vfs_create(vfs_ep, "created.bin", 512, &mut rx);
+        if created != d3::D3_VFS_CREATE
+            || rx[5] != 1
+            || rx[6] != 512
+            || rx[7] != u64::from(veridian_vfs_proto::FileType::File.raw())
+            || rx[8] != 1
+        {
+            print("[D3] FAIL reason=vfs-create\n");
+            park();
+        }
+        // A duplicate name must answer a clean ERR — never a silent
+        // overwrite of a live entry.
+        if vfs_create(vfs_ep, "created.bin", 512, &mut rx) != d3::D3_OP_ERR {
+            print("[D3] FAIL reason=vfs-create-dup\n");
+            park();
+        }
+
+        // WRITE the pattern onto the minted extent, then read the whole
+        // 512-byte extent back: the pattern must head a zero-filled
+        // sector — the create's zero-fill means no abandoned extent's
+        // stale bytes can surface as the fresh file's content. The
+        // buffer is chunk-extent sized (512 + 48): the last chunk's
+        // wire pad lands at [512, 528), and bytes past it stay 0xFF —
+        // an overrun canary.
+        if !vfs_write_file(vfs_ep, "created.bin", CREATED_PATTERN, &mut rx) {
+            print("[D3] FAIL reason=vfs-create-write\n");
+            park();
+        }
+        let mut extent = [0xFFu8; 512 + d3::D3_CHUNK_BYTES];
+        match vfs_read_file(vfs_ep, "created.bin", &mut extent, &mut rx) {
+            Ok(_)
+                if extent[..CREATED_PATTERN.len()] == *CREATED_PATTERN
+                    && extent[CREATED_PATTERN.len()..512].iter().all(|&b| b == 0)
+                    && extent[528..].iter().all(|&b| b == 0xFF) => {}
+            _ => {
+                print("[D3] FAIL reason=vfs-create-readback\n");
+                park();
+            }
+        }
+
+        // LIST verify: the grown table carries the image's four plus
+        // the minted entry.
+        let grown: [(&[u8], u64); 5] = [
+            (b"hello.txt", 49),
+            (b"about.txt", 57),
+            (b"multisector.bin", 768),
+            (b"scratch.bin", 512),
+            (b"created.bin", 512),
+        ];
+        if !list_matches(vfs_ep, &grown) {
+            print("[D3] FAIL reason=vfs-create-list\n");
+            park();
+        }
+        print("[D3] client create via server: PASS files=5\n");
+
+        // DELETE compacts the entry away — the tagged reply reports its
+        // former attributes — and a repeat delete is the clean miss,
+        // never a silent success.
+        let deleted = vfs_delete(vfs_ep, "created.bin", &mut rx);
+        if deleted != d3::D3_VFS_DELETE || rx[5] != 1 || rx[6] != 512 || rx[8] != 1 {
+            print("[D3] FAIL reason=vfs-delete\n");
+            park();
+        }
+        if vfs_delete(vfs_ep, "created.bin", &mut rx) != d3::D3_OP_ERR {
+            print("[D3] FAIL reason=vfs-delete-miss\n");
+            park();
+        }
+        // LIST verify: back to the image's four — and a STAT on the
+        // deleted name answers the bounded miss, proving the entry is
+        // gone from the mounted table.
+        if !list_matches(vfs_ep, &IMAGE_ENTRIES)
+            || vfs_stat(vfs_ep, "created.bin", &mut rx) != d3::D3_OP_ERR
+        {
+            print("[D3] FAIL reason=vfs-delete-list\n");
+            park();
+        }
+        print("[D3] client delete via server: PASS files=4\n");
     }
 
     /// The `blk` provider server thread: a pure RECV+SEND loop (no
