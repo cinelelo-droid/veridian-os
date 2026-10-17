@@ -33,7 +33,8 @@ use veridian_shared::d3_contract::{
     pack_chunk_words, splice_write_chunk, D3_CHUNK_BYTES, D3_CHUNK_DATA_WORDS, D3_OP_CHUNK,
     D3_OP_DONE, D3_OP_ERR,
     D3_OP_HELLO, D3_OP_LOAD_RANGE, D3_OP_STORE_CHUNK, D3_OP_STORE_RANGE, D3_VFS_CLOSE,
-    D3_VFS_HELLO, D3_VFS_OPEN, D3_VFS_READ, D3_VFS_STAGE_BYTES, D3_VFS_WCHUNK, D3_VFS_WRITE,
+    D3_VFS_HELLO, D3_VFS_OPEN, D3_VFS_READ, D3_VFS_REMOUNT, D3_VFS_STAGE_BYTES,
+    D3_VFS_SYNC, D3_VFS_UNMOUNT, D3_VFS_WCHUNK, D3_VFS_WRITE,
 };
 use veridian_vfs_proto::{
     BlockVfsTransport, BufferRef, FileDescriptor, FileMode, OpenFlags, PathRef, ProcessId,
@@ -54,6 +55,32 @@ static mut WRITE_STAGE: [u8; D3_VFS_STAGE_BYTES] = [0; D3_VFS_STAGE_BYTES];
 /// Bytes staged so far by the current write stream.
 static mut WRITE_STAGED: usize = 0;
 
+/// The `blk` provider endpoint — deposited once after the startup
+/// lookup. The fn-pointer accessors below read it so the mounted
+/// transport's type is fully concrete: a D3_VFS_REMOUNT rebuild must
+/// type-unify with the initial mount's transport (distinct closure
+/// expressions would each mint their own unnameable type).
+static mut PROVIDER_EP: u64 = 0;
+
+/// The mounted transport's concrete type: fn-pointer accessors over
+/// [`PROVIDER_EP`].
+type Mounted = BlockVfsTransport<
+    fn(u64, u64, &mut [u8]) -> VfsResult<()>,
+    fn(u64, &[u8]) -> VfsResult<()>,
+>;
+
+/// The mounted client (`None` == unmounted). Lives in .bss, not the
+/// serve loop's frame: a `VfsClient` is ~3.7 KiB (its fd table alone is
+/// 2560 B) and the agents' stacks are 16 KiB, so keeping it plus the
+/// read buffer on the stack leaves the deep READ/OPEN inlining no room.
+/// Single-threaded serve loop — the borrow taken at the top of each
+/// iteration is the only live one (the provider transport hops never
+/// re-enter it).
+static mut CLIENT: Option<VfsClient<Mounted>> = None;
+
+/// READ staging buffer, off the stack for the same reason.
+static mut FILE_BUF: [u8; 2048] = [0; 2048];
+
 #[panic_handler]
 fn panic(_: &PanicInfo) -> ! {
     loop {
@@ -63,6 +90,15 @@ fn panic(_: &PanicInfo) -> ! {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn _start() -> ! {
+    boot();
+    serve()
+}
+
+/// Boot chain: `blk` lookup → HELLO → first mount → `vfs` registration.
+/// Runs in its own frame — `_start` never returns, so anything it kept
+/// on the stack would sit dead under the serve loop forever; delegating
+/// lets every temporary here die with the return before `serve` runs.
+fn boot() {
     print("[VFS] alive\n");
 
     // 1. Look the block provider up (bounded retry — the driver registers
@@ -92,6 +128,9 @@ pub extern "C" fn _start() -> ! {
         park();
     }
     print("[VFS] blk provider endpoint ok\n");
+    unsafe {
+        PROVIDER_EP = provider_ep;
+    }
 
     // 2. HELLO the provider with a copy of this server's receive endpoint
     //    (the provider SENDs its chunk streams there).
@@ -108,18 +147,14 @@ pub extern "C" fn _start() -> ! {
     ipc_send(provider_ep, &hello);
 
     // 3. Mount the fixed-layout FS THROUGH the provider (the chunk
-    //    protocol below is the transport's sector backend).
-    let ep = provider_ep;
-    let transport = match BlockVfsTransport::new(
-        move |lba, count, buf| provider_read_range(ep, lba, count, buf),
-        move |lba, data| provider_write_range(ep, lba, data),
-    ) {
-        Ok(transport) => transport,
-        Err(_) => {
-            print("[VFS] FAIL reason=mount\n");
-            park();
-        }
-    };
+    //    protocol below is the transport's sector backend). The remount
+    //    body builds the first mount too — one construction path, and
+    //    its construction temporaries stay out of the serve loop's
+    //    frame union.
+    if !remount_into(unsafe { &mut *(&raw mut CLIENT) }) {
+        print("[VFS] FAIL reason=mount\n");
+        park();
+    }
     print("[D3] vfs server: mount ok\n");
 
     // 4. Register `vfs` (the self endpoint the loader pre-provisioned).
@@ -150,25 +185,59 @@ pub extern "C" fn _start() -> ! {
         park();
     }
 
-    serve(transport)
+}
+
+/// The fn-pointer sector accessors: both read [`PROVIDER_EP`] (set once
+/// after the lookup, never mutated afterward) and forward to the chunk
+/// protocol below. Concrete fn items — not closures — so every
+/// [`mount_transport`] product has the same [`Mounted`] type.
+fn provider_read(lba: u64, count: u64, buf: &mut [u8]) -> VfsResult<()> {
+    provider_read_range(unsafe { PROVIDER_EP }, lba, count, buf)
+}
+
+fn provider_write(lba: u64, data: &[u8]) -> VfsResult<()> {
+    provider_write_range(unsafe { PROVIDER_EP }, lba, data)
+}
+
+/// Build the mounted transport. `BlockVfsTransport::new` re-reads and
+/// re-validates sector 0 THROUGH the provider on every call — the
+/// D3_VFS_REMOUNT path below uses this same constructor, so a remount
+/// is a real device round-trip (a fresh superblock read plus a fresh
+/// handle table), never a cached structure.
+fn mount_transport() -> VfsResult<Mounted> {
+    BlockVfsTransport::new(provider_read, provider_write)
+}
+
+/// Rebuild the mounted client into `slot` — the D3_VFS_REMOUNT body.
+/// `#[inline(never)]` keeps its ~4 KiB of construction temporaries
+/// (the transport probe plus the `VfsClient`) in their own frame
+/// instead of the serve loop's unioned one.
+#[inline(never)]
+fn remount_into(slot: &mut Option<VfsClient<Mounted>>) -> bool {
+    match mount_transport() {
+        Ok(transport) => {
+            *slot = Some(VfsClient::new(ProcessId::new(7), transport));
+            true
+        }
+        Err(_) => false,
+    }
 }
 
 /// The client-facing loop (SEND+RECV only, the addendum's chunk
 /// discipline): OPEN resolves against the mounted transport, READ streams
 /// the file bytes back as chunk messages terminated by DONE, CLOSE
 /// releases the handle. Responses SEND to the client's HELLO endpoint.
-fn serve(
-    transport: BlockVfsTransport<
-        impl FnMut(u64, u64, &mut [u8]) -> VfsResult<()>,
-        impl FnMut(u64, &[u8]) -> VfsResult<()>,
-    >,
-) -> ! {
-    let mut client = VfsClient::new(ProcessId::new(7), transport);
-    let mut file_buf = [0u8; 2048];
+/// The lane-02 persistence ops ride the same discipline: SYNC re-asserts
+/// the write-through commit point, UNMOUNT drops the mounted client
+/// wholesale (every handle dies with it and the staged write coverage
+/// drains), REMOUNT rebuilds it from a fresh superblock probe through
+/// the provider. While unmounted every file op — and SYNC — replies ERR.
+fn serve() -> ! {
     let mut out = [0u64; 16];
     loop {
         let w0 = recv_out(CHILD_CSPACE_SELF_ENDPOINT_SLOT, &mut out, 0);
         let target = unsafe { CLIENT_EP };
+        let client = unsafe { &mut *(&raw mut CLIENT) };
         match w0 {
             D3_VFS_HELLO => {
                 // cap_slots[0] lands at out[13].
@@ -177,6 +246,10 @@ fn serve(
                 }
             }
             D3_VFS_OPEN => {
+                let Some(client) = client.as_mut() else {
+                    send_one(target, D3_OP_ERR);
+                    continue;
+                };
                 let name = name_from_words(&out[5..9]);
                 let name_len = name.iter().position(|&byte| byte == 0).unwrap_or(32);
                 // Optional flags word (message word5 → out[9], gated on the
@@ -209,7 +282,12 @@ fn serve(
                 }
             }
             D3_VFS_READ => {
+                let Some(client) = client.as_mut() else {
+                    send_one(target, D3_OP_ERR);
+                    continue;
+                };
                 let fd = FileDescriptor::new(out[5] as i32);
+                let file_buf = unsafe { &mut *(&raw mut FILE_BUF) };
                 let len = core::cmp::min(out[6] as usize, file_buf.len());
                 let read = client.read(fd, BufferRef::new(file_buf.as_mut_ptr() as u64, len as u32));
                 match read {
@@ -225,6 +303,10 @@ fn serve(
                 }
             }
             D3_VFS_CLOSE => {
+                let Some(client) = client.as_mut() else {
+                    send_one(target, D3_OP_ERR);
+                    continue;
+                };
                 let fd = FileDescriptor::new(out[5] as i32);
                 let _ = client.close(fd);
                 send_one(target, 0);
@@ -233,20 +315,29 @@ fn serve(
                 // Requester→server write stream (the STORE_CHUNK mirror):
                 // sequential splice into WRITE_STAGE; a dropped chunk only
                 // fails the commit's coverage check — never a response here,
-                // the commit carries the verdict.
-                let off = out[5] as usize;
-                let words: &[u64; D3_CHUNK_DATA_WORDS] =
-                    out[6..6 + D3_CHUNK_DATA_WORDS].try_into().unwrap();
-                unsafe {
-                    splice_write_chunk(
-                        &mut *(&raw mut WRITE_STAGE),
-                        &mut *(&raw mut WRITE_STAGED),
-                        off,
-                        words,
-                    );
+                // the commit carries the verdict. While unmounted the chunk
+                // drops like an out-of-order one: staging only exists under
+                // a live mount, so nothing staged out-of-mount can satisfy a
+                // later commit's coverage.
+                if client.is_some() {
+                    let off = out[5] as usize;
+                    let words: &[u64; D3_CHUNK_DATA_WORDS] =
+                        out[6..6 + D3_CHUNK_DATA_WORDS].try_into().unwrap();
+                    unsafe {
+                        splice_write_chunk(
+                            &mut *(&raw mut WRITE_STAGE),
+                            &mut *(&raw mut WRITE_STAGED),
+                            off,
+                            words,
+                        );
+                    }
                 }
             }
             D3_VFS_WRITE => {
+                let Some(client) = client.as_mut() else {
+                    send_one(target, D3_OP_ERR);
+                    continue;
+                };
                 let fd = FileDescriptor::new(out[5] as i32);
                 let len = out[6] as usize;
                 let staged = unsafe { WRITE_STAGED };
@@ -268,6 +359,47 @@ fn serve(
                     _ => {
                         send_one(target, D3_OP_ERR);
                     }
+                }
+            }
+            D3_VFS_SYNC => {
+                // The stack is write-through: a D3_VFS_WRITE commit only
+                // answers DONE after the provider's STORE_RANGE landed on
+                // the device, so there is no cache to drain — DONE
+                // re-asserts that commit-point invariant. Unmounted still
+                // replies ERR (the op names a filesystem, not a stage).
+                send_one(
+                    target,
+                    if client.is_some() { D3_OP_DONE } else { D3_OP_ERR },
+                );
+            }
+            D3_VFS_UNMOUNT => {
+                if client.is_some() {
+                    // Drop client + transport in one step: every open
+                    // handle dies with the fd table, and the staged write
+                    // coverage drains so a stream killed mid-flight can
+                    // never leak into the next mount.
+                    *client = None;
+                    unsafe {
+                        WRITE_STAGED = 0;
+                    }
+                    print("[D3] vfs server: unmount ok\n");
+                    send_one(target, D3_OP_DONE);
+                } else {
+                    send_one(target, D3_OP_ERR);
+                }
+            }
+            D3_VFS_REMOUNT => {
+                if client.is_some() {
+                    // Refuse to remount over a live mount — silently
+                    // orphaning handles would hide the state transition
+                    // this op exists to evidence.
+                    send_one(target, D3_OP_ERR);
+                } else if remount_into(client) {
+                    print("[D3] vfs server: remount ok\n");
+                    send_one(target, D3_OP_DONE);
+                } else {
+                    print("[VFS] FAIL reason=remount\n");
+                    send_one(target, D3_OP_ERR);
                 }
             }
             _ => {

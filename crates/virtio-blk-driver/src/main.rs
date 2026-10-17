@@ -839,6 +839,10 @@ mod d3b {
 
     const OP_TIMEOUT_US: u64 = 5_000_000;
     const VFS_LOOKUP_RETRIES: u32 = 512;
+    /// The D3b write pattern — also the persistence round-trip's truth.
+    /// It differs from the D2 in-process pattern, so a stale-content
+    /// readback cannot masquerade as a landed write.
+    const D3B_PATTERN: &[u8; 48] = b"VERIDIAN-D3B-SERVER-WRITE-0 fedcba98765432101234";
 
     pub fn start_provider_and_client(driver: core::cell::RefCell<VirtioBlkDriver>) -> ! {
         unsafe {
@@ -1010,6 +1014,11 @@ mod d3b {
         // ── Write through the server (the writable-masked scratch.bin
         // entry): WCHUNK stream + D3_VFS_WRITE commit + read-back.
         write_via_server(vfs_ep);
+
+        // ── Persistence round-trip: SYNC → UNMOUNT → REMOUNT, then read
+        // scratch.bin back through the fresh mount and verify the
+        // written bytes survived the mount cycle.
+        persistence_roundtrip(vfs_ep);
         park();
     }
 
@@ -1098,7 +1107,6 @@ mod d3b {
     /// The pattern differs from the D2 in-process one — a stale-content
     /// readback cannot masquerade as a landed write.
     fn write_via_server(vfs_ep: u64) {
-        const D3B_PATTERN: &[u8; 48] = b"VERIDIAN-D3B-SERVER-WRITE-0 fedcba98765432101234";
         let mut rx = [0u64; 16];
         let whandle = vfs_open(
             vfs_ep,
@@ -1151,6 +1159,70 @@ mod d3b {
             print("[D3] client write via server: PASS bytes=48\n");
         } else {
             print("[D3] client write via server: FAIL bytes-or-mismatch\n");
+        }
+    }
+
+    /// Send one no-payload op word and return the server's reply.
+    fn vfs_op(vfs_ep: u64, op: u64, rx: &mut [u64; 16]) -> u64 {
+        let mut msg = MessageRegisters::new();
+        msg.words[0] = op;
+        msg.info.length = 1;
+        ipc_send(vfs_ep, &msg);
+        recv_words(CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT, rx, OP_TIMEOUT_US)
+    }
+
+    /// Persistence round-trip: SYNC re-asserts the write-through commit
+    /// point; UNMOUNT drops the server's mounted client (every handle
+    /// and the staged write coverage die with it); REMOUNT rebuilds the
+    /// mount from a fresh superblock probe through the provider — a real
+    /// device round-trip, not a cached structure. The scratch.bin
+    /// readback then runs through a handle minted on the NEW mount, so a
+    /// PASS proves the written bytes survived the whole mount cycle.
+    fn persistence_roundtrip(vfs_ep: u64) {
+        let mut rx = [0u64; 16];
+
+        if vfs_op(vfs_ep, d3::D3_VFS_SYNC, &mut rx) != d3::D3_OP_DONE {
+            print("[D3] FAIL reason=vfs-sync\n");
+            park();
+        }
+        print("[D3] client sync via server: PASS\n");
+
+        if vfs_op(vfs_ep, d3::D3_VFS_UNMOUNT, &mut rx) != d3::D3_OP_DONE {
+            print("[D3] FAIL reason=vfs-unmount\n");
+            park();
+        }
+        // The server prints '[D3] vfs server: unmount ok' before its
+        // DONE — ordered into the chain by this handshake.
+
+        if vfs_op(vfs_ep, d3::D3_VFS_REMOUNT, &mut rx) != d3::D3_OP_DONE {
+            print("[D3] FAIL reason=vfs-remount\n");
+            park();
+        }
+        // Likewise '[D3] vfs server: remount ok'.
+
+        // Fresh READ handle on the NEW mount — the bytes must come off
+        // the device, never the dropped mount's memory.
+        let rhandle = vfs_open(
+            vfs_ep,
+            "scratch.bin",
+            u64::from(veridian_vfs_proto::OpenFlags::READ.raw()),
+            &mut rx,
+        );
+        if rhandle == d3::D3_OP_ERR || rhandle >= u64::MAX - 2 {
+            print("[D3] FAIL reason=vfs-open-persist\n");
+            park();
+        }
+        let mut echo = [0u8; 48];
+        if vfs_read(vfs_ep, rhandle, &mut echo, &mut rx).is_err() {
+            print("[D3] FAIL reason=vfs-read-persist\n");
+            park();
+        }
+        let _ = vfs_close(vfs_ep, rhandle, &mut rx);
+        if echo == *D3B_PATTERN {
+            print("[D3] client persistence readback: PASS bytes=48\n");
+        } else {
+            print("[D3] client persistence readback: FAIL bytes-or-mismatch\n");
+            park();
         }
     }
 

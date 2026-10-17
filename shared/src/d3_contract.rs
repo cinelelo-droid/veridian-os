@@ -82,6 +82,32 @@ pub const D3_VFS_WRITE: u64 = 0x44;
 /// dropped and the commit's coverage check then fails closed.
 pub const D3_VFS_WCHUNK: u64 = 0x45;
 
+/// Client → `vfs` server: words `[op]` — the flush/sync op. The stack is
+/// write-through by construction: a [`D3_VFS_WRITE`] commit only replies
+/// `D3_OP_DONE` after the provider's STORE_RANGE has landed on the
+/// device, so SYNC has no cache to drain — its `D3_OP_DONE` reply
+/// re-asserts that commit-point invariant at a distinct, auditable point
+/// in the wire protocol. While unmounted the server replies
+/// [`D3_OP_ERR`].
+pub const D3_VFS_SYNC: u64 = 0x46;
+/// Client → `vfs` server: words `[op]` — drop the mounted transport and
+/// every open handle with it (the server-side client is rebuilt
+/// wholesale on remount, so pre-unmount handles are dead by
+/// construction), and drain the staged-write coverage so a stream that
+/// died mid-flight can never leak into the next mount. Replies
+/// `D3_OP_DONE` on a real unmount, [`D3_OP_ERR`] when nothing is
+/// mounted. File ops received while unmounted reply `D3_OP_ERR` —
+/// fail-closed.
+pub const D3_VFS_UNMOUNT: u64 = 0x47;
+/// Client → `vfs` server: words `[op]` — rebuild the mount: a fresh
+/// `BlockVfsTransport` whose constructor re-reads and re-validates
+/// sector 0 THROUGH the provider (a real device round-trip, never a
+/// cached structure — this is what makes the persistence evidence
+/// meaningful). Replies `D3_OP_DONE` on success, [`D3_OP_ERR`] when the
+/// FS is still mounted or the superblock probe fails; the server stays
+/// unmounted after a failed remount.
+pub const D3_VFS_REMOUNT: u64 = 0x48;
+
 /// Bound of the server's write stage — the same 2048 bytes the provider
 /// stages for a device range (the 10.6-addendum geometry carried upward).
 pub const D3_VFS_STAGE_BYTES: usize = 2048;
@@ -165,6 +191,9 @@ mod tests {
             D3_VFS_CLOSE,
             D3_VFS_WRITE,
             D3_VFS_WCHUNK,
+            D3_VFS_SYNC,
+            D3_VFS_UNMOUNT,
+            D3_VFS_REMOUNT,
         ];
         for (i, a) in ops.iter().enumerate() {
             for b in &ops[i + 1..] {

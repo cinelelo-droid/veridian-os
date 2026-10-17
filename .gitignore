@@ -14,6 +14,8 @@ disk.img
 # Lane06/milestone gate evidence serial logs are tracked (regression cadence).
 !kernel/logs/milestone/*.serial.log
 !kernel/logs/lane06/*.serial.log
+# Lane02 storage gate evidence serial logs are tracked (same cadence).
+!kernel/logs/lane02/*.serial.log
 scratch/qemu-*.txt
 qemu_out.txt
 run_temp.ps1

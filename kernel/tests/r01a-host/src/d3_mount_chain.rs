@@ -22,9 +22,9 @@
 //!    loop's commit gate pin the write-stream coverage contract.
 
 use crate::d3_contract::{
-    pack_chunk_words, splice_write_chunk, D3_CHUNK_BYTES, D3_CHUNK_DATA_WORDS, D3_OP_CHUNK,
+    pack_chunk_words, splice_write_chunk, D3_CHUNK_BYTES, D3_OP_CHUNK,
     D3_OP_DONE, D3_OP_ERR, D3_OP_HELLO, D3_OP_LOAD_RANGE, D3_OP_STORE_CHUNK, D3_OP_STORE_RANGE,
-    D3_VFS_STAGE_BYTES, D3_VFS_WCHUNK, D3_VFS_WRITE,
+    D3_VFS_REMOUNT, D3_VFS_STAGE_BYTES, D3_VFS_SYNC, D3_VFS_UNMOUNT, D3_VFS_WCHUNK, D3_VFS_WRITE,
 };
 use crate::vfs_chunk_receiver::ChunkReceiver;
 
@@ -435,10 +435,121 @@ fn wchunk_and_chunk_opcodes_never_alias_across_directions() {
         D3_OP_STORE_RANGE,
         D3_VFS_WCHUNK,
         D3_VFS_WRITE,
+        D3_VFS_SYNC,
+        D3_VFS_UNMOUNT,
+        D3_VFS_REMOUNT,
     ];
     for (i, a) in request_ops.iter().enumerate() {
         for b in &request_ops[i + 1..] {
             assert_ne!(a, b);
         }
     }
+}
+
+// ── Persistence round-trip ops (SYNC / UNMOUNT / REMOUNT) ─────────────────
+
+/// Wire-level model of the serve loop's mount gate, exactly as
+/// `vfs_server::serve` runs it: `None` == unmounted. File ops and SYNC
+/// answer ERR while unmounted; UNMOUNT of a live mount drops the client
+/// and drains the staged write coverage; REMOUNT refuses over a live
+/// mount and re-probes the superblock otherwise (a failed probe leaves
+/// the gate unmounted).
+struct MountGate {
+    mounted: bool,
+    staged: usize,
+}
+
+impl MountGate {
+    fn new() -> Self {
+        Self { mounted: true, staged: 0 }
+    }
+
+    /// The shared gate every file op (OPEN/READ/CLOSE/WRITE) passes.
+    fn file_op_reply(&self) -> u64 {
+        if self.mounted { D3_OP_DONE } else { D3_OP_ERR }
+    }
+
+    fn on_sync(&self) -> u64 {
+        self.file_op_reply()
+    }
+
+    fn on_unmount(&mut self) -> u64 {
+        if !self.mounted {
+            return D3_OP_ERR;
+        }
+        self.mounted = false;
+        self.staged = 0;
+        D3_OP_DONE
+    }
+
+    /// `probe_ok` models the remount's `BlockVfsTransport::new` result —
+    /// the fresh superblock read through the provider.
+    fn on_remount(&mut self, probe_ok: bool) -> u64 {
+        if self.mounted || !probe_ok {
+            return D3_OP_ERR;
+        }
+        self.mounted = true;
+        D3_OP_DONE
+    }
+}
+
+#[test]
+fn persistence_ops_are_distinct_across_the_wire_space() {
+    let ops = [
+        D3_VFS_SYNC,
+        D3_VFS_UNMOUNT,
+        D3_VFS_REMOUNT,
+        D3_VFS_WRITE,
+        D3_VFS_WCHUNK,
+        D3_OP_HELLO,
+        D3_OP_STORE_RANGE,
+        D3_OP_DONE,
+        D3_OP_ERR,
+    ];
+    for (i, a) in ops.iter().enumerate() {
+        for b in &ops[i + 1..] {
+            assert_ne!(*a, *b);
+        }
+    }
+}
+
+#[test]
+fn unmount_fails_file_ops_closed_until_remount() {
+    let mut gate = MountGate::new();
+    assert_eq!(gate.on_sync(), D3_OP_DONE);
+    assert_eq!(gate.on_unmount(), D3_OP_DONE);
+    // Unmounted: every file op — and SYNC — fails closed.
+    assert_eq!(gate.file_op_reply(), D3_OP_ERR);
+    assert_eq!(gate.on_sync(), D3_OP_ERR);
+    // A second unmount is an error, never a silent no-op.
+    assert_eq!(gate.on_unmount(), D3_OP_ERR);
+    // A failed superblock probe leaves the gate unmounted.
+    assert_eq!(gate.on_remount(false), D3_OP_ERR);
+    assert_eq!(gate.file_op_reply(), D3_OP_ERR);
+    // A successful remount reopens the gate.
+    assert_eq!(gate.on_remount(true), D3_OP_DONE);
+    assert_eq!(gate.file_op_reply(), D3_OP_DONE);
+    assert_eq!(gate.on_sync(), D3_OP_DONE);
+}
+
+#[test]
+fn remount_refuses_over_a_live_mount() {
+    // Silently orphaning handles would hide the state transition the op
+    // exists to evidence — REMOUNT over a mounted client fails closed.
+    let mut gate = MountGate::new();
+    assert_eq!(gate.on_remount(true), D3_OP_ERR);
+    assert_eq!(gate.file_op_reply(), D3_OP_DONE);
+}
+
+#[test]
+fn unmount_drains_the_staged_write_coverage() {
+    // A write stream that dies mid-flight cannot satisfy a commit issued
+    // after the next mount — the stage's coverage drops with the mount.
+    let mut gate = MountGate::new();
+    gate.staged = 96; // mid-stream coverage
+    assert_eq!(gate.on_unmount(), D3_OP_DONE);
+    assert_eq!(gate.staged, 0);
+    assert!(!vfs_commit_ok(gate.staged, 48));
+    assert_eq!(gate.on_remount(true), D3_OP_DONE);
+    assert!(!vfs_commit_ok(gate.staged, 48));
 }
