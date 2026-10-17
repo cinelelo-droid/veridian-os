@@ -21,8 +21,10 @@
 //!   ratified kinds are classified, counted, and handed to the admission
 //!   layer ([`Admission`]) — see below.
 //! - **Outbound (host → guest)** — [`arm`](Self::arm) serializes the local
-//!   HELLO into the TX queue (committing the peer deadline), and every
-//!   emitted refusal/response lands in the same queue. The transport pops
+//!   HELLO into the TX queue (committing the peer deadline), every
+//!   emitted refusal/response lands in the same queue, and
+//!   [`send_request`](Self::send_request) emits supervisor-originated
+//!   requests once the admission layer is bound. The transport pops
 //!   one byte per guest read via [`pop_tx`](Self::pop_tx) — on the SVM
 //!   COM1 model that is the `RBR` read, with `LSR.DR`/`IIR.RDAI` reflecting
 //!   queue occupancy.
@@ -77,8 +79,8 @@
 //!   `DuplicateIdentical` (idempotent, retained response replayed when
 //!   one exists), a same-id/different-body is `RequestConflict`;
 //! - orphan responses — `apply_response` with no retained outbound
-//!   record is `OrphanResponse` (every response today: this seam still
-//!   has no host→guest request emit to prepare records);
+//!   record is `OrphanResponse` (every response whose id
+//!   [`send_request`](GuestChannel::send_request) never allocated);
 //! - negotiated-feature violations (`FeatureNotNegotiated`), wrong
 //!   direction (`WrongDirection`), wrong/foreign epoch (`InvalidEpoch`,
 //!   `StaleResponse`), header/version mismatches (`InvalidHeader`,
@@ -88,19 +90,25 @@
 //!   crash sequences are the monitor's `Stale`/`ConflictingDuplicate`
 //!   verdicts, never silently recounted;
 //! - ledger-produced answers (e.g. a `CancelRequest` result, or a
-//!   retained response replayed for a duplicate) are the only new bytes
-//!   on TX — admission refusals themselves are silent + retained in
-//!   `last_admission_error`, matching the negotiation-seam discipline.
+//!   retained response replayed for a duplicate) are the only
+//!   inbound-produced bytes on TX — admission refusals themselves are
+//!   silent + retained in `last_admission_error`, matching the
+//!   negotiation-seam discipline;
+//! - the emit side, [`send_request`](GuestChannel::send_request),
+//!   prepares retained records through the same outbound tracker the
+//!   response path applies — a peer response carrying the allocated
+//!   request id meets the tracker's real verdict (`Accepted`,
+//!   `DuplicateIdentical`, `LateResponse`), not `OrphanResponse`.
 
 use crate::guest_control::adapter::{
-    classify_inbound, encode_response_frame, negotiation_receive_frame, negotiation_send_hello,
-    AdapterError, InboundClass, StreamDecoder, StreamPoll, StreamStats,
+    classify_inbound, encode_request, encode_response_frame, negotiation_receive_frame,
+    negotiation_send_hello, AdapterError, InboundClass, StreamDecoder, StreamPoll, StreamStats,
 };
 use crate::guest_control::state::{
     Handshake, HandshakeState, InboundRequestLedger, InboundResponse, Negotiation,
     NegotiationError, NegotiationState, OutboundRequestTracker, RequestDisposition, RequestError,
-    RequestMeta, TelemetryConfig, TelemetryDisposition, TelemetryError, TelemetryMeta,
-    TelemetryMonitor,
+    RequestMeta, ResponseDisposition, TelemetryConfig, TelemetryDisposition, TelemetryError,
+    TelemetryMeta, TelemetryMonitor,
 };
 use crate::guest_control::wire::{
     CrashReport, Frame, HealthPayload, HeartbeatPayload, HelloPayload, MessageType,
@@ -175,10 +183,33 @@ pub struct ChannelStats {
     /// (`DuplicateIdentical` — never re-admitted; a retained response is
     /// replayed on TX when one exists).
     pub duplicate_requests: u64,
-    /// Response frames accepted by the outbound tracker (requires a
-    /// retained outbound record — none is prepared at this seam today,
-    /// so every well-formed response is currently `OrphanResponse`).
+    /// Host → guest request frames emitted by
+    /// [`send_request`](GuestChannel::send_request): a retained
+    /// outbound record exists and its complete frame reached TX —
+    /// the record is `Pending`, awaiting the peer's response.
+    pub sent_requests: u64,
+    /// `send_request` calls that queued no complete frame — refused
+    /// `Inactive` before the binding exists or after teardown, refused
+    /// by the outbound tracker's own verdicts (`WrongDirection`,
+    /// `FeatureNotNegotiated`, `InvalidPayload`, `InvalidDeadline`,
+    /// `ResourceExhausted`, …), or truncated by the TX queue and
+    /// terminalized `NotSent`.
+    pub send_refused: u64,
+    /// Response frames accepted by the outbound tracker on a live
+    /// record (`ResponseDisposition::Accepted` — first valid response,
+    /// record completed). Records exist once
+    /// [`send_request`](GuestChannel::send_request) emits; with no
+    /// retained record a well-formed response is `OrphanResponse`.
     pub admitted_responses: u64,
+    /// Byte-identical response replays for terminal outbound records —
+    /// the tracker's `DuplicateIdentical` disposition (idempotent,
+    /// never a re-completion).
+    pub duplicate_responses: u64,
+    /// First responses observed after a local terminal-unknown outcome
+    /// (`OutcomeUnknown`, `TimedOutBeforeKnownDelivery`,
+    /// `TransportLost`) — the tracker's `LateResponse`: recorded on
+    /// the record, never reopening it.
+    pub late_responses: u64,
     /// Telemetry events admitted by the monitor with new content.
     pub admitted_events: u64,
     /// Telemetry events older than the retained sequence floor — the
@@ -194,16 +225,18 @@ pub struct ChannelStats {
     /// arriving while no operational binding exists (`Inactive`).
     pub admission_refused: u64,
     /// The most recent admission refusal — the *reason* a frame was not
-    /// admitted, retained the way `last_negotiation_error` retains seam
-    /// rejections. `None` until the first refusal.
+    /// admitted or a `send_request` did not emit, retained the way
+    /// `last_negotiation_error` retains seam rejections. `None` until
+    /// the first refusal.
     pub last_admission_error: Option<AdmissionError>,
     /// Ledger-produced response frames queued on TX (cancel results and
     /// retained-response replays — the only registry answers this seam
     /// emits; refusals themselves stay silent).
     pub admission_responses_sent: u64,
-    /// A ledger-produced response could not be serialized or had no
-    /// selected version — unreachable for bounded response kinds on a
-    /// bound session; counted, never silently dropped.
+    /// A channel-produced frame (ledger answer or `send_request`
+    /// request) could not be serialized or had no selected version —
+    /// unreachable for bounded kinds on a bound session; counted,
+    /// never silently dropped.
     pub admission_emit_errors: u64,
     /// `EXEC_COMMAND` requests answered `INVALID_STATE` on the wire.
     pub refusal_frames_sent: u64,
@@ -254,6 +287,12 @@ pub enum ChannelError {
     Negotiation(NegotiationError),
     /// Frame construction or serialization failed.
     Adapter(AdapterError),
+    /// The admission layer refused the emit — `Inactive` while no
+    /// operational binding exists (pre-`Ready`, unbindable session,
+    /// post-`fail()`), or `Request(..)` carrying the outbound
+    /// tracker's own verdict. The same reason is retained in
+    /// [`ChannelStats::last_admission_error`].
+    Admission(AdmissionError),
 }
 
 /// Bounded FIFO of host → guest bytes awaiting transport delivery.
@@ -450,18 +489,24 @@ impl Admission {
         self.bound = false;
     }
 
-    /// Advances the monitor's liveness deadlines on the caller's clock.
-    /// The only failure mode is a tick regression, which `tick` already
-    /// refused before this runs.
+    /// Advances the monitor's liveness deadlines and the outbound
+    /// tracker's response deadlines on the caller's clock — `tick`
+    /// past a sent request's deadline is what moves it to its terminal
+    /// verdict (`OutcomeUnknown` &c). The only failure mode of either
+    /// machine is a tick regression, which `tick` already refused
+    /// before this runs.
     fn pump(&mut self, now: u64) {
         if self.bound {
             let _ = self.telemetry.advance(now);
+            let _ = self.outbound.expire(now);
         }
     }
 
     /// Queues a ledger-produced response on TX (a cancel result or a
     /// retained-response replay for a duplicate). This is the only place
-    /// the registry side fabricates bytes: refusals stay silent.
+    /// the registry side fabricates *answer* bytes: refusals stay
+    /// silent. (The emit side's request frames come from
+    /// [`send_request`](Self::send_request), not the ledger.)
     fn emit_response<const CAP: usize>(
         &self,
         tx: &mut TxQueue<CAP>,
@@ -527,12 +572,97 @@ impl Admission {
             return;
         }
         match self.outbound.apply_response(&self.handshake, meta, payload) {
-            Ok(_) => stats.admitted_responses += 1,
+            Ok(ResponseDisposition::Accepted) => stats.admitted_responses += 1,
+            Ok(ResponseDisposition::DuplicateIdentical) => stats.duplicate_responses += 1,
+            Ok(ResponseDisposition::LateResponse) => stats.late_responses += 1,
             Err(error) => {
                 stats.admission_refused += 1;
                 stats.last_admission_error = Some(AdmissionError::Request(error));
             }
         }
+    }
+
+    /// Emits a host → guest request: prepares the retained outbound
+    /// record on the operational binding (the tracker's own direction/
+    /// feature/kind/schema checks), serializes it with the production
+    /// request encoder at the selected version, queues the frame on
+    /// TX, and drives the record `Prepared → SendAttempted →
+    /// SendAccepted → Pending` — the state a correlated response
+    /// needs to admit. Returns the allocated request id. Fail-closed:
+    /// `Inactive` while unbound, the tracker's own verdict otherwise.
+    /// A send that cannot put a complete frame on TX terminalizes its
+    /// record `NotSent` — a fragment on the wire must never leave a
+    /// live record a response could correlate to.
+    fn send_request<const CAP: usize>(
+        &mut self,
+        tx: &mut TxQueue<CAP>,
+        kind: MessageType,
+        payload: &[u8],
+        deadline: u64,
+        stats: &mut ChannelStats,
+    ) -> Result<u64, AdmissionError> {
+        if !self.bound {
+            stats.send_refused += 1;
+            stats.last_admission_error = Some(AdmissionError::Inactive);
+            return Err(AdmissionError::Inactive);
+        }
+        // The tracker's deadline sanity compares against its own last
+        // tick; `expire` is the machine's clock feed — sync it to the
+        // latest accepted channel tick so a send with an elapsed
+        // deadline is refused `InvalidDeadline` now rather than
+        // expiring silently on the next pump.
+        let _ = self.outbound.expire(self.last_tick);
+        let record = match self
+            .outbound
+            .prepare_request(&self.handshake, kind, payload, deadline)
+        {
+            Ok(record) => record,
+            Err(error) => {
+                stats.send_refused += 1;
+                stats.last_admission_error = Some(AdmissionError::Request(error));
+                return Err(AdmissionError::Request(error));
+            }
+        };
+        let Some(version) = self.handshake.selected_version() else {
+            // `bound` implies `Operational`, which implies a selection —
+            // unreachable; counted, never silently dropped.
+            stats.admission_emit_errors += 1;
+            stats.send_refused += 1;
+            let _ = self.outbound.mark_not_sent(record.id);
+            return Err(AdmissionError::Request(RequestError::InvalidState));
+        };
+        let mut out = [0u8; 256];
+        let len = match encode_request(&record, version, &mut out) {
+            Ok(len) => len,
+            Err(_) => {
+                stats.admission_emit_errors += 1;
+                stats.send_refused += 1;
+                let _ = self.outbound.mark_not_sent(record.id);
+                return Err(AdmissionError::Request(RequestError::InvalidState));
+            }
+        };
+        let dropped = tx.enqueue(&out[..len]);
+        stats.tx_queued += (len - dropped) as u64;
+        stats.tx_dropped += dropped as u64;
+        if dropped != 0 {
+            // A truncated frame is wire garbage the peer resyncs past:
+            // the request can never be claimed sent. Terminalize
+            // `NotSent` so no response correlates to a fragment, and
+            // surface the transport failure as the send verdict.
+            let _ = self.outbound.mark_not_sent(record.id);
+            stats.send_refused += 1;
+            stats.last_admission_error = Some(AdmissionError::Request(RequestError::TransportLost));
+            return Err(AdmissionError::Request(RequestError::TransportLost));
+        }
+        // A complete enqueue is the adapter send contract at this
+        // seam: attempted, accepted into the transport queue, now
+        // awaiting the peer's response. These transitions cannot fail
+        // for a record just prepared and driven in order.
+        let _ = self.outbound.mark_send_attempted(record.id);
+        let _ = self.outbound.mark_send_accepted(record.id);
+        let _ = self.outbound.mark_pending(record.id);
+        stats.sent_requests += 1;
+        Ok(record.id)
     }
 
     /// Routes a ratified event frame through the telemetry monitor.
@@ -716,6 +846,43 @@ impl<const RX_CAP: usize, const TX_CAP: usize> GuestChannel<RX_CAP, TX_CAP> {
         self.stats.tx_queued += (len - dropped) as u64;
         self.stats.tx_dropped += dropped as u64;
         Ok(len)
+    }
+
+    /// Queues a host → guest request frame on TX and registers its
+    /// outbound record — the emit half the admission seam was missing.
+    ///
+    /// `kind` must be a request kind the local role may originate (for
+    /// a supervisor-local channel: `ShutdownGuest`, `StartComponent`,
+    /// `StopComponent`, `GrantResource`, `RevokeResource`,
+    /// `CancelRequest`; the registry pair is guest-originated and is
+    /// refused `WrongDirection` here); `payload` is the kind's
+    /// schema-encoded body, decoded and validated by the tracker before
+    /// a record is retained; `deadline` bounds the response window on
+    /// the same logical clock `tick` consumes — `tick` at or past it
+    /// expires the record to its terminal verdict.
+    ///
+    /// On success the returned request id is what a peer response must
+    /// carry to admit: the record is `Pending`, a first valid response
+    /// is `Accepted` (`admitted_responses`), a byte-identical replay
+    /// `DuplicateIdentical`, and a post-deadline answer `LateResponse`;
+    /// any id this channel never sent stays `OrphanResponse`. The
+    /// queued frame is emitted by the production request encoder at
+    /// the session's selected version.
+    ///
+    /// Fail-closed: refused `ChannelError::Admission(Inactive)` before
+    /// the admission layer binds (pre-`Ready`, an unbindable session,
+    /// post-`fail()`) — nothing is queued or retained. A send the TX
+    /// queue cannot hold completely is truncated, terminalized
+    /// `NotSent`, and refused `TransportLost`.
+    pub fn send_request(
+        &mut self,
+        kind: MessageType,
+        payload: &[u8],
+        deadline: u64,
+    ) -> Result<u64, ChannelError> {
+        self.admission
+            .send_request(&mut self.tx, kind, payload, deadline, &mut self.stats)
+            .map_err(ChannelError::Admission)
     }
 
     /// Feeds guest → host transport bytes: decode, negotiate, classify,
