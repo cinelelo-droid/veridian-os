@@ -38,6 +38,7 @@ def pins(path):
 def main():
     run = SCRATCH / 'u70-final-tcg'
     session, image = load(run / 'session.json'), load(run / 'image.json')
+    assert load(SCRATCH / 'u70-final-command.json').get('exit') == 0
     assert session['verdict'] == 'PASS' and not session['dirty']
     assert image['lane'] == 'U70' and image['console_demand'] == 60
     for path, digest in image['source_sha256'].items():
