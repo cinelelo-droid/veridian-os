@@ -30,7 +30,9 @@ mod tests {
             .next()
             .unwrap();
         assert!(!body.contains("raw mut DESKTOP"));
-        assert!(read_anchor("console/src/ui_focus.rs").contains("Event::Key(6) if old & 255"));
+        // U71 adds Ctrl+E to the same prospective Terminal overlay ownership.
+        // Require both shortcuts; neither may fall through to shell input.
+        assert!(read_anchor("console/src/ui_focus.rs").contains("Event::Key(5 | 6) if old & 255"));
         assert!(read_anchor("console/src/file_worker.rs").contains("scanner.append(bytes)"));
         assert!(g.contains("Content::Inspection(report)"));
     }

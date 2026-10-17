@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+"""Retain only verified U71 results; fail on stale sources, images or test receipts."""
+import gzip
+import hashlib
+import importlib
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parents[3]
+SCRATCH = Path('/workspace/scratch')
+OUT = ROOT / 'kernel/logs/u71'
+sys.path.insert(0, str(ROOT / 'tools'))
+native = importlib.import_module('run-u71-tcg')
+BASE = '3d7a9b5d605dc8aaf2b07c75b3aad52f517f9037'
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def git(*argv):
+    return subprocess.check_output(['git', *argv], cwd=ROOT)
+
+
+def main():
+    run = SCRATCH / 'u71-native-tcg'
+    session = json.loads((run / 'session.json').read_text())
+    image = json.loads((run / 'image.json').read_text())
+    command = json.loads((SCRATCH / 'u71-native-command.json').read_text())
+    assert session['verdict'] == 'PASS' and session['backend'] == 'TCG' and session['smp'] == 1
+    assert not session['dirty'] and command['exit'] == 0 and command['head'] == session['head']
+    assert any(r.get('native_workbench_complete') for r in session['commands'])
+    native.validate(image, run)
+    for name, digest in image['source_sha256'].items():
+        assert sha((ROOT / name).read_bytes()) == digest, name
+        assert sha(git('show', session['head']+':'+name)) == digest, name
+    artifacts = {}
+
+    def keep(source, name, compress=False):
+        source = Path(source)
+        raw = source.read_bytes()
+        data = gzip.compress(raw, compresslevel=9, mtime=0) if compress else raw
+        target = OUT / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+        artifacts[str(target.relative_to(ROOT))] = dict(bytes=len(data), sha256=sha(data),
+            source=str(source), source_bytes=len(raw), source_sha256=sha(raw), gzip=compress)
+
+    for name in ['session.json','image.json','resource-survey.json']:
+        keep(run/name, 'tcg/'+name)
+    for name in ['serial.raw.log','build.log','qemu.stderr.log']:
+        keep(run/name, 'tcg/'+name+'.gz', True)
+    keep(SCRATCH/'u71-native-command.json', 'tcg/command.json')
+    keep(SCRATCH/'u71-native.log', 'tcg/runner.log.gz', True)
+    for source, name in [(run/'stage/console.elf','console.elf.gz'), (run/'esp/EFI/veridian/init.elf','init.elf.gz')]:
+        keep(source,'tcg/'+name,True)
+    captures = []
+    text_masks = 0
+    for record in session['commands']:
+        if 'screenshot' not in record:
+            continue
+        p = run/record['screenshot']
+        assert sha(p.read_bytes()) == record['sha256']
+        frame = Image.open(p).convert('RGB')
+        assert frame.size == (800,600)
+        for mask in record['workbench_glyphs_verified']:
+            native.u57.verify_text(frame, mask['font'], mask['x'], mask['y'], mask['text'], mask['ink'], mask['background'])
+            text_masks += 1
+        # Recheck the original physical pointer outline/face independently.
+        x,y = record['pointer_position']
+        assert record['actual_pointer_pixels_verified']
+        palette=record['palette']
+        assert all(frame.getpixel((x+dx,y+dy))==tuple(palette['paper'] if native.u57.u56.FACE[dy] & (1<<dx) else palette['ink'])
+            for dy in range(min(20,600-y)) for dx in range(min(14,800-x)) if native.u57.u56.OUTLINE[dy] & (1<<dx))
+        keep(p,'tcg/'+p.name)
+        captures.append(p.name)
+    assert len(captures) == 11 and text_masks >= 17
+
+    suites = [('gui','u71-verified-host','u71-verified-host.log',285),
+              ('sdk','u71-sdk','u71-sdk.log',178),('process','u71-process','u71-process.log',71),
+              ('launch','u71-launch','u71-launch.log',113)]
+    hosts = {}
+    for name, folder, logfile, count in suites:
+        pins=json.loads((SCRATCH/folder/'source-sha256.json').read_text())
+        for source,digest in pins.items():
+            assert sha((ROOT/source).read_bytes())==digest, (name,source)
+        log=(SCRATCH/logfile).read_text()
+        assert re.search(rf'test result: ok\. {count} passed; 0 failed;',log),name
+        keep(SCRATCH/folder/'source-sha256.json',f'host/{name}-sources.json')
+        keep(SCRATCH/logfile,f'host/{name}.log.gz',True)
+        hosts[name]={'passed':count,'failed':0,'source_pins':len(pins)}
+    # SDK validation used the unchanged executable from U70; prove byte identity.
+    assert (run/'stage/user-bye.elf').read_bytes()==(SCRATCH/'u70-final-tcg/stage/user-bye.elf').read_bytes()
+    checks=json.loads((SCRATCH/'u71-checks.json').read_text())
+    assert len(checks)==6 and all(c['exit']==0 for c in checks)
+    compiled=json.loads((SCRATCH/'u71-source-compile-command.json').read_text())
+    assert compiled['exit']==0 and compiled['fresh_compilation'] and not compiled['dirty']
+    assert sha(Path(compiled['binary']).read_bytes())==compiled['binary_sha256']
+    assert sha((ROOT/'kernel/tests/r01a-host/src/lib.rs').read_bytes())==compiled['registry_sha256']
+    assert len(compiled['inherited_exclusions'])==43
+    assert 'test result: ok. 696 passed; 0 failed;' in (SCRATCH/'u71-source-compile.log').read_text()
+    assert 'test result: ok. 696 passed; 0 failed;' in (SCRATCH/'u71-carried-source.log').read_text()
+    for name in ['source-compile-command.json','source-current-command.json','carried-source-provenance.json','checks.json']:
+        keep(SCRATCH/('u71-'+name),'checks/'+name)
+    for name in ['source-compile','carried-source','cargo-1','cargo-2','abi','manifest','parked']:
+        keep(SCRATCH/('u71-'+name+'.log'),'checks/'+name+'.log.gz',True)
+    for name in ['observers-all','fonts']:
+        keep(SCRATCH/('u71-'+name+'.log'),'checks/'+name+'.log.gz',True)
+    assert 'Ran 33 tests' in (SCRATCH/'u71-observers-all.log').read_text()
+    assert '11906 bytes; CHECK PASS' in (SCRATCH/'u71-fonts.log').read_text()
+    for name in ['cache-recovery.json','resource-negative-initial.log','shared-render-trial.patch','render-host.log','render-build.log']:
+        keep(SCRATCH/('u71-'+name),'findings/'+name+('.gz' if not name.endswith('.json') else ''),not name.endswith('.json'))
+    protected=['kernel/src','shared','shell','tmpfs','userland_rt','libveridian','registry','pm','user','manifest','Cargo.toml','agent.ld','console/assets','docs/ring0','conformance/abi-freeze-1.0.manifest.txt']
+    assert not git('diff',BASE,'--',*protected)
+    previous=git('show',BASE+':TRACK-U-NATIVE-USERLAND.md')
+    ledger=(ROOT/'TRACK-U-NATIVE-USERLAND.md').read_bytes()
+    assert ledger.startswith(previous) and ledger[len(previous):].count(b'| U71 |')==1
+    changed_elfs=[]
+    for p in sorted((run/'stage').glob('*.elf')):
+        old=SCRATCH/'u70-final-tcg/stage'/p.name
+        assert old.exists()
+        if old.read_bytes()!=p.read_bytes():changed_elfs.append(p.name)
+    assert changed_elfs==['console.elf'],changed_elfs
+    report={'verdict':'PASS','native_head':session['head'],'native_clean_start':True,
+        'native_source_pins':len(image['source_sha256']),'implementation_groups':15,
+        'console':{'band':image['console_band'],'load_pages':image['console_load_pages'],'stack_pages':4,'ddenv_pages':1,'demand':image['console_demand'],'headroom':140-image['console_demand']},
+        'host':hosts,'source':{'selected_passed':696,'inherited_exclusions':43,'fresh_compilation':True,'compiled_test_cases':compiled['compiled_test_cases'],'full_suite_executed':False},
+        'native_captures':captures,'independently_rechecked_text_masks':text_masks,
+        'stage_elfs_changed_from_u70':changed_elfs,'init_elf_changed':'explicit staging relocation',
+        'protected_paths':protected,'collector_sha256':sha(Path(__file__).read_bytes()),'artifacts':artifacts}
+    (OUT/'validation.json').write_text(json.dumps(report,indent=2)+'\n')
+    print(json.dumps({k:report[k] for k in ['verdict','native_head','native_source_pins','console','host','source','independently_rechecked_text_masks']}))
+
+
+if __name__=='__main__':
+    main()
