@@ -68,7 +68,9 @@ def exercise(session,records):
         start=tap('f',('ctrl',));session.expect(b'[TERMSEARCH] open=1 matches=0',start,120)
         field('seq',lambda n:('query='+'seq'[:n]+' status=ready').encode())
         session.expect(b'[TERMSEARCH] open=1 matches=1 row=0 col=10 query=seq status=ready',start,120)
-        capture('terminal-retained-search',(),[('terminal-mono',112,100,'seq',palette['paper'],palette['cursor']),('terminal-mono',32,116,'1',palette['ink'],palette['paper'])])
+        glyphs=u55.u54.glyphs('ui-sans',palette['paper'],palette['cursor'])
+        search_x=160+(80-sum(glyphs[b][0] for b in b'Procurar'))//2
+        capture('terminal-retained-search',[(search_x,70,'Procurar',palette['cursor'],palette['paper'])],[('terminal-mono',112,100,'seq',palette['paper'],palette['cursor']),('terminal-mono',32,116,'1',palette['ink'],palette['paper'])])
         start=tap('esc');session.expect(b'[TERMSEARCH] open=0',start,120)
         start=len(session.data);u55.type_text(qmp,session,'ok\n');at=session.expect(b'[SHELL] cmd=echo',start,120);at=session.expect(b'kept-ok',at,120);session.expect(b'veridian> ',at+7,120)
         records.append({'shell_draft_preserved':'echo kept-ok','search_query_excluded_from_shell':True})

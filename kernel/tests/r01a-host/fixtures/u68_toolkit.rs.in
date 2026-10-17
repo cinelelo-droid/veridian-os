@@ -119,3 +119,14 @@ fn u68_preferences_cycle_three_pages_and_support_keyboard_mouse_reset() {
     let mut p=preferences::Preferences::new();p.key(b'\t');assert!(p.information);p.key(b'\t');assert!(p.accessibility_page&&!p.information);p.key(b'c');p.key(b'b');assert_eq!(p.access,accessibility::Settings{contrast:true,caret:true});p.key(b'\t');assert!(!p.accessibility_page&&!p.information);
     p.click(80,220);assert!(p.accessibility_page);p.click(300,210);assert!(!p.access.contrast&&p.access.caret);p.click(300,445);assert_eq!(p.access,accessibility::Settings::new());
 }
+#[test]
+fn u68_terminal_search_button_survives_session_title_overpainting_in_both_layouts() {
+    for maximized in [false,true] {
+        let mut w=workspace::Workspace::new();w.open(actions::App::Terminal);w.handle(desktop_events::Event::Key(6));
+        if maximized {w.session.control(session::Control::Maximize);}
+        let layout=w.session.layout();let mut d=desktop::Desktop::new();d.search_event(desktop_events::Event::Key(6));let mut p=U55Pixels::new();d.paint_in(&mut p,layout);
+        session_view::paint(&w,&mut p,d.theme());let area=terminal_search::button(layout);
+        assert_eq!(p.pixels[(area.y+2)*800+area.x+10],d.theme().palette.accent);
+        assert!(matches!(w.handle(desktop_events::Event::Click(area.x+20,area.y+10)),workspace::Command::TerminalSearch(desktop_events::Event::Key(6))));
+    }
+}

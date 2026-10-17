@@ -4,6 +4,9 @@ use crate::{
     layout::{COLS, ROWS, Rect},
     scrollback::Scrollback,
 };
+pub fn button(layout: &crate::layout::Layout) -> Rect {
+    Rect::new(160, layout.window.y + 8, 80, 24)
+}
 pub const QUERY: Rect = Rect::new(32, 508, 280, 20);
 pub const PREVIOUS: Rect = Rect::new(438, 508, 90, 20);
 pub const NEXT: Rect = Rect::new(536, 508, 90, 20);

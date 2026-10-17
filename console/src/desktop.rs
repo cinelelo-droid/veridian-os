@@ -76,7 +76,7 @@ impl Desktop {
         crate::controls::button(
             pixels,
             &self.theme,
-            layout::Rect::new(440, layout.window.y + 8, 80, 24),
+            crate::terminal_search::button(layout),
             b"Procurar",
             self.search.open,
         );
@@ -155,9 +155,6 @@ impl Desktop {
                     self.refresh_search(Some(false));
                 } else if controls::contains(s::CLOSE, x, y) {
                     self.search.open = false;
-                } else if controls::contains(layout::Rect::new(440, 0, 80, 100), x, y) {
-                    self.search.open = true;
-                    self.refresh_search(None);
                 }
             }
             _ => {}
