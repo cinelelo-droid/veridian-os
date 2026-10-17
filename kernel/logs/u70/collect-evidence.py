@@ -133,6 +133,16 @@ def main():
     previous_session = load(previous / 'session.json')
     previous_image = load(previous / 'image.json')
     assert previous_session['verdict'] == 'PASS' and not previous_session['dirty']
+    for name, digest in previous_image['source_sha256'].items():
+        raw = subprocess.check_output(['git', 'show', previous_session['head'] + ':' + name], cwd=ROOT)
+        assert hashlib.sha256(raw).hexdigest() == digest, name
+    historical = subprocess.check_output(['git', 'show', previous_session['head'] + ':console/src/file_preview.rs'], cwd=ROOT)
+    shimmed = (SCRATCH / 'u70-header-regression/file_preview.rs').read_bytes()
+    restored = b''.join(line for line in shimmed.splitlines(keepends=True)
+                        if not line.startswith((b'pub const NAME:', b'pub const BINARY_LABEL:')))
+    assert restored == historical
+    historical = subprocess.check_output(['git', 'show', previous_session['head'] + ':console/src/file_history.rs'], cwd=ROOT)
+    assert (SCRATCH / 'u70-header-regression/file_history.rs').read_bytes() == historical
     changed = [name for name, digest in previous_image['sha256'].items()
                if name.startswith('stage/') and name.endswith('.elf') and image['sha256'][name] != digest]
     assert changed == ['stage/console.elf'], changed
