@@ -417,11 +417,12 @@ mod tests {
 
     /// LANE-03 self-exit teardown pin: the spawn service's mint-root cap
     /// (init slot 250+row*10) necessarily keeps the child's root CNode
-    /// referenced — a cap the dying process cannot drop. The strict
-    /// destroy entry still refuses on it (B-3 contract), while
-    /// `destroy_cspace_self_exit` commits the teardown, counts the root
-    /// retained, and leaves the object for the supervisor's later
-    /// revoke — the `spawn_reap_row` cnode_revoke in init — to finish.
+    /// referenced — a cap the dying process cannot drop. Post-LANE-11,
+    /// both destroy entries commit the teardown and count the root
+    /// retained (refusing post-preflight stranded an immortal zombie);
+    /// `destroy_cspace_self_exit` on the retained root is idempotent,
+    /// and the object is left for the supervisor's later revoke — the
+    /// `spawn_reap_row` cnode_revoke in init — to finish.
     #[test]
     fn self_exit_destroy_retains_supervisor_referenced_root() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -454,11 +455,15 @@ mod tests {
             )
             .expect("child self cap");
 
-        // Strict contract unchanged: a foreign-referenced root refuses.
-        assert_eq!(
-            space.destroy_cspace(child),
-            Err("root CNode still referenced after teardown"),
-            "strict destroy keeps refusing a supervisor-pinned root"
+        // LANE-11 contract: a foreign-referenced root is RETAINED, not
+        // refused — post-preflight Err would strand an immortal zombie.
+        // The strict and self-exit entries share that semantics.
+        let strict_report = space
+            .destroy_cspace(child)
+            .expect("strict destroy retains a supervisor-pinned root");
+        assert!(
+            strict_report.retained >= 1,
+            "strict destroy counts the retained root"
         );
         // Refusal already tore down the tree contents but the child
         // root object survives (still referenced) — the self-exit entry
