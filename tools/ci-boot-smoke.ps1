@@ -1539,12 +1539,14 @@ try {
                 # 'echo ZHISTver' and answer 'Unknown command' instead.
                 @{ Command = [string][char]27 + '[A' + [char]27 + '[Bver'
                    Expected = 'VeridianOS v0.1.0' },
-                # TAB unique-prefix completion: 'he' matches only
-                # 'hello.txt' in the initramfs LS table; the completed
-                # 'cat hello.txt ' then runs and streams the file. Under
-                # the old literal-space TAB the line would submit
-                # 'cat he' and answer 'not found' instead.
-                @{ Command = 'cat he' + [char]9
+                # TAB unique-prefix completion: 'hello.t' matches only
+                # 'hello.txt' in the initramfs LS table (the merged
+                # initramfs also carries hello.elf, so the old 'he'
+                # prefix is ambiguous and correctly no-ops); the
+                # completed 'cat hello.txt ' then runs and streams the
+                # file. Under the old literal-space TAB the line would
+                # submit 'cat hello.t' and answer 'not found' instead.
+                @{ Command = 'cat hello.t' + [char]9
                    Expected = 'Hello from the VeridianOS initramfs' }
                 # Row-0 filler for the natural-exit proof below: prior
                 # kill steps left every row free, so this hello claims
@@ -1564,7 +1566,37 @@ try {
                 @{ Command = 'run spawn_exit'; Expected = 'component spawned' },
                 @{ Command = 'tasks'; Expected = 'run-spawned tasks' },
                 @{ Command = 'tasks'; Expected = 'run-spawned tasks' },
-                @{ Command = 'run hello'; Expected = 'spawned row 1' }
+                @{ Command = 'run hello'; Expected = 'spawned row 1' },
+                # LANE-09 live spawn-table ceiling (round 2): the natural-
+                # exit proof above leaves rows 0 and 1 holding parked
+                # hellos, so two more `run hello` fill rows 2 and 3 and
+                # `tasks` must render the 4/4 header. The fifth `run`
+                # then exercises spawn_op_run's `alloc_row -> None` arm
+                # (init/src/main.rs - SPAWN_REPLY_TABLE_FULL): the shell
+                # must print the bounded 'run: spawn table full (max 4
+                # components)' error, NOT wedge - and the `tasks` poll
+                # right after proves the service still answers (a wedged
+                # handler would time the step out). `kill 0` then reaps
+                # the row-0 hello and the sixth `run hello` must land on
+                # that freed lowest row - '[spawn-srv] spawned row 0'
+                # AFTER the refusal is the release-and-reuse proof the
+                # host-side `table_full_when_all_rows_live` test cannot
+                # give live. The four trailing kills drain every row so
+                # -ExtraShellSteps callers inherit an empty table.
+                @{ Command = 'run hello'; Expected = 'spawned row 2' },
+                @{ Command = 'run hello'; Expected = 'spawned row 3' },
+                @{ Command = 'tasks'; Expected = 'run-spawned tasks (4/4 rows in use)' },
+                @{ Command = 'run hello'; Expected = 'run: spawn table full (max 4 components)' },
+                @{ Command = 'tasks'; Expected = 'run-spawned tasks (4/4 rows in use)' },
+                @{ Command = 'kill 0'; Expected = 'kill: task 0 terminated' },
+                @{ Command = 'tasks'; Expected = 'run-spawned tasks (3/4 rows in use)' },
+                @{ Command = 'run hello'; Expected = 'spawned row 0' },
+                @{ Command = 'tasks'; Expected = 'run-spawned tasks (4/4 rows in use)' },
+                @{ Command = 'kill 0'; Expected = 'kill: task 0 terminated' },
+                @{ Command = 'kill 1'; Expected = 'kill: task 1 terminated' },
+                @{ Command = 'kill 2'; Expected = 'kill: task 2 terminated' },
+                @{ Command = 'kill 3'; Expected = 'kill: task 3 terminated' },
+                @{ Command = 'tasks'; Expected = 'run-spawned tasks (0/4 rows in use)' }
             )
             foreach ($specSet in $ExtraShellSteps) {
                 # Under `powershell -File`, comma-separated values arrive
@@ -1712,8 +1744,14 @@ try {
                             # 'veridian> ' prompt never carry that shape.
                             # Reject/fatal markers still run on the raw
                             # log, so this cannot mask a crash.
+                                # LANE-09 (r2): 'spawn-srv' deliberately NOT stripped -
+                                # the dyn-row evidence lives in its serial prints
+                                # ('[spawn-srv] spawned row N' / 'dynamic spawn table
+                                # full') and the lane-03/lane-09 step expectations match
+                                # them directly. Its lines only ever interleave around
+                                # its own request handling.
                             $reply = [regex]::Replace($reply,
-                                '\[(?:registry|llm_agent|llm_worker|vision_agent|vfs|VFS|init[^\]]*|loader|spawn-srv|KEYBOARD|SERIAL|SYSCALL|SCHED|AI-DAEMON|TELEMETRY|A3|KERN|LOADER|BOOT|TIMER|SMP|HYP[^\]]*|shell|echo-srv|console-srv)\][^\n]*\n?',
+                                '\[(?:registry|llm_agent|llm_worker|vision_agent|vfs|VFS|init[^\]]*|loader|KEYBOARD|SERIAL|SYSCALL|SCHED|AI-DAEMON|TELEMETRY|A3|KERN|LOADER|BOOT|TIMER|SMP|HYP[^\]]*|shell|echo-srv|console-srv)\][^\n]*\n?',
                                 '')
                             $expected = $shellSteps[$shellStep].Expected
                             $responseAt = $reply.IndexOf($expected, [System.StringComparison]::Ordinal)
