@@ -1481,7 +1481,30 @@ try {
                 @{ Command = 'kill'; Expected = 'usage: kill' },
                 @{ Command = 'run dummy.safetensors'; Expected = 'is not an ELF image' },
                 @{ Command = 'run no_such_component'; Expected = 'not found in initramfs registry' },
-                @{ Command = 'bogus_command'; Expected = 'Unknown command' }
+                @{ Command = 'bogus_command'; Expected = 'Unknown command' },
+                # Lane-01 history + TAB completion: control bytes ride the
+                # same serial stream as text ($command + "`n" is sent as
+                # ASCII bytes) — ESC[A is the CSI up-arrow sequence, 0x09
+                # is TAB. An embedded "`n" submits a line mid-step, so the
+                # first step seeds the history slot with 'echo ZHIST' and
+                # then Up-recalls it. Expected spans seed-output + prompt +
+                # recalled line + its output, so a dead Up key cannot
+                # false-pass (the seed alone never produces that shape).
+                @{ Command = "echo ZHIST`n" + [char]27 + '[A'
+                   Expected = "ZHIST`nveridian> echo ZHIST`nZHIST" },
+                # Up recalls 'echo ZHIST' (re-submitted by the step above),
+                # Down must clear the buffer back to empty before 'ver' is
+                # typed — if Down were a no-op the line would submit
+                # 'echo ZHISTver' and answer 'Unknown command' instead.
+                @{ Command = [string][char]27 + '[A' + [char]27 + '[Bver'
+                   Expected = 'VeridianOS v0.1.0' },
+                # TAB unique-prefix completion: 'he' matches only
+                # 'hello.txt' in the initramfs LS table; the completed
+                # 'cat hello.txt ' then runs and streams the file. Under
+                # the old literal-space TAB the line would submit
+                # 'cat he' and answer 'not found' instead.
+                @{ Command = 'cat he' + [char]9
+                   Expected = 'Hello from the VeridianOS initramfs' }
             )
             foreach ($specSet in $ExtraShellSteps) {
                 # Under `powershell -File`, comma-separated values arrive
