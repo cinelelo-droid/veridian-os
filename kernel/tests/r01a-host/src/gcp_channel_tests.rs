@@ -77,14 +77,15 @@ mod tests {
     const TIMEOUT: u64 = 100;
     const V10: Version = Version { major: 1, minor: 0 };
 
-    /// Local supervisor HELLO for channel tests — advertises
-    /// `bidirectional_requests` plus the caller's exec-bit choice.
-    fn local_hello(features: u64) -> HelloPayload {
+    /// Local supervisor HELLO at an explicit session epoch — a new
+    /// session is a new epoch; the supervisor keeps one instance
+    /// identity across guest restarts (the SVM binding owns it).
+    fn local_hello_at(features: u64, epoch: u64) -> HelloPayload {
         HelloPayload {
             role: Role::Supervisor,
             versions: VersionRange::new(V10, Version { major: 1, minor: 1 }),
             minimum_acceptable: V10,
-            epoch: EPOCH,
+            epoch,
             instance_id: 0xAA,
             features,
             max_message_len: MAX_MESSAGE_LEN,
@@ -93,19 +94,30 @@ mod tests {
         }
     }
 
-    /// Scripted peer (guest-agent) HELLO.
-    fn peer_hello(features: u64) -> HelloPayload {
+    /// Local supervisor HELLO for channel tests — advertises
+    /// `bidirectional_requests` plus the caller's exec-bit choice.
+    fn local_hello(features: u64) -> HelloPayload {
+        local_hello_at(features, EPOCH)
+    }
+
+    /// Scripted peer (guest-agent) HELLO at an explicit session epoch.
+    fn peer_hello_at(features: u64, epoch: u64) -> HelloPayload {
         HelloPayload {
             role: Role::GuestAgent,
             versions: VersionRange::new(V10, Version { major: 1, minor: 1 }),
             minimum_acceptable: V10,
-            epoch: EPOCH,
+            epoch,
             instance_id: 0xBB,
             features,
             max_message_len: MAX_MESSAGE_LEN,
             max_pending_requests: 16,
             session_nonce: 0xBBBB_0002,
         }
+    }
+
+    /// Scripted peer (guest-agent) HELLO.
+    fn peer_hello(features: u64) -> HelloPayload {
+        peer_hello_at(features, EPOCH)
     }
 
     /// Wire bytes of a peer HELLO event frame — what a guest agent would
@@ -2424,6 +2436,49 @@ mod tests {
             let _ = self.session.close();
         }
 
+        /// Transport loss on the guest's own machines: the session
+        /// drops to `Reconnecting` (peer + selection cleared, the
+        /// expected peer identity retained for the re-HELLO) and the
+        /// plane terminalizes in-flight work — the mirror of the
+        /// channel's `fail()`. Refusals are terminal states
+        /// (`Closed`/`ShuttingDown`/`Incompatible`) the caller owns.
+        fn disconnect(&mut self) {
+            if self.session.disconnect().is_ok() {
+                let _ = self.plane.on_disconnect(self.plane.inbound().epoch());
+            }
+            self.bound = false;
+        }
+
+        /// Re-arms the transport after a disconnect —
+        /// `Reconnecting`/`ResetCommitted` → `TransportReady`,
+        /// retaining the expected peer identity so only the same
+        /// supervisor can re-bind. Refusals (terminal states) are
+        /// absorbed; the caller asserts the state it needs.
+        fn reconnect(&mut self) {
+            let _ = self.session.transport_ready();
+        }
+
+        /// Commits the supervisor's epoch reset on the guest's own
+        /// machines: `Operational → ResetProposed → ResetCommitted →
+        /// transport_ready`, then drops the plane's old binding so the
+        /// re-HELLO at the new epoch binds through `start_new_epoch`.
+        /// The payload binds to the guest's own instance — exactly
+        /// what the supervisor's `propose_reset` would have put on the
+        /// wire.
+        fn commit_epoch_reset(&mut self, request_id: u64, new_epoch: u64) {
+            let local = self.session.local_hello();
+            let payload = ResetEpochPayload {
+                new_epoch,
+                peer_instance_id: local.instance_id,
+                session_nonce: local.session_nonce,
+            };
+            self.session.receive_reset(request_id, payload).unwrap();
+            self.session.commit_reset_ack_sent(request_id).unwrap();
+            let _ = self.plane.on_disconnect(self.plane.inbound().epoch());
+            self.session.transport_ready().unwrap();
+            self.bound = false;
+        }
+
         /// Feeds host → guest transport bytes — the mirror of
         /// `feed_rx`: decode, route, answer. Never fails; every outcome
         /// lands in `stats`.
@@ -2590,7 +2645,18 @@ mod tests {
             {
                 return;
             }
-            *bound = plane.start_initial_epoch(session).is_ok();
+            // The ledger's bound epoch picks the entry point: a fresh
+            // plane starts its first epoch, a re-HELLO at the same
+            // epoch resumes the retained session, and a committed
+            // reset binds the strictly newer epoch — clearing every
+            // record, tombstone, and registry the old session held.
+            *bound = if plane.inbound().epoch() == 0 {
+                plane.start_initial_epoch(session).is_ok()
+            } else if plane.inbound().epoch() == session.epoch() {
+                plane.resume_same_epoch(session).is_ok()
+            } else {
+                plane.start_new_epoch(session).is_ok()
+            };
         }
 
         /// The mirror's execution policy — the cooperative guest: an
@@ -2692,10 +2758,17 @@ mod tests {
     /// channel TX is empty afterwards (the HELLO moved), so later
     /// sends are the only bytes queued.
     fn bound_pair(extra_features: u64) -> (GuestChannel, GuestPeer) {
+        bound_pair_at(EPOCH, extra_features)
+    }
+
+    /// `bound_pair` at an explicit session epoch — a new session
+    /// numbers a new epoch; both ends agree on it through the same
+    /// wire exchange.
+    fn bound_pair_at(epoch: u64, extra_features: u64) -> (GuestChannel, GuestPeer) {
         let offered = PEER_BASE_FEATURES | extra_features;
         let mut channel: GuestChannel =
-            GuestChannel::new(local_hello(offered), TIMEOUT).unwrap();
-        let mut peer = GuestPeer::new(peer_hello(offered));
+            GuestChannel::new(local_hello_at(offered, epoch), TIMEOUT).unwrap();
+        let mut peer = GuestPeer::new(peer_hello_at(offered, epoch));
         channel.arm(0).unwrap();
 
         let mut wire = [0u8; 1024];
@@ -4622,5 +4695,739 @@ mod tests {
         );
         assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
         assert!(channel.admission_bound());
+    }
+
+    // ─── Session re-handshake across teardown ────────────────────────
+    //
+    // The gap the sweeps above leave open: a *new* session after
+    // teardown. `Negotiation` is terminal-fail-closed — a `Failed`
+    // machine never recovers, a new transport requires a fresh
+    // `Negotiation` — so a new session at this seam is a fresh
+    // `GuestChannel` + `GuestPeer` pair over the same transport (the
+    // guest-restart flow the SVM owner runs), or, on the guest-side
+    // machines alone, the reconnect/reset cycle the GCP-2 machine
+    // carries: `Operational → disconnect → Reconnecting →
+    // transport_ready → re-HELLO` (same epoch, retained session —
+    // `resume_same_epoch`) and `RESET_EPOCH` commit → `ResetCommitted`
+    // → `transport_ready` → re-HELLO at the new epoch
+    // (`start_new_epoch` — clean ledgers). These tests pin where
+    // session state ends: retained responses, tombstones, correlation
+    // ids, and epoch counters must never leak across a session
+    // boundary — and where state *does* persist (same-epoch resume),
+    // that persistence is the designed dedup, asserted explicitly.
+
+    /// Re-runs the HELLO exchange between a fresh channel and a peer
+    /// that is already transport-ready — the same wire sequence
+    /// `bound_pair_at` drives, factored for re-handshakes on a peer
+    /// whose machines survived a teardown. Asserts both ends reached
+    /// `Operational`/`Ready` at `epoch`; both TX queues end empty.
+    fn rehandshake(channel: &mut GuestChannel, peer: &mut GuestPeer, epoch: u64) {
+        channel.arm(0).unwrap();
+        let mut wire = [0u8; 1024];
+        let n = drain_tx(channel, &mut wire);
+        peer.feed_rx(&wire[..n]);
+        assert!(peer.bound());
+        assert_eq!(peer.session().state(), HandshakeState::Operational);
+        assert_eq!(peer.session().epoch(), epoch);
+        let n = drain_peer_tx(peer, &mut wire);
+        assert_eq!(peer.tx_pending(), 0);
+        channel.feed_rx(&wire[..n]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        assert!(channel.admission_bound());
+        assert_eq!(channel.handshake().state(), HandshakeState::Operational);
+        assert_eq!(channel.handshake().epoch(), epoch);
+        assert_eq!(channel.tx_pending(), 0);
+    }
+
+    /// The complete re-handshake cycle: a session that ran real work
+    /// tears down (guest shutdown commit + host transport teardown —
+    /// both terminal, both verified), then a fresh session negotiates
+    /// at a strictly newer epoch. The pins: the new epoch is distinct
+    /// on every machine, no record/response/tombstone survives from
+    /// the old session, the correlation-id space provably restarts at
+    /// 1 (safe because `RequestKey` is epoch-scoped and every wire
+    /// frame stamps the epoch), and requests flow normally.
+    #[test]
+    fn channel_guest_peer_rehandshake_after_teardown_new_epoch_is_clean() {
+        const EPOCH2: u64 = EPOCH + 1;
+        let (mut channel, mut peer) = bound_pair(0);
+        let mut wire = [0u8; 512];
+        let mut payload = [0u8; 64];
+
+        // Session 1 — three round trips fill both ledgers with
+        // terminal records; the guest retains a response for each.
+        for component in [9u64, 10, 11] {
+            let plen = start_component_bytes(component, &mut payload);
+            let id = channel
+                .send_request(MessageType::StartComponent, &payload[..plen], 1_000)
+                .unwrap();
+            let n = drain_tx(&mut channel, &mut wire);
+            peer.feed_rx(&wire[..n]);
+            let n = drain_peer_tx(&mut peer, &mut wire);
+            channel.feed_rx(&wire[..n]);
+            assert_eq!(
+                channel.outbound().get(id).unwrap().state,
+                OutboundRequestState::Completed(StatusCode::OK)
+            );
+            assert_eq!(
+                peer.plane().inbound().get(id).unwrap().state,
+                InboundRequestState::Completed(StatusCode::OK)
+            );
+        }
+        assert_eq!(peer.stats().admitted, 3);
+        assert!(peer.plane().inbound().get(1).unwrap().response().is_some());
+        assert!(peer
+            .plane()
+            .components()
+            .get(ComponentInstanceId::new(9).unwrap())
+            .is_some());
+
+        // Teardown, guest side: `SHUTDOWN_GUEST` commits the session
+        // boundary — `ShuttingDown` → `Closed`, terminal.
+        let shutdown = shutdown_request_payload();
+        let id = channel
+            .send_request(MessageType::ShutdownGuest, &shutdown, 1_000)
+            .unwrap();
+        let n = drain_tx(&mut channel, &mut wire);
+        peer.feed_rx(&wire[..n]);
+        assert_eq!(peer.session().state(), HandshakeState::ShuttingDown);
+        let n = drain_peer_tx(&mut peer, &mut wire);
+        channel.feed_rx(&wire[..n]);
+        assert_eq!(
+            channel.outbound().get(id).unwrap().state,
+            OutboundRequestState::Completed(StatusCode::OK)
+        );
+        peer.close();
+        assert_eq!(peer.session().state(), HandshakeState::Closed);
+
+        // Teardown, host side: the channel is terminal — failed
+        // negotiation, dropped binding, `Reconnecting` session machine
+        // — and a fresh peer HELLO can never reopen it.
+        channel.fail();
+        assert_eq!(channel.negotiation().state(), NegotiationState::Failed);
+        assert!(!channel.admission_bound());
+        assert_eq!(channel.handshake().state(), HandshakeState::Reconnecting);
+        assert!(channel.arm(0).is_err());
+        assert_eq!(
+            channel.send_request(MessageType::ShutdownGuest, &shutdown, 1_000),
+            Err(ChannelError::Admission(AdmissionError::Inactive))
+        );
+        let (hello, hn) = peer_hello_bytes(FEATURE_BIDIRECTIONAL_REQUESTS);
+        channel.feed_rx(&hello[..hn]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Failed);
+        // The only accepted HELLO is session 1's; the post-teardown
+        // feed was refused at the seam and counted as a rejection.
+        assert_eq!(channel.stats().hello_accepted, 1);
+        assert_eq!(channel.stats().negotiation_errors, 1);
+
+        // The old channel's records stay retained-but-sealed:
+        // teardown terminalizes, it never clears — the only honest
+        // "new session" at this seam is a fresh pair.
+        assert_eq!(channel.outbound().get(1).unwrap().epoch, EPOCH);
+
+        // Session 2 — fresh channel + fresh agent, strictly newer
+        // epoch on both ends.
+        let (mut channel2, mut peer2) = bound_pair_at(EPOCH2, 0);
+
+        // (a) The epoch is distinct — on every machine, not just on
+        // the wire.
+        assert_eq!(channel2.handshake().epoch(), EPOCH2);
+        assert_eq!(channel2.inbound().epoch(), EPOCH2);
+        assert_eq!(channel2.outbound().epoch(), EPOCH2);
+        assert_eq!(peer2.session().epoch(), EPOCH2);
+        assert_eq!(peer2.plane().inbound().epoch(), EPOCH2);
+        assert_eq!(peer2.plane().outbound().epoch(), EPOCH2);
+
+        // (b) No retained state crosses the boundary: every request id
+        // the old session used is unknown to every new-session ledger,
+        // and the old component registry record is gone.
+        for old_id in 1..=4 {
+            assert!(channel2.outbound().get(old_id).is_none());
+            assert!(channel2.inbound().get(old_id).is_none());
+            assert!(peer2.plane().inbound().get(old_id).is_none());
+        }
+        assert!(peer2
+            .plane()
+            .components()
+            .get(ComponentInstanceId::new(9).unwrap())
+            .is_none());
+
+        // (c) The correlation-id space restarts at 1 — visible reuse,
+        // not hidden: `RequestKey` carries the epoch and the frame
+        // stamps it, so the same number is a different key. The record
+        // proves the epoch, not the digit.
+        let plen = start_component_bytes(20, &mut payload);
+        let new_id = channel2
+            .send_request(MessageType::StartComponent, &payload[..plen], 1_000)
+            .unwrap();
+        assert_eq!(new_id, 1);
+        assert_eq!(channel2.outbound().get(new_id).unwrap().epoch, EPOCH2);
+        assert_ne!(
+            channel2.outbound().get(new_id).unwrap().epoch,
+            channel.outbound().get(1).unwrap().epoch
+        );
+
+        // (d) And the new session round-trips normally.
+        let n = drain_tx(&mut channel2, &mut wire);
+        peer2.feed_rx(&wire[..n]);
+        assert_eq!(peer2.stats().admitted, 1);
+        assert_eq!(peer2.plane().inbound().get(new_id).unwrap().epoch, EPOCH2);
+        let n = drain_peer_tx(&mut peer2, &mut wire);
+        channel2.feed_rx(&wire[..n]);
+        assert_eq!(channel2.stats().admitted_responses, 1);
+        assert_eq!(
+            channel2.outbound().get(new_id).unwrap().state,
+            OutboundRequestState::Completed(StatusCode::OK)
+        );
+    }
+
+    /// Replay across the session boundary: a request and a response
+    /// captured verbatim from the old session are fed to the new
+    /// session's machines — the epoch guard refuses each before any
+    /// record is consulted (`InvalidEpoch` guest-side, `StaleResponse`
+    /// host-side). Old-session bytes can never match a new-session
+    /// ledger — and the same numeric id at the *new* epoch is fresh
+    /// work, not a replay.
+    #[test]
+    fn channel_guest_peer_old_session_frames_refused_after_rehandshake() {
+        const EPOCH2: u64 = EPOCH + 1;
+        let (mut channel, mut peer) = bound_pair(0);
+        let mut wire = [0u8; 512];
+        let mut payload = [0u8; 64];
+
+        // Capture an old-session request and its answer verbatim.
+        let plen = start_component_bytes(9, &mut payload);
+        let id = channel
+            .send_request(MessageType::StartComponent, &payload[..plen], 1_000)
+            .unwrap();
+        let mut old_request = [0u8; 256];
+        let request_len = drain_tx(&mut channel, &mut old_request);
+        peer.feed_rx(&old_request[..request_len]);
+        let n = drain_peer_tx(&mut peer, &mut wire);
+        let mut old_response = [0u8; 256];
+        old_response[..n].copy_from_slice(&wire[..n]);
+        let response_len = n;
+        channel.feed_rx(&old_response[..response_len]);
+        assert_eq!(
+            channel.outbound().get(id).unwrap().state,
+            OutboundRequestState::Completed(StatusCode::OK)
+        );
+
+        // Both ends tear down; the session restarts at a new epoch.
+        channel.fail();
+        peer.disconnect();
+        let (mut channel2, mut peer2) = bound_pair_at(EPOCH2, 0);
+
+        // The captured request on the new guest: `InvalidEpoch`
+        // before the ledger is consulted — no record, no answer.
+        peer2.feed_rx(&old_request[..request_len]);
+        assert_eq!(peer2.stats().requests, 1);
+        assert_eq!(peer2.stats().refused, 1);
+        assert_eq!(peer2.stats().last_error, Some(RequestError::InvalidEpoch));
+        assert!(peer2.plane().inbound().get(id).is_none());
+        assert_eq!(peer2.tx_pending(), 0);
+
+        // The captured response on the new host tracker:
+        // `StaleResponse` — refused before correlation.
+        channel2.feed_rx(&old_response[..response_len]);
+        assert_eq!(channel2.stats().registry_responses, 1);
+        assert_eq!(channel2.stats().admitted_responses, 0);
+        assert_eq!(
+            channel2.stats().last_admission_error,
+            Some(AdmissionError::Request(RequestError::StaleResponse))
+        );
+
+        // An old-epoch guest→host request meets the same guard on the
+        // new inbound ledger — `InvalidEpoch`, no record.
+        let mut req = [0u8; 256];
+        let rn = guest_request_bytes(0xE1, EPOCH, &mut req);
+        channel2.feed_rx(&req[..rn]);
+        assert_eq!(
+            channel2.stats().last_admission_error,
+            Some(AdmissionError::Request(RequestError::InvalidEpoch))
+        );
+        assert!(channel2.inbound().get(0xE1).is_none());
+
+        // The same id at the new epoch is fresh work — the epoch
+        // scopes the key, so reuse cannot alias.
+        let rn = guest_request_bytes(0xE1, EPOCH2, &mut req);
+        channel2.feed_rx(&req[..rn]);
+        assert_eq!(channel2.stats().admitted_requests, 1);
+        assert_eq!(channel2.inbound().get(0xE1).unwrap().epoch, EPOCH2);
+
+        // And the new session round-trips normally — the reused id
+        // correlates only to the new session's record.
+        let plen = start_component_bytes(9, &mut payload);
+        let id2 = channel2
+            .send_request(MessageType::StartComponent, &payload[..plen], 1_000)
+            .unwrap();
+        assert_eq!(id2, id); // same number, different epoch-scoped key
+        let n = drain_tx(&mut channel2, &mut wire);
+        peer2.feed_rx(&wire[..n]);
+        assert_eq!(peer2.stats().admitted, 1);
+        let n = drain_peer_tx(&mut peer2, &mut wire);
+        channel2.feed_rx(&wire[..n]);
+        assert_eq!(channel2.stats().admitted_responses, 1);
+        assert_eq!(
+            channel2.outbound().get(id2).unwrap().state,
+            OutboundRequestState::Completed(StatusCode::OK)
+        );
+    }
+
+    /// Teardown mid-flight: an outbound request is pending when the
+    /// transport dies — the record terminalizes `TransportLost`. The
+    /// session re-handshakes at a new epoch, the allocator restarts
+    /// and issues the *same numeric id*, and the answer the old
+    /// session already produced arrives — refused `StaleResponse`
+    /// before correlation. The new session's record is uncontaminated
+    /// and completes on its own answer.
+    #[test]
+    fn channel_guest_peer_pending_at_teardown_old_epoch_response_refused() {
+        const EPOCH2: u64 = EPOCH + 1;
+        let (mut channel, mut peer) = bound_pair(0);
+        let mut wire = [0u8; 512];
+        let mut payload = [0u8; 64];
+
+        // A request in flight when the transport dies — the guest
+        // admitted and queued its answer; the host never saw it.
+        let plen = start_component_bytes(9, &mut payload);
+        let id = channel
+            .send_request(MessageType::StartComponent, &payload[..plen], 1_000)
+            .unwrap();
+        let n = drain_tx(&mut channel, &mut wire);
+        peer.feed_rx(&wire[..n]);
+        assert!(peer.tx_pending() > 0);
+        channel.fail();
+        assert_eq!(
+            channel.outbound().get(id).unwrap().state,
+            OutboundRequestState::TransportLost
+        );
+        peer.disconnect();
+
+        // The session restarts at a new epoch; the allocator restarts
+        // and issues the same numeric id — the epoch scopes the key.
+        let (mut channel2, mut peer2) = bound_pair_at(EPOCH2, 0);
+        let new_id = channel2
+            .send_request(MessageType::StartComponent, &payload[..plen], 1_000)
+            .unwrap();
+        assert_eq!(new_id, id);
+        assert_eq!(channel2.outbound().get(new_id).unwrap().epoch, EPOCH2);
+
+        // The response the dead session already produced — real
+        // retained bytes, old epoch — arrives at the new session:
+        // refused `StaleResponse`, the new record untouched.
+        let n = drain_peer_tx(&mut peer, &mut wire);
+        channel2.feed_rx(&wire[..n]);
+        assert_eq!(channel2.stats().admitted_responses, 0);
+        assert_eq!(channel2.stats().late_responses, 0);
+        assert_eq!(channel2.stats().admission_refused, 1);
+        assert_eq!(
+            channel2.stats().last_admission_error,
+            Some(AdmissionError::Request(RequestError::StaleResponse))
+        );
+        assert_eq!(
+            channel2.outbound().get(new_id).unwrap().state,
+            OutboundRequestState::Pending
+        );
+
+        // The new peer's real answer — at the new epoch — completes
+        // the new record: the session is uncontaminated.
+        let n = drain_tx(&mut channel2, &mut wire);
+        peer2.feed_rx(&wire[..n]);
+        let n = drain_peer_tx(&mut peer2, &mut wire);
+        channel2.feed_rx(&wire[..n]);
+        assert_eq!(channel2.stats().admitted_responses, 1);
+        assert_eq!(
+            channel2.outbound().get(new_id).unwrap().state,
+            OutboundRequestState::Completed(StatusCode::OK)
+        );
+        assert_eq!(peer2.plane().inbound().get(new_id).unwrap().epoch, EPOCH2);
+    }
+
+    /// Teardown edge states: `fail()` is idempotent and terminal from
+    /// `Init`, `HelloSent`, and `Ready`; a peer HELLO after teardown
+    /// is counted and refused. The guest mirrors the discipline —
+    /// `disconnect` is idempotent, a HELLO that reaches a
+    /// `Reconnecting` machine is refused until `transport_ready`
+    /// re-arms it, and `Closed` never reopens.
+    #[test]
+    fn channel_guest_peer_double_teardown_and_teardown_during_hello() {
+        // `fail()` before `arm` — the channel never spoke. Terminal,
+        // idempotent, no re-handshake, no peer HELLO admission.
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        channel.fail();
+        channel.fail();
+        assert_eq!(channel.negotiation().state(), NegotiationState::Failed);
+        assert_eq!(channel.handshake().state(), HandshakeState::Reconnecting);
+        assert!(channel.arm(0).is_err());
+        let (hello, hn) = peer_hello_bytes(FEATURE_BIDIRECTIONAL_REQUESTS);
+        channel.feed_rx(&hello[..hn]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Failed);
+        assert_eq!(channel.stats().hello_accepted, 0);
+        assert_eq!(channel.stats().negotiation_errors, 1);
+        assert!(!channel.admission_bound());
+
+        // `fail()` mid-HELLO — armed, then torn down before the peer
+        // answered. A late HELLO is counted, refused, never binds.
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        channel.arm(0).unwrap();
+        channel.fail();
+        channel.fail();
+        assert_eq!(channel.negotiation().state(), NegotiationState::Failed);
+        channel.feed_rx(&hello[..hn]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Failed);
+        assert_eq!(channel.stats().hello_accepted, 0);
+        assert_eq!(channel.stats().negotiation_errors, 1);
+
+        // The guest mirror: disconnect before HELLO and disconnect
+        // twice are both absorbed; a HELLO reaching the still-`Reconnecting`
+        // machine is refused (the transport must re-arm first) — and
+        // the endpoint binds normally once re-armed.
+        let mut peer = GuestPeer::new(peer_hello(SUPPORTED_FEATURES));
+        peer.disconnect();
+        peer.disconnect();
+        assert_eq!(peer.session().state(), HandshakeState::Reconnecting);
+        let mut wire = [0u8; 1024];
+        let mut supervisor: GuestChannel =
+            GuestChannel::new(local_hello(SUPPORTED_FEATURES), TIMEOUT).unwrap();
+        supervisor.arm(0).unwrap();
+        let n = drain_tx(&mut supervisor, &mut wire);
+        peer.feed_rx(&wire[..n]); // HELLO while `Reconnecting` — refused
+        assert_eq!(peer.stats().hellos, 0);
+        assert_eq!(peer.stats().negotiation_errors, 1);
+        assert_eq!(peer.session().state(), HandshakeState::Reconnecting);
+        assert!(!peer.bound());
+        peer.reconnect();
+        peer.feed_rx(&wire[..n]);
+        assert_eq!(peer.stats().hellos, 1);
+        assert!(peer.bound());
+        assert_eq!(peer.session().state(), HandshakeState::Operational);
+        let n = drain_peer_tx(&mut peer, &mut wire);
+        supervisor.feed_rx(&wire[..n]);
+        assert_eq!(supervisor.negotiation().state(), NegotiationState::Ready);
+        assert!(supervisor.admission_bound());
+
+        // `close()` is terminal and idempotent: `ShuttingDown` →
+        // `Closed`, then a second close is absorbed, `disconnect` and
+        // `transport_ready` are refused, and neither an identical
+        // re-delivery nor a hostile re-HELLO reopens the machine.
+        let shutdown = shutdown_request_payload();
+        let id = supervisor
+            .send_request(MessageType::ShutdownGuest, &shutdown, 1_000)
+            .unwrap();
+        let n = drain_tx(&mut supervisor, &mut wire);
+        peer.feed_rx(&wire[..n]);
+        assert_eq!(peer.session().state(), HandshakeState::ShuttingDown);
+        let n = drain_peer_tx(&mut peer, &mut wire);
+        supervisor.feed_rx(&wire[..n]);
+        assert_eq!(
+            supervisor.outbound().get(id).unwrap().state,
+            OutboundRequestState::Completed(StatusCode::OK)
+        );
+        peer.close();
+        assert_eq!(peer.session().state(), HandshakeState::Closed);
+        peer.close(); // absorbed — stays `Closed`
+        peer.disconnect(); // refused — a `Closed` session never reconnects
+        assert_eq!(peer.session().state(), HandshakeState::Closed);
+        peer.reconnect(); // `transport_ready` refused — `Closed` is terminal
+        assert_eq!(peer.session().state(), HandshakeState::Closed);
+        let mut sup_hello = [0u8; 256];
+        let shn = encode_hello(&local_hello(SUPPORTED_FEATURES), &mut sup_hello).unwrap();
+        peer.feed_rx(&sup_hello[..shn]); // identical re-delivery — ignored
+        assert_eq!(peer.session().state(), HandshakeState::Closed);
+        assert_eq!(peer.stats().hellos, 1);
+        let mut hostile = local_hello(SUPPORTED_FEATURES);
+        hostile.session_nonce = 0xDEAD_0001;
+        let shn = encode_hello(&hostile, &mut sup_hello).unwrap();
+        peer.feed_rx(&sup_hello[..shn]); // changed identity — refused
+        assert_eq!(peer.session().state(), HandshakeState::Closed);
+        assert_eq!(peer.stats().negotiation_errors, 2);
+        assert_eq!(peer.stats().hellos, 1);
+    }
+
+    /// Same-machines reconnect at the same epoch: the transport can
+    /// flap and the guest *resumes* the retained session — records,
+    /// tombstones, and the dedup table persist by design — while the
+    /// host side is a fresh channel (its `Negotiation` is terminal).
+    /// The pins: `resume_same_epoch` rebinds the plane on the same
+    /// binding; an identical re-request replays the retained response
+    /// (dedup survives the flap) but the fresh host tracker refuses
+    /// that replay `OrphanResponse` until it re-sends the request
+    /// itself — after which the retained answer completes it
+    /// idempotently; a changed supervisor identity is
+    /// `ConflictingHello`, unable to steal the retained session; and
+    /// components the flap orphaned stay honestly marked
+    /// `ReconciliationRequired` rather than silently trusted.
+    #[test]
+    fn channel_guest_peer_same_epoch_reconnect_resumes_retained_session() {
+        let (mut channel, mut peer) = bound_pair(0);
+        let mut wire = [0u8; 512];
+        let mut payload = [0u8; 64];
+
+        // One completed round trip — a terminal record with a retained
+        // response on the guest ledger.
+        let plen = start_component_bytes(9, &mut payload);
+        let id = channel
+            .send_request(MessageType::StartComponent, &payload[..plen], 1_000)
+            .unwrap();
+        let mut request = [0u8; 256];
+        let request_len = drain_tx(&mut channel, &mut request);
+        peer.feed_rx(&request[..request_len]);
+        let n = drain_peer_tx(&mut peer, &mut wire);
+        channel.feed_rx(&wire[..n]);
+        assert_eq!(
+            peer.plane().inbound().get(id).unwrap().state,
+            InboundRequestState::Completed(StatusCode::OK)
+        );
+        assert_eq!(
+            peer.plane()
+                .components()
+                .get(ComponentInstanceId::new(9).unwrap())
+                .unwrap()
+                .state,
+            ComponentRegistryState::Running
+        );
+
+        // Transport flap at both ends.
+        channel.fail();
+        peer.disconnect();
+        assert_eq!(peer.session().state(), HandshakeState::Reconnecting);
+        assert!(!peer.bound());
+        // Terminal records survive the flap — the resume semantics
+        // dedup depends on — but the orphaned component record is
+        // honestly degraded to `ReconciliationRequired`, not trusted.
+        assert_eq!(
+            peer.plane().inbound().get(id).unwrap().state,
+            InboundRequestState::Completed(StatusCode::OK)
+        );
+        assert_eq!(
+            peer.plane()
+                .components()
+                .get(ComponentInstanceId::new(9).unwrap())
+                .unwrap()
+                .state,
+            ComponentRegistryState::ReconciliationRequired
+        );
+
+        // A supervisor that re-HELLOs with a different identity cannot
+        // take over the retained session — `ConflictingHello` on the
+        // expected-peer check, the guest stays unbound.
+        let mut impostor = local_hello(FEATURE_BIDIRECTIONAL_REQUESTS);
+        impostor.session_nonce = 0xDEAD_0001;
+        let mut hello = [0u8; 256];
+        let ihn = encode_hello(&impostor, &mut hello).unwrap();
+        peer.reconnect();
+        peer.feed_rx(&hello[..ihn]);
+        assert_eq!(peer.stats().negotiation_errors, 1);
+        assert!(!peer.bound());
+        assert_eq!(peer.session().state(), HandshakeState::TransportReady);
+
+        // The real supervisor re-handshakes — fresh channel, same
+        // identity, same epoch — the guest resumes its retained
+        // session: `resume_same_epoch` on the same binding.
+        let mut channel2: GuestChannel =
+            GuestChannel::new(local_hello(SUPPORTED_FEATURES), TIMEOUT).unwrap();
+        rehandshake(&mut channel2, &mut peer, EPOCH);
+        assert_eq!(peer.stats().hellos, 2);
+        assert_eq!(peer.plane().inbound().epoch(), EPOCH);
+        assert_eq!(
+            peer.plane().inbound().get(id).unwrap().state,
+            InboundRequestState::Completed(StatusCode::OK)
+        );
+
+        // Same retained id, different content — `RequestConflict`:
+        // replay protection survives the flap.
+        let plen2 = start_component_bytes(30, &mut payload);
+        let mut req = [0u8; 256];
+        let rn = encode_request_frame(
+            MessageType::StartComponent,
+            id,
+            EPOCH,
+            &payload[..plen2],
+            V11,
+            &mut req,
+        )
+        .unwrap();
+        peer.feed_rx(&req[..rn]);
+        assert_eq!(peer.stats().last_error, Some(RequestError::RequestConflict));
+        assert_eq!(
+            peer.plane().inbound().get(id).unwrap().state,
+            InboundRequestState::Completed(StatusCode::OK)
+        );
+
+        // A byte-identical retransmission of the original request is
+        // the retained session's `DuplicateIdentical` — the retained
+        // response replays on the wire…
+        peer.feed_rx(&request[..request_len]);
+        assert_eq!(peer.stats().duplicates, 1);
+        let n = drain_peer_tx(&mut peer, &mut wire);
+        assert!(n > 0);
+        // …but the *fresh* host tracker never sent that id — the
+        // replay is `OrphanResponse`, never correlated.
+        channel2.feed_rx(&wire[..n]);
+        assert_eq!(channel2.stats().admitted_responses, 0);
+        assert_eq!(
+            channel2.stats().last_admission_error,
+            Some(AdmissionError::Request(RequestError::OrphanResponse))
+        );
+
+        // The host actually re-sends the request — the same
+        // component-9 payload (re-encoded; the conflict probe clobbered
+        // the scratch buffer), so its allocator emits the same id —
+        // and the guest's dedup replays the retained response, which
+        // now correlates and completes the fresh record idempotently.
+        let plen = start_component_bytes(9, &mut payload);
+        let id2 = channel2
+            .send_request(MessageType::StartComponent, &payload[..plen], 1_000)
+            .unwrap();
+        assert_eq!(id2, id);
+        let n = drain_tx(&mut channel2, &mut wire);
+        peer.feed_rx(&wire[..n]);
+        assert_eq!(peer.stats().duplicates, 2);
+        assert_eq!(peer.stats().admitted, 1); // still just the original admit
+        let n = drain_peer_tx(&mut peer, &mut wire);
+        channel2.feed_rx(&wire[..n]);
+        assert_eq!(channel2.stats().admitted_responses, 1);
+        assert_eq!(
+            channel2.outbound().get(id2).unwrap().state,
+            OutboundRequestState::Completed(StatusCode::OK)
+        );
+
+        // And new work on a fresh id flows on the resumed session.
+        let plen3 = start_component_bytes(40, &mut payload);
+        let id3 = channel2
+            .send_request(MessageType::StartComponent, &payload[..plen3], 1_000)
+            .unwrap();
+        assert_ne!(id3, id2);
+        let n = drain_tx(&mut channel2, &mut wire);
+        peer.feed_rx(&wire[..n]);
+        assert_eq!(peer.stats().admitted, 2);
+        assert_eq!(
+            peer.plane().inbound().get(id3).unwrap().state,
+            InboundRequestState::Completed(StatusCode::OK)
+        );
+        let n = drain_peer_tx(&mut peer, &mut wire);
+        channel2.feed_rx(&wire[..n]);
+        assert_eq!(channel2.stats().admitted_responses, 2);
+        assert_eq!(
+            channel2.outbound().get(id3).unwrap().state,
+            OutboundRequestState::Completed(StatusCode::OK)
+        );
+    }
+
+    /// The epoch-reset re-handshake on the *same* guest machines: the
+    /// `RESET_EPOCH` commit moves the session's epoch
+    /// (`ResetCommitted` → `transport_ready` → re-HELLO), the plane's
+    /// `start_new_epoch` clears records, tombstones, and registries,
+    /// and the correlation-id space restarts. Old-session frames are
+    /// refused before ledger lookup (`InvalidEpoch`), a same-id
+    /// request at the new epoch is fresh work — never a duplicate of
+    /// the cleared record, never a retained-response replay — and the
+    /// re-executed operation rebuilds the cleared registry. This is
+    /// the guest-restart path where stale state *could* leak; the
+    /// machines prove clean.
+    #[test]
+    fn channel_guest_peer_epoch_reset_rehandshake_starts_clean() {
+        const EPOCH2: u64 = EPOCH + 1;
+        let (mut channel, mut peer) = bound_pair(0);
+        let mut wire = [0u8; 512];
+        let mut payload = [0u8; 64];
+
+        // Session 1: a completed component start — terminal record,
+        // retained response, registry record.
+        let plen = start_component_bytes(9, &mut payload);
+        let id = channel
+            .send_request(MessageType::StartComponent, &payload[..plen], 1_000)
+            .unwrap();
+        let mut old_request = [0u8; 256];
+        let request_len = drain_tx(&mut channel, &mut old_request);
+        peer.feed_rx(&old_request[..request_len]);
+        let n = drain_peer_tx(&mut peer, &mut wire);
+        channel.feed_rx(&wire[..n]);
+        assert_eq!(
+            peer.plane().inbound().get(id).unwrap().state,
+            InboundRequestState::Completed(StatusCode::OK)
+        );
+        assert_eq!(peer.stats().admitted, 1);
+
+        // A bare new-epoch HELLO at the still-bound session is
+        // `FutureEpoch` — refused, the established session unmoved:
+        // the epoch is a handshake commitment, not a wire frame away.
+        let mut channel2: GuestChannel =
+            GuestChannel::new(local_hello_at(SUPPORTED_FEATURES, EPOCH2), TIMEOUT).unwrap();
+        channel2.arm(0).unwrap();
+        let mut wide = [0u8; 1024];
+        let wn = drain_tx(&mut channel2, &mut wide);
+        peer.feed_rx(&wide[..wn]);
+        assert_eq!(peer.stats().negotiation_errors, 1);
+        assert!(peer.bound());
+        assert_eq!(peer.session().state(), HandshakeState::Operational);
+        assert_eq!(peer.session().epoch(), EPOCH);
+
+        // The host channel dies with the transport; the guest commits
+        // the supervisor's epoch reset and re-arms — `ResetCommitted`
+        // moves `local.epoch`, disconnects the plane's old binding,
+        // and updates the retained `expected_peer` to the new epoch.
+        channel.fail();
+        peer.commit_epoch_reset(0x5EED_0001, EPOCH2);
+        assert_eq!(peer.session().state(), HandshakeState::TransportReady);
+        assert_eq!(peer.session().epoch(), EPOCH2);
+        assert!(!peer.bound());
+        assert_eq!(peer.plane().inbound().epoch(), EPOCH); // still the old binding
+
+        // The re-handshake at the new epoch — the same supervisor
+        // identity binds (the reset updated `expected_peer`), and
+        // `start_new_epoch` clears every retained record, tombstone,
+        // and registry entry.
+        rehandshake(&mut channel2, &mut peer, EPOCH2);
+        assert_eq!(peer.plane().inbound().epoch(), EPOCH2);
+        assert!(peer.plane().inbound().get(id).is_none());
+        assert!(peer
+            .plane()
+            .components()
+            .get(ComponentInstanceId::new(9).unwrap())
+            .is_none());
+
+        // The captured old-session request on the new session:
+        // refused `InvalidEpoch` before the cleared ledger is
+        // consulted — silent, no answer on the wire.
+        peer.feed_rx(&old_request[..request_len]);
+        assert_eq!(peer.stats().last_error, Some(RequestError::InvalidEpoch));
+        assert!(peer.plane().inbound().get(id).is_none());
+        assert_eq!(peer.tx_pending(), 0);
+
+        // The id space restarted: the fresh channel's first send is
+        // the same numeric id — a different epoch-scoped key — and it
+        // is admitted as NEW work (a leak would be `DuplicateIdentical`
+        // and replay the retained response without executing).
+        let id2 = channel2
+            .send_request(MessageType::StartComponent, &payload[..plen], 1_000)
+            .unwrap();
+        assert_eq!(id2, id);
+        let n = drain_tx(&mut channel2, &mut wire);
+        peer.feed_rx(&wire[..n]);
+        assert_eq!(peer.stats().admitted, 2); // fresh admit, not a dedup hit
+        assert_eq!(peer.stats().duplicates, 0);
+        let inbound = peer.plane().inbound().get(id2).unwrap();
+        assert_eq!(inbound.epoch, EPOCH2);
+        assert_eq!(inbound.state, InboundRequestState::Completed(StatusCode::OK));
+        // Re-executed, not replayed: the cleared registry rebuilt.
+        assert_eq!(
+            peer.plane()
+                .components()
+                .get(ComponentInstanceId::new(9).unwrap())
+                .unwrap()
+                .state,
+            ComponentRegistryState::Running
+        );
+        let n = drain_peer_tx(&mut peer, &mut wire);
+        channel2.feed_rx(&wire[..n]);
+        assert_eq!(channel2.stats().admitted_responses, 1);
+        assert_eq!(
+            channel2.outbound().get(id2).unwrap().state,
+            OutboundRequestState::Completed(StatusCode::OK)
+        );
     }
 }
