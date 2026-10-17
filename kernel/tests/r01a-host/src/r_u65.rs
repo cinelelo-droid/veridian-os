@@ -34,7 +34,12 @@ mod tests {
             .split("pub fn write(")
             .next()
             .unwrap();
-        assert!(!compose.contains("return;"));
+        // U67's resident terminal exists before device activation. Only the
+        // disabled-device guard may return, before any input can request I/O.
+        let guard = "if !ENABLED { return; }";
+        let (disabled, active) = compose.split_once(guard).unwrap();
+        assert!(!disabled.contains("route_inputs"));
+        assert!(!active.contains("return;"));
         assert!(compose.find("if wake_worker").unwrap() > compose.find("damage.finish()").unwrap());
         assert!(s.contains("[RENDER] strips="));
     }

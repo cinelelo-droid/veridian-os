@@ -1,6 +1,6 @@
 # U67 — Native productivity tools
 
-Three user-facing implementations share the existing native console, provider-owned models and reply-first compositor. They introduce no syscall, wire format, capability, mapping or worker thread.
+Three user-facing implementations share the existing native console, provider-owned models and reply-first compositor. They introduce no syscall, wire format, delegated device authority, device mapping or worker thread. Ordinary ELF frames remain inside the existing console reservation.
 
 ## Terminal history
 
