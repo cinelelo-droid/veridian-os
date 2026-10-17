@@ -30,15 +30,16 @@ use libveridian::types::{
     MessageRegisters, RecvOutput,
 };
 use veridian_shared::d3_contract::{
-    pack_chunk_words, splice_write_chunk, D3_CHUNK_BYTES, D3_CHUNK_DATA_WORDS, D3_OP_CHUNK,
-    D3_OP_DONE, D3_OP_ERR,
+    pack_chunk_words, pack_list_record, splice_write_chunk, D3_CHUNK_BYTES, D3_CHUNK_DATA_WORDS,
+    D3_OP_CHUNK, D3_OP_DONE, D3_OP_ERR,
     D3_OP_HELLO, D3_OP_LOAD_RANGE, D3_OP_STORE_CHUNK, D3_OP_STORE_RANGE, D3_VFS_CLOSE,
-    D3_VFS_HELLO, D3_VFS_OPEN, D3_VFS_READ, D3_VFS_REMOUNT, D3_VFS_STAGE_BYTES,
-    D3_VFS_SYNC, D3_VFS_UNMOUNT, D3_VFS_WCHUNK, D3_VFS_WRITE,
+    D3_VFS_CREATE, D3_VFS_DELETE, D3_VFS_HELLO, D3_VFS_LIST, D3_VFS_LIST_ENTRY_BYTES,
+    D3_VFS_OPEN, D3_VFS_READ, D3_VFS_REMOUNT, D3_VFS_STAGE_BYTES, D3_VFS_STAT, D3_VFS_SYNC,
+    D3_VFS_UNMOUNT, D3_VFS_WCHUNK, D3_VFS_WRITE,
 };
 use veridian_vfs_proto::{
-    BlockVfsTransport, BufferRef, FileDescriptor, FileMode, OpenFlags, PathRef, ProcessId,
-    VfsClient, VfsError, VfsResult,
+    BlockVfsTransport, BufferRef, FileDescriptor, FileMode, FileType, OpenFlags, PathRef,
+    ProcessId, VfsClient, VfsError, VfsResult,
 };
 
 /// Fail-visible deadline for every provider hop (C1 typed timeouts).
@@ -231,7 +232,16 @@ fn remount_into(slot: &mut Option<VfsClient<Mounted>>) -> bool {
 /// the write-through commit point, UNMOUNT drops the mounted client
 /// wholesale (every handle dies with it and the staged write coverage
 /// drains), REMOUNT rebuilds it from a fresh superblock probe through
-/// the provider. While unmounted every file op — and SYNC — replies ERR.
+/// the provider, and the navigation ops serve directory enumeration
+/// (LIST, a bounded record chunk-stream) and name → metadata probes
+/// (STAT, one typed reply word-set — a name miss is a clean ERR, never
+/// a hang). The mutation ops mutate the mounted image through the
+/// transport's table backends: CREATE mints a writable tail entry
+/// (extent zero-filled, superblock persisted through the provider
+/// before the mounted table commits) and DELETE compacts the entry
+/// away; both answer the STAT-shaped tagged reply on success and a
+/// clean ERR on any reject. While unmounted every file op — and SYNC —
+/// replies ERR.
 fn serve() -> ! {
     let mut out = [0u64; 16];
     loop {
@@ -400,6 +410,160 @@ fn serve() -> ! {
                 } else {
                     print("[VFS] FAIL reason=remount\n");
                     send_one(target, D3_OP_ERR);
+                }
+            }
+            D3_VFS_LIST => {
+                // Directory enumeration: serialize the mounted entry
+                // table into FILE_BUF as fixed D3_VFS_LIST_ENTRY_BYTES
+                // records, then stream it back on the READ reply
+                // discipline (chunk messages + DONE) — a bounded
+                // payload (≤ 6 × 80 = 480 B) that mints no handle.
+                // Unmounted fails closed.
+                let Some(client) = client.as_ref() else {
+                    send_one(target, D3_OP_ERR);
+                    continue;
+                };
+                let file_buf = unsafe { &mut *(&raw mut FILE_BUF) };
+                let mut off = 0usize;
+                let listed = client.transport().for_each_entry(|name, byte_len| {
+                    if off + D3_VFS_LIST_ENTRY_BYTES <= file_buf.len()
+                        && pack_list_record(
+                            &mut file_buf[off..off + D3_VFS_LIST_ENTRY_BYTES],
+                            name,
+                            byte_len,
+                        )
+                    {
+                        off += D3_VFS_LIST_ENTRY_BYTES;
+                    }
+                });
+                print("[D3] vfs server: list entries=");
+                print_hex(listed as u64);
+                print("\n");
+                send_chunked(target, &file_buf[..off]);
+            }
+            D3_VFS_STAT => {
+                // Name → metadata probe: resolve directly against the
+                // mounted entry table (no handle is minted — a stat can
+                // never exhaust the table). A miss is a clean ERR word,
+                // never a hang; an OK reply is one 8-word message
+                // [D3_VFS_STAT, exists, byte_len, file_type, writable,
+                // 0,0,0] — the echoed op tags it, so payload values can
+                // never alias ERR/DONE.
+                let Some(client) = client.as_ref() else {
+                    send_one(target, D3_OP_ERR);
+                    continue;
+                };
+                let name = name_from_words(&out[5..9]);
+                let name_len = name.iter().position(|&byte| byte == 0).unwrap_or(32);
+                match client.transport().stat_name(&name[..name_len]) {
+                    Some((byte_len, writable)) => {
+                        let reply = [
+                            D3_VFS_STAT,
+                            1, // exists
+                            byte_len,
+                            FileType::File.raw() as u64,
+                            writable as u64,
+                            0,
+                            0,
+                            0,
+                        ];
+                        let _ = send_words(target, &reply);
+                    }
+                    None => {
+                        print("[VFS] stat miss\n");
+                        send_one(target, D3_OP_ERR);
+                    }
+                }
+            }
+            D3_VFS_CREATE => {
+                // words [op, name0..3, byte_len]: mint a fresh writable
+                // entry at the next free tail extent — the transport
+                // zero-fills the extent and persists the rebuilt
+                // superblock through the provider before the mounted
+                // table commits. The tagged reply reports the minted
+                // entry on the STAT field shape; every reject — bad or
+                // duplicate name, full table, out-of-bound length, a
+                // device write failure — is a clean ERR. Words 5..9 are
+                // gated on the received length (the OPEN flags-word
+                // convention): a short request never decodes stale
+                // words.
+                let Some(client) = client.as_mut() else {
+                    send_one(target, D3_OP_ERR);
+                    continue;
+                };
+                if out[2] < 6 {
+                    send_one(target, D3_OP_ERR);
+                    continue;
+                }
+                let name = name_from_words(&out[5..9]);
+                let name_len = name.iter().position(|&byte| byte == 0).unwrap_or(32);
+                let byte_len = out[9];
+                match client
+                    .transport_mut()
+                    .create_entry(&name[..name_len], byte_len)
+                {
+                    Ok(()) => {
+                        print("[D3] vfs server: create ok\n");
+                        let reply = [
+                            D3_VFS_CREATE,
+                            1, // created
+                            byte_len,
+                            FileType::File.raw() as u64,
+                            1, // writable — create implies write intent
+                            0,
+                            0,
+                            0,
+                        ];
+                        let _ = send_words(target, &reply);
+                    }
+                    Err(e) => {
+                        print("[VFS] create err=");
+                        print_hex(e as i32 as u64);
+                        print("\n");
+                        send_one(target, D3_OP_ERR);
+                    }
+                }
+            }
+            D3_VFS_DELETE => {
+                // words [op, name0..3]: remove the named entry — the
+                // table compacts in superblock order, the mask
+                // re-derives inside the rebuilt superblock, and the
+                // candidate persists through the provider before the
+                // mounted table commits. The tagged reply reports the
+                // removed entry's former attributes; a miss, a busy
+                // victim (a live handle would alias a shifted entry),
+                // a bad name, or a device write failure is a clean ERR.
+                let Some(client) = client.as_mut() else {
+                    send_one(target, D3_OP_ERR);
+                    continue;
+                };
+                if out[2] < 5 {
+                    send_one(target, D3_OP_ERR);
+                    continue;
+                }
+                let name = name_from_words(&out[5..9]);
+                let name_len = name.iter().position(|&byte| byte == 0).unwrap_or(32);
+                match client.transport_mut().delete_entry(&name[..name_len]) {
+                    Ok((byte_len, writable)) => {
+                        print("[D3] vfs server: delete ok\n");
+                        let reply = [
+                            D3_VFS_DELETE,
+                            1, // removed
+                            byte_len,
+                            FileType::File.raw() as u64,
+                            writable as u64,
+                            0,
+                            0,
+                            0,
+                        ];
+                        let _ = send_words(target, &reply);
+                    }
+                    Err(e) => {
+                        print("[VFS] delete err=");
+                        print_hex(e as i32 as u64);
+                        print("\n");
+                        send_one(target, D3_OP_ERR);
+                    }
                 }
             }
             _ => {

@@ -128,7 +128,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     && queued_sender_frame_live(tcb)
             })
             .unwrap_or(false);
-            if !valid || ep.send_head() == Some(sender.idx) || ep.recv_head() == Some(sender.idx) {
+            // L07: a dead-latched endpoint's drain already ran — a stale-pop
+            // repair must never re-link a sender it will never serve.
+            if ep.server_dead()
+                || !valid
+                || ep.send_head() == Some(sender.idx)
+                || ep.recv_head() == Some(sender.idx)
+            {
                 return false;
             }
             ep.push_send_if_waiter(sender)
@@ -570,6 +576,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             None => unsafe { core::ptr::read_volatile(&frame.rax) },
                         };
                     }
+                    // L07: a send to a dead-latched endpoint fails fast with
+                    // the typed error instead of queueing a dead letter.
+                    SendResult::PeerDead => break SYS_ERR_IPC_PEER_DEAD,
                 }
             }
         }
@@ -1564,7 +1573,12 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
             // Record the teardown intent BEFORE destroying anything: a
             // full pending table refuses with the process fully intact.
-            if !scheduler::record_pending_exit(self_idx, own_vspace) {
+            // LANE-03: the generation stamps the exact dying thread - a
+            // recycled index can never have its teardown reaped under a
+            // new-generation occupant.
+            let self_gen =
+                scheduler::with_tcb_mut(self_idx, |tcb| tcb.generation).unwrap_or(0);
+            if !scheduler::record_pending_exit(self_idx, self_gen, own_vspace) {
                 crate::serial_println!(
                     "[SYSCALL] SYS_PROCESS_EXIT: refused — pending-exit table full"
                 );
@@ -1573,10 +1587,18 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
             // CSpace teardown. A TCB-bearing CSpace refuses (the process
             // must release its TCB caps first — A3 documented contract).
-            if let Err(err) = crate::cap::space::destroy_cspace(&own_cspace) {
+            // LANE-03: `destroy_cspace_self_exit` — a root CNode still
+            // named by a FOREIGN cap (the supervisor's mint root at
+            // init slot 250+row*10, held precisely so it can revoke the
+            // subtree later) is retained instead of refusing the exit:
+            // the dying process cannot drop a cap it does not own, and a
+            // refusal would leave an immortal LIVE zombie the spawn row
+            // could never reap. The empty root object frees when the
+            // supervisor's sweep revokes that cap.
+            if let Err(err) = crate::cap::space::destroy_cspace_self_exit(&own_cspace) {
                 // R-19-3 §3.10: the pending-exit record was speculative —
                 // a failed destroy must release it, not leak the slot.
-                scheduler::release_pending_exit(self_idx);
+                scheduler::release_pending_exit(self_idx, self_gen);
                 crate::serial_println!("[SYSCALL] SYS_PROCESS_EXIT: cspace destroy: {}", err);
                 return u64::MAX;
             }
@@ -3037,6 +3059,39 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             }
         }
+        SYS_VSPACE_DESTROY => {
+            // RDI = target VSpace PML4 phys address (from SYS_VSPACE_CREATE).
+            // Owner-exact teardown (LANE-09 SpawnGuard residual): the
+            // caller's CSpace root must still own the CREATED_VSPACES
+            // record — an agent reclaims only the address spaces it
+            // created. Callers run this AFTER their cap revokes unmapped
+            // the leaf frames: `unmap_frame_translations` pins the live
+            // record while it walks each PTE, so destroying first would
+            // strand every leaf as a RETAINED orphan. Refusals (record
+            // released, owner mismatch, active-CPU affinity, mid-destroy,
+            // walk-pinned, active self) leave the VSpace fully intact.
+            let caller_root = match current_cspace_root() {
+                Ok(root) => root.object_handle(),
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_VSPACE_DESTROY: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let root = match parse_vspace_root(frame.rdi) {
+                Ok(root) => root,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_VSPACE_DESTROY: {}", err);
+                    return u64::MAX;
+                }
+            };
+            match crate::mm::vmm::destroy_vspace_owned(root, caller_root) {
+                Ok(_) => 0,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_VSPACE_DESTROY: {}", err);
+                    u64::MAX
+                }
+            }
+        }
         SYS_IOPORT_ENABLE => {
             // RDI = TCB CPtr of target thread
             // RSI = IoPort capability CPtr
@@ -3390,28 +3445,64 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     // read its saved frame in the same TCB hold — generation,
                     // !dying, !timed_out, still BlockedOnReceive, no committed
                     // delivery pending, and a frame that still decodes the
-                    // receive syscall that queued it.
+                    // receive syscall that queued it. Lane-04 diagnostic: a
+                    // stale pop additionally emits a bounded reason-tagged
+                    // record (r: 1=slot 2=noframe 3=frame-decode) so a repeated
+                    // same-slot verdict proves durable-vs-transient residue.
                     let snap = scheduler::with_tcb_mut(peer.idx, |tcb| {
+                        let reason: u8;
+                        let mut fr_rax = u64::MAX;
+                        let mut fr_rip = u64::MAX;
+                        let mut fr_rsi = u64::MAX;
                         if tcb.generation != peer.generation
                             || tcb.dying
                             || tcb.ipc_timed_out
                             || tcb.state != ThreadState::BlockedOnReceive
                             || tcb.pending_ipc.is_some()
                         {
-                            return None;
+                            reason = 1;
+                        } else if tcb.syscall_frame == 0 {
+                            reason = 2;
+                        } else {
+                            let rx_frame = unsafe { &*(tcb.syscall_frame as *const SyscallFrame) };
+                            fr_rax = rx_frame.rax;
+                            fr_rip = rx_frame.user_rip;
+                            fr_rsi = rx_frame.rsi;
+                            if !crate::sched::placement::recv_wait_frame_live(
+                                Some(rx_frame.rax),
+                                SYS_RECV,
+                                SYS_REPLY_RECV,
+                            ) {
+                                reason = 3;
+                            } else {
+                                return Some((tcb.is_migrating, tcb.syscall_frame, rx_frame.rax));
+                            }
                         }
-                        if tcb.syscall_frame == 0 {
-                            return None;
+                        if stale_pops < 8 || stale_pops % 64 == 0 {
+                            crate::serial_println!(
+                                "[L04-DIAG] recv-stale pop#{} sender={} idx={} r={} gen{}->{} dying={} tmo={} st={:?} pend={} rt={:?} act={:?} migr={} pv={:?} nx={:?} sf={:#x} fr(rax={} rsi={} rip={:#x})",
+                                stale_pops + 1,
+                                sender_idx,
+                                peer.idx,
+                                reason,
+                                peer.generation,
+                                tcb.generation,
+                                tcb.dying,
+                                tcb.ipc_timed_out,
+                                tcb.state,
+                                tcb.pending_ipc.is_some(),
+                                tcb.reply_thread,
+                                tcb.active_on_cpu,
+                                tcb.is_migrating,
+                                tcb.prev_blocked,
+                                tcb.next_blocked,
+                                tcb.syscall_frame,
+                                fr_rax,
+                                fr_rsi,
+                                fr_rip
+                            );
                         }
-                        let rx_frame = unsafe { &*(tcb.syscall_frame as *const SyscallFrame) };
-                        if !crate::sched::placement::recv_wait_frame_live(
-                            Some(rx_frame.rax),
-                            SYS_RECV,
-                            SYS_REPLY_RECV,
-                        ) {
-                            return None;
-                        }
-                        Some((tcb.is_migrating, tcb.syscall_frame, rx_frame.rax))
+                        None
                     })
                     .flatten();
                     match snap {
@@ -3582,6 +3673,25 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 rx_idx,
                             );
                         });
+                        // L07 dead-endpoint: the server may have been
+                        // deleted between the pending store above and this
+                        // publish — the delete sweep only sees links that
+                        // are already published. Re-validate before
+                        // blocking: a dead or recycled server means the
+                        // reply can never arrive; fail boundedly instead.
+                        let server_live = scheduler::with_tcb_mut(rx_idx, |tcb| {
+                            tcb.generation == rx_gen
+                                && !tcb.dying
+                                && tcb.reply_thread == Some(sender_idx)
+                        })
+                        .unwrap_or(false);
+                        if !server_live {
+                            scheduler::with_tcb_mut(sender_idx, |tcb| {
+                                tcb.reply_thread = None;
+                                tcb.state = ThreadState::Running;
+                            });
+                            return SYS_ERR_IPC_PEER_DEAD;
+                        }
                         arm_ipc_timeout_from_frame(frame);
                         // C2-D3 (feature `pi-inheritance`): the caller now
                         // reply-waits on the receiver — publish the donation.
@@ -3716,6 +3826,27 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                         rx_idx,
                                     );
                                 });
+                                // L07 dead-endpoint: the server may have
+                                // been deleted between the frame store
+                                // above and this publish — the delete
+                                // sweep only sees links already published.
+                                // Re-validate before blocking: a dead or
+                                // recycled server means the reply can
+                                // never arrive; fail boundedly instead.
+                                let server_live =
+                                    scheduler::with_tcb_mut(rx_idx, |tcb| {
+                                        tcb.generation == rx_gen
+                                            && !tcb.dying
+                                            && tcb.reply_thread == Some(sender_idx)
+                                    })
+                                    .unwrap_or(false);
+                                if !server_live {
+                                    scheduler::with_tcb_mut(sender_idx, |tcb| {
+                                        tcb.reply_thread = None;
+                                        tcb.state = ThreadState::Running;
+                                    });
+                                    return SYS_ERR_IPC_PEER_DEAD;
+                                }
                                 arm_ipc_timeout_from_frame(frame);
                                 // C2-D3 (feature `pi-inheritance`): the caller
                                 // now reply-waits on the receiver — publish
@@ -3820,6 +3951,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 ep.take_last_delivered()
                             });
                             continue 'rendezvous;
+                        }
+                        // L07: dead-latched endpoint — fail fast, never
+                        // queue a dead letter.
+                        Some(SendResult::PeerDead) => {
+                            break 'rendezvous SYS_ERR_IPC_PEER_DEAD;
                         }
                         _ => {
                             crate::serial_println!("[SYSCALL] SYS_CALL: send failed");
@@ -6332,6 +6468,22 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     err.as_return_code()
                 }
             }
+        }
+        SYS_TCB_STATE => {
+            // Lane-07 lazy liveness (registry lookup sweep):
+            // RDI = tid — the unforgeable kernel-delivered `sender_tid`
+            // a REGISTER bound to the name. Read-only and cap-free: the
+            // tid is the same identity the IPC receive path already
+            // discloses, and the probe grants no authority over the
+            // thread (contrast: minting the registry a service TCB cap
+            // would hand it delete/suspend — strictly more authority).
+            // RAX = schedulable ThreadState, or u64::MAX when the tid
+            // names nothing live (absent slot, dying, or permanently
+            // Inactive). Suspended/Faulted stay live — a supervisor can
+            // still resume them, so the binding keeps resolving.
+            scheduler::tid_state_if_live(frame.rdi)
+                .map(|state| state as u64)
+                .unwrap_or(u64::MAX)
         }
         _ => {
             crate::serial_println!("[SYSCALL] Unknown syscall: {}", syscall_num);

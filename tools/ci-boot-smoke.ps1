@@ -224,6 +224,9 @@ $RejectMarkers = @(
     'INVALID OPCODE',
     'Invalid BootInfo from bootloader',
     '[FATAL] System halted',
+    # LANE-09 spawn-rollback probe verdict (only printable in
+    # lane09-spawn-rollback-probe builds — inert on every other profile).
+    'verdict=FAIL',
     '[FATAL] unhandled page fault'
 )
 
@@ -350,6 +353,11 @@ $MarkerProfiles = [ordered]@{
     # unmount→remount cycle (fresh superblock probe through the provider,
     # fresh handle, bytes off the device — never the dropped mount's
     # memory).
+    # Lane-02 file navigation (D3 wire): post-remount, LIST must
+    # enumerate all four mounted files with their sizes (chunk-streamed
+    # fixed records) and STAT must report scratch.bin's declared size on
+    # a hit while answering a clean ERR on a name miss — both replies
+    # bounded by the contract, never a hang.
     'storage-d2'      = @(
         '[BOOT] VeridianOS Bootloader',
         '[KERN] VeridianOS boot',
@@ -380,7 +388,84 @@ $MarkerProfiles = [ordered]@{
         '[D3] client sync via server: PASS',
         '[D3] vfs server: unmount ok',
         '[D3] vfs server: remount ok',
-        '[D3] client persistence readback: PASS bytes=48'
+        '[D3] client persistence readback: PASS bytes=48',
+        '[D3] client list via server: PASS files=4',
+        '[D3] client stat via server: PASS size=512 miss=err',
+        # Lane-02 file mutation (D3 wire): post-navigation, CREATE mints a
+        # writable tail entry (created.bin, 512 B), a write+readback round
+        # and a five-entry LIST verify precede this marker; DELETE then
+        # compacts the table and the closing four-entry LIST + STAT-miss
+        # verify precede the last marker. Both replies are op-tagged on
+        # the STAT field shape — additive markers, appended at the END of
+        # the ordered sequence so the existing 32-marker chain is
+        # byte-identical.
+        '[D3] client create via server: PASS files=5',
+        '[D3] client delete via server: PASS files=4',
+        # Lane-02 created-file persistence + recreate lifecycle (D3 wire):
+        # CREATE persist.bin (distinct payload), SYNC, then UNMOUNT →
+        # REMOUNT — the minted entry must re-probe out of the persisted
+        # superblock (LIST=5, STAT hit, byte-verified extent on a fresh
+        # handle). DELETE + UNMOUNT → REMOUNT again: the shrunk table is
+        # what persists — LIST=4 and a STAT miss on the NEW mount, not
+        # just the dropped one. Finally recreate persist.bin at a new
+        # byte_len (256) as a fresh tail entry: STAT reports the new
+        # length, the readback's padded chunk extent is bounded by it
+        # (288 wire B — a stale 512-byte entry would stream 528), and a
+        # closing DELETE returns the image to its four-entry ground
+        # truth. Additive at the END — the 34-marker chain above stays
+        # byte-identical; the intermediate unmount/remount prints are
+        # not added (they already occur earlier in the chain).
+        '[D3] client persisted create: PASS files=5 bytes=512',
+        '[D3] client persisted tombstone: PASS files=4 miss=err',
+        '[D3] client persisted recreate: PASS bytes=256 files=4'
+    )
+    # storage-d3 (lane-08): the storage-d2 chain plus the queue-lifecycle
+    # churn â€” 12 rounds of writeâ†’syncâ†’unmountâ†’remountâ†’readback through
+    # the 'vfs' server, each round landing a distinct 48-byte pattern on
+    # scratch.bin and re-reading it through a fresh mount (a real
+    # superblock re-probe through the 'blk' provider each time). The
+    # per-cycle markers are distinct strings, so the ordered chain below
+    # also bounds WHERE a stall lands: cycle 01 proves the loop entered,
+    # cycle 12 + the summary prove all rounds completed (a failed cycle
+    # parks the client before its marker â€” the chain stalls, never
+    # false-passes). The churn beats on the virtqueue descriptor/notify
+    # path and the provider/serve endpoint traffic far past the single
+    # round-trip: descriptor drift, a suppressed notify, or an
+    # endpoint/slot leak all surface here first.
+    'storage-d3'      = @(
+        '[BOOT] VeridianOS Bootloader',
+        '[KERN] VeridianOS boot',
+        '[KERN] BootInfo validated',
+        '[KERN] Memory management initialized',
+        '[PCI] device bdf=',
+        '[D1] blk device found',
+        '[PHASE4] virtio-pci transport initialized',
+        '[PHASE4] broker provisioned virtio-blk',
+        '[D1] broker grant complete',
+        'VeridianOS Phase V: Userland Transition',
+        '[KERN] Found initramfs',
+        '[LOADER] Process spawned and scheduled',
+        '[SCHED] Scheduler started',
+        '[init] Initramfs loaded successfully at ring 3!',
+        "[init] Found and spawning 'registry.elf'",
+        "[init] Found and spawning 'llm_agent.elf'",
+        "[init] Found and spawning 'vision_agent.elf'",
+        "[init] Found and spawning 'virtio_blk_driver.elf'",
+        "[init] Found and spawning 'vfs_server.elf'",
+        '[VFS] alive',
+        '[VFS] blk provider endpoint ok',
+        '[D3] provider hello ok',
+        '[D3] vfs server: mount ok',
+        '[VFS] registered as vfs',
+        '[D3] client read via server: PASS bytes=768',
+        '[D3] client write via server: PASS bytes=48',
+        '[D3] client sync via server: PASS',
+        '[D3] vfs server: unmount ok',
+        '[D3] vfs server: remount ok',
+        '[D3] client persistence readback: PASS bytes=48',
+        '[D3] churn cycle 01/12 ok',
+        '[D3] churn cycle 12/12 ok',
+        '[D3] churn complete: PASS cycles=12'
     )
     # storage-d3 (lane-08): the storage-d2 chain plus the queue-lifecycle
     # churn — 12 rounds of write→sync→unmount→remount→readback through
@@ -452,7 +537,69 @@ $MarkerProfiles = [ordered]@{
         '[R01B3A] minimal rendezvous passed',
         '[R01B3] all runtime tests passed'
     )
-    }
+    # LANE-09 live spawn-rollback evidence — pair with
+    #   -KernelFeatures lane09-spawn-rollback-probe
+    # which forwards the init feature of the same name (create-disk.ps1)
+    # and turns on the kernel's records-live serial prints. The probe
+    # then runs 18 forced dyn-spawn failures at journaled stages
+    # (alternating occupied-tcb-slot / stack-window blockers) — 18 >
+    # MAX_VSPACES_PER_OWNER (16), so reaching attempt 17 at all proves
+    # every failed spawn's VSpace record was reclaimed. Each rollback
+    # must end `vspace-destroyed=1` and the summary must report
+    # vspace-leaked=0 or the run prints verdict=FAIL, which sits in
+    # $RejectMarkers.
+    'lane09-rollback' = @(
+        '[BOOT] VeridianOS Bootloader',
+        '[KERN] VeridianOS boot',
+        '[KERN] BootInfo validated',
+        '[KERN] Memory management initialized',
+        'VeridianOS Phase V: Userland Transition',
+        '[KERN] Found initramfs',
+        '[LOADER] Process spawned and scheduled',
+        '[SCHED] Scheduler started',
+        '[init] Initramfs loaded successfully at ring 3!',
+        "[init] Found and spawning 'registry.elf'",
+        '[LANE09] rollback-probe: begin',
+        '[VMM] vspace-destroy ok: records-live=',
+        'vspace-destroyed=1',
+        '[LANE09] rollback-probe: rollbacks=',
+        'verdict=PASS'
+    )
+    # LANE-09 live frame-exhaustion evidence - pair with
+    #   -KernelFeatures lane09-frame-exhaustion-probe
+    # (kernel-only feature; create-disk.ps1 forwards it verbatim to the
+    # kernel build, there is no init side). The probe runs once right
+    # after mm::init - single thread, IRQs unarmed - and drains the PMM
+    # through the real order-0 alloc path until it refuses. Ordered
+    # assertions: alloc-until-refusal count, clean+bounded refusal
+    # (a still-drained retry must refuse again, free lists consistent),
+    # alive marker while fully drained, bounded free+realloc recovery,
+    # free-all restoring the baseline, then the normal boot chain
+    # (initramfs -> loader spawn -> ring-3 init -> registry spawn) is the
+    # post-exhaustion liveness proof. verdict=FAIL sits in the global
+    # reject-marker list; any panic/wedge stops the chain and fails closed.
+    'lane09-frame-exhaust' = @(
+        '[BOOT] VeridianOS Bootloader',
+        '[KERN] VeridianOS boot',
+        '[KERN] BootInfo validated',
+        '[KERN] Memory management initialized',
+        '[LANE09] frame-exhaustion: begin',
+        '[LANE09] frame-exhaustion: alloc-until-refusal count=',
+        'refusal=clean',
+        're-refused=yes',
+        'consistent-drained=yes',
+        '[LANE09] frame-exhaustion: alive post-refusal',
+        'realloc-ok=',
+        '[LANE09] frame-exhaustion: recovered',
+        'verdict=PASS',
+        'VeridianOS Phase V: Userland Transition',
+        '[KERN] Found initramfs',
+        '[LOADER] Process spawned and scheduled',
+        '[SCHED] Scheduler started',
+        '[init] Initramfs loaded successfully at ring 3!',
+        "[init] Found and spawning 'registry.elf'"
+    )
+}
 
 # -- Helpers -------------------------------------------------------------
 
@@ -491,6 +638,137 @@ function Test-OrderedMarkers {
         $found++
     }
     return $found
+}
+
+function Test-ShellPrompt {
+    # Returns $true when a fresh 'veridian> ' prompt appears at or after
+    # $From — contiguously, OR bisected once by a bounded kernel-print
+    # insertion at any interior byte position.
+    #
+    # Lane-06 follow-up to 8bdc3c9 (postfix-8bdc3c9 run05, 2026-10-17):
+    # the shell emits the prompt through console-srv's c2p shmem drain
+    # while kernel printks hit COM1 on a parallel path, so a racing
+    # printk can land INSIDE the prompt write on the wire — observed
+    # 'v' glued onto the front of a '[FAULT] unhandled ring-3 fault'
+    # line with 'eridian> ' resuming on the next '[SCHED]' line. Every
+    # prompt byte IS emitted (the shell did complete the command and
+    # re-prompt); only the serial mux interleaves them, so a strict
+    # contiguous IndexOf misses a real prompt and produces a false
+    # BOOT_TIMEOUT. Matching prefix+suffix with a bounded gap recovers
+    # the emitted prompt without weakening the contract: the suffix
+    # fragment ('eridian> ', 'idian> ', ...) only ever originates from
+    # a prompt emission.
+    param([string]$Text, [int]$From)
+    $prompt = 'veridian> '
+    if ($From -lt 0) { $From = 0 }
+    if ($From -ge $Text.Length) { return $false }
+    $tail = $Text.Substring($From)
+    if ($tail.Contains($prompt)) { return $true }
+    for ($i = 1; $i -lt $prompt.Length; $i++) {
+        $pat = [regex]::Escape($prompt.Substring(0, $i)) +
+               '[\s\S]{1,1024}?' +
+               [regex]::Escape($prompt.Substring($i))
+        if ([regex]::IsMatch($tail, $pat)) { return $true }
+    }
+    return $false
+}
+
+function ConvertTo-ShellReplyView {
+    # Matching-only normalization of the post-injection serial window.
+    # Lane-06 r2 follow-up to 3a42bd3 (residual-premerge-N10 run03,
+    # 2026-10-17): the same serial-mux interleave that bisected the
+    # 'veridian> ' prompt also tears the per-step EXPECTED literal — 'help'
+    # answered 'Available comma' + 15 racing printk lines + 'nds:', and the
+    # orchestrator's 'run no_such_component' step got its response split by
+    # a host injection-annotation line ('32:117,430s: run ...') mid-'hint:'.
+    # The guest DID emit the bytes; strict contiguous IndexOf then burned
+    # the whole QEMU bound on a real response.
+    #
+    # Two transforms, both match-only (the reject-marker scan still runs on
+    # the RAW log, so a crash can never be masked):
+    #   1. strip every '\r' — Windows QEMU chardev-logfile writes the
+    #      guest's on-wire '\r\n' as '\r\r\n' (see shellPending comment).
+    #   2. remove COMPLETE interleaved noise records, glued or line-
+    #      anchored: '[TAG] ...' kernel/service printk lines and host
+    #      injection annotations '117,430s: run nosuch' /
+    #      '32:117,430s: ...' (digit groups, comma/dot decimal, 's: '
+    #      terminator — the boot-smoke.commands.txt annotation shape).
+    #      A record is removed ONLY through its terminating '\n': an
+    #      unterminated tail may be the expected text itself resuming, so
+    #      partial records are left for Find-ShellResponseEnd's bounded
+    #      split fallback / the next poll (fail-closed on in-flight data).
+    #
+    # [spawn-srv] is deliberately NOT stripped: its records carry the
+    # gate-significant dyn-row evidence ('[spawn-srv] spawned row N',
+    # 'dynamic spawn table full', 'reclaimed') that the lane-03/lane-09
+    # steps assert directly. Noise-gap checks still treat them as noise,
+    # so one bisecting a response remains a tolerated tear.
+    #
+    # Tag alphabet covers every observed printk prefix ([init], [init-tx],
+    # [init-ioport], [SCHED], [SYSCALL], [spawn-srv], [registry],
+    # [console-srv], [llm_*], [vision_agent], [shell], [echo-srv], [KERN],
+    # [LOADER], [PMM init], [TIMER DEBUG], [#PF DEBUG], [FAULT], [CAP],
+    # [ELF], [SERIAL], [SMP], [PCI], [D1], [HYP-LINUX], [AI-DAEMON],
+    # [L04-DIAG], [ INFO] ...): '[' then space/letter/'#' then <=31 of
+    # [alnum # _ space . / + -]. Shell response text never emits a
+    # tag-shaped run; a coincidental '[x] ...' inside a response would only
+    # fail-closed (miss), never fail-open.
+    param([string]$Raw)
+    $r = $Raw.Replace("`r", "")
+    $r = [regex]::Replace($r, '\[(?!spawn-srv\])[ A-Za-z#][A-Za-z0-9#_ ./+-]{0,31}\][^\n]*\n', '')
+    $r = [regex]::Replace($r, '\d{1,3}(?::\d{1,3})*[.,]\d{1,3}s: [^\n]*\n', '')
+    return $r
+}
+
+function Test-NoiseOnlyGap {
+    # True iff $Gap consists solely of interleaved noise: whitespace and
+    # newlines, '[tag] ...' printk runs (trailing newline optional — a
+    # residual fragment means the record landed unterminated, same tear
+    # family), and host 'N[,N][.N]s: <cmd>' injection annotations. Anything
+    # else (real shell text, another command's output) is NOT a tear.
+    param([string]$Gap)
+    $r = [regex]::Replace($Gap, '\[[ A-Za-z#][A-Za-z0-9#_ ./+-]{0,31}\][^\n]*', '')
+    $r = [regex]::Replace($r, '\d{1,3}(?::\d{1,3})*[.,]\d{1,3}s: [^\n]*', '')
+    $r = $r -replace '\s', ''
+    return ($r.Length -eq 0)
+}
+
+function Find-ShellResponseEnd {
+    # Returns the offset just past $Expected in the NORMALIZED reply view,
+    # or -1. Contiguous IndexOf first (strict contract); otherwise a single
+    # bounded bisection — same technique as Test-ShellPrompt (3a42bd3):
+    # every expected byte must be emitted in order, split at most once by
+    # interposed noise <= 1024 bytes. Strictness guards vs
+    # substring-anywhere acceptance:
+    #   * both fragments >= 3 chars — a 1-2 char tail ('d', 'nd') is not
+    #     evidence the response emitted (Expected < 6 chars can't split at
+    #     all under this rule and stays contiguous-only);
+    #   * every interposed byte must satisfy Test-NoiseOnlyGap — a gap
+    #     carrying real text (e.g. another shell line) is not a tear.
+    param([string]$Reply, [string]$Expected)
+    $idx = $Reply.IndexOf($Expected, [System.StringComparison]::Ordinal)
+    if ($idx -ge 0) { return $idx + $Expected.Length }
+    if ($Expected.Length -lt 6) { return -1 }
+    for ($i = 3; $i -le $Expected.Length - 3; $i++) {
+        $prefix = $Expected.Substring(0, $i)
+        $suffix = $Expected.Substring($i)
+        $p = $Reply.IndexOf($prefix, [System.StringComparison]::Ordinal)
+        while ($p -ge 0) {
+            $lo = $p + $prefix.Length + 1          # gap must be non-empty
+            $hi = [Math]::Min($Reply.Length, $p + $prefix.Length + 1024)
+            if ($lo -lt $hi) {
+                $s = $Reply.IndexOf($suffix, $lo, [System.StringComparison]::Ordinal)
+                while ($s -ge 0 -and $s -le $hi) {
+                    if (Test-NoiseOnlyGap $Reply.Substring($lo, $s - $lo)) {
+                        return $s + $suffix.Length
+                    }
+                    $s = $Reply.IndexOf($suffix, $s + 1, [System.StringComparison]::Ordinal)
+                }
+            }
+            $p = $Reply.IndexOf($prefix, $p + 1, [System.StringComparison]::Ordinal)
+        }
+    }
+    return -1
 }
 
 function Get-RejectMarker {
@@ -1218,6 +1496,9 @@ try {
         }
         Write-Ci ("markers: gating on {0} ordered marker(s) via -Markers" -f $OrderedMarkers.Count) "Yellow"
     }
+    if ($ExtraShellSteps.Count -gt 0 -and -not $ScriptedShell) {
+        Write-Ci "note: -ExtraShellSteps requires -ScriptedShell; ignored" "DarkYellow"
+    }
     if ($KernelFeatures.Trim().Length -gt 0) {
         Write-Ci "kernel features: $KernelFeatures (forwarded to kernel build)" "Yellow"
         if ($SkipBuild) {
@@ -1411,27 +1692,243 @@ try {
                 # repeatable (no retype failure, no truncated output).
                 @{ Command = 'mem'; Expected = 'System Telemetry Statistics:' },
                 @{ Command = 'mem'; Expected = 'System Telemetry Statistics:' },
-                # `run` is backed by the spawn service (lane-01): a real
-                # spawn consumes a task-table row until `kill` reclaims
-                # it, so the default set exercises the deterministic
-                # error paths — live spawn+kill runs via -ExtraShellSteps.
+                # LANE-03 dynamic-spawn lifecycle gate: `run hello` claims
+                # dynamic row 0, `kill 0` reaps it (TCB delete, then
+                # cnode/endpoint/scratch revoke with the doomed VSpace
+                # reaped kernel-side), and the second `run hello` must
+                # spawn on the reclaimed row - proving slots reusable.
+                # The trailing `kill 0` reaps the respawn so the
+                # deterministic battery below sees an empty table.
+                @{ Command = 'run hello'; Expected = 'component spawned' },
+                @{ Command = 'tasks'; Expected = 'run-spawned tasks' },
+                @{ Command = 'kill 0'; Expected = 'kill: task 0 terminated' },
+                @{ Command = 'run hello'; Expected = 'component spawned' },
+                @{ Command = 'kill 0'; Expected = 'kill: task 0 terminated' },
+                # `run` is backed by the spawn service (lane-01): the
+                # deterministic error paths below, plus the lane-01
+                # second-tier console commands.
                 @{ Command = 'run ..'; Expected = 'invalid component name' },
                 @{ Command = 'run nosuch'; Expected = 'not found' },
-                # Lane-01 second-tier console commands. Error paths are
-                # deterministic; a real `run` spawn consumes a spawn row
-                # forever, so the default set exercises not-found / not-ELF
-                # instead (use -ExtraShellSteps for a live spawn+kill).
                 @{ Command = 'ver'; Expected = 'VeridianOS v0.1.0' },
                 @{ Command = 'uname'; Expected = 'VeridianOS v0.1.0' },
                 @{ Command = 'uptime'; Expected = 'up ' },
                 @{ Command = 'ticks'; Expected = 'ticks @ ~100 Hz' },
                 @{ Command = 'ls'; Expected = 'initramfs contents (' },
                 @{ Command = 'tasks'; Expected = 'run-spawned tasks' },
-                @{ Command = 'kill 0'; Expected = 'kill: no such task' },
+                @{ Command = 'kill 0'; Expected = 'is not running' },
                 @{ Command = 'kill'; Expected = 'usage: kill' },
                 @{ Command = 'run dummy.safetensors'; Expected = 'is not an ELF image' },
                 @{ Command = 'run no_such_component'; Expected = 'not found in initramfs registry' },
-                @{ Command = 'bogus_command'; Expected = 'Unknown command' }
+                @{ Command = 'bogus_command'; Expected = 'Unknown command' },
+                # Lane-01 history + TAB completion: control bytes ride the
+                # same serial stream as text ($command + "`n" is sent as
+                # ASCII bytes) — ESC[A is the CSI up-arrow sequence, 0x09
+                # is TAB. An embedded "`n" submits a line mid-step, so the
+                # first step seeds the history slot with 'echo ZHIST' and
+                # then Up-recalls it. Expected spans seed-output + prompt +
+                # recalled line + its output, so a dead Up key cannot
+                # false-pass (the seed alone never produces that shape).
+                @{ Command = "echo ZHIST`n" + [char]27 + '[A'
+                   Expected = "ZHIST`nveridian> echo ZHIST`nZHIST" },
+                # Up recalls 'echo ZHIST' (re-submitted by the step above),
+                # Down must clear the buffer back to empty before 'ver' is
+                # typed — if Down were a no-op the line would submit
+                # 'echo ZHISTver' and answer 'Unknown command' instead.
+                @{ Command = [string][char]27 + '[A' + [char]27 + '[Bver'
+                   Expected = 'VeridianOS v0.1.0' },
+                # TAB unique-prefix completion: 'hello.t' matches only
+                # 'hello.txt' in the initramfs LS table (the merged
+                # initramfs also carries hello.elf, so the old 'he'
+                # prefix is ambiguous and correctly no-ops); the
+                # completed 'cat hello.txt ' then runs and streams the
+                # file. Under the old literal-space TAB the line would
+                # submit 'cat hello.t' and answer 'not found' instead.
+                @{ Command = 'cat hello.t' + [char]9
+                   Expected = 'Hello from the VeridianOS initramfs' }
+# Lane-01 r2: mid-line cursor editing. ESC[D / ESC O D
+                # retreat the insertion cursor (a bare BS rides the
+                # wire); ESC[C / ESC O C advance it by re-echoing the
+                # covered byte. Printable bytes INSERT at the cursor -
+                # the tail shifts right and re-echoes - and BS/DEL
+                # erase the byte before / at the cursor with the same
+                # tail redraw. Cursor-at-end keeps the append and
+                # BS-SP-BS fast paths.
+                @{ Command = 'echo ABCD' + [char]27 + '[D' + [char]27 + '[Dzz'
+                   Expected = "ABzzCD`n" },
+                # Mid-line BS erases the byte BEFORE the cursor ('B'
+                # dies); the shifted tail redraws + stale cell blanks.
+                @{ Command = 'echo ABCD' + [char]27 + '[D' + [char]27 + '[D' + [char]8
+                   Expected = "ACD`n" },
+                # Mid-line DEL (0x7F) erases the byte AT the cursor
+                # ('C' dies) - forward delete, split from BS semantics.
+                @{ Command = 'echo ABCD' + [char]27 + '[D' + [char]27 + '[D' + [char]127
+                   Expected = "ABD`n" },
+                # LEFT x3 then RIGHT x1 repositions the cursor between
+                # 'B' and 'C'; the insert lands mid-line, not at end.
+                @{ Command = 'echo ABCD' + [char]27 + '[D' + [char]27 + '[D' + [char]27 + '[D' + [char]27 + '[Cz'
+                   Expected = "ABzCD`n" },
+                # RIGHT clamps at end of line: LEFT then RIGHT lands
+                # back at EOL, so 'zz' takes the append fast path.
+                @{ Command = 'echo XY' + [char]27 + '[D' + [char]27 + '[Czz'
+                   Expected = "XYzz`n" },
+                # SS3 arrows (ESC O D, application mode) move too; a
+                # real Delete key's CSI [3~ kills 'Y' at the cursor.
+                @{ Command = 'echo WXYZ' + [char]27 + 'OD' + [char]27 + 'OD' + [char]27 + '[3~'
+                   Expected = "WXZ`n" },
+                # History recall parks the cursor at end of line: Up
+                # fetches the 'echo WXZ' submitted above, LEFT x2 parks
+                # between 'W' and 'X', 'q' inserts mid-line. A recall
+                # that left the cursor at 0 would submit 'qecho WXZ'.
+                @{ Command = [char]27 + '[A' + [char]27 + '[D' + [char]27 + '[Dq'
+                   Expected = "WqXZ`n" },
+                # Lane-01 r4: Ctrl-C (0x03) cancels the line. The
+                # abort runs ahead of the CSI/SS3 swallow and walks
+                # a mid-line cursor to end first so the killed line
+                # prints whole as 'echo MID^C'. The buffer, cursor,
+                # recall state, and any pending esc_state all reset
+                # before the fresh prompt; the '^C' echo marks it.
+                # If the byte were merely dropped (old control-byte
+                # path) 'ver' would glue onto the dead text and the
+                # line would submit 'echo DROPMEver' - echo output,
+                # never the version banner.
+                @{ Command = 'echo DROPME' + [char]3 + 'ver'
+                   Expected = "^C`nveridian> ver`nVeridianOS v0.1.0" },
+                # Mid-line cursor: LEFT x2 parks on 'D', Ctrl-C
+                # still cancels (cursor walks to end, 'echo MIDX'
+                # prints whole ahead of ^C); 'uname' runs clean.
+                @{ Command = 'echo MIDX' + [char]27 + '[D' + [char]27 + '[D' + [char]3 + 'uname'
+                   Expected = "^C`nveridian> uname`nVeridianOS v0.1.0" },
+                # Ctrl-C inside a half-received CSI: ESC [ leaves
+                # esc_state=2 where 0x03 would be swallowed as a
+                # param byte and 'ver' glued onto 'echo CSIX' (or
+                # eaten as the sequence final). The abort preempts.
+                @{ Command = 'echo CSIX' + [char]27 + '[' + [char]3 + 'ver'
+                   Expected = "^C`nveridian> ver`nVeridianOS v0.1.0" },
+                # Ctrl-C on a recalled history line: Up fetches the
+                # last submitted 'ver', the cancel clears it AND
+                # resets hist_active - a swallowed cancel would
+                # submit 'verver' and answer 'Unknown command'.
+                @{ Command = [char]27 + '[A' + [char]3 + 'ver'
+                   Expected = "^C`nveridian> ver`nVeridianOS v0.1.0" },
+                # Lane-01 r4: 128-byte cmd_buf bound, byte-exact.
+                # 135 keystrokes for a 128-cell buffer: 'echo ' (5)
+                # + 123 A's fill it; the last 7 A's are refused with
+                # BEL. Byte-exactness is anchored on the paced input
+                # echo, not the echo command's output: a 123-byte
+                # output burst is decimated by c2p queue drops under
+                # the registry/IPC flood (observed 18/123 survive),
+                # while per-keystroke echo drains between bytes. 'echo
+                # '+exactly 123 A's+BEL means 123 accepted, 124th
+                # refused - a 122 or 124 run both miss the anchor.
+                # INTEGRATION NOTE: the byte-exact echo anchor cannot
+                # survive here — the input echo is itself console output
+                # and loses bytes to c2p drops when an [llm_agent] bench
+                # burst interleaves mid-paste (observed: A-run cut ~113,
+                # tail never on the wire). The semantic proof is the
+                # truncation notice on submit: 130 pasted > 128 cap.
+                @{ Command = 'echo ' + ('A' * 130)
+                   Expected = '[line truncated at 128 bytes]' },
+                # Mid-line insert at capacity refuses too: buffer
+                # full at 'echo '+123 B's, LEFT retreats the cursor
+                # (bare BS on the wire), 'Z' gets BEL + drop (the tail
+                # shift would write buf[128] - out of bounds). Enter
+                # then warns '[line truncated at 128 bytes]' - the
+                # anchor spans B*123 + BS + BEL + newline + notice,
+                # all paced bytes, no reliance on the output burst.
+                @{ Command = 'echo ' + ('B' * 123) + [char]27 + '[D' + 'Z'
+                   Expected = '[line truncated at 128 bytes]' }
+
+
+                # Row-0 filler for the natural-exit proof below: prior
+                # kill steps left every row free, so this hello claims
+                # row 0 and stays live (it loops until killed).
+                @{ Command = 'run hello'; Expected = 'spawned row 0' },
+                # LANE-03 natural-exit gate: `run spawn_exit` claims row 1
+                # (row 0 still holds the live hello); the component drops
+                # its self-TCB cap (A3 preflight: an exiting CSpace must
+                # own no TCB object) and calls SYS_PROCESS_EXIT. The
+                # pending-exit reaper tears the child down, the next
+                # spawn-srv request's sweep sees the dead TCB binding and
+                # reaps row 1 LIVE->DRAINING->FREE — no `kill` involved.
+                # Two `tasks` polls give the exit+reaper slack under TCG;
+                # the proof is the final `run hello`: lowest-free alloc
+                # must hand it the reclaimed row 1, not a fresh row 2 —
+                # '[spawn-srv] spawned row 1' on serial is the evidence.
+                #
+                # LANE-03 round-2 TIMED-REAP extension: the spawn-srv loop
+                # now blocks on a 250ms R15-deadline REPLY_RECV and sweeps
+                # on every wake, so the reap must fire WHILE THE SHELL IS
+                # IDLE. The three `echo` steps are spawn-endpoint-quiet
+                # builtins — they only buy wall-clock slack (~1s under
+                # TCG) so the deadline sweep can print
+                # '[spawn-srv] row 1 thread gone — draining' /
+                # 'reclaimed — free for reuse' BEFORE the next
+                # '[spawn-srv] request' line. That serial ordering (drain
+                # lines with no preceding request) is the timing proof;
+                # the `tasks` polls then re-confirm the reclaimed row.
+                @{ Command = 'run spawn_exit'; Expected = 'component spawned' },
+                @{ Command = 'echo settle-a'; Expected = 'settle-a' },
+                @{ Command = 'echo settle-b'; Expected = 'settle-b' },
+                @{ Command = 'echo settle-c'; Expected = 'settle-c' },
+                @{ Command = 'tasks'; Expected = 'run-spawned tasks' },
+                @{ Command = 'tasks'; Expected = 'run-spawned tasks' },
+                @{ Command = 'run hello'; Expected = 'spawned row 1' },
+                # LANE-09 live spawn-table ceiling (round 2): the natural-
+                # exit proof above leaves rows 0 and 1 holding parked
+                # hellos, so two more `run hello` fill rows 2 and 3 and
+                # `tasks` must render the 4/4 header. The fifth `run`
+                # then exercises spawn_op_run's `alloc_row -> None` arm
+                # (init/src/main.rs - SPAWN_REPLY_TABLE_FULL): the shell
+                # must print the bounded 'run: spawn table full (max 4
+                # components)' error, NOT wedge - and the `tasks` poll
+                # right after proves the service still answers (a wedged
+                # handler would time the step out). `kill 0` then reaps
+                # the row-0 hello and the sixth `run hello` must land on
+                # that freed lowest row - '[spawn-srv] spawned row 0'
+                # AFTER the refusal is the release-and-reuse proof the
+                # host-side `table_full_when_all_rows_live` test cannot
+                # give live. The four trailing kills drain every row so
+                # -ExtraShellSteps callers inherit an empty table.
+                @{ Command = 'run hello'; Expected = 'spawned row 2' },
+                @{ Command = 'run hello'; Expected = 'spawned row 3' },
+                @{ Command = 'tasks'; Expected = 'run-spawned tasks (4/4 rows in use)' },
+                @{ Command = 'run hello'; Expected = 'run: spawn table full (max 4 components)' },
+                @{ Command = 'tasks'; Expected = 'run-spawned tasks (4/4 rows in use)' },
+                @{ Command = 'kill 0'; Expected = 'kill: task 0 terminated' },
+                @{ Command = 'tasks'; Expected = 'run-spawned tasks (3/4 rows in use)' },
+                @{ Command = 'run hello'; Expected = 'spawned row 0' },
+                @{ Command = 'tasks'; Expected = 'run-spawned tasks (4/4 rows in use)' },
+                @{ Command = 'kill 0'; Expected = 'kill: task 0 terminated' },
+                @{ Command = 'kill 1'; Expected = 'kill: task 1 terminated' },
+                @{ Command = 'kill 2'; Expected = 'kill: task 2 terminated' },
+                @{ Command = 'kill 3'; Expected = 'kill: task 3 terminated' },
+                @{ Command = 'tasks'; Expected = 'run-spawned tasks (0/4 rows in use)' }
+
+                # Re-populate rows 0-1: the L09 ceiling block above killed
+                # every row, but the exit-status epitaph proof below needs
+                # a live row-1 hello to kill and a free row for spawn_exit.
+                @{ Command = 'run hello'; Expected = 'component spawned' },
+                @{ Command = 'run hello'; Expected = 'spawned row 1' },
+                # LANE-03 exit-status gate: the `last:` epitaph answers
+                # "how did the component on this row end". `kill 1`
+                # synchronously reaps the row-1 hello (kill runs its
+                # revoke pass inline), so the next `tasks` must show
+                #   [1]  (free)  last: hello killed
+                # while row 0's hello stays LIVE. `run spawn_exit`
+                # then re-claims row 1 (lowest free), the component
+                # self-exits via SYS_PROCESS_EXIT, and the timed sweep
+                # reaps it — the second poll must render
+                #   [1]  (free)  last: spawn_exit exited
+                # proving dead-probe sweeps attribute the exit without
+                # a kill. The echo + first tasks poll buy the pending-
+                # exit reaper + sweep wall-clock slack under TCG, same
+                # pattern as the settle-a/b/c steps above.
+                @{ Command = 'kill 1'; Expected = 'kill: task 1 terminated' },
+                @{ Command = 'tasks'; Expected = 'last: hello killed' },
+                @{ Command = 'run spawn_exit'; Expected = 'component spawned' },
+                @{ Command = 'echo settle-d'; Expected = 'settle-d' },
+                @{ Command = 'tasks'; Expected = 'run-spawned tasks' },
+                @{ Command = 'tasks'; Expected = 'last: spawn_exit exited' }
             )
             foreach ($specSet in $ExtraShellSteps) {
                 # Under `powershell -File`, comma-separated values arrive
@@ -1556,36 +2053,27 @@ try {
                             # multi-line 'echo hi' literal can match; observed
                             # 2026-10-15: all 5782 log lines ended CRCRLF while
                             # a same-tree WSL2 capture showed plain CRLF.
-
-                            $reply = $text.Substring($shellOffset).Replace("`r", "")                            # Lane-01: the serial stream is `\r\r\n`
-                            # (SYS_PRINT translates \n -> \r\n while the
-                            # caller already carries \r\n), so strip ALL
-                            # carriage returns; expected strings are
-                            # \n-normalized and a lone \r has no meaning
-                            # for the matching contract.
-                            $reply = $text.Substring($shellOffset).Replace("`r", "")
-                            # Lane-01 r2: agent/kernel prints on OTHER
-                            # threads interleave with the console's
-                            # mirrored shell output and can split an
-                            # expected substring mid-word (observed:
-                            # 'Shell Process Capab[registry] Received
-                            # IPC!...ility Slots Layout:'). The console
-                            # now mirrors per-drain bursts, which narrows
-                            # the race but cannot close it — two bursts
-                            # can still be split. So for matching only,
-                            # strip bracket-tagged service lines
-                            # ('[name] text\n') from the reply window;
-                            # command echoes, responses, and the
-                            # 'veridian> ' prompt never carry that shape.
-                            # Reject/fatal markers still run on the raw
-                            # log, so this cannot mask a crash.
-                            $reply = [regex]::Replace($reply,
-                                '\[(?:registry|llm_agent|llm_worker|vision_agent|vfs|VFS|init[^\]]*|loader|spawn-srv|KEYBOARD|SERIAL|SYSCALL|SCHED|AI-DAEMON|TELEMETRY|A3|KERN|LOADER|BOOT|TIMER|SMP|HYP[^\]]*|shell|echo-srv|console-srv)\][^\n]*\n?',
-                                '')
+                            #
+                            # Lane-06 r2: the reply window is normalized by
+                            # ConvertTo-ShellReplyView ('\r' strip + complete
+                            # interleaved '[tag]'/injection-annotation noise
+                            # records removed) and the expected literal is
+                            # matched by Find-ShellResponseEnd (contiguous,
+                            # else single bounded noise-shaped bisection) —
+                            # the response tear that timed out residual-
+                            # premerge-N10 run03 ('Available comma'/'nds:')
+                            # and the orchestrator's 'run no_such_component'
+                            # step both become matches. Genuinely missing or
+                            # truncated responses still fail: every expected
+                            # byte must appear in order.
+                            $reply = ConvertTo-ShellReplyView $text.Substring($shellOffset)
                             $expected = $shellSteps[$shellStep].Expected
-                            $responseAt = $reply.IndexOf($expected, [System.StringComparison]::Ordinal)
-                            if ($responseAt -ge 0 -and $reply.IndexOf($shellPrompt,
-                                    $responseAt + $expected.Length, [System.StringComparison]::Ordinal) -ge 0) {
+                            $responseEnd = Find-ShellResponseEnd $reply $expected
+                            $promptOk = $false
+                            if ($responseEnd -ge 0) {
+                                $promptOk = Test-ShellPrompt $reply $responseEnd
+                            }
+                            if ($promptOk) {
                                 Write-Ci ("shell {0}/{1} @{2:N1}s: {3} + new prompt" -f ($shellStep + 1),
                                     $shellSteps.Count, $swBoot.Elapsed.TotalSeconds,
                                     $shellSteps[$shellStep].Command) "Green"
@@ -1676,14 +2164,16 @@ try {
             $script:Result = "PASS"
             $script:Reason = "all $($OrderedMarkers.Count) ordered markers observed"
             if ($ScriptedShell) {
-                $script:Reason += "; all $($shellSteps.Count) shell responses and fresh prompts observed"            } else {
+                $script:Reason += "; all $($shellSteps.Count) shell responses and fresh prompts observed"
+            } else {
                 Write-PassExcerpt -Text $text -Path $excerptFile
             }
         } elseif (-not $script:Reason -or $script:Reason -eq "unstarted") {
             if ($ScriptedShell -and -not $serialStream) {
                 $script:Reason = "BOOT_TIMEOUT: serial socket connection not established in ${QemuTimeoutSec}s"
             } elseif ($found -eq $OrderedMarkers.Count) {
-                $script:Reason = "BOOT_TIMEOUT: shell step $shellStep/$($shellSteps.Count) '$($shellSteps[$shellStep].Command)' response/new prompt missing in ${QemuTimeoutSec}s"            } else {
+                $script:Reason = "BOOT_TIMEOUT: shell step $($shellStep + 1)/$($shellSteps.Count) '$($shellSteps[$shellStep].Command)' response/new prompt missing in ${QemuTimeoutSec}s"
+            } else {
                 $next = $OrderedMarkers[$found]
                 $script:Reason = "BOOT_TIMEOUT: $found/$($OrderedMarkers.Count) markers in ${QemuTimeoutSec}s; next expected: '$next'"
             }

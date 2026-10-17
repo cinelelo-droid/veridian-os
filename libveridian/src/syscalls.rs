@@ -279,6 +279,18 @@ pub fn thread_id() -> u64 {
     unsafe { syscall(SYS_THREAD_ID, 0, 0, 0, 0, 0) }
 }
 
+/// Lane-07 lazy liveness: probe a thread's schedulable state by TID
+/// (`SYS_TCB_STATE`). Returns the `ThreadState` discriminant for a live
+/// thread (Ready/Running/Blocked*/Suspended/Faulted), or `u64::MAX` when
+/// the tid names nothing a caller could still reach — absent or recycled
+/// slot, a `dying` thread, or a permanently `Inactive` one. Read-only
+/// and cap-free: tids are the kernel-delivered identity already exposed
+/// as `sender_tid` on every IPC receive.
+#[inline(always)]
+pub fn tcb_state(tid: u64) -> u64 {
+    unsafe { syscall(SYS_TCB_STATE, tid, 0, 0, 0, 0) }
+}
+
 /// Initial user argument supplied when the current thread was created.
 #[inline(always)]
 pub fn thread_arg0() -> u64 {
@@ -357,6 +369,16 @@ pub fn vspace_map_frame(frame_cptr: u64, vaddr: u64, map_flags: u64) -> u64 {
 #[inline(always)]
 pub fn request_heap(vaddr: u64, size: u64, map_flags: u64) -> u64 {
     unsafe { syscall(SYS_VSPACE_MAP_ANON, vaddr, size, map_flags, 0, 0) }
+}
+
+/// Destroy a VSpace the caller created (`SYS_VSPACE_CREATE` handle in
+/// `vspace_phys`). Owner-exact: the kernel destroys only while the
+/// registry record still names the caller's CSpace root. Run AFTER
+/// revoking the frame caps mapped into it — the revokes do the leaf
+/// unmaps against the still-registered record.
+#[inline(always)]
+pub fn vspace_destroy(vspace_phys: u64) -> u64 {
+    unsafe { syscall(SYS_VSPACE_DESTROY, vspace_phys, 0, 0, 0, 0) }
 }
 
 /// Revoke the capability at `cptr` (root CNode slot) — removes it and every

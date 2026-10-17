@@ -109,6 +109,18 @@
 | 68 | SYS_DMA_DOMAIN_INVALIDATE | IMPLEMENTED | domain cap WRITE; generation-exact domain in GuestCandidate with bound authority; IOVA/len nonzero, page-aligned, overflow- and domain-coverage-checked; materialized IOMMU domain required; every fallible check precedes any backend call — no bookkeeping mutation on this verb at all. Intel: domain-selective IOTLB invalidate (IIRG=0b10, DID[47:32], ECAP drain bits) + bounded poll; AMD-Vi: ranged `INVALIDATE_IOMMU_PAGES` (S=0) for short ranges, whole-domain (S=1) otherwise + completion wait. No covering unit / unproven unit state → `SYS_ERR_DMA_UNSUPPORTED`; timeout → `SYS_ERR_DMA_INVALID` |
 | 69 | SYS_DMA_DEVICE_QUIESCE | IMPLEMENTED | VirtioDevice cap WRITE + live handoff entry + live domain-scoped attachment record (token+generation exact); ordering pinned: transport/device stop → disarm all armed queues → drain pending IOMMU fault/event records → only then bookkeeping may change. No quiesce primitive / unproven drain → `SYS_ERR_DMA_UNSUPPORTED`; stale device/domain caps → typed stale; missing attachment → `SYS_ERR_DMA_INVALID`; on any refusal, active state, queue records, DMA window, and attachment stay authoritative |
 
+## Memory management (70+)
+
+| # | Name | Status | Input validation |
+|---|------|--------|------------------|
+| 70 | SYS_VSPACE_DESTROY | IMPLEMENTED | RDI = PML4 phys from SYS_VSPACE_CREATE, nonzero + page-aligned (`parse_vspace_root`); owner-exact — caller's CSpace root must still own the `CREATED_VSPACES` record (`destroy_vspace_owned` atomic claim: record-present + owner-match + affinity-clear + `!destroying` + `walk_pins == 0`); callers run it AFTER their cap revokes unmap the leaf frames (LANE-09 SpawnGuard step 7) |
+
+## Lane-07 service liveness (70)
+
+| # | Name | Status | Input validation |
+|---|------|--------|------------------|
+| 71 | SYS_TCB_STATE | IMPLEMENTED | read-only tid → schedulable-state probe: `u64::MAX` when the tid names nothing live (absent/recycled slot, `dying`, or permanently `Inactive`); Suspended/Faulted stay live. Cap-free by design — the tid is the kernel-delivered `sender_tid` identity already disclosed on IPC receive, and tids are monotonic (`NEXT_TID`) so a recycled slot can never alias the target (re-checked under the slot lock). Grants no authority over the thread. Backs the registry's lazy-liveness sweep on OP_LOOKUP. |
+
 ## Flags for other lanes (observed, not fixed — ownership)
 
 - **L08 (virtio):** `SYS_VIRTIO_{SETUP_QUEUE,NOTIFY,READ_ISR,GET_STATUS,SET_STATUS}`

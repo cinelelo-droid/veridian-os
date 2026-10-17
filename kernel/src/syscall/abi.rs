@@ -153,6 +153,30 @@ pub const SYS_DMA_DOMAIN_INVALIDATE: u64 = 68;
 /// drain cannot be proven.
 pub const SYS_DMA_DEVICE_QUIESCE: u64 = 69;
 
+/// `VSpace::destroy` — RDI=vspace_root (a PML4 physical address returned
+/// by `SYS_VSPACE_CREATE`) → `0` / `MAX`. Owner-exact: the caller's
+/// CSpace root must still own the `CREATED_VSPACES` record, so an agent
+/// tears down only the address spaces it created; the record-present +
+/// owner-match + affinity/`destroying`/`walk_pins` claim is the same
+/// atomic check the orphan sweep uses. Callers run it AFTER their cap
+/// revokes have unmapped the leaf frames — `unmap_frame_translations`
+/// pins the live record while it walks, so destroying first would
+/// strand every leaf frame as a `SYS_ERR_RECLAIM_RETAINED` orphan.
+/// Allocated past the reserved R0.6 block (68–69 stay reserved).
+pub const SYS_VSPACE_DESTROY: u64 = 70;
+
+// ── Lane-07 service liveness ─────────────────────────────────────────
+/// `Tcb::state` probe keyed by TID — `SYS_TCB_STATE(tid)`: RDI = tid →
+/// RAX = the schedulable `ThreadState` discriminant, or `u64::MAX` when
+/// the tid names nothing a caller could still reach (absent/recycled
+/// slot, `dying`, or permanently `Inactive`). Read-only and cap-free:
+/// the tid is the same kernel-delivered identity the IPC receive path
+/// already returns as `sender_tid`, and tids are allocated monotonically
+/// so a recycled slot can never alias the probe target. Backing verb for
+/// the registry's lazy-liveness sweep (a dead binding's endpoint is a
+/// dead letter, so the lookup tombstones it instead of resolving).
+pub const SYS_TCB_STATE: u64 = 71;
+
 // ── C1/C3 (PLAN-PHASE7 7.4): typed IPC errors ──────────────────────────
 //
 // Distinct from u64::MAX (generic error) so callers can distinguish the
@@ -184,6 +208,16 @@ pub const SYS_ERR_DMA_INVALID: u64 = u64::MAX - 8;
 /// the deferred drain (e.g. a non-`Quiesced` `DmaDomain`). The caller can
 /// distinguish "authority gone, resources pending" from a clean `0`.
 pub const SYS_ERR_RECLAIM_RETAINED: u64 = u64::MAX - 9;
+
+// ── L07 dead-endpoint delivery ────────────────────────────────────────
+/// The thread a blocked IPC was bound to died before the transfer could
+/// complete: a reply-waiting `SYS_CALL` caller whose server was deleted,
+/// or a sender queued on an endpoint whose last engaged receiver died
+/// with no other receiver parked. Bounded failure — the waiter gets this
+/// typed error instead of wedging on a dead service. Also returned
+/// immediately by `SYS_SEND`/`SYS_CALL` to an endpoint latched
+/// server-dead (until a live receiver re-engages it).
+pub const SYS_ERR_IPC_PEER_DEAD: u64 = u64::MAX - 10;
 
 // ── R0.5 guest-memory map permission flags (Phase 14.2/A2) ─────────────
 #[allow(dead_code)]

@@ -1182,7 +1182,19 @@ pub fn register_vspace(root: PhysAddr, owner: ObjectHandle) -> bool {
         }
     };
     match outcome {
-        Outcome::Registered => true,
+        Outcome::Registered => {
+            // LANE-09 probe (feature-gated): surface the post-register
+            // record count so a scripted failed-spawn run can assert
+            // CREATED_VSPACES growth/reclaim on the serial log. Count
+            // taken in a fresh lock acquisition — the registry is a
+            // strict leaf lock, never held across the print.
+            #[cfg(feature = "lane09-spawn-rollback-probe")]
+            {
+                let n = CREATED_VSPACES.lock().iter().flatten().count();
+                crate::serial_println!("[VMM] vspace-register ok: records-live={}", n);
+            }
+            true
+        }
         Outcome::QuotaRefused => {
             crate::serial_println!(
                 "[VMM] per-owner VSpace quota {} reached (owner cspace {})",
@@ -1350,6 +1362,21 @@ pub(crate) fn destroy_vspace_registered(
 /// sweep's scan and this call. `owner` is the generation-exact handle
 /// snapshotted from the record (L13-6).
 pub(crate) fn destroy_vspace_orphan(
+    root: PhysAddr,
+    owner: ObjectHandle,
+) -> Result<DestroyVSpaceReport, &'static str> {
+    destroy_vspace_checked(root, Some(owner), true)
+}
+
+/// `SYS_VSPACE_DESTROY` entry (LANE-09 SpawnGuard teardown): destroy
+/// only while the registry still holds a record for `root` AND that
+/// record still names `owner` — the caller's live CSpace root — so an
+/// agent can tear down only the address spaces it created itself.
+/// Same atomic claim as the orphan sweep; a refused claim (record
+/// released, owner mismatch, live CPU affinity, mid-destroy, walk-pinned)
+/// leaves the record intact for a later attempt — the caller reports
+/// the bounded residual rather than a half-freed address space.
+pub(crate) fn destroy_vspace_owned(
     root: PhysAddr,
     owner: ObjectHandle,
 ) -> Result<DestroyVSpaceReport, &'static str> {
@@ -1545,6 +1572,16 @@ fn destroy_vspace_reclaim(root: PhysAddr) -> Result<DestroyVSpaceReport, &'stati
     // retains; the orphan drain retries once the sweep lands). Same lock
     // edge as `cap_owns_phys` above: CAP_SPACE is taken for the call only.
     crate::cap::space::drop_dead_vspace_records(root);
+
+    // LANE-09 probe (feature-gated): the post-teardown record count —
+    // next to each `[loader] spawn rollback` marker this is the
+    // CREATED_VSPACES state the spawn-failure evidence needs. Fresh lock
+    // acquisition; the registry is a strict leaf lock.
+    #[cfg(feature = "lane09-spawn-rollback-probe")]
+    {
+        let n = CREATED_VSPACES.lock().iter().flatten().count();
+        crate::serial_println!("[VMM] vspace-destroy ok: records-live={}", n);
+    }
 
     // R0.1D reasoning (review refinement): the active-affinity guard above
     // means no CPU holds this VSpace in CR3 — and any CPU that previously

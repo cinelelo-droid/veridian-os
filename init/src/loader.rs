@@ -243,9 +243,13 @@ fn retype_agent_image_frame(dest_slot: u64) -> u64 {
 ///
 /// Documented residuals (bounded, by design — see
 /// docs/lane09-spawn-oom-audit.md):
-///   * the doomed VSpace — `SYS_VSPACE_CREATE` registers under the
-///     caller's CSpace and there is no destroy syscall; bounded by
-///     `MAX_VSPACES_PER_OWNER` (=16) then create fails closed;
+///   * the doomed VSpace — reclaimed by `SYS_VSPACE_DESTROY` (step 7):
+///     the owner-exact teardown releases the `CREATED_VSPACES` record,
+///     page tables and PML4. Only a REFUSED destroy (live-CPU affinity,
+///     mid-destroy claim, or a live-table observer pin — none reachable
+///     from a never-started doomed child) still reports
+///     `vspace-leaked=1`; the orphan sweep remains the backstop if
+///     init's own CSpace ever dies with records outstanding;
 ///   * the TCB registry object — `PinReason::SchedulerManaged`; the cap
 ///     and thread are reclaimed, the slot is retained (256-slot bound);
 ///   * agent-memory pages already banked into the shared grant tanks —
@@ -257,6 +261,23 @@ fn retype_agent_image_frame(dest_slot: u64) -> u64 {
 ///   * the virtio handoff latch (`mark_handed_off` mint-once) — a driver
 ///     spawn failing after `virtio_bind` cannot rebind the device.
 const MAX_GUARDED_SLOTS: usize = 6;
+
+/// LANE-09 rollback outcome counters — `SpawnGuard::drop` bumps exactly
+/// one of these per rollback that journaled a VSpace: `DESTROYED` when
+/// the owner-exact `SYS_VSPACE_DESTROY` released the record, `LEAKED`
+/// when the kernel refused it (the bounded `vspace-leaked=1` residual).
+/// Always maintained (not probe-gated) so the tally stays honest on
+/// production boots; the scripted probe reads deltas around its forced
+/// failures — it is also the small status read the spawn service
+/// otherwise lacked for surfacing post-rollback VSpace outcomes.
+pub(crate) static ROLLBACK_VSPACE_DESTROYED: AtomicUsize = AtomicUsize::new(0);
+pub(crate) static ROLLBACK_VSPACE_LEAKED: AtomicUsize = AtomicUsize::new(0);
+
+/// Last VSpace root a `spawn_agent` attempt registered — the probe reads
+/// this to post-check that the doomed record is really gone (a second
+/// `SYS_VSPACE_DESTROY` on it must refuse). Written on every spawn, not
+/// just probe builds: a stale value is harmless outside the probe.
+pub(crate) static PROBE_LAST_VSPACE_ROOT: AtomicUsize = AtomicUsize::new(usize::MAX);
 
 struct SpawnGuard {
     /// Root-CNode slot of the child TCB cap (`u64::MAX` = not retyped).
@@ -283,9 +304,15 @@ struct SpawnGuard {
     worker_tcb_count: u64,
     worker_notif_base: u64,
     worker_notif_count: u64,
-    /// Set once the doomed VSpace was created — reported (not reclaimed)
-    /// in the rollback marker as the documented residual.
+    /// Set once the doomed VSpace was created — destroyed in `drop` via
+    /// `SYS_VSPACE_DESTROY` (see step 7); only reported as `vspace-leaked`
+    /// when the kernel refuses the teardown.
     vspace_created: bool,
+    /// The `vspace_create` handle (PML4 phys) — `u64::MAX` when not
+    /// recorded. Kept separate from `vspace_created` so a path that
+    /// flags creation without recording the handle still reports the
+    /// residual instead of destroying an arbitrary root.
+    vspace_root: u64,
     committed: bool,
 }
 
@@ -305,6 +332,7 @@ impl SpawnGuard {
             worker_notif_base: 0,
             worker_notif_count: 0,
             vspace_created: false,
+            vspace_root: u64::MAX,
             committed: false,
         }
     }
@@ -403,13 +431,35 @@ impl Drop for SpawnGuard {
             }
         }
 
+        // 7. The doomed VSpace — LAST, strictly after every cap revoke
+        //    above. A frame revoke unmaps its leaf PTEs through
+        //    `unmap_frame_translations`, which must pin the still-live
+        //    registry record before walking the tables — destroying
+        //    first would flip every leaf frame to RETAINED orphans.
+        //    With the leaves gone, `SYS_VSPACE_DESTROY` reclaims the
+        //    page-table frames + PML4 + the record; its leaf walk skips
+        //    any cap-owned frame a retained revoke left behind (the
+        //    mapping dies with the tables and `drop_dead_vspace_records`
+        //    retires the stale record, unblocking the orphan drain).
+        //    Owner-exact, so only a record init itself registered can be
+        //    destroyed; a refusal leaves the VSpace intact and is
+        //    reported below as the bounded `vspace-leaked` residual.
+        let mut vspace_destroyed = false;
+        if self.vspace_created && self.vspace_root != u64::MAX {
+            vspace_destroyed = vspace_destroy(self.vspace_root) == 0;
+        }
+
         print("[loader] spawn rollback: revoked=");
         crate::print_u64(revoked);
         print(" retained=");
         crate::print_u64(retained);
         print(" failed=");
         crate::print_u64(failed);
-        if self.vspace_created {
+        if vspace_destroyed {
+            ROLLBACK_VSPACE_DESTROYED.fetch_add(1, Ordering::Relaxed);
+            print(" vspace-destroyed=1");
+        } else if self.vspace_created {
+            ROLLBACK_VSPACE_LEAKED.fetch_add(1, Ordering::Relaxed);
             print(" vspace-leaked=1");
         }
         print("\n");
@@ -441,6 +491,7 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) -> Result<(), &'static str> {
         return Err("failed to create VSpace");
     }
     guard.vspace_created = true;
+    guard.vspace_root = vspace_phys;
 
     if retype_tcb(tcb_slot) == u64::MAX {
         return Err("failed to allocate TCB");
@@ -810,6 +861,8 @@ pub fn spawn_agent(
         return Err("failed to create VSpace");
     }
     guard.vspace_created = true;
+    guard.vspace_root = vspace_phys;
+    PROBE_LAST_VSPACE_ROOT.store(vspace_phys as usize, Ordering::Relaxed);
 
     if retype_tcb(tcb_slot) == u64::MAX {
         return Err("failed to allocate TCB");
@@ -1086,32 +1139,142 @@ pub fn spawn_agent(
     Ok(())
 }
 
-/// Lane-01 `run <name>` (shell UX): spawn a generic component by name.
+
+// --- LANE-03: mid-spawn rollback journal for the dynamic `run` path ----
+//
+// Mirrors the SpawnGuard discipline spawn_agent/spawn_virtio_driver use:
+// every error return between `vspace_create` and the final `tcb_start`
+// would otherwise strand the TCB/CNode/endpoint/scratch caps, the banked
+// component frames, and - once `tcb_create` landed - a bound scheduler
+// thread. `DynSpawnGuard` records each root-CNode slot the spawn
+// populates; `Drop` before `commit()` revokes them all.
+//
+// Revoke ordering is load-bearing:
+//   1. `tcb_delete` first - a bound thread pins the child CNode as its
+//      `cspace_root`, so the CNode object cannot be freed until the
+//      thread is gone.
+//   2. The child CNode BEFORE the other object slots - while that CNode
+//      lives, the mints banked inside it keep the TCB/endpoint/frame
+//      objects referenced and their revokes would retain
+//      (SYS_ERR_RECLAIM_RETAINED) instead of freeing them.
+//
+// Documented residual (bounded, by design): the doomed VSpace -
+// SYS_VSPACE_CREATE registers under the caller's CSpace and there is no
+// destroy syscall; bounded by the per-owner VSpace quota, then create
+// fails closed. The TCB object itself is scheduler-pinned - the cap is
+// revoked so the row goes cold (the next spawn retypes a fresh TCB) and
+// the pinned slot is the bounded residual.
+struct DynSpawnGuard {
+    /// Root-CNode slot of the child TCB cap (u64::MAX = not retyped).
+    /// On a warm row the pre-existing cap is tracked too - a failed
+    /// respawn revokes it so the row returns fully cold.
+    tcb_slot: u64,
+    /// `tcb_create` bound the object to a thread - delete before revoke.
+    tcb_bound: bool,
+    /// Root-CNode slot of the child CNode cap (u64::MAX = not retyped).
+    cnode_slot: u64,
+    /// Root-CNode slot of the child self-endpoint cap.
+    endpoint_slot: u64,
+    /// Root-CNode slot of the scratch-frame cap.
+    scratch_slot: u64,
+    /// Set once the doomed VSpace was created - reported (not reclaimed)
+    /// in the rollback marker as the documented residual.
+    vspace_created: bool,
+    committed: bool,
+}
+
+impl DynSpawnGuard {
+    fn new() -> Self {
+        DynSpawnGuard {
+            tcb_slot: u64::MAX,
+            tcb_bound: false,
+            cnode_slot: u64::MAX,
+            endpoint_slot: u64::MAX,
+            scratch_slot: u64::MAX,
+            vspace_created: false,
+            committed: false,
+        }
+    }
+
+    fn commit(&mut self) {
+        self.committed = true;
+    }
+}
+
+impl Drop for DynSpawnGuard {
+    fn drop(&mut self) {
+        if self.committed {
+            return;
+        }
+        let allocated = (self.tcb_slot != u64::MAX)
+            || (self.cnode_slot != u64::MAX)
+            || (self.endpoint_slot != u64::MAX)
+            || (self.scratch_slot != u64::MAX);
+        if !allocated && !self.vspace_created {
+            return;
+        }
+        // 1. A bound thread pins the child CNode (`CspaceRoot`) - delete
+        //    it first. Errors are non-fatal: the revokes still run.
+        if self.tcb_bound {
+            let _ = tcb_delete(self.tcb_slot);
+        }
+        let mut revoked = 0u64;
+        let mut retained = 0u64;
+        let mut failed = 0u64;
+        let mut revoke = |slot: u64| {
+            let r = cnode_revoke(slot);
+            if r == 0 {
+                revoked += 1;
+            } else if r == u64::MAX {
+                failed += 1;
+            } else {
+                retained += 1;
+            }
+        };
+        // 2. The child CNode first - while it lives, the staged mints
+        //    keep the objects below referenced and revokes would retain.
+        if self.cnode_slot != u64::MAX {
+            revoke(self.cnode_slot);
+        }
+        // 3. Object slots (endpoint, scratch frame).
+        if self.endpoint_slot != u64::MAX {
+            revoke(self.endpoint_slot);
+        }
+        if self.scratch_slot != u64::MAX {
+            revoke(self.scratch_slot);
+        }
+        // 4. The TCB cap - the object itself is scheduler-pinned (the
+        //    bounded residual); the cap dies so the row is cold again.
+        if self.tcb_slot != u64::MAX {
+            revoke(self.tcb_slot);
+        }
+        print("[loader] dyn-spawn rollback: revoked=");
+        crate::print_u64(revoked);
+        print(" retained=");
+        crate::print_u64(retained);
+        print(" failed=");
+        crate::print_u64(failed);
+        if self.vspace_created {
+            print(" vspace-leaked=1");
+        }
+        print("
+");
+    }
+}
+
+/// Lane-03 (spawn-srv): spawn a `run`-requested component into a dynamic
+/// row. Same CHILD_CSPACE contract as `spawn_agent`, but every typed
+/// object is retyped out of `untyped_cptr` (the dedicated frame untyped —
+/// the bootstrap untyped is exhausted by boot-time TCB retypes) and every
+/// mapped page's frame cap is *banked into the child's own CNode* so the
+/// whole subtree is reclaimable with one `cnode_revoke` on the child's
+/// root CNode cap.
 ///
-/// Unlike `spawn_agent` — which derives every root-CNode slot from a
-/// boot-time `agent_idx` and grants a kind-sized heap from the fixed
-/// AGENT_MEM untypeds — a `run`-spawned component takes its slots from
-/// the caller's dedicated dynamic-spawn row and recycles ONE root frame
-/// slot for every mapped page. R-19-3/REV-02 note: `SYS_CNODE_REVOKE`
-/// now unmaps-and-frees the object, so the old "revoke the recycle slot,
-/// the child PTE keeps the frame alive" pattern would tear down every
-/// page it installed. Instead each mapped frame cap is MOVED into the
-/// component's own CNode (the grant tank pattern, without a separate
-/// tank object): the cap stays live, so the frame object and the child
-/// mapping stay live, and the component ends up holding caps to its own
-/// memory. Bank base CHILD_FRAME_BANK_BASE sits above every
-/// CHILD_CSPACE_* contract slot.
-///
-/// Heap: `heap_pages` pages are granted at AGENT_HEAP_BASE from the
-/// bootstrap untyped via the same recycling slot — bounded and
-/// independent of the (typically exhausted) AGENT_MEM pool. Pass 0 to
-/// skip the grant entirely.
-///
-/// Returns true only when the component's TCB was started.
-/// `untyped_cptr` selects which pool every retype draws from. The
-/// bootstrap untyped (slot 1, 4 MiB) is exhausted by boot-time objects,
-/// so the `run`-spawn path passes CPTR_FRAME_UNTYPED — the kernel does
-/// not restrict object types per untyped, only the RAM/IoMem split.
+/// `tcb_reuse` selects the row-reuse path: a killed component keeps its
+/// TCB cap in `tcb_slot` (SYS_TCB_DELETE unbinds the dead generation but
+/// TCB objects are scheduler-managed and survive), so a respawn on the
+/// same row skips the retype and rebinds the existing object through
+/// `tcb_create`. On a fresh row `tcb_reuse == false` retypes first.
 pub fn spawn_component(
     elf_data: &[u8],
     cnode_slot: u64,
@@ -1122,6 +1285,7 @@ pub fn spawn_component(
     arg0: u64,
     heap_pages: u64,
     untyped_cptr: u64,
+    tcb_reuse: bool,
 ) -> bool {
     print("[loader] Spawning component (dynamic, run-mediated)...\n");
     let image = match elfplan::ElfImage::parse(elf_data, USER_SPACE_LIMIT) {
@@ -1132,19 +1296,30 @@ pub fn spawn_component(
         }
     };
 
+    // LANE-03: rollback journal - any error return below revokes every
+    // recorded slot (and deletes a half-bound thread) via Drop.
+    let mut guard = DynSpawnGuard::new();
     let vspace_phys = vspace_create();
     if vspace_phys == u64::MAX {
         print("[loader] Failed to create VSpace\n");
         return false;
     }
-    if retype_tcb_from(untyped_cptr, tcb_slot) == u64::MAX {
-        print("[loader] Failed to allocate TCB\n");
-        return false;
+    guard.vspace_created = true;
+    if !tcb_reuse {
+        if retype_tcb_from(untyped_cptr, tcb_slot) == u64::MAX {
+            print("[loader] Failed to allocate TCB\n");
+            return false;
+        }
     }
+    // A cold row that passed the retype - and a warm row whose cap
+    // survived the last kill - both hold a TCB cap here; record the
+    // slot either way so a later failure revokes it.
+    guard.tcb_slot = tcb_slot;
     if retype_cnode_from_into(untyped_cptr, cnode_slot, 12) == u64::MAX {
         print("[loader] Failed to allocate CNode\n");
         return false;
     }
+    guard.cnode_slot = cnode_slot;
 
     // Same CHILD_CSPACE contract as spawn_agent: self TCB (WRITE only),
     // registry endpoint (WRITE), self endpoint (RW|GRANT), scratch frame.
@@ -1174,6 +1349,7 @@ pub fn spawn_component(
         print("[loader] Failed to allocate Self Endpoint\n");
         return false;
     }
+    guard.endpoint_slot = endpoint_slot;
     if cnode_mint(
         endpoint_slot,
         cnode_slot,
@@ -1189,6 +1365,7 @@ pub fn spawn_component(
         print("[loader] Failed to allocate Scratch Frame\n");
         return false;
     }
+    guard.scratch_slot = scratch_slot;
     if cnode_mint(
         scratch_slot,
         cnode_slot,
@@ -1347,6 +1524,9 @@ pub fn spawn_component(
         print("[loader] failed to create component TCB\n");
         return false;
     }
+    // A bound thread exists from here on - Drop must delete it before
+    // the CNode revoke can free the CNode object it pins.
+    guard.tcb_bound = true;
     if tcb_configure(tcb_slot, image.entry(), stack_top, vspace_phys, cnode_slot) == u64::MAX {
         print("[loader] failed to configure component TCB\n");
         return false;
@@ -1359,6 +1539,217 @@ pub fn spawn_component(
         print("[loader] failed to start component TCB\n");
         return false;
     }
+    guard.commit();
     print("[loader] Component spawned successfully!\n");
     true
+}
+
+// ─── LANE-09 dynamic-spawn-rollback live probe ──────────────────────────
+//
+// Feature `lane09-spawn-rollback-probe`, QEMU-gated via
+// `tools/ci-boot-smoke.ps1 -Markers lane09-rollback -KernelFeatures
+// lane09-spawn-rollback-probe`.
+//
+// Before this probe, the lane's spawn-rollback evidence was host-model
+// only (`mm_spawn_rollback` drives the registry and a synthetic
+// frame-cap revoke): no LIVE proof existed that a mid-spawn failure
+// under QEMU actually reclaims the doomed `VSpace`. This entry point
+// supplies it. Each attempt drives the REAL `spawn_agent` against a
+// failure injected after `SYS_VSPACE_CREATE` has registered the doomed
+// VSpace, then lets `SpawnGuard::drop` run the production rollback —
+// `SYS_VSPACE_DESTROY`, step 7 of `docs/lane09-spawn-oom-audit.md`.
+// Nothing outside the normal syscall surface is touched.
+//
+// The probe ELF is a crafted 8-page `PT_LOAD` image (PROBE_ELF below):
+// every real initramfs agent is ~270+ pages, which would push the
+// doomed frame window past the free slot ranges (VFS base 342 collides
+// with the 491/492 grant tanks; `500 + idx*1000` fits only idx<=3 and
+// 3500.. overlaps the live LLM worker windows at 3532+). An 8-page
+// image keeps the VfsServer frame window at 342..354 — inside the
+// post-VFS gap on this profile (vfs_server.elf is never staged) — while
+// `agent_idx` 60..77 gives every attempt a fresh, never-live set of
+// cnode/tcb/endpoint/scratch root slots.
+//
+// Failure-injection ladder (alternates by attempt parity):
+//   * `tcb-slot` (even) — the doomed child's TCB root slot is
+//     pre-occupied with an endpoint cap, so the first object retype
+//     after `vspace_create` fails. The shallowest post-VSpace rollback:
+//     `revoked=0 retained=0 failed=0 vspace-destroyed=1` — pure
+//     registry-record churn.
+//   * `stack-window` (odd) — the first stack-frame slot of the doomed
+//     frame window (342 + 8 = 350) is pre-occupied, so the spawn stages
+//     its TCB, CNode, mints, endpoint, scratch frame AND all 8 PT_LOAD
+//     leaf mappings, then fails at the stack retype. The guard's
+//     frame-window revoke walks the still-live doomed page tables (the
+//     pin/interlock step 7 relies on) before `SYS_VSPACE_DESTROY` runs.
+//     Blockers are endpoints, which revoke cleanly — a TCB blocker
+//     would leave the documented scheduler-pinned residual behind.
+//
+// `PROBE_ATTEMPTS = 18 > MAX_VSPACES_PER_OWNER (16)` is the
+// quota-reclamation bound the ask wanted demonstrated live: 18
+// sequential failed spawns can only all reach the rollback stage if
+// every failed spawn's VSpace record is reclaimed — a single leak
+// makes the 17th `vspace_create` refuse. The kernel-side
+// `lane09-spawn-rollback-probe` records-live prints put
+// `CREATED_VSPACES`' state at register/destroy on the same serial
+// line, and the post-attempt double-destroy on PROBE_LAST_VSPACE_ROOT
+// must REFUSE — proof the record is gone, not just reported gone.
+#[cfg(feature = "lane09-spawn-rollback-probe")]
+static PROBE_ELF: [u8; 0x9000] = {
+    let mut b = [0u8; 0x9000];
+    // ELF64 header: x86-64 EXEC, entry 0x400000, phoff=64, one phdr.
+    b[0] = 0x7F;
+    b[1] = b'E';
+    b[2] = b'L';
+    b[3] = b'F';
+    b[4] = 2; // ELFCLASS64
+    b[5] = 1; // ELFDATA2LSB
+    b[6] = 1; // EV_CURRENT
+    b[16] = 2; // e_type = ET_EXEC
+    b[18] = 0x3E; // e_machine = EM_X86_64
+    b[20] = 1; // e_version
+    b[26] = 0x40; // e_entry = 0x400000 (LE qword)
+    b[32] = 64; // e_phoff
+    b[52] = 64; // e_ehsize
+    b[54] = 56; // e_phentsize
+    b[56] = 1; // e_phnum
+    // Program header @64: PT_LOAD R+X, file 0x1000..0x9000 -> 0x400000.
+    b[64] = 1; // p_type = PT_LOAD
+    b[68] = 5; // p_flags = PF_R|PF_X
+    b[73] = 0x10; // p_offset = 0x1000
+    b[82] = 0x40; // p_vaddr = 0x400000
+    b[97] = 0x80; // p_filesz = 0x8000
+    b[105] = 0x80; // p_memsz = 0x8000
+    b[113] = 0x10; // p_align = 0x1000
+    b
+};
+
+#[cfg(feature = "lane09-spawn-rollback-probe")]
+pub fn spawn_rollback_probe(registry_spawned: bool) {
+    const PROBE_ATTEMPTS: u64 = 18; // > MAX_VSPACES_PER_OWNER (16)
+    const PROBE_IDX_BASE: u64 = 60; // agent_idx 60..77 -> slots 800..1071
+
+    print("[LANE09] rollback-probe: begin attempts=");
+    crate::print_u64(PROBE_ATTEMPTS);
+    print(" registry_up=");
+    crate::print_u64(registry_spawned as u64);
+    print("\n");
+
+    // Replicate spawn_agent's page count so the deep injection can aim
+    // at the FIRST stack-frame slot — one past the last PT_LOAD page.
+    let image_pages: u64 = match elfplan::ElfImage::parse(&PROBE_ELF, USER_SPACE_LIMIT) {
+        Ok(image) => image
+            .load_segments()
+            .map(|seg| seg.page_count() as u64)
+            .sum(),
+        Err(_) => {
+            print("[LANE09] rollback-probe: SKIP (PROBE_ELF fails elfplan)\n");
+            print("[LANE09] rollback-probe: verdict=FAIL\n");
+            return;
+        }
+    };
+    // VfsServer kind stages frames at VFS_SERVER_FRAME_BASE (342); the
+    // stack window starts one page past the image. Refuse to run if the
+    // doomed window would reach the grant tanks or the 4096-slot root.
+    let stack_slot0 = VFS_SERVER_FRAME_BASE + image_pages;
+    if stack_slot0 + 4 >= AGENT_MEM_TANK_SLOTS[0] || stack_slot0 + 4 >= 4096 {
+        print("[LANE09] rollback-probe: SKIP (doomed frame window overflows)\n");
+        print("[LANE09] rollback-probe: verdict=FAIL\n");
+        return;
+    }
+
+    let destroyed_before = ROLLBACK_VSPACE_DESTROYED.load(Ordering::Relaxed);
+    let leaked_before = ROLLBACK_VSPACE_LEAKED.load(Ordering::Relaxed);
+    let mut ran = 0u64; // attempts that journaled a VSpace and rolled back
+    let mut pre_vspace_skip = 0u64; // setup/injection or pre-VSpace failure
+    let mut residual_records = 0u64; // doomed record still live post-rollback
+    let mut unexpected_ok = 0u64;
+
+    for attempt in 0..PROBE_ATTEMPTS {
+        let idx = PROBE_IDX_BASE + attempt;
+        let deep = (attempt & 1) == 1;
+        // The doomed child's slots for this idx (spawn_agent formulas).
+        let tcb_slot = 201 + idx * 10;
+        let blocker = if deep { stack_slot0 } else { tcb_slot };
+        print("[LANE09] rollback-probe: attempt=");
+        crate::print_u64(attempt);
+        if deep {
+            print(" injection=stack-window\n");
+        } else {
+            print(" injection=tcb-slot\n");
+        }
+
+        if retype_endpoint(blocker) == u64::MAX {
+            print("[LANE09] rollback-probe: setup blocker retype failed\n");
+            pre_vspace_skip += 1;
+            continue;
+        }
+        PROBE_LAST_VSPACE_ROOT.store(usize::MAX, Ordering::Relaxed);
+        let outcome = spawn_agent(&PROBE_ELF, AgentKind::VfsServer, None, idx);
+        // The blocker endpoint must still be there — the injection works
+        // only because the spawn could not retype over it.
+        let _ = cnode_revoke(blocker);
+        match outcome {
+            Ok(()) => {
+                // Not expected with a live blocker; sweep the real spawn
+                // so the next attempt's slots are free either way.
+                print("[LANE09] rollback-probe: UNEXPECTED spawn ok\n");
+                unexpected_ok += 1;
+                let _ = tcb_suspend(tcb_slot);
+                let _ = tcb_delete(tcb_slot);
+                let _ = cnode_revoke(200 + idx * 10);
+                let _ = cnode_revoke(tcb_slot);
+                let _ = cnode_revoke(300 + idx * 10);
+                let _ = cnode_revoke(301 + idx * 10);
+            }
+            Err(e) => {
+                print("[LANE09] rollback-probe: forced failure: ");
+                print(e);
+                print("\n");
+                let root = PROBE_LAST_VSPACE_ROOT.load(Ordering::Relaxed) as u64;
+                if root == u64::MAX {
+                    // Failed before vspace_create — no rollback evidence.
+                    pre_vspace_skip += 1;
+                } else {
+                    ran += 1;
+                    // Post-rollback proof the record is GONE: a second
+                    // owner-exact destroy on the doomed root must refuse.
+                    if vspace_destroy(root) != u64::MAX {
+                        print("[LANE09] rollback-probe: residual record destroyed late\n");
+                        residual_records += 1;
+                    }
+                    PROBE_LAST_VSPACE_ROOT.store(usize::MAX, Ordering::Relaxed);
+                }
+            }
+        }
+    }
+
+    let destroyed_delta =
+        ROLLBACK_VSPACE_DESTROYED.load(Ordering::Relaxed) - destroyed_before;
+    let leaked_delta = ROLLBACK_VSPACE_LEAKED.load(Ordering::Relaxed) - leaked_before;
+    print("[LANE09] rollback-probe: rollbacks=");
+    crate::print_u64(ran);
+    print(" pre-vspace-skips=");
+    crate::print_u64(pre_vspace_skip);
+    print(" unexpected-ok=");
+    crate::print_u64(unexpected_ok);
+    print(" vspace-destroyed=");
+    crate::print_u64(destroyed_delta as u64);
+    print(" vspace-leaked=");
+    crate::print_u64(leaked_delta as u64);
+    print(" residual-records=");
+    crate::print_u64(residual_records);
+    // PASS needs the full quota-reclamation bound: 18 post-VSpace
+    // rollbacks, every one destroyed, none leaked, no late residuals —
+    // 18 > 16 proves failed spawns returned every record to the quota.
+    if ran == PROBE_ATTEMPTS
+        && destroyed_delta == PROBE_ATTEMPTS as usize
+        && leaked_delta == 0
+        && residual_records == 0
+        && unexpected_ok == 0
+    {
+        print(" verdict=PASS\n");
+    } else {
+        print(" verdict=FAIL\n");
+    }
 }

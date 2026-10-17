@@ -42,12 +42,13 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::cap::capability::{CapRights, CapType, Capability};
+    use crate::cap::capability::{CapRights, CapType, Capability, ObjectHandle};
     use crate::cap::cdt::CDT;
     use crate::cap::space::CapabilitySpace;
     use crate::cap::untyped::UntypedMemory;
-    use crate::mm::address::PhysAddr;
+    use crate::mm::address::{PhysAddr, VirtAddr};
     use crate::mm::pmm::PMM;
+    use crate::mm::vmm::{self, PageTableManager};
 
     use crate::test_sync::SHARED_STATE as TEST_LOCK;
 
@@ -382,22 +383,26 @@ mod tests {
             2,
             "tcb_started marker per spawn path"
         );
+        // Twice for SpawnGuard (spawn_agent + spawn_virtio_driver) plus
+        // once for the DynSpawnGuard dynamic `run` path.
         assert_eq!(
             src.matches("guard.commit();").count(),
-            2,
+            3,
             "commit() per spawn path"
         );
         // Thread bind journaled before the failable configure stage.
+        // DynSpawnGuard journals the same marker on the `run` path.
         assert_eq!(
             src.matches("guard.tcb_bound = true;").count(),
-            2,
+            3,
             "tcb_bound marker per spawn path"
         );
         // VSpace creation journaled (documented residual, reported in the
         // rollback marker).
+        // DynSpawnGuard journals the same marker on the `run` path.
         assert_eq!(
             src.matches("guard.vspace_created = true;").count(),
-            2,
+            3,
             "vspace_created marker per spawn path"
         );
 
@@ -568,5 +573,358 @@ mod tests {
         let loader = read_src("init/src/loader.rs");
         assert!(loader.contains("AGENT_IMG_SOURCE_PAGES: usize = 1024"));
         assert!(loader.contains("AGENT_MEM_SOURCE_PAGES: usize = 1024"));
+    }
+
+    // ── 7. SYS_VSPACE_DESTROY — a failed spawn leaves zero records ─────
+
+    /// SpawnGuard step-7 model on the REAL `CapabilitySpace`: the doomed
+    /// VSpace's registry record is released by the owner-exact destroy
+    /// (`SYS_VSPACE_DESTROY` → `destroy_vspace_owned`) AFTER every cap
+    /// revoke — each revoke drives the production
+    /// `unmap_frame_translations`, which pins the still-live record while
+    /// it removes the leaf PTE. The pin/claim interlock makes the order
+    /// load-bearing: a held walk pin refuses a destroy, a set `destroying`
+    /// flag refuses a pin — so destroying first would flip every leaf
+    /// frame's revoke to RETAINED (bounded-orphan residual), exactly the
+    /// hazard step 7's position avoids.
+    #[test]
+    fn failed_spawn_leaves_zero_vspace_records() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, root) = fresh_space();
+        vmm::reset_vspaces();
+        let root_h = space
+            .test_handle_for(CapType::CNode, root)
+            .expect("live root handle");
+        // The record owner must be NONZERO: owner 0 is the model's
+        // exempt unattributed class and bypasses the per-owner quota,
+        // which would make the 18-cycle run below prove nothing about
+        // quota reclamation. `root` stays the cap-space owner for the
+        // staged frame/mapping/revoke calls; `OWNER` is only the owner
+        // field stamped on the doomed record (init's CSpace root in
+        // production is likewise nonzero).
+        const OWNER: ObjectHandle = ObjectHandle {
+            id: 0x1A7E,
+            generation: 1,
+        };
+
+        // MAX_VSPACES_PER_OWNER + 2 independent failed spawns — each
+        // must return the registry to EMPTY so a retry loop never drains
+        // the 16-per-owner quota (the pre-fix residual bound). Past 16,
+        // ANY per-attempt record leak would flip a later register_vspace
+        // to false, so a clean run of 18 IS the sequential
+        // quota-reclamation proof the QEMU probe mirrors live.
+        for attempt in 0..(vmm::MAX_VSPACES_PER_OWNER as u64 + 2) {
+            let doomed = PhysAddr::new(0x0303_0000 + attempt * 0x10_0000);
+            // `vspace_create`: the record is owned by init's CSpace root.
+            assert!(
+                vmm::register_vspace(doomed, OWNER),
+                "attempt {attempt}: register must succeed — a leaked                  record would exhaust the 16-owner quota by now"
+            );
+
+            // One ELF-page frame staged into the doomed VSpace — a real
+            // frame cap init holds in the frame window, with the mapping
+            // recorded on the FrameObject exactly like SYS_VSPACE_MAP_FRAME.
+            let slot = 500usize;
+            let leaf_va = 0x0000_0040_0000u64;
+            let id = space
+                .test_create_frame_typed(root, slot, CapType::Frame, root)
+                .expect("stage ELF frame");
+            let phys = space.frame_object(id).expect("frame").phys_base();
+            PageTableManager::new_for_process(doomed)
+                .map_page(VirtAddr::new(leaf_va), phys);
+            assert!(
+                space
+                    .frame_object_mut(id)
+                    .expect("frame")
+                    .add_mapping(doomed, leaf_va, 0, root_h),
+                "mapping recorded — the table must never be full here"
+            );
+
+            // SpawnGuard::drop condensed: the frame-window revoke runs
+            // FIRST (production unmap_frame_translations pins the live
+            // record), the VSpace destroy LAST.
+            space
+                .test_revoke_cap(root, slot as u64)
+                .expect("revoke staged leaf");
+
+            // The leaf PTE died while the record was live — and the
+            // revoke alone never touches the registry record.
+            assert_eq!(
+                PageTableManager::new_for_process(doomed).translate(VirtAddr::new(leaf_va)),
+                None,
+                "revoke unmapped the leaf through the live record"
+            );
+            assert!(
+                vmm::vspace_is_registered(doomed),
+                "the record outlives the leaf revokes — destroy is step 7"
+            );
+            assert!(
+                !space.cap_owns_phys(phys),
+                "the frame object was reclaimed by the revoke"
+            );
+
+            // Owner-exact gate: a foreign owner is refused — record stays.
+            assert!(
+                !vmm::destroy_vspace_owned(
+                    doomed,
+                    ObjectHandle {
+                        id: OWNER.id ^ 0xA5A5,
+                        generation: OWNER.generation,
+                    },
+                    &mut space,
+                ),
+                "owner mismatch must refuse — the record is not theirs"
+            );
+            assert!(vmm::vspace_is_registered(doomed));
+
+            // Step 7: the owning caller's destroy releases the record.
+            assert!(
+                vmm::destroy_vspace_owned(doomed, OWNER, &mut space),
+                "owning caller's destroy must run"
+            );
+
+            // The failed spawn left ZERO VSpace records.
+            assert!(!vmm::vspace_is_registered(doomed));
+            assert_eq!(
+                vmm::CREATED_VSPACES.lock().iter().flatten().count(),
+                0,
+                "attempt {attempt}: failed spawn leaves zero CREATED_VSPACES records"
+            );
+        }
+    }
+
+    /// Companion bound: after MAX_VSPACES_PER_OWNER + 2 sequential
+    /// register→destroy cycles (the failed-spawn shape above), the
+    /// owner's quota is fully intact — 16 live records still fit and a
+    /// 17th is refused, so the quota mechanism itself is verified live
+    /// in the same model. Then the live records are destroyed and the
+    /// registry returns to empty.
+    #[test]
+    fn sequential_failed_spawns_leave_owner_quota_intact() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, _root) = fresh_space();
+        vmm::reset_vspaces();
+        // Nonzero owner again — owner 0 would bypass the quota this
+        // test exists to exercise.
+        const OWNER: ObjectHandle = ObjectHandle {
+            id: 0x1A7E,
+            generation: 1,
+        };
+
+        // 18 sequential failed-spawn cycles: register under init's owner
+        // root, then owner-exact destroy — each returns the record.
+        for attempt in 0..(vmm::MAX_VSPACES_PER_OWNER as u64 + 2) {
+            let doomed = PhysAddr::new(0x0320_0000 + attempt * 0x10_0000);
+            assert!(
+                vmm::register_vspace(doomed, OWNER),
+                "cycle {attempt}: register must succeed — quota intact so far"
+            );
+            assert!(
+                vmm::destroy_vspace_owned(doomed, OWNER, &mut space),
+                "cycle {attempt}: owner-exact destroy must run"
+            );
+        }
+        assert_eq!(vmm::CREATED_VSPACES.lock().iter().flatten().count(), 0);
+
+        // The quota did not drift: a full 16 live records still fit
+        // under the same owner, and the 17th is refused — the exact
+        // ceiling a real retry-storm of LIVE vspaces must hit.
+        let live: Vec<PhysAddr> = (0..vmm::MAX_VSPACES_PER_OWNER as u64)
+            .map(|i| PhysAddr::new(0x0330_0000 + i * 0x10_0000))
+            .collect();
+        for (i, live_root) in live.iter().enumerate() {
+            assert!(
+                vmm::register_vspace(*live_root, OWNER),
+                "live record {i}: 18 sequential failures left the quota intact"
+            );
+        }
+        // Distinct from every live root — a collision would hit the
+        // dedup early-true instead of the quota path.
+        let seventeenth = PhysAddr::new(0x0500_0000);
+        assert!(
+            !vmm::register_vspace(seventeenth, OWNER),
+            "17th live record must refuse — quota is real, not just drained"
+        );
+
+        for live_root in live.iter() {
+            assert!(vmm::destroy_vspace_owned(*live_root, OWNER, &mut space));
+        }
+        assert_eq!(vmm::CREATED_VSPACES.lock().iter().flatten().count(), 0);
+    }
+
+    /// The pin/claim interlock the ordering relies on: a walk-pinned
+    /// record refuses `destroy_vspace_owned` (the leaf unmaps must
+    /// finish first), and the refused destroy frees nothing — the same
+    /// call succeeds once the pin drops.
+    #[test]
+    fn vspace_destroy_refused_while_walk_pinned() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, root) = fresh_space();
+        vmm::reset_vspaces();
+        let root_h = space
+            .test_handle_for(CapType::CNode, root)
+            .expect("live root handle");
+
+        let doomed = PhysAddr::new(0x0311_0000);
+        assert!(vmm::register_vspace(doomed, root_h));
+
+        // An in-flight unmap_frame_translations holds this pin.
+        assert!(vmm::pin_vspace_walk(doomed), "live record pins");
+        assert!(
+            !vmm::destroy_vspace_owned(doomed, root_h, &mut space),
+            "walk-pinned record refuses the destroy claim"
+        );
+        assert!(
+            vmm::vspace_is_registered(doomed),
+            "a refused claim leaves the record intact"
+        );
+
+        vmm::unpin_vspace_walk(doomed);
+        assert!(
+            vmm::destroy_vspace_owned(doomed, root_h, &mut space),
+            "pin released — the destroy now runs"
+        );
+        assert!(!vmm::vspace_is_registered(doomed));
+    }
+
+    /// Source pins for the destroy verb and the step-7 ordering: the ABI
+    /// constant, the dispatch arm, the init-side wrapper, and the Drop
+    /// position AFTER the frame-window revoke loop.
+    #[test]
+    fn vspace_destroy_verb_and_ordering_are_pinned() {
+        let shared = read_src("shared/src/syscall_abi.rs");
+        let kabi = read_src("kernel/src/syscall/abi.rs");
+        assert!(
+            shared.contains("SYS_VSPACE_DESTROY: u64 = 70"),
+            "shared ABI allocates 70 (past the reserved 68-69 DMA block)"
+        );
+        assert!(
+            kabi.contains("SYS_VSPACE_DESTROY: u64 = 70"),
+            "kernel ABI twin carries the same number"
+        );
+
+        let dispatch = read_src("kernel/src/syscall/mod.rs");
+        let arm = dispatch
+            .split("SYS_VSPACE_DESTROY =>")
+            .nth(1)
+            .expect("dispatch arm");
+        // The arm ends before the next match pattern.
+        // The arm ends at the next match pattern (SYS_IOPORT_ENABLE).
+        let arm = arm.split("SYS_IOPORT_ENABLE =>").next().unwrap();
+        assert!(
+            arm.contains("current_cspace_root()") && arm.contains("parse_vspace_root(frame.rdi)"),
+            "owner-exact destroy: caller root gates the claim"
+        );
+        assert!(
+            arm.contains("destroy_vspace_owned(root, caller_root)"),
+            "arm routes to the owner-exact vmm entry"
+        );
+
+        let vmm_src = read_src("kernel/src/mm/vmm.rs");
+        assert!(
+            vmm_src.contains("fn destroy_vspace_owned"),
+            "owner-exact entry exists next to the orphan sweep entry"
+        );
+
+        let runtime = read_src("init/src/runtime.rs");
+        assert!(runtime.contains("fn vspace_destroy"), "init wrapper");
+
+        let loader = read_src("init/src/loader.rs");
+        // Both spawn paths record the doomed root alongside the flag.
+        assert_eq!(
+            loader.matches("guard.vspace_root = vspace_phys;").count(),
+            2,
+            "vspace_root journaled per spawn path"
+        );
+        let drop_body = loader
+            .split("impl Drop for SpawnGuard")
+            .nth(1)
+            .expect("Drop impl");
+        let frame_window_revoke = drop_body
+            .find("for slot in self.frame_base..self.frame_hi")
+            .expect("frame window revoke loop");
+        let destroy_pos = drop_body
+            .find("vspace_destroy(self.vspace_root)")
+            .expect("step-7 destroy call");
+        assert!(
+            frame_window_revoke < destroy_pos,
+            "SYS_VSPACE_DESTROY runs strictly after every cap revoke"
+        );
+        assert!(
+            drop_body.contains("vspace-destroyed=1")
+                && drop_body.contains("vspace-leaked=1"),
+            "rollback marker reports destroy vs refused-leak"
+        );
+        // The drop tallies destroyed vs leaked into the probe counters
+        // (the spawn service's post-rollback outcome read).
+        assert!(
+            loader.contains("ROLLBACK_VSPACE_DESTROYED")
+                && loader.contains("ROLLBACK_VSPACE_LEAKED"),
+            "rollback outcome counters exist"
+        );
+        assert_eq!(
+            loader.matches("ROLLBACK_VSPACE_DESTROYED.fetch_add").count(),
+            1,
+            "destroyed arm tallies exactly once"
+        );
+        assert_eq!(
+            loader.matches("ROLLBACK_VSPACE_LEAKED.fetch_add").count(),
+            1,
+            "leaked arm tallies exactly once"
+        );
+    }
+
+    /// The scripted QEMU probe is wired where the audit needs it: the
+    /// feature exists on both crates, create-disk forwards it to the
+    /// init build, the probe runs at the end of init's spawn sequence,
+    /// and its verdict marker is assertable on serial.
+    #[test]
+    fn rollback_probe_is_feature_gated_and_wired() {
+        let init_toml = read_src("init/Cargo.toml");
+        assert!(
+            init_toml.contains("lane09-spawn-rollback-probe"),
+            "init feature declared"
+        );
+        let kernel_toml = read_src("kernel/Cargo.toml");
+        assert!(
+            kernel_toml.contains("lane09-spawn-rollback-probe"),
+            "kernel feature declared (records-live prints)"
+        );
+
+        let create_disk = read_src("tools/create-disk.ps1");
+        assert!(
+            create_disk.contains("lane09-spawn-rollback-probe"),
+            "create-disk forwards the feature to the init build"
+        );
+
+        let loader = read_src("init/src/loader.rs");
+        assert!(
+            loader.contains("pub fn spawn_rollback_probe"),
+            "probe entry exists"
+        );
+        assert!(
+            loader.contains("PROBE_ATTEMPTS: u64 = 18"),
+            "attempt count exceeds MAX_VSPACES_PER_OWNER (=16)"
+        );
+        assert!(
+            loader.contains("verdict=PASS") && loader.contains("verdict=FAIL"),
+            "probe verdict markers exist"
+        );
+
+        let main = read_src("init/src/main.rs");
+        assert!(
+            main.contains("spawn_rollback_probe"),
+            "_start invokes the probe"
+        );
+
+        let gate = read_src("tools/ci-boot-smoke.ps1");
+        assert!(
+            gate.contains("lane09-rollback"),
+            "gate marker profile exists"
+        );
+        assert!(
+            gate.contains("verdict=FAIL"),
+            "gate rejects a failed verdict"
+        );
     }
 }

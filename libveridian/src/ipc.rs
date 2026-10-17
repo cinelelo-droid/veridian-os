@@ -4,6 +4,11 @@ use crate::types::MessageRegisters;
 pub const OP_REGISTER: u64 = 1;
 pub const OP_LOOKUP: u64 = 2;
 pub const OP_PROCESS: u64 = 3;
+/// Lane-07 lifecycle: remove a name binding. Authorized senders only —
+/// the registering thread (kernel-delivered `sender_tid` equals the
+/// recorded owner) or a supervisor-badged endpoint cap
+/// (`veridian_shared::syscall_abi::REGISTRY_SUPERVISOR_BADGE`).
+pub const OP_DEREGISTER: u64 = 4;
 
 /// A fixed 32-byte name string array.
 #[derive(Copy, Clone)]
@@ -89,6 +94,34 @@ impl LookupRequest {
     pub fn into_message(self, label: u64) -> MessageRegisters {
         let mut msg = MessageRegisters::empty();
         msg.words[0] = OP_LOOKUP;
+        let name_words = self.name.into_words();
+        msg.words[1..5].copy_from_slice(&name_words);
+        msg.info.label = label;
+        msg.info.length = 5;
+        msg
+    }
+}
+
+/// Lane-07 lifecycle: name-only request body shared with lookups —
+/// the deregistered binding is selected by (name), authorized by
+/// (sender_tid, badge) on the receive side.
+pub struct DeregisterRequest {
+    pub name: ServiceName,
+}
+
+impl DeregisterRequest {
+    pub fn from_message(msg: &MessageRegisters) -> Option<Self> {
+        if msg.words[0] != OP_DEREGISTER {
+            return None;
+        }
+        Some(Self {
+            name: ServiceName::from_words(&msg.words[1..5]),
+        })
+    }
+
+    pub fn into_message(self, label: u64) -> MessageRegisters {
+        let mut msg = MessageRegisters::empty();
+        msg.words[0] = OP_DEREGISTER;
         let name_words = self.name.into_words();
         msg.words[1..5].copy_from_slice(&name_words);
         msg.info.label = label;

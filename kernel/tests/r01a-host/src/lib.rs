@@ -676,6 +676,24 @@ pub mod mm {
             true
         }
 
+        /// Mirror of production `destroy_vspace_owned` (the
+        /// `SYS_VSPACE_DESTROY` entry, LANE-09 SpawnGuard teardown):
+        /// same atomic claim as the orphan sweep — record-present AND
+        /// still owned by `owner` — but the caller is the live owner
+        /// itself, not a sweep over a dead CSpace. Returns true when
+        /// the destroy ran; a refused claim leaves the record intact.
+        pub fn destroy_vspace_owned(
+            root: PhysAddr,
+            owner: ObjectHandle,
+            space: &mut crate::cap::space::CapabilitySpace,
+        ) -> bool {
+            if !claim_destroy(root, Some(owner), true) {
+                return false;
+            }
+            destroy_vspace_claimed(root, space);
+            true
+        }
+
         /// L13-T3 mirror of the production per-owner quota: one owning
         /// CSpace may hold at most this many live records;
         /// `OWNER_ROOT_NONE` is the exempt unattributed kernel/test class.
@@ -1153,6 +1171,9 @@ pub mod sched {
             /// SYS_CALL/SYS_SEND pop loops read it to run
             /// `placement::recv_wait_frame_live`; host tests point it at a
             /// stack-resident fake frame carrying just `rax`.
+            /// L07 note: `pending_send_error`/`reply_thread` declared
+            /// above (SEC-15 block) already mirror the dead-endpoint
+            /// drain's stamp targets.
             pub syscall_frame: u64,
             /// NEW-2 mirror fields: the auto-provisioned user stack.
             pub provisioned_user_stack: Option<crate::mm::address::PhysAddr>,
@@ -1280,36 +1301,63 @@ pub mod sched {
             *CURRENT_THREAD_IDX.lock()
         }
 
+        /// L07 mirror: generation-gated unblock used by
+        /// `cap::space::fail_dead_server_endpoints` — flips a live
+        /// blocked IPC waiter to Ready. The host harness has no ready
+        /// queues; the state transition is the observable.
+        pub fn unblock_thread_at_gen(thread_idx: usize, generation: Option<u64>) {
+            let Some(mutex) = THREADS.get(thread_idx) else { return };
+            let mut guard = mutex.lock();
+            if let Some(entry) = guard.as_mut() {
+                if entry.tcb.dying
+                    || generation.is_some_and(|g| g != entry.tcb.generation)
+                {
+                    return;
+                }
+                match entry.tcb.state {
+                    ThreadState::BlockedOnSend
+                    | ThreadState::BlockedOnReceive
+                    | ThreadState::BlockedOnNotification => {
+                        entry.tcb.state = ThreadState::Ready;
+                    }
+                    _ => {}
+                }
+            }
+        }
+
         /// §9.4/A3: refuse deletion while the thread is running a vCPU.  On
         /// refusal, undo the transient `dying = true` state.
         /// NEW-2 mirror: a provisioned stack whose VSpace is already dead
         /// is skipped — `destroy_vspace` owned every leaf; a live VSpace
         /// (lone-thread kill) unmaps and frees the stack once.
         pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
-            let stack = {
-                let mut guard = THREADS
+            // LANE-03 mirror: production captures the doomed thread's
+            // (vspace, generation) BEFORE freeing the slot, clears the
+            // slot, unbinds every dead TCB-object binding, frees the
+            // provisioned stack, then records a pending-exit record when
+            // the deleted thread was the last tenant of a registered
+            // VSpace. The host mirror reproduces that order so the
+            // lane03 kill-side tests exercise the real transitions.
+            let (stack, doomed_vspace, doomed_gen) = {
+                let mut slot = THREADS
                     .get(thread_idx)
                     .ok_or("invalid thread index")?
                     .lock();
-                let entry = guard.as_mut().ok_or("empty thread slot")?;
+                let entry = slot.as_mut().ok_or("empty thread slot")?;
                 if entry.tcb.active_vcpu.load(core::sync::atomic::Ordering::Acquire) != 0 {
                     return Err("thread is running a vCPU");
                 }
-                // In the real kernel there are IPC queue purges and other
-                // checks here, then `*thread = None` frees the slot BEFORE
-                // the binding sweep and the VMM work. The host mirror now
-                // frees the slot too — the L13-5 generation probe must see
-                // the freed slot as dead for the sweep to release.
                 let stack = entry
                     .tcb
                     .provisioned_user_stack
                     .map(|phys| (entry.tcb.vspace_root, phys, entry.tcb.provisioned_user_stack_va));
-                *guard = None;
-                stack
+                let doomed = (entry.tcb.vspace_root, entry.tcb.generation);
+                // Free the slot - production drops `*thread = None` before
+                // any VMM edit; the slot is immediately recyclable.
+                *slot = None;
+                (stack, doomed.0, doomed.1)
             };
-            // LANE-11 mirror: production `delete_thread` sweeps every
-            // TCB-object binding naming the freed index so the retained
-            // TCB cap re-binds on the next generation.
+            // No scheduler locks held - CAP_SPACE order is lawful here.
             crate::cap::space::unbind_tcb_objects_for_thread(thread_idx);
             if let Some((vspace_root, stack_phys, stack_va)) = stack {
                 let vspace_dead = vspace_root != crate::mm::address::PhysAddr::ZERO
@@ -1323,35 +1371,48 @@ pub mod sched {
                     let _ = crate::mm::pmm::PMM.lock().free(stack_phys, 0);
                 }
             }
+            // Last-tenant kill: record the doomed VSpace for the reaper -
+            // generation-stamped so a recycled slot can never alias.
+            if doomed_vspace != crate::mm::address::PhysAddr::ZERO
+                && crate::mm::vmm::vspace_is_registered(doomed_vspace)
+                && !vspace_referenced(doomed_vspace)
+                && !pending_exit_names(doomed_vspace)
+            {
+                let _ = record_pending_exit(thread_idx, doomed_gen, doomed_vspace);
+            }
             Ok(())
         }
 
         /// §3.10 mirror of the real scheduler's `PENDING_EXIT_VSPACES`:
         /// same 8-slot shape so host tests can exercise the
-        /// record → destroy-fails → release protocol.
+        /// record → destroy-fails → release protocol. LANE-03: the
+        /// record is (idx, generation, vspace) — the generation stamps
+        /// the exact dead thread so a recycled slot's newer
+        /// record/occupant is never confused with the old one.
         pub static PENDING_EXIT_VSPACES: Mutex<
-            [(usize, crate::mm::address::PhysAddr); 8],
-        > = Mutex::new([(0, crate::mm::address::PhysAddr::ZERO); 8]);
+            [(usize, u64, crate::mm::address::PhysAddr); 8],
+        > = Mutex::new([(0, 0, crate::mm::address::PhysAddr::ZERO); 8]);
 
         pub fn record_pending_exit(
             thread_idx: usize,
+            generation: u64,
             vspace: crate::mm::address::PhysAddr,
         ) -> bool {
             let mut table = PENDING_EXIT_VSPACES.lock();
             for slot in table.iter_mut() {
                 if slot.0 == 0 {
-                    *slot = (thread_idx, vspace);
+                    *slot = (thread_idx, generation, vspace);
                     return true;
                 }
             }
             false
         }
 
-        pub fn release_pending_exit(thread_idx: usize) {
+        pub fn release_pending_exit(thread_idx: usize, generation: u64) {
             let mut table = PENDING_EXIT_VSPACES.lock();
             for slot in table.iter_mut() {
-                if slot.0 == thread_idx {
-                    *slot = (0, crate::mm::address::PhysAddr::ZERO);
+                if slot.0 == thread_idx && slot.1 == generation {
+                    *slot = (0, 0, crate::mm::address::PhysAddr::ZERO);
                 }
             }
         }
@@ -1363,7 +1424,7 @@ pub mod sched {
             PENDING_EXIT_VSPACES
                 .lock()
                 .iter()
-                .any(|slot| slot.0 != 0 && slot.1 == root)
+                .any(|slot| slot.0 != 0 && slot.2 == root)
         }
 
         /// L13-T1 mirror: any thread slot still naming `root` as its
@@ -1393,7 +1454,7 @@ pub mod sched {
         pub fn reset_pending_exits() {
             let mut table = PENDING_EXIT_VSPACES.lock();
             for slot in table.iter_mut() {
-                *slot = (0, crate::mm::address::PhysAddr::ZERO);
+                *slot = (0, 0, crate::mm::address::PhysAddr::ZERO);
             }
         }
     }
@@ -2313,6 +2374,7 @@ mod tests {
                 assert_eq!(delivered_msg.words[0], 99);
             }
             SendResult::Blocked => panic!("receiver should be queued"),
+            SendResult::PeerDead => panic!("endpoint is not dead-latched"),
         }
         assert_eq!(endpoint.recv_head(), None);
         assert_eq!(THREADS[1].lock().as_ref().unwrap().tcb.prev_blocked, None);
@@ -2359,6 +2421,7 @@ mod tests {
                             paired[operation] = Some(receiver_idx);
                         }
                         SendResult::Blocked => {}
+                        SendResult::PeerDead => panic!("endpoint is not dead-latched"),
                     },
                     2 | 3 => match endpoint.receive(operation) {
                         ReceiveResult::Received {
@@ -6926,6 +6989,12 @@ pub mod lane03_kernel_stack;
 // pairing/drop semantics, wake-free stale-pop relink, and the
 // pending_send_error consume on every blocked-send resume edge.
 pub mod sec15_ipc_wait_residue;
+// Lane-03 (proc-ipc): dynamic-spawn kill/reap contract - delete_thread
+// releases dead-generation TCB-object bindings (generation-exact, so a
+// recycled slot's live binding survives), records the doomed last-tenant
+// VSpace as a (idx, generation, vspace) pending-exit record, and the
+// release/reuse path is generation-exact.
+pub mod lane03_dyn_spawn_reap;
 
 // Phase 19 / R-19-1: dual-generation identity enforcement
 // (registry-slot and CDT-edge identity, propagation, and F-1 regressions).
@@ -7238,3 +7307,6 @@ pub mod lane04_pit_accum_tests;
 // alloc/insert failure (real CapabilitySpace via #[path]), spawn_component
 // teardown ordering, and the theoretical concurrent-spawn ceiling.
 pub mod mm_spawn_rollback;
+// Lane-07 (services): registered-service lifecycle — kill/deregister/
+// respawn policy model + production source pins.
+pub mod lane07_service_lifecycle;

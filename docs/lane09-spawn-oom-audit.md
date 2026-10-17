@@ -23,7 +23,7 @@ entire allocation prefix. The stages, in order:
 
 | # | Stage | Object charged on failure (pre-fix) |
 |---|-------|--------------------------------------|
-| 1 | `vspace_create` | VSpace record (registry) |
+| 1 | `vspace_create` | VSpace record (registry) — reclaimed by step 7 |
 | 2 | `retype_tcb` | TCB cap + object |
 | 3 | `retype_cnode_into` | child CNode cap + object |
 | 4 | `virtio_bind` (driver only) | handoff latch (mint-once) |
@@ -56,8 +56,20 @@ calls that may still fail). `Drop` before `commit()` runs:
    die with their parents) and reclaims the object unmap-then-free,
    including scratch-window mappings a failed `frame_unmap` left behind
    and child-VSpace PTEs.
-4. Emits `[loader] spawn rollback: revoked=N retained=N failed=N
-   vspace-leaked=1` so a rollback is greppably distinct from silence.
+4. `SYS_VSPACE_DESTROY` on the journaled VSpace root — LAST, strictly
+   after every cap revoke. A frame revoke unmaps its leaf PTEs through
+   `unmap_frame_translations`, which must pin the still-live
+   `CREATED_VSPACES` record while it walks the tables; destroying first
+   would flip every leaf frame's revoke to `SYS_ERR_RECLAIM_RETAINED`.
+   The destroy is owner-exact (record-present + owner-match + the same
+   atomic claim the orphan sweep uses) and reclaims the page-table
+   frames, the PML4, and the registry record; cap-owned leaf frames a
+   retained revoke left behind are skipped by the leaf walk — their
+   PTEs die with the tables and `drop_dead_vspace_records` retires the
+   stale mapping records.
+5. Emits `[loader] spawn rollback: revoked=N retained=N failed=N
+   vspace-destroyed=1` (or `vspace-leaked=1` when the kernel refused the
+   teardown) so a rollback is greppably distinct from silence.
 
 On success `guard.commit()` disarms the guard. **Every allocation stage
 listed above now fails without leaking the prefix it consumed** —
@@ -103,10 +115,19 @@ leaves + page tables + the registry record) then `destroy_cspace_handle`.
 
 ## Documented residuals (bounded, by design)
 
-* **Doomed VSpace (loader path).** `SYS_VSPACE_CREATE` registers under
-  the caller's CSpace and there is no destroy syscall for user mode;
-  bounded by `MAX_VSPACES_PER_OWNER` (= 16), after which create fails
-  closed. Reported as `vspace-leaked=1` in the rollback marker.
+* **Doomed VSpace (loader path) — RECLAIMED.** `SYS_VSPACE_DESTROY`
+  (ABI 70) lets the owner tear down a `SYS_VSPACE_CREATE`d VSpace:
+  `SpawnGuard::drop` step 7 calls it after the cap revokes, releasing
+  the `CREATED_VSPACES` record, page tables, and PML4 — a failed spawn
+  leaves zero VSpace records (host-pinned:
+  `failed_spawn_leaves_zero_vspace_records`). The residual shrinks to a
+  REFUSED destroy — live-CPU affinity, a concurrent destroy claim, or a
+  walk pin held by an in-flight `unmap_frame_translations`; none is
+  reachable from a never-started doomed child. Even then the record
+  stays bounded by `MAX_VSPACES_PER_OWNER` (= 16) and the orphan sweep
+  remains the backstop should init's own CSpace die with records
+  outstanding. Reported as `vspace-leaked=1` only on refusal, else
+  `vspace-destroyed=1`.
 * **TCB registry object.** `PinReason::SchedulerManaged`; the cap and
   thread are reclaimed, the registry slot is retained (256-slot bound;
   the orphan sweep does not free pinned objects).
@@ -160,10 +181,83 @@ of concurrency.
 
 ## Runtime exhaustion proof
 
-**Not demonstrated on this branch.** The interactive shell's command set
-(`init/src/main.rs`) supports `help`, `echo`, `mem`, `ps`, `cap` — there
-is no `run`/spawn verb, so no scripted `ExtraShellSteps` sequence can
-provoke a spawn failure. `tools/ci-boot-smoke.ps1 -ScriptedShell`
-remains a telemetry regression gate only. Evidence is therefore
-host-side (real `CapabilitySpace` + source pins) — see
-`kernel/tests/r01a-host/src/mm_spawn_rollback.rs`.
+**Demonstrated under QEMU** (feature `lane09-spawn-rollback-probe`).
+`init/src/loader.rs::spawn_rollback_probe` runs 18 sequential forced
+spawn failures — `18 > MAX_VSPACES_PER_OWNER (16)`, so the run only
+completes if every failed spawn's `CREATED_VSPACES` record is
+reclaimed. Each attempt drives the real `spawn_agent` with a crafted
+8-page `PROBE_ELF` against a root-slot blocker that fails late, after
+`vspace_create` registered the doomed record: even attempts occupy the
+doomed TCB slot (shallow, `revoked=0`); odd attempts occupy the first
+stack-frame slot so the TCB/CNode/mints/endpoint/scratch and all 8
+`PT_LOAD` leaves are staged first (deep, `revoked=11 retained=1` — the
+retained cap is the documented scheduler-pinned TCB residual).
+
+Observed live: 18/18 rollbacks ended `vspace-destroyed=1`,
+`records-live` returned to baseline after every attempt, a post-attempt
+double-destroy refused (`VSpace record already released`), and the
+summary printed `vspace-destroyed=18 vspace-leaked=0
+residual-records=0 verdict=PASS`. Gate:
+`tools/ci-boot-smoke.ps1 -Markers lane09-rollback -KernelFeatures
+lane09-spawn-rollback-probe` (15 ordered markers; `verdict=FAIL` is a
+reject marker). Evidence excerpt:
+`kernel/logs/lane09/rollback-probe.serial.txt`; write-up:
+`kernel/logs/lane09/ROLLBACK-PROBE-QEMU.md`. Host-side model evidence
+remains `kernel/tests/r01a-host/src/mm_spawn_rollback.rs`.
+
+The interactive shell's command set (`init/src/main.rs`) supports
+`help`, `echo`, `mem`, `ps`, `cap` — there is no `run`/spawn verb on
+the pre-merge lane tree, so the probe runs at the end of the spawn
+sequence instead of via `ExtraShellSteps`.
+
+## Dynamic spawn-table ceiling (round 2, merged tree)
+
+Post-merge the shell *does* have `run`/`tasks`/`kill` backed by the
+spawn service and its 4-row `DynRows` table (`init/src/dynrows.rs`,
+`DYN_SPAWN_MAX = 4`). The scripted-shell gate now proves the live
+ceiling end-to-end: four `run hello` calls occupy all rows (hello parks
+forever under the spawn-srv child-CSpace contract — its lane-11 goodbye
+endpoint at slot 4 is unprovisioned, so the send fails closed into
+`park()`), `tasks` renders `run-spawned tasks (4/4 rows in use)`, a
+fifth `run` is refused with the bounded reply `run: spawn table full
+(max 4 components)` (`SPAWN_REPLY_TABLE_FULL` — the `alloc_row → None`
+arm of `spawn_op_run`, init/src/main.rs), a subsequent `tasks` still
+answers (service not wedged by the refusal), `kill 0` drains row 0
+(`row 0 reclaimed — free for reuse`), and a sixth `run hello` lands
+`spawned row 0` — release-and-reuse on the freed lowest row. Gate
+PASS: 13/13 markers + 48/48 shell steps. Evidence:
+`kernel/logs/lane09/gate-ceiling/` + `LANE09-SPAWN-CEILING.md`.
+
+## Physical frame-exhaustion boundary (round 3, merged tree)
+
+**Demonstrated under QEMU** (feature `lane09-frame-exhaustion-probe`).
+The spawn-table ceiling and rollback probes covered *object* ceilings;
+the remaining OOM gap was the PMM itself. `kernel/src/mm/exhaustion_probe.rs`
+runs once right after `mm::init` - PMM + direct map live, IRQs unarmed,
+single boot thread - and drains `PMM::allocate(0)` (the same order-0
+path every `FrameAllocator` client takes) until it returns `None`.
+The drained-frame ledger is written into the held frames themselves
+via the direct map (first 8 bytes = previous frame's address), so the
+probe needs no heap and no size-dependent table.
+
+Ordered marker chain (gate profile `lane09-frame-exhaust`):
+`begin baseline=<F0>` -> `alloc-until-refusal count=<N> residual=0` ->
+`refusal=clean re-refused=yes consistent-drained=yes` (a still-drained
+retry refuses again and `verify_reservations` walks consistent empty
+lists) -> `alive post-refusal` (serial + PMM lock cycle while holding
+every frame) -> `freed=16 realloc-ok=16` (bounded recovery window) ->
+`recovered baseline=<F0> free=<F1> consistent=yes` -> `verdict=PASS`.
+The downstream boot chain - initramfs, loader spawn, ring-3 init,
+registry spawn - runs *after* full exhaustion and is the post-refusal
+liveness proof. `verdict=FAIL` and the panic/halt markers are global
+rejects, so a wedge or leaked accounting fails closed.
+
+Host side: `kernel/tests/r01a-host/src/phase2_tests/pmm_frame_exhaustion.rs`
+drives the production `BuddyAllocator` (`mm_s7a::pmm` #[path] mount,
+identity mode) through the same boundary - clean+repeated refusal,
+alloc-after-free, bounded subset recovery, second-drain identical
+ceiling, typed `PmmError` refusal under pressure, plus a
+descending-order drain-ladder variant and a LIFO free-all scaling
+diagnostic (the data behind the live probe's drain-shape note).
+Evidence: `kernel/logs/lane09/frame-exhaustion.serial.txt` +
+`kernel/logs/lane09/FRAME-EXHAUSTION-QEMU.md`.

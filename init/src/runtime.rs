@@ -213,6 +213,48 @@ pub(crate) fn send_words(endpoint_cptr: u64, label: u64, words: &[u64]) -> u64 {
     }
 }
 
+/// Lane-07 lifecycle: like `send_words` but arms the IPC deadline in
+/// R15 — a dead (receive-absent) endpoint blocks the sender at the
+/// rendezvous; the deadline converts that into the typed
+/// `SYS_ERR_IPC_TIMEOUT` instead of an unbounded wedge.
+pub(crate) fn send_words_deadline(
+    endpoint_cptr: u64,
+    label: u64,
+    words: &[u64],
+    timeout_us: u64,
+) -> u64 {
+    if words.is_empty() || words.len() > 8 {
+        return u64::MAX;
+    }
+
+    let word0 = words[0];
+    let extra = words.len() - 1;
+    let extra_ptr = if extra == 0 {
+        0
+    } else {
+        words[1..].as_ptr() as u64
+    };
+    let mut ret: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_SEND => ret,
+            in("rdi") endpoint_cptr,
+            in("rsi") word0,
+            in("rdx") label,
+            in("r10") extra as u64,
+            in("r8") extra_ptr,
+            in("r9") 0u64,
+            in("r12") 0u64,
+            in("r15") timeout_us,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    ret
+}
+
 /// Send with data words AND capability transfer.
 pub(crate) fn send_words_with_caps(
     endpoint_cptr: u64,
@@ -259,9 +301,11 @@ pub(crate) fn retype_endpoint(dest_cptr: u64) -> u64 {
     retype_endpoint_from(CPTR_BOOTSTRAP_UNTYPED, dest_cptr)
 }
 
-/// Lane-01: source-parameterized endpoint retype — `run`-spawned
-/// components draw from CPTR_FRAME_UNTYPED because the bootstrap
-/// untyped is exhausted by boot-time allocations.
+/// Lane-03 (spawn-srv): source-parameterized endpoint retype. The
+/// dynamic-spawn path draws objects from `CPTR_FRAME_UNTYPED` (the
+/// dedicated frame pool still has headroom after the bootstrap untyped
+/// reaches its watermark); boot-time services keep the bootstrap
+/// variant above.
 pub(crate) fn retype_endpoint_from(source_cptr: u64, dest_cptr: u64) -> u64 {
     unsafe {
         syscall(
@@ -279,7 +323,8 @@ pub(crate) fn retype_cnode_into(dest_cptr: u64, radix_bits: u64) -> u64 {
     retype_cnode_from_into(CPTR_BOOTSTRAP_UNTYPED, dest_cptr, radix_bits)
 }
 
-/// Lane-01: source-parameterized cnode retype (see retype_endpoint_from).
+/// Lane-03 (spawn-srv): source-parameterized cnode retype (see
+/// `retype_endpoint_from`).
 pub(crate) fn retype_cnode_from_into(source_cptr: u64, dest_cptr: u64, radix_bits: u64) -> u64 {
     unsafe {
         syscall(
@@ -467,7 +512,8 @@ pub(crate) fn retype_tcb(dest_cptr: u64) -> u64 {
     retype_tcb_from(CPTR_BOOTSTRAP_UNTYPED, dest_cptr)
 }
 
-/// Lane-01: source-parameterized TCB retype (see retype_endpoint_from).
+/// Lane-03 (spawn-srv): source-parameterized TCB retype (see
+/// `retype_endpoint_from`).
 pub(crate) fn retype_tcb_from(source_cptr: u64, dest_cptr: u64) -> u64 {
     unsafe {
         syscall(
@@ -564,4 +610,15 @@ pub(crate) fn vspace_map_frame(
             0,
         )
     }
+}
+
+/// LANE-09 (spawn rollback): teardown for a doomed child VSpace —
+/// `SpawnGuard::drop`'s last step, after the cap revokes have unmapped
+/// every leaf frame. Owner-exact: the kernel destroys only while the
+/// registry record still names this CSpace root, and refuses (nonzero
+/// `MAX`) when the VSpace is active on a CPU, mid-teardown, or
+/// walk-pinned — the caller then reports the bounded `vspace-leaked`
+/// residual.
+pub(crate) fn vspace_destroy(vspace_phys: u64) -> u64 {
+    unsafe { syscall(SYS_VSPACE_DESTROY, vspace_phys, 0, 0, 0, 0) }
 }
