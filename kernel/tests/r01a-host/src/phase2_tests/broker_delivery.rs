@@ -226,3 +226,124 @@ fn s6_native_and_driver_domain_providers_observe_identical_resources() {
         provision_provider(DriverDomainProvider)
     );
 }
+
+// ── Lane-08: bounded multi-BAR MMIO grants (MSI-X table BAR) ─────────
+// QEMU's virtio-blk-pci keeps the register file in BAR4 but the MSI-X
+// table+PBA in BAR1; the single-grant model made the table permanently
+// unreachable (TableBarNotGranted). `deliver_mmio` now admits up to
+// `MAX_MMIO_GRANTS_PER_DEVICE` disjoint windows per device — same
+// lifecycle gate, same global non-overlap (INCLUDING against the
+// device's own first grant), same ledger sweep on release/revoke.
+
+#[test]
+fn s6_second_mmio_grant_for_same_device_is_bounded() {
+    let (manifest, first, second, _, _) = test_manifest();
+    let mut broker = DeviceBroker::new(&manifest);
+    let mut first_session = broker.provision_device::<4>(first).unwrap();
+    let mut second_session = broker.provision_device::<4>(second).unwrap();
+
+    // Two disjoint windows land for one device (register BAR + MSI-X
+    // table BAR); the bound is exactly MAX_MMIO_GRANTS_PER_DEVICE.
+    let g1 = broker.deliver_mmio(first, 0x1000, 0x1000).unwrap();
+    let g2 = broker.deliver_mmio(first, 0x2000, 0x1000).unwrap();
+    assert_ne!(g1, g2);
+    first_session.receive_mmio(g1).unwrap();
+    first_session.receive_mmio(g2).unwrap();
+    // The primary accessor still yields the FIRST delivered window —
+    // consumers that assume the register BAR keep working; the full set
+    // is observable via mmio_grants().
+    assert_eq!(first_session.bundle().mmio(), Some(g1));
+    let held: std::vec::Vec<_> = first_session.bundle().mmio_grants().collect();
+    assert_eq!(held.len(), 2);
+    assert!(held.contains(&g1) && held.contains(&g2));
+
+    // A third window exceeds the per-device bound.
+    assert_eq!(
+        broker.deliver_mmio(first, 0x3000, 0x1000),
+        Err(BrokerError::ResourceAlreadyDelivered)
+    );
+
+    // Same-device overlap is still a conflict: the second grant is for
+    // a DIFFERENT BAR, never a second copy of the first window. (Exact
+    // re-grant of g1's range hits the overlap rule first.)
+    assert_eq!(
+        broker.deliver_mmio(first, 0x1000, 0x1000),
+        Err(BrokerError::MmioRangeConflict),
+        "overlapping the device's own live grant must refuse, not double-grant"
+    );
+
+    // Cross-device overlap enforcement is unchanged.
+    assert_eq!(
+        broker.deliver_mmio(second, 0x2000, 0x1000),
+        Err(BrokerError::MmioRangeConflict)
+    );
+    let s2 = broker.deliver_mmio(second, 0x4000, 0x1000).unwrap();
+    second_session.receive_mmio(s2).unwrap();
+
+    broker.release_provisioned(first_session);
+    broker.release_provisioned(second_session);
+}
+
+#[test]
+fn s6_session_mmio_slots_dedup_and_bound() {
+    let (manifest, first, _, _, _) = test_manifest();
+    let mut broker = DeviceBroker::new(&manifest);
+    let mut session = broker.provision_device::<4>(first).unwrap();
+    let g1 = broker.deliver_mmio(first, 0x4000, 0x1000).unwrap();
+    let g2 = broker.deliver_mmio(first, 0x5000, 0x1000).unwrap();
+    session.receive_mmio(g1).unwrap();
+    // Re-receiving the SAME grant is still a duplicate delivery — the
+    // multi-slot model admits distinct windows, not replays.
+    assert_eq!(
+        session.receive_mmio(g1),
+        Err(BrokerError::ResourceAlreadyDelivered)
+    );
+    session.receive_mmio(g2).unwrap();
+    // A third receive cannot be exercised through the public surface:
+    // deliver_mmio's per-device bound means a third grant to this
+    // device can never be minted in the first place — the broker-side
+    // bound is what makes the session slot bound unreachable-by-flow.
+    broker.release_provisioned(session);
+}
+
+#[derive(Debug)]
+struct BareProvider;
+impl<const N: usize> DriverInstance<N> for BareProvider {
+    fn activate(&mut self, _bundle: &mut ResourceBundle<N>) -> Result<(), BrokerError> {
+        Ok(())
+    }
+}
+
+#[test]
+fn s6_revocation_sweeps_every_mmio_grant() {
+    // A Bound+Active device holding BOTH grants: revoke sweeps every
+    // ledger entry owned by the device, and a re-provisioned cycle can
+    // re-deliver both windows without a bogus MmioRangeConflict.
+    let (manifest, first, _, _, _) = test_manifest();
+    let mut broker = DeviceBroker::new(&manifest);
+    let mut session = broker.provision_device::<4>(first).unwrap();
+    session
+        .receive_mmio(broker.deliver_mmio(first, 0x8000, 0x1000).unwrap())
+        .unwrap();
+    session
+        .receive_mmio(broker.deliver_mmio(first, 0x9000, 0x1000).unwrap())
+        .unwrap();
+    let bound = broker
+        .bind_driver(session, BareProvider)
+        .map_err(|(e, _)| e)
+        .unwrap();
+    let active = broker.activate_device(bound).map_err(|(e, _)| e).unwrap();
+    broker.revoke_device(active).unwrap();
+
+    let mut next = broker.provision_device::<4>(first).unwrap();
+    let r1 = broker.deliver_mmio(first, 0x8000, 0x1000).unwrap();
+    let r2 = broker.deliver_mmio(first, 0x9000, 0x1000).unwrap();
+    next.receive_mmio(r1).unwrap();
+    next.receive_mmio(r2).unwrap();
+    // The dedup rule still holds under the new generation too.
+    assert_eq!(
+        next.receive_mmio(r1),
+        Err(BrokerError::ResourceAlreadyDelivered)
+    );
+    broker.release_provisioned(next);
+}
