@@ -543,17 +543,7 @@ pub fn paint(w: &Workspace, p: &mut dyn Pixels, t: &Theme) {
         Mode::Tool(tool) => CATALOG.iter().find(|e| e.tool == tool).unwrap().detail,
     };
     controls::name_label(p, 128, 144, detail, 544, t.palette.muted, paper);
-    controls::button(p, t, FIELD, b"", true);
-    canvas::label(
-        p,
-        136,
-        173,
-        s.query.value(),
-        crate::fonts::MONO,
-        t.palette.paper,
-        Paint::Solid(t.palette.accent),
-    );
-    if matches!(
+    let editable = matches!(
         s.mode,
         Mode::Catalog
             | Mode::Tool(
@@ -565,7 +555,18 @@ pub fn paint(w: &Workspace, p: &mut dyn Pixels, t: &Theme) {
                     | Tool::Programmer
                     | Tool::Units
             )
-    ) {
+    );
+    if editable {
+        controls::button(p, t, FIELD, b"", true);
+        canvas::label(
+            p,
+            136,
+            173,
+            s.query.value(),
+            crate::fonts::MONO,
+            t.palette.paper,
+            Paint::Solid(t.palette.accent),
+        );
         canvas::rect(
             p,
             136 + s.query.cursor * 8,
@@ -573,6 +574,48 @@ pub fn paint(w: &Workspace, p: &mut dyn Pixels, t: &Theme) {
             crate::accessibility::caret_width(t),
             16,
             Paint::Solid(t.palette.paper),
+        );
+    } else if s.mode == Mode::Tool(Tool::Compare) {
+        let mut number = [0; 64];
+        controls::text(p, t, 136, 173, b"Atual: nota", true);
+        canvas::label(
+            p,
+            212,
+            173,
+            crate::integer_expr::format(
+                w.notes.notebook.labels[w.notes.notebook.active],
+                10,
+                &mut number,
+            ),
+            crate::fonts::MONO,
+            t.palette.ink,
+            paper,
+        );
+        controls::text(p, t, 420, 173, b"Outra: nota", true);
+        if other_bytes(w).is_some() {
+            canvas::label(
+                p,
+                502,
+                173,
+                crate::integer_expr::format(w.notes.notebook.labels[s.other], 10, &mut number),
+                crate::fonts::MONO,
+                t.palette.ink,
+                paper,
+            );
+        }
+    } else {
+        controls::text(
+            p,
+            t,
+            136,
+            173,
+            match s.mode {
+                Mode::Tool(Tool::Templates) => b"Enter insere o modelo na selecao ou no cursor.",
+                Mode::Tool(Tool::Clips) => b"Textos desta sessao. Enter cola o texto completo.",
+                Mode::Tool(Tool::Preview) => b"Somente leitura. Setas e PageUp/PageDown percorrem.",
+                _ => b"Concluido. Ctrl+Z desfaz a transformacao na nota.",
+            },
+            true,
         );
     }
     let mut index = 0;
@@ -619,7 +662,19 @@ pub fn paint(w: &Workspace, p: &mut dyn Pixels, t: &Theme) {
         }
         Mode::Tool(Tool::Clips) => {
             for i in 0..w.notes.clips.len {
-                draw(w.notes.clips.entries[i].value(), Some(i + 1));
+                let first = w.notes.clips.entries[i]
+                    .value()
+                    .split(|&b| b == b'\n')
+                    .next()
+                    .unwrap_or(&[]);
+                draw(
+                    if first.is_empty() {
+                        b"(linha vazia)"
+                    } else {
+                        first
+                    },
+                    Some(i + 1),
+                );
             }
         }
         Mode::Tool(Tool::AllSearch) => {
@@ -738,6 +793,11 @@ pub fn paint(w: &Workspace, p: &mut dyn Pixels, t: &Theme) {
         RUN,
         if matches!(s.mode, Mode::Tool(Tool::Find | Tool::HexFind)) {
             b"Proximo"
+        } else if matches!(
+            s.mode,
+            Mode::Tool(Tool::Clean | Tool::Sort | Tool::Unique | Tool::Preview)
+        ) {
+            b"Concluir"
         } else {
             b"Executar"
         },

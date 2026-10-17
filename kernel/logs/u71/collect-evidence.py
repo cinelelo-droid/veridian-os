@@ -27,10 +27,10 @@ def git(*argv):
 
 
 def main():
-    run = SCRATCH / 'u71-final-tcg'
+    run = SCRATCH / 'u71-release-tcg'
     session = json.loads((run / 'session.json').read_text())
     image = json.loads((run / 'image.json').read_text())
-    command = json.loads((SCRATCH / 'u71-final-command.json').read_text())
+    command = json.loads((SCRATCH / 'u71-release-command.json').read_text())
     assert session['verdict'] == 'PASS' and session['backend'] == 'TCG' and session['smp'] == 1
     assert not session['dirty'] and command['exit'] == 0 and command['head'] == session['head']
     assert any(r.get('native_workbench_complete') for r in session['commands'])
@@ -64,8 +64,9 @@ def main():
         keep(run/name, 'tcg/'+name)
     for name in ['serial.raw.log','build.log','qemu.stderr.log']:
         keep(run/name, 'tcg/'+name+'.gz', True)
-    keep(SCRATCH/'u71-final-command.json', 'tcg/command.json')
-    keep(SCRATCH/'u71-final.log', 'tcg/runner.log.gz', True)
+    keep(SCRATCH/'u71-release-command.json', 'tcg/command.json')
+    keep(SCRATCH/'u71-release.log', 'tcg/runner.log.gz', True)
+    keep(SCRATCH/'u71-qemu-version.log','tcg/qemu-version.log.gz',True)
     for source, name in [(run/'stage/console.elf','console.elf.gz'), (run/'esp/EFI/veridian/init.elf','init.elf.gz')]:
         keep(source,'tcg/'+name,True)
     captures = []
@@ -78,7 +79,7 @@ def main():
         frame = Image.open(p).convert('RGB')
         assert frame.size == (800,600)
         for mask in record['workbench_glyphs_verified']:
-            native.u57.verify_text(frame, mask['font'], mask['x'], mask['y'], mask['text'], mask['ink'], mask['background'])
+            native.u57.verify_text(frame, mask['font'], mask['x'], mask['y'], mask['text'], tuple(mask['ink']), tuple(mask['background']))
             text_masks += 1
         # Recheck the original physical pointer outline/face independently.
         x,y = record['pointer_position']
@@ -88,9 +89,14 @@ def main():
             for dy in range(min(20,600-y)) for dx in range(min(14,800-x)) if native.u57.u56.OUTLINE[dy] & (1<<dx))
         keep(p,'tcg/'+p.name)
         captures.append(p.name)
-    assert len(captures) == 11 and text_masks >= 17
+    assert len(captures) == 10 and text_masks == 25
+    attempts=[]
+    for p in sorted(run.glob('*.png')):
+        if p.name not in captures:
+            keep(p,'findings/native-snapshot-attempts/'+p.name)
+            attempts.append(p.name)
 
-    suites = [('gui','u71-final-host','u71-final-host.log',286),
+    suites = [('gui','u71-presentation-host','u71-presentation-host.log',287),
               ('sdk','u71-sdk','u71-sdk.log',178),('process','u71-process','u71-process.log',71),
               ('launch','u71-launch','u71-launch.log',113)]
     hosts = {}
@@ -111,6 +117,7 @@ def main():
     assert compiled['exit']==0 and compiled['fresh_compilation'] and not compiled['dirty']
     assert sha(Path(compiled['binary']).read_bytes())==compiled['binary_sha256']
     assert sha((ROOT/'kernel/tests/r01a-host/src/lib.rs').read_bytes())==compiled['registry_sha256']
+    assert not git('diff',compiled['head'],'--','kernel/tests/r01a-host/src')
     assert len(compiled['inherited_exclusions'])==43
     assert 'test result: ok. 696 passed; 0 failed;' in (SCRATCH/'u71-source-compile.log').read_text()
     assert 'test result: ok. 696 passed; 0 failed;' in (SCRATCH/'u71-carried-source.log').read_text()
@@ -118,16 +125,24 @@ def main():
         keep(SCRATCH/('u71-'+name),'checks/'+name)
     for name in ['source-compile','carried-source','cargo-1','cargo-2','abi','manifest','parked']:
         keep(SCRATCH/('u71-'+name+'.log'),'checks/'+name+'.log.gz',True)
-    for name in ['observers-all','fonts']:
+    for name in ['observers-all','fonts','format']:
         keep(SCRATCH/('u71-'+name+'.log'),'checks/'+name+'.log.gz',True)
     assert 'Ran 33 tests' in (SCRATCH/'u71-observers-all.log').read_text()
     assert '11906 bytes; CHECK PASS' in (SCRATCH/'u71-fonts.log').read_text()
+    formatting=json.loads((SCRATCH/'u71-format-command.json').read_text())
+    assert formatting['exit']==0 and formatting['files']==12
+    keep(SCRATCH/'u71-format-command.json','checks/format-command.json')
     for name in ['cache-recovery.json','resource-negative-initial.log','shared-render-trial.patch','render-host.log','render-build.log']:
         keep(SCRATCH/('u71-'+name),'findings/'+name+('.gz' if not name.endswith('.json') else ''),not name.endswith('.json'))
     for name in ['source-first-command.json','source-first-provenance.json','interrupted-native.json']:
         keep(SCRATCH/('u71-'+name),'findings/'+name)
     keep(SCRATCH/'u71-source-first-failure.log','findings/source-first-failure.log.gz',True)
     initial=SCRATCH/'u71-native-tcg'
+    first=json.loads((initial/'session.json').read_text())
+    first_image=json.loads((initial/'image.json').read_text())
+    assert first['verdict']=='BOUND' and not first['dirty']
+    for name,digest in first_image['source_sha256'].items():
+        assert sha(git('show',first['head']+':'+name))==digest,name
     for name in ['session.json','image.json','notes-document-template.png']:
         keep(initial/name,'findings/menu-overlap/'+name)
     keep(initial/'serial.raw.log','findings/menu-overlap/serial.raw.log.gz',True)
@@ -148,7 +163,8 @@ def main():
         'native_source_pins':len(image['source_sha256']),'implementation_groups':15,
         'console':{'band':image['console_band'],'load_pages':image['console_load_pages'],'stack_pages':4,'ddenv_pages':1,'demand':image['console_demand'],'headroom':140-image['console_demand']},
         'host':hosts,'source':{'selected_passed':696,'inherited_exclusions':43,'fresh_compilation':True,'compiled_test_cases':compiled['compiled_test_cases'],'full_suite_executed':False},
-        'native_captures':captures,'independently_rechecked_text_masks':text_masks,
+        'native_captures':captures,'retained_snapshot_attempts':attempts,'independently_rechecked_text_masks':text_masks,
+        'independently_rechecked_pointer_masks':len(captures),'disk_mutation':'only established P27 startup512-byte service-write sector',
         'stage_elfs_changed_from_u70':changed_elfs,'init_elf_changed':'explicit staging relocation',
         'protected_paths':protected,'collector_sha256':sha(Path(__file__).read_bytes()),'artifacts':artifacts}
     (OUT/'validation.json').write_text(json.dumps(report,indent=2)+'\n')

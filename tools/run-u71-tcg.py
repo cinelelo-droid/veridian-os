@@ -155,11 +155,14 @@ def exercise(session, records):
 
         tap('a', ('ctrl',))
         choose('historico da', 7)
-        capture('notes-clipboard-history', [title('Notas: historico da area de transferencia')])
+        capture('notes-clipboard-history', [title('Notas: historico da area de transferencia'),
+            ('ui-sans',136,173,'Textos desta sessao. Enter cola o texto completo.',palette['muted'],palette['paper']),
+            ('ui-sans',184,215,'# Reuniao',palette['paper'],palette['cursor'])])
         start = tap('ret')
         note(start, len(template))
         choose('Markdown', 5)
         capture('notes-markdown-preview', [title('Notas: pre-visualizar Markdown'),
+            ('ui-sans',136,173,'Somente leitura. Setas e PageUp/PageDown percorrem.',palette['muted'],palette['paper']),
             ('terminal-mono', 176, 210, 'Reuniao', palette['cursor'], palette['paper'])])
 
         start = tap('f7')
@@ -170,6 +173,10 @@ def exercise(session, records):
         type_text(second, lambda n: f'[NOTES] visible bytes={n} cursor={n}'.encode())
         choose('comparar', 8)
         capture('notes-side-by-side-comparison', [title('Notas: comparar separadores'),
+            ('ui-sans',136,173,'Atual: nota',palette['muted'],palette['paper']),
+            ('terminal-mono',212,173,'2',palette['ink'],palette['paper']),
+            ('ui-sans',420,173,'Outra: nota',palette['muted'],palette['paper']),
+            ('terminal-mono',502,173,'1',palette['ink'],palette['paper']),
             ('ui-sans', 176, 215, 'Different', palette['paper'], palette['cursor'])])
         choose('todos', 6)
         field('Objetivo', 6)

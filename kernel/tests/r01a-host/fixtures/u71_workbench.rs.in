@@ -573,4 +573,28 @@ mod u71 {
         let historical = layout::Rect::new(418, 0, 116, 27);
         assert!(historical.x + historical.width > layout::NATIVE.theme_label.0 - 4);
     }
+    #[test]
+    fn comparison_header_identifies_the_other_note_even_when_contents_are_equal() {
+        let mut w = notes(b"identical");
+        for _ in 0..2 {
+            w.notes.new_tab().unwrap();
+            w.notes.apply_bytes(b"identical", true).unwrap();
+        }
+        choose(&mut w, Tool::Compare);
+        let mut before = U55Pixels::new();
+        u65_scene(&w, &mut before, &theme::LIGHT);
+        let old = w.workbench.other;
+        let revision = w.notes.revision;
+        w.handle(E::Key(9));
+        assert_ne!(w.workbench.other, old);
+        let mut after = U55Pixels::new();
+        u65_scene(&w, &mut after, &theme::LIGHT);
+        assert!(
+            (166..196).any(
+                |y| (128..672).any(|x| before.pixels[y * 800 + x] != after.pixels[y * 800 + x])
+            )
+        );
+        assert_eq!(w.notes.revision, revision);
+        assert_eq!(w.notes.document.text.value(), b"identical");
+    }
 }
