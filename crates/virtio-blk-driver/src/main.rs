@@ -1044,6 +1044,16 @@ mod d3b {
         // parking, so the chain leaves the image at its four-entry
         // ground truth.
         mutation_ops(vfs_ep);
+
+        // ── Created-file persistence + recreate lifecycle: CREATE
+        // `persist.bin`, land a distinct payload, SYNC, then UNMOUNT →
+        // REMOUNT — the minted entry must come back out of the persisted
+        // superblock (LIST=5, STAT hit, byte-verified extent). DELETE it
+        // and cycle the mount again: the shrunk table must persist too —
+        // LIST=4 and a STAT miss on the fresh mount, not just the live
+        // one. Finally recreate `persist.bin` at a NEW byte_len as a
+        // fresh tail entry, byte-verify, delete, park.
+        created_persistence(vfs_ep);
         park();
     }
 
@@ -1682,6 +1692,199 @@ mod d3b {
             park();
         }
         print("[D3] client delete via server: PASS files=4\n");
+    }
+
+    /// The payload landed on `persist.bin`'s minted extent — distinct
+    /// from D3B_PATTERN and CREATED_PATTERN, so a stale-content readback
+    /// after the unmount/remount can never masquerade as a survived
+    /// write. 96 bytes: the [48..96) span doubles as the canary range
+    /// for the recreate's zero-fill (the recreated extent reuses the
+    /// same tail LBA — a skipped zero-fill would surface these bytes).
+    const PERSIST_PATTERN: &[u8; 96] =
+        b"VERIDIAN-D3-PERSIST-0 0123456789abcdef0123456789abcdef VERIDIAN-D3-PERSIST-TAIL-0 0123456789abcd";
+
+    /// The second payload — written to the RECREATED `persist.bin` (the
+    /// same name at a new declared length), again distinct so the fresh
+    /// extent's bytes can never be confused with the deleted file's.
+    const RECREATE_PATTERN: &[u8; 48] = b"VERIDIAN-D3-RECREATED-0 fedcba987654321001234567";
+
+    /// The grown table during the created-file persistence phase: the
+    /// image's four entries plus `persist.bin` at its declared 512.
+    const PERSIST_ENTRIES: [(&[u8], u64); 5] = [
+        (b"hello.txt", 49),
+        (b"about.txt", 57),
+        (b"multisector.bin", 768),
+        (b"scratch.bin", 512),
+        (b"persist.bin", 512),
+    ];
+
+    /// Created-file persistence + recreate lifecycle, run after
+    /// `mutation_ops` as the chain's last phase:
+    ///
+    /// a. CREATE `persist.bin` (512-byte declared extent — a distinct
+    ///    name and payload from `created.bin`), land PERSIST_PATTERN,
+    ///    SYNC.
+    /// b. UNMOUNT → REMOUNT through the server: the mounted client —
+    ///    handles, staged coverage, the in-memory table — dies; the
+    ///    fresh mount re-probes the superblock off the device.
+    /// c. On the NEW mount LIST must report five entries and STAT must
+    ///    hit `persist.bin` with its minted attributes — the persisted
+    ///    superblock carried the created entry, not just the live table.
+    /// d. Read the full extent through a handle minted on the new mount
+    ///    and byte-verify: pattern head + zero-fill tail.
+    /// e. DELETE it, UNMOUNT → REMOUNT again: the shrunk table must
+    ///    persist likewise — LIST back to the image's four and a STAT
+    ///    miss on the fresh mount (the tombstone is the persisted
+    ///    superblock's entry_count, not a live-table shadow).
+    /// f. RECREATE `persist.bin` at byte_len 256: the delete left no
+    ///    lingering tombstone, so the mint succeeds as a fresh tail
+    ///    entry at the same LBA the deleted extent occupied. STAT must
+    ///    report the NEW declared length and the readback's chunk
+    ///    extent must be bounded by it (288 wire bytes for a 256-byte
+    ///    file — a stale 512-byte entry would stream 528). The
+    ///    zero-fill proves out: bytes [48..256) read zero even though
+    ///    [48..96) held the deleted file's pattern tail. DELETE again
+    ///    leaves the image at its four-entry ground truth; park clean.
+    fn created_persistence(vfs_ep: u64) {
+        let mut rx = [0u64; 16];
+
+        // (a) CREATE + payload + SYNC — the superblock persist inside
+        // create_entry lands the metadata before the mount cycles.
+        let created = vfs_create(vfs_ep, "persist.bin", 512, &mut rx);
+        if created != d3::D3_VFS_CREATE
+            || rx[5] != 1
+            || rx[6] != 512
+            || rx[7] != u64::from(veridian_vfs_proto::FileType::File.raw())
+            || rx[8] != 1
+        {
+            print("[D3] FAIL reason=vfs-persist-create\n");
+            park();
+        }
+        if !vfs_write_file(vfs_ep, "persist.bin", PERSIST_PATTERN, &mut rx) {
+            print("[D3] FAIL reason=vfs-persist-write\n");
+            park();
+        }
+        if vfs_op(vfs_ep, d3::D3_VFS_SYNC, &mut rx) != d3::D3_OP_DONE {
+            print("[D3] FAIL reason=vfs-persist-sync\n");
+            park();
+        }
+
+        // (b) UNMOUNT → REMOUNT — a created entry that only lived in the
+        // mounted table is gone after this pair.
+        if vfs_op(vfs_ep, d3::D3_VFS_UNMOUNT, &mut rx) != d3::D3_OP_DONE
+            || vfs_op(vfs_ep, d3::D3_VFS_REMOUNT, &mut rx) != d3::D3_OP_DONE
+        {
+            print("[D3] FAIL reason=vfs-persist-cycle\n");
+            park();
+        }
+
+        // (c) The remounted table carries the minted entry — LIST=5 and
+        // a STAT hit reporting (512, file, writable).
+        if !list_matches(vfs_ep, &PERSIST_ENTRIES) {
+            print("[D3] FAIL reason=vfs-persist-list\n");
+            park();
+        }
+        let hit = vfs_stat(vfs_ep, "persist.bin", &mut rx);
+        if hit != d3::D3_VFS_STAT
+            || rx[5] != 1
+            || rx[6] != 512
+            || rx[7] != u64::from(veridian_vfs_proto::FileType::File.raw())
+            || rx[8] != 1
+        {
+            print("[D3] FAIL reason=vfs-persist-stat\n");
+            park();
+        }
+
+        // (d) Byte-verify through a handle on the NEW mount — the bytes
+        // come off the device, never the dropped mount's memory. The
+        // chunk-extent buffer mirrors mutation_ops: a 512-byte file
+        // streams 528 wire bytes, [528..560) stays 0xFF (overrun
+        // canary).
+        let mut extent = [0xFFu8; 512 + d3::D3_CHUNK_BYTES];
+        match vfs_read_file(vfs_ep, "persist.bin", &mut extent, &mut rx) {
+            Ok(received)
+                if received == 528
+                    && extent[..PERSIST_PATTERN.len()] == *PERSIST_PATTERN
+                    && extent[PERSIST_PATTERN.len()..512].iter().all(|&b| b == 0)
+                    && extent[528..].iter().all(|&b| b == 0xFF) => {}
+            _ => {
+                print("[D3] FAIL reason=vfs-persist-readback\n");
+                park();
+            }
+        }
+        print("[D3] client persisted create: PASS files=5 bytes=512\n");
+
+        // (e) DELETE, then UNMOUNT → REMOUNT again: the tombstone must
+        // live in the persisted superblock — the fresh mount's table
+        // answers LIST=4 and the STAT miss, not the dropped mount's.
+        let deleted = vfs_delete(vfs_ep, "persist.bin", &mut rx);
+        if deleted != d3::D3_VFS_DELETE || rx[5] != 1 || rx[6] != 512 || rx[8] != 1 {
+            print("[D3] FAIL reason=vfs-persist-delete\n");
+            park();
+        }
+        if vfs_op(vfs_ep, d3::D3_VFS_UNMOUNT, &mut rx) != d3::D3_OP_DONE
+            || vfs_op(vfs_ep, d3::D3_VFS_REMOUNT, &mut rx) != d3::D3_OP_DONE
+        {
+            print("[D3] FAIL reason=vfs-persist-cycle2\n");
+            park();
+        }
+        if !list_matches(vfs_ep, &IMAGE_ENTRIES)
+            || vfs_stat(vfs_ep, "persist.bin", &mut rx) != d3::D3_OP_ERR
+        {
+            print("[D3] FAIL reason=vfs-persist-tombstone\n");
+            park();
+        }
+        print("[D3] client persisted tombstone: PASS files=4 miss=err\n");
+
+        // (f) RECREATE the same name at a NEW declared length — no
+        // lingering tombstone blocks the mint, and the fresh tail entry
+        // lands at the LBA the deleted extent abandoned. STAT reports
+        // 256 (the persisted table carries the new length), and the
+        // readback's padded stream extent (6 chunks = 288 wire bytes)
+        // is bounded by the NEW length — a stale 512-byte table entry
+        // would stream 528. The fresh zero-fill means [48..256) reads
+        // zero despite the deleted file's pattern tail occupying
+        // [48..96) of that same sector.
+        let recreated = vfs_create(vfs_ep, "persist.bin", 256, &mut rx);
+        if recreated != d3::D3_VFS_CREATE || rx[5] != 1 || rx[6] != 256 || rx[8] != 1 {
+            print("[D3] FAIL reason=vfs-recreate\n");
+            park();
+        }
+        let restat = vfs_stat(vfs_ep, "persist.bin", &mut rx);
+        if restat != d3::D3_VFS_STAT || rx[5] != 1 || rx[6] != 256 {
+            print("[D3] FAIL reason=vfs-recreate-stat\n");
+            park();
+        }
+        if !vfs_write_file(vfs_ep, "persist.bin", RECREATE_PATTERN, &mut rx) {
+            print("[D3] FAIL reason=vfs-recreate-write\n");
+            park();
+        }
+        let mut extent = [0xFFu8; 512 + d3::D3_CHUNK_BYTES];
+        match vfs_read_file(vfs_ep, "persist.bin", &mut extent, &mut rx) {
+            Ok(received)
+                if received == 288
+                    && extent[..RECREATE_PATTERN.len()] == *RECREATE_PATTERN
+                    && extent[RECREATE_PATTERN.len()..256].iter().all(|&b| b == 0)
+                    && extent[288..].iter().all(|&b| b == 0xFF) => {}
+            _ => {
+                print("[D3] FAIL reason=vfs-recreate-readback\n");
+                park();
+            }
+        }
+        let redeleted = vfs_delete(vfs_ep, "persist.bin", &mut rx);
+        if redeleted != d3::D3_VFS_DELETE || rx[5] != 1 || rx[6] != 256 || rx[8] != 1 {
+            print("[D3] FAIL reason=vfs-recreate-delete\n");
+            park();
+        }
+        // Closing verify: the chain leaves the image at its four-entry
+        // ground truth — the deleted name resolves nowhere.
+        if !list_matches(vfs_ep, &IMAGE_ENTRIES)
+            || vfs_stat(vfs_ep, "persist.bin", &mut rx) != d3::D3_OP_ERR
+        {
+            print("[D3] FAIL reason=vfs-recreate-list\n");
+            park();
+        }
+        print("[D3] client persisted recreate: PASS bytes=256 files=4\n");
     }
 
     /// The `blk` provider server thread: a pure RECV+SEND loop (no

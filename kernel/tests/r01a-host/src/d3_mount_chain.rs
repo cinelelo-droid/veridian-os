@@ -1153,3 +1153,377 @@ fn mutation_listings_reflect_the_table_after_each_op() {
     assert_eq!(parsed.len(), 4);
     assert!(parsed.iter().all(|(name, _)| name.as_slice() != b"created.bin"));
 }
+
+// ── Mutation persistence across unmount/remount ──────────────────────────
+// The storage-d2 chain's deepest evidence: a CREATED entry must survive a
+// real mount teardown. `create_entry`/`delete_entry` persist their
+// candidate table into the superblock through the sector writer BEFORE
+// the live table commits, so a fresh `BlockVfsTransport::new` probe —
+// the vfs_server REMOUNT body — rebuilds it off the device. These tests
+// drive the PRODUCTION transport (the `veridian-vfs-proto` crate
+// vfs_server itself consumes) over a shared in-memory sector store:
+// dropping the transport and mounting again is the host stand-in for
+// the wire's UNMOUNT → REMOUNT — a real sector-0 re-probe, never a
+// cached table. A persisted form that dropped created entries or let a
+// tombstone resurrect would fail these mounts, not the live table.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+use veridian_vfs_proto::{
+    BlockVfsTransport, BufferRef, FileMode, OpenFlags, PathRef, ProcessId, VfsClient, VfsError,
+    VfsResult,
+};
+
+/// In-memory VRD1FS device shared across mount generations: the
+/// persisted superblock at LBA 0 plus each entry's extent, in 512-byte
+/// sector slots. `mount()` builds a fresh `BlockVfsTransport` whose
+/// sector accessors read and write THIS store — the same closures the
+/// provider protocol would stand in front of on the wire.
+struct HostImage {
+    sectors: Rc<RefCell<Vec<[u8; 512]>>>,
+}
+
+impl HostImage {
+    /// The deterministic storage-d2 image, byte-identical to
+    /// tools/build_d1_disk.py's layout: four entries (hello.txt 49 B,
+    /// about.txt 57 B, multisector.bin 768 B, scratch.bin 512 B) with
+    /// writable mask bit 3 and tail-packed extents from LBA 1. Each
+    /// extent carries a per-file tag byte so a wrong-LBA or stale read
+    /// is distinguishable from real content.
+    fn seeded() -> Self {
+        let mut sectors = vec![[0u8; 512]; 64];
+        sectors[0][..8].copy_from_slice(b"VRD1FS\0\0");
+        sectors[0][8..12].copy_from_slice(&4u32.to_le_bytes());
+        sectors[0][12..16].copy_from_slice(&(1u32 << 3).to_le_bytes());
+        let files: [(&[u8], u64, u8); 4] = [
+            (b"hello.txt", 49, 0x11),
+            (b"about.txt", 57, 0x22),
+            (b"multisector.bin", 768, 0x33),
+            (b"scratch.bin", 512, 0x44),
+        ];
+        let mut lba = 1u64;
+        for (index, (name, len, tag)) in files.iter().enumerate() {
+            let base = 16 + index * 80;
+            sectors[0][base..base + name.len()].copy_from_slice(name);
+            sectors[0][base + 64..base + 72].copy_from_slice(&lba.to_le_bytes());
+            sectors[0][base + 72..base + 80].copy_from_slice(&len.to_le_bytes());
+            let extent_sectors = len.div_ceil(512) as usize;
+            for slot in sectors.iter_mut().skip(lba as usize).take(extent_sectors) {
+                slot.fill(*tag);
+            }
+            lba += extent_sectors as u64;
+        }
+        Self { sectors: Rc::new(RefCell::new(sectors)) }
+    }
+
+    /// Mount a fresh transport over the shared store — the REMOUNT
+    /// body: `BlockVfsTransport::new` re-reads and re-validates sector 0
+    /// every call, so the mounted table comes off "the device".
+    fn mount(
+        &self,
+    ) -> VfsResult<
+        BlockVfsTransport<
+            impl FnMut(u64, u64, &mut [u8]) -> VfsResult<()>,
+            impl FnMut(u64, &[u8]) -> VfsResult<()>,
+        >,
+    > {
+        let read_store = Rc::clone(&self.sectors);
+        let write_store = Rc::clone(&self.sectors);
+        BlockVfsTransport::new(
+            move |lba: u64, count: u64, out: &mut [u8]| -> VfsResult<()> {
+                let store = read_store.borrow();
+                if out.len() != count as usize * 512 {
+                    return Err(VfsError::IoError);
+                }
+                for (i, dst) in out.chunks_exact_mut(512).enumerate() {
+                    let sector = store.get(lba as usize + i).ok_or(VfsError::IoError)?;
+                    dst.copy_from_slice(sector);
+                }
+                Ok(())
+            },
+            move |lba: u64, data: &[u8]| -> VfsResult<()> {
+                let mut store = write_store.borrow_mut();
+                if data.is_empty() || data.len() % 512 != 0 {
+                    return Err(VfsError::IoError);
+                }
+                for (i, src) in data.chunks_exact(512).enumerate() {
+                    let sector =
+                        store.get_mut(lba as usize + i).ok_or(VfsError::IoError)?;
+                    sector.copy_from_slice(src);
+                }
+                Ok(())
+            },
+        )
+    }
+
+    fn sector(&self, lba: usize) -> [u8; 512] {
+        self.sectors.borrow()[lba]
+    }
+}
+
+/// Collect the mounted table the way the wire's LIST backend serializes
+/// it: `(name, byte_len)` per entry in superblock order.
+fn mounted_listing<F2, G2>(transport: &BlockVfsTransport<F2, G2>) -> Vec<(Vec<u8>, u64)>
+where
+    F2: FnMut(u64, u64, &mut [u8]) -> VfsResult<()>,
+    G2: FnMut(u64, &[u8]) -> VfsResult<()>,
+{
+    let mut out = Vec::new();
+    transport.for_each_entry(|name, byte_len| out.push((name.to_vec(), byte_len)));
+    out
+}
+
+/// The seed image's four records — the ground truth every remount
+/// starts from.
+fn image_listing() -> Vec<(Vec<u8>, u64)> {
+    vec![
+        (b"hello.txt".to_vec(), 49),
+        (b"about.txt".to_vec(), 57),
+        (b"multisector.bin".to_vec(), 768),
+        (b"scratch.bin".to_vec(), 512),
+    ]
+}
+
+fn path_ref(name: &[u8]) -> PathRef {
+    PathRef::new(name.as_ptr() as u64, name.len() as u32)
+}
+
+fn buf_ref(buf: &[u8]) -> BufferRef {
+    BufferRef::new(buf.as_ptr() as u64, buf.len() as u32)
+}
+
+fn buf_ref_mut(buf: &mut [u8]) -> BufferRef {
+    BufferRef::new(buf.as_mut_ptr() as u64, buf.len() as u32)
+}
+
+/// The payload landed on the first `persist.bin` extent — 96 bytes so
+/// its tail occupies [48..96) of the minted sector: the span a skipped
+/// zero-fill on the recreate path would surface as stale bytes (the
+/// recreated entry reuses the same tail LBA).
+const HOST_PERSIST_PATTERN: &[u8; 96] =
+    b"VERIDIAN-D3-PERSIST-0 0123456789abcdef0123456789abcdef VERIDIAN-D3-PERSIST-TAIL-0 0123456789abcd";
+
+#[test]
+fn created_entry_round_trips_through_the_persisted_superblock() {
+    // Candidate-table commit across unmount: the create must land in
+    // the persisted superblock, not just the live table — a persisted
+    // form that dropped unwritten-but-created entries would remount at
+    // four entries.
+    let image = HostImage::seeded();
+    {
+        let mut mounted = image.mount().unwrap();
+        mounted.create_entry(b"persist.bin", 512).unwrap();
+        assert_eq!(mounted_listing(&mounted).len(), 5);
+        // Dropping the transport here is UNMOUNT: only the device —
+        // the sector store — survives.
+    }
+    // REMOUNT: a fresh superblock probe rebuilds the table off the
+    // device. The minted entry rides the persisted candidate: tail
+    // index, declared length, and the writable bit re-derived at its
+    // persisted slot (mask bit 4).
+    let mounted = image.mount().unwrap();
+    let listed = mounted_listing(&mounted);
+    let mut want = image_listing();
+    want.push((b"persist.bin".to_vec(), 512));
+    assert_eq!(listed, want);
+    assert_eq!(mounted.stat_name(b"persist.bin"), Some((512, true)));
+    // The persisted superblock itself carries the minted record:
+    // entry_count 5, slot 4 holds the name + LBA + length, and the
+    // writable mask picked up bit 4 alongside the seed's bit 3.
+    let sb = image.sector(0);
+    assert_eq!(u32::from_le_bytes(sb[8..12].try_into().unwrap()), 5);
+    assert_eq!(u32::from_le_bytes(sb[12..16].try_into().unwrap()), (1 << 3) | (1 << 4));
+    assert_eq!(&sb[16 + 4 * 80..16 + 4 * 80 + 11], b"persist.bin");
+    assert_eq!(
+        u64::from_le_bytes(sb[16 + 4 * 80 + 72..16 + 4 * 80 + 80].try_into().unwrap()),
+        512
+    );
+    // The seed entries' mask bits are untouched by the rebuild.
+    assert_eq!(mounted.stat_name(b"hello.txt"), Some((49, false)));
+    assert_eq!(mounted.stat_name(b"scratch.bin"), Some((512, true)));
+}
+
+#[test]
+fn created_file_payload_survives_unmount_remount() {
+    // The whole extent must round-trip: the pattern lands through the
+    // write path before teardown and reads back byte-exact through a
+    // handle minted on the NEW mount.
+    let image = HostImage::seeded();
+    {
+        let mounted = image.mount().unwrap();
+        let mut client = VfsClient::new(ProcessId::new(7), mounted);
+        client
+            .transport_mut()
+            .create_entry(b"persist.bin", 512)
+            .unwrap();
+        let fd = client
+            .open(path_ref(b"persist.bin"), OpenFlags::WRITE, FileMode::empty())
+            .unwrap();
+        assert_eq!(
+            client.write(fd, buf_ref(HOST_PERSIST_PATTERN)).unwrap() as usize,
+            HOST_PERSIST_PATTERN.len()
+        );
+        client.close(fd).unwrap();
+    }
+    let mounted = image.mount().unwrap();
+    let mut client = VfsClient::new(ProcessId::new(7), mounted);
+    let fd = client
+        .open(path_ref(b"persist.bin"), OpenFlags::READ, FileMode::empty())
+        .unwrap();
+    let mut extent = [0xEEu8; 512];
+    assert_eq!(client.read(fd, buf_ref_mut(&mut extent)).unwrap(), 512);
+    assert_eq!(&extent[..HOST_PERSIST_PATTERN.len()], HOST_PERSIST_PATTERN);
+    // The create's zero-fill — not a previous occupant's bytes — owns
+    // the rest of the declared extent.
+    assert!(extent[HOST_PERSIST_PATTERN.len()..].iter().all(|&b| b == 0));
+    // The declared length bounds the stream: a second read hits EOF.
+    assert_eq!(client.read(fd, buf_ref_mut(&mut extent)).unwrap(), 0);
+    client.close(fd).unwrap();
+}
+
+#[test]
+fn deleted_entry_stays_deleted_across_remount() {
+    // Tombstone persistence: DELETE compacts the table AND persists it
+    // — the shrunk entry_count is the tombstone. A remount that
+    // resurrected the deleted name would mean only the live table
+    // shrank.
+    let image = HostImage::seeded();
+    {
+        let mounted = image.mount().unwrap();
+        let mut client = VfsClient::new(ProcessId::new(7), mounted);
+        client
+            .transport_mut()
+            .create_entry(b"persist.bin", 512)
+            .unwrap();
+        // Land payload bytes so the abandoned extent is provably stale
+        // (not just coincidentally zero).
+        let fd = client
+            .open(path_ref(b"persist.bin"), OpenFlags::WRITE, FileMode::empty())
+            .unwrap();
+        client.write(fd, buf_ref(HOST_PERSIST_PATTERN)).unwrap();
+        client.close(fd).unwrap();
+        // A live handle would refuse (Busy) — closed above.
+        client.transport_mut().delete_entry(b"persist.bin").unwrap();
+        assert_eq!(mounted_listing(client.transport()), image_listing());
+    }
+    // Fresh probe: four entries, the name resolves nowhere.
+    let mounted = image.mount().unwrap();
+    assert_eq!(mounted_listing(&mounted), image_listing());
+    assert_eq!(mounted.stat_name(b"persist.bin"), None);
+    // The persisted superblock says so too — entry_count 4 and the
+    // vacated record slot reads zero (the candidate's EMPTY tail).
+    let sb = image.sector(0);
+    assert_eq!(u32::from_le_bytes(sb[8..12].try_into().unwrap()), 4);
+    assert_eq!(u32::from_le_bytes(sb[12..16].try_into().unwrap()), 1 << 3);
+    assert!(sb[16 + 4 * 80..16 + 5 * 80].iter().all(|&b| b == 0));
+    // The abandoned extent still holds the deleted file's bytes — the
+    // format has no free-space map, so delete abandons rather than
+    // scrubs (tail allocation only ever grows past them). Unreachable
+    // by name; only create's zero-fill keeps them from resurfacing.
+    let old_lba = 6; // seed tail end: 1+1+1+2+1 sectors → next free LBA
+    assert_eq!(
+        &image.sector(old_lba)[..HOST_PERSIST_PATTERN.len()],
+        HOST_PERSIST_PATTERN
+    );
+}
+
+#[test]
+fn recreate_same_name_after_delete_mints_a_fresh_tail_entry() {
+    // The recreate edge: after DELETE the name carries no lingering
+    // tombstone — CREATE at the same name but a NEW byte_len must mint
+    // a fresh tail entry (same LBA the victim occupied: tail allocation
+    // recomputes over the shrunk table), declared at the new length.
+    let image = HostImage::seeded();
+    let mounted = image.mount().unwrap();
+    let mut client = VfsClient::new(ProcessId::new(7), mounted);
+    client
+        .transport_mut()
+        .create_entry(b"persist.bin", 512)
+        .unwrap();
+    let fd = client
+        .open(path_ref(b"persist.bin"), OpenFlags::WRITE, FileMode::empty())
+        .unwrap();
+    client.write(fd, buf_ref(HOST_PERSIST_PATTERN)).unwrap();
+    client.close(fd).unwrap();
+    // A live handle would refuse the delete (Busy) — closed above.
+    client.transport_mut().delete_entry(b"persist.bin").unwrap();
+
+    // Same name, new declared length: the mint succeeds — the deleted
+    // name left no tombstone in the live table.
+    client
+        .transport_mut()
+        .create_entry(b"persist.bin", 256)
+        .unwrap();
+    // Tail position, NEW byte_len, writable bit — not the victim's 512.
+    let mut want = image_listing();
+    want.push((b"persist.bin".to_vec(), 256));
+    assert_eq!(mounted_listing(client.transport()), want);
+    assert_eq!(client.transport().stat_name(b"persist.bin"), Some((256, true)));
+    // The fresh extent reused the victim's LBA — its zero-fill must
+    // have cleared the old payload tail ([48..96) held the pattern).
+    let fd = client
+        .open(path_ref(b"persist.bin"), OpenFlags::READ, FileMode::empty())
+        .unwrap();
+    let mut extent = [0xEEu8; 512];
+    // Read is bounded by the NEW declared length — a stale 512-byte
+    // table entry would answer 512.
+    assert_eq!(client.read(fd, buf_ref_mut(&mut extent)).unwrap(), 256);
+    assert!(extent[..256].iter().all(|&b| b == 0), "fresh extent must be zero-filled");
+    client.close(fd).unwrap();
+}
+
+#[test]
+fn recreate_on_a_fresh_mount_sees_the_persisted_tail() {
+    // Full lifecycle through mount generations: create → remount →
+    // delete → remount → recreate at a new length → remount. Every hop
+    // re-probes the persisted superblock, so each stage's truth is the
+    // device, not a carried-over table.
+    let image = HostImage::seeded();
+    {
+        let mut mounted = image.mount().unwrap();
+        mounted.create_entry(b"persist.bin", 512).unwrap();
+    }
+    {
+        let mut mounted = image.mount().unwrap();
+        assert_eq!(mounted.stat_name(b"persist.bin"), Some((512, true)));
+        mounted.delete_entry(b"persist.bin").unwrap();
+    }
+    {
+        let mut mounted = image.mount().unwrap();
+        assert_eq!(mounted_listing(&mounted), image_listing());
+        // Recreate off the freshly probed table: same name, new length.
+        mounted.create_entry(b"persist.bin", 256).unwrap();
+        assert_eq!(mounted.stat_name(b"persist.bin"), Some((256, true)));
+    }
+    let mounted = image.mount().unwrap();
+    let mut want = image_listing();
+    want.push((b"persist.bin".to_vec(), 256));
+    assert_eq!(mounted_listing(&mounted), want);
+    // The recreated record persisted with its new length — and the
+    // writable bit rode to its persisted slot.
+    let sb = image.sector(0);
+    assert_eq!(u32::from_le_bytes(sb[8..12].try_into().unwrap()), 5);
+    assert_eq!(u32::from_le_bytes(sb[12..16].try_into().unwrap()), (1 << 3) | (1 << 4));
+}
+
+#[test]
+fn mutation_requests_stay_gated_across_the_unmount_cycle() {
+    // Wire-side mirror: the serve loop's mount gate never lets a
+    // mutation reach a dead table — CREATE/DELETE between UNMOUNT and
+    // REMOUNT answer the clean ERR, and the ops resume only after the
+    // fresh mount's probe lands.
+    let mut gate = MountGate::new();
+    let (_, create_out) = create_request(b"persist.bin", 512);
+    let (_, delete_out) = delete_request(b"persist.bin");
+    assert_eq!(serve_create_reply(&gate, &create_out, true), D3_VFS_CREATE);
+    assert_eq!(serve_delete_reply(&gate, &delete_out, true), D3_VFS_DELETE);
+    assert_eq!(gate.on_unmount(), D3_OP_DONE);
+    assert_eq!(serve_create_reply(&gate, &create_out, true), D3_OP_ERR);
+    assert_eq!(serve_delete_reply(&gate, &delete_out, true), D3_OP_ERR);
+    // A failed probe leaves the gate unmounted — mutations still ERR.
+    assert_eq!(gate.on_remount(false), D3_OP_ERR);
+    assert_eq!(serve_create_reply(&gate, &create_out, true), D3_OP_ERR);
+    assert_eq!(gate.on_remount(true), D3_OP_DONE);
+    assert_eq!(serve_create_reply(&gate, &create_out, true), D3_VFS_CREATE);
+    assert_eq!(serve_delete_reply(&gate, &delete_out, true), D3_VFS_DELETE);
+}

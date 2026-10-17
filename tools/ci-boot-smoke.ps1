@@ -400,7 +400,24 @@ $MarkerProfiles = [ordered]@{
         # the ordered sequence so the existing 32-marker chain is
         # byte-identical.
         '[D3] client create via server: PASS files=5',
-        '[D3] client delete via server: PASS files=4'
+        '[D3] client delete via server: PASS files=4',
+        # Lane-02 created-file persistence + recreate lifecycle (D3 wire):
+        # CREATE persist.bin (distinct payload), SYNC, then UNMOUNT →
+        # REMOUNT — the minted entry must re-probe out of the persisted
+        # superblock (LIST=5, STAT hit, byte-verified extent on a fresh
+        # handle). DELETE + UNMOUNT → REMOUNT again: the shrunk table is
+        # what persists — LIST=4 and a STAT miss on the NEW mount, not
+        # just the dropped one. Finally recreate persist.bin at a new
+        # byte_len (256) as a fresh tail entry: STAT reports the new
+        # length, the readback's padded chunk extent is bounded by it
+        # (288 wire B — a stale 512-byte entry would stream 528), and a
+        # closing DELETE returns the image to its four-entry ground
+        # truth. Additive at the END — the 34-marker chain above stays
+        # byte-identical; the intermediate unmount/remount prints are
+        # not added (they already occur earlier in the chain).
+        '[D3] client persisted create: PASS files=5 bytes=512',
+        '[D3] client persisted tombstone: PASS files=4 miss=err',
+        '[D3] client persisted recreate: PASS bytes=256 files=4'
     )
     # storage-d3 (lane-08): the storage-d2 chain plus the queue-lifecycle
     # churn â€” 12 rounds of writeâ†’syncâ†’unmountâ†’remountâ†’readback through
