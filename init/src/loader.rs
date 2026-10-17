@@ -595,6 +595,43 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) -> Result<(), &'static str> {
         return Err("failed to inject driver client endpoint");
     }
 
+    // LANE-08 IRQ stage-1: the interrupt delivery pair. Slot 6 is the
+    // Notification the kernel signals when the virtio-blk MSI-X vector
+    // arrives; slot 7 is a narrowed Interrupt capability covering exactly
+    // VIRTIO_BLK_IRQ_TOKEN (the badge packs (end<<16)|start, same
+    // convention as the keyboard IRQ-1 mint). Both are minted into the
+    // child CSpace — the driver binds them at init and falls back to
+    // polling if the bind is refused. Failing HERE is a spawn error (the
+    // contract is ours to provide), while a refused BIND in the driver is
+    // a graceful degrade — that asymmetry is deliberate.
+    let irq_notif_slot = provider_endpoint_slot + 2; // init slot 332
+    if crate::runtime::retype_notification(irq_notif_slot) == u64::MAX {
+        return Err("failed to allocate driver IRQ notification");
+    }
+    guard.track(irq_notif_slot);
+    if cnode_mint(
+        irq_notif_slot,
+        cnode_slot,
+        libveridian::types::CHILD_CSPACE_VIRTIO_IRQ_NOTIF_SLOT,
+        libveridian::types::CapRights::RW.0,
+        0,
+    ) == u64::MAX
+    {
+        return Err("failed to inject driver IRQ notification");
+    }
+    let irq_token = veridian_shared::slot_layout::VIRTIO_BLK_IRQ_TOKEN;
+    let irq_badge = (irq_token << 16) | irq_token;
+    if cnode_mint(
+        veridian_shared::syscall_abi::CSPACE_INTERRUPT_SLOT,
+        cnode_slot,
+        libveridian::types::CHILD_CSPACE_VIRTIO_IRQ_CAP_SLOT,
+        libveridian::types::CapRights::RW.0,
+        irq_badge,
+    ) == u64::MAX
+    {
+        return Err("failed to mint driver IRQ capability");
+    }
+
     let mut current_frame_slot = frame_alloc_start;
     map_elf_image(&image, vspace_phys, &mut current_frame_slot, &mut guard)?;
 

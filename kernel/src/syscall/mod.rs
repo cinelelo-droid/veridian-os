@@ -2514,7 +2514,21 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 None => {
                     #[cfg(feature = "r01c2-smp-migration")]
                     scheduler::r01c2_note_notification_wait(current_idx);
+                    // Lane-08 IRQ stage-1: R15 carries an optional bounded
+                    // deadline (us; 0 = forever). Arming is identical to the
+                    // IPC arms — a notification-timeout expiry wakes the
+                    // waiter with SYS_ERR_IPC_TIMEOUT via the same
+                    // generation-gated purge, and a signal that beats the
+                    // deadline drains it exactly like an IPC response does.
+                    // The latch + drain ordering means a completion racing
+                    // the deadline is still observed: either the signal wins
+                    // (word latched, waiter wakes with bits) or the expiry
+                    // wins (timeout) — never both silently.
+                    arm_ipc_timeout_from_frame(frame);
                     scheduler::block_current(ThreadState::BlockedOnNotification);
+                    if ipc_timed_out() {
+                        return SYS_ERR_IPC_TIMEOUT;
+                    }
                     let resumed_idx = match scheduler::current_thread_idx() {
                         Some(idx) => idx,
                         None => return u64::MAX,
@@ -3229,16 +3243,29 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             };
             let badge = frame.rdx;
 
-            // The Interrupt cap encodes a 0..=255 source range; only values
-            // the I/O APIC actually implements may reach its register window
-            // (an out-of-range index wraps the u8 `2*irq` select arithmetic).
-            if !crate::arch::x86_64::ioapic::irq_in_range(irq) {
-                crate::serial_println!(
-                    "[SYSCALL] SYS_INTERRUPT_BIND: IRQ {} not implemented by the I/O APIC",
-                    irq
-                );
-                return u64::MAX;
-            }
+            // Lane-08 IRQ stage-1: is this IRQ a claimed message-signalled
+            // token? MSI-X deliveries write straight to the LAPIC — there is
+            // no IOAPIC redirection entry behind the token, so the GSI-range
+            // check and the `configure_irq` below are both skipped for it.
+            // The token still occupies a BOUND_INTERRUPTS slot: that is the
+            // registry `trigger_hardware_interrupt` consults on vector
+            // dispatch, and the notification/badge semantics are identical
+            // either way.
+            let delivery = if irq_is_msix(irq) {
+                IrqDelivery::Msix
+            } else {
+                // The Interrupt cap encodes a 0..=255 source range; only values
+                // the I/O APIC actually implements may reach its register window
+                // (an out-of-range index wraps the u8 `2*irq` select arithmetic).
+                if !crate::arch::x86_64::ioapic::irq_in_range(irq) {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_INTERRUPT_BIND: IRQ {} not implemented by the I/O APIC",
+                        irq
+                    );
+                    return u64::MAX;
+                }
+                IrqDelivery::IoApic
+            };
 
             let mut registry = BOUND_INTERRUPTS.lock();
             for slot in registry.iter() {
@@ -3260,6 +3287,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         irq,
                         notification: notification_cap.clone(),
                         badge,
+                        delivery,
                     });
                     bound_ok = true;
                     break;
@@ -3267,21 +3295,34 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             }
 
             if bound_ok {
-                // IRQ_BASE + irq must stay a valid IDT vector — irq is
-                // already bounded to <= 0x7F by irq_in_range, so the add
-                // cannot wrap, but keep the checked form explicit.
-                let Some(vector) = crate::arch::x86_64::pic::IRQ_BASE.checked_add(irq) else {
-                    crate::serial_println!(
-                        "[SYSCALL] SYS_INTERRUPT_BIND: IRQ {} has no allocatable vector",
-                        irq
-                    );
-                    return u64::MAX;
-                };
-                crate::arch::x86_64::ioapic::configure_irq(irq, vector, 0, true);
+                match delivery {
+                    IrqDelivery::Msix => {
+                        // Message-signalled: the table entry was programmed
+                        // at provisioning time and the vector arrives via the
+                        // LAPIC — nothing to configure. A stray RTE write
+                        // here would arm a GSI the device never uses.
+                    }
+                    IrqDelivery::IoApic => {
+                        // IRQ_BASE + irq must stay a valid IDT vector — irq is
+                        // already bounded to <= 0x7F by irq_in_range, so the add
+                        // cannot wrap, but keep the checked form explicit.
+                        let Some(vector) =
+                            crate::arch::x86_64::pic::IRQ_BASE.checked_add(irq)
+                        else {
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_INTERRUPT_BIND: IRQ {} has no allocatable vector",
+                                irq
+                            );
+                            return u64::MAX;
+                        };
+                        crate::arch::x86_64::ioapic::configure_irq(irq, vector, 0, true);
+                    }
+                }
 
                 crate::serial_println!(
-                    "[SYSCALL] SYS_INTERRUPT_BIND: Bound IRQ {} to Notification {} with badge {:#x}",
+                    "[SYSCALL] SYS_INTERRUPT_BIND: Bound IRQ {} ({:?}) to Notification {} with badge {:#x}",
                     irq,
+                    delivery,
                     notification_cap.object_ref,
                     badge
                 );
@@ -5079,6 +5120,15 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
+            // Lane-08 IRQ stage-1: a claimed MSI-X token has no IOAPIC
+            // line behind it — dispatch never masked anything (the
+            // message-signalled write arrived at the LAPIC directly), so
+            // there is nothing to unmask. The ack stays a success no-op:
+            // it exists to keep the driver's drain-then-ack ordering
+            // identical across delivery kinds, not to re-arm hardware.
+            if irq_is_msix(irq) {
+                return 0;
+            }
             // Same bound as SYS_INTERRUPT_BIND: the cap can name IRQs up to
             // 255, but only entries the I/O APIC implements may be touched.
             if !crate::arch::x86_64::ioapic::irq_in_range(irq) {
@@ -5420,11 +5470,16 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     // rolls back the hardware queue (enable=0 + zeroed
                     // GPAs) so a rejected/failed call leaves no armed DMA
                     // surface behind.
+                    // Lane-08 IRQ stage-1: `queue_msix_vector` is written
+                    // before `queue_enable` inside setup_queue — the
+                    // provisioned MSI-X entry index when the boot path
+                    // armed one, else the 0xFFFF no-vector sentinel.
                     let queue_notify_off = match crate::virtio::transport::mmio::setup_queue(
                         entry.bar_phys,
                         common.offset,
                         setup.index,
                         setup.size,
+                        crate::virtio::msix::queue_msix_word(entry.msix_queue_vector),
                         setup.desc_iova,
                         setup.avail_iova,
                         setup.used_iova,

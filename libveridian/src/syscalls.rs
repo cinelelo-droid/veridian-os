@@ -458,6 +458,64 @@ pub fn virtio_read_isr(cap_cptr: u64) -> Result<u8, ()> {
     }
 }
 
+/// Bind an Interrupt capability to a Notification (lane-08 IRQ stage-1).
+///
+/// Kernel ABI (SYS_INTERRUPT_BIND): RDI = interrupt cap cptr (READ
+/// required), RSI = notification cap cptr (WRITE required), RDX =
+/// notification badge latched into the waiter's word on delivery.
+/// Returns `Ok(())` on success; `Err(())` when the kernel refused the
+/// binding (bad caps, IRQ out of range, already bound) — callers must
+/// treat `Err` as "stay on the polling path", never as fatal.
+#[inline(always)]
+pub fn interrupt_bind(irq_cptr: u64, notif_cptr: u64, badge: u64) -> Result<(), ()> {
+    let ret = unsafe { syscall(SYS_INTERRUPT_BIND, irq_cptr, notif_cptr, badge, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(()) }
+}
+
+/// Acknowledge a bound interrupt line (lane-08 IRQ stage-1).
+///
+/// Kernel ABI (SYS_IRQ_ACK): RDI = the SAME Interrupt cap cptr used at
+/// bind time. For IOAPIC-backed lines this unmasks the redirection
+/// entry; for message-signalled (MSI-X) deliveries it is bookkeeping
+/// parity only — the kernel skips the unmask because nothing masked the
+/// line at dispatch. Always invoked AFTER the used-ring drain in the
+/// driver's wait loop (drain-then-ack).
+#[inline(always)]
+pub fn irq_ack(irq_cptr: u64) -> Result<(), ()> {
+    let ret = unsafe { syscall(SYS_IRQ_ACK, irq_cptr, 0, 0, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(()) }
+}
+
+/// Bounded `SYS_WAIT` on a notification (lane-08 IRQ stage-1).
+///
+/// Same ABI as [`wait`] except R15 carries `timeout_us` (0 = block
+/// forever, identical to `wait`). Returns the latched notification word
+/// on wake, `SYS_ERR_IPC_TIMEOUT` (`u64::MAX - 1`) when the deadline
+/// expires, or `u64::MAX` on cap-lookup failure. A nonzero word latched
+/// before the call still returns immediately regardless of the
+/// deadline — the timeout only bounds the *blocking* path.
+#[inline(always)]
+pub fn wait_timeout(notification_cptr: u64, timeout_us: u64) -> u64 {
+    let ret: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_WAIT => ret,
+            inout("rdi") notification_cptr => _,
+            inout("rsi") 0u64 => _,
+            inout("rdx") 0u64 => _,
+            inout("r10") 0u64 => _,
+            inout("r8") 0u64 => _,
+            inout("r9") 0u64 => _,
+            in("r15") timeout_us,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    ret
+}
+
 /// Get VirtIO device status.
 #[inline(always)]
 pub fn virtio_get_status(cap_cptr: u64) -> Result<u8, ()> {
