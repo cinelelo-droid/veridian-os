@@ -231,10 +231,10 @@ negotiation seam's `last_negotiation_error` discipline.
   byte-identical retransmission → `DuplicateIdentical` (counted,
   retained response replayed on TX when one exists); same id,
   different content → `RequestConflict` refused.
-- Orphan responses are **refused** — the bound
-  `OutboundRequestTracker` has no record (this seam still emits no
-  host→guest requests), so every well-formed response is
-  `OrphanResponse`.
+- Orphan responses are **refused** — a response whose id
+  `send_request` never allocated has no retained record, so it is
+  `OrphanResponse` (the emit seam below now produces real records;
+  the orphan verdict still owns every unregistered id).
 - Feature/direction/epoch/version gates are **real**: unnegotiated
   kind → `FeatureNotNegotiated`; supervisor→guest kind arriving
   guest→supervisor → `WrongDirection`; foreign epoch → `InvalidEpoch`;
@@ -253,15 +253,15 @@ negotiation seam's `last_negotiation_error` discipline.
   retained response (idempotent delivery). This is the only new
   byte-producing path; refusals fabricate nothing.
 
-**Still absent (honest limits):** no host→guest *request* emit exists,
-so `OutboundRequestTracker` can only ever return `OrphanResponse`
-here — response *admission* is unverifiable until a send path lands;
-admitted requests park in the ledger (`Validated`) with no operation
-dispatcher above them — admission is not execution; a guest-local
-channel can never bind (`NEGOTIATE_VERSION` receive is not wired —
-the SVM channel is always supervisor-local); `NegotiateVersion`,
-`ResetEpoch` and `ReportHealth`/`ReportCrash` have no inbound channel
-tests yet (they route through the same `admit_*` paths).
+**Still absent (honest limits):** admitted requests park in the
+ledger (`Validated`) with no operation dispatcher above them —
+admission is not execution; a guest-local channel can never bind
+(`NEGOTIATE_VERSION` receive is not wired — the SVM channel is
+always supervisor-local); `NegotiateVersion`, `ResetEpoch` and
+`ReportHealth`/`ReportCrash` have no inbound channel tests yet
+(they route through the same `admit_*` paths); `send_request`
+accepts only schema-encoded ratified kinds — extension-frame emits
+are out of scope at this seam.
 
 **Tests flipped** (pin the new verdicts, audit counters unchanged):
 
@@ -326,3 +326,83 @@ crate **1675 / 1706, 0 failed** both ways (one unrelated flake:
 dead_owner` failed once under parallel load, passes in isolation and
 on re-run — the shared-statics race class documented in
 `lib.rs::test_sync`; no channel test touches shared statics).
+
+## Host gate — host→guest emit seam (`send_request`)
+
+The admission binding above left the outbound tracker with no way to
+hold records — every response was `OrphanResponse` by construction.
+This round added the emit half: `GuestChannel::send_request(kind,
+payload, deadline)` prepares a retained `OutboundRequest` through the
+tracker's new generic entry (`prepare_request` → the same
+`prepare_record` checks the typed `prepare_*` paths run: direction,
+feature gating, kind, payload schema, deadline sanity), serializes it
+with the production `encode_request` at the session's selected
+version, queues the frame on TX, and drives the record
+`Prepared → SendAttempted → SendAccepted → Pending` — the exact
+adapter send contract `phase5-gcp-adapter` models (the complete
+enqueue IS the send: attempted, accepted into the transport queue,
+now awaiting the response). From there a peer response carrying the
+returned request id meets the tracker's own verdicts:
+`Accepted`/`DuplicateIdentical`/`LateResponse`, while an id never
+sent stays `OrphanResponse`.
+
+**Fail-closed details:**
+
+- Pre-binding sends (pre-`Ready`, unbindable session, post-`fail()`)
+  are refused `ChannelError::Admission(Inactive)` — nothing queued,
+  nothing retained, `send_refused` counted, `last_admission_error`
+  retains the reason exactly like an inbound refusal.
+- Tracker verdicts pass through unchanged — `WrongDirection`,
+  `FeatureNotNegotiated`, `InvalidPayload`, `InvalidDeadline`,
+  `ResourceExhausted` — no parallel emit-side logic.
+- A TX queue that cannot hold the whole frame truncates it; a
+  fragment is wire garbage the peer resyncs past, so the record is
+  terminalized `NotSent` and the send refused `TransportLost` — no
+  live record may correlate a response to bytes never delivered.
+- `tick` now also pumps `outbound.expire(now)` inside the bound
+  guard: a sent request's deadline rides the same caller clock as the
+  negotiation deadline — `Pending → OutcomeUnknown` (etc.) at the
+  boundary, and a late answer is the tracker's `LateResponse`,
+  recorded on the record, never reopening it.
+- Response dispositions are counted distinctly now:
+  `admitted_responses` (`Accepted` on a live record),
+  `duplicate_responses` (`DuplicateIdentical` replay — idempotent),
+  `late_responses` (first answer after a terminal-unknown outcome).
+  `sent_requests`/`send_refused` audit the emit side.
+- `send_request` syncs the tracker clock (`expire(last_tick)`) before
+  preparing, so an already-elapsed deadline is refused
+  `InvalidDeadline` at send time rather than expiring on the next
+  pump.
+
+**Tests added** (`gcp_channel_tests.rs` — "Host → guest emit seam"):
+
+- `channel_send_request_emits_wire_frame_and_response_admits` — the
+  first host-originated round trip: emitted frame decoded off TX
+  (kind/id/epoch/flags/version/payload all asserted), record
+  `Pending`, guest response → `Accepted` → `Completed(OK)`.
+- `channel_response_for_never_sent_id_is_still_orphan` — adjacent id
+  with a live outstanding record → `OrphanResponse`.
+- `channel_send_request_before_ready_is_refused_inactive` —
+  `Init`/`HelloSent`/post-`fail()` sends → `Inactive`; nothing queued
+  or retained.
+- `channel_send_request_passes_through_the_trackers_verdicts` —
+  guest-originated kind → `WrongDirection`; short payload →
+  `InvalidPayload`; TX untouched.
+- `channel_send_duplicate_payloads_allocate_distinct_outstanding` —
+  byte-identical sends → distinct live ids; out-of-order responses
+  admit per id; replay → `DuplicateIdentical`; conflicting replay →
+  `ConflictingResponse`.
+- `channel_send_request_deadline_expires_on_tick` — `Pending` at
+  t=59, `OutcomeUnknown` at t=60; late response → `LateResponse`
+  recorded, not re-admitted; elapsed-deadline send →
+  `InvalidDeadline` at send time.
+- `channel_send_request_truncated_by_tx_queue_is_not_sent` — 100 B TX
+  cap, full queue → `TransportLost`, record `NotSent`, response →
+  `InvalidTransition` refused.
+
+Test counts: **43 passed (default) / 53 passed (`gcp-exec`)**; full
+crate **1682 / 1713, 0 failed** both ways (`phase5-gcp-adapter` 19/19
+green — `prepare_request` is additive). Same unrelated flake class as
+above (`r19_untyped_a3::dma_pinned_frame_pins_its_parent_untyped`
+failed once under parallel load this round — passes in isolation and
+on re-run; no channel test touches the untyped/DMA path).
