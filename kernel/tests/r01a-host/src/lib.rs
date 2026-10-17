@@ -6798,3 +6798,9 @@ pub mod gcp_channel_tests;
 // Lane 09 (memory-mm): MAP_ANON flag-namespace parity + agent-memory
 // grant-tank ceiling audit gates.
 pub mod mm_agent_mem_ceiling;
+
+// Lane 09 (memory-mm): spawn OOM/exhaustion rollback — SpawnGuard
+// journal coverage in the loader, retype_into_slot watermark restore on
+// alloc/insert failure (real CapabilitySpace via #[path]), spawn_component
+// teardown ordering, and the theoretical concurrent-spawn ceiling.
+pub mod mm_spawn_rollback;
