@@ -75,6 +75,7 @@ fn set(w: &mut Workspace, target: Target, top: usize) {
 pub fn target(w: &Workspace) -> Option<Target> {
     match w.active {
         App::Notes => Some(Target::Notes),
+        App::Files if w.files.inspection.is_some()=>None,
         App::Files if w.files.preview.is_some() => Some(Target::Preview),
         App::Files => Some(Target::Files),
         App::Processes => Some(Target::Monitor),

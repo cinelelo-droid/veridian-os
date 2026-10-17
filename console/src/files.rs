@@ -89,6 +89,7 @@ pub enum Change {
     Import,
     Remove([u8; 32]),
     Copy(crate::file_copy::Source),
+    Inspect(Row),
 }
 pub struct Browser {
     pub root: Root,
@@ -97,6 +98,7 @@ pub struct Browser {
     pub selected: Option<usize>,
     pub page: usize,
     pub preview: Option<Preview>,
+    pub inspection: Option<crate::file_inspect::Inspection>,
     token: usize,
     pub query: crate::buffer::Buffer<32>,
     pub searching: bool,
@@ -113,6 +115,7 @@ impl Browser {
             selected: None,
             page: 0,
             preview: None,
+            inspection: None,
             token: 0,
             query: crate::buffer::Buffer::new(),
             searching: false,
@@ -122,6 +125,7 @@ impl Browser {
         }
     }
     pub fn begin(&mut self, root: Root, token: usize) {
+        self.inspection = None;
         self.root = root;
         self.token = token;
         self.loading = true;
@@ -148,8 +152,29 @@ impl Browser {
         true
     }
     pub fn begin_preview(&mut self, name: [u8; 32], token: usize) {
+        self.inspection = None;
         self.token = token;
         self.preview = Some(Preview::new(name));
+    }
+    pub fn inspect(&self) -> Change {
+        self.selected_row()
+            .filter(|row| !row.directory)
+            .map(|row| Change::Inspect(*row))
+            .unwrap_or(Change::None)
+    }
+    pub fn begin_inspection(&mut self, row: Row, token: usize) {
+        self.token = token;
+        self.preview = None;
+        self.inspection = Some(crate::file_inspect::Inspection::new(self.root, row, token));
+    }
+    pub fn complete_inspection(
+        &mut self,
+        token: usize,
+        report: crate::file_inspect::Report,
+    ) -> bool {
+        self.inspection
+            .as_mut()
+            .is_some_and(|info| info.complete(token, report))
     }
     pub fn complete_preview(&mut self, token: usize, data: Data) -> bool {
         if token != self.token {
@@ -239,6 +264,9 @@ impl Browser {
         }
     }
     pub fn navigate(&mut self, key: Navigation) -> Change {
+        if self.inspection.is_some() {
+            return Change::None;
+        }
         if let Some(preview) = self.preview.as_mut() {
             return if preview.advance(matches!(key, Navigation::Down | Navigation::PageDown)) {
                 Change::Paint
@@ -271,6 +299,27 @@ impl Browser {
         Change::Paint
     }
     pub fn click(&mut self, x: usize, y: usize) -> Change {
+        if self.inspection.is_some() {
+            if inside(DISK, x, y) {
+                return Change::Load(Root::Disk);
+            }
+            if inside(RAM, x, y) {
+                return Change::Load(Root::Ram);
+            }
+            if inside(REFRESH, x, y) {
+                return self.key(27);
+            }
+            if inside(crate::file_inspect::CLOSE, x, y) {
+                return self.key(27);
+            }
+            if inside(crate::file_inspect::REFRESH, x, y) {
+                return self.key(b'r');
+            }
+            return Change::None;
+        }
+        if inside(crate::file_inspect::OPEN, x, y) && self.preview.is_none() {
+            return self.inspect();
+        }
         if inside(COPY, x, y) && self.preview.is_none() {
             return self.copy();
         }
@@ -355,6 +404,19 @@ impl Browser {
         }
     }
     pub fn key(&mut self, byte: u8) -> Change {
+        if let Some(info) = self.inspection.as_ref() {
+            return match byte {
+                27 => {
+                    self.inspection = None;
+                    Change::Paint
+                }
+                b'r' | b'R' => Change::Inspect(info.row),
+                _ => Change::None,
+            };
+        }
+        if byte == 16 && !self.searching && self.preview.is_none() {
+            return self.inspect();
+        }
         if self.searching {
             if byte == 27 || byte == b'\n' {
                 self.searching = false;
@@ -440,7 +502,7 @@ impl Browser {
         button(
             pixels,
             REFRESH,
-            if self.preview.is_some() {
+            if self.preview.is_some() || self.inspection.is_some() {
                 b"Voltar"
             } else {
                 b"Atualizar"
@@ -448,7 +510,20 @@ impl Browser {
             false,
             theme,
         );
+        if let Some(info) = self.inspection.as_ref() {
+            info.paint(pixels, theme);
+            return;
+        }
         button(pixels, NEW_NOTE, b"Nova nota", false, theme);
+        if self.preview.is_none() && matches!(self.inspect(), Change::Inspect(_)) {
+            button(
+                pixels,
+                crate::file_inspect::OPEN,
+                b"Propriedades",
+                false,
+                theme,
+            );
+        }
         if self.preview.is_none() && matches!(self.copy(), Change::Copy(_)) {
             button(pixels, COPY, b"Copiar p/ RAM", false, theme);
         }

@@ -11,6 +11,7 @@ pub enum Event {
     Overview,
     Activity,
     DocumentNext(bool),
+    Text(crate::text_navigation::Command, bool),
     Click(usize, usize),
     Pointer(crate::pointer_events::Intent),
     Key(u8),

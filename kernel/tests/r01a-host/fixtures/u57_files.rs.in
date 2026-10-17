@@ -175,7 +175,9 @@ fn u57_file_scene_is_strip_equivalent_with_long_names_numbers_and_themes() {
         }
         assert_eq!(full.pixels, progressive.pixels);
         assert!(full.pixels[800 * 600..].iter().all(|&v| v == 0xdeadbeef));
-        assert_eq!(full.pixels[110 * 800 + 400], theme.palette.paper);
+        // U68 places the Properties control at the old paper sample.
+        assert_eq!(full.pixels[110 * 800 + 350], theme.palette.paper);
+        assert_eq!(full.pixels[110 * 800 + 400], theme.palette.menu);
     }
     let mut digits = [0; 20];
     assert_eq!(files::number(u64::MAX, &mut digits), b"18446744073709551615");

@@ -12727,6 +12727,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_u65", /* Native bounded partial composition. */
         "r_u66", /* Native pointer selection and scrolling. */
         "r_u67", /* Native productivity tools. */
+        "r_u68", /* Native desktop toolkit. */
         /* Re-aim (u40) */
         "r_u4", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_u5", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -13147,6 +13148,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| U65 |", /* Native damaged-region END row. */
         "| U66 |", /* Native pointer workbench END row. */
         "| U67 |", /* Native productivity tools END row. */
+        "| U68 |", /* Native desktop toolkit END row. */
         "| U4 |",
         "| U5 |",
         "| U6 |",
@@ -32299,3 +32301,5 @@ pub mod r_u65;
 pub mod r_u66;
 
 pub mod r_u67;
+
+pub mod r_u68;

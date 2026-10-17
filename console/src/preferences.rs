@@ -8,6 +8,9 @@ use crate::{
 };
 pub const APPEARANCE: Rect = Rect::new(52, 118, 140, 32);
 pub const INFORMATION: Rect = Rect::new(52, 162, 140, 32);
+pub const ACCESSIBILITY: Rect = Rect::new(52, 206, 140, 32);
+pub const CONTRAST: Rect = Rect::new(232, 192, 460, 44);
+pub const CARET: Rect = Rect::new(232, 254, 460, 44);
 pub const RESET: Rect = Rect::new(232, 432, 200, 32);
 pub fn choice(index: usize) -> Rect {
     Rect::new(232 + (index % 2) * 250, 192, 222, 160)
@@ -15,15 +18,40 @@ pub fn choice(index: usize) -> Rect {
 pub struct Preferences {
     pub information: bool,
     pub focused: usize,
+    pub accessibility_page: bool,
+    pub access: crate::accessibility::Settings,
 }
 impl Preferences {
     pub const fn new() -> Self {
         Self {
             information: false,
             focused: 0,
+            accessibility_page: false,
+            access: crate::accessibility::Settings::new(),
         }
     }
     pub fn key(&mut self, byte: u8) -> Option<usize> {
+        if byte == b'\t' {
+            if self.accessibility_page {
+                self.accessibility_page = false;
+                self.information = false;
+            } else if self.information {
+                self.information = false;
+                self.accessibility_page = true;
+            } else {
+                self.information = true;
+            }
+            return None;
+        }
+        if self.accessibility_page {
+            match byte {
+                b'c' | b'C' => self.access.contrast = !self.access.contrast,
+                b'b' | b'B' => self.access.caret = !self.access.caret,
+                b'0' => self.access = crate::accessibility::Settings::new(),
+                _ => {}
+            }
+            return None;
+        }
         match byte {
             b'1'..=b'9' => {
                 let index = (byte - b'1') as usize;
@@ -36,7 +64,6 @@ impl Preferences {
                 self.focused = 0;
                 return Some(0);
             }
-            b'\t' => self.information = !self.information,
             b'\r' | b'\n' if !self.information => return Some(self.focused),
             _ => {}
         }
@@ -51,11 +78,30 @@ impl Preferences {
         };
     }
     pub fn click(&mut self, x: usize, y: usize) -> Option<usize> {
+        if controls::contains(ACCESSIBILITY, x, y) {
+            self.information = false;
+            self.accessibility_page = true;
+            return None;
+        }
         if controls::contains(APPEARANCE, x, y) {
+            self.accessibility_page = false;
             self.information = false;
         }
         if controls::contains(INFORMATION, x, y) {
+            self.accessibility_page = false;
             self.information = true;
+        }
+        if self.accessibility_page {
+            if controls::contains(CONTRAST, x, y) {
+                self.access.contrast = !self.access.contrast;
+            }
+            if controls::contains(CARET, x, y) {
+                self.access.caret = !self.access.caret;
+            }
+            if controls::contains(RESET, x, y) {
+                self.access = crate::accessibility::Settings::new();
+            }
+            return None;
         }
         if !self.information {
             for index in
@@ -76,7 +122,20 @@ impl Preferences {
     pub fn paint(&self, pixels: &mut impl Pixels, current: &Theme) {
         let p = &current.palette;
         canvas::rect(pixels, 32, 100, 736, 400, Paint::Solid(p.paper));
-        controls::button(pixels, current, APPEARANCE, b"Aparencia", !self.information);
+        controls::button(
+            pixels,
+            current,
+            APPEARANCE,
+            b"Aparencia",
+            !self.information && !self.accessibility_page,
+        );
+        controls::button(
+            pixels,
+            current,
+            ACCESSIBILITY,
+            b"Acessibilidade",
+            self.accessibility_page,
+        );
         controls::button(
             pixels,
             current,
@@ -84,6 +143,64 @@ impl Preferences {
             b"Sobre o sistema",
             self.information,
         );
+        if self.accessibility_page {
+            controls::text(
+                pixels,
+                current,
+                232,
+                124,
+                b"Uma interface mais legivel",
+                false,
+            );
+            controls::text(
+                pixels,
+                current,
+                232,
+                152,
+                b"As opcoes aplicam-se a todas as aplicacoes.",
+                true,
+            );
+            controls::button(
+                pixels,
+                current,
+                CONTRAST,
+                if self.access.contrast {
+                    b"C  Alto contraste: ligado"
+                } else {
+                    b"C  Alto contraste: desligado"
+                },
+                self.access.contrast,
+            );
+            controls::button(
+                pixels,
+                current,
+                CARET,
+                if self.access.caret {
+                    b"B  Cursor de texto: destacado"
+                } else {
+                    b"B  Cursor de texto: normal"
+                },
+                self.access.caret,
+            );
+            controls::text(
+                pixels,
+                current,
+                232,
+                336,
+                b"O alto contraste usa fundos planos e texto forte.",
+                true,
+            );
+            controls::text(
+                pixels,
+                current,
+                232,
+                368,
+                b"Estas preferencias duram a sessao atual.",
+                true,
+            );
+            controls::button(pixels, current, RESET, b"0 Repor acessibilidade", false);
+            return;
+        }
         if self.information {
             for (index, line) in [
                 b"VeridianOS" as &[u8],

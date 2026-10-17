@@ -111,7 +111,7 @@ impl NoteView {
                 Rect::new(
                     64 + col * 8,
                     crate::notes::TEXT_Y + (row - self.top) * 16,
-                    2,
+                    4,
                     14,
                 )
             },

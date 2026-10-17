@@ -23,6 +23,7 @@ static mut DAMAGE: crate::damage::Damage = crate::damage::Damage::new();
 static mut REPORT_PENDING: bool = false;
 static THEME_REQUESTED: AtomicUsize = AtomicUsize::new(0);
 static mut APPLIED_THEME: usize = 0;
+static mut APPLIED_ACCESS: crate::accessibility::Settings = crate::accessibility::Settings::new();
 static POINTER_POSITION: AtomicUsize = AtomicUsize::new(0);
 static mut POINTER: pointer::Pointer = pointer::Pointer::new();
 static mut PAINTED_POSITION: usize = 0;
@@ -425,7 +426,7 @@ unsafe fn accept_document(workspace: &mut crate::workspace::Workspace) -> bool {
 
 // Provider automatic stacks are one page. Keep copied completions out of paint's call chain.
 #[inline(never)]
-unsafe fn route_inputs(workspace: &mut crate::workspace::Workspace) -> bool {
+unsafe fn route_inputs(workspace: &mut crate::workspace::Workspace, desktop: &mut Desktop) -> bool {
     let Some(_input_lease) = crate::lease_input() else {
         return false;
     };
@@ -453,6 +454,12 @@ unsafe fn route_inputs(workspace: &mut crate::workspace::Workspace) -> bool {
                 Command::File(files::Change::Read(name)) => {
                     read_file(&mut workspace.files, name);
                     wake_worker = true;
+                }
+                Command::File(files::Change::Inspect(row)) => {
+                    let token=file_exchange::EXCHANGE.request(file_exchange::Job::Inspect(workspace.files.root,row.name));
+                    workspace.files.begin_inspection(row,token.unwrap_or(0));
+                    if token.is_err() {workspace.files.complete_inspection(0,crate::file_inspect::Report::failed(userland_rt::streams::Error::Busy));}
+                    else {wake_worker=true;}
                 }
                 Command::RefreshMonitor => {
                     match crate::monitor::EXCHANGE.request(()) {
@@ -491,9 +498,11 @@ unsafe fn route_inputs(workspace: &mut crate::workspace::Workspace) -> bool {
                     }
                 }
                 Command::TerminalScroll(pages) => {
-                    if let Some(desktop) = (&mut *(&raw mut DESKTOP)).as_mut() {
-                        if desktop.scroll(pages) { (&mut *(&raw mut DAMAGE)).full(); }
-                    }
+                    if desktop.scroll(pages) { (&mut *(&raw mut DAMAGE)).full(); }
+                }
+                Command::TerminalSearch(event) => {
+                    desktop.search_event(event);
+                    (&mut *(&raw mut DAMAGE)).full();
                 }
                 Command::NextTheme => request_next_theme(),
                 Command::Theme(index) => {
@@ -516,7 +525,7 @@ unsafe fn route_inputs(workspace: &mut crate::workspace::Workspace) -> bool {
             focus_before,
             (focus_before & !255)
                 | workspace.session.visible.map(|app| crate::ui_focus::destination(app,
-                    workspace.launcher.open || workspace.session.panel != crate::session::Panel::None)).unwrap_or(0),
+                    workspace.launcher.open || workspace.session.panel != crate::session::Panel::None || workspace.terminal_search)).unwrap_or(0),
             Ordering::AcqRel,
             Ordering::Acquire,
         );
@@ -559,6 +568,7 @@ unsafe fn accept_files(workspace: &mut crate::workspace::Workspace) {
                 file_exchange::Content::Preview(data) => {
                     browser.complete_preview(completion.token, data)
                 }
+                file_exchange::Content::Inspection(report)=>browser.complete_inspection(completion.token,report),
             };
             if changed {
                 workspace.pointer_capture = None;
@@ -578,14 +588,20 @@ pub fn compose_step() {
         if !ENABLED { return; }
         if let Some(desktop) = (&mut *(&raw mut DESKTOP)).as_mut() {
             let workspace = &mut *(&raw mut WORKSPACE);
-            wake_worker = route_inputs(workspace);
+            wake_worker = route_inputs(workspace,desktop);
+            desktop.search.open=workspace.terminal_search;
+            if workspace.session.visible==Some(App::Terminal) && desktop.search.open && desktop.search.dirty {
+                desktop.refresh_search(None);
+                (&mut *(&raw mut DAMAGE)).full();
+            }
             accept_monitor(workspace);
             accept_files(workspace);
             wake_worker |= accept_document(workspace);
             let requested = THEME_REQUESTED.load(Ordering::Acquire);
-            if requested != APPLIED_THEME {
+            if requested != APPLIED_THEME || workspace.preferences.access != APPLIED_ACCESS {
                 workspace.pointer_capture = None;
-                desktop.set_theme(theme::at_generation(requested));
+                desktop.set_accessible(theme::at_generation(requested),workspace.preferences.access);
+                APPLIED_ACCESS=workspace.preferences.access;
                 APPLIED_THEME = requested;
                 (&mut *(&raw mut DAMAGE)).full();
             }
@@ -621,6 +637,19 @@ pub fn compose_step() {
                 if workspace.session.visible == Some(crate::actions::App::Terminal) {
                     print("[TERMINAL] history="); decimal(desktop.history.len);
                     print(" offset="); decimal(desktop.history.offset); print("\n");
+                    print("[TERMSEARCH] open="); decimal(usize::from(desktop.search.open));
+                    print(" matches="); decimal(desktop.search.count);
+                    print(" row="); decimal(desktop.search.selected.map_or(0,|h|h.row));
+                    print(" col="); decimal(desktop.search.selected.map_or(0,|h|h.col));
+                    print(" query="); if let Ok(q)=core::str::from_utf8(desktop.search.query.value()) { print(q); }
+                    print(" status=ready\n");
+                }
+                print("[A11Y] contrast=");decimal(usize::from(workspace.preferences.access.contrast));
+                print(" caret=");decimal(usize::from(workspace.preferences.access.caret));print(" status=ready\n");
+                if let Some(info)=workspace.files.inspection.as_ref().filter(|_|workspace.active==App::Files) {
+                    print("[PROPERTIES] name=");if let Ok(name)=core::str::from_utf8(info.row.name()) {print(name);}
+                    print(" bytes=");decimal(info.row.size as usize);print(" crc=");decimal(info.result.map_or(0,|r|r.crc as usize));
+                    print(" status=");print(info.result.map_or("loading",|r|r.error.map_or("ready",|e|e.name())));print("\n");
                 }
                 print("[DESKTOP] visible app=");
                 decimal(workspace.active as usize);
@@ -813,6 +842,7 @@ pub fn write(byte: u8) {
                 desktop.write(&mut Hidden, byte);
             } else {
                 desktop.write(&mut NativePixels, byte);
+                if desktop.search.open { (&mut *(&raw mut DAMAGE)).full(); }
             }
         }
     }

@@ -20,9 +20,10 @@ fn text(pixels: &mut impl Pixels, x: usize, y: usize, bytes: &[u8], fg: u32, bg:
 }
 
 pub struct Desktop {
-    theme: &'static Theme,
+    theme: Theme,
     cells: [u8; COLS * ROWS],
     pub history: crate::scrollback::Scrollback,
+    pub search: crate::terminal_search::Search,
     col: usize,
     row: usize,
     escape: u8,
@@ -34,9 +35,10 @@ pub struct Desktop {
 impl Desktop {
     pub const fn new() -> Self {
         Self {
-            theme: &crate::theme::LIGHT,
+            theme: crate::theme::LIGHT,
             cells: [b' '; COLS * ROWS],
             history: crate::scrollback::Scrollback::new(),
+            search: crate::terminal_search::Search::new(),
             col: 0,
             row: 0,
             escape: 0,
@@ -46,35 +48,119 @@ impl Desktop {
         }
     }
 
-    pub fn theme(&self) -> &'static Theme {
-        self.theme
+    pub fn theme(&self) -> &Theme {
+        &self.theme
     }
 
     /// Change appearance only. Text, cursor, pending escapes and echo state survive.
     pub fn set_theme(&mut self, theme: &'static Theme) {
-        self.theme = theme;
+        self.theme = *theme;
+    }
+
+    pub fn set_accessible(&mut self, base: &Theme, settings: crate::accessibility::Settings) {
+        self.theme = crate::accessibility::apply(base, settings);
     }
 
     pub fn paint(&self, pixels: &mut impl Pixels) {
         self.paint_in(pixels, &layout::NATIVE);
     }
     pub fn paint_in(&self, pixels: &mut impl Pixels, layout: &layout::Layout) {
-        components::scene(pixels, self.theme, layout);
+        components::scene(pixels, &self.theme, layout);
         self.repaint(pixels);
-        components::toolbar(pixels, self.theme, layout, 0);
-        components::readiness(pixels, self.theme, layout, true);
+        components::toolbar(pixels, &self.theme, layout, 0);
+        components::readiness(pixels, &self.theme, layout, true);
         self.history_controls(pixels, layout);
     }
 
     pub fn history_controls(&self, pixels: &mut impl Pixels, layout: &layout::Layout) {
+        crate::controls::button(
+            pixels,
+            &self.theme,
+            layout::Rect::new(440, layout.window.y + 8, 80, 24),
+            b"Procurar",
+            self.search.open,
+        );
         for (x, label) in [(530, b"Acima" as &[u8]), (608, b"Abaixo"), (686, b"Direto")] {
             crate::controls::button(
                 pixels,
-                self.theme,
+                &self.theme,
                 layout::Rect::new(x, layout.window.y + 8, 70, 24),
                 label,
                 x == 686 && self.history.offset == 0,
             );
+        }
+        if self.search.open {
+            use crate::{controls, terminal_search as s};
+            rect(
+                pixels,
+                32,
+                508,
+                736,
+                20,
+                Paint::Solid(self.theme.palette.paper),
+            );
+            controls::button(pixels, &self.theme, s::QUERY, b"", true);
+            crate::canvas::label(
+                pixels,
+                40,
+                510,
+                self.search.query.value(),
+                MONO,
+                self.theme.palette.paper,
+                Paint::Solid(self.theme.palette.accent),
+            );
+            rect(
+                pixels,
+                40 + self.search.query.cursor * 8,
+                510,
+                crate::accessibility::caret_width(&self.theme),
+                16,
+                Paint::Solid(self.theme.palette.paper),
+            );
+            controls::number(pixels, &self.theme, 320, 510, self.search.count as u64);
+            controls::button(pixels, &self.theme, s::PREVIOUS, b"Anterior", false);
+            controls::button(pixels, &self.theme, s::NEXT, b"Seguinte", false);
+            controls::button(pixels, &self.theme, s::CLOSE, b"Fechar (Esc)", false);
+        }
+    }
+    pub fn refresh_search(&mut self, advance: Option<bool>) {
+        self.search.refresh(&self.history, &self.cells, advance);
+        if let Some(hit) = self.search.selected {
+            self.history.offset = self.history.len.saturating_sub(hit.row);
+        }
+    }
+    pub fn search_event(&mut self, event: crate::desktop_events::Event) {
+        use crate::{controls, desktop_events::Event as E, terminal_search as s};
+        match event {
+            E::Key(6) => {
+                self.search.open = true;
+                self.refresh_search(None);
+            }
+            E::Key(27) => self.search.open = false,
+            E::Key(b'\n') | E::Navigate(crate::keyboard::Navigation::Down) => {
+                self.refresh_search(Some(false))
+            }
+            E::Navigate(crate::keyboard::Navigation::Up) => self.refresh_search(Some(true)),
+            E::Edit(key) => self.search.query.edit(key),
+            E::Key(byte) => {
+                if self.search.query.key(byte) {
+                    self.search.selected = None;
+                    self.refresh_search(None);
+                }
+            }
+            E::Click(x, y) => {
+                if controls::contains(s::PREVIOUS, x, y) {
+                    self.refresh_search(Some(true));
+                } else if controls::contains(s::NEXT, x, y) {
+                    self.refresh_search(Some(false));
+                } else if controls::contains(s::CLOSE, x, y) {
+                    self.search.open = false;
+                } else if controls::contains(layout::Rect::new(440, 0, 80, 100), x, y) {
+                    self.search.open = true;
+                    self.refresh_search(None);
+                }
+            }
+            _ => {}
         }
     }
     pub fn scroll(&mut self, pages: i8) -> bool {
@@ -82,21 +168,32 @@ impl Desktop {
     }
 
     pub fn toolbar(&self, pixels: &mut impl Pixels, active: u8) {
-        components::toolbar(pixels, self.theme, &layout::NATIVE, active);
+        components::toolbar(pixels, &self.theme, &layout::NATIVE, active);
     }
 
     pub fn readiness(&self, pixels: &mut impl Pixels, ready: bool) {
-        components::readiness(pixels, self.theme, &layout::NATIVE, ready);
+        components::readiness(pixels, &self.theme, &layout::NATIVE, ready);
     }
 
     fn cell(&self, pixels: &mut impl Pixels, col: usize, row: usize) {
+        let selected = self
+            .search
+            .highlighted(self.history.len - self.history.offset + row, col);
         text(
             pixels,
             layout::NATIVE.terminal.x + col * CELL_WIDTH,
             layout::NATIVE.terminal.y + row * CELL_HEIGHT,
             &self.history.line(&self.cells, row)[col..col + 1],
-            self.theme.palette.ink,
-            self.theme.palette.paper,
+            if selected {
+                self.theme.palette.paper
+            } else {
+                self.theme.palette.ink
+            },
+            if selected {
+                self.theme.palette.accent
+            } else {
+                self.theme.palette.paper
+            },
         );
     }
 
@@ -110,15 +207,17 @@ impl Desktop {
     }
 
     fn cursor(&self, pixels: &mut impl Pixels, visible: bool) {
-        if self.history.offset != 0 {
+        if self.history.offset != 0 || self.search.open {
             return;
         }
         rect(
             pixels,
             layout::NATIVE.terminal.x + self.col * CELL_WIDTH,
-            layout::NATIVE.terminal.y + self.row * CELL_HEIGHT + 14,
+            layout::NATIVE.terminal.y
+                + self.row * CELL_HEIGHT
+                + if self.theme.strong_caret { 12 } else { 14 },
             CELL_WIDTH,
-            2,
+            if self.theme.strong_caret { 4 } else { 2 },
             Paint::Solid(if visible {
                 self.theme.palette.accent
             } else {
@@ -140,6 +239,7 @@ impl Desktop {
     }
 
     pub fn write(&mut self, pixels: &mut impl Pixels, byte: u8) {
+        self.search.invalidate();
         self.cursor(pixels, false);
         if self.escape != 0 {
             if self.escape == 1 {

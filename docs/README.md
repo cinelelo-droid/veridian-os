@@ -151,3 +151,5 @@ commit it names, not a standing contract.
 - [U66 interação com o rato](U66_POINTER_WORKBENCH.md) — seleção por arrasto, barras comuns e cancelamento ordenado de gestos.
 
 - [Native productivity tools: terminal history, Notes replacement and file copies](U67_NATIVE_PRODUCTIVITY.md).
+
+- [Native desktop toolkit: Terminal search, editor navigation, file properties and accessibility](U68_DESKTOP_TOOLKIT.md).

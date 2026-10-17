@@ -164,7 +164,9 @@ fn u59_settings_keyboard_and_mouse_use_the_theme_catalogue() {
     assert!(matches!(w.handle(desktop_events::Event::Click(area.x,area.y)),workspace::Command::Theme(0)));
     w.handle(desktop_events::Event::Key(b'\t'));assert!(w.preferences.information);
     assert!(matches!(w.handle(desktop_events::Event::Key(b'\n')),workspace::Command::Paint));
-    w.handle(desktop_events::Event::Key(b'\t'));w.handle(desktop_events::Event::Navigate(keyboard::Navigation::Down));
+    w.handle(desktop_events::Event::Key(b'\t'));assert!(w.preferences.accessibility_page);
+    w.handle(desktop_events::Event::Key(b'\t'));assert!(!w.preferences.accessibility_page&&!w.preferences.information);
+    w.handle(desktop_events::Event::Navigate(keyboard::Navigation::Down));
     assert!(matches!(w.handle(desktop_events::Event::Key(b'\n')),workspace::Command::Theme(1)));
 }
 #[test]

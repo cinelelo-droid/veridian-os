@@ -108,7 +108,7 @@ impl Dialog {
                 pixels,
                 212 + self.name.cursor * 8,
                 251,
-                2,
+                crate::accessibility::caret_width(theme),
                 14,
                 Paint::Solid(p.accent),
             );

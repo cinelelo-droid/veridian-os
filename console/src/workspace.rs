@@ -13,6 +13,7 @@ pub enum Command {
     NextTheme,
     TerminalByte(u8),
     TerminalScroll(i8),
+    TerminalSearch(Event),
     Save,
     Remove([u8; 32]),
     Copy(crate::file_copy::Source, [u8; 32]),
@@ -33,6 +34,7 @@ pub struct Workspace {
     pub dialog: Option<crate::dialogs::Dialog>,
     pub pending_remove: Option<usize>,
     pub pending_copy: Option<usize>,
+    pub terminal_search: bool,
     pub file_notice: Option<&'static str>,
     files_invalid: bool,
 }
@@ -54,11 +56,13 @@ impl Workspace {
             dialog: None,
             pending_remove: None,
             pending_copy: None,
+            terminal_search: false,
             file_notice: None,
             files_invalid: false,
         }
     }
     pub fn open(&mut self, app: App) -> Command {
+        self.terminal_search = false;
         self.pointer_capture = None;
         self.dialog = None;
         self.active = app;
@@ -70,7 +74,8 @@ impl Workspace {
                 if !self.files_requested
                     || self.files_invalid
                         && self.files.root == files::Root::Ram
-                        && self.files.preview.is_none() =>
+                        && self.files.preview.is_none()
+                        && self.files.inspection.is_none() =>
             {
                 self.files_invalid = false;
                 self.files_requested = true;
@@ -95,6 +100,8 @@ impl Workspace {
             && self.session.panel == crate::session::Panel::None
             && !self.launcher.open
             && self.dialog.is_none()
+            && !self.terminal_search
+            && event != Event::Key(6)
             && matches!(event, Event::Key(_))
     }
     pub fn handle(&mut self, event: Event) -> Command {
@@ -177,6 +184,23 @@ impl Workspace {
         if self.dialog.is_some() {
             return self.modal(event);
         }
+        if self.active == App::Terminal {
+            let search_button = matches!(event,Event::Click(x,y) if controls::contains(crate::layout::Rect::new(440,self.session.layout().window.y+8,80,24),x,y));
+            if event == Event::Key(6) || search_button {
+                self.terminal_search = true;
+            }
+            if search_button {
+                return Command::TerminalSearch(Event::Key(6));
+            }
+            if self.terminal_search {
+                if event == Event::Key(27)
+                    || matches!(event,Event::Click(x,y) if controls::contains(crate::terminal_search::CLOSE,x,y))
+                {
+                    self.terminal_search = false;
+                }
+                return Command::TerminalSearch(event);
+            }
+        }
         if event == Event::Key(27) && self.active == App::Notes && self.notes.escape() {
             return Command::Paint;
         }
@@ -227,6 +251,7 @@ impl Workspace {
                     Event::Navigate(key) => self.notes.navigate(key),
                     Event::SelectEdit(key) => self.notes.select_edit(key),
                     Event::SelectNavigate(key) => self.notes.select_navigate(key),
+                    Event::Text(command, select) => self.notes.text_command(command, select),
                     _ => {}
                 }
                 Command::Paint
@@ -501,6 +526,7 @@ impl Workspace {
             && self.active == App::Files
             && self.files.root == files::Root::Ram
             && self.files.preview.is_none()
+            && self.files.inspection.is_none()
         {
             self.files_invalid = false;
             true

@@ -56,6 +56,26 @@ pub fn run() -> ! {
                     continue;
                 }
             };
+            if let Job::Inspect(root, name) = job {
+                let len = name.iter().position(|&b| b == 0).unwrap_or(32);
+                let mut path = [0; 36];
+                path[..4].copy_from_slice(root.path().as_bytes());
+                path[4..4 + len].copy_from_slice(&name[..len]);
+                let mut scanner = crate::file_inspect::Scanner::new();
+                let result = match core::str::from_utf8(&path[..4 + len]) {
+                    Ok(path) => services::read_file(path, |bytes| scanner.append(bytes)),
+                    Err(_) => Err(userland_rt::streams::Error::Malformed),
+                };
+                let report = scanner.finish(result);
+                while !EXCHANGE.publish(Completion {
+                    token,
+                    content: Content::Inspection(report),
+                }) {
+                    yield_now();
+                }
+                done = token;
+                continue;
+            }
             if let Job::Read(root, name) = job {
                 let len = name.iter().position(|&b| b == 0).unwrap_or(32);
                 let mut path = [0u8; 36];

@@ -41,6 +41,7 @@ pub struct IconPalette {
 
 #[derive(Clone, Copy)]
 pub struct Theme {
+    pub strong_caret: bool,
     pub name: &'static [u8],
     pub palette: Palette,
     pub wallpaper: Wallpaper,
@@ -87,6 +88,7 @@ const ICONS: IconPalette = IconPalette {
 };
 
 pub const LIGHT: Theme = Theme {
+    strong_caret: false,
     name: b"Claro",
     palette: Palette {
         menu: 0xf6f4fa,
@@ -126,6 +128,7 @@ pub const LIGHT: Theme = Theme {
 };
 
 pub const DARK: Theme = Theme {
+    strong_caret: false,
     name: b"Escuro",
     palette: Palette {
         menu: 0x232332,

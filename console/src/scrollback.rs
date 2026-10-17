@@ -31,6 +31,9 @@ impl Scrollback {
     }
     pub fn line<'a>(&'a self, live: &'a [u8], row: usize) -> &'a [u8] {
         let index = self.len - self.offset + row;
+        self.retained(live, index)
+    }
+    pub fn retained<'a>(&'a self, live: &'a [u8], index: usize) -> &'a [u8] {
         if index < self.len {
             &self.cells[(self.first + index) % CAPACITY]
         } else {

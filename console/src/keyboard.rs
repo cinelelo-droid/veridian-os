@@ -5,6 +5,7 @@ pub enum Key {
     Byte(u8),
     Shortcut(u8),
     DocumentNext(bool),
+    Text(crate::text_navigation::Command, bool),
     Navigation(Navigation),
     Edit(Edit),
     SelectEdit(Edit),
@@ -109,6 +110,21 @@ impl Keyboard {
         }
         if released {
             return None;
+        }
+        if self.left_ctrl || self.right_ctrl {
+            use crate::text_navigation::Command as C;
+            let command = match (extended, code) {
+                (true, 0x4b) => Some(C::WordLeft),
+                (true, 0x4d) => Some(C::WordRight),
+                (true, 0x47) => Some(C::Start),
+                (true, 0x4f) => Some(C::End),
+                (false, 0x0e) => Some(C::DeleteBefore),
+                (true, 0x53) => Some(C::DeleteAfter),
+                _ => None,
+            };
+            if let Some(command) = command {
+                return Some(Key::Text(command, self.left_shift || self.right_shift));
+            }
         }
         if extended {
             let key = match code {

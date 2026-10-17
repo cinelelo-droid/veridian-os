@@ -45,8 +45,12 @@ mod components;
 mod controls;
 mod desktop;
 mod scrollback;
+mod terminal_search;
+mod text_navigation;
 mod text_replace;
 mod file_copy;
+mod file_inspect;
+mod accessibility;
 mod desktop_events;
 mod dialogs;
 mod document;
@@ -449,7 +453,7 @@ fn uart_drain_rx() -> u32 {
             let key = unsafe { (&mut *(&raw mut KEYBOARD)).feed(raw) };
             match key {
                 Some(keyboard::Key::Byte(byte)) => {
-                    if graphics::application_focused() {
+                    if graphics::application_focused() || byte == 6 {
                         graphics::request_event(desktop_events::Event::Key(byte));
                         continue;
                     }
@@ -466,6 +470,13 @@ fn uart_drain_rx() -> u32 {
                 }
                 Some(keyboard::Key::DocumentNext(reverse)) => {
                     if graphics::application_focused() {graphics::request_event(desktop_events::Event::DocumentNext(reverse));}
+                }
+                Some(keyboard::Key::Text(command,select)) => {
+                    if graphics::application_focused() {graphics::request_event(desktop_events::Event::Text(command,select));}
+                    else {
+                        let byte=match command {text_navigation::Command::DeleteBefore=>Some(8),text_navigation::Command::DeleteAfter=>Some(127),_=>None};
+                        if let Some(byte)=byte {if rx_push_batch(&[byte]) {rx_echo(byte);n+=1;TOOLBAR_ACTION.store(0,Ordering::Release);}else{print("[CONSOLE] keyboard input refused: ring full\n");}}
+                    }
                 }
                 Some(keyboard::Key::Navigation(key)) => {
                     if graphics::application_focused() || matches!(key, keyboard::Navigation::PageUp | keyboard::Navigation::PageDown) {

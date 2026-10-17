@@ -34,6 +34,8 @@ pub const NEXT: Rect = Rect::new(562, 470, 88, 26);
 pub const CLOSE: Rect = Rect::new(658, 470, 86, 26);
 pub const ADD_TAB: Rect = Rect::new(704, 108, 40, 28);
 pub const REPLACE: Rect = Rect::new(652, 440, 92, 24);
+pub const DUPLICATE_LINE: Rect = Rect::new(56, 470, 148, 26);
+pub const DELETE_LINE: Rect = Rect::new(212, 470, 148, 26);
 pub const TEXT_Y: usize = 212;
 pub fn tab(row: usize) -> Rect {
     Rect::new(48 + row * 162, 108, 156, 28)
@@ -357,6 +359,7 @@ impl Notes {
             false
         }
     }
+    #[inline(never)]
     fn action(&mut self, action: Action) {
         match action {
             Action::Undo | Action::Redo => {
@@ -435,6 +438,7 @@ impl Notes {
             self.anchor.take().is_some()
         }
     }
+    #[inline(never)]
     pub fn key(&mut self, byte: u8) {
         if byte == 18 && !self.search.replace.open {
             self.search.replace.open = true;
@@ -484,6 +488,10 @@ impl Notes {
             }
             return;
         }
+        if byte == 4 || byte == 11 {
+            self.line_action(byte == 4);
+            return;
+        }
         if byte == 1 {
             self.anchor = Some(0);
             self.document.text.cursor = self.document.text.len;
@@ -517,6 +525,42 @@ impl Notes {
             }
             b'\n' | 32..=126 => self.replace(start, end, &[byte]),
             _ => {}
+        }
+    }
+    fn line_action(&mut self, duplicate: bool) {
+        self.history.sync(&self.document, self.revision);
+        let result = if duplicate {
+            crate::text_navigation::duplicate(&mut self.document)
+        } else {
+            crate::text_navigation::delete_line(&mut self.document)
+        };
+        self.edited(result);
+    }
+    pub fn text_command(&mut self, command: crate::text_navigation::Command, select: bool) {
+        use crate::text_navigation::{self as nav, Command as C};
+        if self.search.replace.open || self.search.open && self.search.editing {
+            return;
+        }
+        let cursor = self.document.text.cursor;
+        let target = match command {
+            C::WordLeft | C::DeleteBefore => nav::left(self.document.text.value(), cursor),
+            C::WordRight | C::DeleteAfter => nav::right(self.document.text.value(), cursor),
+            C::Start => 0,
+            C::End => self.document.text.len,
+        };
+        if matches!(command, C::DeleteBefore | C::DeleteAfter) {
+            let (start, end) = self
+                .selection()
+                .unwrap_or((cursor.min(target), cursor.max(target)));
+            self.replace(start, end, &[]);
+        } else {
+            if select {
+                self.anchor.get_or_insert(cursor);
+            } else {
+                self.anchor = None;
+            }
+            self.document.text.cursor = target;
+            self.document.sync_cursor();
         }
     }
     pub fn replace_matches(&mut self, all: bool) {
@@ -602,6 +646,7 @@ impl Notes {
         self.anchor.get_or_insert(self.document.text.cursor);
         self.document.navigate(key);
     }
+    #[inline(never)]
     pub fn click(&mut self, x: usize, y: usize) {
         if self.search.replace.open {
             use crate::text_replace as r;
@@ -625,6 +670,16 @@ impl Notes {
         if controls::contains(REPLACE, x, y) {
             self.key(18);
             return;
+        }
+        if !self.search.open && self.status.is_none() {
+            if controls::contains(DUPLICATE_LINE, x, y) {
+                self.line_action(true);
+                return;
+            }
+            if controls::contains(DELETE_LINE, x, y) {
+                self.line_action(false);
+                return;
+            }
         }
         for &(area, _, action) in &TOOLS {
             if controls::contains(area, x, y) {
@@ -780,7 +835,7 @@ impl Notes {
                 pixels,
                 64 + col * 8,
                 TEXT_Y + (row - self.document.top) * 16,
-                2,
+                crate::accessibility::caret_width(theme),
                 14,
                 Paint::Solid(p.accent),
             );
@@ -832,7 +887,14 @@ impl Notes {
                 let x = 64
                     + crate::fonts::UI
                         .measure(&self.search.query.value()[..self.search.query.cursor]);
-                canvas::rect(pixels, x, 475, 2, 14, Paint::Solid(p.paper));
+                canvas::rect(
+                    pixels,
+                    x,
+                    475,
+                    crate::accessibility::caret_width(theme),
+                    14,
+                    Paint::Solid(p.paper),
+                );
             }
             controls::number(
                 pixels,
@@ -845,6 +907,19 @@ impl Notes {
             controls::button(pixels, theme, PREVIOUS, b"Anterior", false);
             controls::button(pixels, theme, NEXT, b"Seguinte", false);
             controls::button(pixels, theme, CLOSE, b"Fechar", false);
+            return;
+        }
+        if self.status.is_none() {
+            controls::button(pixels, theme, DUPLICATE_LINE, b"Duplicar (Ctrl+D)", false);
+            controls::button(pixels, theme, DELETE_LINE, b"Apagar (Ctrl+K)", false);
+            controls::text(
+                pixels,
+                theme,
+                382,
+                476,
+                b"Ctrl+setas: palavras; Shift seleciona",
+                true,
+            );
             return;
         }
         controls::text(

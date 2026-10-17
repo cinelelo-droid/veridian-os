@@ -1,0 +1,11 @@
+TIMESTAMP: 2026-10-17 UTC
+RUNNER: Codex native implementation architect
+BASE: ba8b9174319f11b13bfaff3c5d5af60180de31a2
+BRANCH: feat/u68-desktop-toolkit
+COMMITS: track u68: (see branch log)
+SCOPE: Four native implementations: retained Terminal search, logical editor word/line tools, complete file checksum/properties, and session visual accessibility. Existing provider and I/O worker only. Terminal actions receive the existing provider-owned mutable reference explicitly, eliminating nested raw access to the same Desktop during routing.
+GATES: Production and source checks in progress; native image admission remains capped at the unchanged60-slot reservation.
+DELIVERABLES: console/src/{terminal_search,text_navigation,file_inspect,accessibility}.rs; tools/check-u68-host.py; tools/run-u68-tcg.py; docs/U68_DESKTOP_TOOLKIT.md; kernel/logs/u68/validation.json.
+never_touched: kernel/src, shared, init, pm, shell, libveridian, user, userland_rt, tmpfs, registry, assistant, manifest, crates, vfs_server, docs/ring0, docs/audits, frozen ABI, parked files. No new delegated device authority, syscall, wire or worker.
+COMPATIBILITY RE-AIMS: U57 pixel fixture retains the paper-margin assertion at x350/y110 and now asserts the Properties control's menu fill at the former x400/y110 sample. U59 keyboard fixture now verifies the third accessibility page and the return to appearance before selecting a theme. No case deleted or excluded.
+LIMITS: ASCII display-row search32 bytes; retained64 rows; Notes1024 bytes; streamed checksum64 KiB; previous GUI copy4096 bytes; session-only appearance. U66 burst finding remains open; observer paces4 logical characters/checkpoint.
