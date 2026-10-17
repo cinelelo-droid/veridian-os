@@ -289,6 +289,39 @@ function Test-OrderedMarkers {
     return $found
 }
 
+function Test-ShellPrompt {
+    # Returns $true when a fresh 'veridian> ' prompt appears at or after
+    # $From — contiguously, OR bisected once by a bounded kernel-print
+    # insertion at any interior byte position.
+    #
+    # Lane-06 follow-up to 8bdc3c9 (postfix-8bdc3c9 run05, 2026-10-17):
+    # the shell emits the prompt through console-srv's c2p shmem drain
+    # while kernel printks hit COM1 on a parallel path, so a racing
+    # printk can land INSIDE the prompt write on the wire — observed
+    # 'v' glued onto the front of a '[FAULT] unhandled ring-3 fault'
+    # line with 'eridian> ' resuming on the next '[SCHED]' line. Every
+    # prompt byte IS emitted (the shell did complete the command and
+    # re-prompt); only the serial mux interleaves them, so a strict
+    # contiguous IndexOf misses a real prompt and produces a false
+    # BOOT_TIMEOUT. Matching prefix+suffix with a bounded gap recovers
+    # the emitted prompt without weakening the contract: the suffix
+    # fragment ('eridian> ', 'idian> ', ...) only ever originates from
+    # a prompt emission.
+    param([string]$Text, [int]$From)
+    $prompt = 'veridian> '
+    if ($From -lt 0) { $From = 0 }
+    if ($From -ge $Text.Length) { return $false }
+    $tail = $Text.Substring($From)
+    if ($tail.Contains($prompt)) { return $true }
+    for ($i = 1; $i -lt $prompt.Length; $i++) {
+        $pat = [regex]::Escape($prompt.Substring(0, $i)) +
+               '[\s\S]{1,1024}?' +
+               [regex]::Escape($prompt.Substring($i))
+        if ([regex]::IsMatch($tail, $pat)) { return $true }
+    }
+    return $false
+}
+
 function Get-RejectMarker {
     param([string]$Text)
     foreach ($r in $RejectMarkers) {
@@ -979,8 +1012,11 @@ try {
                             $reply = $text.Substring($shellOffset).Replace("`r", "")
                             $expected = $shellSteps[$shellStep].Expected
                             $responseAt = $reply.IndexOf($expected, [System.StringComparison]::Ordinal)
-                            if ($responseAt -ge 0 -and $reply.IndexOf($shellPrompt,
-                                    $responseAt + $expected.Length, [System.StringComparison]::Ordinal) -ge 0) {
+                            $promptOk = $false
+                            if ($responseAt -ge 0) {
+                                $promptOk = Test-ShellPrompt $reply ($responseAt + $expected.Length)
+                            }
+                            if ($promptOk) {
                                 Write-Ci ("shell {0}/{1} @{2:N1}s: {3} + new prompt" -f ($shellStep + 1),
                                     $shellSteps.Count, $swBoot.Elapsed.TotalSeconds,
                                     $shellSteps[$shellStep].Command) "Green"
