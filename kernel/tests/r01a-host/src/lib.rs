@@ -6795,3 +6795,7 @@ pub mod gcp_channel_tests;
 // Lane 09 (memory-mm): MAP_ANON flag-namespace parity + agent-memory
 // grant-tank ceiling audit gates.
 pub mod mm_agent_mem_ceiling;
+
+// Lane-07 (services): registered-service lifecycle — kill/deregister/
+// respawn policy model + production source pins.
+pub mod lane07_service_lifecycle;

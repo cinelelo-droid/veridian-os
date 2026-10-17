@@ -1296,6 +1296,187 @@ fn cleanup_multi_process_resources(
     }
 }
 
+// ── Lane-07 embedded-registry lifecycle helpers ──────────────────────
+//
+// The embedded twin (`registry_srv`) speaks the same lifecycle protocol
+// as registry.elf over the SEND-based reply convention: the request's
+// first extra cap is the reply endpoint, the reply's word0 is the
+// status (0 = OK, 1 = NOT_FOUND, 5 = DENIED).
+
+/// One request → one status reply on `CPTR_TEST_REGISTRY_REPLY_ENDPOINT`.
+/// `endpoint_cptr` selects which registry cap carries the request — the
+/// plain endpoint (badge 0, unprivileged) or the supervisor mint.
+fn test_registry_cmd_status(endpoint_cptr: u64, cmd: u64, name_w0: u64) -> Option<u64> {
+    let payload = [cmd, name_w0, 0, 0, 0];
+    let caps = [CPTR_TEST_REGISTRY_REPLY_ENDPOINT];
+    if send_words_with_caps(endpoint_cptr, 0, &payload, &caps) == u64::MAX {
+        return None;
+    }
+    let mut out = RecvOutput::new();
+    if l07_recv_deadline(CPTR_TEST_REGISTRY_REPLY_ENDPOINT, &mut out, 1_000_000) == u64::MAX {
+        return None;
+    }
+    Some(out.words[0])
+}
+
+/// Embedded LOOKUP: Some((status, deposited_cap)) — status 0 with a cap
+/// on hit, 1 on NOT_FOUND.
+fn test_registry_lookup(name_w0: u64) -> Option<(u64, u64)> {
+    let payload = [REGISTRY_CMD_LOOKUP, name_w0, 0, 0, 0];
+    let caps = [CPTR_TEST_REGISTRY_REPLY_ENDPOINT];
+    if send_words_with_caps(CPTR_TEST_REGISTRY_ENDPOINT, 0, &payload, &caps) == u64::MAX {
+        return None;
+    }
+    let mut out = RecvOutput::new();
+    if l07_recv_deadline(CPTR_TEST_REGISTRY_REPLY_ENDPOINT, &mut out, 1_000_000) == u64::MAX {
+        return None;
+    }
+    Some((out.words[0], out.cap_slots[0]))
+}
+
+/// Lane-07: delete a TCB with a bounded retry — the target can be
+/// Running on another core at the moment of the kill ("cannot delete
+/// running thread"), so retry after yields; every iteration is bounded.
+fn tcb_kill_bounded(tcb_cptr: u64) -> bool {
+    let _ = tcb_suspend(tcb_cptr);
+    for _ in 0..32 {
+        if tcb_delete(tcb_cptr) != u64::MAX {
+            return true;
+        }
+        yield_now();
+    }
+    false
+}
+
+/// Lane-07 embedded-twin lifecycle proof, run at the end of
+/// `validate_multi_process` while the test registry + echo service are
+//  live. Mirrors validate_service_lifecycle on the SEND-based protocol:
+/// kill → unrelated lookup clean → stale binding documented → dependent
+/// typed timeout → unprivileged dereg denied → supervisor dereg →
+/// respawn + re-register + echo roundtrip.
+fn validate_embedded_lifecycle(echo_vspace: u64) -> bool {
+    macro_rules! fail {
+        ($msg:expr) => {{
+            print($msg);
+            return false;
+        }};
+    }
+
+    // Unprivileged DEREGISTER while echo is still alive: init-tx's tid
+    // is not the recorded owner and the plain cap carries badge 0.
+    match test_registry_cmd_status(
+        CPTR_TEST_REGISTRY_ENDPOINT,
+        REGISTRY_CMD_DEREGISTER,
+        ECHO_SERVICE_NAME_WORD0,
+    ) {
+        Some(s) if s == REGISTRY_STATUS_DENIED => {
+            print("[L07-EMB] unprivileged deregister denied\n")
+        }
+        _ => fail!("[L07-EMB] FAIL: unprivileged deregister not denied\n"),
+    }
+
+    // Kill the registered echo service.
+    if !tcb_kill_bounded(CPTR_ECHO_TCB) {
+        fail!("[L07-EMB] lifecycle SKIP: echo delete refused\n");
+    }
+    print("[L07-EMB] service killed\n");
+
+    // (a) the registry keeps serving unrelated names.
+    match test_registry_lookup(u64::from_le_bytes(*b"none\0\0\0\0")) {
+        Some((1, _)) => {
+            print("[L07-EMB] registry survives service death (unrelated lookup -> not-found)\n")
+        }
+        _ => fail!("[L07-EMB] FAIL: unrelated lookup after kill\n"),
+    }
+
+    // Documented bearer semantics: the stale binding still resolves.
+    let stale_cap = match test_registry_lookup(ECHO_SERVICE_NAME_WORD0) {
+        Some((0, cap)) => {
+            print("[L07-EMB] dead-name lookup returns stale binding (documented)\n");
+            cap
+        }
+        _ => fail!("[L07-EMB] FAIL: dead-name lookup\n"),
+    };
+
+    // (b) dependent bounded send to the dead endpoint -> typed timeout.
+    if send_words_deadline(stale_cap, ECHO_LABEL, &[ECHO_MAGIC], 300_000) == SYS_ERR_IPC_TIMEOUT {
+        print("[L07-EMB] dependent bounded send -> SYS_ERR_IPC_TIMEOUT\n");
+    } else {
+        fail!("[L07-EMB] FAIL: dead-endpoint send returned non-timeout\n");
+    }
+
+    // Supervisor DEREGISTER: mint the badge onto a dedicated slot (only
+    // init can mint it), then remove the stale binding.
+    if cnode_mint(
+        CPTR_TEST_REGISTRY_ENDPOINT,
+        0,
+        L07_TEST_REGISTRY_SUPERVISOR_SLOT,
+        CAP_RIGHT_WRITE,
+        REGISTRY_SUPERVISOR_BADGE,
+    ) == u64::MAX
+    {
+        fail!("[L07-EMB] lifecycle SKIP: supervisor mint failed\n");
+    }
+    match test_registry_cmd_status(
+        L07_TEST_REGISTRY_SUPERVISOR_SLOT,
+        REGISTRY_CMD_DEREGISTER,
+        ECHO_SERVICE_NAME_WORD0,
+    ) {
+        Some(0) => {}
+        _ => fail!("[L07-EMB] FAIL: supervisor deregister refused\n"),
+    }
+    match test_registry_lookup(ECHO_SERVICE_NAME_WORD0) {
+        Some((1, _)) => {
+            print("[L07-EMB] supervisor deregister OK; dead-name lookup -> not-found\n")
+        }
+        _ => fail!("[L07-EMB] FAIL: deregistered name still resolves\n"),
+    }
+
+    // (c) restart: same TCB slot (cap persists across delete), same
+    // VSpace/CSpace — a fresh tid re-runs the entry and re-registers.
+    if tcb_create(CPTR_ECHO_TCB, 0) == u64::MAX
+        || tcb_configure(
+            CPTR_ECHO_TCB,
+            echo_server_entry_addr(),
+            0,
+            echo_vspace,
+            CPTR_ECHO_CSPACE_ROOT,
+        ) == u64::MAX
+        || tcb_start(CPTR_ECHO_TCB) == u64::MAX
+    {
+        fail!("[L07-EMB] FAIL: echo respawn failed\n");
+    }
+    let mut respawned_cap = 0u64;
+    for _ in 0..64 {
+        match test_registry_lookup(ECHO_SERVICE_NAME_WORD0) {
+            Some((0, cap)) => {
+                respawned_cap = cap;
+                break;
+            }
+            _ => yield_now(),
+        }
+    }
+    if respawned_cap == 0 {
+        fail!("[L07-EMB] FAIL: respawned echo never re-registered\n");
+    }
+
+    // Echo roundtrip against the respawned service.
+    if send_words(respawned_cap, ECHO_LABEL, &[ECHO_MAGIC]) == u64::MAX {
+        fail!("[L07-EMB] FAIL: respawned echo send failed\n");
+    }
+    let mut out_echo = RecvOutput::new();
+    if recv_word(CPTR_ECHO_ENDPOINT, &mut out_echo) == u64::MAX {
+        fail!("[L07-EMB] FAIL: respawned echo reply recv failed\n");
+    }
+    let expected = ECHO_MAGIC ^ 0xFFFF_FFFF_FFFF_FFFF;
+    if out_echo.label != ECHO_LABEL + 1 || out_echo.length < 1 || out_echo.words[0] != expected {
+        fail!("[L07-EMB] FAIL: respawned echo response mismatch\n");
+    }
+    print("[L07-EMB] respawn re-register + echo roundtrip OK\n");
+    print("[L07-EMB] lifecycle PASS\n");
+    true
+}
+
 fn validate_multi_process() -> bool {
     macro_rules! fail {
         ($msg:expr) => {{
@@ -1627,6 +1808,15 @@ fn validate_multi_process() -> bool {
     }
 
     print("[init-tx] multi-process echo test OK\n");
+
+    // Lane-07 embedded lifecycle: the same kill/deregister/respawn
+    // proof on the embedded twin registry (SEND-based reply protocol).
+    // A failure here must not kill the boot chain — the phase is
+    // fail-soft with [L07-EMB] markers, and a false return only
+    // demotes the fixture verdict.
+    if !validate_embedded_lifecycle(echo_vspace) {
+        print("[L07-EMB] lifecycle FAIL — continuing boot\n");
+    }
     true
 }
 
@@ -2709,6 +2899,18 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                             }
                         }
                     }
+
+                    // ── Lane-07 service lifecycle: registered-service
+                    //    death on the REAL naming server — kill → the
+                    //    registry still answers (a), the dead name's
+                    //    dependent call returns the typed timeout (b),
+                    //    supervisor deregisters, respawn re-registers
+                    //    and answers (c). Fail-soft markers only.
+                    if registry_spawned {
+                        validate_service_lifecycle();
+                    } else {
+                        print("[L07] lifecycle SKIP: registry not spawned\n");
+                    }
                 } else {
                     print("[init] Validation FAIL: Invalid 'registry.elf'.\n");
                     report_agent_spawn("registry", Err("invalid elf"));
@@ -3288,6 +3490,464 @@ fn reg_lookup_call(out: &mut RecvOutput, timeout_us: u64) -> u64 {
         );
     }
     word0
+}
+
+// ── Lane-07 service lifecycle fixture ────────────────────────────────
+//
+// Answers, on the REAL initramfs naming server (registry.elf):
+//   (a) does the registry keep serving unrelated lookups after a
+//       registered service dies — yes, proven by NOT_FOUND on a
+//       never-registered name after the kill;
+//   (b) what does a dependent see on a dead service — a clean error,
+//       not a hang: the bounded CALL returns SYS_ERR_IPC_TIMEOUT;
+//   (c) is restart supported — supervisor-mediated: init kills the
+//       service, DEREGISTERs the stale name (supervisor badge), and the
+//       respawned instance REGISTERs again.
+//
+// The fixture service is a managed thread inside init's own VSpace/
+// CSpace (same discipline as the 11.4 doomed client): it registers a
+// real name on the real registry via OP_REGISTER + cap transfer, serves
+// one reply loop on its endpoint, and is killed by SYS_TCB_DELETE. From
+// the registry's perspective it is indistinguishable from a
+// loader-spawned agent.
+const L07_SVC_TCB_SLOT: u64 = 142;
+const L07_SVC_ENDPOINT_SLOT: u64 = 143;
+const L07_REGISTRY_SUPERVISOR_SLOT: u64 = 144;
+/// Supervisor-badged cap of the embedded test registry endpoint — the
+/// embedded lifecycle phase in `validate_multi_process` mints into it.
+const L07_TEST_REGISTRY_SUPERVISOR_SLOT: u64 = 145;
+const L07_SVC_NAME_W0: u64 = u64::from_le_bytes(*b"svc-dead");
+const L07_NONE_NAME_W0: u64 = u64::from_le_bytes(*b"svc-none");
+const L07_CALL_MAGIC: u64 = 0x0E57_CA11_CA11_CA11;
+const L07_REPLY_XOR: u64 = 0xFFFF_0000_FFFF_0000;
+
+/// Lane-07: generic bounded SYS_CALL against a registry endpoint —
+/// op in words[0], the four name words via the extra-words channel,
+/// optional cap transfer, R15-armed deadline. Returns the reply word0
+/// (status) or SYS_ERR_IPC_TIMEOUT / u64::MAX.
+fn l07_registry_call(
+    endpoint_cptr: u64,
+    op: u64,
+    name_words: &[u64; 4],
+    caps: &[u64],
+    out: &mut RecvOutput,
+    timeout_us: u64,
+) -> u64 {
+    let word0: u64;
+    let mut cap_slots_ptr: u64 = 0;
+    let caps_ptr = if caps.is_empty() {
+        0
+    } else {
+        caps.as_ptr() as u64
+    };
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_CALL => word0,
+            // rdi/rsi are pure inputs on the CALLER side — unlike the
+            // receive side, the reply path updates the caller's rdx/r8/
+            // r9/r10/r12/r13/r14 but leaves rdi and rsi holding the sent
+            // values. The r14 copyout fills sender_tid/badge correctly.
+            in("rdi") endpoint_cptr,
+            in("rsi") op,
+            in("rdx") 0u64,
+            in("r10") 4u64,
+            in("r8") name_words.as_ptr() as u64,
+            inout("r9") caps.len() as u64 => out.extra_caps_count,
+            inout("r12") caps_ptr => cap_slots_ptr,
+            in("r13") 0u64,
+            inout("r14") out as *mut RecvOutput as u64 => _,
+            in("r15") timeout_us,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    out.words[0] = word0;
+    if out.extra_caps_count > 0 {
+        out.cap_slots[0] = cap_slots_ptr;
+    }
+    word0
+}
+
+/// Lane-07: bounded SYS_RECV — the R15-armed deadline turns a silent
+/// peer into SYS_ERR_IPC_TIMEOUT instead of an unbounded wait. The
+/// kernel copyout fills `out` (words, badge, sender, deposited caps)
+/// the same way `recv_word` observes them.
+fn l07_recv_deadline(endpoint_cptr: u64, out: &mut RecvOutput, timeout_us: u64) -> u64 {
+    let word0: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_RECV => word0,
+            inout("rdi") endpoint_cptr => out.badge,
+            inout("rsi") 0u64 => out.sender_tid,
+            inout("rdx") 0u64 => out.label,
+            in("r10") 0u64,
+            in("r8") 0u64,
+            in("r9") 0u64,
+            inout("r14") out as *mut RecvOutput as u64 => _,
+            in("r15") timeout_us,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    out.words[0] = word0;
+    word0
+}
+
+/// Lane-07: bounded SYS_CALL to an arbitrary endpoint — no extra words,
+/// no caps. Returns the reply word0, SYS_ERR_IPC_TIMEOUT when the
+/// deadline fires mid send/reply-wait, or u64::MAX on call failure.
+fn l07_call_deadline(endpoint_cptr: u64, word0: u64, timeout_us: u64) -> u64 {
+    let mut out = RecvOutput::new();
+    let ret: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_CALL => ret,
+            inout("rdi") endpoint_cptr => _,
+            inout("rsi") word0 => _,
+            inout("rdx") 0u64 => _,
+            in("r10") 0u64,
+            in("r8") 0u64,
+            in("r9") 0u64,
+            in("r12") 0u64,
+            in("r13") 0u64,
+            inout("r14") &mut out as *mut RecvOutput as u64 => _,
+            in("r15") timeout_us,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    ret
+}
+
+/// Lane-07 fixture service entry: REGISTER "svc-dead" on the real
+/// naming server (bounded CALL; a dead registry would timeout, not
+/// wedge the thread), then serve replies — each CALL gets
+/// `word0 ^ L07_REPLY_XOR` back. The respawned instance re-runs this
+/// entry and re-registers the same name.
+#[inline(never)]
+fn l07_service_entry() -> ! {
+    print("[l07-svc] online\n");
+    let name = [L07_SVC_NAME_W0, 0, 0, 0];
+    let caps = [L07_SVC_ENDPOINT_SLOT];
+    let mut out = RecvOutput::new();
+    let status = l07_registry_call(
+        CPTR_REGISTRY_ENDPOINT,
+        1, // OP_REGISTER (libveridian::ipc)
+        &name,
+        &caps,
+        &mut out,
+        1_000_000,
+    );
+    if status == 0 {
+        print("[l07-svc] registered svc-dead\n");
+    } else {
+        print("[l07-svc] register refused\n");
+    }
+
+    // registry.elf's reply→receive chaining: REPLY_RECV returns the
+    // next caller's word0 directly — dropping it would answer only
+    // every other call. A failed reply (caller vanished) is tolerated
+    // by re-arming a plain receive.
+    let mut out = RecvOutput::new();
+    let mut word0 = l07_svc_recv(&mut out);
+    loop {
+        if word0 == u64::MAX {
+            word0 = l07_svc_recv(&mut out);
+            continue;
+        }
+        word0 = l07_svc_reply_recv(&mut out, word0 ^ L07_REPLY_XOR);
+    }
+}
+
+/// Lane-07 fixture service: plain SYS_RECV on its endpoint.
+#[inline(always)]
+fn l07_svc_recv(out: &mut RecvOutput) -> u64 {
+    let word0: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_RECV => word0,
+            inout("rdi") L07_SVC_ENDPOINT_SLOT => out.badge,
+            inout("rsi") 0u64 => out.sender_tid,
+            inout("rdx") 0u64 => out.label,
+            in("r10") 0u64,
+            in("r8") 0u64,
+            in("r9") 0u64,
+            inout("r14") out as *mut RecvOutput as u64 => _,
+            in("r15") 0u64,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    out.words[0] = word0;
+    word0
+}
+
+/// Lane-07 fixture service: reply to the pending caller and wait for
+/// the next request in one syscall — returns the next request's word0.
+#[inline(always)]
+fn l07_svc_reply_recv(out: &mut RecvOutput, reply_word0: u64) -> u64 {
+    let word0: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_REPLY_RECV => word0,
+            inout("rdi") L07_SVC_ENDPOINT_SLOT => out.badge,
+            inout("rsi") reply_word0 => out.sender_tid,
+            inout("rdx") 0u64 => out.label,
+            in("r10") 0u64,
+            in("r8") 0u64,
+            in("r9") 0u64,
+            in("r12") 0u64,
+            inout("r14") out as *mut RecvOutput as u64 => _,
+            in("r15") 0u64,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    out.words[0] = word0;
+    word0
+}
+
+/// Lane-07: start the fixture service thread (fresh create on a deleted
+/// or never-created TCB slot — the TCB cap persists across
+/// `SYS_TCB_DELETE`, so respawn is create+configure+start on the same
+/// slot) and wait until its REGISTER lands: bounded LOOKUP polling with
+/// yields, never an unbounded wait.
+fn l07_spawn_service() -> bool {
+    if tcb_create(L07_SVC_TCB_SLOT, 0) == u64::MAX
+        || tcb_configure(
+            L07_SVC_TCB_SLOT,
+            l07_service_entry as *const () as u64,
+            0,
+            0,
+            0,
+        ) == u64::MAX
+        || tcb_start(L07_SVC_TCB_SLOT) == u64::MAX
+    {
+        print("[L07] lifecycle SKIP: service spawn failed\n");
+        return false;
+    }
+    let name = [L07_SVC_NAME_W0, 0, 0, 0];
+    for _ in 0..64 {
+        let mut out = RecvOutput::new();
+        let status = l07_registry_call(
+            CPTR_REGISTRY_ENDPOINT,
+            2, // OP_LOOKUP (libveridian::ipc)
+            &name,
+            &[],
+            &mut out,
+            500_000,
+        );
+        if status == 0 && out.extra_caps_count > 0 {
+            return true;
+        }
+        yield_now();
+    }
+    print("[L07] lifecycle SKIP: service registration never landed\n");
+    false
+}
+
+/// Lane-07: lookup the fixture name once; on a hit return the deposited
+/// endpoint cptr.
+fn l07_lookup_svc_cap() -> Option<u64> {
+    let name = [L07_SVC_NAME_W0, 0, 0, 0];
+    let mut out = RecvOutput::new();
+    let status = l07_registry_call(
+        CPTR_REGISTRY_ENDPOINT,
+        2, // OP_LOOKUP (libveridian::ipc)
+        &name,
+        &[],
+        &mut out,
+        1_000_000,
+    );
+    if status == 0 && out.extra_caps_count > 0 {
+        Some(out.cap_slots[0])
+    } else {
+        None
+    }
+}
+
+/// Lane-07 lifecycle proof on the real naming server. Fail-soft: every
+/// step logs a marker and a SKIP/FAIL cannot wedge the boot — every IPC
+/// carries an armed deadline and every control op is bounded.
+fn validate_service_lifecycle() {
+    let mut probe = RecvOutput::new();
+    let p = reg_lookup_call(&mut probe, 1_000_000);
+    if p == u64::MAX || p == SYS_ERR_IPC_TIMEOUT {
+        print("[L07] lifecycle SKIP: registry unreachable\n");
+        return;
+    }
+
+    // Supervisor authority: a badged mint of the naming endpoint that
+    // only init can create (agents get WRITE-only mints, no CNode).
+    if cnode_mint(
+        CPTR_REGISTRY_ENDPOINT,
+        0,
+        L07_REGISTRY_SUPERVISOR_SLOT,
+        CAP_RIGHT_WRITE,
+        REGISTRY_SUPERVISOR_BADGE,
+    ) == u64::MAX
+    {
+        print("[L07] lifecycle SKIP: supervisor mint failed\n");
+        return;
+    }
+    if retype_endpoint(L07_SVC_ENDPOINT_SLOT) == u64::MAX
+        || retype_tcb(L07_SVC_TCB_SLOT) == u64::MAX
+    {
+        print("[L07] lifecycle SKIP: endpoint/tcb retype failed\n");
+        return;
+    }
+    if !l07_spawn_service() {
+        return;
+    }
+    let svc_cap = match l07_lookup_svc_cap() {
+        Some(cap) => cap,
+        None => {
+            print("[L07] lifecycle SKIP: lookup after register failed\n");
+            return;
+        }
+    };
+    if l07_call_deadline(svc_cap, L07_CALL_MAGIC, 1_000_000) == L07_CALL_MAGIC ^ L07_REPLY_XOR {
+        print("[L07] live lookup+call OK\n");
+    } else {
+        print("[L07] live call FAILED — aborting fixture\n");
+        return;
+    }
+
+    // ── Kill the registered service (the death under test) ──
+    let _ = tcb_suspend(L07_SVC_TCB_SLOT);
+    let mut killed = tcb_delete(L07_SVC_TCB_SLOT) != u64::MAX;
+    let mut tries = 0;
+    while !killed && tries < 16 {
+        yield_now();
+        killed = tcb_delete(L07_SVC_TCB_SLOT) != u64::MAX;
+        tries += 1;
+    }
+    if !killed {
+        print("[L07] lifecycle SKIP: service delete refused\n");
+        return;
+    }
+    print("[L07] service killed\n");
+
+    // (a) the registry keeps serving unrelated names.
+    let none_name = [L07_NONE_NAME_W0, 0, 0, 0];
+    let mut out = RecvOutput::new();
+    let status = l07_registry_call(
+        CPTR_REGISTRY_ENDPOINT,
+        2, // OP_LOOKUP
+        &none_name,
+        &[],
+        &mut out,
+        1_000_000,
+    );
+    if status == 1 {
+        print("[L07] registry survives service death (unrelated lookup -> not-found)\n");
+    } else {
+        print("[L07] FAIL: unrelated lookup after kill returned non-1\n");
+        return;
+    }
+
+    // Documented bearer-capability semantics: the stale binding is
+    // still returned — the registry is a naming service, not a liveness
+    // oracle. A lookup succeeding proves the name resolves, NOT that
+    // the service is alive.
+    let stale_cap = l07_lookup_svc_cap();
+    if stale_cap.is_some() {
+        print("[L07] dead-name lookup returns stale binding (documented)\n");
+    } else {
+        // Also acceptable if a future lane adds proactive reaping.
+        print("[L07] dead-name lookup already clean\n");
+    }
+
+    // (b) a dependent bounded call to the dead endpoint returns the
+    // typed timeout — clean error, never a wedge.
+    if let Some(cap) = stale_cap {
+        let r = l07_call_deadline(cap, L07_CALL_MAGIC, 500_000);
+        if r == SYS_ERR_IPC_TIMEOUT {
+            print("[L07] dependent bounded call -> SYS_ERR_IPC_TIMEOUT\n");
+        } else {
+            print("[L07] FAIL: dead-endpoint call returned non-timeout\n");
+            return;
+        }
+    }
+
+    // Unprivileged DEREGISTER is refused: init's plain endpoint cap
+    // carries badge 0 and init-tx's tid is not the recorded owner —
+    // the binding survives.
+    let dead_name = [L07_SVC_NAME_W0, 0, 0, 0];
+    let mut out = RecvOutput::new();
+    let denied = l07_registry_call(
+        CPTR_REGISTRY_ENDPOINT,
+        4, // OP_DEREGISTER (libveridian::ipc)
+        &dead_name,
+        &[],
+        &mut out,
+        1_000_000,
+    );
+    if denied == REGISTRY_STATUS_DENIED {
+        print("[L07] unprivileged deregister denied\n");
+    } else {
+        print("[L07] FAIL: unprivileged deregister not denied\n");
+        return;
+    }
+
+    // Supervisor DEREGISTER removes the stale binding; the next lookup
+    // answers NOT_FOUND — the clean dead-service error.
+    let mut out = RecvOutput::new();
+    let removed = l07_registry_call(
+        L07_REGISTRY_SUPERVISOR_SLOT,
+        4, // OP_DEREGISTER
+        &dead_name,
+        &[],
+        &mut out,
+        1_000_000,
+    );
+    if removed != 0 {
+        print("[L07] FAIL: supervisor deregister refused\n");
+        return;
+    }
+    let mut out = RecvOutput::new();
+    let gone = l07_registry_call(
+        CPTR_REGISTRY_ENDPOINT,
+        2, // OP_LOOKUP
+        &dead_name,
+        &[],
+        &mut out,
+        1_000_000,
+    );
+    if gone == 1 {
+        print("[L07] supervisor deregister OK; dead-name lookup -> not-found\n");
+    } else {
+        print("[L07] FAIL: deregistered name still resolves\n");
+        return;
+    }
+
+    // (c) restart: respawn the service (new tid, supervisor-mediated —
+    // the name was deregistered, so the re-register is a fresh bind).
+    if !l07_spawn_service() {
+        print("[L07] FAIL: respawn register never landed\n");
+        return;
+    }
+    match l07_lookup_svc_cap() {
+        Some(cap) => {
+            if l07_call_deadline(cap, L07_CALL_MAGIC, 1_000_000) == L07_CALL_MAGIC ^ L07_REPLY_XOR {
+                print("[L07] respawn re-register + call OK\n");
+                print("[L07] lifecycle PASS\n");
+            } else {
+                print("[L07] FAIL: respawned service did not answer\n");
+            }
+        }
+        None => print("[L07] FAIL: respawned name did not resolve\n"),
+    }
 }
 
 extern "C" fn ai_daemon_entry() -> ! {
