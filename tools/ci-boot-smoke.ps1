@@ -349,7 +349,27 @@ $MarkerProfiles = [ordered]@{
         # not added (they already occur earlier in the chain).
         '[D3] client persisted create: PASS files=5 bytes=512',
         '[D3] client persisted tombstone: PASS files=4 miss=err',
-        '[D3] client persisted recreate: PASS bytes=256 files=4'
+        '[D3] client persisted recreate: PASS bytes=256 files=4',
+        # Lane-02 filesystem semantics (D3 wire): the write ceiling is the
+        # entry's declared byte_len — a 513 B commit on a 512 B entry
+        # refuses ERR and lands nothing, while exactly 512 B commits
+        # (byte-exact boundary, the length never grows). Reopen(WRITE)
+        # is write-in-place at offset 0 — TRUNC/APPEND/CREATE flag opens
+        # refuse ERR outright (no truncate exists), so a shorter rewrite
+        # leaves the prior tail readable past the new prefix. The open
+        # table pins at D1_MAX_OPEN_HANDLES=16 with a close-refill; two
+        # live handles keep independent offsets and their staged streams
+        # land in their own extents, while the global stage refuses a
+        # commit that outruns staged coverage (switched mid-flight:
+        # staged 48 < len 96 → ERR, nothing lands). DELETE on a
+        # live-handled victim refuses Busy until the handle closes.
+        # Additive at the END — the 37-marker chain above stays
+        # byte-identical.
+        '[D3] client write-boundary: PASS len512=done len513=err',
+        '[D3] client reopen-write: PASS bytes=512 tail=kept',
+        '[D3] client handle-bound: PASS max=16 refill=ok',
+        '[D3] client stream-isolation: PASS files=2 gate=err',
+        '[D3] client delete-busy: PASS open=err closed=ok'
     )
 }
 
