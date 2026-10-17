@@ -279,6 +279,12 @@ $MarkerProfiles = [ordered]@{
     # lookup succeeds). Driver-side D1/D2/D3a markers are deliberately
     # absent: they interleave with init's later spawn lines
     # nondeterministically.
+    # Lane-02 persistence round-trip (D4): the client's SYNC/UNMOUNT/
+    # REMOUNT request→DONE handshake orders each server print; the
+    # readback PASS proves scratch.bin's written bytes survived a full
+    # unmount→remount cycle (fresh superblock probe through the provider,
+    # fresh handle, bytes off the device — never the dropped mount's
+    # memory).
     'storage-d2'      = @(
         '[BOOT] VeridianOS Bootloader',
         '[KERN] VeridianOS boot',
@@ -305,7 +311,11 @@ $MarkerProfiles = [ordered]@{
         '[D3] vfs server: mount ok',
         '[VFS] registered as vfs',
         '[D3] client read via server: PASS bytes=768',
-        '[D3] client write via server: PASS bytes=48'
+        '[D3] client write via server: PASS bytes=48',
+        '[D3] client sync via server: PASS',
+        '[D3] vfs server: unmount ok',
+        '[D3] vfs server: remount ok',
+        '[D3] client persistence readback: PASS bytes=48'
     )
 }
 
