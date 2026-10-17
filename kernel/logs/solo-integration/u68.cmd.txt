@@ -4,11 +4,29 @@ BASE: ba8b9174319f11b13bfaff3c5d5af60180de31a2
 BRANCH: feat/u68-desktop-toolkit
 COMMITS: track u68: (see branch log)
 SCOPE: Four native implementations: retained Terminal search, logical editor word/line tools, complete file checksum/properties, and session visual accessibility. Existing provider and I/O worker only. Terminal actions receive the existing provider-owned mutable reference explicitly, eliminating nested raw access to the same Desktop during routing.
-GATES: Production and source checks in progress; native image admission remains capped at the unchanged60-slot reservation.
+GATES: Production GUI204/0 (183 carried +21 new); SDK178/0; process71/0; launch113/0; selected source690/0 (686 carried +4 new). All43 inherited exclusions reproduced against pre-U68 sources in the same compiled binary, not an independently compiled baseline. Mandatory default/featured Cargo checks PASS; ABI105 transitions PASS; fonts11906 bytes PASS; manifest27 members PASS; observer29/0; small touched Rust format checks21 files PASS. Corrected native workflow PASS; release-source replay and final clean-delivery gates pending.
 DELIVERABLES: console/src/{terminal_search,text_navigation,file_inspect,accessibility}.rs; tools/check-u68-host.py; tools/run-u68-tcg.py; docs/U68_DESKTOP_TOOLKIT.md; kernel/logs/u68/validation.json.
 never_touched: kernel/src, shared, init, pm, shell, libveridian, user, userland_rt, tmpfs, registry, assistant, manifest, crates, vfs_server, docs/ring0, docs/audits, frozen ABI, parked files. No new delegated device authority, syscall, wire or worker.
 COMPATIBILITY RE-AIMS: U57 pixel fixture retains the paper-margin assertion at x350/y110 and now asserts the Properties control's menu fill at the former x400/y110 sample. U59 keyboard fixture now verifies the third accessibility page and the return to appearance before selecting a theme. No case deleted or excluded.
 LIMITS: ASCII display-row search32 bytes; retained64 rows; Notes1024 bytes; streamed checksum64 KiB; previous GUI copy4096 bytes; session-only appearance. U66 burst finding remains open; observer paces4 logical characters/checkpoint.
 SOURCE-WITNESS RE-AIM: U55 now binds the resident theme value copy and provider-only derived accessibility application, preserving all renderer/input separation assertions. No inherited exclusion added.
-NATIVE VISUAL FINDING: first full workflow PASS at261d7ea50, but manual inspection found the Terminal search button intersected the retained session title region. The original verdict and capture remain unchanged. Shared button geometry moved to the free left header area; a new layered-scene regression and explicit native label mask cover the corrected button. Final full replay will bind the corrected sources.
+NATIVE VISUAL FINDING: first full workflow PASS at261d7ea50, but manual inspection found the Terminal search button intersected the retained session title region. The original verdict and capture remain unchanged. Shared button geometry moved to the free left header area; a new layered-scene regression and explicit native label mask cover the corrected button. Corrected full replay passed at d3cca59ef5173ef16b4a60b1a6ae5afb23040b2e; the final spacing-only source cleanup is replayed separately.
 CONTROLLED REPLAY CANCELLATION: the next replay was stopped during the first search checkpoint to finish binding mouse hit testing to the shared corrected geometry. Its original report/UART are retained separately; final observer opens search by mouse and verifies the complete visible button label.
+
+REPRODUCTION COMMANDS (actual workspace paths):
+  . "$HOME/.cargo/env"
+  python3 -B tools/check-u68-host.py --output-dir /workspace/scratch/u68-host-release
+  python3 -B tools/check-u48-host.py --output-dir /workspace/scratch/u68-sdk --elf /workspace/scratch/u68-release-tcg/stage/user-bye.elf
+  python3 -B tools/check-u52-host.py --output-dir /workspace/scratch/u68-process
+  python3 -B tools/check-u49-host.py --output-dir /workspace/scratch/u68-launch
+  LD_LIBRARY_PATH=/workspace/scratch/u41-qemu/usr/lib/x86_64-linux-gnu python3 -B tools/run-u68-tcg.py --run-root /workspace/scratch/u68-release-tcg --target-dir /workspace/scratch/veridian-kernel-target --qemu /workspace/scratch/u41-qemu/usr/bin/qemu-system-x86_64 --qemu-data-dir /workspace/scratch/u41-qemu/roms --ovmf-code /workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_CODE_4M.fd --ovmf-vars /workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_VARS_4M.fd --icount 3 --timeout 360
+  CARGO_TARGET_DIR=/workspace/scratch/veridian-kernel-target cargo check -p veridian-kernel --target x86_64-unknown-none
+  CARGO_TARGET_DIR=/workspace/scratch/veridian-kernel-target cargo check -p veridian-kernel -p veridian-shared -p init -p libveridian -p vmm_smoke -p vfs_server -p assistant -p userland_rt -p console -p shell -p tmpfs --features r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm,hypervisor-vmx
+  bash tools/check-abi-freeze.sh
+  python3 -B tools/build-u54-fonts.py --check
+  python3 -B tools/manifest.py check
+  PYTHONPATH=tools python3 -B -m unittest discover -s tools -p 'test_u*_tcg.py'
+  python3 -B kernel/logs/u68/collect-evidence.py
+  Selected source argv, environment, binary hash, pre-U68 export and all43 explicit exclusions are retained in kernel/logs/u68/{regression-command,source-comparison,base-export}.json. The43 inherited failures were reproduced using the same compiled binary against current and pre-U68 sources, not an independently compiled baseline. Fresh clean-delivery checks and remote equality are recorded separately in /workspace/scratch/u68-prepush-receipt.json and u68-publication.json.
+
+FORMAT-ONLY FOLLOWUP: rustfmt found one spacing discrepancy in the Properties pointer guard. The one-line cleanup changes only console/src/pointer_capture.rs among173 native inputs. Both builds produce console ELF989fee3ea263d01f6ac2e8d45042e51400d57a736753112df7e4710a82ec2cdb. Original complete pre-format native PASS/session/captures are retained alongside the final full replay; no runtime failure is attributed to this formatting change.

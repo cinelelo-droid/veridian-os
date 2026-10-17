@@ -22,9 +22,20 @@ A result is displayed only after a complete successful read and cleanup, with ex
 
 ## Session accessibility
 
-Preferences has an **Acessibilidade** page, reachable by click or the third step of Tab navigation. C toggles high contrast; B toggles an emphasized text cursor; 0 resets these settings. High contrast uses flat backgrounds, opaque dock surfaces and strong text/selection colours. The text cursor becomes four pixels wide in Notes and filename fields, with a thicker underline in the Terminal.
+Preferences has an **Acessibilidade** page, reachable by click or by cycling pages with Tab. C toggles high contrast; B toggles an emphasized text cursor; 0 resets these settings. High contrast uses flat backgrounds, opaque dock surfaces and strong text/selection colours. The text cursor becomes four pixels wide in Notes and filename fields, with a thicker underline in the Terminal.
 
 Settings apply across applications and survive light/dark theme changes for the session. Built-in theme descriptors stay immutable: the provider derives its own resident appearance. Files, drafts, history and command input remain unchanged.
+
+## Extension points
+
+| Area | Owner and extension boundary |
+| --- | --- |
+| Terminal | `terminal_search::Search` searches chronological rows supplied by `Scrollback`. The button painter and mouse handler share one geometry function. Search focus is captured before subsequent keyboard input reaches the shell. |
+| Editor | `text_navigation` operates on `Document`; Notes owns selection, revisions and the existing undo journal. New editing actions can use that same transaction boundary. |
+| Properties | `file_inspect::Scanner` consumes streaming chunks and emits a completed report. The existing worker owns file access; stamped browser state owns presentation and rejects stale completions. |
+| Appearance | `accessibility::Settings` derives a session theme from a copied catalogue entry. New themes can supply their palette without sharing mutable descriptors with input handlers. |
+
+Input routing receives the provider's existing mutable Desktop reference explicitly. It no longer obtains a second raw mutable reference to that Desktop while handling an action.
 
 ## Validation and boundaries
 
@@ -33,3 +44,15 @@ Settings apply across applications and survive light/dark theme changes for the 
 The console's actual linked image must fit its unchanged 60-slot reservation before boot. Main I/O worker stack16 KiB and provider automatic stack4 KiB remain unchanged; new state is resident or small. Resource and function-prologue observations are recorded with the evidence, without claiming a whole-call-chain stack proof. Native evidence is QEMU TCG only. The U66 fast mixed-key burst finding remains unlocalized; the observer explicitly paces at most four logical UI characters per checkpoint.
 
 Final results, captures and bounds: `kernel/logs/u68/validation.json` and `kernel/logs/solo-integration/u68.cmd.txt`.
+
+## Original native captures
+
+These are original 800×600 VGA captures from QEMU, with independently checked text, pointer and emphasized-caret pixels.
+
+- [Retained Terminal search](../kernel/logs/u68/tcg/terminal-retained-search.png)
+- [Logical line editing](../kernel/logs/u68/tcg/notes-logical-line-tools.png)
+- [Complete file properties](../kernel/logs/u68/tcg/files-complete-properties.png)
+- [Accessible light appearance](../kernel/logs/u68/tcg/preferences-accessible-light.png)
+- [Accessible dark editor](../kernel/logs/u68/tcg/notes-accessible-dark.png)
+
+The first complete functional replay passed, but visual inspection found that the Terminal search button intersected the session title. Its original PASS and screenshot are retained. A shared geometry fix, a regression checking both window layouts and a native mouse click plus full-label pixel check cover the correction. The intermediate replay cancelled to finish mouse hit testing is retained separately and has no functional pass claim. A final spacing-only cleanup in the pointer guard produces an identical console ELF; both surrounding complete replays are retained.
