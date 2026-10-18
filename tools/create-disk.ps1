@@ -521,6 +521,12 @@ New-Item -ItemType Directory -Path $efiVeridianDir -Force | Out-Null
 # Copy bootloader as BOOTX64.EFI (standard UEFI boot path)
 Copy-Item -Path $bootloaderBin -Destination (Join-Path $efiBootDir "BOOTX64.EFI") -Force
 
+# OVMF fallback path: some firmware builds never auto-register a fixed-disk
+# \EFI\BOOT\BOOTX64.EFI entry and drop into the EFI internal shell. The
+# shell auto-runs fs0:\startup.nsh when present - a one-line loader gets the
+# same boot either way and is inert wherever the BDS path already works.
+Set-Content -LiteralPath (Join-Path $stagingDir "startup.nsh") -Value 'fs0:\EFI\BOOT\BOOTX64.EFI' -Encoding Ascii
+
 # Copy flat kernel binary
 Copy-Item -Path $kernelBin -Destination (Join-Path $efiVeridianDir "kernel.bin") -Force
 
