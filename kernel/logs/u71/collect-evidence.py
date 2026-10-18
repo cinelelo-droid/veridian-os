@@ -193,6 +193,16 @@ def main():
     keep(SCRATCH/'u71-verified.log','findings/observer-synchronization/runner.log.gz',True)
     for p in sorted(synchronization.glob('*.png')):
         keep(p,'findings/observer-synchronization/'+p.name)
+    interrupted=SCRATCH/'u71-detached-interruption-tcg'
+    interrupted_image=json.loads((interrupted/'image.json').read_text())
+    interrupted_command=json.loads((SCRATCH/'u71-detached-interruption-command.json').read_text())
+    assert 'exit' not in interrupted_command and not (interrupted/'session.json').exists()
+    for name,digest in interrupted_image['source_sha256'].items():
+        assert sha(git('show',interrupted_command['head']+':'+name))==digest,name
+    keep(interrupted/'image.json','findings/detached-interruption/image.json')
+    keep(interrupted/'serial.raw.log','findings/detached-interruption/serial.raw.log.gz',True)
+    keep(SCRATCH/'u71-detached-interruption-command.json','findings/detached-interruption/command.json')
+    keep(SCRATCH/'u71-detached-interruption.log','findings/detached-interruption/runner.log.gz',True)
     protected=['kernel/src','shared','shell','tmpfs','userland_rt','libveridian','registry','pm','user','manifest','Cargo.toml','agent.ld','console/assets','docs/ring0','conformance/abi-freeze-1.0.manifest.txt']
     assert not git('diff',BASE,'--',*protected)
     previous=git('show',BASE+':TRACK-U-NATIVE-USERLAND.md')
