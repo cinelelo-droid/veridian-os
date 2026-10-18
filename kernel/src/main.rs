@@ -862,6 +862,14 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
     #[cfg(feature = "lane09-frame-exhaustion-probe")]
     mm::exhaustion_probe::run();
 
+    // LANE-06 live guard probe (feature `lane06-stack-guard-probe`,
+    // default off): volatile-writes a KERNEL_STACKS guard band — the
+    // expected outcome is a kernel #PF on the armed VA, proving the
+    // guard page is really unmapped. TERMINAL: the boot halts inside
+    // the #PF handler; dedicated gate run only.
+    #[cfg(feature = "lane06-stack-guard-probe")]
+    mm::stack_guard::run_live_probe();
+
     // Switch the kernel stack to use the direct map instead of the identity map.
     // This is required because user PML4s do not have the identity map (lower 4 GiB).
     unsafe {

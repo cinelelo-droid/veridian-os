@@ -173,6 +173,18 @@ l04-stall-dump = []
 # -KernelFeatures verbatim to the kernel build, no init side exists.
 lane09-frame-exhaustion-probe = []
 
+# Lane-06 stack-guard live probe (TERMINAL): after the mm::init guard
+# install, volatile-writes the deepest byte of KERNEL_STACKS[255]'s
+# guard band — a working guard turns that into a kernel #PF at exactly
+# the armed VA ([STACK-GUARD-PROBE] armed → [#PF DEBUG] → origin=kernel).
+# Default off; production builds carry no probe code.
+lane06-stack-guard-probe = []
+# Lane-06 AP-side guard evidence (NON-terminal): each AP translate()s
+# its own DF-IST band + its idle KERNEL_STACKS band and prints
+# [STACK-GUARD-AP] mapped=no — proves per-core bands are unmapped on the
+# core that faults on them. Boot continues; default markers unaffected.
+lane06-stack-guard-apcheck = []
+
 # Lane-06 wedge forensics (OPT-IN diagnostic): a timer-tick driven serial
 # heartbeat — '[HB] c<cpu> t=<local_ticks> cur=<thread-idx|-> rq=<ready>'
 # per core every ~2 s of that core's tick domain. Purpose: after a shell/
