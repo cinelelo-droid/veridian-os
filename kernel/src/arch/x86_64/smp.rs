@@ -2181,6 +2181,12 @@ pub extern "C" fn ap_start_64_rust() -> ! {
     // Initialize the core-local idle thread structure before enabling interrupts
     crate::sched::scheduler::init_ap_idle(cpu_id);
 
+    // LANE-06 (lane06-stack-guard-apcheck): read-only per-core evidence
+    // that this AP's own DF-IST band and idle KERNEL_STACKS band are
+    // unmapped on the core that would fault on them. Non-terminal.
+    #[cfg(feature = "lane06-stack-guard-apcheck")]
+    crate::mm::stack_guard::ap_guard_probe(cpu_id);
+
     #[cfg(feature = "r02a1-topology-reconcile")]
     r02a1_publish_scheduler_ready(cpu_id as u32);
     #[cfg(feature = "r02b-i2-bootstrap-slot")]
@@ -2397,6 +2403,11 @@ pub extern "C" fn ap_start_64_rust() -> ! {
     }
     setup_local_timer();
     crate::sched::scheduler::init_ap_idle(cpu_id);
+
+    // LANE-06 (lane06-stack-guard-apcheck): same read-only per-core
+    // guard-band evidence as the legacy path — non-terminal.
+    #[cfg(feature = "lane06-stack-guard-apcheck")]
+    crate::mm::stack_guard::ap_guard_probe(cpu_id);
 
     if AP_BOOTSTRAP_CONTROL_R2
         .advance_ap(

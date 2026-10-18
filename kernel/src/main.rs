@@ -866,6 +866,16 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
     #[cfg(feature = "lane09-frame-exhaustion-probe")]
     mm::exhaustion_probe::run();
 
+    // LANE-06 live guard probe (feature `lane06-stack-guard-probe`,
+    // default off): armed-window stores into a KERNEL_STACKS band and a
+    // cpu1 DF-IST band — each lands a real kernel #PF caught by the
+    // usercopy-recovery redirect, proving the guard pages are really
+    // unmapped. NON-terminal: the window is disarmed before return and
+    // the boot continues; the ordered evidence chain is
+    // armed → fault-caught ×2 → verdict=PASS.
+    #[cfg(feature = "lane06-stack-guard-probe")]
+    mm::stack_guard::run_live_probe();
+
     // Switch the kernel stack to use the direct map instead of the identity map.
     // This is required because user PML4s do not have the identity map (lower 4 GiB).
     unsafe {

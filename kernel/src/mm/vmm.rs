@@ -564,6 +564,15 @@ impl PageTableManager {
                 return None;
             }
 
+            // A 4 KiB unmap cannot punch a hole in a 2 MiB leaf — and
+            // treating the data frame the leaf points at as a PT would
+            // zero a random qword of PHYSICAL memory. Refuse instead of
+            // corrupting; the split-aware unmap_kernel_guard_page is the
+            // correct tool for huge-mapped regions.
+            if PageTable::pte_huge(pd.entries[pd_idx]) {
+                return None;
+            }
+
             let pt = Self::table_at(PageTable::pte_addr(pd.entries[pd_idx]));
             if !PageTable::pte_present(pt.entries[pt_idx]) {
                 return None;
@@ -595,6 +604,76 @@ impl PageTableManager {
         )
         .map_err(UnmapError::ShootdownFailed)?;
         Ok(phys)
+    }
+
+    /// Clear the 4 KiB PTE for `virt` inside a STATICALLY-mapped kernel
+    /// region, splitting an enclosing 2 MiB huge leaf into a PT when
+    /// necessary. Used by `stack_guard::install` on the kernel image and
+    /// the direct map, where every level of the walk must already exist.
+    ///
+    /// No TLB invalidation and no shootdown: the installer runs BSP-only
+    /// with interrupts disarmed and reloads CR3 once for the whole batch.
+    ///
+    /// Returns `Ok(true)` when a present leaf was cleared, `Ok(false)`
+    /// when the leaf was already absent. `Err` means a structural
+    /// surprise — a missing upper level, or a 1 GiB leaf, which this
+    /// helper deliberately does not split (nothing in the kernel mapping
+    /// uses one today; a future 1 GiB region must opt in deliberately).
+    pub fn unmap_kernel_guard_page(&mut self, virt: VirtAddr) -> Result<bool, &'static str> {
+        let pml4_idx = virt.pml4_index();
+        let pdpt_idx = virt.pdpt_index();
+        let pd_idx = virt.pd_index();
+        let pt_idx = virt.pt_index();
+
+        unsafe {
+            let pml4 = Self::table_at(self.pml4_phys);
+            if !PageTable::pte_present(pml4.entries[pml4_idx]) {
+                return Err("PML4 level absent for a statically-mapped kernel VA");
+            }
+            let pdpt = Self::table_at(PageTable::pte_addr(pml4.entries[pml4_idx]));
+            if !PageTable::pte_present(pdpt.entries[pdpt_idx]) {
+                return Err("PDPT level absent for a statically-mapped kernel VA");
+            }
+            if PageTable::pte_huge(pdpt.entries[pdpt_idx]) {
+                return Err("1 GiB leaf covers guard VA — deliberate refuse, opt in to split");
+            }
+            let pd = Self::table_at(PageTable::pte_addr(pdpt.entries[pdpt_idx]));
+            if !PageTable::pte_present(pd.entries[pd_idx]) {
+                return Ok(false);
+            }
+
+            // Split an enclosing 2 MiB huge leaf into a PT — the same
+            // ladder map_page_no_flush uses, so the two sides agree on
+            // flags (everything but HUGE_PAGE is inherited by the 4 KiB
+            // children).
+            if PageTable::pte_huge(pd.entries[pd_idx]) {
+                let huge_phys = PageTable::pte_addr(pd.entries[pd_idx]).as_u64();
+                let huge_flags =
+                    pd.entries[pd_idx] & !PTE_ADDR_MASK & !PageFlags::HUGE_PAGE.0;
+                let new_pt_frame = self
+                    .alloc_zeroed_table()
+                    .ok_or("page table OOM during guard split")?;
+                let new_pt = Self::table_at(new_pt_frame);
+                for i in 0..512u64 {
+                    let offset = i
+                        .checked_mul(PAGE_SIZE as u64)
+                        .ok_or("guard split offset overflow")?;
+                    let entry = huge_phys
+                        .checked_add(offset)
+                        .ok_or("guard split phys overflow")?
+                        | huge_flags;
+                    new_pt.entries[i as usize] = entry;
+                }
+                pd.entries[pd_idx] = new_pt_frame.as_u64() | PageFlags::TABLE_FLAGS.0;
+            }
+
+            let pt = Self::table_at(PageTable::pte_addr(pd.entries[pd_idx]));
+            if !PageTable::pte_present(pt.entries[pt_idx]) {
+                return Ok(false);
+            }
+            pt.entries[pt_idx] = 0;
+            Ok(true)
+        }
     }
 
     /// Translate a virtual address to a physical address.
