@@ -13,13 +13,16 @@ pub enum BrokerError {
     /// S6 (INV-SYM): malformed MMIO range — unaligned base, zero or
     /// non-page-multiple length, overflow, or beyond the physical space.
     InvalidMmioRange,
-    /// S6 (INV-SYM): MMIO range overlaps a grant already issued to another
-    /// brokered device — two devices must never hold overlapping MMIO.
+    /// S6 (INV-SYM): MMIO range overlaps a grant already issued to a
+    /// brokered device — two grants must never hold overlapping MMIO,
+    /// including two grants owned by the SAME device (lane-08 multi-BAR).
     MmioRangeConflict,
     /// S6 (INV-SYM): requested IRQ source does not match the device's
     /// declared interrupt source in the platform manifest.
     IrqNotDeclared,
-    /// S6 (INV-SYM): the session already carries this resource kind.
+    /// S6 (INV-SYM): the session already carries this resource kind — or,
+    /// for MMIO, the per-device grant bound
+    /// (`resource::MAX_MMIO_GRANTS_PER_DEVICE`) is reached.
     ResourceAlreadyDelivered,
     ResourceGrantMismatch,
 }

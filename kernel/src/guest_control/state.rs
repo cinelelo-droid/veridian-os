@@ -1042,6 +1042,26 @@ impl OutboundRequestTracker {
         Ok(record)
     }
 
+    /// Prepares an outbound request from its kind and schema-encoded
+    /// payload — the generic form of the typed `prepare_*` entry
+    /// points, for a caller (e.g. a transport-bound channel) that holds
+    /// wire payload bytes rather than a typed payload value. The same
+    /// direction, feature, kind, and payload-schema checks run: the
+    /// payload is decoded exactly as the typed paths' encoded bodies
+    /// are. A `CancelRequest` prepared here carries no target linkage —
+    /// a host-initiated cancel that must move its target goes through
+    /// [`prepare_cancel`](Self::prepare_cancel), which builds the
+    /// linkage itself.
+    pub fn prepare_request(
+        &mut self,
+        session: &Handshake,
+        kind: MessageType,
+        payload: &[u8],
+        deadline: u64,
+    ) -> Result<OutboundRequest, RequestError> {
+        self.prepare_record(session, kind, payload, deadline, None)
+    }
+
     /// Prepares a bounded `SHUTDOWN_GUEST` request and allocates its ID.
     pub fn prepare_shutdown(
         &mut self,

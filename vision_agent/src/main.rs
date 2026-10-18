@@ -32,7 +32,19 @@ pub extern "C" fn _start() -> ! {
 
     let mut llm_endpoint = u64::MAX;
 
-    // 1. Look up llm_agent from the Naming Server
+    // 1. Look up llm_agent from the Naming Server.
+    // Bounded exponential backoff between polls: the previous
+    // call+yield loop issued an OP_LOOKUP every timeslice, and every
+    // miss made the registry print two console lines. For as long as
+    // llm_agent stayed unregistered (it used to register only after its
+    // whole bench window) that flood — 1k-4.6k missed lookups per boot —
+    // starved the interactive shell's prints and timed out 3/5 scripted
+    // boots (lane06 determinism evidence). We still retry forever —
+    // llm_agent may legitimately register late — but the poll rate is
+    // capped at one lookup per BACKOFF_CAP yields, so even the
+    // "llm_agent never comes up" case costs a trickle, not a storm.
+    const BACKOFF_CAP: u32 = 256;
+    let mut backoff: u32 = 1;
     loop {
         let mut lookup_msg = MessageRegisters::new();
         lookup_msg.words[0] = OP_LOOKUP;
@@ -55,8 +67,16 @@ pub extern "C" fn _start() -> ! {
             print("[vision_agent] Found llm_agent at Naming Server!\n");
             break;
         } else {
-            // Not found yet, yield and retry
-            yield_now();
+            // Not found yet: park for `backoff` scheduler yields, growing
+            // geometrically to BACKOFF_CAP between polls.
+            let mut y = 0;
+            while y < backoff {
+                yield_now();
+                y += 1;
+            }
+            if backoff < BACKOFF_CAP {
+                backoff <<= 1;
+            }
         }
     }
 

@@ -9,6 +9,28 @@ extern crate self as veridian_shared;
 #[path = "../../../../shared/src/g3_contract.rs"]
 pub mod g3_contract;
 
+#[path = "../../../../shared/src/d3_contract.rs"]
+pub mod d3_contract;
+
+// Lane-08 IRQ stage-1: the drain-then-ack bounded wait ladder the ring-3
+// virtio-blk driver runs -- mounted verbatim so the host suite executes
+// the same ordering code (wait -> drain -> ack), never a copy of it.
+#[path = "../../../../shared/src/virtio_irq_wait.rs"]
+pub mod virtio_irq_wait;
+
+#[path = "../../../../vfs_server/src/chunk_receiver.rs"]
+mod vfs_chunk_receiver;
+
+#[path = "../../../src/ipc/reply_wait.rs"]
+mod ipc_reply_wait;
+
+// Lane-02 storage-d2: the D3 mount chain on host -- production
+// ChunkReceiver + pack_chunk_words + splice_write_chunk over
+// wire-shaped transcripts: chunk-receiver edge cases, HELLO-first
+// mount ordering, and WCHUNK/WRITE commit coverage.
+#[cfg(test)]
+mod d3_mount_chain;
+
 // The real slot-layout contract (F1, PLAN-PHASE8 8.5): cap/space.rs is
 // included by path below and references veridian_shared::slot_layout.
 #[path = "../../../../shared/src/slot_layout.rs"]
@@ -18,7 +40,9 @@ pub mod slot_layout;
 /// sources. Source of truth is shared/src/syscall_abi.rs — keep in sync
 /// (the host crate aliases itself as `veridian_shared`).
 pub mod syscall_abi {
-    pub const AGENT_MEM_UNTYPED_SLOTS: [u64; 5] = [24, 25, 26, 27, 28];
+    pub const AGENT_MEM_UNTYPED_SLOTS: [u64; 6] = [24, 25, 26, 27, 28, 32];
+    // LANE-09: loader-image untyped pool (shared/src/syscall_abi.rs).
+    pub const AGENT_IMAGE_UNTYPED_SLOTS: [u64; 2] = [29, 31];
 
     /// Mirror of `shared::syscall_abi::FaultSnapshotAbi` — the wire layout
     /// `write_fault_snapshot_output` serialises. Keep in sync.
@@ -144,8 +168,14 @@ impl<T> Mutex<T> {
         Self(std::sync::Mutex::new(value))
     }
 
+    /// Host harness mutexes are mutual-exclusion seams only — the kernel
+    /// `spin::Mutex` they model has no poisoning concept (a kernel panic
+    /// halts). On host a panic is a test failure, and it must NOT wedge
+    /// every later user of the same static: recover the guard so the
+    /// remaining suite keeps running (each fixture re-initialises the
+    /// shared statics it depends on at entry).
     pub fn lock(&self) -> MutexGuard<'_, T> {
-        MutexGuard(self.0.lock().expect("host harness mutex poisoned"))
+        MutexGuard(self.0.lock().unwrap_or_else(|e| e.into_inner()))
     }
 
     pub fn try_lock(&self) -> Option<MutexGuard<'_, T>> {
@@ -187,6 +217,48 @@ impl<T> Deref for MutexGuard<'_, T> {
 impl<T> DerefMut for MutexGuard<'_, T> {
     fn deref_mut(&mut self) -> &mut Self::Target {
         &mut self.0
+    }
+}
+
+/// Suite-wide serialisation for host tests that reach shared mutable
+/// harness/production statics.
+///
+/// The shared statics are process-global: `BOOT_INFO`, `cap::cdt::CDT`,
+/// `cap::space::{CAP_SPACE, PENDING_RECLAIM, CLAIMED_RECLAIM, DRAINING,
+/// ORPHAN_STATE, TEST_*_FAIL/MIDREV arms, B1_TEST_DEVICE_TREE}`,
+/// `cap::cnode` slot pool, `mm::pmm::PMM`, `mm::vmm::{TRANSLATIONS,
+/// CREATED_VSPACES}`, `mm::tlb::CURRENT`, `sched::scheduler::{THREADS,
+/// CURRENT_THREAD_IDX, PENDING_EXIT_VSPACES}`, `vm::VM_AUTHORITIES`,
+/// `syscall::abi::BOUND_INTERRUPTS`, `arch::x86_64::ioapic::MASKED_LINES`,
+/// `virtio::handoff::VIRTIO_DEVICES` — plus every fixture reset built on
+/// them (`CDT.init`, `PMM.reset`, `reset_pending_exits`,
+/// `reset_vm_authorities`, `test_clear_pending_reclaim`,
+/// `test_force_draining`, `reset_devices`, …).
+///
+/// A lock that does not span every toucher of a resource is no lock: the
+/// old per-file `TEST_LOCK`s only excluded tests within one module, so
+/// under default test parallelism a fixture reset in `r19_reclaim_*`
+/// could land mid-scenario in `sec_capiso`/`r05_vm_*`/`virtio_tests`
+/// (the cross-module flake class, including the 0xc0000409 harness
+/// crash). Every test that may reach shared state — directly or through
+/// `cap::space`/`cap::untyped`/`sched`/`vm`/`virtio::handoff` calls —
+/// must hold `SHARED_STATE` for its entire body. Tests that touch no
+/// shared static keep their file-local lock (or none) and still run in
+/// parallel.
+///
+/// Excluded on purpose (provably single-toucher): `acpi::TABLE_POOL`
+/// (`phase3_tests::dmar_ivrs` only — file-local lock there),
+/// `mm_s7a::pmm::PMM` (one test in `phase2_tests::pmm_reservation`).
+pub mod test_sync {
+    /// The one suite-wide gate. The guard is held for the whole body of
+    /// any test that touches shared mutable statics.
+    pub static SHARED_STATE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    /// Acquire the suite-wide gate, ignoring poison: a panicking test
+    /// must not wedge the rest of the suite (fixtures re-initialise the
+    /// shared statics they depend on at entry anyway).
+    pub fn lock() -> std::sync::MutexGuard<'static, ()> {
+        SHARED_STATE.lock().unwrap_or_else(|e| e.into_inner())
     }
 }
 
@@ -282,12 +354,22 @@ pub mod mm {
     /// translation survived a frame free — and can prove the
     /// unmap-before-free ordering by checking `translate` after reclaim.
     pub mod vmm {
+        use crate::cap::capability::{ObjectHandle, OWNER_ROOT_NONE};
         use crate::mm::address::{PhysAddr, VirtAddr};
         use crate::Mutex;
         use std::collections::BTreeMap;
 
         /// Model translations keyed by (vspace_root, vaddr).
         pub static TRANSLATIONS: Mutex<BTreeMap<(u64, u64), u64>> =
+            Mutex::new(BTreeMap::new());
+
+        /// SEC-15: folded effective permission bits per translation —
+        /// the production `translate_user` ANDs USER|WRITABLE across every
+        /// walked level; the model stores the already-folded value so
+        /// tests can pin a page read-only or supervisor-only at the leaf.
+        /// `map_page` seeds PRESENT|USER|WRITABLE (the common user page);
+        /// `map_page_with_flags` installs an explicit set.
+        pub static TRANSLATION_FLAGS: Mutex<BTreeMap<(u64, u64), u64>> =
             Mutex::new(BTreeMap::new());
 
         /// Mirror of the kernel PTE flag set (`mm/vmm.rs` `PageFlags`) —
@@ -350,9 +432,11 @@ pub mod mm {
         /// Mirror of the kernel `VSpaceRecord` (fields the reclaim path and
         /// `syscall::helpers` read). `destroying` mirrors the production
         /// destroy-claim: set/read only under the CREATED_VSPACES lock.
+        /// L13-6: `owner_cspace_root` is the generation-exact stamp, same
+        /// as production — `OWNER_ROOT_NONE` is the unattributed class.
         pub struct VSpaceRecord {
             pub root: PhysAddr,
-            pub owner_cspace_root: u64,
+            pub owner_cspace_root: ObjectHandle,
             pub affinity: crate::mm::tlb::CpuMask,
             pub destroying: bool,
             /// L13-2 mirror of the production live-table observer pin:
@@ -377,16 +461,30 @@ pub mod mm {
             }
 
             /// Seed a translation (tests stand in for `SYS_FRAME_MAP`).
+            /// Flags default to a writable user page, matching what a real
+            /// `SYS_FRAME_MAP` of a R/W frame installs.
             pub fn map_page(&mut self, virt: VirtAddr, phys: PhysAddr) {
-                TRANSLATIONS
-                    .lock()
-                    .insert((self.pml4_phys.as_u64(), virt.as_u64()), phys.as_u64());
+                self.map_page_with_flags(
+                    virt,
+                    phys,
+                    PageFlags::PRESENT.0 | PageFlags::USER.0 | PageFlags::WRITABLE.0,
+                );
+            }
+
+            /// Seed a translation with explicit folded-permission bits —
+            /// drives `translate_user`'s USER/WRITABLE gate in tests.
+            pub fn map_page_with_flags(&mut self, virt: VirtAddr, phys: PhysAddr, flags: u64) {
+                let key = (self.pml4_phys.as_u64(), virt.as_u64());
+                TRANSLATIONS.lock().insert(key, phys.as_u64());
+                TRANSLATION_FLAGS.lock().insert(key, flags);
             }
 
             pub fn unmap_page(&mut self, virt: VirtAddr) -> Result<PhysAddr, UnmapError> {
+                let key = (self.pml4_phys.as_u64(), virt.as_u64());
+                TRANSLATION_FLAGS.lock().remove(&key);
                 TRANSLATIONS
                     .lock()
-                    .remove(&(self.pml4_phys.as_u64(), virt.as_u64()))
+                    .remove(&key)
                     .map(PhysAddr::new)
                     .ok_or(UnmapError::NotMapped)
             }
@@ -397,6 +495,26 @@ pub mod mm {
                     .get(&(self.pml4_phys.as_u64(), virt.as_u64()))
                     .copied()
                     .map(PhysAddr::new)
+            }
+
+            /// SEC-15 model of the production folded-permission walk: a
+            /// translation resolves only when its folded flags carry USER
+            /// (and WRITABLE when `for_write`).
+            pub fn translate_user(&self, virt: VirtAddr, for_write: bool) -> Option<PhysAddr> {
+                let key = (self.pml4_phys.as_u64(), virt.as_u64());
+                let phys = TRANSLATIONS.lock().get(&key).copied()?;
+                let flags = TRANSLATION_FLAGS
+                    .lock()
+                    .get(&key)
+                    .copied()
+                    .unwrap_or(PageFlags::PRESENT.0 | PageFlags::USER.0 | PageFlags::WRITABLE.0);
+                if flags & PageFlags::PRESENT.0 == 0 || flags & PageFlags::USER.0 == 0 {
+                    return None;
+                }
+                if for_write && flags & PageFlags::WRITABLE.0 == 0 {
+                    return None;
+                }
+                Some(PhysAddr::new(phys))
             }
         }
 
@@ -462,7 +580,7 @@ pub mod mm {
         /// untouched.
         fn claim_destroy(
             root: PhysAddr,
-            expected_owner: Option<u64>,
+            expected_owner: Option<ObjectHandle>,
             require_record: bool,
         ) -> bool {
             let mut registry = CREATED_VSPACES.lock();
@@ -548,7 +666,25 @@ pub mod mm {
         /// ran.
         pub fn destroy_vspace_if_orphan(
             root: PhysAddr,
-            owner: u64,
+            owner: ObjectHandle,
+            space: &mut crate::cap::space::CapabilitySpace,
+        ) -> bool {
+            if !claim_destroy(root, Some(owner), true) {
+                return false;
+            }
+            destroy_vspace_claimed(root, space);
+            true
+        }
+
+        /// Mirror of production `destroy_vspace_owned` (the
+        /// `SYS_VSPACE_DESTROY` entry, LANE-09 SpawnGuard teardown):
+        /// same atomic claim as the orphan sweep — record-present AND
+        /// still owned by `owner` — but the caller is the live owner
+        /// itself, not a sweep over a dead CSpace. Returns true when
+        /// the destroy ran; a refused claim leaves the record intact.
+        pub fn destroy_vspace_owned(
+            root: PhysAddr,
+            owner: ObjectHandle,
             space: &mut crate::cap::space::CapabilitySpace,
         ) -> bool {
             if !claim_destroy(root, Some(owner), true) {
@@ -559,14 +695,16 @@ pub mod mm {
         }
 
         /// L13-T3 mirror of the production per-owner quota: one owning
-        /// CSpace may hold at most this many live records; `owner == 0`
-        /// is the exempt unattributed kernel/test class.
+        /// CSpace may hold at most this many live records;
+        /// `OWNER_ROOT_NONE` is the exempt unattributed kernel/test class.
         pub const MAX_VSPACES_PER_OWNER: usize = 16;
 
         /// Register a live VSpace in the model registry — mirrors the
         /// production `vmm::register_vspace` (dedup + per-owner quota +
         /// first-free slot; false when the quota or all slots refuse).
-        pub fn register_vspace(root: PhysAddr, owner_cspace_root: u64) -> bool {
+        /// L13-6: `owner_cspace_root` is the generation-exact stamp —
+        /// quota counts the exact owner instance.
+        pub fn register_vspace(root: PhysAddr, owner_cspace_root: ObjectHandle) -> bool {
             let mut registry = CREATED_VSPACES.lock();
             if registry
                 .iter()
@@ -575,7 +713,7 @@ pub mod mm {
             {
                 return true;
             }
-            if owner_cspace_root != 0 {
+            if owner_cspace_root != OWNER_ROOT_NONE {
                 let owned = registry
                     .iter()
                     .flatten()
@@ -610,7 +748,7 @@ pub mod mm {
         /// the harness runs tests single-threaded.
         pub fn sweep_dead_owner_vspaces() -> usize {
             let mut reclaimed = 0usize;
-            let mut candidates = [(0u64, 0u64); 128];
+            let mut candidates = [(0u64, OWNER_ROOT_NONE); 128];
             let mut count = 0usize;
             {
                 let registry = CREATED_VSPACES.lock();
@@ -621,7 +759,7 @@ pub mod mm {
                     if entry.affinity.load() != 0 {
                         continue;
                     }
-                    if entry.owner_cspace_root == 0 {
+                    if entry.owner_cspace_root == OWNER_ROOT_NONE {
                         continue;
                     }
                     if entry.destroying {
@@ -655,6 +793,7 @@ pub mod mm {
         pub fn reset_vspaces() {
             *CREATED_VSPACES.lock() = [const { None }; 128];
             TRANSLATIONS.lock().clear();
+            TRANSLATION_FLAGS.lock().clear();
             set_active_pml4_for_test(PhysAddr::new(0));
         }
     }
@@ -986,7 +1125,20 @@ pub mod sched {
         use crate::sched::tcb::ThreadState;
         use crate::Mutex;
 
-        pub const MAX_THREADS: usize = 8;
+        /// Lane-14 (sec-capiso): bumped 8 -> 12 so fixtures can place every
+        /// test thread inside the production dynamic range (idx >= 4); the
+        /// production-reserved idle band 0..4 must now stay empty in tests
+        /// that model the tid/wake namespaces faithfully.
+        pub const MAX_THREADS: usize = 12;
+
+        /// Lane-15 mirror of the production `sched::tcb::PendingIpc`
+        /// delivery receipt — the host facade only needs identity + payload
+        /// presence; contents are not modelled.
+        #[derive(Debug, Clone)]
+        pub struct TestPendingIpc {
+            pub sender_idx: usize,
+            pub sender_tid: u64,
+        }
 
         pub struct TestTcb {
             /// Lane 15: production `syscall::helpers::thread_tid` reads
@@ -1001,8 +1153,28 @@ pub mod sched {
             pub cspace_root: Option<crate::cap::capability::Capability>,
             pub dying: bool,
             pub ipc_timed_out: bool,
+            /// SEC-15 mirrors of the production wait-instance fields that
+            /// `begin_ipc_wait`/`take_ipc_timeout` drain.
+            pub pending_ipc: Option<TestPendingIpc>,
+            pub pending_send_error: Option<u64>,
+            pub reply_thread: Option<usize>,
+            /// The notification-word deposit consumed by the waiter on
+            /// wake; `cap::space`'s DMA-domain owner-notification path
+            /// writes it inside the `unblock_thread_at` confirm pin.
+            pub notification_bits: u64,
+            pub ipc_deadline: u64,
             pub active_vcpu: core::sync::atomic::AtomicU64,
             pub generation: u64,
+            /// Lane-03 (stale-frame drop): mirror of the production
+            /// `tcb.syscall_frame` — the saved `SyscallFrame` address that
+            /// identifies WHICH wait the thread is blocked inside. The
+            /// SYS_CALL/SYS_SEND pop loops read it to run
+            /// `placement::recv_wait_frame_live`; host tests point it at a
+            /// stack-resident fake frame carrying just `rax`.
+            /// L07 note: `pending_send_error`/`reply_thread` declared
+            /// above (SEC-15 block) already mirror the dead-endpoint
+            /// drain's stamp targets.
+            pub syscall_frame: u64,
             /// NEW-2 mirror fields: the auto-provisioned user stack.
             pub provisioned_user_stack: Option<crate::mm::address::PhysAddr>,
             pub provisioned_user_stack_va: u64,
@@ -1021,11 +1193,35 @@ pub mod sched {
                     cspace_root: None,
                     dying: false,
                     ipc_timed_out: false,
+                    pending_ipc: None,
+                    pending_send_error: None,
+                    reply_thread: None,
+                    notification_bits: 0,
+                    ipc_deadline: 0,
                     active_vcpu: core::sync::atomic::AtomicU64::new(0),
                     generation: 0,
+                    syscall_frame: 0,
                     provisioned_user_stack: None,
                     provisioned_user_stack_va: 0,
                 }
+            }
+
+            /// Mirror of the production `Tcb::begin_ipc_wait` park-entry
+            /// hygiene (sched/tcb.rs): drains every wait-instance field a
+            /// running thread could carry into a fresh IPC park —
+            /// dead intrusive links, abandoned delivery/error receipts,
+            /// staged notification bits, and the stale deadline/timeout
+            /// pair. `reply_thread` is deliberately NOT drained: on a
+            /// receiver it is the "you owe this client a reply" pin that
+            /// survives the wait that created it.
+            pub fn begin_ipc_wait(&mut self) {
+                self.prev_blocked = None;
+                self.next_blocked = None;
+                self.pending_ipc = None;
+                self.pending_send_error = None;
+                self.notification_bits = 0;
+                self.ipc_deadline = 0;
+                self.ipc_timed_out = false;
             }
         }
 
@@ -1049,6 +1245,42 @@ pub mod sched {
             Some(f(&mut entry.as_mut()?.tcb))
         }
 
+        /// Lane-03 (dequeue→wake sweep): facade mirror of production
+        /// `unblock_thread_at` — the pop-receipt generation gate composed
+        /// with the caller's wait-instance `confirm` pin under one THREADS
+        /// hold. The host model has a single implicit run queue: a passing
+        /// gate flips the entry to `Ready` (the wake edge); a failing gate
+        /// leaves the wait untouched, matching the production drop.
+        pub fn unblock_thread_at<F>(thread_idx: usize, generation: Option<u64>, confirm: F)
+        where
+            F: FnOnce(&mut ThreadEntry) -> bool,
+        {
+            // Lane-14 (sec-capiso): mirror the production idle-reserved
+            // early return — an idle index is never a legitimate wake
+            // target.
+            if crate::placement::is_idle_thread_index(thread_idx) {
+                return;
+            }
+            let mut guard = THREADS[thread_idx].lock();
+            let Some(entry) = guard.as_mut() else { return };
+            let wakeable = matches!(
+                entry.tcb.state,
+                ThreadState::BlockedOnSend
+                    | ThreadState::BlockedOnReceive
+                    | ThreadState::BlockedOnNotification
+            );
+            if !crate::placement::wake_target_is_live(
+                wakeable,
+                entry.tcb.dying,
+                entry.tcb.generation,
+                generation,
+            ) || !confirm(entry)
+            {
+                return;
+            }
+            entry.tcb.state = ThreadState::Ready;
+        }
+
         /// §9.4/A3: mark the current runner as entering a vCPU run and hand
         /// back an `ActiveVcpuGuard` that clears the marker when the run
         /// returns.  The initial write is performed under the runner's own
@@ -1069,30 +1301,64 @@ pub mod sched {
             *CURRENT_THREAD_IDX.lock()
         }
 
+        /// L07 mirror: generation-gated unblock used by
+        /// `cap::space::fail_dead_server_endpoints` — flips a live
+        /// blocked IPC waiter to Ready. The host harness has no ready
+        /// queues; the state transition is the observable.
+        pub fn unblock_thread_at_gen(thread_idx: usize, generation: Option<u64>) {
+            let Some(mutex) = THREADS.get(thread_idx) else { return };
+            let mut guard = mutex.lock();
+            if let Some(entry) = guard.as_mut() {
+                if entry.tcb.dying
+                    || generation.is_some_and(|g| g != entry.tcb.generation)
+                {
+                    return;
+                }
+                match entry.tcb.state {
+                    ThreadState::BlockedOnSend
+                    | ThreadState::BlockedOnReceive
+                    | ThreadState::BlockedOnNotification => {
+                        entry.tcb.state = ThreadState::Ready;
+                    }
+                    _ => {}
+                }
+            }
+        }
+
         /// §9.4/A3: refuse deletion while the thread is running a vCPU.  On
         /// refusal, undo the transient `dying = true` state.
         /// NEW-2 mirror: a provisioned stack whose VSpace is already dead
         /// is skipped — `destroy_vspace` owned every leaf; a live VSpace
         /// (lone-thread kill) unmaps and frees the stack once.
         pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
-            let stack = {
-                let mut entry = THREADS
+            // LANE-03 mirror: production captures the doomed thread's
+            // (vspace, generation) BEFORE freeing the slot, clears the
+            // slot, unbinds every dead TCB-object binding, frees the
+            // provisioned stack, then records a pending-exit record when
+            // the deleted thread was the last tenant of a registered
+            // VSpace. The host mirror reproduces that order so the
+            // lane03 kill-side tests exercise the real transitions.
+            let (stack, doomed_vspace, doomed_gen) = {
+                let mut slot = THREADS
                     .get(thread_idx)
                     .ok_or("invalid thread index")?
                     .lock();
-                let entry = entry.as_mut().ok_or("empty thread slot")?;
+                let entry = slot.as_mut().ok_or("empty thread slot")?;
                 if entry.tcb.active_vcpu.load(core::sync::atomic::Ordering::Acquire) != 0 {
                     return Err("thread is running a vCPU");
                 }
-                entry.tcb.dying = true;
-                // In the real kernel there are IPC queue purges and other checks
-                // here.  The host harness simply refuses for active_vcpu.
-                entry.tcb.dying = false;
-                entry
+                let stack = entry
                     .tcb
                     .provisioned_user_stack
-                    .map(|phys| (entry.tcb.vspace_root, phys, entry.tcb.provisioned_user_stack_va))
+                    .map(|phys| (entry.tcb.vspace_root, phys, entry.tcb.provisioned_user_stack_va));
+                let doomed = (entry.tcb.vspace_root, entry.tcb.generation);
+                // Free the slot - production drops `*thread = None` before
+                // any VMM edit; the slot is immediately recyclable.
+                *slot = None;
+                (stack, doomed.0, doomed.1)
             };
+            // No scheduler locks held - CAP_SPACE order is lawful here.
+            crate::cap::space::unbind_tcb_objects_for_thread(thread_idx);
             if let Some((vspace_root, stack_phys, stack_va)) = stack {
                 let vspace_dead = vspace_root != crate::mm::address::PhysAddr::ZERO
                     && !crate::mm::vmm::vspace_is_registered(vspace_root);
@@ -1105,35 +1371,48 @@ pub mod sched {
                     let _ = crate::mm::pmm::PMM.lock().free(stack_phys, 0);
                 }
             }
+            // Last-tenant kill: record the doomed VSpace for the reaper -
+            // generation-stamped so a recycled slot can never alias.
+            if doomed_vspace != crate::mm::address::PhysAddr::ZERO
+                && crate::mm::vmm::vspace_is_registered(doomed_vspace)
+                && !vspace_referenced(doomed_vspace)
+                && !pending_exit_names(doomed_vspace)
+            {
+                let _ = record_pending_exit(thread_idx, doomed_gen, doomed_vspace);
+            }
             Ok(())
         }
 
         /// §3.10 mirror of the real scheduler's `PENDING_EXIT_VSPACES`:
         /// same 8-slot shape so host tests can exercise the
-        /// record → destroy-fails → release protocol.
+        /// record → destroy-fails → release protocol. LANE-03: the
+        /// record is (idx, generation, vspace) — the generation stamps
+        /// the exact dead thread so a recycled slot's newer
+        /// record/occupant is never confused with the old one.
         pub static PENDING_EXIT_VSPACES: Mutex<
-            [(usize, crate::mm::address::PhysAddr); 8],
-        > = Mutex::new([(0, crate::mm::address::PhysAddr::ZERO); 8]);
+            [(usize, u64, crate::mm::address::PhysAddr); 8],
+        > = Mutex::new([(0, 0, crate::mm::address::PhysAddr::ZERO); 8]);
 
         pub fn record_pending_exit(
             thread_idx: usize,
+            generation: u64,
             vspace: crate::mm::address::PhysAddr,
         ) -> bool {
             let mut table = PENDING_EXIT_VSPACES.lock();
             for slot in table.iter_mut() {
                 if slot.0 == 0 {
-                    *slot = (thread_idx, vspace);
+                    *slot = (thread_idx, generation, vspace);
                     return true;
                 }
             }
             false
         }
 
-        pub fn release_pending_exit(thread_idx: usize) {
+        pub fn release_pending_exit(thread_idx: usize, generation: u64) {
             let mut table = PENDING_EXIT_VSPACES.lock();
             for slot in table.iter_mut() {
-                if slot.0 == thread_idx {
-                    *slot = (0, crate::mm::address::PhysAddr::ZERO);
+                if slot.0 == thread_idx && slot.1 == generation {
+                    *slot = (0, 0, crate::mm::address::PhysAddr::ZERO);
                 }
             }
         }
@@ -1145,7 +1424,7 @@ pub mod sched {
             PENDING_EXIT_VSPACES
                 .lock()
                 .iter()
-                .any(|slot| slot.0 != 0 && slot.1 == root)
+                .any(|slot| slot.0 != 0 && slot.2 == root)
         }
 
         /// L13-T1 mirror: any thread slot still naming `root` as its
@@ -1175,7 +1454,7 @@ pub mod sched {
         pub fn reset_pending_exits() {
             let mut table = PENDING_EXIT_VSPACES.lock();
             for slot in table.iter_mut() {
-                *slot = (0, crate::mm::address::PhysAddr::ZERO);
+                *slot = (0, 0, crate::mm::address::PhysAddr::ZERO);
             }
         }
     }
@@ -1188,6 +1467,9 @@ pub mod ipc {
     pub mod message;
     #[path = "../../../../src/ipc/notification.rs"]
     pub mod notification;
+    /// SEC-15 (lane15): real reply-wait pairing primitives.
+    #[path = "../../../../src/ipc/reply_wait.rs"]
+    pub mod reply_wait;
 }
 
 #[path = "../../../src/sched/placement.rs"]
@@ -1219,7 +1501,7 @@ mod tests {
     use super::cap::capability::{CapRights, CapType, Capability, CDT_NODE_NONE};
     use super::cap::cdt::{CapDerivationTree, CDT};
     use super::cap::space::CapabilitySpace;
-    use super::ipc::endpoint::{IpcEndpoint, ReceiveResult, SendResult};
+    use super::ipc::endpoint::{IpcEndpoint, PoppedPeer, ReceiveResult, SendResult};
     use super::ipc::message::MessageRegisters;
     use super::ipc::notification::Notification;
     use super::sched::scheduler::{TestTcb, ThreadEntry, THREADS};
@@ -1227,7 +1509,9 @@ mod tests {
     use super::{placement, tlb_protocol, tlb_targets, user_range};
     use heapless::mpmc::Q8;
 
-    static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    // Suite-wide gate: these tests mutate CDT/THREADS/CURRENT_THREAD_IDX
+    // and build CapabilitySpace fixtures that write the global CNODE_POOL.
+    use crate::test_sync::SHARED_STATE as TEST_LOCK;
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     struct MailboxMessage {
@@ -1512,16 +1796,17 @@ mod tests {
     fn cdt_revoke_invalidates_descendants_and_stale_nodes() {
         let mut cdt = CapDerivationTree::new();
         cdt.init(8);
-        let (root, root_gen) = cdt.create_root().expect("root");
-        let (child, child_gen) = cdt.derive(root).expect("child");
-        let (grandchild, grandchild_gen) = cdt.derive(child).expect("grandchild");
+        let owner = crate::cap::cdt::principal_key(1, 1);
+        let (root, root_gen) = cdt.create_root(owner).expect("root");
+        let (child, child_gen) = cdt.derive(root, owner).expect("child");
+        let (grandchild, grandchild_gen) = cdt.derive(child, owner).expect("grandchild");
         assert_eq!(cdt.depth(grandchild), 2);
 
         cdt.revoke(child);
         assert!(cdt.is_valid_at(root, root_gen));
         assert!(!cdt.is_valid_at(child, child_gen));
         assert!(!cdt.is_valid_at(grandchild, grandchild_gen));
-        assert!(cdt.derive(child).is_none());
+        assert!(cdt.derive(child, owner).is_err());
         assert_eq!(cdt.count(), 1);
     }
 
@@ -1529,14 +1814,15 @@ mod tests {
     fn cdt_revoke_is_transitive_idempotent_and_preserves_siblings() {
         let mut cdt = CapDerivationTree::new();
         cdt.init(32);
-        let (root, root_gen) = cdt.create_root().expect("root");
-        let (left, left_gen) = cdt.derive(root).expect("left");
-        let (right, right_gen) = cdt.derive(root).expect("right");
-        let (left_child, left_child_gen) = cdt.derive(left).expect("left child");
+        let owner = crate::cap::cdt::principal_key(1, 1);
+        let (root, root_gen) = cdt.create_root(owner).expect("root");
+        let (left, left_gen) = cdt.derive(root, owner).expect("left");
+        let (right, right_gen) = cdt.derive(root, owner).expect("right");
+        let (left_child, left_child_gen) = cdt.derive(left, owner).expect("left child");
         let mut deep = left_child;
         let mut deep_gen = left_child_gen;
         for _ in 0..8 {
-            let (node, generation) = cdt.derive(deep).expect("deep child");
+            let (node, generation) = cdt.derive(deep, owner).expect("deep child");
             deep = node;
             deep_gen = generation;
         }
@@ -1557,7 +1843,7 @@ mod tests {
 
     #[test]
     fn cspace_copy_mint_revoke_and_slot_reuse_use_real_cnode_and_cdt() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, destination) = fresh_cap_space();
         let source = Capability::new(CapType::Endpoint, CapRights::READ | CapRights::GRANT, 0x44);
         space
@@ -1605,7 +1891,7 @@ mod tests {
 
     #[test]
     fn cspace_copy_and_mint_fail_without_partial_cdt_mutation() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, destination) = fresh_cap_space();
         space
             .test_insert_cap(
@@ -1635,7 +1921,7 @@ mod tests {
 
     #[test]
     fn cspace_authorization_failures_and_rights_reduction_use_real_operations() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, destination) = fresh_cap_space();
         space
             .test_insert_cap(
@@ -1716,7 +2002,7 @@ mod tests {
 
     #[test]
     fn cspace_move_checks_destination_before_removing_source() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, destination) = fresh_cap_space();
         space
             .test_insert_cap(
@@ -1753,7 +2039,7 @@ mod tests {
 
     #[test]
     fn ipc_cap_deposit_is_all_or_nothing_for_each_failure_position() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, receiver) = fresh_cap_space();
         for slot in 3..=5 {
             space
@@ -1800,7 +2086,7 @@ mod tests {
 
     #[test]
     fn ipc_cap_deposit_handles_zero_repeated_sources_and_sparse_destinations() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, receiver) = fresh_cap_space();
         let cdt_before = CDT.lock().count();
         assert_eq!(
@@ -1849,7 +2135,7 @@ mod tests {
 
     #[test]
     fn cspace_ipc_sender_resolution_validates_each_cptr_without_mutation() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, _receiver) = fresh_cap_space();
         for slot in 3..=5 {
             space
@@ -1888,7 +2174,7 @@ mod tests {
 
     #[test]
     fn pending_ipc_uses_a_capability_snapshot_not_a_later_source_slot_value() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, receiver) = fresh_cap_space();
         space
             .test_insert_cap(
@@ -1927,7 +2213,7 @@ mod tests {
 
     #[test]
     fn pending_ipc_rejects_a_snapshot_revoked_before_commit() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, receiver) = fresh_cap_space();
         space
             .test_insert_cap(
@@ -1946,7 +2232,7 @@ mod tests {
 
     #[test]
     fn ipc_transaction_detects_a_destination_conflict_without_overwrite() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, receiver) = fresh_cap_space();
         space
             .test_insert_cap(
@@ -1973,7 +2259,7 @@ mod tests {
 
     #[test]
     fn equal_cptr_values_are_resolved_within_the_selected_cspace_only() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root_a, _receiver) = fresh_cap_space();
         let root_b = space.test_create_cnode(5).expect("second CSpace root");
         space
@@ -2012,7 +2298,7 @@ mod tests {
 
     #[test]
     fn ipc_endpoint_preserves_fifo_queue_links_and_message_badge() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         reset_threads();
         for index in 0..4 {
             install_thread(index);
@@ -2067,7 +2353,7 @@ mod tests {
 
     #[test]
     fn ipc_receiver_queue_delivers_without_leaving_a_stale_link() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         reset_threads();
         install_thread(0);
         install_thread(1);
@@ -2088,6 +2374,7 @@ mod tests {
                 assert_eq!(delivered_msg.words[0], 99);
             }
             SendResult::Blocked => panic!("receiver should be queued"),
+            SendResult::PeerDead => panic!("endpoint is not dead-latched"),
         }
         assert_eq!(endpoint.recv_head(), None);
         assert_eq!(THREADS[1].lock().as_ref().unwrap().tcb.prev_blocked, None);
@@ -2096,7 +2383,7 @@ mod tests {
 
     #[test]
     fn ipc_rendezvous_interleavings_are_fifo_and_leave_no_queue_membership() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let mut permutations = Vec::new();
         let mut values = [0usize, 1, 2, 3];
         fn permute(values: &mut [usize], start: usize, output: &mut Vec<[usize; 4]>) {
@@ -2134,6 +2421,7 @@ mod tests {
                             paired[operation] = Some(receiver_idx);
                         }
                         SendResult::Blocked => {}
+                        SendResult::PeerDead => panic!("endpoint is not dead-latched"),
                     },
                     2 | 3 => match endpoint.receive(operation) {
                         ReceiveResult::Received {
@@ -2166,7 +2454,7 @@ mod tests {
 
     #[test]
     fn ipc_and_notification_cleanup_is_idempotent_for_missing_and_waiting_threads() {
-        let _serial = TEST_LOCK.lock().expect("test lock");
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         reset_threads();
         for index in 0..4 {
             install_thread(index);
@@ -2189,7 +2477,13 @@ mod tests {
         assert!(notification.remove_thread(2));
         assert!(!notification.remove_thread(2));
         assert!(!notification.remove_thread(7));
-        assert_eq!(notification.signal(0b101), Some(3));
+        assert_eq!(
+            notification.signal(0b101),
+            Some(PoppedPeer {
+                idx: 3,
+                generation: 0
+            })
+        );
         assert_eq!(notification.wait(3), Some(0b101));
         assert_eq!(THREADS[2].lock().as_ref().unwrap().tcb.next_blocked, None);
         assert_eq!(THREADS[3].lock().as_ref().unwrap().tcb.prev_blocked, None);
@@ -2370,6 +2664,83 @@ mod tests {
         );
         assert_eq!(remote_dispatch(0, 0, true), Err(PlacementError::SameCpu));
         assert_eq!(remote_dispatch(0, 4, true), Err(PlacementError::InvalidCpu));
+    }
+
+    /// Lane-10 (sched-smp) regression: idle-reserved TCB indices (0..3) can
+    /// never enter the remote-migration funnel. A pushed-back idle sits in
+    /// its core's ready list with an all-CPU affinity mask — before this
+    /// gate, work stealing (and the migrate/affinity verbs) delivered it to
+    /// a foreign queue, where a cross-core first dispatch consumed the
+    /// idle's non-portable `switch_ctx` (on the BSP: the live boot-execution
+    /// continuation on the physmap-aliased boot stack) while the owning
+    /// core's idle fallback could consume it too — the `switch_to` `ret`
+    /// fault observed on WSL2-KVM SMP4.
+    #[test]
+    fn idle_reserved_indices_can_never_enter_remote_migration() {
+        use placement::{
+            is_idle_thread_index, migration_candidate_is_legal, SmpOwnershipError,
+            SmpOwnershipModel, FIRST_DYNAMIC_THREAD_INDEX,
+        };
+
+        assert_eq!(FIRST_DYNAMIC_THREAD_INDEX, 4);
+        for idx in 0..4 {
+            assert!(is_idle_thread_index(idx), "idx {} is an idle-reserved slot", idx);
+            assert!(
+                !migration_candidate_is_legal(idx),
+                "idx {} must be refused by the migration funnel",
+                idx
+            );
+        }
+        for idx in 4..8 {
+            assert!(!is_idle_thread_index(idx));
+            assert!(migration_candidate_is_legal(idx));
+        }
+
+        // Even a genuinely runnable (queued) idle must refuse the mailbox.
+        for idle_idx in 0..4 {
+            let mut idle = SmpOwnershipModel::new(idle_idx);
+            idle.make_runnable(idle_idx).unwrap();
+            assert!(idle.is_valid());
+            assert_eq!(
+                idle.request_migration((idle_idx + 1) % 4),
+                Err(SmpOwnershipError::InvalidState),
+                "idle idx {} requested remote migration — the exact crash vector",
+                idle_idx
+            );
+        }
+    }
+
+    /// Lane-10 (sched-smp) regression: a thread created on CPU0, delivered
+    /// through the migration mailbox, enqueued on CPU1 and first-dispatched
+    /// on CPU1 keeps a single ownership at every step — the legal form of
+    /// remote first dispatch. The mailbox payload always names a dynamic
+    /// (non-idle) index.
+    #[test]
+    fn remote_first_dispatch_after_mailbox_delivery_keeps_single_ownership() {
+        use placement::{SmpOwnershipModel, SmpOwnershipState};
+
+        let mut thread = SmpOwnershipModel::new(8); // dynamic idx, created on CPU0
+        thread.make_runnable(0).unwrap();
+        assert!(thread.is_valid());
+
+        thread.request_migration(1).unwrap();
+        assert!(thread.is_valid());
+        let message = thread.begin_transit().unwrap();
+        assert_eq!(message.tcb_id, 8);
+        assert_eq!(message.source_cpu, 0);
+        assert_eq!(message.destination_cpu, 1);
+        assert!(thread.is_valid());
+
+        // Destination accepts: the sole runnable placement moves to CPU1.
+        thread.receive_message(message).unwrap();
+        assert_eq!(thread.state(), SmpOwnershipState::QueuedAtDestination(1));
+        assert!(thread.is_valid());
+
+        thread.make_runnable(1).unwrap();
+        // First dispatch is legal only on the owning (destination) core.
+        thread.begin_running(1).unwrap();
+        assert_eq!(thread.state(), SmpOwnershipState::Running(1));
+        assert!(thread.is_valid());
     }
 
     #[test]
@@ -6331,20 +6702,175 @@ pub mod amd_encoding;
 /// also need the virtio-MMIO transport facade.)
 #[cfg(feature = "iommu-program")]
 pub mod iommu {
-    pub use crate::iommu_domain::DmaDomainId;
+    pub use crate::iommu_domain::{DmaDomainId, Iova};
 
     /// Minimal mirror of `kernel::iommu::IommuError` — the kernel enum
-    /// lives in the unmounted `iommu/mod.rs`; only the variant the
-    /// facade can produce is modelled.
+    /// lives in the unmounted `iommu/mod.rs`; only the variants the
+    /// facade can produce are modelled.
     #[derive(Debug)]
     pub enum IommuError {
         DomainNotFound,
+        /// No discovered unit / backend can serve the request on host —
+        /// mirrors the kernel's refusal arm when `covers(bdf)` matches
+        /// nothing (the harness never runs `IommuManager::discover`, so
+        /// `SMOKE_MANAGER.units` is empty and detach MUST refuse).
+        UnsupportedIommu,
+        /// Bounded completion poll expired — mirrors the kernel arm
+        /// that fails closed when a hardware proof cannot complete.
+        HardwareTimeout,
+        /// IOMMU-side record is not `GuestCandidate` or holds no bound
+        /// authority — mirrors `map_iova`/`invalidate_domain_iotlb`'s
+        /// gate-before-hardware rule.
+        PermissionDenied,
     }
+
+    /// Seeded model of the kernel `IommuManager` surface for verbs 68/69.
+    /// `None` (the default) mirrors "no discovered units" — every
+    /// entry point refuses `UnsupportedIommu`, the same fail-closed arm
+    /// the kernel takes when `covers`/`units` is empty. Tests seed
+    /// `Some(..)` to exercise the proven arm; the model records every
+    /// accepted operation so the tests can assert ordering (proof
+    /// BEFORE bookkeeping) and scope (the domain the op ran against).
+    #[derive(Debug, Default)]
+    pub struct FacadeModel {
+        /// A discovered unit covering the exercised segment exists.
+        pub units_present: bool,
+        /// `(raw did, guest_candidate, authority_bound)` — the IOMMU-side
+        /// domain records verb 68 re-checks before invalidating.
+        pub domains: std::vec::Vec<(u16, bool, bool)>,
+        /// Requester-ids (`bus<<8 | dev<<3 | fn`) with pending fault
+        /// records — the queue verb 69's IOMMU drain consumes.
+        pub pending_events: std::vec::Vec<u16>,
+        /// Force `drain_device_fault_events` to time out (polarity knob).
+        pub drain_times_out: bool,
+        /// Observed domain-scoped invalidations `(did, iova, len)`.
+        pub invalidations: std::vec::Vec<(u16, u64, u64)>,
+        /// Observed detach re-points `(bus, device, function)`.
+        pub detachments: std::vec::Vec<(u8, u8, u8)>,
+    }
+
+    /// The seeded manager surface; `None` = no units discovered.
+    pub static MODEL: std::sync::Mutex<Option<FacadeModel>> = std::sync::Mutex::new(None);
 
     /// Mirrors the snapshot-empty arm of the kernel's
     /// `revoke_domain_mappings`: nothing was programmed through this
     /// surface, so there is no domain whose mappings can be walked.
-    pub fn revoke_domain_mappings(_domain: DmaDomainId) -> Result<usize, IommuError> {
+    /// With a seeded domain record it retires the record (the model's
+    /// analogue of "every mapping unmapped + flushed").
+    pub fn revoke_domain_mappings(domain: DmaDomainId) -> Result<usize, IommuError> {
+        let mut guard = MODEL.lock().unwrap();
+        let Some(model) = guard.as_mut() else {
+            return Err(IommuError::DomainNotFound);
+        };
+        match model.domains.iter().position(|d| d.0 == domain.0) {
+            Some(idx) => {
+                model.domains.remove(idx);
+                Ok(0)
+            }
+            None => Err(IommuError::DomainNotFound),
+        }
+    }
+
+    /// Mirrors the kernel's `detach_repoint_device`: with no covering
+    /// unit the re-point cannot even start, so the refusal is
+    /// fail-closed and `dma_detach_repoint_proven` maps it to
+    /// `UnsupportedBackend`. A seeded `units_present` models the
+    /// completed re-point + flush proof and records it.
+    pub fn detach_repoint_device(
+        bdf: crate::pci::device::Bdf,
+    ) -> Result<(), IommuError> {
+        let mut guard = MODEL.lock().unwrap();
+        let Some(model) = guard.as_mut() else {
+            return Err(IommuError::UnsupportedIommu);
+        };
+        if !model.units_present {
+            return Err(IommuError::UnsupportedIommu);
+        }
+        model
+            .detachments
+            .push((bdf.bus, bdf.device, bdf.function));
+        Ok(())
+    }
+
+    /// Verb 68 (`invalidate_domain_iotlb`): gate order mirrors the
+    /// kernel — a covering unit must exist (else `UnsupportedIommu`),
+    /// the domain record must exist (`DomainNotFound`), be
+    /// `GuestCandidate` and hold a bound authority (`PermissionDenied`)
+    /// — before the invalidation is recorded. The hardware proof is the
+    /// model's `Ok` itself: bookkeeping-free, matching the kernel verb
+    /// that mutates nothing either.
+    pub fn invalidate_domain_iotlb(
+        domain: DmaDomainId,
+        iova: u64,
+        len: u64,
+    ) -> Result<(), IommuError> {
+        let mut guard = MODEL.lock().unwrap();
+        let Some(model) = guard.as_mut() else {
+            return Err(IommuError::UnsupportedIommu);
+        };
+        if !model.units_present {
+            return Err(IommuError::UnsupportedIommu);
+        }
+        let idx = model
+            .domains
+            .iter()
+            .position(|d| d.0 == domain.0)
+            .ok_or(IommuError::DomainNotFound)?;
+        let (did, guest_candidate, authority_bound) = model.domains[idx];
+        if !guest_candidate || !authority_bound {
+            return Err(IommuError::PermissionDenied);
+        }
+        model.invalidations.push((did, iova, len));
+        Ok(())
+    }
+
+    /// Verb 69 (`drain_device_fault_events`): consumes the model's
+    /// pending fault records and reports `(drained, matched)` where
+    /// `matched` counts records naming this device's requester id. No
+    /// covering unit => `UnsupportedIommu` (the quiesce cannot inspect
+    /// an event surface that does not exist — unproven); a seeded
+    /// `drain_times_out` mirrors the bounded-poll expiry arm.
+    pub fn drain_device_fault_events(
+        bdf: crate::pci::device::Bdf,
+    ) -> Result<(u32, u32), IommuError> {
+        let mut guard = MODEL.lock().unwrap();
+        let Some(model) = guard.as_mut() else {
+            return Err(IommuError::UnsupportedIommu);
+        };
+        if !model.units_present {
+            return Err(IommuError::UnsupportedIommu);
+        }
+        if model.drain_times_out {
+            return Err(IommuError::HardwareTimeout);
+        }
+        let devid = ((bdf.bus as u16) << 8)
+            | ((bdf.device as u16) << 3)
+            | (bdf.function as u16);
+        let drained = model.pending_events.len() as u32;
+        let matched = model
+            .pending_events
+            .iter()
+            .filter(|&&d| d == devid)
+            .count() as u32;
+        model.pending_events.clear();
+        Ok((drained, matched))
+    }
+
+    /// Mirrors the fail-closed arm of the kernel's `unmap_domain_iova`:
+    /// no host-side domain was ever programmed through this facade, so
+    /// the unmap cannot commit — the same arm a not-found domain takes.
+    /// `virtio::handoff::device_reset` consumes this for its
+    /// window-retirement ordering (a failed unmap keeps the record).
+    pub fn unmap_domain_iova(
+        _domain: DmaDomainId,
+        _iova: Iova,
+        _len: u64,
+    ) -> Result<(), IommuError> {
+        Err(IommuError::DomainNotFound)
+    }
+
+    /// Mirrors the kernel's `flush_domain_iotlb` fail-closed arm.
+    pub fn flush_domain_iotlb() -> Result<(), IommuError> {
         Err(IommuError::DomainNotFound)
     }
 }
@@ -6450,6 +6976,26 @@ pub mod lane03_faulted_reap;
 // purge walk unlinks registered waiters.
 pub mod lane03_ipc_stale_queue;
 
+// L03-IPC kernel-stack regression pin: KERNEL_STACKS is one contiguous
+// unguarded array and a blocked thread's parked SyscallFrame lives at
+// kernel_stack_top - 0x80, the exact page a neighbour slot's downward
+// underflow hits. 256 KiB slots are the fix for the ~130 KiB
+// SYS_TCB_CREATE chain that wiped the registry's frame (rax=0/rip=0) and
+// wedged every late SYS_CALL against it.
+pub mod lane03_kernel_stack;
+
+// SEC-15 (sec-syscall-ipc): wait-instance residue hygiene — park-entry
+// drain (Tcb::begin_ipc_wait), timeout-resume outcome drain, reply-wait
+// pairing/drop semantics, wake-free stale-pop relink, and the
+// pending_send_error consume on every blocked-send resume edge.
+pub mod sec15_ipc_wait_residue;
+// Lane-03 (proc-ipc): dynamic-spawn kill/reap contract - delete_thread
+// releases dead-generation TCB-object bindings (generation-exact, so a
+// recycled slot's live binding survives), records the doomed last-tenant
+// VSpace as a (idx, generation, vspace) pending-exit record, and the
+// release/reuse path is generation-exact.
+pub mod lane03_dyn_spawn_reap;
+
 // Phase 19 / R-19-1: dual-generation identity enforcement
 // (registry-slot and CDT-edge identity, propagation, and F-1 regressions).
 pub mod r19_identity_a1;
@@ -6474,6 +7020,9 @@ pub mod r19_rights_a1;
 
 #[cfg(test)]
 mod apex_ipc_lifetime;
+
+#[path = "../../../../init/src/spawn_report.rs"]
+mod init_spawn_report;
 
 // Phase 19.8 / R-19-3: shared reclaim pass, revoke trigger, orphan sweep.
 pub mod r19_reclaim_a1;
@@ -6505,6 +7054,10 @@ pub mod mm_map_anon_atomic;
 // type confusion is rejected.
 pub mod sec_capiso;
 
+/// Lane 09 (memory-mm): per-principal CDT breadth quota - holder-pays
+/// charging, revoke refunds, and generation-exact owner isolation.
+pub mod sec_cdt_quota;
+
 // Lane 16 (sec-dma-iommu): Phase 19 DMA/IOMMU security regression —
 // lifecycle gates, detach-while-mapped, containment-attestation
 // integrity (SEC-16-A/B), stale epochs across slot recycle, and the
@@ -6522,16 +7075,68 @@ pub mod mm_teardown_uaf;
 #[cfg(test)]
 pub mod sec13_vspace_hygiene;
 
+// Lane 13 (sec-remediation) r4: VIRTIO_DEVICES owner-death sweep —
+// owner_cspace_root attribution at bind, lawful per-state teardown
+// (revoke vs release) at the reclaim drain points, and the
+// dead-owner latch re-issue policy.
+#[cfg(test)]
+pub mod sec13_virtio_owner;
+
+// Lane 13 (sec-remediation) r5 -- L13-8: consume-side publication order
+// for resume frames. execute_switch must snapshot the incoming
+// SwitchContext under the THREADS slot lock so the L13-7 validator and
+// switch_to consume the same frozen value; plus the retained b15b61f
+// writer-side frame-before-pointer ordering on the fastpath.
+#[cfg(test)]
+pub mod lane13_resume_frame_atomicity;
+
 // Lane-11 (exec-loader): unified canonical user-half bound — kernel
 // load_elf shares USER_CANONICAL_TOP + 1 with the syscall layer and
 // init's elfplan, validates all PT_LOADs before mapping, and honors the
 // filesz<=memsz / null-vaddr / wrap-around reject set.
 pub mod exec_loader_bounds;
 
+// Lane-11 (exec-loader) teardown: delete-time unbind of TCB-object
+// bindings — the release point that frees a dead child's binding for
+// slot recycling and lets the retained TCB object re-bind on respawn.
+pub mod lane11_exec_reap;
+
 // Lane-08 (virtio-drivers): SYS_VIRTIO_SETUP_QUEUE / SYS_VIRTIO_NOTIFY
 // fail-closed gate — index/size bounds vs device facts, ring GPAs inside
 // the DMA-authorized window, alignments, double-setup, notify arm-state.
 pub mod virtio_queue_gate;
+
+// Lane-07 (services): Phase-19 broker lifecycle — a Provisioned session
+// exits via `release_provisioned`, not `revoke_device` (the boot_selftest
+// InvalidStateTransition → DMA-denied wedge).
+pub mod r19_provisioned_release;
+// Lane-08 (virtio-drivers): SYS_VIRTIO_DMA_UNMAP audit closeout —
+// exact-match window gate, record lifecycle (single-live-window limit +
+// flush-then-retire ordering), typed-error pins.
+#[cfg(test)]
+pub mod virtio_dma_unmap;
+
+// Lane-08 (virtio-drivers): queue + DMA-window stress/edge coverage —
+// descriptor-chain edges (0-len, max chain, table wrap-around, cycles),
+// avail/used ring wrap incl. u16 idx wraparound, double/partial-overlap
+// map/unmap contract, live-window vs post-retire ordering.
+#[cfg(test)]
+pub mod virtio_queue_dma_edge;
+
+// Lane-08 (virtio-drivers): device-lifecycle + notification-suppression
+// correctness — driver-initiated device reset with live window/armed
+// queues (record retirement + lawful unmap ordering), VIRTQ suppression
+// bits (avail.flags / used_event / avail_event / need_event) with
+// completion accounting pinned, deactivate→activate reuse hygiene
+// (tombstoned slots, cleared configured state, kept mint-once latch).
+#[cfg(test)]
+pub mod virtio_lifecycle;
+
+// Lane-08 IRQ stage-1: MSI-X decode/encode/placement, the claimed-token
+// delivery registry (bind/dispatch/ack skip the IOAPIC for MSI-X), and
+// the drain-then-ack bounded wait ladder with scripted outcomes.
+#[cfg(test)]
+pub mod virtio_irq;
 
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
@@ -6654,6 +7259,12 @@ pub mod guest_control {
     #[cfg(feature = "gcp-exec")]
     #[path = "../../../../src/guest_control/exec.rs"]
     pub mod exec;
+    // Lane05 r3: the transport-bound channel (feed point for a hypervisor
+    // exit handler — StreamDecoder + Negotiation + TX queue + refusal
+    // policy). Its `gcp-exec` arms compile only under the same-named host
+    // feature, mirroring the kernel build.
+    #[path = "../../../../src/guest_control/channel.rs"]
+    pub mod channel;
 }
 
 #[cfg(feature = "gcp-exec")]
@@ -6661,8 +7272,98 @@ pub mod guest_control {
 pub mod gcp_exec;
 
 pub mod gcp_exec_tests;
+pub mod gcp_channel_tests;
 
 
 // Lane 09 (memory-mm): MAP_ANON flag-namespace parity + agent-memory
 // grant-tank ceiling audit gates.
 pub mod mm_agent_mem_ceiling;
+
+// Lane 04 (linux-boot): shared 16550 IRQ-state logic — the same pure
+// module both hypervisor backends (SvmLinuxUart, VirtualUart16550) call
+// for the IIR/THRI/RDAI interrupt-ID decision and the level-pending test.
+#[path = "../../../src/arch/x86_64/uart16550.rs"]
+pub mod uart16550;
+// Lane 04 (linux-boot): shared guest-COM2 (0x2F8/IRQ3) transport-UART
+// model - the register file both backends wrap (SvmLinuxUart2 /
+// VmxLinuxUart2), plus the pure VMX resume-boundary injection decision
+// (vmx_level_irq_entry, vmx_uart_irq_entry) that decides what the
+// VMX exit path stores into VM_ENTRY_INTR_INFO.
+#[path = "../../../src/arch/x86_64/uart16550_com2.rs"]
+pub mod uart16550_com2;
+pub mod lane04_uart16550_tests;
+pub mod lane04_vmx_com2_tests;
+
+// Lane 04 (linux-boot): shared PIT channel-0 tick accumulator + IRQ0
+// in-service latch (`pit_accum::PitAccum`) — the guest-timer fix from
+// docs/lane04-guest-timer-jitter-audit.md. The pure accounting core
+// mounts verbatim; the freestanding TSC-calibration submodule is
+// `cfg(target_os = "none")` and never reaches the host harness.
+#[path = "../../../src/arch/x86_64/pit_accum.rs"]
+pub mod pit_accum;
+pub mod lane04_pit_accum_tests;
+// Lane 09 (memory-mm): spawn OOM/exhaustion rollback — SpawnGuard
+// journal coverage in the loader, retype_into_slot watermark restore on
+// alloc/insert failure (real CapabilitySpace via #[path]), spawn_component
+// teardown ordering, and the theoretical concurrent-spawn ceiling.
+pub mod mm_spawn_rollback;
+// Lane-07 (services): registered-service lifecycle — kill/deregister/
+// respawn policy model + production source pins.
+pub mod lane07_service_lifecycle;
+
+
+
+// Lane 04 (linux-boot): kernel-stack-slot headroom guard -- the
+// contiguous unguarded KERNEL_STACKS layout means a downward underflow
+// on slot N zeroes the parked SyscallFrame at slot N-1's top, which is
+// the durable `recv-stale ... zeroed frame` / "Failed to register!"
+// genesis. Source gates pin STACK_SIZE >= 256 KiB (ported from
+// lane/03-proc-ipc 5205ddb).
+#[cfg(test)]
+pub mod lane04_kernel_stack;
+
+// Lane 04 (linux-boot): SYS_CALL stale-pop repair must relink through
+// the frame-gated requeue_ipc_receiver -- a wiped-frame receive waiter
+// (rax=0) is dropped permanently, never re-linked into a head-of-line
+// poison.
+#[cfg(test)]
+pub mod lane04_recv_stale_repair;
+
+// Lane-01 (shell-ux): kernel log ring — production KlogRing mounted
+// verbatim. klog.rs is deliberately free of port I/O and of the
+// serial_print macros so this mount executes the same push/read/drain
+// code the UART mirror and SYS_KLOG_READ dispatch run on target.
+#[path = "../../../src/klog.rs"]
+pub mod klog;
+
+#[cfg(test)]
+pub mod klog_ring_tests;
+
+/// Facade for the kernel `irqmutex::IrqMutex` (lane-04 residual-wedge
+/// fix): on the kernel it is an irqsave `spin::Mutex`; on host the IRQ
+/// edge does not exist, so it forwards to the same mutual-exclusion
+/// shim. The mounted kernel sources resolve it as
+/// `crate::irqmutex::IrqMutex`.
+pub mod irqmutex {
+    use super::{Mutex, MutexGuard};
+
+    pub struct IrqMutex<T>(Mutex<T>);
+
+    impl<T> IrqMutex<T> {
+        pub const fn new(value: T) -> Self {
+            Self(Mutex::new(value))
+        }
+
+        pub fn lock(&self) -> MutexGuard<'_, T> {
+            self.0.lock()
+        }
+
+        pub fn try_lock(&self) -> Option<MutexGuard<'_, T>> {
+            self.0.try_lock()
+        }
+
+        pub fn is_locked(&self) -> bool {
+            self.0.try_lock().is_none()
+        }
+    }
+}

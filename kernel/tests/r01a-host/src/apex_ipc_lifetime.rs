@@ -4,6 +4,8 @@ mod tests {
     use crate::sched::scheduler::{THREADS, TestTcb, ThreadEntry};
     use crate::sched::tcb::ThreadState;
 
+    // THREADS is a process-global scheduler table shared with the cap/lane03
+    // tests — serialise on the suite-wide gate for the whole test body.
     fn install(states: &[ThreadState]) {
         for slot in &THREADS {
             *slot.lock() = None;
@@ -18,6 +20,7 @@ mod tests {
 
     #[test]
     fn receiver_woken_before_dequeue_is_not_delivered() {
+        let _suite = crate::test_sync::lock();
         install(&[ThreadState::BlockedOnReceive; 2]);
         let mut ep = IpcEndpoint::new();
         ep.push_recv(0);
@@ -30,6 +33,7 @@ mod tests {
 
     #[test]
     fn sender_woken_before_dequeue_is_not_delivered() {
+        let _suite = crate::test_sync::lock();
         install(&[ThreadState::BlockedOnSend; 2]);
         let mut ep = IpcEndpoint::new();
         ep.push_send(0);
@@ -41,6 +45,7 @@ mod tests {
 
     #[test]
     fn delete_unlinks_middle_receiver_before_slot_reuse() {
+        let _suite = crate::test_sync::lock();
         install(&[ThreadState::BlockedOnReceive; 3]);
         let mut ep = IpcEndpoint::new();
         for idx in 0..3 {
@@ -59,6 +64,7 @@ mod tests {
 
     #[test]
     fn faulted_receiver_is_dropped_without_waking_it() {
+        let _suite = crate::test_sync::lock();
         install(&[ThreadState::BlockedOnReceive; 2]);
         let mut ep = IpcEndpoint::new();
         ep.push_recv(0);
@@ -70,6 +76,7 @@ mod tests {
 
     #[test]
     fn fault_report_sender_stays_deliverable_while_parked() {
+        let _suite = crate::test_sync::lock();
         install(&[ThreadState::BlockedOnSend]);
         let mut ep = IpcEndpoint::new();
         ep.push_send(0);
@@ -81,6 +88,7 @@ mod tests {
 
     #[test]
     fn fastpath_drops_receiver_that_is_no_longer_waiting() {
+        let _suite = crate::test_sync::lock();
         install(&[ThreadState::BlockedOnReceive; 2]);
         let mut ep = IpcEndpoint::new();
         ep.push_recv(0);
@@ -97,6 +105,7 @@ mod tests {
 
     #[test]
     fn fastpath_drops_sender_that_is_no_longer_waiting() {
+        let _suite = crate::test_sync::lock();
         install(&[ThreadState::BlockedOnSend; 2]);
         let mut ep = IpcEndpoint::new();
         ep.push_send(0);

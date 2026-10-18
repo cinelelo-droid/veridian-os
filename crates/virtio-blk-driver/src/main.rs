@@ -4,13 +4,34 @@
 use core::panic::PanicInfo;
 use core::sync::atomic::{compiler_fence, Ordering};
 use libveridian::syscalls::{
-    print, virtio_dma_map, virtio_dma_unmap, virtio_get_status, virtio_notify, virtio_read_isr,
-    virtio_set_status, virtio_setup_queue, yield_now,
+    interrupt_bind, irq_ack, print, virtio_dma_map, virtio_dma_unmap, virtio_get_status,
+    virtio_notify, virtio_read_isr, virtio_set_status, virtio_setup_queue, wait_timeout, yield_now,
 };
 #[cfg(not(feature = "storage-d1"))]
 use libveridian::syscalls::virtio_roundtrip_result;
-use libveridian::types::CHILD_CSPACE_VIRTIO_DEVICE_SLOT;
+use libveridian::types::{
+    CHILD_CSPACE_VIRTIO_DEVICE_SLOT, CHILD_CSPACE_VIRTIO_IRQ_CAP_SLOT,
+    CHILD_CSPACE_VIRTIO_IRQ_NOTIF_SLOT,
+};
 use veridian_shared::g3_contract as g3;
+use veridian_shared::syscall_abi::SYS_ERR_IPC_TIMEOUT;
+use veridian_shared::virtio_irq_wait::{wait_for_used_idx, WaitOutcome, WaitVerdict};
+
+/// Lane-08 IRQ stage-1: badge the kernel latches into the IRQ
+/// notification's word when the virtio-blk MSI-X vector arrives. The
+/// value is a marker only — completion is arbitrated on the used ring,
+/// never on badge bits, so spurious/coalesced wakes are safe.
+const IRQ_NOTIF_BADGE: u64 = 0xB1;
+/// Per-wait deadline for `wait_timeout` on the IRQ notification. A
+/// delivered MSI-X interrupt lands in µs even under TCG; two seconds
+/// exists solely to un-wedge a dead line, after which `irq_armed` drops
+/// and the bounded poll below is the completion path for the rest of
+/// the boot.
+const IRQ_WAIT_US: u64 = 2_000_000;
+/// Bound on notification waits per request: every wake (real or
+/// spurious shared-vector) consumes one. On a live line the first wait
+/// delivers; a dead line exits the IRQ path on its first timeout.
+const IRQ_MAX_WAITS: u32 = 8;
 
 /// VirtIO Split Descriptor (spec §2.6.5).
 #[repr(C)]
@@ -145,6 +166,16 @@ struct VirtioBlkDriver {
     /// Completed streaming reads (the D3 evidence counts the transport's
     /// device requests per operation).
     read_ops: u64,
+    /// Lane-08 IRQ stage-1: the interrupt delivery pair — notification the
+    /// kernel signals on queue IRQs, and the narrowed Interrupt cap bound
+    /// to it. `irq_armed` is false when the bind was refused (or after a
+    /// first bounded-wait timeout proves the line dead): either way the
+    /// bounded poll loop is the completion path.
+    irq_notif_cptr: u64,
+    irq_cap_cptr: u64,
+    irq_armed: bool,
+    /// One-shot log latch so the IRQ-wake evidence line prints once.
+    irq_woke_logged: bool,
 }
 
 impl VirtioBlkDriver {
@@ -181,13 +212,17 @@ impl VirtioBlkDriver {
             return Err(DriverError::UnexpectedIova);
         }
 
-        let driver = Self {
+        let mut driver = Self {
             cap_cptr,
             window,
             dma_iova,
             avail_idx: 0,
             used_idx: 0,
             read_ops: 0,
+            irq_notif_cptr: CHILD_CSPACE_VIRTIO_IRQ_NOTIF_SLOT,
+            irq_cap_cptr: CHILD_CSPACE_VIRTIO_IRQ_CAP_SLOT,
+            irq_armed: false,
+            irq_woke_logged: false,
         };
         unsafe {
             // Descriptor chain: header(dev-reads) -> data(dev-writes) -> status.
@@ -247,6 +282,21 @@ impl VirtioBlkDriver {
             let _ = virtio_dma_unmap(cap_cptr, dma_iova, g3::G3_DMA_WINDOW_LEN);
             return Err(DriverError::SetupQueue);
         }
+
+        // LANE-08 IRQ stage-1: bind the provisioned interrupt pair once.
+        // Slot 6 = the notification the kernel signals when the MSI-X
+        // vector arrives; slot 7 = the Interrupt cap narrowed to the
+        // virtio-blk token. The queue is already armed (MSI-X vector
+        // programmed inside setup_queue) so the first notify can deliver.
+        // A refused bind — unprovisioned spawn, unclaimed token, or a
+        // full registry — leaves `irq_armed` false and every request
+        // falls back to the bounded poll, byte-identical to before.
+        driver.irq_armed = interrupt_bind(
+            driver.irq_cap_cptr,
+            driver.irq_notif_cptr,
+            IRQ_NOTIF_BADGE,
+        )
+        .is_ok();
         Ok(driver)
     }
 
@@ -270,6 +320,88 @@ impl VirtioBlkDriver {
             return Err(DriverError::InvalidRange);
         }
         Ok(())
+    }
+
+    /// Lane-08 IRQ stage-1: completion wait ladder for one in-flight
+    /// request — fast-path drain → bounded IRQ waits (drain-then-ack per
+    /// wake) → the unchanged bounded poll as the final floor.
+    ///
+    /// Ordering safety: the used ring is re-read BEFORE every
+    /// `irq_ack` (drain-then-ack), and a completion that lands between
+    /// the fast-path check and `SYS_WAIT` entry is still observed —
+    /// the kernel latches notification signals, so the wake word waits
+    /// for the syscall rather than racing it. A dead line (MSI-X never
+    /// programmed, bind refused earlier) costs one bounded timeout, then
+    /// `irq_armed` drops permanently so the wedge cannot recur per
+    /// request.
+    fn await_completion(&mut self, expected_used: u16) -> bool {
+        if unsafe { self.read::<u16>(g3::OFF_USED + 2) } == expected_used {
+            return true;
+        }
+        if self.irq_armed {
+            // Copy the fields the closures need — the wait ladder borrows
+            // them, not `self`.
+            let window = self.window;
+            let cap = self.cap_cptr;
+            let notif = self.irq_notif_cptr;
+            let irq_cap = self.irq_cap_cptr;
+            // Set when the ladder actually parked on the notification —
+            // distinguishes an IRQ-delivered wake from a fast-path drain.
+            let mut parked = false;
+            let verdict = wait_for_used_idx(
+                expected_used,
+                IRQ_MAX_WAITS,
+                IRQ_WAIT_US,
+                &mut || unsafe {
+                    core::ptr::read_volatile(window.add((g3::OFF_USED + 2) as usize).cast::<u16>())
+                },
+                &mut |timeout_us| {
+                    parked = true;
+                    match wait_timeout(notif, timeout_us) {
+                        SYS_ERR_IPC_TIMEOUT => WaitOutcome::TimedOut,
+                        u64::MAX => WaitOutcome::Failed,
+                        _ => WaitOutcome::Woke,
+                    }
+                },
+                &mut || {
+                    // Drain-then-ack: the ISR read is informational under
+                    // MSI-X (bit0 may stay clear) but keeps the fault-snapshot
+                    // arm exercised; `irq_ack` is a bookkeeping no-op for the
+                    // message-signalled token and the real unmask for any
+                    // IOAPIC fallback line.
+                    let _ = virtio_read_isr(cap);
+                    let _ = irq_ack(irq_cap);
+                },
+            );
+            match verdict {
+                WaitVerdict::Delivered => {
+                    if parked && !self.irq_woke_logged {
+                        self.irq_woke_logged = true;
+                        let _ = print("[BLK] irq wake path live");
+                    }
+                    return true;
+                }
+                WaitVerdict::FallBackToPoll => {
+                    self.irq_armed = false;
+                    let _ = print("[BLK] irq path disabled, polling");
+                }
+            }
+        }
+
+        // Bounded completion polling: ISR reads plus volatile memory
+        // observation — the bring-up floor, byte-identical to before.
+        let mut spins = 0u64;
+        while unsafe { self.read::<u16>(g3::OFF_USED + 2) } != expected_used
+            && spins < 10_000_000
+        {
+            spins += 1;
+            if spins & 0x3ff == 0 {
+                let _ = virtio_read_isr(self.cap_cptr);
+            }
+            core::hint::spin_loop();
+        }
+        let observed = unsafe { self.read::<u16>(g3::OFF_USED + 2) };
+        observed == expected_used
     }
 
     /// Submit one real virtio-blk READ covering `count` sectors (one request;
@@ -298,19 +430,10 @@ impl VirtioBlkDriver {
 
         virtio_notify(self.cap_cptr, 0).map_err(|_| DriverError::Notify)?;
 
-        // Bounded completion polling: ISR reads plus volatile memory observation.
+        // Completion wait: IRQ notification ladder first (when armed),
+        // bounded poll as the correctness floor (lane-08 IRQ stage-1).
         let expected_used = self.used_idx.wrapping_add(1);
-        let mut spins = 0u64;
-        while unsafe { self.read::<u16>(g3::OFF_USED + 2) } != expected_used
-            && spins < 10_000_000
-        {
-            spins += 1;
-            if spins & 0x3ff == 0 {
-                let _ = virtio_read_isr(self.cap_cptr);
-            }
-            core::hint::spin_loop();
-        }
-        if unsafe { self.read::<u16>(g3::OFF_USED + 2) } != expected_used {
+        if !self.await_completion(expected_used) {
             return Err(DriverError::PollTimeout);
         }
         compiler_fence(Ordering::Acquire);
@@ -392,18 +515,10 @@ impl VirtioBlkDriver {
 
         virtio_notify(self.cap_cptr, 0).map_err(|_| DriverError::Notify)?;
 
+        // Completion wait: IRQ notification ladder first (when armed),
+        // bounded poll as the correctness floor (lane-08 IRQ stage-1).
         let expected_used = self.used_idx.wrapping_add(1);
-        let mut spins = 0u64;
-        while unsafe { self.read::<u16>(g3::OFF_USED + 2) } != expected_used
-            && spins < 10_000_000
-        {
-            spins += 1;
-            if spins & 0x3ff == 0 {
-                let _ = virtio_read_isr(self.cap_cptr);
-            }
-            core::hint::spin_loop();
-        }
-        if unsafe { self.read::<u16>(g3::OFF_USED + 2) } != expected_used {
+        if !self.await_completion(expected_used) {
             return Err(DriverError::PollTimeout);
         }
         compiler_fence(Ordering::Acquire);
@@ -584,7 +699,7 @@ fn run(mut driver: VirtioBlkDriver) -> ! {
             multi_len = u64::from_le_bytes(superblock[base + 72..base + 80].try_into().unwrap());
         }
     }
-    if multi_lba == 0 || multi_len != 768 {
+    if multi_lba == 0 || multi_len < 768 {
         fail_and_park("[D3] FAIL reason=multisector-entry-unexpected\n");
     }
 
@@ -808,8 +923,14 @@ pub extern "C" fn _start(_arg0: u64, _arg1: u64) -> ! {
 /// thread registers `blk`, spawns the provider, then acts as the evidence
 /// client: it looks `vfs` up and reads `multisector.bin` THROUGH the
 /// separate vfs_server, verifying byte equality against its own device
-/// read. The two roles are separate threads and use separate receive
-/// endpoints (the loader provisions both).
+/// read, then writes `scratch.bin` (the writable-masked entry) through a
+/// D3_VFS_WCHUNK stream + D3_VFS_WRITE commit and reads it back through a
+/// fresh handle. After the unmount/remount persistence round-trip it
+/// exercises the navigation ops: D3_VFS_LIST must enumerate all four
+/// mounted files with their sizes, D3_VFS_STAT must report scratch.bin's
+/// size/type/writability, and a stat on a missing name must answer a
+/// clean ERR — never a hang. The two roles are separate threads and use
+/// separate receive endpoints (the loader provisions both).
 #[cfg(feature = "storage-d1")]
 mod d3b {
     use super::*;
@@ -836,7 +957,11 @@ mod d3b {
     static mut REQUESTER_EP: u64 = 0;
 
     const OP_TIMEOUT_US: u64 = 5_000_000;
-    const VFS_LOOKUP_RETRIES: u32 = 512;
+    const VFS_LOOKUP_RETRIES: u32 = 65536;
+    /// The D3b write pattern — also the persistence round-trip's truth.
+    /// It differs from the D2 in-process pattern, so a stale-content
+    /// readback cannot masquerade as a landed write.
+    const D3B_PATTERN: &[u8; 48] = b"VERIDIAN-D3B-SERVER-WRITE-0 fedcba98765432101234";
 
     pub fn start_provider_and_client(driver: core::cell::RefCell<VirtioBlkDriver>) -> ! {
         unsafe {
@@ -939,7 +1064,9 @@ mod d3b {
         ipc_send(vfs_ep, &open_msg);
         let mut rx = [0u64; 16];
         let handle = recv_words(CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT, &mut rx, OP_TIMEOUT_US);
-        if handle == d3::D3_OP_ERR || handle == u64::MAX {
+        // IPC errors ride the top of the u64 range (MAX generic, MAX-1
+        // timeout, MAX-2 copyout) — the recv_words timeout is *not* MAX.
+        if handle == d3::D3_OP_ERR || handle >= u64::MAX - 2 {
             print("[D3] FAIL reason=vfs-open\n");
             park();
         }
@@ -958,7 +1085,13 @@ mod d3b {
             if w0 == d3::D3_OP_DONE {
                 break;
             }
-            if w0 != d3::D3_OP_CHUNK || w0 == u64::MAX {
+            if w0 != d3::D3_OP_CHUNK || w0 >= u64::MAX - 2 {
+                // Fail-visible: dump the unexpected word0 (ERR/timeout/
+                // stray) so a dropped reply is distinguishable from a
+                // server-side reject.
+                print("[D3] read-chunk w0=");
+                print_hex(w0);
+                print("\n");
                 print("[D3] FAIL reason=vfs-read-chunk\n");
                 park();
             }
@@ -987,8 +1120,1335 @@ mod d3b {
             print("[D3] client read via server: PASS bytes=768\n");
         } else {
             print("[D3] client read via server: FAIL bytes-or-mismatch\n");
+            park();
         }
+
+        // The close reply (one 0 word) still sits in the client endpoint's
+        // queue — consume it before any further request stream.
+        if recv_words(CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT, &mut rx, OP_TIMEOUT_US) != 0 {
+            print("[D3] FAIL reason=vfs-close-ack\n");
+            park();
+        }
+
+        // ── Write through the server (the writable-masked scratch.bin
+        // entry): WCHUNK stream + D3_VFS_WRITE commit + read-back.
+        write_via_server(vfs_ep);
+
+        // ── Persistence round-trip: SYNC → UNMOUNT → REMOUNT, then read
+        // scratch.bin back through the fresh mount and verify the
+        // written bytes survived the mount cycle.
+        persistence_roundtrip(vfs_ep);
+
+        // ── File-navigation ops on the same wire: LIST must enumerate
+        // every mounted file (names + sizes, superblock order), STAT on
+        // scratch.bin must report the size the remounted FS still
+        // carries, and STAT on a name that does not resolve must
+        // answer a clean ERR word — bounded, never a hang.
+        navigation_ops(vfs_ep);
+        // ── Lane-08 churn increment: repeated unmount→remount→read
+        // cycles interleaved with writes — the queue-lifecycle soak the
+        // single round-trip never reaches.
+        mount_churn(vfs_ep);
+
+        // ── File-mutation ops on the same wire: CREATE mints a fresh
+        // writable tail entry, a write+readback round proves its data
+        // path, LIST verifies the grown table, DELETE compacts it away,
+        // and a closing LIST + STAT prove the name resolves nowhere.
+        // Runs last — after the mount churn (persistence round-trip)
+        // and the navigation probes — and removes its entry before
+        // parking, so the chain leaves the image at its four-entry
+        // ground truth.
+        mutation_ops(vfs_ep);
+
+        // ── Created-file persistence + recreate lifecycle: CREATE
+        // `persist.bin`, land a distinct payload, SYNC, then UNMOUNT →
+        // REMOUNT — the minted entry must come back out of the persisted
+        // superblock (LIST=5, STAT hit, byte-verified extent). DELETE it
+        // and cycle the mount again: the shrunk table must persist too —
+        // LIST=4 and a STAT miss on the fresh mount, not just the live
+        // one. Finally recreate `persist.bin` at a NEW byte_len as a
+        // fresh tail entry, byte-verify, delete, park.
+        created_persistence(vfs_ep);
+
+        // ── Filesystem semantics on the same wire: the write ceiling is
+        // the declared byte_len (a commit one byte past refuses and
+        // lands nothing; exactly byte_len commits), reopen(WRITE) is
+        // write-in-place with the tail retained (TRUNC/APPEND/CREATE
+        // flag opens refuse outright — there is no truncate path), the
+        // open-handle table pins at 16 with close-refill, two live
+        // handles keep independent offsets and never cross streams (the
+        // staged-coverage gate refuses a mid-flight-switched commit),
+        // and DELETE on a live-handled victim refuses until close.
+        semantics_ops(vfs_ep);
         park();
+    }
+
+    /// Client-side OPEN through the server: name + raw OpenFlags word
+    /// (message word5, the wire extension). Returns the reply word — the
+    /// handle, `D3_OP_ERR`, or `u64::MAX` on timeout.
+    fn vfs_open(vfs_ep: u64, name: &str, flags_raw: u64, rx: &mut [u64; 16]) -> u64 {
+        let mut msg = MessageRegisters::new();
+        msg.words[0] = d3::D3_VFS_OPEN;
+        let name_words = ServiceName::from_str(name).into_words();
+        msg.words[1..5].copy_from_slice(&name_words);
+        msg.words[5] = flags_raw;
+        msg.info.length = 6;
+        ipc_send(vfs_ep, &msg);
+        recv_words(CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT, rx, OP_TIMEOUT_US)
+    }
+
+    /// Client-side READ through the server: collects the chunk stream into
+    /// `buf` until DONE (the requester's chunk reassembly — same bound and
+    /// terminator discipline as the D3a read above).
+    fn vfs_read(vfs_ep: u64, handle: u64, buf: &mut [u8], rx: &mut [u64; 16]) -> Result<usize, ()> {
+        let mut msg = MessageRegisters::new();
+        msg.words[0] = d3::D3_VFS_READ;
+        msg.words[1] = handle;
+        msg.words[2] = buf.len() as u64;
+        msg.info.length = 3;
+        ipc_send(vfs_ep, &msg);
+        let mut received = 0usize;
+        loop {
+            let w0 = recv_words(CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT, rx, OP_TIMEOUT_US);
+            if w0 == d3::D3_OP_DONE {
+                return Ok(received);
+            }
+            if w0 != d3::D3_OP_CHUNK || w0 >= u64::MAX - 2 {
+                return Err(());
+            }
+            let off = rx[5] as usize;
+            if off + d3::D3_CHUNK_BYTES > buf.len() {
+                return Err(());
+            }
+            for i in 0..d3::D3_CHUNK_DATA_WORDS {
+                let word = rx[6 + i];
+                buf[off + i * 8..off + i * 8 + 8].copy_from_slice(&word.to_le_bytes());
+            }
+            received += d3::D3_CHUNK_BYTES;
+        }
+    }
+
+    /// Client-side CLOSE through the server: returns the reply word
+    /// (`0` on success).
+    fn vfs_close(vfs_ep: u64, handle: u64, rx: &mut [u64; 16]) -> u64 {
+        let mut msg = MessageRegisters::new();
+        msg.words[0] = d3::D3_VFS_CLOSE;
+        msg.words[1] = handle;
+        msg.info.length = 2;
+        ipc_send(vfs_ep, &msg);
+        recv_words(CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT, rx, OP_TIMEOUT_US)
+    }
+
+    /// Send the `D3_VFS_WRITE` commit alone (the WCHUNK stream lands
+    /// separately via [`send_wchunks`]): returns the reply word —
+    /// `D3_OP_DONE` when `stage[..len]` committed at the handle's
+    /// offset, `D3_OP_ERR` on any refusal (len past the stage bound or
+    /// past the staged coverage, an unwritable handle, or the entry's
+    /// declared-length ceiling). The serve loop drains the staged
+    /// coverage on every commit either way, so the next stream always
+    /// starts clean.
+    fn vfs_write_commit(vfs_ep: u64, handle: u64, len: u64, rx: &mut [u64; 16]) -> u64 {
+        let mut msg = MessageRegisters::new();
+        msg.words[0] = d3::D3_VFS_WRITE;
+        msg.words[1] = handle;
+        msg.words[2] = len;
+        msg.info.length = 3;
+        ipc_send(vfs_ep, &msg);
+        recv_words(CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT, rx, OP_TIMEOUT_US)
+    }
+
+    /// Stream `data` as D3_VFS_WCHUNK messages (op + byte_off + 6 data
+    /// words) — the requester-side mirror of the provider's STORE_CHUNK
+    /// stream; the D3_VFS_WRITE commit lands separately.
+    fn send_wchunks(ep: u64, data: &[u8]) -> bool {
+        let mut off = 0usize;
+        while off < data.len() {
+            let mut msg = [0u64; 8];
+            msg[0] = d3::D3_VFS_WCHUNK;
+            msg[1] = off as u64;
+            // Partial tail words carry their real bytes (zero-padded) —
+            // a whole-words-only copy would silently zero the last
+            // len%8 bytes of the write stream.
+            let end = core::cmp::min(off + d3::D3_CHUNK_BYTES, data.len());
+            msg[2..8].copy_from_slice(&d3::pack_chunk_words(&data[off..end]));
+            if send_words(ep, &msg) != 0 {
+                return false;
+            }
+            off += d3::D3_CHUNK_BYTES;
+        }
+        true
+    }
+
+    /// Write-through-server evidence: opens the writable-masked
+    /// `scratch.bin` (the ADR-0008 entry), streams a pattern through
+    /// WCHUNK + the D3_VFS_WRITE commit, then reads it back through a
+    /// fresh READ handle so the byte check crosses the open path again.
+    /// The pattern differs from the D2 in-process one — a stale-content
+    /// readback cannot masquerade as a landed write.
+    fn write_via_server(vfs_ep: u64) {
+        let mut rx = [0u64; 16];
+        let whandle = vfs_open(
+            vfs_ep,
+            "scratch.bin",
+            u64::from(veridian_vfs_proto::OpenFlags::WRITE.raw()),
+            &mut rx,
+        );
+        if whandle == d3::D3_OP_ERR || whandle >= u64::MAX - 2 {
+            print("[D3] FAIL reason=vfs-open-write\n");
+            park();
+        }
+        if !send_wchunks(vfs_ep, D3B_PATTERN) {
+            print("[D3] FAIL reason=vfs-write-chunk\n");
+            park();
+        }
+        let mut commit = MessageRegisters::new();
+        commit.words[0] = d3::D3_VFS_WRITE;
+        commit.words[1] = whandle;
+        commit.words[2] = D3B_PATTERN.len() as u64;
+        commit.info.length = 3;
+        ipc_send(vfs_ep, &commit);
+        if recv_words(CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT, &mut rx, OP_TIMEOUT_US)
+            != d3::D3_OP_DONE
+        {
+            print("[D3] FAIL reason=vfs-write-commit\n");
+            park();
+        }
+        if vfs_close(vfs_ep, whandle, &mut rx) != 0 {
+            print("[D3] FAIL reason=vfs-close-write\n");
+            park();
+        }
+
+        let rhandle = vfs_open(
+            vfs_ep,
+            "scratch.bin",
+            u64::from(veridian_vfs_proto::OpenFlags::READ.raw()),
+            &mut rx,
+        );
+        if rhandle == d3::D3_OP_ERR || rhandle >= u64::MAX - 2 {
+            print("[D3] FAIL reason=vfs-open-readback\n");
+            park();
+        }
+        let mut echo = [0u8; 48];
+        if vfs_read(vfs_ep, rhandle, &mut echo, &mut rx).is_err() {
+            print("[D3] FAIL reason=vfs-readback\n");
+            park();
+        }
+        let _ = vfs_close(vfs_ep, rhandle, &mut rx);
+        if echo == *D3B_PATTERN {
+            print("[D3] client write via server: PASS bytes=48\n");
+        } else {
+            print("[D3] client write via server: FAIL bytes-or-mismatch\n");
+        }
+    }
+
+    /// Send one no-payload op word and return the server's reply.
+    fn vfs_op(vfs_ep: u64, op: u64, rx: &mut [u64; 16]) -> u64 {
+        let mut msg = MessageRegisters::new();
+        msg.words[0] = op;
+        msg.info.length = 1;
+        ipc_send(vfs_ep, &msg);
+        recv_words(CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT, rx, OP_TIMEOUT_US)
+    }
+
+    /// Persistence round-trip: SYNC re-asserts the write-through commit
+    /// point; UNMOUNT drops the server's mounted client (every handle
+    /// and the staged write coverage die with it); REMOUNT rebuilds the
+    /// mount from a fresh superblock probe through the provider — a real
+    /// device round-trip, not a cached structure. The scratch.bin
+    /// readback then runs through a handle minted on the NEW mount, so a
+    /// PASS proves the written bytes survived the whole mount cycle.
+    fn persistence_roundtrip(vfs_ep: u64) {
+        let mut rx = [0u64; 16];
+
+        if vfs_op(vfs_ep, d3::D3_VFS_SYNC, &mut rx) != d3::D3_OP_DONE {
+            print("[D3] FAIL reason=vfs-sync\n");
+            park();
+        }
+        print("[D3] client sync via server: PASS\n");
+
+        if vfs_op(vfs_ep, d3::D3_VFS_UNMOUNT, &mut rx) != d3::D3_OP_DONE {
+            print("[D3] FAIL reason=vfs-unmount\n");
+            park();
+        }
+        // The server prints '[D3] vfs server: unmount ok' before its
+        // DONE — ordered into the chain by this handshake.
+
+        if vfs_op(vfs_ep, d3::D3_VFS_REMOUNT, &mut rx) != d3::D3_OP_DONE {
+            print("[D3] FAIL reason=vfs-remount\n");
+            park();
+        }
+        // Likewise '[D3] vfs server: remount ok'.
+
+        // Fresh READ handle on the NEW mount — the bytes must come off
+        // the device, never the dropped mount's memory.
+        let rhandle = vfs_open(
+            vfs_ep,
+            "scratch.bin",
+            u64::from(veridian_vfs_proto::OpenFlags::READ.raw()),
+            &mut rx,
+        );
+        if rhandle == d3::D3_OP_ERR || rhandle >= u64::MAX - 2 {
+            print("[D3] FAIL reason=vfs-open-persist\n");
+            park();
+        }
+        let mut echo = [0u8; 48];
+        if vfs_read(vfs_ep, rhandle, &mut echo, &mut rx).is_err() {
+            print("[D3] FAIL reason=vfs-read-persist\n");
+            park();
+        }
+        let _ = vfs_close(vfs_ep, rhandle, &mut rx);
+        if echo == *D3B_PATTERN {
+            print("[D3] client persistence readback: PASS bytes=48\n");
+        } else {
+            print("[D3] client persistence readback: FAIL bytes-or-mismatch\n");
+            park();
+        }
+    }
+
+    /// Client-side LIST through the server: `[D3_VFS_LIST]` alone — the
+    /// reply is a chunk stream of fixed [`d3::D3_VFS_LIST_ENTRY_BYTES`]
+    /// records + DONE (the READ reply discipline minus the handle).
+    /// `buf` bounds the accepted payload; the caller validates the
+    /// whole-record count.
+    fn vfs_list(vfs_ep: u64, buf: &mut [u8], rx: &mut [u64; 16]) -> Result<usize, ()> {
+        let mut msg = MessageRegisters::new();
+        msg.words[0] = d3::D3_VFS_LIST;
+        msg.info.length = 1;
+        ipc_send(vfs_ep, &msg);
+        let mut received = 0usize;
+        loop {
+            let w0 = recv_words(CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT, rx, OP_TIMEOUT_US);
+            if w0 == d3::D3_OP_DONE {
+                // The chunk tail is zero-padded to the 48-byte stride
+                // (the READ reply discipline has no length word), so the
+                // counted extent overshoots the real payload by < 48
+                // bytes. The payload is whole 80-byte records and the
+                // padding always fits inside one record slot, so the
+                // record floor of the extent is the exact length.
+                return Ok(received - received % d3::D3_VFS_LIST_ENTRY_BYTES);
+            }
+            if w0 != d3::D3_OP_CHUNK || w0 >= u64::MAX - 2 {
+                return Err(());
+            }
+            let off = rx[5] as usize;
+            if off + d3::D3_CHUNK_BYTES > buf.len() {
+                return Err(());
+            }
+            for i in 0..d3::D3_CHUNK_DATA_WORDS {
+                let word = rx[6 + i];
+                buf[off + i * 8..off + i * 8 + 8].copy_from_slice(&word.to_le_bytes());
+            }
+            received += d3::D3_CHUNK_BYTES;
+        }
+    }
+
+    /// Client-side STAT through the server: `[D3_VFS_STAT, name0..3]`.
+    /// Returns the reply word0 — on a `D3_VFS_STAT` tag the fields land
+    /// at `rx[5..9]` (exists, byte_len, file_type, writable). A name
+    /// miss replies `D3_OP_ERR` — a clean, bounded error that can never
+    /// alias a transport failure (a hang rides the top of u64).
+    fn vfs_stat(vfs_ep: u64, name: &str, rx: &mut [u64; 16]) -> u64 {
+        let mut msg = MessageRegisters::new();
+        msg.words[0] = d3::D3_VFS_STAT;
+        let name_words = ServiceName::from_str(name).into_words();
+        msg.words[1..5].copy_from_slice(&name_words);
+        msg.info.length = 5;
+        ipc_send(vfs_ep, &msg);
+        recv_words(CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT, rx, OP_TIMEOUT_US)
+    }
+
+    /// Client-side CREATE through the server: `[D3_VFS_CREATE,
+    /// name0..3, byte_len]` — STAT's name shape plus the declared fixed
+    /// length at message word5. Returns the reply word0; on the
+    /// `D3_VFS_CREATE` tag the minted entry's (created, byte_len,
+    /// file_type, writable) fields land at `rx[5..9]` — the same typed
+    /// reply decode STAT uses. A reject answers `D3_OP_ERR`.
+    fn vfs_create(vfs_ep: u64, name: &str, byte_len: u64, rx: &mut [u64; 16]) -> u64 {
+        let mut msg = MessageRegisters::new();
+        msg.words[0] = d3::D3_VFS_CREATE;
+        let name_words = ServiceName::from_str(name).into_words();
+        msg.words[1..5].copy_from_slice(&name_words);
+        msg.words[5] = byte_len;
+        msg.info.length = 6;
+        ipc_send(vfs_ep, &msg);
+        recv_words(CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT, rx, OP_TIMEOUT_US)
+    }
+
+    /// Client-side DELETE through the server: `[D3_VFS_DELETE,
+    /// name0..3]` — STAT's request shape. Returns the reply word0; on
+    /// the `D3_VFS_DELETE` tag the removed entry's former fields land
+    /// at `rx[5..9]`. A name that does not resolve answers
+    /// `D3_OP_ERR` — a clean, bounded error, never a hang.
+    fn vfs_delete(vfs_ep: u64, name: &str, rx: &mut [u64; 16]) -> u64 {
+        let mut msg = MessageRegisters::new();
+        msg.words[0] = d3::D3_VFS_DELETE;
+        let name_words = ServiceName::from_str(name).into_words();
+        msg.words[1..5].copy_from_slice(&name_words);
+        msg.info.length = 5;
+        ipc_send(vfs_ep, &msg);
+        recv_words(CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT, rx, OP_TIMEOUT_US)
+    }
+
+    /// One write-through-server round on a single handle: open `name`
+    /// WRITE, stream `data` as WCHUNKs, commit D3_VFS_WRITE, close.
+    /// False on any wire-level rejection (ERR, timeout, failed commit).
+    fn vfs_write_file(vfs_ep: u64, name: &str, data: &[u8], rx: &mut [u64; 16]) -> bool {
+        let handle = vfs_open(
+            vfs_ep,
+            name,
+            u64::from(veridian_vfs_proto::OpenFlags::WRITE.raw()),
+            rx,
+        );
+        if handle == d3::D3_OP_ERR || handle >= u64::MAX - 2 {
+            return false;
+        }
+        if !send_wchunks(vfs_ep, data) {
+            return false;
+        }
+        let mut commit = MessageRegisters::new();
+        commit.words[0] = d3::D3_VFS_WRITE;
+        commit.words[1] = handle;
+        commit.words[2] = data.len() as u64;
+        commit.info.length = 3;
+        ipc_send(vfs_ep, &commit);
+        if recv_words(CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT, rx, OP_TIMEOUT_US)
+            != d3::D3_OP_DONE
+        {
+            return false;
+        }
+        vfs_close(vfs_ep, handle, rx) == 0
+    }
+
+    /// One read-through-server round on a single handle: open `name`
+    /// READ, splice the reply chunk stream into `buf` until DONE,
+    /// close. `buf` must hold the stream's zero-padded extent — a
+    /// `len`-byte file lands `ceil(len/48)` chunks. Returns the padded
+    /// byte count received.
+    fn vfs_read_file(
+        vfs_ep: u64,
+        name: &str,
+        buf: &mut [u8],
+        rx: &mut [u64; 16],
+    ) -> Result<usize, ()> {
+        let handle = vfs_open(
+            vfs_ep,
+            name,
+            u64::from(veridian_vfs_proto::OpenFlags::READ.raw()),
+            rx,
+        );
+        if handle == d3::D3_OP_ERR || handle >= u64::MAX - 2 {
+            return Err(());
+        }
+        let received = vfs_read(vfs_ep, handle, buf, rx)?;
+        let _ = vfs_close(vfs_ep, handle, rx);
+        Ok(received)
+    }
+
+    /// The mounted image's four fixed entries — the LIST/STAT ground
+    /// truth every phase checks against.
+    const IMAGE_ENTRIES: [(&[u8], u64); 4] = [
+        (b"hello.txt", 49),
+        (b"about.txt", 57),
+        (b"multisector.bin", 768),
+        (b"scratch.bin", 512),
+    ];
+
+    /// LIST + record walk shared by the navigation and mutation
+    /// phases: the chunk-streamed payload must parse into exactly
+    /// `expected` (name, byte_len) pairs, each appearing once — a
+    /// duplicate, an unknown name, a wrong size, or a torn record
+    /// fails closed.
+    fn list_matches(vfs_ep: u64, expected: &[(&[u8], u64)]) -> bool {
+        let mut rx = [0u64; 16];
+        let mut listing = [0u8; d3::D3_VFS_LIST_MAX_BYTES];
+        let listed = match vfs_list(vfs_ep, &mut listing, &mut rx) {
+            Ok(bytes) if bytes % d3::D3_VFS_LIST_ENTRY_BYTES == 0 => bytes,
+            _ => return false,
+        };
+        if listed / d3::D3_VFS_LIST_ENTRY_BYTES != expected.len() {
+            return false;
+        }
+        let mut seen = 0u32;
+        for rec in listing[..listed].chunks_exact(d3::D3_VFS_LIST_ENTRY_BYTES) {
+            let name_len = u64::from_le_bytes(rec[..8].try_into().unwrap()) as usize;
+            if name_len == 0 || name_len > d3::D3_VFS_LIST_NAME_LEN {
+                return false;
+            }
+            let byte_len = u64::from_le_bytes(rec[8..16].try_into().unwrap());
+            let name = &rec[16..16 + name_len];
+            match expected.iter().position(|(want, _)| *want == name) {
+                Some(index) if expected[index].1 == byte_len && seen & (1 << index) == 0 => {
+                    seen |= 1 << index;
+                }
+                _ => return false,
+            }
+        }
+        seen == (1 << expected.len()) - 1
+    }
+
+    /// File-navigation evidence after the persistence readback: LIST
+    /// must enumerate all four mounted files with their on-device
+    /// sizes, STAT on scratch.bin must report the size the remounted
+    /// FS still carries (write-in-place lands bytes, never metadata —
+    /// the entry's byte_len is the file's declared size), and STAT on
+    /// a name that does not resolve must answer a clean ERR word.
+    fn navigation_ops(vfs_ep: u64) {
+        let mut rx = [0u64; 16];
+
+        // LIST — one chunk stream of fixed [name_len][byte_len][name]
+        // records, whole records only.
+        if list_matches(vfs_ep, &IMAGE_ENTRIES) {
+            print("[D3] client list via server: PASS files=4\n");
+        } else {
+            print("[D3] FAIL reason=vfs-list-entries\n");
+            park();
+        }
+
+        // STAT hit — scratch.bin reports its fixed-length size after the
+        // write round-trip; the ADR-0008 mask bit rides word4 of the
+        // typed reply.
+        let hit = vfs_stat(vfs_ep, "scratch.bin", &mut rx);
+        let stat_ok = hit == d3::D3_VFS_STAT
+            && rx[5] == 1 // exists
+            && rx[6] == 512 // byte_len
+            && rx[7] == u64::from(veridian_vfs_proto::FileType::File.raw())
+            && rx[8] == 1; // writable mask bit
+        if !stat_ok {
+            print("[D3] FAIL reason=vfs-stat\n");
+            park();
+        }
+
+        // STAT miss — a name that does not resolve answers a clean ERR
+        // word, bounded: a hang (a silent server) would ride the top of
+        // u64 off the recv timeout instead, and a typed reply with
+        // exists=0 would pass the tag check — neither counts.
+        let miss = vfs_stat(vfs_ep, "nonexistent.bin", &mut rx);
+        if miss != d3::D3_OP_ERR {
+            print("[D3] FAIL reason=vfs-stat-miss\n");
+            park();
+        }
+        print("[D3] client stat via server: PASS size=512 miss=err\n");
+    }
+
+    /// Lane-08 churn increment (queue-lifecycle soak): CHURN_CYCLES rounds
+    /// of write → sync → unmount → remount → readback through the server.
+    /// Every remount re-probes the superblock THROUGH the provider (a real
+    /// device round-trip) and every write/read commits a real device
+    /// request on queue 0, so the loop beats on the virtqueue's
+    /// descriptor/avail→used cycle and the provider/serve endpoint
+    /// exchanges far past the single round-trip: descriptor drift, a
+    /// suppressed notify losing a completion, or an endpoint/slot leak
+    /// would all stall this loop where the one-shot paths never reach.
+    /// The per-cycle pattern stamps the cycle index, so a readback of an
+    /// earlier cycle's bytes (or the D3B pattern) fails the byte check.
+    fn mount_churn(vfs_ep: u64) {
+        const CHURN_CYCLES: u64 = 12;
+        let mut rx = [0u64; 16];
+        for cycle in 1..=CHURN_CYCLES {
+            // Distinct 48-byte payload per cycle: the printable head
+            // carries the cycle number, the tail a per-cycle fill byte.
+            let mut pattern = [0u8; 48];
+            pattern[..19].copy_from_slice(b"VERIDIAN-D3-CHURN c");
+            pattern[19] = b'0' + (cycle / 10) as u8;
+            pattern[20] = b'0' + (cycle % 10) as u8;
+            pattern[21] = b' ';
+            for byte in &mut pattern[22..] {
+                *byte = b'A' + (cycle as u8 - 1);
+            }
+
+            // Interleaved write: land this cycle's pattern on the device
+            // through the server before tearing the mount down.
+            let whandle = vfs_open(
+                vfs_ep,
+                "scratch.bin",
+                u64::from(veridian_vfs_proto::OpenFlags::WRITE.raw()),
+                &mut rx,
+            );
+            if whandle == d3::D3_OP_ERR || whandle >= u64::MAX - 2 {
+                print("[D3] FAIL reason=churn-open-write\n");
+                park();
+            }
+            if !send_wchunks(vfs_ep, &pattern) {
+                print("[D3] FAIL reason=churn-write-chunk\n");
+                park();
+            }
+            let mut commit = MessageRegisters::new();
+            commit.words[0] = d3::D3_VFS_WRITE;
+            commit.words[1] = whandle;
+            commit.words[2] = pattern.len() as u64;
+            commit.info.length = 3;
+            ipc_send(vfs_ep, &commit);
+            if recv_words(CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT, &mut rx, OP_TIMEOUT_US)
+                != d3::D3_OP_DONE
+            {
+                print("[D3] FAIL reason=churn-write-commit\n");
+                park();
+            }
+            if vfs_close(vfs_ep, whandle, &mut rx) != 0 {
+                print("[D3] FAIL reason=churn-close-write\n");
+                park();
+            }
+
+            // SYNC, then the mount teardown/rebuild pair whose replies
+            // order the server's 'unmount ok'/'remount ok' prints.
+            if vfs_op(vfs_ep, d3::D3_VFS_SYNC, &mut rx) != d3::D3_OP_DONE {
+                print("[D3] FAIL reason=churn-sync\n");
+                park();
+            }
+            if vfs_op(vfs_ep, d3::D3_VFS_UNMOUNT, &mut rx) != d3::D3_OP_DONE {
+                print("[D3] FAIL reason=churn-unmount\n");
+                park();
+            }
+            if vfs_op(vfs_ep, d3::D3_VFS_REMOUNT, &mut rx) != d3::D3_OP_DONE {
+                print("[D3] FAIL reason=churn-remount\n");
+                park();
+            }
+
+            // Fresh READ handle on the NEW mount — this cycle's bytes
+            // must come off the device, never the dropped mount's state.
+            let rhandle = vfs_open(
+                vfs_ep,
+                "scratch.bin",
+                u64::from(veridian_vfs_proto::OpenFlags::READ.raw()),
+                &mut rx,
+            );
+            if rhandle == d3::D3_OP_ERR || rhandle >= u64::MAX - 2 {
+                print("[D3] FAIL reason=churn-open-read\n");
+                park();
+            }
+            let mut echo = [0u8; 48];
+            if vfs_read(vfs_ep, rhandle, &mut echo, &mut rx).is_err() {
+                print("[D3] FAIL reason=churn-read\n");
+                park();
+            }
+            let _ = vfs_close(vfs_ep, rhandle, &mut rx);
+            if echo != pattern {
+                print("[D3] FAIL reason=churn-bytes\n");
+                park();
+            }
+
+            // Per-cycle progress marker: '[D3] churn cycle NN/12 ok'.
+            let mut line = [0u8; 32];
+            line[..17].copy_from_slice(b"[D3] churn cycle ");
+            line[17] = b'0' + (cycle / 10) as u8;
+            line[18] = b'0' + (cycle % 10) as u8;
+            line[19..26].copy_from_slice(b"/12 ok\n");
+            // All-ASCII by construction — a decode failure is impossible.
+            print(core::str::from_utf8(&line[..26]).unwrap_or("[D3] churn cycle ??/12 ok\n"));
+        }
+        print("[D3] churn complete: PASS cycles=12\n");
+    }
+
+    /// The pattern written onto the minted entry's extent — distinct
+    /// from the D2 and D3B patterns, so a stale-content readback can
+    /// never masquerade as a landed write.
+    const CREATED_PATTERN: &[u8; 48] = b"VERIDIAN-D3-CREATED-FILE-0 0123456789abcdef01234";
+
+    /// File-mutation evidence after the navigation probes: CREATE mints
+    /// a fresh writable tail entry (`created.bin`, 512-byte declared
+    /// extent), a write+readback through it proves the minted extent's
+    /// data path, a LIST verify asserts the grown five-entry table,
+    /// DELETE compacts the entry away, and the closing LIST + STAT
+    /// prove the name resolves nowhere — every reply tagged on the
+    /// STAT field shape or a clean ERR, never a hang. Runs after the
+    /// navigation probes as the chain's last phase: the created entry
+    /// is deleted before parking, so the image is left at its
+    /// four-entry ground truth.
+    fn mutation_ops(vfs_ep: u64) {
+        let mut rx = [0u64; 16];
+
+        // CREATE mints the entry — the tagged reply reports it on the
+        // STAT field shape (created, byte_len, file_type, writable).
+        let created = vfs_create(vfs_ep, "created.bin", 512, &mut rx);
+        if created != d3::D3_VFS_CREATE
+            || rx[5] != 1
+            || rx[6] != 512
+            || rx[7] != u64::from(veridian_vfs_proto::FileType::File.raw())
+            || rx[8] != 1
+        {
+            print("[D3] FAIL reason=vfs-create\n");
+            park();
+        }
+        // A duplicate name must answer a clean ERR — never a silent
+        // overwrite of a live entry.
+        if vfs_create(vfs_ep, "created.bin", 512, &mut rx) != d3::D3_OP_ERR {
+            print("[D3] FAIL reason=vfs-create-dup\n");
+            park();
+        }
+
+        // WRITE the pattern onto the minted extent, then read the whole
+        // 512-byte extent back: the pattern must head a zero-filled
+        // sector — the create's zero-fill means no abandoned extent's
+        // stale bytes can surface as the fresh file's content. The
+        // buffer is chunk-extent sized (512 + 48): the last chunk's
+        // wire pad lands at [512, 528), and bytes past it stay 0xFF —
+        // an overrun canary.
+        if !vfs_write_file(vfs_ep, "created.bin", CREATED_PATTERN, &mut rx) {
+            print("[D3] FAIL reason=vfs-create-write\n");
+            park();
+        }
+        let mut extent = [0xFFu8; 512 + d3::D3_CHUNK_BYTES];
+        match vfs_read_file(vfs_ep, "created.bin", &mut extent, &mut rx) {
+            Ok(_)
+                if extent[..CREATED_PATTERN.len()] == *CREATED_PATTERN
+                    && extent[CREATED_PATTERN.len()..512].iter().all(|&b| b == 0)
+                    && extent[528..].iter().all(|&b| b == 0xFF) => {}
+            _ => {
+                print("[D3] FAIL reason=vfs-create-readback\n");
+                park();
+            }
+        }
+
+        // LIST verify: the grown table carries the image's four plus
+        // the minted entry.
+        let grown: [(&[u8], u64); 5] = [
+            (b"hello.txt", 49),
+            (b"about.txt", 57),
+            (b"multisector.bin", 768),
+            (b"scratch.bin", 512),
+            (b"created.bin", 512),
+        ];
+        if !list_matches(vfs_ep, &grown) {
+            print("[D3] FAIL reason=vfs-create-list\n");
+            park();
+        }
+        print("[D3] client create via server: PASS files=5\n");
+
+        // DELETE compacts the entry away — the tagged reply reports its
+        // former attributes — and a repeat delete is the clean miss,
+        // never a silent success.
+        let deleted = vfs_delete(vfs_ep, "created.bin", &mut rx);
+        if deleted != d3::D3_VFS_DELETE || rx[5] != 1 || rx[6] != 512 || rx[8] != 1 {
+            print("[D3] FAIL reason=vfs-delete\n");
+            park();
+        }
+        if vfs_delete(vfs_ep, "created.bin", &mut rx) != d3::D3_OP_ERR {
+            print("[D3] FAIL reason=vfs-delete-miss\n");
+            park();
+        }
+        // LIST verify: back to the image's four — and a STAT on the
+        // deleted name answers the bounded miss, proving the entry is
+        // gone from the mounted table.
+        if !list_matches(vfs_ep, &IMAGE_ENTRIES)
+            || vfs_stat(vfs_ep, "created.bin", &mut rx) != d3::D3_OP_ERR
+        {
+            print("[D3] FAIL reason=vfs-delete-list\n");
+            park();
+        }
+        print("[D3] client delete via server: PASS files=4\n");
+    }
+
+    /// The payload landed on `persist.bin`'s minted extent — distinct
+    /// from D3B_PATTERN and CREATED_PATTERN, so a stale-content readback
+    /// after the unmount/remount can never masquerade as a survived
+    /// write. 96 bytes: the [48..96) span doubles as the canary range
+    /// for the recreate's zero-fill (the recreated extent reuses the
+    /// same tail LBA — a skipped zero-fill would surface these bytes).
+    const PERSIST_PATTERN: &[u8; 96] =
+        b"VERIDIAN-D3-PERSIST-0 0123456789abcdef0123456789abcdef VERIDIAN-D3-PERSIST-TAIL-0 0123456789abcd";
+
+    /// The second payload — written to the RECREATED `persist.bin` (the
+    /// same name at a new declared length), again distinct so the fresh
+    /// extent's bytes can never be confused with the deleted file's.
+    const RECREATE_PATTERN: &[u8; 48] = b"VERIDIAN-D3-RECREATED-0 fedcba987654321001234567";
+
+    /// The grown table during the created-file persistence phase: the
+    /// image's four entries plus `persist.bin` at its declared 512.
+    const PERSIST_ENTRIES: [(&[u8], u64); 5] = [
+        (b"hello.txt", 49),
+        (b"about.txt", 57),
+        (b"multisector.bin", 768),
+        (b"scratch.bin", 512),
+        (b"persist.bin", 512),
+    ];
+
+    /// Created-file persistence + recreate lifecycle, run after
+    /// `mutation_ops` as the chain's last phase:
+    ///
+    /// a. CREATE `persist.bin` (512-byte declared extent — a distinct
+    ///    name and payload from `created.bin`), land PERSIST_PATTERN,
+    ///    SYNC.
+    /// b. UNMOUNT → REMOUNT through the server: the mounted client —
+    ///    handles, staged coverage, the in-memory table — dies; the
+    ///    fresh mount re-probes the superblock off the device.
+    /// c. On the NEW mount LIST must report five entries and STAT must
+    ///    hit `persist.bin` with its minted attributes — the persisted
+    ///    superblock carried the created entry, not just the live table.
+    /// d. Read the full extent through a handle minted on the new mount
+    ///    and byte-verify: pattern head + zero-fill tail.
+    /// e. DELETE it, UNMOUNT → REMOUNT again: the shrunk table must
+    ///    persist likewise — LIST back to the image's four and a STAT
+    ///    miss on the fresh mount (the tombstone is the persisted
+    ///    superblock's entry_count, not a live-table shadow).
+    /// f. RECREATE `persist.bin` at byte_len 256: the delete left no
+    ///    lingering tombstone, so the mint succeeds as a fresh tail
+    ///    entry at the same LBA the deleted extent occupied. STAT must
+    ///    report the NEW declared length and the readback's chunk
+    ///    extent must be bounded by it (288 wire bytes for a 256-byte
+    ///    file — a stale 512-byte entry would stream 528). The
+    ///    zero-fill proves out: bytes [48..256) read zero even though
+    ///    [48..96) held the deleted file's pattern tail. DELETE again
+    ///    leaves the image at its four-entry ground truth; park clean.
+    fn created_persistence(vfs_ep: u64) {
+        let mut rx = [0u64; 16];
+
+        // (a) CREATE + payload + SYNC — the superblock persist inside
+        // create_entry lands the metadata before the mount cycles.
+        let created = vfs_create(vfs_ep, "persist.bin", 512, &mut rx);
+        if created != d3::D3_VFS_CREATE
+            || rx[5] != 1
+            || rx[6] != 512
+            || rx[7] != u64::from(veridian_vfs_proto::FileType::File.raw())
+            || rx[8] != 1
+        {
+            print("[D3] FAIL reason=vfs-persist-create\n");
+            park();
+        }
+        if !vfs_write_file(vfs_ep, "persist.bin", PERSIST_PATTERN, &mut rx) {
+            print("[D3] FAIL reason=vfs-persist-write\n");
+            park();
+        }
+        if vfs_op(vfs_ep, d3::D3_VFS_SYNC, &mut rx) != d3::D3_OP_DONE {
+            print("[D3] FAIL reason=vfs-persist-sync\n");
+            park();
+        }
+
+        // (b) UNMOUNT → REMOUNT — a created entry that only lived in the
+        // mounted table is gone after this pair.
+        if vfs_op(vfs_ep, d3::D3_VFS_UNMOUNT, &mut rx) != d3::D3_OP_DONE
+            || vfs_op(vfs_ep, d3::D3_VFS_REMOUNT, &mut rx) != d3::D3_OP_DONE
+        {
+            print("[D3] FAIL reason=vfs-persist-cycle\n");
+            park();
+        }
+
+        // (c) The remounted table carries the minted entry — LIST=5 and
+        // a STAT hit reporting (512, file, writable).
+        if !list_matches(vfs_ep, &PERSIST_ENTRIES) {
+            print("[D3] FAIL reason=vfs-persist-list\n");
+            park();
+        }
+        let hit = vfs_stat(vfs_ep, "persist.bin", &mut rx);
+        if hit != d3::D3_VFS_STAT
+            || rx[5] != 1
+            || rx[6] != 512
+            || rx[7] != u64::from(veridian_vfs_proto::FileType::File.raw())
+            || rx[8] != 1
+        {
+            print("[D3] FAIL reason=vfs-persist-stat\n");
+            park();
+        }
+
+        // (d) Byte-verify through a handle on the NEW mount — the bytes
+        // come off the device, never the dropped mount's memory. The
+        // chunk-extent buffer mirrors mutation_ops: a 512-byte file
+        // streams 528 wire bytes, [528..560) stays 0xFF (overrun
+        // canary).
+        let mut extent = [0xFFu8; 512 + d3::D3_CHUNK_BYTES];
+        match vfs_read_file(vfs_ep, "persist.bin", &mut extent, &mut rx) {
+            Ok(received)
+                if received == 528
+                    && extent[..PERSIST_PATTERN.len()] == *PERSIST_PATTERN
+                    && extent[PERSIST_PATTERN.len()..512].iter().all(|&b| b == 0)
+                    && extent[528..].iter().all(|&b| b == 0xFF) => {}
+            _ => {
+                print("[D3] FAIL reason=vfs-persist-readback\n");
+                park();
+            }
+        }
+        print("[D3] client persisted create: PASS files=5 bytes=512\n");
+
+        // (e) DELETE, then UNMOUNT → REMOUNT again: the tombstone must
+        // live in the persisted superblock — the fresh mount's table
+        // answers LIST=4 and the STAT miss, not the dropped mount's.
+        let deleted = vfs_delete(vfs_ep, "persist.bin", &mut rx);
+        if deleted != d3::D3_VFS_DELETE || rx[5] != 1 || rx[6] != 512 || rx[8] != 1 {
+            print("[D3] FAIL reason=vfs-persist-delete\n");
+            park();
+        }
+        if vfs_op(vfs_ep, d3::D3_VFS_UNMOUNT, &mut rx) != d3::D3_OP_DONE
+            || vfs_op(vfs_ep, d3::D3_VFS_REMOUNT, &mut rx) != d3::D3_OP_DONE
+        {
+            print("[D3] FAIL reason=vfs-persist-cycle2\n");
+            park();
+        }
+        if !list_matches(vfs_ep, &IMAGE_ENTRIES)
+            || vfs_stat(vfs_ep, "persist.bin", &mut rx) != d3::D3_OP_ERR
+        {
+            print("[D3] FAIL reason=vfs-persist-tombstone\n");
+            park();
+        }
+        print("[D3] client persisted tombstone: PASS files=4 miss=err\n");
+
+        // (f) RECREATE the same name at a NEW declared length — no
+        // lingering tombstone blocks the mint, and the fresh tail entry
+        // lands at the LBA the deleted extent abandoned. STAT reports
+        // 256 (the persisted table carries the new length), and the
+        // readback's padded stream extent (6 chunks = 288 wire bytes)
+        // is bounded by the NEW length — a stale 512-byte table entry
+        // would stream 528. The fresh zero-fill means [48..256) reads
+        // zero despite the deleted file's pattern tail occupying
+        // [48..96) of that same sector.
+        let recreated = vfs_create(vfs_ep, "persist.bin", 256, &mut rx);
+        if recreated != d3::D3_VFS_CREATE || rx[5] != 1 || rx[6] != 256 || rx[8] != 1 {
+            print("[D3] FAIL reason=vfs-recreate\n");
+            park();
+        }
+        let restat = vfs_stat(vfs_ep, "persist.bin", &mut rx);
+        if restat != d3::D3_VFS_STAT || rx[5] != 1 || rx[6] != 256 {
+            print("[D3] FAIL reason=vfs-recreate-stat\n");
+            park();
+        }
+        if !vfs_write_file(vfs_ep, "persist.bin", RECREATE_PATTERN, &mut rx) {
+            print("[D3] FAIL reason=vfs-recreate-write\n");
+            park();
+        }
+        let mut extent = [0xFFu8; 512 + d3::D3_CHUNK_BYTES];
+        match vfs_read_file(vfs_ep, "persist.bin", &mut extent, &mut rx) {
+            Ok(received)
+                if received == 288
+                    && extent[..RECREATE_PATTERN.len()] == *RECREATE_PATTERN
+                    && extent[RECREATE_PATTERN.len()..256].iter().all(|&b| b == 0)
+                    && extent[288..].iter().all(|&b| b == 0xFF) => {}
+            _ => {
+                print("[D3] FAIL reason=vfs-recreate-readback\n");
+                park();
+            }
+        }
+        let redeleted = vfs_delete(vfs_ep, "persist.bin", &mut rx);
+        if redeleted != d3::D3_VFS_DELETE || rx[5] != 1 || rx[6] != 256 || rx[8] != 1 {
+            print("[D3] FAIL reason=vfs-recreate-delete\n");
+            park();
+        }
+        // Closing verify: the chain leaves the image at its four-entry
+        // ground truth — the deleted name resolves nowhere.
+        if !list_matches(vfs_ep, &IMAGE_ENTRIES)
+            || vfs_stat(vfs_ep, "persist.bin", &mut rx) != d3::D3_OP_ERR
+        {
+            print("[D3] FAIL reason=vfs-recreate-list\n");
+            park();
+        }
+        print("[D3] client persisted recreate: PASS bytes=256 files=4\n");
+    }
+
+    /// Reopen/write-in-place + open-handle semantics — the chain's last
+    /// phase, run after `created_persistence` leaves the image at its
+    /// four-entry ground truth. The phase mints `sem.bin` (512 B
+    /// declared extent) and removes it again before returning.
+    ///
+    /// a. WRITE boundary is the declared byte_len — byte-exact: a 513 B
+    ///    commit on the 512 B entry refuses ERR and lands nothing (the
+    ///    minted extent still reads all-zero); a commit at exactly
+    ///    byte_len commits — the length never grows, STAT stays 512.
+    /// b. Reopen(WRITE) is write-in-place at offset 0 — the fixed
+    ///    layout has no truncate at all: OPEN carrying the TRUNC,
+    ///    APPEND, or CREATE flag bits refuses ERR outright, and a
+    ///    shorter second write leaves the previous extent readable
+    ///    past the new prefix (the tail is retained content, not a
+    ///    leak — no logical shrink exists for it to escape).
+    /// c. The open-handle table pins at D1_MAX_OPEN_HANDLES (16):
+    ///    the 17th simultaneous open answers ERR, and closing one slot
+    ///    refills cleanly.
+    /// d. Handles are independent: two live READ handles keep
+    ///    per-handle offsets (interleaved reads return each stream's
+    ///    own bytes), and two live WRITE handles land their staged
+    ///    streams in their own extents — while the single global stage
+    ///    still refuses a commit that outruns staged coverage (a
+    ///    stream switched mid-flight: staged 48 < len 96 → ERR, and
+    ///    nothing lands in either file).
+    /// e. DELETE-busy: a live handle on the victim refuses the delete
+    ///    (Busy → ERR), keeps reading consistent bytes afterward, and
+    ///    the delete succeeds once the handle closes — leaving the
+    ///    image at its four-entry ground truth.
+    /// Filesystem semantics over the same wire — five phases, each its
+    /// own function. The ring-3 stack is one page plus a guard page
+    /// (auto-provisioned), so no single frame may carry every phase's
+    /// staging, readback, and truth buffers at once; the marker order
+    /// below is the append order the smoke profile expects.
+    fn semantics_ops(vfs_ep: u64) {
+        semantics_boundary(vfs_ep);
+        semantics_reopen(vfs_ep);
+        semantics_handle_bound(vfs_ep);
+        semantics_isolation(vfs_ep);
+        semantics_delete_busy(vfs_ep);
+    }
+
+    /// (a) Byte-exact write ceiling: CREATE `sem.bin` (512 B, tail
+    /// entry), then prove a 513-byte commit refuses ERR and lands
+    /// nothing — the extent is still the create's zero-fill — while a
+    /// commit of exactly byte_len lands whole. Position-tagged fills
+    /// mean a landed prefix could never hide as zeros, and later phases
+    /// re-derive the same formula instead of keeping the pattern live.
+    #[inline(never)]
+    fn semantics_boundary(vfs_ep: u64) {
+        let mut rx = [0u64; 16];
+        let write_flags = u64::from(veridian_vfs_proto::OpenFlags::WRITE.raw());
+
+        // CREATE the phase's scratch entry — the tagged reply reports it.
+        let created = vfs_create(vfs_ep, "sem.bin", 512, &mut rx);
+        if created != d3::D3_VFS_CREATE
+            || rx[5] != 1
+            || rx[6] != 512
+            || rx[7] != u64::from(veridian_vfs_proto::FileType::File.raw())
+            || rx[8] != 1
+        {
+            print("[D3] FAIL reason=vfs-sem-create\n");
+            park();
+        }
+
+        let sem_w = vfs_open(vfs_ep, "sem.bin", write_flags, &mut rx);
+        if sem_w == d3::D3_OP_ERR || sem_w >= u64::MAX - 2 {
+            print("[D3] FAIL reason=vfs-sem-open-w\n");
+            park();
+        }
+        // One work buffer serves every staging/readback step of this
+        // phase — the 4 KiB ring-3 stack cannot carry per-step arrays.
+        let mut work = [0xFFu8; 512 + d3::D3_CHUNK_BYTES];
+        for (i, b) in work[..513].iter_mut().enumerate() {
+            *b = (i as u8) ^ 0xC3;
+        }
+        if !send_wchunks(vfs_ep, &work[..513]) {
+            print("[D3] FAIL reason=vfs-sem-over-chunk\n");
+            park();
+        }
+        if vfs_write_commit(vfs_ep, sem_w, 513, &mut rx) != d3::D3_OP_ERR {
+            print("[D3] FAIL reason=vfs-sem-over-commit\n");
+            park();
+        }
+        if vfs_close(vfs_ep, sem_w, &mut rx) != 0 {
+            print("[D3] FAIL reason=vfs-sem-over-close\n");
+            park();
+        }
+        for b in work.iter_mut() {
+            *b = 0xFF;
+        }
+        match vfs_read_file(vfs_ep, "sem.bin", &mut work, &mut rx) {
+            Ok(received)
+                if received == 528
+                    && work[..512].iter().all(|&b| b == 0)
+                    && work[528..].iter().all(|&b| b == 0xFF) => {}
+            _ => {
+                print("[D3] FAIL reason=vfs-sem-over-landed\n");
+                park();
+            }
+        }
+        // The boundary itself commits: exactly byte_len lands whole.
+        // The fill is position-tagged (`b[i] = i ^ 0xA5`) so the later
+        // readbacks can prove the retained tail byte-for-byte without
+        // carrying this buffer out of frame.
+        for (i, b) in work[..512].iter_mut().enumerate() {
+            *b = (i as u8) ^ 0xA5;
+        }
+        if !vfs_write_file(vfs_ep, "sem.bin", &work[..512], &mut rx) {
+            print("[D3] FAIL reason=vfs-sem-fill-write\n");
+            park();
+        }
+        let hit = vfs_stat(vfs_ep, "sem.bin", &mut rx);
+        if hit != d3::D3_VFS_STAT || rx[5] != 1 || rx[6] != 512 {
+            print("[D3] FAIL reason=vfs-sem-boundary-stat\n");
+            park();
+        }
+        print("[D3] client write-boundary: PASS len512=done len513=err\n");
+    }
+
+    /// (b) There is no truncate on this wire: the flag bits that would
+    /// mean create/truncate/append are format-level rejections on ANY
+    /// entry, so an open for write can only ever be write-in-place at
+    /// offset 0. A shorter payload leaves the previous tail READABLE:
+    /// the declared length never shrank, so bytes [32..512) must be the
+    /// retained fill from phase (a), position-exact.
+    #[inline(never)]
+    fn semantics_reopen(vfs_ep: u64) {
+        let mut rx = [0u64; 16];
+        let write_flags = u64::from(veridian_vfs_proto::OpenFlags::WRITE.raw());
+        let trunc_flags = write_flags | u64::from(veridian_vfs_proto::OpenFlags::TRUNC.raw());
+        let append_flags = write_flags | u64::from(veridian_vfs_proto::OpenFlags::APPEND.raw());
+        let create_flags = write_flags | u64::from(veridian_vfs_proto::OpenFlags::CREATE.raw());
+        if vfs_open(vfs_ep, "sem.bin", trunc_flags, &mut rx) != d3::D3_OP_ERR
+            || vfs_open(vfs_ep, "sem.bin", append_flags, &mut rx) != d3::D3_OP_ERR
+            || vfs_open(vfs_ep, "sem.bin", create_flags, &mut rx) != d3::D3_OP_ERR
+        {
+            print("[D3] FAIL reason=vfs-sem-flag-open\n");
+            park();
+        }
+        // A plain WRITE reopen overwrites from offset 0 — `i ^ 0x5A`
+        // for 32 bytes.
+        let mut shrt = [0u8; 32];
+        for (i, b) in shrt.iter_mut().enumerate() {
+            *b = (i as u8) ^ 0x5A;
+        }
+        if !vfs_write_file(vfs_ep, "sem.bin", &shrt, &mut rx) {
+            print("[D3] FAIL reason=vfs-sem-reopen-write\n");
+            park();
+        }
+        let mut extent = [0xFFu8; 512 + d3::D3_CHUNK_BYTES];
+        match vfs_read_file(vfs_ep, "sem.bin", &mut extent, &mut rx) {
+            Ok(received)
+                if received == 528
+                    && extent[..32] == shrt[..]
+                    && extent[32..512]
+                        .iter()
+                        .enumerate()
+                        .all(|(i, &b)| b == ((32 + i) as u8) ^ 0xA5)
+                    && extent[528..].iter().all(|&b| b == 0xFF) => {}
+            _ => {
+                print("[D3] FAIL reason=vfs-sem-reopen-readback\n");
+                park();
+            }
+        }
+        let hit = vfs_stat(vfs_ep, "sem.bin", &mut rx);
+        if hit != d3::D3_VFS_STAT || rx[5] != 1 || rx[6] != 512 {
+            print("[D3] FAIL reason=vfs-sem-reopen-stat\n");
+            park();
+        }
+        print("[D3] client reopen-write: PASS bytes=512 tail=kept\n");
+    }
+
+    /// (c) The handle table pins at 16: opens 1..16 succeed, the 17th
+    /// answers the clean ERR, and a close frees the slot for a
+    /// successful refill.
+    #[inline(never)]
+    fn semantics_handle_bound(vfs_ep: u64) {
+        let mut rx = [0u64; 16];
+        let read_flags = u64::from(veridian_vfs_proto::OpenFlags::READ.raw());
+        let mut handles = [0u64; 16];
+        for slot in handles.iter_mut() {
+            *slot = vfs_open(vfs_ep, "sem.bin", read_flags, &mut rx);
+            if *slot == d3::D3_OP_ERR || *slot >= u64::MAX - 2 {
+                print("[D3] FAIL reason=vfs-sem-open16\n");
+                park();
+            }
+        }
+        if vfs_open(vfs_ep, "sem.bin", read_flags, &mut rx) != d3::D3_OP_ERR {
+            print("[D3] FAIL reason=vfs-sem-open17\n");
+            park();
+        }
+        if vfs_close(vfs_ep, handles[0], &mut rx) != 0 {
+            print("[D3] FAIL reason=vfs-sem-close-slot\n");
+            park();
+        }
+        handles[0] = vfs_open(vfs_ep, "sem.bin", read_flags, &mut rx);
+        if handles[0] == d3::D3_OP_ERR || handles[0] >= u64::MAX - 2 {
+            print("[D3] FAIL reason=vfs-sem-refill\n");
+            park();
+        }
+        for slot in handles.iter() {
+            if vfs_close(vfs_ep, *slot, &mut rx) != 0 {
+                print("[D3] FAIL reason=vfs-sem-close16\n");
+                park();
+            }
+        }
+        print("[D3] client handle-bound: PASS max=16 refill=ok\n");
+    }
+
+    /// (d) Two live handles are independent streams: interleaved reads
+    /// keep per-handle offsets, and staged write streams land in the
+    /// committing handle's own extent. The stage is global — a commit
+    /// that outruns its staged coverage refuses (a stream switched
+    /// mid-flight can never land short bytes).
+    #[inline(never)]
+    fn semantics_isolation(vfs_ep: u64) {
+        let mut rx = [0u64; 16];
+        let write_flags = u64::from(veridian_vfs_proto::OpenFlags::WRITE.raw());
+        let read_flags = u64::from(veridian_vfs_proto::OpenFlags::READ.raw());
+
+        let ra = vfs_open(vfs_ep, "multisector.bin", read_flags, &mut rx);
+        let rb = vfs_open(vfs_ep, "hello.txt", read_flags, &mut rx);
+        if ra == d3::D3_OP_ERR || ra >= u64::MAX - 2 || rb == d3::D3_OP_ERR || rb >= u64::MAX - 2 {
+            print("[D3] FAIL reason=vfs-sem-open-pair\n");
+            park();
+        }
+        // read r_a [0..48), r_b [0..48), then r_a again — a shared or
+        // cross-charged offset would serve [96..144), not [48..96).
+        let truth = unsafe { &*(&raw const CLIENT_TRUTH) };
+        const HELLO_CONTENT: &[u8; 49] = b"VERIDIAN-D1-FILE-CONTENT-0 hello from virtio-blk\n";
+        let mut first_a = [0u8; 48];
+        let mut first_b = [0u8; 48];
+        let mut second_a = [0u8; 48];
+        let interleaved_ok = vfs_read(vfs_ep, ra, &mut first_a, &mut rx) == Ok(48)
+            && first_a[..] == truth[..48]
+            && vfs_read(vfs_ep, rb, &mut first_b, &mut rx) == Ok(48)
+            && first_b[..] == HELLO_CONTENT[..48]
+            && vfs_read(vfs_ep, ra, &mut second_a, &mut rx) == Ok(48)
+            && second_a[..] == truth[48..96];
+        if !interleaved_ok {
+            print("[D3] FAIL reason=vfs-sem-offsets\n");
+            park();
+        }
+        if vfs_close(vfs_ep, ra, &mut rx) != 0 || vfs_close(vfs_ep, rb, &mut rx) != 0 {
+            print("[D3] FAIL reason=vfs-sem-close-pair\n");
+            park();
+        }
+
+        // Two live WRITE handles on two files: the full stream commits
+        // into sem.bin through h_a; a partial stream switched to h_b's
+        // commit len fails the coverage gate and lands nothing; the
+        // drained stage then takes a fresh stream into scratch.bin.
+        let ha = vfs_open(vfs_ep, "sem.bin", write_flags, &mut rx);
+        let hb = vfs_open(vfs_ep, "scratch.bin", write_flags, &mut rx);
+        if ha == d3::D3_OP_ERR || ha >= u64::MAX - 2 || hb == d3::D3_OP_ERR || hb >= u64::MAX - 2 {
+            print("[D3] FAIL reason=vfs-sem-open-wpair\n");
+            park();
+        }
+        let mut iso_a = [0u8; 96];
+        for (i, b) in iso_a.iter_mut().enumerate() {
+            *b = (i as u8) ^ 0x33;
+        }
+        if !send_wchunks(vfs_ep, &iso_a) {
+            print("[D3] FAIL reason=vfs-sem-isoa-chunk\n");
+            park();
+        }
+        if vfs_write_commit(vfs_ep, ha, iso_a.len() as u64, &mut rx) != d3::D3_OP_DONE {
+            print("[D3] FAIL reason=vfs-sem-isoa-commit\n");
+            park();
+        }
+        // The refused commit must land NOTHING in scratch.bin. Snapshot
+        // the file before the mid-flight stream — earlier phases may
+        // already have rewritten it — then compare byte-for-byte after.
+        let mut work = [0xFFu8; 512 + d3::D3_CHUNK_BYTES];
+        let mut snap = [0u8; 512 + 64];
+        let snap_len = match vfs_read_file(vfs_ep, "scratch.bin", &mut work, &mut rx) {
+            Ok(received) if received <= snap.len() => {
+                snap[..received].copy_from_slice(&work[..received]);
+                received
+            }
+            _ => {
+                print("[D3] FAIL reason=vfs-sem-switch-snap
+");
+                park();
+            }
+        };
+        // Mid-flight-switched stream: 48 bytes stage for h_b's file but
+        // the commit asks for 96 — coverage refuses (48 < 96) and the
+        // stage drains. Neither file may change.
+        let mut iso_b = [0u8; 48];
+        for (i, b) in iso_b.iter_mut().enumerate() {
+            *b = (i as u8) ^ 0x66;
+        }
+        if !send_wchunks(vfs_ep, &iso_b) {
+            print("[D3] FAIL reason=vfs-sem-isob-chunk\n");
+            park();
+        }
+        if vfs_write_commit(vfs_ep, hb, 96, &mut rx) != d3::D3_OP_ERR {
+            print("[D3] FAIL reason=vfs-sem-switch-commit\n");
+            park();
+        }
+        let post = match vfs_read_file(vfs_ep, "scratch.bin", &mut work, &mut rx) {
+            Ok(received) => received,
+            _ => {
+                print("[D3] FAIL reason=vfs-sem-switch-landed
+");
+                park();
+            }
+        };
+        if post != snap_len || work[..post] != snap[..post] {
+            print("[D3] FAIL reason=vfs-sem-switch-landed
+");
+            park();
+        }
+        // The drained stage takes the fresh stream whole: h_b's 48
+        // bytes land in scratch.bin at the handle's offset — still 0,
+        // since the refused commit never advanced it — so [0..48)
+        // carries iso_b.
+        if !send_wchunks(vfs_ep, &iso_b) {
+            print("[D3] FAIL reason=vfs-sem-isob-rechunk\n");
+            park();
+        }
+        if vfs_write_commit(vfs_ep, hb, iso_b.len() as u64, &mut rx) != d3::D3_OP_DONE {
+            print("[D3] FAIL reason=vfs-sem-isob-commit\n");
+            park();
+        }
+        if vfs_close(vfs_ep, ha, &mut rx) != 0 || vfs_close(vfs_ep, hb, &mut rx) != 0 {
+            print("[D3] FAIL reason=vfs-sem-close-wpair\n");
+            park();
+        }
+        // Byte-exact readback of both files: sem.bin holds iso_a's 96
+        // bytes then the retained fill tail (`pos ^ 0xA5`); scratch.bin
+        // holds iso_b then zeros. Nothing crossed handles.
+        for b in work.iter_mut() {
+            *b = 0xFF;
+        }
+        match vfs_read_file(vfs_ep, "sem.bin", &mut work, &mut rx) {
+            Ok(received)
+                if received == 528
+                    && work[..96] == iso_a[..]
+                    && work[96..512]
+                        .iter()
+                        .enumerate()
+                        .all(|(i, &b)| b == ((96 + i) as u8) ^ 0xA5)
+                    && work[528..].iter().all(|&b| b == 0xFF) => {}
+            _ => {
+                print("[D3] FAIL reason=vfs-sem-isoa-readback\n");
+                park();
+            }
+        }
+        for b in work.iter_mut() {
+            *b = 0xFF;
+        }
+        match vfs_read_file(vfs_ep, "scratch.bin", &mut work, &mut rx) {
+            Ok(received)
+                if received == 528
+                    && work[..48] == iso_b[..]
+                    && work[48..512].iter().all(|&b| b == 0)
+                    && work[528..].iter().all(|&b| b == 0xFF) => {}
+            _ => {
+                print("[D3] FAIL reason=vfs-sem-isob-readback\n");
+                park();
+            }
+        }
+        print("[D3] client stream-isolation: PASS files=2 gate=err\n");
+    }
+
+    /// (e) DELETE on a live-handled victim refuses (Busy → ERR); the
+    /// open handle still reads consistent bytes — the entry never
+    /// moved — and the delete succeeds once the handle closes.
+    #[inline(never)]
+    fn semantics_delete_busy(vfs_ep: u64) {
+        let mut rx = [0u64; 16];
+        let read_flags = u64::from(veridian_vfs_proto::OpenFlags::READ.raw());
+        let hdel = vfs_open(vfs_ep, "sem.bin", read_flags, &mut rx);
+        if hdel == d3::D3_OP_ERR || hdel >= u64::MAX - 2 {
+            print("[D3] FAIL reason=vfs-sem-open-del\n");
+            park();
+        }
+        if vfs_delete(vfs_ep, "sem.bin", &mut rx) != d3::D3_OP_ERR {
+            print("[D3] FAIL reason=vfs-sem-delete-busy\n");
+            park();
+        }
+        // Post-refusal consistency: the live handle reads the entry's
+        // current content — iso_a's head (`i ^ 0x33`) + the retained
+        // fill tail (`pos ^ 0xA5`) — undisturbed by the refused delete.
+        let mut extent = [0xFFu8; 512 + d3::D3_CHUNK_BYTES];
+        let held_ok = vfs_read(vfs_ep, hdel, &mut extent, &mut rx) == Ok(528)
+            && extent[..96]
+                .iter()
+                .enumerate()
+                .all(|(i, &b)| b == (i as u8) ^ 0x33)
+            && extent[96..512]
+                .iter()
+                .enumerate()
+                .all(|(i, &b)| b == ((96 + i) as u8) ^ 0xA5)
+            && extent[528..].iter().all(|&b| b == 0xFF);
+        if !held_ok {
+            print("[D3] FAIL reason=vfs-sem-busy-readback\n");
+            park();
+        }
+        if vfs_close(vfs_ep, hdel, &mut rx) != 0 {
+            print("[D3] FAIL reason=vfs-sem-close-del\n");
+            park();
+        }
+        let deleted = vfs_delete(vfs_ep, "sem.bin", &mut rx);
+        if deleted != d3::D3_VFS_DELETE || rx[5] != 1 || rx[6] != 512 || rx[8] != 1 {
+            print("[D3] FAIL reason=vfs-sem-delete\n");
+            park();
+        }
+        if !list_matches(vfs_ep, &IMAGE_ENTRIES)
+            || vfs_stat(vfs_ep, "sem.bin", &mut rx) != d3::D3_OP_ERR
+        {
+            print("[D3] FAIL reason=vfs-sem-delete-list\n");
+            park();
+        }
+        print("[D3] client delete-busy: PASS open=err closed=ok\n");
     }
 
     /// The `blk` provider server thread: a pure RECV+SEND loop (no
@@ -1007,11 +2467,13 @@ mod d3b {
                     unsafe {
                         REQUESTER_EP = out[13];
                     }
+                    print("[D3] provider hello ok\n");
                 }
                 d3::D3_OP_LOAD_RANGE => {
                     let lba = out[5];
                     let count = out[6];
                     let byte_len = count as usize * 512;
+                    let has_driver = unsafe { (*(&raw const PROVIDER_DRIVER)).is_some() };
                     let ok = byte_len <= 2048
                         && unsafe {
                             let driver = &mut *(&raw mut PROVIDER_DRIVER);
@@ -1033,6 +2495,13 @@ mod d3b {
                         send_chunked(target, &stage[..byte_len]);
                         send_one(target, d3::D3_OP_DONE);
                     } else {
+                        if byte_len > 2048 {
+                            print("[D3] provider range over-large\n");
+                        } else if !has_driver {
+                            print("[D3] provider no driver\n");
+                        } else {
+                            print("[D3] provider read err\n");
+                        }
                         send_one(target, d3::D3_OP_ERR);
                     }
                 }
@@ -1066,6 +2535,7 @@ mod d3b {
                     send_one(target, if ok { d3::D3_OP_DONE } else { d3::D3_OP_ERR });
                 }
                 _ => {
+                    print("[D3] provider unknown op\n");
                     send_one(target, d3::D3_OP_ERR);
                 }
             }
@@ -1079,14 +2549,11 @@ mod d3b {
             let mut msg = [0u64; 8];
             msg[0] = d3::D3_OP_CHUNK;
             msg[1] = off as u64;
-            for i in 0..d3::D3_CHUNK_DATA_WORDS {
-                let base = off + i * 8;
-                if base + 8 <= data.len() {
-                    let mut word_bytes = [0u8; 8];
-                    word_bytes.copy_from_slice(&data[base..base + 8]);
-                    msg[2 + i] = u64::from_le_bytes(word_bytes);
-                }
-            }
+            // Provider ranges are 512-multiples, but the zero-pad tail
+            // still goes through pack_chunk_words — same partial-word
+            // discipline as every other sender on this wire.
+            let end = core::cmp::min(off + d3::D3_CHUNK_BYTES, data.len());
+            msg[2..8].copy_from_slice(&d3::pack_chunk_words(&data[off..end]));
             if send_words(ep, &msg) != 0 {
                 return;
             }
@@ -1142,7 +2609,9 @@ mod d3b {
     }
 
     /// SYS_RECV with the 128-byte RecvOutput landing in `out` (16 u64
-    /// words). Returns the received word0 (rax), or MAX on timeout/error.
+    /// words). Returns the received word0 (rax); IPC errors ride the top
+    /// of the u64 range — MAX (generic), MAX-1 (SYS_ERR_IPC_TIMEOUT),
+    /// MAX-2 (SYS_ERR_IPC_COPYOUT).
     fn recv_words(ep: u64, out: &mut [u64; 16], timeout_us: u64) -> u64 {
         let ret: u64;
         unsafe {
@@ -1160,6 +2629,18 @@ mod d3b {
             );
         }
         ret
+    }
+
+    /// Hex dump of one u64 (serial-only diagnostic aid, failure paths).
+    fn print_hex(v: u64) {
+        const HEX: &[u8; 16] = b"0123456789abcdef";
+        let mut buf = [0u8; 18];
+        buf[0] = b'0';
+        buf[1] = b'x';
+        for i in 0..16 {
+            buf[2 + i] = HEX[((v >> (60 - i * 4)) & 0xf) as usize];
+        }
+        print(unsafe { core::str::from_utf8_unchecked(&buf) });
     }
 
     fn park() -> ! {

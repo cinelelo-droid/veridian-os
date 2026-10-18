@@ -28,6 +28,10 @@ pub mod boot_selftest;
 pub mod core;
 pub mod device;
 pub mod handoff;
+// LANE-08 IRQ stage-1: pure MSI-X capability decode + table-entry
+// encoding/placement policy (the MMIO/ECAM program sequence lives in
+// `boot_selftest` behind pci-program).
+pub mod msix;
 pub mod queue;
 // LANE-08: pure fail-closed gate for SYS_VIRTIO_SETUP_QUEUE / SYS_VIRTIO_NOTIFY
 // inputs (index/size/ring-GPA vs device facts and the DMA authority).

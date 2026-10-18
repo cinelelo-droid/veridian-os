@@ -6,6 +6,16 @@ use core::panic::PanicInfo;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 static RX_TID: AtomicU64 = AtomicU64::new(0);
+/// Lane-10 (migrate-spam fix): desired-placement mailbox for the bootstrap
+/// receiver. The AI daemon posts a target core here instead of invoking
+/// `SYS_TCB_MIGRATE` directly on a Running/IPC-blocked thread — the verb's
+/// contract (`migrate_thread_core`) only accepts a *non-running Ready*
+/// thread, so third-party calls were refused 177x per boot. The receiver
+/// itself is the only entity that may legally migrate a running thread:
+/// the SYS_TCB_MIGRATE self path arms `pending_migration_target`, consumed
+/// at the next scheduler handoff (`request_current_thread_migration`).
+/// `u64::MAX` = no pending request.
+static RX_DESIRED_CPU: AtomicU64 = AtomicU64::new(u64::MAX);
 static KB_SHMEM_PTR: AtomicU64 = AtomicU64::new(0);
 static KB_SIGNAL_NOTIF: AtomicU64 = AtomicU64::new(0);
 static IPC_BOOTSTRAP_READY: AtomicU64 = AtomicU64::new(0);
@@ -18,9 +28,11 @@ use libveridian::types::*;
 use runtime::*;
 use veridian_shared::syscall_abi::*;
 
+mod dynrows;
 mod elfplan;
 mod loader;
 mod registry_srv;
+mod spawn_report;
 mod tar;
 
 unsafe extern "C" {
@@ -1296,6 +1308,217 @@ fn cleanup_multi_process_resources(
     }
 }
 
+// ── Lane-07 embedded-registry lifecycle helpers ──────────────────────
+//
+// The embedded twin (`registry_srv`) speaks the same lifecycle protocol
+// as registry.elf over the SEND-based reply convention: the request's
+// first extra cap is the reply endpoint, the reply's word0 is the
+// status (0 = OK, 1 = NOT_FOUND, 5 = DENIED).
+
+/// One request → one status reply on `CPTR_TEST_REGISTRY_REPLY_ENDPOINT`.
+/// `endpoint_cptr` selects which registry cap carries the request — the
+/// plain endpoint (badge 0, unprivileged) or the supervisor mint.
+fn test_registry_cmd_status(endpoint_cptr: u64, cmd: u64, name_w0: u64) -> Option<u64> {
+    let payload = [cmd, name_w0, 0, 0, 0];
+    let caps = [CPTR_TEST_REGISTRY_REPLY_ENDPOINT];
+    if send_words_with_caps(endpoint_cptr, 0, &payload, &caps) == u64::MAX {
+        return None;
+    }
+    let mut out = RecvOutput::new();
+    if l07_recv_deadline(CPTR_TEST_REGISTRY_REPLY_ENDPOINT, &mut out, 1_000_000) == u64::MAX {
+        return None;
+    }
+    Some(out.words[0])
+}
+
+/// Embedded LOOKUP: Some((status, deposited_cap)) — status 0 with a cap
+/// on hit, 1 on NOT_FOUND.
+fn test_registry_lookup(name_w0: u64) -> Option<(u64, u64)> {
+    let payload = [REGISTRY_CMD_LOOKUP, name_w0, 0, 0, 0];
+    let caps = [CPTR_TEST_REGISTRY_REPLY_ENDPOINT];
+    if send_words_with_caps(CPTR_TEST_REGISTRY_ENDPOINT, 0, &payload, &caps) == u64::MAX {
+        return None;
+    }
+    let mut out = RecvOutput::new();
+    if l07_recv_deadline(CPTR_TEST_REGISTRY_REPLY_ENDPOINT, &mut out, 1_000_000) == u64::MAX {
+        return None;
+    }
+    Some((out.words[0], out.cap_slots[0]))
+}
+
+/// Lane-07: delete a TCB with a bounded retry — the target can be
+/// Running on another core at the moment of the kill ("cannot delete
+/// running thread"), so retry after yields; every iteration is bounded.
+fn tcb_kill_bounded(tcb_cptr: u64) -> bool {
+    let _ = tcb_suspend(tcb_cptr);
+    for _ in 0..32 {
+        if tcb_delete(tcb_cptr) != u64::MAX {
+            return true;
+        }
+        yield_now();
+    }
+    false
+}
+
+/// Lane-07 embedded-twin lifecycle proof, run at the end of
+/// `validate_multi_process` while the test registry + echo service are
+//  live. Mirrors validate_service_lifecycle on the SEND-based protocol:
+/// kill → unrelated lookup clean → dead-name lookup tombstones lazily
+/// (NOT_FOUND, no DEREGISTER) → cached-cap send times out typed →
+/// respawn + fresh re-register + echo roundtrip → supervisor dereg on
+/// the live rebound binding.
+fn validate_embedded_lifecycle(echo_vspace: u64) -> bool {
+    macro_rules! fail {
+        ($msg:expr) => {{
+            print($msg);
+            return false;
+        }};
+    }
+
+    // Unprivileged DEREGISTER while echo is still alive: init-tx's tid
+    // is not the recorded owner and the plain cap carries badge 0.
+    match test_registry_cmd_status(
+        CPTR_TEST_REGISTRY_ENDPOINT,
+        REGISTRY_CMD_DEREGISTER,
+        ECHO_SERVICE_NAME_WORD0,
+    ) {
+        Some(s) if s == REGISTRY_STATUS_DENIED => {
+            print("[L07-EMB] unprivileged deregister denied\n")
+        }
+        _ => fail!("[L07-EMB] FAIL: unprivileged deregister not denied\n"),
+    }
+
+    // Cache the live binding's endpoint cap BEFORE the kill — the
+    // dead-letter proof below sends to it after the service is gone.
+    let cached_cap = match test_registry_lookup(ECHO_SERVICE_NAME_WORD0) {
+        Some((0, cap)) => cap,
+        _ => fail!("[L07-EMB] FAIL: pre-kill lookup\n"),
+    };
+
+    // Kill the registered echo service.
+    if !tcb_kill_bounded(CPTR_ECHO_TCB) {
+        fail!("[L07-EMB] lifecycle SKIP: echo delete refused\n");
+    }
+    print("[L07-EMB] service killed\n");
+
+    // (a) the registry keeps serving unrelated names.
+    match test_registry_lookup(u64::from_le_bytes(*b"none\0\0\0\0")) {
+        Some((1, _)) => {
+            print("[L07-EMB] registry survives service death (unrelated lookup -> not-found)\n")
+        }
+        _ => fail!("[L07-EMB] FAIL: unrelated lookup after kill\n"),
+    }
+
+    // (b) LAZY LIVENESS — the proof this lane adds: the first dead-name
+    // LOOKUP probes the recorded owner tid (SYS_TCB_STATE), finds it
+    // dead, tombstones the binding in place, and answers NOT_FOUND.
+    // No DEREGISTER of any kind was issued.
+    match test_registry_lookup(ECHO_SERVICE_NAME_WORD0) {
+        Some((1, _)) => {
+            print("[L07-EMB] dead-name lookup -> not-found (lazy tombstone, no deregister)\n")
+        }
+        _ => fail!("[L07-EMB] FAIL: dead-name lookup did not tombstone\n"),
+    }
+    // The tombstone is a removal, not a per-call miss: a repeat lookup
+    // answers NOT_FOUND again.
+    match test_registry_lookup(ECHO_SERVICE_NAME_WORD0) {
+        Some((1, _)) => {
+            print("[L07-EMB] tombstone persists (repeat lookup -> not-found)\n")
+        }
+        _ => fail!("[L07-EMB] FAIL: tombstoned name resolved again\n"),
+    }
+
+    // A dependent that cached the endpoint cap BEFORE the kill still
+    // holds a dead letter — its send now fails immediately with
+    // SYS_ERR_IPC_PEER_DEAD: deleting the service drained its endpoint
+    // and latched it server-dead, so no waiter (bounded or not) can
+    // wedge on it.
+    if send_words_deadline(cached_cap, ECHO_LABEL, &[ECHO_MAGIC], 300_000)
+        == SYS_ERR_IPC_PEER_DEAD
+    {
+        print("[L07-EMB] dependent send -> SYS_ERR_IPC_PEER_DEAD\n");
+    } else {
+        fail!("[L07-EMB] FAIL: dead-endpoint send returned non-peer-dead\n");
+    }
+
+    // Supervisor authority is minted ahead of the respawn proof — only
+    // init can create the badged cap.
+    if cnode_mint(
+        CPTR_TEST_REGISTRY_ENDPOINT,
+        0,
+        L07_TEST_REGISTRY_SUPERVISOR_SLOT,
+        CAP_RIGHT_WRITE,
+        REGISTRY_SUPERVISOR_BADGE,
+    ) == u64::MAX
+    {
+        fail!("[L07-EMB] lifecycle SKIP: supervisor mint failed\n");
+    }
+
+    // (c) restart: same TCB slot (cap persists across delete), same
+    // VSpace/CSpace — a fresh tid re-runs the entry. The tombstone
+    // already freed the name, so the re-register is a fresh bind: no
+    // supervisor DEREGISTER was needed.
+    if tcb_create(CPTR_ECHO_TCB, 0) == u64::MAX
+        || tcb_configure(
+            CPTR_ECHO_TCB,
+            echo_server_entry_addr(),
+            0,
+            echo_vspace,
+            CPTR_ECHO_CSPACE_ROOT,
+        ) == u64::MAX
+        || tcb_start(CPTR_ECHO_TCB) == u64::MAX
+    {
+        fail!("[L07-EMB] FAIL: echo respawn failed\n");
+    }
+    let mut respawned_cap = 0u64;
+    for _ in 0..64 {
+        match test_registry_lookup(ECHO_SERVICE_NAME_WORD0) {
+            Some((0, cap)) => {
+                respawned_cap = cap;
+                break;
+            }
+            _ => yield_now(),
+        }
+    }
+    if respawned_cap == 0 {
+        fail!("[L07-EMB] FAIL: respawned echo never re-registered\n");
+    }
+
+    // Echo roundtrip against the respawned service.
+    if send_words(respawned_cap, ECHO_LABEL, &[ECHO_MAGIC]) == u64::MAX {
+        fail!("[L07-EMB] FAIL: respawned echo send failed\n");
+    }
+    let mut out_echo = RecvOutput::new();
+    if recv_word(CPTR_ECHO_ENDPOINT, &mut out_echo) == u64::MAX {
+        fail!("[L07-EMB] FAIL: respawned echo reply recv failed\n");
+    }
+    let expected = ECHO_MAGIC ^ 0xFFFF_FFFF_FFFF_FFFF;
+    if out_echo.label != ECHO_LABEL + 1 || out_echo.length < 1 || out_echo.words[0] != expected {
+        fail!("[L07-EMB] FAIL: respawned echo response mismatch\n");
+    }
+    print("[L07-EMB] respawn re-register + echo roundtrip OK\n");
+
+    // Supervisor authority is unchanged on a LIVE binding: the badged
+    // DEREGISTER removes the rebound name and the next lookup answers
+    // NOT_FOUND.
+    match test_registry_cmd_status(
+        L07_TEST_REGISTRY_SUPERVISOR_SLOT,
+        REGISTRY_CMD_DEREGISTER,
+        ECHO_SERVICE_NAME_WORD0,
+    ) {
+        Some(0) => {}
+        _ => fail!("[L07-EMB] FAIL: supervisor deregister refused\n"),
+    }
+    match test_registry_lookup(ECHO_SERVICE_NAME_WORD0) {
+        Some((1, _)) => {
+            print("[L07-EMB] supervisor deregister OK; dead-name lookup -> not-found\n")
+        }
+        _ => fail!("[L07-EMB] FAIL: deregistered name still resolves\n"),
+    }
+    print("[L07-EMB] lifecycle PASS\n");
+    true
+}
+
 fn validate_multi_process() -> bool {
     macro_rules! fail {
         ($msg:expr) => {{
@@ -1352,7 +1575,13 @@ fn validate_multi_process() -> bool {
 
     for page_idx in 0..reg_pages {
         let frame_slot = CPTR_TEST_REGISTRY_CODE_FRAME_BASE + page_idx as u64;
-        if retype_frame_4k_into(frame_slot) == u64::MAX {
+        // LANE-09: transient frame-heavy validation copies draw from the
+        // dedicated frame untyped (bootstrap slot 23), not the generic
+        // bootstrap untyped — see create_root_cspace's frame-untyped
+        // comment and the map_init_image_into_vspace precedent. The
+        // agent-image pool offload plus this split keep the 4 MiB
+        // bootstrap region for small kernel objects only.
+        if retype_phase6_frame(frame_slot) == u64::MAX {
             fail!("[init-tx] reg code frame retype failed\n");
         }
         let local_map = TEST_FRAME_VADDR + (page_idx as u64 * 0x1000);
@@ -1382,7 +1611,7 @@ fn validate_multi_process() -> bool {
 
     for page_idx in 0..rodata_pages {
         let frame_slot = CPTR_TEST_REGISTRY_RODATA_FRAME_BASE + page_idx as u64;
-        if retype_frame_4k_into(frame_slot) == u64::MAX {
+        if retype_phase6_frame(frame_slot) == u64::MAX {
             fail!("[init-tx] reg rodata frame retype failed\n");
         }
         let local_map = TEST_FRAME_VADDR + (page_idx as u64 * 0x1000);
@@ -1491,7 +1720,7 @@ fn validate_multi_process() -> bool {
 
     for page_idx in 0..echo_pages {
         let frame_slot = CPTR_ECHO_CODE_FRAME_BASE + page_idx as u64;
-        if retype_frame_4k_into(frame_slot) == u64::MAX {
+        if retype_phase6_frame(frame_slot) == u64::MAX {
             fail!("[init-tx] echo code frame retype failed\n");
         }
         let local_map = TEST_FRAME_VADDR + (page_idx as u64 * 0x1000);
@@ -1521,7 +1750,7 @@ fn validate_multi_process() -> bool {
 
     for page_idx in 0..rodata_pages {
         let frame_slot = CPTR_TEST_ECHO_RODATA_FRAME_BASE + page_idx as u64;
-        if retype_frame_4k_into(frame_slot) == u64::MAX {
+        if retype_phase6_frame(frame_slot) == u64::MAX {
             fail!("[init-tx] echo rodata frame retype failed\n");
         }
         let local_map = TEST_FRAME_VADDR + (page_idx as u64 * 0x1000);
@@ -1623,6 +1852,15 @@ fn validate_multi_process() -> bool {
     }
 
     print("[init-tx] multi-process echo test OK\n");
+
+    // Lane-07 embedded lifecycle: the same kill/deregister/respawn
+    // proof on the embedded twin registry (SEND-based reply protocol).
+    // A failure here must not kill the boot chain — the phase is
+    // fail-soft with [L07-EMB] markers, and a false return only
+    // demotes the fixture verdict.
+    if !validate_embedded_lifecycle(echo_vspace) {
+        print("[L07-EMB] lifecycle FAIL — continuing boot\n");
+    }
     true
 }
 
@@ -1667,7 +1905,8 @@ fn setup_r01b3_echo_service() -> bool {
         let frame_slot = CPTR_ECHO_CODE_FRAME_BASE + page_idx as u64;
         let local_map = TEST_FRAME_VADDR + (page_idx as u64 * 0x1000);
         let target_vaddr = echo_start_page + (page_idx as u64 * 0x1000);
-        if retype_frame_4k_into(frame_slot) == u64::MAX
+        // LANE-09: frame-untyped source (slot 23) — see validate_multi_process.
+        if retype_phase6_frame(frame_slot) == u64::MAX
             || frame_map(frame_slot, local_map, FRAME_MAP_WRITE) == u64::MAX
         {
             fail!("[R01B3] echo code frame setup failed\n");
@@ -1694,7 +1933,7 @@ fn setup_r01b3_echo_service() -> bool {
         let frame_slot = CPTR_TEST_ECHO_RODATA_FRAME_BASE + page_idx as u64;
         let local_map = TEST_FRAME_VADDR + (page_idx as u64 * 0x1000);
         let target_vaddr = rodata_start_page + (page_idx as u64 * 0x1000);
-        if retype_frame_4k_into(frame_slot) == u64::MAX
+        if retype_phase6_frame(frame_slot) == u64::MAX
             || frame_map(frame_slot, local_map, FRAME_MAP_WRITE) == u64::MAX
         {
             fail!("[R01B3] echo rodata frame setup failed\n");
@@ -1907,7 +2146,26 @@ fn receiver_loop(endpoint_cptr: u64) -> ! {
     }
     print("[init-rx] bootstrap IPC endpoint ready\n");
 
+    // Last target core this thread requested for itself. The AI daemon's
+    // desired placements are consumed below at this loop's wait boundary
+    // (the point where the receiver is parked on its endpoint): a running
+    // thread migrates only via the SYS_TCB_MIGRATE self path, so the
+    // request is issued here — never by the daemon on our behalf — and
+    // only when it differs from the last target we already requested.
+    let mut last_requested_cpu = u64::MAX;
+
     loop {
+        let want = RX_DESIRED_CPU.swap(u64::MAX, Ordering::AcqRel);
+        if want != u64::MAX && want != last_requested_cpu {
+            if tcb_migrate(self_tid, want) == u64::MAX {
+                print("[init-rx] self-migration request failed\n");
+            } else {
+                last_requested_cpu = want;
+            }
+            // Let the scheduler handoff consume pending_migration_target.
+            yield_now();
+        }
+
         let mut out = RecvOutput::new();
         let word = runtime::recv_word(endpoint_cptr, &mut out);
         if word == 0 {
@@ -2161,7 +2419,7 @@ fn r01c2_sender_loop(endpoint_cptr: u64) -> ! {
     }
 }
 
-fn sender_loop(endpoint_cptr: u64) -> ! {
+fn sender_loop(_endpoint_cptr: u64) -> ! {
     if R01B3_RUNTIME_MODE.load(Ordering::Acquire) {
         if !setup_r01b3_echo_service() || !validate_r01b3_runtime_ipc() {
             loop {
@@ -2173,7 +2431,12 @@ fn sender_loop(endpoint_cptr: u64) -> ! {
         }
     }
 
-    // -- Interactive services first: console server + shell --
+    // -- Interactive services first: spawn server + console + shell --
+    // The spawn service is provisioned inside `validate_console_and_shell`
+    // itself (its endpoint mint targets the shell CSpace created there).
+    // A failed service degrades to a shell without `run` — the mint is
+    // skipped and every CALL fails closed, so boot continues either way.
+
     // The console server and the interactive shell are persistent
     // user-facing services, not self-tests — spawn them before the
     // validation gauntlet so the shell stays reachable even if a later
@@ -2190,6 +2453,31 @@ fn sender_loop(endpoint_cptr: u64) -> ! {
         }
     }
 
+    // Normal startup leaves the persistent services running. The diagnostic
+    // profile below deliberately creates faults, revokes bootstrap objects,
+    // and injects shell input; it must not compete with the live COM1 session.
+    #[cfg(not(feature = "boot-self-tests"))]
+    {
+        if retype_notification(CPTR_NOTIFICATION) == u64::MAX {
+            print("[INIT] failed to allocate startup idle notification\n");
+            loop {
+                yield_now();
+            }
+        }
+        print("[INIT] interactive services ready\n");
+        loop {
+            // This private notification has no producer. Block the bootstrap
+            // supervisor instead of continuously yielding above the services.
+            let _ = sys_wait(CPTR_NOTIFICATION);
+        }
+    }
+
+    #[cfg(feature = "boot-self-tests")]
+    run_boot_self_tests(_endpoint_cptr)
+}
+
+#[cfg(feature = "boot-self-tests")]
+fn run_boot_self_tests(endpoint_cptr: u64) -> ! {
     // -- Phase 1: Setup (existing tests) --
     if retype_tcb(CPTR_AUX_TCB) == u64::MAX {
         print("[init-tx] tcb retype failed\n");
@@ -2445,37 +2733,67 @@ fn sender_loop(endpoint_cptr: u64) -> ! {
 }
 
 fn report_agent_spawn(name: &str, result: Result<(), &'static str>) -> bool {
-    print("[INIT] agent ");
-    print(name);
-    match result {
-        Ok(()) => {
-            print(" spawned\n");
-            true
-        }
-        Err(reason) => {
-            print(" skipped: ");
-            print(reason);
-            print("\n");
-            false
-        }
+    let mut buffer = [0u8; 256];
+    match spawn_report::format_spawn_report(&mut buffer, name, result) {
+        Ok(line) => print(line),
+        Err(()) => print("[INIT] agent report failed: marker exceeds buffer\n"),
     }
+    result.is_ok()
 }
 
 fn require_registry(registry_spawned: bool, registry_up: &mut bool) -> Result<(), &'static str> {
     if !registry_spawned {
         return Err("registry not spawned");
     }
-    let mut out = RecvOutput::new();
-    match reg_lookup_call(&mut out, 1_000_000) {
-        0 | 1 => {
-            if !*registry_up {
-                print("[INIT] registry up\n");
-                *registry_up = true;
+    // A lookup that fails with u64::MAX is a TRANSIENT by the syscall
+    // contract (e.g. "SYS_CALL: stale receiver frame" while the server is
+    // between dequeue and frame-save on re-arm — the kernel requeues the
+    // receiver, so the next call lands cleanly). Skipping the dependent
+    // spawn on one transient refusal would permanently classify a live
+    // registry as down; bound the retry so a genuinely dead server still
+    // fails fast. Timeouts are NOT retried — the deadline already spent
+    // its wait proving unreachability.
+    let mut attempts = 0u32;
+    loop {
+        let mut out = RecvOutput::new();
+        match reg_lookup_call(&mut out, 1_000_000) {
+            0 | 1 => {
+                if !*registry_up {
+                    print("[INIT] registry up\n");
+                    *registry_up = true;
+                }
+                return Ok(());
             }
-            Ok(())
+            SYS_ERR_IPC_TIMEOUT => return Err("registry lookup timed out"),
+            _ => {
+                attempts += 1;
+                if attempts >= 4 {
+                    return Err("registry lookup failed");
+                }
+                // No deliberate yield: the requeued receiver is
+                // BlockedOnReceive, not runnable — yields cannot unstall
+                // it. The transient clears when the server finishes its
+                // re-arm (timer IRQs still preempt us), so a small
+                // bounded spin is the honest retry.
+                for _ in 0..4096 {
+                    core::hint::spin_loop();
+                }
+            }
         }
-        SYS_ERR_IPC_TIMEOUT => Err("registry lookup timed out"),
-        _ => Err("registry lookup failed"),
+    }
+}
+
+/// Storage-profile ordering (ADR-0009 §10.6): `vfs_server`'s only job is
+/// serving `vfs` over the `blk` provider's chunk stream — when the driver
+/// agent never spawned there is no provider to HELLO, so the spawn is
+/// refused at the gate instead of leaving a parked agent to burn its
+/// bounded `blk` lookup and stall. (Post-spawn registration timing stays
+/// the server's own retry loop.)
+fn require_blk_driver(blk_driver_spawned: bool) -> Result<(), &'static str> {
+    if blk_driver_spawned {
+        Ok(())
+    } else {
+        Err("virtio-blk driver not spawned")
     }
 }
 
@@ -2551,6 +2869,11 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
 
         if initramfs_size > 0 {
             print("[init] Initramfs loaded successfully at ring 3!\n");
+            // Lane-03 spawn service: keep the archive reachable after
+            // this scope ends so the spawn server can resolve `run
+            // <name>` lookups for the life of the boot.
+            INITRAMFS_BASE.store(initramfs_ptr as u64, Ordering::Release);
+            INITRAMFS_LEN.store(initramfs_size as u64, Ordering::Release);
 
             // Create the Registry Endpoint
             if crate::runtime::retype_endpoint(crate::runtime::CPTR_REGISTRY_ENDPOINT) == u64::MAX {
@@ -2561,8 +2884,18 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
             }
 
             let archive = tar::TarArchive::new(initramfs_ptr, initramfs_size);
+
+            // ── L07 spawn gate: dependency ledger for the agents below.
+            //    Every spawn verdict is reported as
+            //    `[INIT] agent <name> spawned` / `skipped: <reason>` and
+            //    never faults init — a refused or failed spawn falls
+            //    through to the next service. Each dependent probes the
+            //    registry fresh (a dead-after-first-check server is still
+            //    caught); `registry_up` only latches the "registry up"
+            //    announcement once.
             let mut registry_spawned = false;
             let mut registry_up = false;
+            let mut blk_driver_spawned = false;
 
             // 1. Spawn Registry Server (agent_idx = 0, kind = Registry)
             if let Some(registry_data) = archive.find_file("registry.elf") {
@@ -2665,6 +2998,18 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                             }
                         }
                     }
+
+                    // ── Lane-07 service lifecycle: registered-service
+                    //    death on the REAL naming server — kill → the
+                    //    registry still answers (a), the dead name's
+                    //    dependent call returns the typed timeout (b),
+                    //    supervisor deregisters, respawn re-registers
+                    //    and answers (c). Fail-soft markers only.
+                    if registry_spawned {
+                        validate_service_lifecycle();
+                    } else {
+                        print("[L07] lifecycle SKIP: registry not spawned\n");
+                    }
                 } else {
                     print("[init] Validation FAIL: Invalid 'registry.elf'.\n");
                     report_agent_spawn("registry", Err("invalid elf"));
@@ -2755,12 +3100,19 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                     print(
                         "[init] Found and spawning 'virtio_blk_driver.elf' (ring-3 virtio-blk)...\n",
                     );
-                    report_agent_spawn(
+                    // The driver registers `blk` on the registry endpoint —
+                    // with the naming server down its provider role can
+                    // never come up, so it gates on the same probe as the
+                    // dependent agents and records its verdict for the
+                    // vfs gate below.
+                    blk_driver_spawned = report_agent_spawn(
                         "virtio_blk_driver",
-                        crate::loader::spawn_virtio_driver(driver_data),
+                        require_registry(registry_spawned, &mut registry_up)
+                            .and_then(|()| crate::loader::spawn_virtio_driver(driver_data)),
                     );
                 } else {
                     print("[init] Validation FAIL: Invalid 'virtio_blk_driver.elf'.\n");
+                    report_agent_spawn("virtio_blk_driver", Err("invalid elf"));
                 }
             }
 
@@ -2774,23 +3126,40 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                     && vfs_data[3] == b'F';
                 if magic_ok {
                     print("[init] Found and spawning 'vfs_server.elf' (VFS server)...\n");
+                    // VFS_SERVER_AGENT_IDX (4): metadata slots 240/241/340/341
+                    // are the next free decade (0=registry, 1=llm, 2=vision,
+                    // 3=virtio driver). Its ELF frame window comes from
+                    // loader::VFS_SERVER_FRAME_BASE — the idx-derived 4500+
+                    // would exceed the 12-bit root CNode.
                     report_agent_spawn(
                         "vfs_server",
-                        require_registry(registry_spawned, &mut registry_up).and_then(|()| {
-                            crate::loader::spawn_agent(
-                                vfs_data,
-                                crate::loader::AgentKind::VfsServer,
-                                None,
-                                crate::loader::VFS_SERVER_AGENT_IDX,
-                            )
-                        }),
+                        require_registry(registry_spawned, &mut registry_up)
+                            .and_then(|()| require_blk_driver(blk_driver_spawned))
+                            .and_then(|()| {
+                                crate::loader::spawn_agent(
+                                    vfs_data,
+                                    crate::loader::AgentKind::VfsServer,
+                                    None,
+                                    crate::loader::VFS_SERVER_AGENT_IDX,
+                                )
+                            }),
                     );
                 } else {
                     print("[init] Validation FAIL: Invalid 'vfs_server.elf'.\n");
+                    report_agent_spawn("vfs_server", Err("invalid elf"));
                 }
             } else {
                 print("[init] File 'vfs_server.elf' not found in initramfs.\n");
+                report_agent_spawn("vfs_server", Err("absent from initramfs"));
             }
+
+            // LANE-09 (feature `lane09-spawn-rollback-probe`): scripted
+            // dyn-spawn rollback evidence — the audit's "runtime
+            // exhaustion proof" gap. Runs once, after the real spawn
+            // sequence, only in probe builds; see
+            // loader::spawn_rollback_probe.
+            #[cfg(feature = "lane09-spawn-rollback-probe")]
+            crate::loader::spawn_rollback_probe(registry_spawned);
         } else {
             print("[init] WARNING: No initramfs provided to init process.\n");
         }
@@ -3235,11 +3604,531 @@ fn reg_lookup_call(out: &mut RecvOutput, timeout_us: u64) -> u64 {
     word0
 }
 
+// ── Lane-07 service lifecycle fixture ────────────────────────────────
+//
+// Answers, on the REAL initramfs naming server (registry.elf):
+//   (a) does the registry keep serving unrelated lookups after a
+//       registered service dies — yes, proven by NOT_FOUND on a
+//       never-registered name after the kill;
+//   (b) what does a dependent see on a dead service — the dead-name
+//       LOOKUP itself returns NOT_FOUND: the registry lazily probes the
+//       binding's recorded owner tid via SYS_TCB_STATE and tombstones
+//       the dead binding in place, with NO explicit DEREGISTER; a
+//       dependent that still holds a pre-death endpoint cap sees its
+//       bounded CALL return SYS_ERR_IPC_TIMEOUT — clean errors both
+//       ways, never a hang;
+//   (c) is restart supported — the tombstone frees the name, so the
+//       respawned instance (new tid) REGISTERs fresh without waiting
+//       for supervisor teardown; the supervisor-badged DEREGISTER path
+//       still works on a live binding.
+//
+// The fixture service is a managed thread inside init's own VSpace/
+// CSpace (same discipline as the 11.4 doomed client): it registers a
+// real name on the real registry via OP_REGISTER + cap transfer, serves
+// one reply loop on its endpoint, and is killed by SYS_TCB_DELETE. From
+// the registry's perspective it is indistinguishable from a
+// loader-spawned agent.
+// Root-CNode slots for the fixture — 158+ keeps clear of the spawn
+// service's endpoint/TCB pair (142/143), the dynamic-spawn row window
+// (144..157 for 4 rows), and REG_DOOMED (141).
+const L07_SVC_TCB_SLOT: u64 = 158;
+const L07_SVC_ENDPOINT_SLOT: u64 = 159;
+const L07_REGISTRY_SUPERVISOR_SLOT: u64 = 160;
+/// Supervisor-badged cap of the embedded test registry endpoint — the
+/// embedded lifecycle phase in `validate_multi_process` mints into it.
+const L07_TEST_REGISTRY_SUPERVISOR_SLOT: u64 = 161;
+const L07_SVC_NAME_W0: u64 = u64::from_le_bytes(*b"svc-dead");
+const L07_NONE_NAME_W0: u64 = u64::from_le_bytes(*b"svc-none");
+const L07_CALL_MAGIC: u64 = 0x0E57_CA11_CA11_CA11;
+const L07_REPLY_XOR: u64 = 0xFFFF_0000_FFFF_0000;
+
+/// Lane-07: generic bounded SYS_CALL against a registry endpoint —
+/// op in words[0], the four name words via the extra-words channel,
+/// optional cap transfer, R15-armed deadline. Returns the reply word0
+/// (status) or SYS_ERR_IPC_TIMEOUT / u64::MAX.
+fn l07_registry_call(
+    endpoint_cptr: u64,
+    op: u64,
+    name_words: &[u64; 4],
+    caps: &[u64],
+    out: &mut RecvOutput,
+    timeout_us: u64,
+) -> u64 {
+    let word0: u64;
+    let mut cap_slots_ptr: u64 = 0;
+    let caps_ptr = if caps.is_empty() {
+        0
+    } else {
+        caps.as_ptr() as u64
+    };
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_CALL => word0,
+            // rdi/rsi are pure inputs on the CALLER side — unlike the
+            // receive side, the reply path updates the caller's rdx/r8/
+            // r9/r10/r12/r13/r14 but leaves rdi and rsi holding the sent
+            // values. The r14 copyout fills sender_tid/badge correctly.
+            in("rdi") endpoint_cptr,
+            in("rsi") op,
+            in("rdx") 0u64,
+            in("r10") 4u64,
+            in("r8") name_words.as_ptr() as u64,
+            inout("r9") caps.len() as u64 => out.extra_caps_count,
+            inout("r12") caps_ptr => cap_slots_ptr,
+            in("r13") 0u64,
+            inout("r14") out as *mut RecvOutput as u64 => _,
+            in("r15") timeout_us,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    out.words[0] = word0;
+    if out.extra_caps_count > 0 {
+        out.cap_slots[0] = cap_slots_ptr;
+    }
+    word0
+}
+
+/// Lane-07: bounded SYS_RECV — the R15-armed deadline turns a silent
+/// peer into SYS_ERR_IPC_TIMEOUT instead of an unbounded wait. The
+/// kernel copyout fills `out` (words, badge, sender, deposited caps)
+/// the same way `recv_word` observes them.
+fn l07_recv_deadline(endpoint_cptr: u64, out: &mut RecvOutput, timeout_us: u64) -> u64 {
+    let word0: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_RECV => word0,
+            inout("rdi") endpoint_cptr => out.badge,
+            inout("rsi") 0u64 => out.sender_tid,
+            inout("rdx") 0u64 => out.label,
+            in("r10") 0u64,
+            in("r8") 0u64,
+            in("r9") 0u64,
+            inout("r14") out as *mut RecvOutput as u64 => _,
+            in("r15") timeout_us,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    out.words[0] = word0;
+    word0
+}
+
+/// Lane-07: bounded SYS_CALL to an arbitrary endpoint — no extra words,
+/// no caps. Returns the reply word0, SYS_ERR_IPC_TIMEOUT when the
+/// deadline fires mid send/reply-wait, or u64::MAX on call failure.
+fn l07_call_deadline(endpoint_cptr: u64, word0: u64, timeout_us: u64) -> u64 {
+    let mut out = RecvOutput::new();
+    let ret: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_CALL => ret,
+            inout("rdi") endpoint_cptr => _,
+            inout("rsi") word0 => _,
+            inout("rdx") 0u64 => _,
+            in("r10") 0u64,
+            in("r8") 0u64,
+            in("r9") 0u64,
+            in("r12") 0u64,
+            in("r13") 0u64,
+            inout("r14") &mut out as *mut RecvOutput as u64 => _,
+            in("r15") timeout_us,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    ret
+}
+
+/// Lane-07 fixture service entry: REGISTER "svc-dead" on the real
+/// naming server (bounded CALL; a dead registry would timeout, not
+/// wedge the thread), then serve replies — each CALL gets
+/// `word0 ^ L07_REPLY_XOR` back. The respawned instance re-runs this
+/// entry and re-registers the same name.
+#[inline(never)]
+fn l07_service_entry() -> ! {
+    print("[l07-svc] online\n");
+    let name = [L07_SVC_NAME_W0, 0, 0, 0];
+    let caps = [L07_SVC_ENDPOINT_SLOT];
+    let mut out = RecvOutput::new();
+    let status = l07_registry_call(
+        CPTR_REGISTRY_ENDPOINT,
+        1, // OP_REGISTER (libveridian::ipc)
+        &name,
+        &caps,
+        &mut out,
+        1_000_000,
+    );
+    if status == 0 {
+        print("[l07-svc] registered svc-dead\n");
+    } else {
+        print("[l07-svc] register refused ret=");
+        print_u64(status);
+        print("\n");
+    }
+    print("[l07-svc] entering reply loop\n");
+
+    // registry.elf's reply→receive chaining: REPLY_RECV returns the
+    // next caller's word0 directly — dropping it would answer only
+    // every other call. A failed reply (caller vanished) is tolerated
+    // by re-arming a plain receive.
+    let mut out = RecvOutput::new();
+    let mut word0 = l07_svc_recv(&mut out);
+    print("[l07-svc] first recv w0=");
+    print_u64(word0);
+    print("\n");
+    let mut served = 0u64;
+    loop {
+        if word0 == u64::MAX {
+            word0 = l07_svc_recv(&mut out);
+            continue;
+        }
+        word0 = l07_svc_reply_recv(&mut out, word0 ^ L07_REPLY_XOR);
+        if served < 4 {
+            print("[l07-svc] reply_recv -> w0=");
+            print_u64(word0);
+            print("\n");
+            served += 1;
+        }
+    }
+}
+
+/// Lane-07 fixture service: plain SYS_RECV on its endpoint.
+#[inline(always)]
+fn l07_svc_recv(out: &mut RecvOutput) -> u64 {
+    let word0: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_RECV => word0,
+            inout("rdi") L07_SVC_ENDPOINT_SLOT => out.badge,
+            inout("rsi") 0u64 => out.sender_tid,
+            inout("rdx") 0u64 => out.label,
+            in("r10") 0u64,
+            in("r8") 0u64,
+            in("r9") 0u64,
+            inout("r14") out as *mut RecvOutput as u64 => _,
+            in("r15") 0u64,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    out.words[0] = word0;
+    word0
+}
+
+/// Lane-07 fixture service: reply to the pending caller and wait for
+/// the next request in one syscall — returns the next request's word0.
+#[inline(always)]
+fn l07_svc_reply_recv(out: &mut RecvOutput, reply_word0: u64) -> u64 {
+    let word0: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_REPLY_RECV => word0,
+            inout("rdi") L07_SVC_ENDPOINT_SLOT => out.badge,
+            inout("rsi") reply_word0 => out.sender_tid,
+            inout("rdx") 0u64 => out.label,
+            in("r10") 0u64,
+            in("r8") 0u64,
+            in("r9") 0u64,
+            in("r12") 0u64,
+            inout("r14") out as *mut RecvOutput as u64 => _,
+            in("r15") 0u64,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    out.words[0] = word0;
+    word0
+}
+
+/// Lane-07: start the fixture service thread (fresh create on a deleted
+/// or never-created TCB slot — the TCB cap persists across
+/// `SYS_TCB_DELETE`, so respawn is create+configure+start on the same
+/// slot) and wait until its REGISTER lands: bounded LOOKUP polling with
+/// yields, never an unbounded wait.
+fn l07_spawn_service() -> bool {
+    if tcb_create(L07_SVC_TCB_SLOT, 0) == u64::MAX
+        || tcb_configure(
+            L07_SVC_TCB_SLOT,
+            l07_service_entry as *const () as u64,
+            0,
+            0,
+            0,
+        ) == u64::MAX
+        || tcb_start(L07_SVC_TCB_SLOT) == u64::MAX
+    {
+        print("[L07] lifecycle SKIP: service spawn failed\n");
+        return false;
+    }
+    let name = [L07_SVC_NAME_W0, 0, 0, 0];
+    for _ in 0..64 {
+        let mut out = RecvOutput::new();
+        let status = l07_registry_call(
+            CPTR_REGISTRY_ENDPOINT,
+            2, // OP_LOOKUP (libveridian::ipc)
+            &name,
+            &[],
+            &mut out,
+            500_000,
+        );
+        if status == 0 && out.extra_caps_count > 0 {
+            return true;
+        }
+        yield_now();
+    }
+    print("[L07] lifecycle SKIP: service registration never landed\n");
+    false
+}
+
+/// Lane-07: lookup the fixture name once; on a hit return the deposited
+/// endpoint cptr.
+fn l07_lookup_svc_cap() -> Option<u64> {
+    let name = [L07_SVC_NAME_W0, 0, 0, 0];
+    let mut out = RecvOutput::new();
+    let status = l07_registry_call(
+        CPTR_REGISTRY_ENDPOINT,
+        2, // OP_LOOKUP (libveridian::ipc)
+        &name,
+        &[],
+        &mut out,
+        1_000_000,
+    );
+    if status == 0 && out.extra_caps_count > 0 {
+        Some(out.cap_slots[0])
+    } else {
+        None
+    }
+}
+
+/// Lane-07 lifecycle proof on the real naming server. Fail-soft: every
+/// step logs a marker and a SKIP/FAIL cannot wedge the boot — every IPC
+/// carries an armed deadline and every control op is bounded.
+fn validate_service_lifecycle() {
+    let mut probe = RecvOutput::new();
+    let p = reg_lookup_call(&mut probe, 1_000_000);
+    if p == u64::MAX || p == SYS_ERR_IPC_TIMEOUT {
+        print("[L07] lifecycle SKIP: registry unreachable\n");
+        return;
+    }
+
+    // Supervisor authority: a badged mint of the naming endpoint that
+    // only init can create (agents get WRITE-only mints, no CNode).
+    if cnode_mint(
+        CPTR_REGISTRY_ENDPOINT,
+        0,
+        L07_REGISTRY_SUPERVISOR_SLOT,
+        CAP_RIGHT_WRITE,
+        REGISTRY_SUPERVISOR_BADGE,
+    ) == u64::MAX
+    {
+        print("[L07] lifecycle SKIP: supervisor mint failed\n");
+        return;
+    }
+    if retype_endpoint(L07_SVC_ENDPOINT_SLOT) == u64::MAX
+        || retype_tcb(L07_SVC_TCB_SLOT) == u64::MAX
+    {
+        print("[L07] lifecycle SKIP: endpoint/tcb retype failed\n");
+        return;
+    }
+    if !l07_spawn_service() {
+        return;
+    }
+    let svc_cap = match l07_lookup_svc_cap() {
+        Some(cap) => cap,
+        None => {
+            print("[L07] lifecycle SKIP: lookup after register failed\n");
+            return;
+        }
+    };
+    let live_r = l07_call_deadline(svc_cap, L07_CALL_MAGIC, 1_000_000);
+    if live_r == L07_CALL_MAGIC ^ L07_REPLY_XOR {
+        print("[L07] live lookup+call OK\n");
+    } else {
+        print("[L07] live call FAILED (ret=");
+        print_u64(live_r);
+        print(") — aborting fixture\n");
+        return;
+    }
+
+    // ── Kill the registered service (the death under test) ──
+    let _ = tcb_suspend(L07_SVC_TCB_SLOT);
+    let mut killed = tcb_delete(L07_SVC_TCB_SLOT) != u64::MAX;
+    let mut tries = 0;
+    while !killed && tries < 16 {
+        yield_now();
+        killed = tcb_delete(L07_SVC_TCB_SLOT) != u64::MAX;
+        tries += 1;
+    }
+    if !killed {
+        print("[L07] lifecycle SKIP: service delete refused\n");
+        return;
+    }
+    print("[L07] service killed\n");
+
+    // (a) the registry keeps serving unrelated names.
+    let none_name = [L07_NONE_NAME_W0, 0, 0, 0];
+    let mut out = RecvOutput::new();
+    let status = l07_registry_call(
+        CPTR_REGISTRY_ENDPOINT,
+        2, // OP_LOOKUP
+        &none_name,
+        &[],
+        &mut out,
+        1_000_000,
+    );
+    if status == 1 {
+        print("[L07] registry survives service death (unrelated lookup -> not-found)\n");
+    } else {
+        print("[L07] FAIL: unrelated lookup after kill returned non-1\n");
+        return;
+    }
+
+    // The dead-owner binding is still present until a LOOKUP sweeps it:
+    // an unprivileged DEREGISTER is refused (badge 0, init-tx is not the
+    // recorded owner) — lazy tombstoning is not an authorization bypass.
+    let dead_name = [L07_SVC_NAME_W0, 0, 0, 0];
+    let mut out = RecvOutput::new();
+    let denied = l07_registry_call(
+        CPTR_REGISTRY_ENDPOINT,
+        4, // OP_DEREGISTER (libveridian::ipc)
+        &dead_name,
+        &[],
+        &mut out,
+        1_000_000,
+    );
+    if denied == REGISTRY_STATUS_DENIED {
+        print("[L07] unprivileged deregister denied\n");
+    } else {
+        print("[L07] FAIL: unprivileged deregister not denied\n");
+        return;
+    }
+
+    // (b) LAZY LIVENESS — the proof this lane adds: the FIRST dead-name
+    // LOOKUP probes the recorded owner tid (SYS_TCB_STATE), finds it
+    // dead, tombstones the binding in place, and answers NOT_FOUND.
+    // No DEREGISTER of any kind was issued.
+    let mut out = RecvOutput::new();
+    let dead_status = l07_registry_call(
+        CPTR_REGISTRY_ENDPOINT,
+        2, // OP_LOOKUP
+        &dead_name,
+        &[],
+        &mut out,
+        1_000_000,
+    );
+    if dead_status == 1 && out.extra_caps_count == 0 {
+        print("[L07] dead-name lookup -> not-found (lazy tombstone, no deregister)\n");
+    } else {
+        print("[L07] FAIL: dead-name lookup did not tombstone\n");
+        return;
+    }
+
+    // The tombstone is a removal, not a per-call miss: a repeat lookup
+    // answers NOT_FOUND again.
+    let mut out = RecvOutput::new();
+    let still_gone = l07_registry_call(
+        CPTR_REGISTRY_ENDPOINT,
+        2, // OP_LOOKUP
+        &dead_name,
+        &[],
+        &mut out,
+        1_000_000,
+    );
+    if still_gone == 1 && out.extra_caps_count == 0 {
+        print("[L07] tombstone persists (repeat lookup -> not-found)\n");
+    } else {
+        print("[L07] FAIL: tombstoned name resolved again\n");
+        return;
+    }
+
+    // A dependent that cached the endpoint cap BEFORE the kill still
+    // holds a dead letter — its call now fails immediately with
+    // SYS_ERR_IPC_PEER_DEAD: deleting the service drained the endpoint
+    // and latched it server-dead, so no caller can wedge on it even
+    // without an armed deadline.
+    let r = l07_call_deadline(svc_cap, L07_CALL_MAGIC, 500_000);
+    if r == SYS_ERR_IPC_PEER_DEAD {
+        print("[L07] dependent call -> SYS_ERR_IPC_PEER_DEAD\n");
+    } else {
+        print("[L07] FAIL: dead-endpoint call returned non-peer-dead\n");
+        return;
+    }
+
+    // (c) restart: respawn the service — a NEW tid running the same
+    // entry. The tombstone already freed the name, so its REGISTER is a
+    // fresh bind: no supervisor DEREGISTER was needed.
+    if !l07_spawn_service() {
+        print("[L07] FAIL: respawn register never landed\n");
+        return;
+    }
+    let mut respawn_ok = false;
+    match l07_lookup_svc_cap() {
+        Some(cap) => {
+            if l07_call_deadline(cap, L07_CALL_MAGIC, 1_000_000) == L07_CALL_MAGIC ^ L07_REPLY_XOR {
+                print("[L07] respawn re-register + call OK\n");
+                respawn_ok = true;
+            } else {
+                print("[L07] FAIL: respawned service did not answer\n");
+            }
+        }
+        None => print("[L07] FAIL: respawned name did not resolve\n"),
+    }
+    if !respawn_ok {
+        return;
+    }
+
+    // Supervisor authority is unchanged on a LIVE binding: the badged
+    // DEREGISTER removes the rebound name and the next lookup answers
+    // NOT_FOUND.
+    let mut out = RecvOutput::new();
+    let removed = l07_registry_call(
+        L07_REGISTRY_SUPERVISOR_SLOT,
+        4, // OP_DEREGISTER
+        &dead_name,
+        &[],
+        &mut out,
+        1_000_000,
+    );
+    if removed != 0 {
+        print("[L07] FAIL: supervisor deregister refused\n");
+        return;
+    }
+    let mut out = RecvOutput::new();
+    let gone = l07_registry_call(
+        CPTR_REGISTRY_ENDPOINT,
+        2, // OP_LOOKUP
+        &dead_name,
+        &[],
+        &mut out,
+        1_000_000,
+    );
+    if gone == 1 {
+        print("[L07] supervisor deregister OK; dead-name lookup -> not-found\n");
+    } else {
+        print("[L07] FAIL: deregistered name still resolves\n");
+        return;
+    }
+    print("[L07] lifecycle PASS\n");
+}
+
 extern "C" fn ai_daemon_entry() -> ! {
     print("[AI-DAEMON] Online in user space (Ring 3, no_std)\n");
 
     let telemetry = 0x7FFF_FF00_0000 as *const TelemetryData;
     let mut last_switches = 0u64;
+    // Last desired core posted to the receiver (u64::MAX = none yet) — the
+    // edge trigger that keeps the migration mailbox write-once-per-decision.
+    let mut posted_cpu = u64::MAX;
 
     loop {
         let cs = unsafe {
@@ -3311,27 +4200,22 @@ extern "C" fn ai_daemon_entry() -> ! {
 
             let diff = max_val - min_val;
             if max_val > 5 && (diff * 100) / max_val > 30 {
-                print("[AI-DAEMON] Core imbalance detected, migrating TID ");
-                print_u64(rx_tid);
-                print(" to Core ");
-                print_u64(min_idx as u64);
-                print("\n");
-
-                let ret = unsafe {
-                    syscall(
-                        SYS_TCB_MIGRATE,
-                        CPTR_POLICY_CAP,
-                        rx_tid,
-                        min_idx as u64,
-                        0,
-                        0,
-                    )
-                };
-
-                if ret == 0 {
-                    print("[AI-DAEMON] Thread migrated successfully!\n");
-                } else {
-                    print("[AI-DAEMON] Thread migration failed\n");
+                // Lane-10: do NOT call SYS_TCB_MIGRATE on rx_tid here — the
+                // receiver is Running or IPC-blocked, and the third-party
+                // verb only accepts a non-running Ready thread (this loop
+                // produced 177 refused calls + kernel error lines per boot).
+                // Instead post the desired core: the receiver honors it at
+                // its wait boundary through the self-migration handoff, the
+                // only migrate legal for a Running thread. Edge-triggered —
+                // repost only when the placement decision actually changes.
+                if posted_cpu != min_idx as u64 {
+                    print("[AI-DAEMON] Core imbalance detected, requesting TID ");
+                    print_u64(rx_tid);
+                    print(" move to Core ");
+                    print_u64(min_idx as u64);
+                    print("\n");
+                    RX_DESIRED_CPU.store(min_idx as u64, Ordering::Release);
+                    posted_cpu = min_idx as u64;
                 }
             }
 
@@ -3589,7 +4473,8 @@ fn validate_demand_paging() -> bool {
     }
 
     // Allocate frame for the faulting page
-    if retype_frame_4k_into(CPTR_P8_FRAME) == u64::MAX {
+    // LANE-09: validation frames draw from the frame untyped (slot 23).
+    if retype_phase6_frame(CPTR_P8_FRAME) == u64::MAX {
         print("[init] demand paging: failed to retype frame\n");
         return false;
     }
@@ -3969,687 +4854,6 @@ extern "C" fn serial_input_thread_entry() -> ! {
     }
 }
 
-// ── Lane-01 `run <name>`: init-mediated component spawn service ───────
-//
-// The interactive shell is a separate Ring-3 process with a minimal
-// CSpace (wait/signal notifications only) — it cannot retype, map, or
-// spawn anything itself. `run <name>` therefore goes through this
-// service: the shell SYS_CALLs a dedicated endpoint with the component
-// name packed into message words; this server thread — a managed thread
-// inside init's own VSpace/CSpace — resolves the name in the initramfs
-// component registry and calls `loader::spawn_component`. All cap
-// authority (untyped retype, CNode ops, VSpace creation, TCB control)
-// stays inside init: the shell only ever holds a WRITE endpoint cap.
-
-/// Initramfs location published by `_start` so the spawn server can
-/// resolve component names long after the boot-time spawn phase ran.
-static INITRAMFS_BASE: AtomicU64 = AtomicU64::new(0);
-static INITRAMFS_LEN: AtomicU64 = AtomicU64::new(0);
-
-/// Root-CNode slots for the spawn service itself.
-const CPTR_SPAWN_ENDPOINT: u64 = 142;
-const CPTR_SPAWN_TCB: u64 = 143;
-/// Slot inside the shell's own CSpace where the spawn endpoint cap is
-/// minted (shell CSpace layout: 0=self, 10=wait notif, 11=console notif).
-const SHELL_CSPACE_SPAWN_SLOT: u64 = 12;
-
-/// `run` request: word0 of the SYS_CALL payload carries this opcode.
-const SPAWN_OP_RUN: u64 = 1;
-/// `ls`/`lsinit`: enumerate initramfs members into the svc page.
-const SPAWN_OP_LS: u64 = 2;
-/// `tasks`/`threads`: dump the run-spawned component table into the
-/// svc page.
-const SPAWN_OP_TASKS: u64 = 3;
-/// `kill <idx>`: SYS_TCB_DELETE the TCB of run-spawn row `out.words[1]`.
-const SPAWN_OP_KILL: u64 = 4;
-/// `cat <name>`: copy the named initramfs member's raw bytes into the
-/// svc span (words[1..=7] carry the name, same wire format as `run`).
-const SPAWN_OP_READ: u64 = 5;
-/// `hexdump <name>`: same lookup, but the server formats a hex+ASCII
-/// listing into the svc span - printable output even for binaries.
-const SPAWN_OP_HEXDUMP: u64 = 6;
-/// Label used on both the request and the reply for log-line auditing.
-const SPAWN_LABEL: u64 = 0x5255_4E00; // "RUN\0"
-const SPAWN_REPLY_OK: u64 = 0;
-const SPAWN_REPLY_NOT_FOUND: u64 = 1;
-const SPAWN_REPLY_SPAWN_FAILED: u64 = 2;
-const SPAWN_REPLY_TABLE_FULL: u64 = 3;
-const SPAWN_REPLY_BAD_NAME: u64 = 4;
-const SPAWN_REPLY_BAD_OP: u64 = 5;
-/// Name resolved in the initramfs but the member bytes are not an ELF
-/// image (e.g. `run dummy.safetensors`) — distinct from NOT_FOUND so the
-/// shell can tell "typo" apart from "not a program".
-const SPAWN_REPLY_NOT_ELF: u64 = 6;
-/// `kill <idx>`: row index outside 0..DYN_SPAWN_NEXT (never spawned).
-const SPAWN_REPLY_BAD_INDEX: u64 = 7;
-/// `kill <idx>`: row exists but its thread is already gone (killed or
-/// exited) — deleting again would target a stale TCB binding.
-const SPAWN_REPLY_NOT_RUNNING: u64 = 8;
-/// `kill <idx>`: SYS_TCB_DELETE refused (target owns a core switch
-/// slot / mid switch-out / in a vCPU run) — transient, retryable.
-const SPAWN_REPLY_KILL_FAILED: u64 = 9;
-/// `cat <name>`: the member exists but its size exceeds the svc span -
-/// the file is rejected whole rather than silently truncated
-/// mid-content, so the shell can print a precise "too large" message.
-const SPAWN_REPLY_TOO_BIG: u64 = 10;
-/// `cat <name>`: the member holds non-printable bytes. `cat` is a text
-/// viewer - a raw binary dump would spray the console queue with
-/// control codes, so the server refuses and the shell points the user
-/// at `hexdump` instead.
-const SPAWN_REPLY_BINARY: u64 = 11;
-/// Data-op reply tag: reply word0 = SPAWN_REPLY_DATA | page_byte_len.
-/// Bit 63 is impossible to confuse with the small status codes above —
-/// but it IS set in the u64::MAX-class error sentinels, so the shell
-/// must test IPC errors BEFORE testing this tag.
-const SPAWN_REPLY_DATA: u64 = 1 << 63;
-
-/// Lane-01 bulk-output channel: two contiguous 4 KiB frames shared
-/// between init (spawn-srv formats `ls`/`tasks`/`cat`/`hexdump`
-/// replies here, RW) and the shell
-/// (read-only). Mapped at the same vaddr in both VSpaces. The IPC reply
-/// carries the byte count (SPAWN_REPLY_DATA|len), so a full listing
-/// costs exactly one SYS_CALL round-trip — the alternative (packing
-/// output into reply words) is impossible: the reply direction carries
-/// word0+label only, no extra words.
-const CPTR_SHELL_SVC_FRAME: u64 = 2004;
-/// Second svc-page frame (the upper half of the span). Slot 2005 sits
-/// in the free gap between the shell control caps (2000..2004) and the
-/// shell code-frame window (2010+).
-const CPTR_SHELL_SVC_FRAME_HI: u64 = 2005;
-const SVC_PAGE_VADDR: u64 = 0x9400_0000;
-const SVC_PAGE_SIZE: usize = 4096;
-/// Total writable span behind SVC_PAGE_VADDR (both pages, contiguous).
-/// `cat` accepts members up to this size; `ls`/`tasks` simply get more
-/// listing headroom than the original single page.
-const SVC_SPAN_SIZE: usize = SVC_PAGE_SIZE * 2;
-/// `hexdump` input cap: at 80 bytes per 16-byte output line this keeps
-/// a full dump inside the span (64 lines ~ 5 KiB) with room for the
-/// truncation trailer.
-const HEXDUMP_MAX_BYTES: usize = 1024;
-
-/// Spawn-service thread stack: the kernel's auto-provisioned user stack
-/// (`user_stack_top == 0`) is a single 4 KiB page — far too small for
-/// the OP_RUN path, which walks the initramfs tar and parses/loads ELF
-/// headers (ElfImage::parse + spawn_component). Provision 64 KiB of
-/// RW stack pages in init's VSpace instead and pass an explicit top.
-/// Slots 2100.. are free (shell rodata frames end below 2094).
-const CPTR_SPAWN_STACK_FRAME_BASE: u64 = 2100;
-const SPAWN_SRV_STACK_PAGES: u64 = 16;
-const SPAWN_SRV_STACK_VADDR: u64 = 0x9500_0000;
-/// Set once the frame is mapped into init's VSpace; spawn-srv refuses
-/// data ops until then so a torn-down Phase 6 can never write an
-/// unmapped page from the service thread.
-static SVC_PAGE_LIVE: AtomicBool = AtomicBool::new(false);
-
-/// Component name wire format: up to 7 extra u64 words = 56 bytes.
-const SPAWN_NAME_MAX: usize = 48;
-/// Dynamic-spawn rows: (cnode, tcb, endpoint, scratch) per component,
-/// disjoint from every boot-time slot window. The cnode/tcb pair lives
-/// in the agent-pattern block 250+row*10/251+row*10 (agent_idx 5..=8
-/// are never used by boot-time agents); the endpoint/scratch pair lives
-/// at 144+row*4/145+row*4 — NOT the old 350+row*10 window, which the
-/// merged VFS server claims as its frame window (342..490).
-const DYN_SPAWN_MAX: u64 = 4;
-/// Single root frame slot recycled for every mapped component page.
-/// Slot 493 sits in the free gap between the AGENT_MEM grant tanks
-/// (491/492 — the old 492 assignment collided with tank 2) and the
-/// agent frame window base (500).
-const DYN_FRAME_RECYCLE_SLOT: u64 = 493;
-/// Bounded heap grant per component (64 × 4 KiB = 256 KiB) at
-/// AGENT_HEAP_BASE, sourced from the bootstrap untyped — never from the
-/// exhausted AGENT_MEM pool that boot-time agents draw on.
-const DYN_HEAP_PAGES: u64 = 64;
-
-static DYN_SPAWN_NEXT: AtomicU64 = AtomicU64::new(0);
-
-/// One `run`-spawned component's bookkeeping row, filled by the spawn
-/// service on successful spawn. `name` holds the raw bytes the user
-/// typed (no NUL); `alive` flips false on an acknowledged `kill`.
-/// A component that exits on its own still shows "spawned" — the
-/// kernel reaps the thread but delivers no exit notification to the
-/// spawn service (no such verb exists), so the table is authoritative
-/// for kill-history only.
-#[derive(Clone, Copy)]
-struct DynTask {
-    alive: bool,
-    name_len: u8,
-    name: [u8; SPAWN_NAME_MAX],
-}
-const DYN_TASK_EMPTY: DynTask = DynTask {
-    alive: false,
-    name_len: 0,
-    name: [0; SPAWN_NAME_MAX],
-};
-/// Only the spawn-server thread reads/writes this table (requests
-/// serialize on the endpoint), so plain cells under `static mut` +
-/// `&raw` access are sound — no second accessor exists to race.
-static mut DYN_TASKS: [DynTask; DYN_SPAWN_MAX as usize] = [DYN_TASK_EMPTY; DYN_SPAWN_MAX as usize];
-
-/// Byte-wise writer over the shared svc span (init-side mapping at
-/// SVC_PAGE_VADDR). Bounded: every write is checked against
-/// SVC_SPAN_SIZE; `full` latches the truncation so callers can append
-/// a trailer. Stale bytes beyond `pos` are never republished — the
-/// reply word carries `pos` as the authoritative length.
-struct SvcWriter {
-    pos: usize,
-    full: bool,
-}
-impl SvcWriter {
-    fn new() -> Self {
-        Self {
-            pos: 0,
-            full: false,
-        }
-    }
-    fn byte(&mut self, b: u8) {
-        if self.pos >= SVC_SPAN_SIZE {
-            self.full = true;
-            return;
-        }
-        unsafe {
-            core::ptr::write_volatile((SVC_PAGE_VADDR as *mut u8).add(self.pos), b);
-        }
-        self.pos += 1;
-    }
-    fn bytes(&mut self, s: &[u8]) {
-        for &b in s {
-            self.byte(b);
-        }
-    }
-    /// Decimal, right-aligned in `width` columns (space-padded).
-    fn u64_pad(&mut self, val: u64, width: usize) {
-        let mut buf = [0u8; 20];
-        let mut n = 0usize;
-        let mut v = val;
-        if v == 0 {
-            buf[0] = b'0';
-            n = 1;
-        }
-        while v > 0 {
-            buf[n] = b'0' + (v % 10) as u8;
-            n += 1;
-            v /= 10;
-        }
-        let mut pad = width.saturating_sub(n);
-        while pad > 0 {
-            self.byte(b' ');
-            pad -= 1;
-        }
-        while n > 0 {
-            n -= 1;
-            self.byte(buf[n]);
-        }
-    }
-    fn u64_dec(&mut self, val: u64) {
-        self.u64_pad(val, 0);
-    }
-    /// Room check for a worst-case line of `need` bytes (entry names
-    /// can reach 100 bytes) so a truncated tail is a clean trailer
-    /// line instead of a half-written row.
-    fn room(&self, need: usize) -> bool {
-        self.pos + need <= SVC_SPAN_SIZE
-    }
-    /// One lowercase hex digit - arithmetic instead of a table lookup
-    /// so no bounds check can panic inside the service thread.
-    fn nib(&mut self, n: u8) {
-        let d = n & 0xF;
-        self.byte(if d < 10 { b'0' + d } else { b'a' + (d - 10) });
-    }
-    /// `digits` lowercase hex nibbles of `val`, most significant first
-    /// - the hexdump offset column.
-    fn hex_val(&mut self, val: u64, digits: usize) {
-        let mut i = digits;
-        while i > 0 {
-            i -= 1;
-            self.nib(((val >> (i * 4)) & 0xF) as u8);
-        }
-    }
-    /// Two lowercase hex digits + trailing space - the hexdump cell.
-    fn hex_cell(&mut self, b: u8) {
-        self.nib(b >> 4);
-        self.nib(b);
-        self.byte(b' ');
-    }
-}
-
-/// Spawn-service request dispatcher. The shell holds only a WRITE cap
-/// on CPTR_SPAWN_ENDPOINT, so every op lands here serialized on the
-/// service thread.
-fn handle_spawn_request(word0: u64, out: &RecvOutput) -> u64 {
-    match word0 {
-        SPAWN_OP_RUN => spawn_op_run(out),
-        SPAWN_OP_LS => spawn_op_ls(),
-        SPAWN_OP_TASKS => spawn_op_tasks(),
-        SPAWN_OP_KILL => spawn_op_kill(out.words[1]),
-        SPAWN_OP_READ => spawn_op_read(out, false),
-        SPAWN_OP_HEXDUMP => spawn_op_read(out, true),
-        _ => {
-            print("[spawn-srv] bad op word0\n");
-            SPAWN_REPLY_BAD_OP
-        }
-    }
-}
-
-/// `ls`/`lsinit`: enumerate initramfs members into the svc page —
-/// header with the entry count, then one `  <size>  <name>` line each.
-/// Reply: SPAWN_REPLY_DATA|written_len.
-fn spawn_op_ls() -> u64 {
-    if !SVC_PAGE_LIVE.load(Ordering::Acquire) {
-        print("[spawn-srv] ls refused: svc page not mapped\n");
-        return SPAWN_REPLY_SPAWN_FAILED;
-    }
-    let base = INITRAMFS_BASE.load(Ordering::Acquire);
-    let len = INITRAMFS_LEN.load(Ordering::Acquire);
-    if base == 0 || len == 0 {
-        print("[spawn-srv] ls: no initramfs published\n");
-        return SPAWN_REPLY_SPAWN_FAILED;
-    }
-    let archive = tar::TarArchive::new(base as *const u8, len as usize);
-    let mut count = 0usize;
-    archive.for_each_entry(|_, _| count += 1);
-    let mut w = SvcWriter::new();
-    w.bytes(b"initramfs contents (");
-    w.u64_dec(count as u64);
-    w.bytes(b" entries):\r\n");
-    archive.for_each_entry(|name, size| {
-        // Worst-case line: 2 + 8 + 2 + 100 + 2 = 114 bytes.
-        if w.room(114) {
-            w.bytes(b"  ");
-            w.u64_pad(size as u64, 8);
-            w.bytes(b"  ");
-            w.bytes(name.as_bytes());
-            w.bytes(b"\r\n");
-        } else {
-            w.full = true;
-        }
-    });
-    if w.full {
-        w.bytes(b"  ... (truncated)\r\n");
-    }
-    print("[spawn-srv] ls served ");
-    print_u64(count as u64);
-    print(" initramfs entries\n");
-    SPAWN_REPLY_DATA | (w.pos as u64)
-}
-
-/// `tasks`/`threads`: dump the run-spawn table into the svc page.
-/// Reply: SPAWN_REPLY_DATA|written_len.
-fn spawn_op_tasks() -> u64 {
-    if !SVC_PAGE_LIVE.load(Ordering::Acquire) {
-        return SPAWN_REPLY_SPAWN_FAILED;
-    }
-    let next = DYN_SPAWN_NEXT.load(Ordering::Acquire);
-    let mut w = SvcWriter::new();
-    w.bytes(b"run-spawned tasks (");
-    w.u64_dec(next);
-    w.bytes(b"/");
-    w.u64_dec(DYN_SPAWN_MAX);
-    w.bytes(b" rows):\r\n");
-    let rows = &raw mut DYN_TASKS;
-    for i in 0..next {
-        if !w.room(80) {
-            w.full = true;
-            break;
-        }
-        let (alive, nlen, name) = unsafe {
-            let t = (*rows)[i as usize];
-            (t.alive, t.name_len as usize, t.name)
-        };
-        w.bytes(b"  [");
-        w.u64_dec(i);
-        w.bytes(b"]  ");
-        w.bytes(&name[..nlen]);
-        w.bytes(b"  tcb_slot=");
-        w.u64_dec(251 + i * 10);
-        w.bytes(b"  ");
-        if alive {
-            w.bytes(b"spawned");
-        } else {
-            w.bytes(b"killed");
-        }
-        w.bytes(b"\r\n");
-    }
-    if next == 0 {
-        w.bytes(b"  (none - 'run <name>' spawns one)\r\n");
-    }
-    if w.full {
-        w.bytes(b"  ... (truncated)\r\n");
-    }
-    SPAWN_REPLY_DATA | (w.pos as u64)
-}
-
-/// `kill <idx>`: SYS_TCB_DELETE on the row's TCB cap (251+idx*10, held
-/// in init's CSpace with full rights — REVOKE covers the cross-root
-/// isolation gate). Refusals are fail-closed in the kernel: a busy
-/// thread keeps running unharmed.
-fn spawn_op_kill(idx: u64) -> u64 {
-    let next = DYN_SPAWN_NEXT.load(Ordering::Acquire);
-    if idx >= next || idx >= DYN_SPAWN_MAX {
-        print("[spawn-srv] kill: index out of range\n");
-        return SPAWN_REPLY_BAD_INDEX;
-    }
-    let rows = &raw mut DYN_TASKS;
-    let alive = unsafe { (*rows)[idx as usize].alive };
-    if !alive {
-        print("[spawn-srv] kill: task not running\n");
-        return SPAWN_REPLY_NOT_RUNNING;
-    }
-    let tcb_slot = 251 + idx * 10;
-    if tcb_delete(tcb_slot) == u64::MAX {
-        print("[spawn-srv] kill refused (thread busy/mid-switch)\n");
-        return SPAWN_REPLY_KILL_FAILED;
-    }
-    unsafe {
-        (*rows)[idx as usize].alive = false;
-    }
-    print("[spawn-srv] killed run-component row ");
-    print_u64(idx);
-    print("\n");
-    SPAWN_REPLY_OK
-}
-
-/// Unpack and sanitize a `<name>` argument packed into request
-/// words[1..=7] — little-endian bytes, NUL- or boundary-terminated;
-/// out.words[0] duplicates word0. Shared by every name-bearing op
-/// (`run`, `cat`, `hexdump`) so they all apply one rule set: printable
-/// component names only — letters, digits, and `_ . -`; no path
-/// separators, no leading dot, bounded length. Returns the name length;
-/// 0 means the caller must answer SPAWN_REPLY_BAD_NAME.
-fn spawn_unpack_name(out: &RecvOutput, name: &mut [u8; 64]) -> usize {
-    let mut name_len = 0usize;
-    'unpack: for w in 1..8usize {
-        let word = out.words[w];
-        for b in 0..8usize {
-            let byte = ((word >> (b * 8)) & 0xFF) as u8;
-            if byte == 0 {
-                break 'unpack;
-            }
-            if name_len >= SPAWN_NAME_MAX {
-                break 'unpack;
-            }
-            name[name_len] = byte;
-            name_len += 1;
-        }
-    }
-
-    // Sanitize: printable component names only — letters, digits, and
-    // `_ . -`; no path separators, no leading dot, bounded length.
-    if name_len == 0 || name_len > SPAWN_NAME_MAX || name[0] == b'.' {
-        print("[spawn-srv] rejected empty/oversized/dot-leading name\n");
-        return 0;
-    }
-    for i in 0..name_len {
-        let c = name[i];
-        let ok = c.is_ascii_alphanumeric() || c == b'_' || c == b'.' || c == b'-';
-        if !ok {
-            print("[spawn-srv] rejected name with illegal byte\n");
-            return 0;
-        }
-    }
-    name_len
-}
-
-/// Resolve `<name>` or `<name>.elf` in the initramfs registry and spawn
-/// it. Runs on the spawn-server thread (init VSpace/CSpace).
-fn spawn_op_run(out: &RecvOutput) -> u64 {
-    let mut name = [0u8; 64];
-    let name_len = spawn_unpack_name(out, &mut name);
-    if name_len == 0 {
-        return SPAWN_REPLY_BAD_NAME;
-    }
-    // Snapshot the requested name length NOW for the task table: the
-    // `<name>.elf` fallback below mutates `name`, and the row should
-    // record what the user typed, not the resolved filename.
-    let typed_name_len = name_len;
-
-    let base = INITRAMFS_BASE.load(Ordering::Acquire);
-    let len = INITRAMFS_LEN.load(Ordering::Acquire);
-    if base == 0 || len == 0 {
-        print("[spawn-srv] no initramfs published\n");
-        return SPAWN_REPLY_SPAWN_FAILED;
-    }
-    let archive = tar::TarArchive::new(base as *const u8, len as usize);
-
-    // Exact lookup first, then `<name>.elf` (the registry convention).
-    let elf_data = if let Ok(name_str) = core::str::from_utf8(&name[..name_len]) {
-        match archive.find_file(name_str) {
-            Some(d) => Some(d),
-            None => {
-                if name_len + 4 <= 64 {
-                    name[name_len] = b'.';
-                    name[name_len + 1] = b'e';
-                    name[name_len + 2] = b'l';
-                    name[name_len + 3] = b'f';
-                    match core::str::from_utf8(&name[..name_len + 4]) {
-                        Ok(elf_name) => archive.find_file(elf_name),
-                        Err(_) => None,
-                    }
-                } else {
-                    None
-                }
-            }
-        }
-    } else {
-        None
-    };
-
-    let Some(elf_data) = elf_data else {
-        print("[spawn-srv] component not found in initramfs registry\n");
-        return SPAWN_REPLY_NOT_FOUND;
-    };
-    if elf_data.len() < 4
-        || elf_data[0] != 0x7F
-        || elf_data[1] != b'E'
-        || elf_data[2] != b'L'
-        || elf_data[3] != b'F'
-    {
-        print("[spawn-srv] named file is not an ELF\n");
-        return SPAWN_REPLY_NOT_ELF;
-    }
-
-    // Allocate a dynamic-spawn row (single-threaded server: plain load
-    // then store — no CAS needed, requests serialize on the endpoint).
-    let row = DYN_SPAWN_NEXT.load(Ordering::Acquire);
-    if row >= DYN_SPAWN_MAX {
-        print("[spawn-srv] dynamic spawn table full\n");
-        return SPAWN_REPLY_TABLE_FULL;
-    }
-    let cnode_slot = 250 + row * 10;
-    let tcb_slot = 251 + row * 10;
-    let endpoint_slot = 144 + row * 4;
-    let scratch_slot = 145 + row * 4;
-    let arg0 = 5 + row; // dynamic components take agent-arg0 5..=8
-
-    if !crate::loader::spawn_component(
-        elf_data,
-        cnode_slot,
-        tcb_slot,
-        endpoint_slot,
-        scratch_slot,
-        DYN_FRAME_RECYCLE_SLOT,
-        arg0,
-        DYN_HEAP_PAGES,
-        // The bootstrap untyped is fully consumed by boot-time
-        // allocations (watermark == size on every TCB retype); the
-        // dedicated frame untyped still has headroom and carries no
-        // per-type restriction.
-        crate::runtime::CPTR_FRAME_UNTYPED,
-    ) {
-        print("[spawn-srv] component spawn failed\n");
-        return SPAWN_REPLY_SPAWN_FAILED;
-    }
-    // Record the row BEFORE bumping the counter so `tasks`/`kill` see a
-    // populated entry the moment the index becomes reachable.
-    {
-        let rows = &raw mut DYN_TASKS;
-        unsafe {
-            let t = &mut (*rows)[row as usize];
-            t.alive = true;
-            t.name_len = typed_name_len as u8;
-            t.name[..typed_name_len].copy_from_slice(&name[..typed_name_len]);
-        }
-    }
-    DYN_SPAWN_NEXT.store(row + 1, Ordering::Release);
-    print("[spawn-srv] component spawned via `run`\n");
-    SPAWN_REPLY_OK
-}
-
-/// `hexdump` server-side rendering: `data` is formatted as
-/// offset/hex/ASCII lines into the svc span - `hexdump -C` style, 16
-/// bytes per line. Input is capped at HEXDUMP_MAX_BYTES so a full dump
-/// always fits the span; a larger member still yields a complete,
-/// printable listing plus an explicit truncation trailer instead of a
-/// hard reject - a hex viewer loses nothing by truncating.
-/// Reply: SPAWN_REPLY_DATA|written_len.
-fn spawn_fmt_hexdump(data: &[u8]) -> u64 {
-    let shown = if data.len() > HEXDUMP_MAX_BYTES {
-        HEXDUMP_MAX_BYTES
-    } else {
-        data.len()
-    };
-    let mut w = SvcWriter::new();
-    let mut off = 0usize;
-    // Worst-case line is 80 bytes: 8 offset digits + 2 + 16 cells of
-    // 3 + group space + " |" + 16 ASCII + "|" + CRLF. The room check
-    // keeps a truncated tail a clean trailer, never a half-row.
-    while off < shown && w.room(80) {
-        w.hex_val(off as u64, 8);
-        w.bytes(b"  ");
-        let mut i = 0usize;
-        while i < 16 {
-            if off + i < shown {
-                w.hex_cell(data[off + i]);
-            } else {
-                w.bytes(b"   ");
-            }
-            if i == 7 {
-                w.byte(b' ');
-            }
-            i += 1;
-        }
-        w.bytes(b" |");
-        let mut i = 0usize;
-        while i < 16 {
-            if off + i < shown {
-                let b = data[off + i];
-                // Printable ASCII verbatim; the rest collapse to '.'.
-                w.byte(if (0x20..0x7F).contains(&b) { b } else { b'.' });
-            }
-            i += 1;
-        }
-        w.bytes(b"|\r\n");
-        off += 16;
-    }
-    if data.len() > shown {
-        w.bytes(b"... (");
-        w.u64_dec(shown as u64);
-        w.bytes(b" of ");
-        w.u64_dec(data.len() as u64);
-        w.bytes(b" bytes shown)\r\n");
-    } else if data.is_empty() {
-        w.bytes(b"(empty file)\r\n");
-    }
-    print("[spawn-srv] hexdump served ");
-    print_u64(shown as u64);
-    print(" bytes\n");
-    SPAWN_REPLY_DATA | (w.pos as u64)
-}
-
-/// `cat <name>` / `hexdump <name>`: resolve the member in the
-/// initramfs tar (exact name - unlike `run` there is no `.elf`
-/// fallback) and stage the result in the svc span. `hex` selects the
-/// server-side rendering: raw bytes (cat, SPAWN_REPLY_TOO_BIG past the
-/// span cap) or a formatted hex+ASCII listing (hexdump, truncated with
-/// a trailer past HEXDUMP_MAX_BYTES).
-/// Reply: SPAWN_REPLY_DATA|len on success, status code otherwise.
-fn spawn_op_read(out: &RecvOutput, hex: bool) -> u64 {
-    if !SVC_PAGE_LIVE.load(Ordering::Acquire) {
-        print("[spawn-srv] read refused: svc span not mapped\n");
-        return SPAWN_REPLY_SPAWN_FAILED;
-    }
-    let mut name = [0u8; 64];
-    let name_len = spawn_unpack_name(out, &mut name);
-    if name_len == 0 {
-        return SPAWN_REPLY_BAD_NAME;
-    }
-    let base = INITRAMFS_BASE.load(Ordering::Acquire);
-    let len = INITRAMFS_LEN.load(Ordering::Acquire);
-    if base == 0 || len == 0 {
-        print("[spawn-srv] read: no initramfs published\n");
-        return SPAWN_REPLY_SPAWN_FAILED;
-    }
-    let archive = tar::TarArchive::new(base as *const u8, len as usize);
-    let Ok(name_str) = core::str::from_utf8(&name[..name_len]) else {
-        print("[spawn-srv] read: name is not UTF-8\n");
-        return SPAWN_REPLY_BAD_NAME;
-    };
-    let Some(data) = archive.find_file(name_str) else {
-        print("[spawn-srv] read: member not found\n");
-        return SPAWN_REPLY_NOT_FOUND;
-    };
-    if hex {
-        return spawn_fmt_hexdump(data);
-    }
-    if data.len() > SVC_SPAN_SIZE {
-        print("[spawn-srv] read: member exceeds span cap\n");
-        return SPAWN_REPLY_TOO_BIG;
-    }
-    // `cat` is a text viewer: scan the source slice for non-printable
-    // bytes (TAB/LF/CR are the only tolerated control codes) so an
-    // accidental `cat registry.elf` cannot pump the console queue full
-    // of unprintable garbage. Binary members go through `hexdump`.
-    let mut bi = 0usize;
-    while bi < data.len() {
-        let b = data[bi];
-        let ok = (0x20..0x7F).contains(&b) || b == b'\t' || b == b'\n' || b == b'\r';
-        if !ok {
-            print("[spawn-srv] read: binary member refused for cat\n");
-            return SPAWN_REPLY_BINARY;
-        }
-        bi += 1;
-    }
-    if data.is_empty() {
-        // Stage a note instead of a zero-length span so the user sees
-        // the lookup succeeded rather than a silent no-op.
-        let mut w = SvcWriter::new();
-        w.bytes(b"(empty file)\r\n");
-        return SPAWN_REPLY_DATA | (w.pos as u64);
-    }
-    // init-side mapping is RW - one bulk copy fills the span. The svc
-    // span never aliases the initramfs window, so the copy cannot
-    // overlap.
-    unsafe {
-        core::ptr::copy_nonoverlapping(data.as_ptr(), SVC_PAGE_VADDR as *mut u8, data.len());
-    }
-    print("[spawn-srv] read served ");
-    print_u64(data.len() as u64);
-    print(" bytes\n");
-    SPAWN_REPLY_DATA | (data.len() as u64)
-}
-
-/// Spawn-service server loop: reply to the previous caller, then block
-/// for the next request on CPTR_SPAWN_ENDPOINT. Managed thread inside
-/// init's VSpace/CSpace, so it may call the loader and all cap services.
-extern "C" fn spawn_server_entry() -> ! {
-    print("[spawn-srv] online: `run <name>` component spawn service\n");
-    let mut reply_word = SPAWN_REPLY_OK;
-    loop {
-        let reply = MessageRegisters::one_word(reply_word, SPAWN_LABEL);
-        let mut out = RecvOutput::new();
-        let word0 = libveridian::syscalls::ipc_reply_recv(CPTR_SPAWN_ENDPOINT, &reply, &mut out, 0);
-        if word0 == u64::MAX {
-            yield_now();
-            continue;
-        }
-        // Lane-01 gate-debug: one line per received request proves the
-        // shell→server IPC leg in the serial log (a hung `run`/`ls` then
-        // splits cleanly into "never delivered" vs "replied but lost").
-        print("[spawn-srv] request w0=");
-        print_u64(word0);
-        print("\n");
-        reply_word = handle_spawn_request(word0, &out);
-    }
-}
 
 const CPTR_PAGER_ENDPOINT: u64 = 170;
 const CPTR_P5_TEST_TCB: u64 = 171;
@@ -4779,7 +4983,8 @@ fn validate_vm_pager_exception_ipc() -> bool {
     }
 
     // Allocate frame for the faulting page
-    if retype_frame_4k_into(CPTR_P5_FRAME) == u64::MAX {
+    // LANE-09: validation frames draw from the frame untyped (slot 23).
+    if retype_phase6_frame(CPTR_P5_FRAME) == u64::MAX {
         print("[init] VM Pager: failed to retype frame\n");
         return false;
     }
@@ -5033,7 +5238,8 @@ fn validate_shared_memory_ipc() -> bool {
     }
 
     // 5. Retype the Shared Memory Frame
-    if retype_frame_4k_into(CPTR_SHMEM_FRAME) == u64::MAX {
+    // LANE-09: validation frames draw from the frame untyped (slot 23).
+    if retype_phase6_frame(CPTR_SHMEM_FRAME) == u64::MAX {
         fail!("[init-tx] shmem frame retype failed\n");
     }
     has_frame = true;
@@ -5067,9 +5273,10 @@ fn validate_shared_memory_ipc() -> bool {
     }
 
     // 6. Copy child server code pages
+    // LANE-09: validation frames draw from the frame untyped (slot 23).
     for page_idx in 0..payload_pages {
         let frame_slot = CPTR_SHMEM_CODE_FRAME_BASE + page_idx as u64;
-        if retype_frame_4k_into(frame_slot) == u64::MAX {
+        if retype_phase6_frame(frame_slot) == u64::MAX {
             fail!("[init-tx] shmem code frame retype failed\n");
         }
         code_pages += 1;
@@ -5550,7 +5757,6 @@ fn console_server_main() -> ! {
     let kb_queue = unsafe { &raw mut (*kb_shmem).queue as *mut ShmemQueue };
     let shell_p2c = unsafe { &raw mut (*shell_shmem).p2c as *mut ShmemQueue };
     let shell_c2p = unsafe { &raw mut (*shell_shmem).c2p as *mut ShmemQueue };
-
     loop {
         let bits = console_srv_wait(10);
         if bits == u64::MAX {
@@ -5605,6 +5811,7 @@ fn console_server_main() -> ! {
                     asm_write_u8((ser_ptr as usize + ser_len) as *mut u8, c);
                 }
                 ser_len += 1;
+
             }
             match c {
                 b'\n' => {
@@ -5658,6 +5865,990 @@ extern "C" fn console_server_entry() -> ! {
 #[unsafe(no_mangle)]
 #[unsafe(link_section = ".console_srv.text.end")]
 static CONSOLE_SRV_PAYLOAD_END: u8 = 0;
+
+// ─── Lane-03 `run <name>` dynamic component spawn service ─────────────
+// An init-managed thread (init's own VSpace/CSpace) answers IPC requests
+// on CPTR_SPAWN_ENDPOINT, resolves component names against the embedded
+// initramfs registry and calls `loader::spawn_component`. All cap
+// authority (untyped retype, CNode ops, VSpace creation, TCB control)
+// stays inside init: the shell only ever holds a WRITE endpoint cap.
+//
+// Lane-03 lifecycle: rows are REUSABLE. `kill <idx>` tears the row down
+// for real — SYS_TCB_DELETE (which records the orphaned child VSpace for
+// the kernel's post-switch reaper and unbinds the TCB object), then
+// SYS_CNODE_REVOKE on the child's root CNode (CDT subtree: every minted
+// endpoint/scratch/registry cap and every banked frame cap dies with the
+// object), plus revokes on the init-side endpoint/scratch mint roots so
+// those objects are reclaimed too. The TCB cap itself is kept: TCB
+// objects are scheduler-managed (never freed by cap reclamation), so the
+// surviving unbound object is REBOUND by `tcb_create` on the next spawn
+// instead of leaking a registry slot per cycle. A component that exits
+// on its own is detected lazily on the next request: the TCB probe
+// (SYS_TCB_SET_PRIORITY on the row's cap) fails once the kernel reaper
+// has unbound the dead generation, and the row is reaped identically.
+
+/// Initramfs location published at boot so the spawn server can resolve
+/// component names long after the boot-time spawn phase ran.
+static INITRAMFS_BASE: AtomicU64 = AtomicU64::new(0);
+static INITRAMFS_LEN: AtomicU64 = AtomicU64::new(0);
+
+/// Root-CNode slots for the spawn service itself.
+const CPTR_SPAWN_ENDPOINT: u64 = 142;
+const CPTR_SPAWN_TCB: u64 = 143;
+/// Slot inside the shell's own CSpace where the spawn endpoint cap is
+/// minted (shell CSpace layout: 0=self, 10=wait notif, 11=console notif).
+const SHELL_CSPACE_SPAWN_SLOT: u64 = 12;
+
+/// `run` request: word0 of the SYS_CALL payload carries this opcode.
+const SPAWN_OP_RUN: u64 = 1;
+/// `ls`/`lsinit`: enumerate initramfs members into the svc page.
+const SPAWN_OP_LS: u64 = 2;
+/// `tasks`/`threads`: dump the run-spawned component table into the
+/// svc page.
+const SPAWN_OP_TASKS: u64 = 3;
+/// `kill <idx>`: tear down run-spawn row `out.words[1]` (see header).
+const SPAWN_OP_KILL: u64 = 4;
+/// svc span (words[1..=7] carry the name, same wire format as `run`).
+const SPAWN_OP_READ: u64 = 5;
+/// `hexdump <name>`: same lookup, but the server formats a hex+ASCII
+/// listing into the svc span - printable output even for binaries.
+const SPAWN_OP_HEXDUMP: u64 = 6;
+/// Label used on both the request and the reply for log-line auditing.
+/// Label used on both the request and the reply for log-line auditing.
+const SPAWN_LABEL: u64 = 0x5255_4E00; // "RUN\0"
+const SPAWN_REPLY_OK: u64 = 0;
+const SPAWN_REPLY_NOT_FOUND: u64 = 1;
+const SPAWN_REPLY_SPAWN_FAILED: u64 = 2;
+const SPAWN_REPLY_TABLE_FULL: u64 = 3;
+const SPAWN_REPLY_BAD_NAME: u64 = 4;
+const SPAWN_REPLY_BAD_OP: u64 = 5;
+/// Name resolved in the initramfs but the member bytes are not an ELF
+/// image (e.g. `run dummy.safetensors`) — distinct from NOT_FOUND so the
+/// shell can tell "typo" apart from "not a program".
+const SPAWN_REPLY_NOT_ELF: u64 = 6;
+/// `kill <idx>`: row index outside 0..DYN_SPAWN_MAX.
+const SPAWN_REPLY_BAD_INDEX: u64 = 7;
+/// `kill <idx>`: row exists but is not LIVE (never spawned or already
+/// reaped — a DEAD row lands here too: the task is honestly gone).
+const SPAWN_REPLY_NOT_RUNNING: u64 = 8;
+/// `kill <idx>`: SYS_TCB_DELETE refused (target owns a core switch
+/// slot / mid switch-out / in a vCPU run) — transient, retryable.
+const SPAWN_REPLY_KILL_FAILED: u64 = 9;
+/// the file is rejected whole rather than silently truncated
+/// mid-content, so the shell can print a precise "too large" message.
+const SPAWN_REPLY_TOO_BIG: u64 = 10;
+/// `cat <name>`: the member holds non-printable bytes. `cat` is a text
+/// viewer - a raw binary dump would spray the console queue with
+/// control codes, so the server refuses and the shell points the user
+/// at `hexdump` instead.
+const SPAWN_REPLY_BINARY: u64 = 11;
+/// `kill <idx>`: row is DRAINING — teardown already in flight (kill's
+/// own revoke pass or the sweep's dead-probe drain). Refusal, not a
+/// second teardown: the in-flight drain frees the row once its revoke
+/// pass converges, so the verdict is distinct from NOT_RUNNING — the
+/// task is on its way out, not absent.
+const SPAWN_REPLY_DRAINING: u64 = 12;
+/// Data-op reply tag: reply word0 = SPAWN_REPLY_DATA | page_byte_len.
+/// Bit 63 is impossible to confuse with the small status codes above —
+/// but it IS set in the u64::MAX-class error sentinels, so the shell
+/// must test IPC errors BEFORE testing this tag.
+const SPAWN_REPLY_DATA: u64 = 1 << 63;
+
+/// One 4 KiB frame shared between init (spawn-srv formats `ls`/`tasks`
+/// listings here, RW) and the shell (read-only). Mapped at the same
+/// vaddr in both VSpaces. The IPC reply carries the byte count
+/// (SPAWN_REPLY_DATA|len), so a full listing costs exactly one SYS_CALL
+/// round-trip — the reply direction carries word0+label only, no extra
+/// words.
+const CPTR_SHELL_SVC_FRAME: u64 = 2004;
+const SVC_PAGE_VADDR: u64 = 0x9400_0000;
+const SVC_PAGE_SIZE: usize = 4096;
+/// Second svc-page frame (the upper half of the span). Slot 2005 sits
+/// in the free gap between the shell control caps (2000..2004) and the
+/// shell code-frame window (2010+).
+const CPTR_SHELL_SVC_FRAME_HI: u64 = 2005;
+/// Total writable span behind SVC_PAGE_VADDR (both pages, contiguous).
+/// `cat` accepts members up to this size; `ls`/`tasks` simply get more
+/// listing headroom than the original single page.
+const SVC_SPAN_SIZE: usize = SVC_PAGE_SIZE * 2;
+/// `hexdump` input cap: at 80 bytes per 16-byte output line this keeps
+/// a full dump inside the span (64 lines ~ 5 KiB) with room for the
+/// truncation trailer.
+const HEXDUMP_MAX_BYTES: usize = 1024;
+
+/// Spawn-service thread stack: the kernel's auto-provisioned user stack
+/// is a single 4 KiB page — far too small for the OP_RUN path, which
+/// walks the initramfs tar and parses/loads ELF headers (ElfImage::parse
+/// + spawn_component). Provision 64 KiB of RW stack pages in init's
+/// VSpace instead and pass an explicit top. Slots 2100.. sit above the
+/// shell rodata frames (2005..209x) and below the 3100 self-test window.
+const CPTR_SPAWN_STACK_FRAME_BASE: u64 = 2100;
+const SPAWN_SRV_STACK_PAGES: u64 = 16;
+const SPAWN_SRV_STACK_VADDR: u64 = 0x9500_0000;
+/// Lane-03 round-2: spawn-srv re-check period, in microseconds — the
+/// R15 deadline armed on the service's blocking REPLY_RECV. With no
+/// request in flight the kernel wakes the server with
+/// SYS_ERR_IPC_TIMEOUT every 250ms so `sweep_spawn_rows` reaps exited
+/// components without waiting for user input; a queued request still
+/// wakes the wait immediately (a deadline is a ceiling on the wait,
+/// never a delay on delivery). Chosen inside the 200–500ms band:
+/// 4 wakes/s × ≤DYN_SPAWN_MAX nonblocking probes is unmeasurable
+/// overhead; worst-case reap latency after kernel teardown is
+/// exit→reaper + ≤250ms.
+const SPAWN_SRV_SWEEP_US: u64 = 250_000;
+/// Set once the frame is mapped into init's VSpace; spawn-srv refuses
+/// data ops until then so a torn-down Phase 6 can never write an
+/// unmapped page from the service thread.
+static SVC_PAGE_LIVE: AtomicBool = AtomicBool::new(false);
+/// Diag (lane-03 r2): set on the first SYS_ERR_IPC_TIMEOUT wake so the
+/// serial log proves the armed R15 deadline reached a real fire.
+static SPAWN_SRV_WAKE_SEEN: AtomicBool = AtomicBool::new(false);
+
+/// Component name wire format: up to 7 extra u64 words = 56 bytes.
+const SPAWN_NAME_MAX: usize = dynrows::SPAWN_NAME_MAX;
+/// Dynamic-spawn rows: (cnode, tcb, endpoint, scratch) per component,
+/// disjoint from every boot-time slot window. The cnode/tcb pair lives
+/// in the agent-pattern block 250+row*10/251+row*10 (agent_idx 5..=8
+/// are never used by boot-time agents); the endpoint/scratch pair lives
+/// at 144+row*4/145+row*4 — NOT the old 350+row*10 window, which the
+/// merged VFS server claims as its frame window (342..490).
+const DYN_SPAWN_MAX: u64 = dynrows::DYN_SPAWN_MAX as u64;
+/// Single root frame slot recycled for every mapped component page.
+/// Slot 493 sits in the free gap between the AGENT_MEM grant tanks
+/// (491/492) and the agent frame window base (500).
+const DYN_FRAME_RECYCLE_SLOT: u64 = 493;
+/// Bounded heap grant per component (64 × 4 KiB = 256 KiB) at
+/// AGENT_HEAP_BASE, sourced from the frame untyped — never from the
+/// exhausted AGENT_MEM pool that boot-time agents draw on.
+const DYN_HEAP_PAGES: u64 = 64;
+
+/// Only the spawn-server thread reads/writes this table (requests
+/// serialize on the endpoint), so a plain `static mut` + `&raw` access
+/// is sound — no second accessor exists to race. The row model itself
+/// (FREE/LIVE/DRAINING transitions, lowest-free allocation, `tcb_warm`
+/// rebind tracking) is the pure state machine in `init/src/dynrows.rs`,
+/// host-tested in `init/tests/exec-loader-host`.
+static mut DYN_TASKS: dynrows::DynRows = dynrows::DynRows::new();
+
+/// Revoke the row's init-side caps that die on teardown. The child
+/// CNode root (250+row*10) takes its whole CDT subtree with it — the
+/// minted self-TCB/registry/endpoint/scratch caps AND every banked
+/// frame cap — so the contained objects lose their last references and
+/// the deferred reclaim/orphan sweep frees them. The endpoint
+/// (144+row*4) and scratch frame (145+row*4) mint roots in init's own
+/// CSpace are revoked so their objects are reclaimed too. The TCB cap
+/// at 251+row*10 is deliberately kept: the object is scheduler-managed
+/// (rebind on respawn) and its cap holds no reclaimable memory.
+///
+/// Return: true once every revoke was accepted (0 or
+/// SYS_ERR_RECLAIM_RETAINED — authority is gone either way; a retained
+/// verdict only defers the object free, the slots are already empty).
+/// u64::MAX means "no cap in that slot" (already clean) or a real
+/// refusal; both are treated as retryable here — a row whose retypes
+/// later collide with a surviving cap fails spawn and re-drains.
+fn spawn_reap_row(row: u64) -> bool {
+    let cnode_slot = 250 + row * 10;
+    let endpoint_slot = 144 + row * 4;
+    let scratch_slot = 145 + row * 4;
+    let mut clean = true;
+    for slot in [cnode_slot, endpoint_slot, scratch_slot] {
+        let rc = cnode_revoke(slot);
+        if rc == u64::MAX {
+            // Empty slot (nothing to do) is the common case on respawn
+            // after a partial spawn; a real refusal stays retried via
+            // the DRAINING state.
+            clean = false;
+        } else if rc == SYS_ERR_RECLAIM_RETAINED {
+            print("[spawn-srv] revoke retained (deferred reclaim) slot=");
+            print_u64(slot);
+            print("\n");
+        }
+    }
+    clean
+}
+
+/// Probe whether a LIVE row's child thread is still bound. After the
+/// kernel reaps an exited thread (`reap_exited_thread` → delete_thread
+/// → unbind sweep) the TCB object's binding is dead and this probe
+/// fails — the row's caps are then revoked and the row returns to FREE.
+/// A `kill`-style SYS_TCB_DELETE lands in the same state. The probe
+/// itself is idempotent: the spawn path sets priority 128 at create
+/// time, so re-setting 128 on a healthy child changes nothing.
+fn spawn_row_alive(row: u64) -> bool {
+    tcb_set_priority(251 + row * 10, 128) != u64::MAX
+}
+
+/// Fault probe for the `tasks` render: is the row's bound child
+/// thread parked on a fault? A faulting user thread is parked
+/// `ThreadState::Faulted` with a `fault_snapshot` on its TCB — the
+/// binding stays ALIVE (the thread is resumable via
+/// SYS_TCB_FAULT_REPLY, reapable via SYS_TCB_DELETE), so
+/// `spawn_row_alive` can't distinguish it from a healthy run and the
+/// dead-probe sweep never reaps it. SYS_TCB_FAULT_GET_SNAPSHOT is the
+/// distinguishing read the kernel exposes: rc==0 fills the snapshot
+/// (vector/rip rendered by `tasks`); u64::MAX means no fault context
+/// (healthy — or, post-teardown, a dead binding the sweep owns).
+///
+/// Called ONLY from `spawn_op_tasks`, on LIVE rows: the kernel logs a
+/// refusal line per empty snapshot, so probing in the 250ms sweep
+/// would spam serial ~16 lines/s on healthy rows; on-demand probing
+/// keeps the render fresh at zero idle cost.
+fn spawn_row_fault_probe(row: u64) -> Option<(u64, u64)> {
+    let mut snap = FaultSnapshotAbi::default();
+    if tcb_fault_get_snapshot(251 + row * 10, &mut snap) == 0 {
+        Some((snap.vector, snap.rip))
+    } else {
+        None
+    }
+}
+
+/// Exit-detection sweep: run at the top of every spawn-srv request AND
+/// on every deadline wake of the service's bounded-wait recv
+/// (SPAWN_SRV_SWEEP_US), so a dead row reaps within ~250ms instead of
+/// waiting for the next typed command.
+/// LIVE rows whose TCB binding died (natural exit reaped by the
+/// kernel's pending-exit path, or a SYS_TCB_DELETE that outran the row
+/// flag) are drained in the same pass with kill's revoke ordering minus
+/// the delete itself — the probe already proves the thread is gone, so
+/// re-issuing SYS_TCB_DELETE could only fail on the empty binding; the
+/// warm TCB cap is kept, never double-deleted. A refused revoke leaves
+/// the row DRAINING and the DRAINING branch retries it on the next
+/// wake — bounded: `note_reap_failure` retires the row DEAD after
+/// DRAIN_RETRY_MAX consecutive failures, so a permanently refusing
+/// slot converts a guaranteed livelock into a terminal verdict instead
+/// of retrying forever (every u64::MAX the kernel returns for
+/// SYS_CNODE_REVOKE names a permanent condition — see dynrows.rs). The
+/// reap itself is idempotent: a repeated cnode_revoke on an
+/// already-cleared slot is a harmless empty-slot verdict, never a
+/// double-free. Never blocks.
+fn sweep_spawn_rows() {
+    let rows = &raw mut DYN_TASKS;
+    for i in 0..DYN_SPAWN_MAX {
+        let state = unsafe { (*rows).state(i as usize) };
+        match state {
+            dynrows::DYN_ROW_LIVE => {
+                if !spawn_row_alive(i) {
+                    unsafe {
+                        // Dead binding with no kill in flight on this
+                        // table — self-exit (SYS_PROCESS_EXIT) or an
+                        // external teardown; both honestly read
+                        // "exited" (the kernel exposes no post-mortem
+                        // cause bit — see dynrows.rs).
+                        (*rows).begin_drain(i as usize, dynrows::DYN_CAUSE_EXITED);
+                    }
+                    print("[spawn-srv] row ");
+                    print_u64(i);
+                    print(" thread gone — draining\n");
+                    // Same revoke pass `kill` runs after its delete: the
+                    // row's cap roots die in this same request so the
+                    // `tasks`/`run` that detected the exit also reclaims
+                    // the row — it never surfaces as spawned again.
+                    if spawn_reap_row(i) {
+                        unsafe {
+                            (*rows).finish_drain(i as usize);
+                        }
+                        print("[spawn-srv] row ");
+                        print_u64(i);
+                        print(" reclaimed — free for reuse\n");
+                    } else {
+                        note_reap_bounded(i);
+                    }
+                }
+            }
+            dynrows::DYN_ROW_DRAINING => {
+                if spawn_reap_row(i) {
+                    unsafe {
+                        (*rows).finish_drain(i as usize);
+                    }
+                    print("[spawn-srv] row ");
+                    print_u64(i);
+                    print(" reclaimed — free for reuse\n");
+                } else {
+                    note_reap_bounded(i);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Count a failed `spawn_reap_row` pass against a DRAINING row; on the
+/// `DRAIN_RETRY_MAX` transition edge print the terminal verdict once.
+fn note_reap_bounded(row: u64) {
+    let rows = &raw mut DYN_TASKS;
+    if unsafe { (*rows).note_reap_failure(row as usize) } {
+        print("[spawn-srv] row ");
+        print_u64(row);
+        print(" drain retry bound reached — permanently DEAD\n");
+    }
+}
+
+/// Byte-wise writer over the shared svc page (init-side mapping at
+/// SVC_PAGE_VADDR). Bounded: every write is checked against
+/// SVC_PAGE_SIZE; `full` latches the truncation so callers can append
+/// a trailer. Stale bytes beyond `pos` are never republished — the
+/// reply word carries `pos` as the authoritative length.
+struct SvcWriter {
+    pos: usize,
+    full: bool,
+}
+impl SvcWriter {
+    fn new() -> Self {
+        Self {
+            pos: 0,
+            full: false,
+        }
+    }
+    fn byte(&mut self, b: u8) {
+        if self.pos >= SVC_SPAN_SIZE {
+            self.full = true;
+            return;
+        }
+        unsafe {
+            core::ptr::write_volatile((SVC_PAGE_VADDR as *mut u8).add(self.pos), b);
+        }
+        self.pos += 1;
+    }
+    fn bytes(&mut self, s: &[u8]) {
+        for &b in s {
+            self.byte(b);
+        }
+    }
+    /// Decimal, right-aligned in `width` columns (space-padded).
+    fn u64_pad(&mut self, val: u64, width: usize) {
+        let mut buf = [0u8; 20];
+        let mut n = 0usize;
+        let mut v = val;
+        if v == 0 {
+            buf[0] = b'0';
+            n = 1;
+        }
+        while v > 0 {
+            buf[n] = b'0' + (v % 10) as u8;
+            n += 1;
+            v /= 10;
+        }
+        let mut pad = width.saturating_sub(n);
+        while pad > 0 {
+            self.byte(b' ');
+            pad -= 1;
+        }
+        while n > 0 {
+            n -= 1;
+            self.byte(buf[n]);
+        }
+    }
+    fn u64_dec(&mut self, val: u64) {
+        self.u64_pad(val, 0);
+    }
+    /// Room check for a worst-case line of `need` bytes (entry names
+    /// can reach 100 bytes) so a truncated tail is a clean trailer
+    /// line instead of a half-written row.
+    fn room(&self, need: usize) -> bool {
+        self.pos + need <= SVC_PAGE_SIZE
+    }
+    /// so no bounds check can panic inside the service thread.
+    fn nib(&mut self, n: u8) {
+        let d = n & 0xF;
+        self.byte(if d < 10 { b'0' + d } else { b'a' + (d - 10) });
+    }
+    /// `digits` lowercase hex nibbles of `val`, most significant first
+    /// - the hexdump offset column.
+    fn hex_val(&mut self, val: u64, digits: usize) {
+        let mut i = digits;
+        while i > 0 {
+            i -= 1;
+            self.nib(((val >> (i * 4)) & 0xF) as u8);
+        }
+    }
+    /// Two lowercase hex digits + trailing space - the hexdump cell.
+    fn hex_cell(&mut self, b: u8) {
+        self.nib(b >> 4);
+        self.nib(b);
+        self.byte(b' ');
+    }
+}
+
+/// Spawn-service request dispatcher. The shell holds only a WRITE cap
+/// on CPTR_SPAWN_ENDPOINT, so every op lands here serialized on the
+/// service thread. The row sweep runs first so a component that exited
+/// since the last request is reclaimed before allocation decisions.
+fn handle_spawn_request(word0: u64, out: &RecvOutput) -> u64 {
+    sweep_spawn_rows();
+    match word0 {
+        SPAWN_OP_RUN => spawn_op_run(out),
+        SPAWN_OP_LS => spawn_op_ls(),
+        SPAWN_OP_TASKS => spawn_op_tasks(),
+        SPAWN_OP_KILL => spawn_op_kill(out.words[1]),
+        SPAWN_OP_READ => spawn_op_read(out, false),
+        SPAWN_OP_HEXDUMP => spawn_op_read(out, true),
+        _ => {
+            print("[spawn-srv] bad op word0\n");
+            SPAWN_REPLY_BAD_OP
+        }
+    }
+}
+
+/// `ls`/`lsinit`: enumerate initramfs members into the svc page —
+/// header with the entry count, then one `  <size>  <name>` line each.
+/// Reply: SPAWN_REPLY_DATA|written_len.
+fn spawn_op_ls() -> u64 {
+    if !SVC_PAGE_LIVE.load(Ordering::Acquire) {
+        print("[spawn-srv] ls refused: svc page not mapped\n");
+        return SPAWN_REPLY_SPAWN_FAILED;
+    }
+    let base = INITRAMFS_BASE.load(Ordering::Acquire);
+    let len = INITRAMFS_LEN.load(Ordering::Acquire);
+    if base == 0 || len == 0 {
+        print("[spawn-srv] ls: no initramfs published\n");
+        return SPAWN_REPLY_SPAWN_FAILED;
+    }
+    let archive = tar::TarArchive::new(base as *const u8, len as usize);
+    let mut count = 0usize;
+    archive.for_each_entry(|_, _| count += 1);
+    let mut w = SvcWriter::new();
+    w.bytes(b"initramfs contents (");
+    w.u64_dec(count as u64);
+    w.bytes(b" entries):\r\n");
+    archive.for_each_entry(|name, size| {
+        // Worst-case line: 2 + 8 + 2 + 100 + 2 = 114 bytes.
+        if w.room(114) {
+            w.bytes(b"  ");
+            w.u64_pad(size as u64, 8);
+            w.bytes(b"  ");
+            w.bytes(name.as_bytes());
+            w.bytes(b"\r\n");
+        } else {
+            w.full = true;
+        }
+    });
+    if w.full {
+        w.bytes(b"  ... (truncated)\r\n");
+    }
+    print("[spawn-srv] ls served ");
+    print_u64(count as u64);
+    print(" initramfs entries\n");
+    SPAWN_REPLY_DATA | (w.pos as u64)
+}
+
+/// `tasks`/`threads`: dump the run-spawn table into the svc page.
+/// Reply: SPAWN_REPLY_DATA|written_len. Row lines are rendered by
+/// `dynrows::DynRows::write_tasks_row` (host-tested format): FREE
+/// rows carry the `last: <name> <exited|killed>` epitaph recorded at
+/// the LIVE→DRAINING edge, DEAD rows append `last: <cause>` to the
+/// retired verdict, and LIVE rows are fault-probed so a parked
+/// `ThreadState::Faulted` child renders `faulted` instead of
+/// `spawned`.
+fn spawn_op_tasks() -> u64 {
+    if !SVC_PAGE_LIVE.load(Ordering::Acquire) {
+        return SPAWN_REPLY_SPAWN_FAILED;
+    }
+    let mut w = SvcWriter::new();
+    let rows = &raw mut DYN_TASKS;
+    let used = unsafe { (*rows).in_use() } as u64;
+    w.bytes(b"run-spawned tasks (");
+    w.u64_dec(used);
+    w.bytes(b"/");
+    w.u64_dec(DYN_SPAWN_MAX);
+    w.bytes(b" rows in use):\r\n");
+    for i in 0..DYN_SPAWN_MAX {
+        // Worst-case line: 6 + 48 (name) + 15 (slot) + ~40 (state
+        // suffix) + ~60 (`last:` epitaph on FREE, `faulted` on LIVE)
+        // stays under 140. The exact format lives in
+        // `dynrows::write_tasks_row` — host-tested — so this loop only
+        // feeds it fresh probe data for LIVE rows.
+        if !w.room(140) {
+            w.full = true;
+            break;
+        }
+        if unsafe { (*rows).state(i as usize) } == dynrows::DYN_ROW_LIVE {
+            // A fault-parked child keeps its TCB binding alive — the
+            // dead-probe can't see it, so ask the kernel directly and
+            // let the row render `faulted` rather than `spawned`.
+            match spawn_row_fault_probe(i) {
+                Some((vec, rip)) => unsafe {
+                    (*rows).note_faulted(i as usize, vec, rip);
+                },
+                None => unsafe {
+                    (*rows).clear_faulted(i as usize);
+                },
+            }
+        }
+        unsafe {
+            (*rows).write_tasks_row(i as usize, &mut |b| w.byte(b));
+        }
+    }
+    if used == 0 {
+        w.bytes(b"  (none - 'run <name>' spawns one)\r\n");
+    }
+    if w.full {
+        w.bytes(b"  ... (truncated)\r\n");
+    }
+    SPAWN_REPLY_DATA | (w.pos as u64)
+}
+
+/// `kill <idx>`: full teardown of a run-spawn row. Order:
+///   1. SYS_TCB_DELETE on the row's TCB cap — the kernel unbinds the
+///      dead generation's TCB-object binding and (lane-03) records the
+///      orphaned child VSpace for the post-switch reaper, which destroys
+///      it once it is no longer any CPU's active CR3. The TCB cap at
+///      251+idx*10 survives: the scheduler-managed object is rebound on
+///      the row's next spawn.
+///   2. `spawn_reap_row` revokes the child CNode subtree plus the
+///      endpoint/scratch mint roots — the child CSpace, every banked
+///      frame cap, and the init-side mint roots die; the deferred
+///      reclaim pass frees the objects.
+/// Refusals are fail-closed in the kernel: a busy thread keeps running
+/// unharmed and the row stays LIVE for a retry. A `kill` landing on a
+/// DRAINING row is refused with SPAWN_REPLY_DRAINING — teardown is
+/// already in flight (this op's own revoke pass or the sweep's
+/// dead-probe drain), so no second teardown may run alongside it; the
+/// row is never LIVE so `begin_drain` would no-op anyway, but the
+/// early refusal keeps SYS_TCB_DELETE off a row whose binding is
+/// already dead. FREE and DEAD rows stay NOT_RUNNING.
+fn spawn_op_kill(idx: u64) -> u64 {
+    if idx >= DYN_SPAWN_MAX {
+        print("[spawn-srv] kill: index out of range\n");
+        return SPAWN_REPLY_BAD_INDEX;
+    }
+    let rows = &raw mut DYN_TASKS;
+    let state = unsafe { (*rows).state(idx as usize) };
+    if state == dynrows::DYN_ROW_DRAINING {
+        print("[spawn-srv] kill: task draining — teardown already in flight\n");
+        return SPAWN_REPLY_DRAINING;
+    }
+    if state != dynrows::DYN_ROW_LIVE {
+        print("[spawn-srv] kill: task not running\n");
+        return SPAWN_REPLY_NOT_RUNNING;
+    }
+    let tcb_slot = 251 + idx * 10;
+    if tcb_delete(tcb_slot) == u64::MAX {
+        print("[spawn-srv] kill refused (thread busy/mid-switch)\n");
+        return SPAWN_REPLY_KILL_FAILED;
+    }
+    unsafe {
+        // The delete above just landed — attribute the teardown.
+        (*rows).begin_drain(idx as usize, dynrows::DYN_CAUSE_KILLED);
+    }
+    if spawn_reap_row(idx) {
+        unsafe {
+            (*rows).finish_drain(idx as usize);
+        }
+        print("[spawn-srv] row ");
+        print_u64(idx);
+        print(" reclaimed — free for reuse\n");
+    } else {
+        // Same bound as the sweep's DRAINING branch: a permanently
+        // refusing slot retires the row DEAD instead of retrying
+        // forever on later wakes.
+        note_reap_bounded(idx);
+    }
+    print("[spawn-srv] killed run-component row ");
+    print_u64(idx);
+    print("\n");
+    SPAWN_REPLY_OK
+}
+
+/// Resolve `<name>` or `<name>.elf` in the initramfs registry and spawn
+/// it. Runs on the spawn-server thread (init VSpace/CSpace).
+fn spawn_op_run(out: &RecvOutput) -> u64 {
+    // Unpack the name: little-endian bytes across out.words[1..=7],
+    // NUL- or boundary-terminated. out.words[0] duplicates word0.
+    let mut name = [0u8; 64];
+    let mut name_len = 0usize;
+    'unpack: for w in 1..8usize {
+        let word = out.words[w];
+        for b in 0..8usize {
+            let byte = ((word >> (b * 8)) & 0xFF) as u8;
+            if byte == 0 {
+                break 'unpack;
+            }
+            if name_len >= SPAWN_NAME_MAX {
+                break 'unpack;
+            }
+            name[name_len] = byte;
+            name_len += 1;
+        }
+    }
+
+    // Sanitize: printable component names only — letters, digits, and
+    // `_ . -`; no path separators, no leading dot, bounded length.
+    if name_len == 0 || name_len > SPAWN_NAME_MAX || name[0] == b'.' {
+        print("[spawn-srv] rejected empty/oversized/dot-leading name\n");
+        return SPAWN_REPLY_BAD_NAME;
+    }
+    // Snapshot the requested name length NOW for the task table: the
+    // `<name>.elf` fallback below mutates `name`, and the row should
+    // record what the user typed, not the resolved filename.
+    let typed_name_len = name_len;
+    for i in 0..name_len {
+        let c = name[i];
+        let ok = c.is_ascii_alphanumeric() || c == b'_' || c == b'.' || c == b'-';
+        if !ok {
+            print("[spawn-srv] rejected name with illegal byte\n");
+            return SPAWN_REPLY_BAD_NAME;
+        }
+    }
+
+    let base = INITRAMFS_BASE.load(Ordering::Acquire);
+    let len = INITRAMFS_LEN.load(Ordering::Acquire);
+    if base == 0 || len == 0 {
+        print("[spawn-srv] no initramfs published\n");
+        return SPAWN_REPLY_SPAWN_FAILED;
+    }
+    let archive = tar::TarArchive::new(base as *const u8, len as usize);
+
+    // Exact lookup first, then `<name>.elf` (the registry convention).
+    let elf_data = if let Ok(name_str) = core::str::from_utf8(&name[..name_len]) {
+        match archive.find_file(name_str) {
+            Some(d) => Some(d),
+            None => {
+                if name_len + 4 <= 64 {
+                    name[name_len] = b'.';
+                    name[name_len + 1] = b'e';
+                    name[name_len + 2] = b'l';
+                    name[name_len + 3] = b'f';
+                    match core::str::from_utf8(&name[..name_len + 4]) {
+                        Ok(elf_name) => archive.find_file(elf_name),
+                        Err(_) => None,
+                    }
+                } else {
+                    None
+                }
+            }
+        }
+    } else {
+        None
+    };
+
+    let Some(elf_data) = elf_data else {
+        print("[spawn-srv] component not found in initramfs registry\n");
+        return SPAWN_REPLY_NOT_FOUND;
+    };
+    if elf_data.len() < 4
+        || elf_data[0] != 0x7F
+        || elf_data[1] != b'E'
+        || elf_data[2] != b'L'
+        || elf_data[3] != b'F'
+    {
+        print("[spawn-srv] named file is not an ELF\n");
+        return SPAWN_REPLY_NOT_ELF;
+    }
+
+    // Allocate a dynamic-spawn row — REUSABLE: the lowest FREE index
+    // wins, so a killed or exited row is handed out again.
+    let Some(row) = (unsafe { (*(&raw const DYN_TASKS)).alloc_row() }) else {
+        print("[spawn-srv] dynamic spawn table full\n");
+        return SPAWN_REPLY_TABLE_FULL;
+    };
+    let row = row as u64;
+    let cnode_slot = 250 + row * 10;
+    let tcb_slot = 251 + row * 10;
+    let endpoint_slot = 144 + row * 4;
+    let scratch_slot = 145 + row * 4;
+    let arg0 = 5 + row; // dynamic components take agent-arg0 5..=8
+    let tcb_warm = unsafe { (*(&raw const DYN_TASKS)).tcb_warm(row as usize) };
+
+    if !crate::loader::spawn_component(
+        elf_data,
+        cnode_slot,
+        tcb_slot,
+        endpoint_slot,
+        scratch_slot,
+        DYN_FRAME_RECYCLE_SLOT,
+        arg0,
+        DYN_HEAP_PAGES,
+        // The bootstrap untyped is fully consumed by boot-time
+        // allocations (watermark == size on every TCB retype); the
+        // dedicated frame untyped still has headroom and carries no
+        // per-type restriction.
+        crate::runtime::CPTR_FRAME_UNTYPED,
+        tcb_warm,
+    ) {
+        print("[spawn-srv] component spawn failed\n");
+        // The loader rollback journal already revoked every slot it
+        // touched (TCB cap included) - sweep the row slots anyway for
+        // paranoia, then clear the warm marker: the cap is gone, so
+        // the next spawn must retype a fresh TCB rather than rebind.
+        let _ = spawn_reap_row(row);
+        unsafe {
+            (*(&raw mut DYN_TASKS)).clear_tcb_warm(row as usize);
+        }
+        return SPAWN_REPLY_SPAWN_FAILED;
+    }
+    // Record the row AFTER a successful spawn — the table then never
+    // advertises a LIVE row whose thread does not exist.
+    unsafe {
+        (*(&raw mut DYN_TASKS)).mark_live(row as usize, &name[..typed_name_len]);
+    }
+    print("[spawn-srv] spawned row ");
+    print_u64(row);
+    print(" component via `run`\n");
+    SPAWN_REPLY_OK
+}
+
+/// component names only — letters, digits, and `_ . -`; no path
+/// separators, no leading dot, bounded length. Returns the name length;
+/// 0 means the caller must answer SPAWN_REPLY_BAD_NAME.
+fn spawn_unpack_name(out: &RecvOutput, name: &mut [u8; 64]) -> usize {
+    let mut name_len = 0usize;
+    'unpack: for w in 1..8usize {
+        let word = out.words[w];
+        for b in 0..8usize {
+            let byte = ((word >> (b * 8)) & 0xFF) as u8;
+            if byte == 0 {
+                break 'unpack;
+            }
+            if name_len >= SPAWN_NAME_MAX {
+                break 'unpack;
+            }
+            name[name_len] = byte;
+            name_len += 1;
+        }
+    }
+
+    // Sanitize: printable component names only — letters, digits, and
+    // `_ . -`; no path separators, no leading dot, bounded length.
+    if name_len == 0 || name_len > SPAWN_NAME_MAX || name[0] == b'.' {
+        print("[spawn-srv] rejected empty/oversized/dot-leading name\n");
+        return 0;
+    }
+    for i in 0..name_len {
+        let c = name[i];
+        let ok = c.is_ascii_alphanumeric() || c == b'_' || c == b'.' || c == b'-';
+        if !ok {
+            print("[spawn-srv] rejected name with illegal byte\n");
+            return 0;
+        }
+    }
+    name_len
+}
+
+/// `hexdump` server-side rendering: `data` is formatted as
+/// offset/hex/ASCII lines into the svc span - `hexdump -C` style, 16
+/// bytes per line. Input is capped at HEXDUMP_MAX_BYTES so a full dump
+/// always fits the span; a larger member still yields a complete,
+/// printable listing plus an explicit truncation trailer instead of a
+/// hard reject - a hex viewer loses nothing by truncating.
+/// Reply: SPAWN_REPLY_DATA|written_len.
+fn spawn_fmt_hexdump(data: &[u8]) -> u64 {
+    let shown = if data.len() > HEXDUMP_MAX_BYTES {
+        HEXDUMP_MAX_BYTES
+    } else {
+        data.len()
+    };
+    let mut w = SvcWriter::new();
+    let mut off = 0usize;
+    // Worst-case line is 80 bytes: 8 offset digits + 2 + 16 cells of
+    // 3 + group space + " |" + 16 ASCII + "|" + CRLF. The room check
+    // keeps a truncated tail a clean trailer, never a half-row.
+    while off < shown && w.room(80) {
+        w.hex_val(off as u64, 8);
+        w.bytes(b"  ");
+        let mut i = 0usize;
+        while i < 16 {
+            if off + i < shown {
+                w.hex_cell(data[off + i]);
+            } else {
+                w.bytes(b"   ");
+            }
+            if i == 7 {
+                w.byte(b' ');
+            }
+            i += 1;
+        }
+        w.bytes(b" |");
+        let mut i = 0usize;
+        while i < 16 {
+            if off + i < shown {
+                let b = data[off + i];
+                // Printable ASCII verbatim; the rest collapse to '.'.
+                w.byte(if (0x20..0x7F).contains(&b) { b } else { b'.' });
+            }
+            i += 1;
+        }
+        w.bytes(b"|\r\n");
+        off += 16;
+    }
+    if data.len() > shown {
+        w.bytes(b"... (");
+        w.u64_dec(shown as u64);
+        w.bytes(b" of ");
+        w.u64_dec(data.len() as u64);
+        w.bytes(b" bytes shown)\r\n");
+    } else if data.is_empty() {
+        w.bytes(b"(empty file)\r\n");
+    }
+    print("[spawn-srv] hexdump served ");
+    print_u64(shown as u64);
+    print(" bytes\n");
+    SPAWN_REPLY_DATA | (w.pos as u64)
+}
+
+/// `cat <name>` / `hexdump <name>`: resolve the member in the
+/// initramfs tar (exact name - unlike `run` there is no `.elf`
+/// fallback) and stage the result in the svc span. `hex` selects the
+/// server-side rendering: raw bytes (cat, SPAWN_REPLY_TOO_BIG past the
+/// span cap) or a formatted hex+ASCII listing (hexdump, truncated with
+/// a trailer past HEXDUMP_MAX_BYTES).
+/// Reply: SPAWN_REPLY_DATA|len on success, status code otherwise.
+
+fn spawn_op_read(out: &RecvOutput, hex: bool) -> u64 {
+    if !SVC_PAGE_LIVE.load(Ordering::Acquire) {
+        print("[spawn-srv] read refused: svc span not mapped\n");
+        return SPAWN_REPLY_SPAWN_FAILED;
+    }
+    let mut name = [0u8; 64];
+    let name_len = spawn_unpack_name(out, &mut name);
+    if name_len == 0 {
+        return SPAWN_REPLY_BAD_NAME;
+    }
+    let base = INITRAMFS_BASE.load(Ordering::Acquire);
+    let len = INITRAMFS_LEN.load(Ordering::Acquire);
+    if base == 0 || len == 0 {
+        print("[spawn-srv] read: no initramfs published\n");
+        return SPAWN_REPLY_SPAWN_FAILED;
+    }
+    let archive = tar::TarArchive::new(base as *const u8, len as usize);
+    let Ok(name_str) = core::str::from_utf8(&name[..name_len]) else {
+        print("[spawn-srv] read: name is not UTF-8\n");
+        return SPAWN_REPLY_BAD_NAME;
+    };
+    let Some(data) = archive.find_file(name_str) else {
+        print("[spawn-srv] read: member not found\n");
+        return SPAWN_REPLY_NOT_FOUND;
+    };
+    if hex {
+        return spawn_fmt_hexdump(data);
+    }
+    if data.len() > SVC_SPAN_SIZE {
+        print("[spawn-srv] read: member exceeds span cap\n");
+        return SPAWN_REPLY_TOO_BIG;
+    }
+    // `cat` is a text viewer: scan the source slice for non-printable
+    // bytes (TAB/LF/CR are the only tolerated control codes) so an
+    // accidental `cat registry.elf` cannot pump the console queue full
+    // of unprintable garbage. Binary members go through `hexdump`.
+    let mut bi = 0usize;
+    while bi < data.len() {
+        let b = data[bi];
+        let ok = (0x20..0x7F).contains(&b) || b == b'\t' || b == b'\n' || b == b'\r';
+        if !ok {
+            print("[spawn-srv] read: binary member refused for cat\n");
+            return SPAWN_REPLY_BINARY;
+        }
+        bi += 1;
+    }
+    if data.is_empty() {
+        // Stage a note instead of a zero-length span so the user sees
+        // the lookup succeeded rather than a silent no-op.
+        let mut w = SvcWriter::new();
+        w.bytes(b"(empty file)\r\n");
+        return SPAWN_REPLY_DATA | (w.pos as u64);
+    }
+    // init-side mapping is RW - one bulk copy fills the span. The svc
+    // span never aliases the initramfs window, so the copy cannot
+    // overlap.
+    unsafe {
+        core::ptr::copy_nonoverlapping(data.as_ptr(), SVC_PAGE_VADDR as *mut u8, data.len());
+    }
+    print("[spawn-srv] read served ");
+    print_u64(data.len() as u64);
+    print(" bytes\n");
+    SPAWN_REPLY_DATA | (data.len() as u64)
+}
+
+/// Bounded-wait variant of `libveridian::syscalls::ipc_reply_recv` for
+/// the spawn service: identical SYS_REPLY_RECV register ABI, but R15
+/// carries `timeout_us` (the C1 deadline, microseconds; 0 = block
+/// forever — see shared/src/syscall_abi.rs "C1/C3" policy). The service
+/// only ever replies word0 + SPAWN_LABEL with no caps and uses no
+/// receive window, so the helper passes zero on R8/R9/R12 directly
+/// rather than duplicating the shared wrapper's cap-transfer plumbing —
+/// same precedent as `reg_lookup_call`'s local R15-armed SYS_CALL.
+///
+/// Kernel ordering (syscall/mod.rs SYS_REPLY_RECV arm): the reply leg
+/// is delivered to the pending caller BEFORE the wait arms — a timeout
+/// can never drop an owed reply. If the reply target is mid-migration
+/// the kernel re-parks `reply_thread` and the next call retries the
+/// SAME reply_word0 (unchanged here — only handle_spawn_request
+/// produces a new one).
+///
+/// Return: received word0 on a queued/delivered request,
+/// SYS_ERR_IPC_TIMEOUT (u64::MAX-1) when the deadline fired with no
+/// request, or u64::MAX on a real IPC error.
+fn spawn_srv_reply_recv(endpoint_cptr: u64, reply_word0: u64, out: &mut RecvOutput, timeout_us: u64) -> u64 {
+    let mut badge: u64;
+    let mut msg_word0: u64;
+    let mut label: u64;
+    let mut sender_tid: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_REPLY_RECV => msg_word0,
+            inout("rdi") endpoint_cptr => badge,
+            inout("rsi") reply_word0 => sender_tid,
+            inout("rdx") SPAWN_LABEL => label,
+            in("r10") 0u64,     // reply extra-words rejected fail-closed (ADR-0010)
+            in("r8") 0u64,      // no zero-copy receive window
+            in("r9") 0u64,      // no reply cap transfer
+            in("r12") 0u64,
+            inout("r14") out as *mut RecvOutput as u64 => _,
+            in("r15") timeout_us, // C1 deadline (us) — 250ms periodic re-check
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    out.badge = badge;
+    out.label = label;
+    out.sender_tid = sender_tid;
+    out.words[0] = msg_word0;
+    msg_word0
+}
+
+/// Spawn-service server loop: reply to the previous caller, then wait
+/// for the next request on CPTR_SPAWN_ENDPOINT — bounded at
+/// SPAWN_SRV_SWEEP_US by the R15 deadline, so the row sweep also runs
+/// on every deadline wake (SYS_ERR_IPC_TIMEOUT) and a self-exited
+/// component's row is reaped within ~250ms even when the shell is
+/// idle; request-driven sweeps (handle_spawn_request) remain the
+/// fast path. Managed thread inside init's VSpace/CSpace, so it may
+/// call the loader and all cap services.
+extern "C" fn spawn_server_entry() -> ! {
+    print("[spawn-srv] online: `run <name>` component spawn service\n");
+    let mut reply_word = SPAWN_REPLY_OK;
+    loop {
+        let mut out = RecvOutput::new();
+        let word0 = spawn_srv_reply_recv(
+            CPTR_SPAWN_ENDPOINT,
+            reply_word,
+            &mut out,
+            SPAWN_SRV_SWEEP_US,
+        );
+        if word0 == SYS_ERR_IPC_TIMEOUT {
+            // Deadline wake, no request queued: the periodic re-check.
+            // The owed reply was already delivered before the wait
+            // armed; reply_word stays for the next real request.
+            if !SPAWN_SRV_WAKE_SEEN.swap(true, Ordering::Relaxed) {
+                print("[spawn-srv] first timed wake fired\n");
+            }
+            sweep_spawn_rows();
+            continue;
+        }
+        if word0 == u64::MAX {
+            yield_now();
+            continue;
+        }
+        // One line per received request proves the shell→server IPC leg
+        // in the serial log (a hung `run`/`ls` then splits cleanly into
+        // "never delivered" vs "replied but lost").
+        print("[spawn-srv] request w0=");
+        print_u64(word0);
+        print("\n");
+        reply_word = handle_spawn_request(word0, &out);
+    }
+}
 
 #[unsafe(no_mangle)]
 #[unsafe(link_section = ".shell.text.start")]
@@ -6228,9 +7419,9 @@ fn raw_starts_with(a_ptr: *const u8, a_len: usize, b_ptr: *const u8, b_len: usiz
     true
 }
 
-/// Lane-01 `run <name>`: SYS_CALL the spawn endpoint (shell CSpace slot
-/// 12). Full call-frame ABI mirrors libveridian::syscalls::ipc_call —
-/// the shell payload is freestanding, so the sequence is spelled out
+/// Lane-03 spawn service: SYS_CALL the spawn endpoint (shell CSpace
+/// slot 12). Full call-frame ABI mirrors libveridian::syscalls::ipc_call
+/// — the shell payload is freestanding, so the sequence is spelled out
 /// here. `out_ptr` must name a writable buffer in the shell VSpace;
 /// `deadline_us` bounds the reply-wait so a dead service can never hang
 /// the shell (SYS_ERR_IPC_TIMEOUT on expiry).
@@ -6259,7 +7450,7 @@ fn shell_ipc_call(
             inout("r12") 0u64 => _,
             inout("r13") 0u64 => _,
             inout("r14") out_ptr => _,
-            inout("r15") deadline_us => _,
+            in("r15") deadline_us,
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -6310,6 +7501,16 @@ fn shell_run_command(shell_shmem: *mut SharedBuffer, mut name_ptr: *const u8, mu
     while name_len > 0 && unsafe { asm_read_u8(name_ptr) } == b' ' {
         name_ptr = (name_ptr as usize + 1) as *const u8;
         name_len -= 1;
+    }
+    // Trim trailing spaces/tabs too — they can never be part of a
+    // member name (not in the charset anyway).
+    while name_len > 0 {
+        let b = unsafe { asm_read_u8((name_ptr as usize + name_len - 1) as *const u8) };
+        if b == b' ' || b == b'\t' {
+            name_len -= 1;
+        } else {
+            break;
+        }
     }
     if name_len == 0 {
         shell_write_str(
@@ -6979,13 +8180,22 @@ fn shell_kill_command(shell_shmem: *mut SharedBuffer, mut arg_ptr: *const u8, mu
             &raw const *b"kill: refused - thread busy on a core; retry\r\n" as *const u8,
             45,
         );
+    } else if reply == 10 {
+        // SPAWN_REPLY_DRAINING — teardown already in flight on the row;
+        // the sweep's revoke pass frees it inside the 250ms window.
+        shell_write_str(shell_shmem, &raw const *b"kill: task " as *const u8, 11);
+        shell_print_u64(shell_shmem, idx);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b" is draining - teardown in flight\r\n" as *const u8,
+            35,
+        );
     } else {
         shell_write_str(
             shell_shmem,
             &raw const *b"kill: spawn service unavailable\r\n" as *const u8,
             33,
-        );
-    }
+        );    }
 }
 
 /// `cat <name>` / `hexdump <name>` shared transport: the same
@@ -7478,8 +8688,7 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
         shell_write_str(
             shell_shmem,
             &raw const *b"usage: run <component-name>\r\n" as *const u8,
-            29,
-        );
+            29,        );
     } else if raw_starts_with(cmd_ptr, cmd_len, &raw const *b"echo " as *const u8, 5) {
         let msg_ptr = (cmd_ptr as usize + 5) as *const u8;
         let msg_len = if cmd_len >= 5 { cmd_len - 5 } else { 0 };
@@ -8678,7 +9887,7 @@ fn validate_console_and_shell() -> bool {
         con_fail!("[init] shell thread start failed\n");
     }
 
-    // 10a. Lane-01 `run <name>` spawn service: mint a WRITE endpoint cap
+    // 10a. Lane-03 `run <name>` spawn service: mint a WRITE endpoint cap
     // into shell CSpace slot 12 and start the init-mediated spawn server
     // (managed thread in init's own VSpace/CSpace — all cap authority
     // stays here; the shell only ever requests). Failure is non-fatal:
@@ -8762,6 +9971,18 @@ fn validate_console_and_shell() -> bool {
         print("[init] WARNING: serial input driver spawn failed; PS/2-only input\n");
     }
 
+    #[cfg(not(feature = "boot-self-tests"))]
+    {
+        print("[init] Interactive shell is live on COM1\n");
+        true
+    }
+
+    #[cfg(feature = "boot-self-tests")]
+    validate_shell_commands(shell_shmem_init)
+}
+
+#[cfg(feature = "boot-self-tests")]
+fn validate_shell_commands(shell_shmem_init: *mut SharedBuffer) -> bool {
     for _ in 0..15 {
         yield_now();
     }

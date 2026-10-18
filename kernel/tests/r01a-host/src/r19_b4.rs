@@ -28,7 +28,7 @@ mod tests {
     };
     use crate::vm::{self, GmemBackendState, VcpuRunState, VmBackendState, VmmBackend};
 
-    static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    use crate::test_sync::SHARED_STATE as TEST_LOCK;
 
     fn fresh_space() -> (Box<CapabilitySpace>, u64, u64) {
         CDT.lock().init(2048);
@@ -187,13 +187,19 @@ mod tests {
     }
 
     #[test]
-    fn destroy_cspace_releases_preflight_latches_on_root_reference_error() {
-        // B-3: a post-preflight error path must release the latches taken by
-        // `park_preflight`.  `root CNode still referenced` is an easy-to-hit
-        // post-preflight failure.  To observe the latch release, the vCPU must
-        // not be freed before the error: force a cross-CPU quarantine on it
-        // (A4 path) so the object stays in the registry with `dying = true`
-        // until the phase-4 error path runs.
+    fn destroy_cspace_retains_referenced_root_and_releases_latches() {
+        // B-3 + LANE-11: a root CNode still referenced by a foreign cap
+        // after the tree teardown is *retained* — not a post-commit
+        // error — and the `park_preflight` latches are still released.
+        // (The former Err was the last post-commit failure mode: phases
+        // 1-2b already gutted the tree, so a supervised process whose
+        // parent holds a cap to its root could never self-exit and
+        // stranded as a zombie on an empty CSpace.) The retained root
+        // converges through the orphan sweep once the reference drops.
+        // To observe the latch release, the vCPU must not be freed
+        // before the phase-4 retain: force a cross-CPU quarantine on it
+        // (A4 path) so the object stays in the registry with
+        // `dying = true` until the phase-4 path runs.
         let _g = TEST_LOCK.lock().unwrap();
         install_threads();
         let (mut space, root, destination) = fresh_space();
@@ -211,8 +217,10 @@ mod tests {
         }
 
         // A foreign CNode outside the destroyed tree still holds a CNode cap
-        // to the root.  This forces the phase-4 `root CNode still referenced`
-        // error AFTER `park_preflight` has taken the latch.
+        // to the root — the supervisor-retained reference of an exec child.
+        // The self-cap at slot 1 keeps `foreign` itself referenced: an
+        // orphan CNode would be freed by destroy's tail sweep (taking the
+        // cap with it) — the supervisor's root stays alive the same way.
         let foreign = space.test_create_cnode(5).expect("foreign CNode");
         space
             .test_insert_cap(
@@ -221,16 +229,43 @@ mod tests {
                 Capability::new(CapType::CNode, CapRights::ALL, root),
             )
             .expect("foreign cap to root");
+        space
+            .test_insert_cap(
+                foreign,
+                1,
+                Capability::new(CapType::CNode, CapRights::ALL, foreign),
+            )
+            .expect("foreign self cap");
 
-        let result = space.destroy_cspace(root);
-        assert_eq!(result, Err("root CNode still referenced after teardown"));
+        let report = space
+            .destroy_cspace(root)
+            .expect("referenced root is retained, not an error");
+        assert!(
+            report.retained >= 1,
+            "the foreign-referenced root is counted retained"
+        );
 
         // The vCPU is still in the registry (quarantined).  B-3: the dying
-        // latch must not be left stuck by the post-preflight error return.
+        // latch must not be left stuck by the phase-4 retain path.
         {
             let vcpu = space.vcpu_object_mut(vcpu_id).unwrap();
             assert!(!vcpu.latch.lock().dying);
         }
+
+        // The retained root object survives in the registry, gutted.
+        assert!(
+            space.cnode(root).is_some(),
+            "referenced root retained under the foreign cap"
+        );
+
+        // Convergence: once the supervisor's reference drops, the orphan
+        // sweep frees the empty root object.
+        space
+            .test_remove_cap(foreign, 0)
+            .expect("foreign cap present");
+        let sweep = space.orphan_sweep(usize::MAX);
+        assert!(sweep.freed >= 1, "unreferenced retained root is swept");
+        assert!(space.cnode(root).is_none());
     }
 
     #[test]

@@ -279,6 +279,18 @@ pub fn thread_id() -> u64 {
     unsafe { syscall(SYS_THREAD_ID, 0, 0, 0, 0, 0) }
 }
 
+/// Lane-07 lazy liveness: probe a thread's schedulable state by TID
+/// (`SYS_TCB_STATE`). Returns the `ThreadState` discriminant for a live
+/// thread (Ready/Running/Blocked*/Suspended/Faulted), or `u64::MAX` when
+/// the tid names nothing a caller could still reach — absent or recycled
+/// slot, a `dying` thread, or a permanently `Inactive` one. Read-only
+/// and cap-free: tids are the kernel-delivered identity already exposed
+/// as `sender_tid` on every IPC receive.
+#[inline(always)]
+pub fn tcb_state(tid: u64) -> u64 {
+    unsafe { syscall(SYS_TCB_STATE, tid, 0, 0, 0, 0) }
+}
+
 /// Initial user argument supplied when the current thread was created.
 #[inline(always)]
 pub fn thread_arg0() -> u64 {
@@ -359,6 +371,16 @@ pub fn request_heap(vaddr: u64, size: u64, map_flags: u64) -> u64 {
     unsafe { syscall(SYS_VSPACE_MAP_ANON, vaddr, size, map_flags, 0, 0) }
 }
 
+/// Destroy a VSpace the caller created (`SYS_VSPACE_CREATE` handle in
+/// `vspace_phys`). Owner-exact: the kernel destroys only while the
+/// registry record still names the caller's CSpace root. Run AFTER
+/// revoking the frame caps mapped into it — the revokes do the leaf
+/// unmaps against the still-registered record.
+#[inline(always)]
+pub fn vspace_destroy(vspace_phys: u64) -> u64 {
+    unsafe { syscall(SYS_VSPACE_DESTROY, vspace_phys, 0, 0, 0, 0) }
+}
+
 /// Revoke the capability at `cptr` (root CNode slot) — removes it and every
 /// derivation from all CSpaces. Used by the loader to recycle grant slots
 /// after mappings are installed.
@@ -434,6 +456,64 @@ pub fn virtio_read_isr(cap_cptr: u64) -> Result<u8, ()> {
     } else {
         Ok(ret as u8)
     }
+}
+
+/// Bind an Interrupt capability to a Notification (lane-08 IRQ stage-1).
+///
+/// Kernel ABI (SYS_INTERRUPT_BIND): RDI = interrupt cap cptr (READ
+/// required), RSI = notification cap cptr (WRITE required), RDX =
+/// notification badge latched into the waiter's word on delivery.
+/// Returns `Ok(())` on success; `Err(())` when the kernel refused the
+/// binding (bad caps, IRQ out of range, already bound) — callers must
+/// treat `Err` as "stay on the polling path", never as fatal.
+#[inline(always)]
+pub fn interrupt_bind(irq_cptr: u64, notif_cptr: u64, badge: u64) -> Result<(), ()> {
+    let ret = unsafe { syscall(SYS_INTERRUPT_BIND, irq_cptr, notif_cptr, badge, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(()) }
+}
+
+/// Acknowledge a bound interrupt line (lane-08 IRQ stage-1).
+///
+/// Kernel ABI (SYS_IRQ_ACK): RDI = the SAME Interrupt cap cptr used at
+/// bind time. For IOAPIC-backed lines this unmasks the redirection
+/// entry; for message-signalled (MSI-X) deliveries it is bookkeeping
+/// parity only — the kernel skips the unmask because nothing masked the
+/// line at dispatch. Always invoked AFTER the used-ring drain in the
+/// driver's wait loop (drain-then-ack).
+#[inline(always)]
+pub fn irq_ack(irq_cptr: u64) -> Result<(), ()> {
+    let ret = unsafe { syscall(SYS_IRQ_ACK, irq_cptr, 0, 0, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(()) }
+}
+
+/// Bounded `SYS_WAIT` on a notification (lane-08 IRQ stage-1).
+///
+/// Same ABI as [`wait`] except R15 carries `timeout_us` (0 = block
+/// forever, identical to `wait`). Returns the latched notification word
+/// on wake, `SYS_ERR_IPC_TIMEOUT` (`u64::MAX - 1`) when the deadline
+/// expires, or `u64::MAX` on cap-lookup failure. A nonzero word latched
+/// before the call still returns immediately regardless of the
+/// deadline — the timeout only bounds the *blocking* path.
+#[inline(always)]
+pub fn wait_timeout(notification_cptr: u64, timeout_us: u64) -> u64 {
+    let ret: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_WAIT => ret,
+            inout("rdi") notification_cptr => _,
+            inout("rsi") 0u64 => _,
+            inout("rdx") 0u64 => _,
+            inout("r10") 0u64 => _,
+            inout("r8") 0u64 => _,
+            inout("r9") 0u64 => _,
+            in("r15") timeout_us,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    ret
 }
 
 /// Get VirtIO device status.

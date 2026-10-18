@@ -45,7 +45,7 @@
 
 use core::sync::atomic::{AtomicU64, Ordering};
 
-use spin::Mutex;
+use crate::irqmutex::IrqMutex as Mutex;
 
 use crate::cap::capability::{CapRights, CapType, Capability};
 use crate::mm::address::PhysAddr;
@@ -65,6 +65,13 @@ pub const MAX_MSR_INTERCEPTS: usize = 16;
 pub const MAX_IO_INTERCEPTS: usize = 16;
 /// §2.3: max tracked 4 KiB mappings per `GuestMemory` (A2 host-test model).
 pub const MAX_GMEM_MAPPINGS: usize = 16;
+
+/// SEC-15: exclusive upper bound of the guest-physical address space —
+/// the 4-level EPT/NPT walks decode a 48-bit GPA (indices from bits
+/// 12..48 only), so anything `>= 2^48` would alias a lower GPA's leaf in
+/// hardware while the tracker keys the raw value. Rejected by
+/// `GuestMemoryObject::map_4k`/`unmap_4k` as `InvalidGpa`.
+pub const GUEST_GPA_LIMIT: u64 = 1 << 48;
 
 /// High bit of `object_ref` marking a virtualization-authority grant.
 /// Device-table indices are far below this, so tagged refs can never
@@ -542,6 +549,15 @@ impl GuestMemoryObject {
     /// §2.3 `GuestMemory::map(gpa, hpa, perms)` — one 4 KiB page.
     /// `frame_ref` is the backing `Frame` object id for the abstract tracker.
     /// The root pointer (EPTP/N_CR3) is NOT written here; run time installs it.
+    ///
+    /// SEC-15: `gpa` must fit the 4-level EPT/NPT walk's 48-bit GPA space.
+    /// The backends extract indices only from bits 12..48 — a `gpa >= 2^48`
+    /// would silently ALIAS the leaf of `gpa & ((1<<48)-1)` in hardware while
+    /// the tracker below keys the raw value. The tracker and the tables then
+    /// diverge: one recorded mapping can shadow another frame's live leaf, an
+    /// exact-key `unmap_4k` removes a leaf a different record still claims,
+    /// and frame-lifetime accounting (`unmap_frame_translations`) loses the
+    /// correspondence between record and translation. Reject, don't alias.
     pub fn map_4k(
         &mut self,
         gpa: u64,
@@ -549,7 +565,10 @@ impl GuestMemoryObject {
         frame_ref: u64,
         perms: u8,
     ) -> Result<(), VmmError> {
-        if (gpa & 0xfff) != 0 || (hpa.as_u64() & 0xfff) != 0 {
+        if (gpa & 0xfff) != 0
+            || gpa >= GUEST_GPA_LIMIT
+            || (hpa.as_u64() & 0xfff) != 0
+        {
             return Err(VmmError::InvalidGpa);
         }
         if self.mappings.iter().any(|(g, _, _)| *g == gpa) {
@@ -622,8 +641,10 @@ impl GuestMemoryObject {
     }
 
     /// §2.3 `GuestMemory::unmap(gpa)` — remove one 4 KiB mapping.
+    /// Same SEC-15 bound as `map_4k`: an out-of-48-bit GPA cannot name a
+    /// tracked mapping; fail closed rather than alias a low GPA's leaf.
     pub fn unmap_4k(&mut self, gpa: u64) -> Result<(), VmmError> {
-        if (gpa & 0xfff) != 0 {
+        if (gpa & 0xfff) != 0 || gpa >= GUEST_GPA_LIMIT {
             return Err(VmmError::InvalidGpa);
         }
         let pos = self
@@ -1052,7 +1073,12 @@ impl VcpuObject {
         // §9.6: the vmclear/VMCB retirement must run on `last_cpu`.  In
         // A4, cross-CPU remote execution is not implemented, so any
         // `last_cpu != current_cpu` is quarantined and logged.
-        let current_cpu = crate::mm::tlb::current_cpu_index() as u8;
+        // L15: checked narrowing — a cpu index that somehow escapes u8
+        // range must fail the detach, never wrap onto another CPU's slot.
+        let current_cpu = match u8::try_from(crate::mm::tlb::current_cpu_index()) {
+            Ok(c) => c,
+            Err(_) => return Err("vCPU detach: cpu index out of u8 range"),
+        };
         if last_cpu != current_cpu {
             return Err("vCPU cross-CPU detach not implemented in A4");
         }

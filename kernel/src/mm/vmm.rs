@@ -16,7 +16,7 @@ use super::address::{DIRECT_MAP_OFFSET, HUGE_PAGE_SIZE, PAGE_SIZE, PhysAddr, Vir
 // PhysFrame and FrameAllocator available via super::frame if needed in future.
 use super::pmm::PMM;
 use core::sync::atomic::{AtomicBool, Ordering};
-use spin::Mutex;
+use crate::irqmutex::IrqMutex as Mutex;
 
 // ─── Page Table Entry Flags ─────────────────────────────────────────────
 
@@ -615,6 +615,86 @@ impl PageTableManager {
         }
     }
 
+    /// SEC-15: translate `virt` only when the mapping is *user-accessible*
+    /// — and, when `for_write`, writable by the user. x86 effective U/S and
+    /// R/W are the logical AND of every walked level's bits, so the folded
+    /// mask accumulates `USER|WRITABLE` from each entry down to the leaf
+    /// (a huge leaf at PDPT/PD ends the walk early).
+    ///
+    /// `translate` answers "is this VA backed" (PRESENT only); callers that
+    /// write through the returned phys via the direct map bypass the target
+    /// PTE's permission bits entirely — they must use this stricter form or
+    /// a read-only or supervisor-only user-half page can be corrupted by a
+    /// kernel-side copy (e.g. `copy_to_user_in_vspace`).
+    pub fn translate_user(&self, virt: VirtAddr, for_write: bool) -> Option<PhysAddr> {
+        // Required effective bits: USER for any user access, plus WRITABLE
+        // when the copy writes.
+        let required = PageFlags::USER.0 | if for_write { PageFlags::WRITABLE.0 } else { 0 };
+        // Fold one walked entry into the effective-permission mask.
+        // Non-present entries fail the walk outright (same as `translate`).
+        fn fold(mask: &mut u64, entry: u64) -> bool {
+            *mask &= entry & (PageFlags::USER.0 | PageFlags::WRITABLE.0);
+            PageTable::pte_present(entry)
+        }
+
+        let pml4_idx = virt.pml4_index();
+        let pdpt_idx = virt.pdpt_index();
+        let pd_idx = virt.pd_index();
+        let pt_idx = virt.pt_index();
+
+        unsafe {
+            let mut eff = PageFlags::USER.0 | PageFlags::WRITABLE.0;
+
+            let pml4 = Self::table_at(self.pml4_phys);
+            let pml4e = pml4.entries[pml4_idx];
+            if !fold(&mut eff, pml4e) {
+                return None;
+            }
+
+            let pdpt = Self::table_at(PageTable::pte_addr(pml4e));
+            let pdpte = pdpt.entries[pdpt_idx];
+            if !fold(&mut eff, pdpte) {
+                return None;
+            }
+            if PageTable::pte_huge(pdpte) {
+                // 1 GiB leaf.
+                if eff & required != required {
+                    return None;
+                }
+                let base = PageTable::pte_addr(pdpte);
+                let offset = virt.as_u64() & 0x3FFFFFFF;
+                return base.as_u64().checked_add(offset).map(PhysAddr::new);
+            }
+
+            let pd = Self::table_at(PageTable::pte_addr(pdpte));
+            let pde = pd.entries[pd_idx];
+            if !fold(&mut eff, pde) {
+                return None;
+            }
+            if PageTable::pte_huge(pde) {
+                // 2 MiB leaf.
+                if eff & required != required {
+                    return None;
+                }
+                let base = PageTable::pte_addr(pde);
+                let offset = virt.as_u64() & 0x1FFFFF;
+                return base.as_u64().checked_add(offset).map(PhysAddr::new);
+            }
+
+            let pt = Self::table_at(PageTable::pte_addr(pde));
+            let pte = pt.entries[pt_idx];
+            if !fold(&mut eff, pte) {
+                return None;
+            }
+            if eff & required != required {
+                return None;
+            }
+
+            let base = PageTable::pte_addr(pte);
+            base.as_u64().checked_add(virt.page_offset()).map(PhysAddr::new)
+        }
+    }
+
     /// Snapshot all available translation levels for `virt` without modifying
     /// the address space.  This is intended for pre-entry diagnostics.
     ///
@@ -920,11 +1000,18 @@ pub fn self_test() {
 
 // ─── VSpace Affinity Tracking ──────────────────────────────────────────
 
+use crate::cap::capability::{ObjectHandle, OWNER_ROOT_NONE};
 use crate::mm::tlb::CpuMask;
 
 pub struct VSpaceRecord {
     pub root: PhysAddr,
-    pub owner_cspace_root: u64,
+    /// L13-6: generation-exact `(id, generation)` handle of the
+    /// registering CSpace's root. The bare-id stamp it replaces let a
+    /// recycled root slot keep a dead owner's record alive — deferring
+    /// the orphan reclaim to the newer occupant's teardown. With the
+    /// handle the sweep's `cspace_root_live` verdict is terminal at the
+    /// stamped owner's death.
+    pub owner_cspace_root: ObjectHandle,
     pub affinity: CpuMask,
     /// L13-T1: destroy-in-progress claim. Set and read only under the
     /// CREATED_VSPACES lock, so the claim is atomic with the
@@ -1028,17 +1115,22 @@ pub fn unpin_vspace_walk(root: PhysAddr) {
 /// L13-T3: per-owner VSpace quota. The 128-slot registry is shared by
 /// every CSpace, so one process repeatedly calling `SYS_VSPACE_CREATE`
 /// (or spawning components it then abandons) could starve every other
-/// agent's address-space creation. `owner_cspace_root == 0` names an
-/// unattributed kernel/test record — unreachable from userland (the
-/// syscall path always attributes the caller's live CSpace root) — and
-/// is exempt so bootstrap bookkeeping cannot wedge itself.
+/// agent's address-space creation. `owner_cspace_root == OWNER_ROOT_NONE`
+/// (`id == 0`) names an unattributed kernel/test record — unreachable
+/// from userland (the syscall path always attributes the caller's live
+/// CSpace root) — and is exempt so bootstrap bookkeeping cannot wedge
+/// itself.
 ///
 /// Observed legitimate usage is ~10 records for init across the whole
 /// boot (registry + echo + console + shell + agents + test paths), so
 /// 16 leaves headroom while staying tight enough to matter.
+///
+/// L13-6: `owner` is the registrar's generation-exact root handle —
+/// quota counts the exact instance, so a dead owner's surviving
+/// records never eat a slot re-occupant's quota (and vice versa).
 pub const MAX_VSPACES_PER_OWNER: usize = 16;
 
-pub fn register_vspace(root: PhysAddr, owner_cspace_root: u64) -> bool {
+pub fn register_vspace(root: PhysAddr, owner: ObjectHandle) -> bool {
     // L13-T3: fail closed before slot allocation — a refused create is
     // rolled back by the caller, so a quota breach is a clean refusal,
     // not a leak. The whole registry hold is a pure scan/mutate (no
@@ -1058,11 +1150,11 @@ pub fn register_vspace(root: PhysAddr, owner_cspace_root: u64) -> bool {
         {
             return true;
         }
-        let over_quota = owner_cspace_root != 0
+        let over_quota = owner != OWNER_ROOT_NONE
             && registry
                 .iter()
                 .flatten()
-                .filter(|entry| entry.owner_cspace_root == owner_cspace_root)
+                .filter(|entry| entry.owner_cspace_root == owner)
                 .count()
                 >= MAX_VSPACES_PER_OWNER;
         if over_quota {
@@ -1073,7 +1165,7 @@ pub fn register_vspace(root: PhysAddr, owner_cspace_root: u64) -> bool {
                 if slot.is_none() {
                     *slot = Some(VSpaceRecord {
                         root,
-                        owner_cspace_root,
+                        owner_cspace_root: owner,
                         affinity: CpuMask::new(0),
                         destroying: false,
                         walk_pins: 0,
@@ -1090,12 +1182,24 @@ pub fn register_vspace(root: PhysAddr, owner_cspace_root: u64) -> bool {
         }
     };
     match outcome {
-        Outcome::Registered => true,
+        Outcome::Registered => {
+            // LANE-09 probe (feature-gated): surface the post-register
+            // record count so a scripted failed-spawn run can assert
+            // CREATED_VSPACES growth/reclaim on the serial log. Count
+            // taken in a fresh lock acquisition — the registry is a
+            // strict leaf lock, never held across the print.
+            #[cfg(feature = "lane09-spawn-rollback-probe")]
+            {
+                let n = CREATED_VSPACES.lock().iter().flatten().count();
+                crate::serial_println!("[VMM] vspace-register ok: records-live={}", n);
+            }
+            true
+        }
         Outcome::QuotaRefused => {
             crate::serial_println!(
                 "[VMM] per-owner VSpace quota {} reached (owner cspace {})",
                 MAX_VSPACES_PER_OWNER,
-                owner_cspace_root
+                owner.id
             );
             false
         }
@@ -1255,17 +1359,33 @@ pub(crate) fn destroy_vspace_registered(
 /// Orphan-sweep entry: destroy only when a record for `root` still
 /// exists AND still names `owner` — a stale snapshot may name a root
 /// whose record was recycled under a different owner between the
-/// sweep's scan and this call.
+/// sweep's scan and this call. `owner` is the generation-exact handle
+/// snapshotted from the record (L13-6).
 pub(crate) fn destroy_vspace_orphan(
     root: PhysAddr,
-    owner: u64,
+    owner: ObjectHandle,
+) -> Result<DestroyVSpaceReport, &'static str> {
+    destroy_vspace_checked(root, Some(owner), true)
+}
+
+/// `SYS_VSPACE_DESTROY` entry (LANE-09 SpawnGuard teardown): destroy
+/// only while the registry still holds a record for `root` AND that
+/// record still names `owner` — the caller's live CSpace root — so an
+/// agent can tear down only the address spaces it created itself.
+/// Same atomic claim as the orphan sweep; a refused claim (record
+/// released, owner mismatch, live CPU affinity, mid-destroy, walk-pinned)
+/// leaves the record intact for a later attempt — the caller reports
+/// the bounded residual rather than a half-freed address space.
+pub(crate) fn destroy_vspace_owned(
+    root: PhysAddr,
+    owner: ObjectHandle,
 ) -> Result<DestroyVSpaceReport, &'static str> {
     destroy_vspace_checked(root, Some(owner), true)
 }
 
 fn destroy_vspace_checked(
     root: PhysAddr,
-    expected_owner: Option<u64>,
+    expected_owner: Option<ObjectHandle>,
     require_record: bool,
 ) -> Result<DestroyVSpaceReport, &'static str> {
     if root.as_u64() == 0 || !root.is_aligned() {
@@ -1292,7 +1412,7 @@ fn destroy_vspace_checked(
 /// proceed unclaimed: only their creator knows them.
 fn claim_vspace_destroy(
     root: PhysAddr,
-    expected_owner: Option<u64>,
+    expected_owner: Option<ObjectHandle>,
     require_record: bool,
 ) -> Result<(), &'static str> {
     let mut registry = CREATED_VSPACES.lock();
@@ -1453,6 +1573,16 @@ fn destroy_vspace_reclaim(root: PhysAddr) -> Result<DestroyVSpaceReport, &'stati
     // edge as `cap_owns_phys` above: CAP_SPACE is taken for the call only.
     crate::cap::space::drop_dead_vspace_records(root);
 
+    // LANE-09 probe (feature-gated): the post-teardown record count —
+    // next to each `[loader] spawn rollback` marker this is the
+    // CREATED_VSPACES state the spawn-failure evidence needs. Fresh lock
+    // acquisition; the registry is a strict leaf lock.
+    #[cfg(feature = "lane09-spawn-rollback-probe")]
+    {
+        let n = CREATED_VSPACES.lock().iter().flatten().count();
+        crate::serial_println!("[VMM] vspace-destroy ok: records-live={}", n);
+    }
+
     // R0.1D reasoning (review refinement): the active-affinity guard above
     // means no CPU holds this VSpace in CR3 — and any CPU that previously
     // ran it reloaded CR3 on the next switch, which flushes all non-global
@@ -1483,9 +1613,13 @@ static VSPACE_ORPHAN_SWEEP_ACTIVE: AtomicBool = AtomicBool::new(false);
 /// Orphan definition (all required):
 ///   * `affinity == 0`   — not live on any CPU (re-checked inside
 ///                         `destroy_vspace`'s guards anyway);
-///   * owner != 0        — unattributed kernel records are never swept;
-///   * owner cnode dead  — no live CSpace can prove ownership via
-///                         `caller_can_use_vspace` again;
+///   * owner attributed  — unattributed kernel records are never swept;
+///   * owner handle dead — the stamped `(id, generation)` no longer
+///                         names the slot's occupant: the owning CSpace
+///                         is gone even when a recycled slot id still
+///                         reads live (L13-6 closes the bare-id
+///                         deferral), and no live CSpace can prove
+///                         ownership via `caller_can_use_vspace` again;
 ///   * no thread names it — a record's owner is the *registrar's* CSpace
 ///                         (e.g. init creates the agents' VSpaces); a dead
 ///                         registrar with live tenants must keep the
@@ -1519,10 +1653,10 @@ pub fn sweep_dead_owner_vspaces() -> usize {
         return 0;
     }
     let mut reclaimed = 0usize;
-    // Bounded snapshot — 128 records × (u64 root, u64 owner). PhysAddr is
-    // a transparent u64 newtype; keep raw u64s so the stack frame is
-    // obvious.
-    let mut candidates = [(0u64, 0u64); 128];
+    // Bounded snapshot — 128 records × (u64 root, owner handle). PhysAddr
+    // is a transparent u64 newtype; keep raw u64s so the stack frame is
+    // obvious. The owner is the generation-exact stamp (L13-6).
+    let mut candidates = [(0u64, OWNER_ROOT_NONE); 128];
     let mut count = 0usize;
     {
         let registry = CREATED_VSPACES.lock();
@@ -1533,7 +1667,7 @@ pub fn sweep_dead_owner_vspaces() -> usize {
             if entry.affinity.load() != 0 {
                 continue;
             }
-            if entry.owner_cspace_root == 0 {
+            if entry.owner_cspace_root == OWNER_ROOT_NONE {
                 continue;
             }
             if entry.destroying {
@@ -1551,6 +1685,9 @@ pub fn sweep_dead_owner_vspaces() -> usize {
         if crate::sched::scheduler::pending_exit_names(root) {
             continue;
         }
+        // Generation-exact verdict: a slot recycled under a new
+        // generation cannot keep the stamped owner alive — the orphan
+        // is reclaimed now, not deferred to the re-occupant's death.
         if crate::cap::space::cspace_root_live(owner) {
             continue;
         }

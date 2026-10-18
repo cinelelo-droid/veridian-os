@@ -150,7 +150,7 @@ impl<'a> DeviceBroker<'a> {
             bundle: ResourceBundle {
                 dma_authority,
                 interrupt_route: None,
-                mmio: None,
+                mmio: [None; super::resource::MAX_MMIO_GRANTS_PER_DEVICE],
             },
             driver: (),
             _state: core::marker::PhantomData,
@@ -331,7 +331,18 @@ impl<'a> DeviceBroker<'a> {
     /// driver-domain). Validates the device lifecycle, the range shape
     /// (page-aligned base, non-zero page-multiple length, no overflow,
     /// within the physical address space), and enforces broker-wide
-    /// non-overlap: two devices never hold overlapping MMIO.
+    /// non-overlap: no MMIO grant may overlap another, INCLUDING this
+    /// device's own earlier grants.
+    ///
+    /// Lane-08 (MSI-X multi-BAR): a single device may hold up to
+    /// [`super::resource::MAX_MMIO_GRANTS_PER_DEVICE`] disjoint MMIO
+    /// grants — the QEMU virtio-blk-pci register file lives in BAR4 while
+    /// its MSI-X table+PBA live in BAR1, and both windows must be
+    /// granted before MSI-X can be programmed. The bound replaces the
+    /// old single-issuance rule; the session's bundle mirrors it
+    /// (`receive_mmio` fills the same bounded slot array), and the
+    /// revoke/release ledgers already sweep every entry owned by the
+    /// device, so the revocation story is unchanged per grant.
     pub fn deliver_mmio(
         &mut self,
         id: DeviceId,
@@ -358,15 +369,22 @@ impl<'a> DeviceBroker<'a> {
             return Err(BrokerError::InvalidMmioRange);
         }
 
+        let mut device_grants = 0usize;
         for i in 0..self.issued_mmio_count {
             let (owner, b, l) = self.issued_mmio[i];
             if owner == Some(id) {
-                return Err(BrokerError::ResourceAlreadyDelivered);
+                device_grants += 1;
             }
             // Half-open interval overlap: [base, end) vs [b, b + l).
+            // Checked against EVERY issued grant — a device may not
+            // double-grant its own live window either (the second grant
+            // is for a DIFFERENT BAR, not a second copy of the first).
             if base < b + l && b < end {
                 return Err(BrokerError::MmioRangeConflict);
             }
+        }
+        if device_grants >= super::resource::MAX_MMIO_GRANTS_PER_DEVICE {
+            return Err(BrokerError::ResourceAlreadyDelivered);
         }
 
         if self.issued_mmio_count >= MAX_ISSUED_MMIO {
@@ -533,8 +551,17 @@ impl<'a> DeviceBroker<'a> {
         &mut self,
         session: DriverSession<MAX_RANGES, S, D>,
     ) -> Result<(), BrokerError> {
-        let index = self.find_index(session.id)?;
+        // A refused revoke still retires the session — that contract
+        // covers the UnknownDevice arm too: the spent handle must drop
+        // defused, not panic on an armed DropBomb.
         let mut session = session;
+        let index = match self.find_index(session.id) {
+            Ok(index) => index,
+            Err(error) => {
+                session.bomb.defuse();
+                return Err(error);
+            }
+        };
         if self.states[index] != DeviceLifecycle::Bound
             && self.states[index] != DeviceLifecycle::Active
         {
@@ -551,10 +578,14 @@ impl<'a> DeviceBroker<'a> {
         self.attachment_issued[index] = false;
         self.attachment_domain[index] = None;
         // F-9: the revoked device's attachment epoch advances — a token
-        // minted before revocation can never equal a later one.
-        self.attachment_epoch[index] = self.attachment_epoch[index]
-            .checked_add(1)
-            .ok_or(BrokerError::DeviceCapacityExceeded)?;
+        // minted before revocation can never equal a later one. The bump
+        // cannot fail the transition: the state is already Revoked and an
+        // early `?` here would drop the armed session while leaving the
+        // device half-revoked. Epoch saturation matches
+        // `release_provisioned` (u64::MAX cycles are unreachable).
+        let _ = self.attachment_epoch[index].checked_add(1).map(|e| {
+            self.attachment_epoch[index] = e;
+        });
         let mut retained = 0;
         for read in 0..self.issued_mmio_count {
             if self.issued_mmio[read].0 != Some(session.id) {

@@ -18,7 +18,7 @@ mod tests {
     use crate::mm::vmm::{self, PageTableManager};
     use crate::sched::scheduler;
 
-    static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    use crate::test_sync::SHARED_STATE as TEST_LOCK;
 
     fn setup_usable_ram() {
         unsafe {
@@ -129,7 +129,11 @@ mod tests {
         // The mapper's VSpace V: registered, with F mapped at `va`.
         let vspace = PhysAddr::new(0x0300_0000);
         let va = VirtAddr::new(0x0000_0040_0000);
-        vmm::register_vspace(vspace, root);
+        // L13-6: generation-exact owner stamp for the mirror record.
+        let root_handle = space
+            .test_handle_for(CapType::CNode, root)
+            .expect("live root handle");
+        vmm::register_vspace(vspace, root_handle);
         let mut pt = PageTableManager::new_for_process(vspace);
         pt.map_page(va, frame_phys);
 
@@ -192,7 +196,7 @@ mod tests {
         let vspace = PhysAddr::new(0x0301_0000);
         let stack_phys = PhysAddr::new(0x0088_8000);
         let stack_va = 0x0000_7F00_0000u64;
-        vmm::register_vspace(vspace, 0);
+        vmm::register_vspace(vspace, crate::cap::capability::OWNER_ROOT_NONE);
         let mut pt = PageTableManager::new_for_process(vspace);
         pt.map_page(VirtAddr::new(stack_va), stack_phys);
 
@@ -226,7 +230,7 @@ mod tests {
         let vspace2 = PhysAddr::new(0x0302_0000);
         let stack2_phys = PhysAddr::new(0x0089_0000);
         let stack2_va = 0x0000_7F10_0000u64;
-        vmm::register_vspace(vspace2, 0);
+        vmm::register_vspace(vspace2, crate::cap::capability::OWNER_ROOT_NONE);
         PageTableManager::new_for_process(vspace2)
             .map_page(VirtAddr::new(stack2_va), stack2_phys);
         *scheduler::THREADS[6].lock() = Some(scheduler::ThreadEntry {
@@ -303,10 +307,14 @@ mod tests {
         let va = VirtAddr::new(0x0000_0040_0000);
         assert!(!vmm::vspace_is_registered(vspace));
         PageTableManager::new_for_process(vspace).map_page(va, frame_phys);
+        // L13-6: the mapping's mapper stamp is generation-exact.
+        let root_handle = space
+            .test_handle_for(CapType::CNode, root)
+            .expect("live root handle");
         space
             .frame_object_mut(frame_id)
             .expect("frame object mut")
-            .add_mapping(vspace, va.as_u64(), 0x1, root);
+            .add_mapping(vspace, va.as_u64(), 0x1, root_handle);
 
         // Revoke the only frame cap: the mapping record's owner is
         // unregistered — unprovable — so the frame MUST be retained, not
@@ -478,8 +486,9 @@ mod tests {
         .expect("read sched/scheduler.rs");
         let dt = sched_src.find("pub fn delete_thread").expect("delete_thread");
         // L13-2 widened the window: the walk-pin version of the guard adds
-        // pin/unpin pairs ahead of the free site.
-        let window = &sched_src[dt..(dt + 12000).min(sched_src.len())];
+        // pin/unpin pairs ahead of the free site. Widened again post-L07
+        // (the dead-endpoint sweep grew the body past 12000 chars).
+        let window = &sched_src[dt..(dt + 16000).min(sched_src.len())];
         // L13-2: the dead-VSpace check is now a held walk pin — it subsumes
         // the liveness read AND keeps the tables live across the unmap.
         let dead_check = window

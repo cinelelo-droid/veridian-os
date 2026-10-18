@@ -24,6 +24,14 @@
 //!   answers every well-formed command with
 //!   `ExecResultPayload::not_implemented` (ENOSYS). No execution path
 //!   exists; see `docs/phase-11_5-gcp-exec-proposal.md`.
+//! - [`channel`] — transport-bound session pump: one
+//!   [`StreamDecoder`](adapter::StreamDecoder) (guest → host), one
+//!   [`Negotiation`](state::Negotiation), one bounded TX queue
+//!   (host → guest), the admission layer that binds the
+//!   ledger/tracker/telemetry machines once `Ready` commits, plus the
+//!   refusal policy for unadmitted extension frames. This is the feed
+//!   point a hypervisor exit handler drives — today the SVM COM1 UART
+//!   model.
 
 #![allow(dead_code)]
 #![allow(unused_imports)]
@@ -33,6 +41,7 @@ pub mod state;
 pub mod adapter;
 #[cfg(feature = "gcp-exec")]
 pub mod exec;
+pub mod channel;
 
 #[cfg(test)]
 mod fuzz_harness;
