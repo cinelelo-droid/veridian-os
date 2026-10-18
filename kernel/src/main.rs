@@ -45,6 +45,10 @@ mod virtio;
 // veridian-guest-control-proto-sandbox @ b82993ae. Feature-gated; dependency-free.
 #[cfg(feature = "guest-control")]
 mod guest_control;
+// Lane 05: QEMU-reachable GCP endpoint — GuestChannel bound to the
+// physical COM2 transport, pumped from the BSP idle loop. Default off.
+#[cfg(feature = "gcp-serial")]
+mod gcp_serial;
 
 use veridian_shared::BootInfo;
 
@@ -1113,10 +1117,23 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
         kprintln!("[KERN] WARNING: No initrd found. System will idle.");
     }
 
+    // Lane 05 GCP-over-serial bridge (feature `gcp-serial`, default off):
+    // probe COM2 and arm the supervisor HELLO *before* the scheduler takes
+    // over — the pump runs from the idle loop below, so 'Scheduler
+    // started' still orders the armed marker ahead of any peer traffic.
+    #[cfg(feature = "gcp-serial")]
+    gcp_serial::init();
+
     // Start the scheduler for preemptive multitasking
     sched::scheduler::start();
 
     loop {
+        // GCP COM2 pump: drains UART RX into the channel decoder and the
+        // channel TX onto the wire. Runs once per idle-loop wake (the
+        // ~100 Hz tick + any IRQ); absent feature/port collapses to a
+        // single lock+check.
+        #[cfg(feature = "gcp-serial")]
+        gcp_serial::pump();
         unsafe {
             core::arch::asm!("hlt", options(nomem, nostack));
         }
