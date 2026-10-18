@@ -644,6 +644,34 @@ $MarkerProfiles = [ordered]@{
         '[GCP-BRIDGE] EXEC_COMMAND dispatched: ENOSYS ExecResult queued',
         '[GCP-BRIDGE] exec result frame on wire'
     )
+    # virtio-net (lane-08 MVP): the storage recipe plus
+    #   '-netdev user,id=n0 -device virtio-net-pci,netdev=n0,...' — the
+    # kernel-side net driver (KernelFeatures virtio-net) probes a second
+    # BDF through the same broker-grant + VT-d attach machinery as blk,
+    # negotiates VERSION_1+IOMMU_PLATFORM+MAC+STATUS only (no offload
+    # bits), programs split rx/tx queues on a PMM-backed DMA window, reads
+    # the negotiated MAC, emits an ARP request for SLIRP's 10.0.2.2
+    # gateway, and polls both used rings for completions. Markers are the
+    # blk provision anchors (two-BDF coexistence, no regression) then the
+    # ordered net chain ending at the rx proof. Polling-only: no MSI-X
+    # vector is programmed for the net queues — the honest limitation.
+    'virtio-net' = @(
+        '[BOOT] VeridianOS Bootloader',
+        '[KERN] VeridianOS boot',
+        '[PCI] device bdf=',
+        '[D1] blk device found',
+        '[PHASE4] virtio-pci transport initialized',
+        '[PHASE4] broker provisioned virtio-blk',
+        '[NET] device found bdf=',
+        '[NET] virtio-pci transport initialized',
+        '[NET] broker MMIO grant issued',
+        '[NET] dma window hpa=',
+        '[NET] virtio-net found mac=',
+        '[NET] device status DRIVER_OK',
+        '[NET] rx buffers posted n=4',
+        '[NET] tx ok',
+        '[NET] rx n='
+    )
 }
 
 # -- Helpers -------------------------------------------------------------
@@ -1142,6 +1170,25 @@ $GateProfiles = [ordered]@{
         Advisory       = $false  # lane08 churn row — three consecutive 33/33 runs on this branch -> promoted to blocking (same discipline as storage-d2)
         RequiresText   = "create-disk.ps1 -StorageD1 initramfs staging of virtio_blk_driver.elf + vfs_server.elf (lane02, merged ff5dfe7)"
         Notes          = 'storage-d2 chain + 12x write/sync/unmount/remount/readback churn (virtqueue + provider endpoint lifecycle soak)'
+    }
+    'virtio-net' = @{
+        KernelFeatures = 'virtio-net'
+        StorageD1      = $true   # create-disk auto-appends storage-d1; blk stays attached -> two-BDF VT-d coverage in one boot
+        Markers        = @('virtio-net')
+        QemuExtraArgs  = @(
+            '-machine', 'q35',
+            '-cpu', 'max',
+            '-device', 'intel-iommu,dma-translation=on',
+            '-drive', 'file={BLKIMG},if=none,id=testdrv,format=raw',
+            '-device', 'virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on',
+            '-netdev', 'user,id=n0',
+            '-device', 'virtio-net-pci,netdev=n0,disable-legacy=on,iommu_platform=on'
+        )
+        Smp            = 1
+        ScratchBlkImg  = $true
+        Advisory       = $true   # new row — flip to blocking after consecutive green runs (same discipline as storage-d2/d3)
+        RequiresText   = 'create-disk.ps1 -StorageD1 staging (merged ff5dfe7) + QEMU SLIRP user networking (-netdev user)'
+        Notes          = 'lane-08 virtio-net MVP: kernel-side net driver on a second VT-d BDF — MAC readout, ARP tx, polled rx proof'
     }
     'linux-guest-96m' = @{
         KernelFeatures = 'linux-guest-96m'

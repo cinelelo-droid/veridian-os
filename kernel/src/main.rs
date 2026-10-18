@@ -240,6 +240,11 @@ fn run_phase11a_probe(boot_info: &'static BootInfo) {
                         .map(|t| t.entries.as_slice())
                         .unwrap_or(&empty_mcfg);
                     virtio::boot_selftest::run_boot_test(mcfg_entries, &topology);
+                    // Lane-08 virtio-net MVP: kernel-side net bring-up on a
+                    // second BDF through the same broker/VT-d machinery.
+                    // Absent device -> honest SKIP marker; never blocks boot.
+                    #[cfg(feature = "virtio-net")]
+                    virtio::net_boot::run_net_boot_test(mcfg_entries, &topology);
                 }
                 // Step 9 PREP: bounded map/unmap/flush round-trip +
                 // fault-path self-test, after broker ownership and before
