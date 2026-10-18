@@ -2584,6 +2584,14 @@ fn sender_loop(endpoint_cptr: u64) -> ! {
         }
     }
 
+    // -- Lane-07: endpoint revoke-drain — revoking the last cap must
+    //    fail waiters parked on the freed object with
+    //    SYS_ERR_IPC_PEER_DEAD, never wedge them on a dead letter.
+    //    Fail-soft: bounded polls only.
+    if !validate_revoke_drain() {
+        print("[init] revoke-drain fixture incomplete (markers above)\n");
+    }
+
     // -- Phase 5: Notification and Fault Handling --
     if !validate_notification() {
         loop {
@@ -4034,6 +4042,152 @@ fn validate_service_lifecycle() {
         return;
     }
     print("[L07] lifecycle PASS\n");
+}
+
+// ── Lane-07 revoke-drain: the symmetric capability-revocation wedge ──
+//
+// `SYS_CNODE_REVOKE` on the last cap of an endpoint (or notification)
+// frees the OBJECT while threads can still be parked on it — the parked
+// waiters reference the object through the intrusive queue links, not
+// through a capability, so no cap refcount ever sees them. Without the
+// kernel drain those threads sleep on a dead letter forever: the cap is
+// gone, no send/recv can ever resolve to the object again, and the
+// block arms no timeout. This fixture parks a receiver and a queued
+// sender on two fresh endpoints, revokes both caps, and expects both
+// waiters to resume with `SYS_ERR_IPC_PEER_DEAD`.
+
+const L07_RD_RECV_ENDPOINT_SLOT: u64 = 146;
+const L07_RD_SEND_ENDPOINT_SLOT: u64 = 147;
+const L07_RD_RECV_TCB_SLOT: u64 = 148;
+const L07_RD_SEND_TCB_SLOT: u64 = 149;
+// 0 = untouched, L07_RD_ARMED = worker reached its park call, otherwise
+// the raw rax the drained syscall returned (SYS_ERR_IPC_PEER_DEAD on a
+// correct drain).
+const L07_RD_ARMED: u64 = 0xA0_11ED;
+static L07_RD_RECV_WITNESS: AtomicU64 = AtomicU64::new(0);
+static L07_RD_SEND_WITNESS: AtomicU64 = AtomicU64::new(0);
+
+/// Parked-receiver half: SYS_RECV with NO deadline — the drain must be
+/// the thing that wakes it, not a timeout.
+#[inline(never)]
+fn l07_revoke_recv_entry() -> ! {
+    L07_RD_RECV_WITNESS.store(L07_RD_ARMED, Ordering::Release);
+    let mut out = RecvOutput::new();
+    let r = recv_word(L07_RD_RECV_ENDPOINT_SLOT, &mut out);
+    L07_RD_RECV_WITNESS.store(r, Ordering::Release);
+    loop {
+        yield_now();
+    }
+}
+
+/// Queued-sender half: SYS_SEND to an endpoint nobody ever receives
+/// from — the send queues unbounded, the drain wakes it with the typed
+/// error.
+#[inline(never)]
+fn l07_revoke_send_entry() -> ! {
+    L07_RD_SEND_WITNESS.store(L07_RD_ARMED, Ordering::Release);
+    let r = send_words(L07_RD_SEND_ENDPOINT_SLOT, 0xBEEF, &[0xDEAD_CA11]);
+    L07_RD_SEND_WITNESS.store(r, Ordering::Release);
+    loop {
+        yield_now();
+    }
+}
+
+/// Lane-07 revoke-drain fixture — fail-soft like the lifecycle proof:
+/// every step logs a marker and a SKIP/FAIL never wedges the boot (the
+/// worker polls are strictly bounded). Returns true on PASS.
+fn validate_revoke_drain() -> bool {
+    if retype_endpoint(L07_RD_RECV_ENDPOINT_SLOT) == u64::MAX
+        || retype_endpoint(L07_RD_SEND_ENDPOINT_SLOT) == u64::MAX
+        || retype_tcb(L07_RD_RECV_TCB_SLOT) == u64::MAX
+        || retype_tcb(L07_RD_SEND_TCB_SLOT) == u64::MAX
+    {
+        print("[L07-REV] SKIP: cap retype failed\n");
+        return false;
+    }
+    if tcb_create(L07_RD_RECV_TCB_SLOT, 0) == u64::MAX
+        || tcb_configure(
+            L07_RD_RECV_TCB_SLOT,
+            l07_revoke_recv_entry as *const () as u64,
+            0,
+            0,
+            0,
+        ) == u64::MAX
+        || tcb_start(L07_RD_RECV_TCB_SLOT) == u64::MAX
+        || tcb_create(L07_RD_SEND_TCB_SLOT, 0) == u64::MAX
+        || tcb_configure(
+            L07_RD_SEND_TCB_SLOT,
+            l07_revoke_send_entry as *const () as u64,
+            0,
+            0,
+            0,
+        ) == u64::MAX
+        || tcb_start(L07_RD_SEND_TCB_SLOT) == u64::MAX
+    {
+        print("[L07-REV] SKIP: worker spawn failed\n");
+        return false;
+    }
+
+    // Bounded wait for both workers to reach their park syscalls, plus a
+    // settle margin so the park itself lands before the revoke.
+    for _ in 0..128 {
+        if L07_RD_RECV_WITNESS.load(Ordering::Acquire) == L07_RD_ARMED
+            && L07_RD_SEND_WITNESS.load(Ordering::Acquire) == L07_RD_ARMED
+        {
+            break;
+        }
+        yield_now();
+    }
+    for _ in 0..8 {
+        yield_now();
+    }
+
+    // The wedge fix under test: revoking the endpoint's last cap frees
+    // the object — every waiter still parked on it must be failed with
+    // SYS_ERR_IPC_PEER_DEAD and woken, not left on a dead letter.
+    if cnode_revoke(L07_RD_RECV_ENDPOINT_SLOT) == u64::MAX
+        || cnode_revoke(L07_RD_SEND_ENDPOINT_SLOT) == u64::MAX
+    {
+        print("[L07-REV] SKIP: endpoint revoke failed\n");
+        return false;
+    }
+    print("[L07-REV] endpoints revoked with waiters parked\n");
+
+    let mut recv_seen = 0u64;
+    let mut send_seen = 0u64;
+    for _ in 0..256 {
+        recv_seen = L07_RD_RECV_WITNESS.load(Ordering::Acquire);
+        send_seen = L07_RD_SEND_WITNESS.load(Ordering::Acquire);
+        if recv_seen != 0 && recv_seen != L07_RD_ARMED && send_seen != 0 && send_seen != L07_RD_ARMED {
+            break;
+        }
+        yield_now();
+    }
+
+    let mut ok = true;
+    if recv_seen == SYS_ERR_IPC_PEER_DEAD {
+        print("[L07-REV] parked receiver -> SYS_ERR_IPC_PEER_DEAD\n");
+    } else {
+        print("[L07-REV] FAIL: receiver woke with non-peer-dead result\n");
+        ok = false;
+    }
+    if send_seen == SYS_ERR_IPC_PEER_DEAD {
+        print("[L07-REV] queued sender -> SYS_ERR_IPC_PEER_DEAD\n");
+    } else {
+        print("[L07-REV] FAIL: sender woke with non-peer-dead result\n");
+        ok = false;
+    }
+
+    // Cleanup: both workers are parked in yield loops now — delete them.
+    let _ = tcb_suspend(L07_RD_RECV_TCB_SLOT);
+    let _ = tcb_delete(L07_RD_RECV_TCB_SLOT);
+    let _ = tcb_suspend(L07_RD_SEND_TCB_SLOT);
+    let _ = tcb_delete(L07_RD_SEND_TCB_SLOT);
+
+    if ok {
+        print("[L07-REV] revoke-drain PASS\n");
+    }
+    ok
 }
 
 extern "C" fn ai_daemon_entry() -> ! {

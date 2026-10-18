@@ -22,9 +22,11 @@ clients:
    DEREGISTER is required**, and the tombstone persists on repeat
    lookups. A suspended/faulted owner stays bound (a supervisor can
    still resume it).
-3. **Dependent call is bounded.** A CALL on the endpoint cap cached
-   before the kill returns `SYS_ERR_IPC_TIMEOUT` at the armed R15
-   deadline — a clean typed error, never an unbounded wait.
+3. **Dependent call fails fast on the dead latch.** A CALL on the
+   endpoint cap cached before the kill returns `SYS_ERR_IPC_PEER_DEAD`
+   immediately — deleting the service drained the endpoint and latched
+   it `server_dead`, so no waiter can wedge even without an armed
+   deadline.
 4. **Authorization is enforced.** Deregistration (and binding
    replacement) requires either the recorded owner TID (from the
    kernel-delivered `RecvOutput.sender_tid`) or the supervisor badge
@@ -44,10 +46,11 @@ clients:
 ## QEMU gate evidence
 
 `run-gate.ps1` (this directory) drives `tools/ci-boot-smoke.ps1` with a
-26-marker ordered profile plus `-ExtraShellSteps`.
+30-marker ordered profile plus `-ExtraShellSteps`.
 
-Latest run: **RESULT: PASS — all 26 ordered markers observed; all 7
-shell responses and fresh prompts observed** (build 11.3s + boot 28.6s).
+Latest run: **RESULT: PASS — all 30 ordered markers observed; all 7
+shell responses and fresh prompts observed** (build 4.1s + boot 25.0s;
+all L07 markers by ~8s, L07-REV at ~22.5s, L07-EMB done ~24.1s).
 
 Key serial lines (see `qemu-lifecycle-pass.serial.txt`):
 
@@ -61,17 +64,24 @@ Key serial lines (see `qemu-lifecycle-pass.serial.txt`):
 158  [L07] unprivileged deregister denied        (dead owner: still DENIED)
 162  [L07] dead-name lookup -> not-found (lazy tombstone, no deregister)
 165  [L07] tombstone persists (repeat lookup -> not-found)
-166  [L07] dependent bounded call -> SYS_ERR_IPC_TIMEOUT
+166  [L07] dependent call -> SYS_ERR_IPC_PEER_DEAD  (dead-latched endpoint:
+                                                  immediate typed error,
+                                                  no deadline needed)
 169  [l07-svc] online            (respawned instance — NO dereg needed)
 173  [l07-svc] registered svc-dead
 178  [L07] respawn re-register + call OK
 182  [L07] supervisor deregister OK; dead-name lookup -> not-found
 183  [L07] lifecycle PASS
 ...
-485-700  [L07-EMB] ... embedded registry_srv twin: same sequence —
+440  [L07-REV] endpoints revoked with waiters parked
+441  [L07-REV] parked receiver -> SYS_ERR_IPC_PEER_DEAD
+442  [L07-REV] queued sender -> SYS_ERR_IPC_PEER_DEAD
+443  [L07-REV] revoke-drain PASS
+...
+508-531  [L07-EMB] ... embedded registry_srv twin: same sequence —
          denied → kill → survives → lazy tombstone → persists →
-         bounded send timeout → respawn re-register + echo roundtrip →
-         supervisor dereg → [L07-EMB] lifecycle PASS
+         dependent send PEER_DEAD → respawn re-register + echo
+         roundtrip → supervisor dereg → [L07-EMB] lifecycle PASS
 ```
 
 Files:
@@ -163,8 +173,8 @@ and its `u64::MAX` fold makes it fail-closed for the sweep.
 - Stale-name lookup succeeding is **no longer intended**: the lazy
   tombstone makes a dead binding unresolvable without explicit
   deregistration. The stale-cap window that remains is a dependent's
-  already-deposited endpoint cap — bounded by the R15 deadline to the
-  typed `SYS_ERR_IPC_TIMEOUT`.
+  already-deposited endpoint cap — it fails immediately with the typed
+  `SYS_ERR_IPC_PEER_DEAD` on the dead-latched endpoint.
 - REGISTER on a dead-but-not-yet-swept name still answers DENIED to a
   non-owner (the stranger-gate is unchanged); the name frees on the
   next LOOKUP sweep or supervisor DEREGISTER. That is the pre-existing

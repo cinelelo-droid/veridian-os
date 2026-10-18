@@ -930,6 +930,108 @@ impl IpcEndpoint {
         count
     }
 
+    /// L07 revoke-drain: the endpoint OBJECT itself is dying — its last
+    /// capability was removed (`SYS_CNODE_REVOKE`, CSpace destroy, or the
+    /// orphan sweep) and `free_residual_object` clears the registry slot
+    /// right after this call. Unlike `dead_server_drain` there is NO
+    /// surviving receiver to inherit the mark: every waiter still parked
+    /// on the object — queued sender AND parked receiver — is orphaned
+    /// permanently, because a dead cap can never resolve to the object
+    /// again. Each live waiter is failed with `error`
+    /// (`SYS_ERR_IPC_PEER_DEAD`), the same bounded typed failure a
+    /// dead-server caller gets.
+    ///
+    /// `server_dead` is latched as a belt-and-suspenders dead-letter
+    /// marker for any code path still holding a `&mut IpcEndpoint`
+    /// snapshot of the dying object. Both queues are unlinked
+    /// completely — the queues die with the object, so no wait link may
+    /// survive it (a stale `prev_blocked`/`next_blocked` on a recycled
+    /// TCB slot would refuse its next IPC enqueue forever). Dead or
+    /// timed-out entries are unlinked without a wake: their own
+    /// delete/timeout paths own them.
+    ///
+    /// Must be called under the CAP_SPACE hold that owns
+    /// `space.endpoints` — the `THREADS[i].lock()` pairs taken here
+    /// honour the CAP_SPACE -> THREADS order. The collected peers ride
+    /// `PENDING_IPC_WAKES` so the caller's generation-gated unblocks run
+    /// only after CAP_SPACE is released (collect-then-unblock, the same
+    /// discipline as `fail_dead_server_endpoints`).
+    pub fn object_dead_drain(
+        &mut self,
+        error: u64,
+        woken: &mut heapless::Vec<PoppedPeer, MAX_THREADS>,
+    ) -> usize {
+        self.last_receiver = None;
+        self.server_dead = true;
+        #[cfg(feature = "pi-inheritance")]
+        {
+            self.pi_counterpart = None;
+        }
+        let mut count =
+            Self::drain_dead_queue(&mut self.send_head, &mut self.send_tail, true, error, woken);
+        count +=
+            Self::drain_dead_queue(&mut self.recv_head, &mut self.recv_tail, false, error, woken);
+        count
+    }
+
+    /// Unlink-everything walk for `object_dead_drain`: the queue dies
+    /// with the object, so EVERY entry is removed — live or not — then
+    /// the live ones are stamped where their resume shape reads the
+    /// result and collected into `woken`. Senders get
+    /// `pending_send_error` (the SYS_SEND resume slot) AND the saved
+    /// frame's `rax` (the queued SYS_CALL sender's resume reads the
+    /// frame); parked receivers get the saved frame's `rax` only — the
+    /// SYS_RECV/REPLY_RECV resume reads it when `take_pending_ipc`
+    /// returns empty. `reply_thread` is cleared either way so no dead
+    /// name survives the teardown. Returns the number of waiters queued
+    /// for wake.
+    fn drain_dead_queue(
+        head: &mut Option<usize>,
+        tail: &mut Option<usize>,
+        sending: bool,
+        error: u64,
+        woken: &mut heapless::Vec<PoppedPeer, MAX_THREADS>,
+    ) -> usize {
+        let mut count = 0usize;
+        let mut cur = *head;
+        *head = None;
+        *tail = None;
+        for _ in 0..MAX_THREADS {
+            let Some(idx) = cur else { break };
+            let next = if let Some(ref mut entry) = *THREADS[idx].lock() {
+                let next = entry.tcb.next_blocked;
+                entry.tcb.prev_blocked = None;
+                entry.tcb.next_blocked = None;
+                if Self::is_live_waiter(entry, sending) {
+                    if sending {
+                        entry.tcb.pending_send_error = Some(error);
+                    }
+                    entry.tcb.reply_thread = None;
+                    let f = entry.tcb.syscall_frame;
+                    if f != 0 {
+                        unsafe {
+                            (*(f as *mut crate::syscall::abi::SyscallFrame)).rax = error;
+                        }
+                    }
+                    let _ = woken.push(PoppedPeer {
+                        idx,
+                        generation: entry.tcb.generation,
+                    });
+                    count += 1;
+                }
+                Some(next)
+            } else {
+                // An empty THREADS slot mid-queue breaks the forward
+                // walk — its own delete path already unlinked it under
+                // this same CAP_SPACE hold; stop here.
+                None
+            };
+            let Some(next) = next else { break };
+            cur = next;
+        }
+        count
+    }
+
     /// Bounded diagnostic snapshot for feature-gated IPC tracing.
     pub fn queue_lengths(&self) -> (usize, usize) {
         fn count_from(mut current: Option<usize>) -> usize {
