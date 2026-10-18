@@ -1451,9 +1451,15 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
         SYS_TCB_CREATE => {
             // RDI = TCB CPtr (must be unbound)
             // RSI = initial user arg0
-            // RDX = reserved (must be zero)
-            if frame.rdx != 0 {
-                crate::serial_println!("[SYSCALL] SYS_TCB_CREATE: reserved argument must be zero");
+            // RDX = packed argv descriptor: (len << 48) | page_va;
+            //       0 = no args (the pre-L03-argv reserved-zero contract,
+            //       so every extant caller is already compliant).
+            let user_argv = frame.rdx;
+            if veridian_shared::syscall_abi::unpack_user_argv(user_argv).is_none() {
+                crate::serial_println!(
+                    "[SYSCALL] SYS_TCB_CREATE: malformed argv descriptor {:#x}",
+                    user_argv
+                );
                 return u64::MAX;
             }
 
@@ -1505,6 +1511,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 cspace_root,
                 vspace_root,
                 frame.rsi,
+                user_argv,
             ) {
                 Ok(idx) => idx,
                 Err(err) => {
@@ -6758,6 +6765,7 @@ fn test_ioport_recompute() {
         128,
         root_cap.clone(),
         crate::mm::vmm::active_pml4(),
+        0,
         0,
     )
     .expect("managed thread for T8b");
