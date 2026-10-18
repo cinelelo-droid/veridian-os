@@ -1975,8 +1975,22 @@ try {
                 # anchor spans B*123 + BS + BEL + newline + notice,
                 # all paced bytes, no reliance on the output burst.
                 @{ Command = 'echo ' + ('B' * 123) + [char]27 + '[D' + 'Z'
-                   Expected = '[line truncated at 128 bytes]' }
+                   Expected = '[line truncated at 128 bytes]' },
 
+                # Lane-01 r5: kernel log ring (`dmesg`). The verb drains
+                # the kernel's byte-exact COM1 mirror via SYS_KLOG_READ
+                # and renders the last 768 B plus a 'dmesg: last N of M
+                # new bytes' trailer — the semantic anchor is the
+                # trailer, not tail content (c2p drops bytes under the
+                # registry flood; the trailer itself can split mid-token
+                # — the matcher's tag-strip heals it). `dmesg -c` drains
+                # without printing (read cursor -> write head); the
+                # follow-up `dmesg` then sees ONLY the post-clear delta,
+                # so 'cleared' surfacing there proves the mirror also
+                # captured the -c reply itself byte-exact.
+                @{ Command = 'dmesg'; Expected = 'dmesg: last' },
+                @{ Command = 'dmesg -c'; Expected = 'dmesg: cleared' },
+                @{ Command = 'dmesg'; Expected = 'cleared' },
 
                 # Row-0 filler for the natural-exit proof below: prior
                 # kill steps left every row free, so this hello claims
