@@ -236,6 +236,21 @@ pub enum UnmapError {
     ShootdownFailed(crate::mm::tlb::TlbShootdownError),
 }
 
+/// Outcome of a map. `Refused` installed nothing at the leaf (page-table
+/// OOM — intermediate tables may still have been allocated, same as
+/// `map_page_no_flush` always could). `ShootdownFailed` means the leaf
+/// PTE *was* installed, the acknowledged shootdown did not complete, and
+/// the leaf has been rolled back (cleared): a remote CPU may still hold
+/// a stale translation of the VA, so — exactly like
+/// `UnmapError::ShootdownFailed` — the R0.1D contract forbids reclaiming
+/// the frame on this path. A caller that frees the frame anyway risks a
+/// remote CPU writing through its stale entry into a recycled frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MapError {
+    Refused(&'static str),
+    ShootdownFailed(crate::mm::tlb::TlbShootdownError),
+}
+
 impl PageTableManager {
     /// Create an uninitialized manager.
     pub const fn empty() -> Self {
@@ -487,23 +502,41 @@ impl PageTableManager {
     /// Map a single 4 KiB page.
     ///
     /// Creates intermediate page tables as needed (allocating from PMM).
-    /// Enforces W^X: panics if both WRITABLE and executable (no NO_EXECUTE).
-    pub fn map_page(&mut self, virt: VirtAddr, phys: PhysAddr, flags: PageFlags) -> Result<(), &'static str> {
+    /// Enforces W^X: panics if both WRITABLE and executable (no
+    /// NO_EXECUTE) — a kernel-contract invariant: every ring-3-visible
+    /// flag source is pre-gated (`decode_frame_page_flags`, the
+    /// SYS_VSPACE_MAP_ANON W+X refusal), so this panic cannot be
+    /// reached with user-controlled flags.
+    ///
+    /// On `MapError::ShootdownFailed` the leaf was installed then rolled
+    /// back — nothing is left in the tables, but a remote CPU may retain
+    /// a stale translation, so the frame must be retained, never freed.
+    pub fn map_page(&mut self, virt: VirtAddr, phys: PhysAddr, flags: PageFlags) -> Result<(), MapError> {
         let _page_table_edit = PAGE_TABLE_EDIT_LOCK.lock();
-        self.map_page_no_flush(virt, phys, flags)?;
+        self.map_page_no_flush(virt, phys, flags).map_err(MapError::Refused)?;
 
         // Invalidate TLB for this page coherently across cores.
-        super::tlb::flush_vspace_invalidations_batched(
+        //
+        // LANE-09: a failed shootdown is ring-3 reachable on SMP — the
+        // map verbs (SYS_FRAME_MAP, SYS_VSPACE_MAP_FRAME/ANON,
+        // SYS_FRAME_PROTECT's re-map, SYS_TCB_CONFIGURE's stack
+        // provision) edit VSpaces that can be ACTIVE on another CPU,
+        // and a target CPU parked inside an IRQ-off IrqMutex hold (e.g.
+        // CAP_SPACE while spinning on PAGE_TABLE_EDIT_LOCK) cannot
+        // service the IPI for the whole ACK window. Panicking turned
+        // that transient remote wedge into total-kernel loss. Roll the
+        // leaf back instead — a refused map leaves nothing in the
+        // tables — and refuse typed: the frame's reclaimability is
+        // unproven, so callers must retain it (the
+        // UnmapError::ShootdownFailed contract), never free it.
+        if let Err(error) = super::tlb::flush_vspace_invalidations_batched(
             self.pml4_phys,
             &[virt],
             super::tlb_protocol::ShootdownOperation::Map,
-        )
-        .unwrap_or_else(|error| {
-            panic!(
-                "[TLB] map shootdown failed before mapping became reclaimable: {:?}",
-                error
-            )
-        });
+        ) {
+            let _ = self.unmap_page_no_flush(virt);
+            return Err(MapError::ShootdownFailed(error));
+        }
         Ok(())
     }
 

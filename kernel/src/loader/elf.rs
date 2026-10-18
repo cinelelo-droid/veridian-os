@@ -344,10 +344,21 @@ pub fn load_elf(elf_data: &[u8], pml4_phys: PhysAddr, cache_color: Option<usize>
                     // teardown walk to find — so it must be freed here
                     // or it leaks (same rule SYS_VSPACE_MAP_ANON's
                     // map-failure arm follows).
-                    if vspace.map_page(vaddr, frame, seg_flags).is_err() {
-                        serial_println!("[ELF] segment map: page table OOM");
-                        let _ = crate::mm::pmm::PMM.lock().free(frame, 0);
-                        return None;
+                    match vspace.map_page(vaddr, frame, seg_flags) {
+                        Ok(()) => {}
+                        Err(crate::mm::vmm::MapError::Refused(_)) => {
+                            serial_println!("[ELF] segment map: page table OOM");
+                            let _ = crate::mm::pmm::PMM.lock().free(frame, 0);
+                            return None;
+                        }
+                        Err(crate::mm::vmm::MapError::ShootdownFailed(_)) => {
+                            // Unreachable on a never-scheduled VSpace —
+                            // the shootdown targets only the initiator —
+                            // but if it ever fired the frame must be
+                            // RETAINED (stale-remote contract), not freed.
+                            serial_println!("[ELF] segment map: shootdown failed; frame retained");
+                            return None;
+                        }
                     }
                     if loaded_pages_count >= MAX_LOADED_PAGES {
                         serial_println!(

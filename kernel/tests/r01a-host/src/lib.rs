@@ -7047,6 +7047,7 @@ pub mod mm_frame_map_rights;
 /// LANE-09 (task): SYS_VSPACE_MAP_ANON fail-closed rollback — a mid-loop
 /// failure must unmap every page the call mapped and free their frames.
 pub mod mm_map_anon_atomic;
+pub mod mm_map_shootdown_refusal;
 
 // Lane 14 (sec-capiso): capability isolation security regression —
 // revoked/deleted caps are unusable, CSpace slot & cptr-addressing

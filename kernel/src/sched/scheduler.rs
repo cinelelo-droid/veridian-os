@@ -1707,6 +1707,19 @@ fn preempt_remote_if_needed(target_cpu: usize) {
 }
 
 /// Create a new user thread.
+///
+/// LANE-09 invariant pin — the `alloc_slot` expect is BOOT-ONLY, not
+/// ring-3 reachable: the only callers are `loader::spawn_user_process`
+/// (the init load, `main.rs`) and `component::consumer::spawn_component`
+/// (the embedded-manifest spawn pipeline — `consumer.rs` documents
+/// "there is no SYS_SPAWN"; components spawn at boot, never by
+/// syscall). The runtime thread-creation path an agent can actually
+/// reach is `SYS_TCB_CREATE` → `create_managed_user_thread`, which
+/// already refuses typed (`ok_or("no free thread slots")` → `u64::MAX`).
+/// Pool exhaustion at boot needs >252 threads in the init+manifest set —
+/// that is a boot-config defect, and a fail-closed halt is the
+/// established boot style. `Option` propagation would only move the
+/// panic to the two boot callers' own `expect`s.
 pub fn create_user_thread(
     name: &str,
     priority: u8,

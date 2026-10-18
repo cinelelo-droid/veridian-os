@@ -1134,8 +1134,23 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return Err("virtual address already mapped");
                 }
 
-                vmm.map_page(user_vaddr, frame_obj.phys_base(), page_flags)
-                    .map_err(|_| "page table allocation failed")?;
+                match vmm.map_page(user_vaddr, frame_obj.phys_base(), page_flags) {
+                    Ok(()) => {}
+                    Err(crate::mm::vmm::MapError::Refused(_)) => {
+                        return Err("page table allocation failed")
+                    }
+                    Err(crate::mm::vmm::MapError::ShootdownFailed(err)) => {
+                        // The leaf was rolled back inside map_page; the
+                        // frame stays cap-owned, so R0.1D's retain rule
+                        // needs nothing more here — the syscall just
+                        // refuses.
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_FRAME_MAP: TLB shootdown failed ({:?}); mapping rolled back",
+                            err
+                        );
+                        return Err("TLB shootdown failed; mapping rolled back");
+                    }
+                }
                 if !frame_obj.add_mapping(vspace_root, user_vaddr.as_u64(), frame.rdx, caller_root)
                 {
                     // Unreachable (capacity proven above under the same
@@ -1411,8 +1426,26 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             return Err("unmapped physical frame does not match capability");
                         }
 
-                        vmm.map_page(mapped_virt, frame_obj.phys_base(), page_flags)
-                            .map_err(|_| "page table allocation failed")?;
+                        match vmm.map_page(mapped_virt, frame_obj.phys_base(), page_flags) {
+                            Ok(()) => {}
+                            Err(crate::mm::vmm::MapError::Refused(_)) => {
+                                return Err("page table allocation failed")
+                            }
+                            Err(crate::mm::vmm::MapError::ShootdownFailed(err)) => {
+                                // The leaf was rolled back inside
+                                // map_page — the page is left unmapped,
+                                // same end state as the shootdown-failed
+                                // unmap arm above. The stale mapping
+                                // record is dropped lazily by the
+                                // translate-mismatch check on the next
+                                // pass.
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_FRAME_PROTECT: TLB shootdown failed ({:?}); page not re-mapped",
+                                    err
+                                );
+                                return Err("TLB shootdown failed; page not re-mapped");
+                            }
+                        }
                         if !frame_obj.update_mapping_flags(mapping, frame.rsi) {
                             return Err("frame mapping metadata missing");
                         }
@@ -2097,21 +2130,34 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
                 // Map into the target's VSpace.
                 let mut vmm = PageTableManager::new_for_process(vspace_root);
-                if vmm
-                    .map_page(
-                        stack_va,
-                        stack_phys,
-                        PageFlags::PRESENT
-                            | PageFlags::WRITABLE
-                            | PageFlags::USER
-                            | PageFlags::NO_EXECUTE,
-                    )
-                    .is_err()
-                {
-                    crate::serial_println!("[SYSCALL] stack map: page table OOM");
-                    let _ = crate::mm::pmm::PMM.lock().free(stack_phys, 0);
-                    crate::mm::vmm::unpin_vspace_walk(vspace_root);
-                    return u64::MAX;
+                match vmm.map_page(
+                    stack_va,
+                    stack_phys,
+                    PageFlags::PRESENT
+                        | PageFlags::WRITABLE
+                        | PageFlags::USER
+                        | PageFlags::NO_EXECUTE,
+                ) {
+                    Ok(()) => {}
+                    Err(crate::mm::vmm::MapError::Refused(_)) => {
+                        crate::serial_println!("[SYSCALL] stack map: page table OOM");
+                        let _ = crate::mm::pmm::PMM.lock().free(stack_phys, 0);
+                        crate::mm::vmm::unpin_vspace_walk(vspace_root);
+                        return u64::MAX;
+                    }
+                    Err(crate::mm::vmm::MapError::ShootdownFailed(err)) => {
+                        // The leaf was rolled back inside map_page, but a
+                        // remote CPU may still hold a stale translation:
+                        // R0.1D forbids reclaiming the frame — retain it
+                        // (bounded one-frame leak) rather than free it.
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_TCB_CONFIGURE: stack map shootdown failed ({:?}); stack frame {:#x} NOT reclaimed",
+                            err,
+                            stack_phys.as_u64()
+                        );
+                        crate::mm::vmm::unpin_vspace_walk(vspace_root);
+                        return u64::MAX;
+                    }
                 }
 
                 // Zero the page via direct map. Checked conversion even for
@@ -3028,11 +3074,23 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     }
                 }
 
-                let map_result =
-                    vmm.map_page(VirtAddr::new(user_vaddr), frame_phys, final_pte_flags);
-                if map_result.is_err() {
-                    crate::mm::vmm::unpin_vspace_walk(target_vspace);
-                    return Err("page table allocation failed");
+                match vmm.map_page(VirtAddr::new(user_vaddr), frame_phys, final_pte_flags) {
+                    Ok(()) => {}
+                    Err(crate::mm::vmm::MapError::Refused(_)) => {
+                        crate::mm::vmm::unpin_vspace_walk(target_vspace);
+                        return Err("page table allocation failed");
+                    }
+                    Err(crate::mm::vmm::MapError::ShootdownFailed(err)) => {
+                        // Leaf rolled back inside map_page; the frame is
+                        // cap-owned so nothing else must release it —
+                        // refuse with the pin released.
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_VSPACE_MAP_FRAME: TLB shootdown failed ({:?}); mapping rolled back",
+                            err
+                        );
+                        crate::mm::vmm::unpin_vspace_walk(target_vspace);
+                        return Err("TLB shootdown failed; mapping rolled back");
+                    }
                 }
                 if !frame_obj.add_mapping(target_vspace, user_vaddr, map_flags, caller_root) {
                     // Unreachable (capacity proven above under the same
@@ -5363,13 +5421,30 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             return u64::MAX;
                         }
                     };
-                    if vmm.map_page(VirtAddr::new(v), phys, pte_flags).is_err() {
-                        crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_ANON: page table OOM");
-                        // Free the data frame we just allocated but couldn't
-                        // map, then roll back the i pages mapped so far.
-                        let _ = crate::mm::pmm::PMM.lock().free(phys, 0);
-                        rollback_anon_user_pages(&mut vmm, user_vaddr, i);
-                        return u64::MAX;
+                    match vmm.map_page(VirtAddr::new(v), phys, pte_flags) {
+                        Ok(()) => {}
+                        Err(crate::mm::vmm::MapError::Refused(_)) => {
+                            crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_ANON: page table OOM");
+                            // Free the data frame we just allocated but couldn't
+                            // map, then roll back the i pages mapped so far.
+                            let _ = crate::mm::pmm::PMM.lock().free(phys, 0);
+                            rollback_anon_user_pages(&mut vmm, user_vaddr, i);
+                            return u64::MAX;
+                        }
+                        Err(crate::mm::vmm::MapError::ShootdownFailed(err)) => {
+                            // The leaf was rolled back inside map_page,
+                            // but a remote CPU may hold a stale
+                            // translation: R0.1D forbids freeing `phys` —
+                            // retain it (one-frame leak), roll the prefix
+                            // back, and refuse.
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_VSPACE_MAP_ANON: TLB shootdown failed ({:?}); frame {:#x} retained",
+                                err,
+                                phys.as_u64()
+                            );
+                            rollback_anon_user_pages(&mut vmm, user_vaddr, i);
+                            return u64::MAX;
+                        }
                     }
                 }
                 0
