@@ -486,6 +486,54 @@ impl Tcb {
         self.pending_ipc.take()
     }
 
+    /// SEC-15 (lane15, syscall-surface hardening): park-entry hygiene for
+    /// an IPC wait — call under the thread's own `THREADS` lock BEFORE the
+    /// block-state write and the wait-queue push.
+    ///
+    /// The caller is the running thread parking itself, so every
+    /// wait-instance field it still carries is RESIDUE from a wait that
+    /// already ended:
+    ///
+    /// - `prev_blocked`/`next_blocked`: a running thread cannot be
+    ///   live-linked on any IPC wait queue (links are only ever installed
+    ///   on a parked thread and are cleared by pop/unlink before it
+    ///   resumes). Links still set here are dead — e.g. orphaned when a
+    ///   queue truncated on a dead head, or left behind by a missed
+    ///   unlink. Left in place, every `push_*` eligibility gate refuses
+    ///   the fresh park (`*_blocked.is_some()` => silent no-op) and the
+    ///   thread parks INVISIBLE: `BlockedOnReceive` with no queue link and
+    ///   no wake edge. Clearing dead links is safe even in the extreme
+    ///   corner where a phantom neighbour still points at this node: a
+    ///   later pop that reaches it through the neighbour's forward link
+    ///   reads it stale and repairs the chain via the stale-drop arm.
+    /// - `pending_ipc` / `pending_send_error` / `notification_bits`:
+    ///   wait-outcome slots of a wait that is over (an unconsumed receipt
+    ///   here is always abandoned — a live committed delivery wakes the
+    ///   owner and is consumed on its resume path, never re-parked).
+    ///   Carrying `pending_ipc` into a fresh recv wait makes the queued
+    ///   waiter read STALE at every sender pop (`pending_ipc.is_some()`
+    ///   fails the delivery gate) — the storage-d2 wedge class.
+    /// - `ipc_deadline` / `ipc_timed_out`: the previous wait's timing
+    ///   state. A stale deadline left armed on a UNTIMED re-park lets an
+    ///   old timer-heap entry manufacture a timeout for a wait that never
+    ///   asked for one; a stale `ipc_timed_out` makes the liveness gate
+    ///   refuse the queue push.
+    ///
+    /// `reply_thread` is deliberately NOT drained: on a receiver it is
+    /// the "you owe this client a reply" pin, which legitimately survives
+    /// the wait that created it until a later `SYS_REPLY_RECV` consumes
+    /// it; on a blocked caller it is re-published by the reply-wait
+    /// establishment (`reply_wait::begin`) anyway.
+    pub fn begin_ipc_wait(&mut self) {
+        self.prev_blocked = None;
+        self.next_blocked = None;
+        self.pending_ipc = None;
+        self.pending_send_error = None;
+        self.notification_bits = 0;
+        self.ipc_deadline = 0;
+        self.ipc_timed_out = false;
+    }
+
     /// Set the user bootstrap argument 0.
     pub fn set_user_arg0(&mut self, value: u64) {
         self.user_arg0 = value;

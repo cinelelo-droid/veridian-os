@@ -96,9 +96,23 @@ pub unsafe extern "C" fn syscall_entry() {
         "jmp 11f",               // Go to slowpath
 
         "10:",
-        // Call fastpath lookup
-        "mov rdi, rsp",          // Pass SyscallFrame pointer
+        // Call fastpath lookup.
+        // L13-10: reserve a gap below the SyscallFrame BEFORE the call.
+        // try_fastpath_lookup publishes the blocked thread's mock
+        // switch frame at frame_addr-56..=frame_addr-8 *while the callee
+        // is still live*; with rsp at the frame base that region
+        // overlapped the pushed return address (frame_addr-8) and the
+        // top of the callee's own stack frame, so every publish-path
+        // `ret` popped fastpath_resume_trampoline — ejecting the
+        // *blocking* thread to user mode while q.current/kernel_rsp
+        // already named the other thread (the cross-stack rip=0
+        // mechanism lane07 observed) — and the six zero words trampled
+        // live spill slots. With the gap the mock region is dead stack
+        // for the whole call.
+        "sub rsp, 0x40",           // reserve gap (keeps rsp 16-aligned)
+        "lea rdi, [rsp + 0x40]",   // Pass SyscallFrame pointer
         "call {try_fastpath_lookup}",
+        "add rsp, 0x40",           // reclaim gap; published mock survives
 
         "cmp rax, 1",
         "je 20f",                // Success! Switch context and return
@@ -131,16 +145,16 @@ pub unsafe extern "C" fn syscall_entry() {
 
         "20:",
         // Fastpath success!
-        // Write mock switch_to frame on current thread's stack (below the SyscallFrame at rsp)
-        // so that if it is resumed via slowpath switch_to, it returns to fastpath_resume_trampoline.
-        "lea rax, [rip + {fastpath_resume}]",
-        "mov [rsp - 8], rax",
-        "mov qword ptr [rsp - 16], 0", // r15
-        "mov qword ptr [rsp - 24], 0", // r14
-        "mov qword ptr [rsp - 32], 0", // r13
-        "mov qword ptr [rsp - 40], 0", // r12
-        "mov qword ptr [rsp - 48], 0", // rbp
-        "mov qword ptr [rsp - 56], 0", // rbx
+        // L13-7: the mock switch_to frame below the SyscallFrame is now
+        // published by try_fastpath_lookup itself (see
+        // publish_fastpath_resume_frame) at the same instant it stores
+        // switch_ctx.rsp, so no agent can observe the saved rsp pointing
+        // at an unpopulated frame — the torn window between the Rust
+        // store and the post-return asm write that produced a `ret` to
+        // RIP=0 (lane07 storage profile) is eliminated structurally.
+        // L13-10: the publication is only safe because the `10:` stub
+        // reserved the 0x40 gap below the frame before calling Rust —
+        // the mock region is dead stack while the callee executes.
 
         // Switch CR3 to target VSpace
         "mov rax, gs:[24]",      // Target CR3
@@ -173,7 +187,6 @@ pub unsafe extern "C" fn syscall_entry() {
 
         dispatcher = sym crate::syscall::dispatch,
         try_fastpath_lookup = sym try_fastpath_lookup,
-        fastpath_resume = sym crate::arch::x86_64::context::fastpath_resume_trampoline,
     );
 }
 
@@ -273,6 +286,54 @@ pub fn set_kernel_stack(rsp: u64) {
     }
 }
 
+/// L13-7: Publish the mock switch_to frame below a fastpath syscall
+/// frame *before* `switch_ctx.rsp` is pointed at it.
+///
+/// A thread blocked by the IPC fastpath is later resumed through
+/// `execute_switch` → `Context::switch_to`, which pops six callee-saved
+/// words at `switch_ctx.rsp` and `ret`s on the seventh slot
+/// (`rsp + 0x30`). Historically that seven-word frame was written by
+/// `syscall_entry` asm *after* `try_fastpath_lookup` returned, while
+/// `switch_ctx.rsp` was stored earlier inside Rust — a two-step
+/// publication in different languages. If `switch_to` ever consumed the
+/// saved rsp before the frame landed (the mechanism lane07 observed once
+/// on the storage profile), `ret` pops a zero and the CPU fetches at
+/// RIP=0 in ring 0 — `[FATAL] unhandled page fault origin=kernel
+/// (rip=0, cs=0x8)` at `rsp = stack_top - 0x80`.
+///
+/// Publishing the payload here, immediately before the pointer store
+/// that exposes it, makes the pair a single atomic step: any agent that
+/// can read `switch_ctx.rsp` already sees a fully populated frame.
+/// `frame_addr` is the live `SyscallFrame` base on the blocked thread's
+/// own kernel stack; the seven words below it are exactly the region
+/// `switch_to` will consume.
+///
+/// SAFETY (L13-10): the mock region `frame_addr-56..=frame_addr-8` must
+/// be dead stack at call time — `syscall_entry`'s `10:` stub reserves a
+/// 0x40 gap below the frame before `call` so the writes below cannot
+/// hit the callee's live frame or the pushed return address.
+unsafe fn publish_fastpath_resume_frame(frame_addr: u64) {
+    let base = frame_addr as *mut u64;
+    // Layout consumed by switch_to (pop order, lowest address first):
+    //   +0x00 r15, +0x08 r14, +0x10 r13, +0x18 r12,
+    //   +0x20 rbp, +0x28 rbx, +0x30 return address.
+    unsafe {
+        for i in 2usize..=7 {
+            core::ptr::write_volatile(base.sub(i), 0);
+        }
+        core::ptr::write_volatile(
+            base.sub(1),
+            crate::arch::x86_64::context::fastpath_resume_trampoline as *const () as usize
+                as u64,
+        );
+        // Release ordering: the payload writes above must be visible
+        // before any store that could expose `switch_ctx.rsp` naming this
+        // frame (relevant if a future SMP build ever lets another CPU
+        // consume the context).
+        core::sync::atomic::fence(core::sync::atomic::Ordering::Release);
+    }
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) -> u64 {
     crate::sched::scheduler::clear_last_switched_out();
@@ -287,6 +348,26 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         Some(idx) => idx,
         None => return 0,
     };
+
+    // L13-11: same xstack-frame divergence check as the slowpath — a
+    // fastpath frame pushed on a stale kernel_rsp lands off the current
+    // thread's canonical stack_top-0x80 slot; the publish below would
+    // then build a mock on the *wrong* stack and point switch_ctx.rsp
+    // at it. Emit only on divergence so the fast path stays silent.
+    {
+        let (krsp, ktop) = crate::sched::scheduler::kernel_rsp_and_stack_top(current_idx);
+        let frame_ptr = frame as *mut crate::syscall::SyscallFrame as u64;
+        if frame_ptr != ktop.wrapping_sub(0x80) {
+            crate::sched::scheduler::swtrace_record(
+                7,
+                cpu,
+                -1,
+                current_idx as i64,
+                frame_ptr,
+                krsp,
+            );
+        }
+    }
 
     let mut current_thread_lock = THREADS[current_idx].lock();
     let current_entry = match current_thread_lock.as_mut() {
@@ -426,6 +507,10 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         current_entry.tcb.context.rip = frame.user_rip;
         current_entry.tcb.context.rsp = frame.user_rsp;
         current_entry.tcb.context.rflags = frame.user_rflags;
+        // SEC-15: park-entry hygiene -- drain wait-instance residue before
+        // the reply wait is established (the caller is running, so any
+        // blocked-link or pending-outcome field is dead residue).
+        current_entry.tcb.begin_ipc_wait();
         current_entry.tcb.state = ThreadState::BlockedOnReceive;
         unsafe {
             crate::sched::scheduler::LAST_SWITCHED_OUT[cpu] = Some(current_idx);
@@ -454,8 +539,18 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         let frame_addr = frame as *mut crate::syscall::SyscallFrame as u64;
         current_entry.tcb.syscall_frame = frame_addr;
 
-        // Populate switch_ctx for slowpath resume
+        // Populate switch_ctx for slowpath resume — frame first, then
+        // the pointer that exposes it (L13-7: single-step publication).
+        unsafe { publish_fastpath_resume_frame(frame_addr) };
         current_entry.switch_ctx.rsp = frame_addr - 56;
+        crate::sched::scheduler::swtrace_record(
+            4,
+            cpu,
+            current_idx as i64,
+            current_idx as i64,
+            frame_addr - 56,
+            crate::arch::x86_64::context::fastpath_resume_trampoline as *const () as u64,
+        );
 
         receiver_entry.tcb.state = ThreadState::Running;
         receiver_entry.tcb.active_on_cpu = Some(cpu as u8);
@@ -487,6 +582,15 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             CPU_LOCAL[cpu].target_rdx = frame.rdx; // label
             CPU_LOCAL[cpu].target_kframe = rx_frame_addr;
         }
+
+        crate::sched::scheduler::swtrace_record(
+            1,
+            cpu,
+            current_idx as i64,
+            receiver_idx as i64,
+            rx_frame_addr,
+            0,
+        );
 
         // crate::serial_println!("[FASTPATH CALL] current_idx={} -> receiver_idx={}, rip={:#x}, rsp={:#x}, rax={:#x}",
         //     current_idx, receiver_idx, rx_frame.user_rip, rx_frame.user_rsp, frame.rsi);
@@ -541,7 +645,29 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             return 0;
         }
 
-        if client_entry.tcb.state != ThreadState::BlockedOnReceive {
+        if !crate::ipc::reply_wait::belongs_to(
+            client_entry.tcb.state,
+            client_entry.tcb.reply_thread,
+            current_idx,
+        ) {
+            // SEC-15: DEAD pairing -- the client left this reply wait
+            // (timed out, re-paired, died) or was never paired to THIS
+            // server. `take()` already consumed the server's pin; a bare
+            // `state == BlockedOnReceive` check would deliver the reply to
+            // a QUEUED receive wait or a re-paired caller, and re-pinning a
+            // dead entry makes every later SYS_REPLY_RECV take and fail
+            // the same dead pin while live callers queue behind it. Drop.
+            drop(client_lock);
+            return 0;
+        }
+
+        // L03-IPC (reply_wait::belongs_to parity): the fastpath took the
+        // server->client edge (current.reply_thread) but must also prove
+        // the client->server edge still names this server — a stale
+        // pairing leaves a client re-blocked in a *different* receive
+        // wait that is also BlockedOnReceive; without this check the
+        // reply would be injected into that wait's saved frame.
+        if client_entry.tcb.reply_thread != Some(current_idx) {
             drop(client_lock);
             current_entry.tcb.reply_thread = Some(reply_idx);
             return 0;
@@ -636,15 +762,31 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
                 current_entry.tcb.context.rip = frame.user_rip;
                 current_entry.tcb.context.rsp = frame.user_rsp;
                 current_entry.tcb.context.rflags = frame.user_rflags;
+                // SEC-15: park-entry hygiene on the fastpath too -- the
+                // running server carries no live links, so this only ever
+                // drains residue; a refused push_recv would park the
+                // server in a linkless BlockedOnReceive (the wedge class).
+                current_entry.tcb.begin_ipc_wait();
                 current_entry.tcb.state = ThreadState::BlockedOnReceive;
                 unsafe {
                     crate::sched::scheduler::LAST_SWITCHED_OUT[cpu] = Some(current_idx);
                 }
 
-                // Populate switch_ctx for slowpath resume
+                // Populate switch_ctx for slowpath resume — frame first,
+                // then the pointer that exposes it (L13-7).
                 let frame_addr = frame as *mut crate::syscall::SyscallFrame as u64;
                 current_entry.tcb.syscall_frame = frame_addr;
+                unsafe { publish_fastpath_resume_frame(frame_addr) };
                 current_entry.switch_ctx.rsp = frame_addr - 56;
+                crate::sched::scheduler::swtrace_record(
+                    4,
+                    cpu,
+                    current_idx as i64,
+                    current_idx as i64,
+                    frame_addr - 56,
+                    crate::arch::x86_64::context::fastpath_resume_trampoline
+                        as *const () as u64,
+                );
 
                 client_entry.tcb.state = ThreadState::Running;
                 client_entry.tcb.active_on_cpu = Some(cpu as u8);
@@ -690,6 +832,15 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
                     CPU_LOCAL[cpu].target_rdx = frame.rdx; // reply label
                     CPU_LOCAL[cpu].target_kframe = tx_frame_addr;
                 }
+
+                crate::sched::scheduler::swtrace_record(
+                    2,
+                    cpu,
+                    current_idx as i64,
+                    reply_idx as i64,
+                    tx_frame_addr,
+                    0,
+                );
 
                 // Drop client_lock and current_thread_lock before push_recv to avoid self-deadlock!
                 drop(client_lock);
@@ -739,6 +890,26 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         }
         let next_frame = unsafe { &mut *(next_frame_addr as *mut crate::syscall::SyscallFrame) };
 
+        // L03-IPC (send-side stale-frame drop): the chained fastpath
+        // delivers registers read straight off the queued client's saved
+        // frame and unconditionally re-parks it as a reply-waiter on this
+        // server. That contract is only valid for a queued SYS_CALL
+        // client — a plain SYS_SEND waiter must be woken, not paired; a
+        // Faulted fault-report sender is never a CALL client; and a
+        // stale-frame / residual-link entry must be dropped, never
+        // delivered or paired. All three defer to the slowpath, which
+        // runs the same wait-identity gate (drop permanently, never
+        // re-link, never mis-pair).
+        if next_client_entry.tcb.state != ThreadState::BlockedOnSend
+            || next_client_entry.tcb.active_on_cpu.is_some()
+            || next_frame.rax != 33
+        {
+            drop(next_client_lock);
+            drop(client_lock);
+            current_entry.tcb.reply_thread = Some(reply_idx);
+            return 0;
+        }
+
         let mut q = match crate::sched::scheduler::CORE_QUEUES[cpu as usize].try_lock() {
             Some(lk) => lk,
             None => {
@@ -768,6 +939,14 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         // Transition old client to Ready
         client_entry.tcb.state = ThreadState::Ready;
         client_entry.tcb.active_on_cpu = None;
+        crate::sched::scheduler::swtrace_record(
+            3,
+            cpu,
+            current_idx as i64,
+            reply_idx as i64,
+            client_entry.switch_ctx.rsp,
+            0,
+        );
         // C2-D3/D7 (feature `pi-inheritance`): the reply wait ended —
         // release the client's donation record on the server (current).
         // Both entries are already locked here.
@@ -787,15 +966,27 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         drop(client_lock);
         crate::sched::scheduler::push_ready_back_inner(&mut q, client_pri as usize, reply_idx);
 
-        // Next client becomes BlockedOnReceive (waiting for server reply)
-        next_client_entry.tcb.state = ThreadState::BlockedOnReceive;
-        current_entry.tcb.reply_thread = Some(next_client_idx);
-        next_client_entry.tcb.reply_thread = Some(current_idx);
+        // Next client becomes BlockedOnReceive (waiting for server reply).
+        // SEC-15: pair via reply_wait::begin only while the slot still names
+        // a LIVE send wait -- a Faulted park belongs to the supervisor and
+        // must not be converted (its send was already consumed off the
+        // queue); a timed-out waiter would be re-parked over a wait its
+        // resume already abandoned.
+        let next_paired = next_client_entry.tcb.state == ThreadState::BlockedOnSend
+            && !next_client_entry.tcb.ipc_timed_out;
+        if next_paired {
+            crate::ipc::reply_wait::begin(
+                &mut next_client_entry.tcb.state,
+                &mut next_client_entry.tcb.reply_thread,
+                current_idx,
+            );
+            current_entry.tcb.reply_thread = Some(next_client_idx);
+        }
         // C2-D3 (feature `pi-inheritance`): the next client now reply-waits
         // on the server — record the donation edge, then re-donate any new
         // send-queue head to the still-engaged counterpart (current).
         #[cfg(feature = "pi-inheritance")]
-        {
+        if next_paired {
             next_client_entry.tcb.pi_donated_to = Some(current_idx);
             let donor_eff = next_client_entry.tcb.effective_priority;
             current_entry.tcb.donated_by = crate::sched::pi::apply_offer(

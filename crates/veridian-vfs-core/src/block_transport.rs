@@ -73,6 +73,12 @@ struct OpenFile {
 /// every full interior sector directly (ADR-0009 §2).
 pub const D3_MAX_STREAM_SECTORS: usize = 4;
 
+/// Bound on a created entry's declared fixed length — the value the D3
+/// wire contract carries as `D3_VFS_CREATE_MAX_BYTES`: a created file's
+/// whole extent always fits the write-stream stage geometry (and one
+/// streaming batch), so create→write never needs a multi-commit span.
+pub const D1_CREATE_MAX_BYTES: u64 = (D3_MAX_STREAM_SECTORS * D1_SECTOR_SIZE) as u64;
+
 pub struct BlockVfsTransport<F, G>
 where
     F: FnMut(u64, u64, &mut [u8]) -> VfsResult<()>,
@@ -188,6 +194,220 @@ where
             handles: [None; D1_MAX_OPEN_HANDLES],
             next_handle: 1,
         })
+    }
+
+    /// Directory enumeration (the D3_VFS_LIST wire op's backend): `emit`
+    /// fires once per mounted entry in superblock order as
+    /// `(name, byte_len)`. A pure probe — no handle is minted and open
+    /// state is untouched. Returns the live entry count.
+    pub fn for_each_entry(&self, mut emit: impl FnMut(&[u8], u64)) -> usize {
+        for entry in &self.entries[..self.entry_count] {
+            emit(&entry.name[..entry.name_len as usize], entry.byte_len);
+        }
+        self.entry_count
+    }
+
+    /// Name → `(byte_len, writable)` for the D3_VFS_STAT wire op: a pure
+    /// directory probe — no handle is minted, so a stat can never
+    /// exhaust the handle table or perturb open state. `None` = the
+    /// name is not in the mount (the wire's clean error). A single
+    /// leading '/' is stripped, matching `send_open`'s normalization.
+    pub fn stat_name(&self, name: &[u8]) -> Option<(u64, bool)> {
+        let name = name.strip_prefix(b"/").unwrap_or(name);
+        if name.is_empty() || name.len() > D1_NAME_LEN {
+            return None;
+        }
+        self.entries[..self.entry_count]
+            .iter()
+            .find(|entry| {
+                entry.name_len as usize == name.len() && entry.name[..name.len()] == *name
+            })
+            .map(|entry| (entry.byte_len, entry.writable))
+    }
+
+    /// The lowest unallocated LBA at the table's tail — the maximum
+    /// extent end across the mounted entries. The fixed layout carries
+    /// no free-space map, so delete-abandoned interior extents are not
+    /// reused: allocation is monotone (never below 1 — LBA 0 is the
+    /// superblock).
+    fn next_free_lba(&self) -> VfsResult<u64> {
+        let mut next = 1u64;
+        for entry in &self.entries[..self.entry_count] {
+            let sectors = entry
+                .byte_len
+                .checked_add((D1_SECTOR_SIZE - 1) as u64)
+                .ok_or(VfsError::InvalidInput)?
+                / D1_SECTOR_SIZE as u64;
+            let end = entry
+                .lba_start
+                .checked_add(sectors)
+                .ok_or(VfsError::InvalidInput)?;
+            next = core::cmp::max(next, end);
+        }
+        Ok(next)
+    }
+
+    /// Persist a CANDIDATE directory table: serialize it into a fresh
+    /// superblock sector image and write it through the writer at
+    /// LBA 0. Callers pass the candidate and only commit it to `self`
+    /// on `Ok`, so a failed device write leaves the mounted table and
+    /// the on-disk superblock in agreement (fail-closed). The writable
+    /// mask re-derives from each entry's flag at its candidate index —
+    /// compaction moves a surviving entry's bit with it — and the
+    /// zero-filled tail preserves the mount probe's unused-region
+    /// invariant.
+    fn persist_entries(
+        &mut self,
+        entries: &[D1Entry; D1_MAX_ENTRIES],
+        entry_count: usize,
+    ) -> VfsResult<()> {
+        if entry_count > D1_MAX_ENTRIES {
+            return Err(VfsError::InvalidInput);
+        }
+        let mut sector = [0u8; D1_SECTOR_SIZE];
+        sector[0..8].copy_from_slice(D1_MAGIC);
+        sector[8..12].copy_from_slice(&(entry_count as u32).to_le_bytes());
+        let mut writable_mask = 0u32;
+        for (index, entry) in entries[..entry_count].iter().enumerate() {
+            let base = D1_ENTRIES_OFFSET + index * D1_ENTRY_SIZE;
+            sector[base..base + entry.name_len as usize]
+                .copy_from_slice(&entry.name[..entry.name_len as usize]);
+            sector[base + D1_NAME_LEN..base + D1_NAME_LEN + 8]
+                .copy_from_slice(&entry.lba_start.to_le_bytes());
+            sector[base + D1_NAME_LEN + 8..base + D1_ENTRY_SIZE]
+                .copy_from_slice(&entry.byte_len.to_le_bytes());
+            if entry.writable {
+                writable_mask |= 1 << index;
+            }
+        }
+        sector[12..16].copy_from_slice(&writable_mask.to_le_bytes());
+        (self.write_sectors)(0, &sector)
+    }
+
+    /// The `D3_VFS_CREATE` wire op's backend: mint a fresh entry named
+    /// `name` — declared fixed length `byte_len`, allocated at the next
+    /// free tail LBA ([`Self::next_free_lba`]), writable by
+    /// construction (create implies write intent; the entry's mask bit
+    /// lands set in the persisted superblock). The minted extent is
+    /// zero-filled through the writer before the rebuilt superblock
+    /// persists, then the candidate table commits to memory — a failure
+    /// at either device step leaves the mounted table untouched and the
+    /// on-disk superblock uncommitted or unchanged (fail-closed).
+    /// Rejections: an empty, over-long, non-ASCII, or '/'-carrying name
+    /// (`InvalidInput`), `byte_len` 0 (`InvalidInput`) or past
+    /// [`D1_CREATE_MAX_BYTES`] (`FileTooLarge`), a name already present
+    /// (`AlreadyExists`), a full table (`NoSpace`). Mints no handle —
+    /// the created file opens through the usual `send_open` path.
+    pub fn create_entry(&mut self, name: &[u8], byte_len: u64) -> VfsResult<()> {
+        let name = name.strip_prefix(b"/").unwrap_or(name);
+        if name.is_empty()
+            || name.len() > D1_NAME_LEN
+            || name.iter().any(|&byte| !byte.is_ascii() || byte == b'/')
+        {
+            return Err(VfsError::InvalidInput);
+        }
+        if byte_len == 0 {
+            return Err(VfsError::InvalidInput);
+        }
+        if byte_len > D1_CREATE_MAX_BYTES {
+            return Err(VfsError::FileTooLarge);
+        }
+        if self.entry_count >= D1_MAX_ENTRIES {
+            return Err(VfsError::NoSpace);
+        }
+        if self.entries[..self.entry_count].iter().any(|entry| {
+            entry.name_len as usize == name.len() && entry.name[..name.len()] == *name
+        }) {
+            return Err(VfsError::AlreadyExists);
+        }
+        let lba_start = self.next_free_lba()?;
+        let sector_count = byte_len
+            .checked_add((D1_SECTOR_SIZE - 1) as u64)
+            .ok_or(VfsError::InvalidInput)?
+            / D1_SECTOR_SIZE as u64;
+        // Zero-fill the minted extent before the directory commits —
+        // a fresh file can never surface an abandoned extent's stale
+        // bytes. The span is free space by construction, so a failed
+        // zeroing only ever scorches unallocated sectors. Batches stay
+        // under the provider stage's whole-chunk coverage: a chunk is
+        // only staged when `off + 48 <= 2048`, so a 2048-byte write
+        // leaves its tail [2016, 2048) unstaged — stale bytes would
+        // land on a 4-sector extent. Three sectors (1536 B) always fit.
+        const ZERO_BATCH_SECTORS: u64 = 3;
+        let zeroed = [0u8; ZERO_BATCH_SECTORS as usize * D1_SECTOR_SIZE];
+        let mut filled = 0u64;
+        while filled < sector_count {
+            let batch = core::cmp::min(ZERO_BATCH_SECTORS, sector_count - filled);
+            (self.write_sectors)(
+                lba_start + filled,
+                &zeroed[..batch as usize * D1_SECTOR_SIZE],
+            )?;
+            filled += batch;
+        }
+        let mut candidate = self.entries;
+        let slot = self.entry_count;
+        candidate[slot].name[..name.len()].copy_from_slice(name);
+        candidate[slot].name_len = name.len() as u8;
+        candidate[slot].lba_start = lba_start;
+        candidate[slot].byte_len = byte_len;
+        candidate[slot].writable = true;
+        self.persist_entries(&candidate, slot + 1)?;
+        self.entries = candidate;
+        self.entry_count = slot + 1;
+        Ok(())
+    }
+
+    /// The `D3_VFS_DELETE` wire op's backend: remove the entry named
+    /// `name`. The directory table compacts in superblock order (the
+    /// mount probe rejects interior holes), the writable mask
+    /// re-derives inside the rebuilt superblock, and the candidate
+    /// persists through the writer BEFORE the live table commits — a
+    /// failed device write leaves both sides untouched. A live handle
+    /// on the victim refuses (`Busy` — it would alias a shifted
+    /// entry); handles on later entries re-index with the compaction,
+    /// so a delete never orphans a surviving open. The victim's extent
+    /// is abandoned — the layout carries no free-space map and tail
+    /// allocation never needs it. Returns the removed entry's
+    /// `(byte_len, writable)` for the wire's tagged reply. Mints and
+    /// consumes no handle.
+    pub fn delete_entry(&mut self, name: &[u8]) -> VfsResult<(u64, bool)> {
+        let name = name.strip_prefix(b"/").unwrap_or(name);
+        if name.is_empty() || name.len() > D1_NAME_LEN {
+            return Err(VfsError::InvalidInput);
+        }
+        let index = match self.entries[..self.entry_count]
+            .iter()
+            .position(|entry| {
+                entry.name_len as usize == name.len() && entry.name[..name.len()] == *name
+            }) {
+            Some(index) => index,
+            None => return Err(VfsError::NotFound),
+        };
+        if self
+            .handles
+            .iter()
+            .flatten()
+            .any(|open| open.entry as usize == index)
+        {
+            return Err(VfsError::Busy);
+        }
+        let victim = self.entries[index];
+        let mut candidate = self.entries;
+        for slot in index..self.entry_count - 1 {
+            candidate[slot] = candidate[slot + 1];
+        }
+        candidate[self.entry_count - 1] = EMPTY_ENTRY;
+        self.persist_entries(&candidate, self.entry_count - 1)?;
+        // The device accepted — commit the table and re-index handles
+        // past the removed slot (the entries moved down).
+        self.entries = candidate;
+        self.entry_count -= 1;
+        for open in self.handles.iter_mut().flatten() {
+            if open.entry as usize > index {
+                open.entry -= 1;
+            }
+        }
+        Ok((victim.byte_len, victim.writable))
     }
 
     fn handle_index(&self, handle: VfsHandle, owner: ProcessId) -> Option<usize> {
@@ -1396,5 +1616,315 @@ mod tests {
             handle: VfsHandle::INVALID,
         });
         assert_eq!(error(response.header), Some(VfsError::Unsupported));
+    }
+
+    // ── D3_VFS_CREATE / D3_VFS_DELETE (lane-02 file mutation) ─────────────
+    // The wire ops' backends on the mounted table: `create_entry` mints
+    // a writable tail entry and `delete_entry` compacts it away; both
+    // persist the rebuilt superblock through the writer BEFORE the
+    // in-memory table commits.
+
+    /// Read back the superblock the transport persisted into the store:
+    /// (entry_count, writable_mask, [(name, lba_start, byte_len)]).
+    fn store_directory(
+        store: &std::sync::Arc<std::sync::Mutex<Vec<[u8; D1_SECTOR_SIZE]>>>,
+    ) -> (u32, u32, Vec<(Vec<u8>, u64, u64)>) {
+        let guard = store.lock().unwrap();
+        let sb = &guard[0];
+        let count = u32::from_le_bytes(sb[8..12].try_into().unwrap());
+        let mask = u32::from_le_bytes(sb[12..16].try_into().unwrap());
+        let entries = (0..count as usize)
+            .map(|index| {
+                let base = D1_ENTRIES_OFFSET + index * D1_ENTRY_SIZE;
+                let raw = &sb[base..base + D1_NAME_LEN];
+                let name_len = raw.iter().position(|&b| b == 0).unwrap_or(D1_NAME_LEN);
+                (
+                    raw[..name_len].to_vec(),
+                    u64::from_le_bytes(sb[base + 64..base + 72].try_into().unwrap()),
+                    u64::from_le_bytes(sb[base + 72..base + 80].try_into().unwrap()),
+                )
+            })
+            .collect();
+        (count, mask, entries)
+    }
+
+    fn close<F, G>(transport: &mut BlockVfsTransport<F, G>, handle: VfsHandle)
+    where
+        F: FnMut(u64, u64, &mut [u8]) -> VfsResult<()>,
+        G: FnMut(u64, &[u8]) -> VfsResult<()>,
+    {
+        transport.send_close(&CloseRequest {
+            header: VfsMessageHeader::new(VfsOpcode::Close, 9, PID, CloseRequest::payload_size()),
+            handle,
+        });
+    }
+
+    #[test]
+    fn create_mints_a_writable_tail_entry_and_persists_it() {
+        let mut sectors = image(&[
+            (b"hello.txt", 1, b"hello"),
+            (b"scratch.bin", 2, &[0u8; 512]),
+        ]);
+        let mut sectors = with_writable_mask(&mut sectors, 0b10);
+        // Free tail sectors for the minted extent to land on.
+        sectors.resize(8, [0u8; D1_SECTOR_SIZE]);
+        let (store, mut transport) = writable_transport(sectors);
+        transport.create_entry(b"created.bin", 512).unwrap();
+        // In-memory table: the new entry follows in superblock order,
+        // writable by construction.
+        assert_eq!(transport.stat_name(b"created.bin"), Some((512, true)));
+        let mut names = Vec::new();
+        assert_eq!(
+            transport.for_each_entry(|name, _| names.push(name.to_vec())),
+            3
+        );
+        assert_eq!(names.last().unwrap(), b"created.bin");
+        // On-disk superblock: count 3, mask carries the created bit
+        // next to scratch.bin's, the record sits at slot 2 on the tail
+        // lba (3), and the minted extent is zero-filled.
+        let (count, mask, entries) = store_directory(&store);
+        assert_eq!((count, mask), (3, 0b110));
+        assert_eq!(entries[2], (b"created.bin".to_vec(), 3, 512));
+        assert!(store.lock().unwrap()[3].iter().all(|&b| b == 0));
+    }
+
+    #[test]
+    fn create_write_read_round_trip_on_the_minted_extent() {
+        let mut sectors = image(&[(b"hello.txt", 1, b"hi")]);
+        sectors.resize(8, [0u8; D1_SECTOR_SIZE]);
+        let (_store, mut transport) = writable_transport(sectors);
+        transport.create_entry(b"created.bin", 512).unwrap();
+        // The minted entry is writable-masked: the usual handle path
+        // streams onto it exactly like the image's scratch entry.
+        let wh = open_for(&mut transport, b"created.bin", OpenFlags::WRONLY).handle;
+        let pattern = b"VERIDIAN-D3-CREATED-0 abcdefghijklmnopqrstuvwxyz";
+        let written = write(&mut transport, wh, pattern);
+        assert!(written.header.result.is_ok());
+        assert_eq!(written.bytes, pattern.len() as u64);
+        close(&mut transport, wh);
+        let rh = open_for(&mut transport, b"created.bin", OpenFlags::RDONLY).handle;
+        let mut output = [0u8; 512];
+        assert_eq!(read(&mut transport, rh, &mut output).bytes, 512);
+        assert_eq!(&output[..pattern.len()], pattern);
+        // The rest of the extent is the create-time zero fill — a fresh
+        // file never surfaces stale bytes.
+        assert!(output[pattern.len()..].iter().all(|&b| b == 0));
+    }
+
+    #[test]
+    fn create_at_the_bound_zero_fills_the_whole_extent_in_batches() {
+        // byte_len = D1_CREATE_MAX_BYTES (2048) → a four-sector extent.
+        // The zero fill must cover every sector — and batched under
+        // the wire stage's whole-chunk coverage (a 2048-byte write's
+        // last chunk lands past the 2016-byte stage ceiling), the
+        // writer sees two calls: 3 sectors + 1 sector.
+        let mut sectors = image(&[(b"hello.txt", 1, b"hi")]);
+        sectors.resize(16, [0xEEu8; D1_SECTOR_SIZE]); // scorched tail
+        let (log, store, mut transport) = logging_transport(sectors);
+        transport
+            .create_entry(b"max.bin", D1_CREATE_MAX_BYTES)
+            .unwrap();
+        assert_eq!(
+            transport.stat_name(b"max.bin"),
+            Some((D1_CREATE_MAX_BYTES, true))
+        );
+        let calls = log.lock().unwrap();
+        let writes: Vec<(&'static str, u64, u64)> = calls
+            .iter()
+            .filter(|c| c.0 == "write")
+            .copied()
+            .collect();
+        assert_eq!(writes, vec![("write", 2, 3), ("write", 5, 1), ("write", 0, 1)]);
+        drop(calls);
+        // All four extent sectors (lba 2..6) are zero, never stale.
+        let guard = store.lock().unwrap();
+        for lba in 2..6 {
+            assert!(guard[lba].iter().all(|&b| b == 0), "lba {lba}");
+        }
+        // A 2047-byte create is also a four-sector extent.
+        let mut sectors = image(&[(b"hello.txt", 1, b"hi")]);
+        sectors.resize(16, [0xEEu8; D1_SECTOR_SIZE]);
+        let (_l2, store2, mut transport2) = logging_transport(sectors);
+        transport2.create_entry(b"max.bin", 2047).unwrap();
+        let guard = store2.lock().unwrap();
+        for lba in 2..6 {
+            assert!(guard[lba].iter().all(|&b| b == 0), "lba {lba}");
+        }
+    }
+
+    #[test]
+    fn create_and_delete_survive_a_remount() {
+        let mut sectors = image(&[(b"hello.txt", 1, b"hi")]);
+        sectors.resize(8, [0u8; D1_SECTOR_SIZE]);
+        let (store, mut transport) = writable_transport(sectors);
+        transport.create_entry(b"new.bin", 256).unwrap();
+        transport.create_entry(b"gone.bin", 128).unwrap();
+        transport.delete_entry(b"gone.bin").unwrap();
+        // Rebuild the mount from the store — the remount probe's shape:
+        // a fresh superblock read must re-validate the persisted table.
+        let persisted = store.lock().unwrap().clone();
+        let (_s2, remounted) = writable_transport(persisted);
+        assert_eq!(remounted.stat_name(b"new.bin"), Some((256, true)));
+        assert_eq!(remounted.stat_name(b"gone.bin"), None);
+        assert_eq!(
+            remounted.for_each_entry(|_, _| {}),
+            2,
+            "hello.txt + new.bin only"
+        );
+    }
+
+    #[test]
+    fn create_rejects_bad_names_duplicates_bounds_and_a_full_table() {
+        let mut sectors = image(&[(b"hello.txt", 1, b"hi")]);
+        sectors.resize(16, [0u8; D1_SECTOR_SIZE]);
+        let (_store, mut transport) = writable_transport(sectors);
+        assert_eq!(
+            transport.create_entry(b"", 512),
+            Err(VfsError::InvalidInput)
+        );
+        assert_eq!(
+            transport.create_entry(b"a/b", 512),
+            Err(VfsError::InvalidInput)
+        );
+        assert_eq!(
+            transport.create_entry(&[b'n'; D1_NAME_LEN + 1], 512),
+            Err(VfsError::InvalidInput)
+        );
+        assert_eq!(
+            transport.create_entry(&[0xFFu8; 4], 512),
+            Err(VfsError::InvalidInput)
+        );
+        assert_eq!(
+            transport.create_entry(b"zero.bin", 0),
+            Err(VfsError::InvalidInput)
+        );
+        assert_eq!(
+            transport.create_entry(b"big.bin", D1_CREATE_MAX_BYTES + 1),
+            Err(VfsError::FileTooLarge)
+        );
+        assert_eq!(
+            transport.create_entry(b"hello.txt", 512),
+            Err(VfsError::AlreadyExists)
+        );
+        // Fill the table to the layout ceiling: 1 existing + 5 mints.
+        for index in 0..5 {
+            let name = [b'f', b'0' + index as u8];
+            transport.create_entry(&name, 16).unwrap();
+        }
+        assert_eq!(
+            transport.create_entry(b"over.bin", 16),
+            Err(VfsError::NoSpace)
+        );
+    }
+
+    #[test]
+    fn delete_compacts_the_table_and_re_indexes_survivor_handles() {
+        let sectors = image(&[
+            (b"a.bin", 1, b"aaaa"),
+            (b"b.bin", 2, b"bbbb"),
+            (b"c.bin", 3, b"cccc"),
+        ]);
+        let (_store, mut transport) = writable_transport(sectors);
+        let hb = open_for(&mut transport, b"b.bin", OpenFlags::RDONLY).handle;
+        let hc = open_for(&mut transport, b"c.bin", OpenFlags::RDONLY).handle;
+        // Busy victim refuses — an orphaned handle would alias a
+        // shifted entry.
+        assert_eq!(transport.delete_entry(b"b.bin"), Err(VfsError::Busy));
+        // Deleting a.bin (slot 0) compacts b/c down; both handles stay
+        // glued to their entries through the shift.
+        assert_eq!(transport.delete_entry(b"a.bin"), Ok((4, false)));
+        let mut out = [0u8; 4];
+        assert_eq!(read(&mut transport, hb, &mut out).bytes, 4);
+        assert_eq!(&out, b"bbbb");
+        let mut out = [0u8; 4];
+        assert_eq!(read(&mut transport, hc, &mut out).bytes, 4);
+        assert_eq!(&out, b"cccc");
+        // The persisted table reports the compacted order.
+        assert_eq!(
+            transport.stat_name(b"a.bin"),
+            None,
+            "victim is gone from the live table"
+        );
+        assert_eq!(transport.stat_name(b"c.bin"), Some((4, false)));
+    }
+
+    #[test]
+    fn delete_rejects_a_miss_and_an_empty_name() {
+        let sectors = image(&[(b"hello.txt", 1, b"hi")]);
+        let (_store, mut transport) = writable_transport(sectors);
+        assert_eq!(
+            transport.delete_entry(b"missing.bin"),
+            Err(VfsError::NotFound)
+        );
+        assert_eq!(transport.delete_entry(b""), Err(VfsError::InvalidInput));
+        assert!(transport.delete_entry(b"hello.txt").is_ok());
+        // A repeat delete is a miss — never a silent success.
+        assert_eq!(
+            transport.delete_entry(b"hello.txt"),
+            Err(VfsError::NotFound)
+        );
+        assert_eq!(transport.for_each_entry(|_, _| {}), 0);
+    }
+
+    #[test]
+    fn delete_abandons_the_extent_and_create_stays_at_the_tail() {
+        // Interior delete: the freed sector is abandoned (no free-space
+        // map) — the next create still lands at the table's max end.
+        let mut sectors = image(&[(b"a.bin", 1, b"aaaa"), (b"b.bin", 2, b"bbbb")]);
+        sectors.resize(8, [0u8; D1_SECTOR_SIZE]);
+        let (store, mut transport) = writable_transport(sectors);
+        transport.delete_entry(b"a.bin").unwrap();
+        transport.create_entry(b"c.bin", 512).unwrap();
+        let (_count, _mask, entries) = store_directory(&store);
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0], (b"b.bin".to_vec(), 2, 4));
+        // c.bin minted at the tail lba 3 — the hole at lba 1 is leaked,
+        // never reused.
+        assert_eq!(entries[1], (b"c.bin".to_vec(), 3, 512));
+    }
+
+    #[test]
+    fn failed_superblock_write_leaves_mount_and_image_untouched() {
+        // A writer that fails only the LBA-0 commit: create's extent
+        // zeroing may land, but the directory must never commit in
+        // memory — the mounted table and the device superblock stay in
+        // agreement (fail-closed).
+        let mut sectors = image(&[(b"hello.txt", 1, b"hi")]);
+        sectors.resize(8, [0u8; D1_SECTOR_SIZE]);
+        let store = std::sync::Arc::new(std::sync::Mutex::new(sectors));
+        let read_store = std::sync::Arc::clone(&store);
+        let write_store = std::sync::Arc::clone(&store);
+        let mut transport = BlockVfsTransport::new(
+            move |lba, count, output| {
+                let sectors = read_store.lock().unwrap();
+                for index in 0..count as usize {
+                    output[index * D1_SECTOR_SIZE..(index + 1) * D1_SECTOR_SIZE]
+                        .copy_from_slice(&sectors[lba as usize + index]);
+                }
+                Ok(())
+            },
+            move |lba, input| {
+                if lba == 0 {
+                    return Err(VfsError::IoError);
+                }
+                let mut sectors = write_store.lock().unwrap();
+                for (index, chunk) in input.chunks(D1_SECTOR_SIZE).enumerate() {
+                    sectors[lba as usize + index].copy_from_slice(chunk.try_into().unwrap());
+                }
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            transport.create_entry(b"x.bin", 512),
+            Err(VfsError::IoError)
+        );
+        assert_eq!(transport.stat_name(b"x.bin"), None);
+        assert_eq!(store_directory(&store).0, 1);
+        assert_eq!(
+            transport.delete_entry(b"hello.txt"),
+            Err(VfsError::IoError)
+        );
+        assert!(transport.stat_name(b"hello.txt").is_some());
     }
 }

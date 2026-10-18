@@ -302,8 +302,10 @@ mod tests {
         // slot that scans after the 256 entry bound: a derived child edge
         // of the endpoint cap's node placed at wide[400].
         let ep = space.test_slot_cap(root, 2).expect("ep cap");
-        let (dnode, dgen) = CapabilitySpace::test_derive_cdt_node(ep.cdt_node, ep.cdt_gen)
-            .expect("child edge under the ep subtree");
+        let owner = space.test_cdt_owner(root).expect("root principal");
+        let (dnode, dgen) =
+            CapabilitySpace::test_derive_cdt_node(ep.cdt_node, ep.cdt_gen, owner)
+                .expect("child edge under the ep subtree");
         let dhandle = space.test_alloc_dma_domain().expect("alloc domain");
         let mut dcap = Capability::for_object(
             CapType::DmaDomain,
@@ -393,7 +395,7 @@ mod tests {
         // The protocol: record → destroy fails (TCB cap installed → A3
         // refuse) → release → table empty.
         let vspace = PhysAddr::new(0xDEAD_0000);
-        assert!(scheduler::record_pending_exit(3, vspace));
+        assert!(scheduler::record_pending_exit(3, 3, vspace));
         assert_eq!(scheduler::pending_exit_count(), 1);
 
         space
@@ -414,7 +416,7 @@ mod tests {
             space.destroy_cspace(root).is_err(),
             "a TCB-bearing CSpace refuses destroy (the error path §3.10 fixes)"
         );
-        scheduler::release_pending_exit(3);
+        scheduler::release_pending_exit(3, 3);
         assert_eq!(scheduler::pending_exit_count(), 0);
 
         // Rollback evidence: the failed destroy consumed nothing — the
@@ -440,14 +442,14 @@ mod tests {
             )
             .expect("second self cap");
         let vspace2 = PhysAddr::new(0xBEEF_0000);
-        assert!(scheduler::record_pending_exit(4, vspace2));
+        assert!(scheduler::record_pending_exit(4, 4, vspace2));
         assert!(space.destroy_cspace(root2).is_ok());
         assert_eq!(
             scheduler::pending_exit_count(),
             1,
             "a successful destroy keeps the pending record for the reaper"
         );
-        scheduler::release_pending_exit(4);
+        scheduler::release_pending_exit(4, 4);
 
         // Source gate: in the real dispatch, record precedes destroy and
         // release sits on destroy's error path.

@@ -3,8 +3,8 @@
 > **Scope:** implement the `dma_detach_repoint_proven` half of `SYS_DMA_DETACH_DEVICE`
 > (65) against the real `iommu-program` backends, verify the
 > `SYS_VIRTIO_DMA_UNMAP` flush-before-retire ordering against a malicious
-> in-flight unmap, and write down the residual contract the reserved verbs
-> 68/69 should pick up. **No** `iommu-program-confirm`, interrupt-remapping,
+> in-flight unmap, and write down the residual contract the verbs
+> 68/69 picked up (now implemented — see §5). **No** `iommu-program-confirm`, interrupt-remapping,
 > or passthrough enablement is claimed. All runtime claims are host-gated
 > (QEMU/TCG only; the `amd-iommu`/`intel-iommu` machine models, no silicon).
 
@@ -106,10 +106,13 @@ DMA-ing.
 | `domain.mappings` granularity | `iommu/mod.rs` `unmap_iova` (record removal) | removes only an exact `(iova,len)` match; a full-cover unmap at different granularity leaves a stale in-memory record |
 | `_domain_id` unused | `cap/space.rs` `dma_detach_repoint_proven` | the cap-object id has no mapping to the IOMMU `DmaDomainId`; the DID scope comes from `assignments` |
 
-## 5. Reserved verbs 68/69 — minimal implementation contract
+## 5. Verbs 68/69 — implemented
 
-`kernel/src/syscall/abi.rs:134-135` reserves both ("never allocate without a
-design-doc amendment"). Proposal for the amendment:
+This section was the §5 amendment contract for the formerly reserved numbers;
+both verbs are now **implemented** on `lane/16-sec-dma-iommu` (kernel ABI,
+shared ABI, dispatch arms in `syscall/mod.rs`, `cap/space.rs` entry points,
+IOMMU + virtio backend work, r19 host coverage). What follows is the contract
+as built — the amendment is adopted.
 
 - **68 — `SYS_DMA_DOMAIN_INVALIDATE`** `(domain_cptr, iova, len)`: explicit
   domain-scoped IOTLB invalidation. Requires `WRITE` on the `DmaDomain` cap;
@@ -118,9 +121,16 @@ design-doc amendment"). Proposal for the amendment:
   domain span`, `S=1` whole-domain otherwise; Intel: domain-selective
   `IOTLB_IVT` (DID field + drain-read/write per ECAP). Bounded poll,
   `HardwareTimeout` on expiry; refuses fail-closed when no unit covers.
-  Fills the gap in item 4's global-flush approximation — today every
-  invalidate is global; 68 makes the §6.6 domain-scoped flush a first-class
-  verb.
+  Fills the gap in item 4's global-flush approximation — before 68 every
+  invalidate was global; 68 makes the §6.6 domain-scoped flush a first-class
+  verb. Implemented as `dma_domain_invalidate` (`cap/space.rs`) →
+  `IommuManager::invalidate_domain_range` (`iommu/mod.rs`) →
+  `IntelVtdUnit::invalidate_domain_iotlb` /
+  `AmdViUnit::invalidate_domain_pages` (`S=0` ranged /
+  `S=1` whole-domain). All fallible checks (cap rights, generation-exact
+  domain, `GuestCandidate`, bound authority, alignment/non-zero/overflow,
+  domain-range coverage, materialized IOMMU domain, covering unit)
+  run before the backend call; the verb mutates no bookkeeping.
 - **69 — `SYS_DMA_DEVICE_QUIESCE`** `(device_cptr)`: device-side quiesce
   proof before teardown, closing the posted-transaction residual (§3).
   Contract: requires `WRITE` on the `VirtioDevice` cap + the domain's live
@@ -130,7 +140,13 @@ design-doc amendment"). Proposal for the amendment:
   without a preceding 69 stays lawful but documented weaker (IOMMU-pipeline
   evidence only); a `SYS_CNODE_REVOKE`/exit drain that hits a live device
   should prefer 69 first. `UnsupportedBackend` on device families with no
-  quiesce primitive.
+  quiesce primitive. Implemented as `dma_device_quiesce` (`cap/space.rs`) →
+  `virtio::handoff::quiesce_device` — transport/device stop, queue disarm,
+  then `IommuManager::drain_device_events` (`IntelVtdUnit::
+  drain_device_faults` FRCD/FSTS write-clear / `AmdViUnit::
+  drain_device_events` event-log read, both bounded) — bookkeeping clears
+  only on the proven path; any refusal leaves the device active and all
+  records authoritative.
 
 Neither verb may mutate bookkeeping before its hardware proof completes —
 same polarity rule as 65.

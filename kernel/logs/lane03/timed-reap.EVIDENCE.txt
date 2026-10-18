@@ -1,0 +1,154 @@
+LANE-03 ROUND-2 — TIMED REAP + DRAIN-RETRY BOUND
+==============================================
+
+GOAL (user brief, lane03 round 2)
+---------------------------------
+Before this round `sweep_spawn_rows()` ran only at the top of a
+spawn-service request: a naturally exited child could hold its row
+indefinitely if nobody typed another spawn command. Round 2 must reap
+dead rows without user input (bounded-wait receive preferred — the C1
+r15 IPC timeout was confirmed present on blocking IPC syscalls),
+and must bound the DRAINING retry so a permanently-refusing revoke
+cannot livelock a row.
+
+DESIGN CHOSEN — option (a): C1 r15 deadline on SYS_REPLY_RECV
+-----------------------------------------------------------
+The kernel already implements the full C1 deadline contract for
+blocking IPC waits (shared/src/syscall_abi.rs: r15 = timeout in
+microseconds, 0 = block forever; expiry returns SYS_ERR_IPC_TIMEOUT =
+u64::MAX-1). `kernel/src/syscall/mod.rs` arms the deadline before every
+blocking park on the SYS_RECV / SYS_REPLY_RECV / SYS_CALL wait legs
+(`arm_ipc_timeout_from_frame` at each `block_current` site), the LAPIC
+oneshot is re-programmed to the armed deadline by
+`schedule_next_timer`, the tick handler expires the event, marks
+`ipc_timed_out`, and `remove_timed_out_thread_from_ipc_queues` purges
+the waiter so a racing sender can never deliver into a dead wait.
+
+Init side (init/src/main.rs):
+- `SPAWN_SRV_SWEEP_US = 250_000` (inside the 200-500ms band the brief
+  asked for). 4 wakes/s * <=4 nonblocking TCB probes is negligible
+  overhead; worst-case reap latency after kernel teardown is
+  exit->reaper + <=250ms.
+- `spawn_srv_reply_recv()` — local bounded-wait variant of
+  `ipc_reply_recv`: same SYS_REPLY_RECV register ABI, r15 carries the
+  deadline. The service replies only word0+SPAWN_LABEL with no caps and
+  no receive window, so R8/R9/R12 are passed as 0 directly rather than
+  duplicating the shared wrapper's cap plumbing (same precedent as
+  `reg_lookup_call`'s local r15-armed SYS_CALL). Reply ordering is
+  safe: the kernel delivers the owed reply BEFORE the wait arms, so a
+  timeout can never drop a reply; if the reply target is mid-migration
+  the kernel re-parks `reply_thread` and the next call retries the SAME
+  reply_word.
+- `spawn_server_entry()` loop: SYS_ERR_IPC_TIMEOUT -> `sweep_spawn_rows()`
+  + continue (the periodic re-check, endpoint stays quiet); u64::MAX ->
+  existing yield/retry path; anything else -> log + `handle_spawn_request`
+  (whose request-top sweep remains as the fast path).
+
+DRAIN-RETRY BOUND (init/src/dynrows.rs)
+---------------------------------------
+- New terminal row state `DYN_ROW_DEAD = 3`; lifecycle is now
+  FREE -> LIVE -> DRAINING -> FREE, with DRAINING -> DEAD after
+  `DRAIN_RETRY_MAX = 8` consecutive failed `spawn_reap_row` passes.
+- Why the bound is safe, not a premature give-up: every u64::MAX that
+  `SYS_CNODE_REVOKE` can return names a PERMANENT condition
+  (cap/space.rs `revoke_cap_in_slot`: "target slot is empty", "no CDT
+  node", "invalid CDT node", "slot out of range" — CAP_SPACE is
+  serialized per-syscall, there is no transient/lock-contention class),
+  and an already-cleared slot keeps answering "empty" on every later
+  pass, so one MAX on pass 1 guarantees MAX forever — an unbounded
+  DRAINING row was a guaranteed livelock, not a grace period.
+  SYS_ERR_RECLAIM_RETAINED (u64::MAX-9, authority removed / object
+  reclaim deferred) is still counted as a successful revoke inside
+  `spawn_reap_row`, never a failure.
+- `note_reap_failure(row) -> bool`: counts failures only while DRAINING,
+  returns true exactly once on the DRAINING->DEAD edge (single verdict
+  print), idempotent on DEAD rows (never resurrects).
+- `drain_fails` resets on every lifecycle edge (mark_live / begin_drain
+  / finish_drain) — a converged drain or a new generation always gets
+  the full budget.
+- DEAD rows are never returned by `alloc_row` (stale caps could still
+  occupy the row's slots and collide with retype) and stay in `in_use`.
+- `tasks` shows `draining f=N/8` while retrying and
+  `DEAD (drain retry bound - row retired)` after the verdict.
+- `spawn_op_kill`'s post-delete reap uses the same bound
+  (`note_reap_bounded`).
+
+GATE EXTENSION (tools/ci-boot-smoke.ps1)
+----------------------------------------
+After `run spawn_exit` the scripted shell now sends three `echo`
+builtins — echo does NOT touch the spawn endpoint, so it only buys
+wall-clock slack. The serial-order proof is that the drain lines
+`[spawn-srv] row 1 thread gone — draining` /
+`reclaimed — free for reuse` appear BETWEEN `echo settle-b` and its
+`settle-b` reply with NO preceding `[spawn-srv] request w0=` line —
+the reap happened on a deadline wake, not inside a request.
+
+QEMU EVIDENCE (timed-reap.gate.serial.txt)
+------------------------------------------
+- line 435:  `[spawn-srv] first timed wake fired` — the armed r15
+  deadline demonstrably fires (one-shot diag marker).
+- line 1455: `[A3] process exit: thread 17 exiting` — spawn_exit's
+  kernel teardown completes during the endpoint-quiet window.
+- lines 1529-1547: between `echo settle-b` and `settle-b`, the serial
+  shows `SYS_TCB_SET_PRIORITY: TCB object is not bound to any thread`
+  (the liveness probe firing on a deadline wake), then
+  `row 1 thread gone — draining` + `row 1 reclaimed — free for reuse`.
+  No `[spawn-srv] request` line precedes them — endpoint-quiet reap.
+- `tasks` (line ~1608+) then reports row 1 `(free)`, and the final
+  `run hello` is granted row 1 — lowest-free reuse of the reaped row.
+- Zero occurrences of `drain retry bound` / `draining f=` / `DEAD` in
+  the serial: every revoke converged on the first pass (normal case).
+- Gate verdict: PASS — 13/13 ordered markers, 20/21 shell steps with
+  responses + fresh prompts (step 1 is prompt-only). Wall-clock gaps on
+  the settle steps are host TCG contention from other lanes (gate log
+  reports 413s of shared lock waits), not guest stalls.
+
+HOST TESTS (init/tests/exec-loader-host, std harness)
+-----------------------------------------------------
+31/31 pass (was 27). New drain-bound coverage:
+- drain_retry_bound_transitions_to_dead: counter increments per failed
+  pass, DEAD edge reported exactly once at DRAIN_RETRY_MAX, further
+  calls are no-ops, stale finish_drain cannot resurrect.
+- dead_row_never_reallocates: alloc_row skips DEAD rows, begin_drain
+  refuses them, they stay in-use.
+- reap_failure_count_resets_on_drain_edges: converged drain resets the
+  counter; a new generation gets the full budget.
+- reap_failure_ignores_non_draining_rows: probe calls on FREE/LIVE rows
+  are no-ops (safe for the 4x/s periodic sweep).
+Plus pre-existing: natural_exit_drain_keeps_tcb_warm_for_rebind,
+lowest-free reuse, stale-kill safety, warm-TCB survival.
+
+INVOCATION NOTE for the host crate: cargo resolves .cargo/config.toml
+by CWD ancestry and both lane03/ (unstable build-std) and init/
+(build.target = x86_64-unknown-none) poison an in-tree `cargo test`
+(E0152 duplicate core, or std missing on the bare-metal target). Run
+from outside the worktree chain:
+  cargo test --manifest-path init/tests/exec-loader-host/Cargo.toml
+(documented in the crate's Cargo.toml too).
+
+`cargo check -p init`: clean (132 warnings, all pre-existing;
+shell_c2p unused-var predates this round — verified on stashed HEAD).
+
+FILES
+-----
+- init/src/main.rs        SPAWN_SRV_SWEEP_US, spawn_srv_reply_recv,
+                          timed-wake loop, note_reap_bounded, DEAD/
+                          drain-fail tasks display, bounded kill reap
+- init/src/dynrows.rs     DYN_ROW_DEAD, DRAIN_RETRY_MAX, drain_fails,
+                          note_reap_failure, drain_fails getter
+- init/tests/exec-loader-host/src/lib.rs   4 new drain-bound tests
+- init/tests/exec-loader-host/Cargo.toml   host-run invocation note
+- tools/ci-boot-smoke.ps1 settle-echo quiet window after run spawn_exit
+- kernel/logs/lane03/timed-reap.gate.serial.txt    QEMU serial
+- kernel/logs/lane03/timed-reap.gate.commands.txt  injected commands
+- kernel/logs/lane03/timed-reap.gate.console.txt   gate console summary
+- kernel/logs/lane03/exec-loader-host.dynrows.txt  host test output
+
+NOTE ON THE ROUND-1-STYLE GAP THAT STARTED THIS WORK
+--------------------------------------------------
+An earlier gate run in this session (pre-diag-marker binary) showed the
+drain inside the `tasks` request — the timed wake was armed and firing
+but that particular ~1s quiet window produced no observable drain line
+(the reclaim completed inside the next request instead). The diag
+binary's run captured the proof cleanly: wake fires, sweep runs, row
+reclaims — all while the endpoint is quiet. Both runs PASS.

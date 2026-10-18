@@ -211,3 +211,53 @@ Log: wsl2-kvm-smp4-lane10-842e6d4-20261015-095829.serial.txt
 - Host tests (neutral cwd, --test-threads=1, RUST_MIN_STACK=32MiB):
   1534 passed / 0 failed / 19 ignored; doctests 19/0 (merged-tree
   inventory; the 1478 figure in section 6 was pre-merge).
+
+### 10. ROOT CAUSE RESOLVED (2026-10-15, commits e25c9b9/22d2345/13866ed/ec3e887/3d8b48e)
+
+**The cross-core first-dispatch `switch_to` `retq` fault was NOT a
+fresh-frame construction bug and NOT spawn placement.** Pre-switch
+instrumentation (`[SWX-BAD]` watchdog in `execute_switch`) captured the
+offending dispatch on WSL2-KVM SMP4
+(`wsl2-kvm-smp4-swxdbg3-20261015-213000.serial.txt`):
+
+```
+[SWX-BAD] cpu=0 old_idx=4 old_rsp=0xffffffff8099c6e8 new_idx=0
+          new_rsp=0xffff80000afcb258 ret_slot=0xffff8076b728
+          assigned=3 state=Ready kstack_top=0xffffffff8092e7a0
+[#PF DEBUG] addr=0x8001003b RIP=0x0 CS=0x8 err=0x2 RSP=0xffff80000afcb290
+[FATAL] unhandled page fault origin=kernel — halting CPU
+```
+
+Mechanism: a pushed-back idle (state=Ready, all-CPU `affinity_mask`)
+sits in its core's ready list at priority 0, so `handle_pull_task_ipi`
+work stealing — and the `migrate_thread_core` / `set_affinity` /
+`SYS_TCB_MIGRATE` / self-migration verbs, which only required
+`Ready && !active_on_cpu` — could move an idle-reserved index (0..3)
+into a foreign run queue (`assigned_cpu=3` on idx 0 above). An idle
+`switch_ctx` is not a portable frame: on the BSP it is the live
+boot-execution continuation saved on the physmap-aliased boot stack
+(`main.rs` RSP rebase). A remote first dispatch consumed that frame
+while the owning core's idle fallback could consume it concurrently —
+double dispatch — and `ret` faulted on the picked-over stack. Both
+original repro deliveries (direct remote push and migration mailbox)
+funnelled through the same missing gate; the `assigned_cpu = 0`
+workaround only suppressed how often APs stole cpu0's pushed-back idle.
+
+Fix (single shared predicate `placement::migration_candidate_is_legal`,
+host-tested): `begin_remote_migration`, pull-steal victim selection,
+`migrate_thread_core`, `set_affinity`,
+`request_current_thread_migration`, `reschedule_current_inner`
+(drop stale `pending_migration_target` on idles), `drain_push_mailbox`
+(mailbox payload must name idx>=4), `do_switch_inner` (foreign-idle
+guard → local idle). r01a-host regressions:
+`idle_reserved_indices_can_never_enter_remote_migration`,
+`remote_first_dispatch_after_mailbox_delivery_keeps_single_ownership`
+(1572 pass / 0 fail, run from /tmp).
+
+Verification: WSL2-KVM SMP4 with spread ENABLED — `swxdbg2`
+(pre-fix, lucky) and `fix-r1`/`fix-r2` (post-fix) all 0 SWX-BAD /
+0 kernel faults across the llm_agent/vision_agent spawn+IPC phase;
+`swxdbg3` (pre-fix) crashed exactly as instrumented. Spawn spread
+remains enabled — remote first dispatch now only ever involves
+`KERNEL_STACKS`-resident frames. SWX-BAD retained as a permanent
+silent-by-design watchdog.

@@ -107,14 +107,17 @@ fn test_rights() {
 
 /// Test Capability Derivation Tree delegation and cascade revocation.
 fn test_cdt() {
-    use cdt::CDT;
+    use cdt::{CDT, principal_key};
 
     let mut cdt = CDT.lock();
 
+    // Lane-09: the self-test charges the bootstrap CSpace principal.
+    let owner = principal_key(1, 1);
+
     // Create a chain: A → B → C
-    let (a, a_gen) = cdt.create_root().unwrap();
-    let (b, b_gen) = cdt.derive(a).unwrap();
-    let (c, c_gen) = cdt.derive(b).unwrap();
+    let (a, a_gen) = cdt.create_root(owner).unwrap();
+    let (b, b_gen) = cdt.derive(a, owner).unwrap();
+    let (c, c_gen) = cdt.derive(b, owner).unwrap();
 
     assert!(cdt.is_valid_at(a, a_gen));
     assert!(cdt.is_valid_at(b, b_gen));

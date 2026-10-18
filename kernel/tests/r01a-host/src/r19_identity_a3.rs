@@ -171,7 +171,10 @@ mod tests {
             cdt.revoke(cap.cdt_node);
             // The freed node id is at the head of the LIFO free list.
             // Creating a new root pops it and reuses the same id.
-            let _ = cdt.create_root().expect("recycle freed node id");
+            let owner = crate::cap::cdt::principal_key(1, 1);
+            let _ = cdt
+                .create_root(owner)
+                .expect("recycle freed node id");
         }
 
         // The snapshot now carries a stale (revoked + recycled) edge.
