@@ -1,0 +1,6 @@
+{
+  "head": "34faa55fd32c8c77766bb583fbb79a8e37dac8a2",
+  "source_sha256": "c25a81db55d667a9cc2690a46dfe62f9c9d6742dc437356d41dfbd6bbb383806",
+  "finding": "Profile control text blended with paper over menu-coloured buttons",
+  "correction": "Use menu role for both label and value glyph coverage; dedicated partially covered glyph regression"
+}

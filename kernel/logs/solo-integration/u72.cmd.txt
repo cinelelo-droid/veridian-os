@@ -1,9 +1,11 @@
-TIMESTAMP: 2026-10-18 UTC
+TIMESTAMP: 2026-10-18T10:39:06.613409+00:00
 RUNNER: Codex second implementation architect; native QEMU TCG, one CPU.
 BASE: 160bc11a1a49b02b9ce50570fa6b41c5de4263c6 (completed U71).
 BRANCH: feat/u72-desktop-suite
 COMMITS: track u72: (publication HEAD recorded in the outside-tree receipt).
 SCOPE: Five native desktop implementations: spaces, visual profiles, document recovery, transactional CSV/TSV tables and bounded binary file comparison.
-GATES: Pending final measurement; results and exact commands will be retained in kernel/logs/u72/validation.json and re-derived at delivery HEAD.
+GATES: GUI 333/0 (287 carried + 46 new), SDK 178/0, process 71/0, launch 113/0; freshly compiled 16217-case source crate, 696 selected/0 and 43 unchanged exclusions; observer 40/0. Both Cargo configurations, ABI 105 transitions, manifest 27, fonts 11906 bytes, format 14 and parked 6 PASS. Native TCG replay PASS at 2f745c1eb4cd5ad11798959fa97132946f9dc2bb, clean start; 204 pinned inputs, 9 original captures, 27 text masks and 9 pointer masks independently rechecked. Exact publication HEAD is re-derived by verify-delivery.py in the outside-tree prepush receipt.
 DELIVERABLES: Production models, controller/view integration, regression fixtures, native observer, original captures and pinned receipts.
 NEVER_TOUCHED: kernel/src; shared/ frozen wires; device grants; document/file workers; loader reservations; font assets; normative docs/ring0; previous ledger rows; parked retention files.
+
+LIMITS: TCG/Bochs 800x600/smp1 only. Four spaces share seven retained application models; one view per application. Profiles, checkpoints and captures are volatile. CSV/TSV: 16 rows, 8 columns, 128 bytes/cell, 1024 source/decoded/output bytes. Comparison never equates truncated prefixes with complete files. No full source-suite, hardware/KVM or arbitrary-speed physical-key claim.

@@ -1,0 +1,33 @@
+{
+  "name": "format",
+  "argv": [
+    "rustfmt",
+    "--edition",
+    "2024",
+    "--config",
+    "skip_children=true",
+    "--check",
+    "console/src/recovery.rs",
+    "console/src/visual_profiles.rs",
+    "console/src/csv_table.rs",
+    "console/src/file_compare.rs",
+    "console/src/desktop_suite.rs",
+    "console/src/desktop_suite_view.rs",
+    "console/src/notes.rs",
+    "console/src/notebook.rs",
+    "console/src/session.rs",
+    "console/src/preferences.rs",
+    "console/src/repaint.rs",
+    "console/src/damage.rs",
+    "console/src/file_preview.rs",
+    "kernel/tests/r01a-host/fixtures/u72_desktop_suite.rs.in"
+  ],
+  "cwd": "/workspace/veridian-os",
+  "env": {},
+  "head": "2f745c1eb4cd5ad11798959fa97132946f9dc2bb",
+  "dirty": true,
+  "started": "2026-10-18T10:38:47.841839+00:00",
+  "exit": 0,
+  "finished": "2026-10-18T10:38:47.925916+00:00",
+  "files": 14
+}

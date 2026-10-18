@@ -43,3 +43,31 @@ As setas percorrem as diferenças. **Ver byte** abre a página hexadecimal de B 
 `session` gere atribuição e foco dos espaços. `visual_profiles`, `recovery`, `csv_table` e `file_compare` contêm os modelos. `desktop_suite` encaminha eventos e efeitos; `desktop_suite_view` recebe os modelos, `Pixels` e `Theme` e desenha sem os alterar. O catálogo tipado mantém os 16 identificadores anteriores e acrescenta cinco no fim. O recorte partilhado aceita superfícies dinâmicas; campos longos e composição por bandas usam o mesmo limite.
 
 `python3 tools/check-u72-host.py --output-dir <scratch>` executa os modelos de produção, as regressões anteriores e os novos casos. `--test-filter u72::` é uma opção de desenvolvimento; a validação de entrega omite o filtro. O replay nativo, os gates, os hashes, a procura real de páginas e as capturas originais são registados na evidência e no sidecar U72. As alegações nativas ficam limitadas a QEMU TCG, Bochs 800×600 e um vCPU; a limitação herdada de entrada física sem pacing continua aberta.
+
+## Resultado registado
+
+GUI: **333/0**, com 287 regressões herdadas e 46 novas; SDK 178/0, processos 71/0 e lançamento 113/0. A compilação nova do crate completo contém 16217 testes; os **696 casos selecionados** passam com as mesmas 43 exclusões herdadas. A suite completa não foi executada. Os 40 testes do observador, as duas configurações Cargo, o guardião ABI de 105 transições, o manifesto de 27 membros, os 11906 bytes de fontes e os seis ficheiros preservados passam. O formato de 14 modelos/componentes/fixture foi verificado.
+
+O replay nativo parte do commit `2f745c1eb4cd5ad11798959fa97132946f9dc2bb`, com a árvore limpa. Os 204 inputs correspondem a esse commit e às fontes entregues. Nove capturas originais verificam independentemente 27 máscaras de texto e nove máscaras do ponteiro. O observador aguarda o fim do relatório gráfico depois da confirmação de cada estado; os lotes físicos mantêm o limite de 12 bytes Set-2. Isto não resolve a limitação herdada de teclado físico sem pacing.
+
+A consola mede **72 páginas LOAD + 4 de stack principal + 1 DDENV = 77/140**, com **63 páginas de margem**. A reserva não mudou. O shell mantém 99/100. Dos 26 ELFs preparados, só `console.elf` difere da U71; o ELF separado do init é idêntico. Kernel, ABI, grants e trabalhadores de I/O permanecem preservados. O disco só difere no setor de 512 bytes da escrita de arranque P27 já existente.
+
+Capturas originais da entrega:
+
+- [notes-table-grid.png](../kernel/logs/u72/tcg/notes-table-grid.png)
+- [notes-table-applied.png](../kernel/logs/u72/tcg/notes-table-applied.png)
+- [notes-recovery-checkpoint.png](../kernel/logs/u72/tcg/notes-recovery-checkpoint.png)
+- [notes-recovered-copy.png](../kernel/logs/u72/tcg/notes-recovered-copy.png)
+- [desktop-empty-space.png](../kernel/logs/u72/tcg/desktop-empty-space.png)
+- [desktop-moved-file-view.png](../kernel/logs/u72/tcg/desktop-moved-file-view.png)
+- [desktop-dark-visual-profile.png](../kernel/logs/u72/tcg/desktop-dark-visual-profile.png)
+- [files-binary-comparison.png](../kernel/logs/u72/tcg/files-binary-comparison.png)
+- [files-comparison-byte-jump.png](../kernel/logs/u72/tcg/files-comparison-byte-jump.png)
+
+[Manifesto de evidência](../kernel/logs/u72/validation.json) e [registo da fase](../kernel/logs/solo-integration/u72.cmd.txt). `python3 kernel/logs/u72/verify-delivery.py` verifica os hashes e volta a executar os seis gates numa árvore limpa. O recibo com o HEAD exato da publicação fica em `/workspace/scratch/u72-prepush-receipt.json`.
+
+## Correções verificadas
+
+A primeira execução dos novos testes passou 43 casos e falhou uma asserção que escolhia um pixel sem tinta do título como prova de apresentação. A asserção passou a comparar a cena real com o painel aberto e fechado; a integração já desenhava o painel. O resultado e o hash da fixture original são conservados em `findings/first-new-tests`.
+
+A preparação das máscaras revelou texto de controlos dos perfis composto sobre a cor do painel, apesar de os botões terem outra cor. Os rótulos e valores passaram a usar o fundo real dos controlos. Uma regressão verifica a mistura dos pixels com cobertura parcial nos dois temas; a fonte anterior e o registo da correção ficam preservados.

@@ -1,0 +1,7 @@
+{
+  "passed": 43,
+  "failed": 1,
+  "failure": "arbitrary background-pixel assertion in empty desktop overlay test",
+  "fixture_sha256": "4dc8aa2e1aabe28bf0068b489e8d32aca13854d284598959a2b310ff403dd1d7",
+  "correction": "compare actual full scene against closed-overlay scene; production overlay already drawn"
+}
