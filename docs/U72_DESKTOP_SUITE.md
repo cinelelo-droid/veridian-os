@@ -50,7 +50,7 @@ GUI: **333/0**, com 287 regressões herdadas e 46 novas; SDK 178/0, processos 71
 
 O replay nativo parte do commit `2f745c1eb4cd5ad11798959fa97132946f9dc2bb`, com a árvore limpa. Os 204 inputs correspondem a esse commit e às fontes entregues. Nove capturas originais verificam independentemente 27 máscaras de texto e nove máscaras do ponteiro. O observador aguarda o fim do relatório gráfico depois da confirmação de cada estado; os lotes físicos mantêm o limite de 12 bytes Set-2. Isto não resolve a limitação herdada de teclado físico sem pacing.
 
-A consola mede **72 páginas LOAD + 4 de stack principal + 1 DDENV = 77/140**, com **63 páginas de margem**. A reserva não mudou. O shell mantém 99/100. Dos 26 ELFs preparados, só `console.elf` difere da U71; o ELF separado do init é idêntico. Kernel, ABI, grants e trabalhadores de I/O permanecem preservados. O disco só difere no setor de 512 bytes da escrita de arranque P27 já existente.
+A consola mede **72 páginas LOAD + 4 de stack principal + 1 DDENV = 77/140**, com **63 páginas de margem**. A reserva não mudou. O shell mantém 99/100. Dos 25 ELFs na área de staging, só `console.elf` difere da U71; o ELF separado do init também é idêntico (26 ELFs no conjunto). Kernel, ABI, grants e trabalhadores de I/O permanecem preservados. O disco só difere no setor de 512 bytes da escrita de arranque P27 já existente.
 
 Capturas originais da entrega:
 

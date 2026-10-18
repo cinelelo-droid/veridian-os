@@ -173,7 +173,7 @@ def main():
         'host':hosts,'source':{'selected_passed':696,'inherited_exclusions':43,'fresh_compilation':True,'compiled_test_cases':compiled['compiled_test_cases'],'full_suite_executed':False},
         'native_captures':captures,'retained_snapshot_attempts':attempts,'independently_rechecked_text_masks':text_masks,
         'independently_rechecked_pointer_masks':len(captures),'disk_mutation':'only established P27 startup512-byte service-write sector',
-        'stage_elfs_changed_from_u71':changed_elfs,'init_elf_changed':False,
+        'stage_elf_count':len(list((run/'stage').glob('*.elf'))),'stage_elfs_changed_from_u71':changed_elfs,'init_elf_changed':False,
         'protected_paths':protected,'collector_sha256':sha(Path(__file__).read_bytes()),'artifacts':artifacts}
     (OUT/'validation.json').write_text(json.dumps(report,indent=2)+'\n')
     print(json.dumps({k:report[k] for k in ['verdict','native_head','native_source_pins','console','host','source','independently_rechecked_text_masks']}))

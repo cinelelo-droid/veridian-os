@@ -62,6 +62,7 @@
   "independently_rechecked_text_masks": 27,
   "independently_rechecked_pointer_masks": 9,
   "disk_mutation": "only established P27 startup512-byte service-write sector",
+  "stage_elf_count": 25,
   "stage_elfs_changed_from_u71": [
     "console.elf"
   ],
@@ -93,7 +94,7 @@
     "console/src/appearance.rs",
     "console/src/accessibility.rs"
   ],
-  "collector_sha256": "707c41eb021ae4ba368950bac89932d63318a431822f414adecc3354391943ce",
+  "collector_sha256": "344eb0d93d062acd61abe7350cd4ba675b104e881ecfb753fcac0d0f0312cd09",
   "artifacts": {
     "kernel/logs/u72/tcg/session.json": {
       "bytes": 37026,
