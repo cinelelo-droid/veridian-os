@@ -1,0 +1,464 @@
+[2J[001;001H[=3h[2J[001;001H[2J[001;001H[8;056;240t[2J[001;001H[2J[001;001H[=3h[2J[001;001H[2J[001;001H[8;042;160t[2J[001;001HBdsDxe: loading Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1,0x1)/Ata(Primary,Master,0x0)
+BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1,0x1)/Ata(Primary,Master,0x0)
+[ INFO]: bootloader\src\main.rs@064: [BOOT] VeridianOS Bootloader v0.1.0
+[ INFO]: bootloader\src\main.rs@067: [BOOT] Loading kernel...[ INFO]: bootloader\src\main.rs@070: [BOOT] Kernel loaded: 22789088 bytes
+[ INFO]: bootloader\src\main.rs@077: [BOOT] Kernel placed at phys 0x200000
+[ INFO]: bootloader\src\main.rs@082: [BOOT] Framebuffer: 1280x800 @ 0x80000000
+[ INFO]: bootloader\src\main.rs@092: [BOOT] Loading initrd...
+[ INFO]: bootloader\src\main.rs@103: [BOOT] Initrd loaded: 4983672 bytes at phys 0xc1b5000
+[ INFO]: bootloader\src\main.rs@112: [BOOT] Loading initramfs...
+[ INFO]: bootloader\src\main.rs@123: [BOOT] Initramfs loaded: 15677440 bytes at phys 0xa0d6000
+[ INFO]: bootloader\src\main.rs@138: [BOOT] ACPI RSDP found at 0xfb7e000
+[ INFO]: bootloader\src\main.rs@148: [BOOT] Kernel stack: 0xc0b5000-0xc1b5000
+[ INFO]: bootloader\src\main.rs@152: [BOOT] Setting up page tables...
+[ INFO]: bootloader\src\main.rs[[ INFO]: bootloader\src\main.rs@209: [BOOT] Exiting boot services...
+[KERN] VeridianOS boot
+[KERN] Validating BootInfo...
+[KERN] BootInfo validated (magic=0x564552494449414e)
+[KERN] Framebuffer: 1280x800 @ 0x80000000 (stride=1280, bpp=4)
+[KERN] Framebuffer console initialized
+[KERN] Memory map: 138 entries
+[KERN] Total usable RAM: 147 MiB
+[KERN] Initializing architecture layer...
+[KERN] x86_64 architecture initialized
+[KERN]   GDT: 6 entries loaded (Null, KCode, KData, UData, UCode, TSS)
+[KERN]   TSS: IST[0] configured for Double Fault isolation
+[KERN]   IDT: 256 vectors installed
+[KERN] Testing breakpoint exception (int3)...
+[EXCEPTION] #BP Breakpoint at RIP=0xffffffff80001d61
+[KERN] Breakpoint handler returned successfully ✓
+[KERN] Initializing memory management...
+[VMM] PML4 at 0xe15d000
+[MM] Total physical address space: 1024 MiB
+[PMM init] Cache Coloring: 1 colors detected (L3 max: 0 bytes)
+[PMM init] kernel start phys: 0x200000, end phys: 0x37fe000
+[PMM init] region: 0x0 - 0x87000
+[PMM init] region: 0x88000 - 0xa0000
+[PMM init] region: 0x100000 - 0x800000
+[PMM init] region: 0x808000 - 0x80b000
+[PMM init] region: 0x80c000 - 0x814000
+[PMM init] region: 0x1780000 - 0xa0d6000
+[PMM init] region: 0xbede000 - 0xc0b5000
+[PMM init] region: 0xe12d000 - 0xe151000
+[PMM init] region: 0xfe00000 - 0xfe3c000
+[PMM init] region: 0xfe95000 - 0xfe96000
+[PMM] reservation self-test passed (17 ranges)
+[KERN] PMM: 27663 frames available (108 MiB usable)
+[VMM] Setting up Direct Physical Map: 1 GiB at 0xffff800000000000
+[VMM] Direct Physical Map: 1024 MiB mapped (1 PDPT entries)
+[PMM] Switched to Direct Physical Map for metadata access
+[PMM] Buddy Allocator Statistics:
+[PMM]   Total: 27663 frames (108 MiB)
+[PMM]   Free:  27655 frames (108 MiB)
+[PMM]   Used:  8 frames (32 KiB)
+[PMM]   Color 0 Order 0: 1 blocks × 4 KiB = 4 KiB
+[PMM]   Color 0 Order 1: 1 blocks × 8 KiB = 8 KiB
+[PMM]   Color 0 Order 2: 3 blocks × 16 KiB = 48 KiB
+[PMM]   Color 0 Order 3: 1 blocks × 32 KiB = 32 KiB
+[PMM]   Color 0 Order 4: 5 blocks × 64 KiB = 320 KiB
+[PMM]   Color 0 Order 5: 3 blocks × 128 KiB = 384 KiB
+[PMM]   Color 0 Order 6: 1 blocks × 256 KiB = 256 KiB
+[PMM]   Color 0 Order 7: 2 blocks × 512 KiB = 1024 KiB
+[PMM]   Color 0 Order 8: 2 blocks × 1024 KiB = 2048 KiB
+[PMM]   Color 0 Order 10: 26 blocks × 4096 KiB = 106496 KiB
+[PMM] Running self-tests...
+[PMM]   ✓ Allocated 100 unique, aligned frames
+[PMM]   ✓ Freed 100 frames, count restored
+[PMM]   ✓ Order-4 (64 KiB) block allocated at 0xa0c0000
+[PMM]   ✓ Buddy coalescing verified
+[PMM] All self-tests passed ✓
+[VMM] Running self-tests...
+[VMM]   ✓ Kernel base 0xffffffff80000000 → phys 0x200000
+[VMM]   ✓ Direct map 0xffff800000200000 → phys 0x200000
+[VMM]   ✓ Map → write → translate → unmap cycle OK
+[VMM] All self-tests passed ✓
+[KERN] Memory management initialized ✓
+[TELEMETRY] Shared telemetry page initialized at phys 0xa0d5000
+[HYP] CPU vendor=AuthenticAMD
+[SVM] CPUID SVM: supported
+[SVM] CPUID 0x8000000A: eax=0x1 ebx=0x10 ecx=0x0 edx=0x10001479
+[SVM] CPUID 0x8000000A decoded: revision=0x1 asid_count=16 np=true nrips=true decode_assist=false
+[SVM] revision=0x1
+[SVM] asids=16
+[SVM] feature np=true
+[SVM] feature nrips=true
+[SVM] feature decode_assist=false
+[SVM] feature flush_by_asid=true
+[SVM] feature vmcb_clean=true
+[HYP] selected backend=SVM
+[SVM] CPUID SVM: supported
+[SVM] CPUID 0x8000000A: eax=0x1 ebx=0x10 ecx=0x0 edx=0x10001479
+[SVM] CPUID 0x8000000A decoded: revision=0x1 asid_count=16 np=true nrips=true decode_assist=false
+[SVM] revision=0x1
+[SVM] asids=16
+[SVM] feature np=true
+[SVM] feature nrips=true
+[SVM] feature decode_assist=false
+[SVM] feature flush_by_asid=true
+[SVM] feature vmcb_clean=true
+[SVM][LINUX] CPUID 0x8000000A gate: np=true nrips=true decode_assist=false asid_count=16
+[SVM] CPUID SVM: supported
+[SVM] CPUID 0x8000000A: eax=0x1 ebx=0x10 ecx=0x0 edx=0x10001479
+[SVM] CPUID 0x8000000A decoded: revision=0x1 asid_count=16 np=true nrips=true decode_assist=false
+[SVM] revision=0x1
+[SVM] asids=16
+[SVM] feature np=true
+[SVM] feature nrips=true
+[SVM] feature decode_assist=false
+[SVM] feature flush_by_asid=true
+[SVM] feature vmcb_clean=true
+[SVM] VM_CR=0x0
+[SVM] VM_CR lock=false
+[SVM] VM_CR svmdis=false
+[SVM] EFER before=0xd00
+[SVM] enabling EFER.SVME
+[SVM] EFER.SVME enabled
+[SVM] HSAVE allocated pa=0xa0d1000
+[SVM] VM_HSAVE_PA written
+[SVM] VMCB allocated pa=0xa0d2000
+[SVM] VMCB zeroed
+[SVM] VMCB zeroed
+[SVM] VMCB allocated pa=0xa0d2000
+[SVM] VMCB accessors ready
+[SVM] VMCB dry-run prepared: asid=1 rip=0x1000 rsp=0x8000 npt=false
+[SVM] NPT supported but disabled until 11.6E
+[SVM DEBUG] iopm allocated
+[SVM DEBUG] msrpm allocated
+[SVM DEBUG] build_prepared_linux_guest entry
+[SIZE] GuestMemory: 592
+[SIZE] Ept: 1304
+[SIZE] PreparedLinuxGuest: 2000
+[SVM DEBUG] allocating chunk 0
+[SVM DEBUG] chunk 0 hpa = 0x9c00000
+[SVM DEBUG] allocating chunk 1
+[SVM DEBUG] chunk 1 hpa = 0x9800000
+[SVM DEBUG] allocating chunk 2
+[SVM DEBUG] chunk 2 hpa = 0x9400000
+[SVM DEBUG] allocating chunk 3
+[SVM DEBUG] chunk 3 hpa = 0x9000000
+[SVM DEBUG] allocating chunk 4
+[SVM DEBUG] chunk 4 hpa = 0x8c00000
+[SVM DEBUG] allocating chunk 5
+[SVM DEBUG] chunk 5 hpa = 0x8800000
+[SVM DEBUG] allocating chunk 6
+[SVM DEBUG] chunk 6 hpa = 0x8400000
+[SVM DEBUG] allocating chunk 7
+[SVM DEBUG] chunk 7 hpa = 0x8000000
+[SVM DEBUG] allocating chunk 8
+[SVM DEBUG] chunk 8 hpa = 0x7c00000
+[SVM DEBUG] allocating chunk 9
+[SVM DEBUG] chunk 9 hpa = 0x7800000
+[SVM DEBUG] allocating chunk 10
+[SVM DEBUG] chunk 10 hpa = 0x7400000
+[SVM DEBUG] allocating chunk 11
+[SVM DEBUG] chunk 11 hpa = 0x7000000
+[SVM DEBUG] allocating chunk 12
+[SVM DEBUG] chunk 12 hpa = 0x6c00000
+[SVM DEBUG] allocating chunk 13
+[SVM DEBUG] chunk 13 hpa = 0x6800000
+[SVM DEBUG] allocating chunk 14
+[SVM DEBUG] chunk 14 hpa = 0x6400000
+[SVM DEBUG] allocating chunk 15
+[SVM DEBUG] chunk 15 hpa = 0x6000000
+[SVM DEBUG] allocating chunk 16
+[SVM DEBUG] chunk 16 hpa = 0x5c00000
+[SVM DEBUG] allocating chunk 17
+[SVM DEBUG] chunk 17 hpa = 0x5800000
+[SVM DEBUG] allocating chunk 18
+[SVM DEBUG] chunk 18 hpa = 0x5400000
+[SVM DEBUG] allocating chunk 19
+[SVM DEBUG] chunk 19 hpa = 0x5000000
+[SVM DEBUG] allocating chunk 20
+[SVM DEBUG] chunk 20 hpa = 0x4c00000
+[SVM DEBUG] allocating chunk 21
+[SVM DEBUG] chunk 21 hpa = 0x4800000
+[SVM DEBUG] allocating chunk 22
+[SVM DEBUG] chunk 22 hpa = 0x4400000
+[SVM DEBUG] allocating chunk 23
+[SVM DEBUG] chunk 23 hpa = 0x4000000
+[SVM DEBUG] GuestMemory::new_linux_128m done
+[SVM DEBUG] Ept::new done
+[SVM DEBUG] memory.map_all_ept done
+[HYP-LINUX] prepared guest RAM: 96 MiB, regions=24, chunk=4 MiB
+[HYP-LINUX] EPT validated: GPA [0,0x6000000) mapped, GPA 0x6000000 denied, EPTP=0xa0d301e
+[HYP-LINUX] bzImage source=Embedded protocol=0x20f setup_sects=29 loadflags=0x1 protected_size=10326848 entry=0x1000000
+[HYP-LINUX] payload validated before VM-entry: cmdline="console=ttyS0,115200 earlyprintk=serial,ttyS0,115200 nokaslr init=/init panic=1 nosmp"
+[HYP-LINUX] layout boot_params=0x90000 cmdline=0x98000+86 kernel=0x1000000+10326848 initramfs=Some(67108864)+3037184
+[SVM DEBUG] prepared guest
+[SVM] NPT root allocated pa=0xe138000
+[SVM DEBUG] Npt::new() ok
+[SVM] NPT map range gpa=0x0 hpa=0x9c00000 len=0x400000 perms=0x7
+[SVM] NPT map range gpa=0x400000 hpa=0x9800000 len=0x400000 perms=0x7
+[SVM] NPT map range gpa=0x800000 hpa=0x9400000 len=0x400000 perms=0x7
+[SVM] NPT map range gpa=0xc00000 hpa=0x9000000 len=0x400000 perms=0x7
+[SVM] NPT map range gpa=0x1000000 hpa=0x8c00000 len=0x400000 perms=0x7
+[SVM] NPT map range gpa=0x1400000 hpa=0x8800000 len=0x400000 perms=0x7
+[SVM] NPT map range gpa=0x1800000 hpa=0x8400000 len=0x400000 perms=0x7
+[SVM] NPT map range gpa=0x1c00000 hpa=0x8000000 len=0x400000 perms=0x7
+[SVM] NPT map range gpa=0x2000000 hpa=0x7c00000 len=0x400000 perms=0x7
+[SVM] NPT map range gpa=0x2400000 hpa=0x7800000 len=0x400000 perms=0x7
+[SVM] NPT map range gpa=0x2800000 hpa=0x7400000 len=0x400000 perms=0x7
+[SVM] NPT map range gpa=0x2c00000 hpa=0x7000000 len=0x400000 perms=0x7
+[SVM] NPT map range gpa=0x3000000 hpa=0x6c00000 len=0x400000 perms=0x7
+[SVM] NPT map range gpa=0x3400000 hpa=0x6800000 len=0x400000 perms=0x7
+[SVM] NPT map range gpa=0x3800000 hpa=0x6400000 len=0x400000 perms=0x7
+[SVM] NPT map range gpa=0x3c00000 hpa=0x6000000 len=0x400000 perms=0x7
+[SVM] NPT map range gpa=0x4000000 hpa=0x5c00000 len=0x400000 perms=0x7
+[SVM] NPT map range gpa=0x4400000 hpa=0x5800000 len=0x400000 perms=0x7
+[SVM] NPT map range gpa=0x4800000 hpa=0x5400000 len=0x400000 perms=0x7
+[SVM] NPT map range gpa=0x4c00000 hpa=0x5000000 len=0x400000 perms=0x7
+[SVM] NPT map range gpa=0x5000000 hpa=0x4c00000 len=0x400000 perms=0x7
+[SVM] NPT map range gpa=0x5400000 hpa=0x4800000 len=0x400000 perms=0x7
+[SVM] NPT map range gpa=0x5800000 hpa=0x4400000 len=0x400000 perms=0x7
+[SVM] NPT map range gpa=0x5c00000 hpa=0x4000000 len=0x400000 perms=0x7
+[SVM DEBUG] map_all_svm_npt ok
+[SVM][LINUX] NPT validated: GPA [0,0x6000000) mapped, GPA 0x6000000 denied, nCR3=0xe138000
+[SVM][LINUX] payload ready: boot_params=0x90000 cmdline=0x98000+86 kernel=0x1000000+10326848 initramfs=Some(67108864)+3037184
+[PIT-ACCUM] TSC clock: pit-ch2 calibrated frequency_hz=3702023552
+[SVM][UART2] host COM2 transport present=true
+[SVM][LINUX] VMCB zeroed for Linux guest
+[SVM][LINUX] VMCB prepared: asid=2 rip=0x1000000 rsp=0x80000 boot_params=0x90000 mode=protected32 npt=true ncr3=0xe138000
+[SVM] VMCB entry state: asid=2 tlb_ctl=0x0 int_ctl=0x0 nested_ctl=0x1 ncr3=0xe138000 clean=0x0 iopm=0xc0b0000 msrpm=0xfe38000
+[SVM] VMCB guest state: rip=0x1000000 rsp=0x80000 rflags=0x2 cr0=0x31 cr3=0x0 cr4=0x40 efer=0x1000 cpl=0 pat=0x7040600070406
+[SVM] VMCB segments: cs=0x8/0xc9b ds=0x10/0xc93 ss=0x10/0xc93 tr=0x18/0x8b ldtr=0x0/0x0
+[SVM][LINUX] VMRUN enter index=0 vmcb=0xa0d2000 host_save=0xa0d1000 boot_params=0x90000
+[SVM][PIT-DBG] x=0 armed=false pending=0 in_service=false lost=0 injected=0 mask=0xff if=false deferred=false last_port=0x0
+[SVM] #VMEXIT exitcode=0x72 exitinfo1=0x0 exitinfo2=0x0 exitintinfo=0x0 rip=0x19cbf29 nrip=0x19cbf2b
+[SVM] #VMEXIT exitcode=0x72 exitinfo1=0x0 exitinfo2=0x0 exitintinfo=0x0 rip=0x19cbf72 nrip=0x19cbf74
+[SVM] #VMEXIT exitcode=0x7c exitinfo1=0x0 exitinfo2=0x0 exitintinfo=0x0 rip=0x19cbf98 nrip=0x19cbf9a
+[SVM] #VMEXIT exitcode=0x72 exitinfo1=0x0 exitinfo2=0x0 exitintinfo=0x0 rip=0x19cbfa7 nrip=0x19cbfa9
+[SVM] #VMEXIT exitcode=0x72 exitinfo1=0x0 exitinfo2=0x0 exitintinfo=0x0 rip=0x19cbfbc nrip=0x19cbfbe
+[SVM] #VMEXIT exitcode=0x72 exitinfo1=0x0 exitinfo2=0x0 exitintinfo=0x0 rip=0x19cbfca nrip=0x19cbfcc
+[SVM] #VMEXIT exitcode=0x72 exitinfo1=0x0 exitinfo2=0x0 exitintinfo=0x0 rip=0x19cbfdf nrip=0x19cbfe1
+[SVM] #VMEXIT exitcode=0x7c exitinfo1=0x0 exitinfo2=0x0 exitintinfo=0x0 rip=0x10000eb nrip=0x10000ed
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80001000
+[PCI] cfg_data read bus=0 dev=2 func=0 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000f800
+[PCI] cfg_data read bus=0 dev=31 func=0 offset=0x0 size=4 value=0xffffffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000000a
+[PCI] cfg_data read bus=0 dev=0 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000080a
+[PCI] cfg_data read bus=0 dev=1 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000100a
+[PCI] cfg_data read bus=0 dev=2 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000180a
+[PCI] cfg_data read bus=0 dev=3 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000200a
+[PCI] cfg_data read bus=0 dev=4 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000280a
+[PCI] cfg_data read bus=0 dev=5 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000300a
+[PCI] cfg_data read bus=0 dev=6 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000380a
+[PCI] cfg_data read bus=0 dev=7 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000400a
+[PCI] cfg_data read bus=0 dev=8 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000480a
+[PCI] cfg_data read bus=0 dev=9 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000500a
+[PCI] cfg_data read bus=0 dev=10 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000580a
+[PCI] cfg_data read bus=0 dev=11 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000600a
+[PCI] cfg_data read bus=0 dev=12 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000680a
+[PCI] cfg_data read bus=0 dev=13 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000700a
+[PCI] cfg_data read bus=0 dev=14 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000780a
+[PCI] cfg_data read bus=0 dev=15 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000800a
+[PCI] cfg_data read bus=0 dev=16 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000880a
+[PCI] cfg_data read bus=0 dev=17 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000900a
+[PCI] cfg_data read bus=0 dev=18 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000980a
+[PCI] cfg_data read bus=0 dev=19 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000a00a
+[PCI] cfg_data read bus=0 dev=20 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000a80a
+[PCI] cfg_data read bus=0 dev=21 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000b00a
+[PCI] cfg_data read bus=0 dev=22 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000b80a
+[PCI] cfg_data read bus=0 dev=23 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000c00a
+[PCI] cfg_data read bus=0 dev=24 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000c80a
+[PCI] cfg_data read bus=0 dev=25 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000d00a
+[PCI] cfg_data read bus=0 dev=26 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000d80a
+[PCI] cfg_data read bus=0 dev=27 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000e00a
+[PCI] cfg_data read bus=0 dev=28 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000e80a
+[PCI] cfg_data read bus=0 dev=29 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000f00a
+[PCI] cfg_data read bus=0 dev=30 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000f80a
+[PCI] cfg_data read bus=0 dev=31 func=0 offset=0xa size=2 value=0xffff
+[PIC] mask=0xfb
+[PIC] mask=0xff
+[PIC] remap base=0x30
+[PIC] mask=0x4
+[PIC] mask=0x1
+[PIC] mask=0xff
+[PIC] mask=0xfb
+[SVM][UART] configured divisor 1 baud 115200
+[SVM][UART] configured divisor 1 baud 115200
+[SVM][UART][first-byte] 0x5b
+[SVM][UART] [    0.000000] Linux version 6.6.14-0-virt (buildozer@build-3-19-x86_64) (gcc (Alpine 13.2.1_git20231014) 13.2.1 20231014, GNU ld (GNU Binutils) 2.41) #1-Alpine
+[SVM][UART]  SMP PREEMPT_DYNAMIC Fri, 26 Jan 2024 11:08:07 +0000
+[SVM][UART] [    0.000000] Command line: console=ttyS0,115200 earlyprintk=serial,ttyS0,115200 nokaslr init=/init panic=1 nosmp
+[SVM][UART] [    0.000000] Disabled fast string operations
+[SVM][UART] [    0.000000] BIOS-provided physical RAM map:
+[SVM][UART] [    0.000000] BIOS-e820: [mem 0x0000000000000000-0x000000000008ffff] usable
+[SVM][UART] [    0.000000] BIOS-e820: [mem 0x0000000000090000-0x00000000000fffff] reserved
+[SVM][UART] [    0.000000] BIOS-e820: [mem 0x0000000000100000-0x0000000005ffffff] usable
+[SVM][UART] [    0.000000] NX (Execute Disable) protection: active
+[SVM][UART] [    0.000000] APIC: Static calls initialized
+[SVM][UART] [    0.000000] DMI not present or invalid.
+[SVM][UART] [    0.000000] tsc: Detected 3702.000 MHz processor
+[SVM][UART] [    0.000000] tsc: Detected 3702.023 MHz TSC
+[SVM][UART] [    0.000226] last_pfn = 0x6000 max_arch_pfn = 0x400000000
+[SVM][UART] [    0.000227] MTRRs disabled (not available)
+[SVM][UART] [    0.000417] x86/PAT: Configuration [0-7]: WB  WC  UC- UC  WB  WP  UC- WT  
+[SVM][UART] [    0.001011] RAMDISK: [mem 0x04000000-0x042e5fff]
+[SVM][UART] [    0.001040] ACPI: Early table checksum verification disabled
+[SVM][UART] [    0.001071] ACPI BIOS Error (bug): A valid RSDP was not found (20230628/tbxfroot-222)
+[SVM][UART] [    0.004191] Zone ranges:
+[SVM][UART] [    0.004204]   DMA      [mem 0x0000000000001000-0x0000000000ffffff]
+[SVM][UART] [    0.004206]   DMA32    [mem 0x0000000001000000-0x0000000005ffffff]
+[SVM][UART] [    0.004206]   Normal   empty
+[SVM][UART] [    0.004207] Movable zone start for each node
+[SVM][UART] [    0.004207] Early memory node ranges
+[SVM][UART] [    0.004208]   node   0: [mem 0x0000000000001000-0x000000000008ffff]
+[SVM][UART] [    0.004208]   node   0: [mem 0x0000000000100000-0x0000000005ffffff]
+[SVM][UART] [    0.004209] Initmem setup node 0 [mem 0x0000000000001000-0x0000000005ffffff]
+[SVM][UART] [    0.004301] On node 0, zone DMA: 1 pages in unavailable ranges
+[SVM][UART] [    0.005710] On node 0, zone DMA: 112 pages in unavailable ranges
+[SVM][UART] [    0.008039] On node 0, zone DMA32: 8192 pages in unavailable ranges
+[SVM][UART] [    0.121562] No local APIC present
+[SVM][UART] [    0.121565] APIC: disable apic facility
+[SVM][UART] [    0.121625] APIC: Switched APIC routing to: noop
+[SVM][UART] [    0.121626] smpboot: Allowing 1 CPUs, 0 hotplug CPUs
+[SVM][UART] [    0.121655] [mem 0x06000000-0xffffffff] available for PCI devices
+[SVM][UART] [    0.121656] Booting paravirtualized kernel on bare hardware
+[SVM][UART] [    0.121657] clocksource: refined-jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 19112604462750000 ns
+[SVM][UART] [    0.123643] setup_percpu: NR_CPUS:256 nr_cpumask_bits:1 nr_cpu_ids:1 nr_node_ids:1
+[SVM][UART] [    0.126570] percpu: Embedded 57 pages/cpu s195048 r8192 d30232 u2097152
+[SVM][UART] [    0.126804] Kernel command line: console=ttyS0,115200 earlyprintk=serial,ttyS0,115200 nokaslr init=/init panic=1 nosmp
+[SVM][UART] [    0.126882] Unknown kernel command line parameters "earlyprintk=serial,ttyS0,115200", will be passed to user space.
+[SVM][UART] [    0.127086] Dentry cache hash table entries: 16384 (order: 5, 131072 bytes, linear)
+[SVM][UART] [    0.127185] Inode-cache hash table entries: 8192 (order: 4, 65536 bytes, linear)
+[SVM][UART] [    0.128724] Built 1 zonelists, mobility grouping on.  Total pages: 23936
+[SVM][UART] [    0.131786] mem auto-init: stack:all(zero), heap alloc:on, heap free:off
+[SVM][UART] [    0.131928] Memory: 58432K/97852K available (12288K kernel code, 1744K rwdata, 8008K rodata, 2636K init, 2300K bss, 39164K reserved, 0K cma-reserved)
+[SVM][UART] [    0.134719] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=1, Nodes=1
+[SVM][UART] [    0.134761] Kernel/User page tables isolation: enabled
+[SVM][UART] [    0.135561] Dynamic Preempt: none
+[SVM][UART] [    0.135622] rcu: Preemptible hierarchical RCU implementation.
+[SVM][PIT-DBG] x=8192 armed=false pending=0 in_service=false lost=0 injected=0 mask=0xfb if=false deferred=false last_port=0x3f8
+[SVM][UART] [    0.135623] rcu: 	RCU restricting CPUs from NR_CPUS=256 to nr_cpu_ids=1.
+[SVM][UART] [    0.135624] 	Trampoline variant of Tasks RCU enabled.
+[SVM][UART] [    0.135624] 	Tracing variant of Tasks RCU enabled.
+[SVM][UART] [    0.135624] rcu: RCU calculated value of scheduler-enlistment delay is 10 jiffies.
+[SVM][UART] [    0.135625] rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=1
+[SVM][UART] [    0.138272] NR_IRQS: 16640, nr_irqs: 32, preallocated irqs: 16
+[SVM][UART] [    0.144567] rcu: srcu_init: Setting srcu_struct sizes based on contention.
+[SVM][UART] [    0.148267] kfence: initialized - using 2097152 bytes for 255 objects at 0x(____ptrval____)-0x(____ptrval____)
+[SVM][UART] [    0.148310] Console: colour dummy device 80x25
+[SVM][UART] [    0.152488] printk: console [ttyS0] enabled
+[SVM][UART] [    1.817290] APIC disabled by BIOS
+[PIT] ch0 programmed reload=0x2e9c
+[PIC] mask=0xfa
+[SVM][UART] [    1.829543] APIC: Keep in PIC mode(8259)
+[SVM][UART] [    1.842333] clocksource: tsc-early: mask: 0xffffffffffffffff max_cycles: 0x6ab99c179d9, max_idle_ns: 881590971360 ns
+[SVM][UART] [    1.891762] Calibrating delay loop (skipped), value calculated using timer frequency.. 7404.04 BogoMIPS (lpj=37020230)
+[SVM][PIT] inject irq0 vector=0x30 pending=10 injected=1
+[PIC] mask=0xfb
+[PIC] mask=0xfa
+[SVM][PIT] inject irq0 vector=0x30 pending=10 injected=2
+[PIC] mask=0xfb
+[PIC] mask=0xfa
+[SVM][PIT] inject irq0 vector=0x30 pending=9 injected=3
+[PIC] mask=0xfb
+[PIC] mask=0xfa
+[SVM][PIT] inject irq0 vector=0x30 pending=8 injected=4
+[PIC] mask=0xfb
+[PIC] mask=0xfa
+[SVM][PIT] inject irq0 vector=0x30 pending=8 injected=5
+[PIC] mask=0xfb
+[PIC] mask=0xfa
+[SVM][PIT] inject irq0 vector=0x30 pending=7 injected=6
+[PIC] mask=0xfb
+[PIC] mask=0xfa
+[SVM][PIT] inject irq0 vector=0x30 pending=7 injected=7
+[PIC] mask=0xfb
+[PIC] mask=0xfa
+[SVM][PIT] inject irq0 vector=0x30 pending=6 injected=8
+[PIC] mask=0xfb
+[PIC] mask=0xfa
+[SVM][PIT] inject irq0 vector=0x30 pending=6 injected=9
+[PIC] mask=0xfb
+[PIC] mask=0xfa
+[SVM][PIT] inject irq0 vector=0x30 pending=5 injected=10
+[PIC] mask=0xfb
+[PIC] mask=0xfa
+[SVM][PIT] inject irq0 vector=0x30 pending=4 injected=11
+[PIC] mask=0xfb
+[PIC] mask=0xfa
+[SVM][PIT] inject irq0 vector=0x30 pending=4 injected=12
+[PIC] mask=0xfb
+[PIC] mask=0xfa
+[SVM][PIT] inject irq0 vector=0x30 pending=3 injected=13
+[PIC] mask=0xfb
+[PIC] mask=0xfa
+[SVM][PIT] inject irq0 vector=0x30 pending=2 injected=14
+[PIC] mask=0xfb
+[PIC] mask=0xfa
+[SVM][PIT] inject irq0 vector=0x30 pending=2 injected=15
+[PIC] mask=0xfb
+[PIC] mask=0xfa
+[SVM][PIT] inject irq0 vector=0x30 pending=1 injected=16
+[PIC] mask=0xfb
+[PIC] mask=0xfa
+[SVM][PIT] inject irq0 vector=0x30 pending=1 injected=17
+[PIC] mask=0xfb
+[PIC] mask=0xfa
+[SVM][PIT] inject irq0 vector=0x30 pending=0 injected=18
+[PIC] mask=0xfb
+[PIC] mask=0xfa
+[SVM][PIT] inject irq0 vector=0x30 pending=0 injected=19
+[PIC] mask=0xfb
+[PIC] mask=0xfa
+[SVM][UART] [    2.088895] Disabled fast string operations
+[SVM][PIT] inject irq0 vector=0x30 pending=2 injected=20
+[PIC] mask=0xfb
+[PIC] mask=0xfa
+[SVM][PIT] inject irq0 vector=0x30 pending=1 injected=21
+[PIC] mask=0xfb
+[PIC] mask=0xfa
+[SVM][PIT] inject irq0 vector=0x30 pending=0 injected=22
+[PIC] mask=0xfb
+[PIC] mask=0xfa
+[SVM][PIT] inject irq0 vector=0x30 pending=0 injected=23
+[PIC] mask=0xfb
+[PIC] mask=0xfa
+[SVM][UART] [    2.124359] Last level iTLB entries: 4KB 0, 2MB 0, 4MB 0
+[SVM][UART] [    2.131730] Last level dTLB entries: 4KB 0, 2MB 0, 4MB 0, 1GB 0
+[SVM][UART] [    2.131730] Spectre V1 : Mitigation: usercopy/swapgs barriers and __user pointer sanitization
+[SVM][UART] [    2.131730] Spectre V2 : Mitigation: Retpolines
+[SVM][UART] [    2.131730] Spectre V2 : Spectre v2 / SpectreRSB mitigation: Filling RSB on context switch
+[SVM][UART] [    2.131730] Spectre V2 : Spectre v2 / SpectreRSB : Filling RSB on VMEXIT
+[SVM][UART] [    2.131730] Speculative Store Bypass: Vulnerable
+[SVM][UART] [    2.131730] MDS: Vulnerable: Clear CPU buffers attempted, no microcode
+[SVM][UART] [    2.131730] MMIO Stale Data: Unknown: No mitigations
+[SVM][UART] [    2.131730] x86/fpu: x87 FPU will use FXSAVE
+[SVM][UART] [    2.131730] Freeing SMP alternatives memory: 32K
+[SVM][UART] [    2.131730] pid_max: default: 32768 minimum: 301
+[SVM][UART] [    2.131730] LSM: initializing lsm=capability,landlock,lockdown,integrity
+[SVM][UART] [    2.131730] landlock: Up and running.
+qemu-system-x86_64: terminating on signal 15 from pid 555 ()
