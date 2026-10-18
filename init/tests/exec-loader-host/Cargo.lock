@@ -5,3 +5,10 @@ version = 4
 [[package]]
 name = "init-exec-loader-host-tests"
 version = "0.1.0"
+dependencies = [
+ "veridian-shared",
+]
+
+[[package]]
+name = "veridian-shared"
+version = "0.1.0"

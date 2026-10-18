@@ -486,8 +486,9 @@ mod tests {
         .expect("read sched/scheduler.rs");
         let dt = sched_src.find("pub fn delete_thread").expect("delete_thread");
         // L13-2 widened the window: the walk-pin version of the guard adds
-        // pin/unpin pairs ahead of the free site.
-        let window = &sched_src[dt..(dt + 12000).min(sched_src.len())];
+        // pin/unpin pairs ahead of the free site. Widened again post-L07
+        // (the dead-endpoint sweep grew the body past 12000 chars).
+        let window = &sched_src[dt..(dt + 16000).min(sched_src.len())];
         // L13-2: the dead-VSpace check is now a held walk pin — it subsumes
         // the liveness read AND keeps the tables live across the unmap.
         let dead_check = window

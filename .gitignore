@@ -11,6 +11,11 @@ disk.img
 *.log
 # Hardening gate evidence logs are tracked (gate proof).
 !kernel/docs/hardening/logs/**/*.log
+# Lane06/milestone gate evidence serial logs are tracked (regression cadence).
+!kernel/logs/milestone/*.serial.log
+!kernel/logs/lane06/*.serial.log
+# Lane02 storage gate evidence serial logs are tracked (same cadence).
+!kernel/logs/lane02/*.serial.log
 scratch/qemu-*.txt
 qemu_out.txt
 run_temp.ps1
@@ -56,3 +61,13 @@ kernel/tests/phase4-fuzz/fuzz/corpus/
 
 # Lane 12 syscall-e2e evidence serial logs are tracked (BOOTED rung proof).
 !kernel/logs/lane12/**/*.log
+
+# Lane 08 virtio/storage churn evidence serial logs are tracked.
+!kernel/logs/lane08/**/*.log
+!kernel/logs/lane08/**/*.serial.log
+# Lane 01 shell-UX gate evidence serial logs are tracked (raw control bytes
+# are the wire-level proof for backspace/^U/^C/ANSI clear).
+!kernel/logs/lane01/**/*.log
+# Lane 09 memory-mm evidence serial logs are tracked (scripted-gate proofs:
+# spawn-rollback probe, live dyn-table ceiling).
+!kernel/logs/lane09/**/*.log

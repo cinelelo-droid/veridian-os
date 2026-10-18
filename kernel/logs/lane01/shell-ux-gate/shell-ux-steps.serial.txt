@@ -1,0 +1,433 @@
+Unknown command: 'bogus_command'. Type 'help' for a list of commands.
+veridian> [registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+help cat
+  cat - print an initramfs file (streams via spawn service, 8 KiB cap)
+  usage: cat <name>
+veridian> [registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+help lsinit
+  ls - list initramfs contents (alias: lsinit)
+  usage: ls
+veridian> [registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+help bogus
+help: no help for 'bogus' - try 'help'
+veridian> [registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+clear
+<ESC>[2J<ESC>[Hveridian> [registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+hep<BS> <BS>lp
+Available commands:
+  help [cmd]    Show help (or detail for one command)
+   echo <msg>    Echo the message back
+  mem [registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+
+veridian> [registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=verr<BS> <BS>
+VeridianOS v0.1.0 x86_64
+  kernel: microkernel (caps+IPC), userland: init+shell lane-01
+veridian> OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+zzz<BS> <BS><BS> <BS><BS> <BS>ver
+VeridianOS v0.1.0 x86_64
+  kernel: microkernel (caps+IPC), userland: init+shell lane-01
+veridian> [registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+junk^C
+veridian> 
+veridian> [registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+zz<BS> <BS>
+Unknown command: 'z'. Type 'help' for a list of commands.
+veridian> [registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN

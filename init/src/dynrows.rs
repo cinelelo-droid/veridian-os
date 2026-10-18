@@ -100,6 +100,13 @@ pub const SPAWN_NAME_MAX: usize = 48;
 /// 144+row*4 / 145+row*4.
 pub const DYN_SPAWN_MAX: usize = 4;
 
+/// Bounded copy of the spawn arg tail kept per row for the `tasks`
+/// render. The child gets the full tail via the argv page; this tag is
+/// display-only -- the operator sees the first ARGV_TAG_MAX bytes of a
+/// LIVE row's argv (plus `...` when the tail is longer), enough to tell
+/// `run hello a b` from `run hello x y` at a glance.
+pub const DYN_ARGV_TAG_MAX: usize = 24;
+
 /// No completed teardown recorded on this row (never spawned, or the
 /// record was cleared by `mark_live` when a new generation took over).
 pub const DYN_CAUSE_NONE: u8 = 0;
@@ -133,6 +140,11 @@ pub struct DynRow {
     pub drain_fails: u8,
     pub name_len: u8,
     pub name: [u8; SPAWN_NAME_MAX],
+    /// Display tag: first DYN_ARGV_TAG_MAX bytes of the tail the shell
+    /// staged for this generation; `argv_len > DYN_ARGV_TAG_MAX` means
+    /// the stored span is a truncation (`tasks` renders `...`).
+    pub argv_len: u8,
+    pub argv: [u8; DYN_ARGV_TAG_MAX],
     /// How the row's last completed generation ended — `DYN_CAUSE_*`.
     /// Recorded at the LIVE→DRAINING edge (kill path or dead-probe
     /// sweep), rendered by `tasks` while the row is FREE/DEAD, and
@@ -162,6 +174,8 @@ const DYN_ROW_EMPTY: DynRow = DynRow {
     drain_fails: 0,
     name_len: 0,
     name: [0; SPAWN_NAME_MAX],
+    argv_len: 0,
+    argv: [0; DYN_ARGV_TAG_MAX],
     last_cause: DYN_CAUSE_NONE,
     last_name_len: 0,
     last_name: [0; SPAWN_NAME_MAX],
@@ -218,14 +232,34 @@ impl DynRows {
     /// already validates length). Row reuse clears the previous
     /// generation's exit epitaph — the `last:` field answers "how did
     /// the component on this row end" only until a new one claims it.
-    pub fn mark_live(&mut self, row: usize, name: &[u8]) {
+        /// Successful spawn commits the row: LIVE, name recorded, the
+    /// display-only argv tag stored (first DYN_ARGV_TAG_MAX tail
+    /// bytes; `argv_len` keeps the real length so a truncated tag
+    /// renders `...`), and the TCB cap is now warm for the rest of the
+    /// row's existence. `name` is truncated to SPAWN_NAME_MAX
+    /// defensively (the spawn op already validates length). Row reuse
+    /// clears the previous generation's exit epitaph -- the `last:`
+    /// field answers "how did the component on this row end" only
+    /// until a new one claims it.
+    pub fn mark_live(&mut self, row: usize, name: &[u8], argv: &[u8]) {
         let n = name.len().min(SPAWN_NAME_MAX);
+        let a = argv.len().min(u8::MAX as usize) as u8;
+        let tag = (a as usize).min(DYN_ARGV_TAG_MAX);
         let r = &mut self.rows[row];
         r.state = DYN_ROW_LIVE;
         r.tcb_warm = true;
         r.drain_fails = 0;
         r.name_len = n as u8;
         r.name[..n].copy_from_slice(&name[..n]);
+        r.argv_len = a;
+        // The tail is verbatim operator bytes; the `tasks` render emits
+        // them unescaped, so the tag is coerced to printable ASCII here
+        // (anything else renders `?`) -- a staged CR/ESC in argv must
+        // not become a terminal-control injection into `tasks` output.
+        for i in 0..tag {
+            let b = argv[i];
+            r.argv[i] = if (0x20..=0x7e).contains(&b) { b } else { b'?' };
+        }
         r.last_cause = DYN_CAUSE_NONE;
         r.last_name_len = 0;
         r.faulted = false;
@@ -409,6 +443,14 @@ impl DynRows {
                     emit_hex(emit, r.fault_rip);
                 } else {
                     emit_all(emit, b"  spawned");
+                }
+                if r.argv_len > 0 {
+                    emit_all(emit, b"  argv=\"");
+                    emit_all(emit, &r.argv[..(r.argv_len as usize).min(DYN_ARGV_TAG_MAX)]);
+                    if r.argv_len as usize > DYN_ARGV_TAG_MAX {
+                        emit_all(emit, b"...");
+                    }
+                    emit(b'\"');
                 }
             }
             DYN_ROW_DEAD => {

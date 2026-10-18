@@ -144,6 +144,10 @@ extern "C" fn isr_common_stub() {
 
 extern "C" fn interrupt_dispatch(frame: &super::interrupts::InterruptFrame) {
     use super::interrupts::*;
+    // Lane-04 stall watchdog (feature l04-stall-dump): an IRQ heartbeat so a
+    // dump whose value freezes across snapshots names an IRQ-context wedge.
+    #[cfg(feature = "l04-stall-dump")]
+    crate::l04_stall_dump::L04_IRQ_SEQ.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
     match frame.vector {
         0 => divide_error_handler(frame),
         1 => debug_handler(frame),
@@ -168,7 +172,17 @@ extern "C" fn interrupt_dispatch(frame: &super::interrupts::InterruptFrame) {
         32 => super::timer::timer_tick(), // Local APIC Timer tick
         33..=47 => {
             let irq = (frame.vector - 32) as u8;
-            super::ioapic::mask(irq); // Mask IRQ on IOAPIC to prevent storm
+            // Lane-08 IRQ stage-1: a claimed MSI-X token has no IOAPIC
+            // redirection entry — the device wrote the vector straight to
+            // the LAPIC. Masking RTE `irq` here would (a) do nothing for
+            // the MSI-X source and (b) potentially silence an unrelated
+            // real GSI that shares the index. The notification path
+            // (`trigger_hardware_interrupt`) and the LAPIC EOI are
+            // identical either way; only the anti-storm line mask is
+            // delivery-specific.
+            if !crate::syscall::abi::irq_is_msix(irq) {
+                super::ioapic::mask(irq); // Mask IRQ on IOAPIC to prevent storm
+            }
             crate::syscall::trigger_hardware_interrupt(irq);
             unsafe {
                 // Send EOI to Local APIC

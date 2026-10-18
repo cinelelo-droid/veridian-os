@@ -1884,6 +1884,76 @@ fn gate_scheduler_verbs_bound_thread_index() {
     }
 }
 
+/// Lane-14 (`sec-capiso`): every syscall-reachable scheduler verb refuses
+/// an idle-reserved `thread_idx` (0..4) BEFORE touching scheduler state.
+///
+/// Lane-10 closed the *migration* funnel (`migration_candidate_is_legal`)
+/// but left the non-migration verbs on the documented residual "the states
+/// they require make them unreachable for idles today". Adversarial review
+/// disproved that for five of seven: a preempted idle sits in its core's
+/// ready list with state `Ready`, so `suspend_thread`'s Ready arm,
+/// `set_thread_priority`'s unconditional write, `delete_thread`'s
+/// not-current gate set, and `configure_user_thread`'s `!= Running` check
+/// all ADMIT an idle-reserved index — and `resume_thread`/`start_thread`
+/// admit one transitively (a `Suspended` idle is only a suspend away).
+/// Only `fault_reply_thread` is genuinely state-proofed (`Faulted` /
+/// `BlockedOnException` entry is ring-3-gated; idles never run ring 3) —
+/// it is gated anyway so the exclusion no longer rides on fault routing.
+#[test]
+fn gate_scheduler_verbs_refuse_idle_reserved_index() {
+    let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let src = kernel_src("sched/scheduler.rs");
+    for f in [
+        "pub fn suspend_thread",
+        "pub fn resume_thread",
+        "pub fn set_thread_priority",
+        "pub fn configure_user_thread",
+        "pub fn start_thread",
+        "pub fn fault_reply_thread",
+        "pub fn delete_thread",
+    ] {
+        let body = fn_body(&src, f);
+        let gate = body
+            .find("is_idle_thread_index(thread_idx)")
+            .unwrap_or_else(|| panic!("{f}: idle-reserved index gate missing"));
+        let touch = body
+            .find("THREADS[thread_idx].lock()")
+            .unwrap_or_else(|| panic!("{f}: THREADS access"));
+        assert!(
+            gate < touch,
+            "{f}: the idle-reserved refusal must precede any THREADS access"
+        );
+        assert!(
+            body.contains("idle-reserved thread"),
+            "{f}: the refusal must be the typed idle-reserved error"
+        );
+    }
+
+    // The wake primitive is not a capability verb, but an idle index is
+    // never a legitimate wake target — same fail-closed discipline.
+    let body = fn_body(&src, "pub(crate) fn unblock_thread_at<");
+    let gate = body
+        .find("is_idle_thread_index(thread_idx)")
+        .expect("unblock_thread_at: idle-reserved gate");
+    let touch = body
+        .find("THREADS[thread_idx].lock()")
+        .expect("unblock_thread_at: THREADS access");
+    assert!(
+        gate < touch,
+        "unblock_thread_at: the refusal must precede any THREADS access"
+    );
+
+    // The raw-TID target oracle is the namespace hole: SYS_TCB_BIND_THREAD,
+    // SYS_TCB_MIGRATE and SYS_POLICY_INJECT all resolve through it. An idle
+    // must never resolve — upstream of the CSpace-root gate that only
+    // incidentally refused it (idles carry no CSpace root).
+    let body = fn_body(&src, "pub fn thread_idx_by_tid");
+    assert!(
+        body.contains("is_idle_thread_index(idx)"),
+        "thread_idx_by_tid must skip the idle-reserved band"
+    );
+}
+
 /// Every TCB-targeted dispatch arm resolves a WRITE TCB cap (the one
 /// read-only exception is FAULT_GET_SNAPSHOT) and applies the
 /// same-root-or-REVOKE isolation rule BEFORE touching scheduler state.
@@ -1950,7 +2020,12 @@ fn gate_tcb_create_scopes_to_caller_spaces() {
     let src = kernel_src("syscall/mod.rs");
     let arm = arm_body(&src, "SYS_TCB_CREATE =>");
     assert!(arm.contains("CapType::Tcb, CapRights::WRITE"));
-    assert!(arm.contains("reserved argument must be zero"));
+    // L03-argv: RDX is no longer reserved-zero — it carries the packed
+    // argv descriptor `(len << 48) | page_va`, validated at the arm head
+    // (`unpack_user_argv` refuses malformed/non-canonical descriptors;
+    // 0 = the legacy no-args form every pre-L03 caller passes).
+    assert!(arm.contains("unpack_user_argv"));
+    assert!(arm.contains("0 = no args"));
     assert!(arm.contains("current_cspace_root()"));
     assert!(arm.contains("current_vspace_root()"));
     // L13-5 renamed the check: a stale (dead/recycled) binding tombstones

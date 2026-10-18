@@ -973,6 +973,7 @@ fn irq_binding_sweep_drops_dead_binding_and_masks_line() {
             irq: 7,
             notification: notif_cap.clone(),
             badge: 0xAB,
+            delivery: crate::syscall::abi::IrqDelivery::IoApic,
         });
     }
 
@@ -1018,6 +1019,7 @@ fn irq_binding_sweep_keeps_live_binding() {
             irq: 11,
             notification: notif_cap,
             badge: 0xCD,
+            delivery: crate::syscall::abi::IrqDelivery::IoApic,
         });
     assert_eq!(crate::syscall::abi::sweep_dead_irq_bindings(), 0);
     assert!(
@@ -1061,11 +1063,13 @@ fn unbind_irq_if_dead_is_identity_exact() {
             irq: 9,
             notification: dead_notif_cap.clone(),
             badge: 1,
+            delivery: crate::syscall::abi::IrqDelivery::IoApic,
         });
         table[1] = Some(crate::syscall::abi::BoundInterrupt {
             irq: 9,
             notification: live_notif_cap.clone(),
             badge: 2,
+            delivery: crate::syscall::abi::IrqDelivery::IoApic,
         });
     }
     {
@@ -1110,6 +1114,7 @@ fn destroy_cspace_tail_sweeps_dead_irq_bindings() {
             irq: 13,
             notification: notif_cap,
             badge: 0xEE,
+            delivery: crate::syscall::abi::IrqDelivery::IoApic,
         });
 
     crate::cap::space::destroy_cspace_handle(owner_cap.object_handle())

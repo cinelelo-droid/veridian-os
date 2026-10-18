@@ -909,13 +909,22 @@ impl<T: VfsTransport> VfsClient<T> {
         Ok(())
     }
 
-    // -- transport access (test-only) ---------------------------------------
+    // -- transport access ----------------------------------------------------
 
-    /// Return a mutable reference to the underlying transport.
-    ///
-    /// This is sandbox / test-only API.  Real clients should never need
-    /// to inspect or reconfigure the transport after construction.
-    #[cfg(test)]
+    /// Read-only access to the mounted transport. The D3 wire server's
+    /// directory-navigation ops (LIST/STAT) probe the mount's entry
+    /// table directly: a navigation op mints no handle, so it can never
+    /// exhaust the fd table or perturb open state.
+    pub fn transport(&self) -> &T {
+        &self.transport
+    }
+
+    /// Mutable access to the mounted transport. The D3 wire server's
+    /// file-mutation ops (CREATE/DELETE) run the transport's directory
+    /// backends directly: a mutation op mints no handle through the fd
+    /// table — the transport itself rejects a delete while a live
+    /// handle names the victim — so the borrow is the whole
+    /// interaction. Tests also use this to inject transport failures.
     pub fn transport_mut(&mut self) -> &mut T {
         &mut self.transport
     }

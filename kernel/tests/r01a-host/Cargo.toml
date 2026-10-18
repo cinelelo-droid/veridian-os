@@ -24,3 +24,8 @@ iommu-program = []
 
 [dependencies]
 heapless = { version = "0.8", default-features = false }
+# Lane-02 mutation-persistence coverage drives the REAL BlockVfsTransport
+# (create_entry/delete_entry/persist_entries + the remount superblock
+# probe) over an in-memory sector store — the same path dependency
+# vfs_server consumes. no_std + zero deps, so it builds clean on host.
+veridian-vfs-proto = { path = "../../../crates/veridian-vfs-core" }

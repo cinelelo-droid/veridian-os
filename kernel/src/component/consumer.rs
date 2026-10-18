@@ -499,14 +499,47 @@ mod spawn {
         // then map — map_page allocates intermediate tables through the PMM
         // internally (alloc_zeroed_table), so holding PMM across the
         // mapping loop self-deadlocks the spin mutex on this CPU.
+        //
+        // LANE-09 (spawn OOM/exhaustion audit): every failure below used
+        // to `return Err` with the registered VSpace, the minimal CSpace,
+        // and the stack/ELF frames still installed — the collection-level
+        // rollback in `consume_collection_and_spawn` only tears down
+        // ALREADY-BOOTED components, never the half-built failing one.
+        // `fail()` runs the A1/A2 teardown on the doomed component
+        // itself (VSpace first, then CSpace — the L13-T1 ordering) after
+        // freeing any stack pages not yet mapped, which VSpace teardown
+        // cannot reach (unmapped leaves have no PTE to walk).
+        fn fail(
+            vspace: crate::mm::address::PhysAddr,
+            root_cap: &crate::cap::capability::Capability,
+            stack_frames: &[crate::mm::address::PhysAddr],
+            allocated: usize,
+            mapped: usize,
+        ) -> ManifestError {
+            // Free only the allocated-but-UNMAPPED range — the mapped
+            // ones are non-cap-owned leaves `destroy_vspace` reclaims
+            // itself (it walks PTEs; an unmapped page has none).
+            {
+                let mut pmm = crate::mm::pmm::PMM.lock();
+                for frame in &stack_frames[mapped..allocated] {
+                    let _ = pmm.free(*frame, 0);
+                }
+            }
+            let _ = crate::mm::vmm::destroy_vspace(vspace);
+            let _ = crate::cap::space::destroy_cspace_handle(root_cap.object_handle());
+            ManifestError::InternalInvariant
+        }
+
         let stack_start = STACK_TOP - STACK_PAGES * 4096;
         let mut stack_frames = [crate::mm::address::PhysAddr::ZERO; STACK_PAGES as usize];
         {
             let mut pmm = crate::mm::pmm::PMM.lock();
             for p in 0..STACK_PAGES as usize {
-                stack_frames[p] = pmm
-                    .allocate(0)
-                    .ok_or(ManifestError::InternalInvariant)?;
+                let Some(frame) = pmm.allocate(0) else {
+                    drop(pmm);
+                    return Err(fail(vspace, &root_cap, &stack_frames, p, 0));
+                };
+                stack_frames[p] = frame;
             }
         }
         {
@@ -517,16 +550,30 @@ mod spawn {
                     | crate::mm::vmm::PageFlags::USER
                     | crate::mm::vmm::PageFlags::WRITABLE
                     | crate::mm::vmm::PageFlags::NO_EXECUTE;
-                vmm.map_page(va, stack_frames[p], flags)
-                    .map_err(|_| ManifestError::InternalInvariant)?;
+                if vmm.map_page(va, stack_frames[p], flags).is_err() {
+                    drop(vmm);
+                    return Err(fail(vspace, &root_cap, &stack_frames, STACK_PAGES as usize, p));
+                }
             }
         }
 
         // 4e: load the ELF into the component VSpace. The slice was
         // hash-verified against the pin, so a load failure means the pin
-        // table authorized a broken binary — an operator error.
-        let entry = crate::loader::elf::load_elf(elf, vspace, None)
-            .ok_or(ManifestError::InternalInvariant)?;
+        // table authorized a broken binary — an operator error. All four
+        // stack pages are mapped by now (mapped = allocated = STACK_PAGES);
+        // the ELF's own PMM leaves ride the same VSpace teardown.
+        let entry = match crate::loader::elf::load_elf(elf, vspace, None) {
+            Some(entry) => entry,
+            None => {
+                return Err(fail(
+                    vspace,
+                    &root_cap,
+                    &stack_frames,
+                    STACK_PAGES as usize,
+                    STACK_PAGES as usize,
+                ))
+            }
+        };
 
         // 4g: scheduler thread.
         let thread_idx = crate::sched::scheduler::create_user_thread(

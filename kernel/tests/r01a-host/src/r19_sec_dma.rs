@@ -306,8 +306,7 @@ mod tests {
             .expect("device cap");
 
         // Seed a record bound to the LIVE token at a distinctive epoch.
-        let attachment_id =
-            DeviceAttachmentId::from_device_id(DeviceId::Pci(PCI_COVERED)).unwrap();
+        let attachment_id = DeviceAttachmentId::from_device_id(DeviceId::Pci(PCI_COVERED)).unwrap();
         let token = space.dma_domain_object(domain_id).unwrap().broker_token();
         let epoch7 = DeviceAttachmentGeneration::new(7).unwrap();
         space
@@ -697,8 +696,7 @@ mod tests {
 
         // A record minted against the DEAD epoch: the detach-scope match
         // (attachment_id AND live domain token) can never bind it.
-        let attachment_id =
-            DeviceAttachmentId::from_device_id(DeviceId::Pci(PCI_COVERED)).unwrap();
+        let attachment_id = DeviceAttachmentId::from_device_id(DeviceId::Pci(PCI_COVERED)).unwrap();
         let stale_record = DeviceAttachmentToken::new(
             attachment_id,
             DeviceAttachmentGeneration::new(old_token.generation().get()).unwrap(),
@@ -1579,21 +1577,528 @@ mod tests {
             flat.contains("dma_domain_bind_notification(caller_root,frame.rdi,frame.rsi)"),
             "RDI = domain cptr, RSI = notification cptr"
         );
-        // The reserved family shrank to 68/69 — the typed stub still
-        // refuses them.
+        // Verbs 68/69 are now dispatched arms (contract §5 amendment):
+        // no reserved stub may remain for either constant, each arm has
+        // its own match target, and the register convention is pinned
+        // (68: RDI=domain, RSI=iova, RDX=len; 69: RDI=device only).
         assert!(
-            flat.contains("SYS_DMA_RESERVED_68")
-                && flat.contains("SYS_DMA_RESERVED_69")
-                && flat.contains("SYS_ERR_DMA_UNSUPPORTED"),
-            "68/69 stay fail-closed reserved"
+            !flat.contains("SYS_DMA_RESERVED_68") && !flat.contains("SYS_DMA_RESERVED_69"),
+            "68/69 are implemented verbs — no RESERVED_* stubs remain"
         );
-        // And the constant is not ALSO in the reserved arm (no double
-        // match — Rust would have rejected, this pins intent).
         assert!(
-            !flat.contains(
-                "SYS_DMA_RESERVED_67|crate::syscall::abi::SYS_DMA_RESERVED_68"
-            ),
-            "67 must not remain in the reserved arm"
+            flat.contains("SYS_DMA_DOMAIN_INVALIDATE=>{"),
+            "syscall 68 has its own dispatch arm"
         );
+        assert!(
+            flat.contains("dma_domain_invalidate(caller_root,frame.rdi,frame.rsi,frame.rdx)"),
+            "verb 68: RDI = domain cptr, RSI = iova, RDX = len"
+        );
+        assert!(
+            flat.contains("SYS_DMA_DEVICE_QUIESCE=>{"),
+            "syscall 69 has its own dispatch arm"
+        );
+        assert!(
+            flat.contains("dma_device_quiesce(caller_root,frame.rdi)"),
+            "verb 69: RDI = device cptr"
+        );
+    }
+
+    // ── SEC-16-G: verb 68 `SYS_DMA_DOMAIN_INVALIDATE` — gates + proof ────
+
+    /// Helper: install the live-scoped attachment record for `BDF_COVERED`
+    /// on `domain_id` (same token shape the detach tests seed).
+    fn seed_live_attachment(space: &mut CapabilitySpace, domain_id: u64, epoch: u64) {
+        let attachment_id = DeviceAttachmentId::from_device_id(DeviceId::Pci(PCI_COVERED)).unwrap();
+        let token = space.dma_domain_object(domain_id).unwrap().broker_token();
+        space
+            .dma_domain_object_mut(domain_id)
+            .unwrap()
+            .attached_devices
+            .push(DeviceAttachmentToken::new(
+                attachment_id,
+                DeviceAttachmentGeneration::new(token.generation().get()).unwrap(),
+                DeviceAttachmentGeneration::new(epoch).unwrap(),
+                token,
+                DeviceIdentity::new(0, 1).unwrap(),
+            ))
+            .unwrap();
+    }
+
+    /// Helper: register `BDF_COVERED` and install its VirtioDevice cap at
+    /// `slot` with the given rights.
+    fn make_device_cap(
+        space: &mut CapabilitySpace,
+        root: u64,
+        slot: usize,
+        rights: CapRights,
+    ) -> u64 {
+        let handle = virtio_handle_for(BDF_COVERED);
+        space
+            .test_insert_cap(
+                root,
+                slot,
+                Capability::new(CapType::VirtioDevice, rights, handle),
+            )
+            .expect("device cap");
+        handle
+    }
+
+    /// Wrong-generation rejection: a domain cap minted for a dead epoch
+    /// resolves NOTHING — the stale `object_gen` fails
+    /// `cap_names_live_object` before the verb's gates ever run. The
+    /// domain's `iommu_domain` seeding survives untouched and no
+    /// invalidation reaches the backend surface.
+    #[test]
+    fn invalidate_refuses_stale_generation_domain_cap() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, root) = fresh_space();
+        let (domain_id, dom_gen) = make_domain(&mut space, root, 5);
+
+        space.dma_domain_object_mut(domain_id).unwrap().iommu_domain = Some(9);
+        // Recycle the registry epoch out from under the installed cap.
+        space.test_set_dma_domain_generation(domain_id, dom_gen.wrapping_add(1));
+
+        let err = space
+            .dma_domain_invalidate(root, 5, 0x10000, 0x1000)
+            .expect_err("stale-generation domain cap must refuse");
+        assert!(
+            matches!(err, DmaDomainError::CapSpace(_)),
+            "generation-inexact resolution is a CapSpace refusal, {err:?}"
+        );
+        assert_eq!(
+            space.dma_domain_object(domain_id).unwrap().iommu_domain,
+            Some(9),
+            "a refused invalidate mutates nothing"
+        );
+    }
+
+    /// Range gates run before the materialized-domain check and before
+    /// any backend call: unaligned iova, zero len, unaligned len, and an
+    /// overflowing end are each `InvalidArgument`.
+    #[test]
+    fn invalidate_range_gates_fire_before_backend() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, root) = fresh_space();
+        let (domain_id, _gen) = make_domain(&mut space, root, 5);
+        space.dma_domain_object_mut(domain_id).unwrap().iommu_domain = Some(9);
+
+        for (iova, len, why) in [
+            (0x10001u64, 0x1000u64, "unaligned iova"),
+            (0x10000, 0, "zero len"),
+            (0x10000, 0x800, "unaligned len"),
+            (u64::MAX & !0xFFFu64, 0x2000, "overflowing end"),
+        ] {
+            let err = space
+                .dma_domain_invalidate(root, 5, iova, len)
+                .expect_err(why);
+            assert!(
+                matches!(err, DmaDomainError::InvalidArgument(_)),
+                "{why}: {err:?}"
+            );
+        }
+        // Missing WRITE right is a typed authority refusal, not an
+        // argument failure.
+        let (mut space2, root2) = fresh_space();
+        let (domain_id2, _g2) = make_domain(&mut space2, root2, 5);
+        space2
+            .dma_domain_object_mut(domain_id2)
+            .unwrap()
+            .iommu_domain = Some(9);
+        // Install a READ-only domain cap at slot 6 (slot 5 stays the
+        // ALL-rights mint — the verb must refuse through the weak cap).
+        let handle = space2
+            .test_handle_for(CapType::DmaDomain, domain_id2)
+            .unwrap();
+        space2
+            .test_insert_cap(
+                root2,
+                6,
+                Capability::for_object(CapType::DmaDomain, CapRights::READ, handle),
+            )
+            .unwrap();
+        let err = space2
+            .dma_domain_invalidate(root2, 6, 0x10000, 0x1000)
+            .expect_err("READ-only domain cap must refuse invalidate");
+        assert!(matches!(err, DmaDomainError::NoAuthority), "{err:?}");
+    }
+
+    /// A domain that never attached a device holds no materialized IOMMU
+    /// domain — the verb refuses `InvalidState` rather than touching a
+    /// domain-0 default surface.
+    #[test]
+    fn invalidate_refuses_without_materialized_iommu_domain() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, root) = fresh_space();
+        let (_domain_id, _gen) = make_domain(&mut space, root, 5);
+        let err = space
+            .dma_domain_invalidate(root, 5, 0x10000, 0x1000)
+            .expect_err("no materialized IOMMU domain must refuse");
+        assert!(matches!(err, DmaDomainError::InvalidState(_)), "{err:?}");
+    }
+
+    /// Fail-closed parity across both feature arms: a materialized domain
+    /// with no covering backend (no `iommu-program`, or a facade with no
+    /// seeded units) refuses `UnsupportedBackend` — never a silent
+    /// bookkeeping-only success.
+    #[test]
+    fn invalidate_without_covering_unit_fails_closed() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        #[cfg(feature = "iommu-program")]
+        {
+            *crate::iommu::MODEL.lock().unwrap() = None;
+        }
+        let (mut space, root) = fresh_space();
+        let (domain_id, _gen) = make_domain(&mut space, root, 5);
+        space.dma_domain_object_mut(domain_id).unwrap().iommu_domain = Some(9);
+        let err = space
+            .dma_domain_invalidate(root, 5, 0x10000, 0x1000)
+            .expect_err("no covering unit must refuse");
+        assert!(
+            matches!(err, DmaDomainError::UnsupportedBackend(_)),
+            "{err:?}"
+        );
+    }
+
+    /// Happy path under the seeded model: a GuestCandidate + bound
+    /// authority domain invalidates domain-scoped — the recorded op is
+    /// exactly `(did, iova, len)`; the domain's records are untouched
+    /// (the verb mutates nothing by construction).
+    #[cfg(feature = "iommu-program")]
+    #[test]
+    fn invalidate_records_domain_scoped_op_on_proven_path() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        *crate::iommu::MODEL.lock().unwrap() = Some(crate::iommu::FacadeModel {
+            units_present: true,
+            domains: vec![(9, true, true)],
+            ..Default::default()
+        });
+        let (mut space, root) = fresh_space();
+        let (domain_id, _gen) = make_domain(&mut space, root, 5);
+        space.dma_domain_object_mut(domain_id).unwrap().iommu_domain = Some(9);
+        space
+            .dma_domain_invalidate(root, 5, 0x20000, 0x4000)
+            .expect("GuestCandidate + bound authority invalidates");
+        {
+            let model = crate::iommu::MODEL.lock().unwrap();
+            let model = model.as_ref().unwrap();
+            assert_eq!(model.invalidations, vec![(9u16, 0x20000u64, 0x4000u64)]);
+        }
+        *crate::iommu::MODEL.lock().unwrap() = None;
+    }
+
+    /// Denied iommu-side states refuse typed — not GuestCandidate and
+    /// missing authority both map through `PermissionDenied` to
+    /// `InvalidState`, and NOTHING is recorded.
+    #[cfg(feature = "iommu-program")]
+    #[test]
+    fn invalidate_refuses_unproven_iommu_states() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        *crate::iommu::MODEL.lock().unwrap() = Some(crate::iommu::FacadeModel {
+            units_present: true,
+            domains: vec![(9, false, true), (10, true, false)],
+            ..Default::default()
+        });
+        let (mut space, root) = fresh_space();
+        let (domain_id, _gen) = make_domain(&mut space, root, 5);
+        space.dma_domain_object_mut(domain_id).unwrap().iommu_domain = Some(9);
+        let err = space
+            .dma_domain_invalidate(root, 5, 0x10000, 0x1000)
+            .expect_err("non-GuestCandidate refuses");
+        assert!(matches!(err, DmaDomainError::InvalidState(_)), "{err:?}");
+        space.dma_domain_object_mut(domain_id).unwrap().iommu_domain = Some(10);
+        let err = space
+            .dma_domain_invalidate(root, 5, 0x10000, 0x1000)
+            .expect_err("unbound authority refuses");
+        assert!(matches!(err, DmaDomainError::InvalidState(_)), "{err:?}");
+        {
+            let model = crate::iommu::MODEL.lock().unwrap();
+            assert!(
+                model.as_ref().unwrap().invalidations.is_empty(),
+                "a refused invalidate records nothing on the backend surface"
+            );
+        }
+        *crate::iommu::MODEL.lock().unwrap() = None;
+    }
+
+    // ── SEC-16-H: verb 69 `SYS_DMA_DEVICE_QUIESCE` — gates + proof ──────
+
+    /// `WRITE` is mandatory: a READ-only device cap is a typed
+    /// `NoAuthority` refusal before the attachment gate.
+    #[test]
+    fn quiesce_requires_write_right() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, root) = fresh_space();
+        let (domain_id, _gen) = make_domain(&mut space, root, 5);
+        seed_live_attachment(&mut space, domain_id, 7);
+        make_device_cap(&mut space, root, 7, CapRights::READ);
+        let err = space
+            .dma_device_quiesce(root, 7)
+            .expect_err("READ-only device cap must refuse quiesce");
+        assert!(matches!(err, DmaDomainError::NoAuthority), "{err:?}");
+    }
+
+    /// No live attachment record anywhere → `InvalidState`; the device's
+    /// armed queue survives untouched.
+    #[test]
+    fn quiesce_requires_live_attachment_record() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, root) = fresh_space();
+        let handle = make_device_cap(&mut space, root, 7, CapRights::WRITE);
+        crate::virtio::handoff::mark_queue_armed(handle, 0, 128, 0x40).unwrap();
+        let err = space
+            .dma_device_quiesce(root, 7)
+            .expect_err("no attachment record must refuse");
+        assert!(matches!(err, DmaDomainError::InvalidState(_)), "{err:?}");
+        let armed = crate::virtio::handoff::with_entry(handle, |e| e.queues[0].is_some());
+        assert_eq!(armed, Some(true), "a refused quiesce keeps the armed queue");
+    }
+
+    /// Generation-scope on the attachment record: a token minted against
+    /// a dead domain epoch (broker token != the domain's live token)
+    /// cannot prove quiescence — same scope rule as detach.
+    #[test]
+    fn quiesce_refuses_attachment_on_dead_domain_epoch() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, root) = fresh_space();
+        let (domain_id, _gen) = make_domain(&mut space, root, 5);
+        // Forge a record whose domain token is NOT the live broker token:
+        // mint a second domain, take its token, and record it on the
+        // first domain (the scope then matches neither).
+        let (other_id, _gen2) = make_domain(&mut space, root, 6);
+        let foreign_token = space.dma_domain_object(other_id).unwrap().broker_token();
+        let attachment_id = DeviceAttachmentId::from_device_id(DeviceId::Pci(PCI_COVERED)).unwrap();
+        space
+            .dma_domain_object_mut(domain_id)
+            .unwrap()
+            .attached_devices
+            .push(DeviceAttachmentToken::new(
+                attachment_id,
+                DeviceAttachmentGeneration::new(foreign_token.generation().get()).unwrap(),
+                DeviceAttachmentGeneration::initial(),
+                foreign_token,
+                DeviceIdentity::new(0, 1).unwrap(),
+            ))
+            .unwrap();
+        make_device_cap(&mut space, root, 7, CapRights::WRITE);
+        let err = space
+            .dma_device_quiesce(root, 7)
+            .expect_err("dead-epoch attachment must refuse");
+        assert!(matches!(err, DmaDomainError::InvalidState(_)), "{err:?}");
+    }
+
+    /// Happy path on the software model (no `iommu-program`): the
+    /// transport-stop / event-drain arms are vacuous (no IOMMU event
+    /// surface exists) — the armed-queue table clears, while the
+    /// attachment record and the live DMA window stay authoritative.
+    /// In-flight DMA window interaction: the window record is NOT
+    /// quiesce's to retire — unmap/revoke own it.
+    #[cfg(not(feature = "iommu-program"))]
+    #[test]
+    fn quiesce_clears_armed_queues_keeps_attachment_and_window() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, root) = fresh_space();
+        let (domain_id, _gen) = make_domain(&mut space, root, 5);
+        seed_live_attachment(&mut space, domain_id, 7);
+        let handle = make_device_cap(&mut space, root, 7, CapRights::WRITE);
+        crate::virtio::handoff::mark_queue_armed(handle, 0, 128, 0x40).unwrap();
+        crate::virtio::handoff::record_window(
+            handle,
+            crate::virtio::handoff::DmaWindow {
+                iova: 0x4000,
+                hpa: 0x8000,
+                len: 0x1000,
+            },
+        )
+        .unwrap();
+
+        space
+            .dma_device_quiesce(root, 7)
+            .expect("live attachment + software-model stop succeeds");
+
+        let entry = crate::virtio::handoff::with_entry(handle, |e| {
+            (e.queues[0].is_some(), e.window.is_some(), e.active)
+        })
+        .unwrap();
+        assert_eq!(entry.0, false, "armed queue drained after the proof");
+        assert!(entry.1, "in-flight window record survives quiesce");
+        assert!(entry.2, "device stays active — detach owns teardown");
+        assert_eq!(
+            space
+                .dma_domain_object(domain_id)
+                .unwrap()
+                .attached_devices
+                .len(),
+            1,
+            "attachment record survives — detach retires it"
+        );
+
+        // Idempotent: a second quiesce re-runs the proofs and clears
+        // nothing more.
+        space
+            .dma_device_quiesce(root, 7)
+            .expect("quiesce is idempotent");
+    }
+
+    /// Happy path under the seeded IOMMU model: pending fault records
+    /// (including one naming this device's requester id) are consumed by
+    /// the drain BEFORE the armed-queue table clears.
+    #[cfg(feature = "iommu-program")]
+    #[test]
+    fn quiesce_drains_iommu_events_then_clears_queues() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        // devid for BDF (0,0,4,0): bus<<8 | dev<<3 | fn = 0x20.
+        *crate::iommu::MODEL.lock().unwrap() = Some(crate::iommu::FacadeModel {
+            units_present: true,
+            pending_events: vec![0x20, 0x99],
+            ..Default::default()
+        });
+        let (mut space, root) = fresh_space();
+        let (domain_id, _gen) = make_domain(&mut space, root, 5);
+        seed_live_attachment(&mut space, domain_id, 7);
+        let handle = make_device_cap(&mut space, root, 7, CapRights::WRITE);
+        crate::virtio::handoff::mark_queue_armed(handle, 0, 128, 0x40).unwrap();
+
+        space
+            .dma_device_quiesce(root, 7)
+            .expect("live attachment + seeded units succeeds");
+        {
+            let model = crate::iommu::MODEL.lock().unwrap();
+            assert!(
+                model.as_ref().unwrap().pending_events.is_empty(),
+                "event drain consumes every pending record"
+            );
+        }
+        let armed = crate::virtio::handoff::with_entry(handle, |e| e.queues[0].is_some());
+        assert_eq!(armed, Some(false), "queue cleared only after the drain");
+        *crate::iommu::MODEL.lock().unwrap() = None;
+    }
+
+    /// Bounded-drain expiry is fail-closed: a timed-out event drain
+    /// refuses `UnsupportedBackend` and NOTHING mutates — armed queue,
+    /// attachment record, and window all survive as evidence.
+    #[cfg(feature = "iommu-program")]
+    #[test]
+    fn quiesce_fails_closed_when_event_drain_times_out() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        *crate::iommu::MODEL.lock().unwrap() = Some(crate::iommu::FacadeModel {
+            units_present: true,
+            pending_events: vec![0x20],
+            drain_times_out: true,
+            ..Default::default()
+        });
+        let (mut space, root) = fresh_space();
+        let (domain_id, _gen) = make_domain(&mut space, root, 5);
+        seed_live_attachment(&mut space, domain_id, 7);
+        let handle = make_device_cap(&mut space, root, 7, CapRights::WRITE);
+        crate::virtio::handoff::mark_queue_armed(handle, 0, 128, 0x40).unwrap();
+
+        let err = space
+            .dma_device_quiesce(root, 7)
+            .expect_err("timed-out drain must refuse");
+        assert!(
+            matches!(err, DmaDomainError::UnsupportedBackend(_)),
+            "{err:?}"
+        );
+        let armed = crate::virtio::handoff::with_entry(handle, |e| e.queues[0].is_some());
+        assert_eq!(armed, Some(true), "refused quiesce keeps the armed queue");
+        assert_eq!(
+            space
+                .dma_domain_object(domain_id)
+                .unwrap()
+                .attached_devices
+                .len(),
+            1,
+            "refused quiesce keeps the attachment record"
+        );
+        *crate::iommu::MODEL.lock().unwrap() = None;
+    }
+
+    /// Polarity pin: after a successful detach the attachment record is
+    /// gone, so verb 69 refuses `InvalidState` — detach without a
+    /// preceding 69 stays lawful (the documented weaker order), but the
+    /// device-side proof cannot run against a retired binding.
+    #[cfg(feature = "iommu-program")]
+    #[test]
+    fn detach_then_quiesce_refuses_no_live_attachment() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        *crate::iommu::MODEL.lock().unwrap() = Some(crate::iommu::FacadeModel {
+            units_present: true,
+            ..Default::default()
+        });
+        let (mut space, root) = fresh_space();
+        let (domain_id, _gen) = make_domain(&mut space, root, 5);
+        seed_live_attachment(&mut space, domain_id, 7);
+        // Detach needs READ on the device cap; quiesce needs WRITE —
+        // install a READ|WRITE cap to serve both.
+        make_device_cap(&mut space, root, 7, CapRights::RW);
+        space
+            .dma_domain_detach_device(root, 5, 7)
+            .expect("detach with seeded unit succeeds");
+        let err = space
+            .dma_device_quiesce(root, 7)
+            .expect_err("post-detach quiesce has no live record");
+        assert!(matches!(err, DmaDomainError::InvalidState(_)), "{err:?}");
+        *crate::iommu::MODEL.lock().unwrap() = None;
+    }
+
+    /// Full contract sequence under the seeded model:
+    ///   bind-notification → 68 invalidate → 69 quiesce → 65 detach.
+    /// Every proof lands in order and the observables are pinned:
+    /// notification bound (generation-exact), the domain-scoped
+    /// invalidation recorded, the event drain consumed, the armed queue
+    /// cleared, then the attachment record retired by detach.
+    #[cfg(feature = "iommu-program")]
+    #[test]
+    fn bind_invalidate_quiesce_detach_chain() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        *crate::iommu::MODEL.lock().unwrap() = Some(crate::iommu::FacadeModel {
+            units_present: true,
+            domains: vec![(9, true, true)],
+            pending_events: vec![0x20],
+            ..Default::default()
+        });
+        let (mut space, root) = fresh_space();
+        let (domain_id, _gen) = make_domain(&mut space, root, 5);
+        space.dma_domain_object_mut(domain_id).unwrap().iommu_domain = Some(9);
+        let notif_id = space.test_create_notification(root, 8).unwrap();
+        let binding = space.test_handle_for(CapType::Notification, notif_id);
+        seed_live_attachment(&mut space, domain_id, 7);
+        let handle = make_device_cap(&mut space, root, 7, CapRights::RW);
+        crate::virtio::handoff::mark_queue_armed(handle, 0, 128, 0x40).unwrap();
+
+        // 67 → 68 → 69 → 65.
+        space
+            .dma_domain_bind_notification(root, 5, 8)
+            .expect("bind notification");
+        assert_eq!(
+            space.dma_domain_object(domain_id).unwrap().notification,
+            binding
+        );
+        space
+            .dma_domain_invalidate(root, 5, 0x20000, 0x4000)
+            .expect("domain-scoped invalidate");
+        space
+            .dma_device_quiesce(root, 7)
+            .expect("device quiesce after proofs");
+        space
+            .dma_domain_detach_device(root, 5, 7)
+            .expect("detach after quiesce");
+
+        {
+            let model = crate::iommu::MODEL.lock().unwrap();
+            let model = model.as_ref().unwrap();
+            assert_eq!(model.invalidations, vec![(9u16, 0x20000u64, 0x4000u64)]);
+            assert!(model.pending_events.is_empty(), "event log drained");
+            assert_eq!(model.detachments, vec![(0u8, 4u8, 0u8)]);
+        }
+        assert!(
+            space
+                .dma_domain_object(domain_id)
+                .unwrap()
+                .attached_devices
+                .is_empty(),
+            "detach retires the attachment record after quiesce"
+        );
+        *crate::iommu::MODEL.lock().unwrap() = None;
     }
 }

@@ -80,7 +80,7 @@
 //! | `SYS_VIRTIO_GET_STATUS`ᶻ | cap_cptr | — | — | — | — | — | — | status / MAX |
 //! | `SYS_VIRTIO_SET_STATUS`ᶻ | cap_cptr | status | — | — | — | — | — | 0 / MAX |
 //! | `SYS_VIRTIO_DMA_MAP`ᶻ | cap_cptr | vaddr | len | perms | — | — | — | iova / MAX |
-//! | `SYS_VIRTIO_DMA_UNMAP`ᶻ | cap_cptr | iova | len | — | — | — | — | 0 / MAX |
+//! | `SYS_VIRTIO_DMA_UNMAP`ᶻ | cap_cptr | iova | len | — | — | — | — | 0 / DENIEDⁱ / UNSUPPORTEDⁱ / MAX |
 //! | `SYS_VIRTIO_BIND`ᶻ | cnode_cptr | slot | auth_cptr | handle | — | — | — | 0 / MAX |
 //! | `SYS_VIRTIO_ROUNDTRIP_RESULT`ᶻ | cap_cptr | verdict | used_idx | checksum | — | — | — | 0 / MAX |
 //! | `SYS_PROCESS_EXIT` | — | — | — | — | — | — | — | never / MAX |
@@ -102,7 +102,9 @@
 //! | `SYS_DMA_DETACH_DEVICE` | domain | — | — | — | device_cptr | — | — | 0 / MAX |
 //! | `SYS_DMA_DOMAIN_GETFAULT` | domain | — | — | — | — | — | — | 0†† / MAX |
 //! | `SYS_DMA_DOMAIN_BIND_NOTIFICATION` | domain | notif_cptr | — | — | — | — | — | 0 / MAX |
-//! | `SYS_DMA_RESERVED_{68,69}` | — | — | — | — | — | — | — | SYS_ERR_DMA_UNSUPPORTED |
+//! | `SYS_DMA_DOMAIN_INVALIDATE` | domain | iova | len | — | — | — | — | 0 / typed |
+//! | `SYS_DMA_DEVICE_QUIESCE` | device_cptr | — | — | — | — | — | — | 0 / typed |
+//! | `SYS_VSPACE_DESTROY` | vspaceʷ | — | — | — | — | — | — | 0 / MAX |
 //!
 //! ### `SYS_RECV` / `SYS_REPLY_RECV` / `SYS_CALL` Extended Registers
 //!
@@ -115,20 +117,39 @@
 //!   rejected fail-closed (ADR-0010). R8 is the receive window, R9/R12 the
 //!   reply cap transfer (count, CPtr array ptr), R14 the next-receive
 //!   `RecvOutput` out-pointer.
+//! - `SYS_WAIT` (lane-08 IRQ stage-1): R15 carries an optional bounded
+//!   deadline in microseconds (0 = block forever, the pre-existing
+//!   semantic). On expiry the waiter wakes with `SYS_ERR_IPC_TIMEOUT`
+//!   instead of a notification word; a notification delivered before the
+//!   deadline returns the latched word as before. The timeout arms only
+//!   on the block path — a nonzero latched word still returns
+//!   immediately regardless of R15.
 //! - `SYS_CALL`: R14 is accepted for ABI symmetry but the reply is
 //!   register-delivered (RAX=word0, RDX=label, RDI=badge, R9=cap_count,
 //!   R12=first cap slot); no `RecvOutput` copyout occurs on the reply path
 //!   (ADR-0010 word parity).
 //! - **ʷ** `SYS_VSPACE_MAP_FRAME`: RSI is the target VSpace PML4 physical
 //!   address returned by `SYS_VSPACE_CREATE`; 0 maps into the caller's own
-//!   VSpace. Requires a Frame/IoMem cap with WRITE.
+//!   VSpace. Requires a Frame/IoMem cap with WRITE. On `SYS_VSPACE_DESTROY`
+//!   the same handle rides RDI: owner-exact teardown — the caller's CSpace
+//!   root must still own the `CREATED_VSPACES` record, so a process can
+//!   destroy only the address spaces it created itself. Runs after the
+//!   caller's cap revokes have unmapped the leaf frames (a live record is
+//!   what `unmap_frame_translations` pins while it walks).
 //! - **ᶻ** Feature-gated: `SYS_VIRTIO_*` dispatch exists only under the
 //!   kernel `virtio` feature, `SYS_VSPACE_MAP_ANON` under
 //!   `vspace-map-anon`; otherwise the number falls to the unknown-syscall
-//!   arm and returns `u64::MAX` (reserved DMA slots return
-//!   `SYS_ERR_DMA_UNSUPPORTED`).
+//!   arm and returns `u64::MAX`.
 //! - **††** `SYS_DMA_DOMAIN_GETFAULT`: on a recorded fault (RAX=0) the
 //!   record is returned in RSI=reason, RDX=iova, R10=device_attachment_id.
+//! - **ⁱ** `SYS_VIRTIO_DMA_UNMAP` (Lane-08 audit closeout): exact-match
+//!   contract — `(iova, len)` must name the recorded DMA window, else
+//!   `SYS_ERR_DMA_DENIED` (nothing was unmapped). The verb reports
+//!   `SYS_ERR_DMA_UNSUPPORTED` when no translation backend can exist
+//!   — a build without `iommu-program`, or a bound device with no
+//!   programmed domain — since nothing could ever have been mapped.
+//!   On commit the record retires after the IOTLB flush, so a repeated
+//!   unmap of the same range reports nothing-mapped: never a silent `0`.
 //!
 //! ### `SYS_TCB_CREATE` Notes
 //!
@@ -274,9 +295,42 @@ pub const SYS_DMA_DOMAIN_GETFAULT: u64 = 66;
 /// (generation-exact binding, R-16-D). Re-bind replaces; a dead
 /// binding is released by the fault path.
 pub const SYS_DMA_DOMAIN_BIND_NOTIFICATION: u64 = 67;
-/// 68–69 reserved.
-pub const SYS_DMA_RESERVED_68: u64 = 68;
-pub const SYS_DMA_RESERVED_69: u64 = 69;
+/// `DmaDomain::invalidate` — RDI=domain_cptr (WRITE) RSI=iova RDX=len
+/// → `0` / typed DMA error. Domain-scoped IOTLB invalidation through
+/// the real backend ops (F-19): page-aligned nonzero range; the domain
+/// must hold a materialized `GuestCandidate` IOMMU domain with bound
+/// authority. Fail-closed; no bookkeeping mutation precedes the
+/// hardware proof.
+pub const SYS_DMA_DOMAIN_INVALIDATE: u64 = 68;
+/// `DmaDevice::quiesce` — RDI=device_cptr (WRITE on `VirtioDevice`) →
+/// `0` / typed DMA error. Device-side quiesce proof before domain
+/// teardown: requires the domain's live attachment record; transport
+/// reset + IOMMU event-log drain, then the armed-queue table clears.
+pub const SYS_DMA_DEVICE_QUIESCE: u64 = 69;
+
+/// `VSpace::destroy` — RDI=vspace_root (a PML4 physical address returned
+/// by `SYS_VSPACE_CREATE`) → `0` / `MAX`. Owner-exact: the caller's
+/// CSpace root must still own the `CREATED_VSPACES` record, so an agent
+/// tears down only the address spaces it created; the record-present +
+/// owner-match + affinity/`destroying`/`walk_pins` claim is the same
+/// atomic check the orphan sweep uses. Callers run it AFTER their cap
+/// revokes have unmapped the leaf frames — `unmap_frame_translations`
+/// pins the live record while it walks, so destroying first would
+/// strand every leaf frame as a `SYS_ERR_RECLAIM_RETAINED` orphan.
+/// Allocated past the reserved R0.6 block (68–69 stay reserved).
+pub const SYS_VSPACE_DESTROY: u64 = 70;
+
+// ── Lane-07 service liveness ─────────────────────────────────────────
+/// `Tcb::state` probe keyed by TID — `SYS_TCB_STATE(tid)`: RDI = tid →
+/// RAX = the schedulable `ThreadState` discriminant, or `u64::MAX` when
+/// the tid names nothing a caller could still reach (absent/recycled
+/// slot, `dying`, or permanently `Inactive`). Read-only and cap-free:
+/// the tid is the same kernel-delivered identity the IPC receive path
+/// already returns as `sender_tid`, and tids are allocated monotonically
+/// so a recycled slot can never alias the probe target. Backing verb for
+/// the registry's lazy-liveness sweep (a dead binding's endpoint is a
+/// dead letter, so the lookup tombstones it instead of resolving).
+pub const SYS_TCB_STATE: u64 = 71;
 
 /// `SYS_VM_CREATE` backend hint / return encodings.
 pub const VM_BACKEND_AUTO: u64 = 0;
@@ -332,6 +386,16 @@ pub const SYS_ERR_DMA_INVALID: u64 = u64::MAX - 8;
 /// the deferred drain (e.g. a non-`Quiesced` `DmaDomain`). The caller can
 /// distinguish "authority gone, resources pending" from a clean `0`.
 pub const SYS_ERR_RECLAIM_RETAINED: u64 = u64::MAX - 9;
+
+// ── L07 dead-endpoint delivery ────────────────────────────────────────
+/// The thread a blocked IPC was bound to died before the transfer could
+/// complete: a reply-waiting `SYS_CALL` caller whose server was deleted,
+/// or a sender queued on an endpoint whose last engaged receiver died
+/// with no other receiver parked. Bounded failure — the waiter gets this
+/// typed error instead of wedging on a dead service. Also returned
+/// immediately by `SYS_SEND`/`SYS_CALL` to an endpoint latched
+/// server-dead (until a live receiver re-engages it).
+pub const SYS_ERR_IPC_PEER_DEAD: u64 = u64::MAX - 10;
 
 // ── R0.5 guest-memory map permission flags (Phase 14.2/A2) ─────────────
 pub const GMAP_PERM_READ: u64 = 1 << 0;
@@ -464,6 +528,23 @@ pub const IPC_MAX_EXTRA_CAPS: usize = 3;
 
 pub const REGISTRY_CMD_REGISTER: u64 = 0x1000;
 pub const REGISTRY_CMD_LOOKUP: u64 = 0x1001;
+/// Lane-07 lifecycle: remove a name binding. Authorized senders only —
+/// the registering thread (`sender_tid` equals the recorded owner) or a
+/// supervisor presenting `REGISTRY_SUPERVISOR_BADGE`.
+pub const REGISTRY_CMD_DEREGISTER: u64 = 0x1002;
+
+/// Lane-07 lifecycle: badge carried by a supervisor-minted registry
+/// endpoint cap. Only the party holding the original registry endpoint
+/// cap (init) can mint a badged derivative — agents receive WRITE-only
+/// mints and hold no CNode authority, so the badge is unforgeable inside
+/// the delegation model. `u64::from_le_bytes(*b"SUPERVIS")`.
+pub const REGISTRY_SUPERVISOR_BADGE: u64 = u64::from_le_bytes(*b"SUPERVIS");
+
+/// Lane-07 lifecycle: reply status returned when a DEREGISTER (or a
+/// REGISTER over an existing name) arrives from a sender that is neither
+/// the recorded owner tid nor the supervisor badge. Distinct from
+/// NOT_FOUND (name absent) — the binding stays intact.
+pub const REGISTRY_STATUS_DENIED: u64 = 5;
 
 pub const REGISTRY_MAX_NAME_BYTES: usize = 32;
 pub const REGISTRY_MAX_NAME_WORDS: usize = 4;
@@ -489,8 +570,16 @@ pub struct TelemetryData {
     pub context_switches: AtomicU64,
     pub syscall_count: AtomicU64,
     pub page_faults: AtomicU64,
+    /// Scheduler ticks summed across ALL cores (one bump per timer IRQ
+    /// per core). A raw activity counter — not a wall clock; under -smp 4
+    /// it advances ~4x faster than `uptime_ticks`.
     pub cpu_ticks: AtomicU64,
     pub context_switches_cores: [AtomicU64; 4],
+    /// Lane-01 shell `uptime`: BSP-only (cpu0) scheduler ticks at the
+    /// PIT rate (~100 Hz, TIMER_HZ in kernel/arch/x86_64/timer.rs), so
+    /// `uptime_ticks / 100` approximates wall seconds since scheduler
+    /// start. cpu0-only so the count does not scale with -smp.
+    pub uptime_ticks: AtomicU64,
 }
 
 /// Dynamic scheduling policy rules sent by the AI daemon

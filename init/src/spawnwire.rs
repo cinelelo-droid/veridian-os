@@ -33,6 +33,7 @@ pub const RUN_ARG_LEN_WORD: usize = 7;
 pub const SPAWN_ARGS_MAX: u64 = veridian_shared::syscall_abi::USER_ARGV_MAX_LEN;
 
 /// What `spawn_op_run` needs out of a `run` request message.
+#[derive(Debug, PartialEq, Eq)]
 pub struct RunRequest {
     /// NUL-free name bytes (already length-bounded); charset validation
     /// stays with the caller (it owns the rejection path).

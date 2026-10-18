@@ -23,14 +23,27 @@ host script ──unix socket──► QEMU chardev (-serial unix:…,server=on,
 * `kernel/src/serial.rs`: `SERIAL2` (0x2F8), `probe()` (scratch-reg
   presence test), `init_transport()` (polled, no IRQ, no loopback),
   `try_read()` (LSR.DR poll).
-* `kernel/src/arch/x86_64/svm.rs`: `SvmLinuxUart2` — second 16550
-  instance. Shared `uart16550` pending/IIR logic, plus stricter probing
+* `kernel/src/arch/x86_64/uart16550_com2.rs`: `Com2Uart` — the shared
+  second-16550 device model extracted from `SvmLinuxUart2` (register
+  file + host→guest transport ring + level latch; register writes
+  return a `Com2Write` side-effect so TX forwarding stays
+  per-backend). One source of truth for both SVM and VMX, same
+  contract as the `uart16550` pending/IIR helpers.
+* `kernel/src/arch/x86_64/svm.rs`: `SvmLinuxUart2` wraps `Com2Uart`.
+  Shared `uart16550` pending/IIR logic, plus stricter probing
   semantics ttyS1 needs: IIR[7:6] FIFO-enable bits, real SCR register,
   MCR.OUT2 IRQ gate, MSR=0xB0 (CTS|DSR|DCD). Guest detects it as
   `ttyS1 … is a 16550A`.
 * `maybe_inject_com2_irq` (PIC1 line 3, vector base+3) at every VMRUN
   boundary; EOI releases the level latch; `drain_host_com2` polls the
   physical port each exit.
+* `kernel/src/arch/x86_64/vmx.rs`: `VmxLinuxUart2` wraps the same
+  `Com2Uart`; `0x2f8-0x2ff` dispatched in `handle_port_io_exit`,
+  `drain_host_com2_vmx` per Resume boundary, and a single boundary
+  injector `maybe_inject_uart_irqs_vmx` that offers COM1(IRQ4) first
+  then COM2(IRQ3) — COM2 wins a same-entry collision (SVM write
+  order), the hlt timer-wake is the lowest-priority candidate, and
+  `VM_ENTRY_INTR_INFO` is written 0 when idle (no stale valid bit).
 * `tools/run-qemu-wsl2-kvm.sh --com2-socket PATH` adds the second
   `-serial` backend.
 * Guest payload `kernel/payloads/linux-lane04shell/`:
@@ -46,6 +59,21 @@ The payload's console marker `lane04 interactive shell up` opts the run
 into a larger exit budget (marker+2,000,000 exits absolute cap, or COM2
 quiet for 150,000 exits — whichever first). Payloads that never emit the
 marker keep `LINUX_MAX_EXITS` and the init/userspace graces unchanged.
+Same arming on both backends (SVM VMCB path and the VMX
+`LINUX_SESSION_ARMED`/deadline atomics in `vmx.rs`).
+
+## Guest tick = hlt-wake (audit) + linux-guest-preempt
+
+Without `linux-guest-preempt`, jiffies advance only when the guest
+executes `hlt` (or another interceptable event) and the hypervisor
+injects IRQ0 — the TSC-derived accumulator accrues owed ticks at
+every exit boundary but a pure-spin guest never exits. The opt-in
+`linux-guest-preempt` kernel feature arms a host LAPIC 10 ms periodic
+source + the SVM physical-INTR intercept during the guest run, so a
+CPU-bound guest still yields bounded-cadence `#VMEXIT 0x60`
+preemption points — live-validated 2026-10-16 (`intr=634`; the
+concurrent `nanosleep` task completes mid-hog — see the audit doc's
+A/B evidence table). Details: `docs/lane04-guest-timer-jitter-audit.md`.
 
 ## Evidence (verbatim, kernel/logs/lane04/)
 
@@ -112,10 +140,19 @@ echoes, outputs), 36 host→guest bytes consumed via RBR (probe \n,
 5. **COM1 probes as 16450** (no FIFO bits in its IIR — harmless, console
    binds by cmdline not autoconfig). COM2 needed the stricter probe and
    reports 16550A.
-6. **VMX backend: no COM2** — vmx.rs still passes 0x2f8 to the generic
-   PIO stub. Mechanical port of `SvmLinuxUart2` +
-   `maybe_inject_com2_irq_vmx` left as follow-up; unverifiable on this
-   AMD host.
+6. **VMX backend: COM2 ported (mechanical, untested on hardware)** —
+   the port landed this lane: same `Com2Uart` model, `0x2f8` dispatch,
+   IRQ3 VM-entry injection, EOI latch release, hlt wake priority
+   (COM2 > timer > halt), the COM3/COM4+delay-port PIO stubs SVM
+   needs for the 8250 autoconfig scan, and the session-budget arming.
+   Verified by compile (`cargo check --target x86_64-unknown-none`
+   with `hypervisor-vmx,hypervisor-linux-smoke,
+   linux-guest-embedded-payload,linux-guest-96m,guest-control` — clean)
+   and 16 host-side tests of the register model + injection-decision
+   truth table (`lane04_vmx_com2_tests.rs`, all pass, full suite
+   1586/1586). **Not** validated against a real VMX guest — this AMD
+   host has no VMX. Guest-visible parity on Intel hardware remains an
+   open verification item.
 7. **Post-run kernel fault (found, unrelated to the guest path)**:
    deterministic `unhandled page fault origin=kernel` — addr=0x0,
    err=0x2 (kernel NULL write), RIP=0xffffffff8169e780 inside a

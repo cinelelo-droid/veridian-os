@@ -155,14 +155,11 @@ mod tests {
             SendResult::Delivered { receiver_idx, .. } => {
                 panic!("delivered to dying slot {receiver_idx}");
             }
+            SendResult::PeerDead => panic!("endpoint is not dead-latched"),
         }
         assert_eq!(ep.recv_head(), None, "stale head must be unlinked");
         assert_eq!(links(1), (None, None), "dropped waiter's links cleared");
-        assert_eq!(
-            ep.send_head(),
-            Some(0),
-            "sender must be queued, not lost"
-        );
+        assert_eq!(ep.send_head(), Some(0), "sender must be queued, not lost");
         assert_eq!(tcb(0, |t| t.state), ThreadState::BlockedOnSend);
     }
 
@@ -190,6 +187,7 @@ mod tests {
             SendResult::Delivered { receiver_idx, .. } => {
                 panic!("delivered to woken slot {receiver_idx}");
             }
+            SendResult::PeerDead => panic!("endpoint is not dead-latched"),
         }
         assert_eq!(ep.recv_head(), None);
         assert_eq!(links(1), (None, None));
@@ -263,7 +261,10 @@ mod tests {
         set_state(0, ThreadState::Faulted);
 
         match ep.receive(1) {
-            ReceiveResult::Received { sender_idx, message } => {
+            ReceiveResult::Received {
+                sender_idx,
+                message,
+            } => {
                 assert_eq!(sender_idx, 0);
                 assert_eq!(message.words[0], 0xDEAD);
             }
@@ -294,7 +295,10 @@ mod tests {
 
         // First receive pops live head 0.
         match ep.receive(5) {
-            ReceiveResult::Received { sender_idx, message } => {
+            ReceiveResult::Received {
+                sender_idx,
+                message,
+            } => {
                 assert_eq!(sender_idx, 0);
                 assert_eq!(message.words[0], 10);
             }
@@ -303,7 +307,10 @@ mod tests {
         // Second receive: stale middle entry reached the head — dropped,
         // delivery continues to 2.
         match ep.receive(6) {
-            ReceiveResult::Received { sender_idx, message } => {
+            ReceiveResult::Received {
+                sender_idx,
+                message,
+            } => {
                 assert_eq!(sender_idx, 2, "stale mid-queue entry must be skipped");
                 assert_eq!(message.words[0], 12);
             }
@@ -336,6 +343,7 @@ mod tests {
         match ep.send(0, MessageRegisters::one_word(4, 55), 0) {
             SendResult::Delivered { receiver_idx, .. } => assert_eq!(receiver_idx, 1),
             SendResult::Blocked => panic!("live waiter must deliver"),
+            SendResult::PeerDead => panic!("endpoint is not dead-latched"),
         }
     }
 
@@ -379,7 +387,10 @@ mod tests {
         assert_eq!(ep.recv_head(), None);
 
         // Same generation but no longer a waiter (woke elsewhere).
-        let peer2 = PoppedPeer { idx: 2, generation: 0 };
+        let peer2 = PoppedPeer {
+            idx: 2,
+            generation: 0,
+        };
         tcb(2, |t| t.state = ThreadState::Ready);
         assert!(!ep.push_recv_if_waiter(peer2));
         assert_eq!(ep.recv_head(), None);
@@ -585,6 +596,7 @@ mod tests {
             SendResult::Delivered { receiver_idx, .. } => {
                 panic!("delivered to timed-out slot {receiver_idx}");
             }
+            SendResult::PeerDead => panic!("endpoint is not dead-latched"),
         }
         assert_eq!(ep.recv_head(), None);
         assert_eq!(links(1), (None, None));
@@ -614,15 +626,21 @@ mod tests {
         });
         ep2.push_recv(3);
         assert_eq!(ep2.recv_head(), None, "timed-out waiter refused at push");
-        assert!(!ep2.push_recv_if_waiter(PoppedPeer { idx: 3, generation: 0 }));
+        assert!(!ep2.push_recv_if_waiter(PoppedPeer {
+            idx: 3,
+            generation: 0
+        }));
         assert_eq!(links(3), (None, None));
     }
 
     /// Notification `wait()` on a thread carrying stale intrusive links
-    /// (linked elsewhere or leftover) must never strand it in
-    /// BlockedOnNotification unlinked — notification waits arm no IPC
-    /// timeout, so that shape would hang forever. The eligibility gate
-    /// runs before the state write and reports an empty word instead.
+    /// must never strand it in BlockedOnNotification unlinked —
+    /// notification waits arm no IPC timeout, so that shape would hang
+    /// forever. SEC-15 supersedes the L03 refusal: a RUNNING thread
+    /// cannot hold a live wait-queue link, so residue is repaired
+    /// (`remove_thread` when this queue owns it) then drained
+    /// (`begin_ipc_wait`) and the thread parks LINKED — reachable, never
+    /// refused into a bounded spurious wake.
     #[test]
     fn notification_wait_with_stale_links_returns_empty() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -635,30 +653,38 @@ mod tests {
             t.prev_blocked = Some(0);
             t.next_blocked = Some(1);
         });
-        // Eligibility refuses before any state write — bounded wake, no
-        // state corruption, links untouched for the owning queue.
-        assert_eq!(n.wait(5), Some(0));
-        assert_ne!(
+        // The residue is drained and the thread parks normally — a
+        // linked BlockedOnNotification waiter the signal path can reach.
+        assert_eq!(n.wait(5), None);
+        assert_eq!(
             tcb(5, |t| t.state),
             ThreadState::BlockedOnNotification,
-            "refused wait must not park the thread"
+            "repaired wait must park the thread"
         );
         assert_eq!(
             links(5),
-            (Some(0), Some(1)),
-            "foreign queue's links left intact"
+            (None, None),
+            "dead residue links drained at park entry"
         );
 
-        // A clean thread still waits and is delivered normally.
-        assert_eq!(n.wait(6), None);
+        // The waiter is deliverable — the wedge case is closed.
         assert_eq!(
             n.signal(0x80),
             Some(PoppedPeer {
-                idx: 6,
+                idx: 5,
                 generation: 0
             })
         );
-        assert_eq!(links(6), (None, None));
+        assert_eq!(links(5), (None, None));
+
+        // The signalled word is retained for the next waiter: a clean
+        // thread receives it directly without parking.
+        assert_eq!(n.wait(6), Some(0x80));
+        assert_eq!(
+            tcb(6, |t| t.state),
+            ThreadState::Ready,
+            "a satisfied wait must not park the thread"
+        );
     }
 
     // ── L03-IPC stale-frame head-of-line (lane07 registry block) ───────
@@ -712,10 +738,7 @@ mod tests {
                 return Some(peer);
             }
             stale_pops += 1;
-            assert!(
-                stale_pops <= MAX_THREADS,
-                "stale-pop retry bound exceeded"
-            );
+            assert!(stale_pops <= MAX_THREADS, "stale-pop retry bound exceeded");
         }
     }
 
@@ -920,10 +943,7 @@ mod tests {
                 return Some(peer);
             }
             stale_pops += 1;
-            assert!(
-                stale_pops <= MAX_THREADS,
-                "stale-pop retry bound exceeded"
-            );
+            assert!(stale_pops <= MAX_THREADS, "stale-pop retry bound exceeded");
         }
     }
 
@@ -983,8 +1003,8 @@ mod tests {
         // The pop loop must drop the stale head and reach thread 2 —
         // i.e. the receive proceeds past the zombie instead of failing
         // on a dead slot or misdelivering its residue.
-        let peer = pop_live_sender(&mut ep)
-            .expect("valid sender behind stale head must be reached");
+        let peer =
+            pop_live_sender(&mut ep).expect("valid sender behind stale head must be reached");
         assert_eq!(peer.idx, 2, "delivery must reach the live sender");
         assert_eq!(
             ep.send_head(),
@@ -1028,8 +1048,7 @@ mod tests {
         };
         tcb(0, |t| t.syscall_frame = &f_residue as *const _ as u64);
 
-        let peer = pop_live_sender(&mut ep)
-            .expect("Faulted parked sender must still be reached");
+        let peer = pop_live_sender(&mut ep).expect("Faulted parked sender must still be reached");
         assert_eq!(peer.idx, 0);
         assert_eq!(ep.send_head(), None);
         // The frame gate's other half: a Faulted entry is never a CALL
@@ -1145,5 +1164,4 @@ mod tests {
         // A genuinely queued sender mid-park is the positive pair: the
         // head-of-line test above composes both halves.
     }
-
 }

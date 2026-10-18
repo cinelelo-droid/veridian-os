@@ -11,7 +11,7 @@
 //! - Color control (foreground/background)
 
 use core::fmt;
-use spin::Mutex;
+use crate::irqmutex::IrqMutex as Mutex;
 use veridian_shared::boot_info::{FramebufferInfo, PixelFormat};
 
 /// Global framebuffer console, initialized after receiving BootInfo.

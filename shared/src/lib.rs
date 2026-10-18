@@ -17,5 +17,6 @@ pub mod r05_vm_policy;
 pub mod r06_iommu_policy;
 pub mod slot_layout;
 pub mod syscall_abi;
+pub mod virtio_irq_wait;
 
 pub use boot_info::BootInfo;

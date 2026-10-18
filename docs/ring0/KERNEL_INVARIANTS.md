@@ -283,7 +283,7 @@ cleanup — reclaimed, leaked, or stale-usable? After this wave the answer is:
 | `CAP_SPACE` object arrays (cnodes, untypeds, endpoints, notifications, tcbs, frames, vms, vcpus, gmems, dma_domains) | object id via CDT | `destroy_cspace` frees the tree; the bounded internal orphan sweep (`orphan_cursor` + `ORPHAN_STATE` epoch) retries retained objects — RECLAIMED |
 | `CDT` derivation edges | cap slot | dies with the owning CSpace — RECLAIMED |
 | `PENDING_RECLAIM` / `CLAIMED_RECLAIM` | DmaDomain slot id (generation-exact `ObjectHandle`) | bounded quiesce queue; `purge_pending_reclaim` on free + `drain_pending_reclaim` retries — RECLAIMED (bounded at `MAX_DMA_DOMAINS`) |
-| `CREATED_VSPACES` | VSpace root + `owner_cspace_root` | `sweep_dead_owner_vspaces` at the reclaim drain points (L13 r1) — RECLAIMED |
+| `CREATED_VSPACES` | VSpace root + `owner_cspace_root` | owner teardown via `SYS_VSPACE_DESTROY` (L-09 SpawnGuard step 7 — owner-exact claim, runs after the cap revokes so `unmap_frame_translations` still pins the live record) + `sweep_dead_owner_vspaces` at the reclaim drain points (L13 r1) — RECLAIMED |
 | `PENDING_EXIT_VSPACES` | VSpace root | `reap_exited_thread` retries at every switch; pin/"in-flight"/live-CPU refusals are transient — RECLAIMED |
 | `BOUND_INTERRUPTS` | IRQ + notification cap (generation-exact) | **this wave**: `sweep_dead_irq_bindings` at the same drain points + `unbind_irq_if_dead` fast-prune inside `trigger_hardware_interrupt`; `ioapic::mask` precedes slot drop — RECLAIMED |
 | `THREADS` / `KERNEL_STACKS` | thread index | `delete_thread`/`reap_exited_thread` free the slot + stack — RECLAIMED |
@@ -572,3 +572,109 @@ Feature compile matrix re-run (same command shape as §L13-3,
 | `pi-inheritance` | PASS (lane-10 `6fa4817` call-site cfg fix merged) |
 | `pi-inheritance-order` | PASS (same) |
 | `pi-inheritance,bringup-self-tests` | PASS |
+
+The `pi-inheritance` standalone break is lane 10's in-flight wiring —
+documented, not fixed by this lane.
+
+
+## L-09 per-principal CDT breadth quota (memory-mm)
+
+Closes the deferred lane-14 finding F-L14-2 (same cross-tenant DoS class as
+the original P0-2 audit item). `MAX_CDT_DEPTH = 64` bounds delegation-chain
+depth, but sibling breadth was previously bounded only by the global
+`MAX_CDT_NODES = 12288` pool: a hostile principal minting/retyping caps in a
+loop could pin the entire edge pool and starve every other tenant.
+
+Bound, enforced inside `CDT::derive`/`CDT::create_root` so every path --
+retype, mint, copy, Vm-family spawn, DmaDomain create, IPC deposit -- is
+charged with no bypass:
+
+| Share | Ceiling | Rationale |
+| --- | --- | --- |
+| Standard principal (`CDT_QUOTA_PER_PRINCIPAL`) | `MAX_CDT_NODES / 4` = 3072 live edges | one hostile tenant can pin at most 1/4 of the pool; global exhaustion needs >= 4 colluding tenants instead of one loop |
+| SystemManager bootstrap root (`CDT_QUOTA_BOOTSTRAP`) | `3 * MAX_CDT_NODES / 4` = 9216 | the ADR-0005 grant model banks every agent-provisioned frame edge inside init-owned tank CNodes (~4.6k default profile, ~8k worst-case mem+image grants); a standard share would kill agent spawn |
+
+Charging is HOLDER-PAYS: each live node carries the generation-exact
+identity `(cnode_generation << 32) | cnode_id` of the CSpace root the cap
+was installed into. The holder is exactly the principal that can revoke the
+cap and reclaim the charge -- initiator-pays would let a receiver pin a
+sender's quota by not revoking deposited caps. IPC deposits therefore
+charge the receiver.
+
+Refund is per-node in `free_node`: single revokes and every node of a
+cascade each release exactly their own owner, so mixed-owner subtrees
+account correctly. Quota keys are generation-exact: a recycled root-CNode
+slot starts a fresh counter (never inherits the dead owner's charge), and
+freeing a dead owner's orphan nodes refunds neither the dead counter nor
+the live owner's. A quota refusal is typed (`CdtError::QuotaExhausted`,
+"CDT node quota exhausted for CSpace owner") and burns no pool slot.
+
+Accounting safety: charge runs only after `alloc_node` succeeds; the
+counter reset lives in `CDT::init` (host fixtures re-init the static tree);
+`quota_release` is generation-checked and saturating so it can never
+panic or double-refund a recycle path.
+
+Host evidence: `sec_cdt_quota` (8 tests -- exhaustion isolation, typed
+refusal, revoke/cascade refunds, IPC receiver-pays + fail-closed rollback,
+generation-exact reset and orphan-leak) plus `cap::cdt` unit tests (3).
+
+## L-14 idle-reserved TCB indices are unreachable by every thread verb (sec-capiso)
+
+Closes the Lane-10 adjudication §10 residual. Lane-10 gated the *migration*
+funnel (`migration_candidate_is_legal` on `set_affinity`,
+`migrate_thread_core`, `begin_remote_migration`, `request_current_thread_migration`,
+mailbox delivery, work stealing, `do_switch_inner`) but left the
+non-migration verbs on the claim that their required states make idle TCBs
+(indices `0..CORE_QUEUE_COUNT = 0..4`) unreachable.
+
+Adversarial review disproved that claim: `init_ap_idle` installs idle TCBs
+as `ThreadState::Running`, and `reschedule_current_inner` transitions a
+preempted idle to `Ready` inside its core's ready list — so any verb whose
+state gate admits `Ready`/`Running`/`!= Running` admits an idle, and the
+Suspended-path verbs admit one transitively. Per-verb verdict:
+
+| Verb | Idle-state reachability | Verdict | Gate landed |
+| --- | --- | --- | --- |
+| `suspend_thread` | REACHABLE — preempted idle is `Ready`; the Ready arm admits it | gated | `is_idle_thread_index` → `"cannot suspend an idle-reserved thread"` |
+| `set_thread_priority` | REACHABLE — no state precondition at all; a reprioritised idle is re-pushed at the new priority and starves real work | gated | `"cannot set priority on an idle-reserved thread"` |
+| `resume_thread` | REACHABLE (transitive) — only a suspend away once `suspend_thread` is closable; resume re-queues at the stored priority | gated | `"cannot resume an idle-reserved thread"` |
+| `delete_thread` | REACHABLE — a `Ready`, non-current idle passes the not-current/vCPU/deferred-switch-out gates; freeing its slot leaves `q.idle_idx` dangling → next pick hands `do_switch_inner` a `None` entry (vspace + kernel stack both zero) | gated | `"cannot delete an idle-reserved thread"` |
+| `configure_user_thread` | REACHABLE — `state != Running` does not exclude a `Ready` idle; would rewrite `switch_ctx` to a user frame + caller-chosen PML4 consumed by the next idle-fallback dispatch | gated | `"cannot configure an idle-reserved thread"` |
+| `start_thread` | REACHABLE (transitive) — today's refusal rides on `context.rip == 0`, which a configure would clear; not a durable proof | gated | `"cannot start an idle-reserved thread"` |
+| `fault_reply_thread` | UNREACHABLE-PROOF — requires `Faulted`/`BlockedOnException`, and `handle_user_fault` only routes `frame.cs & 3 == 3`; idles never run ring 3. Gated anyway (defence-in-depth) so the exclusion does not depend on that routing staying intact | unreachable-proof + gated | `"cannot fault-reply an idle-reserved thread"` |
+
+Every gate is placed between the `thread_idx >= MAX_THREADS` bound and the
+first `THREADS[thread_idx]` access, returning a typed fail-closed error in
+the same idiom as `migration_candidate_is_legal`.
+
+Two adjacent closures in the same invariant class:
+
+* `unblock_thread_at` — not a capability verb, but an idle index is never a
+  legitimate wake target (idles are never IPC-blocked; reaching here implies
+  a corrupted queue entry). Silent early-return before `THREADS` access,
+  matching the drop semantics of the pop-receipt gate it composes with.
+* `thread_idx_by_tid` — the raw-TID oracle behind `SYS_TCB_BIND_THREAD`,
+  `SYS_TCB_MIGRATE` and `SYS_POLICY_INJECT`. Idle TCBs carry real positive
+  TIDs for log readability, so they were TID-addressable; the scan now skips
+  the idle band. The downstream `thread_cspace_root_handle` refusal (idles
+  have no CSpace root) was incidental, not a contract — syscall-layer
+  rootless checks do not protect internal callers or `bind_thread`'s
+  `(idx, generation)` stamp.
+
+Not gated (reviewed, no target-side idle acceptance): `TcbObject::bind_thread`
+(stamps whatever idx the TID oracle or BIND_CURRENT hands it — both inputs
+now exclude idles, and every consumer verb refuses them anyway),
+`dma_domain_bind_notification` (binds a notification cap to a DMA domain —
+no thread index), IRQ-bound notification wakeups (waiter idx originates from
+a real `SYS_WAIT` block; the primitive-level `unblock_thread_at` guard is
+the last line), `enter_vcpu_run`/`ensure_fpu_saved`/`record_pending_exit`/
+`reap_exited_thread` (driven by the current/running thread — never an idle
+at a syscall boundary).
+
+Host evidence: `sec15_syscall_ipc::gate_scheduler_verbs_refuse_idle_reserved_index`
+pins gate-before-first-`THREADS`-access and the typed error for all seven
+verbs plus `unblock_thread_at`, and pins the idle-band skip inside
+`thread_idx_by_tid`; the `sec_capiso` fixtures moved into the dynamic band
+(idx ≥ 4, `MAX_THREADS` 8→12) with negative fixtures proving an idle slot
+never resolves by TID. Lane-10's `idle_reserved_indices_can_never_enter_remote_migration`
+continues to pin the migration funnel.

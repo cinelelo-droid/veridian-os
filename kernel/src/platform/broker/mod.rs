@@ -18,7 +18,10 @@
 //! driver-domain — through exactly three broker calls:
 //!
 //! - [`DeviceBroker::deliver_mmio`] — lifecycle-gated, range-validated,
-//!   globally non-overlapping [`MMIOGrant`] issuance
+//!   globally non-overlapping [`MMIOGrant`] issuance (bounded per-device:
+//!   [`resource::MAX_MMIO_GRANTS_PER_DEVICE`] grants — lane-08 added the
+//!   second window for multi-BAR devices like QEMU virtio-blk whose
+//!   MSI-X table lives outside the register BAR)
 //! - [`DeviceBroker::deliver_irq`] — routing scoped to the device's
 //!   DECLARED interrupt source in the platform manifest
 //! - [`DeviceBroker::deliver_dma_domain`] — the single DMA authority

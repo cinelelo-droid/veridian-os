@@ -75,11 +75,21 @@ pub extern "C" fn _start() -> ! {
     print_u64(workers as u64);
     print("\n");
 
+    // Register the endpoint BEFORE the (long) smoke/validation sequence:
+    // once the name resolves, consumers simply block in ipc_call on this
+    // endpoint until we finish bring-up and ipc_receive — instead of
+    // hot-polling OP_LOOKUP for the whole bench window. vision_agent's
+    // unthrottled lookup loop previously flooded the registry with
+    // ~1-4.6k missed lookups per boot, and each miss prints two console
+    // lines; that storm starved the interactive shell's own prints and
+    // timed out 3/5 scripted boots (lane06 determinism evidence,
+    // kernel/logs/lane06/determinism/baseline-7263d26).
+    register_with_naming_server();
+
     kv_cache_smoke::run_kv_cache_smoke();
     microtensor_core_smoke::run_microtensor_core_smoke();
     run_microtensor_validation();
 
-    register_with_naming_server();
     wait_for_vision_agent();
 
     print("[llm_agent] Zero-Copy IPC Transaction complete. Idling...\n");

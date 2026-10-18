@@ -59,10 +59,21 @@ const SYS_PROCESS_EXIT: u64 = 49;
 const SELF_TCB_SLOT: u64 = 0;
 
 #[unsafe(no_mangle)]
-pub extern "C" fn _start() -> ! {
+pub extern "C" fn _start(argv_va: u64, argv_len: u64) -> ! {
     print(b"[SX] alive tid=");
     let tid = syscall2(SYS_THREAD_ID, 0, 0);
     print_dec(tid);
+    // Lane-03 argv handoff: the loader seeds RDI = argv page VA and
+    // RSI = byte length; SysV binds them as `_start`'s first two
+    // parameters. A legacy/no-arg spawn passes 0/0 and skips the echo.
+    if argv_len != 0 {
+        let argv = unsafe {
+            core::slice::from_raw_parts(argv_va as *const u8, argv_len as usize)
+        };
+        print(b" argv='");
+        print(argv);
+        print(b"'");
+    }
     print(b"\n");
 
     // Release the self-TCB cap: destroy_cspace refuses while the dying

@@ -7,7 +7,7 @@
 #[cfg(feature = "r01c2-smp-migration")]
 use core::sync::atomic::AtomicUsize;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use spin::Mutex;
+use crate::irqmutex::IrqMutex as Mutex;
 
 use super::placement::{self, ThreadPlacement, CORE_QUEUE_COUNT};
 use super::sc::SchedContext;
@@ -33,11 +33,11 @@ pub const MAX_THREADS: usize = 256;
 /// exceeded the previous 128 KiB slot and zeroed a neighbour's parked
 /// frame, surfacing as lost IPC wakes (the storage-d2 late-lookup
 /// timeouts: the registry's BlockedOnReceive waiter's frame read
-/// `rax = 0`, so SYS_CALL pops treated it as residual linkage and dropped
-/// it, leaving the registry parked with no queue link and no wake edge —
-/// and when the wiped `user_rip` was reached on resume, a null/garbage
-/// ring-3 RIP fault). 256 KiB restores ~2x headroom over the measured
-/// worst chain.
+/// `rax = 0`, so SYS_CALL pops treated it as residual linkage — and the
+/// lane-04 build's stale-pop repair then re-linked it unconditionally,
+/// creating the durable head-of-line poison behind "Failed to
+/// register!"). 256 KiB restores ~2x headroom over the measured worst
+/// chain.
 pub const STACK_SIZE: usize = 256 * 1024;
 
 // Measured from the debug ELF for the R0.1E failure path: `dispatch` reserves
@@ -246,8 +246,7 @@ pub fn r01e_trace_tcb(event: &str, thread_idx: usize) {
     // walk (kill races the trace) — pin the record so the page tables
     // cannot be reclaimed between here and inspect_page; a refused pin
     // degrades the trace to leaf=0 rather than walking freed tables.
-    let vspace_pinned =
-        vspace != PhysAddr::ZERO && crate::mm::vmm::pin_vspace_walk(vspace);
+    let vspace_pinned = vspace != PhysAddr::ZERO && crate::mm::vmm::pin_vspace_walk(vspace);
     let code = (rip != 0 && vspace_pinned)
         .then(|| PageTableManager::new_for_process(vspace).inspect_page(VirtAddr::new(rip)));
     let stack = (rsp != 0 && vspace_pinned)
@@ -1080,6 +1079,17 @@ fn begin_remote_migration(
     if source_cpu == target_cpu {
         return Err("migration target equals source");
     }
+    // Lane-10 root fix: idle-reserved indices (0..3) must never enter the
+    // migration funnel. An idle `switch_ctx` is not a portable frame -- on
+    // the BSP it is the live continuation of the boot execution context on
+    // the physmap-aliased boot stack. Delivering it to a remote ready list
+    // lets a foreign core consume that frame while the owning core's idle
+    // fallback can consume it too (double dispatch); `switch_to`'s `ret`
+    // then faults on the picked-over stack -- the observed cross-core
+    // first-dispatch crash.
+    if !placement::migration_candidate_is_legal(thread_idx) {
+        return Err("cannot migrate an idle-reserved thread");
+    }
     let mut thread = THREADS[thread_idx].lock();
     let entry = thread.as_mut().ok_or("thread not found")?;
     if entry.tcb.assigned_cpu as usize != source_cpu
@@ -1303,11 +1313,8 @@ fn pi_offer_chain(mut donor: usize, mut peer: usize, hops_done: usize) {
             match guard.as_mut() {
                 Some(entry) if !entry.tcb.dying => {
                     let old_effective = entry.tcb.effective_priority;
-                    let record = crate::sched::pi::apply_offer(
-                        entry.tcb.donated_by,
-                        donor,
-                        donor_eff,
-                    );
+                    let record =
+                        crate::sched::pi::apply_offer(entry.tcb.donated_by, donor, donor_eff);
                     if record != entry.tcb.donated_by {
                         entry.tcb.donated_by = record;
                         entry.tcb.effective_priority =
@@ -1441,7 +1448,13 @@ fn drain_push_mailbox(q: &mut CoreQueue, cpu: usize) {
         }
         let migrated_idx = message.tcb_id;
         let delivery = {
-            if migrated_idx >= MAX_THREADS || !message.checksum_is_valid() {
+            // Lane-10: idle-reserved indices are never legitimate mailbox
+            // payloads -- `begin_remote_migration` refuses them, so any
+            // message naming one is stale or corrupt; drop it.
+            if migrated_idx >= MAX_THREADS
+                || !crate::sched::placement::migration_candidate_is_legal(migrated_idx)
+                || !message.checksum_is_valid()
+            {
                 None
             } else {
                 let mut guard = THREADS[migrated_idx].lock();
@@ -1619,21 +1632,65 @@ pub fn init() {
     crate::serial_println!("[SCHED] Initialized heapless scheduler on BSP");
 }
 
-/// Lane-10 (2026-10-15): spawn-time CPU spread was evaluated and REJECTED
-/// for this tree — not because the `assigned_cpu = 0` default is policy-
-/// load-bearing, but because remote first-dispatch of a never-run thread
-/// crashes `switch_to` (kernel #GP at its `retq`; WSL2-KVM SMP4,
-/// kernel/logs/lane10/ADJUDICATION.md §9). Both candidate deliveries —
-/// direct remote-ready-list push and the ratified migration mailbox —
-/// hit the same fault at the first remote dispatch of a spawned thread,
-/// so the defect lives in cross-core context-switch handling, outside
-/// spawn placement. Threads that have already run migrate fine (R0.1C.2
-/// fixture path); a fresh `Context::new_user_thread` frame first-executed
-/// on an AP does not. Revisit once remote first-dispatch is audited.
+/// Lane-10 (2026-10-15): spawn-time CPU spread — RESOLVED.
 ///
-/// `tcb.assigned_cpu = 0` therefore stays the sole spawn default, and the
-/// ai-daemon's desired-core mailbox (init/src/main.rs RX_DESIRED_CPU) is
-/// the sanctioned lever for moving a live thread off core 0.
+/// The original "cross-core first dispatch crashes `switch_to` at `retq`"
+/// defect (WSL2-KVM SMP4, kernel/logs/lane10/ADJUDICATION.md §9) was
+/// root-caused to an ownership violation, not to spawn placement or the
+/// `Context::new_user_thread` frame: a pushed-back IDLE thread sits in
+/// its core's ready list at priority 0 with an all-CPU affinity mask, so
+/// `handle_pull_task_ipi` work stealing (and the migrate/affinity verbs)
+/// could migrate an idle-reserved index (0..3) into a foreign run queue.
+/// The idle `switch_ctx` is not a portable frame — on the BSP it is the
+/// live boot-execution continuation saved on the physmap-aliased boot
+/// stack — so a remote first dispatch consumed a frame that the owning
+/// core's idle fallback could consume concurrently (double dispatch),
+/// and `switch_to`'s `ret` faulted on the picked-over stack.
+///
+/// Every migration funnel now refuses `idx < 4` via
+/// `placement::migration_candidate_is_legal` (see `begin_remote_migration`
+/// and the r01a-host regression `idle_reserved_indices_can_never_enter_
+/// remote_migration`). With idle placement permanently core-local, remote
+/// first dispatch only ever involves `KERNEL_STACKS`-resident frames —
+/// spread is safe and stays enabled.
+
+/// Spawn-time placement cursor for the round-robin spread over the
+/// online CPU set.
+static SPAWN_CPU_CURSOR: AtomicU64 = AtomicU64::new(0);
+
+/// Spawn-time placement policy: round-robin over `ONLINE_TLB_CPUS` once
+/// the scheduler is live; BSP-only before that and on UP topologies.
+fn spawn_placement_cpu() -> u8 {
+    if !SCHEDULER_ACTIVE.load(Ordering::Acquire) {
+        return 0;
+    }
+    let online =
+        crate::mm::tlb::ONLINE_TLB_CPUS.load(Ordering::Acquire) & ((1u64 << CORE_QUEUE_COUNT) - 1);
+    if online == 0 || online == 1 {
+        return 0; // BSP-only topology (UP boot or pre-AP): nothing to spread across
+    }
+    let cursor = SPAWN_CPU_CURSOR.fetch_add(1, Ordering::Relaxed) as usize;
+    for off in 0..CORE_QUEUE_COUNT {
+        let cpu = (cursor + off) % CORE_QUEUE_COUNT;
+        if online & (1u64 << cpu) != 0 {
+            return cpu as u8;
+        }
+    }
+    0
+}
+
+/// Wake a remote core whose run queue just received a spawned thread.
+fn preempt_remote_if_needed(target_cpu: usize) {
+    let my_cpu = crate::mm::tlb::current_cpu_index();
+    if target_cpu != my_cpu {
+        unsafe {
+            crate::arch::x86_64::smp::send_preemption_ipi(
+                crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(target_cpu as u8)
+                    .expect("scheduler target must be a logical CPU"),
+            );
+        }
+    }
+}
 
 /// Create a new user thread.
 pub fn create_user_thread(
@@ -1659,7 +1716,9 @@ pub fn create_user_thread(
     tcb.state = ThreadState::Ready; // CRITICAL: Thread must be ready to be scheduled!
     tcb.configure_user(entry, user_stack_top, vspace);
     tcb.kernel_stack_top = stack_top;
-    tcb.assigned_cpu = 0; // Default to Core 0 (remote first-dispatch unsafe — see note above `init`)
+    // Lane-10: round-robin spawn spread over the online CPU set.
+    let assigned = spawn_placement_cpu();
+    tcb.assigned_cpu = assigned;
     tcb.set_user_arg0(user_arg0);
     tcb.set_cspace(cspace);
 
@@ -1673,14 +1732,17 @@ pub fn create_user_thread(
         sched_ctx,
     });
 
-    let mut q = CORE_QUEUES[0].lock();
+    let mut q = CORE_QUEUES[assigned as usize].lock();
     push_ready_back_inner(&mut q, priority as usize, idx);
+    drop(q);
+    preempt_remote_if_needed(assigned as usize);
 
     crate::serial_println!(
-        "[SCHED] Created user thread \"{}\" idx={}, stack_top={:#x}",
+        "[SCHED] Created user thread \"{}\" idx={}, stack_top={:#x}, cpu={}",
         name,
         idx,
-        stack_top
+        stack_top,
+        assigned
     );
     r01e_trace_tcb("TCB_CREATE", idx);
     r01e_trace_tcb("TCB_CONTEXT_INIT", idx);
@@ -1722,7 +1784,9 @@ pub fn create_managed_user_thread(
     tcb.set_cspace(cspace_root);
     tcb.set_user_arg0(user_arg0);
     tcb.set_user_argv(user_argv);
-    tcb.assigned_cpu = 0; // Default to Core 0 (remote first-dispatch unsafe — see note above `init`)
+    // Lane-10: managed children spread across online CPUs.
+    let assigned = spawn_placement_cpu();
+    tcb.assigned_cpu = assigned;
 
     *THREADS[idx].lock() = Some(ThreadEntry {
         tcb,
@@ -1731,10 +1795,11 @@ pub fn create_managed_user_thread(
     });
 
     crate::serial_println!(
-        "[SCHED] Created managed user thread \"{}\" idx={}, stack_top={:#x}",
+        "[SCHED] Created managed user thread \"{}\" idx={}, stack_top={:#x}, cpu={}",
         name,
         idx,
-        stack_top
+        stack_top,
+        assigned
     );
     r01e_trace_tcb("TCB_CREATE", idx);
     r01e_trace_tcb("TCB_VSPACE_ASSIGN", idx);
@@ -1770,12 +1835,23 @@ pub fn enter_vcpu_run(thread_idx: usize) -> Option<crate::vm::ActiveVcpuGuard> {
 /// Retrieve thread index by TID.
 ///
 /// Placeholder/reserved slots (tid == Tcb::PLACEHOLDER_TID) are never
-/// returned; they are not addressable as real threads.
+/// returned; they are not addressable as real threads.  Idle-reserved
+/// indices (0..3) are never returned either: their TCBs carry real TIDs
+/// for log readability, but the TID namespace is a verb-target oracle
+/// (`SYS_TCB_BIND_THREAD`, `SYS_TCB_MIGRATE`, `SYS_POLICY_INJECT`) and
+/// idles must stay outside it — the downstream CSpace-root gate happens
+/// to refuse them today because idles have no CSpace, which is
+/// incidental, not a contract.
 pub fn thread_idx_by_tid(tid: u64) -> Option<usize> {
     if tid == Tcb::PLACEHOLDER_TID {
         return None;
     }
     for idx in 0..MAX_THREADS {
+        // Lane-14 (sec-capiso): idle-reserved slots are not
+        // TID-addressable.
+        if placement::is_idle_thread_index(idx) {
+            continue;
+        }
         if let Some(entry) = &*THREADS[idx].lock() {
             if entry.tcb.tid == tid && entry.tcb.tid != Tcb::PLACEHOLDER_TID {
                 return Some(idx);
@@ -1785,21 +1861,63 @@ pub fn thread_idx_by_tid(tid: u64) -> Option<usize> {
     None
 }
 
+/// L07 lazy-liveness probe backing `SYS_TCB_STATE`: does `tid` still
+/// name a schedulable thread? Returns its `ThreadState` discriminant, or
+/// `None` when the tid names nothing a caller could still reach —
+/// * an absent or recycled slot (the tid is re-checked under the slot
+///   lock: tids are allocated monotonically from `NEXT_TID` and never
+///   reused, so a slot re-bound between the index lookup and the read
+///   can never alias the probe target),
+/// * a `dying` thread (`SYS_TCB_DELETE`/`SYS_PROCESS_EXIT` mark it
+///   before teardown — it is never rescheduled even while the slot
+///   still exists), or
+/// * a permanently `Inactive` thread (the exit-park and fault-restart
+///   state — an Inactive thread never resumes on its own).
+///
+/// `Suspended`/`Faulted`/`BlockedOnException` count as LIVE: a
+/// supervisor or fault handler can still resume/restart them, so the
+/// registered binding keeps resolving.
+pub fn tid_state_if_live(tid: u64) -> Option<u8> {
+    let idx = thread_idx_by_tid(tid)?;
+    with_tcb_mut(idx, |tcb| {
+        if tcb.tid == tid && !tcb.dying && tcb.state != ThreadState::Inactive {
+            Some(tcb.state as u8)
+        } else {
+            None
+        }
+    })
+    .flatten()
+}
+
 fn pick_next_inner(q: &mut CoreQueue) -> usize {
     for pri in (0..NUM_PRIORITIES).rev() {
         let mut curr = q.ready[pri].head;
         while let Some(idx) = curr {
-            let (next, runnable) = {
+            let (next, runnable, save_pending) = {
                 let thread = THREADS[idx].lock();
                 if let Some(ref entry) = *thread {
                     (
                         entry.tcb.next_ready,
                         entry.tcb.state == ThreadState::Ready && !entry.tcb.is_migrating,
+                        entry.tcb.switch_out_pending.is_some(),
                     )
                 } else {
-                    (None, false)
+                    (None, false, false)
                 }
             };
+            // L11 (deferred-save window): a Ready thread whose register
+            // save is still deferred to its outgoing core's switch_to
+            // (`switch_out_pending`) is a legitimate queue entry but its
+            // `switch_ctx` does NOT yet hold the saved context — picking
+            // it now hands switch_to a stale rsp that can point at reused,
+            // zeroed stack (the L13-7 corrupt resume frame). Skip it
+            // WITHOUT unlinking: the entry stays queued and becomes
+            // pickable as soon as the deferred save lands. Truly stale
+            // entries below are still unlinked (the old contract).
+            if save_pending {
+                curr = next;
+                continue;
+            }
             if runnable {
                 remove_from_ready_queues_inner(q, idx);
                 return idx;
@@ -1852,8 +1970,15 @@ fn reschedule_current_inner(q: &mut CoreQueue, cpu: usize) -> Option<PendingSwit
                     // request becomes effective only at this handoff.  This
                     // keeps its source execution context and source queue
                     // ownership intact until it is no longer running.
-                    if let Some(target_cpu) = entry.tcb.pending_migration_target.take() {
-                        assigned = target_cpu;
+                    // Lane-10: an idle-reserved index can never migrate --
+                    // drop (rather than honour) any stale pending target so
+                    // `assigned` below can only name this CPU for it.
+                    if crate::sched::placement::migration_candidate_is_legal(cur_idx) {
+                        if let Some(target_cpu) = entry.tcb.pending_migration_target.take() {
+                            assigned = target_cpu;
+                        }
+                    } else {
+                        entry.tcb.pending_migration_target = None;
                     }
                     // `assigned_cpu` may have been set by an affinity request
                     // while this CPU was still executing the TCB. Keep source
@@ -1951,6 +2076,18 @@ fn do_switch_inner(
         let mut first_lock = THREADS[first].lock();
         let mut second_lock = THREADS[second].lock();
 
+        // Lane-10 hard guard: an idle-reserved index is legal only when it
+        // is THIS core's own idle. With the migration funnel closed to
+        // idx<4 this cannot trigger; if a stale mailbox or corrupted ready
+        // list ever produced a foreign idle index, dispatching it would
+        // consume a non-portable frame owned by another core.
+        if crate::sched::placement::is_idle_thread_index(new_idx) && Some(new_idx) != q.idle_idx {
+            drop(second_lock);
+            drop(first_lock);
+            new_idx = q.idle_idx.unwrap_or(cpu); // Switch to local idle
+            continue;
+        }
+
         // Check if the target thread has been migrated to another CPU in the window
         // between pick_next_inner and do_switch_inner.
         let migrated = {
@@ -1971,7 +2108,7 @@ fn do_switch_inner(
             // Since the locks are ordered, dropping them avoids deadlocks.
             drop(second_lock);
             drop(first_lock);
-            new_idx = cpu; // Switch to local idle thread
+            new_idx = q.idle_idx.unwrap_or(cpu); // Switch to local idle thread
             continue;
         }
 
@@ -2100,9 +2237,18 @@ pub fn timer_tick(_tick: u64) {
                 {
                     let mut thread = THREADS[thread_idx].lock();
                     if let Some(entry) = thread.as_mut() {
+                        // Lane-08 IRQ stage-1: BlockedOnNotification joins
+                        // the timeout set — SYS_WAIT arms the same r15
+                        // deadline as IPC (0 = forever, and
+                        // `armed_deadline != 0` inside
+                        // `expired_timer_is_live_wake` keeps unarmed waits
+                        // untouchable: their timer events are stale and
+                        // drop without waking).
                         let ipc_blocked = matches!(
                             entry.tcb.state,
-                            ThreadState::BlockedOnSend | ThreadState::BlockedOnReceive
+                            ThreadState::BlockedOnSend
+                                | ThreadState::BlockedOnReceive
+                                | ThreadState::BlockedOnNotification
                         );
                         if placement::expired_timer_is_live_wake(
                             ipc_blocked,
@@ -2146,7 +2292,23 @@ pub fn timer_tick(_tick: u64) {
     // into a waiter that already returned SYS_ERR_IPC_TIMEOUT.
     for &(thread_idx, generation) in &ipc_timeouts[..ipc_timeout_count] {
         if crate::cap::space::remove_timed_out_thread_from_ipc_queues(thread_idx, generation) {
-            unblock_thread_at(thread_idx, Some(generation), |_| true);
+            // L03-IPC (dequeue→wake sweep): pin this authority wake to the
+            // wait that actually timed out — `ipc_timed_out` is still set
+            // only for that instance. Between the expiry scan above and
+            // this deferred purge the waiter may have consumed the flag on
+            // a racing delivery wake and re-blocked into a FRESH
+            // same-generation wait (the wait-instance residue
+            // `wake_target_is_live` cannot express); an unpinned
+            // `|_| true` confirm then wakes that new wait with no delivery
+            // — the receiver reads its own unwritten frame (input regs
+            // echoed back), its live receiver link is orphaned for the
+            // next stale-pop, and the mid-`block_current` Ready+enqueue
+            // can push a ready entry whose switch frame was never saved
+            // (L13-7 corrupt resume frame). With the pin, a recycled wait
+            // is refused and completes on its own edge (delivery, armed
+            // deadline); the genuinely timed-out waiter still has the
+            // flag set and is woken exactly as before.
+            unblock_thread_at(thread_idx, Some(generation), |e| e.tcb.ipc_timed_out);
         }
     }
 
@@ -2269,7 +2431,9 @@ pub fn block_current(state: ThreadState) {
 /// this is its first.
 pub fn arm_ipc_timeout(timeout_us: u64) {
     let cpu = crate::mm::tlb::current_cpu_index();
-    let Some(idx) = current_thread_idx() else { return };
+    let Some(idx) = current_thread_idx() else {
+        return;
+    };
     let mut q = CORE_QUEUES[cpu].lock();
     let deadline = q.local_ticks.saturating_add(timeout_us);
     let pushed = q
@@ -2301,13 +2465,32 @@ pub fn arm_ipc_timeout(timeout_us: u64) {
 /// a stale delivery — and `reply_thread` in particular doubles as the
 /// reply-wait pin the generation-gated unblocks consult.
 pub fn take_ipc_timeout() -> bool {
-    let Some(idx) = current_thread_idx() else { return false };
+    let Some(idx) = current_thread_idx() else {
+        return false;
+    };
     let mut timed_out = false;
     if let Some(entry) = THREADS[idx].lock().as_mut() {
         timed_out = entry.tcb.ipc_timed_out;
         entry.tcb.ipc_timed_out = false;
         entry.tcb.ipc_deadline = 0;
         if timed_out {
+            // SEC-15 (lane15): the timed-out wait is DEAD — drain every
+            // wait-instance field it could have committed behind the
+            // flag's back. The `ipc_timed_out` early-return in every
+            // blocking IPC arm abandons the wait without consuming its
+            // outcomes, so a delivery that won the pop→store race against
+            // the timeout purge (the store gates did not consult the flag)
+            // would leave `pending_ipc` armed on a running thread — the
+            // next recv wait it parks reads STALE at every pop
+            // (`pending_ipc.is_some()` fails the delivery gate) while the
+            // link is otherwise live: the observed storage-d2 registry
+            // wedge. Same class for `pending_send_error` (a peer's
+            // error-wake landing in the same window), `reply_thread`
+            // (the reply pairing must die with the wait — the peer side
+            // drops its own pairing when this waiter fails `belongs_to`),
+            // and `notification_bits` (staged signal that lost the race).
+            // A thread that resumes on a NON-timeout edge keeps its fields
+            // for the normal consume paths.
             entry.tcb.pending_ipc = None;
             entry.tcb.pending_send_error = None;
             entry.tcb.reply_thread = None;
@@ -2338,13 +2521,39 @@ pub fn take_ipc_timeout() -> bool {
 /// applies.  A `false` return abandons the wake; the caller's committed
 /// state is untouched (the pop already consumed the queue link — the
 /// wait is dropped, matching the stale-pop contract).
-pub(crate) fn unblock_thread_at<F>(
-    thread_idx: usize,
-    generation: Option<u64>,
-    confirm: F,
-) where
+/// L07: generation-gated unblock for the dead-endpoint drain — a slot
+/// that turned over between queue-pop and wake refuses the wake.
+pub(crate) fn unblock_thread_at_gen(thread_idx: usize, generation: Option<u64>) {
+    unblock_thread_at(thread_idx, generation, |_| true);
+}
+
+pub(crate) fn unblock_thread_at<F>(thread_idx: usize, generation: Option<u64>, confirm: F)
+where
     F: FnOnce(&mut ThreadEntry) -> bool,
 {
+    // Lane-14 (sec-capiso): an idle-reserved index is never a legitimate
+    // wake target — idles are never IPC-blocked, so reaching here would
+    // mean a corrupted queue entry; drop rather than touch the slot.
+    if placement::is_idle_thread_index(thread_idx) {
+        return;
+    }
+
+    /// Unblock a thread (authority-wake form; no generation receipt, no pin).
+    /// SEC-15 (lane15) compatibility wrapper over the confirm-pin primitive.
+    pub fn unblock_thread(thread_idx: usize) {
+        unblock_thread_at(thread_idx, None, |_| true);
+    }
+
+    /// SEC-15 (lane15): generation-gated unblock — the caller holds a
+    /// `PoppedPeer`/reply-target receipt captured under an earlier lock take;
+    /// between the pop and the wake the slot can be reaped and reused, and an
+    /// unconditional `unblock_thread` would steal the NEW occupant's wait.
+    /// The generation check happens inside `unblock_thread_at` under the TCB
+    /// lock, so the wake is atomic with the identity check.
+    pub fn unblock_thread_at_generation(thread_idx: usize, generation: u64) {
+        unblock_thread_at(thread_idx, Some(generation), |_| true);
+    }
+
     // C2-D3/D7 (feature `pi-inheritance`): the wait this thread was blocked
     // on has ended — release its recorded donation edge. Runs before any
     // scheduler lock is taken; a thread with no edge is a cheap no-op.
@@ -2397,16 +2606,82 @@ pub(crate) fn unblock_thread_at<F>(
             if cpu != my_cpu {
                 unsafe {
                     crate::arch::x86_64::smp::send_preemption_ipi(
-                        crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(
-                            cpu as u8,
-                        )
-                        .expect("scheduler target must be a logical CPU"),
+                        crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(cpu as u8)
+                            .expect("scheduler target must be a logical CPU"),
                     );
                 }
             }
         }
         break;
     }
+}
+
+/// L07 dead-endpoint delivery: fail every waiter bound to a just-deleted
+/// thread — the dead-service wedge fix. Callers get a bounded typed
+/// failure (`SYS_ERR_IPC_PEER_DEAD`) instead of waiting on a reply (or a
+/// dequeue) that can never arrive.
+///
+/// (c) Reply-waiters: a `SYS_CALL` client parked in `BlockedOnReceive`
+/// with `reply_thread == Some(dying_idx)` waits on a reply that can never
+/// be sent — the typed error is stamped into its saved frame's `rax`
+/// (where the CALL resume reads the result) and the thread is unblocked.
+/// A `reply_thread` naming the dead thread on a non-CALL waiter is a
+/// stale one-sided link (reply and timeout paths never re-clear the
+/// caller's record) — it is cleared so a dead name cannot wedge a later
+/// reply check.
+///
+/// (a)/(b) Senders queued on the dead thread's endpoints are drained by
+/// `cap::space::fail_dead_server_endpoints`, which also latches each
+/// orphaned endpoint server-dead.
+///
+/// Called from `delete_thread` after the slot is freed, with no
+/// scheduler locks held; every THREADS visit here is a fresh lock, and
+/// `unblock_thread` honours the established CORE_QUEUES -> THREADS
+/// pairing.
+fn fail_dead_ipc_peers(dying_idx: usize) {
+    for idx in 0..MAX_THREADS {
+        if idx == dying_idx {
+            continue;
+        }
+        let wake = {
+            let mut guard = THREADS[idx].lock();
+            match guard.as_mut() {
+                Some(entry) if entry.tcb.reply_thread == Some(dying_idx) => {
+                    entry.tcb.reply_thread = None;
+                    let reply_waiter = !entry.tcb.dying
+                        && entry.tcb.state == ThreadState::BlockedOnReceive
+                        && entry.tcb.syscall_frame != 0
+                        && unsafe {
+                            (*(entry.tcb.syscall_frame
+                                as *const crate::syscall::abi::SyscallFrame))
+                                .rax
+                                == crate::syscall::abi::SYS_CALL
+                        };
+                    if reply_waiter {
+                        unsafe {
+                            (*(entry.tcb.syscall_frame
+                                as *mut crate::syscall::abi::SyscallFrame))
+                                .rax = crate::syscall::abi::SYS_ERR_IPC_PEER_DEAD;
+                        }
+                        Some(entry.tcb.generation)
+                    } else {
+                        None
+                    }
+                }
+                _ => None,
+            }
+        };
+        if let Some(generation) = wake {
+            // Generation-gated wake: a slot that turned over between the
+            // stamp and here refuses the wake.
+            unblock_thread_at_gen(idx, Some(generation));
+        }
+    }
+
+    crate::cap::space::fail_dead_server_endpoints(
+        dying_idx,
+        crate::syscall::abi::SYS_ERR_IPC_PEER_DEAD,
+    );
 }
 
 /// Get the index of the current running thread on the local CPU.
@@ -2500,6 +2775,16 @@ pub fn set_thread_priority(thread_idx: usize, new_priority: u8) -> Result<(), &'
     if thread_idx >= MAX_THREADS {
         return Err("invalid thread index");
     }
+    // Lane-14 (sec-capiso): idle-reserved indices are never legal verb
+    // targets.  A preempted idle sits in its core's ready list at
+    // priority 0 with state `Ready`, so this verb's (absence of) state
+    // preconditions does not exclude it: a reprioritised idle would be
+    // pushed back at the NEW priority and picked ahead of real work —
+    // starvation of the owning core.  Same fail-closed idiom as
+    // `set_affinity`/`migrate_thread_core`.
+    if placement::is_idle_thread_index(thread_idx) {
+        return Err("cannot set priority on an idle-reserved thread");
+    }
     loop {
         let cpu = {
             let thread = THREADS[thread_idx].lock();
@@ -2553,6 +2838,13 @@ pub fn suspend_thread(thread_idx: usize) -> Result<(), &'static str> {
     // `THREADS[thread_idx]` directly.
     if thread_idx >= MAX_THREADS {
         return Err("invalid thread index");
+    }
+    // Lane-14 (sec-capiso): idle-reserved indices are never legal verb
+    // targets.  The `Ready` arm below is not a proof against idles — a
+    // preempted idle IS `Ready` in its core's ready list — so suspend
+    // must fail closed on the index itself.
+    if placement::is_idle_thread_index(thread_idx) {
+        return Err("cannot suspend an idle-reserved thread");
     }
     let irq_was_enabled = disable_interrupts();
     let mut pending = None;
@@ -2635,6 +2927,13 @@ pub fn resume_thread(thread_idx: usize) -> Result<(), &'static str> {
     if thread_idx >= MAX_THREADS {
         return Err("invalid thread index");
     }
+    // Lane-14 (sec-capiso): idle-reserved indices are never legal verb
+    // targets — a `Suspended` idle is only reachable through a suspend
+    // that this class now refuses, and resume pushes the index back
+    // into the ready list at its (possibly reprioritised) slot.
+    if placement::is_idle_thread_index(thread_idx) {
+        return Err("cannot resume an idle-reserved thread");
+    }
     loop {
         let cpu = {
             let thread = THREADS[thread_idx].lock();
@@ -2669,6 +2968,11 @@ pub fn resume_thread(thread_idx: usize) -> Result<(), &'static str> {
 pub fn set_affinity(thread_idx: usize, affinity_mask: u64) -> Result<(), &'static str> {
     if thread_idx >= MAX_THREADS {
         return Err("invalid thread index");
+    }
+    // Lane-10: idle-reserved slots are pinned to their CPU -- the
+    // Ready+inactive migration branch below must never run for them.
+    if !placement::migration_candidate_is_legal(thread_idx) {
+        return Err("cannot set affinity on an idle-reserved thread");
     }
     if affinity_mask == 0 {
         return Err("affinity mask cannot be zero");
@@ -2797,6 +3101,11 @@ pub fn migrate_thread_core(thread_idx: usize, target_cpu: usize) -> Result<(), &
     if thread_idx >= MAX_THREADS {
         return Err("invalid thread index");
     }
+    // Lane-10: idle-reserved slots are permanently owned by their CPU; a
+    // Ready+inactive idle would otherwise pass the checks below.
+    if !placement::migration_candidate_is_legal(thread_idx) {
+        return Err("cannot migrate an idle-reserved thread");
+    }
     if ThreadPlacement::new().enqueue(target_cpu).is_err() {
         return Err("invalid target CPU");
     }
@@ -2846,6 +3155,10 @@ pub fn request_current_thread_migration(
     if thread_idx >= MAX_THREADS || !placement::valid_cpu(target_cpu) {
         return Err("invalid self-migration target");
     }
+    // Lane-10: an idle TCB may not self-request migration either.
+    if !placement::migration_candidate_is_legal(thread_idx) {
+        return Err("cannot migrate an idle-reserved thread");
+    }
     let cpu = crate::mm::tlb::current_cpu_index();
     if current_thread_idx() != Some(thread_idx) {
         return Err("self-migration caller is not the target TCB");
@@ -2885,6 +3198,16 @@ pub fn configure_user_thread(
     if thread_idx >= MAX_THREADS {
         return Err("invalid thread index");
     }
+    // Lane-14 (sec-capiso): idle-reserved indices are never legal verb
+    // targets.  The `state != Running` gate below does not exclude a
+    // preempted idle (`Ready` in its core's ready list): configuring it
+    // would rewrite `switch_ctx` to a USER frame and its `vspace_root`
+    // to a caller-chosen PML4, and the next idle fallback dispatch
+    // would consume that frame — a ring-3 entry under a kernel-owned
+    // slot.  Fail closed on the index.
+    if placement::is_idle_thread_index(thread_idx) {
+        return Err("cannot configure an idle-reserved thread");
+    }
     let mut thread = THREADS[thread_idx].lock();
     let entry_slot = thread.as_mut().ok_or("thread not found")?;
 
@@ -2907,6 +3230,22 @@ pub fn configure_user_thread(
         entry_rdi,
         entry_rsi,
     );
+    // L13-11: record where this thread's init frame landed. The rip=0
+    // recurrences faulted on a stack whose top carried no init frame at
+    // all — if the consumed thread's frame was written at a different
+    // kernel_stack_top than the stack it later faulted on, the ring pair
+    // (this record vs the [L13-9] slot dump) names the divergence.
+    {
+        let cpu = crate::mm::tlb::current_cpu_index();
+        swtrace_record(
+            6,
+            cpu,
+            -1,
+            thread_idx as i64,
+            entry_slot.switch_ctx.rsp,
+            entry_slot.tcb.kernel_stack_top,
+        );
+    }
     entry_slot.tcb.context = super::tcb::CpuContext::new_user(entry, user_stack_top);
     entry_slot.tcb.vspace_root = vspace;
     if let Some(root_cap) = cspace_root {
@@ -2924,6 +3263,12 @@ pub fn start_thread(thread_idx: usize) -> Result<(), &'static str> {
     // indexes `THREADS[thread_idx]` directly.
     if thread_idx >= MAX_THREADS {
         return Err("invalid thread index");
+    }
+    // Lane-14 (sec-capiso): idle-reserved indices are never legal verb
+    // targets — today's refusal rides on `context.rip == 0`, which is
+    // incidental (a Suspended+reconfigured idle would clear it).
+    if placement::is_idle_thread_index(thread_idx) {
+        return Err("cannot start an idle-reserved thread");
     }
     loop {
         let cpu = {
@@ -2958,6 +3303,9 @@ pub fn start_thread(thread_idx: usize) -> Result<(), &'static str> {
         drop(thread);
         push_ready_back_inner(&mut q, pri, thread_idx);
         drop(q);
+        // Lane-10: a spread start lands on a remote
+        // queue — wake that core now.
+        preempt_remote_if_needed(cpu);
         r01e_trace_tcb("TCB_ENQUEUE", thread_idx);
         return Ok(());
     }
@@ -2974,6 +3322,14 @@ pub fn fault_reply_thread(
     // indexes `THREADS[thread_idx]` directly.
     if thread_idx >= MAX_THREADS {
         return Err("invalid thread index");
+    }
+    // Lane-14 (sec-capiso): idle-reserved indices are never legal verb
+    // targets.  `Faulted`/`BlockedOnException` is a genuine
+    // state-proof today (fault entry is ring-3-gated; idles never run
+    // ring 3) — this gate is defence-in-depth so the exclusion does not
+    // depend on that routing staying intact.
+    if placement::is_idle_thread_index(thread_idx) {
+        return Err("cannot fault-reply an idle-reserved thread");
     }
     loop {
         let cpu = {
@@ -3114,6 +3470,16 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
     // and the loop below index `THREADS[thread_idx]` directly.
     if thread_idx >= MAX_THREADS {
         return Err("invalid thread index");
+    }
+    // Lane-14 (sec-capiso): idle-reserved indices are never legal verb
+    // targets.  A preempted idle (`Ready`, not `q.current`, no deferred
+    // switch-out) passes every gate below: freeing its slot leaves
+    // `q.idle_idx` dangling, and the next pick hands `do_switch_inner`
+    // a `None` entry — a dispatch with `new_vspace`/`new_kernel_stack`
+    // both ZERO.  Fail closed before the dying mark so a refused delete
+    // can never poison the idle slot.
+    if placement::is_idle_thread_index(thread_idx) {
+        return Err("cannot delete an idle-reserved thread");
     }
     // AUD-055 (PLAN-PHASE8 8.3) preflight: a thread whose register save is
     // still deferred (mid switch-out) must not enter the dying path at all.
@@ -3271,6 +3637,21 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
         // scheduler locks held — same CAP_SPACE ordering contract as
         // `remove_thread_from_ipc_queues`.
         crate::cap::space::unbind_tcb_objects_for_thread(thread_idx);
+        // L07 dead-endpoint delivery — runs only after the delete has
+        // committed (a refused delete must never touch callers). A caller
+        // bound to the dead thread gets a bounded failure, never an
+        // unbounded wedge:
+        //   (c) every reply-waiter (BlockedOnReceive naming this thread in
+        //       `reply_thread` from a SYS_CALL frame) wakes to
+        //       SYS_ERR_IPC_PEER_DEAD; stale one-sided links to the dead
+        //       thread are cleared;
+        //   (a)/(b) every sender queued on an endpoint this thread last
+        //       served (and that has no other receiver parked) wakes to
+        //       the same typed error, and the endpoint latches server-dead
+        //       so a later send fails immediately until a receiver
+        //       re-engages.
+        // No scheduler lock is held here; the sweeps take their own.
+        fail_dead_ipc_peers(thread_idx);
 
         // C2-D7 (feature `pi-inheritance`): a dying/exited donor leaves no
         // stale record — release its donation edge on the recorded peer.
@@ -3293,8 +3674,8 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
             // refused pin means dead / mid-teardown (the destroyer owns
             // the stack leaf and its tables) or saturated — in every case
             // skipping unmap+free is the leak-safe direction.
-            let vspace_pinned = vspace_root != PhysAddr::ZERO
-                && crate::mm::vmm::pin_vspace_walk(vspace_root);
+            let vspace_pinned =
+                vspace_root != PhysAddr::ZERO && crate::mm::vmm::pin_vspace_walk(vspace_root);
             if vspace_root != PhysAddr::ZERO && !vspace_pinned {
                 crate::serial_println!(
                     "[SCHED] delete_thread: vspace {:#x} dead or reclaiming — provisioned stack {:#x} was reclaimed with the tables",
@@ -3606,12 +3987,10 @@ fn reap_exited_thread(thread_idx: usize, thread_gen: u64) {
     // never a failure: keep the record and let the next switch retry.
     let still_active = matches!(
         destroy_result,
-        Err(
-            "cannot destroy the active VSpace"
-                | "cannot destroy a VSpace active on a CPU"
-                | "VSpace destroy already in progress"
-                | "VSpace teardown observer active"
-        )
+        Err("cannot destroy the active VSpace"
+            | "cannot destroy a VSpace active on a CPU"
+            | "VSpace destroy already in progress"
+            | "VSpace teardown observer active")
     );
     if still_active {
         return; // record stays; the next clear_last_switched_out retries
@@ -3751,6 +4130,190 @@ pub extern "C" fn clear_last_switched_out() {
     }
 }
 
+// --- L13-9: consume-provenance ring -----------------------------------
+// The storage-profile kernel #PF at RIP=0 (lane07, kept alive through
+// L13-7/L13-8) showed a `ret` consuming a zeroed slot on a live kernel
+// stack while every validator stayed silent. To name the producer/
+// consumer pair on the next recurrence, every path that hands the CPU
+// another thread's frame records the tuple here; the fatal fault path
+// drains the rings so the last consume before the crash is
+// self-describing. Per-cpu rings: writers never share state across
+// cores (a fault-side reader may still tear a foreign entry -- the seq
+// field exposes that honestly).
+#[derive(Clone, Copy)]
+pub struct SwTraceEntry {
+    pub seq: u64,
+    pub kind: u8,
+    pub cpu: u8,
+    pub old_idx: i64,
+    pub new_idx: i64,
+    pub new_rsp: u64,
+    pub ret_slot: u64,
+}
+
+const SWTRACE_CAP: usize = 16;
+
+const SWTRACE_EMPTY: SwTraceEntry = SwTraceEntry {
+    seq: 0,
+    kind: 0,
+    cpu: 0,
+    old_idx: -1,
+    new_idx: -1,
+    new_rsp: 0,
+    ret_slot: 0,
+};
+
+static mut SWTRACE: [[SwTraceEntry; SWTRACE_CAP]; 4] = [[SWTRACE_EMPTY; SWTRACE_CAP]; 4];
+static SWTRACE_SEQ: AtomicU64 = AtomicU64::new(0);
+
+/// kind: 0 = execute_switch/switch_to consume; 1 = fastpath CALL direct
+/// resume; 2 = fastpath REPLY direct resume; 3 = fastpath chained
+/// requeue of a frame-published client (its published mock is later
+/// consumed by a normal pick); 4 = publish_fastpath_resume_frame wrote a
+/// mock (new_rsp = published switch_ctx.rsp, ret_slot = trampoline);
+/// 5 = switch_to deferred save parked `old` at the rsp in new_rsp;
+/// 6 = configure_user_thread wrote an init frame (new_rsp = frame rsp,
+/// ret_slot = kernel_stack_top); 7 = syscall frame landed off the
+/// canonical stack_top-0x80 slot (new_rsp = frame ptr, ret_slot =
+/// live kernel_rsp) — a stale/cross-thread kernel_rsp named itself.
+pub fn swtrace_record(
+    kind: u8,
+    cpu: usize,
+    old_idx: i64,
+    new_idx: i64,
+    new_rsp: u64,
+    ret_slot: u64,
+) {
+    if cpu >= 4 {
+        return;
+    }
+    let seq = SWTRACE_SEQ.fetch_add(1, Ordering::AcqRel) + 1;
+    unsafe {
+        SWTRACE[cpu][(seq as usize) % SWTRACE_CAP] = SwTraceEntry {
+            seq,
+            kind,
+            cpu: cpu as u8,
+            old_idx,
+            new_idx,
+            new_rsp,
+            ret_slot,
+        };
+    }
+}
+
+/// Drained by the kernel-origin fatal fault path: the last per-cpu
+/// consumes plus the slot state of the thread that was current when
+/// the fault fired.
+pub fn dump_fault_provenance() {
+    let cpu = crate::mm::tlb::current_cpu_index();
+    crate::serial_println!(
+        "[L13-9] consume provenance (kind 0=switch_to 1=fp-call 2=fp-reply 3=fp-requeue 4=publish 5=defer-save 6=configure 7=xstack-frame):"
+    );
+    for c in 0..4usize {
+        let mut seqs = [0u64; SWTRACE_CAP];
+        let mut count = 0usize;
+        for i in 0..SWTRACE_CAP {
+            let e = unsafe { SWTRACE[c][i] };
+            if e.seq != 0 {
+                seqs[count] = e.seq;
+                count += 1;
+            }
+        }
+        for i in 1..count {
+            let mut j = i;
+            while j > 0 && seqs[j - 1] > seqs[j] {
+                seqs.swap(j - 1, j);
+                j -= 1;
+            }
+        }
+        for s in 0..count {
+            let e = unsafe { SWTRACE[c][(seqs[s] as usize) % SWTRACE_CAP] };
+            if e.seq != seqs[s] {
+                continue;
+            }
+            crate::serial_println!(
+                "[L13-9]   seq={} kind={} cpu={} old={} new={} new_rsp={:#x} ret_slot={:#x}",
+                e.seq,
+                e.kind,
+                e.cpu,
+                e.old_idx,
+                e.new_idx,
+                e.new_rsp,
+                e.ret_slot
+            );
+        }
+    }
+    if cpu < 4 {
+        let cur = unsafe { LAST_SWITCHED_OUT[cpu] };
+        crate::serial_println!("[L13-9] cpu={} last_switched_out={:?}", cpu, cur);
+    }
+    if let Some(idx) = current_thread_idx() {
+        let info = THREADS[idx].try_lock().and_then(|g| {
+            g.as_ref().map(|e| {
+                (
+                    e.tcb.state,
+                    e.tcb.tid,
+                    e.tcb.kernel_stack_top,
+                    e.switch_ctx.rsp,
+                    e.tcb.syscall_frame,
+                    e.tcb.assigned_cpu,
+                    e.tcb.reply_thread,
+                )
+            })
+        });
+        crate::serial_println!(
+            "[L13-9] current idx={} (state,tid,kstack_top,sw_rsp,sysframe,cpu,reply_thread)={:?}",
+            idx,
+            info
+        );
+        // L13-11: the run5/run8 rip=0 faults faulted on a window whose
+        // pre-fault contents the pushed CPU frame overwrote. The residue
+        // that survives is the *rest* of the current thread's kernel
+        // stack — abandoned ISR frames, published mocks, stale call
+        // frames. Dense-dump the top 4 KiB: every word shown, so a
+        // publish that landed off the canonical frame base (or a second
+        // frame above it) cannot hide behind the zero padding.
+        if let Some(g) = THREADS[idx].try_lock() {
+            if let Some(e) = g.as_ref() {
+                let top = e.tcb.kernel_stack_top;
+                if top >= 0xffff_8000_0000_0000 {
+                    let base = top.saturating_sub(0x1000);
+                    crate::serial_println!(
+                        "[L13-11] stack window [{:#x},{:#x}) — all words:",
+                        base,
+                        top
+                    );
+                    let mut addr = base;
+                    while addr < top {
+                        let w = unsafe { *(addr as *const u64) };
+                        crate::serial_println!("[L13-11]   {:#018x}: {:#018x}", addr, w);
+                        addr += 8;
+                    }
+                }
+            }
+        }
+    } else {
+        crate::serial_println!("[L13-9] current idx=None");
+    }
+}
+
+/// L13-11: (live CPU_LOCAL.kernel_rsp, THREADS[idx].tcb.kernel_stack_top).
+/// The syscall frame should always land at stack_top-0x80; a divergence
+/// means `mov rsp, gs:[8]` consumed a stale/cross-thread kernel_rsp.
+pub fn kernel_rsp_and_stack_top(idx: usize) -> (u64, u64) {
+    let cpu = crate::mm::tlb::current_cpu_index();
+    let krsp = if cpu < 4 {
+        unsafe { crate::arch::x86_64::syscall::CPU_LOCAL[cpu].kernel_rsp }
+    } else {
+        0
+    };
+    let ktop = THREADS[idx]
+        .try_lock()
+        .and_then(|g| g.as_ref().map(|e| e.tcb.kernel_stack_top))
+        .unwrap_or(0);
+    (krsp, ktop)
+}
+
 fn execute_switch(pending: PendingSwitch) {
     clear_last_switched_out();
     let cpu = crate::mm::tlb::current_cpu_index();
@@ -3801,10 +4364,26 @@ fn execute_switch(pending: PendingSwitch) {
         &mut lock.as_mut().unwrap().switch_ctx as *mut crate::arch::Context as usize
     } as *mut crate::arch::Context;
 
-    let new_ctx = {
+    // L13-8 (publication order, consume side): the resume frame used to
+    // be read twice through a raw pointer into THREADS[new_idx] captured
+    // before the slot lock was released -- once by the L13-7 validator
+    // and once by switch_to's `mov rsp, [rsi+48]`. Between the two reads
+    // no guard was held, so any writer that can still reach the slot's
+    // switch_ctx (a remote fault_reply/configure on SMP, or a future
+    // publication site) could move the frame under the validator and
+    // hand switch_to an rsp that was never checked -- the torn consume
+    // behind the storage-profile kernel #PF at RIP=0 landing on a stack
+    // window that had never carried a frame. Snapshot the SwitchContext
+    // while the lock is still held: validator and switch_to now consume
+    // the same frozen value, so the checked frame is by construction the
+    // frame that is used. switch_to only *reads* `new` (the rsp word at
+    // +48); a stack-local copy is a complete stand-in. The deferred
+    // callee-saved register save still targets the real `old` entry.
+    let new_ctx_snapshot = {
         let lock = THREADS[new_idx].lock();
-        &lock.as_ref().unwrap().switch_ctx as *const crate::arch::Context as usize
-    } as *const crate::arch::Context;
+        lock.as_ref().unwrap().switch_ctx
+    };
+    let new_ctx = &new_ctx_snapshot as *const crate::arch::Context;
 
     if cfg!(debug_assertions) {
         //crate::serial_println!(
@@ -3861,6 +4440,63 @@ fn execute_switch(pending: PendingSwitch) {
             schedule_next_timer(&mut q);
         }
 
+        // ── Lane-10 dispatch watchdog ───────────────────────────────────
+        // `switch_to` loads `new_ctx.rsp`, pops six words and `ret`s on the
+        // qword at rsp+0x30.  The lane-10 crash was a remote first dispatch
+        // consuming a non-portable frame (an idle-reserved ctx delivered to
+        // a foreign queue — the physmap-aliased boot stack on the BSP).
+        // The funnel is now closed (migration_candidate_is_legal), so this
+        // check must stay silent; if it ever fires, the tuple below names
+        // the offender before the fault does.
+        {
+            let new_rsp = unsafe { (*new_ctx).rsp };
+            let old_rsp = unsafe { (*old_ctx).rsp };
+            let canonical = |a: u64| a == 0 || (a >> 47 == 0) || (a >> 47 == 0x1ffff);
+            if !canonical(new_rsp) || new_rsp == 0 {
+                crate::serial_println!(
+                    "[SWX-BAD] cpu={} old_idx={} new_idx={} old_rsp={:#x} new_rsp={:#x} (noncanonical/zero rsp)",
+                    cpu,
+                    old_idx,
+                    new_idx,
+                    old_rsp,
+                    new_rsp
+                );
+            }
+            if canonical(new_rsp) && new_rsp != 0 {
+                let ret_slot = unsafe { *((new_rsp as usize).wrapping_add(48) as *const u64) };
+                if ret_slot >> 32 != 0xffff_ffff {
+                    let (new_assigned, new_state, new_kstack) = {
+                        let nt = THREADS[new_idx].lock();
+                        nt.as_ref()
+                            .map(|e| {
+                                (
+                                    e.tcb.assigned_cpu as usize,
+                                    e.tcb.state,
+                                    e.tcb.kernel_stack_top,
+                                )
+                            })
+                            .unwrap_or((usize::MAX, ThreadState::Inactive, 0))
+                    };
+                    crate::serial_println!(
+                        "[SWX-BAD] cpu={} old_idx={} old_rsp={:#x} new_idx={} new_rsp={:#x} ret_slot={:#x} assigned={} state={:?} kstack_top={:#x}",
+                        cpu,
+                        old_idx,
+                        old_rsp,
+                        new_idx,
+                        new_rsp,
+                        ret_slot,
+                        new_assigned,
+                        new_state,
+                        new_kstack
+                    );
+                    for off in (0usize..=112).step_by(8) {
+                        let w = unsafe { *((new_rsp as usize).wrapping_add(off) as *const u64) };
+                        crate::serial_println!("[SWX-BAD]   [+{:#03x}] = {:#x}", off, w);
+                    }
+                }
+            }
+        }
+
         if cfg!(debug_assertions) {
             //crate::serial_println!(
             //    "[SWITCH] About to switch_to: old_ctx={:p}, new_ctx={:p}, new_vspace={:#x}, CR3={:#x}",
@@ -3900,14 +4536,24 @@ fn execute_switch(pending: PendingSwitch) {
             // KERNEL_STACKS is one contiguous static array: a single range
             // covers every slot's stack.
             let kstacks_base = unsafe { KERNEL_STACKS[0].bytes.as_ptr() as u64 };
-            let kstacks_end =
-                kstacks_base + (MAX_THREADS as u64) * (STACK_SIZE as u64);
+            let kstacks_end = kstacks_base + (MAX_THREADS as u64) * (STACK_SIZE as u64);
             let boot_ok = unsafe {
                 crate::BOOT_INFO
                     .map(|bi| {
+                        // BootInfo records the boot stack's PHYSICAL
+                        // bounds (bootloader `stack_phys`), while the
+                        // BSP idle's saved continuation rsp dereferences
+                        // through the physmap alias — accept either
+                        // domain, or the first BSP-idle resume reads as
+                        // corrupt and panics (observed deterministically
+                        // on the lane-07 svc-kill path).
                         let top = bi.kernel_stack_top;
                         let base = top.saturating_sub(bi.kernel_stack_size);
-                        new_rsp >= base && new_rsp <= top.saturating_sub(0x38)
+                        let dm = crate::mm::address::DIRECT_MAP_OFFSET;
+                        let in_win = |rsp: u64| {
+                            rsp >= base && rsp <= top.saturating_sub(0x38)
+                        };
+                        in_win(new_rsp) || (new_rsp >= dm && in_win(new_rsp - dm))
                     })
                     .unwrap_or(false)
             };
@@ -3938,7 +4584,13 @@ fn execute_switch(pending: PendingSwitch) {
                     "[L13-7] CORRUPT RESUME FRAME refused before switch_to: \
                      cpu={} old_idx={:?} new_idx={} switch_rsp={:#x} \
                      stack=[{:#x},{:#x}) ret_slot={:#x}",
-                    cpu, pending.old_idx, new_idx, new_rsp, stack_base, stack_top, ret_slot
+                    cpu,
+                    pending.old_idx,
+                    new_idx,
+                    new_rsp,
+                    stack_base,
+                    stack_top,
+                    ret_slot
                 );
                 if frame_ok {
                     for w in 0..7u64 {
@@ -3957,6 +4609,39 @@ fn execute_switch(pending: PendingSwitch) {
                         e.tcb.kernel_stack_top,
                     )
                 });
+                // Full wait/save context of the refused frame —
+                // `rsp == syscall_frame - 56` names a stale fastpath mock
+                // (a pick consumed the pre-save switch_ctx of a thread
+                // whose deferred switch-out save had not landed), while a
+                // non-matching rsp names a different producer.
+                let new_wait_ctx = THREADS[new_idx].lock().as_ref().map(|e| {
+                    (
+                        e.tcb.syscall_frame,
+                        e.tcb.switch_out_pending,
+                        e.tcb.is_migrating,
+                        e.tcb.dying,
+                        e.tcb.assigned_cpu,
+                        e.tcb.active_on_cpu,
+                        e.tcb.ipc_deadline,
+                    )
+                });
+                crate::serial_println!(
+                    "[L13-7]   new_wait(syscall_frame={:?} sw_out={:?} migr={:?} dying={:?} cpu={:?} on={:?} deadline={:?}) rsp_vs_mock={:?}",
+                    new_wait_ctx.map(|t| t.0),
+                    new_wait_ctx.map(|t| t.1),
+                    new_wait_ctx.map(|t| t.2),
+                    new_wait_ctx.map(|t| t.3),
+                    new_wait_ctx.map(|t| t.4),
+                    new_wait_ctx.map(|t| t.5),
+                    new_wait_ctx.map(|t| t.6),
+                    new_wait_ctx.map(|t| {
+                        if t.0 != 0 {
+                            (new_rsp as i64).wrapping_sub(t.0 as i64 - 56)
+                        } else {
+                            i64::MIN
+                        }
+                    })
+                );
                 let old_state = pending.old_idx.and_then(|oi| {
                     THREADS[oi].lock().as_ref().map(|e| {
                         (
@@ -3969,15 +4654,42 @@ fn execute_switch(pending: PendingSwitch) {
                 });
                 crate::serial_println!(
                     "[L13-7]   new_thread={:?} old_thread={:?}",
-                    new_state, old_state
+                    new_state,
+                    old_state
                 );
                 panic!(
                     "L13-7 corrupt resume frame: new_idx={} switch_rsp={:#x}",
                     new_idx, new_rsp
                 );
             }
+            swtrace_record(
+                0,
+                cpu,
+                pending.old_idx.map(|i| i as i64).unwrap_or(-1),
+                new_idx as i64,
+                new_rsp,
+                ret_slot,
+            );
         }
         unsafe { crate::arch::Context::switch_to(old_ctx, new_ctx) };
+
+        // L13-11: execution now continues in the *new* thread — `old_ctx`
+        // still names the outgoing slot's SwitchContext, whose rsp word was
+        // just written by switch_to's deferred save (`mov [rdi+48], rsp`).
+        // Record that parked position: on the rip=0 recurrences the fatal
+        // thread's *own* sw_rsp is a deep save (0x…b11b8), and this gives
+        // the ring the store-side counterpart of every consume.
+        {
+            let old_saved_rsp = unsafe { (*old_ctx).rsp };
+            swtrace_record(
+                5,
+                cpu,
+                pending.old_idx.map(|i| i as i64).unwrap_or(-1),
+                new_idx as i64,
+                old_saved_rsp,
+                0,
+            );
+        }
 
         clear_last_switched_out();
     }
@@ -4031,6 +4743,15 @@ pub fn handle_pull_task_ipi() {
             for pri in 0..NUM_PRIORITIES {
                 let mut current_opt = q.ready[pri].head;
                 while let Some(idx) = current_opt {
+                    // Lane-10: never offer an idle-reserved slot as a steal
+                    // victim -- a pushed-back idle sits in the source ready
+                    // list (pri 0) with an all-CPU affinity mask.
+                    if !crate::sched::placement::migration_candidate_is_legal(idx) {
+                        current_opt = THREADS[idx]
+                            .try_lock()
+                            .and_then(|guard| guard.as_ref().and_then(|e| e.tcb.next_ready));
+                        continue;
+                    }
                     let mut valid = false;
                     let mut next = None;
                     if let Some(guard) = THREADS[idx].try_lock() {
