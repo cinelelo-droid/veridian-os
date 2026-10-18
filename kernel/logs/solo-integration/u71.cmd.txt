@@ -1,9 +1,11 @@
-TIMESTAMP: 2026-10-17 UTC
+TIMESTAMP: 2026-10-18T07:39:44.419219+00:00
 RUNNER: Codex second implementation architect; native QEMU TCG, one CPU, no KVM/hardware claim.
 BASE: 3d7a9b5d605dc8aaf2b07c75b3aad52f517f9037 (completed U70).
 BRANCH: feat/u71-native-workbench
 COMMITS: track u71: (exact publication commit recorded in the outside-tree receipt).
-SCOPE: Fifteen native implementation groups, documented in docs/U71_NATIVE_WORKBENCH.md. Explicit console INIT-root staging relocation1200..1340; shell reserve and child authority unchanged.
-GATES: Final measured results are retained in kernel/logs/u71/validation.json; mandatory Cargo configurations and frozen ABI are re-derived at publication HEAD.
+SCOPE: Fifteen native implementation groups, documented in docs/U71_NATIVE_WORKBENCH.md. Explicit console INIT-root staging relocation 1200..1340; shell reserve and child authority unchanged.
+GATES: GUI 287/0 (30 new), SDK 178/0, process 71/0, launch 113/0; freshly compiled 16217-case source crate with 696 selected/0 and 43 inherited exclusions; observer 37/0; both Cargo configurations, ABI 105 transitions, manifest 27, fonts 11906 bytes, parked 6 PASS. Original native TCG replay PASS at 0eb15b4d8fe5e1d20a22769d834e10828093b170, clean start; 197 pinned inputs, 10 accepted original captures, 25 text masks and 10 pointer masks independently rechecked. Exact publication HEAD is re-derived by verify-delivery.py in the outside-tree prepush receipt.
 DELIVERABLES: Production modules, integrated native workbench, functional and pixel regressions, resource census with collision controls, native observer, original screenshots and pinned receipts.
 NEVER_TOUCHED: kernel/src; shared/ frozen wires; shell; tmpfs; userland_rt; font assets; normative docs/ring0; existing ledger rows; parked direct-map retention files.
+
+LIMITS: TCG/Bochs 800x600/smp1 only. Session-only Notes/clipboard metadata. No full 16217-case suite pass, hardware/KVM support, or arbitrary-speed physical-key guarantee. Retained BOUNDs include menu overlap, interrupted presentation verification, an unmapped QMP ampersand and a premature shortcut before the mouse action completed; the final adapter maps all printable ASCII, limits every acknowledged batch to 12 Set-2 bytes, and acknowledges each view transition.

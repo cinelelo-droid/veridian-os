@@ -32,7 +32,7 @@ As vistas usam os papéis de `Theme::palette` e as fontes partilhadas. Um tema n
 
 ## Verificação reproduzível
 
-`python3 tools/check-u71-host.py --output-dir <scratch>` compila os modelos de produção com os H hooks existentes e executa os testes gráficos herdados e novos. `tools/run-u71-tcg.py --help` descreve a execução nativa e os caminhos de QEMU/OVMF necessários. O observador usa até12 bytes Set-2 por lote: até quatro caracteres sem modificador ou dois com Shift, com confirmação do modelo entre lotes; isto não resolve a limitação herdada de entrada física sem pacing.
+`python3 tools/check-u71-host.py --output-dir <scratch>` compila os modelos de produção com os H hooks existentes e executa os testes gráficos herdados e novos. `tools/run-u71-tcg.py --help` descreve a execução nativa e os caminhos de QEMU/OVMF necessários. O observador usa até 12 bytes Set-2 por lote: até quatro caracteres sem modificador ou dois com Shift, com confirmação do modelo entre lotes; isto não resolve a limitação herdada de entrada física sem pacing.
 
 Os resultados finais, os comandos e as capturas originais são registados na evidência U71 e no sidecar. As alegações nativas ficam limitadas a QEMU TCG, Bochs 800×600 e um vCPU. Não há alegação de hardware, KVM, persistência do clipboard ou execução da suite completa de mais de 16000 pins.
 
@@ -45,3 +45,28 @@ A primeira compilação dos pins executou 695 casos com sucesso e encontrou uma 
 O replay de cálculo encontrou uma falha no adaptador do observador: o mapa herdado não incluía `&`, e o QMP recusou esse nome como tecla. A tabela US ASCII foi completada e isolada em `u71_physical_input.py`, com testes para todos os caracteres imprimíveis, operadores e limites dos lotes. A imagem concorrente foi interrompida; os dois resultados BOUND ficam preservados. O replay de entrega usa o adaptador corrigido. A implementação do sistema operativo não precisou de mudar.
 
 Uma execução posterior chegou à última captura, mas antecipou o atalho F2 aos cliques de alternância de vista: o estado do ficheiro era hexadecimal enquanto o catálogo permanecia sobreposto. O observador passa a exigir cada transição efetiva texto/hexadecimal antes do atalho seguinte. A captura e o resultado BOUND são conservados em `findings/observer-synchronization`; uma indicação genérica do modelo não substitui a validação dos pixels.
+
+Uma tentativa de execução em segundo plano perdeu o lançador e o QEMU antes de produzir um recibo final. O registo incompleto é conservado em `findings/detached-interruption`, com código de saída desconhecido, sem lhe atribuir um resultado PASS ou BOUND. A execução de entrega arrancou numa sessão de processo independente.
+
+## Resultado registado
+
+GUI: **287/0**, incluindo 30 novos testes; SDK 178/0, processos 71/0 e lançamento 113/0. A compilação nova dos 16217 pins executa 696 casos selecionados com sucesso, com as mesmas 43 exclusões herdadas; não foi executada a suite completa. Os 37 testes do observador, as duas configurações Cargo obrigatórias, a ABI congelada, o manifesto de 27 membros, os 11906 bytes de fontes e os seis ficheiros preservados passam.
+
+A execução nativa aprovada parte do commit `0eb15b4d8fe5e1d20a22769d834e10828093b170`, com a árvore limpa. Os 197 inputs correspondem a esse commit e às fontes entregues. Dez capturas originais verificam independentemente 25 máscaras de texto e dez máscaras do ponteiro. As tentativas de captura e as execuções anteriores ficam preservadas. O disco difere apenas no setor de 512 bytes da escrita de arranque P27 já existente.
+
+A consola mede 64 páginas LOAD + 4 de stack principal + 1 DDENV = **69/140**, com **71 páginas de margem**. O shell continua com 99/100. Entre os 26 ELFs de serviços/programas preparados, só `console.elf` difere da U70; o ELF separado do `init` contém a relocação explícita da reserva.
+
+Capturas originais da entrega:
+
+- [notes-document-template.png](../kernel/logs/u71/tcg/notes-document-template.png)
+- [notes-atomic-line-tools.png](../kernel/logs/u71/tcg/notes-atomic-line-tools.png)
+- [notes-clipboard-history.png](../kernel/logs/u71/tcg/notes-clipboard-history.png)
+- [notes-markdown-preview.png](../kernel/logs/u71/tcg/notes-markdown-preview.png)
+- [notes-side-by-side-comparison.png](../kernel/logs/u71/tcg/notes-side-by-side-comparison.png)
+- [notes-protected-document.png](../kernel/logs/u71/tcg/notes-protected-document.png)
+- [calculator-programmer.png](../kernel/logs/u71/tcg/calculator-programmer.png)
+- [calculator-exact-units.png](../kernel/logs/u71/tcg/calculator-exact-units.png)
+- [files-byte-inspector.png](../kernel/logs/u71/tcg/files-byte-inspector.png)
+- [files-forced-hex-view.png](../kernel/logs/u71/tcg/files-forced-hex-view.png)
+
+[Manifesto de evidência](../kernel/logs/u71/validation.json) e [registo da fase](../kernel/logs/solo-integration/u71.cmd.txt). `python3 kernel/logs/u71/verify-delivery.py` volta a verificar os hashes e os seis gates numa árvore limpa; o recibo com o HEAD exato da publicação fica em `/workspace/scratch/u71-prepush-receipt.json`.

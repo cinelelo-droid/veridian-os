@@ -1,0 +1,727 @@
+{
+  "timestamp": "2026-10-17T21:22:20.074127+00:00",
+  "source_binary": {
+    "path": "/workspace/scratch/map-retention-base-target/debug/build/r01a-host-invariants/a83d0ab8cadde72a/out/r01a_host_invariants-a83d0ab8cadde72a",
+    "bytes": 162131880,
+    "sha256": "4324305b75ce726635f2b18f9a9814105ebc52f2f46eef0c797d60eb79b71972",
+    "compressed": "/workspace/scratch/u71-u70-source-binary.gz",
+    "compressed_bytes": 33889845
+  },
+  "removed_generated_metadata": [
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/debug/build/alloc/2993fc9fbc2dff6a/out/liballoc-2993fc9fbc2dff6a.rmeta",
+      "bytes": 6293034,
+      "sha256": "41cf43dba1dfce9bbf28870a8131e8cd50a5f90cb0da15313d3b649657d165dc"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/debug/build/assistant/f93dcd8d4217ddf3/out/libassistant-f93dcd8d4217ddf3.rmeta",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/debug/build/assistant-decode/5d4c1fb331b74bf0/out/libassistant_decode-5d4c1fb331b74bf0.rmeta",
+      "bytes": 118344,
+      "sha256": "29d4681389771282b3bbcb61bd2df2404f494cfdfe463199027a06f6d384115b"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/debug/build/assistant-model/b5ff35bf3b5c85d2/out/libassistant_model-b5ff35bf3b5c85d2.rmeta",
+      "bytes": 112249,
+      "sha256": "9ec9d95af42b3e329b1987b312bf129967e214bf28ec0396aaf5501927f924e3"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/debug/build/assistant-tokenizer/2dc74dfbe54ce4ab/out/libassistant_tokenizer-2dc74dfbe54ce4ab.rmeta",
+      "bytes": 69132,
+      "sha256": "74e6490059e5c51facfa5d7be7743b8dfddfadb621b4bbc49b8cd152641ee6b3"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/debug/build/byteorder/f325bf7bd059deee/out/libbyteorder-f325bf7bd059deee.rmeta",
+      "bytes": 96175,
+      "sha256": "48a41ff1d3398a311164a4fb360030517d608dccacbd24bb0b6f27fd9b0e048b"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/debug/build/compiler_builtins/0d51e4d384d6351d/out/libcompiler_builtins-0d51e4d384d6351d.rmeta",
+      "bytes": 1854840,
+      "sha256": "6d6691deb81f04d2ed406b26cdc8c71dab1b62133b370b22fdc31a3ca970795e"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/debug/build/console/06862aa2e787ab4a/out/libconsole-06862aa2e787ab4a.rmeta",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/debug/build/core/0c26ef2bd74962c1/out/libcore-0c26ef2bd74962c1.rmeta",
+      "bytes": 63594497,
+      "sha256": "9fa89e08657ff682d54bf69eecde96e9ed2e0f09b3740d02700c4da7fc0d3a38"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/debug/build/hash32/e7bc0ee0f0d348e1/out/libhash32-e7bc0ee0f0d348e1.rmeta",
+      "bytes": 26716,
+      "sha256": "798753dda7cdc7d287a3eeb0221661d0a055511a90086c957bd36b90c78f8bec"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/debug/build/heapless/ef9e335d02003929/out/libheapless-ef9e335d02003929.rmeta",
+      "bytes": 657544,
+      "sha256": "e03c63ee551f1bbbba725eacb834045917caba2bbba98261d8b133621cd2c6c8"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/debug/build/init/8029ee278f7d9e1d/out/libinit-8029ee278f7d9e1d.rmeta",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/debug/build/libm/de3cc3a9ee7b82b1/out/liblibm-de3cc3a9ee7b82b1.rmeta",
+      "bytes": 1054840,
+      "sha256": "c494c4ca1f5074879e16fde77e2e952a26cff4b00f1f17e60d0f13705d852fa2"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/debug/build/libveridian/4ca09f80f81e5a30/out/liblibveridian-4ca09f80f81e5a30.rmeta",
+      "bytes": 177815,
+      "sha256": "3f5bcdea66ce1a57f0ace4762f2c65ed24dbdf7bfd65af7982b0b1aa54ff91c5"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/debug/build/linked_list_allocator/bb33a252a2b5ae3a/out/liblinked_list_allocator-bb33a252a2b5ae3a.rmeta",
+      "bytes": 33805,
+      "sha256": "153b36c40ebeb3457b591c3d5471bced077d174bc78880bf0d239b76bde00546"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/debug/build/lock_api/289189624894ab48/out/liblock_api-289189624894ab48.rmeta",
+      "bytes": 293195,
+      "sha256": "b5b853ae47abb105903e238c70610523556064278458b7219f8ccbe13b3bb42b"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/debug/build/log/742155b22f0849e3/out/liblog-742155b22f0849e3.rmeta",
+      "bytes": 166224,
+      "sha256": "28c294a263fea761c883158fe64188a189017325ce767d1b64460da0c6cbe779"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/debug/build/microtensor-core/ebf674d6293ad4c5/out/libmicrotensor_core-ebf674d6293ad4c5.rmeta",
+      "bytes": 136311,
+      "sha256": "e0135c6fd5f3e7286cd295bca4cfbd253f3ce08e0968fc9f334690ac39602d56"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/debug/build/microtensor-kv-cache/6217bb26cbc511be/out/libmicrotensor_kv_cache-6217bb26cbc511be.rmeta",
+      "bytes": 208018,
+      "sha256": "c8e82606bd043712807ef785858d04c364f052647fa77b96b950ac263a7ae702"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/debug/build/scopeguard/728c8a988d8d37f5/out/libscopeguard-728c8a988d8d37f5.rmeta",
+      "bytes": 22128,
+      "sha256": "567294d43790b69833c2928ded0fa056278698b6bb3c83f8201166f75e02cfd1"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/debug/build/shell/48c670a319d7f4cb/out/libshell-48c670a319d7f4cb.rmeta",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/debug/build/spin/eba38db219951dc0/out/libspin-eba38db219951dc0.rmeta",
+      "bytes": 202758,
+      "sha256": "d668455ec78be9e45b73a35de34a0ccd98cb1b57f53bd27f7212f28f7b475d59"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/debug/build/spinning_top/bb988cdf82e76da6/out/libspinning_top-bb988cdf82e76da6.rmeta",
+      "bytes": 14781,
+      "sha256": "122a6ae755296948b78129a568ef8bf43683c39eb15844f597870a5d011b4516"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/debug/build/stable_deref_trait/1b0cc743843d8efb/out/libstable_deref_trait-1b0cc743843d8efb.rmeta",
+      "bytes": 10360,
+      "sha256": "fd252eb73045c087c0d44f26ff375c8f4e5149fcd9a3cd5b4459a519bbcc047a"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/debug/build/tmpfs/4e5ae880befeeb46/out/libtmpfs-4e5ae880befeeb46.rmeta",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/debug/build/userland_rt/9136d759af5bab1d/out/libuserland_rt-9136d759af5bab1d.rmeta",
+      "bytes": 304606,
+      "sha256": "24378504dc7547bce05662f4d0d794d2567225d81b5d6798e997a115e0020c1e"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/debug/build/veridian-kernel/c9cbd4ccf09f19fc/out/libveridian_kernel-c9cbd4ccf09f19fc.rmeta",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/debug/build/veridian-shared/196908e08e349208/out/libveridian_shared-196908e08e349208.rmeta",
+      "bytes": 909120,
+      "sha256": "9ffd1aeca7cfb418f93f8e48f4b51328d57967bd6c4479fc53c4acd9f51bb0c9"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/debug/build/veridian-vfs-proto/c9d46bb3ba2c1741/out/libveridian_vfs_proto-c9d46bb3ba2c1741.rmeta",
+      "bytes": 1307699,
+      "sha256": "2a023433d3154030eafb3907721c95dd1e29847b50a2d177d92602d82cee8771"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/debug/build/vfs_server/5080885e8f49f8b8/out/libvfs_server-5080885e8f49f8b8.rmeta",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/debug/build/vmm_smoke/20806166ef11a9ca/out/libvmm_smoke-20806166ef11a9ca.rmeta",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/release/build/proc-macro2/3fb78e74adfbe06b/out/libproc_macro2-3fb78e74adfbe06b.rmeta",
+      "bytes": 357585,
+      "sha256": "61b3e8d94da8c0225852c317838984a7296f55dd29e1695d016f993b3ab68c58"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/release/build/quote/de34c30eea8f43ba/out/libquote-de34c30eea8f43ba.rmeta",
+      "bytes": 277743,
+      "sha256": "34bd50dd96d7e61d01c424d3b9609aca2804ea536c1556a9eea556e9bbe3e80c"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/release/build/syn/be1ec441c33f3b90/out/libsyn-be1ec441c33f3b90.rmeta",
+      "bytes": 2805785,
+      "sha256": "7ab347edeff762e2931b97c0752a461453727a6313945faa40e7a47900215339"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/release/build/syn/e5058ef4ffcb2aa5/out/libsyn-e5058ef4ffcb2aa5.rmeta",
+      "bytes": 2868982,
+      "sha256": "4125620ce1fe52479797ffc5e2f20cd47bda132f707e150e38392ec69d371b25"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/release/build/unicode-ident/3f9d1c1c2020d917/out/libunicode_ident-3f9d1c1c2020d917.rmeta",
+      "bytes": 32994,
+      "sha256": "187131b22f129e58ec66b6ee1c267072f3d144eace23ad4cd5fbd576ef6ddb1b"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/debug/build/alloc/fb7b8ae99da239ff/out/liballoc-fb7b8ae99da239ff.rmeta",
+      "bytes": 6293029,
+      "sha256": "7b5391ea51747b38d086ec37681f77640bbca082eee3f723e994f40a6b2df709"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/debug/build/byteorder/a5dcde0fe9bb2568/out/libbyteorder-a5dcde0fe9bb2568.rmeta",
+      "bytes": 96170,
+      "sha256": "4dd5612c801263d067cb59a2b5e55bfcd9530ce49e00524b5ef685782c965dd8"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/debug/build/compiler_builtins/7cfe5f1fe6db3a52/out/libcompiler_builtins-7cfe5f1fe6db3a52.rmeta",
+      "bytes": 1850851,
+      "sha256": "2037ffc8d0a6f3602464e87308ade1dbdf465769e1bf0a24e4a393add52966e1"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/debug/build/core/093cc20c601d90c4/out/libcore-093cc20c601d90c4.rmeta",
+      "bytes": 63522306,
+      "sha256": "8b338156052beb763a7a8f369f104715ba424d89c5e929db51d8db77697cb755"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/debug/build/hash32/d8a6c78a38e5b3de/out/libhash32-d8a6c78a38e5b3de.rmeta",
+      "bytes": 26711,
+      "sha256": "34d2edb37f7efae58dc919e361502ec27e533bd0e85d51ac8607518c77d261a3"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/debug/build/heapless/1bf1856e12b8487f/out/libheapless-1bf1856e12b8487f.rmeta",
+      "bytes": 657539,
+      "sha256": "24ed220e913249472091b3a5555ac7b26b75828b47177814e6e596d118c3ddaa"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/debug/build/lock_api/96380ef4ffb8fc39/out/liblock_api-96380ef4ffb8fc39.rmeta",
+      "bytes": 293190,
+      "sha256": "0224cb19edfb3fa320b0d423ed1e9818db41df58e6e97008296e494c8349f619"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/debug/build/log/3a12b60b3193c742/out/liblog-3a12b60b3193c742.rmeta",
+      "bytes": 166219,
+      "sha256": "dea6f8e3426f8100aee6a8d0259c7b43e0a80c8adaeb5b3502d9a39840c3ad56"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/debug/build/scopeguard/2253067c9851a6e9/out/libscopeguard-2253067c9851a6e9.rmeta",
+      "bytes": 22123,
+      "sha256": "2f4c73897ced318498a4d28be12f81f87bab47b0fc87cfa748f2f9ba9ae91416"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/debug/build/spin/10eddc8d4cda628a/out/libspin-10eddc8d4cda628a.rmeta",
+      "bytes": 202753,
+      "sha256": "b64f56de571524cae99e4f67340277dfab118c339ac08a3f73362589ca95ad7b"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/debug/build/stable_deref_trait/838affe59a8f1b21/out/libstable_deref_trait-838affe59a8f1b21.rmeta",
+      "bytes": 10355,
+      "sha256": "8996cce4126bbb14579c54f1efeb01b9066efd75a05e67c89db5964a2ccc8ea6"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/debug/build/veridian-kernel/0ca692cad528d36a/out/libveridian_kernel-0ca692cad528d36a.rmeta",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/debug/build/veridian-shared/38444ebf5cfd24bb/out/libveridian_shared-38444ebf5cfd24bb.rmeta",
+      "bytes": 909115,
+      "sha256": "fd5ddee099ac35269dd37d894b8bb9b18cd1f2dfc5bf175fc10abccbbb6c7263"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/release/build/alloc/3db7285c757d399f/out/liballoc-3db7285c757d399f.rmeta",
+      "bytes": 8398470,
+      "sha256": "d44ba28ef1112d1894790072dd535b52694e006064776d9caf486fdb5c761844"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/release/build/alloc/9a5096ac24b42a22/out/liballoc-9a5096ac24b42a22.rmeta",
+      "bytes": 8398470,
+      "sha256": "ebabf1b795dab772489cb72b80818679c69e76ad7f583784b48c57528d3e1eae"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/release/build/alloc/db5f777dce845981/out/liballoc-db5f777dce845981.rmeta",
+      "bytes": 8398470,
+      "sha256": "4c34a53cab582016c3dedfdb9357425a1e22977d71243f0d3a1fff67ffa5c9b2"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/release/build/bootcheck/1717fecf30e6060d/out/libbootcheck-1717fecf30e6060d.rmeta",
+      "bytes": 92780,
+      "sha256": "0bb2d9853712099b5cc489f1cdc22969985390f627f7e39fb9f4db7efd123429"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/release/build/byteorder/31d8cf42c438972c/out/libbyteorder-31d8cf42c438972c.rmeta",
+      "bytes": 223562,
+      "sha256": "ce7076ed8e0ab185e63644d8d6340511d68163bd5cd34ab6e4885db67bd3f5e0"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/release/build/compiler_builtins/2f9c2c9ad252cb34/out/libcompiler_builtins-2f9c2c9ad252cb34.rmeta",
+      "bytes": 2076429,
+      "sha256": "f43854fde02b175d6981966734302de384485eca6f5ebe129bd0c074f1521078"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/release/build/compiler_builtins/75aeb6ab3101c71b/out/libcompiler_builtins-75aeb6ab3101c71b.rmeta",
+      "bytes": 2076429,
+      "sha256": "8009e2e03572f68217fccf5b58dc937aae4bc3d63682e05e56a1853bad9889ea"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/release/build/compiler_builtins/961247d9bc99ebc9/out/libcompiler_builtins-961247d9bc99ebc9.rmeta",
+      "bytes": 2076429,
+      "sha256": "e953aec28f169778c7e0ce92bc8cfcaf5110a6f30a4c95ce1c44b47955bf810c"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/release/build/core/61a4789a21035cb3/out/libcore-61a4789a21035cb3.rmeta",
+      "bytes": 67628809,
+      "sha256": "759def0c99de87faeabd9b6c169e088a918f833e50968cfecd23d3af611da97f"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/release/build/core/79e9e95126ea30c7/out/libcore-79e9e95126ea30c7.rmeta",
+      "bytes": 67628809,
+      "sha256": "57b089c46ad6fb650392c3d949502498ef9a48e30179249aead57afefd4d06ad"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/release/build/core/f250ebee0e1266f1/out/libcore-f250ebee0e1266f1.rmeta",
+      "bytes": 67628809,
+      "sha256": "050542d3bd1fd6a8f21258987a0b776b8e62e07096221b8247630a1abb308117"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/release/build/hash32/4525dec0e4380a2b/out/libhash32-4525dec0e4380a2b.rmeta",
+      "bytes": 47671,
+      "sha256": "19c5dc457c5a2997ca46d92fed731f7b79f6c0ef669ade6f5d1809593f644c17"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/release/build/heapless/52cdafa0c30e4bcf/out/libheapless-52cdafa0c30e4bcf.rmeta",
+      "bytes": 1165524,
+      "sha256": "55e8a01d0b97f9b626e2315a23fd0ad3c5f01f82e36da4c795fa8c321e01c54d"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/release/build/libveridian/1578c6752326e7d3/out/liblibveridian-1578c6752326e7d3.rmeta",
+      "bytes": 273432,
+      "sha256": "b8339283a6099e1a64b5fe635601bd7badb4a30405b55724d522c328441fd5eb"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/release/build/libveridian/1b787c94dc91c4a7/out/liblibveridian-1b787c94dc91c4a7.rmeta",
+      "bytes": 273432,
+      "sha256": "152e239a980cae5cfe18b93ded25970f61b43b0842490cf71eab82045c11be77"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/release/build/linked_list_allocator/3a3ad3437cd427bb/out/liblinked_list_allocator-3a3ad3437cd427bb.rmeta",
+      "bytes": 38741,
+      "sha256": "9861f75b5e46b713338b6877a1b851a30ff9969f08b30fc54323a1138599b10f"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/release/build/linked_list_allocator/70b96578aa9dcfa9/out/liblinked_list_allocator-70b96578aa9dcfa9.rmeta",
+      "bytes": 38741,
+      "sha256": "084483653a95edc4f98d1a95dc73d1cff3585edb36e1372af323e4acb6f1022a"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/release/build/lock_api/0eebe1380a489cf1/out/liblock_api-0eebe1380a489cf1.rmeta",
+      "bytes": 400083,
+      "sha256": "5a09b630a81dec1b5b5cb15ba0d8c99c4a86ecfe5b335cf4b0dc5a80e0764d51"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/release/build/lock_api/2c61004f5a772e60/out/liblock_api-2c61004f5a772e60.rmeta",
+      "bytes": 400083,
+      "sha256": "51b12153237ba7e8dd2a87c8bdeacdb1c3eb38e90170b326b8136ee0f84905e8"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/release/build/lock_api/87d6668e833d9b75/out/liblock_api-87d6668e833d9b75.rmeta",
+      "bytes": 400083,
+      "sha256": "b153d74e33554e8fba348f356fb974ba46dc21601558815d29157e0e33c1ab1f"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/release/build/log/e4c525e182ade129/out/liblog-e4c525e182ade129.rmeta",
+      "bytes": 212447,
+      "sha256": "10af3f247915ea60638f1837a2c7c144f48a1f5b3481398591c49afa46241fdd"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/release/build/scopeguard/30974a9f810576fc/out/libscopeguard-30974a9f810576fc.rmeta",
+      "bytes": 26437,
+      "sha256": "cdbb0db5aa6376bb385e7e30a3bc6e9212b290c088abb71b8e07cbb3fd48f3e3"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/release/build/scopeguard/3496352c17d270ea/out/libscopeguard-3496352c17d270ea.rmeta",
+      "bytes": 26437,
+      "sha256": "13d0011c724c7836e37ef583b36d562af7fbda0eec6f1a33a6607928b3e370ce"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/release/build/scopeguard/ec4024fa18d6d136/out/libscopeguard-ec4024fa18d6d136.rmeta",
+      "bytes": 26437,
+      "sha256": "90456c7d7a2c3d380b099cf56885a4a06c9199746e2f854d902105e7319f7d23"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/release/build/spin/9bbc6d1fb1e6e92d/out/libspin-9bbc6d1fb1e6e92d.rmeta",
+      "bytes": 306921,
+      "sha256": "05964b351a001f410ce591b1c2575981ef7d90e3618708f8d61e42a207a1e39c"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/release/build/spinning_top/09367b0e2d0705ee/out/libspinning_top-09367b0e2d0705ee.rmeta",
+      "bytes": 15894,
+      "sha256": "a1307d924ccb2a1eb525d70be610c9a1d095e97f07e2916b437c0a2b2b6e9785"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/release/build/spinning_top/caf7afdd84bffe1a/out/libspinning_top-caf7afdd84bffe1a.rmeta",
+      "bytes": 15894,
+      "sha256": "0feb1281199bb28990825e7d65478299b57f7eecf51007980f994216f28fdecc"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/release/build/stable_deref_trait/5d950a5bb6a03944/out/libstable_deref_trait-5d950a5bb6a03944.rmeta",
+      "bytes": 10355,
+      "sha256": "fe98a33e78a76ea112b574f31f495bc9a971f1ff4bdeca0cb5f119fa1a11c713"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/release/build/userland_rt/bafe12d6d9d902e7/out/libuserland_rt-bafe12d6d9d902e7.rmeta",
+      "bytes": 467585,
+      "sha256": "14a345e05a368fd82382839263a02359f73209a4f88c2eeb9bccff3251aeb74b"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/release/build/veridian-shared/3cafd0e8bf5f2551/out/libveridian_shared-3cafd0e8bf5f2551.rmeta",
+      "bytes": 1061785,
+      "sha256": "a84a03240bb2a47319b2f7bee0e7e9bdff14fbfbbedaddb96f1521a0683d831d"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/release/build/veridian-shared/a7d0361e5f8e387c/out/libveridian_shared-a7d0361e5f8e387c.rmeta",
+      "bytes": 1061785,
+      "sha256": "6a75ac5068c5c189db3c808a116efa3e6f96036914bf4301d30dddbeddf28489"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/release/build/veridian-shared/da459050ec21935b/out/libveridian_shared-da459050ec21935b.rmeta",
+      "bytes": 1061785,
+      "sha256": "2ac768c3974f093aeee9d8dc65d4a08d4f1a64a8b29ef90954f585fdbfce8cf3"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/release/build/veridian-vfs-proto/b3a61d51e8372c41/out/libveridian_vfs_proto-b3a61d51e8372c41.rmeta",
+      "bytes": 1956954,
+      "sha256": "0728e592bc74265141d9fbfdc21b4fc6c86ebb9a9f9cd7af6c62a070e80e1f6d"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-uefi/release/build/alloc/81c3b8857cc52269/out/liballoc-81c3b8857cc52269.rmeta",
+      "bytes": 8410009,
+      "sha256": "c64211daa2579a56c1d1f1492a0ad4cc3c8f2f75a75d23a1312e92f584765bb5"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-uefi/release/build/bit_field/781ad90129ec77bc/out/libbit_field-781ad90129ec77bc.rmeta",
+      "bytes": 107223,
+      "sha256": "73aec0d63ca8722f286f2de5194a14914a7c3d680c9bc7c52942383a1ce2ce64"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-uefi/release/build/bitflags/92cb205c3da40d23/out/libbitflags-92cb205c3da40d23.rmeta",
+      "bytes": 222889,
+      "sha256": "1ebc86f0fa339b28de2124b648d7abb71866afeabb4cb646e504afc85387675b"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-uefi/release/build/cfg-if/42b8f0f2071de2f3/out/libcfg_if-42b8f0f2071de2f3.rmeta",
+      "bytes": 5520,
+      "sha256": "e1fe7432b14a91e3c65fcb8cb8705ee0dc73440ab413ba3e547acb7bedb00756"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-uefi/release/build/compiler_builtins/f66230bb6787358c/out/libcompiler_builtins-f66230bb6787358c.rmeta",
+      "bytes": 2077674,
+      "sha256": "6a52c0d1a07852077110398e0fe4f36acfe1221caecd03858a4a6976a749214f"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-uefi/release/build/core/240e9a1d5e4a9a5f/out/libcore-240e9a1d5e4a9a5f.rmeta",
+      "bytes": 67603700,
+      "sha256": "07c0306562ced645778a0f1bcfc6926601d590198c200c332da97df5591d9f79"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-uefi/release/build/log/8184ab9b15276692/out/liblog-8184ab9b15276692.rmeta",
+      "bytes": 212447,
+      "sha256": "19d3596c91ce3df78f430e029b34ae387359eb8b3037f28a7ef1ace4bcfa3482"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-uefi/release/build/ptr_meta/55550cd2e8ac0960/out/libptr_meta-55550cd2e8ac0960.rmeta",
+      "bytes": 34925,
+      "sha256": "d208aa494d4e36055defb4ff277b5f6b0a8ce3ca9042a0efa7aa652103f7835d"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-uefi/release/build/ucs2/53f10f15d563d05a/out/libucs2-53f10f15d563d05a.rmeta",
+      "bytes": 44336,
+      "sha256": "faaf1c6cd33a93211efdd30fbafea56f2e93a44be04ed06e427cc0951566aaf4"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-uefi/release/build/uefi/1a8116536341426b/out/libuefi-1a8116536341426b.rmeta",
+      "bytes": 5334659,
+      "sha256": "4657e6c3a59741b32b826766d6607996bd9790cdc41cb52970f1be53544c0d4a"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-uefi/release/build/uefi-raw/24915dc38c1b216a/out/libuefi_raw-24915dc38c1b216a.rmeta",
+      "bytes": 2750879,
+      "sha256": "4d9fd74e08356ba67247e581b8de86c6f391b6228572dec9415ca6473af9c5d0"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-uefi/release/build/uguid/bc629f8b422ba31b/out/libuguid-bc629f8b422ba31b.rmeta",
+      "bytes": 118782,
+      "sha256": "8dcd906bce22817a193619a8bce555a7fab91b44ae60d92f3c85f2fb036b46c9"
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-uefi/release/build/veridian-shared/45a99ea271d56be1/out/libveridian_shared-45a99ea271d56be1.rmeta",
+      "bytes": 1061785,
+      "sha256": "66a9f94a84686c27e17392fc2edcfd0106c45d44e43a3b37387338128fb0fdb3"
+    },
+    {
+      "path": "/workspace/veridian-os/target/debug/build/alloc/2993fc9fbc2dff6a/out/liballoc-2993fc9fbc2dff6a.rmeta",
+      "bytes": 6293034,
+      "sha256": "41cf43dba1dfce9bbf28870a8131e8cd50a5f90cb0da15313d3b649657d165dc"
+    },
+    {
+      "path": "/workspace/veridian-os/target/debug/build/compiler_builtins/0d51e4d384d6351d/out/libcompiler_builtins-0d51e4d384d6351d.rmeta",
+      "bytes": 1854840,
+      "sha256": "6d6691deb81f04d2ed406b26cdc8c71dab1b62133b370b22fdc31a3ca970795e"
+    },
+    {
+      "path": "/workspace/veridian-os/target/debug/build/console/921d147218fbc0eb/out/libconsole-921d147218fbc0eb.rmeta",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/workspace/veridian-os/target/debug/build/core/0c26ef2bd74962c1/out/libcore-0c26ef2bd74962c1.rmeta",
+      "bytes": 63594497,
+      "sha256": "9fa89e08657ff682d54bf69eecde96e9ed2e0f09b3740d02700c4da7fc0d3a38"
+    },
+    {
+      "path": "/workspace/veridian-os/target/debug/build/libveridian/c32f97b1676182c1/out/liblibveridian-c32f97b1676182c1.rmeta",
+      "bytes": 178029,
+      "sha256": "bc8639c7f39487ac0cb21811f393e9f4951ca61be38d684960010952c44c003a"
+    },
+    {
+      "path": "/workspace/veridian-os/target/debug/build/linked_list_allocator/bb33a252a2b5ae3a/out/liblinked_list_allocator-bb33a252a2b5ae3a.rmeta",
+      "bytes": 33805,
+      "sha256": "153b36c40ebeb3457b591c3d5471bced077d174bc78880bf0d239b76bde00546"
+    },
+    {
+      "path": "/workspace/veridian-os/target/debug/build/lock_api/289189624894ab48/out/liblock_api-289189624894ab48.rmeta",
+      "bytes": 293195,
+      "sha256": "b5b853ae47abb105903e238c70610523556064278458b7219f8ccbe13b3bb42b"
+    },
+    {
+      "path": "/workspace/veridian-os/target/debug/build/scopeguard/728c8a988d8d37f5/out/libscopeguard-728c8a988d8d37f5.rmeta",
+      "bytes": 22128,
+      "sha256": "567294d43790b69833c2928ded0fa056278698b6bb3c83f8201166f75e02cfd1"
+    },
+    {
+      "path": "/workspace/veridian-os/target/debug/build/spinning_top/bb988cdf82e76da6/out/libspinning_top-bb988cdf82e76da6.rmeta",
+      "bytes": 14781,
+      "sha256": "122a6ae755296948b78129a568ef8bf43683c39eb15844f597870a5d011b4516"
+    },
+    {
+      "path": "/workspace/veridian-os/target/debug/build/userland_rt/612e5d2fa5c83baa/out/libuserland_rt-612e5d2fa5c83baa.rmeta",
+      "bytes": 305357,
+      "sha256": "b544278655413588bc17b0b523c9b94948aaae5411c092d6dc782cbf8b7836eb"
+    },
+    {
+      "path": "/workspace/veridian-os/target/debug/build/veridian-shared/cd41fbb5b33ac7ae/out/libveridian_shared-cd41fbb5b33ac7ae.rmeta",
+      "bytes": 910580,
+      "sha256": "8cc63f3340a05799430cfafd64137bdf1415b3c49c50389e382c3bbfda2d9089"
+    },
+    {
+      "path": "/workspace/veridian-os/target/debug/incremental/libveridian-0nckvtskpj3af/s-hnb289xq86-0buoq7k-cujg444w886vl3immln6d2sqx/metadata.rmeta",
+      "bytes": 178029,
+      "sha256": "bc8639c7f39487ac0cb21811f393e9f4951ca61be38d684960010952c44c003a"
+    },
+    {
+      "path": "/workspace/veridian-os/target/debug/incremental/userland_rt-3eoxcczhdw3xl/s-hnb289ztv0-14d3o0n-7j5aoxeqxx7z1dzpl53oug8ss/metadata.rmeta",
+      "bytes": 305357,
+      "sha256": "b544278655413588bc17b0b523c9b94948aaae5411c092d6dc782cbf8b7836eb"
+    },
+    {
+      "path": "/workspace/veridian-os/target/debug/incremental/veridian_shared-00j68q2amqch2/s-hnb289nzo0-0vm53tc-48r4i36dbmpgxk8ltn0fxv0yb/metadata.rmeta",
+      "bytes": 910580,
+      "sha256": "8cc63f3340a05799430cfafd64137bdf1415b3c49c50389e382c3bbfda2d9089"
+    },
+    {
+      "path": "/workspace/veridian-os/target/x86_64-unknown-none/debug/build/alloc/fb7b8ae99da239ff/out/liballoc-fb7b8ae99da239ff.rmeta",
+      "bytes": 6293029,
+      "sha256": "7b5391ea51747b38d086ec37681f77640bbca082eee3f723e994f40a6b2df709"
+    },
+    {
+      "path": "/workspace/veridian-os/target/x86_64-unknown-none/debug/build/compiler_builtins/7cfe5f1fe6db3a52/out/libcompiler_builtins-7cfe5f1fe6db3a52.rmeta",
+      "bytes": 1850851,
+      "sha256": "2037ffc8d0a6f3602464e87308ade1dbdf465769e1bf0a24e4a393add52966e1"
+    },
+    {
+      "path": "/workspace/veridian-os/target/x86_64-unknown-none/debug/build/console/4dade87eca3f1973/out/libconsole-4dade87eca3f1973.rmeta",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/workspace/veridian-os/target/x86_64-unknown-none/debug/build/core/093cc20c601d90c4/out/libcore-093cc20c601d90c4.rmeta",
+      "bytes": 63522306,
+      "sha256": "8b338156052beb763a7a8f369f104715ba424d89c5e929db51d8db77697cb755"
+    },
+    {
+      "path": "/workspace/veridian-os/target/x86_64-unknown-none/debug/build/libveridian/9b0f69f116389e97/out/liblibveridian-9b0f69f116389e97.rmeta",
+      "bytes": 178024,
+      "sha256": "f18a53756315a32c989a9ca7c7c776cf49d22820551cdcc0cf365bb2d321cad6"
+    },
+    {
+      "path": "/workspace/veridian-os/target/x86_64-unknown-none/debug/build/linked_list_allocator/ca61d89af119a85d/out/liblinked_list_allocator-ca61d89af119a85d.rmeta",
+      "bytes": 33800,
+      "sha256": "698c32fa81e279d4d056a0214fd6ea87a55aca826a326a02b8f28347d949d998"
+    },
+    {
+      "path": "/workspace/veridian-os/target/x86_64-unknown-none/debug/build/lock_api/96380ef4ffb8fc39/out/liblock_api-96380ef4ffb8fc39.rmeta",
+      "bytes": 293190,
+      "sha256": "0224cb19edfb3fa320b0d423ed1e9818db41df58e6e97008296e494c8349f619"
+    },
+    {
+      "path": "/workspace/veridian-os/target/x86_64-unknown-none/debug/build/scopeguard/2253067c9851a6e9/out/libscopeguard-2253067c9851a6e9.rmeta",
+      "bytes": 22123,
+      "sha256": "2f4c73897ced318498a4d28be12f81f87bab47b0fc87cfa748f2f9ba9ae91416"
+    },
+    {
+      "path": "/workspace/veridian-os/target/x86_64-unknown-none/debug/build/spinning_top/9e54575a62dba52b/out/libspinning_top-9e54575a62dba52b.rmeta",
+      "bytes": 14776,
+      "sha256": "d68c55eebd073eb1fab700b631e4e558bad90a4898f8b6e75b7b9f2e89312d69"
+    },
+    {
+      "path": "/workspace/veridian-os/target/x86_64-unknown-none/debug/build/userland_rt/60725d91d1c5644b/out/libuserland_rt-60725d91d1c5644b.rmeta",
+      "bytes": 305352,
+      "sha256": "a4a20c19003f10e6b8796b3d0fe947146450e205bbcff66609e69cd3f816c7f1"
+    },
+    {
+      "path": "/workspace/veridian-os/target/x86_64-unknown-none/debug/build/veridian-shared/54346b36015ccc08/out/libveridian_shared-54346b36015ccc08.rmeta",
+      "bytes": 910575,
+      "sha256": "71a042181e5641f933cfdcdda12209147890cfa4136fd2013745bd1bcded4c7b"
+    },
+    {
+      "path": "/workspace/veridian-os/target/x86_64-unknown-none/debug/incremental/libveridian-3l46fx89qi885/s-hn874i1jc7-1y4wazb-2kgv1fi4bpdt91p43lr9t5etk/metadata.rmeta",
+      "bytes": 178024,
+      "sha256": "f18a53756315a32c989a9ca7c7c776cf49d22820551cdcc0cf365bb2d321cad6"
+    },
+    {
+      "path": "/workspace/veridian-os/target/x86_64-unknown-none/debug/incremental/userland_rt-0kfp12vb651h3/s-hn8758h5g7-0bqaxl1-6sbhjisf4gfspel8aj8jwg292/metadata.rmeta",
+      "bytes": 305351,
+      "sha256": "4870a4c720fa5f0268dc958b9b2c3892bffbdfc10d85c26003380bb0ac155e60"
+    },
+    {
+      "path": "/workspace/veridian-os/target/x86_64-unknown-none/debug/incremental/userland_rt-0kfp12vb651h3/s-hn8szckzx7-094l5ce-btvq8xm353i8khlx13giihmrj/metadata.rmeta",
+      "bytes": 305352,
+      "sha256": "a4a20c19003f10e6b8796b3d0fe947146450e205bbcff66609e69cd3f816c7f1"
+    },
+    {
+      "path": "/workspace/veridian-os/target/x86_64-unknown-none/debug/incremental/veridian_shared-0azgve97yn5op/s-hn874hsxtv-1ootsx1-7o75joijmpxny7w3o11uw2uty/metadata.rmeta",
+      "bytes": 910575,
+      "sha256": "71a042181e5641f933cfdcdda12209147890cfa4136fd2013745bd1bcded4c7b"
+    },
+    {
+      "path": "/workspace/scratch/u41-baseline-target/x86_64-unknown-none/release/build/alloc/3db7285c757d399f/out/liballoc-3db7285c757d399f.rmeta",
+      "bytes": 8398470,
+      "sha256": "d44ba28ef1112d1894790072dd535b52694e006064776d9caf486fdb5c761844"
+    },
+    {
+      "path": "/workspace/scratch/u41-baseline-target/x86_64-unknown-none/release/build/alloc/9a5096ac24b42a22/out/liballoc-9a5096ac24b42a22.rmeta",
+      "bytes": 8398470,
+      "sha256": "ebabf1b795dab772489cb72b80818679c69e76ad7f583784b48c57528d3e1eae"
+    },
+    {
+      "path": "/workspace/scratch/u41-baseline-target/x86_64-unknown-none/release/build/compiler_builtins/2f9c2c9ad252cb34/out/libcompiler_builtins-2f9c2c9ad252cb34.rmeta",
+      "bytes": 2076429,
+      "sha256": "f43854fde02b175d6981966734302de384485eca6f5ebe129bd0c074f1521078"
+    },
+    {
+      "path": "/workspace/scratch/u41-baseline-target/x86_64-unknown-none/release/build/compiler_builtins/75aeb6ab3101c71b/out/libcompiler_builtins-75aeb6ab3101c71b.rmeta",
+      "bytes": 2076429,
+      "sha256": "8009e2e03572f68217fccf5b58dc937aae4bc3d63682e05e56a1853bad9889ea"
+    },
+    {
+      "path": "/workspace/scratch/u41-baseline-target/x86_64-unknown-none/release/build/core/61a4789a21035cb3/out/libcore-61a4789a21035cb3.rmeta",
+      "bytes": 67628809,
+      "sha256": "759def0c99de87faeabd9b6c169e088a918f833e50968cfecd23d3af611da97f"
+    },
+    {
+      "path": "/workspace/scratch/u41-baseline-target/x86_64-unknown-none/release/build/core/79e9e95126ea30c7/out/libcore-79e9e95126ea30c7.rmeta",
+      "bytes": 67628809,
+      "sha256": "57b089c46ad6fb650392c3d949502498ef9a48e30179249aead57afefd4d06ad"
+    },
+    {
+      "path": "/workspace/scratch/u41-baseline-target/x86_64-unknown-none/release/build/libveridian/1578c6752326e7d3/out/liblibveridian-1578c6752326e7d3.rmeta",
+      "bytes": 271663,
+      "sha256": "1b8d89cc4ec6dc6f9de8fb94157d6f33e8f7915298e8e4bc05691c46e1392579"
+    },
+    {
+      "path": "/workspace/scratch/u41-baseline-target/x86_64-unknown-none/release/build/libveridian/1b787c94dc91c4a7/out/liblibveridian-1b787c94dc91c4a7.rmeta",
+      "bytes": 271663,
+      "sha256": "4b889fa11786d2c3b0e8ff480f5d636a15474203fe5fea5ab457bace8c612ce4"
+    },
+    {
+      "path": "/workspace/scratch/u41-baseline-target/x86_64-unknown-none/release/build/linked_list_allocator/3a3ad3437cd427bb/out/liblinked_list_allocator-3a3ad3437cd427bb.rmeta",
+      "bytes": 38741,
+      "sha256": "9861f75b5e46b713338b6877a1b851a30ff9969f08b30fc54323a1138599b10f"
+    },
+    {
+      "path": "/workspace/scratch/u41-baseline-target/x86_64-unknown-none/release/build/linked_list_allocator/70b96578aa9dcfa9/out/liblinked_list_allocator-70b96578aa9dcfa9.rmeta",
+      "bytes": 38741,
+      "sha256": "084483653a95edc4f98d1a95dc73d1cff3585edb36e1372af323e4acb6f1022a"
+    },
+    {
+      "path": "/workspace/scratch/u41-baseline-target/x86_64-unknown-none/release/build/lock_api/0eebe1380a489cf1/out/liblock_api-0eebe1380a489cf1.rmeta",
+      "bytes": 400083,
+      "sha256": "5a09b630a81dec1b5b5cb15ba0d8c99c4a86ecfe5b335cf4b0dc5a80e0764d51"
+    },
+    {
+      "path": "/workspace/scratch/u41-baseline-target/x86_64-unknown-none/release/build/lock_api/2c61004f5a772e60/out/liblock_api-2c61004f5a772e60.rmeta",
+      "bytes": 400083,
+      "sha256": "51b12153237ba7e8dd2a87c8bdeacdb1c3eb38e90170b326b8136ee0f84905e8"
+    },
+    {
+      "path": "/workspace/scratch/u41-baseline-target/x86_64-unknown-none/release/build/scopeguard/30974a9f810576fc/out/libscopeguard-30974a9f810576fc.rmeta",
+      "bytes": 26437,
+      "sha256": "cdbb0db5aa6376bb385e7e30a3bc6e9212b290c088abb71b8e07cbb3fd48f3e3"
+    },
+    {
+      "path": "/workspace/scratch/u41-baseline-target/x86_64-unknown-none/release/build/scopeguard/ec4024fa18d6d136/out/libscopeguard-ec4024fa18d6d136.rmeta",
+      "bytes": 26437,
+      "sha256": "90456c7d7a2c3d380b099cf56885a4a06c9199746e2f854d902105e7319f7d23"
+    },
+    {
+      "path": "/workspace/scratch/u41-baseline-target/x86_64-unknown-none/release/build/spinning_top/09367b0e2d0705ee/out/libspinning_top-09367b0e2d0705ee.rmeta",
+      "bytes": 15894,
+      "sha256": "a1307d924ccb2a1eb525d70be610c9a1d095e97f07e2916b437c0a2b2b6e9785"
+    },
+    {
+      "path": "/workspace/scratch/u41-baseline-target/x86_64-unknown-none/release/build/spinning_top/caf7afdd84bffe1a/out/libspinning_top-caf7afdd84bffe1a.rmeta",
+      "bytes": 15894,
+      "sha256": "0feb1281199bb28990825e7d65478299b57f7eecf51007980f994216f28fdecc"
+    },
+    {
+      "path": "/workspace/scratch/u41-baseline-target/x86_64-unknown-none/release/build/userland_rt/bafe12d6d9d902e7/out/libuserland_rt-bafe12d6d9d902e7.rmeta",
+      "bytes": 199724,
+      "sha256": "e2e564da271976b6eb0c6daaac79b91235f3171f34be816278a00598581b0981"
+    },
+    {
+      "path": "/workspace/scratch/u41-baseline-target/x86_64-unknown-none/release/build/veridian-shared/3cafd0e8bf5f2551/out/libveridian_shared-3cafd0e8bf5f2551.rmeta",
+      "bytes": 1036155,
+      "sha256": "6efd38178fc1f89872480b790573ac3bd5f18fd5d317978139116b292234cf09"
+    },
+    {
+      "path": "/workspace/scratch/u41-baseline-target/x86_64-unknown-none/release/build/veridian-shared/da459050ec21935b/out/libveridian_shared-da459050ec21935b.rmeta",
+      "bytes": 1036155,
+      "sha256": "f09f52ccdeb6254522aa8ebaa963d95322ab5da61724239eaf9a935250cfc917"
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "binary": "/workspace/scratch/map-retention-base-target/debug/build/r01a-host-invariants/a83d0ab8cadde72a/out/r01a_host_invariants-a83d0ab8cadde72a",
+  "bytes": 162132728,
+  "sha256": "063726db26315e5f99e292e84245262bd1de3336e54e9f6613cc3b51629d1ffb",
+  "compressed_sha256": "75474fd84b4083090bc80abf888c27ee34a583d3f379c44c4532ac048767a47b",
+  "result": "695 pass, one source-pattern failure; no exclusions added"
+}

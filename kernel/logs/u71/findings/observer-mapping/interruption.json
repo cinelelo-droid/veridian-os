@@ -1,0 +1,6 @@
+{
+  "reason": "The older replay reached programmer input and QMP refused unmapped ampersand. Stop the concurrent replay, fix/test the physical key adapter and repeat with identical production OS sources.",
+  "timestamp": "2026-10-17T21:56:30.240918+00:00",
+  "runner_pid": 70276,
+  "signal": "SIGINT"
+}

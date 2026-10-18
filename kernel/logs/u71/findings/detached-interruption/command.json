@@ -1,0 +1,31 @@
+{
+  "argv": [
+    "python3",
+    "-B",
+    "tools/run-u71-tcg.py",
+    "--run-root",
+    "/workspace/scratch/u71-delivery-tcg",
+    "--target-dir",
+    "/workspace/scratch/veridian-kernel-target",
+    "--qemu",
+    "/workspace/scratch/u41-qemu/usr/bin/qemu-system-x86_64",
+    "--qemu-data-dir",
+    "/workspace/scratch/u41-qemu/roms",
+    "--ovmf-code",
+    "/workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_CODE_4M.fd",
+    "--ovmf-vars",
+    "/workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_VARS_4M.fd",
+    "--icount",
+    "3",
+    "--timeout",
+    "360"
+  ],
+  "cwd": "/workspace/veridian-os",
+  "head": "6bff32019108a6c51de9cd68007b696d34388ca0",
+  "started": "2026-10-18T07:00:20.380070+00:00",
+  "env": {
+    "LD_LIBRARY_PATH": "/workspace/scratch/u41-qemu/usr/lib/x86_64-linux-gnu"
+  },
+  "observed_interruption": "2026-10-18T07:01:53.677023+00:00",
+  "outcome": "incomplete: launcher and QEMU absent before a final session receipt; exit status unknown; no PASS claimed"
+}
