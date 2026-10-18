@@ -15,5 +15,13 @@ pub mod pmm_frame_exhaustion;
 // create_new_vspace/telemetry footprint on the real BuddyAllocator and
 // pins the production arms (vmm.rs, elf.rs, syscall/mod.rs) by source.
 pub mod pmm_mid_op_refusal;
+// LANE-09: order>0 allocation under fragmentation — the honest buddy
+// contract. Checkerboard/partial-merge free patterns pin that
+// `allocate(k)` succeeds iff a free block of order >= k exists and
+// refuses typed (None, never panic) otherwise — even with ~50 % of the
+// pool free — because the allocator can split but never synthesise
+// contiguity. Also pins the `largest_free_order()` metric behind the
+// `[MM] frag` boot marker in pmm::print_stats.
+pub mod pmm_fragmentation;
 pub mod ownership;
 pub mod broker_delivery;
