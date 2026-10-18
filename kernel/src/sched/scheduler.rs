@@ -216,6 +216,20 @@ static R01E_USER_BOOT_MARKERS: AtomicU64 = AtomicU64::new(0);
 #[cfg(feature = "r01e-tcb-pf-diagnostic")]
 static R01E_SUBSEQUENT_BOOT_REPORTED: AtomicBool = AtomicBool::new(false);
 
+/// Lane-06 wedge forensics: heartbeat period in global PIT ticks
+/// (~10 ms each at ~100 Hz => ~2 s per beat). Beats are driven off the
+/// TICKS counter, NOT local_ticks: a core's local_ticks domain freezes
+/// whenever its oneshot timer is disarmed (delay==0), which is exactly
+/// the "dead core" condition the heartbeat must still be able to expose
+/// via *missing* beats — but a live core must beat regardless of its
+/// armed-timer state, so the wall-clock tick counter is the authority.
+#[cfg(feature = "lane06-hb")]
+const LANE06_HB_PERIOD_TICKS: u64 = 200;
+/// Lane-06 wedge forensics: last beat index emitted per core.
+#[cfg(feature = "lane06-hb")]
+static LANE06_HB_BEAT: [AtomicU64; CORE_QUEUE_COUNT] =
+    [const { AtomicU64::new(0) }; CORE_QUEUE_COUNT];
+
 /// Emits a snapshot only in the opt-in R0.1E diagnostic.  It takes the TCB
 /// lock only to copy fields and never runs from an IPI handler.
 #[cfg(feature = "r01e-tcb-pf-diagnostic")]
@@ -1693,6 +1707,19 @@ fn preempt_remote_if_needed(target_cpu: usize) {
 }
 
 /// Create a new user thread.
+///
+/// LANE-09 invariant pin — the `alloc_slot` expect is BOOT-ONLY, not
+/// ring-3 reachable: the only callers are `loader::spawn_user_process`
+/// (the init load, `main.rs`) and `component::consumer::spawn_component`
+/// (the embedded-manifest spawn pipeline — `consumer.rs` documents
+/// "there is no SYS_SPAWN"; components spawn at boot, never by
+/// syscall). The runtime thread-creation path an agent can actually
+/// reach is `SYS_TCB_CREATE` → `create_managed_user_thread`, which
+/// already refuses typed (`ok_or("no free thread slots")` → `u64::MAX`).
+/// Pool exhaustion at boot needs >252 threads in the init+manifest set —
+/// that is a boot-config defect, and a fail-closed halt is the
+/// established boot style. `Option` propagation would only move the
+/// panic to the two boot callers' own `expect`s.
 pub fn create_user_thread(
     name: &str,
     priority: u8,
@@ -2200,9 +2227,22 @@ pub fn timer_tick(_tick: u64) {
     // released (CAP_SPACE never under CORE_QUEUES).
     let mut ipc_timeouts = [(0usize, 0u64); MAX_TIMERS];
     let mut ipc_timeout_count = 0usize;
+    // lane06-hb: liveness fields snapshotted under the queue lock when the
+    // beat boundary crosses; the serial write happens after the lock is
+    // dropped (see below — try_lock, never spins in IRQ context).
+    #[cfg(feature = "lane06-hb")]
+    let mut hb_pending: Option<(usize, Option<usize>, usize, u64, u64)> = None;
     if let Some(mut q) = CORE_QUEUES[cpu].try_lock() {
         let elapsed = q.last_programmed_delay;
         q.local_ticks += elapsed;
+
+        #[cfg(feature = "lane06-hb")]
+        {
+            let beat = _tick / LANE06_HB_PERIOD_TICKS;
+            if beat > LANE06_HB_BEAT[cpu].swap(beat, Ordering::Relaxed) {
+                hb_pending = Some((cpu, q.current, q.ready_count, _tick, q.local_ticks));
+            }
+        }
 
         // Awaken expired timers
         //
@@ -2308,6 +2348,36 @@ pub fn timer_tick(_tick: u64) {
     // Run outside a core-queue lock: timeout recovery may need to acquire the
     // source queue of any CPU, and must never nest unrelated run-queue locks.
     rollback_expired_migrations(migration_epoch);
+
+    // LANE-06 wedge forensics (opt-in via --features lane06-hb): emit the
+    // per-core heartbeat AFTER the queue lock is dropped. The line is one
+    // serialized write through SERIAL.try_lock — if the port is contended
+    // (e.g. an interrupted SYS_PRINT holds it on this core, or another
+    // core is mid-line) the beat is SKIPPED rather than spinning in IRQ
+    // context, so this can never wedge the lock it observes. Reading the
+    // evidence: [HB] lines continuing on all four cores after a shell
+    // mid-print stall = scheduler+timer+serial path alive -> the wedge is
+    // in the shell/console threads or their notification pairing; beats
+    // stopping on one core = that core's tick/sched is dead; beats
+    // stopping everywhere = the serial TX path itself is gone. cur=<idx>
+    // cross-references '[SCHED] Created managed user thread "<name>"
+    // idx=N' boot prints (cur=- means the idle slot/None).
+    #[cfg(feature = "lane06-hb")]
+    if let Some((hb_cpu, hb_cur, hb_rq, hb_tk, hb_lt)) = hb_pending {
+        if let Some(mut serial) = crate::serial::SERIAL.try_lock() {
+            use core::fmt::Write;
+            match hb_cur {
+                Some(idx) => {
+                    let _ = write!(serial, "[HB] c{} tk={} lt={} cur={} rq={}\n",
+                        hb_cpu, hb_tk, hb_lt, idx, hb_rq);
+                }
+                None => {
+                    let _ = write!(serial, "[HB] c{} tk={} lt={} cur=- rq={}\n",
+                        hb_cpu, hb_tk, hb_lt, hb_rq);
+                }
+            }
+        }
+    }
 
     if let Some(pending) = pending {
         execute_switch(pending);

@@ -13,10 +13,14 @@
 //!
 //! ## Placement
 //!
-//! Runs once from `main.rs` immediately after `mm::init`: PMM and the
-//! Direct Physical Map are live, the boot CPU is the only thread, and
-//! PIC/timer IRQs are not yet armed — nothing concurrent can allocate
-//! or observe the drained window. Everything the probe holds is freed
+//! Runs once from `main.rs` immediately after `init_telemetry_page`
+//! (itself immediately after `mm::init`): PMM and the Direct Physical
+//! Map are live, the boot CPU is the only thread, and PIC/timer IRQs
+//! are not yet armed — nothing concurrent can allocate or observe the
+//! drained window. Sitting after telemetry init is deliberate: the
+//! mid-op refusal ladder drives the real `create_new_vspace`, whose
+//! telemetry mapping arm only runs when `TELEMETRY_PHYS_FRAME` is
+//! nonzero. Everything the probe holds is freed
 //! before it returns, so the rest of boot (cap/sched/syscall init, the
 //! init spawn at ring 3) is the post-exhaustion liveness proof the gate
 //! asserts downstream.
@@ -42,10 +46,22 @@
 //! [LANE09] frame-exhaustion: alloc-until-refusal count=<N> residual=<R>
 //! [LANE09] frame-exhaustion: refusal=clean re-refused=yes consistent-drained=yes
 //! [LANE09] frame-exhaustion: alive post-refusal
+//! [LANE09] frame-exhaustion: mid-op-refusal refused=3/3 restored=yes
+//! [LANE09] frame-exhaustion: mid-op-recovery create-ok=yes restored=yes
 //! [LANE09] frame-exhaustion: freed=<K> realloc-ok=<K>
 //! [LANE09] frame-exhaustion: recovered baseline=<F0> free=<F1> consistent=yes
 //! [LANE09] frame-exhaustion: verdict=PASS
 //! ```
+//!
+//! The mid-op rungs prove the layer ABOVE the allocator's own boundary:
+//! a `PMM::allocate` `None` landing mid-flight inside a multi-frame
+//! kernel operation. `create_new_vspace` (the `SYS_VSPACE_CREATE`
+//! primitive — ring-3 reachable, and the kernel manifest spawn's
+//! address-space step) needs PML4 + PDPT + PD + PT = 4 frames for its
+//! telemetry arm; rungs K = 1..3 must each refuse with the pool back at
+//! K (pre-fix that arm was an `expect()` — the ladder would have taken
+//! the whole boot down). The K = 4 control must succeed and
+//! `destroy_vspace` must hand all 4 frames back.
 
 use super::address::{DIRECT_MAP_OFFSET, PhysAddr};
 use super::pmm::PMM;
@@ -126,6 +142,114 @@ pub fn run() {
         // (c) alive under total exhaustion: serial + PMM lock cycle work
         // with zero free frames held.
         crate::serial_println!("[LANE09] frame-exhaustion: alive post-refusal");
+    }
+
+    // ── Phase 1.5: mid-op refusal ladder — the propagation boundary ──
+    // Phase 1 proved the allocator's own boundary; this rung-ladder
+    // proves the boundary one layer up: a PMM `None` mid-allocation
+    // INSIDE a multi-frame kernel operation must refuse the operation
+    // and hand back every frame its partial run took — never panic.
+    //
+    // The operation exercised is the REAL `create_new_vspace` (ring-3
+    // reachable via SYS_VSPACE_CREATE; also the kernel manifest spawn
+    // path). Its telemetry arm used to `.expect()` on the page-table
+    // walk — a kernel panic at exactly this boundary. The telemetry VA
+    // lives in the fresh PML4's empty user half, so a create needs
+    // PML4 + PDPT + PD + PT = 4 frames. With K free frames, K ∈ {1,2,3}
+    // must return `None` and the fix's in-create teardown must return
+    // the PMM to exactly K free frames; K = 4 must succeed and a
+    // `destroy_vspace` on the result must return all 4. Placement after
+    // `init_telemetry_page` (main.rs) is what arms the telemetry arm.
+    {
+        // Lock discipline: PMM is held for each free/count step ONLY —
+        // create_new_vspace and destroy_vspace take PMM (and CAP_SPACE)
+        // internally, so holding the lock across them self-deadlocks.
+        let mut refused: u64 = 0;
+        let mut restored = true;
+        for k in 1..=3usize {
+            // Free ONE more frame off the chain head — cumulative pool
+            // depth entering this rung is exactly k.
+            {
+                let mut pmm = PMM.lock();
+                let next = unsafe { link_read(head) };
+                if pmm.free(PhysAddr::new(head), 0).is_err() {
+                    restored = false;
+                }
+                head = next;
+            }
+            match super::vmm::create_new_vspace(None) {
+                Some(root) => {
+                    // A create that succeeds below the 4-frame need
+                    // means the telemetry arm was skipped — flag it,
+                    // then still tear down so the accounting check
+                    // stays honest.
+                    restored = false;
+                    let _ = super::vmm::destroy_vspace(root);
+                }
+                None => refused += 1,
+            }
+            if PMM.lock().free_frames() != k {
+                restored = false;
+            }
+        }
+        crate::serial_println!(
+            "[LANE09] frame-exhaustion: mid-op-refusal refused={}/3 restored={}",
+            refused,
+            if restored { "yes" } else { "no" }
+        );
+        if refused != 3 || !restored {
+            problems += 1;
+        }
+
+        // Positive control at K = 4: the same operation must succeed
+        // when the PMM can pay, and destroying the result must hand
+        // every frame back (PML4 + 3 tables; the shared telemetry leaf
+        // is skipped by the destroy walk).
+        {
+            let mut pmm = PMM.lock();
+            let next = unsafe { link_read(head) };
+            if pmm.free(PhysAddr::new(head), 0).is_err() {
+                problems += 1;
+            }
+            head = next;
+        }
+        let mut recovery_ok = false;
+        if let Some(root) = super::vmm::create_new_vspace(None) {
+            if super::vmm::destroy_vspace(root).is_ok() && PMM.lock().free_frames() == 4 {
+                recovery_ok = true;
+            }
+        }
+        let final_depth = PMM.lock().free_frames();
+        crate::serial_println!(
+            "[LANE09] frame-exhaustion: mid-op-recovery create-ok={} restored={}",
+            if recovery_ok { "yes" } else { "no" },
+            if final_depth == 4 { "yes" } else { "no" }
+        );
+        if !recovery_ok {
+            problems += 1;
+        }
+
+        // Re-drain the 4 rung frames back into the held chain so the
+        // remaining phases see the same fully-drained state.
+        {
+            let mut pmm = PMM.lock();
+            for _ in 0..4 {
+                match pmm.allocate(0) {
+                    Some(addr) => {
+                        let a = addr.as_u64();
+                        unsafe { link_write(a, head) };
+                        head = a;
+                    }
+                    None => {
+                        problems += 1;
+                        break;
+                    }
+                }
+            }
+            if pmm.free_frames() != 0 {
+                problems += 1;
+            }
+        }
     }
 
     // ── Phase 2: bounded free + realloc — the recovery window ─────────
