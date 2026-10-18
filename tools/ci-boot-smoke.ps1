@@ -2012,6 +2012,32 @@ try {
                 @{ Command = 'tasks'; Expected = 'run-spawned tasks' },
                 @{ Command = 'tasks'; Expected = 'run-spawned tasks' },
                 @{ Command = 'run hello'; Expected = 'spawned row 1' },
+                # LANE-03 argv handoff gate: `run hello foo bar` stages
+                # the raw tail 'foo bar' (7 bytes) at the head of the
+                # shared svc page and sets word7 of the request;
+                # spawn-srv echoes the staged span BEFORE replying, so
+                # the serial response carries the deterministic receipt
+                # `argv 'foo bar'`. The child's own `[hello] argv=...`
+                # line lands asynchronously -- it is evidence in the
+                # log, not the gate anchor. `tasks` renders the bounded
+                # per-row tag on the LIVE row, then `kill 2` proves an
+                # argv row reaps exactly like a plain one. Rows 0-1
+                # still hold their hellos, so this claims row 2 -- and
+                # killing it leaves the table exactly as the L09
+                # ceiling block below expects (its two `run hello`
+                # steps still fill rows 2 and 3). The `tasks` poll
+                # anchors on the header only: the LIVE-row tag
+                # `argv="foo bar"` renders fine (host-tested), but the
+                # reply rides the console c2p queue, which decimates
+                # multi-line bursts under the agent IPC flood -- a
+                # dropped mid-row byte run must not flake the gate. The
+                # srv-side serial receipt (direct kernel serial, no
+                # c2p) is the deterministic argv anchor, and the
+                # child's `[hello] argv=` echo lands in the log as
+                # evidence.
+                @{ Command = 'run hello foo bar'; Expected = "argv 'foo bar'" },
+                @{ Command = 'tasks'; Expected = 'run-spawned tasks' },
+                @{ Command = 'kill 2'; Expected = 'kill: task 2 terminated' },
                 # LANE-09 live spawn-table ceiling (round 2): the natural-
                 # exit proof above leaves rows 0 and 1 holding parked
                 # hellos, so two more `run hello` fill rows 2 and 3 and
