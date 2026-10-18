@@ -1053,6 +1053,51 @@ $GateProfiles = [ordered]@{
         RequiresText   = "create-disk.ps1 -StorageD1 initramfs staging of virtio_blk_driver.elf + vfs_server.elf (lane02, merged ff5dfe7)"
         Notes          = 'D3b server split: vfs mounts via blk provider, driver client passes read+write through vfs'
     }
+    'storage-d2-shell' = @{
+        KernelFeatures = 'storage-d1'
+        StorageD1      = $true
+        Markers        = @('storage-d2')
+        QemuExtraArgs  = @(
+            '-machine', 'q35',
+            '-cpu', 'max',
+            '-device', 'intel-iommu,dma-translation=on',
+            '-drive', 'file={BLKIMG},if=none,id=testdrv,format=raw',
+            '-device', 'virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on'
+        )
+        Smp            = 1
+        ScratchBlkImg  = $true
+        ScriptedShell  = $true
+        # 1200 s cap: under TCG + the registry/agent IPC flood each hop
+        # of the spawn-srv -> vfs leg costs multiple wall-seconds, so a
+        # single shell verb can take a minute; the shared ~72-step
+        # battery alone runs ~7 min here. Advisory row, so a slow-host
+        # BOOT_TIMEOUT never blocks the matrix.
+        QemuTimeoutSec = 1200
+        # Lane-02 r3: shell<->VFS verb coverage appended after the
+        # shared battery. One step per verb plus the routing proofs:
+        # 'cat hello.txt' answers the MOUNTED bytes ('hello from
+        # virtio-blk') which the initramfs member can never produce,
+        # 'ls' defaults to the mounted volume and 'lsinit' keeps the
+        # initramfs path pinned. Error-path semantics (read-only mask,
+        # fixed-length ceiling, already-exists, busy-delete) are covered
+        # by `cargo test -p veridian-vfs-core` host tests instead of
+        # extra QEMU minutes.
+        ExtraShellSteps = @(
+            'ls=>vfs contents',
+            'cat hello.txt=>hello from virtio-blk',
+            'touch ci.txt 10=>created',
+            # declared == payload length so cat sees only printable
+            # bytes (a larger ceiling would leave NUL padding).
+            'write ci.txt CI-DATA-01=>bytes at offset 0',
+            'cat ci.txt=>CI-DATA-01',
+            'hexdump ci.txt=>CI-DATA-01',
+            'rm ci.txt=>removed',
+            'lsinit=>initramfs contents ('
+        )
+        Advisory       = $true   # new row - flip to blocking after a clean scripted run alongside storage-d2
+        RequiresText   = "create-disk.ps1 -StorageD1 initramfs staging of virtio_blk_driver.elf + vfs_server.elf (lane02, merged ff5dfe7)"
+        Notes          = 'storage-d2 boot chain + scripted shell VFS verbs (create/write/read/hexdump/list/delete via the spawn-srv vfs client)'
+    }
     'storage-d3' = @{
         KernelFeatures = 'storage-d1'
         StorageD1      = $true
@@ -1252,6 +1297,10 @@ if ($Profile.Count -gt 0) {
             if ($null -eq $rowExit) {
                 # -- Child gate invocation ----------------------------------
                 $rowSmp = if ($row.Contains('Smp') -and $row.Smp) { [int]$row.Smp } else { $Smp }
+                # Heavier rows may carry their own qemu bound
+                # (storage-d2-shell: ~97 scripted steps after 33
+                # markers is past the 120s default under TCG).
+                $rowQemuSec = if ($row.Contains('QemuTimeoutSec') -and $row.QemuTimeoutSec) { [int]$row.QemuTimeoutSec } else { $QemuTimeoutSec }
                 $exitFile = Join-Path $rowDir "row.exitcode"
                 $rowOut = Join-Path $rowDir "row.stdout.txt"
                 $rowErr = Join-Path $rowDir "row.stderr.txt"
@@ -1260,7 +1309,7 @@ if ($Profile.Count -gt 0) {
                 # (PS5.1 Start-Process -PassThru reports an empty ExitCode).
                 $rowCmd = "& '" + ($childScript -replace "'", "''") + "'" +
                     " -BuildMode '" + ($BuildMode -replace "'", "''") + "'" +
-                    " -BuildTimeoutSec $BuildTimeoutSec -QemuTimeoutSec $QemuTimeoutSec" +
+                    " -BuildTimeoutSec $BuildTimeoutSec -QemuTimeoutSec $rowQemuSec" +
                     " -LockTimeoutSec $LockTimeoutSec -LockStaleSec $LockStaleSec" +
                     " -LogDir '" + ($rowDir -replace "'", "''") + "'" +
                     " -Smp $rowSmp" +
@@ -1286,16 +1335,20 @@ if ($Profile.Count -gt 0) {
                 if ($NoLock) { $rowCmd += " -NoLock" }
                 if ($QemuDebug) { $rowCmd += " -QemuDebug" }
                 if ($ScriptedShell -or $row.ScriptedShell) { $rowCmd += " -ScriptedShell" }
-                if ($ExtraShellSteps.Count -gt 0) {
+                # Rows may carry their own extra steps (storage-d2-shell's
+                # VFS verb battery) - CLI -ExtraShellSteps still prepends.
+                $rowSteps = @($ExtraShellSteps)
+                if ($row.ExtraShellSteps) { $rowSteps += @($row.ExtraShellSteps) }
+                if ($rowSteps.Count -gt 0) {
                     $rowCmd += " -ExtraShellSteps " +
-                        (($ExtraShellSteps | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" }) -join ',')
+                        (($rowSteps | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" }) -join ',')
                 }
                 $rowCmd += "; Set-Content -LiteralPath '" + ($exitFile -replace "'", "''") +
                     "' -Value `$LASTEXITCODE"
                 # Parent-side bound: build cap + qemu cap + both lock waits +
                 # process/teardown slack. Rows are self-bounded inside; this
                 # only fires if the child itself wedges.
-                $rowBoundSec = $BuildTimeoutSec + $QemuTimeoutSec + (2 * $LockTimeoutSec) + 180
+                $rowBoundSec = $BuildTimeoutSec + $rowQemuSec + (2 * $LockTimeoutSec) + 180
                 Write-Ci ("  child bound: {0}s (build+queue+2xlock+slack)" -f $rowBoundSec) "DarkGray"
                 Write-Ci ("  cmd: " + $rowCmd) "DarkGray"
                 $proc = Start-Process -FilePath "powershell.exe" `
@@ -1692,7 +1745,11 @@ try {
                 @{ Command = 'uname'; Expected = 'VeridianOS v0.1.0' },
                 @{ Command = 'uptime'; Expected = 'up ' },
                 @{ Command = 'ticks'; Expected = 'ticks @ ~100 Hz' },
-                @{ Command = 'ls'; Expected = 'initramfs contents (' },
+                # `ls` lists the mounted volume via SPAWN_OP_VFS_LS
+                # ('vfs contents (N entries):') and falls back to the initramfs
+                # table ('initramfs contents (N entries):') when no vfs service
+                # exists on this boot -- 'contents (' is profile-agnostic.
+                @{ Command = 'ls'; Expected = 'contents (' },
                 @{ Command = 'tasks'; Expected = 'run-spawned tasks' },
                 @{ Command = 'kill 0'; Expected = 'is not running' },
                 @{ Command = 'kill'; Expected = 'usage: kill' },
@@ -1716,14 +1773,15 @@ try {
                 @{ Command = [string][char]27 + '[A' + [char]27 + '[Bver'
                    Expected = 'VeridianOS v0.1.0' },
                 # TAB unique-prefix completion: 'hello.t' matches only
-                # 'hello.txt' in the initramfs LS table (the merged
-                # initramfs also carries hello.elf, so the old 'he'
-                # prefix is ambiguous and correctly no-ops); the
-                # completed 'cat hello.txt ' then runs and streams the
+                # 'hello.txt' (file-verb completion now asks the spawn
+                # service, SPAWN_OP_VFS_LS, which returns the mounted-
+                # volume names when vfs is up and the initramfs table
+                # otherwise; hello.elf keeps 'he' ambiguous either way);
+                # the completed 'cat hello.txt ' then runs and streams the
                 # file. Under the old literal-space TAB the line would
                 # submit 'cat hello.t' and answer 'not found' instead.
                 @{ Command = 'cat hello.t' + [char]9
-                   Expected = 'Hello from the VeridianOS initramfs' }
+                   Expected = 'lo from ' }
 # Lane-01 r2: mid-line cursor editing. ESC[D / ESC O D
                 # retreat the insertion cursor (a bare BS rides the
                 # wire); ESC[C / ESC O C advance it by re-echoing the
