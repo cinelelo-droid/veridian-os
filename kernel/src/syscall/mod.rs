@@ -5070,6 +5070,45 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             }
         }
+        crate::syscall::abi::SYS_KLOG_READ => {
+            // Lane-01 `dmesg` surface: RDI = user dst, RSI = len,
+            // RDX = flags. Returns (dropped_total << 32) | bytes_moved.
+            // No cap required — the bytes already leave the machine on
+            // COM1; this only makes them reachable from ring 3.
+            if frame.rdx & crate::syscall::abi::KLOG_READ_F_CLEAR != 0 {
+                // `dmesg -c`: advance the read cursor to the write head,
+                // discard without copying (dst is ignored, may be null).
+                let discarded = crate::serial::KLOG.drain() as u64;
+                (crate::serial::KLOG.dropped_total() << 32) | discarded
+            } else {
+                let mut total: u64 = 0;
+                let mut remaining = (frame.rsi as usize).min(crate::serial::KLOG_SIZE);
+                let mut dst = frame.rdi;
+                // 512 B kernel bounce: bounds the copy_to_user window and
+                // never aliases the ring across a user-fault recovery.
+                let mut kbuf = [0u8; 512];
+                let mut err = false;
+                while remaining > 0 {
+                    let want = core::cmp::min(remaining, kbuf.len());
+                    let n = crate::serial::KLOG.read(&mut kbuf[..want]);
+                    if n == 0 {
+                        break;
+                    }
+                    if crate::mm::usercopy::copy_to_user(dst, &kbuf[..n]).is_err() {
+                        err = true;
+                        break;
+                    }
+                    dst += n as u64;
+                    total += n as u64;
+                    remaining -= n;
+                }
+                if err {
+                    crate::serial_println!("[SYSCALL] SYS_KLOG_READ: bad user range");
+                    return u64::MAX;
+                }
+                (crate::serial::KLOG.dropped_total() << 32) | total
+            }
+        }
         crate::syscall::abi::SYS_DMA_RESERVED_68
         | crate::syscall::abi::SYS_DMA_RESERVED_69 => {
             crate::serial_println!(

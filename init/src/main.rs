@@ -5576,7 +5576,7 @@ fn console_server_main() -> ! {
         // shell response (observed: 'Shell Process Capab[registry]
         // Received IPC!…ility Slots Layout:'), permanently splitting the
         // substring the scripted-shell gate waits for. Stage up to 128
-        // bytes (the queue's depth), mirror the whole burst in ONE
+        // bytes (the queue's depth), mirror each full stage in ONE
         // SYS_PRINT, then run the unchanged per-byte framebuffer glyph
         // pass. `MaybeUninit` + raw-pointer writes avoid a memset/libc
         // call that would jump into unmapped .text from this payload.
@@ -5589,7 +5589,18 @@ fn console_server_main() -> ! {
             // `-serial stdio` boot sees the console transcript too.
             // '\r' is skipped: the kernel serial writer already expands
             // '\n' to "\r\n" for terminal compatibility.
-            if c != b'\r' && ser_len < 128 {
+            // Lane-01 klog fix: one drain pass can consume far more
+            // than 128 bytes when the producer refills the queue as we
+            // pop (the burst keeps the ring non-empty), so the old
+            // `ser_len < 128` cap silently dropped every mirrored byte
+            // past the first stage - `dmesg`'s tail vanished from COM1
+            // under IPC flood. Flush the stage when it fills and keep
+            // staging: same <=128B-per-print batching, nothing lost.
+            if c != b'\r' {
+                if ser_len == 128 {
+                    console_srv_print(ser_ptr, ser_len);
+                    ser_len = 0;
+                }
                 unsafe {
                     asm_write_u8((ser_ptr as usize + ser_len) as *mut u8, c);
                 }
@@ -6568,6 +6579,143 @@ fn shell_svc_dump(shell_shmem: *mut SharedBuffer, op: u64) {
     }
 }
 
+/// Lane-01 `dmesg` tail window: the verb drains the kernel's log ring
+/// (SYS_KLOG_READ — a byte-exact mirror of the COM1 stream, including
+/// everything this console mirrored through SYS_PRINT) but renders only
+/// the last N bytes. The full pre-ring backlog can be tens of KiB, and
+/// c2p carries one byte per queue slot: an unbounded dump would sit in
+/// the drop path for minutes under the registry IPC flood. The stats
+/// trailer still reports the total drained, so nothing is hidden — and
+/// `dmesg -c` drains without printing when only a bookmark is wanted.
+const SHELL_DMESG_TAIL: usize = 768;
+const SHELL_DMESG_CHUNK: usize = 512;
+
+/// `dmesg` / `dmesg -c`: kernel log ring reader. Drains the ring via
+/// SYS_KLOG_READ (the kernel keeps the read cursor, so a second call
+/// sees only new bytes), prints the last SHELL_DMESG_TAIL bytes of what
+/// arrived plus a stats trailer. flags bit0 (KLOG_READ_F_CLEAR) drains
+/// without rendering — the printed count is the discarded byte total.
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_dmesg(shell_shmem: *mut SharedBuffer, flags: u64) {
+    if flags & KLOG_READ_F_CLEAR != 0 {
+        let ret = shell_syscall(SYS_KLOG_READ, 0, 0, KLOG_READ_F_CLEAR, 0, 0);
+        if ret == u64::MAX {
+            shell_write_str(
+                shell_shmem,
+                &raw const *b"dmesg: clear failed\r\n" as *const u8,
+                20,
+            );
+            return;
+        }
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"dmesg: cleared " as *const u8,
+            15,
+        );
+        shell_print_u64(shell_shmem, ret & 0xFFFF_FFFF);
+        shell_write_str(shell_shmem, &raw const *b" bytes\r\n" as *const u8, 8);
+        return;
+    }
+    let mut chunk_raw = core::mem::MaybeUninit::<[u8; SHELL_DMESG_CHUNK]>::uninit();
+    let chunk = chunk_raw.as_mut_ptr() as *mut u8;
+    let mut tail_raw = core::mem::MaybeUninit::<[u8; SHELL_DMESG_TAIL]>::uninit();
+    let tail = tail_raw.as_mut_ptr() as *mut u8;
+    let mut tail_len = 0usize;
+    let mut total: u64 = 0;
+    let mut dropped: u64 = 0;
+    loop {
+        let ret = shell_syscall(
+            SYS_KLOG_READ,
+            chunk as u64,
+            SHELL_DMESG_CHUNK as u64,
+            0,
+            0,
+            0,
+        );
+        if ret == u64::MAX {
+            shell_write_str(
+                shell_shmem,
+                &raw const *b"dmesg: read failed\r\n" as *const u8,
+                19,
+            );
+            return;
+        }
+        let n = (ret & 0xFFFF_FFFF) as usize;
+        dropped = ret >> 32;
+        if n == 0 {
+            break;
+        }
+        total += n as u64;
+        if n >= SHELL_DMESG_TAIL {
+            // Chunk alone covers the window — copy its last N bytes.
+            let off = n - SHELL_DMESG_TAIL;
+            let mut i = 0usize;
+            while i < SHELL_DMESG_TAIL {
+                let c = unsafe { asm_read_u8((chunk as usize + off + i) as *const u8) };
+                unsafe { asm_write_u8((tail as usize + i) as *mut u8, c) };
+                i += 1;
+            }
+            tail_len = SHELL_DMESG_TAIL;
+        } else {
+            // Shift the window left, dropping its oldest bytes, then
+            // append the chunk.
+            let keep = if tail_len + n > SHELL_DMESG_TAIL {
+                SHELL_DMESG_TAIL - n
+            } else {
+                tail_len
+            };
+            let mut i = 0usize;
+            while i < keep {
+                let c = unsafe {
+                    asm_read_u8((tail as usize + tail_len - keep + i) as *const u8)
+                };
+                unsafe { asm_write_u8((tail as usize + i) as *mut u8, c) };
+                i += 1;
+            }
+            let mut i = 0usize;
+            while i < n {
+                let c = unsafe { asm_read_u8((chunk as usize + i) as *const u8) };
+                unsafe { asm_write_u8((tail as usize + keep + i) as *mut u8, c) };
+                i += 1;
+            }
+            tail_len = keep + n;
+        }
+    }
+    if tail_len > 0 {
+        shell_write_str(shell_shmem, tail, tail_len);
+        // Land the stats trailer on its own line even if the ring cut
+        // off mid-line.
+        let last = unsafe { asm_read_u8((tail as usize + tail_len - 1) as *const u8) };
+        if last != b'\n' {
+            shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
+        }
+    }
+    shell_write_str(
+        shell_shmem,
+        &raw const *b"dmesg: last " as *const u8,
+        12,
+    );
+    shell_print_u64(shell_shmem, tail_len as u64);
+    shell_write_str(shell_shmem, &raw const *b" of " as *const u8, 4);
+    shell_print_u64(shell_shmem, total);
+    shell_write_str(
+        shell_shmem,
+        &raw const *b" new bytes" as *const u8,
+        10,
+    );
+    if dropped > 0 {
+        shell_write_str(shell_shmem, &raw const *b", " as *const u8, 2);
+        shell_print_u64(shell_shmem, dropped);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b" lost to ring overrun" as *const u8,
+            21,
+        );
+    }
+    shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
+}
+
 /// Lane-01 TAB completion: completes the name argument of `run`,
 /// `cat`, and `hexdump` against the initramfs listing the spawn
 /// service already publishes — SPAWN_OP_LS stages the same
@@ -7141,6 +7289,12 @@ fn shell_help_topic(shell_shmem: *mut SharedBuffer, topic_ptr: *const u8, topic_
             &raw const *b"  clear - clear the screen, ANSI erase + cursor home (alias: cls)\r\n  usage: clear\r\n" as *const u8,
             83,
         );
+    } else if raw_eq(topic_ptr, topic_len, &raw const *b"dmesg" as *const u8, 5) {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  dmesg - kernel log ring tail (768B); '-c' drains without printing\r\n  usage: dmesg [-c]\r\n" as *const u8,
+            91,
+        );
     } else {
         shell_write_str(
             shell_shmem,
@@ -7237,6 +7391,11 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
             shell_shmem,
             &raw const *b"  clear         Clear the screen (ANSI erase + home)\r\n" as *const u8,
             55,
+        );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  dmesg [-c]    Kernel log ring (last 768B; -c clears)\r\n" as *const u8,
+            59,
         );
         shell_write_str(
             shell_shmem,
@@ -7493,6 +7652,16 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
             shell_shmem,
             &raw const *b"\x1b[2J\x1b[H" as *const u8,
             7,
+        );
+    } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"dmesg" as *const u8, 5) {
+        shell_dmesg(shell_shmem, 0);
+    } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"dmesg -c" as *const u8, 8) {
+        shell_dmesg(shell_shmem, KLOG_READ_F_CLEAR);
+    } else if raw_starts_with(cmd_ptr, cmd_len, &raw const *b"dmesg " as *const u8, 6) {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"usage: dmesg [-c]\r\n" as *const u8,
+            19,
         );
     } else {
         shell_write_str(

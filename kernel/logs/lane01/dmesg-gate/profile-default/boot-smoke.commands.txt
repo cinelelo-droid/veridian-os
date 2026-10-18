@@ -1,0 +1,37 @@
+16,103s: <blank LF>
+19,358s: help
+22,648s: echo hi
+22,954s: mem
+23,103s: ps
+26,085s: cap
+26,828s: ver
+27,257s: uname
+27,969s: uptime
+28,757s: ticks
+29,594s: ls
+31,119s: tasks
+31,929s: kill 0
+32,258s: kill
+32,658s: run dummy.safetensors
+33,268s: run no_such_component
+33,948s: bogus_command
+34,299s: echo ZHIST
+[A
+34,916s: [A[Bver
+35,418s: cat he	
+35,861s: echo ABCD[D[Dzz
+36,152s: echo ABCD[D[D
+36,428s: echo ABCD[D[D
+36,714s: echo ABCD[D[D[D[Cz
+36,919s: echo XY[D[Czz
+37,186s: echo WXYZODOD[3~
+37,466s: [A[D[Dq
+37,671s: echo DROPMEver
+38,122s: echo MIDX[D[Duname
+38,572s: echo CSIX[ver
+39,005s: [Aver
+39,436s: echo AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+39,836s: echo BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB[DZ
+40,231s: dmesg
+41,930s: dmesg -c
+42,186s: dmesg

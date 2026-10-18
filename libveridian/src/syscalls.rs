@@ -631,6 +631,16 @@ pub fn retype(
     unsafe { syscall(SYS_RETYPE, untyped_cptr, dest_slot, obj_type, size_bits, count) }
 }
 
+/// Drain the kernel log ring (the byte-exact COM1 mirror) into `buf`.
+/// `flags` — `KLOG_READ_F_CLEAR` drains without copying (`dmesg -c`;
+/// `buf` may be null). Returns the packed kernel value
+/// `(dropped_total << 32) | bytes_moved`, or `u64::MAX` on a bad user
+/// range. Callers that only want the byte count take `ret & 0xFFFF_FFFF`.
+#[inline(always)]
+pub fn klog_read(buf: *mut u8, len: usize, flags: u64) -> u64 {
+    unsafe { syscall(SYS_KLOG_READ, buf as u64, len as u64, flags, 0, 0) }
+}
+
 /// Exit the current process.  This syscall does not return on success.
 #[inline(always)]
 pub fn process_exit() -> ! {

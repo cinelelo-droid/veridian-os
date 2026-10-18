@@ -264,6 +264,31 @@ pub const SYS_DMA_DOMAIN_BIND_NOTIFICATION: u64 = 67;
 pub const SYS_DMA_RESERVED_68: u64 = 68;
 pub const SYS_DMA_RESERVED_69: u64 = 69;
 
+// ── Lane-01 diagnostics surface ────────────────────────────────────────
+// 70/71 are declared but not implemented on this lane: the verbs are
+// owned by other lanes in the integration line (`SYS_VSPACE_DESTROY`,
+// `SYS_TCB_STATE`). The declarations keep numbering dense and pin the
+// values so `SYS_KLOG_READ` lands on the same slot integration reserves
+// for it — merging must never renumber a published syscall.
+/// `VSpace::destroy` (integration-owned; unimplemented here → MAX).
+pub const SYS_VSPACE_DESTROY: u64 = 70;
+/// `Tcb::state` probe keyed by TID (integration-owned; unimplemented
+/// here → MAX).
+pub const SYS_TCB_STATE: u64 = 71;
+/// `SYS_KLOG_READ(dst, len, flags)` — drain the kernel log ring (the
+/// byte-exact mirror of the COM1 serial stream) into a user buffer.
+/// RDI = user dst, RSI = len (clamped to `serial::KLOG_SIZE`),
+/// RDX = flags: bit0 `KLOG_READ_F_CLEAR` advances the read cursor to the
+/// write head without copying (`dmesg -c`; dst may be null). Returns
+/// `(dropped_total << 32) | bytes_moved` — dropped_total is the
+/// cumulative count of bytes overwritten before being read, so callers
+/// always learn the evidence was truncated. `u64::MAX` on a bad user
+/// range. Cap-free and read-only: the bytes already leave the machine
+/// on COM1; this only makes them reachable from inside the guest.
+pub const SYS_KLOG_READ: u64 = 72;
+/// `SYS_KLOG_READ` flag bit0: drain-only, no copyout.
+pub const KLOG_READ_F_CLEAR: u64 = 1;
+
 /// `SYS_VM_CREATE` backend hint / return encodings.
 pub const VM_BACKEND_AUTO: u64 = 0;
 pub const VM_BACKEND_VMX: u64 = 1;
