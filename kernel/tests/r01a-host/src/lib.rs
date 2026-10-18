@@ -7329,6 +7329,14 @@ pub mod lane04_kernel_stack;
 #[cfg(test)]
 pub mod lane04_recv_stale_repair;
 
+// Lane 06 (boot/platform): static-stack guard pages — every KERNEL_STACKS
+// slot and every per-core TSS IST/RSP0 stack opens with a 4 KiB band that
+// mm::stack_guard::install unmaps during mm::init, converting a neighbour
+// slot underflow (the lane-03/lane-04 wiped-frame class, made worse on
+// SMP by unguarded AP IST stacks) into a #PF on the slot's own guard.
+#[cfg(test)]
+pub mod lane06_stack_guards;
+
 /// Facade for the kernel `irqmutex::IrqMutex` (lane-04 residual-wedge
 /// fix): on the kernel it is an irqsave `spin::Mutex`; on host the IRQ
 /// edge does not exist, so it forwards to the same mutual-exclusion

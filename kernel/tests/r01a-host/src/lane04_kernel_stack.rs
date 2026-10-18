@@ -3,8 +3,9 @@
 //! The durable `recv-stale residue rx=6 zeroed frame` / "Failed to
 //! register!" root cause, pinned against regression (ported from
 //! lane/03-proc-ipc commit 5205ddb, which fixed the same signature):
-//! `KERNEL_STACKS` is ONE contiguous static array (`[StackPage;
-//! MAX_THREADS]`) with no guard pages between slots, and a blocked
+//! `KERNEL_STACKS` is one strided static array (`[StackPage;
+//! MAX_THREADS]`); since lane-06 every slot carries a 4 KiB unmapped
+//! guard band below its usable bytes, and a blocked
 //! thread's parked `SyscallFrame` lives at `kernel_stack_top - 0x80` —
 //! the last 128 bytes of its own slot, which is also the FIRST memory a
 //! downward underflow on the neighbouring (higher-indexed) slot touches.
@@ -19,10 +20,10 @@
 //! poisoned head every call — the observed durable residue loop.
 //!
 //! The fix raises each slot to 256 KiB (~2x the measured worst chain).
-//! These source gates pin the slot size, the contiguous-array layout
-//! (the property that makes neighbour slots the underflow target), and
-//! the frame-at-slot-top contract so a future "optimisation" cannot
-//! silently reintroduce the underflow.
+//! These source gates pin the slot size, the strided guard-banded
+//! layout (the property that converts a neighbour-slot underflow into a
+//! #PF on the slot's own guard), and the frame-at-slot-top contract so
+//! a future "optimisation" cannot silently reintroduce the underflow.
 //!
 //! Source gates only: `sched/scheduler.rs` is not `#[path]`-mounted into
 //! this host crate (the sched facade models its IPC surface), so the
@@ -79,25 +80,46 @@ fn kernel_stack_slot_has_256kib_headroom() {
     );
 }
 
-/// The structural hazard that makes slot size a correctness property:
-/// `KERNEL_STACKS` stays one contiguous `[StackPage; MAX_THREADS]`
-/// static with NO guard pages, so slot N's underflow lands in slot N-1's
-/// top page. If a future change adds guard pages (or sparse allocation)
-/// this test must be revisited — the headroom pin above is calibrated
-/// for the contiguous layout.
+/// The structural contract, updated for lane-06 guard pages:
+/// `KERNEL_STACKS` stays one strided `[StackPage; MAX_THREADS]` static,
+/// but every slot now opens with a 4 KiB guard band that
+/// `mm::stack_guard::install` unmaps — slot N's underflow faults on its
+/// OWN band instead of landing in slot N-1's top page. The usable depth
+/// (`bytes: [u8; STACK_SIZE]`, 256 KiB) is unchanged on purpose: the
+/// headroom pin above is calibrated for the guarded layout.
 #[test]
-fn kernel_stacks_layout_is_contiguous_and_unguarded() {
+fn kernel_stacks_layout_is_strided_and_guarded() {
     let src = kernel_src("sched/scheduler.rs");
     assert!(
         src.contains("static mut KERNEL_STACKS: [StackPage; MAX_THREADS]"),
-        "KERNEL_STACKS layout changed — if slots are no longer contiguous, \
+        "KERNEL_STACKS layout changed — if slots are no longer one array, \
          revisit lane04_kernel_stack::kernel_stack_slot_has_256kib_headroom"
     );
-    // StackPage is the per-slot wrapper: [u8; STACK_SIZE] aligned.
+    // StackPage: [guard band][usable STACK_SIZE], page-aligned.
     assert!(
         src.contains("struct StackPage") && src.contains("bytes: [u8; STACK_SIZE]"),
-        "StackPage no longer wraps [u8; STACK_SIZE] — the slot geometry \
-         assumption (one stack per array element) is broken"
+        "StackPage no longer wraps [u8; STACK_SIZE] — the usable-depth \
+         contract (one stack per array element) is broken"
+    );
+    assert!(
+        src.contains("_guard: [u8; KERNEL_STACK_GUARD_SIZE]"),
+        "StackPage lost its guard band — slot N's underflow re-opens the \
+         lane-04 neighbour-frame wipe (guard must precede `bytes`)"
+    );
+    assert!(
+        src.contains("align(4096)"),
+        "StackPage lost page alignment — the guard band would no longer \
+         be exactly one unmapped page per slot"
+    );
+    assert!(
+        src.contains("offset_of!(StackPage, _guard) == 0"),
+        "the guard band is no longer the first field — underflow now \
+         lands in usable bytes before the guard"
+    );
+    assert!(
+        src.contains("kernel_stack_guard_table"),
+        "the KERNEL_STACKS guard table for mm::stack_guard::install was \
+         removed — the bands exist but nothing unmaps them"
     );
 }
 

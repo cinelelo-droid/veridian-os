@@ -24,21 +24,33 @@ const NUM_PRIORITIES: usize = 256;
 pub const MAX_THREADS: usize = 256;
 /// Size of each kernel stack.
 ///
-/// `KERNEL_STACKS` is a contiguous static array with no guard pages between
-/// slots, so an underflow silently writes into the neighbouring slot's top
-/// page — which is exactly where a blocked thread's parked syscall frame
-/// lives (`kernel_stack_top - 0x80`). On the debug build the
-/// SYS_TCB_CREATE chain (`dispatch` ~76 KiB + `create_managed_user_thread`
-/// ~22 KiB + `alloc_slot` ~21 KiB + `Tcb` construction ~10 KiB ≈ 130 KiB)
-/// exceeded the previous 128 KiB slot and zeroed a neighbour's parked
-/// frame, surfacing as lost IPC wakes (the storage-d2 late-lookup
-/// timeouts: the registry's BlockedOnReceive waiter's frame read
-/// `rax = 0`, so SYS_CALL pops treated it as residual linkage — and the
-/// lane-04 build's stale-pop repair then re-linked it unconditionally,
-/// creating the durable head-of-line poison behind "Failed to
-/// register!"). 256 KiB restores ~2x headroom over the measured worst
-/// chain.
+/// `KERNEL_STACKS` is one static array of page-aligned slots; each slot's
+/// first 4 KiB is a guard band unmapped by `mm::stack_guard::install`, so
+/// an underflow faults on the slot's own guard instead of silently
+/// rewriting the neighbouring slot's top page — which is exactly where a
+/// blocked thread's parked syscall frame lives (`kernel_stack_top - 0x80`).
+/// On the debug build the SYS_TCB_CREATE chain (`dispatch` ~76 KiB +
+/// `create_managed_user_thread` ~22 KiB + `alloc_slot` ~21 KiB + `Tcb`
+/// construction ~10 KiB ≈ 130 KiB) exceeded the previous 128 KiB slot and
+/// zeroed a neighbour's parked frame, surfacing as lost IPC wakes (the
+/// storage-d2 late-lookup timeouts: the registry's BlockedOnReceive
+/// waiter's frame read `rax = 0`, so SYS_CALL pops treated it as residual
+/// linkage — and the lane-04 build's stale-pop repair then re-linked it
+/// unconditionally, creating the durable head-of-line poison behind
+/// "Failed to register!"). 256 KiB usable + guard restores ~2x headroom
+/// over the measured worst chain AND makes any residual underflow a loud
+/// #PF rather than a silent wipe.
 pub const STACK_SIZE: usize = 256 * 1024;
+
+/// LANE-06: bytes reserved at the LOW end of every `KERNEL_STACKS` slot —
+/// carved out as an unmapped hardware guard page by
+/// `mm::stack_guard::install` during `mm::init`. The band sits at the slot
+/// base, so a downward underflow faults on THIS slot's guard before it can
+/// reach the previous slot's parked frame: the neighbouring-slot wipe class
+/// the 256 KiB sizing alone could only make unlikely is now closed by the
+/// MMU. `STACK_SIZE` stays the USABLE depth — the guard band rides on top
+/// of it, not instead of it.
+pub const KERNEL_STACK_GUARD_SIZE: usize = 4096;
 
 // Measured from the debug ELF for the R0.1E failure path: `dispatch` reserves
 // 0xb798 bytes and `create_managed_user_thread` reserves 0x53c0.  Reserve an
@@ -65,18 +77,68 @@ pub struct FaultPatchRequest {
     pub rax: u64,
 }
 
-/// Aligned stack page helper.
-#[repr(align(16))]
+/// Aligned stack slot: `[guard band][usable STACK_SIZE]`.
+///
+/// `align(4096)` keeps every slot's guard band exactly page-aligned (the
+/// installer unmaps whole pages), and the guard sits at offset 0 — the
+/// first bytes a downward underflow crosses. Usable depth is unchanged:
+/// `bytes` is still a full `STACK_SIZE`, so `get_kernel_stack_ptr` /
+/// `get_kernel_stack_top` semantics are identical to the pre-guard
+/// layout; only the slot STRIDE grew (256 KiB + 4 KiB).
+#[repr(C, align(4096))]
 struct StackPage {
+    _guard: [u8; KERNEL_STACK_GUARD_SIZE],
     bytes: [u8; STACK_SIZE],
 }
 
+// The installer's page-at-a-time unmap requires: guard at offset 0,
+// `bytes` immediately above it, slot stride a whole number of pages.
+const _: () = assert!(core::mem::align_of::<StackPage>() == 4096);
+const _: () = assert!(core::mem::offset_of!(StackPage, _guard) == 0);
+const _: () = assert!(core::mem::offset_of!(StackPage, bytes) == KERNEL_STACK_GUARD_SIZE);
+const _: () = assert!(core::mem::size_of::<StackPage>() % 4096 == 0);
+const _: () = assert!(
+    core::mem::size_of::<StackPage>() == STACK_SIZE + KERNEL_STACK_GUARD_SIZE
+);
+
 static mut KERNEL_STACKS: [StackPage; MAX_THREADS] = {
     const INIT: StackPage = StackPage {
+        _guard: [0u8; KERNEL_STACK_GUARD_SIZE],
         bytes: [0u8; STACK_SIZE],
     };
     [INIT; MAX_THREADS]
 };
+
+/// Guard-band geometry of the `KERNEL_STACKS` array — consumed once by
+/// `mm::stack_guard::install` during `mm::init`. The table base is the
+/// first slot's guard byte (slot 0's band), and every band sits
+/// `stride` apart, so `count` page-sized unmaps cover the whole array.
+pub fn kernel_stack_guard_table() -> crate::mm::stack_guard::GuardTable {
+    crate::mm::stack_guard::GuardTable {
+        base: &raw const KERNEL_STACKS as u64,
+        stride: core::mem::size_of::<StackPage>() as u64,
+        count: MAX_THREADS,
+        name: "KERNEL_STACKS",
+    }
+}
+
+/// Is `rsp` inside the USABLE region of some `KERNEL_STACKS` slot?
+/// O(1): slot geometry lets the range check stay a divide instead of a
+/// 256-entry scan. Guard bands reject — a parked frame can never
+/// legitimately live in the first 4 KiB of a slot.
+fn kernel_stacks_usable_contains(rsp: u64) -> bool {
+    let base = unsafe { KERNEL_STACKS[0].bytes.as_ptr() as u64 }
+        - KERNEL_STACK_GUARD_SIZE as u64;
+    let stride = core::mem::size_of::<StackPage>() as u64;
+    if rsp < base {
+        return false;
+    }
+    let slot = (rsp - base) / stride;
+    if slot >= MAX_THREADS as u64 {
+        return false;
+    }
+    (rsp - base) % stride >= KERNEL_STACK_GUARD_SIZE as u64
+}
 
 fn get_kernel_stack_top(idx: usize) -> u64 {
     unsafe {
@@ -4575,10 +4637,11 @@ fn execute_switch(pending: PendingSwitch) {
                 && new_rsp >= stack_base
                 && new_rsp <= stack_top.saturating_sub(0x38)
                 && (new_rsp & 7) == 0;
-            // KERNEL_STACKS is one contiguous static array: a single range
-            // covers every slot's stack.
-            let kstacks_base = unsafe { KERNEL_STACKS[0].bytes.as_ptr() as u64 };
-            let kstacks_end = kstacks_base + (MAX_THREADS as u64) * (STACK_SIZE as u64);
+            // KERNEL_STACKS slots are guard-banded but still one strided
+            // array — the usable-range test below is O(1) slot arithmetic.
+            // It also rejects guard bands: a resume rsp that lands inside
+            // a band means the parked frame sat below the usable floor,
+            // which is itself corruption evidence, not a valid target.
             let boot_ok = unsafe {
                 crate::BOOT_INFO
                     .map(|bi| {
@@ -4606,9 +4669,7 @@ fn execute_switch(pending: PendingSwitch) {
                 // KERNEL_STACKS[cpu]; the BSP idle's saved context lives on
                 // the bootloader stack.
                 (new_rsp & 7) == 0
-                    && (own_stack_ok
-                        || (new_rsp >= kstacks_base && new_rsp < kstacks_end)
-                        || boot_ok)
+                    && (own_stack_ok || kernel_stacks_usable_contains(new_rsp) || boot_ok)
             };
             let ret_slot = if frame_ok {
                 unsafe { *((new_rsp + 0x30) as *const u64) }
