@@ -1,0 +1,21 @@
+[CI-BOOT-SMOKE] profile mode: -SkipBuild forwarded to every row; feature rows may reuse a stale ESP
+[CI-BOOT-SMOKE] ====================================================
+[CI-BOOT-SMOKE]  PROFILE MATRIX: 1 row(s) -> [default]
+[CI-BOOT-SMOKE]  worktree: C:\Users\leo1l\Haze\repos\veridian-wt\lane06
+[CI-BOOT-SMOKE] ====================================================
+[CI-BOOT-SMOKE] ----------------------------------------------------
+[CI-BOOT-SMOKE] ROW 'default'  features='' markers=[default] smp=4
+[CI-BOOT-SMOKE]   notes: plain gate; identical to a no-flag invocation
+[CI-BOOT-SMOKE] markers: profile 'default' -> 13 expected markers
+[CI-BOOT-SMOKE]   child bound: 2100s (build+queue+2xlock+slack)
+[CI-BOOT-SMOKE]   cmd: & 'C:\Users\leo1l\Haze\repos\veridian-wt\lane06\tools\ci-boot-smoke.ps1' -BuildMode 'debug' -BuildTimeoutSec 600 -QemuTimeoutSec 120 -LockTimeoutSec 600 -LockStaleSec 600 -LogDir 'C:\Users\leo1l\Haze\repos\veridian-wt\lane06\kernel\logs\lane06\determinism\wedge-N8\run06\profile-default' -Smp 4 -KernelFeatures '' -Markers '[BOOT] VeridianOS Bootloader','[KERN] VeridianOS boot','[KERN] BootInfo validated','[KERN] Memory management initialized','VeridianOS Phase V: Userland Transition','[KERN] Found initramfs','[LOADER] Process spawned and scheduled','[SCHED] Scheduler started','[init] Initramfs loaded successfully at ring 3!','[init] Found and spawning ''registry.elf''','[init] Found and spawning ''llm_agent.elf''','[llm_agent] Heap initialized','[vision_agent] Booting' -SkipBuild -ScriptedShell; Set-Content -LiteralPath 'C:\Users\leo1l\Haze\repos\veridian-wt\lane06\kernel\logs\lane06\determinism\wedge-N8\run06\profile-default\row.exitcode' -Value $LASTEXITCODE
+[CI-BOOT-SMOKE] ROW 'default' verdict: PASS exit=0  all 13 ordered markers observed; all 12 shell responses and fresh prompts observed
+[CI-BOOT-SMOKE] PROFILE default PASS markers=13/13 advisory=0
+[CI-BOOT-SMOKE] ====================================================
+[CI-BOOT-SMOKE] PROFILE MATRIX SUMMARY
+[CI-BOOT-SMOKE]   default          PASS exit=0  markers=13/13  all 13 ordered markers observed; all 12 shell responses and fresh prompts observed
+[CI-BOOT-SMOKE]                    logs: C:\Users\leo1l\Haze\repos\veridian-wt\lane06\kernel\logs\lane06\determinism\wedge-N8\run06\profile-default
+[CI-BOOT-SMOKE] worst row exit: 0
+[CI-BOOT-SMOKE] worst row exit incl. advisory: 0
+[CI-BOOT-SMOKE] GATE-RESULT json=C:\Users\leo1l\Haze\repos\veridian-wt\lane06\kernel\logs\lane06\determinism\wedge-N8\run06\profile-matrix.result.json
+[CI-BOOT-SMOKE] ====================================================
