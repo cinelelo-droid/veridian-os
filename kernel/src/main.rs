@@ -978,6 +978,8 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
 
     #[cfg(feature = "r01d-tlb-ack")]
     mm::tlb::run_r01d_runtime_smoke();
+    #[cfg(feature = "lane09-map-shootdown-probe")]
+    mm::tlb::run_lane09_map_shootdown_probe();
     #[cfg(feature = "r01d-tlb-ack-timeout")]
     r01d_timeout_smoke();
     #[cfg(all(
