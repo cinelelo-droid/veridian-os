@@ -94,6 +94,11 @@ iommu-program-confirm = ["iommu-program"]
 virtio = ["pci", "iommu"]
 pci-program = ["pci", "virtio", "iommu-program"]
 storage-d1 = ["pci-program"]
+# Lane-08 virtio-net MVP: kernel-side virtio-net bring-up (probe, broker
+# grant, VT-d domain + context for the net BDF, split rx/tx queues, MAC
+# readout, ARP tx -> bounded rx poll). Default off — only the `virtio-net`
+# QEMU profile supplies the device.
+virtio-net = ["pci-program"]
 hypervisor-common = []
 # Phase 5: Guest Control Protocol no_std port (wire + state). Dependency-free;
 # transport + inprocess remain userland. Sealed source: b82993ae.

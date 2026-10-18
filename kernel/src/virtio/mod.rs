@@ -32,6 +32,14 @@ pub mod handoff;
 // encoding/placement policy (the MMIO/ECAM program sequence lives in
 // `boot_selftest` behind pci-program).
 pub mod msix;
+// LANE-08 virtio-net MVP: pure policy (device-id classification, feature
+// negotiation mask, DMA-window layout, ARP probe build/parse) —
+// unconditionally compiled like `msix` so the r01a host suite mounts it.
+// The hardware bring-up lives in `net_boot`, compiled only for the
+// `virtio-net` feature so storage/default kernels carry zero net code.
+pub mod net;
+#[cfg(feature = "virtio-net")]
+pub mod net_boot;
 pub mod queue;
 // LANE-08: pure fail-closed gate for SYS_VIRTIO_SETUP_QUEUE / SYS_VIRTIO_NOTIFY
 // inputs (index/size/ring-GPA vs device facts and the DMA authority).

@@ -7138,6 +7138,13 @@ pub mod virtio_lifecycle;
 #[cfg(test)]
 pub mod virtio_irq;
 
+// Lane-08 virtio-net MVP: pure net policy — device-id classification,
+// the MAC|STATUS|VERSION_1|IOMMU_PLATFORM-only negotiation mask, the
+// 16 KiB DMA-window layout vs queue_gate ring extents, ARP probe wire
+// bytes, and the rx ethertype parser bounds.
+#[cfg(test)]
+pub mod virtio_net;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record
