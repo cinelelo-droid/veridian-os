@@ -1,0 +1,754 @@
+// Production models and controllers; only device transports use the carried H hooks.
+mod u72 {
+    use super::*;
+    use desktop_events::Event as E;
+    use workbench::{Mode, Tool};
+    fn choose(w: &mut workspace::Workspace, t: Tool) {
+        w.workbench.show();
+        w.workbench.query.insert(
+            workbench::CATALOG
+                .iter()
+                .find(|e| e.tool == t)
+                .unwrap()
+                .title,
+        );
+        w.handle(E::Key(13));
+    }
+    fn note(bytes: &[u8]) -> workspace::Workspace {
+        let mut w = workspace::Workspace::new();
+        w.open(actions::App::Notes);
+        w.notes.apply_bytes(bytes, true).unwrap();
+        w
+    }
+    fn name(bytes: &[u8]) -> [u8; 32] {
+        let mut n = [0; 32];
+        n[..bytes.len()].copy_from_slice(bytes);
+        n
+    }
+    fn data(bytes: &[u8], total: u64) -> file_preview::Data {
+        let mut d = file_preview::Data::EMPTY;
+        d.bytes[..bytes.len()].copy_from_slice(bytes);
+        d.len = bytes.len();
+        d.total = total;
+        d
+    }
+    fn preview(w: &mut workspace::Workspace, n: &[u8], bytes: &[u8]) {
+        w.open(actions::App::Files);
+        w.files.root = files::Root::Disk;
+        w.files.begin_preview(name(n), 52);
+        assert!(
+            w.files
+                .complete_preview(52, data(bytes, bytes.len() as u64))
+        );
+    }
+    fn identity(n: &[u8]) -> file_compare::Identity {
+        file_compare::Identity {
+            root: files::Root::Disk,
+            name: name(n),
+        }
+    }
+    fn table(bytes: &[u8]) -> csv_table::Table {
+        let mut t = csv_table::Table::new();
+        t.parse(bytes, b',').unwrap();
+        t
+    }
+    fn click(w: &mut workspace::Workspace, r: layout::Rect) -> workspace::Command {
+        w.handle(E::Click(r.x + 6, r.y + 6))
+    }
+    #[test]
+    fn spaces_retain_models_and_return_to_the_previous_focus() {
+        let mut w = note(b"retained");
+        assert_eq!(w.session.space_count(0), 2);
+        assert!(w.session.switch_space(1));
+        assert_eq!(w.session.visible, None);
+        assert_eq!(w.session.count(), 0);
+        w.open(actions::App::Files);
+        assert_eq!(w.session.home(actions::App::Files), 1);
+        w.session.switch_space(0);
+        assert_eq!(w.session.visible, Some(actions::App::Notes));
+        assert_eq!(w.notes.document.text.value(), b"retained");
+        w.session.switch_space(1);
+        assert_eq!(w.session.visible, Some(actions::App::Files));
+    }
+    #[test]
+    fn opening_an_existing_view_visits_its_owner_without_duplicates() {
+        let mut s = session::Session::new();
+        s.open(actions::App::Notes);
+        s.switch_space(2);
+        s.open(actions::App::Files);
+        s.open(actions::App::Notes);
+        assert_eq!(s.space, 0);
+        assert_eq!(s.home(actions::App::Notes), 0);
+        assert_eq!(s.space_count(0), 2);
+        assert_eq!(s.space_count(2), 1);
+    }
+    #[test]
+    fn moving_a_view_updates_both_spaces_and_keeps_its_model() {
+        let mut w = note(b"draft");
+        assert!(w.session.move_app(actions::App::Notes, 3));
+        assert_eq!(w.session.visible, Some(actions::App::Terminal));
+        assert_eq!(w.session.space_count(3), 1);
+        w.open(actions::App::Notes);
+        assert_eq!(w.session.space, 3);
+        assert_eq!(w.notes.document.text.value(), b"draft");
+        assert!(!w.session.move_app(actions::App::Help, 0));
+        assert!(!w.session.switch_space(4));
+        assert_eq!(w.session.space, 3);
+    }
+    #[test]
+    fn minimized_and_closed_views_do_not_leak_between_spaces() {
+        let mut s = session::Session::new();
+        s.switch_space(1);
+        s.open(actions::App::Notes);
+        s.control(session::Control::Minimize);
+        assert_eq!(s.visible, None);
+        assert_eq!(s.count(), 1);
+        s.switch_space(0);
+        assert_eq!(s.count(), 1);
+        assert_eq!(s.state(actions::App::Notes), session::State::Closed);
+        s.open(actions::App::Notes);
+        assert_eq!(s.space, 1);
+        s.control(session::Control::Close);
+        assert_eq!(s.count(), 0);
+        s.switch_space(0);
+        assert_eq!(s.visible, Some(actions::App::Terminal));
+    }
+    #[test]
+    fn workspace_names_validate_before_changing_resident_bytes() {
+        let mut s = session::Session::new();
+        s.rename_space(2, b"Design").unwrap();
+        for b in [b"" as &[u8], b"   ", b"bad\nname", &[b'x'; 25]] {
+            assert!(s.rename_space(2, b).is_err());
+            assert_eq!(s.space_name(2), b"Design");
+        }
+        assert!(s.rename_space(4, b"no").is_err());
+    }
+    #[test]
+    fn switching_empty_spaces_invalidates_the_entire_scene() {
+        let mut w = workspace::Workspace::new();
+        w.session.switch_space(1);
+        let before = repaint::Before::new(&w);
+        w.session.switch_space(2);
+        let mut d = damage::Damage::new();
+        before.invalidate(&w, &mut d);
+        let mut rows = 0;
+        while let Some(b) = d.take() {
+            rows += b.height;
+        }
+        assert!(rows >= 600);
+    }
+    #[test]
+    fn space_controller_moves_renames_and_opens_an_empty_desktop() {
+        let mut w = note(b"draft");
+        choose(&mut w, Tool::Spaces);
+        click(&mut w, desktop_suite::space_card(1));
+        click(&mut w, workbench::SECOND);
+        assert_eq!(w.session.home(actions::App::Notes), 1);
+        w.workbench.query.insert(b"Projeto");
+        click(&mut w, desktop_suite::AUX);
+        assert_eq!(w.session.space_name(1), b"Projeto");
+        click(&mut w, workbench::RUN);
+        assert_eq!(w.session.space, 1);
+        assert_eq!(w.active, actions::App::Notes);
+        assert!(!w.workbench.open);
+    }
+    #[test]
+    fn an_empty_desktop_can_open_and_cancel_the_workbench() {
+        let mut w = workspace::Workspace::new();
+        w.session.switch_space(2);
+        w.handle(E::Key(5));
+        assert!(w.workbench.open);
+        assert!(!w.terminal_key(E::Key(b'x')));
+        let mut p = U55Pixels::new();
+        w.paint(&mut p, &theme::LIGHT);
+        w.workbench.open = false;
+        let mut closed = U55Pixels::new();
+        w.paint(&mut closed, &theme::LIGHT);
+        assert_ne!(p.pixels, closed.pixels);
+        w.workbench.open = true;
+        w.handle(E::Key(27));
+        assert!(!w.workbench.open);
+    }
+    #[test]
+    fn profile_drafts_do_not_change_live_preferences_until_apply() {
+        let mut w = workspace::Workspace::new();
+        choose(&mut w, Tool::Profiles);
+        w.handle(E::Key(b't'));
+        w.handle(E::Key(b'c'));
+        w.handle(E::Key(b'k'));
+        w.handle(E::Key(b'b'));
+        assert_eq!(w.preferences.theme_index, 0);
+        assert_eq!(w.preferences.accent, 0);
+        assert!(!w.preferences.access.contrast);
+        match w.handle(E::Key(13)) {
+            workspace::Command::Theme(i) => assert_eq!(i, 1),
+            _ => panic!("expected theme effect"),
+        }
+        assert_eq!(w.preferences.accent, 1);
+        assert!(w.preferences.access.contrast && w.preferences.access.caret);
+    }
+    #[test]
+    fn four_named_profiles_save_select_and_reset_without_live_changes() {
+        let mut p = visual_profiles::Profiles::new();
+        p.initialize();
+        p.select(3);
+        p.draft.name.clear();
+        p.draft.name.insert(b"Custom");
+        p.draft.settings.accent = 4;
+        p.save().unwrap();
+        p.select(0);
+        p.select(3);
+        assert_eq!(p.draft.name.value(), b"Custom");
+        assert_eq!(p.draft.settings.accent, 4);
+        p.reset();
+        assert_eq!(p.entries[3].name.value(), b"Personalizado");
+        assert!(!p.select(4));
+        assert_eq!(p.selected, 0);
+    }
+    #[test]
+    fn invalid_profiles_and_empty_names_preserve_the_live_settings() {
+        let mut p = visual_profiles::Profiles::new();
+        p.initialize();
+        let mut live = preferences::Preferences::new();
+        p.draft.settings.theme = usize::MAX;
+        assert!(p.draft.settings.apply(&mut live).is_err());
+        assert_eq!(live.theme_index, 0);
+        p.draft.settings.theme = 0;
+        p.draft.settings.accent = 255;
+        assert!(p.save().is_err());
+        p.draft.settings.accent = 0;
+        p.draft.name.clear();
+        assert!(p.save().is_err());
+    }
+    #[test]
+    fn profile_name_editing_is_separate_from_shortcut_keys() {
+        let mut w = workspace::Workspace::new();
+        choose(&mut w, Tool::Profiles);
+        click(&mut w, workbench::FIELD);
+        w.profiles.draft.name.clear();
+        for &b in b"blue work" {
+            w.handle(E::Key(b));
+        }
+        assert_eq!(w.profiles.draft.name.value(), b"blue work");
+        assert_eq!(w.profiles.draft.settings.theme, 0);
+        w.handle(E::Key(13));
+        assert!(!w.profiles.naming);
+        click(&mut w, workbench::SECOND);
+        assert_eq!(w.profiles.entries[0].name.value(), b"blue work");
+    }
+    #[test]
+    fn use_current_copies_the_applied_theme_and_accessibility() {
+        let mut p = visual_profiles::Profiles::new();
+        p.initialize();
+        let mut live = preferences::Preferences::new();
+        live.theme_index = 1;
+        live.accent = 5;
+        live.access.caret = true;
+        p.use_current(&live);
+        assert_eq!(p.draft.settings.theme, 1);
+        assert_eq!(p.draft.settings.accent, 5);
+        assert!(p.draft.settings.access.caret);
+    }
+    #[test]
+    fn recovery_rotates_four_immutable_points_and_keeps_monotonic_identity() {
+        let mut r = recovery::Recovery::new();
+        for b in b"abcdef" {
+            r.remember(&[*b], name(b"a"), 1).unwrap();
+        }
+        assert_eq!(r.len, 4);
+        assert_eq!(r.entries[0].text.value(), b"f");
+        assert_eq!(r.entries[3].text.value(), b"c");
+        let id = r.entries[0].sequence;
+        r.remember(b"f", name(b"a"), 1).unwrap();
+        assert_eq!(r.entries[0].sequence, id);
+        r.clear();
+        r.remember(b"z", name(b"a"), 1).unwrap();
+        assert!(r.entries[0].sequence > id);
+    }
+    #[test]
+    fn recovery_rejects_invalid_input_without_losing_a_checkpoint() {
+        let mut r = recovery::Recovery::new();
+        r.remember(b"keep", [0; 32], 1).unwrap();
+        for b in [b"bad\x00" as &[u8], &[b'x'; 1025]] {
+            assert!(r.remember(b, [0; 32], 1).is_err());
+            assert_eq!(r.len, 1);
+            assert_eq!(r.entries[0].text.value(), b"keep");
+        }
+    }
+    #[test]
+    fn restoring_is_a_new_dirty_copy_with_one_undo_and_original_clipboard() {
+        let mut w = note(b"original");
+        w.notes.copy_external(b"clipboard").unwrap();
+        w.notes.checkpoint().unwrap();
+        w.notes.apply_bytes(b"changed", true).unwrap();
+        w.notes.restore_checkpoint(0).unwrap();
+        assert_eq!(w.notes.notebook.count(), 2);
+        assert_eq!(w.notes.document.text.value(), b"original");
+        assert!(w.notes.dirty());
+        assert_eq!(w.notes.clipboard_len(), 9);
+        w.notes.key(26);
+        assert_eq!(w.notes.document.text.value(), b"");
+        w.notes.key(25);
+        assert_eq!(w.notes.document.text.value(), b"original");
+        w.notes.switch_tab(0).unwrap();
+        assert_eq!(w.notes.document.text.value(), b"changed");
+    }
+    #[test]
+    fn recovery_full_notebook_refusal_preserves_every_document_and_point() {
+        let mut w = note(b"keep");
+        w.notes.checkpoint().unwrap();
+        for _ in 0..3 {
+            w.notes.new_tab().unwrap();
+            w.notes.apply_bytes(b"other", true).unwrap();
+        }
+        let before = w.notes.revision;
+        assert!(w.notes.restore_checkpoint(0).is_err());
+        assert_eq!(w.notes.document.text.value(), b"other");
+        assert_eq!(w.notes.revision, before);
+        assert_eq!(w.notes.recovery.entries[0].text.value(), b"keep");
+    }
+    #[test]
+    fn closing_a_note_checkpoints_it_but_pending_close_and_new_tab_do_not() {
+        let mut w = note(b"close me");
+        w.notes.pending = Some(42);
+        assert!(w.notes.close_tab().is_err());
+        assert_eq!(w.notes.recovery.len, 0);
+        w.notes.pending = None;
+        w.notes.close_tab().unwrap();
+        assert_eq!(w.notes.recovery.entries[0].text.value(), b"close me");
+        w.notes.new_tab().unwrap();
+        assert_eq!(w.notes.recovery.len, 1);
+    }
+    #[test]
+    fn confirmed_clear_preserves_a_recovery_copy() {
+        let mut w = note(b"before clear");
+        w.handle(E::Key(14));
+        assert!(w.dialog.is_some());
+        // Confirm through the same dialogue controller, without invoking the I/O worker.
+        let r = dialogs::CONFIRM;
+        click(&mut w, r);
+        assert_eq!(w.notes.document.text.value(), b"");
+        assert_eq!(w.notes.recovery.entries[0].text.value(), b"before clear");
+    }
+    #[test]
+    fn deleting_recovery_points_zeros_the_vacated_storage() {
+        let mut r = recovery::Recovery::new();
+        r.remember(b"secret", name(b"private"), 1).unwrap();
+        assert!(r.remove(0));
+        assert_eq!(r.len, 0);
+        assert!(r.entries[0].text.bytes.iter().all(|&b| b == 0));
+        assert!(r.entries[0].name.iter().all(|&b| b == 0));
+        assert!(!r.remove(0));
+    }
+    #[test]
+    fn csv_quotes_embedded_newlines_and_crlf_round_trip() {
+        let t = table(b"name,value\r\n\"a,b\",\"x\"\"y\"\r\n\"line\nnext\",2\r\n");
+        assert_eq!((t.rows, t.cols), (3, 2));
+        assert_eq!(t.cell(1, 0), b"a,b");
+        assert_eq!(t.cell(1, 1), b"x\"y");
+        assert_eq!(t.cell(2, 0), b"line\nnext");
+        let mut out = buffer::Buffer::new();
+        t.serialize(&mut out).unwrap();
+        let again = table(out.value());
+        for r in 0..t.rows {
+            for c in 0..t.cols {
+                assert_eq!(t.cell(r, c), again.cell(r, c));
+            }
+        }
+    }
+    #[test]
+    fn csv_ragged_rows_empty_fields_and_final_separator_are_preserved() {
+        let t = table(b"a,b,c\nx\n,,\nlast,\n");
+        assert_eq!((t.rows, t.cols), (4, 3));
+        assert_eq!(t.cell(1, 1), b"");
+        assert_eq!(t.cell(3, 1), b"");
+        assert_eq!(table(b"").cell(0, 0), b"");
+        assert_eq!(table(b",").cols, 2);
+    }
+    #[test]
+    fn csv_rejects_bad_quotes_controls_dimensions_and_cell_overflow() {
+        for b in [
+            b"\"unclosed" as &[u8],
+            b"ab\"cd",
+            b"\"a\"garbage",
+            b"a\0b",
+            &[b'x'; 129],
+        ] {
+            assert!(csv_table::Table::new().parse(b, b',').is_err(), "{b:?}");
+        }
+        assert!(
+            csv_table::Table::new()
+                .parse(b"1,2,3,4,5,6,7,8,9", b',')
+                .is_err()
+        );
+        let rows = b"x\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx";
+        assert!(csv_table::Table::new().parse(rows, b',').is_err());
+        assert!(csv_table::Table::new().parse(&[b','; 1025], b',').is_err());
+        assert!(csv_table::Table::new().parse(b"x", b':').is_err());
+    }
+    #[test]
+    fn csv_exact_dimension_limits_and_rebuild_capacity_preserve_the_source() {
+        let mut t = csv_table::Table::new();
+        let mut source = Vec::new();
+        for _ in 0..16 {
+            source.extend_from_slice(b"a,b,c,d,e,f,g,h\n");
+        }
+        t.parse(&source, b',').unwrap();
+        assert_eq!((t.rows, t.cols), (16, 8));
+        let mut target = csv_table::Table::new();
+        assert!(t.resize(&mut target, 17, 8, None).is_err());
+        assert!(t.resize(&mut target, 16, 9, None).is_err());
+        assert_eq!(t.cell(15, 7), b"h");
+    }
+    #[test]
+    fn csv_failed_serialization_does_not_publish_a_truncated_result() {
+        let t = table(b"a");
+        let mut target = csv_table::Table::new();
+        let mut stage = csv_table::Table::new();
+        t.resize(&mut target, 1, 8, None).unwrap();
+        for c in 0..8 {
+            target.replace(&mut stage, 0, c, &[b'"'; 128]).unwrap();
+            core::mem::swap(&mut target, &mut stage);
+        }
+        let mut out = buffer::Buffer::new();
+        out.insert(b"keep");
+        assert!(target.serialize(&mut out).is_err());
+        assert_eq!(out.value(), b"keep");
+    }
+    #[test]
+    fn csv_stable_sort_preserves_headers_and_whole_rows() {
+        let t = table(b"key,n\nz,1\na,2\na,3\n");
+        let mut sorted = csv_table::Table::new();
+        t.sort(&mut sorted, 0, true).unwrap();
+        assert_eq!(sorted.cell(0, 0), b"key");
+        assert_eq!(sorted.cell(1, 1), b"2");
+        assert_eq!(sorted.cell(2, 1), b"3");
+        assert_eq!(sorted.cell(3, 1), b"1");
+    }
+    #[test]
+    fn csv_add_remove_and_separator_conversion_rebuild_exact_cells() {
+        let t = table(b"a,b\nc,d\n");
+        let mut target = csv_table::Table::new();
+        t.resize(&mut target, 3, 3, None).unwrap();
+        assert_eq!(target.cell(1, 1), b"d");
+        assert_eq!(target.cell(2, 2), b"");
+        let mut removed = csv_table::Table::new();
+        target.resize(&mut removed, 2, 3, Some(0)).unwrap();
+        assert_eq!(removed.cell(0, 0), b"c");
+        removed.separator = b';';
+        let mut out = buffer::Buffer::new();
+        removed.serialize(&mut out).unwrap();
+        assert_eq!(out.value(), b"c;d;\n;;\n");
+        let mut tabs = csv_table::Table::new();
+        tabs.parse(b"one\ttwo\n", b'\t').unwrap();
+        assert_eq!(tabs.cell(0, 1), b"two");
+    }
+    #[test]
+    fn table_drafts_apply_once_and_undo_recovers_original_csv() {
+        let mut w = note(b"key,n\nz,2\na,1\n");
+        choose(&mut w, Tool::Table);
+        w.table.row = 1;
+        w.table.col = 1;
+        w.table.begin();
+        w.table.input.clear();
+        w.table.input.insert(b"9");
+        w.table.commit().unwrap();
+        w.table.sort().unwrap();
+        assert_eq!(w.notes.document.text.value(), b"key,n\nz,2\na,1\n");
+        w.table.apply(&mut w.notes).unwrap();
+        assert_eq!(w.notes.document.text.value(), b"key,n\na,1\nz,9\n");
+        w.notes.key(26);
+        assert_eq!(w.notes.document.text.value(), b"key,n\nz,2\na,1\n");
+        w.notes.key(25);
+        assert_eq!(w.notes.document.text.value(), b"key,n\na,1\nz,9\n");
+    }
+    #[test]
+    fn table_apply_refuses_changed_revision_identity_and_protected_notes() {
+        let mut w = note(b"a,b");
+        w.table.load(&w.notes).unwrap();
+        w.notes.apply_bytes(b"changed", true).unwrap();
+        assert!(w.table.apply(&mut w.notes).is_err());
+        assert_eq!(w.notes.document.text.value(), b"changed");
+        w.table.load(&w.notes).unwrap();
+        w.notes.locked = 1 << w.notes.notebook.active;
+        assert!(w.table.apply(&mut w.notes).is_err());
+        w.notes.locked = 0;
+        w.notes.notebook.labels[w.notes.notebook.active] += 1;
+        assert!(w.table.apply(&mut w.notes).is_err());
+    }
+    #[test]
+    fn table_cell_cancel_and_tab_commit_route_without_typing_into_notes() {
+        let mut w = note(b"a,b\n");
+        choose(&mut w, Tool::Table);
+        w.handle(E::Key(13));
+        w.table.input.clear();
+        w.handle(E::Key(b'x'));
+        w.handle(E::Key(27));
+        assert_eq!(w.table.table.cell(0, 0), b"a");
+        assert!(w.workbench.open);
+        w.handle(E::Key(13));
+        w.table.input.clear();
+        w.handle(E::Key(b'y'));
+        w.handle(E::Key(9));
+        assert_eq!(w.table.table.cell(0, 0), b"y");
+        assert_eq!(w.table.col, 1);
+        assert_eq!(w.notes.document.text.value(), b"a,b\n");
+    }
+    #[test]
+    fn invalid_table_load_blocks_all_mutations_except_separator_and_reload() {
+        let mut w = note(b"\"broken");
+        choose(&mut w, Tool::Table);
+        assert!(!w.table.ready);
+        let revision = w.notes.revision;
+        click(&mut w, desktop_suite::TABLE_ADD[0]);
+        assert!(!w.table.ready);
+        click(&mut w, workbench::RUN);
+        assert_eq!(w.notes.revision, revision);
+        w.notes.apply_bytes(b"a;b", true).unwrap();
+        w.table.table.separator = b';';
+        click(&mut w, desktop_suite::TABLE_ACTIONS[3]);
+        assert!(w.table.ready);
+        assert_eq!(w.table.table.cols, 2);
+    }
+    #[test]
+    fn table_selection_scrolls_in_both_dimensions_and_shape_buttons_work() {
+        let mut w = note(b"a,b\nc,d");
+        choose(&mut w, Tool::Table);
+        click(&mut w, desktop_suite::TABLE_ADD[0]);
+        click(&mut w, desktop_suite::TABLE_ADD[1]);
+        assert_eq!((w.table.table.rows, w.table.table.cols), (3, 3));
+        w.handle(E::Edit(keyboard::Edit::Home));
+        assert_eq!(w.table.col, 0);
+        w.handle(E::Navigate(keyboard::Navigation::PageUp));
+        assert_eq!(w.table.row, 0);
+        click(&mut w, desktop_suite::cell(1, 1));
+        assert_eq!((w.table.row, w.table.col), (1, 1));
+        click(&mut w, desktop_suite::TABLE_ACTIONS[0]);
+        assert_eq!(w.table.table.rows, 2);
+        assert_eq!(w.table.table.cell(1, 0), b"");
+    }
+    #[test]
+    fn comparison_full_equal_different_and_empty_are_distinct() {
+        let mut c = file_compare::Comparison::new();
+        assert_eq!(c.verdict(), file_compare::Verdict::Empty);
+        c.capture(identity(b"a"), &data(b"same", 4)).unwrap();
+        assert_eq!(c.verdict(), file_compare::Verdict::Equal);
+        c.capture(identity(b"b"), &data(b"sAme", 4)).unwrap();
+        assert_eq!(c.verdict(), file_compare::Verdict::Different);
+        assert_eq!(c.difference(0).unwrap().offset, 1);
+        assert_eq!(c.visit(|_| {}), 1);
+        c.clear();
+        c.capture(identity(b"empty"), &data(b"", 0)).unwrap();
+        assert_eq!(c.verdict(), file_compare::Verdict::Equal);
+    }
+    #[test]
+    fn equal_truncated_prefixes_never_claim_whole_file_equality() {
+        let mut c = file_compare::Comparison::new();
+        c.capture(identity(b"a"), &data(&[b'a'; 1024], 4096))
+            .unwrap();
+        c.capture(identity(b"b"), &data(&[b'a'; 1024], 4096))
+            .unwrap();
+        assert_eq!(c.verdict(), file_compare::Verdict::PrefixEqual);
+        assert_eq!(c.visit(|_| {}), 0);
+        assert!(
+            std::str::from_utf8(c.verdict_label())
+                .unwrap()
+                .contains("desconhecido")
+        );
+    }
+    #[test]
+    fn different_full_lengths_are_known_but_missing_prefix_bytes_are_not_fabricated() {
+        let mut c = file_compare::Comparison::new();
+        c.capture(identity(b"a"), &data(&[b'a'; 1024], 4096))
+            .unwrap();
+        c.capture(identity(b"b"), &data(&[b'a'; 1024], 2048))
+            .unwrap();
+        assert_eq!(c.verdict(), file_compare::Verdict::Different);
+        assert_eq!(c.visit(|_| {}), 0);
+        c.clear();
+        c.capture(identity(b"a"), &data(b"ab", 2)).unwrap();
+        c.capture(identity(b"b"), &data(b"abc", 3)).unwrap();
+        let d = c.difference(0).unwrap();
+        assert_eq!((d.offset, d.left, d.right), (2, None, Some(b'c')));
+    }
+    #[test]
+    fn comparison_pins_are_immutable_and_capture_failure_keeps_both_sources() {
+        let mut c = file_compare::Comparison::new();
+        let mut d = data(b"abc", 3);
+        c.capture(identity(b"a"), &d).unwrap();
+        d.bytes[0] = b'z';
+        c.capture(identity(b"b"), &d).unwrap();
+        assert_eq!(c.left.data.bytes[0], b'a');
+        let mut bad = d;
+        bad.error = Some("fault");
+        assert!(c.capture(identity(b"bad"), &bad).is_err());
+        assert_eq!(c.right.identity.name, name(b"b"));
+        c.pin().unwrap();
+        assert_eq!(c.left.identity.name, name(b"b"));
+        assert_eq!(c.verdict(), file_compare::Verdict::Equal);
+    }
+    #[test]
+    fn comparison_visits_the_last_captured_byte_and_bounds_selection() {
+        let mut c = file_compare::Comparison::new();
+        let a = data(&[0; 1024], 1024);
+        let mut b = a;
+        b.bytes[1023] = 255;
+        c.capture(identity(b"a"), &a).unwrap();
+        c.capture(identity(b"b"), &b).unwrap();
+        assert_eq!(c.difference(0).unwrap().offset, 1023);
+        assert_eq!(c.difference(1), None);
+    }
+    #[test]
+    fn comparison_report_has_names_and_scope_and_does_not_edit_a_note() {
+        let mut w = note(b"keep");
+        preview(&mut w, b"a", b"ABC");
+        choose(&mut w, Tool::FileCompare);
+        w.comparison
+            .capture(identity(b"b"), &data(b"AbC", 3))
+            .unwrap();
+        let revision = w.notes.revision;
+        click(&mut w, workbench::SECOND);
+        assert_eq!(w.notes.revision, revision);
+        let clip = w.notes.clips.entries[0].value();
+        let s = std::str::from_utf8(clip).unwrap();
+        assert!(s.contains("blk:a") && s.contains("blk:b") && s.contains("capturas"));
+        assert_eq!(w.notes.document.text.value(), b"keep");
+    }
+    #[test]
+    fn comparison_jump_requires_the_current_b_capture_and_preserves_reference() {
+        let mut w = note(b"keep");
+        preview(&mut w, b"a", b"abc");
+        choose(&mut w, Tool::FileCompare);
+        preview(&mut w, b"b", b"aBc");
+        choose(&mut w, Tool::FileCompare);
+        click(&mut w, workbench::RUN);
+        assert!(!w.workbench.open);
+        assert!(w.files.preview.as_ref().unwrap().hex);
+        assert_eq!(w.comparison.left.identity.name, name(b"a"));
+        choose(&mut w, Tool::FileCompare);
+        w.files.preview.as_mut().unwrap().data.bytes[0] = b'Q';
+        click(&mut w, workbench::RUN);
+        assert!(w.workbench.open);
+        assert!(w.workbench.status.unwrap().contains("mudou"));
+    }
+    #[test]
+    fn comparison_clear_zeros_all_captures_and_the_report() {
+        let mut c = file_compare::Comparison::new();
+        c.capture(identity(b"private"), &data(b"secret", 6))
+            .unwrap();
+        c.make_report();
+        c.clear();
+        assert_eq!(c.verdict(), file_compare::Verdict::Empty);
+        assert!(
+            c.left
+                .data
+                .bytes
+                .iter()
+                .chain(c.right.data.bytes.iter())
+                .chain(c.report.bytes.iter())
+                .all(|&b| b == 0)
+        );
+    }
+    #[test]
+    fn comparison_refuses_missing_or_failed_files_without_switching_app() {
+        let mut w = note(b"notes");
+        choose(&mut w, Tool::FileCompare);
+        assert_eq!(w.active, actions::App::Notes);
+        assert_eq!(w.workbench.mode, Mode::Catalog);
+        assert!(w.workbench.status.is_some());
+    }
+    #[test]
+    fn five_new_catalog_entries_are_unique_and_old_tool_ordinals_stay_stable() {
+        assert_eq!(Tool::Units as usize, 15);
+        assert_eq!(Tool::Spaces as usize, 16);
+        assert_eq!(workbench::CATALOG.len(), 21);
+        for t in [
+            Tool::Spaces,
+            Tool::Profiles,
+            Tool::Recovery,
+            Tool::Table,
+            Tool::FileCompare,
+        ] {
+            assert_eq!(workbench::CATALOG.iter().filter(|e| e.tool == t).count(), 1);
+            assert!(desktop_suite::supported(t));
+        }
+    }
+    #[test]
+    fn new_panels_and_badges_are_full_and_strip_equivalent_in_both_themes() {
+        for theme in theme::THEMES {
+            for tool in [
+                Tool::Spaces,
+                Tool::Profiles,
+                Tool::Recovery,
+                Tool::Table,
+                Tool::FileCompare,
+            ] {
+                let mut w = note(b"name,n\nz,2\na,1\n");
+                w.notes.checkpoint().unwrap();
+                if tool == Tool::FileCompare {
+                    preview(&mut w, b"a", b"abc");
+                    w.comparison
+                        .capture(identity(b"b"), &data(b"ABC", 3))
+                        .unwrap();
+                }
+                choose(&mut w, tool);
+                let mut full = U55Pixels::new();
+                u65_scene(&w, &mut full, theme);
+                desktop_suite::space_badge(&w, &mut full, theme);
+                let mut strips = U55Pixels::new();
+                for top in (0..600).step_by(24) {
+                    strips.top = top;
+                    strips.bottom = (top + 24).min(600);
+                    u65_scene(&w, &mut strips, theme);
+                    desktop_suite::space_badge(&w, &mut strips, theme);
+                }
+                assert_eq!(full.pixels, strips.pixels, "{tool:?}");
+                assert!(full.pixels[480000..].iter().all(|&x| x == 0xdeadbeef));
+            }
+        }
+    }
+    #[test]
+    fn buttons_and_cards_have_disjoint_hit_areas_and_labels_fit() {
+        let buttons = [desktop_suite::AUX, workbench::SECOND, workbench::RUN];
+        for (i, a) in buttons.iter().enumerate() {
+            for b in &buttons[..i] {
+                assert!(a.x >= b.x + b.width || b.x >= a.x + a.width);
+            }
+        }
+        for (i, label) in [b"+ Linha" as &[u8], b"+ Coluna", b"Ordenar"]
+            .iter()
+            .enumerate()
+        {
+            assert!(fonts::UI.measure(label) + 16 <= desktop_suite::TABLE_ADD[i].width);
+        }
+        for i in 0..4 {
+            let a = desktop_suite::space_card(i);
+            assert!(a.x + a.width <= 692 && a.y + a.height <= 438);
+        }
+    }
+    #[test]
+    fn long_cell_fields_scroll_the_caret_and_clip_to_their_rectangle() {
+        let mut w = note(&[b'W'; 128]);
+        choose(&mut w, Tool::Table);
+        w.table.begin();
+        for t in theme::THEMES {
+            let mut end = U55Pixels::new();
+            u65_scene(&w, &mut end, t);
+            w.table.input.cursor = 0;
+            let mut start = U55Pixels::new();
+            u65_scene(&w, &mut start, t);
+            let mut changed = 0;
+            for y in 0..600 {
+                for x in 0..800 {
+                    let i = y * 800 + x;
+                    if end.pixels[i] != start.pixels[i] {
+                        changed += 1;
+                        assert!((136..664).contains(&x) && (171..194).contains(&y));
+                    }
+                }
+            }
+            assert!(changed > 0);
+            w.table.input.cursor = 128;
+        }
+    }
+}

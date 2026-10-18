@@ -20,6 +20,9 @@ pub enum Command {
     Copy(crate::file_copy::Source, [u8; 32]),
 }
 pub struct Workspace {
+    pub profiles: crate::visual_profiles::Profiles,
+    pub table: crate::csv_table::Editor,
+    pub comparison: crate::file_compare::Comparison,
     pub workbench: crate::workbench::Panel,
     pub calculator: crate::calculator::Calculator,
     pub(crate) pointer_capture: Option<crate::pointer_capture::Capture>,
@@ -44,6 +47,9 @@ pub struct Workspace {
 impl Workspace {
     pub const fn new() -> Self {
         Self {
+            profiles: crate::visual_profiles::Profiles::new(),
+            table: crate::csv_table::Editor::new(),
+            comparison: crate::file_compare::Comparison::new(),
             workbench: crate::workbench::Panel::new(),
             calculator: crate::calculator::Calculator::new(),
             pointer_capture: None,
@@ -502,6 +508,13 @@ impl Workspace {
                 return Command::Paint;
             }
         } else {
+            if self.notes.document.text.len != 0 {
+                if let Err(error)=self.notes.checkpoint() {
+                    self.notes.status=Some(error);
+                    if let Some(d)=self.dialog.as_mut(){d.error=Some(error);}
+                    return Command::Paint;
+                }
+            }
             self.notes.reset();
         }
         self.dialog = None;
@@ -627,6 +640,7 @@ impl Workspace {
     pub fn paint(&self, pixels: &mut impl Pixels, theme: &Theme) {
         if self.session.visible.is_none() {
             crate::components::base(pixels, theme, self.session.layout());
+            crate::canvas::rounded(pixels,200,224,400,104,16,crate::canvas::Paint::Solid(theme.palette.paper),crate::canvas::Paint::Wallpaper(theme.wallpaper));
             controls::text(pixels, theme, 268, 260, b"A tua area de trabalho", false);
             controls::text(
                 pixels,
@@ -636,6 +650,7 @@ impl Workspace {
                 b"F8 pesquisa aplicacoes. F10 mostra as vistas.",
                 true,
             );
+            if self.workbench.open { crate::workbench::paint(self,pixels,theme); }
             return;
         }
         crate::components::scene_with_hint(pixels, theme, self.session.layout(), self.hint());

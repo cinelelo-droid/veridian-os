@@ -16,6 +16,7 @@ pub fn choice(index: usize) -> Rect {
     Rect::new(232 + (index % 2) * 250, 192, 222, 160)
 }
 pub struct Preferences {
+    pub theme_index: usize,
     pub accent: u8,
     pub information: bool,
     pub focused: usize,
@@ -25,6 +26,7 @@ pub struct Preferences {
 impl Preferences {
     pub const fn new() -> Self {
         Self {
+            theme_index: 0,
             accent: 0,
             information: false,
             focused: 0,

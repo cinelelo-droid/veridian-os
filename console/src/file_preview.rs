@@ -10,7 +10,7 @@ pub const CAPACITY: usize = 1024;
 pub const READ_MAX: u64 = 64 * 1024;
 pub const COLUMNS: usize = 68;
 pub const LINES: usize = 15;
-const HEX_WIDTH: usize = 12;
+pub const HEX_WIDTH: usize = 12;
 const HEX: &[u8; 16] = b"0123456789ABCDEF";
 
 #[derive(Clone, Copy)]

@@ -32,6 +32,10 @@ pub enum Control {
     Maximize,
 }
 pub struct Session {
+    pub space: usize,
+    homes: [usize; 7],
+    focus: [Option<App>; 4],
+    pub names: [crate::buffer::Buffer<24>; 4],
     states: [State; 7],
     maximized: [bool; 7],
     recent: [App; 7],
@@ -47,6 +51,10 @@ fn index(app: App) -> usize {
 impl Session {
     pub const fn new() -> Self {
         Self {
+            space: 0,
+            homes: [0; 7],
+            focus: [Some(App::Terminal), None, None, None],
+            names: [crate::buffer::Buffer::new(); 4],
             states: [
                 State::Open,
                 State::Closed,
@@ -64,15 +72,91 @@ impl Session {
         }
     }
     pub fn state(&self, app: App) -> State {
-        self.states[index(app)]
+        if self.homes[index(app)] == self.space {
+            self.states[index(app)]
+        } else {
+            State::Closed
+        }
     }
     pub fn open(&mut self, app: App) {
+        if self.states[index(app)] != State::Closed && self.homes[index(app)] != self.space {
+            self.switch_space(self.homes[index(app)]);
+        }
+        self.homes[index(app)] = self.space;
         self.states[index(app)] = State::Open;
         let at = self.recent.iter().position(|&a| a == app).unwrap();
         self.recent.copy_within(0..at, 1);
         self.recent[0] = app;
         self.visible = Some(app);
         self.panel = Panel::None;
+    }
+    pub fn home(&self, app: App) -> usize {
+        self.homes[index(app)]
+    }
+    pub fn space_count(&self, space: usize) -> usize {
+        APPS.iter()
+            .filter(|&&a| self.homes[index(a)] == space && self.states[index(a)] != State::Closed)
+            .count()
+    }
+    pub fn space_name(&self, space: usize) -> &[u8] {
+        if space >= 4 {
+            return b"";
+        }
+        if self.names[space].len != 0 {
+            return self.names[space].value();
+        }
+        [b"Principal" as &[u8], b"Trabalho", b"Estudo", b"Livre"][space]
+    }
+    pub fn rename_space(&mut self, space: usize, name: &[u8]) -> Result<(), &'static str> {
+        if space >= 4
+            || name.is_empty()
+            || name.len() > 24
+            || name.iter().all(|&b| b == b' ')
+            || name.iter().any(|b| !(32..=126).contains(b))
+        {
+            return Err("Nome: 1 a 24 caracteres ASCII visiveis.");
+        }
+        self.names[space].clear();
+        self.names[space].insert(name);
+        Ok(())
+    }
+    fn fallback(&self) -> Option<App> {
+        self.recent
+            .iter()
+            .copied()
+            .find(|&a| self.state(a) == State::Open)
+    }
+    pub fn switch_space(&mut self, space: usize) -> bool {
+        if space >= 4 {
+            return false;
+        }
+        self.focus[self.space] = self.visible;
+        self.space = space;
+        self.visible = self.focus[space]
+            .filter(|&a| self.state(a) == State::Open)
+            .or_else(|| self.fallback());
+        self.panel = Panel::None;
+        self.selected = 0;
+        true
+    }
+    pub fn move_app(&mut self, app: App, space: usize) -> bool {
+        let i = index(app);
+        if space >= 4 || self.states[i] == State::Closed {
+            return false;
+        }
+        self.homes[i] = space;
+        for focus in &mut self.focus {
+            if *focus == Some(app) {
+                *focus = None;
+            }
+        }
+        if self.visible == Some(app) && space != self.space {
+            self.visible = self.fallback();
+        }
+        if space == self.space && self.states[i] == State::Open {
+            self.visible = Some(app);
+        }
+        true
     }
     pub fn control(&mut self, control: Control) -> Option<App> {
         let Some(app) = self.visible else { return None };

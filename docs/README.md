@@ -7,6 +7,7 @@ what it is and who it's for.
 ## User-facing
 
 - [U71_NATIVE_WORKBENCH.md](U71_NATIVE_WORKBENCH.md) — Oficina nativa: quinze grupos de implementação, ferramentas para documentos, inspeção de ficheiros e cálculo, com reserva de expansão medida.
+- [U72 — Espaços, perfis, recuperação, tabelas e comparação](U72_DESKTOP_SUITE.md) — Living native desktop guide.
 
 - [QUICKSTART.md](QUICKSTART.md) — the TCG boot path verbatim:
   prerequisites, the one-command run, expected output, the honesty

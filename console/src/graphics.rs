@@ -615,6 +615,7 @@ pub fn compose_step() {
             accept_files(workspace);
             wake_worker |= accept_document(workspace);
             let requested = THEME_REQUESTED.load(Ordering::Acquire);
+            workspace.preferences.theme_index = requested % theme::THEMES.len();
             if requested != APPLIED_THEME || workspace.preferences.access != APPLIED_ACCESS || workspace.preferences.accent != APPLIED_ACCENT {
                 workspace.pointer_capture = None;
                 desktop.set_accessible(theme::at_generation(requested),workspace.preferences.access);
@@ -635,6 +636,7 @@ pub fn compose_step() {
                 }
                 crate::components::toolbar(&mut strip,desktop.theme(),workspace.session.layout(),
                     workspace.session.visible.map(|app| app as u8).unwrap_or(255));
+                crate::desktop_suite::space_badge(workspace,&mut strip,desktop.theme());
                 desktop.readiness(&mut strip, READY);
                 workspace.launcher.paint(&mut strip, desktop.theme());
                 crate::session_view::paint(workspace,&mut strip,desktop.theme());
@@ -677,6 +679,20 @@ pub fn compose_step() {
                     print(" status=");print(workspace.workbench.status.unwrap_or("ready"));print("\n");
                 }
                 print("[STYLE] accent=");decimal(workspace.preferences.accent as usize);print(" colour=");decimal(desktop.theme().palette.accent as usize);print("\n");
+                print("[SUITE] space=");decimal(workspace.session.space+1);
+                print(" panel=");decimal(usize::from(workspace.workbench.open));
+                print(" checkpoints=");decimal(workspace.notes.recovery.len);
+                print(" table_rows=");decimal(workspace.table.table.rows);print(" table_cols=");decimal(workspace.table.table.cols);
+                print(" table_edit=");decimal(usize::from(workspace.table.editing));
+                print(" profile=");decimal(workspace.profiles.selected);print(" profile_theme=");decimal(workspace.profiles.draft.settings.theme);
+                print(" profile_accent=");decimal(workspace.profiles.draft.settings.accent as usize);print(" profile_caret=");decimal(usize::from(workspace.profiles.draft.settings.access.caret));
+                print(" compare=");decimal(workspace.comparison.verdict() as usize);print(" differences=");decimal(workspace.comparison.visit(|_|{}));print("\n");
+                print("[SPACES] current=");decimal(workspace.session.space+1);print(" views=");decimal(workspace.session.count());print(" files_home=");decimal(workspace.session.home(App::Files)+1);print(" notes_home=");decimal(workspace.session.home(App::Notes)+1);print("\n");
+                if workspace.workbench.open && workspace.workbench.mode==crate::workbench::Mode::Tool(crate::workbench::Tool::Table) {
+                    print("[TABLE] row=");decimal(workspace.table.row);print(" col=");decimal(workspace.table.col);print(" editing=");decimal(usize::from(workspace.table.editing));
+                    print(" value=");for &b in workspace.table.table.cell(workspace.table.row,workspace.table.col){let byte=if matches!(b,32..=126){b}else{b'.'};let a=[byte];if let Ok(s)=core::str::from_utf8(&a){print(s);}}
+                    print(" input=");for &b in workspace.table.input.value(){let byte=if matches!(b,32..=126){b}else{b'.'};let a=[byte];if let Ok(s)=core::str::from_utf8(&a){print(s);}}print("\n");
+                }
                 if workspace.active==App::Files {
                     print("[PLACES] mode=");decimal(workspace.files.places.mode as usize);print(" favorites=");decimal(workspace.files.places.favorite_count());print(" recent=");decimal(workspace.files.places.recent_count());print("\n");
                 }
@@ -859,6 +875,7 @@ pub fn compose_step() {
                         print("\n");
                     }
                 }
+                print("[DESKTOP] report complete\n");
             }
         }
     }

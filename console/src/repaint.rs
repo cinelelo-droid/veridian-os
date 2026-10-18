@@ -5,6 +5,7 @@ use crate::{actions::App, damage::Damage, layout::Rect, workspace::Workspace};
 const CONTENT: Rect = Rect::new(32, 100, 736, 400);
 
 pub struct Before {
+    space: usize,
     app: App,
     visible: Option<App>,
     overlay: bool,
@@ -16,6 +17,7 @@ pub struct Before {
 impl Before {
     pub fn new(w: &Workspace) -> Self {
         Self {
+            space: w.session.space,
             app: w.active,
             visible: w.session.visible,
             overlay: obscured(w),
@@ -29,6 +31,7 @@ impl Before {
     #[inline(never)]
     pub fn invalidate(self, w: &Workspace, damage: &mut Damage) {
         if self.app != w.active
+            || self.space != w.session.space
             || self.visible != w.session.visible
             || self.overlay
             || obscured(w)
@@ -45,7 +48,9 @@ impl Before {
     }
 }
 fn obscured(w: &Workspace) -> bool {
-    if w.workbench.open { return true; }
+    if w.workbench.open {
+        return true;
+    }
     if w.active == App::Notes && w.notes.tools.open {
         return true;
     }

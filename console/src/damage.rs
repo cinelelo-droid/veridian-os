@@ -95,11 +95,11 @@ impl Damage {
 }
 
 /// The same exclusive two-axis clip is used by native composition and host proofs.
-pub struct Clip<'a, P> {
+pub struct Clip<'a, P: ?Sized> {
     pub pixels: &'a mut P,
     pub area: Rect,
 }
-impl<P: crate::canvas::Pixels> crate::canvas::Pixels for Clip<'_, P> {
+impl<P: crate::canvas::Pixels + ?Sized> crate::canvas::Pixels for Clip<'_, P> {
     fn pixel(&mut self, x: usize, y: usize, colour: u32) {
         let (left, top, right, bottom) = self.bounds();
         if x >= left && x < right && y >= top && y < bottom {

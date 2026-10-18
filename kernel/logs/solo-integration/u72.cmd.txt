@@ -1,0 +1,9 @@
+TIMESTAMP: 2026-10-18 UTC
+RUNNER: Codex second implementation architect; native QEMU TCG, one CPU.
+BASE: 160bc11a1a49b02b9ce50570fa6b41c5de4263c6 (completed U71).
+BRANCH: feat/u72-desktop-suite
+COMMITS: track u72: (publication HEAD recorded in the outside-tree receipt).
+SCOPE: Five native desktop implementations: spaces, visual profiles, document recovery, transactional CSV/TSV tables and bounded binary file comparison.
+GATES: Pending final measurement; results and exact commands will be retained in kernel/logs/u72/validation.json and re-derived at delivery HEAD.
+DELIVERABLES: Production models, controller/view integration, regression fixtures, native observer, original captures and pinned receipts.
+NEVER_TOUCHED: kernel/src; shared/ frozen wires; device grants; document/file workers; loader reservations; font assets; normative docs/ring0; previous ledger rows; parked retention files.

@@ -44,6 +44,7 @@ pub fn tab_close(row: usize) -> Rect {
     Rect::new(48 + row * 162 + 132, 112, 20, 20)
 }
 pub struct Notes {
+    pub recovery: crate::recovery::Recovery,
     pub locked: u8,
     pub clips: crate::clipboard::Clips,
     pub tools: crate::text_tools::Panel,
@@ -107,6 +108,7 @@ impl Notes {
     }
     pub const fn new() -> Self {
         Self {
+            recovery: crate::recovery::Recovery::new(),
             locked: 0,
             clips: crate::clipboard::Clips::new(),
             tools: crate::text_tools::Panel::new(),
@@ -198,6 +200,9 @@ impl Notes {
         if self.pending.is_some() {
             return Err(crate::notebook::Refusal::Pending);
         }
+        if self.document.text.len != 0 && self.checkpoint().is_err() {
+            return Err(crate::notebook::Refusal::Recovery);
+        }
         if self.notebook.count() == 1 {
             self.reset();
             self.search.query.clear();
@@ -216,6 +221,36 @@ impl Notes {
             || (0..crate::notebook::CAPACITY).any(|i| {
                 i != self.notebook.active && self.notebook.live[i] && self.notebook.slots[i].dirty()
             })
+    }
+    pub fn checkpoint(&mut self) -> Result<(), &'static str> {
+        self.recovery.remember(
+            self.document.text.value(),
+            self.name,
+            self.notebook.labels[self.notebook.active],
+        )
+    }
+    pub fn restore_checkpoint(&mut self, index: usize) -> Result<(), &'static str> {
+        if index >= self.recovery.len {
+            return Err("Ponto de recuperacao indisponivel.");
+        }
+        self.new_tab().map_err(|e| e.message())?;
+        self.history.sync(&self.document, self.revision);
+        let result = self
+            .document
+            .replace(0, 0, self.recovery.entries[index].text.value());
+        self.edited(result);
+        self.status = Some("Ponto recuperado numa nova nota; origem preservada.");
+        Ok(())
+    }
+    pub fn copy_external(&mut self, bytes: &[u8]) -> Result<(), &'static str> {
+        Document::validate(bytes)?;
+        if bytes.len() > 1024 {
+            return Err("Area de transferencia: maximo de 1024 bytes.");
+        }
+        self.clipboard.clear();
+        self.clipboard.insert(bytes);
+        self.clips.push(bytes);
+        Ok(())
     }
     pub fn tab_hit(&self, x: usize, y: usize) -> Option<(usize, bool)> {
         let mut row = 0;

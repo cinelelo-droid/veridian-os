@@ -7,6 +7,7 @@ use crate::{
 pub const CAPACITY: usize = crate::edit_history::DOCUMENTS;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
+    Recovery,
     Full,
     Pending,
     Invalid,
@@ -14,6 +15,7 @@ pub enum Refusal {
 impl Refusal {
     pub fn message(self) -> &'static str {
         match self {
+            Self::Recovery => "Recuperacao indisponivel; documento mantido.",
             Self::Full => "Maximo de 4 notas abertas. Fecha um separador.",
             Self::Pending => "Espera pela gravacao deste documento.",
             Self::Invalid => "Separador indisponivel.",

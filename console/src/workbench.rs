@@ -37,6 +37,11 @@ pub enum Tool {
     HexView,
     Programmer,
     Units,
+    Spaces,
+    Profiles,
+    Recovery,
+    Table,
+    FileCompare,
 }
 pub struct Entry {
     pub tool: Tool,
@@ -124,6 +129,11 @@ pub const CATALOG: &[Entry] = &[
         title: b"Calculo: converter unidades exatas",
         detail: b"Exemplo: 12.5 km m. Ate seis casas; sem arredondamento.",
     },
+    Entry {tool: Tool::Spaces, title:b"Ambiente: espacos de trabalho", detail:b"Quatro espacos; muda, renomeia e move a vista ativa."},
+    Entry {tool: Tool::Profiles, title:b"Ambiente: perfis visuais", detail:b"Edita um rascunho, guarda quatro perfis e aplica quando quiseres."},
+    Entry {tool: Tool::Recovery, title:b"Notas: pontos de recuperacao", detail:b"Quatro copias da sessao; restaurar cria uma nova nota."},
+    Entry {tool: Tool::Table, title:b"Notas: editor de tabelas CSV", detail:b"CSV, ponto e virgula ou Tab. 16 linhas, 8 colunas; aplicar numa etapa."},
+    Entry {tool: Tool::FileCompare, title:b"Ficheiros: comparar capturas binarias", detail:b"Fixa A, abre outro ficheiro e compara B; prefixos nao provam igualdade."},
 ];
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
@@ -197,6 +207,7 @@ fn other_bytes(w: &Workspace) -> Option<&[u8]> {
         .then(|| crate::notebook_query::bytes(&w.notes, tab))
 }
 fn activate(w: &mut Workspace, tool: Tool) {
+    if crate::desktop_suite::supported(tool) { crate::desktop_suite::activate(w,tool);return; }
     if matches!(
         tool,
         Tool::Filter | Tool::Find | Tool::HexFind | Tool::Offset | Tool::HexView
@@ -443,6 +454,7 @@ fn navigate(w: &mut Workspace, key: Navigation) {
     }
 }
 pub fn handle(w: &mut Workspace, event: Event) -> Command {
+    if let Mode::Tool(tool)=w.workbench.mode {if crate::desktop_suite::supported(tool){return crate::desktop_suite::handle(w,tool,event);}}
     match event {
         Event::Key(27) => {
             if w.workbench.mode == Mode::Catalog {
@@ -543,6 +555,7 @@ pub fn paint(w: &Workspace, p: &mut dyn Pixels, t: &Theme) {
         Mode::Tool(tool) => CATALOG.iter().find(|e| e.tool == tool).unwrap().detail,
     };
     controls::name_label(p, 128, 144, detail, 544, t.palette.muted, paper);
+    if let Mode::Tool(tool)=s.mode {if crate::desktop_suite::supported(tool){crate::desktop_suite::paint(w,tool,p,t);return;}}
     let editable = matches!(
         s.mode,
         Mode::Catalog
