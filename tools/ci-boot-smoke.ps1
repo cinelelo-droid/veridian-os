@@ -548,8 +548,15 @@ $MarkerProfiles = [ordered]@{
     # alive marker while fully drained, bounded free+realloc recovery,
     # free-all restoring the baseline, then the normal boot chain
     # (initramfs -> loader spawn -> ring-3 init -> registry spawn) is the
-    # post-exhaustion liveness proof. verdict=FAIL sits in the global
-    # reject-marker list; any panic/wedge stops the chain and fails closed.
+    # post-exhaustion liveness proof. Between 'alive' and the recovery
+    # markers, the mid-op refusal ladder proves the boundary one layer
+    # up: with the PMM drained, freeing K = 1..3 frames makes the real
+    # create_new_vspace telemetry arm take PMM `None` mid-build — each
+    # rung must return None with the pool back at exactly K (pre-fix the
+    # arm was an expect() that would have panicked the kernel here), and
+    # the K = 4 control must create + destroy with all 4 frames back.
+    # verdict=FAIL sits in the global reject-marker list; any
+    # panic/wedge stops the chain and fails closed.
     'lane09-frame-exhaust' = @(
         '[BOOT] VeridianOS Bootloader',
         '[KERN] VeridianOS boot',
@@ -561,6 +568,8 @@ $MarkerProfiles = [ordered]@{
         're-refused=yes',
         'consistent-drained=yes',
         '[LANE09] frame-exhaustion: alive post-refusal',
+        '[LANE09] frame-exhaustion: mid-op-refusal refused=3/3 restored=yes',
+        '[LANE09] frame-exhaustion: mid-op-recovery create-ok=yes restored=yes',
         'realloc-ok=',
         '[LANE09] frame-exhaustion: recovered',
         'verdict=PASS',
