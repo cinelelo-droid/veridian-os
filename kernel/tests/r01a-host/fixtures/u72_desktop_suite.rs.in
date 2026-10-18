@@ -751,4 +751,29 @@ mod u72 {
             w.table.input.cursor = 128;
         }
     }
+    #[test]
+    fn profile_control_glyphs_blend_with_the_control_background() {
+        let mut w = workspace::Workspace::new();
+        choose(&mut w, Tool::Profiles);
+        w.profiles.select(1);
+        for t in theme::THEMES {
+            let mut p = U55Pixels::new();
+            u65_scene(&w, &mut p, t);
+            let glyph = fonts::UI.glyph(b'E').unwrap();
+            let mut tested = 0;
+            for y in 0..glyph.height {
+                for x in 0..glyph.width {
+                    let alpha = glyph.coverage[y * glyph.width + x];
+                    if alpha > 0 && alpha < 255 && glyph.x + x < glyph.advance {
+                        assert_eq!(
+                            p.pixels[(216 + glyph.y + y) * 800 + 524 + glyph.x + x],
+                            canvas::blend(t.palette.muted, t.palette.menu, alpha)
+                        );
+                        tested += 1;
+                    }
+                }
+            }
+            assert!(tested > 0);
+        }
+    }
 }

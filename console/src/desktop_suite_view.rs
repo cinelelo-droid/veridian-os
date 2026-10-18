@@ -228,7 +228,15 @@ pub fn paint(w: &Workspace, t: Tool, p: &mut dyn Pixels, theme: &Theme) {
                     3 => b"B Cursor forte",
                     _ => b"U Usar configuracao atual",
                 };
-                text(p, theme, r.x + 8, r.y + 8, label, false);
+                controls::name_label(
+                    p,
+                    r.x + 8,
+                    r.y + 8,
+                    label,
+                    192,
+                    theme.palette.ink,
+                    Paint::Solid(theme.palette.menu),
+                );
                 let value = match i {
                     0 => crate::theme::THEMES[d.theme].name,
                     1 => crate::appearance::label(d.accent),
@@ -248,7 +256,15 @@ pub fn paint(w: &Workspace, t: Tool, p: &mut dyn Pixels, theme: &Theme) {
                     }
                     _ => b"",
                 };
-                text(p, theme, r.x + 200, r.y + 8, value, true);
+                controls::name_label(
+                    p,
+                    r.x + 200,
+                    r.y + 8,
+                    value,
+                    140,
+                    theme.palette.muted,
+                    Paint::Solid(theme.palette.menu),
+                );
             }
             controls::button(p, theme, AUX, b"Repor perfis", false);
             controls::button(p, theme, SECOND, b"Guardar perfil", false);
