@@ -27,10 +27,10 @@ def git(*argv):
 
 
 def main():
-    run = SCRATCH / 'u71-verified-tcg'
+    run = SCRATCH / 'u71-delivery-tcg'
     session = json.loads((run / 'session.json').read_text())
     image = json.loads((run / 'image.json').read_text())
-    command = json.loads((SCRATCH / 'u71-verified-command.json').read_text())
+    command = json.loads((SCRATCH / 'u71-delivery-command.json').read_text())
     assert session['verdict'] == 'PASS' and session['backend'] == 'TCG' and session['smp'] == 1
     assert not session['dirty'] and command['exit'] == 0 and command['head'] == session['head']
     completed=next(r for r in session['commands']if r.get('native_workbench_complete'))
@@ -67,8 +67,8 @@ def main():
         keep(run/name, 'tcg/'+name)
     for name in ['serial.raw.log','build.log','qemu.stderr.log']:
         keep(run/name, 'tcg/'+name+'.gz', True)
-    keep(SCRATCH/'u71-verified-command.json', 'tcg/command.json')
-    keep(SCRATCH/'u71-verified.log', 'tcg/runner.log.gz', True)
+    keep(SCRATCH/'u71-delivery-command.json', 'tcg/command.json')
+    keep(SCRATCH/'u71-delivery.log', 'tcg/runner.log.gz', True)
     keep(SCRATCH/'u71-qemu-version.log','tcg/qemu-version.log.gz',True)
     for source, name in [(run/'stage/console.elf','console.elf.gz'), (run/'esp/EFI/veridian/init.elf','init.elf.gz')]:
         keep(source,'tcg/'+name,True)
@@ -179,6 +179,20 @@ def main():
     keep(SCRATCH/'u71-observer-mapping-interruption.json','findings/observer-mapping/interruption.json')
     for p in sorted(mapping.glob('*.png')):
         keep(p,'findings/observer-mapping/'+p.name)
+    synchronization=SCRATCH/'u71-verified-tcg'
+    sync_session=json.loads((synchronization/'session.json').read_text())
+    sync_image=json.loads((synchronization/'image.json').read_text())
+    assert sync_session['verdict']=='BOUND' and not sync_session['dirty']
+    for name,digest in sync_image['source_sha256'].items():
+        assert sha(git('show',sync_session['head']+':'+name))==digest,name
+    for name in ['session.json','image.json']:
+        keep(synchronization/name,'findings/observer-synchronization/'+name)
+    for name in ['serial.raw.log','qemu.stderr.log']:
+        keep(synchronization/name,'findings/observer-synchronization/'+name+'.gz',True)
+    keep(SCRATCH/'u71-verified-command.json','findings/observer-synchronization/command.json')
+    keep(SCRATCH/'u71-verified.log','findings/observer-synchronization/runner.log.gz',True)
+    for p in sorted(synchronization.glob('*.png')):
+        keep(p,'findings/observer-synchronization/'+p.name)
     protected=['kernel/src','shared','shell','tmpfs','userland_rt','libveridian','registry','pm','user','manifest','Cargo.toml','agent.ld','console/assets','docs/ring0','conformance/abi-freeze-1.0.manifest.txt']
     assert not git('diff',BASE,'--',*protected)
     previous=git('show',BASE+':TRACK-U-NATIVE-USERLAND.md')

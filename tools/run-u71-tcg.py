@@ -232,8 +232,12 @@ def exercise(session, records):
         capture('files-byte-inspector', [title('Ficheiros: ir para byte e inspecionar'),
             ('terminal-mono', 136, 238, '69', palette['ink'], palette['paper']),
             ('terminal-mono', 136, 294, '45', palette['ink'], palette['paper'])])
-        choose('alternar vista', None, app='f2')
-        choose('alternar vista', None, app='f2')
+        # F2 may overtake queued mouse input. A generic preview receipt also
+        # exists while the catalog is open; require each actual mode change
+        # before sending the next application shortcut.
+        for mode in ('text', 'hex'):
+            start = choose('alternar vista', None, app='f2')
+            session.expect(f'[FILES] preview name=hello.txt bytes=49 captured=49 page=0 mode={mode} status=ready'.encode(), start, 120)
         start = tap('f2')
         session.expect(b'[FILES] preview name=hello.txt bytes=49 captured=49 page=0 mode=hex status=ready', start, 120)
         first = importlib.import_module('run-u58-tcg').hex_line(b'VERIDIAN-D1-FILE-CONTENT-0 hello from virtio-blk\n', 0)
