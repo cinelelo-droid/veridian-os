@@ -32,6 +32,8 @@ param(
     [switch]$Whpx,        # Enable Windows Hypervisor Platform acceleration (crucial for nested VMX)
     [switch]$WhpxBaseCpu, # Use QEMU CPU model 'base' with WHPX when 'max' trips OVMF
     [switch]$StorageD1,   # Build + boot the D1 storage profile (virtio-blk + blk provider + vfs server)
+    [switch]$GcpSerial,   # Build kernel with gcp-serial,gcp-exec and map COM2 to a TCP chardev for the GCP host driver
+    [int]$GcpPort = 4445, # TCP port for the COM2 GCP chardev (server=on,wait=off)
     [int]$Memory = 256    # RAM in MiB
 )
 
@@ -362,6 +364,11 @@ if ($IommuProgram) {
 if ($StorageD1) {
     $kernelFeatureList += "storage-d1"
 }
+if ($GcpSerial) {
+    # GCP-over-COM2 bridge: GuestChannel bound to the physical second
+    # serial port; gcp-exec arms the draft EXEC_COMMAND dispatch stub.
+    $kernelFeatureList += @("gcp-serial", "gcp-exec")
+}
 $kernelFeatures = $kernelFeatureList -join ","
 if ($resolvedLinuxKernelPath) {
     $kernelInfo = Get-Item -LiteralPath $resolvedLinuxKernelPath
@@ -477,6 +484,9 @@ if ($CpuHost) {
 if ($Whpx -and $WhpxBaseCpu) {
     Write-Host "[QEMU] WHPX CPU model override: base" -ForegroundColor Cyan
 }
+if ($GcpSerial) {
+    Write-Host "[QEMU] GCP bridge: COM2 -> tcp:127.0.0.1:$GcpPort (server,nowait); drive with tools\gcp-bridge-drive.ps1 -Port $GcpPort" -ForegroundColor Cyan
+}
 Write-Host "[QEMU] Serial output below:" -ForegroundColor Cyan
 Write-Host "----------------------------------------------------" -ForegroundColor DarkGray
 
@@ -486,6 +496,15 @@ $qemuArgs = @(
     "-no-reboot",
     "-no-shutdown"
 )
+if ($GcpSerial) {
+    # Second -serial backend = physical COM2 (0x2F8) — the gcp-serial
+    # bridge's wire. server=on,wait=off lets QEMU boot before the host
+    # driver connects; the kernel retransmits HELLO while it waits.
+    $qemuArgs += @(
+        "-chardev", "socket,id=gcp1,host=127.0.0.1,port=$GcpPort,server=on,wait=off",
+        "-serial", "chardev:gcp1"
+    )
+}
 if ($MachineQ35 -or $IntelIommu) {
     $qemuArgs += @("-machine", "q35")
 }

@@ -148,6 +148,13 @@ impl SerialPort {
         }
     }
 
+    /// Raw line-status snapshot — bounded diagnostics for polled
+    /// transports (the gcp-serial bridge heartbeat prints this so a silent
+    /// wire run can tell "pump dead" from "no bytes delivered").
+    pub fn lsr(&self) -> u8 {
+        unsafe { inb(self.base + LINE_STATUS_REG) }
+    }
+
     /// Wait until the transmitter holding register is empty, then send a byte.
     pub fn write_byte(&self, byte: u8) {
         unsafe {

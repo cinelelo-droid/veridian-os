@@ -102,6 +102,13 @@ guest-control = []
 # (EXEC_COMMAND/EXEC_OUTPUT payload schemas + adapter glue + ENOSYS stub
 # dispatch). PROPOSAL ONLY — default off; no execution path exists.
 gcp-exec = ["guest-control", "veridian-shared/gcp-exec"]
+# Lane 05 QEMU-reachable GCP transport: binds a GuestChannel to the
+# machine's physical COM2 (0x2F8, polled) so a host-side tool behind a
+# QEMU second `-serial` chardev can run the HELLO/exec session end-to-end
+# without a nested guest. BSP-idle-loop pump; fail-closed SKIP when the
+# port is absent. Combine with `gcp-exec` for the exec surface; without it
+# extension frames stay refused per the draft contract.
+gcp-serial = ["guest-control"]
 hypervisor-vmx = ["hypervisor-common"]
 hypervisor-svm = ["hypervisor-common"]
 hypervisor = ["hypervisor-vmx", "hypervisor-svm"]
