@@ -42,14 +42,15 @@
 //! ## Marker chain (ordered; `verdict=FAIL` is a global reject marker)
 //!
 //! ```text
-//! [LANE09] frame-exhaustion: begin baseline=<F0>
+//! [LANE09] frame-exhaustion: begin baseline=<F0> largest-order=<L0>
 //! [LANE09] frame-exhaustion: alloc-until-refusal count=<N> residual=<R>
 //! [LANE09] frame-exhaustion: refusal=clean re-refused=yes consistent-drained=yes
+//! [LANE09] frame-exhaustion: frag drained largest-order=-1 free=0
 //! [LANE09] frame-exhaustion: alive post-refusal
 //! [LANE09] frame-exhaustion: mid-op-refusal refused=3/3 restored=yes
 //! [LANE09] frame-exhaustion: mid-op-recovery create-ok=yes restored=yes
 //! [LANE09] frame-exhaustion: freed=<K> realloc-ok=<K>
-//! [LANE09] frame-exhaustion: recovered baseline=<F0> free=<F1> consistent=yes
+//! [LANE09] frame-exhaustion: recovered baseline=<F0> free=<F1> largest-order=<L1> consistent=yes
 //! [LANE09] frame-exhaustion: verdict=PASS
 //! ```
 //!
@@ -97,10 +98,19 @@ pub fn run() {
     let mut head: u64 = 0;
     let mut drained: u64 = 0;
     let baseline;
+    let baseline_largest;
     {
         let mut pmm = PMM.lock();
         baseline = pmm.free_frames();
-        crate::serial_println!("[LANE09] frame-exhaustion: begin baseline={}", baseline);
+        // LANE-09 order>0 observability: record the largest satisfiable
+        // order now so the drained/recovered markers can show the
+        // transition. -1 == fully drained pool (the [MM] frag shape).
+        baseline_largest = pmm.largest_free_order().map_or(-1i64, |o| o as i64);
+        crate::serial_println!(
+            "[LANE09] frame-exhaustion: begin baseline={} largest-order={}",
+            baseline,
+            baseline_largest
+        );
         loop {
             match pmm.allocate(0) {
                 Some(addr) => {
@@ -139,6 +149,17 @@ pub fn run() {
             if re_refused { "yes" } else { "no" },
             if consistent { "yes" } else { "no" }
         );
+        // Order>0 fragmentation surface at the boundary: with zero free
+        // frames the largest satisfiable order must collapse to -1.
+        let drained_largest = pmm.largest_free_order().map_or(-1i64, |o| o as i64);
+        crate::serial_println!(
+            "[LANE09] frame-exhaustion: frag drained largest-order={} free={}",
+            drained_largest,
+            pmm.free_frames()
+        );
+        if drained_largest != -1 {
+            problems += 1;
+        }
         // (c) alive under total exhaustion: serial + PMM lock cycle work
         // with zero free frames held.
         crate::serial_println!("[LANE09] frame-exhaustion: alive post-refusal");
@@ -310,16 +331,25 @@ pub fn run() {
             returned += 1;
         }
         let free_after = pmm.free_frames();
+        // Full free-all on the drained pool must coalesce back to AT
+        // LEAST the baseline largest order. It can legitimately exceed
+        // it: coalescing may merge buddy pairs ACROSS adjacent UEFI
+        // regions that init decomposed separately. The accounting check
+        // (free_after == baseline) stays exact; the order check is a
+        // lower bound only.
+        let recovered_largest = pmm.largest_free_order().map_or(-1i64, |o| o as i64);
         let consistent = pmm.verify_reservations(&[]).is_ok()
             && free_after == baseline
-            && returned == drained;
+            && returned == drained
+            && recovered_largest >= baseline_largest;
         if !consistent {
             problems += 1;
         }
         crate::serial_println!(
-            "[LANE09] frame-exhaustion: recovered baseline={} free={} consistent={}",
+            "[LANE09] frame-exhaustion: recovered baseline={} free={} largest-order={} consistent={}",
             baseline,
             free_after,
+            recovered_largest,
             if consistent { "yes" } else { "no" }
         );
     }
