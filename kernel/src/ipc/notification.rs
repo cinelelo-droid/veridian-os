@@ -68,7 +68,7 @@ impl Notification {
         }
     }
 
-    fn pop_wait(&mut self) -> Option<usize> {
+    fn pop_wait(&mut self) -> Option<PoppedPeer> {
         // L03-IPC: skip stale heads — a waiter that died (delete path),
         // was suspended, or already left the wait before
         // `remove_thread_from_ipc_queues` ran is unlinked and dropped,
@@ -76,20 +76,28 @@ impl Notification {
         // the head leaves no readable forward link: the rest of the
         // queue is unrecoverable, so the queue is truncated (same rule
         // the endpoint pops apply).
+        //
+        // The returned `PoppedPeer` pins the slot's generation at pop
+        // time — the signal path must pass it to the generation-gated
+        // `unblock_thread_at` (and re-check it before writing
+        // `notification_bits`) so a slot recycled between dequeue and
+        // wake is never spuriously resumed.
         loop {
             let idx = self.head?;
 
-            let (next, live) = if let Some(ref entry) = *THREADS[idx].lock() {
-                (
-                    entry.tcb.next_blocked,
-                    !entry.tcb.dying
-                        && entry.tcb.state == ThreadState::BlockedOnNotification,
-                )
-            } else {
-                self.head = None;
-                self.tail = None;
-                return None;
-            };
+            let (next, live, generation) =
+                if let Some(ref entry) = *THREADS[idx].lock() {
+                    (
+                        entry.tcb.next_blocked,
+                        !entry.tcb.dying
+                            && entry.tcb.state == ThreadState::BlockedOnNotification,
+                        entry.tcb.generation,
+                    )
+                } else {
+                    self.head = None;
+                    self.tail = None;
+                    return None;
+                };
 
             if let Some(next_idx) = next {
                 if let Some(ref mut entry) = *THREADS[next_idx].lock() {
@@ -107,7 +115,7 @@ impl Notification {
             }
 
             if live {
-                return Some(idx);
+                return Some(PoppedPeer { idx, generation });
             }
             // Stale head dropped — loop and try the new head.
         }
@@ -167,8 +175,13 @@ impl Notification {
         true
     }
 
-    /// Set bits in the notification word and return the first waiting thread (if any).
-    pub fn signal(&mut self, bits: u64) -> Option<usize> {
+    /// Set bits in the notification word and pop the first waiting
+    /// thread (if any), returning its `PoppedPeer` receipt — index plus
+    /// the generation pinned at unlink.  Callers gate every later touch
+    /// (word drain, `notification_bits` store, unblock) on that receipt:
+    /// a waiter that dies or is recycled between pop and wake must never
+    /// consume the word or be spuriously resumed.
+    pub fn signal(&mut self, bits: u64) -> Option<PoppedPeer> {
         self.word |= bits;
         if self.word != 0 {
             self.pop_wait()
@@ -236,17 +249,34 @@ impl Notification {
             self.word = 0;
             Some(val)
         } else {
-            // L03-IPC: the eligibility gate runs BEFORE the state write —
-            // a refused `push_wait` must never leave the caller in
-            // BlockedOnNotification with no queue link behind it (that
-            // wait arms no IPC timeout, so the hang would be unbounded).
-            // Some(0) reports an empty word: a bounded spurious wake
-            // rather than a deadlock over a stale-link inconsistency.
-            let eligible = if let Some(ref entry) = *THREADS[thread_idx].lock() {
-                !entry.tcb.dying
-                    && self.head != Some(thread_idx)
-                    && entry.tcb.prev_blocked.is_none()
-                    && entry.tcb.next_blocked.is_none()
+            // L15-IPC: repair dead-link residue BEFORE the eligibility
+            // gate. A thread calling `wait` is RUNNING, so it cannot hold
+            // a live wait-queue link — links still set are residue from a
+            // wait that ended without an unlink (queue-truncation orphan,
+            // suspend mid-wait). `remove_thread` performs the clean unlink
+            // when the link is reachable from this queue's head (repairing
+            // neighbour pointers); `begin_ipc_wait` then clears whatever
+            // dead fields remain so the push below cannot be refused into
+            // a linkless block. A dying thread still refuses — a bounded
+            // spurious wake rather than a parked thread nobody can wake.
+            let linked = self.head == Some(thread_idx)
+                || THREADS[thread_idx]
+                    .lock()
+                    .as_ref()
+                    .map(|entry| {
+                        entry.tcb.prev_blocked.is_some() || entry.tcb.next_blocked.is_some()
+                    })
+                    .unwrap_or(false);
+            if linked {
+                self.remove_thread(thread_idx);
+            }
+            let eligible = if let Some(ref mut entry) = *THREADS[thread_idx].lock() {
+                if entry.tcb.dying || self.head == Some(thread_idx) {
+                    false
+                } else {
+                    entry.tcb.begin_ipc_wait();
+                    true
+                }
             } else {
                 false
             };

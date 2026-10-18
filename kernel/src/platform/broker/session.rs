@@ -66,16 +66,26 @@ impl<const MAX_RANGES: usize, S, D> DriverSession<MAX_RANGES, S, D> {
     }
 
     /// S6 (INV-SYM): store a broker-issued MMIO grant in the session
-    /// bundle. Single grant per session — re-delivery is rejected.
+    /// bundle. Lane-08 (MSI-X multi-BAR): up to
+    /// [`MAX_MMIO_GRANTS_PER_DEVICE`](super::resource::MAX_MMIO_GRANTS_PER_DEVICE)
+    /// DISTINCT grants per session — re-receiving an already-carried
+    /// grant is a duplicate delivery and rejected, as is a receive into
+    /// a full bundle. The broker-side `deliver_mmio` bound is what makes
+    /// two distinct grants to one device issuable at all.
     pub fn receive_mmio(&mut self, grant: super::resource::MMIOGrant) -> Result<(), BrokerError> {
         if !grant.matches(self.id, self.generation) {
             return Err(BrokerError::ResourceGrantMismatch);
         }
-        if self.bundle.mmio.is_some() {
+        if self.bundle.mmio.iter().any(|held| *held == Some(grant)) {
             return Err(BrokerError::ResourceAlreadyDelivered);
         }
-        self.bundle.mmio = Some(grant);
-        Ok(())
+        for slot in self.bundle.mmio.iter_mut() {
+            if slot.is_none() {
+                *slot = Some(grant);
+                return Ok(());
+            }
+        }
+        Err(BrokerError::ResourceAlreadyDelivered)
     }
 
     pub fn receive_irq(&mut self, grant: super::resource::IRQGrant) -> Result<(), BrokerError> {

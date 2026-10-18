@@ -30,6 +30,9 @@ mod platform;
 mod sched;
 mod serial;
 mod syscall;
+mod irqmutex;
+#[cfg(feature = "l04-stall-dump")]
+mod l04_stall_dump;
 // R0.5 (Phase 14): unconditional Vm-family object model — creation fails
 // closed without a compiled hypervisor-* backend feature.
 mod vm;
@@ -48,8 +51,8 @@ use veridian_shared::BootInfo;
 pub static mut BOOT_INFO: Option<&'static BootInfo> = None;
 
 #[cfg(feature = "iommu-smoke")]
-static IOMMU_SMOKE_TOPOLOGY: spin::Mutex<pci::topology::PciTopology> =
-    spin::Mutex::new(pci::topology::PciTopology::new());
+static IOMMU_SMOKE_TOPOLOGY: irqmutex::IrqMutex<pci::topology::PciTopology> =
+    irqmutex::IrqMutex::new(pci::topology::PciTopology::new());
 
 #[cfg(feature = "boot-trace")]
 fn log_syscall_frame_layout() {
@@ -234,6 +237,12 @@ fn run_phase11a_probe(boot_info: &'static BootInfo) {
                         .unwrap_or(&empty_mcfg);
                     virtio::boot_selftest::run_boot_test(mcfg_entries, &topology);
                 }
+                // Step 9 PREP: bounded map/unmap/flush round-trip +
+                // fault-path self-test, after broker ownership and before
+                // user-space — and AFTER the virtio attach above, which is
+                // what brings translation live on the covering unit
+                // (lane-08: the pre-attach site could only ever SKIP).
+                iommu::run_selftest();
             }
         }
         Err(err) => {
@@ -837,6 +846,17 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
 
     // ── Phase 7: Memory Management (PMM + VMM + Heap) ─────────────────
     mm::init(boot_info);
+
+    // LANE-09 live frame-exhaustion boundary proof (feature
+    // `lane09-frame-exhaustion-probe`, default off): drains the PMM
+    // through the real order-0 alloc path to a clean refusal, verifies
+    // drained-state bookkeeping + bounded recovery, frees everything,
+    // then prints verdict=PASS/FAIL for the lane09-frame-exhaust marker
+    // profile. Runs here — PMM + direct map live, IRQs unarmed, single
+    // thread — so the held window cannot starve a concurrent allocator.
+    #[cfg(feature = "lane09-frame-exhaustion-probe")]
+    mm::exhaustion_probe::run();
+
     syscall::init_telemetry_page();
 
     // Switch the kernel stack to use the direct map instead of the identity map.
@@ -886,7 +906,7 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
         match arch::x86_64::hypervisor::launch_linux_guest_smoke() {
             Ok(report) => {
                 kprintln!(
-                    "[HYP-LINUX] smoke complete: result={:?} payload={} attempted={} entry_failed={} uart={} linux_version={} init={} panic={} exits={} cpuid={} io={} msr={} ept={} hlt={} unknown={} uart_bytes={} uart_lines={} failure={:#x} first_port={:#x} first_msr={:#x} first_exit={:#x}",
+                    "[HYP-LINUX] smoke complete: result={:?} payload={} attempted={} entry_failed={} uart={} linux_version={} init={} userspace={} payload_done={} panic={} exits={} cpuid={} io={} msr={} ept={} hlt={} unknown={} uart_bytes={} uart_lines={} failure={:#x} first_port={:#x} first_msr={:#x} first_exit={:#x}",
                     report.result,
                     report.payload_present,
                     report.vm_entry_attempted,
@@ -894,6 +914,8 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
                     report.uart_output_seen,
                     report.linux_version_seen,
                     report.init_reached,
+                    report.userspace_seen,
+                    report.payload_done_seen,
                     report.guest_panic_seen,
                     report.exit_count,
                     report.cpuid_exits,
@@ -1245,6 +1267,13 @@ fn ipc_self_test() {
         for idx in 4..=7 {
             let mut thread = sched::scheduler::THREADS[idx].lock();
             *thread = None;
+            drop(thread);
+            // LANE-11: the slot-free contract is the same one
+            // `delete_thread` upholds — release any TCB-object binding
+            // naming the freed index (none exist for these dummies, but
+            // the invariant is uniform: a freed slot never leaves a
+            // bound_thread pair behind).
+            crate::cap::space::unbind_tcb_objects_for_thread(idx);
         }
     }
 

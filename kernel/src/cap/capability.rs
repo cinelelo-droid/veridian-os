@@ -31,6 +31,16 @@ pub struct ObjectHandle {
     pub generation: u32,
 }
 
+/// L13-6: the unattributed CSpace-owner stamp. Registry ids are 1-based,
+/// so `id == 0` can never name a live slot — this is the
+/// kernel-owned/bootstrap class every `owner_cspace_root` starts from:
+/// exempt from owner-scoped quotas, never a sweep candidate, and dead
+/// to the generation-exact `slot_matches_handle` probe.
+pub const OWNER_ROOT_NONE: ObjectHandle = ObjectHandle {
+    id: 0,
+    generation: GEN_NONE,
+};
+
 /// R-19-1 (§1.3): which registry table a `CapType` resolves to. `Frame` and
 /// `IoMem` share the `frames` table — the identity triple is `(table,
 /// index, generation)`, and both tags map to `TableId::Frame`.

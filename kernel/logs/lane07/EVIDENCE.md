@@ -13,7 +13,7 @@ clients:
    LOOKUP returns `NOT_FOUND` normally — the naming server keeps serving.
 2. **Lazy liveness: a dead service's binding does NOT stay valid.** On
    the LOOKUP path the registry probes the binding's recorded owner TID
-   via `SYS_TCB_STATE` (syscall 70 — read-only, cap-free; the TID is the
+   via `SYS_TCB_STATE` (syscall 71 — read-only, cap-free; the TID is the
    kernel-delivered `sender_tid` already disclosed at REGISTER, and TIDs
    are monotonic so a recycled slot can never alias the probe target).
    A dead owner (absent slot, `dying`, or permanently `Inactive`) means
@@ -46,11 +46,22 @@ clients:
 ## QEMU gate evidence
 
 `run-gate.ps1` (this directory) drives `tools/ci-boot-smoke.ps1` with a
-30-marker ordered profile plus `-ExtraShellSteps`.
+25-marker ordered profile plus `-ScriptedShell -ExtraShellSteps`
+(the 73-step interactive chain: console alive after both kills).
 
-Latest run: **RESULT: PASS — all 30 ordered markers observed; all 7
-shell responses and fresh prompts observed** (build 4.1s + boot 25.0s;
-all L07 markers by ~8s, L07-REV at ~22.5s, L07-EMB done ~24.1s).
+Post-merge note (integration fc3b4b3): `[L07-EMB]` —
+`validate_multi_process`, the embedded registry_srv twin — moved behind
+init's `boot-self-tests` feature with the rest of the destructive
+bootstrap diagnostics, so it no longer runs on the normal boot this
+gate drives (it still compiles + runs under the apex diagnostic
+profile). The `[L07-REV]` revoke-drain fixture is non-destructive
+(fresh endpoint slots 162/163, owned TCBs 164/165, cleaned up) and now
+runs inline on the normal init path right after the `[L07]` lifecycle
+proof, before the llm_agent spawn.
+
+Latest run: **RESULT: PENDING** — see below; marker phase previously
+verified 25/25 with all four `[L07-REV]` lines at ~9.7s on the merged
+tree.
 
 Key serial lines (see `qemu-lifecycle-pass.serial.txt`):
 
@@ -73,16 +84,16 @@ Key serial lines (see `qemu-lifecycle-pass.serial.txt`):
 182  [L07] supervisor deregister OK; dead-name lookup -> not-found
 183  [L07] lifecycle PASS
 ...
-440  [L07-REV] endpoints revoked with waiters parked
-441  [L07-REV] parked receiver -> SYS_ERR_IPC_PEER_DEAD
-442  [L07-REV] queued sender -> SYS_ERR_IPC_PEER_DEAD
-443  [L07-REV] revoke-drain PASS
-...
-508-531  [L07-EMB] ... embedded registry_srv twin: same sequence —
-         denied → kill → survives → lazy tombstone → persists →
-         dependent send PEER_DEAD → respawn re-register + echo
-         roundtrip → supervisor dereg → [L07-EMB] lifecycle PASS
+     [L07-REV] endpoints revoked with waiters parked
+     [L07-REV] parked receiver -> SYS_ERR_IPC_PEER_DEAD
+     [L07-REV] queued sender -> SYS_ERR_IPC_PEER_DEAD
+     [L07-REV] revoke-drain PASS
 ```
+
+([L07-EMB] — the embedded registry_srv twin running the same lifecycle
+sequence inside init — lives behind the `boot-self-tests` feature on
+the merged tree; earlier pre-merge captures of it remain in
+`qemu-lifecycle-pass.serial.txt`.)
 
 Files:
 - `qemu-lifecycle-pass.serial.txt` — full serial capture (chardev logfile)
@@ -107,6 +118,48 @@ fixture's dependent CALL both timed out under the agent lookup flood,
 because both calls were delivered via the chained pop path while the
 registry was busy.
 
+## Second kernel defect: revoke/orphan dead-object queue wedge
+
+`object_referenced` counts only live capability references — a thread
+parked on an endpoint's intrusive send/recv queue (or a notification's
+wait queue) is invisible to it. So `SYS_CNODE_REVOKE` of the last cap —
+or any orphan/reclaim sweep (`destroy_cspace`, `destroy_cspace_handle`,
+`destroy_cspace_self_exit`, `drain_pending_reclaim`) — could free an
+endpoint/notification while waiters stayed linked on it. With no cap
+left resolving to the object and no deadline armed, every waiter wedged
+permanently; recycled TCBs could also retain stale intrusive links.
+
+Fix (`kernel/src/cap/space.rs`, `kernel/src/ipc/endpoint.rs`,
+`kernel/src/ipc/notification.rs`):
+
+- `free_residual_object` now runs `IpcEndpoint::object_dead_drain` /
+  `Notification::object_dead_drain` before clearing the object slot:
+  latch `server_dead`, clear `last_receiver`/reply state, unlink every
+  queue entry (stale/dying ones included — links are never left
+  behind), stamp each LIVE waiter's saved frame `rax` with
+  `SYS_ERR_IPC_PEER_DEAD` (senders also get `pending_send_error` so the
+  SYS_SEND resume path returns the typed error), and collect
+  `{idx, generation}` wake receipts into `PENDING_IPC_WAKES`.
+- `drain_ipc_wakes()` runs after the `CAP_SPACE` lock drops on every
+  reclaim entry point — success AND error/partial-teardown paths —
+  calling `scheduler::unblock_thread_at_gen` so a stale receipt can't
+  wake a recycled thread slot. No wake ever fires under CAP_SPACE.
+- A committed in-flight rendezvous (`pending_ipc` staged, waiter
+  already popped) is NOT an ordinary queue entry and is left alone —
+  its delivery completes; the reply-side liveness pairing owns the
+  rest.
+
+### Multi-mint semantics (object lifetime, not cap identity)
+
+Revoking one of several independent caps to an endpoint removes only
+that authority: the object lives, waiters stay parked. An independent
+cap in a foreign CNode — not just CDT children — keeps the object
+alive. Draining happens exactly when the LAST authority disappears
+(final cap revoke, or a parent CDT-subtree revoke that removes every
+remaining cap). Pinned by `revoke_non_last_cap_leaves_waiter_parked`
+and `revoke_parent_subtree_drains_endpoint` in
+`lane07_revoke_drain.rs`.
+
 ## Gate-script defect found and fixed
 
 `tools/ci-boot-smoke.ps1`: the scripted-shell matcher normalized the
@@ -118,9 +171,9 @@ shell was healthy, the match was not. The reply window now strips all
 
 ## Host tests
 
-`kernel/tests/r01a-host/src/lane07_service_lifecycle.rs` (16 tests):
+`kernel/tests/r01a-host/src/lane07_service_lifecycle.rs` (19 tests):
 registry state-machine model + source pins covering the ABI constants
-(including `SYS_TCB_STATE = 70` in both twins), the scheduler's
+(including `SYS_TCB_STATE = 71` in both twins), the scheduler's
 `tid_state_if_live` fold and its dispatch arm, libveridian
 `DeregisterRequest` + `tcb_state`, registry.elf owner/deny contract and
 lazy-liveness LOOKUP arm, the embedded twin's shared swap-remove,
@@ -131,14 +184,27 @@ dead-waiter handling, fixture ordering, the supervisor respawn
 sequence, and the reply-link pairing contract
 (`kernel_chained_caller_reply_link_is_paired`).
 
+`kernel/tests/r01a-host/src/lane07_revoke_drain.rs` (17 tests):
+endpoint/notification `object_dead_drain` unit coverage (lone parked
+receiver, queued senders, stale/dead entries unlinked without wake,
+committed in-flight `pending_ipc` left alone, generation-gated wake
+receipts) plus REAL `CAP_SPACE` integration runs through
+`revoke_cap_in_slot` — last-cap receiver/sender drains, parent-CDT
+subtree drain, non-last independent-cap retention, notification waiter
+drain — and source pins wiring every reclaim entry point
+(`revoke_cap_in_slot`, `destroy_cspace`, `destroy_cspace_handle`,
+`destroy_cspace_self_exit`, `drain_pending_reclaim`) to the post-lock
+`drain_ipc_wakes()` call, with `SYS_CNODE_REVOKE` routed through the
+global helper.
+
 Run from a neutral directory (workspace `.cargo/config.toml` build-std
 leaks otherwise):
 
 ```
 env RUST_MIN_STACK=16777216 cargo test \
     --manifest-path kernel/tests/r01a-host/Cargo.toml \
-    lane07_service_lifecycle
-# 16 passed; 0 failed
+    lane07_
+# 36 passed; 0 failed  (19 service_lifecycle + 17 revoke_drain)
 ```
 
 ## Protocol additions
@@ -146,7 +212,7 @@ env RUST_MIN_STACK=16777216 cargo test \
 - `OP_DEREGISTER = 4` and `DeregisterRequest` in `libveridian/src/ipc.rs`
 - `REGISTRY_CMD_DEREGISTER`, `REGISTRY_SUPERVISOR_BADGE`,
   `REGISTRY_STATUS_DENIED` in `shared/src/syscall_abi.rs`
-- `SYS_TCB_STATE = 70` in `shared/src/syscall_abi.rs` +
+- `SYS_TCB_STATE = 71` in `shared/src/syscall_abi.rs` +
   `kernel/src/syscall/abi.rs` (dense-append), the
   `tid_state_if_live` predicate in `kernel/src/sched/scheduler.rs`,
   the dispatch arm in `kernel/src/syscall/mod.rs`, and the

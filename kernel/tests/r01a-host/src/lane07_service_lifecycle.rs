@@ -344,8 +344,8 @@ mod tests {
         ));
         assert!(abi.contains("pub const REGISTRY_STATUS_DENIED: u64 = 5;"));
         // The probe verb the lazy sweep runs on — dense numbering puts
-        // it at 70, appended after the DMA-reserved pair.
-        assert!(abi.contains("pub const SYS_TCB_STATE: u64 = 70;"));
+        // it at 71, appended after SYS_VSPACE_DESTROY (70).
+        assert!(abi.contains("pub const SYS_TCB_STATE: u64 = 71;"));
     }
 
     /// The kernel twin carries the same constant (the abi_gates
@@ -356,7 +356,7 @@ mod tests {
     fn kernel_tcb_state_probe_folds_death() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let abi = read_src("kernel/src/syscall/abi.rs");
-        assert!(abi.contains("pub const SYS_TCB_STATE: u64 = 70;"));
+        assert!(abi.contains("pub const SYS_TCB_STATE: u64 = 71;"));
 
         let sched = read_src("kernel/src/sched/scheduler.rs");
         let f = sched
@@ -382,7 +382,7 @@ mod tests {
         let flat: String = dispatch.chars().filter(|c| !c.is_whitespace()).collect();
         assert!(
             flat.contains("SYS_TCB_STATE=>{"),
-            "syscall 70 has its own dispatch arm"
+            "syscall 71 has its own dispatch arm"
         );
         assert!(
             flat.contains("scheduler::tid_state_if_live(frame.rdi)"),
@@ -640,7 +640,10 @@ mod tests {
         let f = sched
             .find("pub fn delete_thread(")
             .expect("delete_thread exists");
-        let body = &sched[f..f + 2500];
+        // Window sized for integration's comment-dense delete_thread:
+        // the SEC-15/L14 preflight gates push `dying = true` ~2.9k chars
+        // past the signature.
+        let body = &sched[f..f + 4500];
         assert!(
             body.contains("dying = true") && body.contains("remove_thread_from_ipc_queues"),
             "delete must mark dying AND purge IPC wait-queues"
@@ -694,6 +697,27 @@ mod tests {
                     "queued caller conversion at byte {} must pair reply_thread",
                     pos
                 );
+                conversions += 1;
+            }
+            cursor = pos + 1;
+        }
+        // L15 structure: most queued-caller conversions go through
+        // `reply_wait::begin(&mut tcb.state, &mut tcb.reply_thread, ..)` —
+        // the helper pairs state+link atomically, so a literal
+        // `tcb.state = BlockedOnReceive` never appears at those sites.
+        // Count every begin() call inside a peer-conversion window as a
+        // paired site by construction.
+        let mut cursor = 0usize;
+        while let Some(off) = src[cursor..].find("reply_wait::begin(") {
+            let pos = cursor + off;
+            let window_start = pos.saturating_sub(600);
+            let window_end = (pos + 400).min(src.len());
+            let window = &src[window_start..window_end];
+            if window.contains("next_idx")
+                || window.contains("sender_idx")
+                || window.contains("rx_idx")
+                || window.contains("server_idx")
+            {
                 conversions += 1;
             }
             cursor = pos + 1;
@@ -990,9 +1014,19 @@ mod tests {
         let sc = read_src("kernel/src/syscall/mod.rs");
         assert!(
             sc.matches("SendResult::PeerDead => SYS_ERR_IPC_PEER_DEAD").count()
+                + sc.matches("SendResult::PeerDead => break SYS_ERR_IPC_PEER_DEAD").count()
                 + sc.matches("Some(SendResult::PeerDead) => SYS_ERR_IPC_PEER_DEAD").count()
+                + sc.matches("Some(SendResult::PeerDead) => {").count()
                 >= 2,
             "SYS_SEND and SYS_CALL both surface PeerDead"
+        );
+        // Integration note: the merged send paths exit through
+        // `break`/`break 'rendezvous` (labeled loop forms), so the arm
+        // shapes above count the semantic surface, not one spelling. The
+        // typed error must still reach the caller in both paths:
+        assert!(
+            sc.matches("SYS_ERR_IPC_PEER_DEAD").count() >= 3,
+            "PEER_DEAD reaches SYS_SEND, SYS_CALL, and at least one publish path"
         );
         assert!(
             sc.matches("let server_live =").count() >= 2,

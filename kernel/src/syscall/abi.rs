@@ -8,7 +8,7 @@
 //! (there is no SYS_SPAWN). The user-space contract twin is
 //! `shared/src/syscall_abi.rs` — the drift gate keeps both in sync.
 
-use spin::Mutex;
+use crate::irqmutex::IrqMutex as Mutex;
 
 /// System Call Numbers
 pub const SYS_YIELD: u64 = 0;
@@ -130,9 +130,40 @@ pub const SYS_DMA_DOMAIN_GETFAULT: u64 = 66;
 /// the reserved block under the R0.6 §4.6 design amendment —
 /// owner notification was always design-sanctioned; this is its verb.
 pub const SYS_DMA_DOMAIN_BIND_NOTIFICATION: u64 = 67;
-/// 68–69 reserved; never allocate without a design-doc amendment.
-pub const SYS_DMA_RESERVED_68: u64 = 68;
-pub const SYS_DMA_RESERVED_69: u64 = 69;
+/// `DmaDomain::invalidate(domain, iova, len)` — §6.6/F-19: explicit
+/// domain-scoped IOTLB invalidation. RDI=domain_cptr (WRITE)
+/// RSI=iova RDX=len, both page-aligned with len > 0. The domain must
+/// hold a materialized IOMMU domain (`iommu_domain`) in `GuestCandidate`
+/// state with bound authority; the invalidation issues through the real
+/// backend ops (AMD-Vi `INVALIDATE_IOMMU_PAGES` S=0 ranged / S=1 whole
+/// domain; VT-d domain-selective IOTLB_IVT with DID + ECAP drain bits)
+/// with bounded polls — `HardwareTimeout` on expiry, fail-closed
+/// `UnsupportedBackend` when no unit covers. No bookkeeping mutation
+/// precedes the hardware proof. Allocated from the reserved block under
+/// the `DMA_DETACH_REPOINT_CONTRACT` §5 amendment.
+pub const SYS_DMA_DOMAIN_INVALIDATE: u64 = 68;
+/// `DmaDevice::quiesce(device_cptr)` — §5: device-side quiesce proof
+/// before domain teardown (closes the posted-transaction residual of
+/// detach). RDI=device_cptr (WRITE on the `VirtioDevice` cap) and the
+/// domain's LIVE attachment record for the device. Issues the
+/// device-model stop (virtio transport reset), drains the IOMMU event
+/// log for pending faults, THEN clears the armed-queue table — no
+/// bookkeeping mutates before the hardware proof. `UnsupportedBackend`
+/// on device families with no quiesce primitive and where the event
+/// drain cannot be proven.
+pub const SYS_DMA_DEVICE_QUIESCE: u64 = 69;
+
+/// `VSpace::destroy` — RDI=vspace_root (a PML4 physical address returned
+/// by `SYS_VSPACE_CREATE`) → `0` / `MAX`. Owner-exact: the caller's
+/// CSpace root must still own the `CREATED_VSPACES` record, so an agent
+/// tears down only the address spaces it created; the record-present +
+/// owner-match + affinity/`destroying`/`walk_pins` claim is the same
+/// atomic check the orphan sweep uses. Callers run it AFTER their cap
+/// revokes have unmapped the leaf frames — `unmap_frame_translations`
+/// pins the live record while it walks, so destroying first would
+/// strand every leaf frame as a `SYS_ERR_RECLAIM_RETAINED` orphan.
+/// Allocated past the reserved R0.6 block (68–69 stay reserved).
+pub const SYS_VSPACE_DESTROY: u64 = 70;
 
 // ── Lane-07 service liveness ─────────────────────────────────────────
 /// `Tcb::state` probe keyed by TID — `SYS_TCB_STATE(tid)`: RDI = tid →
@@ -144,7 +175,7 @@ pub const SYS_DMA_RESERVED_69: u64 = 69;
 /// so a recycled slot can never alias the probe target. Backing verb for
 /// the registry's lazy-liveness sweep (a dead binding's endpoint is a
 /// dead letter, so the lookup tombstones it instead of resolving).
-pub const SYS_TCB_STATE: u64 = 70;
+pub const SYS_TCB_STATE: u64 = 71;
 
 // ── C1/C3 (PLAN-PHASE7 7.4): typed IPC errors ──────────────────────────
 //
@@ -292,15 +323,102 @@ pub(crate) const FRAME_OBJECT_SIZE_BITS_4K: u8 = 12;
 /// bare object id — the IRQ path revalidates object generation + edge
 /// under the use-side `CAP_SPACE` hold, so a recycled slot or a revoked
 /// binding cap can never be signalled.
+///
+/// Lane-08 IRQ stage-1: `delivery` records HOW the irq value reaches the
+/// CPU. `IoApic` (the only kind before stage-1) is a redirection-table
+/// line — dispatch masks it, `SYS_IRQ_ACK` unmasks it, dead-binding
+/// sweeps re-mask it. `Msix` is a message-signalled delivery whose
+/// device writes straight to the LAPIC: there is no RTE to mask, so all
+/// three ioapic touch-points skip it. The irq field is then purely a
+/// bookkeeping key — `interrupt_dispatch` still recovers it as
+/// `vector - IRQ_BASE`, which is exactly how the MSI-X table was
+/// programmed.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum IrqDelivery {
+    /// IOAPIC redirection-table line: dispatch masks, ack unmasks,
+    /// sweep re-masks.
+    IoApic,
+    /// Message-signalled (MSI-X) delivery: no RTE exists; the token was
+    /// claimed by [`claim_msix_token`] before the driver could bind it.
+    Msix,
+}
+
 #[derive(Clone)]
 pub struct BoundInterrupt {
     pub irq: u8,
     pub notification: crate::cap::capability::Capability,
     pub badge: u64,
+    pub delivery: IrqDelivery,
 }
 
 pub static BOUND_INTERRUPTS: Mutex<[Option<BoundInterrupt>; 16]> =
     Mutex::new([const { None }; 16]);
+
+/// Lane-08 IRQ stage-1: IRQ tokens whose delivery is message-signalled
+/// (MSI-X) rather than an IOAPIC line. Claimed by the virtio boot path
+/// the moment the device's table entry is armed, BEFORE the ring-3
+/// driver's `SYS_INTERRUPT_BIND` can reach the token — so the bind arm
+/// records an `IrqDelivery::Msix` binding instead of programming a stray
+/// masked RTE for a GSI that will never fire. Only tokens inside the
+/// hardware-dispatch arm (`vector - IRQ_BASE ∈ 1..=15`) are claimable:
+/// `claim_msix_token` refuses anything else, which also bounds the
+/// registry against token-vs-GSI collisions outside the dispatch arm.
+///
+/// Boot-phase contract: claims run during `run_boot_test` before STI and
+/// before userspace, so the "claimed before bind" ordering holds by
+/// construction. The claim also refuses a token already present in
+/// `BOUND_INTERRUPTS`, keeping a late/double claim from silently
+/// reinterpreting a live IOAPIC binding.
+static MSIX_IRQ_TOKENS: Mutex<[Option<u8>; 8]> = Mutex::new([const { None }; 8]);
+
+/// Reserve `token` as a message-signalled IRQ bookkeeping key.
+/// Returns false if the token is out of the dispatchable range
+/// (`vector - 32 ∈ 1..=15` ⇒ token ∈ 1..=15), already claimed, already
+/// bound, or the registry is full.
+pub fn claim_msix_token(token: u8) -> bool {
+    if token == 0 || token > 15 {
+        return false;
+    }
+    {
+        let registry = BOUND_INTERRUPTS.lock();
+        if registry
+            .iter()
+            .flatten()
+            .any(|bound| bound.irq == token)
+        {
+            return false;
+        }
+    }
+    let mut tokens = MSIX_IRQ_TOKENS.lock();
+    if tokens.iter().flatten().any(|t| *t == token) {
+        return false;
+    }
+    for slot in tokens.iter_mut() {
+        if slot.is_none() {
+            *slot = Some(token);
+            return true;
+        }
+    }
+    false
+}
+
+/// Whether `irq` is a claimed message-signalled token (dispatch, bind,
+/// ack, and dead-binding sweeps all consult this before touching the
+/// IOAPIC).
+pub fn irq_is_msix(irq: u8) -> bool {
+    MSIX_IRQ_TOKENS
+        .lock()
+        .iter()
+        .flatten()
+        .any(|t| *t == irq)
+}
+
+/// Test reset for the host suite: clear claimed tokens. The production
+/// path claims at most once at boot, so no kernel code clears this.
+#[cfg(test)]
+pub fn reset_msix_tokens() {
+    *MSIX_IRQ_TOKENS.lock() = [const { None }; 8];
+}
 
 /// L13-2: drop an IRQ binding whose notification cap is dead — owner-
 /// death reclamation for the BOUND_INTERRUPTS table, which otherwise
@@ -329,7 +447,11 @@ pub(crate) fn unbind_irq_if_dead(irq: u8, notification: &crate::cap::capability:
     for slot in registry.iter_mut() {
         let Some(bound) = slot else { continue };
         if bound.irq == irq && bound.notification.object_handle() == notification.object_handle() {
-            crate::arch::x86_64::ioapic::mask(irq);
+            // Msix bindings own no redirection entry — masking here would
+            // poke a GSI the device never used (lane-08 IRQ stage-1).
+            if bound.delivery == IrqDelivery::IoApic {
+                crate::arch::x86_64::ioapic::mask(irq);
+            }
             *slot = None;
             return true;
         }
@@ -351,7 +473,11 @@ pub fn sweep_dead_irq_bindings() -> usize {
             continue;
         }
         let irq = bound.irq;
-        crate::arch::x86_64::ioapic::mask(irq);
+        // Msix bindings own no redirection entry — skip the mask write
+        // (lane-08 IRQ stage-1; IOAPIC lines keep mask-before-drop).
+        if bound.delivery == IrqDelivery::IoApic {
+            crate::arch::x86_64::ioapic::mask(irq);
+        }
         *slot = None;
         freed += 1;
     }

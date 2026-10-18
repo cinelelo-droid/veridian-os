@@ -22,7 +22,7 @@
 use super::address::{DIRECT_MAP_OFFSET, PAGE_SIZE, PhysAddr};
 use super::frame::{FrameAllocator, PhysFrame};
 use core::sync::atomic::{AtomicBool, Ordering};
-use spin::Mutex;
+use crate::irqmutex::IrqMutex as Mutex;
 
 /// Number of orders: 0 (4 KiB) through 10 (4 MiB).
 const MAX_ORDER: usize = 11;

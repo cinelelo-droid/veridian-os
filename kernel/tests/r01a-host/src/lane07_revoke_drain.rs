@@ -26,8 +26,8 @@
 //!     stamping runs under CAP_SPACE, the generation-gated
 //!     `unblock_thread_at_gen` runs only after the lock drops, on every
 //!     reclaim entry point (`revoke_cap_in_slot`, `destroy_cspace`,
-//!     `destroy_cspace_handle`, `drain_pending_reclaim`) — error paths
-//!     included.
+//!     `destroy_cspace_handle`, `destroy_cspace_self_exit`,
+//!     `drain_pending_reclaim`) — error paths included.
 //!
 //! Two halves, same convention as `lane07_service_lifecycle`:
 //!   1. Model/policy tests over the production endpoint, notification,
@@ -310,6 +310,50 @@ mod tests {
         assert_eq!(links(1), (None, None));
         assert_eq!(ep.send_head(), None);
         assert_eq!(ep.recv_head(), None);
+    }
+
+    /// In-flight rendezvous (task case 3): a receiver whose delivery
+    /// already committed is OFF the endpoint queue when the object dies
+    /// — `send` popped it and the syscall layer staged `pending_ipc`.
+    /// The drain neither stamps nor wakes it: its committed delivery
+    /// completes normally, and the queued CALL sender it would reply to
+    /// waits on `reply_thread` (thread-to-thread), which the receiver's
+    /// own death sweep (`fail_dead_ipc_peers`) — not this drain — owns.
+    /// What the drain must do here is fail the still-QUEUED waiter.
+    #[test]
+    fn object_dead_drain_leaves_inflight_delivery_alone() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        install_threads();
+        let mut ep = IpcEndpoint::new();
+        park_receiver(&mut ep, 1);
+
+        // Sender 2's delivery pops receiver 1 — the rendezvous commits.
+        match ep.send(2, MessageRegisters::one_word(9, 0xAB), 0) {
+            SendResult::Delivered { receiver_idx, .. } => assert_eq!(receiver_idx, 1),
+            _ => panic!("expected delivery to the parked receiver"),
+        }
+        assert_eq!(
+            ep.take_last_delivered().map(|p| p.idx),
+            Some(1),
+            "the committed pop receipt names the delivered receiver"
+        );
+        assert_eq!(ep.recv_head(), None, "delivered receiver off the queue");
+
+        // The object dies mid-rendezvous: receiver 1 holds a committed
+        // delivery and is not on any queue of this endpoint.
+        let mut woken: heapless::Vec<PoppedPeer, MAX_THREADS> = heapless::Vec::new();
+        let n = ep.object_dead_drain(SYS_ERR_IPC_PEER_DEAD, &mut woken);
+        assert_eq!(n, 0, "no still-queued waiter to fail");
+        assert!(woken.is_empty(), "in-flight receiver is never re-failed");
+        assert_eq!(tcb(1, |t| t.pending_send_error), None);
+
+        // A waiter that re-parks on the dying object still wedges without
+        // the drain — park a fresh receiver and prove the drain finds it.
+        park_receiver(&mut ep, 3);
+        let mut woken: heapless::Vec<PoppedPeer, MAX_THREADS> = heapless::Vec::new();
+        let n = ep.object_dead_drain(SYS_ERR_IPC_PEER_DEAD, &mut woken);
+        assert_eq!(n, 1);
+        assert_eq!(woken[0].idx, 3);
     }
 
     // ── Reclaim-path integration (real CAP_SPACE revoke + free) ────────
@@ -751,10 +795,19 @@ mod tests {
             destroy_h.find("drain_ipc_wakes();").is_some(),
             "destroy_cspace_handle drains wakes"
         );
+        // SYS_PROCESS_EXIT's self-teardown runs the same reclaim pass —
+        // a merge that adds a CAP_SPACE-holding destroy/revoke entry
+        // point without the post-lock drain re-opens the wedge.
+        let destroy_se =
+            &src[src.find("pubfndestroy_cspace_self_exit(").expect("self-exit destroy fn")..];
+        assert!(
+            destroy_se.find("drain_ipc_wakes();").is_some(),
+            "destroy_cspace_self_exit drains wakes"
+        );
         // Sweep-side coverage too: the reclaim drain and its host mirror
         // wake waiters a swept endpoint freed.
         assert!(
-            src.matches("drain_ipc_wakes();").count() >= 4,
+            src.matches("drain_ipc_wakes();").count() >= 5,
             "drain_ipc_wakes called at every CAP_SPACE-release reclaim site"
         );
     }

@@ -19,6 +19,22 @@
 //!
 //! The agent memory-grant untyped slots live in
 //! [`crate::syscall_abi::AGENT_MEM_UNTYPED_SLOTS`] (same contract status).
+//!
+//! Policy note (lane-09, 2026-09): the loader-image untyped slots 29 and 31
+//! also live in `crate::syscall_abi` (`AGENT_IMAGE_UNTYPED_SLOTS`). They sit
+//! in the kernel-reserved bootstrap region alongside the agent-mem pool —
+//! init's own CPTR allocations must not claim them.
+//!
+//! Policy note (lane-08, virtio IRQ stage-1, 2026-11): child slots 6 and 7
+//! are ADDED for the virtio-blk driver's IRQ delivery pair — previously
+//! unallocated child slots, so no existing consumer changes. Slot 6 holds
+//! the Notification the kernel signals when the device's MSI-X vector
+//! arrives; slot 7 holds a narrowed Interrupt capability covering exactly
+//! [`VIRTIO_BLK_IRQ_TOKEN`]. The token is a bookkeeping key in
+//! `BOUND_INTERRUPTS`, not a GSI: MSI-X delivery bypasses the IOAPIC, so
+//! the kernel claims the token before the driver's `SYS_INTERRUPT_BIND`
+//! reaches it (`kernel/src/syscall/abi.rs`). Vector = 32 + token = 43,
+//! inside the IDT hardware-dispatch arm (vectors 32..=47).
 
 #![allow(dead_code)]
 
@@ -55,6 +71,27 @@ pub const CHILD_CSPACE_VIRTIO_PROVIDER_TCB_SLOT: u64 = 4;
 /// while the main thread receives the VFS chunk streams here — the two
 /// roles are concurrent threads and must not share a receive endpoint.
 pub const CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT: u64 = 5;
+/// virtio-blk queue-IRQ Notification (lane-08 IRQ stage-1): the kernel
+/// signals this notification when the device's MSI-X entry-0 vector
+/// arrives. The driver waits on it between `virtio_notify` and a
+/// used-ring drain check; a signal latched before the wait is consumed
+/// by `SYS_WAIT` immediately, so the check-then-sleep race cannot lose
+/// a completion.
+pub const CHILD_CSPACE_VIRTIO_IRQ_NOTIF_SLOT: u64 = 6;
+/// virtio-blk Interrupt capability narrowed to exactly
+/// [`VIRTIO_BLK_IRQ_TOKEN`] (lane-08 IRQ stage-1). The driver binds it
+/// to the slot-6 notification once at init; a refused bind leaves the
+/// driver on its bounded polling path.
+pub const CHILD_CSPACE_VIRTIO_IRQ_CAP_SLOT: u64 = 7;
+/// IRQ bookkeeping token for the virtio-blk MSI-X delivery (lane-08 IRQ
+/// stage-1). This is NOT a GSI: the MSI-X write targets vector
+/// `32 + VIRTIO_BLK_IRQ_TOKEN` = 43 directly on the LAPIC, and the
+/// kernel claims the token so `SYS_INTERRUPT_BIND` records a
+/// message-signalled binding instead of programming an IOAPIC line.
+/// Contract value shared by `init` (cap mint badge `token<<16|token`)
+/// and the kernel (`claim_msix_token`, dispatch, ack). Matches the
+/// lane-08 design note `kernel/logs/lane08/virtio-irq-design.md`.
+pub const VIRTIO_BLK_IRQ_TOKEN: u64 = 11;
 /// Broker-issued MMIO/device capability (virtio driver agent).
 pub const CHILD_CSPACE_VIRTIO_DEVICE_SLOT: u64 = 320;
 /// First slot of the LLM worker TCB window (worker provisioning).

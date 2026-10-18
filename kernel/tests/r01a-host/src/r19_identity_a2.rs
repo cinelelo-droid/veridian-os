@@ -7,7 +7,7 @@
 #[cfg(test)]
 mod tests {
     use crate::cap::capability::{CapRights, CapType, Capability};
-    use crate::cap::cdt::CDT;
+    use crate::cap::cdt::{CDT, principal_key};
     use crate::cap::space::CapabilitySpace;
 
     use crate::test_sync::SHARED_STATE as TEST_LOCK;
@@ -46,8 +46,13 @@ mod tests {
         let mut child = source
             .mint(CapRights::ALL, 0)
             .expect("mint derived cap");
+        // Lane-09: the child edge is charged to the destination CNode's
+        // own principal — holder-pays, as in the production mint path.
+        let owner = space
+            .test_cdt_owner(cnode_id)
+            .expect("destination principal");
         let (node, edge_gen) =
-            CapabilitySpace::test_derive_cdt_node(source.cdt_node, source.cdt_gen)
+            CapabilitySpace::test_derive_cdt_node(source.cdt_node, source.cdt_gen, owner)
                 .expect("derive child edge");
         child.cdt_node = node;
         child.cdt_gen = edge_gen;
@@ -62,12 +67,13 @@ mod tests {
         let _g = TEST_LOCK.lock().unwrap();
         let mut cdt = CDT.lock();
 
-        let (root, _root_gen) = cdt.create_root().expect("create root");
-        let (child, child_gen) = cdt.derive(root).expect("derive child");
+        let owner = principal_key(1, 1);
+        let (root, _root_gen) = cdt.create_root(owner).expect("create root");
+        let (child, child_gen) = cdt.derive(root, owner).expect("derive child");
 
         cdt.revoke(child);
 
-        let (child2, child2_gen) = cdt.derive(root).expect("derive after revoke");
+        let (child2, child2_gen) = cdt.derive(root, owner).expect("derive after revoke");
         assert_eq!(
             child, child2,
             "LIFO free list must reuse the same node id immediately"
@@ -91,27 +97,28 @@ mod tests {
         let (mut space, root_a, _root_b) = fresh_two_roots();
 
         let root_cap = space.test_slot_cap(root_a, 0).unwrap();
+        let owner = space.test_cdt_owner(root_a).expect("root A principal");
         let (child, child_gen) =
-            CapabilitySpace::test_derive_cdt_node(root_cap.cdt_node, root_cap.cdt_gen)
+            CapabilitySpace::test_derive_cdt_node(root_cap.cdt_node, root_cap.cdt_gen, owner)
                 .expect("derive child of root");
 
         CDT.lock().revoke(child);
 
         // Recycle the freed parent id as a new node (LIFO).
         let (child2, child2_gen) =
-            CapabilitySpace::test_derive_cdt_node(root_cap.cdt_node, root_cap.cdt_gen)
+            CapabilitySpace::test_derive_cdt_node(root_cap.cdt_node, root_cap.cdt_gen, owner)
                 .expect("re-derive using same node id");
         assert_eq!(child, child2, "node id must be reused");
 
         // Deriving from the stale (old) parent generation must fail.
         assert!(
-            CapabilitySpace::test_derive_cdt_node(child, child_gen).is_err(),
+            CapabilitySpace::test_derive_cdt_node(child, child_gen, owner).is_err(),
             "derive from a stale parent edge must be refused"
         );
 
         // Deriving from the fresh parent generation must succeed.
         assert!(
-            CapabilitySpace::test_derive_cdt_node(child2, child2_gen).is_ok(),
+            CapabilitySpace::test_derive_cdt_node(child2, child2_gen, owner).is_ok(),
             "derive from the fresh parent edge must succeed"
         );
     }

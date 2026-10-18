@@ -1,0 +1,21 @@
+== lane06 response-tear matcher replay ==
+gate script: C:\Users\leo1l\Haze\repos\veridian-wt\lane06\tools\ci-boot-smoke.ps1
+fixture A: run03 real window 12846..14397 (1551 bytes)
+  PASS  A.old-misses   (strict IndexOf cannot see torn literal)
+  PASS  A.new-matches  (noise strip rejoins 'Available comma'+'nds:')
+  PASS  B.old-misses   (both literal copies torn -> strict fails)
+  PASS  B.new-matches  (annotation + [SCHED] records stripped)
+  PASS  C.old-misses   ('not found' torn by [init-tx] record)
+  PASS  C.new-matches  (bisection rejoined)
+  PASS  D.new-matches  (prompt rejoined through normalization)
+  PASS  E.new-matches  (prompt split fallback, unterminated noise)
+  PASS  E2.new-matches (prompt split across bare newline)
+  PASS  N1.absent-response rejected
+  PASS  N2.truncated-response rejected ('s registry' never lands)
+  PASS  N3.non-noise gap rejected ('ound' in around/bound is not a tear)
+  PASS  N4.gap-over-1024 rejected (bounded contract)
+  PASS  N5.out-of-order fragments rejected
+  PASS  N6.unterminated-noise waits (no premature match)
+  PASS  N6b.completed-record matches ('comma'+'nds:' rejoin)
+------------------------------------------------------------
+result: 16 passed, 0 failed

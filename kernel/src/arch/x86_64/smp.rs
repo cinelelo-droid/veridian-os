@@ -396,7 +396,7 @@ fn wait_for_ap_stage(
 }
 
 #[cfg(feature = "r02b-i1-logical-topology")]
-static R02BI1_FROZEN_TOPOLOGY: spin::Mutex<Option<FrozenCpuTopology>> = spin::Mutex::new(None);
+static R02BI1_FROZEN_TOPOLOGY: crate::irqmutex::IrqMutex<Option<FrozenCpuTopology>> = crate::irqmutex::IrqMutex::new(None);
 
 #[cfg(feature = "r02b-i1-logical-topology")]
 pub fn r02bi1_publish_topology(topology: FrozenCpuTopology) -> Result<(), ModelError> {
@@ -794,6 +794,53 @@ pub fn lapic_set_oneshot(micros: u64) {
         };
 
         lapic_write(0x380, safe_count);
+    }
+}
+
+/// Read the calibrated LAPIC-timer tick count for a 10 ms window (0 when
+/// `calibrate_lapic_timer` has not run yet — e.g. during the early
+/// hypervisor smoke, which executes before SMP init).
+#[cfg(feature = "linux-guest-preempt")]
+pub fn lapic_ticks_per_10ms() -> u32 {
+    LAPIC_TICKS_10MS.load(Ordering::SeqCst)
+}
+
+/// Arm the BSP LAPIC timer in *periodic* mode at vector 32 every `micros`
+/// microseconds. Unlike `lapic_set_oneshot` this does not require the
+/// scheduler — the vector-32 ISR early-returns while `SCHEDULER_ACTIVE`
+/// is clear, so it is safe to call during the pre-init hypervisor smoke.
+///
+/// Lane04 linux-guest-preempt: the periodic tick is a pending *physical*
+/// interrupt, which the SVM INTR intercept turns into a bounded-cadence
+/// #VMEXIT while the nested guest spins — preemption boundaries that no
+/// longer depend on the guest halting.
+#[cfg(feature = "linux-guest-preempt")]
+pub fn lapic_set_periodic(micros: u64) {
+    let ticks_per_10ms = LAPIC_TICKS_10MS.load(Ordering::SeqCst) as u64;
+    if micros == 0 || ticks_per_10ms == 0 {
+        return;
+    }
+    let initial_count = lapic_oneshot_count(micros, ticks_per_10ms);
+    unsafe {
+        lapic_write(0x3E0, 0x03); // Divide by 16
+        // Unmasked, Periodic mode (bit 17 = 1), Vector = 32
+        lapic_write(0x320, 32 | (1 << 17));
+        let safe_count = if initial_count > 0xFFFFFFFF {
+            0xFFFFFFFF
+        } else {
+            initial_count.max(1) as u32
+        };
+        lapic_write(0x380, safe_count);
+    }
+}
+
+/// Mask + stop the BSP LAPIC timer. Idempotent; used to disarm the
+/// lane04 preempt source on all paths out of the nested-guest run.
+#[cfg(feature = "linux-guest-preempt")]
+pub fn lapic_stop_periodic() {
+    unsafe {
+        lapic_write(0x320, 32 | (1 << 16)); // Masked
+        lapic_write(0x380, 0); // Stop it
     }
 }
 

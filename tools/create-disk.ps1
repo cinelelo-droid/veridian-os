@@ -12,13 +12,20 @@ param(
     [string]$KernelFeatures = "",
     [switch]$EnableMultiProcess,
     [switch]$DisableMultiProcess,
+    [switch]$StorageD1,  # Stage the virtio-blk driver + vfs_server and build the D1 image
     # Canonical source-path prefix for cross-path reproducibility. When set,
     # every cargo invocation gets
-    #   --remap-path-prefix=<this checkout root>=<RemapPathPrefix>
-    # (both \ and / spellings), so DWARF comp_dir and other embedded source
-    # paths are identical no matter where the tree is checked out. Verified
-    # 2026-10-15 (lane18, post-apex merge 400c42a): all 8 measured artifacts
-    # bit-identical across the lane18 and l18x-repro checkout paths
+    #   --remap-path-prefix=<checkout root>=<RemapPathPrefix>
+    # plus machine-local prefix remaps discovered at build time:
+    #   --remap-path-prefix=<rustc --print sysroot>=sysroot
+    #   --remap-path-prefix=<CARGO_HOME (default ~\.cargo)>=cargo
+    # Each prefix is mapped in both \ and / spellings and in its
+    # reparse-point-resolved (junction-target) form, so DWARF comp_dir,
+    # panic location strings, and registry/sysroot dep paths are identical
+    # no matter where the tree is checked out AND which machine/user home
+    # the toolchain lives under. Verified 2026-10-15 (lane18, post-apex
+    # merge 400c42a): all 8 measured artifacts bit-identical across the
+    # lane18 and l18x-repro checkout paths
     # (tools/ci-evidence/l18-crosspath-400c42a.txt); the .efi and flat
     # kernel.bin are already path-independent via existing normalization.
     # Leave unset to keep native absolute paths in debug info.
@@ -28,13 +35,69 @@ param(
 $ErrorActionPreference = "Stop"
 $ProjectRoot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 
+if ($StorageD1 -and $DisableMultiProcess) {
+    Write-Host "[ERROR] -StorageD1 requires the multiprocess profile (registry + agents)." -ForegroundColor Red
+    exit 1
+}
+if ($StorageD1) {
+    # The storage profile needs the kernel's pci-program/iommu-program chain;
+    # extend rather than require the caller to spell it (run-phase4-virtio.sh
+    # line 78 parity).
+    $hasStorageFeature = $KernelFeatures -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ -eq "storage-d1" }
+    if (-not $hasStorageFeature) {
+        $KernelFeatures = (@($KernelFeatures) + "storage-d1" | Where-Object { $_ }) -join ","
+        Write-Host "[BUILD] Kernel features extended for storage profile: $KernelFeatures" -ForegroundColor Cyan
+    }
+}
+
+# Append --remap-path-prefix pairs for one real directory to a flags string.
+# Emits the literal path AND its reparse-target-resolved spelling (each in
+# both \ and / form): rustc canonicalizes embedded file paths, so a path
+# spelled through a junction on the command line still lands in DWARF as the
+# resolved target - both spellings must be covered for the remap to fire.
+function Add-RemapPrefix {
+    param([string]$From, [string]$To, [ref]$Buf)
+    if (-not $From) { return }
+    $variants = New-Object System.Collections.Generic.List[string]
+    if (-not $variants.Contains($From)) { $variants.Add($From) }
+    try {
+        $item = Get-Item -LiteralPath $From -Force -ErrorAction Stop
+        if ($item.Target -and -not $variants.Contains([string]$item.Target)) {
+            $variants.Add([string]$item.Target)
+        }
+    } catch { }
+    foreach ($v in $variants) {
+        $vf = $v -replace '\\', '/'
+        $Buf.Value += " --remap-path-prefix=$v=$To --remap-path-prefix=$vf=$To"
+    }
+}
+
+
 # Suffix appended to each RUSTFLAGS assignment when -RemapPathPrefix is set.
 # Both separator spellings are mapped because rustc emits absolute paths
 # verbatim on Windows and tooling may feed either form.
 $remapFlags = ""
 if ($RemapPathPrefix -ne "") {
-    $projectRootFwd = $ProjectRoot -replace '\\', '/'
-    $remapFlags = " --remap-path-prefix=$ProjectRoot=$RemapPathPrefix --remap-path-prefix=$projectRootFwd=$RemapPathPrefix"
+    Add-RemapPrefix -From $ProjectRoot -To $RemapPathPrefix -Buf ([ref]$remapFlags)
+    # Machine-local roots, discovered dynamically (per-machine/user spelling):
+    #  - rustup sysroot: build-std compiles core/alloc/compiler_builtins from
+    #    <sysroot>\lib\rustlib\src\rust\library\... - those absolute paths leak
+    #    into DWARF and into panic-location strings in .rodata (verified: they
+    #    even reach the flat kernel.bin). rustc 1.100 does NOT auto-remap the
+    #    sysroot for -Zbuild-std; no /rustc/<hash> virtual paths observed.
+    #  - CARGO_HOME: registry dep sources (sha2, heapless, ...) embed as
+    #    <CARGO_HOME>\registry\src\<index>\<crate>-<ver>\...
+    # rustc resolves the toolchain from the caller's cwd via rustup; anchor
+    # to $ProjectRoot so the pinned nightly's sysroot (rust-toolchain.toml)
+    # is what gets remapped regardless of where the script was invoked.
+    Push-Location $ProjectRoot
+    try { $sysrootRemap = (& rustc --print sysroot 2>$null) } finally { Pop-Location }
+    if ($sysrootRemap) { Add-RemapPrefix -From $sysrootRemap.Trim() -To "sysroot" -Buf ([ref]$remapFlags) }
+    $cargoHomeRemap = $env:CARGO_HOME
+    if (-not $cargoHomeRemap) { $cargoHomeRemap = Join-Path $env:USERPROFILE ".cargo" }
+    if ($cargoHomeRemap -and (Test-Path -LiteralPath $cargoHomeRemap)) {
+        Add-RemapPrefix -From $cargoHomeRemap -To "cargo" -Buf ([ref]$remapFlags)
+    }
 }
 
 Write-Host "==================================================" -ForegroundColor Cyan
@@ -188,6 +251,14 @@ if ($KernelFeatures -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $
     Write-Host "[BUILD] Init R0.1C.2 runtime: enabled" -ForegroundColor Cyan
     $buildArgsInit += @("--features", "r01c2-runtime")
 }
+if ($KernelFeatures -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ -eq "lane09-spawn-rollback-probe" }) {
+    # LANE-09 live rollback evidence: the kernel feature of the same name
+    # (records-live serial prints) arrives through the normal kernel
+    # --features passthrough; here the init side opts in so the scripted
+    # failed-spawn probe runs at the end of init's spawn sequence.
+    Write-Host "[BUILD] Init spawn-rollback probe: enabled" -ForegroundColor Cyan
+    $buildArgsInit += @("--features", "lane09-spawn-rollback-probe")
+}
 $oldRustflags = $env:RUSTFLAGS
 $env:RUSTFLAGS = "-C link-arg=-Tinit/linker.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker$remapFlags"
 & cargo $buildArgsInit
@@ -252,6 +323,66 @@ if ($LASTEXITCODE -ne 0) {
 $VisionAgentElf = "target\x86_64-unknown-none\$Mode\vision_agent"
 Write-Host "[BUILD] Vision Agent ELF: $VisionAgentElf" -ForegroundColor Green
 
+# Storage profile (run-phase4-virtio.sh --storage-d1 parity): the ring-3
+# virtio-blk driver and the separate vfs_server agent. Both build in
+# RELEASE regardless of $BuildMode - init's loader retypes one 4 KiB frame
+# per ELF page from its bootstrap Untyped pool, and the dev-profile ELFs
+# exceed the headroom the other initramfs agents leave.
+$VirtioDriverElf = $null
+$VfsServerElf = $null
+if ($StorageD1) {
+    Write-Host "[BUILD] Building virtio-blk driver (feature storage-d1, release)..." -ForegroundColor Cyan
+    cargo build --bin virtio-blk-driver --manifest-path "crates\virtio-blk-driver\Cargo.toml" --target "x86_64-unknown-none" --release --features storage-d1
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "[ERROR] virtio-blk driver build failed!" -ForegroundColor Red
+        $env:RUSTFLAGS = $oldRustflags
+        exit 1
+    }
+    $VirtioDriverElf = "target\x86_64-unknown-none\release\virtio-blk-driver"
+    Write-Host "[BUILD] virtio-blk driver ELF: $VirtioDriverElf" -ForegroundColor Green
+
+    Write-Host "[BUILD] Building vfs_server (release)..." -ForegroundColor Cyan
+    cargo build -p vfs_server --target "x86_64-unknown-none" --release
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "[ERROR] vfs_server build failed!" -ForegroundColor Red
+        $env:RUSTFLAGS = $oldRustflags
+        exit 1
+    }
+    $VfsServerElf = "target\x86_64-unknown-none\release\vfs_server"
+    Write-Host "[BUILD] vfs_server ELF: $VfsServerElf" -ForegroundColor Green
+}
+
+# Lane-11 exec loader: the `run hello` payload — a tiny agent-ABI ELF
+# staged into every profile's initramfs so the exec service always has
+# at least one spawnable program. Always built --release even on debug
+# runs: a debug hello is ~1 MiB (core-lib bloat), which overflows the
+# exec loader's 16-page per-child frame window (EXEC_CHILD_FRAME_SLOTS)
+# — the release build is ~9 KiB / 2 PT_LOAD pages.
+Write-Host "[BUILD] Building hello process (target: x86_64-unknown-none, mode: release)..." -ForegroundColor Cyan
+cargo build --release --bin "hello" --manifest-path "hello\Cargo.toml" --target "x86_64-unknown-none"
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "[ERROR] hello process build failed!" -ForegroundColor Red
+    $env:RUSTFLAGS = $oldRustflags
+    exit 1
+}
+$HelloElf = "target\x86_64-unknown-none\release\hello"
+Write-Host "[BUILD] hello ELF: $HelloElf" -ForegroundColor Green
+
+# Lane-03 natural-exit evidence payload: `run spawn_exit` spawns the
+# component, which revokes its own self-TCB cap (the A3 exit gate
+# refuses a CSpace still owning a TCB object) and calls
+# SYS_PROCESS_EXIT — the spawn row must then be reclaimed without a
+# `kill`. Same agent.ld ABI and release-mode discipline as hello.
+Write-Host "[BUILD] Building spawn_exit process (target: x86_64-unknown-none, mode: release)..." -ForegroundColor Cyan
+cargo build --release --bin "spawn_exit" --manifest-path "spawn_exit\Cargo.toml" --target "x86_64-unknown-none"
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "[ERROR] spawn_exit process build failed!" -ForegroundColor Red
+    $env:RUSTFLAGS = $oldRustflags
+    exit 1
+}
+$SpawnExitElf = "target\x86_64-unknown-none\release\spawn_exit"
+Write-Host "[BUILD] spawn_exit ELF: $SpawnExitElf" -ForegroundColor Green
+
 $env:RUSTFLAGS = $oldRustflags
 
 # -----------------------------------------------------------------------------
@@ -275,17 +406,32 @@ if ($pythonCmd) {
 
 # First, collect all userland ELF files
 Copy-Item $LlmAgentElf -Destination "target\llm_agent.elf"
+Copy-Item $HelloElf -Destination "target\hello.elf"
+Copy-Item $SpawnExitElf -Destination "target\spawn_exit.elf"
 if (-not $DisableMultiProcess) {
     Copy-Item $registryElf -Destination "target\registry.elf"
     Copy-Item $VisionAgentElf -Destination "target\vision_agent.elf"
 }
+if ($StorageD1) {
+    Copy-Item $VirtioDriverElf -Destination "target\virtio_blk_driver.elf"
+    Copy-Item $VfsServerElf -Destination "target\vfs_server.elf"
+}
 
 # Create a tar archive with the agents
 Set-Location target
+# Lane-01 shell `cat` fixture: the stock members are all binary, which
+# leaves `cat` with no positive path to exercise. A fixed-content text
+# file keeps the deterministic tar byte-identical across rebuilds (the
+# flags below pin mtime/owner anyway). Written inside target/ so tar
+# picks it up by bare name like the other members.
+Set-Content -Path "hello.txt" -Value "Hello from the VeridianOS initramfs!`nThis file is served by 'cat' through the spawn service.`n" -NoNewline -Encoding Ascii
 # Note: Windows tar might include paths if not careful, so we run it from inside target/
-$initramfsEntries = @("llm_agent.elf", "dummy.safetensors")
+$initramfsEntries = @("llm_agent.elf", "hello.elf", "spawn_exit.elf", "dummy.safetensors", "hello.txt")
 if (-not $DisableMultiProcess) {
-    $initramfsEntries = @("registry.elf", "llm_agent.elf", "vision_agent.elf", "dummy.safetensors")
+    $initramfsEntries = @("registry.elf", "llm_agent.elf", "vision_agent.elf", "hello.elf", "spawn_exit.elf", "dummy.safetensors", "hello.txt")
+}
+if ($StorageD1) {
+    $initramfsEntries += @("virtio_blk_driver.elf", "vfs_server.elf")
 }
 # Deterministic archive metadata: pin ownership and mtime to epoch 0 so
 # initramfs.tar is byte-identical across rebuilds and across machines.
@@ -304,7 +450,35 @@ if ($LASTEXITCODE -ne 0) {
 }
 Set-Location ..
 $Initramfs = "target\initramfs.tar"
+
+if ($StorageD1) {
+    # The deterministic VRD1FS image (fixed-layout superblock + the
+    # writable-masked scratch.bin entry) - attached as a virtio-blk device
+    # by run-qemu.ps1 -StorageD1.
+    Write-Host "[BUILD] Generating deterministic D1 storage image..." -ForegroundColor Cyan
+    $d1Image = Join-Path $ProjectRoot "target\d1\storage-d1.img"
+    & $pythonCmd.Source (Join-Path $ProjectRoot "tools\build_d1_disk.py") $d1Image
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "[ERROR] Failed to build the D1 storage image!" -ForegroundColor Red
+        exit 1
+    }
+    Write-Host "[BUILD] D1 storage image: $d1Image" -ForegroundColor Green
+}
 Write-Host "[BUILD] Initramfs created: $Initramfs" -ForegroundColor Green
+
+if ($StorageD1) {
+    # The deterministic VRD1FS image (fixed-layout superblock + the
+    # writable-masked scratch.bin entry) - attached as a virtio-blk device
+    # by run-qemu.ps1 -StorageD1.
+    Write-Host "[BUILD] Generating deterministic D1 storage image..." -ForegroundColor Cyan
+    $d1Image = Join-Path $ProjectRoot "target\d1\storage-d1.img"
+    & $pythonCmd.Source (Join-Path $ProjectRoot "tools\build_d1_disk.py") $d1Image
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "[ERROR] Failed to build the D1 storage image!" -ForegroundColor Red
+        exit 1
+    }
+    Write-Host "[BUILD] D1 storage image: $d1Image" -ForegroundColor Green
+}
 
 # -- Step 3: Convert kernel ELF to flat binary --------------------------
 Write-Host "[BUILD] Converting kernel ELF to flat binary..." -ForegroundColor Yellow

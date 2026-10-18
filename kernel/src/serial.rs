@@ -9,10 +9,15 @@
 //! with hardware. All unsafe operations are encapsulated in safe abstractions.
 
 use core::fmt;
-use spin::Mutex;
+use crate::irqmutex::IrqMutex as Mutex;
 
 /// Base I/O port for COM1.
 const COM1_PORT: u16 = 0x3F8;
+/// Base I/O port for COM2 — the lane04 guest-I/O transport: QEMU wires the
+/// machine's second 16550 to the second `-serial` backend (unix socket in
+/// the WSL2-KVM profile), and the SVM Linux model bridges the *guest's*
+/// emulated COM2 onto this physical port.
+const COM2_PORT: u16 = 0x2F8;
 
 // UART register offsets from base port
 const DATA_REG: u16 = 0; // Data register (read/write)
@@ -21,12 +26,21 @@ const FIFO_CTRL_REG: u16 = 2; // FIFO Control Register
 const LINE_CTRL_REG: u16 = 3; // Line Control Register
 const MODEM_CTRL_REG: u16 = 4; // Modem Control Register
 const LINE_STATUS_REG: u16 = 5; // Line Status Register
+const SCRATCH_REG: u16 = 7; // Scratch Register (16550A+, presence probe)
 
+/// Bit 0 of Line Status Register: Data Ready (receiver holding non-empty)
+const LSR_DR: u8 = 1 << 0;
 /// Bit 5 of Line Status Register: Transmitter Holding Register Empty
 const LSR_THRE: u8 = 1 << 5;
 
 /// Global serial writer protected by a spinlock.
 pub static SERIAL: Mutex<SerialPort> = Mutex::new(SerialPort::new(COM1_PORT));
+/// COM2 transport port. Polled (never IRQ-driven) and owned exclusively by
+/// the hypervisor Linux-guest model — the diagnostic `SERIAL` stream stays
+/// on COM1 and this port carries raw guest ttyS1 bytes both directions.
+/// Locking mirrors `SERIAL`; the SVM exit loop is single-threaded so
+/// contention is theoretical, but the port must not alias with COM1 writes.
+pub static SERIAL2: Mutex<SerialPort> = Mutex::new(SerialPort::new(COM2_PORT));
 
 /// A 16550-compatible UART serial port.
 pub struct SerialPort {
@@ -82,6 +96,58 @@ impl SerialPort {
         }
     }
 
+    /// Presence probe for a 16550A-class UART: the scratch register is
+    /// read/write on real silicon and on QEMU's isa-serial. An absent port
+    /// floats the bus (reads 0xFF, writes dropped), so a two-pattern
+    /// write/read-back is a reliable detector. Does not disturb the
+    /// diagnostic console — used only for the optional COM2 transport.
+    pub fn probe(&self) -> bool {
+        unsafe {
+            outb(self.base + SCRATCH_REG, 0xA5);
+            if inb(self.base + SCRATCH_REG) != 0xA5 {
+                return false;
+            }
+            outb(self.base + SCRATCH_REG, 0x5A);
+            if inb(self.base + SCRATCH_REG) != 0x5A {
+                return false;
+            }
+            outb(self.base + SCRATCH_REG, 0x00);
+            true
+        }
+    }
+
+    /// Minimal polled-transport init for a secondary UART: 115200 8N1,
+    /// FIFO on+cleared, all IRQs masked (the caller polls LSR), modem
+    /// control dropped to DTR|RTS only — no loopback, no OUT2 IRQ gate.
+    /// Deliberately *not* the `init()` self-test sequence: a transport
+    /// port must not loop TX into RX.
+    pub fn init_transport(&self) {
+        unsafe {
+            outb(self.base + INT_ENABLE_REG, 0x00); // polled only
+            outb(self.base + LINE_CTRL_REG, 0x80); // DLAB
+            outb(self.base + DATA_REG, 0x01); // divisor low = 115200
+            outb(self.base + INT_ENABLE_REG, 0x00); // divisor high
+            outb(self.base + LINE_CTRL_REG, 0x03); // 8N1, DLAB clear
+            outb(self.base + FIFO_CTRL_REG, 0x07); // FIFO on, clear RX+TX
+            outb(self.base + MODEM_CTRL_REG, 0x03); // DTR|RTS, no loopback
+        }
+    }
+
+    /// Non-blocking receive: one byte when the receiver holding register
+    /// is non-empty (LSR.DR), `None` otherwise. The caller drains once per
+    /// poll tick. Callers MUST gate polling on a successful `probe()`:
+    /// on an absent port LSR floats to 0xFF (DR set) and this would
+    /// return a phantom 0xFF byte on every call.
+    pub fn try_read(&self) -> Option<u8> {
+        unsafe {
+            if (inb(self.base + LINE_STATUS_REG) & LSR_DR) != 0 {
+                Some(inb(self.base + DATA_REG))
+            } else {
+                None
+            }
+        }
+    }
+
     /// Wait until the transmitter holding register is empty, then send a byte.
     pub fn write_byte(&self, byte: u8) {
         unsafe {
@@ -90,6 +156,15 @@ impl SerialPort {
                 core::hint::spin_loop();
             }
             outb(self.base + DATA_REG, byte);
+        }
+        // Lane-04 stall watchdog (feature l04-stall-dump): COM1 traffic is
+        // the wedge's liveness heartbeat — bump per byte so a silent span
+        // triggers the thread-table dump. COM2 carries the guest-transport
+        // and must not count (it is silent by design in this profile).
+        #[cfg(feature = "l04-stall-dump")]
+        if self.base == COM1_PORT {
+            crate::l04_stall_dump::L04_UART_SEQ
+                .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
         }
     }
 

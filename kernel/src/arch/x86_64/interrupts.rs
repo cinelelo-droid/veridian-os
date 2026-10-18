@@ -369,6 +369,9 @@ pub extern "C" fn general_protection_handler(frame: &InterruptFrame) {
     crate::serial_println!("╚══════════════════════════════════════════╝");
 
     dump_kernel_stack_window(frame.rsp);
+    if frame.cs & 3 == 0 {
+        crate::sched::scheduler::dump_fault_provenance();
+    }
     fatal_halt("general protection fault", frame);
 }
 
@@ -454,6 +457,9 @@ pub extern "C" fn page_fault_handler(frame: &InterruptFrame) {
     crate::serial_println!("╚══════════════════════════════════════════╝");
 
     dump_kernel_stack_window(frame.rsp);
+    if frame.cs & 3 == 0 {
+        crate::sched::scheduler::dump_fault_provenance();
+    }
     fatal_halt("page fault", frame);
 }
 
@@ -615,6 +621,25 @@ fn handle_user_fault(frame: &InterruptFrame, fault_addr: u64) -> bool {
                 {
                     return false;
                 }
+                // L03-IPC (stale-frame drop, fault arm): the popped
+                // receiver's saved frame must still decode the receive
+                // that queued it — a same-generation reply-waiter left
+                // residually linked on this endpoint must not have a
+                // fault report injected into its pending slot.
+                let rax = if tcb.syscall_frame == 0 {
+                    None
+                } else {
+                    Some(unsafe {
+                        (*(tcb.syscall_frame as *const crate::syscall::SyscallFrame)).rax
+                    })
+                };
+                if !crate::sched::placement::recv_wait_frame_live(
+                    rax,
+                    crate::syscall::abi::SYS_RECV,
+                    crate::syscall::abi::SYS_REPLY_RECV,
+                ) {
+                    return false;
+                }
                 tcb.set_pending_ipc(crate::sched::tcb::PendingIpc {
                     sender_idx: current_idx,
                     sender_tid,
@@ -630,7 +655,18 @@ fn handle_user_fault(frame: &InterruptFrame, fault_addr: u64) -> bool {
             crate::sched::scheduler::with_tcb_mut(current_idx, |tcb| {
                 tcb.state = crate::sched::tcb::ThreadState::Faulted;
             });
-            crate::sched::scheduler::unblock_thread(receiver_idx);
+            // L03-IPC (dequeue→wake sweep): the wake rides on the pop
+            // receipt's generation and the just-installed pending delivery —
+            // a slot recycled or re-blocked between `stored` and here is
+            // never spuriously resumed.
+            crate::sched::scheduler::unblock_thread_at(
+                receiver_idx,
+                Some(receiver.generation),
+                |e| {
+                    e.tcb.state == crate::sched::tcb::ThreadState::BlockedOnReceive
+                        && e.tcb.pending_ipc.is_some()
+                },
+            );
             crate::sched::scheduler::block_current(crate::sched::tcb::ThreadState::Faulted);
             true
         }
