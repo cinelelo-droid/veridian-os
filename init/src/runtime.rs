@@ -582,8 +582,12 @@ pub(crate) fn tcb_start(tcb_cptr: u64) -> u64 {
     unsafe { syscall(SYS_TCB_START, tcb_cptr, 0, 0, 0, 0) }
 }
 
-pub(crate) fn tcb_create(tcb_cptr: u64, user_arg0: u64) -> u64 {
-    unsafe { syscall(SYS_TCB_CREATE, tcb_cptr, user_arg0, 0, 0, 0) }
+/// `user_argv` (rdx) is the packed startup-argument descriptor —
+/// `(len << 48) | page_va`, or 0 for the legacy no-args spawn. The
+/// kernel stores it on the TCB and SYS_TCB_CONFIGURE seeds the child's
+/// initial RDI/RSI from it (`shared::syscall_abi::pack_user_argv`).
+pub(crate) fn tcb_create(tcb_cptr: u64, user_arg0: u64, user_argv: u64) -> u64 {
+    unsafe { syscall(SYS_TCB_CREATE, tcb_cptr, user_arg0, user_argv, 0, 0) }
 }
 
 pub(crate) fn tcb_delete(tcb_cptr: u64) -> u64 {

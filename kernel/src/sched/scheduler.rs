@@ -1845,12 +1845,18 @@ pub fn create_user_thread(
 }
 
 /// Create an inactive managed user thread.
+///
+/// `user_argv` is the packed startup-argument descriptor from
+/// `SYS_TCB_CREATE` rdx (`(len << 48) | page_va`, 0 = none): stored on
+/// the TCB and unpacked by `configure_user_thread` into the child's
+/// initial RDI/RSI at every (re)configure.
 pub fn create_managed_user_thread(
     name: &str,
     priority: u8,
     cspace_root: Capability,
     vspace_root: PhysAddr,
     user_arg0: u64,
+    user_argv: u64,
 ) -> Result<usize, &'static str> {
     let idx = alloc_slot().ok_or("no free thread slots")?;
     let stack_top = get_kernel_stack_top(idx);
@@ -1866,6 +1872,7 @@ pub fn create_managed_user_thread(
     tcb.vspace_root = vspace_root;
     tcb.set_cspace(cspace_root);
     tcb.set_user_arg0(user_arg0);
+    tcb.set_user_argv(user_argv);
     // Lane-10: managed children spread across online CPUs.
     let assigned = spawn_placement_cpu();
     tcb.assigned_cpu = assigned;
@@ -3340,12 +3347,20 @@ pub fn configure_user_thread(
         return Err("cannot configure running thread");
     }
 
+    // L03-argv: seed the child entry ABI (RDI = argv page VA,
+    // RSI = byte len) from the descriptor stored at SYS_TCB_CREATE.
+    // `unpack_user_argv` was already validated there; `unwrap_or`
+    // degrades a malformed descriptor to the legacy zeroed registers
+    // rather than panicking in the configure path.
+    let (entry_rdi, entry_rsi) =
+        veridian_shared::syscall_abi::unpack_user_argv(entry_slot.tcb.user_argv)
+            .unwrap_or((0, 0));
     entry_slot.switch_ctx = crate::arch::Context::new_user_thread(
         entry_slot.tcb.kernel_stack_top,
         entry,
         user_stack_top,
-        0,
-        0,
+        entry_rdi,
+        entry_rsi,
     );
     // L13-11: record where this thread's init frame landed. The rip=0
     // recurrences faulted on a stack whose top carried no init frame at
