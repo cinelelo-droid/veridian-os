@@ -64,6 +64,8 @@ param(
     [ValidateRange(1,4)] [int]$Smp = 4,
     [switch]$SkipBuild,            # reuse existing target\esp for ALL runs
     [switch]$NoShell,              # plain file-serial mode: 11 markers, no shell steps
+    [string]$GateProfile = "",     # run each child via gate -Profile mode (e.g. 'default');
+                                   # serial/transcript then live under runNN\profile-<name>
     [switch]$ParseOnly             # skip QEMU; re-analyze existing runNN dirs in -RunDir
 )
 
@@ -95,6 +97,43 @@ if (-not $NoShell) {
         '[llm_agent] Heap initialized',
         '[vision_agent] Booting'
     )
+}
+# -GateProfile: the child's marker chain comes from the gate's own profile
+# table (rows are self-contained), and the scripted-shell banner append does
+# NOT apply (profile children replace $OrderedMarkers via -Markers). Mirror
+# the resolved chain here for per-marker stats only.
+if ($GateProfile) {
+    switch ($GateProfile) {
+        'default' {
+            # The 'default' profile row IS the standard chain (row Notes:
+            # 'plain gate; identical to a no-flag invocation') - the base
+            # table (+ scripted bonus pair) already matches it; keep as-is.
+        }
+        'storage' {
+            $ExpectedMarkers = @(
+                '[BOOT] VeridianOS Bootloader',
+                '[KERN] VeridianOS boot',
+                '[KERN] BootInfo validated',
+                '[KERN] Memory management initialized',
+                '[PCI] device bdf=',
+                '[D1] blk device found',
+                '[PHASE4] virtio-pci transport initialized',
+                '[PHASE4] broker provisioned virtio-blk',
+                '[D1] broker grant complete',
+                'VeridianOS Phase V: Userland Transition',
+                '[KERN] Found initramfs',
+                '[LOADER] Process spawned and scheduled',
+                '[SCHED] Scheduler started',
+                '[init] Initramfs loaded successfully at ring 3!',
+                "[init] Found and spawning 'registry.elf'",
+                "[init] Found and spawning 'llm_agent.elf'"
+            )
+        }
+        default {
+            Write-Det "INFRA: -GateProfile '$GateProfile' has no marker table in this harness" "Red"
+            exit 2
+        }
+    }
 }
 # Aux serial signatures counted per run (flake forensics, not gate markers).
 $AuxPatterns = [ordered]@{
@@ -176,6 +215,11 @@ if ($ParseOnly) {
         $exitFile  = Join-Path $d.FullName "run.exitcode"
         $runOut    = Join-Path $d.FullName "run.stdout.txt"
         $serialLog = Join-Path $d.FullName "boot-smoke.serial.log"
+        if ($GateProfile) {
+            $rowSubDir = Join-Path $d.FullName ("profile-" + $GateProfile)
+            $serialLog = Join-Path $rowSubDir "boot-smoke.serial.log"
+            $runOut    = Join-Path $rowSubDir "row.stdout.txt"
+        }
         $exitCode = $null
         if (Test-Path -LiteralPath $exitFile -PathType Leaf) {
             try { $exitCode = [int](Get-Content -LiteralPath $exitFile -Raw).Trim() } catch { $exitCode = $null }
@@ -210,7 +254,15 @@ for ($i = 1; $i -le $Runs -and -not $ParseOnly; $i++) {
     $exitFile  = Join-Path $runLogDir "run.exitcode"
     $runOut    = Join-Path $runLogDir "run.stdout.txt"
     $runErr    = Join-Path $runLogDir "run.stderr.txt"
+    # In -GateProfile mode the row's own logs land one level deeper under
+    # profile-<name>\ (serial + the child gate transcript row.stdout.txt).
     $serialLog = Join-Path $runLogDir "boot-smoke.serial.log"
+    $transcriptPath = $runOut
+    if ($GateProfile) {
+        $rowSubDir = Join-Path $runLogDir ("profile-" + $GateProfile)
+        $serialLog = Join-Path $rowSubDir "boot-smoke.serial.log"
+        $transcriptPath = Join-Path $rowSubDir "row.stdout.txt"
+    }
     Remove-Item -LiteralPath $exitFile, $runOut, $runErr -Force -ErrorAction SilentlyContinue
 
     $skipThis = $SkipBuild -or ($i -gt 1)
@@ -219,6 +271,7 @@ for ($i = 1; $i -le $Runs -and -not $ParseOnly; $i++) {
         " -QemuTimeoutSec $QemuTimeoutSec -LockTimeoutSec $LockTimeoutSec" +
         " -LockStaleSec $LockStaleSec -LogDir '" + ($runLogDir -replace "'", "''") + "'" +
         " -Smp $Smp"
+    if ($GateProfile)    { $cmd += " -Profile '$GateProfile'" }
     if (-not $NoShell) { $cmd += " -ScriptedShell" }
     if ($skipThis)     { $cmd += " -SkipBuild" }
     $cmd += "; Set-Content -LiteralPath '" + ($exitFile -replace "'", "''") + "' -Value `$LASTEXITCODE"
@@ -254,8 +307,10 @@ for ($i = 1; $i -le $Runs -and -not $ParseOnly; $i++) {
     }
     $sw.Stop()
 
-    # Lift the child's verdict detail out of its transcript.
+    # Lift the child's verdict detail out of its transcript (profile mode:
+    # read the row's own gate transcript for the detail line).
     $transcript = Read-SharedText $runOut
+    if ($GateProfile) { $transcript = Read-SharedText $transcriptPath }
     if ($transcript -match '(?m)^\[CI-BOOT-SMOKE\] detail: (.+)$') {
         $detail = $Matches[1].Trim()
     }
@@ -274,7 +329,7 @@ for ($i = 1; $i -le $Runs -and -not $ParseOnly; $i++) {
         Verdict    = $verdict
         Detail     = $detail
         WallSec    = [Math]::Round($sw.Elapsed.TotalSeconds, 1)
-        Transcript = $runOut
+        Transcript = $transcriptPath
         SerialLog  = $serialLog
     })
 }

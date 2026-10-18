@@ -143,6 +143,17 @@ pi-inheritance = []
 # the donation core and is never enabled without it.
 pi-inheritance-order = ["pi-inheritance"]
 
+# Lane-06 wedge forensics (OPT-IN diagnostic): a timer-tick driven serial
+# heartbeat — '[HB] c<cpu> t=<local_ticks> cur=<thread-idx|-> rq=<ready>'
+# per core every ~2 s of that core's tick domain. Purpose: after a shell/
+# console mid-print stall, continuing [HB] lines prove the per-core
+# scheduler+timer+SYS_PRINT path is alive (wedge is in the shell/console
+# threads or their notification pairing), while missing beats on a core
+# (or everywhere) pin a dead core/serial path instead. try_lock on SERIAL
+# — never spins in IRQ context; a contended beat is skipped. Default
+# builds are bit-identical (all code cfg'd out).
+lane06-hb = []
+
 [dependencies]
 veridian-shared = { path = "../shared" }
 spin = "0.9"
