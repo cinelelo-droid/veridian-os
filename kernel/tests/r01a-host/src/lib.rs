@@ -7310,3 +7310,50 @@ pub mod mm_spawn_rollback;
 // Lane-07 (services): registered-service lifecycle — kill/deregister/
 // respawn policy model + production source pins.
 pub mod lane07_service_lifecycle;
+
+
+
+// Lane 04 (linux-boot): kernel-stack-slot headroom guard -- the
+// contiguous unguarded KERNEL_STACKS layout means a downward underflow
+// on slot N zeroes the parked SyscallFrame at slot N-1's top, which is
+// the durable `recv-stale ... zeroed frame` / "Failed to register!"
+// genesis. Source gates pin STACK_SIZE >= 256 KiB (ported from
+// lane/03-proc-ipc 5205ddb).
+#[cfg(test)]
+pub mod lane04_kernel_stack;
+
+// Lane 04 (linux-boot): SYS_CALL stale-pop repair must relink through
+// the frame-gated requeue_ipc_receiver -- a wiped-frame receive waiter
+// (rax=0) is dropped permanently, never re-linked into a head-of-line
+// poison.
+#[cfg(test)]
+pub mod lane04_recv_stale_repair;
+
+/// Facade for the kernel `irqmutex::IrqMutex` (lane-04 residual-wedge
+/// fix): on the kernel it is an irqsave `spin::Mutex`; on host the IRQ
+/// edge does not exist, so it forwards to the same mutual-exclusion
+/// shim. The mounted kernel sources resolve it as
+/// `crate::irqmutex::IrqMutex`.
+pub mod irqmutex {
+    use super::{Mutex, MutexGuard};
+
+    pub struct IrqMutex<T>(Mutex<T>);
+
+    impl<T> IrqMutex<T> {
+        pub const fn new(value: T) -> Self {
+            Self(Mutex::new(value))
+        }
+
+        pub fn lock(&self) -> MutexGuard<'_, T> {
+            self.0.lock()
+        }
+
+        pub fn try_lock(&self) -> Option<MutexGuard<'_, T>> {
+            self.0.try_lock()
+        }
+
+        pub fn is_locked(&self) -> bool {
+            self.0.try_lock().is_none()
+        }
+    }
+}

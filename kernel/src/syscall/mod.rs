@@ -3500,6 +3500,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 fr_rax,
                                 fr_rsi,
                                 fr_rip
+
                             );
                         }
                         None
@@ -3533,6 +3534,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             // dying / no longer blocked) still take the plain
                             // drop — re-linking those was the head-of-line
                             // poison.
+                            // L04 RCA: the frame gate is what makes the relink
+                            // safe — a popped waiter whose saved frame no longer
+                            // decodes SYS_RECV/SYS_REPLY_RECV (wiped
+                            // kernel_stack_top-0x80 frame: rax=0/rsi=0/rip=0)
+                            // is NOT serviceable; a generation+state-only check
+                            // re-linked exactly those, and every later sender
+                            // re-popped the same frame-dead head to the retry
+                            // bound (the durable "Failed to register!" poison).
                             // L15-IPC (wake-free stale-pop repair): relink only
                             // through the strict helper — never unblock here. —
                             // it re-proves same-generation + still-BlockedOnReceive

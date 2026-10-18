@@ -6,7 +6,7 @@
 //!
 //! Uses a static pre-allocated array to achieve zero-dynamic-allocation.
 
-use spin::Mutex;
+use crate::irqmutex::IrqMutex as Mutex;
 
 /// Global CDT instance.
 // INVARIANT: every CDT mutation runs while CAP_SPACE is held. Node ids are

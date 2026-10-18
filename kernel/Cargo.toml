@@ -164,6 +164,10 @@ lane09-spawn-rollback-probe = []
 # refusal - drained-state bookkeeping check, still-drained re-refusal,
 # alive marker, bounded free+realloc recovery, free-all - printing an
 # ordered [LANE09] frame-exhaustion marker chain for the
+# Lane-04 residual-wedge watchdog: on ~15 s of COM1 silence, dump every
+# TCB + core-queue snapshot straight to the UART via raw OUTB bytes (no
+# SERIAL lock, try_lock everywhere) so a mid-print stall names its thread.
+l04-stall-dump = []
 # lane09-frame-exhaust QEMU profile. Default off; production boots carry
 # no probe code. Kernel-only feature: create-disk.ps1 forwards
 # -KernelFeatures verbatim to the kernel build, no init side exists.

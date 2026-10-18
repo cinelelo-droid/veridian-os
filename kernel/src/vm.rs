@@ -45,7 +45,7 @@
 
 use core::sync::atomic::{AtomicU64, Ordering};
 
-use spin::Mutex;
+use crate::irqmutex::IrqMutex as Mutex;
 
 use crate::cap::capability::{CapRights, CapType, Capability};
 use crate::mm::address::PhysAddr;

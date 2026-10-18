@@ -325,8 +325,9 @@ pub static PHASE2_STATE: spin::Once<Phase2PlatformState> = spin::Once::new();
 
 /// S8: the Device Broker itself, established before user-space. Holds
 /// `DeviceBroker<'static>` borrowing the installed device tree.
-pub static PHASE2_BROKER: spin::Mutex<Option<crate::platform::broker::DeviceBroker<'static>>> =
-    spin::Mutex::new(None);
+pub static PHASE2_BROKER: crate::irqmutex::IrqMutex<
+    Option<crate::platform::broker::DeviceBroker<'static>>,
+> = crate::irqmutex::IrqMutex::new(None);
 
 /// S8 (PC-7 5.1–5.4): establish broker ownership of the device inventory
 /// BEFORE user-space launches. Called from the same pre-SMP boot hook that
