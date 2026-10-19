@@ -688,6 +688,16 @@ mod u74 {
         for r in rects {
             assert!(r.x >= 110 && r.y >= 106 && r.x + r.width <= 690 && r.y + r.height <= 502);
         }
+        for (i, a) in rects.iter().enumerate() {
+            for b in &rects[i + 1..] {
+                assert!(
+                    !(a.x < b.x + b.width
+                        && b.x < a.x + a.width
+                        && a.y < b.y + b.height
+                        && b.y < a.y + a.height)
+                );
+            }
+        }
         for i in 0..42 {
             let a = essentials::day(i);
             assert!(a.y >= 260 && a.y + a.height <= 398);

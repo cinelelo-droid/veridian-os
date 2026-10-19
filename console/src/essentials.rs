@@ -1,6 +1,6 @@
 //! Event adapter for desktop utilities. All effects remain provider-owned.
 pub use crate::productivity::{ACTIONS, AUX, VALUE};
-pub const EDIT_EVENT: Rect = Rect::new(568, 242, 104, 18);
+pub const EDIT_EVENT: Rect = Rect::new(568, 246, 104, 18);
 use crate::{
     controls,
     desktop_events::Event,
@@ -37,10 +37,10 @@ pub fn slot(i: usize) -> Rect {
     Rect::new(128, 208 + i * 38, 244, 32)
 }
 pub fn day(i: usize) -> Rect {
-    Rect::new(128 + (i % 7) * 40, 260 + (i / 7) * 23, 38, 21)
+    Rect::new(128 + (i % 7) * 40, 266 + (i / 7) * 22, 38, 21)
 }
 pub fn appointment(i: usize) -> Rect {
-    Rect::new(426, 260 + i * 23, 246, 21)
+    Rect::new(426, 266 + i * 22, 246, 20)
 }
 #[inline(never)]
 pub fn activate(w: &mut Workspace, t: Tool) {

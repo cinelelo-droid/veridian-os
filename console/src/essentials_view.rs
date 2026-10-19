@@ -85,9 +85,9 @@ pub fn paint(w: &Workspace, tool: Tool, p: &mut dyn Pixels, t: &Theme) {
                 .iter()
                 .enumerate()
             {
-                text(p, t, 132 + i * 40, 244, *name);
+                text(p, t, 132 + i * 40, 248, *name);
             }
-            text(p, t, 426, 244, b"Agenda / setas");
+            text(p, t, 426, 248, b"Agenda / setas");
             controls::button(p, t, crate::essentials::EDIT_EVENT, b"Editar", false);
             let first = crate::calendar::Date { day: 1, ..a.date }.weekday();
             let count = usize::from(crate::calendar::days(a.date.year, a.date.month));
