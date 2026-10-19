@@ -134,7 +134,7 @@ def main():
         keep(SCRATCH/('u73-'+name+'.log'),'checks/'+name+'.log.gz',True)
     for name in ['observers-all','fonts','format']:
         keep(SCRATCH/('u73-'+name+'.log'),'checks/'+name+'.log.gz',True)
-    assert 'Ran 45 tests' in (SCRATCH/'u73-observers-all.log').read_text()
+    assert 'Ran 46 tests' in (SCRATCH/'u73-observers-all.log').read_text()
     assert '11906 bytes; CHECK PASS' in (SCRATCH/'u73-fonts.log').read_text()
     formatting=json.loads((SCRATCH/'u73-format-command.json').read_text())
     assert formatting['exit']==0 and formatting['files']==11
@@ -145,6 +145,11 @@ def main():
     keep(SCRATCH/'u73-first-full-gui.json','findings/first-full-gui.json')
     keep(SCRATCH/'u73-first-full-gui.log','findings/first-full-gui.log.gz',True)
     keep(SCRATCH/'u73-native-stack-finding.json','findings/native-stack-finding.json')
+    keep(SCRATCH/'u73-title-mask-finding.json','findings/title-mask-finding.json')
+    title=SCRATCH/'u73-native-title-mask-finding-tcg'
+    for name in ['session.json','image.json','desktop-preset-saved-ram.png']:
+        keep(title/name,'findings/title-mask/'+name)
+    keep(SCRATCH/'u73-title-mask-native.log','findings/title-mask/runner.log.gz',True)
     keep(SCRATCH/'u73-stack-negative-control.log','findings/stack-negative-control.log.gz',True)
     first=SCRATCH/'u73-native-first-stack-failure-tcg'
     for name in ['session.json','image.json','serial.raw.log','stage/console.elf']:

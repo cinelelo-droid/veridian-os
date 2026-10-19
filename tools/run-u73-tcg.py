@@ -124,7 +124,7 @@ def exercise(session,records):
         app('f7');start=tap('s',('ctrl',));wait(b'[DIALOG] visible kind=save name=',start)
         filename='desk.txt';text(filename,lambda n:f'[DIALOG] visible kind=save name={filename[:n]}'.encode())
         start=tap('ret');wait(b'[DOCUMENT] operation=save name=desk.txt status=ready',start)
-        capture('desktop-preset-saved-ram',[mask('ui-sans',56,118,'desk.txt'),mask('terminal-mono',64,212,'VERIDIAN-DESKTOP 1')])
+        capture('desktop-preset-saved-ram',[mask('ui-sans',56,150,'desk.txt'),mask('terminal-mono',64,212,'VERIDIAN-DESKTOP 1')])
         app('f4');u55.u54.u53.u51.checked_command(session,records,'echo Productivity-ok',[r'\nProductivity-ok\n'])
         records.append({'native_productivity_suite_complete':True,'implementation_groups':5,'physical_input_batch_limit':4,'set2_bytes_upper_bound':12,'input_batches':batches,'report_complete_pacing':True,'preset_saved':'tmp:desk.txt','scope':'QEMU TCG only; no hardware, cross-boot persistence or unpaced keyboard claim'})
     finally:qmp.close()
