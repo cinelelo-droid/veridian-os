@@ -1,5 +1,6 @@
 """Observer identity and emitted stack guard boundary checks; no simulated OS results."""
 import importlib
+import ast
 from pathlib import Path
 import unittest
 from unittest.mock import patch
@@ -36,10 +37,36 @@ class CreativeObserver(unittest.TestCase):
         self.assertIn('report_complete_pacing',source)
 
     def test_studio_transition_reopens_notes_before_opening_catalogue(self):
-        source=Path(observer.__file__).read_text()
-        self.assertIn('choose(32)',source)
-        self.assertNotIn('choose(32,None)',source)
-        self.assertIn("def choose(mode,application='f7')",source)
-        self.assertIn('if application:app(application)',source)
+        # Execute the actual nested helper and Studio call against a modal-aware
+        # input sink. A global shortcut is consumed while a tool owns input.
+        tree=ast.parse(Path(observer.__file__).read_text())
+        helper=next(n for n in ast.walk(tree) if isinstance(n,ast.FunctionDef) and n.name=='choose')
+        call=next(n for n in ast.walk(tree) if isinstance(n,ast.Call) and isinstance(n.func,ast.Name)
+                  and n.func.id=='choose' and n.args and isinstance(n.args[0],ast.Constant) and n.args[0].value==32)
+        def replay(invocation):
+            state=dict(mode=33,query='ada')
+            def app(key):
+                self.assertEqual(key,'f7');state.update(mode=None,query='')
+            def tap(key,modifiers=()):
+                if key=='e' and modifiers==('ctrl',) and state['mode'] is None:
+                    state.update(mode=0,query='')
+                elif key=='ret' and state['mode']==0 and state['query']=='pix':
+                    state.update(mode=32,query='')
+                return 0
+            def wait(marker,start):
+                actual=f"[WORKBENCH] mode={state['mode']} query={state['query']} selected=0".encode()
+                self.assertIn(marker,actual)
+            def text(value,marker):
+                for i in range(1,len(value)+1):
+                    state['query']=value[:i];wait(marker(i),0)
+            namespace=dict(app=app,tap=tap,wait=wait,text=text)
+            exec(compile(ast.Module(body=[helper],type_ignores=[]),'<actual native helper>','exec'),namespace)
+            exec(compile(ast.fix_missing_locations(ast.Module(body=[ast.Expr(value=invocation)],type_ignores=[])),
+                         '<actual Studio transition>','exec'),namespace)
+            self.assertEqual(state['mode'],32)
+        replay(call)
+        # Negative control recreates the BOUND invocation from the original run.
+        negative=ast.Call(func=ast.Name(id='choose',ctx=ast.Load()),args=[ast.Constant(32),ast.Constant(None)],keywords=[])
+        with self.assertRaises(AssertionError):replay(negative)
 
 if __name__=='__main__':unittest.main()
