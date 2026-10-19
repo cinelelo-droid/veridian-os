@@ -112,7 +112,7 @@ def exercise(session,records):
 
         choose(31,None);text('Desk',lambda n:f' layout={"Desk"[:n]}'.encode())
         start=click(134,416);wait(b' layouts=1',start)
-        capture('desktop-layout-library',[title('Ambiente: layouts de trabalho'),mask('ui-sans',134,214,'Desk','paper','accent'),mask('ui-sans',390,332,'Notas / 1 aberta')])
+        capture('desktop-layout-library',[title('Ambiente: layouts de trabalho'),mask('ui-sans',134,214,'Desk','paper','accent'),mask('ui-sans',390,332,'Notas / 1 aberta'),mask('ui-sans',134,252,'(vazio)','ink','menu')])
         app('f4');choose(31,None)
         start=click(554,474);wait(b'[SUITE] space=1 panel=0',start)
         capture('desktop-layout-restored',[mask('ui-sans',56,150,'agenda.txt'),mask('terminal-mono',64,212,'2026-01-01 [x] Review')])

@@ -48,7 +48,26 @@ fn buttons(p: &mut dyn Pixels, t: &Theme, names: [&[u8]; 4]) {
 fn slot(p: &mut dyn Pixels, t: &Theme, i: usize, name: &[u8], selected: bool) {
     let r = crate::essentials::slot(i);
     controls::button(p, t, r, b"", selected);
-    label(p, t, r.x + 6, r.y + 6, name, r.width - 12, selected);
+    item(p, t, r.x + 6, r.y + 6, name, r.width - 12, selected);
+}
+fn item(p: &mut dyn Pixels, t: &Theme, x: usize, y: usize, b: &[u8], width: usize, selected: bool) {
+    controls::name_label(
+        p,
+        x,
+        y,
+        b,
+        width,
+        if selected {
+            t.palette.paper
+        } else {
+            t.palette.ink
+        },
+        Paint::Solid(if selected {
+            t.palette.accent
+        } else {
+            t.palette.menu
+        }),
+    );
 }
 fn preview(p: &mut dyn Pixels, t: &Theme, b: &[u8], x: usize, y: usize, width: usize, rows: usize) {
     for (i, line) in b.split(|&b| b == b'\n').take(rows).enumerate() {
@@ -88,7 +107,7 @@ pub fn paint(w: &Workspace, tool: Tool, p: &mut dyn Pixels, t: &Theme) {
                     }) {
                         b.insert(b".");
                     }
-                    label(p, t, r.x + 4, r.y + 2, b.value(), 32, selected);
+                    item(p, t, r.x + 4, r.y + 2, b.value(), 32, selected);
                 }
             }
             let top = (a.selected / 6) * 6;
@@ -106,7 +125,7 @@ pub fn paint(w: &Workspace, tool: Tool, p: &mut dyn Pixels, t: &Theme) {
                 b.insert(&e.date.write());
                 b.insert(if e.done { b" [x] " } else { b" [ ] " });
                 b.insert(e.title.value());
-                label(p, t, r.x + 4, r.y + 2, b.value(), 238, selected);
+                item(p, t, r.x + 4, r.y + 2, b.value(), 238, selected);
             }
             buttons(
                 p,
