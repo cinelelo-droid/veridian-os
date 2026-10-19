@@ -34,6 +34,12 @@ Os valores são inteiros de 64 bits em cêntimos. Os produtos intermédios usam 
 
 Aplicar recupera a disposição e o foco, fecha a Oficina e preserva os modelos das aplicações, documentos, revisões, operações de I/O, nomes de espaços e preferências visuais atuais. Uma vista é uma apresentação do modelo existente; fechar ou reabrir a vista não cria outro processo. Os layouts não contêm os documentos e não sobrevivem ao reinício. Não substituem os perfis visuais nem a exportação de configurações da U73.
 
+## Manutenção e extensão
+
+Cada modelo gere os seus próprios limites e rascunhos. `essentials` traduz eventos em chamadas de modelos e efeitos explícitos; `essentials_view` só desenha através dos papéis de cor e controlos existentes. A agenda, a biblioteca e os layouts não têm acesso aos trabalhadores de I/O. `Session::capture_arrangement` e `restore_arrangement` delimitam a disposição das vistas, mantendo os campos privados do modelo de sessão.
+
+Uma ferramenta nova acrescenta o seu identificador ao fim do catálogo e integra modelo, eventos, apresentação e testes, sem alterar os ordinais anteriores. As mutações de notas reutilizam a validação de documentos, identidades e revisões. Saídas grandes ficam em armazenamento residente. O fornecedor tem uma stack automática de uma página: alterações ao despacho devem ser verificadas no ELF emitido e novamente no replay nativo, sem aumentar silenciosamente reservas ou grants.
+
 ## Verificação
 
 `python3 -B tools/check-u74-host.py --output-dir <scratch>` executa os modelos reais e todas as regressões gráficas anteriores. O filtro opcional `--test-filter u74::` serve para desenvolvimento; a entrega executa a suite sem filtro. `tools/check-u74-stack.py` verifica reservas locais emitidas no ELF, sem alegar prova de todas as cadeias de chamadas. `tools/run-u74-tcg.py` percorre os cinco fluxos por teclado e rato físicos e retém os PNG originais.

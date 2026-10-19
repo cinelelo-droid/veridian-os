@@ -298,12 +298,12 @@ pub fn handle(w: &mut Workspace, t: Tool, e: Event) -> Command {
         },
         Event::Key(19) if t == Tool::Layouts => action(w, t, 0),
         Event::Key(19) => return run(w, t),
-        Event::Key(13) if t == Tool::Codec => action(w, t, 2),
-        Event::Key(13) if t == Tool::Agenda && !w.essentials.agenda.focus => {
+        Event::Key(10 | 13) if t == Tool::Codec => action(w, t, 2),
+        Event::Key(10 | 13) if t == Tool::Agenda && !w.essentials.agenda.focus => {
             let r = w.essentials.agenda.accept_date();
             outcome(w, r, "Data selecionada; Tab edita o titulo.");
         }
-        Event::Key(13) => return run(w, t),
+        Event::Key(10 | 13) => return run(w, t),
         Event::Key(b) => field(w, t, Some(b), None),
         Event::Edit(k) => field(w, t, None, Some(k)),
         Event::Navigate(k) => navigate(w, t, k),

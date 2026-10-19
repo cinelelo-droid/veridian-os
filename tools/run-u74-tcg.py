@@ -61,10 +61,9 @@ def exercise(session,records):
     def choose(mode,application='f7'):
         if application:app(application)
         start=tap('e',('ctrl',));wait(b'[WORKBENCH] mode=0 query= selected=0',start)
-        page=24 if mode>=25 else 16
-        for selected in range(8,page+1,8):
-            start=tap('pgdn');wait(f'[WORKBENCH] mode=0 query= selected={selected}'.encode(),start)
-        start=click(300,222+(mode-1-page)*30);wait(f'[WORKBENCH] mode={mode} query='.encode(),start);return start
+        query={27:'agen',28:'bib',29:'bas',30:'fin',31:'lay'}[mode]
+        text(query,lambda n:f'[WORKBENCH] mode=0 query={query[:n]} selected=0'.encode())
+        start=tap('ret');wait(f'[WORKBENCH] mode={mode} query='.encode(),start);return start
     def mask(font,x,y,value,ink='ink',background='paper'):
         return(font,x,y,value,colours[ink],colours[background])
     def title(value):return mask('ui-sans',128,118,value)

@@ -675,6 +675,21 @@ mod u74 {
             assert_eq!(workbench::CATALOG[i + 26].tool, *t);
             assert_eq!(*t as usize, i + 26);
         }
+        for (tool, query) in [
+            (Agenda, b"agen" as &[u8]),
+            (Snippets, b"bib"),
+            (Codec, b"bas"),
+            (Finance, b"fin"),
+            (Layouts, b"lay"),
+        ] {
+            let mut w = note(b"Hi");
+            w.workbench.show();
+            for &b in query {
+                w.handle(E::Key(b));
+            }
+            w.handle(E::Key(10));
+            assert_eq!(w.workbench.mode, Mode::Tool(tool));
+        }
     }
     #[test]
     fn essentials_geometry_stays_inside_modal_and_grid_hit_targets_do_not_overlap() {
@@ -813,5 +828,49 @@ mod u74 {
         assert_eq!(w.session.space, 3);
         assert!(w.session.visible.is_none());
         assert_eq!(w.notes.document.text.value(), b"kept");
+    }
+    #[test]
+    fn physical_enter_and_cr_execute_all_five_modal_actions() {
+        let mut keyboard = keyboard::Keyboard::new();
+        let keyboard::Key::Byte(physical) = keyboard.feed(0x1c).unwrap() else {
+            panic!("Enter must be a text byte")
+        };
+        assert_eq!(physical, 10);
+        keyboard.feed(0x9c);
+        assert!(keyboard.feed(0xe0).is_none());
+        assert_eq!(keyboard.feed(0x1c), Some(keyboard::Key::Byte(10)));
+        for enter in [physical, 13] {
+            let mut w = note(b"Hi");
+            choose(&mut w, Tool::Codec);
+            w.handle(E::Key(enter));
+            assert!(w.essentials.codec.ready);
+            assert_eq!(w.essentials.codec.output.value(), b"SGk=");
+            choose(&mut w, Tool::Finance);
+            w.essentials.finance.amount.insert(b"100");
+            w.essentials.finance.rate.insert(b"23");
+            w.handle(E::Key(enter));
+            assert!(w.essentials.finance.ready);
+            choose(&mut w, Tool::Agenda);
+            w.essentials.agenda.input.clear();
+            w.essentials.agenda.input.insert(b"2024-02-29");
+            w.handle(E::Key(enter));
+            assert_eq!(w.essentials.agenda.date, date(b"2024-02-29"));
+            w.handle(E::Key(9));
+            w.essentials.agenda.title.insert(b"Review");
+            w.handle(E::Key(enter));
+            assert_eq!(w.essentials.agenda.len, 1);
+            choose(&mut w, Tool::Snippets);
+            w.essentials.snippets.name.insert(b"Sample");
+            click(&mut w, essentials::ACTIONS[0]);
+            w.handle(E::Key(enter));
+            assert_eq!(w.notes.document.text.value(), b"HiHi");
+            choose(&mut w, Tool::Layouts);
+            w.essentials.layouts.name.insert(b"Desk");
+            click(&mut w, essentials::ACTIONS[0]);
+            w.session.open(actions::App::Terminal);
+            w.handle(E::Key(enter));
+            assert!(!w.workbench.open);
+            assert_eq!(w.session.visible, Some(actions::App::Notes));
+        }
     }
 }
