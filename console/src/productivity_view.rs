@@ -109,12 +109,12 @@ pub fn paint(w: &Workspace, tool: Tool, p: &mut dyn Pixels, t: &Theme) {
             text(
                 p,
                 t,
-                128,
+                320,
                 390,
                 if b.editing {
-                    b"Enter confirma titulo; Esc cancela. Aplicar altera a nota."
+                    b"Enter confirma / Esc cancela"
                 } else {
-                    b"Escreve acima e Enter adiciona. Rascunho antes de aplicar."
+                    b"Enter adiciona / Ctrl+S aplica"
                 },
             );
         }
@@ -211,9 +211,9 @@ pub fn paint(w: &Workspace, tool: Tool, p: &mut dyn Pixels, t: &Theme) {
             controls::number(p, t, 572, 174, (m.other + 1) as u64);
             if m.detail && m.len > 0 {
                 let h = m.hunks[m.selected];
-                text(p, t, 128, 194, b"Bytes destino / referencia:");
-                controls::number(p, t, 342, 194, (h.end_a - h.a) as u64);
-                controls::number(p, t, 480, 194, (h.end_b - h.b) as u64);
+                text(p, t, 128, 190, b"Bytes destino / referencia:");
+                controls::number(p, t, 342, 190, (h.end_a - h.a) as u64);
+                controls::number(p, t, 480, 190, (h.end_b - h.b) as u64);
                 for r in 0..6 {
                     let area = productivity::row(r);
                     controls::button(p, t, area, b"", false);
@@ -411,9 +411,9 @@ pub fn paint(w: &Workspace, tool: Tool, p: &mut dyn Pixels, t: &Theme) {
     // A progress label is separate from the task title field.
     if tool == Tool::Tasks {
         let b = &s.tasks;
-        text(p, t, 128, 190, b"Concluidas:");
-        controls::number(p, t, 228, 190, b.completed() as u64);
-        text(p, t, 260, 190, b"/");
-        controls::number(p, t, 276, 190, b.len as u64);
+        text(p, t, 128, 390, b"Concluidas:");
+        controls::number(p, t, 228, 390, b.completed() as u64);
+        text(p, t, 260, 390, b"/");
+        controls::number(p, t, 276, 390, b.len as u64);
     }
 }
