@@ -1,0 +1,741 @@
+mod u75 {
+    use super::*;
+    use desktop_events::Event as E;
+    use workbench::{Mode, Tool};
+    fn note(b: &[u8]) -> workspace::Workspace {
+        let mut w = workspace::Workspace::new();
+        w.open(actions::App::Notes);
+        w.notes.apply_bytes(b, true).unwrap();
+        w
+    }
+    fn choose(w: &mut workspace::Workspace, t: Tool) {
+        w.workbench.show();
+        w.workbench.query.insert(
+            workbench::CATALOG
+                .iter()
+                .find(|e| e.tool == t)
+                .unwrap()
+                .title,
+        );
+        w.handle(E::Key(10));
+        assert_eq!(w.workbench.mode, Mode::Tool(t));
+    }
+    fn click(w: &mut workspace::Workspace, r: layout::Rect) {
+        w.handle(E::Click(r.x + 2, r.y + 2));
+    }
+    fn enter(w: &mut workspace::Workspace) {
+        let mut k = keyboard::Keyboard::new();
+        if let Some(keyboard::Key::Byte(b)) = k.feed(0x1c) {
+            assert_eq!(b, 10);
+            w.handle(E::Key(b));
+        } else {
+            panic!("physical Enter");
+        }
+    }
+    fn hash(b: &[u8]) -> Vec<u8> {
+        let mut out = buffer::Buffer::<64>::new();
+        data_digest::hex(&data_digest::sha256(b), &mut out);
+        out.value().to_vec()
+    }
+    fn set(c: &mut contact_book::Book, n: &[u8], e: &[u8], p: &[u8]) {
+        c.fresh();
+        c.draft.name.insert(n);
+        c.draft.email.insert(e);
+        c.draft.phone.insert(p);
+        c.save().unwrap();
+    }
+    fn cell(s: &mut worksheet::Sheet, i: usize, b: &[u8]) {
+        s.select(i);
+        s.input.clear();
+        s.input.insert(b);
+        s.commit();
+    }
+    #[test]
+    fn sha256_published_vectors() {
+        assert_eq!(
+            hash(b""),
+            b"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        );
+        assert_eq!(
+            hash(b"abc"),
+            b"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+        assert_eq!(
+            hash(b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"),
+            b"248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
+        );
+        assert_eq!(
+            hash(&[b'a'; 1000000]),
+            b"cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"
+        );
+    }
+    #[test]
+    fn digest_expected_validation_and_case() {
+        let mut d = data_digest::Digest::new();
+        assert!(d.compare().is_err());
+        d.load(b"abc", 3, false);
+        d.expected.insert(b"bad");
+        assert!(d.compare().is_err());
+        d.expected = d.hash;
+        d.expected.bytes.make_ascii_uppercase();
+        d.compare().unwrap();
+        assert_eq!(d.compared, Some(true));
+        d.expected.bytes[0] = b'0';
+        d.compare().unwrap();
+        assert_eq!(d.compared, Some(false));
+    }
+    #[test]
+    fn digest_file_prefix_is_explicit() {
+        let mut w = note(b"abc");
+        choose(&mut w, Tool::Digest);
+        let mut p = file_preview::Preview::new([0; 32]);
+        let mut data = file_preview::Data::EMPTY;
+        data.bytes.fill(b'x');
+        data.len = 1024;
+        data.total = 2048;
+        p.apply(data);
+        w.files.preview = Some(p);
+        click(&mut w, creative_suite::ACTIONS[1]);
+        let d = &w.creative.digest;
+        assert!(d.file);
+        assert_eq!((d.bytes, d.total), (1024, 2048));
+        assert!(d.output.value().windows(14).any(|s| s == b"APENAS PREFIXO"));
+        assert_eq!(d.hash.value(), hash(&[b'x'; 1024]));
+    }
+    #[test]
+    fn loading_file_preserves_digest() {
+        let mut w = note(b"abc");
+        choose(&mut w, Tool::Digest);
+        let old = w.creative.digest.hash;
+        w.files.preview = Some(file_preview::Preview::new([0; 32]));
+        click(&mut w, creative_suite::ACTIONS[1]);
+        assert_eq!(w.creative.digest.hash, old);
+        assert!(w.workbench.status.unwrap().contains("espera"));
+    }
+    #[test]
+    fn pixel_ink_erase_and_two_way_undo() {
+        let mut s = pixel_studio::Studio::new();
+        s.draw(0);
+        assert!(s.pixel(0));
+        s.reverse().unwrap();
+        assert!(!s.pixel(0));
+        s.reverse().unwrap();
+        assert!(s.pixel(0));
+        s.brush = pixel_studio::Brush::Erase;
+        s.draw(0);
+        assert!(!s.pixel(0));
+        s.draw(999);
+        assert!(!s.pixel(999));
+    }
+    #[test]
+    fn pixel_line_all_octants() {
+        for at in [0, 23, 264, 287, 145, 143, 12, 276] {
+            let mut s = pixel_studio::Studio::new();
+            s.brush = pixel_studio::Brush::Line;
+            s.draw(150);
+            assert_eq!(s.anchor, Some(150));
+            s.draw(at);
+            assert!(s.pixel(at) && s.pixel(150));
+            assert_eq!(s.anchor, None);
+            assert!(s.bits.iter().map(|v| v.count_ones()).sum::<u32>() <= 24);
+        }
+    }
+    #[test]
+    fn pixel_rectangle_and_fill_boundary() {
+        let mut s = pixel_studio::Studio::new();
+        s.brush = pixel_studio::Brush::Box;
+        s.draw(25);
+        s.draw(4 * 24 + 5);
+        s.brush = pixel_studio::Brush::Fill;
+        s.draw(2 * 24 + 2);
+        assert!(s.pixel(2 * 24 + 3));
+        assert!(!s.pixel(0));
+        assert_eq!(s.bits.iter().map(|v| v.count_ones()).sum::<u32>(), 20);
+        s.reverse().unwrap();
+        assert!(!s.pixel(2 * 24 + 2));
+    }
+    #[test]
+    fn pixel_fill_entire_canvas() {
+        let mut s = pixel_studio::Studio::new();
+        s.brush = pixel_studio::Brush::Fill;
+        s.draw(0);
+        assert_eq!(s.bits, [255; 36]);
+        s.reverse().unwrap();
+        assert_eq!(s.bits, [0; 36]);
+    }
+    #[test]
+    fn pixel_pbm_roundtrip_and_bad_import_atomic() {
+        let mut s = pixel_studio::Studio::new();
+        s.draw(0);
+        s.draw(287);
+        s.export();
+        assert_eq!(s.output.len, 585);
+        let bytes = s.output;
+        let mut other = pixel_studio::Studio::new();
+        other.import(bytes.value()).unwrap();
+        assert_eq!(s.bits, other.bits);
+        let old = other.bits;
+        for bad in [b"P1 1 1 0" as &[u8], b"P4 24 12", &bytes.value()[..580]] {
+            assert!(other.import(bad).is_err());
+            assert_eq!(old, other.bits);
+        }
+        let mut commented = b"P1 #comment\n24 12\n".to_vec();
+        commented.extend_from_slice(&bytes.value()[9..]);
+        other.import(&commented).unwrap();
+        assert_eq!(old, other.bits);
+    }
+    #[test]
+    fn pixel_clear_needs_own_confirmation() {
+        let mut s = pixel_studio::Studio::new();
+        s.draw(0);
+        assert!(s.clear().is_err());
+        s.cycle();
+        assert!(s.clear().is_err());
+        s.clear().unwrap();
+        assert_eq!(s.bits, [0; 36]);
+        s.reverse().unwrap();
+        assert!(s.pixel(0));
+    }
+    #[test]
+    fn contacts_search_edit() {
+        let mut c = contact_book::Book::new();
+        set(&mut c, b"Alice", b"a@example.org", b"123");
+        set(&mut c, b"Bob", b"b@example.org", b"456");
+        c.query.insert(b"EXAMPLE");
+        assert_eq!(c.visible(), 2);
+        c.query.clear();
+        c.query.insert(b"123");
+        assert_eq!(c.at(0), Some(0));
+        c.selected = 0;
+        c.begin().unwrap();
+        c.draft.phone.clear();
+        c.draft.phone.insert(b"789");
+        c.save().unwrap();
+        assert_eq!(c.len, 2);
+        assert_eq!(c.entries[0].phone.value(), b"789");
+    }
+    #[test]
+    fn contacts_duplicate_email_separator_validation() {
+        let mut c = contact_book::Book::new();
+        set(&mut c, b"Alice", b"", b"");
+        c.fresh();
+        c.draft.name.insert(b"ALICE");
+        assert!(c.save().is_err());
+        for email in [b"@x" as &[u8], b"x@", b"x@y@z", b"x @y"] {
+            c.fresh();
+            c.draft.name.insert(b"Other");
+            c.draft.email.insert(email);
+            assert!(c.save().is_err());
+        }
+        c.fresh();
+        c.draft.name.insert(b"A|B");
+        assert!(c.save().is_err());
+        assert_eq!(c.len, 1);
+    }
+    #[test]
+    fn contacts_capacity_and_complete_export() {
+        let mut c = contact_book::Book::new();
+        for i in 0..8 {
+            c.fresh();
+            c.draft.name.insert(&[b'A' + i as u8; 24]);
+            c.draft.email.insert(&[b'e'; 46]);
+            c.draft.email.insert(b"@x");
+            c.draft.phone.insert(&[b'1'; 24]);
+            c.save().unwrap();
+        }
+        c.fresh();
+        c.draft.name.insert(b"ninth");
+        assert!(c.save().is_err());
+        c.export();
+        let bytes = c.output;
+        assert!(bytes.len < 1024);
+        let mut copy = contact_book::Book::new();
+        copy.import(bytes.value()).unwrap();
+        assert_eq!(copy.entries, c.entries);
+    }
+    #[test]
+    fn contacts_import_all_or_nothing_and_same_bytes_confirm() {
+        let mut c = contact_book::Book::new();
+        set(&mut c, b"Old", b"", b"");
+        let a = b"VERIDIAN-CONTACTS 1\nAlice|a@b|123\n";
+        let b = b"VERIDIAN-CONTACTS 1\nBob||\n";
+        assert!(c.import(a).is_err());
+        assert!(c.import(b).is_err());
+        assert_eq!(c.entries[0].name.value(), b"Old");
+        c.import(b).unwrap();
+        assert_eq!(c.entries[0].name.value(), b"Bob");
+        let old = c.entries;
+        for bad in [
+            b"wrong" as &[u8],
+            b"VERIDIAN-CONTACTS 1\nA||\nA||\n",
+            b"VERIDIAN-CONTACTS 1\nA||\nBroken",
+        ] {
+            assert!(c.import(bad).is_err());
+            assert_eq!(c.entries, old);
+        }
+    }
+    #[test]
+    fn contacts_confirm_delete_is_distinct() {
+        let mut c = contact_book::Book::new();
+        set(&mut c, b"Old", b"", b"");
+        assert!(c.import(b"VERIDIAN-CONTACTS 1\nNew||\n").is_err());
+        assert!(c.remove().is_err());
+        assert_eq!(c.len, 1);
+        c.remove().unwrap();
+        assert_eq!(c.len, 0);
+    }
+    #[test]
+    fn worksheet_recalculates_upstream_edits() {
+        let mut s = worksheet::Sheet::new();
+        cell(&mut s, 15, b"=A1*B1+1");
+        cell(&mut s, 0, b"12");
+        cell(&mut s, 1, b"3");
+        assert_eq!(s.values[15], Ok(37));
+        cell(&mut s, 0, b"2");
+        assert_eq!(s.values[15], Ok(7));
+    }
+    #[test]
+    fn worksheet_longest_dependency_chain() {
+        let mut s = worksheet::Sheet::new();
+        for i in 0..15 {
+            let n = i + 1;
+            cell(
+                &mut s,
+                i,
+                &[b'=', b'A' + (n % 4) as u8, b'1' + (n / 4) as u8, b'+', b'1'],
+            );
+        }
+        cell(&mut s, 15, b"1");
+        assert_eq!(s.values[0], Ok(16));
+    }
+    #[test]
+    fn worksheet_cycles_and_dependents() {
+        use worksheet::Error as X;
+        let mut s = worksheet::Sheet::new();
+        cell(&mut s, 0, b"=B1");
+        cell(&mut s, 1, b"=A1");
+        cell(&mut s, 2, b"=A1+1");
+        assert_eq!(&s.values[..3], &[Err(X::Cycle); 3]);
+        cell(&mut s, 0, b"7");
+        assert_eq!(&s.values[..3], &[Ok(7), Ok(7), Ok(8)]);
+        cell(&mut s, 0, b"=A1");
+        assert_eq!(s.values[0], Err(X::Cycle));
+    }
+    #[test]
+    fn worksheet_ranges_and_precedence() {
+        let mut s = worksheet::Sheet::new();
+        for (i, v) in [b"2" as &[u8], b"3", b"-1", b"9"].iter().enumerate() {
+            cell(&mut s, i, v);
+        }
+        for (i, b, n) in [
+            (4, b"=SUM(A1:D1)" as &[u8], 13),
+            (5, b"=MIN(A1:D1)", -1),
+            (6, b"=MAX(A1:D1)", 9),
+            (7, b"=2*(A1+B1)", 10),
+        ] {
+            cell(&mut s, i, b);
+            assert_eq!(s.values[i], Ok(n));
+        }
+    }
+    #[test]
+    fn worksheet_arithmetic_and_syntax_errors() {
+        use worksheet::Error as X;
+        let mut s = worksheet::Sheet::new();
+        for (b, e) in [
+            (b"9223372036854775807+1" as &[u8], X::Overflow),
+            (b"1/0", X::Zero),
+            (b"E1", X::Syntax),
+            (b"SUM(B2:A1)", X::Syntax),
+            (b"(((((1)))))", X::Syntax),
+            (b"1?", X::Syntax),
+        ] {
+            cell(&mut s, 0, b);
+            assert_eq!(s.values[0], Err(e), "{b:?}");
+        }
+        cell(&mut s, 0, b"-9223372036854775808");
+        assert_eq!(s.values[0], Ok(i64::MIN));
+    }
+    #[test]
+    fn worksheet_import_export_and_atomic_refusal() {
+        let mut s = worksheet::Sheet::new();
+        cell(&mut s, 0, b"12");
+        cell(&mut s, 1, b"=A1+3");
+        s.export(true);
+        let b = s.output;
+        let mut copy = worksheet::Sheet::new();
+        copy.import(b.value()).unwrap();
+        assert_eq!(copy.cells, s.cells);
+        assert_eq!(copy.values[1], Ok(15));
+        let old = copy.cells;
+        assert!(copy.import(b"bad").is_err());
+        assert_eq!(copy.cells, old);
+        s.export(false);
+        assert!(s.output.value().starts_with(b"12|15|0|0\n"));
+    }
+    #[test]
+    fn worksheet_clear_and_import_confirm_are_distinct() {
+        let mut s = worksheet::Sheet::new();
+        cell(&mut s, 0, b"1");
+        let b = b"2|||\n|||\n|||\n|||\n";
+        assert!(s.import(b).is_err());
+        assert!(s.clear().is_err());
+        assert!(s.import(b).is_err());
+        s.import(b).unwrap();
+        assert_eq!(s.values[0], Ok(2));
+    }
+    #[test]
+    fn pipeline_composes_case_prefix_numbering() {
+        let mut w = note(b"hello WORLD\nsecond line\n");
+        let p = &mut w.creative.pipeline;
+        p.load(&w.notes).unwrap();
+        p.case = text_pipeline::Case::Title;
+        p.prefix.insert(b"> ");
+        p.numbered = true;
+        p.prepare().unwrap();
+        assert_eq!(p.output.value(), b"> 1. Hello World\n> 2. Second Line\n");
+        assert_eq!(w.notes.document.text.value(), b"hello WORLD\nsecond line\n");
+    }
+    #[test]
+    fn pipeline_selection_and_one_undo() {
+        let mut w = note(b"start middle end");
+        w.notes.document.text.cursor = 12;
+        w.notes.anchor = Some(6);
+        let p = &mut w.creative.pipeline;
+        p.load(&w.notes).unwrap();
+        p.case = text_pipeline::Case::Upper;
+        p.prepare().unwrap();
+        assert_eq!(p.output.value(), b"start MIDDLE end");
+        p.apply(&mut w.notes).unwrap();
+        w.notes.key(26);
+        assert_eq!(w.notes.document.text.value(), b"start middle end");
+    }
+    #[test]
+    fn pipeline_wrap_long_words_and_prefix() {
+        let mut w = note(b"one two three four five six abcdefghijklmnopqrstuvwxyz");
+        let p = &mut w.creative.pipeline;
+        p.load(&w.notes).unwrap();
+        p.width.insert(b"20");
+        p.prefix.insert(b"> ");
+        p.prepare().unwrap();
+        for line in p.output.value().split(|&v| v == b'\n') {
+            assert!(line.len() <= 20);
+            assert!(line.starts_with(b"> "));
+        }
+        assert!(p.output.value().contains(&b'\n'));
+    }
+    #[test]
+    fn pipeline_overflow_and_invalid_width_clear_ready_output() {
+        let mut w = note(&[b'x'; 1024]);
+        let p = &mut w.creative.pipeline;
+        p.load(&w.notes).unwrap();
+        p.prefix.insert(b"> ");
+        assert!(p.prepare().is_err());
+        assert!(!p.ready && p.output.len == 0);
+        p.prefix.clear();
+        p.width.insert(b"19");
+        assert!(p.prepare().is_err());
+        assert_eq!(w.notes.document.text.len, 1024);
+    }
+    #[test]
+    fn pipeline_pending_locked_stale_switched_guards() {
+        for condition in 0..4 {
+            let mut w = note(b"hello");
+            let p = &mut w.creative.pipeline;
+            p.load(&w.notes).unwrap();
+            p.case = text_pipeline::Case::Upper;
+            p.prepare().unwrap();
+            match condition {
+                0 => w.notes.pending = Some(1),
+                1 => w.notes.locked = 1,
+                2 => {
+                    w.notes.key(b'!');
+                }
+                _ => {
+                    w.notes.new_tab().unwrap();
+                }
+            }
+            assert!(p.apply(&mut w.notes).is_err());
+            assert!(p.ready);
+        }
+    }
+    #[test]
+    fn pipeline_reused_tab_refuses_apply() {
+        let mut w = note(b"a");
+        w.notes.new_tab().unwrap();
+        w.notes.apply_bytes(b"hello", true).unwrap();
+        let p = &mut w.creative.pipeline;
+        p.load(&w.notes).unwrap();
+        p.prepare().unwrap();
+        w.notes.close_tab().unwrap();
+        w.notes.new_tab().unwrap();
+        w.notes.apply_bytes(b"hello", true).unwrap();
+        assert!(p.apply(&mut w.notes).is_err());
+    }
+    #[test]
+    fn physical_enter_all_five_primary_actions() {
+        for t in [
+            Tool::Studio,
+            Tool::Contacts,
+            Tool::Worksheet,
+            Tool::Transform,
+            Tool::Digest,
+        ] {
+            let mut w = note(b"abc");
+            choose(&mut w, t);
+            match t {
+                Tool::Contacts => {
+                    w.creative.contacts.focus = 1;
+                    w.creative.contacts.draft.name.insert(b"Ada");
+                }
+                Tool::Worksheet => {
+                    w.creative.sheet.input.insert(b"2+3");
+                }
+                Tool::Digest => {
+                    w.creative.digest.expected = w.creative.digest.hash;
+                }
+                _ => {}
+            }
+            enter(&mut w);
+            match t {
+                Tool::Studio => assert!(w.creative.studio.pixel(0)),
+                Tool::Contacts => assert_eq!(w.creative.contacts.len, 1),
+                Tool::Worksheet => assert_eq!(w.creative.sheet.values[0], Ok(5)),
+                Tool::Transform => assert!(w.creative.pipeline.ready),
+                Tool::Digest => assert_eq!(w.creative.digest.compared, Some(true)),
+                _ => {}
+            }
+        }
+    }
+    #[test]
+    fn pointer_start_reaches_canvas() {
+        let mut w = note(b"keep");
+        choose(&mut w, Tool::Studio);
+        let r = creative_suite::pixel(27);
+        w.handle(E::Pointer(pointer_events::Intent {
+            id: 1,
+            phase: pointer_events::Phase::Start,
+            x: r.x + 4,
+            y: r.y + 4,
+        }));
+        assert!(w.creative.studio.pixel(27));
+        assert_eq!(w.notes.document.text.value(), b"keep");
+    }
+    #[test]
+    fn contacts_focus_and_confirm_cancel() {
+        let mut w = note(b"");
+        choose(&mut w, Tool::Contacts);
+        click(&mut w, creative_suite::contact_field(0));
+        for &v in b"Ada" {
+            w.handle(E::Key(v));
+        }
+        w.handle(E::Key(9));
+        for &v in b"a@b" {
+            w.handle(E::Key(v));
+        }
+        enter(&mut w);
+        assert_eq!(w.creative.contacts.len, 1);
+        click(&mut w, creative_suite::ACTIONS[2]);
+        assert_eq!(w.creative.contacts.armed, 1);
+        w.handle(E::Key(8));
+        assert_eq!(w.creative.contacts.armed, 0);
+    }
+    #[test]
+    fn worksheet_selection_preserves_uncommitted_field() {
+        let mut w = note(b"");
+        choose(&mut w, Tool::Worksheet);
+        w.handle(E::Key(b'9'));
+        click(&mut w, creative_suite::cell(1));
+        assert_eq!(w.creative.sheet.selected, 0);
+        enter(&mut w);
+        click(&mut w, creative_suite::cell(1));
+        assert_eq!(w.creative.sheet.selected, 1);
+        assert_eq!(w.creative.sheet.values[0], Ok(9));
+    }
+    #[test]
+    fn output_new_note_refuses_full_book() {
+        let mut w = note(b"keep");
+        for _ in 0..3 {
+            w.notes.new_tab().unwrap();
+            w.notes.apply_bytes(b"keep", true).unwrap();
+        }
+        let rev = w.notes.revision;
+        choose(&mut w, Tool::Studio);
+        click(&mut w, creative_suite::AUX);
+        assert_eq!(w.notes.document.text.value(), b"keep");
+        assert_eq!(w.notes.revision, rev);
+    }
+    #[test]
+    fn studio_output_opens_new_note_and_model_survives() {
+        let mut w = note(b"keep");
+        choose(&mut w, Tool::Studio);
+        click(&mut w, creative_suite::pixel(3));
+        click(&mut w, creative_suite::AUX);
+        assert!(w.notes.document.text.value().starts_with(b"P1\n24 12\n"));
+        choose(&mut w, Tool::Studio);
+        assert!(w.creative.studio.pixel(3));
+    }
+    #[test]
+    fn catalog_stable_ids_and_short_queries() {
+        assert!(workbench::CATALOG.len() >= 36);
+        for (i, (t, q)) in [
+            (Tool::Studio, b"pix" as &[u8]),
+            (Tool::Contacts, b"pess"),
+            (Tool::Worksheet, b"folha"),
+            (Tool::Transform, b"transform"),
+            (Tool::Digest, b"sha"),
+        ]
+        .iter()
+        .enumerate()
+        {
+            assert_eq!(*t as usize, 31 + i);
+            assert_eq!(workbench::CATALOG[31 + i].tool, *t);
+            let mut w = note(b"abc");
+            w.workbench.show();
+            for &v in *q {
+                w.handle(E::Key(v));
+            }
+            enter(&mut w);
+            assert_eq!(w.workbench.mode, Mode::Tool(*t));
+        }
+    }
+    #[test]
+    fn shared_field_capacity_independent() {
+        let mut a = buffer::Buffer::<24>::new();
+        let mut b = buffer::Buffer::<128>::new();
+        a.insert(b"abcdefghijklmnopqrstuvwx");
+        b.insert(a.value());
+        for t in [&theme::LIGHT, &theme::DARK] {
+            let mut x = U55Pixels::new();
+            let mut y = U55Pixels::new();
+            input_field::paint(&mut x, t, workbench::FIELD, &a, true);
+            input_field::paint(&mut y, t, workbench::FIELD, &b, true);
+            assert_eq!(x.pixels, y.pixels);
+        }
+    }
+    #[test]
+    fn all_views_strip_equivalent_both_themes_and_bounded() {
+        for t in [&theme::LIGHT, &theme::DARK] {
+            for tool in [
+                Tool::Studio,
+                Tool::Contacts,
+                Tool::Worksheet,
+                Tool::Transform,
+                Tool::Digest,
+            ] {
+                let mut w = note(b"hello world\nsecond line");
+                choose(&mut w, tool);
+                w.creative.studio.draw(27);
+                set(&mut w.creative.contacts, b"Ada", b"a@b", b"123");
+                cell(&mut w.creative.sheet, 0, b"9");
+                cell(&mut w.creative.sheet, 1, b"=A1*2");
+                w.creative.pipeline.load(&w.notes).unwrap();
+                w.creative.pipeline.prepare().unwrap();
+                let mut full = U55Pixels::new();
+                u65_scene(&w, &mut full, t);
+                let mut strips = U55Pixels::new();
+                for top in (0..600).step_by(24) {
+                    strips.top = top;
+                    strips.bottom = (top + 24).min(600);
+                    u65_scene(&w, &mut strips, t);
+                }
+                assert_eq!(full.pixels, strips.pixels, "{tool:?}");
+                assert!(full.pixels[480000..].iter().all(|&v| v == 0xdeadbeef));
+            }
+        }
+    }
+    #[test]
+    fn geometry_inside_modal_without_action_overlap() {
+        for rects in [
+            (0..288).map(creative_suite::pixel).collect::<Vec<_>>(),
+            (0..16).map(creative_suite::cell).collect(),
+            (0..8)
+                .map(creative_suite::contact)
+                .chain((0..3).map(creative_suite::contact_field))
+                .collect(),
+        ] {
+            for (i, a) in rects.iter().enumerate() {
+                assert!(a.x >= 128 && a.y >= 198 && a.x + a.width <= 672 && a.y + a.height <= 400);
+                for b in rects[i + 1..].iter().chain(creative_suite::ACTIONS.iter()) {
+                    assert!(
+                        !(a.x < b.x + b.width
+                            && b.x < a.x + a.width
+                            && a.y < b.y + b.height
+                            && b.y < a.y + a.height)
+                    );
+                }
+            }
+        }
+    }
+    #[test]
+    fn pipeline_identity_preserves_every_empty_line_and_trailing_newline() {
+        for b in [
+            b"" as &[u8],
+            b"\n",
+            b"\n\n",
+            b"a\n\n",
+            b"a\n\n\nb",
+            b"a\n",
+            b"a",
+        ] {
+            let mut w = note(b);
+            let p = &mut w.creative.pipeline;
+            p.load(&w.notes).unwrap();
+            p.prepare().unwrap();
+            assert_eq!(p.output.value(), b);
+        }
+    }
+    #[test]
+    fn sha256_padding_block_boundaries_match_reference() {
+        // Standard SHA-256 vectors generated independently by Python hashlib.
+        for (n, expected) in SHA_BOUNDARIES {
+            let b: Vec<u8> = (0..*n).map(|i| (i * 37) as u8).collect();
+            assert_eq!(hash(&b), expected.as_bytes());
+        }
+    }
+    const SHA_BOUNDARIES: &[(usize, &str)] = &[
+        (
+            1,
+            "6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d",
+        ),
+        (
+            55,
+            "3b453d648ef01a1ddbc30ef4cee00724bb53fe40b38a08c04cfd6009235c09bf",
+        ),
+        (
+            56,
+            "a5f1426b20451b15d1c92aef1b27b36b038d13a77874409d73889c02fa1ca778",
+        ),
+        (
+            63,
+            "b728e1a944ecf6d47629afefa1656cbe11fd7bf23145fcba144af99ea5ec14f5",
+        ),
+        (
+            64,
+            "17ff3615c8f2285b470ee569e15b37503eae49e36882b63ccc1aceb055d7f082",
+        ),
+        (
+            65,
+            "f747a3be9b4a85941804d77e333783b22f194e6252b37570fd51bc2bc7886a57",
+        ),
+        (
+            119,
+            "82de88568c056a67ab49f9f8408249a8ff036b4294485b27d1f5d5de43d90759",
+        ),
+        (
+            120,
+            "e207dc7fa98501df87f645ccd4d9864be6d3f8f96417ff84e54eb1fa40452b98",
+        ),
+        (
+            127,
+            "1b6e94ae18eff1dbc2ee77615845eaf55a88b19cb3a867179a0cfe90789943cf",
+        ),
+        (
+            128,
+            "44d942056dd7041cfe6a1bbcb1a1f3afc385bb951b5efd787e71f514f29e1ddc",
+        ),
+        (
+            1024,
+            "85c1a4ba1d2345309bd0038e835f0536a88851fbd14c7ed266b958bd5180898f",
+        ),
+    ];
+}

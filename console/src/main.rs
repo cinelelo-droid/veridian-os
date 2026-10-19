@@ -94,6 +94,14 @@ mod desktop_suite;
 mod desktop_suite_view;
 mod note_guard;
 mod input_field;
+mod pixel_studio;
+mod contact_book;
+mod worksheet;
+mod text_pipeline;
+mod data_digest;
+mod creative_suite;
+mod creative_view;
+
 mod task_board;
 mod json_tree;
 mod note_merge;

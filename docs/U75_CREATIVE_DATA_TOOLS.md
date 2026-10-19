@@ -1,0 +1,49 @@
+# U75 — Ferramentas criativas e de dados
+
+Cinco ferramentas novas na **Oficina (Ctrl+E)**, acrescentadas ao fim do catálogo sem mudar os identificadores anteriores. Pesquisa por `pix`, `pess`, `folha`, `transform` ou `sha` e carrega em Enter.
+
+## Desenho de píxeis
+
+Tela monocromática de 24×12. Clica num pixel ou move o cursor com setas e pinta com Espaço/Enter. **Ferramenta** percorre tinta, borracha, linha, retângulo e preenchimento. Linha e retângulo usam dois pontos; Esc cancela o primeiro ponto. O preenchimento não usa recursão. **Desfazer/refazer** ou Ctrl+Z troca o desenho com o estado anterior; há uma etapa reversível. Limpar pede uma segunda ativação, cancelada ao desenhar, navegar ou mudar ferramenta.
+
+**Copiar PBM** exporta PBM P1, com dimensões explícitas e 585 bytes. **Nova nota** cria uma nota separada; usa o fluxo existente de guardar para conservar o texto em RAM. **Importar nota** aceita PBM P1 24×12, espaços e comentários; valida cabeçalho, todos os pixels e ausência de dados adicionais antes de substituir o desenho. A importação também pode ser desfeita. Não há ficheiro de imagem persistente nem outra vista/processo.
+
+## Contactos pesquisáveis
+
+Oito contactos com nome de 24, email de 48 e telefone de 24 caracteres ASCII. O filtro de cima pesquisa os três campos sem distinguir maiúsculas. Nome obrigatório e único sem distinguir caixa. Email é opcional; valida uma parte antes/depois de @ e ausência de espaços, sem alegar validação completa RFC ou entrega de mensagens. Telefone é texto livre. O separador `|` está reservado.
+
+**Novo** prepara um rascunho vazio. Tab percorre filtro, nome, email e telefone; clicar num campo dá-lhe foco. **Guardar** ou Enter num campo do rascunho valida e cria/atualiza. Escolhe uma linha e **Editar**, ou Enter com foco no filtro, para carregar o contacto no rascunho. Selecionar outro contacto não redireciona uma edição já preparada. Apagar exige segunda ativação; navegação e alterações dos campos cancelam-na.
+
+**Exportar todos** copia o formato versionado `VERIDIAN-CONTACTS 1`, seguido de linhas `nome|email|telefone`. A exportação máxima cabe numa nota. **Importar nota** valida todas as linhas, limites e nomes únicos antes de alterar a agenda; substituir entradas exige confirmar exatamente os mesmos bytes. A lista e a biblioteca de trechos são independentes. Não envia emails nem faz chamadas.
+
+## Folha com fórmulas
+
+Dezasseis células A1:D4 com até 32 caracteres por fórmula. Campos vazios valem zero. Aritmética de inteiros de 64 bits com `+ - * /`, sinais, parênteses até quatro níveis, referências e `SUM(A1:D4)`, `MIN` e `MAX`. Aceita `=` inicial opcional e nomes sem distinguir caixa. Divisão inteira trunca para zero. Não é uma folha decimal financeira.
+
+Edita a célula escolhida no campo de cima e confirma com Enter/Guardar célula. Clicar noutra célula ou usar setas verticais recusa descartar um campo por guardar. Esquerda/direita editam o campo. Dependências recalculam após cada confirmação através de no máximo dezasseis passagens, sem recursão do grafo. Ciclos e células deles dependentes mostram `#CICLO`; sintaxe, overflow e divisão por zero têm estados próprios.
+
+**Fórmula/valor** muda a apresentação. Exporta fórmulas ou valores para a área de transferência; **Nova nota** usa a apresentação escolhida. O texto tem quatro linhas e quatro campos por linha separados por `|`. Importar valida toda a estrutura antes de substituir; uma folha não vazia exige segunda importação dos mesmos bytes. Fórmulas inválidas podem ser importadas para corrigir os diagnósticos. Limpar tem confirmação distinta da importação.
+
+## Transformar texto
+
+Captura a seleção da nota ativa, ou toda a nota na ausência de seleção. Combina caixa original/maiúsculas/minúsculas/iniciais, prefixo de até 24 caracteres, numeração de linhas e quebra em largura de 20–100 colunas (0/vazio desliga a quebra). O prefixo repete-se nas linhas quebradas e a numeração identifica a linha original. Palavras maiores do que a largura útil são partidas. As quebras vazias e finais são conservadas.
+
+Enter/**Pré-visualizar** prepara o resultado sem alterar a nota; as setas percorrem a saída. **Aplicar** é separado e verifica identidade, revisão, proteção, gravação pendente e capacidade de 1024 bytes antes de uma única etapa de desfazer. O texto fora da seleção é conservado. Qualquer alteração das opções invalida a saída. **Reler nota** recaptura a origem. ASCII apenas, sem normalização Unicode.
+
+## Verificar SHA-256
+
+Captura os bytes da nota ativa ou da pré-visualização de Ficheiros já carregada. Mostra o digest SHA-256 em duas linhas; o campo de cima admite os 64 dígitos hexadecimais esperados, sem distinguir caixa, e Enter compara. Alterar o esperado limpa a comparação anterior. A captura é estável até voltar a carregar uma origem. O resumo pode ser copiado ou aberto numa nota.
+
+O hash de ficheiros cobre **apenas os bytes capturados** (até 1024), incluindo dados binários. Se o tamanho total for maior, o ecrã e o resumo dizem `APENAS PREFIXO` e recusam alegar verificação do ficheiro completo. Não faz leitura adicional nem substitui o cksum completo das Propriedades. SHA-256 compara bytes; não é assinatura, autenticação ou garantia sobre a origem dos dados.
+
+## Arquitetura e limites
+
+`pixel_studio`, `contact_book`, `worksheet`, `text_pipeline` e `data_digest` são modelos sem dispositivos ou serviços. `creative_suite` traduz eventos para efeitos explícitos; `creative_view` desenha usando temas, recorte e controlos partilhados. Saídas grandes são residentes. `input_field` usa um renderizador não genérico comum a todas as capacidades para evitar repetir o corpo de desenho.
+
+Todos os dados são da sessão. Só os textos guardados pelo fluxo já existente de Notas ficam no tmpfs em RAM; não há persistência entre arranques. O caderno cheio recusa uma nova nota sem substituir documentos. A reserva de staging e a stack automática de uma página não foram aumentadas. Não foram acrescentados ABI, grants, I/O workers ou processos.
+
+## Verificação
+
+`python3 -B tools/check-u75-host.py --output-dir <scratch>` executa a suite gráfica completa e os modelos reais. O filtro opcional serve apenas para desenvolvimento. `tools/check-u75-stack.py` verifica reservas locais emitidas, sem alegar uma prova de todas as cadeias de chamadas. O replay em `tools/run-u75-tcg.py` usa teclado e rato físicos e captura os PNG originais de Bochs.
+
+Resultados: not run — gated on final clean source-bound verification. Evidência prevista em `kernel/logs/u75/validation.json` e no sidecar da fase. Âmbito nativo: QEMU10 TCG CPUmax smp1 Bochs800×600 icount shift3,sleep=on; os limites herdados de teclado sem pacing e perfis de relógio alternativos mantêm-se.

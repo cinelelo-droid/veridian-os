@@ -158,3 +158,5 @@ commit it names, not a standing contract.
 - [Native desktop toolkit: Terminal search, editor navigation, file properties and accessibility](U68_DESKTOP_TOOLKIT.md).
 - [U69 — Desktop expansion](U69_DESKTOP_EXPANSION.md): calculator, text tools, Terminal capture, file places and accent choices.
 - [U70 — Desktop workflows](U70_DESKTOP_WORKFLOWS.md): input backpressure, file navigation history, Notes structure/tasks, calculator memory and searchable Help.
+
+- [U75: ferramentas criativas e de dados](U75_CREATIVE_DATA_TOOLS.md) — desenho PBM, contactos, folha calculada, transformacoes e SHA-256; living, evidence-scoped.

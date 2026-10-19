@@ -696,6 +696,14 @@ pub fn compose_step() {
                     print(" matches=");decimal(s.replace.total());print(" plan=");decimal(usize::from(s.replace.ready));print(" preset=");decimal(usize::from(s.preset.preset.is_some()));print(" preset_bytes=");decimal(s.preset.text.len);print("\n");
                     print("[PRODUCTIVITY_INPUT] task=");if let Ok(s)=core::str::from_utf8(s.tasks.input.value()){print(s);}print(" query=");if let Ok(s)=core::str::from_utf8(s.replace.query.value()){print(s);}print(" value=");if let Ok(s)=core::str::from_utf8(s.replace.value.value()){print(s);}print("\n");
                 }
+                if workspace.workbench.open && matches!(workspace.workbench.mode,crate::workbench::Mode::Tool(t) if crate::creative_suite::supported(t)) {
+                    let c=&workspace.creative;
+                    print("[CREATIVE] pixels=");decimal(c.studio.bits.iter().map(|v|v.count_ones()as usize).sum());
+                    print(" contacts=");decimal(c.contacts.len);print(" focus=");decimal(c.contacts.focus);print(" cell=");decimal(c.sheet.selected);print(" sheet_input=");if let Ok(v)=core::str::from_utf8(c.sheet.input.value()){print(v);}
+                    print(" preview=");decimal(usize::from(c.pipeline.ready));print(" hash=");if let Ok(v)=core::str::from_utf8(c.digest.hash.value()){print(v);}print("\n");
+                    print("[CREATIVE_INPUT] name=");if let Ok(v)=core::str::from_utf8(c.contacts.draft.name.value()){print(v);}print(" email=");if let Ok(v)=core::str::from_utf8(c.contacts.draft.email.value()){print(v);}print(" phone=");if let Ok(v)=core::str::from_utf8(c.contacts.draft.phone.value()){print(v);}
+                    print(" prefix=");if let Ok(v)=core::str::from_utf8(c.pipeline.prefix.value()){print(v);}print(" width=");if let Ok(v)=core::str::from_utf8(c.pipeline.width.value()){print(v);}print(" expected=");if let Ok(v)=core::str::from_utf8(c.digest.expected.value()){print(v);}print("\n");
+                }
                 if workspace.workbench.open && matches!(workspace.workbench.mode,crate::workbench::Mode::Tool(t) if crate::essentials::supported(t)) {
                     let e=&workspace.essentials;
                     print("[ESSENTIALS] agenda=");decimal(e.agenda.len);print(" editing=");decimal(usize::from(e.agenda.editing.is_some()));

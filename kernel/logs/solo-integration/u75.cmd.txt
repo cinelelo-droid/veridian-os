@@ -1,0 +1,10 @@
+TIMESTAMP: 2026-10-19T21:26:48.880295+00:00
+RUNNER: Codex second implementation architect
+BASE: 186842a595adcf9ef708030c2a1812ae4a9c366c
+BRANCH: feat/u75-creative-data-tools
+COMMITS: track u75:
+SCOPE: five bounded native creative/data tools; same console domain; no added worker, ABI or staging authority.
+GATES: not run — gated on final implementation and clean source-bound verification.
+DELIVERABLES: docs/U75_CREATIVE_DATA_TOOLS.md; real host model regressions; native PS/2/QMP replay and original VGA captures; SHA-addressed evidence and six final gates.
+NEVER_TOUCHED: kernel/src, frozen shared ABI, grants, normative docs, filesystem/process workers, assets, device topology, one-page automatic provider stack.
+LIMITS: session-only data; existing Notes RAM saves; PBM24x12, contacts8, sheet4x4 checked i64, ASCII1024 text, SHA256 file capture at most1024bytes with explicit prefix label. QEMU10 TCG icount3 CPUmax smp1 only; hardware/KVM not run.
