@@ -75,6 +75,20 @@ def exercise(session,records):
         records[-1].update(suite_glyphs_verified=verified,palette=colours)
     try:
         app('f7');text('abc',lambda n:f'[NOTES] visible bytes={n} cursor={n}'.encode())
+        choose(32)
+        # Ink, Erase, Line, Box. Two endpoints form a rectangle, then flood its interior.
+        for _ in range(3):
+            start=click(134,416);wait(b'status=Operacao concluida.',start)
+        start=click(146,226);wait(b'[CREATIVE] pixels=0 contacts=0',start)
+        start=click(210,274);wait(b'[CREATIVE] pixels=14 contacts=0',start)
+        start=click(134,416);wait(b'status=Operacao concluida.',start)
+        start=click(162,242);wait(b'[CREATIVE] pixels=20 contacts=0',start)
+        capture('pixel-drawing',[title('Criar: desenho de pixeis'),mask('ui-sans',128,174,'Preencher regiao'),mask('ui-sans',540,216,'24 x 12')])
+        start=click(268,474);wait(b'[NOTEBOOK] active=1 documents=2',start)
+        app('f7');start=tap('home',('ctrl',));wait(b'[SCROLL] app=7 top=0 total=15',start)
+        capture('pixel-pbm-note',[mask('terminal-mono',64,212,'P1'),mask('terminal-mono',64,228,'24 12')])
+        start=click(80,120);wait(b'[NOTEBOOK] active=0 documents=2',start)
+
         choose(35,None)
         start=click(134,416);wait(b'status=Operacao concluida.',start)
         text('> ',lambda n:f' prefix={"> "[:n]} width='.encode())
@@ -89,7 +103,7 @@ def exercise(session,records):
         text(expected,lambda n:f' expected={expected[:n]}'.encode())
         start=tap('ret');wait(b'status=Operacao concluida.',start)
         capture('data-sha256-verified',[title('Dados: verificar SHA-256'),mask('ui-sans',136,268,expected[:32]),mask('ui-sans',136,292,expected[32:]),mask('ui-sans',128,382,'SHA-256 correspondente a captura.')])
-        start=click(554,416);wait(b'[NOTEBOOK] active=1 documents=2',start)
+        start=click(554,416);wait(b'[NOTEBOOK] active=2 documents=3',start)
         app('f7');start=tap('s',('ctrl',));wait(b'[DIALOG] visible kind=save name=',start)
         filename='digest.txt';text(filename,lambda n:f'[DIALOG] visible kind=save name={filename[:n]}'.encode())
         start=tap('ret');wait(b'[DOCUMENT] operation=save name=digest.txt status=ready',start)
@@ -101,7 +115,7 @@ def exercise(session,records):
         formula='=A1*3';text(formula,lambda n:f' cell=1 sheet_input={formula[:n]} preview='.encode())
         start=tap('ret');wait(b' cell=1 sheet_input==A1*3 preview=',start)
         capture('worksheet-calculated',[title('Calculo: folha com formulas'),mask('ui-sans',133,235,'12','ink','menu'),mask('ui-sans',269,235,'36','paper','accent')])
-        start=click(268,474);wait(b'[NOTEBOOK] active=2 documents=3',start)
+        start=click(268,474);wait(b'[NOTEBOOK] active=3 documents=4',start)
         app('f7');capture('worksheet-results-note',[mask('terminal-mono',64,212,'12|36|0|0')])
 
         choose(33,None)
@@ -117,17 +131,6 @@ def exercise(session,records):
         text('ada',lambda n:b'[CREATIVE] pixels=0 contacts=1 focus=0')
         capture('contacts-search',[title('Pessoas: contactos pesquisaveis'),mask('ui-sans',136,172,'ada','paper','accent'),mask('ui-sans',133,210,'Ada','paper','accent')])
 
-        choose(32)
-        # Ink, Erase, Line, Box. Two endpoints form a rectangle, then flood its interior.
-        for _ in range(3):
-            start=click(134,416);wait(b'status=Operacao concluida.',start)
-        start=click(146,226);wait(b'[CREATIVE] pixels=0 contacts=1',start)
-        start=click(210,274);wait(b'[CREATIVE] pixels=14 contacts=1',start)
-        start=click(134,416);wait(b'status=Operacao concluida.',start)
-        start=click(162,242);wait(b'[CREATIVE] pixels=20 contacts=1',start)
-        capture('pixel-drawing',[title('Criar: desenho de pixeis'),mask('ui-sans',128,174,'Preencher regiao'),mask('ui-sans',540,216,'24 x 12')])
-        start=click(268,474);wait(b'[NOTEBOOK] active=3 documents=4',start)
-        app('f7');capture('pixel-pbm-note',[mask('terminal-mono',64,212,'P1'),mask('terminal-mono',64,228,'24 12')])
         app('f4');u55.u54.u53.u51.checked_command(session,records,'echo Creative-ok',[r'\nCreative-ok\n'])
         records.append({'native_creative_tools_complete':True,'implementation_groups':5,'physical_input_batch_limit':4,'set2_bytes_upper_bound':12,'input_batches':batches,'report_complete_pacing':True,'saved':'tmp:digest.txt','scope':'QEMU 10 TCG icount3 smp1; session models and RAM saves only'})
     finally:qmp.close()

@@ -703,6 +703,29 @@ mod u75 {
         assert_eq!(s.values[0], Ok(7));
         assert_eq!(s.input.value(), b"A1|B1");
     }
+    #[test]
+    fn pbm_note_header_is_revealed_by_actual_control_home_decoder() {
+        let mut w = note(b"keep");
+        choose(&mut w, Tool::Studio);
+        click(&mut w, creative_suite::AUX);
+        w.open(actions::App::Notes);
+        assert_eq!(w.notes.document.rows(), 15);
+        assert_eq!(w.notes.document.top, 1);
+        let bytes = w.notes.document.text;
+        let mut k = keyboard::Keyboard::new();
+        let mut found = false;
+        for scan in [0x1d, 0xe0, 0x47] {
+            if let Some(keyboard::Key::Text(command, select)) = k.feed(scan) {
+                w.handle(E::Text(command, select));
+                found = true;
+            }
+        }
+        assert!(found);
+        assert_eq!(w.notes.document.top, 0);
+        assert_eq!(w.notes.document.text.cursor, 0);
+        assert_eq!(w.notes.document.text.value(), bytes.value());
+        assert!(w.notes.document.text.value().starts_with(b"P1\n24 12\n"));
+    }
     const SHA_BOUNDARIES: &[(usize, &str)] = &[
         (
             1,

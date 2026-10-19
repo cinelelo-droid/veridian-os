@@ -117,7 +117,7 @@ def main():
             keep(p,'findings/native-snapshot-attempts/'+p.name)
             attempts.append(p.name)
 
-    suites = [('gui','u75-final-gui','u75-gui.log',453),
+    suites = [('gui','u75-final-gui','u75-gui.log',454),
               ('sdk','u75-sdk','u75-sdk.log',178),('process','u75-process','u75-process.log',71),
               ('launch','u75-launch','u75-launch.log',113)]
     hosts = {}
@@ -176,6 +176,15 @@ def main():
         if 'screenshot'in record:keep(bound/record['screenshot'],'findings/catalogue-transition/'+record['screenshot'])
     for name in ['u75-catalogue-bound-command.json','u75-catalogue-bound.log','u75-catalogue-bound-image-review.json']:
         keep(SCRATCH/name,'findings/catalogue-transition/'+name+'.gz',True)
+    reviewed=SCRATCH/'u75-viewport-review-tcg'
+    for name in ['session.json','image.json','serial.raw.log','build.log','stage/console.elf']:
+        if (reviewed/name).exists():keep(reviewed/name,'findings/pbm-viewport/'+name+'.gz',True)
+    for frame in sorted(reviewed.glob('*.png')):
+        keep(frame,'findings/pbm-viewport/'+frame.name)
+    for name in ['u75-viewport-review-command.json','u75-viewport-review.log','u75-viewport-review-image-review.json',
+                 'u75-pre-viewport-gui.log','u75-pre-viewport-gui-command.json']:
+        keep(SCRATCH/name,'findings/pbm-viewport/'+name+'.gz',True)
+    keep(SCRATCH/'u75-pre-viewport-gui/source-sha256.json','findings/pbm-viewport/gui-sources.json')
     for name in ['gui','sdk','process','launch']:
         keep(SCRATCH/('u75-'+name+'-command.json'),'checks/'+name+'-command.json')
     for name in ['sdk','process','launch']:
