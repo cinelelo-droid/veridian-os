@@ -185,6 +185,17 @@ def main():
                  'u75-pre-viewport-gui.log','u75-pre-viewport-gui-command.json']:
         keep(SCRATCH/name,'findings/pbm-viewport/'+name+'.gz',True)
     keep(SCRATCH/'u75-pre-viewport-gui/source-sha256.json','findings/pbm-viewport/gui-sources.json')
+    caret=SCRATCH/'u75-caret-bound-tcg'
+    failed=json.loads((caret/'session.json').read_text())
+    assert failed['verdict']=='BOUND' and 'real glyph absent' in failed['error']
+    for name in ['session.json','image.json','serial.raw.log','build.log','stage/console.elf']:
+        keep(caret/name,'findings/pbm-caret/'+name+'.gz',True)
+    for frame in sorted(caret.glob('*.png')):
+        keep(frame,'findings/pbm-caret/'+frame.name)
+    for name in ['u75-caret-bound-command.json','u75-caret-bound.log','u75-caret-bound-image-review.json',
+                 'u75-pre-caret-gui.log','u75-pre-caret-gui-command.json']:
+        keep(SCRATCH/name,'findings/pbm-caret/'+name+'.gz',True)
+    keep(SCRATCH/'u75-pre-caret-gui/source-sha256.json','findings/pbm-caret/gui-sources.json')
     for name in ['gui','sdk','process','launch']:
         keep(SCRATCH/('u75-'+name+'-command.json'),'checks/'+name+'-command.json')
     for name in ['sdk','process','launch']:

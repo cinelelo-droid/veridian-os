@@ -86,6 +86,7 @@ def exercise(session,records):
         capture('pixel-drawing',[title('Criar: desenho de pixeis'),mask('ui-sans',128,174,'Preencher regiao'),mask('ui-sans',540,216,'24 x 12')])
         start=click(268,474);wait(b'[NOTEBOOK] active=1 documents=2',start)
         app('f7');start=tap('home',('ctrl',));wait(b'[SCROLL] app=7 top=0 total=15',start)
+        start=tap('end');wait(b'[NOTES] visible bytes=585 cursor=2',start)
         capture('pixel-pbm-note',[mask('terminal-mono',64,212,'P1'),mask('terminal-mono',64,228,'24 12')])
         start=click(80,120);wait(b'[NOTEBOOK] active=0 documents=2',start)
 

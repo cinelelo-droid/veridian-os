@@ -725,6 +725,52 @@ mod u75 {
         assert_eq!(w.notes.document.text.cursor, 0);
         assert_eq!(w.notes.document.text.value(), bytes.value());
         assert!(w.notes.document.text.value().starts_with(b"P1\n24 12\n"));
+        let region = |p: &U55Pixels| {
+            (212..228)
+                .flat_map(|y| (64..80).map(move |x| p.pixels[y * 800 + x]))
+                .collect::<Vec<_>>()
+        };
+        let mut expected = U55Pixels::new();
+        canvas::rect(
+            &mut expected,
+            64,
+            212,
+            16,
+            16,
+            canvas::Paint::Solid(theme::LIGHT.palette.paper),
+        );
+        canvas::label(
+            &mut expected,
+            64,
+            212,
+            b"P1",
+            fonts::MONO,
+            theme::LIGHT.palette.ink,
+            canvas::Paint::Solid(theme::LIGHT.palette.paper),
+        );
+        let mut before = U55Pixels::new();
+        u65_scene(&w, &mut before, &theme::LIGHT);
+        // The cursor covers the first glyph: the former native mask must fail.
+        assert_ne!(region(&before), region(&expected));
+        let snapshot = repaint::Before::new(&w);
+        let mut ended = false;
+        for scan in [0x9d, 0xe0, 0x4f] {
+            if let Some(keyboard::Key::Edit(key)) = k.feed(scan) {
+                w.handle(E::Edit(key));
+                ended = true;
+            }
+        }
+        assert!(ended);
+        assert_eq!(w.notes.document.top, 0);
+        assert_eq!(w.notes.document.text.cursor, 2);
+        let mut after = U55Pixels::new();
+        u65_scene(&w, &mut after, &theme::LIGHT);
+        assert_eq!(region(&after), region(&expected));
+        let mut damage = damage::Damage::new();
+        snapshot.invalidate(&w, &mut damage);
+        u65_drain(&w, &mut before, &theme::LIGHT, &mut damage);
+        assert_eq!(before.pixels, after.pixels);
+        assert_eq!(w.notes.document.text.value(), bytes.value());
     }
     const SHA_BOUNDARIES: &[(usize, &str)] = &[
         (
