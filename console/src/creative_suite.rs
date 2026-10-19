@@ -218,10 +218,7 @@ fn run(w: &mut Workspace, t: Tool) -> Command {
                 s.contacts.save()
             }
         }
-        Tool::Worksheet => {
-            s.sheet.commit();
-            Ok(())
-        }
+        Tool::Worksheet => s.sheet.commit(),
         Tool::Transform => s.pipeline.apply(&mut w.notes),
         Tool::Digest => s.digest.compare(),
         _ => Ok(()),

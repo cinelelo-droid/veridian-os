@@ -48,7 +48,7 @@ mod u75 {
         s.select(i);
         s.input.clear();
         s.input.insert(b);
-        s.commit();
+        s.commit().unwrap();
     }
     #[test]
     fn sha256_published_vectors() {
@@ -691,6 +691,17 @@ mod u75 {
             let b: Vec<u8> = (0..*n).map(|i| (i * 37) as u8).collect();
             assert_eq!(hash(&b), expected.as_bytes());
         }
+    }
+    #[test]
+    fn worksheet_reserved_separator_refuses_commit_without_losing_draft() {
+        let mut s = worksheet::Sheet::new();
+        cell(&mut s, 0, b"7");
+        s.input.clear();
+        s.input.insert(b"A1|B1");
+        assert!(s.commit().is_err());
+        assert_eq!(s.cells[0].value(), b"7");
+        assert_eq!(s.values[0], Ok(7));
+        assert_eq!(s.input.value(), b"A1|B1");
     }
     const SHA_BOUNDARIES: &[(usize, &str)] = &[
         (

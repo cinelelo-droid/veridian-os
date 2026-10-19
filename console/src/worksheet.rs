@@ -245,10 +245,19 @@ impl Sheet {
             self.armed = 0;
         }
     }
-    pub fn commit(&mut self) {
+    pub fn commit(&mut self) -> Result<(), &'static str> {
+        if self
+            .input
+            .value()
+            .iter()
+            .any(|b| !(32..=126).contains(b) || *b == b'|')
+        {
+            return Err("A celula admite ASCII; o separador | esta reservado.");
+        }
         self.cells[self.selected] = self.input;
         self.armed = 0;
         self.recalculate();
+        Ok(())
     }
     pub fn clear(&mut self) -> Result<(), &'static str> {
         if self.armed != 1 {

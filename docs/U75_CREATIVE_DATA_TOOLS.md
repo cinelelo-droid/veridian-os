@@ -18,7 +18,7 @@ Oito contactos com nome de 24, email de 48 e telefone de 24 caracteres ASCII. O 
 
 ## Folha com fórmulas
 
-Dezasseis células A1:D4 com até 32 caracteres por fórmula. Campos vazios valem zero. Aritmética de inteiros de 64 bits com `+ - * /`, sinais, parênteses até quatro níveis, referências e `SUM(A1:D4)`, `MIN` e `MAX`. Aceita `=` inicial opcional e nomes sem distinguir caixa. Divisão inteira trunca para zero. Não é uma folha decimal financeira.
+Dezasseis células A1:D4 com até 32 caracteres por fórmula. O separador `|` e controlos são recusados antes de guardar, conservando o rascunho e o valor anterior. Campos vazios valem zero. Aritmética de inteiros de 64 bits com `+ - * /`, sinais, parênteses até quatro níveis, referências e `SUM(A1:D4)`, `MIN` e `MAX`. Aceita `=` inicial opcional e nomes sem distinguir caixa. Divisão inteira trunca para zero. Não é uma folha decimal financeira.
 
 Edita a célula escolhida no campo de cima e confirma com Enter/Guardar célula. Clicar noutra célula ou usar setas verticais recusa descartar um campo por guardar. Esquerda/direita editam o campo. Dependências recalculam após cada confirmação através de no máximo dezasseis passagens, sem recursão do grafo. Ciclos e células deles dependentes mostram `#CICLO`; sintaxe, overflow e divisão por zero têm estados próprios.
 
