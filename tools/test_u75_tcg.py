@@ -69,4 +69,30 @@ class CreativeObserver(unittest.TestCase):
         negative=ast.Call(func=ast.Name(id='choose',ctx=ast.Load()),args=[ast.Constant(32),ast.Constant(None)],keywords=[])
         with self.assertRaises(AssertionError):replay(negative)
 
+    def test_contact_search_ack_ignores_other_tools_pixel_and_cell_state(self):
+        tree=ast.parse(Path(observer.__file__).read_text())
+        call=next(n for n in ast.walk(tree) if isinstance(n,ast.Call) and isinstance(n.func,ast.Name)
+                  and n.func.id=='text' and n.args and isinstance(n.args[0],ast.Constant) and n.args[0].value=='ada')
+        marker=eval(compile(ast.Expression(call.args[1]),'<actual contact ack>','eval'))(3)
+        for pixels in [0,20,288]:
+            for cell in [0,1,15]:
+                actual=f'[CREATIVE] pixels={pixels} contacts=1 focus=0 cell={cell}'.encode()
+                self.assertIn(marker,actual)
+        self.assertNotIn(marker,b'[CREATIVE] pixels=20 contacts=0 focus=0 cell=1')
+        self.assertNotIn(marker,b'[CREATIVE] pixels=20 contacts=1 focus=3 cell=1')
+        self.assertNotIn(b'[CREATIVE] pixels=0 contacts=1 focus=0',
+                         b'[CREATIVE] pixels=20 contacts=1 focus=0 cell=1')
+
+    def test_contact_closure_keeps_its_own_scope_and_pins_all_sources(self):
+        probe=importlib.import_module('run-u75-contact-tcg')
+        self.assertIn('tools/run-u75-contact-tcg.py',probe.SOURCES)
+        self.assertTrue(set(observer.SOURCES)<=set(probe.SOURCES))
+        valid=dict(lane='U75',scenario='native-contact-search-closure',implementation_groups=1,
+                   source_sha256=dict.fromkeys(probe.SOURCES,'pin'))
+        with patch.object(probe.u,'validate') as inherited:
+            probe.validate(valid,Path('/unused'))
+            self.assertEqual(inherited.call_args.args[0]['implementation_groups'],5)
+            for field,value in [('scenario','native-creative-data-tools'),('implementation_groups',5),('source_sha256',{})]:
+                with self.assertRaises(ValueError):probe.validate(dict(valid,**{field:value}),Path('/unused'))
+
 if __name__=='__main__':unittest.main()

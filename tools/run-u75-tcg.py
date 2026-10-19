@@ -129,7 +129,7 @@ def exercise(session,records):
         start=tap('ret');wait(b' contacts=1 focus=3 cell=',start)
         capture('contacts-saved',[title('Pessoas: contactos pesquisaveis'),mask('ui-sans',133,210,'Ada','paper','accent'),mask('ui-sans',402,272,'ada@example.org','ink','menu')])
         start=click(134,172);wait(b' contacts=1 focus=0 cell=',start)
-        text('ada',lambda n:b'[CREATIVE] pixels=0 contacts=1 focus=0')
+        text('ada',lambda n:b' contacts=1 focus=0 cell=')
         capture('contacts-search',[title('Pessoas: contactos pesquisaveis'),mask('ui-sans',136,172,'ada','paper','accent'),mask('ui-sans',133,210,'Ada','paper','accent')])
 
         app('f4');u55.u54.u53.u51.checked_command(session,records,'echo Creative-ok',[r'\nCreative-ok\n'])
