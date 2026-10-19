@@ -1,10 +1,15 @@
-TIMESTAMP: implementation prepared; measured delivery timestamp follows final verification.
+TIMESTAMP: 2026-10-19T12:00:36.102484+00:00
 RUNNER: Codex second implementation architect; QEMU TCG one vCPU fixed icount3.
 BASE: 626393ed824ab27d265af28bd3aa03e37117da06 (completed U73).
 BRANCH: feat/u74-desktop-essentials
 COMMITS: track u74: (exact publication HEAD in outside-tree receipt).
 SCOPE: Gregorian calendar and editable agenda, named snippet library, strict data conversion, integer-cent finance and four saved view arrangements.
-GATES: not run — gated on completion of full delivery verification; no pre-recorded PASS.
+GATES: GUI412/0 (371 carried+41 new), SDK178/0, process71/0, launch113/0; fresh compilation16217 cases,696 selected/0,43 inherited exclusions unchanged (full suite not run). Observer50/0, two Cargo configurations, ABI105 transitions, manifest27, fonts11906 bytes, format10 and parked6 PASS. Native PASS at e6c3e6f06a52de54ff9a4e99de03c5558b52ae61, clean start, 224 source pins;11 original captures,26 text masks and11 pointer masks rechecked. Final HEAD gates re-derived in outside-tree prepush receipt.
 DELIVERABLES: Seven production modules; session arrangement API; append-only catalogue; production-model/controller/pixel tests; native observer and emitted stack guard.
 NEVER_TOUCHED: kernel/src, shared wires, grants, loader reserves, I/O workers, font assets, normative docs/ring0, previous ledger rows, parked retention files.
 LIMITS: TCG/Bochs800x600/smp1/icount3 only; session data and tmp: RAM saves only. Calendar1600..9999,16 entries/title48; snippets8/name24/text256; codec1024-byte source/output; finance u64 cents and bounded u128 intermediates; layouts4/seven views/four spaces. No hardware/KVM, RTC alarm or cross-boot persistence claim. The inherited unpaced keyboard and alternate clock profile findings remain open.
+
+MEASURED: console123 LOAD+4 main-stack+1 DDENV=128/140, margin12; provider one-page automatic stack and grants preserved. 25 staged ELFs+separate init=26; only console differs from U73. D1 only established startup P27 sector.
+VISUAL REVIEW: inactive row labels now use the same themed menu surface as their controls. Both complete GUI411/0 runs retained separately; delivered sources and native replay include the correction.
+INPUT CORRECTION: first QEMU run BOUND at Codec Enter because physical LF10 was not handled alongside CR13. All three modal Enter branches now accept both; real normal/numpad decoder regression exercises all five tools. Exact prior controller fails the new regression; final full GUI412/0 and native PASS. Original BOUND session/UART/ELF/captures and negative control are retained.
+ENVIRONMENT: original host/Cargo no-space failures retained; inactive source copies archived with per-file SHA checks before removing duplicates. Gates repeated successfully after recovery.

@@ -1,0 +1,16 @@
+{
+  "name": "fonts",
+  "argv": [
+    "python3",
+    "-B",
+    "tools/build-u54-fonts.py",
+    "--check"
+  ],
+  "cwd": "/workspace/veridian-os",
+  "env": {},
+  "head": "6e53257dc614b651ec932cb88b94c95826e8cb22",
+  "dirty": false,
+  "started": "2026-10-19T11:39:58.475354+00:00",
+  "exit": 0,
+  "finished": "2026-10-19T11:39:58.580427+00:00"
+}

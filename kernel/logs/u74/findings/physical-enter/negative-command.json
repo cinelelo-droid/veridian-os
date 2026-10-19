@@ -1,0 +1,30 @@
+{
+  "old_controller_head": "06ef70b1f2cf595260c0d48851806fe9b91be872",
+  "controller_sha256": "98ce077448f8ecd0cb9e9b11f5b00310d60e42c59dcb941edd60975b7fac3696",
+  "driver_sha256": "22a41d526f586c731d33e032097020f5c502df87222d841f35e616ada42afa5f",
+  "started": "2026-10-19T11:31:12.331346+00:00",
+  "scope": "New physical-Enter regression against the exact pre-fix production controller, with all other production modules unchanged. Expected test failure; not an OS boot.",
+  "commands": [
+    {
+      "argv": [
+        "rustc",
+        "--edition=2024",
+        "--test",
+        "/workspace/scratch/u74-enter-negative/graphics.rs",
+        "-o",
+        "/workspace/scratch/u74-enter-negative/graphics-tests"
+      ],
+      "exit": 0
+    },
+    {
+      "argv": [
+        "/workspace/scratch/u74-enter-negative/graphics-tests",
+        "u74::physical_enter_and_cr_execute_all_five_modal_actions",
+        "--test-threads=1"
+      ],
+      "exit": 101
+    }
+  ],
+  "verdict": "EXPECTED_FAILURE",
+  "finished": "2026-10-19T11:31:15.941156+00:00"
+}

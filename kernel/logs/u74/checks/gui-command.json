@@ -1,0 +1,15 @@
+{
+  "argv": [
+    "python3",
+    "-B",
+    "tools/check-u74-host.py",
+    "--output-dir",
+    "/workspace/scratch/u74-final-gui"
+  ],
+  "cwd": "/workspace/veridian-os",
+  "head": "6e53257dc614b651ec932cb88b94c95826e8cb22",
+  "dirty": false,
+  "started": "2026-10-19T11:39:57.838287+00:00",
+  "exit": 0,
+  "finished": "2026-10-19T11:42:37.633716+00:00"
+}

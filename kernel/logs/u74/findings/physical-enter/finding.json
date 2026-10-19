@@ -1,0 +1,13 @@
+{
+  "at": "2026-10-19T11:30:26.292930+00:00",
+  "classification": "production modal input contract defect",
+  "head": "06ef70b1f2cf595260c0d48851806fe9b91be872",
+  "native_verdict": "BOUND",
+  "reason": "PS/2 Enter decodes to LF (10), while the new essentials controller only handled CR (13). The codec Enter action therefore did not run and the native observer timed out.",
+  "evidence": {
+    "keyboard_source": "console/src/keyboard.rs:143,198",
+    "controller_source": "console/src/essentials.rs:301..306",
+    "observed": "Codec mode29 remained output0/ready0 after Enter, without an OS fault."
+  },
+  "resolution": "Handle LF and CR for all modal Enter branches; add a production decoder and all-five-tools regression; repeat full GUI and native replay."
+}

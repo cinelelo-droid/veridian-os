@@ -1,0 +1,12 @@
+{
+  "at": "2026-10-19T11:14:19.984085+00:00",
+  "classification": "source geometry review before QEMU launch",
+  "head": "823f9ffd6a546a6f7996477f6d7e4c12081b6762",
+  "reason": "Calendar weekday headings and Edit control overlapped the last pixels of the title field. Native build interrupted before QEMU; move header below field and grid below header.",
+  "native_boot_claim": false,
+  "interrupted_process_ids": [
+    37059,
+    37565,
+    37577
+  ]
+}

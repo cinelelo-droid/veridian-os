@@ -1,0 +1,808 @@
+{
+  "verdict": "PASS",
+  "scope": "QEMU 10 TCG CPU max smp1 Bochs800x600 fixed icount3; RAM/session only",
+  "native_head": "e6c3e6f06a52de54ff9a4e99de03c5558b52ae61",
+  "native_clean_start": true,
+  "native_source_pins": 224,
+  "implementation_groups": 5,
+  "qemu_version": "QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)",
+  "console": {
+    "band": [
+      1200,
+      1340
+    ],
+    "load_pages": 123,
+    "stack_pages": 4,
+    "ddenv_pages": 1,
+    "demand": 128,
+    "headroom": 12
+  },
+  "host": {
+    "gui": {
+      "passed": 412,
+      "failed": 0,
+      "source_pins": 137
+    },
+    "sdk": {
+      "passed": 178,
+      "failed": 0,
+      "source_pins": 64
+    },
+    "process": {
+      "passed": 71,
+      "failed": 0,
+      "source_pins": 17
+    },
+    "launch": {
+      "passed": 113,
+      "failed": 0,
+      "source_pins": 49
+    }
+  },
+  "source": {
+    "selected_passed": 696,
+    "inherited_exclusions": 43,
+    "fresh_compilation": true,
+    "compiled_test_cases": 16217,
+    "full_suite_executed": false
+  },
+  "native_captures": [
+    "notes-snippet-library.png",
+    "notes-snippet-inserted.png",
+    "data-base64-preview.png",
+    "data-base64-applied.png",
+    "finance-tax-calculation.png",
+    "finance-report-note.png",
+    "calendar-appointment.png",
+    "calendar-completed.png",
+    "agenda-saved-ram.png",
+    "desktop-layout-library.png",
+    "desktop-layout-restored.png"
+  ],
+  "retained_snapshot_attempts": [
+    "calendar-completed.attempt-1.png",
+    "notes-snippet-inserted.attempt-1.png"
+  ],
+  "independently_rechecked_text_masks": 26,
+  "independently_rechecked_pointer_masks": 11,
+  "disk_mutation": "only established P27 startup512-byte service-write sector",
+  "stage_elf_count": 25,
+  "stage_elfs_changed_from_u73": [
+    "console.elf"
+  ],
+  "init_elf_changed": false,
+  "protected_paths": [
+    "kernel/src",
+    "shared",
+    "shell",
+    "tmpfs",
+    "userland_rt",
+    "libveridian",
+    "registry",
+    "pm",
+    "user",
+    "manifest",
+    "Cargo.toml",
+    "Cargo.lock",
+    "agent.ld",
+    "console/assets",
+    "docs/ring0",
+    "conformance/abi-freeze-1.0.manifest.txt",
+    "init",
+    "console/src/document_worker.rs",
+    "console/src/file_worker.rs",
+    "console/src/file_read.rs",
+    "console/src/document_ops.rs",
+    "console/src/file_exchange.rs",
+    "console/src/theme.rs",
+    "console/src/appearance.rs",
+    "console/src/accessibility.rs"
+  ],
+  "collector_sha256": "9020ee9b43e25e0d4026f6629ca21ad7dab4a3d76642a481598e2dc1645bb581",
+  "artifacts": {
+    "kernel/logs/u74/tcg/session.json": {
+      "bytes": 42238,
+      "sha256": "a9bf41f08ba4077228e4c0b7cbe85e28a5eafcc8a7c9b50fca53fa7bf533d989",
+      "source": "/workspace/scratch/u74-native-tcg/session.json",
+      "source_bytes": 42238,
+      "source_sha256": "a9bf41f08ba4077228e4c0b7cbe85e28a5eafcc8a7c9b50fca53fa7bf533d989",
+      "gzip": false
+    },
+    "kernel/logs/u74/tcg/image.json": {
+      "bytes": 27880,
+      "sha256": "5b05caadade08d37821472d385044230f997fac696da5ef21ee4a7a910ac8b9b",
+      "source": "/workspace/scratch/u74-native-tcg/image.json",
+      "source_bytes": 27880,
+      "source_sha256": "5b05caadade08d37821472d385044230f997fac696da5ef21ee4a7a910ac8b9b",
+      "gzip": false
+    },
+    "kernel/logs/u74/tcg/resource-survey.json": {
+      "bytes": 1195,
+      "sha256": "fada28e0e8f59219f46a80f914c4d03c9372360b578a5425c336316b992c5608",
+      "source": "/workspace/scratch/u74-native-tcg/resource-survey.json",
+      "source_bytes": 1195,
+      "source_sha256": "fada28e0e8f59219f46a80f914c4d03c9372360b578a5425c336316b992c5608",
+      "gzip": false
+    },
+    "kernel/logs/u74/tcg/stack-budget.json": {
+      "bytes": 1092,
+      "sha256": "fb37ed959a490925566c9062fa5030add62f6e31caefaa59431fafb27f00f0b4",
+      "source": "/workspace/scratch/u74-native-tcg/stack-budget.json",
+      "source_bytes": 1092,
+      "source_sha256": "fb37ed959a490925566c9062fa5030add62f6e31caefaa59431fafb27f00f0b4",
+      "gzip": false
+    },
+    "kernel/logs/u74/tcg/essentials-stack-budget.json": {
+      "bytes": 1730,
+      "sha256": "7b0d050abdbd15853609df8a3bbbf1b2a66f65af3ea5d3daabad8329e550871c",
+      "source": "/workspace/scratch/u74-native-tcg/essentials-stack-budget.json",
+      "source_bytes": 1730,
+      "source_sha256": "7b0d050abdbd15853609df8a3bbbf1b2a66f65af3ea5d3daabad8329e550871c",
+      "gzip": false
+    },
+    "kernel/logs/u74/tcg/serial.raw.log.gz": {
+      "bytes": 11909,
+      "sha256": "48be70367494bc29e719ebc0a441285ead36f171dae952279e351ef7de32453e",
+      "source": "/workspace/scratch/u74-native-tcg/serial.raw.log",
+      "source_bytes": 212308,
+      "source_sha256": "20fd9ce86ca69b81fdd874988b85af6c2f6b3080e0cd70ba66afcc5e19955e71",
+      "gzip": true
+    },
+    "kernel/logs/u74/tcg/build.log.gz": {
+      "bytes": 62804,
+      "sha256": "c9a78c446e1a7b3183b15482243957061ce94eed895dcac1f6557d17c21af79c",
+      "source": "/workspace/scratch/u74-native-tcg/build.log",
+      "source_bytes": 437253,
+      "source_sha256": "3b956600558957761f9b6d67a5ea81de237a4885fac9806197a699a7ca93a0b4",
+      "gzip": true
+    },
+    "kernel/logs/u74/tcg/qemu.stderr.log.gz": {
+      "bytes": 90,
+      "sha256": "af79aade8e07a9abf438fee8973094eddd875e182a9f65c5384ded1add2c657e",
+      "source": "/workspace/scratch/u74-native-tcg/qemu.stderr.log",
+      "source_bytes": 70,
+      "source_sha256": "ce0cb9a555d736a9f365663adb8673b3df3489ba268d2529f028fa3e4c556c00",
+      "gzip": true
+    },
+    "kernel/logs/u74/tcg/command.json": {
+      "bytes": 875,
+      "sha256": "1e8582e26875fb8f547950245400b3edc5c80bde04a3f46b4315b7f9f9034d9e",
+      "source": "/workspace/scratch/u74-native-command.json",
+      "source_bytes": 875,
+      "source_sha256": "1e8582e26875fb8f547950245400b3edc5c80bde04a3f46b4315b7f9f9034d9e",
+      "gzip": false
+    },
+    "kernel/logs/u74/tcg/runner.log.gz": {
+      "bytes": 524,
+      "sha256": "00aed682f03f3520b95b3cd7259d9a593b1c4890ec94eec57411ec0de7d84e40",
+      "source": "/workspace/scratch/u74-native.log",
+      "source_bytes": 927,
+      "source_sha256": "9d7360ffd7ebb1420d0bff7a3c75c9516dbeb11b2dd57d01ddf9f161f35d3da1",
+      "gzip": true
+    },
+    "kernel/logs/u74/tcg/qemu-version.log.gz": {
+      "bytes": 140,
+      "sha256": "b4fcb24e36fbb2885d7715a7a58bacce4a80f79ca15646ef49251ced96927bfe",
+      "source": "/workspace/scratch/u74-qemu-version.log",
+      "source_bytes": 134,
+      "source_sha256": "d5e1ae8dd845009e27fe1cab4612650fd6a774c76bff3d06e929069de043f7f5",
+      "gzip": true
+    },
+    "kernel/logs/u74/tcg/console.elf.gz": {
+      "bytes": 230699,
+      "sha256": "92f39db5d9a75fa2808a4a38b7c07a3ee80b8a36ddf7f999c614352b76cbefcd",
+      "source": "/workspace/scratch/u74-native-tcg/stage/console.elf",
+      "source_bytes": 597192,
+      "source_sha256": "3b0bb97224888a768702e80b3c878713bf2c617d50a8d39550f0db45e7f141a8",
+      "gzip": true
+    },
+    "kernel/logs/u74/tcg/init.elf.gz": {
+      "bytes": 94137,
+      "sha256": "3e4a9263d5723f65a21a76350ae40744cf991c7f8ee454973a1747d8499c6bc5",
+      "source": "/workspace/scratch/u74-native-tcg/esp/EFI/veridian/init.elf",
+      "source_bytes": 237656,
+      "source_sha256": "fd15e1c56333b41a5458e563bddb71f75cb29c86fc96dac6b2ae7993cc63d850",
+      "gzip": true
+    },
+    "kernel/logs/u74/tcg/notes-snippet-library.png": {
+      "bytes": 56686,
+      "sha256": "d8cfa5d6da0b68d8b8c5c5f4e4054466f0107b9e55614fbc8052a77c5efe241a",
+      "source": "/workspace/scratch/u74-native-tcg/notes-snippet-library.png",
+      "source_bytes": 56686,
+      "source_sha256": "d8cfa5d6da0b68d8b8c5c5f4e4054466f0107b9e55614fbc8052a77c5efe241a",
+      "gzip": false
+    },
+    "kernel/logs/u74/tcg/notes-snippet-inserted.png": {
+      "bytes": 50895,
+      "sha256": "1d9613ca56254fdf213892c972b1fe1596da760f9f5d9eef1b44bdcbae347670",
+      "source": "/workspace/scratch/u74-native-tcg/notes-snippet-inserted.png",
+      "source_bytes": 50895,
+      "source_sha256": "1d9613ca56254fdf213892c972b1fe1596da760f9f5d9eef1b44bdcbae347670",
+      "gzip": false
+    },
+    "kernel/logs/u74/tcg/data-base64-preview.png": {
+      "bytes": 57356,
+      "sha256": "a58b547f543c7da661aefa888c2edf05db02b131b9709f0db3b6e6a5b352e08d",
+      "source": "/workspace/scratch/u74-native-tcg/data-base64-preview.png",
+      "source_bytes": 57356,
+      "source_sha256": "a58b547f543c7da661aefa888c2edf05db02b131b9709f0db3b6e6a5b352e08d",
+      "gzip": false
+    },
+    "kernel/logs/u74/tcg/data-base64-applied.png": {
+      "bytes": 51358,
+      "sha256": "1ee0d3aa127ad15df7094e38aa623effaa0d71945eda6105276dcf48b217566c",
+      "source": "/workspace/scratch/u74-native-tcg/data-base64-applied.png",
+      "source_bytes": 51358,
+      "source_sha256": "1ee0d3aa127ad15df7094e38aa623effaa0d71945eda6105276dcf48b217566c",
+      "gzip": false
+    },
+    "kernel/logs/u74/tcg/finance-tax-calculation.png": {
+      "bytes": 64914,
+      "sha256": "bed22341cde92ca67f1e8f28fd6fbdf432448d702556b91f17676fbd2ee4b8c0",
+      "source": "/workspace/scratch/u74-native-tcg/finance-tax-calculation.png",
+      "source_bytes": 64914,
+      "source_sha256": "bed22341cde92ca67f1e8f28fd6fbdf432448d702556b91f17676fbd2ee4b8c0",
+      "gzip": false
+    },
+    "kernel/logs/u74/tcg/finance-report-note.png": {
+      "bytes": 60650,
+      "sha256": "516f610692da13c273ac43357f74e88baa1e1fc8987c26c0f4c078c36bc959a9",
+      "source": "/workspace/scratch/u74-native-tcg/finance-report-note.png",
+      "source_bytes": 60650,
+      "source_sha256": "516f610692da13c273ac43357f74e88baa1e1fc8987c26c0f4c078c36bc959a9",
+      "gzip": false
+    },
+    "kernel/logs/u74/tcg/calendar-appointment.png": {
+      "bytes": 71695,
+      "sha256": "f38ad06a1cc2209adf56e5c2e2f2e5b10dc16d79d8c0f4b019b2286f25918284",
+      "source": "/workspace/scratch/u74-native-tcg/calendar-appointment.png",
+      "source_bytes": 71695,
+      "source_sha256": "f38ad06a1cc2209adf56e5c2e2f2e5b10dc16d79d8c0f4b019b2286f25918284",
+      "gzip": false
+    },
+    "kernel/logs/u74/tcg/calendar-completed.png": {
+      "bytes": 71580,
+      "sha256": "1783616ecd0d9c29d2772a5e1d703db115fe3dfc8a39428f3b38d111f1326eab",
+      "source": "/workspace/scratch/u74-native-tcg/calendar-completed.png",
+      "source_bytes": 71580,
+      "source_sha256": "1783616ecd0d9c29d2772a5e1d703db115fe3dfc8a39428f3b38d111f1326eab",
+      "gzip": false
+    },
+    "kernel/logs/u74/tcg/agenda-saved-ram.png": {
+      "bytes": 54841,
+      "sha256": "04fbf856838dc4b9e8874a17942b4e8c2dafac840b3eeba3b4d15ada9ef2ccc8",
+      "source": "/workspace/scratch/u74-native-tcg/agenda-saved-ram.png",
+      "source_bytes": 54841,
+      "source_sha256": "04fbf856838dc4b9e8874a17942b4e8c2dafac840b3eeba3b4d15ada9ef2ccc8",
+      "gzip": false
+    },
+    "kernel/logs/u74/tcg/desktop-layout-library.png": {
+      "bytes": 71530,
+      "sha256": "b52b3005e73ab55402361e8d5a93b0cac8e525aa12347cdbb525350a53c0ef05",
+      "source": "/workspace/scratch/u74-native-tcg/desktop-layout-library.png",
+      "source_bytes": 71530,
+      "source_sha256": "b52b3005e73ab55402361e8d5a93b0cac8e525aa12347cdbb525350a53c0ef05",
+      "gzip": false
+    },
+    "kernel/logs/u74/tcg/desktop-layout-restored.png": {
+      "bytes": 54841,
+      "sha256": "04fbf856838dc4b9e8874a17942b4e8c2dafac840b3eeba3b4d15ada9ef2ccc8",
+      "source": "/workspace/scratch/u74-native-tcg/desktop-layout-restored.png",
+      "source_bytes": 54841,
+      "source_sha256": "04fbf856838dc4b9e8874a17942b4e8c2dafac840b3eeba3b4d15ada9ef2ccc8",
+      "gzip": false
+    },
+    "kernel/logs/u74/checks/image-review.json": {
+      "bytes": 4475,
+      "sha256": "7a0f6a8e6b6a1fa4824afe8ba7fc20aa6c22d4e8676fd2e07257ffdd146bda90",
+      "source": "/workspace/scratch/u74-image-review.json",
+      "source_bytes": 4475,
+      "source_sha256": "7a0f6a8e6b6a1fa4824afe8ba7fc20aa6c22d4e8676fd2e07257ffdd146bda90",
+      "gzip": false
+    },
+    "kernel/logs/u74/findings/native-snapshot-attempts/calendar-completed.attempt-1.png": {
+      "bytes": 71440,
+      "sha256": "224b601a9b6b2cefb14e8ef02721e9e9b165c119b809d6e0f3458e7faeff10f0",
+      "source": "/workspace/scratch/u74-native-tcg/calendar-completed.attempt-1.png",
+      "source_bytes": 71440,
+      "source_sha256": "224b601a9b6b2cefb14e8ef02721e9e9b165c119b809d6e0f3458e7faeff10f0",
+      "gzip": false
+    },
+    "kernel/logs/u74/findings/native-snapshot-attempts/notes-snippet-inserted.attempt-1.png": {
+      "bytes": 50787,
+      "sha256": "796bf0df67cfac4b3f4b478da8c6d682ffaee33e2c186dd33ede60150d9388b2",
+      "source": "/workspace/scratch/u74-native-tcg/notes-snippet-inserted.attempt-1.png",
+      "source_bytes": 50787,
+      "source_sha256": "796bf0df67cfac4b3f4b478da8c6d682ffaee33e2c186dd33ede60150d9388b2",
+      "gzip": false
+    },
+    "kernel/logs/u74/host/gui-sources.json": {
+      "bytes": 14109,
+      "sha256": "f6fa769072fb75eb307f557fe32165ee905c726a5b4b137a6f23c9bb65893f2f",
+      "source": "/workspace/scratch/u74-final-gui/source-sha256.json",
+      "source_bytes": 14109,
+      "source_sha256": "f6fa769072fb75eb307f557fe32165ee905c726a5b4b137a6f23c9bb65893f2f",
+      "gzip": false
+    },
+    "kernel/logs/u74/host/gui.log.gz": {
+      "bytes": 12775,
+      "sha256": "2e745003f919eb1f82b6ff4f3bfa374fd4baca4c6b8a0cdf7debf8276259dc74",
+      "source": "/workspace/scratch/u74-final-gui.log",
+      "source_bytes": 47584,
+      "source_sha256": "2c450f21cdb0257718b4d3077848148750940b0d79e03e4336a893de5997c3cf",
+      "gzip": true
+    },
+    "kernel/logs/u74/host/sdk-sources.json": {
+      "bytes": 6688,
+      "sha256": "e6cfb66363e8d9b8635c60a154d870143b3740661f7668a3a00c2c92879937e2",
+      "source": "/workspace/scratch/u74-sdk/source-sha256.json",
+      "source_bytes": 6688,
+      "source_sha256": "e6cfb66363e8d9b8635c60a154d870143b3740661f7668a3a00c2c92879937e2",
+      "gzip": false
+    },
+    "kernel/logs/u74/host/sdk.log.gz": {
+      "bytes": 4203,
+      "sha256": "ed1750bfdc2fcfbb164b5bfe62ce598dc55b2cbafcf33db0fe4b2acf3aba8b8e",
+      "source": "/workspace/scratch/u74-sdk.log",
+      "source_bytes": 13722,
+      "source_sha256": "b6dfdb5509d21702ffc8791edf3255aa06fdd3b845612111b4f8e4c0b0499cc3",
+      "gzip": true
+    },
+    "kernel/logs/u74/host/process-sources.json": {
+      "bytes": 1722,
+      "sha256": "f4c72f66437a9cabf2bf8020301a78ac576f45e0d43005001d47836583ea4b6d",
+      "source": "/workspace/scratch/u74-process/source-sha256.json",
+      "source_bytes": 1722,
+      "source_sha256": "f4c72f66437a9cabf2bf8020301a78ac576f45e0d43005001d47836583ea4b6d",
+      "gzip": false
+    },
+    "kernel/logs/u74/host/process.log.gz": {
+      "bytes": 1771,
+      "sha256": "2fa6e73dae94f6abe204327e16a99000f6aba9f8e3266da78dd5f60a39065830",
+      "source": "/workspace/scratch/u74-process.log",
+      "source_bytes": 5519,
+      "source_sha256": "5be8745d6b7b3aaa860b68d875f5eb6ed0e5710e0f18797eb96bfddf3e45cee7",
+      "gzip": true
+    },
+    "kernel/logs/u74/host/launch-sources.json": {
+      "bytes": 5107,
+      "sha256": "6d1c393038bb46433e5ab8898ac22f6037f69c19b4e97a771d67bbdf9038158d",
+      "source": "/workspace/scratch/u74-launch/source-sha256.json",
+      "source_bytes": 5107,
+      "source_sha256": "6d1c393038bb46433e5ab8898ac22f6037f69c19b4e97a771d67bbdf9038158d",
+      "gzip": false
+    },
+    "kernel/logs/u74/host/launch.log.gz": {
+      "bytes": 2694,
+      "sha256": "0cbf10f3d7163ff5b0c7527fda3fc7d9e408a213241949f3d6e41cccba6940e2",
+      "source": "/workspace/scratch/u74-launch.log",
+      "source_bytes": 8309,
+      "source_sha256": "083f281eeaa298aef07b6f2469d118f05eab1f88a4763aa6a0448e53c56b7ee3",
+      "gzip": true
+    },
+    "kernel/logs/u74/checks/source-compile-command.json": {
+      "bytes": 9160,
+      "sha256": "3d3e2743bb15dc8dd01372c4fe4f4b029c0c07780dc36a46806e8626d2f2880a",
+      "source": "/workspace/scratch/u74-source-compile-command.json",
+      "source_bytes": 9160,
+      "source_sha256": "3d3e2743bb15dc8dd01372c4fe4f4b029c0c07780dc36a46806e8626d2f2880a",
+      "gzip": false
+    },
+    "kernel/logs/u74/checks/source-current-command.json": {
+      "bytes": 9012,
+      "sha256": "d42deb673b0b0ef53d20e13379861e99cd751fdad487605c7d4fb50d313422db",
+      "source": "/workspace/scratch/u74-source-current-command.json",
+      "source_bytes": 9012,
+      "source_sha256": "d42deb673b0b0ef53d20e13379861e99cd751fdad487605c7d4fb50d313422db",
+      "gzip": false
+    },
+    "kernel/logs/u74/checks/carried-source-provenance.json": {
+      "bytes": 3097,
+      "sha256": "35f11a744a1767b3dbdecdf8f69cd3e639cd51acfbb9bac2378661c608e38343",
+      "source": "/workspace/scratch/u74-carried-source-provenance.json",
+      "source_bytes": 3097,
+      "source_sha256": "35f11a744a1767b3dbdecdf8f69cd3e639cd51acfbb9bac2378661c608e38343",
+      "gzip": false
+    },
+    "kernel/logs/u74/checks/checks.json": {
+      "bytes": 8859,
+      "sha256": "78fd5ccc21b570d0612dce09824bc0ff0fc7d03e9a3919ac2c7ad4d7135fcb32",
+      "source": "/workspace/scratch/u74-checks.json",
+      "source_bytes": 8859,
+      "source_sha256": "78fd5ccc21b570d0612dce09824bc0ff0fc7d03e9a3919ac2c7ad4d7135fcb32",
+      "gzip": false
+    },
+    "kernel/logs/u74/checks/source-compile.log.gz": {
+      "bytes": 44383,
+      "sha256": "356cbfb9f0efb736770322996bec72cf8a3613a4b4b784500961cd45f84f9f53",
+      "source": "/workspace/scratch/u74-source-compile.log",
+      "source_bytes": 477668,
+      "source_sha256": "02105c878e6cd363848503818b8692bb4696f918312bcb53457e5d3bf5c7e361",
+      "gzip": true
+    },
+    "kernel/logs/u74/checks/carried-source.log.gz": {
+      "bytes": 10935,
+      "sha256": "6e2c7f53c072d8d18afb59864264d8e83ffe0fda2287ddc1e007793a168bd82c",
+      "source": "/workspace/scratch/u74-carried-source.log",
+      "source_bytes": 47887,
+      "source_sha256": "5deecd250704f2afe62ef8d260a765f41d2adbe5cdd38064c9e9d10f63dddd92",
+      "gzip": true
+    },
+    "kernel/logs/u74/checks/cargo-1.log.gz": {
+      "bytes": 35415,
+      "sha256": "149828461063506aa35a11fe7f43d10ddabc54839cb3bf167796f76dc7e98fbd",
+      "source": "/workspace/scratch/u74-cargo-1.log",
+      "source_bytes": 204984,
+      "source_sha256": "4d60257e138234ccd35816f4caba5a77f9cbe66c8764191f4fbe83cb60b127f2",
+      "gzip": true
+    },
+    "kernel/logs/u74/checks/cargo-2.log.gz": {
+      "bytes": 62490,
+      "sha256": "33f8535b0cf620ff69d50888f8ff86054dbffa2f9cc0f4fe3dfdbe08bdda0ca1",
+      "source": "/workspace/scratch/u74-cargo-2.log",
+      "source_bytes": 417088,
+      "source_sha256": "700fd4666dc67d2970768e23db4e5e8db0828accaef31184d624c259ae301f9c",
+      "gzip": true
+    },
+    "kernel/logs/u74/checks/abi.log.gz": {
+      "bytes": 1577,
+      "sha256": "3231f40428b1ece82dbf1832a4933d46192a989c3c422dd384f673e8aab275dd",
+      "source": "/workspace/scratch/u74-abi.log",
+      "source_bytes": 11732,
+      "source_sha256": "5a75bfdc1bff506748be9e9a9194a635d907406c88ecf0cadc532429c5c80212",
+      "gzip": true
+    },
+    "kernel/logs/u74/checks/manifest.log.gz": {
+      "bytes": 89,
+      "sha256": "d9a6329a6c8e4ef36b40744ad788869b2021eec4db7030bc4807627c573fdebe",
+      "source": "/workspace/scratch/u74-manifest.log",
+      "source_bytes": 77,
+      "source_sha256": "a279a3498d1cadf40aba301cb43bdf5898e4e838fe33da2164b37c26a5d2cfd1",
+      "gzip": true
+    },
+    "kernel/logs/u74/checks/parked.log.gz": {
+      "bytes": 151,
+      "sha256": "70718370e45b7b15d37a39b8894900d071834e4cf9430559644ea56b79ec7ed9",
+      "source": "/workspace/scratch/u74-parked.log",
+      "source_bytes": 367,
+      "source_sha256": "b230dfb66e584a0805ed82525d22a3a9ff063d4aac5edaec81b4995123b2325d",
+      "gzip": true
+    },
+    "kernel/logs/u74/checks/observers-all.log.gz": {
+      "bytes": 56,
+      "sha256": "cbfd7fcb508bf57fd6dc9910568f7dd8bda24b38fedd1b72cd46de8b565b8069",
+      "source": "/workspace/scratch/u74-observers-all.log",
+      "source_bytes": 149,
+      "source_sha256": "99f8b7cf7b8305c68200ca20716d654a19dfa7ba4ae6159bbaef6ece5299dd6d",
+      "gzip": true
+    },
+    "kernel/logs/u74/checks/fonts.log.gz": {
+      "bytes": 65,
+      "sha256": "fae3aa21d1620161d7e52801a12e8b9527f6c9e9049007bd53f72e0092b0a95f",
+      "source": "/workspace/scratch/u74-fonts.log",
+      "source_bytes": 45,
+      "source_sha256": "f68c124c01ef5a32da02476f23a04a546b72051f79dfdc2b2bec8bdb3e78524f",
+      "gzip": true
+    },
+    "kernel/logs/u74/checks/format.log.gz": {
+      "bytes": 20,
+      "sha256": "f61f27bd17de546264aa58f40f3aafaac7021e0ef69c17f6b1b4cd7664a037ec",
+      "source": "/workspace/scratch/u74-format.log",
+      "source_bytes": 0,
+      "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "gzip": true
+    },
+    "kernel/logs/u74/checks/format-command.json": {
+      "bytes": 772,
+      "sha256": "39e89343e991549043b1cfabc8490781b0457e147b109c7a9cc9114012076850",
+      "source": "/workspace/scratch/u74-format-command.json",
+      "source_bytes": 772,
+      "source_sha256": "39e89343e991549043b1cfabc8490781b0457e147b109c7a9cc9114012076850",
+      "gzip": false
+    },
+    "kernel/logs/u74/checks/observers-all-command.json": {
+      "bytes": 429,
+      "sha256": "9ff1924a355219bcfedcf1fee33107aaed7c680ea96b25cefd1885ea785cef38",
+      "source": "/workspace/scratch/u74-observers-all-command.json",
+      "source_bytes": 429,
+      "source_sha256": "9ff1924a355219bcfedcf1fee33107aaed7c680ea96b25cefd1885ea785cef38",
+      "gzip": false
+    },
+    "kernel/logs/u74/checks/fonts-command.json": {
+      "bytes": 342,
+      "sha256": "e0e3a5a9d7bd50c76183a61480e2c64745037f2ce8d853267b7f69a406723db0",
+      "source": "/workspace/scratch/u74-fonts-command.json",
+      "source_bytes": 342,
+      "source_sha256": "e0e3a5a9d7bd50c76183a61480e2c64745037f2ce8d853267b7f69a406723db0",
+      "gzip": false
+    },
+    "kernel/logs/u74/findings/cache-recovery.json": {
+      "bytes": 26788,
+      "sha256": "acdb8c2080111709511154e746e59b00c5eb7d0b62a6e20f7affc84638909012",
+      "source": "/workspace/scratch/u74-cache-recovery.json",
+      "source_bytes": 26788,
+      "source_sha256": "acdb8c2080111709511154e746e59b00c5eb7d0b62a6e20f7affc84638909012",
+      "gzip": false
+    },
+    "kernel/logs/u74/findings/physical-enter/finding.json": {
+      "bytes": 764,
+      "sha256": "e2a926b0d1b9f6785dab67d90b93dd9d46c35f3dcc4ad39c05e7fbb1d0b7a57a",
+      "source": "/workspace/scratch/u74-enter-finding.json",
+      "source_bytes": 764,
+      "source_sha256": "e2a926b0d1b9f6785dab67d90b93dd9d46c35f3dcc4ad39c05e7fbb1d0b7a57a",
+      "gzip": false
+    },
+    "kernel/logs/u74/findings/physical-enter/pre-enter-gui-command.json": {
+      "bytes": 354,
+      "sha256": "cdb632515f39cc37e36115748382ecf12b71117845496cd0c56153f6dc372e93",
+      "source": "/workspace/scratch/u74-pre-enter-gui-command.json",
+      "source_bytes": 354,
+      "source_sha256": "cdb632515f39cc37e36115748382ecf12b71117845496cd0c56153f6dc372e93",
+      "gzip": false
+    },
+    "kernel/logs/u74/findings/physical-enter/pre-enter-gui.log.gz": {
+      "bytes": 12752,
+      "sha256": "1c32c94c4a8b23ccb8b372de2ac8161eb92191ee58a4fba8ba9fb967703bd015",
+      "source": "/workspace/scratch/u74-pre-enter-gui.log",
+      "source_bytes": 47514,
+      "source_sha256": "211dbaf27a50b1806e376561b60c4b575af34915e5bf6191486bc6bd0ff9ba56",
+      "gzip": true
+    },
+    "kernel/logs/u74/findings/physical-enter/pre-enter-gui-sources.json": {
+      "bytes": 14109,
+      "sha256": "a08e5ac6f6e174eddef9a29c4cfda26cf007bf416defdf8d9193d57fa2faacbb",
+      "source": "/workspace/scratch/u74-pre-enter-gui/source-sha256.json",
+      "source_bytes": 14109,
+      "source_sha256": "a08e5ac6f6e174eddef9a29c4cfda26cf007bf416defdf8d9193d57fa2faacbb",
+      "gzip": false
+    },
+    "kernel/logs/u74/findings/physical-enter/command.json": {
+      "bytes": 875,
+      "sha256": "9f591fd696de095ccf9da164f242c8d2ef65e45006b70039b2a97480ac390e46",
+      "source": "/workspace/scratch/u74-enter-native-command.json",
+      "source_bytes": 875,
+      "source_sha256": "9f591fd696de095ccf9da164f242c8d2ef65e45006b70039b2a97480ac390e46",
+      "gzip": false
+    },
+    "kernel/logs/u74/findings/physical-enter/runner.log.gz": {
+      "bytes": 962,
+      "sha256": "8b438ccbae28cd7adad3c562b2df55d2ab965f5c59ffa5809886950ea60f8b5e",
+      "source": "/workspace/scratch/u74-enter-native.log",
+      "source_bytes": 2109,
+      "source_sha256": "c28ca363a9855dac5365219807c5e28dff668ccb41c9c2450186b7638f881b3b",
+      "gzip": true
+    },
+    "kernel/logs/u74/findings/physical-enter/image-review.json": {
+      "bytes": 904,
+      "sha256": "9650f4d05cfed681e5c82531099e9f0aaa769df06af8041ceb34b009907e8e7d",
+      "source": "/workspace/scratch/u74-enter-image-review.json",
+      "source_bytes": 904,
+      "source_sha256": "9650f4d05cfed681e5c82531099e9f0aaa769df06af8041ceb34b009907e8e7d",
+      "gzip": false
+    },
+    "kernel/logs/u74/findings/physical-enter/negative-control.log.gz": {
+      "bytes": 3245,
+      "sha256": "c5dba21a3c2da0057d7ab94d07a279536b6e31f4a7e4fce103ad4fb1801f1cd0",
+      "source": "/workspace/scratch/u74-enter-negative-control.log",
+      "source_bytes": 15773,
+      "source_sha256": "30ffe7e9df48f95ceb932cebf5c6a6eff3272338e320f67953884cd81941b9db",
+      "gzip": true
+    },
+    "kernel/logs/u74/findings/physical-enter/negative-command.json": {
+      "bytes": 1048,
+      "sha256": "c4ed1a2330c7a5c3329f8b131c4a431a21ead3d6a4956983ed2e6108a5e95ef9",
+      "source": "/workspace/scratch/u74-enter-negative-command.json",
+      "source_bytes": 1048,
+      "source_sha256": "c4ed1a2330c7a5c3329f8b131c4a431a21ead3d6a4956983ed2e6108a5e95ef9",
+      "gzip": false
+    },
+    "kernel/logs/u74/findings/physical-enter/old-controller.rs": {
+      "bytes": 13777,
+      "sha256": "98ce077448f8ecd0cb9e9b11f5b00310d60e42c59dcb941edd60975b7fac3696",
+      "source": "/workspace/scratch/u74-enter-negative/essentials.rs",
+      "source_bytes": 13777,
+      "source_sha256": "98ce077448f8ecd0cb9e9b11f5b00310d60e42c59dcb941edd60975b7fac3696",
+      "gzip": false
+    },
+    "kernel/logs/u74/findings/physical-enter/session.json.gz": {
+      "bytes": 2958,
+      "sha256": "65cf4faefdd00e21cff1f42450cbebe8d14c6e8bccf4888533850cca7d91f51e",
+      "source": "/workspace/scratch/u74-native-enter-finding-tcg/session.json",
+      "source_bytes": 18262,
+      "source_sha256": "3944bd214dc196e83ae55cbe67f0333bb731a4c144569b03810073cc43ac482e",
+      "gzip": true
+    },
+    "kernel/logs/u74/findings/physical-enter/image.json.gz": {
+      "bytes": 12853,
+      "sha256": "d305a97ec0976b8afb901edceaa7fdf60d41dc20ef459d98616e373b1ef4024e",
+      "source": "/workspace/scratch/u74-native-enter-finding-tcg/image.json",
+      "source_bytes": 27880,
+      "source_sha256": "998b55898efca80b7de5200fb71054b569056d3655c1f216d0d1c3ca065b6e68",
+      "gzip": true
+    },
+    "kernel/logs/u74/findings/physical-enter/serial.raw.log.gz": {
+      "bytes": 10814,
+      "sha256": "da0bff7b8632f9b1186f54ef16bf88ef4e420f3a6834a0adc92708e350f1720c",
+      "source": "/workspace/scratch/u74-native-enter-finding-tcg/serial.raw.log",
+      "source_bytes": 168142,
+      "source_sha256": "e5a6b93a9fa0a848d60a982094e5d0a493f8952f7bbef101e28bf31cdd1b84c4",
+      "gzip": true
+    },
+    "kernel/logs/u74/findings/physical-enter/stage/console.elf.gz": {
+      "bytes": 230670,
+      "sha256": "9c00f78c44cd0dc86146cc8c6694a8bd8bc500b99576468ed11a33b6ad77f90f",
+      "source": "/workspace/scratch/u74-native-enter-finding-tcg/stage/console.elf",
+      "source_bytes": 597192,
+      "source_sha256": "8d9cb986f7cf5d3c769ee7f4fc3a93356e5589793849423bdb58ed808cd8805d",
+      "gzip": true
+    },
+    "kernel/logs/u74/findings/physical-enter/notes-snippet-library.png": {
+      "bytes": 56686,
+      "sha256": "d8cfa5d6da0b68d8b8c5c5f4e4054466f0107b9e55614fbc8052a77c5efe241a",
+      "source": "/workspace/scratch/u74-native-enter-finding-tcg/notes-snippet-library.png",
+      "source_bytes": 56686,
+      "source_sha256": "d8cfa5d6da0b68d8b8c5c5f4e4054466f0107b9e55614fbc8052a77c5efe241a",
+      "gzip": false
+    },
+    "kernel/logs/u74/findings/physical-enter/notes-snippet-inserted.png": {
+      "bytes": 50895,
+      "sha256": "1d9613ca56254fdf213892c972b1fe1596da760f9f5d9eef1b44bdcbae347670",
+      "source": "/workspace/scratch/u74-native-enter-finding-tcg/notes-snippet-inserted.png",
+      "source_bytes": 50895,
+      "source_sha256": "1d9613ca56254fdf213892c972b1fe1596da760f9f5d9eef1b44bdcbae347670",
+      "gzip": false
+    },
+    "kernel/logs/u74/findings/source-copy-archives.json.gz": {
+      "bytes": 2488420,
+      "sha256": "82164502f4ca8a26c36a68d157fe91718c381ed5194478737d161b0bf4c97a67",
+      "source": "/workspace/scratch/u74-source-copy-archives.json",
+      "source_bytes": 6387039,
+      "source_sha256": "1cf7d96a151130be715c3d2461905acef3f2c13d1abfbfb37d5219af8dadf7bb",
+      "gzip": true
+    },
+    "kernel/logs/u74/findings/disk-capacity/gui-command.json": {
+      "bytes": 354,
+      "sha256": "923a1bd1de6b68ae7a5abd4145f8efdf75c1cafe241bb61d5769419d4c7d8285",
+      "source": "/workspace/scratch/u74-disk-capacity-gui-command.json",
+      "source_bytes": 354,
+      "source_sha256": "923a1bd1de6b68ae7a5abd4145f8efdf75c1cafe241bb61d5769419d4c7d8285",
+      "gzip": false
+    },
+    "kernel/logs/u74/findings/disk-capacity/checks.json": {
+      "bytes": 8861,
+      "sha256": "de37ac8da4651f046be52a583dd76e138723dbcb89c2224117cf929be276bf3e",
+      "source": "/workspace/scratch/u74-disk-capacity-checks.json",
+      "source_bytes": 8861,
+      "source_sha256": "de37ac8da4651f046be52a583dd76e138723dbcb89c2224117cf929be276bf3e",
+      "gzip": false
+    },
+    "kernel/logs/u74/findings/disk-capacity/gui.log.gz": {
+      "bytes": 3745,
+      "sha256": "da45f0fbcb8c8bd8626cc8ac6a20601ba8cb6193124915379418d71181781b52",
+      "source": "/workspace/scratch/u74-disk-capacity-final-gui.log",
+      "source_bytes": 17275,
+      "source_sha256": "65c11af35f462efe152dc41d62183983dc6ebfedea3765f356a63d4f16d69b82",
+      "gzip": true
+    },
+    "kernel/logs/u74/findings/disk-capacity/cargo-2.log.gz": {
+      "bytes": 62582,
+      "sha256": "8f6e299b00f5731f521336f5e02c0980a9e9a2b0b19ef6d541434ea5afb213de",
+      "source": "/workspace/scratch/u74-disk-capacity-cargo-2.log",
+      "source_bytes": 417290,
+      "source_sha256": "99284a02b9c3af0b1dc1c3758ae75d5ba9e23b91d0ee737013d713609632f512",
+      "gzip": true
+    },
+    "kernel/logs/u74/findings/calendar-geometry/finding.json": {
+      "bytes": 454,
+      "sha256": "aa9a0048fc0a2b38a5975d8bf1d3149aa10161565ebee8465a049df9f7b46b89",
+      "source": "/workspace/scratch/u74-calendar-geometry-finding.json",
+      "source_bytes": 454,
+      "source_sha256": "aa9a0048fc0a2b38a5975d8bf1d3149aa10161565ebee8465a049df9f7b46b89",
+      "gzip": false
+    },
+    "kernel/logs/u74/findings/calendar-geometry/interrupted-build-command.json": {
+      "bytes": 877,
+      "sha256": "9cba09dfd7426f3f87faa65d3209563aa3fda3d36b78b93b8311654865b3882d",
+      "source": "/workspace/scratch/u74-calendar-geometry-native-command.json",
+      "source_bytes": 877,
+      "source_sha256": "9cba09dfd7426f3f87faa65d3209563aa3fda3d36b78b93b8311654865b3882d",
+      "gzip": false
+    },
+    "kernel/logs/u74/findings/calendar-geometry/pre-geometry-gui-command.json": {
+      "bytes": 354,
+      "sha256": "695c79164741fb8621640b569e05349918dba04d4d08c07c68a5c449cc377b10",
+      "source": "/workspace/scratch/u74-pre-geometry-gui-command.json",
+      "source_bytes": 354,
+      "source_sha256": "695c79164741fb8621640b569e05349918dba04d4d08c07c68a5c449cc377b10",
+      "gzip": false
+    },
+    "kernel/logs/u74/findings/calendar-geometry/pre-geometry-gui.log.gz": {
+      "bytes": 12752,
+      "sha256": "edfde134d9562164d0ea26103ecb71fa639babf9eecee07fba7015fa4f7f6263",
+      "source": "/workspace/scratch/u74-pre-geometry-gui.log",
+      "source_bytes": 47514,
+      "source_sha256": "083ac62a21283c364a721b9d50adf990c4c9c8b6f5bc75f675bd6c92a0e0dd17",
+      "gzip": true
+    },
+    "kernel/logs/u74/findings/calendar-geometry/pre-geometry-gui-sources.json": {
+      "bytes": 14109,
+      "sha256": "ba756a367379b58e47f50070fe153eef8669655e71e10222366aa44a25fedc71",
+      "source": "/workspace/scratch/u74-pre-geometry-gui/source-sha256.json",
+      "source_bytes": 14109,
+      "source_sha256": "ba756a367379b58e47f50070fe153eef8669655e71e10222366aa44a25fedc71",
+      "gzip": false
+    },
+    "kernel/logs/u74/findings/calendar-geometry/interrupted-build.log.gz": {
+      "bytes": 20,
+      "sha256": "f61f27bd17de546264aa58f40f3aafaac7021e0ef69c17f6b1b4cd7664a037ec",
+      "source": "/workspace/scratch/u74-calendar-geometry-native.log",
+      "source_bytes": 0,
+      "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "gzip": true
+    },
+    "kernel/logs/u74/findings/calendar-geometry/build.log.gz": {
+      "bytes": 60903,
+      "sha256": "4e3fa1a5cb013af9e39a4e3d49b3dd45cd4edb6bf0bcb2a0e90fcdd3f2271b6d",
+      "source": "/workspace/scratch/u74-native-calendar-geometry-preflight/build.log",
+      "source_bytes": 379790,
+      "source_sha256": "e15314f3d77079b202d7fff6ca0e0acabf616411068cd53eaa515b5a456d23e2",
+      "gzip": true
+    },
+    "kernel/logs/u74/findings/inactive-row-theme/first-gui-command.json": {
+      "bytes": 354,
+      "sha256": "6fee74b6d76320d74da17c2e9d4379e0798393ee065c8df2490bb16cf9de0a3c",
+      "source": "/workspace/scratch/u74-first-gui-command.json",
+      "source_bytes": 354,
+      "source_sha256": "6fee74b6d76320d74da17c2e9d4379e0798393ee065c8df2490bb16cf9de0a3c",
+      "gzip": false
+    },
+    "kernel/logs/u74/findings/inactive-row-theme/first-gui.log.gz": {
+      "bytes": 12752,
+      "sha256": "e8650982050af378db8136daea61deba3cf2503de5ed1cc67bf120e7da54c2b3",
+      "source": "/workspace/scratch/u74-first-full-gui.log",
+      "source_bytes": 47514,
+      "source_sha256": "8ac2999879205eed75da0a8faf1bb627c91a323a94f47281c53f36cc7e5bb293",
+      "gzip": true
+    },
+    "kernel/logs/u74/findings/inactive-row-theme/first-gui-sources.json": {
+      "bytes": 14109,
+      "sha256": "a3d43018903b89ab7efa159044ef28e73566aec227513712e46cfb6497878dba",
+      "source": "/workspace/scratch/u74-first-full-gui/source-sha256.json",
+      "source_bytes": 14109,
+      "source_sha256": "a3d43018903b89ab7efa159044ef28e73566aec227513712e46cfb6497878dba",
+      "gzip": false
+    },
+    "kernel/logs/u74/checks/gui-command.json": {
+      "bytes": 354,
+      "sha256": "9fce0fc98c8a3a77b0b2aa7b96ce732d6023092fe1bad6989b10892cf8caf915",
+      "source": "/workspace/scratch/u74-gui-command.json",
+      "source_bytes": 354,
+      "source_sha256": "9fce0fc98c8a3a77b0b2aa7b96ce732d6023092fe1bad6989b10892cf8caf915",
+      "gzip": false
+    },
+    "kernel/logs/u74/checks/sdk-command.json": {
+      "bytes": 440,
+      "sha256": "236dcdb7471a45760e54997f97d8bd9d4ed4e1416e0a165c54ea9d3a1937fe88",
+      "source": "/workspace/scratch/u74-sdk-command.json",
+      "source_bytes": 440,
+      "source_sha256": "236dcdb7471a45760e54997f97d8bd9d4ed4e1416e0a165c54ea9d3a1937fe88",
+      "gzip": false
+    },
+    "kernel/logs/u74/checks/process-command.json": {
+      "bytes": 373,
+      "sha256": "000766649bc6b60187258a83ff1505220a5221fe89abe35588192f644e14dc6d",
+      "source": "/workspace/scratch/u74-process-command.json",
+      "source_bytes": 373,
+      "source_sha256": "000766649bc6b60187258a83ff1505220a5221fe89abe35588192f644e14dc6d",
+      "gzip": false
+    },
+    "kernel/logs/u74/checks/launch-command.json": {
+      "bytes": 371,
+      "sha256": "db1e6609617865316c6c0f615958fe85aaf38a5d61adac32fe4b8ef8559b42fc",
+      "source": "/workspace/scratch/u74-launch-command.json",
+      "source_bytes": 371,
+      "source_sha256": "db1e6609617865316c6c0f615958fe85aaf38a5d61adac32fe4b8ef8559b42fc",
+      "gzip": false
+    }
+  }
+}

@@ -44,4 +44,32 @@ Uma ferramenta nova acrescenta o seu identificador ao fim do catálogo e integra
 
 `python3 -B tools/check-u74-host.py --output-dir <scratch>` executa os modelos reais e todas as regressões gráficas anteriores. O filtro opcional `--test-filter u74::` serve para desenvolvimento; a entrega executa a suite sem filtro. `tools/check-u74-stack.py` verifica reservas locais emitidas no ELF, sem alegar prova de todas as cadeias de chamadas. `tools/run-u74-tcg.py` percorre os cinco fluxos por teclado e rato físicos e retém os PNG originais.
 
-A evidência nativa fica limitada a QEMU 10.0.13 TCG, CPU max, um vCPU, Bochs 800×600 e `-icount shift=3,sleep=on`. Os problemas dos perfis de relógio alternativos e do teclado físico sem pacing, registados nas fases anteriores, continuam fora da alegação. Não há alegação de hardware, KVM, alarmes RTC ou persistência entre arranques. Os resultados medidos serão registados depois da validação em `kernel/logs/u74/validation.json` e no sidecar da fase.
+A evidência nativa fica limitada a QEMU 10.0.13 TCG, CPU max, um vCPU, Bochs 800×600 e `-icount shift=3,sleep=on`. Os problemas dos perfis de relógio alternativos e do teclado físico sem pacing, registados nas fases anteriores, continuam fora da alegação. Não há alegação de hardware, KVM, alarmes RTC ou persistência entre arranques. Os resultados medidos estão registados em `kernel/logs/u74/validation.json` e no sidecar da fase.
+
+## Resultado registado
+
+A suite gráfica completa passou **412/0**: 371 regressões anteriores e 41 testes novos dos modelos, controladores e apresentação. SDK178/0, processos71/0 e lançamento113/0 também passaram. A compilação nova da biblioteca de 16217 testes executou **696 selecionados/0**, com as mesmas 43 exclusões herdadas; a suite completa não foi executada. Os 50 testes dos observadores, as duas configurações Cargo, o guardião ABI de 105 transições, o manifesto de 27 membros, os 11906 bytes de fontes, o formato de 10 ficheiros e os seis ficheiros preservados passaram.
+
+O replay nativo aprovado parte de `e6c3e6f06a52de54ff9a4e99de03c5558b52ae61`, com árvore limpa e **224 inputs** correspondentes às fontes entregues. Conserva **11 PNG originais**, **26 máscaras de texto** e **11 máscaras do ponteiro**, verificadas novamente e acompanhadas pelo recibo da inspeção visual. O ensaio cria e insere um trecho, converte e aplica Base64, calcula IVA e cria o relatório, acrescenta e conclui um compromisso, guarda a agenda em `tmp:agenda.txt` e recupera a vista Notas depois de mudar para Terminal através de um layout guardado. As capturas nativas são do tema claro; os dois temas são exercitados nos testes de apresentação.
+
+A consola mede **123 LOAD +4 páginas de stack principal +1 DDENV = 128/140**, com **12 páginas de margem**. A reserva e a stack automática de uma página do fornecedor não foram aumentadas. O shell mantém 99/100. Dos 25 ELFs de staging, só `console.elf` mudou face à U73; o init separado é idêntico, para 26 ELFs no conjunto. O disco mantém apenas a escrita do setor de arranque P27 já estabelecida. Kernel, ABI, grants e trabalhadores de I/O permanecem preservados.
+
+O primeiro replay encontrou um erro no contrato de Enter do novo controlador: o teclado físico envia LF (10), enquanto as branches novas aceitavam apenas CR (13). Corrigiram-se as três branches para aceitar ambos. Uma regressão usa o descodificador real, incluindo Enter numérico, e verifica as cinco ferramentas; o controlo negativo falha com o controlador anterior. O replay interrompido, UART, ELF e capturas permanecem nos findings.
+
+A revisão da apresentação encontrou fundos de texto inconsistentes nas linhas não selecionadas. A correção usa a mesma superfície temática dos controlos e o replay verifica também uma posição vazia não selecionada do catálogo de layouts. A primeira suite gráfica de 411/0, anterior à correção visual, conserva-se separadamente; a suite completa e o replay da entrega usam a correção. A revisão geométrica separou também o cabeçalho e o botão Editar do campo de título da agenda; uma regressão verifica que as áreas interativas não se sobrepõem. A compilação nativa de desenvolvimento interrompida antes de iniciar QEMU conserva-se como ensaio incompleto, sem alegação de arranque. A falta de espaço do executor interrompeu uma compilação de host e um gate Cargo; os erros originais ficam nos findings. Cópias antigas de fontes foram arquivadas, com cada ficheiro verificado por SHA-256 antes de retirar as cópias duplicadas, e as verificações foram repetidas.
+
+Capturas originais:
+
+- [notes-snippet-library.png](../kernel/logs/u74/tcg/notes-snippet-library.png)
+- [notes-snippet-inserted.png](../kernel/logs/u74/tcg/notes-snippet-inserted.png)
+- [data-base64-preview.png](../kernel/logs/u74/tcg/data-base64-preview.png)
+- [data-base64-applied.png](../kernel/logs/u74/tcg/data-base64-applied.png)
+- [finance-tax-calculation.png](../kernel/logs/u74/tcg/finance-tax-calculation.png)
+- [finance-report-note.png](../kernel/logs/u74/tcg/finance-report-note.png)
+- [calendar-appointment.png](../kernel/logs/u74/tcg/calendar-appointment.png)
+- [calendar-completed.png](../kernel/logs/u74/tcg/calendar-completed.png)
+- [agenda-saved-ram.png](../kernel/logs/u74/tcg/agenda-saved-ram.png)
+- [desktop-layout-library.png](../kernel/logs/u74/tcg/desktop-layout-library.png)
+- [desktop-layout-restored.png](../kernel/logs/u74/tcg/desktop-layout-restored.png)
+
+[Manifesto de evidência](../kernel/logs/u74/validation.json) e [sidecar](../kernel/logs/solo-integration/u74.cmd.txt). `python3 -B kernel/logs/u74/verify-delivery.py` verifica hashes e volta a executar os seis gates numa árvore limpa; o recibo do HEAD final fica em `/workspace/scratch/u74-prepush-receipt.json`.

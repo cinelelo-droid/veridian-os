@@ -1,0 +1,23 @@
+{
+  "source": "/workspace/scratch/u74-native-tcg",
+  "reviewed_original_images": [
+    "notes-snippet-library.png",
+    "notes-snippet-inserted.png"
+  ],
+  "images": [
+    {
+      "name": "notes-snippet-library.png",
+      "sha256": "d8cfa5d6da0b68d8b8c5c5f4e4054466f0107b9e55614fbc8052a77c5efe241a",
+      "method": "original directly viewed",
+      "finding": "Named library entry, editable name, content preview and controls are legible; no visible overlap."
+    },
+    {
+      "name": "notes-snippet-inserted.png",
+      "sha256": "1d9613ca56254fdf213892c972b1fe1596da760f9f5d9eef1b44bdcbae347670",
+      "method": "original directly viewed",
+      "finding": "Notes shows HiHi, four bytes and cursor column five after insertion; controls remain legible."
+    }
+  ],
+  "scope": "Original QEMU Bochs PNG files directly viewed; no image editing.",
+  "reviewed_at": "2026-10-19T11:25:49.124655+00:00"
+}
