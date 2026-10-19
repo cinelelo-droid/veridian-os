@@ -35,4 +35,11 @@ class CreativeObserver(unittest.TestCase):
         self.assertIn("'saved':'tmp:digest.txt'",source)
         self.assertIn('report_complete_pacing',source)
 
+    def test_studio_transition_reopens_notes_before_opening_catalogue(self):
+        source=Path(observer.__file__).read_text()
+        self.assertIn('choose(32)',source)
+        self.assertNotIn('choose(32,None)',source)
+        self.assertIn("def choose(mode,application='f7')",source)
+        self.assertIn('if application:app(application)',source)
+
 if __name__=='__main__':unittest.main()

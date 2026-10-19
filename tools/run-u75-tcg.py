@@ -117,7 +117,7 @@ def exercise(session,records):
         text('ada',lambda n:b'[CREATIVE] pixels=0 contacts=1 focus=0')
         capture('contacts-search',[title('Pessoas: contactos pesquisaveis'),mask('ui-sans',136,172,'ada','paper','accent'),mask('ui-sans',133,210,'Ada','paper','accent')])
 
-        choose(32,None)
+        choose(32)
         # Ink, Erase, Line, Box. Two endpoints form a rectangle, then flood its interior.
         for _ in range(3):
             start=click(134,416);wait(b'status=Operacao concluida.',start)

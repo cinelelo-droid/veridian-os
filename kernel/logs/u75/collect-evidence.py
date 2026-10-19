@@ -148,7 +148,7 @@ def main():
         keep(SCRATCH/('u75-'+name+'.log'),'checks/'+name+'.log.gz',True)
     for name in ['observers-all','fonts','format']:
         keep(SCRATCH/('u75-'+name+'.log'),'checks/'+name+'.log.gz',True)
-    assert 'Ran 54 tests' in (SCRATCH/'u75-observers-all.log').read_text()
+    assert 'Ran 55 tests' in (SCRATCH/'u75-observers-all.log').read_text()
     assert '11906 bytes; CHECK PASS' in (SCRATCH/'u75-fonts.log').read_text()
     formatting=json.loads((SCRATCH/'u75-format-command.json').read_text())
     assert formatting['exit']==0 and len([a for a in formatting['argv']if a.endswith(('.rs','.rs.in'))])==9
@@ -167,6 +167,15 @@ def main():
                  'u75-pre-separator-gui-command.json','u75-pre-separator-gui.log']:
         keep(SCRATCH/name,'findings/worksheet-separator/'+name+'.gz',True)
     keep(SCRATCH/'u75-pre-separator-gui/source-sha256.json','findings/worksheet-separator/gui-sources.json')
+    bound=SCRATCH/'u75-catalogue-bound-tcg'
+    original=json.loads((bound/'session.json').read_text())
+    assert original['verdict']=='BOUND' and 'mode=0 query= selected=0' in original['error']
+    for name in ['session.json','image.json','serial.raw.log','build.log','stage/console.elf']:
+        keep(bound/name,'findings/catalogue-transition/'+name+'.gz',True)
+    for record in original['commands']:
+        if 'screenshot'in record:keep(bound/record['screenshot'],'findings/catalogue-transition/'+record['screenshot'])
+    for name in ['u75-catalogue-bound-command.json','u75-catalogue-bound.log','u75-catalogue-bound-image-review.json']:
+        keep(SCRATCH/name,'findings/catalogue-transition/'+name+'.gz',True)
     for name in ['gui','sdk','process','launch']:
         keep(SCRATCH/('u75-'+name+'-command.json'),'checks/'+name+'-command.json')
     for name in ['sdk','process','launch']:
