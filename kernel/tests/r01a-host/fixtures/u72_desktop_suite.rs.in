@@ -661,7 +661,11 @@ mod u72 {
     fn five_new_catalog_entries_are_unique_and_old_tool_ordinals_stay_stable() {
         assert_eq!(Tool::Units as usize, 15);
         assert_eq!(Tool::Spaces as usize, 16);
-        assert_eq!(workbench::CATALOG.len(), 21);
+        // U72's complete prefix remains exact when later lanes append tools.
+        assert_eq!(workbench::CATALOG[20].tool, Tool::FileCompare);
+        for (i, entry) in workbench::CATALOG[..21].iter().enumerate() {
+            assert_eq!(entry.tool as usize, i);
+        }
         for t in [
             Tool::Spaces,
             Tool::Profiles,

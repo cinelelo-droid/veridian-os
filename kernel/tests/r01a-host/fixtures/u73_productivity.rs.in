@@ -621,5 +621,9 @@ mod u73 {
         }
         assert_eq!(Tool::Tasks as usize, 21);
         assert_eq!(Tool::Preset as usize, 25);
+        assert_eq!(workbench::CATALOG.len(), 26);
+        for (i, entry) in workbench::CATALOG.iter().enumerate() {
+            assert_eq!(entry.tool as usize, i);
+        }
     }
 }
