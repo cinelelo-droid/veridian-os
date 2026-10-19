@@ -31,6 +31,26 @@ pub enum Control {
     Minimize,
     Maximize,
 }
+/// View placement only. Application models, documents and I/O are never captured.
+#[derive(Clone, Copy)]
+pub struct Arrangement {
+    space: usize,
+    homes: [usize; 7],
+    focus: [Option<App>; 4],
+    states: [State; 7],
+    maximized: [bool; 7],
+    recent: [App; 7],
+    visible: Option<App>,
+}
+impl Arrangement {
+    pub fn space(&self) -> usize {
+        self.space
+    }
+    pub fn view(&self, app: App) -> (usize, State, bool) {
+        let i = index(app);
+        (self.homes[i], self.states[i], self.maximized[i])
+    }
+}
 pub struct Session {
     pub space: usize,
     homes: [usize; 7],
@@ -49,6 +69,42 @@ fn index(app: App) -> usize {
         .expect("registered view")
 }
 impl Session {
+    pub fn capture_arrangement(&self) -> Arrangement {
+        Arrangement {
+            space: self.space,
+            homes: self.homes,
+            focus: self.focus,
+            states: self.states,
+            maximized: self.maximized,
+            recent: self.recent,
+            visible: self.visible,
+        }
+    }
+    pub fn restore_arrangement(&mut self, a: &Arrangement) -> Result<(), &'static str> {
+        if a.space >= 4
+            || a.homes.iter().any(|&s| s >= 4)
+            || a.visible.is_some_and(|app| {
+                a.homes[index(app)] != a.space || a.states[index(app)] != State::Open
+            })
+        {
+            return Err("Layout invalido.");
+        }
+        for (i, app) in a.recent.iter().enumerate() {
+            if a.recent[..i].contains(app) {
+                return Err("Ordem de vistas invalida.");
+            }
+        }
+        self.space = a.space;
+        self.homes = a.homes;
+        self.focus = a.focus;
+        self.states = a.states;
+        self.maximized = a.maximized;
+        self.recent = a.recent;
+        self.visible = a.visible;
+        self.panel = Panel::None;
+        self.selected = 0;
+        Ok(())
+    }
     pub const fn new() -> Self {
         Self {
             space: 0,

@@ -13155,6 +13155,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| U71 |", /* Native workbench END row. */
         "| U72 |", /* Desktop suite END row. */
         "| U73 |", /* Productivity suite END row. */
+        "| U74 |", /* Desktop essentials END row. */
         "| U4 |",
         "| U5 |",
         "| U6 |",

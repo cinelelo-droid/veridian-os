@@ -1,0 +1,10 @@
+TIMESTAMP: implementation prepared; measured delivery timestamp follows final verification.
+RUNNER: Codex second implementation architect; QEMU TCG one vCPU fixed icount3.
+BASE: 626393ed824ab27d265af28bd3aa03e37117da06 (completed U73).
+BRANCH: feat/u74-desktop-essentials
+COMMITS: track u74: (exact publication HEAD in outside-tree receipt).
+SCOPE: Gregorian calendar and editable agenda, named snippet library, strict data conversion, integer-cent finance and four saved view arrangements.
+GATES: not run — gated on completion of full delivery verification; no pre-recorded PASS.
+DELIVERABLES: Seven production modules; session arrangement API; append-only catalogue; production-model/controller/pixel tests; native observer and emitted stack guard.
+NEVER_TOUCHED: kernel/src, shared wires, grants, loader reserves, I/O workers, font assets, normative docs/ring0, previous ledger rows, parked retention files.
+LIMITS: TCG/Bochs800x600/smp1/icount3 only; session data and tmp: RAM saves only. Calendar1600..9999,16 entries/title48; snippets8/name24/text256; codec1024-byte source/output; finance u64 cents and bounded u128 intermediates; layouts4/seven views/four spaces. No hardware/KVM, RTC alarm or cross-boot persistence claim. The inherited unpaced keyboard and alternate clock profile findings remain open.

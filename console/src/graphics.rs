@@ -696,6 +696,15 @@ pub fn compose_step() {
                     print(" matches=");decimal(s.replace.total());print(" plan=");decimal(usize::from(s.replace.ready));print(" preset=");decimal(usize::from(s.preset.preset.is_some()));print(" preset_bytes=");decimal(s.preset.text.len);print("\n");
                     print("[PRODUCTIVITY_INPUT] task=");if let Ok(s)=core::str::from_utf8(s.tasks.input.value()){print(s);}print(" query=");if let Ok(s)=core::str::from_utf8(s.replace.query.value()){print(s);}print(" value=");if let Ok(s)=core::str::from_utf8(s.replace.value.value()){print(s);}print("\n");
                 }
+                if workspace.workbench.open && matches!(workspace.workbench.mode,crate::workbench::Mode::Tool(t) if crate::essentials::supported(t)) {
+                    let e=&workspace.essentials;
+                    print("[ESSENTIALS] agenda=");decimal(e.agenda.len);print(" editing=");decimal(usize::from(e.agenda.editing.is_some()));
+                    print(" snippets=");decimal(e.snippets.len);print(" codec_bytes=");decimal(e.codec.output.len);print(" codec_ready=");decimal(usize::from(e.codec.ready));
+                    print(" finance_ready=");decimal(usize::from(e.finance.ready));print(" layouts=");decimal(e.layouts.entries.iter().flatten().count());print("\n");
+                    print("[ESSENTIALS_INPUT] date=");if let Ok(s)=core::str::from_utf8(e.agenda.input.value()){print(s);}print(" title=");if let Ok(s)=core::str::from_utf8(e.agenda.title.value()){print(s);}
+                    print(" snippet=");if let Ok(s)=core::str::from_utf8(e.snippets.name.value()){print(s);}print(" amount=");if let Ok(s)=core::str::from_utf8(e.finance.amount.value()){print(s);}
+                    print(" rate=");if let Ok(s)=core::str::from_utf8(e.finance.rate.value()){print(s);}print(" layout=");if let Ok(s)=core::str::from_utf8(e.layouts.name.value()){print(s);}print("\n");
+                }
                 if workspace.workbench.open && workspace.workbench.mode==crate::workbench::Mode::Tool(crate::workbench::Tool::Table) {
                     print("[TABLE] row=");decimal(workspace.table.row);print(" col=");decimal(workspace.table.col);print(" editing=");decimal(usize::from(workspace.table.editing));
                     print(" value=");for &b in workspace.table.table.cell(workspace.table.row,workspace.table.col){let byte=if matches!(b,32..=126){b}else{b'.'};let a=[byte];if let Ok(s)=core::str::from_utf8(&a){print(s);}}

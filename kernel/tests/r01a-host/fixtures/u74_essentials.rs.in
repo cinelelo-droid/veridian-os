@@ -1,0 +1,807 @@
+// The real no_std models and provider event path, compiled by check-u74-host.py.
+mod u74 {
+    use super::*;
+    use desktop_events::Event as E;
+    use workbench::{Mode, Tool};
+    fn note(b: &[u8]) -> workspace::Workspace {
+        let mut w = workspace::Workspace::new();
+        w.open(actions::App::Notes);
+        w.notes.apply_bytes(b, true).unwrap();
+        w
+    }
+    fn choose(w: &mut workspace::Workspace, t: Tool) {
+        w.workbench.show();
+        w.workbench.query.insert(
+            workbench::CATALOG
+                .iter()
+                .find(|e| e.tool == t)
+                .unwrap()
+                .title,
+        );
+        w.handle(E::Key(13));
+        assert_eq!(w.workbench.mode, Mode::Tool(t));
+    }
+    fn click(w: &mut workspace::Workspace, r: layout::Rect) {
+        w.handle(E::Click(r.x + 2, r.y + 2));
+    }
+    fn date(b: &[u8]) -> calendar::Date {
+        calendar::Date::parse(b).unwrap()
+    }
+    fn add(a: &mut calendar::Agenda, d: &[u8], title: &[u8]) {
+        a.set_date(date(d));
+        a.title.clear();
+        a.title.insert(title);
+        a.add().unwrap();
+    }
+    #[test]
+    fn calendar_leap_centuries_and_strict_iso() {
+        for good in [b"1600-02-29", b"2000-02-29", b"2024-02-29", b"9999-12-31"] {
+            assert_eq!(date(good).write(), *good);
+        }
+        for bad in [
+            b"1900-02-29" as &[u8],
+            b"2100-02-29",
+            b"2026-04-31",
+            b"2026-00-12",
+            b"2026-13-01",
+            b"1599-12-31",
+            b"2026-1-01",
+            b"2026-01-0x",
+        ] {
+            assert!(calendar::Date::parse(bad).is_err(), "{bad:?}");
+        }
+        assert_eq!(date(b"2000-01-01").weekday(), 5);
+        assert_eq!(date(b"2026-01-01").weekday(), 3);
+    }
+    #[test]
+    fn calendar_weekdays_advance_over_independent_400_year_cycle() {
+        let mut expected = 5;
+        let mut count = 0;
+        for year in 2000..2400 {
+            for month in 1..=12 {
+                for day in 1..=calendar::days(year, month) {
+                    assert_eq!(calendar::Date { year, month, day }.weekday(), expected);
+                    expected = (expected + 1) % 7;
+                    count += 1;
+                }
+            }
+        }
+        assert_eq!(count, 146097);
+        assert_eq!(expected, 5);
+    }
+    #[test]
+    fn calendar_month_navigation_clamps_and_refuses_endpoints() {
+        assert_eq!(
+            date(b"2024-01-31").shift(true).unwrap(),
+            date(b"2024-02-29")
+        );
+        assert_eq!(
+            date(b"2026-01-31").shift(true).unwrap(),
+            date(b"2026-02-28")
+        );
+        assert_eq!(
+            date(b"2026-01-01").shift(false).unwrap(),
+            date(b"2025-12-01")
+        );
+        assert!(date(b"1600-01-01").shift(false).is_none());
+        assert!(date(b"9999-12-31").shift(true).is_none());
+    }
+    #[test]
+    fn agenda_sorts_edits_and_preserves_completion() {
+        let mut a = calendar::Agenda::new();
+        add(&mut a, b"2026-03-03", b"third");
+        add(&mut a, b"2026-01-01", b"first");
+        a.selected = 0;
+        a.toggle().unwrap();
+        a.begin().unwrap();
+        a.set_date(date(b"2026-04-01"));
+        a.title.clear();
+        a.title.insert(b"moved");
+        a.add().unwrap();
+        assert_eq!(a.entries[0].title.value(), b"third");
+        assert_eq!(a.entries[1].title.value(), b"moved");
+        assert!(a.entries[1].done);
+        assert_eq!(a.selected, 1);
+    }
+    #[test]
+    fn agenda_edit_preflight_and_cancel_preserve_original() {
+        let mut a = calendar::Agenda::new();
+        add(&mut a, b"2026-01-01", b"kept");
+        a.begin().unwrap();
+        a.input.clear();
+        a.input.insert(b"2026-02-30");
+        assert!(a.add().is_err());
+        assert!(a.remove().is_err());
+        assert!(a.toggle().is_err());
+        assert!(a.import(b"").is_err());
+        assert_eq!(a.entries[0].title.value(), b"kept");
+        a.cancel();
+        assert!(a.editing.is_none());
+        assert_eq!(a.len, 1);
+    }
+    #[test]
+    fn agenda_full_capacity_edits_and_exact_1024_byte_export() {
+        let mut a = calendar::Agenda::new();
+        for _ in 0..16 {
+            add(&mut a, b"2026-01-01", &[b'W'; 48]);
+        }
+        a.export();
+        assert_eq!(a.output.len, 1024);
+        let mut b = calendar::Agenda::new();
+        b.import(a.output.value()).unwrap();
+        b.export();
+        assert_eq!(a.output, b.output);
+        b.title.insert(b"overflow");
+        assert!(b.add().is_err());
+        assert_eq!(b.len, 16);
+        b.begin().unwrap();
+        b.title.clear();
+        b.title.insert(b"edited");
+        b.add().unwrap();
+        assert_eq!(b.len, 16);
+    }
+    #[test]
+    fn agenda_import_is_atomic_and_confirmation_binds_exact_bytes() {
+        let mut a = calendar::Agenda::new();
+        add(&mut a, b"2026-01-01", b"keep");
+        let b = b"2026-02-01 [ ] beta\n";
+        let c = b"2026-03-01 [x] gamma\n";
+        assert!(a.import(b).is_err());
+        assert!(a.import(c).is_err());
+        assert_eq!(a.entries[0].title.value(), b"keep");
+        a.import(c).unwrap();
+        assert_eq!(a.entries[0].title.value(), b"gamma");
+        assert!(a.entries[0].done);
+        assert!(
+            a.import(b"2026-01-01 [ ] valid\n2026-02-30 [ ] invalid\n")
+                .is_err()
+        );
+        assert_eq!(a.entries[0].title.value(), b"gamma");
+        assert!(
+            a.import(b"2026-04-01 [ ] later\n2026-01-01 [ ] earlier\n")
+                .is_err()
+        );
+    }
+    #[test]
+    fn agenda_delete_needs_confirmation_and_zeroes_retired_slot() {
+        let mut a = calendar::Agenda::new();
+        add(&mut a, b"2026-01-01", b"secret");
+        assert!(a.remove().is_err());
+        assert_eq!(a.len, 1);
+        a.remove().unwrap();
+        assert_eq!(a.len, 0);
+        assert_eq!(a.entries[0].title.len, 0);
+        assert!(a.entries[0].title.bytes.iter().all(|&b| b == 0));
+    }
+    #[test]
+    fn agenda_controller_fields_grid_edit_and_export() {
+        let mut w = note(b"source");
+        choose(&mut w, Tool::Agenda);
+        w.handle(E::Key(9));
+        for b in b"Review" {
+            w.handle(E::Key(*b));
+        }
+        w.handle(E::Key(13));
+        assert_eq!(w.essentials.agenda.len, 1);
+        assert_eq!(w.notes.document.text.value(), b"source");
+        click(&mut w, essentials::EDIT_EVENT);
+        assert!(w.essentials.agenda.editing.is_some());
+        w.handle(E::Key(21));
+        for b in b"Changed" {
+            w.handle(E::Key(*b));
+        }
+        click(&mut w, workbench::RUN);
+        assert_eq!(w.essentials.agenda.entries[0].title.value(), b"Changed");
+        click(&mut w, essentials::AUX);
+        assert!(w.notes.clipboard_len() > 0);
+    }
+    fn library(b: &[u8]) -> workspace::Workspace {
+        let mut w = note(b);
+        choose(&mut w, Tool::Snippets);
+        for b in b"Greeting" {
+            w.handle(E::Key(*b));
+        }
+        click(&mut w, essentials::ACTIONS[0]);
+        w
+    }
+    #[test]
+    fn snippet_capture_is_owned_and_insert_is_one_undo() {
+        let mut w = library(b"Hello");
+        assert_eq!(w.essentials.snippets.len, 1);
+        w.notes.apply_bytes(b"--", true).unwrap();
+        w.essentials.snippets.insert(&mut w.notes).unwrap();
+        assert_eq!(w.notes.document.text.value(), b"--Hello");
+        w.open(actions::App::Notes);
+        w.handle(E::Key(26));
+        assert_eq!(w.notes.document.text.value(), b"--");
+        assert_eq!(w.essentials.snippets.entries[0].text.value(), b"Hello");
+    }
+    #[test]
+    fn snippet_selection_and_target_selection_are_preserved() {
+        let mut w = note(b"abcde");
+        w.notes.document.text.cursor = 4;
+        w.notes.anchor = Some(1);
+        w.essentials.snippets.name.insert(b"part");
+        w.essentials.snippets.capture(&w.notes, false).unwrap();
+        assert_eq!(w.essentials.snippets.text().unwrap(), b"bcd");
+        w.notes.document.text.cursor = 5;
+        w.notes.anchor = Some(0);
+        w.essentials.snippets.insert(&mut w.notes).unwrap();
+        assert_eq!(w.notes.document.text.value(), b"bcd");
+    }
+    #[test]
+    fn snippet_duplicate_names_and_oversized_update_are_atomic() {
+        let mut w = library(b"kept");
+        w.essentials.snippets.name.clear();
+        w.essentials.snippets.name.insert(b"greeting");
+        assert!(w.essentials.snippets.capture(&w.notes, false).is_err());
+        assert_eq!(w.essentials.snippets.len, 1);
+        w.notes.apply_bytes(&[b'x'; 257], true).unwrap();
+        assert!(w.essentials.snippets.capture(&w.notes, true).is_err());
+        assert_eq!(w.essentials.snippets.text().unwrap(), b"kept");
+    }
+    #[test]
+    fn snippet_full_library_refuses_ninth_without_overwrite() {
+        let mut w = note(b"text");
+        for i in 0..8 {
+            let s = &mut w.essentials.snippets;
+            s.name.clear();
+            s.name.insert(&[b'A' + i]);
+            s.capture(&w.notes, false).unwrap();
+        }
+        let s = &mut w.essentials.snippets;
+        s.name.clear();
+        s.name.insert(b"ninth");
+        assert!(s.capture(&w.notes, false).is_err());
+        assert_eq!(s.len, 8);
+        assert_eq!(s.entries[7].name.value(), b"H");
+    }
+    #[test]
+    fn snippet_insert_checks_lock_pending_and_capacity_without_history() {
+        let mut w = library(b"text");
+        let revision = w.notes.revision;
+        w.notes.locked = 1;
+        assert!(w.essentials.snippets.insert(&mut w.notes).is_err());
+        w.notes.locked = 0;
+        w.notes.pending = Some(123);
+        assert!(w.essentials.snippets.insert(&mut w.notes).is_err());
+        w.notes.pending = None;
+        assert_eq!(w.notes.revision, revision);
+        w.notes.apply_bytes(&[b'x'; 1024], true).unwrap();
+        assert!(w.essentials.snippets.insert(&mut w.notes).is_err());
+        assert_eq!(w.notes.document.text.len, 1024);
+    }
+    #[test]
+    fn snippet_rename_delete_and_keyboard_selection() {
+        let mut w = library(b"body");
+        w.handle(E::Key(21));
+        for b in b"Renamed" {
+            w.handle(E::Key(*b));
+        }
+        click(&mut w, essentials::ACTIONS[1]);
+        assert_eq!(w.essentials.snippets.entries[0].name.value(), b"Renamed");
+        click(&mut w, essentials::ACTIONS[3]);
+        assert_eq!(w.essentials.snippets.len, 1);
+        w.handle(E::Key(b'x'));
+        click(&mut w, essentials::ACTIONS[3]);
+        assert_eq!(w.essentials.snippets.len, 1);
+        click(&mut w, essentials::ACTIONS[3]);
+        assert_eq!(w.essentials.snippets.len, 0);
+    }
+    #[test]
+    fn codecs_match_rfc4648_vectors() {
+        for (raw, encoded) in [
+            (b"" as &[u8], b"" as &[u8]),
+            (b"f", b"Zg=="),
+            (b"fo", b"Zm8="),
+            (b"foo", b"Zm9v"),
+            (b"foob", b"Zm9vYg=="),
+            (b"foobar", b"Zm9vYmFy"),
+        ] {
+            let mut out = buffer::Buffer::new();
+            data_codec::convert(raw, data_codec::Format::Base64, false, &mut out).unwrap();
+            assert_eq!(out.value(), encoded);
+            data_codec::convert(encoded, data_codec::Format::Base64, true, &mut out).unwrap();
+            assert_eq!(out.value(), raw);
+        }
+    }
+    #[test]
+    fn codecs_round_trip_every_byte_in_every_format() {
+        let raw: Vec<u8> = (0..=255).collect();
+        for f in [
+            data_codec::Format::Base64,
+            data_codec::Format::Hex,
+            data_codec::Format::Url,
+        ] {
+            let mut encoded = buffer::Buffer::new();
+            let mut decoded = buffer::Buffer::new();
+            data_codec::convert(&raw, f, false, &mut encoded).unwrap();
+            data_codec::convert(encoded.value(), f, true, &mut decoded).unwrap();
+            assert_eq!(decoded.value(), raw);
+        }
+    }
+    #[test]
+    fn base64_rejects_noncanonical_padding_and_symbols() {
+        for b in [
+            b"Zg=" as &[u8],
+            b"Zg===",
+            b"Zh==",
+            b"Zm9=",
+            b"=m9v",
+            b"Zm=v",
+            b"Zg==AAAA",
+            b"Zm9v\n",
+            b"_m9v",
+        ] {
+            let mut out = buffer::Buffer::new();
+            assert!(
+                data_codec::convert(b, data_codec::Format::Base64, true, &mut out).is_err(),
+                "{b:?}"
+            );
+            assert_eq!(out.len, 0);
+        }
+    }
+    #[test]
+    fn url_percent_decoding_preserves_plus_and_reports_offset() {
+        let mut out = buffer::Buffer::new();
+        data_codec::convert(b"a+b%20c%2F", data_codec::Format::Url, true, &mut out).unwrap();
+        assert_eq!(out.value(), b"a+b c/");
+        let e = data_codec::convert(b"ok%2Z", data_codec::Format::Url, true, &mut out).unwrap_err();
+        assert_eq!(e.offset, 2);
+        assert_eq!(out.len, 0);
+    }
+    #[test]
+    fn hex_accepts_whitespace_and_rejects_odd_or_invalid_nibbles() {
+        let mut out = buffer::Buffer::new();
+        data_codec::convert(b"48 65\n6c\t6C 6f", data_codec::Format::Hex, true, &mut out).unwrap();
+        assert_eq!(out.value(), b"Hello");
+        for b in [b"ABC" as &[u8], b"0xFF", b"G0"] {
+            assert!(data_codec::convert(b, data_codec::Format::Hex, true, &mut out).is_err());
+            assert_eq!(out.len, 0);
+        }
+    }
+    #[test]
+    fn codec_capacity_failure_never_exposes_partial_result() {
+        let mut out = buffer::Buffer::new();
+        for f in [
+            data_codec::Format::Base64,
+            data_codec::Format::Hex,
+            data_codec::Format::Url,
+        ] {
+            assert!(data_codec::convert(&[b' '; 1024], f, false, &mut out).is_err());
+            assert_eq!(out.len, 0);
+        }
+        data_codec::convert(&[b'x'; 768], data_codec::Format::Base64, false, &mut out).unwrap();
+        assert_eq!(out.len, 1024);
+    }
+    #[test]
+    fn codec_stale_closed_reused_lock_pending_and_binary_guards() {
+        let mut w = note(b"Hi");
+        let c = &mut w.essentials.codec;
+        c.load(&w.notes).unwrap();
+        c.convert().unwrap();
+        w.notes.apply_bytes(b"changed", true).unwrap();
+        assert!(c.apply(&mut w.notes).is_err());
+        assert_eq!(w.notes.document.text.value(), b"changed");
+        w.notes.apply_bytes(b"AA==", true).unwrap();
+        c.load(&w.notes).unwrap();
+        c.decode = true;
+        c.convert().unwrap();
+        assert!(!c.textual());
+        assert!(c.apply(&mut w.notes).is_err());
+        w.notes.apply_bytes(b"SGk=", true).unwrap();
+        c.load(&w.notes).unwrap();
+        c.convert().unwrap();
+        w.notes.locked = 1;
+        assert!(c.apply(&mut w.notes).is_err());
+        w.notes.locked = 0;
+        w.notes.pending = Some(4);
+        assert!(c.apply(&mut w.notes).is_err());
+        w.notes.pending = None;
+        c.apply(&mut w.notes).unwrap();
+        assert_eq!(w.notes.document.text.value(), b"Hi");
+    }
+    #[test]
+    fn codec_controller_invalidation_reveal_and_undo() {
+        let mut w = note(b"Hi");
+        choose(&mut w, Tool::Codec);
+        w.handle(E::Key(13));
+        assert!(w.essentials.codec.ready);
+        assert_eq!(w.essentials.codec.output.value(), b"SGk=");
+        click(&mut w, workbench::RUN);
+        w.open(actions::App::Notes);
+        assert_eq!(w.notes.document.text.value(), b"SGk=");
+        w.handle(E::Key(26));
+        assert_eq!(w.notes.document.text.value(), b"Hi");
+        choose(&mut w, Tool::Codec);
+        w.handle(E::Key(13));
+        click(&mut w, essentials::ACTIONS[0]);
+        assert!(!w.essentials.codec.ready);
+        assert_eq!(w.essentials.codec.output.len, 0);
+    }
+    #[test]
+    fn finance_strict_cents_parser_and_u64_endpoint() {
+        for (b, n) in [
+            (b"0" as &[u8], 0),
+            (b"12.5", 1250),
+            (b"1.01", 101),
+            (b"184467440737095516.15", u64::MAX),
+        ] {
+            assert_eq!(finance::decimal(b).unwrap(), n);
+        }
+        for b in [
+            b"" as &[u8],
+            b".5",
+            b"1.",
+            b"-1",
+            b"1,23",
+            b" 1",
+            b"1.234",
+            b"1.2.3",
+            b"184467440737095516.16",
+        ] {
+            assert!(finance::decimal(b).is_err(), "{b:?}");
+        }
+    }
+    #[test]
+    fn finance_checked_reference_vectors() {
+        use finance::Mode::*;
+        for (m, a, p, result) in [
+            (Tax, 10000, 2300, 12300),
+            (Untax, 12300, 2300, 10000),
+            (Discount, 10000, 1250, 8750),
+            (Margin, 10000, 2000, 12500),
+            (Tax, 1, 5000, 2),
+            (Untax, 1, 10000, 1),
+            (Discount, 1, 5000, 1),
+            (Tax, u64::MAX, 0, u64::MAX),
+        ] {
+            assert_eq!(finance::calculate(m, a, p).unwrap(), result);
+        }
+    }
+    #[test]
+    fn finance_bounds_refuse_overflow_and_invalid_rates() {
+        use finance::Mode::*;
+        for (m, a, p) in [
+            (Tax, u64::MAX, 10000),
+            (Tax, u64::MAX, u64::MAX),
+            (Untax, 1, u64::MAX),
+            (Margin, 100, 10000),
+            (Discount, 100, 10001),
+            (Split, 100, 0),
+            (Split, 100, 1000),
+        ] {
+            assert!(finance::calculate(m, a, p).is_err());
+        }
+        assert_eq!(
+            finance::calculate(Untax, u64::MAX, 10000).unwrap(),
+            u64::MAX / 2 + 1
+        );
+    }
+    #[test]
+    fn finance_split_preserves_every_cent_for_all_supported_parts() {
+        for parts in 1..=999 {
+            for amount in [0, 1, 100, 10001, u64::MAX] {
+                let base = finance::calculate(finance::Mode::Split, amount, parts).unwrap();
+                assert_eq!(
+                    u128::from(base) * u128::from(parts) + u128::from(amount % parts),
+                    u128::from(amount)
+                );
+            }
+        }
+    }
+    #[test]
+    fn finance_controller_reports_and_invalidates_draft() {
+        let mut w = note(b"keep");
+        choose(&mut w, Tool::Finance);
+        for b in b"100" {
+            w.handle(E::Key(*b));
+        }
+        w.handle(E::Key(9));
+        for b in b"23" {
+            w.handle(E::Key(*b));
+        }
+        w.handle(E::Key(13));
+        assert!(w.essentials.finance.ready);
+        assert!(
+            w.essentials
+                .finance
+                .output
+                .value()
+                .windows(6)
+                .any(|b| b == b"123.00")
+        );
+        assert_eq!(w.notes.document.text.value(), b"keep");
+        click(&mut w, essentials::ACTIONS[3]);
+        assert_eq!(w.notes.notebook.count(), 2);
+        assert!(
+            w.notes
+                .document
+                .text
+                .value()
+                .starts_with(b"Acrescentar IVA")
+        );
+        w.handle(E::Key(b'1'));
+        assert!(!w.essentials.finance.ready);
+    }
+    #[test]
+    fn finance_new_note_refuses_full_notebook_and_failed_calculation_clears_result() {
+        let mut w = note(b"keep");
+        for _ in 0..3 {
+            w.notes.new_tab().unwrap();
+            w.notes.apply_bytes(b"kept", true).unwrap();
+        }
+        choose(&mut w, Tool::Finance);
+        let f = &mut w.essentials.finance;
+        f.amount.insert(b"1");
+        f.rate.insert(b"23");
+        f.calculate().unwrap();
+        click(&mut w, essentials::ACTIONS[3]);
+        assert_eq!(w.notes.document.text.value(), b"kept");
+        let f = &mut w.essentials.finance;
+        f.rate.clear();
+        assert!(f.calculate().is_err());
+        assert!(!f.ready);
+        assert_eq!(f.output.len, 0);
+    }
+    #[test]
+    fn layout_restores_spaces_minimized_views_maximization_and_focus() {
+        let mut s = session::Session::new();
+        s.open(actions::App::Notes);
+        s.control(session::Control::Maximize);
+        s.open(actions::App::Help);
+        s.control(session::Control::Minimize);
+        s.move_app(actions::App::Notes, 2);
+        s.switch_space(2);
+        let saved = s.capture_arrangement();
+        s.open(actions::App::Files);
+        s.move_app(actions::App::Notes, 3);
+        s.switch_space(3);
+        s.control(session::Control::Close);
+        s.restore_arrangement(&saved).unwrap();
+        assert_eq!(s.space, 2);
+        assert_eq!(s.visible, Some(actions::App::Notes));
+        assert_eq!(s.layout().window, layout::MAXIMIZED.window);
+        s.switch_space(0);
+        assert_eq!(s.state(actions::App::Help), session::State::Minimized);
+        assert_eq!(s.home(actions::App::Notes), 2);
+    }
+    #[test]
+    fn layout_apply_preserves_note_models_revisions_names_and_preferences() {
+        let mut w = note(b"unsaved");
+        w.session.rename_space(0, b"Custom").unwrap();
+        choose(&mut w, Tool::Layouts);
+        w.essentials.layouts.name.insert(b"Writing");
+        click(&mut w, essentials::ACTIONS[0]);
+        let revision = w.notes.revision;
+        w.notes.pending = Some(42);
+        w.session.open(actions::App::Terminal);
+        w.session.rename_space(0, b"New name").unwrap();
+        click(&mut w, workbench::RUN);
+        assert!(!w.workbench.open);
+        assert_eq!(w.active, actions::App::Notes);
+        assert_eq!(w.notes.document.text.value(), b"unsaved");
+        assert_eq!(w.notes.revision, revision);
+        assert_eq!(w.notes.pending, Some(42));
+        assert_eq!(w.session.space_name(0), b"New name");
+    }
+    #[test]
+    fn layout_overwrite_and_delete_require_distinct_confirmation() {
+        let mut s = layout_library::Layouts::new();
+        let mut views = session::Session::new();
+        s.name.insert(b"Desk");
+        s.save(&views).unwrap();
+        views.open(actions::App::Notes);
+        assert!(s.save(&views).is_err());
+        assert!(s.remove().is_err());
+        assert!(s.save(&views).is_err());
+        s.save(&views).unwrap();
+        assert_eq!(
+            s.entries[0]
+                .as_ref()
+                .unwrap()
+                .arrangement
+                .view(actions::App::Notes)
+                .1,
+            session::State::Open
+        );
+        assert!(s.remove().is_err());
+        s.remove().unwrap();
+        assert!(s.entries[0].is_none());
+        assert!(s.apply(&mut views).is_err());
+    }
+    #[test]
+    fn layout_four_slots_rename_and_slot_switch_cancel_confirmation() {
+        let mut w = note(b"keep");
+        choose(&mut w, Tool::Layouts);
+        for i in 0..4 {
+            let l = &mut w.essentials.layouts;
+            l.select(i);
+            l.name.insert(&[b'A' + i as u8]);
+            l.save(&w.session).unwrap();
+        }
+        assert_eq!(w.essentials.layouts.entries.iter().flatten().count(), 4);
+        let l = &mut w.essentials.layouts;
+        l.name.clear();
+        l.name.insert(b"Renamed");
+        l.rename().unwrap();
+        assert_eq!(l.entries[3].unwrap().name.value(), b"Renamed");
+        assert!(l.remove().is_err());
+        l.select(0);
+        l.select(3);
+        assert!(l.remove().is_err());
+        assert!(l.entries[3].is_some());
+    }
+    #[test]
+    fn essentials_catalog_preserves_entire_old_prefix_and_appends_five() {
+        use Tool::*;
+        let old = [
+            Templates,
+            Clean,
+            Sort,
+            Unique,
+            Preview,
+            AllSearch,
+            Clips,
+            Compare,
+            Lock,
+            Filter,
+            Find,
+            HexFind,
+            Offset,
+            HexView,
+            Programmer,
+            Units,
+            Spaces,
+            Profiles,
+            Recovery,
+            Table,
+            FileCompare,
+            Tasks,
+            Json,
+            Merge,
+            Replace,
+            Preset,
+        ];
+        for (i, t) in old.iter().enumerate() {
+            assert_eq!(workbench::CATALOG[i].tool, *t);
+            assert_eq!(*t as usize, i);
+        }
+        assert_eq!(workbench::CATALOG.len(), 31);
+        for (i, t) in [Agenda, Snippets, Codec, Finance, Layouts]
+            .iter()
+            .enumerate()
+        {
+            assert_eq!(workbench::CATALOG[i + 26].tool, *t);
+            assert_eq!(*t as usize, i + 26);
+        }
+    }
+    #[test]
+    fn essentials_geometry_stays_inside_modal_and_grid_hit_targets_do_not_overlap() {
+        let rects = [
+            workbench::FIELD,
+            essentials::VALUE,
+            essentials::EDIT_EVENT,
+            essentials::AUX,
+            workbench::RUN,
+        ];
+        for r in rects {
+            assert!(r.x >= 110 && r.y >= 106 && r.x + r.width <= 690 && r.y + r.height <= 502);
+        }
+        for i in 0..42 {
+            let a = essentials::day(i);
+            assert!(a.y >= 260 && a.y + a.height <= 398);
+            for j in i + 1..42 {
+                let b = essentials::day(j);
+                assert!(
+                    !(a.x < b.x + b.width
+                        && b.x < a.x + a.width
+                        && a.y < b.y + b.height
+                        && b.y < a.y + a.height)
+                );
+            }
+        }
+    }
+    #[test]
+    fn all_five_tools_render_strip_equivalent_in_both_themes() {
+        for t in [&theme::LIGHT, &theme::DARK] {
+            for tool in [
+                Tool::Agenda,
+                Tool::Snippets,
+                Tool::Codec,
+                Tool::Finance,
+                Tool::Layouts,
+            ] {
+                let mut w = library(b"Snippet body\nsecond line");
+                choose(&mut w, tool);
+                add(&mut w.essentials.agenda, b"2026-01-01", b"Review");
+                w.essentials.codec.load(&w.notes).unwrap();
+                w.essentials.codec.convert().unwrap();
+                w.essentials.finance.amount.insert(b"100");
+                w.essentials.finance.rate.insert(b"23");
+                w.essentials.finance.calculate().unwrap();
+                w.essentials.layouts.name.insert(b"Writing");
+                w.essentials.layouts.save(&w.session).unwrap();
+                let mut full = U55Pixels::new();
+                u65_scene(&w, &mut full, t);
+                let mut strips = U55Pixels::new();
+                for top in (0..600).step_by(24) {
+                    strips.top = top;
+                    strips.bottom = (top + 24).min(600);
+                    u65_scene(&w, &mut strips, t);
+                }
+                assert_eq!(full.pixels, strips.pixels, "{tool:?}");
+                assert!(full.pixels[480000..].iter().all(|&x| x == 0xdeadbeef));
+            }
+        }
+    }
+    #[test]
+    fn binary_preview_and_error_paths_render_without_touching_outside_modal() {
+        for t in [&theme::LIGHT, &theme::DARK] {
+            let mut w = note(b"AP8=");
+            choose(&mut w, Tool::Codec);
+            w.essentials.codec.decode = true;
+            w.essentials.codec.convert().unwrap();
+            let mut binary = U55Pixels::new();
+            u65_scene(&w, &mut binary, t);
+            w.essentials.codec.source.clear();
+            w.essentials.codec.source.insert(b"invalid");
+            assert!(w.essentials.codec.convert().is_err());
+            let mut error = U55Pixels::new();
+            u65_scene(&w, &mut error, t);
+            assert_ne!(binary.pixels, error.pixels);
+            for y in 0..600 {
+                for x in 0..800 {
+                    if !(108..692).contains(&x) || !(104..504).contains(&y) {
+                        assert_eq!(binary.pixels[y * 800 + x], error.pixels[y * 800 + x]);
+                    }
+                }
+            }
+        }
+    }
+    #[test]
+    fn codec_rejects_closed_and_reused_document_identity() {
+        let mut w = note(b"Hi");
+        w.notes.new_tab().unwrap();
+        w.notes.apply_bytes(b"Hi", true).unwrap();
+        let c = &mut w.essentials.codec;
+        c.load(&w.notes).unwrap();
+        c.convert().unwrap();
+        let seal = c.seal;
+        w.notes.close_tab().unwrap();
+        w.notes.new_tab().unwrap();
+        w.notes.apply_bytes(b"Hi", true).unwrap();
+        assert_eq!(w.notes.notebook.active, seal.tab);
+        assert_ne!(w.notes.notebook.labels[seal.tab], seal.label);
+        assert!(c.apply(&mut w.notes).is_err());
+        assert_eq!(w.notes.document.text.value(), b"Hi");
+    }
+    #[test]
+    fn agenda_controller_navigation_cannot_redirect_an_active_edit() {
+        let mut w = note(b"");
+        choose(&mut w, Tool::Agenda);
+        add(&mut w.essentials.agenda, b"2026-01-01", b"first");
+        add(&mut w.essentials.agenda, b"2026-01-02", b"second");
+        w.essentials.agenda.selected = 0;
+        click(&mut w, essentials::EDIT_EVENT);
+        w.handle(E::Navigate(keyboard::Navigation::Down));
+        assert_eq!(w.essentials.agenda.selected, 0);
+        click(&mut w, essentials::appointment(1));
+        assert_eq!(w.essentials.agenda.selected, 0);
+        w.handle(E::Key(27));
+        assert!(w.essentials.agenda.editing.is_none());
+        assert_eq!(w.workbench.mode, Mode::Tool(Tool::Agenda));
+    }
+    #[test]
+    fn layout_can_restore_an_empty_space_without_opening_an_application() {
+        let mut w = note(b"kept");
+        w.session.switch_space(3);
+        w.essentials.layouts.name.insert(b"Empty");
+        w.essentials.layouts.save(&w.session).unwrap();
+        w.session.open(actions::App::Notes);
+        w.essentials.layouts.apply(&mut w.session).unwrap();
+        assert_eq!(w.session.space, 3);
+        assert!(w.session.visible.is_none());
+        assert_eq!(w.notes.document.text.value(), b"kept");
+    }
+}

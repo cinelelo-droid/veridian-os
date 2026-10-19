@@ -20,6 +20,7 @@ pub enum Command {
     Copy(crate::file_copy::Source, [u8; 32]),
 }
 pub struct Workspace {
+    pub essentials: crate::essentials::Suite,
     pub productivity: crate::productivity::Suite,
     pub profiles: crate::visual_profiles::Profiles,
     pub table: crate::csv_table::Editor,
@@ -48,6 +49,7 @@ pub struct Workspace {
 impl Workspace {
     pub const fn new() -> Self {
         Self {
+            essentials: crate::essentials::Suite::new(),
             productivity: crate::productivity::Suite::new(),
             profiles: crate::visual_profiles::Profiles::new(),
             table: crate::csv_table::Editor::new(),
