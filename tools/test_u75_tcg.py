@@ -7,7 +7,7 @@ from unittest.mock import patch
 observer=importlib.import_module('run-u75-tcg')
 stack=importlib.import_module('check-u75-stack')
 
-class EssentialsObserver(unittest.TestCase):
+class CreativeObserver(unittest.TestCase):
     def test_every_new_module_is_pinned(self):
         for n in ['pixel_studio','contact_book','worksheet','text_pipeline','data_digest','creative_suite','creative_view']:
             self.assertIn('console/src/'+n+'.rs',observer.SOURCES)
@@ -29,10 +29,10 @@ class EssentialsObserver(unittest.TestCase):
             absent=dict(valid);absent.pop(name)
             with self.assertRaises(ValueError):stack.validate(absent)
 
-    def test_agenda_saved_name_mask_uses_current_notes_header(self):
+    def test_digest_saved_name_mask_uses_current_notes_header(self):
         source=Path(observer.__file__).read_text()
-        self.assertIn("mask('ui-sans',56,150,'agenda.txt')",source)
-        self.assertIn("'agenda_saved':'tmp:agenda.txt'",source)
+        self.assertIn("mask('ui-sans',56,150,'digest.txt')",source)
+        self.assertIn("'saved':'tmp:digest.txt'",source)
         self.assertIn('report_complete_pacing',source)
 
 if __name__=='__main__':unittest.main()

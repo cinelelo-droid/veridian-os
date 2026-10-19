@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Observe five native desktop essentials with original Bochs pixels and paced PS/2 input."""
+"""Observe five native creative and data tools with original Bochs pixels and paced PS/2 input."""
 import hashlib, importlib, json, subprocess, sys
 from pathlib import Path
 from PIL import Image
