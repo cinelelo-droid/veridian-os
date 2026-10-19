@@ -1,0 +1,37 @@
+{
+  "head": "2ee0f8c90f45546c4506f567bd9ead1c37dc1377",
+  "exit": 1,
+  "finding": "Final screenshot expected desk.txt at (56,118), the former name position. Production Notes paints it at (56,150); actual file209 bytes saved in RAM. Observer-only correction and new position regression; full replay repeated.",
+  "command": {
+    "argv": [
+      "python3",
+      "-B",
+      "tools/run-u73-tcg.py",
+      "--run-root",
+      "/workspace/scratch/u73-native-tcg",
+      "--target-dir",
+      "/workspace/scratch/veridian-kernel-target",
+      "--qemu",
+      "/workspace/scratch/u41-qemu/usr/bin/qemu-system-x86_64",
+      "--qemu-data-dir",
+      "/workspace/scratch/u41-qemu/roms",
+      "--ovmf-code",
+      "/workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_CODE_4M.fd",
+      "--ovmf-vars",
+      "/workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_VARS_4M.fd",
+      "--icount",
+      "3",
+      "--timeout",
+      "360"
+    ],
+    "cwd": "/workspace/veridian-os",
+    "head": "2ee0f8c90f45546c4506f567bd9ead1c37dc1377",
+    "dirty": false,
+    "started": "2026-10-19T05:45:47.603643+00:00",
+    "env": {
+      "LD_LIBRARY_PATH": "/workspace/scratch/u41-qemu/usr/lib/x86_64-linux-gnu"
+    },
+    "exit": 1,
+    "finished": "2026-10-19T06:12:20.568722+00:00"
+  }
+}

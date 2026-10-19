@@ -97,6 +97,12 @@ def main():
         keep(p,'tcg/'+p.name)
         captures.append(p.name)
     assert len(captures) == 12 and text_masks == 30
+    review = json.loads((SCRATCH / 'u73-image-review.json').read_text())
+    assert review['reviewed_original_images'] == captures
+    assert [item['name'] for item in review['images']] == captures
+    for item in review['images']:
+        assert sha((run / item['name']).read_bytes()) == item['sha256'], item['name']
+    keep(SCRATCH / 'u73-image-review.json', 'checks/image-review.json')
     attempts=[]
     for p in sorted(run.glob('*.png')):
         if p.name not in captures:
@@ -146,6 +152,11 @@ def main():
     keep(SCRATCH/'u73-first-full-gui.log','findings/first-full-gui.log.gz',True)
     keep(SCRATCH/'u73-native-stack-finding.json','findings/native-stack-finding.json')
     keep(SCRATCH/'u73-title-mask-finding.json','findings/title-mask-finding.json')
+    keep(SCRATCH/'u73-clock-probes.json','findings/clock-probes.json')
+    for kind in ['default','auto']:
+        clock=SCRATCH/('u73-native-'+kind+'-clock-probe')
+        for name in ['session.json','serial.raw.log']:
+            keep(clock/name,'findings/clock-probes/'+kind+'-'+name+'.gz',True)
     title=SCRATCH/'u73-native-title-mask-finding-tcg'
     for name in ['session.json','image.json','desktop-preset-saved-ram.png']:
         keep(title/name,'findings/title-mask/'+name)

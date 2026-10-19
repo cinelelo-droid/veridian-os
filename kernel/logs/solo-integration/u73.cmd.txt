@@ -1,10 +1,14 @@
-TIMESTAMP: implementation and verification in progress; final measured timestamp recorded below after delivery.
+TIMESTAMP: 2026-10-19T10:31:46.945794+00:00
 RUNNER: Codex second implementation architect; native QEMU TCG, one CPU.
 BASE: 8b8baa7572868c445ab2e3bb2d390612b0930b21 (completed U72).
 BRANCH: feat/u73-productivity-suite
 COMMITS: track u73: (exact publication HEAD recorded in the outside-tree receipt).
 SCOPE: Five native productivity implementations: task board, bounded JSON explorer/formatter, line-aligned note merge, two-phase notebook replacement and portable desktop presets.
-GATES: not run — gated on completion of delivery verification; no pre-recorded PASS.
+GATES: GUI371/0 (333 carried +38 new), SDK178/0, process71/0, launch113/0; freshly compiled16217-case source crate,696 selected/0 and43 unchanged exclusions; observer46/0. Both Cargo configurations, ABI105 transitions, manifest27, fonts11906 bytes, format11 and parked6 PASS. Native replay PASS at dc0806aa09fcf6a6b1d5926b2dd5a1fd77626edc, clean start; 215 source pins,12 original captures,30 text masks and12 pointer masks. Emitted local stack-reservation guard PASS; the original failing ELF is refused. Final HEAD re-derived in the outside-tree prepush receipt.
 DELIVERABLES: Production models, guarded editing, event controller, theme-based presentation, host regressions, native observer and evidence collector.
 NEVER_TOUCHED: kernel/src; shared/ frozen wires; service/device grants; document/file workers; loader reservations; font assets; normative docs/ring0; prior ledger rows; parked retention files.
-LIMITS: no hardware/KVM or cross-boot persistence claim. Four shared note models, 1024 bytes/document. Tasks 32, titles 128. JSON 96 values/16 nested levels. Merge 64 lines/side. Replacement query64/value128 and existing shared32-state undo. Desktop packages contain visual settings and workspace names only; saves exclusively use RAM. The inherited unpaced physical keyboard limitation remains open.
+LIMITS: native delivery is QEMU 10.0.13 TCG, Bochs 800x600, one vCPU and fixed -icount shift=3,sleep=on; no hardware/KVM or cross-boot persistence claim. Four shared note models, 1024 bytes/document. Tasks 32, titles 128. JSON 96 values/16 nested levels. Merge 64 lines/side. Replacement query64/value128 and existing shared32-state undo. Desktop packages contain visual settings and workspace names only; saves exclusively use RAM. The inherited unpaced physical keyboard limitation remains open.
+
+MEASURED: console 83 LOAD+4 main-stack+1 DDENV=88/140, margin52; worker stacks/grants unchanged. 25 staged ELF images plus separate init=26; only console changed versus U72. D1 only established P27 startup sector.
+FINDINGS: first native run faulted in productivity::action on the one-page provider stack; resident scratch, iterative JSON and modal frame isolation correct it, without expanding stacks or authority. Original ELF/UART/metadata and emitted-reservation negative control retained. First full GUI run368/1 exposed the carried exact-catalog-length pin; exact old prefix and new full roster now verified.
+CLOCK PROBES: the no-icount exploratory probe was stopped before userland; icount=auto reached a kernel fatal LAPIC timer calibration check. Original logs and metadata are retained for the kernel audit. Neither exploratory profile is claimed as a passing boot.

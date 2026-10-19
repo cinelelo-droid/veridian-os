@@ -1,0 +1,30 @@
+{
+  "name": "format",
+  "argv": [
+    "rustfmt",
+    "--edition",
+    "2024",
+    "--config",
+    "skip_children=true",
+    "--check",
+    "console/src/note_guard.rs",
+    "console/src/input_field.rs",
+    "console/src/task_board.rs",
+    "console/src/json_tree.rs",
+    "console/src/note_merge.rs",
+    "console/src/notebook_replace.rs",
+    "console/src/desktop_preset.rs",
+    "console/src/productivity.rs",
+    "console/src/productivity_view.rs",
+    "kernel/tests/r01a-host/fixtures/u73_productivity.rs.in",
+    "kernel/tests/r01a-host/fixtures/u72_desktop_suite.rs.in"
+  ],
+  "cwd": "/workspace/veridian-os",
+  "env": {},
+  "head": "dc0806aa09fcf6a6b1d5926b2dd5a1fd77626edc",
+  "dirty": false,
+  "started": "2026-10-19T06:13:46.316669+00:00",
+  "exit": 0,
+  "finished": "2026-10-19T06:13:46.446612+00:00",
+  "files": 11
+}

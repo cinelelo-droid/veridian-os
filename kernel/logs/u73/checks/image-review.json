@@ -1,0 +1,93 @@
+{
+  "reviewed_at": "2026-10-19T10:31:46.918627+00:00",
+  "source": "/workspace/scratch/u73-native-tcg",
+  "reviewed_original_images": [
+    "notes-task-board.png",
+    "notes-tasks-applied.png",
+    "notes-json-tree.png",
+    "notes-json-preview.png",
+    "notes-json-applied.png",
+    "notes-merge-insertion.png",
+    "notes-merge-applied.png",
+    "notes-notebook-replace-plan.png",
+    "notes-notebook-replaced.png",
+    "desktop-preset-export.png",
+    "desktop-preset-import-preview.png",
+    "desktop-preset-saved-ram.png"
+  ],
+  "images": [
+    {
+      "name": "notes-task-board.png",
+      "sha256": "3c7adfb837be205b0e590586f16667c03434bd7c676be0c191fe8bf606058d96",
+      "method": "byte-identical to previously viewed original",
+      "previously_viewed_source": "/workspace/scratch/u73-native-title-mask-finding-tcg/notes-task-board.png"
+    },
+    {
+      "name": "notes-tasks-applied.png",
+      "sha256": "c90be463e4e5fbbf06e2781576dd44df5cf213fdaf7fd53e205d3718ed24d42e",
+      "method": "byte-identical to previously viewed original",
+      "previously_viewed_source": "/workspace/scratch/u73-native-title-mask-finding-tcg/notes-tasks-applied.png"
+    },
+    {
+      "name": "notes-json-tree.png",
+      "sha256": "776b6a85718072f162d9c00b7787a68613584a79ab3245cefed1e84fc492fa76",
+      "method": "byte-identical to previously viewed original",
+      "previously_viewed_source": "/workspace/scratch/u73-native-title-mask-finding-tcg/notes-json-tree.png"
+    },
+    {
+      "name": "notes-json-preview.png",
+      "sha256": "5f88e2cda2a0be3529de9edd33553f47df1d27b92a2d75c1a5cc6e2054f2aa52",
+      "method": "byte-identical to previously viewed original",
+      "previously_viewed_source": "/workspace/scratch/u73-native-title-mask-finding-tcg/notes-json-preview.png"
+    },
+    {
+      "name": "notes-json-applied.png",
+      "sha256": "5786d72ef7317286bbf9b5fd1d1da2842057c8a458730d473398cf8e243a4bea",
+      "method": "byte-identical to previously viewed original",
+      "previously_viewed_source": "/workspace/scratch/u73-native-title-mask-finding-tcg/notes-json-applied.png"
+    },
+    {
+      "name": "notes-merge-insertion.png",
+      "sha256": "a544f01432e1023a7213391e48c0bfa2ee541aedf66d9abbab74ef1a0e330a05",
+      "method": "byte-identical to previously viewed original",
+      "previously_viewed_source": "/workspace/scratch/u73-native-title-mask-finding-tcg/notes-merge-insertion.png"
+    },
+    {
+      "name": "notes-merge-applied.png",
+      "sha256": "3a59189b2a4442bac61269d348dcf3d41d2cca1b50447ba34bb1dca1a4d699b0",
+      "method": "byte-identical to previously viewed original",
+      "previously_viewed_source": "/workspace/scratch/u73-native-title-mask-finding-tcg/notes-merge-applied.png"
+    },
+    {
+      "name": "notes-notebook-replace-plan.png",
+      "sha256": "3fdb70d40260f4745820e7fa5d59465668dee6016837ba2655ce1f4e7103c134",
+      "method": "byte-identical to previously viewed original",
+      "previously_viewed_source": "/workspace/scratch/u73-native-title-mask-finding-tcg/notes-notebook-replace-plan.png"
+    },
+    {
+      "name": "notes-notebook-replaced.png",
+      "sha256": "beb0755430cc5609158acc33b68fd3a191980cf36922eb2f9dbf0a103f691b92",
+      "method": "byte-identical to previously viewed original",
+      "previously_viewed_source": "/workspace/scratch/u73-native-title-mask-finding-tcg/notes-notebook-replaced.png"
+    },
+    {
+      "name": "desktop-preset-export.png",
+      "sha256": "2b09b5af60d6a4e8bb142c6991a383fb4ba7d3894c04ff8cb3a5d405240d2f39",
+      "method": "byte-identical to previously viewed original",
+      "previously_viewed_source": "/workspace/scratch/u73-native-title-mask-finding-tcg/desktop-preset-export.png"
+    },
+    {
+      "name": "desktop-preset-import-preview.png",
+      "sha256": "ff3eeef8e1cec24fc9f6b524367c4c6b0be3c3ee66ab136fda1c42a05cb25eb6",
+      "method": "byte-identical to previously viewed original",
+      "previously_viewed_source": "/workspace/scratch/u73-native-title-mask-finding-tcg/desktop-preset-import-preview.png"
+    },
+    {
+      "name": "desktop-preset-saved-ram.png",
+      "sha256": "329d30f9b7a3071cb1697b24941646e4b6de3ee0dbc317c1e37c29476facfe43",
+      "method": "original directly viewed",
+      "previously_viewed_source": "/workspace/scratch/u73-native-title-mask-finding-tcg/desktop-preset-saved-ram.png"
+    }
+  ],
+  "finding": "All twelve final originals are byte-identical to the originals visually reviewed from the title-mask finding run. The saved-RAM final original was also directly viewed again. Task state, JSON, line merge, notebook replacement and light/dark preset content remain legible, with no visible clipping in the captured workflows."
+}

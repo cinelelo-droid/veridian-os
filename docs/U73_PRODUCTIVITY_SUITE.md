@@ -51,3 +51,32 @@ A primeira execução nativa, no commit `f1039bf75916c946c13d2590c3830ae052178a4
 A correção mantém os rascunhos e a exportação em armazenamento residente, usa um parser JSON iterativo com pais limitados e separa o despacho modal das funções antigas com temporários grandes. Não aumenta stacks, reservas, grants ou ABI. `tools/check-u73-stack.py` recusa o ELF original e verifica limites nas reservas locais emitidas no ELF novo; não alega uma prova da stack completa de todos os caminhos. O replay nativo é repetido integralmente após a correção. A evidência conserva o ELF, a falha original, a UART, os metadados e o controlo negativo.
 
 O replay seguinte completou a gravação de `desk.txt`, mas a última máscara de texto ainda procurava o nome na posição anterior aos separadores: y=118, em vez do y=150 usado pelo modelo atual de Notas. Corrigiu-se apenas o observador, acrescentou-se uma regressão da coordenada e repetiu-se o replay. O PNG original, a falha e os metadados desse observador são conservados em `findings/title-mask/`.
+
+Os perfis exploratórios de relógio TCG não fazem parte da alegação de entrega: o arranque sem `icount` foi interrompido antes de observar userland; com `icount=auto`, o kernel terminou com `LAPIC timer not calibrated before setup!` em `kernel/src/arch/x86_64/smp.rs:774`. Os comandos, metadados e UART são conservados para auditoria. Kernel e serviços não foram alterados. A entrega exige o perfil fixo `-icount shift=3,sleep=on`, um vCPU e a topologia QEMU declarada no recibo.
+
+## Resultado registado
+
+GUI: **371/0** (333 regressões herdadas e 38 novas); SDK 178/0, processos 71/0 e lançamento 113/0. Compilação nova do crate de 16217 testes: **696 selecionados/0**, com as mesmas 43 exclusões herdadas; a suite completa não foi executada. Os 46 testes dos observadores, as duas configurações Cargo, o guardião ABI de 105 transições, o manifesto de 27 membros, os 11906 bytes de fontes, o formato de 11 ficheiros e os seis ficheiros preservados passam.
+
+O replay QEMU TCG parte de `dc0806aa09fcf6a6b1d5926b2dd5a1fd77626edc`, com árvore limpa e 215 inputs correspondentes às fontes entregues. Conserva 12 PNG originais, 30 máscaras de texto e 12 máscaras do ponteiro verificadas novamente. O pacote `desk.txt` foi gravado exclusivamente em RAM depois de exportar e reimportar configurações entre os temas escuro e claro.
+
+A consola mede **83 páginas LOAD + 4 de stack principal + 1 DDENV = 88/140**, com 52 páginas de margem; a reserva não mudou. O shell mantém 99/100. Dos 25 ELFs de staging, só `console.elf` mudou em relação à U72. O ELF separado do init é idêntico (26 ELFs no conjunto). O disco mantém apenas a alteração do setor de arranque P27 já existente. Kernel, ABI, grants e trabalhadores de I/O permanecem preservados.
+
+Capturas originais verificadas:
+
+- [notes-task-board.png](../kernel/logs/u73/tcg/notes-task-board.png)
+- [notes-tasks-applied.png](../kernel/logs/u73/tcg/notes-tasks-applied.png)
+- [notes-json-tree.png](../kernel/logs/u73/tcg/notes-json-tree.png)
+- [notes-json-preview.png](../kernel/logs/u73/tcg/notes-json-preview.png)
+- [notes-json-applied.png](../kernel/logs/u73/tcg/notes-json-applied.png)
+- [notes-merge-insertion.png](../kernel/logs/u73/tcg/notes-merge-insertion.png)
+- [notes-merge-applied.png](../kernel/logs/u73/tcg/notes-merge-applied.png)
+- [notes-notebook-replace-plan.png](../kernel/logs/u73/tcg/notes-notebook-replace-plan.png)
+- [notes-notebook-replaced.png](../kernel/logs/u73/tcg/notes-notebook-replaced.png)
+- [desktop-preset-export.png](../kernel/logs/u73/tcg/desktop-preset-export.png)
+- [desktop-preset-import-preview.png](../kernel/logs/u73/tcg/desktop-preset-import-preview.png)
+- [desktop-preset-saved-ram.png](../kernel/logs/u73/tcg/desktop-preset-saved-ram.png)
+
+[Manifesto de evidência](../kernel/logs/u73/validation.json) e [registo da fase](../kernel/logs/solo-integration/u73.cmd.txt). `python3 kernel/logs/u73/verify-delivery.py` verifica os hashes e volta a executar os seis gates numa árvore limpa; o recibo com o HEAD exato da publicação fica em `/workspace/scratch/u73-prepush-receipt.json`.
+
+A primeira suite completa encontrou uma asserção herdada que exigia exatamente 21 ferramentas. A correção verifica todos os 21 identificadores anteriores na ordem original e os testes U73 verificam as 26 entradas atuais. O resultado original 368/1 está conservado nos findings.

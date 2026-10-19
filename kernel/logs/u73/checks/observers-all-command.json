@@ -1,0 +1,23 @@
+{
+  "name": "observers-all",
+  "argv": [
+    "python3",
+    "-B",
+    "-m",
+    "unittest",
+    "discover",
+    "-s",
+    "tools",
+    "-p",
+    "test_u*_tcg.py"
+  ],
+  "cwd": "/workspace/veridian-os",
+  "env": {
+    "PYTHONPATH": "tools"
+  },
+  "head": "dc0806aa09fcf6a6b1d5926b2dd5a1fd77626edc",
+  "dirty": false,
+  "started": "2026-10-19T06:13:45.795037+00:00",
+  "exit": 0,
+  "finished": "2026-10-19T06:13:46.061970+00:00"
+}

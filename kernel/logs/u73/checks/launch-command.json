@@ -1,0 +1,16 @@
+{
+  "name": "launch",
+  "argv": [
+    "python3",
+    "-B",
+    "tools/check-u49-host.py",
+    "--output-dir",
+    "/workspace/scratch/u73-launch"
+  ],
+  "cwd": "/workspace/veridian-os",
+  "head": "2ee0f8c90f45546c4506f567bd9ead1c37dc1377",
+  "dirty": false,
+  "started": "2026-10-19T05:45:26.876122+00:00",
+  "exit": 0,
+  "finished": "2026-10-19T05:45:31.905291+00:00"
+}

@@ -1,0 +1,44 @@
+{
+  "first_head": "f1039bf75916c946c13d2590c3830ae052178a4d",
+  "first_native_exit": 1,
+  "fault": "provider thread12, ring3 page fault at RIP0x41bc09 in productivity::action; one-page automatic worker stack",
+  "emitted_local_reservation_before": {
+    "productivity::action": 2056,
+    "graphics::route_inputs": 1480
+  },
+  "corrective_scope": "resident draft/export storage; bounded iterative JSON parser; isolated modal/legacy frames; no grants, stack sizes or ABI change",
+  "negative_control_exit": 1,
+  "first_command": {
+    "argv": [
+      "python3",
+      "-B",
+      "tools/run-u73-tcg.py",
+      "--run-root",
+      "/workspace/scratch/u73-native-tcg",
+      "--target-dir",
+      "/workspace/scratch/veridian-kernel-target",
+      "--qemu",
+      "/workspace/scratch/u41-qemu/usr/bin/qemu-system-x86_64",
+      "--qemu-data-dir",
+      "/workspace/scratch/u41-qemu/roms",
+      "--ovmf-code",
+      "/workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_CODE_4M.fd",
+      "--ovmf-vars",
+      "/workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_VARS_4M.fd",
+      "--icount",
+      "3",
+      "--timeout",
+      "360"
+    ],
+    "cwd": "/workspace/veridian-os",
+    "head": "f1039bf75916c946c13d2590c3830ae052178a4d",
+    "dirty": false,
+    "started": "2026-10-19T05:33:31.482423+00:00",
+    "env": {
+      "LD_LIBRARY_PATH": "/workspace/scratch/u41-qemu/usr/lib/x86_64-linux-gnu"
+    },
+    "exit": 1,
+    "finished": "2026-10-19T05:40:57.180895+00:00"
+  },
+  "verified": "2026-10-19T05:44:52.336676+00:00"
+}

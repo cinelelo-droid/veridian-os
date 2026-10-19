@@ -1,0 +1,37 @@
+{
+  "scope": "Exploratory clock profiles; kernel and service sources unchanged. Delivery remains the established icount3 TCG venue.",
+  "default_clock": "Probe stopped after no userland marker; not a completed boot claim.",
+  "auto_clock": "Kernel fatal: LAPIC timer not calibrated before setup, kernel/src/arch/x86_64/smp.rs:774.",
+  "auto_command": {
+    "argv": [
+      "python3",
+      "-B",
+      "tools/run-u73-tcg.py",
+      "--run-root",
+      "/workspace/scratch/u73-native-tcg",
+      "--target-dir",
+      "/workspace/scratch/veridian-kernel-target",
+      "--qemu",
+      "/workspace/scratch/u41-qemu/usr/bin/qemu-system-x86_64",
+      "--qemu-data-dir",
+      "/workspace/scratch/u41-qemu/roms",
+      "--ovmf-code",
+      "/workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_CODE_4M.fd",
+      "--ovmf-vars",
+      "/workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_VARS_4M.fd",
+      "--icount",
+      "auto",
+      "--timeout",
+      "360"
+    ],
+    "cwd": "/workspace/veridian-os",
+    "head": "dc0806aa09fcf6a6b1d5926b2dd5a1fd77626edc",
+    "dirty": false,
+    "started": "2026-10-19T06:16:33.570408+00:00",
+    "env": {
+      "LD_LIBRARY_PATH": "/workspace/scratch/u41-qemu/usr/lib/x86_64-linux-gnu"
+    },
+    "exit": 1,
+    "finished": "2026-10-19T06:17:35.980056+00:00"
+  }
+}

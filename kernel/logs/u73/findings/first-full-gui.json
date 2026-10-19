@@ -1,0 +1,5 @@
+{
+  "result": "368 passed; 1 stale exact-length assertion failed",
+  "finding": "U72 asserted the entire catalog still had 21 entries; U73 appends five without changing the existing prefix. The carried pin now checks the exact first21 ordinal ordering; U73 checks all26 entries.",
+  "original_log_sha256": "5205a58b83ea2afff68e9a8e3eccce6b71a601ea2d406e6fae986e5eceef4d87"
+}
