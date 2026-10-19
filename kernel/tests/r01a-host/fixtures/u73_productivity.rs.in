@@ -1,0 +1,625 @@
+// Actual production drafts/controllers; no alternate implementation under test.
+mod u73 {
+    use super::*;
+    use desktop_events::Event as E;
+    use workbench::{Mode, Tool};
+    fn note(b: &[u8]) -> workspace::Workspace {
+        let mut w = workspace::Workspace::new();
+        w.open(actions::App::Notes);
+        w.notes.apply_bytes(b, true).unwrap();
+        w
+    }
+    fn choose(w: &mut workspace::Workspace, t: Tool) {
+        w.workbench.show();
+        w.workbench.query.insert(
+            workbench::CATALOG
+                .iter()
+                .find(|e| e.tool == t)
+                .unwrap()
+                .title,
+        );
+        w.handle(E::Key(13));
+        assert_eq!(w.workbench.mode, Mode::Tool(t));
+    }
+    fn click(w: &mut workspace::Workspace, r: layout::Rect) -> workspace::Command {
+        w.handle(E::Click(r.x + 4, r.y + 4))
+    }
+    #[test]
+    fn task_draft_preserves_context_and_commits_one_undo() {
+        let mut w = note(b"# Work\n- [ ] first\ncontext\n- [x] second\n");
+        choose(&mut w, Tool::Tasks);
+        assert_eq!(w.productivity.tasks.len, 2);
+        click(&mut w, productivity::ACTIONS[0]);
+        assert_eq!(
+            w.notes.document.text.value(),
+            b"# Work\n- [ ] first\ncontext\n- [x] second\n"
+        );
+        click(&mut w, workbench::RUN);
+        assert_eq!(
+            w.notes.document.text.value(),
+            b"# Work\n- [x] first\ncontext\n- [x] second\n"
+        );
+        w.open(actions::App::Notes);
+        w.handle(E::Key(26));
+        assert_eq!(
+            w.notes.document.text.value(),
+            b"# Work\n- [ ] first\ncontext\n- [x] second\n"
+        );
+    }
+    #[test]
+    fn tasks_exclude_fences_and_filter_without_destroying_hidden_tasks() {
+        let w = note(b"```\n- [ ] code\n```\n* [X] done\n- [ ] open\n");
+        let mut b = task_board::Board::new();
+        b.load(&w.notes).unwrap();
+        assert_eq!(b.len, 2);
+        b.filter = 1;
+        assert_eq!(b.visible(), 1);
+        b.toggle().unwrap();
+        assert_eq!(b.visible(), 0);
+        assert_eq!(b.completed(), 2);
+        b.filter = 2;
+        assert_eq!(b.visible(), 2);
+    }
+    #[test]
+    fn tasks_add_edit_delete_are_staged() {
+        let w = note(b"intro");
+        let mut b = task_board::Board::new();
+        b.load(&w.notes).unwrap();
+        b.input.insert(b"new");
+        b.commit(true).unwrap();
+        assert_eq!(b.text.value(), b"intro\n- [ ] new\n");
+        b.begin().unwrap();
+        b.input.clear();
+        b.input.insert(b"updated");
+        b.commit(false).unwrap();
+        assert_eq!(b.title(0), b"updated");
+        b.remove().unwrap();
+        assert_eq!(b.text.value(), b"intro\n");
+    }
+    #[test]
+    fn task_capacity_and_stale_lock_pending_refusals_do_not_edit_note() {
+        let mut w = note(b"- [ ] a\n");
+        let mut b = task_board::Board::new();
+        b.load(&w.notes).unwrap();
+        b.toggle().unwrap();
+        w.notes.locked = 1;
+        assert!(b.apply(&mut w.notes).is_err());
+        w.notes.locked = 0;
+        w.notes.pending = Some(2);
+        assert!(b.apply(&mut w.notes).is_err());
+        w.notes.pending = None;
+        w.notes.apply_bytes(b"new", true).unwrap();
+        assert!(b.apply(&mut w.notes).is_err());
+        assert_eq!(w.notes.document.text.value(), b"new");
+        let w = note(&b"- [ ] a\n".repeat(33));
+        assert!(b.load(&w.notes).is_err());
+        assert!(!b.ready);
+    }
+    #[test]
+    fn task_add_overflow_preserves_exact_draft() {
+        let w = note(&[b'a'; 1024]);
+        let mut b = task_board::Board::new();
+        b.load(&w.notes).unwrap();
+        b.input.insert(b"x");
+        let before = b.text;
+        assert!(b.commit(true).is_err());
+        assert_eq!(b.text, before);
+    }
+    fn json(b: &[u8]) -> bool {
+        let w = note(b);
+        let mut j = json_tree::Explorer::new();
+        j.load(&w.notes).is_ok()
+    }
+    #[test]
+    fn json_parses_tree_keys_spans_and_preserves_numbers() {
+        let w = note(br#"{"a":[1,-0.50e+2,true,null],"b":"x\n\uD83D\uDE00"}"#);
+        let mut j = json_tree::Explorer::new();
+        j.load(&w.notes).unwrap();
+        assert_eq!(j.len, 7);
+        assert_eq!(j.key(1), br#""a""#);
+        assert_eq!(j.value(3), b"-0.50e+2");
+        assert_eq!(j.nodes[2].depth, 2);
+    }
+    #[test]
+    fn json_refuses_malformed_grammar_and_unpaired_unicode() {
+        for b in [
+            b"" as &[u8],
+            b"01",
+            b"-",
+            b"1.",
+            b"1e+",
+            b"[1,]",
+            b"{\"a\":}",
+            b"true false",
+            br#""\q""#,
+            br#""\uD800""#,
+            br#""\uDC00""#,
+            b"{\"a\" 1}",
+        ] {
+            assert!(!json(b), "{:?}", b);
+        }
+    }
+    #[test]
+    fn json_bounds_depth_and_value_count() {
+        let mut deep = b"[".repeat(17);
+        deep.extend_from_slice(b"0");
+        deep.extend_from_slice(&b"]".repeat(17));
+        assert!(!json(&deep));
+        let mut many = b"[".to_vec();
+        many.extend_from_slice(&b"0,".repeat(96));
+        many.extend_from_slice(b"0]");
+        assert!(!json(&many));
+        assert!(json(b"[]"));
+        assert!(json(b"123"));
+    }
+    #[test]
+    fn json_pretty_compact_and_apply_are_lossless_and_undoable() {
+        let mut w = note(br#"{ "a": [1,2], "s":"a b" }"#);
+        choose(&mut w, Tool::Json);
+        click(&mut w, productivity::ACTIONS[0]);
+        assert_eq!(
+            w.productivity.json.output.value(),
+            b"{\n  \"a\": [\n    1,\n    2\n  ],\n  \"s\": \"a b\"\n}"
+        );
+        click(&mut w, workbench::RUN);
+        assert_eq!(
+            w.notes.document.text.value(),
+            w.productivity.json.source.value()
+        );
+        w.open(actions::App::Notes);
+        w.handle(E::Key(26));
+        assert_eq!(
+            w.notes.document.text.value(),
+            br#"{ "a": [1,2], "s":"a b" }"#
+        );
+    }
+    #[test]
+    fn json_format_overflow_and_stale_apply_preserve_source() {
+        let mut b = b"[".to_vec();
+        b.extend_from_slice(&b"0,".repeat(250));
+        b.extend_from_slice(b"0]");
+        let w = note(&b);
+        let mut j = json_tree::Explorer::new();
+        assert!(j.load(&w.notes).is_err());
+        let mut w = note(br#"{"s":"x"}"#);
+        j.load(&w.notes).unwrap();
+        j.format(false).unwrap();
+        w.notes.apply_bytes(b"null", true).unwrap();
+        assert!(j.apply(&mut w.notes).is_err());
+        assert_eq!(w.notes.document.text.value(), b"null");
+    }
+    fn pair(a: &[u8], b: &[u8]) -> workspace::Workspace {
+        let mut w = note(a);
+        w.notes.new_tab().unwrap();
+        w.notes.apply_bytes(b, true).unwrap();
+        w.notes.switch_tab(0).unwrap();
+        w
+    }
+    #[test]
+    fn merge_aligns_insertions_and_keeps_reference_immutable() {
+        let mut w = pair(b"a\nc\n", b"a\nb\nc\n");
+        choose(&mut w, Tool::Merge);
+        assert_eq!(w.productivity.merge.len, 1);
+        assert_eq!(w.productivity.merge.hunks[0].a, 2);
+        click(&mut w, productivity::ACTIONS[0]);
+        assert_eq!(w.productivity.merge.target.value(), b"a\nb\nc\n");
+        assert_eq!(w.notes.document.text.value(), b"a\nc\n");
+        click(&mut w, workbench::RUN);
+        assert_eq!(w.notes.document.text.value(), b"a\nb\nc\n");
+        assert_eq!(note_guard::bytes(&w.notes, 1), b"a\nb\nc\n");
+    }
+    #[test]
+    fn merge_handles_deletion_replacement_duplicates_and_missing_final_lf() {
+        for (a, b) in [
+            (b"a\na\nb\n" as &[u8], b"a\nb\n" as &[u8]),
+            (b"x\nkeep\nz\n", b"y\nkeep\nq\n"),
+            (b"", b"x"),
+            (b"x", b""),
+            (b"x\n", b"x"),
+        ] {
+            let w = pair(a, b);
+            let mut m = note_merge::Merge::new();
+            m.load(&w.notes, 1).unwrap();
+            let mut guard = 0;
+            while m.len > 0 {
+                m.accept().unwrap();
+                guard += 1;
+                assert!(guard < 65);
+            }
+            assert_eq!(m.target.value(), b);
+        }
+    }
+    #[test]
+    fn merge_refuses_line_bound_and_stale_target() {
+        let w = pair(&b"x\n".repeat(65), b"x");
+        let mut m = note_merge::Merge::new();
+        assert!(m.load(&w.notes, 1).is_err());
+        let mut w = pair(b"a", b"b");
+        m.load(&w.notes, 1).unwrap();
+        m.accept().unwrap();
+        w.notes.apply_bytes(b"c", true).unwrap();
+        assert!(m.apply(&mut w.notes).is_err());
+        assert_eq!(w.notes.document.text.value(), b"c");
+    }
+    #[test]
+    fn notebook_replace_plans_all_then_commits_and_preserves_focus() {
+        let mut w = pair(b"cat CAT", b"catapult cat");
+        let r = &mut w.productivity.replace;
+        r.query.insert(b"cat");
+        r.value.insert(b"dog");
+        r.plan(&w.notes).unwrap();
+        assert_eq!(r.matches, [2, 2, 0, 0]);
+        assert_eq!(w.notes.document.text.value(), b"cat CAT");
+        r.apply(&mut w.notes).unwrap();
+        assert_eq!(w.notes.notebook.active, 0);
+        assert_eq!(note_guard::bytes(&w.notes, 0), b"dog dog");
+        assert_eq!(note_guard::bytes(&w.notes, 1), b"dogapult dog");
+        w.handle(E::Key(26));
+        assert_eq!(note_guard::bytes(&w.notes, 0), b"cat CAT");
+        w.notes.switch_tab(1).unwrap();
+        w.handle(E::Key(26));
+        assert_eq!(note_guard::bytes(&w.notes, 1), b"catapult cat");
+    }
+    #[test]
+    fn notebook_replace_is_all_or_nothing_on_late_stale_lock_pending_or_inventory() {
+        for kind in 0..4 {
+            let mut w = pair(b"a", b"a");
+            let r = &mut w.productivity.replace;
+            r.query.insert(b"a");
+            r.value.insert(b"b");
+            r.plan(&w.notes).unwrap();
+            match kind {
+                0 => {
+                    w.notes.switch_tab(1).unwrap();
+                    w.notes.apply_bytes(b"changed", true).unwrap();
+                    w.notes.switch_tab(0).unwrap();
+                }
+                1 => w.notes.locked = 2,
+                2 => w.notes.notebook.slots[1].pending = Some(44),
+                _ => {
+                    w.notes.new_tab().unwrap();
+                    w.notes.switch_tab(0).unwrap();
+                }
+            }
+            assert!(w.productivity.replace.apply(&mut w.notes).is_err());
+            assert_eq!(note_guard::bytes(&w.notes, 0), b"a");
+        }
+    }
+    #[test]
+    fn notebook_replace_overflow_plan_and_exact_case_never_touch_sources() {
+        let mut w = pair(b"a A", &[b'a'; 1024]);
+        let r = &mut w.productivity.replace;
+        r.query.insert(b"a");
+        r.value.insert(b"zz");
+        assert!(r.plan(&w.notes).is_err());
+        assert_eq!(note_guard::bytes(&w.notes, 0), b"a A");
+        r.value.clear();
+        r.value.insert(b"b");
+        r.case_sensitive = true;
+        r.plan(&w.notes).unwrap();
+        assert_eq!(r.matches[0], 1);
+    }
+    #[test]
+    fn desktop_preset_roundtrip_all_names_settings_and_profiles() {
+        let mut w = note(b"kept");
+        w.profiles.initialize();
+        w.session.rename_space(2, b"My space : name").unwrap();
+        w.profiles.entries[3].name.clear();
+        w.profiles.entries[3].name.insert(b"Custom : name");
+        w.preferences.accent = 4;
+        let mut out = buffer::Buffer::new();
+        desktop_preset::export(&w, &mut out).unwrap();
+        let p = desktop_preset::parse(out.value()).unwrap();
+        w.preferences.accent = 0;
+        desktop_preset::apply(&p, &mut w).unwrap();
+        assert_eq!(w.preferences.accent, 4);
+        assert_eq!(w.session.space_name(2), b"My space : name");
+        assert_eq!(w.profiles.entries[3].name.value(), b"Custom : name");
+        assert_eq!(w.notes.document.text.value(), b"kept");
+    }
+    #[test]
+    fn desktop_preset_rejects_version_trailing_content_duplicates_and_invalid_theme() {
+        let w = note(b"");
+        let mut out = buffer::Buffer::new();
+        desktop_preset::export(&w, &mut out).unwrap();
+        for index in [17, 26, 55] {
+            let mut b = out;
+            b.bytes[index] = b'9';
+            assert!(desktop_preset::parse(b.value()).is_err());
+        }
+        let mut b = out;
+        b.insert(b"extra");
+        assert!(desktop_preset::parse(b.value()).is_err());
+        assert!(desktop_preset::parse(b"VERIDIAN-DESKTOP 2\n").is_err());
+    }
+    #[test]
+    fn preset_import_is_explicit_and_export_uses_new_note() {
+        let mut w = note(b"original");
+        choose(&mut w, Tool::Preset);
+        click(&mut w, productivity::ACTIONS[3]);
+        assert_eq!(w.notes.notebook.count(), 2);
+        assert_eq!(note_guard::bytes(&w.notes, 0), b"original");
+        click(&mut w, productivity::ACTIONS[1]);
+        assert!(w.productivity.preset.preset.is_some());
+        assert!(matches!(
+            click(&mut w, workbench::RUN),
+            workspace::Command::Theme(0)
+        ));
+    }
+    #[test]
+    fn task_editing_keeps_the_selected_identity_until_commit_or_cancel() {
+        let mut w = note(b"- [ ] first\n- [ ] second\n");
+        choose(&mut w, Tool::Tasks);
+        click(&mut w, productivity::ACTIONS[1]);
+        w.handle(E::Navigate(keyboard::Navigation::Down));
+        click(&mut w, productivity::row(1));
+        click(&mut w, productivity::ACTIONS[3]);
+        assert_eq!(w.productivity.tasks.selected, 0);
+        assert_eq!(w.productivity.tasks.filter, 0);
+        assert!(w.productivity.tasks.apply(&mut w.notes).is_err());
+        w.handle(E::Key(21));
+        for b in b"changed" {
+            w.handle(E::Key(*b));
+        }
+        w.handle(E::Key(13));
+        assert_eq!(w.productivity.tasks.title(0), b"changed");
+        assert_eq!(w.productivity.tasks.title(1), b"second");
+    }
+    #[test]
+    fn task_edit_cancel_and_maximum_count_leave_draft_intact() {
+        let mut w = note(&b"- [ ] x\n".repeat(32));
+        choose(&mut w, Tool::Tasks);
+        click(&mut w, productivity::ACTIONS[1]);
+        w.handle(E::Key(27));
+        assert_eq!(w.workbench.mode, Mode::Tool(Tool::Tasks));
+        w.productivity.tasks.input.insert(b"extra");
+        assert!(w.productivity.tasks.commit(true).is_err());
+        assert_eq!(w.productivity.tasks.len, 32);
+    }
+    #[test]
+    fn long_task_title_can_toggle_but_is_not_silently_truncated_for_edit() {
+        let mut text = b"- [ ] ".to_vec();
+        text.extend_from_slice(&[b'x'; 129]);
+        let w = note(&text);
+        let mut b = task_board::Board::new();
+        b.load(&w.notes).unwrap();
+        assert!(b.begin().is_err());
+        b.toggle().unwrap();
+        assert_eq!(b.title(0).len(), 129);
+    }
+    #[test]
+    fn closed_and_reused_document_slot_does_not_accept_an_old_draft() {
+        let mut w = pair(b"first", b"second");
+        w.notes.switch_tab(1).unwrap();
+        let seal = note_guard::Seal::capture(&w.notes, 1).unwrap();
+        w.notes.close_tab().unwrap();
+        w.notes.new_tab().unwrap();
+        assert_eq!(w.notes.notebook.active, 1);
+        assert!(seal.check(&w.notes).is_err());
+    }
+    #[test]
+    fn json_exact_limits_are_accepted_without_reserving_a_hidden_node() {
+        let mut bytes = b"[".to_vec();
+        bytes.extend_from_slice(&b"0,".repeat(94));
+        bytes.extend_from_slice(b"0]");
+        let w = note(&bytes);
+        let mut j = json_tree::Explorer::new();
+        j.load(&w.notes).unwrap();
+        assert_eq!(j.len, 96);
+        let mut deep = b"[".repeat(16);
+        deep.push(b'0');
+        deep.extend_from_slice(&b"]".repeat(16));
+        assert!(json(&deep));
+    }
+    #[test]
+    fn json_formatter_overflow_keeps_note_and_disables_apply() {
+        let mut bytes = b"[".repeat(8);
+        bytes.push(b'"');
+        bytes.extend_from_slice(&[b'x'; 960]);
+        bytes.push(b'"');
+        bytes.extend_from_slice(&b"]".repeat(8));
+        let mut w = note(&bytes);
+        let mut j = json_tree::Explorer::new();
+        j.load(&w.notes).unwrap();
+        assert!(j.format(true).is_err());
+        assert!(!j.formatted);
+        assert!(j.apply(&mut w.notes).is_err());
+        assert_eq!(w.notes.document.text.value(), bytes);
+        j.format(false).unwrap();
+        assert_eq!(j.output.value(), bytes);
+    }
+    #[test]
+    fn json_diagnostic_has_exact_byte_and_invalid_load_blocks_old_output() {
+        let mut w = note(b"[0]");
+        let mut j = json_tree::Explorer::new();
+        j.load(&w.notes).unwrap();
+        j.format(true).unwrap();
+        w.notes.apply_bytes(b"[0,]", true).unwrap();
+        assert!(j.load(&w.notes).is_err());
+        assert_eq!(j.error.unwrap().offset, 3);
+        assert!(!j.ready);
+        assert!(j.apply(&mut w.notes).is_err());
+    }
+    #[test]
+    fn json_copy_reveal_preview_and_apply_use_the_same_production_data() {
+        let mut w = note(br#"{"key":42}"#);
+        choose(&mut w, Tool::Json);
+        w.handle(E::Navigate(keyboard::Navigation::Down));
+        click(&mut w, productivity::ACTIONS[2]);
+        assert_eq!(w.notes.clips.entries[0].value(), b"42");
+        click(&mut w, productivity::ACTIONS[3]);
+        assert_eq!(w.notes.anchor, Some(7));
+        assert_eq!(w.notes.document.text.cursor, 9);
+        assert!(!w.workbench.open);
+        choose(&mut w, Tool::Json);
+        click(&mut w, productivity::ACTIONS[0]);
+        assert!(w.productivity.json.preview);
+        click(&mut w, productivity::AUX);
+        assert!(!w.productivity.json.preview);
+        assert!(w.productivity.json.formatted);
+        assert_eq!(w.notes.document.text.value(), br#"{"key":42}"#);
+    }
+    #[test]
+    fn merge_capacity_refusal_does_not_partially_accept_hunk() {
+        let mut a = b"a\nkeep\n".to_vec();
+        a.extend_from_slice(&[b'z'; 1000]);
+        let mut b = [b'b'; 500].to_vec();
+        b.extend_from_slice(b"\nkeep\nq");
+        let w = pair(&a, &b);
+        let mut m = note_merge::Merge::new();
+        m.load(&w.notes, 1).unwrap();
+        let before = m.target;
+        assert!(m.accept().is_err());
+        assert_eq!(m.target, before);
+        assert_eq!(m.accepted, 0);
+    }
+    #[test]
+    fn merge_converges_for_many_independent_line_layouts() {
+        for seed in 0..96 {
+            let mut a = Vec::new();
+            let mut b = Vec::new();
+            for i in 0..12 {
+                if (seed + i) % 3 != 0 {
+                    a.extend_from_slice(&[b'a' + (i % 4) as u8, b'\n']);
+                }
+                if (seed * 3 + i) % 5 != 0 {
+                    b.extend_from_slice(&[b'a' + ((i + seed) % 4) as u8, b'\n']);
+                }
+            }
+            let w = pair(&a, &b);
+            let mut m = note_merge::Merge::new();
+            m.load(&w.notes, 1).unwrap();
+            for _ in 0..65 {
+                if m.len == 0 {
+                    break;
+                }
+                m.accept().unwrap();
+            }
+            assert_eq!(m.target.value(), b);
+            assert_eq!(note_guard::bytes(&w.notes, 0), a);
+        }
+    }
+    #[test]
+    fn merge_captured_reference_survives_later_reference_edits() {
+        let mut w = pair(b"a", b"b");
+        let mut m = note_merge::Merge::new();
+        m.load(&w.notes, 1).unwrap();
+        w.notes.switch_tab(1).unwrap();
+        w.notes.apply_bytes(b"c", true).unwrap();
+        w.notes.switch_tab(0).unwrap();
+        m.accept().unwrap();
+        m.apply(&mut w.notes).unwrap();
+        assert_eq!(note_guard::bytes(&w.notes, 0), b"b");
+        assert_eq!(note_guard::bytes(&w.notes, 1), b"c");
+    }
+    #[test]
+    fn replace_nonoverlap_same_value_and_empty_replacement_are_explicit() {
+        let mut w = note(b"aaaa");
+        let r = &mut w.productivity.replace;
+        r.query.insert(b"aa");
+        r.value.insert(b"aa");
+        r.plan(&w.notes).unwrap();
+        assert_eq!(r.matches[0], 2);
+        assert!(!r.changed[0]);
+        let revision = w.notes.revision;
+        r.apply(&mut w.notes).unwrap();
+        assert_eq!(w.notes.revision, revision);
+        r.value.clear();
+        r.plan(&w.notes).unwrap();
+        r.apply(&mut w.notes).unwrap();
+        assert_eq!(w.notes.document.text.len, 0);
+        assert!(!r.ready);
+    }
+    #[test]
+    fn replace_does_not_refuse_unchanged_locked_tabs() {
+        let mut w = pair(b"cat", b"unchanged");
+        w.notes.locked = 2;
+        let r = &mut w.productivity.replace;
+        r.query.insert(b"cat");
+        r.value.insert(b"dog");
+        r.plan(&w.notes).unwrap();
+        r.apply(&mut w.notes).unwrap();
+        assert_eq!(note_guard::bytes(&w.notes, 1), b"unchanged");
+    }
+    #[test]
+    fn preset_invalid_last_field_does_not_change_any_live_setting() {
+        let mut w = note(b"unchanged");
+        w.profiles.initialize();
+        choose(&mut w, Tool::Preset);
+        let mut input = w.productivity.preset.text;
+        let start = input
+            .value()
+            .windows(8)
+            .rposition(|b| b == b"profile ")
+            .unwrap();
+        input.bytes[start + 10] = b'9';
+        w.notes.apply_bytes(input.value(), true).unwrap();
+        click(&mut w, productivity::ACTIONS[1]);
+        assert!(w.productivity.preset.preset.is_none());
+        click(&mut w, workbench::RUN);
+        assert_eq!(w.preferences.theme_index, 0);
+        assert_eq!(w.profiles.entries[0].name.value(), b"Principal");
+    }
+    #[test]
+    fn preset_export_refuses_full_notebook_without_replacing_a_document() {
+        let mut w = note(b"zero");
+        for _ in 0..3 {
+            w.notes.new_tab().unwrap();
+            w.notes.apply_bytes(b"retained", true).unwrap();
+        }
+        choose(&mut w, Tool::Preset);
+        click(&mut w, productivity::ACTIONS[3]);
+        assert_eq!(w.notes.notebook.count(), 4);
+        assert_eq!(w.notes.document.text.value(), b"retained");
+        assert_eq!(note_guard::bytes(&w.notes, 0), b"zero");
+    }
+    #[test]
+    fn new_input_fields_scroll_and_clip_in_both_themes() {
+        for t in [&theme::LIGHT, &theme::DARK] {
+            let mut w = note(b"");
+            choose(&mut w, Tool::Tasks);
+            w.productivity.tasks.input.insert(&[b'W'; 128]);
+            let mut end = U55Pixels::new();
+            u65_scene(&w, &mut end, t);
+            w.productivity.tasks.input.cursor = 0;
+            let mut start = U55Pixels::new();
+            u65_scene(&w, &mut start, t);
+            assert_ne!(end.pixels, start.pixels);
+            let area = workbench::FIELD;
+            for y in area.y..area.y + area.height {
+                assert_eq!(
+                    end.pixels[y * 800 + area.x + area.width + 2],
+                    start.pixels[y * 800 + area.x + area.width + 2]
+                );
+            }
+        }
+    }
+    #[test]
+    fn five_tools_are_append_only_and_render_strip_equivalent_in_both_themes() {
+        let tools = [
+            Tool::Tasks,
+            Tool::Json,
+            Tool::Merge,
+            Tool::Replace,
+            Tool::Preset,
+        ];
+        for theme in [&theme::LIGHT, &theme::DARK] {
+            for tool in tools {
+                let mut w = pair(br#"{"a":1}"#, b"other");
+                choose(&mut w, tool);
+                let mut full = U55Pixels::new();
+                u65_scene(&w, &mut full, theme);
+                let mut strips = U55Pixels::new();
+                for top in (0..600).step_by(24) {
+                    strips.top = top;
+                    strips.bottom = (top + 24).min(600);
+                    u65_scene(&w, &mut strips, theme);
+                }
+                assert_eq!(full.pixels, strips.pixels, "{tool:?}");
+                assert!(full.pixels[480000..].iter().all(|&x| x == 0xdeadbeef));
+            }
+        }
+        assert_eq!(Tool::Tasks as usize, 21);
+        assert_eq!(Tool::Preset as usize, 25);
+    }
+}

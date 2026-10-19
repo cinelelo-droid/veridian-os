@@ -1,0 +1,10 @@
+TIMESTAMP: implementation and verification in progress; final measured timestamp recorded below after delivery.
+RUNNER: Codex second implementation architect; native QEMU TCG, one CPU.
+BASE: 8b8baa7572868c445ab2e3bb2d390612b0930b21 (completed U72).
+BRANCH: feat/u73-productivity-suite
+COMMITS: track u73: (exact publication HEAD recorded in the outside-tree receipt).
+SCOPE: Five native productivity implementations: task board, bounded JSON explorer/formatter, line-aligned note merge, two-phase notebook replacement and portable desktop presets.
+GATES: not run — gated on completion of delivery verification; no pre-recorded PASS.
+DELIVERABLES: Production models, guarded editing, event controller, theme-based presentation, host regressions, native observer and evidence collector.
+NEVER_TOUCHED: kernel/src; shared/ frozen wires; service/device grants; document/file workers; loader reservations; font assets; normative docs/ring0; prior ledger rows; parked retention files.
+LIMITS: no hardware/KVM or cross-boot persistence claim. Four shared note models, 1024 bytes/document. Tasks 32, titles 128. JSON 96 values/16 nested levels. Merge 64 lines/side. Replacement query64/value128 and existing shared32-state undo. Desktop packages contain visual settings and workspace names only; saves exclusively use RAM. The inherited unpaced physical keyboard limitation remains open.

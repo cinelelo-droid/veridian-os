@@ -688,6 +688,14 @@ pub fn compose_step() {
                 print(" profile_accent=");decimal(workspace.profiles.draft.settings.accent as usize);print(" profile_caret=");decimal(usize::from(workspace.profiles.draft.settings.access.caret));
                 print(" compare=");decimal(workspace.comparison.verdict() as usize);print(" differences=");decimal(workspace.comparison.visit(|_|{}));print("\n");
                 print("[SPACES] current=");decimal(workspace.session.space+1);print(" views=");decimal(workspace.session.count());print(" files_home=");decimal(workspace.session.home(App::Files)+1);print(" notes_home=");decimal(workspace.session.home(App::Notes)+1);print("\n");
+                if workspace.workbench.open {
+                    let s=&workspace.productivity;
+                    print("[PRODUCTIVITY] tasks=");decimal(s.tasks.len);print(" done=");decimal(s.tasks.completed());
+                    print(" json_nodes=");decimal(s.json.len);print(" formatted=");decimal(usize::from(s.json.formatted));print(" preview=");decimal(usize::from(s.json.preview));
+                    print(" hunks=");decimal(s.merge.len);print(" accepted=");decimal(s.merge.accepted);
+                    print(" matches=");decimal(s.replace.total());print(" plan=");decimal(usize::from(s.replace.ready));print(" preset=");decimal(usize::from(s.preset.preset.is_some()));print(" preset_bytes=");decimal(s.preset.text.len);print("\n");
+                    print("[PRODUCTIVITY_INPUT] task=");if let Ok(s)=core::str::from_utf8(s.tasks.input.value()){print(s);}print(" query=");if let Ok(s)=core::str::from_utf8(s.replace.query.value()){print(s);}print(" value=");if let Ok(s)=core::str::from_utf8(s.replace.value.value()){print(s);}print("\n");
+                }
                 if workspace.workbench.open && workspace.workbench.mode==crate::workbench::Mode::Tool(crate::workbench::Tool::Table) {
                     print("[TABLE] row=");decimal(workspace.table.row);print(" col=");decimal(workspace.table.col);print(" editing=");decimal(usize::from(workspace.table.editing));
                     print(" value=");for &b in workspace.table.table.cell(workspace.table.row,workspace.table.col){let byte=if matches!(b,32..=126){b}else{b'.'};let a=[byte];if let Ok(s)=core::str::from_utf8(&a){print(s);}}

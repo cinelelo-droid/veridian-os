@@ -42,6 +42,11 @@ pub enum Tool {
     Recovery,
     Table,
     FileCompare,
+    Tasks,
+    Json,
+    Merge,
+    Replace,
+    Preset,
 }
 pub struct Entry {
     pub tool: Tool,
@@ -134,6 +139,11 @@ pub const CATALOG: &[Entry] = &[
     Entry {tool: Tool::Recovery, title:b"Notas: pontos de recuperacao", detail:b"Quatro copias da sessao; restaurar cria uma nova nota."},
     Entry {tool: Tool::Table, title:b"Notas: editor de tabelas CSV", detail:b"CSV, ponto e virgula ou Tab. 16 linhas, 8 colunas; aplicar numa etapa."},
     Entry {tool: Tool::FileCompare, title:b"Ficheiros: comparar capturas binarias", detail:b"Fixa A, abre outro ficheiro e compara B; prefixos nao provam igualdade."},
+    Entry {tool: Tool::Tasks, title:b"Notas: quadro de tarefas", detail:b"Tarefas Markdown: adicionar, editar, filtrar e concluir num rascunho."},
+    Entry {tool: Tool::Json, title:b"Notas: explorar e formatar JSON", detail:b"Arvore de valores, diagnostico por byte e formatacao transacional."},
+    Entry {tool: Tool::Merge, title:b"Notas: integrar diferencas entre notas", detail:b"Alinhamento por linhas; aceita diferencas sem alterar a referencia."},
+    Entry {tool: Tool::Replace, title:b"Notas: substituir em todos os separadores", detail:b"Pre-visualizacao completa; todas as notas sao validadas antes de aplicar."},
+    Entry {tool: Tool::Preset, title:b"Ambiente: configuracoes portateis", detail:b"Exporta e importa temas, perfis e nomes dos espacos como texto versionado."},
 ];
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
@@ -207,6 +217,7 @@ fn other_bytes(w: &Workspace) -> Option<&[u8]> {
         .then(|| crate::notebook_query::bytes(&w.notes, tab))
 }
 fn activate(w: &mut Workspace, tool: Tool) {
+    if crate::productivity::supported(tool) { crate::productivity::activate(w,tool);return; }
     if crate::desktop_suite::supported(tool) { crate::desktop_suite::activate(w,tool);return; }
     if matches!(
         tool,
@@ -454,6 +465,7 @@ fn navigate(w: &mut Workspace, key: Navigation) {
     }
 }
 pub fn handle(w: &mut Workspace, event: Event) -> Command {
+    if let Mode::Tool(tool)=w.workbench.mode {if crate::productivity::supported(tool){return crate::productivity::handle(w,tool,event);}}
     if let Mode::Tool(tool)=w.workbench.mode {if crate::desktop_suite::supported(tool){return crate::desktop_suite::handle(w,tool,event);}}
     match event {
         Event::Key(27) => {
@@ -555,7 +567,7 @@ pub fn paint(w: &Workspace, p: &mut dyn Pixels, t: &Theme) {
         Mode::Tool(tool) => CATALOG.iter().find(|e| e.tool == tool).unwrap().detail,
     };
     controls::name_label(p, 128, 144, detail, 544, t.palette.muted, paper);
-    if let Mode::Tool(tool)=s.mode {if crate::desktop_suite::supported(tool){crate::desktop_suite::paint(w,tool,p,t);return;}}
+    if let Mode::Tool(tool)=s.mode {if crate::productivity::supported(tool){crate::productivity::paint(w,tool,p,t);return;}if crate::desktop_suite::supported(tool){crate::desktop_suite::paint(w,tool,p,t);return;}}
     let editable = matches!(
         s.mode,
         Mode::Catalog
