@@ -12,7 +12,7 @@ O campo superior aceita títulos ASCII de até 128 bytes. Enter ou **+ Tarefa** 
 
 ## 2. Explorador e formatador JSON
 
-**Notas: explorar e formatar JSON** valida até 1024 bytes, 96 valores e 16 níveis de profundidade abaixo da raiz. A árvore mostra chaves, tipos e valores originais, com navegação por setas e PageUp/PageDown. Os erros indicam a posição em bytes. Objetos, listas, números, textos, booleanos e null seguem a gramática JSON; textos usam ASCII e escapes Unicode, exigindo pares de surrogate válidos. Chaves duplicadas são preservadas. Não há avaliação de código nem conversão de números em ponto flutuante.
+**Notas: explorar e formatar JSON** valida até 1024 bytes, 96 valores e 16 níveis de profundidade abaixo da raiz. O parser iterativo usa índices de pais limitados e não faz chamadas recursivas. A árvore mostra chaves, tipos e valores originais, com navegação por setas e PageUp/PageDown. Os erros indicam a posição em bytes. Objetos, listas, números, textos, booleanos e null seguem a gramática JSON; textos usam ASCII e escapes Unicode, exigindo pares de surrogate válidos. Chaves duplicadas são preservadas. Não há avaliação de código nem conversão de números em ponto flutuante.
 
 **Formatar** prepara indentação de dois espaços; **Compactar** remove espaços fora de textos. Ambas preservam exatamente os números e os escapes de texto. A saída tem pré-visualização percorrível e pode ser copiada. **Ver árvore/Ver saída** muda a apresentação. **Copiar valor** copia o valor completo selecionado; **Ver origem** fecha o painel e seleciona o intervalo original na nota. A aplicação exige uma formatação completa que caiba nos 1024 bytes e mantém uma etapa de desfazer. Uma falha de capacidade desativa a aplicação da saída parcial.
 
@@ -32,7 +32,7 @@ Enter ou **Preparar plano** calcula os resultados completos dos quatro separador
 
 **Ambiente: configurações portáteis** exporta a configuração visual efetivamente aplicada, os quatro perfis guardados e os quatro nomes de espaços. O formato textual versionado começa por `VERIDIAN-DESKTOP 1`. Não inclui documentos, conteúdo da área de transferência, processos ou posições de aplicações. Os nomes admitem 1–24 caracteres ASCII visíveis, não só espaços. Campos, ordem, versão, temas e realces são validados integralmente.
 
-**Copiar pacote** usa a área de transferência e **Nova nota** cria um novo separador, recusando um caderno cheio sem substituir documentos. Essa nota pode ser guardada pelo fluxo existente de Notas, exclusivamente em `tmp:` RAM. **Ler nota atual** prepara uma importação e apresenta nomes de espaços e perfis; **Aplicar** altera os campos visuais e nomes em conjunto. A importação preserva vistas, foco e documentos. Uma leitura inválida elimina a importação anterior e bloqueia aplicar. Não há persistência automática nem recuperação depois de reiniciar.
+**Copiar pacote** usa a área de transferência e **Nova nota** cria um novo separador, recusando um caderno cheio sem substituir documentos. F7 abre Notas para ver o novo separador. Essa nota pode ser guardada pelo fluxo existente de Notas, exclusivamente em `tmp:` RAM. **Ler nota atual** prepara uma importação e apresenta nomes de espaços e perfis; **Aplicar** altera os campos visuais e nomes em conjunto. A importação preserva vistas, foco e documentos. Uma leitura inválida elimina a importação anterior e bloqueia aplicar. Não há persistência automática nem recuperação depois de reiniciar.
 
 ## Segurança de edição e manutenção
 
@@ -43,3 +43,9 @@ Enter ou **Preparar plano** calcula os resultados completos dos quatro separador
 `python3 -B tools/check-u73-host.py --output-dir <scratch>` executa os modelos reais e as regressões gráficas herdadas. O filtro `--test-filter u73::` serve apenas para desenvolvimento; a entrega usa a suite sem filtro. `tools/run-u73-tcg.py` observa os cinco fluxos através do teclado e rato nativos e conserva os PNG originais. A alegação nativa fica limitada a QEMU TCG, Bochs 800×600 e um vCPU. O pacing por relatório completo não resolve a limitação herdada de teclado físico a velocidade arbitrária.
 
 Os resultados medidos, comandos, hashes, contagens de páginas e capturas ficam em `kernel/logs/u73/validation.json` e no [sidecar](../kernel/logs/solo-integration/u73.cmd.txt), depois da validação da entrega. A suite completa de invariantes de fonte não é alegada quando apenas o subconjunto herdado é executado.
+
+## Correção da stack do fornecedor gráfico
+
+A primeira execução nativa, no commit `f1039bf75916c946c13d2590c3830ae052178a4d`, terminou com uma page fault ring-3 no despacho de ações da ferramenta de tarefas, antes de qualquer captura aceite. O fornecedor usa uma stack automática de uma página; o despacho novo reservava 2056 bytes locais em cima das chamadas existentes. Os testes de host não reproduziam esse limite.
+
+A correção mantém os rascunhos e a exportação em armazenamento residente, usa um parser JSON iterativo com pais limitados e separa o despacho modal das funções antigas com temporários grandes. Não aumenta stacks, reservas, grants ou ABI. `tools/check-u73-stack.py` recusa o ELF original e verifica limites nas reservas locais emitidas no ELF novo; não alega uma prova da stack completa de todos os caminhos. O replay nativo é repetido integralmente após a correção. A evidência conserva o ELF, a falha original, a UART, os metadados e o controlo negativo.

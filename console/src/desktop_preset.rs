@@ -79,12 +79,21 @@ fn read_settings(b: &[u8]) -> Result<SettingsProfile, &'static str> {
     }
 }
 pub fn export(w: &Workspace, out: &mut Buffer<1024>) -> Result<(), &'static str> {
+    export_parts(&w.preferences, &w.session, &w.profiles, out)
+}
+#[inline(never)]
+pub fn export_parts(
+    preferences: &crate::preferences::Preferences,
+    session: &crate::session::Session,
+    profiles: &Profiles,
+    out: &mut Buffer<1024>,
+) -> Result<(), &'static str> {
     out.clear();
     put(out, b"VERIDIAN-DESKTOP 1\ncurrent ")?;
-    settings(out, SettingsProfile::current(&w.preferences))?;
+    settings(out, SettingsProfile::current(preferences))?;
     put(out, b"\n")?;
     for i in 0..4 {
-        let name = w.session.space_name(i);
+        let name = session.space_name(i);
         if !valid_name(name) {
             return Err("Nome de espaco invalido.");
         }
@@ -96,10 +105,10 @@ pub fn export(w: &Workspace, out: &mut Buffer<1024>) -> Result<(), &'static str>
     let mut defaults = Profiles::new();
     defaults.initialize();
     for i in 0..4 {
-        let p = if w.profiles.entries[0].name.len == 0 {
+        let p = if profiles.entries[0].name.len == 0 {
             &defaults.entries[i]
         } else {
-            &w.profiles.entries[i]
+            &profiles.entries[i]
         };
         if !valid_name(p.name.value()) {
             return Err("Nome de perfil invalido.");
@@ -113,6 +122,7 @@ pub fn export(w: &Workspace, out: &mut Buffer<1024>) -> Result<(), &'static str>
     }
     Ok(())
 }
+#[inline(never)]
 pub fn parse(bytes: &[u8]) -> Result<Preset, &'static str> {
     if bytes.len() > 1024 || bytes.iter().any(|b| *b != b'\n' && !(32..=126).contains(b)) {
         return Err("Configuracao: ASCII com LF, ate 1024 bytes.");

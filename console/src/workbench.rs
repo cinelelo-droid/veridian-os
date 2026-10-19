@@ -219,6 +219,10 @@ fn other_bytes(w: &Workspace) -> Option<&[u8]> {
 fn activate(w: &mut Workspace, tool: Tool) {
     if crate::productivity::supported(tool) { crate::productivity::activate(w,tool);return; }
     if crate::desktop_suite::supported(tool) { crate::desktop_suite::activate(w,tool);return; }
+    activate_existing(w,tool);
+}
+#[inline(never)]
+fn activate_existing(w:&mut Workspace,tool:Tool) {
     if matches!(
         tool,
         Tool::Filter | Tool::Find | Tool::HexFind | Tool::Offset | Tool::HexView
@@ -318,18 +322,13 @@ fn activate(w: &mut Workspace, tool: Tool) {
         _ => {}
     }
 }
-fn run(w: &mut Workspace) {
-    let selected = w.workbench.selected;
-    let Mode::Tool(tool) = w.workbench.mode else {
-        if let Some(e) = CATALOG
-            .iter()
-            .filter(|e| w.workbench.matches(e))
-            .nth(selected)
-        {
-            activate(w, e.tool);
-        }
-        return;
-    };
+fn run(w:&mut Workspace) {
+    if let Mode::Tool(tool)=w.workbench.mode {run_existing(w,tool);return;}
+    if let Some(e)=CATALOG.iter().filter(|e|w.workbench.matches(e)).nth(w.workbench.selected){activate(w,e.tool);}
+}
+#[inline(never)]
+fn run_existing(w:&mut Workspace,tool:Tool) {
+    let selected=w.workbench.selected;
     if matches!(tool, Tool::Find | Tool::HexFind | Tool::Offset)
         && w.files
             .preview
@@ -464,8 +463,13 @@ fn navigate(w: &mut Workspace, key: Navigation) {
         w.workbench.top = w.workbench.selected / 8 * 8;
     }
 }
+#[inline(never)]
 pub fn handle(w: &mut Workspace, event: Event) -> Command {
     if let Mode::Tool(tool)=w.workbench.mode {if crate::productivity::supported(tool){return crate::productivity::handle(w,tool,event);}}
+    handle_existing(w,event)
+}
+#[inline(never)]
+fn handle_existing(w:&mut Workspace,event:Event)->Command {
     if let Mode::Tool(tool)=w.workbench.mode {if crate::desktop_suite::supported(tool){return crate::desktop_suite::handle(w,tool,event);}}
     match event {
         Event::Key(27) => {

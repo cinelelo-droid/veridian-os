@@ -120,7 +120,18 @@ impl Workspace {
             && event != Event::Key(6) && event != Event::Key(5)
             && matches!(event, Event::Key(_))
     }
-    pub fn handle(&mut self, event: Event) -> Command {
+    // Modal dispatch stays outside the application handler's large legacy frames.
+    #[inline(never)]
+    pub fn handle(&mut self,event:Event)->Command {
+        if self.workbench.open && !matches!(event,Event::Open(_)|Event::Files|Event::Terminal|Event::Launcher|Event::Overview|Event::Activity) {
+            if let Event::Pointer(intent)=event{return crate::pointer_capture::handle(self,intent);}
+            self.pointer_capture=None;
+            return crate::workbench::handle(self,event);
+        }
+        self.handle_application(event)
+    }
+    #[inline(never)]
+    fn handle_application(&mut self, event: Event) -> Command {
         if let Event::Pointer(intent) = event {
             return crate::pointer_capture::handle(self, intent);
         }

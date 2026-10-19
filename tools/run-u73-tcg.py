@@ -3,6 +3,8 @@
 import hashlib
 import importlib
 import json
+import subprocess
+import sys
 from pathlib import Path
 from PIL import Image
 import u71_physical_input as physical
@@ -10,11 +12,12 @@ u=importlib.import_module('run-u72-tcg')
 u57,u55,base=u.u57,u.u55,u.base
 prompt=importlib.import_module('u62_prompt_observer')
 ROOT=Path(__file__).resolve().parents[1]
-SOURCES=list(dict.fromkeys(u.SOURCES+['console/src/'+n+'.rs'for n in ['note_guard','input_field','task_board','json_tree','note_merge','notebook_replace','desktop_preset','productivity','productivity_view']]+['tools/run-u73-tcg.py']))
+SOURCES=list(dict.fromkeys(u.SOURCES+['console/src/'+n+'.rs'for n in ['note_guard','input_field','task_board','json_tree','note_merge','notebook_replace','desktop_preset','productivity','productivity_view']]+['tools/run-u73-tcg.py','tools/check-u73-stack.py']))
 palette=u.palette
 
 def build(args,run):
     u.build(args,run)
+    subprocess.run([sys.executable,str(ROOT/'tools/check-u73-stack.py'),'--elf',str(run/'stage/console.elf'),'--output',str(run/'stack-budget.json')],check=True)
     p=run/'image.json';d=json.loads(p.read_text());d.update(lane='U73',scenario='native-productivity-suite',implementation_groups=5)
     d['source_sha256'].update({n:hashlib.sha256((ROOT/n).read_bytes()).hexdigest()for n in SOURCES})
     validate(d,run);p.write_text(json.dumps(d,indent=2)+'\n')

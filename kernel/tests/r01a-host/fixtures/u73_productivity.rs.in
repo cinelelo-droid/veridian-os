@@ -412,6 +412,31 @@ mod u73 {
         assert!(json(&deep));
     }
     #[test]
+    fn iterative_json_closes_mixed_containers_and_retains_parent_keys() {
+        let w = note(br#"{"x":[{"y":[]},null],"z":{"k":true}}"#);
+        let mut j = json_tree::Explorer::new();
+        j.load(&w.notes).unwrap();
+        assert_eq!(j.len, 7);
+        assert_eq!(j.key(3), br#""y""#);
+        assert_eq!(j.key(5), br#""z""#);
+        assert_eq!(j.value(2), br#"{"y":[]}"#);
+        assert_eq!(j.value(6), b"true");
+    }
+    #[test]
+    fn iterative_json_accepts_and_formats_maximum_mixed_depth_without_recursion() {
+        let mut text = b"{\"a\":".repeat(15);
+        text.extend_from_slice(b"[0]");
+        text.extend_from_slice(&b"}".repeat(15));
+        let w = note(&text);
+        let mut j = json_tree::Explorer::new();
+        j.load(&w.notes).unwrap();
+        assert_eq!(j.len, 17);
+        j.format(true).unwrap();
+        assert!(json(j.output.value()));
+        j.format(false).unwrap();
+        assert_eq!(j.output.value(), text);
+    }
+    #[test]
     fn json_formatter_overflow_keeps_note_and_disables_apply() {
         let mut bytes = b"[".repeat(8);
         bytes.push(b'"');

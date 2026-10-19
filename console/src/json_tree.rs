@@ -170,7 +170,7 @@ impl Parser<'_> {
         }
         Ok(())
     }
-    fn value(&mut self, depth: u8, key: (u16, u16)) -> Result<(), Error> {
+    fn atom(&mut self, depth: u8, key: (u16, u16)) -> Result<Option<usize>, Error> {
         self.skip();
         if depth > 16 {
             return self.err("Maximo de 16 niveis JSON.");
@@ -207,27 +207,7 @@ impl Parser<'_> {
                 self.skip();
                 let close = if kind == Kind::Object { b'}' } else { b']' };
                 if !self.take(close) {
-                    loop {
-                        self.skip();
-                        let mut key = (0, 0);
-                        if kind == Kind::Object {
-                            let a = self.at;
-                            self.string()?;
-                            key = (a as u16, self.at as u16);
-                            self.skip();
-                            if !self.take(b':') {
-                                return self.err("Esperava dois pontos.");
-                            }
-                        }
-                        self.value(depth + 1, key)?;
-                        self.skip();
-                        if self.take(close) {
-                            break;
-                        }
-                        if !self.take(b',') {
-                            return self.err("Esperava virgula ou fecho.");
-                        }
-                    }
+                    return Ok(Some(slot));
                 }
             }
             Kind::String => self.string()?,
@@ -245,7 +225,57 @@ impl Parser<'_> {
             }
         }
         self.nodes[slot].end = self.at as u16;
-        Ok(())
+        Ok(None)
+    }
+    // Explicit bounded parent indices replace recursive parser calls on the
+    // provider's one-page stack. The root has depth zero.
+    #[inline(never)]
+    fn value(&mut self) -> Result<(), Error> {
+        let mut parents = [0usize; 17];
+        let mut depth = 0usize;
+        let mut key = (0, 0);
+        loop {
+            if let Some(slot) = self.atom(depth as u8, key)? {
+                parents[depth] = slot;
+                depth += 1;
+                if depth > 16 {
+                    return self.err("Maximo de 16 niveis JSON.");
+                }
+            } else {
+                loop {
+                    if depth == 0 {
+                        return Ok(());
+                    }
+                    let slot = parents[depth - 1];
+                    self.skip();
+                    let close = if self.nodes[slot].kind == Kind::Object {
+                        b'}'
+                    } else {
+                        b']'
+                    };
+                    if self.take(close) {
+                        self.nodes[slot].end = self.at as u16;
+                        depth -= 1;
+                        continue;
+                    }
+                    if !self.take(b',') {
+                        return self.err("Esperava virgula ou fecho.");
+                    }
+                    break;
+                }
+            }
+            self.skip();
+            key = (0, 0);
+            if self.nodes[parents[depth - 1]].kind == Kind::Object {
+                let start = self.at;
+                self.string()?;
+                key = (start as u16, self.at as u16);
+                self.skip();
+                if !self.take(b':') {
+                    return self.err("Esperava dois pontos.");
+                }
+            }
+        }
     }
 }
 pub fn parse(bytes: &[u8], nodes: &mut [Node; 96]) -> Result<usize, Error> {
@@ -261,7 +291,7 @@ pub fn parse(bytes: &[u8], nodes: &mut [Node; 96]) -> Result<usize, Error> {
         nodes,
         len: 0,
     };
-    p.value(0, (0, 0))?;
+    p.value()?;
     p.skip();
     if p.at != bytes.len() {
         return p.err("Conteudo depois do valor JSON.");

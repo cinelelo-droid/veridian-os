@@ -52,6 +52,7 @@ impl Lines {
 pub struct Merge {
     pub target: Buffer<1024>,
     pub reference: Buffer<1024>,
+    scratch: Buffer<1024>,
     pub hunks: [Hunk; 65],
     pub len: usize,
     pub selected: usize,
@@ -68,6 +69,7 @@ impl Merge {
         Self {
             target: Buffer::new(),
             reference: Buffer::new(),
+            scratch: Buffer::new(),
             hunks: [Hunk::EMPTY; 65],
             len: 0,
             selected: 0,
@@ -149,6 +151,7 @@ impl Merge {
         }
         self.selected = self.selected.min(self.len.saturating_sub(1));
     }
+    #[inline(never)]
     pub fn accept(&mut self) -> Result<(), &'static str> {
         if !self.ready || self.selected >= self.len {
             return Err("Nao existe diferenca selecionada.");
@@ -159,11 +162,16 @@ impl Merge {
         }
         // Replacing a hunk cannot create more lines than the sum of both inputs.
         // Preflight that sum's actual result, using one bounded scratch buffer.
-        let mut next = self.target;
-        note_guard::replace(&mut next, h.a, h.end_a, &self.reference.bytes[h.b..h.end_b])?;
-        let a = Lines::new(next.value())?;
+        self.scratch = self.target;
+        note_guard::replace(
+            &mut self.scratch,
+            h.a,
+            h.end_a,
+            &self.reference.bytes[h.b..h.end_b],
+        )?;
+        let a = Lines::new(self.scratch.value())?;
         let b = Lines::new(self.reference.value())?;
-        self.target = next;
+        self.target = self.scratch;
         self.accepted += 1;
         self.detail = false;
         self.top = 0;

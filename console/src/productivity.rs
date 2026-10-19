@@ -50,6 +50,20 @@ fn next_reference(w: &Workspace) -> Option<usize> {
         .map(|d| (w.productivity.merge.other + d) % 4)
         .find(|&i| i != w.notes.notebook.active && w.notes.notebook.live[i])
 }
+#[inline(never)]
+fn export_preset(w: &mut Workspace) -> Result<(), &'static str> {
+    let r = crate::desktop_preset::export_parts(
+        &w.preferences,
+        &w.session,
+        &w.profiles,
+        &mut w.productivity.preset.text,
+    );
+    if r.is_err() {
+        w.productivity.preset.text.clear();
+    }
+    r
+}
+#[inline(never)]
 pub fn activate(w: &mut Workspace, t: Tool) {
     if t != Tool::Preset {
         let _ = w.open(crate::actions::App::Notes);
@@ -75,18 +89,13 @@ pub fn activate(w: &mut Workspace, t: Tool) {
         }
         Tool::Preset => {
             w.productivity.preset.preset = None;
-            let mut text = crate::buffer::Buffer::new();
-            let r = crate::desktop_preset::export(w, &mut text);
-            if r.is_err() {
-                text.clear();
-            }
-            w.productivity.preset.text = text;
-            r
+            export_preset(w)
         }
         _ => Ok(()),
     };
     w.workbench.status = r.err();
 }
+#[inline(never)]
 fn apply(w: &mut Workspace, t: Tool) -> Command {
     let r = match t {
         Tool::Tasks => w.productivity.tasks.apply(&mut w.notes),
@@ -118,6 +127,7 @@ fn apply(w: &mut Workspace, t: Tool) -> Command {
     );
     Command::Paint
 }
+#[inline(never)]
 fn action(w: &mut Workspace, t: Tool, i: usize) {
     if t == Tool::Tasks && w.productivity.tasks.editing {
         w.workbench.status = Some("Confirma ou cancela o titulo em edicao.");
@@ -179,16 +189,7 @@ fn action(w: &mut Workspace, t: Tool, i: usize) {
             Ok(())
         }
         Tool::Preset => match i {
-            0 => {
-                let mut text = crate::buffer::Buffer::new();
-                let r = crate::desktop_preset::export(w, &mut text);
-                if r.is_err() {
-                    text.clear();
-                }
-                w.productivity.preset.text = text;
-                w.productivity.preset.preset = None;
-                r
-            }
+            0 => export_preset(w),
             1 => {
                 w.productivity.preset.preset = None;
                 match crate::desktop_preset::parse(w.notes.document.text.value()) {
@@ -251,6 +252,7 @@ fn reload(w: &mut Workspace, t: Tool) {
     };
     outcome(w, r, "Pre-visualizacao preparada; origem preservada.");
 }
+#[inline(never)]
 pub fn handle(w: &mut Workspace, t: Tool, e: Event) -> Command {
     if t == Tool::Tasks && w.productivity.tasks.editing && matches!(e, Event::Navigate(_)) {
         w.workbench.status = Some("Confirma ou cancela o titulo em edicao.");
