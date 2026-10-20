@@ -672,6 +672,71 @@ $MarkerProfiles = [ordered]@{
         '[NET] tx ok',
         '[NET] rx n='
     )
+    # LANE-09 kernel timer-queue exhaustion evidence - pair with
+    #   -KernelFeatures lane09-timer-queue-probe
+    # The probe runs once after sched::init (BSP idle is current,
+    # no timer IRQ armed): arm a live deadline on the real path,
+    # saturate the queue with stale events to a clean push refusal,
+    # then a second arm hits refusal -> stale-purge -> retry and
+    # lands anyway (the production [MM] purge line is emitted by
+    # arm_ipc_timeout itself). Cleanup drains the book so the rest
+    # of the boot chain is the post-probe liveness proof.
+    # verdict=FAIL sits in the global reject-marker list.
+    'lane09-timer-queue' = @(
+        '[BOOT] VeridianOS Bootloader',
+        '[KERN] VeridianOS boot',
+        '[KERN] BootInfo validated',
+        '[KERN] Memory management initialized',
+        '[LANE09] timer-queue: begin',
+        '[LANE09] timer-queue: live-arm ok=true',
+        '[LANE09] timer-queue: stale-fill filled=',
+        'refused=true',
+        '[MM] timer queue full on cpu=',
+        '[LANE09] timer-queue: re-arm-after-purge ok=true len=2',
+        '[LANE09] timer-queue: cleanup drained=true deadline-clear=true',
+        '[LANE09] timer-queue: verdict=PASS',
+        'VeridianOS Phase V: Userland Transition',
+        '[KERN] Found initramfs',
+        '[LOADER] Process spawned and scheduled',
+        '[SCHED] Scheduler started',
+        '[init] Initramfs loaded successfully at ring 3!',
+        '[init] Found and spawning ''registry.elf'''
+    )
+    # LANE-09 userspace heap-OOM evidence - pair with
+    #   -KernelFeatures lane09-heap-oom-probe
+    # (create-disk.ps1 forwards the same-named token to the
+    # llm_agent build; the kernel crate declares an empty feature so
+    # the shared string validates there). The probe is the FIRST
+    # work after llm_agent heap-init - the arena is live, and the run
+    # stays inside the QEMU window (the later smoke/bench stages alone
+    # burn >120s under TCG). try_reserve past the 16 MiB
+    # pre-provisioned arena is the typed-refusal shape (Err, no
+    # panic); the following infallible vec! past the
+    # arena reaches alloc_error_handler, which MUST emit the
+    # '[MM] heap alloc error size=.. align=..' marker over SYS_PRINT
+    # BEFORE the task panic - the [llm_agent] PANIC! banner ignores
+    # PanicInfo, so the marker is the only post-mortem OOM identity.
+    # The chain intentionally ends at the panic: the task parks in
+    # its yield loop and no further task markers can be ordered.
+    'lane09-heap-oom' = @(
+        '[BOOT] VeridianOS Bootloader',
+        '[KERN] VeridianOS boot',
+        '[KERN] BootInfo validated',
+        '[KERN] Memory management initialized',
+        'VeridianOS Phase V: Userland Transition',
+        '[KERN] Found initramfs',
+        '[LOADER] Process spawned and scheduled',
+        '[SCHED] Scheduler started',
+        '[init] Initramfs loaded successfully at ring 3!',
+        '[init] Found and spawning ''registry.elf''',
+        '[init] Found and spawning ''llm_agent.elf''',
+        '[llm_agent] Heap initialized',
+        '[LANE09] heap-oom: begin',
+        '[LANE09] heap-oom: try_reserve refused=yes',
+        '[LANE09] heap-oom: forcing infallible alloc past arena size',
+        '[MM] heap alloc error size=',
+        '[llm_agent] PANIC!'
+    )
 }
 
 # -- Helpers -------------------------------------------------------------

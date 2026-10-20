@@ -5,6 +5,17 @@ edition.workspace = true
 authors.workspace = true
 license.workspace = true
 
+[features]
+# LANE-09 heap-OOM evidence: first work after heap-init, run a
+# typed `try_reserve` refusal and then a real infallible-allocation
+# failure past the pre-provisioned arena so the serial log shows the
+# `[MM] heap alloc error size=.. align=..` marker + task panic path.
+# Default off — production binaries carry no probe code. Forwarded by
+# create-disk.ps1 when -KernelFeatures carries the same-named token
+# (the kernel crate declares an empty same-named feature so the shared
+# feature string validates on both builds).
+lane09-heap-oom-probe = []
+
 [dependencies]
 libm = "0.2.8"
 libveridian = { path = '../libveridian' }
