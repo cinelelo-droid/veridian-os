@@ -11377,16 +11377,33 @@ fn shell_nc_command(shell_shmem: *mut SharedBuffer, arg_ptr: *const u8, arg_len:
         return;
     }
     // extra[0]=ip, extra[1]=port|len<<32, extra[2..6]=text words.
-    let mut extra = [0u64; 6];
-    extra[0] = ip;
-    extra[1] = port | ((text_len as u64) << 32);
+    // asm_write_u64 zeroing (NOT `[0u64; 6]`): a zero-initialized array
+    // makes LLVM emit a `memset` call, and the linker places that symbol
+    // in the echo-server payload — an address the shell VSpace does not
+    // map, so the command would die on an instruction-fetch #PF.
+    let mut extra_raw = core::mem::MaybeUninit::<[u64; 6]>::uninit();
+    let extra_ptr = extra_raw.as_mut_ptr() as *mut u64;
+    let mut ei = 0usize;
+    while ei < 6 {
+        unsafe { asm_write_u64((extra_ptr as usize + ei * 8) as *mut u64, 0) };
+        ei += 1;
+    }
+    unsafe { asm_write_u64(extra_ptr, ip) };
+    unsafe {
+        asm_write_u64(
+            (extra_ptr as usize + 8) as *mut u64,
+            port | ((text_len as u64) << 32),
+        )
+    };
     let mut i = 0usize;
     while i < text_len {
         let c = unsafe {
             asm_read_u8((arg_ptr as usize + text_start + i) as *const u8)
         };
         let wi = 2 + i / 8;
-        extra[wi] |= (c as u64) << ((i % 8) * 8);
+        let wptr = (extra_ptr as usize + wi * 8) as *mut u64;
+        let cur = unsafe { asm_read_u64(wptr) };
+        unsafe { asm_write_u64(wptr, cur | ((c as u64) << ((i % 8) * 8))) };
         i += 1;
     }
     let mut out_raw = core::mem::MaybeUninit::<[u64; 16]>::uninit();
@@ -11401,7 +11418,7 @@ fn shell_nc_command(shell_shmem: *mut SharedBuffer, arg_ptr: *const u8, arg_len:
         17, // SPAWN_OP_NET_NC
         0x4E45_4E00,
         6,
-        extra.as_ptr() as u64,
+        extra_ptr as u64,
         out_ptr as u64,
         SHELL_SPAWN_CALL_US,
     );
