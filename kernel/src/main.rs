@@ -50,6 +50,10 @@ mod guest_control;
 // physical COM2 transport, pumped from the BSP idle loop. Default off.
 #[cfg(feature = "gcp-serial")]
 mod gcp_serial;
+// Lane 06 round-2: IRQ-entry stack hi-water probe. Default off; the pure
+// geometry is also host-mounted by the r01a-host suite.
+#[cfg(feature = "lane06-irq-stack-probe")]
+mod irq_probe;
 
 use veridian_shared::BootInfo;
 
@@ -881,6 +885,13 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
     // armed → fault-caught ×2 → verdict=PASS.
     #[cfg(feature = "lane06-stack-guard-probe")]
     mm::stack_guard::run_live_probe();
+
+    // LANE-06 round-2 IRQ-stack probe banner (feature
+    // lane06-irq-stack-probe, default off): arms entry/leaf sampling -
+    // the actual markers arrive later on the LAPIC tick cadence as
+    // '[IRQ] stack hi-water=' lines plus a '[IRQ] bound=' verdict.
+    #[cfg(feature = "lane06-irq-stack-probe")]
+    irq_probe::init_banner();
 
     // Switch the kernel stack to use the direct map instead of the identity map.
     // This is required because user PML4s do not have the identity map (lower 4 GiB).

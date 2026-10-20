@@ -116,6 +116,13 @@ pub fn timer_tick() {
     if cpu == 0 {
         crate::l04_stall_dump::on_tick();
     }
+
+    // Lane-06 IRQ-stack probe (feature lane06-irq-stack-probe): periodic
+    // '[IRQ] stack hi-water=' + '[IRQ] bound=' marker cadence. The
+    // per-tick sample at the top of the handler chain lives in
+    // scheduler::timer_tick — this call is the reporting tail only.
+    #[cfg(feature = "lane06-irq-stack-probe")]
+    crate::irq_probe::tick_report(tick);
 }
 
 /// Get the current tick count.

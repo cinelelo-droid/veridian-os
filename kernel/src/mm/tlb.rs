@@ -410,6 +410,8 @@ pub fn flush_vspace_invalidations_batched(
 /// IPI context: acquire the published request, invalidate locally, then emit
 /// at most one bit for the request ID.  No lock or serial logging is used here.
 pub fn handle_tlb_shootdown_ipi() {
+    #[cfg(feature = "lane06-irq-stack-probe")]
+    crate::irq_probe::sample();
     let cpu = current_cpu_index();
     #[cfg(feature = "r01e-tcb-pf-diagnostic")]
     if cpu < MAX_ONLINE_TLB_CPUS {
