@@ -211,6 +211,34 @@ pub const D3_VFS_APPEND: u64 = 0x4D;
 /// [`D3_OP_ERR`]/[`D3_OP_DONE`]. While unmounted the server replies
 /// [`D3_OP_ERR`] — fail-closed.
 pub const D3_VFS_VSTAT: u64 = 0x4E;
+/// Client → `vfs` server: the COMMIT message of a rename request —
+/// words `[op, name0..name3, len]` (the [`D3_VFS_APPEND`] word shape:
+/// the SOURCE name at words 1..5 in the 32-byte ServiceName encoding,
+/// the staged destination-name byte length at word5). The client first
+/// SENDs one [`D3_VFS_WCHUNK`] whose payload is the raw destination
+/// name (`len` bytes, `1..=32` — the ServiceName wire name bound; a
+/// longer commit would mint a name no name-addressed op could ever
+/// reach again, and one chunk always carries the bound whole),
+/// exactly like a write/append stream;
+/// on this commit the server calls the transport's rename backend,
+/// which rewrites the entry's inline name field in the candidate
+/// superblock and persists it through the provider BEFORE the mounted
+/// table commits — the CREATE/DELETE/APPEND ordering. Rename is a
+/// pure metadata op: no extent moves, no handle re-indexes (the
+/// entry's table slot is stable), and monotone tail allocation is
+/// untouched — nothing is consumed and nothing is abandoned, which a
+/// copy+delete emulation could never honestly claim (the abandoned
+/// source extent stays inside the high-water forever). Success
+/// replies ONE 8-word tagged message `[D3_VFS_RENAME, 1, byte_len,
+/// file_type, writable, 0, 0, 0]` — the [`D3_VFS_STAT`] reply shape
+/// reporting the RENAMED entry; a source-name miss, a destination
+/// name already present (the flat layout's create-time uniqueness
+/// carried into rename — there is no POSIX replace), a bad
+/// destination name (empty, over-long, non-ASCII, '/'-carrying), an
+/// out-of-stage/coverage-broken stream, or a device write failure
+/// replies [`D3_OP_ERR`]. While unmounted the server replies
+/// [`D3_OP_ERR`] — fail-closed.
+pub const D3_VFS_RENAME: u64 = 0x4F;
 
 /// Bound on [`D3_VFS_CREATE`]'s declared byte length — the write-stage
 /// geometry: a created file's whole extent always fits one commit
@@ -342,6 +370,7 @@ mod tests {
             D3_VFS_DELETE,
             D3_VFS_APPEND,
             D3_VFS_VSTAT,
+            D3_VFS_RENAME,
         ];
         for (i, a) in ops.iter().enumerate() {
             for b in &ops[i + 1..] {

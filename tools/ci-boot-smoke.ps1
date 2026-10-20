@@ -1301,8 +1301,26 @@ $GateProfiles = [ordered]@{
         # (read-only mask, fixed-length ceiling, already-exists,
         # busy-delete, append bound/extent refusals) are covered by the
         # veridian-vfs-proto host tests instead of extra QEMU minutes.
+        # Round-3 adds cp/mv/mkdir: `cp` is a CLIENT-side read+write
+        # composition over the stock wire ops (no format copy op
+        # exists), `mv` rides the new D3_VFS_RENAME - a pure metadata
+        # rewrite of the entry's inline name field persisted through
+        # the superblock, no extent moves. `mkdir`/`rmdir` refuse
+        # honestly: VRD1FS is a flat layout with no directory node
+        # type, so there is no directory-listing step to add.
         ExtraShellSteps = @(
-            'ls=>vfs contents',
+            # The virtio-blk driver's lane-08 self-test chain owns the
+            # mount for the first minutes of boot - churn's 12
+            # unmount/remount cycles plus the persistence/recreate
+            # remounts. A client op that lands while the server's
+            # remount waits on provider chunks is consumed by the wrong
+            # recv loop (shared self endpoint), FAILs the cycle, and
+            # leaves the server unmounted for the rest of the boot. Gate
+            # the first verb on the self-test's final op marker
+            # ('delete-busy' - the blk driver parks right after it, so
+            # no further remount window exists; 30 s grace covers
+            # builds without the D3 chain).
+            'ls=>vfs contents@@delete-busy',
             'cat hello.txt=>hello from virtio-blk',
             'touch ci.txt 10=>created',
             # declared == payload length so cat sees only printable
@@ -1331,12 +1349,33 @@ $GateProfiles = [ordered]@{
             # "capacity unknown").
             'df=>capacity: 16384',
             'hexdump ci.txt=>OW-DATA-01-R2R3',
+            # Lane-02 r5: cp/mv - `cp` copies through the svc's staging
+            # buffer (source STAT -> OPEN/READ -> CREATE -> WRITE over
+            # the stock wire ops; the byte-exact readback proves the
+            # payload crossed the mount twice intact). `mv` is the
+            # format-level D3_VFS_RENAME: the source name must vanish
+            # ('stat ci2.txt' answers 'not found') while the SAME
+            # bytes answer under the new name. Success echoes
+            # `verb: 'src' -> 'dst'` - the arrow and quotes can never
+            # appear in the echoed command text.
+            'cp ci.txt ci2.txt=>-> ''ci2.txt''',
+            'cat ci2.txt=>OW-DATA-01-R2R3',
+            'mv ci2.txt ci3.txt=>-> ''ci3.txt''',
+            'cat ci3.txt=>OW-DATA-01-R2R3',
+            'stat ci2.txt=>not found',
+            # mkdir/rmdir: the honest refusal - the flat layout has no
+            # directory node type, so the verbs print the reason
+            # instead of emulating one. No directory-listing step:
+            # directories are not real.
+            'mkdir sub=>no directories',
+            'rmdir sub=>no directories',
+            'rm ci3.txt=>removed',
             'rm ci.txt=>removed',
             'lsinit=>initramfs contents ('
         )
         Advisory       = $true   # new row - flip to blocking after a clean scripted run alongside storage-d2
         RequiresText   = "create-disk.ps1 -StorageD1 initramfs staging of virtio_blk_driver.elf + vfs_server.elf (lane02, merged ff5dfe7)"
-        Notes          = 'storage-d2 boot chain + scripted shell VFS verbs (create/write/append/redirect/stat/df/read/hexdump/list/delete via the spawn-srv vfs client)'
+        Notes          = 'storage-d2 boot chain + scripted shell VFS verbs (create/write/append/copy/rename/redirect/stat/df/read/hexdump/list/delete + flat-format mkdir/rmdir refusals via the spawn-srv vfs client)'
     }
     'storage-d3' = @{
         KernelFeatures = 'storage-d1'
@@ -2333,12 +2372,22 @@ try {
                 foreach ($spec in ($specSet -split ',')) {
                     # 'command=>expected-substring'; an empty/blank expected
                     # degrades to requiring just the echoed command + prompt.
+                    # An optional '@@ready-marker' suffix names text that
+                    # must appear in the serial stream BEFORE the command
+                    # is sent (same 30 s grace as built-in Ready gates).
                     $sep = $spec.IndexOf('=>')
                     if ($sep -lt 0) {
                         Write-Ci ("extra shell step '{0}' has no '=>' separator; expected = command echo" -f $spec) "DarkYellow"
                         $shellSteps += @{ Command = $spec; Expected = $spec }
                     } else {
-                        $shellSteps += @{ Command = $spec.Substring(0, $sep); Expected = $spec.Substring($sep + 2) }
+                        $stepExpected = $spec.Substring($sep + 2)
+                        $stepReady = $null
+                        $at = $stepExpected.IndexOf('@@')
+                        if ($at -ge 0) {
+                            $stepReady = $stepExpected.Substring($at + 2)
+                            $stepExpected = $stepExpected.Substring(0, $at)
+                        }
+                        $shellSteps += @{ Command = $spec.Substring(0, $sep); Expected = $stepExpected; Ready = $stepReady }
                     }
                 }
             }

@@ -34,8 +34,9 @@ use veridian_shared::d3_contract::{
     D3_OP_CHUNK, D3_OP_DONE, D3_OP_ERR,
     D3_OP_HELLO, D3_OP_LOAD_RANGE, D3_OP_STORE_CHUNK, D3_OP_STORE_RANGE, D3_VFS_CLOSE,
     D3_VFS_APPEND, D3_VFS_CREATE, D3_VFS_DELETE, D3_VFS_HELLO, D3_VFS_LIST,
-    D3_VFS_LIST_ENTRY_BYTES, D3_VFS_OPEN, D3_VFS_READ, D3_VFS_REMOUNT, D3_VFS_STAGE_BYTES,
-    D3_VFS_STAT, D3_VFS_SYNC, D3_VFS_UNMOUNT, D3_VFS_VSTAT, D3_VFS_WCHUNK, D3_VFS_WRITE,
+    D3_VFS_LIST_ENTRY_BYTES, D3_VFS_OPEN, D3_VFS_READ, D3_VFS_REMOUNT, D3_VFS_RENAME,
+    D3_VFS_STAGE_BYTES, D3_VFS_STAT, D3_VFS_SYNC, D3_VFS_UNMOUNT, D3_VFS_VSTAT,
+    D3_VFS_WCHUNK, D3_VFS_WRITE,
 };
 use veridian_vfs_proto::{
     BlockVfsTransport, BufferRef, FileDescriptor, FileMode, FileType, OpenFlags, PathRef,
@@ -652,6 +653,76 @@ fn serve() -> ! {
                     }
                     Err(e) => {
                         print("[VFS] append err=");
+                        print_hex(e as i32 as u64);
+                        print("\n");
+                        send_one(target, D3_OP_ERR);
+                    }
+                }
+            }
+            D3_VFS_RENAME => {
+                // words [op, src_name0..3, len]: the COMMIT of a rename
+                // request — the requester already staged the raw
+                // destination name through D3_VFS_WCHUNK (one chunk
+                // carries it whole); len is bounded by the 32-byte
+                // ServiceName bound — a longer commit would mint a
+                // name no name-addressed op could ever reach again; the transport's
+                // rename_entry backend rewrites the entry's inline
+                // name field in the candidate superblock and persists
+                // it through the provider before the mounted table
+                // commits — the APPEND ordering, and like append a
+                // table-level op, never a handle op (the slot index is
+                // stable so live handles stay valid). The tagged reply
+                // reports the RENAMED entry on the STAT field shape;
+                // every reject — source-name miss, destination already
+                // present, bad destination bytes, coverage break, a
+                // device write failure — is a clean ERR. Words 5..9
+                // are gated on the received length (the CREATE/APPEND
+                // convention).
+                let Some(client) = client.as_mut() else {
+                    send_one(target, D3_OP_ERR);
+                    continue;
+                };
+                if out[2] < 6 {
+                    send_one(target, D3_OP_ERR);
+                    continue;
+                }
+                let old_name = name_from_words(&out[5..9]);
+                let old_len = old_name
+                    .iter()
+                    .position(|&byte| byte == 0)
+                    .unwrap_or(32);
+                let len = out[9] as usize;
+                let staged = unsafe { WRITE_STAGED };
+                let result = if len > 0 && len <= 32 && len <= staged {
+                    let stage = unsafe { &*(&raw const WRITE_STAGE) };
+                    client
+                        .transport_mut()
+                        .rename_entry(&old_name[..old_len], &stage[..len])
+                } else {
+                    Err(VfsError::InvalidInput)
+                };
+                // The stage belongs to the stream that committed — a
+                // refused rename never leaves coverage for a later one.
+                unsafe {
+                    WRITE_STAGED = 0;
+                }
+                match result {
+                    Ok((byte_len, writable)) => {
+                        print("[D3] vfs server: rename ok\n");
+                        let reply = [
+                            D3_VFS_RENAME,
+                            1, // renamed
+                            byte_len,
+                            FileType::File.raw() as u64,
+                            writable as u64,
+                            0,
+                            0,
+                            0,
+                        ];
+                        let _ = send_words(target, &reply);
+                    }
+                    Err(e) => {
+                        print("[VFS] rename err=");
                         print_hex(e as i32 as u64);
                         print("\n");
                         send_one(target, D3_OP_ERR);
