@@ -18,10 +18,12 @@
 //! * No `VIRTIO_NET_F_MRG_RXBUF` — every posted rx buffer is one
 //!   descriptor sized for header + full ethernet frame.
 //! * No `VIRTIO_NET_F_CTRL_VQ` / `F_MQ` — exactly two queues (rx0, tx1).
-//! * No MSI-X routing for net queues in this milestone — the device runs
-//!   with `queue_msix_vector = 0xFFFF` and completions are observed by a
-//!   bounded poll of the used ring. (Honest limitation: rx proof is a
-//!   poll, not an interrupt.)
+//! * MSI-X is armed (round-2) as evidence-only: entry 0 → vector 44,
+//!   IRQ token 12, shared across config/rx/tx — but there is no ring-3
+//!   consumer to park on a notification, so the interrupt proof is the
+//!   per-token dispatch counter (deliveries observed inside
+//!   `trigger_hardware_interrupt`). The used-ring poll remains the
+//!   completion contract; a dead line degrades to the round-1 poll.
 
 use crate::virtio::transport::{VirtioPciDevice, VIRTIO_PCI_VENDOR_ID};
 

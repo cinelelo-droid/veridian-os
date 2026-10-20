@@ -644,17 +644,20 @@ $MarkerProfiles = [ordered]@{
         '[GCP-BRIDGE] EXEC_COMMAND dispatched: ENOSYS ExecResult queued',
         '[GCP-BRIDGE] exec result frame on wire'
     )
-    # virtio-net (lane-08 MVP): the storage recipe plus
+    # virtio-net (lane-08 round-2): the storage recipe plus
     #   '-netdev user,id=n0 -device virtio-net-pci,netdev=n0,...' — the
     # kernel-side net driver (KernelFeatures virtio-net) probes a second
     # BDF through the same broker-grant + VT-d attach machinery as blk,
     # negotiates VERSION_1+IOMMU_PLATFORM+MAC+STATUS only (no offload
     # bits), programs split rx/tx queues on a PMM-backed DMA window, reads
     # the negotiated MAC, emits an ARP request for SLIRP's 10.0.2.2
-    # gateway, and polls both used rings for completions. Markers are the
+    # gateway, and polls both used rings for completions. Round-2 closes
+    # the round-1 honest limitation: the second broker grant over the
+    # MSI-X table BAR, token 12 claim, entry-0 arm (vector 44), and the
+    # IRQ-observation marker — a dispatch counter on the shared wake path,
+    # not a fabricated wait (no ring-3 consumer exists). Markers are the
     # blk provision anchors (two-BDF coexistence, no regression) then the
-    # ordered net chain ending at the rx proof. Polling-only: no MSI-X
-    # vector is programmed for the net queues — the honest limitation.
+    # ordered net chain ending at the rx proof.
     'virtio-net' = @(
         '[BOOT] VeridianOS Bootloader',
         '[KERN] VeridianOS boot',
@@ -665,11 +668,14 @@ $MarkerProfiles = [ordered]@{
         '[NET] device found bdf=',
         '[NET] virtio-pci transport initialized',
         '[NET] broker MMIO grant issued',
+        '[NET] broker MMIO grant issued (msix)',
         '[NET] dma window hpa=',
         '[NET] virtio-net found mac=',
+        '[NET] virtio msix armed',
         '[NET] device status DRIVER_OK',
         '[NET] rx buffers posted n=4',
         '[NET] tx ok',
+        '[NET] irq wake path live',
         '[NET] rx n='
     )
 }
@@ -1202,7 +1208,7 @@ $GateProfiles = [ordered]@{
         ScratchBlkImg  = $true
         Advisory       = $true   # new row — flip to blocking after consecutive green runs (same discipline as storage-d2/d3)
         RequiresText   = 'create-disk.ps1 -StorageD1 staging (merged ff5dfe7) + QEMU SLIRP user networking (-netdev user)'
-        Notes          = 'lane-08 virtio-net MVP: kernel-side net driver on a second VT-d BDF — MAC readout, ARP tx, polled rx proof'
+        Notes          = 'lane-08 virtio-net round-2: kernel-side net driver on a second VT-d BDF — MAC readout, MSI-X arm (token 12/vector 44) + IRQ-observed completions, ARP tx, rx proof'
     }
     'linux-guest-96m' = @{
         KernelFeatures = 'linux-guest-96m'
