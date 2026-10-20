@@ -596,6 +596,74 @@ where
         Ok(new_len)
     }
 
+    /// The `D3_VFS_RENAME` wire op's backend: rename the entry named
+    /// `old_name` to `new_name` — a pure metadata mutation. VRD1FS
+    /// carries the name inline in the superblock's 80-byte entry, so a
+    /// rename rewrites that field in the candidate table and persists
+    /// it through the writer BEFORE the live table commits (the
+    /// [`Self::create_entry`]/[`Self::delete_entry`]/[`Self::append_entry`]
+    /// ordering): a failed device write leaves the mounted table and
+    /// the on-disk superblock in agreement, fail-closed. Nothing else
+    /// moves — the extent keeps its `lba_start`/`byte_len`, the
+    /// writable-mask bit rides the entry's flag inside the rebuilt
+    /// superblock, and live handles are unaffected: reads/writes
+    /// re-resolve `entries[open.entry]` per op and the slot index never
+    /// changes (the POSIX rename-over-open-file semantics — no busy
+    /// gate, no re-indexing, no aliasing hazard like the compacting
+    /// delete). Monotone tail allocation is untouched: no copy means
+    /// no fresh tail extent and no abandoned source extent inside the
+    /// high-water, which a client-side copy+delete could never claim.
+    ///
+    /// Rejections — all before any sector moves: either name empty,
+    /// over-long, non-ASCII, or '/'-carrying (`InvalidInput`); the
+    /// source not in the table (`NotFound`); the destination name
+    /// already present (`AlreadyExists` — the flat layout's create
+    /// uniqueness carried into rename, so `mv` can never silently
+    /// clobber and a rename to the SAME name refuses here too: the
+    /// destination resolves — to the source itself). The writable
+    /// mask does not gate rename (it governs data writes, not table
+    /// mutations — [`Self::delete_entry`] checks no mask bit either).
+    /// Returns the renamed entry's `(byte_len, writable)` for the
+    /// wire's tagged reply. Mints and consumes no handle.
+    pub fn rename_entry(&mut self, old_name: &[u8], new_name: &[u8]) -> VfsResult<(u64, bool)> {
+        let old_name = old_name.strip_prefix(b"/").unwrap_or(old_name);
+        let new_name = new_name.strip_prefix(b"/").unwrap_or(new_name);
+        if new_name.is_empty()
+            || new_name.len() > D1_NAME_LEN
+            || new_name
+                .iter()
+                .any(|&byte| !byte.is_ascii() || byte == b'/')
+        {
+            return Err(VfsError::InvalidInput);
+        }
+        if old_name.is_empty() || old_name.len() > D1_NAME_LEN {
+            return Err(VfsError::InvalidInput);
+        }
+        let index = match self.entries[..self.entry_count]
+            .iter()
+            .position(|entry| {
+                entry.name_len as usize == old_name.len()
+                    && entry.name[..old_name.len()] == *old_name
+            }) {
+            Some(index) => index,
+            None => return Err(VfsError::NotFound),
+        };
+        if self.entries[..self.entry_count].iter().any(|entry| {
+            entry.name_len as usize == new_name.len()
+                && entry.name[..new_name.len()] == *new_name
+        }) {
+            return Err(VfsError::AlreadyExists);
+        }
+        let mut candidate = self.entries;
+        candidate[index].name = [0; D1_NAME_LEN];
+        candidate[index].name[..new_name.len()].copy_from_slice(new_name);
+        candidate[index].name_len = new_name.len() as u8;
+        self.persist_entries(&candidate, self.entry_count)?;
+        self.entries = candidate;
+        let entry = self.entries[index];
+        Ok((entry.byte_len, entry.writable))
+    }
+
     fn handle_index(&self, handle: VfsHandle, owner: ProcessId) -> Option<usize> {
         self.handles.iter().position(|slot| {
             slot.is_some_and(|open| open.handle == handle && open.owner == owner)
@@ -2110,5 +2178,119 @@ mod tests {
             Err(VfsError::IoError)
         );
         assert!(transport.stat_name(b"hello.txt").is_some());
+    }
+
+    #[test]
+    fn rename_rewrites_only_the_name_and_persists_the_candidate() {
+        // The inline name field is the whole mutation: the entry keeps
+        // its slot, lba_start, byte_len and writable bit, and the
+        // persisted superblock carries the new name at the SAME slot —
+        // the extent's bytes are never touched.
+        let mut sectors = image(&[(b"old.bin", 1, b"payload"), (b"keep.bin", 2, b"rest!")]);
+        sectors.resize(8, [0u8; D1_SECTOR_SIZE]);
+        let (store, mut transport) = writable_transport(sectors);
+        assert_eq!(
+            transport.rename_entry(b"old.bin", b"new.bin"),
+            Ok((7, false))
+        );
+        // Live table: the new name resolves, the old is gone, slot
+        // order unchanged.
+        assert_eq!(transport.stat_name(b"new.bin"), Some((7, false)));
+        assert_eq!(transport.stat_name(b"old.bin"), None);
+        let (_count, _mask, entries) = store_directory(&store);
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0], (b"new.bin".to_vec(), 1, 7));
+        assert_eq!(entries[1], (b"keep.bin".to_vec(), 2, 5));
+        // The extent is untouched — the payload bytes still answer.
+        let guard = store.lock().unwrap();
+        assert_eq!(&guard[1][..7], b"payload");
+    }
+
+    #[test]
+    fn rename_rejects_collision_miss_and_bad_names_before_any_persist() {
+        let mut sectors = image(&[(b"a.bin", 1, b"aa"), (b"b.bin", 2, b"bb")]);
+        sectors.resize(8, [0u8; D1_SECTOR_SIZE]);
+        let (store, mut transport) = writable_transport(sectors);
+        // Destination already present — including the source's own
+        // name (the flat layout's create uniqueness carried into
+        // rename; there is no POSIX replace).
+        assert_eq!(
+            transport.rename_entry(b"a.bin", b"b.bin"),
+            Err(VfsError::AlreadyExists)
+        );
+        assert_eq!(
+            transport.rename_entry(b"a.bin", b"a.bin"),
+            Err(VfsError::AlreadyExists)
+        );
+        // A missing source is NotFound.
+        assert_eq!(
+            transport.rename_entry(b"ghost.bin", b"g.bin"),
+            Err(VfsError::NotFound)
+        );
+        // Bad names: empty, '/'-carrying, non-ASCII, over-long.
+        assert_eq!(
+            transport.rename_entry(b"a.bin", b""),
+            Err(VfsError::InvalidInput)
+        );
+        assert_eq!(
+            transport.rename_entry(b"a.bin", b"a/b"),
+            Err(VfsError::InvalidInput)
+        );
+        assert_eq!(
+            transport.rename_entry(b"a.bin", &[0xFFu8; 4]),
+            Err(VfsError::InvalidInput)
+        );
+        assert_eq!(
+            transport.rename_entry(b"a.bin", &[b'x'; D1_NAME_LEN + 1]),
+            Err(VfsError::InvalidInput)
+        );
+        // Every refusal landed before the candidate persisted — the
+        // device superblock is the seed's verbatim.
+        let (_count, _mask, entries) = store_directory(&store);
+        assert_eq!(entries[0].0, b"a.bin".to_vec());
+        assert_eq!(entries[1].0, b"b.bin".to_vec());
+    }
+
+    #[test]
+    fn rename_failure_on_the_device_commit_stays_uncommitted() {
+        // The writer refuses ONLY the LBA-0 superblock commit: the
+        // rename's candidate never lands and the live table keeps the
+        // old name — the same fail-closed ordering create/delete pin.
+        let mut sectors = image(&[(b"old.bin", 1, b"data")]);
+        sectors.resize(8, [0u8; D1_SECTOR_SIZE]);
+        let store = std::sync::Arc::new(std::sync::Mutex::new(sectors));
+        let read_store = std::sync::Arc::clone(&store);
+        let write_store = std::sync::Arc::clone(&store);
+        let mut transport = BlockVfsTransport::new(
+            move |lba, count, output| {
+                let sectors = read_store.lock().unwrap();
+                for index in 0..count as usize {
+                    output[index * D1_SECTOR_SIZE..(index + 1) * D1_SECTOR_SIZE]
+                        .copy_from_slice(&sectors[lba as usize + index]);
+                }
+                Ok(())
+            },
+            move |lba, input| {
+                if lba == 0 {
+                    return Err(VfsError::IoError);
+                }
+                let mut sectors = write_store.lock().unwrap();
+                for (index, chunk) in input.chunks(D1_SECTOR_SIZE).enumerate() {
+                    sectors[lba as usize + index].copy_from_slice(chunk.try_into().unwrap());
+                }
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            transport.rename_entry(b"old.bin", b"new.bin"),
+            Err(VfsError::IoError)
+        );
+        // Neither side moved: the live table and the device agree on
+        // the OLD name.
+        assert_eq!(transport.stat_name(b"old.bin"), Some((4, false)));
+        assert_eq!(transport.stat_name(b"new.bin"), None);
+        let (_count, _mask, entries) = store_directory(&store);
+        assert_eq!(entries[0].0, b"old.bin".to_vec());
     }
 }

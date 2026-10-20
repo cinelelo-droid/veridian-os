@@ -6418,6 +6418,24 @@ const SPAWN_OP_VFS_STAT: u64 = 14;
 /// (entries, tail high-water, summed file bytes, the superblock's
 /// recorded device extent, live handles) rendered into the svc page.
 const SPAWN_OP_VFS_VSTAT: u64 = 15;
+/// `cp SRC DST`: client-side copy over the stock wire ops — word1
+/// packs `src_len | dst_len<<32`, words[2..8) carry the flat
+/// `src ++ dst` byte region (the SPAWN_OP_VFS_WRITE name+payload
+/// shape; src+dst <= 48 B). The svc reads the source end-to-end
+/// through OPEN/READ/CLOSE into VFS_IO_BUF, mints DST at the source's
+/// declared length (CREATE), then streams the bytes back through
+/// WCHUNK/WRITE — a real dst extent, byte-exact. An existing dst name
+/// refuses VFS_EXISTS (the flat layout's create uniqueness — cp never
+/// silently overwrites; there is no truncate to make overwrite
+/// byte-honest anyway).
+const SPAWN_OP_VFS_COPY: u64 = 16;
+/// `mv SRC DST`: D3_VFS_RENAME — the format-level rename: the dst
+/// name rides the WCHUNK stage (the APPEND commit's operand shape),
+/// the transport rewrites the entry's inline name in the candidate
+/// superblock and persists it before the live table commits. Pure
+/// metadata — no extent consumed, none abandoned, live handles keep
+/// their stable slot index. Request packing is SPAWN_OP_VFS_COPY's.
+const SPAWN_OP_VFS_RENAME: u64 = 17;
 /// No `vfs` binding could be reached (not registered, dead binding,
 /// or a mid-op transport failure) — mutation verbs report it; the
 /// read verbs fall back to initramfs instead of surfacing this.
@@ -6441,10 +6459,18 @@ const SPAWN_REPLY_VFS_READONLY: u64 = 18;
 const SPAWN_REPLY_VFS_CREATED: u64 = 19;
 /// init-CSpace slot of the spawn-srv VFS receive endpoint — minted
 /// once from the frame untyped (bootstrap untyped is at watermark).
-/// Slot 2120 sits above the spawn stack window (2100..2116) and
-/// clear of every other fixed window; kernel IPC-cap deposits fill
-/// the lowest free slot ≥16, so they can never collide here.
-const CPTR_SPAWN_VFS_ENDPOINT: u64 = 2120;
+/// Slot 2140 sits in the 2136..2149 gap between lane-05's gcp-agent
+/// stack window (2120..2135, CPTR_GCP_STACK_FRAME_BASE) and the
+/// interactive-thread stack windows (2150..2167). Lane-02 originally
+/// claimed 2120 here — a cross-lane constant collision with the gcp
+/// stack base, so whichever subsystem minted first won the slot and
+/// the loser ran degraded all boot (observed: gcp stack minted at
+/// 2120, every `ls` fell to the initramfs fallback). Kernel IPC-cap
+/// deposits still fill the lowest free slot >= 16, so the endpoint
+/// is minted EAGERLY beside the spawn-srv stack frames (Lane-02 r6)
+/// to remove it from the deposit pool before any reply cap can take
+/// it; the lazy mint in vfs_connect remains as the fallback.
+const CPTR_SPAWN_VFS_ENDPOINT: u64 = 2140;
 /// Wire name bound — the D3 ServiceName shape is 32 bytes.
 const VFS_NAME_MAX: usize = 32;
 /// Read/list staging: one full creatable extent (D3_VFS_STAGE_BYTES)
@@ -6493,6 +6519,26 @@ const HEXDUMP_MAX_BYTES: usize = 1024;
 const CPTR_SPAWN_STACK_FRAME_BASE: u64 = 2100;
 const SPAWN_SRV_STACK_PAGES: u64 = 16;
 const SPAWN_SRV_STACK_VADDR: u64 = 0x9500_0000;
+
+/// Explicit interactive-thread stacks (lane-02 r5). The console and
+/// shell threads used to ride the kernel's auto-provisioned single
+/// 4 KiB stack page + guard (SYS_TCB_CONFIGURE with stack_top = 0):
+/// the deepest measured shell chain - `shell_main -> execute_command
+/// -> shell_dmesg -> shell_syscall` - ran the guard over twice on this
+/// branch (deterministic ring-3 #PF with fault_addr == RSP parking
+/// the thread; the console's c2p drain wedged behind it), and the
+/// earlier `dmesg` fix's own comment records the same signature. Give
+/// both threads an explicit 8-page (32 KiB) stack mapped into their
+/// OWN VSpace before configure - the spawn service's 64 KiB pattern -
+/// with the page below left unmapped as the natural guard. VADDRs sit
+/// above the SVC span (0x9400_0000) inside each thread's private
+/// VSpace, so the same constant is safe for both.
+const CPTR_CON_STACK_FRAME_BASE: u64 = 2150;
+const CON_STACK_PAGES: u64 = 8;
+const CON_STACK_VADDR: u64 = 0x9800_0000;
+const CPTR_SHELL_STACK_FRAME_BASE: u64 = 2160;
+const SHELL_STACK_PAGES: u64 = 8;
+const SHELL_STACK_VADDR: u64 = 0x9800_0000;
 /// Lane-03 round-2: spawn-srv re-check period, in microseconds — the
 /// R15 deadline armed on the service's blocking REPLY_RECV. With no
 /// request in flight the kernel wakes the server with
@@ -6799,7 +6845,9 @@ fn handle_spawn_request(word0: u64, out: &RecvOutput) -> u64 {
         SPAWN_OP_VFS_APPEND => spawn_op_vfs_append(out),
         SPAWN_OP_VFS_STAT => spawn_op_vfs_stat(out),
         SPAWN_OP_VFS_VSTAT => spawn_op_vfs_vstat(),
-        SPAWN_OP_WAIT => spawn_op_wait(out.words[1]),
+        SPAWN_OP_WAIT => spawn_op_wait(out.words[1]),        SPAWN_OP_VFS_COPY => spawn_op_vfs_copy(out),
+        SPAWN_OP_VFS_RENAME => spawn_op_vfs_rename(out),
+
         _ => {
             print("[spawn-srv] bad op word0\n");
             SPAWN_REPLY_BAD_OP
@@ -8332,6 +8380,279 @@ fn spawn_op_vfs_vstat() -> u64 {
     }
     print("[spawn-srv] vfs df served\n");
     SPAWN_REPLY_DATA | (w.pos as u64)
+}
+
+/// The write-path's printable-name rule lifted to a helper so the
+/// two-name ops (`cp`/`mv`) share it verbatim: 1..=VFS_NAME_MAX
+/// bytes of [A-Za-z0-9_.-] with no leading '.' — the charset the
+/// mounted format accepts through the ServiceName wire shape.
+fn vfs_pair_name_legal(name: &[u8]) -> bool {
+    !name.is_empty()
+        && name.len() <= VFS_NAME_MAX
+        && name[0] != b'.'
+        && name
+            .iter()
+            .all(|&c| c.is_ascii_alphanumeric() || c == b'_' || c == b'.' || c == b'-')
+}
+
+/// `cp`/`mv` request decode: word1 packs `src_len | dst_len<<32` and
+/// words[2..8) carry the flat `src ++ dst` byte region — the same
+/// 48-byte name+payload shape SPAWN_OP_VFS_WRITE uses, so the bound
+/// (src+dst <= 48) and the malformed-packing checks mirror it
+/// exactly. Returns the two spans' lengths (0 on a reject).
+fn spawn_unpack_vfs_pair(out: &RecvOutput, flat: &mut [u8; 48]) -> (usize, usize) {
+    let src_len = (out.words[1] & 0xFFFF_FFFF) as usize;
+    let dst_len = (out.words[1] >> 32) as usize;
+    if src_len == 0 || dst_len == 0 || src_len + dst_len > 48 {
+        print("[spawn-srv] vfs pair: malformed name packing\n");
+        return (0, 0);
+    }
+    for w in 0..6usize {
+        flat[w * 8..w * 8 + 8].copy_from_slice(&out.words[2 + w].to_le_bytes());
+    }
+    if !vfs_pair_name_legal(&flat[..src_len])
+        || !vfs_pair_name_legal(&flat[src_len..src_len + dst_len])
+    {
+        print("[spawn-srv] vfs pair: illegal name bytes\n");
+        return (0, 0);
+    }
+    (src_len, dst_len)
+}
+
+/// `cp SRC DST`: a CLIENT-side composition over the stock wire ops —
+/// STAT the source (miss -> NOT_FOUND, over the stage bound ->
+/// TOO_BIG), refuse an existing destination outright (VFS_EXISTS —
+/// the flat layout has no truncate, so an in-place overwrite could
+/// keep stale tail bytes; refusing is the byte-honest answer), then
+/// OPEN/READ the source end-to-end into VFS_IO_BUF, CREATE the
+/// destination at the source's declared length, and WRITE the staged
+/// bytes back. The dst extent is real tail allocation — a copy
+/// legitimately consumes space (unlike rename, which consumes none).
+/// A mid-flight failure can leave a minted-but-zero-filled dst
+/// entry: declared length committed, payload refused — `ls`/`stat`
+/// report it honestly, `rm` removes it.
+fn spawn_op_vfs_copy(out: &RecvOutput) -> u64 {
+    let mut flat = [0u8; 48];
+    let (src_len, dst_len) = spawn_unpack_vfs_pair(out, &mut flat);
+    if src_len == 0 {
+        return SPAWN_REPLY_BAD_NAME;
+    }
+    if flat[..src_len] == flat[src_len..src_len + dst_len] {
+        print("[spawn-srv] vfs copy: src == dst\n");
+        return SPAWN_REPLY_BAD_NAME;
+    }
+    let ep = vfs_connect();
+    if ep == u64::MAX {
+        return SPAWN_REPLY_VFS_UNAVAILABLE;
+    }
+    let src_nw = vfs_name_words(&flat[..src_len]);
+    let dst_nw = vfs_name_words(&flat[src_len..src_len + dst_len]);
+    let (tag, declared, _) = vfs_stat(ep, &src_nw);
+    if tag == d3::D3_OP_ERR {
+        return SPAWN_REPLY_NOT_FOUND;
+    }
+    if tag != d3::D3_VFS_STAT {
+        vfs_drop();
+        return SPAWN_REPLY_VFS_UNAVAILABLE;
+    }
+    if declared > d3::D3_VFS_STAGE_BYTES as u64 {
+        print("[spawn-srv] vfs copy: source exceeds staging bound\n");
+        return SPAWN_REPLY_TOO_BIG;
+    }
+    let (dtag, _, _) = vfs_stat(ep, &dst_nw);
+    if dtag == d3::D3_VFS_STAT {
+        print("[spawn-srv] vfs copy: destination exists\n");
+        return SPAWN_REPLY_VFS_EXISTS;
+    }
+    if dtag != d3::D3_OP_ERR {
+        vfs_drop();
+        return SPAWN_REPLY_VFS_UNAVAILABLE;
+    }
+    // Source -> VFS_IO_BUF: OPEN(READ) + one chunk stream + CLOSE.
+    let omsg = [d3::D3_VFS_OPEN, src_nw[0], src_nw[1], src_nw[2], src_nw[3], VFS_OPEN_READ];
+    if vfs_svc_send(ep, &omsg) != 0 {
+        vfs_drop();
+        return SPAWN_REPLY_VFS_UNAVAILABLE;
+    }
+    let mut rx = RecvOutput::new();
+    let handle = vfs_svc_recv(&mut rx);
+    if handle == d3::D3_OP_ERR {
+        print("[spawn-srv] vfs copy: open(READ) refused\n");
+        return SPAWN_REPLY_VFS_ERR;
+    }
+    if handle >= u64::MAX - 2 {
+        vfs_drop();
+        return SPAWN_REPLY_VFS_UNAVAILABLE;
+    }
+    let want = declared as usize;
+    let rmsg = [d3::D3_VFS_READ, handle, want as u64];
+    if vfs_svc_send(ep, &rmsg) != 0 {
+        vfs_close_quiet(ep, handle);
+        vfs_drop();
+        return SPAWN_REPLY_VFS_UNAVAILABLE;
+    }
+    let buf = unsafe { &mut *(&raw mut VFS_IO_BUF) };
+    // The chunk stride zero-pads the tail — the full buffer is the
+    // splice target (want+48 can exceed it otherwise); `want` clips
+    // the real bytes below, exactly like spawn_op_vfs_read.
+    let received = vfs_recv_chunk_stream(buf);
+    vfs_close_quiet(ep, handle);
+    if received == u64::MAX {
+        vfs_drop();
+        return SPAWN_REPLY_VFS_UNAVAILABLE;
+    }
+    let have = core::cmp::min(received as usize, want);
+    // Destination: CREATE declared to the source length, then WRITE
+    // the staged source bytes at offset 0 — a minted entry carries a
+    // zero-filled extent, so a partial-failure dst is honest zeroes,
+    // never stale bytes.
+    let cmsg = [
+        d3::D3_VFS_CREATE,
+        dst_nw[0],
+        dst_nw[1],
+        dst_nw[2],
+        dst_nw[3],
+        declared,
+    ];
+    if vfs_svc_send(ep, &cmsg) != 0 {
+        vfs_drop();
+        return SPAWN_REPLY_VFS_UNAVAILABLE;
+    }
+    let mut rx = RecvOutput::new();
+    let w0 = vfs_svc_recv(&mut rx);
+    if w0 != d3::D3_VFS_CREATE {
+        if w0 == d3::D3_OP_ERR {
+            return vfs_disambiguate_err(ep, &dst_nw, SPAWN_REPLY_VFS_EXISTS, SPAWN_REPLY_VFS_ERR);
+        }
+        vfs_drop();
+        return SPAWN_REPLY_VFS_UNAVAILABLE;
+    }
+    let omsg = [
+        d3::D3_VFS_OPEN,
+        dst_nw[0],
+        dst_nw[1],
+        dst_nw[2],
+        dst_nw[3],
+        VFS_OPEN_WRITE,
+    ];
+    if vfs_svc_send(ep, &omsg) != 0 {
+        vfs_drop();
+        return SPAWN_REPLY_VFS_UNAVAILABLE;
+    }
+    let mut rx = RecvOutput::new();
+    let dhandle = vfs_svc_recv(&mut rx);
+    if dhandle == d3::D3_OP_ERR {
+        print("[spawn-srv] vfs copy: open(WRITE) refused\n");
+        return SPAWN_REPLY_VFS_ERR;
+    }
+    if dhandle >= u64::MAX - 2 {
+        vfs_drop();
+        return SPAWN_REPLY_VFS_UNAVAILABLE;
+    }
+    if !vfs_stream_stage(ep, &buf[..have]) {
+        vfs_close_quiet(ep, dhandle);
+        vfs_drop();
+        return SPAWN_REPLY_VFS_UNAVAILABLE;
+    }
+    let wmsg = [d3::D3_VFS_WRITE, dhandle, have as u64];
+    if vfs_svc_send(ep, &wmsg) != 0 {
+        vfs_close_quiet(ep, dhandle);
+        vfs_drop();
+        return SPAWN_REPLY_VFS_UNAVAILABLE;
+    }
+    let mut rx = RecvOutput::new();
+    let w0 = vfs_svc_recv(&mut rx);
+    vfs_close_quiet(ep, dhandle);
+    if w0 == d3::D3_OP_DONE {
+        print("[spawn-srv] vfs copy committed\n");
+        return SPAWN_REPLY_OK;
+    }
+    if w0 == d3::D3_OP_ERR {
+        print("[spawn-srv] vfs copy: write commit refused\n");
+        return SPAWN_REPLY_VFS_ERR;
+    }
+    vfs_drop();
+    SPAWN_REPLY_VFS_UNAVAILABLE
+}
+
+/// `mv SRC DST`: the D3_VFS_RENAME commit — a pure metadata op on the
+/// mounted layout (the entry's inline name field is rewritten in the
+/// candidate superblock, persisted through the provider BEFORE the
+/// live table commits). The destination name rides the WCHUNK stage —
+/// the APPEND commit's operand shape — because two names can never
+/// fit one 8-word message. No extent moves: `df`'s tail high-water
+/// and the image's allocated bytes are identical before and after,
+/// and a live handle keeps its stable slot index. Refusals map
+/// post-facto exactly like delete's: STAT the source (miss ->
+/// NOT_FOUND) then the destination (hit -> VFS_EXISTS) — every
+/// other ERR is the honest VFS_ERR catch-all.
+fn spawn_op_vfs_rename(out: &RecvOutput) -> u64 {
+    let mut flat = [0u8; 48];
+    let (src_len, dst_len) = spawn_unpack_vfs_pair(out, &mut flat);
+    if src_len == 0 {
+        return SPAWN_REPLY_BAD_NAME;
+    }
+    if flat[..src_len] == flat[src_len..src_len + dst_len] {
+        print("[spawn-srv] vfs rename: src == dst\n");
+        return SPAWN_REPLY_BAD_NAME;
+    }
+    let ep = vfs_connect();
+    if ep == u64::MAX {
+        return SPAWN_REPLY_VFS_UNAVAILABLE;
+    }
+    let src_nw = vfs_name_words(&flat[..src_len]);
+    let dst_nw = vfs_name_words(&flat[src_len..src_len + dst_len]);
+    // Stage the destination name — one WCHUNK carries the <=32-byte
+    // wire bound whole; a dropped chunk only fails the commit's
+    // coverage check (fail-closed).
+    let mut dst_name = [0u8; VFS_NAME_MAX];
+    dst_name[..dst_len].copy_from_slice(&flat[src_len..src_len + dst_len]);
+    if !vfs_stream_stage(ep, &dst_name[..dst_len]) {
+        vfs_drop();
+        return SPAWN_REPLY_VFS_UNAVAILABLE;
+    }
+    let cmsg = [
+        d3::D3_VFS_RENAME,
+        src_nw[0],
+        src_nw[1],
+        src_nw[2],
+        src_nw[3],
+        dst_len as u64,
+    ];
+    if vfs_svc_send(ep, &cmsg) != 0 {
+        vfs_drop();
+        return SPAWN_REPLY_VFS_UNAVAILABLE;
+    }
+    let mut rx = RecvOutput::new();
+    let w0 = vfs_svc_recv(&mut rx);
+    if w0 == d3::D3_VFS_RENAME {
+        print("[spawn-srv] vfs rename ok\n");
+        return SPAWN_REPLY_OK;
+    }
+    if w0 == d3::D3_OP_ERR {
+        // Post-facto attribution: a source miss answers NOT_FOUND,
+        // an existing destination answers VFS_EXISTS — both probed
+        // AFTER the refusal so the verdict reports committed state.
+        let (stag, _, _) = vfs_stat(ep, &src_nw);
+        if stag == d3::D3_OP_ERR {
+            return SPAWN_REPLY_NOT_FOUND;
+        }
+        if stag != d3::D3_VFS_STAT {
+            vfs_drop();
+            return SPAWN_REPLY_VFS_UNAVAILABLE;
+        }
+        let (dtag, _, _) = vfs_stat(ep, &dst_nw);
+        if dtag == d3::D3_VFS_STAT {
+            return SPAWN_REPLY_VFS_EXISTS;
+        }
+        if dtag == d3::D3_OP_ERR {
+            return SPAWN_REPLY_VFS_ERR;
+        }
+        vfs_drop();
+        return SPAWN_REPLY_VFS_UNAVAILABLE;
+    }
+    vfs_drop();
+    SPAWN_REPLY_VFS_UNAVAILABLE
 }
 
 /// Bounded-wait variant of `libveridian::syscalls::ipc_reply_recv` for
@@ -9956,7 +10277,9 @@ fn shell_tab_complete(
         || raw_eq(cmd_buf_ptr, sp, &raw const *b"rm" as *const u8, 2)
         || raw_eq(cmd_buf_ptr, sp, &raw const *b"write" as *const u8, 5)
         || raw_eq(cmd_buf_ptr, sp, &raw const *b"append" as *const u8, 6)
-        || raw_eq(cmd_buf_ptr, sp, &raw const *b"stat" as *const u8, 4);
+        || raw_eq(cmd_buf_ptr, sp, &raw const *b"stat" as *const u8, 4)
+        || raw_eq(cmd_buf_ptr, sp, &raw const *b"cp" as *const u8, 2)
+        || raw_eq(cmd_buf_ptr, sp, &raw const *b"mv" as *const u8, 2);
     if !verb_ok {
         return;
     }
@@ -11333,6 +11656,219 @@ fn shell_stat_command(shell_shmem: *mut SharedBuffer, mut arg_ptr: *const u8, mu
     }
 }
 
+/// `cp SRC DST` / `mv SRC DST` — the two-name file verbs, one shared
+/// front-end (`op` picks SPAWN_OP_VFS_COPY=16 or SPAWN_OP_VFS_RENAME=17).
+/// Request wire shape is the write path's flat region verbatim:
+/// words[0] = src_len | dst_len<<32, words[1..7) = src bytes ++ dst
+/// bytes, bounded 48 total. `cp` copies bytes through the svc staging
+/// (READ the source end-to-end, CREATE+WRITE the destination — a real
+/// tail extent); `mv` is the format-level rename — one superblock
+/// sector, no extent moves. Both refuse a same-name pair and an
+/// existing destination (the flat layout has no replace/truncate).
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_cp_mv_command(
+    shell_shmem: *mut SharedBuffer,
+    verb_ptr: *const u8,
+    verb_len: usize,
+    op: u64,
+    cmd_ptr: *const u8,
+    cmd_len: usize,
+) {
+    // The dispatcher hands over the whole line; the argument span is
+    // everything past the verb (shell_file_data_args trims the space
+    // run itself) — keeping the slice here instead of per-arm in
+    // execute_command keeps the dispatcher's frame flat: the shell
+    // runs on ONE 4 KiB stack page and the dmesg chain's guard margin
+    // measured under 0x60 bytes, so per-arm locals in the dispatch
+    // switch cost real guard headroom.
+    let arg_ptr = (cmd_ptr as usize + verb_len) as *const u8;
+    let arg_len = if cmd_len > verb_len { cmd_len - verb_len } else { 0 };
+    let (src_ptr, src_len, dst_ptr, dst_len) = shell_file_data_args(arg_ptr, arg_len);
+    if src_len == 0 || dst_len == 0 {
+        shell_write_str(shell_shmem, &raw const *b"usage: " as *const u8, 7);
+        shell_echo_span(shell_shmem, verb_ptr, verb_len);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b" <src> <dst>\r\n" as *const u8,
+            14,
+        );
+        return;
+    }
+    if shell_vfs_name_scan(src_ptr, src_len) == 0
+        || shell_vfs_name_scan(dst_ptr, dst_len) == 0
+    {
+        shell_echo_span(shell_shmem, verb_ptr, verb_len);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b": invalid name (A-Z a-z 0-9 _ . -, max 32)\r\n" as *const u8,
+            44,
+        );
+        return;
+    }
+    if raw_eq(src_ptr, src_len, dst_ptr, dst_len) {
+        shell_echo_span(shell_shmem, verb_ptr, verb_len);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b": source and destination are the same\r\n" as *const u8,
+            39,
+        );
+        return;
+    }
+    if src_len + dst_len > 48 {
+        shell_echo_span(shell_shmem, verb_ptr, verb_len);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b": src+dst exceeds the 48-byte wire limit\r\n" as *const u8,
+            42,
+        );
+        return;
+    }
+    // words[0] = src_len|dst_len<<32; words[1..7] = flat src ++ dst —
+    // the 48-byte region spawn_unpack_vfs_pair reads back.
+    let mut words_raw = core::mem::MaybeUninit::<[u64; 7]>::uninit();
+    let words_ptr = words_raw.as_mut_ptr() as *mut u64;
+    let mut wi = 0usize;
+    while wi < 7 {
+        unsafe { asm_write_u64((words_ptr as usize + wi * 8) as *mut u64, 0) };
+        wi += 1;
+    }
+    unsafe {
+        asm_write_u64(
+            words_ptr,
+            (src_len as u64) | ((dst_len as u64) << 32),
+        )
+    };
+    let mut i = 0usize;
+    while i < src_len {
+        let c = unsafe { asm_read_u8((src_ptr as usize + i) as *const u8) };
+        let wptr = (words_ptr as usize + 8 + (i / 8) * 8) as *mut u64;
+        let cur = unsafe { asm_read_u64(wptr) };
+        unsafe { asm_write_u64(wptr, cur | ((c as u64) << ((i % 8) * 8))) };
+        i += 1;
+    }
+    let mut j = 0usize;
+    while j < dst_len {
+        let c = unsafe { asm_read_u8((dst_ptr as usize + j) as *const u8) };
+        let bi = src_len + j;
+        let wptr = (words_ptr as usize + 8 + (bi / 8) * 8) as *mut u64;
+        let cur = unsafe { asm_read_u64(wptr) };
+        unsafe { asm_write_u64(wptr, cur | ((c as u64) << ((bi % 8) * 8))) };
+        j += 1;
+    }
+    let mut out_raw = core::mem::MaybeUninit::<[u64; 16]>::uninit();
+    let out_ptr = out_raw.as_mut_ptr() as *mut u64;
+    let mut oi = 0usize;
+    while oi < 16 {
+        unsafe { asm_write_u64((out_ptr as usize + oi * 8) as *mut u64, 0) };
+        oi += 1;
+    }
+    let reply = shell_ipc_call(
+        12,
+        op,
+        0x5255_4E00,
+        7,
+        words_ptr as u64,
+        out_ptr as u64,
+        SHELL_SPAWN_CALL_US,
+    );
+    if reply == SYS_ERR_IPC_TIMEOUT {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"spawn call timed out\r\n" as *const u8,
+            22,
+        );
+    } else if reply == u64::MAX {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"spawn call transport error\r\n" as *const u8,
+            28,
+        );
+    } else if reply == 0 {
+        shell_echo_span(shell_shmem, verb_ptr, verb_len);
+        shell_write_str(shell_shmem, &raw const *b": '" as *const u8, 3);
+        shell_echo_span(shell_shmem, src_ptr, src_len);
+        shell_write_str(shell_shmem, &raw const *b"' -> '" as *const u8, 6);
+        shell_echo_span(shell_shmem, dst_ptr, dst_len);
+        shell_write_str(shell_shmem, &raw const *b"'\r\n" as *const u8, 3);
+    } else if reply == 1 {
+        shell_echo_span(shell_shmem, verb_ptr, verb_len);
+        shell_write_str(shell_shmem, &raw const *b": '" as *const u8, 3);
+        shell_echo_span(shell_shmem, src_ptr, src_len);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"' not found\r\n" as *const u8,
+            13,
+        );
+    } else if reply == 14 {
+        shell_echo_span(shell_shmem, verb_ptr, verb_len);
+        shell_write_str(shell_shmem, &raw const *b": '" as *const u8, 3);
+        shell_echo_span(shell_shmem, dst_ptr, dst_len);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"' already exists\r\n" as *const u8,
+            18,
+        );
+    } else if reply == 10 {
+        shell_echo_span(shell_shmem, verb_ptr, verb_len);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b": source exceeds the 2048-byte stage bound\r\n" as *const u8,
+            44,
+        );
+    } else if reply == 4 {
+        shell_echo_span(shell_shmem, verb_ptr, verb_len);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b": invalid file name\r\n" as *const u8,
+            21,
+        );
+    } else if reply == 13 {
+        shell_echo_span(shell_shmem, verb_ptr, verb_len);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b": vfs service unavailable\r\n" as *const u8,
+            27,
+        );
+    } else if reply == 16 {
+        shell_echo_span(shell_shmem, verb_ptr, verb_len);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b": vfs refused (see serial log)\r\n" as *const u8,
+            32,
+        );
+    } else {
+        shell_echo_span(shell_shmem, verb_ptr, verb_len);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b": spawn service unavailable\r\n" as *const u8,
+            29,
+        );
+    }
+}
+
+/// `mkdir`/`rmdir` — a documented REFUSAL, not an op. The audit is the
+/// honest answer: VRD1FS is a flat, fixed six-entry layout — the
+/// superblock entry carries {name, lba_start, byte_len, writable} and
+/// nothing else, there is no directory node type, and the mount probe
+/// rejects '/' inside a name outright. Nothing to mint, so the verb
+/// refuses at the shell with the reason printed rather than emulating
+/// a directory as a file (which would poison `ls`'s honest listing).
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_mkdir_command(
+    shell_shmem: *mut SharedBuffer,
+    verb_ptr: *const u8,
+    verb_len: usize,
+) {
+    shell_echo_span(shell_shmem, verb_ptr, verb_len);
+    shell_write_str(
+        shell_shmem,
+        &raw const *b": VRD1FS is a flat layout - no directories\r\n" as *const u8,
+        44,
+    );
+}
+
 /// `help <topic>`: per-command detail. Aliases fold into their primary
 /// topic so `help lsinit` and `help ls` answer the same thing.
 #[inline(never)]
@@ -11432,6 +11968,29 @@ fn shell_help_topic(shell_shmem: *mut SharedBuffer, topic_ptr: *const u8, topic_
                 as *const u8,
             91,
         );
+    } else if raw_eq(topic_ptr, topic_len, &raw const *b"cp" as *const u8, 2) {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  cp - copy a file on the mounted volume\r\n  usage: cp <src> <dst>  (read+write via the vfs service; dst must not exist)\r\n"
+                as *const u8,
+            121,
+        );
+    } else if raw_eq(topic_ptr, topic_len, &raw const *b"mv" as *const u8, 2) {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  mv - rename a file on the mounted volume\r\n  usage: mv <src> <dst>  (metadata only; dst must not exist)\r\n"
+                as *const u8,
+            106,
+        );
+    } else if raw_eq(topic_ptr, topic_len, &raw const *b"mkdir" as *const u8, 5)
+        || raw_eq(topic_ptr, topic_len, &raw const *b"rmdir" as *const u8, 5)
+    {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  mkdir - refuses: VRD1FS is a flat layout, no directory node type\r\n  usage: mkdir  (file ops: 'help cp', 'help mv', 'help write')\r\n"
+                as *const u8,
+            132,
+        );
     } else if raw_eq(topic_ptr, topic_len, &raw const *b"tasks" as *const u8, 5)
         || raw_eq(topic_ptr, topic_len, &raw const *b"threads" as *const u8, 7)
     {
@@ -11519,6 +12078,51 @@ fn shell_help_topic(shell_shmem: *mut SharedBuffer, topic_ptr: *const u8, topic_
             16,
         );
     }
+}
+
+/// cp/mv/mkdir/rmdir dispatch, held OUT of `execute_command`'s frame:
+/// the shell runs on ONE auto-provisioned 4 KiB stack page + guard
+/// (SYS_TCB_CONFIGURE) and the deepest measured chain —
+/// `shell_main -> execute_command -> shell_dmesg -> shell_syscall` —
+/// left under 0x60 bytes of guard headroom, so new matching code in
+/// the dispatch switch costs real overflow risk. Returns `true` when
+/// the verb matched (and handled, including the flat-format mkdir
+/// refusal) — `false` lets the caller's else-if chain continue.
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_pair_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: usize) -> bool {
+    if raw_starts_with(cmd_ptr, cmd_len, &raw const *b"cp" as *const u8, 2)
+        && (cmd_len == 2
+            || unsafe { asm_read_u8((cmd_ptr as usize + 2) as *const u8) } == b' ')
+    {
+        // SPAWN_OP_VFS_COPY — client-side read+write through the svc.
+        shell_cp_mv_command(shell_shmem, &raw const *b"cp" as *const u8, 2, 16, cmd_ptr, cmd_len);
+        return true;
+    }
+    if raw_starts_with(cmd_ptr, cmd_len, &raw const *b"mv" as *const u8, 2)
+        && (cmd_len == 2
+            || unsafe { asm_read_u8((cmd_ptr as usize + 2) as *const u8) } == b' ')
+    {
+        // SPAWN_OP_VFS_RENAME — the format-level rename (metadata only).
+        shell_cp_mv_command(shell_shmem, &raw const *b"mv" as *const u8, 2, 17, cmd_ptr, cmd_len);
+        return true;
+    }
+    if raw_starts_with(cmd_ptr, cmd_len, &raw const *b"mkdir" as *const u8, 5)
+        && (cmd_len == 5
+            || unsafe { asm_read_u8((cmd_ptr as usize + 5) as *const u8) } == b' ')
+    {
+        // VRD1FS is flat — a documented refusal, never an emulation.
+        shell_mkdir_command(shell_shmem, &raw const *b"mkdir" as *const u8, 5);
+        return true;
+    }
+    if raw_starts_with(cmd_ptr, cmd_len, &raw const *b"rmdir" as *const u8, 5)
+        && (cmd_len == 5
+            || unsafe { asm_read_u8((cmd_ptr as usize + 5) as *const u8) } == b' ')
+    {
+        shell_mkdir_command(shell_shmem, &raw const *b"rmdir" as *const u8, 5);
+        return true;
+    }
+    false
 }
 
 #[inline(never)]
@@ -11610,6 +12214,24 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
             &raw const *b"  rm <name>     Delete a file (busy if a handle is open)\r\n"
                 as *const u8,
             58,
+        );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  cp <src> <dst>  Copy a file on the mounted volume\r\n"
+                as *const u8,
+            53,
+        );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  mv <src> <dst>  Rename a file (metadata only, no copy)\r\n"
+                as *const u8,
+            58,
+        );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  mkdir|rmdir   (refuses: VRD1FS is flat - no directories)\r\n"
+                as *const u8,
+            60,
         );
         shell_write_str(
             shell_shmem,
@@ -11748,6 +12370,12 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
     {
         // SPAWN_OP_VFS_VSTAT — the mounted layout's capacity/free tail.
         shell_svc_dump(shell_shmem, 15);
+    } else if shell_pair_command(shell_shmem, cmd_ptr, cmd_len) {
+        // cp/mv/mkdir/rmdir handled inside — delegated as ONE arm so
+        // the matching code and its locals live in a separate frame:
+        // execute_command's own frame must stay at the pre-change
+        // baseline (the shell runs on ONE 4 KiB stack page and the
+        // `dmesg` chain's guard margin measured under 0x60 bytes).
     } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"ver" as *const u8, 3)
         || raw_eq(cmd_ptr, cmd_len, &raw const *b"uname" as *const u8, 5)
     {
@@ -13079,10 +13707,25 @@ fn validate_console_and_shell() -> bool {
     }
     con_tcb = true;
 
+    // Explicit 8-page console stack (see CPTR_CON_STACK_FRAME_BASE):
+    // the auto-provisioned 4 KiB page was measured under 0x60 bytes
+    // from its guard on the deepest shell chain, and the console's
+    // c2p drain shares the same one-page budget.
+    let mut con_spi = 0u64;
+    while con_spi < CON_STACK_PAGES {
+        let slot = CPTR_CON_STACK_FRAME_BASE + con_spi;
+        let vaddr = CON_STACK_VADDR + con_spi * 4096;
+        if retype_phase6_frame(slot) == u64::MAX
+            || vspace_map_frame(slot, con_vspace, vaddr, FRAME_MAP_WRITE) == u64::MAX
+        {
+            con_fail!("[init] console stack frame map failed\n");
+        }
+        con_spi += 1;
+    }
     let con_stack = tcb_configure(
         CPTR_CON_TCB,
         console_server_entry_addr(),
-        0,
+        CON_STACK_VADDR + CON_STACK_PAGES * 4096,
         con_vspace,
         CPTR_CON_CSPACE_ROOT,
     );
@@ -13111,10 +13754,25 @@ fn validate_console_and_shell() -> bool {
     }
     shell_tcb = true;
 
+    // Explicit 8-page shell stack (see CPTR_SHELL_STACK_FRAME_BASE):
+    // `dmesg`'s render chain overflowed the 4 KiB auto-provision
+    // twice - fault_addr == RSP inside shell_syscall - so the stack
+    // is provisioned here, not by the kernel's default page.
+    let mut shell_spi = 0u64;
+    while shell_spi < SHELL_STACK_PAGES {
+        let slot = CPTR_SHELL_STACK_FRAME_BASE + shell_spi;
+        let vaddr = SHELL_STACK_VADDR + shell_spi * 4096;
+        if retype_phase6_frame(slot) == u64::MAX
+            || vspace_map_frame(slot, shell_vspace, vaddr, FRAME_MAP_WRITE) == u64::MAX
+        {
+            con_fail!("[init] shell stack frame map failed\n");
+        }
+        shell_spi += 1;
+    }
     let shell_stack = tcb_configure(
         CPTR_SHELL_TCB,
         shell_entry_addr(),
-        0,
+        SHELL_STACK_VADDR + SHELL_STACK_PAGES * 4096,
         shell_vspace,
         CPTR_SHELL_CSPACE_ROOT,
     );
@@ -13155,6 +13813,22 @@ fn validate_console_and_shell() -> bool {
             break;
         }
         spi += 1;
+    }
+    // Lane-02 r6: claim CPTR_SPAWN_VFS_ENDPOINT eagerly, beside the
+    // spawn-srv stack mints. The session cptr used to mint lazily
+    // inside vfs_connect - fine while its slot was unique, but the
+    // constant originally overlapped lane-05's gcp-agent stack base
+    // (2120): whichever subsystem minted first won and the loser ran
+    // degraded all boot (observed: gcp took 2120, every `ls` fell to
+    // the initramfs fallback after SYS_RETYPE "destination slot
+    // already occupied"). The slot is renumbered into the 2136..2149
+    // gap and minted here - the same instant the stack frames take
+    // 2100..2115 - so a kernel first-fit IPC-cap deposit (lowest free
+    // slot >= 16) can never claim it either. A refusal stays
+    // non-fatal: READY remains clear and vfs_connect's lazy mint
+    // still retries per call, exactly as before.
+    if retype_endpoint_from(CPTR_FRAME_UNTYPED, CPTR_SPAWN_VFS_ENDPOINT) != u64::MAX {
+        unsafe { *(&raw mut SPAWN_VFS_SESSION_READY) = true; }
     }
     let spawn_svc_ok = spawn_stack_ok
         && retype_endpoint(CPTR_SPAWN_ENDPOINT) != u64::MAX
