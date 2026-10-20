@@ -61,7 +61,12 @@ mod tests {
             t.notification_bits = 0xDEAD;
             t.ipc_deadline = 0xFFFF;
             t.ipc_timed_out = true;
+            // Lane-07 (reply-pin split): `reply_thread` is the
+            // server-side obligation — a LIVE pin that must survive
+            // (the thread owes thread 5 a reply). `reply_server` is the
+            // caller-side wait pin — always residue on a running thread.
             t.reply_thread = Some(5);
+            t.reply_server = Some(9);
         });
     }
 
@@ -74,6 +79,7 @@ mod tests {
             assert_eq!(t.notification_bits, 0, "notification bits drained");
             assert_eq!(t.ipc_deadline, 0, "stale deadline drained");
             assert!(!t.ipc_timed_out, "stale timeout flag drained");
+            assert_eq!(t.reply_server, None, "caller-side reply pin drained");
         });
     }
 
@@ -93,7 +99,9 @@ mod tests {
         assert!(matches!(r, ReceiveResult::Blocked));
         tcb(1, |t| assert_eq!(t.state, ThreadState::BlockedOnReceive));
         assert_drained(1);
-        // The reply pin survives: a server mid-chain may still owe us.
+        // The SERVER-side reply pin survives: a mid-chain server still
+        // owes thread 5 a reply — a live obligation, not wait residue.
+        // (The caller-side `reply_server` pin was drained above.)
         tcb(1, |t| assert_eq!(t.reply_thread, Some(5)));
         // And it is actually linked — reachable by a later sender's pop.
         assert_eq!(ep.recv_head(), Some(1));
@@ -224,11 +232,18 @@ mod tests {
         for drain in [
             "entry.tcb.pending_ipc = None",
             "entry.tcb.pending_send_error = None",
-            "entry.tcb.reply_thread = None",
+            "entry.tcb.reply_server = None",
             "entry.tcb.notification_bits = 0",
         ] {
             assert!(body.contains(drain), "take_ipc_timeout must drain {drain}");
         }
+        // Lane-07 (reply-pin split): the SERVER-side pin
+        // `reply_thread` must NOT be drained — a thread whose nested
+        // call timed out still owes its own caller the reply.
+        assert!(
+            !body.contains("entry.tcb.reply_thread = None"),
+            "take_ipc_timeout must NOT drain the server-side reply pin"
+        );
         // And the drain must live inside the timed-out edge — a
         // non-timeout resume keeps its fields for the normal consume
         // paths (reply_thread is a live obligation there).

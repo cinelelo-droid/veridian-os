@@ -515,7 +515,12 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         unsafe {
             crate::sched::scheduler::LAST_SWITCHED_OUT[cpu] = Some(current_idx);
         }
-        current_entry.tcb.reply_thread = Some(receiver_idx);
+        // Lane-07 (reply-pin split): caller-side pin is `reply_server`
+        // (the awaited server); receiver-side `reply_thread` is the owed
+        // reply. A server that is itself mid-service (its own
+        // `reply_thread` naming ITS caller) can now nested-CALL without
+        // losing the obligation.
+        current_entry.tcb.reply_server = Some(receiver_idx);
         receiver_entry.tcb.reply_thread = Some(current_idx);
         // C2-D3 (feature `pi-inheritance`): the caller now reply-waits on the
         // receiver — record the donation on the already-held entries. The
@@ -647,7 +652,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
 
         if !crate::ipc::reply_wait::belongs_to(
             client_entry.tcb.state,
-            client_entry.tcb.reply_thread,
+            client_entry.tcb.reply_server,
             current_idx,
         ) {
             // SEC-15: DEAD pairing -- the client left this reply wait
@@ -667,7 +672,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         // pairing leaves a client re-blocked in a *different* receive
         // wait that is also BlockedOnReceive; without this check the
         // reply would be injected into that wait's saved frame.
-        if client_entry.tcb.reply_thread != Some(current_idx) {
+        if client_entry.tcb.reply_server != Some(current_idx) {
             drop(client_lock);
             current_entry.tcb.reply_thread = Some(reply_idx);
             return 0;
@@ -977,7 +982,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         if next_paired {
             crate::ipc::reply_wait::begin(
                 &mut next_client_entry.tcb.state,
-                &mut next_client_entry.tcb.reply_thread,
+                &mut next_client_entry.tcb.reply_server,
                 current_idx,
             );
             current_entry.tcb.reply_thread = Some(next_client_idx);

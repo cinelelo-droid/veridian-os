@@ -250,6 +250,8 @@ fn dump(tick: u64, seq: u64, quiet: u64) {
                 putb(if t.pending_ipc.is_some() { b'1' } else { b'0' });
                 puts(b" rt=");
                 put_opt(t.reply_thread);
+                puts(b" rs=");
+                put_opt(t.reply_server);
                 puts(b" swp=");
                 put_opt_u8(t.switch_out_pending);
                 puts(b" on=");

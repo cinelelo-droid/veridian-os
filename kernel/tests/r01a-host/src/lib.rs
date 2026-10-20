@@ -1239,7 +1239,14 @@ pub mod sched {
             /// `begin_ipc_wait`/`take_ipc_timeout` drain.
             pub pending_ipc: Option<TestPendingIpc>,
             pub pending_send_error: Option<u64>,
+            /// Lane-07 (reply-pin split): `reply_thread` is the
+            /// SERVER-side "you owe this client a reply" pin only.
+            /// `reply_server` is the CLIENT-side "waiting on this
+            /// server's reply" pin — wait-instance state, drained by
+            /// `begin_ipc_wait`. The old single multiplexed field let a
+            /// nested SYS_CALL clobber an owed reply pin.
             pub reply_thread: Option<usize>,
+            pub reply_server: Option<usize>,
             /// The notification-word deposit consumed by the waiter on
             /// wake; `cap::space`'s DMA-domain owner-notification path
             /// writes it inside the `unblock_thread_at` confirm pin.
@@ -1278,6 +1285,7 @@ pub mod sched {
                     pending_ipc: None,
                     pending_send_error: None,
                     reply_thread: None,
+                    reply_server: None,
                     notification_bits: 0,
                     ipc_deadline: 0,
                     active_vcpu: core::sync::atomic::AtomicU64::new(0),
@@ -1295,12 +1303,16 @@ pub mod sched {
             /// staged notification bits, and the stale deadline/timeout
             /// pair. `reply_thread` is deliberately NOT drained: on a
             /// receiver it is the "you owe this client a reply" pin that
-            /// survives the wait that created it.
+            /// survives the wait that created it. `reply_server` (the
+            /// caller-side wait pin) IS drained — wait-instance state;
+            /// on a running thread it is always residue from a completed
+            /// or abandoned reply wait.
             pub fn begin_ipc_wait(&mut self) {
                 self.prev_blocked = None;
                 self.next_blocked = None;
                 self.pending_ipc = None;
                 self.pending_send_error = None;
+                self.reply_server = None;
                 self.notification_bits = 0;
                 self.ipc_deadline = 0;
                 self.ipc_timed_out = false;
@@ -7424,6 +7436,11 @@ pub mod lane07_service_lifecycle;
 // generation-gated wake after the lock), never wedge a caller on a
 // dead letter.
 pub mod lane07_revoke_drain;
+// Lane-07 (services): reply-pin split — `reply_thread` (server-side
+// owed pin) vs `reply_server` (client-side wait pin) regression
+// coverage for the nested-SYS_CALL clobber that produced
+// "SYS_REPLY_RECV: reply target N not waiting for server".
+pub mod lane07_reply_pin_split;
 
 // Lane 04 (linux-boot): kernel-stack-slot headroom guard -- the
 // contiguous unguarded KERNEL_STACKS layout means a downward underflow

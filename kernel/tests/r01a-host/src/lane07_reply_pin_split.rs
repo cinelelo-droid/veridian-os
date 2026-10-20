@@ -1,0 +1,260 @@
+// lane07_reply_pin_split.rs — lane-07 round-2: the reply-pin clobber.
+//
+// QEMU/lane-02 finding (`[SYSCALL] SYS_REPLY_RECV: reply target N not
+// waiting for server`): `Tcb::reply_thread` was ONE field carrying TWO
+// logical edges:
+//
+//   * server-side: "this server owes a reply to client C"  — set on
+//     SEND/CALL conversion, consumed+authenticated by SYS_REPLY_RECV;
+//   * client-side: "this caller waits on server S"         — set by
+//     SYS_CALL pairing, checked by reply_wait::belongs_to().
+//
+// A mid-service server that makes its OWN nested SYS_CALL (spawn-srv's
+// registry LOOKUP during the idle sweep was the avoidable instance; the
+// mechanism is general) had begin() overwrite the owed client idx with
+// the nested server idx — the reply pin was lost, the shell's reply
+// never came, and the caller wedged on its deadline.
+//
+// Fix (kernel layer — the multiplexed field was the bug, not the
+// endpoint topology and not a userspace sequencing rule): split the
+// edges into `reply_thread` (server-side owed pin) and `reply_server`
+// (client-side wait pin). These tests pin the separation end-to-end:
+// the clobber sequence cannot clobber anymore, every lifecycle path
+// drains the right field, and nothing still writes a caller pin into
+// the owed-pin field.
+
+use super::*;
+
+fn kernel_src(rel: &str) -> String {
+    std::fs::read_to_string(format!("{}/../../src/{}", env!("CARGO_MANIFEST_DIR"), rel))
+        .unwrap_or_else(|e| panic!("read {rel}: {e}"))
+}
+
+fn fn_body<'a>(src: &'a str, name: &str) -> &'a str {
+    let at = src.find(name).unwrap_or_else(|| panic!("fn {name}"));
+    let rest = &src[at..];
+    let end = rest
+        .find("\n}")
+        .map(|i| at + i)
+        .unwrap_or_else(|| panic!("fn {name} end"));
+    &src[at..end]
+}
+
+/// The exact clobber sequence, modelled on the production paths:
+///
+///   client(2) —SYS_CALL→ spawn-srv(5): spawn-srv's `reply_thread`
+///   is pinned to 2 while it services the request.
+///
+///   spawn-srv(5) —SYS_CALL→ registry(7) (vfs_resolve_idle shape):
+///   `reply_wait::begin` writes the caller-side pin into
+///   `reply_server` — the owed pin MUST NOT move.
+///
+///   registry replies → spawn-srv parks back on its endpoint →
+///   SYS_REPLY_RECV takes `reply_thread` → still `Some(2)` →
+///   belongs_to(2 waiting on 5) → the reply reaches the shell.
+///
+/// Under the old single-field design the begin() in step two
+/// overwrote `reply_thread` with 7: `take()` handed the server idx to
+/// the reply path, the auth check then failed ("reply target 7 not
+/// waiting for server"), and the reply was dropped.
+#[test]
+fn nested_call_preserves_the_owed_reply_pin() {
+    let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    reset_all();
+    let ep = endpoint(0).unwrap();
+
+    // client(2) parked on spawn-srv(5): reply-wait pin authenticates 5.
+    tcb(2, |t| {
+        reply_wait::begin(&mut t.state, &mut t.reply_server, 5);
+    });
+
+    // SEND/CALL conversion armed spawn-srv's server-side obligation.
+    tcb(5, |t| t.reply_thread = Some(2));
+
+    // spawn-srv makes its own nested SYS_CALL (registry lookup shape):
+    // the caller-side pin goes into `reply_server`.
+    tcb(5, |t| {
+        reply_wait::begin(&mut t.state, &mut t.reply_server, 7);
+        assert_eq!(
+            t.reply_thread,
+            Some(2),
+            "the owed client pin must survive the nested call — \
+             this is the field the old multiplexed design clobbered"
+        );
+        assert_eq!(t.reply_server, Some(7), "caller-side pin is separate");
+        assert_eq!(t.state, ThreadState::BlockedOnReceive);
+    });
+
+    // Registry replies: spawn-srv resumes, handles the lookup result,
+    // then re-parks on its service endpoint (ep.receive →
+    // begin_ipc_wait). The caller-side pin is drained as wait-instance
+    // residue; the owed pin survives.
+    assert!(matches!(ep.receive(5), ReceiveResult::Blocked));
+    tcb(5, |t| {
+        assert_eq!(t.reply_server, None, "wait pin drained on re-park");
+        assert_eq!(t.reply_thread, Some(2), "owed pin survives re-park");
+        assert_eq!(t.state, ThreadState::BlockedOnReceive);
+    });
+
+    // The client's pin is untouched throughout.
+    tcb_read(2, |t| assert_eq!(t.reply_server, Some(5)));
+
+    // SYS_REPLY_RECV: the server takes the owed pin, then
+    // authenticates the client is waiting on THIS server.
+    let target = tcb(5, |t| t.reply_thread.take());
+    assert_eq!(target, Some(2), "reply target is the client, not the registry");
+    let still_waiting = tcb_read(2, |t| {
+        reply_wait::belongs_to(t.state, t.reply_server, 5)
+    });
+    assert!(still_waiting, "client still waits on spawn-srv → reply lands");
+}
+
+/// The mis-target half of the old bug: after a completed nested call,
+/// a stale caller pin left in the same field SYS_REPLY_RECV reads was
+/// handed to the auth check as if it were a client idx
+/// ("reply target 7 not waiting for server"). Now `take()` on the
+/// owed pin returns None → pure receive, no misread, no dropped state.
+#[test]
+fn recv_after_completed_call_has_no_reply_to_misroute() {
+    let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    reset_all();
+    let ep = endpoint(0).unwrap();
+
+    // spawn-srv(5) just finished a registry call: caller-side residue
+    // only, no owed pin. begin_ipc_wait (via ep.receive) drains it.
+    tcb(5, |t| {
+        t.reply_server = Some(7);
+        t.reply_thread = None;
+    });
+    assert!(matches!(ep.receive(5), ReceiveResult::Blocked));
+
+    let target = tcb(5, |t| t.reply_thread.take());
+    assert_eq!(
+        target, None,
+        "no owed pin → REPLY_RECV is a pure receive, never a mis-target"
+    );
+}
+
+/// begin() does not disturb a live owed pin EVEN when both pins name
+/// threads — the separation is structural, not a sequencing rule.
+#[test]
+fn caller_wait_pin_and_owed_pin_coexist() {
+    let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    reset_all();
+
+    tcb(5, |t| {
+        t.reply_thread = Some(2); // owes client 2
+        reply_wait::begin(&mut t.state, &mut t.reply_server, 7);
+    });
+    tcb_read(5, |t| {
+        assert_eq!(t.reply_thread, Some(2));
+        assert_eq!(t.reply_server, Some(7));
+        assert!(reply_wait::belongs_to(t.state, t.reply_server, 7));
+        assert!(!reply_wait::belongs_to(t.state, t.reply_server, 2));
+    });
+}
+
+// ─── Source-level pins on the production paths ──────────────────────
+
+/// The TCB carries two fields; begin_ipc_wait drains only the
+/// wait-instance one.
+#[test]
+fn kernel_tcb_declares_split_reply_pins() {
+    let tcb = kernel_src("sched/tcb.rs");
+    assert!(
+        tcb.contains("pub reply_thread: Option<usize>"),
+        "server-side owed pin field"
+    );
+    assert!(
+        tcb.contains("pub reply_server: Option<usize>"),
+        "client-side wait pin field"
+    );
+    let body = fn_body(&tcb, "fn begin_ipc_wait");
+    assert!(
+        body.contains("self.reply_server = None"),
+        "re-park drains the caller-side wait pin"
+    );
+    assert!(
+        !body.contains("self.reply_thread = None"),
+        "re-park preserves the server-side owed pin"
+    );
+}
+
+/// Every caller-side begin() pairs `reply_server`; NO path may write a
+/// caller pin into `reply_thread` again (that is the clobber).
+#[test]
+fn kernel_caller_pairing_never_touches_the_owed_pin() {
+    let src = kernel_src("syscall/mod.rs");
+    let begins = src.matches("reply_wait::begin(").count();
+    let client_begins = src.matches("&mut tcb.reply_server").count();
+    let owed_writes = src.matches("&mut tcb.reply_thread").count();
+    assert!(
+        client_begins >= 6,
+        "all {begins} begin() sites must pair reply_server, found {client_begins}"
+    );
+    assert_eq!(
+        owed_writes, 0,
+        "no path may pair a caller wait via reply_thread — that was the clobber"
+    );
+    // The reply path takes the OWED pin, then authenticates via the
+    // client's WAIT pin.
+    assert!(src.contains("tcb.reply_thread.take()"), "REPLY_RECV consumes the owed pin");
+    assert!(
+        src.contains("reply_wait::belongs_to(tcb.state, tcb.reply_server"),
+        "reply auth reads the client's wait pin"
+    );
+}
+
+/// Timeout abandon drains the WAIT pin but preserves the OWED pin —
+/// a thread whose nested call timed out still owes its own caller.
+#[test]
+fn kernel_timeout_drains_only_the_wait_pin() {
+    let sched = kernel_src("sched/scheduler.rs");
+    let body = fn_body(&sched, "pub fn take_ipc_timeout");
+    assert!(body.contains("entry.tcb.reply_server = None"));
+    assert!(
+        !body.contains("entry.tcb.reply_thread = None"),
+        "timeout must not cancel the thread's owed reply"
+    );
+}
+
+/// The death sweep releases BOTH edges: callers waiting on the dead
+/// server get their wait pin failed; servers that owed the dead client
+/// drop the now-undeliverable obligation.
+#[test]
+fn kernel_death_sweep_clears_both_pin_roles() {
+    let sched = kernel_src("sched/scheduler.rs");
+    let body = fn_body(&sched, "fn fail_dead_ipc_peers");
+    assert!(
+        body.contains("entry.tcb.reply_server == Some(dying_idx)"),
+        "callers bound to the dead server"
+    );
+    assert!(
+        body.contains("entry.tcb.reply_thread == Some(dying_idx)"),
+        "servers owing a reply to the dead client"
+    );
+    let del = fn_body(&sched, "pub fn delete_thread");
+    assert!(del.contains("thread.reply_server = None"));
+    assert!(del.contains("thread.reply_thread = None"));
+}
+
+/// Fast/slow path parity: the arch fastpath pairs the same way as the
+/// generic path — caller wait pin into `reply_server`, owed pin into
+/// `reply_thread`.
+#[test]
+fn kernel_fastpath_pairs_the_same_two_fields() {
+    let fast = kernel_src("arch/x86_64/syscall.rs");
+    assert!(
+        fast.contains("current_entry.tcb.reply_server = Some(receiver_idx)"),
+        "fastpath CALL pairs the caller's wait pin"
+    );
+    assert!(
+        fast.contains("receiver_entry.tcb.reply_thread = Some(current_idx)"),
+        "fastpath conversion arms the server's owed pin"
+    );
+    assert!(
+        fast.contains("reply_wait::belongs_to(\n                                    current_entry.tcb.state,\n                                    current_entry.tcb.reply_server,")
+            || fast.contains("current_entry.tcb.reply_server,\n                                    current_idx,"),
+        "fastpath reply auth reads the caller's wait pin"
+    );
+}
