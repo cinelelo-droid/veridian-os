@@ -322,6 +322,325 @@ pub fn build_dhcp_discover(src_mac: &[u8; 6], xid: u32) -> [u8; DHCP_FRAME_LEN] 
     f
 }
 
+// ── Round-3: IP-layer proof (DHCP OFFER parse + ICMP echo round-trip) ───────
+//
+// Closing an honest IP loop on SLIRP instead of "frames moved":
+//
+//   1. rx-parse SLIRP's DHCPOFFER (eth 0x0800 → IPv4/UDP 67→68 → BOOTP
+//      op=2) — the offered yiaddr + gateway become the ping endpoints.
+//   2. tx a real ICMPv4 echo-request to the gateway (IPv4 + ICMP
+//      checksums computed here — `ip_checksum`), rx-parse the
+//      echo-REPLY and validate src ip == offered gw.
+//   3. ARP honesty: the echo request's dst MAC prefers the gateway MAC
+//      observed in SLIRP's ARP reply; [`SLIRP_GATEWAY_MAC`] is the
+//      documented fallback (SLIRP hard-wires 52:55:0a:00:02:02 on
+//      10.0.2.2). An ARP request aimed at our address is answered with a
+//      real ARP reply so SLIRP can resolve us even if its cache missed
+//      our original probe.
+//
+// Everything below stays pure byte arithmetic over a frame slice — the
+// r01a host suite runs the same code the boot path asserts on.
+
+/// QEMU SLIRP's fixed gateway MAC (the emulated router on 10.0.2.2).
+/// Used only when no ARP reply was observed to pin it.
+pub const SLIRP_GATEWAY_MAC: [u8; 6] = [0x52, 0x55, 0x0a, 0x00, 0x02, 0x02];
+
+/// BOOTP transaction id the DISCOVER was sent with — an OFFER is ours
+/// only when its xid matches (SLIRP echoes it back).
+pub const DHCP_XID: u32 = 0x3903_F326;
+
+/// Ethertype IPv4.
+pub const ETHERTYPE_IPV4: u16 = 0x0800;
+
+/// tx-region slot offsets inside the 1 KiB tx payload region
+/// (`TX_FRAME_OFF..+TX_FRAME_CAP`): ARP request (54 B), DHCP discover
+/// (304 B — the only slot wider than 0x100), ARP reply (54 B), ICMP
+/// echo request (86 B). Non-overlapping and in-bounds, asserted by the
+/// `tx_slots_fit_region` host test.
+pub const TX_SLOT_ARP_REQ: u64 = 0x000;
+pub const TX_SLOT_DHCP: u64 = 0x200;
+pub const TX_SLOT_ARP_REPLY: u64 = 0x340;
+pub const TX_SLOT_ICMP: u64 = 0x380;
+
+/// Ethertype of a frame whose first byte is the ethernet dst MAC
+/// (callers pass the rx buffer *past* the virtio-net header).
+pub fn frame_ethertype(frame: &[u8]) -> Option<u16> {
+    if frame.len() < 14 {
+        return None;
+    }
+    Some(u16::from_be_bytes([frame[12], frame[13]]))
+}
+
+/// Parsed+validated IPv4 header view over a frame that starts at the
+/// ethernet header: `(ihl_bytes, proto, src_ip, dst_ip, total_len)`.
+/// Refuses non-IPv4, truncated, or checksum-invalid headers — a frame
+/// that fails here is malformed, not evidence.
+fn ipv4_header(frame: &[u8]) -> Option<(usize, u8, [u8; 4], [u8; 4], usize)> {
+    if frame.len() < 14 + 20 {
+        return None;
+    }
+    if frame_ethertype(frame) != Some(ETHERTYPE_IPV4) {
+        return None;
+    }
+    if frame[14] >> 4 != 4 {
+        return None;
+    }
+    let ihl = ((frame[14] & 0x0F) as usize) * 4;
+    if ihl < 20 || frame.len() < 14 + ihl {
+        return None;
+    }
+    let total = u16::from_be_bytes([frame[16], frame[17]]) as usize;
+    // total_len must cover its own header and fit inside the rx frame.
+    if total < ihl || frame.len() < 14 + total {
+        return None;
+    }
+    // Ones-complement over the header including its checksum field
+    // must fold to zero — the wire proof the header arrived intact.
+    if ip_checksum(&frame[14..14 + ihl]) != 0 {
+        return None;
+    }
+    Some((
+        ihl,
+        frame[14 + 9],
+        [frame[26], frame[27], frame[28], frame[29]],
+        [frame[30], frame[31], frame[32], frame[33]],
+        total,
+    ))
+}
+
+/// A parsed ARP packet (frame starts at the ethernet header). IPv4-over-
+/// ethernet shape only — htype=1/ptype=0x0800/hlen=6/plen=4 or `None`.
+pub struct ArpPacket {
+    /// oper: 1=request, 2=reply.
+    pub oper: u16,
+    /// sender hardware + protocol address.
+    pub sha: [u8; 6],
+    pub spa: [u8; 4],
+    /// target hardware + protocol address.
+    pub tha: [u8; 6],
+    pub tpa: [u8; 4],
+}
+
+/// Parse an ARP frame; `None` unless it is a well-formed
+/// ethernet/IPv4 ARP packet of at least the canonical 42 bytes.
+pub fn parse_arp(frame: &[u8]) -> Option<ArpPacket> {
+    if frame.len() < ARP_FRAME_LEN {
+        return None;
+    }
+    if frame_ethertype(frame) != Some(ETHERTYPE_ARP) {
+        return None;
+    }
+    let htype = u16::from_be_bytes([frame[14], frame[15]]);
+    let ptype = u16::from_be_bytes([frame[16], frame[17]]);
+    if htype != 1 || ptype != ETHERTYPE_IPV4 || frame[18] != 6 || frame[19] != 4 {
+        return None;
+    }
+    let mut sha = [0u8; 6];
+    let mut tha = [0u8; 6];
+    sha.copy_from_slice(&frame[22..28]);
+    tha.copy_from_slice(&frame[32..38]);
+    Some(ArpPacket {
+        oper: u16::from_be_bytes([frame[20], frame[21]]),
+        sha,
+        spa: [frame[28], frame[29], frame[30], frame[31]],
+        tha,
+        tpa: [frame[38], frame[39], frame[40], frame[41]],
+    })
+}
+
+/// Build a unicast ARP reply: dst=`dst_mac`, oper=2, sha/spa = our
+/// mac/ip, tha/tpa = the requester's. Our IP is the DHCP-offered yiaddr
+/// when known, else the SLIRP guest constant (SLIRP only ever probes
+/// 10.0.2.15 on this fabric).
+pub fn build_arp_reply(
+    src_mac: &[u8; 6],
+    src_ip: [u8; 4],
+    dst_mac: &[u8; 6],
+    dst_ip: [u8; 4],
+) -> [u8; ARP_FRAME_LEN] {
+    let mut f = build_arp_request(src_mac, src_ip, dst_ip);
+    // Retarget the ethernet header + flip oper + fill tha.
+    f[0..6].copy_from_slice(dst_mac);
+    f[20..22].copy_from_slice(&2u16.to_be_bytes()); // oper = reply
+    f[32..38].copy_from_slice(dst_mac); // tha
+    f
+}
+
+/// What the DHCPOFFER told us: the leased address and the gateway to
+/// ping (router option / siaddr / packet source — first truth wins).
+pub struct DhcpOffer {
+    /// yiaddr — the lease SLIRP granted us (10.0.2.5-ish; QEMU default
+    /// dhcpstart yields 10.0.2.15).
+    pub yiaddr: [u8; 4],
+    /// The gateway the offer names (option 3 router preferred, then a
+    /// nonzero siaddr, then the IP source the reply came from).
+    pub gateway: [u8; 4],
+}
+
+/// Parse a DHCPOFFER out of an IPv4 frame (starts at the ethernet
+/// header). Strict: IPv4 checksum-verified header, UDP 67→68, BOOTP
+/// op=2, xid == `want_xid`, nonzero yiaddr. The option parser runs only
+/// when the magic cookie is present (older SLIRP emits a bare BOOTP
+/// reply — still a valid offer); when option 53 appears it must say
+/// OFFER (2). `None` on anything else.
+pub fn parse_dhcp_offer(frame: &[u8], want_xid: u32) -> Option<DhcpOffer> {
+    let (ihl, proto, src_ip, _dst, total) = ipv4_header(frame)?;
+    if proto != 17 {
+        return None; // UDP
+    }
+    let udp = 14 + ihl;
+    if total < ihl + 8 {
+        return None;
+    }
+    if u16::from_be_bytes([frame[udp], frame[udp + 1]]) != 67
+        || u16::from_be_bytes([frame[udp + 2], frame[udp + 3]]) != 68
+    {
+        return None;
+    }
+    let b = udp + 8; // bootp fixed fields
+    if total < ihl + 8 + BOOTP_FIXED {
+        return None;
+    }
+    if frame[b] != 2 {
+        return None; // BOOTREPLY
+    }
+    if u32::from_be_bytes([frame[b + 4], frame[b + 5], frame[b + 6], frame[b + 7]]) != want_xid {
+        return None;
+    }
+    let yiaddr = [frame[b + 16], frame[b + 17], frame[b + 18], frame[b + 19]];
+    if yiaddr == [0; 4] {
+        return None;
+    }
+    let siaddr = [frame[b + 20], frame[b + 21], frame[b + 22], frame[b + 23]];
+
+    // Options live at b+236 past the cookie; bounded by the IP end.
+    let ip_end = 14 + total;
+    let mut router: Option<[u8; 4]> = None;
+    if frame.len() >= b + BOOTP_FIXED + 4
+        && frame[b + BOOTP_FIXED..b + BOOTP_FIXED + 4] == [99, 130, 83, 99]
+    {
+        let mut i = b + BOOTP_FIXED + 4;
+        while i < ip_end {
+            let opt = frame[i];
+            if opt == 255 {
+                break;
+            }
+            if opt == 0 {
+                i += 1;
+                continue;
+            }
+            if i + 1 >= ip_end {
+                break;
+            }
+            let l = frame[i + 1] as usize;
+            if i + 2 + l > ip_end {
+                break;
+            }
+            if opt == 53 && l >= 1 && frame[i + 2] != 2 {
+                return None; // DHCP message that is not an OFFER
+            }
+            if opt == 3 && l >= 4 && router.is_none() {
+                router = Some([frame[i + 2], frame[i + 3], frame[i + 4], frame[i + 5]]);
+            }
+            i += 2 + l;
+        }
+    }
+    let gateway = match router {
+        Some(r) => r,
+        None if siaddr != [0; 4] => siaddr,
+        None => src_ip,
+    };
+    Some(DhcpOffer { yiaddr, gateway })
+}
+
+/// ICMP echo id for our request (arbitrary, matched on the reply).
+pub const ICMP_ECHO_ID: u16 = 0x5608;
+/// ICMP echo payload — 32 B keeps the frame ≥ the 60-byte ethernet min.
+pub const ICMP_PAYLOAD_LEN: usize = 32;
+/// Byte length of the ICMP echo-request ethernet frame:
+/// eth 14 + ip 20 + icmp 8 + payload 32 = 74.
+pub const ICMP_FRAME_LEN: usize = 14 + 20 + 8 + ICMP_PAYLOAD_LEN;
+
+/// Build a complete ICMPv4 echo-request frame: dst/src MAC, IPv4
+/// `src_ip`→`dst_ip` ttl=64 proto=1 (real header checksum), ICMP
+/// type=8 code=0 id=[`ICMP_ECHO_ID`] seq=`seq` (real message checksum),
+/// payload = repeating 0x10.. ramp.
+pub fn build_icmp_echo_request(
+    dst_mac: &[u8; 6],
+    src_mac: &[u8; 6],
+    src_ip: [u8; 4],
+    dst_ip: [u8; 4],
+    seq: u16,
+) -> [u8; ICMP_FRAME_LEN] {
+    let mut f = [0u8; ICMP_FRAME_LEN];
+    f[0..6].copy_from_slice(dst_mac);
+    f[6..12].copy_from_slice(src_mac);
+    f[12..14].copy_from_slice(&ETHERTYPE_IPV4.to_be_bytes());
+    let ip = 14;
+    f[ip] = 0x45;
+    f[ip + 2..ip + 4]
+        .copy_from_slice(&((20 + 8 + ICMP_PAYLOAD_LEN) as u16).to_be_bytes());
+    f[ip + 8] = 64; // ttl
+    f[ip + 9] = 1; // proto ICMP
+    f[ip + 12..ip + 16].copy_from_slice(&src_ip);
+    f[ip + 16..ip + 20].copy_from_slice(&dst_ip);
+    let csum = ip_checksum(&f[ip..ip + 20]);
+    f[ip + 10..ip + 12].copy_from_slice(&csum.to_be_bytes());
+    let ic = ip + 20;
+    f[ic] = 8; // echo request
+    f[ic + 4..ic + 6].copy_from_slice(&ICMP_ECHO_ID.to_be_bytes());
+    f[ic + 6..ic + 8].copy_from_slice(&seq.to_be_bytes());
+    for (i, b) in f[ic + 8..ic + 8 + ICMP_PAYLOAD_LEN].iter_mut().enumerate() {
+        *b = 0x10 + (i as u8 & 0x2F);
+    }
+    let csum = ip_checksum(&f[ic..ic + 8 + ICMP_PAYLOAD_LEN]);
+    f[ic + 2..ic + 4].copy_from_slice(&csum.to_be_bytes());
+    f
+}
+
+/// A validated ICMP echo reply to our request.
+pub struct IcmpEchoReply {
+    /// IPv4 source of the reply — the caller validates it against the
+    /// offered gateway.
+    pub src_ip: [u8; 4],
+    /// ICMP sequence echoed back.
+    pub seq: u16,
+    /// IPv4 TTL the reply carried.
+    pub ttl: u8,
+}
+
+/// Parse an ICMP echo-REPLY frame (starts at the ethernet header):
+/// checksum-verified IPv4 header, proto 1, ICMP type=0, id ==
+/// `want_id`, and a valid ICMP message checksum. `None` on anything
+/// else — including an echo *request* (type 8) or a mismatched id.
+pub fn parse_icmp_echo_reply(frame: &[u8], want_id: u16) -> Option<IcmpEchoReply> {
+    let (ihl, proto, src_ip, _dst, total) = ipv4_header(frame)?;
+    if proto != 1 {
+        return None;
+    }
+    let ic = 14 + ihl;
+    if total < ihl + 8 {
+        return None;
+    }
+    if frame[ic] != 0 || frame[ic + 1] != 0 {
+        return None; // type echo-reply, code 0
+    }
+    if u16::from_be_bytes([frame[ic + 4], frame[ic + 5]]) != want_id {
+        return None;
+    }
+    // The whole ICMP message must checksum to zero — the reply's own
+    // checksum field included (bounded by the IP total length so a
+    // padded ethernet tail can't fake it).
+    if ip_checksum(&frame[ic..14 + total]) != 0 {
+        return None;
+    }
+    Some(IcmpEchoReply {
+        src_ip,
+        seq: u16::from_be_bytes([frame[ic + 6], frame[ic + 7]]),
+        ttl: frame[14 + 8],
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
