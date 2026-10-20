@@ -450,10 +450,15 @@ Set-Location target
 # flags below pin mtime/owner anyway). Written inside target/ so tar
 # picks it up by bare name like the other members.
 Set-Content -Path "hello.txt" -Value "Hello from the VeridianOS initramfs!`nThis file is served by 'cat' through the spawn service.`n" -NoNewline -Encoding Ascii
+# Lane-01 `sh <name>` fixture: the same demo script the VRD1FS image
+# carries (tools/build_d1_disk.py), staged here so `sh demo.sh` works
+# on profiles without a mounted volume too — the spawn-srv read path
+# falls back to initramfs when the vfs leg is unreachable.
+Set-Content -Path "demo.sh" -Value "# veridian lane-01 demo script`necho SCRIPT-LINE-1`nls`nrun spawn_exit`nwait 0`nsh demo.sh`n# a skipped comment line`necho SCRIPT-DONE`n" -NoNewline -Encoding Ascii
 # Note: Windows tar might include paths if not careful, so we run it from inside target/
-$initramfsEntries = @("llm_agent.elf", "hello.elf", "spawn_exit.elf", "dummy.safetensors", "hello.txt")
+$initramfsEntries = @("llm_agent.elf", "hello.elf", "spawn_exit.elf", "dummy.safetensors", "hello.txt", "demo.sh")
 if (-not $DisableMultiProcess) {
-    $initramfsEntries = @("registry.elf", "llm_agent.elf", "vision_agent.elf", "hello.elf", "spawn_exit.elf", "dummy.safetensors", "hello.txt")
+    $initramfsEntries = @("registry.elf", "llm_agent.elf", "vision_agent.elf", "hello.elf", "spawn_exit.elf", "dummy.safetensors", "hello.txt", "demo.sh")
 }
 if ($StorageD1) {
     $initramfsEntries += @("virtio_blk_driver.elf", "vfs_server.elf")

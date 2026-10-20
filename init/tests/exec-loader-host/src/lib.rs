@@ -16,8 +16,14 @@ pub mod frameut;
 #[path = "../../../src/shellkeys.rs"]
 pub mod shellkeys;
 
+#[path = "../../../src/shellscript.rs"]
+pub mod shellscript;
+
 #[cfg(test)]
 mod shell_tests;
+
+#[cfg(test)]
+mod script_tests;
 
 #[cfg(test)]
 mod tests {
