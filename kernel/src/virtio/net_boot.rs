@@ -40,6 +40,22 @@ mod imp {
     /// request promptly, but under TCG both guest and emulation share a
     /// host thread — give the reply a generous window.
     const RX_POLL_ITERS: u32 = 400_000_000;
+    /// Rx doorbell re-kick cadence inside the poll loop. QEMU delivers a
+    /// queued rx packet into the posted ring only when the rx queue is
+    /// kicked (`virtio_net_flush_queued_packets` runs on queue notify);
+    /// a packet that arrived between kicks waits for the next one. Under
+    /// TCG each doorbell MMIO write is also a vmexit that yields the vCPU
+    /// thread to QEMU's iothread — the only scheduling the reply path
+    /// gets — so a sparse cadence stretches the proof by whole seconds
+    /// per miss (observed: 10M → ~4 min). 200k keeps delivery latency
+    /// near zero while the extra doorbells stay far below 1% of the poll
+    /// bound (2000 writes of 2 bytes each).
+    const RX_REKICK_INTERVAL: u32 = 200_000;
+    /// Poll iterations granted after the last observed completion so the
+    /// co-arriving replies (ARP reply + DHCPOFFER land within µs of each
+    /// other at the device) can still count toward `rx n=` before the
+    /// proof exits.
+    const RX_DRAIN_ITERS: u32 = 2_000_000;
 
     /// Descriptor flag: buffer is device-writable (VirtIO §2.8.1).
     /// (`DESC_F_NEXT` is not needed — every posted rx buffer and the tx
@@ -588,8 +604,18 @@ mod imp {
         // latched and re-delivers on the next queue kick — under TCG the
         // SLIRP reply can race the first kick, so re-kick periodically
         // while polling (doorbell writes are cheap and idempotent).
+        // Kick once immediately — the SLIRP reply may already be queued
+        // behind the tx completions we just observed.
+        let _ = notify(bar_phys, rx_doorbell, net::NET_RX_QUEUE);
         let mut rx_seen = 0u32;
         let mut first_len = 0u32;
+        // The proof is the FIRST frame — a full-ring drain is not the
+        // contract (SLIRP answers ARP+DHCP = 2-3 completions, never all
+        // RX_POSTED=4, so waiting for the full ring burned the whole
+        // bound: observed ~4 min before this fix). After each new
+        // completion a short drain window lets the co-arriving replies
+        // still count toward `rx n=` before the break.
+        let mut drain = 0u32;
         for i in 0..RX_POLL_ITERS {
             let idx = unsafe { r16(win_virt, net::RX_USED_OFF + 2) };
             if idx as u32 > rx_seen {
@@ -598,11 +624,15 @@ mod imp {
                     // ring slot of the first completion → elem id+len.
                     first_len = unsafe { r32(win_virt, net::RX_USED_OFF + 4 + 4) };
                 }
-                if rx_seen >= net::RX_POSTED as u32 {
+                drain = RX_DRAIN_ITERS;
+            }
+            if rx_seen > 0 {
+                if drain == 0 {
                     break;
                 }
+                drain -= 1;
             }
-            if i % 10_000_000 == 9_999_999 {
+            if i % RX_REKICK_INTERVAL == RX_REKICK_INTERVAL - 1 {
                 let _ = notify(bar_phys, rx_doorbell, net::NET_RX_QUEUE);
             }
             core::hint::spin_loop();
