@@ -31,14 +31,30 @@
 //! - **Refusal is typed and bounded.** `allocate`/`allocate_contiguous`
 //!   return `None`; every production order>0 caller maps it to a typed
 //!   error (`IommuError::OutOfMemory`, `SvmError::OutOfMemory`,
-//!   `VmxError::OutOfMemory`) — nothing panics on this path.
+//!   `VmxError::OutOfMemory`, or `create_root_cspace`'s `&'static str`
+//!   `Err`) — nothing panics on the allocation path itself. The host
+//!   source pins in `tests/r01a-host` `pmm_fragmentation.rs` keep each
+//!   `ok_or`/`map_err` arm honest.
 //! - **Who needs order>0 today** (grep `pmm.allocate(`):
 //!   `iommu/mod.rs` `allocate_table_block` — AMD-Vi device table at
 //!   order 1; `arch/x86_64/svm.rs` `SvmPage::new_zeroed_order` —
 //!   IOPM at order 2, MSRPM at order 1; `arch/x86_64/vmx.rs`
 //!   `GuestMemory::new_linux_128m` — **order 10** (4 MiB contiguous)
-//!   per 4 MiB guest-RAM chunk, the most fragmentation-sensitive
-//!   allocation in the kernel (24–32 chunks needed).
+//!   per 4 MiB guest-RAM chunk (24–32 chunks per guest); and
+//!   `cap/space.rs` `create_root_cspace` — **order 10** untyped blocks,
+//!   the largest contiguity demand in the kernel: one per Minimal root,
+//!   TEN per SystemManager root (bootstrap + frame + 6 agent-mem + 2
+//!   agent-image = 40 MiB contiguous). `FrameAllocator::
+//!   allocate_contiguous` exists but has no production callers today.
+//! - **Where the typed refusal lands.** Runtime spawn
+//!   (`component/consumer.rs` `spawn_component`) maps the
+//!   `create_root_cspace` `Err` to `ManifestError` and rolls back the
+//!   already-spawned set — a fail-closed boot decision, not an
+//!   allocator panic. Two call sites DO `.expect()` by design, both
+//!   init-only on a fresh contiguous pool where order>0 refusal can
+//!   only mean the machine is too small to boot: `loader/mod.rs`'s
+//!   SystemManager-root creation, and `pmm::self_test`'s order-4/1
+//!   probes. Everything reachable post-init returns typed `Err`.
 //! - **No remediation inside the allocator.** Defragmentation would
 //!   require moving allocated frames and fixing every PTE/EPT/NPT
 //!   referencing them — out of scope. The honest contract is:
