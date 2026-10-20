@@ -265,6 +265,12 @@ lane09-timer-queue-probe = []
 # kernel itself compiles no code for it.
 lane09-heap-oom-probe = []
 
+# LANE-09 frame-untyped exhaustion evidence passthrough: the scripted
+# spawn/reap drain loop lives in init (init feature of the same name);
+# accepted on the kernel build so the create-disk -KernelFeatures string
+# validates for both crates. The kernel compiles no code for it.
+lane09-untyped-drain-probe = []
+
 [dependencies]
 veridian-shared = { path = "../shared" }
 spin = "0.9"

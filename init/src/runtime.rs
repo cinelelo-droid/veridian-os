@@ -341,7 +341,7 @@ pub(crate) fn retype_endpoint(dest_cptr: u64) -> u64 {
 /// reaches its watermark); boot-time services keep the bootstrap
 /// variant above.
 pub(crate) fn retype_endpoint_from(source_cptr: u64, dest_cptr: u64) -> u64 {
-    unsafe {
+    let rc = unsafe {
         syscall(
             SYS_RETYPE,
             source_cptr,
@@ -350,7 +350,11 @@ pub(crate) fn retype_endpoint_from(source_cptr: u64, dest_cptr: u64) -> u64 {
             ENDPOINT_SIZE_BITS as u64,
             1,
         )
+    };
+    if rc != u64::MAX && source_cptr == CPTR_FRAME_UNTYPED {
+        crate::frameut::note_carve(ENDPOINT_SIZE_BITS);
     }
+    rc
 }
 
 pub(crate) fn retype_cnode_into(dest_cptr: u64, radix_bits: u64) -> u64 {
@@ -360,7 +364,7 @@ pub(crate) fn retype_cnode_into(dest_cptr: u64, radix_bits: u64) -> u64 {
 /// Lane-03 (spawn-srv): source-parameterized cnode retype (see
 /// `retype_endpoint_from`).
 pub(crate) fn retype_cnode_from_into(source_cptr: u64, dest_cptr: u64, radix_bits: u64) -> u64 {
-    unsafe {
+    let rc = unsafe {
         syscall(
             SYS_RETYPE,
             source_cptr,
@@ -369,7 +373,11 @@ pub(crate) fn retype_cnode_from_into(source_cptr: u64, dest_cptr: u64, radix_bit
             radix_bits,
             1,
         )
+    };
+    if rc != u64::MAX && source_cptr == CPTR_FRAME_UNTYPED {
+        crate::frameut::note_carve(radix_bits as u8);
     }
+    rc
 }
 
 pub(crate) fn retype_cnode() -> u64 {
@@ -526,7 +534,7 @@ pub(crate) fn retype_frame_4k_into(dest_cptr: u64) -> u64 {
 }
 
 pub(crate) fn retype_frame_4k_from_into(source_cptr: u64, dest_cptr: u64) -> u64 {
-    unsafe {
+    let rc = unsafe {
         syscall(
             SYS_RETYPE,
             source_cptr,
@@ -535,7 +543,11 @@ pub(crate) fn retype_frame_4k_from_into(source_cptr: u64, dest_cptr: u64) -> u64
             FRAME_4K_SIZE_BITS as u64,
             1,
         )
+    };
+    if rc != u64::MAX && source_cptr == CPTR_FRAME_UNTYPED {
+        crate::frameut::note_carve(FRAME_4K_SIZE_BITS);
     }
+    rc
 }
 
 pub(crate) fn retype_frame_4k() -> u64 {
@@ -549,7 +561,7 @@ pub(crate) fn retype_tcb(dest_cptr: u64) -> u64 {
 /// Lane-03 (spawn-srv): source-parameterized TCB retype (see
 /// `retype_endpoint_from`).
 pub(crate) fn retype_tcb_from(source_cptr: u64, dest_cptr: u64) -> u64 {
-    unsafe {
+    let rc = unsafe {
         syscall(
             SYS_RETYPE,
             source_cptr,
@@ -558,7 +570,11 @@ pub(crate) fn retype_tcb_from(source_cptr: u64, dest_cptr: u64) -> u64 {
             TCB_SIZE_BITS as u64,
             1,
         )
+    };
+    if rc != u64::MAX && source_cptr == CPTR_FRAME_UNTYPED {
+        crate::frameut::note_carve(TCB_SIZE_BITS);
     }
+    rc
 }
 
 pub(crate) fn frame_map(frame_cptr: u64, user_vaddr: u64, map_flags: u64) -> u64 {

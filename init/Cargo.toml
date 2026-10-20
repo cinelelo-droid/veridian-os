@@ -20,6 +20,14 @@ r01c2-runtime = []
 # kernel feature of the same name also turns on the records-live serial
 # prints); default off — production boots carry no probe code.
 lane09-spawn-rollback-probe = []
+# LANE-09 live frame-untyped exhaustion evidence (the audit's "runtime
+# pool bound" gap): a scripted spawn/reap loop drives the REAL
+# spawn_component on a dedicated row set until the slot-23 frame untyped
+# refuses, printing [LANE09] untyped-drain markers — ok/exhausted counts,
+# post-edge permanence, and reap-freed=0 (the shadow watermark never
+# retreats across reaps). Enabled by passing -KernelFeatures
+# lane09-untyped-drain-probe to create-disk.ps1; default off.
+lane09-untyped-drain-probe = []
 
 [dependencies]
 veridian-shared = { path = "../shared", features = ["gcp-exec"] }

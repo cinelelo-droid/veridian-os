@@ -270,7 +270,7 @@ fn gcp_handle_request(mbox: *mut GcpExecMailbox, req: &GcpExecRequest) {
     while !spawned {
         attempt += 1;
         let tcb_warm = GCP_TCB_WARM.load(Ordering::Acquire);
-        spawned = crate::loader::spawn_component(
+        match crate::loader::spawn_component(
             elf_data,
             GCP_CHILD_CNODE_SLOT,
             GCP_CHILD_TCB_SLOT,
@@ -283,7 +283,18 @@ fn gcp_handle_request(mbox: *mut GcpExecMailbox, req: &GcpExecRequest) {
             tcb_warm,
             argv,
             GCP_CHILD_EXEC_EP_SLOT,
-        );
+        ) {
+            Ok(()) => spawned = true,
+            Err(crate::loader::SpawnFail::UntypedExhausted) => {
+                // LANE-09: permanent for the boot — retrying a short
+                // pool for 30 s fabricates latency, not headroom.
+                print("[gcp-agent] spawn refused: frame-untyped exhausted (no retry)\n");
+                gcp_reap_row();
+                GCP_TCB_WARM.store(false, Ordering::Release);
+                break;
+            }
+            Err(crate::loader::SpawnFail::Failed) => {}
+        }
         if spawned {
             break;
         }
