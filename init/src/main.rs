@@ -13140,9 +13140,9 @@ fn shell_main() -> ! {
                         // pending in esc_state. It is still escape-
                         // adjacent traffic, so like the Action arm it
                         // must NOT reset last_eol — a control byte
-                        // interleaved between the CR and LF of a
-                        // complementary pair would otherwise un-arm
-                        // the swallow and double-submit a blank line.
+                        // interleaved between '\r' and '\n' would
+                        // otherwise un-arm the complementary-pair
+                        // swallow and double-submit a blank line.
                         act = a;
                         from_esc = true;
                     }
