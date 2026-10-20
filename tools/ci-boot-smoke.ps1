@@ -644,14 +644,27 @@ $MarkerProfiles = [ordered]@{
         '[GCP-BRIDGE] EXEC_COMMAND dispatched: ENOSYS ExecResult queued',
         '[GCP-BRIDGE] exec result frame on wire'
     )
-    # virtio-net (lane-08 round-2): the storage recipe plus
+    # virtio-net (lane-08 round-3): the storage recipe plus
     #   '-netdev user,id=n0 -device virtio-net-pci,netdev=n0,...' — the
     # kernel-side net driver (KernelFeatures virtio-net) probes a second
     # BDF through the same broker-grant + VT-d attach machinery as blk,
     # negotiates VERSION_1+IOMMU_PLATFORM+MAC+STATUS only (no offload
     # bits), programs split rx/tx queues on a PMM-backed DMA window, reads
     # the negotiated MAC, emits an ARP request for SLIRP's 10.0.2.2
-    # gateway, and polls both used rings for completions. Round-2 closes
+    # gateway, and polls both used rings for completions. Round-3 closes
+    # the IP loop under SLIRP on top of the round-2 arm: the DHCPOFFER
+    # reply is parsed for the offered yiaddr + gateway (xid-checked
+    # BOOTREPLY; router option / siaddr / ip-src fallback for gw), a real
+    # checksummed ICMP echo-request goes to that gateway, and the
+    # echo-reply must validate type=0, our echo id, a folding ICMP
+    # checksum, and src ip == offered gw — the first genuine ping
+    # round-trip. Consumed rx buffers are reposted so the reply always
+    # has somewhere to land, and an ARP request aimed at our address gets
+    # a real ARP reply (gw MAC prefers the observed ARP reply, falling
+    # back to SLIRP's fixed 52:55:0a:00:02:02). Missing proofs print
+    # '[NET] dhcp SKIP' / '[NET] icmp SKIP' lines that deliberately avoid
+    # the gated substrings — the chain stalls, never false-passes;
+    # 'rx n=' stays last as the completions summary. Round-2 had closed
     # the round-1 honest limitation: the second broker grant over the
     # MSI-X table BAR, token 12 claim, entry-0 arm (vector 44), and the
     # IRQ-observation marker — a dispatch counter on the shared wake path,
@@ -676,6 +689,8 @@ $MarkerProfiles = [ordered]@{
         '[NET] rx buffers posted n=4',
         '[NET] tx ok',
         '[NET] irq wake path live',
+        '[NET] dhcp offer ip=',
+        '[NET] icmp echo-reply from=',
         '[NET] rx n='
     )
 }
@@ -1194,7 +1209,7 @@ $GateProfiles = [ordered]@{
         ScratchBlkImg  = $true
         Advisory       = $true   # new row — flip to blocking after consecutive green runs (same discipline as storage-d2/d3)
         RequiresText   = 'create-disk.ps1 -StorageD1 staging (merged ff5dfe7) + QEMU SLIRP user networking (-netdev user)'
-        Notes          = 'lane-08 virtio-net round-2: kernel-side net driver on a second VT-d BDF — MAC readout, MSI-X arm (token 12/vector 44) + IRQ-observed completions, ARP tx, rx proof'
+        Notes          = 'lane-08 virtio-net round-3: kernel-side net driver on a second VT-d BDF — MAC readout, MSI-X arm (token 12/vector 44) + IRQ-observed completions, ARP+DHCP tx, DHCPOFFER parse (yiaddr/gw), ICMP echo round-trip to the gateway — first real IP proof under SLIRP'
     }
     'linux-guest-96m' = @{
         KernelFeatures = 'linux-guest-96m'

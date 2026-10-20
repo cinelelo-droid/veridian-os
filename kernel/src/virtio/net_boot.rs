@@ -11,7 +11,10 @@
 //!   status / feature negotiation (VERSION_1 + IOMMU_PLATFORM + MAC +
 //!   STATUS only — checksum offloads never requested) → split-ring
 //!   rx0/tx1 programming → MAC readout → posted rx buffers → ARP-request
-//!   tx → bounded used-ring polls.
+//!   + DHCP-DISCOVER tx → bounded used-ring exchange (round-3): parse
+//!   the DHCPOFFER (yiaddr/gw), tx a checksummed ICMP echo-request to the
+//!   gateway, parse the echo-reply, answer ARP requests aimed at us —
+//!   the first real IP round-trip, not just "frames moved".
 //!
 //! Marker contract (serial):
 //!   `[NET] virtio-net device not present: SKIP`   — absent device, clean
@@ -22,7 +25,23 @@
 //!                                                   vectored through the
 //!                                                   IDT into
 //!                                                   `trigger_hardware_interrupt`
-//!   `[NET] rx n=<count> proto=0x<ethtype>`        — ≥1 frame received
+//!   `[NET] dhcp offer ip=<yiaddr> gw=<gw>`        — SLIRP DHCPOFFER parsed
+//!                                                   (round-3): BOOTREPLY op=2,
+//!                                                   xid match, nonzero yiaddr,
+//!                                                   gw = router option / siaddr
+//!                                                   / packet src
+//!   `[NET] icmp echo-reply from=<ip> seq=<n> ttl=<n>`
+//!                                                 — real ping round-trip:
+//!                                                   echo-request to the offered
+//!                                                   gw answered with type=0,
+//!                                                   our id, checksum-verified,
+//!                                                   src == gw
+//!   `[NET] rx n=<count> proto=0x<ethtype>`        — ≥1 frame received (final
+//!                                                   summary, prints last)
+//!   `[NET] dhcp|icmp SKIP reason=<tag>`           — missing offer/reply:
+//!                                                   fail-closed non-match for
+//!                                                   the gated markers, boot
+//!                                                   continues
 //!   `[NET] FAIL reason=<tag>`                     — fail-closed exit
 //!
 //! Round-2 (MSI-X): the net device mirrors the blk arm — a bounded second
@@ -283,6 +302,44 @@ mod imp {
     /// × multiplier computed by `compute_notify_offset`.
     fn notify(notify_bar_phys: u64, off: u64, queue_idx: u16) -> Result<(), transport::TransportError> {
         mmio::notify_queue(notify_bar_phys, off, queue_idx)
+    }
+
+    /// Publish one tx frame as a single-descriptor payload: zeroed
+    /// virtio-net header + `frame` at `region_off` (a TX_SLOT_* offset
+    /// inside the tx region), descriptor `desc_id` in the tx desc table,
+    /// avail-ring slot `avail_idx % NET_QUEUE_SIZE`. The caller bumps
+    /// `avail_idx` and kicks the tx doorbell.
+    unsafe fn tx_submit(win_virt: u64, region_off: u64, frame: &[u8], desc_id: u16, avail_idx: u16) {
+        unsafe {
+            for i in 0..net::VIRTIO_NET_HDR_LEN {
+                w8(win_virt, region_off + i, 0);
+            }
+            for (i, b) in frame.iter().enumerate() {
+                w8(win_virt, region_off + net::VIRTIO_NET_HDR_LEN + i as u64, *b);
+            }
+            let d = win_virt + net::TX_DESC_OFF + (desc_id as u64) * 16;
+            w64(d, 0, net::NET_DMA_IOVA_BASE + region_off);
+            w32(d, 8, (net::VIRTIO_NET_HDR_LEN + frame.len() as u64) as u32);
+            w16(d, 12, 0);
+            w16(d, 14, 0);
+            let slot = (avail_idx % net::NET_QUEUE_SIZE) as u64;
+            w16(win_virt, net::TX_AVAIL_OFF + 4 + slot * 2, desc_id);
+            core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
+            w16(win_virt, net::TX_AVAIL_OFF + 2, avail_idx + 1);
+        }
+    }
+
+    /// Return consumed rx buffer `buf_id` to the avail ring so the device
+    /// can land late traffic (ARP probes, the echo reply) even after the
+    /// first burst — the same descriptor is reposted at slot
+    /// `avail_idx % NET_QUEUE_SIZE`.
+    unsafe fn rx_repost(win_virt: u64, buf_id: u16, avail_idx: u16) {
+        unsafe {
+            let slot = (avail_idx % net::NET_QUEUE_SIZE) as u64;
+            w16(win_virt, net::RX_AVAIL_OFF + 4 + slot * 2, buf_id);
+            core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
+            w16(win_virt, net::RX_AVAIL_OFF + 2, avail_idx + 1);
+        }
     }
 
     /// The whole kernel-side bring-up. Every failure path prints
@@ -764,30 +821,33 @@ mod imp {
         // OFFER). Two descriptors, one avail publication — the rx proof
         // then has two independent reply paths.
         let arp = net::build_arp_request(&mac, net::SLIRP_GUEST_IP, net::SLIRP_GATEWAY_IP);
-        let dhcp = net::build_dhcp_discover(&mac, 0x3903_F326);
-        // Layout inside the tx region: [hdr0|arp] at +0, [hdr1|dhcp] at
-        // +0x200 — each a self-contained single-descriptor payload.
-        let tx1_off = net::TX_FRAME_OFF + 0x200;
+        let dhcp = net::build_dhcp_discover(&mac, net::DHCP_XID);
+        // Layout inside the tx region: [hdr|arp] at TX_SLOT_ARP_REQ,
+        // [hdr|dhcp] at TX_SLOT_DHCP — each a self-contained
+        // single-descriptor payload. The ARP-reply/ICMP slots stay
+        // reserved for the round-3 exchange below.
+        let tx_arp_off = net::TX_FRAME_OFF + net::TX_SLOT_ARP_REQ;
+        let tx_dhcp_off = net::TX_FRAME_OFF + net::TX_SLOT_DHCP;
         unsafe {
             for i in 0..net::VIRTIO_NET_HDR_LEN {
-                w8(win_virt, net::TX_FRAME_OFF + i, 0);
-                w8(win_virt, tx1_off + i, 0);
+                w8(win_virt, tx_arp_off + i, 0);
+                w8(win_virt, tx_dhcp_off + i, 0);
             }
             for (i, b) in arp.iter().enumerate() {
-                w8(win_virt, net::TX_FRAME_OFF + net::VIRTIO_NET_HDR_LEN + i as u64, *b);
+                w8(win_virt, tx_arp_off + net::VIRTIO_NET_HDR_LEN + i as u64, *b);
             }
             for (i, b) in dhcp.iter().enumerate() {
-                w8(win_virt, tx1_off + net::VIRTIO_NET_HDR_LEN + i as u64, *b);
+                w8(win_virt, tx_dhcp_off + net::VIRTIO_NET_HDR_LEN + i as u64, *b);
             }
             // desc0: ARP (hdr+frame, device-read).
             let d0 = win_virt + net::TX_DESC_OFF;
-            w64(d0, 0, net::NET_DMA_IOVA_BASE + net::TX_FRAME_OFF);
+            w64(d0, 0, net::NET_DMA_IOVA_BASE + tx_arp_off);
             w32(d0, 8, (net::VIRTIO_NET_HDR_LEN + arp.len() as u64) as u32);
             w16(d0, 12, 0);
             w16(d0, 14, 0);
             // desc1: DHCP discover.
             let d1 = win_virt + net::TX_DESC_OFF + 16;
-            w64(d1, 0, net::NET_DMA_IOVA_BASE + tx1_off);
+            w64(d1, 0, net::NET_DMA_IOVA_BASE + tx_dhcp_off);
             w32(d1, 8, (net::VIRTIO_NET_HDR_LEN + dhcp.len() as u64) as u32);
             w16(d1, 12, 0);
             w16(d1, 14, 0);
@@ -866,34 +926,196 @@ mod imp {
             }
         }
 
-        // ── 11. rx completion poll: any frame back is the proof.
+        // ── 11. rx/tx exchange (round-3): parse every completed frame,
+        // repost its buffer, and drive the IP-layer proof —
+        //
+        //   ARP reply  → pin the gateway MAC (observed beats the
+        //                SLIRP_GATEWAY_MAC fallback constant);
+        //   DHCP OFFER → yiaddr + gateway extracted → '[NET] dhcp offer
+        //                ip= gw=' → tx a real ICMP echo-request
+        //                (IPv4+ICMP checksums) to the gateway;
+        //   ICMP reply → validate type=0 + our id + checksum + src ==
+        //                offered gw → '[NET] icmp echo-reply
+        //                from= seq= ttl=';
+        //   ARP request aimed at our address → answer it (a real ARP
+        //                reply tx) so SLIRP can resolve us even when its
+        //                cache missed our probe.
+        //
         // QEMU virtio-net drops an incoming frame when no rx buffers are
         // latched and re-delivers on the next queue kick — under TCG the
-        // SLIRP reply can race the first kick, so re-kick periodically
-        // while polling (doorbell writes are cheap and idempotent).
-        // Kick once immediately — the SLIRP reply may already be queued
-        // behind the tx completions we just observed.
+        // SLIRP replies race the kicks, so the loop re-kicks
+        // periodically AND reposts every consumed buffer (the echo reply
+        // must have somewhere to land after ARP+DHCP ate the first
+        // posts). The drain-window discipline is unchanged: each new
+        // completion OR new tx re-arms RX_DRAIN_ITERS; the loop exits
+        // when the ring has been quiet for a full window, never on a
+        // full-ring wait.
         let _ = notify(bar_phys, rx_doorbell, net::NET_RX_QUEUE);
-        let mut rx_seen = 0u32;
+        let mut rx_done = 0u32; // used elems consumed (reposted or dropped)
+        let mut first_id = 0u32;
         let mut first_len = 0u32;
-        // The proof is the FIRST frame — a full-ring drain is not the
-        // contract (SLIRP answers ARP+DHCP = 2-3 completions, never all
-        // RX_POSTED=4, so waiting for the full ring burned the whole
-        // bound: observed ~4 min before this fix). After each new
-        // completion a short drain window lets the co-arriving replies
-        // still count toward `rx n=` before the break.
+        let mut first_proto = 0u16;
+        let mut first_b0 = 0u8;
+        let mut first_b1 = 0u8;
+        let mut offer: Option<net::DhcpOffer> = None;
+        let mut echo: Option<net::IcmpEchoReply> = None;
+        let mut gw_mac = net::SLIRP_GATEWAY_MAC;
+        let mut gw_mac_src = "fallback-const";
+        let mut icmp_txed = false;
+        let mut arp_replied = false;
+        let mut arp_pending: Option<([u8; 6], [u8; 4])> = None;
+        let mut tx_avail: u16 = 2; // descs 0 (arp) + 1 (dhcp) published above
+        let mut rx_avail: u16 = net::RX_POSTED;
         let mut drain = 0u32;
+        let mut frame = [0u8; 1024];
         for i in 0..RX_POLL_ITERS {
-            let idx = unsafe { r16(win_virt, net::RX_USED_OFF + 2) };
-            if idx as u32 > rx_seen {
-                rx_seen = idx as u32;
-                if first_len == 0 {
-                    // ring slot of the first completion → elem id+len.
-                    first_len = unsafe { r32(win_virt, net::RX_USED_OFF + 4 + 4) };
-                }
+            let idx = unsafe { r16(win_virt, net::RX_USED_OFF + 2) } as u32;
+            while rx_done < idx {
+                let slot = (rx_done % net::NET_QUEUE_SIZE as u32) as u64;
+                let id = unsafe { r32(win_virt, net::RX_USED_OFF + 4 + slot * 8) };
+                let len = unsafe { r32(win_virt, net::RX_USED_OFF + 4 + slot * 8 + 4) };
+                rx_done += 1;
                 drain = RX_DRAIN_ITERS;
+                let buf_off = net::RX_BUF_BASE + (id as u64) * net::RX_BUF_LEN;
+                let flen = (len as usize)
+                    .saturating_sub(net::VIRTIO_NET_HDR_LEN as usize)
+                    .min(frame.len());
+                if (id as u16) < net::RX_POSTED && flen >= 14 {
+                    unsafe {
+                        if rx_done == 1 {
+                            first_id = id;
+                            first_len = len;
+                            first_b0 = r8(win_virt, buf_off);
+                            first_b1 = r8(win_virt, buf_off + 1);
+                        }
+                        for (k, b) in frame[..flen].iter_mut().enumerate() {
+                            *b = r8(win_virt, buf_off + net::VIRTIO_NET_HDR_LEN + k as u64);
+                        }
+                    }
+                    let fr = &frame[..flen];
+                    if rx_done == 1 {
+                        first_proto = net::frame_ethertype(fr).unwrap_or(0);
+                    }
+                    match net::frame_ethertype(fr) {
+                        Some(net::ETHERTYPE_ARP) => {
+                            if let Some(a) = net::parse_arp(fr) {
+                                if a.oper == 2 && a.spa == net::SLIRP_GATEWAY_IP {
+                                    gw_mac = a.sha;
+                                    gw_mac_src = "arp-reply";
+                                    crate::serial_println!(
+                                        "[NET] arp reply rx gw-mac={:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x}",
+                                        a.sha[0], a.sha[1], a.sha[2], a.sha[3], a.sha[4], a.sha[5]
+                                    );
+                                } else if a.oper == 1 && !arp_replied {
+                                    // SLIRP resolving us — answer when the
+                                    // probe targets our address (offered
+                                    // yiaddr when known, else the SLIRP
+                                    // guest constant it always probes).
+                                    let our_ip = offer
+                                        .as_ref()
+                                        .map(|o| o.yiaddr)
+                                        .unwrap_or(net::SLIRP_GUEST_IP);
+                                    if a.tpa == our_ip {
+                                        arp_pending = Some((a.sha, a.spa));
+                                    }
+                                }
+                            }
+                        }
+                        Some(net::ETHERTYPE_IPV4) => {
+                            if offer.is_none() {
+                                if let Some(o) =
+                                    net::parse_dhcp_offer(fr, net::DHCP_XID)
+                                {
+                                    crate::serial_println!(
+                                        "[NET] dhcp offer ip={}.{}.{}.{} gw={}.{}.{}.{}",
+                                        o.yiaddr[0], o.yiaddr[1], o.yiaddr[2], o.yiaddr[3],
+                                        o.gateway[0], o.gateway[1], o.gateway[2], o.gateway[3]
+                                    );
+                                    offer = Some(o);
+                                }
+                            }
+                            if let Some(o) = offer.as_ref() {
+                                if echo.is_none() {
+                                    if let Some(r) =
+                                        net::parse_icmp_echo_reply(fr, net::ICMP_ECHO_ID)
+                                    {
+                                        // Honest gate: the reply must come
+                                        // from the gateway the offer named.
+                                        if r.src_ip == o.gateway {
+                                            crate::serial_println!(
+                                                "[NET] icmp echo-reply from={}.{}.{}.{} seq={} ttl={}",
+                                                r.src_ip[0], r.src_ip[1], r.src_ip[2], r.src_ip[3],
+                                                r.seq, r.ttl
+                                            );
+                                            echo = Some(r);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
+                    // Buffer back into the pool for late traffic.
+                    unsafe { rx_repost(win_virt, id as u16, rx_avail) };
+                    rx_avail += 1;
+                }
             }
-            if rx_seen > 0 {
+            // ── outbound actions: ICMP once the offer named the
+            // endpoints; an ARP reply whenever a probe targeted us.
+            if !icmp_txed {
+                if let Some(o) = offer.as_ref() {
+                    let req = net::build_icmp_echo_request(
+                        &gw_mac, &mac, o.yiaddr, o.gateway, 1,
+                    );
+                    unsafe {
+                        tx_submit(
+                            win_virt,
+                            net::TX_FRAME_OFF + net::TX_SLOT_ICMP,
+                            &req,
+                            2,
+                            tx_avail,
+                        );
+                    }
+                    tx_avail += 1;
+                    let _ = notify(bar_phys, tx_doorbell, net::NET_TX_QUEUE);
+                    icmp_txed = true;
+                    drain = RX_DRAIN_ITERS; // fresh window for the reply
+                    crate::serial_println!(
+                        "[NET] icmp echo-request tx ip={}.{}.{}.{}->{}.{}.{}.{} seq=1 dst-mac-src={}",
+                        o.yiaddr[0], o.yiaddr[1], o.yiaddr[2], o.yiaddr[3],
+                        o.gateway[0], o.gateway[1], o.gateway[2], o.gateway[3],
+                        gw_mac_src
+                    );
+                }
+            }
+            if !arp_replied {
+                if let Some((req_mac, req_ip)) = arp_pending.take() {
+                    let our_ip = offer
+                        .as_ref()
+                        .map(|o| o.yiaddr)
+                        .unwrap_or(net::SLIRP_GUEST_IP);
+                    let rep = net::build_arp_reply(&mac, our_ip, &req_mac, req_ip);
+                    unsafe {
+                        tx_submit(
+                            win_virt,
+                            net::TX_FRAME_OFF + net::TX_SLOT_ARP_REPLY,
+                            &rep,
+                            3,
+                            tx_avail,
+                        );
+                    }
+                    tx_avail += 1;
+                    let _ = notify(bar_phys, tx_doorbell, net::NET_TX_QUEUE);
+                    arp_replied = true;
+                    drain = RX_DRAIN_ITERS;
+                    crate::serial_println!(
+                        "[NET] arp reply tx spa={}.{}.{}.{} tpa={}.{}.{}.{}",
+                        our_ip[0], our_ip[1], our_ip[2], our_ip[3],
+                        req_ip[0], req_ip[1], req_ip[2], req_ip[3]
+                    );
+                }
+            }
+            if rx_done > 0 {
                 if drain == 0 {
                     break;
                 }
@@ -936,7 +1158,7 @@ mod imp {
                 );
             }
         }
-        if rx_seen == 0 {
+        if rx_done == 0 {
             // Honest empty poll: this line deliberately does NOT carry
             // 'rx n=' so the marker profile can never false-pass on it.
             // Dump the ring state for diagnosis — a QEMU frame that
@@ -954,25 +1176,23 @@ mod imp {
             );
             return;
         }
-        // Decode the ethertype of the first received frame for evidence
-        // depth: the used elem's id names the buffer index, and the two
-        // head bytes confirm the device landed the frame at buf[0].
-        let first_id = unsafe { r32(win_virt, net::RX_USED_OFF + 4) };
-        let mut proto = 0u16;
-        let mut b0 = 0u8;
-        let mut b1 = 0u8;
-        if (first_id as u16) < net::RX_POSTED && first_len as u64 >= net::VIRTIO_NET_HDR_LEN + 14 {
-            let buf_off = net::RX_BUF_BASE + (first_id as u64) * net::RX_BUF_LEN;
-            unsafe {
-                b0 = r8(win_virt, buf_off);
-                b1 = r8(win_virt, buf_off + 1);
-                proto = ((r8(win_virt, buf_off + net::VIRTIO_NET_HDR_LEN + 12) as u16) << 8)
-                    | r8(win_virt, buf_off + net::VIRTIO_NET_HDR_LEN + 13) as u16;
-            }
+        // Round-3 fail-closed verdicts: SKIP lines deliberately avoid the
+        // gated substrings ('dhcp offer', 'icmp echo-reply') so the
+        // profile can never false-pass on a missing proof.
+        if offer.is_none() {
+            crate::serial_println!("[NET] dhcp SKIP reason=no-offer rx={}", rx_done);
         }
+        if offer.is_some() && echo.is_none() {
+            crate::serial_println!(
+                "[NET] icmp SKIP reason=no-echo-reply rx={} icmp_txed={}",
+                rx_done,
+                icmp_txed
+            );
+        }
+        // Final summary: total completions + first-frame identity.
         crate::serial_println!(
             "[NET] rx n={} proto=0x{:04x} id={} len={} b0={:02x}{:02x}",
-            rx_seen, proto, first_id, first_len, b0, b1
+            rx_done, first_proto, first_id, first_len, first_b0, first_b1
         );
     }
 }
