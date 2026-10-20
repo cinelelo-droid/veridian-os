@@ -420,6 +420,50 @@ pub fn reset_msix_tokens() {
     *MSIX_IRQ_TOKENS.lock() = [const { None }; 8];
 }
 
+/// Lane-08 IRQ stage-2 (virtio-net): per-token count of message-signalled
+/// deliveries that reached the shared IRQ wake path. A claimed token with
+/// NO `BOUND_INTERRUPTS` entry — the kernel-side net bring-up has no
+/// ring-3 consumer to signal — still lands in `trigger_hardware_interrupt`
+/// on every LAPIC delivery; the counter is the honest observable half of
+/// the wake path for it: the device wrote the vector to the LAPIC and the
+/// CPU vectored through the IDT. Bound tokens (blk's) count too — the
+/// dispatch metric is uniform across delivery consumers.
+///
+/// Index discipline mirrors the claim registry: only dispatch-arm tokens
+/// (`vector - IRQ_BASE ∈ 1..=15`) are counted; anything else is a no-op
+/// write target that can never alias a real binding key.
+static MSIX_DISPATCH_HITS: [core::sync::atomic::AtomicU32; 16] =
+    [const { core::sync::atomic::AtomicU32::new(0) }; 16];
+
+/// Record one hardware dispatch of a claimed token. IRQ context —
+/// lock-free atomic, called from `trigger_hardware_interrupt` under the
+/// `irq_is_msix` gate (and only there, so a delivery without a claim
+/// never reaches the counter).
+pub fn note_msix_dispatch(irq: u8) {
+    if irq == 0 || irq > 15 {
+        return;
+    }
+    MSIX_DISPATCH_HITS[usize::from(irq)].fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+}
+
+/// Deliveries observed for a claimed token so far (0 for out-of-arm
+/// indices — same bound as [`note_msix_dispatch`]).
+pub fn msix_dispatch_count(irq: u8) -> u32 {
+    if irq == 0 || irq > 15 {
+        return 0;
+    }
+    MSIX_DISPATCH_HITS[usize::from(irq)].load(core::sync::atomic::Ordering::Relaxed)
+}
+
+/// Test reset for the host suite: zero every counter. Production never
+/// clears — the counts are boot-cumulative evidence.
+#[cfg(test)]
+pub fn reset_msix_dispatch() {
+    for c in MSIX_DISPATCH_HITS.iter() {
+        c.store(0, core::sync::atomic::Ordering::Relaxed);
+    }
+}
+
 /// L13-2: drop an IRQ binding whose notification cap is dead — owner-
 /// death reclamation for the BOUND_INTERRUPTS table, which otherwise
 /// leaks the slot AND leaves the IOAPIC redirection line configured

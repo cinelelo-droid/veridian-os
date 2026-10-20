@@ -16,20 +16,34 @@
 //! Marker contract (serial):
 //!   `[NET] virtio-net device not present: SKIP`   — absent device, clean
 //!   `[NET] virtio-net found mac=xx:xx:…`          — negotiated MAC
+//!   `[NET] virtio msix armed entry=0 vector=…`    — MSI-X live (round-2)
 //!   `[NET] tx ok`                                 — ARP request completed
+//!   `[NET] irq wake path live vector=… count=…`   — ≥1 MSI-X delivery
+//!                                                   vectored through the
+//!                                                   IDT into
+//!                                                   `trigger_hardware_interrupt`
 //!   `[NET] rx n=<count> proto=0x<ethtype>`        — ≥1 frame received
 //!   `[NET] FAIL reason=<tag>`                     — fail-closed exit
 //!
-//! Deliberate scope cuts (see `virtio::net`): no offload bits, no
-//! MSI-X for net queues (polling path only — honest limitation), no
-//! handoff-table registration (no ring-3 net consumer exists yet; the
-//! device never enters `VIRTIO_DEVICES`, so no syscall can reach it).
+//! Round-2 (MSI-X): the net device mirrors the blk arm — a bounded second
+//! broker grant over the table BAR, claimed IRQ token 12 → vector 44, one
+//! table entry shared by config/rx/tx. The honest evidence difference is
+//! consumption: there is no ring-3 net consumer to park on a notification,
+//! so dispatch lands in `trigger_hardware_interrupt` with no binding and
+//! is recorded by the per-token dispatch counter — the interrupt
+//! observation is a counter+marker, never a fabricated wait path. The
+//! used-ring poll remains the rx proof floor.
+//!
+//! Remaining scope cuts (see `virtio::net`): no offload bits, no
+//! handoff-table registration (the device never enters `VIRTIO_DEVICES`,
+//! so no syscall can reach it), no IRQ ack/unmask contract (MSI-X needs
+//! none — the edge write is consumed by the LAPIC EOI in dispatch).
 
 #[cfg(all(feature = "pci-program", feature = "iommu-program"))]
 mod imp {
     use crate::acpi::mcfg::McfgEntry;
     use crate::pci::{ecam, topology::PciTopology};
-    use crate::virtio::{net, transport};
+    use crate::virtio::{msix, net, transport};
     use crate::virtio::transport::{mmio, VirtioPciDevice};
 
     /// Bounded used-ring poll iterations (tx). TCG makes a fixed cycle
@@ -160,7 +174,10 @@ mod imp {
         Ok(authority)
     }
 
-    /// Program one split queue (index, size, ring IOVAs, no MSI-X vector).
+    /// Program one split queue (index, size, ring IOVAs). `msix_entry` is
+    /// `Some(0)` when the MSI-X arm succeeded — `setup_queue` writes it to
+    /// `queue_msix_vector` before `queue_enable` — or `None`, which maps
+    /// to the 0xFFFF no-vector sentinel (polling semantics, round-1).
     fn program_queue(
         bar_phys: u64,
         common_off: u32,
@@ -169,17 +186,95 @@ mod imp {
         desc: u64,
         avail: u64,
         used: u64,
+        msix_entry: Option<u8>,
     ) -> Result<u16, transport::TransportError> {
         mmio::setup_queue(
             bar_phys,
             common_off,
             index,
             size,
-            crate::virtio::msix::queue_msix_word(None),
+            crate::virtio::msix::queue_msix_word(msix_entry),
             desc,
             avail,
             used,
         )
+    }
+
+    /// Lane-08 IRQ stage-2: program the virtio-net MSI-X capability so
+    /// queue/config completions arrive as a message-signalled delivery on
+    /// [`msix::VIRTIO_NET_VECTOR`], recovered by dispatch as IRQ token
+    /// `VIRTIO_NET_IRQ_TOKEN`. Mirrors `boot_selftest::program_msix_queue0`
+    /// step-for-step (claim → entry → msix_config → enable); the table
+    /// write is authorized only through the broker grant over the BAR the
+    /// capability's own BIR names.
+    fn program_net_msix(
+        device: &VirtioPciDevice,
+        entry_cfg: &McfgEntry,
+        bdf: crate::pci::device::Bdf,
+        common_bar_phys: u64,
+        table_bar: u8,
+        table_grant: crate::platform::broker::resource::MMIOGrant,
+    ) -> Result<(), msix::MsixError> {
+        // Compile-time-vs-contract assert: vector must be exactly
+        // IRQ_BASE + token so `interrupt_dispatch` recovers the token.
+        if msix::VIRTIO_NET_VECTOR
+            != crate::arch::x86_64::pic::IRQ_BASE
+                + veridian_shared::slot_layout::VIRTIO_NET_IRQ_TOKEN as u8
+        {
+            return Err(msix::MsixError::ConfigWriteFailed);
+        }
+
+        let cap = device.msix.ok_or(msix::MsixError::NoCapability)?;
+        // Entry 0 must sit inside the grant over the BAR the capability
+        // declares — never "some BAR we happened to map".
+        let entry_off =
+            msix::table_entry_in_grant(&cap, table_bar, table_grant.length(), 0)?;
+
+        // Claim BEFORE touching hardware: a refused claim leaves the
+        // device untouched rather than programmed toward an unclaimed
+        // token.
+        if !crate::syscall::abi::claim_msix_token(
+            veridian_shared::slot_layout::VIRTIO_NET_IRQ_TOKEN as u8,
+        ) {
+            return Err(msix::MsixError::ConfigWriteFailed);
+        }
+
+        // Table entry 0 → BSP LAPIC, fixed delivery, unmasked (the driver
+        // never masks a vector: a pended PBA bit has no replay path).
+        let bsp_apic_id = unsafe {
+            let lapic = (0xFEE0_0020u64 + crate::mm::address::DIRECT_MAP_OFFSET) as *const u32;
+            (core::ptr::read_volatile(lapic) >> 24) as u8
+        };
+        let msg = msix::encode_entry(bsp_apic_id, msix::VIRTIO_NET_VECTOR);
+        for (i, dword) in msg.iter().enumerate() {
+            mmio::write_bar32(
+                table_grant.base(),
+                (entry_off as u32) + (i as u32) * 4,
+                *dword,
+            )
+            .map_err(|_| msix::MsixError::WindowUnmappable)?;
+        }
+
+        // Config-change interrupts share entry 0 — a coalesced config
+        // wake is a spurious wake the poll/counter evidence absorbs.
+        let common = device.common_cfg.ok_or(msix::MsixError::NoCapability)?;
+        mmio::write_bar16(common_bar_phys, common.offset + 0x10, 0)
+            .map_err(|_| msix::MsixError::WindowUnmappable)?;
+
+        // Enable LAST: RMW the Message Control u16 inside the cap dword.
+        let fresh = ecam::read_config_dump(entry_cfg, bdf);
+        let cap_off = cap.cap_offset as usize;
+        let cur = u32::from_le_bytes([
+            fresh[cap_off],
+            fresh[cap_off + 1],
+            fresh[cap_off + 2],
+            fresh[cap_off + 3],
+        ]);
+        let new_mc = msix::enable_message_control(((cur >> 16) & 0xFFFF) as u16);
+        let new_dword = (cur & 0xFFFF) | ((new_mc as u32) << 16);
+        ecam::write_config_u32(entry_cfg, bdf, cap.cap_offset as u16, new_dword)
+            .map_err(|_| msix::MsixError::ConfigWriteFailed)?;
+        Ok(())
     }
 
     /// Doorbell write through the notify capability. `notify_bar_phys`
@@ -308,12 +403,86 @@ mod imp {
             broker.release_provisioned(broker_session);
             return;
         }
-        broker.release_provisioned(broker_session);
         crate::serial_println!(
             "[NET] broker MMIO grant issued base={:#x} len={:#x}",
             mmio_grant.base(),
             mmio_grant.length()
         );
+
+        // ── 2b. MSI-X stage-2: bounded second-BAR grant (blk mirror) ──
+        // The MSI-X table may live in a different BAR than the register
+        // file (QEMU virtio-pci: regs in BAR4, table+PBA in BAR1), so the
+        // write authorization needs its own grant — claimed HERE while
+        // the session is still Provisioned (deliver_mmio's lifecycle
+        // gate); the arm path below needs only the issued grant values.
+        // Fail-open: every refusal logs a SKIP and the queues stay on
+        // polling (queue_msix_vector = 0xFFFF).
+        let mut msix_table: Option<(u8, crate::platform::broker::resource::MMIOGrant)> = None;
+        if let Some(cap) = device_model.msix {
+            if cap.table_bir == common_cap.bar {
+                // Table inside the register BAR — the first grant covers it.
+                msix_table = Some((common_cap.bar, mmio_grant));
+            } else if cap.table_bir > transport::MAX_PCI_BAR_INDEX {
+                crate::serial_println!(
+                    "[NET] virtio msix SKIP reason=table-bir-invalid table_bir={}",
+                    cap.table_bir
+                );
+            } else {
+                let msix_bar_phys = bar_base_from_dump(&config_dump, cap.table_bir);
+                if msix_bar_phys == 0 {
+                    crate::serial_println!(
+                        "[NET] virtio msix SKIP reason=table-bar-absent table_bir={}",
+                        cap.table_bir
+                    );
+                } else {
+                    let bar_size = crate::virtio::boot_selftest::bar_size_from_ecam(
+                        entry_cfg,
+                        dev.bdf,
+                        cap.table_bir,
+                    );
+                    match msix::table_grant_len(&cap, bar_size) {
+                        None => crate::serial_println!(
+                            "[NET] virtio msix SKIP reason=table-window-ungrantable table_bir={} bar_base={:#x} bar_size={:#x}",
+                            cap.table_bir,
+                            msix_bar_phys,
+                            bar_size
+                        ),
+                        Some(grant_len) => {
+                            match broker.deliver_mmio(broker_device_id, msix_bar_phys, grant_len) {
+                                Ok(table_grant) => {
+                                    if let Err(err) = broker_session.receive_mmio(table_grant) {
+                                        crate::serial_println!(
+                                            "[NET] virtio msix SKIP reason=receive-refused err={:?}",
+                                            err
+                                        );
+                                    } else {
+                                        // Wire the table BAR's pages before
+                                        // the arm path derives direct-map
+                                        // aliases (same contract as BAR4).
+                                        crate::mm::vmm::map_mmio_region(msix_bar_phys, grant_len);
+                                        crate::serial_println!(
+                                            "[NET] broker MMIO grant issued (msix) bar={} base={:#x} len={:#x}",
+                                            cap.table_bir,
+                                            table_grant.base(),
+                                            table_grant.length()
+                                        );
+                                        msix_table = Some((cap.table_bir, table_grant));
+                                    }
+                                }
+                                Err(err) => crate::serial_println!(
+                                    "[NET] virtio msix SKIP reason=grant-refused table_bir={} base={:#x} len={:#x} err={:?}",
+                                    cap.table_bir,
+                                    msix_bar_phys,
+                                    grant_len,
+                                    err
+                                ),
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        broker.release_provisioned(broker_session);
         let bar_phys = mmio_grant.base();
 
         // ── 3. VT-d: authorized domain + context for the net BDF.
@@ -437,7 +606,58 @@ mod imp {
             mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]
         );
 
-        // ── 7. Queue programming (split rings, polling — msix word 0xFFFF).
+        // ── 6b. MSI-X arm (lane-08 round-2): claim token 12 → write
+        // table entry 0 (vector 44) → msix_config → enable. Post-reset
+        // and pre-queue so `queue_msix_vector` lands on live device
+        // state via `setup_queue`'s before-`queue_enable` write. Any
+        // refusal is fail-open: queues keep the 0xFFFF sentinel and the
+        // boot continues on the round-1 polling contract.
+        let msix_armed = match (device_model.msix, msix_table) {
+            (None, _) => {
+                crate::serial_println!("[NET] virtio msix SKIP reason=NoCapability");
+                false
+            }
+            // Grant acquisition already logged its own SKIP line.
+            (Some(_), None) => false,
+            (Some(cap), Some((table_bar, table_grant))) => {
+                match program_net_msix(
+                    &device_model,
+                    entry_cfg,
+                    dev.bdf,
+                    bar_phys,
+                    table_bar,
+                    table_grant,
+                ) {
+                    Ok(()) => {
+                        crate::serial_println!(
+                            "[NET] virtio msix armed entry=0 vector={} irq_token={} table_bar={}",
+                            msix::VIRTIO_NET_VECTOR,
+                            veridian_shared::slot_layout::VIRTIO_NET_IRQ_TOKEN,
+                            table_bar,
+                        );
+                        true
+                    }
+                    Err(err) => {
+                        crate::serial_println!(
+                            "[NET] virtio msix SKIP reason={:?} table_bir={} table_off={:#x} pba_bir={} pba_off={:#x} grant_bar={}",
+                            err,
+                            cap.table_bir,
+                            cap.table_offset,
+                            cap.pba_bir,
+                            cap.pba_offset,
+                            table_bar
+                        );
+                        false
+                    }
+                }
+            }
+        };
+        // Both queues route through armed table entry 0 (blk's shared-
+        // entry model: rx + tx + config-change signal via vector 44);
+        // the polling path keeps the 0xFFFF sentinel when unarmed.
+        let queue_msix_entry = if msix_armed { Some(0u8) } else { None };
+
+        // ── 7. Queue programming (split rings).
         let rx_desc = net::NET_DMA_IOVA_BASE + net::RX_DESC_OFF;
         let rx_avail = net::NET_DMA_IOVA_BASE + net::RX_AVAIL_OFF;
         let rx_used = net::NET_DMA_IOVA_BASE + net::RX_USED_OFF;
@@ -470,7 +690,7 @@ mod imp {
 
         let rx_notify_off = match program_queue(
             bar_phys, common_off, net::NET_RX_QUEUE, net::NET_QUEUE_SIZE,
-            rx_desc, rx_avail, rx_used,
+            rx_desc, rx_avail, rx_used, queue_msix_entry,
         ) {
             Ok(off) => off,
             Err(err) => {
@@ -480,7 +700,7 @@ mod imp {
         };
         let tx_notify_off = match program_queue(
             bar_phys, common_off, net::NET_TX_QUEUE, net::NET_QUEUE_SIZE,
-            tx_desc, tx_avail, tx_used,
+            tx_desc, tx_avail, tx_used, queue_msix_entry,
         ) {
             Ok(off) => off,
             Err(err) => {
@@ -577,7 +797,38 @@ mod imp {
             core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
             w16(win_virt, net::TX_AVAIL_OFF + 2, 2); // idx = 2
         }
+        // ── 9b. IRQ window (round-2): with MSI-X armed, open IF across
+        // the tx/rx polls so each device MSI-X write vectors live through
+        // the IDT into `trigger_hardware_interrupt` — the same wake path
+        // a bound notification would take, observed via the per-token
+        // dispatch counter. The LAPIC must be software-enabled for the
+        // write to latch; SeaBIOS leaves SVR bit8 set, and the RMW is
+        // idempotent insurance (the AP-entry path writes the same word).
+        // Pre-`init_interrupts` inventory makes the window safe after two
+        // local guards: no LAPIC timer armed (calibration+setup run at
+        // Phase 10), no IOAPIC redirections configured — and the legacy
+        // PIC is masked HERE (`pic::disable` is idempotent; Phase 10
+        // repeats it) so a PIT/UART line can't vector into the exception
+        // range. Remaining deliverable sources are the two armed virtio
+        // MSI-X vectors (blk 43 quiescent, net 44) plus LAPIC spurious
+        // 0xFF, which `unhandled_interrupt` logs benignly. `cli` restores
+        // IF=0 before every exit — `init_interrupts` still owns the
+        // canonical STI marker later.
+        if msix_armed {
+            crate::arch::x86_64::pic::disable();
+            unsafe {
+                let svr = (0xFEE0_00F0u64 + crate::mm::address::DIRECT_MAP_OFFSET) as *mut u32;
+                let cur = core::ptr::read_volatile(svr);
+                core::ptr::write_volatile(svr, cur | (1 << 8) | 0xFF);
+                core::arch::asm!("sti", options(nomem, nostack));
+            }
+        }
+        let mut irq_marker_logged = false;
+
         if notify(bar_phys, tx_doorbell, net::NET_TX_QUEUE).is_err() {
+            if msix_armed {
+                unsafe { core::arch::asm!("cli", options(nomem, nostack)) };
+            }
             crate::serial_println!("[NET] FAIL reason=tx-notify");
             return;
         }
@@ -597,6 +848,22 @@ mod imp {
             // arrive and a partial result is better evidence than none.
         } else {
             crate::serial_println!("[NET] tx ok used={}", tx_done);
+        }
+        // First IRQ observation point: a tx (or config) completion during
+        // the window already vectored through dispatch — one-shot marker.
+        if msix_armed {
+            let n = crate::syscall::abi::msix_dispatch_count(
+                veridian_shared::slot_layout::VIRTIO_NET_IRQ_TOKEN as u8,
+            );
+            if n > 0 {
+                irq_marker_logged = true;
+                crate::serial_println!(
+                    "[NET] irq wake path live vector={} irq_token={} count={}",
+                    msix::VIRTIO_NET_VECTOR,
+                    veridian_shared::slot_layout::VIRTIO_NET_IRQ_TOKEN,
+                    n
+                );
+            }
         }
 
         // ── 11. rx completion poll: any frame back is the proof.
@@ -636,6 +903,38 @@ mod imp {
                 let _ = notify(bar_phys, rx_doorbell, net::NET_RX_QUEUE);
             }
             core::hint::spin_loop();
+        }
+        // Close the IRQ window before the verdict paths: IF=0 is the
+        // pre-window boot state and the canonical STI stays with
+        // `init_interrupts`. The final counter read covers deliveries
+        // that arrived during the rx drain tail.
+        if msix_armed {
+            unsafe { core::arch::asm!("cli", options(nomem, nostack)) };
+            let n = crate::syscall::abi::msix_dispatch_count(
+                veridian_shared::slot_layout::VIRTIO_NET_IRQ_TOKEN as u8,
+            );
+            if !irq_marker_logged {
+                if n > 0 {
+                    irq_marker_logged = true;
+                    crate::serial_println!(
+                        "[NET] irq wake path live vector={} irq_token={} count={}",
+                        msix::VIRTIO_NET_VECTOR,
+                        veridian_shared::slot_layout::VIRTIO_NET_IRQ_TOKEN,
+                        n
+                    );
+                }
+            }
+            if !irq_marker_logged {
+                // Honest negative evidence (fail-open): the armed device
+                // never vectored through dispatch inside the window — the
+                // poll proof stands on its own and the marker profile
+                // gates on the armed/irq markers' presence.
+                crate::serial_println!(
+                    "[NET] irq none observed vector={} irq_token={} count=0",
+                    msix::VIRTIO_NET_VECTOR,
+                    veridian_shared::slot_layout::VIRTIO_NET_IRQ_TOKEN
+                );
+            }
         }
         if rx_seen == 0 {
             // Honest empty poll: this line deliberately does NOT carry
