@@ -143,6 +143,7 @@ param(
     [switch]$SkipBuild,            # reuse existing target\esp image
     [switch]$NoLock,               # skip lane mutexes (dedicated runner)
     [string]$KernelFeatures = "",  # kernel --features, forwarded to create-disk.ps1
+    [string]$InitFeatures = "",    # init-crate --features, forwarded to create-disk.ps1 (e.g. 'boot-self-tests' — lane-07's init-tx gauntlet is feature-gated off the interactive profile)
     [string[]]$Markers = @(),      # marker profile names and/or literal markers (ordered)
     [string]$TargetRoot = "",      # gate another worktree's tree; default = this worktree
     [string[]]$QemuExtraArgs = @(),# extra QEMU argv entries (matrix rows needing devices)
@@ -1317,8 +1318,8 @@ if ($Profile.Count -gt 0) {
     # the single-run gate below. Per-row verdicts + a matrix summary line;
     # process exit = worst row exit code (highest of the distinct classes:
     # 3 FATAL_MARKER > 2 LOCK_TIMEOUT > 1 BOOT_FAIL > 0 PASS).
-    if (($KernelFeatures.Trim().Length -gt 0) -or ($Markers.Count -gt 0) -or ($QemuExtraArgs.Count -gt 0) -or ($CreateDiskArgs.Count -gt 0)) {
-        Write-Ci "profile mode: -KernelFeatures/-Markers/-QemuExtraArgs/-CreateDiskArgs ignored (row table is authoritative)" "DarkYellow"
+    if (($KernelFeatures.Trim().Length -gt 0) -or ($Markers.Count -gt 0) -or ($QemuExtraArgs.Count -gt 0) -or ($CreateDiskArgs.Count -gt 0) -or ($InitFeatures.Trim().Length -gt 0)) {
+        Write-Ci "profile mode: -KernelFeatures/-InitFeatures/-Markers/-QemuExtraArgs/-CreateDiskArgs ignored (row table is authoritative)" "DarkYellow"
     }
     if ($SkipBuild) {
         Write-Ci "profile mode: -SkipBuild forwarded to every row; feature rows may reuse a stale ESP" "DarkYellow"
@@ -1830,6 +1831,13 @@ try {
             if ($KernelFeatures.Trim().Length -gt 0) {
                 $kernelFeaturesArg = " -KernelFeatures '" + ($KernelFeatures -replace "'", "''") + "'"
             }
+            # -InitFeatures forwards verbatim to create-disk.ps1, which
+            # passes it to `cargo build -p init --features` (init-only
+            # features the kernel does not share, e.g. 'boot-self-tests').
+            $initFeaturesArg = ""
+            if ($InitFeatures.Trim().Length -gt 0) {
+                $initFeaturesArg = " -InitFeatures '" + ($InitFeatures -replace "'", "''") + "'"
+            }
             # Row recipes / caller-supplied create-disk.ps1 args, verbatim.
             # Each token is single-quoted so values with spaces survive.
             $createDiskExtra = ""
@@ -1838,7 +1846,7 @@ try {
                     (($CreateDiskArgs | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" }) -join ' ')
             }
             Write-Ci ("build: create-disk.ps1 -BuildMode $BuildMode" + $kernelFeaturesArg +
-                $createDiskExtra + " (cap ${BuildTimeoutSec}s)")
+                $initFeaturesArg + $createDiskExtra + " (cap ${BuildTimeoutSec}s)")
             Remove-Item -LiteralPath $buildLog -Force -ErrorAction SilentlyContinue
             Remove-Item -LiteralPath $buildErrLog -Force -ErrorAction SilentlyContinue
             $createDisk = Join-Path $ProjectRoot "tools\create-disk.ps1"
@@ -1853,7 +1861,7 @@ try {
             $storageD1Arg = ""
             if ($StorageD1) { $storageD1Arg = " -StorageD1" }
             $buildCmd = "& '" + $createDisk + "' -BuildMode '" + $BuildMode + "'" +
-                $kernelFeaturesArg + $storageD1Arg + $createDiskExtra + "; " +
+                $kernelFeaturesArg + $initFeaturesArg + $storageD1Arg + $createDiskExtra + "; " +
                 "Set-Content -LiteralPath '" + $buildExitFile + "' -Value `$LASTEXITCODE"
             $proc = Start-Process -FilePath "powershell.exe" `
                 -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass",

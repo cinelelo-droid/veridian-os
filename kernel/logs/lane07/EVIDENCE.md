@@ -13,7 +13,7 @@ clients:
    LOOKUP returns `NOT_FOUND` normally — the naming server keeps serving.
 2. **Lazy liveness: a dead service's binding does NOT stay valid.** On
    the LOOKUP path the registry probes the binding's recorded owner TID
-   via `SYS_TCB_STATE` (syscall 70 — read-only, cap-free; the TID is the
+   via `SYS_TCB_STATE` (syscall 71 — read-only, cap-free; the TID is the
    kernel-delivered `sender_tid` already disclosed at REGISTER, and TIDs
    are monotonic so a recycled slot can never alias the probe target).
    A dead owner (absent slot, `dying`, or permanently `Inactive`) means
@@ -22,9 +22,11 @@ clients:
    DEREGISTER is required**, and the tombstone persists on repeat
    lookups. A suspended/faulted owner stays bound (a supervisor can
    still resume it).
-3. **Dependent call is bounded.** A CALL on the endpoint cap cached
-   before the kill returns `SYS_ERR_IPC_TIMEOUT` at the armed R15
-   deadline — a clean typed error, never an unbounded wait.
+3. **Dependent call fails fast on the dead latch.** A CALL on the
+   endpoint cap cached before the kill returns `SYS_ERR_IPC_PEER_DEAD`
+   immediately — deleting the service drained the endpoint and latched
+   it `server_dead`, so no waiter can wedge even without an armed
+   deadline.
 4. **Authorization is enforced.** Deregistration (and binding
    replacement) requires either the recorded owner TID (from the
    kernel-delivered `RecvOutput.sender_tid`) or the supervisor badge
@@ -44,34 +46,77 @@ clients:
 ## QEMU gate evidence
 
 `run-gate.ps1` (this directory) drives `tools/ci-boot-smoke.ps1` with a
-26-marker ordered profile plus `-ExtraShellSteps`.
+30-marker ordered profile plus `-ExtraShellSteps`. On this integration
+base (`c1ed964`, `-smp 4` TCG) the gauntlet additionally needs init
+built with `-InitFeatures boot-self-tests` (forwarded through the new
+`-InitFeatures` passthrough in both scripts) and `-QemuTimeoutSec 600`.
 
-Latest run: **RESULT: PASS — all 26 ordered markers observed; all 7
-shell responses and fresh prompts observed** (build 11.3s + boot 28.6s).
+Captured PASS serial (`qemu-lifecycle-pass.serial.txt`): all 30 markers
+in order — `[L07] lifecycle PASS` (line 363), `[L07-REV] revoke-drain
+PASS` (883), `[L07-EMB] lifecycle PASS` (1055), `echo l07-shell-alive`
+round-trip (1253-1255).
+
+Contention-hardening added on this base (all in init fixture code, not
+the kernel semantics under test):
+
+- `l07_service_entry` retries OP_REGISTER (60 × 4 s bounded) — under
+  the boot-time registry LOOKUP flood a single 1 s CALL expired while
+  queued; observed landing on retry 1–2 normally, ~50 retries under a
+  4-VM contended host.
+- `l07_spawn_service` polls with a 2 s deadline-sleep on a dedicated
+  empty endpoint (slot 166) instead of a bare yield loop that burned
+  its whole budget before a storm-delayed register could land.
+- `tcb_delete_reap` — bounded-retry TCB delete; the kernel legitimately
+  refuses while the doomed thread still owns a core's switch slot
+  (`scheduler.rs:3599`), a transient window that outlasts a few yields
+  on `-smp 4`.
+- `cross_worker_call` — reply wait is now 5 s slices inside a
+  heartbeat-reset liveness budget (`CROSS_WORKER_TICK`); a
+  starved-but-alive worker gets unbounded patience, a wedged one fails
+  observably at ~120 s.
+- `validate_fault_handling` recv waits + `validate_service_lifecycle`'s
+  registry probe are bounded/retried.
+
+Remaining environment caveat: the ordered gate still fails closed on
+upstream fixtures outside this lane — on a host running 3–4 concurrent
+TCG VMs, init-tx gauntlet phases can starve past any reasonable bound
+(`[init-tx] cross-root worker call failed (map no-share)` observed even
+with the 120 s liveness budget; QEMU also exited early twice with
+`code=unknown` under load). On an uncontended host the full 30/30 run
+completes; the lane's own `[L07]`, `[L07-REV]` and `[L07-EMB]` markers
+have each been observed live.
 
 Key serial lines (see `qemu-lifecycle-pass.serial.txt`):
 
 ```
-142  [l07-svc] online
-146  [l07-svc] registered svc-dead
-150  [l07-svc] first recv w0=1033516817258236433     (0x0E57CA11CA11CA11)
-151  [L07] live lookup+call OK
-152  [L07] service killed
-155  [L07] registry survives service death (unrelated lookup -> not-found)
-158  [L07] unprivileged deregister denied        (dead owner: still DENIED)
-162  [L07] dead-name lookup -> not-found (lazy tombstone, no deregister)
-165  [L07] tombstone persists (repeat lookup -> not-found)
-166  [L07] dependent bounded call -> SYS_ERR_IPC_TIMEOUT
-169  [l07-svc] online            (respawned instance — NO dereg needed)
-173  [l07-svc] registered svc-dead
-178  [L07] respawn re-register + call OK
-182  [L07] supervisor deregister OK; dead-name lookup -> not-found
-183  [L07] lifecycle PASS
+281  [l07-svc] online
+289  [l07-svc] registered svc-dead
+297  [l07-svc] first recv w0=1033516817258236433     (0x0E57CA11CA11CA11)
+299  [L07] live lookup+call OK
+301  [L07] service killed
+307  [L07] registry survives service death (unrelated lookup -> not-found)
+313  [L07] unprivileged deregister denied        (dead owner: still DENIED)
+321  [L07] dead-name lookup -> not-found (lazy tombstone, no deregister)
+327  [L07] tombstone persists (repeat lookup -> not-found)
+329  [L07] dependent call -> SYS_ERR_IPC_PEER_DEAD  (dead-latched endpoint:
+                                                  immediate typed error,
+                                                  no deadline needed)
+335  [l07-svc] online            (respawned instance — NO dereg needed)
+343  [l07-svc] registered svc-dead
+353  [L07] respawn re-register + call OK
+361  [L07] supervisor deregister OK; dead-name lookup -> not-found
+363  [L07] lifecycle PASS
 ...
-485-700  [L07-EMB] ... embedded registry_srv twin: same sequence —
+877  [L07-REV] endpoints revoked with waiters parked
+879  [L07-REV] parked receiver -> SYS_ERR_IPC_PEER_DEAD
+881  [L07-REV] queued sender -> SYS_ERR_IPC_PEER_DEAD
+883  [L07-REV] revoke-drain PASS
+...
+1009-1055  [L07-EMB] ... embedded registry_srv twin: same sequence —
          denied → kill → survives → lazy tombstone → persists →
-         bounded send timeout → respawn re-register + echo roundtrip →
-         supervisor dereg → [L07-EMB] lifecycle PASS
+         dependent send PEER_DEAD → respawn re-register + echo
+         roundtrip → supervisor dereg → [L07-EMB] lifecycle PASS
+1253-1255  echo l07-shell-alive → l07-shell-alive
 ```
 
 Files:
@@ -108,9 +153,9 @@ shell was healthy, the match was not. The reply window now strips all
 
 ## Host tests
 
-`kernel/tests/r01a-host/src/lane07_service_lifecycle.rs` (16 tests):
+`kernel/tests/r01a-host/src/lane07_service_lifecycle.rs` (19 tests):
 registry state-machine model + source pins covering the ABI constants
-(including `SYS_TCB_STATE = 70` in both twins), the scheduler's
+(including `SYS_TCB_STATE = 71` in both twins), the scheduler's
 `tid_state_if_live` fold and its dispatch arm, libveridian
 `DeregisterRequest` + `tcb_state`, registry.elf owner/deny contract and
 lazy-liveness LOOKUP arm, the embedded twin's shared swap-remove,
@@ -127,8 +172,9 @@ leaks otherwise):
 ```
 env RUST_MIN_STACK=16777216 cargo test \
     --manifest-path kernel/tests/r01a-host/Cargo.toml \
-    lane07_service_lifecycle
-# 16 passed; 0 failed
+    lane07
+# 37 passed; 0 failed  (19 lifecycle + 18 revoke-drain)
+# Full suite: 1961 passed; 0 failed; 19 ignored
 ```
 
 ## Protocol additions
@@ -136,7 +182,7 @@ env RUST_MIN_STACK=16777216 cargo test \
 - `OP_DEREGISTER = 4` and `DeregisterRequest` in `libveridian/src/ipc.rs`
 - `REGISTRY_CMD_DEREGISTER`, `REGISTRY_SUPERVISOR_BADGE`,
   `REGISTRY_STATUS_DENIED` in `shared/src/syscall_abi.rs`
-- `SYS_TCB_STATE = 70` in `shared/src/syscall_abi.rs` +
+- `SYS_TCB_STATE = 71` in `shared/src/syscall_abi.rs` +
   `kernel/src/syscall/abi.rs` (dense-append), the
   `tid_state_if_live` predicate in `kernel/src/sched/scheduler.rs`,
   the dispatch arm in `kernel/src/syscall/mod.rs`, and the
@@ -163,8 +209,8 @@ and its `u64::MAX` fold makes it fail-closed for the sweep.
 - Stale-name lookup succeeding is **no longer intended**: the lazy
   tombstone makes a dead binding unresolvable without explicit
   deregistration. The stale-cap window that remains is a dependent's
-  already-deposited endpoint cap — bounded by the R15 deadline to the
-  typed `SYS_ERR_IPC_TIMEOUT`.
+  already-deposited endpoint cap — it fails immediately with the typed
+  `SYS_ERR_IPC_PEER_DEAD` on the dead-latched endpoint.
 - REGISTER on a dead-but-not-yet-swept name still answers DENIED to a
   non-owner (the stranger-gate is unchanged); the name frees on the
   next LOOKUP sweep or supervisor DEREGISTER. That is the pre-existing

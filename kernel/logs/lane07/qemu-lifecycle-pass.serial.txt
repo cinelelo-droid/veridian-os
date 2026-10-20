@@ -2,11 +2,11 @@
 BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1,0x1)/Ata(Primary,Master,0x0)
 [ INFO]: bootloader\src\main.rs@064: [BOOT] VeridianOS Bootloader v0.1.0
 [ INFO]: bootloader\src\main.rs@067: [BOOT] Loading kernel...
-[ INFO]: bootloader\src\main.rs@070: [BOOT] Kernel loaded: 8164288 bytes
+[ INFO]: bootloader\src\main.rs@070: [BOOT] Kernel loaded: 8182720 bytes
 [ INFO]: bootloader\src\main.rs@077: [BOOT] Kernel placed at phys 0x200000
 [ INFO]: bootloader\src\main.rs@082: [BOOT] Framebuffer: 1280x800 @ 0x80000000
 [ INFO]: bootloader\src\main.rs@092: [BOOT] Loading initrd...
-[ INFO]: bootloader\src\main.rs@103: [BOOT] Initrd loaded: 4988512 bytes at phys 0xcab9000
+[ INFO]: bootloader\src\main.rs@103: [BOOT] Initrd loaded: 4990888 bytes at phys 0xcab3000
 [ INFO]: bootloader\src\main.rs@112: [BOOT] Loading initramfs...
 [ INFO]: bootloader\src\main.rs@123: [BOOT] Initramfs loaded: 15677440 bytes at phys 0xac48000
 [ INFO]: bootloader\src\main.rs@138: [BOOT] ACPI RSDP found at 0xfe53000
@@ -34,7 +34,7 @@ BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [VMM] PML4 at 0xdc71000
 [MM] Total physical address space: 1024 MiB
 [PMM init] Cache Coloring: 1 colors detected (L3 max: 0 bytes)
-[PMM init] kernel start phys: 0x200000, end phys: 0x2a0c000
+[PMM init] kernel start phys: 0x200000, end phys: 0x2a11000
 [PMM init] region: 0x0 - 0x87000
 [PMM init] region: 0x88000 - 0xa0000
 [PMM init] region: 0x100000 - 0x800000
@@ -42,22 +42,23 @@ BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [PMM init] region: 0x80c000 - 0x812000
 [PMM init] region: 0x813000 - 0x814000
 [PMM init] region: 0x1780000 - 0xab48000
-[PMM init] region: 0xbb5c000 - 0xbbc5000
+[PMM init] region: 0xbb5c000 - 0xbbbf000
 [PMM init] region: 0xdc41000 - 0xdc65000
 [PMM] reservation self-test passed (17 ranges)
-[KERN] PMM: 33480 frames available (130 MiB usable)
+[KERN] PMM: 33469 frames available (130 MiB usable)
 [VMM] Setting up Direct Physical Map: 1 GiB at 0xffff800000000000
 [VMM] Direct Physical Map: 1024 MiB mapped (1 PDPT entries)
 [PMM] Switched to Direct Physical Map for metadata access
 [PMM] Buddy Allocator Statistics:
-[PMM]   Total: 33480 frames (130 MiB)
-[PMM]   Free:  33472 frames (130 MiB)
+[PMM]   Total: 33469 frames (130 MiB)
+[PMM]   Free:  33461 frames (130 MiB)
 [PMM]   Used:  8 frames (32 KiB)
-[PMM]   Color 0 Order 2: 4 blocks × 16 KiB = 64 KiB
-[PMM]   Color 0 Order 3: 2 blocks × 32 KiB = 64 KiB
+[PMM]   Color 0 Order 0: 1 blocks × 4 KiB = 4 KiB
+[PMM]   Color 0 Order 2: 5 blocks × 16 KiB = 80 KiB
+[PMM]   Color 0 Order 3: 4 blocks × 32 KiB = 128 KiB
 [PMM]   Color 0 Order 4: 2 blocks × 64 KiB = 128 KiB
-[PMM]   Color 0 Order 5: 2 blocks × 128 KiB = 256 KiB
-[PMM]   Color 0 Order 6: 3 blocks × 256 KiB = 768 KiB
+[PMM]   Color 0 Order 5: 3 blocks × 128 KiB = 384 KiB
+[PMM]   Color 0 Order 6: 2 blocks × 256 KiB = 512 KiB
 [PMM]   Color 0 Order 7: 1 blocks × 512 KiB = 512 KiB
 [PMM]   Color 0 Order 8: 3 blocks × 1024 KiB = 3072 KiB
 [PMM]   Color 0 Order 9: 1 blocks × 2048 KiB = 2048 KiB
@@ -65,7 +66,7 @@ BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [PMM] Running self-tests...
 [PMM]   ✓ Allocated 100 unique, aligned frames
 [PMM]   ✓ Freed 100 frames, count restored
-[PMM]   ✓ Order-4 (64 KiB) block allocated at 0x2a10000
+[PMM]   ✓ Order-4 (64 KiB) block allocated at 0xbba0000
 [PMM]   ✓ Buddy coalescing verified
 [PMM] All self-tests passed ✓
 [VMM] Running self-tests...
@@ -74,7 +75,7 @@ BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [VMM]   ✓ Map → write → translate → unmap cycle OK
 [VMM] All self-tests passed ✓
 [KERN] Memory management initialized ✓
-[TELEMETRY] Shared telemetry page initialized at phys 0x2a0c000
+[TELEMETRY] Shared telemetry page initialized at phys 0x2a13000
 [CAP] Initializing capability system...
 [CAP] CDT initialized (12288 slots)
 [SCHED] Initializing scheduler...
@@ -82,7 +83,7 @@ BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [SCHED] Scheduler initialized with boot/idle thread
 [KERN] Legacy 8259 PIC disabled
 [TIMER] PIT initialized at ~100 Hz (divisor=11931, IRQ 0 → vector 32)
-[SMP] LAPIC Timer calibrated: 627718 ticks per 10ms
+[SMP] LAPIC Timer calibrated: 626500 ticks per 10ms
 [KERN] Local APIC Timer configured on BSP
 [KERN] I/O APIC IRQ routing configured
 [R02BI3B] no topology source in build profile; BSP-only (fixed AP list removed)
@@ -94,50 +95,48 @@ BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
   Syscalls + ELF Loader initialized
   Awaiting init process...
 ═══════════════════════════════════════════════════
-[KERN] Found initrd at phys 0xcab9000 (4988512 bytes)
+[KERN] Found initrd at phys 0xcab3000 (4990888 bytes)
 [KERN] Found initramfs at phys 0xac48000 (15677440 bytes)
 [LOADER] Spawning new user process...
 [ELF] Loading segment: VAddr 0x400000 - 0x50e516 (271 pages) flags: P|U
-[ELF] Loading segment: VAddr 0x50f000 - 0x539bc8 (43 pages) flags: P|U|NX
-[ELF] Loading segment: VAddr 0x539bc8 - 0x539e40 (1 pages) flags: P|W|U|NX
+[ELF] Loading segment: VAddr 0x50f000 - 0x539d80 (43 pages) flags: P|U|NX
+[ELF] Loading segment: VAddr 0x539d80 - 0x53a008 (2 pages) flags: P|W|U|NX
 [LOADER] Telemetry page mapped at virtual 0x7fffff000000
 [LOADER] User stack allocated at 0x700000000000
 [LOADER] User stack allocated at 0x700000010000
 [LOADER] Initramfs mapped at virtual 0x600000000000 (15677440 bytes)
-[LOADER] User entry point: 0x4138b0
+[LOADER] User entry point: 0x413d00
 [CAP] Created MMIO/Reserved Untyped at slot 20 for phys 0x87000
 [CAP] Created Framebuffer Untyped at slot 21 for phys 0x80000000 (size_bits=22)
-[SCHED] Created user thread "init-tx" idx=4, stack_top=0xffffffff808aa1c0
-[SCHED] Created user thread "init-rx" idx=5, stack_top=0xffffffff808ca1c0
+[SCHED] Created user thread "init-tx" idx=4, stack_top=0xffffffff808ae1c0
+[SCHED] Created user thread "init-rx" idx=5, stack_top=0xffffffff808ce1c0
 [LOADER] Process spawned and scheduled
 [SCHED] Scheduler started — preemptive multitasking active
 [TIMER DEBUG] cpu=0 tick=1
 [TIMER DEBUG] cpu=0 tick=2
 [init-rx] receiver online
-[init-tx] bootstrap IPC endpoint ready
 [TIMER DEBUG] cpu=0 tick=3
-[init-rx] bootstrap IPC endpoint ready
+[init-tx] bootstrap IPC endpoint ready
 [init] Initramfs loaded successfully at ring 3!
 [init] Found and spawning 'registry.elf' (Naming Server)...
-[VMM] Created new VSpace: PML4 at 0x2a9d000, kernel entries copied from 0xbb5c000
-[SCHED] Created managed user thread "tcb-child" idx=6, stack_top=0xffffffff808ea1c0
+[VMM] Created new VSpace: PML4 at 0x2aa9000, kernel entries copied from 0x2a17000
+[init-rx] bootstrap IPC endpoint ready
+[SCHED] Created managed user thread "tcb-child" idx=6, stack_top=0xffffffff808ee1c0
 [INIT] agent registry spawned
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: NOT_FOUND
 [INIT] registry up
-[SCHED] Created managed user thread "tcb-child" idx=7, stack_top=0xffffffff8090a1c0
+[SCHED] Created managed user thread "tcb-child" idx=7, stack_top=0xffffffff8090e1c0
 [SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffe1000, top 0x7ffefffe2000
 [reg-doomed] call timed out in reply-wait
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: NOT_FOUND
-[SYSCALL] SYS_REPLY_RECV: reply target 7 not waiting for server
-[registry] reply-failure tolerated: re-arming receive
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: NOT_FOUND
 [REG] reply-failure tolerated: PASS
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: NOT_FOUND
-[SCHED] Created managed user thread "tcb-child" idx=7, stack_top=0xffffffff8090a1c0
+[SCHED] Created managed user thread "tcb-child" idx=7, stack_top=0xffffffff8090e1c0
 [SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffe1000, top 0x7ffefffe2000
 [l07-svc] online
 [registry] Received IPC! op=OP_LOOKUP
@@ -163,8 +162,8 @@ BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: NOT_FOUND
 [L07] tombstone persists (repeat lookup -> not-found)
-[L07] dependent bounded call -> SYS_ERR_IPC_TIMEOUT
-[SCHED] Created managed user thread "tcb-child" idx=7, stack_top=0xffffffff8090a1c0
+[L07] dependent call -> SYS_ERR_IPC_PEER_DEAD
+[SCHED] Created managed user thread "tcb-child" idx=7, stack_top=0xffffffff8090e1c0
 [SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffe1000, top 0x7ffefffe2000
 [l07-svc] online
 [registry] Received IPC! op=OP_LOOKUP
@@ -184,22 +183,22 @@ BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [init] Found and spawning 'llm_agent.elf'...
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: NOT_FOUND
-[VMM] Created new VSpace: PML4 at 0x2aa8000, kernel entries copied from 0xbb5c000
-[SCHED] Created managed user thread "tcb-child" idx=8, stack_top=0xffffffff8092a1c0
+[VMM] Created new VSpace: PML4 at 0x2ab4000, kernel entries copied from 0x2a17000
+[SCHED] Created managed user thread "tcb-child" idx=8, stack_top=0xffffffff8092e1c0
 [INIT] agent llm_agent spawned
 [init] Found and spawning 'vision_agent.elf'...
 [llm_agent] Booting...
 [llm_agent] Heap initialized (pre-provisioned)!
-[SCHED] Created managed user thread "tcb-child" idx=9, stack_top=0xffffffff8094a1c0
+[SCHED] Created managed user thread "tcb-child" idx=9, stack_top=0xffffffff8094e1c0
+[llm_worker] started
+[SYSCALL] SYS_SET_AFFINITY error: affinity mask has no online CPU
+[SCHED] Created managed user thread "tcb-child" idx=10, stack_top=0xffffffff8096e1c0
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: NOT_FOUND
 [llm_worker] started
-[VMM] Created new VSpace: PML4 at 0x2ac0000, kernel entries copied from 0xbb5c000
 [SYSCALL] SYS_SET_AFFINITY error: affinity mask has no online CPU
-[SCHED] Created managed user thread "tcb-child" idx=10, stack_top=0xffffffff8096a1c0
-[llm_worker] started
-[SYSCALL] SYS_SET_AFFINITY error: affinity mask has no online CPU
-[SCHED] Created managed user thread "tcb-child" idx=11, stack_top=0xffffffff8098a1c0
+[SCHED] Created managed user thread "tcb-child" idx=11, stack_top=0xffffffff8098e1c0
+[VMM] Created new VSpace: PML4 at 0x2acc000, kernel entries copied from 0x2a17000
 [llm_worker] started
 [SYSCALL] SYS_SET_AFFINITY error: affinity mask has no online CPU
 [llm_agent] SMP workers online: 3
@@ -211,11 +210,11 @@ BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [llm_agent] Extracting Zero-Copy Weights from 0x6000_0000_0000...
 [llm_agent] f32 matmul start
 [llm_agent] f32 matmul done
-[llm_agent] f32 backend=scalar cycles=155488282 checksum_x1000=2048000
+[llm_agent] f32 backend=scalar cycles=143042444 checksum_x1000=2048000
 [llm_agent] f32 validation OK
 [llm_agent] int4 matmul start
 [llm_agent] int4 matmul done
-[llm_agent] int4 backend=int4_scalar cycles=233730887 checksum_x1000=2048000
+[llm_agent] int4 backend=int4_scalar cycles=229157336 checksum_x1000=2048000
 [llm_agent] INT4 validation OK
 [llm_agent] SMP INT4 scalar start
 [llm_agent] SMP INT4 scalar done
@@ -226,7 +225,7 @@ BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [llm_worker] job
 [llm_worker] done
 [llm_agent] worker done bits=7
-[llm_agent] smp_f32 backend=smp_scalar cycles=94098253 checksum_x1000=256000
+[llm_agent] smp_f32 backend=smp_scalar cycles=97520122 checksum_x1000=256000
 [llm_agent] SMP f32 validation OK
 [llm_agent] SMP INT4 run start
 [llm_worker] job
@@ -236,22 +235,22 @@ BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [llm_worker] job
 [llm_worker] done
 [llm_agent] worker done bits=7
-[llm_agent] smp_int4 backend=smp_scalar cycles=113329519 checksum_x1000=512000
+[llm_agent] smp_int4 backend=smp_scalar cycles=142439270 checksum_x1000=512000
 [llm_agent] SMP INT4 validation OK
 [llm_agent] bench_32 matmul start
 [llm_agent] bench_32 matmul done
-[llm_agent] bench_32 backend=scalar cycles=1226496350 checksum_x1000=6144000
+[llm_agent] bench_32 backend=scalar cycles=1535453935 checksum_x1000=6144000
 [llm_agent] bench_64 matmul start
-[SCHED] Created managed user thread "tcb-child" idx=12, stack_top=0xffffffff809aa1c0
+[SCHED] Created managed user thread "tcb-child" idx=12, stack_top=0xffffffff809ae1c0
 [INIT] agent vision_agent spawned
 [init] File 'vfs_server.elf' not found in initramfs.
-[INIT] agent [vision_agent] Booting...
+[INIT] agent vfs_server skipped: absent from initramfs
+[init] --- Phase 6: Console Server & Interactive Shell ---
+[VMM] Created new VSpace: PML4 at 0x2ad7000, kernel entries copied from 0x2a17000
+[VMM] Created new VSpace: PML4 at 0x2adb000, kernel entries copied from 0x2a17000
+[vision_agent] Booting...
 [vision_agent] Heap initialized (pre-provisioned)!
 Vision Matrix Ready
-vfs_server skipped: absent from initramfs
-[init] --- Phase 6: Console Server & Interactive Shell ---
-[VMM] Created new VSpace: PML4 at 0x2acb000, kernel entries copied from 0xbb5c000
-[VMM] Created new VSpace: PML4 at 0x2acf000, kernel entries copied from 0xbb5c000
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: NOT_FOUND
 [registry] Received IPC! op=OP_LOOKUP
@@ -270,25 +269,25 @@ vfs_server skipped: absent from initramfs
 [registry] Returning error status! Words: NOT_FOUND
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: NOT_FOUND
-[SCHED] Created managed user thread "tcb-child" idx=13, stack_top=0xffffffff809ca1c0
+[SCHED] Created managed user thread "tcb-child" idx=13, stack_top=0xffffffff809ce1c0
 [SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffd5000, top 0x7ffefffd6000
-[SCHED] Created managed user thread "tcb-child" idx=14, stack_top=0xffffffff809ea1c0
+[SCHED] Created managed user thread "tcb-child" idx=14, stack_top=0xffffffff809ee1c0
 [SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffd3000, top 0x7ffefffd4000
-[SCHED] Created managed user thread "tcb-child" idx=15, stack_top=0xffffffff80a0a1c0
-[console-srv] TTY online
-[shell] online
+[SCHED] Created managed user thread "tcb-child" idx=15, stack_top=0xffffffff80a0e1c0
 [SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffd1000, top 0x7ffefffd2000
 [init] Serial input driver spawned (COM1 -> console queue)
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: NOT_FOUND
+[console-srv] TTY online
+[shell] online
 [SERIAL] COM1 input driver online (polled 0x3F8-0x3FF)
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
 [llm_agent] bench_64 matmul done
-[llm_agent] bench_64 backend=scalar cycles=9313359650 checksum_x1000=49152000
+[llm_agent] bench_64 backend=scalar cycles=10364332073 checksum_x1000=[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+49152000
 [llm_agent] bench_256 matmul start
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: NOT_FOUND
 [registry] Received IPC! op=OP_LOOKUP
@@ -356,36 +355,24 @@ veridian> [init] WARNING: Shell output consumed by console-srv (expected behavio
 [SYSCALL] SYS_TCB_START: TCB object is not bound to any thread
 [SYSCALL] SYS_TCB_CONFIGURE: cannot configure running thread
 [SYSCALL] SYS_TCB_START: thread is already started/active
-[SCHED] Created managed user thread "tcb-child" idx=16, stack_top=0xffffffff80a2a1c0
+[SCHED] Created managed user thread "tcb-child" idx=16, stack_top=0xffffffff80a2e1c0
 [SYSCALL] SYS_TCB_CREATE: TCB object already bound to a thread
 [SYSCALL] SYS_TCB_START: thread has not been configured
 [SYSCALL] SYS_TCB_DELETE: TCB object is not bound to any thread
 [SYSCALL] SYS_TCB_RESUME: thread is not suspended
 [SYSCALL] SYS_FRAME_PROTECT: W^X policy forbids WRITE+EXEC mappings
 [init-tx] frame multi-map test OK
-[SCHED] Created managed user thread "tcb-child" idx=16, stack_top=0xffffffff80a2a1c0
+[SCHED] Created managed user thread "tcb-child" idx=16, stack_top=0xffffffff80a2e1c0
 [SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffcf000, top 0x7ffefffd0000
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: NOT_FOUND
 [SYSCALL] SYS_FRAME_MAP: frame mapping across CSpace roots requires REVOKE share right
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: NOT_FOUND
-help
-Available commands:
-  help          Show this help message
-  echo <msg>    Echo the message back
-  mem           Show m[registry] Received IPC! op=OP_LOOKUP
+[registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: NOT_FOUND
-emory and system telemetry
-  ps            List active system threads
-  cap           Show capability slots layout
-veridian> [SYSCALL] SYS_FRAME_UNMAP: frame is not mapped
-mem
-System Telemetry Statistics:
-  Context Switches: 1267
-  System Calls:     50272
-  Page Faults:      0
-  CPU Ticks:     [init-tx] frame cross-root share test OK
+[SYSCALL] SYS_FRAME_UNMAP: frame is not mapped
+[init-tx] frame cross-root share test OK
 [init-tx] cnode mint OK
 [SYSCALL] SYS_CNODE_MINT: source capability missing GRANT right
 [init-tx] cnode mint negative test OK
@@ -393,8 +380,7 @@ System Telemetry Statistics:
 [SYSCALL] SYS_CNODE_MOVE: source slot is empty
 [init-tx] cnode move negative test OK
 [init-tx] ipc cap transfer send OK
-   764
-veridian> [registry] Received IPC! op=OP_LOOKUP
+[registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: NOT_FOUND
 [init-rx] received cap transfer OK
 [init-tx] cnode revoke OK
@@ -404,9 +390,22 @@ veridian> [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: NOT_FOUND
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
+help
+Available commands:
+  help          Show this help message
+  echo <msg>    Echo the message back
+  mem           Show memory and system telemetry
+  ps            List active system threads
+  cap           Show capability slots layout
+veridian> mem
+System Telemetry Statistics:
+  Context Switches: 1456
+  System Calls:     46514
+  Page Faults:      0
+  CPU Ticks:     [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
+   899
+veridian> [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: NOT_FOUND
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: NOT_FOUND
@@ -422,8 +421,24 @@ veridian> [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: NOT_FOUND
 [SYSCALL] SYS_RETYPE: destination slot already occupied
 [init-tx] cspace stress test OK
+[SCHED] Created managed user thread "tcb-child" idx=16, stack_top=0xffffffff80a2e1c0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffcf000, top 0x7ffefffd0000
+[SCHED] Created managed user thread "tcb-child" idx=17, stack_top=0xffffffff80a4e1c0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffcd000, top 0x7ffefffce000
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[L07-REV] endpoints revoked with waiters parked
+[L07-REV] parked receiver -> SYS_ERR_IPC_PEER_DEAD
+[L07-REV] queued sender -> SYS_ERR_IPC_PEER_DEAD
+[L07-REV] revoke-drain PASS
 [init-tx] notification test OK
-[SCHED] Created managed user thread "tcb-child" idx=16, stack_top=0xffffffff80a2a1c0
+[SCHED] Created managed user thread "tcb-child" idx=16, stack_top=0xffffffff80a2e1c0
 [SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffcf000, top 0x7ffefffd0000
 [init-tx] auto-provisioned stack OK
 [registry] Received IPC! op=OP_LOOKUP
@@ -434,12 +449,12 @@ veridian> [registry] Received IPC! op=OP_LOOKUP
 [SYSCALL] SYS_TCB_FAULT_REPLY: thread is not faulted or blocked on exception
 [SYSCALL] SYS_TCB_FAULT_GET_SNAPSHOT: fault snapshot is not available
 [init-tx] fault handling test OK
-[SCHED] Created managed user thread "tcb-child" idx=16, stack_top=0xffffffff80a2a1c0
+[SCHED] Created managed user thread "tcb-child" idx=16, stack_top=0xffffffff80a2e1c0
 [SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffcf000, top 0x7ffefffd0000
-[FAULT] unhandled ring-3 fault vector=6 rip=0x41bdb1 fault_addr=0x0 — thread 16 parked (Faulted)
+[FAULT] unhandled ring-3 fault vector=6 rip=0x41c201 fault_addr=0x0 — thread 16 parked (Faulted)
 [init-tx] unhandled fault park OK
 [init-tx] --- Spawning Registry Service ---
-[VMM] Created new VSpace: PML4 at 0x2aed000, kernel entries copied from 0xbb5c000
+[VMM] Created new VSpace: PML4 at 0x2af9000, kernel entries copied from 0x2a17000
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: NOT_FOUND
 [registry] Received IPC! op=OP_LOOKUP
@@ -448,10 +463,12 @@ veridian> [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: NOT_FOUND
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: NOT_FOUND
-[SCHED] Created managed user thread "tcb-child" idx=16, stack_top=0xffffffff80a2a1c0
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[SCHED] Created managed user thread "tcb-child" idx=16, stack_top=0xffffffff80a2e1c0
 [SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffcf000, top 0x7ffefffd0000
 [init-tx] --- Spawning Echo Service ---
-[VMM] Created new VSpace: PML4 at 0x2af7000, kernel entries copied from 0xbb5c000
+[VMM] Created new VSpace: PML4 at 0xaa03000, kernel entries copied from 0x2a17000
 [registry-srv] online
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: NOT_FOUND
@@ -461,10 +478,10 @@ veridian> [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: NOT_FOUND
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: NOT_FOUND
-[SCHED] Created managed user thread "tcb-child" idx=17, stack_top=0xffffffff80a4a1c0
-[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffcd000, top 0x7ffefffce000
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: NOT_FOUND
+[SCHED] Created managed user thread "tcb-child" idx=17, stack_top=0xffffffff80a4e1c0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffcd000, top 0x7ffefffce000
 [echo-srv] online
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: NOT_FOUND
@@ -473,219 +490,29 @@ veridian> [registry] Received IPC! op=OP_LOOKUP
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: NOT_FOUND
 [init-tx] --- Testing Registry Lookup ---
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
 [init-tx] Registry lookup OK, got endpoint cap
 [SYSCALL] SYS_RECV: capability rights check failed
 [init-tx] Security negative test (Send-Only cap recv) OK
 [init-tx] --- Testing IPC and Shared Memory with Echo ---
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
 [init-tx] multi-process echo test OK
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: NOT_FOUND
 [L07-EMB] unprivileged deregister denied
+[L07-EMB] service killed
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: NOT_FOUND
-[L07-EMB] service killed
 [L07-EMB] registry survives service death (unrelated lookup -> not-found)
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: NOT_FOUND
 [L07-EMB] dead-name lookup -> not-found (lazy tombstone, no deregister)
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
 [L07-EMB] tombstone persists (repeat lookup -> not-found)
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-[L07-EMB] dependent bounded send -> SYS_ERR_IPC_TIMEOUT
-[SCHED] Created managed user thread "tcb-child" idx=17, stack_top=0xffffffff80a4a1c0
+[L07-EMB] dependent send -> SYS_ERR_IPC_PEER_DEAD
+[SCHED] Created managed user thread "tcb-child" idx=17, stack_top=0xffffffff80a4e1c0
 [SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffcd000, top 0x7ffefffce000
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
 [echo-srv] online
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: NOT_FOUND
@@ -694,31 +521,27 @@ veridian> [registry] Received IPC! op=OP_LOOKUP
 [L07-EMB] respawn re-register + echo roundtrip OK
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
 [L07-EMB] supervisor deregister OK; dead-name lookup -> not-found
 [L07-EMB] lifecycle PASS
 [init] --- Phase 7 (Part 1): I/O Port & Interrupt Infrastructure ---
-[SCHED] Created managed user thread "tcb-child" idx=18, stack_top=0xffffffff80a6a1c0
+[SCHED] Created managed user thread "tcb-child" idx=18, stack_top=0xffffffff80a6e1c0
 [SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffcb000, top 0x7ffefffcc000
 [init-ioport] thread started. Triggering first GP fault on port 0x3f8...
-[#GP DEBUG] RIP=0x402b5b CS=0x23 err=0x0 RSP=0x7ffefffcbff8
-[init] ✓ Thread GP faulted correctly on disabled port 0x3f8
+[#GP DEBUG] RIP=0x402b7b CS=0x23 err=0x0 RSP=0x7ffefffcbff8
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: NOT_FOUND
+[init] ✓ Thread GP faulted correctly on disabled port 0x3f8
 U[init-ioport] wrote to 0x3f8 successfully! Triggering second GP fault on port 0x3f9...
-[#GP DEBUG] RIP=0x402b76 CS=0x23 err=0x0 RSP=0x7ffefffcbff8
+[#GP DEBUG] RIP=0x402b96 CS=0x23 err=0x0 RSP=0x7ffefffcbff8
 [init] ✓ Thread GP faulted correctly on disabled port 0x3f9
-[SYSCALL] SYS_INTERRUPT_BIND: Bound IRQ 1 to Notification 8 with badge 0x55aa
-[SCHED] Created managed user thread "tcb-child" idx=18, stack_top=0xffffffff80a6a1c0
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+
+veridian> [SYSCALL] SYS_INTERRUPT_BIND: Bound IRQ 1 to Notification 8 with badge 0x55aa
+[SCHED] Created managed user thread "tcb-child" idx=18, stack_top=0xffffffff80a6e1c0
 [SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffcb000, top 0x7ffefffcc000
 [init] Bound IRQ 1 to notification. Awaiting interrupt notification...
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
 [init-mock-irq] Helper thread started. Waiting to signal IRQ notification...
-
-veridian> [registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: NOT_FOUND
 [registry] Received IPC! op=OP_LOOKUP
@@ -727,30 +550,13 @@ help
 Available commands:
   help          Show this help message
   echo <msg>    Echo the message back
-  mem           Show m[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-emory and system telemetry
+  mem           Show memory and system telemetry
   ps            List active system threads
   cap           Show capability slots layout
-veridian> [init] ✓ Received interrupt notification with correct badge 0x55AA!
-[init] Phase 7 Part 1 successful!
-[init] --- Phase 7 (Part 2): Fastpath IPC ---
-[SCHED] Created managed user thread "tcb-child" idx=18, stack_top=0xffffffff80a6a1c0
-[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffcb000, top 0x7ffefffcc000
-[init] Client calling server via SYS_CALL...
+veridian> [registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: NOT_FOUND
-[init] ✓ Client received correct reply 0x55AA from server!
-[init] Measuring fastpath latency over 100 iterations...
-[init] Avg fastpath cycle count: 315205 cycles
-[init] Phase 7 Part 2 successful!
-[init] --- Phase 7 (Part 4): IoMem & MMIO Guarding ---
-[SYSCALL] SYS_RETYPE: destination slot already occupied
-[init] ✓ Usable RAM to IoMem rejected correctly
-[SYSCALL] SYS_RETYPE: destination slot already occupied
-[init] ✓ MMIO to Frame rejected correctly
-[SYSCALL] SYS_RETYPE: destination slot already occupied
-[init] ERROR: Retyping MMIO to IoMem failed!
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: NOT_FOUND
 echo hi
@@ -759,18 +565,25 @@ veridian> [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: NOT_FOUND
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: NOT_FOUND
-[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
 mem
 System Telemetry Statistics:
-  Context Switches: 3997
-  System Calls:     54532
+  Context Switches: 2421
+  System Calls:     48884
   Page Faults:      0
-  CPU Ticks:        1265
+  CPU Ticks:        1095
 veridian> [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: NOT_FOUND
+[init] ✓ Received interrupt notification with correct badge 0x55AA!
+[init] Phase 7 Part 1 successful!
+[init] --- Phase 7 (Part 2): Fastpath IPC ---
+[SCHED] Created managed user thread "tcb-child" idx=18, stack_top=0xffffffff80a6e1c0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffcb000, top 0x7ffefffcc000
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: NOT_FOUND
+[init] Client calling server via SYS_CALL...
+[init] ✓ Client received correct reply 0x55AA from server!
+[init] Measuring fastpath latency over 100 iterations...
+[init] Avg fastpath cycle count: 1026574 cycles
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: NOT_FOUND
 ps
@@ -780,7 +593,15 @@ Active system threads:
     1   128  idle
     2   128  idle
     3   128  idle
-    8   140  init-tx
+    8[init] Phase 7 Part 2 successful!
+[init] --- Phase 7 (Part 4): IoMem & MMIO Guarding ---
+[SYSCALL] SYS_RETYPE: destination slot already occupied
+[init] ✓ Usable RAM to IoMem rejected correctly
+[SYSCALL] SYS_RETYPE: destination slot already occupied
+[init] ✓ MMIO to Frame rejected correctly
+[SYSCALL] SYS_RETYPE: destination slot already occupied
+[init] ERROR: Retyping MMIO to IoMem failed!
+   140  init-tx
     9   128  init-rx
    10     7  keyboard_driver
    11     8  console_server
@@ -789,13 +610,13 @@ veridian> [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: NOT_FOUND
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: NOT_FOUND
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
 cap
 Shell Process Capability Slots Layout:
   Slot 0:  CSpace Root (radix 6)
   Slot 10: Shell Wait Notification
-  Slot 11: Co[registry] Received IPC! op=OP_LOOKUP
-[registry] Returning error status! Words: NOT_FOUND
-nsole Signal Endpoint
+  Slot 11: Console Signal Endpoint
 veridian> [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: NOT_FOUND
 [registry] Received IPC! op=OP_LOOKUP

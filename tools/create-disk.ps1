@@ -13,6 +13,11 @@ param(
     [switch]$EnableMultiProcess,
     [switch]$DisableMultiProcess,
     [switch]$StorageD1,  # Stage the virtio-blk driver + vfs_server and build the D1 image
+    # Generic init-crate --features passthrough (comma-separated), for
+    # lane gates that need an init feature the kernel does not share —
+    # e.g. 'boot-self-tests' enables the init-tx validation gauntlet
+    # (post-987dc9931 it is feature-gated off the interactive profile).
+    [string]$InitFeatures = "",
     # Canonical source-path prefix for cross-path reproducibility. When set,
     # every cargo invocation gets
     #   --remap-path-prefix=<checkout root>=<RemapPathPrefix>
@@ -246,6 +251,10 @@ if ($DisableMultiProcess) {
     $buildArgsInit += @("--features", "experimental-multiprocess")
 } else {
     Write-Host "[BUILD] Init multiprocess feature: enabled (default)" -ForegroundColor Cyan
+}
+if ($InitFeatures.Trim().Length -gt 0) {
+    Write-Host "[BUILD] Init features: $InitFeatures" -ForegroundColor Cyan
+    $buildArgsInit += @("--features", $InitFeatures)
 }
 if ($KernelFeatures -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ -eq "r01c2-smp-migration" }) {
     Write-Host "[BUILD] Init R0.1C.2 runtime: enabled" -ForegroundColor Cyan
