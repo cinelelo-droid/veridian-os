@@ -27,7 +27,9 @@
 //!   CORRECT refusal — contiguity cannot be conjured — not an
 //!   allocator defect. `free_frames()` is therefore NOT a predictor
 //!   for order>0 success; [`BuddyAllocator::largest_free_order`] is
-//!   the observable bound (and the `[MM] frag` boot marker reports it).
+//!   the observable bound (and the `[MM] frag` boot marker reports it),
+//!   and [`BuddyAllocator::allocatable_count`] extends it to "how many
+//!   order-k blocks remain" for the multi-block callers.
 //! - **Refusal is typed and bounded.** `allocate`/`allocate_contiguous`
 //!   return `None`; every production order>0 caller maps it to a typed
 //!   error (`IommuError::OutOfMemory`, `SvmError::OutOfMemory`,
@@ -55,11 +57,27 @@
 //!   only mean the machine is too small to boot: `loader/mod.rs`'s
 //!   SystemManager-root creation, and `pmm::self_test`'s order-4/1
 //!   probes. Everything reachable post-init returns typed `Err`.
+//! - **Predictors before the attempt (round 2).** Every multi-block
+//!   order>0 site pre-flights `allocatable_count`/`largest_free_order`
+//!   and refuses typed BEFORE the first grant: `create_root_cspace`
+//!   needs 1 (Minimal) or 10 (SystemManager) order-10 blocks and checks
+//!   `allocatable_count` before creating the root CNode — a mid-build
+//!   refusal then reclaims the partial root through the ordinary
+//!   `destroy_cspace` path; `GuestMemory::new_linux_128m` checks
+//!   `allocatable_count(10)` for the whole chunk demand up front and
+//!   `largest_free_order()` per chunk under the alloc hold; the
+//!   single-block sites (`SvmPage::new_zeroed_order`,
+//!   `IommuManager::allocate_table_block`) do the
+//!   `largest_free_order()` feasibility check under the same PMM hold
+//!   that then performs the allocation — exact, since a refusal is
+//!   `largest < order` by definition.
 //! - **No remediation inside the allocator.** Defragmentation would
 //!   require moving allocated frames and fixing every PTE/EPT/NPT
 //!   referencing them — out of scope. The honest contract is:
 //!   order>0 is best-effort, refusal is typed, callers must handle
-//!   `None`, and `largest_free_order()` reports the current bound.
+//!   `None`, `largest_free_order()` reports the current bound, and
+//!   `allocatable_count()` reports how many blocks at a given order the
+//!   pool can still produce.
 //!
 //! ## Intrusive Free Lists
 //!
@@ -677,6 +695,61 @@ impl BuddyAllocator {
             .find(|&order| {
                 (0..self.num_colors).any(|color| self.free_lists[color][order] != 0)
             })
+    }
+
+    /// LANE-09 round-2: the counting predictor `largest_free_order`
+    /// cannot give — how many further `allocate(order)` calls the
+    /// current free pool can satisfy. Every free block at an order ≥
+    /// `order` is counted, weighted by `2^(block_order - order)` (a
+    /// block splits into that many order-`order` pieces):
+    ///
+    ///   `allocatable_count(o) = Σ_{o' ≥ o} blocks(o') << (o' - o)`
+    ///
+    /// EXACT for a homogeneous sequence of order-`order` requests —
+    /// which is what the multi-block callers issue (`create_root_cspace`'s
+    /// order-10 untyped set, `GuestMemory`'s order-10 chunks). For
+    /// mixed-order demand it is an UPPER BOUND only: one higher-order
+    /// block cannot serve requests of different shapes at once, and the
+    /// count can go stale the instant the PMM lock is released (a racing
+    /// order-0 alloc splits a higher-order block downward). Callers must
+    /// keep their `None` → typed-`Err` rollback as backstop — this is a
+    /// fail-fast pre-check, never a guarantee.
+    ///
+    /// `free_frames` answers "how much", `largest_free_order` answers
+    /// "how large", `allocatable_count` answers "how many at this size".
+    ///
+    /// O(free blocks at orders ≥ `order`), bounded by a per-call hop
+    /// budget of `free_frames` — a healthy free list can never hold more
+    /// nodes than the pool has free frames, so a corrupt (cyclic) list
+    /// terminates the scan conservatively LOW: the worst outcome is an
+    /// earlier honest refusal, never a hang under the PMM hold.
+    pub fn allocatable_count(&self, order: usize) -> usize {
+        if order >= MAX_ORDER {
+            return 0;
+        }
+        // Order 0 needs no walk: every free frame can serve it.
+        if order == 0 {
+            return self.free_frames;
+        }
+        let mut total = 0usize;
+        let mut hop_budget = self.free_frames;
+        'scan: for o in order..MAX_ORDER {
+            for color in 0..self.num_colors {
+                let mut head = self.free_lists[color][o];
+                while head != 0 {
+                    if hop_budget == 0 {
+                        break 'scan;
+                    }
+                    hop_budget -= 1;
+                    total = total.saturating_add(1usize << (o - order));
+                    unsafe {
+                        let block = Self::phys_to_ptr::<FreeBlock>(head) as *const FreeBlock;
+                        head = (*block).next;
+                    }
+                }
+            }
+        }
+        total
     }
 
     /// Print allocator statistics via serial.

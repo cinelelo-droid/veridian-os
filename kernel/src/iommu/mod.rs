@@ -583,33 +583,83 @@ impl IommuManager {
     /// Allocate `2^order` CONTIGUOUS zeroed pages (the buddy PMM guarantees
     /// contiguity for order > 0). Used for the AMD-Vi device table, which
     /// needs 2 pages (256 entries) to cover every q35 device ID.
+    ///
+    /// LANE-09 r2: every post-grant failure frees the block and reverts
+    /// the tracker rows it already pushed — the pre-r2 body leaked the
+    /// granted PMM block on the alignment/overflow arms and left a
+    /// half-tracked block behind on `CapacityFull`.
     pub(crate) fn allocate_table_block(
         &mut self,
         kind: IommuTableKind,
         order: usize,
     ) -> Result<PhysAddr, IommuError> {
         let bytes = self::bounds::allocate_table_byte_count(order, PAGE_SIZE)?;
+        let pages = bytes / PAGE_SIZE as usize;
+        // Preflight the tracker BEFORE touching the PMM: the whole block
+        // must fit or nothing is attempted — a mid-loop `CapacityFull`
+        // would otherwise strand a half-tracked block.
+        if self.table_pages.capacity() - self.table_pages.len() < pages {
+            return Err(IommuError::CapacityFull);
+        }
+        let tracker_base = self.table_pages.len();
         let phys = {
             let mut pmm = PMM.lock();
+            // LANE-09 r2: under one PMM hold this check is EXACT —
+            // `allocate(order)` can only fail when no free block of
+            // order >= `order` exists, i.e. `largest_free_order() <
+            // order`. Refuse early with the ceiling logged so a
+            // fragmented pool (largest < order at high free_frames) is
+            // distinguishable from a drained one; the `ok_or` arm stays
+            // as the unreachable-in-principle backstop.
+            match pmm.largest_free_order() {
+                Some(largest) if largest >= order => {}
+                largest => {
+                    crate::serial_println!(
+                        "[IOMMU] table kind={:?} order={} refused: largest-free-order={:?} free-frames={}",
+                        kind,
+                        order,
+                        largest,
+                        pmm.free_frames()
+                    );
+                    return Err(IommuError::OutOfMemory);
+                }
+            }
             pmm.allocate(order).ok_or(IommuError::OutOfMemory)?
         };
         if !phys.is_aligned() {
+            let _ = PMM.lock().free(phys, order);
             return Err(IommuError::AddressOverflow);
         }
-        let pages = bytes / PAGE_SIZE as usize;
+        // One overflow check covers the whole block: every per-page
+        // address below it stays in range.
+        if phys
+            .as_u64()
+            .checked_add(bytes.saturating_sub(PAGE_SIZE as usize) as u64)
+            .is_none()
+        {
+            let _ = PMM.lock().free(phys, order);
+            return Err(IommuError::AddressOverflow);
+        }
         unsafe {
             let ptr = (phys.as_u64() + DIRECT_MAP_OFFSET) as *mut u8;
             core::ptr::write_bytes(ptr, 0, bytes);
         }
         for offset in 0..pages {
-            let page = PhysAddr::new(
-                phys.as_u64()
-                    .checked_add(offset as u64 * PAGE_SIZE)
-                    .ok_or(IommuError::AddressOverflow)?,
-            );
-            self.table_pages
+            let page = PhysAddr::new(phys.as_u64() + offset as u64 * PAGE_SIZE);
+            if self
+                .table_pages
                 .push(PreparedTablePage { phys: page, kind })
-                .map_err(|_| IommuError::CapacityFull)?;
+                .is_err()
+            {
+                // Unreachable after the capacity preflight — kept as a
+                // rollback path, not a silent half-tracked state: drop
+                // the rows pushed for this block and return the block.
+                while self.table_pages.len() > tracker_base {
+                    self.table_pages.pop();
+                }
+                let _ = PMM.lock().free(phys, order);
+                return Err(IommuError::CapacityFull);
+            }
         }
         Ok(phys)
     }
