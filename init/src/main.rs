@@ -32,6 +32,7 @@ mod dynrows;
 mod elfplan;
 mod loader;
 mod registry_srv;
+mod shellkeys;
 mod spawn_report;
 mod tar;
 
@@ -5397,7 +5398,7 @@ const CPTR_SHELL_CSPACE_ROOT: u64 = 2001;
 const CPTR_SHELL_NOTIF: u64 = 2002;
 const CPTR_SHELL_SHMEM_FRAME: u64 = 2003;
 const CPTR_SHELL_CODE_FRAME_BASE: u64 = 2010;
-const SHELL_CODE_MAX_PAGES: usize = 10;
+const SHELL_CODE_MAX_PAGES: usize = 12;
 const CPTR_SHELL_RODATA_FRAME_BASE: u64 = 2030;
 const SHELL_RODATA_MAX_PAGES: usize = 64;
 
@@ -7277,9 +7278,10 @@ fn shell_history_down(
 
 /// Re-echo the edit-buffer tail `buf[from..len]` so the on-screen text
 /// matches the buffer after a mid-line mutation, then park the wire
-/// cursor at cell `park` with BS bytes. `blank_tail` emits one ' ' at
-/// cell `len` first — a shrink (mid-line BS/DEL) leaves the
-/// former tail glyph visible one column past the new end otherwise.
+/// cursor at cell `park` with BS bytes. `blank_n` emits that many ' '
+/// bytes starting at cell `len` — a shrink leaves former tail glyphs
+/// visible past the new end otherwise (one cell for BS/DEL, the
+/// killed-span length for ^W/^K).
 /// A dumb serial line has no insert/delete-char mode: every mid-line
 /// edit is spelled out as overwrite + reposition.
 #[inline(never)]
@@ -7290,7 +7292,7 @@ fn shell_tail_redraw(
     from: usize,
     len: usize,
     park: usize,
-    blank_tail: bool,
+    blank_n: usize,
 ) {
     let mut i = from;
     while i < len {
@@ -7301,13 +7303,16 @@ fn shell_tail_redraw(
         i += 1;
     }
     // The cursor sits at cell `len` after the re-echo; a shrink's stale
-    // glyph lives exactly there and the blanking ' ' covers it.
+    // glyphs live in the `blank_n` cells from there, each covered by a
+    // blanking ' '.
     let mut back = len;
-    if blank_tail {
+    let mut b = 0usize;
+    while b < blank_n {
         if !shell_write_char(shell_shmem, b' ') {
             return;
         }
-        back = len + 1;
+        back += 1;
+        b += 1;
     }
     while back > park {
         if !shell_write_char(shell_shmem, 0x08) {
@@ -7424,7 +7429,7 @@ fn shell_insert_byte(
     if !shell_write_char(shell_shmem, key) {
         return;
     }
-    shell_tail_redraw(shell_shmem, cmd_buf_ptr, *cmd_cur, *cmd_len, *cmd_cur, false);
+    shell_tail_redraw(shell_shmem, cmd_buf_ptr, *cmd_cur, *cmd_len, *cmd_cur, 0);
 }
 
 /// Backspace (0x08): erase the byte BEFORE the insertion cursor. The
@@ -7465,7 +7470,7 @@ fn shell_backspace(
     if !shell_write_char(shell_shmem, 0x08) {
         return;
     }
-    shell_tail_redraw(shell_shmem, cmd_buf_ptr, *cmd_cur, *cmd_len, *cmd_cur, true);
+    shell_tail_redraw(shell_shmem, cmd_buf_ptr, *cmd_cur, *cmd_len, *cmd_cur, 1);
 }
 
 /// Delete (0x7F byte, and CSI 3 ~ from a real Delete key): erase the
@@ -7494,7 +7499,219 @@ fn shell_delete_at(
         i += 1;
     }
     *cmd_len -= 1;
-    shell_tail_redraw(shell_shmem, cmd_buf_ptr, *cmd_cur, *cmd_len, *cmd_cur, true);
+    shell_tail_redraw(shell_shmem, cmd_buf_ptr, *cmd_cur, *cmd_len, *cmd_cur, 1);
+}
+
+/// Home-key family (CSI/SS3 H, CSI 1~/7~, Ctrl-A): park the insertion
+/// cursor at column 0 — the wire move is one BS per covered cell, the
+/// same retreat Left-arrow uses, run to the clamp.
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_cursor_home(shell_shmem: *mut SharedBuffer, cmd_cur: &mut usize) {
+    while *cmd_cur > 0 {
+        if !shell_write_char(shell_shmem, 0x08) {
+            return;
+        }
+        *cmd_cur -= 1;
+    }
+}
+
+/// Single-slot kill buffer fill (^U/^K/^W kill, ^Y yanks): copy the
+/// killed span out of the edit buffer before the mutation lands.
+/// Saturates at the 128-byte slot; a newer kill replaces the older —
+/// the readline kill-ring discipline at depth 1.
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_kill_save(
+    kill_ptr: *mut u8,
+    kill_len: &mut usize,
+    src_ptr: *const u8,
+    src_len: usize,
+) {
+    let mut n = src_len;
+    if n > 128 {
+        n = 128;
+    }
+    let mut i = 0usize;
+    while i < n {
+        let c = unsafe { asm_read_u8((src_ptr as usize + i) as *const u8) };
+        unsafe {
+            asm_write_u8((kill_ptr as usize + i) as *mut u8, c);
+        }
+        i += 1;
+    }
+    *kill_len = n;
+}
+
+/// Ctrl-K (kill-line): kill `buf[cur..len]` into the kill buffer and
+/// erase it on the wire — the tail cells get blanked and the cursor
+/// re-parks where it sits (no-op at end of line). The redraw helper
+/// spells it as zero tail bytes + the span's worth of blanks.
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_kill_to_end(
+    shell_shmem: *mut SharedBuffer,
+    cmd_buf_ptr: *mut u8,
+    cmd_len: &mut usize,
+    cmd_cur: &mut usize,
+    kill_ptr: *mut u8,
+    kill_len: &mut usize,
+) {
+    if *cmd_cur >= *cmd_len {
+        return;
+    }
+    let src = (cmd_buf_ptr as usize + *cmd_cur) as *const u8;
+    let k = *cmd_len - *cmd_cur;
+    shell_kill_save(kill_ptr, kill_len, src, k);
+    *cmd_len = *cmd_cur;
+    shell_tail_redraw(shell_shmem, cmd_buf_ptr, *cmd_cur, *cmd_len, *cmd_cur, k);
+}
+
+/// Ctrl-W (unix-word-rubout): kill the non-space run before the
+/// insertion cursor plus the space run ahead of it — words here are
+/// space-separated, matching every verb parser. The killed span goes
+/// to the kill buffer; the tail slides left over the removed cells
+/// (manual loop — same memmove-in-.text trap as insert/backspace),
+/// the wire cursor retreats over the span, and the shifted tail
+/// re-echoes with the stale cells blanked.
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_kill_word_back(
+    shell_shmem: *mut SharedBuffer,
+    cmd_buf_ptr: *mut u8,
+    cmd_len: &mut usize,
+    cmd_cur: &mut usize,
+    kill_ptr: *mut u8,
+    kill_len: &mut usize,
+) {
+    let mut start = *cmd_cur;
+    while start > 0 {
+        let c = unsafe { asm_read_u8((cmd_buf_ptr as usize + start - 1) as *const u8) };
+        if c != b' ' {
+            break;
+        }
+        start -= 1;
+    }
+    while start > 0 {
+        let c = unsafe { asm_read_u8((cmd_buf_ptr as usize + start - 1) as *const u8) };
+        if c == b' ' {
+            break;
+        }
+        start -= 1;
+    }
+    let k = *cmd_cur - start;
+    if k == 0 {
+        return;
+    }
+    let src = (cmd_buf_ptr as usize + start) as *const u8;
+    shell_kill_save(kill_ptr, kill_len, src, k);
+    let mut i = start;
+    while i + k < *cmd_len {
+        let c = unsafe { asm_read_u8((cmd_buf_ptr as usize + i + k) as *const u8) };
+        unsafe {
+            asm_write_u8((cmd_buf_ptr as usize + i) as *mut u8, c);
+        }
+        i += 1;
+    }
+    *cmd_len -= k;
+    *cmd_cur = start;
+    // Retreat the wire cursor over the killed cells, then redraw:
+    // shifted tail + k blanks covering the stale cells, park at start.
+    let mut back = k;
+    while back > 0 {
+        if !shell_write_char(shell_shmem, 0x08) {
+            return;
+        }
+        back -= 1;
+    }
+    shell_tail_redraw(shell_shmem, cmd_buf_ptr, start, *cmd_len, start, k);
+}
+
+/// Ctrl-L: clear the screen and re-render the prompt + edit buffer —
+/// readline's clear-screen spelled inline (no dispatch runs on ^L, so
+/// the ANSI pair and the prompt are emitted by hand). The insertion
+/// cursor is re-parked mid-line if it sat there.
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_line_redraw(
+    shell_shmem: *mut SharedBuffer,
+    cmd_buf_ptr: *const u8,
+    cmd_len: usize,
+    cmd_cur: &mut usize,
+) {
+    shell_write_str(shell_shmem, &raw const *b"\x1b[2J\x1b[H" as *const u8, 7);
+    shell_write_str(shell_shmem, &raw const *b"veridian> " as *const u8, 10);
+    let mut i = 0usize;
+    while i < cmd_len {
+        let c = unsafe { asm_read_u8((cmd_buf_ptr as usize + i) as *const u8) };
+        if !shell_write_char(shell_shmem, c) {
+            return;
+        }
+        i += 1;
+    }
+    let mut back = cmd_len;
+    while back > *cmd_cur {
+        if !shell_write_char(shell_shmem, 0x08) {
+            return;
+        }
+        back -= 1;
+    }
+}
+
+/// Ctrl-Y (yank): insert the kill buffer's span at the insertion
+/// cursor. Mid-line the tail slides right by the span (manual loop —
+/// same memmove trap), the yanked bytes echo over the stale cells,
+/// then the shifted tail re-echoes and re-parks past the yank —
+/// readline's point-after-yank convention. Refuses with BEL when the
+/// span can't fit the 128-cell buffer, same contract as insert.
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_yank(
+    shell_shmem: *mut SharedBuffer,
+    cmd_buf_ptr: *mut u8,
+    cmd_len: &mut usize,
+    cmd_cur: &mut usize,
+    kill_ptr: *const u8,
+    kill_len: usize,
+) {
+    if kill_len == 0 {
+        return;
+    }
+    if *cmd_len + kill_len > 128 {
+        let _ = shell_write_char(shell_shmem, 0x07);
+        return;
+    }
+    let mut i = *cmd_len;
+    while i > *cmd_cur {
+        let c = unsafe { asm_read_u8((cmd_buf_ptr as usize + i - 1) as *const u8) };
+        unsafe {
+            asm_write_u8((cmd_buf_ptr as usize + i - 1 + kill_len) as *mut u8, c);
+        }
+        i -= 1;
+    }
+    let mut j = 0usize;
+    while j < kill_len {
+        let c = unsafe { asm_read_u8((kill_ptr as usize + j) as *const u8) };
+        unsafe {
+            asm_write_u8((cmd_buf_ptr as usize + *cmd_cur + j) as *mut u8, c);
+        }
+        j += 1;
+    }
+    *cmd_len += kill_len;
+    *cmd_cur += kill_len;
+    // Echo the yanked span (it overwrites stale tail cells), then the
+    // shifted tail re-echoes + re-parks at the new cursor — the same
+    // overwrite + redraw spelling a mid-line insert uses. Cursor-at-
+    // end keeps the append fast path: the tail echo is empty.
+    let mut e = *cmd_cur - kill_len;
+    while e < *cmd_cur {
+        let c = unsafe { asm_read_u8((cmd_buf_ptr as usize + e) as *const u8) };
+        if !shell_write_char(shell_shmem, c) {
+            return;
+        }
+        e += 1;
+    }
+    shell_tail_redraw(shell_shmem, cmd_buf_ptr, *cmd_cur, *cmd_len, *cmd_cur, 0);
 }
 
 #[inline(never)]
@@ -8812,8 +9029,8 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
         );
         shell_write_str(
             shell_shmem,
-            &raw const *b"  clear         Clear the screen (ANSI erase + home)\r\n" as *const u8,
-            55,
+            &raw const *b"  clear         Clear the screen (ANSI erase + home; alias: cls)\r\n" as *const u8,
+            66,
         );
         shell_write_str(
             shell_shmem,
@@ -8822,8 +9039,13 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
         );
         shell_write_str(
             shell_shmem,
-            &raw const *b"  keys: ^C/^U kill, BS/DEL erase, arrows move, up/down hist, TAB\r\n" as *const u8,
-            66,
+            &raw const *b"  keys: ^A/^E home/end, ^B/^F left/right, ^D del, up/down/^P/^N hist,\r\n" as *const u8,
+            71,
+        );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"        TAB complete, ^L redraw, ^C abort, ^U/^K/^W kill, BS/DEL erase, ^Y yank\r\n" as *const u8,
+            81,
         );
     } else if raw_starts_with(cmd_ptr, cmd_len, &raw const *b"help " as *const u8, 5) {
         let topic_ptr = (cmd_ptr as usize + 5) as *const u8;
@@ -9210,22 +9432,35 @@ fn shell_main() -> ! {
     // True while the edit buffer holds a recalled history line — Down
     // only clears a recalled line, never a hand-typed one.
     let mut hist_active = false;
+    // Single-slot kill buffer (lane-01 round-2): ^U/^K/^W copy their
+    // killed span here and ^Y yanks it back — readline's kill ring at
+    // depth 1. History/Ctrl-C never touch it.
+    let mut kill_buf_raw = core::mem::MaybeUninit::<[u8; 128]>::uninit();
+    let kill_buf_ptr = kill_buf_raw.as_mut_ptr() as *mut u8;
+    let mut zi = 0usize;
+    while zi < 128 {
+        let p = (kill_buf_ptr as usize + zi) as *mut u8;
+        unsafe {
+            asm_write_u8(p, 0u8);
+        }
+        zi += 1;
+    }
+    let mut kill_len = 0usize;
     // Line-editing state (lane-01 hardening):
     // - last_eol remembers which terminator ended the previous line so the
     //   complementary half of a `\r\n` (or `\n\r`) pair is swallowed once —
     //   serial terminals and the polled-COM1 bridge can deliver both bytes,
     //   and without the dedup every Enter ran execute_command twice (the
     //   second on an empty buffer: a doubled blank prompt).
-    // - esc_state swallows ESC-introduced sequences so their raw bytes
-    //   never reach the command line — except CSI/SS3 Up|Down, which
-    //   drive the history slot, and CSI/SS3 Left|Right, which move the
-    //   insertion cursor: 1 = saw ESC, 2 = inside a CSI sequence
-    //   until its final byte (0x40..=0x7E), 3 = SS3 (ESC O) awaiting its
-    //   single final byte (application-mode arrows), 4 = CSI opened by
-    //   a '3' param byte — a possible Delete key (ESC [ 3 ~),
-    //   resolved on the final byte.
+    // - esc_state/esc_param are the shared escape-sequence machine in
+    //   shellkeys.rs (esc_feed): CSI/SS3 sequences resolve to editor
+    //   actions (arrows, Home/End, Delete) while their raw bytes never
+    //   reach the command line, C0 bytes mid-sequence pass through as
+    //   bare controls, and a stray ESC restarts instead of leaking
+    //   sequence bytes into the buffer.
     let mut last_eol: u8 = 0;
     let mut esc_state: u8 = 0;
+    let mut esc_param: u8 = 0;
 
     loop {
         // LANE-04: bounded wait — the deadline wake returns
@@ -9267,122 +9502,53 @@ fn shell_main() -> ! {
                 continue;
             }
 
-            // Escape-sequence handling runs ahead of everything else.
-            // CSI/SS3 'A'/'B' (Up/Down) drive the history slot; 'C'/'D'
-            // (Right/Left) move the insertion cursor; CSI '3' '~' is
-            // the Delete key. Every other sequence is still swallowed
-            // whole so a pasted escape can't garbage the line.
-            // last_eol is NOT reset here: an arrow between '\r' and
-            // '\n' must not break the complementary-pair swallow or
-            // the '\n' would submit the just-recalled line
-            // immediately.
-            if esc_state == 3 {
-                // SS3: ESC O <final> — application-mode arrows.
-                esc_state = 0;
-                if key == b'A' {
-                    shell_history_up(
-                        shell_shmem,
-                        cmd_buf_ptr,
-                        &mut cmd_len,
-                        &mut cmd_cur,
-                        hist_buf_ptr,
-                        hist_len,
-                        &mut hist_active,
-                    );
-                } else if key == b'B' {
-                    shell_history_down(
-                        shell_shmem,
-                        cmd_buf_ptr,
-                        &mut cmd_len,
-                        &mut cmd_cur,
-                        &mut hist_active,
-                    );
-                } else if key == b'C' {
-                    shell_cursor_right(
-                        shell_shmem,
-                        cmd_buf_ptr,
-                        cmd_len,
-                        &mut cmd_cur,
-                    );
-                } else if key == b'D' {
-                    shell_cursor_left(shell_shmem, &mut cmd_cur);
-                }
-                continue;
-            }
-            if esc_state == 4 {
-                // CSI opened by a '3' param byte: only the '~' final is
-                // a real Delete key — a longer param list was
-                // never "3~", so fall back to the generic CSI swallow.
-                if key < 0x40 {
-                    esc_state = 2;
-                } else {
-                    esc_state = 0;
-                    if key == b'~' {
-                        shell_delete_at(
-                            shell_shmem,
-                            cmd_buf_ptr,
-                            &mut cmd_len,
-                            &mut cmd_cur,
-                        );
+            // Escape-sequence handling runs ahead of everything else,
+            // now via the shared machine in shellkeys.rs (esc_feed):
+            // CSI/SS3 sequences resolve to editor actions — Up/Down to
+            // the history slot, Left/Right and Home/End to the
+            // insertion cursor, '3~' to forward-delete — while every
+            // other sequence is swallowed whole so a pasted escape
+            // can't garbage the line. esc_param is the first CSI param
+            // digit (0xFF once a second digit invalidates it). C0
+            // bytes mid-sequence pass through as bare controls
+            // (ECMA-48); a stray ESC restarts the sequence. The host
+            // crate runs this same parse byte-for-byte.
+            let mut act = shellkeys::bare_key(key);
+            // True when `act` came out of the escape machine rather
+            // than the bare-key table: escape actions must NOT reset
+            // last_eol — an arrow between '\r' and '\n' must not break
+            // the complementary-pair swallow or the '\n' would submit
+            // the just-recalled line immediately.
+            let mut from_esc = false;
+            if esc_state != 0 || key == 0x1B {
+                match shellkeys::esc_feed(&mut esc_state, &mut esc_param, key) {
+                    shellkeys::EscEvent::Consume => continue,
+                    shellkeys::EscEvent::NotEscape => {
+                        // Guarded out by `esc_state != 0 || key == 0x1B`
+                        // — unreachable; a stray one degrades to a
+                        // dropped byte, never a misparse.
+                    }
+                    shellkeys::EscEvent::Action(a) => {
+                        act = a;
+                        from_esc = true;
+                    }
+                    shellkeys::EscEvent::BareCtl(a) => {
+                        // C0 executed mid-sequence; the sequence stays
+                        // pending in esc_state. It is still escape-
+                        // adjacent traffic, so like the Action arm it
+                        // must NOT reset last_eol — a control byte
+                        // interleaved between '' and '
+' would
+                        // otherwise un-arm the complementary-pair
+                        // swallow and double-submit a blank line.
+                        act = a;
+                        from_esc = true;
                     }
                 }
-                continue;
-            }
-            if esc_state == 2 {
-                if key == b'3' {
-                    // Possible Delete key — ESC [ 3 ~. State 4
-                    // owns the rest of the sequence.
-                    esc_state = 4;
-                } else if key >= 0x40 && key <= 0x7E {
-                    esc_state = 0;
-                    if key == b'A' {
-                        shell_history_up(
-                            shell_shmem,
-                            cmd_buf_ptr,
-                            &mut cmd_len,
-                            &mut cmd_cur,
-                            hist_buf_ptr,
-                            hist_len,
-                            &mut hist_active,
-                        );
-                    } else if key == b'B' {
-                        shell_history_down(
-                            shell_shmem,
-                            cmd_buf_ptr,
-                            &mut cmd_len,
-                            &mut cmd_cur,
-                            &mut hist_active,
-                        );
-                    } else if key == b'C' {
-                        shell_cursor_right(
-                            shell_shmem,
-                            cmd_buf_ptr,
-                            cmd_len,
-                            &mut cmd_cur,
-                        );
-                    } else if key == b'D' {
-                        shell_cursor_left(shell_shmem, &mut cmd_cur);
-                    }
-                }
-                continue;
-            }
-            if esc_state == 1 {
-                if key == b'[' {
-                    esc_state = 2;
-                } else if key == b'O' {
-                    esc_state = 3;
-                } else {
-                    esc_state = 0;
-                }
-                continue;
-            }
-            if key == 0x1B {
-                esc_state = 1;
-                continue;
             }
 
-            match key {
-                b'\n' | b'\r' => {
+            match act {
+                shellkeys::ShellEdit::Submit => {
                     if last_eol != 0 && key != last_eol {
                         // Complementary half of a \r\n / \n\r pair.
                         last_eol = 0;
@@ -9440,88 +9606,219 @@ fn shell_main() -> ! {
                     hist_active = false;
                     shell_write_str(shell_shmem, &raw const *b"veridian> " as *const u8, 10);
                 }
-                0x15 => {
-                    // Ctrl-U: kill the line in place — same BS SP BS erase
-                    // per buffered char so the killed text actually leaves
-                    // the screen, not just the buffer. A mid-line
-                    // cursor walks to end first or the head glyphs
-                    // would survive the erase.
-                    shell_cursor_to_end(
-                        shell_shmem,
-                        cmd_buf_ptr,
-                        cmd_len,
-                        &mut cmd_cur,
-                    );
-                    while cmd_len > 0 {
-                        cmd_len -= 1;
-                        shell_erase_char(shell_shmem);
+                shellkeys::ShellEdit::None => {
+                    // Unmapped control byte, non-ASCII input, or a
+                    // swallowed unknown sequence — silently dropped so
+                    // a pasted escape or stray byte can't garbage the
+                    // line or inject terminal escapes into the output
+                    // mirror. last_eol resets only for bare bytes: an
+                    // escape swallow between '\r' and '\n' leaves the
+                    // complementary-pair dedup armed.
+                    if !from_esc {
+                        last_eol = 0;
                     }
-                    cmd_cur = 0;
-                    hist_active = false;
-                    last_eol = 0;
-                }
-                0x08 => {
-                    // Backspace (0x08): erase the byte BEFORE the
-                    // cursor — end of line keeps the BS SP BS
-                    // wire erase; mid-line redraws the shifted tail.
-                    shell_backspace(
-                        shell_shmem,
-                        cmd_buf_ptr,
-                        &mut cmd_len,
-                        &mut cmd_cur,
-                    );
-                    last_eol = 0;
-                }
-                0x7F => {
-                    // DEL byte: erase the byte AT the cursor —
-                    // the forward-delete half of the pair, the same
-                    // action a real Delete key sends as CSI [ 3 ~.
-                    // No-op at end of line (no covered cell). Split
-                    // semantics: 0x7F no longer backspaces — 0x08
-                    // is the BS byte.
-                    shell_delete_at(
-                        shell_shmem,
-                        cmd_buf_ptr,
-                        &mut cmd_len,
-                        &mut cmd_cur,
-                    );
-                    last_eol = 0;
-                }
-                0x09 => {
-                    // TAB: complete the name argument of run/cat/hexdump
-                    // against the spawn service's initramfs listing
-                    // (SPAWN_OP_LS staged in the svc page). Unique
-                    // prefix only; everything else is a silent no-op.
-                    last_eol = 0;
-                    // Completion only appends at end of line —
-                    // walk a mid-line cursor there first so the echoed
-                    // suffix lands after the tail, not over it.
-                    shell_cursor_to_end(
-                        shell_shmem,
-                        cmd_buf_ptr,
-                        cmd_len,
-                        &mut cmd_cur,
-                    );
-                    shell_tab_complete(shell_shmem, cmd_buf_ptr, &mut cmd_len);
-                    cmd_cur = cmd_len;
                 }
                 _ => {
-                    last_eol = 0;
-                    if key < 0x20 || key >= 0x7F {
-                        // Remaining control bytes and non-ASCII input carry
-                        // no command meaning — silently drop them so a
-                        // pasted escape or stray byte can't garbage the
-                        // line or inject terminal escapes into the output
-                        // mirror.
-                        continue;
+                    // Every remaining action consumes the byte; the
+                    // last_eol rule mirrors None above.
+                    if !from_esc {
+                        last_eol = 0;
                     }
-                    shell_insert_byte(
-                        shell_shmem,
-                        cmd_buf_ptr,
-                        &mut cmd_len,
-                        &mut cmd_cur,
-                        key,
-                    );
+                    match act {
+                        shellkeys::ShellEdit::Insert => {
+                            shell_insert_byte(
+                                shell_shmem,
+                                cmd_buf_ptr,
+                                &mut cmd_len,
+                                &mut cmd_cur,
+                                key,
+                            );
+                        }
+                        shellkeys::ShellEdit::DeleteBack => {
+                            // Backspace (0x08): erase the byte BEFORE
+                            // the cursor — end of line keeps the BS SP
+                            // BS wire erase; mid-line redraws the
+                            // shifted tail.
+                            shell_backspace(
+                                shell_shmem,
+                                cmd_buf_ptr,
+                                &mut cmd_len,
+                                &mut cmd_cur,
+                            );
+                        }
+                        shellkeys::ShellEdit::DeleteAt => {
+                            // DEL byte / Ctrl-D / Delete key (CSI 3~):
+                            // erase the byte AT the cursor — the
+                            // forward-delete half of the pair. No-op at
+                            // end of line (no covered cell).
+                            shell_delete_at(
+                                shell_shmem,
+                                cmd_buf_ptr,
+                                &mut cmd_len,
+                                &mut cmd_cur,
+                            );
+                        }
+                        shellkeys::ShellEdit::TabComplete => {
+                            // TAB: complete the name argument of
+                            // run/cat/hexdump against the spawn
+                            // service's initramfs listing. Unique
+                            // prefix only; anything else no-ops.
+                            // Completion only appends at end of line —
+                            // walk a mid-line cursor there first so the
+                            // echoed suffix lands after the tail.
+                            shell_cursor_to_end(
+                                shell_shmem,
+                                cmd_buf_ptr,
+                                cmd_len,
+                                &mut cmd_cur,
+                            );
+                            shell_tab_complete(
+                                shell_shmem,
+                                cmd_buf_ptr,
+                                &mut cmd_len,
+                            );
+                            cmd_cur = cmd_len;
+                        }
+                        shellkeys::ShellEdit::KillLine => {
+                            // Ctrl-U: kill the whole line in place —
+                            // same BS SP BS erase per buffered char so
+                            // the killed text actually leaves the
+                            // screen, not just the buffer. The killed
+                            // text is saved to the kill buffer first —
+                            // ^Y yanks it back. A mid-line cursor walks
+                            // to end first or the head glyphs would
+                            // survive the erase.
+                            shell_kill_save(
+                                kill_buf_ptr,
+                                &mut kill_len,
+                                cmd_buf_ptr,
+                                cmd_len,
+                            );
+                            shell_cursor_to_end(
+                                shell_shmem,
+                                cmd_buf_ptr,
+                                cmd_len,
+                                &mut cmd_cur,
+                            );
+                            while cmd_len > 0 {
+                                cmd_len -= 1;
+                                shell_erase_char(shell_shmem);
+                            }
+                            cmd_cur = 0;
+                            hist_active = false;
+                        }
+                        shellkeys::ShellEdit::KillToEnd => {
+                            shell_kill_to_end(
+                                shell_shmem,
+                                cmd_buf_ptr,
+                                &mut cmd_len,
+                                &mut cmd_cur,
+                                kill_buf_ptr,
+                                &mut kill_len,
+                            );
+                        }
+                        shellkeys::ShellEdit::KillWordBack => {
+                            shell_kill_word_back(
+                                shell_shmem,
+                                cmd_buf_ptr,
+                                &mut cmd_len,
+                                &mut cmd_cur,
+                                kill_buf_ptr,
+                                &mut kill_len,
+                            );
+                        }
+                        shellkeys::ShellEdit::Yank => {
+                            shell_yank(
+                                shell_shmem,
+                                cmd_buf_ptr,
+                                &mut cmd_len,
+                                &mut cmd_cur,
+                                kill_buf_ptr,
+                                kill_len,
+                            );
+                        }
+                        shellkeys::ShellEdit::Redraw => {
+                            shell_line_redraw(
+                                shell_shmem,
+                                cmd_buf_ptr,
+                                cmd_len,
+                                &mut cmd_cur,
+                            );
+                        }
+                        shellkeys::ShellEdit::CursorHome => {
+                            shell_cursor_home(shell_shmem, &mut cmd_cur);
+                        }
+                        shellkeys::ShellEdit::CursorLeft => {
+                            shell_cursor_left(shell_shmem, &mut cmd_cur);
+                        }
+                        shellkeys::ShellEdit::CursorRight => {
+                            shell_cursor_right(
+                                shell_shmem,
+                                cmd_buf_ptr,
+                                cmd_len,
+                                &mut cmd_cur,
+                            );
+                        }
+                        shellkeys::ShellEdit::CursorEnd => {
+                            shell_cursor_to_end(
+                                shell_shmem,
+                                cmd_buf_ptr,
+                                cmd_len,
+                                &mut cmd_cur,
+                            );
+                        }
+                        shellkeys::ShellEdit::HistoryUp => {
+                            shell_history_up(
+                                shell_shmem,
+                                cmd_buf_ptr,
+                                &mut cmd_len,
+                                &mut cmd_cur,
+                                hist_buf_ptr,
+                                hist_len,
+                                &mut hist_active,
+                            );
+                        }
+                        shellkeys::ShellEdit::HistoryDown => {
+                            shell_history_down(
+                                shell_shmem,
+                                cmd_buf_ptr,
+                                &mut cmd_len,
+                                &mut cmd_cur,
+                                &mut hist_active,
+                            );
+                        }
+                        shellkeys::ShellEdit::Cancel => {
+                            // Table-level marker: the 0x03 preempt
+                            // ahead of the escape machine catches real
+                            // Ctrl-C, so this arm is defense in depth —
+                            // if a Cancel ever lands here it behaves
+                            // exactly like the preempt.
+                            esc_state = 0;
+                            shell_cursor_to_end(
+                                shell_shmem,
+                                cmd_buf_ptr,
+                                cmd_len,
+                                &mut cmd_cur,
+                            );
+                            cmd_len = 0;
+                            cmd_cur = 0;
+                            hist_active = false;
+                            shell_write_str(
+                                shell_shmem,
+                                &raw const *b"^C\r\n" as *const u8,
+                                4,
+                            );
+                            shell_write_str(
+                                shell_shmem,
+                                &raw const *b"veridian> " as *const u8,
+                                10,
+                            );
+                        }
+                        _ => {
+                            // Submit/None are the outer arms; nothing
+                            // else reaches here.
+                        }
+                    }
                 }
             }
         }

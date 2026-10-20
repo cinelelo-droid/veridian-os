@@ -11,6 +11,12 @@ pub mod dynrows;
 #[path = "../../../src/spawnwire.rs"]
 pub mod spawnwire;
 
+#[path = "../../../src/shellkeys.rs"]
+pub mod shellkeys;
+
+#[cfg(test)]
+mod shell_tests;
+
 #[cfg(test)]
 mod tests {
     use super::elfplan::*;
