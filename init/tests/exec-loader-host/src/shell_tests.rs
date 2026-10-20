@@ -318,7 +318,18 @@ fn help_listing_text(exec_body: &str) -> String {
 /// self-auditing: a dispatch arm added without its docs fails here.
 #[test]
 fn shell_help_covers_every_dispatchable_verb() {
-    let exec = fn_span(MAIN_RS, "fn execute_command(");
+    // cp/mv/mkdir/rmdir dispatch lives in  (held
+    // out of execute_command's frame for stack headroom — see its doc);
+    // both spans feed the dispatch verb set.
+    // cp/mv/mkdir/rmdir dispatch lives in `shell_pair_command` (held
+    // out of execute_command's frame for stack headroom — see its doc);
+    // both spans feed the dispatch verb set.
+    let exec = format!(
+        "{}{}",
+        fn_span(MAIN_RS, "fn execute_command("),
+        fn_span(MAIN_RS, "fn shell_pair_command(")
+    );
+    let exec = exec.as_str();
     let topics_fn = fn_span(MAIN_RS, "fn shell_help_topic(");
 
     let mut dispatch = verbs_after(exec, "raw_eq(cmd_ptr, cmd_len,");

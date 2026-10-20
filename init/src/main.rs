@@ -6175,13 +6175,23 @@ fn console_server_main() -> ! {
             // Mirror the shell's output onto COM1 so a headless
             // `-serial stdio` boot sees the console transcript too.
             // '\r' is skipped: the kernel serial writer already expands
-            // '\n' to "\r\n" for terminal compatibility.
-            if c != b'\r' && ser_len < 128 {
+            // '\n' to "\r\n" for terminal compatibility. The stage is
+            // flushed at 128 and again after the loop: the pop-loop
+            // keeps consuming while the producer refills, so a burst
+            // larger than the queue's depth (dmesg's ~830 B window +
+            // trailer + prompt) would otherwise overrun the stage and
+            // its tail bytes would be drawn to the framebuffer but
+            // never mirrored to COM1 — the scripted-shell gate watched
+            // exactly that eat the 'dmesg: last' trailer twice.
+            if c != b'\r' {
                 unsafe {
                     asm_write_u8((ser_ptr as usize + ser_len) as *mut u8, c);
                 }
                 ser_len += 1;
-
+                if ser_len == 128 {
+                    console_srv_print(ser_ptr, ser_len);
+                    ser_len = 0;
+                }
             }
             match c {
                 b'\n' => {
@@ -6955,7 +6965,10 @@ fn spawn_op_tasks() -> u64 {
 }
 
 /// `kill <idx>`: full teardown of a run-spawn row. Order:
-///   1. SYS_TCB_DELETE on the row's TCB cap — the kernel unbinds the
+///   1. SYS_TCB_DELETE on the row's TCB cap (bounded-retry via
+///      `tcb_kill_bounded` — a mid-switch refusal is transient, so
+///      the op retries across yields before ever reporting
+///      KILL_FAILED) — the kernel unbinds the
 ///      dead generation's TCB-object binding and (lane-03) records the
 ///      orphaned child VSpace for the post-switch reaper, which destroys
 ///      it once it is no longer any CPU's active CR3. The TCB cap at
@@ -6989,7 +7002,13 @@ fn spawn_op_kill(idx: u64) -> u64 {
         return SPAWN_REPLY_NOT_RUNNING;
     }
     let tcb_slot = 251 + idx * 10;
-    if tcb_delete(tcb_slot) == u64::MAX {
+    // Bounded kill (lane-07's tcb_kill_bounded): suspend first, then
+    // retry TCB_DELETE across yields. A one-shot delete landing in the
+    // target's mid-switch window refuses ("thread busy"), which the
+    // shell reports as a transient — the faster post-prio-140 shell
+    // now reaches `kill` inside that window reliably, so the retry
+    // the reply contract always promised is driven server-side.
+    if !tcb_kill_bounded(tcb_slot) {
         print("[spawn-srv] kill refused (thread busy/mid-switch)\n");
         return SPAWN_REPLY_KILL_FAILED;
     }
@@ -10692,7 +10711,7 @@ fn shell_kill_command(shell_shmem: *mut SharedBuffer, mut arg_ptr: *const u8, mu
         unsafe { asm_write_u64((out_ptr as usize + oi * 8) as *mut u64, 0) };
         oi += 1;
     }
-    let reply = shell_ipc_call(
+    let mut reply = shell_ipc_call(
         12,
         4, // SPAWN_OP_KILL
         0x5255_4E00,
@@ -10701,6 +10720,31 @@ fn shell_kill_command(shell_shmem: *mut SharedBuffer, mut arg_ptr: *const u8, mu
         out_ptr as u64,
         SHELL_SPAWN_CALL_US,
     );
+    // SPAWN_REPLY_KILL_FAILED (9) is documented transient: the target
+    // was current on a core or mid switch-out when the kernel's
+    // fail-closed delete gate ran. spawn-srv already bounded-retries
+    // on yield cycles inside the op; that window is ~tens of ms,
+    // shorter than a freshly spawned component's startup switch
+    // churn under TCG flood (run -> kill lands inside it reliably
+    // now that the shell outpaces the agent flood). Drive the outer
+    // retry the reply contract promises here: 12 x 250ms timed waits
+    // ~= 3s of wall patience, then report whatever the last attempt
+    // returned. A target that exited meanwhile answers 8
+    // (NOT_RUNNING) and breaks the loop.
+    let mut tries = 0u32;
+    while reply == 9 && tries < 12 {
+        let _ = shell_wait_timed(10, 250_000);
+        reply = shell_ipc_call(
+            12,
+            4, // SPAWN_OP_KILL
+            0x5255_4E00,
+            1,
+            word_ptr as u64,
+            out_ptr as u64,
+            10_000_000,
+        );
+        tries += 1;
+    }
     if reply == 0 {
         shell_write_str(shell_shmem, &raw const *b"kill: task " as *const u8, 11);
         shell_print_u64(shell_shmem, idx);
@@ -14076,6 +14120,21 @@ fn validate_console_and_shell() -> bool {
         con_fail!("[init] shell TCB configure failed\n");
     }
 
+    // LANE-01 shell starvation (the producer half of the LANE-04
+    // console-starvation fix): the shell rides the same default
+    // 128-priority band as the CPU-bound agent/yield floods, and every
+    // c2p push retry is a yield - a saturated ready queue hands it ~one
+    // slice per ~8 s under TCG, so a >128 B response (the 768 B dmesg
+    // window + trailer + prompt) takes ~a minute to flush and the
+    // scripted-shell gate's 48 s per-step budget expires mid-write.
+    // 140 sits above the flood band but below the console's 144, so the
+    // drain side still wins a tie and the pipe never inverts; the
+    // shell's work is short input-driven bursts, so the boost cannot
+    // starve the pool.
+    if tcb_set_priority(CPTR_SHELL_TCB, 140) == u64::MAX {
+        con_fail!("[init] shell TCB set-priority failed\n");
+    }
+
     // 9. Start Keyboard Driver IPC bridge
     KB_SHMEM_PTR.store(0x9100_0000, Ordering::Release);
     KB_SIGNAL_NOTIF.store(CPTR_CON_NOTIF, Ordering::Release);
@@ -14144,6 +14203,13 @@ fn validate_console_and_shell() -> bool {
             0,                                                    // inherit init VSpace
             0,                                                    // inherit init CSpace
         ) != u64::MAX
+        // Same 140-band boost as the shell: the service's request ops
+        // (ELF load, row drain/reap, kill teardown) and the 250ms sweep
+        // all yield against the CPU-flood band otherwise — the scripted
+        // gate watched a row-1 drain stall a queued `tasks` reply for
+        // ~215 s. Short bounded work only; it still loses ties to the
+        // console's 144.
+        && tcb_set_priority(CPTR_SPAWN_TCB, 140) != u64::MAX
         && tcb_start(CPTR_SPAWN_TCB) != u64::MAX;
     if spawn_svc_ok {
         print("[init] Spawn service online ('run <name>' via init-mediated IPC)\n");
@@ -14181,6 +14247,11 @@ fn validate_console_and_shell() -> bool {
                 0,
             )
         } != u64::MAX
+        // Input half of the same starvation fix: polled COM1 bytes ride
+        // this thread into the console queue, so a 128-band yield loop
+        // starves scripted input the same way the shell's output starved
+        // (the 'task' line echo landed 4/5 chars then hung for ~minutes).
+        && tcb_set_priority(CPTR_SERIAL_TCB, 140) != u64::MAX
         && tcb_start(CPTR_SERIAL_TCB) != u64::MAX;
     if serial_driver_ok {
         print("[init] Serial input driver spawned (COM1 -> console queue)\n");
