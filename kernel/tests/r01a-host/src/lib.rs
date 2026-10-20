@@ -7419,6 +7419,14 @@ pub mod lane04_recv_stale_repair;
 #[cfg(test)]
 pub mod lane06_stack_guards;
 
+// Lane 06 (boot/platform) round 2: IRQ-entry stack hi-water probe —
+// vectors 32-255 have no dedicated stack; they run on the interrupted
+// thread/idle slot (ist=0 kept deliberately, ADR-0011). The mounted
+// pure geometry classifies the landing stack and evaluates the bound
+// rule `free_min >= 2 * irq_self_max` the '[IRQ] bound=' marker prints.
+#[cfg(test)]
+pub mod lane06_irq_stacks;
+
 /// Facade for the kernel `irqmutex::IrqMutex` (lane-04 residual-wedge
 /// fix): on the kernel it is an irqsave `spin::Mutex`; on host the IRQ
 /// edge does not exist, so it forwards to the same mutual-exclusion

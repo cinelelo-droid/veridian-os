@@ -7231,6 +7231,8 @@ pub(crate) fn cspace_dispatch_self_test() {
 }
 
 pub fn trigger_hardware_interrupt(irq: u8) {
+    #[cfg(feature = "lane06-irq-stack-probe")]
+    crate::irq_probe::sample();
     let bound = {
         let registry = BOUND_INTERRUPTS.lock();
         registry
@@ -7273,6 +7275,8 @@ pub fn trigger_hardware_interrupt(irq: u8) {
                 })
                 .flatten()
             {
+                #[cfg(feature = "lane06-irq-stack-probe")]
+                crate::irq_probe::sample();
                 crate::sched::scheduler::unblock_thread_at(
                     waiter.idx,
                     Some(waiter.generation),

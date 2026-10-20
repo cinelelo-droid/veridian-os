@@ -212,6 +212,20 @@ lane06-stack-guard-apcheck = []
 # builds are bit-identical (all code cfg'd out).
 lane06-hb = []
 
+# Lane-06 IRQ-stack hi-water probe (round 2): instruments the IRQ entry
+# path (vectors >= 32) to answer whether interrupt handlers may keep
+# sharing the interrupted thread's kernel-stack budget. Per CPU it records
+# which static stack the frame landed on, the interrupted depth at entry,
+# the handler's own consumption (leaf samples at execute_switch's
+# switch_to, the notification signal/wake path, the IPI bodies, and the
+# page-fault handler for the fault-on-IRQ case), the tightest headroom
+# left above the slot's guard band, and a nesting counter (expected zero -
+# interrupt gates clear IF for the whole dispatch and every in-tree sti is
+# irqsave-gated). Prints '[IRQ] stack hi-water=' lines + a '[IRQ] bound='
+# verdict through SERIAL try_lock (never spins in IRQ ctx). Default off -
+# all code cfg'd out, production builds bit-identical.
+lane06-irq-stack-probe = []
+
 # LANE-09 guest-reachable bug-fix evidence (the map_page shootdown
 # panic): enables the AP3 ACK-withhold arm and runs
 # mm::tlb::run_lane09_map_shootdown_probe once after SMP bring-up —
