@@ -8,6 +8,9 @@ pub mod elfplan;
 #[path = "../../../src/dynrows.rs"]
 pub mod dynrows;
 
+#[path = "../../../src/spawnwire.rs"]
+pub mod spawnwire;
+
 #[cfg(test)]
 mod tests {
     use super::elfplan::*;
@@ -498,9 +501,9 @@ mod dynrows_tests {
         // not a monotonic counter advance.
         let mut rows = DynRows::new();
         let r0 = rows.alloc_row().unwrap();
-        rows.mark_live(r0, b"vision_agent");
+        rows.mark_live(r0, b"vision_agent", b"");
         let r1 = rows.alloc_row().unwrap();
-        rows.mark_live(r1, b"hello");
+        rows.mark_live(r1, b"hello", b"");
         assert_eq!((r0, r1), (0, 1));
         assert_eq!(rows.in_use(), 2);
 
@@ -518,11 +521,11 @@ mod dynrows_tests {
         // begin_drain is only valid LIVE->DRAINING once.
         let mut rows = DynRows::new();
         let row = rows.alloc_row().unwrap();
-        rows.mark_live(row, b"old_gen");
+        rows.mark_live(row, b"old_gen", b"");
         assert!(rows.begin_drain(row, DYN_CAUSE_KILLED));
         assert!(rows.finish_drain(row));
         // New generation occupies the same row index.
-        rows.mark_live(row, b"new_gen");
+        rows.mark_live(row, b"new_gen", b"");
         assert_eq!(rows.name(row), b"new_gen");
         // A stale finish_drain (from a torn kill reply) is a no-op.
         assert!(!rows.finish_drain(row));
@@ -536,7 +539,7 @@ mod dynrows_tests {
         assert!(!rows.begin_drain(0, DYN_CAUSE_KILLED));
         assert_eq!(rows.state(0), DYN_ROW_FREE);
         // DRAINING row: a duplicate kill reply is a no-op.
-        rows.mark_live(0, b"x");
+        rows.mark_live(0, b"x", b"");
         assert!(rows.begin_drain(0, DYN_CAUSE_KILLED));
         assert!(!rows.begin_drain(0, DYN_CAUSE_KILLED));
         assert_eq!(rows.state(0), DYN_ROW_DRAINING);
@@ -548,7 +551,7 @@ mod dynrows_tests {
         for i in 0..DYN_SPAWN_MAX {
             let row = rows.alloc_row().expect("row available");
             assert_eq!(row, i);
-            rows.mark_live(row, b"n");
+            rows.mark_live(row, b"n", b"");
         }
         assert_eq!(rows.alloc_row(), None);
         assert_eq!(rows.in_use(), DYN_SPAWN_MAX);
@@ -561,7 +564,7 @@ mod dynrows_tests {
         // flag keeps telling spawn to rebind via tcb_create.
         let mut rows = DynRows::new();
         assert!(!rows.tcb_warm(0));
-        rows.mark_live(0, b"x");
+        rows.mark_live(0, b"x", b"");
         assert!(rows.tcb_warm(0));
         rows.begin_drain(0, DYN_CAUSE_KILLED);
         rows.finish_drain(0);
@@ -572,7 +575,7 @@ mod dynrows_tests {
     #[test]
     fn name_cleared_on_finish_drain() {
         let mut rows = DynRows::new();
-        rows.mark_live(0, b"vision_agent");
+        rows.mark_live(0, b"vision_agent", b"");
         assert_eq!(rows.name(0), b"vision_agent");
         rows.begin_drain(0, DYN_CAUSE_KILLED);
         rows.finish_drain(0);
@@ -583,7 +586,7 @@ mod dynrows_tests {
     fn name_truncates_at_wire_limit() {
         let mut rows = DynRows::new();
         let long = [b'a'; SPAWN_NAME_MAX + 10];
-        rows.mark_live(0, &long);
+        rows.mark_live(0, &long, b"");
         assert_eq!(rows.name(0).len(), SPAWN_NAME_MAX);
     }
 
@@ -598,9 +601,9 @@ mod dynrows_tests {
     fn natural_exit_reclaimed_row_is_lowest_free_for_respawn() {
         let mut rows = DynRows::new();
         let r0 = rows.alloc_row().unwrap();
-        rows.mark_live(r0, b"hello"); // parks forever — stays LIVE
+        rows.mark_live(r0, b"hello", b""); // parks forever — stays LIVE
         let r1 = rows.alloc_row().unwrap();
-        rows.mark_live(r1, b"spawn_exit"); // self-terminating payload
+        rows.mark_live(r1, b"spawn_exit", b""); // self-terminating payload
         assert_eq!((r0, r1), (0, 1));
         assert_eq!(rows.in_use(), 2);
 
@@ -623,7 +626,7 @@ mod dynrows_tests {
         // next `run hello` must land exactly where the exited component
         // lived — '[spawn-srv] spawned row 1' on serial.
         assert_eq!(rows.alloc_row(), Some(r1));
-        rows.mark_live(r1, b"hello");
+        rows.mark_live(r1, b"hello", b"");
         assert_eq!(rows.in_use(), 2);
     }
 
@@ -636,14 +639,14 @@ mod dynrows_tests {
     fn natural_exit_drain_keeps_tcb_warm_for_rebind() {
         let mut rows = DynRows::new();
         let r = rows.alloc_row().unwrap();
-        rows.mark_live(r, b"spawn_exit");
+        rows.mark_live(r, b"spawn_exit", b"");
         assert!(rows.tcb_warm(r));
         assert!(rows.begin_drain(r, DYN_CAUSE_EXITED));
         assert!(rows.finish_drain(r));
         assert_eq!(rows.state(r), DYN_ROW_FREE);
         assert!(rows.tcb_warm(r), "exit drain must keep the warm TCB cap");
         // And a respawn on the reused row marks LIVE normally.
-        rows.mark_live(r, b"hello");
+        rows.mark_live(r, b"hello", b"");
         assert_eq!(rows.state(r), DYN_ROW_LIVE);
     }
 
@@ -660,7 +663,7 @@ mod dynrows_tests {
     fn drain_retry_bound_transitions_to_dead() {
         let mut rows = DynRows::new();
         let r = rows.alloc_row().unwrap();
-        rows.mark_live(r, b"stuck");
+        rows.mark_live(r, b"stuck", b"");
         assert!(rows.begin_drain(r, DYN_CAUSE_KILLED));
         assert_eq!(rows.state(r), DYN_ROW_DRAINING);
 
@@ -694,7 +697,7 @@ mod dynrows_tests {
     fn dead_row_never_reallocates() {
         let mut rows = DynRows::new();
         let r0 = rows.alloc_row().unwrap();
-        rows.mark_live(r0, b"doomed");
+        rows.mark_live(r0, b"doomed", b"");
         assert!(rows.begin_drain(r0, DYN_CAUSE_KILLED));
         for _ in 0..DRAIN_RETRY_MAX {
             rows.note_reap_failure(r0);
@@ -704,7 +707,7 @@ mod dynrows_tests {
 
         // Next alloc skips the dead row entirely.
         assert_eq!(rows.alloc_row(), Some(1));
-        rows.mark_live(1, b"hello");
+        rows.mark_live(1, b"hello", b"");
         // Kill on a DEAD index fails the not-running gate the same way
         // a FREE index does — state is not LIVE.
         assert!(!rows.begin_drain(r0, DYN_CAUSE_KILLED));
@@ -718,7 +721,7 @@ mod dynrows_tests {
     fn reap_failure_count_resets_on_drain_edges() {
         let mut rows = DynRows::new();
         let r = rows.alloc_row().unwrap();
-        rows.mark_live(r, b"flaky");
+        rows.mark_live(r, b"flaky", b"");
         assert!(rows.begin_drain(r, DYN_CAUSE_KILLED));
         // Some failures, then a clean pass — row graduates FREE with
         // the counter reset.
@@ -731,7 +734,7 @@ mod dynrows_tests {
 
         // New generation, new drain: full DRAIN_RETRY_MAX budget —
         // the earlier failures did not erode it.
-        rows.mark_live(r, b"flaky2");
+        rows.mark_live(r, b"flaky2", b"");
         assert!(rows.begin_drain(r, DYN_CAUSE_KILLED));
         assert_eq!(rows.drain_fails(r), 0);
         for n in 1..DRAIN_RETRY_MAX {
@@ -748,7 +751,7 @@ mod dynrows_tests {
     fn reap_failure_ignores_non_draining_rows() {
         let mut rows = DynRows::new();
         assert!(!rows.note_reap_failure(0), "FREE row must be a no-op");
-        rows.mark_live(0, b"x");
+        rows.mark_live(0, b"x", b"");
         assert!(!rows.note_reap_failure(0), "LIVE row must be a no-op");
         assert_eq!(rows.state(0), DYN_ROW_LIVE);
     }
@@ -776,13 +779,13 @@ mod dynrows_tests {
     fn alloc_row_claims_only_free_in_mixed_table() {
         let mut rows = DynRows::new();
         // Row 0: DRAINING (killed, revoke pass in flight).
-        rows.mark_live(0, b"dying");
+        rows.mark_live(0, b"dying", b"");
         assert!(rows.begin_drain(0, DYN_CAUSE_KILLED));
         // Row 1: LIVE.
-        rows.mark_live(1, b"alive");
+        rows.mark_live(1, b"alive", b"");
         // Row 2: left FREE — the only claimable row.
         // Row 3: DEAD (drain retry bound fired).
-        rows.mark_live(3, b"doomed");
+        rows.mark_live(3, b"doomed", b"");
         assert!(rows.begin_drain(3, DYN_CAUSE_KILLED));
         for _ in 0..DRAIN_RETRY_MAX {
             rows.note_reap_failure(3);
@@ -795,7 +798,7 @@ mod dynrows_tests {
             "alloc must skip DRAINING row 0, LIVE row 1, DEAD row 3"
         );
         // Committing the spawn on row 2 must not disturb the others.
-        rows.mark_live(2, b"new_gen");
+        rows.mark_live(2, b"new_gen", b"");
         assert_eq!(rows.state(0), DYN_ROW_DRAINING);
         assert_eq!(rows.state(1), DYN_ROW_LIVE);
         assert_eq!(rows.state(3), DYN_ROW_DEAD);
@@ -810,7 +813,7 @@ mod dynrows_tests {
     #[test]
     fn draining_row_invisible_to_alloc_until_reap_converges() {
         let mut rows = DynRows::new();
-        rows.mark_live(0, b"first");
+        rows.mark_live(0, b"first", b"");
         assert!(rows.begin_drain(0, DYN_CAUSE_KILLED));
         assert_eq!(rows.state(0), DYN_ROW_DRAINING);
         // Across repeated alloc probes mid-reap the row stays hidden —
@@ -833,7 +836,7 @@ mod dynrows_tests {
     #[test]
     fn kill_during_drain_runs_no_second_teardown() {
         let mut rows = DynRows::new();
-        rows.mark_live(0, b"victim");
+        rows.mark_live(0, b"victim", b"");
         assert!(rows.begin_drain(0, DYN_CAUSE_KILLED), "first teardown owns the row");
         assert_eq!(rows.state(0), DYN_ROW_DRAINING);
 
@@ -863,7 +866,7 @@ mod dynrows_tests {
     fn all_rows_draining_spawn_exhausted_then_progress() {
         let mut rows = DynRows::new();
         for i in 0..DYN_SPAWN_MAX {
-            rows.mark_live(i, b"draining");
+            rows.mark_live(i, b"draining", b"");
             assert!(rows.begin_drain(i, DYN_CAUSE_KILLED));
         }
         assert_eq!(rows.in_use(), DYN_SPAWN_MAX);
@@ -890,7 +893,7 @@ mod dynrows_tests {
     fn all_dead_table_is_permanently_exhausted() {
         let mut rows = DynRows::new();
         for i in 0..DYN_SPAWN_MAX {
-            rows.mark_live(i, b"doomed");
+            rows.mark_live(i, b"doomed", b"");
             assert!(rows.begin_drain(i, DYN_CAUSE_KILLED));
             for _ in 0..DRAIN_RETRY_MAX {
                 rows.note_reap_failure(i);
@@ -915,8 +918,8 @@ mod dynrows_tests {
     #[test]
     fn draining_row_never_aliases_live_neighbour_generation() {
         let mut rows = DynRows::new();
-        rows.mark_live(0, b"old_gen");
-        rows.mark_live(1, b"new_gen");
+        rows.mark_live(0, b"old_gen", b"");
+        rows.mark_live(1, b"new_gen", b"");
         assert!(rows.begin_drain(0, DYN_CAUSE_KILLED));
         // Drive row 0's drain to the DEAD bound while row 1 runs.
         for _ in 0..DRAIN_RETRY_MAX {
@@ -940,7 +943,7 @@ mod dynrows_tests {
         let mut rows = DynRows::new();
         let r = rows.alloc_row().unwrap();
         // Simulate a prior generation leaving the warm flag behind.
-        rows.mark_live(r, b"prior");
+        rows.mark_live(r, b"prior", b"");
         assert!(rows.tcb_warm(r));
         assert!(rows.begin_drain(r, DYN_CAUSE_KILLED));
         assert!(rows.finish_drain(r));
@@ -960,7 +963,7 @@ mod dynrows_tests {
     #[test]
     fn draining_row_keeps_identity_for_tasks_display() {
         let mut rows = DynRows::new();
-        rows.mark_live(0, b"vision_agent");
+        rows.mark_live(0, b"vision_agent", b"");
         assert!(rows.begin_drain(0, DYN_CAUSE_KILLED));
         assert_eq!(rows.name(0), b"vision_agent", "name survives the drain for display");
         assert!(rows.tcb_warm(0), "TCB cap stays warm through teardown");
@@ -991,7 +994,7 @@ mod dynrows_tests {
     fn kill_records_last_cause_and_name_across_reap() {
         let mut rows = DynRows::new();
         let r = rows.alloc_row().unwrap();
-        rows.mark_live(r, b"vision_agent");
+        rows.mark_live(r, b"vision_agent", b"");
         assert_eq!(rows.last_cause(r), DYN_CAUSE_NONE, "no epitaph while live");
         assert!(rows.begin_drain(r, DYN_CAUSE_KILLED));
         assert_eq!(rows.last_cause(r), DYN_CAUSE_KILLED);
@@ -1011,7 +1014,7 @@ mod dynrows_tests {
     fn dead_probe_records_exited_cause() {
         let mut rows = DynRows::new();
         let r = rows.alloc_row().unwrap();
-        rows.mark_live(r, b"spawn_exit");
+        rows.mark_live(r, b"spawn_exit", b"");
         assert!(rows.begin_drain(r, DYN_CAUSE_EXITED));
         assert!(rows.finish_drain(r));
         assert_eq!(rows.last_cause(r), DYN_CAUSE_EXITED);
@@ -1024,7 +1027,7 @@ mod dynrows_tests {
     #[test]
     fn stale_drain_entry_cannot_rewrite_cause() {
         let mut rows = DynRows::new();
-        rows.mark_live(0, b"x");
+        rows.mark_live(0, b"x", b"");
         assert!(rows.begin_drain(0, DYN_CAUSE_KILLED));
         // DRAINING: a second entry is a no-op AND keeps the cause.
         assert!(!rows.begin_drain(0, DYN_CAUSE_EXITED));
@@ -1043,14 +1046,14 @@ mod dynrows_tests {
     fn mark_live_clears_epitaph_on_row_reuse() {
         let mut rows = DynRows::new();
         let r = rows.alloc_row().unwrap();
-        rows.mark_live(r, b"hello");
+        rows.mark_live(r, b"hello", b"");
         assert!(rows.begin_drain(r, DYN_CAUSE_KILLED));
         assert!(rows.finish_drain(r));
         assert_eq!(rows.last_cause(r), DYN_CAUSE_KILLED);
 
         // Reuse: the next spawn's generation owns the row now.
         assert_eq!(rows.alloc_row(), Some(r));
-        rows.mark_live(r, b"world");
+        rows.mark_live(r, b"world", b"");
         assert_eq!(rows.last_cause(r), DYN_CAUSE_NONE, "stale epitaph must not shadow the live generation");
         assert_eq!(rows.last_name(r), b"");
         assert!(!rows.faulted(r), "stale fault flag must not shadow the live generation");
@@ -1070,7 +1073,7 @@ mod dynrows_tests {
     fn dead_row_keeps_cause_for_terminal_display() {
         let mut rows = DynRows::new();
         let r = rows.alloc_row().unwrap();
-        rows.mark_live(r, b"doomed");
+        rows.mark_live(r, b"doomed", b"");
         assert!(rows.begin_drain(r, DYN_CAUSE_KILLED));
         for _ in 0..DRAIN_RETRY_MAX {
             rows.note_reap_failure(r);
@@ -1079,7 +1082,7 @@ mod dynrows_tests {
         assert_eq!(rows.last_cause(r), DYN_CAUSE_KILLED);
         assert_eq!(rows.last_name(r), b"doomed");
         // An exited generation that hits the bound reports 'exited'.
-        rows.mark_live(1, b"spawn_exit");
+        rows.mark_live(1, b"spawn_exit", b"");
         assert!(rows.begin_drain(1, DYN_CAUSE_EXITED));
         for _ in 0..DRAIN_RETRY_MAX {
             rows.note_reap_failure(1);
@@ -1097,7 +1100,7 @@ mod dynrows_tests {
     #[test]
     fn faulted_flag_marks_live_row_then_clears() {
         let mut rows = DynRows::new();
-        rows.mark_live(0, b"crasher");
+        rows.mark_live(0, b"crasher", b"");
         assert!(!rows.faulted(0));
         // Probe found a snapshot: parked on vector 14 (#PF).
         rows.note_faulted(0, 14, 0x4012_3456);
@@ -1133,7 +1136,7 @@ mod dynrows_tests {
         assert_eq!(render(&rows, 0), "  [0]  (free)\r\n");
 
         // Natural exit: reaped row keeps the exit epitaph.
-        rows.mark_live(0, b"spawn_exit");
+        rows.mark_live(0, b"spawn_exit", b"");
         assert!(rows.begin_drain(0, DYN_CAUSE_EXITED));
         // Mid-drain the dying generation still owns the display name.
         assert_eq!(
@@ -1147,7 +1150,7 @@ mod dynrows_tests {
         );
 
         // Kill path: 'killed' word on the freed row.
-        rows.mark_live(1, b"hello");
+        rows.mark_live(1, b"hello", b"");
         assert!(rows.begin_drain(1, DYN_CAUSE_KILLED));
         assert!(rows.finish_drain(1));
         assert_eq!(
@@ -1157,7 +1160,7 @@ mod dynrows_tests {
 
         // LIVE row renders 'spawned'; a parked fault renders
         // 'faulted vec=<v> rip=0x<rip>' — lowercase hex, no pad.
-        rows.mark_live(2, b"crasher");
+        rows.mark_live(2, b"crasher", b"");
         assert_eq!(
             render(&rows, 2),
             "  [2]  crasher  tcb_slot=271  spawned\r\n"
@@ -1170,7 +1173,7 @@ mod dynrows_tests {
 
         // DEAD row: name + tcb_slot kept, verdict text, then the
         // recorded cause — '[3] doomed ... DEAD ... last: killed'.
-        rows.mark_live(3, b"doomed");
+        rows.mark_live(3, b"doomed", b"");
         assert!(rows.begin_drain(3, DYN_CAUSE_KILLED));
         for _ in 0..DRAIN_RETRY_MAX {
             rows.note_reap_failure(3);
@@ -1182,10 +1185,200 @@ mod dynrows_tests {
         );
 
         // Reused row drops the epitaph — the live generation owns it.
-        rows.mark_live(0, b"world");
+        rows.mark_live(0, b"world", b"");
         assert_eq!(
             render(&rows, 0),
             "  [0]  world  tcb_slot=251  spawned\r\n"
+        );
+    }
+}
+
+/// Lane-03 argv handoff: wire-shape and shell-split tests over the
+/// production `init/src/spawnwire.rs` (the same module the spawn
+/// service decodes with), plus the syscall-abi argv descriptor the
+/// loader packs and the kernel validates.
+#[cfg(test)]
+mod spawnwire_tests {
+    use super::spawnwire::*;
+    use super::dynrows::SPAWN_NAME_MAX;
+    use veridian_shared::syscall_abi::{
+        unpack_user_argv, pack_user_argv, USER_ARGV_MAX_LEN,
+    };
+
+    const SPAWN_OP_RUN: u64 = 1;
+
+    /// Words view as `RecvOutput` would present it: words[0] = op,
+    /// words[1..=7] = extras.
+    fn req_words(name: &[u8], arg_len: u64) -> [u64; 8] {
+        let extras = encode_run_extras(name, arg_len);
+        let mut w = [0u64; 8];
+        w[0] = SPAWN_OP_RUN;
+        w[1..8].copy_from_slice(&extras);
+        w
+    }
+
+    #[test]
+    fn run_encode_decode_round_trip() {
+        let w = req_words(b"hello", 7);
+        // recv_length = 1 + extra_words: a full argv send carries 8.
+        let r = decode_run(&w, 8).expect("decodes");
+        assert_eq!(&r.name[..r.name_len], b"hello");
+        assert_eq!(r.arg_len, 7);
+    }
+
+    #[test]
+    fn run_legacy_short_send_decodes_no_args() {
+        // A pre-argv client sends only ceil(name_len/8) extras. With a
+        // 5-byte name that is one extra -> recv_length = 2; even if
+        // word 7 contained garbage the decoder must not read it.
+        let mut w = req_words(b"hello", u64::MAX);
+        w[7] = 0xDEAD_BEEF;
+        let r = decode_run(&w, 2).expect("legacy decodes");
+        assert_eq!(&r.name[..r.name_len], b"hello");
+        assert_eq!(r.arg_len, 0);
+    }
+
+    #[test]
+    fn run_no_arg_new_client_also_decodes() {
+        // The merged shell transmits ceil(name/8) extras when there is
+        // no tail -- indistinguishable from a legacy client, correctly
+        // meaning arg_len == 0.
+        let w = req_words(b"hello", 0);
+        let r = decode_run(&w, 1 + 1).expect("decodes");
+        assert_eq!(r.arg_len, 0);
+    }
+
+    #[test]
+    fn run_oversize_arg_len_refused() {
+        let w = req_words(b"hello", SPAWN_ARGS_MAX + 1);
+        assert_eq!(decode_run(&w, 8), Err(DecodeError::ArgsOversize));
+        // And the bound itself still passes.
+        let w = req_words(b"hello", SPAWN_ARGS_MAX);
+        assert_eq!(decode_run(&w, 8).expect("at bound").arg_len, SPAWN_ARGS_MAX);
+    }
+
+    #[test]
+    fn run_48_byte_name_cannot_bleed_into_word7() {
+        // 48 bytes fill words 1..=6 exactly; word 7 must still decode
+        // as arg_len, not name byte 49.
+        let name = [b'a'; SPAWN_NAME_MAX];
+        let w = req_words(&name, 3);
+        let r = decode_run(&w, 8).expect("decodes");
+        assert_eq!(r.name_len, SPAWN_NAME_MAX);
+        assert_eq!(&r.name[..r.name_len], &name[..]);
+        assert_eq!(r.arg_len, 3);
+    }
+
+    #[test]
+    fn split_run_tail_cases() {
+        assert_eq!(split_run_tail(b"hello"), (&b"hello"[..], &b""[..]));
+        assert_eq!(
+            split_run_tail(b"hello foo bar"),
+            (&b"hello"[..], &b"foo bar"[..])
+        );
+        // Leading spaces in the tail collapse; interior spacing is
+        // verbatim (the child sees 'a  b').
+        assert_eq!(
+            split_run_tail(b"hello   a  b"),
+            (&b"hello"[..], &b"a  b"[..])
+        );
+        assert_eq!(split_run_tail(b"hello "), (&b"hello"[..], &b""[..]));
+        // A leading-space tail means an empty name -- the caller
+        // rejects name_len == 0.
+        assert_eq!(split_run_tail(b" x"), (&b""[..], &b"x"[..]));
+    }
+
+    #[test]
+    fn argv_descriptor_round_trip() {
+        let desc = pack_user_argv(0x7FFF_F000_0000, 7).expect("packs");
+        assert_eq!(unpack_user_argv(desc), Some((0x7FFF_F000_0000, 7)));
+    }
+
+    #[test]
+    fn argv_descriptor_bounds() {
+        // Legacy no-args form.
+        assert_eq!(unpack_user_argv(0), Some((0, 0)));
+        // Null VA with a len is malformed.
+        assert_eq!(pack_user_argv(0, 4), None);
+        // len 0 with a VA is malformed.
+        assert_eq!(pack_user_argv(0x1000, 0), None);
+        // Over-bound lengths refuse at pack AND at unpack.
+        assert_eq!(pack_user_argv(0x1000, USER_ARGV_MAX_LEN + 1), None);
+        assert_eq!(
+            unpack_user_argv((USER_ARGV_MAX_LEN + 1) << 48 | 0x1000),
+            None
+        );
+        // Non-canonical (top-half 48-bit) VAs refuse.
+        assert_eq!(pack_user_argv(0x8000_0000_0000, 4), None);
+    }
+}
+
+/// Lane-03 argv tag on the dynamic task table: a LIVE row renders the
+/// bounded tag, truncation marks `...`, and non-printable bytes are
+/// coerced -- the tag can never inject terminal control into `tasks`.
+#[cfg(test)]
+mod dynrows_argv_tests {
+    use super::dynrows::*;
+
+    fn render(rows: &DynRows, row: usize) -> String {
+        let mut out = Vec::new();
+        rows.write_tasks_row(row, &mut |b| out.push(b));
+        String::from_utf8(out).unwrap()
+    }
+
+    #[test]
+    fn live_row_renders_argv_tag() {
+        let mut rows = DynRows::new();
+        let r0 = rows.alloc_row().unwrap();
+        rows.mark_live(r0, b"hello", b"foo bar");
+        assert_eq!(
+            render(&rows, r0),
+            "  [0]  hello  tcb_slot=251  spawned  argv=\"foo bar\"\r\n"
+        );
+    }
+
+    #[test]
+    fn no_args_row_renders_no_tag() {
+        let mut rows = DynRows::new();
+        let r0 = rows.alloc_row().unwrap();
+        rows.mark_live(r0, b"hello", b"");
+        assert_eq!(
+            render(&rows, r0),
+            "  [0]  hello  tcb_slot=251  spawned\r\n"
+        );
+    }
+
+    #[test]
+    fn long_tail_truncates_with_ellipsis() {
+        let mut rows = DynRows::new();
+        let r0 = rows.alloc_row().unwrap();
+        let tail = [b'x'; 30]; // > DYN_ARGV_TAG_MAX = 24
+        rows.mark_live(r0, b"hello", &tail);
+        let out = render(&rows, r0);
+        assert!(out.contains("argv=\"xxxxxxxxxxxxxxxxxxxxxxxx...\""), "{out}");
+    }
+
+    #[test]
+    fn nonprintable_bytes_coerced_to_question_marks() {
+        let mut rows = DynRows::new();
+        let r0 = rows.alloc_row().unwrap();
+        rows.mark_live(r0, b"hello", b"a\x1b[31mb");
+        let out = render(&rows, r0);
+        assert!(out.contains("argv=\"a?[31mb\""), "{out}");
+        assert!(!out.contains('\x1b'), "{out}");
+    }
+
+    #[test]
+    fn tag_cleared_on_reuse() {
+        let mut rows = DynRows::new();
+        let r0 = rows.alloc_row().unwrap();
+        rows.mark_live(r0, b"hello", b"foo bar");
+        assert!(rows.begin_drain(r0, DYN_CAUSE_KILLED));
+        assert!(rows.finish_drain(r0));
+        rows.mark_live(r0, b"hello", b"");
+        assert_eq!(
+            render(&rows, r0),
+            "  [0]  hello  tcb_slot=251  spawned\r\n"
         );
     }
 }

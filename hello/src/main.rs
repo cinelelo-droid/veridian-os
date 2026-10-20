@@ -49,10 +49,24 @@ const EXEC_REQ_LABEL: u64 = 0xE5EC_0000_0000_0001;
 const EXEC_CMD_EXIT: u64 = 2;
 
 #[unsafe(no_mangle)]
-pub extern "C" fn _start() -> ! {
+pub extern "C" fn _start(argv_va: u64, argv_len: u64) -> ! {
     print(b"[hello] exec-loader child alive, tid=");
     let tid = syscall2(SYS_THREAD_ID, 0, 0);
     print_dec(tid);
+    // Lane-03 argv handoff: the loader maps a zero-filled page at
+    // CHILD_ARGV_VADDR, copies the staged tail, and seeds RDI=VA /
+    // RSI=len (SysV arg regs) at spawn -- so `_start`'s first two
+    // parameters ARE the argv descriptor. rsi is authoritative; the
+    // page is NUL-terminated beyond the tail. Legacy spawn paths pass
+    // 0/0 and this echo is skipped.
+    if argv_len != 0 {
+        let argv = unsafe {
+            core::slice::from_raw_parts(argv_va as *const u8, argv_len as usize)
+        };
+        print(b"\n[hello] argv='");
+        print(argv);
+        print(b"'\n");
+    }
     print(b"\n[hello] exiting via exec goodbye\n");
 
     // Exit notification: a one-word SYS_SEND on the exec endpoint.

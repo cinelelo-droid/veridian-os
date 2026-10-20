@@ -6656,7 +6656,7 @@ fn spawn_op_run(out: &RecvOutput) -> u64 {
     // Record the row AFTER a successful spawn — the table then never
     // advertises a LIVE row whose thread does not exist.
     unsafe {
-        (*(&raw mut DYN_TASKS)).mark_live(row as usize, &name[..typed_name_len]);
+        (*(&raw mut DYN_TASKS)).mark_live(row as usize, &name[..typed_name_len], argv);
     }
     print("[spawn-srv] spawned row ");
     print_u64(row);
