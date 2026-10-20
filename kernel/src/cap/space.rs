@@ -406,6 +406,35 @@ const ORPHAN_SWEEP_BUDGET: usize = 256;
 static PENDING_RECLAIM: Mutex<heapless::Vec<(ObjectHandle, PinReason), MAX_DMA_DOMAINS>> =
     Mutex::new(heapless::Vec::new());
 
+/// L07 revoke-drain: waiters popped by `free_residual_object` while it
+/// tears down an endpoint or notification that still has threads parked
+/// on it. The typed error is stamped under the CAP_SPACE hold (the same
+/// place `fail_dead_server_endpoints` stamps), but the unblock touches
+/// ready queues and must run only after the hold drops — every reclaim
+/// entry point calls `drain_ipc_wakes` on its way out, on success and
+/// error paths alike, so a partially-completed teardown still wakes
+/// what it stamped. Bounded by construction: every live waiter is a
+/// distinct TCB slot, so the queue can never exceed MAX_THREADS.
+static PENDING_IPC_WAKES: Mutex<
+    heapless::Vec<
+        crate::ipc::endpoint::PoppedPeer,
+        { crate::sched::scheduler::MAX_THREADS },
+    >,
+> = Mutex::new(heapless::Vec::new());
+
+/// L07: generation-gated unblock of every waiter a reclaim pass popped
+/// from a dying endpoint/notification. Runs with NO CAP_SPACE hold —
+/// the collect-then-unblock counterpart of `free_residual_object`'s
+/// stamping (same discipline as `fail_dead_server_endpoints` and the
+/// IPC-timeout purge): never take a ready-queue lock while holding
+/// CAP_SPACE.
+pub fn drain_ipc_wakes() {
+    let woken = core::mem::take(&mut *PENDING_IPC_WAKES.lock());
+    for peer in woken {
+        crate::sched::scheduler::unblock_thread_at_gen(peer.idx, Some(peer.generation));
+    }
+}
+
 /// R-19-3 §3.11/5: drain re-entrance guard — checked, never blocked on.
 /// The drain itself re-enters `CAP_SPACE` per entry to free, so a drain
 /// must never run from inside a reclaim pass (or an IRQ handler).
@@ -719,6 +748,9 @@ pub(crate) fn drain_pending_reclaim() -> usize {
             let mut space = CAP_SPACE.lock();
             space.orphan_sweep(ORPHAN_SWEEP_BUDGET)
         };
+        // L07 revoke-drain: the sweep may have freed an endpoint whose
+        // waiters were stamped under that hold — wake them now.
+        drain_ipc_wakes();
         visits += sweep.visited;
         freed += sweep.freed;
         if sweep.retained == 0 {
@@ -2759,6 +2791,10 @@ impl CapabilitySpace {
         let mut rev_epoch = ORPHAN_STATE.load(Ordering::Acquire);
         while visits < REGISTRY_SLOTS_TOTAL && (ORPHAN_STATE.load(Ordering::Acquire) & 1) != 0 {
             let sweep = self.orphan_sweep(ORPHAN_SWEEP_BUDGET);
+            // L07: same post-sweep wake discipline as the kernel
+            // wrapper — the harness invokes `unblock_thread_at_gen`
+            // directly (no CAP_SPACE is held here).
+            drain_ipc_wakes();
             visits += sweep.visited;
             freed += sweep.freed;
             if sweep.retained == 0 {
@@ -5271,11 +5307,21 @@ pub fn revoke_cap_in_slot(
     root: &Capability,
     target_cptr: u64,
 ) -> Result<(bool, usize), &'static str> {
-    let mut space = CAP_SPACE.lock();
-    // F-L14-1: a live non-CNode root is refused before its object_ref
-    // is walked as a CNode id (`require_live_cnode_root`).
-    space.require_live_cnode_root(root)?;
-    space.revoke_cap_in_slot(root.object_ref, target_cptr)
+    let result = {
+        let mut space = CAP_SPACE.lock();
+        // F-L14-1: a live non-CNode root is refused before its object_ref
+        // is walked as a CNode id (`require_live_cnode_root`).
+        space
+            .require_live_cnode_root(root)
+            .and_then(|()| space.revoke_cap_in_slot(root.object_ref, target_cptr))
+    };
+    // L07 revoke-drain: any endpoint/notification whose last cap this
+    // revoke swept was freed under the hold with its waiters stamped —
+    // wake them now that CAP_SPACE is dropped. Drained unconditionally,
+    // error path included: a partially-completed teardown still owes
+    // its stamped waiters a wake.
+    drain_ipc_wakes();
+    result
 }
 
 pub fn with_frame_mut<F, R>(cap: &Capability, f: F) -> Option<R>
@@ -6054,10 +6100,36 @@ impl CapabilitySpace {
                 report.cnodes += 1;
             }
             CapType::Endpoint => {
+                // L07 revoke-drain: this free means the endpoint's last
+                // live capability is gone — the object is permanently
+                // unreachable, but threads can still be parked on it
+                // (the parked waiters reference the OBJECT through the
+                // intrusive queue, not a capability — `object_referenced`
+                // deliberately does not count them). Fail every queued
+                // sender and parked receiver with the typed
+                // SYS_ERR_IPC_PEER_DEAD now, under this CAP_SPACE hold;
+                // the generation-gated wakes ride PENDING_IPC_WAKES to
+                // `drain_ipc_wakes` after the lock drops. Without this
+                // step the waiters wedge on a dead letter forever.
+                if let Some(endpoint) = self.endpoints[slot_idx].object.as_mut() {
+                    let mut woken = PENDING_IPC_WAKES.lock();
+                    endpoint.object_dead_drain(
+                        crate::syscall::abi::SYS_ERR_IPC_PEER_DEAD,
+                        &mut woken,
+                    );
+                }
                 self.endpoints[slot_idx].object = None;
                 report.endpoints += 1;
             }
             CapType::Notification => {
+                // L07: same orphan rule — a parked `SYS_WAIT` arms no
+                // timeout, so clearing the slot must unlink and wake its
+                // waiters (they resume with an empty word; the dead cap
+                // refuses their next wait at cptr lookup).
+                if let Some(notification) = self.notifications[slot_idx].object.as_mut() {
+                    let mut woken = PENDING_IPC_WAKES.lock();
+                    notification.object_dead_drain(&mut woken);
+                }
                 self.notifications[slot_idx].object = None;
                 report.notifications += 1;
             }
@@ -6628,13 +6700,19 @@ pub fn cspace_root_live(owner: ObjectHandle) -> bool {
 /// released — `destroy_vspace` re-enters it via `cap_owns_phys` —
 /// reclaiming every dead-owner, unreferenced VSpace immediately.
 pub fn destroy_cspace(root: &Capability) -> Result<DestroyCspaceReport, &'static str> {
-    let report = {
+    let result = {
         let mut space = CAP_SPACE.lock();
         // F-L14-1: a live non-CNode root is refused before its
         // object_ref is walked as a CNode id (`require_live_cnode_root`).
-        space.require_live_cnode_root(root)?;
-        space.destroy_cspace(root.object_ref)?
+        space
+            .require_live_cnode_root(root)
+            .and_then(|()| space.destroy_cspace(root.object_ref))
     };
+    // L07 revoke-drain: waiters stamped by endpoint/notification
+    // teardown during the destroy wake only after CAP_SPACE drops —
+    // on the error path too (a partial destroy still owes them).
+    drain_ipc_wakes();
+    let report = result?;
     let _ = crate::mm::vmm::sweep_dead_owner_vspaces();
     // L13-2: dead-owner IRQ bindings ride the same drain point.
     let _ = crate::syscall::abi::sweep_dead_irq_bindings();
@@ -6649,13 +6727,22 @@ pub fn destroy_cspace(root: &Capability) -> Result<DestroyCspaceReport, &'static
 /// by a foreign cap (the supervisor's mint root) is retained instead of
 /// refusing the whole exit. Same dead-owner/IRQ/virtio drain points.
 pub fn destroy_cspace_self_exit(root: &Capability) -> Result<DestroyCspaceReport, &'static str> {
-    let report = {
+    let result = {
         let mut space = CAP_SPACE.lock();
         // F-L14-1: a live non-CNode root is refused before its
         // object_ref is walked as a CNode id (`require_live_cnode_root`).
-        space.require_live_cnode_root(root)?;
-        space.destroy_cspace_self_exit(root.object_ref)?
+        space
+            .require_live_cnode_root(root)
+            .and_then(|()| space.destroy_cspace_self_exit(root.object_ref))
     };
+    // L07 revoke-drain: the self-exit teardown funnels through the same
+    // `destroy_cspace_inner`/`orphan_sweep` frees — waiters stamped on a
+    // dying endpoint/notification wake only after CAP_SPACE drops, on
+    // the error path too (a partial destroy still owes them). Without
+    // this drain a `SYS_PROCESS_EXIT` that frees a served endpoint would
+    // wedge its parked callers on a dead letter.
+    drain_ipc_wakes();
+    let report = result?;
     let _ = crate::mm::vmm::sweep_dead_owner_vspaces();
     // L13-2: dead-owner IRQ bindings ride the same drain point.
     let _ = crate::syscall::abi::sweep_dead_irq_bindings();
@@ -6678,8 +6765,13 @@ pub fn destroy_cspace_handle(root: ObjectHandle) -> Result<DestroyCspaceReport, 
         if !space.slot_matches_handle(CapType::CNode, root) {
             return Err("CSpace root is dead or recycled");
         }
-        space.destroy_cspace(root.id)?
+        space.destroy_cspace(root.id)
     };
+    // L07 revoke-drain: wake waiters stamped by endpoint/notification
+    // teardown during the destroy — drained before the error propagates,
+    // a partial destroy still owes its stamped waiters a wake.
+    drain_ipc_wakes();
+    let report = report?;
     let _ = crate::mm::vmm::sweep_dead_owner_vspaces();
     // L13-2: dead-owner IRQ bindings ride the same drain point.
     let _ = crate::syscall::abi::sweep_dead_irq_bindings();

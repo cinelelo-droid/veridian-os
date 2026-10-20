@@ -148,6 +148,15 @@ extern "C" fn interrupt_dispatch(frame: &super::interrupts::InterruptFrame) {
     // dump whose value freezes across snapshots names an IRQ-context wedge.
     #[cfg(feature = "l04-stall-dump")]
     crate::l04_stall_dump::L04_IRQ_SEQ.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+    // Lane-06 IRQ-stack probe (feature lane06-irq-stack-probe): record the
+    // entry RSP vs the containing stack's bounds for every hardware vector.
+    // `frame`'s address IS the post-push RSP on the interrupted stack, for
+    // both ring-0 and ring-3 origins.
+    #[cfg(feature = "lane06-irq-stack-probe")]
+    let _irq_probe = frame.vector >= 32 && {
+        crate::irq_probe::on_irq_entry(frame.vector, frame as *const _ as u64);
+        true
+    };
     match frame.vector {
         0 => divide_error_handler(frame),
         1 => debug_handler(frame),
@@ -219,6 +228,12 @@ extern "C" fn interrupt_dispatch(frame: &super::interrupts::InterruptFrame) {
             crate::sched::scheduler::handle_pull_task_ipi();
         }
         _ => unhandled_interrupt(frame),
+    }
+    // Probe tail (normal return path only — a switch_to inside the handler
+    // disarmed the flag via note_switch_away before leaving this stack).
+    #[cfg(feature = "lane06-irq-stack-probe")]
+    if _irq_probe {
+        crate::irq_probe::on_irq_exit();
     }
 }
 
@@ -311,7 +326,14 @@ pub fn init() {
             set(i, stubs_21_31[i - 21], 0);
         }
 
-        // Hardware IRQ vectors 32-47
+        // Hardware IRQ vectors 32-47 — DELIBERATELY ist=0 (ADR-0011,
+        // lane06-irq-stack-probe evidence): the handler chain's measured
+        // appetite is ~8.7 KiB against >= 117 KiB worst-case residual on
+        // the 256 KiB thread/idle stacks it lands on, nesting is
+        // impossible (interrupt gate => IF cleared for the whole
+        // dispatch; every in-tree sti is irqsave-gated), and a dedicated
+        // 16 KiB IST stack would SHRINK handler headroom while adding a
+        // stack switch to every IRQ. Same reasoning for the IPIs below.
         let irq_stubs: [extern "C" fn(); 16] = [
             isr_32, isr_33, isr_34, isr_35, isr_36, isr_37, isr_38, isr_39, isr_40, isr_41, isr_42,
             isr_43, isr_44, isr_45, isr_46, isr_47,

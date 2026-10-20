@@ -190,6 +190,58 @@ impl Notification {
         }
     }
 
+    /// L07 object-death drain: the notification object is being torn
+    /// down — its last capability was removed (revoke/destroy/orphan
+    /// sweep) and `free_residual_object` clears the registry slot right
+    /// after this call. A `BlockedOnNotification` waiter has NO armed
+    /// timeout (the wait is unbounded by contract), so leaving one
+    /// parked on a dead object is a permanent wedge — every waiter is
+    /// unlinked and collected into `woken` for the caller's
+    /// generation-gated unblock after CAP_SPACE is released.
+    ///
+    /// A woken waiter observes an empty word (`notification_bits` stays
+    /// 0) — the same bounded spurious-wake shape `wait()` already uses
+    /// for an ineligible enqueue — and its next `SYS_WAIT` on the dead
+    /// cap fails at cptr lookup. Dead or recycled entries are unlinked
+    /// without a wake: their own delete/timeout path owns them.
+    ///
+    /// Must be called under the CAP_SPACE hold that owns
+    /// `space.notifications` — the `THREADS[i].lock()` pairs taken here
+    /// honour the CAP_SPACE -> THREADS order.
+    pub fn object_dead_drain(
+        &mut self,
+        woken: &mut heapless::Vec<PoppedPeer, MAX_THREADS>,
+    ) -> usize {
+        let mut count = 0usize;
+        let mut cur = self.head;
+        self.head = None;
+        self.tail = None;
+        for _ in 0..MAX_THREADS {
+            let Some(idx) = cur else { break };
+            let next = if let Some(ref mut entry) = *THREADS[idx].lock() {
+                let next = entry.tcb.next_blocked;
+                entry.tcb.prev_blocked = None;
+                entry.tcb.next_blocked = None;
+                if !entry.tcb.dying && entry.tcb.state == ThreadState::BlockedOnNotification {
+                    let _ = woken.push(PoppedPeer {
+                        idx,
+                        generation: entry.tcb.generation,
+                    });
+                    count += 1;
+                }
+                Some(next)
+            } else {
+                // An empty THREADS slot mid-queue breaks the forward
+                // walk — its own delete path already unlinked it under
+                // this same CAP_SPACE hold; stop here.
+                None
+            };
+            let Some(next) = next else { break };
+            cur = next;
+        }
+        count
+    }
+
     /// Read and clear the notification word if it's non-zero. Otherwise, enqueue the thread.
     pub fn wait(&mut self, thread_idx: usize) -> Option<u64> {
         if self.word != 0 {

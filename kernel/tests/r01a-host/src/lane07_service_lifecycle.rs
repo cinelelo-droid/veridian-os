@@ -545,7 +545,10 @@ mod tests {
                 .unwrap_or_else(|| panic!("missing {needle}"))
         };
 
-        let kill = pos("tcb_delete(L07_SVC_TCB_SLOT)");
+        // The kill is a bounded-retry reap: SYS_TCB_DELETE fails closed
+        // while the doomed thread still owns a core switch slot, so the
+        // fixture retries through the transient window.
+        let kill = pos("tcb_delete_reap(L07_SVC_TCB_SLOT)");
         let survives = pos("registry survives service death");
         let denied = pos("unprivileged deregister denied");
         let tombstone = pos("dead-name lookup -> not-found (lazy tombstone, no deregister)");

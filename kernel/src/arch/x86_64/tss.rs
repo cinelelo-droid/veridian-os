@@ -46,6 +46,15 @@ pub const NMI_IST_INDEX: u16 = 1;
 /// IST index used for Machine Check handler.
 pub const MACHINE_CHECK_IST_INDEX: u16 = 2;
 
+// LANE-06 round-2 (ADR-0011): IST indices 3-6 stay FREE on purpose.
+// Hardware IRQ vectors (32-47) and the IPIs (250-252) run on the
+// interrupted stack — measured appetite 8656 B vs >= 117 KiB worst-case
+// residual on the 256 KiB KERNEL_STACKS slots (lane06-irq-stack-probe,
+// -smp 4). A dedicated 16 KiB IST stack would SHRINK handler headroom,
+// not grow it, and would re-add a stack switch to every IRQ for no
+// measured need. Revisit only if a future handler chain measurably
+// approaches the reserve pinned by R01E_INTERRUPT_RESERVE_BYTES.
+
 /// Per-core dedicated stacks for IST entries.
 static mut CORE_IST_STACKS: [[GuardedStack; 3]; 4] = {
     const S: GuardedStack = GuardedStack {

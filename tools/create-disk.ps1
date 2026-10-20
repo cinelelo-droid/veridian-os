@@ -13,6 +13,11 @@ param(
     [switch]$EnableMultiProcess,
     [switch]$DisableMultiProcess,
     [switch]$StorageD1,  # Stage the virtio-blk driver + vfs_server and build the D1 image
+    # Generic init-crate --features passthrough (comma-separated), for
+    # lane gates that need an init feature the kernel does not share —
+    # e.g. 'boot-self-tests' enables the init-tx validation gauntlet
+    # (post-987dc9931 it is feature-gated off the interactive profile).
+    [string]$InitFeatures = "",
     # Canonical source-path prefix for cross-path reproducibility. When set,
     # every cargo invocation gets
     #   --remap-path-prefix=<checkout root>=<RemapPathPrefix>
@@ -246,6 +251,10 @@ if ($DisableMultiProcess) {
     $buildArgsInit += @("--features", "experimental-multiprocess")
 } else {
     Write-Host "[BUILD] Init multiprocess feature: enabled (default)" -ForegroundColor Cyan
+}
+if ($InitFeatures.Trim().Length -gt 0) {
+    Write-Host "[BUILD] Init features: $InitFeatures" -ForegroundColor Cyan
+    $buildArgsInit += @("--features", $InitFeatures)
 }
 if ($KernelFeatures -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ -eq "r01c2-smp-migration" }) {
     Write-Host "[BUILD] Init R0.1C.2 runtime: enabled" -ForegroundColor Cyan
@@ -520,6 +529,12 @@ New-Item -ItemType Directory -Path $efiVeridianDir -Force | Out-Null
 
 # Copy bootloader as BOOTX64.EFI (standard UEFI boot path)
 Copy-Item -Path $bootloaderBin -Destination (Join-Path $efiBootDir "BOOTX64.EFI") -Force
+
+# OVMF fallback path: some firmware builds never auto-register a fixed-disk
+# \EFI\BOOT\BOOTX64.EFI entry and drop into the EFI internal shell. The
+# shell auto-runs fs0:\startup.nsh when present - a one-line loader gets the
+# same boot either way and is inert wherever the BDS path already works.
+Set-Content -LiteralPath (Join-Path $stagingDir "startup.nsh") -Value 'fs0:\EFI\BOOT\BOOTX64.EFI' -Encoding Ascii
 
 # Copy flat kernel binary
 Copy-Item -Path $kernelBin -Destination (Join-Path $efiVeridianDir "kernel.bin") -Force

@@ -40,6 +40,19 @@ pub const MAX_THREADS: usize = 256;
 /// "Failed to register!"). 256 KiB usable + guard restores ~2x headroom
 /// over the measured worst chain AND makes any residual underflow a loud
 /// #PF rather than a silent wipe.
+///
+/// LANE-06 round-2: this budget is ALSO the IRQ budget — IRQ vectors
+/// (32-47 + IPIs 250-252) run on the interrupted stack (ist=0 in the
+/// IDT), so the worst-case bound is
+/// deepest_kernel_chain + irq_appetite ~ 130 KiB + 8.7 KiB measured
+/// ([IRQ] stack hi-water=12608 on -smp 4;
+/// R01E_INTERRUPT_RESERVE_BYTES carries the pinned margin). Nested
+/// IRQs cannot add to it: every IDT gate is an interrupt gate and the
+/// probe counted nest=0 over >400k entries. ADR-0011 records why a
+/// dedicated IST stack for IRQs was rejected: it would SHRINK the
+/// handler headroom (16 KiB IST vs >= 117 KiB residual here) while
+/// re-introducing the stack-switch complexity the audit set out to
+/// remove.
 pub const STACK_SIZE: usize = 256 * 1024;
 
 /// LANE-06: bytes reserved at the LOW end of every `KERNEL_STACKS` slot —
@@ -54,11 +67,21 @@ pub const KERNEL_STACK_GUARD_SIZE: usize = 4096;
 
 // Measured from the debug ELF for the R0.1E failure path: `dispatch` reserves
 // 0xb798 bytes and `create_managed_user_thread` reserves 0x53c0.  Reserve an
-// additional 8 KiB for the syscall/interrupt boundary and reject reductions
+// additional 16 KiB for the syscall/interrupt boundary and reject reductions
 // that reintroduce that proven underflow.
+//
+// LANE-06 round-2 (`lane06-irq-stack-probe`, docs/ring0/decisions/
+// ADR-0011): IRQ vectors 32-255 run on the interrupted stack by design —
+// QEMU -smp 4 measured the full handler appetite (stub + dispatch +
+// timer→scheduler→execute_switch→switch_to leaf, the deepest chain) at
+// 8656 B self-consumption, worst combined depth 12608 B, zero nested
+// entries over >400k IRQs. The reserve must cover the measured appetite
+// with >= ~1.9x margin: 16 KiB pins 8656 B at 1.89x (round up; the chain
+// can only grow, never shrink silently — the host suite pins this
+// constant against the measured bound).
 const R01E_DISPATCH_FRAME_BYTES: usize = 0xb798;
 const R01E_MANAGED_TCB_FRAME_BYTES: usize = 0x53c0;
-const R01E_INTERRUPT_RESERVE_BYTES: usize = 8 * 1024;
+const R01E_INTERRUPT_RESERVE_BYTES: usize = 16 * 1024;
 const R01E_MIN_STACK_BYTES: usize =
     R01E_DISPATCH_FRAME_BYTES + R01E_MANAGED_TCB_FRAME_BYTES + R01E_INTERRUPT_RESERVE_BYTES;
 const _: () = assert!(STACK_SIZE >= R01E_MIN_STACK_BYTES);
@@ -2278,6 +2301,8 @@ fn do_switch_inner(
 
 /// Periodic timer tick callback.
 pub fn timer_tick(_tick: u64) {
+    #[cfg(feature = "lane06-irq-stack-probe")]
+    crate::irq_probe::sample();
     if !SCHEDULER_ACTIVE.load(Ordering::Relaxed) {
         return;
     }
@@ -2666,6 +2691,8 @@ where
     // Lane-14 (sec-capiso): an idle-reserved index is never a legitimate
     // wake target — idles are never IPC-blocked, so reaching here would
     // mean a corrupted queue entry; drop rather than touch the slot.
+    #[cfg(feature = "lane06-irq-stack-probe")]
+    crate::irq_probe::sample();
     if placement::is_idle_thread_index(thread_idx) {
         return;
     }
@@ -4802,6 +4829,12 @@ fn execute_switch(pending: PendingSwitch) {
                 ret_slot,
             );
         }
+        // LANE-06 IRQ-stack probe: the deepest point of the timer/IPI
+        // handler chain is here, one call above switch_to. Sampling then
+        // disarming the in-flight flag keeps post-switch execution on the
+        // NEW thread's stack out of this IRQ's budget.
+        #[cfg(feature = "lane06-irq-stack-probe")]
+        crate::irq_probe::note_switch_away();
         unsafe { crate::arch::Context::switch_to(old_ctx, new_ctx) };
 
         // L13-11: execution now continues in the *new* thread — `old_ctx`
@@ -4860,6 +4893,8 @@ pub fn handle_pull_task_ipi() {
     let my_cpu = crate::mm::tlb::current_cpu_index();
 
     while let Some(thief_cpu) = PULL_REQUESTS[my_cpu].dequeue() {
+        #[cfg(feature = "lane06-irq-stack-probe")]
+        crate::irq_probe::sample();
         #[cfg(feature = "r01c1-runtime-mpmc")]
         r01c1_note_pull_wakeup(my_cpu, thief_cpu);
 

@@ -143,6 +143,7 @@ param(
     [switch]$SkipBuild,            # reuse existing target\esp image
     [switch]$NoLock,               # skip lane mutexes (dedicated runner)
     [string]$KernelFeatures = "",  # kernel --features, forwarded to create-disk.ps1
+    [string]$InitFeatures = "",    # init-crate --features, forwarded to create-disk.ps1 (e.g. 'boot-self-tests' — lane-07's init-tx gauntlet is feature-gated off the interactive profile)
     [string[]]$Markers = @(),      # marker profile names and/or literal markers (ordered)
     [string]$TargetRoot = "",      # gate another worktree's tree; default = this worktree
     [string[]]$QemuExtraArgs = @(),# extra QEMU argv entries (matrix rows needing devices)
@@ -616,45 +617,74 @@ $MarkerProfiles = [ordered]@{
         '[SCHED] Scheduler started',
         '[init] Initramfs loaded successfully at ring 3!'
     )
-    # gcp-exec (lane-05): the QEMU wire demo — kernel built with
+    # gcp-exec (lane-05 round-2): the QEMU wire demo — kernel built with
     # gcp-serial,gcp-exec, COM2 bound to a TCP chardev, and the host-side
-    # tools\gcp-bridge-drive.ps1 driving HELLO + one EXEC_COMMAND over the
-    # wire. Ordering is causal and STRICT: the bridge arms between
-    # loader-spawn and scheduler-start in kmain; the exchange itself is
-    # guest-HELLO -> peer-HELLO -> dispatch -> result-on-wire. The chain
-    # deliberately ENDS at the wire markers: the ring-3 init prints race
-    # the exchange (the UART dribbles ~224 B at 115200 across pump ticks
-    # while init spawns concurrently — observed: HELLO-accepted landed
-    # AFTER 'llm_agent.elf'), so no init marker can be ordered against
-    # them honestly. Post-exchange liveness + the reply-ledger contract
-    # (one correlated response, NotImplemented/ENOSYS) are asserted
-    # host-side by -GcpDrive's 'verdict=PASS' gate. A feature-off or
-    # no-driver boot stalls at marker 10 instead of false-passing.
+    # tools\gcp-bridge-drive.ps1 driving HELLO + EXEC_COMMAND over the
+    # wire. Round 2 makes exec REAL: the admitted whitelisted command is
+    # deferred through the kernel<->init mailbox to the ring-3 gcp-agent,
+    # which spawns the initramfs binary via the normal spawn path and
+    # reports the true child exit status. Ordering is causal and STRICT:
+    # mailbox page -> bridge armed -> HELLO -> deferred dispatch ->
+    # agent child exit -> status=exited exit=0 -> result on wire. The
+    # reply-ledger contract (one correlated response, Exited/exit=0 for
+    # the whitelisted argv0, typed EACCES refusal for a non-whitelisted
+    # argv0 on the same session) is asserted host-side by -GcpDrive's
+    # 'verdict=PASS' gate (-RealExec). A feature-off boot stalls at the
+    # mailbox/armed markers instead of false-passing.
     'gcp-exec'        = @(
         '[BOOT] VeridianOS Bootloader',
         '[KERN] VeridianOS boot',
         '[KERN] BootInfo validated',
         '[KERN] Memory management initialized',
+        '[GCP-MBOX] exec mailbox page at phys',
         'VeridianOS Phase V: Userland Transition',
         '[KERN] Found initramfs',
         '[LOADER] Process spawned and scheduled',
         '[GCP-BRIDGE] COM2 probed; channel armed',
         '[SCHED] Scheduler started',
         '[GCP-BRIDGE] peer HELLO accepted; session Ready',
-        '[GCP-BRIDGE] EXEC_COMMAND dispatched: ENOSYS ExecResult queued',
+        '[GCP-BRIDGE] EXEC_COMMAND deferred to agent',
+        '[gcp-agent] child exited',
+        'status=exited exit=0',
         '[GCP-BRIDGE] exec result frame on wire'
     )
-    # virtio-net (lane-08 MVP): the storage recipe plus
+    # virtio-net (lane-08 round-4): the storage recipe plus
     #   '-netdev user,id=n0 -device virtio-net-pci,netdev=n0,...' — the
     # kernel-side net driver (KernelFeatures virtio-net) probes a second
     # BDF through the same broker-grant + VT-d attach machinery as blk,
     # negotiates VERSION_1+IOMMU_PLATFORM+MAC+STATUS only (no offload
     # bits), programs split rx/tx queues on a PMM-backed DMA window, reads
     # the negotiated MAC, emits an ARP request for SLIRP's 10.0.2.2
-    # gateway, and polls both used rings for completions. Markers are the
+    # gateway, and polls both used rings for completions. Round-3 closes
+    # the IP loop under SLIRP on top of the round-2 arm: the DHCPOFFER
+    # reply is parsed for the offered yiaddr + gateway (xid-checked
+    # BOOTREPLY; router option / siaddr / ip-src fallback for gw), a real
+    # checksummed ICMP echo-request goes to that gateway, and the
+    # echo-reply must validate type=0, our echo id, a folding ICMP
+    # checksum, and src ip == offered gw — the first genuine ping
+    # round-trip. Round-4 adds the first real UDP service round-trip:
+    # a DNS query to SLIRP's relay 10.0.2.3:53 carrying a REAL UDP
+    # checksum (pseudo-header verified), whose response must bind src
+    # 10.0.2.3:53 -> our sport, dst == offered yiaddr, txid echo and
+    # QR=1, then prints rcode/ancount honestly — NXDOMAIN counts as a
+    # parsed proof, NOERROR adds 'dns answer name= ip=' from the first
+    # A record (CNAMEs skipped). The verdict prints post-loop so its
+    # serial position is arrival-order-independent, and the drain
+    # window widens (bounded) while a host-resolver answer is
+    # outstanding. Consumed rx buffers are reposted so the reply always
+    # has somewhere to land, and an ARP request aimed at our address gets
+    # a real ARP reply (gw MAC prefers the observed ARP reply, falling
+    # back to SLIRP's fixed 52:55:0a:00:02:02). Missing proofs print
+    # '[NET] dhcp SKIP' / '[NET] icmp SKIP' / '[NET] dns SKIP' lines
+    # that deliberately avoid
+    # the gated substrings — the chain stalls, never false-passes;
+    # 'rx n=' stays last as the completions summary. Round-2 had closed
+    # the round-1 honest limitation: the second broker grant over the
+    # MSI-X table BAR, token 12 claim, entry-0 arm (vector 44), and the
+    # IRQ-observation marker — a dispatch counter on the shared wake path,
+    # not a fabricated wait (no ring-3 consumer exists). Markers are the
     # blk provision anchors (two-BDF coexistence, no regression) then the
-    # ordered net chain ending at the rx proof. Polling-only: no MSI-X
-    # vector is programmed for the net queues — the honest limitation.
+    # ordered net chain ending at the rx proof.
     'virtio-net' = @(
         '[BOOT] VeridianOS Bootloader',
         '[KERN] VeridianOS boot',
@@ -665,11 +695,17 @@ $MarkerProfiles = [ordered]@{
         '[NET] device found bdf=',
         '[NET] virtio-pci transport initialized',
         '[NET] broker MMIO grant issued',
+        '[NET] broker MMIO grant issued (msix)',
         '[NET] dma window hpa=',
         '[NET] virtio-net found mac=',
+        '[NET] virtio msix armed',
         '[NET] device status DRIVER_OK',
         '[NET] rx buffers posted n=4',
         '[NET] tx ok',
+        '[NET] irq wake path live',
+        '[NET] dhcp offer ip=',
+        '[NET] icmp echo-reply from=',
+        '[NET] dns response rcode=',
         '[NET] rx n='
     )
 }
@@ -1168,6 +1204,51 @@ $GateProfiles = [ordered]@{
         RequiresText   = "create-disk.ps1 -StorageD1 initramfs staging of virtio_blk_driver.elf + vfs_server.elf (lane02, merged ff5dfe7)"
         Notes          = 'D3b server split: vfs mounts via blk provider, driver client passes read+write through vfs'
     }
+    'storage-d2-shell' = @{
+        KernelFeatures = 'storage-d1'
+        StorageD1      = $true
+        Markers        = @('storage-d2')
+        QemuExtraArgs  = @(
+            '-machine', 'q35',
+            '-cpu', 'max',
+            '-device', 'intel-iommu,dma-translation=on',
+            '-drive', 'file={BLKIMG},if=none,id=testdrv,format=raw',
+            '-device', 'virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on'
+        )
+        Smp            = 1
+        ScratchBlkImg  = $true
+        ScriptedShell  = $true
+        # 1200 s cap: under TCG + the registry/agent IPC flood each hop
+        # of the spawn-srv -> vfs leg costs multiple wall-seconds, so a
+        # single shell verb can take a minute; the shared ~72-step
+        # battery alone runs ~7 min here. Advisory row, so a slow-host
+        # BOOT_TIMEOUT never blocks the matrix.
+        QemuTimeoutSec = 1200
+        # Lane-02 r3: shell<->VFS verb coverage appended after the
+        # shared battery. One step per verb plus the routing proofs:
+        # 'cat hello.txt' answers the MOUNTED bytes ('hello from
+        # virtio-blk') which the initramfs member can never produce,
+        # 'ls' defaults to the mounted volume and 'lsinit' keeps the
+        # initramfs path pinned. Error-path semantics (read-only mask,
+        # fixed-length ceiling, already-exists, busy-delete) are covered
+        # by the veridian-vfs-proto host tests instead of extra QEMU
+        # minutes.
+        ExtraShellSteps = @(
+            'ls=>vfs contents',
+            'cat hello.txt=>hello from virtio-blk',
+            'touch ci.txt 10=>created',
+            # declared == payload length so cat sees only printable
+            # bytes (a larger ceiling would leave NUL padding).
+            'write ci.txt CI-DATA-01=>bytes at offset 0',
+            'cat ci.txt=>CI-DATA-01',
+            'hexdump ci.txt=>CI-DATA-01',
+            'rm ci.txt=>removed',
+            'lsinit=>initramfs contents ('
+        )
+        Advisory       = $true   # new row - flip to blocking after a clean scripted run alongside storage-d2
+        RequiresText   = "create-disk.ps1 -StorageD1 initramfs staging of virtio_blk_driver.elf + vfs_server.elf (lane02, merged ff5dfe7)"
+        Notes          = 'storage-d2 boot chain + scripted shell VFS verbs (create/write/read/hexdump/list/delete via the spawn-srv vfs client)'
+    }
     'storage-d3' = @{
         KernelFeatures = 'storage-d1'
         StorageD1      = $true
@@ -1202,7 +1283,7 @@ $GateProfiles = [ordered]@{
         ScratchBlkImg  = $true
         Advisory       = $true   # new row — flip to blocking after consecutive green runs (same discipline as storage-d2/d3)
         RequiresText   = 'create-disk.ps1 -StorageD1 staging (merged ff5dfe7) + QEMU SLIRP user networking (-netdev user)'
-        Notes          = 'lane-08 virtio-net MVP: kernel-side net driver on a second VT-d BDF — MAC readout, ARP tx, polled rx proof'
+        Notes          = 'lane-08 virtio-net round-4: second VT-d BDF kernel net driver — MAC readout, MSI-X arm (token 12/vector 44), DHCPOFFER parse, ICMP echo round-trip, plus a real UDP service loop: DNS query to SLIRP 10.0.2.3:53 (real UDP checksum) answered by a txid-echoed, structurally-parsed response (rcode/ancount; A record decoded when present)'
     }
     'linux-guest-96m' = @{
         KernelFeatures = 'linux-guest-96m'
@@ -1222,10 +1303,12 @@ $GateProfiles = [ordered]@{
         KernelFeatures = 'gcp-serial,gcp-exec'
         Markers        = @('gcp-exec')
         QemuExtraArgs  = @()
+        QemuTimeoutSec = 300   # TCG: ring-3 exec round-trip (agent spawn + child exit) races multi-minute boot; 120 s starves the marker chain
+        BuildTimeoutSec = 240  # gcp-serial,gcp-exec kernel + initramfs staging exceeds the 120 s default on TCG hosts
         GcpDrive       = $true   # child run gets -GcpDrive: COM2 -> TCP chardev + gcp-bridge-drive.ps1 host peer
         Advisory       = $true   # first wire run on this lane; promote to blocking once evidence lands
         RequiresText   = "tools/gcp-bridge-drive.ps1 host driver + kernel 'gcp-serial' feature (lane05)"
-        Notes          = 'GCP over QEMU wire: COM2 chardev bridge, HELLO handshake + one EXEC_COMMAND driven host-side; exec dispatch is the deterministic ENOSYS stub (EVIDENCE-gcp-bridge.md)'
+        Notes          = 'GCP over QEMU wire round 2: COM2 chardev bridge, HELLO + EXEC_COMMAND driven host-side; whitelisted argv0 runs via the ring-3 gcp-agent/spawn path and returns real exit=0, non-whitelisted argv0 gets typed EACCES refusal on the same session (EVIDENCE-gcp-bridge.md)'
     }
 }
 
@@ -1235,8 +1318,8 @@ if ($Profile.Count -gt 0) {
     # the single-run gate below. Per-row verdicts + a matrix summary line;
     # process exit = worst row exit code (highest of the distinct classes:
     # 3 FATAL_MARKER > 2 LOCK_TIMEOUT > 1 BOOT_FAIL > 0 PASS).
-    if (($KernelFeatures.Trim().Length -gt 0) -or ($Markers.Count -gt 0) -or ($QemuExtraArgs.Count -gt 0) -or ($CreateDiskArgs.Count -gt 0)) {
-        Write-Ci "profile mode: -KernelFeatures/-Markers/-QemuExtraArgs/-CreateDiskArgs ignored (row table is authoritative)" "DarkYellow"
+    if (($KernelFeatures.Trim().Length -gt 0) -or ($Markers.Count -gt 0) -or ($QemuExtraArgs.Count -gt 0) -or ($CreateDiskArgs.Count -gt 0) -or ($InitFeatures.Trim().Length -gt 0)) {
+        Write-Ci "profile mode: -KernelFeatures/-InitFeatures/-Markers/-QemuExtraArgs/-CreateDiskArgs ignored (row table is authoritative)" "DarkYellow"
     }
     if ($SkipBuild) {
         Write-Ci "profile mode: -SkipBuild forwarded to every row; feature rows may reuse a stale ESP" "DarkYellow"
@@ -1409,6 +1492,13 @@ if ($Profile.Count -gt 0) {
             if ($null -eq $rowExit) {
                 # -- Child gate invocation ----------------------------------
                 $rowSmp = if ($row.Contains('Smp') -and $row.Smp) { [int]$row.Smp } else { $Smp }
+                # Optional per-row QEMU/build cap overrides — TCG rows whose
+                # marker chain races multi-minute boot work (the gcp-exec
+                # wire demo waits on a ring-3 exec round-trip through
+                # racy spawn-ladder TLB shootdowns) need a wider window
+                # than the default 120 s without inflating every row.
+                $rowQemuTimeout = if ($row.Contains('QemuTimeoutSec') -and $row.QemuTimeoutSec) { [int]$row.QemuTimeoutSec } else { $QemuTimeoutSec }
+                $rowBuildTimeout = if ($row.Contains('BuildTimeoutSec') -and $row.BuildTimeoutSec) { [int]$row.BuildTimeoutSec } else { $BuildTimeoutSec }
                 $exitFile = Join-Path $rowDir "row.exitcode"
                 $rowOut = Join-Path $rowDir "row.stdout.txt"
                 $rowErr = Join-Path $rowDir "row.stderr.txt"
@@ -1417,7 +1507,7 @@ if ($Profile.Count -gt 0) {
                 # (PS5.1 Start-Process -PassThru reports an empty ExitCode).
                 $rowCmd = "& '" + ($childScript -replace "'", "''") + "'" +
                     " -BuildMode '" + ($BuildMode -replace "'", "''") + "'" +
-                    " -BuildTimeoutSec $BuildTimeoutSec -QemuTimeoutSec $QemuTimeoutSec" +
+                    " -BuildTimeoutSec $rowBuildTimeout -QemuTimeoutSec $rowQemuTimeout" +
                     " -LockTimeoutSec $LockTimeoutSec -LockStaleSec $LockStaleSec" +
                     " -LogDir '" + ($rowDir -replace "'", "''") + "'" +
                     " -Smp $rowSmp" +
@@ -1445,16 +1535,20 @@ if ($Profile.Count -gt 0) {
                 if ($NoLock) { $rowCmd += " -NoLock" }
                 if ($QemuDebug) { $rowCmd += " -QemuDebug" }
                 if ($ScriptedShell -or $row.ScriptedShell) { $rowCmd += " -ScriptedShell" }
-                if ($ExtraShellSteps.Count -gt 0) {
+                # Rows may carry their own extra steps (storage-d2-shell's
+                # VFS verb battery) - CLI -ExtraShellSteps still prepends.
+                $rowSteps = @($ExtraShellSteps)
+                if ($row.ExtraShellSteps) { $rowSteps += @($row.ExtraShellSteps) }
+                if ($rowSteps.Count -gt 0) {
                     $rowCmd += " -ExtraShellSteps " +
-                        (($ExtraShellSteps | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" }) -join ',')
+                        (($rowSteps | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" }) -join ',')
                 }
                 $rowCmd += "; Set-Content -LiteralPath '" + ($exitFile -replace "'", "''") +
                     "' -Value `$LASTEXITCODE"
                 # Parent-side bound: build cap + qemu cap + both lock waits +
                 # process/teardown slack. Rows are self-bounded inside; this
                 # only fires if the child itself wedges.
-                $rowBoundSec = $BuildTimeoutSec + $QemuTimeoutSec + (2 * $LockTimeoutSec) + 180
+                $rowBoundSec = $rowBuildTimeout + $rowQemuTimeout + (2 * $LockTimeoutSec) + 180
                 Write-Ci ("  child bound: {0}s (build+queue+2xlock+slack)" -f $rowBoundSec) "DarkGray"
                 Write-Ci ("  cmd: " + $rowCmd) "DarkGray"
                 $proc = Start-Process -FilePath "powershell.exe" `
@@ -1737,6 +1831,13 @@ try {
             if ($KernelFeatures.Trim().Length -gt 0) {
                 $kernelFeaturesArg = " -KernelFeatures '" + ($KernelFeatures -replace "'", "''") + "'"
             }
+            # -InitFeatures forwards verbatim to create-disk.ps1, which
+            # passes it to `cargo build -p init --features` (init-only
+            # features the kernel does not share, e.g. 'boot-self-tests').
+            $initFeaturesArg = ""
+            if ($InitFeatures.Trim().Length -gt 0) {
+                $initFeaturesArg = " -InitFeatures '" + ($InitFeatures -replace "'", "''") + "'"
+            }
             # Row recipes / caller-supplied create-disk.ps1 args, verbatim.
             # Each token is single-quoted so values with spaces survive.
             $createDiskExtra = ""
@@ -1745,7 +1846,7 @@ try {
                     (($CreateDiskArgs | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" }) -join ' ')
             }
             Write-Ci ("build: create-disk.ps1 -BuildMode $BuildMode" + $kernelFeaturesArg +
-                $createDiskExtra + " (cap ${BuildTimeoutSec}s)")
+                $initFeaturesArg + $createDiskExtra + " (cap ${BuildTimeoutSec}s)")
             Remove-Item -LiteralPath $buildLog -Force -ErrorAction SilentlyContinue
             Remove-Item -LiteralPath $buildErrLog -Force -ErrorAction SilentlyContinue
             $createDisk = Join-Path $ProjectRoot "tools\create-disk.ps1"
@@ -1760,7 +1861,7 @@ try {
             $storageD1Arg = ""
             if ($StorageD1) { $storageD1Arg = " -StorageD1" }
             $buildCmd = "& '" + $createDisk + "' -BuildMode '" + $BuildMode + "'" +
-                $kernelFeaturesArg + $storageD1Arg + $createDiskExtra + "; " +
+                $kernelFeaturesArg + $initFeaturesArg + $storageD1Arg + $createDiskExtra + "; " +
                 "Set-Content -LiteralPath '" + $buildExitFile + "' -Value `$LASTEXITCODE"
             $proc = Start-Process -FilePath "powershell.exe" `
                 -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass",
@@ -1866,7 +1967,11 @@ try {
                 @{ Command = 'uname'; Expected = 'VeridianOS v0.1.0' },
                 @{ Command = 'uptime'; Expected = 'up ' },
                 @{ Command = 'ticks'; Expected = 'ticks @ ~100 Hz' },
-                @{ Command = 'ls'; Expected = 'initramfs contents (' },
+                # `ls` lists the mounted volume via SPAWN_OP_VFS_LS
+                # ('vfs contents (N entries):') and falls back to the initramfs
+                # table ('initramfs contents (N entries):') when no vfs service
+                # exists on this boot -- 'contents (' is profile-agnostic.
+                @{ Command = 'ls'; Expected = 'contents (' },
                 @{ Command = 'tasks'; Expected = 'run-spawned tasks' },
                 @{ Command = 'kill 0'; Expected = 'is not running' },
                 @{ Command = 'kill'; Expected = 'usage: kill' },
@@ -1890,14 +1995,15 @@ try {
                 @{ Command = [string][char]27 + '[A' + [char]27 + '[Bver'
                    Expected = 'VeridianOS v0.1.0' },
                 # TAB unique-prefix completion: 'hello.t' matches only
-                # 'hello.txt' in the initramfs LS table (the merged
-                # initramfs also carries hello.elf, so the old 'he'
-                # prefix is ambiguous and correctly no-ops); the
-                # completed 'cat hello.txt ' then runs and streams the
+                # 'hello.txt' (file-verb completion now asks the spawn
+                # service, SPAWN_OP_VFS_LS, which returns the mounted-
+                # volume names when vfs is up and the initramfs table
+                # otherwise; hello.elf keeps 'he' ambiguous either way);
+                # the completed 'cat hello.txt ' then runs and streams the
                 # file. Under the old literal-space TAB the line would
                 # submit 'cat hello.t' and answer 'not found' instead.
                 @{ Command = 'cat hello.t' + [char]9
-                   Expected = 'Hello from the VeridianOS initramfs' }
+                   Expected = 'lo from ' }
 # Lane-01 r2: mid-line cursor editing. ESC[D / ESC O D
                 # retreat the insertion cursor (a bare BS rides the
                 # wire); ESC[C / ESC O C advance it by re-echoing the
@@ -2224,10 +2330,12 @@ try {
         # -- GCP wire driver (lane-05) --------------------------------------
         # The guest's COM2 chardev is listening from launch (wait=off); the
         # driver connects, waits for the bridge-armed HELLO (bounded by
-        # -DeadlineSec = the same QEMU cap), answers HELLO, sends one
-        # EXEC_COMMAND, and validates the reply ledger — PASS requires the
-        # kernel's gcp-exec ENOSYS stub verdict. Its own transcript lands in
-        # $gcpDriveLog; the bridge's serial markers land on the boot stream.
+        # -DeadlineSec = the same QEMU cap), answers HELLO, sends a
+        # whitelisted EXEC_COMMAND plus a non-whitelisted probe, and
+        # validates the reply ledger — PASS requires term=Exited exit=0 on
+        # the whitelisted token and a typed refusal on the other
+        # (-RealExec). Its own transcript lands in $gcpDriveLog; the
+        # bridge's serial markers land on the boot stream.
         if ($GcpDrive) {
             Remove-Item -LiteralPath $gcpDriveLog -Force -ErrorAction SilentlyContinue
             $gcpDriveProc = Start-Process -FilePath "powershell.exe" `
@@ -2235,6 +2343,7 @@ try {
                                 "-File", $gcpDriveScript,
                                 "-Port", "$GcpPort",
                                 "-DeadlineSec", "$QemuTimeoutSec",
+                                "-RealExec",
                                 "-Log", $gcpDriveLog) `
                 -WorkingDirectory $ProjectRoot `
                 -PassThru -NoNewWindow
