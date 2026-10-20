@@ -4359,7 +4359,7 @@ fn validate_revoke_drain() -> bool {
         print("[L07-REV] SKIP: cap retype failed\n");
         return false;
     }
-    if tcb_create(L07_RD_RECV_TCB_SLOT, 0) == u64::MAX
+    if tcb_create(L07_RD_RECV_TCB_SLOT, 0, 0) == u64::MAX
         || tcb_configure(
             L07_RD_RECV_TCB_SLOT,
             l07_revoke_recv_entry as *const () as u64,
@@ -4368,7 +4368,7 @@ fn validate_revoke_drain() -> bool {
             0,
         ) == u64::MAX
         || tcb_start(L07_RD_RECV_TCB_SLOT) == u64::MAX
-        || tcb_create(L07_RD_SEND_TCB_SLOT, 0) == u64::MAX
+        || tcb_create(L07_RD_SEND_TCB_SLOT, 0, 0) == u64::MAX
         || tcb_configure(
             L07_RD_SEND_TCB_SLOT,
             l07_revoke_send_entry as *const () as u64,
@@ -5720,7 +5720,10 @@ const CPTR_SHELL_CSPACE_ROOT: u64 = 2001;
 const CPTR_SHELL_NOTIF: u64 = 2002;
 const CPTR_SHELL_SHMEM_FRAME: u64 = 2003;
 const CPTR_SHELL_CODE_FRAME_BASE: u64 = 2010;
-const SHELL_CODE_MAX_PAGES: usize = 10;
+// .shell.text grew past 10 pages (~46 KiB at lane02's VFS-backed file
+// verbs); the frame-cap window below CPTR_SHELL_RODATA_FRAME_BASE (2030)
+// has room for up to 20.
+const SHELL_CODE_MAX_PAGES: usize = 16;
 const CPTR_SHELL_RODATA_FRAME_BASE: u64 = 2030;
 const SHELL_RODATA_MAX_PAGES: usize = 64;
 
