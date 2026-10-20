@@ -7720,13 +7720,16 @@ fn vfs_connect() -> u64 {
         }
         unsafe { *(&raw mut SPAWN_VFS_SESSION_READY) = true; }
     }
-    // The registry LOOKUP is a SYS_CALL -- and SYS_CALL re-purposes
-    // `tcb.reply_thread` for the *client* role, clobbering the
-    // server-side pin this thread owes its caller. While a request is
-    // being handled the pin is live, so the lookup is STRICTLY
-    // confined to the idle sweep (`vfs_resolve_idle`); here an
-    // unresolved endpoint fails fast instead of silently dropping the
-    // shell's reply ("reply target not waiting for server").
+    // The registry LOOKUP is a SYS_CALL. Historically SYS_CALL
+    // re-purposed `tcb.reply_thread` for the *client* role, clobbering
+    // the server-side pin this thread owes its caller ("reply target N
+    // not waiting for server"); the kernel now keeps the roles in
+    // separate fields (`reply_thread` owed-pin vs `reply_server`
+    // wait-pin — the lane-07 reply-pin split), so a nested call can no
+    // longer lose an owed reply. The lookup still stays confined to
+    // the idle sweep (`vfs_resolve_idle`) — keeping the request leg
+    // single-hop means a blocked registry can never stretch a shell
+    // reply past its deadline; here an unresolved endpoint fails fast.
     let ep = vfs_ep();
     if ep == 0 {
         return u64::MAX;
@@ -7753,10 +7756,9 @@ fn vfs_resolve_idle() {
     // every 64 sweeps so a storage-less boot does not spend the idle
     // loop hammering OP_LOOKUP forever. Hard stop at 256 misses
     // (~1h of sparse retries, far past any real registration): every
-    // probe is a SYS_CALL that re-purposes reply_thread, so an
-    // unbounded probe stream keeps a nonzero clobber hazard alive
-    // against a deferred (re-parked) client reply pin — a lost pin is
-    // a permanent caller hang now that shell deadlines are infinite.
+    // probe is a SYS_CALL; the kernel's reply-pin split means it can
+    // no longer clobber an owed reply pin, but an unbounded probe
+    // stream would still burn the idle sweep on a storage-less boot.
     let fails = unsafe { *(&raw const LOOKUP_FAILS) };
     if fails >= 256 {
         return;
@@ -8946,9 +8948,10 @@ extern "C" fn spawn_server_entry() -> ! {
                 print("[spawn-srv] first timed wake fired\n");
             }
             sweep_spawn_rows();
-            // Idle-only vfs endpoint resolution: the LOOKUP is
-            // a SYS_CALL and would clobber a live client reply
-            // pin, so it must never run inside a request.
+            // Idle-only vfs endpoint resolution: the LOOKUP is a
+            // SYS_CALL. The kernel reply-pin split makes a mid-request
+            // call pin-safe, but keeping resolution out of the request
+            // leg also keeps every shell reply single-hop-bounded.
             vfs_resolve_idle();
             continue;
         }

@@ -276,8 +276,29 @@ pub struct Tcb {
     /// Pointer/address of the saved SyscallFrame on the thread's kernel stack while blocked.
     pub syscall_frame: u64,
 
-    /// Thread index of a client thread blocked on SYS_CALL expecting a reply from this server thread.
+    /// Server-side reply pin: the index of a client thread blocked on
+    /// SYS_CALL whose reply THIS thread owes. Installed on the receiver
+    /// when the call is delivered; consumed by this thread's next
+    /// SYS_REPLY_RECV (`reply_thread.take()`). A live obligation — it
+    /// legitimately survives the wait that created it (and deadline
+    /// wakes/re-parks) until a REPLY_RECV consumes or drops it.
+    ///
+    /// Lane-07 (reply-pin split): this role is kept DISTINCT from
+    /// `reply_server`. A single multiplexed field let a server's nested
+    /// `SYS_CALL` overwrite the owed pin with its own client-side wait —
+    /// the parked caller's reply was silently lost, and the post-call
+    /// `Some(server)` residue was then misread by the next REPLY_RECV as
+    /// an owed client ("reply target N not waiting for server").
     pub reply_thread: Option<usize>,
+
+    /// Client-side reply-wait pin: the index of the server thread whose
+    /// reply THIS thread waits on while `BlockedOnReceive`. Written only
+    /// by `reply_wait::begin` (SYS_CALL fast/slow paths and the
+    /// queued-caller conversion sites); authenticated by the server's
+    /// `SYS_REPLY_RECV` through `reply_wait::belongs_to`. Wait-instance
+    /// state — drained by `begin_ipc_wait`, the IPC-timeout drain, the
+    /// dead-peer sweep, and the endpoint dead-queues.
+    pub reply_server: Option<usize>,
 
     /// C2 priority inheritance (PLAN-PHASE11 11.1, feature `pi-inheritance`).
     /// Effective priority: `max(priority, donated)` — the base `priority`
@@ -427,6 +448,7 @@ impl Tcb {
             allowed_io_ranges: [(0, 0); 4],
             syscall_frame: 0,
             reply_thread: None,
+            reply_server: None,
             #[cfg(feature = "pi-inheritance")]
             effective_priority: 128,
             #[cfg(feature = "pi-inheritance")]
@@ -531,13 +553,22 @@ impl Tcb {
     /// `reply_thread` is deliberately NOT drained: on a receiver it is
     /// the "you owe this client a reply" pin, which legitimately survives
     /// the wait that created it until a later `SYS_REPLY_RECV` consumes
-    /// it; on a blocked caller it is re-published by the reply-wait
-    /// establishment (`reply_wait::begin`) anyway.
+    /// it — a server re-parking for the next request still owes the last
+    /// caller its reply.
+    ///
+    /// `reply_server` (the client-side "I wait on THIS server's reply"
+    /// pin) IS drained: it is strictly wait-instance state — a live
+    /// caller-side pin exists only while this thread is `BlockedOnReceive`
+    /// inside the reply wait that armed it, so on a running thread the
+    /// field is always residue. Draining it here is what keeps a
+    /// completed call's stale `Some(server)` from satisfying a later
+    /// `belongs_to` probe against an unrelated parked wait.
     pub fn begin_ipc_wait(&mut self) {
         self.prev_blocked = None;
         self.next_blocked = None;
         self.pending_ipc = None;
         self.pending_send_error = None;
+        self.reply_server = None;
         self.notification_bits = 0;
         self.ipc_deadline = 0;
         self.ipc_timed_out = false;

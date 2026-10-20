@@ -843,7 +843,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             {
                                 crate::ipc::reply_wait::begin(
                                     &mut tcb.state,
-                                    &mut tcb.reply_thread,
+                                    &mut tcb.reply_server,
                                     receiver_idx,
                                 );
                                 true
@@ -3619,7 +3619,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 tcb.ipc_timed_out,
                                 tcb.state,
                                 tcb.pending_ipc.is_some(),
-                                tcb.reply_thread,
+                                (tcb.reply_thread, tcb.reply_server),
                                 tcb.active_on_cpu,
                                 tcb.is_migrating,
                                 tcb.prev_blocked,
@@ -3806,7 +3806,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             tcb.begin_ipc_wait();
                             crate::ipc::reply_wait::begin(
                                 &mut tcb.state,
-                                &mut tcb.reply_thread,
+                                &mut tcb.reply_server,
                                 rx_idx,
                             );
                         });
@@ -3824,7 +3824,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         .unwrap_or(false);
                         if !server_live {
                             scheduler::with_tcb_mut(sender_idx, |tcb| {
-                                tcb.reply_thread = None;
+                                tcb.reply_server = None;
                                 tcb.state = ThreadState::Running;
                             });
                             return SYS_ERR_IPC_PEER_DEAD;
@@ -3968,7 +3968,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     tcb.begin_ipc_wait();
                                     crate::ipc::reply_wait::begin(
                                         &mut tcb.state,
-                                        &mut tcb.reply_thread,
+                                        &mut tcb.reply_server,
                                         rx_idx,
                                     );
                                 });
@@ -3988,7 +3988,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     .unwrap_or(false);
                                 if !server_live {
                                     scheduler::with_tcb_mut(sender_idx, |tcb| {
-                                        tcb.reply_thread = None;
+                                        tcb.reply_server = None;
                                         tcb.state = ThreadState::Running;
                                     });
                                     return SYS_ERR_IPC_PEER_DEAD;
@@ -4240,11 +4240,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
             if let Some(tx_idx) = reply_idx {
                 // T4c.3: revalidate the reply target before any deposit or
-                // frame access. `reply_thread == Some(server_idx)` proves the
+                // frame access. `reply_server == Some(server_idx)` proves the
                 // client is still waiting for this server; `generation` is
                 // captured now and re-checked before the frame is touched.
                 let (tx_migrating, tx_gen, tx_ok) = match scheduler::with_tcb_mut(tx_idx, |tcb| {
-                    if crate::ipc::reply_wait::belongs_to(tcb.state, tcb.reply_thread, server_idx) {
+                    if crate::ipc::reply_wait::belongs_to(tcb.state, tcb.reply_server, server_idx) {
                         Some((tcb.is_migrating, tcb.generation))
                     } else {
                         None
@@ -4308,7 +4308,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         tcb.generation == tx_gen
                             && crate::ipc::reply_wait::belongs_to(
                                 tcb.state,
-                                tcb.reply_thread,
+                                tcb.reply_server,
                                 server_idx,
                             )
                     })
@@ -4550,10 +4550,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                         );
                                         // L03-IPC (dequeue→wake sweep):
                                         // reply-edge wake — the client's
-                                        // reply_thread pin proves the
+                                        // reply_server pin proves the
                                         // same wait-instance.
                                         scheduler::unblock_thread_at(tx_idx, Some(tx_gen), |e| {
-                                            e.tcb.reply_thread == Some(server_idx)
+                                            e.tcb.reply_server == Some(server_idx)
                                         });
                                         return u64::MAX;
                                     }
@@ -4610,7 +4610,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                         {
                                             crate::ipc::reply_wait::begin(
                                                 &mut tcb.state,
-                                                &mut tcb.reply_thread,
+                                                &mut tcb.reply_server,
                                                 server_idx,
                                             );
                                             true
@@ -4658,7 +4658,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     });
                                 }
                                 scheduler::unblock_thread_at(tx_idx, Some(tx_gen), |e| {
-                                    e.tcb.reply_thread == Some(server_idx)
+                                    e.tcb.reply_server == Some(server_idx)
                                 });
                                 if copyout_failed {
                                     SYS_ERR_IPC_COPYOUT
@@ -4672,13 +4672,21 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     next_idx
                                 );
                                 scheduler::unblock_thread_at(tx_idx, Some(tx_gen), |e| {
-                                    e.tcb.reply_thread == Some(server_idx)
+                                    e.tcb.reply_server == Some(server_idx)
                                 });
                                 u64::MAX
                             }
                         }
                     } else {
                         scheduler::with_tcb_mut(server_idx, |tcb| {
+                            // Lane-07: same park-entry drain as
+                            // `ep.receive` — a running server carries no
+                            // live links/outcomes; `begin_ipc_wait` also
+                            // drops the caller-side `reply_server` residue
+                            // a nested SYS_CALL left armed, while the
+                            // just-consumed `reply_thread` pin stays
+                            // (take() already ran).
+                            tcb.begin_ipc_wait();
                             tcb.state = ThreadState::BlockedOnReceive;
                         });
                         crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
@@ -4686,7 +4694,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         });
 
                         scheduler::unblock_thread_at(tx_idx, Some(tx_gen), |e| {
-                            e.tcb.reply_thread == Some(server_idx)
+                            e.tcb.reply_server == Some(server_idx)
                         });
                         if !arm_ipc_timeout_from_frame(frame) {
                             // The recv-queue link is already swept by the
@@ -4895,7 +4903,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     {
                                         crate::ipc::reply_wait::begin(
                                             &mut tcb.state,
-                                            &mut tcb.reply_thread,
+                                            &mut tcb.reply_server,
                                             server_idx,
                                         );
                                         true
@@ -5136,7 +5144,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 {
                                     crate::ipc::reply_wait::begin(
                                         &mut tcb.state,
-                                        &mut tcb.reply_thread,
+                                        &mut tcb.reply_server,
                                         server_idx,
                                     );
                                     true
