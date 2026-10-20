@@ -9447,13 +9447,6 @@ fn shell_dmesg(shell_shmem: *mut SharedBuffer, flags: u64, tail_lines: usize) {
     shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
 }
 
-/// Lane-01 TAB completion: completes the name argument of `run` and
-/// the file verbs (`cat`/`hexdump`/`touch`/`rm`/`write`) against a
-/// listing the spawn service publishes — `run` uses SPAWN_OP_LS (the
-/// initramfs table), the file verbs use SPAWN_OP_VFS_LS (the mounted
-/// volume, or the initramfs fallback on a storage-less boot). Both
-/// stage the same `  <size>  <name>` row format in the svc page.
-/// Unique-prefix only: zero or multiple matches is a
 /// Lane-06 `stallwatch` verb — shell console for the COM1-silence stall
 /// watchdog (kernel `stallwatch` module; docs/ring0/STALLWATCH.md).
 ///
@@ -9615,6 +9608,14 @@ fn shell_stallwatch(
             59,
         );
 }
+
+/// Lane-01 TAB completion: completes the name argument of `run` and
+/// the file verbs (`cat`/`hexdump`/`touch`/`rm`/`write`) against a
+/// listing the spawn service publishes — `run` uses SPAWN_OP_LS (the
+/// initramfs table), the file verbs use SPAWN_OP_VFS_LS (the mounted
+/// volume, or the initramfs fallback on a storage-less boot). Both
+/// stage the same `  <size>  <name>` row format in the svc page.
+/// Unique-prefix only: zero or multiple matches is a
 
 /// silent no-op (no bell), as is a non-completable command line —
 /// TAB never inserts a literal space anymore. On a unique match the

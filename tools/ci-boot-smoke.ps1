@@ -1431,16 +1431,20 @@ $GateProfiles = [ordered]@{
         # dump forces one stall-dump/done pair on demand (it does not
         # consume the 10-deep auto budget — which a real llm_agent
         # flood can legitimately exhaust during boot); the mute step
-        # then schedules COM1 silence +2 s -> +19 s; 'mute lifted'
-        # (unbracketed recovery marker, survives the tag-strip) proves
-        # the console came back. The dump lines themselves land in the
+        # expects its 'muting COM1' notice (printed BEFORE the window is
+        # armed — a post-syscall status can never land: the command's
+        # own reply bytes are exactly what the window drops); the final
+        # 'stallwatch' step is sent INTO the window — its reply is
+        # dropped by design, but the pending reply region still catches
+        # the unbracketed 'mute lifted' recovery marker + the nudge
+        # prompt that follows it. The dump lines themselves land in the
         # raw serial log as [WATCHDOG] records — step Expects can't
         # name them (reply view tag-strips) and markers can't wait on
         # them (steps run only after the marker chain completes).
         ExtraShellSteps = @(
             'stallwatch => armed=1',
             'stallwatch dump => dumps=',
-            'stallwatch mute 200 1700 => armed=1',
+            'stallwatch mute 200 1700 => muting COM1',
             'stallwatch => mute lifted'
         )
         Advisory       = $true   # first wiring run on this lane; promote to blocking once evidence lands
