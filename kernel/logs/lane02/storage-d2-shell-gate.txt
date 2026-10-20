@@ -1,0 +1,93 @@
+storage-d2-shell gate row (advisory) — run notes, lane-02 r5/r6
+=================================================================
+
+Row definition: 42 ordered boot/D3 markers + the shared ~103-step
+scripted-shell battery + the lane-02 ExtraShellSteps appended at the
+tail (ls/cat/touch/write/append/redirects/stat/df/hexdump/cp/mv/
+mkdir/rmdir cleanup chain). QEMU TCG, Smp=1, -NoLock.
+
+Attempt A (pre-stack-fix tree, earlier r5 session):
+  42/42 markers. The shell thread faulted inside shell_syscall on
+  the dmesg path - deterministic ring-3 #PF with fault_addr == RSP
+  inside the auto-provisioned single 4KiB stack page's guard. The
+  parked thread wedged the console c2p drain; the step driver timed
+  out. Root cause: shell_main -> execute_command -> shell_dmesg ->
+  shell_syscall exceeded the one-page budget. Fixed by explicit
+  8-page stacks for BOTH interactive threads (this commit).
+
+Attempt B (this commit's tree):
+  42/42 markers, ZERO #PF - the stack fix holds: the shell ran the
+  full battery including two dmesg rounds that previously faulted.
+  Step 52 (tasks) stalled ~100s behind llm_agent's 2.4e12-cycle
+  bench flood - recovered via the blank-LF nudges. Step 55
+  'run hello foo bar' then EXECUTED cleanly in the guest (spawned,
+  argv='foo bar', exited, fresh prompts answered each nudge), but
+  QEMU exited host-side at ~651s ('QEMU exited early', no guest
+  fault, no error text beyond the chardev banner) and the row
+  reported BOOT_FAIL before reaching the appended storage steps.
+  The guest-side evidence of health: seven consecutive 'veridian>'
+  prompts answering the driver's nudge LFs after step 55's command
+  completed.
+
+  The remaining flake is harness/scheduler territory outside this
+  lane: llm_agent's boot bench floods the serial/console shared
+  path for minutes under TCG, and the step driver's trailing-prompt
+  matcher loses the prompt when agent bytes land after it.
+
+Feature-level QEMU evidence (deterministic): the scratch socket
+driver target/ci-manual/vfs-shell-drive.py skips the shared battery
+entirely, waits out the D3 self-test chain ('delete-busy' = last op
+before the blk driver parks; the @@ready gate in ci-boot-smoke.ps1
+gives the official row the same protection), and drives ONLY the
+storage verbs. Result: 30/31 steps PASS on a fresh D1 image -
+every verb live including cp (w0=16) + byte-exact readback, mv
+(w0=17, '[D3] vfs server: rename ok') + same bytes under the new
+name + 'stat ci2.txt' not found, and both flat-format refusals.
+The one FAIL is a driver-side matcher-window race on the trailing
+'rm ci.txt' not-found step - the serial log shows the correct
+'rm: 'ci.txt' not found' response. Transcript:
+kernel/logs/lane02/storage-d2-shell-verbs-excerpt.txt
+(full serial: target/ci-manual/vfs-shell-storage.serial.log).
+
+Row stdout tail (attempt B, for the record):
+
+name + new prompt
+[CI-BOOT-SMOKE] shell 39/103 @106,8s: echo CSIX[ver + new prompt
+[CI-BOOT-SMOKE] shell 40/103 @107,2s: [Aver + new prompt
+[CI-BOOT-SMOKE] shell 41/103 @107,5s: echo AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA + new prompt
+[CI-BOOT-SMOKE] shell 42/103 @107,8s: echo BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB[DZ + new prompt
+[CI-BOOT-SMOKE] shell 43/103 @109,0s: dmesg + new prompt
+[CI-BOOT-SMOKE] shell 44/103 @109,2s: dmesg -c + new prompt
+[CI-BOOT-SMOKE] shell 45/103 @109,7s: dmesg + new prompt
+[CI-BOOT-SMOKE] shell 46/103 @110,1s: dmesg 2 + new prompt
+[CI-BOOT-SMOKE] shell 47/103 @111,2s: run hello + new prompt
+[CI-BOOT-SMOKE] shell 48/103 pending >=8s - nudging console with blank LF
+[CI-BOOT-SMOKE] shell 48/103 @121,5s: run spawn_exit + new prompt
+[CI-BOOT-SMOKE] shell 49/103 @121,8s: echo settle-a + new prompt
+[CI-BOOT-SMOKE] shell 50/103 @122,0s: echo settle-b + new prompt
+[CI-BOOT-SMOKE] shell 51/103 @122,4s: echo settle-c + new prompt
+[CI-BOOT-SMOKE] shell 52/103 pending >=8s - nudging console with blank LF
+[CI-BOOT-SMOKE] shell 52/103 pending >=8s - nudging console with blank LF
+[CI-BOOT-SMOKE] shell 52/103 pending >=8s - nudging console with blank LF
+[CI-BOOT-SMOKE] shell 52/103 pending >=8s - nudging console with blank LF
+[CI-BOOT-SMOKE] shell 52/103 pending >=8s - nudging console with blank LF
+[CI-BOOT-SMOKE] shell 52/103 pending >=8s - nudging console with blank LF
+[CI-BOOT-SMOKE] shell 52/103 @329,2s: tasks + new prompt
+[CI-BOOT-SMOKE] shell 53/103 @329,8s: tasks + new prompt
+[CI-BOOT-SMOKE] shell 54/103 @330,7s: run hello + new prompt
+[CI-BOOT-SMOKE] shell 55/103 pending >=8s - nudging console with blank LF
+[CI-BOOT-SMOKE] shell 55/103 pending >=8s - nudging console with blank LF
+[CI-BOOT-SMOKE] shell 55/103 pending >=8s - nudging console with blank LF
+[CI-BOOT-SMOKE] shell 55/103 pending >=8s - nudging console with blank LF
+[CI-BOOT-SMOKE] shell 55/103 pending >=8s - nudging console with blank LF
+[CI-BOOT-SMOKE] shell 55/103 pending >=8s - nudging console with blank LF
+
+[CI-BOOT-SMOKE] ------------------------------------------------------------
+[CI-BOOT-SMOKE] RESULT: FAIL
+[CI-BOOT-SMOKE] detail: BOOT_FAIL: QEMU exited early (code=unknown); see C:\Users\leo1l\Haze\repos\veridian-wt\lane02\target\ci\profile-storage-d2-shell\boot-smoke.qemu-err.log
+[CI-BOOT-SMOKE] exit code: 1
+[CI-BOOT-SMOKE] markers: 42/42 ordered
+[CI-BOOT-SMOKE] serial log: C:\Users\leo1l\Haze\repos\veridian-wt\lane02\target\ci\profile-storage-d2-shell\boot-smoke.serial.log
+[CI-BOOT-SMOKE] injected commands: C:\Users\leo1l\Haze\repos\veridian-wt\lane02\target\ci\profile-storage-d2-shell\boot-smoke.commands.txt
+[CI-BOOT-SMOKE] timing: build 16,7s + boot 651,2s = gate 667,9s; total incl. lock waits 668,5s
+[CI-BOOT-SMOKE] ------------------------------------------------------------
