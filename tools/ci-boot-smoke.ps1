@@ -1212,15 +1212,18 @@ $GateProfiles = [ordered]@{
         # battery alone runs ~7 min here. Advisory row, so a slow-host
         # BOOT_TIMEOUT never blocks the matrix.
         QemuTimeoutSec = 1200
-        # Lane-02 r3: shell<->VFS verb coverage appended after the
+        # Lane-02 r4: shell<->VFS verb coverage appended after the
         # shared battery. One step per verb plus the routing proofs:
         # 'cat hello.txt' answers the MOUNTED bytes ('hello from
         # virtio-blk') which the initramfs member can never produce,
         # 'ls' defaults to the mounted volume and 'lsinit' keeps the
-        # initramfs path pinned. Error-path semantics (read-only mask,
-        # fixed-length ceiling, already-exists, busy-delete) are covered
-        # by the veridian-vfs-proto host tests instead of extra QEMU
-        # minutes.
+        # initramfs path pinned. Round-2 adds the write -> append ->
+        # byte-exact readback chain (`append`, `echo >`, `echo >>`),
+        # `stat`'s size/type/handles line, and `df`'s capacity/free
+        # tail off the recorded device extent. Error-path semantics
+        # (read-only mask, fixed-length ceiling, already-exists,
+        # busy-delete, append bound/extent refusals) are covered by the
+        # veridian-vfs-proto host tests instead of extra QEMU minutes.
         ExtraShellSteps = @(
             'ls=>vfs contents',
             'cat hello.txt=>hello from virtio-blk',
@@ -1229,13 +1232,34 @@ $GateProfiles = [ordered]@{
             # bytes (a larger ceiling would leave NUL padding).
             'write ci.txt CI-DATA-01=>bytes at offset 0',
             'cat ci.txt=>CI-DATA-01',
-            'hexdump ci.txt=>CI-DATA-01',
+            # Lane-02 r4: grow-append — the entry's declared byte_len
+            # grows by the payload and the bytes land at the old end
+            # (D3_VFS_APPEND, never a handle-offset trick). The anchors
+            # are placed so the echoed command can never self-match.
+            'append ci.txt -R2=>bytes appended',
+            'cat ci.txt=>CI-DATA-01-R2',
+            # `echo t >> f` — the shell's append redirect rides the same
+            # grow path; `>>` on a missing file would create it (POSIX).
+            'echo R3 >> ci.txt=>echo >>',
+            'cat ci.txt=>CI-DATA-01-R2R3',
+            # `echo t > f` — overwrite redirect: offset-0 rewrite that
+            # keeps the grown tail (the format has no truncate).
+            'echo OW > ci.txt=>echo ->',
+            'cat ci.txt=>OW-DATA-01-R2R3',
+            # stat: size/type/writable/open-handle count off D3_VFS_STAT.
+            'stat ci.txt=>size=15 type=file writable=1',
+            # df: the mounted layout's honest bookkeeping — capacity is
+            # the superblock's recorded device extent (16384 sectors on
+            # the build_d1_disk image; a pre-extension image renders
+            # "capacity unknown").
+            'df=>capacity: 16384',
+            'hexdump ci.txt=>OW-DATA-01-R2R3',
             'rm ci.txt=>removed',
             'lsinit=>initramfs contents ('
         )
         Advisory       = $true   # new row - flip to blocking after a clean scripted run alongside storage-d2
         RequiresText   = "create-disk.ps1 -StorageD1 initramfs staging of virtio_blk_driver.elf + vfs_server.elf (lane02, merged ff5dfe7)"
-        Notes          = 'storage-d2 boot chain + scripted shell VFS verbs (create/write/read/hexdump/list/delete via the spawn-srv vfs client)'
+        Notes          = 'storage-d2 boot chain + scripted shell VFS verbs (create/write/append/redirect/stat/df/read/hexdump/list/delete via the spawn-srv vfs client)'
     }
     'storage-d3' = @{
         KernelFeatures = 'storage-d1'
