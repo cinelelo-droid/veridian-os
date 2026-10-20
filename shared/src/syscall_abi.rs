@@ -353,15 +353,18 @@ pub const KLOG_READ_F_CLEAR: u64 = 1;
 // `SYS_GET_RANDOM` takes the next free slot after `SYS_KLOG_READ` —
 // merging must never renumber a published syscall.
 /// `SYS_GET_RANDOM(dst, len, flags)` — drain the kernel entropy pool
-/// (device-sourced bytes from the virtio-rng request queue) into a
-/// user buffer. RDI = user dst, RSI = len (clamped to the pool size),
-/// RDX = flags (none defined — any nonzero value is refused
-/// `u64::MAX`). Returns the number of bytes copied — less than `len`
-/// (possibly 0) when the pool holds less; drain semantics mean each
-/// byte is served at most once. A drained pool on a `virtio-rng`
-/// kernel triggers a fresh device request first; absent the device
-/// the return is an honest 0 — never fabricated bytes. `u64::MAX` on
-/// a bad user range or unknown flags. Cap-free and read-only.
+/// (`crate::entropy::ENTROPY_POOL`) into a user buffer. RDI = user dst,
+/// RSI = len (clamped to `entropy::ENTROPY_POOL_SIZE`), RDX = flags
+/// (none defined — any nonzero value is refused `u64::MAX`). Returns
+/// the number of bytes copied — less than `len` (possibly 0) when the
+/// pool holds less; drain semantics mean each byte is served at most
+/// once. When the pool is empty and the `virtio-rng` device stayed
+/// armed from boot, the dispatch first posts one fresh device request
+/// (`virtio::rng_boot::refill_pool`); absent the device/profile the
+/// pool is simply empty and the return is an honest 0 — never
+/// fabricated bytes. `u64::MAX` on a bad user range or unknown flags.
+/// Cap-free and read-only: the bytes came from a device queue the
+/// kernel owns; this only makes them reachable from ring 3.
 pub const SYS_GET_RANDOM: u64 = 73;
 
 /// `SYS_VM_CREATE` backend hint / return encodings.
