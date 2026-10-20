@@ -91,3 +91,51 @@ name + new prompt
 [CI-BOOT-SMOKE] injected commands: C:\Users\leo1l\Haze\repos\veridian-wt\lane02\target\ci\profile-storage-d2-shell\boot-smoke.commands.txt
 [CI-BOOT-SMOKE] timing: build 16,7s + boot 651,2s = gate 667,9s; total incl. lock waits 668,5s
 [CI-BOOT-SMOKE] ------------------------------------------------------------
+
+=================================================================
+lane-02 r6 run — D3_VFS_TRUNCATE rewrite + RENAME REPLACE (this
+commit's tree, kernel-glue build repair included)
+
+Driver: target/ci-manual/vfs-shell-drive.py --mode storage
+        --boot-timeout 1200 --step-timeout 180 (TCG + llm_agent bench
+        flood needs the wider boot bound; first two attempts booted
+        fine in ~100s and ~420s+ resp., the second timed out inside
+        the documented bench flood — the third completed 47/47).
+
+Result: 47/47 scripted storage steps PASS on a fresh deterministic
+D1 image (sha256=95627a659f007619fd2a6f9e2a574f47a28c543029b00497
+a4299c93198b9422 — tools/build_d1_disk.py regenerated pre-run).
+
+Runtime evidence captured (serial excerpt:
+kernel/logs/lane02/storage-d2-shell-rewrite-excerpt.txt):
+
+  echo hello > ci.txt  ->  [D3] vfs server: rewrite ok; stat size=5;
+                           hexdump |hello|; cat serves 5 bytes 'hello'
+  echo bye   > ci.txt  ->  rewrite ok; stat size=3; hexdump |bye|;
+                           cat serves 3 bytes 'bye'  (STALE TAIL GONE —
+                           the 15->5->3 shrink chain proves byte_len
+                           resizes and the released bytes are unreachable)
+  write ci.txt <16B>   ->  rewrite ok; existing file GREW 3->16 inside
+                           the append feasibility gates
+  cp ci.txt ci2.txt    ->  fresh dst: create + copy committed, byte-exact
+  cp ci.txt ci2.txt    ->  "cp: 'ci2.txt' already exists"  (plain cp refuses)
+  cp -f ci.txt ci2.txt ->  [D3] vfs server: rewrite ok; dst shrank
+                           16->11 'NEW-CONTENT' (overwrite via truncate)
+  write ci.txt OVER; mv ci.txt ci2.txt
+                       ->  "[D3] vfs server: rename ok"; ci2.txt now
+                           carries the SOURCE extent (|OVER|, size=4);
+                           stat ci.txt = not found  (rename-over: one
+                           persisted superblock, no delete+create)
+  mkdir/rmdir          ->  flat-format refusals unchanged
+  write hello.txt X    ->  read-only gate unchanged
+  rm cleanup + honest misses + lsinit fallback  ->  all PASS
+
+Host tests: kernel/tests/r01a-host d3_mount_chain = 85/85 (8 new r6
+tests + the distinct-op table), whole harness = 2172/2172 + 19 doctests.
+log: kernel/logs/lane02/host-d3-mount-chain-rewrite.txt
+
+Known limits (also documented in the ADR-0008 addendum): VRD1FS has no
+free-space map — sectors released by shrink/delete/rename-over stay
+abandoned inside the df high-water; the persist->payload crash window
+is bounded stale reads of the file's own former bytes, never another
+entry's, never a torn length; live handles re-resolve byte_len per op.
