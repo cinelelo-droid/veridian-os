@@ -119,14 +119,17 @@ pub const D3_VFS_LIST: u64 = 0x49;
 /// ServiceName encoding — the same name shape [`D3_VFS_OPEN`] carries)
 /// — a name → metadata probe over the mounted directory. The reply is
 /// ONE 8-word message `[D3_VFS_STAT, exists, byte_len, file_type,
-/// writable, 0, 0, 0]`: word0 echoes the request op so the typed reply
-/// can never alias [`D3_OP_ERR`]/[`D3_OP_DONE`] whatever size or type
-/// the payload carries. `exists` is 1 on a hit; a name that does not
-/// resolve replies [`D3_OP_ERR`] — the wire's clean error, never a
-/// hang (the server always answers). `file_type` carries the vfs-core
-/// `FileType` raw value (the fixed layout only ever reports `File`);
-/// `writable` is the entry's ADR-0008 mask bit. While unmounted the
-/// server replies [`D3_OP_ERR`].
+/// writable, open_handles, 0, 0]`: word0 echoes the request op so the
+/// typed reply can never alias [`D3_OP_ERR`]/[`D3_OP_DONE`] whatever
+/// size or type the payload carries. `exists` is 1 on a hit; a name
+/// that does not resolve replies [`D3_OP_ERR`] — the wire's clean
+/// error, never a hang (the server always answers). `file_type`
+/// carries the vfs-core `FileType` raw value (the fixed layout only
+/// ever reports `File`); `writable` is the entry's ADR-0008 mask bit;
+/// `open_handles` counts live handles on the entry (0 on a
+/// pre-extension server — the field was reserved, so old replies read
+/// as "none open" which stays honest for stat's purposes). While
+/// unmounted the server replies [`D3_OP_ERR`].
 pub const D3_VFS_STAT: u64 = 0x4A;
 /// Client → `vfs` server: words `[op, name0..name3, byte_len]` (the
 /// 32-byte ServiceName name shape [`D3_VFS_OPEN`] carries, plus the
@@ -165,6 +168,49 @@ pub const D3_VFS_CREATE: u64 = 0x4B;
 /// not resolve replies [`D3_OP_ERR`], and while unmounted the server
 /// replies [`D3_OP_ERR`].
 pub const D3_VFS_DELETE: u64 = 0x4C;
+/// Client → `vfs` server: the COMMIT message of an append stream —
+/// words `[op, name0..name3, len]` (the [`D3_VFS_CREATE`] word shape:
+/// the 32-byte ServiceName at words 1..5, the staged payload length at
+/// word5). The client first SENDs `ceil(len / D3_CHUNK_BYTES)`
+/// [`D3_VFS_WCHUNK`] messages filling the write stage, exactly like a
+/// [`D3_VFS_WRITE`] stream; on this commit the server calls the
+/// transport's append backend, which GROWS the named entry's declared
+/// `byte_len` by `len` and lands the staged bytes at the old end —
+/// VRD1FS has no length-mutation path on the handle write op, so
+/// append is an explicit table mutation in the CREATE/DELETE family,
+/// never a handle-offset trick. Grow constraints (the candidate
+/// superblock persists through the provider BEFORE the mounted table
+/// commits, exactly like CREATE): the entry must be writable, the
+/// grown extent must not intersect another live entry's extent
+/// (monotone tail allocation means only the tail-most entry — or one
+/// growing into a delete-abandoned gap — can grow), the result must
+/// stay within [`D3_VFS_CREATE_MAX_BYTES`] so every file keeps fitting
+/// one bounded read stream, and (when the superblock's total-sectors
+/// field is nonzero) inside the recorded device extent. Success
+/// replies ONE 8-word tagged message `[D3_VFS_APPEND, 1, new_byte_len,
+/// file_type, writable, 0, 0, 0]` — the [`D3_VFS_STAT`] reply shape
+/// reporting the GROWN entry; a name miss, read-only entry, an
+/// out-of-stage/coverage-broken stream, a bound violation, or a device
+/// write failure replies [`D3_OP_ERR`]. While unmounted the server
+/// replies [`D3_OP_ERR`] — fail-closed.
+pub const D3_VFS_APPEND: u64 = 0x4D;
+/// Client → `vfs` server: words `[op]` — a volume-metadata probe over
+/// the mounted layout (`df`/`vfsfree`). Replies ONE 8-word tagged
+/// message `[D3_VFS_VSTAT, entry_count, tail_lba, file_bytes,
+/// total_sectors, open_handles, 0, 0]`: `entry_count` is the live
+/// table size (ceiling [`D3_VFS_LIST_MAX_ENTRIES`]), `tail_lba` is the
+/// allocation high-water — the lowest unallocated LBA — so `tail_lba *
+/// 512` bytes of device tail are claimed (the fixed layout carries no
+/// free-space map; delete-abandoned extents stay inside the
+/// high-water), `file_bytes` sums every entry's `byte_len`,
+/// `total_sectors` is the superblock's recorded device extent (0 on a
+/// pre-extension image — the server reports it verbatim so the caller
+/// can present "capacity unknown" rather than a fabricated number),
+/// and `open_handles` counts live handles (ceiling 16). Word0 echoes
+/// the request op so the payload can never alias
+/// [`D3_OP_ERR`]/[`D3_OP_DONE`]. While unmounted the server replies
+/// [`D3_OP_ERR`] — fail-closed.
+pub const D3_VFS_VSTAT: u64 = 0x4E;
 
 /// Bound on [`D3_VFS_CREATE`]'s declared byte length — the write-stage
 /// geometry: a created file's whole extent always fits one commit
@@ -294,6 +340,8 @@ mod tests {
             D3_VFS_STAT,
             D3_VFS_CREATE,
             D3_VFS_DELETE,
+            D3_VFS_APPEND,
+            D3_VFS_VSTAT,
         ];
         for (i, a) in ops.iter().enumerate() {
             for b in &ops[i + 1..] {

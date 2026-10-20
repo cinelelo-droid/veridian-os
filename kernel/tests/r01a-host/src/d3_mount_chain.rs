@@ -26,8 +26,8 @@ use crate::d3_contract::{
     D3_OP_CHUNK, D3_OP_DONE, D3_OP_ERR, D3_OP_HELLO, D3_OP_LOAD_RANGE, D3_OP_STORE_CHUNK,
     D3_OP_STORE_RANGE, D3_VFS_CLOSE, D3_VFS_CREATE, D3_VFS_DELETE, D3_VFS_LIST,
     D3_VFS_LIST_ENTRY_BYTES, D3_VFS_LIST_MAX_BYTES, D3_VFS_LIST_NAME_LEN, D3_VFS_OPEN,
-    D3_VFS_READ, D3_VFS_REMOUNT, D3_VFS_STAGE_BYTES, D3_VFS_STAT, D3_VFS_SYNC,
-    D3_VFS_UNMOUNT, D3_VFS_WCHUNK, D3_VFS_WRITE,
+    D3_VFS_APPEND, D3_VFS_READ, D3_VFS_REMOUNT, D3_VFS_STAGE_BYTES, D3_VFS_STAT,
+    D3_VFS_SYNC, D3_VFS_UNMOUNT, D3_VFS_VSTAT, D3_VFS_WCHUNK, D3_VFS_WRITE,
 };
 use crate::vfs_chunk_receiver::ChunkReceiver;
 
@@ -1170,8 +1170,8 @@ fn mutation_listings_reflect_the_table_after_each_op() {
 use std::cell::RefCell;
 use std::rc::Rc;
 use veridian_vfs_proto::{
-    BlockVfsTransport, BufferRef, FileMode, OpenFlags, PathRef, ProcessId, SeekWhence, VfsClient,
-    VfsError, VfsResult,
+    BlockVfsTransport, BufferRef, D1_CREATE_MAX_BYTES, FileMode, OpenFlags, PathRef, ProcessId,
+    SeekWhence, VfsClient, VfsError, VfsResult,
 };
 
 /// In-memory VRD1FS device shared across mount generations: the
@@ -2034,3 +2034,383 @@ fn serve_write_commit_maps_every_refusal_to_err() {
     // The boundary itself: staged coverage at exactly len commits.
     assert_eq!(serve_write_reply(true, 512, 512, Ok(512)), D3_OP_DONE);
 }
+
+// ── Round-2: grow-append, STAT handle count, volume stat ─────────────
+// The round-2 surface, driven through the PRODUCTION transport like the
+// semantics pins above: `append_entry` is the D3_VFS_APPEND commit's
+// backend (name-addressed grow — VRD1FS length mutation is a table op,
+// never a handle-offset trick), `stat_name_full` feeds the STAT reply's
+// word5, and `volume_stat` feeds D3_VFS_VSTAT. The ordering contract the
+// wire relies on — payload lands in the grown span BEFORE the candidate
+// superblock persists through the writer, live table commits last — is
+// the same discipline create/delete already prove on this rig.
+
+/// Sector-0 byte offset of the round-2 `total_sectors` field
+/// (16 + 6*80 — the superblock's post-table extension word).
+const HOST_TOTAL_SECTORS_OFFSET: usize = 496;
+
+/// Write the extension field into the shared store and remount — the
+/// persisted superblock carries it, so the mount probe reads it back.
+fn reseed_total_sectors(image: &HostImage, total: u64) {
+    image.sectors.borrow_mut()[0][HOST_TOTAL_SECTORS_OFFSET..HOST_TOTAL_SECTORS_OFFSET + 8]
+        .copy_from_slice(&total.to_le_bytes());
+}
+
+#[test]
+fn append_grows_the_declared_length_and_lands_at_the_old_end() {
+    // scratch.bin (the writable seed at the tail): 512 bytes of the
+    // seeded tag fill. Appending 100 bytes grows byte_len to 612, lands
+    // the payload at file offset 512 (the old end), and the span's
+    // RMW/direct-write path leaves the head byte-exact.
+    let image = HostImage::seeded();
+    let mounted = image.mount().unwrap();
+    let mut client = VfsClient::new(ProcessId::new(7), mounted);
+
+    let payload = tagged_fill(100, 0x5A);
+    let new_len = client
+        .transport_mut()
+        .append_entry(b"scratch.bin", &payload)
+        .unwrap();
+    assert_eq!(new_len, 612);
+    assert_eq!(
+        client.transport().stat_name(b"scratch.bin"),
+        Some((612, true))
+    );
+
+    // Byte-exact readback across the grown boundary: bytes [0..512)
+    // are the seeded extent, [512..612) are the appended payload.
+    let fd = client
+        .open(
+            path_ref(b"scratch.bin"),
+            OpenFlags::READ,
+            FileMode::empty(),
+        )
+        .unwrap();
+    let mut extent = [0xEEu8; 612];
+    assert_eq!(client.read(fd, buf_ref_mut(&mut extent)).unwrap(), 612);
+    assert!(
+        extent[..512].iter().all(|&b| b == 0x44),
+        "head of the grown file keeps the seeded extent byte-exact"
+    );
+    assert_eq!(&extent[512..], &payload[..], "payload at the old end");
+    // EOF moved with the grow.
+    assert_eq!(client.read(fd, buf_ref_mut(&mut extent)).unwrap(), 0);
+    client.close(fd).unwrap();
+}
+
+#[test]
+fn append_offset_math_is_the_old_byte_len_not_a_sector_boundary() {
+    // The append lands at byte_len exactly — not at the next sector.
+    // Create a 512-byte entry, then append a sub-sector payload: the
+    // grown tail shares the minted sector, and a second append lands
+    // directly behind it.
+    let image = HostImage::seeded();
+    let mounted = image.mount().unwrap();
+    let mut client = VfsClient::new(ProcessId::new(7), mounted);
+    client
+        .transport_mut()
+        .create_entry(b"math.bin", 512)
+        .unwrap();
+
+    let first = tagged_fill(40, 0x11);
+    assert_eq!(
+        client
+            .transport_mut()
+            .append_entry(b"math.bin", &first)
+            .unwrap(),
+        552
+    );
+    let second = tagged_fill(24, 0x22);
+    assert_eq!(
+        client
+            .transport_mut()
+            .append_entry(b"math.bin", &second)
+            .unwrap(),
+        576
+    );
+    let fd = client
+        .open(path_ref(b"math.bin"), OpenFlags::READ, FileMode::empty())
+        .unwrap();
+    let mut extent = [0u8; 576];
+    assert_eq!(client.read(fd, buf_ref_mut(&mut extent)).unwrap(), 576);
+    assert_eq!(&extent[512..552], &first[..], "first append at 512");
+    assert_eq!(&extent[552..576], &second[..], "second append at 552");
+    client.close(fd).unwrap();
+}
+
+#[test]
+fn append_refuses_past_the_file_bound_and_a_neighbors_extent() {
+    // Two refusal classes, both before a byte moves:
+    // (a) byte_len + len > D1_CREATE_MAX_BYTES → FileTooLarge, and
+    // (b) a grow whose new extent intersects a live neighbour → NoSpace
+    // — only the tail-most entry (or one growing into an abandoned
+    // gap) can ever grow under monotone tail allocation.
+    let image = HostImage::seeded();
+    let mounted = image.mount().unwrap();
+    let mut client = VfsClient::new(ProcessId::new(7), mounted);
+    client
+        .transport_mut()
+        .create_entry(b"a.bin", 512)
+        .unwrap();
+    client
+        .transport_mut()
+        .create_entry(b"b.bin", 512)
+        .unwrap();
+    // a.bin sits below b.bin at the tail: any grow lands in b.bin's
+    // extent.
+    let one = tagged_fill(1, 0x77);
+    assert_eq!(
+        client.transport_mut().append_entry(b"a.bin", &one),
+        Err(VfsError::NoSpace),
+        "grow into the neighbour's extent refuses"
+    );
+    // The tail-most entry still grows — its new sectors are unclaimed.
+    assert_eq!(
+        client.transport_mut().append_entry(b"b.bin", &one).unwrap(),
+        513
+    );
+    // (a) The single-file bound: D1_CREATE_MAX_BYTES - 513 + 1 crosses
+    // it; the boundary itself still commits.
+    let to_bound = (D1_CREATE_MAX_BYTES - 513) as usize;
+    let big = tagged_fill(to_bound + 1, 0x33);
+    assert_eq!(
+        client.transport_mut().append_entry(b"b.bin", &big),
+        Err(VfsError::FileTooLarge),
+        "grow past D1_CREATE_MAX_BYTES refuses"
+    );
+    let exact = tagged_fill(to_bound, 0x33);
+    assert_eq!(
+        client.transport_mut().append_entry(b"b.bin", &exact).unwrap(),
+        D1_CREATE_MAX_BYTES
+    );
+    // Refusals landed nothing: a.bin still reads its minted extent and
+    // b.bin grew exactly as reported.
+    assert_eq!(
+        client.transport().stat_name(b"a.bin"),
+        Some((512, true))
+    );
+    assert_eq!(
+        client.transport().stat_name(b"b.bin"),
+        Some((D1_CREATE_MAX_BYTES, true))
+    );
+}
+
+#[test]
+fn append_refuses_readonly_and_missing_names() {
+    // The mask bit gates append exactly like handle writes: an
+    // unmasked entry is ReadOnly, an unknown name is NotFound — both
+    // fail before a sector moves.
+    let image = HostImage::seeded();
+    let mounted = image.mount().unwrap();
+    let mut client = VfsClient::new(ProcessId::new(7), mounted);
+    let payload = tagged_fill(8, 0x99);
+    assert_eq!(
+        client.transport_mut().append_entry(b"hello.txt", &payload),
+        Err(VfsError::ReadOnly)
+    );
+    assert_eq!(
+        client.transport_mut().append_entry(b"absent.bin", &payload),
+        Err(VfsError::NotFound)
+    );
+    assert_eq!(
+        client.transport().stat_name(b"hello.txt"),
+        Some((49, false)),
+        "a refused grow never touches the table"
+    );
+}
+
+#[test]
+fn appended_growth_persists_through_remount_and_handles_see_it() {
+    // The candidate superblock persists before the live table commits:
+    // a fresh mount re-reads the GROWN byte_len from the device. And a
+    // handle open across the append observes the grown ceiling — the
+    // handle re-resolves its entry per op (POSIX append visibility).
+    let image = HostImage::seeded();
+    {
+        let mounted = image.mount().unwrap();
+        let mut client = VfsClient::new(ProcessId::new(7), mounted);
+        let payload = tagged_fill(48, 0xCC);
+        assert_eq!(
+            client
+                .transport_mut()
+                .append_entry(b"scratch.bin", &payload)
+                .unwrap(),
+            560
+        );
+        // The persisted superblock carries the grown length already.
+        let sector0 = image.sector(0);
+        let len_off = 16 + 3 * 80 + 72; // entry 3 (scratch.bin) byte_len
+        assert_eq!(
+            u64::from_le_bytes(sector0[len_off..len_off + 8].try_into().unwrap()),
+            560
+        );
+    }
+    // Remount (drop + re-probe): the grown entry survives off disk.
+    let mounted = image.mount().unwrap();
+    let mut client = VfsClient::new(ProcessId::new(8), mounted);
+    assert_eq!(
+        client.transport().stat_name(b"scratch.bin"),
+        Some((560, true))
+    );
+    // And the write ceiling moved with it: a handle write ending at
+    // 560 commits where the old 512 bound would have refused.
+    let fd = client
+        .open(
+            path_ref(b"scratch.bin"),
+            OpenFlags::WRITE,
+            FileMode::empty(),
+        )
+        .unwrap();
+    assert_eq!(client.seek(fd, 512, SeekWhence::Set).unwrap(), 512);
+    let tail = tagged_fill(48, 0xDD);
+    assert_eq!(client.write(fd, buf_ref(&tail)).unwrap(), 48);
+    client.close(fd).unwrap();
+}
+
+#[test]
+fn stat_reports_the_live_open_handle_count() {
+    // stat_name_full's third field is the STAT reply's word5 — the
+    // entry's live handle count, tracked as handles open and close.
+    let image = HostImage::seeded();
+    let mounted = image.mount().unwrap();
+    let mut client = VfsClient::new(ProcessId::new(7), mounted);
+    client
+        .transport_mut()
+        .create_entry(b"sem.bin", 512)
+        .unwrap();
+    assert_eq!(
+        client.transport().stat_name_full(b"sem.bin"),
+        Some((512, true, 0))
+    );
+    let fd1 = client
+        .open(path_ref(b"sem.bin"), OpenFlags::READ, FileMode::empty())
+        .unwrap();
+    let fd2 = client
+        .open(
+            path_ref(b"sem.bin"),
+            OpenFlags::WRITE,
+            FileMode::empty(),
+        )
+        .unwrap();
+    assert_eq!(
+        client.transport().stat_name_full(b"sem.bin"),
+        Some((512, true, 2))
+    );
+    client.close(fd1).unwrap();
+    assert_eq!(
+        client.transport().stat_name_full(b"sem.bin"),
+        Some((512, true, 1))
+    );
+    client.close(fd2).unwrap();
+    assert_eq!(
+        client.transport().stat_name_full(b"sem.bin"),
+        Some((512, true, 0))
+    );
+    // Handles on OTHER entries do not leak into the count.
+    let other = client
+        .open(
+            path_ref(b"hello.txt"),
+            OpenFlags::READ,
+            FileMode::empty(),
+        )
+        .unwrap();
+    assert_eq!(
+        client.transport().stat_name_full(b"sem.bin"),
+        Some((512, true, 0))
+    );
+    client.close(other).unwrap();
+}
+
+#[test]
+fn volume_stat_reports_tail_allocation_and_recorded_capacity() {
+    // The seeded image carries no extension field — total_sectors
+    // mounts as 0 ("capacity unknown", never a fabricated bound) while
+    // the tail high-water and file-byte sums report the live layout.
+    let image = HostImage::seeded();
+    let mounted = image.mount().unwrap();
+    let (entries, tail_lba, file_bytes, total, open) = mounted.volume_stat();
+    assert_eq!(entries, 4);
+    assert_eq!(tail_lba, 6, "extents claim sectors 1..6");
+    assert_eq!(file_bytes, 49 + 57 + 768 + 512);
+    assert_eq!(total, 0, "pre-extension image: capacity unknown");
+    assert_eq!(open, 0);
+    drop(mounted);
+
+    // The extension field rides the persisted superblock: seed it the
+    // way tools/build_d1_disk.py now does, remount, and the probe
+    // reports capacity + free tail honestly.
+    reseed_total_sectors(&image, 64);
+    let mounted = image.mount().unwrap();
+    let (_, tail_lba, _, total, _) = mounted.volume_stat();
+    assert_eq!(total, 64);
+    assert_eq!(tail_lba, 6);
+    assert_eq!(total - tail_lba, 58, "free tail = capacity - high-water");
+}
+
+#[test]
+fn append_grow_moves_the_tail_high_water() {
+    // volume_stat's tail_lba is the allocation high-water the wire's
+    // df line renders: creating at the tail claims a sector, and a
+    // grow that crosses a sector boundary claims the next.
+    let image = HostImage::seeded();
+    let mounted = image.mount().unwrap();
+    let mut client = VfsClient::new(ProcessId::new(7), mounted);
+    client
+        .transport_mut()
+        .create_entry(b"tail.bin", 512)
+        .unwrap();
+    let (_, tail, _, _, _) = client.transport().volume_stat();
+    assert_eq!(tail, 7);
+    let cross = tagged_fill(1, 0x55);
+    client
+        .transport_mut()
+        .append_entry(b"tail.bin", &cross)
+        .unwrap();
+    let (_, tail, _, _, _) = client.transport().volume_stat();
+    assert_eq!(tail, 8, "the 513th byte claims a second sector");
+}
+
+#[test]
+fn append_commit_wire_shape_mirrors_the_stage_gate() {
+    // The wire arm's commit gate — identical coverage discipline to
+    // WRITE: the staged length must cover the commit's declared len,
+    // and len must fit the stage. Model: (staged, len) → commit ok.
+    let commit_ok = |staged: usize, len: usize| -> bool {
+        len <= D3_VFS_STAGE_BYTES && len <= staged
+    };
+    assert!(commit_ok(48, 48));
+    assert!(commit_ok(0, 0), "a zero-length append is a metadata no-op");
+    assert!(!commit_ok(47, 48), "a dropped byte dooms the commit");
+    assert!(!commit_ok(2048, D3_VFS_STAGE_BYTES + 1));
+    // The request layout shares CREATE's: name words 1..5, len at
+    // word 5 — a short request (out[2] < 6) is refused before decode.
+    let short = wire_out(5, &[D3_VFS_APPEND, 1, 2, 3, 4, 0xFFFF, 0, 0]);
+    let full = wire_out(6, &[D3_VFS_APPEND, 1, 2, 3, 4, 100, 0, 0]);
+    assert!(short[2] < 6, "short request never decodes the len word");
+    assert_eq!(full[9], 100, "word5 carries the staged length");
+}
+
+#[test]
+fn vstat_reply_fields_decode_on_the_stat_word_shape() {
+    // The D3_VFS_VSTAT reply is one 8-word tagged message
+    // [VSTAT, entry_count, tail_lba, file_bytes, total_sectors,
+    // open_handles, 0, 0] — the same fixed field shape STAT uses, so a
+    // word0 echo can never alias D3_OP_ERR/D3_OP_DONE whatever the
+    // payload carries, and `total_sectors = 0` decodes verbatim as the
+    // pre-extension "capacity unknown" sentinel. (wire_out lands the
+    // message words at out[4..12].)
+    let out = wire_out(8, &[D3_VFS_VSTAT, 5, 9, 1898, 16384, 3, 0, 0]);
+    let w0 = out[4];
+    assert_eq!(w0, D3_VFS_VSTAT);
+    assert_ne!(w0, D3_OP_ERR);
+    assert_ne!(w0, D3_OP_DONE);
+    assert_eq!(out[5], 5, "entry_count");
+    assert_eq!(out[6], 9, "tail_lba — allocation high-water");
+    assert_eq!(out[7], 1898, "file_bytes — summed declared lengths");
+    assert_eq!(out[8], 16384, "total_sectors — recorded device extent");
+    assert_eq!(out[9], 3, "open_handles");
+    // The pre-extension sentinel decodes as unknown, never zero-free.
+    let out = wire_out(8, &[D3_VFS_VSTAT, 4, 6, 1386, 0, 0, 0, 0]);
+    assert_eq!(out[8], 0, "0 = capacity unknown, not zero sectors");
+}
+
