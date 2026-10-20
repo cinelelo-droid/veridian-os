@@ -10,7 +10,13 @@
 #
 # Usage (Git Bash, repo root of your worktree):
 #   tools/lane04-run-work-wsl2.sh [--label NAME] [--timeout SECS] \
-#       [--distro Ubuntu] [--lock-wait SECS]
+#       [--distro Ubuntu] [--lock-wait SECS] [--memory MiB]
+#
+# --memory MiB is forwarded to run-qemu-wsl2-kvm.sh (default 256 there).
+# The 96 MiB guest window plus a growing kernel BSS no longer fits the
+# 256 MiB envelope: with 256 KiB kernel stacks (64 MiB KERNEL_STACKS) a
+# 256 MiB VM exposes only ~70 MiB of order-10 PMM frames and the
+# linux-guest-96m prep dies at OutOfMemory("linux-guest-ram"). Use 512.
 #
 # Artifacts (same timestamp on all three):
 #   kernel/logs/lane04/wsl2-kvm-<label>-<ts>.serial.txt
@@ -27,6 +33,7 @@ lock_dir="$parent_dir/.lck-qemu"
 distro="Ubuntu"
 timeout_s=200
 lock_wait_s=900
+memory_mib=512
 label="work"
 
 while [[ $# -gt 0 ]]; do
@@ -35,7 +42,8 @@ while [[ $# -gt 0 ]]; do
         --timeout)   timeout_s="${2:?missing seconds}"; shift 2 ;;
         --distro)    distro="${2:?missing distro}"; shift 2 ;;
         --lock-wait) lock_wait_s="${2:?missing seconds}"; shift 2 ;;
-        -h|--help)   sed -n '2,22p' "${BASH_SOURCE[0]}"; exit 0 ;;
+        --memory)    memory_mib="${2:?missing MiB}"; shift 2 ;;
+        -h|--help)   sed -n '2,26p' "${BASH_SOURCE[0]}"; exit 0 ;;
         *) echo "[ERROR] unknown argument: $1" >&2; exit 1 ;;
     esac
 done
@@ -71,6 +79,7 @@ echo "[WSL2] session driver staged at /tmp/lane04-work-session.py"
 
 # --- launch QEMU (background) + drive the COM2 session -------------------
 ./tools/run-qemu-wsl2-kvm.sh --distro "$distro" --timeout "$timeout_s" \
+    --memory "$memory_mib" \
     --log "$serial_log" --com2-socket /tmp/lane04-com2.sock \
     > "$runner_log" 2>&1 &
 runner_pid=$!
