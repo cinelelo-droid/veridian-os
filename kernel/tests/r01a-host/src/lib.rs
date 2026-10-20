@@ -7419,6 +7419,13 @@ pub mod lane04_recv_stale_repair;
 #[cfg(test)]
 pub mod lane06_stack_guards;
 
+// Lane 09 (memory-mm): userspace heap alloc-error marker + scheduler
+// timer-admission refusal. Host-modelable pure helpers (decimal
+// formatter, stale-timer purge predicate) are mounted for truth-table
+// tests; the rest are source pins over kernel/libveridian/llm_agent.
+#[cfg(test)]
+pub mod lane09_heap_alloc;
+
 /// Facade for the kernel `irqmutex::IrqMutex` (lane-04 residual-wedge
 /// fix): on the kernel it is an irqsave `spin::Mutex`; on host the IRQ
 /// edge does not exist, so it forwards to the same mutual-exclusion

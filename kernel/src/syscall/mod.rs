@@ -44,10 +44,39 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
     /// C1 (PLAN-PHASE7 7.4): arm the R15 timeout before a blocking IPC
     /// wait; 0 (the pre-C1 contract) blocks forever.
-    fn arm_ipc_timeout_from_frame(frame: &SyscallFrame) {
-        if frame.r15 != 0 {
-            scheduler::arm_ipc_timeout(frame.r15);
+    ///
+    /// LANE-09 (heap-side exhaustion hardening): returns `false` when the
+    /// per-core timer queue cannot take the event even after a stale-entry
+    /// purge — the wait's bound cannot be honoured, so the caller must NOT
+    /// `block_current`; it returns `SYS_ERR_TIMER_EXHAUSTED` instead.
+    /// `arm_ipc_timeout` has already stamped `ipc_timed_out` on the
+    /// already-committed waiter, which makes its queue link stale to every
+    /// `is_live_waiter` gate; this arm then runs the same
+    /// generation-pinned `remove_timed_out_thread_from_ipc_queues` sweep
+    /// the deferred timeout purge uses (CAP_SPACE is legal here — no
+    /// CORE_QUEUES lock is held at dispatch level), so the refused wait
+    /// leaves no live link behind. `take_ipc_timeout` then CONSUMES the
+    /// mark — same dead-wait drain the real timeout resume runs (raced
+    /// `pending_ipc`/`reply_thread`/bit stores die with the wait) — so a
+    /// later unbounded wait cannot misread the leftover flag as a real
+    /// timeout.
+    fn arm_ipc_timeout_from_frame(frame: &SyscallFrame) -> bool {
+        if frame.r15 == 0 {
+            return true;
         }
+        if scheduler::arm_ipc_timeout(frame.r15) {
+            return true;
+        }
+        if let Some(idx) = scheduler::current_thread_idx() {
+            let generation =
+                scheduler::with_tcb_mut(idx, |tcb| tcb.generation).unwrap_or(0);
+            crate::cap::space::remove_timed_out_thread_from_ipc_queues(idx, generation);
+        }
+        scheduler::take_ipc_timeout();
+        crate::serial_println!(
+            "[MM] bounded wait refused: timer queue exhausted (SYS_ERR_TIMER_EXHAUSTED)"
+        );
+        false
     }
 
     /// C1: after a blocking wait resumes — true means the deadline fired:
@@ -558,7 +587,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         // frame with the reply result — the wake must return
                         // what the frame carries, never discard it.
                         unsafe { core::ptr::write_volatile(&mut frame.rax, 0) };
-                        arm_ipc_timeout_from_frame(frame);
+                        if !arm_ipc_timeout_from_frame(frame) {
+                            return SYS_ERR_TIMER_EXHAUSTED;
+                        }
                         scheduler::block_current(ThreadState::BlockedOnSend);
                         if ipc_timed_out() {
                             return SYS_ERR_IPC_TIMEOUT;
@@ -884,7 +915,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     r01b3_trace::event("RECV_ENQUEUE", &endpoint_cap, None, Some(receiver_idx));
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event("RECV_BLOCK", &endpoint_cap, None, Some(receiver_idx));
-                    arm_ipc_timeout_from_frame(frame);
+                    if !arm_ipc_timeout_from_frame(frame) {
+                        return SYS_ERR_TIMER_EXHAUSTED;
+                    }
                     scheduler::block_current(ThreadState::BlockedOnReceive);
                     if ipc_timed_out() {
                         return SYS_ERR_IPC_TIMEOUT;
@@ -2570,7 +2603,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     // the deadline is still observed: either the signal wins
                     // (word latched, waiter wakes with bits) or the expiry
                     // wins (timeout) — never both silently.
-                    arm_ipc_timeout_from_frame(frame);
+                    if !arm_ipc_timeout_from_frame(frame) {
+                        return SYS_ERR_TIMER_EXHAUSTED;
+                    }
                     scheduler::block_current(ThreadState::BlockedOnNotification);
                     if ipc_timed_out() {
                         return SYS_ERR_IPC_TIMEOUT;
@@ -3759,7 +3794,16 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             });
                             return SYS_ERR_IPC_PEER_DEAD;
                         }
-                        arm_ipc_timeout_from_frame(frame);
+                        if !arm_ipc_timeout_from_frame(frame) {
+                            // The reply-wait pairing was already published
+                            // (state + reply_thread) — roll it back exactly
+                            // like the PEER_DEAD arm above before refusing.
+                            scheduler::with_tcb_mut(sender_idx, |tcb| {
+                                tcb.reply_thread = None;
+                                tcb.state = ThreadState::Running;
+                            });
+                            return SYS_ERR_TIMER_EXHAUSTED;
+                        }
                         // C2-D3 (feature `pi-inheritance`): the caller now
                         // reply-waits on the receiver — publish the donation.
                         #[cfg(feature = "pi-inheritance")]
@@ -3914,7 +3958,16 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     });
                                     return SYS_ERR_IPC_PEER_DEAD;
                                 }
-                                arm_ipc_timeout_from_frame(frame);
+                                if !arm_ipc_timeout_from_frame(frame) {
+                                    // Same rollback as the PEER_DEAD arm:
+                                    // the published reply-wait pairing dies
+                                    // with the refused wait.
+                                    scheduler::with_tcb_mut(sender_idx, |tcb| {
+                                        tcb.reply_thread = None;
+                                        tcb.state = ThreadState::Running;
+                                    });
+                                    return SYS_ERR_TIMER_EXHAUSTED;
+                                }
                                 // C2-D3 (feature `pi-inheritance`): the caller
                                 // now reply-waits on the receiver — publish
                                 // the donation.
@@ -3981,8 +4034,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     });
                     match result {
                         Some(SendResult::Blocked) => {
-                            break 'rendezvous {
-                                arm_ipc_timeout_from_frame(frame);
+                            break 'rendezvous ({
+                                if !arm_ipc_timeout_from_frame(frame) {
+                                    return SYS_ERR_TIMER_EXHAUSTED;
+                                }
                                 scheduler::block_current(ThreadState::BlockedOnSend);
                                 if ipc_timed_out() {
                                     return SYS_ERR_IPC_TIMEOUT;
@@ -4004,7 +4059,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     Some(err) => err,
                                     None => unsafe { core::ptr::read_volatile(&frame.rax) },
                                 }
-                            };
+                            });
                         }
                         Some(SendResult::Delivered { .. }) => {
                             // A receiver queued between the drain loop's last
@@ -4182,7 +4237,12 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     scheduler::with_tcb_mut(server_idx, |tcb| {
                         tcb.reply_thread = Some(tx_idx);
                     });
-                    arm_ipc_timeout_from_frame(frame);
+                    if !arm_ipc_timeout_from_frame(frame) {
+                        // The re-published reply pin stays installed — it is
+                        // the correct resting state for a deferred reply a
+                        // retrying SYS_REPLY_RECV can still complete.
+                        return SYS_ERR_TIMER_EXHAUSTED;
+                    }
                     scheduler::block_current(ThreadState::BlockedOnReceive);
                     if ipc_timed_out() {
                         return SYS_ERR_IPC_TIMEOUT;
@@ -4593,7 +4653,16 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         scheduler::unblock_thread_at(tx_idx, Some(tx_gen), |e| {
                             e.tcb.reply_thread == Some(server_idx)
                         });
-                        arm_ipc_timeout_from_frame(frame);
+                        if !arm_ipc_timeout_from_frame(frame) {
+                            // The recv-queue link is already swept by the
+                            // arm helper; the pre-set BlockedOnReceive state
+                            // is rolled back so the refused wait leaves this
+                            // server Running with nothing parked.
+                            scheduler::with_tcb_mut(server_idx, |tcb| {
+                                tcb.state = ThreadState::Running;
+                            });
+                            return SYS_ERR_TIMER_EXHAUSTED;
+                        }
                         scheduler::block_current(ThreadState::BlockedOnReceive);
                         if ipc_timed_out() {
                             return SYS_ERR_IPC_TIMEOUT;
@@ -4842,7 +4911,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             message.words[0]
                         }
                         ReceiveResult::Blocked => {
-                            arm_ipc_timeout_from_frame(frame);
+                            if !arm_ipc_timeout_from_frame(frame) {
+                                return SYS_ERR_TIMER_EXHAUSTED;
+                            }
                             scheduler::block_current(ThreadState::BlockedOnReceive);
                             if ipc_timed_out() {
                                 return SYS_ERR_IPC_TIMEOUT;
@@ -5118,7 +5189,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         }
                     }
                     ReceiveResult::Blocked => {
-                        arm_ipc_timeout_from_frame(frame);
+                        if !arm_ipc_timeout_from_frame(frame) {
+                            return SYS_ERR_TIMER_EXHAUSTED;
+                        }
                         scheduler::block_current(ThreadState::BlockedOnReceive);
                         if ipc_timed_out() {
                             return SYS_ERR_IPC_TIMEOUT;
