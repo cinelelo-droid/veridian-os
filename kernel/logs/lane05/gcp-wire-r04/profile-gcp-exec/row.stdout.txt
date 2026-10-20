@@ -1,0 +1,82 @@
+[CI-BOOT-SMOKE] ====================================================
+[CI-BOOT-SMOKE]  VeridianOS headless boot-smoke gate
+[CI-BOOT-SMOKE]  worktree: C:\Users\leo1l\Haze\repos\veridian-wt\lane05
+[CI-BOOT-SMOKE]  logs:     C:\Users\leo1l\Haze\repos\veridian-wt\lane05\target\ci\profile-gcp-exec
+[CI-BOOT-SMOKE] ====================================================
+[CI-BOOT-SMOKE] markers: literal +1 '[BOOT] VeridianOS Bootloader'
+[CI-BOOT-SMOKE] markers: literal +1 '[KERN] VeridianOS boot'
+[CI-BOOT-SMOKE] markers: literal +1 '[KERN] BootInfo validated'
+[CI-BOOT-SMOKE] markers: literal +1 '[KERN] Memory management initialized'
+[CI-BOOT-SMOKE] markers: literal +1 '[GCP-MBOX] exec mailbox page at phys'
+[CI-BOOT-SMOKE] markers: literal +1 'VeridianOS Phase V: Userland Transition'
+[CI-BOOT-SMOKE] markers: literal +1 '[KERN] Found initramfs'
+[CI-BOOT-SMOKE] markers: literal +1 '[LOADER] Process spawned and scheduled'
+[CI-BOOT-SMOKE] markers: literal +1 '[GCP-BRIDGE] COM2 probed; channel armed'
+[CI-BOOT-SMOKE] markers: literal +1 '[SCHED] Scheduler started'
+[CI-BOOT-SMOKE] markers: literal +1 '[GCP-BRIDGE] peer HELLO accepted; session Ready'
+[CI-BOOT-SMOKE] markers: literal +1 '[GCP-BRIDGE] EXEC_COMMAND deferred to agent'
+[CI-BOOT-SMOKE] markers: literal +1 '[gcp-agent] argv='
+[CI-BOOT-SMOKE] markers: literal +1 '[hello] argv='
+[CI-BOOT-SMOKE] markers: literal +1 '[hello] self-tcb cap released'
+[CI-BOOT-SMOKE] markers: literal +1 '[gcp-agent] child exit-notify popped'
+[CI-BOOT-SMOKE] markers: literal +1 '[gcp-agent] child exited'
+[CI-BOOT-SMOKE] markers: literal +1 'status=exited exit=0'
+[CI-BOOT-SMOKE] markers: literal +1 '[GCP-BRIDGE] exec result frame on wire'
+[CI-BOOT-SMOKE] markers: gating on 19 ordered marker(s) via -Markers
+[CI-BOOT-SMOKE] kernel features: gcp-serial,gcp-exec (forwarded to kernel build)
+[CI-BOOT-SMOKE] gcp drive: host driver C:\Users\leo1l\Haze\repos\veridian-wt\lane05\tools\gcp-bridge-drive.ps1 (COM2 -> TCP chardev)
+[CI-BOOT-SMOKE] QEMU: C:\Program Files\qemu\qemu-system-x86_64.exe
+[CI-BOOT-SMOKE] OVMF: present
+[CI-BOOT-SMOKE] build: create-disk.ps1 -BuildMode debug -KernelFeatures 'gcp-serial,gcp-exec' (cap 240s)
+[CI-BOOT-SMOKE] build: OK in 24,3s
+[CI-BOOT-SMOKE] gcp drive: COM2 -> tcp:127.0.0.1:50444 (server,nowait)
+[CI-BOOT-SMOKE] qemu: launching (cap 300s, serial -> C:\Users\leo1l\Haze\repos\veridian-wt\lane05\target\ci\profile-gcp-exec\boot-smoke.serial.log)
+[CI-BOOT-SMOKE] qemu: C:\Program Files\qemu\qemu-system-x86_64.exe -m 256M -monitor none -no-reboot -no-shutdown -serial file:C:/Users/leo1l/Haze/repos/veridian-wt/lane05/target/ci/profile-gcp-exec/boot-smoke.serial.log -chardev socket,id=gcp1,host=127.0.0.1,port=50444,server=on,wait=off -serial chardev:gcp1 -bios C:\Users\leo1l\Haze\repos\veridian-wt\lane05\target\ovmf\OVMF.fd -drive format=raw,file=fat:rw:C:\Users\leo1l\Haze\repos\veridian-wt\lane05\target\esp -display none -cpu qemu64,+nx -smp 4
+[CI-BOOT-SMOKE] gcp drive: host driver pid 34248 -> C:\Users\leo1l\Haze\repos\veridian-wt\lane05\target\ci\profile-gcp-exec\gcp-drive.log
+[GCP-DRIVE] connecting 127.0.0.1:50444 (deadline 300s)
+[GCP-DRIVE] connected to COM2 socket
+[CI-BOOT-SMOKE] marker 1/19 @3,9s: [BOOT] VeridianOS Bootloader
+[CI-BOOT-SMOKE] marker 2/19 @7,9s: [KERN] VeridianOS boot
+[CI-BOOT-SMOKE] marker 3/19 @8,0s: [KERN] BootInfo validated
+[CI-BOOT-SMOKE] marker 4/19 @9,6s: [KERN] Memory management initialized
+[CI-BOOT-SMOKE] marker 5/19 @9,7s: [GCP-MBOX] exec mailbox page at phys
+[CI-BOOT-SMOKE] marker 6/19 @9,9s: VeridianOS Phase V: Userland Transition
+[CI-BOOT-SMOKE] marker 7/19 @10,5s: [KERN] Found initramfs
+[CI-BOOT-SMOKE] marker 8/19 @12,3s: [LOADER] Process spawned and scheduled
+[CI-BOOT-SMOKE] marker 9/19 @12,4s: [GCP-BRIDGE] COM2 probed; channel armed
+[CI-BOOT-SMOKE] marker 10/19 @12,4s: [SCHED] Scheduler started[GCP-DRIVE] supervisor HELLO: role=1 epoch=1 features=0x100000001 max_msg=8192
+
+[GCP-DRIVE] guest HELLO sent: features=0x100000001 epoch=1 bytes=120
+[GCP-DRIVE] EXEC_COMMAND sent: req=0x1ebc0001 token=0xa1e21001 argv='/sbin/hello foo bar' bytes=110
+[CI-BOOT-SMOKE] marker 11/19 @13,7s: [GCP-BRIDGE] peer HELLO accepted; session Ready
+[CI-BOOT-SMOKE] marker 12/19 @15,4s: [GCP-BRIDGE] EXEC_COMMAND deferred to agent
+[CI-BOOT-SMOKE] marker 13/19 @15,6s: [gcp-agent] argv=
+[CI-BOOT-SMOKE] marker 14/19 @57,6s: [hello] argv=
+[CI-BOOT-SMOKE] marker 15/19 @57,6s: [hello] self-tcb cap released
+[CI-BOOT-SMOKE] marker 16/19 @61,9s: [gcp-agent] child exit-notify popped
+[CI-BOOT-SMOKE] marker 17/19 @62,0s: [gcp-agent] child exited
+[GCP-DRIVE] response: type=0x8000 flags=0x15 req=0x1ebc0001 status=0 plen=32
+[CI-BOOT-SMOKE] marker 18/19 @63,4s: status=exited exit=0
+[CI-BOOT-SMOKE] marker 19/19 @63,5s: [GCP-BRIDGE] exec result frame on wire[GCP-DRIVE] result{ token=0xa1e21001 exit=0 term=1 signal=0 errno=0 term_flags=0 out=0 err=0 }
+
+[GCP-DRIVE] real exec verified: whitelisted '/sbin/hello' ran and exited with real status 0
+[GCP-DRIVE] EXEC_COMMAND sent (non-whitelisted): req=0x1ebc0002 argv0='/sbin/vgcp-nop'
+[GCP-DRIVE] response: type=0x8000 flags=0x15 req=0x1ebc0002 status=0 plen=32
+[GCP-DRIVE] result{ token=0xa1e21002 exit=-1 term=3 signal=0 errno=13 term_flags=0 out=0 err=0 }
+[GCP-DRIVE] whitelist refusal verified: non-whitelisted argv0 got LaunchDenied/EACCES
+[GCP-DRIVE] EXEC_COMMAND sent (oversize args, 602B tail): req=0x1ebc0003
+[GCP-DRIVE] response: type=0x8000 flags=0x15 req=0x1ebc0003 status=0 plen=32
+[GCP-DRIVE] result{ token=0xa1e21003 exit=-1 term=3 signal=0 errno=7 term_flags=0 out=0 err=0 }
+[GCP-DRIVE] oversize-arg refusal verified: LaunchDenied/E2BIG (tail > 512B bound)
+[GCP-DRIVE] verdict=PASS mode=realexec req=0x1ebc0001 exit=0 term=Exited refusal=EACCES oversize=E2BIG attempts=1 responses=3
+[CI-BOOT-SMOKE] gcp drive: host verdict = PASS
+[CI-BOOT-SMOKE] qemu: stopping pid 41380
+
+[CI-BOOT-SMOKE] ------------------------------------------------------------
+[CI-BOOT-SMOKE] RESULT: PASS
+[CI-BOOT-SMOKE] detail: all 19 ordered markers observed; GCP wire driver verdict=PASS (HELLO + EXEC_COMMAND over COM2 chardev)
+[CI-BOOT-SMOKE] exit code: 0
+[CI-BOOT-SMOKE] markers: 19/19 ordered
+[CI-BOOT-SMOKE] serial log: C:\Users\leo1l\Haze\repos\veridian-wt\lane05\target\ci\profile-gcp-exec\boot-smoke.serial.log
+[CI-BOOT-SMOKE] timing: build 24,3s + boot 63,5s = gate 87,8s; total incl. lock waits 95,5s
+[CI-BOOT-SMOKE] ------------------------------------------------------------
