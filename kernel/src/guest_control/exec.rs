@@ -271,6 +271,33 @@ pub fn encode_exec_output_frame(
 
 // ─── Inbound classification and stub dispatch ───────────────────────────
 
+/// Maximum argv[0] bytes a deferred command carries — the whitelist
+/// names initramfs members only, so a longer program token can never
+/// resolve; it is refused `EACCES` by the transport binding.
+pub const DEFERRED_ARGV0_MAX: usize = 64;
+
+/// An admitted `EXEC_COMMAND` parked for the transport binding to
+/// fulfill asynchronously (lane-05 round-2: the COM2 bridge forwards
+/// these to the init-side agent over the exec mailbox page).
+///
+/// The channel records the command instead of answering the stub when
+/// `GuestChannel::set_exec_deferred` is on — the binding then either
+/// pushes it to the mailbox (whitelisted argv0) or immediately answers
+/// a typed refusal via [`GuestChannel::respond_exec_result`].
+#[derive(Clone, Copy, Debug)]
+pub struct DeferredExec {
+    /// Header correlation id the terminal response must echo.
+    pub request_id: u64,
+    /// `exec_token` the `ExecResultPayload` must echo.
+    pub exec_token: u64,
+    /// Caller-requested execution bound (`0` = executor default).
+    pub timeout_ms: u32,
+    /// Valid bytes in `argv0`.
+    pub argv0_len: usize,
+    /// argv[0] program token, bounded.
+    pub argv0: [u8; DEFERRED_ARGV0_MAX],
+}
+
 /// One decoded exec-extension frame, payload-validated.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ExecInbound<'a> {

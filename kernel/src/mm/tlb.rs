@@ -128,6 +128,11 @@ const R01D_CONCURRENT_AP3_VA: u64 = R01D_TEST_VA + 0x3000;
 const R01D_FILL: u64 = 1;
 #[cfg(feature = "r01d-tlb-ack")]
 const R01D_VERIFY: u64 = 2;
+
+/// LANE-09 probe VA in the same scratch region the R0.1D fixtures use —
+/// its own page so the probe profile can run without r01d-tlb-ack.
+#[cfg(feature = "lane09-map-shootdown-probe")]
+const LANE09_PROBE_VA: u64 = 0xFFFF_FF00_4000_5000;
 #[cfg(feature = "r01d-tlb-ack")]
 const R01D_DUPLICATE: u64 = 3;
 #[cfg(feature = "r01d-tlb-ack")]
@@ -154,7 +159,7 @@ static R01D_CONCURRENT_AP3_ATTEMPTED: AtomicBool = AtomicBool::new(false);
 static R01D_CONCURRENT_AP3_DONE: AtomicBool = AtomicBool::new(false);
 #[cfg(feature = "r01d-tlb-ack")]
 static R01D_CONCURRENT_AP3_FRAME: AtomicU64 = AtomicU64::new(0);
-#[cfg(feature = "r01d-tlb-ack-timeout")]
+#[cfg(any(feature = "r01d-tlb-ack-timeout", feature = "lane09-map-shootdown-probe"))]
 static R01D_TEST_WITHHOLD_CPU: AtomicU64 = AtomicU64::new(u64::MAX);
 
 /// Read the raw hardware APIC identity; it is never an array index.
@@ -405,6 +410,8 @@ pub fn flush_vspace_invalidations_batched(
 /// IPI context: acquire the published request, invalidate locally, then emit
 /// at most one bit for the request ID.  No lock or serial logging is used here.
 pub fn handle_tlb_shootdown_ipi() {
+    #[cfg(feature = "lane06-irq-stack-probe")]
+    crate::irq_probe::sample();
     let cpu = current_cpu_index();
     #[cfg(feature = "r01e-tcb-pf-diagnostic")]
     if cpu < MAX_ONLINE_TLB_CPUS {
@@ -429,7 +436,7 @@ pub fn handle_tlb_shootdown_ipi() {
     if cpu < MAX_ONLINE_TLB_CPUS {
         R01E_TLB_HANDLER_STAGE[cpu].store(2, Ordering::Relaxed);
     }
-    #[cfg(feature = "r01d-tlb-ack-timeout")]
+    #[cfg(any(feature = "r01d-tlb-ack-timeout", feature = "lane09-map-shootdown-probe"))]
     if R01D_TEST_WITHHOLD_CPU.load(Ordering::Acquire) == cpu as u64 {
         return;
     }
@@ -817,6 +824,63 @@ pub fn run_r01d_timeout_smoke() -> ! {
         }
         other => panic!("[R01D] timeout fixture produced unsafe result: {:?}", other),
     }
+}
+
+/// LANE-09 guest-reachable fix probe — a REAL post-map shootdown timeout
+/// through `map_page` on the kernel VSpace (its CR3 is active on every
+/// CPU, so AP3 lands in the target mask). AP3's ACK is withheld through
+/// the same injection arm as `r01d-tlb-ack-timeout`. Pre-fix this path
+/// panicked ("[TLB] map shootdown failed before mapping became
+/// reclaimable"); post-fix it must return `MapError::ShootdownFailed`,
+/// roll the leaf back, and keep booting. Emits an ordered [LANE09]
+/// marker chain; non-terminal — the normal boot chain is the liveness
+/// proof. `verdict=FAIL`-absence + verdict=PASS assert the outcome.
+#[cfg(feature = "lane09-map-shootdown-probe")]
+pub fn run_lane09_map_shootdown_probe() {
+    let ap3 = 3usize;
+    crate::serial_println!("[LANE09] map-shootdown: begin");
+    if ONLINE_TLB_CPUS.load(Ordering::Acquire) & (1 << ap3) == 0 {
+        crate::serial_println!("[LANE09] map-shootdown: AP3 offline; verdict=SKIP");
+        return;
+    }
+    crate::serial_println!("[LANE09] map-shootdown: AP3-ACK-withhold armed");
+    let frame = crate::mm::pmm::PMM
+        .lock()
+        .allocate(0)
+        .expect("[LANE09] map-shootdown frame allocation");
+    let va = VirtAddr::new(LANE09_PROBE_VA);
+    let mut vmm = crate::mm::vmm::VMM.lock();
+    debug_assert!(
+        vmm.translate(va).is_none(),
+        "[LANE09] probe VA must start unmapped"
+    );
+    R01D_TEST_WITHHOLD_CPU.store(ap3 as u64, Ordering::Release);
+    let result = vmm.map_page(va, frame, crate::mm::vmm::PageFlags::KERNEL_DATA);
+    R01D_TEST_WITHHOLD_CPU.store(u64::MAX, Ordering::Release);
+    match result {
+        Err(crate::mm::vmm::MapError::ShootdownFailed(TlbShootdownError::TimedOut {
+            target_mask,
+            ..
+        })) if target_mask & (1 << ap3) != 0 => {
+            crate::serial_println!(
+                "[LANE09] map-shootdown: refused typed MapError.ShootdownFailed"
+            );
+            assert!(
+                vmm.translate(va).is_none(),
+                "[LANE09] map-shootdown refusal left a present PTE - rollback broken"
+            );
+            crate::serial_println!("[LANE09] map-shootdown: leaf rolled back");
+        }
+        other => panic!(
+            "[LANE09] map-shootdown probe produced unsafe result: {:?}",
+            other
+        ),
+    }
+    drop(vmm);
+    // `frame` is retained per the ShootdownFailed contract — AP3 may hold
+    // a stale translation of the probe VA, so reclaiming is forbidden.
+    crate::serial_println!("[LANE09] map-shootdown: frame retained per contract");
+    crate::serial_println!("[LANE09] map-shootdown: verdict=PASS");
 }
 
 #[cfg(feature = "r01d-tlb-ack")]

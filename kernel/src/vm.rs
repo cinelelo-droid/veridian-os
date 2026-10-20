@@ -315,13 +315,45 @@ pub enum VmBackendState {
     #[cfg(feature = "hypervisor-vmx")]
     Vmx {
         caps: crate::arch::x86_64::vmx::VmxCapabilities,
+        /// §2.1 intercept bitmap pages (MSR bitmap + I/O bitmaps A/B),
+        /// owned per `Vm` and shared by every vCPU's VMCS pointers.
+        intercepts: crate::arch::x86_64::vmx::VmxInterceptBitmaps,
     },
     #[cfg(feature = "hypervisor-svm")]
     Svm {
         caps: crate::arch::x86_64::svm::SvmCapabilities,
         /// Next ASID to hand to a new `Vcpu` (1-based; 0 is host-reserved).
         next_asid: u32,
+        /// §2.1 intercept bitmap blocks (IOPM order-2, MSRPM order-1),
+        /// named by every vCPU's VMCB `IOPM_BASE_PA`/`MSRPM_BASE_PA`.
+        intercepts: crate::arch::x86_64::svm::SvmInterceptBitmaps,
     },
+    /// Host-test seam (r01a-host only): a `Vm` whose "backend" is a pair
+    /// of real-shaped bitmap buffers — `msr_map` covers the largest map
+    /// (SVM MSRPM, 8 KiB; the VMX layout uses its first 4 KiB) and
+    /// `io_map` carries the SVM IOPM window, or the VMX A/B pages as
+    /// halves (`[..4096]` = A, `[4096..]` = B). `layout` selects which
+    /// backend's indexing math `set_msr_intercept`/`set_io_intercept`
+    /// program, so host tests run the same validate → program → record
+    /// path a hardware-bound `Vm` takes. Like `ModelOnly`, it is never
+    /// installed by `SYS_VM_CREATE`.
+    #[cfg(test)]
+    HostBitmaps {
+        layout: HostBitmapLayout,
+        msr_map: [u8; 8192],
+        io_map: [u8; 8192],
+    },
+}
+
+/// Bitmap layout selector for the [`VmBackendState::HostBitmaps`] test
+/// seam — which backend's indexing math the intercept setters apply.
+#[cfg(test)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HostBitmapLayout {
+    /// VMX MSR bitmap (4 KiB natural-width halves) + I/O bitmaps A/B.
+    Vmx,
+    /// SVM MSRPM (8 KiB, 2 bits per MSR) + IOPM (8 KiB consulted window).
+    Svm,
 }
 
 /// Vcpu-level backend payload: the execution context page (§1.2 —
@@ -721,6 +753,70 @@ pub const fn gmap_perms_from_bits(bits: u64) -> Result<u8, VmmError> {
     Ok((bits & 0x7) as u8)
 }
 
+// ─── §2.1 intercept-bitmap plumbing ─────────────────────────────────────
+
+/// Decode the I/O intercept tracker into `(port, span)` pairs for the
+/// rebuild step. Every stored record passed `set_io_intercept`'s
+/// validation, so the decode is infallible — the bitmap layer still
+/// re-checks the span (defense in depth, never a caller fault).
+#[cfg(any(
+    test,
+    feature = "hypervisor-vmx",
+    feature = "hypervisor-svm"
+))]
+fn decode_io_spans(
+    records: &heapless::Vec<(u16, u8), MAX_IO_INTERCEPTS>,
+) -> heapless::Vec<(u16, u8), MAX_IO_INTERCEPTS> {
+    let mut spans: heapless::Vec<(u16, u8), MAX_IO_INTERCEPTS> = heapless::Vec::new();
+    for &(p, f) in records.iter() {
+        let s = (f & (crate::syscall::IO_INTERCEPT_SIZE_MASK as u8))
+            >> (crate::syscall::IO_INTERCEPT_SIZE_SHIFT as u8);
+        // Tracker capacity is the vec's own capacity; push cannot fail.
+        let _ = spans.push((p, s));
+    }
+    spans
+}
+
+/// §2.1 typed-error mapping for MSR bitmap programming. Coverage faults
+/// are caller-visible (`InvalidMsr`); a short window or a corrupt record
+/// is an allocation/tracker invariant breach — `ProbeFailed`, never
+/// silently ignored.
+#[cfg(any(
+    test,
+    feature = "hypervisor-vmx",
+    feature = "hypervisor-svm"
+))]
+fn msr_bitmap_error(
+    err: crate::arch::x86_64::intercept_bitmaps::InterceptBitmapError,
+) -> VmmError {
+    use crate::arch::x86_64::intercept_bitmaps::InterceptBitmapError as E;
+    match err {
+        E::MsrOutOfCoverage => VmmError::InvalidMsr,
+        E::BitmapTooShort | E::PortSpanOverflow | E::BadRecordSpan => {
+            VmmError::ProbeFailed("msr bitmap invariant")
+        }
+    }
+}
+
+/// §2.1 typed-error mapping for I/O bitmap programming: span overflow is
+/// caller-visible (`InvalidPort`); the rest are invariant breaches.
+#[cfg(any(
+    test,
+    feature = "hypervisor-vmx",
+    feature = "hypervisor-svm"
+))]
+fn io_bitmap_error(
+    err: crate::arch::x86_64::intercept_bitmaps::InterceptBitmapError,
+) -> VmmError {
+    use crate::arch::x86_64::intercept_bitmaps::InterceptBitmapError as E;
+    match err {
+        E::PortSpanOverflow => VmmError::InvalidPort,
+        E::BitmapTooShort | E::MsrOutOfCoverage | E::BadRecordSpan => {
+            VmmError::ProbeFailed("io bitmap invariant")
+        }
+    }
+}
+
 impl VmObject {
     /// §2.4 `Vm::inject_interrupt(vector)` — deliver a virtual interrupt.
     /// Sets the abstract `irq_injection` latch and applies the backend field
@@ -763,10 +859,14 @@ impl VmObject {
         }
     }
 
-    /// §2.1 `Vm::set_msr_intercept(msr, flags)`. The common layer records
-    /// the request and, for ModelOnly, succeeds. SVM/VMX per-MSR bitmap
-    /// indexing is not yet implemented in A2; these backends return a typed
-    /// unsupported error instead of a silent no-op.
+    /// §2.1 `Vm::set_msr_intercept(msr, flags)`. The common layer validates
+    /// and records the request, then programs the backend's per-MSR
+    /// permission bitmap: VMX's 4 KiB MSR bitmap (read/write halves) or
+    /// SVM's MSRPM (two bits per MSR) via
+    /// `crate::arch::x86_64::intercept_bitmaps`. Programming happens
+    /// BEFORE the tracker mutates so a coverage refusal (an MSR outside
+    /// the backend's windows — e.g. `0xC001_xxxx` on VMX) leaves no
+    /// half-applied record. `ModelOnly` records only.
     pub fn set_msr_intercept(&mut self, msr: u32, flags: u8) -> Result<(), VmmError> {
         if (flags & !0x3) != 0 {
             return Err(VmmError::InvalidMsr);
@@ -779,21 +879,39 @@ impl VmObject {
         if msr == 0x00000000 {
             return Err(VmmError::InvalidMsr);
         }
-        // Fail-closed: decide backend support before mutating model state
-        // so an unsupported backend does not leave a half-applied record.
-        match &self.backend_state {
+        // Fail-closed: program the hardware map before mutating the
+        // record so an out-of-coverage MSR leaves no half-applied state.
+        // Each direction bit is set iff the record requests it — updating
+        // a record re-programs both directions exactly.
+        match &mut self.backend_state {
             VmBackendState::ModelOnly => {}
             #[cfg(feature = "hypervisor-vmx")]
-            VmBackendState::Vmx { .. } => {
-                return Err(VmmError::UnsupportedBackendFeature(
-                    "per-MSR bitmap indexing not implemented in A2",
-                ));
+            VmBackendState::Vmx { intercepts, .. } => {
+                intercepts
+                    .program_msr(msr, read, write)
+                    .map_err(msr_bitmap_error)?;
             }
             #[cfg(feature = "hypervisor-svm")]
-            VmBackendState::Svm { .. } => {
-                return Err(VmmError::UnsupportedBackendFeature(
-                    "per-MSR bitmap indexing not implemented in A2",
-                ));
+            VmBackendState::Svm { intercepts, .. } => {
+                intercepts
+                    .program_msr(msr, read, write)
+                    .map_err(msr_bitmap_error)?;
+            }
+            #[cfg(test)]
+            VmBackendState::HostBitmaps {
+                layout, msr_map, ..
+            } => {
+                use crate::arch::x86_64::intercept_bitmaps as ib;
+                match layout {
+                    HostBitmapLayout::Vmx => {
+                        ib::vmx_msr_program(msr_map, msr, read, write)
+                            .map_err(msr_bitmap_error)?;
+                    }
+                    HostBitmapLayout::Svm => {
+                        ib::svm_msrpm_program(msr_map, msr, read, write)
+                            .map_err(msr_bitmap_error)?;
+                    }
+                }
             }
             #[allow(unreachable_patterns)]
             _ => return Err(VmmError::BackendNotCompiled("no vm backend compiled")),
@@ -810,8 +928,16 @@ impl VmObject {
         Ok(())
     }
 
-    /// §2.1 `Vm::set_io_intercept(port, flags)`. Same staged/unsupported
-    /// split as `set_msr_intercept`.
+    /// §2.1 `Vm::set_io_intercept(port, flags)`. Same validate-then-record
+    /// shape as `set_msr_intercept`; the backend step REBUILDS the port
+    /// window from the full record set (`intercept_bitmaps::vmx_io_rebuild`
+    /// / `svm_iopm_rebuild`) rather than patching single bits — the
+    /// programmed map then equals the union of recorded spans exactly:
+    /// updating a record *shrinks* coverage, overlapping records union,
+    /// and the tracker stays the source of truth the bitmap derives from.
+    /// Hardware granularity is per-port: the record's IN/OUT direction
+    /// bits are policy the exit path enforces post-exit (the bitmap can
+    /// only express "intercept this port").
     pub fn set_io_intercept(&mut self, port: u16, flags: u8) -> Result<(), VmmError> {
         if (flags & !0x1f) != 0 {
             return Err(VmmError::InvalidPort);
@@ -835,24 +961,6 @@ impl VmObject {
         if port_end > 0x10000 {
             return Err(VmmError::InvalidPort);
         }
-        // Fail-closed: decide backend support before mutating model state.
-        match &self.backend_state {
-            VmBackendState::ModelOnly => {}
-            #[cfg(feature = "hypervisor-vmx")]
-            VmBackendState::Vmx { .. } => {
-                return Err(VmmError::UnsupportedBackendFeature(
-                    "per-port I/O bitmap indexing not implemented in A2",
-                ));
-            }
-            #[cfg(feature = "hypervisor-svm")]
-            VmBackendState::Svm { .. } => {
-                return Err(VmmError::UnsupportedBackendFeature(
-                    "per-port I/O bitmap indexing not implemented in A2",
-                ));
-            }
-            #[allow(unreachable_patterns)]
-            _ => return Err(VmmError::BackendNotCompiled("no vm backend compiled")),
-        }
         if self.io_intercepts.iter().any(|(p, _)| *p == port) {
             let pos = self.io_intercepts.iter().position(|(p, _)| *p == port).unwrap();
             self.io_intercepts[pos].1 = flags;
@@ -860,6 +968,40 @@ impl VmObject {
             self.io_intercepts
                 .push((port, flags))
                 .map_err(|_| VmmError::OutOfMemory("io intercept tracker"))?;
+        }
+        // Program: rebuild the port window from the now-current record
+        // set (the tracker is the source of truth the bitmap derives
+        // from). Every stored record passed the same validation above,
+        // so a rebuild failure here is a window/corruption invariant,
+        // never caller input.
+        match &mut self.backend_state {
+            VmBackendState::ModelOnly => {}
+            #[cfg(feature = "hypervisor-vmx")]
+            VmBackendState::Vmx { intercepts, .. } => {
+                let spans = decode_io_spans(&self.io_intercepts);
+                intercepts.rebuild_io(&spans).map_err(io_bitmap_error)?;
+            }
+            #[cfg(feature = "hypervisor-svm")]
+            VmBackendState::Svm { intercepts, .. } => {
+                let spans = decode_io_spans(&self.io_intercepts);
+                intercepts.rebuild_io(&spans).map_err(io_bitmap_error)?;
+            }
+            #[cfg(test)]
+            VmBackendState::HostBitmaps { layout, io_map, .. } => {
+                use crate::arch::x86_64::intercept_bitmaps as ib;
+                let spans = decode_io_spans(&self.io_intercepts);
+                match layout {
+                    HostBitmapLayout::Vmx => {
+                        let (a, b) = io_map.split_at_mut(4096);
+                        ib::vmx_io_rebuild(a, b, &spans).map_err(io_bitmap_error)?;
+                    }
+                    HostBitmapLayout::Svm => {
+                        ib::svm_iopm_rebuild(io_map, &spans).map_err(io_bitmap_error)?;
+                    }
+                }
+            }
+            #[allow(unreachable_patterns)]
+            _ => return Err(VmmError::BackendNotCompiled("no vm backend compiled")),
         }
         Ok(())
     }
@@ -1387,9 +1529,14 @@ pub(crate) fn provision_vm_state(probe: &BackendProbe) -> Result<VmBackendState,
                 let caps = probe
                     .svm_caps
                     .ok_or(VmmError::ProbeFailed("missing svm capabilities"))?;
+                // §2.1 intercept-policy objects live on the Vm: the
+                // IOPM/MSRPM blocks every vCPU's VMCB will name.
+                let intercepts = crate::arch::x86_64::svm::SvmInterceptBitmaps::new()
+                    .map_err(|_| VmmError::OutOfMemory("svm intercept bitmaps"))?;
                 return Ok(VmBackendState::Svm {
                     caps,
                     next_asid: 1,
+                    intercepts,
                 });
             }
             #[cfg(not(feature = "hypervisor-svm"))]
@@ -1401,7 +1548,11 @@ pub(crate) fn provision_vm_state(probe: &BackendProbe) -> Result<VmBackendState,
                 let caps = probe
                     .vmx_caps
                     .ok_or(VmmError::ProbeFailed("missing vmx capabilities"))?;
-                return Ok(VmBackendState::Vmx { caps });
+                // §2.1: MSR bitmap + I/O bitmaps A/B, shared by every
+                // vCPU's VMCS pointer fields at vmlaunch prep.
+                let intercepts = crate::arch::x86_64::vmx::VmxInterceptBitmaps::new()
+                    .map_err(|_| VmmError::OutOfMemory("vmx intercept bitmaps"))?;
+                return Ok(VmBackendState::Vmx { caps, intercepts });
             }
             #[cfg(not(feature = "hypervisor-vmx"))]
             return Err(VmmError::BackendNotCompiled("vmx backend not compiled"));
@@ -1444,8 +1595,14 @@ pub(crate) fn provision_gmem_state(probe: &BackendProbe) -> Result<GmemBackendSt
 pub(crate) fn provision_vcpu_state(vm: &mut VmObject) -> Result<VcpuBackendState, VmmError> {
     match &mut vm.backend_state {
         VmBackendState::ModelOnly => Ok(VcpuBackendState::ModelOnly),
+        #[cfg(test)]
+        VmBackendState::HostBitmaps { .. } => Ok(VcpuBackendState::ModelOnly),
         #[cfg(feature = "hypervisor-svm")]
-        VmBackendState::Svm { caps, next_asid } => {
+        VmBackendState::Svm {
+            caps,
+            next_asid,
+            intercepts,
+        } => {
             if *next_asid >= caps.asid_count {
                 return Err(VmmError::VcpuTableFull);
             }
@@ -1456,10 +1613,32 @@ pub(crate) fn provision_vcpu_state(vm: &mut VmObject) -> Result<VcpuBackendState
             vmcb
                 .set_asid(asid)
                 .map_err(|_| VmmError::ProbeFailed("vmcb asid"))?;
+            // §2.1: the VMCB names the Vm-owned permission maps and the
+            // misc1 consult bits make them authoritative — the bitmap
+            // contents are whatever the `Vm`'s records have programmed;
+            // later `set_*_intercept` calls update the shared maps
+            // without touching the VMCB again.
+            vmcb
+                .set_iopm_base(intercepts.iopm_phys())
+                .map_err(|_| VmmError::ProbeFailed("vmcb iopm base"))?;
+            vmcb
+                .set_msrpm_base(intercepts.msrpm_phys())
+                .map_err(|_| VmmError::ProbeFailed("vmcb msrpm base"))?;
+            vmcb
+                .set_io_msr_bitmap_intercepts(true)
+                .map_err(|_| VmmError::ProbeFailed("vmcb io/msr consult"))?;
             Ok(VcpuBackendState::Svm { vmcb, asid })
         }
         #[cfg(feature = "hypervisor-vmx")]
-        VmBackendState::Vmx { caps } => {
+        VmBackendState::Vmx { caps, .. } => {
+            // §2.1 note: the Vm-owned `VmxInterceptBitmaps` are already
+            // programmed; their base addresses (`msr_bitmap_phys`,
+            // `io_bitmap_{a,b}_phys`) go into `VMCS_CTRL_MSR_BITMAP`
+            // (0x2004) / `VMCS_CTRL_IO_BITMAP_{A,B}` (0x2000/0x2002) at
+            // vmlaunch prep together with the `use I/O bitmaps` /
+            // `use MSR bitmaps` proc-control swap off
+            // `CPU_BASED_UNCOND_IO_EXITING` — real `vmwrite` needs a
+            // loaded session and stays host-gated in A3.
             let vmcs = crate::arch::x86_64::vmx::Vmcs::new(caps.revision_id)
                 .map_err(|_| VmmError::OutOfMemory("vmcs page"))?;
             Ok(VcpuBackendState::Vmx { vmcs })

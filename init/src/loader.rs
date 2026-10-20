@@ -657,7 +657,7 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) -> Result<(), &'static str> {
         current_frame_slot += 1;
     }
 
-    if tcb_create(tcb_slot, VIRTIO_DRIVER_AGENT_IDX) == u64::MAX {
+    if tcb_create(tcb_slot, VIRTIO_DRIVER_AGENT_IDX, 0) == u64::MAX {
         return Err("failed to create TCB thread");
     }
     guard.tcb_bound = true;
@@ -1116,7 +1116,7 @@ pub fn spawn_agent(
     }
 
     // Bind thread
-    if tcb_create(tcb_slot, agent_idx) == u64::MAX {
+    if tcb_create(tcb_slot, agent_idx, 0) == u64::MAX {
         return Err("failed to create TCB thread");
     }
     guard.tcb_bound = true;
@@ -1275,6 +1275,15 @@ impl Drop for DynSpawnGuard {
 /// TCB objects are scheduler-managed and survive), so a respawn on the
 /// same row skips the retype and rebinds the existing object through
 /// `tcb_create`. On a fresh row `tcb_reuse == false` retypes first.
+///
+/// `argv` is the raw startup-argument tail the shell staged for the
+/// `run` request (empty = none). A non-empty tail is copied into a
+/// dedicated page at `CHILD_ARGV_VADDR` — banked into the child CNode
+/// like every other component frame, so the row reap revokes it with
+/// the subtree — and the packed `(len << 48) | va` descriptor rides
+/// `SYS_TCB_CREATE` rdx into the TCB, from which `SYS_TCB_CONFIGURE`
+/// seeds the child's initial RDI/RSI. Empty `argv` leaves the
+/// descriptor 0 and the historical zeroed entry registers.
 pub fn spawn_component(
     elf_data: &[u8],
     cnode_slot: u64,
@@ -1286,6 +1295,7 @@ pub fn spawn_component(
     heap_pages: u64,
     untyped_cptr: u64,
     tcb_reuse: bool,
+    argv: &[u8],
 ) -> bool {
     print("[loader] Spawning component (dynamic, run-mediated)...\n");
     let image = match elfplan::ElfImage::parse(elf_data, USER_SPACE_LIMIT) {
@@ -1390,6 +1400,13 @@ pub fn spawn_component(
     // The child CNode is 12-bit: 4096 - 512 = 3584 bankable frames
     // (~14 MiB) per component — generous for any initramfs member.
     const CHILD_FRAME_BANK_CAPACITY: u64 = 4096 - CHILD_FRAME_BANK_BASE;
+
+    // Fixed VA of the startup-argument page inside the component VSpace:
+    // clear of the agent.ld image (0x400000..), the heap window
+    // (0x5000_0000_0000+) and the 4-page main stack
+    // (0x7FFF_FFFE_0000..0x7FFF_FFFF_0000). The entry ABI hands this VA
+    // to the child in RDI — see the argv block below.
+    const CHILD_ARGV_VADDR: u64 = 0x7FFF_F000_0000;
 
     // Map a page into the child through `recycle_slot`: retype, fill via
     // the init-side scratch window, map into the child VSpace, then move
@@ -1520,7 +1537,39 @@ pub fn spawn_component(
         }
     }
 
-    if tcb_create(tcb_slot, arg0) == u64::MAX {
+    // Lane-03 argv handoff: stage the argument tail into its own page
+    // at CHILD_ARGV_VADDR through the same banked-frame machinery as the
+    // ELF/stack/heap pages. The page is zero-filled around the arg
+    // bytes, so the tail is implicitly NUL-terminated for C-style
+    // readers; `len` in RSI remains the authoritative bound.
+    let mut argv_desc = 0u64;
+    if !argv.is_empty() {
+        if argv.len() as u64 > veridian_shared::syscall_abi::USER_ARGV_MAX_LEN {
+            print("[loader] argv tail exceeds the arg page\n");
+            return false;
+        }
+        if !map_page(
+            vspace_phys,
+            CHILD_ARGV_VADDR,
+            0,
+            0,
+            argv.len() as u64,
+            veridian_shared::syscall_abi::FRAME_MAP_WRITE,
+            argv,
+        ) {
+            print("[loader] failed component argv frame\n");
+            return false;
+        }
+        // Bounds proven above — `pack_user_argv` cannot refuse a
+        // non-empty in-bound tail at this canonical page VA.
+        argv_desc = veridian_shared::syscall_abi::pack_user_argv(
+            CHILD_ARGV_VADDR,
+            argv.len() as u64,
+        )
+        .unwrap_or(0);
+    }
+
+    if tcb_create(tcb_slot, arg0, argv_desc) == u64::MAX {
         print("[loader] failed to create component TCB\n");
         return false;
     }
@@ -1534,6 +1583,21 @@ pub fn spawn_component(
     if tcb_set_priority(tcb_slot, 128) == u64::MAX {
         print("[loader] failed to set component priority\n");
         return false;
+    }
+    // LANE-06 (SMP spawn pinning): while the component is still Inactive,
+    // pin it to the first AP (cpu1) via SYS_SET_AFFINITY mask=0x2. For a
+    // not-running, not-Ready thread `set_affinity` assigns
+    // `assigned_cpu` + `affinity_mask` directly, so the `tcb_start`
+    // below enqueues the child on cpu1's per-core queue and the pin
+    // keeps `run` components off the BSP console path (the starvation
+    // stall this lane targets). Fail-open by design: on a UP boot
+    // (online_mask=0x1) the kernel refuses mask 0x2, we print the
+    // refusal, and the kernel's own spawn-spread default applies —
+    // identical to pre-lane behaviour.
+    if libveridian::syscalls::set_affinity(tcb_slot, 0x2) == u64::MAX {
+        print("[loader] affinity pin cpu=1 mask=0x2 refused; spawn-spread default kept\n");
+    } else {
+        print("[loader] affinity pin cpu=1 mask=0x2 ok\n");
     }
     if tcb_start(tcb_slot) == u64::MAX {
         print("[loader] failed to start component TCB\n");

@@ -1309,6 +1309,93 @@ impl Vmcs {
     }
 }
 
+/// §2.1 VMX intercept bitmaps — one zeroed `VmxRegion` each for the
+/// MSR bitmap (SDM §24.6.9) and the I/O bitmaps A/B (§24.6.4). Owned by
+/// the `Vm` (`crate::vm::VmBackendState::Vmx`) so the policy survives
+/// `Vcpu` create/destroy; every vCPU's VMCS points at the same pages.
+///
+/// The bitmap *contents* are programmed now by the R0.5 control plane
+/// (`VmObject::set_msr_intercept`/`set_io_intercept` →
+/// [`crate::arch::x86_64::intercept_bitmaps`]). The pointer fields
+/// (`VMCS_CTRL_IO_BITMAP_A` `0x2000`, `…_B` `0x2002`,
+/// `VMCS_CTRL_MSR_BITMAP` `0x2004`) and the proc-control swap from
+/// `CPU_BASED_UNCOND_IO_EXITING` to `use I/O bitmaps`/`use MSR bitmaps`
+/// are written at vmlaunch prep — real `vmwrite` needs a loaded session
+/// and stays host-gated in A3 like every other VMCS field (this is the
+/// staged state `VcpuObject::run` reports as host-gated).
+#[derive(Debug)]
+pub struct VmxInterceptBitmaps {
+    msr: VmxRegion,
+    io_a: VmxRegion,
+    io_b: VmxRegion,
+}
+
+impl VmxInterceptBitmaps {
+    /// Allocate the three bitmap pages, zeroed — a bit clears to
+    /// "not intercepted", so the fresh maps match an empty record set.
+    /// `pub(crate)` for `crate::vm::provision_vm_state`.
+    pub(crate) fn new() -> Result<Self, VmxError> {
+        Ok(Self {
+            msr: VmxRegion::new_zeroed("vmx-msr-bitmap")?,
+            io_a: VmxRegion::new_zeroed("vmx-io-bitmap-a")?,
+            io_b: VmxRegion::new_zeroed("vmx-io-bitmap-b")?,
+        })
+    }
+
+    /// Physical addresses for the staged VMCS pointer writes
+    /// (`VMCS_CTRL_MSR_BITMAP`, `VMCS_CTRL_IO_BITMAP_A/B`).
+    pub(crate) fn msr_bitmap_phys(&self) -> PhysAddr {
+        self.msr.phys
+    }
+    pub(crate) fn io_bitmap_a_phys(&self) -> PhysAddr {
+        self.io_a.phys
+    }
+    pub(crate) fn io_bitmap_b_phys(&self) -> PhysAddr {
+        self.io_b.phys
+    }
+
+    fn bytes_of(region: &mut VmxRegion) -> &'static mut [u8] {
+        // SAFETY: `virt` is `phys + DIRECT_MAP_OFFSET` for a live
+        // order-0 PMM page owned by `self`; the region outlives the
+        // borrow (the bitmap set owns the page).
+        unsafe {
+            core::slice::from_raw_parts_mut(
+                region.virt as *mut u8,
+                crate::mm::address::PAGE_SIZE as usize,
+            )
+        }
+    }
+
+    /// Program one MSR intercept record (per-direction set/clear —
+    /// see [`intercept_bitmaps::vmx_msr_program`]).
+    pub(crate) fn program_msr(
+        &mut self,
+        msr: u32,
+        read: bool,
+        write: bool,
+    ) -> Result<(), crate::arch::x86_64::intercept_bitmaps::InterceptBitmapError> {
+        crate::arch::x86_64::intercept_bitmaps::vmx_msr_program(
+            Self::bytes_of(&mut self.msr),
+            msr,
+            read,
+            write,
+        )
+    }
+
+    /// Rebuild the I/O bitmaps so they equal the union of `records`
+    /// (`(port, size)` — see [`intercept_bitmaps::vmx_io_rebuild`]).
+    pub(crate) fn rebuild_io(
+        &mut self,
+        records: &[(u16, u8)],
+    ) -> Result<(), crate::arch::x86_64::intercept_bitmaps::InterceptBitmapError> {
+        crate::arch::x86_64::intercept_bitmaps::vmx_io_rebuild(
+            Self::bytes_of(&mut self.io_a),
+            Self::bytes_of(&mut self.io_b),
+            records,
+        )
+    }
+}
+
 impl GuestPage {
     fn new_smoke_code() -> Result<Self, VmxError> {
         let region = VmxRegion::new_zeroed("guest-code")?;
@@ -1539,6 +1626,30 @@ struct GuestMemory {
 
 impl GuestMemory {
     fn new_linux_128m() -> Result<Self, VmxError> {
+        // LANE-09 round-2 feasibility preflight: the guest needs
+        // LINUX_GUEST_RAM_REGIONS order-10 (4 MiB) contiguous chunks.
+        // Order 10 is the buddy maximum, so `allocatable_count(10)` is
+        // the EXACT number of chunks the pool can grant right now — a
+        // `largest_free_order()` bound could only prove that >= 1 chunk
+        // is servable. Refusing here keeps every chunk unallocated. The
+        // count can still go stale between lock releases (a racing
+        // order-0 alloc splits an order-10 block downward), so the loop
+        // keeps a per-chunk feasibility check and the `Drop` rollback
+        // stays as backstop.
+        {
+            let pmm = PMM.lock();
+            let allocatable = pmm.allocatable_count(LINUX_GUEST_CHUNK_ORDER);
+            if allocatable < LINUX_GUEST_RAM_REGIONS {
+                crate::serial_println!(
+                    "[VM][LINUX] guest RAM refused at preflight: need {} order-{} chunks, {} allocatable (fragmented pool)",
+                    LINUX_GUEST_RAM_REGIONS,
+                    LINUX_GUEST_CHUNK_ORDER,
+                    allocatable
+                );
+                return Err(VmxError::OutOfMemory("linux-guest-ram-fragmented"));
+            }
+        }
+
         let mut memory = Self {
             regions: Vec::new(),
             total_size: LINUX_GUEST_RAM_SIZE,
@@ -1548,6 +1659,25 @@ impl GuestMemory {
             crate::serial_println!("[SVM DEBUG] allocating chunk {}", index);
             let hpa = {
                 let mut pmm = PMM.lock();
+                // Per-chunk feasibility under the same hold: order 10 is
+                // the buddy maximum, so `allocate(10)` succeeds iff an
+                // order-10 block exists — exactly what
+                // `largest_free_order()` reports. Checking first turns a
+                // mid-sequence stall into the distinct 'fragmented'
+                // diagnosis while the pool can provably no longer serve;
+                // `GuestMemory::drop` frees the chunks already granted.
+                match pmm.largest_free_order() {
+                    Some(largest) if largest >= LINUX_GUEST_CHUNK_ORDER => {}
+                    largest => {
+                        crate::serial_println!(
+                            "[VM][LINUX] chunk {} refused: largest-free-order={:?} free-frames={}",
+                            index,
+                            largest,
+                            pmm.free_frames()
+                        );
+                        return Err(VmxError::OutOfMemory("linux-guest-ram-fragmented"));
+                    }
+                }
                 pmm.allocate(LINUX_GUEST_CHUNK_ORDER)
                     .ok_or(VmxError::OutOfMemory("linux-guest-ram"))?
             };

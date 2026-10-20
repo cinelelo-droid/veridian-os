@@ -1362,6 +1362,39 @@ impl CapabilitySpace {
         &mut self,
         profile: RootCspaceProfile,
     ) -> Result<Capability, &'static str> {
+        // LANE-09 round-2 feasibility preflight (pmm.rs "order>0
+        // contract"): a Minimal root consumes ONE order-10 block, a
+        // SystemManager root ten (bootstrap + frame + agent-mem x6 +
+        // agent-image x2). `allocatable_count(BOOTSTRAP_UNTYPED_ORDER)`
+        // is EXACT for this homogeneous demand — order 10 is the buddy
+        // maximum, so every grant must come from a whole order-10 free
+        // block — where `largest_free_order()` could only prove >= 1
+        // exists. Refusing HERE leaves zero registry and zero PMM state.
+        // The count can go stale under a racing split (another core's
+        // order-0 alloc carving an order-10 block downward), so the fill
+        // body keeps its per-arm typed refusals, now backstopped by a
+        // `destroy_cspace` of the partial root.
+        let untyped_blocks_needed: usize = match profile {
+            RootCspaceProfile::Minimal => 1,
+            RootCspaceProfile::SystemManager => {
+                2 + veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS.len()
+                    + veridian_shared::syscall_abi::AGENT_IMAGE_UNTYPED_SLOTS.len()
+            }
+        };
+        {
+            let pmm = crate::mm::pmm::PMM.lock();
+            let allocatable = pmm.allocatable_count(BOOTSTRAP_UNTYPED_ORDER);
+            if allocatable < untyped_blocks_needed {
+                crate::serial_println!(
+                    "[CAP] root cspace refused: {} order-{} blocks allocatable, {} needed (fragmented pool)",
+                    allocatable,
+                    BOOTSTRAP_UNTYPED_ORDER,
+                    untyped_blocks_needed
+                );
+                return Err("insufficient contiguous memory for root cspace");
+            }
+        }
+
         let root_cnode = CNode::new(ROOT_CNODE_RADIX_BITS, 0, 0)
             .ok_or("failed to create root CNode (slots pool full)")?;
         let root_handle = self.alloc_cnode(root_cnode)?;
@@ -1380,6 +1413,43 @@ impl CapabilitySpace {
             );
         }
 
+        // LANE-09 r2: everything below mutates the fresh root or the PMM,
+        // so the fill runs as its own helper — a mid-build refusal (the
+        // pre-check gone stale, a full object table) tears the partial
+        // root down through the ordinary destroy path, returning every
+        // registered PmmOwned untyped to the PMM instead of orphaning it
+        // behind a root no caller ever saw. `destroy_cspace` runs
+        // zero-mutation preflights before freeing, so a refused teardown
+        // leaves the residue exactly where the pre-r2 code left it —
+        // bounded, and now logged.
+        if let Err(err) = self.create_root_cspace_fill(profile, root_cnode_id, &root_cap) {
+            match self.destroy_cspace(root_cnode_id) {
+                Ok(_) => crate::serial_println!(
+                    "[CAP] root cspace mid-build refusal '{}' — partial root reclaimed",
+                    err
+                ),
+                Err(teardown) => crate::serial_println!(
+                    "[CAP] root cspace mid-build refusal '{}' — teardown refused: {} (bounded leak)",
+                    err,
+                    teardown
+                ),
+            }
+            return Err(err);
+        }
+        Ok(root_cap)
+    }
+
+    /// Body of [`create_root_cspace`]: every step that mutates the fresh
+    /// root. On `Err` the caller reclaims the partial root via
+    /// `destroy_cspace`; each PMM grant therefore frees its own block if
+    /// the untyped registry refuses it, so no order-10 block can strand
+    /// unregistered in the gap between `allocate` and `alloc_untyped`.
+    fn create_root_cspace_fill(
+        &mut self,
+        profile: RootCspaceProfile,
+        root_cnode_id: u64,
+        root_cap: &Capability,
+    ) -> Result<(), &'static str> {
         self.insert_cap_slot(root_cnode_id, ROOT_SELF_SLOT, root_cap.clone(), root_cnode_id)?;
 
         let ut_base = crate::mm::pmm::PMM
@@ -1387,18 +1457,26 @@ impl CapabilitySpace {
             .allocate(BOOTSTRAP_UNTYPED_ORDER)
             .ok_or("failed to allocate bootstrap untyped memory")?;
         let ut_size_bits = (12 + BOOTSTRAP_UNTYPED_ORDER) as u8;
-        let ut_handle = self.alloc_untyped(UntypedMemory::new_owned(
+        let ut_handle = match self.alloc_untyped(UntypedMemory::new_owned(
             ut_base,
             ut_size_bits,
             BOOTSTRAP_UNTYPED_ORDER as u8,
-        ))?;
+        )) {
+            Ok(handle) => handle,
+            Err(err) => {
+                let _ = crate::mm::pmm::PMM
+                    .lock()
+                    .free(ut_base, BOOTSTRAP_UNTYPED_ORDER);
+                return Err(err);
+            }
+        };
         let ut_cap = Capability::for_object(CapType::Untyped, CapRights::ALL, ut_handle);
         self.insert_cap_slot(root_cnode_id, ROOT_UNTYPED_SLOT, ut_cap, root_cnode_id)?;
 
         // ADR-0005: Minimal roots stop here — authority beyond the self
         // CNode and one bootstrap Untyped must arrive by explicit grant.
         if profile == RootCspaceProfile::Minimal {
-            return Ok(root_cap);
+            return Ok(());
         }
 
         // Dedicated RAM Untyped for transient frame-heavy validation paths.
@@ -1410,11 +1488,19 @@ impl CapabilitySpace {
             .allocate(FRAME_UNTYPED_ORDER)
             .ok_or("failed to allocate frame untyped memory")?;
         let frame_ut_size_bits = (12 + FRAME_UNTYPED_ORDER) as u8;
-        let frame_ut_handle = self.alloc_untyped(UntypedMemory::new_owned(
+        let frame_ut_handle = match self.alloc_untyped(UntypedMemory::new_owned(
             frame_ut_base,
             frame_ut_size_bits,
             FRAME_UNTYPED_ORDER as u8,
-        ))?;
+        )) {
+            Ok(handle) => handle,
+            Err(err) => {
+                let _ = crate::mm::pmm::PMM
+                    .lock()
+                    .free(frame_ut_base, FRAME_UNTYPED_ORDER);
+                return Err(err);
+            }
+        };
         let frame_ut_cap =
             Capability::for_object(CapType::Untyped, CapRights::ALL, frame_ut_handle);
         self.insert_cap_slot(
@@ -1432,11 +1518,17 @@ impl CapabilitySpace {
                 .lock()
                 .allocate(FRAME_UNTYPED_ORDER)
                 .ok_or("failed to allocate agent-memory untyped")?;
-            let handle = self.alloc_untyped(UntypedMemory::new_owned(
+            let handle = match self.alloc_untyped(UntypedMemory::new_owned(
                 base,
                 frame_ut_size_bits,
                 FRAME_UNTYPED_ORDER as u8,
-            ))?;
+            )) {
+                Ok(handle) => handle,
+                Err(err) => {
+                    let _ = crate::mm::pmm::PMM.lock().free(base, FRAME_UNTYPED_ORDER);
+                    return Err(err);
+                }
+            };
             let cap = Capability::for_object(CapType::Untyped, CapRights::ALL, handle);
             self.insert_cap_slot(root_cnode_id, slot as usize, cap, root_cnode_id)?;
         }
@@ -1452,11 +1544,17 @@ impl CapabilitySpace {
                 .lock()
                 .allocate(FRAME_UNTYPED_ORDER)
                 .ok_or("failed to allocate agent-image untyped")?;
-            let handle = self.alloc_untyped(UntypedMemory::new_owned(
+            let handle = match self.alloc_untyped(UntypedMemory::new_owned(
                 base,
                 frame_ut_size_bits,
                 FRAME_UNTYPED_ORDER as u8,
-            ))?;
+            )) {
+                Ok(handle) => handle,
+                Err(err) => {
+                    let _ = crate::mm::pmm::PMM.lock().free(base, FRAME_UNTYPED_ORDER);
+                    return Err(err);
+                }
+            };
             let cap = Capability::for_object(CapType::Untyped, CapRights::ALL, handle);
             self.insert_cap_slot(root_cnode_id, slot as usize, cap, root_cnode_id)?;
         }
@@ -1555,7 +1653,7 @@ impl CapabilitySpace {
             }
         }
 
-        Ok(root_cap)
+        Ok(())
     }
 
     pub(crate) fn retype_into_slot(

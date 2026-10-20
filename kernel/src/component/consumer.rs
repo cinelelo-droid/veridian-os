@@ -479,8 +479,21 @@ mod spawn {
         // by the manifest alone.
         let vspace =
             crate::mm::vmm::create_new_vspace(None).ok_or(ManifestError::InternalInvariant)?;
-        let root_cap = crate::cap::space::create_minimal_root_cspace()
-            .map_err(|_| ManifestError::InternalInvariant)?;
+        // LANE-09 r2: a Minimal-root refusal (fragmented pool, full
+        // registry) must not strand the just-created VSpace's page
+        // tables — tear it down with the same destroy used for the
+        // registered case below before propagating the typed refusal.
+        let root_cap = match crate::cap::space::create_minimal_root_cspace() {
+            Ok(cap) => cap,
+            Err(err) => {
+                let _ = crate::mm::vmm::destroy_vspace(vspace);
+                crate::serial_println!(
+                    "[SPAWN] minimal root cspace refused: {} — fresh vspace torn down",
+                    err
+                );
+                return Err(ManifestError::InternalInvariant);
+            }
+        };
 
         // C2-N1: every live VSpace carries a CREATED_VSPACES record —
         // component address spaces are created directly (not via
@@ -550,9 +563,30 @@ mod spawn {
                     | crate::mm::vmm::PageFlags::USER
                     | crate::mm::vmm::PageFlags::WRITABLE
                     | crate::mm::vmm::PageFlags::NO_EXECUTE;
-                if vmm.map_page(va, stack_frames[p], flags).is_err() {
-                    drop(vmm);
-                    return Err(fail(vspace, &root_cap, &stack_frames, STACK_PAGES as usize, p));
+                match vmm.map_page(va, stack_frames[p], flags) {
+                    Ok(()) => {}
+                    Err(crate::mm::vmm::MapError::Refused(_)) => {
+                        drop(vmm);
+                        return Err(fail(vspace, &root_cap, &stack_frames, STACK_PAGES as usize, p));
+                    }
+                    Err(crate::mm::vmm::MapError::ShootdownFailed(_)) => {
+                        // Unreachable on a never-scheduled VSpace (the
+                        // shootdown's target mask is the initiator only).
+                        // If it ever fired, the leaf was rolled back but
+                        // the frame must be RETAINED, not freed: mark the
+                        // page as "mapped" for fail() so the frame falls
+                        // outside the freed prefix — the rolled-back PTE
+                        // means VSpace teardown cannot reclaim it either,
+                        // so it stays a bounded leak.
+                        drop(vmm);
+                        return Err(fail(
+                            vspace,
+                            &root_cap,
+                            &stack_frames,
+                            STACK_PAGES as usize,
+                            p + 1,
+                        ));
+                    }
                 }
             }
         }

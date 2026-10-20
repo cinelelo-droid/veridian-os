@@ -107,6 +107,20 @@ pub const MAX_SIGNAL: u16 = 64;
 /// is ratified. Kept as a wire-visible constant so both endpoints agree on
 /// the not-implemented result byte-for-byte.
 pub const ERRNO_ENOSYS: u32 = 38;
+/// Linux `EACCES` — policy refusal for an argv0 the executor whitelist
+/// does not name (term_reason `LaunchDenied`).
+pub const ERRNO_EACCES: u32 = 13;
+/// Linux `EAGAIN` — a second `EXEC_COMMAND` arrived while the executor
+/// still had one in flight (single-slot concurrency bound).
+pub const ERRNO_EAGAIN: u32 = 11;
+/// Linux `ENOENT` — the whitelisted name resolved to no initramfs member.
+pub const ERRNO_ENOENT: u32 = 2;
+/// Linux `ENOEXEC` — the resolved member is not an ELF image.
+pub const ERRNO_ENOEXEC: u32 = 8;
+/// Linux `EIO` — the spawn itself failed inside the loader.
+pub const ERRNO_EIO: u32 = 5;
+/// Linux `ETIMEDOUT` — the child outlived its bounded wait and was killed.
+pub const ERRNO_ETIMEDOUT: u32 = 110;
 
 /// Exec payload schema failures. Stable, allocation-free.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -481,6 +495,51 @@ impl ExecResultPayload {
         }
     }
 
+    /// A typed launch refusal (`LaunchDenied` + `errno`) — the answer a
+    /// real executor gives when policy denies the argv0 (`EACCES`), the
+    /// executor is at its concurrency bound (`EAGAIN`), or the member
+    /// could not be launched (`ENOENT`/`ENOEXEC`/`EIO`).
+    pub const fn launch_denied(exec_token: u64, errno: u32) -> Self {
+        Self {
+            exec_token,
+            exit_code: EXEC_NO_EXIT_CODE,
+            term_reason: ExecTermReason::LaunchDenied,
+            signal: 0,
+            errno,
+            term_flags: 0,
+            stdout_total: 0,
+            stderr_total: 0,
+        }
+    }
+
+    /// The child outlived its bounded wait (`TimedOut` + `ETIMEDOUT`).
+    pub const fn timed_out(exec_token: u64) -> Self {
+        Self {
+            exec_token,
+            exit_code: EXEC_NO_EXIT_CODE,
+            term_reason: ExecTermReason::TimedOut,
+            signal: 0,
+            errno: ERRNO_ETIMEDOUT,
+            term_flags: 0,
+            stdout_total: 0,
+            stderr_total: 0,
+        }
+    }
+
+    /// The child ran and exited — `exit_code` carries its real status.
+    pub const fn exited(exec_token: u64, exit_code: i32) -> Self {
+        Self {
+            exec_token,
+            exit_code,
+            term_reason: ExecTermReason::Exited,
+            signal: 0,
+            errno: 0,
+            term_flags: 0,
+            stdout_total: 0,
+            stderr_total: 0,
+        }
+    }
+
     /// Validates the result identity and field interlocks.
     pub const fn validate(&self) -> Result<(), ExecError> {
         if !token_valid(self.exec_token) {
@@ -651,6 +710,117 @@ impl<'a> ExecOutput<'a> {
         })
     }
 }
+
+// ─── Kernel ↔ ring-3 exec mailbox (lane-05 round-2) ─────────────────────
+//
+// The COM2 `gcp-serial` bridge runs the GCP channel in kernel context and
+// cannot IPC-spawn a component itself. Execution is therefore delegated
+// to a managed agent thread inside init over one shared physical page —
+// the same fixed-vaddr pattern the telemetry page uses
+// (`kernel/src/syscall/telemetry.rs`), but RW since both sides write:
+// the kernel maps the page into every user VSpace at
+// `GCP_EXEC_USER_VA` when the `gcp-serial` build allocated the frame at
+// boot. The kernel side is the single producer of `requests` and the
+// single consumer of `results`; the init agent is the mirror. Each ring
+// is SPSC — `*_write`/`*_read` indices with Release stores publishing
+// the slot before the index bump and Acquire loads observing it.
+//
+// Fail-closed: a `magic` value other than `GCP_EXEC_MAGIC` (fresh page,
+// feature-off build) is "no mailbox" for both ends — the agent parks and
+// the bridge falls back to the not-implemented stub on its own timeout.
+
+/// Fixed user-space vaddr of the exec mailbox page — one page above the
+/// read-only telemetry page (`0x7FFF_FF00_0000`).
+pub const GCP_EXEC_USER_VA: u64 = 0x7FFF_FF01_0000;
+/// `GcpExecMailbox.magic` once the kernel initialized the page
+/// ("VGXMBX1\0").
+pub const GCP_EXEC_MAGIC: u64 = 0x5647_585F_4D42_5831;
+/// Request/result ring depths. One outstanding exec per session is the
+/// policy bound, so 4 slots can never fill under honest flow.
+pub const GCP_EXEC_REQ_SLOTS: usize = 4;
+pub const GCP_EXEC_RES_SLOTS: usize = 4;
+/// Longest initramfs member name a request may carry (`spawn_exit` fits
+/// comfortably; bounded like `spawn-srv`'s 48-byte names).
+pub const GCP_EXEC_NAME_MAX: usize = 48;
+
+/// Agent → kernel result status codes (`GcpExecResult.status`).
+/// The child ran to a natural exit — `exit_code` carries its status.
+pub const GCP_EXEC_ST_EXITED: u32 = 0;
+/// The launch was refused or failed — `errno` says why
+/// (`ENOENT`/`ENOEXEC`/`EIO`).
+pub const GCP_EXEC_ST_DENIED: u32 = 1;
+/// The child outlived `timeout_ms` and was torn down — `errno` is
+/// `ETIMEDOUT`.
+pub const GCP_EXEC_ST_TIMEOUT: u32 = 2;
+
+/// One kernel → agent spawn request. `name` is the initramfs member the
+/// kernel whitelist resolved the wire argv0 to (no path — the agent
+/// resolves `<name>` / `<name>.elf` exactly like `spawn-srv` `run`).
+#[derive(Clone, Copy)]
+#[repr(C)]
+pub struct GcpExecRequest {
+    /// Wire `request_id` the terminal response must echo.
+    pub request_id: u64,
+    /// Wire `exec_token` the result payload must echo.
+    pub exec_token: u64,
+    /// Execution bound in ms (`0` = executor default); the agent clamps
+    /// it to its own policy cap.
+    pub timeout_ms: u32,
+    /// Valid bytes in `name` (<= `GCP_EXEC_NAME_MAX`).
+    pub name_len: u32,
+    /// Whitelisted initramfs member name, NUL-padded.
+    pub name: [u8; GCP_EXEC_NAME_MAX],
+}
+
+/// One agent → kernel completion. The kernel re-validates the fields
+/// against `ExecResultPayload::validate` before encoding — mailbox data
+/// is untrusted input at the wire boundary.
+#[derive(Clone, Copy)]
+#[repr(C)]
+pub struct GcpExecResult {
+    /// Echoed `request_id` from the request.
+    pub request_id: u64,
+    /// Echoed `exec_token` from the request.
+    pub exec_token: u64,
+    /// `GCP_EXEC_ST_*` disposition.
+    pub status: u32,
+    /// Exit status when `status == GCP_EXEC_ST_EXITED` (`0` = natural
+    /// exit — `SYS_PROCESS_EXIT` carries no numeric code in this ABI).
+    pub exit_code: i32,
+    /// Executor errno for `DENIED`/`TIMEOUT`, `0` for `EXITED`.
+    pub errno: u32,
+    /// Reserved — must be zero.
+    pub _pad: u32,
+}
+
+/// The shared page. Layout is fixed `repr(C)`; both sides cast the page
+/// base. Writers bump `*_write` after filling a slot (Release); readers
+/// bump `*_read` after consuming it (Release). A full ring drops on the
+/// producer side — bounded by construction under the one-exec policy.
+#[repr(C)]
+pub struct GcpExecMailbox {
+    /// `GCP_EXEC_MAGIC` once initialized.
+    pub magic: core::sync::atomic::AtomicU64,
+    /// Kernel-side producer index (next slot to fill).
+    pub req_write: core::sync::atomic::AtomicU32,
+    /// Agent-side consumer index.
+    pub req_read: core::sync::atomic::AtomicU32,
+    /// Agent-side producer index.
+    pub res_write: core::sync::atomic::AtomicU32,
+    /// Kernel-side consumer index.
+    pub res_read: core::sync::atomic::AtomicU32,
+    /// Kernel → agent request ring.
+    pub requests: [GcpExecRequest; GCP_EXEC_REQ_SLOTS],
+    /// Agent → kernel result ring.
+    pub results: [GcpExecResult; GCP_EXEC_RES_SLOTS],
+    /// Agent liveness: `1` once the agent entered its service loop.
+    /// The bridge uses this to pick the in-flight bound — a request
+    /// enqueued before the agent boots gets the long absent-grace
+    /// timeout; a ready agent answers inside the short bound.
+    pub agent_ready: core::sync::atomic::AtomicU32,
+}
+
+const _: () = assert!(core::mem::size_of::<GcpExecMailbox>() <= 4096);
 
 // ─── Little-endian helpers (payload-local, mirror wire.rs style) ────────
 

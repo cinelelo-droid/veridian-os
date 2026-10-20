@@ -47,6 +47,13 @@ pub mod uart16550_com2;
 /// path; the freestanding TSC-clock acquisition lives in a
 /// `cfg(target_os = "none")` submodule.
 pub mod pit_accum;
+/// Pure intercept-bitmap indexing shared by the R0.5 §2.1
+/// `set_msr_intercept`/`set_io_intercept` programming paths on both
+/// backends (lane04 round-2 — closes the per-MSR/per-port A2 gap): VMX
+/// MSR bitmap + I/O bitmap A/B, SVM MSRPM + IOPM. Same mounting
+/// contract as `pit_accum` — compiles unconditionally, host tests mount
+/// by path.
+pub mod intercept_bitmaps;
 #[cfg(feature = "hypervisor-vmx")]
 pub mod vmx;
 

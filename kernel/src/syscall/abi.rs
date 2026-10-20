@@ -164,6 +164,21 @@ pub const SYS_DMA_DEVICE_QUIESCE: u64 = 69;
 /// strand every leaf frame as a `SYS_ERR_RECLAIM_RETAINED` orphan.
 /// Allocated past the reserved R0.6 block (68–69 stay reserved).
 pub const SYS_VSPACE_DESTROY: u64 = 70;
+// `SYS_KLOG_READ` takes the first free slot after lane-owned 70/71 —
+// merging must never renumber a published syscall.
+/// `SYS_KLOG_READ(dst, len, flags)` — drain the kernel log ring (the
+/// byte-exact mirror of the COM1 serial stream) into a user buffer.
+/// RDI = user dst, RSI = len (clamped to `klog::KLOG_SIZE`),
+/// RDX = flags: bit0 `KLOG_READ_F_CLEAR` advances the read cursor to the
+/// write head without copying (`dmesg -c`; dst may be null). Returns
+/// `(dropped_total << 32) | bytes_moved` — dropped_total is the
+/// cumulative count of bytes overwritten before being read, so callers
+/// always learn the evidence was truncated. `u64::MAX` on a bad user
+/// range. Cap-free and read-only: the bytes already leave the machine
+/// on COM1; this only makes them reachable from inside the guest.
+pub const SYS_KLOG_READ: u64 = 72;
+/// `SYS_KLOG_READ` flag bit0: drain-only, no copyout.
+pub const KLOG_READ_F_CLEAR: u64 = 1;
 
 // ── Lane-07 service liveness ─────────────────────────────────────────
 /// `Tcb::state` probe keyed by TID — `SYS_TCB_STATE(tid)`: RDI = tid →
@@ -418,6 +433,50 @@ pub fn irq_is_msix(irq: u8) -> bool {
 #[cfg(test)]
 pub fn reset_msix_tokens() {
     *MSIX_IRQ_TOKENS.lock() = [const { None }; 8];
+}
+
+/// Lane-08 IRQ stage-2 (virtio-net): per-token count of message-signalled
+/// deliveries that reached the shared IRQ wake path. A claimed token with
+/// NO `BOUND_INTERRUPTS` entry — the kernel-side net bring-up has no
+/// ring-3 consumer to signal — still lands in `trigger_hardware_interrupt`
+/// on every LAPIC delivery; the counter is the honest observable half of
+/// the wake path for it: the device wrote the vector to the LAPIC and the
+/// CPU vectored through the IDT. Bound tokens (blk's) count too — the
+/// dispatch metric is uniform across delivery consumers.
+///
+/// Index discipline mirrors the claim registry: only dispatch-arm tokens
+/// (`vector - IRQ_BASE ∈ 1..=15`) are counted; anything else is a no-op
+/// write target that can never alias a real binding key.
+static MSIX_DISPATCH_HITS: [core::sync::atomic::AtomicU32; 16] =
+    [const { core::sync::atomic::AtomicU32::new(0) }; 16];
+
+/// Record one hardware dispatch of a claimed token. IRQ context —
+/// lock-free atomic, called from `trigger_hardware_interrupt` under the
+/// `irq_is_msix` gate (and only there, so a delivery without a claim
+/// never reaches the counter).
+pub fn note_msix_dispatch(irq: u8) {
+    if irq == 0 || irq > 15 {
+        return;
+    }
+    MSIX_DISPATCH_HITS[usize::from(irq)].fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+}
+
+/// Deliveries observed for a claimed token so far (0 for out-of-arm
+/// indices — same bound as [`note_msix_dispatch`]).
+pub fn msix_dispatch_count(irq: u8) -> u32 {
+    if irq == 0 || irq > 15 {
+        return 0;
+    }
+    MSIX_DISPATCH_HITS[usize::from(irq)].load(core::sync::atomic::Ordering::Relaxed)
+}
+
+/// Test reset for the host suite: zero every counter. Production never
+/// clears — the counts are boot-cumulative evidence.
+#[cfg(test)]
+pub fn reset_msix_dispatch() {
+    for c in MSIX_DISPATCH_HITS.iter() {
+        c.store(0, core::sync::atomic::Ordering::Relaxed);
+    }
 }
 
 /// L13-2: drop an IRQ binding whose notification cap is dead — owner-

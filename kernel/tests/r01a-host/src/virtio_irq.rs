@@ -46,14 +46,15 @@ mod tests {
     use crate::mm::pmm::PMM;
     use crate::pci::device::Bdf;
     use crate::syscall::abi::{
-        claim_msix_token, irq_is_msix, reset_msix_tokens, sweep_dead_irq_bindings,
+        claim_msix_token, irq_is_msix, msix_dispatch_count, note_msix_dispatch,
+        reset_msix_dispatch, reset_msix_tokens, sweep_dead_irq_bindings,
         BoundInterrupt, IrqDelivery, BOUND_INTERRUPTS,
     };
     use crate::test_sync::SHARED_STATE as TEST_LOCK;
     use crate::virtio::msix::{
         encode_entry, enable_message_control, queue_msix_word, table_bytes_needed,
         table_entry_in_grant, table_grant_len, MsixCap, MsixError, PCI_CAP_ID_MSIX,
-        VIRTIO_BLK_VECTOR,
+        VIRTIO_BLK_VECTOR, VIRTIO_NET_VECTOR,
     };
     use crate::virtio::transport::{
         VirtioPciDevice, PCI_CAP_ID_VNDR, VIRTIO_PCI_DEVICE_ID_BLOCK, VIRTIO_PCI_VENDOR_ID,
@@ -414,6 +415,51 @@ mod tests {
         assert_eq!(sweep_dead_irq_bindings(), 0);
         assert!(BOUND_INTERRUPTS.lock()[0].is_some());
         assert!(ioapic_model::MASKED_LINES.lock().is_empty());
+    }
+
+    // ─── (c2) lane-08 stage-2: virtio-net token + dispatch counter ─────
+
+    #[test]
+    fn net_token_claims_alongside_blk_and_vector_matches() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        reset_irq_state();
+        // The production boot order: blk claims 11 during run_boot_test,
+        // net claims 12 during run_net_boot_test — both stay claimed.
+        assert!(claim_msix_token(
+            veridian_shared::slot_layout::VIRTIO_BLK_IRQ_TOKEN as u8
+        ));
+        assert!(claim_msix_token(
+            veridian_shared::slot_layout::VIRTIO_NET_IRQ_TOKEN as u8
+        ));
+        assert!(irq_is_msix(11) && irq_is_msix(12));
+        // The vectors must be exactly IRQ_BASE + token — pinned against
+        // the shared constants, not literals.
+        assert_eq!(VIRTIO_BLK_VECTOR, 32 + 11);
+        assert_eq!(
+            VIRTIO_NET_VECTOR,
+            32 + veridian_shared::slot_layout::VIRTIO_NET_IRQ_TOKEN as u8
+        );
+        // Double claims still refuse.
+        assert!(!claim_msix_token(12));
+    }
+
+    #[test]
+    fn msix_dispatch_counter_records_and_bounds() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        reset_msix_dispatch();
+        assert_eq!(msix_dispatch_count(12), 0);
+        note_msix_dispatch(12);
+        note_msix_dispatch(12);
+        note_msix_dispatch(11);
+        assert_eq!(msix_dispatch_count(12), 2);
+        assert_eq!(msix_dispatch_count(11), 1);
+        // Out-of-arm indices are no-ops in both directions.
+        note_msix_dispatch(0);
+        note_msix_dispatch(16);
+        note_msix_dispatch(255);
+        assert_eq!(msix_dispatch_count(0), 0);
+        assert_eq!(msix_dispatch_count(16), 0);
+        assert_eq!(msix_dispatch_count(255), 0);
     }
 
     // ─── (d) drain-then-ack wait ladder ────────────────────────────────

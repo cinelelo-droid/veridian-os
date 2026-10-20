@@ -82,8 +82,18 @@ pub fn setup_page_tables(
     let kernel_phys_base = kernel_phys & !(2 * 1024 * 1024 - 1);
 
     let pd_kernel_table = unsafe { table_at(pd_kernel) };
-    // Map enough 2 MiB pages to cover the kernel + extra space
-    let total_size = kernel_size + stack_size + 64 * 1024 * 1024;
+    // Map enough 2 MiB pages to cover the kernel + extra space.
+    //
+    // kernel.bin is a FLAT binary (llvm-objcopy -O binary): the file —
+    // and therefore `kernel_size` — carries .text/.rodata/.data only;
+    // ALL of .bss lives in this trailing slack. LANE-06 grew .bss by
+    // ~1.1 MiB (KERNEL_STACKS 256×256 KiB + 4 KiB guard bands per slot,
+    // plus per-core IST/RSP0 bands), taking measured debug .bss to
+    // ~65.3 MiB — the previous 64 MiB slack left < 0.5 MiB of margin and
+    // an out-of-window bss tail would fault the _start zero-fill before
+    // serial comes up. 96 MiB restores ~30 MiB of headroom; extra huge
+    // entries cost nothing (one PD, capped at 512 = 1 GiB).
+    let total_size = kernel_size + stack_size + 96 * 1024 * 1024;
     let num_huge_pages = (total_size + (2 * 1024 * 1024 - 1)) / (2 * 1024 * 1024);
 
     for i in 0..num_huge_pages.min(512) {

@@ -53,7 +53,7 @@
 //! | `SYS_TCB_RESUME` | tcb_cptr | — | — | — | — | — | — | 0 / MAX |
 //! | `SYS_TCB_CONFIGURE` | tcb_cptr | entry | stack† | vspace‡ | cspace§ | — | — | stack¶ / 0 / MAX |
 //! | `SYS_TCB_START` | tcb_cptr | — | — | — | — | — | — | 0 / MAX |
-//! | `SYS_TCB_CREATE` | tcb_cptr | arg0 | — | — | — | — | — | tid / MAX |
+//! | `SYS_TCB_CREATE` | tcb_cptr | arg0 | argvᵃ | — | — | — | — | tid / MAX |
 //! | `SYS_TCB_DELETE` | tcb_cptr | — | — | — | — | — | — | 0 / MAX |
 //! | `SYS_CNODE_MINT` | src_cptr | dest_cn | dest_slot | rights | badge | — | — | 0 / MAX |
 //! | `SYS_CNODE_MOVE` | src_cptr | dest_cn | dest_slot | — | — | — | — | 0 / MAX |
@@ -150,6 +150,20 @@
 //!   programmed domain — since nothing could ever have been mapped.
 //!   On commit the record retires after the IOTLB flush, so a repeated
 //!   unmap of the same range reports nothing-mapped: never a silent `0`.
+//!
+//! ### `SYS_TCB_CREATE` Notes
+//!
+//! - **ᵃ** `argv` (RDX): packed startup-argument descriptor —
+//!   `(arg_len << USER_ARGV_LEN_SHIFT) | arg_page_va`. The kernel stores
+//!   it on the TCB; `SYS_TCB_CONFIGURE` then seeds the child entry ABI
+//!   with `RDI = arg_page_va`, `RSI = arg_len` (the same registers
+//!   `Context::new_user_thread` wires into the IRETQ frame). `0` is the
+//!   legacy no-args value — the sole value older callers may emit —
+//!   and yields the historical zeroed `RDI`/`RSI`. Refused (`MAX`)
+//!   when `va == 0`, `va >= USER_CANONICAL_TOP`, or
+//!   `len !in 1..=USER_ARGV_MAX_LEN`; the descriptor is a register-seed
+//!   only — the kernel never dereferences it, so no mapping of `va` is
+//!   required at create time (the loader maps the page beforehand).
 //!
 //! ### `SYS_TCB_CONFIGURE` Notes
 //!
@@ -317,6 +331,23 @@ pub const SYS_VSPACE_DESTROY: u64 = 70;
 /// the registry's lazy-liveness sweep (a dead binding's endpoint is a
 /// dead letter, so the lookup tombstones it instead of resolving).
 pub const SYS_TCB_STATE: u64 = 71;
+
+// ── Lane-01 diagnostics surface ────────────────────────────────────────
+// `SYS_KLOG_READ` takes the first free slot after lane-owned 70/71 —
+// merging must never renumber a published syscall.
+/// `SYS_KLOG_READ(dst, len, flags)` — drain the kernel log ring (the
+/// byte-exact mirror of the COM1 serial stream) into a user buffer.
+/// RDI = user dst, RSI = len (clamped to `klog::KLOG_SIZE`),
+/// RDX = flags: bit0 `KLOG_READ_F_CLEAR` advances the read cursor to the
+/// write head without copying (`dmesg -c`; dst may be null). Returns
+/// `(dropped_total << 32) | bytes_moved` — dropped_total is the
+/// cumulative count of bytes overwritten before being read, so callers
+/// always learn the evidence was truncated. `u64::MAX` on a bad user
+/// range. Cap-free and read-only: the bytes already leave the machine
+/// on COM1; this only makes them reachable from inside the guest.
+pub const SYS_KLOG_READ: u64 = 72;
+/// `SYS_KLOG_READ` flag bit0: drain-only, no copyout.
+pub const KLOG_READ_F_CLEAR: u64 = 1;
 
 /// `SYS_VM_CREATE` backend hint / return encodings.
 pub const VM_BACKEND_AUTO: u64 = 0;
@@ -616,3 +647,47 @@ pub const VISION_HEAP_SIZE: u64 = 2 * 1024 * 1024;
 pub const LLM_WORKER_STACK_BASE: u64 = 0x5200_0000_0000;
 pub const LLM_WORKER_STACK_STRIDE: u64 = 0x10000;
 pub const LLM_WORKER_STACK_SIZE: u64 = 0x4000;
+
+// ── Startup-argument handoff (Lane-03 argv) ────────────────────────
+
+/// `SYS_TCB_CREATE` rdx packing: byte length of the staged argument
+/// string sits in the high 16 bits, the child-VSpace page VA in the low
+/// 48. The kernel stores the descriptor on the TCB; `SYS_TCB_CONFIGURE`
+/// unpacks it into the child's initial `RDI` (page VA) / `RSI` (len).
+pub const USER_ARGV_LEN_SHIFT: u64 = 48;
+/// Mask isolating the page VA field of a packed argv descriptor.
+pub const USER_ARGV_VA_MASK: u64 = (1u64 << USER_ARGV_LEN_SHIFT) - 1;
+/// Maximum staged argument bytes: one 4 KiB page, matching the
+/// spawn-srv svc-page staging bound (`init::SPAWN_ARGS_MAX`).
+pub const USER_ARGV_MAX_LEN: u64 = 4096;
+
+/// Pack an argv descriptor for `SYS_TCB_CREATE` rdx. Returns `None`
+/// for anything the kernel would refuse: a null/non-canonical VA (the
+/// caller-side check uses the inclusive user top `USER_CANONICAL_TOP =
+/// 0x0000_7FFF_FFFF_FFFF`, so `va < 2^47`), or a length outside
+/// `1..=USER_ARGV_MAX_LEN`. `va == 0 && len == 0` is the legacy "no
+/// args" form and packs to `0`.
+pub fn pack_user_argv(va: u64, len: u64) -> Option<u64> {
+    if va == 0 && len == 0 {
+        return Some(0);
+    }
+    if va == 0 || va > USER_ARGV_VA_MASK >> 1 || len == 0 || len > USER_ARGV_MAX_LEN {
+        return None;
+    }
+    Some((len << USER_ARGV_LEN_SHIFT) | va)
+}
+
+/// Unpack a `SYS_TCB_CREATE` argv descriptor. `None` when the
+/// descriptor is malformed (`va == 0` xor `len == 0`, non-canonical va,
+/// or `len > USER_ARGV_MAX_LEN`); `Some((0, 0))` for the no-args form.
+pub fn unpack_user_argv(desc: u64) -> Option<(u64, u64)> {
+    if desc == 0 {
+        return Some((0, 0));
+    }
+    let va = desc & USER_ARGV_VA_MASK;
+    let len = desc >> USER_ARGV_LEN_SHIFT;
+    if va == 0 || va > USER_ARGV_VA_MASK >> 1 || len == 0 || len > USER_ARGV_MAX_LEN {
+        return None;
+    }
+    Some((va, len))
+}

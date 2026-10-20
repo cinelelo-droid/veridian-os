@@ -99,12 +99,30 @@ pub fn timer_tick() {
     // Signal the scheduler to check for preemption
     crate::sched::scheduler::timer_tick(tick);
 
+    // Lane-05 GCP-over-COM2 bridge (feature gcp-serial, default off): the
+    // BSP idle-loop pump is also wired in kmain, but that context can sit
+    // descheduled across busy stretches — the ~100 Hz tick guarantees the
+    // wire cadence. The bridge is IrqMutex-guarded (irqsave) and the UART
+    // drain is bounded per call, so running it at the tail of the tick is
+    // safe; channel deadlines advance on its own pump-tick clock.
+    #[cfg(feature = "gcp-serial")]
+    if cpu == 0 {
+        crate::gcp_serial::pump();
+    }
+
     // Lane-04 stall watchdog (feature l04-stall-dump): BSP tick counts
     // COM1 silence and dumps the TCB table past the quiet bound.
     #[cfg(feature = "l04-stall-dump")]
     if cpu == 0 {
         crate::l04_stall_dump::on_tick();
     }
+
+    // Lane-06 IRQ-stack probe (feature lane06-irq-stack-probe): periodic
+    // '[IRQ] stack hi-water=' + '[IRQ] bound=' marker cadence. The
+    // per-tick sample at the top of the handler chain lives in
+    // scheduler::timer_tick — this call is the reporting tail only.
+    #[cfg(feature = "lane06-irq-stack-probe")]
+    crate::irq_probe::tick_report(tick);
 }
 
 /// Get the current tick count.

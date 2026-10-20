@@ -48,14 +48,25 @@ powershell.exe -ExecutionPolicy Bypass -File tools/create-disk.ps1 \
 
 ```bash
 # mkdir ../.lck-qemu && echo "lane04 <desc> $(date -Iseconds)" > ../.lck-qemu/holder.txt
-tools/run-qemu-wsl2-kvm.sh --distro Ubuntu --timeout 300 --memory 256 \
+tools/run-qemu-wsl2-kvm.sh --distro Ubuntu --timeout 300 --memory 512 \
     --log kernel/logs/lane04/<name>.serial.txt
 # ... rmdir ../.lck-qemu when done
 ```
 
-QEMU inside WSL: `qemu-system-x86_64 -m 256M -serial stdio -no-reboot
+QEMU inside WSL: `qemu-system-x86_64 -m 512M -serial stdio -no-reboot
 -no-shutdown -drive if=pflash OVMF_CODE_4M/OVMF_VARS -drive fat:rw:esp
 -display none -accel kvm -cpu host,+nx,+xsave,+svm,+npt,+nrip-save -smp 4`.
+
+**Memory envelope update (2026-10-20):** `-m 256M` no longer fits. Since
+`ad01b3f48` (256 KiB kernel stacks), `KERNEL_STACKS` alone is a 64 MiB
+BSS array and the kernel load span grew to ~90 MiB; a 256 MiB VM then
+exposes only ~70 MiB of order-10 PMM frames and `linux-guest-96m` dies
+at `OutOfMemory("linux-guest-ram")` after 16/24 chunks
+(`wsl2-kvm-tipverify-20261020-103902.serial.txt:160`). Use `-m 512M`
+(`tools/lane04-run-work-wsl2.sh` now defaults `--memory 512`). Verified
+at `95172e0` + this note: `wsl2-kvm-tipverify512-20261020-104600.*` —
+`result=UserspaceReached payload_done=true`, 13/13 COM2 commands,
+`LANE04-WORKLOAD: PASS 8/8`.
 
 ## Payloads
 

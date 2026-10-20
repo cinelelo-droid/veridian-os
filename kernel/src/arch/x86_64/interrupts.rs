@@ -377,6 +377,11 @@ pub extern "C" fn general_protection_handler(frame: &InterruptFrame) {
 
 /// Page Fault (#PF, vector 14)
 pub extern "C" fn page_fault_handler(frame: &InterruptFrame) {
+    // Lane-06 IRQ-stack probe: a #PF taken while an IRQ handler is in
+    // flight stays on the IRQ's stack — this sample charges the fault
+    // path to that IRQ's budget (in_irq-gated; no-op on normal faults).
+    #[cfg(feature = "lane06-irq-stack-probe")]
+    crate::irq_probe::sample();
     // CR2 contains the faulting virtual address
     let faulting_address: u64;
     unsafe {

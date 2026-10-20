@@ -92,6 +92,17 @@ pub const CHILD_CSPACE_VIRTIO_IRQ_CAP_SLOT: u64 = 7;
 /// and the kernel (`claim_msix_token`, dispatch, ack). Matches the
 /// lane-08 design note `kernel/logs/lane08/virtio-irq-design.md`.
 pub const VIRTIO_BLK_IRQ_TOKEN: u64 = 11;
+/// IRQ bookkeeping token for the virtio-net MSI-X delivery (lane-08 IRQ
+/// stage-2). Same non-GSI semantics as the blk token: the device's
+/// MSI-X table entry 0 is programmed for vector `32 + VIRTIO_NET_IRQ_TOKEN`
+/// = 44 (inside the IDT hardware-dispatch arm 32..=47), and the kernel
+/// claims the token so dispatch skips the IOAPIC. Unlike blk there is no
+/// ring-3 consumer and therefore no `BOUND_INTERRUPTS` binding — the
+/// kernel-side bring-up evidences delivery through the per-token dispatch
+/// counter (`syscall::abi::msix_dispatch_count`) rather than a parked
+/// notification wait. 12 is distinct from the blk token and names no
+/// IOAPIC line this kernel ever configures.
+pub const VIRTIO_NET_IRQ_TOKEN: u64 = 12;
 /// Broker-issued MMIO/device capability (virtio driver agent).
 pub const CHILD_CSPACE_VIRTIO_DEVICE_SLOT: u64 = 320;
 /// First slot of the LLM worker TCB window (worker provisioning).
