@@ -289,6 +289,11 @@ pub struct Editor {
     pub revision: u64,
 }
 impl Editor {
+    /// A shared parser workspace; never publishes over the live table or its draft.
+    pub fn scratch_parse(&mut self, bytes: &[u8], separator: u8) -> Result<&Table, &'static str> {
+        self.spare.parse(bytes, separator)?;
+        Ok(&self.spare)
+    }
     pub const fn new() -> Self {
         Self {
             table: Table::new(),

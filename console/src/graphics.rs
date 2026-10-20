@@ -696,6 +696,13 @@ pub fn compose_step() {
                     print(" matches=");decimal(s.replace.total());print(" plan=");decimal(usize::from(s.replace.ready));print(" preset=");decimal(usize::from(s.preset.preset.is_some()));print(" preset_bytes=");decimal(s.preset.text.len);print("\n");
                     print("[PRODUCTIVITY_INPUT] task=");if let Ok(s)=core::str::from_utf8(s.tasks.input.value()){print(s);}print(" query=");if let Ok(s)=core::str::from_utf8(s.replace.query.value()){print(s);}print(" value=");if let Ok(s)=core::str::from_utf8(s.replace.value.value()){print(s);}print("\n");
                 }
+                if workspace.workbench.open && matches!(workspace.workbench.mode,crate::workbench::Mode::Tool(t) if crate::workflow_suite::supported(t)) {
+                    let s=&workspace.workflows;
+                    print("[WORKFLOW] source=");decimal(s.source.len);print(" ready=");decimal(usize::from(s.ready));
+                    print(" bytes=");decimal(workspace.workbench.scratch.len);print(" selected=");decimal(s.selected);
+                    print(" rows=");decimal(s.chart.len);print(" hits=");decimal(s.hits.len);print(" top=");decimal(s.top);
+                    print(" input=");if let Ok(v)=core::str::from_utf8(s.input.value()){print(v);}print("\n");
+                }
                 if workspace.workbench.open && matches!(workspace.workbench.mode,crate::workbench::Mode::Tool(t) if crate::creative_suite::supported(t)) {
                     let c=&workspace.creative;
                     print("[CREATIVE] pixels=");decimal(c.studio.bits.iter().map(|v|v.count_ones()as usize).sum());

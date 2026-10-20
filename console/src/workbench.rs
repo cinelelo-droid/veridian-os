@@ -57,6 +57,11 @@ pub enum Tool {
     Worksheet,
     Transform,
     Digest,
+    Chart,
+    Pattern,
+    TemplateFill,
+    Report,
+    Metrics,
 }
 pub struct Entry {
     pub tool: Tool,
@@ -164,6 +169,11 @@ pub const CATALOG: &[Entry] = &[
     Entry {tool:Tool::Worksheet,title:b"Calculo: folha com formulas",detail:b"A1:D4, referencias, SUM/MIN/MAX, erros e ciclos; inteiros de 64 bits."},
     Entry {tool:Tool::Transform,title:b"Notas: transformar texto",detail:b"Caixa, prefixo, numeracao e largura; pre-visualizar antes de aplicar."},
     Entry {tool:Tool::Digest,title:b"Dados: verificar SHA-256",detail:b"Hash da captura de nota ou ficheiro; compara esperado e identifica prefixos."},
+    Entry {tool:Tool::Chart,title:b"Dados: graficos de barras",detail:b"CSV de nomes e inteiros, barras positivas e negativas; exporta um resumo."},
+    Entry {tool:Tool::Pattern,title:b"Notas: pesquisar padroes",detail:b"Glob ? * e escapes, caixa e linha inteira; resultados com salto para a origem."},
+    Entry {tool:Tool::TemplateFill,title:b"Notas: modelos com variaveis",detail:b"Campos {{nome}} e nome=valor; pre-visualizacao antes de aplicar numa etapa."},
+    Entry {tool:Tool::Report,title:b"Dados: relatorios de tabelas",detail:b"CSV para Markdown, JSON ou CSV normalizado; transposicao e aplicacao protegida."},
+    Entry {tool:Tool::Metrics,title:b"Notas: estatisticas do documento",detail:b"Palavras, linhas, leitura estimada e oito frequencias; captura e relatorio."},
 ];
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
@@ -237,6 +247,7 @@ fn other_bytes(w: &Workspace) -> Option<&[u8]> {
         .then(|| crate::notebook_query::bytes(&w.notes, tab))
 }
 fn activate(w: &mut Workspace, tool: Tool) {
+    if crate::workflow_suite::supported(tool) { crate::workflow_suite::activate(w,tool);return; }
     if crate::creative_suite::supported(tool) { crate::creative_suite::activate(w,tool);return; }
     if crate::essentials::supported(tool) { crate::essentials::activate(w,tool);return; }
     if crate::productivity::supported(tool) { crate::productivity::activate(w,tool);return; }
@@ -487,6 +498,7 @@ fn navigate(w: &mut Workspace, key: Navigation) {
 }
 #[inline(never)]
 pub fn handle(w: &mut Workspace, event: Event) -> Command {
+    if let Mode::Tool(tool)=w.workbench.mode {if crate::workflow_suite::supported(tool){return crate::workflow_suite::handle(w,tool,event);}}
     if let Mode::Tool(tool)=w.workbench.mode {if crate::creative_suite::supported(tool){return crate::creative_suite::handle(w,tool,event);}if crate::essentials::supported(tool){return crate::essentials::handle(w,tool,event);}if crate::productivity::supported(tool){return crate::productivity::handle(w,tool,event);}}
     handle_existing(w,event)
 }
@@ -593,6 +605,7 @@ pub fn paint(w: &Workspace, p: &mut dyn Pixels, t: &Theme) {
         Mode::Tool(tool) => CATALOG.iter().find(|e| e.tool == tool).unwrap().detail,
     };
     controls::name_label(p, 128, 144, detail, 544, t.palette.muted, paper);
+    if let Mode::Tool(tool)=s.mode {if crate::workflow_suite::supported(tool){crate::workflow_view::paint(w,tool,p,t);return;}}
     if let Mode::Tool(tool)=s.mode {if crate::creative_suite::supported(tool){crate::creative_view::paint(w,tool,p,t);return;}if crate::essentials::supported(tool){crate::essentials::paint(w,tool,p,t);return;}if crate::productivity::supported(tool){crate::productivity::paint(w,tool,p,t);return;}if crate::desktop_suite::supported(tool){crate::desktop_suite::paint(w,tool,p,t);return;}}
     let editable = matches!(
         s.mode,
