@@ -2,7 +2,14 @@
 import argparse
 import hashlib
 import struct
+import sys
 from pathlib import Path
+
+# Lane-20: the freestanding `run vfs:hellovfs` payload is generated
+# here (not checked in as bytes) so the image stays fully
+# deterministic -- the generator asserts its own elfplan contract.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import hellovfs_elf
 
 SECTOR_SIZE = 512
 IMAGE_SIZE = 8 * 1024 * 1024
@@ -28,6 +35,11 @@ FILES = (
     ("multisector.bin", (b"VERIDIAN-D1-FILE-CONTENT-2 " + bytes(range(256)) * 3)[:768]),
     # D2's fixed-length writable entry occupies exactly one sector.
     ("scratch.bin", (b"VERIDIAN-D2-SCRATCH-INIT " + b"\x00" * 512)[:512]),
+    # Lane-20: the freestanding `run vfs:hellovfs` evidence payload --
+    # an executable that was never in the initramfs, host-authored
+    # into the volume's data region (read-only: WRITABLE_MASK stays
+    # bit 3 / scratch.bin only).
+    (hellovfs_elf.NAME, hellovfs_elf.build_elf()),
 )
 
 
