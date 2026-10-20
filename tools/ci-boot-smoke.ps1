@@ -2030,10 +2030,13 @@ try {
                 # the run before it; the tail 'B' survives the redraw.
                 @{ Command = 'echo KW AA BB' + [char]27 + '[D' + [char]23 + 'CC'
                    Expected = "KW AA CCB`n" },
-                # ^K (0x0B) kill-to-end: LEFT x3 parks on the space
-                # after 'AA', the kill drops ' BB', 'CC' appends.
+                # ^K (0x0B) kill-to-end: LEFT x3 parks ON the space
+                # after 'AA' (cursor index 10 of 13), the kill drops the
+                # whole ' BB' tail, 'CC' appends right after 'AA' ->
+                # 'echo KK AACC'. A dropped ^K leaves 'KK AA BBCC'; a
+                # ^U-style whole-line kill leaves 'CC'.
                 @{ Command = 'echo KK AA BB' + [char]27 + '[D' + [char]27 + '[D' + [char]27 + '[D' + [char]11 + 'CC'
-                   Expected = "KK AA CC`n" },
+                   Expected = "KK AACC`n" },
                 # ^Y (0x19) yanks the last kill at the cursor: ^W kills
                 # 'AA' into the kill buffer, 'Z' inserts, ^Y restores
                 # the span after it -> 'echo YK ZAA'.
