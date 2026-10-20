@@ -8370,6 +8370,24 @@ fn spawn_srv_reply_recv(endpoint_cptr: u64, reply_word0: u64, out: &mut RecvOutp
 /// call the loader and all cap services.
 extern "C" fn spawn_server_entry() -> ! {
     print("[spawn-srv] online: `run <name>` component spawn service\n");
+    // Lane-20: mint the vfs session receive endpoint EAGERLY, before
+    // the first dynamic spawns draw down the dedicated frame untyped.
+    // The scripted battery spawns (`run hello` probes) before every vfs
+    // verb, and a lazy first mint then starves -- observed on the
+    // storage-d2-shell row as "vfs: session endpoint retype refused"
+    // after two `run hello` spawns, which degraded every spawn-srv vfs
+    // verb (and the vfs-run leg) to its fallback for the whole boot.
+    // The endpoint cap costs nothing until HELLO binds it to a live
+    // vfs service; the registry LOOKUP itself stays lazy
+    // (vfs_resolve_idle), and vfs_connect keeps its retry path for a
+    // refused eager mint.
+    if unsafe { !*(&raw const SPAWN_VFS_SESSION_READY) } {
+        if retype_endpoint_from(CPTR_FRAME_UNTYPED, CPTR_SPAWN_VFS_ENDPOINT) != u64::MAX {
+            unsafe { *(&raw mut SPAWN_VFS_SESSION_READY) = true; }
+        } else {
+            print("[spawn-srv] vfs: eager session endpoint retype refused\n");
+        }
+    }
     let mut reply_word = SPAWN_REPLY_OK;
     loop {
         let mut out = RecvOutput::new();
