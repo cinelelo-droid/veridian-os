@@ -226,13 +226,7 @@ impl DynRows {
             .position(|r| r.state == DYN_ROW_FREE)
     }
 
-    /// Successful spawn commits the row: LIVE, name recorded, and the
-    /// TCB cap is now warm for the rest of the row's existence.
-    /// `name` is truncated to SPAWN_NAME_MAX defensively (the spawn op
-    /// already validates length). Row reuse clears the previous
-    /// generation's exit epitaph — the `last:` field answers "how did
-    /// the component on this row end" only until a new one claims it.
-        /// Successful spawn commits the row: LIVE, name recorded, the
+    /// Successful spawn commits the row: LIVE, name recorded, the
     /// display-only argv tag stored (first DYN_ARGV_TAG_MAX tail
     /// bytes; `argv_len` keeps the real length so a truncated tag
     /// renders `...`), and the TCB cap is now warm for the rest of the
