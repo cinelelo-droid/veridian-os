@@ -368,7 +368,22 @@ mod imp {
     /// The whole kernel-side bring-up. Every failure path prints
     /// `[NET] FAIL reason=<tag>` and returns — the boot continues
     /// regardless; nothing here may panic or wedge.
+    ///
+    /// Lane-19: under `virtio-net-handoff` the device is NOT driven here.
+    /// The handoff arm below performs only the provision/register/attach
+    /// ceremony and returns; `netd` (ring 3) owns the queues. The in-kernel
+    /// driver remains the default build-time fallback.
     pub fn run(mcfg_entries: &[McfgEntry], topology: &PciTopology) {
+        #[cfg(feature = "virtio-net-handoff")]
+        {
+            run_handoff(mcfg_entries, topology);
+            return;
+        }
+        #[cfg(not(feature = "virtio-net-handoff"))]
+        run_in_kernel(mcfg_entries, topology)
+    }
+
+    fn run_in_kernel(mcfg_entries: &[McfgEntry], topology: &PciTopology) {
         // ── 1. Probe: first virtio-net function anywhere in the topology.
         let net_dev = topology.devices.iter().find(|dev| {
             dev.vendor_id == transport::VIRTIO_PCI_VENDOR_ID
@@ -1332,6 +1347,335 @@ mod imp {
         crate::serial_println!(
             "[NET] rx n={} proto=0x{:04x} id={} len={} b0={:02x}{:02x}",
             rx_done, first_proto, first_id, first_len, first_b0, first_b1
+        );
+    }
+
+    /// Lane-19 ring-3 handoff: provision the net BDF through the SAME
+    /// broker/DMA-authority/VT-d machinery as blk, register it in
+    /// `VIRTIO_DEVICES` at the fixed net slot, record the driver window
+    /// range + IOMMU domain, arm MSI-X, and return WITHOUT touching queues
+    /// or device status. `netd` then performs the standard status chain,
+    /// queue setup and notification binding through SYS_VIRTIO_*.
+    ///
+    /// Fail-closed: any failed step logs `[NET] handoff FAIL reason=...`
+    /// and returns; the device stays undriven and netd exits cleanly on
+    /// its refused capability probe. There is no fallback to the in-kernel
+    /// driver in this build — the fallback is a build-time choice
+    /// (`virtio-net` without `virtio-net-handoff`), so two drivers can
+    /// never race one device.
+    #[cfg(feature = "virtio-net-handoff")]
+    fn run_handoff(mcfg_entries: &[McfgEntry], topology: &PciTopology) {
+        use veridian_shared::netd_contract as nc;
+
+        // The shared ring-3 contract and the kernel's proven net layout
+        // must name the same window; drift here would authorize a range
+        // the driver never maps.
+        const _: () = assert!(nc::NETD_DMA_IOVA_BASE == net::NET_DMA_IOVA_BASE);
+        const _: () = assert!(nc::NETD_DMA_WINDOW_LEN == net::NET_DMA_WINDOW_LEN);
+
+        // ── 1. Probe (same predicate as the in-kernel arm).
+        let net_dev = topology.devices.iter().find(|dev| {
+            dev.vendor_id == transport::VIRTIO_PCI_VENDOR_ID
+                && (dev.device_id == net::VIRTIO_PCI_DEVICE_ID_NET
+                    || dev.device_id == net::VIRTIO_PCI_DEVICE_ID_NET_TRANSITIONAL)
+        });
+        let Some(dev) = net_dev else {
+            crate::serial_println!("[NET] virtio-net device not present: SKIP");
+            return;
+        };
+        crate::serial_println!(
+            "[NET] handoff device bdf={:?} vendor={:04x} device={:04x}",
+            dev.bdf,
+            dev.vendor_id,
+            dev.device_id
+        );
+
+        let Some(entry_cfg) = ecam::mcfg_entry_for_bus(mcfg_entries, dev.bdf.bus) else {
+            crate::serial_println!("[NET] handoff FAIL reason=ecam-entry-absent");
+            return;
+        };
+        if ecam::write_config_u32(entry_cfg, dev.bdf, 0x04, 0x0000_0007).is_err() {
+            crate::serial_println!("[NET] handoff FAIL reason=command-write");
+            return;
+        }
+
+        let mut device_model = VirtioPciDevice::new(dev.bdf, dev.vendor_id, dev.device_id);
+        let config_dump = ecam::read_config_dump(entry_cfg, dev.bdf);
+        if let Err(err) = device_model.parse_capabilities(&config_dump) {
+            crate::serial_println!("[NET] handoff FAIL reason=cap-parse {:?}", err);
+            return;
+        }
+        let Some(common_cap) = device_model.common_cfg else {
+            crate::serial_println!("[NET] handoff FAIL reason=no-common-cfg");
+            return;
+        };
+        if device_model.mmio_bar().is_err() {
+            crate::serial_println!("[NET] handoff FAIL reason=divergent-cap-bars");
+            return;
+        }
+        let bar_phys = bar_base_from_dump(&config_dump, common_cap.bar);
+        if bar_phys == 0 {
+            crate::serial_println!("[NET] handoff FAIL reason=bar-absent");
+            return;
+        }
+        crate::mm::vmm::map_mmio_region(bar_phys, 0x1_0000);
+
+        // ── 2. Broker grant over the register BAR (blk mirror).
+        let broker_device_id = crate::platform::device_tree::DeviceId::platform(
+            0,
+            (dev.bdf.bus as u64) << 16
+                | (dev.bdf.device as u64) << 8
+                | dev.bdf.function as u64,
+        );
+        let mut broker_manifest = crate::platform::broker::PlatformManifest::new();
+        let declared_irq = crate::platform::interrupt::InterruptSource::PciMsi {
+            bdf: match crate::platform::interrupt::PciBdf::new(
+                dev.bdf.segment,
+                dev.bdf.bus,
+                dev.bdf.device,
+                dev.bdf.function,
+            ) {
+                Ok(b) => b,
+                Err(_) => {
+                    crate::serial_println!("[NET] handoff FAIL reason=bad-bdf");
+                    return;
+                }
+            },
+            message: 0,
+        };
+        if broker_manifest
+            .register_device(crate::platform::device_tree::PlatformDevice::new(
+                broker_device_id,
+                crate::platform::device_tree::DeviceType::Generic(0),
+                crate::platform::attributes::DeviceCapabilities::from_bits(0),
+                declared_irq,
+            ))
+            .is_err()
+        {
+            crate::serial_println!("[NET] handoff FAIL reason=manifest-register");
+            return;
+        }
+        let mut broker = crate::platform::broker::DeviceBroker::new(&broker_manifest);
+        let mut broker_session = match broker.provision_device::<16>(broker_device_id) {
+            Ok(s) => s,
+            Err(err) => {
+                crate::serial_println!("[NET] handoff FAIL reason=provision {:?}", err);
+                return;
+            }
+        };
+        let mmio_grant = match broker.deliver_mmio(broker_device_id, bar_phys, 0x1_0000) {
+            Ok(g) => g,
+            Err(err) => {
+                crate::serial_println!("[NET] handoff FAIL reason=deliver-mmio {:?}", err);
+                broker.release_provisioned(broker_session);
+                return;
+            }
+        };
+        if broker_session.receive_mmio(mmio_grant).is_err() {
+            crate::serial_println!("[NET] handoff FAIL reason=receive-mmio");
+            broker.release_provisioned(broker_session);
+            return;
+        }
+        crate::serial_println!(
+            "[NET] broker MMIO grant issued base={:#x} len={:#x}",
+            mmio_grant.base(),
+            mmio_grant.length()
+        );
+
+        // ── 2b. MSI-X table BAR grant while the session is Provisioned.
+        let mut msix_table: Option<(u8, crate::platform::broker::resource::MMIOGrant)> = None;
+        if let Some(cap) = device_model.msix {
+            if cap.table_bir == common_cap.bar {
+                msix_table = Some((common_cap.bar, mmio_grant));
+            } else if cap.table_bir <= transport::MAX_PCI_BAR_INDEX {
+                let msix_bar_phys = bar_base_from_dump(&config_dump, cap.table_bir);
+                if msix_bar_phys != 0 {
+                    let bar_size = crate::virtio::boot_selftest::bar_size_from_ecam(
+                        entry_cfg,
+                        dev.bdf,
+                        cap.table_bir,
+                    );
+                    if let Some(grant_len) = msix::table_grant_len(&cap, bar_size) {
+                        match broker.deliver_mmio(broker_device_id, msix_bar_phys, grant_len) {
+                            Ok(table_grant) => {
+                                if broker_session.receive_mmio(table_grant).is_ok() {
+                                    crate::mm::vmm::map_mmio_region(
+                                        msix_bar_phys,
+                                        grant_len,
+                                    );
+                                    crate::serial_println!(
+                                        "[NET] broker MMIO grant issued (msix) bar={} base={:#x} len={:#x}",
+                                        cap.table_bir,
+                                        table_grant.base(),
+                                        table_grant.length()
+                                    );
+                                    msix_table = Some((cap.table_bir, table_grant));
+                                }
+                            }
+                            Err(err) => crate::serial_println!(
+                                "[NET] virtio msix SKIP reason=grant-refused table_bir={} err={:?}",
+                                cap.table_bir,
+                                err
+                            ),
+                        }
+                    }
+                }
+            }
+        }
+        broker.release_provisioned(broker_session);
+        let bar_phys = mmio_grant.base();
+
+        // ── 3. VT-d: authorized domain + context for the second BDF.
+        let mgr_auth = match build_net_authority() {
+            Ok(a) => a,
+            Err(reason) => {
+                crate::serial_println!("[NET] handoff FAIL reason=authority-{}", reason);
+                return;
+            }
+        };
+        let domain = match crate::iommu::open_authorized_domain(mgr_auth) {
+            Ok(d) => d,
+            Err(err) => {
+                crate::serial_println!("[NET] handoff FAIL reason=domain {:?}", err);
+                return;
+            }
+        };
+        if let Err(err) = crate::iommu::attach_and_program_device(domain, dev.bdf) {
+            crate::serial_println!("[NET] handoff FAIL reason=attach-context {:?}", err);
+            return;
+        }
+
+        // ── 4. Register at the fixed net slot (the loader's bind handle).
+        // The handoff authority carries the driver's window range; the
+        // IOMMU domain binding is recorded for DMA_MAP/revoke.
+        use crate::platform::broker::authority::{
+            DeviceAttachmentGeneration, DeviceAttachmentId, DeviceAttachmentToken, DeviceIdentity,
+            DmaDomainAuthority, DmaDomainGeneration, DmaDomainId as BrokerDomainId, DmaDomainToken,
+            MemoryDomainId,
+        };
+        let mem_id = match MemoryDomainId::allocate() {
+            Ok(id) => id,
+            Err(err) => {
+                crate::serial_println!("[NET] handoff FAIL reason=mem-id {:?}", err);
+                return;
+            }
+        };
+        let dom_id = match BrokerDomainId::new(2) {
+            Ok(id) => id,
+            Err(err) => {
+                crate::serial_println!("[NET] handoff FAIL reason=dom-id {:?}", err);
+                return;
+            }
+        };
+        let dom_token = DmaDomainToken::new(dom_id, DmaDomainGeneration::initial());
+        let att_token = DeviceAttachmentToken::new(
+            match DeviceAttachmentId::new(2) {
+                Ok(id) => id,
+                Err(err) => {
+                    crate::serial_println!("[NET] handoff FAIL reason=att-id {:?}", err);
+                    return;
+                }
+            },
+            DeviceAttachmentGeneration::initial(),
+            DeviceAttachmentGeneration::initial(),
+            dom_token,
+            match DeviceIdentity::new(0x1af4, dev.device_id as u64) {
+                Ok(id) => id,
+                Err(err) => {
+                    crate::serial_println!("[NET] handoff FAIL reason=identity {:?}", err);
+                    return;
+                }
+            },
+        );
+        let table_auth = match DmaDomainAuthority::<16>::new(mem_id, dom_token, att_token) {
+            Ok(a) => a,
+            Err(err) => {
+                crate::serial_println!("[NET] handoff FAIL reason=auth {:?}", err);
+                return;
+            }
+        };
+        let handle = match crate::virtio::handoff::register_device_at(
+            nc::NETD_HANDOFF_SLOT,
+            device_model.clone(),
+            table_auth,
+            mmio_grant,
+            dev.bdf,
+        ) {
+            Ok(h) => h,
+            Err(err) => {
+                crate::serial_println!("[NET] handoff FAIL reason=register {:?}", err);
+                return;
+            }
+        };
+        if let Err(err) = crate::virtio::handoff::authorize_range(
+            handle,
+            nc::NETD_DMA_IOVA_BASE,
+            nc::NETD_DMA_WINDOW_LEN,
+        ) {
+            crate::serial_println!("[NET] handoff FAIL reason=range {:?}", err);
+            return;
+        }
+        if let Err(err) = crate::virtio::handoff::set_iommu_domain(handle, domain) {
+            crate::serial_println!("[NET] handoff FAIL reason=set-domain {:?}", err);
+            return;
+        }
+
+        // ── 5. MSI-X arm (fail-open: netd falls back to bounded polling).
+        let mut msix_armed = false;
+        match (device_model.msix, msix_table) {
+            (None, _) => crate::serial_println!("[NET] virtio msix SKIP reason=NoCapability"),
+            (Some(_), None) => {}
+            (Some(cap), Some((table_bar, table_grant))) => {
+                match program_net_msix(
+                    &device_model,
+                    entry_cfg,
+                    dev.bdf,
+                    bar_phys,
+                    table_bar,
+                    table_grant,
+                ) {
+                    Ok(()) => {
+                        msix_armed = true;
+                        // Record the entry so SYS_VIRTIO_SETUP_QUEUE writes
+                        // the vector before queue_enable (blk's contract).
+                        if let Err(err) =
+                            crate::virtio::handoff::set_msix_queue_vector(handle, 0)
+                        {
+                            crate::serial_println!(
+                                "[NET] handoff FAIL reason=msix-record {:?}",
+                                err
+                            );
+                            return;
+                        }
+                        crate::serial_println!(
+                            "[NET] virtio msix armed entry=0 vector={} irq_token={} table_bar={}",
+                            msix::VIRTIO_NET_VECTOR,
+                            veridian_shared::slot_layout::VIRTIO_NET_IRQ_TOKEN,
+                            table_bar,
+                        );
+                    }
+                    Err(err) => crate::serial_println!(
+                        "[NET] virtio msix SKIP reason={:?} table_bir={} table_off={:#x} pba_bir={} pba_off={:#x} grant_bar={}",
+                        err,
+                        cap.table_bir,
+                        cap.table_offset,
+                        cap.pba_bir,
+                        cap.pba_offset,
+                        table_bar
+                    ),
+                }
+            }
+        }
+
+        // ── 6. Handoff verdict. The device is deliberately left at status
+        // 0 (firmware reset): netd owns ACK/DRIVER/FEATURES_OK/DRIVER_OK.
+        crate::serial_println!(
+            "[NET] handoff ready handle={} bdf={:?} iova={:#x} len={:#x} msix={}",
+            handle,
+            dev.bdf,
+            nc::NETD_DMA_IOVA_BASE,
+            nc::NETD_DMA_WINDOW_LEN,
+            if msix_armed { 1 } else { 0 }
         );
     }
 }

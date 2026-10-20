@@ -162,6 +162,11 @@ pub enum HandoffError {
     /// `SYS_VIRTIO_DMA_UNMAP` named an `(iova, len)` that does not exactly
     /// match the recorded DMA window — nothing was unmapped (Lane-08).
     WindowNotMapped,
+    /// Lane-19: [`register_device_at`] named a slot that is already
+    /// occupied or outside the table. Fixed-slot registration is used only
+    /// by the net handoff (slot 1); a re-run must not overwrite a live
+    /// device record.
+    SlotOccupied,
     Integration(IntegrationError),
     /// VirtIO transport-level BAR/MMIO operation failed (e.g. address overflow).
     Transport(TransportError),
@@ -206,6 +211,33 @@ pub fn register_device(
         }
     }
     Err(HandoffError::TableFull)
+}
+
+/// Lane-19: register at an explicit table index.
+///
+/// The net handoff needs a handle the ring-3 loader can name before the
+/// device has been probed — `register_device` fills the first free slot,
+/// which would move netd's handle to 0 if the blk device were ever absent.
+/// Slot 1 is the contract (`shared::netd_contract::NETD_HANDOFF_SLOT`);
+/// an occupied or out-of-range slot is refused, never overwritten.
+pub fn register_device_at(
+    handle: u64,
+    device: VirtioPciDevice,
+    authority: DmaDomainAuthority<MAX_DEVICE_RANGES>,
+    mmio: crate::platform::broker::resource::MMIOGrant,
+    bdf: Bdf,
+) -> Result<u64, HandoffError> {
+    device.mmio_bar()?;
+    let idx = usize::try_from(handle).map_err(|_| HandoffError::SlotOccupied)?;
+    if idx >= MAX_VIRTIO_DEVICES {
+        return Err(HandoffError::SlotOccupied);
+    }
+    let mut table = VIRTIO_DEVICES.lock();
+    if table[idx].is_some() {
+        return Err(HandoffError::SlotOccupied);
+    }
+    table[idx] = Some(VirtioDeviceEntry::new(device, authority, mmio, bdf));
+    Ok(handle)
 }
 
 /// Record an additional authorized range on the entry's authority (G3 passes

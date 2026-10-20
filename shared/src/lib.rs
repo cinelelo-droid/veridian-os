@@ -9,6 +9,7 @@ pub mod boot_info;
 pub mod component_abi;
 pub mod d3_contract;
 pub mod g3_contract;
+pub mod netd_contract;
 /// Draft GCP-EXEC extension payload schemas (lane 05 proposal; never
 /// enabled by default — see `docs/phase-11_5-gcp-exec-proposal.md`).
 #[cfg(feature = "gcp-exec")]

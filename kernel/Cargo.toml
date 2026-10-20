@@ -99,6 +99,13 @@ storage-d1 = ["pci-program"]
 # readout, ARP tx -> bounded rx poll). Default off — only the `virtio-net`
 # QEMU profile supplies the device.
 virtio-net = ["pci-program"]
+# Lane-19: hand the net BDF to ring 3 (`netd`) instead of driving it in
+# the kernel. Implies virtio-net (same probe/authority/MSI-X code) but the
+# boot arm stops after registering the device + domain + window range;
+# netd then owns status/queues/notifications through the SYS_VIRTIO_*
+# surface. The in-kernel driver stays the build-time fallback: without
+# this feature nothing changes. Only the `netd` gate profile enables it.
+virtio-net-handoff = ["virtio-net"]
 hypervisor-common = []
 # Phase 5: Guest Control Protocol no_std port (wire + state). Dependency-free;
 # transport + inprocess remain userland. Sealed source: b82993ae.
