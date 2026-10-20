@@ -406,6 +406,35 @@ const ORPHAN_SWEEP_BUDGET: usize = 256;
 static PENDING_RECLAIM: Mutex<heapless::Vec<(ObjectHandle, PinReason), MAX_DMA_DOMAINS>> =
     Mutex::new(heapless::Vec::new());
 
+/// L07 revoke-drain: waiters popped by `free_residual_object` while it
+/// tears down an endpoint or notification that still has threads parked
+/// on it. The typed error is stamped under the CAP_SPACE hold (the same
+/// place `fail_dead_server_endpoints` stamps), but the unblock touches
+/// ready queues and must run only after the hold drops — every reclaim
+/// entry point calls `drain_ipc_wakes` on its way out, on success and
+/// error paths alike, so a partially-completed teardown still wakes
+/// what it stamped. Bounded by construction: every live waiter is a
+/// distinct TCB slot, so the queue can never exceed MAX_THREADS.
+static PENDING_IPC_WAKES: Mutex<
+    heapless::Vec<
+        crate::ipc::endpoint::PoppedPeer,
+        { crate::sched::scheduler::MAX_THREADS },
+    >,
+> = Mutex::new(heapless::Vec::new());
+
+/// L07: generation-gated unblock of every waiter a reclaim pass popped
+/// from a dying endpoint/notification. Runs with NO CAP_SPACE hold —
+/// the collect-then-unblock counterpart of `free_residual_object`'s
+/// stamping (same discipline as `fail_dead_server_endpoints` and the
+/// IPC-timeout purge): never take a ready-queue lock while holding
+/// CAP_SPACE.
+pub fn drain_ipc_wakes() {
+    let woken = core::mem::take(&mut *PENDING_IPC_WAKES.lock());
+    for peer in woken {
+        crate::sched::scheduler::unblock_thread_at_gen(peer.idx, Some(peer.generation));
+    }
+}
+
 /// R-19-3 §3.11/5: drain re-entrance guard — checked, never blocked on.
 /// The drain itself re-enters `CAP_SPACE` per entry to free, so a drain
 /// must never run from inside a reclaim pass (or an IRQ handler).
@@ -719,6 +748,9 @@ pub(crate) fn drain_pending_reclaim() -> usize {
             let mut space = CAP_SPACE.lock();
             space.orphan_sweep(ORPHAN_SWEEP_BUDGET)
         };
+        // L07 revoke-drain: the sweep may have freed an endpoint whose
+        // waiters were stamped under that hold — wake them now.
+        drain_ipc_wakes();
         visits += sweep.visited;
         freed += sweep.freed;
         if sweep.retained == 0 {
@@ -1362,6 +1394,39 @@ impl CapabilitySpace {
         &mut self,
         profile: RootCspaceProfile,
     ) -> Result<Capability, &'static str> {
+        // LANE-09 round-2 feasibility preflight (pmm.rs "order>0
+        // contract"): a Minimal root consumes ONE order-10 block, a
+        // SystemManager root ten (bootstrap + frame + agent-mem x6 +
+        // agent-image x2). `allocatable_count(BOOTSTRAP_UNTYPED_ORDER)`
+        // is EXACT for this homogeneous demand — order 10 is the buddy
+        // maximum, so every grant must come from a whole order-10 free
+        // block — where `largest_free_order()` could only prove >= 1
+        // exists. Refusing HERE leaves zero registry and zero PMM state.
+        // The count can go stale under a racing split (another core's
+        // order-0 alloc carving an order-10 block downward), so the fill
+        // body keeps its per-arm typed refusals, now backstopped by a
+        // `destroy_cspace` of the partial root.
+        let untyped_blocks_needed: usize = match profile {
+            RootCspaceProfile::Minimal => 1,
+            RootCspaceProfile::SystemManager => {
+                2 + veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS.len()
+                    + veridian_shared::syscall_abi::AGENT_IMAGE_UNTYPED_SLOTS.len()
+            }
+        };
+        {
+            let pmm = crate::mm::pmm::PMM.lock();
+            let allocatable = pmm.allocatable_count(BOOTSTRAP_UNTYPED_ORDER);
+            if allocatable < untyped_blocks_needed {
+                crate::serial_println!(
+                    "[CAP] root cspace refused: {} order-{} blocks allocatable, {} needed (fragmented pool)",
+                    allocatable,
+                    BOOTSTRAP_UNTYPED_ORDER,
+                    untyped_blocks_needed
+                );
+                return Err("insufficient contiguous memory for root cspace");
+            }
+        }
+
         let root_cnode = CNode::new(ROOT_CNODE_RADIX_BITS, 0, 0)
             .ok_or("failed to create root CNode (slots pool full)")?;
         let root_handle = self.alloc_cnode(root_cnode)?;
@@ -1380,6 +1445,43 @@ impl CapabilitySpace {
             );
         }
 
+        // LANE-09 r2: everything below mutates the fresh root or the PMM,
+        // so the fill runs as its own helper — a mid-build refusal (the
+        // pre-check gone stale, a full object table) tears the partial
+        // root down through the ordinary destroy path, returning every
+        // registered PmmOwned untyped to the PMM instead of orphaning it
+        // behind a root no caller ever saw. `destroy_cspace` runs
+        // zero-mutation preflights before freeing, so a refused teardown
+        // leaves the residue exactly where the pre-r2 code left it —
+        // bounded, and now logged.
+        if let Err(err) = self.create_root_cspace_fill(profile, root_cnode_id, &root_cap) {
+            match self.destroy_cspace(root_cnode_id) {
+                Ok(_) => crate::serial_println!(
+                    "[CAP] root cspace mid-build refusal '{}' — partial root reclaimed",
+                    err
+                ),
+                Err(teardown) => crate::serial_println!(
+                    "[CAP] root cspace mid-build refusal '{}' — teardown refused: {} (bounded leak)",
+                    err,
+                    teardown
+                ),
+            }
+            return Err(err);
+        }
+        Ok(root_cap)
+    }
+
+    /// Body of [`create_root_cspace`]: every step that mutates the fresh
+    /// root. On `Err` the caller reclaims the partial root via
+    /// `destroy_cspace`; each PMM grant therefore frees its own block if
+    /// the untyped registry refuses it, so no order-10 block can strand
+    /// unregistered in the gap between `allocate` and `alloc_untyped`.
+    fn create_root_cspace_fill(
+        &mut self,
+        profile: RootCspaceProfile,
+        root_cnode_id: u64,
+        root_cap: &Capability,
+    ) -> Result<(), &'static str> {
         self.insert_cap_slot(root_cnode_id, ROOT_SELF_SLOT, root_cap.clone(), root_cnode_id)?;
 
         let ut_base = crate::mm::pmm::PMM
@@ -1387,18 +1489,26 @@ impl CapabilitySpace {
             .allocate(BOOTSTRAP_UNTYPED_ORDER)
             .ok_or("failed to allocate bootstrap untyped memory")?;
         let ut_size_bits = (12 + BOOTSTRAP_UNTYPED_ORDER) as u8;
-        let ut_handle = self.alloc_untyped(UntypedMemory::new_owned(
+        let ut_handle = match self.alloc_untyped(UntypedMemory::new_owned(
             ut_base,
             ut_size_bits,
             BOOTSTRAP_UNTYPED_ORDER as u8,
-        ))?;
+        )) {
+            Ok(handle) => handle,
+            Err(err) => {
+                let _ = crate::mm::pmm::PMM
+                    .lock()
+                    .free(ut_base, BOOTSTRAP_UNTYPED_ORDER);
+                return Err(err);
+            }
+        };
         let ut_cap = Capability::for_object(CapType::Untyped, CapRights::ALL, ut_handle);
         self.insert_cap_slot(root_cnode_id, ROOT_UNTYPED_SLOT, ut_cap, root_cnode_id)?;
 
         // ADR-0005: Minimal roots stop here — authority beyond the self
         // CNode and one bootstrap Untyped must arrive by explicit grant.
         if profile == RootCspaceProfile::Minimal {
-            return Ok(root_cap);
+            return Ok(());
         }
 
         // Dedicated RAM Untyped for transient frame-heavy validation paths.
@@ -1410,11 +1520,19 @@ impl CapabilitySpace {
             .allocate(FRAME_UNTYPED_ORDER)
             .ok_or("failed to allocate frame untyped memory")?;
         let frame_ut_size_bits = (12 + FRAME_UNTYPED_ORDER) as u8;
-        let frame_ut_handle = self.alloc_untyped(UntypedMemory::new_owned(
+        let frame_ut_handle = match self.alloc_untyped(UntypedMemory::new_owned(
             frame_ut_base,
             frame_ut_size_bits,
             FRAME_UNTYPED_ORDER as u8,
-        ))?;
+        )) {
+            Ok(handle) => handle,
+            Err(err) => {
+                let _ = crate::mm::pmm::PMM
+                    .lock()
+                    .free(frame_ut_base, FRAME_UNTYPED_ORDER);
+                return Err(err);
+            }
+        };
         let frame_ut_cap =
             Capability::for_object(CapType::Untyped, CapRights::ALL, frame_ut_handle);
         self.insert_cap_slot(
@@ -1432,11 +1550,17 @@ impl CapabilitySpace {
                 .lock()
                 .allocate(FRAME_UNTYPED_ORDER)
                 .ok_or("failed to allocate agent-memory untyped")?;
-            let handle = self.alloc_untyped(UntypedMemory::new_owned(
+            let handle = match self.alloc_untyped(UntypedMemory::new_owned(
                 base,
                 frame_ut_size_bits,
                 FRAME_UNTYPED_ORDER as u8,
-            ))?;
+            )) {
+                Ok(handle) => handle,
+                Err(err) => {
+                    let _ = crate::mm::pmm::PMM.lock().free(base, FRAME_UNTYPED_ORDER);
+                    return Err(err);
+                }
+            };
             let cap = Capability::for_object(CapType::Untyped, CapRights::ALL, handle);
             self.insert_cap_slot(root_cnode_id, slot as usize, cap, root_cnode_id)?;
         }
@@ -1452,11 +1576,17 @@ impl CapabilitySpace {
                 .lock()
                 .allocate(FRAME_UNTYPED_ORDER)
                 .ok_or("failed to allocate agent-image untyped")?;
-            let handle = self.alloc_untyped(UntypedMemory::new_owned(
+            let handle = match self.alloc_untyped(UntypedMemory::new_owned(
                 base,
                 frame_ut_size_bits,
                 FRAME_UNTYPED_ORDER as u8,
-            ))?;
+            )) {
+                Ok(handle) => handle,
+                Err(err) => {
+                    let _ = crate::mm::pmm::PMM.lock().free(base, FRAME_UNTYPED_ORDER);
+                    return Err(err);
+                }
+            };
             let cap = Capability::for_object(CapType::Untyped, CapRights::ALL, handle);
             self.insert_cap_slot(root_cnode_id, slot as usize, cap, root_cnode_id)?;
         }
@@ -1555,7 +1685,7 @@ impl CapabilitySpace {
             }
         }
 
-        Ok(root_cap)
+        Ok(())
     }
 
     pub(crate) fn retype_into_slot(
@@ -2060,6 +2190,8 @@ impl CapabilitySpace {
                 vm_id: 0, // patched below
                 mappings: heapless::Vec::new(),
                 flush_cpu_mask: AtomicU64::new(0),
+                retired_asids: heapless::Vec::new(),
+                flush_committed: AtomicBool::new(false),
                 backend_state: gmem_state,
             })?;
             gmem_id = gmem_handle.id;
@@ -2661,6 +2793,10 @@ impl CapabilitySpace {
         let mut rev_epoch = ORPHAN_STATE.load(Ordering::Acquire);
         while visits < REGISTRY_SLOTS_TOTAL && (ORPHAN_STATE.load(Ordering::Acquire) & 1) != 0 {
             let sweep = self.orphan_sweep(ORPHAN_SWEEP_BUDGET);
+            // L07: same post-sweep wake discipline as the kernel
+            // wrapper — the harness invokes `unblock_thread_at_gen`
+            // directly (no CAP_SPACE is held here).
+            drain_ipc_wakes();
             visits += sweep.visited;
             freed += sweep.freed;
             if sweep.retained == 0 {
@@ -5173,11 +5309,21 @@ pub fn revoke_cap_in_slot(
     root: &Capability,
     target_cptr: u64,
 ) -> Result<(bool, usize), &'static str> {
-    let mut space = CAP_SPACE.lock();
-    // F-L14-1: a live non-CNode root is refused before its object_ref
-    // is walked as a CNode id (`require_live_cnode_root`).
-    space.require_live_cnode_root(root)?;
-    space.revoke_cap_in_slot(root.object_ref, target_cptr)
+    let result = {
+        let mut space = CAP_SPACE.lock();
+        // F-L14-1: a live non-CNode root is refused before its object_ref
+        // is walked as a CNode id (`require_live_cnode_root`).
+        space
+            .require_live_cnode_root(root)
+            .and_then(|()| space.revoke_cap_in_slot(root.object_ref, target_cptr))
+    };
+    // L07 revoke-drain: any endpoint/notification whose last cap this
+    // revoke swept was freed under the hold with its waiters stamped —
+    // wake them now that CAP_SPACE is dropped. Drained unconditionally,
+    // error path included: a partially-completed teardown still owes
+    // its stamped waiters a wake.
+    drain_ipc_wakes();
+    result
 }
 
 pub fn with_frame_mut<F, R>(cap: &Capability, f: F) -> Option<R>
@@ -5956,10 +6102,36 @@ impl CapabilitySpace {
                 report.cnodes += 1;
             }
             CapType::Endpoint => {
+                // L07 revoke-drain: this free means the endpoint's last
+                // live capability is gone — the object is permanently
+                // unreachable, but threads can still be parked on it
+                // (the parked waiters reference the OBJECT through the
+                // intrusive queue, not a capability — `object_referenced`
+                // deliberately does not count them). Fail every queued
+                // sender and parked receiver with the typed
+                // SYS_ERR_IPC_PEER_DEAD now, under this CAP_SPACE hold;
+                // the generation-gated wakes ride PENDING_IPC_WAKES to
+                // `drain_ipc_wakes` after the lock drops. Without this
+                // step the waiters wedge on a dead letter forever.
+                if let Some(endpoint) = self.endpoints[slot_idx].object.as_mut() {
+                    let mut woken = PENDING_IPC_WAKES.lock();
+                    endpoint.object_dead_drain(
+                        crate::syscall::abi::SYS_ERR_IPC_PEER_DEAD,
+                        &mut woken,
+                    );
+                }
                 self.endpoints[slot_idx].object = None;
                 report.endpoints += 1;
             }
             CapType::Notification => {
+                // L07: same orphan rule — a parked `SYS_WAIT` arms no
+                // timeout, so clearing the slot must unlink and wake its
+                // waiters (they resume with an empty word; the dead cap
+                // refuses their next wait at cptr lookup).
+                if let Some(notification) = self.notifications[slot_idx].object.as_mut() {
+                    let mut woken = PENDING_IPC_WAKES.lock();
+                    notification.object_dead_drain(&mut woken);
+                }
                 self.notifications[slot_idx].object = None;
                 report.notifications += 1;
             }
@@ -6530,13 +6702,19 @@ pub fn cspace_root_live(owner: ObjectHandle) -> bool {
 /// released — `destroy_vspace` re-enters it via `cap_owns_phys` —
 /// reclaiming every dead-owner, unreferenced VSpace immediately.
 pub fn destroy_cspace(root: &Capability) -> Result<DestroyCspaceReport, &'static str> {
-    let report = {
+    let result = {
         let mut space = CAP_SPACE.lock();
         // F-L14-1: a live non-CNode root is refused before its
         // object_ref is walked as a CNode id (`require_live_cnode_root`).
-        space.require_live_cnode_root(root)?;
-        space.destroy_cspace(root.object_ref)?
+        space
+            .require_live_cnode_root(root)
+            .and_then(|()| space.destroy_cspace(root.object_ref))
     };
+    // L07 revoke-drain: waiters stamped by endpoint/notification
+    // teardown during the destroy wake only after CAP_SPACE drops —
+    // on the error path too (a partial destroy still owes them).
+    drain_ipc_wakes();
+    let report = result?;
     let _ = crate::mm::vmm::sweep_dead_owner_vspaces();
     // L13-2: dead-owner IRQ bindings ride the same drain point.
     let _ = crate::syscall::abi::sweep_dead_irq_bindings();
@@ -6551,13 +6729,22 @@ pub fn destroy_cspace(root: &Capability) -> Result<DestroyCspaceReport, &'static
 /// by a foreign cap (the supervisor's mint root) is retained instead of
 /// refusing the whole exit. Same dead-owner/IRQ/virtio drain points.
 pub fn destroy_cspace_self_exit(root: &Capability) -> Result<DestroyCspaceReport, &'static str> {
-    let report = {
+    let result = {
         let mut space = CAP_SPACE.lock();
         // F-L14-1: a live non-CNode root is refused before its
         // object_ref is walked as a CNode id (`require_live_cnode_root`).
-        space.require_live_cnode_root(root)?;
-        space.destroy_cspace_self_exit(root.object_ref)?
+        space
+            .require_live_cnode_root(root)
+            .and_then(|()| space.destroy_cspace_self_exit(root.object_ref))
     };
+    // L07 revoke-drain: the self-exit teardown funnels through the same
+    // `destroy_cspace_inner`/`orphan_sweep` frees — waiters stamped on a
+    // dying endpoint/notification wake only after CAP_SPACE drops, on
+    // the error path too (a partial destroy still owes them). Without
+    // this drain a `SYS_PROCESS_EXIT` that frees a served endpoint would
+    // wedge its parked callers on a dead letter.
+    drain_ipc_wakes();
+    let report = result?;
     let _ = crate::mm::vmm::sweep_dead_owner_vspaces();
     // L13-2: dead-owner IRQ bindings ride the same drain point.
     let _ = crate::syscall::abi::sweep_dead_irq_bindings();
@@ -6580,8 +6767,13 @@ pub fn destroy_cspace_handle(root: ObjectHandle) -> Result<DestroyCspaceReport, 
         if !space.slot_matches_handle(CapType::CNode, root) {
             return Err("CSpace root is dead or recycled");
         }
-        space.destroy_cspace(root.id)?
+        space.destroy_cspace(root.id)
     };
+    // L07 revoke-drain: wake waiters stamped by endpoint/notification
+    // teardown during the destroy — drained before the error propagates,
+    // a partial destroy still owes its stamped waiters a wake.
+    drain_ipc_wakes();
+    let report = report?;
     let _ = crate::mm::vmm::sweep_dead_owner_vspaces();
     // L13-2: dead-owner IRQ bindings ride the same drain point.
     let _ = crate::syscall::abi::sweep_dead_irq_bindings();
@@ -6941,6 +7133,34 @@ impl CapabilitySpace {
             }
         }
 
+        // §9.5/lane04: an SVM vCPU carried a guest ASID — record it on
+        // the owning `GuestMemory` BEFORE the vCPU object leaves the
+        // registry so the rank-4 NPT flush can scrub it even after the
+        // `Vm` is gone, and mark it retired in the global allocator
+        // (uncommitted ⇒ never re-issued).
+        #[cfg(feature = "hypervisor-svm")]
+        {
+            let retired = self.vcpu_object(vcpu_id).and_then(|vcpu| {
+                if let crate::vm::VcpuBackendState::Svm { asid, .. } = &vcpu.backend_state {
+                    Some(*asid)
+                } else {
+                    None
+                }
+            });
+            if let Some(asid) = retired {
+                let gmem_id = self.vm_object(vm_id).map(|vm| vm.gmem_id);
+                if let Some(gmem_id) = gmem_id {
+                    if let Some(gmem) = self.gmem_object_mut(gmem_id) {
+                        let _ = gmem.retired_asids.push(asid);
+                        let mask = gmem
+                            .flush_cpu_mask
+                            .load(core::sync::atomic::Ordering::Acquire);
+                        crate::vm::retire_asid(asid, mask);
+                    }
+                }
+            }
+        }
+
         // Clear the owning Vm's table slot if the Vm is still in the registry.
         if let Some(vm) = self.vm_object_mut(vm_id) {
             if vm.vcpu_table.get(table_slot) == Some(&Some(vcpu_id)) {
@@ -7059,6 +7279,24 @@ impl CapabilitySpace {
                         gmem_id,
                         run_cpu_mask
                     );
+                    // §9.5 ordering pin: teardown() commits
+                    // `flush_committed` only after the root's
+                    // invalidation executed on the whole mask — the
+                    // drop below frees EPT/NPT table pages into a PMM
+                    // that can no longer hand out a still-translated
+                    // frame.  A committed-false result would be a
+                    // contract breach; quarantine rather than free.
+                    if !gmem
+                        .flush_committed
+                        .load(core::sync::atomic::Ordering::Acquire)
+                    {
+                        crate::serial_println!(
+                            "[TEARDOWN] GuestMemory {} quarantined: flush not committed",
+                            gmem_id
+                        );
+                        report.quarantined += 1;
+                        return false;
+                    }
                 }
             }
         }

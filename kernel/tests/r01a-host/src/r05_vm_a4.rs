@@ -473,15 +473,18 @@ mod tests {
     }
 
     // ─────────────────────────────────────────────────────────────────
-    // §9.7 row: backend op failure in the pass.  A vCPU whose `last_cpu`
-    // is not the current CPU cannot be detached in A4; the pass
-    // quarantines the object and continues instead of panicking.
-    // (ModelOnly mirrors this §9.6 rule; real VMX/SVM is host-gated.)
+    // §9.6/lane04: cross-CPU detach now issues the `vm_doorbell`
+    // synchronous quiesce — the remote CPU executes the retire op and
+    // acknowledges before the object is freed.  The happy path frees the
+    // vCPU and records a `RetireContext` request for `last_cpu`; the
+    // failure path (no acknowledgment) quarantines — the §9.6 bounded
+    // leak, unchanged.
     // ─────────────────────────────────────────────────────────────────
     #[test]
-    fn destroy_cspace_quarantines_cross_cpu_vcpu() {
+    fn destroy_cspace_detaches_cross_cpu_vcpu_via_doorbell() {
         let _g = TEST_LOCK.lock().unwrap();
         current_cpu_is(0);
+        crate::vm_doorbell::test_seams::reset();
 
         let (mut space, root, destination) = fresh_space();
         let (vm_id, vcpu_id, gmem_id, _vcpu_cptr, _gmem_cptr) =
@@ -494,10 +497,54 @@ mod tests {
             vcpu.last_cpu = Some(3);
         }
 
-        // Destroy from CPU 0: cross-CPU detach is not implemented.
-        // §9.6 failure rule: the object STAYS in the registry — a visible,
-        // bounded leak — and the owning Vm is kept with it (its §9.6
-        // obligation is incomplete while a live entry remains).
+        // Destroy from CPU 0: detach issues a synchronous doorbell to
+        // cpu 3; the acked quiesce authorizes the free.
+        let report = space.destroy_cspace(root).expect("destroy");
+        assert_eq!(report.vcpus_freed, 1, "doorbell-acked vCPU is freed");
+        assert_eq!(report.vms_freed, 1);
+        assert_eq!(report.gmems_freed, 1);
+        assert!(space.vcpu_object(vcpu_id).is_none());
+        assert!(space.vm_object(vm_id).is_none());
+        assert!(space.gmem_object(gmem_id).is_none());
+
+        // The doorbell record proves the request named last_cpu=3 and
+        // vector 249 — the quiesce ran BEFORE the object dropped.
+        let sent = crate::vm_doorbell::test_seams::sent_ipis();
+        assert!(
+            sent.iter()
+                .any(|&(cpu, vector)| cpu == 3 && vector == crate::vm_doorbell::VM_DOORBELL_VECTOR),
+            "doorbell IPI to last_cpu=3 was recorded: {sent:?}"
+        );
+        let ops = crate::vm_doorbell::test_seams::op_log();
+        assert!(
+            ops.iter()
+                .any(|&(cpu, op, _, _)| cpu == 3 && op == crate::vm_doorbell::DoorbellOp::RetireContext as u8),
+            "remote RetireContext served on cpu 3: {ops:?}"
+        );
+    }
+
+    #[test]
+    fn destroy_cspace_quarantines_cross_cpu_vcpu_when_doorbell_unanswered() {
+        let _g = TEST_LOCK.lock().unwrap();
+        current_cpu_is(0);
+        crate::vm_doorbell::test_seams::reset();
+        // The remote CPU never acknowledges — the timed-out request
+        // maps to the §9.6 quarantine path.
+        crate::vm_doorbell::test_seams::withhold_cpu(3);
+
+        let (mut space, root, destination) = fresh_space();
+        let (vm_id, vcpu_id, gmem_id, _vcpu_cptr, _gmem_cptr) =
+            model_full_vm(&mut space, root, destination);
+
+        // Simulate a vCPU that ran on a different CPU.
+        {
+            let vcpu = space.vcpu_object_mut(vcpu_id).unwrap();
+            vcpu.ever_entered = true;
+            vcpu.last_cpu = Some(3);
+        }
+
+        // §9.6 failure rule, unchanged: the object STAYS in the registry
+        // — a visible, bounded leak — and the owning Vm is kept with it.
         let report = space.destroy_cspace(root).expect("destroy with quarantine");
         assert_eq!(report.vcpus_freed, 0, "quarantined vCPU is not freed");
         assert_eq!(report.vms_freed, 0, "owner Vm is kept with the live entry");
@@ -515,8 +562,7 @@ mod tests {
 
         // Ruling 8 / REV-05 (19.11): the GuestMemory's cap died with the
         // CSpace, but the quarantined Vm still names it — a live-owner pin
-        // RETAINS the object on every trigger. The old destroy path
-        // skipped the pin check and freed the gmem under its live Vm.
+        // RETAINS the object on every trigger.
         assert_eq!(report.gmems_freed, 0, "live-owner-pinned gmem is retained");
         assert!(space.gmem_object(gmem_id).is_some());
     }
@@ -573,5 +619,336 @@ mod tests {
         // before the Vm was freed.  We can verify this only indirectly by
         // ensuring the teardown succeeded; the real flush is host-gated.
         assert!(space.gmem_object(gmem_id).is_none());
+    }
+
+    // ─────────────────────────────────────────────────────────────────
+    // §9.5/lane04: GuestMemory::teardown commits `flush_committed` ONLY
+    // after the flush obligation ran — the flag is the ordering pin the
+    // free path consults.
+    // ─────────────────────────────────────────────────────────────────
+    #[test]
+    fn gmem_teardown_commits_flush_flag() {
+        let _g = TEST_LOCK.lock().unwrap();
+        current_cpu_is(0);
+
+        let (mut space, root, destination) = fresh_space();
+        let (_vm_id, _vcpu_id, gmem_id, _vcpu_cptr, _gmem_cptr) =
+            model_full_vm(&mut space, root, destination);
+
+        {
+            let gmem = space.gmem_object_mut(gmem_id).unwrap();
+            assert!(
+                !gmem
+                    .flush_committed
+                    .load(core::sync::atomic::Ordering::Acquire),
+                "flush_committed starts false"
+            );
+            gmem.teardown().expect("model teardown");
+            assert!(
+                gmem
+                    .flush_committed
+                    .load(core::sync::atomic::Ordering::Acquire),
+                "teardown commits flush_committed"
+            );
+        }
+    }
+
+    // ─────────────────────────────────────────────────────────────────
+    // §9.5/lane04: the global ASID allocator never re-issues an ASID
+    // whose retire flush has not committed — freed-set-plus-flush, with
+    // a monotonic cursor behind it and fail-closed exhaustion.
+    // ─────────────────────────────────────────────────────────────────
+    #[test]
+    fn asid_allocator_never_reissues_unflushed_asid() {
+        let _g = TEST_LOCK.lock().unwrap();
+        vm::reset_asid_allocator();
+
+        let limit = 4u32;
+        let a = vm::alloc_guest_asid(limit).expect("asid 1");
+        let b = vm::alloc_guest_asid(limit).expect("asid 2");
+        assert_eq!((a, b), (1, 2), "monotonic issue");
+
+        // Retire `a` WITHOUT committing its flush: the allocator must
+        // not hand it out again — the next alloc is the monotonic
+        // cursor, not the freed value.
+        vm::retire_asid(a, 0b101);
+        let c = vm::alloc_guest_asid(limit).expect("asid 3");
+        assert_eq!(c, 3, "uncommitted retire is not re-issued");
+        assert_ne!(c, a);
+
+        // Commit `a`'s flush — NOW it may be re-issued.
+        vm::commit_retired_asids(&[a]);
+        assert!(vm::test_asid_committed(a));
+        let d = vm::alloc_guest_asid(limit).expect("reused asid");
+        assert_eq!(d, a, "committed retire is re-issued");
+    }
+
+    #[test]
+    fn asid_allocator_exhaustion_fails_closed() {
+        let _g = TEST_LOCK.lock().unwrap();
+        vm::reset_asid_allocator();
+
+        // limit 4 → usable guest ASIDs {1,2,3}; a fourth request gets
+        // None — the caller fails closed, never silently reuses.
+        assert_eq!(vm::alloc_guest_asid(4), Some(1));
+        assert_eq!(vm::alloc_guest_asid(4), Some(2));
+        assert_eq!(vm::alloc_guest_asid(4), Some(3));
+        assert_eq!(vm::alloc_guest_asid(4), None, "exhaustion fails closed");
+
+        // Even with a retired-but-uncommitted entry, exhaustion holds.
+        vm::retire_asid(1, 0b1);
+        assert_eq!(vm::alloc_guest_asid(4), None);
+        // And commit releases exactly the committed value.
+        vm::commit_retired_asids(&[1]);
+        assert_eq!(vm::alloc_guest_asid(4), Some(1));
+        assert_eq!(vm::alloc_guest_asid(4), None);
+    }
+
+    // ─────────────────────────────────────────────────────────────────
+    // §9.5/lane04: the SVM flush plan maps (retired ASIDs × run-CPU
+    // mask) to doorbell work items — ASID-scoped per CPU when
+    // FlushByASID, one whole-TLB scrub per CPU otherwise.
+    // ─────────────────────────────────────────────────────────────────
+    #[test]
+    fn svm_flush_plan_scopes_by_feature() {
+        let asids = [5u32, 7, 9];
+        let mask = (1u64 << 0) | (1u64 << 2);
+
+        let plan = vm::svm_flush_plan(&asids, mask, true);
+        assert_eq!(plan.len(), 6, "FlushByASID: cpus × asids");
+        for cpu in [0u8, 2] {
+            for asid in asids {
+                assert!(plan.iter().any(|&(c, a)| c == cpu && a == asid));
+            }
+        }
+
+        let plan = vm::svm_flush_plan(&asids, mask, false);
+        assert_eq!(plan.len(), 2, "no FlushByASID: one whole-TLB scrub per cpu");
+        assert!(plan.iter().all(|&(_, a)| a == asids[0]));
+
+        assert!(vm::svm_flush_plan(&[], mask, true).is_empty());
+        assert!(vm::svm_flush_plan(&asids, 0, true).is_empty());
+    }
+
+    // ─────────────────────────────────────────────────────────────────
+    // §9.5/§9.6/lane04: the doorbell coordinator protocol itself —
+    // publish → record-send → serve → ack → complete, plus the timeout
+    // and remote-error outcomes.
+    // ─────────────────────────────────────────────────────────────────
+    #[test]
+    fn vm_doorbell_execute_on_cpus_serves_targets() {
+        let _g = TEST_LOCK.lock().unwrap();
+        current_cpu_is(0);
+        crate::vm_doorbell::test_seams::reset();
+
+        crate::vm_doorbell::execute_on_cpus(
+            crate::vm_doorbell::DoorbellOp::Vmclear,
+            0x1c3f_0000,
+            0,
+            0b0111,
+        )
+        .expect("doorbell completes");
+
+        let sent = crate::vm_doorbell::test_seams::sent_ipis();
+        for cpu in [1u8, 2] {
+            assert!(
+                sent.iter().any(|&(c, v)| c == cpu && v == 249),
+                "ipi recorded for cpu {cpu}: {sent:?}"
+            );
+        }
+        // The initiator serves locally — no self-IPI.
+        assert!(!sent.iter().any(|&(c, _)| c == 0));
+
+        let ops = crate::vm_doorbell::test_seams::op_log();
+        for cpu in [0u8, 1, 2] {
+            assert!(
+                ops.iter()
+                    .any(|&(c, o, a0, _)| c == cpu && o == 1 && a0 == 0x1c3f_0000),
+                "op served on cpu {cpu}: {ops:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn vm_doorbell_timeout_and_remote_error() {
+        let _g = TEST_LOCK.lock().unwrap();
+        current_cpu_is(0);
+        crate::vm_doorbell::test_seams::reset();
+
+        // Withheld acknowledgment -> TimedOut (the quarantine input).
+        crate::vm_doorbell::test_seams::withhold_cpu(2);
+        let err = crate::vm_doorbell::execute_on_cpus(
+            crate::vm_doorbell::DoorbellOp::Invept,
+            0xdead_beef,
+            1,
+            0b110,
+        )
+        .expect_err("withheld cpu times out");
+        match err {
+            crate::vm_doorbell::DoorbellError::TimedOut {
+                target_mask,
+                acknowledged_mask,
+                ..
+            } => {
+                assert_eq!(target_mask, 0b110);
+                assert_eq!(acknowledged_mask, 0b010, "cpu 1 acked, cpu 2 withheld");
+            }
+            other => panic!("expected TimedOut, got {other:?}"),
+        }
+
+        // Remote dispatch failure -> RemoteError with the failing mask.
+        crate::vm_doorbell::test_seams::reset();
+        crate::vm_doorbell::test_seams::fail_op(crate::vm_doorbell::DoorbellOp::SvmAsidFlush);
+        let err = crate::vm_doorbell::execute_on_cpus(
+            crate::vm_doorbell::DoorbellOp::SvmAsidFlush,
+            7,
+            0,
+            0b010,
+        )
+        .expect_err("failing dispatch records error");
+        match err {
+            crate::vm_doorbell::DoorbellError::RemoteError { error_mask, .. } => {
+                assert_eq!(error_mask, 0b010);
+            }
+            other => panic!("expected RemoteError, got {other:?}"),
+        }
+
+        // Empty mask is a trivial success.
+        crate::vm_doorbell::test_seams::reset();
+        assert!(
+            crate::vm_doorbell::execute_on_cpus(
+                crate::vm_doorbell::DoorbellOp::Invept,
+                0,
+                1,
+                0,
+            )
+            .is_ok()
+        );
+    }
+
+    // ─────────────────────────────────────────────────────────────────
+    // §9.5/§9.6/lane04 source-pins — the flush-before-free ordering
+    // contract asserted on the production files themselves (the
+    // `kernel_src` gate pattern used by the other lane tests).
+    // ─────────────────────────────────────────────────────────────────
+    fn kernel_src(rel: &str) -> String {
+        std::fs::read_to_string(format!("{}/../../src/{}", env!("CARGO_MANIFEST_DIR"), rel))
+            .unwrap_or_else(|e| panic!("read {rel}: {e}"))
+    }
+
+    fn assert_ordered(src: &str, needles: &[&str], what: &str) {
+        let mut cursor = 0usize;
+        for needle in needles {
+            let pos = src[cursor..]
+                .find(needle)
+                .unwrap_or_else(|| panic!("{what}: missing `{needle}` after {cursor}"));
+            cursor += pos + needle.len();
+        }
+    }
+
+    #[test]
+    fn source_pins_guest_memory_flush_before_free() {
+        // vm.rs teardown(): the doorbell flush executes BEFORE the
+        // root's retire() marker, which precedes flush_committed —
+        // for BOTH backends.
+        let vm = kernel_src("vm.rs");
+        assert_ordered(
+            &vm,
+            &[
+                "DoorbellOp::Invept",
+                "ept.retire()",
+                "flush_committed",
+            ],
+            "vmx teardown arm",
+        );
+        assert_ordered(
+            &vm,
+            &[
+                "DoorbellOp::SvmAsidFlush",
+                "commit_retired_asids",
+                "npt.retire()",
+                "flush_committed",
+            ],
+            "svm teardown arm",
+        );
+        // The allocator contract is in the file: reuse gate reads
+        // `committed`; retire pushes `committed: false`.
+        assert_ordered(
+            &vm,
+            &["position(|r| r.committed)", "committed: false", "pub fn commit("],
+            "asid allocator non-reuse",
+        );
+
+        // space.rs: free_gmem consults flush_committed BEFORE removing
+        // the object from the registry.
+        let space = kernel_src("cap/space.rs");
+        assert_ordered(
+            &space,
+            &["gmem.teardown()", "flush_committed", "self.gmems[(gmem_id - 1) as usize].object = None"],
+            "free_gmem ordering",
+        );
+        // free_vcpu retires the SVM ASID before dropping the vCPU
+        // registry entry.
+        assert_ordered(
+            &space,
+            &["retire_asid(asid, mask)", "self.vcpus[(vcpu_id - 1) as usize].object = None"],
+            "free_vcpu asid retire",
+        );
+    }
+
+    #[test]
+    fn source_pins_backend_flush_mechanisms() {
+        // vmx.rs: real INVEPT wrapper + capability probing + the
+        // single-context choice + retire marker.
+        let vmx = kernel_src("arch/x86_64/vmx.rs");
+        for needle in [
+            "EPT_CAP_INVEPT_SINGLE: u64 = 1 << 25",
+            "EPT_CAP_INVEPT_ALL: u64 = 1 << 26",
+            "pub enum InveptType",
+            "SingleContext = 1",
+            "unsafe fn invept_instruction",
+            "\"invept {ty}, [{descriptor}]\"",
+            "invept_ty: InveptType::choose(&caps)",
+            "fn retire(&mut self)",
+            "fn vmx_operation_on",
+        ] {
+            assert!(vmx.contains(needle), "vmx.rs missing `{needle}`");
+        }
+
+        // svm.rs: the AMD-feasible TLB_CONTROL ASID scrub — quiet
+        // per-CPU SVME/VM_HSAVE_PA programming, scrub VMCB, VMRUN.
+        let svm = kernel_src("arch/x86_64/svm.rs");
+        for needle in [
+            "SVM_TLB_FLUSH: u8 = 0x1",
+            "ensure_asid_scrub_resources",
+            "scrub_asid_on_current_cpu",
+            "MSR_VM_HSAVE_PA",
+            "EFER_SVME",
+            "svm_vmrun_stub",
+            "fn retire(&mut self)",
+            "SVM_EXIT_HLT",
+        ] {
+            assert!(svm.contains(needle), "svm.rs missing `{needle}`");
+        }
+
+        // vm_doorbell.rs: vector, serialized coordinator, serve path.
+        let doorbell = kernel_src("vm_doorbell.rs");
+        for needle in [
+            "VM_DOORBELL_VECTOR: u8 = 249",
+            "DOORBELL_COORDINATOR",
+            "fn serve_request_for",
+            "pub fn handle_vm_doorbell_ipi",
+            "DoorbellOp::Vmclear",
+            "DoorbellOp::Invept",
+            "DoorbellOp::SvmAsidFlush",
+        ] {
+            assert!(doorbell.contains(needle), "vm_doorbell.rs missing `{needle}`");
+        }
+
+        // idt.rs: vector 249 is wired into the IDT dispatch.
+        let idt = kernel_src("arch/x86_64/idt.rs");
+        for needle in ["crate::vm_doorbell::handle_vm_doorbell_ipi()", "isr_no_error!(isr_249, 249)", "set(249, isr_249, 0)"] {
+            assert!(idt.contains(needle), "idt.rs missing `{needle}`");
+        }
     }
 }

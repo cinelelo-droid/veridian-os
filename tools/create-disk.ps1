@@ -13,6 +13,11 @@ param(
     [switch]$EnableMultiProcess,
     [switch]$DisableMultiProcess,
     [switch]$StorageD1,  # Stage the virtio-blk driver + vfs_server and build the D1 image
+    # Generic init-crate --features passthrough (comma-separated), for
+    # lane gates that need an init feature the kernel does not share —
+    # e.g. 'boot-self-tests' enables the init-tx validation gauntlet
+    # (post-987dc9931 it is feature-gated off the interactive profile).
+    [string]$InitFeatures = "",
     # Canonical source-path prefix for cross-path reproducibility. When set,
     # every cargo invocation gets
     #   --remap-path-prefix=<checkout root>=<RemapPathPrefix>
@@ -247,6 +252,10 @@ if ($DisableMultiProcess) {
 } else {
     Write-Host "[BUILD] Init multiprocess feature: enabled (default)" -ForegroundColor Cyan
 }
+if ($InitFeatures.Trim().Length -gt 0) {
+    Write-Host "[BUILD] Init features: $InitFeatures" -ForegroundColor Cyan
+    $buildArgsInit += @("--features", $InitFeatures)
+}
 if ($KernelFeatures -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ -eq "r01c2-smp-migration" }) {
     Write-Host "[BUILD] Init R0.1C.2 runtime: enabled" -ForegroundColor Cyan
     $buildArgsInit += @("--features", "r01c2-runtime")
@@ -258,6 +267,14 @@ if ($KernelFeatures -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $
     # failed-spawn probe runs at the end of init's spawn sequence.
     Write-Host "[BUILD] Init spawn-rollback probe: enabled" -ForegroundColor Cyan
     $buildArgsInit += @("--features", "lane09-spawn-rollback-probe")
+}
+if ($KernelFeatures -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ -eq "lane09-untyped-drain-probe" }) {
+    # LANE-09 frame-untyped drain evidence: init-side feature — the
+    # scripted spawn/reap loop that drives the real spawn_component
+    # until the slot-23 frame untyped refuses. The kernel accepts the
+    # same token as a no-op passthrough (kernel/Cargo.toml).
+    Write-Host "[BUILD] Init untyped-drain probe: enabled" -ForegroundColor Cyan
+    $buildArgsInit += @("--features", "lane09-untyped-drain-probe")
 }
 $oldRustflags = $env:RUSTFLAGS
 $env:RUSTFLAGS = "-C link-arg=-Tinit/linker.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker$remapFlags"
@@ -303,8 +320,16 @@ $Mode = $BuildMode
 $oldRustflags = $env:RUSTFLAGS
 $env:RUSTFLAGS = "-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker$remapFlags"
 
+# LANE-09 userspace heap-OOM probe: task-side feature forwarded the same
+# way the init-side lane09-spawn-rollback-probe is — a same-named empty
+# kernel feature keeps the shared -KernelFeatures token valid there.
+$llmAgentFeatureArgs = @()
+if ($KernelFeatures -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ -eq "lane09-heap-oom-probe" }) {
+    Write-Host "[BUILD] llm_agent heap-oom probe: enabled" -ForegroundColor Cyan
+    $llmAgentFeatureArgs += @("--features", "lane09-heap-oom-probe")
+}
 Write-Host "[BUILD] Building llm_agent process (target: x86_64-unknown-none, mode: $Mode)..." -ForegroundColor Cyan
-cargo build --bin "llm_agent" --manifest-path "llm_agent\Cargo.toml" --target "x86_64-unknown-none" $CargoFlags
+cargo build --bin "llm_agent" --manifest-path "llm_agent\Cargo.toml" --target "x86_64-unknown-none" $CargoFlags @llmAgentFeatureArgs
 if ($LASTEXITCODE -ne 0) {
     Write-Host "[ERROR] LLM Agent process build failed!" -ForegroundColor Red
     $env:RUSTFLAGS = $oldRustflags
@@ -520,6 +545,12 @@ New-Item -ItemType Directory -Path $efiVeridianDir -Force | Out-Null
 
 # Copy bootloader as BOOTX64.EFI (standard UEFI boot path)
 Copy-Item -Path $bootloaderBin -Destination (Join-Path $efiBootDir "BOOTX64.EFI") -Force
+
+# OVMF fallback path: some firmware builds never auto-register a fixed-disk
+# \EFI\BOOT\BOOTX64.EFI entry and drop into the EFI internal shell. The
+# shell auto-runs fs0:\startup.nsh when present - a one-line loader gets the
+# same boot either way and is inert wherever the BDS path already works.
+Set-Content -LiteralPath (Join-Path $stagingDir "startup.nsh") -Value 'fs0:\EFI\BOOT\BOOTX64.EFI' -Encoding Ascii
 
 # Copy flat kernel binary
 Copy-Item -Path $kernelBin -Destination (Join-Path $efiVeridianDir "kernel.bin") -Force

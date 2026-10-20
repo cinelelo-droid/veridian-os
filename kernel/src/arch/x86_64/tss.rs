@@ -6,8 +6,36 @@
 //!
 //! To prevent stack sharing and corruption between multiple cores, TSS and IST stacks are allocated per-core.
 
-/// Size of each IST/kernel transition stack: 16 KiB (4 pages).
+/// USABLE size of each IST/kernel transition stack: 16 KiB (4 pages).
+///
+/// Every stack lives in a `GuardedStack` slot whose first 4 KiB is
+/// unmapped by `mm::stack_guard::install` — an IST underflow (the classic
+/// DF-handler + nested-NMI overflow case) now faults on its own guard
+/// instead of silently corrupting the neighbouring IST stack's frame.
+/// With APs online this matters on EVERY core: the DF/NMI stacks are
+/// live per-CPU, and an AP-side IST underflow previously had no tripwire
+/// at all. 16 KiB usable is ~4x the measured handler chain (ISR stub
+/// pushes ~120 B + handler + serial banner ≈ 1–2 KiB), and NMI/DF/MC each
+/// own a separate stack, so the worst case is one handler frame per stack
+/// (an NMI inside the DF handler runs on the NMI stack, not the DF stack;
+/// a nested NMI is hardware-blocked until IRET).
 const IST_STACK_SIZE: usize = 4096 * 4;
+
+/// Slot layout for every per-core transition stack: `[4 KiB guard][16 KiB
+/// usable]`. `align(4096)` keeps each band page-aligned so the installer
+/// can unmap it with one PTE clear; the band is at offset 0 — exactly
+/// where a downward underflow lands first.
+#[derive(Clone, Copy)]
+#[repr(C, align(4096))]
+struct GuardedStack {
+    _guard: [u8; 4096],
+    bytes: [u8; IST_STACK_SIZE],
+}
+
+const _: () = assert!(core::mem::align_of::<GuardedStack>() == 4096);
+const _: () = assert!(core::mem::offset_of!(GuardedStack, _guard) == 0);
+const _: () = assert!(core::mem::offset_of!(GuardedStack, bytes) == 4096);
+const _: () = assert!(core::mem::size_of::<GuardedStack>() % 4096 == 0);
 
 /// IST index used for the Double Fault handler.
 pub const DOUBLE_FAULT_IST_INDEX: u16 = 0;
@@ -18,11 +46,54 @@ pub const NMI_IST_INDEX: u16 = 1;
 /// IST index used for Machine Check handler.
 pub const MACHINE_CHECK_IST_INDEX: u16 = 2;
 
+// LANE-06 round-2 (ADR-0011): IST indices 3-6 stay FREE on purpose.
+// Hardware IRQ vectors (32-47) and the IPIs (250-252) run on the
+// interrupted stack — measured appetite 8656 B vs >= 117 KiB worst-case
+// residual on the 256 KiB KERNEL_STACKS slots (lane06-irq-stack-probe,
+// -smp 4). A dedicated 16 KiB IST stack would SHRINK handler headroom,
+// not grow it, and would re-add a stack switch to every IRQ for no
+// measured need. Revisit only if a future handler chain measurably
+// approaches the reserve pinned by R01E_INTERRUPT_RESERVE_BYTES.
+
 /// Per-core dedicated stacks for IST entries.
-static mut CORE_IST_STACKS: [[[u8; IST_STACK_SIZE]; 3]; 4] = [[[0; IST_STACK_SIZE]; 3]; 4];
+static mut CORE_IST_STACKS: [[GuardedStack; 3]; 4] = {
+    const S: GuardedStack = GuardedStack {
+        _guard: [0; 4096],
+        bytes: [0; IST_STACK_SIZE],
+    };
+    [[S; 3]; 4]
+};
 
 /// Per-core kernel stack for RSP0 (Ring 3 → Ring 0 transitions).
-static mut CORE_KERNEL_STACKS: [[u8; IST_STACK_SIZE]; 4] = [[0; IST_STACK_SIZE]; 4];
+static mut CORE_KERNEL_STACKS: [GuardedStack; 4] = {
+    const S: GuardedStack = GuardedStack {
+        _guard: [0; 4096],
+        bytes: [0; IST_STACK_SIZE],
+    };
+    [S; 4]
+};
+
+/// Guard-band geometry of the per-core IST stacks — flattened across the
+/// `[4][3]` array (consecutive `GuardedStack` slots), consumed once by
+/// `mm::stack_guard::install` during `mm::init`.
+pub fn ist_stack_guard_table() -> crate::mm::stack_guard::GuardTable {
+    crate::mm::stack_guard::GuardTable {
+        base: &raw const CORE_IST_STACKS as u64,
+        stride: core::mem::size_of::<GuardedStack>() as u64,
+        count: 12,
+        name: "CORE_IST_STACKS",
+    }
+}
+
+/// Guard-band geometry of the per-core RSP0 transition stacks.
+pub fn transition_stack_guard_table() -> crate::mm::stack_guard::GuardTable {
+    crate::mm::stack_guard::GuardTable {
+        base: &raw const CORE_KERNEL_STACKS as u64,
+        stride: core::mem::size_of::<GuardedStack>() as u64,
+        count: 4,
+        name: "CORE_KERNEL_STACKS",
+    }
+}
 
 /// The x86_64 Task State Segment structure.
 #[derive(Debug, Clone, Copy)]
@@ -92,21 +163,25 @@ pub fn init_core(cpu_id: usize) {
         let tss = &mut CORE_TSS[cpu_id];
 
         // Set RSP0: stack used when entering Ring 0 from Ring 3
-        let kernel_stack_ptr = CORE_KERNEL_STACKS[cpu_id].as_ptr() as u64;
+        let kernel_stack_ptr = CORE_KERNEL_STACKS[cpu_id].bytes.as_ptr() as u64;
         tss.rsp[0] = (kernel_stack_ptr + IST_STACK_SIZE as u64) & !0xF;
 
         // Set IST entries for critical interrupt handlers
         // IST index 0 -> Double Fault
-        let df_stack_ptr = CORE_IST_STACKS[cpu_id][DOUBLE_FAULT_IST_INDEX as usize].as_ptr() as u64;
+        let df_stack_ptr =
+            CORE_IST_STACKS[cpu_id][DOUBLE_FAULT_IST_INDEX as usize].bytes.as_ptr() as u64;
         tss.ist[DOUBLE_FAULT_IST_INDEX as usize] = (df_stack_ptr + IST_STACK_SIZE as u64) & !0xF;
 
         // IST index 1 -> NMI
-        let nmi_stack_ptr = CORE_IST_STACKS[cpu_id][NMI_IST_INDEX as usize].as_ptr() as u64;
+        let nmi_stack_ptr =
+            CORE_IST_STACKS[cpu_id][NMI_IST_INDEX as usize].bytes.as_ptr() as u64;
         tss.ist[NMI_IST_INDEX as usize] = (nmi_stack_ptr + IST_STACK_SIZE as u64) & !0xF;
 
         // IST index 2 -> Machine Check
         let mc_stack_ptr =
-            CORE_IST_STACKS[cpu_id][MACHINE_CHECK_IST_INDEX as usize].as_ptr() as u64;
+            CORE_IST_STACKS[cpu_id][MACHINE_CHECK_IST_INDEX as usize]
+                .bytes
+                .as_ptr() as u64;
         tss.ist[MACHINE_CHECK_IST_INDEX as usize] = (mc_stack_ptr + IST_STACK_SIZE as u64) & !0xF;
     }
 }

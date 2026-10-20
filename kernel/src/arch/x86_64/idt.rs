@@ -144,10 +144,19 @@ extern "C" fn isr_common_stub() {
 
 extern "C" fn interrupt_dispatch(frame: &super::interrupts::InterruptFrame) {
     use super::interrupts::*;
-    // Lane-04 stall watchdog (feature l04-stall-dump): an IRQ heartbeat so a
-    // dump whose value freezes across snapshots names an IRQ-context wedge.
-    #[cfg(feature = "l04-stall-dump")]
-    crate::l04_stall_dump::L04_IRQ_SEQ.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+    // Stall watchdog (unconditional): an IRQ heartbeat so a dump whose
+    // value freezes across snapshots names an IRQ-context wedge. One
+    // Relaxed fetch_add per hardware vector — cheap even when unarmed.
+    crate::stallwatch::IRQ_ENTRY_SEQ.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+    // Lane-06 IRQ-stack probe (feature lane06-irq-stack-probe): record the
+    // entry RSP vs the containing stack's bounds for every hardware vector.
+    // `frame`'s address IS the post-push RSP on the interrupted stack, for
+    // both ring-0 and ring-3 origins.
+    #[cfg(feature = "lane06-irq-stack-probe")]
+    let _irq_probe = frame.vector >= 32 && {
+        crate::irq_probe::on_irq_entry(frame.vector, frame as *const _ as u64);
+        true
+    };
     match frame.vector {
         0 => divide_error_handler(frame),
         1 => debug_handler(frame),
@@ -200,6 +209,18 @@ extern "C" fn interrupt_dispatch(frame: &super::interrupts::InterruptFrame) {
             // Trigger preemption yield
             crate::sched::scheduler::yield_now();
         }
+        249 => {
+            // Lane04 §9.5/§9.6 VM teardown doorbell — serve the
+            // published request (remote vmclear / INVEPT / SVM ASID
+            // scrub), then EOI. The handler takes no lock and emits no
+            // serial output.
+            crate::vm_doorbell::handle_vm_doorbell_ipi();
+            unsafe {
+                // Send EOI to APIC
+                let lapic = (0xFEE00000u64 + crate::mm::address::DIRECT_MAP_OFFSET) as *mut u32;
+                lapic.add(0xB0 / 4).write_volatile(0);
+            }
+        }
         251 => {
             // Acknowledge the published TLB request after local invalidation.
             crate::mm::tlb::handle_tlb_shootdown_ipi();
@@ -219,6 +240,12 @@ extern "C" fn interrupt_dispatch(frame: &super::interrupts::InterruptFrame) {
             crate::sched::scheduler::handle_pull_task_ipi();
         }
         _ => unhandled_interrupt(frame),
+    }
+    // Probe tail (normal return path only — a switch_to inside the handler
+    // disarmed the flag via note_switch_away before leaving this stack).
+    #[cfg(feature = "lane06-irq-stack-probe")]
+    if _irq_probe {
+        crate::irq_probe::on_irq_exit();
     }
 }
 
@@ -272,6 +299,7 @@ isr_no_error!(isr_44, 44);
 isr_no_error!(isr_45, 45);
 isr_no_error!(isr_46, 46);
 isr_no_error!(isr_47, 47);
+isr_no_error!(isr_249, 249);
 isr_no_error!(isr_250, 250);
 isr_no_error!(isr_251, 251);
 isr_no_error!(isr_252, 252);
@@ -311,7 +339,14 @@ pub fn init() {
             set(i, stubs_21_31[i - 21], 0);
         }
 
-        // Hardware IRQ vectors 32-47
+        // Hardware IRQ vectors 32-47 — DELIBERATELY ist=0 (ADR-0011,
+        // lane06-irq-stack-probe evidence): the handler chain's measured
+        // appetite is ~8.7 KiB against >= 117 KiB worst-case residual on
+        // the 256 KiB thread/idle stacks it lands on, nesting is
+        // impossible (interrupt gate => IF cleared for the whole
+        // dispatch; every in-tree sti is irqsave-gated), and a dedicated
+        // 16 KiB IST stack would SHRINK handler headroom while adding a
+        // stack switch to every IRQ. Same reasoning for the IPIs below.
         let irq_stubs: [extern "C" fn(); 16] = [
             isr_32, isr_33, isr_34, isr_35, isr_36, isr_37, isr_38, isr_39, isr_40, isr_41, isr_42,
             isr_43, isr_44, isr_45, isr_46, isr_47,
@@ -319,6 +354,9 @@ pub fn init() {
         for i in 0..16 {
             set(32 + i, irq_stubs[i], 0);
         }
+
+        // Lane04 VM teardown doorbell IPI vector 249
+        set(249, isr_249, 0);
 
         // Preemption IPI vector 250
         set(250, isr_250, 0);

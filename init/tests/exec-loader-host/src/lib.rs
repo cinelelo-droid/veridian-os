@@ -11,6 +11,9 @@ pub mod dynrows;
 #[path = "../../../src/spawnwire.rs"]
 pub mod spawnwire;
 
+#[path = "../../../src/frameut.rs"]
+pub mod frameut;
+
 #[cfg(test)]
 mod tests {
     use super::elfplan::*;
@@ -1502,5 +1505,133 @@ mod dynrows_wait_tests {
         assert_eq!(rows.wait_verdict(0), WAIT_VERDICT_RUNNING);
         assert_eq!(rows.wait_verdict(1), WAIT_VERDICT_ENDED);
         assert_eq!(rows.wait_verdict(2), WAIT_VERDICT_NO_TASK);
+
+    }
+}
+
+/// Lane-09 frame-untyped pool math (`init/src/frameut.rs`) — the shadow
+/// model must equal the kernel's `UntypedMemory::retype` watermark
+/// (align-then-bump, never reclaim) and `spawn_preflight` must refuse
+/// exactly when the kernel would.
+#[cfg(test)]
+mod frameut_tests {
+    use super::frameut::*;
+
+    /// The kernel's aligned carve (kernel/src/cap/untyped.rs):
+    /// `aligned = (wm + size - 1) & !(size - 1); wm = aligned + size`.
+    #[test]
+    fn advance_mirrors_kernel_watermark() {
+        // Fresh pool, first 4 KiB frame lands at offset 0.
+        assert_eq!(advance(0, FRAME_BITS), 4096);
+        // A 64 B endpoint carved at a frame-aligned watermark stays put.
+        assert_eq!(advance(4096, ENDPOINT_BITS), 4096 + 64);
+        // The NEXT frame pays the alignment gap to the 4 KiB boundary:
+        // (4160 + 4095) & !4095 = 8192, then +4096 = 12288 - the 64 B
+        // endpoint's padding is charged to the pool, never refunded.
+        assert_eq!(advance(4160, FRAME_BITS), 12288);
+        // TCB (2 KiB) aligns to its own boundary only.
+        assert_eq!(advance(1, TCB_BITS), 2048 + 2048);
+    }
+
+    #[test]
+    fn try_advance_refuses_at_pool_edge() {
+        // Last whole frame fits exactly at the end.
+        assert_eq!(try_advance(POOL_BYTES - 4096, FRAME_BITS), Some(POOL_BYTES));
+        // One byte into the tail makes the next 4 KiB carve overflow.
+        assert_eq!(try_advance(POOL_BYTES - 4095, FRAME_BITS), None);
+        // A 64 B endpoint still fits in the same tail - landing on the
+        // next 64 B boundary first (alignment applies to the endpoint
+        // too), so the end is `advance(wm)`, not `wm + 64`.
+        assert_eq!(
+            try_advance(POOL_BYTES - 4095, ENDPOINT_BITS),
+            Some(advance(POOL_BYTES - 4095, ENDPOINT_BITS))
+        );
+        // Full pool refuses everything.
+        assert_eq!(try_advance(POOL_BYTES, ENDPOINT_BITS), None);
+    }
+
+    /// A cold spawn carves TCB -> CNode -> endpoint -> scratch -> pages,
+    /// in that order — exactly spawn_component's sequence.
+    #[test]
+    fn cold_spawn_carve_sequence() {
+        // TCB@0->2048; CNode(12) aligns 2048->4096 +4096 = 8192;
+        // endpoint +64 = 8256; scratch frame aligns 8256->12288 +4096 =
+        // 16384.
+        assert_eq!(spawn_end_watermark(0, true, 0), Some(16384));
+        // +2 component pages: 16384 -> 20480 -> 24576.
+        assert_eq!(spawn_end_watermark(0, true, 2), Some(24576));
+    }
+
+    /// A warm row rebinds the surviving TCB — no 2 KiB carve, so the
+    /// CNode lands at the pool start instead.
+    #[test]
+    fn warm_spawn_skips_tcb() {
+        // CNode@0->4096; endpoint ->4160; scratch aligns 4160->8192
+        // +4096 = 12288.
+        assert_eq!(spawn_end_watermark(0, false, 0), Some(12288));
+        // Warm beats cold by exactly the TCB footprint + lost alignment.
+        let cold = spawn_end_watermark(0, true, 0).unwrap();
+        let warm = spawn_end_watermark(0, false, 0).unwrap();
+        assert_eq!(cold - warm, 4096);
+    }
+
+    /// The simulated spawn refuses exactly at the same watermark the
+    /// kernel's InsufficientMemory would — preflight is a strict model.
+    #[test]
+    fn spawn_preflight_edge_matches_kernel_refusal() {
+        // A cold spawn near the tail lands where the kernel lands.
+        let wm0 = POOL_BYTES - 17000;
+        let end = spawn_end_watermark(wm0, true, 0).unwrap();
+        assert!(end <= POOL_BYTES);
+        // Room for exactly K more pages after that spawn - K+1 refuses.
+        let k = (POOL_BYTES - end) / 4096;
+        assert_eq!(spawn_end_watermark(wm0, true, k), Some(end + k * 4096));
+        assert_eq!(spawn_end_watermark(wm0, true, k + 1), None);
+        // And a spawn that cannot even place its first object refuses.
+        assert_eq!(spawn_end_watermark(POOL_BYTES - 100, true, 0), None);
+        assert_eq!(spawn_end_watermark(POOL_BYTES, false, 0), None);
+    }
+
+    /// THE pool contract this lane pins: reaping a spawned row returns
+    /// the OBJECTS but the watermark never retreats, so consecutive
+    /// spawn/reap cycles drain a 4 MiB pool to a hard stop — the bound
+    /// is total bytes, not concurrent rows.
+    #[test]
+    fn reap_never_returns_bytes_monotonic_drain() {
+        let mut wm = 0u64;
+        let per_spawn = spawn_end_watermark(wm, true, 0).unwrap();
+        // Model `spawn; reap` N times: reap mutates nothing.
+        let mut spawns = 0u64;
+        while let Some(next) = spawn_end_watermark(wm, spawns < 4, 0) {
+            // First 4 spawns are cold (fresh rows), then rows warm —
+            // the TCB-warm rebind SAVES 2 KiB per respawn but never
+            // returns the prior carve.
+            wm = next;
+            spawns += 1;
+        }
+        // A hard bound exists and is byte-accounted, not row-accounted:
+        // far more than DYN_SPAWN_MAX=4 successful spawns must be able
+        // to drain the pool — reaping rows does not stop the drain.
+        assert!(spawns > 4, "drain bound must exceed the row table");
+        assert!(wm <= POOL_BYTES);
+        assert!(wm > 0);
+        // Sanity: each cold spawn costs >= a warm one.
+        assert!(per_spawn >= spawn_end_watermark(0, false, 0).unwrap());
+    }
+
+    /// STACK_PAGES pins the loader's fixed 4-page main stack
+    /// (loader.rs `let stack_pages = 4u64`) — the preflight count must
+    /// not drift from the real spawn.
+    #[test]
+    fn stack_pages_match_loader() {
+        assert_eq!(STACK_PAGES, 4);
+    }
+
+    /// Pool identity: order-10 of 4 KiB pages = 4 MiB, mirroring kernel
+    /// FRAME_UNTYPED_ORDER.
+    #[test]
+    fn pool_size_is_order10_frames() {
+        assert_eq!(POOL_BYTES, 1024 * 4096);
+        assert_eq!(POOL_BITS, 22);
     }
 }

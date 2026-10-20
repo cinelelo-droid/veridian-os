@@ -14,6 +14,13 @@ ENTRY_SIZE = 80
 # fixed length). D1 readers that predate the mask stay read-only; D2 writers
 # refuse unmasked entries fail-closed.
 WRITABLE_MASK = 1 << 3  # entry 3 (scratch.bin)
+# Round-2 extension: the u64 at superblock offset 496 (16 + 6*80) records
+# the device extent in sectors, so the mounted `df`/`vfsfree` probe can
+# report capacity/free-tail honestly. Pre-extension images carry 0 there,
+# which readers treat as "capacity unknown", never zero sectors. Bytes
+# 504..512 stay reserved and zero-checked.
+TOTAL_SECTORS_OFFSET = 16 + MAX_ENTRIES * ENTRY_SIZE  # 496
+TOTAL_SECTORS = IMAGE_SIZE // SECTOR_SIZE  # 16384
 FILES = (
     ("hello.txt", b"VERIDIAN-D1-FILE-CONTENT-0 hello from virtio-blk\n"),
     ("about.txt", b"VERIDIAN-D1-FILE-CONTENT-1 fixed-layout block-backed VFS\n"),
@@ -41,6 +48,9 @@ def build_image() -> bytes:
         next_lba += (len(content) + SECTOR_SIZE - 1) // SECTOR_SIZE
     if 16 + MAX_ENTRIES * ENTRY_SIZE > SECTOR_SIZE:
         raise ValueError("D1 directory table does not fit in LBA 0")
+    if TOTAL_SECTORS_OFFSET + 8 > SECTOR_SIZE:
+        raise ValueError("D1 total_sectors field overruns the superblock")
+    struct.pack_into("<Q", image, TOTAL_SECTORS_OFFSET, TOTAL_SECTORS)
     return bytes(image)
 
 

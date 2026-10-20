@@ -143,6 +143,7 @@ param(
     [switch]$SkipBuild,            # reuse existing target\esp image
     [switch]$NoLock,               # skip lane mutexes (dedicated runner)
     [string]$KernelFeatures = "",  # kernel --features, forwarded to create-disk.ps1
+    [string]$InitFeatures = "",    # init-crate --features, forwarded to create-disk.ps1 (e.g. 'boot-self-tests' — lane-07's init-tx gauntlet is feature-gated off the interactive profile)
     [string[]]$Markers = @(),      # marker profile names and/or literal markers (ordered)
     [string]$TargetRoot = "",      # gate another worktree's tree; default = this worktree
     [string[]]$QemuExtraArgs = @(),# extra QEMU argv entries (matrix rows needing devices)
@@ -152,6 +153,13 @@ param(
     [switch]$StorageD1,            # forward -StorageD1 to create-disk.ps1 (stage virtio-blk driver + vfs_server + D1 image)
     [string[]]$Profile = @(),      # composite rows from $GateProfiles ('all' = every row)
     [string[]]$CreateDiskArgs = @(),# extra args appended verbatim to create-disk.ps1 (row recipes)
+    # Lane-05: GCP-over-COM2 wire driver. Maps QEMU's second -serial to a
+    # TCP chardev and runs tools\gcp-bridge-drive.ps1 against it — a real
+    # VGCP peer doing HELLO + one EXEC_COMMAND over the wire. The gate's
+    # PASS then also requires the driver's 'verdict=PASS'. Pair with
+    # -KernelFeatures gcp-serial,gcp-exec.
+    [switch]$GcpDrive,
+    [int]$GcpPort = 0,             # 0 = auto-allocate a free loopback port
     # Lane-01: extra scripted shell steps appended after the built-in set.
     # Each element is 'command=>expected-substring' (e.g.
     # 'run vision_agent=>component spawned'). Steps run only after all
@@ -306,6 +314,16 @@ $MarkerProfiles = [ordered]@{
         '[INIT] agent vision_agent skipped: registry not spawned',
         '[init] Interactive shell is live'
     )
+    # NOTE: 'stallwatch' deliberately reuses the plain 'default' boot
+    # chain — the row's scripted-shell steps carry ALL watchdog
+    # assertions. The gate runs shell steps only AFTER every ordered
+    # marker lands, so a marker that is only produced by a shell step
+    # ('stallwatch: mute lifted', a manual 'stallwatch dump') could
+    # never be satisfied: the row would deadlock on its own recipe.
+    # [WATCHDOG] records are tag-stripped from the reply view anyway,
+    # so step Expects target the shell's own 'stallwatch: ...' status
+    # lines and the deliberately unbracketed recovery marker; the dump
+    # itself stays greppable evidence in the raw serial log.
     'storage'         = @(
         '[BOOT] VeridianOS Bootloader',
         '[KERN] VeridianOS boot',
@@ -537,6 +555,37 @@ $MarkerProfiles = [ordered]@{
         '[LANE09] rollback-probe: rollbacks=',
         'verdict=PASS'
     )
+    # LANE-09 live frame-untyped (slot-23 pool) drain evidence — pair
+    # with
+    #   -KernelFeatures lane09-untyped-drain-probe
+    # which forwards the init feature of the same name (create-disk.ps1;
+    # the kernel accepts the token as a passthrough). The probe drives
+    # the REAL spawn_component on a dedicated row set, reaping every row
+    # between cycles, until the 4 MiB bump-allocated frame untyped
+    # refuses a carve. Ordered assertions: probe begins; the summary
+    # line reports ok>0 successful spawns, exhausted>0 typed refusals,
+    # post-exhaust-ok=0 (the edge is permanent — the typed refusal holds
+    # after it first fires), reap-freed=0 (reaping rows returns objects,
+    # never carved bytes — the monotonic-drain contract), and
+    # verdict=PASS. A generic spawn failure or a post-edge success makes
+    # the run print verdict=FAIL, which sits in $RejectMarkers.
+    'lane09-untyped-drain' = @(
+        '[BOOT] VeridianOS Bootloader',
+        '[KERN] VeridianOS boot',
+        '[KERN] BootInfo validated',
+        '[KERN] Memory management initialized',
+        'VeridianOS Phase V: Userland Transition',
+        '[KERN] Found initramfs',
+        '[LOADER] Process spawned and scheduled',
+        '[SCHED] Scheduler started',
+        '[init] Initramfs loaded successfully at ring 3!',
+        "[init] Found and spawning 'registry.elf'",
+        '[LANE09] untyped-drain: begin',
+        '[LANE09] untyped-drain: cycles=',
+        'post-exhaust-ok=0',
+        'reap-freed=0',
+        'verdict=PASS'
+    )
     # LANE-09 live frame-exhaustion evidence - pair with
     #   -KernelFeatures lane09-frame-exhaustion-probe
     # (kernel-only feature; create-disk.ps1 forwards it verbatim to the
@@ -608,6 +657,214 @@ $MarkerProfiles = [ordered]@{
         '[LOADER] Process spawned and scheduled',
         '[SCHED] Scheduler started',
         '[init] Initramfs loaded successfully at ring 3!'
+    )
+    # gcp-exec (lane-05 round-2): the QEMU wire demo — kernel built with
+    # gcp-serial,gcp-exec, COM2 bound to a TCP chardev, and the host-side
+    # tools\gcp-bridge-drive.ps1 driving HELLO + EXEC_COMMAND over the
+    # wire. Round 2 makes exec REAL: the admitted whitelisted command is
+    # deferred through the kernel<->init mailbox to the ring-3 gcp-agent,
+    # which spawns the initramfs binary via the normal spawn path and
+    # reports the true child exit status. Round-3 threads the wire
+    # argv tail through the mailbox into the child (the [hello] argv=
+    # echo is the serial proof) and mints the slot-4 exec endpoint so
+    # a goodbye-contract child exits for real -- the agent pops it.
+    # Ordering is causal and STRICT:
+    # mailbox page -> bridge armed -> HELLO -> deferred dispatch ->
+    # agent child exit -> status=exited exit=0 -> result on wire. The
+    # reply-ledger contract (one correlated response, Exited/exit=0 for
+    # the whitelisted argv0, typed EACCES refusal for a non-whitelisted
+    # argv0 on the same session) is asserted host-side by -GcpDrive's
+    # 'verdict=PASS' gate (-RealExec). A feature-off boot stalls at the
+    # mailbox/armed markers instead of false-passing.
+    'gcp-exec'        = @(
+        '[BOOT] VeridianOS Bootloader',
+        '[KERN] VeridianOS boot',
+        '[KERN] BootInfo validated',
+        '[KERN] Memory management initialized',
+        '[GCP-MBOX] exec mailbox page at phys',
+        'VeridianOS Phase V: Userland Transition',
+        '[KERN] Found initramfs',
+        '[LOADER] Process spawned and scheduled',
+        '[GCP-BRIDGE] COM2 probed; channel armed',
+        '[SCHED] Scheduler started',
+        '[GCP-BRIDGE] peer HELLO accepted; session Ready',
+        '[GCP-BRIDGE] EXEC_COMMAND deferred to agent',
+        # lane-05 round-3: EXEC_COMMAND /sbin/hello foo bar -- the
+        # joined argv tail rides the mailbox to the agent, the
+        # agent echoes it, the loader seeds it into the child's
+        # argv page (lane-03 machinery), hello echoes it back, and
+        # the agent pops the slot-4 exec-goodbye so the child can
+        # really exit -- exit=0 on the wire, argv on serial. The
+        # child's A3 preflight (self-TCB release before
+        # SYS_PROCESS_EXIT, same contract spawn_exit
+        # documents) precedes the agent's exit-path drain
+        # of the goodbye endpoint -- the pop is queued by
+        # teardown time, so all five lines are deterministic.
+        '[gcp-agent] argv=',
+        '[hello] argv=',
+        '[hello] self-tcb cap released',
+        '[gcp-agent] child exit-notify popped',
+        '[gcp-agent] child exited',
+        'status=exited exit=0',
+        '[GCP-BRIDGE] exec result frame on wire'
+    )
+    # virtio-net (lane-08 round-4): the storage recipe plus
+    #   '-netdev user,id=n0 -device virtio-net-pci,netdev=n0,...' — the
+    # kernel-side net driver (KernelFeatures virtio-net) probes a second
+    # BDF through the same broker-grant + VT-d attach machinery as blk,
+    # negotiates VERSION_1+IOMMU_PLATFORM+MAC+STATUS only (no offload
+    # bits), programs split rx/tx queues on a PMM-backed DMA window, reads
+    # the negotiated MAC, emits an ARP request for SLIRP's 10.0.2.2
+    # gateway, and polls both used rings for completions. Round-3 closes
+    # the IP loop under SLIRP on top of the round-2 arm: the DHCPOFFER
+    # reply is parsed for the offered yiaddr + gateway (xid-checked
+    # BOOTREPLY; router option / siaddr / ip-src fallback for gw), a real
+    # checksummed ICMP echo-request goes to that gateway, and the
+    # echo-reply must validate type=0, our echo id, a folding ICMP
+    # checksum, and src ip == offered gw — the first genuine ping
+    # round-trip. Round-4 adds the first real UDP service round-trip:
+    # a DNS query to SLIRP's relay 10.0.2.3:53 carrying a REAL UDP
+    # checksum (pseudo-header verified), whose response must bind src
+    # 10.0.2.3:53 -> our sport, dst == offered yiaddr, txid echo and
+    # QR=1, then prints rcode/ancount honestly — NXDOMAIN counts as a
+    # parsed proof, NOERROR adds 'dns answer name= ip=' from the first
+    # A record (CNAMEs skipped). The verdict prints post-loop so its
+    # serial position is arrival-order-independent, and the drain
+    # window widens (bounded) while a host-resolver answer is
+    # outstanding. Consumed rx buffers are reposted so the reply always
+    # has somewhere to land, and an ARP request aimed at our address gets
+    # a real ARP reply (gw MAC prefers the observed ARP reply, falling
+    # back to SLIRP's fixed 52:55:0a:00:02:02). Missing proofs print
+    # '[NET] dhcp SKIP' / '[NET] icmp SKIP' / '[NET] dns SKIP' lines
+    # that deliberately avoid
+    # the gated substrings — the chain stalls, never false-passes;
+    # 'rx n=' stays last as the completions summary. Round-2 had closed
+    # the round-1 honest limitation: the second broker grant over the
+    # MSI-X table BAR, token 12 claim, entry-0 arm (vector 44), and the
+    # IRQ-observation marker — a dispatch counter on the shared wake path,
+    # not a fabricated wait (no ring-3 consumer exists). Markers are the
+    # blk provision anchors (two-BDF coexistence, no regression) then the
+    # ordered net chain ending at the rx proof.
+    'virtio-net' = @(
+        '[BOOT] VeridianOS Bootloader',
+        '[KERN] VeridianOS boot',
+        '[PCI] device bdf=',
+        '[D1] blk device found',
+        '[PHASE4] virtio-pci transport initialized',
+        '[PHASE4] broker provisioned virtio-blk',
+        '[NET] device found bdf=',
+        '[NET] virtio-pci transport initialized',
+        '[NET] broker MMIO grant issued',
+        '[NET] broker MMIO grant issued (msix)',
+        '[NET] dma window hpa=',
+        '[NET] virtio-net found mac=',
+        '[NET] virtio msix armed',
+        '[NET] device status DRIVER_OK',
+        '[NET] rx buffers posted n=4',
+        '[NET] tx ok',
+        '[NET] irq wake path live',
+        '[NET] dhcp offer ip=',
+        '[NET] icmp echo-reply from=',
+        '[NET] dns response rcode=',
+        '[NET] rx n='
+    )
+    # LANE-09 kernel timer-queue exhaustion evidence - pair with
+    #   -KernelFeatures lane09-timer-queue-probe
+    # The probe runs once after sched::init (BSP idle is current,
+    # no timer IRQ armed): arm a live deadline on the real path,
+    # saturate the queue with stale events to a clean push refusal,
+    # then a second arm hits refusal -> stale-purge -> retry and
+    # lands anyway (the production [MM] purge line is emitted by
+    # arm_ipc_timeout itself). Cleanup drains the book so the rest
+    # of the boot chain is the post-probe liveness proof.
+    # verdict=FAIL sits in the global reject-marker list.
+    'lane09-timer-queue' = @(
+        '[BOOT] VeridianOS Bootloader',
+        '[KERN] VeridianOS boot',
+        '[KERN] BootInfo validated',
+        '[KERN] Memory management initialized',
+        '[LANE09] timer-queue: begin',
+        '[LANE09] timer-queue: live-arm ok=true',
+        '[LANE09] timer-queue: stale-fill filled=',
+        'refused=true',
+        '[MM] timer queue full on cpu=',
+        '[LANE09] timer-queue: re-arm-after-purge ok=true len=2',
+        '[LANE09] timer-queue: cleanup drained=true deadline-clear=true',
+        '[LANE09] timer-queue: verdict=PASS',
+        'VeridianOS Phase V: Userland Transition',
+        '[KERN] Found initramfs',
+        '[LOADER] Process spawned and scheduled',
+        '[SCHED] Scheduler started',
+        '[init] Initramfs loaded successfully at ring 3!',
+        '[init] Found and spawning ''registry.elf'''
+    )
+    # LANE-09 userspace heap-OOM evidence - pair with
+    #   -KernelFeatures lane09-heap-oom-probe
+    # (create-disk.ps1 forwards the same-named token to the
+    # llm_agent build; the kernel crate declares an empty feature so
+    # the shared string validates there). The probe is the FIRST
+    # work after llm_agent heap-init - the arena is live, and the run
+    # stays inside the QEMU window (the later smoke/bench stages alone
+    # burn >120s under TCG). try_reserve past the 16 MiB
+    # pre-provisioned arena is the typed-refusal shape (Err, no
+    # panic); the following infallible vec! past the
+    # arena reaches alloc_error_handler, which MUST emit the
+    # '[MM] heap alloc error size=.. align=..' marker over SYS_PRINT
+    # BEFORE the task panic - the [llm_agent] PANIC! banner ignores
+    # PanicInfo, so the marker is the only post-mortem OOM identity.
+    # The chain intentionally ends at the panic: the task parks in
+    # its yield loop and no further task markers can be ordered.
+    'lane09-heap-oom' = @(
+        '[BOOT] VeridianOS Bootloader',
+        '[KERN] VeridianOS boot',
+        '[KERN] BootInfo validated',
+        '[KERN] Memory management initialized',
+        'VeridianOS Phase V: Userland Transition',
+        '[KERN] Found initramfs',
+        '[LOADER] Process spawned and scheduled',
+        '[SCHED] Scheduler started',
+        '[init] Initramfs loaded successfully at ring 3!',
+        '[init] Found and spawning ''registry.elf''',
+        '[init] Found and spawning ''llm_agent.elf''',
+        '[llm_agent] Heap initialized',
+        '[LANE09] heap-oom: begin',
+        '[LANE09] heap-oom: try_reserve refused=yes',
+        '[LANE09] heap-oom: forcing infallible alloc past arena size',
+        '[MM] heap alloc error size=',
+        '[llm_agent] PANIC!'
+    )
+    # virtio-rng (lane-08 round-5): the storage recipe plus
+    #   '-device virtio-rng-pci,disable-legacy=on,iommu_platform=on' -
+    # the kernel-side rng driver (KernelFeatures virtio-rng) probes a
+    # third BDF through the same broker-grant + VT-d machinery (domain
+    # 3 / attachment 3; blk 1/1, net 2/2), negotiates VERSION_1 +
+    # IOMMU_PLATFORM only (the entropy device defines no feature bits)
+    # on a single requestq, posts ONE device-writable descriptor, and
+    # bound-polls the used ring for the completion - QEMU's default
+    # /dev/urandom backend fills it synchronously. The bytes pass a
+    # constant-byte liveness pin (a trivially-broken backend's all-same
+    # page is refused fail-closed), print '[RNG] n=<len> h=<hex>', and
+    # land in the kernel entropy pool SYS_GET_RANDOM drains. No MSI-X
+    # arm (used-ring poll is the completion contract) and no handoff-
+    # table registration - the queue state is retained so the syscall
+    # posts a fresh device request when the pool drains. Markers are
+    # the blk provision anchors (two-BDF coexistence) then the ordered
+    # rng chain ending at the pool fill.
+    'virtio-rng' = @(
+        '[BOOT] VeridianOS Bootloader',
+        '[KERN] VeridianOS boot',
+        '[PCI] device bdf=',
+        '[D1] blk device found',
+        '[PHASE4] virtio-pci transport initialized',
+        '[PHASE4] broker provisioned virtio-blk',
+        '[RNG] device found bdf=',
+        '[RNG] virtio-pci transport initialized',
+        '[RNG] broker MMIO grant issued',
+        '[RNG] dma window hpa=',
+        '[RNG] virtio-rng negotiated features=',
+        '[RNG] device status DRIVER_OK',
+        '[RNG] n=',
+        '[RNG] pool filled bytes='
     )
 }
 
@@ -730,6 +987,20 @@ function ConvertTo-ShellReplyView {
     # capacity steps. It is bracket-shaped, so without the exemption the
     # strip erased the very record the step waits for — a deterministic
     # false BOOT_TIMEOUT at step 41/42 observed on the lane-04 run.
+    #
+    # Lane-01 final: both strips terminate their text run at the next
+    # '[' as well as '\n'. The serial mux can glue a significant record
+    # onto the tail of a strippable one — observed twice on this lane:
+    # 'tid=[spawn-srv] spawned row 0 component via `run`' (r6, step
+    # 'run hello') and 'tid=45[spawn-srv] spawned row 3 component via
+    # `run`' (300s run, step 56). The old '[^\n]*\n' erased the whole
+    # glued line — the spawn-row evidence the step waits for — and the
+    # gate burned the bound on a response that was fully on the wire.
+    # Stopping the run at '[' leaves such a line unstripped (records
+    # are line-shaped; a record not reaching '\n' is preserved), which
+    # is strictly fail-closed: matching is substring-based, so leftover
+    # noise can never fabricate expected text — it can only defer a
+    # match to the bounded bisection path.
     param([string]$Raw)
     $r = $Raw.Replace("`r", "")
     # Lane-03 r3 (wait run02/run06 flakes): the record strip only
@@ -1071,6 +1342,17 @@ function Test-CreateDiskArgsSupported {
 #   r01b             lane12 runtime-IPC trace (kernel feature
 #                    r01b-runtime-ipc): 9 boot markers -> [R01B3A] stream ->
 #                    rendezvous + all-tests verdicts.
+#   stallwatch       lane06 stall watchdog (kernel feature l04-stall-dump,
+#                    docs/ring0/STALLWATCH.md): -smp 4 scripted-shell run
+#                    whose row-local steps arm/status, then 'stallwatch
+#                    mute 200 1700' induces ~17 s of real COM1 silence so
+#                    the IRQ-context watchdog emits its bounded
+#                    try_lock-only [WATCHDOG] dump into the gap; the
+#                    unbracketed 'stallwatch: mute lifted' marker + the
+#                    final 'dumps=' status prove recovery. Also the
+#                    documented build-time ARM surface: any build can run
+#                    the same experiment via 'stallwatch on' + mute with
+#                    no feature at all.
 $GateProfiles = [ordered]@{
     'default' = @{
         KernelFeatures = ''
@@ -1118,6 +1400,75 @@ $GateProfiles = [ordered]@{
         RequiresText   = "create-disk.ps1 -StorageD1 initramfs staging of virtio_blk_driver.elf + vfs_server.elf (lane02, merged ff5dfe7)"
         Notes          = 'D3b server split: vfs mounts via blk provider, driver client passes read+write through vfs'
     }
+    'storage-d2-shell' = @{
+        KernelFeatures = 'storage-d1'
+        StorageD1      = $true
+        Markers        = @('storage-d2')
+        QemuExtraArgs  = @(
+            '-machine', 'q35',
+            '-cpu', 'max',
+            '-device', 'intel-iommu,dma-translation=on',
+            '-drive', 'file={BLKIMG},if=none,id=testdrv,format=raw',
+            '-device', 'virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on'
+        )
+        Smp            = 1
+        ScratchBlkImg  = $true
+        ScriptedShell  = $true
+        # 1200 s cap: under TCG + the registry/agent IPC flood each hop
+        # of the spawn-srv -> vfs leg costs multiple wall-seconds, so a
+        # single shell verb can take a minute; the shared ~72-step
+        # battery alone runs ~7 min here. Advisory row, so a slow-host
+        # BOOT_TIMEOUT never blocks the matrix.
+        QemuTimeoutSec = 1200
+        # Lane-02 r4: shell<->VFS verb coverage appended after the
+        # shared battery. One step per verb plus the routing proofs:
+        # 'cat hello.txt' answers the MOUNTED bytes ('hello from
+        # virtio-blk') which the initramfs member can never produce,
+        # 'ls' defaults to the mounted volume and 'lsinit' keeps the
+        # initramfs path pinned. Round-2 adds the write -> append ->
+        # byte-exact readback chain (`append`, `echo >`, `echo >>`),
+        # `stat`'s size/type/handles line, and `df`'s capacity/free
+        # tail off the recorded device extent. Error-path semantics
+        # (read-only mask, fixed-length ceiling, already-exists,
+        # busy-delete, append bound/extent refusals) are covered by the
+        # veridian-vfs-proto host tests instead of extra QEMU minutes.
+        ExtraShellSteps = @(
+            'ls=>vfs contents',
+            'cat hello.txt=>hello from virtio-blk',
+            'touch ci.txt 10=>created',
+            # declared == payload length so cat sees only printable
+            # bytes (a larger ceiling would leave NUL padding).
+            'write ci.txt CI-DATA-01=>bytes at offset 0',
+            'cat ci.txt=>CI-DATA-01',
+            # Lane-02 r4: grow-append — the entry's declared byte_len
+            # grows by the payload and the bytes land at the old end
+            # (D3_VFS_APPEND, never a handle-offset trick). The anchors
+            # are placed so the echoed command can never self-match.
+            'append ci.txt -R2=>bytes appended',
+            'cat ci.txt=>CI-DATA-01-R2',
+            # `echo t >> f` — the shell's append redirect rides the same
+            # grow path; `>>` on a missing file would create it (POSIX).
+            'echo R3 >> ci.txt=>echo >>',
+            'cat ci.txt=>CI-DATA-01-R2R3',
+            # `echo t > f` — overwrite redirect: offset-0 rewrite that
+            # keeps the grown tail (the format has no truncate).
+            'echo OW > ci.txt=>echo ->',
+            'cat ci.txt=>OW-DATA-01-R2R3',
+            # stat: size/type/writable/open-handle count off D3_VFS_STAT.
+            'stat ci.txt=>size=15 type=file writable=1',
+            # df: the mounted layout's honest bookkeeping — capacity is
+            # the superblock's recorded device extent (16384 sectors on
+            # the build_d1_disk image; a pre-extension image renders
+            # "capacity unknown").
+            'df=>capacity: 16384',
+            'hexdump ci.txt=>OW-DATA-01-R2R3',
+            'rm ci.txt=>removed',
+            'lsinit=>initramfs contents ('
+        )
+        Advisory       = $true   # new row - flip to blocking after a clean scripted run alongside storage-d2
+        RequiresText   = "create-disk.ps1 -StorageD1 initramfs staging of virtio_blk_driver.elf + vfs_server.elf (lane02, merged ff5dfe7)"
+        Notes          = 'storage-d2 boot chain + scripted shell VFS verbs (create/write/append/redirect/stat/df/read/hexdump/list/delete via the spawn-srv vfs client)'
+    }
     'storage-d3' = @{
         KernelFeatures = 'storage-d1'
         StorageD1      = $true
@@ -1135,6 +1486,54 @@ $GateProfiles = [ordered]@{
         RequiresText   = "create-disk.ps1 -StorageD1 initramfs staging of virtio_blk_driver.elf + vfs_server.elf (lane02, merged ff5dfe7)"
         Notes          = 'storage-d2 chain + 12x write/sync/unmount/remount/readback churn (virtqueue + provider endpoint lifecycle soak)'
     }
+    'virtio-net' = @{
+        KernelFeatures = 'virtio-net'
+        StorageD1      = $true   # create-disk auto-appends storage-d1; blk stays attached -> two-BDF VT-d coverage in one boot
+        Markers        = @('virtio-net')
+        QemuExtraArgs  = @(
+            '-machine', 'q35',
+            '-cpu', 'max',
+            '-device', 'intel-iommu,dma-translation=on',
+            '-drive', 'file={BLKIMG},if=none,id=testdrv,format=raw',
+            '-device', 'virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on',
+            '-netdev', 'user,id=n0',
+            '-device', 'virtio-net-pci,netdev=n0,disable-legacy=on,iommu_platform=on'
+        )
+        Smp            = 1
+        ScratchBlkImg  = $true
+        Advisory       = $true   # new row — flip to blocking after consecutive green runs (same discipline as storage-d2/d3)
+        RequiresText   = 'create-disk.ps1 -StorageD1 staging (merged ff5dfe7) + QEMU SLIRP user networking (-netdev user)'
+        Notes          = 'lane-08 virtio-net round-4: second VT-d BDF kernel net driver — MAC readout, MSI-X arm (token 12/vector 44), DHCPOFFER parse, ICMP echo round-trip, plus a real UDP service loop: DNS query to SLIRP 10.0.2.3:53 (real UDP checksum) answered by a txid-echoed, structurally-parsed response (rcode/ancount; A record decoded when present)'
+    }
+    'virtio-rng' = @{
+        KernelFeatures = 'virtio-rng'
+        StorageD1      = $true   # blk stays attached -> two-BDF VT-d coverage (blk domain 1 + rng domain 3) in one boot
+        Markers        = @('virtio-rng')
+        QemuExtraArgs  = @(
+            '-machine', 'q35',
+            '-cpu', 'max',
+            '-device', 'intel-iommu,dma-translation=on',
+            '-drive', 'file={BLKIMG},if=none,id=testdrv,format=raw',
+            '-device', 'virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on',
+            '-device', 'virtio-rng-pci,disable-legacy=on,iommu_platform=on'
+        )
+        Smp            = 1
+        ScratchBlkImg  = $true
+        ScriptedShell  = $true
+        # The two `rand` steps are the live ring-3 half of the proof:
+        # each drains 32 bytes through SYS_GET_RANDOM -> 'rand: n=32
+        # h=<hex>' - drain semantics mean the second call serves the
+        # NEXT 32 bytes (never a repeat), and a drained pool would
+        # post a fresh device request through the retained queue.
+        QemuTimeoutSec = 1200   # scripted-shell battery under TCG
+        ExtraShellSteps = @(
+            'rand=>rand: n=32 h=',
+            'rand=>rand: n=32 h='
+        )
+        Advisory       = $true   # new row - flip to blocking after consecutive green runs (same discipline as virtio-net/storage-d3)
+        RequiresText   = 'create-disk.ps1 -StorageD1 staging (merged ff5dfe7) + QEMU virtio-rng-pci (default /dev/urandom backend)'
+        Notes          = 'lane-08 virtio-rng round-5: third VT-d BDF kernel rng driver - single requestq, one posted descriptor, used-ring poll, constant-byte liveness pin, kernel entropy pool + SYS_GET_RANDOM (verb 73) + `rand` shell verb live on the wire'
+    }
     'linux-guest-96m' = @{
         KernelFeatures = 'linux-guest-96m'
         Markers        = @('linux-guest-96m')
@@ -1149,6 +1548,47 @@ $GateProfiles = [ordered]@{
         Advisory       = $true   # fails ~10/12 on current tip inside the same racy kernel-bug family as storage-d2 (null-RIP #PF / fixture slot collision; lane13/lane02 domain) — flip to blocking with them
         Notes          = 'lane12 runtime-IPC trace (EVIDENCE-r01b-runtime-ipc.md): 9 boot markers -> [R01B3A] stream -> rendezvous + all-tests verdicts; PASS verified @16.8s TCG on lane12 base'
     }
+    'gcp-exec' = @{
+        KernelFeatures = 'gcp-serial,gcp-exec'
+        Markers        = @('gcp-exec')
+        QemuExtraArgs  = @()
+        QemuTimeoutSec = 300   # TCG: ring-3 exec round-trip (agent spawn + child exit) races multi-minute boot; 120 s starves the marker chain
+        BuildTimeoutSec = 240  # gcp-serial,gcp-exec kernel + initramfs staging exceeds the 120 s default on TCG hosts
+        GcpDrive       = $true   # child run gets -GcpDrive: COM2 -> TCP chardev + gcp-bridge-drive.ps1 host peer
+        Advisory       = $true   # first wire run on this lane; promote to blocking once evidence lands
+        RequiresText   = "tools/gcp-bridge-drive.ps1 host driver + kernel 'gcp-serial' feature (lane05)"
+        Notes          = 'GCP over QEMU wire round 2: COM2 chardev bridge, HELLO + EXEC_COMMAND driven host-side; whitelisted argv0 runs via the ring-3 gcp-agent/spawn path and returns real exit=0, non-whitelisted argv0 gets typed EACCES refusal on the same session (EVIDENCE-gcp-bridge.md)'
+    }
+    'stallwatch' = @{
+        KernelFeatures = 'l04-stall-dump'
+        Markers        = @('default')
+        QemuExtraArgs  = @()
+        Smp            = 4
+        ScriptedShell  = $true
+        # Row-local shell steps: 'stallwatch' answers armed=1 (feature
+        # pre-arms; also proves the SYS_STALLWATCH console); the manual
+        # dump forces one stall-dump/done pair on demand (it does not
+        # consume the 10-deep auto budget — which a real llm_agent
+        # flood can legitimately exhaust during boot); the mute step
+        # expects its 'muting COM1' notice (printed BEFORE the window is
+        # armed — a post-syscall status can never land: the command's
+        # own reply bytes are exactly what the window drops); the final
+        # 'stallwatch' step is sent INTO the window — its reply is
+        # dropped by design, but the pending reply region still catches
+        # the unbracketed 'mute lifted' recovery marker + the nudge
+        # prompt that follows it. The dump lines themselves land in the
+        # raw serial log as [WATCHDOG] records — step Expects can't
+        # name them (reply view tag-strips) and markers can't wait on
+        # them (steps run only after the marker chain completes).
+        ExtraShellSteps = @(
+            'stallwatch => armed=1',
+            'stallwatch dump => dumps=',
+            'stallwatch mute 200 1700 => muting COM1',
+            'stallwatch => mute lifted'
+        )
+        Advisory       = $true   # first wiring run on this lane; promote to blocking once evidence lands
+        Notes          = 'lane06 stall watchdog (docs/ring0/STALLWATCH.md): feature l04-stall-dump pre-arms the IRQ-context dump; the mute step induces ~17 s of real COM1 silence so the watchdog fires a bounded try_lock-only [WATCHDOG] dump, then the lift marker + dumps= prove recovery'
+    }
 }
 
 if ($Profile.Count -gt 0) {
@@ -1157,8 +1597,8 @@ if ($Profile.Count -gt 0) {
     # the single-run gate below. Per-row verdicts + a matrix summary line;
     # process exit = worst row exit code (highest of the distinct classes:
     # 3 FATAL_MARKER > 2 LOCK_TIMEOUT > 1 BOOT_FAIL > 0 PASS).
-    if (($KernelFeatures.Trim().Length -gt 0) -or ($Markers.Count -gt 0) -or ($QemuExtraArgs.Count -gt 0) -or ($CreateDiskArgs.Count -gt 0)) {
-        Write-Ci "profile mode: -KernelFeatures/-Markers/-QemuExtraArgs/-CreateDiskArgs ignored (row table is authoritative)" "DarkYellow"
+    if (($KernelFeatures.Trim().Length -gt 0) -or ($Markers.Count -gt 0) -or ($QemuExtraArgs.Count -gt 0) -or ($CreateDiskArgs.Count -gt 0) -or ($InitFeatures.Trim().Length -gt 0)) {
+        Write-Ci "profile mode: -KernelFeatures/-InitFeatures/-Markers/-QemuExtraArgs/-CreateDiskArgs ignored (row table is authoritative)" "DarkYellow"
     }
     if ($SkipBuild) {
         Write-Ci "profile mode: -SkipBuild forwarded to every row; feature rows may reuse a stale ESP" "DarkYellow"
@@ -1282,6 +1722,20 @@ if ($Profile.Count -gt 0) {
                 }
             }
 
+            # -- GCP wire-driver prereq (rows that opt in) -----------------
+            # The child run spawns tools\gcp-bridge-drive.ps1 against the
+            # COM2 chardev; on a target tree that lacks it the row would
+            # only ever stall on the bridge markers — fail closed here.
+            if (($null -eq $rowExit) -and $row.GcpDrive) {
+                $drv = Join-Path $ProjectRoot "tools\gcp-bridge-drive.ps1"
+                if (-not (Test-Path -LiteralPath $drv -PathType Leaf)) {
+                    $rowExit = 1
+                    $dep = if ($row.RequiresText) { $row.RequiresText } else { "tools/gcp-bridge-drive.ps1" }
+                    $rowReason = "INFRA: row '$rowName' not wired on this tree - needs $dep"
+                    Write-Ci ("  prereq: " + $rowReason) "DarkYellow"
+                }
+            }
+
             # -- Scratch block-image lifecycle (rows that opt in) ----------
             $extraArgs = [string[]]$row.QemuExtraArgs
             if (($null -eq $rowExit) -and $row.ScratchBlkImg) {
@@ -1317,6 +1771,13 @@ if ($Profile.Count -gt 0) {
             if ($null -eq $rowExit) {
                 # -- Child gate invocation ----------------------------------
                 $rowSmp = if ($row.Contains('Smp') -and $row.Smp) { [int]$row.Smp } else { $Smp }
+                # Optional per-row QEMU/build cap overrides — TCG rows whose
+                # marker chain races multi-minute boot work (the gcp-exec
+                # wire demo waits on a ring-3 exec round-trip through
+                # racy spawn-ladder TLB shootdowns) need a wider window
+                # than the default 120 s without inflating every row.
+                $rowQemuTimeout = if ($row.Contains('QemuTimeoutSec') -and $row.QemuTimeoutSec) { [int]$row.QemuTimeoutSec } else { $QemuTimeoutSec }
+                $rowBuildTimeout = if ($row.Contains('BuildTimeoutSec') -and $row.BuildTimeoutSec) { [int]$row.BuildTimeoutSec } else { $BuildTimeoutSec }
                 $exitFile = Join-Path $rowDir "row.exitcode"
                 $rowOut = Join-Path $rowDir "row.stdout.txt"
                 $rowErr = Join-Path $rowDir "row.stderr.txt"
@@ -1325,7 +1786,7 @@ if ($Profile.Count -gt 0) {
                 # (PS5.1 Start-Process -PassThru reports an empty ExitCode).
                 $rowCmd = "& '" + ($childScript -replace "'", "''") + "'" +
                     " -BuildMode '" + ($BuildMode -replace "'", "''") + "'" +
-                    " -BuildTimeoutSec $BuildTimeoutSec -QemuTimeoutSec $QemuTimeoutSec" +
+                    " -BuildTimeoutSec $rowBuildTimeout -QemuTimeoutSec $rowQemuTimeout" +
                     " -LockTimeoutSec $LockTimeoutSec -LockStaleSec $LockStaleSec" +
                     " -LogDir '" + ($rowDir -replace "'", "''") + "'" +
                     " -Smp $rowSmp" +
@@ -1343,6 +1804,8 @@ if ($Profile.Count -gt 0) {
                         (($extraArgs | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" }) -join ',')
                 }
                 if ($row.StorageD1) { $rowCmd += " -StorageD1" }
+                if ($row.GcpDrive) { $rowCmd += " -GcpDrive" }
+                if ($GcpDrive) { $rowCmd += " -GcpDrive" }
                 if ($row.CreateDiskArgs -and ([string[]]$row.CreateDiskArgs).Count -gt 0) {
                     $rowCmd += " -CreateDiskArgs " +
                         (([string[]]$row.CreateDiskArgs | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" }) -join ',')
@@ -1351,16 +1814,21 @@ if ($Profile.Count -gt 0) {
                 if ($NoLock) { $rowCmd += " -NoLock" }
                 if ($QemuDebug) { $rowCmd += " -QemuDebug" }
                 if ($ScriptedShell -or $row.ScriptedShell) { $rowCmd += " -ScriptedShell" }
-                if ($ExtraShellSteps.Count -gt 0) {
+                # -ExtraShellSteps merges the runner's own list with
+                # the row's row-local list (stallwatch's mute recipe
+                # lives on its row, not at the apex).
+                $rowAllSteps = @([string[]]$ExtraShellSteps) +
+                    @([string[]]($row.ExtraShellSteps))
+                if ($rowAllSteps.Count -gt 0) {
                     $rowCmd += " -ExtraShellSteps " +
-                        (($ExtraShellSteps | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" }) -join ',')
+                        (($rowAllSteps | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" }) -join ',')
                 }
                 $rowCmd += "; Set-Content -LiteralPath '" + ($exitFile -replace "'", "''") +
                     "' -Value `$LASTEXITCODE"
                 # Parent-side bound: build cap + qemu cap + both lock waits +
                 # process/teardown slack. Rows are self-bounded inside; this
                 # only fires if the child itself wedges.
-                $rowBoundSec = $BuildTimeoutSec + $QemuTimeoutSec + (2 * $LockTimeoutSec) + 180
+                $rowBoundSec = $rowBuildTimeout + $rowQemuTimeout + (2 * $LockTimeoutSec) + 180
                 Write-Ci ("  child bound: {0}s (build+queue+2xlock+slack)" -f $rowBoundSec) "DarkGray"
                 Write-Ci ("  cmd: " + $rowCmd) "DarkGray"
                 $proc = Start-Process -FilePath "powershell.exe" `
@@ -1515,6 +1983,8 @@ $buildLockDir = $null
 $serialListener = $null
 $serialClient = $null
 $serialStream = $null
+$gcpDriveProc = $null
+$gcpDriveLog = Join-Path $LogDir "gcp-drive.log"
 $swTotal = [System.Diagnostics.Stopwatch]::StartNew()
 
 try {
@@ -1567,6 +2037,19 @@ try {
             }
             Write-Ci ("create-disk extra args: " + ($cdProbeArgs -join ' ')) "Yellow"
         }
+    }
+
+    # -- GCP wire-driver prereq (-GcpDrive) ---------------------------------
+    # Fail closed in seconds when the tree lacks the host-side driver —
+    # the bridge serial markers could never appear without it anyway.
+    $gcpDriveScript = $null
+    if ($GcpDrive) {
+        $gcpDriveScript = Join-Path $ProjectRoot "tools\gcp-bridge-drive.ps1"
+        if (-not (Test-Path -LiteralPath $gcpDriveScript -PathType Leaf)) {
+            $script:Reason = "INFRA: -GcpDrive requires $gcpDriveScript (absent on this tree)"
+            throw $script:Reason
+        }
+        Write-Ci "gcp drive: host driver $gcpDriveScript (COM2 -> TCP chardev)" "Yellow"
     }
 
     # -- QEMU discovery (mirrors run-qemu.ps1) -----------------------------
@@ -1628,6 +2111,13 @@ try {
             if ($KernelFeatures.Trim().Length -gt 0) {
                 $kernelFeaturesArg = " -KernelFeatures '" + ($KernelFeatures -replace "'", "''") + "'"
             }
+            # -InitFeatures forwards verbatim to create-disk.ps1, which
+            # passes it to `cargo build -p init --features` (init-only
+            # features the kernel does not share, e.g. 'boot-self-tests').
+            $initFeaturesArg = ""
+            if ($InitFeatures.Trim().Length -gt 0) {
+                $initFeaturesArg = " -InitFeatures '" + ($InitFeatures -replace "'", "''") + "'"
+            }
             # Row recipes / caller-supplied create-disk.ps1 args, verbatim.
             # Each token is single-quoted so values with spaces survive.
             $createDiskExtra = ""
@@ -1636,7 +2126,7 @@ try {
                     (($CreateDiskArgs | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" }) -join ' ')
             }
             Write-Ci ("build: create-disk.ps1 -BuildMode $BuildMode" + $kernelFeaturesArg +
-                $createDiskExtra + " (cap ${BuildTimeoutSec}s)")
+                $initFeaturesArg + $createDiskExtra + " (cap ${BuildTimeoutSec}s)")
             Remove-Item -LiteralPath $buildLog -Force -ErrorAction SilentlyContinue
             Remove-Item -LiteralPath $buildErrLog -Force -ErrorAction SilentlyContinue
             $createDisk = Join-Path $ProjectRoot "tools\create-disk.ps1"
@@ -1651,7 +2141,7 @@ try {
             $storageD1Arg = ""
             if ($StorageD1) { $storageD1Arg = " -StorageD1" }
             $buildCmd = "& '" + $createDisk + "' -BuildMode '" + $BuildMode + "'" +
-                $kernelFeaturesArg + $storageD1Arg + $createDiskExtra + "; " +
+                $kernelFeaturesArg + $initFeaturesArg + $storageD1Arg + $createDiskExtra + "; " +
                 "Set-Content -LiteralPath '" + $buildExitFile + "' -Value `$LASTEXITCODE"
             $proc = Start-Process -FilePath "powershell.exe" `
                 -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass",
@@ -1764,7 +2254,11 @@ try {
                 @{ Command = 'uname'; Expected = 'VeridianOS v0.1.0' },
                 @{ Command = 'uptime'; Expected = 'up ' },
                 @{ Command = 'ticks'; Expected = 'ticks @ ~100 Hz' },
-                @{ Command = 'ls'; Expected = 'initramfs contents (' },
+                # `ls` lists the mounted volume via SPAWN_OP_VFS_LS
+                # ('vfs contents (N entries):') and falls back to the initramfs
+                # table ('initramfs contents (N entries):') when no vfs service
+                # exists on this boot -- 'contents (' is profile-agnostic.
+                @{ Command = 'ls'; Expected = 'contents (' },
                 @{ Command = 'tasks'; Expected = 'run-spawned tasks' },
                 @{ Command = 'kill 0'; Expected = 'is not running' },
                 @{ Command = 'kill'; Expected = 'usage: kill' },
@@ -1788,14 +2282,15 @@ try {
                 @{ Command = [string][char]27 + '[A' + [char]27 + '[Bver'
                    Expected = 'VeridianOS v0.1.0' },
                 # TAB unique-prefix completion: 'hello.t' matches only
-                # 'hello.txt' in the initramfs LS table (the merged
-                # initramfs also carries hello.elf, so the old 'he'
-                # prefix is ambiguous and correctly no-ops); the
-                # completed 'cat hello.txt ' then runs and streams the
+                # 'hello.txt' (file-verb completion now asks the spawn
+                # service, SPAWN_OP_VFS_LS, which returns the mounted-
+                # volume names when vfs is up and the initramfs table
+                # otherwise; hello.elf keeps 'he' ambiguous either way);
+                # the completed 'cat hello.txt ' then runs and streams the
                 # file. Under the old literal-space TAB the line would
                 # submit 'cat hello.t' and answer 'not found' instead.
                 @{ Command = 'cat hello.t' + [char]9
-                   Expected = 'Hello from the VeridianOS initramfs' }
+                   Expected = 'lo from ' }
 # Lane-01 r2: mid-line cursor editing. ESC[D / ESC O D
                 # retreat the insertion cursor (a bare BS rides the
                 # wire); ESC[C / ESC O C advance it by re-echoing the
@@ -1887,8 +2382,30 @@ try {
                 # anchor spans B*123 + BS + BEL + newline + notice,
                 # all paced bytes, no reliance on the output burst.
                 @{ Command = 'echo ' + ('B' * 123) + [char]27 + '[D' + 'Z'
-                   Expected = '[line truncated at 128 bytes]' }
+                   Expected = '[line truncated at 128 bytes]' },
 
+                # Lane-01 r5: kernel log ring (`dmesg`). The verb drains
+                # the kernel's byte-exact COM1 mirror via SYS_KLOG_READ
+                # and renders the last 768 B plus a 'dmesg: last N of M
+                # new bytes' trailer — the semantic anchor is the
+                # trailer, not tail content (c2p drops bytes under the
+                # registry flood; the trailer itself can split mid-token
+                # — the matcher's tag-strip heals it). `dmesg -c` drains
+                # without printing (read cursor -> write head); the
+                # follow-up `dmesg` then sees ONLY the post-clear delta,
+                # so 'cleared' surfacing there proves the mirror also
+                # captured the -c reply itself byte-exact.
+                @{ Command = 'dmesg'; Expected = 'dmesg: last' },
+                @{ Command = 'dmesg -c'; Expected = 'dmesg: cleared' },
+                @{ Command = 'dmesg'; Expected = 'cleared' },
+                # `dmesg <n>` tail-n-lines: the ring holds only the
+                # post-`dmesg` delta now (the -c bookmark plus this
+                # command's own echo — a handful of lines), so '2'
+                # exercises the digit-parse + backward line-boundary
+                # scan. Same 'dmesg: last N of M new bytes' trailer
+                # anchor; N is the rendered byte count, so the anchor
+                # is the trailer prefix not the count.
+                @{ Command = 'dmesg 2'; Expected = 'dmesg: last' },
 
                 # Row-0 filler for the natural-exit proof below: prior
                 # kill steps left every row free, so this hello claims
@@ -2102,6 +2619,24 @@ try {
         } else {
             $qemuArgs += @("-serial", "file:$serialLogQemu")
         }
+        # Lane-05 GCP wire transport: second -serial backend = the guest's
+        # physical COM2 (0x2F8), where the gcp-serial bridge binds its
+        # GuestChannel. server=on,wait=off — QEMU must not block boot on the
+        # host driver; the kernel HELLO retransmit covers the gap, and the
+        # driver retries its connect.
+        if ($GcpDrive) {
+            if ($GcpPort -le 0) {
+                $gcpListener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
+                $gcpListener.Start()
+                $GcpPort = $gcpListener.LocalEndpoint.Port
+                $gcpListener.Stop()
+            }
+            $qemuArgs += @(
+                "-chardev", "socket,id=gcp1,host=127.0.0.1,port=$GcpPort,server=on,wait=off",
+                "-serial", "chardev:gcp1"
+            )
+            Write-Ci "gcp drive: COM2 -> tcp:127.0.0.1:$GcpPort (server,nowait)" "Yellow"
+        }
         if (Test-Path -LiteralPath $ovmfCode) {
             $qemuArgs += @(
                 "-drive", "if=pflash,format=raw,readonly=on,file=$ovmfCode",
@@ -2132,6 +2667,35 @@ try {
             -RedirectStandardOutput $qemuOutLog `
             -RedirectStandardError $qemuErrLog `
             -PassThru -NoNewWindow
+
+        # -- GCP wire driver (lane-05) --------------------------------------
+        # The guest's COM2 chardev is listening from launch (wait=off); the
+        # driver connects, waits for the bridge-armed HELLO (bounded by
+        # -DeadlineSec = the same QEMU cap), answers HELLO, sends a
+        # whitelisted EXEC_COMMAND plus a non-whitelisted probe, and
+        # validates the reply ledger — PASS requires term=Exited exit=0 on
+        # the whitelisted token and a typed refusal on the other
+        # (-RealExec). Its own transcript lands in $gcpDriveLog; the
+        # bridge's serial markers land on the boot stream.
+        if ($GcpDrive) {
+            Remove-Item -LiteralPath $gcpDriveLog -Force -ErrorAction SilentlyContinue
+            $gcpDriveProc = Start-Process -FilePath "powershell.exe" `
+                -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass",
+                                "-File", $gcpDriveScript,
+                                "-Port", "$GcpPort",
+                                "-DeadlineSec", "$QemuTimeoutSec",
+                                "-RealExec",
+                                "-Program", "/sbin/hello",
+                                "-ExecArgs", '"foo bar"',# PS5.1 Start-Process joins ArgumentList verbatim -- the
+                                # embedded quotes keep "foo bar" ONE element; a comma
+                                # string also binds as ONE element under -File. The child
+                                # ABI tail is argv[1..] space-joined, so a single arg
+                                # carrying the literal tail is the same bytes either way.
+                                "-Log", $gcpDriveLog) `
+                -WorkingDirectory $ProjectRoot `
+                -PassThru -NoNewWindow
+            Write-Ci "gcp drive: host driver pid $($gcpDriveProc.Id) -> $gcpDriveLog" "DarkGray"
+        }
 
         # -- Ordered marker wait ------------------------------------------
         $found = 0
@@ -2328,13 +2892,43 @@ try {
         }
         $bootSec = $swBoot.Elapsed.TotalSeconds
 
+        # -- GCP wire-driver verdict (lane-05) ------------------------------
+        # The serial markers prove the guest side printed; the host-side
+        # contract — HELLO answered, one correlated EXEC_COMMAND response,
+        # NotImplemented/ENOSYS result, reply-ledger shape — is the driver's
+        # own verdict line. Bounded grace past the final serial marker: the
+        # response lands on the wire before the summary printk drains, so a
+        # healthy run's verdict is already in the log (or arrives within ms).
+        $gcpDriveVerdict = $null
+        if ($GcpDrive -and $found -eq $OrderedMarkers.Count -and -not $rejectHit) {
+            $gcpWait = [System.Diagnostics.Stopwatch]::StartNew()
+            while ($gcpWait.Elapsed.TotalSeconds -lt 30) {
+                $dl = Read-SharedText $gcpDriveLog
+                if ($dl -match 'verdict=(PASS|FAIL)') { $gcpDriveVerdict = $Matches[1]; break }
+                if ($gcpDriveProc -and $gcpDriveProc.HasExited) {
+                    $dl = Read-SharedText $gcpDriveLog
+                    if ($dl -match 'verdict=(PASS|FAIL)') { $gcpDriveVerdict = $Matches[1] }
+                    break
+                }
+                Start-Sleep -Milliseconds 200
+            }
+            Write-Ci ("gcp drive: host verdict = {0}" -f $(if ($gcpDriveVerdict) { $gcpDriveVerdict } else { '(none)' })) "Yellow"
+        }
+
         if ($rejectHit) {
             $script:Reason = "BOOT_FAIL: reject marker '$rejectHit' in serial log"
+        } elseif ($GcpDrive -and $found -eq $OrderedMarkers.Count -and
+                  (-not $ScriptedShell -or $shellStep -eq $shellSteps.Count) -and
+                  $gcpDriveVerdict -ne "PASS") {
+            $script:Reason = "BOOT_FAIL: GCP wire driver verdict '$gcpDriveVerdict' (expected PASS; log: $gcpDriveLog)"
         } elseif ($found -eq $OrderedMarkers.Count -and (-not $ScriptedShell -or $shellStep -eq $shellSteps.Count)) {
             $script:Result = "PASS"
             $script:Reason = "all $($OrderedMarkers.Count) ordered markers observed"
             if ($ScriptedShell) {
                 $script:Reason += "; all $($shellSteps.Count) shell responses and fresh prompts observed"
+            }
+            if ($GcpDrive) {
+                $script:Reason += "; GCP wire driver verdict=PASS (HELLO + EXEC_COMMAND over COM2 chardev)"
             } else {
                 Write-PassExcerpt -Text $text -Path $excerptFile
             }
@@ -2361,6 +2955,11 @@ try {
         if ($serialStream) { $serialStream.Dispose(); $serialStream = $null }
         if ($serialClient) { $serialClient.Close(); $serialClient = $null }
         if ($serialListener) { $serialListener.Stop(); $serialListener = $null }
+        # Lane-05: reap the GCP host driver with the QEMU it was wired to.
+        if ($gcpDriveProc -and -not $gcpDriveProc.HasExited) {
+            Stop-Process -Id $gcpDriveProc.Id -Force -ErrorAction SilentlyContinue
+        }
+        $gcpDriveProc = $null
         if ($ScriptedShell -and $qemuProc) {
             $finalText = Read-SharedText $serialLog
             $rejectHit = Get-RejectMarker $finalText
@@ -2387,6 +2986,9 @@ try {
     # Last-resort cleanup: never leave OUR qemu running; locks must be released.
     if ($qemuProc -and -not $qemuProc.HasExited) {
         Stop-Process -Id $qemuProc.Id -Force -ErrorAction SilentlyContinue
+    }
+    if ($gcpDriveProc -and -not $gcpDriveProc.HasExited) {
+        Stop-Process -Id $gcpDriveProc.Id -Force -ErrorAction SilentlyContinue
     }
     if ($serialStream) { $serialStream.Dispose() }
     if ($serialClient) { $serialClient.Close() }

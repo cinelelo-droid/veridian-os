@@ -479,8 +479,21 @@ mod spawn {
         // by the manifest alone.
         let vspace =
             crate::mm::vmm::create_new_vspace(None).ok_or(ManifestError::InternalInvariant)?;
-        let root_cap = crate::cap::space::create_minimal_root_cspace()
-            .map_err(|_| ManifestError::InternalInvariant)?;
+        // LANE-09 r2: a Minimal-root refusal (fragmented pool, full
+        // registry) must not strand the just-created VSpace's page
+        // tables — tear it down with the same destroy used for the
+        // registered case below before propagating the typed refusal.
+        let root_cap = match crate::cap::space::create_minimal_root_cspace() {
+            Ok(cap) => cap,
+            Err(err) => {
+                let _ = crate::mm::vmm::destroy_vspace(vspace);
+                crate::serial_println!(
+                    "[SPAWN] minimal root cspace refused: {} — fresh vspace torn down",
+                    err
+                );
+                return Err(ManifestError::InternalInvariant);
+            }
+        };
 
         // C2-N1: every live VSpace carries a CREATED_VSPACES record —
         // component address spaces are created directly (not via

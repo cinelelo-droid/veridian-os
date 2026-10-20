@@ -8,18 +8,28 @@
 //! to the exec server with a one-word SYS_SEND goodbye on child slot 4
 //! (`EXEC_CMD_EXIT`), then invokes SYS_PROCESS_EXIT and never returns.
 //!
-//! Child CSpace contract (provisioned by the exec loader): slot 0 =
-//! EMPTY (no self-TCB cap — `destroy_cspace` refuses a TCB-bearing
-//! CSpace, so the exec loader leaves it out), slot 1 = registry
-//! endpoint (WRITE), slot 2 = scratch frame, slot 3 = own endpoint
-//! (RW|GRANT), slot 4 = exec endpoint (WRITE — the goodbye channel).
+//! Child CSpace contract (provisioned by `loader::spawn_component`,
+//! same row shape as spawn_agent / `run`): slot 0 = self TCB cap
+//! (WRITE), slot 1 = registry endpoint (WRITE), slot 2 = scratch
+//! frame, slot 3 = own endpoint (RW|GRANT), slot 4 = exec endpoint
+//! (WRITE — the goodbye channel; empty for `run` children, so the
+//! goodbye send fails and hello parks there as before).
 //!
-//! The goodbye is a rendezvous: SYS_SEND blocks until the exec server
-//! pops the message, so the parent provably learns the child's TID
-//! before `SYS_PROCESS_EXIT` starts the kernel teardown (sibling gate
-//! → CSpace destroy → dying → reaper: VSpace destroy + TCB delete).
-//! Any failure on the goodbye path parks the child instead — a child
-//! that announced nothing must never run the exit path half-way.
+//! The goodbye is queued on the endpoint (the send returns once the
+//! message is deposited); the exec server pops it on its receive
+//! side, so the notification provably precedes `SYS_PROCESS_EXIT`'s
+//! kernel teardown (sibling gate → CSpace destroy → dying → reaper:
+//! VSpace destroy + TCB delete). Any failure on the goodbye path
+//! parks the child instead — a child that announced nothing must
+//! never run the exit path half-way.
+//!
+//! A3 ordering preflight (lane-05 round-3): `destroy_cspace` refuses
+//! a TCB-bearing CSpace, so a child that owns its self-TCB cap must
+//! release it before `SYS_PROCESS_EXIT` — the same documented
+//! preflight `spawn_exit` performs (its `[SX] self-tcb cap released`
+//! step). Under the legacy exec-loader row slot 0 was empty and the
+//! revoke just fails harmlessly; under `spawn_component` rows it
+//! holds the self-TCB mint and the release is mandatory.
 
 #![no_std]
 #![no_main]
@@ -38,7 +48,14 @@ const SYS_YIELD: u64 = 0;
 const SYS_SEND: u64 = 1;
 const SYS_PRINT: u64 = 4;
 const SYS_THREAD_ID: u64 = 5;
+const SYS_CNODE_REVOKE: u64 = 23;
 const SYS_PROCESS_EXIT: u64 = 49;
+
+/// `CHILD_CSPACE_SELF_SLOT` (shared/src/slot_layout.rs): the self-TCB
+/// mint `spawn_component` places at slot 0. A3 ordering requires the
+/// dying CSpace to hold no TCB caps — release before exit
+/// (`spawn_exit`'s `[SX] self-tcb cap released` preflight).
+const SELF_TCB_SLOT: u64 = 0;
 
 /// Child CSpace slot carrying the WRITE mint of the exec service
 /// endpoint (`EXEC_CHILD_EXEC_EP_SLOT` in init/src/execproto.rs).
@@ -78,6 +95,19 @@ pub extern "C" fn _start(argv_va: u64, argv_len: u64) -> ! {
         // strand the bank in LIVE forever. Park instead — fail-closed.
         print(b"[hello] goodbye send failed; parking (bank stays live)\n");
         park();
+    }
+
+    // A3 preflight: the dying CSpace must name no TCB object. The
+    // `spawn_component` row minted our own TCB at slot 0 — release it
+    // here (the same `spawn_exit` preflight). Under a row that leaves
+    // slot 0 empty the revoke just fails; the exit gate is the TCB
+    // count, not this rc, so a harmless miss is reported and the exit
+    // attempt still runs.
+    let rc = syscall2(SYS_CNODE_REVOKE, SELF_TCB_SLOT, 0);
+    if rc == u64::MAX {
+        print(b"[hello] self-tcb revoke skipped (slot 0 empty)\n");
+    } else {
+        print(b"[hello] self-tcb cap released\n");
     }
 
     // SYS_PROCESS_EXIT never returns: the kernel tears down the CSpace,

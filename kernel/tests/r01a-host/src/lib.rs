@@ -295,6 +295,14 @@ pub mod arch {
                 MASKED_LINES.lock().clear();
             }
         }
+
+        /// Lane04 round-2: the production intercept-bitmap module is
+        /// mounted at crate root (`crate::intercept_bitmaps`); this
+        /// re-export resolves `crate::arch::x86_64::intercept_bitmaps`
+        /// the way the mounted `vm.rs` names it.
+        pub mod intercept_bitmaps {
+            pub use crate::intercept_bitmaps::*;
+        }
     }
 }
 
@@ -832,6 +840,18 @@ pub mod mm {
         pub struct TestPmm {
             next_addr: u64,
             alloc_budget: u64,
+            /// LANE-09 r2 fragmentation knob: how many order>0 block
+            /// grants the pool will still serve. `u64::MAX` (the
+            /// default) is the historical never-fragmented model —
+            /// every legal order satisfiable while the generic budget
+            /// lasts. A `0` models the checkerboard ceiling: order>0
+            /// refuses while order-0 service continues on the generic
+            /// budget.
+            contiguous_budget: u64,
+            /// Every `allocate` call, success or refusal — lets tests
+            /// prove a feasibility pre-check refused BEFORE the first
+            /// grant attempt (zero attempts on a refused create).
+            alloc_attempts: u64,
             free_log: Vec<(PhysAddr, usize, Result<(), PmmError>)>,
         }
 
@@ -840,6 +860,8 @@ pub mod mm {
                 Self {
                     next_addr: 0x20_0000,
                     alloc_budget: u64::MAX,
+                    contiguous_budget: u64::MAX,
+                    alloc_attempts: 0,
                     free_log: Vec::new(),
                 }
             }
@@ -851,11 +873,69 @@ pub mod mm {
                 self.alloc_budget = n;
             }
 
-            pub fn allocate(&mut self, order: usize) -> Option<PhysAddr> {
+            /// LANE-09 r2 fragmentation knob: after `n` more successful
+            /// ORDER>0 grants, order>0 `allocate` returns `None` while
+            /// order-0 keeps working — the checkerboard ceiling.
+            /// `u64::MAX` = never fragmented (default).
+            pub fn set_contiguous_budget(&mut self, n: u64) {
+                self.contiguous_budget = n;
+            }
+
+            /// Mirror of `BuddyAllocator::allocatable_count`: how many
+            /// further order-`order` grants the pool will serve. Order 0
+            /// draws on the generic budget alone; order>0 is bounded by
+            /// the contiguous grant budget. The contiguous count
+            /// deliberately does NOT fold in `alloc_budget` — that lets
+            /// a test stand up the stale-predictor path the callers must
+            /// survive (count says feasible, a mid-alloc still refuses
+            /// on generic exhaustion) exactly like a TOCTOU race.
+            pub fn allocatable_count(&self, order: usize) -> usize {
+                if order >= 11 {
+                    return 0;
+                }
+                let n = if order == 0 {
+                    self.alloc_budget
+                } else {
+                    self.contiguous_budget
+                };
+                n.min(usize::MAX as u64) as usize
+            }
+
+            /// Mirror of `BuddyAllocator::largest_free_order`: the mock
+            /// never splits, so while any contiguous grant remains every
+            /// legal order is servable — `Some(10)`, the kernel
+            /// MAX_ORDER-1. A drained generic budget reports `None`; a
+            /// spent contiguous budget reports `Some(0)`, the
+            /// checkerboard ceiling.
+            pub fn largest_free_order(&self) -> Option<usize> {
                 if self.alloc_budget == 0 {
                     return None;
                 }
+                if self.contiguous_budget == 0 {
+                    return Some(0);
+                }
+                Some(10)
+            }
+
+            /// Total `allocate` calls observed (granted or refused).
+            pub fn alloc_attempts(&self) -> u64 {
+                self.alloc_attempts
+            }
+
+            pub fn allocate(&mut self, order: usize) -> Option<PhysAddr> {
+                self.alloc_attempts += 1;
+                if self.alloc_budget == 0 {
+                    return None;
+                }
+                // Fragmentation model: order>0 also draws on the
+                // contiguous grant budget — the checkerboard ceiling.
+                if order > 0 && self.contiguous_budget == 0 {
+                    return None;
+                }
                 self.alloc_budget -= 1;
+                if order > 0 {
+                    self.contiguous_budget -= 1;
+                }
                 let addr = self.next_addr;
                 self.next_addr += 1u64 << (order as u64 + 12);
                 Some(PhysAddr::new(addr))
@@ -888,6 +968,8 @@ pub mod mm {
             pub fn reset(&mut self) {
                 self.next_addr = 0x20_0000;
                 self.alloc_budget = u64::MAX;
+                self.contiguous_budget = u64::MAX;
+                self.alloc_attempts = 0;
                 self.free_log.clear();
             }
         }
@@ -6916,6 +6998,12 @@ pub mod syscall;
 #[path = "../../../src/vm.rs"]
 pub mod vm;
 
+// Lane04 §9.5/§9.6: the production VM-teardown doorbell coordinator
+// (kernel/src/vm_doorbell.rs) — unconditional module; under cfg(test)
+// its synchronous drive + failure-injection seams stand in for the IPI.
+#[path = "../../../src/vm_doorbell.rs"]
+pub mod vm_doorbell;
+
 // Phase 18 / R0.6 A1: the production DmaDomain object model
 // (kernel/src/dma_domain.rs) — unconditional module, mounted so
 // cap::space's DmaDomain registries compile it.
@@ -7139,6 +7227,20 @@ pub mod virtio_lifecycle;
 #[cfg(test)]
 pub mod virtio_irq;
 
+// Lane-08 virtio-net MVP: pure net policy — device-id classification,
+// the MAC|STATUS|VERSION_1|IOMMU_PLATFORM-only negotiation mask, the
+// 16 KiB DMA-window layout vs queue_gate ring extents, ARP probe wire
+// bytes, and the rx ethertype parser bounds.
+#[cfg(test)]
+pub mod virtio_net;
+
+// Lane-08 virtio-rng (round-5): pure rng policy — device-id
+// classification, VERSION_1|IOMMU_PLATFORM-only negotiation, the 4 KiB
+// DMA-window layout, the entropy-pool drain/no-overwrite contract, the
+// constant-byte liveness pin, and the SYS_GET_RANDOM argument bounds.
+#[cfg(test)]
+pub mod virtio_rng;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record
@@ -7242,6 +7344,24 @@ mod pi_tests {
     }
 }
 
+// Lane-01 (shell-ux): kernel log ring — production KlogRing mounted
+// verbatim. klog.rs is deliberately free of port I/O and of the
+// serial_print macros so this mount executes the same push/read/drain
+// code the UART mirror and SYS_KLOG_READ dispatch run on target.
+#[path = "../../../src/klog.rs"]
+pub mod klog;
+
+#[cfg(test)]
+pub mod klog_ring_tests;
+
+// Lane-08 (virtio-rng, round-5): kernel entropy pool — production
+// EntropyPool mounted verbatim. entropy.rs is deliberately free of port
+// I/O, virtio knowledge, and the serial macros so this mount executes
+// the same fill/read code the boot fill and SYS_GET_RANDOM run on
+// target.
+#[path = "../../../src/entropy.rs"]
+pub mod entropy;
+
 // ─── Lane 05 (linux-bridge): GCP adapter + draft GCP-EXEC extension ──────
 // Re-hosts the production guest_control subtree so host tests exercise the
 // shipped wire format and classifier exactly as the kernel compiles them
@@ -7303,6 +7423,14 @@ pub mod lane04_vmx_com2_tests;
 #[path = "../../../src/arch/x86_64/pit_accum.rs"]
 pub mod pit_accum;
 pub mod lane04_pit_accum_tests;
+
+// Lane 04 round-2: shared intercept-bitmap indexing — the same pure
+// module `vm.rs`'s §2.1 set_*_intercept arms program on real backends
+// (VmxInterceptBitmaps / SvmInterceptBitmaps) and the HostBitmaps test
+// seam drives. Same mounting contract as `pit_accum`.
+#[path = "../../../src/arch/x86_64/intercept_bitmaps.rs"]
+pub mod intercept_bitmaps;
+pub mod lane04_intercept_bitmap_tests;
 // Lane 09 (memory-mm): spawn OOM/exhaustion rollback — SpawnGuard
 // journal coverage in the loader, retype_into_slot watermark restore on
 // alloc/insert failure (real CapabilitySpace via #[path]), spawn_component
@@ -7311,8 +7439,12 @@ pub mod mm_spawn_rollback;
 // Lane-07 (services): registered-service lifecycle — kill/deregister/
 // respawn policy model + production source pins.
 pub mod lane07_service_lifecycle;
-
-
+// Lane-07 (services): endpoint revoke-drain — a `SYS_CNODE_REVOKE` that
+// frees an endpoint/notification must fail every waiter still parked on
+// the dying object with SYS_ERR_IPC_PEER_DEAD (collect under CAP_SPACE,
+// generation-gated wake after the lock), never wedge a caller on a
+// dead letter.
+pub mod lane07_revoke_drain;
 
 // Lane 04 (linux-boot): kernel-stack-slot headroom guard -- the
 // contiguous unguarded KERNEL_STACKS layout means a downward underflow
@@ -7329,6 +7461,38 @@ pub mod lane04_kernel_stack;
 // poison.
 #[cfg(test)]
 pub mod lane04_recv_stale_repair;
+
+// Lane 06 (boot/platform): static-stack guard pages — every KERNEL_STACKS
+// slot and every per-core TSS IST/RSP0 stack opens with a 4 KiB band that
+// mm::stack_guard::install unmaps during mm::init, converting a neighbour
+// slot underflow (the lane-03/lane-04 wiped-frame class, made worse on
+// SMP by unguarded AP IST stacks) into a #PF on the slot's own guard.
+#[cfg(test)]
+pub mod lane06_stack_guards;
+
+// Lane 06 (boot/platform) round 2: IRQ-entry stack hi-water probe —
+// vectors 32-255 have no dedicated stack; they run on the interrupted
+// thread/idle slot (ist=0 kept deliberately, ADR-0011). The mounted
+// pure geometry classifies the landing stack and evaluates the bound
+// rule `free_min >= 2 * irq_self_max` the '[IRQ] bound=' marker prints.
+#[cfg(test)]
+pub mod lane06_irq_stacks;
+// Lane 09 (memory-mm): userspace heap alloc-error marker + scheduler
+// timer-admission refusal. Host-modelable pure helpers (decimal
+// formatter, stale-timer purge predicate) are mounted for truth-table
+// tests; the rest are source pins over kernel/libveridian/llm_agent.
+#[cfg(test)]
+pub mod lane09_heap_alloc;
+
+// Lane 06 (boot/platform) round 3: stall-watchdog production
+// diagnostic — the pure WatchState FSM, mute_window/frame_decodable
+// predicates and LineFmt formatter are #[path]-mounted from
+// kernel/src/stallwatch.rs (the same code the BSP-tick driver in
+// l04_stall_dump.rs runs); source pins lock the try_lock-only,
+// SERIAL-bypassing, bounded [WATCHDOG] dump discipline plus the
+// unconditional heartbeat/arm surface.
+#[cfg(test)]
+pub mod lane06_stallwatch;
 
 /// Facade for the kernel `irqmutex::IrqMutex` (lane-04 residual-wedge
 /// fix): on the kernel it is an irqsave `spin::Mutex`; on host the IRQ

@@ -297,6 +297,40 @@ pub(crate) fn recv_word(endpoint_cptr: u64, out: &mut libveridian::types::RecvOu
     libveridian::syscalls::ipc_receive(endpoint_cptr, out)
 }
 
+/// `SYS_RECV` with an R15 microsecond deadline: the wake lands the
+/// sender's word0, `SYS_ERR_IPC_TIMEOUT` when the deadline fires
+/// with the queue still empty, or `u64::MAX` on a hard failure.
+/// Mirrors `ipc_receive`'s register contract (badge in rdi, sender
+/// in rsi, label in rdx, `RecvOutput` copyout via r14) but arms the
+/// C1 timeout -- used where a poll must never wedge (the gcp exec
+/// agent's goodbye-pop interleave, lane-05 round-3).
+pub(crate) fn recv_word_deadline(
+    endpoint_cptr: u64,
+    out: &mut libveridian::types::RecvOutput,
+    timeout_us: u64,
+) -> u64 {
+    let mut word0: u64;
+    let mut _badge: u64;
+    let mut _sender_tid: u64;
+    let mut _label: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_RECV => word0,
+            inout("rdi") endpoint_cptr => _badge,
+            inout("rsi") 0u64 => _sender_tid,
+            inout("rdx") 0u64 => _label,
+            inout("r14") out as *mut libveridian::types::RecvOutput as u64 => _,
+            in("r15") timeout_us,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    out.words[0] = word0;
+    word0
+}
+
 pub(crate) fn retype_endpoint(dest_cptr: u64) -> u64 {
     retype_endpoint_from(CPTR_BOOTSTRAP_UNTYPED, dest_cptr)
 }
@@ -307,7 +341,7 @@ pub(crate) fn retype_endpoint(dest_cptr: u64) -> u64 {
 /// reaches its watermark); boot-time services keep the bootstrap
 /// variant above.
 pub(crate) fn retype_endpoint_from(source_cptr: u64, dest_cptr: u64) -> u64 {
-    unsafe {
+    let rc = unsafe {
         syscall(
             SYS_RETYPE,
             source_cptr,
@@ -316,7 +350,11 @@ pub(crate) fn retype_endpoint_from(source_cptr: u64, dest_cptr: u64) -> u64 {
             ENDPOINT_SIZE_BITS as u64,
             1,
         )
+    };
+    if rc != u64::MAX && source_cptr == CPTR_FRAME_UNTYPED {
+        crate::frameut::note_carve(ENDPOINT_SIZE_BITS);
     }
+    rc
 }
 
 pub(crate) fn retype_cnode_into(dest_cptr: u64, radix_bits: u64) -> u64 {
@@ -326,7 +364,7 @@ pub(crate) fn retype_cnode_into(dest_cptr: u64, radix_bits: u64) -> u64 {
 /// Lane-03 (spawn-srv): source-parameterized cnode retype (see
 /// `retype_endpoint_from`).
 pub(crate) fn retype_cnode_from_into(source_cptr: u64, dest_cptr: u64, radix_bits: u64) -> u64 {
-    unsafe {
+    let rc = unsafe {
         syscall(
             SYS_RETYPE,
             source_cptr,
@@ -335,7 +373,11 @@ pub(crate) fn retype_cnode_from_into(source_cptr: u64, dest_cptr: u64, radix_bit
             radix_bits,
             1,
         )
+    };
+    if rc != u64::MAX && source_cptr == CPTR_FRAME_UNTYPED {
+        crate::frameut::note_carve(radix_bits as u8);
     }
+    rc
 }
 
 pub(crate) fn retype_cnode() -> u64 {
@@ -492,7 +534,7 @@ pub(crate) fn retype_frame_4k_into(dest_cptr: u64) -> u64 {
 }
 
 pub(crate) fn retype_frame_4k_from_into(source_cptr: u64, dest_cptr: u64) -> u64 {
-    unsafe {
+    let rc = unsafe {
         syscall(
             SYS_RETYPE,
             source_cptr,
@@ -501,7 +543,11 @@ pub(crate) fn retype_frame_4k_from_into(source_cptr: u64, dest_cptr: u64) -> u64
             FRAME_4K_SIZE_BITS as u64,
             1,
         )
+    };
+    if rc != u64::MAX && source_cptr == CPTR_FRAME_UNTYPED {
+        crate::frameut::note_carve(FRAME_4K_SIZE_BITS);
     }
+    rc
 }
 
 pub(crate) fn retype_frame_4k() -> u64 {
@@ -515,7 +561,7 @@ pub(crate) fn retype_tcb(dest_cptr: u64) -> u64 {
 /// Lane-03 (spawn-srv): source-parameterized TCB retype (see
 /// `retype_endpoint_from`).
 pub(crate) fn retype_tcb_from(source_cptr: u64, dest_cptr: u64) -> u64 {
-    unsafe {
+    let rc = unsafe {
         syscall(
             SYS_RETYPE,
             source_cptr,
@@ -524,7 +570,11 @@ pub(crate) fn retype_tcb_from(source_cptr: u64, dest_cptr: u64) -> u64 {
             TCB_SIZE_BITS as u64,
             1,
         )
+    };
+    if rc != u64::MAX && source_cptr == CPTR_FRAME_UNTYPED {
+        crate::frameut::note_carve(TCB_SIZE_BITS);
     }
+    rc
 }
 
 pub(crate) fn frame_map(frame_cptr: u64, user_vaddr: u64, map_flags: u64) -> u64 {

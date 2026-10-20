@@ -117,11 +117,14 @@ use crate::guest_control::wire::{
 use crate::guest_control::wire::{Flags, StatusCode, Version, BASE_HEADER_LEN};
 #[cfg(feature = "gcp-exec")]
 use crate::guest_control::exec::{
-    classify_exec, encode_exec_refusal_frame, exec_not_implemented_response, ExecAdapterError,
-    ExecInbound,
+    classify_exec, encode_exec_refusal_frame, encode_exec_result_frame,
+    exec_not_implemented_response, DeferredExec, ExecAdapterError, ExecInbound,
+    DEFERRED_ARGV0_MAX,
 };
 #[cfg(feature = "gcp-exec")]
-use veridian_shared::gcp_exec::EXEC_COMMAND_TYPE;
+use veridian_shared::gcp_exec::{
+    ExecResultPayload, EXEC_COMMAND_TYPE, ERRNO_E2BIG, ERRNO_EAGAIN, GCP_EXEC_ARGS_MAX,
+};
 
 /// Default RX reassembly capacity for a channel bound to a stream
 /// transport. Sized above the largest frame this seam can act on (a
@@ -729,6 +732,17 @@ pub struct GuestChannel<const RX_CAP: usize = CHANNEL_RX_CAPACITY, const TX_CAP:
     /// outbound frame this channel emits.
     epoch: u64,
     stats: ChannelStats,
+    /// Lane-05 round-2: when the transport binding opts in
+    /// (`set_exec_deferred`), admitted `EXEC_COMMAND` requests are
+    /// parked in `pending_exec` instead of answered by the ENOSYS
+    /// stub — the binding fulfills them asynchronously through
+    /// [`respond_exec_result`](Self::respond_exec_result).
+    #[cfg(feature = "gcp-exec")]
+    exec_deferred: bool,
+    /// The one in-flight deferred command (single-slot concurrency
+    /// bound — a second command while parked is refused `EAGAIN`).
+    #[cfg(feature = "gcp-exec")]
+    pending_exec: Option<DeferredExec>,
 }
 
 impl<const RX_CAP: usize, const TX_CAP: usize> core::fmt::Debug
@@ -762,6 +776,10 @@ impl<const RX_CAP: usize, const TX_CAP: usize> GuestChannel<RX_CAP, TX_CAP> {
             tx: TxQueue::new(),
             epoch: local.epoch,
             stats: ChannelStats::default(),
+            #[cfg(feature = "gcp-exec")]
+            exec_deferred: false,
+            #[cfg(feature = "gcp-exec")]
+            pending_exec: None,
         })
     }
 
@@ -944,6 +962,10 @@ impl<const RX_CAP: usize, const TX_CAP: usize> GuestChannel<RX_CAP, TX_CAP> {
                                 &mut self.admission,
                                 self.epoch,
                                 &mut self.stats,
+                                #[cfg(feature = "gcp-exec")]
+                                self.exec_deferred,
+                                #[cfg(feature = "gcp-exec")]
+                                &mut self.pending_exec,
                                 &frame,
                             ),
                             Err(error) => {
@@ -1018,6 +1040,61 @@ impl<const RX_CAP: usize, const TX_CAP: usize> GuestChannel<RX_CAP, TX_CAP> {
         self.tx.len = 0;
     }
 
+    /// Lane-05 round-2: switches `EXEC_COMMAND` dispatch from the
+    /// synchronous ENOSYS stub to deferred fulfillment. With deferral
+    /// on, every admitted command is parked in [`pending_exec`] for the
+    /// transport binding to consume via [`take_pending_exec`] and answer
+    /// later via [`respond_exec_result`]. Sessions that never enable it
+    /// keep the stub bit-for-bit — default off.
+    ///
+    /// [`pending_exec`]: Self::take_pending_exec
+    #[cfg(feature = "gcp-exec")]
+    pub fn set_exec_deferred(&mut self, on: bool) {
+        self.exec_deferred = on;
+        if !on {
+            self.pending_exec = None;
+        }
+    }
+
+    /// Whether an exec fulfillment is still outstanding — the binding
+    /// uses this to bound its agent-side wait.
+    #[cfg(feature = "gcp-exec")]
+    pub fn exec_pending(&self) -> bool {
+        self.pending_exec.is_some()
+    }
+
+    /// Takes the parked `EXEC_COMMAND` for asynchronous fulfillment.
+    /// The channel stays response-quiet until the binding answers the
+    /// returned `request_id` with [`respond_exec_result`].
+    #[cfg(feature = "gcp-exec")]
+    pub fn take_pending_exec(&mut self) -> Option<DeferredExec> {
+        self.pending_exec.take()
+    }
+
+    /// Writes the terminal `ExecResult` frame for a parked command:
+    /// `EXTENSION|RESPONSE|ACK`, echoed `request_id`, `OK` status with
+    /// the 32-byte result payload — same on-wire shape the stub emitted,
+    /// but the fields are the agent's real outcome. `Err` means the
+    /// result failed schema validation or the frame would not encode —
+    /// the caller counts it as a dispatch error.
+    #[cfg(feature = "gcp-exec")]
+    pub fn respond_exec_result(
+        &mut self,
+        request_id: u64,
+        result: &ExecResultPayload,
+    ) -> Result<usize, ExecAdapterError> {
+        let mut out = [0u8; 256];
+        let len = encode_exec_result_frame(
+            result,
+            request_id,
+            self.epoch,
+            Version::CURRENT,
+            &mut out,
+        )?;
+        enqueue_tx(&mut self.tx, &out[..len], &mut self.stats);
+        Ok(len)
+    }
+
     /// Routes one non-HELLO frame: extension dispatch under `gcp-exec`
     /// (gated on the committed negotiated bit, refusals per the documented
     /// policy), else ratified classification — counted for audit, then
@@ -1029,6 +1106,8 @@ impl<const RX_CAP: usize, const TX_CAP: usize> GuestChannel<RX_CAP, TX_CAP> {
         admission: &mut Admission,
         epoch: u64,
         stats: &mut ChannelStats,
+        #[cfg(feature = "gcp-exec")] exec_deferred: bool,
+        #[cfg(feature = "gcp-exec")] pending_exec: &mut Option<DeferredExec>,
         frame: &Frame<'_>,
     ) {
         #[cfg(not(feature = "gcp-exec"))]
@@ -1036,7 +1115,100 @@ impl<const RX_CAP: usize, const TX_CAP: usize> GuestChannel<RX_CAP, TX_CAP> {
         #[cfg(feature = "gcp-exec")]
         {
             match classify_exec(frame, negotiation) {
-                Ok(Some(ExecInbound::Command { .. })) => {
+                Ok(Some(ExecInbound::Command {
+                    request_id,
+                    command,
+                    ..
+                })) => {
+                    if exec_deferred {
+                        // Lane-05 round-2 real exec path: park the
+                        // command for the transport binding instead of
+                        // answering the ENOSYS stub. One outstanding
+                        // exec per session — a second while parked is
+                        // refused EAGAIN, honest and bounded.
+                        if pending_exec.is_some() {
+                            let result = ExecResultPayload::launch_denied(
+                                command.exec_token,
+                                ERRNO_EAGAIN,
+                            );
+                            let mut out = [0u8; 256];
+                            match encode_exec_result_frame(
+                                &result,
+                                request_id,
+                                epoch,
+                                Version::CURRENT,
+                                &mut out,
+                            ) {
+                                Ok(len) => {
+                                    enqueue_tx(tx, &out[..len], stats);
+                                    stats.exec_dispatched += 1;
+                                }
+                                Err(_) => stats.exec_errors += 1,
+                            }
+                            return;
+                        }
+                        let mut argv0 = [0u8; DEFERRED_ARGV0_MAX];
+                        let mut argv0_len = 0usize;
+                        let mut args = [0u8; GCP_EXEC_ARGS_MAX];
+                        let mut args_len = 0usize;
+                        let mut argv = command.args();
+                        if let Some(arg0) = argv.next() {
+                            argv0_len = arg0.len().min(DEFERRED_ARGV0_MAX);
+                            argv0[..argv0_len].copy_from_slice(&arg0[..argv0_len]);
+                        }
+                        // Lane-05 round-3: re-join argv[1..] with single
+                        // spaces into the opaque run-tail the child
+                        // receives through the loader's argv page. The
+                        // bound is fail-closed — a tail that cannot fit
+                        // the mailbox staging span is refused
+                        // LaunchDenied/E2BIG, never silently truncated.
+                        let mut args_oversize = false;
+                        for arg in argv {
+                            let sep = usize::from(args_len > 0);
+                            if args_len + sep + arg.len() > GCP_EXEC_ARGS_MAX {
+                                args_oversize = true;
+                                break;
+                            }
+                            if sep == 1 {
+                                args[args_len] = b' ';
+                                args_len += 1;
+                            }
+                            args[args_len..args_len + arg.len()].copy_from_slice(arg);
+                            args_len += arg.len();
+                        }
+                        if args_oversize {
+                            let result = ExecResultPayload::launch_denied(
+                                command.exec_token,
+                                ERRNO_E2BIG,
+                            );
+                            let mut out = [0u8; 256];
+                            match encode_exec_result_frame(
+                                &result,
+                                request_id,
+                                epoch,
+                                Version::CURRENT,
+                                &mut out,
+                            ) {
+                                Ok(len) => {
+                                    enqueue_tx(tx, &out[..len], stats);
+                                    stats.exec_dispatched += 1;
+                                }
+                                Err(_) => stats.exec_errors += 1,
+                            }
+                            return;
+                        }
+                        *pending_exec = Some(DeferredExec {
+                            request_id,
+                            exec_token: command.exec_token,
+                            timeout_ms: command.timeout_ms,
+                            argv0_len,
+                            argv0,
+                            args_len,
+                            args,
+                        });
+                        stats.exec_dispatched += 1;
+                        return;
+                    }
                     let mut out = [0u8; 256];
                     match exec_not_implemented_response(
                         frame,

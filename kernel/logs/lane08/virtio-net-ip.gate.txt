@@ -1,0 +1,47 @@
+[CI-BOOT-SMOKE] ====================================================
+[CI-BOOT-SMOKE]  PROFILE MATRIX: 1 row(s) -> [virtio-net]
+[CI-BOOT-SMOKE]  worktree: C:\Users\leo1l\Haze\repos\veridian-wt\lane08
+[CI-BOOT-SMOKE] ====================================================
+[CI-BOOT-SMOKE] ----------------------------------------------------
+[CI-BOOT-SMOKE] ROW 'virtio-net'  features='virtio-net' markers=[virtio-net] smp=1
+[CI-BOOT-SMOKE]   notes: lane-08 virtio-net round-3: kernel-side net driver on a second VT-d BDF — MAC readout, MSI-X arm (token 12/vector 44) + IRQ-observed completions, ARP+DHCP tx, DHCPOFFER parse (yiaddr/gw), ICMP echo round-trip to the gateway — first real IP proof under SLIRP
+[CI-BOOT-SMOKE] markers: profile 'virtio-net' -> 20 expected markers
+[CI-BOOT-SMOKE]   scratch blk img: build_d1_disk.py -> target\ci\profile-virtio-net\storage-d1.scratch.img (8 MiB, sha256 448eef405153d96acf9de69985bd96974f7c2d0d9fc5474ca35cee72c0e637d6)
+[CI-BOOT-SMOKE]   child bound: 2280s (build+queue+2xlock+slack)
+[CI-BOOT-SMOKE]   QEMU row args: -machine q35 -cpu max -device intel-iommu,dma-translation=on -drive file=<scratch>,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -netdev user,id=n0 -device virtio-net-pci,netdev=n0,disable-legacy=on,iommu_platform=on -NoLock
+
+Per-marker timing (boot-smoke.pass-excerpt.txt):
+[CI-BOOT-SMOKE] marker 1/20 @2,8s: [BOOT] VeridianOS Bootloader
+[CI-BOOT-SMOKE] marker 2/20 @3,3s: [KERN] VeridianOS boot
+[CI-BOOT-SMOKE] marker 3/20 @5,0s: [PCI] device bdf=
+[CI-BOOT-SMOKE] marker 4/20 @5,1s: [D1] blk device found
+[CI-BOOT-SMOKE] marker 5/20 @5,1s: [PHASE4] virtio-pci transport initialized
+[CI-BOOT-SMOKE] marker 6/20 @5,1s: [PHASE4] broker provisioned virtio-blk
+[CI-BOOT-SMOKE] marker 7/20 @5,2s: [NET] device found bdf=
+[CI-BOOT-SMOKE] marker 8/20 @5,3s: [NET] virtio-pci transport initialized
+[CI-BOOT-SMOKE] marker 9/20 @5,4s: [NET] broker MMIO grant issued
+[CI-BOOT-SMOKE] marker 10/20 @5,4s: [NET] broker MMIO grant issued (msix)
+[CI-BOOT-SMOKE] marker 11/20 @5,5s: [NET] dma window hpa=
+[CI-BOOT-SMOKE] marker 12/20 @5,5s: [NET] virtio-net found mac=
+[CI-BOOT-SMOKE] marker 13/20 @5,6s: [NET] virtio msix armed
+[CI-BOOT-SMOKE] marker 14/20 @5,7s: [NET] device status DRIVER_OK
+[CI-BOOT-SMOKE] marker 15/20 @5,7s: [NET] rx buffers posted n=4
+[CI-BOOT-SMOKE] marker 16/20 @5,7s: [NET] tx ok
+[CI-BOOT-SMOKE] marker 17/20 @5,8s: [NET] irq wake path live
+[CI-BOOT-SMOKE] marker 18/20 @6,0s: [NET] dhcp offer ip=
+[CI-BOOT-SMOKE] marker 19/20 @6,0s: [NET] icmp echo-reply from=
+[CI-BOOT-SMOKE] marker 20/20 @7,2s: [NET] rx n=
+
+[CI-BOOT-SMOKE] ROW 'virtio-net' verdict: PASS exit=0  all 20 ordered markers observed
+[CI-BOOT-SMOKE] PROFILE virtio-net PASS markers=20/20 advisory=1
+[CI-BOOT-SMOKE] timing: build 28,5s + boot 7,2s = gate 35,7s
+
+Regression rows run the same session (-Profile "storage-d3,default"):
+[CI-BOOT-SMOKE] ROW 'storage-d3' verdict: PASS exit=0  all 33 ordered markers observed
+[CI-BOOT-SMOKE] PROFILE storage-d3 PASS markers=33/33 advisory=0
+[CI-BOOT-SMOKE] ROW 'default' verdict: PASS exit=0  all 11 ordered markers observed
+[CI-BOOT-SMOKE] PROFILE default PASS markers=11/11 advisory=0
+[CI-BOOT-SMOKE] worst row exit: 0
+[CI-BOOT-SMOKE] worst row exit incl. advisory: 0
+(matrix result.json: target/ci/profile-matrix.result.json — storage-d3/default rows;
+ serial log copied to virtio-net-ip.serial.log)

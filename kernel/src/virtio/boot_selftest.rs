@@ -455,9 +455,15 @@ fn bar_base_from_dump(config_dump: &[u8; 256], want_bar: u8) -> u64 {
 /// and the restore are plain ECAM dword writes — the same surface
 /// `write_config_u32` already uses for the command register — and the
 /// window between mask write and restore contains no guest traffic to
-/// the device (this runs before userspace spawns).
+/// the device (this runs before userspace spawns). `pub(crate)` so the
+/// lane-08 net arm (`virtio::net_boot`) probes its own table BAR through
+/// the identical probe/restore sequence.
 #[cfg(feature = "pci-program")]
-fn bar_size_from_ecam(entry_cfg: &McfgEntry, bdf: crate::pci::device::Bdf, bar: u8) -> u64 {
+pub(crate) fn bar_size_from_ecam(
+    entry_cfg: &McfgEntry,
+    bdf: crate::pci::device::Bdf,
+    bar: u8,
+) -> u64 {
     let dump = ecam::read_config_dump(entry_cfg, bdf);
     let dword = |d: &[u8; 256], idx: usize| -> u32 {
         let off = 0x10 + idx * 4;

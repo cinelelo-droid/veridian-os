@@ -283,8 +283,8 @@ common ABI:
 | True controls | `IA32_VMX_TRUE_*_CTLS` | not applicable |
 | Pin/proc/secondary/exit/entry control words | `VMCS_CTRL_PIN_BASED` etc. | `VMCB_CONTROL_INTERCEPT_*` |
 | Host segment descriptor table images | `VMCS_HOST_*` | implicit in host `vmrun`/`vmsave` area |
-| MSR bitmap layout | 4 KiB per-CPU (SDM: two 1 KiB read + two 1 KiB write bitmaps); **not allocated today** — RDMSR/WRMSR exit unconditionally (kernel defines no `CPU_BASED_MSR_EXITING` or bitmap fields) | `MSRPM_BASE_PA` 8 KiB region (`MSRPM_ORDER=1`, svm.rs:231) |
-| I/O permission bitmap layout | VMX I/O bitmaps A/B: two 4 KiB pages (SDM); **not allocated today** — `CPU_BASED_UNCOND_IO_EXITING` (bit 24, vmx.rs:92) is used instead | SVM IOPM is 12 KiB architecturally (APM); the kernel allocates a 16 KiB order-2 block (`IOPM_ORDER=2`, svm.rs:230) |
+| MSR bitmap layout | 4 KiB per-CPU (SDM: two 1 KiB read + two 1 KiB write bitmaps); **allocated per-`Vm`** as `VmxInterceptBitmaps` and programmed by `set_msr_intercept` — the `VMCS_CTRL_MSR_BITMAP` (`0x2004`) field write + `use MSR bitmaps` proc-control arm happen in `configure_vmcs_execution_controls` at launch prep (both BSP launch paths arm `intercept_all`; the provisioned `VcpuObject::run` arm names the same `Vm` pages when vmlaunch lands — still host-gated in A3) | `MSRPM_BASE_PA` 8 KiB region (`MSRPM_ORDER=1`, svm.rs:317); allocated per-`Vm` as `SvmInterceptBitmaps` (svm.rs:567) and named by `VMCB_CONTROL_MSRPM_BASE_PA` at `Vcpu::create` |
+| I/O permission bitmap layout | VMX I/O bitmaps A/B: two 4 KiB pages (SDM); **allocated per-`Vm`** in `VmxInterceptBitmaps` and rebuilt by `set_io_intercept` — `VMCS_CTRL_IO_BITMAP_{A,B}` (`0x2000`/`0x2002`) field writes + the swap off `CPU_BASED_UNCOND_IO_EXITING` (bit 24, `intercept_bitmaps::CPU_BASED_UNCOND_IO_EXITING`) are written by `configure_vmcs_execution_controls` at launch prep, fields-then-controls ordered; the pure mode-word policy is `intercept_bitmaps::vmx_bitmap_proc_bits` (`use I/O bitmaps` iff BOTH halves armed) | SVM IOPM is 12 KiB architecturally (APM); the kernel allocates a 16 KiB order-2 block (`IOPM_ORDER=2`, svm.rs:316); named by `VMCB_CONTROL_IOPM_BASE_PA` at `Vcpu::create` |
 | VM-exit instruction length | `VMCS_RO_VM_EXIT_INSTRUCTION_LEN` | `VMCB_CONTROL_NRIP` (next RIP) |
 | VM-entry error | `VMCS_RO_VM_INSTRUCTION_ERROR` | `VMCB_CONTROL_EXITINFO1` / `EXITINFO2` |
 | TSC offset / scaling | `VMCS_CTRL_TSC_OFFSET` | `VMCB_CONTROL_TSC_OFFSET` |
@@ -699,22 +699,32 @@ delegation-scoped ordering (children revoked in-scope, unswept foreign
 slots do not pin).
 
 **Named deviations accepted as environment-bound (recorded, not
-hidden):** §9.6 specifies a synchronous remote call (the TLB-shootdown
-doorbell discipline) for a `vmclear` whose `last_cpu` is another CPU;
-this kernel environment has no multi-AP execution, so the cross-CPU
-path quarantines instead — fail-closed, and now correctly *keeps* the
-object (F-14-A fix). The named deferrals of §7.4 stand unchanged: the
-forced-exit doorbell (§9.4 honest bound) and the per-CPU live-`Vm`
-count for a future VMXOFF/SVME-restore path (§9.6 extension).
+hidden):** the §9.6 synchronous remote call now exists —
+`vm_doorbell.rs` implements the request/ack discipline on its own
+vector (249) and the cross-CPU detach uses it. The residual boundary is
+narrower and explicit: a remote `vmclear` executes only on a CPU marked
+in VMX operation (`VMX_OPERATION_CPUS` — BSP today; per-AP VMXON
+bring-up is **not** a teardown step, recorded not hidden), and a remote
+SVM ASID scrub runs on any AP after the handler's lazy
+`EFER.SVME`/`VM_HSAVE_PA` programming. A doorbell that cannot execute —
+unanswered, or a VMX op on a non-VMXON CPU — records the error and the
+initiator quarantines, never frees (F-14-A semantics, kept). The named
+deferrals of §7.4 stand unchanged: the forced-exit doorbell for a
+*vCPU in flight* (§9.4 honest bound — the doorbell serves parked-vCPU
+retirement only) and the per-CPU live-`Vm` count for a future
+VMXOFF/SVME-restore path (§9.6 extension).
 
-**Evidence:** r01a host suite 980/0/19 + 19 doctests (neutral CWD,
+**Evidence:** r01a host suite 2092/0/19 + 19 doctests (neutral CWD,
 serial, `RUST_MIN_STACK=16777216`); kernel `cargo check` 0 errors on
-default, hypervisor-common, hypervisor-vmx, hypervisor-svm. Sidecars:
-`14.4.1-a4-conformance-fix.cmd.txt` and the per-step Phase 14
-sidecars. Host-gated claims remain host-gated: real `vmlaunch`/`vmrun`,
-INVEPT/SVM ASID flush, cross-CPU `vmclear`, and multi-AP teardown have
-no runtime evidence in this environment — the `ModelOnly` seam and the
-host harness exercise the real §9 state machine, not hardware.
+default, hypervisor-svm, hypervisor-vmx, hypervisor, and the
+linux-guest image set (`hypervisor-linux-smoke,linux-guest-96m,
+guest-control`). Sidecars: `14.4.1-a4-conformance-fix.cmd.txt` and the
+per-step Phase 14 sidecars. Host-gated claims remain host-gated:
+`vmlaunch`/`vmrun` of object-model vCPUs is still host-gated (A3), so
+`ever_entered` cannot become true for a real backend vCPU in this
+environment — the INVEPT/ASID-scrub/cross-CPU doorbell mechanisms are
+real code paths exercised end-to-end only by the `ModelOnly`/doorbell
+test seams, not by live guest state.
 
 ---
 
@@ -744,8 +754,8 @@ audit-blocking.**
 | §2.1 `GuestMemory::map`/`map_range` | VERIFIED | `Ept::map_4k`/`map_range_4k`/`eptp` (vmx.rs:1035,1058,1138); `Npt::map_4k`/`map_range_4k`/`ncr3` (svm.rs:533,537,645); `VMCS_CTRL_EPT_POINTER` write (vmx.rs:2980); `set_nested_paging` → `VMCB_CONTROL_N_CR3` (svm.rs:1051). |
 | §2.1 `GuestMemory::unmap` | RECORDED | No unmap function exists in either backend today — design-level claim only. |
 | §2.1 `inject_interrupt` | RECORDED | `VMCS_CTRL_VM_ENTRY_INTR_INFO` (`0x4016`, vmx.rs:121,2968) and `VMCB_CONTROL_INT_CTL`/`SVM_V_INTR_MASKING` (svm.rs:74,218,1047,1459) exist; no generic injection API — the SVM Linux path does inject the timer IRQ via `VMCB_CONTROL_EVENTINJ` (`0xa8`) on HLT wake (svm.rs:2776-2777). |
-| §2.1 `set_msr_intercept` | RECORDED | SVM: `MSRPM_BASE_PA`=`0x048` + `SVM_INTERCEPT_MSR`=misc1 bit 28 (svm.rs:70,112) — VERIFIED. VMX: no MSR bitmap allocated; RDMSR/WRMSR exit unconditionally (no `CPU_BASED_MSR_EXITING` in kernel). |
-| §2.1 `set_io_intercept` | VERIFIED (SVM) / RECORDED (VMX) | SVM `IOPM_BASE_PA`=`0x040` + `SVM_INTERCEPT_IOIO`=misc1 bit 27 (svm.rs:69,111). VMX uses `CPU_BASED_UNCOND_IO_EXITING`=bit 24 (vmx.rs:92) — unconditional, no A/B bitmaps allocated. |
+| §2.1 `set_msr_intercept` | PROGRAMMED (both) | `VmObject::set_msr_intercept` now programs the per-`Vm` maps (vm.rs:~880): VMX natural-width 4 KiB page (`VmxInterceptBitmaps::program_msr`, vmx.rs:1371), SVM MSRPM two-bit pairs (`SvmInterceptBitmaps::program_msr`, svm.rs:602). SVM VMCB wiring is complete: `MSRPM_BASE_PA`=`0x048` written at `Vcpu::create` + `SVM_INTERCEPT_MSR`=misc1 bit 28 armed via `set_io_msr_bitmap_intercepts` (svm.rs:1286). VMX residual: `VMCS_CTRL_MSR_BITMAP`=`0x2004` + `CPU_BASED_MSR_EXITING` proc-control write at vmlaunch prep (host-gated). |
+| §2.1 `set_io_intercept` | PROGRAMMED (both) | `VmObject::set_io_intercept` rebuilds the per-`Vm` port maps from the recorded tracker (vm.rs:~975): VMX A/B pages (`rebuild_io`, vmx.rs:1387), SVM IOPM (`rebuild_io`, svm.rs:618). SVM VMCB wiring complete: `IOPM_BASE_PA`=`0x040` at `Vcpu::create` + `SVM_INTERCEPT_IOIO`=misc1 bit 27. VMX residual: `VMCS_CTRL_IO_BITMAP_{A,B}`=`0x2000/0x2002` + swap off `CPU_BASED_UNCOND_IO_EXITING` at vmlaunch prep (host-gated). |
 | §2.4 vector / pending / prio rows | CORRECTED | VMCB `int_ctl` layout per APM/KVM: `V_TPR`[7:0], `V_IRQ` bit 8, `V_INTR_PRIO`[19:16], `V_IGN_TPR` bit 20, `V_INTR_MASKING` bit 24, `AVIC_ENABLE` bit 31; the vector lives in the `int_vector` field (offset `0x64`). Rows updated in place. |
 | §3.1 `Halt` | CORRECTED | `0x0001`→`0x000c` (HLT=12, `EXIT_REASON_HLT`, vmx.rs:215). |
 | §3.1 `Io` | VERIFIED | `0x001e` = reason 30 (`EXIT_REASON_IO_INSTRUCTION`, vmx.rs:216); the self-answering note removed. |
@@ -755,8 +765,8 @@ audit-blocking.**
 | §3.1 `ExternalInterrupt` | VERIFIED | VMX `0x0001`, SVM `0x060` (INTR) — both correct per SDM/APM; `?` resolved. Not intercepted today. |
 | §3.1 `Pause` | CORRECTED | VMX `0x0040`→`0x0028` PAUSE / `0x0025` MTF; SVM exitcode `0x077` added. |
 | §3.1 `Unknown` | CORRECTED | `0xFFFFFFFF`→`0xFFFFFFFFFFFFFFFF` (`SVM_EXIT_INVALID = u64::MAX`, svm.rs:208). |
-| §4 MSR bitmap | CORRECTED | `1 KiB`→4 KiB (SDM: two read + two write 1 KiB bitmaps); kernel allocates none (unconditional MSR exiting). SVM MSRPM 8 KiB VERIFIED (svm.rs:231). |
-| §4 IOPM layout | CORRECTED | Architectural IOPM is 12 KiB (APM); kernel allocates 16 KiB order-2 (svm.rs:230,728). VMX A/B bitmaps are two 4 KiB pages (SDM); not allocated today. |
+| §4 MSR bitmap | CORRECTED, now allocated | `1 KiB`→4 KiB (SDM: two read + two write 1 KiB bitmaps); allocated per-`Vm` and programmed via `set_msr_intercept` (vmx.rs:1327); VMCS field/control wiring is launch-time residual. SVM MSRPM 8 KiB VERIFIED + per-`Vm` allocated (svm.rs:317,567). |
+| §4 IOPM layout | CORRECTED, now allocated | Architectural IOPM is 12 KiB (APM); kernel allocates 16 KiB order-2 per-`Vm` (svm.rs:316,578). VMX A/B bitmaps are two 4 KiB pages (SDM); allocated per-`Vm` and rebuilt via `set_io_intercept` (vmx.rs:1327). |
 | §5 register rows (RIP/RSP/RFLAGS/CR0/CR3/CR4/EFER/CS/GDTR/IDTR/DR7/CPL/RAX) | VERIFIED | All encodings match kernel constants: VMX `0x681e/0x681c/0x6820/0x6800/0x6802/0x6804/0x2806/0x0802+0x4802+0x6808+0x4816/…/0x681a`; SVM `0x578/0x5d8/0x570/0x558/0x550/0x548/0x4d0/0x410/0x460/0x480/0x560/0x4cb/0x5f8` (vmx.rs:138-191, svm.rs:85-107). |
 | §5 DR6 | CORRECTED | No guest-DR6 VMCS field exists (SDM); kernel defines `VMCS_GUEST_DR7`=`0x681a` only (vmx.rs:185); exit-time debug state via `VMCS_GUEST_PENDING_DEBUG_EXCEPTIONS` (`0x6822`, vmx.rs:189). `?` resolved. |
 | §5.1 EPTP/NCR3 | VERIFIED | `0x201a`/`0x0b0` (vmx.rs:126, svm.rs:80); `EPTP_WB=6`, `EPTP_4_LEVEL=3<<3`, `EPTP_ENABLE_AD=1<<6` (vmx.rs:106-108). |
@@ -782,6 +792,11 @@ audit-blocking.**
   revision; symbol names remain accurate.
 * **F-12-4** — no `unmap` in either backend and no VMX MSR/I-O bitmap
   allocations: the §2.1 unmap/intercept-granularity rows are design-level.
+  **Partly resolved (lane04 round-2):** the VMX MSR/I-O and SVM IOPM/MSRPM
+  bitmaps are now allocated per-`Vm` and programmed by the §2.1 verbs —
+  `unmap` remains design-level, and the VMX VMCS pointer fields
+  (`0x2000/0x2002/0x2004`) + proc-control swaps stay launch-time
+  host-gated wiring.
 * **F-12-5** — all SVM-side verification is code-level only: no AMD host
   evidence exists in this environment (TCG-only). Hardware behaviour of the
   SVM paths stays host-gated, as recorded in the Phase-11.5 contract.
@@ -1156,17 +1171,38 @@ EPTP-named page can then alias a later guest's translations there.
 *currency* (where the VMCS is current now), not *history* — which is
 why the two rules name two different sets:
 
-* **VMX:** `INVEPT`, single-context form naming the retired EPTP. With
-  VPID not enabled (today: only the `IA32_VMX_EPT_VPID_CAP` probe exists,
-  vmx.rs:71,2354-2368) each VM exit already invalidates EPT-derived
-  translations, so the `INVEPT` is belt-and-braces — it is still
-  specified so the rule survives a future VPID enablement.
+* **VMX:** `INVEPT`, **type 1 single-context** naming the retired EPTP
+  (`InveptType::SingleContext`, `invept_instruction`, vmx.rs) — the
+  type is chosen because the retirement targets exactly one EPT root;
+  the hardware-fallback ladder is single-context → all-context
+  (`InveptType::AllContext`, bit 26 of `IA32_VMX_EPT_VPID_CAP`) → **no
+  `INVEPT` at all (bit 20 clear) = the retirement fails and the
+  `GuestMemory` quarantines** — silently dropping the flush while
+  freeing the tables is the alias-a-future-guest shape this rule
+  exists to prevent, so unsupported `INVEPT` is fail-closed. With
+  VPID not enabled (today: only the `IA32_VMX_EPT_VPID_CAP` probe
+  exists, vmx.rs:71,2354-2368) each VM exit already invalidates
+  EPT-derived translations, so the `INVEPT` is belt-and-braces — it is
+  still specified so the rule survives a future VPID enablement.
 * **SVM:** the narrowest available ASID-scoped flush —
-  `VMCB_CONTROL_TLB_CONTROL` (`set_tlb_control`, svm.rs:1043) or
   flush-by-ASID where `SVM_FEATURE_FLUSH_BY_ASID` is present
-  (svm.rs:59,285) — issued for the retired ASID on each CPU of the named
-  flush set; the ASID is retired with its vCPU (§9.6), so the flush
-  precedes any reuse.
+  (`svm_asid_flush`, `VMEXIT_FLUSH_BY_ASID`), else the flush-entire-TLB
+  scrub (`VMEXIT_FLUSH_ALL`) — issued for **each** ASID of the retiring
+  `Vm` on each CPU of the named flush set (the `Svm` teardown arm issues
+  them directly on the current CPU; remote flush-set CPUs go through
+  the `vm_doorbell` `SvmAsidFlush` op, whose handler lazily programs
+  `EFER.SVME`/`VM_HSAVE_PA` before `VMEXIT` — legal on any 64-bit CPU,
+  no `VMXON`-style gate). `Npt::retire` runs before the table pages
+  free; `Ept::retire` marks the EPTP invalid on drop.
+* **Identity non-reuse (the allocator side of the flush rule).** ASIDs
+  come from the global `ASID_ALLOCATOR` (vm.rs): monotonic `alloc`, and
+  `retire` puts the identity on a retired list that `alloc` **never**
+  issues — reissue requires an explicit `commit` naming the exact
+  retired set, which is called only after every flush-set CPU has
+  scrubbed the retired values. Exhaustion (ASID space `0..asid_count`
+  with none retired) is `Err` at `Vcpu::create` — fail-closed, never a
+  silent wrap. The §9.3 rank order makes this safe: vCPU frees (rank 1)
+  retire the ASIDs, the `GuestMemory` flush (rank 3) commits them.
 
 **When evaluated: preflight, not the reaper.** A parked vCPU's guest root
 is memory, not load state — no CPU holds it active, so the
@@ -1196,14 +1232,27 @@ For a run vCPU the `vmclear` executes on the CPU recorded as the vCPU's
 * `last_cpu == current` — direct `vmclear` (the `vmclear_instruction`
   wrapper, vmx.rs:2456 precedent).
 * `last_cpu` is another CPU — a synchronous remote call through the
-  existing inter-processor doorbell discipline (the TLB-shootdown
-  coordinator's request/ack pattern): the request is posted, the remote
-  CPU executes `vmclear`, the teardown waits for the completion ack.
-  Bounded: the vCPU is `Parked`, so the remote CPU is not inside its
-  guest and services the call normally; the remote handler touches no
-  `CAP_SPACE`, so the `CAP_SPACE`-held teardown cannot deadlock it. The
-  remote CPU is necessarily in VMX operation — it ran a vCPU, and no
-  per-`Vm` `vmxoff` exists to have left that state.
+  **`vm_doorbell` coordinator** (vm_doorbell.rs — vector 249, the same
+  serialized publish/serve/ack pattern as the TLB-shootdown
+  coordinator, on a separate request word so a VMCS/EPTP request can
+  never alias a CR3 shootdown): the request is posted, the remote CPU's
+  vector-249 handler executes the op and acknowledges, the teardown
+  waits for the completion ack — including its error mask — before
+  freeing. Bounded: the vCPU is `Parked`, so the remote CPU is not
+  inside its guest and services the call normally; the remote handler
+  touches no `CAP_SPACE` and takes no lock, so the `CAP_SPACE`-held
+  teardown cannot deadlock it. **Readiness gate (the honest residual
+  boundary):** `vmclear` needs the remote CPU in VMX operation — the
+  handler checks `vmx_operation_on(cpu)` (recorded by `init_bsp_vmxon`;
+  only BSP is marked today). A remote CPU outside VMX operation records
+  an error bit; the initiator quarantines the vCPU rather than freeing
+  a VMCS that may still be current there. The §9.6 claim "the remote
+  CPU is necessarily in VMX operation — it ran a vCPU" holds *once a
+  vCPU has actually run there*; it does not license per-AP VMXON
+  bring-up as a teardown step — recorded, not hidden. SVM has no such
+  gate: a `Parked` VMCB is not current on any CPU, so no remote call is
+  needed at all (F-14-C); the per-ASID translation retirement is the
+  §9.5 `GuestMemory` flush below.
 
 Then the `Vmcs`/`VmxRegion` page is freed (the `Drop` precedent).
 

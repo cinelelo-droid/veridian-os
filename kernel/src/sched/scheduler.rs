@@ -24,29 +24,64 @@ const NUM_PRIORITIES: usize = 256;
 pub const MAX_THREADS: usize = 256;
 /// Size of each kernel stack.
 ///
-/// `KERNEL_STACKS` is a contiguous static array with no guard pages between
-/// slots, so an underflow silently writes into the neighbouring slot's top
-/// page — which is exactly where a blocked thread's parked syscall frame
-/// lives (`kernel_stack_top - 0x80`). On the debug build the
-/// SYS_TCB_CREATE chain (`dispatch` ~76 KiB + `create_managed_user_thread`
-/// ~22 KiB + `alloc_slot` ~21 KiB + `Tcb` construction ~10 KiB ≈ 130 KiB)
-/// exceeded the previous 128 KiB slot and zeroed a neighbour's parked
-/// frame, surfacing as lost IPC wakes (the storage-d2 late-lookup
-/// timeouts: the registry's BlockedOnReceive waiter's frame read
-/// `rax = 0`, so SYS_CALL pops treated it as residual linkage — and the
-/// lane-04 build's stale-pop repair then re-linked it unconditionally,
-/// creating the durable head-of-line poison behind "Failed to
-/// register!"). 256 KiB restores ~2x headroom over the measured worst
-/// chain.
+/// `KERNEL_STACKS` is one static array of page-aligned slots; each slot's
+/// first 4 KiB is a guard band unmapped by `mm::stack_guard::install`, so
+/// an underflow faults on the slot's own guard instead of silently
+/// rewriting the neighbouring slot's top page — which is exactly where a
+/// blocked thread's parked syscall frame lives (`kernel_stack_top - 0x80`).
+/// On the debug build the SYS_TCB_CREATE chain (`dispatch` ~76 KiB +
+/// `create_managed_user_thread` ~22 KiB + `alloc_slot` ~21 KiB + `Tcb`
+/// construction ~10 KiB ≈ 130 KiB) exceeded the previous 128 KiB slot and
+/// zeroed a neighbour's parked frame, surfacing as lost IPC wakes (the
+/// storage-d2 late-lookup timeouts: the registry's BlockedOnReceive
+/// waiter's frame read `rax = 0`, so SYS_CALL pops treated it as residual
+/// linkage — and the lane-04 build's stale-pop repair then re-linked it
+/// unconditionally, creating the durable head-of-line poison behind
+/// "Failed to register!"). 256 KiB usable + guard restores ~2x headroom
+/// over the measured worst chain AND makes any residual underflow a loud
+/// #PF rather than a silent wipe.
+///
+/// LANE-06 round-2: this budget is ALSO the IRQ budget — IRQ vectors
+/// (32-47 + IPIs 250-252) run on the interrupted stack (ist=0 in the
+/// IDT), so the worst-case bound is
+/// deepest_kernel_chain + irq_appetite ~ 130 KiB + 8.7 KiB measured
+/// ([IRQ] stack hi-water=12608 on -smp 4;
+/// R01E_INTERRUPT_RESERVE_BYTES carries the pinned margin). Nested
+/// IRQs cannot add to it: every IDT gate is an interrupt gate and the
+/// probe counted nest=0 over >400k entries. ADR-0011 records why a
+/// dedicated IST stack for IRQs was rejected: it would SHRINK the
+/// handler headroom (16 KiB IST vs >= 117 KiB residual here) while
+/// re-introducing the stack-switch complexity the audit set out to
+/// remove.
 pub const STACK_SIZE: usize = 256 * 1024;
+
+/// LANE-06: bytes reserved at the LOW end of every `KERNEL_STACKS` slot —
+/// carved out as an unmapped hardware guard page by
+/// `mm::stack_guard::install` during `mm::init`. The band sits at the slot
+/// base, so a downward underflow faults on THIS slot's guard before it can
+/// reach the previous slot's parked frame: the neighbouring-slot wipe class
+/// the 256 KiB sizing alone could only make unlikely is now closed by the
+/// MMU. `STACK_SIZE` stays the USABLE depth — the guard band rides on top
+/// of it, not instead of it.
+pub const KERNEL_STACK_GUARD_SIZE: usize = 4096;
 
 // Measured from the debug ELF for the R0.1E failure path: `dispatch` reserves
 // 0xb798 bytes and `create_managed_user_thread` reserves 0x53c0.  Reserve an
-// additional 8 KiB for the syscall/interrupt boundary and reject reductions
+// additional 16 KiB for the syscall/interrupt boundary and reject reductions
 // that reintroduce that proven underflow.
+//
+// LANE-06 round-2 (`lane06-irq-stack-probe`, docs/ring0/decisions/
+// ADR-0011): IRQ vectors 32-255 run on the interrupted stack by design —
+// QEMU -smp 4 measured the full handler appetite (stub + dispatch +
+// timer→scheduler→execute_switch→switch_to leaf, the deepest chain) at
+// 8656 B self-consumption, worst combined depth 12608 B, zero nested
+// entries over >400k IRQs. The reserve must cover the measured appetite
+// with >= ~1.9x margin: 16 KiB pins 8656 B at 1.89x (round up; the chain
+// can only grow, never shrink silently — the host suite pins this
+// constant against the measured bound).
 const R01E_DISPATCH_FRAME_BYTES: usize = 0xb798;
 const R01E_MANAGED_TCB_FRAME_BYTES: usize = 0x53c0;
-const R01E_INTERRUPT_RESERVE_BYTES: usize = 8 * 1024;
+const R01E_INTERRUPT_RESERVE_BYTES: usize = 16 * 1024;
 const R01E_MIN_STACK_BYTES: usize =
     R01E_DISPATCH_FRAME_BYTES + R01E_MANAGED_TCB_FRAME_BYTES + R01E_INTERRUPT_RESERVE_BYTES;
 const _: () = assert!(STACK_SIZE >= R01E_MIN_STACK_BYTES);
@@ -65,18 +100,68 @@ pub struct FaultPatchRequest {
     pub rax: u64,
 }
 
-/// Aligned stack page helper.
-#[repr(align(16))]
+/// Aligned stack slot: `[guard band][usable STACK_SIZE]`.
+///
+/// `align(4096)` keeps every slot's guard band exactly page-aligned (the
+/// installer unmaps whole pages), and the guard sits at offset 0 — the
+/// first bytes a downward underflow crosses. Usable depth is unchanged:
+/// `bytes` is still a full `STACK_SIZE`, so `get_kernel_stack_ptr` /
+/// `get_kernel_stack_top` semantics are identical to the pre-guard
+/// layout; only the slot STRIDE grew (256 KiB + 4 KiB).
+#[repr(C, align(4096))]
 struct StackPage {
+    _guard: [u8; KERNEL_STACK_GUARD_SIZE],
     bytes: [u8; STACK_SIZE],
 }
 
+// The installer's page-at-a-time unmap requires: guard at offset 0,
+// `bytes` immediately above it, slot stride a whole number of pages.
+const _: () = assert!(core::mem::align_of::<StackPage>() == 4096);
+const _: () = assert!(core::mem::offset_of!(StackPage, _guard) == 0);
+const _: () = assert!(core::mem::offset_of!(StackPage, bytes) == KERNEL_STACK_GUARD_SIZE);
+const _: () = assert!(core::mem::size_of::<StackPage>() % 4096 == 0);
+const _: () = assert!(
+    core::mem::size_of::<StackPage>() == STACK_SIZE + KERNEL_STACK_GUARD_SIZE
+);
+
 static mut KERNEL_STACKS: [StackPage; MAX_THREADS] = {
     const INIT: StackPage = StackPage {
+        _guard: [0u8; KERNEL_STACK_GUARD_SIZE],
         bytes: [0u8; STACK_SIZE],
     };
     [INIT; MAX_THREADS]
 };
+
+/// Guard-band geometry of the `KERNEL_STACKS` array — consumed once by
+/// `mm::stack_guard::install` during `mm::init`. The table base is the
+/// first slot's guard byte (slot 0's band), and every band sits
+/// `stride` apart, so `count` page-sized unmaps cover the whole array.
+pub fn kernel_stack_guard_table() -> crate::mm::stack_guard::GuardTable {
+    crate::mm::stack_guard::GuardTable {
+        base: &raw const KERNEL_STACKS as u64,
+        stride: core::mem::size_of::<StackPage>() as u64,
+        count: MAX_THREADS,
+        name: "KERNEL_STACKS",
+    }
+}
+
+/// Is `rsp` inside the USABLE region of some `KERNEL_STACKS` slot?
+/// O(1): slot geometry lets the range check stay a divide instead of a
+/// 256-entry scan. Guard bands reject — a parked frame can never
+/// legitimately live in the first 4 KiB of a slot.
+fn kernel_stacks_usable_contains(rsp: u64) -> bool {
+    let base = unsafe { KERNEL_STACKS[0].bytes.as_ptr() as u64 }
+        - KERNEL_STACK_GUARD_SIZE as u64;
+    let stride = core::mem::size_of::<StackPage>() as u64;
+    if rsp < base {
+        return false;
+    }
+    let slot = (rsp - base) / stride;
+    if slot >= MAX_THREADS as u64 {
+        return false;
+    }
+    (rsp - base) % stride >= KERNEL_STACK_GUARD_SIZE as u64
+}
 
 fn get_kernel_stack_top(idx: usize) -> u64 {
     unsafe {
@@ -2216,6 +2301,8 @@ fn do_switch_inner(
 
 /// Periodic timer tick callback.
 pub fn timer_tick(_tick: u64) {
+    #[cfg(feature = "lane06-irq-stack-probe")]
+    crate::irq_probe::sample();
     if !SCHEDULER_ACTIVE.load(Ordering::Relaxed) {
         return;
     }
@@ -2493,32 +2580,119 @@ pub fn block_current(state: ThreadState) {
     restore_interrupts(irq_was_enabled);
 }
 
+/// LANE-09: drop every stale `TimerEvent` from `q.timer_queue`.
+///
+/// The timer heap is the scheduler's bounded deadline book — a
+/// `heapless::BinaryHeap` of `MAX_TIMERS` (= `MAX_THREADS`) slots, the
+/// kernel's closest analogue of a heap allocation. Entries go STALE by
+/// design: a normal IPC wake clears the TCB's armed `ipc_deadline` but
+/// deliberately leaves the heap entry for the expiry scan to pop and
+/// discard. Under arm→wake cycles the queue can therefore fill to
+/// capacity while few *live* waits exist — and a full queue used to
+/// degrade `arm_ipc_timeout` into silently arming nothing (the caller's
+/// bounded wait became an unbounded block — the OOM-analogue wedge).
+///
+/// The purge keeps exactly the events that can still fire a live wait —
+/// the same `ipc_deadline` authority the expiry scan consults, expressed
+/// as [`placement::timer_event_is_live_for_purge`] — and drops the rest.
+/// Called under the `CORE_QUEUES[cpu]` lock from `arm_ipc_timeout`'s
+/// retry path; `THREADS[i]` locks nest inside it exactly as the expiry
+/// scan already does. Returns the number of events kept.
+fn purge_stale_timer_events(q: &mut CoreQueue, cpu: usize) -> usize {
+    // Drain-then-reinsert: BinaryHeap has no retain. `kept` is bounded
+    // by MAX_TIMERS (4 KiB of TimerEvents — same footprint the tick
+    // handler's `ipc_timeouts` array already commits on this stack).
+    let mut kept: heapless::Vec<TimerEvent, MAX_TIMERS> = heapless::Vec::new();
+    while let Some(evt) = q.timer_queue.pop() {
+        let live = THREADS[evt.thread_idx]
+            .lock()
+            .as_ref()
+            .map(|entry| {
+                placement::timer_event_is_live_for_purge(
+                    entry.tcb.ipc_deadline,
+                    evt.deadline,
+                    entry.tcb.dying,
+                    entry.tcb.assigned_cpu as usize,
+                    cpu,
+                )
+            })
+            .unwrap_or(false);
+        if live {
+            // `kept` can never exceed the queue's own capacity — every
+            // element came out of it — so the push cannot fail.
+            let _ = kept.push(evt);
+        }
+    }
+    let kept_count = kept.len();
+    for evt in kept.iter().copied() {
+        let _ = q.timer_queue.push(evt);
+    }
+    kept_count
+}
+
 /// C1 (PLAN-PHASE7 7.4): arm the current thread's IPC-block timeout.
 /// Called by a blocking IPC handler BEFORE block_current when the caller
 /// supplied a non-zero R15 timeout (microseconds). Records the absolute
 /// deadline in the owning core's local-tick domain and enqueues the
 /// timer-queue wake. The timer infrastructure existed but had NO user —
 /// this is its first.
-pub fn arm_ipc_timeout(timeout_us: u64) {
+///
+/// LANE-09 (heap-side exhaustion hardening): a full `timer_queue` no
+/// longer silently degrades the bounded wait into an unbounded block.
+/// On push failure the queue is first purged of stale events
+/// (delivered/re-armed waits leave heap entries behind — see
+/// [`purge_stale_timer_events`]); if the retry still refuses, the wait
+/// is marked `ipc_timed_out` so the already-committed queue link is
+/// stale per `is_live_waiter`, and `false` is returned — the dispatch
+/// arm then unlinks the waiter and returns `SYS_ERR_TIMER_EXHAUSTED`
+/// instead of blocking. In the current model the post-purge refusal is
+/// unreachable (MAX_TIMERS >= MAX_THREADS with one deadline per thread
+/// means a full queue always holds a purgeable stale entry) — it stays
+/// as the honest typed refusal for any future bound relaxation.
+///
+/// Returns `true` when the deadline is armed (or `false` on refusal —
+/// and when no current thread exists, which no syscall-dispatch caller
+/// ever hits).
+pub fn arm_ipc_timeout(timeout_us: u64) -> bool {
     let cpu = crate::mm::tlb::current_cpu_index();
     let Some(idx) = current_thread_idx() else {
-        return;
+        return false;
     };
     let mut q = CORE_QUEUES[cpu].lock();
     let deadline = q.local_ticks.saturating_add(timeout_us);
-    let pushed = q
-        .timer_queue
-        .push(TimerEvent {
-            deadline,
-            thread_idx: idx,
-        })
-        .is_ok();
-    if pushed {
-        if let Some(entry) = THREADS[idx].lock().as_mut() {
-            entry.tcb.ipc_deadline = deadline;
-            entry.tcb.ipc_timed_out = false;
+    let event = TimerEvent {
+        deadline,
+        thread_idx: idx,
+    };
+    if q.timer_queue.push(event).is_err() {
+        let kept = purge_stale_timer_events(&mut q, cpu);
+        crate::serial_println!(
+            "[MM] timer queue full on cpu={} — purged stale events (kept={})",
+            cpu,
+            kept
+        );
+        if q.timer_queue.push(event).is_err() {
+            // Defensive witness: unreachable while
+            // MAX_TIMERS >= MAX_THREADS and one deadline per thread —
+            // a full queue then always holds a purgeable stale entry.
+            crate::serial_println!(
+                "[MM] timer queue exhausted on cpu={} cap={} — bounded wait refused",
+                cpu,
+                MAX_TIMERS
+            );
+            drop(q);
+            if let Some(entry) = THREADS[idx].lock().as_mut() {
+                entry.tcb.ipc_deadline = 0;
+                entry.tcb.ipc_timed_out = true;
+            }
+            return false;
         }
     }
+    if let Some(entry) = THREADS[idx].lock().as_mut() {
+        entry.tcb.ipc_deadline = deadline;
+        entry.tcb.ipc_timed_out = false;
+    }
+    true
 }
 
 /// C1: consume the timed-out flag from the resumed handler. True means the
@@ -2604,6 +2778,8 @@ where
     // Lane-14 (sec-capiso): an idle-reserved index is never a legitimate
     // wake target — idles are never IPC-blocked, so reaching here would
     // mean a corrupted queue entry; drop rather than touch the slot.
+    #[cfg(feature = "lane06-irq-stack-probe")]
+    crate::irq_probe::sample();
     if placement::is_idle_thread_index(thread_idx) {
         return;
     }
@@ -4603,10 +4779,11 @@ fn execute_switch(pending: PendingSwitch) {
                 && new_rsp >= stack_base
                 && new_rsp <= stack_top.saturating_sub(0x38)
                 && (new_rsp & 7) == 0;
-            // KERNEL_STACKS is one contiguous static array: a single range
-            // covers every slot's stack.
-            let kstacks_base = unsafe { KERNEL_STACKS[0].bytes.as_ptr() as u64 };
-            let kstacks_end = kstacks_base + (MAX_THREADS as u64) * (STACK_SIZE as u64);
+            // KERNEL_STACKS slots are guard-banded but still one strided
+            // array — the usable-range test below is O(1) slot arithmetic.
+            // It also rejects guard bands: a resume rsp that lands inside
+            // a band means the parked frame sat below the usable floor,
+            // which is itself corruption evidence, not a valid target.
             let boot_ok = unsafe {
                 crate::BOOT_INFO
                     .map(|bi| {
@@ -4634,9 +4811,7 @@ fn execute_switch(pending: PendingSwitch) {
                 // KERNEL_STACKS[cpu]; the BSP idle's saved context lives on
                 // the bootloader stack.
                 (new_rsp & 7) == 0
-                    && (own_stack_ok
-                        || (new_rsp >= kstacks_base && new_rsp < kstacks_end)
-                        || boot_ok)
+                    && (own_stack_ok || kernel_stacks_usable_contains(new_rsp) || boot_ok)
             };
             let ret_slot = if frame_ok {
                 unsafe { *((new_rsp + 0x30) as *const u64) }
@@ -4741,6 +4916,12 @@ fn execute_switch(pending: PendingSwitch) {
                 ret_slot,
             );
         }
+        // LANE-06 IRQ-stack probe: the deepest point of the timer/IPI
+        // handler chain is here, one call above switch_to. Sampling then
+        // disarming the in-flight flag keeps post-switch execution on the
+        // NEW thread's stack out of this IRQ's budget.
+        #[cfg(feature = "lane06-irq-stack-probe")]
+        crate::irq_probe::note_switch_away();
         unsafe { crate::arch::Context::switch_to(old_ctx, new_ctx) };
 
         // L13-11: execution now continues in the *new* thread — `old_ctx`
@@ -4799,6 +4980,8 @@ pub fn handle_pull_task_ipi() {
     let my_cpu = crate::mm::tlb::current_cpu_index();
 
     while let Some(thief_cpu) = PULL_REQUESTS[my_cpu].dequeue() {
+        #[cfg(feature = "lane06-irq-stack-probe")]
+        crate::irq_probe::sample();
         #[cfg(feature = "r01c1-runtime-mpmc")]
         r01c1_note_pull_wakeup(my_cpu, thief_cpu);
 

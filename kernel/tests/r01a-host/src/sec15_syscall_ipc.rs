@@ -1595,6 +1595,8 @@ fn gmem_map_rejects_out_of_range_gpa() {
         vm_id: 0,
         mappings: heapless::Vec::new(),
         flush_cpu_mask: core::sync::atomic::AtomicU64::new(0),
+        retired_asids: heapless::Vec::new(),
+        flush_committed: core::sync::atomic::AtomicBool::new(false),
         backend_state: crate::vm::GmemBackendState::ModelOnly,
     };
     // 2^48 aliases GPA 0 in the 4-level walk — refuse, don't alias.
@@ -2020,12 +2022,11 @@ fn gate_tcb_create_scopes_to_caller_spaces() {
     let src = kernel_src("syscall/mod.rs");
     let arm = arm_body(&src, "SYS_TCB_CREATE =>");
     assert!(arm.contains("CapType::Tcb, CapRights::WRITE"));
-    // L03-argv: RDX is no longer reserved-zero — it carries the packed
-    // argv descriptor `(len << 48) | page_va`, validated at the arm head
-    // (`unpack_user_argv` refuses malformed/non-canonical descriptors;
-    // 0 = the legacy no-args form every pre-L03 caller passes).
-    assert!(arm.contains("unpack_user_argv"));
-    assert!(arm.contains("0 = no args"));
+    // L03 argv handoff: RDX is now a packed argv descriptor —
+    // (len << 48) | page_va, 0 = no args. The pinned gate is the
+    // strict unpack + refuse-malformed check (the old
+    // reserved-argument-must-be-zero contract, upgraded).
+    assert!(arm.contains("unpack_user_argv(user_argv).is_none()"));
     assert!(arm.contains("current_cspace_root()"));
     assert!(arm.contains("current_vspace_root()"));
     // L13-5 renamed the check: a stale (dead/recycled) binding tombstones

@@ -65,6 +65,17 @@ pub const MSIX_CAP_LEN: usize = 12;
 /// facade. `boot_selftest` asserts the equality at program time.
 pub const VIRTIO_BLK_VECTOR: u8 = 43;
 
+/// IDT vector the virtio-net MSI-X table entry 0 targets: 44, which MUST
+/// equal `IRQ_BASE (32) + VIRTIO_NET_IRQ_TOKEN (12)` — the same
+/// dispatch-arm contract as the blk vector. The net arm shares one table
+/// entry across config-change + rx + tx (blk's shared-entry model): every
+/// delivery recovers token 12 and lands in `trigger_hardware_interrupt`,
+/// where the unbound-but-claimed token is recorded by the dispatch
+/// counter instead of signalling a notification (no ring-3 consumer
+/// exists — `net_boot` is one-shot kernel code). `net_boot` asserts the
+/// vector==token equality at program time, same as blk.
+pub const VIRTIO_NET_VECTOR: u8 = 44;
+
 /// Local APIC MSI target base (fixed mode, physical destination mode).
 /// The destination APIC id rides in bits 19:12 of the low address word.
 pub const LAPIC_MSI_ADDR_BASE: u32 = 0xFEE0_0000;

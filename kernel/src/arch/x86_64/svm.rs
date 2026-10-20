@@ -507,6 +507,27 @@ impl SvmPage {
     fn new_zeroed_order(kind: &'static str, order: usize) -> Result<Self, SvmError> {
         let phys = {
             let mut pmm = PMM.lock();
+            // LANE-09 r2: under one PMM hold the feasibility check is
+            // EXACT — `allocate(order)` can only fail when no free block
+            // of order >= `order` exists, i.e. `largest_free_order() <
+            // order`. Refuse early with the contiguity ceiling logged so
+            // a fragmented pool (largest < order at high free_frames)
+            // is distinguishable from a drained one in the boot log;
+            // the `ok_or` arm stays as the unreachable-in-principle
+            // backstop.
+            match pmm.largest_free_order() {
+                Some(largest) if largest >= order => {}
+                largest => {
+                    crate::serial_println!(
+                        "[MM] svm page kind={} order={} refused: largest-free-order={:?} free-frames={}",
+                        kind,
+                        order,
+                        largest,
+                        pmm.free_frames()
+                    );
+                    return Err(SvmError::OutOfMemory(kind));
+                }
+            }
             pmm.allocate(order).ok_or(SvmError::OutOfMemory(kind))?
         };
         if !phys.is_aligned() {
@@ -549,6 +570,80 @@ impl SvmPage {
             core::ptr::copy_nonoverlapping(bytes.as_ptr(), self.virt as *mut u8, bytes.len());
         }
         Ok(())
+    }
+}
+
+/// §2.1 SVM intercept bitmaps — the `Vm`-owned IOPM (order-2, ≥ the
+/// 12 KiB APM table) and MSRPM (order-1, 8 KiB) pages shared by every
+/// vCPU of the `Vm` (`crate::vm::VmBackendState::Svm`). Each vCPU's
+/// VMCB names the same bases via `VmcbPage::set_iopm_base` /
+/// `set_msrpm_base` at provision time, and
+/// `VmcbPage::set_io_msr_bitmap_intercepts` arms the misc1
+/// `SVM_INTERCEPT_IOIO`/`SVM_INTERCEPT_MSR` consult bits.
+///
+/// Zeroed pages = "nothing intercepted" — the bitmap is exactly the
+/// recorded §2.1 policy (the `Vm`'s intercept tracker), never the
+/// built-in stub guest tables' intercept-everything posture.
+#[derive(Debug)]
+pub struct SvmInterceptBitmaps {
+    iopm: SvmPage,
+    msrpm: SvmPage,
+}
+
+impl SvmInterceptBitmaps {
+    /// Allocate the IOPM/MSRPM blocks — `pub(crate)` for
+    /// `crate::vm::provision_vm_state`. Same orders as the smoke/Linux
+    /// guests (`IOPM_ORDER`, `MSRPM_ORDER`).
+    pub(crate) fn new() -> Result<Self, SvmError> {
+        Ok(Self {
+            iopm: SvmPage::new_zeroed_order("svm-vm-iopm", IOPM_ORDER)?,
+            msrpm: SvmPage::new_zeroed_order("svm-vm-msrpm", MSRPM_ORDER)?,
+        })
+    }
+
+    /// Physical base for `VMCB_CONTROL_IOPM_BASE_PA`.
+    pub(crate) fn iopm_phys(&self) -> u64 {
+        self.iopm.phys.as_u64()
+    }
+
+    /// Physical base for `VMCB_CONTROL_MSRPM_BASE_PA`.
+    pub(crate) fn msrpm_phys(&self) -> u64 {
+        self.msrpm.phys.as_u64()
+    }
+
+    fn bytes_of(page: &mut SvmPage) -> &'static mut [u8] {
+        // SAFETY: `virt` is `phys + DIRECT_MAP_OFFSET` for a live PMM
+        // block owned by the bitmap set; `&mut SvmPage` keeps the
+        // borrow exclusive for the caller's `&mut self` span.
+        unsafe { core::slice::from_raw_parts_mut(page.virt as *mut u8, page.bytes) }
+    }
+
+    /// Program one MSR record into the MSRPM (per-direction set/clear —
+    /// [`intercept_bitmaps::svm_msrpm_program`]).
+    pub(crate) fn program_msr(
+        &mut self,
+        msr: u32,
+        read: bool,
+        write: bool,
+    ) -> Result<(), crate::arch::x86_64::intercept_bitmaps::InterceptBitmapError> {
+        crate::arch::x86_64::intercept_bitmaps::svm_msrpm_program(
+            Self::bytes_of(&mut self.msrpm),
+            msr,
+            read,
+            write,
+        )
+    }
+
+    /// Rebuild the IOPM window from the `Vm`'s recorded `(port, size)`
+    /// policy ([`intercept_bitmaps::svm_iopm_rebuild`]).
+    pub(crate) fn rebuild_io(
+        &mut self,
+        records: &[(u16, u8)],
+    ) -> Result<(), crate::arch::x86_64::intercept_bitmaps::InterceptBitmapError> {
+        crate::arch::x86_64::intercept_bitmaps::svm_iopm_rebuild(
+            Self::bytes_of(&mut self.iopm),
+            records,
+        )
     }
 }
 
@@ -618,6 +713,13 @@ impl NptPerms {
 pub struct Npt {
     pml4: PhysAddr,
     table_pages: Vec<PhysAddr, MAX_NPT_TABLE_PAGES>,
+    /// §9.5/lane04 ordering pin: set by `retire()` when the root's
+    /// ASID-scoped flush obligation has been issued on the whole run-CPU
+    /// mask. `Drop` frees the table pages — the R0.5 `GuestMemory` path
+    /// must call `retire()` first so a PMM page reuse can never produce
+    /// a still-translated NPT root. (The standalone smoke/Linux paths
+    /// drop without retiring — audit marker, not a Drop gate.)
+    retired: bool,
 }
 
 impl Npt {
@@ -629,7 +731,11 @@ impl Npt {
             return Err(NptError::TableTrackerFull);
         }
         crate::serial_println!("[SVM] NPT root allocated pa={:#x}", pml4.as_u64());
-        Ok(Self { pml4, table_pages })
+        Ok(Self {
+            pml4,
+            table_pages,
+            retired: false,
+        })
     }
 
     pub fn map_4k(&mut self, gpa: u64, hpa: PhysAddr, perms: NptPerms) -> Result<(), NptError> {
@@ -780,6 +886,21 @@ impl Npt {
 
     pub fn ncr3(&self) -> u64 {
         self.pml4.as_u64()
+    }
+
+    /// §9.5 ordering pin — mark the root retired (its ASID-scoped flush
+    /// obligation issued) and hand back the `n_cr3` value the retired
+    /// guest translations were tagged by.  Called by the `GuestMemory`
+    /// teardown before `Drop` frees the table pages.
+    pub fn retire(&mut self) -> u64 {
+        self.retired = true;
+        self.pml4.as_u64()
+    }
+
+    /// Whether `retire()` has run (audit/debug pin).
+    #[allow(dead_code)]
+    pub fn is_retired(&self) -> bool {
+        self.retired
     }
 
     fn ensure_table(
@@ -1200,6 +1321,21 @@ impl VmcbPage {
             misc1 |= SVM_INTERCEPT_HLT;
         } else {
             misc1 &= !SVM_INTERCEPT_HLT;
+        }
+        self.write_u64(VMCB_CONTROL_INTERCEPT_MISC1, misc1)
+    }
+
+    /// §2.1: arm or disarm the IOPM/MSRPM consult bits
+    /// (`SVM_INTERCEPT_IOIO` misc1 bit 27, `SVM_INTERCEPT_MSR` bit 28) —
+    /// the VMCB-side switch that makes the `Vm`-owned bitmap pages
+    /// authoritative for I/O and MSR exits. Without these bits the
+    /// guest's port/MSR accesses never consult the maps at all.
+    pub(crate) fn set_io_msr_bitmap_intercepts(&mut self, enable: bool) -> Result<(), SvmError> {
+        let mut misc1 = self.read_u64(VMCB_CONTROL_INTERCEPT_MISC1)?;
+        if enable {
+            misc1 |= SVM_INTERCEPT_IOIO | SVM_INTERCEPT_MSR;
+        } else {
+            misc1 &= !(SVM_INTERCEPT_IOIO | SVM_INTERCEPT_MSR);
         }
         self.write_u64(VMCB_CONTROL_INTERCEPT_MISC1, misc1)
     }
@@ -3703,6 +3839,7 @@ impl Drop for SvmPreemptGuard {
     }
 }
 
+#[cfg(feature = "hypervisor-linux-smoke")]
 fn run_svm_linux_guest(
     vmcb: &mut VmcbPage,
     caps: SvmCapabilities,
@@ -5271,4 +5408,220 @@ unsafe fn svm_vmrun_stub(vmcb_pa: u64, host_save_pa: u64, frame: *mut SvmExitFra
         );
     }
     status
+}
+
+// ─── §9.5/lane04: ASID-scoped teardown flush (the AMD-feasible INVEPT
+// analogue) ────────────────────────────────────────────────────────────
+//
+// AMD SVM has no standalone "invalidate this ASID" instruction
+// (INVLPGA invalidates only one guest *linear* page per call — it
+// cannot enumerate a dead guest's VA space).  The architected whole-ASID
+// invalidation is a `VMRUN` whose VMCB carries `TLB_CONTROL != 0`
+// (APM Vol. 2 §15.16): the processor performs the flush *during* VMRUN
+// before the guest's first instruction.  With the `FlushByASID`
+// CPUID feature `TLB_CONTROL=1` flushes only the entries tagged with the
+// VMCB's `ASID`; without it the same encoding flushes the entire local
+// TLB — always a superset of the entries being retired, so
+// `SVM_TLB_FLUSH` is the single encoding both cases need.
+//
+// The teardown never re-enters the real guest: it runs a dedicated
+// *scrub* VMCB (allocated once, globally) whose only guest instruction
+// is `HLT` under the HLT intercept — the VMRUN performs the
+// `TLB_CONTROL` flush, the first guest opcode immediately #VMEXITs, and
+// control returns to the host having touched nothing else.  The scrub
+// VMCB's `ASID` field names the retiring ASID, so with FlushByASID the
+// flush is exactly ASID-scoped.
+//
+// One scrub must run **on each CPU of the `Vm`'s run-CPU history**
+// because ASID-tagged TLB entries are per-logical-processor — that is
+// what the `vm_doorbell` IPI coordinator issues `SvmAsidFlush` for.
+
+/// VMCB `TLB_CONTROL` encoding used for teardown: `0x1` = "flush entire
+/// TLB" — narrowed to exactly the VMCB's ASID when `FlushByASID` is
+/// present (the §9.5 "narrowest available set" selection).
+pub(crate) const SVM_TLB_FLUSH: u8 = 0x1;
+
+/// Guest-physical GPA of the one-byte scrub code page (mirrors the
+/// smoke shape: protected32 flat segments + NPT + RIP at the mapped
+/// page so the VMCB passes the APM 15.5.1 VMRUN consistency checks).
+const SCRUB_GPA_CODE: u64 = 0x1000;
+
+/// Pages the teardown scrub needs — allocated once, lazily, and only
+/// from non-IPI context (`ensure_asid_scrub_resources`).  One shared
+/// set is correct because the `vm_doorbell` coordinator serializes
+/// requests: at most one CPU ever executes the scrub VMRUN at a time,
+/// and each run re-programs the VMCB wholesale.
+struct SvmAsidScrub {
+    hsave: Option<SvmPage>,
+    vmcb: Option<VmcbPage>,
+    npt: Option<Npt>,
+    code: Option<SvmPage>,
+    /// Probed once at provision time (caller context — never IPI) so the
+    /// handler-side VMCB program writes `CLEAN_BITS` correctly without
+    /// re-running the CPUID/MSR probe in interrupt context.
+    vmcb_clean: bool,
+}
+
+impl SvmAsidScrub {
+    const fn new() -> Self {
+        Self {
+            hsave: None,
+            vmcb: None,
+            npt: None,
+            code: None,
+            vmcb_clean: false,
+        }
+    }
+}
+
+static ASID_SCRUB: Mutex<SvmAsidScrub> = Mutex::new(SvmAsidScrub::new());
+
+/// Per-CPU readiness for `scrub_asid_on_current_cpu`: bit `cpu` is set
+/// after that CPU has `EFER.SVME=1` and `VM_HSAVE_PA` programmed to the
+/// scrub hsave page.  Both are MSR writes — the IPI handler performs
+/// them lazily, so NO allocation ever happens in doorbell context.
+static ASID_SCRUB_READY_CPUS: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
+
+/// Allocate the scrub resources once.  Called by the §9.5 initiator
+/// BEFORE publishing a `SvmAsidFlush` doorbell request — the IPI
+/// handler path (`scrub_asid_on_current_cpu`) only performs MSR writes
+/// and the VMRUN, never a PMM allocation (an IPI-context `PMM.lock()`
+/// could deadlock against an interrupted holder).
+pub(crate) fn ensure_asid_scrub_resources(vmcb_clean: bool) -> Result<(), SvmError> {
+    let mut scrub = ASID_SCRUB.lock();
+    scrub.vmcb_clean = vmcb_clean;
+    if scrub.hsave.is_none() {
+        scrub.hsave = Some(SvmPage::new_zeroed("svm-asid-scrub-hsave")?);
+    }
+    if scrub.vmcb.is_none() {
+        scrub.vmcb = Some(VmcbPage::new_zeroed()?);
+    }
+    if scrub.npt.is_none() {
+        let mut npt = Npt::new()?;
+        let code = SvmPage::new_zeroed("svm-asid-scrub-code")?;
+        // The scrub guest executes exactly one opcode: HLT, which is
+        // intercepted (set_intercepts_basic arms SVM_INTERCEPT_HLT), so
+        // the VMRUN exits immediately after the TLB_CONTROL flush.
+        unsafe {
+            *(code.virt as *mut u8) = 0xF4; // hlt
+        }
+        npt.map_4k(SCRUB_GPA_CODE, code.phys, NptPerms::rx())?;
+        scrub.npt = Some(npt);
+        scrub.code = Some(code);
+    }
+    Ok(())
+}
+
+/// Program the shared scrub VMCB for `asid`: the synthetic-smoke guest
+/// shape (protected32 flat segments, NPT -> the one-page scrub mapping,
+/// `RIP = SCRUB_GPA_CODE`) plus `TLB_CONTROL = SVM_TLB_FLUSH`.  Called
+/// under the `ASID_SCRUB` lock; the caller (doorbell serialization)
+/// guarantees a single in-flight scrub.
+fn prepare_asid_scrub_vmcb(
+    vmcb: &mut VmcbPage,
+    ncr3: u64,
+    asid: u32,
+    vmcb_clean: bool,
+) -> Result<(), SvmError> {
+    vmcb.zero();
+    vmcb.set_intercepts_basic()?;
+    vmcb.set_asid(asid)?;
+    vmcb.set_iopm_base(0)?;
+    vmcb.set_msrpm_base(0)?;
+    vmcb.write_u64(VMCB_CONTROL_TSC_OFFSET, 0)?;
+    vmcb.set_tlb_control(SVM_TLB_FLUSH)?;
+    vmcb.set_int_control(SVM_V_INTR_MASKING)?;
+    vmcb.set_nested_paging(true, ncr3)?;
+    if vmcb_clean {
+        vmcb.write_u32(VMCB_CONTROL_CLEAN_BITS, 0)?;
+    }
+
+    vmcb.set_guest_cr0(CR0_PE | CR0_ET | CR0_NE)?;
+    vmcb.set_guest_cr3(0)?;
+    vmcb.set_guest_cr4(CR4_MCE)?;
+    vmcb.set_guest_dr6(DR6_RESET)?;
+    vmcb.set_guest_dr7(DR7_RESET)?;
+    vmcb.set_guest_cpl(0)?;
+    vmcb.set_guest_efer(EFER_SVME)?;
+    vmcb.set_guest_rip(SCRUB_GPA_CODE)?;
+    vmcb.set_guest_rsp(0x8000)?;
+    vmcb.set_guest_rflags(GUEST_RFLAGS_RESERVED)?;
+    vmcb.set_guest_rax(0)?;
+    vmcb.set_guest_cr2(0)?;
+    vmcb.set_guest_pat(DEFAULT_PAT)?;
+    vmcb.set_guest_segments_protected_flat32()?;
+    Ok(())
+}
+
+/// §9.5 ASID-scoped flush on the CURRENT CPU — the doorbell handler
+/// body.  `asid` is the retiring VCPU ASID; the scrub VMRUN flushes it
+/// on this logical processor.  Returns `Err` when the CPU cannot be
+/// made SVM-ready (the doorbell records the error bit and the initiator
+/// quarantines — never frees — the GuestMemory).
+///
+/// Runs in IPI context: no allocation, no serial logging, only the
+/// lazily-one-time-per-CPU SVME/VM_HSAVE_PA MSR writes and one
+/// scrub-guest VMRUN round-trip.
+pub(crate) fn scrub_asid_on_current_cpu(asid: u32) -> Result<(), SvmError> {
+    let cpu = crate::mm::tlb::current_cpu_index();
+    let ready = ASID_SCRUB_READY_CPUS
+        .load(core::sync::atomic::Ordering::Acquire);
+    let (hsave_pa, vmcb_pa, ncr3, vmcb_clean);
+    {
+        let scrub = ASID_SCRUB.lock();
+        let (Some(hsave), Some(vmcb), Some(npt)) =
+            (scrub.hsave.as_ref(), scrub.vmcb.as_ref(), scrub.npt.as_ref())
+        else {
+            return Err(SvmError::MissingCapability("asid-scrub not provisioned"));
+        };
+        hsave_pa = hsave.phys.as_u64();
+        vmcb_pa = vmcb.phys();
+        ncr3 = npt.ncr3();
+        vmcb_clean = scrub.vmcb_clean;
+    }
+
+    if ready & (1u64 << cpu) == 0 {
+        // IPI context: quiet MSR-only variants — `enable_svme` /
+        // `write_vm_hsave_pa` serial-log (a lock the interrupted context
+        // may hold), so they must not run from the doorbell handler.
+        let efer = unsafe { read_msr(IA32_EFER) };
+        if (efer & EFER_SVME) == 0 {
+            unsafe { write_msr(IA32_EFER, efer | EFER_SVME) };
+        }
+        if (unsafe { read_msr(IA32_EFER) } & EFER_SVME) == 0 {
+            return Err(SvmError::MsrReadbackFailed("EFER.SVME"));
+        }
+        unsafe { write_msr(MSR_VM_HSAVE_PA, hsave_pa) };
+        if unsafe { read_msr(MSR_VM_HSAVE_PA) } != hsave_pa {
+            return Err(SvmError::MsrReadbackFailed("VM_HSAVE_PA"));
+        }
+        ASID_SCRUB_READY_CPUS
+            .fetch_or(1u64 << cpu, core::sync::atomic::Ordering::AcqRel);
+    }
+
+    {
+        let mut scrub = ASID_SCRUB.lock();
+        let vmcb = scrub
+            .vmcb
+            .as_mut()
+            .ok_or(SvmError::MissingCapability("asid-scrub vmcb"))?;
+        prepare_asid_scrub_vmcb(vmcb, ncr3, asid, vmcb_clean)?;
+    }
+
+    let mut frame = SvmExitFrame::zeroed();
+    let status = unsafe { svm_vmrun_stub(vmcb_pa, hsave_pa, &mut frame) };
+    if status != 0 {
+        return Err(SvmError::VmrunInvalid);
+    }
+
+    let scrub = ASID_SCRUB.lock();
+    let vmcb = scrub
+        .vmcb
+        .as_ref()
+        .ok_or(SvmError::MissingCapability("asid-scrub vmcb"))?;
+    match vmcb.read_exitcode()? {
+        SVM_EXIT_HLT => Ok(()),
+        other => Err(SvmError::UnknownExit(other)),
+    }
 }

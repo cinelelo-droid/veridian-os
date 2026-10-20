@@ -1,0 +1,23 @@
+{
+    "gate":  "ci-boot-smoke",
+    "mode":  "profile-matrix",
+    "worktree":  "C:\\Users\\leo1l\\Haze\\repos\\veridian-wt\\lane05",
+    "tip":  "83c09e9262762507bbd4d1c28ba80a82d00343b2",
+    "scripted_shell":  true,
+    "timestamp":  "2026-10-18T09:06:22.0758917+01:00",
+    "verdict":  "FAIL",
+    "exit":  1,
+    "worst_exit_incl_advisory":  1,
+    "rows":  [
+                 {
+                     "name":  "default",
+                     "verdict":  "FAIL",
+                     "exit":  1,
+                     "advisory":  false,
+                     "markers_found":  13,
+                     "markers_total":  13,
+                     "reason":  "BOOT_TIMEOUT: shell step 21/72 \u0027tasks\u0027 response/new prompt missing in 120s",
+                     "log_dir":  "kernel\\logs\\fc3b4b3-baseline2\\profile-default"
+                 }
+             ]
+}

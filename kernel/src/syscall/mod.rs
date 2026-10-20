@@ -44,10 +44,39 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
     /// C1 (PLAN-PHASE7 7.4): arm the R15 timeout before a blocking IPC
     /// wait; 0 (the pre-C1 contract) blocks forever.
-    fn arm_ipc_timeout_from_frame(frame: &SyscallFrame) {
-        if frame.r15 != 0 {
-            scheduler::arm_ipc_timeout(frame.r15);
+    ///
+    /// LANE-09 (heap-side exhaustion hardening): returns `false` when the
+    /// per-core timer queue cannot take the event even after a stale-entry
+    /// purge — the wait's bound cannot be honoured, so the caller must NOT
+    /// `block_current`; it returns `SYS_ERR_TIMER_EXHAUSTED` instead.
+    /// `arm_ipc_timeout` has already stamped `ipc_timed_out` on the
+    /// already-committed waiter, which makes its queue link stale to every
+    /// `is_live_waiter` gate; this arm then runs the same
+    /// generation-pinned `remove_timed_out_thread_from_ipc_queues` sweep
+    /// the deferred timeout purge uses (CAP_SPACE is legal here — no
+    /// CORE_QUEUES lock is held at dispatch level), so the refused wait
+    /// leaves no live link behind. `take_ipc_timeout` then CONSUMES the
+    /// mark — same dead-wait drain the real timeout resume runs (raced
+    /// `pending_ipc`/`reply_thread`/bit stores die with the wait) — so a
+    /// later unbounded wait cannot misread the leftover flag as a real
+    /// timeout.
+    fn arm_ipc_timeout_from_frame(frame: &SyscallFrame) -> bool {
+        if frame.r15 == 0 {
+            return true;
         }
+        if scheduler::arm_ipc_timeout(frame.r15) {
+            return true;
+        }
+        if let Some(idx) = scheduler::current_thread_idx() {
+            let generation =
+                scheduler::with_tcb_mut(idx, |tcb| tcb.generation).unwrap_or(0);
+            crate::cap::space::remove_timed_out_thread_from_ipc_queues(idx, generation);
+        }
+        scheduler::take_ipc_timeout();
+        crate::serial_println!(
+            "[MM] bounded wait refused: timer queue exhausted (SYS_ERR_TIMER_EXHAUSTED)"
+        );
+        false
     }
 
     /// C1: after a blocking wait resumes — true means the deadline fired:
@@ -558,7 +587,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         // frame with the reply result — the wake must return
                         // what the frame carries, never discard it.
                         unsafe { core::ptr::write_volatile(&mut frame.rax, 0) };
-                        arm_ipc_timeout_from_frame(frame);
+                        if !arm_ipc_timeout_from_frame(frame) {
+                            return SYS_ERR_TIMER_EXHAUSTED;
+                        }
                         scheduler::block_current(ThreadState::BlockedOnSend);
                         if ipc_timed_out() {
                             return SYS_ERR_IPC_TIMEOUT;
@@ -884,7 +915,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     r01b3_trace::event("RECV_ENQUEUE", &endpoint_cap, None, Some(receiver_idx));
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event("RECV_BLOCK", &endpoint_cap, None, Some(receiver_idx));
-                    arm_ipc_timeout_from_frame(frame);
+                    if !arm_ipc_timeout_from_frame(frame) {
+                        return SYS_ERR_TIMER_EXHAUSTED;
+                    }
                     scheduler::block_current(ThreadState::BlockedOnReceive);
                     if ipc_timed_out() {
                         return SYS_ERR_IPC_TIMEOUT;
@@ -2577,7 +2610,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     // the deadline is still observed: either the signal wins
                     // (word latched, waiter wakes with bits) or the expiry
                     // wins (timeout) — never both silently.
-                    arm_ipc_timeout_from_frame(frame);
+                    if !arm_ipc_timeout_from_frame(frame) {
+                        return SYS_ERR_TIMER_EXHAUSTED;
+                    }
                     scheduler::block_current(ThreadState::BlockedOnNotification);
                     if ipc_timed_out() {
                         return SYS_ERR_IPC_TIMEOUT;
@@ -3766,7 +3801,16 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             });
                             return SYS_ERR_IPC_PEER_DEAD;
                         }
-                        arm_ipc_timeout_from_frame(frame);
+                        if !arm_ipc_timeout_from_frame(frame) {
+                            // The reply-wait pairing was already published
+                            // (state + reply_thread) — roll it back exactly
+                            // like the PEER_DEAD arm above before refusing.
+                            scheduler::with_tcb_mut(sender_idx, |tcb| {
+                                tcb.reply_thread = None;
+                                tcb.state = ThreadState::Running;
+                            });
+                            return SYS_ERR_TIMER_EXHAUSTED;
+                        }
                         // C2-D3 (feature `pi-inheritance`): the caller now
                         // reply-waits on the receiver — publish the donation.
                         #[cfg(feature = "pi-inheritance")]
@@ -3921,7 +3965,16 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     });
                                     return SYS_ERR_IPC_PEER_DEAD;
                                 }
-                                arm_ipc_timeout_from_frame(frame);
+                                if !arm_ipc_timeout_from_frame(frame) {
+                                    // Same rollback as the PEER_DEAD arm:
+                                    // the published reply-wait pairing dies
+                                    // with the refused wait.
+                                    scheduler::with_tcb_mut(sender_idx, |tcb| {
+                                        tcb.reply_thread = None;
+                                        tcb.state = ThreadState::Running;
+                                    });
+                                    return SYS_ERR_TIMER_EXHAUSTED;
+                                }
                                 // C2-D3 (feature `pi-inheritance`): the caller
                                 // now reply-waits on the receiver — publish
                                 // the donation.
@@ -3988,8 +4041,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     });
                     match result {
                         Some(SendResult::Blocked) => {
-                            break 'rendezvous {
-                                arm_ipc_timeout_from_frame(frame);
+                            break 'rendezvous ({
+                                if !arm_ipc_timeout_from_frame(frame) {
+                                    return SYS_ERR_TIMER_EXHAUSTED;
+                                }
                                 scheduler::block_current(ThreadState::BlockedOnSend);
                                 if ipc_timed_out() {
                                     return SYS_ERR_IPC_TIMEOUT;
@@ -4011,7 +4066,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     Some(err) => err,
                                     None => unsafe { core::ptr::read_volatile(&frame.rax) },
                                 }
-                            };
+                            });
                         }
                         Some(SendResult::Delivered { .. }) => {
                             // A receiver queued between the drain loop's last
@@ -4189,7 +4244,12 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     scheduler::with_tcb_mut(server_idx, |tcb| {
                         tcb.reply_thread = Some(tx_idx);
                     });
-                    arm_ipc_timeout_from_frame(frame);
+                    if !arm_ipc_timeout_from_frame(frame) {
+                        // The re-published reply pin stays installed — it is
+                        // the correct resting state for a deferred reply a
+                        // retrying SYS_REPLY_RECV can still complete.
+                        return SYS_ERR_TIMER_EXHAUSTED;
+                    }
                     scheduler::block_current(ThreadState::BlockedOnReceive);
                     if ipc_timed_out() {
                         return SYS_ERR_IPC_TIMEOUT;
@@ -4600,7 +4660,16 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         scheduler::unblock_thread_at(tx_idx, Some(tx_gen), |e| {
                             e.tcb.reply_thread == Some(server_idx)
                         });
-                        arm_ipc_timeout_from_frame(frame);
+                        if !arm_ipc_timeout_from_frame(frame) {
+                            // The recv-queue link is already swept by the
+                            // arm helper; the pre-set BlockedOnReceive state
+                            // is rolled back so the refused wait leaves this
+                            // server Running with nothing parked.
+                            scheduler::with_tcb_mut(server_idx, |tcb| {
+                                tcb.state = ThreadState::Running;
+                            });
+                            return SYS_ERR_TIMER_EXHAUSTED;
+                        }
                         scheduler::block_current(ThreadState::BlockedOnReceive);
                         if ipc_timed_out() {
                             return SYS_ERR_IPC_TIMEOUT;
@@ -4849,7 +4918,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             message.words[0]
                         }
                         ReceiveResult::Blocked => {
-                            arm_ipc_timeout_from_frame(frame);
+                            if !arm_ipc_timeout_from_frame(frame) {
+                                return SYS_ERR_TIMER_EXHAUSTED;
+                            }
                             scheduler::block_current(ThreadState::BlockedOnReceive);
                             if ipc_timed_out() {
                                 return SYS_ERR_IPC_TIMEOUT;
@@ -5125,7 +5196,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         }
                     }
                     ReceiveResult::Blocked => {
-                        arm_ipc_timeout_from_frame(frame);
+                        if !arm_ipc_timeout_from_frame(frame) {
+                            return SYS_ERR_TIMER_EXHAUSTED;
+                        }
                         scheduler::block_current(ThreadState::BlockedOnReceive);
                         if ipc_timed_out() {
                             return SYS_ERR_IPC_TIMEOUT;
@@ -6576,6 +6649,119 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 .map(|state| state as u64)
                 .unwrap_or(u64::MAX)
         }
+        crate::syscall::abi::SYS_KLOG_READ => {
+            // Lane-01 `dmesg` surface: RDI = user dst, RSI = len,
+            // RDX = flags. Returns (dropped_total << 32) | bytes_moved.
+            // No cap required — the bytes already leave the machine on
+            // COM1; this only makes them reachable from ring 3.
+            if frame.rdx & crate::syscall::abi::KLOG_READ_F_CLEAR != 0 {
+                // `dmesg -c`: advance the read cursor to the write head,
+                // discard without copying (dst is ignored, may be null).
+                let discarded = crate::klog::KLOG.drain() as u64;
+                (crate::klog::KLOG.dropped_total() << 32) | discarded
+            } else {
+                let mut total: u64 = 0;
+                let len = usize::try_from(frame.rsi).unwrap_or(usize::MAX);
+                let mut remaining = len.min(crate::klog::KLOG_SIZE);
+                let mut dst = frame.rdi;
+                // 512 B kernel bounce: bounds the copy_to_user window and
+                // never aliases the ring across a user-fault recovery.
+                let mut kbuf = [0u8; 512];
+                let mut err = false;
+                while remaining > 0 {
+                    let want = core::cmp::min(remaining, kbuf.len());
+                    let n = crate::klog::KLOG.read(&mut kbuf[..want]);
+                    if n == 0 {
+                        break;
+                    }
+                    if crate::mm::usercopy::copy_to_user(dst, &kbuf[..n]).is_err() {
+                        err = true;
+                        break;
+                    }
+                    dst += n as u64;
+                    total += n as u64;
+                    remaining -= n;
+                }
+                if err {
+                    crate::serial_println!("[SYSCALL] SYS_KLOG_READ: bad user range");
+                    return u64::MAX;
+                }
+                (crate::klog::KLOG.dropped_total() << 32) | total
+            }
+        }
+        crate::syscall::abi::SYS_STALLWATCH => {
+            // Lane-06 stall watchdog console (docs/ring0/STALLWATCH.md):
+            // RDI = op, RSI/RDX = op args. Cap-free — same precedent as
+            // SYS_KLOG_READ: arming only changes diagnostic verbosity;
+            // the dump bytes already leave the machine on COM1.
+            match frame.rdi {
+                crate::syscall::abi::STALLWATCH_OP_ARM => {
+                    crate::l04_stall_dump::arm();
+                    crate::stallwatch::status()
+                }
+                crate::syscall::abi::STALLWATCH_OP_DISARM => {
+                    crate::l04_stall_dump::disarm();
+                    crate::stallwatch::status()
+                }
+                crate::syscall::abi::STALLWATCH_OP_MUTE => {
+                    // arg0 = delay ticks, arg1 = duration ticks (each
+                    // clamped to stallwatch::MUTE_MAX_TICKS inside).
+                    crate::l04_stall_dump::schedule_mute(frame.rsi, frame.rdx);
+                    crate::stallwatch::status()
+                }
+                crate::syscall::abi::STALLWATCH_OP_DUMP => {
+                    crate::l04_stall_dump::dump_now();
+                    crate::stallwatch::status()
+                }
+                crate::syscall::abi::STALLWATCH_OP_STATUS => crate::stallwatch::status(),
+                _ => u64::MAX,
+            }        crate::syscall::abi::SYS_GET_RANDOM => {
+            // Lane-08 virtio-rng surface: RDI = user dst, RSI = len,
+            // RDX = flags. Returns bytes copied (drain semantics — a
+            // byte is served at most once). No cap required — the
+            // bytes are device entropy the kernel owns; this only
+            // makes them reachable from ring 3.
+            if !crate::entropy::get_random_flags_ok(frame.rdx) {
+                crate::serial_println!("[SYSCALL] SYS_GET_RANDOM: unknown flags");
+                return u64::MAX;
+            }
+            // Refill hook: an empty pool on a `virtio-rng` build posts
+            // one fresh device request through the retained queue —
+            // real entropy, bounded poll, 0 on any refusal. Without
+            // the feature this compiles to nothing and an empty pool
+            // simply returns 0.
+            #[cfg(feature = "virtio-rng")]
+            {
+                if crate::entropy::ENTROPY_POOL.available() == 0 {
+                    let _ = crate::virtio::rng_boot::refill_pool();
+                }
+            }
+            let mut total: u64 = 0;
+            let mut remaining = crate::entropy::get_random_len(frame.rsi);
+            let mut dst = frame.rdi;
+            let mut kbuf = [0u8; crate::entropy::ENTROPY_POOL_SIZE];
+            let mut err = false;
+            while remaining > 0 {
+                let want = core::cmp::min(remaining, kbuf.len());
+                let n = crate::entropy::ENTROPY_POOL.read(&mut kbuf[..want]);
+                if n == 0 {
+                    break;
+                }
+                if crate::mm::usercopy::copy_to_user(dst, &kbuf[..n]).is_err() {
+                    err = true;
+                    break;
+                }
+                dst += n as u64;
+                total += n as u64;
+                remaining -= n;
+            }
+            if err {
+                crate::serial_println!("[SYSCALL] SYS_GET_RANDOM: bad user range");
+                return u64::MAX;
+            }
+            total
+
+        }
         _ => {
             crate::serial_println!("[SYSCALL] Unknown syscall: {}", syscall_num);
             u64::MAX // -1
@@ -7239,6 +7425,16 @@ pub(crate) fn cspace_dispatch_self_test() {
 }
 
 pub fn trigger_hardware_interrupt(irq: u8) {
+    // Lane-08 IRQ stage-2 (virtio-net): a delivery on a claimed MSI-X
+    // token counts at the wake-path entry BEFORE the binding lookup —
+    // a token with no BOUND_INTERRUPTS entry (the consumer-less net
+    // bring-up) still proves its device wrote the vector to the LAPIC
+    // and the CPU vectored through the IDT. Bound tokens count too.
+    if abi::irq_is_msix(irq) {
+        abi::note_msix_dispatch(irq);
+    }
+    #[cfg(feature = "lane06-irq-stack-probe")]
+    crate::irq_probe::sample();
     let bound = {
         let registry = BOUND_INTERRUPTS.lock();
         registry
@@ -7281,6 +7477,8 @@ pub fn trigger_hardware_interrupt(irq: u8) {
                 })
                 .flatten()
             {
+                #[cfg(feature = "lane06-irq-stack-probe")]
+                crate::irq_probe::sample();
                 crate::sched::scheduler::unblock_thread_at(
                     waiter.idx,
                     Some(waiter.generation),

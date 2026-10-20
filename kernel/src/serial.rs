@@ -148,8 +148,31 @@ impl SerialPort {
         }
     }
 
+    /// Raw line-status snapshot — bounded diagnostics for polled
+    /// transports (the gcp-serial bridge heartbeat prints this so a silent
+    /// wire run can tell "pump dead" from "no bytes delivered").
+    pub fn lsr(&self) -> u8 {
+        unsafe { inb(self.base + LINE_STATUS_REG) }
+    }
+
     /// Wait until the transmitter holding register is empty, then send a byte.
     pub fn write_byte(&self, byte: u8) {
+        // Stall watchdog mute window (SYS_STALLWATCH OP_MUTE /
+        // 'stallwatch mute'): operator-scheduled COM1 silence used to
+        // induce a real stall for evidence runs. The byte drops BEFORE
+        // the klog mirror - a muted byte was never "said", matching the
+        // mid-print wedge signature exactly.
+        if self.base == COM1_PORT && crate::stallwatch::com1_muted() {
+            crate::stallwatch::note_mute_drop();
+            return;
+        }
+        // Lane-01 klog mirror: the byte counts as "said" when queued,
+        // not when the UART finishes shifting it out. COM1 only -
+        // SERIAL2 carries the guest transport (user I/O, not kernel
+        // diagnostics).
+        if self.base == COM1_PORT {
+            crate::klog::KLOG.push(byte);
+        }
         unsafe {
             // Busy-wait for transmitter to be ready
             while (inb(self.base + LINE_STATUS_REG) & LSR_THRE) == 0 {
@@ -157,13 +180,12 @@ impl SerialPort {
             }
             outb(self.base + DATA_REG, byte);
         }
-        // Lane-04 stall watchdog (feature l04-stall-dump): COM1 traffic is
-        // the wedge's liveness heartbeat — bump per byte so a silent span
-        // triggers the thread-table dump. COM2 carries the guest-transport
-        // and must not count (it is silent by design in this profile).
-        #[cfg(feature = "l04-stall-dump")]
+        // Stall watchdog (unconditional): COM1 traffic is the wedge's
+        // liveness heartbeat — bump per emitted byte so a silent span is
+        // measurable whether or not the dump is armed. COM2 carries the
+        // guest transport and must not count (silent by design).
         if self.base == COM1_PORT {
-            crate::l04_stall_dump::L04_UART_SEQ
+            crate::stallwatch::UART_BYTE_SEQ
                 .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
         }
     }

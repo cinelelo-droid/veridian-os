@@ -164,6 +164,66 @@ pub const SYS_DMA_DEVICE_QUIESCE: u64 = 69;
 /// strand every leaf frame as a `SYS_ERR_RECLAIM_RETAINED` orphan.
 /// Allocated past the reserved R0.6 block (68–69 stay reserved).
 pub const SYS_VSPACE_DESTROY: u64 = 70;
+// `SYS_KLOG_READ` takes the first free slot after lane-owned 70/71 —
+// merging must never renumber a published syscall.
+/// `SYS_KLOG_READ(dst, len, flags)` — drain the kernel log ring (the
+/// byte-exact mirror of the COM1 serial stream) into a user buffer.
+/// RDI = user dst, RSI = len (clamped to `klog::KLOG_SIZE`),
+/// RDX = flags: bit0 `KLOG_READ_F_CLEAR` advances the read cursor to the
+/// write head without copying (`dmesg -c`; dst may be null). Returns
+/// `(dropped_total << 32) | bytes_moved` — dropped_total is the
+/// cumulative count of bytes overwritten before being read, so callers
+/// always learn the evidence was truncated. `u64::MAX` on a bad user
+/// range. Cap-free and read-only: the bytes already leave the machine
+/// on COM1; this only makes them reachable from inside the guest.
+pub const SYS_KLOG_READ: u64 = 72;
+/// `SYS_KLOG_READ` flag bit0: drain-only, no copyout.
+pub const KLOG_READ_F_CLEAR: u64 = 1;
+
+// ── Lane-06 stall watchdog (production diagnostic) ────────────────────
+// `SYS_STALLWATCH` takes the next free slot after 72 — merging must
+// never renumber a published syscall.
+/// `SYS_STALLWATCH(op, arg0, arg1)` — console for the COM1-silence
+/// stall watchdog (docs/ring0/STALLWATCH.md): a timer-tick diagnostic
+/// that dumps the TCB table + core queues as `[WATCHDOG]` records when
+/// the COM1 byte heartbeat stalls. RDI = op, RSI/RDX = op args.
+/// Returns the packed status word — bit0 = armed, bit1 = COM1 mute
+/// window live, bits[31:8] = dumps emitted (auto + manual),
+/// bits[55:32] = COM1 bytes dropped under mute — or `u64::MAX` on a
+/// bad op. Cap-free: arming only changes diagnostic verbosity and the
+/// dump bytes already leave the machine on COM1 (SYS_KLOG_READ
+/// precedent). Ops:
+///   STATUS (0): no args — report the packed status word.
+///   ARM (1): arm the dump (`stallwatch on`).
+///   DISARM (2): disarm (`stallwatch off`).
+///   MUTE (3): arg0 = delay ticks, arg1 = duration ticks — schedule a
+///     COM1 silence window (write_byte drops bytes inside it) so a
+///     real stall can be induced on a live system. Clamped to
+///     `stallwatch::MUTE_MAX_TICKS`.
+///   DUMP (4): force one snapshot now regardless of the quiet clock.
+pub const SYS_STALLWATCH: u64 = 73;
+pub const STALLWATCH_OP_STATUS: u64 = 0;
+pub const STALLWATCH_OP_ARM: u64 = 1;
+pub const STALLWATCH_OP_DISARM: u64 = 2;
+pub const STALLWATCH_OP_MUTE: u64 = 3;
+pub const STALLWATCH_OP_DUMP: u64 = 4;// ── Lane-08 virtio-rng entropy surface ──────────────────────────────
+// `SYS_GET_RANDOM` takes the next free slot after `SYS_STALLWATCH` —
+// merging must never renumber a published syscall.
+/// `SYS_GET_RANDOM(dst, len, flags)` — drain the kernel entropy pool
+/// (`crate::entropy::ENTROPY_POOL`) into a user buffer. RDI = user dst,
+/// RSI = len (clamped to `entropy::ENTROPY_POOL_SIZE`), RDX = flags
+/// (none defined — any nonzero value is refused `u64::MAX`). Returns
+/// the number of bytes copied — less than `len` (possibly 0) when the
+/// pool holds less; drain semantics mean each byte is served at most
+/// once. When the pool is empty and the `virtio-rng` device stayed
+/// armed from boot, the dispatch first posts one fresh device request
+/// (`virtio::rng_boot::refill_pool`); absent the device/profile the
+/// pool is simply empty and the return is an honest 0 — never
+/// fabricated bytes. `u64::MAX` on a bad user range or unknown flags.
+/// Cap-free and read-only: the bytes came from a device queue the
+/// kernel owns; this only makes them reachable from ring 3.
+pub const SYS_GET_RANDOM: u64 = 74;
+
 
 // ── Lane-07 service liveness ─────────────────────────────────────────
 /// `Tcb::state` probe keyed by TID — `SYS_TCB_STATE(tid)`: RDI = tid →
@@ -218,6 +278,21 @@ pub const SYS_ERR_RECLAIM_RETAINED: u64 = u64::MAX - 9;
 /// immediately by `SYS_SEND`/`SYS_CALL` to an endpoint latched
 /// server-dead (until a live receiver re-engages it).
 pub const SYS_ERR_IPC_PEER_DEAD: u64 = u64::MAX - 10;
+
+// ── LANE-09 bounded-wait resource refusal ──────────────────────────────
+/// The caller supplied a nonzero R15 deadline but the owning core's timer
+/// queue (a bounded `MAX_TIMERS` heap) could not accept the event even
+/// after its stale entries were purged — the requested *bound* cannot be
+/// honoured, so the wait is REFUSED before blocking instead of silently
+/// degrading into an unbounded wait. Distinct from SYS_ERR_IPC_TIMEOUT
+/// (which means the deadline actually fired): a caller may retry, fall
+/// back to an unbounded wait (R15 = 0), or propagate. The wait's queue
+/// link is unlinked before return, so no state lingers. Applies to every
+/// bounded blocking verb — SYS_SEND / SYS_RECV / SYS_CALL /
+/// SYS_REPLY_RECV / SYS_WAIT — only when R15 != 0. Unreachable in the
+/// current model (MAX_TIMERS >= MAX_THREADS, one deadline per thread);
+/// kept as the honest refusal for any future bound relaxation.
+pub const SYS_ERR_TIMER_EXHAUSTED: u64 = u64::MAX - 11;
 
 // ── R0.5 guest-memory map permission flags (Phase 14.2/A2) ─────────────
 #[allow(dead_code)]
@@ -418,6 +493,50 @@ pub fn irq_is_msix(irq: u8) -> bool {
 #[cfg(test)]
 pub fn reset_msix_tokens() {
     *MSIX_IRQ_TOKENS.lock() = [const { None }; 8];
+}
+
+/// Lane-08 IRQ stage-2 (virtio-net): per-token count of message-signalled
+/// deliveries that reached the shared IRQ wake path. A claimed token with
+/// NO `BOUND_INTERRUPTS` entry — the kernel-side net bring-up has no
+/// ring-3 consumer to signal — still lands in `trigger_hardware_interrupt`
+/// on every LAPIC delivery; the counter is the honest observable half of
+/// the wake path for it: the device wrote the vector to the LAPIC and the
+/// CPU vectored through the IDT. Bound tokens (blk's) count too — the
+/// dispatch metric is uniform across delivery consumers.
+///
+/// Index discipline mirrors the claim registry: only dispatch-arm tokens
+/// (`vector - IRQ_BASE ∈ 1..=15`) are counted; anything else is a no-op
+/// write target that can never alias a real binding key.
+static MSIX_DISPATCH_HITS: [core::sync::atomic::AtomicU32; 16] =
+    [const { core::sync::atomic::AtomicU32::new(0) }; 16];
+
+/// Record one hardware dispatch of a claimed token. IRQ context —
+/// lock-free atomic, called from `trigger_hardware_interrupt` under the
+/// `irq_is_msix` gate (and only there, so a delivery without a claim
+/// never reaches the counter).
+pub fn note_msix_dispatch(irq: u8) {
+    if irq == 0 || irq > 15 {
+        return;
+    }
+    MSIX_DISPATCH_HITS[usize::from(irq)].fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+}
+
+/// Deliveries observed for a claimed token so far (0 for out-of-arm
+/// indices — same bound as [`note_msix_dispatch`]).
+pub fn msix_dispatch_count(irq: u8) -> u32 {
+    if irq == 0 || irq > 15 {
+        return 0;
+    }
+    MSIX_DISPATCH_HITS[usize::from(irq)].load(core::sync::atomic::Ordering::Relaxed)
+}
+
+/// Test reset for the host suite: zero every counter. Production never
+/// clears — the counts are boot-cumulative evidence.
+#[cfg(test)]
+pub fn reset_msix_dispatch() {
+    for c in MSIX_DISPATCH_HITS.iter() {
+        c.store(0, core::sync::atomic::Ordering::Relaxed);
+    }
 }
 
 /// L13-2: drop an IRQ binding whose notification cap is dead — owner-

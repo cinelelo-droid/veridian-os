@@ -89,7 +89,11 @@ const VMX_BASIC_TRUE_CTLS: u64 = 1 << 55;
 
 const CPU_BASED_HLT_EXITING: u32 = 1 << 7;
 const CPU_BASED_CPUID_EXITING: u32 = 1 << 21;
-const CPU_BASED_UNCOND_IO_EXITING: u32 = 1 << 24;
+// `CPU_BASED_UNCOND_IO_EXITING` / `CPU_BASED_USE_IO_BITMAPS` /
+// `CPU_BASED_USE_MSR_BITMAPS` live in
+// `crate::arch::x86_64::intercept_bitmaps` — the shared pure policy
+// (`vmx_bitmap_proc_bits`) resolves the either/or mode word so host
+// tests pin it directly.
 const CPU_BASED_ACTIVATE_SECONDARY_CONTROLS: u32 = 1 << 31;
 const SECONDARY_ENABLE_EPT: u32 = 1 << 1;
 const SECONDARY_UNRESTRICTED_GUEST: u32 = 1 << 7;
@@ -98,6 +102,12 @@ const VM_EXIT_HOST_ADDRESS_SPACE_SIZE: u32 = 1 << 9;
 const EPT_CAP_4_LEVEL_WALK: u64 = 1 << 6;
 const EPT_CAP_MEMORY_TYPE_WB: u64 = 1 << 14;
 const EPT_CAP_AD_BITS: u64 = 1 << 21;
+// IA32_VMX_EPT_VPID_CAP (0x48C) invalidation-capability bits (SDM A.10):
+// bit 20 = INVEPT supported at all, bit 25 = single-context type,
+// bit 26 = all-context type.
+const EPT_CAP_INVEPT: u64 = 1 << 20;
+const EPT_CAP_INVEPT_SINGLE: u64 = 1 << 25;
+const EPT_CAP_INVEPT_ALL: u64 = 1 << 26;
 const EPT_READ: u64 = 1 << 0;
 const EPT_WRITE: u64 = 1 << 1;
 const EPT_EXEC: u64 = 1 << 2;
@@ -123,6 +133,11 @@ const VMCS_CTRL_VM_ENTRY_EXCEPTION_ERROR_CODE: u64 = 0x4018;
 const VMCS_CTRL_VM_ENTRY_INSTRUCTION_LEN: u64 = 0x401a;
 const VMCS_CTRL_TPR_THRESHOLD: u64 = 0x401c;
 const VMCS_CTRL_SECONDARY_CPU_BASED: u64 = 0x401e;
+// §24.6.4/§24.6.9 bitmap pointer fields — written at launch prep from a
+// `VmxInterceptBitmaps`; the VMCS names pages, never their contents.
+const VMCS_CTRL_IO_BITMAP_A: u64 = 0x2000;
+const VMCS_CTRL_IO_BITMAP_B: u64 = 0x2002;
+const VMCS_CTRL_MSR_BITMAP: u64 = 0x2004;
 const VMCS_CTRL_EPT_POINTER: u64 = 0x201a;
 const VMCS_CTRL_CR0_GUEST_HOST_MASK: u64 = 0x6000;
 const VMCS_CTRL_CR4_GUEST_HOST_MASK: u64 = 0x6002;
@@ -476,6 +491,48 @@ pub struct VmxCapabilities {
     pub ept_4_level: bool,
     pub ept_write_back: bool,
     pub ept_ad_bits: bool,
+    /// IA32_VMX_EPT_VPID_CAP[20]: the INVEPT instruction exists.
+    pub invept: bool,
+    /// IA32_VMX_EPT_VPID_CAP[25]: INVEPT type 1 (single-context) works.
+    pub invept_single: bool,
+    /// IA32_VMX_EPT_VPID_CAP[26]: INVEPT type 2 (all-context) works.
+    pub invept_all: bool,
+}
+
+/// §9.5/lane04: the INVEPT invalidation type a retired `Ept` root is
+/// flushed with. **Single-context is the chosen form** (type 1): the
+/// descriptor names exactly the retiring EPTP, so only translations
+/// derived from that root die — the §9.5 "narrowest set" analogue of the
+/// accumulated run-CPU mask. All-context (type 2) is the recorded
+/// fallback for CPUs that implement INVEPT without the single-context
+/// form (it is a superset: it invalidates every EPTP's translations, so
+/// correctness holds, merely wider). Neither ⇒ the `Ept` records
+/// `invept_ty: None` and the §9.5 teardown refuses (quarantine) rather
+/// than freeing a root whose translations may still be live.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InveptType {
+    /// INVEPT type 1 — single-context, descriptor names the retired EPTP.
+    SingleContext = 1,
+    /// INVEPT type 2 — all-context, flushes every EPTP's translations.
+    AllContext = 2,
+}
+
+impl InveptType {
+    pub const fn as_u64(self) -> u64 {
+        self as u64
+    }
+
+    /// Pick the preferred type from probed capabilities: single-context
+    /// whenever present, else all-context, else none.
+    pub const fn choose(caps: &VmxCapabilities) -> Option<Self> {
+        if caps.invept && caps.invept_single {
+            Some(Self::SingleContext)
+        } else if caps.invept && caps.invept_all {
+            Some(Self::AllContext)
+        } else {
+            None
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -513,6 +570,19 @@ pub struct Ept {
     pml4: PhysAddr,
     table_pages: Vec<PhysAddr, MAX_EPT_TABLE_PAGES>,
     eptp: u64,
+    /// §9.5/lane04: the INVEPT type this root is flushed with at
+    /// teardown — chosen once at allocation from the probed caps.
+    /// `None` ⇒ the CPU has no INVEPT form; the §9.5 teardown refuses
+    /// (quarantine) rather than freeing into unflushed reuse.
+    invept_ty: Option<InveptType>,
+    /// §9.5 ordering pin: set by `retire()` when the root's INVEPT
+    /// obligation has been issued. `Drop` frees the backing pages — the
+    /// R0.5 `GuestMemory` path must call `retire()` first so a PMM
+    /// page reuse can never produce a live-EPTP alias. The standalone
+    /// smoke/Linux paths drop without retiring (their EPT was never
+    /// handed to the object model); this flag is an audit marker, not a
+    /// Drop gate.
+    retired: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -1202,6 +1272,11 @@ struct VmxHost {
     guest_code: Option<GuestPage>,
     linux_guest: Option<PreparedLinuxGuest>,
     vmx_stack: Option<VmxRegion>,
+    /// §2.1 launch-path intercept bitmaps (MSR page + I/O A/B) — the
+    /// VMCS pointer fields name these pages for the entire loaded span,
+    /// so the set lives here and is dropped by `vmxoff_bsp`, never
+    /// while a VMCS could still consult it.
+    intercepts: Option<VmxInterceptBitmaps>,
     active_guest: GuestKind,
     uart: VirtualUart16550,
     /// Guest COM2 (0x2F8/IRQ3) — lane04 interactive transport UART,
@@ -1245,6 +1320,7 @@ impl VmxHost {
             guest_code: None,
             linux_guest: None,
             vmx_stack: None,
+            intercepts: None,
             active_guest: GuestKind::None,
             uart: VirtualUart16550::new(),
             uart2: VmxLinuxUart2::new(),
@@ -1309,6 +1385,110 @@ impl Vmcs {
     }
 }
 
+/// §2.1 VMX intercept bitmaps — one zeroed `VmxRegion` each for the
+/// MSR bitmap (SDM §24.6.9) and the I/O bitmaps A/B (§24.6.4). Owned by
+/// the `Vm` (`crate::vm::VmBackendState::Vmx`) so the policy survives
+/// `Vcpu` create/destroy; every vCPU's VMCS points at the same pages.
+///
+/// The bitmap *contents* are programmed now by the R0.5 control plane
+/// (`VmObject::set_msr_intercept`/`set_io_intercept` →
+/// [`crate::arch::x86_64::intercept_bitmaps`]). The pointer fields
+/// (`VMCS_CTRL_IO_BITMAP_A` `0x2000`, `…_B` `0x2002`,
+/// `VMCS_CTRL_MSR_BITMAP` `0x2004`) and the proc-control swap off
+/// `CPU_BASED_UNCOND_IO_EXITING` onto `use I/O bitmaps`/`use MSR
+/// bitmaps` are written by `configure_vmcs_execution_controls` at
+/// launch prep — the only point a VMCS is loaded. The provisioned-vCPU
+/// `VcpuObject::run` arm is still host-gated in A3; when it lands it
+/// names the `Vm`-owned pages the same way, and the shared-page model
+/// means `set_*_intercept` updates reach hardware with no field
+/// re-write.
+#[derive(Debug)]
+pub struct VmxInterceptBitmaps {
+    msr: VmxRegion,
+    io_a: VmxRegion,
+    io_b: VmxRegion,
+}
+
+impl VmxInterceptBitmaps {
+    /// Allocate the three bitmap pages, zeroed — a bit clears to
+    /// "not intercepted", so the fresh maps match an empty record set.
+    /// `pub(crate)` for `crate::vm::provision_vm_state`.
+    pub(crate) fn new() -> Result<Self, VmxError> {
+        Ok(Self {
+            msr: VmxRegion::new_zeroed("vmx-msr-bitmap")?,
+            io_a: VmxRegion::new_zeroed("vmx-io-bitmap-a")?,
+            io_b: VmxRegion::new_zeroed("vmx-io-bitmap-b")?,
+        })
+    }
+
+    /// Launch-path policy for the BSP smoke/Linux guests: intercept
+    /// every port and every covered MSR — the exact coverage the legacy
+    /// unconditional-I/O + always-exit-MSR mode delivered, carried now
+    /// by the bitmap mechanism itself so `use I/O bitmaps` /
+    /// `use MSR bitmaps` can stand in place of
+    /// `CPU_BASED_UNCOND_IO_EXITING` with no observable change.
+    pub(crate) fn intercept_all() -> Result<Self, VmxError> {
+        let mut bitmaps = Self::new()?;
+        Self::bytes_of(&mut bitmaps.msr).fill(0xff);
+        Self::bytes_of(&mut bitmaps.io_a).fill(0xff);
+        Self::bytes_of(&mut bitmaps.io_b).fill(0xff);
+        Ok(bitmaps)
+    }
+
+    /// Physical addresses for the staged VMCS pointer writes
+    /// (`VMCS_CTRL_MSR_BITMAP`, `VMCS_CTRL_IO_BITMAP_A/B`).
+    pub(crate) fn msr_bitmap_phys(&self) -> PhysAddr {
+        self.msr.phys
+    }
+    pub(crate) fn io_bitmap_a_phys(&self) -> PhysAddr {
+        self.io_a.phys
+    }
+    pub(crate) fn io_bitmap_b_phys(&self) -> PhysAddr {
+        self.io_b.phys
+    }
+
+    fn bytes_of(region: &mut VmxRegion) -> &'static mut [u8] {
+        // SAFETY: `virt` is `phys + DIRECT_MAP_OFFSET` for a live
+        // order-0 PMM page owned by `self`; the region outlives the
+        // borrow (the bitmap set owns the page).
+        unsafe {
+            core::slice::from_raw_parts_mut(
+                region.virt as *mut u8,
+                crate::mm::address::PAGE_SIZE as usize,
+            )
+        }
+    }
+
+    /// Program one MSR intercept record (per-direction set/clear —
+    /// see [`intercept_bitmaps::vmx_msr_program`]).
+    pub(crate) fn program_msr(
+        &mut self,
+        msr: u32,
+        read: bool,
+        write: bool,
+    ) -> Result<(), crate::arch::x86_64::intercept_bitmaps::InterceptBitmapError> {
+        crate::arch::x86_64::intercept_bitmaps::vmx_msr_program(
+            Self::bytes_of(&mut self.msr),
+            msr,
+            read,
+            write,
+        )
+    }
+
+    /// Rebuild the I/O bitmaps so they equal the union of `records`
+    /// (`(port, size)` — see [`intercept_bitmaps::vmx_io_rebuild`]).
+    pub(crate) fn rebuild_io(
+        &mut self,
+        records: &[(u16, u8)],
+    ) -> Result<(), crate::arch::x86_64::intercept_bitmaps::InterceptBitmapError> {
+        crate::arch::x86_64::intercept_bitmaps::vmx_io_rebuild(
+            Self::bytes_of(&mut self.io_a),
+            Self::bytes_of(&mut self.io_b),
+            records,
+        )
+    }
+}
+
 impl GuestPage {
     fn new_smoke_code() -> Result<Self, VmxError> {
         let region = VmxRegion::new_zeroed("guest-code")?;
@@ -1363,6 +1543,8 @@ impl Ept {
             pml4,
             table_pages,
             eptp,
+            invept_ty: InveptType::choose(&caps),
+            retired: false,
         })
     }
 
@@ -1513,6 +1695,26 @@ impl Ept {
     pub(crate) fn eptp(&self) -> u64 {
         self.eptp
     }
+
+    /// §9.5: the INVEPT type chosen for this root at allocation.
+    pub(crate) fn invept_ty(&self) -> Option<InveptType> {
+        self.invept_ty
+    }
+
+    /// §9.5 ordering pin — mark the root retired (its INVEPT obligation
+    /// issued) and hand back the EPTP the flush named. Called by the
+    /// `GuestMemory` teardown before `Drop` frees the table pages; the
+    /// marker makes the flush-before-free ordering inspectable.
+    pub(crate) fn retire(&mut self) -> u64 {
+        self.retired = true;
+        self.eptp
+    }
+
+    /// Whether `retire()` has run (audit/debug pin).
+    #[allow(dead_code)]
+    pub(crate) fn is_retired(&self) -> bool {
+        self.retired
+    }
 }
 
 impl Drop for Ept {
@@ -1539,6 +1741,30 @@ struct GuestMemory {
 
 impl GuestMemory {
     fn new_linux_128m() -> Result<Self, VmxError> {
+        // LANE-09 round-2 feasibility preflight: the guest needs
+        // LINUX_GUEST_RAM_REGIONS order-10 (4 MiB) contiguous chunks.
+        // Order 10 is the buddy maximum, so `allocatable_count(10)` is
+        // the EXACT number of chunks the pool can grant right now — a
+        // `largest_free_order()` bound could only prove that >= 1 chunk
+        // is servable. Refusing here keeps every chunk unallocated. The
+        // count can still go stale between lock releases (a racing
+        // order-0 alloc splits an order-10 block downward), so the loop
+        // keeps a per-chunk feasibility check and the `Drop` rollback
+        // stays as backstop.
+        {
+            let pmm = PMM.lock();
+            let allocatable = pmm.allocatable_count(LINUX_GUEST_CHUNK_ORDER);
+            if allocatable < LINUX_GUEST_RAM_REGIONS {
+                crate::serial_println!(
+                    "[VM][LINUX] guest RAM refused at preflight: need {} order-{} chunks, {} allocatable (fragmented pool)",
+                    LINUX_GUEST_RAM_REGIONS,
+                    LINUX_GUEST_CHUNK_ORDER,
+                    allocatable
+                );
+                return Err(VmxError::OutOfMemory("linux-guest-ram-fragmented"));
+            }
+        }
+
         let mut memory = Self {
             regions: Vec::new(),
             total_size: LINUX_GUEST_RAM_SIZE,
@@ -1548,6 +1774,25 @@ impl GuestMemory {
             crate::serial_println!("[SVM DEBUG] allocating chunk {}", index);
             let hpa = {
                 let mut pmm = PMM.lock();
+                // Per-chunk feasibility under the same hold: order 10 is
+                // the buddy maximum, so `allocate(10)` succeeds iff an
+                // order-10 block exists — exactly what
+                // `largest_free_order()` reports. Checking first turns a
+                // mid-sequence stall into the distinct 'fragmented'
+                // diagnosis while the pool can provably no longer serve;
+                // `GuestMemory::drop` frees the chunks already granted.
+                match pmm.largest_free_order() {
+                    Some(largest) if largest >= LINUX_GUEST_CHUNK_ORDER => {}
+                    largest => {
+                        crate::serial_println!(
+                            "[VM][LINUX] chunk {} refused: largest-free-order={:?} free-frames={}",
+                            index,
+                            largest,
+                            pmm.free_frames()
+                        );
+                        return Err(VmxError::OutOfMemory("linux-guest-ram-fragmented"));
+                    }
+                }
                 pmm.allocate(LINUX_GUEST_CHUNK_ORDER)
                     .ok_or(VmxError::OutOfMemory("linux-guest-ram"))?
             };
@@ -2025,6 +2270,9 @@ pub fn prepare_linux_guest() -> Result<PreparedLinuxGuest, VmxError> {
                 ept_4_level: true,
                 ept_write_back: true,
                 ept_ad_bits: false,
+                invept: false,
+                invept_single: false,
+                invept_all: false,
             }
         }
         Err(err) => return Err(err),
@@ -2043,6 +2291,9 @@ pub fn prepare_real_linux_guest_for_backend() -> Result<PreparedLinuxGuest, VmxE
         ept_4_level: true,
         ept_write_back: true,
         ept_ad_bits: false,
+        invept: false,
+        invept_single: false,
+        invept_all: false,
     };
     let payload = LinuxPayload::real().ok_or(VmxError::InvalidLinuxPayload("payload missing"))?;
     build_prepared_linux_guest(caps, payload)
@@ -2896,6 +3147,9 @@ pub fn init_bsp_probe() -> Result<VmxCapabilities, VmxError> {
         ept_4_level: (ept_vpid & EPT_CAP_4_LEVEL_WALK) != 0,
         ept_write_back: (ept_vpid & EPT_CAP_MEMORY_TYPE_WB) != 0,
         ept_ad_bits: (ept_vpid & EPT_CAP_AD_BITS) != 0,
+        invept: (ept_vpid & EPT_CAP_INVEPT) != 0,
+        invept_single: (ept_vpid & EPT_CAP_INVEPT_SINGLE) != 0,
+        invept_all: (ept_vpid & EPT_CAP_INVEPT_ALL) != 0,
     };
     crate::serial_println!(
         "[HYP] CPUID VMX: supported, revision={:#x}, true_ctls={}, ept={}, unrestricted_guest={}",
@@ -2905,6 +3159,30 @@ pub fn init_bsp_probe() -> Result<VmxCapabilities, VmxError> {
         caps.unrestricted_guest
     );
     Ok(caps)
+}
+
+/// Lane04 §9.6: CPUs known to be in VMX operation — the doorbell's
+/// remote-`vmclear` readiness gate.  `VMCLEAR` (and every other VMX
+/// instruction except `VMXON`) #UDs outside VMX operation, so the
+/// doorbell handler must refuse on a CPU that never executed VMXON —
+/// the initiator then quarantines the vCPU rather than freeing a VMCS
+/// that may still be current there.  Only BSP sets a bit today; per-AP
+/// VMXON is the documented boundary (`R0_5_COMMON_VIRTUALIZATION_ABI`
+/// §9.6 note).
+static VMX_OPERATION_CPUS: AtomicU64 = AtomicU64::new(0);
+
+/// Record that `cpu` has entered VMX operation (called by
+/// `init_bsp_vmxon` on success — and by any future per-AP VMXON path).
+pub(crate) fn note_vmx_operation(cpu: usize) {
+    if cpu < 64 {
+        VMX_OPERATION_CPUS.fetch_or(1u64 << cpu, Ordering::AcqRel);
+    }
+}
+
+/// Whether `cpu` is known to be in VMX operation — the doorbell
+/// `Vmclear` dispatch gate.
+pub(crate) fn vmx_operation_on(cpu: usize) -> bool {
+    cpu < 64 && (VMX_OPERATION_CPUS.load(Ordering::Acquire) & (1u64 << cpu)) != 0
 }
 
 pub fn init_bsp_vmxon() -> Result<(), VmxError> {
@@ -2948,6 +3226,7 @@ pub fn init_bsp_vmxon() -> Result<(), VmxError> {
         return Err(err);
     }
     state.vmxon_active = true;
+    note_vmx_operation(cpu_id);
     crate::serial_println!("[HYP] VMXON ok at phys {:#x}", vmxon_phys);
     Ok(())
 }
@@ -3003,6 +3282,13 @@ fn launch_smoke_guest_pinned() -> Result<(), VmxError> {
         state.active_guest = GuestKind::Smoke;
         state.uart.reset();
         state.linux_guest = None;
+        // §2.1: the smoke guest's policy is intercept-everything — the
+        // bitmaps carry the same coverage `unconditional I/O` +
+        // always-exit MSR delivered before, so the proc swap is a pure
+        // transport change. Contents are programmed (0xff fill) BEFORE
+        // the control word makes the maps authoritative — the ordering
+        // contract of `configure_vmcs_execution_controls`.
+        state.intercepts = Some(VmxInterceptBitmaps::intercept_all()?);
 
         configure_vmcs_host_state(
             state
@@ -3011,7 +3297,7 @@ fn launch_smoke_guest_pinned() -> Result<(), VmxError> {
                 .expect("vmx_stack was just set"),
         )?;
         configure_vmcs_guest_state()?;
-        configure_vmcs_execution_controls(caps, &ept)?;
+        configure_vmcs_execution_controls(caps, &ept, state.intercepts.as_ref())?;
         crate::serial_println!("[HYP] VMCS current on BSP, EPTP={:#x}", ept.eptp());
         state.guest_code = Some(guest_code);
         state.ept = Some(ept);
@@ -3099,6 +3385,11 @@ fn launch_linux_guest_smoke_pinned() -> Result<LinuxGuestSmokeReport, VmxError> 
         let layout = guest.layout();
         let stack = VmxRegion::new_zeroed("vmx-linux-stack")?;
         state.vmx_stack = Some(stack);
+        // §2.1: same intercept-everything policy as the smoke launch —
+        // the device model (UART/PIT/PIC/PCI/PS2/CMOS/ACPI-PM +
+        // `linux_msrs`) consumes every port/MSR exit, so 0xff maps
+        // reproduce the legacy coverage through the bitmap mechanism.
+        state.intercepts = Some(VmxInterceptBitmaps::intercept_all()?);
 
         configure_vmcs_host_state(
             state
@@ -3107,7 +3398,7 @@ fn launch_linux_guest_smoke_pinned() -> Result<LinuxGuestSmokeReport, VmxError> 
                 .expect("vmx_stack was just set"),
         )?;
         configure_vmcs_linux_guest_state(&layout)?;
-        configure_vmcs_execution_controls(caps, &guest.ept)?;
+        configure_vmcs_execution_controls(caps, &guest.ept, state.intercepts.as_ref())?;
         state.uart.reset();
         state.uart2.reset();
         // Probe + init the machine's second 16550 for the COM2
@@ -3496,19 +3787,52 @@ fn configure_vmcs_linux_guest_state(layout: &LinuxGuestLayout) -> Result<(), Vmx
     Ok(())
 }
 
-fn configure_vmcs_execution_controls(caps: VmxCapabilities, ept: &Ept) -> Result<(), VmxError> {
+/// §2.1 launch-prep control writer. `intercepts` names the bitmap
+/// pointer set the VMCS fields receive: `Some` arms
+/// `VMCS_CTRL_IO_BITMAP_A`/`_B`/`VMCS_CTRL_MSR_BITMAP` and swaps the
+/// primary proc word off `CPU_BASED_UNCOND_IO_EXITING` onto
+/// `use I/O bitmaps`/`use MSR bitmaps`
+/// (`intercept_bitmaps::vmx_bitmap_proc_bits` resolves the either/or);
+/// `None` keeps the legacy unconditional-I/O + always-exit-MSR word.
+///
+/// ORDERING: the pointer fields are written BEFORE the control word
+/// that makes them authoritative — a VMCS that consulted a still-zero
+/// field while bitmap mode stood would silently drop the exit coverage
+/// the maps carry. Both land in this same pre-`vmlaunch` write
+/// sequence, so no guest window can observe either half alone; the
+/// order is pinned so a later resume/reload path keeps the same
+/// fields-then-controls discipline.
+fn configure_vmcs_execution_controls(
+    caps: VmxCapabilities,
+    ept: &Ept,
+    intercepts: Option<&VmxInterceptBitmaps>,
+) -> Result<(), VmxError> {
     let pin = adjust_control(
         "pinbased",
         control_msr(caps, IA32_VMX_TRUE_PINBASED_CTLS, IA32_VMX_PINBASED_CTLS),
         0,
     )?;
+    // The armed pointer set: `intercepts` is the whole Vm/launch policy
+    // object — all three pages armed together or not at all — and the
+    // pure policy keeps `unconditional I/O` standing on any partial
+    // (0-address) pair rather than dropping coverage.
+    let (io_a, io_b, msr) = match intercepts {
+        Some(set) => (
+            set.io_bitmap_a_phys().as_u64(),
+            set.io_bitmap_b_phys().as_u64(),
+            set.msr_bitmap_phys().as_u64(),
+        ),
+        None => (0, 0, 0),
+    };
     let proc = adjust_control(
         "primary processor-based",
         control_msr(caps, IA32_VMX_TRUE_PROCBASED_CTLS, IA32_VMX_PROCBASED_CTLS),
         CPU_BASED_HLT_EXITING
             | CPU_BASED_CPUID_EXITING
-            | CPU_BASED_UNCOND_IO_EXITING
-            | CPU_BASED_ACTIVATE_SECONDARY_CONTROLS,
+            | CPU_BASED_ACTIVATE_SECONDARY_CONTROLS
+            | crate::arch::x86_64::intercept_bitmaps::vmx_bitmap_proc_bits(
+                io_a, io_b, msr,
+            ),
     )?;
     let secondary = adjust_control(
         "secondary processor-based",
@@ -3527,6 +3851,19 @@ fn configure_vmcs_execution_controls(caps: VmxCapabilities, ept: &Ept) -> Result
     )?;
 
     unsafe {
+        // Fields-then-controls (the ordering contract in the doc
+        // above): each pointer write is guarded by its own armed check
+        // so a `None`/`0` field is never named, and the proc word is
+        // the first write that can make the maps authoritative.
+        if io_a != 0 {
+            vmwrite_checked(VMCS_CTRL_IO_BITMAP_A, io_a, "io_bitmap_a")?;
+        }
+        if io_b != 0 {
+            vmwrite_checked(VMCS_CTRL_IO_BITMAP_B, io_b, "io_bitmap_b")?;
+        }
+        if msr != 0 {
+            vmwrite_checked(VMCS_CTRL_MSR_BITMAP, msr, "msr_bitmap")?;
+        }
         vmwrite_checked(VMCS_CTRL_PIN_BASED, pin as u64, "pinbased")?;
         vmwrite_checked(VMCS_CTRL_CPU_BASED, proc as u64, "procbased")?;
         vmwrite_checked(VMCS_CTRL_SECONDARY_CPU_BASED, secondary as u64, "secondary")?;
@@ -4533,6 +4870,9 @@ fn vmxoff_bsp() -> Result<(), VmxError> {
     state.guest_code = None;
     state.vmcs = None;
     state.vmx_stack = None;
+    // §2.1: the bitmap pages die with the loaded VMCS that named them —
+    // freed only after `vmxoff` (no session can consult them now).
+    state.intercepts = None;
     state.vmxon = None;
     state.uart.reset();
     state.uart2.reset();
@@ -4809,6 +5149,53 @@ pub(crate) unsafe fn vmclear_instruction(phys: u64) -> Result<(), VmxError> {
     if failed != 0 {
         return Err(VmxError::VmxInstructionFailed {
             instruction: "vmclear",
+            error: 0,
+        });
+    }
+    Ok(())
+}
+
+/// §9.5/lane04: execute `INVEPT` for a retired EPTP.
+///
+/// `ty` is the [`InveptType`] encoding (1 = single-context — the chosen
+/// form, the descriptor names exactly the retiring EPTP; 2 = all-context
+/// — the recorded fallback). The descriptor is the architected 128-bit
+/// operand `{EPTP, reserved=0}` (SDM Vol. 3C §28.3.3.1 / INVEPT): the
+/// high qword must be zero.
+///
+/// Unlike `vmclear`, INVEPT does **not** require the executing CPU to be
+/// in VMX operation — it is legal in VMX root operation and outside VMX
+/// operation entirely (only VMX non-root execution VM-fails). That is
+/// what makes the §9.5 doorbell safe: a remote CPU in the flush set
+/// executes this in its IPI handler without any VMXON bookkeeping on the
+/// teardown side. Executed on each CPU of the run-history mask because
+/// EPT-derived translations are cached per logical processor.
+///
+/// # Safety
+/// `eptp` must be the EPTP value the retiring `Ept` carried (the same
+/// `ept.eptp()` the VMCS field was written with); the instruction is
+/// privileged and faults outside the kernel's CPL-0/VMX context.
+pub(crate) unsafe fn invept_instruction(ty: InveptType, eptp: u64) -> Result<(), VmxError> {
+    let failed: u8;
+    #[repr(align(16))]
+    struct InveptDescriptor {
+        eptp: u64,
+        reserved: u64,
+    }
+    let descriptor = InveptDescriptor { eptp, reserved: 0 };
+    unsafe {
+        asm!(
+            "invept {ty}, [{descriptor}]",
+            "setna {failed}",
+            ty = in(reg) ty.as_u64(),
+            descriptor = in(reg) &descriptor,
+            failed = lateout(reg_byte) failed,
+            options(nostack)
+        );
+    }
+    if failed != 0 {
+        return Err(VmxError::VmxInstructionFailed {
+            instruction: "invept",
             error: 0,
         });
     }
