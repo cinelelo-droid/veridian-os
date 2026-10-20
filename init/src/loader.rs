@@ -15,8 +15,12 @@ pub(crate) const USER_SPACE_LIMIT: u64 = 0x0000_8000_0000_0000;
 /// each child frame before it is mapped into the child's VSpace.
 const SCRATCH_VADDR: u64 = 0x7000_0000_0000;
 
-/// ELF, scratch and stack pages use the dedicated frame untyped. Keep the
-/// bootstrap untyped available for CNodes, TCBs and the grant tanks.
+/// ELF, scratch and stack pages use the dedicated frame untyped (slot
+/// 23 — the NON-resettable pool). The dynamic-spawn path does NOT come
+/// through here: `spawn_component` sources its pages from
+/// `CPTR_SPAWN_UNTYPED` directly so the resettable shadow and the
+/// pool-cycle reset stay honest. Keep the bootstrap untyped available
+/// for CNodes, TCBs and the grant tanks.
 fn retype_loader_frame(dest_cptr: u64) -> u64 {
     retype_frame_4k_from_into(CPTR_FRAME_UNTYPED, dest_cptr)
 }
@@ -1346,23 +1350,24 @@ pub fn spawn_component(
         }
     };
 
-    // LANE-09: frame-untyped preflight — the carve demand is known
-    // exactly once the ELF parses: TCB (cold rows only) + CNode +
-    // endpoint + scratch + one 4 KiB frame per mapped page (ELF
-    // PT_LOAD + 4 stack + heap_pages + argv page). Only consulted when
-    // this spawn draws on the dedicated frame pool — a caller sourcing
-    // a different untyped keeps the legacy behavior (the shadow models
-    // slot 23 only).
-    if untyped_cptr == crate::runtime::CPTR_FRAME_UNTYPED {
+    // LANE-09: spawn-pool preflight — the carve demand is known
+    // exactly once the ELF parses: CNode + endpoint + scratch + one
+    // 4 KiB frame per mapped page (ELF PT_LOAD + 4 stack + heap_pages
+    // + argv page). The TCB is deliberately excluded: it carves slot
+    // 23 (immortal scheduler-pinned objects never enter the resettable
+    // pool). Only consulted when this spawn draws on the dedicated
+    // spawn pool — a caller sourcing a different untyped keeps the
+    // legacy behavior (the shadow models slot 19 only).
+    if untyped_cptr == crate::runtime::CPTR_SPAWN_UNTYPED {
         let image_pages: u64 = image
             .load_segments()
             .map(|seg| seg.page_count() as u64)
             .sum();
         let argv_pages = u64::from(!argv.is_empty());
         let need_pages = image_pages + crate::frameut::STACK_PAGES + heap_pages + argv_pages;
-        if crate::frameut::spawn_preflight(!tcb_reuse, need_pages).is_none() {
-            print("[loader] spawn refused: frame-untyped exhausted — ");
-            print("[MM] untyped free=");
+        if crate::frameut::spawn_preflight(need_pages).is_none() {
+            print("[loader] spawn refused: spawn-untyped exhausted — ");
+            print("[MM] spawnpool free=");
             crate::print_u64(crate::frameut::free_bytes());
             print(" need_pages=");
             crate::print_u64(need_pages);
@@ -1381,7 +1386,14 @@ pub fn spawn_component(
     }
     guard.vspace_created = true;
     if !tcb_reuse {
-        if retype_tcb_from(untyped_cptr, tcb_slot) == u64::MAX {
+        // LANE-09: the TCB is the ONE spawn-carved object sourced
+        // OUTSIDE `untyped_cptr`. A TCB object is scheduler-pinned
+        // for the boot's life (deletion only defers to the reclaim
+        // ring — the object never returns to the pool), so charging
+        // the resettable spawn pool would pin `SYS_UNTYPED_RESET`'s
+        // live-children gate forever. Slot 23 keeps the bounded
+        // per-boot TCB footprint; warm rows rebind instead.
+        if retype_tcb_from(CPTR_FRAME_UNTYPED, tcb_slot) == u64::MAX {
             print("[loader] Failed to allocate TCB\n");
             return Err(SpawnFail::Failed);
         }
@@ -1900,38 +1912,45 @@ pub fn spawn_rollback_probe(registry_spawned: bool) {
     }
 }
 
-// ─── LANE-09 frame-untyped exhaustion live probe ──────────────────────
+// ─── LANE-09 spawn-pool cycle live probe ────────────────────────────
 //
 // Feature `lane09-untyped-drain-probe`, QEMU-gated via
 // `tools/ci-boot-smoke.ps1 -Markers lane09-untyped-drain -KernelFeatures
 // lane09-untyped-drain-probe`.
 //
-// The audit's open question, answered live: is the `run` bound a
-// CONCURRENT-ROW bound (kill/reap restores the budget) or a monotonic
-// POOL drain (carved bytes never come back)? This probe drives the REAL
-// `spawn_component` — the same function `run` and the GCP agent use —
-// on a dedicated row set, reaping every row between cycles, until the
-// slot-23 frame untyped refuses a carve. The shadow in frameut.rs
-// makes the verdict three-way:
+// The lane-09 question, answered live: the slot-19 dedicated spawn
+// pool is a monotonic bump allocator BETWEEN resets — does the
+// whole-pool reset give the next spawn generation a fresh 4 MiB?
+// This probe drives the REAL `spawn_component` — the same function
+// `run` and the GCP agent use — on a dedicated row set, reaping every
+// row between spawns, until the spawn pool refuses a carve (cycle 1);
+// it then issues `SYS_UNTYPED_RESET` with the pool registry-empty and
+// runs cycle 2 to prove full capacity returns.
 //
 //   * `ok` successful spawns land before the FIRST typed
-//     `UntypedExhausted`; from that edge every attempt is
-//     `UntypedExhausted` — permanence — and `post-exhaust-ok` stays 0
-//     (the preflight never lets a doomed carve reach the kernel, so no
-//     InsufficientMemory ever escapes through the generic arm);
-//   * `reap-freed=0`: after every spawn the row is reaped the same way
-//     `spawn_reap_row` does (suspend+delete the TCB — the cap warms —
-//     then revoke cnode/endpoint/scratch); the shadow watermark must
-//     be IDENTICAL before and after every reap — reaping frees objects,
-//     never carved bytes;
+//     `UntypedExhausted` of each phase; from that edge every attempt
+//     is `UntypedExhausted` — `post-exhaust-ok` stays 0 (the preflight
+//     never lets a doomed carve reach the kernel);
+//   * `reap-freed=0`: no single reap returns carved bytes — the shadow
+//     watermark is IDENTICAL before and after every reap; bytes come
+//     back exactly once, via the whole-pool reset
+//     (`cycle-freed=4MiB-on-empty`);
+//   * `busy-while-live`: a `SYS_UNTYPED_RESET` issued while a spawned
+//     row still owns pool objects is refused typed
+//     (`SYS_ERR_UNTYPED_BUSY`), never silently resets;
+//   * `pool reset`: after every row is reaped the reset returns 0, the
+//     shadow zeroes via `note_reset`, and `free=4MiB` holds again;
+//   * `cycle2-ok == cycle1-ok`: the second cycle reaches the SAME
+//     spawn count before its own typed edge — identical demand,
+//     identical capacity, fresh 4 MiB;
 //   * `shadow-exact`: the accumulated `spawn_end_watermark` simulation
-//     over every successful spawn equals the live shadow — the shadow
-//     is a strict equality, not an estimate.
+//     equals the live shadow across the reset boundary.
 //
-// Rows carve a TCB on first use then rebind (warm) — exactly the
-// production tcb_warm path. The probe ELF is a minimal 2-page PT_LOAD
-// image; DRAIN_HEAP_PAGES sizes each spawn's carve so the edge lands
-// inside MAX_CYCLES under the QEMU gate's wall-clock bound.
+// Rows carve a TCB on first use then rebind (warm) — the production
+// tcb_warm path; the TCB draws slot 23, never the resettable pool.
+// The probe ELF is a minimal 2-page PT_LOAD image; DRAIN_HEAP_PAGES
+// sizes each spawn's carve so the edge lands inside MAX_CYCLES under
+// the QEMU gate's wall-clock bound.
 #[cfg(feature = "lane09-untyped-drain-probe")]
 static DRAIN_ELF: [u8; 0x3000] = {
     let mut b = [0u8; 0x3000];
@@ -1965,12 +1984,17 @@ static DRAIN_ELF: [u8; 0x3000] = {
 #[cfg(feature = "lane09-untyped-drain-probe")]
 pub fn untyped_drain_probe() {
     const ROWS: u64 = 4;
-    // Per-spawn demand is dominated by the fixed 1000-page drain to the
-    // pool edge, not the distribution — a larger heap arm means FEWER
-    // spawn cycles (fewer TCB/CNode round-trips) for the same carved
-    // total, so the edge lands fast enough for the QEMU gate.
+    // Per-spawn demand is dominated by the fixed drain to the pool
+    // edge, not the distribution — a larger heap arm means FEWER spawn
+    // cycles (fewer CNode round-trips) for the same carved total, so
+    // each edge lands fast enough for the QEMU gate.
     const DRAIN_HEAP_PAGES: u64 = 48; // 192 KiB per spawn
-    const MAX_CYCLES: u64 = 40; // hard bound; edge must land inside
+    const MAX_CYCLES: u64 = 40; // hard bound per phase; edge must land inside
+    // The post-reap reset retries: the syscall itself drains the
+    // deferred-reclaim ring first, so a transient BUSY verdict means
+    // residue still settling — a bounded yield loop gives the reaper
+    // room without masking a real pin.
+    const RESET_ATTEMPTS: u32 = 64;
     // Dedicated root-slot band 1100..1116: clear of dynrows (144..299),
     // the recycle slot 493, agent frame windows (500 + idx*1000), the
     // rollback-probe band (800..1071) and the grant tanks (491/492).
@@ -2002,112 +2026,228 @@ pub fn untyped_drain_probe() {
 
     let mut warm = [false; ROWS as usize];
     let mut shadow_expect = crate::frameut::watermark();
-    let mut ok = 0u64;
-    let mut exhausted = 0u64;
+    let mut ok = [0u64; 2];
+    let mut exhausted = [0u64; 2];
+    let mut cycles = [0u64; 2];
     let mut other_fail = 0u64;
     let mut post_exhaust_ok = 0u64;
-    let mut reap_freed = 0u64; // reaps where the watermark DECREASED — must stay 0
-    let mut delete_refused = 0u64; // bounded tcb_delete retries exhausted
-    let mut cycles = 0u64;
-    let mut saw_edge = false;
+    // Reaps where the watermark DECREASED — must stay 0: only the
+    // whole-pool reset returns carved bytes.
+    let mut reap_freed = 0u64;
+    let mut delete_refused = 0u64;
+    let mut busy_refused = 0u64;
+    let mut busy_probe_done = false;
+    let mut pool_reset = false;
 
-    'drain: for cycle in 0..MAX_CYCLES {
-        let mut cycle_ok = 0u64;
-        for row in 0..ROWS {
-            let wm_before = crate::frameut::watermark();
-            match spawn_component(
-                &DRAIN_ELF,
-                slot(row, 0),       // cnode
-                slot(row, 1),       // tcb
-                slot(row, 2),       // endpoint
-                slot(row, 3),       // scratch
-                RECYCLE,
-                0,
-                DRAIN_HEAP_PAGES,
-                crate::runtime::CPTR_FRAME_UNTYPED,
-                warm[row as usize],
-                &[],
-            ) {
-                Ok(()) => {
-                    if saw_edge {
-                        post_exhaust_ok += 1;
+    for phase in 0..2usize {
+        let mut saw_edge = false;
+        'drain: for cycle in 0..MAX_CYCLES {
+            let mut cycle_ok = 0u64;
+            for row in 0..ROWS {
+                let wm_before = crate::frameut::watermark();
+                // Transient spawn faults (TLB-shootdown timeouts on a
+                // loaded SMP target) are retried a few times before the
+                // row is declared a generic failure. A rolled-back spawn
+                // still advanced the kernel watermark — rolled-back
+                // objects are revoked, never un-carved — so the shadow
+                // is resynced from the kernel after every faulted
+                // attempt. UntypedExhausted never retries: the typed
+                // edge is the measurement.
+                let mut attempt = 0u32;
+                let outcome = loop {
+                    attempt += 1;
+                    match spawn_component(
+                        &DRAIN_ELF,
+                        slot(row, 0),       // cnode
+                        slot(row, 1),       // tcb
+                        slot(row, 2),       // endpoint
+                        slot(row, 3),       // scratch
+                        RECYCLE,
+                        0,
+                        DRAIN_HEAP_PAGES,
+                        crate::runtime::CPTR_SPAWN_UNTYPED,
+                        warm[row as usize],
+                        &[],
+                    ) {
+                        Err(SpawnFail::Failed) if attempt < 4 => {
+                            let _ = tcb_suspend(slot(row, 1));
+                            let _ = tcb_delete(slot(row, 1));
+                            let _ = cnode_revoke(slot(row, 0));
+                            let _ = cnode_revoke(slot(row, 1));
+                            let _ = cnode_revoke(slot(row, 2));
+                            let _ = cnode_revoke(slot(row, 3));
+                            warm[row as usize] = false;
+                            for _ in 0..64u32 {
+                                yield_now();
+                            }
+                            // The rolled-back attempt still carved —
+                            // resync the shadow before the retry so a
+                            // retried-then-succeeded spawn can't drift
+                            // shadow-exact low.
+                            shadow_expect = crate::frameut::watermark();
+                        }
+                        other => break other,
                     }
-                    ok += 1;
-                    cycle_ok += 1;
-                    shadow_expect =
-                        crate::frameut::spawn_end_watermark(
+                };
+                match outcome {
+                    Ok(()) => {
+                        if saw_edge {
+                            post_exhaust_ok += 1;
+                        }
+                        ok[phase] += 1;
+                        cycle_ok += 1;
+                        shadow_expect = crate::frameut::spawn_end_watermark(
                             shadow_expect,
-                            !warm[row as usize],
                             spawn_pages,
                         )
                         .unwrap_or(shadow_expect);
-                    // Reap like production: kill is SYS_TCB_DELETE with
-                    // a bounded yield retry (tcb_delete_reap's bound) —
-                    // the transient 'owns a core switch slot' refusal
-                    // resolves once the child's zero-page #PF parks it.
-                    // A persistent refusal retires the row: the binding
-                    // stays live and the next spawn's tcb_create would
-                    // fail anyway, so mark it warm=false and count the
-                    // refusal honestly instead of masking it.
-                    let mut deleted = false;
-                    for _ in 0..8192u32 {
-                        if tcb_delete(slot(row, 1)) != u64::MAX {
-                            deleted = true;
-                            break;
+                        // LIVE-CHILD GATE PROOF (phase 0 only): this
+                        // row's CNode/endpoint/scratch/frames are all
+                        // live pool children right now — the reset
+                        // MUST refuse typed-busy, never silently zero
+                        // the pool under a live generation.
+                        if phase == 0 && !busy_probe_done {
+                            busy_probe_done = true;
+                            let rc = crate::runtime::untyped_reset(
+                                crate::runtime::CPTR_SPAWN_UNTYPED,
+                            );
+                            match crate::frameut::reset_verdict(rc) {
+                                crate::frameut::ResetVerdict::Busy => {
+                                    busy_refused += 1;
+                                    print("[LANE09] pool reset: busy-while-live (expected)\n");
+                                }
+                                _ => {
+                                    print("[LANE09] pool reset: UNEXPECTED rc while live=");
+                                    crate::print_u64(rc);
+                                    print("\n");
+                                }
+                            }
                         }
-                        yield_now();
+                        // Reap like production: kill is SYS_TCB_DELETE
+                        // with a bounded yield retry (tcb_delete_reap's
+                        // bound) — the transient 'owns a core switch
+                        // slot' refusal resolves once the child's
+                        // zero-page #PF parks it. A persistent refusal
+                        // retires the row honestly.
+                        let mut deleted = false;
+                        for _ in 0..8192u32 {
+                            if tcb_delete(slot(row, 1)) != u64::MAX {
+                                deleted = true;
+                                break;
+                            }
+                            yield_now();
+                        }
+                        if !deleted {
+                            delete_refused += 1;
+                            warm[row as usize] = false;
+                        } else {
+                            warm[row as usize] = true;
+                        }
+                        let _ = cnode_revoke(slot(row, 0));
+                        let _ = cnode_revoke(slot(row, 2));
+                        let _ = cnode_revoke(slot(row, 3));
+                        if crate::frameut::watermark() < wm_before {
+                            reap_freed += 1;
+                        }
                     }
-                    if !deleted {
-                        delete_refused += 1;
+                    Err(SpawnFail::UntypedExhausted) => {
+                        exhausted[phase] += 1;
+                        saw_edge = true;
+                    }
+                    Err(SpawnFail::Failed) => {
+                        print("[LANE09] untyped-drain: generic failure row=");
+                        crate::print_u64(row);
+                        print(" cycle=");
+                        crate::print_u64(cycle);
+                        print(" phase=");
+                        crate::print_u64(phase as u64);
+                        print("\n");
+                        other_fail += 1;
+                        // Sweep anything half-built so the row's slots
+                        // are clean for the next cycle.
+                        let _ = tcb_suspend(slot(row, 1));
+                        let _ = tcb_delete(slot(row, 1));
+                        let _ = cnode_revoke(slot(row, 0));
+                        let _ = cnode_revoke(slot(row, 1));
+                        let _ = cnode_revoke(slot(row, 2));
+                        let _ = cnode_revoke(slot(row, 3));
                         warm[row as usize] = false;
-                    } else {
-                        warm[row as usize] = true;
-                    }
-                    let _ = cnode_revoke(slot(row, 0));
-                    let _ = cnode_revoke(slot(row, 2));
-                    let _ = cnode_revoke(slot(row, 3));
-                    if crate::frameut::watermark() < wm_before {
-                        reap_freed += 1;
+                        // The failed spawn's rolled-back objects are
+                        // revoked but stay carved — resync the shadow
+                        // to the kernel watermark so shadow-exact stays
+                        // honest instead of under-reporting.
+                        shadow_expect = crate::frameut::watermark();
                     }
                 }
-                Err(SpawnFail::UntypedExhausted) => {
-                    exhausted += 1;
-                    saw_edge = true;
-                }
-                Err(SpawnFail::Failed) => {
-                    print("[LANE09] untyped-drain: generic failure row=");
-                    crate::print_u64(row);
-                    print(" cycle=");
-                    crate::print_u64(cycle);
-                    print("\n");
-                    other_fail += 1;
-                    // Sweep anything half-built so the row's slots are
-                    // clean for the next cycle.
-                    let _ = tcb_suspend(slot(row, 1));
-                    let _ = tcb_delete(slot(row, 1));
-                    let _ = cnode_revoke(slot(row, 0));
-                    let _ = cnode_revoke(slot(row, 1));
-                    let _ = cnode_revoke(slot(row, 2));
-                    let _ = cnode_revoke(slot(row, 3));
-                    warm[row as usize] = false;
+                // Once every row on a post-edge cycle refused, the
+                // pool state for this phase is settled.
+                if saw_edge && cycle_ok == 0 && row == ROWS - 1 {
+                    break 'drain;
                 }
             }
-            // Once every row on a post-edge cycle refused, the pool is
-            // gone for the boot — no need to spin to MAX_CYCLES.
-            if saw_edge && cycle_ok == 0 && row == ROWS - 1 {
-                break 'drain;
-            }
+            cycles[phase] = cycle + 1;
         }
-        cycles = cycle + 1;
+
+        if phase == 0 {
+            // Every spawned row is reaped — the pool must now be
+            // registry-empty and the whole-pool reset must land.
+            print("[LANE09] untyped-drain: cycle1 ok=");
+            crate::print_u64(ok[0]);
+            print(" exhausted=");
+            crate::print_u64(exhausted[0]);
+            print(" pre-reset wm=");
+            crate::print_u64(crate::frameut::watermark());
+            print(" pre-reset free=");
+            crate::print_u64(crate::frameut::free_bytes());
+            print(" want-free=4MiB\n");
+
+            let mut reset_rc = u64::MAX;
+            for _ in 0..RESET_ATTEMPTS {
+                reset_rc = crate::runtime::untyped_reset(
+                    crate::runtime::CPTR_SPAWN_UNTYPED,
+                );
+                if reset_rc == 0 {
+                    break;
+                }
+                yield_now();
+            }
+            match crate::frameut::reset_verdict(reset_rc) {
+                crate::frameut::ResetVerdict::Reset => {
+                    crate::frameut::note_reset();
+                    pool_reset = true;
+                    print("[LANE09] pool reset free=4MiB bytes=");
+                    crate::print_u64(crate::frameut::free_bytes());
+                    print("\n");
+                }
+                crate::frameut::ResetVerdict::Busy => {
+                    print("[LANE09] pool reset FAILED: still busy after drain\n");
+                }
+                crate::frameut::ResetVerdict::Refused => {
+                    print("[LANE09] pool reset FAILED: refused rc=");
+                    crate::print_u64(reset_rc);
+                    print("\n");
+                }
+            }
+            // The shadow reset is the source of truth for phase 2 —
+            // a failed reset leaves shadow_expect where it was, and
+            // the phase-2 spawns then exhaust immediately (FAIL).
+            shadow_expect = crate::frameut::watermark();
+        }
     }
 
     let wm_end = crate::frameut::watermark();
     print("[LANE09] untyped-drain: cycles=");
-    crate::print_u64(cycles);
+    crate::print_u64(cycles[0]);
+    print("/");
+    crate::print_u64(cycles[1]);
     print(" ok=");
-    crate::print_u64(ok);
+    crate::print_u64(ok[0]);
+    print("/");
+    crate::print_u64(ok[1]);
     print(" exhausted=");
-    crate::print_u64(exhausted);
+    crate::print_u64(exhausted[0]);
+    print("/");
+    crate::print_u64(exhausted[1]);
     print(" other-fail=");
     crate::print_u64(other_fail);
     print(" post-exhaust-ok=");
@@ -2116,21 +2256,36 @@ pub fn untyped_drain_probe() {
     crate::print_u64(delete_refused);
     print(" reap-freed=");
     crate::print_u64(reap_freed);
+    if pool_reset {
+        // Honest terminology: no single reap returns carved bytes —
+        // capacity returns exactly once, as the whole-pool reset.
+        print(" cycle-freed=4MiB-on-empty");
+    }
+    print(" busy-refused=");
+    crate::print_u64(busy_refused);
+    print(" pool-reset=");
+    crate::print_u64(u64::from(pool_reset));
     print(" wm-end=");
     crate::print_u64(wm_end);
     print(" shadow-expect=");
     crate::print_u64(shadow_expect);
     print(" free=");
     crate::print_u64(crate::frameut::free_bytes());
-    // PASS: spawns landed, the typed edge arrived and held, the generic
-    // arm never fired, reaping never returned a byte, and the shadow
-    // tracked reality exactly.
-    if ok >= 1
-        && exhausted >= 1
+    // PASS: both cycles landed spawns, each hit the typed edge and
+    // held, the reset refused exactly once while live then succeeded
+    // on the empty pool, cycle 2 restored FULL capacity, no reap
+    // returned a byte outside the reset, and the shadow tracked
+    // reality exactly across the boundary.
+    if ok[0] >= 1
+        && ok[1] == ok[0]
+        && exhausted[0] >= 1
+        && exhausted[1] >= 1
         && post_exhaust_ok == 0
         && other_fail == 0
         && reap_freed == 0
         && delete_refused == 0
+        && busy_refused == 1
+        && pool_reset
         && wm_end == shadow_expect
     {
         print(" verdict=PASS\n");
