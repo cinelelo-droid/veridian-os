@@ -699,22 +699,32 @@ delegation-scoped ordering (children revoked in-scope, unswept foreign
 slots do not pin).
 
 **Named deviations accepted as environment-bound (recorded, not
-hidden):** §9.6 specifies a synchronous remote call (the TLB-shootdown
-doorbell discipline) for a `vmclear` whose `last_cpu` is another CPU;
-this kernel environment has no multi-AP execution, so the cross-CPU
-path quarantines instead — fail-closed, and now correctly *keeps* the
-object (F-14-A fix). The named deferrals of §7.4 stand unchanged: the
-forced-exit doorbell (§9.4 honest bound) and the per-CPU live-`Vm`
-count for a future VMXOFF/SVME-restore path (§9.6 extension).
+hidden):** the §9.6 synchronous remote call now exists —
+`vm_doorbell.rs` implements the request/ack discipline on its own
+vector (249) and the cross-CPU detach uses it. The residual boundary is
+narrower and explicit: a remote `vmclear` executes only on a CPU marked
+in VMX operation (`VMX_OPERATION_CPUS` — BSP today; per-AP VMXON
+bring-up is **not** a teardown step, recorded not hidden), and a remote
+SVM ASID scrub runs on any AP after the handler's lazy
+`EFER.SVME`/`VM_HSAVE_PA` programming. A doorbell that cannot execute —
+unanswered, or a VMX op on a non-VMXON CPU — records the error and the
+initiator quarantines, never frees (F-14-A semantics, kept). The named
+deferrals of §7.4 stand unchanged: the forced-exit doorbell for a
+*vCPU in flight* (§9.4 honest bound — the doorbell serves parked-vCPU
+retirement only) and the per-CPU live-`Vm` count for a future
+VMXOFF/SVME-restore path (§9.6 extension).
 
-**Evidence:** r01a host suite 980/0/19 + 19 doctests (neutral CWD,
+**Evidence:** r01a host suite 2092/0/19 + 19 doctests (neutral CWD,
 serial, `RUST_MIN_STACK=16777216`); kernel `cargo check` 0 errors on
-default, hypervisor-common, hypervisor-vmx, hypervisor-svm. Sidecars:
-`14.4.1-a4-conformance-fix.cmd.txt` and the per-step Phase 14
-sidecars. Host-gated claims remain host-gated: real `vmlaunch`/`vmrun`,
-INVEPT/SVM ASID flush, cross-CPU `vmclear`, and multi-AP teardown have
-no runtime evidence in this environment — the `ModelOnly` seam and the
-host harness exercise the real §9 state machine, not hardware.
+default, hypervisor-svm, hypervisor-vmx, hypervisor, and the
+linux-guest image set (`hypervisor-linux-smoke,linux-guest-96m,
+guest-control`). Sidecars: `14.4.1-a4-conformance-fix.cmd.txt` and the
+per-step Phase 14 sidecars. Host-gated claims remain host-gated:
+`vmlaunch`/`vmrun` of object-model vCPUs is still host-gated (A3), so
+`ever_entered` cannot become true for a real backend vCPU in this
+environment — the INVEPT/ASID-scrub/cross-CPU doorbell mechanisms are
+real code paths exercised end-to-end only by the `ModelOnly`/doorbell
+test seams, not by live guest state.
 
 ---
 
@@ -1161,17 +1171,38 @@ EPTP-named page can then alias a later guest's translations there.
 *currency* (where the VMCS is current now), not *history* — which is
 why the two rules name two different sets:
 
-* **VMX:** `INVEPT`, single-context form naming the retired EPTP. With
-  VPID not enabled (today: only the `IA32_VMX_EPT_VPID_CAP` probe exists,
-  vmx.rs:71,2354-2368) each VM exit already invalidates EPT-derived
-  translations, so the `INVEPT` is belt-and-braces — it is still
-  specified so the rule survives a future VPID enablement.
+* **VMX:** `INVEPT`, **type 1 single-context** naming the retired EPTP
+  (`InveptType::SingleContext`, `invept_instruction`, vmx.rs) — the
+  type is chosen because the retirement targets exactly one EPT root;
+  the hardware-fallback ladder is single-context → all-context
+  (`InveptType::AllContext`, bit 26 of `IA32_VMX_EPT_VPID_CAP`) → **no
+  `INVEPT` at all (bit 20 clear) = the retirement fails and the
+  `GuestMemory` quarantines** — silently dropping the flush while
+  freeing the tables is the alias-a-future-guest shape this rule
+  exists to prevent, so unsupported `INVEPT` is fail-closed. With
+  VPID not enabled (today: only the `IA32_VMX_EPT_VPID_CAP` probe
+  exists, vmx.rs:71,2354-2368) each VM exit already invalidates
+  EPT-derived translations, so the `INVEPT` is belt-and-braces — it is
+  still specified so the rule survives a future VPID enablement.
 * **SVM:** the narrowest available ASID-scoped flush —
-  `VMCB_CONTROL_TLB_CONTROL` (`set_tlb_control`, svm.rs:1043) or
   flush-by-ASID where `SVM_FEATURE_FLUSH_BY_ASID` is present
-  (svm.rs:59,285) — issued for the retired ASID on each CPU of the named
-  flush set; the ASID is retired with its vCPU (§9.6), so the flush
-  precedes any reuse.
+  (`svm_asid_flush`, `VMEXIT_FLUSH_BY_ASID`), else the flush-entire-TLB
+  scrub (`VMEXIT_FLUSH_ALL`) — issued for **each** ASID of the retiring
+  `Vm` on each CPU of the named flush set (the `Svm` teardown arm issues
+  them directly on the current CPU; remote flush-set CPUs go through
+  the `vm_doorbell` `SvmAsidFlush` op, whose handler lazily programs
+  `EFER.SVME`/`VM_HSAVE_PA` before `VMEXIT` — legal on any 64-bit CPU,
+  no `VMXON`-style gate). `Npt::retire` runs before the table pages
+  free; `Ept::retire` marks the EPTP invalid on drop.
+* **Identity non-reuse (the allocator side of the flush rule).** ASIDs
+  come from the global `ASID_ALLOCATOR` (vm.rs): monotonic `alloc`, and
+  `retire` puts the identity on a retired list that `alloc` **never**
+  issues — reissue requires an explicit `commit` naming the exact
+  retired set, which is called only after every flush-set CPU has
+  scrubbed the retired values. Exhaustion (ASID space `0..asid_count`
+  with none retired) is `Err` at `Vcpu::create` — fail-closed, never a
+  silent wrap. The §9.3 rank order makes this safe: vCPU frees (rank 1)
+  retire the ASIDs, the `GuestMemory` flush (rank 3) commits them.
 
 **When evaluated: preflight, not the reaper.** A parked vCPU's guest root
 is memory, not load state — no CPU holds it active, so the
@@ -1201,14 +1232,27 @@ For a run vCPU the `vmclear` executes on the CPU recorded as the vCPU's
 * `last_cpu == current` — direct `vmclear` (the `vmclear_instruction`
   wrapper, vmx.rs:2456 precedent).
 * `last_cpu` is another CPU — a synchronous remote call through the
-  existing inter-processor doorbell discipline (the TLB-shootdown
-  coordinator's request/ack pattern): the request is posted, the remote
-  CPU executes `vmclear`, the teardown waits for the completion ack.
-  Bounded: the vCPU is `Parked`, so the remote CPU is not inside its
-  guest and services the call normally; the remote handler touches no
-  `CAP_SPACE`, so the `CAP_SPACE`-held teardown cannot deadlock it. The
-  remote CPU is necessarily in VMX operation — it ran a vCPU, and no
-  per-`Vm` `vmxoff` exists to have left that state.
+  **`vm_doorbell` coordinator** (vm_doorbell.rs — vector 249, the same
+  serialized publish/serve/ack pattern as the TLB-shootdown
+  coordinator, on a separate request word so a VMCS/EPTP request can
+  never alias a CR3 shootdown): the request is posted, the remote CPU's
+  vector-249 handler executes the op and acknowledges, the teardown
+  waits for the completion ack — including its error mask — before
+  freeing. Bounded: the vCPU is `Parked`, so the remote CPU is not
+  inside its guest and services the call normally; the remote handler
+  touches no `CAP_SPACE` and takes no lock, so the `CAP_SPACE`-held
+  teardown cannot deadlock it. **Readiness gate (the honest residual
+  boundary):** `vmclear` needs the remote CPU in VMX operation — the
+  handler checks `vmx_operation_on(cpu)` (recorded by `init_bsp_vmxon`;
+  only BSP is marked today). A remote CPU outside VMX operation records
+  an error bit; the initiator quarantines the vCPU rather than freeing
+  a VMCS that may still be current there. The §9.6 claim "the remote
+  CPU is necessarily in VMX operation — it ran a vCPU" holds *once a
+  vCPU has actually run there*; it does not license per-AP VMXON
+  bring-up as a teardown step — recorded, not hidden. SVM has no such
+  gate: a `Parked` VMCB is not current on any CPU, so no remote call is
+  needed at all (F-14-C); the per-ASID translation retirement is the
+  §9.5 `GuestMemory` flush below.
 
 Then the `Vmcs`/`VmxRegion` page is freed (the `Drop` precedent).
 

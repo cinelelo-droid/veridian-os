@@ -322,8 +322,6 @@ pub enum VmBackendState {
     #[cfg(feature = "hypervisor-svm")]
     Svm {
         caps: crate::arch::x86_64::svm::SvmCapabilities,
-        /// Next ASID to hand to a new `Vcpu` (1-based; 0 is host-reserved).
-        next_asid: u32,
         /// §2.1 intercept bitmap blocks (IOPM order-2, MSRPM order-1),
         /// named by every vCPU's VMCB `IOPM_BASE_PA`/`MSRPM_BASE_PA`.
         intercepts: crate::arch::x86_64::svm::SvmInterceptBitmaps,
@@ -384,7 +382,13 @@ pub enum GmemBackendState {
     #[cfg(feature = "hypervisor-vmx")]
     Vmx { ept: crate::arch::x86_64::vmx::Ept },
     #[cfg(feature = "hypervisor-svm")]
-    Svm { npt: crate::arch::x86_64::svm::Npt },
+    Svm {
+        npt: crate::arch::x86_64::svm::Npt,
+        /// Probed SVM caps — the §9.5 teardown needs `flush_by_asid`
+        /// (narrowest TLB_CONTROL selection) and `vmcb_clean` (scrub
+        /// VMCB program) after the owning `Vm` is already gone.
+        caps: crate::arch::x86_64::svm::SvmCapabilities,
+    },
 }
 
 /// §9.4/A3 sentinel written by the runner while it is resolving the `Vcpu`
@@ -573,6 +577,17 @@ pub struct GuestMemoryObject {
     /// copied here (and updated at every `run()` entry) so the flush can
     /// be issued even after the `Vm` object has been freed.
     pub flush_cpu_mask: AtomicU64,
+    /// §9.5/lane04: SVM ASIDs retired by detached vCPUs — recorded at
+    /// `free_vcpu` so the rank-4 flush can scrub each of them after the
+    /// owning `Vm` (and every `Vcpu`) is already gone.  Bounded by the
+    /// Vm's own `vcpu_table` capacity.
+    pub retired_asids: heapless::Vec<u32, MAX_VCPUS_PER_VM>,
+    /// §9.5 ordering pin: set ONLY by `teardown()` after the root's
+    /// invalidation executed on every CPU of `flush_cpu_mask` (or the
+    /// mask was empty — no translations could exist).  `free_gmem`
+    /// treats `false` as a hard stop: an unflushed root is quarantined,
+    /// never dropped into PMM reuse.
+    pub flush_committed: core::sync::atomic::AtomicBool,
     /// Backend payload (feature-gated; `ModelOnly` only in host tests).
     pub backend_state: GmemBackendState,
 }
@@ -659,7 +674,7 @@ impl GuestMemoryObject {
                     .map_err(|_| VmmError::InvalidMapping("ept map_4k failed"))?;
             }
             #[cfg(feature = "hypervisor-svm")]
-            GmemBackendState::Svm { npt } => {
+            GmemBackendState::Svm { npt, .. } => {
                 npt.map_4k(gpa, hpa, npt_perms)
                     .map_err(|_| VmmError::InvalidMapping("npt map_4k failed"))?;
             }
@@ -693,7 +708,7 @@ impl GuestMemoryObject {
                     .map_err(|_| VmmError::InvalidMapping("ept unmap_4k failed"))?;
             }
             #[cfg(feature = "hypervisor-svm")]
-            GmemBackendState::Svm { npt } => {
+            GmemBackendState::Svm { npt, .. } => {
                 npt.unmap_4k(gpa)
                     .map_err(|_| VmmError::InvalidMapping("npt unmap_4k failed"))?;
             }
@@ -706,36 +721,97 @@ impl GuestMemoryObject {
     }
 
     /// §9.5 `GuestMemory::teardown` — issue the guest-TLB flush for the
-    /// retired root on the run-CPU history mask.  The mask is accumulated
-    /// in `flush_cpu_mask` at every `run()` entry.  Real VMX/SVM flush
-    /// instructions are host-gated in A4; the broadcast simplification is
-    /// recorded as a log line.
-    pub fn teardown(&self) -> Result<(), &'static str> {
+    /// retired root on **every CPU of the run-CPU history mask**, then
+    /// mark the root retired and commit `flush_committed`.  Any failure
+    /// leaves `flush_committed` false — `free_gmem` must quarantine
+    /// rather than drop an unflushed root into PMM reuse (the stale
+    /// EPTP/ASID-alias UAF the §9 ordering exists to prevent).
+    ///
+    /// Ordering (pinned by `r05_vm_a4` source-pins):
+    ///   1. `execute_on_cpus` — INVEPT / ASID-scrub on the whole mask
+    ///      (the initiator's CPU is served in place; remote CPUs run the
+    ///      doorbell IPI handler);
+    ///   2. `retire()` marker on the backend root;
+    ///   3. `flush_committed = true`.
+    /// Only after step 3 may `free_gmem` remove the object — the `Drop`
+    /// impls of `Ept`/`Npt` then free the table pages into a PMM that
+    /// can no longer hand out a still-translated frame.
+    pub fn teardown(&mut self) -> Result<(), &'static str> {
         let mask = self
             .flush_cpu_mask
             .load(core::sync::atomic::Ordering::Acquire);
 
-        match &self.backend_state {
+        match &mut self.backend_state {
             GmemBackendState::ModelOnly => {
-                // ModelOnly: no real translations, just record the flush set.
+                // ModelOnly: no real translations — the flush set is
+                // recorded and the commit flag carries the ordering pin.
                 crate::serial_println!(
                     "[TEARDOWN] GuestMemory model flush mask={:#x}",
                     mask
                 );
+                self.flush_committed
+                    .store(true, core::sync::atomic::Ordering::Release);
                 Ok(())
             }
             #[cfg(feature = "hypervisor-vmx")]
-            GmemBackendState::Vmx { .. } => {
-                // §9.5: `INVEPT` single-context for the retired EPTP on
-                // each CPU of the mask.  Real VT-x runtime is host-gated
-                // in A4; quarantine and continue.
-                Err("VMX EPT flush (INVEPT) is host-gated in A4")
+            GmemBackendState::Vmx { ept } => {
+                // §9.5: `INVEPT` for the retired EPTP on each CPU of the
+                // mask.  Single-context (type 1) is the chosen form —
+                // the descriptor names exactly this EPTP; all-context
+                // is the recorded fallback.  No INVEPT form at all ⇒
+                // refuse: the root stays pinned unflushed (quarantine).
+                let Some(ty) = ept.invept_ty() else {
+                    return Err("VMX EPT teardown: cpu has no INVEPT form");
+                };
+                if mask != 0 {
+                    crate::vm_doorbell::execute_on_cpus(
+                        crate::vm_doorbell::DoorbellOp::Invept,
+                        ept.eptp(),
+                        ty.as_u64(),
+                        mask,
+                    )
+                    .map_err(|_| "VMX INVEPT doorbell failed")?;
+                }
+                ept.retire();
+                self.flush_committed
+                    .store(true, core::sync::atomic::Ordering::Release);
+                Ok(())
             }
             #[cfg(feature = "hypervisor-svm")]
-            GmemBackendState::Svm { .. } => {
-                // §9.5: ASID-scoped flush on each CPU of the mask.  Real
-                // SVM runtime is host-gated in A4.
-                Err("SVM NPT flush (VMCB TLB_CONTROL) is host-gated in A4")
+            GmemBackendState::Svm { npt, caps } => {
+                // §9.5 SVM: AMD has no INVEPT — the feasible equivalent
+                // is a `TLB_CONTROL` ASID flush, issued by the scrub
+                // guest VMRUN on each CPU of the mask for every retired
+                // ASID (`svm_flush_plan` narrows to one whole-TLB scrub
+                // per CPU when `flush_by_asid` is absent).
+                if mask != 0 && !self.retired_asids.is_empty() {
+                    crate::arch::x86_64::svm::ensure_asid_scrub_resources(
+                        caps.features.vmcb_clean,
+                    )
+                    .map_err(|_| "svm asid-scrub provisioning failed")?;
+                    let plan = svm_flush_plan(
+                        &self.retired_asids,
+                        mask,
+                        caps.features.flush_by_asid,
+                    );
+                    for &(cpu, asid) in plan.iter() {
+                        crate::vm_doorbell::execute_on_cpus(
+                            crate::vm_doorbell::DoorbellOp::SvmAsidFlush,
+                            asid as u64,
+                            0,
+                            1u64 << cpu,
+                        )
+                        .map_err(|_| "SVM ASID flush doorbell failed")?;
+                    }
+                    // Every retired ASID is now provably flushed on its
+                    // whole recorded run set — the allocator may reuse
+                    // it (freed-set-plus-flush rule).
+                    commit_retired_asids(&self.retired_asids);
+                }
+                npt.retire();
+                self.flush_committed
+                    .store(true, core::sync::atomic::Ordering::Release);
+                Ok(())
             }
             #[allow(unreachable_patterns)]
             _ => Err("no gmem backend compiled"),
@@ -1236,9 +1312,12 @@ impl VcpuObject {
             return Err("vCPU ever_entered but last_cpu is None");
         };
 
-        // §9.6: the vmclear/VMCB retirement must run on `last_cpu`.  In
-        // A4, cross-CPU remote execution is not implemented, so any
-        // `last_cpu != current_cpu` is quarantined and logged.
+        // §9.6: the vmclear/VMCB retirement must run on `last_cpu`.
+        // Cross-CPU: a synchronous `vm_doorbell` request IPI-quiesces
+        // the remote CPU — it executes the retirement op and
+        // acknowledges; only then may the object be freed.  A refused
+        // or failed request quarantines the vCPU (the remote CPU may
+        // hold VMX/SVM state that was not provably cleared).
         // L15: checked narrowing — a cpu index that somehow escapes u8
         // range must fail the detach, never wrap onto another CPU's slot.
         let current_cpu = match u8::try_from(crate::mm::tlb::current_cpu_index()) {
@@ -1246,7 +1325,42 @@ impl VcpuObject {
             Err(_) => return Err("vCPU detach: cpu index out of u8 range"),
         };
         if last_cpu != current_cpu {
-            return Err("vCPU cross-CPU detach not implemented in A4");
+            let remote_bit = 1u64 << last_cpu;
+            match &self.backend_state {
+                VcpuBackendState::ModelOnly => {
+                    crate::vm_doorbell::execute_on_cpus(
+                        crate::vm_doorbell::DoorbellOp::RetireContext,
+                        0,
+                        0,
+                        remote_bit,
+                    )
+                    .map_err(|_| "vCPU cross-CPU retire-context doorbell failed")?;
+                }
+                #[cfg(feature = "hypervisor-vmx")]
+                VcpuBackendState::Vmx { vmcs } => {
+                    // The remote CPU must be in VMX operation for
+                    // `vmclear` — `vmx_operation_on` gates it; any
+                    // other CPU records an error bit and this vCPU is
+                    // quarantined (the documented lane04 boundary:
+                    // per-AP VMXON is not yet a teardown step).
+                    crate::vm_doorbell::execute_on_cpus(
+                        crate::vm_doorbell::DoorbellOp::Vmclear,
+                        vmcs.phys().as_u64(),
+                        0,
+                        remote_bit,
+                    )
+                    .map_err(|_| "vCPU cross-CPU vmclear doorbell failed")?;
+                    return Ok(());
+                }
+                #[cfg(feature = "hypervisor-svm")]
+                VcpuBackendState::Svm { .. } => {
+                    // A `Parked` SVM vCPU's VMCB is never current on ANY
+                    // CPU after `vmexit` — nothing to quiesce; fall
+                    // through to the match (returns Ok).
+                }
+                #[allow(unreachable_patterns)]
+                _ => return Err("no vcpu backend compiled"),
+            }
         }
 
         match &mut self.backend_state {
@@ -1557,11 +1671,7 @@ pub(crate) fn provision_vm_state(probe: &BackendProbe) -> Result<VmBackendState,
                 // IOPM/MSRPM blocks every vCPU's VMCB will name.
                 let intercepts = crate::arch::x86_64::svm::SvmInterceptBitmaps::new()
                     .map_err(|_| VmmError::OutOfMemory("svm intercept bitmaps"))?;
-                return Ok(VmBackendState::Svm {
-                    caps,
-                    next_asid: 1,
-                    intercepts,
-                });
+                return Ok(VmBackendState::Svm { caps, intercepts });
             }
             #[cfg(not(feature = "hypervisor-svm"))]
             return Err(VmmError::BackendNotCompiled("svm backend not compiled"));
@@ -1591,9 +1701,14 @@ pub(crate) fn provision_gmem_state(probe: &BackendProbe) -> Result<GmemBackendSt
     match probe.backend {
         VmmBackend::Svm => {
             #[cfg(feature = "hypervisor-svm")]
-            return crate::arch::x86_64::svm::Npt::new()
-                .map(|npt| GmemBackendState::Svm { npt })
-                .map_err(|_| VmmError::OutOfMemory("npt root"));
+            {
+                let caps = probe
+                    .svm_caps
+                    .ok_or(VmmError::ProbeFailed("missing svm capabilities"))?;
+                return crate::arch::x86_64::svm::Npt::new()
+                    .map(|npt| GmemBackendState::Svm { npt, caps })
+                    .map_err(|_| VmmError::OutOfMemory("npt root"));
+            }
             #[cfg(not(feature = "hypervisor-svm"))]
             return Err(VmmError::BackendNotCompiled("svm backend not compiled"));
         }
@@ -1623,15 +1738,13 @@ pub(crate) fn provision_vcpu_state(vm: &mut VmObject) -> Result<VcpuBackendState
         VmBackendState::HostBitmaps { .. } => Ok(VcpuBackendState::ModelOnly),
         #[cfg(feature = "hypervisor-svm")]
         VmBackendState::Svm {
-            caps,
-            next_asid,
-            intercepts,
+            caps, intercepts, ..
         } => {
-            if *next_asid >= caps.asid_count {
-                return Err(VmmError::VcpuTableFull);
-            }
-            let asid = *next_asid;
-            *next_asid += 1;
+            // §9.5/lane04: ASIDs come from the GLOBAL allocator — a
+            // retired ASID is never re-issued until its §9.5 flush is
+            // committed (freed-set-plus-flush); exhaustion fails closed.
+            let asid = alloc_guest_asid(caps.asid_count)
+                .ok_or(VmmError::RegistryFull("svm asid allocator exhausted"))?;
             let mut vmcb = crate::arch::x86_64::svm::VmcbPage::new_zeroed()
                 .map_err(|_| VmmError::OutOfMemory("vmcb page"))?;
             vmcb
@@ -1691,4 +1804,179 @@ pub fn record_run_cpu(vm: &VmObject, gmem: &GuestMemoryObject, cpu: u8) {
 #[allow(dead_code)] // wired by the 14.4 teardown pass
 pub fn run_cpu_history(vm: &VmObject) -> u64 {
     vm.run_cpu_mask.load(Ordering::Acquire)
+}
+
+// ─── §9.5/lane04: guest-ASID allocator — freed-set-plus-flush ──────────
+//
+// The old per-`Vm` `next_asid` counter handed each new vCPU
+// `next_asid++` — two `Vm`s could hold the same ASID simultaneously,
+// and a freed `Vm`'s ASID could be re-issued while stale NPT
+// translations still tagged it on another CPU.  The allocator is now
+// GLOBAL and follows the freed-set-plus-flush contract:
+//
+//   * `alloc_guest_asid` — prefer a `retired` entry whose §9.5 flush
+//     has been committed (`committed == true`); otherwise the
+//     monotonic `next` cursor.  Exhaustion returns `None` — the caller
+//     fails closed (`RegistryFull`), never silently reuses.
+//   * `retire_asid` — called by `free_vcpu` for every detached SVM
+//     vCPU; the ASID enters the retired set with the `Vm`'s run-CPU
+//     history at retire time.
+//   * `commit_retired_asids` — called by `GuestMemory::teardown` ONLY
+//     after every `(cpu, asid)` doorbell flush succeeded; the entries
+//     become re-issuable.  A teardown that quarantines leaves them
+//     uncommitted — the ASID is never reused (bounded leak, fail-
+//     closed), which is the exact safety property §9.5 requires.
+//
+// The whole allocator is pure bookkeeping — it compiles for host tests
+// (`r05_vm_a4` allocator non-reuse pin) under `cfg(test)` and for real
+// provisioning under `hypervisor-svm`.
+
+#[cfg(any(test, feature = "hypervisor-svm"))]
+mod asid_alloc {
+    use super::{Mutex, MAX_VCPUS};
+
+    /// One retired ASID awaiting (or past) its §9.5 flush.
+    #[derive(Debug, Clone, Copy)]
+    pub struct RetiredAsid {
+        pub asid: u32,
+        /// Run-CPU history recorded at retire time — the flush set the
+        /// teardown must cover before `committed` may be set.
+        pub flush_cpu_mask: u64,
+        pub committed: bool,
+    }
+
+    pub struct AsidAllocator {
+        /// Monotonic cursor — the NEVER-reissued part of the space.
+        /// ASID 0 is host-reserved; guest ASIDs start at 1.
+        next: u32,
+        /// Exclusive upper bound (CPUID `0x8000000A.EBX`).
+        limit: u32,
+        /// Retired set: entries become re-issuable only after their
+        /// flush commits.
+        retired: heapless::Vec<RetiredAsid, MAX_VCPUS>,
+    }
+
+    impl AsidAllocator {
+        const fn new() -> Self {
+            Self {
+                next: 1,
+                limit: 0,
+                retired: heapless::Vec::new(),
+            }
+        }
+    }
+
+    static ASID_ALLOCATOR: Mutex<AsidAllocator> = Mutex::new(AsidAllocator::new());
+
+    /// Allocate a guest ASID.  `limit` is the probed `asid_count`
+    /// (identical on every call for a given CPU — homogeneous probe);
+    /// the first call pins it.  Returns `None` when no committed-free
+    /// entry exists AND the monotonic space is exhausted.
+    pub fn alloc(limit: u32) -> Option<u32> {
+        let mut alloc = ASID_ALLOCATOR.lock();
+        if alloc.limit == 0 {
+            alloc.limit = limit;
+        }
+        // Reuse gate: only a flush-COMMITTED retired ASID may be
+        // re-issued — an uncommitted entry still has live translations
+        // somewhere in its flush set.
+        if let Some(pos) = alloc.retired.iter().position(|r| r.committed) {
+            return Some(alloc.retired.remove(pos).asid);
+        }
+        if alloc.next < alloc.limit {
+            let asid = alloc.next;
+            alloc.next += 1;
+            return Some(asid);
+        }
+        None
+    }
+
+    /// Record `asid` retired with the flush set it must be scrubbed on
+    /// before reuse.  Infallible in practice (bounded by `MAX_VCPUS`);
+    /// a full table fails closed the same way — the ASID is simply
+    /// never re-issued.
+    pub fn retire(asid: u32, flush_cpu_mask: u64) {
+        let mut alloc = ASID_ALLOCATOR.lock();
+        let _ = alloc.retired.push(RetiredAsid {
+            asid,
+            flush_cpu_mask,
+            committed: false,
+        });
+    }
+
+    /// Mark `asids` flush-committed — callable only from
+    /// `GuestMemory::teardown` after every doorbell flush succeeded.
+    pub fn commit(asids: &[u32]) {
+        let mut alloc = ASID_ALLOCATOR.lock();
+        for &asid in asids {
+            if let Some(entry) = alloc.retired.iter_mut().find(|r| r.asid == asid) {
+                entry.committed = true;
+            }
+        }
+    }
+
+    /// Host-test introspection: `(next, retired_len, uncommitted_len)`.
+    #[cfg(test)]
+    pub fn snapshot() -> (u32, usize, usize) {
+        let alloc = ASID_ALLOCATOR.lock();
+        (
+            alloc.next,
+            alloc.retired.len(),
+            alloc.retired.iter().filter(|r| !r.committed).count(),
+        )
+    }
+
+    /// Host-test seam: clean slate per test.
+    #[cfg(test)]
+    pub fn reset() {
+        *ASID_ALLOCATOR.lock() = AsidAllocator::new();
+    }
+
+    /// Whether `asid` is currently re-issuable (committed) — test pin.
+    #[cfg(test)]
+    pub fn is_committed(asid: u32) -> bool {
+        ASID_ALLOCATOR
+            .lock()
+            .retired
+            .iter()
+            .any(|r| r.asid == asid && r.committed)
+    }
+}
+
+#[cfg(any(test, feature = "hypervisor-svm"))]
+pub(crate) use asid_alloc::{alloc as alloc_guest_asid, commit as commit_retired_asids, retire as retire_asid};
+
+#[cfg(test)]
+pub(crate) use asid_alloc::{is_committed as test_asid_committed, reset as reset_asid_allocator, snapshot as asid_allocator_snapshot};
+
+/// §9.5 SVM flush plan — the (cpu, asid) work list the GuestMemory
+/// teardown drives through the doorbell.  With `FlushByASID` each
+/// retired ASID gets its own scrub per run-CPU (`TLB_CONTROL=1` is then
+/// ASID-scoped).  Without it, `TLB_CONTROL=1` flushes the whole local
+/// TLB, so ONE scrub per CPU covers every retired ASID — the narrowest
+/// available encoding is still chosen (the scrub VMCB simply carries
+/// the first retired ASID's identity).
+#[cfg(any(test, feature = "hypervisor-svm"))]
+pub fn svm_flush_plan(
+    asids: &[u32],
+    cpu_mask: u64,
+    flush_by_asid: bool,
+) -> heapless::Vec<(u8, u32), 64> {
+    let mut plan = heapless::Vec::new();
+    if asids.is_empty() {
+        return plan;
+    }
+    for cpu in 0..64u8 {
+        if cpu_mask & (1u64 << cpu) == 0 {
+            continue;
+        }
+        if flush_by_asid {
+            for &asid in asids {
+                let _ = plan.push((cpu, asid));
+            }
+        } else {
+            let _ = plan.push((cpu, asids[0]));
+        }
+    }
+    plan
 }

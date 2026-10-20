@@ -1595,6 +1595,8 @@ fn gmem_map_rejects_out_of_range_gpa() {
         vm_id: 0,
         mappings: heapless::Vec::new(),
         flush_cpu_mask: core::sync::atomic::AtomicU64::new(0),
+        retired_asids: heapless::Vec::new(),
+        flush_committed: core::sync::atomic::AtomicBool::new(false),
         backend_state: crate::vm::GmemBackendState::ModelOnly,
     };
     // 2^48 aliases GPA 0 in the 4-level walk — refuse, don't alias.

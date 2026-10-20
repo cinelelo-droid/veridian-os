@@ -6998,6 +6998,12 @@ pub mod syscall;
 #[path = "../../../src/vm.rs"]
 pub mod vm;
 
+// Lane04 §9.5/§9.6: the production VM-teardown doorbell coordinator
+// (kernel/src/vm_doorbell.rs) — unconditional module; under cfg(test)
+// its synchronous drive + failure-injection seams stand in for the IPI.
+#[path = "../../../src/vm_doorbell.rs"]
+pub mod vm_doorbell;
+
 // Phase 18 / R0.6 A1: the production DmaDomain object model
 // (kernel/src/dma_domain.rs) — unconditional module, mounted so
 // cap::space's DmaDomain registries compile it.
