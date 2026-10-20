@@ -627,4 +627,197 @@ mod tests {
         assert!(svm.contains("svm-vm-msrpm"));
         assert!(svm.contains("fn set_io_msr_bitmap_intercepts"));
     }
+
+    // ── Round-3: launch-prep VMCS bitmap wiring (pure policy + pins) ──
+    //
+    // `vmwrite`/`vmptrld` stay host-gated, but the launch-prep DECISION
+    // — which mode bits the proc word carries for a given armed pointer
+    // set — is the pure `vmx_bitmap_proc_bits` and is pinned exhaustively
+    // here, alongside the source-ordering contract (fields before the
+    // control swap) host tests cannot execute.
+
+    const IO_A_PA: u64 = 0x0040_0000;
+    const IO_B_PA: u64 = 0x0041_0000;
+    const MSR_PA: u64 = 0x0042_0000;
+
+    #[test]
+    fn vmx_proc_bits_legacy_mode_when_unarmed() {
+        // No pointer armed → the exact legacy word: unconditional I/O
+        // exits and no bitmap consults (architectural MSR always-exit).
+        let bits = ib::vmx_bitmap_proc_bits(0, 0, 0);
+        assert_eq!(bits & ib::CPU_BASED_UNCOND_IO_EXITING, ib::CPU_BASED_UNCOND_IO_EXITING);
+        assert_eq!(bits & ib::CPU_BASED_USE_IO_BITMAPS, 0);
+        assert_eq!(bits & ib::CPU_BASED_USE_MSR_BITMAPS, 0);
+    }
+
+    #[test]
+    fn vmx_proc_bits_uncond_cleared_only_when_both_io_armed() {
+        // Partial pairs keep unconditional exiting — the VM-entry
+        // checks would reject `use bitmaps` on an unnamed half anyway,
+        // and unconditional coverage never silently drops.
+        for (a, b) in [(IO_A_PA, 0), (0, IO_B_PA), (0, 0)] {
+            let bits = ib::vmx_bitmap_proc_bits(a, b, 0);
+            assert_eq!(
+                bits & ib::CPU_BASED_UNCOND_IO_EXITING,
+                ib::CPU_BASED_UNCOND_IO_EXITING,
+                "io_a={a:#x} io_b={b:#x} must keep unconditional exiting"
+            );
+            assert_eq!(bits & ib::CPU_BASED_USE_IO_BITMAPS, 0);
+        }
+        // Both halves armed → the swap: unconditional OFF, consult ON.
+        let bits = ib::vmx_bitmap_proc_bits(IO_A_PA, IO_B_PA, 0);
+        assert_eq!(bits & ib::CPU_BASED_UNCOND_IO_EXITING, 0);
+        assert_eq!(bits & ib::CPU_BASED_USE_IO_BITMAPS, ib::CPU_BASED_USE_IO_BITMAPS);
+        assert_eq!(bits & ib::CPU_BASED_USE_MSR_BITMAPS, 0);
+    }
+
+    #[test]
+    fn vmx_proc_bits_msr_bitmap_independent() {
+        // MSR page armed → consult bit, independent of the I/O mode.
+        let bits = ib::vmx_bitmap_proc_bits(0, 0, MSR_PA);
+        assert_eq!(bits & ib::CPU_BASED_USE_MSR_BITMAPS, ib::CPU_BASED_USE_MSR_BITMAPS);
+        assert_eq!(bits & ib::CPU_BASED_UNCOND_IO_EXITING, ib::CPU_BASED_UNCOND_IO_EXITING);
+
+        let bits = ib::vmx_bitmap_proc_bits(IO_A_PA, IO_B_PA, MSR_PA);
+        assert_eq!(bits & ib::CPU_BASED_UNCOND_IO_EXITING, 0);
+        assert_eq!(bits & ib::CPU_BASED_USE_IO_BITMAPS, ib::CPU_BASED_USE_IO_BITMAPS);
+        assert_eq!(bits & ib::CPU_BASED_USE_MSR_BITMAPS, ib::CPU_BASED_USE_MSR_BITMAPS);
+    }
+
+    #[test]
+    fn vmx_proc_bits_never_silent_drop_never_dual() {
+        // Entry-check invariant over the whole input space the launch
+        // prep can produce: exactly one of {UNCOND, USE_IO} always —
+        // never both (VM-entry would reject) and never neither (every
+        // port would run uncovered).
+        for a in [0u64, IO_A_PA] {
+            for b in [0u64, IO_B_PA] {
+                for m in [0u64, MSR_PA] {
+                    let bits = ib::vmx_bitmap_proc_bits(a, b, m);
+                    let uncond = bits & ib::CPU_BASED_UNCOND_IO_EXITING != 0;
+                    let use_io = bits & ib::CPU_BASED_USE_IO_BITMAPS != 0;
+                    assert!(uncond != use_io, "a={a:#x} b={b:#x}: exactly one mode bit");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn vmx_proc_bit_constants_match_sdm() {
+        assert_eq!(ib::CPU_BASED_UNCOND_IO_EXITING, 1 << 24);
+        assert_eq!(ib::CPU_BASED_USE_IO_BITMAPS, 1 << 25);
+        assert_eq!(ib::CPU_BASED_USE_MSR_BITMAPS, 1 << 28);
+    }
+
+    #[test]
+    fn pin_vmx_launch_prep_writes_bitmap_fields_before_proc_swap() {
+        let vmx = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../src/arch/x86_64/vmx.rs"
+        ))
+        .expect("vmx.rs");
+
+        // Field encodings exist (SDM §24.6.4 / §24.6.9).
+        assert!(vmx.contains("const VMCS_CTRL_IO_BITMAP_A: u64 = 0x2000"));
+        assert!(vmx.contains("const VMCS_CTRL_IO_BITMAP_B: u64 = 0x2002"));
+        assert!(vmx.contains("const VMCS_CTRL_MSR_BITMAP: u64 = 0x2004"));
+
+        // The writer takes the armed set and the pure policy drives the
+        // proc word.
+        let fn_at = vmx
+            .find("fn configure_vmcs_execution_controls")
+            .expect("writer exists");
+        let body = &vmx[fn_at..];
+        assert!(body.contains("intercepts: Option<&VmxInterceptBitmaps>"));
+        assert!(body.contains("vmx_bitmap_proc_bits("));
+
+        // ORDERING: every pointer-field vmwrite lands before the
+        // VMCS_CTRL_CPU_BASED write that makes the maps authoritative.
+        let io_a_at = body.find("vmwrite_checked(VMCS_CTRL_IO_BITMAP_A").expect("io_a write");
+        let io_b_at = body.find("vmwrite_checked(VMCS_CTRL_IO_BITMAP_B").expect("io_b write");
+        let msr_at = body.find("vmwrite_checked(VMCS_CTRL_MSR_BITMAP").expect("msr write");
+        let proc_at = body.find("vmwrite_checked(VMCS_CTRL_CPU_BASED").expect("proc write");
+        assert!(io_a_at < proc_at && io_b_at < proc_at && msr_at < proc_at,
+            "pointer fields must be written before the control swap");
+
+        // Each pointer write is individually armed-guarded — no field is
+        // ever named 0 while bitmap mode could stand.
+        assert!(body.contains("if io_a != 0"));
+        assert!(body.contains("if io_b != 0"));
+        assert!(body.contains("if msr != 0"));
+    }
+
+    #[test]
+    fn pin_vmx_launch_paths_arm_and_pass_intercepts() {
+        let vmx = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../src/arch/x86_64/vmx.rs"
+        ))
+        .expect("vmx.rs");
+
+        // Both BSP launch paths (smoke + linux) arm the intercept-all
+        // policy — coverage identical to the legacy unconditional word —
+        // and hand the armed set to the writer.
+        assert_eq!(vmx.matches("VmxInterceptBitmaps::intercept_all()?").count(), 2,
+            "smoke + linux paths both arm");
+        assert_eq!(
+            vmx.matches("configure_vmcs_execution_controls(caps, &ept, state.intercepts.as_ref())")
+                .count()
+                + vmx.matches(
+                    "configure_vmcs_execution_controls(caps, &guest.ept, state.intercepts.as_ref())"
+                )
+                .count(),
+            2,
+            "both callsites pass the armed set"
+        );
+
+        // Programmed BEFORE the swap: the first `intercept_all` arm
+        // precedes the first `configure_vmcs_execution_controls` call.
+        let arm_at = vmx.find("VmxInterceptBitmaps::intercept_all()?").unwrap();
+        let cfg_call_at = vmx
+            .find("configure_vmcs_execution_controls(caps, &ept, state.intercepts.as_ref())")
+            .unwrap();
+        assert!(arm_at < cfg_call_at);
+
+        // Lifetime: BSP_HOST owns the pages; vmxoff_bsp frees them only
+        // after the session can no longer consult them.
+        assert!(vmx.contains("intercepts: Option<VmxInterceptBitmaps>"));
+        let off_at = vmx.find("fn vmxoff_bsp()").expect("vmxoff_bsp");
+        let off_body = &vmx[off_at..off_at + 2500];
+        assert!(off_body.contains("state.intercepts = None;"));
+        // and the drop happens after vmxoff_instruction inside it.
+        let vmxoff_insn = off_body.find("vmxoff_instruction").unwrap();
+        let intercepts_clear = off_body.find("state.intercepts = None;").unwrap();
+        assert!(vmxoff_insn < intercepts_clear);
+    }
+
+    #[test]
+    fn pin_vm_rs_vmcs_write_through_bound_documented() {
+        let src = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../src/vm.rs"
+        ))
+        .expect("vm.rs");
+        // The honest bound for "set_* on a running vCPU": shared pages,
+        // live contents — no field re-write, launch-prep only.
+        assert!(src.contains("never re-write VMCS fields"));
+        assert!(src.contains("configure_vmcs_execution_controls"));
+        assert!(src.contains("VMX write-through bound"));
+    }
+
+    #[test]
+    fn pin_svm_side_unaffected() {
+        let svm = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../src/arch/x86_64/svm.rs"
+        ))
+        .expect("svm.rs");
+        // SVM wiring (round-2, already live): untouched by the VMX
+        // launch-prep change — same call sites, no VMX-only symbols.
+        assert!(svm.contains("set_iopm_base(intercepts.iopm_phys())") || svm.contains("set_iopm_base"));
+        assert!(svm.contains("set_io_msr_bitmap_intercepts"));
+        assert!(!svm.contains("VMCS_CTRL_IO_BITMAP_A"));
+        assert!(!svm.contains("vmx_bitmap_proc_bits"));
+    }
 }
+

@@ -867,6 +867,14 @@ impl VmObject {
     /// BEFORE the tracker mutates so a coverage refusal (an MSR outside
     /// the backend's windows — e.g. `0xC001_xxxx` on VMX) leaves no
     /// half-applied record. `ModelOnly` records only.
+    ///
+    /// VMX write-through bound (§2.1): the setter never issues a
+    /// `vmwrite`. The VMCS `VMCS_CTRL_MSR_BITMAP` field names the
+    /// `intercepts` *page* — contents are consulted live per access —
+    /// and the page's phys address is fixed for the `Vm`'s lifetime, so
+    /// a loaded VMCS sees every update on the next guest access with no
+    /// field re-write. The pointer triplet itself is written once, at
+    /// launch prep, by `vmx::configure_vmcs_execution_controls`.
     pub fn set_msr_intercept(&mut self, msr: u32, flags: u8) -> Result<(), VmmError> {
         if (flags & !0x3) != 0 {
             return Err(VmmError::InvalidMsr);
@@ -938,6 +946,14 @@ impl VmObject {
     /// Hardware granularity is per-port: the record's IN/OUT direction
     /// bits are policy the exit path enforces post-exit (the bitmap can
     /// only express "intercept this port").
+    ///
+    /// VMX write-through bound is the same as `set_msr_intercept`'s:
+    /// `VMCS_CTRL_IO_BITMAP_{A,B}` name shared pages whose phys is fixed
+    /// for the `Vm`'s lifetime — a running vCPU's current VMCS picks up
+    /// reprogrammed contents on the next guest access, no `vmwrite`
+    /// needed. The only launch-prep ordering rule is that the fields
+    /// are written before the proc-control swap that makes them
+    /// authoritative (`vmx::configure_vmcs_execution_controls`).
     pub fn set_io_intercept(&mut self, port: u16, flags: u8) -> Result<(), VmmError> {
         if (flags & !0x1f) != 0 {
             return Err(VmmError::InvalidPort);
@@ -1121,7 +1137,15 @@ impl VcpuObject {
                 #[cfg(feature = "hypervisor-vmx")]
                 VcpuBackendState::Vmx { .. } => {
                     // Staged controls remain staged; real vmlaunch is
-                    // host-gated in A3 (no actual guest executed).
+                    // host-gated in A3 (no actual guest executed). When
+                    // the run path lands it must `vmptrld` this vCPU's
+                    // VMCS and run launch prep —
+                    // `vmx::configure_vmcs_execution_controls` writes
+                    // `VMCS_CTRL_IO_BITMAP_{A,B}`/`VMCS_CTRL_MSR_BITMAP`
+                    // from the `Vm`-owned `intercepts` phys set and
+                    // swaps `CPU_BASED_UNCOND_IO_EXITING` off — the same
+                    // wiring the BSP smoke/Linux launch paths already
+                    // run with `VmxInterceptBitmaps::intercept_all`.
                     Err(VmmError::UnsupportedBackendFeature(
                         "VMX vmlaunch is host-gated in A3",
                     ))
@@ -1631,14 +1655,19 @@ pub(crate) fn provision_vcpu_state(vm: &mut VmObject) -> Result<VcpuBackendState
         }
         #[cfg(feature = "hypervisor-vmx")]
         VmBackendState::Vmx { caps, .. } => {
-            // §2.1 note: the Vm-owned `VmxInterceptBitmaps` are already
-            // programmed; their base addresses (`msr_bitmap_phys`,
-            // `io_bitmap_{a,b}_phys`) go into `VMCS_CTRL_MSR_BITMAP`
-            // (0x2004) / `VMCS_CTRL_IO_BITMAP_{A,B}` (0x2000/0x2002) at
-            // vmlaunch prep together with the `use I/O bitmaps` /
-            // `use MSR bitmaps` proc-control swap off
-            // `CPU_BASED_UNCOND_IO_EXITING` — real `vmwrite` needs a
-            // loaded session and stays host-gated in A3.
+            // §2.1: the Vm-owned `VmxInterceptBitmaps` are programmed by
+            // `set_*_intercept` in place. When a launch path loads this
+            // VMCS (`vmptrld`), `vmx::configure_vmcs_execution_controls`
+            // writes `VMCS_CTRL_IO_BITMAP_{A,B}` (0x2000/0x2002) /
+            // `VMCS_CTRL_MSR_BITMAP` (0x2004) from
+            // `msr_bitmap_phys`/`io_bitmap_{a,b}_phys` and swaps the
+            // proc controls off `CPU_BASED_UNCOND_IO_EXITING` onto
+            // `use I/O bitmaps`/`use MSR bitmaps` — live in the BSP
+            // smoke/Linux launch paths today (`intercept_all` policy),
+            // and the same call is what the provisioned `VcpuObject::run`
+            // arm needs once vmlaunch is un-gated (A3). The setters
+            // never re-write VMCS fields: the pages are fixed for the
+            // `Vm`'s lifetime and hardware consults contents live.
             let vmcs = crate::arch::x86_64::vmx::Vmcs::new(caps.revision_id)
                 .map_err(|_| VmmError::OutOfMemory("vmcs page"))?;
             Ok(VcpuBackendState::Vmx { vmcs })
