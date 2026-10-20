@@ -577,14 +577,506 @@ mod tests {
             <= net::TX_FRAME_CAP);
         assert!(net::TX_SLOT_ICMP + net::VIRTIO_NET_HDR_LEN + net::ICMP_FRAME_LEN as u64
             <= net::TX_FRAME_CAP);
+        assert!(net::TX_SLOT_DNS + net::VIRTIO_NET_HDR_LEN + net::DNS_FRAME_MAX as u64
+            <= net::TX_FRAME_CAP);
         // Slots don't overlap each other (layout order: arp-req < dhcp
-        // < arp-reply < icmp; dhcp is 0x130 wide, wider than the 0x100
-        // pitch).
+        // < arp-reply < icmp < dns; dhcp is 0x130 wide, wider than the
+        // 0x100 pitch).
         assert!(net::TX_SLOT_ARP_REQ + net::VIRTIO_NET_HDR_LEN + net::ARP_FRAME_LEN as u64
             <= net::TX_SLOT_DHCP);
         assert!(net::TX_SLOT_DHCP + net::VIRTIO_NET_HDR_LEN + net::DHCP_FRAME_LEN as u64
             <= net::TX_SLOT_ARP_REPLY);
         assert!(net::TX_SLOT_ARP_REPLY + net::VIRTIO_NET_HDR_LEN + net::ARP_FRAME_LEN as u64
             <= net::TX_SLOT_ICMP);
+        assert!(net::TX_SLOT_ICMP + net::VIRTIO_NET_HDR_LEN + net::ICMP_FRAME_LEN as u64
+            <= net::TX_SLOT_DNS);
+    }
+
+    // ── Round-4: DNS query builder ──────────────────────────────────────
+
+    /// Build the pinned example.com query; returns (buffer, frame_len).
+    fn dns_query(name: &str) -> ([u8; net::DNS_FRAME_MAX], usize) {
+        let mac = [0x52, 0x54, 0x00, 0x12, 0x34, 0x56];
+        let mut buf = [0u8; net::DNS_FRAME_MAX];
+        let n = net::build_dns_query(
+            &net::SLIRP_GATEWAY_MAC,
+            &mac,
+            [10, 0, 2, 15],
+            net::DNS_TXID,
+            name,
+            &mut buf,
+        )
+        .expect("query name must encode");
+        (buf, n)
+    }
+
+    #[test]
+    fn dns_encode_qname_wire_form() {
+        let mut out = [0u8; net::DNS_QNAME_MAX];
+        let n = net::dns_encode_qname("example.com", &mut out).unwrap();
+        assert_eq!(n, 13);
+        assert_eq!(
+            &out[..13],
+            &[7, b'e', b'x', b'a', b'm', b'p', b'l', b'e', 3, b'c', b'o', b'm', 0]
+        );
+        // Multi-label + single label.
+        let n = net::dns_encode_qname("a.bc.d", &mut out).unwrap();
+        assert_eq!(&out[..n], &[1, b'a', 2, b'b', b'c', 1, b'd', 0]);
+        let n = net::dns_encode_qname("gateway", &mut out).unwrap();
+        assert_eq!(&out[..n], &[7, b'g', b'a', b't', b'e', b'w', b'a', b'y', 0]);
+        // Trailing dot is FQDN form — same wire bytes.
+        let n = net::dns_encode_qname("example.com.", &mut out).unwrap();
+        assert_eq!(n, 13);
+        assert_eq!(out[0], 7);
+        // A 63-byte label is the maximum legal one (needs 65 B of out).
+        let l63 = "l".repeat(63);
+        let mut wide = [0u8; 128];
+        assert_eq!(net::dns_encode_qname(&l63, &mut wide), Some(65));
+    }
+
+    #[test]
+    fn dns_encode_qname_fail_closed() {
+        let mut out = [0u8; net::DNS_QNAME_MAX];
+        // Empty name, empty interior label, leading dot.
+        assert!(net::dns_encode_qname("", &mut out).is_none());
+        assert!(net::dns_encode_qname("a..b", &mut out).is_none());
+        assert!(net::dns_encode_qname(".a", &mut out).is_none());
+        // Label over 63 octets.
+        assert!(net::dns_encode_qname(&"l".repeat(64), &mut out).is_none());
+        // Wire total over 255 octets (4 x 63-char labels + terminator
+        // = 4*64+1 = 257).
+        let big = format!("{}.{}.{}.{}", "l".repeat(63), "l".repeat(63), "l".repeat(63), "l".repeat(63));
+        let mut wide = [0u8; 512];
+        assert!(net::dns_encode_qname(&big, &mut wide).is_none());
+        // Non-printable bytes refuse (a UTF-8 é is 0xC3 0xA9).
+        assert!(net::dns_encode_qname("exámple.com", &mut out).is_none());
+        // `out` too small refuses rather than truncating.
+        let mut tiny = [0u8; 4];
+        assert!(net::dns_encode_qname("example.com", &mut tiny).is_none());
+        // And the encoder honours DNS_QNAME_MAX through the builder:
+        // a name that encodes >64 B is refused at build time.
+        let long = format!("{}.{}", "l".repeat(50), "m".repeat(30));
+        let mac = [0x52, 0x54, 0x00, 0x12, 0x34, 0x56];
+        let mut frame = [0u8; net::DNS_FRAME_MAX];
+        assert!(net::build_dns_query(
+            &net::SLIRP_GATEWAY_MAC,
+            &mac,
+            [10, 0, 2, 15],
+            net::DNS_TXID,
+            &long,
+            &mut frame
+        )
+        .is_none());
+    }
+
+    #[test]
+    fn dns_query_wire_bytes() {
+        let (buf, n) = dns_query(net::DNS_QUERY_NAME);
+        let f = &buf[..n];
+        // 14 eth + 20 ip + 8 udp + 12 hdr + 13 qname + 4 qtype/class.
+        assert_eq!(n, 71);
+        assert_eq!(&f[0..6], &net::SLIRP_GATEWAY_MAC);
+        assert_eq!(&f[6..12], &[0x52, 0x54, 0x00, 0x12, 0x34, 0x56]);
+        assert_eq!(&f[12..14], &[0x08, 0x00]);
+        // IPv4: ihl5/ver4, total 57, ttl 64, proto 17, src yiaddr, dst DNS.
+        assert_eq!(f[14], 0x45);
+        assert_eq!(&f[16..18], &57u16.to_be_bytes());
+        assert_eq!(f[22], 64);
+        assert_eq!(f[23], 17);
+        assert_eq!(&f[26..30], &[10, 0, 2, 15]);
+        assert_eq!(&f[30..34], &[10, 0, 2, 3]);
+        assert_eq!(net::ip_checksum(&f[14..34]), 0);
+        // UDP: our sport -> 53, len 37, checksum present and valid.
+        assert_eq!(&f[34..36], &net::DNS_SRC_PORT.to_be_bytes());
+        assert_eq!(&f[36..38], &net::DNS_SERVER_PORT.to_be_bytes());
+        assert_eq!(&f[38..40], &37u16.to_be_bytes());
+        let wire_csum = u16::from_be_bytes([f[40], f[41]]);
+        assert_ne!(wire_csum, 0, "a real UDP checksum is emitted");
+        assert_eq!(
+            net::udp_checksum([10, 0, 2, 15], [10, 0, 2, 3], &f[34..34 + 37]),
+            0,
+            "datagram incl. checksum field must fold to zero"
+        );
+        // DNS header: txid, flags RD|QR=0, qd=1, an/ns/ar=0.
+        assert_eq!(&f[42..44], &net::DNS_TXID.to_be_bytes());
+        assert_eq!(&f[44..46], &0x0100u16.to_be_bytes());
+        assert_eq!(&f[46..48], &1u16.to_be_bytes());
+        assert_eq!(&f[48..54], &[0; 6]);
+        // Question: QNAME + QTYPE A + QCLASS IN.
+        assert_eq!(
+            &f[54..67],
+            &[7, b'e', b'x', b'a', b'm', b'p', b'l', b'e', 3, b'c', b'o', b'm', 0]
+        );
+        assert_eq!(&f[67..71], &[0, 1, 0, 1]);
+    }
+
+    #[test]
+    fn udp_checksum_pseudo_header_verified() {
+        // Cross-check the pseudo-header contribution: zeroing the
+        // checksum field then computing must reproduce exactly the
+        // wire value the builder emitted (which already folded to 0).
+        let (buf, n) = dns_query(net::DNS_QUERY_NAME);
+        let f = &buf[..n];
+        let mut udp = [0u8; 64];
+        let ulen = u16::from_be_bytes([f[38], f[39]]) as usize;
+        udp[..ulen].copy_from_slice(&f[34..34 + ulen]);
+        udp[6] = 0;
+        udp[7] = 0;
+        let raw = net::udp_checksum([10, 0, 2, 15], [10, 0, 2, 3], &udp[..ulen]);
+        let wire = if raw == 0 { 0xFFFF } else { raw };
+        assert_eq!(wire.to_be_bytes(), [f[40], f[41]]);
+        // A datagram whose checksum field is wrong must NOT fold to 0.
+        let mut bad = udp;
+        bad[6] ^= 0xFF;
+        assert_ne!(
+            net::udp_checksum([10, 0, 2, 15], [10, 0, 2, 3], &bad[..ulen]),
+            0
+        );
+    }
+
+    // ── Round-4: DNS response parser ────────────────────────────────────
+
+    /// A SLIRP-shaped DNS response frame: our-mac <- gw-mac eth, IPv4
+    /// `src_ip`->`dst_ip` proto 17 (real csum), UDP `sport`->`dport`,
+    /// DNS hdr (txid/flags/qd/an) + `tail` (question echo + answer RRs).
+    /// `csum_mode`: 0 absent, 1 real, 2 deliberately wrong.
+    fn synth_dns_response(
+        our_mac: &[u8; 6],
+        src_ip: [u8; 4],
+        dst_ip: [u8; 4],
+        sport: u16,
+        dport: u16,
+        txid: u16,
+        flags: u16,
+        qd: u16,
+        an: u16,
+        tail: &[u8],
+        csum_mode: u8,
+    ) -> ([u8; 1024], usize) {
+        let mut f = [0u8; 1024];
+        let dns_len = 12 + tail.len();
+        let udp_len = 8 + dns_len;
+        let ip_total = 20 + udp_len;
+        let frame_len = 14 + ip_total;
+        f[0..6].copy_from_slice(our_mac);
+        f[6..12].copy_from_slice(&net::SLIRP_GATEWAY_MAC);
+        f[12..14].copy_from_slice(&[0x08, 0x00]);
+        let ip = 14;
+        f[ip] = 0x45;
+        f[ip + 2..ip + 4].copy_from_slice(&(ip_total as u16).to_be_bytes());
+        f[ip + 8] = 255; // SLIRP synthetic TTL
+        f[ip + 9] = 17;
+        f[ip + 12..ip + 16].copy_from_slice(&src_ip);
+        f[ip + 16..ip + 20].copy_from_slice(&dst_ip);
+        let c = net::ip_checksum(&f[ip..ip + 20]);
+        f[ip + 10..ip + 12].copy_from_slice(&c.to_be_bytes());
+        let udp = ip + 20;
+        f[udp..udp + 2].copy_from_slice(&sport.to_be_bytes());
+        f[udp + 2..udp + 4].copy_from_slice(&dport.to_be_bytes());
+        f[udp + 4..udp + 6].copy_from_slice(&(udp_len as u16).to_be_bytes());
+        let d = udp + 8;
+        f[d..d + 2].copy_from_slice(&txid.to_be_bytes());
+        f[d + 2..d + 4].copy_from_slice(&flags.to_be_bytes());
+        f[d + 4..d + 6].copy_from_slice(&qd.to_be_bytes());
+        f[d + 6..d + 8].copy_from_slice(&an.to_be_bytes());
+        f[d + 12..d + 12 + tail.len()].copy_from_slice(tail);
+        match csum_mode {
+            1 => {
+                let c = net::udp_checksum(src_ip, dst_ip, &f[udp..udp + udp_len]);
+                let w = if c == 0 { 0xFFFF } else { c };
+                f[udp + 6..udp + 8].copy_from_slice(&w.to_be_bytes());
+            }
+            2 => {
+                let good = net::udp_checksum(src_ip, dst_ip, &f[udp..udp + udp_len]);
+                let mut bad = good ^ 0x5A5A;
+                if bad == 0 || bad == 0xFFFF {
+                    bad = 0x1111;
+                }
+                f[udp + 6..udp + 8].copy_from_slice(&bad.to_be_bytes());
+            }
+            _ => {}
+        }
+        (f, frame_len)
+    }
+
+    /// Question-section tail for example.com (QNAME + QTYPE + QCLASS) —
+    /// a real server echoes it; SLIRP's relay passes it through.
+    const QUESTION_EXAMPLE_COM: &[u8] = &[
+        7, b'e', b'x', b'a', b'm', b'p', b'l', b'e', 3, b'c', b'o', b'm', 0, 0, 1, 0, 1,
+    ];
+    /// A record answer: NAME = compression ptr to the question (0xC00C),
+    /// TYPE A, CLASS IN, TTL 60, RDLEN 4, RDATA 93.184.216.34.
+    const ANSWER_A_PTR: &[u8] = &[
+        0xC0, 0x0C, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 93, 184, 216, 34,
+    ];
+    const OUR_MAC: [u8; 6] = [0x52, 0x54, 0x00, 0x12, 0x34, 0x56];
+
+    #[test]
+    fn dns_response_noerror_a_record() {
+        let mut tail = Vec::new();
+        tail.extend_from_slice(QUESTION_EXAMPLE_COM);
+        tail.extend_from_slice(ANSWER_A_PTR);
+        let (f, n) = synth_dns_response(
+            &OUR_MAC,
+            net::SLIRP_DNS_IP,
+            [10, 0, 2, 15],
+            53,
+            net::DNS_SRC_PORT,
+            net::DNS_TXID,
+            0x8180, // QR + RD + RA, rcode NOERROR
+            1,
+            1,
+            &tail,
+            1,
+        );
+        let d = net::parse_dns_response(&f[..n], net::DNS_TXID, net::DNS_SRC_PORT)
+            .expect("well-formed NOERROR response must parse");
+        assert_eq!(d.rcode, 0);
+        assert_eq!(d.ancount, 1);
+        assert_eq!(d.qdcount, 1);
+        assert_eq!(d.src_ip, [10, 0, 2, 3]);
+        assert_eq!(d.dst_ip, [10, 0, 2, 15]);
+        let a = d.answer.expect("A record expected");
+        assert_eq!(a.ip, [93, 184, 216, 34]);
+        assert_eq!(&a.name[..a.name_len], b"example.com");
+    }
+
+    #[test]
+    fn dns_response_nxdomain_is_a_valid_response() {
+        // NXDOMAIN: QR|RD|RA rcode=3, no answers — still parses.
+        let (f, n) = synth_dns_response(
+            &OUR_MAC,
+            net::SLIRP_DNS_IP,
+            [10, 0, 2, 15],
+            53,
+            net::DNS_SRC_PORT,
+            net::DNS_TXID,
+            0x8183,
+            1,
+            0,
+            QUESTION_EXAMPLE_COM,
+            1,
+        );
+        let d = net::parse_dns_response(&f[..n], net::DNS_TXID, net::DNS_SRC_PORT).unwrap();
+        assert_eq!(d.rcode, 3);
+        assert_eq!(d.ancount, 0);
+        assert!(d.answer.is_none());
+    }
+
+    #[test]
+    fn dns_response_cname_chain_skips_to_a() {
+        // answer[0] = CNAME (ptr name, rdata = a literal target name),
+        // answer[1] = A for the canonical name.
+        let mut tail = Vec::new();
+        tail.extend_from_slice(QUESTION_EXAMPLE_COM);
+        // CNAME RR: name ptr 0xC00C, type 5, class 1, ttl 60, rdlen 7,
+        // rdata = 01 'w' 03 'com' 00 ("w.com").
+        tail.extend_from_slice(&[
+            0xC0, 0x0C, 0, 5, 0, 1, 0, 0, 0, 60, 0, 7, 1, b'w', 3, b'c', b'o', b'm', 0,
+        ]);
+        // A RR for "w.com" as a literal (uncompressed) name.
+        tail.extend_from_slice(&[
+            1, b'w', 3, b'c', b'o', b'm', 0, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 93, 184, 216, 35,
+        ]);
+        let (f, n) = synth_dns_response(
+            &OUR_MAC,
+            net::SLIRP_DNS_IP,
+            [10, 0, 2, 15],
+            53,
+            net::DNS_SRC_PORT,
+            net::DNS_TXID,
+            0x8180,
+            1,
+            2,
+            &tail,
+            1,
+        );
+        let d = net::parse_dns_response(&f[..n], net::DNS_TXID, net::DNS_SRC_PORT).unwrap();
+        assert_eq!(d.ancount, 2);
+        let a = d.answer.unwrap();
+        assert_eq!(a.ip, [93, 184, 216, 35]);
+        assert_eq!(&a.name[..a.name_len], b"w.com");
+
+        // CNAME-only answer: parses, no A extracted, no crash.
+        let mut tail2 = Vec::new();
+        tail2.extend_from_slice(QUESTION_EXAMPLE_COM);
+        tail2.extend_from_slice(&[
+            0xC0, 0x0C, 0, 5, 0, 1, 0, 0, 0, 60, 0, 7, 1, b'w', 3, b'c', b'o', b'm', 0,
+        ]);
+        let (f2, n2) = synth_dns_response(
+            &OUR_MAC,
+            net::SLIRP_DNS_IP,
+            [10, 0, 2, 15],
+            53,
+            net::DNS_SRC_PORT,
+            net::DNS_TXID,
+            0x8180,
+            1,
+            1,
+            &tail2,
+            1,
+        );
+        let d2 = net::parse_dns_response(&f2[..n2], net::DNS_TXID, net::DNS_SRC_PORT).unwrap();
+        assert_eq!(d2.ancount, 1);
+        assert!(d2.answer.is_none());
+    }
+
+    #[test]
+    fn dns_response_rejects_bad_binding() {
+        let mut tail = Vec::new();
+        tail.extend_from_slice(QUESTION_EXAMPLE_COM);
+        tail.extend_from_slice(ANSWER_A_PTR);
+        // QR=0 (a query, not a response).
+        let (f, n) = synth_dns_response(
+            &OUR_MAC, net::SLIRP_DNS_IP, [10, 0, 2, 15],
+            53, net::DNS_SRC_PORT, net::DNS_TXID, 0x0180, 1, 1, &tail, 1,
+        );
+        assert!(net::parse_dns_response(&f[..n], net::DNS_TXID, net::DNS_SRC_PORT).is_none());
+        // Wrong txid on the wire AND on the want side.
+        let (f, n) = synth_dns_response(
+            &OUR_MAC, net::SLIRP_DNS_IP, [10, 0, 2, 15],
+            53, net::DNS_SRC_PORT, net::DNS_TXID + 1, 0x8180, 1, 1, &tail, 1,
+        );
+        assert!(net::parse_dns_response(&f[..n], net::DNS_TXID, net::DNS_SRC_PORT).is_none());
+        let (f, n) = synth_dns_response(
+            &OUR_MAC, net::SLIRP_DNS_IP, [10, 0, 2, 15],
+            53, net::DNS_SRC_PORT, net::DNS_TXID, 0x8180, 1, 1, &tail, 1,
+        );
+        assert!(net::parse_dns_response(&f[..n], net::DNS_TXID + 9, net::DNS_SRC_PORT).is_none());
+        // Wrong sport / dport.
+        let (f, n) = synth_dns_response(
+            &OUR_MAC, net::SLIRP_DNS_IP, [10, 0, 2, 15],
+            5353, net::DNS_SRC_PORT, net::DNS_TXID, 0x8180, 1, 1, &tail, 1,
+        );
+        assert!(net::parse_dns_response(&f[..n], net::DNS_TXID, net::DNS_SRC_PORT).is_none());
+        let (f, n) = synth_dns_response(
+            &OUR_MAC, net::SLIRP_DNS_IP, [10, 0, 2, 15],
+            53, net::DNS_SRC_PORT + 1, net::DNS_TXID, 0x8180, 1, 1, &tail, 1,
+        );
+        assert!(net::parse_dns_response(&f[..n], net::DNS_TXID, net::DNS_SRC_PORT).is_none());
+        // Not from the SLIRP relay address.
+        let (f, n) = synth_dns_response(
+            &OUR_MAC, [10, 0, 2, 9], [10, 0, 2, 15],
+            53, net::DNS_SRC_PORT, net::DNS_TXID, 0x8180, 1, 1, &tail, 1,
+        );
+        assert!(net::parse_dns_response(&f[..n], net::DNS_TXID, net::DNS_SRC_PORT).is_none());
+    }
+
+    #[test]
+    fn dns_response_rejects_malformed_frames() {
+        let mut tail = Vec::new();
+        tail.extend_from_slice(QUESTION_EXAMPLE_COM);
+        tail.extend_from_slice(ANSWER_A_PTR);
+        let (f, n) = synth_dns_response(
+            &OUR_MAC, net::SLIRP_DNS_IP, [10, 0, 2, 15],
+            53, net::DNS_SRC_PORT, net::DNS_TXID, 0x8180, 1, 1, &tail, 1,
+        );
+        assert!(net::parse_dns_response(&f[..n], net::DNS_TXID, net::DNS_SRC_PORT).is_some());
+        // Truncations at every 8-byte boundary into the answers refuse.
+        for cut in [20usize, 34, 42, 54, 60, n - 3] {
+            assert!(
+                net::parse_dns_response(&f[..cut], net::DNS_TXID, net::DNS_SRC_PORT).is_none(),
+                "truncated at {cut} must refuse"
+            );
+        }
+        // Corrupt IPv4 checksum.
+        let mut bad = f;
+        bad[24] ^= 0xFF;
+        assert!(net::parse_dns_response(&bad[..n], net::DNS_TXID, net::DNS_SRC_PORT).is_none());
+        // Deliberately wrong (nonzero) UDP checksum.
+        let (f2, n2) = synth_dns_response(
+            &OUR_MAC, net::SLIRP_DNS_IP, [10, 0, 2, 15],
+            53, net::DNS_SRC_PORT, net::DNS_TXID, 0x8180, 1, 1, &tail, 2,
+        );
+        assert!(net::parse_dns_response(&f2[..n2], net::DNS_TXID, net::DNS_SRC_PORT).is_none());
+        // rdlen that overruns the message refuses.
+        let mut tail3 = Vec::new();
+        tail3.extend_from_slice(QUESTION_EXAMPLE_COM);
+        tail3.extend_from_slice(&[
+            0xC0, 0x0C, 0, 1, 0, 1, 0, 0, 0, 60, 0, 0x40, // rdlen 64 > room
+            93, 184, 216, 34,
+        ]);
+        let (f3, n3) = synth_dns_response(
+            &OUR_MAC, net::SLIRP_DNS_IP, [10, 0, 2, 15],
+            53, net::DNS_SRC_PORT, net::DNS_TXID, 0x8180, 1, 1, &tail3, 1,
+        );
+        assert!(net::parse_dns_response(&f3[..n3], net::DNS_TXID, net::DNS_SRC_PORT).is_none());
+        // An answer name that is a compression pointer to ITSELF (0xC0
+        // at its own offset) — the hop bound must refuse, never spin.
+        // tail = question + answer where the answer name sits at msg
+        // offset 29 and points at 29.
+        let mut tail4 = Vec::new();
+        tail4.extend_from_slice(QUESTION_EXAMPLE_COM); // 17 B: name ends at msg off 29
+        tail4.extend_from_slice(&[
+            0xC0, 0x1D, // name = ptr to msg offset 29 = itself
+            0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 93, 184, 216, 34,
+        ]);
+        let (f4, n4) = synth_dns_response(
+            &OUR_MAC, net::SLIRP_DNS_IP, [10, 0, 2, 15],
+            53, net::DNS_SRC_PORT, net::DNS_TXID, 0x8180, 1, 1, &tail4, 1,
+        );
+        assert!(net::parse_dns_response(&f4[..n4], net::DNS_TXID, net::DNS_SRC_PORT).is_none());
+        // UDP checksum 0 (absent) is legal for IPv4 — must still parse.
+        let (f5, n5) = synth_dns_response(
+            &OUR_MAC, net::SLIRP_DNS_IP, [10, 0, 2, 15],
+            53, net::DNS_SRC_PORT, net::DNS_TXID, 0x8180, 1, 1, &tail, 0,
+        );
+        assert!(net::parse_dns_response(&f5[..n5], net::DNS_TXID, net::DNS_SRC_PORT).is_some());
+    }
+
+    #[test]
+    fn dns_name_decode_bounds() {
+        // msg: qname at 0, alias "x" at 16.
+        let mut msg = [0u8; 64];
+        msg[..17].copy_from_slice(&[
+            7, b'e', b'x', b'a', b'm', b'p', b'l', b'e', 3, b'c', b'o', b'm', 0, 0, 0, 0, 0,
+        ]);
+        msg[16] = 1;
+        msg[17] = b'x';
+        msg[18] = 0;
+        // pointer at 19 -> 16.
+        msg[19] = 0xC0;
+        msg[20] = 16;
+        let mut out = [0u8; 64];
+        assert_eq!(net::dns_name_decode(&msg, 0, &mut out), Some(11));
+        assert_eq!(&out[..11], b"example.com");
+        let n = net::dns_name_decode(&msg, 19, &mut out).unwrap();
+        assert_eq!(&out[..n], b"x");
+        // Self-referential pointer at 21 -> 21 refuses (hop bound).
+        msg[21] = 0xC0;
+        msg[22] = 21;
+        assert!(net::dns_name_decode(&msg, 21, &mut out).is_none());
+        // Reserved label type 0x40 refuses.
+        msg[23] = 0x40;
+        assert!(net::dns_name_decode(&msg, 23, &mut out).is_none());
+        // Label running past the end refuses.
+        msg[24] = 63;
+        assert!(net::dns_name_decode(&msg, 24, &mut out).is_none());
+        // Non-printable label byte refuses.
+        msg[25] = 2;
+        msg[26] = 0x01;
+        msg[27] = 0x7F;
+        msg[28] = 0;
+        assert!(net::dns_name_decode(&msg, 25, &mut out).is_none());
+        // Output-bound: a 2-byte out cannot hold "example.com".
+        let mut tiny = [0u8; 2];
+        assert!(net::dns_name_decode(&msg, 0, &mut tiny).is_none());
+        // Pointer past the end refuses.
+        msg[29] = 0xC0;
+        msg[30] = 200;
+        assert!(net::dns_name_decode(&msg, 29, &mut out).is_none());
+    }
+
+    #[test]
+    fn dns_frame_max_covers_pinned_query() {
+        // The boot path stages the query in DNS_FRAME_MAX — the pinned
+        // name must fit.
+        let (_buf, n) = dns_query(net::DNS_QUERY_NAME);
+        assert!(n <= net::DNS_FRAME_MAX);
+        // Window capacity also still holds every posted rx buffer.
+        assert!(
+            net::RX_BUF_BASE + (net::RX_POSTED as u64) * net::RX_BUF_LEN
+                <= net::NET_DMA_WINDOW_LEN
+        );
     }
 }
