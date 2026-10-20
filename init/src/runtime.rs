@@ -33,7 +33,13 @@ pub(crate) const CROSS_CMD_UNMAP_SHARE: u64 = 4;
 pub(crate) const CROSS_RESP_MAGIC: u64 = 0x4352_4F53_535F_5245;
 pub(crate) const ENABLE_EXPERIMENTAL_MULTI_PROCESS_TEST: bool =
     cfg!(feature = "experimental-multiprocess");
-pub(crate) const CPTR_ECHO_ENDPOINT: u64 = 32;
+// Lane-07: moved off slot 32 — `AGENT_MEM_UNTYPED_SLOTS` (shared ABI,
+// `syscall_abi.rs`) installed its sixth agent-memory untyped there
+// (96c156ea98), so `SYS_RETYPE` into 32 now fails `destination slot
+// already occupied`. 44 sits in the free band between the echo
+// code-frame block (35 + ECHO_CODE_MAX_PAGES=8 → 35..=42) and the
+// registry block at 51.
+pub(crate) const CPTR_ECHO_ENDPOINT: u64 = 44;
 pub(crate) const CPTR_ECHO_TCB: u64 = 33;
 pub(crate) const CPTR_ECHO_CSPACE_ROOT: u64 = 34;
 pub(crate) const CPTR_ECHO_CODE_FRAME_BASE: u64 = 35;

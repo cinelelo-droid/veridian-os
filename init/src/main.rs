@@ -89,6 +89,10 @@ static R01C2_CONTENTION_ARMED: AtomicBool = AtomicBool::new(false);
 /// by >30 s on a contended host), so only a genuinely wedged worker
 /// fails the call — not a slow one.
 static CROSS_WORKER_TICK: AtomicU64 = AtomicU64::new(0);
+// Learned from the first worker reply's `sender_tid` — lets the reply
+// wait distinguish a dead worker (fail fast) from a merely starved one
+// (keep waiting under agent-benchmark CPU floods).
+static CROSS_WORKER_TID: AtomicU64 = AtomicU64::new(0);
 
 fn cross_root_frame_worker() -> ! {
     loop {
@@ -129,9 +133,9 @@ fn cross_worker_call(command: u64) -> Option<u64> {
     let payload = [command];
     // Bounded request send: a queued send delivers once the worker
     // reaches its recv — only a real wedge trips this window.
-    if send_words_deadline(CPTR_CROSS_ENDPOINT, CROSS_REQ_LABEL, &payload, 30_000_000)
-        == u64::MAX
-    {
+    let sr = send_words_deadline(CPTR_CROSS_ENDPOINT, CROSS_REQ_LABEL, &payload, 30_000_000);
+    if sr == u64::MAX {
+        print("[init-tx] cross-worker request send failed\n");
         return None;
     }
 
@@ -143,11 +147,16 @@ fn cross_worker_call(command: u64) -> Option<u64> {
     // unbounded patience while a genuinely wedged one still fails
     // observably instead of hanging init-tx forever.
     let mut last_tick = CROSS_WORKER_TICK.load(Ordering::Acquire);
-    let mut budget = 24u32; // 24 × 5 s of no-progress patience
+    // 64 × 5 s of no-progress patience: a worker that is alive but CPU-
+    // starved behind the agent benchmarks must not trip the budget
+    // (observed under 4-VM TCG host load), while a dead one fails fast
+    // via the SYS_TCB_STATE probe below instead of burning the window.
+    let mut budget = 64u32;
     loop {
         let mut out = RecvOutput::new();
         let r = l07_recv_deadline(CPTR_CROSS_ENDPOINT, &mut out, 5_000_000);
         if r == u64::MAX {
+            print("[init-tx] cross-worker reply recv hard error\n");
             return None; // hard recv error, not a timeout
         }
         if r != SYS_ERR_IPC_TIMEOUT {
@@ -155,8 +164,24 @@ fn cross_worker_call(command: u64) -> Option<u64> {
                 && out.length >= 2
                 && out.words[0] == CROSS_RESP_MAGIC
             {
+                CROSS_WORKER_TID.store(out.sender_tid, Ordering::Release);
                 return Some(out.words[1]);
             }
+            // A non-timeout reply that is not the worker's response —
+            // a dead-letter wake (typed error) or a stray delivery.
+            print("[init-tx] cross-worker reply mismatch r=");
+            print_u64(r);
+            print(" label=");
+            print_u64(out.label);
+            print(" len=");
+            print_u64(out.length as u64);
+            print(" w0=");
+            print_u64(out.words[0]);
+            print(" sender=");
+            print_u64(out.sender_tid);
+            print(" badge=");
+            print_u64(out.badge);
+            print("\n");
             return None;
         }
         // Slice timed out: wait for the reply only while the worker
@@ -165,10 +190,19 @@ fn cross_worker_call(command: u64) -> Option<u64> {
         let tick = CROSS_WORKER_TICK.load(Ordering::Acquire);
         if tick != last_tick {
             last_tick = tick;
-            budget = 24;
+            budget = 64;
         } else {
             budget -= 1;
             if budget == 0 {
+                print("[init-tx] cross-worker reply flat-budget exhausted\n");
+                return None;
+            }
+            // Fail fast on a provably dead worker — a starved-but-live
+            // one keeps the remaining patience. tid==0 means no reply
+            // has been received yet (nothing learned), so keep waiting.
+            let wtid = CROSS_WORKER_TID.load(Ordering::Acquire);
+            if wtid != 0 && libveridian::syscalls::tcb_state(wtid) == u64::MAX {
+                print("[init-tx] cross-worker tid dead mid-wait\n");
                 return None;
             }
         }
@@ -3825,9 +3859,18 @@ fn l07_recv_deadline(endpoint_cptr: u64, out: &mut RecvOutput, timeout_us: u64) 
         core::arch::asm!(
             "syscall",
             inout("rax") SYS_RECV => word0,
-            inout("rdi") endpoint_cptr => out.badge,
-            inout("rsi") 0u64 => out.sender_tid,
-            inout("rdx") 0u64 => out.label,
+            // rdi/rsi/rdx outputs are DISCARDED, not mapped into `out`:
+            // SYS_RECV resumption always pulls from pending_ipc, whose
+            // copyout (write_recv_output) owns sender_tid/label/badge in
+            // the struct — the kernel never writes those registers on the
+            // resumed receive (rdx still holds the recv-window input 0).
+            // Mapping them here overwrote the delivered label with the
+            // stale input (observed: reply arrived intact — word0 ==
+            // CROSS_RESP_MAGIC — but out.label read 0). SYS_CALL/SEND
+            // reply paths DO populate the registers; SYS_RECV does not.
+            inout("rdi") endpoint_cptr => _,
+            inout("rsi") 0u64 => _,
+            inout("rdx") 0u64 => _,
             in("r10") 0u64,
             in("r8") 0u64,
             in("r9") 0u64,
@@ -3950,9 +3993,13 @@ fn l07_svc_recv(out: &mut RecvOutput) -> u64 {
         core::arch::asm!(
             "syscall",
             inout("rax") SYS_RECV => word0,
-            inout("rdi") L07_SVC_ENDPOINT_SLOT => out.badge,
-            inout("rsi") 0u64 => out.sender_tid,
-            inout("rdx") 0u64 => out.label,
+            // Same contract as `l07_recv_deadline`: SYS_RECV fills
+            // sender_tid/label/badge via the pending_ipc copyout into
+            // `*out`, never via registers — discard them (ipc_receive
+            // does the same).
+            inout("rdi") L07_SVC_ENDPOINT_SLOT => _,
+            inout("rsi") 0u64 => _,
+            inout("rdx") 0u64 => _,
             in("r10") 0u64,
             in("r8") 0u64,
             in("r9") 0u64,
