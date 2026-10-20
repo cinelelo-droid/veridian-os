@@ -1079,4 +1079,390 @@ mod tests {
                 <= net::NET_DMA_WINDOW_LEN
         );
     }
+
+    // ── Ring-3 claim seam (lane-08 round-5 — the netd handoff) ──────────
+    //
+    // The kernel net driver stays the boot-time owner and the
+    // DHCP/ICMP/DNS fallback; these tests pin the broker/handoff
+    // transitions a ring-3 claimer relies on: registration in
+    // VIRTIO_DEVICES, the authorized G3 window as the only DMA range the
+    // claimer may map, the net-class claim feature mask, the device_cfg
+    // bounds `SYS_VIRTIO_READ_CFG` enforces, the claimer's reset retiring
+    // kernel-programmed state, and the owner-death sweep's release arm
+    // keeping the device re-issuable to a second live owner.
+    pub mod claim {
+        use super::*;
+        use crate::cap::capability::{
+            CapRights, CapType, Capability, ObjectHandle, OWNER_ROOT_NONE,
+        };
+        use crate::cap::cdt::CDT;
+        use crate::cap::space::{cspace_root_live, CapabilitySpace, CAP_SPACE};
+        use crate::platform::broker::authority::{DmaPermissions, IntegrationError};
+        use crate::test_sync::SHARED_STATE as TEST_LOCK;
+        use crate::virtio::handoff::{
+            authorize_range, device_reset, is_device_active, mark_queue_armed,
+            mint_device_capability, record_window, register_device, reset_devices,
+            sweep_dead_virtio_devices, with_entry, DmaWindow, VirtioDeviceEntry,
+            VIRTIO_DEVICES,
+        };
+        use crate::virtio::transport::{VirtioPciCap, VirtioPciCapType};
+        use crate::virtio_tests::handoff::{
+            create_broker_mmio_grant, create_mock_authority, create_mock_device,
+        };
+        use veridian_shared::g3_contract as g3;
+
+        /// The claimer's net BDF (distinct from the blk mock's dev 4 so a
+        /// shared-table mixup would read as the wrong device class).
+        const NET_BDF: Bdf = Bdf {
+            segment: 0,
+            bus: 0,
+            device: 5,
+            function: 0,
+        };
+
+        /// Mock virtio-net transport: the blk mock's cap picture plus the
+        /// `device_cfg` window a net device carries (the MAC + link-status
+        /// bytes `SYS_VIRTIO_READ_CFG` serves). All caps sit on BAR 4 —
+        /// the single-grant model `mmio_bar` enforces.
+        fn mock_net_device() -> VirtioPciDevice {
+            let mut dev = create_mock_device();
+            dev.bdf = NET_BDF;
+            dev.device_id = net::VIRTIO_PCI_DEVICE_ID_NET;
+            dev.device_cfg = Some(VirtioPciCap {
+                cap_type: VirtioPciCapType::DeviceCfg,
+                bar: 4,
+                offset: 0x2000,
+                length: 0x0100,
+                notify_off_multiplier: None,
+            });
+            dev
+        }
+
+        /// The rights the SYS_VIRTIO_BIND arm fixes by policy (RW +
+        /// GRANT + REVOKE).
+        fn bind_rights() -> CapRights {
+            CapRights::RW | CapRights::GRANT | CapRights::REVOKE
+        }
+
+        /// Minimal RAM picture (mirrors sec13_virtio_owner) so CSpace
+        /// teardown paths that touch the PMM stay on their green arm.
+        fn setup_usable_ram() {
+            unsafe {
+                crate::BOOT_INFO = None;
+            }
+            let info = Box::new(crate::BootInfo {
+                memory_map: crate::MemoryMap::empty(),
+                framebuffer: None,
+            });
+            let info: &'static mut crate::BootInfo = Box::leak(info);
+            info.memory_map.add_region(crate::MemoryRegion {
+                start: 0xA0_0000,
+                size: 0x20_0000,
+                kind: crate::boot_info::MemoryRegionKind::Usable,
+            });
+            unsafe {
+                crate::BOOT_INFO = Some(info);
+            }
+        }
+
+        /// Reset the global CAP_SPACE + handoff table, then install a
+        /// fresh root CNode (radix 6, self-cap at slot 0). Returns the
+        /// root id.
+        fn fresh_global_space() -> u64 {
+            setup_usable_ram();
+            CDT.lock().init(2048);
+            reset_devices();
+            CapabilitySpace::test_force_draining(false);
+            CapabilitySpace::test_clear_pending_reclaim();
+            let mut space = CAP_SPACE.lock();
+            const EMPTY: CapabilitySpace = CapabilitySpace::new();
+            *space = EMPTY;
+            let root = space.test_create_cnode(6).expect("root CNode");
+            space
+                .test_insert_cap(
+                    root,
+                    0,
+                    Capability::new(CapType::CNode, CapRights::ALL, root),
+                )
+                .expect("root self cap");
+            drop(space);
+            root
+        }
+
+        /// A second live CSpace inside the SAME global registry — the
+        /// re-issue target after a dead claimer's release sweep.
+        fn second_global_space() -> u64 {
+            let mut space = CAP_SPACE.lock();
+            let root = space.test_create_cnode(6).expect("second root CNode");
+            space
+                .test_insert_cap(
+                    root,
+                    0,
+                    Capability::new(CapType::CNode, CapRights::ALL, root),
+                )
+                .expect("second root self cap");
+            drop(space);
+            root
+        }
+
+        fn register_mock_net_device() -> u64 {
+            register_device(
+                mock_net_device(),
+                create_mock_authority(),
+                create_broker_mmio_grant(),
+                NET_BDF,
+            )
+            .expect("register virtio-net device")
+        }
+
+        /// Mint + install the device cap into the root CNode at `slot`
+        /// — the production `SYS_VIRTIO_BIND` funnel minus the Policy
+        /// gate (bind stamps the generation-exact owner tag).
+        fn bind_to_root(root: u64, slot: usize, handle: u64) -> Result<(), &'static str> {
+            let mut space = CAP_SPACE.lock();
+            space.bind_virtio_to_cnode_slot(root, 0, slot, handle, bind_rights())
+        }
+
+        /// Kill the owner WITHOUT running the drain tails — the inner
+        /// destroy frees the root CNode but does not run
+        /// `sweep_dead_virtio_devices`, so pre-sweep state stays
+        /// observable.
+        fn kill_owner_no_drain(root: u64) {
+            let mut space = CAP_SPACE.lock();
+            space.destroy_cspace(root).expect("destroy owner cspace");
+            drop(space);
+        }
+
+        /// Live generation-exact stamp for a fixture root.
+        fn live_root_handle(root: u64) -> ObjectHandle {
+            CAP_SPACE
+                .lock()
+                .test_handle_for(CapType::CNode, root)
+                .expect("live root handle")
+        }
+
+        fn entry(handle: u64) -> VirtioDeviceEntry {
+            VIRTIO_DEVICES.lock()[handle as usize]
+                .clone()
+                .expect("entry present")
+        }
+
+        /// A registered virtio-net entry is active, names the real
+        /// device class + BDF, starts unbound/unattributed, and mints a
+        /// `VirtioDevice` capability keyed by its table handle.
+        #[test]
+        fn net_device_registers_and_mints() {
+            let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+            reset_devices();
+            let handle = register_mock_net_device();
+            assert!(is_device_active(handle));
+            let e = entry(handle);
+            assert!(e.active);
+            assert_eq!(e.device.device_id, net::VIRTIO_PCI_DEVICE_ID_NET);
+            assert_eq!(e.bdf, NET_BDF);
+            assert!(
+                e.device.device_cfg.is_some(),
+                "net registration carries the device_cfg window"
+            );
+            assert!(!e.handed_off, "fresh entry is unbound");
+            assert_eq!(e.owner_cspace_root, OWNER_ROOT_NONE);
+            let cap = mint_device_capability(handle, CapRights::RW).expect("mint net cap");
+            assert_eq!(cap.cap_type, CapType::VirtioDevice);
+            assert_eq!(cap.object_ref, handle);
+        }
+
+        /// The claimer's fixed G3 window is the only range its authority
+        /// gains: absent before `authorize_range`, granted after, and
+        /// adjacent ranges stay refused.
+        #[test]
+        fn net_g3_claim_window_authorized_only_range() {
+            let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+            reset_devices();
+            let handle = register_mock_net_device();
+            let rw = DmaPermissions {
+                read: true,
+                write: true,
+            };
+            // The fixture authority carries only its blk-mock ranges —
+            // the g3 claim window is not among them yet.
+            let pre = with_entry(handle, |e| {
+                e.authority
+                    .authorize(g3::G3_DMA_VADDR_BASE, g3::G3_DMA_WINDOW_LEN, rw)
+            })
+            .expect("entry");
+            assert!(matches!(pre, Err(IntegrationError::RangeNotAuthorized)));
+            authorize_range(handle, g3::G3_DMA_VADDR_BASE, g3::G3_DMA_WINDOW_LEN)
+                .expect("authorize g3 window");
+            let post = with_entry(handle, |e| {
+                e.authority
+                    .authorize(g3::G3_DMA_VADDR_BASE, g3::G3_DMA_WINDOW_LEN, rw)
+            })
+            .expect("entry");
+            assert!(post.is_ok(), "the g3 claim window is authorized");
+            // One page above the granted window still refuses — the
+            // claimer can never map outside its contract page.
+            let outside = with_entry(handle, |e| {
+                e.authority.authorize(
+                    g3::G3_DMA_VADDR_BASE + g3::G3_DMA_WINDOW_LEN,
+                    0x1000,
+                    rw,
+                )
+            })
+            .expect("entry");
+            assert!(outside.is_err(), "out-of-window map stays refused");
+        }
+
+        /// The claim feature mask is device-class policy: net accepts
+        /// MAC|STATUS on top of the transport pair, on both device ids.
+        #[test]
+        fn claim_mask_net_accepts_mac_status() {
+            let dev = mock_net_device();
+            let mask = net::claim_feature_mask(&dev);
+            assert_eq!(mask, net::NET_DRIVER_FEATURE_MASK);
+            assert_ne!(mask & net::VIRTIO_NET_F_MAC, 0);
+            assert_ne!(mask & net::VIRTIO_NET_F_STATUS, 0);
+            assert_ne!(mask & net::VIRTIO_F_VERSION_1, 0);
+            assert_ne!(mask & net::VIRTIO_F_IOMMU_PLATFORM, 0);
+            let mut transitional = mock_net_device();
+            transitional.device_id = net::VIRTIO_PCI_DEVICE_ID_NET_TRANSITIONAL;
+            assert_eq!(
+                net::claim_feature_mask(&transitional),
+                net::NET_DRIVER_FEATURE_MASK
+            );
+        }
+
+        /// Every non-net device keeps the transport-only pair — the
+        /// blk claimer contract the seam must not widen.
+        #[test]
+        fn claim_mask_non_net_keeps_transport_only() {
+            let blk = create_mock_device();
+            assert_eq!(
+                net::claim_feature_mask(&blk),
+                net::VIRTIO_F_VERSION_1 | net::VIRTIO_F_IOMMU_PLATFORM
+            );
+        }
+
+        /// The claimer's first act (status 0 → `device_reset`) retires
+        /// the kernel-programmed window + armed-queue records while the
+        /// device itself stays live for the re-issue.
+        #[test]
+        fn claimer_reset_retires_kernel_programmed_state() {
+            let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+            reset_devices();
+            let handle = register_mock_net_device();
+            authorize_range(handle, g3::G3_DMA_VADDR_BASE, g3::G3_DMA_WINDOW_LEN)
+                .expect("authorize g3 window");
+            record_window(
+                handle,
+                DmaWindow {
+                    iova: g3::G3_DMA_VADDR_BASE,
+                    hpa: 0x0100_0000,
+                    len: g3::G3_DMA_WINDOW_LEN,
+                },
+            )
+            .expect("record kernel window");
+            mark_queue_armed(handle, 0, g3::NET_CLAIM_QUEUE_SIZE, 0x1000)
+                .expect("rx queue armed");
+            mark_queue_armed(handle, 1, g3::NET_CLAIM_QUEUE_SIZE, 0x1002)
+                .expect("tx queue armed");
+            let e = entry(handle);
+            assert!(e.window.is_some() && e.queues[0].is_some() && e.queues[1].is_some());
+
+            device_reset(handle).expect("claim reset");
+            let e = entry(handle);
+            assert!(e.window.is_none(), "reset retires the recorded window");
+            assert!(
+                e.queues.iter().all(|q| q.is_none()),
+                "reset clears armed-queue records"
+            );
+            assert!(e.active && is_device_active(handle));
+        }
+
+        /// Dead claimer, never driven: the sweep's RELEASE arm clears the
+        /// latch + owner tag but keeps the device `active` — and a
+        /// second LIVE owner re-binds the same handle (the future netd
+        /// path). The sweep must not hold `CAP_SPACE` across
+        /// `cspace_root_live` (that probe re-locks `CAP_SPACE`): the
+        /// snapshotted-candidate discipline in `sweep_dead_virtio_devices`
+        /// is what keeps this test off the deadlock arm.
+        #[test]
+        fn dead_claimer_release_keeps_net_device_reissuable() {
+            let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+            let root_a = fresh_global_space();
+            let handle = register_mock_net_device();
+            bind_to_root(root_a, 4, handle).expect("bind to claimer a");
+            let stamp_a = live_root_handle(root_a);
+            {
+                let e = entry(handle);
+                assert!(e.handed_off && e.owner_cspace_root == stamp_a);
+            }
+
+            kill_owner_no_drain(root_a);
+            assert!(
+                !cspace_root_live(stamp_a),
+                "dead claimer root must read dead before the sweep"
+            );
+            assert_eq!(sweep_dead_virtio_devices(), 1, "dead claimer swept");
+            // Never driven -> release arm: the latch + owner die with the
+            // dead owner, the device itself stays live and re-issuable.
+            let e = entry(handle);
+            assert!(
+                e.active && !e.handed_off && e.owner_cspace_root == OWNER_ROOT_NONE,
+                "released entry: unbound but still live for re-issue"
+            );
+
+            // A second live owner re-binds the released handle.
+            let root_b = second_global_space();
+            let stamp_b = live_root_handle(root_b);
+            bind_to_root(root_b, 4, handle).expect("rebind to live claimer b");
+            let e = entry(handle);
+            assert!(e.handed_off && e.owner_cspace_root == stamp_b);
+            assert!(cspace_root_live(stamp_b), "the re-owner is live");
+
+            // Teardown: killing the live re-owner sweeps the same entry
+            // once more, leaving the table clean for sibling suites.
+            kill_owner_no_drain(root_b);
+            assert_eq!(sweep_dead_virtio_devices(), 1);
+            let e = entry(handle);
+            assert!(e.active && !e.handed_off);
+        }
+
+        /// The device_cfg window the claimer reads must be inside the
+        /// granted cap extent AND on the same BAR as `common_cfg` — the
+        /// single-grant MMIO model `mmio_bar` enforces is what
+        /// `SYS_VIRTIO_READ_CFG` validates before touching hardware.
+        #[test]
+        fn net_cfg_window_bounds_are_enforceable() {
+            let dev = mock_net_device();
+            let cfg = dev.device_cfg.expect("net device_cfg cap");
+            assert_eq!(cfg.cap_type, VirtioPciCapType::DeviceCfg);
+            assert!(cfg.length >= 8);
+            // MAC at +0..6 and link status at +6..8 must sit inside the
+            // granted cap extent.
+            let mac_end = g3::NET_CFG_MAC_OFF + 6;
+            let status_end = g3::NET_CFG_LINK_STATUS_OFF + 2;
+            assert!(mac_end <= u64::from(cfg.length));
+            assert!(status_end <= u64::from(cfg.length));
+            assert_eq!(
+                cfg.bar,
+                dev.common_cfg.expect("common cfg").bar,
+                "device_cfg shares the granted BAR (single-grant model)"
+            );
+            assert!(dev.mmio_bar().is_ok());
+        }
+
+        /// The blk fixture carries no `device_cfg` window — the
+        /// `SYS_VIRTIO_READ_CFG` arm refuses it before any MMIO, so a
+        /// mis-bound claimer fails closed rather than reading stray BAR
+        /// bytes as a MAC.
+        #[test]
+        fn blk_mock_has_no_device_cfg_so_read_refuses() {
+            let blk = create_mock_device();
+            assert_eq!(blk.device_id, VIRTIO_PCI_DEVICE_ID_BLOCK);
+            assert!(
+                blk.device_cfg.is_none(),
+                "blk mock carries no device_cfg — READ_CFG refuses at the cap"
+            );
+        }
+    }
 }

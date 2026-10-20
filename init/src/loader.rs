@@ -118,6 +118,19 @@ static AGENT_MEM_ALLOCATED_PAGES: AtomicUsize = AtomicUsize::new(0);
 const VIRTIO_DRIVER_AGENT_IDX: u64 = 3;
 const VIRTIO_DRIVER_FRAME_BASE: u64 = 2820;
 
+/// Dedicated resource slots for the virtio-net claimer agent
+/// (lane-08 round-5 — the `netd` seam).
+///
+/// Same out-of-range constraint as the blk driver and vfs_server:
+/// `FRAME_ALLOC_START + 5*1000 = 5500` exceeds the init root CNode's
+/// 2^12 slots, so the claimer uses cnode/tcb slots 250/251 (index 5)
+/// and a dedicated frame window at 3300..3500 — between the P8
+/// init-image frames (3100+, a few dozen pages) and the LLM worker
+/// windows (3500/3600). The claimer is a single tiny ELF (~2 code
+/// pages + 4 stack pages + 1 zeroed .g3_dma page inside the image).
+const NET_CLAIMER_AGENT_IDX: u64 = 5;
+const NET_CLAIMER_FRAME_BASE: u64 = 3300;
+
 /// Dedicated resource slots for the vfs_server agent (ADR-0009 §10.6).
 ///
 /// The generic `FRAME_ALLOC_START + agent_idx * 1000` window puts index 4
@@ -673,6 +686,125 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) -> Result<(), &'static str> {
     guard.tcb_started = true;
     guard.commit();
     print("[loader] virtio-blk driver spawned successfully!\n");
+    Ok(())
+}
+
+/// Lane-08 round-5: spawn the virtio-net claimer — the minimal ring-3
+/// proof that a net device registered in `VIRTIO_DEVICES` can be bound,
+/// configured, and driven through `SYS_VIRTIO_*`. Deliberately smaller
+/// than `spawn_virtio_driver`: the claimer serves nothing, receives no
+/// endpoints, and polls its used ring (no IRQ notification pair) — the
+/// only child capability is the VirtioDevice minted by `virtio_bind`.
+/// If no virtio-net device was registered at boot (no NIC in QEMU) the
+/// bind fails cleanly and the caller logs a SKIP — never a FAIL: the
+/// claim-chain is optional, the kernel net path remains the owner.
+pub fn spawn_net_claimer(elf_data: &[u8]) -> Result<(), &'static str> {
+    print("[loader] Spawning virtio-net claimer agent...\n");
+    let cnode_slot = AGENT_CNODE_SLOT + NET_CLAIMER_AGENT_IDX * 10;
+    let tcb_slot = AGENT_TCB_SLOT + NET_CLAIMER_AGENT_IDX * 10;
+    let mut guard = SpawnGuard::new();
+
+    let image = elfplan::ElfImage::parse(elf_data, USER_SPACE_LIMIT).map_err(|_| "invalid ELF")?;
+    let image_pages: usize = image
+        .load_segments()
+        .map(|seg| seg.page_count() as usize)
+        .sum();
+    check_agent_image_budget(image_pages + 4 /* main stack */)?;
+
+    let vspace_phys = vspace_create();
+    if vspace_phys == u64::MAX {
+        return Err("failed to create VSpace");
+    }
+    guard.vspace_created = true;
+    guard.vspace_root = vspace_phys;
+
+    if retype_tcb(tcb_slot) == u64::MAX {
+        return Err("failed to allocate TCB");
+    }
+    guard.tcb_slot = tcb_slot;
+    if retype_cnode_into(cnode_slot, 12) == u64::MAX {
+        return Err("failed to allocate CNode");
+    }
+    guard.cnode_slot = cnode_slot;
+
+    // The one capability the claimer needs: bind the registered net
+    // device (broker handoff, same mint-once latch as blk). `r10` is the
+    // VIRTIO_DEVICES handle — blk registers first at index 0, net at 1
+    // (run_boot_test precedes run_net_boot_test). Scan the table rather
+    // than assume the index: an already-handled entry (blk bound above)
+    // refuses with `AlreadyHandedOff`, so the first successful bind IS
+    // the net device — and the claimer's `SYS_VIRTIO_READ_CFG` probe
+    // (net carries a device_cfg window; blk refuses) fails closed if a
+    // profile ever stages the claimer without the blk driver.
+    let mut bound = false;
+    for handle in 0..veridian_shared::slot_layout::MAX_VIRTIO_BIND_HANDLES {
+        if libveridian::syscalls::virtio_bind(
+            cnode_slot,
+            libveridian::types::CHILD_CSPACE_VIRTIO_DEVICE_SLOT,
+            crate::runtime::CPTR_POLICY_CAP,
+            handle,
+        )
+        .is_ok()
+        {
+            bound = true;
+            break;
+        }
+    }
+    if !bound {
+        return Err("virtio broker bind unavailable");
+    }
+
+    if cnode_mint(
+        tcb_slot,
+        cnode_slot,
+        libveridian::types::CHILD_CSPACE_SELF_SLOT,
+        libveridian::types::CapRights::WRITE.0,
+        0,
+    ) == u64::MAX
+    {
+        return Err("failed to inject TCB");
+    }
+
+    let mut current_frame_slot = NET_CLAIMER_FRAME_BASE;
+    map_elf_image(&image, vspace_phys, &mut current_frame_slot, &mut guard)?;
+
+    let stack_pages = 4u64;
+    let stack_top = 0x7FFF_FFFF_0000;
+    let stack_start = stack_top - stack_pages * 4096;
+    for p in 0..stack_pages {
+        let page_vaddr = stack_start + p * 4096;
+        if retype_agent_image_frame(current_frame_slot) == u64::MAX {
+            return Err("failed to allocate stack frame");
+        }
+        guard.frame_retyped(current_frame_slot);
+        if vspace_map_frame(
+            current_frame_slot,
+            vspace_phys,
+            page_vaddr,
+            veridian_shared::syscall_abi::FRAME_MAP_WRITE,
+        ) == u64::MAX
+        {
+            return Err("failed to map stack frame");
+        }
+        current_frame_slot += 1;
+    }
+
+    if tcb_create(tcb_slot, NET_CLAIMER_AGENT_IDX, 0) == u64::MAX {
+        return Err("failed to create TCB thread");
+    }
+    guard.tcb_bound = true;
+    if tcb_configure(tcb_slot, image.entry(), stack_top, vspace_phys, cnode_slot) == u64::MAX {
+        return Err("failed to configure TCB");
+    }
+    if tcb_set_priority(tcb_slot, 128) == u64::MAX {
+        return Err("failed to set TCB priority");
+    }
+    if tcb_start(tcb_slot) == u64::MAX {
+        return Err("failed to start TCB");
+    }
+    guard.tcb_started = true;
+    guard.commit();
+    print("[loader] virtio-net claimer spawned successfully!\n");
     Ok(())
 }
 

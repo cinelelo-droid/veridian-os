@@ -167,6 +167,12 @@ build_disk() {
     if [[ "$storage_d1" -eq 1 ]]; then
         with_rustflags "-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker" \
             cargo build -p vfs_server --target x86_64-unknown-none --release
+        # Lane-08 round-5: the virtio-net claimer (the netd seam) ships in
+        # the same storage-profile initramfs — net gate rows carry
+        # storage-d1 anyway (blk stays attached); on storage-only boots
+        # the loader's bind scan finds nothing and init logs a SKIP.
+        with_rustflags "-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker" \
+            cargo build --bin virtio-net-claimer --manifest-path crates/virtio-net-claimer/Cargo.toml --target x86_64-unknown-none --release
     fi
 
     python3 tools/generate_dummy.py
@@ -188,6 +194,8 @@ build_disk() {
     if [[ "$storage_d1" -eq 1 ]]; then
         cp "$cargo_target/x86_64-unknown-none/release/vfs_server" "$stage/vfs_server.elf"
         tar_entries+=(vfs_server.elf)
+        cp "$cargo_target/x86_64-unknown-none/release/virtio-net-claimer" "$stage/virtio_net_claimer.elf"
+        tar_entries+=(virtio_net_claimer.elf)
     fi
     if [[ -f target/dummy.safetensors ]]; then
         cp target/dummy.safetensors "$stage/dummy.safetensors"

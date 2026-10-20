@@ -83,6 +83,7 @@
 //! | `SYS_VIRTIO_DMA_UNMAP`ᶻ | cap_cptr | iova | len | — | — | — | — | 0 / DENIEDⁱ / UNSUPPORTEDⁱ / MAX |
 //! | `SYS_VIRTIO_BIND`ᶻ | cnode_cptr | slot | auth_cptr | handle | — | — | — | 0 / MAX |
 //! | `SYS_VIRTIO_ROUNDTRIP_RESULT`ᶻ | cap_cptr | verdict | used_idx | checksum | — | — | — | 0 / MAX |
+//! | `SYS_VIRTIO_READ_CFG`ᶻ | cap_cptr | offset | width(1|2|4|8) | — | — | — | — | value / MAX |
 //! | `SYS_PROCESS_EXIT` | — | — | — | — | — | — | — | never / MAX |
 //! | `SYS_VM_CREATE` | auth_cptr | dest_cn | dest_slot | backend_hint | — | — | — | backend / MAX |
 //! | `SYS_VCPU_CREATE` | vm_cptr | dest_cn | dest_slot | — | — | — | — | idx / MAX |
@@ -393,6 +394,16 @@ pub const STALLWATCH_OP_DUMP: u64 = 4;// ── Lane-08 virtio-rng entropy surfa
 /// kernel owns; this only makes them reachable from ring 3.
 pub const SYS_GET_RANDOM: u64 = 74;
 
+// `SYS_VIRTIO_READ_CFG` takes the next free slot after `SYS_GET_RANDOM` —
+// merging must never renumber a published syscall.
+/// `SYS_VIRTIO_READ_CFG(cap_cptr, offset, len)` — read `len` bytes
+/// (`1 | 2 | 4 | 8`) at `offset` inside the bound device’s `device_cfg`
+/// capability window — the device-owned config facts a `VirtioDevice`
+/// cap holder is entitled to observe (the virtio-net claimer’s MAC).
+/// Fail-closed on a missing `device_cfg` cap, a wild width, or an
+/// `(offset + len)` outside the cap `length` / the granted BAR. Read-
+/// only — no device state is written or latched.
+pub const SYS_VIRTIO_READ_CFG: u64 = 75;
 
 /// `SYS_VM_CREATE` backend hint / return encodings.
 pub const VM_BACKEND_AUTO: u64 = 0;

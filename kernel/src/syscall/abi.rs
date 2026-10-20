@@ -224,6 +224,18 @@ pub const STALLWATCH_OP_DUMP: u64 = 4;// ── Lane-08 virtio-rng entropy surfa
 /// kernel owns; this only makes them reachable from ring 3.
 pub const SYS_GET_RANDOM: u64 = 74;
 
+// ── Lane-08 ring-3 virtio-net claimer surface ──
+// `SYS_VIRTIO_READ_CFG` takes the next free slot after `SYS_GET_RANDOM` —
+// merging must never renumber a published syscall.
+/// `SYS_VIRTIO_READ_CFG(cap_cptr, offset, len)` — read `len` bytes
+/// (`1 | 2 | 4 | 8`) at `offset` inside the bound device's `device_cfg`
+/// capability window — the device-owned config facts a `VirtioDevice`
+/// cap holder is entitled to observe (the virtio-net claimer's MAC).
+/// Fail-closed on a missing `device_cfg` cap, a wild width, or an
+/// `(offset + len)` outside the cap `length` / the granted BAR. Read-
+/// only — no device state is written or latched.
+pub const SYS_VIRTIO_READ_CFG: u64 = 75;
+
 
 // ── Lane-07 service liveness ─────────────────────────────────────────
 /// `Tcb::state` probe keyed by TID — `SYS_TCB_STATE(tid)`: RDI = tid →

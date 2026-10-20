@@ -585,6 +585,18 @@ pub fn virtio_roundtrip_result(
     if ret == 0 { Ok(()) } else { Err(()) }
 }
 
+/// Read `len` bytes (1|2|4|8) at `offset` inside the bound device's
+/// virtio `device_cfg` window (`SYS_VIRTIO_READ_CFG` — lane-08
+/// round-5). Returns the zero-extended value; `Err(())` on a bad cap,
+/// a wild width, an out-of-window offset, or a device with no
+/// `device_cfg` cap (blk). Read-only — no device state is
+/// written or latched.
+#[inline(always)]
+pub fn virtio_read_cfg(cap_cptr: u64, offset: u64, len: u64) -> Result<u64, ()> {
+    let ret = unsafe { syscall(SYS_VIRTIO_READ_CFG, cap_cptr, offset, len, 0, 0) };
+    if ret == u64::MAX { Err(()) } else { Ok(ret) }
+}
+
 // ── R0.5 common virtualization ABI (Phase 14) ──────────────────────────
 
 /// Create a `Vm` from a broker-granted virtualization-authority

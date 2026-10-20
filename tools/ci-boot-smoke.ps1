@@ -768,6 +768,67 @@ $MarkerProfiles = [ordered]@{
         '[NET] dns response rcode=',
         '[NET] rx n='
     )
+    # virtio-net-claim (lane-08 round-5 - the ring-3 / netd seam): the
+    # full kernel chain above (the kernel driver remains the boot-time
+    # owner and the DHCP/ICMP/DNS fallback), then the staged
+    # virtio_net_claimer.elf's handoff evidence, in causal order:
+    #   'handoff registered' - net_boot registered the device in
+    #     VIRTIO_DEVICES (same table + broker lifecycle as blk);
+    #   the init spawn + spawn-report lines - the loader's bind scan
+    #     found the net handle (blk already claimed by its driver) and
+    #     minted the VirtioDevice cap into the claimer's CSpace;
+    #   '[NETC] claim ok' - the claimer reset the kernel-programmed
+    #     state (SYS_VIRTIO_SET_STATUS 0 -> device_reset retires the
+    #     recorded window + armed queues) and re-negotiated
+    #     ACK->DRIVER->FEATURES_OK through the bound capability;
+    #   '[NETC] queues armed' - both split rings (rx0/tx1) programmed
+    #     through SYS_VIRTIO_SETUP_QUEUE on the authorized G3 window;
+    #   '[NETC] mac=' - six SYS_VIRTIO_READ_CFG (verb 75) reads out of
+    #     the device_cfg window only a net registration carries;
+    #   'tx posted' -> 'tx consumed' - one ARP who-has descriptor
+    #     notified through SYS_VIRTIO_NOTIFY and consumed on the used
+    #     ring;
+    #   '[NETC] released' - the release reset leaves the entry
+    #     never-driven so the owner-death sweep's release arm (not the
+    #     revoke tombstone) runs, keeping the device re-issuable to a
+    #     future netd.
+    # A missing claimer ELF stalls at the spawn marker; a rejected
+    # claim stalls at '[NETC] claim ok' - the chain fails closed,
+    # never false-passes. '[NETC] rx frame'/'rx SKIP' are honest side
+    # evidence deliberately not gated (SLIRP reply latency is not the
+    # claim property).
+    'virtio-net-claim' = @(
+        '[BOOT] VeridianOS Bootloader',
+        '[KERN] VeridianOS boot',
+        '[PCI] device bdf=',
+        '[D1] blk device found',
+        '[PHASE4] virtio-pci transport initialized',
+        '[PHASE4] broker provisioned virtio-blk',
+        '[NET] device found bdf=',
+        '[NET] virtio-pci transport initialized',
+        '[NET] broker MMIO grant issued',
+        '[NET] broker MMIO grant issued (msix)',
+        '[NET] handoff registered handle=',
+        '[NET] dma window hpa=',
+        '[NET] virtio-net found mac=',
+        '[NET] virtio msix armed',
+        '[NET] device status DRIVER_OK',
+        '[NET] rx buffers posted n=4',
+        '[NET] tx ok',
+        '[NET] irq wake path live',
+        '[NET] dhcp offer ip=',
+        '[NET] icmp echo-reply from=',
+        '[NET] dns response rcode=',
+        '[NET] rx n=',
+        "[init] Found and spawning 'virtio_net_claimer.elf'",
+        '[INIT] agent virtio_net_claimer spawned',
+        '[NETC] claim ok',
+        '[NETC] queues armed n=2 size=8',
+        '[NETC] mac=',
+        '[NETC] tx posted desc=0 len=54',
+        '[NETC] tx consumed used=',
+        '[NETC] released'
+    )
     # LANE-09 kernel timer-queue exhaustion evidence - pair with
     #   -KernelFeatures lane09-timer-queue-probe
     # The probe runs once after sched::init (BSP idle is current,
@@ -1477,6 +1538,25 @@ $GateProfiles = [ordered]@{
         Advisory       = $true   # new row — flip to blocking after consecutive green runs (same discipline as storage-d2/d3)
         RequiresText   = 'create-disk.ps1 -StorageD1 staging (merged ff5dfe7) + QEMU SLIRP user networking (-netdev user)'
         Notes          = 'lane-08 virtio-net round-4: second VT-d BDF kernel net driver — MAC readout, MSI-X arm (token 12/vector 44), DHCPOFFER parse, ICMP echo round-trip, plus a real UDP service loop: DNS query to SLIRP 10.0.2.3:53 (real UDP checksum) answered by a txid-echoed, structurally-parsed response (rcode/ancount; A record decoded when present)'
+    }
+    'virtio-net-claim' = @{
+        KernelFeatures = 'virtio-net'
+        StorageD1      = $true   # stages virtio_net_claimer.elf alongside the blk driver + vfs_server
+        Markers        = @('virtio-net-claim')
+        QemuExtraArgs  = @(
+            '-machine', 'q35',
+            '-cpu', 'max',
+            '-device', 'intel-iommu,dma-translation=on',
+            '-drive', 'file={BLKIMG},if=none,id=testdrv,format=raw',
+            '-device', 'virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on',
+            '-netdev', 'user,id=n0',
+            '-device', 'virtio-net-pci,netdev=n0,disable-legacy=on,iommu_platform=on'
+        )
+        Smp            = 1
+        ScratchBlkImg  = $true
+        Advisory       = $true   # new row - flip to blocking after consecutive green runs (same discipline as virtio-net/storage-d3)
+        RequiresText   = 'create-disk.ps1 -StorageD1 staging incl. virtio_net_claimer.elf + QEMU SLIRP user networking (-netdev user)'
+        Notes          = 'lane-08 virtio-net round-5 (the netd seam): kernel round-4 chain plus the ring-3 claimer - VIRTIO_DEVICES registration, SYS_VIRTIO_BIND cap delivery, reset+renegotiate, SYS_VIRTIO_READ_CFG MAC, armed rx/tx rings on the G3 window, one posted+consumed ARP descriptor, release-reset leaving the device re-issuable'
     }
     'virtio-rng' = @{
         KernelFeatures = 'virtio-rng'
