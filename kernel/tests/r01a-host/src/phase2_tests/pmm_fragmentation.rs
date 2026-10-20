@@ -516,6 +516,254 @@ fn largest_free_order_metric_edges() {
     free_span(ptr, 256);
 }
 
+
+// ─── Round 2: `allocatable_count` — the counting predictor ───────────
+//
+// `largest_free_order` answers "how large"; the multi-block callers also
+// need "how many at this size". `allocatable_count(o)` sums every free
+// block at orders >= o weighted by `2^(o'-o)` — the exact number of
+// order-o grants a homogeneous alloc sequence can still draw, because a
+// block of order o' deterministically splits into 2^(o'-o) order-o
+// blocks. These tests pin that contract on the production allocator:
+// the pre-check callers rely on it to fail fast BEFORE partial
+// allocation.
+
+/// Drain-order-k measurement: `allocatable_count(k)` must equal the
+/// number of `allocate(k)` calls that then succeed — no more (the
+/// pre-check would over-promise), no fewer (it would under-promise and
+/// refuse feasible work).
+fn assert_count_matches_grants(pmm: &mut BuddyAllocator, order: usize) {
+    let predicted = pmm.allocatable_count(order);
+    let mut granted: Vec<u64> = Vec::new();
+    while let Some(addr) = pmm.allocate(order) {
+        granted.push(addr.as_u64());
+    }
+    assert_eq!(
+        granted.len(),
+        predicted,
+        "allocatable_count({order}) predicted {predicted} but {} grants succeeded",
+        granted.len()
+    );
+    for addr in granted {
+        pmm.free(PhysAddr::new(addr), order).expect("return measured block");
+    }
+}
+
+/// (9) On a fresh pool the count is exact at every order the span can
+/// serve, and it stays exact across fragmenting patterns: after the
+/// checkerboard only order 0 is countable; after the 3-of-8 pattern the
+/// count tracks the surviving order>=1 decomposition.
+#[test]
+fn allocatable_count_exact_for_homogeneous_demand() {
+    let (ptr, base, _end) = aligned_span(2048); // 8 MiB
+    let mut pmm = BuddyAllocator::new();
+    pmm.init_with_reservations(&usable_map(base, 2048), &[]);
+    let baseline = pmm.free_frames() as u64;
+    let baseline_largest = pmm.largest_free_order();
+
+    // Order 0 is the frame count itself.
+    assert_eq!(pmm.allocatable_count(0), pmm.free_frames());
+    // Out-of-range and uninit-adjacent orders count zero.
+    assert_eq!(pmm.allocatable_count(MAX_ORDER), 0);
+    assert_eq!(pmm.allocatable_count(usize::MAX), 0);
+
+    // Exactness at several orders — each drain measures the predictor.
+    for order in [1usize, 2, 4, 10] {
+        assert_count_matches_grants(&mut pmm, order);
+        assert_eq!(
+            pmm.free_frames() as u64, baseline,
+            "order-{order} drain+return must restore the pool"
+        );
+    }
+    assert_eq!(pmm.largest_free_order(), baseline_largest);
+    pmm.verify_reservations(&[])
+        .expect("consistent after count-exactness drains");
+
+    // Fragment: the checkerboard leaves ~half the frames free yet every
+    // order>0 count must be zero — `free_frames` alone would still
+    // predict success, the count must not.
+    let held = drain_order0(&mut pmm);
+    let held = free_matching(&mut pmm, held, |pfn| pfn & 1 == 1);
+    assert!(pmm.free_frames() as u64 >= baseline / 4);
+    assert_eq!(pmm.allocatable_count(0), pmm.free_frames());
+    for order in 1..MAX_ORDER {
+        assert_eq!(
+            pmm.allocatable_count(order),
+            0,
+            "checkerboard: order {order} must count 0"
+        );
+    }
+
+    free_all(&mut pmm, held);
+    assert_eq!(pmm.free_frames() as u64, baseline);
+    assert_eq!(pmm.largest_free_order(), baseline_largest);
+    pmm.verify_reservations(&[]).expect("consistent after recovery");
+    free_span(ptr, 2048);
+}
+
+/// (10) The 3-of-8 partial-merge pattern: the count tracks the real
+/// decomposition — order 1 counts the surviving pairs, order >= 2
+/// counts zero — and the predicted order-1 tally still measures out
+/// exactly.
+#[test]
+fn allocatable_count_tracks_partial_merge() {
+    let (ptr, base, _end) = aligned_span(2048);
+    let mut pmm = BuddyAllocator::new();
+    pmm.init_with_reservations(&usable_map(base, 2048), &[]);
+    let baseline = pmm.free_frames() as u64;
+
+    let held = drain_order0(&mut pmm);
+    let held = free_matching(&mut pmm, held, |pfn| matches!(pfn % 8, 1 | 2 | 3));
+    assert_eq!(pmm.largest_free_order(), Some(1));
+    assert!(pmm.allocatable_count(1) > 0, "pattern leaves order-1 pairs");
+    for order in 2..MAX_ORDER {
+        assert_eq!(pmm.allocatable_count(order), 0);
+    }
+    // The order-1 count is exact: that many grants, no more.
+    assert_count_matches_grants(&mut pmm, 1);
+    assert_eq!(pmm.largest_free_order(), Some(1));
+
+    free_all(&mut pmm, held);
+    assert_eq!(pmm.free_frames() as u64, baseline);
+    pmm.verify_reservations(&[]).expect("consistent after recovery");
+    free_span(ptr, 2048);
+}
+
+// ─── Round 2: caller feasibility gates, driven on the mounted ────────
+// production `cap/space.rs` over the TestPmm seam (lib.rs `mm::pmm`).
+// `set_contiguous_budget` models the checkerboard ceiling — order>0
+// refuses while the generic (order-0) budget still serves — and
+// `allocatable_count` reads it so the fail-fast path is exercisable.
+
+/// (11) A Minimal root needs exactly one order-10 block. With the
+/// contiguous budget spent (checkerboard ceiling), create must refuse
+/// typed BEFORE any PMM grant is attempted — zero alloc attempts, zero
+/// frees, zero registry residue — then succeed normally once the pool
+/// reports a servable block again.
+#[test]
+fn minimal_root_preflight_refuses_before_any_pmm_grant() {
+    let _g = crate::test_sync::lock();
+    crate::cap::cdt::CDT.lock().init(2048);
+    {
+        // Fresh global registry: a prior test's roots must not leak in.
+        let mut space = crate::cap::space::CAP_SPACE.lock();
+        const EMPTY: crate::cap::space::CapabilitySpace =
+            crate::cap::space::CapabilitySpace::new();
+        *space = EMPTY;
+    }
+    crate::mm::pmm::PMM.lock().reset();
+    crate::mm::pmm::PMM.lock().set_contiguous_budget(0);
+
+    let result = crate::cap::space::create_minimal_root_cspace();
+    assert_eq!(
+        result.err().expect("must refuse at the pre-check"),
+        "insufficient contiguous memory for root cspace",
+        "pre-check refusal must surface the typed fragmentation error"
+    );
+    let pmm = crate::mm::pmm::PMM.lock();
+    assert_eq!(
+        pmm.alloc_attempts(),
+        0,
+        "fail-fast must precede the first PMM grant attempt"
+    );
+    assert!(
+        pmm.free_log().is_empty(),
+        "nothing was granted, so nothing may be freed"
+    );
+    drop(pmm);
+
+    // No wedge: restore contiguity and the same entry point succeeds.
+    crate::mm::pmm::PMM.lock().set_contiguous_budget(u64::MAX);
+    let root = crate::cap::space::create_minimal_root_cspace()
+        .expect("minimal root must succeed once a block is allocatable");
+    crate::cap::space::destroy_cspace(&root).expect("teardown the proof root");
+    // The teardown must return exactly the granted bootstrap block —
+    // and the shared free-log is left clean for the next holder.
+    let log = crate::mm::pmm::PMM.lock().take_free_log();
+    assert_eq!(
+        log.len(),
+        1,
+        "minimal teardown frees exactly the bootstrap untyped, got {:?}",
+        log
+    );
+    assert_eq!(log[0].0.as_u64(), 0x20_0000);
+    assert_eq!(log[0].1, 10);
+    assert!(log[0].2.is_ok());
+}
+
+/// (12) The stale-predictor path (the pre-check can never be atomic with
+/// the whole multi-block sequence): contiguity says 10 blocks, generic
+/// exhaustion strikes mid-fill. The typed refusal must propagate AND the
+/// partial root — order-10 blocks already installed as untypeds — is
+/// reclaimed through the ordinary destroy path, not orphaned.
+#[test]
+fn system_manager_midbuild_refusal_reclaims_partial_root() {
+    let _g = crate::test_sync::lock();
+    crate::cap::cdt::CDT.lock().init(2048);
+    {
+        let mut space = crate::cap::space::CAP_SPACE.lock();
+        const EMPTY: crate::cap::space::CapabilitySpace =
+            crate::cap::space::CapabilitySpace::new();
+        *space = EMPTY;
+    }
+    crate::mm::pmm::PMM.lock().reset();
+    crate::mm::pmm::PMM.lock().set_contiguous_budget(10);
+    // Generic budget grants four order-10 blocks then exhausts — the
+    // pre-check (contiguity dimension) passed, so this stands in for the
+    // TOCTOU race the rollback exists for.
+    crate::mm::pmm::PMM.lock().set_alloc_budget(4);
+    crate::mm::pmm::PMM.lock().take_free_log();
+
+    let result =
+        crate::cap::space::create_root_cspace(crate::cap::space::RootCspaceProfile::SystemManager);
+    assert_eq!(
+        result.err().expect("must refuse mid-build"),
+        "failed to allocate agent-memory untyped",
+        "the fifth order-10 grant must refuse typed"
+    );
+
+    // The four granted-and-registered blocks were returned to the PMM by
+    // the teardown — same destroy path a live root takes.
+    let log = crate::mm::pmm::PMM.lock().free_log().to_vec();
+    let order10_frees: Vec<_> = log
+        .iter()
+        .filter(|(_addr, order, res)| *order == 10 && res.is_ok())
+        .collect();
+    assert_eq!(
+        order10_frees.len(),
+        4,
+        "partial root must return all four granted order-10 blocks, got {:?}",
+        log
+    );
+    // And the freed set is exactly the four the mock handed out.
+    for granted in [0x20_0000u64, 0x60_0000, 0xa0_0000, 0xe0_0000] {
+        assert!(
+            order10_frees
+                .iter()
+                .any(|(addr, _, _)| addr.as_u64() == granted),
+            "granted block {granted:#x} must be freed by teardown"
+        );
+    }
+
+    // No wedge: budgets restored, a Minimal root still creates + destroys.
+    crate::mm::pmm::PMM.lock().reset();
+    let root = crate::cap::space::create_minimal_root_cspace()
+        .expect("post-teardown minimal root must succeed");
+    crate::cap::space::destroy_cspace(&root).expect("teardown the proof root");
+    // Courtesy drain: leave the shared free-log clean for the next
+    // TEST_LOCK holder — exactly the bootstrap untyped is returned.
+    let log = crate::mm::pmm::PMM.lock().take_free_log();
+    assert_eq!(
+        log.len(),
+        1,
+        "minimal teardown frees exactly the bootstrap untyped, got {:?}",
+        log
+    );
+    assert_eq!(log[0].0.as_u64(), 0x20_0000);
+    assert_eq!(log[0].1, 10);
+    assert!(log[0].2.is_ok());
+}
+
 // ─── Source pins: the production order>0 surface stays typed ─────────
 //
 // The allocator-side contract above is only half the story. Fragmentation
@@ -605,6 +853,29 @@ fn order_gt0_callers_refuse_typed_pinned_by_source() {
         !body.contains(".expect(") && !body.contains(".unwrap(") && !body.contains("panic!"),
         "create_root_cspace must stay panic-free on the PMM path"
     );
+    // round-2: the homogeneous order-10 demand is counted BEFORE any
+    // registry/PMM mutation (exact predictor at the buddy maximum),
+    // the fill runs as a separate body, and a mid-build refusal
+    // reclaims the partial root through the ordinary destroy path.
+    assert!(
+        body.contains("allocatable_count(BOOTSTRAP_UNTYPED_ORDER)"),
+        "create_root_cspace must preflight with the counting predictor"
+    );
+    assert!(
+        body.contains("insufficient contiguous memory for root cspace"),
+        "preflight refusal must stay a typed fragmentation error"
+    );
+    assert!(
+        body.contains("fn create_root_cspace_fill(")
+            && body.contains("self.destroy_cspace(root_cnode_id)"),
+        "mid-build refusal must reclaim the partial root via destroy_cspace"
+    );
+    assert!(
+        body.contains(".free(ut_base, BOOTSTRAP_UNTYPED_ORDER)")
+            && body.contains(".free(frame_ut_base, FRAME_UNTYPED_ORDER)")
+            && body.matches(".free(base, FRAME_UNTYPED_ORDER)").count() == 2,
+        "every granted order-10 block must free on untyped-registry refusal"
+    );
 
     // The runtime spawn path keeps it typed end-to-end: Minimal root
     // refusal -> ManifestError (consumer rolls back the boot set; the
@@ -617,9 +888,14 @@ fn order_gt0_callers_refuse_typed_pinned_by_source() {
     let cspace_arm = spawn_body
         .find("create_minimal_root_cspace()")
         .expect("Minimal root creation present");
+    let cspace_window = window(spawn_body, cspace_arm, 900);
     assert!(
-        window(spawn_body, cspace_arm, 400).contains("map_err(|_| ManifestError::InternalInvariant)"),
+        cspace_window.contains("ManifestError::InternalInvariant"),
         "spawn_component must map Minimal-root refusal to ManifestError"
+    );
+    assert!(
+        cspace_window.contains("destroy_vspace(vspace)"),
+        "Minimal-root refusal must tear down the just-created VSpace"
     );
 
     // iommu: AMD-Vi device table needs 2 contiguous pages (order 1).
@@ -627,10 +903,25 @@ fn order_gt0_callers_refuse_typed_pinned_by_source() {
     let blk = iommu
         .find("fn allocate_table_block(")
         .expect("allocate_table_block present");
-    let blk_body = window(&iommu, blk, 1500);
+    let blk_body = window(&iommu, blk, 4200);
     assert!(
         blk_body.contains("pmm.allocate(order).ok_or(IommuError::OutOfMemory)?"),
         "allocate_table_block must keep mapping PMM None to IommuError::OutOfMemory"
+    );
+    // round-2: exact under-hold feasibility check, tracker capacity
+    // preflighted before the grant, and every post-grant failure arm
+    // returns the block to the PMM.
+    assert!(
+        blk_body.contains("pmm.largest_free_order()"),
+        "allocate_table_block must run the under-hold feasibility check"
+    );
+    assert!(
+        blk_body.contains("self.table_pages.capacity()"),
+        "tracker capacity must be preflighted before the PMM grant"
+    );
+    assert!(
+        blk_body.matches("PMM.lock().free(phys, order)").count() >= 3,
+        "alignment/overflow/tracker failure arms must return the block"
     );
     let amd = kernel_src("iommu/amd_vi.rs");
     assert!(
@@ -646,10 +937,14 @@ fn order_gt0_callers_refuse_typed_pinned_by_source() {
     let helper = svm
         .find("fn new_zeroed_order(")
         .expect("new_zeroed_order present");
-    let helper_body = window(&svm, helper, 1200);
+    let helper_body = window(&svm, helper, 1800);
     assert!(
         helper_body.contains("pmm.allocate(order).ok_or(SvmError::OutOfMemory(kind))?"),
         "new_zeroed_order must keep mapping PMM None to SvmError::OutOfMemory"
+    );
+    assert!(
+        helper_body.contains("pmm.largest_free_order()"),
+        "new_zeroed_order must run the under-hold feasibility check"
     );
 
     // vmx: the most fragmentation-sensitive allocation in the kernel —
@@ -663,7 +958,24 @@ fn order_gt0_callers_refuse_typed_pinned_by_source() {
     let guest = vmx
         .find("fn new_linux_128m(")
         .expect("new_linux_128m present");
-    let guest_body = window(&vmx, guest, 2500);
+    let guest_body = window(&vmx, guest, 4600);
+    // round-2: the whole order-10 chunk demand is counted up front
+    // (exact at the buddy maximum) and each chunk re-checks
+    // `largest_free_order` under the alloc hold — with the honest
+    // note that the count can go stale between lock releases, so the
+    // rollback stays load-bearing.
+    assert!(
+        guest_body.contains("allocatable_count(LINUX_GUEST_CHUNK_ORDER)"),
+        "guest RAM must preflight the whole chunk demand"
+    );
+    assert!(
+        guest_body.contains("pmm.largest_free_order()"),
+        "per-chunk feasibility must be checked under the alloc hold"
+    );
+    assert!(
+        guest_body.contains("go stale"),
+        "the stale-predictor limitation must stay documented"
+    );
     assert!(
         guest_body.contains("pmm.allocate(LINUX_GUEST_CHUNK_ORDER)"),
         "chunk loop allocates at LINUX_GUEST_CHUNK_ORDER"
@@ -698,6 +1010,10 @@ fn frag_marker_and_probe_wired_by_source() {
     assert!(
         pmm.contains("pub fn largest_free_order(&self) -> Option<usize>"),
         "largest_free_order metric must exist"
+    );
+    assert!(
+        pmm.contains("pub fn allocatable_count(&self, order: usize) -> usize"),
+        "allocatable_count counting predictor must exist"
     );
     let stats = pmm.find("pub fn print_stats(&self)").expect("print_stats");
     let stats_body = &pmm[stats..];

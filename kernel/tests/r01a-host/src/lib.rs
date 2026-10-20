@@ -832,6 +832,18 @@ pub mod mm {
         pub struct TestPmm {
             next_addr: u64,
             alloc_budget: u64,
+            /// LANE-09 r2 fragmentation knob: how many order>0 block
+            /// grants the pool will still serve. `u64::MAX` (the
+            /// default) is the historical never-fragmented model —
+            /// every legal order satisfiable while the generic budget
+            /// lasts. A `0` models the checkerboard ceiling: order>0
+            /// refuses while order-0 service continues on the generic
+            /// budget.
+            contiguous_budget: u64,
+            /// Every `allocate` call, success or refusal — lets tests
+            /// prove a feasibility pre-check refused BEFORE the first
+            /// grant attempt (zero attempts on a refused create).
+            alloc_attempts: u64,
             free_log: Vec<(PhysAddr, usize, Result<(), PmmError>)>,
         }
 
@@ -840,6 +852,8 @@ pub mod mm {
                 Self {
                     next_addr: 0x20_0000,
                     alloc_budget: u64::MAX,
+                    contiguous_budget: u64::MAX,
+                    alloc_attempts: 0,
                     free_log: Vec::new(),
                 }
             }
@@ -851,11 +865,69 @@ pub mod mm {
                 self.alloc_budget = n;
             }
 
-            pub fn allocate(&mut self, order: usize) -> Option<PhysAddr> {
+            /// LANE-09 r2 fragmentation knob: after `n` more successful
+            /// ORDER>0 grants, order>0 `allocate` returns `None` while
+            /// order-0 keeps working — the checkerboard ceiling.
+            /// `u64::MAX` = never fragmented (default).
+            pub fn set_contiguous_budget(&mut self, n: u64) {
+                self.contiguous_budget = n;
+            }
+
+            /// Mirror of `BuddyAllocator::allocatable_count`: how many
+            /// further order-`order` grants the pool will serve. Order 0
+            /// draws on the generic budget alone; order>0 is bounded by
+            /// the contiguous grant budget. The contiguous count
+            /// deliberately does NOT fold in `alloc_budget` — that lets
+            /// a test stand up the stale-predictor path the callers must
+            /// survive (count says feasible, a mid-alloc still refuses
+            /// on generic exhaustion) exactly like a TOCTOU race.
+            pub fn allocatable_count(&self, order: usize) -> usize {
+                if order >= 11 {
+                    return 0;
+                }
+                let n = if order == 0 {
+                    self.alloc_budget
+                } else {
+                    self.contiguous_budget
+                };
+                n.min(usize::MAX as u64) as usize
+            }
+
+            /// Mirror of `BuddyAllocator::largest_free_order`: the mock
+            /// never splits, so while any contiguous grant remains every
+            /// legal order is servable — `Some(10)`, the kernel
+            /// MAX_ORDER-1. A drained generic budget reports `None`; a
+            /// spent contiguous budget reports `Some(0)`, the
+            /// checkerboard ceiling.
+            pub fn largest_free_order(&self) -> Option<usize> {
                 if self.alloc_budget == 0 {
                     return None;
                 }
+                if self.contiguous_budget == 0 {
+                    return Some(0);
+                }
+                Some(10)
+            }
+
+            /// Total `allocate` calls observed (granted or refused).
+            pub fn alloc_attempts(&self) -> u64 {
+                self.alloc_attempts
+            }
+
+            pub fn allocate(&mut self, order: usize) -> Option<PhysAddr> {
+                self.alloc_attempts += 1;
+                if self.alloc_budget == 0 {
+                    return None;
+                }
+                // Fragmentation model: order>0 also draws on the
+                // contiguous grant budget — the checkerboard ceiling.
+                if order > 0 && self.contiguous_budget == 0 {
+                    return None;
+                }
                 self.alloc_budget -= 1;
+                if order > 0 {
+                    self.contiguous_budget -= 1;
+                }
                 let addr = self.next_addr;
                 self.next_addr += 1u64 << (order as u64 + 12);
                 Some(PhysAddr::new(addr))
@@ -888,6 +960,8 @@ pub mod mm {
             pub fn reset(&mut self) {
                 self.next_addr = 0x20_0000;
                 self.alloc_budget = u64::MAX;
+                self.contiguous_budget = u64::MAX;
+                self.alloc_attempts = 0;
                 self.free_log.clear();
             }
         }
