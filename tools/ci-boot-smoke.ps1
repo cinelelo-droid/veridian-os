@@ -832,6 +832,7 @@ $MarkerProfiles = [ordered]@{
         '[LANE09] heap-oom: forcing infallible alloc past arena size',
         '[MM] heap alloc error size=',
         '[llm_agent] PANIC!'
+    )
     # virtio-rng (lane-08 round-5): the storage recipe plus
     #   '-device virtio-rng-pci,disable-legacy=on,iommu_platform=on' -
     # the kernel-side rng driver (KernelFeatures virtio-rng) probes a

@@ -7009,6 +7009,71 @@ fn spawn_op_run(out: &RecvOutput) -> u64 {
     } else {
         &[]
     };
+    // Deterministic serial receipt of the staged tail: printed BEFORE
+    // the reply, so a scripted gate can assert it -- the child's own
+    // echo (e.g. `[hello] argv='foo bar'`) lands asynchronously and is
+    // evidence, never a gate-asserted ordering point. Port of lane-03
+    // 938220119: the shared scripted-shell battery step
+    // `run hello foo bar` anchors on this line, but the receipt itself
+    // was never merged onto this branch — restored here so the lane-08
+    // virtio-rng ScriptedShell row can pass step 55/81.
+    if !argv.is_empty() {
+        // One SYS_PRINT per emission is one SERIAL-mutex hold on the
+        // wire (kernel syscall/mod.rs: a <=256B chunk prints under a
+        // single serial_print!). A detached child's `[hello] ...`
+        // print racing the receipt would otherwise bisect it — the
+        // same tear family that ate 'spawned row N' below. Emit the
+        // whole line as ONE span when it fits; oversize tails take the
+        // legacy chunked path (correct, just tearable — no gate
+        // anchors a >200B tail).
+        let mut line = [0u8; 256];
+        let head = b"[spawn-srv] argv '";
+        line[..head.len()].copy_from_slice(head);
+        let mut pos = head.len();
+        if argv.len() + 2 + 20 + 7 <= line.len() - pos {
+            line[pos..pos + argv.len()].copy_from_slice(argv);
+            pos += argv.len();
+            line[pos..pos + 2].copy_from_slice(b"' ");
+            pos += 2;
+            let mut digits = [0u8; 20];
+            let mut di = 20;
+            let mut v = argv.len() as u64;
+            if v == 0 {
+                di -= 1;
+                digits[di] = b'0';
+            }
+            while v > 0 {
+                di -= 1;
+                digits[di] = b'0' + (v % 10) as u8;
+                v /= 10;
+            }
+            let nd = 20 - di;
+            line[pos..pos + nd].copy_from_slice(&digits[di..]);
+            pos += nd;
+            line[pos..pos + 7].copy_from_slice(b" bytes\n");
+            pos += 7;
+            unsafe {
+                syscall(SYS_PRINT, line.as_ptr() as u64, pos as u64, 0, 0, 0)
+            };
+        } else {
+            print("[spawn-srv] argv '");
+            // SYS_PRINT takes a raw byte span (no UTF-8 gate) -- the
+            // tail is verbatim operator bytes.
+            unsafe {
+                syscall(
+                    SYS_PRINT,
+                    argv.as_ptr() as u64,
+                    argv.len() as u64,
+                    0,
+                    0,
+                    0,
+                )
+            };
+            print("' ");
+            print_u64(argv.len() as u64);
+            print(" bytes\n");
+        }
+    }
 
     let base = INITRAMFS_BASE.load(Ordering::Acquire);
     let len = INITRAMFS_LEN.load(Ordering::Acquire);
@@ -7123,15 +7188,48 @@ fn spawn_op_run(out: &RecvOutput) -> u64 {
     unsafe {
         (*(&raw mut DYN_TASKS)).mark_live(row as usize, &name[..typed_name_len], argv);
     }
-    print("[spawn-srv] spawned row ");
-    print_u64(row);
-    print(" component via `run`\n");
+    // Emit the gate-anchored row line as ONE SYS_PRINT span: three
+    // separate syscalls give the racing child's `[hello] ...` print
+    // three bisection points — observed live: 'spawned row [hello]
+    // exec-loader child alive, tid=1 component via `run`' ate the row
+    // digit into the child's tid and the tag-strip "healed" it to
+    // 'spawned row 61', burning the scripted battery at step 73. One
+    // <=256B span is one SERIAL-mutex hold on the kernel side — no
+    // mid-line tear is possible.
+    {
+        let mut line = [0u8; 80];
+        let head = b"[spawn-srv] spawned row ";
+        line[..head.len()].copy_from_slice(head);
+        let mut pos = head.len();
+        let mut digits = [0u8; 20];
+        let mut di = 20;
+        let mut v = row;
+        if v == 0 {
+            di -= 1;
+            digits[di] = b'0';
+        }
+        while v > 0 {
+            di -= 1;
+            digits[di] = b'0' + (v % 10) as u8;
+            v /= 10;
+        }
+        let nd = 20 - di;
+        line[pos..pos + nd].copy_from_slice(&digits[di..]);
+        pos += nd;
+        let tail = b" component via `run`\n";
+        line[pos..pos + tail.len()].copy_from_slice(tail);
+        pos += tail.len();
+        unsafe {
+            syscall(SYS_PRINT, line.as_ptr() as u64, pos as u64, 0, 0, 0)
+        };
+    }
     // LANE-09 pool observability: remaining carvable bytes after the
     // spawn — a falling trend across `run`/reap cycles proves the
     // monotonic-drain contract live.
     print("[MM] untyped free=");
     print_u64(frameut::free_bytes());
-    print("\n");
+    print("
+");
     SPAWN_REPLY_OK
 }
 
