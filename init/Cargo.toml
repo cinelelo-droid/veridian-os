@@ -22,5 +22,5 @@ r01c2-runtime = []
 lane09-spawn-rollback-probe = []
 
 [dependencies]
-veridian-shared = { path = "../shared" }
+veridian-shared = { path = "../shared", features = ["gcp-exec"] }
 libveridian = { path = "../libveridian" }

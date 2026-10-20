@@ -125,6 +125,32 @@ pub fn spawn_user_process(
         telemetry_user_va
     );
 
+    // Lane-05 round-2: GCP exec mailbox page user-RW at
+    // GCP_EXEC_USER_VA into init's VSpace — the gcp-agent thread reads
+    // spawn requests / writes results there. Same fixed-vaddr pattern
+    // as telemetry; `phys_frame()==0` on feature-off builds means
+    // nothing is mapped and the agent's map-probe parks it.
+    #[cfg(feature = "gcp-exec")]
+    {
+        let gcp_mbox_phys = crate::gcp_exec_mbox::phys_frame();
+        if gcp_mbox_phys != 0 {
+            let gcp_user_va = veridian_shared::gcp_exec::GCP_EXEC_USER_VA;
+            let gcp_flags =
+                PageFlags::PRESENT | PageFlags::USER | PageFlags::WRITABLE | PageFlags::NO_EXECUTE;
+            vspace
+                .map_page(
+                    VirtAddr(gcp_user_va),
+                    crate::mm::address::PhysAddr::new(gcp_mbox_phys),
+                    gcp_flags,
+                )
+                .expect("Failed to map gcp exec mailbox page");
+            serial_println!(
+                "[LOADER] GCP exec mailbox mapped at virtual {:#x}",
+                gcp_user_va
+            );
+        }
+    }
+
     #[cfg(feature = "r01c2-smp-migration")]
     let stack_tops = [
         VirtAddr(0x7000_0000_0000),
