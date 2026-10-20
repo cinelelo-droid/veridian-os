@@ -552,6 +552,80 @@ impl SvmPage {
     }
 }
 
+/// §2.1 SVM intercept bitmaps — the `Vm`-owned IOPM (order-2, ≥ the
+/// 12 KiB APM table) and MSRPM (order-1, 8 KiB) pages shared by every
+/// vCPU of the `Vm` (`crate::vm::VmBackendState::Svm`). Each vCPU's
+/// VMCB names the same bases via `VmcbPage::set_iopm_base` /
+/// `set_msrpm_base` at provision time, and
+/// `VmcbPage::set_io_msr_bitmap_intercepts` arms the misc1
+/// `SVM_INTERCEPT_IOIO`/`SVM_INTERCEPT_MSR` consult bits.
+///
+/// Zeroed pages = "nothing intercepted" — the bitmap is exactly the
+/// recorded §2.1 policy (the `Vm`'s intercept tracker), never the
+/// built-in stub guest tables' intercept-everything posture.
+#[derive(Debug)]
+pub struct SvmInterceptBitmaps {
+    iopm: SvmPage,
+    msrpm: SvmPage,
+}
+
+impl SvmInterceptBitmaps {
+    /// Allocate the IOPM/MSRPM blocks — `pub(crate)` for
+    /// `crate::vm::provision_vm_state`. Same orders as the smoke/Linux
+    /// guests (`IOPM_ORDER`, `MSRPM_ORDER`).
+    pub(crate) fn new() -> Result<Self, SvmError> {
+        Ok(Self {
+            iopm: SvmPage::new_zeroed_order("svm-vm-iopm", IOPM_ORDER)?,
+            msrpm: SvmPage::new_zeroed_order("svm-vm-msrpm", MSRPM_ORDER)?,
+        })
+    }
+
+    /// Physical base for `VMCB_CONTROL_IOPM_BASE_PA`.
+    pub(crate) fn iopm_phys(&self) -> u64 {
+        self.iopm.phys.as_u64()
+    }
+
+    /// Physical base for `VMCB_CONTROL_MSRPM_BASE_PA`.
+    pub(crate) fn msrpm_phys(&self) -> u64 {
+        self.msrpm.phys.as_u64()
+    }
+
+    fn bytes_of(page: &mut SvmPage) -> &'static mut [u8] {
+        // SAFETY: `virt` is `phys + DIRECT_MAP_OFFSET` for a live PMM
+        // block owned by the bitmap set; `&mut SvmPage` keeps the
+        // borrow exclusive for the caller's `&mut self` span.
+        unsafe { core::slice::from_raw_parts_mut(page.virt as *mut u8, page.bytes) }
+    }
+
+    /// Program one MSR record into the MSRPM (per-direction set/clear —
+    /// [`intercept_bitmaps::svm_msrpm_program`]).
+    pub(crate) fn program_msr(
+        &mut self,
+        msr: u32,
+        read: bool,
+        write: bool,
+    ) -> Result<(), crate::arch::x86_64::intercept_bitmaps::InterceptBitmapError> {
+        crate::arch::x86_64::intercept_bitmaps::svm_msrpm_program(
+            Self::bytes_of(&mut self.msrpm),
+            msr,
+            read,
+            write,
+        )
+    }
+
+    /// Rebuild the IOPM window from the `Vm`'s recorded `(port, size)`
+    /// policy ([`intercept_bitmaps::svm_iopm_rebuild`]).
+    pub(crate) fn rebuild_io(
+        &mut self,
+        records: &[(u16, u8)],
+    ) -> Result<(), crate::arch::x86_64::intercept_bitmaps::InterceptBitmapError> {
+        crate::arch::x86_64::intercept_bitmaps::svm_iopm_rebuild(
+            Self::bytes_of(&mut self.iopm),
+            records,
+        )
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct NptPerms(u64);
 
@@ -1200,6 +1274,21 @@ impl VmcbPage {
             misc1 |= SVM_INTERCEPT_HLT;
         } else {
             misc1 &= !SVM_INTERCEPT_HLT;
+        }
+        self.write_u64(VMCB_CONTROL_INTERCEPT_MISC1, misc1)
+    }
+
+    /// §2.1: arm or disarm the IOPM/MSRPM consult bits
+    /// (`SVM_INTERCEPT_IOIO` misc1 bit 27, `SVM_INTERCEPT_MSR` bit 28) —
+    /// the VMCB-side switch that makes the `Vm`-owned bitmap pages
+    /// authoritative for I/O and MSR exits. Without these bits the
+    /// guest's port/MSR accesses never consult the maps at all.
+    pub(crate) fn set_io_msr_bitmap_intercepts(&mut self, enable: bool) -> Result<(), SvmError> {
+        let mut misc1 = self.read_u64(VMCB_CONTROL_INTERCEPT_MISC1)?;
+        if enable {
+            misc1 |= SVM_INTERCEPT_IOIO | SVM_INTERCEPT_MSR;
+        } else {
+            misc1 &= !(SVM_INTERCEPT_IOIO | SVM_INTERCEPT_MSR);
         }
         self.write_u64(VMCB_CONTROL_INTERCEPT_MISC1, misc1)
     }
