@@ -157,6 +157,12 @@ impl SerialPort {
 
     /// Wait until the transmitter holding register is empty, then send a byte.
     pub fn write_byte(&self, byte: u8) {
+        // Lane-01 klog mirror: the byte counts as "said" when queued, not
+        // when the UART finishes shifting it out. COM1 only — SERIAL2
+        // carries the guest transport (user I/O, not kernel diagnostics).
+        if self.base == COM1_PORT {
+            crate::klog::KLOG.push(byte);
+        }
         unsafe {
             // Busy-wait for transmitter to be ready
             while (inb(self.base + LINE_STATUS_REG) & LSR_THRE) == 0 {

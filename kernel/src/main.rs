@@ -30,6 +30,7 @@ mod platform;
 mod sched;
 mod serial;
 mod syscall;
+mod klog;
 mod irqmutex;
 #[cfg(feature = "l04-stall-dump")]
 mod l04_stall_dump;

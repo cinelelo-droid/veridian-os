@@ -7331,6 +7331,16 @@ mod pi_tests {
     }
 }
 
+// Lane-01 (shell-ux): kernel log ring — production KlogRing mounted
+// verbatim. klog.rs is deliberately free of port I/O and of the
+// serial_print macros so this mount executes the same push/read/drain
+// code the UART mirror and SYS_KLOG_READ dispatch run on target.
+#[path = "../../../src/klog.rs"]
+pub mod klog;
+
+#[cfg(test)]
+pub mod klog_ring_tests;
+
 // ─── Lane 05 (linux-bridge): GCP adapter + draft GCP-EXEC extension ──────
 // Re-hosts the production guest_control subtree so host tests exercise the
 // shipped wire format and classifier exactly as the kernel compiles them
