@@ -375,7 +375,21 @@ pub const STALLWATCH_OP_STATUS: u64 = 0;
 pub const STALLWATCH_OP_ARM: u64 = 1;
 pub const STALLWATCH_OP_DISARM: u64 = 2;
 pub const STALLWATCH_OP_MUTE: u64 = 3;
-pub const STALLWATCH_OP_DUMP: u64 = 4;
+pub const STALLWATCH_OP_DUMP: u64 = 4;// ── Lane-08 virtio-rng entropy surface ──────────────────────────────
+// `SYS_GET_RANDOM` takes the next free slot after `SYS_STALLWATCH` —
+// merging must never renumber a published syscall.
+/// `SYS_GET_RANDOM(dst, len, flags)` — drain the kernel entropy pool
+/// (device-sourced bytes from the virtio-rng request queue) into a
+/// user buffer. RDI = user dst, RSI = len (clamped to the pool size),
+/// RDX = flags (none defined — any nonzero value is refused
+/// `u64::MAX`). Returns the number of bytes copied — less than `len`
+/// (possibly 0) when the pool holds less; drain semantics mean each
+/// byte is served at most once. A drained pool on a `virtio-rng`
+/// kernel triggers a fresh device request first; absent the device
+/// the return is an honest 0 — never fabricated bytes. `u64::MAX` on
+/// a bad user range or unknown flags. Cap-free and read-only.
+pub const SYS_GET_RANDOM: u64 = 74;
+
 
 /// `SYS_VM_CREATE` backend hint / return encodings.
 pub const VM_BACKEND_AUTO: u64 = 0;

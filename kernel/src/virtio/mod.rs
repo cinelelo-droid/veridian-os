@@ -40,6 +40,14 @@ pub mod msix;
 pub mod net;
 #[cfg(feature = "virtio-net")]
 pub mod net_boot;
+// LANE-08 virtio-rng (round-5): pure policy (device-id classification,
+// feature mask, DMA-window layout) — unconditionally compiled like
+// `net`/`msix` so the r01a host suite mounts it. The hardware bring-up
+// lives in `rng_boot`, compiled only for the `virtio-rng` feature so
+// storage/default kernels carry zero rng code.
+pub mod rng;
+#[cfg(feature = "virtio-rng")]
+pub mod rng_boot;
 pub mod queue;
 // LANE-08: pure fail-closed gate for SYS_VIRTIO_SETUP_QUEUE / SYS_VIRTIO_NOTIFY
 // inputs (index/size/ring-GPA vs device facts and the DMA authority).

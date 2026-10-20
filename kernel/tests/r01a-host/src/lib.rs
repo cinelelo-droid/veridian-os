@@ -7228,6 +7228,13 @@ pub mod virtio_irq;
 #[cfg(test)]
 pub mod virtio_net;
 
+// Lane-08 virtio-rng (round-5): pure rng policy — device-id
+// classification, VERSION_1|IOMMU_PLATFORM-only negotiation, the 4 KiB
+// DMA-window layout, the entropy-pool drain/no-overwrite contract, the
+// constant-byte liveness pin, and the SYS_GET_RANDOM argument bounds.
+#[cfg(test)]
+pub mod virtio_rng;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record
@@ -7340,6 +7347,14 @@ pub mod klog;
 
 #[cfg(test)]
 pub mod klog_ring_tests;
+
+// Lane-08 (virtio-rng, round-5): kernel entropy pool — production
+// EntropyPool mounted verbatim. entropy.rs is deliberately free of port
+// I/O, virtio knowledge, and the serial macros so this mount executes
+// the same fill/read code the boot fill and SYS_GET_RANDOM run on
+// target.
+#[path = "../../../src/entropy.rs"]
+pub mod entropy;
 
 // ─── Lane 05 (linux-bridge): GCP adapter + draft GCP-EXEC extension ──────
 // Re-hosts the production guest_control subtree so host tests exercise the

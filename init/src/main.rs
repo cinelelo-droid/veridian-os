@@ -5729,10 +5729,12 @@ const CPTR_SHELL_CSPACE_ROOT: u64 = 2001;
 const CPTR_SHELL_NOTIF: u64 = 2002;
 const CPTR_SHELL_SHMEM_FRAME: u64 = 2003;
 const CPTR_SHELL_CODE_FRAME_BASE: u64 = 2010;
-// Round-2: the shell payload grew past 10 pages (the append/stat/df
-// verbs + `echo >`/`>>` redirect parsing push .shell.text to ~51 KiB
-// = 13 pages). The frame slots run 2010..2029 before
-// CPTR_SHELL_RODATA_FRAME_BASE at 2030, so 16 stays clear with room.
+// Cap is bounded above by the frame-cptr window: code slots start at
+// 2010 and rodata slots at 2030, so at most 20 code pages fit before a
+// collision. 16 leaves margin for future verbs (the lane02 VFS verbs
+// plus the lane-08 `rand` verb pushed .shell.text past the old
+// 10-page cap, which made every Phase-6 shell spawn fail closed with
+// "shell payload pages count out of bounds").
 const SHELL_CODE_MAX_PAGES: usize = 16;
 const CPTR_SHELL_RODATA_FRAME_BASE: u64 = 2030;
 const SHELL_RODATA_MAX_PAGES: usize = 64;
@@ -9671,6 +9673,58 @@ fn shell_stallwatch(
         );
 }
 
+/// Lane-08 `rand`: kernel entropy pool reader (SYS_GET_RANDOM - the
+/// virtio-rng consumer surface). Drains 32 bytes (drain semantics -
+/// each byte is served once, so two `rand` calls never repeat) and
+/// renders them hex. `rand: n=0` is the honest empty-pool verdict: no
+/// device armed at boot, or the pool drained with no refill landing -
+/// never fabricated bytes. The buffer stays tiny: the shell runs on
+/// one 4 KiB stack page.
+const SHELL_RAND_LEN: u64 = 32;
+
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_rand(shell_shmem: *mut SharedBuffer) {
+    let mut rbuf = core::mem::MaybeUninit::<[u8; SHELL_RAND_LEN as usize]>::uninit();
+    let buf = rbuf.as_mut_ptr() as *mut u8;
+    let ret = shell_syscall(SYS_GET_RANDOM, buf as u64, SHELL_RAND_LEN, 0, 0, 0);
+    if ret == u64::MAX {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"rand: failed\r\n" as *const u8,
+            13,
+        );
+        return;
+    }
+    shell_write_str(shell_shmem, &raw const *b"rand: n=" as *const u8, 8);
+    shell_print_u64(shell_shmem, ret);
+    if ret == 0 {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b" (pool empty)\r\n" as *const u8,
+            15,
+        );
+        return;
+    }
+    shell_write_str(shell_shmem, &raw const *b" h=" as *const u8, 3);
+    let mut i = 0usize;
+    while i < ret as usize {
+        let b = unsafe { asm_read_u8((buf as usize + i) as *const u8) };
+        let hi = b >> 4;
+        let lo = b & 0x0F;
+        let hc = if hi < 10 { b'0' + hi } else { b'a' + (hi - 10) };
+        let lc = if lo < 10 { b'0' + lo } else { b'a' + (lo - 10) };
+        if !shell_write_char(shell_shmem, hc) {
+            return;
+        }
+        if !shell_write_char(shell_shmem, lc) {
+            return;
+        }
+        i += 1;
+    }
+    shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
+}
+
 /// Lane-01 TAB completion: completes the name argument of `run` and
 /// the file verbs (`cat`/`hexdump`/`touch`/`rm`/`write`) against a
 /// listing the spawn service publishes — `run` uses SPAWN_OP_LS (the
@@ -11062,6 +11116,12 @@ fn shell_help_topic(shell_shmem: *mut SharedBuffer, topic_ptr: *const u8, topic_
             &raw const *b"  stallwatch - COM1-silence stall watchdog console\r\n  usage: stallwatch [on|off|dump|status|mute <delay> <dur>]\r\n  mute drops COM1 bytes for <dur> ticks after <delay> - induces a real stall\r\n" as *const u8,
             191,
         );
+    } else if raw_eq(topic_ptr, topic_len, &raw const *b"rand" as *const u8, 4) {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  rand - drain 32 bytes of kernel entropy (SYS_GET_RANDOM); hex render\r\n  usage: rand\r\n" as *const u8,
+            92,
+        );
     } else {
         shell_write_str(
             shell_shmem,
@@ -11204,6 +11264,11 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
             shell_shmem,
             &raw const *b"  stallwatch    Stall watchdog: on|off|dump|mute <d> <t> [status]\r\n" as *const u8,
             67,
+        );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  rand          Drain 32 bytes of kernel entropy (hex)\r\n" as *const u8,
+            57,
         );
         shell_write_str(
             shell_shmem,
@@ -11626,6 +11691,8 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
         };
         let arg_len = if cmd_len > 10 { cmd_len - 10 } else { 0 };
         shell_stallwatch(shell_shmem, arg_ptr, arg_len);
+    } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"rand" as *const u8, 4) {
+        shell_rand(shell_shmem);
     } else {
         shell_write_str(
             shell_shmem,

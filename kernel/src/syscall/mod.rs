@@ -6715,7 +6715,52 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
                 crate::syscall::abi::STALLWATCH_OP_STATUS => crate::stallwatch::status(),
                 _ => u64::MAX,
+            }        crate::syscall::abi::SYS_GET_RANDOM => {
+            // Lane-08 virtio-rng surface: RDI = user dst, RSI = len,
+            // RDX = flags. Returns bytes copied (drain semantics — a
+            // byte is served at most once). No cap required — the
+            // bytes are device entropy the kernel owns; this only
+            // makes them reachable from ring 3.
+            if !crate::entropy::get_random_flags_ok(frame.rdx) {
+                crate::serial_println!("[SYSCALL] SYS_GET_RANDOM: unknown flags");
+                return u64::MAX;
             }
+            // Refill hook: an empty pool on a `virtio-rng` build posts
+            // one fresh device request through the retained queue —
+            // real entropy, bounded poll, 0 on any refusal. Without
+            // the feature this compiles to nothing and an empty pool
+            // simply returns 0.
+            #[cfg(feature = "virtio-rng")]
+            {
+                if crate::entropy::ENTROPY_POOL.available() == 0 {
+                    let _ = crate::virtio::rng_boot::refill_pool();
+                }
+            }
+            let mut total: u64 = 0;
+            let mut remaining = crate::entropy::get_random_len(frame.rsi);
+            let mut dst = frame.rdi;
+            let mut kbuf = [0u8; crate::entropy::ENTROPY_POOL_SIZE];
+            let mut err = false;
+            while remaining > 0 {
+                let want = core::cmp::min(remaining, kbuf.len());
+                let n = crate::entropy::ENTROPY_POOL.read(&mut kbuf[..want]);
+                if n == 0 {
+                    break;
+                }
+                if crate::mm::usercopy::copy_to_user(dst, &kbuf[..n]).is_err() {
+                    err = true;
+                    break;
+                }
+                dst += n as u64;
+                total += n as u64;
+                remaining -= n;
+            }
+            if err {
+                crate::serial_println!("[SYSCALL] SYS_GET_RANDOM: bad user range");
+                return u64::MAX;
+            }
+            total
+
         }
         _ => {
             crate::serial_println!("[SYSCALL] Unknown syscall: {}", syscall_num);
