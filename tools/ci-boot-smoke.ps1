@@ -2946,6 +2946,30 @@ try {
                             if ($responseEnd -ge 0) {
                                 $promptOk = Test-ShellPrompt $reply $responseEnd
                             }
+                            if (-not $promptOk) {
+                                # Lane-01 raw fallback: the noise strip
+                                # removes a complete '[tag]-to-EOL
+                                # record INCLUDING whatever the serial mux glued
+                                # onto its tail — observed live: the
+                                # child's 'tid=' print glued 'run:
+                                # component spawned 'hello' ...' onto a
+                                # '[hello] exec-loader child alive, tid='
+                                # record and the strip ate the expected
+                                # anchor with the noise (step 9/99 hung
+                                # 48+s despite the full response + 6
+                                # prompts on the wire). The bytes WERE
+                                # emitted: check the RAW post-injection
+                                # span for the contiguous expected and a
+                                # fresh prompt after it. Strictly a
+                                # rescue path — a missing response still
+                                # fails; raw text can only carry the
+                                # anchor from a real emission.
+                                $rawIdx = $text.IndexOf($expected, $shellOffset, [System.StringComparison]::Ordinal)
+                                if ($rawIdx -ge 0 -and
+                                    (Test-ShellPrompt $text ($rawIdx + $expected.Length))) {
+                                    $promptOk = $true
+                                }
+                            }
                             if ($promptOk) {
                                 Write-Ci ("shell {0}/{1} @{2:N1}s: {3} + new prompt" -f ($shellStep + 1),
                                     $shellSteps.Count, $swBoot.Elapsed.TotalSeconds,
