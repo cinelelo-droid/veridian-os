@@ -1,0 +1,18 @@
+{
+  "argv": [
+    "python3",
+    "-B",
+    "tools/check-u76-host.py",
+    "--output-dir",
+    "/workspace/scratch/u76-gui-final"
+  ],
+  "cwd": "/workspace/veridian-os",
+  "head_at_start": "46eb07a4c72696ed06fe17c18303b75c576cfae5",
+  "dirty_at_start": true,
+  "source_pins": "/workspace/scratch/u76-gui-final/source-sha256.json",
+  "pins_match_current_tree": true,
+  "tests_passed": 484,
+  "tests_failed": 0,
+  "exit": 0,
+  "scope": "Actual production source files pinned at compile time; the implementation was committed while this test process was running."
+}

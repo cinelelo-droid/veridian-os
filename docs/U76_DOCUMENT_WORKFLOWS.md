@@ -46,4 +46,30 @@ Não foram alterados kernel, ABI, grants, trabalhadores, fontes, manifesto de pr
 
 `python3 -B tools/check-u76-host.py --output-dir <scratch>` executa modelos e toda a suite gráfica herdada. O filtro opcional é apenas para desenvolvimento. Trinta testes novos incluem uma referência independente para o matcher, extremos de inteiros, transposição e escapes, limites de saída, fontes alteradas/fechadas/reutilizadas, proteção, gravação pendente, desfazer/refazer e equivalência entre desenho completo e por faixas nos dois temas.
 
-`tools/run-u76-tcg.py` constrói a imagem e exercita as cinco ferramentas com teclado/rato físicos, pacing por relatório completo e PNG originais. `tools/check-u76-stack.py` verifica as reservas locais selecionadas. Resultados finais e evidência nativa: em recolha; não se alega PASS de um ensaio ainda não executado.
+`tools/run-u76-tcg.py` constrói a imagem e exercita as cinco ferramentas com teclado/rato físicos, pacing por relatório completo e PNG originais. `tools/check-u76-stack.py` verifica as reservas locais selecionadas. A suite gráfica completa passou **484/0**: 454 regressões herdadas e 30 testes novos. Os 154 inputs da suite estão ligados por SHA-256 às fontes atuais. A verificação de formato dos dez ficheiros pequenos alterados passou. A compilação nova da biblioteca de 16217 testes executou **696 selecionados/0**, mantendo exatamente as mesmas 43 exclusões herdadas; a suite completa não foi executada.
+
+O ensaio nativo integral terminou **PASS**, iniciado com árvore limpa em `da13d75f38fc8e5ae5e8861f3ffeb5e60df97eeb`. Os 245 inputs de produção e observação estão ligados ao commit e às fontes atuais. Percorreu as cinco ferramentas, confirmou a transposição para JSON e a criação de uma segunda nota, contou as frequências após navegar, pesquisou `b?ta` e saltou para a segunda linha da origem. Preparou `Ola Ada!` e `Destino: Porto.`, aplicou, desfez e refez o resultado e guardou `tmp:carta.txt`, terminando com `echo Workflows-ok`.
+
+Conservam-se **nove PNG originais**, 25 máscaras de texto, nove máscaras do ponteiro e cinco amostras das barras revalidadas independentemente. Os nove originais foram inspecionados diretamente. Duas amostras adicionais, obtidas entre apagar e redesenhar o ponteiro, foram recusadas pelo helper herdado e conservadas com os seus motivos; não contam como capturas aceites. Nenhuma imagem foi editada ou gerada.
+
+A consola mede **134 LOAD +4 páginas de stack principal +1 DDENV =139/140**, com uma página de margem. O shell continua em 99/100. Só o ELF da consola e o arquivo que o contém mudaram; os outros 24 ELFs de staging, kernel, bootloader e init separado são idênticos à U75. Os 34 controlos de reservas locais emitidas passaram; não são prova de todas as cadeias de chamadas. O disco de demonstração só recebeu a escrita de arranque P27 já existente; os novos textos são guardados em RAM.
+
+O primeiro link da biblioteca de testes falhou quando o volume ficou cheio. Preservaram-se os diagnósticos, removeram-se apenas temporários gerados dessa compilação e arquivaram-se caches de metadados regeneráveis para permitir a repetição. A nova compilação passou; os três caches foram restaurados com os hashes originais e as suas cópias temporárias removidas. Fontes e evidência nativa foram preservadas.
+
+Âmbito nativo: QEMU10.0.13 TCG CPUmax, smp1, Bochs800×600, icount shift3,sleep=on; teclado/rato físicos, até quatro caracteres e 12 bytes Set2 por lote, com pacing por relatório completo. Mantêm-se os limites herdados de entrada sem pacing e de perfis de relógio alternativos. Não há alegação de hardware, KVM ou persistência entre arranques.
+
+Os seis gates são exigidos no commit limpo de entrega por `python3 -B kernel/logs/u76/verify-delivery.py`: suite selecionada, duas configurações Cargo, ABI, manifesto e os seis hashes dos ficheiros preservados. O recibo com HEAD e códigos de saída fica fora da árvore em `/workspace/scratch/u76-prepush-receipt.json`.
+
+Capturas originais:
+
+- [signed-chart.png](../kernel/logs/u76/tcg/signed-chart.png)
+- [table-json-transposed.png](../kernel/logs/u76/tcg/table-json-transposed.png)
+- [table-report-note.png](../kernel/logs/u76/tcg/table-report-note.png)
+- [document-metrics.png](../kernel/logs/u76/tcg/document-metrics.png)
+- [document-frequencies.png](../kernel/logs/u76/tcg/document-frequencies.png)
+- [pattern-results.png](../kernel/logs/u76/tcg/pattern-results.png)
+- [pattern-source-jump.png](../kernel/logs/u76/tcg/pattern-source-jump.png)
+- [template-preview.png](../kernel/logs/u76/tcg/template-preview.png)
+- [template-saved-ram.png](../kernel/logs/u76/tcg/template-saved-ram.png)
+
+[Manifesto de evidência](../kernel/logs/u76/validation.json) e [sidecar](../kernel/logs/solo-integration/u76.cmd.txt).

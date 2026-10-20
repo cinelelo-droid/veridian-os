@@ -1,0 +1,404 @@
+{
+  "lane": "U76",
+  "verdict": "PASS",
+  "base": "46eb07a4c72696ed06fe17c18303b75c576cfae5",
+  "native_head": "da13d75f38fc8e5ae5e8861f3ffeb5e60df97eeb",
+  "native_verdict": "PASS",
+  "native_sources": 245,
+  "host": {
+    "passed": 484,
+    "failed": 0,
+    "source_pins": 154
+  },
+  "source": {
+    "compiled": 16217,
+    "selected_passed": 696,
+    "failed": 0,
+    "inherited_exclusions": 43,
+    "full_suite_executed": false
+  },
+  "console": {
+    "load_pages": 134,
+    "main_stack_pages": 4,
+    "ddenv_pages": 1,
+    "demand": 139,
+    "reserve": 140,
+    "margin": 1
+  },
+  "changed_image_members": [
+    "stage/console.elf",
+    "esp/EFI/veridian/initramfs.tar"
+  ],
+  "staged_elf_members": 25,
+  "local_stack_reservations": 34,
+  "canonical_pngs": [
+    "signed-chart.png",
+    "table-json-transposed.png",
+    "table-report-note.png",
+    "document-metrics.png",
+    "document-frequencies.png",
+    "pattern-results.png",
+    "pattern-source-jump.png",
+    "template-preview.png",
+    "template-saved-ram.png"
+  ],
+  "retained_snapshot_attempts": [
+    "document-frequencies.attempt-1.png",
+    "table-report-note.attempt-1.png"
+  ],
+  "independently_rechecked_text_masks": 25,
+  "independently_rechecked_pointer_masks": 9,
+  "independently_rechecked_bar_samples": 5,
+  "disk_mutation": "Only the established P27 startup service-write sector; generated text saved in tmpfs/RAM, no cross-boot persistence.",
+  "final_gates": "Required at clean delivery HEAD by verify-delivery.py; exact-head receipt outside the repository.",
+  "protected_paths": [
+    "kernel/src",
+    "shared",
+    "shell",
+    "tmpfs",
+    "userland_rt",
+    "libveridian",
+    "registry",
+    "pm",
+    "user",
+    "manifest",
+    "Cargo.toml",
+    "Cargo.lock",
+    "agent.ld",
+    "console/assets",
+    "docs/ring0",
+    "conformance/abi-freeze-1.0.manifest.txt",
+    "init",
+    "console/src/document_worker.rs",
+    "console/src/file_worker.rs",
+    "console/src/file_read.rs",
+    "console/src/document_ops.rs",
+    "console/src/file_exchange.rs",
+    "console/src/theme.rs",
+    "console/src/appearance.rs",
+    "console/src/accessibility.rs"
+  ],
+  "collector_sha256": "849f8d5a371bb0d5e7df68b213709526e50196ad57befbf40de323e7e34d07d5",
+  "artifacts": {
+    "kernel/logs/u76/tcg/session.json": {
+      "bytes": 42901,
+      "sha256": "bba2634e4a6fa494330a1fd58eb1224929edc6ca7adb3e0db835f99b294901a0",
+      "source": "/workspace/scratch/u76-native-tcg/session.json",
+      "source_bytes": 42901,
+      "source_sha256": "bba2634e4a6fa494330a1fd58eb1224929edc6ca7adb3e0db835f99b294901a0",
+      "gzip": false
+    },
+    "kernel/logs/u76/tcg/image.json": {
+      "bytes": 30049,
+      "sha256": "a28036ff5582fe1984b1b5905ca49720d39622499d3012a2c80621a984a079c1",
+      "source": "/workspace/scratch/u76-native-tcg/image.json",
+      "source_bytes": 30049,
+      "source_sha256": "a28036ff5582fe1984b1b5905ca49720d39622499d3012a2c80621a984a079c1",
+      "gzip": false
+    },
+    "kernel/logs/u76/tcg/resource-survey.json": {
+      "bytes": 1195,
+      "sha256": "fada28e0e8f59219f46a80f914c4d03c9372360b578a5425c336316b992c5608",
+      "source": "/workspace/scratch/u76-native-tcg/resource-survey.json",
+      "source_bytes": 1195,
+      "source_sha256": "fada28e0e8f59219f46a80f914c4d03c9372360b578a5425c336316b992c5608",
+      "gzip": false
+    },
+    "kernel/logs/u76/tcg/stack-budget.json": {
+      "bytes": 1092,
+      "sha256": "797e05dbaab14f312a8feaabfd60d3b30e7d4d04bcd6d860d3aa733152bc5c77",
+      "source": "/workspace/scratch/u76-native-tcg/stack-budget.json",
+      "source_bytes": 1092,
+      "source_sha256": "797e05dbaab14f312a8feaabfd60d3b30e7d4d04bcd6d860d3aa733152bc5c77",
+      "gzip": false
+    },
+    "kernel/logs/u76/tcg/creative-stack-budget.json": {
+      "bytes": 2784,
+      "sha256": "b6cbf8f86eab02f6aeadc5cee8ef113244bdc0b2f4d096c96f4863921b60b84b",
+      "source": "/workspace/scratch/u76-native-tcg/creative-stack-budget.json",
+      "source_bytes": 2784,
+      "source_sha256": "b6cbf8f86eab02f6aeadc5cee8ef113244bdc0b2f4d096c96f4863921b60b84b",
+      "gzip": false
+    },
+    "kernel/logs/u76/tcg/workflow-stack-budget.json": {
+      "bytes": 3443,
+      "sha256": "bb8babec1e8c94c64fd2e354c5dfc91f7b579c97cc3f8c9eded61ae66cb7684e",
+      "source": "/workspace/scratch/u76-native-tcg/workflow-stack-budget.json",
+      "source_bytes": 3443,
+      "source_sha256": "bb8babec1e8c94c64fd2e354c5dfc91f7b579c97cc3f8c9eded61ae66cb7684e",
+      "gzip": false
+    },
+    "kernel/logs/u76/tcg/serial.raw.log.gz": {
+      "bytes": 12428,
+      "sha256": "6b08a4241bbb6c74f2c567fc4d51f934b59fe25c55e9650fdc83b0620e980ea2",
+      "source": "/workspace/scratch/u76-native-tcg/serial.raw.log",
+      "source_bytes": 244979,
+      "source_sha256": "ab077dd11878c95b692720dcd07b6429053e7ae99373f1bcdf33aa245135b23c",
+      "gzip": true
+    },
+    "kernel/logs/u76/tcg/build.log.gz": {
+      "bytes": 62845,
+      "sha256": "0d13cace4243f15c951c5089536c3e71f3b2a0cf811c060db13b989003be19b0",
+      "source": "/workspace/scratch/u76-native-tcg/build.log",
+      "source_bytes": 437305,
+      "source_sha256": "9a590c2df43bd1c112f659ffd556e239bb824e49b460dd57fc9c86180f4fc439",
+      "gzip": true
+    },
+    "kernel/logs/u76/tcg/qemu.stderr.log.gz": {
+      "bytes": 90,
+      "sha256": "5fdbb9898a4879f4e353c62c79b3d5f962b099ab217cce383025848072fc8d66",
+      "source": "/workspace/scratch/u76-native-tcg/qemu.stderr.log",
+      "source_bytes": 70,
+      "source_sha256": "d9391479e814169a38602aaada1a946540133cb8c3a8c558c892e0d854b8038a",
+      "gzip": true
+    },
+    "kernel/logs/u76/tcg/runner.log.gz": {
+      "bytes": 530,
+      "sha256": "00b9f11164f53cdffbf3ffebb05ba1e92a50c85dec52653fa87cd2d0cbb08ceb",
+      "source": "/workspace/scratch/u76-native.log",
+      "source_bytes": 1017,
+      "source_sha256": "e3846fe29d67b3ac953ac4f6414f32fb07521cd510c25e8d02e780173718a5ab",
+      "gzip": true
+    },
+    "kernel/logs/u76/tcg/command.json": {
+      "bytes": 875,
+      "sha256": "cb9266d1ece5ceab050945e8923e14c2d54744860a1b7f3576338d06ba68bd78",
+      "source": "/workspace/scratch/u76-native-command.json",
+      "source_bytes": 875,
+      "source_sha256": "cb9266d1ece5ceab050945e8923e14c2d54744860a1b7f3576338d06ba68bd78",
+      "gzip": false
+    },
+    "kernel/logs/u76/tcg/observer.py.gz": {
+      "bytes": 3340,
+      "sha256": "e56807be030681b9b56d12a2db3822b81e71a6c7b09b6740048fcabcf0183479",
+      "source": "/workspace/veridian-os/tools/run-u76-tcg.py",
+      "source_bytes": 8924,
+      "source_sha256": "2c56d18f96d0d8f08d2ad12712c4cee5848f3e337b3541b22c5a8d85968fd195",
+      "gzip": true
+    },
+    "kernel/logs/u76/tcg/console.elf.gz": {
+      "bytes": 253307,
+      "sha256": "ab233f102c2339166ee12e7078d3f47ddebbd87ba442c145dbc82462398ec628",
+      "source": "/workspace/scratch/u76-native-tcg/stage/console.elf",
+      "source_bytes": 651392,
+      "source_sha256": "a62f0604cc624f27c4de54dae6bacf57d0ab63e58cd16476d4cd2a2351670ebe",
+      "gzip": true
+    },
+    "kernel/logs/u76/tcg/qemu-version.log": {
+      "bytes": 134,
+      "sha256": "d5e1ae8dd845009e27fe1cab4612650fd6a774c76bff3d06e929069de043f7f5",
+      "source": "/workspace/scratch/u76-qemu-version.log",
+      "source_bytes": 134,
+      "source_sha256": "d5e1ae8dd845009e27fe1cab4612650fd6a774c76bff3d06e929069de043f7f5",
+      "gzip": false
+    },
+    "kernel/logs/u76/tcg/signed-chart.png": {
+      "bytes": 61316,
+      "sha256": "d26f9af7bb057956d930ba26a928db4cd4b69f079ed24509d5e16667e747578a",
+      "source": "/workspace/scratch/u76-native-tcg/signed-chart.png",
+      "source_bytes": 61316,
+      "source_sha256": "d26f9af7bb057956d930ba26a928db4cd4b69f079ed24509d5e16667e747578a",
+      "gzip": false
+    },
+    "kernel/logs/u76/tcg/table-json-transposed.png": {
+      "bytes": 62206,
+      "sha256": "0350ef4cebdaed6966b74427a99b19a3939a329bb4551bb9b9a1e108eea42d95",
+      "source": "/workspace/scratch/u76-native-tcg/table-json-transposed.png",
+      "source_bytes": 62206,
+      "source_sha256": "0350ef4cebdaed6966b74427a99b19a3939a329bb4551bb9b9a1e108eea42d95",
+      "gzip": false
+    },
+    "kernel/logs/u76/tcg/table-report-note.png": {
+      "bytes": 54554,
+      "sha256": "cd86e03a4a94e7fa2cd71067734807256fc23347cd4c180f82b64d21e78630d0",
+      "source": "/workspace/scratch/u76-native-tcg/table-report-note.png",
+      "source_bytes": 54554,
+      "source_sha256": "cd86e03a4a94e7fa2cd71067734807256fc23347cd4c180f82b64d21e78630d0",
+      "gzip": false
+    },
+    "kernel/logs/u76/tcg/document-metrics.png": {
+      "bytes": 69956,
+      "sha256": "1d1c110993910ea85441b11f9f41927da51293a0fb3c421ee4193fef465cdafe",
+      "source": "/workspace/scratch/u76-native-tcg/document-metrics.png",
+      "source_bytes": 69956,
+      "source_sha256": "1d1c110993910ea85441b11f9f41927da51293a0fb3c421ee4193fef465cdafe",
+      "gzip": false
+    },
+    "kernel/logs/u76/tcg/document-frequencies.png": {
+      "bytes": 58213,
+      "sha256": "b5f46e9f5780bb6ee3b5a4cd6f96b5861827dd57452ec98a20516a3734d67c19",
+      "source": "/workspace/scratch/u76-native-tcg/document-frequencies.png",
+      "source_bytes": 58213,
+      "source_sha256": "b5f46e9f5780bb6ee3b5a4cd6f96b5861827dd57452ec98a20516a3734d67c19",
+      "gzip": false
+    },
+    "kernel/logs/u76/tcg/pattern-results.png": {
+      "bytes": 58125,
+      "sha256": "120ff105eb4ac6f5667ecc57f19166efe05330814f1a6e1bb37586472fab0f91",
+      "source": "/workspace/scratch/u76-native-tcg/pattern-results.png",
+      "source_bytes": 58125,
+      "source_sha256": "120ff105eb4ac6f5667ecc57f19166efe05330814f1a6e1bb37586472fab0f91",
+      "gzip": false
+    },
+    "kernel/logs/u76/tcg/pattern-source-jump.png": {
+      "bytes": 53862,
+      "sha256": "46924e3e943288b86403a3aa37dd5b97340543b4b0c8a3689f1d9a7b898ecf7f",
+      "source": "/workspace/scratch/u76-native-tcg/pattern-source-jump.png",
+      "source_bytes": 53862,
+      "source_sha256": "46924e3e943288b86403a3aa37dd5b97340543b4b0c8a3689f1d9a7b898ecf7f",
+      "gzip": false
+    },
+    "kernel/logs/u76/tcg/template-preview.png": {
+      "bytes": 58737,
+      "sha256": "1f3b81034088104a075642807f0a2cc251235ecd497bc7e0350d0f7449c0319e",
+      "source": "/workspace/scratch/u76-native-tcg/template-preview.png",
+      "source_bytes": 58737,
+      "source_sha256": "1f3b81034088104a075642807f0a2cc251235ecd497bc7e0350d0f7449c0319e",
+      "gzip": false
+    },
+    "kernel/logs/u76/tcg/template-saved-ram.png": {
+      "bytes": 54207,
+      "sha256": "6ebc63093c893cdf4c39bed585b8f3dd99d0565bffc1fd4a7f0b2f0486a5249b",
+      "source": "/workspace/scratch/u76-native-tcg/template-saved-ram.png",
+      "source_bytes": 54207,
+      "source_sha256": "6ebc63093c893cdf4c39bed585b8f3dd99d0565bffc1fd4a7f0b2f0486a5249b",
+      "gzip": false
+    },
+    "kernel/logs/u76/findings/native-snapshot-attempts/document-frequencies.attempt-1.png": {
+      "bytes": 58080,
+      "sha256": "93ab0fb44706ae2df747274524a374fe1f459b33eb096cacc35f9693de63b52b",
+      "source": "/workspace/scratch/u76-native-tcg/document-frequencies.attempt-1.png",
+      "source_bytes": 58080,
+      "source_sha256": "93ab0fb44706ae2df747274524a374fe1f459b33eb096cacc35f9693de63b52b",
+      "gzip": false
+    },
+    "kernel/logs/u76/findings/native-snapshot-attempts/table-report-note.attempt-1.png": {
+      "bytes": 54394,
+      "sha256": "96401d224ac8eb143627723b4cde3dfb1aa40e939947ef6f0616a41af2b6c499",
+      "source": "/workspace/scratch/u76-native-tcg/table-report-note.attempt-1.png",
+      "source_bytes": 54394,
+      "source_sha256": "96401d224ac8eb143627723b4cde3dfb1aa40e939947ef6f0616a41af2b6c499",
+      "gzip": false
+    },
+    "kernel/logs/u76/checks/image-review.json": {
+      "bytes": 3450,
+      "sha256": "5aecd943b1e5fe2a6cce062222d8b0db467ee1515a6235485c076209c5a30493",
+      "source": "/workspace/scratch/u76-image-review.json",
+      "source_bytes": 3450,
+      "source_sha256": "5aecd943b1e5fe2a6cce062222d8b0db467ee1515a6235485c076209c5a30493",
+      "gzip": false
+    },
+    "kernel/logs/u76/host/gui.log.gz": {
+      "bytes": 13892,
+      "sha256": "155e24d19e4dc5fd7102393981033a0f36c528fa9817bc084a506de77108f9b8",
+      "source": "/workspace/scratch/u76-gui-final.log",
+      "source_bytes": 51956,
+      "source_sha256": "1310a249bca3a094e485292c9b841559787d6d49e58ec55e15275726c26ad0ba",
+      "gzip": true
+    },
+    "kernel/logs/u76/host/gui-sources.json": {
+      "bytes": 15879,
+      "sha256": "2c2acf8087f367fe8a75accec166ff07e96dd4eaac246f161c2c6d83bee74c05",
+      "source": "/workspace/scratch/u76-gui-final/source-sha256.json",
+      "source_bytes": 15879,
+      "source_sha256": "2c2acf8087f367fe8a75accec166ff07e96dd4eaac246f161c2c6d83bee74c05",
+      "gzip": false
+    },
+    "kernel/logs/u76/host/gui-receipt.json": {
+      "bytes": 562,
+      "sha256": "f05aadb49fbdcd1149951aeccd870bfffb5e0f9a4631f5b3eeb6967d1b066e6d",
+      "source": "/workspace/scratch/u76-gui-receipt.json",
+      "source_bytes": 562,
+      "source_sha256": "f05aadb49fbdcd1149951aeccd870bfffb5e0f9a4631f5b3eeb6967d1b066e6d",
+      "gzip": false
+    },
+    "kernel/logs/u76/host/graphics-driver.rs.gz": {
+      "bytes": 75398,
+      "sha256": "e3115ac3cc7fb0f66fa6ede503ba5456ab3e8f450b11ed3289e69ad6eedec1b0",
+      "source": "/workspace/scratch/u76-gui-final/graphics.rs",
+      "source_bytes": 364430,
+      "source_sha256": "10e2318010ecec85ff161bb4e38246722b06389feab54aff1807616ad3041085",
+      "gzip": true
+    },
+    "kernel/logs/u76/checks/source.log.gz": {
+      "bytes": 44391,
+      "sha256": "d9a065cf7778743d8fa4813378951dc26e4e42b2b4bcb1c3c325f6643742a946",
+      "source": "/workspace/scratch/u76-source.log",
+      "source_bytes": 477668,
+      "source_sha256": "349a07ae919f69e8ef8e7b7f97d7fa25ebd795b2bcceadf39749bdf9d02e3f7c",
+      "gzip": true
+    },
+    "kernel/logs/u76/checks/source-command.json": {
+      "bytes": 9286,
+      "sha256": "a5a235ae775f88079c4838c8d210fd89f5e3ad11a12615a5fc4a7c59b81d851c",
+      "source": "/workspace/scratch/u76-source-command.json",
+      "source_bytes": 9286,
+      "source_sha256": "a5a235ae775f88079c4838c8d210fd89f5e3ad11a12615a5fc4a7c59b81d851c",
+      "gzip": false
+    },
+    "kernel/logs/u76/checks/previous-binary-archive.json": {
+      "bytes": 409,
+      "sha256": "cde5f2974d1db1dbe9aff8efb8ccac576f374423a5d762d705b1183b6f96a12f",
+      "source": "/workspace/scratch/u76-source-archive.json",
+      "source_bytes": 409,
+      "source_sha256": "cde5f2974d1db1dbe9aff8efb8ccac576f374423a5d762d705b1183b6f96a12f",
+      "gzip": false
+    },
+    "kernel/logs/u76/checks/format.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "source": "/workspace/scratch/u76-format.log",
+      "source_bytes": 0,
+      "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "gzip": false
+    },
+    "kernel/logs/u76/checks/format-receipt.json": {
+      "bytes": 557,
+      "sha256": "701a1c1dcbbf276f819824725c52e9ec23a4985f37fe5da1ad5408b875d2463a",
+      "source": "/workspace/scratch/u76-format-receipt.json",
+      "source_bytes": 557,
+      "source_sha256": "701a1c1dcbbf276f819824725c52e9ec23a4985f37fe5da1ad5408b875d2463a",
+      "gzip": false
+    },
+    "kernel/logs/u76/findings/u76-source.log.first-failed.gz": {
+      "bytes": 34121,
+      "sha256": "d420221e6d90621f5c4f16364a5a2214ae8b130dd47535c2e1b56740547cb100",
+      "source": "/workspace/scratch/u76-source.log.first-failed.gz",
+      "source_bytes": 34121,
+      "source_sha256": "d420221e6d90621f5c4f16364a5a2214ae8b130dd47535c2e1b56740547cb100",
+      "gzip": false
+    },
+    "kernel/logs/u76/findings/u76-source-command.json.first-failed.gz": {
+      "bytes": 1739,
+      "sha256": "34a2bc23f16753515d19d09b59a74f56e1dca514ea38a868c53eaab012de783b",
+      "source": "/workspace/scratch/u76-source-command.json.first-failed.gz",
+      "source_bytes": 1739,
+      "source_sha256": "34a2bc23f16753515d19d09b59a74f56e1dca514ea38a868c53eaab012de783b",
+      "gzip": false
+    },
+    "kernel/logs/u76/findings/u76-disk-recovery.json": {
+      "bytes": 5683,
+      "sha256": "b14edf731f5843e29ae983fe0066bce0644e5c514d7a42476cbd34b220e7924d",
+      "source": "/workspace/scratch/u76-disk-recovery.json",
+      "source_bytes": 5683,
+      "source_sha256": "b14edf731f5843e29ae983fe0066bce0644e5c514d7a42476cbd34b220e7924d",
+      "gzip": false
+    },
+    "kernel/logs/u76/findings/u76-cache-recovery.json": {
+      "bytes": 1869,
+      "sha256": "4eb6163bf4a190a7ddc279fbbb1544c8fa20ca63887b9034b14803a3ce348d0e",
+      "source": "/workspace/scratch/u76-cache-recovery.json",
+      "source_bytes": 1869,
+      "source_sha256": "4eb6163bf4a190a7ddc279fbbb1544c8fa20ca63887b9034b14803a3ce348d0e",
+      "gzip": false
+    },
+    "kernel/logs/u76/checks/commands.json": {
+      "bytes": 7815,
+      "sha256": "2475a72bcbd52ffd2d616a3b87418d3bebe35fb8b64776dd38b1487c5d238a6a",
+      "source": "/workspace/scratch/u76-commands.json",
+      "source_bytes": 7815,
+      "source_sha256": "2475a72bcbd52ffd2d616a3b87418d3bebe35fb8b64776dd38b1487c5d238a6a",
+      "gzip": false
+    }
+  }
+}

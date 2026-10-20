@@ -1,0 +1,67 @@
+{
+  "images": [
+    {
+      "name": "signed-chart.png",
+      "sha256": "d26f9af7bb057956d930ba26a928db4cd4b69f079ed24509d5e16667e747578a",
+      "inspection": "direct original PNG",
+      "reviewed_at": "2026-10-20T06:33:04.242868+00:00",
+      "findings": "Three signed bars, central axis, labels and values visible; zero has no bar; no clipping outside modal."
+    },
+    {
+      "name": "table-json-transposed.png",
+      "sha256": "0350ef4cebdaed6966b74427a99b19a3939a329bb4551bb9b9a1e108eea42d95",
+      "inspection": "direct original PNG",
+      "reviewed_at": "2026-10-20T06:36:49.197592+00:00",
+      "findings": "Two JSON rows contain the transposed names and signed integer strings; preview, fields and controls remain inside modal."
+    },
+    {
+      "name": "table-report-note.png",
+      "sha256": "cd86e03a4a94e7fa2cd71067734807256fc23347cd4c180f82b64d21e78630d0",
+      "inspection": "direct original PNG",
+      "reviewed_at": "2026-10-20T06:38:19.708765+00:00",
+      "findings": "Second tab contains the complete five-line transposed JSON report; original tab is still present; no clipping or overwritten source."
+    },
+    {
+      "name": "document-metrics.png",
+      "sha256": "1d1c110993910ea85441b11f9f41927da51293a0fb3c421ee4193fef465cdafe",
+      "inspection": "direct original PNG",
+      "reviewed_at": "2026-10-20T06:42:48.736101+00:00",
+      "findings": "28 ASCII bytes, five words, three logical lines, three distinct words and alpha frequency two; all eight visible report lines are legible."
+    },
+    {
+      "name": "document-frequencies.png",
+      "sha256": "b5f46e9f5780bb6ee3b5a4cd6f96b5861827dd57452ec98a20516a3734d67c19",
+      "inspection": "direct original PNG",
+      "reviewed_at": "2026-10-20T06:42:48.736179+00:00",
+      "findings": "After PageDown, beta frequency two and gamma frequency one are visible; report remains inside modal."
+    },
+    {
+      "name": "pattern-results.png",
+      "sha256": "120ff105eb4ac6f5667ecc57f19166efe05330814f1a6e1bb37586472fab0f91",
+      "inspection": "direct original PNG",
+      "reviewed_at": "2026-10-20T06:46:16.214869+00:00",
+      "findings": "Glob b?ta returns the two numbered matching lines, with the first selected and both original line texts visible."
+    },
+    {
+      "name": "pattern-source-jump.png",
+      "sha256": "46924e3e943288b86403a3aa37dd5b97340543b4b0c8a3689f1d9a7b898ecf7f",
+      "inspection": "direct original PNG",
+      "reviewed_at": "2026-10-20T06:46:16.215000+00:00",
+      "findings": "Original note is open with unchanged 28 bytes; second line and caret at its end are visible after the checked jump and End navigation."
+    },
+    {
+      "name": "template-preview.png",
+      "sha256": "1f3b81034088104a075642807f0a2cc251235ecd497bc7e0350d0f7449c0319e",
+      "inspection": "direct original PNG",
+      "reviewed_at": "2026-10-20T06:52:49.850599+00:00",
+      "findings": "Both named fields are filled; preview shows Ola Ada! and Destino: Porto. while the original template remains behind the modal."
+    },
+    {
+      "name": "template-saved-ram.png",
+      "sha256": "6ebc63093c893cdf4c39bed585b8f3dd99d0565bffc1fd4a7f0b2f0486a5249b",
+      "inspection": "direct original PNG",
+      "reviewed_at": "2026-10-20T06:55:41.439028+00:00",
+      "findings": "carta.txt is saved with the two rendered lines, 25 bytes, no changes pending and an explicit RAM-only notice; original JSON report remains in tab two."
+    }
+  ]
+}

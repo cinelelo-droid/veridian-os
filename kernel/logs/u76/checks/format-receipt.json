@@ -1,0 +1,21 @@
+{
+  "argv": [
+    "rustfmt",
+    "--edition",
+    "2024",
+    "--check",
+    "console/src/report_text.rs",
+    "console/src/graph_data.rs",
+    "console/src/pattern_query.rs",
+    "console/src/template_fill.rs",
+    "console/src/table_report.rs",
+    "console/src/document_metrics.rs",
+    "console/src/workflow_suite.rs",
+    "console/src/workflow_view.rs",
+    "console/src/csv_table.rs",
+    "kernel/tests/r01a-host/fixtures/u76_workflows.rs.in"
+  ],
+  "cwd": "/workspace/veridian-os",
+  "head": "da13d75f38fc8e5ae5e8861f3ffeb5e60df97eeb",
+  "exit": 0
+}
