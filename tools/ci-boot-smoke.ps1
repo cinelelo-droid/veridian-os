@@ -1332,7 +1332,22 @@ $GateProfiles = [ordered]@{
             'df=>capacity: 16384',
             'hexdump ci.txt=>OW-DATA-01-R2R3',
             'rm ci.txt=>removed',
-            'lsinit=>initramfs contents ('
+            'lsinit=>initramfs contents (',
+            # Lane-20: `run` executes an image from the MOUNTED volume --
+            # the evidence is an executable that was never in the
+            # initramfs. The server-side serial marker pins the D3
+            # STAT+OPEN+READ stream; the task row pins the spawn.
+            'run vfs:hellovfs=>vfs-run: staged',
+            'tasks=>vfs:hellovfs',
+            # Argv forwarding rides the svc-page tail (merged argv ABI):
+            # the child echoes the tail verbatim from its own SYS_PRINT.
+            'run vfs:hellovfs a b=>argv: a b',
+            'kill 0=>kill: task 0 terminated',
+            'kill 1=>kill: task 1 terminated',
+            # Typed volume refusals: explicit-prefix miss vs non-image.
+            'run vfs:no_such_file=>not found on mounted volume',
+            'run vfs:hello.txt=>is not an ELF image',
+            'tasks=>(none'
         )
         Advisory       = $true   # new row - flip to blocking after a clean scripted run alongside storage-d2
         RequiresText   = "create-disk.ps1 -StorageD1 initramfs staging of virtio_blk_driver.elf + vfs_server.elf (lane02, merged ff5dfe7)"
