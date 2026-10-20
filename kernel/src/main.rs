@@ -54,6 +54,12 @@ mod gcp_serial;
 // geometry is also host-mounted by the r01a-host suite.
 #[cfg(feature = "lane06-irq-stack-probe")]
 mod irq_probe;
+// Lane 05 round-2: shared exec mailbox page between the COM2 bridge and
+// the init-side gcp-agent (fixed-vaddr pattern, telemetry precedent).
+// Compiled unconditionally so `mm::vmm` can ask `phys_frame()` in every
+// build — the page exists only when `gcp_serial::init`-time allocation
+// ran (`feature = "gcp-serial"`).
+mod gcp_exec_mbox;
 
 use veridian_shared::BootInfo;
 
@@ -862,6 +868,14 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
     mm::init(boot_info);
 
     syscall::init_telemetry_page();
+
+    // Lane-05 round-2: allocate the kernel↔init exec mailbox page BEFORE
+    // any user VSpace exists — `create_new_vspace` maps it user-RW at
+    // GCP_EXEC_USER_VA into init (and every later component) only when
+    // this call published a non-zero phys frame. Needs both the COM2
+    // transport (`gcp-serial`) and the exec surface (`gcp-exec`).
+    #[cfg(all(feature = "gcp-serial", feature = "gcp-exec"))]
+    gcp_exec_mbox::init();
 
     // LANE-09 live frame-exhaustion boundary proof (feature
     // `lane09-frame-exhaustion-probe`, default off): drains the PMM

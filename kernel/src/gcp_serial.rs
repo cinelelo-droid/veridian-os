@@ -48,6 +48,8 @@
 
 #![allow(dead_code)]
 
+#[cfg(feature = "gcp-exec")]
+use crate::gcp_exec_mbox;
 use crate::guest_control::channel::GuestChannel;
 use crate::guest_control::state::NegotiationState;
 use crate::guest_control::wire::{
@@ -57,6 +59,33 @@ use crate::guest_control::wire::{
 };
 use crate::irqmutex::IrqMutex;
 use crate::serial::SerialPort;
+#[cfg(feature = "gcp-exec")]
+use veridian_shared::gcp_exec::{
+    ExecResultPayload, GcpExecRequest, ERRNO_EACCES, GCP_EXEC_NAME_MAX,
+    GCP_EXEC_ST_EXITED, GCP_EXEC_ST_TIMEOUT,
+};
+
+/// Display helper for wire bytes in marker lines — ASCII-printable
+/// bytes pass through, everything else renders `?` so a hostile argv0
+/// cannot smuggle control codes into the serial log.
+#[cfg(feature = "gcp-exec")]
+struct PrintableBytes<'a>(&'a [u8]);
+
+#[cfg(feature = "gcp-exec")]
+impl core::fmt::Display for PrintableBytes<'_> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        for &b in self.0 {
+            let c = if (0x20..0x7f).contains(&b) { b as char } else { '?' };
+            f.write_str(core::str::from_utf8(&[c as u8]).unwrap_or("?"))?;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(feature = "gcp-exec")]
+fn printable_arg(bytes: &[u8]) -> PrintableBytes<'_> {
+    PrintableBytes(bytes)
+}
 
 /// Physical COM2 base port (QEMU's second `-serial` backend).
 const COM2_PORT: u16 = 0x02F8;
@@ -84,6 +113,38 @@ const RX_DRAIN_MAX: usize = 64;
 /// Statistics re-print interval in pump ticks while the session has seen
 /// peer traffic (~10 s at 100 Hz).
 const STATS_TICKS: u64 = 1000;
+
+/// Lane-05 round-2 exec whitelist: the only wire argv0 values the bridge
+/// will run, mapped to the initramfs member name the agent resolves.
+/// Deliberately a closed table — the exec surface is spawn-policy, not
+/// a general shell, so anything not named here is refused `EACCES`
+/// before it can reach the loader. `hello` parks forever and exercises
+/// the timeout path; `spawn_exit` self-terminates and exercises the
+/// real exit-status path.
+#[cfg(feature = "gcp-exec")]
+const EXEC_WHITELIST: &[(&[u8], &[u8])] = &[
+    (b"/sbin/spawn_exit", b"spawn_exit"),
+    (b"spawn_exit", b"spawn_exit"),
+    (b"/sbin/hello", b"hello"),
+    (b"hello", b"hello"),
+];
+
+/// Bridge-side bounds on an outstanding deferred exec (100 Hz ticks).
+///
+/// - `EXEC_AGENT_ABSENT_TICKS` (~120 s): the agent has not published
+///   `agent_ready` yet — it is spawned late in init's boot and under
+///   TCG that alone can outrun a naive 30 s bound. Requests wait here.
+/// - `EXEC_BRIDGE_TIMEOUT_TICKS` (~80 s): the agent IS serving but no
+///   result landed — must exceed the agent's own child-wait cap
+///   (60 s) plus spawn time so a parked-but-slow child (e.g. `hello`)
+///   still reports its real `TimedOut` verdict instead of a stub
+///   `ENOSYS`. If this fires the agent is wedged mid-request and the
+///   peer gets the honest not-implemented answer the stub always gave.
+#[cfg(feature = "gcp-exec")]
+const EXEC_BRIDGE_TIMEOUT_TICKS: u64 = 8000;
+/// See `EXEC_BRIDGE_TIMEOUT_TICKS` — the pre-ready grace bound.
+#[cfg(feature = "gcp-exec")]
+const EXEC_AGENT_ABSENT_TICKS: u64 = 12000;
 
 /// Local supervisor HELLO for the COM2 channel — mirrors
 /// `svm_linux_supervisor_hello` (same offer: ratified request root +
@@ -116,6 +177,19 @@ fn bridge_supervisor_hello() -> HelloPayload {
     }
 }
 
+/// Bookkeeping for one deferred `EXEC_COMMAND` pushed to the agent.
+#[cfg(feature = "gcp-exec")]
+struct ExecInFlight {
+    /// Wire `request_id` the terminal response echoes.
+    request_id: u64,
+    /// `exec_token` the result payload echoes — the pump matches agent
+    /// results on the pair, so a stale result can never bind a later
+    /// command.
+    exec_token: u64,
+    /// Pump tick at mailbox enqueue — drives `EXEC_BRIDGE_TIMEOUT_TICKS`.
+    enqueued_tick: u64,
+}
+
 /// One COM2-bound GCP session: the channel, its UART, and the
 /// transition-log bookkeeping that keeps pump-side prints edge-triggered.
 struct GcpSerialBridge {
@@ -130,6 +204,10 @@ struct GcpSerialBridge {
     ready_logged: bool,
     /// `exec_dispatched` count last seen — deltas print the dispatch line.
     exec_dispatched: u64,
+    /// A deferred exec is out with the agent — the result ring is
+    /// drained each pump until it answers or the bridge timeout fires.
+    #[cfg(feature = "gcp-exec")]
+    exec_in_flight: Option<ExecInFlight>,
     /// An exec result frame was queued and not yet fully drained — the
     /// "result on wire" marker prints when TX empties after a dispatch.
     result_pending: bool,
@@ -158,6 +236,8 @@ impl GcpSerialBridge {
             last_arm: 0,
             ready_logged: false,
             exec_dispatched: 0,
+            #[cfg(feature = "gcp-exec")]
+            exec_in_flight: None,
             result_pending: false,
             rx_logged: false,
             last_stats: 0,
@@ -175,11 +255,194 @@ impl GcpSerialBridge {
             GuestChannel::new(bridge_supervisor_hello(), HELLO_TIMEOUT_TICKS)
         {
             if channel.arm(self.tick).is_ok() {
+                #[cfg(feature = "gcp-exec")]
+                channel.set_exec_deferred(true);
                 self.channel = channel;
                 self.last_arm = self.tick;
                 self.ready_logged = false;
                 self.exec_dispatched = 0;
+                #[cfg(feature = "gcp-exec")]
+                {
+                    self.exec_in_flight = None;
+                }
                 self.result_pending = false;
+            }
+        }
+    }
+
+    /// Lane-05 round-2 exec processing — runs every pump once the
+    /// channel defers dispatch to this binding:
+    ///
+    /// 1. **Admit**: each parked command is whitelist-checked. A listed
+    ///    argv0 becomes a `GcpExecRequest` on the shared mailbox page for
+    ///    the init-side agent; anything else is refused immediately with
+    ///    `LaunchDenied`/`EACCES` (typed refusal — same deterministic
+    ///    surface the stub exposed, but it now names the real reason).
+    /// 2. **Complete**: agent results are drained off the mailbox ring
+    ///    and turned into terminal `ExecResult` frames. Results are
+    ///    matched on `(request_id, exec_token)` — an orphan result names
+    ///    no in-flight exec and is dropped, never answered.
+    /// 3. **Bound**: if the agent does not answer inside
+    ///    `EXEC_BRIDGE_TIMEOUT_TICKS` the peer gets the honest
+    ///    `NotImplemented`/`ENOSYS` verdict the stub always produced —
+    ///    a wedged or absent agent can never hang the session.
+    #[cfg(feature = "gcp-exec")]
+    fn process_exec(&mut self) {
+        // ── 1. Parked commands → mailbox or typed refusal ─────────
+        while let Some(pending) = self.channel.take_pending_exec() {
+            let argv0 = &pending.argv0[..pending.argv0_len];
+            let whitelisted = EXEC_WHITELIST
+                .iter()
+                .find(|(wire, _)| *wire == argv0)
+                .map(|(_, name)| *name);
+            let Some(name) = whitelisted else {
+                let result =
+                    ExecResultPayload::launch_denied(pending.exec_token, ERRNO_EACCES);
+                match self
+                    .channel
+                    .respond_exec_result(pending.request_id, &result)
+                {
+                    Ok(_) => {
+                        self.result_pending = true;
+                        crate::serial_println!(
+                            "[GCP-BRIDGE] EXEC_COMMAND refused by whitelist: argv0='{}' errno=EACCES",
+                            printable_arg(argv0)
+                        );
+                    }
+                    Err(_) => crate::serial_println!(
+                        "[GCP-BRIDGE] exec refusal encode failed (EACCES)"
+                    ),
+                }
+                continue;
+            };
+            let mut request = GcpExecRequest {
+                request_id: pending.request_id,
+                exec_token: pending.exec_token,
+                timeout_ms: pending.timeout_ms,
+                name_len: name.len() as u32,
+                name: [0u8; GCP_EXEC_NAME_MAX],
+            };
+            request.name[..name.len()].copy_from_slice(name);
+            if gcp_exec_mbox::push_request(&request) {
+                self.exec_in_flight = Some(ExecInFlight {
+                    request_id: pending.request_id,
+                    exec_token: pending.exec_token,
+                    enqueued_tick: self.tick,
+                });
+                crate::serial_println!(
+                    "[GCP-BRIDGE] EXEC_COMMAND deferred to agent: req={:#x} name='{}'",
+                    pending.request_id,
+                    printable_arg(name)
+                );
+            } else {
+                // Mailbox absent or ring full — the agent cannot take
+                // the work; answer the honest stub verdict instead of
+                // leaving the peer waiting forever.
+                let result = ExecResultPayload::not_implemented(pending.exec_token);
+                match self
+                    .channel
+                    .respond_exec_result(pending.request_id, &result)
+                {
+                    Ok(_) => {
+                        self.result_pending = true;
+                        crate::serial_println!(
+                            "[GCP-BRIDGE] exec mailbox unavailable: ENOSYS result queued (req={:#x})",
+                            pending.request_id
+                        );
+                    }
+                    Err(_) => crate::serial_println!(
+                        "[GCP-BRIDGE] exec refusal encode failed (ENOSYS)"
+                    ),
+                }
+            }
+        }
+
+        // ── 2. Agent completions → terminal ExecResult frames ──────
+        while let Some(res) = gcp_exec_mbox::pop_result() {
+            let owns = self
+                .exec_in_flight
+                .as_ref()
+                .is_some_and(|f| {
+                    f.request_id == res.request_id && f.exec_token == res.exec_token
+                });
+            if !owns {
+                // Orphan: no in-flight exec names this pair. Drop — a
+                // stale result must never bind a later command.
+                crate::serial_println!(
+                    "[GCP-BRIDGE] orphan exec result dropped: req={:#x} token={:#x}",
+                    res.request_id,
+                    res.exec_token
+                );
+                continue;
+            }
+            self.exec_in_flight = None;
+            let (payload, label, code) = match res.status {
+                GCP_EXEC_ST_EXITED => (
+                    // Mailbox bytes are untrusted: clamp into the wire
+                    // range ExecResultPayload::validate requires.
+                    ExecResultPayload::exited(res.exec_token, res.exit_code.clamp(0, 255)),
+                    "exited",
+                    res.exit_code.clamp(0, 255),
+                ),
+                GCP_EXEC_ST_TIMEOUT => (
+                    ExecResultPayload::timed_out(res.exec_token),
+                    "timeout",
+                    -1,
+                ),
+                _ => (
+                    ExecResultPayload::launch_denied(res.exec_token, res.errno),
+                    "denied",
+                    -1,
+                ),
+            };
+            match self.channel.respond_exec_result(res.request_id, &payload) {
+                Ok(_) => {
+                    self.result_pending = true;
+                    crate::serial_println!(
+                        "[GCP-BRIDGE] exec result: req={:#x} status={} exit={} errno={}",
+                        res.request_id,
+                        label,
+                        code,
+                        res.errno
+                    );
+                }
+                Err(_) => crate::serial_println!(
+                    "[GCP-BRIDGE] exec result encode failed (req={:#x})",
+                    res.request_id
+                ),
+            }
+        }
+
+        // ── 3. Outstanding wait bound ──────────────────────────────
+        // Absent-grace until the agent publishes liveness (init boots
+        // the thread late — under TCG that alone can outrun a naive
+        // 30 s bound); the shorter ready bound once it is serving.
+        let exec_bound = if gcp_exec_mbox::agent_ready() {
+            EXEC_BRIDGE_TIMEOUT_TICKS
+        } else {
+            EXEC_AGENT_ABSENT_TICKS
+        };
+        if let Some(flight) = self.exec_in_flight.take() {
+            if self.tick.saturating_sub(flight.enqueued_tick) >= exec_bound {
+                let result = ExecResultPayload::not_implemented(flight.exec_token);
+                match self
+                    .channel
+                    .respond_exec_result(flight.request_id, &result)
+                {
+                    Ok(_) => {
+                        self.result_pending = true;
+                        crate::serial_println!(
+                            "[GCP-BRIDGE] exec timeout: agent never answered req={:#x} — ENOSYS result queued",
+                            flight.request_id
+                        );
+                    }
+                    Err(_) => crate::serial_println!(
+                        "[GCP-BRIDGE] exec timeout encode failed (req={:#x})",
+                        flight.request_id
+                    ),
+                }
+            } else {
+                self.exec_in_flight = Some(flight);
             }
         }
     }
@@ -235,12 +498,16 @@ pub fn init() {
         return;
     };
     match bridge.channel.arm(0) {
-        Ok(len) => crate::serial_println!(
-            "[GCP-BRIDGE] COM2 probed; channel armed: supervisor HELLO {}B queued (peer deadline {} ticks, retransmit ~{} ticks)",
-            len,
-            HELLO_TIMEOUT_TICKS,
-            REARM_TICKS
-        ),
+        Ok(len) => {
+            #[cfg(feature = "gcp-exec")]
+            bridge.channel.set_exec_deferred(true);
+            crate::serial_println!(
+                "[GCP-BRIDGE] COM2 probed; channel armed: supervisor HELLO {}B queued (peer deadline {} ticks, retransmit ~{} ticks)",
+                len,
+                HELLO_TIMEOUT_TICKS,
+                REARM_TICKS
+            );
+        }
         Err(err) => {
             crate::serial_println!("[GCP-BRIDGE] FAIL: arm refused: {:?}", err);
             return;
@@ -330,12 +597,17 @@ pub fn pump() {
     let stats = bridge.channel.stats();
     if stats.exec_dispatched > bridge.exec_dispatched {
         bridge.exec_dispatched = stats.exec_dispatched;
-        bridge.result_pending = true;
+        #[cfg(not(feature = "gcp-exec"))]
         crate::serial_println!(
-            "[GCP-BRIDGE] EXEC_COMMAND dispatched: ENOSYS ExecResult queued (disp={})",
+            "[GCP-BRIDGE] EXEC_COMMAND dispatched (disp={})",
             stats.exec_dispatched
         );
     }
+    // Lane-05 round-2: hand admitted commands to the agent / emit typed
+    // refusals, drain agent completions into ExecResult frames, bound
+    // the outstanding wait.
+    #[cfg(feature = "gcp-exec")]
+    bridge.process_exec();
 
     // 5. host-bound bytes: channel TX -> physical THR (bounded by queue).
     let mut drained = 0u64;

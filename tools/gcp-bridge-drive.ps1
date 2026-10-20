@@ -27,8 +27,13 @@ param(
     [uint64]$ReqId = 515637249,
     [uint64]$Token = 2715947009,
     [switch]$NoExec,          # advertise bidirectional only; EXEC_COMMAND expects INVALID_STATE refusal
+    [switch]$RealExec,        # lane-05 round-2: whitelisted exec must exit=0, then a refused exec asserts EACCES
     [double]$ConnectRetrySec = 25
 )
+
+# RealExec defaults the program to the whitelisted initramfs payload
+# unless the caller overrode -Program explicitly.
+if ($RealExec -and $Program -eq "/sbin/vgcp-nop") { $Program = "/sbin/spawn_exit" }
 
 $ErrorActionPreference = "Stop"
 
@@ -129,7 +134,7 @@ function New-ExecCommandFrame([uint64]$reqId, [uint64]$epoch, [uint64]$token, [b
     $p = $BASE_HEADER_LEN
     Wr64 $frame $p $token
     Wr32 $frame ($p + 8) 1     # exec_flags: STDOUT capture
-    Wr32 $frame ($p + 12) 5000 # timeout_ms
+    Wr32 $frame ($p + 12) 30000 # timeout_ms — TCG child needs real seconds to spawn+run+exit
     Wr16 $frame ($p + 16) 1    # arg_count
     Wr32 $frame ($p + 20) $argvLen
     Wr16 $frame ($p + 24) $arg0.Length
@@ -236,70 +241,112 @@ Write-Drive ("EXEC_COMMAND sent: req=0x{0:x} token=0x{1:x} argv0='{2}' bytes={3}
     $ReqId, $Token, $Program, $exec.Length)
 
 # ── Phase 4: response + reply-ledger validation ────────────────────────
-# Correlation contract: exactly one EXEC_COMMAND response carrying our
-# request_id and exec_token; a refusal lands status=INVALID_STATE with an
-# empty payload, an OK status carries the 32-byte ExecResultPayload.
-$responses = 0
-$resultOk = $false
-while ((Get-Date) -lt $overallDeadline) {
-    $f = Read-Frame $stream
-    if ($null -eq $f) { Start-Sleep -Milliseconds 40; continue }
-    $mtype = Rd16 $f 16
-    $flags = Rd16 $f 10
-    $rid = Rd64 $f 20
-    $status = Rd32 $f 44
-    $poff = Rd32 $f 48
-    $plen = Rd32 $f 52
-    if ($mtype -eq $MSG_HELLO) {
-        Write-Drive "duplicate supervisor HELLO retransmission ignored"
-        continue
-    }
-    if ($mtype -ne $MSG_EXEC_COMMAND) {
-        Write-Drive ("unrelated frame skipped: type=0x{0:x} flags=0x{1:x}" -f $mtype, $flags)
-        continue
-    }
-    $responses++
-    Write-Drive ("response: type=0x{0:x} flags=0x{1:x} req=0x{2:x} status={3} plen={4}" -f
-        $mtype, $flags, $rid, $status, $plen)
-    if (($flags -band ($FLAG_RESPONSE -bor $FLAG_ACK -bor $FLAG_EXTENSION)) -ne
-        ($FLAG_RESPONSE -bor $FLAG_ACK -bor $FLAG_EXTENSION)) {
-        Fail ("exec response missing EXTENSION|RESPONSE|ACK shape flags=0x{0:x}" -f $flags)
-    }
-    if ($rid -ne $ReqId) { Fail ("request_id mismatch: sent 0x{0:x} got 0x{1:x}" -f $ReqId, $rid) }
-    if ($status -eq $STATUS_INVALID_STATE -and $plen -eq 0) {
-        if ($NoExec) {
-            Write-Drive "exec refusal as expected on a feature-off session (INVALID_STATE)"
-            Write-Drive "verdict=PASS mode=noexec refusal=INVALID_STATE"
-            exit 0
+# Correlation contract: exactly one EXEC_COMMAND response per request
+# carrying our request_id and exec_token; a transport refusal lands
+# status=INVALID_STATE with an empty payload, an OK status carries the
+# 32-byte ExecResultPayload.
+function Wait-ExecResponse([uint64]$wantReq, [uint64]$wantTok) {
+    $responses = 0
+    while ((Get-Date) -lt $overallDeadline) {
+        $f = Read-Frame $stream
+        if ($null -eq $f) { Start-Sleep -Milliseconds 40; continue }
+        $mtype = Rd16 $f 16
+        $flags = Rd16 $f 10
+        $rid = Rd64 $f 20
+        $status = Rd32 $f 44
+        $poff = Rd32 $f 48
+        $plen = Rd32 $f 52
+        if ($mtype -eq $MSG_HELLO) {
+            Write-Drive "duplicate supervisor HELLO retransmission ignored"
+            continue
         }
-        Fail "INVALID_STATE refusal - FEATURE_GUEST_EXEC not negotiated (kernel lacks gcp-exec?)"
+        if ($mtype -ne $MSG_EXEC_COMMAND) {
+            Write-Drive ("unrelated frame skipped: type=0x{0:x} flags=0x{1:x}" -f $mtype, $flags)
+            continue
+        }
+        $responses++
+        Write-Drive ("response: type=0x{0:x} flags=0x{1:x} req=0x{2:x} status={3} plen={4}" -f
+            $mtype, $flags, $rid, $status, $plen)
+        if (($flags -band ($FLAG_RESPONSE -bor $FLAG_ACK -bor $FLAG_EXTENSION)) -ne
+            ($FLAG_RESPONSE -bor $FLAG_ACK -bor $FLAG_EXTENSION)) {
+            Fail ("exec response missing EXTENSION|RESPONSE|ACK shape flags=0x{0:x}" -f $flags)
+        }
+        if ($rid -ne $wantReq) { Fail ("request_id mismatch: sent 0x{0:x} got 0x{1:x}" -f $wantReq, $rid) }
+        if ($status -eq $STATUS_INVALID_STATE -and $plen -eq 0) {
+            if ($NoExec) {
+                Write-Drive "exec refusal as expected on a feature-off session (INVALID_STATE)"
+                Write-Drive "verdict=PASS mode=noexec refusal=INVALID_STATE"
+                exit 0
+            }
+            Fail "INVALID_STATE refusal - FEATURE_GUEST_EXEC not negotiated (kernel lacks gcp-exec?)"
+        }
+        if ($status -ne $STATUS_OK) { Fail "unexpected transport status=$status" }
+        if ($plen -ne 32) { Fail "OK response without 32-byte ExecResultPayload (plen=$plen)" }
+        $r = $f[$poff..($f.Length - 1)]
+        $rToken = Rd64 $r 0
+        # exit_code is signed: reinterpret the raw bytes instead of
+        # casting the unsigned value.
+        $rExit = [System.BitConverter]::ToInt32($r, 8)
+        $rTerm = Rd16 $r 12
+        $rSignal = Rd16 $r 14
+        $rErrno = Rd32 $r 16
+        Write-Drive ("result{0} token=0x{1:x} exit={2} term={3} signal={4} errno={5} term_flags={6} out={7} err={8} {9}" -f
+            '{', $rToken, $rExit, $rTerm, $rSignal, $rErrno, (Rd32 $r 20), (Rd32 $r 24), (Rd32 $r 28), '}')
+        if ($rToken -ne $wantTok) { Fail ("exec_token mismatch: sent 0x{0:x} got 0x{1:x}" -f $wantTok, $rToken) }
+        return @{
+            responses = $responses
+            exit      = $rExit
+            term      = $rTerm
+            signal    = $rSignal
+            errno     = $rErrno
+        }
     }
-    if ($status -ne $STATUS_OK) { Fail "unexpected transport status=$status" }
-    if ($plen -ne 32) { Fail "OK response without 32-byte ExecResultPayload (plen=$plen)" }
-    $r = $f[$poff..($f.Length - 1)]
-    $rToken = Rd64 $r 0
-    # exit_code is a signed field: the stub always wires -1 (0xFFFFFFFF),
-    # and [int32]([uint32]0xFFFFFFFF) throws under EAP=Stop — reinterpret
-    # the raw bytes instead of casting the unsigned value.
-    $rExit = [System.BitConverter]::ToInt32($r, 8)
-    $rTerm = Rd16 $r 12
-    $rSignal = Rd16 $r 14
-    $rErrno = Rd32 $r 16
-    Write-Drive ("result{0} token=0x{1:x} exit={2} term={3} signal={4} errno={5} term_flags={6} out={7} err={8} {9}" -f
-        '{', $rToken, $rExit, $rTerm, $rSignal, $rErrno, (Rd32 $r 20), (Rd32 $r 24), (Rd32 $r 28), '}')
-    if ($rToken -ne $Token) { Fail ("exec_token mismatch: sent 0x{0:x} got 0x{1:x}" -f $Token, $rToken) }
-    # The lane-05 stub: NotImplemented(6) + ENOSYS(38) + no exit code.
-    if ($rTerm -ne 6) { Fail "term_reason=$rTerm - expected 6 (NotImplemented)" }
-    if ($rErrno -ne 38) { Fail "errno=$rErrno - expected 38 (ENOSYS)" }
-    if ($rExit -ne -1) { Fail "exit_code=$rExit - expected -1 (no exit)" }
-    $resultOk = $true
-    break
+    Fail "no exec response frame for req=0x{0:x} (timeout)" -f $wantReq
 }
 
-$client.Close()
-if ($resultOk -and $responses -eq 1) {
-    Write-Drive ("verdict=PASS mode=exec req=0x{0:x} token=0x{1:x} term=NotImplemented errno=38 responses=1" -f $ReqId, $Token)
+$res = Wait-ExecResponse -wantReq $ReqId -wantTok $Token
+
+if ($RealExec) {
+    # Whitelisted argv0 → the agent spawned the initramfs binary for
+    # real; spawn_exit self-terminates, so the wire must carry
+    # term=Exited(1) exit=0 errno=0 — not the ENOSYS stub.
+    if ($res.term -ne 1) { Fail "term_reason=$($res.term) - expected 1 (Exited) for whitelisted '$Program'" }
+    if ($res.exit -ne 0) { Fail "exit_code=$($res.exit) - expected real exit status 0 (got -1/ENOSYS-class result)" }
+    if ($res.errno -ne 0) { Fail "errno=$($res.errno) - expected 0 on a clean exit" }
+    Write-Drive "real exec verified: whitelisted '$Program' ran and exited with real status 0"
+
+    # Second command: a non-whitelisted argv0 on the SAME session must be
+    # refused typed LaunchDenied(3)/EACCES(13) — the executor is live
+    # (it just answered), so an ENOSYS fallback here means the whitelist
+    # gate is bypassed.
+    $req2 = $ReqId + 1
+    $tok2 = $Token + 1
+    $badArg = [System.Text.Encoding]::ASCII.GetBytes("/sbin/vgcp-nop")
+    $exec2 = New-ExecCommandFrame -reqId $req2 -epoch $peerEpoch -token $tok2 -arg0 $badArg
+    $stream.Write($exec2, 0, $exec2.Length)
+    Write-Drive ("EXEC_COMMAND sent (non-whitelisted): req=0x{0:x} argv0='/sbin/vgcp-nop'" -f $req2)
+    $res2 = Wait-ExecResponse -wantReq $req2 -wantTok $tok2
+    if ($res2.term -ne 3) { Fail "term_reason=$($res2.term) - expected 3 (LaunchDenied) for non-whitelisted argv0" }
+    if ($res2.errno -ne 13) { Fail "errno=$($res2.errno) - expected 13 (EACCES) for non-whitelisted argv0" }
+    if ($res2.exit -ne -1) { Fail "exit_code=$($res2.exit) - expected -1 on a denied launch" }
+    Write-Drive "whitelist refusal verified: non-whitelisted argv0 got LaunchDenied/EACCES"
+
+    $client.Close()
+    Write-Drive ("verdict=PASS mode=realexec req=0x{0:x} exit=0 term=Exited refusal=EACCES responses=2" -f $ReqId)
     exit 0
 }
-if ($responses -eq 0) { Fail "no exec response frame (silent refusal / feature off / timeout)" }
-Fail "response ledger violated: responses=$responses result_ok=$resultOk"
+
+# Default mode (non-whitelisted $Program): the answer is a typed refusal.
+# LaunchDenied(3)/EACCES(13) when the exec agent answered on the mailbox;
+# NotImplemented(6)/ENOSYS(38) is the honest fallback when the agent is
+# absent — the stub verdict round-1 produced for every command.
+$client.Close()
+if ($res.term -eq 3 -and $res.errno -eq 13 -and $res.exit -eq -1) {
+    Write-Drive ("verdict=PASS mode=exec req=0x{0:x} term=LaunchDenied errno=13 refusal=EACCES responses={1}" -f $ReqId, $res.responses)
+    exit 0
+}
+if ($res.term -eq 6 -and $res.errno -eq 38 -and $res.exit -eq -1) {
+    Write-Drive ("verdict=PASS mode=exec req=0x{0:x} term=NotImplemented errno=38 (agent fallback) responses={1}" -f $ReqId, $res.responses)
+    exit 0
+}
+Fail ("unexpected result shape: term={0} errno={1} exit={2} - expected LaunchDenied/EACCES or NotImplemented/ENOSYS" -f $res.term, $res.errno, $res.exit)
