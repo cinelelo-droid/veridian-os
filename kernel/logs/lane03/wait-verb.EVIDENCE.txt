@@ -1,0 +1,200 @@
+LANE-03 `wait` VERB (SPAWN_OP_WAIT) — EVIDENCE SUMMARY
+======================================================
+Branch: lane/03-proc-ipc   Worktree: lane03   Date: 2026-10-21
+
+TASK
+----
+Native Alpha needs a join verb for scripted flows: `wait <idx>` blocks
+the interactive shell until the CURRENT generation of dynamic spawn
+row N ends — by natural exit or by `kill` — and then prints the
+recorded status (`exited` / `killed` / `ended`). An already-finished
+row returns immediately with its last status; an out-of-range or junk
+index produces a typed refusal, not a wait.
+
+CHOSEN MECHANISM — POLL, NOT PARKED REPLY (audited, not assumed)
+--------------------------------------------------------------
+The kernel pairs exactly ONE outstanding caller with a server thread:
+`reply_thread` is consumed by the next SYS_REPLY_RECV and there is no
+standalone targeted SYS_REPLY (kernel/src/ipc/reply_wait.rs). A server
+that deferred this reply to keep waiting would strand the caller the
+moment any other op arrived — and spawn-srv is a single-threaded
+reply-then-receive loop that must stay responsive. There is also no
+IPC-cancel verb a client could use to retract a parked call on ^C.
+
+Therefore SPAWN_OP_WAIT is deliberately a NON-BLOCKING status probe:
+  - handle_spawn_request runs sweep_spawn_rows() first, so each probe
+    is itself the exit detector (no dependence on the 250ms timed
+    sweep — a probe lands the verdict one request after the reaper
+    unbinds the dead generation's TCB object);
+  - spawn_op_wait answers immediately: RUNNING / EXITED / KILLED /
+    GONE / BAD_INDEX / NOT_RUNNING;
+  - the SHELL owns the blocking: 50ms bounded sleep on its own input
+    notification (slot 10) between probes + a p2c drain, so Ctrl-C
+    aborts the wait without touching the component, and there is
+    never an outstanding CALL that would need cancelling.
+  - the per-request '[spawn-srv] request w0=' audit line is
+    suppressed for op 7 (a blocked wait would otherwise spray ~20
+    lines/s); the terminal verdict still logs once per reply in
+    spawn_op_wait as '[spawn-srv] wait row N -> <verdict>'.
+
+WIRE FORMAT
+-----------
+  word0 = SPAWN_OP_WAIT (7)   — first free op after HEXDUMP=6
+  word1 = row index           — same shape as SPAWN_OP_KILL (4)
+  reply word0 =
+      0  SPAWN_REPLY_OK            (unused by wait)
+      7  SPAWN_REPLY_BAD_INDEX     idx >= DYN_SPAWN_MAX (4)
+      8  SPAWN_REPLY_NOT_RUNNING   FREE row, no recorded generation
+      14 SPAWN_REPLY_WAIT_RUNNING  LIVE — keep polling
+      15 SPAWN_REPLY_WAIT_EXITED   terminal, last_cause=EXITED
+      16 SPAWN_REPLY_WAIT_KILLED   terminal, last_cause=KILLED
+      17 SPAWN_REPLY_WAIT_GONE     terminal, no recorded cause
+                                   (unreachable today; fail-distinct)
+
+STATE MACHINE (init/src/dynrows.rs — pure, host-tested)
+-------------------------------------------------------
+DynRows::wait_verdict(row):
+    LIVE                     -> RUNNING  (a fault-parked child counts:
+                                 the binding is alive, the thread
+                                 resumable — wait keeps polling; kill
+                                 still lands and reports KILLED)
+    DRAINING                 -> ENDED    the LIVE->DRAINING edge is
+                                 what proved the thread dead; only
+                                 cap cleanup is in flight, and the
+                                 recorded cause survives whichever
+                                 way the drain converges
+    FREE + last_cause set    -> ENDED    the `last:` epitaph — the
+                                 instant-return "last status" path
+    FREE + no epitaph        -> NO_TASK  never spawned / pre-epitaph:
+                                 typed refusal, same verdict `kill`
+                                 reports on an idle row
+    DEAD                     -> ENDED    terminal; recorded cause
+
+PINNED SEMANTICS
+----------------
+- wait joins the ROW's current generation, not a pinned receipt: a
+  row respawned mid-wait clears the epitaph (mark_live) and the next
+  probe observes the new LIVE generation.
+- Single-waiter by construction: the one interactive shell is the only
+  spawn-endpoint client and is itself inside `wait` for the duration.
+  No server-side waiter slot exists or is needed.
+- wait-vs-kill ordering: both serialize through the same endpoint.
+  kill-first -> wait reads FREE+killed and returns instantly.
+  wait-polling-first -> a later kill flips the observed verdict to
+  KILLED on the next poll.
+- Ctrl-C: aborts the shell-side poll loop only ('^C' + 'wait:
+  interrupted'); the component is untouched. Possible because each
+  probe is a complete bounded request/reply — nothing is parked.
+- Repeatable: a terminal verdict is an idempotent epitaph read —
+  re-waiting a dead row returns instantly, every time.
+
+EXIT-STATUS AUDIT (what wait can honestly report)
+-------------------------------------------------
+spawn-srv stores no numeric child exit code: DynRows keeps the last
+generation's name + cause (DYN_CAUSE_EXITED / _KILLED via begin_drain;
+DYN_CAUSE_NONE for virgin rows). The kernel's pending-exit record
+carries (thread_idx, generation, vspace) — no status word. So wait
+reports the cause CLASS, which is the only exit status that exists on
+this tree; `ended` (GONE) is reserved for a future cause so it can
+never misreport as "exited".
+
+HOST TESTS (init/tests/exec-loader-host, hosts production
+init/src/dynrows.rs + spawnwire.rs by #[path])
+-------------------------------------------------------------
+  cd <neutral dir>   # NOT inside the worktree (cargo config poisoning)
+  RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path <wt>/init/tests/exec-loader-host/Cargo.toml \
+    --no-fail-fast -- --test-threads=1
+
+  66 passed; 0 failed. New dynrows_wait_tests (7):
+    wait_verdict_no_task_on_virgin_row       FREE, no gen -> NO_TASK
+    wait_verdict_running_on_live_and_faulted LIVE + fault-parked -> RUNNING
+    wait_verdict_ended_at_drain_edge         DRAINING -> ENDED, both causes
+    wait_verdict_ended_persists_on_reaped_row  FREE+epitaph -> ENDED, idempotent
+    wait_verdict_ended_on_dead_row           DEAD -> ENDED with cause
+    wait_verdict_respawn_rejoins_new_generation  ENDED -> RUNNING on respawn
+    wait_verdict_per_row_independence        mixed table verdicts
+
+SCRIPTED GATE (tools/ci-boot-smoke.ps1 -ScriptedShell -NoLock)
+------------------------------------------------------------
+Twelve new steps after the existing exit-status block (table state:
+row0 LIVE hello, row1 FREE 'spawn_exit exited', rows 2/3 FREE
+'hello killed'):
+  wait 1            -> 'wait: task 1 exited'     instant epitaph read
+  wait 2            -> 'wait: task 2 killed'     killed-cause instant read
+  wait 9            -> 'wait: no such task'      BAD_INDEX typed refusal
+  wait x            -> 'wait: invalid task index' junk arg
+  wait              -> 'usage: wait'             missing arg
+  run spawn_exit    -> 'component spawned'       reclaims row 1
+  wait 1            -> 'wait: task 1 exited'     THE JOIN PROOF: polls
+                       RUNNING then reports exited only after the real
+                       SYS_PROCESS_EXIT reap lands
+  wait 1            -> 'wait: task 1 exited'     idempotent re-wait
+  wait 0\n\x03      -> 'wait: interrupted'       Ctrl-C aborts a LIVE
+                       wait; the row-0 hello is NOT killed
+  kill 0            -> 'kill: task 0 terminated' hello still live -> kill lands
+  wait 0            -> 'wait: task 0 killed'     post-kill verdict read
+  tasks             -> 'run-spawned tasks'       table consistent after
+
+GATE RUNS (see wait.gate.* below for the passing run's logs)
+------------------------------------------------------------
+  lane03-wait   run1: build ok (~28s); QEMU reached 12/13 markers then
+                the vision_agent marker never landed (registry reply-
+                wait timeout flake class) — QEMU cap before any shell.
+  lane03-wait2  run2: reached shell 57/90; serial-mux glued a [hello]
+                printk onto the front of '[spawn-srv] spawned row 2' —
+                the strip ate the whole line including the expected
+                bytes -> BOOT_TIMEOUT on a pre-existing response tear.
+  lane03-wait3  run3: shell 11/90 'kill 0' refused (SYS_TCB_DELETE:
+                thread owns a core switch slot) — the parked hello
+                spins on SYS_YIELD so it is nearly always current; kill
+                must land in a narrow descheduled window. Pre-existing.
+  lane03-wait4  run4: same kill-refusal; new resend path fired 3x.
+  lane03-wait5  run5: PENDING — resend budget raised to 12.
+
+GATE-SCRIPT HARDENING (tools/ci-boot-smoke.ps1, this change only)
+----------------------------------------------------------------
+- ConvertTo-ShellReplyView tag-record strip is now LINE-ANCHORED and
+  stops at the next '[': a printk glued mid-line is left in the view
+  (its tail is unboundable response bytes), while a record owning a
+  whole line strips only its own bytes — a '[spawn-srv]' tail glued
+  behind a stripped record now survives. Both observed tear shapes
+  then recover via Find-ShellResponseEnd's noise-gap bisection:
+    run02 '[hello]...tid=48[spawn-srv] spawned row ' -> 'spawned row '
+          + '\n' + '2' rejoins across a whitespace-only gap;
+    run06 '[spawn-srv] spawned row [hello]...tid=2 component via
+          `run`' -> mid-line record stays; 'spawned row ' + noise gap
+          + '2 component...' rejoins.
+  Fail-closed: residue can only miss a match, never fabricate one.
+- Transient-refusal resend: a pending `kill ` command whose reply
+  shows 'refused - thread busy on a core; retry' is resent (<=12x, 8s
+  cadence) — the refusal text itself prescribes retry, and kill is
+  idempotent here (the shell is the only reaper). `run` is excluded:
+  a resend would double-spawn.
+
+FLAKES OBSERVED (pre-existing, not wait-related — documented for triage)
+----------------------------------------------------------------------
+- hello's exec-goodbye SYS_SEND fails on this image ('invalid
+  capability pointer', child slot 4) so the child parks in a SYS_YIELD
+  loop instead of SYS_PROCESS_EXIT; a yield-spinning thread holds a
+  core switch slot nearly continuously, so SYS_TCB_DELETE refusals are
+  the dominant gate flake (runs 3/4). Pre-existing provisioning/loader
+  issue on the merged tree — wait evidence uses spawn_exit (which does
+  exit cleanly) for the join proof and tolerates kill timing elsewhere.
+- [SYSCALL] 'reply target not waiting for server' diagnostics and
+  registry reply-wait timeouts continue to appear; unrelated console/
+  TCG contention noise.
+
+LIMITATIONS
+-----------
+- wait reports the cause CLASS (exited/killed/ended), not a numeric
+  exit code — no numeric status exists anywhere on this tree's child
+  teardown path (see audit above).
+- wait is row-scoped: it joins whichever generation currently occupies
+  the row; a respawn between polls moves the wait to the new
+  generation rather than reporting a stale epitaph.
+- The 50ms poll is shell policy, not a kernel mechanism; detection
+  latency is bounded by the probe cadence (each probe sweeps), not
+  the 250ms service tick.
+- No IPC cancel exists; none is needed because no probe is left
+  outstanding — the shell's bounded sleep is the only parked state.

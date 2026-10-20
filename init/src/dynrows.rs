@@ -118,6 +118,33 @@ pub const DYN_CAUSE_EXITED: u8 = 1;
 /// `spawn_op_kill` issued the row's SYS_TCB_DELETE — supervisor kill.
 pub const DYN_CAUSE_KILLED: u8 = 2;
 
+/// `wait <idx>` verdicts (lane-03 round-3 wait verb): the join primitive
+/// is a NON-BLOCKING status query the shell re-polls, not a parked
+/// reply — the kernel reply model gives a server exactly one
+/// outstanding reply (`reply_thread` is overwritten when the next
+/// request is delivered and consumed by the following SYS_REPLY_RECV),
+/// so spawn-srv cannot hold this caller while answering other ops.
+/// The verdict tells the poller which case it observed:
+///   RUNNING  — row is LIVE (a fault-parked child counts: the binding
+///              is alive, the thread resumable — `wait` keeps polling).
+///   ENDED    — the generation is over; `last_cause` names how.
+///              Covers DRAINING (the LIVE→DRAINING edge already
+///              recorded the cause — the thread is dead, only cap
+///              cleanup is in flight), FREE rows carrying an epitaph,
+///              and terminal DEAD rows.
+///   NO_TASK  — FREE with no recorded generation (never spawned, or
+///              pre-epitaph): there is nothing to join. A typed
+///              refusal, not a wait — the shell reports it like
+///              `kill`'s NOT_RUNNING.
+/// Semantics pinned: `wait` joins the ROW, not a pinned generation —
+/// a row re-spawned mid-wait clears the epitaph (`mark_live`) and the
+/// poll continues on the new generation. Single-waiter by
+/// construction: the one interactive shell is the only spawn-endpoint
+/// client and is itself blocked inside `wait` for the duration.
+pub const WAIT_VERDICT_RUNNING: u8 = 0;
+pub const WAIT_VERDICT_ENDED: u8 = 1;
+pub const WAIT_VERDICT_NO_TASK: u8 = 2;
+
 /// Printable verdict word for a recorded cause — the `tasks` `last:`
 /// field renders exactly these.
 pub fn cause_str(cause: u8) -> &'static str {
@@ -389,6 +416,22 @@ impl DynRows {
     /// Reads false on any non-LIVE state.
     pub fn faulted(&self, row: usize) -> bool {
         self.rows[row].state == DYN_ROW_LIVE && self.rows[row].faulted
+    }
+
+    /// `wait <idx>` verdict — see the WAIT_VERDICT_* contract above.
+    /// The caller runs `sweep_spawn_rows` first, so a row whose child
+    /// exited since the last sweep already sits DRAINING/FREE here and
+    /// reports ENDED, never a stale RUNNING. DRAINING is an END: the
+    /// thread is provably dead (the drain edge is what proved it) —
+    /// only cap-slot cleanup is still in flight, and the recorded
+    /// `last_cause` survives whichever way the drain converges.
+    pub fn wait_verdict(&self, row: usize) -> u8 {
+        let r = &self.rows[row];
+        match r.state {
+            DYN_ROW_LIVE => WAIT_VERDICT_RUNNING,
+            DYN_ROW_FREE if r.last_cause == DYN_CAUSE_NONE => WAIT_VERDICT_NO_TASK,
+            _ => WAIT_VERDICT_ENDED,
+        }
     }
 
     /// Count of non-FREE rows (the `tasks` header figure).
