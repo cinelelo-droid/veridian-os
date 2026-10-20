@@ -38,6 +38,14 @@ pub mod vmm;
 #[cfg(feature = "lane09-frame-exhaustion-probe")]
 pub mod exhaustion_probe;
 
+// LANE-09 vspace-teardown PMM-conservation probe — repeated
+// create→map→destroy cycles through the real vmm paths asserting the
+// PMM free-frame counter returns to baseline exactly (leaf + table +
+// PML4 reclaim, kernel-shared and cap-owned leaf skips). Feature
+// `lane09-vspace-cycle-probe`, default OFF.
+#[cfg(feature = "lane09-vspace-cycle-probe")]
+pub mod vspace_cycle_probe;
+
 use veridian_shared::BootInfo;
 
 /// Initialize the memory management subsystem.

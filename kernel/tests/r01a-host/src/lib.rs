@@ -620,6 +620,25 @@ pub mod mm {
             saw_record || !require_record
         }
 
+        /// Mirror of production `TELEMETRY_USER_VA` — the kernel-owned
+        /// shared mapping installed by `create_new_vspace`; the destroy
+        /// walk skips it by VA (the mapping dies with the tables, the
+        /// frame is never reclaimed).
+        pub const TELEMETRY_USER_VA: u64 = 0x7FFF_FF00_0000;
+
+        /// Mirror of production `gcp_exec_mbox::phys_frame()` — the
+        /// live exec-mailbox frame, `0` on feature-off builds. The
+        /// destroy walk skips a leaf whose PHYS equals it (LANE-09 r5:
+        /// phys-keyed, unlike the VA-keyed telemetry skip — a private
+        /// leaf at the mailbox VA still frees normally).
+        static GCP_MBOX_PHYS: core::sync::atomic::AtomicU64 =
+            core::sync::atomic::AtomicU64::new(0);
+
+        /// Test knob: arm/disarm the shared exec-mailbox frame.
+        pub fn set_gcp_mbox_phys_for_test(phys: u64) {
+            GCP_MBOX_PHYS.store(phys, core::sync::atomic::Ordering::Relaxed);
+        }
+
         /// Mirror of `destroy_vspace_reclaim`: caller holds the claim.
         /// The record's release clears the claim implicitly; this model
         /// has no refusal paths after the claim, so no unclaim mirror.
@@ -627,6 +646,7 @@ pub mod mm {
             root: PhysAddr,
             space: &mut crate::cap::space::CapabilitySpace,
         ) {
+            let gcp_mbox = GCP_MBOX_PHYS.load(core::sync::atomic::Ordering::Relaxed);
             let leaves: Vec<u64> = {
                 let table = TRANSLATIONS.lock();
                 table
@@ -639,6 +659,14 @@ pub mod mm {
                 let phys = PageTableManager::new_for_process(root)
                     .unmap_page(VirtAddr::new(va))
                     .expect("model leaf present");
+                // Mirror of the VA-keyed telemetry skip.
+                if va == TELEMETRY_USER_VA {
+                    continue;
+                }
+                // Mirror of the LANE-09 r5 phys-keyed mailbox skip.
+                if gcp_mbox != 0 && phys.as_u64() == gcp_mbox {
+                    continue;
+                }
                 if space.cap_owns_phys(phys) {
                     // Cap-owned leaf: dies with the tables — no free.
                     continue;
@@ -803,6 +831,7 @@ pub mod mm {
             TRANSLATIONS.lock().clear();
             TRANSLATION_FLAGS.lock().clear();
             set_active_pml4_for_test(PhysAddr::new(0));
+            GCP_MBOX_PHYS.store(0, core::sync::atomic::Ordering::Relaxed);
         }
     }
 
@@ -7157,6 +7186,13 @@ pub mod r19_sec_dma;
 // freeing (no mid-walk partial teardown); release_provisioned_user_stack
 // and TCB_CONFIGURE refuse dead/unregistered VSpaces.
 pub mod mm_teardown_uaf;
+
+// Lane 09 r5: repeated create+map+destroy VSpace cycles return every
+// reclaimed leaf+table frame to PMM (counters return to baseline);
+// shared kernel-owned leaves (telemetry, exec mailbox) are skipped,
+// never freed.
+#[cfg(test)]
+pub mod mm_vspace_cycle;
 
 // Lane 13 (sec-remediation): VSpace lifecycle hygiene — dead-owner
 // orphan reclamation sweep, per-owner registry quota, pending-exit

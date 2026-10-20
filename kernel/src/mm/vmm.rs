@@ -1411,8 +1411,9 @@ pub fn update_vspace_affinity(old_pml4: PhysAddr, new_pml4: PhysAddr, cpu: usize
 /// Reclaim report for PMM conservation assertions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DestroyVSpaceReport {
-    /// User leaf frames returned to the PMM (kernel-owned shared pages,
-    /// e.g. the telemetry frame, are skipped by design).
+    /// User leaf frames returned to the PMM (kernel-owned shared pages —
+    /// the telemetry frame and the live gcp-exec mailbox frame — plus
+    /// cap-owned leaves are skipped by design).
     pub leaf_frames: usize,
     /// Page-table frames returned to the PMM: intermediate tables plus
     /// the PML4 itself.
@@ -1643,6 +1644,20 @@ fn destroy_vspace_reclaim(root: PhysAddr) -> Result<DestroyVSpaceReport, &'stati
         // CAP_SPACE → PMM. Each free takes PMM for the call only.
         let pmm = &PMM;
 
+        // LANE-09 r5: the second kernel-owned shared mapping —
+        // `create_new_vspace`'s gcp-exec arm installs the exec-mailbox
+        // frame at GCP_EXEC_USER_VA into EVERY VSpace it builds (a raw
+        // PMM frame, never a FrameObject, so `cap_owns_phys` cannot
+        // save it from the leaf walk). Phys-keyed, not VA-keyed: a
+        // build with no mailbox reports 0 and skips nothing, and a
+        // private leaf that happens to sit at that VA still frees
+        // normally. As with telemetry, the mapping dies with the
+        // tables; the frame is never reclaimed — freeing it would hand
+        // a page that is still mapped into every other live VSpace and
+        // still dereferenced by the kernel's direct-map mailbox back to
+        // the allocator (cross-address-space aliasing).
+        let gcp_mbox_phys = crate::gcp_exec_mbox::phys_frame();
+
         // User half only: indices 0..256 (the upper half is the shared
         // kernel mapping).
         for pml4_i in 0..256usize {
@@ -1693,6 +1708,11 @@ fn destroy_vspace_reclaim(root: PhysAddr) -> Result<DestroyVSpaceReport, &'stati
                             continue;
                         }
                         let leaf_phys = PhysAddr::new(leaf & PTE_ADDR_MASK);
+                        // LANE-09 r5: kernel-owned shared exec-mailbox
+                        // frame — same rule as the telemetry leaf above.
+                        if gcp_mbox_phys != 0 && leaf_phys.as_u64() == gcp_mbox_phys {
+                            continue;
+                        }
                         // NEW-2 (§19.C2): a leaf whose page the capability
                         // system owns — a live FrameObject or a page inside
                         // a live untyped's range — is NEVER freed here.
@@ -1745,10 +1765,22 @@ fn destroy_vspace_reclaim(root: PhysAddr) -> Result<DestroyVSpaceReport, &'stati
     // next to each `[loader] spawn rollback` marker this is the
     // CREATED_VSPACES state the spawn-failure evidence needs. Fresh lock
     // acquisition; the registry is a strict leaf lock.
+    // LANE-09 r5: the line also carries the PMM free-frame count and the
+    // per-destroy reclaim report — the repeated spawn+kill before/after
+    // counter the PMM-side leak audit asks for (a stable `pmm-free`
+    // across reaps = no PMM leak; `leaves`+`tables` is what this destroy
+    // handed back).
     #[cfg(feature = "lane09-spawn-rollback-probe")]
     {
         let n = CREATED_VSPACES.lock().iter().flatten().count();
-        crate::serial_println!("[VMM] vspace-destroy ok: records-live={}", n);
+        let pmm_free = PMM.lock().free_frames();
+        crate::serial_println!(
+            "[VMM] vspace-destroy ok: records-live={} pmm-free={} leaves={} tables={}",
+            n,
+            pmm_free,
+            report.leaf_frames,
+            report.table_frames
+        );
     }
 
     // R0.1D reasoning (review refinement): the active-affinity guard above
