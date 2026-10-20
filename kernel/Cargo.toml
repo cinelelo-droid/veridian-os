@@ -99,6 +99,12 @@ storage-d1 = ["pci-program"]
 # readout, ARP tx -> bounded rx poll). Default off — only the `virtio-net`
 # QEMU profile supplies the device.
 virtio-net = ["pci-program"]
+# Lane-08 virtio-rng (round-5): kernel-side virtio-rng bring-up (probe,
+# broker grant, VT-d domain 3 + context for the rng BDF, single request
+# queue, one posted descriptor -> bounded used-ring poll -> kernel
+# entropy pool + SYS_GET_RANDOM surface). Default off — only the
+# `virtio-rng` QEMU profile supplies the device.
+virtio-rng = ["pci-program"]
 hypervisor-common = []
 # Phase 5: Guest Control Protocol no_std port (wire + state). Dependency-free;
 # transport + inprocess remain userland. Sealed source: b82993ae.

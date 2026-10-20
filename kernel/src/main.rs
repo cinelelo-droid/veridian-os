@@ -31,6 +31,7 @@ mod sched;
 mod serial;
 mod syscall;
 mod klog;
+mod entropy;
 mod irqmutex;
 #[cfg(feature = "l04-stall-dump")]
 mod l04_stall_dump;
@@ -256,6 +257,13 @@ fn run_phase11a_probe(boot_info: &'static BootInfo) {
                     // Absent device -> honest SKIP marker; never blocks boot.
                     #[cfg(feature = "virtio-net")]
                     virtio::net_boot::run_net_boot_test(mcfg_entries, &topology);
+                    // Lane-08 virtio-rng (round-5): kernel-side rng
+                    // bring-up on a third BDF through the same
+                    // broker/VT-d machinery -> kernel entropy pool.
+                    // Absent device -> honest SKIP marker; never blocks
+                    // boot.
+                    #[cfg(feature = "virtio-rng")]
+                    virtio::rng_boot::run_rng_boot_test(mcfg_entries, &topology);
                 }
                 // Step 9 PREP: bounded map/unmap/flush round-trip +
                 // fault-path self-test, after broker ownership and before

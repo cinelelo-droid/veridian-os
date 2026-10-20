@@ -5439,7 +5439,13 @@ const CPTR_SHELL_CSPACE_ROOT: u64 = 2001;
 const CPTR_SHELL_NOTIF: u64 = 2002;
 const CPTR_SHELL_SHMEM_FRAME: u64 = 2003;
 const CPTR_SHELL_CODE_FRAME_BASE: u64 = 2010;
-const SHELL_CODE_MAX_PAGES: usize = 10;
+// Cap is bounded above by the frame-cptr window: code slots start at
+// 2010 and rodata slots at 2030, so at most 20 code pages fit before a
+// collision. 16 leaves margin for future verbs (the lane02 VFS verbs
+// plus the lane-08 `rand` verb pushed .shell.text past the old
+// 10-page cap, which made every Phase-6 shell spawn fail closed with
+// "shell payload pages count out of bounds").
+const SHELL_CODE_MAX_PAGES: usize = 16;
 const CPTR_SHELL_RODATA_FRAME_BASE: u64 = 2030;
 const SHELL_RODATA_MAX_PAGES: usize = 64;
 
@@ -8925,6 +8931,58 @@ fn shell_dmesg(shell_shmem: *mut SharedBuffer, flags: u64, tail_lines: usize) {
     shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
 }
 
+/// Lane-08 `rand`: kernel entropy pool reader (SYS_GET_RANDOM - the
+/// virtio-rng consumer surface). Drains 32 bytes (drain semantics -
+/// each byte is served once, so two `rand` calls never repeat) and
+/// renders them hex. `rand: n=0` is the honest empty-pool verdict: no
+/// device armed at boot, or the pool drained with no refill landing -
+/// never fabricated bytes. The buffer stays tiny: the shell runs on
+/// one 4 KiB stack page.
+const SHELL_RAND_LEN: u64 = 32;
+
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_rand(shell_shmem: *mut SharedBuffer) {
+    let mut rbuf = core::mem::MaybeUninit::<[u8; SHELL_RAND_LEN as usize]>::uninit();
+    let buf = rbuf.as_mut_ptr() as *mut u8;
+    let ret = shell_syscall(SYS_GET_RANDOM, buf as u64, SHELL_RAND_LEN, 0, 0, 0);
+    if ret == u64::MAX {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"rand: failed\r\n" as *const u8,
+            13,
+        );
+        return;
+    }
+    shell_write_str(shell_shmem, &raw const *b"rand: n=" as *const u8, 8);
+    shell_print_u64(shell_shmem, ret);
+    if ret == 0 {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b" (pool empty)\r\n" as *const u8,
+            15,
+        );
+        return;
+    }
+    shell_write_str(shell_shmem, &raw const *b" h=" as *const u8, 3);
+    let mut i = 0usize;
+    while i < ret as usize {
+        let b = unsafe { asm_read_u8((buf as usize + i) as *const u8) };
+        let hi = b >> 4;
+        let lo = b & 0x0F;
+        let hc = if hi < 10 { b'0' + hi } else { b'a' + (hi - 10) };
+        let lc = if lo < 10 { b'0' + lo } else { b'a' + (lo - 10) };
+        if !shell_write_char(shell_shmem, hc) {
+            return;
+        }
+        if !shell_write_char(shell_shmem, lc) {
+            return;
+        }
+        i += 1;
+    }
+    shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
+}
+
 /// Lane-01 TAB completion: completes the name argument of `run` and
 /// the file verbs (`cat`/`hexdump`/`touch`/`rm`/`write`) against a
 /// listing the spawn service publishes — `run` uses SPAWN_OP_LS (the
@@ -10080,6 +10138,12 @@ fn shell_help_topic(shell_shmem: *mut SharedBuffer, topic_ptr: *const u8, topic_
             &raw const *b"  dmesg - kernel log ring tail (768B); 'dmesg n' last n lines, '-c' drains without printing\r\n  usage: dmesg [-c|n]\r\n" as *const u8,
             116,
         );
+    } else if raw_eq(topic_ptr, topic_len, &raw const *b"rand" as *const u8, 4) {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  rand - drain 32 bytes of kernel entropy (SYS_GET_RANDOM); hex render\r\n  usage: rand\r\n" as *const u8,
+            92,
+        );
     } else {
         shell_write_str(
             shell_shmem,
@@ -10199,6 +10263,11 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
             shell_shmem,
             &raw const *b"  dmesg [-c|n]  Kernel log ring (last 768B / n lines; -c clears)\r\n" as *const u8,
             66,
+        );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  rand          Drain 32 bytes of kernel entropy (hex)\r\n" as *const u8,
+            57,
         );
         shell_write_str(
             shell_shmem,
@@ -10524,6 +10593,8 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
                 21,
             );
         }
+    } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"rand" as *const u8, 4) {
+        shell_rand(shell_shmem);
     } else {
         shell_write_str(
             shell_shmem,

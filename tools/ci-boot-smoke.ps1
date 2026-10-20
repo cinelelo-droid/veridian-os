@@ -707,6 +707,39 @@ $MarkerProfiles = [ordered]@{
         '[NET] dns response rcode=',
         '[NET] rx n='
     )
+    # virtio-rng (lane-08 round-5): the storage recipe plus
+    #   '-device virtio-rng-pci,disable-legacy=on,iommu_platform=on' -
+    # the kernel-side rng driver (KernelFeatures virtio-rng) probes a
+    # third BDF through the same broker-grant + VT-d machinery (domain
+    # 3 / attachment 3; blk 1/1, net 2/2), negotiates VERSION_1 +
+    # IOMMU_PLATFORM only (the entropy device defines no feature bits)
+    # on a single requestq, posts ONE device-writable descriptor, and
+    # bound-polls the used ring for the completion - QEMU's default
+    # /dev/urandom backend fills it synchronously. The bytes pass a
+    # constant-byte liveness pin (a trivially-broken backend's all-same
+    # page is refused fail-closed), print '[RNG] n=<len> h=<hex>', and
+    # land in the kernel entropy pool SYS_GET_RANDOM drains. No MSI-X
+    # arm (used-ring poll is the completion contract) and no handoff-
+    # table registration - the queue state is retained so the syscall
+    # posts a fresh device request when the pool drains. Markers are
+    # the blk provision anchors (two-BDF coexistence) then the ordered
+    # rng chain ending at the pool fill.
+    'virtio-rng' = @(
+        '[BOOT] VeridianOS Bootloader',
+        '[KERN] VeridianOS boot',
+        '[PCI] device bdf=',
+        '[D1] blk device found',
+        '[PHASE4] virtio-pci transport initialized',
+        '[PHASE4] broker provisioned virtio-blk',
+        '[RNG] device found bdf=',
+        '[RNG] virtio-pci transport initialized',
+        '[RNG] broker MMIO grant issued',
+        '[RNG] dma window hpa=',
+        '[RNG] virtio-rng negotiated features=',
+        '[RNG] device status DRIVER_OK',
+        '[RNG] n=',
+        '[RNG] pool filled bytes='
+    )
 }
 
 # -- Helpers -------------------------------------------------------------
@@ -1283,6 +1316,35 @@ $GateProfiles = [ordered]@{
         Advisory       = $true   # new row — flip to blocking after consecutive green runs (same discipline as storage-d2/d3)
         RequiresText   = 'create-disk.ps1 -StorageD1 staging (merged ff5dfe7) + QEMU SLIRP user networking (-netdev user)'
         Notes          = 'lane-08 virtio-net round-4: second VT-d BDF kernel net driver — MAC readout, MSI-X arm (token 12/vector 44), DHCPOFFER parse, ICMP echo round-trip, plus a real UDP service loop: DNS query to SLIRP 10.0.2.3:53 (real UDP checksum) answered by a txid-echoed, structurally-parsed response (rcode/ancount; A record decoded when present)'
+    }
+    'virtio-rng' = @{
+        KernelFeatures = 'virtio-rng'
+        StorageD1      = $true   # blk stays attached -> two-BDF VT-d coverage (blk domain 1 + rng domain 3) in one boot
+        Markers        = @('virtio-rng')
+        QemuExtraArgs  = @(
+            '-machine', 'q35',
+            '-cpu', 'max',
+            '-device', 'intel-iommu,dma-translation=on',
+            '-drive', 'file={BLKIMG},if=none,id=testdrv,format=raw',
+            '-device', 'virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on',
+            '-device', 'virtio-rng-pci,disable-legacy=on,iommu_platform=on'
+        )
+        Smp            = 1
+        ScratchBlkImg  = $true
+        ScriptedShell  = $true
+        # The two `rand` steps are the live ring-3 half of the proof:
+        # each drains 32 bytes through SYS_GET_RANDOM -> 'rand: n=32
+        # h=<hex>' - drain semantics mean the second call serves the
+        # NEXT 32 bytes (never a repeat), and a drained pool would
+        # post a fresh device request through the retained queue.
+        QemuTimeoutSec = 1200   # scripted-shell battery under TCG
+        ExtraShellSteps = @(
+            'rand=>rand: n=32 h=',
+            'rand=>rand: n=32 h='
+        )
+        Advisory       = $true   # new row - flip to blocking after consecutive green runs (same discipline as virtio-net/storage-d3)
+        RequiresText   = 'create-disk.ps1 -StorageD1 staging (merged ff5dfe7) + QEMU virtio-rng-pci (default /dev/urandom backend)'
+        Notes          = 'lane-08 virtio-rng round-5: third VT-d BDF kernel rng driver - single requestq, one posted descriptor, used-ring poll, constant-byte liveness pin, kernel entropy pool + SYS_GET_RANDOM (verb 73) + `rand` shell verb live on the wire'
     }
     'linux-guest-96m' = @{
         KernelFeatures = 'linux-guest-96m'
