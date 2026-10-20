@@ -248,6 +248,14 @@ pub struct Tcb {
     /// Generic user-thread argument slot (bootstrap role/config handoff).
     pub user_arg0: u64,
 
+    /// Packed startup-argument descriptor supplied at `SYS_TCB_CREATE`
+    /// (rdx): `(len << USER_ARGV_LEN_SHIFT) | page_va`. Consumed by
+    /// `configure_user_thread` — which seeds the child entry ABI's
+    /// `RDI`/`RSI` from it — so a re-configured thread re-receives its
+    /// spawn-time argv. `0` = no args (zeroed registers, the pre-L03-argv
+    /// behaviour). Register seed only: the kernel never dereferences it.
+    pub user_argv: u64,
+
     /// Saved bits from a notification wakeup.
     pub notification_bits: u64,
 
@@ -411,6 +419,7 @@ impl Tcb {
             pending_ipc: None,
             pending_send_error: None,
             user_arg0: 0,
+            user_argv: 0,
             notification_bits: 0,
             fault_snapshot: None,
             provisioned_user_stack: None,
@@ -537,6 +546,11 @@ impl Tcb {
     /// Set the user bootstrap argument 0.
     pub fn set_user_arg0(&mut self, value: u64) {
         self.user_arg0 = value;
+    }
+
+    /// Set the packed startup-argument descriptor (`SYS_TCB_CREATE` rdx).
+    pub fn set_user_argv(&mut self, value: u64) {
+        self.user_argv = value;
     }
 
     /// Set the fault handler endpoint capability.

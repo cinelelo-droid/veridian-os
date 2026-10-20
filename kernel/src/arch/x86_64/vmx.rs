@@ -1626,6 +1626,30 @@ struct GuestMemory {
 
 impl GuestMemory {
     fn new_linux_128m() -> Result<Self, VmxError> {
+        // LANE-09 round-2 feasibility preflight: the guest needs
+        // LINUX_GUEST_RAM_REGIONS order-10 (4 MiB) contiguous chunks.
+        // Order 10 is the buddy maximum, so `allocatable_count(10)` is
+        // the EXACT number of chunks the pool can grant right now — a
+        // `largest_free_order()` bound could only prove that >= 1 chunk
+        // is servable. Refusing here keeps every chunk unallocated. The
+        // count can still go stale between lock releases (a racing
+        // order-0 alloc splits an order-10 block downward), so the loop
+        // keeps a per-chunk feasibility check and the `Drop` rollback
+        // stays as backstop.
+        {
+            let pmm = PMM.lock();
+            let allocatable = pmm.allocatable_count(LINUX_GUEST_CHUNK_ORDER);
+            if allocatable < LINUX_GUEST_RAM_REGIONS {
+                crate::serial_println!(
+                    "[VM][LINUX] guest RAM refused at preflight: need {} order-{} chunks, {} allocatable (fragmented pool)",
+                    LINUX_GUEST_RAM_REGIONS,
+                    LINUX_GUEST_CHUNK_ORDER,
+                    allocatable
+                );
+                return Err(VmxError::OutOfMemory("linux-guest-ram-fragmented"));
+            }
+        }
+
         let mut memory = Self {
             regions: Vec::new(),
             total_size: LINUX_GUEST_RAM_SIZE,
@@ -1635,6 +1659,25 @@ impl GuestMemory {
             crate::serial_println!("[SVM DEBUG] allocating chunk {}", index);
             let hpa = {
                 let mut pmm = PMM.lock();
+                // Per-chunk feasibility under the same hold: order 10 is
+                // the buddy maximum, so `allocate(10)` succeeds iff an
+                // order-10 block exists — exactly what
+                // `largest_free_order()` reports. Checking first turns a
+                // mid-sequence stall into the distinct 'fragmented'
+                // diagnosis while the pool can provably no longer serve;
+                // `GuestMemory::drop` frees the chunks already granted.
+                match pmm.largest_free_order() {
+                    Some(largest) if largest >= LINUX_GUEST_CHUNK_ORDER => {}
+                    largest => {
+                        crate::serial_println!(
+                            "[VM][LINUX] chunk {} refused: largest-free-order={:?} free-frames={}",
+                            index,
+                            largest,
+                            pmm.free_frames()
+                        );
+                        return Err(VmxError::OutOfMemory("linux-guest-ram-fragmented"));
+                    }
+                }
                 pmm.allocate(LINUX_GUEST_CHUNK_ORDER)
                     .ok_or(VmxError::OutOfMemory("linux-guest-ram"))?
             };

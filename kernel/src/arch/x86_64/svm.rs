@@ -507,6 +507,27 @@ impl SvmPage {
     fn new_zeroed_order(kind: &'static str, order: usize) -> Result<Self, SvmError> {
         let phys = {
             let mut pmm = PMM.lock();
+            // LANE-09 r2: under one PMM hold the feasibility check is
+            // EXACT — `allocate(order)` can only fail when no free block
+            // of order >= `order` exists, i.e. `largest_free_order() <
+            // order`. Refuse early with the contiguity ceiling logged so
+            // a fragmented pool (largest < order at high free_frames)
+            // is distinguishable from a drained one in the boot log;
+            // the `ok_or` arm stays as the unreachable-in-principle
+            // backstop.
+            match pmm.largest_free_order() {
+                Some(largest) if largest >= order => {}
+                largest => {
+                    crate::serial_println!(
+                        "[MM] svm page kind={} order={} refused: largest-free-order={:?} free-frames={}",
+                        kind,
+                        order,
+                        largest,
+                        pmm.free_frames()
+                    );
+                    return Err(SvmError::OutOfMemory(kind));
+                }
+            }
             pmm.allocate(order).ok_or(SvmError::OutOfMemory(kind))?
         };
         if !phys.is_aligned() {

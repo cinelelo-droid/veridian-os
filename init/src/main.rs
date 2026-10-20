@@ -260,7 +260,7 @@ fn validate_frame_cross_root_sharing() -> bool {
         print("[init-tx] cross-root worker tcb retype failed\n");
         return false;
     }
-    if tcb_create(CPTR_AUX_TCB_CROSS, 0) == u64::MAX {
+    if tcb_create(CPTR_AUX_TCB_CROSS, 0, 0) == u64::MAX {
         print("[init-tx] cross-root worker tcb create failed\n");
         return false;
     }
@@ -485,7 +485,7 @@ fn validate_fault_handling() -> bool {
         return false;
     }
 
-    if tcb_create(CPTR_AUX_TCB_MANAGED, 4) == u64::MAX {
+    if tcb_create(CPTR_AUX_TCB_MANAGED, 4, 0) == u64::MAX {
         print("[init-tx] tcb create for fault test failed\n");
         return false;
     }
@@ -662,7 +662,7 @@ fn validate_unhandled_fault_park() -> bool {
     // Reuse the managed TCB cap: validate_fault_handling deleted its thread,
     // and SYS_TCB_DELETE unbinds the TCB object, so a fresh create binds a
     // new thread to the same slot.
-    if tcb_create(CPTR_AUX_TCB_MANAGED, 4) == u64::MAX {
+    if tcb_create(CPTR_AUX_TCB_MANAGED, 4, 0) == u64::MAX {
         print("[init-tx] tcb create for unhandled-fault test failed\n");
         return false;
     }
@@ -1458,7 +1458,7 @@ fn validate_embedded_lifecycle(echo_vspace: u64) -> bool {
     // VSpace/CSpace — a fresh tid re-runs the entry. The tombstone
     // already freed the name, so the re-register is a fresh bind: no
     // supervisor DEREGISTER was needed.
-    if tcb_create(CPTR_ECHO_TCB, 0) == u64::MAX
+    if tcb_create(CPTR_ECHO_TCB, 0, 0) == u64::MAX
         || tcb_configure(
             CPTR_ECHO_TCB,
             echo_server_entry_addr(),
@@ -1636,7 +1636,7 @@ fn validate_multi_process() -> bool {
     if retype_tcb(CPTR_TEST_REGISTRY_TCB) == u64::MAX {
         fail!("[init-tx] reg tcb retype failed\n");
     }
-    if tcb_create(CPTR_TEST_REGISTRY_TCB, 0) == u64::MAX {
+    if tcb_create(CPTR_TEST_REGISTRY_TCB, 0, 0) == u64::MAX {
         fail!("[init-tx] reg tcb create failed\n");
     }
     if tcb_configure(
@@ -1775,7 +1775,7 @@ fn validate_multi_process() -> bool {
     if retype_tcb(CPTR_ECHO_TCB) == u64::MAX {
         fail!("[init-tx] echo tcb retype failed\n");
     }
-    if tcb_create(CPTR_ECHO_TCB, 0) == u64::MAX {
+    if tcb_create(CPTR_ECHO_TCB, 0, 0) == u64::MAX {
         fail!("[init-tx] echo tcb create failed\n");
     }
     if tcb_configure(
@@ -1952,7 +1952,7 @@ fn setup_r01b3_echo_service() -> bool {
     }
 
     if retype_tcb(CPTR_ECHO_TCB) == u64::MAX
-        || tcb_create(CPTR_ECHO_TCB, 0) == u64::MAX
+        || tcb_create(CPTR_ECHO_TCB, 0, 0) == u64::MAX
         || tcb_configure(
             CPTR_ECHO_TCB,
             echo_server_entry_addr(),
@@ -2552,13 +2552,13 @@ fn run_boot_self_tests(endpoint_cptr: u64) -> ! {
             yield_now();
         }
     }
-    if tcb_create(CPTR_AUX_TCB_MANAGED, 2) == u64::MAX {
+    if tcb_create(CPTR_AUX_TCB_MANAGED, 2, 0) == u64::MAX {
         print("[init-tx] tcb create failed\n");
         loop {
             yield_now();
         }
     }
-    if tcb_create(CPTR_AUX_TCB_MANAGED, 3) != u64::MAX {
+    if tcb_create(CPTR_AUX_TCB_MANAGED, 3, 0) != u64::MAX {
         print("[init-tx] tcb create accepted already-bound target\n");
         loop {
             yield_now();
@@ -2951,7 +2951,7 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                         } else if probe == u64::MAX || probe == SYS_ERR_IPC_TIMEOUT {
                             print("[REG] reply-failure tolerated: SKIP (registry unreachable)\n");
                         } else if retype_tcb(REG_DOOMED_TCB_SLOT) == u64::MAX
-                            || tcb_create(REG_DOOMED_TCB_SLOT, 0) == u64::MAX
+                            || tcb_create(REG_DOOMED_TCB_SLOT, 0, 0) == u64::MAX
                             || tcb_set_priority(REG_DOOMED_TCB_SLOT, 200) == u64::MAX
                             || tcb_configure(
                                 REG_DOOMED_TCB_SLOT,
@@ -3213,7 +3213,7 @@ fn validate_ioport_and_interrupts() -> bool {
         return false;
     }
 
-    if tcb_create(CPTR_AUX_TCB_MANAGED, 5) == u64::MAX {
+    if tcb_create(CPTR_AUX_TCB_MANAGED, 5, 0) == u64::MAX {
         print("[init] failed to create TCB for ioport test\n");
         return false;
     }
@@ -3341,7 +3341,7 @@ fn validate_ioport_and_interrupts() -> bool {
         print("[init] mock irq: failed to retype TCB\n");
         return false;
     }
-    if tcb_create(CPTR_AUX_TCB_MANAGED, 6) == u64::MAX {
+    if tcb_create(CPTR_AUX_TCB_MANAGED, 6, 0) == u64::MAX {
         print("[init] mock irq: failed to create TCB\n");
         return false;
     }
@@ -3441,7 +3441,7 @@ fn validate_fastpath_ipc() -> bool {
     }
     let tcb_cap_created = true;
 
-    if tcb_create(CPTR_P7_FAST_TCB, 6) == u64::MAX {
+    if tcb_create(CPTR_P7_FAST_TCB, 6, 0) == u64::MAX {
         print("[init] failed to create server TCB\n");
         let _ = cleanup_fastpath_ipc_resources(false, tcb_cap_created, endpoint_created);
         return false;
@@ -3857,7 +3857,7 @@ fn l07_svc_reply_recv(out: &mut RecvOutput, reply_word0: u64) -> u64 {
 /// slot) and wait until its REGISTER lands: bounded LOOKUP polling with
 /// yields, never an unbounded wait.
 fn l07_spawn_service() -> bool {
-    if tcb_create(L07_SVC_TCB_SLOT, 0) == u64::MAX
+    if tcb_create(L07_SVC_TCB_SLOT, 0, 0) == u64::MAX
         || tcb_configure(
             L07_SVC_TCB_SLOT,
             l07_service_entry as *const () as u64,
@@ -4275,7 +4275,7 @@ fn validate_ai_daemon_and_telemetry() -> bool {
         return false;
     }
 
-    if tcb_create(CPTR_AI_TCB, 2) == u64::MAX {
+    if tcb_create(CPTR_AI_TCB, 2, 0) == u64::MAX {
         print("[init] failed to create AI TCB\n");
         return false;
     }
@@ -4417,7 +4417,7 @@ fn validate_demand_paging() -> bool {
         return false;
     }
 
-    if tcb_create(CPTR_P8_TEST_TCB, 8) == u64::MAX {
+    if tcb_create(CPTR_P8_TEST_TCB, 8, 0) == u64::MAX {
         print("[init] demand paging: failed to create test TCB\n");
         return false;
     }
@@ -4914,7 +4914,7 @@ fn validate_vm_pager_exception_ipc() -> bool {
         return false;
     }
 
-    if tcb_create(CPTR_P5_TEST_TCB, 8) == u64::MAX {
+    if tcb_create(CPTR_P5_TEST_TCB, 8, 0) == u64::MAX {
         print("[init] VM Pager: failed to create test TCB\n");
         return false;
     }
@@ -5079,7 +5079,7 @@ fn validate_keyboard_driver() -> bool {
         return false;
     }
 
-    if tcb_create(CPTR_KB_TCB, 7) == u64::MAX {
+    if tcb_create(CPTR_KB_TCB, 7, 0) == u64::MAX {
         // Priority 7
         print("[init] KB driver: failed to create TCB\n");
         return false;
@@ -5308,7 +5308,7 @@ fn validate_shared_memory_ipc() -> bool {
     if retype_tcb(CPTR_SHMEM_TCB) == u64::MAX {
         fail!("[init-tx] shmem TCB retype failed\n");
     }
-    if tcb_create(CPTR_SHMEM_TCB, 0) == u64::MAX {
+    if tcb_create(CPTR_SHMEM_TCB, 0, 0) == u64::MAX {
         fail!("[init-tx] shmem TCB create failed\n");
     }
     has_tcb = true;
@@ -5979,6 +5979,20 @@ const SPAWN_REPLY_BINARY: u64 = 11;
 /// pass converges, so the verdict is distinct from NOT_RUNNING — the
 /// task is on its way out, not absent.
 const SPAWN_REPLY_DRAINING: u64 = 12;
+/// `run <name> <args...>`: the argument tail staged at the head of the
+/// svc page exceeds SPAWN_ARGS_MAX.
+const SPAWN_REPLY_ARGS_TOO_BIG: u64 = 13;
+/// `run` request layout: word0 = op, words 1..=6 = the component name
+/// (48 bytes = SPAWN_NAME_MAX exactly), word 7 = `arg_len` — the byte
+/// count of the raw argument tail the shell staged at the head of the
+/// svc page (offset 0). Word 7 stays zero for every pre-argv client:
+/// names can never reach it, and `RecvOutput` zero-fills the word when
+/// the sender transmits fewer than 7 extra words.
+const SPAWN_ARG_LEN_WORD: usize = 7;
+/// Staging bound for the `run` argument tail — one svc page, matching
+/// the single argv page the loader maps into the child.
+const SPAWN_ARGS_MAX: u64 = veridian_shared::syscall_abi::USER_ARGV_MAX_LEN;
+
 /// Data-op reply tag: reply word0 = SPAWN_REPLY_DATA | page_byte_len.
 /// Bit 63 is impossible to confuse with the small status codes above —
 /// but it IS set in the u64::MAX-class error sentinels, so the shell
@@ -6483,11 +6497,14 @@ fn spawn_op_kill(idx: u64) -> u64 {
 /// Resolve `<name>` or `<name>.elf` in the initramfs registry and spawn
 /// it. Runs on the spawn-server thread (init VSpace/CSpace).
 fn spawn_op_run(out: &RecvOutput) -> u64 {
-    // Unpack the name: little-endian bytes across out.words[1..=7],
-    // NUL- or boundary-terminated. out.words[0] duplicates word0.
+    // Unpack the name: little-endian bytes across out.words[1..=6],
+    // NUL- or boundary-terminated — 48 bytes is exactly SPAWN_NAME_MAX,
+    // and word7 carries the argv descriptor instead (below), so a
+    // transmitted arg_len can never be misread as name bytes.
+    // out.words[0] duplicates word0.
     let mut name = [0u8; 64];
     let mut name_len = 0usize;
-    'unpack: for w in 1..8usize {
+    'unpack: for w in 1..7usize {
         let word = out.words[w];
         for b in 0..8usize {
             let byte = ((word >> (b * 8)) & 0xFF) as u8;
@@ -6520,6 +6537,34 @@ fn spawn_op_run(out: &RecvOutput) -> u64 {
             return SPAWN_REPLY_BAD_NAME;
         }
     }
+
+    // Arg tail: word7 carries the staged byte count; the bytes sit at
+    // the head of the svc page (the same span `ls`/`tasks` replies
+    // write — the shell stages them before the CALL, and `run` replies
+    // never use the page, so the two directions never collide). The
+    // `out.length` gate documents that word7 was actually transmitted;
+    // a shorter send leaves it zeroed either way, which decodes to the
+    // same "no args" a legacy client means.
+    let arg_len = if out.length >= 8 {
+        out.words[SPAWN_ARG_LEN_WORD]
+    } else {
+        0
+    };
+    if arg_len > SPAWN_ARGS_MAX {
+        print("[spawn-srv] rejected oversized arg tail\n");
+        return SPAWN_REPLY_ARGS_TOO_BIG;
+    }
+    if arg_len > 0 && !SVC_PAGE_LIVE.load(Ordering::Acquire) {
+        print("[spawn-srv] arg tail staged but svc page not mapped\n");
+        return SPAWN_REPLY_SPAWN_FAILED;
+    }
+    let argv: &[u8] = if arg_len > 0 {
+        unsafe {
+            core::slice::from_raw_parts(SVC_PAGE_VADDR as *const u8, arg_len as usize)
+        }
+    } else {
+        &[]
+    };
 
     let base = INITRAMFS_BASE.load(Ordering::Acquire);
     let len = INITRAMFS_LEN.load(Ordering::Acquire);
@@ -6595,6 +6640,7 @@ fn spawn_op_run(out: &RecvOutput) -> u64 {
         // per-type restriction.
         crate::runtime::CPTR_FRAME_UNTYPED,
         tcb_warm,
+        argv,
     ) {
         print("[spawn-srv] component spawn failed\n");
         // The loader rollback journal already revoked every slot it
@@ -6610,7 +6656,7 @@ fn spawn_op_run(out: &RecvOutput) -> u64 {
     // Record the row AFTER a successful spawn — the table then never
     // advertises a LIVE row whose thread does not exist.
     unsafe {
-        (*(&raw mut DYN_TASKS)).mark_live(row as usize, &name[..typed_name_len]);
+        (*(&raw mut DYN_TASKS)).mark_live(row as usize, &name[..typed_name_len], argv);
     }
     print("[spawn-srv] spawned row ");
     print_u64(row);
@@ -7562,6 +7608,16 @@ fn shell_echo_span(shell_shmem: *mut SharedBuffer, ptr: *const u8, len: usize) {
     }
 }
 
+/// Lane-03 `run <name> [args...]`: pack the component name into up to
+/// 6 message words (48 bytes = SPAWN_NAME_MAX, little-endian,
+/// NUL-padded), copy a non-empty arg tail into the svc page's head, and
+/// put its byte count in word7. Reply word0 is the spawn status
+/// (SPAWN_REPLY_*).
+///
+/// Async output: a spawned component is a detached ring-3 process whose
+/// SYS_PRINT goes straight to the serial console — the shell cannot
+/// capture it in-band. The reply only reports spawn success/failure;
+/// the child's boot banner may interleave with the next prompt.
 #[inline(never)]
 #[unsafe(link_section = ".shell.text")]
 fn shell_run_command(shell_shmem: *mut SharedBuffer, mut name_ptr: *const u8, mut name_len: usize) {
@@ -7580,11 +7636,33 @@ fn shell_run_command(shell_shmem: *mut SharedBuffer, mut name_ptr: *const u8, mu
             break;
         }
     }
+    // `run <name> <args...>`: split the tail at the first space — the
+    // head is the component name (charset-checked below), the rest is
+    // the verbatim argument tail staged for the child. Interior arg
+    // spacing survives; only the split point and leading edge are
+    // consumed. Mirrors spawnwire::split_run_tail — spelled out by hand
+    // because the shell payload is freestanding (.shell.text only).
+    let mut arg_ptr: *const u8 = name_ptr;
+    let mut arg_len = 0usize;
+    let mut si = 0usize;
+    while si < name_len {
+        if unsafe { asm_read_u8((name_ptr as usize + si) as *const u8) } == b' ' {
+            arg_ptr = (name_ptr as usize + si + 1) as *const u8;
+            arg_len = name_len - si - 1;
+            name_len = si;
+            break;
+        }
+        si += 1;
+    }
+    while arg_len > 0 && unsafe { asm_read_u8(arg_ptr) } == b' ' {
+        arg_ptr = (arg_ptr as usize + 1) as *const u8;
+        arg_len -= 1;
+    }
     if name_len == 0 {
         shell_write_str(
             shell_shmem,
-            &raw const *b"usage: run <component-name>\r\n" as *const u8,
-            29,
+            &raw const *b"usage: run <component-name> [args]\r\n" as *const u8,
+            36,
         );
         return;
     }
@@ -7598,20 +7676,12 @@ fn shell_run_command(shell_shmem: *mut SharedBuffer, mut name_ptr: *const u8, mu
     }
     // Client-side name scan — fail fast with a precise message instead
     // of burning an IPC round-trip for a reply the server would reject
-    // with the same verdict. Space inside the name means the user typed
-    // extra arguments: that is a usage error, not a bad name.
+    // with the same verdict. The head can contain no space by now —
+    // the first-space split above split it into the arg tail.
     let mut illegal = false;
     let mut i = 0usize;
     while i < name_len {
         let c = unsafe { asm_read_u8((name_ptr as usize + i) as *const u8) };
-        if c == b' ' {
-            shell_write_str(
-                shell_shmem,
-                &raw const *b"usage: run <component-name>\r\n" as *const u8,
-                29,
-            );
-            return;
-        }
         let ok = (c >= b'a' && c <= b'z')
             || (c >= b'A' && c <= b'Z')
             || (c >= b'0' && c <= b'9')
@@ -7632,6 +7702,26 @@ fn shell_run_command(shell_shmem: *mut SharedBuffer, mut name_ptr: *const u8, mu
             61,
         );
         return;
+    }
+
+    // Arg tail bound: it rides through the svc page (4 KiB), the same
+    // bound the server enforces (SPAWN_REPLY_ARGS_TOO_BIG).
+    if arg_len > 4096 {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"run: args too long (max 4096 bytes)\r\n" as *const u8,
+            37,
+        );
+        return;
+    }
+    // Stage the tail at the head of the svc page (writable shell-side).
+    // `run` replies are word0-only — no reply data ever occupies the
+    // page, so staging cannot clobber a listing mid-read.
+    let mut ai = 0usize;
+    while ai < arg_len {
+        let c = unsafe { asm_read_u8((arg_ptr as usize + ai) as *const u8) };
+        unsafe { asm_write_u8((0x9400_0000usize + ai) as *mut u8, c) };
+        ai += 1;
     }
 
     // Pack name bytes little-endian into message words. NOTE: pointer
@@ -7655,6 +7745,11 @@ fn shell_run_command(shell_shmem: *mut SharedBuffer, mut name_ptr: *const u8, mu
         unsafe { asm_write_u64(wptr, cur | ((c as u64) << shift)) };
         i += 1;
     }
+
+    // extras[6] is wire word7 = SPAWN_ARG_LEN_WORD: the staged arg-byte
+    // count. Zero when the tail is empty — identical to a legacy
+    // short-send client.
+    unsafe { asm_write_u64((words_ptr as usize + 6 * 8) as *mut u64, arg_len as u64) };
 
     // Writable reply buffer in the shell VSpace (RecvOutput-sized).
     let mut out_raw = core::mem::MaybeUninit::<[u64; 16]>::uninit();
@@ -7681,7 +7776,7 @@ fn shell_run_command(shell_shmem: *mut SharedBuffer, mut name_ptr: *const u8, mu
         12,          // SHELL_CSPACE_SPAWN_SLOT
         1,           // SPAWN_OP_RUN
         0x5255_4E00, // SPAWN_LABEL
-        ((name_len + 7) / 8) as u64,
+        if arg_len > 0 { 7u64 } else { ((name_len + 7) / 8) as u64 },
         words_ptr as u64,
         out_ptr as u64,
         30_000_000, // 30s reply deadline — spawn is slow under TCG
@@ -7745,6 +7840,14 @@ fn shell_run_command(shell_shmem: *mut SharedBuffer, mut name_ptr: *const u8, mu
             shell_shmem,
             &raw const *b"' is not an ELF image\r\n" as *const u8,
             23,
+        );
+    } else if reply == 11 {
+        // SPAWN_REPLY_ARGS_TOO_BIG — defensive: the client bound above
+        // refuses oversized tails before the call.
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"run: args too long (max 4096 bytes)\r\n" as *const u8,
+            37,
         );
     } else if reply == SYS_ERR_IPC_TIMEOUT || reply == u64::MAX {
         shell_write_str(
@@ -7846,6 +7949,185 @@ fn shell_svc_dump(shell_shmem: *mut SharedBuffer, op: u64) {
             33,
         );
     }
+}
+
+/// Lane-01 `dmesg` tail window: the verb drains the kernel's log ring
+/// (SYS_KLOG_READ — a byte-exact mirror of the COM1 stream, including
+/// everything this console mirrored through SYS_PRINT) but renders only
+/// the last N bytes. The full pre-ring backlog can be tens of KiB, and
+/// c2p carries one byte per queue slot: an unbounded dump would sit in
+/// the drop path for minutes under the registry IPC flood. The stats
+/// trailer still reports the total drained, so nothing is hidden — and
+/// `dmesg -c` drains without printing when only a bookmark is wanted.
+const SHELL_DMESG_TAIL: usize = 768;
+
+/// `dmesg` / `dmesg -c` / `dmesg <n>`: kernel log ring reader. Drains
+/// the ring via SYS_KLOG_READ (the kernel keeps the read cursor, so a
+/// second call sees only new bytes), prints the last
+/// SHELL_DMESG_TAIL bytes of what arrived plus a stats trailer —
+/// or, with `tail_lines` > 0, only the last `tail_lines` lines of that
+/// window (bounded: a window holding fewer lines renders whole). flags
+/// bit0 (KLOG_READ_F_CLEAR) drains without rendering — the printed
+/// count is the discarded byte total.
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_dmesg(shell_shmem: *mut SharedBuffer, flags: u64, tail_lines: usize) {
+    if flags & KLOG_READ_F_CLEAR != 0 {
+        let ret = shell_syscall(SYS_KLOG_READ, 0, 0, KLOG_READ_F_CLEAR, 0, 0);
+        if ret == u64::MAX {
+            shell_write_str(
+                shell_shmem,
+                &raw const *b"dmesg: clear failed\r\n" as *const u8,
+                20,
+            );
+            return;
+        }
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"dmesg: cleared " as *const u8,
+            15,
+        );
+        shell_print_u64(shell_shmem, ret & 0xFFFF_FFFF);
+        shell_write_str(shell_shmem, &raw const *b" bytes\r\n" as *const u8, 8);
+        return;
+    }
+    // Single-array cyclic window: the ring is drained straight into
+    // `tail`, which keeps the newest `have` bytes in order —
+    // overwrite-oldest once full. There is deliberately no separate
+    // chunk bounce array: the shell runs on ONE auto-provisioned 4 KiB
+    // stack page (SYS_TCB_CONFIGURE, 1 stack + 1 guard), and the old
+    // 512 B chunk + 768 B tail pair — plus this verb's call chain —
+    // ran 0x28 bytes past the guard into a ring-3 #PF that parked the
+    // shell (thread 14) on the first `dmesg` of the dmesg-gate-final
+    // run — fault_addr == RSP == 0x7ffefffd2fd8, 0x28 below the stack
+    // page. Logical index i maps to physical tail[(start + i) % TAIL];
+    // when `have` < TAIL no wrap has occurred (start == 0, wpos ==
+    // have), when full the oldest byte sits at `start` (== wpos).
+    let mut tail_raw = core::mem::MaybeUninit::<[u8; SHELL_DMESG_TAIL]>::uninit();
+    let tail = tail_raw.as_mut_ptr() as *mut u8;
+    let mut wpos = 0usize;
+    let mut start = 0usize;
+    let mut have = 0usize;
+    let mut total: u64 = 0;
+    let mut dropped: u64 = 0;
+    loop {
+        // Room to the array's physical end; a full window still
+        // accepts bytes (they evict from `start`).
+        let want = SHELL_DMESG_TAIL - wpos;
+        let ret = shell_syscall(
+            SYS_KLOG_READ,
+            (tail as usize + wpos) as u64,
+            want as u64,
+            0,
+            0,
+            0,
+        );
+        if ret == u64::MAX {
+            shell_write_str(
+                shell_shmem,
+                &raw const *b"dmesg: read failed\r\n" as *const u8,
+                19,
+            );
+            return;
+        }
+        let n = (ret & 0xFFFF_FFFF) as usize;
+        dropped = ret >> 32;
+        if n == 0 {
+            break;
+        }
+        total += n as u64;
+        if have + n > SHELL_DMESG_TAIL {
+            start = (start + (have + n - SHELL_DMESG_TAIL)) % SHELL_DMESG_TAIL;
+            have = SHELL_DMESG_TAIL;
+        } else {
+            have += n;
+        }
+        wpos = (wpos + n) % SHELL_DMESG_TAIL;
+    }
+    // `dmesg <n>`: render only the last n lines of the retained
+    // window. The scan runs on the LOGICAL view (index i -> physical
+    // (start + i) % TAIL). Line starts sit one byte past a '\n': with
+    // a newline-terminated tail the (n+1)-th newline from the end
+    // bounds the last n lines; with an unterminated tail the trailing
+    // partial run is itself the first line, so the n-th bounds them.
+    // Fewer than n surviving lines leaves render_start at 0 — the
+    // whole window prints and the trailer's byte counts stay honest.
+    let mut render_start = 0usize;
+    if tail_lines > 0 && have > 0 {
+        let ends_nl = unsafe {
+            asm_read_u8(
+                (tail as usize + (start + have - 1) % SHELL_DMESG_TAIL) as *const u8
+            )
+        } == b'\n';
+        let target = if ends_nl { tail_lines + 1 } else { tail_lines };
+        let mut seen = 0usize;
+        let mut i = have;
+        while i > 0 {
+            i -= 1;
+            let c = unsafe {
+                asm_read_u8(
+                    (tail as usize + (start + i) % SHELL_DMESG_TAIL) as *const u8
+                )
+            };
+            if c == b'\n' {
+                seen += 1;
+                if seen == target {
+                    render_start = i + 1;
+                    break;
+                }
+            }
+        }
+    }
+    let render_len = have - render_start;
+    if render_len > 0 {
+        // Emit the logical [render_start, have) range as <=2 physical
+        // runs — the cyclic wrap splits it at most once.
+        let mut p = render_start;
+        while p < have {
+            let off = (start + p) % SHELL_DMESG_TAIL;
+            // Manual min — core::cmp::min lowers to an out-of-line call
+            // into .text, which the shell VSpace does not map (the gate
+            // audit requires zero non-panic out-of-section calls).
+            let avail = have - p;
+            let room = SHELL_DMESG_TAIL - off;
+            let run = if avail < room { avail } else { room };
+            shell_write_str(shell_shmem, (tail as usize + off) as *const u8, run);
+            p += run;
+        }
+        // Land the stats trailer on its own line even if the ring cut
+        // off mid-line.
+        let last = unsafe {
+            asm_read_u8(
+                (tail as usize + (start + have - 1) % SHELL_DMESG_TAIL) as *const u8
+            )
+        };
+        if last != b'\n' {
+            shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
+        }
+    }
+    shell_write_str(
+        shell_shmem,
+        &raw const *b"dmesg: last " as *const u8,
+        12,
+    );
+    shell_print_u64(shell_shmem, render_len as u64);
+    shell_write_str(shell_shmem, &raw const *b" of " as *const u8, 4);
+    shell_print_u64(shell_shmem, total);
+    shell_write_str(
+        shell_shmem,
+        &raw const *b" new bytes" as *const u8,
+        10,
+    );
+    if dropped > 0 {
+        shell_write_str(shell_shmem, &raw const *b", " as *const u8, 2);
+        shell_print_u64(shell_shmem, dropped);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b" lost to ring overrun" as *const u8,
+            21,
+        );
+    }
+    shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
 }
 
 /// Lane-01 TAB completion: completes the name argument of `run`,
@@ -8430,6 +8712,12 @@ fn shell_help_topic(shell_shmem: *mut SharedBuffer, topic_ptr: *const u8, topic_
             &raw const *b"  clear - clear the screen, ANSI erase + cursor home (alias: cls)\r\n  usage: clear\r\n" as *const u8,
             83,
         );
+    } else if raw_eq(topic_ptr, topic_len, &raw const *b"dmesg" as *const u8, 5) {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  dmesg - kernel log ring tail (768B); 'dmesg n' last n lines, '-c' drains without printing\r\n  usage: dmesg [-c|n]\r\n" as *const u8,
+            116,
+        );
     } else {
         shell_write_str(
             shell_shmem,
@@ -8481,8 +8769,8 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
         );
         shell_write_str(
             shell_shmem,
-            &raw const *b"  run <name>    Spawn an initramfs component (detached)\r\n" as *const u8,
-            57,
+            &raw const *b"  run <name> [args..]  Spawn an initramfs component (detached)\r\n" as *const u8,
+            64,
         );
         shell_write_str(
             shell_shmem,
@@ -8526,6 +8814,11 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
             shell_shmem,
             &raw const *b"  clear         Clear the screen (ANSI erase + home)\r\n" as *const u8,
             55,
+        );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  dmesg [-c|n]  Kernel log ring (last 768B / n lines; -c clears)\r\n" as *const u8,
+            66,
         );
         shell_write_str(
             shell_shmem,
@@ -8621,6 +8914,16 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
         shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
     } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"echo" as *const u8, 4) {
         shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
+    } else if raw_starts_with(cmd_ptr, cmd_len, &raw const *b"run " as *const u8, 4) {
+        let name_ptr = (cmd_ptr as usize + 4) as *const u8;
+        let name_len = if cmd_len > 4 { cmd_len - 4 } else { 0 };
+        shell_run_command(shell_shmem, name_ptr, name_len);
+    } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"run" as *const u8, 3) {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"usage: run <component-name> [args]\r\n" as *const u8,
+            36,
+        );
     } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"mem" as *const u8, 3) {
         let telemetry = 0x7FFF_FF00_0000 as *const TelemetryData;
         let cs = unsafe { asm_read_u64(&raw const (*telemetry).context_switches as *const u64) };
@@ -8782,6 +9085,44 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
             &raw const *b"\x1b[2J\x1b[H" as *const u8,
             7,
         );
+    } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"dmesg" as *const u8, 5) {
+        shell_dmesg(shell_shmem, 0, 0);
+    } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"dmesg -c" as *const u8, 8) {
+        shell_dmesg(shell_shmem, KLOG_READ_F_CLEAR, 0);
+    } else if raw_starts_with(cmd_ptr, cmd_len, &raw const *b"dmesg " as *const u8, 6) {
+        // `dmesg <n>`: an all-digit argument selects the tail-n-lines
+        // view over the same 768 B window (n is saturated at 4096 —
+        // far past what the window can hold — so overflow is
+        // impossible and every larger n degrades to whole-window).
+        // Anything else is a usage error.
+        let arg = (cmd_ptr as usize + 6) as *const u8;
+        let arg_len = cmd_len - 6;
+        let mut n = 0usize;
+        let mut digits = arg_len > 0;
+        let mut i = 0usize;
+        while i < arg_len {
+            let c = unsafe { asm_read_u8((arg as usize + i) as *const u8) };
+            if c < b'0' || c > b'9' {
+                digits = false;
+                break;
+            }
+            n = n * 10 + (c - b'0') as usize;
+            // Manual clamp — .min() lowers to an out-of-line call into
+            // .text, which the shell VSpace does not map.
+            if n > 4096 {
+                n = 4096;
+            }
+            i += 1;
+        }
+        if digits {
+            shell_dmesg(shell_shmem, 0, n);
+        } else {
+            shell_write_str(
+                shell_shmem,
+                &raw const *b"usage: dmesg [-c|n]\r\n" as *const u8,
+                21,
+            );
+        }
     } else {
         shell_write_str(
             shell_shmem,
@@ -9572,12 +9913,15 @@ fn validate_console_and_shell() -> bool {
         con_fail!("[init] map shell shmem to shell vspace failed\n");
     }
 
-    // Lane-01 svc span (see SPAWN_REPLY_DATA above): two contiguous
+    // Lane-03 svc span (see SPAWN_REPLY_DATA above): two contiguous
     // frames at the same vaddrs in both spaces — init writes
-    // `ls`/`tasks`/`cat`/`hexdump` replies, the shell reads them after
-    // the reply. Read-only on the shell side so the console cannot
-    // corrupt a reply mid-format. 8 KiB because a `cat` reply is bulk
-    // file data, not a few listing lines.
+    // `ls`/`tasks`/`cat`/`hexdump` replies across the span, the shell
+    // reads them after the reply. Page 0 is WRITABLE on the shell side
+    // now: `run <name> <args...>` stages the arg tail at its head
+    // before the CALL (word7 carries the length) and the spawn server
+    // reads it during the request — the directions never overlap in
+    // time because the caller is blocked inside SYS_CALL while the
+    // server owns the page. Page 1 stays read-only (reply-only span).
     if retype_phase6_frame(CPTR_SHELL_SVC_FRAME) == u64::MAX {
         con_fail!("[init] shell svc frame retype failed\n");
     }
@@ -9588,7 +9932,9 @@ fn validate_console_and_shell() -> bool {
     unsafe {
         core::ptr::write_bytes(SVC_PAGE_VADDR as *mut u8, 0, 4096);
     }
-    if vspace_map_frame(CPTR_SHELL_SVC_FRAME, shell_vspace, SVC_PAGE_VADDR, 0) == u64::MAX {
+    if vspace_map_frame(CPTR_SHELL_SVC_FRAME, shell_vspace, SVC_PAGE_VADDR, FRAME_MAP_WRITE)
+        == u64::MAX
+    {
         con_fail!("[init] map shell svc page to shell vspace failed\n");
     }
     // Upper half of the span - same treatment, adjacent vaddr.
@@ -9753,7 +10099,7 @@ fn validate_console_and_shell() -> bool {
     if retype_tcb(CPTR_CON_TCB) == u64::MAX {
         con_fail!("[init] console TCB retype failed\n");
     }
-    if tcb_create(CPTR_CON_TCB, con_vspace) == u64::MAX {
+    if tcb_create(CPTR_CON_TCB, con_vspace, 0) == u64::MAX {
         con_fail!("[init] console TCB create failed\n");
     }
     con_tcb = true;
@@ -9785,7 +10131,7 @@ fn validate_console_and_shell() -> bool {
     if retype_tcb(CPTR_SHELL_TCB) == u64::MAX {
         con_fail!("[init] shell TCB retype failed\n");
     }
-    if tcb_create(CPTR_SHELL_TCB, 9) == u64::MAX {
+    if tcb_create(CPTR_SHELL_TCB, 9, 0) == u64::MAX {
         con_fail!("[init] shell TCB create failed\n");
     }
     shell_tcb = true;
@@ -9845,7 +10191,7 @@ fn validate_console_and_shell() -> bool {
             0,
         ) != u64::MAX
         && retype_tcb(CPTR_SPAWN_TCB) != u64::MAX
-        && tcb_create(CPTR_SPAWN_TCB, 0) != u64::MAX
+        && tcb_create(CPTR_SPAWN_TCB, 0, 0) != u64::MAX
         && tcb_configure(
             CPTR_SPAWN_TCB,
             spawn_server_entry as *const () as u64,
@@ -9865,7 +10211,7 @@ fn validate_console_and_shell() -> bool {
     // when no PS/2 keyboard is usable (headless boots). Spawn failure is
     // non-fatal — the PS/2 path still feeds the console on graphic boots.
     let serial_driver_ok = retype_tcb(CPTR_SERIAL_TCB) != u64::MAX
-        && tcb_create(CPTR_SERIAL_TCB, 0) != u64::MAX
+        && tcb_create(CPTR_SERIAL_TCB, 0, 0) != u64::MAX
         && tcb_configure(
             CPTR_SERIAL_TCB,
             serial_input_thread_entry as *const () as u64,

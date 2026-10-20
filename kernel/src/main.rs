@@ -30,6 +30,7 @@ mod platform;
 mod sched;
 mod serial;
 mod syscall;
+mod klog;
 mod irqmutex;
 #[cfg(feature = "l04-stall-dump")]
 mod l04_stall_dump;
@@ -45,6 +46,10 @@ mod virtio;
 // veridian-guest-control-proto-sandbox @ b82993ae. Feature-gated; dependency-free.
 #[cfg(feature = "guest-control")]
 mod guest_control;
+// Lane 05: QEMU-reachable GCP endpoint — GuestChannel bound to the
+// physical COM2 transport, pumped from the BSP idle loop. Default off.
+#[cfg(feature = "gcp-serial")]
+mod gcp_serial;
 
 use veridian_shared::BootInfo;
 
@@ -236,6 +241,11 @@ fn run_phase11a_probe(boot_info: &'static BootInfo) {
                         .map(|t| t.entries.as_slice())
                         .unwrap_or(&empty_mcfg);
                     virtio::boot_selftest::run_boot_test(mcfg_entries, &topology);
+                    // Lane-08 virtio-net MVP: kernel-side net bring-up on a
+                    // second BDF through the same broker/VT-d machinery.
+                    // Absent device -> honest SKIP marker; never blocks boot.
+                    #[cfg(feature = "virtio-net")]
+                    virtio::net_boot::run_net_boot_test(mcfg_entries, &topology);
                 }
                 // Step 9 PREP: bounded map/unmap/flush round-trip +
                 // fault-path self-test, after broker ownership and before
@@ -862,6 +872,16 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
     #[cfg(feature = "lane09-frame-exhaustion-probe")]
     mm::exhaustion_probe::run();
 
+    // LANE-06 live guard probe (feature `lane06-stack-guard-probe`,
+    // default off): armed-window stores into a KERNEL_STACKS band and a
+    // cpu1 DF-IST band — each lands a real kernel #PF caught by the
+    // usercopy-recovery redirect, proving the guard pages are really
+    // unmapped. NON-terminal: the window is disarmed before return and
+    // the boot continues; the ordered evidence chain is
+    // armed → fault-caught ×2 → verdict=PASS.
+    #[cfg(feature = "lane06-stack-guard-probe")]
+    mm::stack_guard::run_live_probe();
+
     // Switch the kernel stack to use the direct map instead of the identity map.
     // This is required because user PML4s do not have the identity map (lower 4 GiB).
     unsafe {
@@ -1113,10 +1133,23 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
         kprintln!("[KERN] WARNING: No initrd found. System will idle.");
     }
 
+    // Lane 05 GCP-over-serial bridge (feature `gcp-serial`, default off):
+    // probe COM2 and arm the supervisor HELLO *before* the scheduler takes
+    // over — the pump runs from the idle loop below, so 'Scheduler
+    // started' still orders the armed marker ahead of any peer traffic.
+    #[cfg(feature = "gcp-serial")]
+    gcp_serial::init();
+
     // Start the scheduler for preemptive multitasking
     sched::scheduler::start();
 
     loop {
+        // GCP COM2 pump: drains UART RX into the channel decoder and the
+        // channel TX onto the wire. Runs once per idle-loop wake (the
+        // ~100 Hz tick + any IRQ); absent feature/port collapses to a
+        // single lock+check.
+        #[cfg(feature = "gcp-serial")]
+        gcp_serial::pump();
         unsafe {
             core::arch::asm!("hlt", options(nomem, nostack));
         }

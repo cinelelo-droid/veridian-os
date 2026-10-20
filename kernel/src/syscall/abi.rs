@@ -164,6 +164,21 @@ pub const SYS_DMA_DEVICE_QUIESCE: u64 = 69;
 /// strand every leaf frame as a `SYS_ERR_RECLAIM_RETAINED` orphan.
 /// Allocated past the reserved R0.6 block (68–69 stay reserved).
 pub const SYS_VSPACE_DESTROY: u64 = 70;
+// `SYS_KLOG_READ` takes the first free slot after lane-owned 70/71 —
+// merging must never renumber a published syscall.
+/// `SYS_KLOG_READ(dst, len, flags)` — drain the kernel log ring (the
+/// byte-exact mirror of the COM1 serial stream) into a user buffer.
+/// RDI = user dst, RSI = len (clamped to `klog::KLOG_SIZE`),
+/// RDX = flags: bit0 `KLOG_READ_F_CLEAR` advances the read cursor to the
+/// write head without copying (`dmesg -c`; dst may be null). Returns
+/// `(dropped_total << 32) | bytes_moved` — dropped_total is the
+/// cumulative count of bytes overwritten before being read, so callers
+/// always learn the evidence was truncated. `u64::MAX` on a bad user
+/// range. Cap-free and read-only: the bytes already leave the machine
+/// on COM1; this only makes them reachable from inside the guest.
+pub const SYS_KLOG_READ: u64 = 72;
+/// `SYS_KLOG_READ` flag bit0: drain-only, no copyout.
+pub const KLOG_READ_F_CLEAR: u64 = 1;
 
 // ── Lane-07 service liveness ─────────────────────────────────────────
 /// `Tcb::state` probe keyed by TID — `SYS_TCB_STATE(tid)`: RDI = tid →
