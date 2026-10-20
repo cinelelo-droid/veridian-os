@@ -11,6 +11,11 @@ pub mod dynrows;
 #[path = "../../../src/spawnwire.rs"]
 pub mod spawnwire;
 
+// Lane-20: the spawn-srv `run` VFS-leg decode/bounds helpers -- pure,
+// so the exact ring-3 code is exercised here.
+#[path = "../../../src/vfsrun.rs"]
+pub mod vfsrun;
+
 #[cfg(test)]
 mod tests {
     use super::elfplan::*;
@@ -1380,5 +1385,94 @@ mod dynrows_argv_tests {
             render(&rows, r0),
             "  [0]  hello  tcb_slot=251  spawned\r\n"
         );
+    }
+}
+
+#[cfg(test)]
+mod vfsrun_tests {
+    use super::vfsrun::*;
+
+    /// The D3 ServiceName wire shape is 32 bytes; main.rs's VFS_NAME_MAX
+    /// mirrors this constant, so pin it here (a wire widening must touch
+    /// this test deliberately).
+    #[test]
+    fn wire_name_bound_is_pinned() {
+        assert_eq!(VFS_NAME_WIRE_MAX, 32);
+        assert_eq!(VFS_PREFIX.len(), 4);
+    }
+
+    #[test]
+    fn prefix_strips_only_exact_lowercase_head() {
+        assert_eq!(strip_vfs_prefix(b"vfs:hello"), Some(&b"hello"[..]));
+        assert_eq!(strip_vfs_prefix(b"vfs:"), Some(&b""[..]));
+        assert_eq!(strip_vfs_prefix(b"vfs:hello.txt"), Some(&b"hello.txt"[..]));
+        // Case and position are exact: anything else is a registry name.
+        assert_eq!(strip_vfs_prefix(b"VFS:hello"), None);
+        assert_eq!(strip_vfs_prefix(b"vfs"), None);
+        assert_eq!(strip_vfs_prefix(b"xvfs:hello"), None);
+        assert_eq!(strip_vfs_prefix(b"hello"), None);
+        assert_eq!(strip_vfs_prefix(b""), None);
+    }
+
+    #[test]
+    fn name_rules_match_the_registry_scan() {
+        assert!(vfs_name_ok(b"hellovfs", VFS_NAME_WIRE_MAX));
+        assert!(vfs_name_ok(b"a.b-c_9", VFS_NAME_WIRE_MAX));
+        assert!(vfs_name_ok(&[b'x'; VFS_NAME_WIRE_MAX], VFS_NAME_WIRE_MAX));
+        // Empty, dot-leading, oversized, separator, upper-bound overflow.
+        assert!(!vfs_name_ok(b"", VFS_NAME_WIRE_MAX));
+        assert!(!vfs_name_ok(b".hidden", VFS_NAME_WIRE_MAX));
+        assert!(!vfs_name_ok(&[b'x'; VFS_NAME_WIRE_MAX + 1], VFS_NAME_WIRE_MAX));
+        assert!(!vfs_name_ok(b"a/b", VFS_NAME_WIRE_MAX));
+        assert!(!vfs_name_ok(b"a b", VFS_NAME_WIRE_MAX));
+        assert!(!vfs_name_ok(b"a:b", VFS_NAME_WIRE_MAX));
+    }
+
+    /// The audited single-reply bound: every READ request is clamped to
+    /// the server's FILE_BUF (D3_VFS_STAGE_BYTES), and a multi-request
+    /// transfer is exactly ceil(declared / 2048) requests -- never a
+    /// zero-length READ for a nonzero remainder.
+    #[test]
+    fn read_plan_clamps_to_the_single_reply_bound() {
+        use veridian_shared::d3_contract as d3;
+        assert_eq!(d3::D3_VFS_STAGE_BYTES, 2048);
+        assert_eq!(next_read_len(1), 1);
+        assert_eq!(next_read_len(2047), 2047);
+        assert_eq!(next_read_len(2048), 2048);
+        assert_eq!(next_read_len(2049), 2048);
+        assert_eq!(next_read_len(256 * 1024), 2048);
+
+        // Request-count arithmetic for the worst legal image: 256 KiB
+        // needs exactly 128 bounded requests, and the loop closes with a
+        // zero remainder (no trailing empty READ).
+        let mut remaining = VFS_RUN_IMAGE_CAP;
+        let mut requests = 0usize;
+        while remaining > 0 {
+            let n = next_read_len(remaining);
+            assert!(n > 0 && n <= d3::D3_VFS_STAGE_BYTES);
+            remaining -= n;
+            requests += 1;
+        }
+        assert_eq!(requests, VFS_RUN_IMAGE_CAP / d3::D3_VFS_STAGE_BYTES);
+        assert_eq!(remaining, 0);
+    }
+
+    #[test]
+    fn image_cap_gate_is_inclusive_and_nonzero() {
+        assert!(!image_cap_ok(0));
+        assert!(image_cap_ok(1));
+        assert!(image_cap_ok(VFS_RUN_IMAGE_CAP as u64));
+        assert!(!image_cap_ok(VFS_RUN_IMAGE_CAP as u64 + 1));
+        assert!(!image_cap_ok(u64::MAX));
+    }
+
+    #[test]
+    fn elf_magic_requires_the_four_byte_head() {
+        assert!(elf_magic_ok(b"\x7fELF"));
+        assert!(elf_magic_ok(b"\x7fELFrest"));
+        assert!(!elf_magic_ok(b"\x7fEL"));
+        assert!(!elf_magic_ok(b"\x7fELG"));
+        assert!(!elf_magic_ok(b""));
+        assert!(!elf_magic_ok(b"hello from virtio-blk"));
     }
 }
