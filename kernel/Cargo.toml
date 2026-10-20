@@ -261,6 +261,17 @@ lane09-heap-oom-probe = []
 # validates for both crates. The kernel compiles no code for it.
 lane09-untyped-drain-probe = []
 
+# LANE-09 vspace-teardown PMM-conservation evidence (the audit's leak
+# question): mm/vspace_cycle_probe.rs runs once right after the
+# shared-frame inits and cycles the real create_new_vspace + map_page +
+# destroy_vspace 8 times — the PMM free-frame counter must return to
+# baseline exactly after every cycle (drift down = leaked leaf/table,
+# drift up = a kernel-shared frame wrongly reclaimed). QEMU gate:
+# -Markers lane09-vspace-cycle -KernelFeatures
+# lane09-vspace-cycle-probe. Kernel-only feature; default off,
+# production boots carry no probe code.
+lane09-vspace-cycle-probe = []
+
 [dependencies]
 veridian-shared = { path = "../shared" }
 spin = "0.9"

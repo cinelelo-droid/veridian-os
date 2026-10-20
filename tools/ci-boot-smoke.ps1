@@ -576,6 +576,43 @@ $MarkerProfiles = [ordered]@{
         'reap-freed=0',
         'verdict=PASS'
     )
+    # LANE-09 vspace-teardown PMM-conservation evidence (the audit's
+    # leak question) - pair with
+    #   -KernelFeatures lane09-vspace-cycle-probe
+    # (kernel-only feature; create-disk.ps1 forwards it verbatim to the
+    # kernel build, there is no init side). The probe runs once right
+    # after the shared-frame inits — PMM + direct map live, IRQs
+    # unarmed, single thread — and cycles the REAL create_new_vspace +
+    # map_page + destroy_vspace 8 times (alternating the registered and
+    # unregistered destroy paths). Ordered assertions: begin (baseline
+    # free count + largest order + the armed shared-mbox phys), one
+    # cycle line per round carrying the report's leaves/tables and the
+    # post-cycle free count, then the summary must show
+    # leaf-frees=48/48, drift=0 (exact baseline return — down = leaked
+    # leaf/table, up = a kernel-shared frame wrongly reclaimed, the
+    # gcp-exec mailbox over-free closed this round), consistent=yes,
+    # verdict=PASS. A missing cycle line, a drift, or an inconsistent
+    # pool prints verdict=FAIL, which sits in $RejectMarkers. The
+    # trailing boot chain is the post-probe liveness proof.
+    'lane09-vspace-cycle' = @(
+        '[BOOT] VeridianOS Bootloader',
+        '[KERN] VeridianOS boot',
+        '[KERN] BootInfo validated',
+        '[KERN] Memory management initialized',
+        '[LANE09] vspace-cycle: begin',
+        '[LANE09] vspace-cycle: cycle=',
+        '[LANE09] vspace-cycle: cycles=8',
+        'leaf-frees=48/48',
+        'drift=0',
+        'consistent=yes',
+        'verdict=PASS',
+        'VeridianOS Phase V: Userland Transition',
+        '[KERN] Found initramfs',
+        '[LOADER] Process spawned and scheduled',
+        '[SCHED] Scheduler started',
+        '[init] Initramfs loaded successfully at ring 3!',
+        "[init] Found and spawning 'registry.elf'"
+    )
     # LANE-09 live frame-exhaustion evidence - pair with
     #   -KernelFeatures lane09-frame-exhaustion-probe
     # (kernel-only feature; create-disk.ps1 forwards it verbatim to the

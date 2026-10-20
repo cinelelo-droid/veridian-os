@@ -465,7 +465,10 @@ mod tests {
         ))
         .expect("read mm/vmm.rs");
         let dv = vmm_src.find("pub fn destroy_vspace").expect("destroy_vspace");
-        let window = &vmm_src[dv..(dv + 9000).min(vmm_src.len())];
+        // LANE-09 r5 widened the window: the shared-leaf skip set grew
+        // (phys-keyed exec-mailbox arm) and the destroy marker now
+        // carries the PMM free-frame counter + reclaim report.
+        let window = &vmm_src[dv..(dv + 12000).min(vmm_src.len())];
         let check = window.find("cap_owns_phys").expect("cap-owned leaf check");
         let leaf_free = window
             .find("pmm.lock().free(leaf_phys")

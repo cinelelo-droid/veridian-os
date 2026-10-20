@@ -890,6 +890,18 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
     #[cfg(feature = "lane09-frame-exhaustion-probe")]
     mm::exhaustion_probe::run();
 
+    // LANE-09 vspace-teardown PMM-conservation proof (feature
+    // `lane09-vspace-cycle-probe`, default off): 8 create→map→destroy
+    // cycles through the real vmm paths, asserting the PMM free-frame
+    // counter returns to baseline exactly after every cycle — the
+    // repeated spawn+kill before/after counter the PMM-side leak audit
+    // asks for. Placement is AFTER init_telemetry_page AND
+    // gcp_exec_mbox::init on purpose: each create_new_vspace must see
+    // the same shared-leaf arms (armed-or-absent) a production spawn
+    // sees.
+    #[cfg(feature = "lane09-vspace-cycle-probe")]
+    mm::vspace_cycle_probe::run();
+
     // LANE-06 live guard probe (feature `lane06-stack-guard-probe`,
     // default off): armed-window stores into a KERNEL_STACKS band and a
     // cpu1 DF-IST band — each lands a real kernel #PF caught by the
