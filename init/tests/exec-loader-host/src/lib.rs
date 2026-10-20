@@ -13,6 +13,11 @@ pub mod spawnwire;
 
 #[path = "../../../src/frameut.rs"]
 pub mod frameut;
+#[path = "../../../src/shellkeys.rs"]
+pub mod shellkeys;
+
+#[cfg(test)]
+mod shell_tests;
 
 #[cfg(test)]
 mod tests {
