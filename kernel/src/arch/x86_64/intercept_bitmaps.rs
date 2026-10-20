@@ -23,9 +23,10 @@
 //! | `0x800..=0xBFF` | write  | `0x0000..=0x1FFF` |
 //! | `0xC00..=0xFFF` | write  | `0xC000_0000..=`  |
 //!
-//! MSRs outside both windows are not bitmap-addressable: with
-//! `use MSR bitmaps` active they raise `#GP` in the guest, never a
-//! VM-exit — an intercept record for one is unrepresentable and is
+//! MSRs outside both windows are not bitmap-addressable: hardware
+//! VM-exits on them unconditionally whether or not `use MSR bitmaps`
+//! stands (SDM Vol. 3 §25.1.3 — out-of-range ECX is its own exit
+//! condition), so a selective record for one is unrepresentable and is
 //! refused with [`InterceptBitmapError::MsrOutOfCoverage`].
 //!
 //! **VMX I/O bitmaps** (SDM Vol. 3 §24.6.4): two 4 KiB pages.
@@ -290,4 +291,56 @@ pub fn svm_iopm_rebuild(iopm: &mut [u8], records: &[(u16, u8)]) -> Result<(), In
         }
     }
     Ok(())
+}
+
+// ─── VMX launch-prep control-word policy ────────────────────────────────
+
+/// VMX primary processor-based control: "unconditional I/O exiting"
+/// (SDM Vol. 3 §24.6.2, bit 24). When set, every guest IN/OUT/INS/OUTS
+/// causes a VM-exit and the I/O bitmaps are never consulted. The
+/// VM-entry checks also forbid it standing together with
+/// `use I/O bitmaps` — the swap is a real either/or, never a layering.
+pub const CPU_BASED_UNCOND_IO_EXITING: u32 = 1 << 24;
+/// "use I/O bitmaps" (§24.6.2, bit 25) — the processor consults the
+/// `VMCS_CTRL_IO_BITMAP_A`/`_B` pages per port access.
+pub const CPU_BASED_USE_IO_BITMAPS: u32 = 1 << 25;
+/// "use MSR bitmaps" (§24.6.2, bit 28) — the processor consults the
+/// `VMCS_CTRL_MSR_BITMAP` page per covered RDMSR/WRMSR. Without it every
+/// MSR access exits — and MSRs outside the two covered windows exit
+/// unconditionally either way, so the map can only *filter* the covered
+/// ranges, never extend them.
+pub const CPU_BASED_USE_MSR_BITMAPS: u32 = 1 << 28;
+
+/// §2.1 launch-prep control-word policy: resolve the I/O/MSR exit-mode
+/// bits of the primary processor-based VM-execution control word from
+/// the armed bitmap-pointer set (physical addresses, `0` = field not
+/// armed). The returned bits are OR'd into the desired control word the
+/// caller passes to `adjust_control`.
+///
+/// * `use I/O bitmaps` arms only when BOTH halves are named — the
+///   VM-entry checks require `VMCS_CTRL_IO_BITMAP_A`/`_B` 4 KiB-aligned
+///   while the bit stands, so a partial pair could never enter anyway.
+///   In that arm `unconditional I/O exiting` MUST clear: bit 24 makes
+///   the hardware ignore the maps entirely (and the entry checks reject
+///   `unconditional` + `use bitmaps` together). A partial pair therefore
+///   keeps unconditional exiting — coverage is never silently dropped.
+/// * `use MSR bitmaps` arms iff the MSR page is named. Absent the bit
+///   every RDMSR/WRMSR exits — the identical coverage an all-ones map
+///   delivers — so an unarmed page loses nothing.
+///
+/// The pointer fields name pages, not contents: once launch prep has
+/// written them the maps are consulted live per access, so
+/// `VmObject::set_*_intercept` updates take effect without these
+/// control bits ever being re-written.
+pub const fn vmx_bitmap_proc_bits(io_a_phys: u64, io_b_phys: u64, msr_phys: u64) -> u32 {
+    let mut bits = 0u32;
+    if io_a_phys != 0 && io_b_phys != 0 {
+        bits |= CPU_BASED_USE_IO_BITMAPS;
+    } else {
+        bits |= CPU_BASED_UNCOND_IO_EXITING;
+    }
+    if msr_phys != 0 {
+        bits |= CPU_BASED_USE_MSR_BITMAPS;
+    }
+    bits
 }

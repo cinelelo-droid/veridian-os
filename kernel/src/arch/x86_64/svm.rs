@@ -3813,6 +3813,7 @@ impl Drop for SvmPreemptGuard {
     }
 }
 
+#[cfg(feature = "hypervisor-linux-smoke")]
 fn run_svm_linux_guest(
     vmcb: &mut VmcbPage,
     caps: SvmCapabilities,

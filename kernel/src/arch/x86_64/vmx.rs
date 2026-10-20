@@ -89,7 +89,11 @@ const VMX_BASIC_TRUE_CTLS: u64 = 1 << 55;
 
 const CPU_BASED_HLT_EXITING: u32 = 1 << 7;
 const CPU_BASED_CPUID_EXITING: u32 = 1 << 21;
-const CPU_BASED_UNCOND_IO_EXITING: u32 = 1 << 24;
+// `CPU_BASED_UNCOND_IO_EXITING` / `CPU_BASED_USE_IO_BITMAPS` /
+// `CPU_BASED_USE_MSR_BITMAPS` live in
+// `crate::arch::x86_64::intercept_bitmaps` — the shared pure policy
+// (`vmx_bitmap_proc_bits`) resolves the either/or mode word so host
+// tests pin it directly.
 const CPU_BASED_ACTIVATE_SECONDARY_CONTROLS: u32 = 1 << 31;
 const SECONDARY_ENABLE_EPT: u32 = 1 << 1;
 const SECONDARY_UNRESTRICTED_GUEST: u32 = 1 << 7;
@@ -123,6 +127,11 @@ const VMCS_CTRL_VM_ENTRY_EXCEPTION_ERROR_CODE: u64 = 0x4018;
 const VMCS_CTRL_VM_ENTRY_INSTRUCTION_LEN: u64 = 0x401a;
 const VMCS_CTRL_TPR_THRESHOLD: u64 = 0x401c;
 const VMCS_CTRL_SECONDARY_CPU_BASED: u64 = 0x401e;
+// §24.6.4/§24.6.9 bitmap pointer fields — written at launch prep from a
+// `VmxInterceptBitmaps`; the VMCS names pages, never their contents.
+const VMCS_CTRL_IO_BITMAP_A: u64 = 0x2000;
+const VMCS_CTRL_IO_BITMAP_B: u64 = 0x2002;
+const VMCS_CTRL_MSR_BITMAP: u64 = 0x2004;
 const VMCS_CTRL_EPT_POINTER: u64 = 0x201a;
 const VMCS_CTRL_CR0_GUEST_HOST_MASK: u64 = 0x6000;
 const VMCS_CTRL_CR4_GUEST_HOST_MASK: u64 = 0x6002;
@@ -1202,6 +1211,11 @@ struct VmxHost {
     guest_code: Option<GuestPage>,
     linux_guest: Option<PreparedLinuxGuest>,
     vmx_stack: Option<VmxRegion>,
+    /// §2.1 launch-path intercept bitmaps (MSR page + I/O A/B) — the
+    /// VMCS pointer fields name these pages for the entire loaded span,
+    /// so the set lives here and is dropped by `vmxoff_bsp`, never
+    /// while a VMCS could still consult it.
+    intercepts: Option<VmxInterceptBitmaps>,
     active_guest: GuestKind,
     uart: VirtualUart16550,
     /// Guest COM2 (0x2F8/IRQ3) — lane04 interactive transport UART,
@@ -1245,6 +1259,7 @@ impl VmxHost {
             guest_code: None,
             linux_guest: None,
             vmx_stack: None,
+            intercepts: None,
             active_guest: GuestKind::None,
             uart: VirtualUart16550::new(),
             uart2: VmxLinuxUart2::new(),
@@ -1318,11 +1333,14 @@ impl Vmcs {
 /// (`VmObject::set_msr_intercept`/`set_io_intercept` →
 /// [`crate::arch::x86_64::intercept_bitmaps`]). The pointer fields
 /// (`VMCS_CTRL_IO_BITMAP_A` `0x2000`, `…_B` `0x2002`,
-/// `VMCS_CTRL_MSR_BITMAP` `0x2004`) and the proc-control swap from
-/// `CPU_BASED_UNCOND_IO_EXITING` to `use I/O bitmaps`/`use MSR bitmaps`
-/// are written at vmlaunch prep — real `vmwrite` needs a loaded session
-/// and stays host-gated in A3 like every other VMCS field (this is the
-/// staged state `VcpuObject::run` reports as host-gated).
+/// `VMCS_CTRL_MSR_BITMAP` `0x2004`) and the proc-control swap off
+/// `CPU_BASED_UNCOND_IO_EXITING` onto `use I/O bitmaps`/`use MSR
+/// bitmaps` are written by `configure_vmcs_execution_controls` at
+/// launch prep — the only point a VMCS is loaded. The provisioned-vCPU
+/// `VcpuObject::run` arm is still host-gated in A3; when it lands it
+/// names the `Vm`-owned pages the same way, and the shared-page model
+/// means `set_*_intercept` updates reach hardware with no field
+/// re-write.
 #[derive(Debug)]
 pub struct VmxInterceptBitmaps {
     msr: VmxRegion,
@@ -1340,6 +1358,20 @@ impl VmxInterceptBitmaps {
             io_a: VmxRegion::new_zeroed("vmx-io-bitmap-a")?,
             io_b: VmxRegion::new_zeroed("vmx-io-bitmap-b")?,
         })
+    }
+
+    /// Launch-path policy for the BSP smoke/Linux guests: intercept
+    /// every port and every covered MSR — the exact coverage the legacy
+    /// unconditional-I/O + always-exit-MSR mode delivered, carried now
+    /// by the bitmap mechanism itself so `use I/O bitmaps` /
+    /// `use MSR bitmaps` can stand in place of
+    /// `CPU_BASED_UNCOND_IO_EXITING` with no observable change.
+    pub(crate) fn intercept_all() -> Result<Self, VmxError> {
+        let mut bitmaps = Self::new()?;
+        Self::bytes_of(&mut bitmaps.msr).fill(0xff);
+        Self::bytes_of(&mut bitmaps.io_a).fill(0xff);
+        Self::bytes_of(&mut bitmaps.io_b).fill(0xff);
+        Ok(bitmaps)
     }
 
     /// Physical addresses for the staged VMCS pointer writes
@@ -3133,6 +3165,13 @@ fn launch_smoke_guest_pinned() -> Result<(), VmxError> {
         state.active_guest = GuestKind::Smoke;
         state.uart.reset();
         state.linux_guest = None;
+        // §2.1: the smoke guest's policy is intercept-everything — the
+        // bitmaps carry the same coverage `unconditional I/O` +
+        // always-exit MSR delivered before, so the proc swap is a pure
+        // transport change. Contents are programmed (0xff fill) BEFORE
+        // the control word makes the maps authoritative — the ordering
+        // contract of `configure_vmcs_execution_controls`.
+        state.intercepts = Some(VmxInterceptBitmaps::intercept_all()?);
 
         configure_vmcs_host_state(
             state
@@ -3141,7 +3180,7 @@ fn launch_smoke_guest_pinned() -> Result<(), VmxError> {
                 .expect("vmx_stack was just set"),
         )?;
         configure_vmcs_guest_state()?;
-        configure_vmcs_execution_controls(caps, &ept)?;
+        configure_vmcs_execution_controls(caps, &ept, state.intercepts.as_ref())?;
         crate::serial_println!("[HYP] VMCS current on BSP, EPTP={:#x}", ept.eptp());
         state.guest_code = Some(guest_code);
         state.ept = Some(ept);
@@ -3229,6 +3268,11 @@ fn launch_linux_guest_smoke_pinned() -> Result<LinuxGuestSmokeReport, VmxError> 
         let layout = guest.layout();
         let stack = VmxRegion::new_zeroed("vmx-linux-stack")?;
         state.vmx_stack = Some(stack);
+        // §2.1: same intercept-everything policy as the smoke launch —
+        // the device model (UART/PIT/PIC/PCI/PS2/CMOS/ACPI-PM +
+        // `linux_msrs`) consumes every port/MSR exit, so 0xff maps
+        // reproduce the legacy coverage through the bitmap mechanism.
+        state.intercepts = Some(VmxInterceptBitmaps::intercept_all()?);
 
         configure_vmcs_host_state(
             state
@@ -3237,7 +3281,7 @@ fn launch_linux_guest_smoke_pinned() -> Result<LinuxGuestSmokeReport, VmxError> 
                 .expect("vmx_stack was just set"),
         )?;
         configure_vmcs_linux_guest_state(&layout)?;
-        configure_vmcs_execution_controls(caps, &guest.ept)?;
+        configure_vmcs_execution_controls(caps, &guest.ept, state.intercepts.as_ref())?;
         state.uart.reset();
         state.uart2.reset();
         // Probe + init the machine's second 16550 for the COM2
@@ -3626,19 +3670,52 @@ fn configure_vmcs_linux_guest_state(layout: &LinuxGuestLayout) -> Result<(), Vmx
     Ok(())
 }
 
-fn configure_vmcs_execution_controls(caps: VmxCapabilities, ept: &Ept) -> Result<(), VmxError> {
+/// §2.1 launch-prep control writer. `intercepts` names the bitmap
+/// pointer set the VMCS fields receive: `Some` arms
+/// `VMCS_CTRL_IO_BITMAP_A`/`_B`/`VMCS_CTRL_MSR_BITMAP` and swaps the
+/// primary proc word off `CPU_BASED_UNCOND_IO_EXITING` onto
+/// `use I/O bitmaps`/`use MSR bitmaps`
+/// (`intercept_bitmaps::vmx_bitmap_proc_bits` resolves the either/or);
+/// `None` keeps the legacy unconditional-I/O + always-exit-MSR word.
+///
+/// ORDERING: the pointer fields are written BEFORE the control word
+/// that makes them authoritative — a VMCS that consulted a still-zero
+/// field while bitmap mode stood would silently drop the exit coverage
+/// the maps carry. Both land in this same pre-`vmlaunch` write
+/// sequence, so no guest window can observe either half alone; the
+/// order is pinned so a later resume/reload path keeps the same
+/// fields-then-controls discipline.
+fn configure_vmcs_execution_controls(
+    caps: VmxCapabilities,
+    ept: &Ept,
+    intercepts: Option<&VmxInterceptBitmaps>,
+) -> Result<(), VmxError> {
     let pin = adjust_control(
         "pinbased",
         control_msr(caps, IA32_VMX_TRUE_PINBASED_CTLS, IA32_VMX_PINBASED_CTLS),
         0,
     )?;
+    // The armed pointer set: `intercepts` is the whole Vm/launch policy
+    // object — all three pages armed together or not at all — and the
+    // pure policy keeps `unconditional I/O` standing on any partial
+    // (0-address) pair rather than dropping coverage.
+    let (io_a, io_b, msr) = match intercepts {
+        Some(set) => (
+            set.io_bitmap_a_phys().as_u64(),
+            set.io_bitmap_b_phys().as_u64(),
+            set.msr_bitmap_phys().as_u64(),
+        ),
+        None => (0, 0, 0),
+    };
     let proc = adjust_control(
         "primary processor-based",
         control_msr(caps, IA32_VMX_TRUE_PROCBASED_CTLS, IA32_VMX_PROCBASED_CTLS),
         CPU_BASED_HLT_EXITING
             | CPU_BASED_CPUID_EXITING
-            | CPU_BASED_UNCOND_IO_EXITING
-            | CPU_BASED_ACTIVATE_SECONDARY_CONTROLS,
+            | CPU_BASED_ACTIVATE_SECONDARY_CONTROLS
+            | crate::arch::x86_64::intercept_bitmaps::vmx_bitmap_proc_bits(
+                io_a, io_b, msr,
+            ),
     )?;
     let secondary = adjust_control(
         "secondary processor-based",
@@ -3657,6 +3734,19 @@ fn configure_vmcs_execution_controls(caps: VmxCapabilities, ept: &Ept) -> Result
     )?;
 
     unsafe {
+        // Fields-then-controls (the ordering contract in the doc
+        // above): each pointer write is guarded by its own armed check
+        // so a `None`/`0` field is never named, and the proc word is
+        // the first write that can make the maps authoritative.
+        if io_a != 0 {
+            vmwrite_checked(VMCS_CTRL_IO_BITMAP_A, io_a, "io_bitmap_a")?;
+        }
+        if io_b != 0 {
+            vmwrite_checked(VMCS_CTRL_IO_BITMAP_B, io_b, "io_bitmap_b")?;
+        }
+        if msr != 0 {
+            vmwrite_checked(VMCS_CTRL_MSR_BITMAP, msr, "msr_bitmap")?;
+        }
         vmwrite_checked(VMCS_CTRL_PIN_BASED, pin as u64, "pinbased")?;
         vmwrite_checked(VMCS_CTRL_CPU_BASED, proc as u64, "procbased")?;
         vmwrite_checked(VMCS_CTRL_SECONDARY_CPU_BASED, secondary as u64, "secondary")?;
@@ -4663,6 +4753,9 @@ fn vmxoff_bsp() -> Result<(), VmxError> {
     state.guest_code = None;
     state.vmcs = None;
     state.vmx_stack = None;
+    // §2.1: the bitmap pages die with the loaded VMCS that named them —
+    // freed only after `vmxoff` (no session can consult them now).
+    state.intercepts = None;
     state.vmxon = None;
     state.uart.reset();
     state.uart2.reset();
