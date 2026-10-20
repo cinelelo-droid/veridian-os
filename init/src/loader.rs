@@ -1262,6 +1262,23 @@ impl Drop for DynSpawnGuard {
     }
 }
 
+/// Lane-09 (untyped exhaustion): why `spawn_component` can fail. The
+/// pool carve it needs is the one resource class a `run` failure can
+/// name precisely: `UntypedExhausted` is returned ONLY when the
+/// frame-untyped shadow preflight says the whole carve sequence cannot
+/// fit (frameut.rs — monotonic watermark, never reclaimed). Every other
+/// stage failure stays `Failed`, the generic rollback path — a mid-spawn
+/// retype refusal is not attributed to exhaustion because the same
+/// syscall also covers occupied slots and full registries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SpawnFail {
+    /// The slot-23 frame pool cannot cover the spawn's whole carve
+    /// sequence — permanent for this boot (the pool never reclaims).
+    UntypedExhausted,
+    /// Any other stage failure — ELF, VSpace, mint, map, TCB control.
+    Failed,
+}
+
 /// Lane-03 (spawn-srv): spawn a `run`-requested component into a dynamic
 /// row. Same CHILD_CSPACE contract as `spawn_agent`, but every typed
 /// object is retyped out of `untyped_cptr` (the dedicated frame untyped —
@@ -1284,6 +1301,18 @@ impl Drop for DynSpawnGuard {
 /// `SYS_TCB_CREATE` rdx into the TCB, from which `SYS_TCB_CONFIGURE`
 /// seeds the child's initial RDI/RSI. Empty `argv` leaves the
 /// descriptor 0 and the historical zeroed entry registers.
+///
+/// LANE-09 (untyped exhaustion surface): before `vspace_create` —
+/// before ANY doomed object exists — `frameut::spawn_preflight`
+/// simulates the whole carve sequence against the shadow watermark of
+/// `untyped_cptr` (the only source this path uses). A short pool is a
+/// typed `UntypedExhausted` refusal, not a PT_LOAD-range walk of doomed
+/// retypes: identical to `check_agent_image_budget`'s fail-fast
+/// contract for the image pool, and what lets the spawn service answer
+/// `run` with "frame pool exhausted" instead of the generic failure.
+/// The check is advisory, not a reservation (spawn-srv and the GCP
+/// agent both consume the pool); a loser of the race still lands on
+/// the generic rollback below.
 pub fn spawn_component(
     elf_data: &[u8],
     cnode_slot: u64,
@@ -1296,15 +1325,40 @@ pub fn spawn_component(
     untyped_cptr: u64,
     tcb_reuse: bool,
     argv: &[u8],
-) -> bool {
+) -> Result<(), SpawnFail> {
     print("[loader] Spawning component (dynamic, run-mediated)...\n");
     let image = match elfplan::ElfImage::parse(elf_data, USER_SPACE_LIMIT) {
         Ok(image) => image,
         Err(_) => {
             print("[loader] invalid ELF\n");
-            return false;
+            return Err(SpawnFail::Failed);
         }
     };
+
+    // LANE-09: frame-untyped preflight — the carve demand is known
+    // exactly once the ELF parses: TCB (cold rows only) + CNode +
+    // endpoint + scratch + one 4 KiB frame per mapped page (ELF
+    // PT_LOAD + 4 stack + heap_pages + argv page). Only consulted when
+    // this spawn draws on the dedicated frame pool — a caller sourcing
+    // a different untyped keeps the legacy behavior (the shadow models
+    // slot 23 only).
+    if untyped_cptr == crate::runtime::CPTR_FRAME_UNTYPED {
+        let image_pages: u64 = image
+            .load_segments()
+            .map(|seg| seg.page_count() as u64)
+            .sum();
+        let argv_pages = u64::from(!argv.is_empty());
+        let need_pages = image_pages + crate::frameut::STACK_PAGES + heap_pages + argv_pages;
+        if crate::frameut::spawn_preflight(!tcb_reuse, need_pages).is_none() {
+            print("[loader] spawn refused: frame-untyped exhausted — ");
+            print("[MM] untyped free=");
+            crate::print_u64(crate::frameut::free_bytes());
+            print(" need_pages=");
+            crate::print_u64(need_pages);
+            print("\n");
+            return Err(SpawnFail::UntypedExhausted);
+        }
+    }
 
     // LANE-03: rollback journal - any error return below revokes every
     // recorded slot (and deletes a half-bound thread) via Drop.
@@ -1312,13 +1366,13 @@ pub fn spawn_component(
     let vspace_phys = vspace_create();
     if vspace_phys == u64::MAX {
         print("[loader] Failed to create VSpace\n");
-        return false;
+        return Err(SpawnFail::Failed);
     }
     guard.vspace_created = true;
     if !tcb_reuse {
         if retype_tcb_from(untyped_cptr, tcb_slot) == u64::MAX {
             print("[loader] Failed to allocate TCB\n");
-            return false;
+            return Err(SpawnFail::Failed);
         }
     }
     // A cold row that passed the retype - and a warm row whose cap
@@ -1327,7 +1381,7 @@ pub fn spawn_component(
     guard.tcb_slot = tcb_slot;
     if retype_cnode_from_into(untyped_cptr, cnode_slot, 12) == u64::MAX {
         print("[loader] Failed to allocate CNode\n");
-        return false;
+        return Err(SpawnFail::Failed);
     }
     guard.cnode_slot = cnode_slot;
 
@@ -1342,7 +1396,7 @@ pub fn spawn_component(
     ) == u64::MAX
     {
         print("[loader] Failed to inject TCB\n");
-        return false;
+        return Err(SpawnFail::Failed);
     }
     if cnode_mint(
         CPTR_REGISTRY_ENDPOINT,
@@ -1353,11 +1407,11 @@ pub fn spawn_component(
     ) == u64::MAX
     {
         print("[loader] Failed to inject Registry Endpoint\n");
-        return false;
+        return Err(SpawnFail::Failed);
     }
     if crate::runtime::retype_endpoint_from(untyped_cptr, endpoint_slot) == u64::MAX {
         print("[loader] Failed to allocate Self Endpoint\n");
-        return false;
+        return Err(SpawnFail::Failed);
     }
     guard.endpoint_slot = endpoint_slot;
     if cnode_mint(
@@ -1369,11 +1423,11 @@ pub fn spawn_component(
     ) == u64::MAX
     {
         print("[loader] Failed to inject Self Endpoint\n");
-        return false;
+        return Err(SpawnFail::Failed);
     }
     if crate::runtime::retype_frame_4k_from_into(untyped_cptr, scratch_slot) == u64::MAX {
         print("[loader] Failed to allocate Scratch Frame\n");
-        return false;
+        return Err(SpawnFail::Failed);
     }
     guard.scratch_slot = scratch_slot;
     if cnode_mint(
@@ -1389,7 +1443,7 @@ pub fn spawn_component(
     ) == u64::MAX
     {
         print("[loader] Failed to inject Scratch Frame\n");
-        return false;
+        return Err(SpawnFail::Failed);
     }
 
     // Component-owned frame caps are banked into the child's own CNode
@@ -1492,7 +1546,7 @@ pub fn spawn_component(
                 None => (0, 0, 0),
             };
             if !map_page(vspace_phys, page_vaddr, src_off, dst_off, src_len, flags, elf_data) {
-                return false;
+                return Err(SpawnFail::Failed);
             }
             page_vaddr += elfplan::PAGE_SIZE;
         }
@@ -1513,7 +1567,7 @@ pub fn spawn_component(
             elf_data,
         ) {
             print("[loader] failed component stack frame\n");
-            return false;
+            return Err(SpawnFail::Failed);
         }
     }
 
@@ -1533,7 +1587,7 @@ pub fn spawn_component(
             elf_data,
         ) {
             print("[loader] failed component heap frame\n");
-            return false;
+            return Err(SpawnFail::Failed);
         }
     }
 
@@ -1546,7 +1600,7 @@ pub fn spawn_component(
     if !argv.is_empty() {
         if argv.len() as u64 > veridian_shared::syscall_abi::USER_ARGV_MAX_LEN {
             print("[loader] argv tail exceeds the arg page\n");
-            return false;
+            return Err(SpawnFail::Failed);
         }
         if !map_page(
             vspace_phys,
@@ -1558,7 +1612,7 @@ pub fn spawn_component(
             argv,
         ) {
             print("[loader] failed component argv frame\n");
-            return false;
+            return Err(SpawnFail::Failed);
         }
         // Bounds proven above — `pack_user_argv` cannot refuse a
         // non-empty in-bound tail at this canonical page VA.
@@ -1571,18 +1625,18 @@ pub fn spawn_component(
 
     if tcb_create(tcb_slot, arg0, argv_desc) == u64::MAX {
         print("[loader] failed to create component TCB\n");
-        return false;
+        return Err(SpawnFail::Failed);
     }
     // A bound thread exists from here on - Drop must delete it before
     // the CNode revoke can free the CNode object it pins.
     guard.tcb_bound = true;
     if tcb_configure(tcb_slot, image.entry(), stack_top, vspace_phys, cnode_slot) == u64::MAX {
         print("[loader] failed to configure component TCB\n");
-        return false;
+        return Err(SpawnFail::Failed);
     }
     if tcb_set_priority(tcb_slot, 128) == u64::MAX {
         print("[loader] failed to set component priority\n");
-        return false;
+        return Err(SpawnFail::Failed);
     }
     // LANE-06 (SMP spawn pinning): while the component is still Inactive,
     // pin it to the first AP (cpu1) via SYS_SET_AFFINITY mask=0x2. For a
@@ -1601,11 +1655,11 @@ pub fn spawn_component(
     }
     if tcb_start(tcb_slot) == u64::MAX {
         print("[loader] failed to start component TCB\n");
-        return false;
+        return Err(SpawnFail::Failed);
     }
     guard.commit();
     print("[loader] Component spawned successfully!\n");
-    true
+    Ok(())
 }
 
 // ─── LANE-09 dynamic-spawn-rollback live probe ──────────────────────────
@@ -1811,6 +1865,245 @@ pub fn spawn_rollback_probe(registry_spawned: bool) {
         && leaked_delta == 0
         && residual_records == 0
         && unexpected_ok == 0
+    {
+        print(" verdict=PASS\n");
+    } else {
+        print(" verdict=FAIL\n");
+    }
+}
+
+// ─── LANE-09 frame-untyped exhaustion live probe ──────────────────────
+//
+// Feature `lane09-untyped-drain-probe`, QEMU-gated via
+// `tools/ci-boot-smoke.ps1 -Markers lane09-untyped-drain -KernelFeatures
+// lane09-untyped-drain-probe`.
+//
+// The audit's open question, answered live: is the `run` bound a
+// CONCURRENT-ROW bound (kill/reap restores the budget) or a monotonic
+// POOL drain (carved bytes never come back)? This probe drives the REAL
+// `spawn_component` — the same function `run` and the GCP agent use —
+// on a dedicated row set, reaping every row between cycles, until the
+// slot-23 frame untyped refuses a carve. The shadow in frameut.rs
+// makes the verdict three-way:
+//
+//   * `ok` successful spawns land before the FIRST typed
+//     `UntypedExhausted`; from that edge every attempt is
+//     `UntypedExhausted` — permanence — and `post-exhaust-ok` stays 0
+//     (the preflight never lets a doomed carve reach the kernel, so no
+//     InsufficientMemory ever escapes through the generic arm);
+//   * `reap-freed=0`: after every spawn the row is reaped the same way
+//     `spawn_reap_row` does (suspend+delete the TCB — the cap warms —
+//     then revoke cnode/endpoint/scratch); the shadow watermark must
+//     be IDENTICAL before and after every reap — reaping frees objects,
+//     never carved bytes;
+//   * `shadow-exact`: the accumulated `spawn_end_watermark` simulation
+//     over every successful spawn equals the live shadow — the shadow
+//     is a strict equality, not an estimate.
+//
+// Rows carve a TCB on first use then rebind (warm) — exactly the
+// production tcb_warm path. The probe ELF is a minimal 2-page PT_LOAD
+// image; DRAIN_HEAP_PAGES sizes each spawn's carve so the edge lands
+// inside MAX_CYCLES under the QEMU gate's wall-clock bound.
+#[cfg(feature = "lane09-untyped-drain-probe")]
+static DRAIN_ELF: [u8; 0x3000] = {
+    let mut b = [0u8; 0x3000];
+    // ELF64 header: x86-64 EXEC, entry 0x400000, phoff=64, one phdr.
+    b[0] = 0x7F;
+    b[1] = b'E';
+    b[2] = b'L';
+    b[3] = b'F';
+    b[4] = 2; // ELFCLASS64
+    b[5] = 1; // ELFDATA2LSB
+    b[6] = 1; // EV_CURRENT
+    b[16] = 2; // e_type = ET_EXEC
+    b[18] = 0x3E; // e_machine = EM_X86_64
+    b[20] = 1; // e_version
+    b[26] = 0x40; // e_entry = 0x400000 (LE qword)
+    b[32] = 64; // e_phoff
+    b[52] = 64; // e_ehsize
+    b[54] = 56; // e_phentsize
+    b[56] = 1; // e_phnum
+    // Program header @64: PT_LOAD R+X, file 0x1000..0x3000 -> 0x400000.
+    b[64] = 1; // p_type = PT_LOAD
+    b[68] = 5; // p_flags = PF_R|PF_X
+    b[73] = 0x10; // p_offset = 0x1000
+    b[82] = 0x40; // p_vaddr = 0x400000
+    b[97] = 0x20; // p_filesz = 0x2000
+    b[105] = 0x20; // p_memsz = 0x2000
+    b[113] = 0x10; // p_align = 0x1000
+    b
+};
+
+#[cfg(feature = "lane09-untyped-drain-probe")]
+pub fn untyped_drain_probe() {
+    const ROWS: u64 = 4;
+    // Per-spawn demand is dominated by the fixed 1000-page drain to the
+    // pool edge, not the distribution — a larger heap arm means FEWER
+    // spawn cycles (fewer TCB/CNode round-trips) for the same carved
+    // total, so the edge lands fast enough for the QEMU gate.
+    const DRAIN_HEAP_PAGES: u64 = 48; // 192 KiB per spawn
+    const MAX_CYCLES: u64 = 40; // hard bound; edge must land inside
+    // Dedicated root-slot band 1100..1116: clear of dynrows (144..299),
+    // the recycle slot 493, agent frame windows (500 + idx*1000), the
+    // rollback-probe band (800..1071) and the grant tanks (491/492).
+    let slot = |row: u64, which: u64| 1100 + row * 4 + which;
+    const RECYCLE: u64 = 1116;
+
+    let image_pages: u64 = match elfplan::ElfImage::parse(&DRAIN_ELF, USER_SPACE_LIMIT) {
+        Ok(image) => image
+            .load_segments()
+            .map(|seg| seg.page_count() as u64)
+            .sum(),
+        Err(_) => {
+            print("[LANE09] untyped-drain: SKIP (DRAIN_ELF fails elfplan)\n");
+            print("[LANE09] untyped-drain: verdict=FAIL\n");
+            return;
+        }
+    };
+    let spawn_pages = image_pages + crate::frameut::STACK_PAGES + DRAIN_HEAP_PAGES;
+
+    print("[LANE09] untyped-drain: begin rows=");
+    crate::print_u64(ROWS);
+    print(" spawn_pages=");
+    crate::print_u64(spawn_pages);
+    print(" wm=");
+    crate::print_u64(crate::frameut::watermark());
+    print(" free=");
+    crate::print_u64(crate::frameut::free_bytes());
+    print("\n");
+
+    let mut warm = [false; ROWS as usize];
+    let mut shadow_expect = crate::frameut::watermark();
+    let mut ok = 0u64;
+    let mut exhausted = 0u64;
+    let mut other_fail = 0u64;
+    let mut post_exhaust_ok = 0u64;
+    let mut reap_freed = 0u64; // reaps where the watermark DECREASED — must stay 0
+    let mut delete_refused = 0u64; // bounded tcb_delete retries exhausted
+    let mut cycles = 0u64;
+    let mut saw_edge = false;
+
+    'drain: for cycle in 0..MAX_CYCLES {
+        let mut cycle_ok = 0u64;
+        for row in 0..ROWS {
+            let wm_before = crate::frameut::watermark();
+            match spawn_component(
+                &DRAIN_ELF,
+                slot(row, 0),       // cnode
+                slot(row, 1),       // tcb
+                slot(row, 2),       // endpoint
+                slot(row, 3),       // scratch
+                RECYCLE,
+                0,
+                DRAIN_HEAP_PAGES,
+                crate::runtime::CPTR_FRAME_UNTYPED,
+                warm[row as usize],
+                &[],
+            ) {
+                Ok(()) => {
+                    if saw_edge {
+                        post_exhaust_ok += 1;
+                    }
+                    ok += 1;
+                    cycle_ok += 1;
+                    shadow_expect =
+                        crate::frameut::spawn_end_watermark(
+                            shadow_expect,
+                            !warm[row as usize],
+                            spawn_pages,
+                        )
+                        .unwrap_or(shadow_expect);
+                    // Reap like production: kill is SYS_TCB_DELETE with
+                    // a bounded yield retry (tcb_delete_reap's bound) —
+                    // the transient 'owns a core switch slot' refusal
+                    // resolves once the child's zero-page #PF parks it.
+                    // A persistent refusal retires the row: the binding
+                    // stays live and the next spawn's tcb_create would
+                    // fail anyway, so mark it warm=false and count the
+                    // refusal honestly instead of masking it.
+                    let mut deleted = false;
+                    for _ in 0..8192u32 {
+                        if tcb_delete(slot(row, 1)) != u64::MAX {
+                            deleted = true;
+                            break;
+                        }
+                        yield_now();
+                    }
+                    if !deleted {
+                        delete_refused += 1;
+                        warm[row as usize] = false;
+                    } else {
+                        warm[row as usize] = true;
+                    }
+                    let _ = cnode_revoke(slot(row, 0));
+                    let _ = cnode_revoke(slot(row, 2));
+                    let _ = cnode_revoke(slot(row, 3));
+                    if crate::frameut::watermark() < wm_before {
+                        reap_freed += 1;
+                    }
+                }
+                Err(SpawnFail::UntypedExhausted) => {
+                    exhausted += 1;
+                    saw_edge = true;
+                }
+                Err(SpawnFail::Failed) => {
+                    print("[LANE09] untyped-drain: generic failure row=");
+                    crate::print_u64(row);
+                    print(" cycle=");
+                    crate::print_u64(cycle);
+                    print("\n");
+                    other_fail += 1;
+                    // Sweep anything half-built so the row's slots are
+                    // clean for the next cycle.
+                    let _ = tcb_suspend(slot(row, 1));
+                    let _ = tcb_delete(slot(row, 1));
+                    let _ = cnode_revoke(slot(row, 0));
+                    let _ = cnode_revoke(slot(row, 1));
+                    let _ = cnode_revoke(slot(row, 2));
+                    let _ = cnode_revoke(slot(row, 3));
+                    warm[row as usize] = false;
+                }
+            }
+            // Once every row on a post-edge cycle refused, the pool is
+            // gone for the boot — no need to spin to MAX_CYCLES.
+            if saw_edge && cycle_ok == 0 && row == ROWS - 1 {
+                break 'drain;
+            }
+        }
+        cycles = cycle + 1;
+    }
+
+    let wm_end = crate::frameut::watermark();
+    print("[LANE09] untyped-drain: cycles=");
+    crate::print_u64(cycles);
+    print(" ok=");
+    crate::print_u64(ok);
+    print(" exhausted=");
+    crate::print_u64(exhausted);
+    print(" other-fail=");
+    crate::print_u64(other_fail);
+    print(" post-exhaust-ok=");
+    crate::print_u64(post_exhaust_ok);
+    print(" delete-refused=");
+    crate::print_u64(delete_refused);
+    print(" reap-freed=");
+    crate::print_u64(reap_freed);
+    print(" wm-end=");
+    crate::print_u64(wm_end);
+    print(" shadow-expect=");
+    crate::print_u64(shadow_expect);
+    print(" free=");
+    crate::print_u64(crate::frameut::free_bytes());
+    // PASS: spawns landed, the typed edge arrived and held, the generic
+    // arm never fired, reaping never returned a byte, and the shadow
+    // tracked reality exactly.
+    if ok >= 1
+        && exhausted >= 1
+        && post_exhaust_ok == 0
+        && other_fail == 0
+        && reap_freed == 0
+        && delete_refused == 0
+        && wm_end == shadow_expect
     {
         print(" verdict=PASS\n");
     } else {

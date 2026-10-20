@@ -31,6 +31,7 @@ use veridian_shared::syscall_abi::*;
 
 mod dynrows;
 mod elfplan;
+mod frameut;
 mod gcp_agent;
 mod loader;
 mod registry_srv;
@@ -3284,6 +3285,14 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
             // loader::spawn_rollback_probe.
             #[cfg(feature = "lane09-spawn-rollback-probe")]
             crate::loader::spawn_rollback_probe(registry_spawned);
+
+            // LANE-09 (feature `lane09-untyped-drain-probe`): scripted
+            // slot-23 drain evidence — consecutive spawn/reap cycles
+            // through the real spawn_component until the frame untyped
+            // refuses; proves the bound is monotonic pool consumption,
+            // not concurrent rows. See loader::untyped_drain_probe.
+            #[cfg(feature = "lane09-untyped-drain-probe")]
+            crate::loader::untyped_drain_probe();
         } else {
             print("[init] WARNING: No initramfs provided to init process.\n");
         }
@@ -6309,6 +6318,12 @@ const SPAWN_REPLY_DRAINING: u64 = 12;
 /// `run <name> <args...>`: the argument tail staged at the head of the
 /// svc page exceeds SPAWN_ARGS_MAX.
 const SPAWN_REPLY_ARGS_TOO_BIG: u64 = 13;
+/// `run <name>`: the dedicated frame untyped (slot 23) is bump-consumed
+/// — the loader's shadow-watermark preflight proved the whole spawn
+/// carve cannot fit. Distinct from TABLE_FULL: a `kill` frees the row
+/// but never returns carved bytes to the pool, so this verdict is
+/// PERMANENT for the boot (kill/reap does not recover it).
+const SPAWN_REPLY_UNTYPED_EXHAUSTED: u64 = 14;
 /// `run` request layout: word0 = op, words 1..=6 = the component name
 /// (48 bytes = SPAWN_NAME_MAX exactly), word 7 = `arg_len` — the byte
 /// count of the raw argument tail the shell staged at the head of the
@@ -7052,7 +7067,7 @@ fn spawn_op_run(out: &RecvOutput) -> u64 {
     let arg0 = 5 + row; // dynamic components take agent-arg0 5..=8
     let tcb_warm = unsafe { (*(&raw const DYN_TASKS)).tcb_warm(row as usize) };
 
-    if !crate::loader::spawn_component(
+    match crate::loader::spawn_component(
         elf_data,
         cnode_slot,
         tcb_slot,
@@ -7069,16 +7084,33 @@ fn spawn_op_run(out: &RecvOutput) -> u64 {
         tcb_warm,
         argv,
     ) {
-        print("[spawn-srv] component spawn failed\n");
-        // The loader rollback journal already revoked every slot it
-        // touched (TCB cap included) - sweep the row slots anyway for
-        // paranoia, then clear the warm marker: the cap is gone, so
-        // the next spawn must retype a fresh TCB rather than rebind.
-        let _ = spawn_reap_row(row);
-        unsafe {
-            (*(&raw mut DYN_TASKS)).clear_tcb_warm(row as usize);
+        Ok(()) => {}
+        Err(crate::loader::SpawnFail::UntypedExhausted) => {
+            // LANE-09: the slot-23 pool is bump-consumed for the life
+            // of the boot — this refusal is PERMANENT, and honest
+            // about which resource died. The loader already printed
+            // the [MM] untyped free/need line; nothing was carved
+            // (preflight precedes vspace_create), so the row needs no
+            // reap — sweep anyway for symmetry with the generic arm.
+            print("[spawn-srv] run refused: frame-untyped exhausted\n");
+            let _ = spawn_reap_row(row);
+            unsafe {
+                (*(&raw mut DYN_TASKS)).clear_tcb_warm(row as usize);
+            }
+            return SPAWN_REPLY_UNTYPED_EXHAUSTED;
         }
-        return SPAWN_REPLY_SPAWN_FAILED;
+        Err(crate::loader::SpawnFail::Failed) => {
+            print("[spawn-srv] component spawn failed\n");
+            // The loader rollback journal already revoked every slot it
+            // touched (TCB cap included) - sweep the row slots anyway for
+            // paranoia, then clear the warm marker: the cap is gone, so
+            // the next spawn must retype a fresh TCB rather than rebind.
+            let _ = spawn_reap_row(row);
+            unsafe {
+                (*(&raw mut DYN_TASKS)).clear_tcb_warm(row as usize);
+            }
+            return SPAWN_REPLY_SPAWN_FAILED;
+        }
     }
     // Record the row AFTER a successful spawn — the table then never
     // advertises a LIVE row whose thread does not exist.
@@ -7088,6 +7120,12 @@ fn spawn_op_run(out: &RecvOutput) -> u64 {
     print("[spawn-srv] spawned row ");
     print_u64(row);
     print(" component via `run`\n");
+    // LANE-09 pool observability: remaining carvable bytes after the
+    // spawn — a falling trend across `run`/reap cycles proves the
+    // monotonic-drain contract live.
+    print("[MM] untyped free=");
+    print_u64(frameut::free_bytes());
+    print("\n");
     SPAWN_REPLY_OK
 }
 
@@ -8168,6 +8206,17 @@ fn spawn_srv_reply_recv(endpoint_cptr: u64, reply_word0: u64, out: &mut RecvOutp
 /// call the loader and all cap services.
 extern "C" fn spawn_server_entry() -> ! {
     print("[spawn-srv] online: `run <name>` component spawn service\n");
+    // LANE-09 pool baseline: how much of the slot-23 frame untyped the
+    // boot burned before the first `run` (every later carve — spawn
+    // TCBs/CNodes/endpoints/frames, GCP children, worker/agent frames —
+    // shares this same 4 MiB and the watermark never retreats).
+    print("[MM] untyped pool=");
+    print_u64(frameut::POOL_BYTES);
+    print(" used=");
+    print_u64(frameut::watermark());
+    print(" free=");
+    print_u64(frameut::free_bytes());
+    print("\n");
     let mut reply_word = SPAWN_REPLY_OK;
     loop {
         let mut out = RecvOutput::new();
@@ -9150,6 +9199,15 @@ fn shell_run_command(shell_shmem: *mut SharedBuffer, mut name_ptr: *const u8, mu
             shell_shmem,
             &raw const *b"run: args too long (max 4096 bytes)\r\n" as *const u8,
             37,
+        );
+    } else if reply == SPAWN_REPLY_UNTYPED_EXHAUSTED {
+        // LANE-09: the slot-23 frame pool is gone for the boot — not a
+        // row shortage (TABLE_FULL) and not a generic stage failure.
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"run: frame pool exhausted (spawn budget gone; kill frees rows, not bytes)\r\n"
+                as *const u8,
+            75,
         );
     } else if reply == SYS_ERR_IPC_TIMEOUT || reply == u64::MAX {
         shell_write_str(

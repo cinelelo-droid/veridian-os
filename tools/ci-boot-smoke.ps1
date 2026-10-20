@@ -545,6 +545,37 @@ $MarkerProfiles = [ordered]@{
         '[LANE09] rollback-probe: rollbacks=',
         'verdict=PASS'
     )
+    # LANE-09 live frame-untyped (slot-23 pool) drain evidence — pair
+    # with
+    #   -KernelFeatures lane09-untyped-drain-probe
+    # which forwards the init feature of the same name (create-disk.ps1;
+    # the kernel accepts the token as a passthrough). The probe drives
+    # the REAL spawn_component on a dedicated row set, reaping every row
+    # between cycles, until the 4 MiB bump-allocated frame untyped
+    # refuses a carve. Ordered assertions: probe begins; the summary
+    # line reports ok>0 successful spawns, exhausted>0 typed refusals,
+    # post-exhaust-ok=0 (the edge is permanent — the typed refusal holds
+    # after it first fires), reap-freed=0 (reaping rows returns objects,
+    # never carved bytes — the monotonic-drain contract), and
+    # verdict=PASS. A generic spawn failure or a post-edge success makes
+    # the run print verdict=FAIL, which sits in $RejectMarkers.
+    'lane09-untyped-drain' = @(
+        '[BOOT] VeridianOS Bootloader',
+        '[KERN] VeridianOS boot',
+        '[KERN] BootInfo validated',
+        '[KERN] Memory management initialized',
+        'VeridianOS Phase V: Userland Transition',
+        '[KERN] Found initramfs',
+        '[LOADER] Process spawned and scheduled',
+        '[SCHED] Scheduler started',
+        '[init] Initramfs loaded successfully at ring 3!',
+        "[init] Found and spawning 'registry.elf'",
+        '[LANE09] untyped-drain: begin',
+        '[LANE09] untyped-drain: cycles=',
+        'post-exhaust-ok=0',
+        'reap-freed=0',
+        'verdict=PASS'
+    )
     # LANE-09 live frame-exhaustion evidence - pair with
     #   -KernelFeatures lane09-frame-exhaustion-probe
     # (kernel-only feature; create-disk.ps1 forwards it verbatim to the

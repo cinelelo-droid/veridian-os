@@ -268,6 +268,14 @@ if ($KernelFeatures -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $
     Write-Host "[BUILD] Init spawn-rollback probe: enabled" -ForegroundColor Cyan
     $buildArgsInit += @("--features", "lane09-spawn-rollback-probe")
 }
+if ($KernelFeatures -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ -eq "lane09-untyped-drain-probe" }) {
+    # LANE-09 frame-untyped drain evidence: init-side feature — the
+    # scripted spawn/reap loop that drives the real spawn_component
+    # until the slot-23 frame untyped refuses. The kernel accepts the
+    # same token as a no-op passthrough (kernel/Cargo.toml).
+    Write-Host "[BUILD] Init untyped-drain probe: enabled" -ForegroundColor Cyan
+    $buildArgsInit += @("--features", "lane09-untyped-drain-probe")
+}
 $oldRustflags = $env:RUSTFLAGS
 $env:RUSTFLAGS = "-C link-arg=-Tinit/linker.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker$remapFlags"
 & cargo $buildArgsInit
