@@ -847,6 +847,8 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
     // ── Phase 7: Memory Management (PMM + VMM + Heap) ─────────────────
     mm::init(boot_info);
 
+    syscall::init_telemetry_page();
+
     // LANE-09 live frame-exhaustion boundary proof (feature
     // `lane09-frame-exhaustion-probe`, default off): drains the PMM
     // through the real order-0 alloc path to a clean refusal, verifies
@@ -854,10 +856,11 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
     // then prints verdict=PASS/FAIL for the lane09-frame-exhaust marker
     // profile. Runs here — PMM + direct map live, IRQs unarmed, single
     // thread — so the held window cannot starve a concurrent allocator.
+    // Placement is AFTER init_telemetry_page on purpose: the mid-op
+    // refusal ladder calls the real create_new_vspace, whose telemetry
+    // mapping arm only runs when TELEMETRY_PHYS_FRAME is nonzero.
     #[cfg(feature = "lane09-frame-exhaustion-probe")]
     mm::exhaustion_probe::run();
-
-    syscall::init_telemetry_page();
 
     // Switch the kernel stack to use the direct map instead of the identity map.
     // This is required because user PML4s do not have the identity map (lower 4 GiB).
@@ -975,6 +978,8 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
 
     #[cfg(feature = "r01d-tlb-ack")]
     mm::tlb::run_r01d_runtime_smoke();
+    #[cfg(feature = "lane09-map-shootdown-probe")]
+    mm::tlb::run_lane09_map_shootdown_probe();
     #[cfg(feature = "r01d-tlb-ack-timeout")]
     r01d_timeout_smoke();
     #[cfg(all(

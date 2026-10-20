@@ -173,6 +173,28 @@ l04-stall-dump = []
 # -KernelFeatures verbatim to the kernel build, no init side exists.
 lane09-frame-exhaustion-probe = []
 
+# Lane-06 wedge forensics (OPT-IN diagnostic): a timer-tick driven serial
+# heartbeat — '[HB] c<cpu> t=<local_ticks> cur=<thread-idx|-> rq=<ready>'
+# per core every ~2 s of that core's tick domain. Purpose: after a shell/
+# console mid-print stall, continuing [HB] lines prove the per-core
+# scheduler+timer+SYS_PRINT path is alive (wedge is in the shell/console
+# threads or their notification pairing), while missing beats on a core
+# (or everywhere) pin a dead core/serial path instead. try_lock on SERIAL
+# — never spins in IRQ context; a contended beat is skipped. Default
+# builds are bit-identical (all code cfg'd out).
+lane06-hb = []
+
+# LANE-09 guest-reachable bug-fix evidence (the map_page shootdown
+# panic): enables the AP3 ACK-withhold arm and runs
+# mm::tlb::run_lane09_map_shootdown_probe once after SMP bring-up —
+# a real post-map shootdown timeout through map_page on the kernel
+# VSpace must now return typed MapError.ShootdownFailed with the leaf
+# rolled back (pre-fix this panicked the kernel). Ordered [LANE09]
+# map-shootdown markers -> verdict=PASS, then the boot continues as the
+# liveness proof. Pair with -Markers lane09-map-shootdown -Smp 4
+# (needs AP3 online). Default off; production boots carry no probe code.
+lane09-map-shootdown-probe = []
+
 [dependencies]
 veridian-shared = { path = "../shared" }
 spin = "0.9"

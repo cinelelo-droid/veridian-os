@@ -303,17 +303,33 @@ pub fn load_elf(elf_data: &[u8], pml4_phys: PhysAddr, cache_color: Option<usize>
                     let existing = loaded_pages[idx].as_mut().unwrap();
                     let merged_flags = merge_page_flags(existing.flags, seg_flags)?;
                     if merged_flags.bits() != existing.flags.bits() {
-                        vspace
-                            .map_page(vaddr, existing.phys, merged_flags)
-                            .expect("Failed to remap ELF segment page");
+                        // LANE-09 (mid-op OOM boundary): a table-alloc
+                        // `None` inside map_page (e.g. a huge-page split)
+                        // must refuse the LOAD, not panic the kernel —
+                        // `load_elf` is `Option`-returning and
+                        // `spawn_component`'s fail() already tears the
+                        // doomed VSpace down. The old mapping stays
+                        // intact, so nothing here needs rollback.
+                        if vspace.map_page(vaddr, existing.phys, merged_flags).is_err() {
+                            serial_println!("[ELF] segment remap: page table OOM");
+                            return None;
+                        }
                         existing.flags = merged_flags;
                     }
                     existing.phys
                 } else {
-                    let frame = crate::mm::pmm::PMM
+                    // LANE-09 (mid-op OOM boundary): PMM `None` mid-load
+                    // refuses the load instead of panicking. Frames for
+                    // pages already mapped die with the doomed VSpace
+                    // (destroy_vspace reclaims non-cap-owned leaves), so
+                    // there is nothing to roll back here.
+                    let Some(frame) = crate::mm::pmm::PMM
                         .lock()
                         .allocate_with_color(0, cache_color)
-                        .expect("Failed to allocate physical frame for ELF segment");
+                    else {
+                        serial_println!("[ELF] PMM exhausted mid-segment");
+                        return None;
+                    };
 
                     let direct_ptr = frame
                         .as_u64()
@@ -323,9 +339,27 @@ pub fn load_elf(elf_data: &[u8], pml4_phys: PhysAddr, cache_color: Option<usize>
                         core::ptr::write_bytes(direct_ptr, 0, PAGE_SIZE as usize);
                     }
 
-                    vspace
-                        .map_page(vaddr, frame, seg_flags)
-                        .expect("Failed to map ELF segment page");
+                    // On a table-alloc `None` the frame never became
+                    // reachable from the VSpace — it has no PTE for the
+                    // teardown walk to find — so it must be freed here
+                    // or it leaks (same rule SYS_VSPACE_MAP_ANON's
+                    // map-failure arm follows).
+                    match vspace.map_page(vaddr, frame, seg_flags) {
+                        Ok(()) => {}
+                        Err(crate::mm::vmm::MapError::Refused(_)) => {
+                            serial_println!("[ELF] segment map: page table OOM");
+                            let _ = crate::mm::pmm::PMM.lock().free(frame, 0);
+                            return None;
+                        }
+                        Err(crate::mm::vmm::MapError::ShootdownFailed(_)) => {
+                            // Unreachable on a never-scheduled VSpace —
+                            // the shootdown targets only the initiator —
+                            // but if it ever fired the frame must be
+                            // RETAINED (stale-remote contract), not freed.
+                            serial_println!("[ELF] segment map: shootdown failed; frame retained");
+                            return None;
+                        }
+                    }
                     if loaded_pages_count >= MAX_LOADED_PAGES {
                         serial_println!(
                             "[ELF] loaded_pages array capacity exceeded (max 512 pages)"

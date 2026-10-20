@@ -945,17 +945,21 @@ pub fn boot_aps() {
         }
     };
 
-    // I.3B: builds with no topology source (neither A.1 nor I.1) never assume
-    // fixed targets; they are BSP-only. The historical fixed 1..4 list is
-    // removed.
+    // I.3B: builds with no topology source (neither A.1 nor I.1) cannot
+    // consult a frozen MADT plan. Lane-06 restores a bounded, fail-closed
+    // replacement for the removed fixed `1..count` list: probe APIC IDs
+    // 1..=3 through the same trampoline/INIT-SIPI-SIPI machinery and skip
+    // (never panic on) a candidate that stays silent, so `-smp 1` still
+    // boots BSP-only while `-smp N` brings the APs online.
     #[cfg(all(
         not(feature = "r02a1-topology-reconcile"),
         not(feature = "r02b-i1-logical-topology")
     ))]
     {
         crate::serial_println!(
-            "[R02BI3B] no topology source in build profile; BSP-only (fixed AP list removed)"
+            "[R02BI3B] no topology source in build profile; legacy APIC probe (fail-closed)"
         );
+        boot_aps_legacy_probe();
         return;
     }
 
@@ -1312,6 +1316,187 @@ pub fn boot_aps() {
         );
         crate::serial_println!("[R02BILC] selected-target protocol passed");
     }
+}
+
+// ---------------------------------------------------------------------------
+// Lane-06 minimal AP bring-up (default profile only).
+//
+// Compiled only when no firmware topology source exists (neither the A.1
+// reconcile nor the I.1 logical-topology feature — which also excludes the
+// I.2/I.3A/R2 bootstrap chains, all of which depend transitively on I.1).
+// The R0.2B answer here is a fail-closed "BSP-only"; this probe restores a
+// bounded sequential INIT-SIPI-SIPI bring-up over the legacy dense APIC
+// candidate list 1..=3, but as a *probe*: a candidate whose own
+// ONLINE_TLB_CPUS bit never appears inside the deadline is declared absent
+// and skipped — no panic — so a `-smp 1` boot remains BSP-only apart from
+// bounded probe latency (~0.4 s worst case across the three candidates).
+//
+// Identity convention: on this path the AP's xAPIC ID IS its scheduler/
+// TLB index (`current_cpu_index` reads the LAPIC ID register), so the bit
+// the AP sets for itself in `register_online_cpu` is the authoritative
+// online witness, indexed by the AP's real APIC ID — a late answer from a
+// skipped candidate can never masquerade as the current one. AP_BOOT_READY
+// (stored by the AP after STI, last step before `ap_idle_loop`) is the
+// fully-initialized witness.
+//
+// Residual hazard (documented, not closed): the bootstrap slot is a single
+// shared payload at physical 0x8000. An AP scheduled >ABSENT_POLLS late by
+// the host would be declared absent, then could still consume a LATER
+// candidate's rewritten payload and land on that candidate's stack. The
+// 100-poll absent bound is ~4x the trampoline-entry latency observed under
+// TCG oversubscription, and collision additionally needs a second real AP
+// behind it — a `-smp 2` QEMU guest cannot express the failure. The R2
+// path's epoch-tagged slot removes the class entirely; this probe is the
+// minimal viable default-profile bring-up, not its replacement.
+// ---------------------------------------------------------------------------
+
+/// Sequential INIT-SIPI-SIPI probe over APIC candidates 1..=3.
+///
+/// Each attempt: reset the diagnostic byte + legacy ready flag, publish the
+/// immutable trampoline payload (CR3, per-CPU kernel stack, Rust entry),
+/// INIT-assert, 10 ms settle, SIPI vector 8 (physical 0x8000) twice per the
+/// MP-spec cadence, then poll for the AP's own ONLINE_TLB_CPUS bit. Absent
+/// candidates are skipped, never fatal; a present AP registers itself,
+/// initializes per-core state (see `ap_start_64_rust`), and enters the
+/// scheduler idle loop on its own run queue.
+#[cfg(all(
+    not(feature = "r02a1-topology-reconcile"),
+    not(feature = "r02b-i1-logical-topology")
+))]
+fn boot_aps_legacy_probe() {
+    // Poll granularity is delay_us(1_000) (~1 ms under QEMU port-80
+    // emulation) per iteration. ONLINE_POLLS matches the 250 ms convention
+    // the I.3A stage deadlines established for TCG host oversubscription;
+    // ABSENT_POLLS bounds the wait on a truly-absent APIC (trampoline
+    // diagnostic byte still 0 — the SIPI went nowhere).
+    const ABSENT_POLLS: u32 = 100;
+    const ONLINE_POLLS: u32 = 250;
+
+    // 1. Copy the 16-bit trampoline to physical 0x8000 — identical to the
+    //    feature-gated path. The PMM never hands out frames below 1 MiB.
+    let trampoline_start = ap_trampoline_start as *const ();
+    let trampoline_end = ap_trampoline_end as *const ();
+    let trampoline_src = unsafe {
+        core::slice::from_raw_parts(
+            trampoline_start.cast::<u8>(),
+            trampoline_end as usize - trampoline_start as usize,
+        )
+    };
+    let trampoline_dest = (0x8000 + DIRECT_MAP_OFFSET) as *mut u8;
+    unsafe {
+        core::ptr::copy_nonoverlapping(
+            trampoline_src.as_ptr(),
+            trampoline_dest,
+            trampoline_src.len(),
+        );
+    }
+    let payload_offset = (&raw const ap_bootstrap_payload) as usize - trampoline_start as usize;
+    let payload_ptr = (0x8000 + payload_offset + DIRECT_MAP_OFFSET as usize)
+        as *mut crate::arch::x86_64::bootstrap_slot::ApBootstrapPayload;
+
+    // Current kernel PML4 (identity-mapped low 4 GiB — the AP fetches the
+    // trampoline at physical 0x8000 immediately after enabling paging).
+    let pml4: u64;
+    unsafe {
+        core::arch::asm!("mov {}, cr3", out(reg) pml4, options(nomem, nostack));
+    }
+
+    for apic in 1u32..=3 {
+        let cpu_id = apic as usize;
+        crate::serial_println!("[SMP] Booting AP Core {}...", cpu_id);
+        AP_BOOT_READY.store(false, Ordering::SeqCst);
+
+        let stack_base = unsafe { crate::sched::scheduler::get_kernel_stack_ptr(cpu_id) };
+        let stack_top = stack_base + crate::sched::scheduler::STACK_SIZE as u64;
+        let logical = crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(cpu_id as u8)
+            .expect("legacy AP slot must fit the four-CPU logical topology");
+        let payload = crate::arch::x86_64::bootstrap_slot::make_payload(
+            1, // topology_epoch: legacy single-shot, must be nonzero (validate rule)
+            1, // attempt_epoch: single attempt per candidate
+            logical,
+            apic,
+            pml4,
+            stack_top,
+            ap_start_64_rust as *const () as u64,
+            stack_base,
+        );
+        unsafe {
+            // Zero the trampoline diagnostic byte and publish the immutable
+            // payload BEFORE INIT — the AP consumes it after SIPI delivery.
+            ((0x7000 + DIRECT_MAP_OFFSET) as *mut u8).write_volatile(0);
+            payload_ptr.write_volatile(payload);
+            // INIT assert (xAPIC ICR: delivery=INIT, level=assert).
+            lapic_write(0x310, apic << 24);
+            lapic_write(0x300, 0x00004500);
+        }
+        delay_us(10_000);
+        unsafe {
+            // STARTUP IPI, vector 8 -> real-mode CS:IP = 0800:0000.
+            lapic_write(0x310, apic << 24);
+            lapic_write(0x300, 0x00004600 | 0x08);
+        }
+        delay_us(200);
+        unsafe {
+            lapic_write(0x310, apic << 24);
+            lapic_write(0x300, 0x00004600 | 0x08);
+        }
+        delay_us(1_000);
+
+        // Completion wait: the candidate's own ONLINE_TLB_CPUS bit is the
+        // online witness. Early-out for a never-started AP (diagnostic
+        // byte untouched after ABSENT_POLLS) so `-smp 1` does not burn the
+        // full deadline per candidate.
+        let online_bit = 1u64 << apic;
+        let mut polls = 0u32;
+        let mut absent = false;
+        loop {
+            if crate::mm::tlb::ONLINE_TLB_CPUS.load(Ordering::Acquire) & online_bit != 0 {
+                break;
+            }
+            polls += 1;
+            let diag = unsafe { ((0x7000 + DIRECT_MAP_OFFSET) as *const u8).read_volatile() };
+            if polls >= ONLINE_POLLS || (polls >= ABSENT_POLLS && diag == 0) {
+                absent = true;
+                break;
+            }
+            delay_us(1_000);
+        }
+        if absent {
+            let diag = unsafe { ((0x7000 + DIRECT_MAP_OFFSET) as *const u8).read_volatile() };
+            crate::serial_println!(
+                "[SMP] AP probe absent apic={} diag={} polls={}",
+                apic,
+                diag,
+                polls
+            );
+            continue;
+        }
+
+        // The AP published its online bit; AP_BOOT_READY lands ~µs later
+        // (STI then a single store). Bound the grace the same way — a
+        // wedge between registration and ready is reported, not fatal.
+        let mut ready_polls = 0u32;
+        while !AP_BOOT_READY.load(Ordering::SeqCst) && ready_polls < ONLINE_POLLS {
+            ready_polls += 1;
+            delay_us(1_000);
+        }
+        let diag = unsafe { ((0x7000 + DIRECT_MAP_OFFSET) as *const u8).read_volatile() };
+        let mask = crate::mm::tlb::ONLINE_TLB_CPUS.load(Ordering::Acquire);
+        crate::serial_println!(
+            "[SMP] AP online cpu={} apic={} diag={} ready={} online_mask={:#x}",
+            cpu_id,
+            apic,
+            diag,
+            AP_BOOT_READY.load(Ordering::SeqCst),
+            mask
+        );
+        crate::serial_println!("[SMP] AP Core {} booted successfully.", cpu_id);
+    }
+
+    crate::serial_println!(
+        "[SMP] AP probe complete online_mask={:#x} (0x1 = BSP-only)",
+        crate::mm::tlb::ONLINE_TLB_CPUS.load(Ordering::Acquire)
+    );
 }
 
 // ---------------------------------------------------------------------------

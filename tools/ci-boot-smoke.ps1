@@ -548,8 +548,15 @@ $MarkerProfiles = [ordered]@{
     # alive marker while fully drained, bounded free+realloc recovery,
     # free-all restoring the baseline, then the normal boot chain
     # (initramfs -> loader spawn -> ring-3 init -> registry spawn) is the
-    # post-exhaustion liveness proof. verdict=FAIL sits in the global
-    # reject-marker list; any panic/wedge stops the chain and fails closed.
+    # post-exhaustion liveness proof. Between 'alive' and the recovery
+    # markers, the mid-op refusal ladder proves the boundary one layer
+    # up: with the PMM drained, freeing K = 1..3 frames makes the real
+    # create_new_vspace telemetry arm take PMM `None` mid-build — each
+    # rung must return None with the pool back at exactly K (pre-fix the
+    # arm was an expect() that would have panicked the kernel here), and
+    # the K = 4 control must create + destroy with all 4 frames back.
+    # verdict=FAIL sits in the global reject-marker list; any
+    # panic/wedge stops the chain and fails closed.
     'lane09-frame-exhaust' = @(
         '[BOOT] VeridianOS Bootloader',
         '[KERN] VeridianOS boot',
@@ -561,6 +568,8 @@ $MarkerProfiles = [ordered]@{
         're-refused=yes',
         'consistent-drained=yes',
         '[LANE09] frame-exhaustion: alive post-refusal',
+        '[LANE09] frame-exhaustion: mid-op-refusal refused=3/3 restored=yes',
+        '[LANE09] frame-exhaustion: mid-op-recovery create-ok=yes restored=yes',
         'realloc-ok=',
         '[LANE09] frame-exhaustion: recovered',
         'verdict=PASS',
@@ -570,6 +579,35 @@ $MarkerProfiles = [ordered]@{
         '[SCHED] Scheduler started',
         '[init] Initramfs loaded successfully at ring 3!',
         "[init] Found and spawning 'registry.elf'"
+    )
+    # LANE-09 guest-reachable bug-fix evidence (the map_page shootdown
+    # panic -> typed refusal + leaf rollback). Pair with
+    #   -KernelFeatures lane09-map-shootdown-probe -Smp 4
+    # (the probe needs AP3 online to land in the shootdown target mask).
+    # The probe runs once after SMP bring-up (mm::tlb): it withholds AP3's
+    # TLB ACK on a real post-map shootdown through map_page on the kernel
+    # VSpace so the coordinator genuinely times out. Pre-fix that path
+    # panicked ("[TLB] map shootdown failed before mapping became
+    # reclaimable") — any panic/wedge stops the chain and fails closed.
+    # Ordered assertions: withhold armed -> typed MapError.ShootdownFailed
+    # -> leaf rolled back -> frame retained per contract -> verdict=PASS,
+    # then the normal boot chain is the liveness proof.
+    'lane09-map-shootdown' = @(
+        '[BOOT] VeridianOS Bootloader',
+        '[KERN] VeridianOS boot',
+        '[KERN] BootInfo validated',
+        '[KERN] Memory management initialized',
+        '[LANE09] map-shootdown: begin',
+        '[LANE09] map-shootdown: AP3-ACK-withhold armed',
+        '[LANE09] map-shootdown: refused typed MapError.ShootdownFailed',
+        '[LANE09] map-shootdown: leaf rolled back',
+        '[LANE09] map-shootdown: frame retained per contract',
+        '[LANE09] map-shootdown: verdict=PASS',
+        'VeridianOS Phase V: Userland Transition',
+        '[KERN] Found initramfs',
+        '[LOADER] Process spawned and scheduled',
+        '[SCHED] Scheduler started',
+        '[init] Initramfs loaded successfully at ring 3!'
     )
 }
 

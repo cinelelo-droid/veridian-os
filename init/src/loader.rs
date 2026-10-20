@@ -1584,6 +1584,21 @@ pub fn spawn_component(
         print("[loader] failed to set component priority\n");
         return false;
     }
+    // LANE-06 (SMP spawn pinning): while the component is still Inactive,
+    // pin it to the first AP (cpu1) via SYS_SET_AFFINITY mask=0x2. For a
+    // not-running, not-Ready thread `set_affinity` assigns
+    // `assigned_cpu` + `affinity_mask` directly, so the `tcb_start`
+    // below enqueues the child on cpu1's per-core queue and the pin
+    // keeps `run` components off the BSP console path (the starvation
+    // stall this lane targets). Fail-open by design: on a UP boot
+    // (online_mask=0x1) the kernel refuses mask 0x2, we print the
+    // refusal, and the kernel's own spawn-spread default applies —
+    // identical to pre-lane behaviour.
+    if libveridian::syscalls::set_affinity(tcb_slot, 0x2) == u64::MAX {
+        print("[loader] affinity pin cpu=1 mask=0x2 refused; spawn-spread default kept\n");
+    } else {
+        print("[loader] affinity pin cpu=1 mask=0x2 ok\n");
+    }
     if tcb_start(tcb_slot) == u64::MAX {
         print("[loader] failed to start component TCB\n");
         return false;
