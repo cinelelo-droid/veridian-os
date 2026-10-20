@@ -647,7 +647,7 @@ $MarkerProfiles = [ordered]@{
         'status=exited exit=0',
         '[GCP-BRIDGE] exec result frame on wire'
     )
-    # virtio-net (lane-08 round-3): the storage recipe plus
+    # virtio-net (lane-08 round-4): the storage recipe plus
     #   '-netdev user,id=n0 -device virtio-net-pci,netdev=n0,...' — the
     # kernel-side net driver (KernelFeatures virtio-net) probes a second
     # BDF through the same broker-grant + VT-d attach machinery as blk,
@@ -661,11 +661,21 @@ $MarkerProfiles = [ordered]@{
     # checksummed ICMP echo-request goes to that gateway, and the
     # echo-reply must validate type=0, our echo id, a folding ICMP
     # checksum, and src ip == offered gw — the first genuine ping
-    # round-trip. Consumed rx buffers are reposted so the reply always
+    # round-trip. Round-4 adds the first real UDP service round-trip:
+    # a DNS query to SLIRP's relay 10.0.2.3:53 carrying a REAL UDP
+    # checksum (pseudo-header verified), whose response must bind src
+    # 10.0.2.3:53 -> our sport, dst == offered yiaddr, txid echo and
+    # QR=1, then prints rcode/ancount honestly — NXDOMAIN counts as a
+    # parsed proof, NOERROR adds 'dns answer name= ip=' from the first
+    # A record (CNAMEs skipped). The verdict prints post-loop so its
+    # serial position is arrival-order-independent, and the drain
+    # window widens (bounded) while a host-resolver answer is
+    # outstanding. Consumed rx buffers are reposted so the reply always
     # has somewhere to land, and an ARP request aimed at our address gets
     # a real ARP reply (gw MAC prefers the observed ARP reply, falling
     # back to SLIRP's fixed 52:55:0a:00:02:02). Missing proofs print
-    # '[NET] dhcp SKIP' / '[NET] icmp SKIP' lines that deliberately avoid
+    # '[NET] dhcp SKIP' / '[NET] icmp SKIP' / '[NET] dns SKIP' lines
+    # that deliberately avoid
     # the gated substrings — the chain stalls, never false-passes;
     # 'rx n=' stays last as the completions summary. Round-2 had closed
     # the round-1 honest limitation: the second broker grant over the
@@ -694,6 +704,7 @@ $MarkerProfiles = [ordered]@{
         '[NET] irq wake path live',
         '[NET] dhcp offer ip=',
         '[NET] icmp echo-reply from=',
+        '[NET] dns response rcode=',
         '[NET] rx n='
     )
 }
@@ -1271,7 +1282,7 @@ $GateProfiles = [ordered]@{
         ScratchBlkImg  = $true
         Advisory       = $true   # new row — flip to blocking after consecutive green runs (same discipline as storage-d2/d3)
         RequiresText   = 'create-disk.ps1 -StorageD1 staging (merged ff5dfe7) + QEMU SLIRP user networking (-netdev user)'
-        Notes          = 'lane-08 virtio-net round-3: kernel-side net driver on a second VT-d BDF — MAC readout, MSI-X arm (token 12/vector 44) + IRQ-observed completions, ARP+DHCP tx, DHCPOFFER parse (yiaddr/gw), ICMP echo round-trip to the gateway — first real IP proof under SLIRP'
+        Notes          = 'lane-08 virtio-net round-4: second VT-d BDF kernel net driver — MAC readout, MSI-X arm (token 12/vector 44), DHCPOFFER parse, ICMP echo round-trip, plus a real UDP service loop: DNS query to SLIRP 10.0.2.3:53 (real UDP checksum) answered by a txid-echoed, structurally-parsed response (rcode/ancount; A record decoded when present)'
     }
     'linux-guest-96m' = @{
         KernelFeatures = 'linux-guest-96m'
