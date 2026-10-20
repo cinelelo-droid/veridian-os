@@ -5929,7 +5929,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             Ok(v) => v,
                             Err(_) => return u64::MAX,
                         };
-                        let supported = feats & ((1u64 << 32) | (1u64 << 33));
+                        // The accept mask is device-class policy: blk (and
+                        // every non-net device) keeps VERSION_1|IOMMU_PLATFORM
+                        // only; a virtio-net entry additionally accepts
+                        // MAC|STATUS so the claimer's `SYS_VIRTIO_READ_CFG`
+                        // MAC/link reads carry negotiated truth.
+                        let supported =
+                            feats & crate::virtio::net::claim_feature_mask(&entry.device);
                         if supported & (1u64 << 32) == 0 {
                             return u64::MAX;
                         }
@@ -6008,7 +6014,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 read: (perms_raw & 1) != 0,
                 write: (perms_raw & 2) != 0,
             };
-            if entry.authority.authorize(vaddr, len, perms).is_err() {
+            if let Err(err) = entry.authority.authorize(vaddr, len, perms) {
+                crate::serial_println!(
+                    "[SYSCALL] DMA_MAP: entry authority rejected vaddr {:#x} len {:#x} ({:?})",
+                    vaddr,
+                    len,
+                    err
+                );
                 return u64::MAX;
             }
             // T6: validate alignment, translate every page in the caller's VSpace,
@@ -6023,7 +6035,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             }
             let vspace_root = match current_vspace_root() {
                 Ok(r) => r,
-                Err(_) => return u64::MAX,
+                Err(_) => {
+                    crate::serial_println!("[SYSCALL] DMA_MAP: caller has no vspace root");
+                    return u64::MAX;
+                }
             };
             // L13-2: no walk pin needed - the caller's own VSpace is
             // CPU-affine and thread-referenced for the whole syscall.
@@ -6173,6 +6188,82 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     u64::MAX
                 }
             }
+        }
+        #[cfg(feature = "virtio")]
+        crate::syscall::abi::SYS_VIRTIO_READ_CFG => {
+            // Lane-08 round-5 (netd seam): RDI = VirtioDevice cap (READ),
+            // RSI = device_cfg-relative offset, RDX = width (1|2|4|8).
+            // Read-only device-config facts — the virtio-net claimer
+            // reads its MAC here; a device with no `device_cfg` window
+            // (blk) or a read outside the cap's own extent / the granted
+            // BAR refuses fail-closed.
+            let cap = match lookup_typed_cptr(frame.rdi, CapType::VirtioDevice, CapRights::READ) {
+                Ok(c) => c,
+                Err(_) => return u64::MAX,
+            };
+            let idx = match usize::try_from(cap.object_ref) {
+                Ok(i) => i,
+                Err(_) => return u64::MAX,
+            };
+            if idx >= crate::virtio::handoff::MAX_VIRTIO_DEVICES {
+                return u64::MAX;
+            }
+            let (bar_phys, cfg_off, cfg_len, bar_len) = {
+                let table = crate::virtio::handoff::VIRTIO_DEVICES.lock();
+                match table[idx].as_ref() {
+                    Some(e) if e.active => match e.device.device_cfg {
+                        Some(cfg) => (e.bar_phys, cfg.offset, cfg.length, e.bar_len),
+                        _ => return u64::MAX,
+                    },
+                    _ => return u64::MAX,
+                }
+            };
+            let width = match frame.rdx {
+                1 | 2 | 4 | 8 => frame.rdx,
+                _ => return u64::MAX,
+            };
+            let end = match frame.rsi.checked_add(width) {
+                Some(e) => e,
+                None => return u64::MAX,
+            };
+            if end > u64::from(cfg_len)
+                || !crate::virtio::queue_gate::mmio_within_grant(
+                    u64::from(cfg_off).saturating_add(frame.rsi),
+                    width,
+                    bar_len,
+                )
+            {
+                return u64::MAX;
+            }
+            #[cfg(feature = "pci-program")]
+            {
+                use crate::virtio::transport::mmio;
+                // cfg_off is u32 and rsi+width <= cfg_len was just proven,
+                // so the absolute offset can only overflow the u32 BAR
+                // index space on a corrupt entry — try_from keeps it
+                // fail-closed instead of truncating.
+                let abs = match u64::from(cfg_off)
+                    .checked_add(frame.rsi)
+                    .and_then(|a| u32::try_from(a).ok())
+                {
+                    Some(a) => a,
+                    None => return u64::MAX,
+                };
+                let v = match width {
+                    1 => mmio::read_bar8(bar_phys, abs).map(u64::from),
+                    2 => mmio::read_bar16(bar_phys, abs).map(u64::from),
+                    4 => mmio::read_bar32(bar_phys, abs).map(u64::from),
+                    _ => mmio::read_bar64(bar_phys, abs),
+                };
+                return match v {
+                    Ok(v) => v,
+                    Err(_) => u64::MAX,
+                };
+            }
+            // `pci-program` compiled out — no BAR surface exists; fail
+            // closed rather than fabricate a config byte.
+            #[cfg(not(feature = "pci-program"))]
+            u64::MAX
         }
         #[cfg(all(feature = "virtio", feature = "pci-program"))]
         crate::syscall::abi::SYS_VIRTIO_ROUNDTRIP_RESULT => virtio_roundtrip_result(frame),
@@ -6743,7 +6834,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
                 crate::syscall::abi::STALLWATCH_OP_STATUS => crate::stallwatch::status(),
                 _ => u64::MAX,
-            }        crate::syscall::abi::SYS_GET_RANDOM => {
+            }
+        }
+        crate::syscall::abi::SYS_GET_RANDOM => {
             // Lane-08 virtio-rng surface: RDI = user dst, RSI = len,
             // RDX = flags. Returns bytes copied (drain semantics — a
             // byte is served at most once). No cap required — the
@@ -7096,33 +7189,40 @@ fn dma_map_and_record(
     use crate::virtio::handoff::{record_window, DmaWindow};
     let domain = match crate::virtio::handoff::with_entry(handle, |e| e.iommu_domain) {
         Some(Some(d)) => d,
-        _ => return u64::MAX,
+        _ => {
+            crate::serial_println!("[SYSCALL] DMA_MAP: entry has no iommu domain");
+            return u64::MAX;
+        }
     };
-    if crate::iommu::map_domain_iova(
+    if let Err(err) = crate::iommu::map_domain_iova(
         domain,
         crate::iommu::Iova(vaddr),
         crate::iommu::Hpa(hpa),
         len,
         perms,
-    )
-    .is_err()
-    {
+    ) {
+        crate::serial_println!(
+            "[SYSCALL] DMA_MAP: map_domain_iova iova={:#x} hpa={:#x} len={:#x} -> {:?}",
+            vaddr,
+            hpa,
+            len,
+            err
+        );
         return u64::MAX;
     }
     // Per-device window limit: a live window may already be recorded for
     // this device. If recording is refused, roll the hardware mapping back
     // (unmap + IOTLB flush) so no device-visible translation exists that
     // the single-slot record cannot describe — map and record are atomic.
-    if record_window(
+    if let Err(err) = record_window(
         handle,
         DmaWindow {
             iova: vaddr,
             hpa,
             len,
         },
-    )
-    .is_err()
-    {
+    ) {
+        crate::serial_println!("[SYSCALL] DMA_MAP: record_window refused ({:?})", err);
         let _ = crate::iommu::unmap_domain_iova(domain, crate::iommu::Iova(vaddr), len);
         let _ = crate::iommu::flush_domain_iotlb();
         return u64::MAX;

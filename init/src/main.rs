@@ -3278,6 +3278,34 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                 print("[init] File 'vfs_server.elf' not found in initramfs.\n");
                 report_agent_spawn("vfs_server", Err("absent from initramfs"));
             }
+            // LANE-08 round-5 (the `netd` seam): the virtio-net claimer --
+            // staged only into net/storage-profile initramfs images. Unlike
+            // the blk driver it serves nobody and needs no endpoints: the
+            // loader binds the registered net device's VirtioDevice cap into
+            // its CSpace and the claimer proves ownership (reset, MAC read
+            // via SYS_VIRTIO_READ_CFG, one armed queue + a posted
+            // descriptor, a used-ring completion). A staged ELF with no
+            // registered net device reports a SKIP -- never a FAIL -- and
+            // the kernel net path keeps the device (fail-closed fallback).
+            if let Some(claimer_data) = archive.find_file("virtio_net_claimer.elf") {
+                let magic_ok = claimer_data.len() >= 4
+                    && claimer_data[0] == 0x7F
+                    && claimer_data[1] == b'E'
+                    && claimer_data[2] == b'L'
+                    && claimer_data[3] == b'F';
+                if magic_ok {
+                    print(
+                        "[init] Found and spawning 'virtio_net_claimer.elf' (ring-3 virtio-net claimer)...\n",
+                    );
+                    report_agent_spawn(
+                        "virtio_net_claimer",
+                        crate::loader::spawn_net_claimer(claimer_data),
+                    );
+                } else {
+                    print("[init] Validation FAIL: Invalid 'virtio_net_claimer.elf'.\n");
+                    report_agent_spawn("virtio_net_claimer", Err("invalid elf"));
+                }
+            }
 
             // LANE-09 (feature `lane09-spawn-rollback-probe`): scripted
             // dyn-spawn rollback evidence — the audit's "runtime
