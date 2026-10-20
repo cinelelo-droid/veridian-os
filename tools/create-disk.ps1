@@ -312,8 +312,16 @@ $Mode = $BuildMode
 $oldRustflags = $env:RUSTFLAGS
 $env:RUSTFLAGS = "-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker$remapFlags"
 
+# LANE-09 userspace heap-OOM probe: task-side feature forwarded the same
+# way the init-side lane09-spawn-rollback-probe is — a same-named empty
+# kernel feature keeps the shared -KernelFeatures token valid there.
+$llmAgentFeatureArgs = @()
+if ($KernelFeatures -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ -eq "lane09-heap-oom-probe" }) {
+    Write-Host "[BUILD] llm_agent heap-oom probe: enabled" -ForegroundColor Cyan
+    $llmAgentFeatureArgs += @("--features", "lane09-heap-oom-probe")
+}
 Write-Host "[BUILD] Building llm_agent process (target: x86_64-unknown-none, mode: $Mode)..." -ForegroundColor Cyan
-cargo build --bin "llm_agent" --manifest-path "llm_agent\Cargo.toml" --target "x86_64-unknown-none" $CargoFlags
+cargo build --bin "llm_agent" --manifest-path "llm_agent\Cargo.toml" --target "x86_64-unknown-none" $CargoFlags @llmAgentFeatureArgs
 if ($LASTEXITCODE -ne 0) {
     Write-Host "[ERROR] LLM Agent process build failed!" -ForegroundColor Red
     $env:RUSTFLAGS = $oldRustflags

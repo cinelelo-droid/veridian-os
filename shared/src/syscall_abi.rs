@@ -414,6 +414,21 @@ pub const SYS_ERR_RECLAIM_RETAINED: u64 = u64::MAX - 9;
 /// server-dead (until a live receiver re-engages it).
 pub const SYS_ERR_IPC_PEER_DEAD: u64 = u64::MAX - 10;
 
+// ── LANE-09 bounded-wait resource refusal ──────────────────────────────
+/// The caller supplied a nonzero R15 deadline but the owning core's timer
+/// queue (a bounded `MAX_TIMERS` heap) could not accept the event even
+/// after its stale entries were purged — the requested *bound* cannot be
+/// honoured, so the wait is REFUSED before blocking instead of silently
+/// degrading into an unbounded wait. Distinct from SYS_ERR_IPC_TIMEOUT
+/// (which means the deadline actually fired): a caller may retry, fall
+/// back to an unbounded wait (R15 = 0), or propagate. The wait's queue
+/// link is unlinked before return, so no state lingers. Applies to every
+/// bounded blocking verb — SYS_SEND / SYS_RECV / SYS_CALL /
+/// SYS_REPLY_RECV / SYS_WAIT — only when R15 != 0. Unreachable in the
+/// current model (MAX_TIMERS >= MAX_THREADS, one deadline per thread);
+/// kept as the honest refusal for any future bound relaxation.
+pub const SYS_ERR_TIMER_EXHAUSTED: u64 = u64::MAX - 11;
+
 // ── R0.5 guest-memory map permission flags (Phase 14.2/A2) ─────────────
 pub const GMAP_PERM_READ: u64 = 1 << 0;
 pub const GMAP_PERM_WRITE: u64 = 1 << 1;

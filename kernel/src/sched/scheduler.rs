@@ -2580,32 +2580,119 @@ pub fn block_current(state: ThreadState) {
     restore_interrupts(irq_was_enabled);
 }
 
+/// LANE-09: drop every stale `TimerEvent` from `q.timer_queue`.
+///
+/// The timer heap is the scheduler's bounded deadline book — a
+/// `heapless::BinaryHeap` of `MAX_TIMERS` (= `MAX_THREADS`) slots, the
+/// kernel's closest analogue of a heap allocation. Entries go STALE by
+/// design: a normal IPC wake clears the TCB's armed `ipc_deadline` but
+/// deliberately leaves the heap entry for the expiry scan to pop and
+/// discard. Under arm→wake cycles the queue can therefore fill to
+/// capacity while few *live* waits exist — and a full queue used to
+/// degrade `arm_ipc_timeout` into silently arming nothing (the caller's
+/// bounded wait became an unbounded block — the OOM-analogue wedge).
+///
+/// The purge keeps exactly the events that can still fire a live wait —
+/// the same `ipc_deadline` authority the expiry scan consults, expressed
+/// as [`placement::timer_event_is_live_for_purge`] — and drops the rest.
+/// Called under the `CORE_QUEUES[cpu]` lock from `arm_ipc_timeout`'s
+/// retry path; `THREADS[i]` locks nest inside it exactly as the expiry
+/// scan already does. Returns the number of events kept.
+fn purge_stale_timer_events(q: &mut CoreQueue, cpu: usize) -> usize {
+    // Drain-then-reinsert: BinaryHeap has no retain. `kept` is bounded
+    // by MAX_TIMERS (4 KiB of TimerEvents — same footprint the tick
+    // handler's `ipc_timeouts` array already commits on this stack).
+    let mut kept: heapless::Vec<TimerEvent, MAX_TIMERS> = heapless::Vec::new();
+    while let Some(evt) = q.timer_queue.pop() {
+        let live = THREADS[evt.thread_idx]
+            .lock()
+            .as_ref()
+            .map(|entry| {
+                placement::timer_event_is_live_for_purge(
+                    entry.tcb.ipc_deadline,
+                    evt.deadline,
+                    entry.tcb.dying,
+                    entry.tcb.assigned_cpu as usize,
+                    cpu,
+                )
+            })
+            .unwrap_or(false);
+        if live {
+            // `kept` can never exceed the queue's own capacity — every
+            // element came out of it — so the push cannot fail.
+            let _ = kept.push(evt);
+        }
+    }
+    let kept_count = kept.len();
+    for evt in kept.iter().copied() {
+        let _ = q.timer_queue.push(evt);
+    }
+    kept_count
+}
+
 /// C1 (PLAN-PHASE7 7.4): arm the current thread's IPC-block timeout.
 /// Called by a blocking IPC handler BEFORE block_current when the caller
 /// supplied a non-zero R15 timeout (microseconds). Records the absolute
 /// deadline in the owning core's local-tick domain and enqueues the
 /// timer-queue wake. The timer infrastructure existed but had NO user —
 /// this is its first.
-pub fn arm_ipc_timeout(timeout_us: u64) {
+///
+/// LANE-09 (heap-side exhaustion hardening): a full `timer_queue` no
+/// longer silently degrades the bounded wait into an unbounded block.
+/// On push failure the queue is first purged of stale events
+/// (delivered/re-armed waits leave heap entries behind — see
+/// [`purge_stale_timer_events`]); if the retry still refuses, the wait
+/// is marked `ipc_timed_out` so the already-committed queue link is
+/// stale per `is_live_waiter`, and `false` is returned — the dispatch
+/// arm then unlinks the waiter and returns `SYS_ERR_TIMER_EXHAUSTED`
+/// instead of blocking. In the current model the post-purge refusal is
+/// unreachable (MAX_TIMERS >= MAX_THREADS with one deadline per thread
+/// means a full queue always holds a purgeable stale entry) — it stays
+/// as the honest typed refusal for any future bound relaxation.
+///
+/// Returns `true` when the deadline is armed (or `false` on refusal —
+/// and when no current thread exists, which no syscall-dispatch caller
+/// ever hits).
+pub fn arm_ipc_timeout(timeout_us: u64) -> bool {
     let cpu = crate::mm::tlb::current_cpu_index();
     let Some(idx) = current_thread_idx() else {
-        return;
+        return false;
     };
     let mut q = CORE_QUEUES[cpu].lock();
     let deadline = q.local_ticks.saturating_add(timeout_us);
-    let pushed = q
-        .timer_queue
-        .push(TimerEvent {
-            deadline,
-            thread_idx: idx,
-        })
-        .is_ok();
-    if pushed {
-        if let Some(entry) = THREADS[idx].lock().as_mut() {
-            entry.tcb.ipc_deadline = deadline;
-            entry.tcb.ipc_timed_out = false;
+    let event = TimerEvent {
+        deadline,
+        thread_idx: idx,
+    };
+    if q.timer_queue.push(event).is_err() {
+        let kept = purge_stale_timer_events(&mut q, cpu);
+        crate::serial_println!(
+            "[MM] timer queue full on cpu={} — purged stale events (kept={})",
+            cpu,
+            kept
+        );
+        if q.timer_queue.push(event).is_err() {
+            // Defensive witness: unreachable while
+            // MAX_TIMERS >= MAX_THREADS and one deadline per thread —
+            // a full queue then always holds a purgeable stale entry.
+            crate::serial_println!(
+                "[MM] timer queue exhausted on cpu={} cap={} — bounded wait refused",
+                cpu,
+                MAX_TIMERS
+            );
+            drop(q);
+            if let Some(entry) = THREADS[idx].lock().as_mut() {
+                entry.tcb.ipc_deadline = 0;
+                entry.tcb.ipc_timed_out = true;
+            }
+            return false;
         }
     }
+    if let Some(entry) = THREADS[idx].lock().as_mut() {
+        entry.tcb.ipc_deadline = deadline;
+        entry.tcb.ipc_timed_out = false;
+    }
+    true
 }
 
 /// C1: consume the timed-out flag from the resumed handler. True means the

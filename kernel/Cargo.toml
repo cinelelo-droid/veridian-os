@@ -237,6 +237,24 @@ lane06-irq-stack-probe = []
 # (needs AP3 online). Default off; production boots carry no probe code.
 lane09-map-shootdown-probe = []
 
+# LANE-09 bounded-collection exhaustion evidence (the kernel has no
+# alloc heap — the per-core `timer_queue` is its bounded deadline book):
+# sched/timer_queue_probe.rs runs once after sched::init, arms a live
+# deadline on the BSP idle slot, saturates the queue with stale events
+# through the real push path to a clean refusal, then re-arms to prove
+# the stale-purge+retry keeps live events and lands the wait. Ordered
+# [LANE09] timer-queue markers -> verdict=PASS; probe leaves the queue
+# drained and boot continues. Default off; production boots carry no
+# probe code.
+lane09-timer-queue-probe = []
+
+# LANE-09 userspace heap-OOM evidence passthrough: accepted here so the
+# create-disk `-KernelFeatures` string that carries the task-side probe
+# name also validates on the kernel build (same convention as
+# lane09-spawn-rollback-probe, which pairs kernel + init features). The
+# kernel itself compiles no code for it.
+lane09-heap-oom-probe = []
+
 [dependencies]
 veridian-shared = { path = "../shared" }
 spin = "0.9"

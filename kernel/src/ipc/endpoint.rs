@@ -924,6 +924,14 @@ impl IpcEndpoint {
                     }
                 }
             }
+            // LANE-09 pin (bounded-collection "alloc" honesty): `woken`
+            // has capacity MAX_THREADS and this loop pops at most one
+            // waiter per `0..MAX_THREADS` iteration, so the push can
+            // never overflow — `let _ =` is the honest receipt, not a
+            // dropped wake. If that bound equality ever breaks, the
+            // failure mode is a waiter's typed error already stored
+            // above but its wake silently dropped — do not widen the
+            // loop bound without widening `woken`.
             let _ = woken.push(PoppedPeer { idx, generation });
             count += 1;
         }

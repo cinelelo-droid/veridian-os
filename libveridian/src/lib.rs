@@ -7,6 +7,10 @@
 #![feature(alloc_error_handler)]
 
 pub mod allocator;
+// Allocation-free decimal formatting (alloc_error_handler + last-ditch
+// diagnostics). Own file so host tests can mount it without the
+// global-allocator/alloc-error-handler attributes.
+pub mod dec;
 pub mod syscalls;
 pub mod types;
 
