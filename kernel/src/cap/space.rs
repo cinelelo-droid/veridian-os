@@ -2190,6 +2190,8 @@ impl CapabilitySpace {
                 vm_id: 0, // patched below
                 mappings: heapless::Vec::new(),
                 flush_cpu_mask: AtomicU64::new(0),
+                retired_asids: heapless::Vec::new(),
+                flush_committed: AtomicBool::new(false),
                 backend_state: gmem_state,
             })?;
             gmem_id = gmem_handle.id;
@@ -7131,6 +7133,34 @@ impl CapabilitySpace {
             }
         }
 
+        // §9.5/lane04: an SVM vCPU carried a guest ASID — record it on
+        // the owning `GuestMemory` BEFORE the vCPU object leaves the
+        // registry so the rank-4 NPT flush can scrub it even after the
+        // `Vm` is gone, and mark it retired in the global allocator
+        // (uncommitted ⇒ never re-issued).
+        #[cfg(feature = "hypervisor-svm")]
+        {
+            let retired = self.vcpu_object(vcpu_id).and_then(|vcpu| {
+                if let crate::vm::VcpuBackendState::Svm { asid, .. } = &vcpu.backend_state {
+                    Some(*asid)
+                } else {
+                    None
+                }
+            });
+            if let Some(asid) = retired {
+                let gmem_id = self.vm_object(vm_id).map(|vm| vm.gmem_id);
+                if let Some(gmem_id) = gmem_id {
+                    if let Some(gmem) = self.gmem_object_mut(gmem_id) {
+                        let _ = gmem.retired_asids.push(asid);
+                        let mask = gmem
+                            .flush_cpu_mask
+                            .load(core::sync::atomic::Ordering::Acquire);
+                        crate::vm::retire_asid(asid, mask);
+                    }
+                }
+            }
+        }
+
         // Clear the owning Vm's table slot if the Vm is still in the registry.
         if let Some(vm) = self.vm_object_mut(vm_id) {
             if vm.vcpu_table.get(table_slot) == Some(&Some(vcpu_id)) {
@@ -7249,6 +7279,24 @@ impl CapabilitySpace {
                         gmem_id,
                         run_cpu_mask
                     );
+                    // §9.5 ordering pin: teardown() commits
+                    // `flush_committed` only after the root's
+                    // invalidation executed on the whole mask — the
+                    // drop below frees EPT/NPT table pages into a PMM
+                    // that can no longer hand out a still-translated
+                    // frame.  A committed-false result would be a
+                    // contract breach; quarantine rather than free.
+                    if !gmem
+                        .flush_committed
+                        .load(core::sync::atomic::Ordering::Acquire)
+                    {
+                        crate::serial_println!(
+                            "[TEARDOWN] GuestMemory {} quarantined: flush not committed",
+                            gmem_id
+                        );
+                        report.quarantined += 1;
+                        return false;
+                    }
                 }
             }
         }

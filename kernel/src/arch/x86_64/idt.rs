@@ -209,6 +209,18 @@ extern "C" fn interrupt_dispatch(frame: &super::interrupts::InterruptFrame) {
             // Trigger preemption yield
             crate::sched::scheduler::yield_now();
         }
+        249 => {
+            // Lane04 §9.5/§9.6 VM teardown doorbell — serve the
+            // published request (remote vmclear / INVEPT / SVM ASID
+            // scrub), then EOI. The handler takes no lock and emits no
+            // serial output.
+            crate::vm_doorbell::handle_vm_doorbell_ipi();
+            unsafe {
+                // Send EOI to APIC
+                let lapic = (0xFEE00000u64 + crate::mm::address::DIRECT_MAP_OFFSET) as *mut u32;
+                lapic.add(0xB0 / 4).write_volatile(0);
+            }
+        }
         251 => {
             // Acknowledge the published TLB request after local invalidation.
             crate::mm::tlb::handle_tlb_shootdown_ipi();
@@ -287,6 +299,7 @@ isr_no_error!(isr_44, 44);
 isr_no_error!(isr_45, 45);
 isr_no_error!(isr_46, 46);
 isr_no_error!(isr_47, 47);
+isr_no_error!(isr_249, 249);
 isr_no_error!(isr_250, 250);
 isr_no_error!(isr_251, 251);
 isr_no_error!(isr_252, 252);
@@ -341,6 +354,9 @@ pub fn init() {
         for i in 0..16 {
             set(32 + i, irq_stubs[i], 0);
         }
+
+        // Lane04 VM teardown doorbell IPI vector 249
+        set(249, isr_249, 0);
 
         // Preemption IPI vector 250
         set(250, isr_250, 0);

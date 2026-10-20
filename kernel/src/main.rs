@@ -37,6 +37,10 @@ mod l04_stall_dump;
 // R0.5 (Phase 14): unconditional Vm-family object model — creation fails
 // closed without a compiled hypervisor-* backend feature.
 mod vm;
+// Lane04 §9.5/§9.6: synchronous doorbell IPI coordinator for cross-CPU
+// vCPU detach (vmclear quiesce) and GuestMemory root flush (INVEPT /
+// SVM ASID scrub) — unconditional like `vm`.
+mod vm_doorbell;
 // R0.6 (Phase 18): unconditional DmaDomain object model — hardware steps
 // behind the existing iommu feature chain.
 mod dma_domain;

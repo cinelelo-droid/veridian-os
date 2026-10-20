@@ -206,9 +206,13 @@ mod tests {
         let (_vm_id, vcpu_id, _vcpu_cptr) = model_vm_with_vcpu(&mut space, root, destination);
 
         // Quarantine the vCPU by pretending it last ran on CPU 1 while the
-        // teardown runs on CPU 0; the ModelOnly backend refuses cross-CPU
-        // detach.  `park_preflight` will set `dying = true` and succeed.
+        // teardown runs on CPU 0.  Lane04: the cross-CPU detach issues a
+        // `vm_doorbell` request — withholding CPU 1's acknowledgment
+        // times the request out, which is the §9.6 quarantine input.
+        // `park_preflight` will set `dying = true` and succeed.
         crate::mm::tlb::set_current_cpu_index(0);
+        crate::vm_doorbell::test_seams::reset();
+        crate::vm_doorbell::test_seams::withhold_cpu(1);
         {
             let vcpu = space.vcpu_object_mut(vcpu_id).unwrap();
             vcpu.latch.lock().run_state = VcpuRunState::Parked;

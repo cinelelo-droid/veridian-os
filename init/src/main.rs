@@ -4359,7 +4359,7 @@ fn validate_revoke_drain() -> bool {
         print("[L07-REV] SKIP: cap retype failed\n");
         return false;
     }
-    if tcb_create(L07_RD_RECV_TCB_SLOT, 0) == u64::MAX
+    if tcb_create(L07_RD_RECV_TCB_SLOT, 0, 0) == u64::MAX
         || tcb_configure(
             L07_RD_RECV_TCB_SLOT,
             l07_revoke_recv_entry as *const () as u64,
@@ -4368,7 +4368,7 @@ fn validate_revoke_drain() -> bool {
             0,
         ) == u64::MAX
         || tcb_start(L07_RD_RECV_TCB_SLOT) == u64::MAX
-        || tcb_create(L07_RD_SEND_TCB_SLOT, 0) == u64::MAX
+        || tcb_create(L07_RD_SEND_TCB_SLOT, 0, 0) == u64::MAX
         || tcb_configure(
             L07_RD_SEND_TCB_SLOT,
             l07_revoke_send_entry as *const () as u64,

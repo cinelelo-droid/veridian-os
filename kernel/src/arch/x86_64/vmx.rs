@@ -102,6 +102,12 @@ const VM_EXIT_HOST_ADDRESS_SPACE_SIZE: u32 = 1 << 9;
 const EPT_CAP_4_LEVEL_WALK: u64 = 1 << 6;
 const EPT_CAP_MEMORY_TYPE_WB: u64 = 1 << 14;
 const EPT_CAP_AD_BITS: u64 = 1 << 21;
+// IA32_VMX_EPT_VPID_CAP (0x48C) invalidation-capability bits (SDM A.10):
+// bit 20 = INVEPT supported at all, bit 25 = single-context type,
+// bit 26 = all-context type.
+const EPT_CAP_INVEPT: u64 = 1 << 20;
+const EPT_CAP_INVEPT_SINGLE: u64 = 1 << 25;
+const EPT_CAP_INVEPT_ALL: u64 = 1 << 26;
 const EPT_READ: u64 = 1 << 0;
 const EPT_WRITE: u64 = 1 << 1;
 const EPT_EXEC: u64 = 1 << 2;
@@ -485,6 +491,48 @@ pub struct VmxCapabilities {
     pub ept_4_level: bool,
     pub ept_write_back: bool,
     pub ept_ad_bits: bool,
+    /// IA32_VMX_EPT_VPID_CAP[20]: the INVEPT instruction exists.
+    pub invept: bool,
+    /// IA32_VMX_EPT_VPID_CAP[25]: INVEPT type 1 (single-context) works.
+    pub invept_single: bool,
+    /// IA32_VMX_EPT_VPID_CAP[26]: INVEPT type 2 (all-context) works.
+    pub invept_all: bool,
+}
+
+/// §9.5/lane04: the INVEPT invalidation type a retired `Ept` root is
+/// flushed with. **Single-context is the chosen form** (type 1): the
+/// descriptor names exactly the retiring EPTP, so only translations
+/// derived from that root die — the §9.5 "narrowest set" analogue of the
+/// accumulated run-CPU mask. All-context (type 2) is the recorded
+/// fallback for CPUs that implement INVEPT without the single-context
+/// form (it is a superset: it invalidates every EPTP's translations, so
+/// correctness holds, merely wider). Neither ⇒ the `Ept` records
+/// `invept_ty: None` and the §9.5 teardown refuses (quarantine) rather
+/// than freeing a root whose translations may still be live.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InveptType {
+    /// INVEPT type 1 — single-context, descriptor names the retired EPTP.
+    SingleContext = 1,
+    /// INVEPT type 2 — all-context, flushes every EPTP's translations.
+    AllContext = 2,
+}
+
+impl InveptType {
+    pub const fn as_u64(self) -> u64 {
+        self as u64
+    }
+
+    /// Pick the preferred type from probed capabilities: single-context
+    /// whenever present, else all-context, else none.
+    pub const fn choose(caps: &VmxCapabilities) -> Option<Self> {
+        if caps.invept && caps.invept_single {
+            Some(Self::SingleContext)
+        } else if caps.invept && caps.invept_all {
+            Some(Self::AllContext)
+        } else {
+            None
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -522,6 +570,19 @@ pub struct Ept {
     pml4: PhysAddr,
     table_pages: Vec<PhysAddr, MAX_EPT_TABLE_PAGES>,
     eptp: u64,
+    /// §9.5/lane04: the INVEPT type this root is flushed with at
+    /// teardown — chosen once at allocation from the probed caps.
+    /// `None` ⇒ the CPU has no INVEPT form; the §9.5 teardown refuses
+    /// (quarantine) rather than freeing into unflushed reuse.
+    invept_ty: Option<InveptType>,
+    /// §9.5 ordering pin: set by `retire()` when the root's INVEPT
+    /// obligation has been issued. `Drop` frees the backing pages — the
+    /// R0.5 `GuestMemory` path must call `retire()` first so a PMM
+    /// page reuse can never produce a live-EPTP alias. The standalone
+    /// smoke/Linux paths drop without retiring (their EPT was never
+    /// handed to the object model); this flag is an audit marker, not a
+    /// Drop gate.
+    retired: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -1482,6 +1543,8 @@ impl Ept {
             pml4,
             table_pages,
             eptp,
+            invept_ty: InveptType::choose(&caps),
+            retired: false,
         })
     }
 
@@ -1631,6 +1694,26 @@ impl Ept {
     /// The EPTP value to be written at run time (§2.3).
     pub(crate) fn eptp(&self) -> u64 {
         self.eptp
+    }
+
+    /// §9.5: the INVEPT type chosen for this root at allocation.
+    pub(crate) fn invept_ty(&self) -> Option<InveptType> {
+        self.invept_ty
+    }
+
+    /// §9.5 ordering pin — mark the root retired (its INVEPT obligation
+    /// issued) and hand back the EPTP the flush named. Called by the
+    /// `GuestMemory` teardown before `Drop` frees the table pages; the
+    /// marker makes the flush-before-free ordering inspectable.
+    pub(crate) fn retire(&mut self) -> u64 {
+        self.retired = true;
+        self.eptp
+    }
+
+    /// Whether `retire()` has run (audit/debug pin).
+    #[allow(dead_code)]
+    pub(crate) fn is_retired(&self) -> bool {
+        self.retired
     }
 }
 
@@ -2187,6 +2270,9 @@ pub fn prepare_linux_guest() -> Result<PreparedLinuxGuest, VmxError> {
                 ept_4_level: true,
                 ept_write_back: true,
                 ept_ad_bits: false,
+                invept: false,
+                invept_single: false,
+                invept_all: false,
             }
         }
         Err(err) => return Err(err),
@@ -2205,6 +2291,9 @@ pub fn prepare_real_linux_guest_for_backend() -> Result<PreparedLinuxGuest, VmxE
         ept_4_level: true,
         ept_write_back: true,
         ept_ad_bits: false,
+        invept: false,
+        invept_single: false,
+        invept_all: false,
     };
     let payload = LinuxPayload::real().ok_or(VmxError::InvalidLinuxPayload("payload missing"))?;
     build_prepared_linux_guest(caps, payload)
@@ -3058,6 +3147,9 @@ pub fn init_bsp_probe() -> Result<VmxCapabilities, VmxError> {
         ept_4_level: (ept_vpid & EPT_CAP_4_LEVEL_WALK) != 0,
         ept_write_back: (ept_vpid & EPT_CAP_MEMORY_TYPE_WB) != 0,
         ept_ad_bits: (ept_vpid & EPT_CAP_AD_BITS) != 0,
+        invept: (ept_vpid & EPT_CAP_INVEPT) != 0,
+        invept_single: (ept_vpid & EPT_CAP_INVEPT_SINGLE) != 0,
+        invept_all: (ept_vpid & EPT_CAP_INVEPT_ALL) != 0,
     };
     crate::serial_println!(
         "[HYP] CPUID VMX: supported, revision={:#x}, true_ctls={}, ept={}, unrestricted_guest={}",
@@ -3067,6 +3159,30 @@ pub fn init_bsp_probe() -> Result<VmxCapabilities, VmxError> {
         caps.unrestricted_guest
     );
     Ok(caps)
+}
+
+/// Lane04 §9.6: CPUs known to be in VMX operation — the doorbell's
+/// remote-`vmclear` readiness gate.  `VMCLEAR` (and every other VMX
+/// instruction except `VMXON`) #UDs outside VMX operation, so the
+/// doorbell handler must refuse on a CPU that never executed VMXON —
+/// the initiator then quarantines the vCPU rather than freeing a VMCS
+/// that may still be current there.  Only BSP sets a bit today; per-AP
+/// VMXON is the documented boundary (`R0_5_COMMON_VIRTUALIZATION_ABI`
+/// §9.6 note).
+static VMX_OPERATION_CPUS: AtomicU64 = AtomicU64::new(0);
+
+/// Record that `cpu` has entered VMX operation (called by
+/// `init_bsp_vmxon` on success — and by any future per-AP VMXON path).
+pub(crate) fn note_vmx_operation(cpu: usize) {
+    if cpu < 64 {
+        VMX_OPERATION_CPUS.fetch_or(1u64 << cpu, Ordering::AcqRel);
+    }
+}
+
+/// Whether `cpu` is known to be in VMX operation — the doorbell
+/// `Vmclear` dispatch gate.
+pub(crate) fn vmx_operation_on(cpu: usize) -> bool {
+    cpu < 64 && (VMX_OPERATION_CPUS.load(Ordering::Acquire) & (1u64 << cpu)) != 0
 }
 
 pub fn init_bsp_vmxon() -> Result<(), VmxError> {
@@ -3110,6 +3226,7 @@ pub fn init_bsp_vmxon() -> Result<(), VmxError> {
         return Err(err);
     }
     state.vmxon_active = true;
+    note_vmx_operation(cpu_id);
     crate::serial_println!("[HYP] VMXON ok at phys {:#x}", vmxon_phys);
     Ok(())
 }
@@ -5032,6 +5149,53 @@ pub(crate) unsafe fn vmclear_instruction(phys: u64) -> Result<(), VmxError> {
     if failed != 0 {
         return Err(VmxError::VmxInstructionFailed {
             instruction: "vmclear",
+            error: 0,
+        });
+    }
+    Ok(())
+}
+
+/// §9.5/lane04: execute `INVEPT` for a retired EPTP.
+///
+/// `ty` is the [`InveptType`] encoding (1 = single-context — the chosen
+/// form, the descriptor names exactly the retiring EPTP; 2 = all-context
+/// — the recorded fallback). The descriptor is the architected 128-bit
+/// operand `{EPTP, reserved=0}` (SDM Vol. 3C §28.3.3.1 / INVEPT): the
+/// high qword must be zero.
+///
+/// Unlike `vmclear`, INVEPT does **not** require the executing CPU to be
+/// in VMX operation — it is legal in VMX root operation and outside VMX
+/// operation entirely (only VMX non-root execution VM-fails). That is
+/// what makes the §9.5 doorbell safe: a remote CPU in the flush set
+/// executes this in its IPI handler without any VMXON bookkeeping on the
+/// teardown side. Executed on each CPU of the run-history mask because
+/// EPT-derived translations are cached per logical processor.
+///
+/// # Safety
+/// `eptp` must be the EPTP value the retiring `Ept` carried (the same
+/// `ept.eptp()` the VMCS field was written with); the instruction is
+/// privileged and faults outside the kernel's CPL-0/VMX context.
+pub(crate) unsafe fn invept_instruction(ty: InveptType, eptp: u64) -> Result<(), VmxError> {
+    let failed: u8;
+    #[repr(align(16))]
+    struct InveptDescriptor {
+        eptp: u64,
+        reserved: u64,
+    }
+    let descriptor = InveptDescriptor { eptp, reserved: 0 };
+    unsafe {
+        asm!(
+            "invept {ty}, [{descriptor}]",
+            "setna {failed}",
+            ty = in(reg) ty.as_u64(),
+            descriptor = in(reg) &descriptor,
+            failed = lateout(reg_byte) failed,
+            options(nostack)
+        );
+    }
+    if failed != 0 {
+        return Err(VmxError::VmxInstructionFailed {
+            instruction: "invept",
             error: 0,
         });
     }
