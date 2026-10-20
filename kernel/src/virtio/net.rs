@@ -1,9 +1,11 @@
-//! # VirtIO-Net policy (lane-08 MVP)
+//! # VirtIO-Net policy (lane-08)
 //!
 //! Pure, host-testable half of the virtio-net bring-up: device-id
 //! classification, the feature-negotiation mask, the kernel DMA-window
-//! layout the two virtqueues are programmed against, and the ARP-probe
-//! frame builder/parser used for the tx/rx proof-of-life markers.
+//! layout the two virtqueues are programmed against, and the wire
+//! builders/parsers the IP proof rounds use — ARP probe, DHCP
+//! discover/offer, ICMP echo round-trip (round-3), and the DNS-over-UDP
+//! query/response exchange (round-4).
 //!
 //! The MMIO/IOMMU sequence that drives a real device lives in
 //! [`crate::virtio::net_boot`] behind `virtio-net`; this module carries
@@ -13,8 +15,8 @@
 //! ## Deliberate scope cuts (fail-closed)
 //!
 //! * No checksum/TSO/GSO offload bits are ever requested — the tx header
-//!   is the fixed 10-byte no-offload form and every frame we emit is
-//!   complete on the wire.
+//!   is the fixed 12-byte no-offload form VERSION_1 requires and every
+//!   frame we emit is complete on the wire.
 //! * No `VIRTIO_NET_F_MRG_RXBUF` — every posted rx buffer is one
 //!   descriptor sized for header + full ethernet frame.
 //! * No `VIRTIO_NET_F_CTRL_VQ` / `F_MQ` — exactly two queues (rx0, tx1).
@@ -129,13 +131,17 @@ pub const RX_USED_OFF: u64 = 0x140; // 70 B used
 pub const TX_DESC_OFF: u64 = 0x200;
 pub const TX_AVAIL_OFF: u64 = 0x300;
 pub const TX_USED_OFF: u64 = 0x340;
-/// tx payload region: 10-byte virtio-net header, then the ethernet frame.
+/// tx payload region: 12-byte virtio-net header, then the ethernet frame.
 pub const TX_FRAME_OFF: u64 = 0x400;
-/// Capacity of the tx payload region (header + frame ≤ 1 KiB; the ARP
-/// probe is 52 B).
-pub const TX_FRAME_CAP: u64 = RX_BUF_BASE - TX_FRAME_OFF; // 0x400
+/// Capacity of the tx payload region (header + frame ≤ 3 KiB; the ARP
+/// probe is 54 B with the header, the DNS query ≤ ~134 B).
+pub const TX_FRAME_CAP: u64 = RX_BUF_BASE - TX_FRAME_OFF; // 0xC00
 /// First posted rx buffer offset; buffers are `RX_BUF_LEN` apart.
-pub const RX_BUF_BASE: u64 = 0x800;
+/// Round-4 moved this 0x800→0x1000: the tx region grew to 3 KiB so the
+/// DNS query gets a dedicated slot (TX_SLOT_DNS) without aliasing the
+/// still-live DHCP payload; rx buffers now occupy 0x1000..0x3000, well
+/// inside the 16 KiB window.
+pub const RX_BUF_BASE: u64 = 0x1000;
 /// Each rx buffer holds the 10-byte net header + a full 1518-byte frame
 /// (rounded up; QEMU's SLIRP replies are ≤ a few hundred bytes).
 pub const RX_BUF_LEN: u64 = 2048;
@@ -257,10 +263,11 @@ const DHCP_UDP_LEN: u16 = 8 + BOOTP_FIXED as u16 + 4 + 10;
 /// IPv4 total-length field = 20 + UDP len = 278.
 const DHCP_IP_LEN: u16 = 20 + DHCP_UDP_LEN;
 
-/// RFC 1071 ones-complement checksum over `bytes` (used for the IPv4
-/// header — the UDP checksum stays 0, which IPv4 permits).
-pub fn ip_checksum(bytes: &[u8]) -> u16 {
-    let mut sum: u32 = 0;
+/// Add `bytes` to a running RFC 1071 ones-complement sum (big-endian
+/// u16 words; a trailing odd byte pads into the high half of the final
+/// word). Segments are concatenated in order — keep every segment
+/// before the last even-length so the pad lands exactly at the end.
+fn csum_words(mut sum: u32, bytes: &[u8]) -> u32 {
     let mut chunks = bytes.chunks_exact(2);
     for c in &mut chunks {
         sum = sum.wrapping_add(u16::from_be_bytes([c[0], c[1]]) as u32);
@@ -268,10 +275,36 @@ pub fn ip_checksum(bytes: &[u8]) -> u16 {
     if let [last] = chunks.remainder() {
         sum = sum.wrapping_add((*last as u32) << 8);
     }
+    sum
+}
+
+/// Fold a running sum to its 16-bit ones-complement residue.
+fn csum_fold(mut sum: u32) -> u16 {
     while sum >> 16 != 0 {
         sum = (sum & 0xFFFF) + (sum >> 16);
     }
-    !(sum as u16)
+    sum as u16
+}
+
+/// RFC 1071 ones-complement checksum over `bytes` (used for the IPv4
+/// header and the ICMP message).
+pub fn ip_checksum(bytes: &[u8]) -> u16 {
+    !csum_fold(csum_words(0, bytes))
+}
+
+/// RFC 768 UDP checksum: the IPv4 pseudo-header (src, dst, zero+proto,
+/// udp length) plus `udp` — the whole datagram, header included. The
+/// checksum field is whatever is on the wire: the builder computes this
+/// with the field zeroed then writes `0xFFFF` if it comes out 0 (a
+/// transmitted 0x0000 means "no checksum"); a *received* datagram is
+/// valid when this returns 0 (the field folds the total to -0).
+pub fn udp_checksum(src_ip: [u8; 4], dst_ip: [u8; 4], udp: &[u8]) -> u16 {
+    let mut sum = csum_words(0, &src_ip);
+    sum = csum_words(sum, &dst_ip);
+    sum = sum.wrapping_add(0x0011); // zero byte + proto 17
+    sum = sum.wrapping_add(udp.len() as u32);
+    sum = csum_words(sum, udp);
+    !csum_fold(sum)
 }
 
 /// Build a minimal DHCP DISCOVER broadcast frame. `xid` is the BOOTP
@@ -352,15 +385,16 @@ pub const DHCP_XID: u32 = 0x3903_F326;
 /// Ethertype IPv4.
 pub const ETHERTYPE_IPV4: u16 = 0x0800;
 
-/// tx-region slot offsets inside the 1 KiB tx payload region
+/// tx-region slot offsets inside the 3 KiB tx payload region
 /// (`TX_FRAME_OFF..+TX_FRAME_CAP`): ARP request (54 B), DHCP discover
 /// (304 B — the only slot wider than 0x100), ARP reply (54 B), ICMP
-/// echo request (86 B). Non-overlapping and in-bounds, asserted by the
-/// `tx_slots_fit_region` host test.
+/// echo request (86 B), DNS query (≤ 134 B). Non-overlapping and
+/// in-bounds, asserted by the `tx_slots_fit_region` host test.
 pub const TX_SLOT_ARP_REQ: u64 = 0x000;
 pub const TX_SLOT_DHCP: u64 = 0x200;
 pub const TX_SLOT_ARP_REPLY: u64 = 0x340;
 pub const TX_SLOT_ICMP: u64 = 0x380;
+pub const TX_SLOT_DNS: u64 = 0x800;
 
 /// Ethertype of a frame whose first byte is the ethernet dst MAC
 /// (callers pass the rx buffer *past* the virtio-net header).
@@ -641,6 +675,369 @@ pub fn parse_icmp_echo_reply(frame: &[u8], want_id: u16) -> Option<IcmpEchoReply
     })
 }
 
+// ── Round-4: UDP service round-trip — DNS query → parsed response ───────────
+//
+// Round-3 proved host/guest IP (DHCP lease facts + a ping). Round-4
+// closes a real UDP *service* loop: a standards-shaped DNS query to
+// SLIRP's DNS relay at 10.0.2.3:53 — which forwards to the host's
+// resolver — and an honest structural parse of the response.
+//
+// The proof is binding, not payload optimism: txid echo + QR=1 + a
+// decoded rcode/ancount from a checksum-verified UDP/IPv4 datagram that
+// arrived addressed to our query's source port. NOERROR with an A
+// record additionally prints '[NET] dns answer name= ip='; NXDOMAIN or
+// any other well-formed response still prints '[NET] dns response
+// rcode= ancount=' — the honest outcome of a parsed wire exchange.
+//
+// `DNS_QUERY_NAME` is example.com: a name every working host resolver
+// answers deterministically. If the host resolver is unreachable SLIRP
+// simply relays nothing (or an error rcode) — the fail-closed SKIP in
+// net_boot.rs covers silence, the parser covers the rest.
+
+/// QEMU SLIRP's built-in DNS relay — the guest's resolver address.
+pub const SLIRP_DNS_IP: [u8; 4] = [10, 0, 2, 3];
+/// DNS service port.
+pub const DNS_SERVER_PORT: u16 = 53;
+/// Our UDP source port — echoed as the response's dport, part of the
+/// reply binding alongside the txid.
+pub const DNS_SRC_PORT: u16 = 49152;
+/// Query transaction id the response must echo.
+pub const DNS_TXID: u16 = 0x5308;
+/// Hostname the query asks for.
+pub const DNS_QUERY_NAME: &str = "example.com";
+/// Encoded-QNAME cap the builder accepts — bounds the tx frame.
+pub const DNS_QNAME_MAX: usize = 64;
+/// Upper bound on the full query frame
+/// (eth 14 + ip 20 + udp 8 + dns-hdr 12 + qname 64 + qtype/qclass 4).
+pub const DNS_FRAME_MAX: usize = 14 + 20 + 8 + 12 + DNS_QNAME_MAX + 4;
+/// Decode cap for a DNS name rendered as dotted text (`dns answer
+/// name=`). Longer decoded names refuse — the marker never prints raw
+/// packet bytes.
+pub const DNS_NAME_TEXT_MAX: usize = 128;
+/// Compression-pointer hop bound shared by name skip/decode — a cyclic
+/// pointer chain can never spin the parser.
+const DNS_PTR_HOPS_MAX: u32 = 8;
+
+/// RFC 1035 §4.1.2 encoder: "example.com" → `07 'example' 03 'com' 00`
+/// written into `out`; returns the encoded length. Fail-closed on an
+/// empty name, an empty interior label ("a..b"), a label >63 B, a wire
+/// total >255 B or > out.len(), and any byte outside printable ASCII —
+/// a name that cannot encode cleanly is a caller bug, never truncated
+/// into a corrupt query. A trailing dot is accepted (FQDN form) and
+/// encodes identically to the bare name.
+pub fn dns_encode_qname(name: &str, out: &mut [u8]) -> Option<usize> {
+    let b = name.as_bytes();
+    if b.is_empty() {
+        return None;
+    }
+    let mut pos = 0usize;
+    let mut i = 0usize;
+    while i < b.len() {
+        let end = match b[i..].iter().position(|&c| c == b'.') {
+            Some(p) => i + p,
+            None => b.len(),
+        };
+        let lab = &b[i..end];
+        // An interior empty label is malformed; a trailing dot leaves
+        // i == b.len() and never reaches this arm.
+        if lab.is_empty() || lab.len() > 63 {
+            return None;
+        }
+        for &c in lab {
+            if !(0x21..=0x7E).contains(&c) {
+                return None;
+            }
+        }
+        // len octet + label + the root terminator must fit out AND the
+        // 255 B wire maximum.
+        if pos + 1 + lab.len() + 1 > out.len() || pos + 1 + lab.len() + 1 > 255 {
+            return None;
+        }
+        out[pos] = lab.len() as u8;
+        out[pos + 1..pos + 1 + lab.len()].copy_from_slice(lab);
+        pos += 1 + lab.len();
+        i = end + 1;
+    }
+    out[pos] = 0;
+    Some(pos + 1)
+}
+
+/// Build the complete DNS query frame into `out`; returns the frame
+/// length. eth: dst `dst_mac` (the SLIRP gateway MAC — the relay binds
+/// 10.0.2.3 behind the same L2 address), src `src_mac`, type IPv4.
+/// IPv4: `src_ip` (the offered yiaddr) → [`SLIRP_DNS_IP`], ttl 64,
+/// proto UDP, real header checksum. UDP: [`DNS_SRC_PORT`] → 53, REAL
+/// checksum over pseudo-header + datagram (never the "absent" 0). DNS:
+/// `txid`, flags 0x0100 (RD), qdcount 1, QNAME-encoded `hostname`,
+/// QTYPE=A(1), QCLASS=IN(1). `None` when the name cannot encode or
+/// `out` cannot hold the frame.
+pub fn build_dns_query(
+    dst_mac: &[u8; 6],
+    src_mac: &[u8; 6],
+    src_ip: [u8; 4],
+    txid: u16,
+    hostname: &str,
+    out: &mut [u8],
+) -> Option<usize> {
+    let mut qname = [0u8; DNS_QNAME_MAX];
+    let qlen = dns_encode_qname(hostname, &mut qname)?;
+    let msg_len = 12 + qlen + 4;
+    let udp_len = 8 + msg_len;
+    let ip_total = 20 + udp_len;
+    let frame_len = 14 + ip_total;
+    if out.len() < frame_len {
+        return None;
+    }
+    let f = &mut out[..frame_len];
+    f.fill(0);
+    // Ethernet.
+    f[0..6].copy_from_slice(dst_mac);
+    f[6..12].copy_from_slice(src_mac);
+    f[12..14].copy_from_slice(&ETHERTYPE_IPV4.to_be_bytes());
+    // IPv4 header (offset 14, 20 B).
+    let ip = 14;
+    f[ip] = 0x45;
+    f[ip + 2..ip + 4].copy_from_slice(&(ip_total as u16).to_be_bytes());
+    f[ip + 8] = 64; // ttl
+    f[ip + 9] = 17; // proto UDP
+    f[ip + 12..ip + 16].copy_from_slice(&src_ip);
+    f[ip + 16..ip + 20].copy_from_slice(&SLIRP_DNS_IP);
+    let c = ip_checksum(&f[ip..ip + 20]);
+    f[ip + 10..ip + 12].copy_from_slice(&c.to_be_bytes());
+    // UDP header (offset 34, 8 B).
+    let udp = ip + 20;
+    f[udp..udp + 2].copy_from_slice(&DNS_SRC_PORT.to_be_bytes());
+    f[udp + 2..udp + 4].copy_from_slice(&DNS_SERVER_PORT.to_be_bytes());
+    f[udp + 4..udp + 6].copy_from_slice(&(udp_len as u16).to_be_bytes());
+    // DNS message (offset 42): header then the single question.
+    let d = udp + 8;
+    f[d..d + 2].copy_from_slice(&txid.to_be_bytes());
+    f[d + 2..d + 4].copy_from_slice(&0x0100u16.to_be_bytes()); // RD
+    f[d + 4..d + 6].copy_from_slice(&1u16.to_be_bytes()); // qdcount
+    // ancount/nscount/arcount stay 0.
+    f[d + 12..d + 12 + qlen].copy_from_slice(&qname[..qlen]);
+    let q = d + 12 + qlen;
+    f[q..q + 2].copy_from_slice(&1u16.to_be_bytes()); // QTYPE A
+    f[q + 2..q + 4].copy_from_slice(&1u16.to_be_bytes()); // QCLASS IN
+    // Real UDP checksum last, over the complete datagram.
+    let c = udp_checksum(src_ip, SLIRP_DNS_IP, &f[udp..udp + udp_len]);
+    let wire = if c == 0 { 0xFFFF } else { c };
+    f[udp + 6..udp + 8].copy_from_slice(&wire.to_be_bytes());
+    Some(frame_len)
+}
+
+/// Cursor-returning DNS name skip: returns the offset just past the
+/// name AT `off` in `msg` — for a pointer-terminated name that is
+/// `off + 2` (the compression jump target is not part of the linear
+/// layout). Bounded: ≤ [`DNS_PTR_HOPS_MAX`] pointer hops, every read
+/// inside `msg`, reserved label types (0x40/0x80) refused.
+fn dns_name_skip(msg: &[u8], mut off: usize) -> Option<usize> {
+    let mut hops = 0u32;
+    let mut next: Option<usize> = None;
+    loop {
+        let b = *msg.get(off)?;
+        if b == 0 {
+            return Some(next.unwrap_or(off + 1));
+        }
+        if b & 0xC0 == 0xC0 {
+            let lo = *msg.get(off + 1)? as usize;
+            if next.is_none() {
+                next = Some(off + 2);
+            }
+            off = ((b as usize & 0x3F) << 8) | lo;
+            hops += 1;
+            if hops > DNS_PTR_HOPS_MAX {
+                return None;
+            }
+            continue;
+        }
+        if b & 0xC0 != 0 {
+            return None; // reserved label encodings
+        }
+        off = off.checked_add(1 + b as usize)?;
+        if off > msg.len() {
+            return None;
+        }
+    }
+}
+
+/// Decode the DNS name at `off` in `msg` into dotted ASCII in `out`;
+/// returns the text length. Compression pointers are followed under the
+/// same hop bound as the skip. Labels must be ≤63 B of printable ASCII
+/// — anything else refuses rather than leaking raw bytes into a serial
+/// marker.
+pub fn dns_name_decode(msg: &[u8], mut off: usize, out: &mut [u8]) -> Option<usize> {
+    let mut hops = 0u32;
+    let mut n = 0usize;
+    let mut first = true;
+    loop {
+        let b = *msg.get(off)?;
+        if b == 0 {
+            return Some(n);
+        }
+        if b & 0xC0 == 0xC0 {
+            let lo = *msg.get(off + 1)? as usize;
+            off = ((b as usize & 0x3F) << 8) | lo;
+            hops += 1;
+            if hops > DNS_PTR_HOPS_MAX {
+                return None;
+            }
+            continue;
+        }
+        if b & 0xC0 != 0 {
+            return None;
+        }
+        let l = b as usize;
+        off += 1;
+        if off + l > msg.len() {
+            return None;
+        }
+        if !first {
+            if n >= out.len() {
+                return None;
+            }
+            out[n] = b'.';
+            n += 1;
+        }
+        first = false;
+        if n + l > out.len() {
+            return None;
+        }
+        for &c in &msg[off..off + l] {
+            if !(0x20..=0x7E).contains(&c) {
+                return None;
+            }
+            out[n] = c;
+            n += 1;
+        }
+        off += l;
+    }
+}
+
+/// The first usable A answer: owner name decoded to dotted text and the
+/// 4-byte address.
+pub struct DnsAnswer {
+    /// Decoded owner name (≤ [`DNS_NAME_TEXT_MAX`]); `name_len == 0`
+    /// means the wire name did not decode — the address still counts.
+    pub name: [u8; DNS_NAME_TEXT_MAX],
+    /// Valid bytes of `name`.
+    pub name_len: usize,
+    /// The A record's RDATA.
+    pub ip: [u8; 4],
+}
+
+/// A validated DNS response to our query.
+pub struct DnsResponse {
+    /// Echoed transaction id (== the query's).
+    pub txid: u16,
+    /// Header rcode — reported, never gated (NXDOMAIN is a valid proof).
+    pub rcode: u8,
+    /// Header question/answer counts as received.
+    pub qdcount: u16,
+    pub ancount: u16,
+    /// IPv4 src/dst of the response (src is verified == SLIRP_DNS_IP).
+    pub src_ip: [u8; 4],
+    pub dst_ip: [u8; 4],
+    /// First A/IN record in the answer section (CNAMEs skipped), if any.
+    pub answer: Option<DnsAnswer>,
+}
+
+/// Parse a DNS response to our query; `frame` starts at the ethernet
+/// header. Strict binding: checksum-verified IPv4, proto UDP, src ==
+/// [`SLIRP_DNS_IP`] port 53 (the relay we addressed), dport ==
+/// `want_sport`, the UDP checksum verified whenever present, DNS txid
+/// == `want_txid`, QR=1. The question section is skipped per qdcount;
+/// the answer section walks ≤ ancount RRs with compression-aware name
+/// skips and rdlen bounds — a CNAME chain cannot crash it and the first
+/// A/IN record supplies the `dns answer` marker. `None` on any binding
+/// or bounds failure — malformed is never evidence.
+pub fn parse_dns_response(
+    frame: &[u8],
+    want_txid: u16,
+    want_sport: u16,
+) -> Option<DnsResponse> {
+    let (ihl, proto, src_ip, dst_ip, total) = ipv4_header(frame)?;
+    if proto != 17 || src_ip != SLIRP_DNS_IP {
+        return None;
+    }
+    let udp = 14 + ihl;
+    if total < ihl + 8 {
+        return None;
+    }
+    if u16::from_be_bytes([frame[udp], frame[udp + 1]]) != DNS_SERVER_PORT
+        || u16::from_be_bytes([frame[udp + 2], frame[udp + 3]]) != want_sport
+    {
+        return None;
+    }
+    let udp_len = u16::from_be_bytes([frame[udp + 4], frame[udp + 5]]) as usize;
+    // udp_len must cover its own header and fit inside the IP payload.
+    if udp_len < 8 || udp_len > total - ihl {
+        return None;
+    }
+    let wire_csum = u16::from_be_bytes([frame[udp + 6], frame[udp + 7]]);
+    if wire_csum != 0
+        && udp_checksum(src_ip, dst_ip, &frame[udp..udp + udp_len]) != 0
+    {
+        return None;
+    }
+    let msg = &frame[udp + 8..udp + udp_len];
+    if msg.len() < 12 {
+        return None;
+    }
+    let txid = u16::from_be_bytes([msg[0], msg[1]]);
+    let flags = u16::from_be_bytes([msg[2], msg[3]]);
+    if txid != want_txid || flags & 0x8000 == 0 {
+        return None; // txid echo + QR=1 are the binding
+    }
+    let rcode = (flags & 0x000F) as u8;
+    let qdcount = u16::from_be_bytes([msg[4], msg[5]]);
+    let ancount = u16::from_be_bytes([msg[6], msg[7]]);
+    let mut cur = 12usize;
+    // Skip the question section (name + qtype/qclass per question).
+    for _ in 0..qdcount {
+        cur = dns_name_skip(msg, cur)?;
+        cur = cur.checked_add(4)?;
+        if cur > msg.len() {
+            return None;
+        }
+    }
+    // Walk the answer RRs: name, type, class, ttl, rdlength, rdata.
+    let mut answer: Option<DnsAnswer> = None;
+    for _ in 0..ancount {
+        let name_off = cur;
+        cur = dns_name_skip(msg, cur)?;
+        if cur + 10 > msg.len() {
+            return None;
+        }
+        let rtype = u16::from_be_bytes([msg[cur], msg[cur + 1]]);
+        let rclass = u16::from_be_bytes([msg[cur + 2], msg[cur + 3]]);
+        let rdlen = u16::from_be_bytes([msg[cur + 8], msg[cur + 9]]) as usize;
+        cur += 10;
+        if cur + rdlen > msg.len() {
+            return None;
+        }
+        if answer.is_none() && rtype == 1 && rclass == 1 && rdlen == 4 {
+            let mut name = [0u8; DNS_NAME_TEXT_MAX];
+            let name_len = dns_name_decode(msg, name_off, &mut name).unwrap_or(0);
+            answer = Some(DnsAnswer {
+                name,
+                name_len,
+                ip: [msg[cur], msg[cur + 1], msg[cur + 2], msg[cur + 3]],
+            });
+        }
+        cur += rdlen;
+    }
+    Some(DnsResponse {
+        txid,
+        rcode,
+        qdcount,
+        ancount,
+        src_ip,
+        dst_ip,
+        answer,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -713,5 +1110,57 @@ mod tests {
         assert_eq!(rx_frame_ethertype(&buf, 26), Some(0x0806));
         assert_eq!(rx_frame_ethertype(&buf, 13), None);
         assert_eq!(rx_frame_ethertype(&buf[..12], 26), None);
+    }
+
+    #[test]
+    fn dns_query_self_consistent() {
+        // The full wire check lives in the r01a suite; here: the frame
+        // builds for the pinned name, checksums fold to zero, and the
+        // DNS header names our txid + RD query.
+        let mac = [0x52, 0x54, 0x00, 0x12, 0x34, 0x56];
+        let mut buf = [0u8; DNS_FRAME_MAX];
+        let n = build_dns_query(
+            &SLIRP_GATEWAY_MAC,
+            &mac,
+            SLIRP_GUEST_IP,
+            DNS_TXID,
+            DNS_QUERY_NAME,
+            &mut buf,
+        )
+        .expect("pinned name must encode");
+        let f = &buf[..n];
+        assert_eq!(&f[12..14], &[0x08, 0x00]);
+        assert_eq!(f[23], 17);
+        assert_eq!(&f[30..34], &SLIRP_DNS_IP);
+        assert_eq!(ip_checksum(&f[14..34]), 0);
+        let udp_len = u16::from_be_bytes([f[38], f[39]]) as usize;
+        assert_eq!(udp_len, n - 14 - 20);
+        // UDP checksum present + valid: recompute over the datagram.
+        assert_eq!(
+            udp_checksum(SLIRP_GUEST_IP, SLIRP_DNS_IP, &f[34..34 + udp_len]),
+            0
+        );
+        assert_eq!(&f[42..44], &DNS_TXID.to_be_bytes());
+        assert_eq!(&f[44..46], &0x0100u16.to_be_bytes());
+        assert_eq!(&f[46..48], &1u16.to_be_bytes()); // qdcount
+    }
+
+    #[test]
+    fn dns_encode_qname_rejects_malformed() {
+        let mut out = [0u8; DNS_QNAME_MAX];
+        assert_eq!(dns_encode_qname("", &mut out), None);
+        assert_eq!(dns_encode_qname("a..b", &mut out), None);
+        assert_eq!(dns_encode_qname(".a", &mut out), None);
+        // A 64-byte label exceeds the 63-octet limit.
+        assert_eq!(
+            dns_encode_qname(
+                "llllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll",
+                &mut out
+            ),
+            None
+        );
+        // Output buffer bound is honoured, not just the wire bound.
+        let mut tiny = [0u8; 4];
+        assert_eq!(dns_encode_qname("example.com", &mut tiny), None);
     }
 }

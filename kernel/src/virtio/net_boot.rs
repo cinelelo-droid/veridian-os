@@ -14,7 +14,9 @@
 //!   + DHCP-DISCOVER tx → bounded used-ring exchange (round-3): parse
 //!   the DHCPOFFER (yiaddr/gw), tx a checksummed ICMP echo-request to the
 //!   gateway, parse the echo-reply, answer ARP requests aimed at us —
-//!   the first real IP round-trip, not just "frames moved".
+//!   then round-4's real UDP service loop: a DNS query to SLIRP's relay
+//!   at 10.0.2.3:53 (real UDP checksum) and a structurally-validated
+//!   response parse (txid echo, QR=1, rcode/ancount, first A record).
 //!
 //! Marker contract (serial):
 //!   `[NET] virtio-net device not present: SKIP`   — absent device, clean
@@ -36,12 +38,26 @@
 //!                                                   gw answered with type=0,
 //!                                                   our id, checksum-verified,
 //!                                                   src == gw
+//!   `[NET] dns response rcode=<n> ancount=<n>`    — round-4 UDP service
+//!                                                   proof: parsed DNS
+//!                                                   response (txid echo,
+//!                                                   QR=1, UDP+IPv4
+//!                                                   checksum-verified,
+//!                                                   src 10.0.2.3:53 → our
+//!                                                   sport, dst == yiaddr)
+//!   `[NET] dns answer name=<name> ip=<ip>`        — first A/IN record
+//!                                                   decoded when ancount
+//!                                                   carries one (CNAMEs
+//!                                                   skipped; NXDOMAIN/
+//!                                                   empty-answer responses
+//!                                                   still print the
+//!                                                   response line)
 //!   `[NET] rx n=<count> proto=0x<ethtype>`        — ≥1 frame received (final
 //!                                                   summary, prints last)
-//!   `[NET] dhcp|icmp SKIP reason=<tag>`           — missing offer/reply:
-//!                                                   fail-closed non-match for
-//!                                                   the gated markers, boot
-//!                                                   continues
+//!   `[NET] dhcp|icmp|dns SKIP reason=<tag>`       — missing offer/reply/
+//!                                                   response: fail-closed
+//!                                                   non-match for the gated
+//!                                                   markers, boot continues
 //!   `[NET] FAIL reason=<tag>`                     — fail-closed exit
 //!
 //! Round-2 (MSI-X): the net device mirrors the blk arm — a bounded second
@@ -89,6 +105,13 @@ mod imp {
     /// other at the device) can still count toward `rx n=` before the
     /// proof exits.
     const RX_DRAIN_ITERS: u32 = 2_000_000;
+    /// Wider drain while a DNS answer is outstanding (round-4): the
+    /// query leaves SLIRP for the *host* resolver, so the reply can take
+    /// wall-clock time the SLIRP-local ARP/DHCP/ICMP replies never
+    /// needed. Still strictly bounded — ~20× the normal window, each
+    /// rx re-kick inside it is another iothread yield — and every new
+    /// completion re-arms it while `dns` stays unanswered.
+    const RX_DRAIN_DNS_ITERS: u32 = 40_000_000;
 
     /// Descriptor flag: buffer is device-writable (VirtIO §2.8.1).
     /// (`DESC_F_NEXT` is not needed — every posted rx buffer and the tx
@@ -926,17 +949,25 @@ mod imp {
             }
         }
 
-        // ── 11. rx/tx exchange (round-3): parse every completed frame,
-        // repost its buffer, and drive the IP-layer proof —
+        // ── 11. rx/tx exchange (round-3/4): parse every completed frame,
+        // repost its buffer, and drive the IP/UDP-layer proofs —
         //
         //   ARP reply  → pin the gateway MAC (observed beats the
         //                SLIRP_GATEWAY_MAC fallback constant);
         //   DHCP OFFER → yiaddr + gateway extracted → '[NET] dhcp offer
         //                ip= gw=' → tx a real ICMP echo-request
-        //                (IPv4+ICMP checksums) to the gateway;
+        //                (IPv4+ICMP checksums) to the gateway AND a real
+        //                DNS query (IPv4+UDP checksums) to SLIRP's DNS
+        //                relay 10.0.2.3:53;
         //   ICMP reply → validate type=0 + our id + checksum + src ==
         //                offered gw → '[NET] icmp echo-reply
         //                from= seq= ttl=';
+        //   DNS reply  → validate src 10.0.2.3:53 → our sport, dst ==
+        //                yiaddr, txid echo, QR=1, UDP checksum → the
+        //                '[NET] dns response rcode= ancount=' marker
+        //                (+'[NET] dns answer name= ip=' when an A
+        //                record decodes) prints post-loop for a
+        //                deterministic position in the marker chain;
         //   ARP request aimed at our address → answer it (a real ARP
         //                reply tx) so SLIRP can resolve us even when its
         //                cache missed our probe.
@@ -959,9 +990,12 @@ mod imp {
         let mut first_b1 = 0u8;
         let mut offer: Option<net::DhcpOffer> = None;
         let mut echo: Option<net::IcmpEchoReply> = None;
+        let mut dns: Option<net::DnsResponse> = None;
         let mut gw_mac = net::SLIRP_GATEWAY_MAC;
         let mut gw_mac_src = "fallback-const";
         let mut icmp_txed = false;
+        let mut dns_txed = false;
+        let mut dns_build_failed = false;
         let mut arp_replied = false;
         let mut arp_pending: Option<([u8; 6], [u8; 4])> = None;
         let mut tx_avail: u16 = 2; // descs 0 (arp) + 1 (dhcp) published above
@@ -975,7 +1009,14 @@ mod imp {
                 let id = unsafe { r32(win_virt, net::RX_USED_OFF + 4 + slot * 8) };
                 let len = unsafe { r32(win_virt, net::RX_USED_OFF + 4 + slot * 8 + 4) };
                 rx_done += 1;
-                drain = RX_DRAIN_ITERS;
+                // Every completion re-arms the drain; while a DNS answer
+                // is outstanding the window widens for the host-resolver
+                // round-trip (bounded — see RX_DRAIN_DNS_ITERS).
+                drain = if dns_txed && dns.is_none() {
+                    RX_DRAIN_DNS_ITERS
+                } else {
+                    RX_DRAIN_ITERS
+                };
                 let buf_off = net::RX_BUF_BASE + (id as u64) * net::RX_BUF_LEN;
                 let flen = (len as usize)
                     .saturating_sub(net::VIRTIO_NET_HDR_LEN as usize)
@@ -1051,6 +1092,20 @@ mod imp {
                                         }
                                     }
                                 }
+                                // Round-4 DNS: only a response to a query
+                                // we actually sent binds — and it must be
+                                // addressed to the offered yiaddr.
+                                if dns.is_none() && dns_txed {
+                                    if let Some(d) = net::parse_dns_response(
+                                        fr,
+                                        net::DNS_TXID,
+                                        net::DNS_SRC_PORT,
+                                    ) {
+                                        if d.dst_ip == o.yiaddr {
+                                            dns = Some(d);
+                                        }
+                                    }
+                                }
                             }
                         }
                         _ => {}
@@ -1086,6 +1141,54 @@ mod imp {
                         o.gateway[0], o.gateway[1], o.gateway[2], o.gateway[3],
                         gw_mac_src
                     );
+                }
+            }
+            // Round-4 DNS query: same endpoints discipline as ICMP —
+            // src = offered yiaddr, dst MAC = the (observed-preferred)
+            // gateway MAC SLIRP owns; dst ip = SLIRP's DNS relay
+            // 10.0.2.3, dport 53. A query that fails to build cannot be
+            // answered — flagged so the verdict says 'query-build'.
+            if !dns_txed && !dns_build_failed {
+                if let Some(o) = offer.as_ref() {
+                    let mut qbuf = [0u8; net::DNS_FRAME_MAX];
+                    match net::build_dns_query(
+                        &gw_mac,
+                        &mac,
+                        o.yiaddr,
+                        net::DNS_TXID,
+                        net::DNS_QUERY_NAME,
+                        &mut qbuf,
+                    ) {
+                        Some(qlen) => {
+                            unsafe {
+                                tx_submit(
+                                    win_virt,
+                                    net::TX_FRAME_OFF + net::TX_SLOT_DNS,
+                                    &qbuf[..qlen],
+                                    4,
+                                    tx_avail,
+                                );
+                            }
+                            tx_avail += 1;
+                            let _ = notify(bar_phys, tx_doorbell, net::NET_TX_QUEUE);
+                            dns_txed = true;
+                            // The reply transits the host resolver — widen
+                            // the drain window (still bounded).
+                            drain = RX_DRAIN_DNS_ITERS;
+                            crate::serial_println!(
+                                "[NET] dns query tx name={} dst={}.{}.{}.{}:{} sport={} txid={:#06x}",
+                                net::DNS_QUERY_NAME,
+                                net::SLIRP_DNS_IP[0], net::SLIRP_DNS_IP[1],
+                                net::SLIRP_DNS_IP[2], net::SLIRP_DNS_IP[3],
+                                net::DNS_SERVER_PORT,
+                                net::DNS_SRC_PORT,
+                                net::DNS_TXID
+                            );
+                        }
+                        None => {
+                            dns_build_failed = true;
+                        }
+                    }
                 }
             }
             if !arp_replied {
@@ -1176,9 +1279,10 @@ mod imp {
             );
             return;
         }
-        // Round-3 fail-closed verdicts: SKIP lines deliberately avoid the
-        // gated substrings ('dhcp offer', 'icmp echo-reply') so the
-        // profile can never false-pass on a missing proof.
+        // Fail-closed verdicts: SKIP lines deliberately avoid the
+        // gated substrings ('dhcp offer', 'icmp echo-reply', 'dns
+        // response rcode=') so the profile can never false-pass on a
+        // missing proof.
         if offer.is_none() {
             crate::serial_println!("[NET] dhcp SKIP reason=no-offer rx={}", rx_done);
         }
@@ -1188,6 +1292,41 @@ mod imp {
                 rx_done,
                 icmp_txed
             );
+        }
+        // Round-4 DNS verdict — printed post-loop so the marker's serial
+        // position is deterministic regardless of arrival order (a slow
+        // host-resolver reply can land after the ICMP line; the gate
+        // expects response → rx n=). 'dns response rcode='/'dns answer'
+        // are gated; the SKIP strings never contain them.
+        match &dns {
+            Some(d) => {
+                crate::serial_println!(
+                    "[NET] dns response rcode={} ancount={} qd={} txid={:#06x} from={}.{}.{}.{}",
+                    d.rcode,
+                    d.ancount,
+                    d.qdcount,
+                    d.txid,
+                    d.src_ip[0], d.src_ip[1], d.src_ip[2], d.src_ip[3]
+                );
+                if let Some(a) = &d.answer {
+                    let name = core::str::from_utf8(&a.name[..a.name_len])
+                        .unwrap_or("?");
+                    crate::serial_println!(
+                        "[NET] dns answer name={} ip={}.{}.{}.{}",
+                        name, a.ip[0], a.ip[1], a.ip[2], a.ip[3]
+                    );
+                }
+            }
+            None if dns_build_failed => {
+                crate::serial_println!("[NET] dns SKIP reason=query-build");
+            }
+            None => {
+                crate::serial_println!(
+                    "[NET] dns SKIP reason=no-response rx={} dns_txed={}",
+                    rx_done,
+                    dns_txed
+                );
+            }
         }
         // Final summary: total completions + first-frame identity.
         crate::serial_println!(
