@@ -6412,9 +6412,11 @@ const SPAWN_OP_NET_NC: u64 = 17;
 /// or a mid-op transport failure). The shell prints the contract text
 /// `net service unavailable`.
 const SPAWN_REPLY_NET_UNAVAILABLE: u64 = 20;
-/// init-CSpace slot of the net-session receive endpoint (sibling of the
-/// vfs session slot 2120).
-const CPTR_SPAWN_NET_ENDPOINT: u64 = 2121;
+/// init-CSpace slot of the net-session receive endpoint. Must be clear of
+/// the spawn-srv stack window (2100..2115) AND the GCP agent's 16-page
+/// stack window (2120..2135) — 2121 collided with the latter and made
+/// every HELLO fail. 2136 is the first slot above both.
+const CPTR_SPAWN_NET_ENDPOINT: u64 = 2136;
 const NET_OP_TIMEOUT_US: u64 = 30_000_000;
 const NET_LOOKUP_TIMEOUT_US: u64 = 3_000_000;
 /// `touch`: the name already exists on the mounted volume.

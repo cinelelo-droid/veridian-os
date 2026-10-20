@@ -150,6 +150,11 @@ param(
     [switch]$QemuDebug,            # pass -D/-d int,cpu_reset like run-qemu.ps1
     [ValidateRange(1,4)] [int]$Smp = 4,
     [switch]$ScriptedShell,
+    # Lane-19: run ONLY the -ExtraShellSteps battery (no built-in 81-step
+    # lane-01 workout). For focused component rows whose evidence is a
+    # handful of verbs — the netd row needs ping/nc, not a 10-minute
+    # replay of every shell regression step. Requires -ScriptedShell.
+    [switch]$ShellStepsOnly,
     [switch]$StorageD1,            # forward -StorageD1 to create-disk.ps1 (stage virtio-blk driver + vfs_server + D1 image)
     [string[]]$Profile = @(),      # composite rows from $GateProfiles ('all' = every row)
     [string[]]$CreateDiskArgs = @(),# extra args appended verbatim to create-disk.ps1 (row recipes)
@@ -1421,6 +1426,7 @@ $GateProfiles = [ordered]@{
         Smp            = 1
         CreateDiskArgs = @('-Netd')
         ScriptedShell  = $true
+        ShellStepsOnly = $true
         QemuTimeoutSec = 300
         BuildTimeoutSec = 420
         ExtraShellSteps = @(
@@ -1435,6 +1441,49 @@ $GateProfiles = [ordered]@{
         Advisory       = $true   # new row — promote after consecutive clean runs
         RequiresText   = 'create-disk.ps1 -Netd staging + kernel virtio-net-handoff + QEMU SLIRP user networking'
         Notes          = 'lane-19 first ring-3 net driver: fixed-slot net handoff, netd owns rx0/tx1 (DHCP/ARP/ICMP/UDP), net service registered as net, scripted shell ping/nc through the spawn-srv svc bridge'
+    }
+    # Lane-19 fail-closed: netd is staged but QEMU supplies NO virtio-net
+    # device. The kernel handoff prints SKIP, the loader's bind is refused
+    # (and tolerated), netd starts, finds no provisioned capability and
+    # exits cleanly; the shell verb must answer `net service unavailable`,
+    # never wedge. The ordered chain stops at the spawn line; the netd
+    # exit print races the loader's post-start print, so its presence is
+    # asserted from the serial log rather than in the ordered subsequence.
+    'netd-absent' = @{
+        KernelFeatures = 'virtio-net-handoff'
+        Markers        = @(
+            '[BOOT] VeridianOS Bootloader',
+            '[KERN] VeridianOS boot',
+            '[KERN] BootInfo validated',
+            '[KERN] Memory management initialized',
+            '[NET] virtio-net device not present: SKIP',
+            'VeridianOS Phase V: Userland Transition',
+            '[KERN] Found initramfs',
+            '[LOADER] Process spawned and scheduled',
+            '[SCHED] Scheduler started',
+            '[init] Initramfs loaded successfully at ring 3!',
+            "[init] Found and spawning 'registry.elf'",
+            "[init] Found and spawning 'llm_agent.elf'",
+            "[init] Found and spawning 'vision_agent.elf'",
+            "[init] Found and spawning 'netd.elf'",
+            '[loader] netd: no net handoff (clean-exit probe)'
+        )
+        QemuExtraArgs  = @(
+            '-machine', 'q35',
+            '-cpu', 'max',
+            '-device', 'intel-iommu,dma-translation=on'
+        )
+        Smp            = 1
+        CreateDiskArgs = @('-Netd')
+        ScriptedShell  = $true
+        ShellStepsOnly = $true
+        QemuTimeoutSec = 300
+        ExtraShellSteps = @(
+            'ping 10.0.2.2=>net service unavailable'
+        )
+        Advisory       = $true
+        RequiresText   = 'create-disk.ps1 -Netd staging + kernel virtio-net-handoff + NO net device'
+        Notes          = 'lane-19 fail-closed: no net BDF -> netd exits cleanly, ping answers net service unavailable (bounded, no wedge)'
     }
     'linux-guest-96m' = @{
         KernelFeatures = 'linux-guest-96m'
@@ -1686,6 +1735,7 @@ if ($Profile.Count -gt 0) {
                 if ($NoLock) { $rowCmd += " -NoLock" }
                 if ($QemuDebug) { $rowCmd += " -QemuDebug" }
                 if ($ScriptedShell -or $row.ScriptedShell) { $rowCmd += " -ScriptedShell" }
+                if ($ShellStepsOnly -or $row.ShellStepsOnly) { $rowCmd += " -ShellStepsOnly" }
                 # Rows may carry their own extra steps (storage-d2-shell's
                 # VFS verb battery) - CLI -ExtraShellSteps still prepends.
                 $rowSteps = @($ExtraShellSteps)
@@ -2085,6 +2135,11 @@ try {
             )
             $serialBuffer = New-Object byte[] 8192
             $shellPrompt = 'veridian> '
+            if ($ShellStepsOnly) {
+                # Focused rows start with an empty battery; the extra steps
+                # below are the whole session.
+                $shellSteps = @()
+            } else {
             $shellSteps = @(
                 @{ Command = ''; Expected = "`n" },
                 @{ Command = 'help'; Expected = 'Available commands:' },
@@ -2388,6 +2443,7 @@ try {
                 @{ Command = 'tasks'; Expected = 'run-spawned tasks' },
                 @{ Command = 'tasks'; Expected = 'last: spawn_exit exited' }
             )
+            }
             foreach ($specSet in $ExtraShellSteps) {
                 # Under `powershell -File`, comma-separated values arrive
                 # glued into ONE argv element ('a,b' not 'a' 'b') — split
