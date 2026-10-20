@@ -278,7 +278,10 @@ while ((Get-Date) -lt $overallDeadline) {
     if ($plen -ne 32) { Fail "OK response without 32-byte ExecResultPayload (plen=$plen)" }
     $r = $f[$poff..($f.Length - 1)]
     $rToken = Rd64 $r 0
-    $rExit = [int32](Rd32 $r 8)
+    # exit_code is a signed field: the stub always wires -1 (0xFFFFFFFF),
+    # and [int32]([uint32]0xFFFFFFFF) throws under EAP=Stop — reinterpret
+    # the raw bytes instead of casting the unsigned value.
+    $rExit = [System.BitConverter]::ToInt32($r, 8)
     $rTerm = Rd16 $r 12
     $rSignal = Rd16 $r 14
     $rErrno = Rd32 $r 16
