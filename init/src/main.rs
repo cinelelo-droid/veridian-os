@@ -9245,6 +9245,81 @@ fn shell_run_command(shell_shmem: *mut SharedBuffer, mut name_ptr: *const u8, mu
         return;
     }
 
+    // Arg-tail operator policy -- tighter than the wire ABI (which
+    // carries one page, SPAWN_ARGS_MAX = 4096): the staged tail is
+    // whitespace-tokenized by convention, so the count bound is over
+    // tokens. Consecutive spaces collapse semantically -- a
+    // zero-length token can never be produced, so "empty argument" is
+    // unrepresentable rather than an error case.
+    //   * total tail <= 96 bytes
+    //   * at most 8 space-separated tokens
+    //   * no shell metacharacters: ; | & < > ` $ ( ) " ' \ ! # plus
+    //     control bytes / TAB / DEL -- the child receives the tail
+    //     verbatim, so anything a real shell would parse is refused.
+    // LANE-03 restoration: this block was dropped by the integration
+    // merge (262c8cabd); the argv-validation gate steps in
+    // ci-boot-smoke.ps1 assert each refusal verbatim.
+    if arg_len > 96 {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"run: args too large (max 96 bytes)\r\n" as *const u8,
+            36,
+        );
+        return;
+    }
+    if arg_len > 0 {
+        let mut meta = false;
+        let mut tokens = 0usize;
+        let mut in_tok = false;
+        let mut ai = 0usize;
+        while ai < arg_len {
+            let c = unsafe { asm_read_u8((arg_ptr as usize + ai) as *const u8) };
+            let is_meta = c < 0x20
+                || c == 0x7f
+                || c == b';'
+                || c == b'|'
+                || c == b'&'
+                || c == b'<'
+                || c == b'>'
+                || c == b'`'
+                || c == b'$'
+                || c == b'('
+                || c == b')'
+                || c == b'"'
+                || c == b'\''
+                || c == b'\\'
+                || c == b'!'
+                || c == b'#';
+            if is_meta {
+                meta = true;
+                break;
+            }
+            if c == b' ' {
+                in_tok = false;
+            } else if !in_tok {
+                in_tok = true;
+                tokens += 1;
+            }
+            ai += 1;
+        }
+        if meta {
+            shell_write_str(
+                shell_shmem,
+                &raw const *b"run: bad args (metacharacter)\r\n" as *const u8,
+                31,
+            );
+            return;
+        }
+        if tokens > 8 {
+            shell_write_str(
+                shell_shmem,
+                &raw const *b"run: too many arguments (max 8)\r\n" as *const u8,
+                33,
+            );
+            return;
+        }
+    }
+
     // Arg tail bound: it rides through the svc page (4 KiB), the same
     // bound the server enforces (SPAWN_REPLY_ARGS_TOO_BIG).
     if arg_len > 4096 {
