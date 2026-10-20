@@ -295,6 +295,14 @@ pub mod arch {
                 MASKED_LINES.lock().clear();
             }
         }
+
+        /// Lane04 round-2: the production intercept-bitmap module is
+        /// mounted at crate root (`crate::intercept_bitmaps`); this
+        /// re-export resolves `crate::arch::x86_64::intercept_bitmaps`
+        /// the way the mounted `vm.rs` names it.
+        pub mod intercept_bitmaps {
+            pub use crate::intercept_bitmaps::*;
+        }
     }
 }
 
@@ -7303,6 +7311,14 @@ pub mod lane04_vmx_com2_tests;
 #[path = "../../../src/arch/x86_64/pit_accum.rs"]
 pub mod pit_accum;
 pub mod lane04_pit_accum_tests;
+
+// Lane 04 round-2: shared intercept-bitmap indexing — the same pure
+// module `vm.rs`'s §2.1 set_*_intercept arms program on real backends
+// (VmxInterceptBitmaps / SvmInterceptBitmaps) and the HostBitmaps test
+// seam drives. Same mounting contract as `pit_accum`.
+#[path = "../../../src/arch/x86_64/intercept_bitmaps.rs"]
+pub mod intercept_bitmaps;
+pub mod lane04_intercept_bitmap_tests;
 // Lane 09 (memory-mm): spawn OOM/exhaustion rollback — SpawnGuard
 // journal coverage in the loader, retype_into_slot watermark restore on
 // alloc/insert failure (real CapabilitySpace via #[path]), spawn_component
