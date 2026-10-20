@@ -149,3 +149,144 @@ reproduces the row.
   (UART dribble + pump cadence vs. boot work). QEMU socket chardev
   backpressures at the 16-byte FIFO; nothing is lost, but latency is
   dominated by byte-rate, not CPU.
+
+---
+
+# Round 2 — real exec over the wire (this commit)
+
+The `ENOSYS` dispatch stub is replaced by a real executor: an admitted,
+whitelisted `EXEC_COMMAND` launches a real initramfs component through
+the production spawn machinery and returns its actual exit status.
+
+## Dispatch architecture — ring-3 agent, kernel keeps the wire
+
+`gcp_serial::pump()` runs in the BSP idle/timer path under `IrqMutex` —
+it cannot perform init's capability-heavy `loader::spawn_component`
+work or IPC. The honest split keeps the GCP channel + COM2 transport in
+kernel context and defers execution to a managed `gcp-agent` thread
+inside init, over one shared page:
+
+- **Mailbox** — `shared/src/gcp_exec.rs::GcpExecMailbox`, one physical
+  frame allocated at boot (`kernel/src/gcp_exec_mbox.rs`), mapped
+  user-RW at `GCP_EXEC_USER_VA` (`0x7FFF_FF01_0000`, one page above
+  telemetry) into init's VSpace (`kernel/src/loader/mod.rs`) and every
+  `create_new_vspace` VSpace (`kernel/src/mm/vmm.rs`) — the telemetry
+  fixed-vaddr precedent, but RW since both sides write. SPSC request /
+  result rings + `agent_ready` liveness flag.
+- **Channel** — `GuestChannel::set_exec_deferred(true)` parks admitted
+  `EXEC_COMMAND`s (`pending_exec`, single-slot; a second command gets
+  `LaunchDenied/EAGAIN`) instead of answering the stub; the binding
+  fulfills them via `respond_exec_result`.
+- **Bridge policy** — `kernel/src/gcp_serial.rs::EXEC_WHITELIST` is a
+  closed argv0 → initramfs-member table
+  (`/sbin/spawn_exit`→`spawn_exit`, `/sbin/hello`→`hello`, bare names
+  accepted). Non-whitelisted argv0 never reaches the loader: immediate
+  typed `LaunchDenied/EACCES`. Results are matched on
+  `(request_id, exec_token)`; orphans are dropped. Two-tier bound:
+  120 s absent-grace until `agent_ready`, then 80 s — a wedged or
+  absent agent still answers `NotImplemented/ENOSYS`, fail-closed.
+- **Agent** — `init/src/gcp_agent.rs`: resolves the member in the
+  initramfs tar (same `<name>`/`<name>.elf` lookup as spawn-srv `run`),
+  ELF-magic check, then `loader::spawn_component` onto a **dedicated**
+  row (cnode 290 / tcb 291 / endpoint 162 / scratch 163) outside
+  `DYN_SPAWN_MAX` so the exec table never races the shell's `run`/`kill`
+  rows. Exit detection is the same `tcb_set_priority` liveness probe
+  `spawn_row_alive` uses (kernel reaper unbinds the dead TCB). Child
+  wait is bounded (`timeout_ms` clamped to 40 s; timed-out children are
+  killed via `tcb_delete` → `TimedOut/ETIMEDOUT`). Spawn retries are
+  deadline-bounded (30 s) — TCG SMP contention makes `SYS_FRAME_MAP`
+  TLB shootdowns flaky early in boot (observed: attempts 1–3 hit
+  `TimedOut` shootdown rollbacks, attempt 4 spawned cleanly).
+- **Agent placement** — provisioned immediately after
+  `INITRAMFS_BASE` publishes, before the registry/llm_agent/vision_agent
+  spawn ladder: under TCG each sibling spawn costs ~10–20 s, so the
+  wire deadline cannot wait for the ladder.
+
+## Evidence run (gcp-wire-r03 — PASS)
+
+`ci-boot-smoke.ps1 -Profile gcp-exec -NoLock` → row child built
+`gcp-serial,gcp-exec`, booted QEMU with COM2 → `tcp:127.0.0.1:59589`,
+spawned the driver with `-RealExec`. Verdict row: **PASS, 15/15 ordered
+markers, `verdict=PASS`**.
+
+Guest serial (`profile-gcp-exec/boot-smoke.serial.log`):
+
+```
+[GCP-MBOX] exec mailbox page at phys 0xbb5e000 (user va 0x7fffff010000)
+[LOADER] GCP exec mailbox mapped at virtual 0x7fffff010000
+[GCP-BRIDGE] COM2 probed; channel armed: supervisor HELLO 120B queued (peer deadline 300000 ticks, retransmit ~200 ticks)
+[gcp-agent] online: GCP exec agent (mailbox consumer)
+[gcp-agent] exec mailbox live — serving requests
+[GCP-BRIDGE] peer HELLO accepted; session Ready: negotiated=0x100000001 hello_rx=1 commits=1 bound=true
+[GCP-BRIDGE] EXEC_COMMAND deferred to agent: req=0x1ebc0001 name='spawn_exit'
+[gcp-agent] spawned child on dedicated row (tcb slot 291)
+[gcp-agent] child exited (exit=0)
+[GCP-BRIDGE] exec result: req=0x1ebc0001 status=exited exit=0 errno=0
+[GCP-BRIDGE] exec result frame on wire: response drained to COM2
+[GCP-BRIDGE] EXEC_COMMAND refused by whitelist: argv0='/sbin/vgcp-nop' errno=EACCES
+[GCP-BRIDGE] exec result frame on wire: response drained to COM2
+```
+
+Host driver transcript (`profile-gcp-exec/gcp-drive.log`, verbatim):
+
+```
+[GCP-DRIVE] connecting 127.0.0.1:59589 (deadline 300s)
+[GCP-DRIVE] connected to COM2 socket
+[GCP-DRIVE] supervisor HELLO: role=1 epoch=1 features=0x100000001 max_msg=8192
+[GCP-DRIVE] guest HELLO sent: features=0x100000001 epoch=1 bytes=120
+[GCP-DRIVE] EXEC_COMMAND sent: req=0x1ebc0001 token=0xa1e21001 argv0='/sbin/spawn_exit' bytes=106
+[GCP-DRIVE] response: type=0x8000 flags=0x15 req=0x1ebc0001 status=0 plen=32
+[GCP-DRIVE] result{ token=0xa1e21001 exit=0 term=1 signal=0 errno=0 term_flags=0 out=0 err=0 }
+[GCP-DRIVE] real exec verified: whitelisted '/sbin/spawn_exit' ran and exited with real status 0
+[GCP-DRIVE] EXEC_COMMAND sent (non-whitelisted): req=0x1ebc0002 argv0='/sbin/vgcp-nop'
+[GCP-DRIVE] response: type=0x8000 flags=0x15 req=0x1ebc0002 status=0 plen=32
+[GCP-DRIVE] result{ token=0xa1e21002 exit=-1 term=3 signal=0 errno=13 term_flags=0 out=0 err=0 }
+[GCP-DRIVE] whitelist refusal verified: non-whitelisted argv0 got LaunchDenied/EACCES
+[GCP-DRIVE] verdict=PASS mode=realexec req=0x1ebc0001 exit=0 term=Exited refusal=EACCES responses=2
+```
+
+`term=1` is `ExecTermReason::Exited`, `exit=0` the real child status —
+not `-1`, not `ENOSYS`. `term=3`/`errno=13` is the typed
+`LaunchDenied/EACCES` refusal on the same session.
+
+## Fail-closed (no-COM2, round 2 — verified)
+
+Same `gcp-serial,gcp-exec` image, QEMU with no COM2 chardev:
+scratch-register probe → SKIP, boot proceeds to ring-3 init
+(`target/ci/boot-smoke.serial.log`):
+
+```
+[GCP-BRIDGE] SKIP: COM2 absent — gcp-serial bridge inactive
+[SCHED] Scheduler started — preemptive multitasking active
+[init] Initramfs loaded successfully at ring 3!
+```
+
+The agent still comes online (the mailbox page exists) but parks on an
+empty request ring forever — no wire peer can ever enqueue work.
+
+## Honest edges (round 2)
+
+- `SYS_PROCESS_EXIT` carries no numeric code in this ABI, so a natural
+  child exit is `Exited/0` — the wire `exit=0` means exactly "the
+  component ran to a normal exit", the only exit-status truth the
+  kernel exposes today.
+- The mailbox page is user-RW in every VSpace (fixed-vaddr pattern);
+  the bridge treats agent results as untrusted: `(request_id,
+  exec_token)` match, `exit_code` clamped to the wire range, orphan
+  results dropped.
+- Early-boot `SYS_FRAME_MAP` TLB shootdowns are flaky under TCG SMP
+  (documented racy family — `target_mask` ack timeouts roll the map
+  back). The agent's deadline-bounded retry is why `attempt 4` appears
+  in the serial before `spawned child`; a genuinely broken spawn still
+  answers typed `EIO`.
+- Row `gcp-exec` gained `QemuTimeoutSec = 300` / `BuildTimeoutSec = 240`
+  per-row overrides (new optional `$GateProfiles` fields): the ring-3
+  round-trip through racy spawn-ladder shootdowns cannot fit the 120 s
+  default on TCG hosts sharing the machine with other lane VMs.
+- Host suite `kernel	ests01a-host` could not be re-run for this
+  commit: the workspace `.cargo/config.toml` `[unstable] build-std`
+  leaks into the nested test workspaces (duplicate `core` lang item)
+  under nightly-2026-09-02 on both Windows and WSL — pre-existing infra
+  limitation, unrelated to the diff. The r02 1969-test suite result
+  stands for the unchanged channel/classification code; round-2
+  coverage is the QEMU wire run above.

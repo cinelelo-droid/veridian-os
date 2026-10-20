@@ -929,6 +929,43 @@ pub fn create_new_vspace(color: Option<usize>) -> Option<PhysAddr> {
                 return None;
             }
         }
+
+        // Lane-05 round-2: GCP exec mailbox page, user-RW at
+        // GCP_EXEC_USER_VA (one page above telemetry). Unlike telemetry
+        // this page is RW — the init-side agent writes exec results into
+        // it. Only present when the `gcp-serial` build allocated the
+        // frame at boot; `phys_frame()==0` means nothing to map. The
+        // whole arm compiles out without `gcp-exec` (the shared
+        // `gcp_exec` module is itself feature-gated).
+        #[cfg(feature = "gcp-exec")]
+        let gcp_mbox_phys = crate::gcp_exec_mbox::phys_frame();
+        #[cfg(feature = "gcp-exec")]
+        if gcp_mbox_phys != 0 {
+            let mut vspace_mgr =
+                PageTableManager::new_for_process(new_pml4_phys).with_color(color);
+            let gcp_user_va = veridian_shared::gcp_exec::GCP_EXEC_USER_VA;
+            let pte_flags = PageFlags::PRESENT
+                | PageFlags::USER
+                | PageFlags::WRITABLE
+                | PageFlags::NO_EXECUTE;
+            if vspace_mgr
+                .map_page(
+                    VirtAddr(gcp_user_va),
+                    crate::mm::address::PhysAddr::new(gcp_mbox_phys),
+                    pte_flags,
+                )
+                .is_err()
+            {
+                // Same discipline as the telemetry arm above: a ring-3
+                // reachable allocation boundary must refuse the VSpace,
+                // never panic on partial page-table state.
+                crate::serial_println!(
+                    "[VMM] create_new_vspace: gcp-exec mailbox map page-table OOM — refusing VSpace"
+                );
+                let _ = destroy_vspace(new_pml4_phys);
+                return None;
+            }
+        }
     }
 
     crate::serial_println!(

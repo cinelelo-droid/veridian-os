@@ -616,32 +616,35 @@ $MarkerProfiles = [ordered]@{
         '[SCHED] Scheduler started',
         '[init] Initramfs loaded successfully at ring 3!'
     )
-    # gcp-exec (lane-05): the QEMU wire demo — kernel built with
+    # gcp-exec (lane-05 round-2): the QEMU wire demo — kernel built with
     # gcp-serial,gcp-exec, COM2 bound to a TCP chardev, and the host-side
-    # tools\gcp-bridge-drive.ps1 driving HELLO + one EXEC_COMMAND over the
-    # wire. Ordering is causal and STRICT: the bridge arms between
-    # loader-spawn and scheduler-start in kmain; the exchange itself is
-    # guest-HELLO -> peer-HELLO -> dispatch -> result-on-wire. The chain
-    # deliberately ENDS at the wire markers: the ring-3 init prints race
-    # the exchange (the UART dribbles ~224 B at 115200 across pump ticks
-    # while init spawns concurrently — observed: HELLO-accepted landed
-    # AFTER 'llm_agent.elf'), so no init marker can be ordered against
-    # them honestly. Post-exchange liveness + the reply-ledger contract
-    # (one correlated response, NotImplemented/ENOSYS) are asserted
-    # host-side by -GcpDrive's 'verdict=PASS' gate. A feature-off or
-    # no-driver boot stalls at marker 10 instead of false-passing.
+    # tools\gcp-bridge-drive.ps1 driving HELLO + EXEC_COMMAND over the
+    # wire. Round 2 makes exec REAL: the admitted whitelisted command is
+    # deferred through the kernel<->init mailbox to the ring-3 gcp-agent,
+    # which spawns the initramfs binary via the normal spawn path and
+    # reports the true child exit status. Ordering is causal and STRICT:
+    # mailbox page -> bridge armed -> HELLO -> deferred dispatch ->
+    # agent child exit -> status=exited exit=0 -> result on wire. The
+    # reply-ledger contract (one correlated response, Exited/exit=0 for
+    # the whitelisted argv0, typed EACCES refusal for a non-whitelisted
+    # argv0 on the same session) is asserted host-side by -GcpDrive's
+    # 'verdict=PASS' gate (-RealExec). A feature-off boot stalls at the
+    # mailbox/armed markers instead of false-passing.
     'gcp-exec'        = @(
         '[BOOT] VeridianOS Bootloader',
         '[KERN] VeridianOS boot',
         '[KERN] BootInfo validated',
         '[KERN] Memory management initialized',
+        '[GCP-MBOX] exec mailbox page at phys',
         'VeridianOS Phase V: Userland Transition',
         '[KERN] Found initramfs',
         '[LOADER] Process spawned and scheduled',
         '[GCP-BRIDGE] COM2 probed; channel armed',
         '[SCHED] Scheduler started',
         '[GCP-BRIDGE] peer HELLO accepted; session Ready',
-        '[GCP-BRIDGE] EXEC_COMMAND dispatched: ENOSYS ExecResult queued',
+        '[GCP-BRIDGE] EXEC_COMMAND deferred to agent',
+        '[gcp-agent] child exited',
+        'status=exited exit=0',
         '[GCP-BRIDGE] exec result frame on wire'
     )
 }
@@ -1161,10 +1164,12 @@ $GateProfiles = [ordered]@{
         KernelFeatures = 'gcp-serial,gcp-exec'
         Markers        = @('gcp-exec')
         QemuExtraArgs  = @()
+        QemuTimeoutSec = 300   # TCG: ring-3 exec round-trip (agent spawn + child exit) races multi-minute boot; 120 s starves the marker chain
+        BuildTimeoutSec = 240  # gcp-serial,gcp-exec kernel + initramfs staging exceeds the 120 s default on TCG hosts
         GcpDrive       = $true   # child run gets -GcpDrive: COM2 -> TCP chardev + gcp-bridge-drive.ps1 host peer
         Advisory       = $true   # first wire run on this lane; promote to blocking once evidence lands
         RequiresText   = "tools/gcp-bridge-drive.ps1 host driver + kernel 'gcp-serial' feature (lane05)"
-        Notes          = 'GCP over QEMU wire: COM2 chardev bridge, HELLO handshake + one EXEC_COMMAND driven host-side; exec dispatch is the deterministic ENOSYS stub (EVIDENCE-gcp-bridge.md)'
+        Notes          = 'GCP over QEMU wire round 2: COM2 chardev bridge, HELLO + EXEC_COMMAND driven host-side; whitelisted argv0 runs via the ring-3 gcp-agent/spawn path and returns real exit=0, non-whitelisted argv0 gets typed EACCES refusal on the same session (EVIDENCE-gcp-bridge.md)'
     }
 }
 
@@ -1348,6 +1353,13 @@ if ($Profile.Count -gt 0) {
             if ($null -eq $rowExit) {
                 # -- Child gate invocation ----------------------------------
                 $rowSmp = if ($row.Contains('Smp') -and $row.Smp) { [int]$row.Smp } else { $Smp }
+                # Optional per-row QEMU/build cap overrides — TCG rows whose
+                # marker chain races multi-minute boot work (the gcp-exec
+                # wire demo waits on a ring-3 exec round-trip through
+                # racy spawn-ladder TLB shootdowns) need a wider window
+                # than the default 120 s without inflating every row.
+                $rowQemuTimeout = if ($row.Contains('QemuTimeoutSec') -and $row.QemuTimeoutSec) { [int]$row.QemuTimeoutSec } else { $QemuTimeoutSec }
+                $rowBuildTimeout = if ($row.Contains('BuildTimeoutSec') -and $row.BuildTimeoutSec) { [int]$row.BuildTimeoutSec } else { $BuildTimeoutSec }
                 $exitFile = Join-Path $rowDir "row.exitcode"
                 $rowOut = Join-Path $rowDir "row.stdout.txt"
                 $rowErr = Join-Path $rowDir "row.stderr.txt"
@@ -1356,7 +1368,7 @@ if ($Profile.Count -gt 0) {
                 # (PS5.1 Start-Process -PassThru reports an empty ExitCode).
                 $rowCmd = "& '" + ($childScript -replace "'", "''") + "'" +
                     " -BuildMode '" + ($BuildMode -replace "'", "''") + "'" +
-                    " -BuildTimeoutSec $BuildTimeoutSec -QemuTimeoutSec $QemuTimeoutSec" +
+                    " -BuildTimeoutSec $rowBuildTimeout -QemuTimeoutSec $rowQemuTimeout" +
                     " -LockTimeoutSec $LockTimeoutSec -LockStaleSec $LockStaleSec" +
                     " -LogDir '" + ($rowDir -replace "'", "''") + "'" +
                     " -Smp $rowSmp" +
@@ -1393,7 +1405,7 @@ if ($Profile.Count -gt 0) {
                 # Parent-side bound: build cap + qemu cap + both lock waits +
                 # process/teardown slack. Rows are self-bounded inside; this
                 # only fires if the child itself wedges.
-                $rowBoundSec = $BuildTimeoutSec + $QemuTimeoutSec + (2 * $LockTimeoutSec) + 180
+                $rowBoundSec = $rowBuildTimeout + $rowQemuTimeout + (2 * $LockTimeoutSec) + 180
                 Write-Ci ("  child bound: {0}s (build+queue+2xlock+slack)" -f $rowBoundSec) "DarkGray"
                 Write-Ci ("  cmd: " + $rowCmd) "DarkGray"
                 $proc = Start-Process -FilePath "powershell.exe" `
@@ -2115,10 +2127,12 @@ try {
         # -- GCP wire driver (lane-05) --------------------------------------
         # The guest's COM2 chardev is listening from launch (wait=off); the
         # driver connects, waits for the bridge-armed HELLO (bounded by
-        # -DeadlineSec = the same QEMU cap), answers HELLO, sends one
-        # EXEC_COMMAND, and validates the reply ledger — PASS requires the
-        # kernel's gcp-exec ENOSYS stub verdict. Its own transcript lands in
-        # $gcpDriveLog; the bridge's serial markers land on the boot stream.
+        # -DeadlineSec = the same QEMU cap), answers HELLO, sends a
+        # whitelisted EXEC_COMMAND plus a non-whitelisted probe, and
+        # validates the reply ledger — PASS requires term=Exited exit=0 on
+        # the whitelisted token and a typed refusal on the other
+        # (-RealExec). Its own transcript lands in $gcpDriveLog; the
+        # bridge's serial markers land on the boot stream.
         if ($GcpDrive) {
             Remove-Item -LiteralPath $gcpDriveLog -Force -ErrorAction SilentlyContinue
             $gcpDriveProc = Start-Process -FilePath "powershell.exe" `
@@ -2126,6 +2140,7 @@ try {
                                 "-File", $gcpDriveScript,
                                 "-Port", "$GcpPort",
                                 "-DeadlineSec", "$QemuTimeoutSec",
+                                "-RealExec",
                                 "-Log", $gcpDriveLog) `
                 -WorkingDirectory $ProjectRoot `
                 -PassThru -NoNewWindow

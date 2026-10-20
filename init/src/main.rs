@@ -30,6 +30,7 @@ use veridian_shared::syscall_abi::*;
 
 mod dynrows;
 mod elfplan;
+mod gcp_agent;
 mod loader;
 mod registry_srv;
 mod spawn_report;
@@ -2874,6 +2875,46 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
             // <name>` lookups for the life of the boot.
             INITRAMFS_BASE.store(initramfs_ptr as u64, Ordering::Release);
             INITRAMFS_LEN.store(initramfs_size as u64, Ordering::Release);
+
+            // Lane-05 round-2 GCP exec agent: managed thread inside init
+            // that consumes EXEC_COMMAND spawn requests the kernel's
+            // COM2 bridge pushes onto the shared mailbox page
+            // (GCP_EXEC_USER_VA) and reports real child exit status back.
+            // Started HERE — before the service-spawn ladder below —
+            // because each component spawn costs ~10-20 s under TCG and
+            // the wire exec deadline cannot wait for all of them. Needs
+            // INITRAMFS_BASE (set above) for member resolution; the rest
+            // is stack/TCB plumbing identical to spawn-srv's discipline.
+            // Self-parks on feature-off kernels (mailbox probe).
+            let mut gcp_stack_ok = true;
+            let mut gpi = 0u64;
+            while gpi < gcp_agent::GCP_AGENT_STACK_PAGES {
+                let slot = gcp_agent::CPTR_GCP_STACK_FRAME_BASE + gpi;
+                let vaddr = gcp_agent::GCP_AGENT_STACK_VADDR + gpi * 4096;
+                if retype_phase6_frame(slot) == u64::MAX
+                    || frame_map(slot, vaddr, FRAME_MAP_WRITE) == u64::MAX
+                {
+                    gcp_stack_ok = false;
+                    break;
+                }
+                gpi += 1;
+            }
+            let gcp_agent_ok = gcp_stack_ok
+                && retype_tcb(gcp_agent::CPTR_GCP_AGENT_TCB) != u64::MAX
+                && tcb_create(gcp_agent::CPTR_GCP_AGENT_TCB, 0) != u64::MAX
+                && tcb_configure(
+                    gcp_agent::CPTR_GCP_AGENT_TCB,
+                    gcp_agent::gcp_agent_entry as *const () as u64,
+                    gcp_agent::GCP_AGENT_STACK_VADDR + gcp_agent::GCP_AGENT_STACK_PAGES * 4096,
+                    0, // inherit init VSpace (mailbox page maps there on gcp-serial builds)
+                    0, // inherit init CSpace
+                ) != u64::MAX
+                && tcb_start(gcp_agent::CPTR_GCP_AGENT_TCB) != u64::MAX;
+            if gcp_agent_ok {
+                print("[init] GCP exec agent spawned (mailbox consumer)\n");
+            } else {
+                print("[init] WARNING: GCP exec agent spawn failed; wire exec unavailable\n");
+            }
 
             // Create the Registry Endpoint
             if crate::runtime::retype_endpoint(crate::runtime::CPTR_REGISTRY_ENDPOINT) == u64::MAX {
@@ -9896,6 +9937,11 @@ fn validate_console_and_shell() -> bool {
     } else {
         print("[init] WARNING: serial input driver spawn failed; PS/2-only input\n");
     }
+
+    // (Lane-05 round-2: the GCP exec agent is provisioned much earlier —
+    // right after INITRAMFS_BASE publishes — because the wire deadline
+    // cannot wait for the ~10-20 s-per-component spawn ladder that
+    // follows this point under TCG.)
 
     #[cfg(not(feature = "boot-self-tests"))]
     {
