@@ -36,6 +36,7 @@ mod loader;
 mod registry_srv;
 mod spawn_report;
 mod tar;
+mod vfsrun;
 
 unsafe extern "C" {
     static __rodata_start: u8;
@@ -6332,9 +6333,11 @@ const SPAWN_REPLY_DATA: u64 = 1 << 63;
 // client side (a lookup-bound endpoint plus a receive endpoint for
 // the HELLO reply channel), so the ring-3 shell keeps its single
 // slot-12 cap — no new capabilities ever enter the shell CSpace.
-// `run` deliberately stays on the initramfs registry; when no `vfs`
-// service exists (a storage-less boot) `ls`/`cat`/`hexdump` fall
-// back to their initramfs view so a plain profile keeps working.
+// `run` prefers the initramfs registry; on a registry miss with a
+// resolved `vfs` endpoint it probes the mounted volume (lane-20),
+// and `run vfs:NAME` is volume-only. When no `vfs` service exists
+// (a storage-less boot) the read verbs fall back to their initramfs
+// view so a plain profile keeps working.
 /// `ls`: enumerate the MOUNTED volume via D3_VFS_LIST; the reply is a
 /// chunk stream of fixed 80-byte records — serialized into the svc
 /// page as the same `  <size>  <name>` row shape the initramfs table
@@ -6394,6 +6397,17 @@ const SPAWN_REPLY_VFS_READONLY: u64 = 18;
 /// `write`: the name was absent, so the op created the entry sized
 /// to the payload — distinct from OK so the shell can say so.
 const SPAWN_REPLY_VFS_CREATED: u64 = 19;
+/// `run vfs:NAME`: the `vfs` service could not be reached (no
+/// registered service, dead binding, or a mid-transport failure) --
+/// the explicit prefix demanded volume resolution, so there is no
+/// initramfs fallback to offer. The plain-name auto-fallback never
+/// answers this: it degrades to the registry verdict instead.
+const SPAWN_REPLY_VFS_RUN_UNAVAILABLE: u64 = 20;
+/// `run vfs:NAME`: the name does not resolve on the mounted volume
+/// (D3_VFS_STAT miss). Distinct from SPAWN_REPLY_NOT_FOUND (1) so the
+/// shell can say WHERE the miss happened; the plain-name fallback
+/// keeps code 1 for a joint registry+volume miss.
+const SPAWN_REPLY_VFS_RUN_NOT_FOUND: u64 = 21;
 /// init-CSpace slot of the spawn-srv VFS receive endpoint — minted
 /// once from the frame untyped (bootstrap untyped is at watermark).
 /// Slot 2120 sits above the spawn stack window (2100..2116) and
@@ -6419,6 +6433,16 @@ const VFS_OPEN_WRITE: u64 = 0x0002;
 static mut SPAWN_VFS_EP: u64 = 0; // 0 = unresolved; endpoint from the registry reply
 static mut SPAWN_VFS_SESSION_READY: bool = false; // CPTR_SPAWN_VFS_ENDPOINT minted
 static mut VFS_IO_BUF: [u8; VFS_IO_BUF_LEN] = [0; VFS_IO_BUF_LEN];
+/// `run`-from-VFS staging (lane-20): the WHOLE image is streamed here
+/// before `spawn_component` parses it -- no paging-in, no cache (see
+/// `vfsrun::VFS_RUN_IMAGE_CAP`). Not `VFS_IO_BUF`: cat/hexdump keep
+/// their own staging, and a spawn-sized buffer must not steal their
+/// span. The extra chunk stride mirrors `VFS_IO_BUF_LEN` -- the wire's
+/// zero-padded tail chunk overruns a partial final read by up to
+/// `D3_CHUNK_BYTES`, and the splice bounds-check refuses a dst that
+/// cannot hold it (a torn-stream verdict otherwise).
+static mut VFS_RUN_BUF: [u8; vfsrun::VFS_RUN_IMAGE_CAP + d3::D3_CHUNK_BYTES] =
+    [0; vfsrun::VFS_RUN_IMAGE_CAP + d3::D3_CHUNK_BYTES];
 /// vaddr in both VSpaces. The IPC reply carries the byte count
 /// (SPAWN_REPLY_DATA|len), so a full listing costs exactly one SYS_CALL
 /// round-trip — the reply direction carries word0+label only, no extra
@@ -6948,22 +6972,39 @@ fn spawn_op_run(out: &RecvOutput) -> u64 {
 
     // Sanitize: printable component names only — letters, digits, and
     // `_ . -`; no path separators, no leading dot, bounded length.
-    if name_len == 0 || name_len > SPAWN_NAME_MAX || name[0] == b'.' {
-        print("[spawn-srv] rejected empty/oversized/dot-leading name\n");
-        return SPAWN_REPLY_BAD_NAME;
+    // Lane-20: a leading `vfs:` names the MOUNTED VOLUME explicitly --
+    // strip the prefix before validation (the colon is illegal inside
+    // a component name) and skip the initramfs registry entirely. A
+    // plain name keeps registry-first order and falls back to the
+    // mounted volume only when the registry lookup misses.
+    let explicit_vfs = vfsrun::strip_vfs_prefix(&name[..name_len]).is_some();
+    if explicit_vfs {
+        let rest = &name[vfsrun::VFS_PREFIX.len()..name_len];
+        if !vfsrun::vfs_name_ok(rest, vfsrun::VFS_NAME_WIRE_MAX) {
+            print("[spawn-srv] rejected vfs: name (charset/length)\n");
+            return SPAWN_REPLY_BAD_NAME;
+        }
+    } else {
+        if name_len == 0 || name_len > SPAWN_NAME_MAX || name[0] == b'.' {
+            print("[spawn-srv] rejected empty/oversized/dot-leading name\n");
+            return SPAWN_REPLY_BAD_NAME;
+        }
+        for i in 0..name_len {
+            let c = name[i];
+            let ok = c.is_ascii_alphanumeric() || c == b'_' || c == b'.' || c == b'-';
+            if !ok {
+                print("[spawn-srv] rejected name with illegal byte\n");
+                return SPAWN_REPLY_BAD_NAME;
+            }
+        }
     }
     // Snapshot the requested name length NOW for the task table: the
     // `<name>.elf` fallback below mutates `name`, and the row should
-    // record what the user typed, not the resolved filename.
+    // record what the user typed, not the resolved filename. The vfs
+    // leg records the typed form INCLUDING the `vfs:` prefix (the row
+    // shows what the operator asked for); its post-prefix name was
+    // validated against the D3 ServiceName bound above.
     let typed_name_len = name_len;
-    for i in 0..name_len {
-        let c = name[i];
-        let ok = c.is_ascii_alphanumeric() || c == b'_' || c == b'.' || c == b'-';
-        if !ok {
-            print("[spawn-srv] rejected name with illegal byte\n");
-            return SPAWN_REPLY_BAD_NAME;
-        }
-    }
 
     // Arg tail: word7 carries the staged byte count; the bytes sit at
     // the head of the svc page (the same span `ls`/`tasks` replies
@@ -6992,6 +7033,18 @@ fn spawn_op_run(out: &RecvOutput) -> u64 {
     } else {
         &[]
     };
+
+    // Volume-only leg: the prefix demanded the mounted volume, so the
+    // registry is never consulted (the typed name keeps the prefix for
+    // the task row).
+    if explicit_vfs {
+        return spawn_op_run_vfs(
+            &name[vfsrun::VFS_PREFIX.len()..name_len],
+            argv,
+            &name[..typed_name_len],
+            true,
+        );
+    }
 
     let base = INITRAMFS_BASE.load(Ordering::Acquire);
     let len = INITRAMFS_LEN.load(Ordering::Acquire);
@@ -7025,19 +7078,35 @@ fn spawn_op_run(out: &RecvOutput) -> u64 {
     };
 
     let Some(elf_data) = elf_data else {
+        // Lane-20 auto-fallback: the registry lookup missed. When a
+        // `vfs` service endpoint is cached (idle-sweep resolution),
+        // probe the mounted volume with the typed name (the `<name>.elf`
+        // suffix above extends past name_len and is a registry
+        // convention, not a volume one). Unresolved or unreachable
+        // degrades to the registry-only verdict, so a storage-less boot
+        // answers exactly as before.
+        if vfs_ep() != 0 {
+            return spawn_op_run_vfs(&name[..name_len], argv, &name[..typed_name_len], false);
+        }
         print("[spawn-srv] component not found in initramfs registry\n");
         return SPAWN_REPLY_NOT_FOUND;
     };
-    if elf_data.len() < 4
-        || elf_data[0] != 0x7F
-        || elf_data[1] != b'E'
-        || elf_data[2] != b'L'
-        || elf_data[3] != b'F'
-    {
+    if !vfsrun::elf_magic_ok(elf_data) {
         print("[spawn-srv] named file is not an ELF\n");
         return SPAWN_REPLY_NOT_ELF;
     }
 
+    spawn_dyn_component(elf_data, &name[..typed_name_len], argv)
+}
+
+/// Shared dynamic-spawn tail for both `run` sources -- the initramfs
+/// registry (lane-03) and the mounted VFS (lane-20): allocates the
+/// lowest FREE dynamic row (a killed or exited row is handed out
+/// again), hands the image to `loader::spawn_component` with the SAME
+/// argv/reap/row lifecycle, and records the row only after a
+/// successful spawn. The caller owns lookup + the ELF pre-gate; this
+/// owns the lifecycle.
+fn spawn_dyn_component(elf_data: &[u8], typed_name: &[u8], argv: &[u8]) -> u64 {
     // Allocate a dynamic-spawn row — REUSABLE: the lowest FREE index
     // wins, so a killed or exited row is handed out again.
     let Some(row) = (unsafe { (*(&raw const DYN_TASKS)).alloc_row() }) else {
@@ -7083,13 +7152,146 @@ fn spawn_op_run(out: &RecvOutput) -> u64 {
     // Record the row AFTER a successful spawn — the table then never
     // advertises a LIVE row whose thread does not exist.
     unsafe {
-        (*(&raw mut DYN_TASKS)).mark_live(row as usize, &name[..typed_name_len], argv);
+        (*(&raw mut DYN_TASKS)).mark_live(row as usize, typed_name, argv);
     }
     print("[spawn-srv] spawned row ");
     print_u64(row);
     print(" component via `run`\n");
     SPAWN_REPLY_OK
 }
+
+/// `run`'s VFS leg (lane-20): resolve `name` on the MOUNTED volume via
+/// D3 STAT + OPEN(READ) + looped READs, stream the FULL image into
+/// `VFS_RUN_BUF`, then spawn through the shared dynamic lifecycle.
+/// `explicit` = the caller typed `vfs:NAME` (volume-only semantics:
+/// every lookup-level failure is a typed volume refusal). The plain
+/// name auto-fallback (`explicit == false`) degrades lookup-level
+/// misses and unavailability to the registry verdict -- the initramfs
+/// lookup already answered NOT_FOUND -- while a file that RESOLVED
+/// but failed staging or spawning refuses with its own code either
+/// way. Bounds: the transfer is gated on the declared length before
+/// the OPEN ([`vfsrun::image_cap_ok`]), each READ is clamped to the
+/// server's single-reply FILE_BUF ([`vfsrun::next_read_len`]), a torn
+/// chunk stream or a short served read refuses the whole image.
+fn spawn_op_run_vfs(name: &[u8], argv: &[u8], typed_name: &[u8], explicit: bool) -> u64 {
+    let ep = vfs_connect();
+    if ep == u64::MAX {
+        print("[spawn-srv] vfs-run: vfs service unavailable\n");
+        return if explicit {
+            SPAWN_REPLY_VFS_RUN_UNAVAILABLE
+        } else {
+            SPAWN_REPLY_NOT_FOUND
+        };
+    }
+    let nw = vfs_name_words(name);
+    let (tag, declared, _) = vfs_stat(ep, &nw);
+    if tag == d3::D3_OP_ERR {
+        print("[spawn-srv] vfs-run: name miss on mounted volume\n");
+        return if explicit {
+            SPAWN_REPLY_VFS_RUN_NOT_FOUND
+        } else {
+            SPAWN_REPLY_NOT_FOUND
+        };
+    }
+    if tag != d3::D3_VFS_STAT {
+        vfs_drop();
+        print("[spawn-srv] vfs-run: stat transport failure\n");
+        return if explicit {
+            SPAWN_REPLY_VFS_RUN_UNAVAILABLE
+        } else {
+            SPAWN_REPLY_NOT_FOUND
+        };
+    }
+    if !vfsrun::image_cap_ok(declared) {
+        print("[spawn-srv] vfs-run: declared size past staging cap declared=");
+        print_u64(declared);
+        print(" cap=");
+        print_u64(vfsrun::VFS_RUN_IMAGE_CAP as u64);
+        print("\n");
+        return SPAWN_REPLY_TOO_BIG;
+    }
+    // OPEN(name, READ) -- the reply word carries the handle.
+    let omsg = [d3::D3_VFS_OPEN, nw[0], nw[1], nw[2], nw[3], VFS_OPEN_READ];
+    if vfs_svc_send(ep, &omsg) != 0 {
+        vfs_drop();
+        print("[spawn-srv] vfs-run: open send failure\n");
+        return if explicit {
+            SPAWN_REPLY_VFS_RUN_UNAVAILABLE
+        } else {
+            SPAWN_REPLY_NOT_FOUND
+        };
+    }
+    let mut rx = RecvOutput::new();
+    let handle = vfs_svc_recv(&mut rx);
+    if handle == d3::D3_OP_ERR {
+        print("[spawn-srv] vfs-run: open refused\n");
+        return if explicit {
+            SPAWN_REPLY_VFS_RUN_NOT_FOUND
+        } else {
+            SPAWN_REPLY_NOT_FOUND
+        };
+    }
+    if handle >= u64::MAX - 2 {
+        vfs_drop();
+        print("[spawn-srv] vfs-run: open transport failure\n");
+        return if explicit {
+            SPAWN_REPLY_VFS_RUN_UNAVAILABLE
+        } else {
+            SPAWN_REPLY_NOT_FOUND
+        };
+    }
+    // Stream the whole image: sequential READs, each clamped to the
+    // server's single-reply FILE_BUF; the D3 handle offset advances by
+    // every served read, so chunk offsets restarting at 0 per reply
+    // splice cleanly at the running cursor. The dst slice carries the
+    // zero-pad tail stride (see VFS_RUN_BUF).
+    let buf = unsafe { &mut *(&raw mut VFS_RUN_BUF) };
+    let want = declared as usize;
+    let mut got = 0usize;
+    while got < want {
+        let chunk = vfsrun::next_read_len(want - got);
+        let rmsg = [d3::D3_VFS_READ, handle, chunk as u64];
+        if vfs_svc_send(ep, &rmsg) != 0 {
+            vfs_close_quiet(ep, handle);
+            vfs_drop();
+            print("[spawn-srv] vfs-run: read send failure at offset ");
+            print_u64(got as u64);
+            print("\n");
+            return SPAWN_REPLY_SPAWN_FAILED;
+        }
+        let received = vfs_recv_chunk_stream(&mut buf[got..got + chunk + d3::D3_CHUNK_BYTES]);
+        if received == u64::MAX {
+            vfs_close_quiet(ep, handle);
+            vfs_drop();
+            print("[spawn-srv] vfs-run: torn chunk stream at offset ");
+            print_u64(got as u64);
+            print("\n");
+            return SPAWN_REPLY_SPAWN_FAILED;
+        }
+        let served = core::cmp::min(received as usize, chunk);
+        if served == 0 {
+            vfs_close_quiet(ep, handle);
+            vfs_drop();
+            print("[spawn-srv] vfs-run: short image served=");
+            print_u64(got as u64);
+            print(" declared=");
+            print_u64(declared);
+            print("\n");
+            return SPAWN_REPLY_SPAWN_FAILED;
+        }
+        got += served;
+    }
+    vfs_close_quiet(ep, handle);
+    print("[spawn-srv] vfs-run: staged ");
+    print_u64(got as u64);
+    print(" bytes from mounted volume\n");
+    if !vfsrun::elf_magic_ok(&buf[..got]) {
+        print("[spawn-srv] vfs-run: named volume entry is not an ELF\n");
+        return SPAWN_REPLY_NOT_ELF;
+    }
+    spawn_dyn_component(&buf[..got], typed_name, argv)
+}
+
 
 /// component names only — letters, digits, and `_ . -`; no path
 /// separators, no leading dot, bounded length. Returns the name length;
@@ -8977,8 +9179,17 @@ fn shell_run_command(shell_shmem: *mut SharedBuffer, mut name_ptr: *const u8, mu
     // of burning an IPC round-trip for a reply the server would reject
     // with the same verdict. The head can contain no space by now —
     // the first-space split above split it into the arg tail.
+    // Lane-20: `run vfs:NAME` -- the colon is legal ONLY at index 3 of
+    // a literal lowercase `vfs:` head; every other byte must pass the
+    // component charset. The server strips the prefix and resolves
+    // the rest on the mounted volume (a plain name never sees one).
+    let vfs_prefix = name_len >= 4
+        && unsafe { asm_read_u8(name_ptr) } == b'v'
+        && unsafe { asm_read_u8((name_ptr as usize + 1) as *const u8) } == b'f'
+        && unsafe { asm_read_u8((name_ptr as usize + 2) as *const u8) } == b's'
+        && unsafe { asm_read_u8((name_ptr as usize + 3) as *const u8) } == b':';
     let mut illegal = false;
-    let mut i = 0usize;
+    let mut i = if vfs_prefix { 4usize } else { 0usize };
     while i < name_len {
         let c = unsafe { asm_read_u8((name_ptr as usize + i) as *const u8) };
         let ok = (c >= b'a' && c <= b'z')
@@ -9150,6 +9361,34 @@ fn shell_run_command(shell_shmem: *mut SharedBuffer, mut name_ptr: *const u8, mu
             shell_shmem,
             &raw const *b"run: args too long (max 4096 bytes)\r\n" as *const u8,
             37,
+        );
+    } else if reply == 10 {
+        // SPAWN_REPLY_TOO_BIG -- the volume entry's declared length
+        // exceeds the vfs-run staging cap (vfsrun::VFS_RUN_IMAGE_CAP).
+        shell_write_str(shell_shmem, &raw const *b"run: '" as *const u8, 6);
+        shell_echo_span(shell_shmem, name_ptr, name_len);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"' exceeds the vfs-run image cap\r\n" as *const u8,
+            33,
+        );
+    } else if reply == 20 {
+        // SPAWN_REPLY_VFS_RUN_UNAVAILABLE -- `vfs:NAME` demanded volume
+        // resolution but the service is unreachable/unmounted.
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"run: vfs service unavailable\r\n" as *const u8,
+            30,
+        );
+    } else if reply == 21 {
+        // SPAWN_REPLY_VFS_RUN_NOT_FOUND -- the name missed the mounted
+        // volume (explicit vfs: prefix).
+        shell_write_str(shell_shmem, &raw const *b"run: '" as *const u8, 6);
+        shell_echo_span(shell_shmem, name_ptr, name_len);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"' not found on mounted volume\r\n" as *const u8,
+            31,
         );
     } else if reply == SYS_ERR_IPC_TIMEOUT || reply == u64::MAX {
         shell_write_str(
