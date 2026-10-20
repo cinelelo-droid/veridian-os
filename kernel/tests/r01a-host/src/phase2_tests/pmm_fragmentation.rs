@@ -34,6 +34,17 @@
 //! accounting exact and every granted block aligned to its own size;
 //! `largest_free_order()` is the live metric behind the `[MM] frag`
 //! boot marker in `pmm::print_stats` (mm/mod.rs step 5).
+//!
+//! The second half of the contract lives in the callers, pinned by
+//! source so a drift back to panic-on-refusal fails here: every
+//! production order>0 caller — `cap/space.rs` `create_root_cspace`
+//! (order 10, the largest contiguity demand in the kernel: one block
+//! per Minimal root, ten per SystemManager root), `iommu/mod.rs`
+//! `allocate_table_block` (order 1), `svm.rs` `new_zeroed_order`
+//! (orders 2 and 1), `vmx.rs` `new_linux_128m` (order 10 x 24-32
+//! chunks) — maps `None` to a typed error. The only `.expect()`s on an
+//! order>0 result are init-only (`loader` init root, `pmm::self_test`),
+//! where a fresh-pool refusal means the machine cannot boot anyway.
 
 use crate::mm_s7a::address::PhysAddr;
 use crate::mm_s7a::pmm::BuddyAllocator;
@@ -503,4 +514,204 @@ fn largest_free_order_metric_edges() {
     assert_eq!(pmm.free_frames(), baseline);
     assert_eq!(pmm.largest_free_order(), baseline_largest);
     free_span(ptr, 256);
+}
+
+// ─── Source pins: the production order>0 surface stays typed ─────────
+//
+// The allocator-side contract above is only half the story. Fragmentation
+// refusal is a CORRECT outcome the rest of the kernel has to absorb, so
+// every production order>0 caller must keep mapping `None` to a typed
+// error — never `.expect()`/`.unwrap()`. These pins read the production
+// sources; a drift back to panic-on-refusal (or a silent order change
+// that re-scopes the demand) fails here while the model tests still
+// pass.
+
+fn kernel_src(rel: &str) -> String {
+    std::fs::read_to_string(format!("{}/../../src/{}", env!("CARGO_MANIFEST_DIR"), rel))
+        .unwrap_or_else(|e| panic!("read {rel}: {e}"))
+        .replace("\r\n", "\n")
+}
+
+/// `src[start..start + len]` clamped to the file end, so a shrinking
+/// function body yields a clean assert failure instead of a slice OOB.
+fn window(src: &str, start: usize, len: usize) -> &str {
+    &src[start..(start + len).min(src.len())]
+}
+
+/// (7) The caller audit the pmm.rs header asserts, enforced:
+///
+///   * `cap/space.rs` `create_root_cspace` — order-10 untyped blocks,
+///     the largest contiguity demand in the kernel (one per Minimal
+///     root, ten per SystemManager root). The whole function body must
+///     carry no `.expect(`/`.unwrap(`/`panic!` — every PMM result goes
+///     through `.ok_or("failed to allocate ...")`.
+///   * `iommu/mod.rs` `allocate_table_block` — order-1 AMD-Vi device
+///     table → `IommuError::OutOfMemory`.
+///   * `svm.rs` `SvmPage::new_zeroed_order` — IOPM order 2, MSRPM
+///     order 1 → `SvmError::OutOfMemory`.
+///   * `vmx.rs` `GuestMemory::new_linux_128m` — order-10 chunk loop →
+///     `VmxError::OutOfMemory`, with the regions-tracker push failure
+///     still freeing the just-granted chunk before refusing.
+///   * `component/consumer.rs` `spawn_component` — the runtime spawn
+///     path maps the root-CSpace `Err` to `ManifestError`, keeping the
+///     fail-closed boot decision at the top and out of the allocator.
+///
+/// Mutation criterion: reinstate an `.expect()` on any order>0 result,
+/// change an order constant, or drop the vmx rollback free — this test
+/// fails while tests 1–6 still pass.
+#[test]
+fn order_gt0_callers_refuse_typed_pinned_by_source() {
+    // cap/space.rs: the heaviest order>0 consumer — order-10 blocks.
+    let space = kernel_src("cap/space.rs");
+    assert!(
+        space.contains("const BOOTSTRAP_UNTYPED_ORDER: usize = 10"),
+        "bootstrap untyped stays order 10"
+    );
+    assert!(
+        space.contains("const FRAME_UNTYPED_ORDER: usize = 10"),
+        "frame untyped stays order 10"
+    );
+    let fn_start = space
+        .find("fn create_root_cspace(")
+        .expect("create_root_cspace present");
+    let fn_end = space[fn_start..]
+        .find("fn retype_into_slot(")
+        .map(|i| fn_start + i)
+        .expect("next fn boundary");
+    let body = &space[fn_start..fn_end];
+    // Every PMM order>0 result is converted to a typed Err.
+    for arm in [
+        "allocate(BOOTSTRAP_UNTYPED_ORDER)",
+        "allocate(FRAME_UNTYPED_ORDER)",
+    ] {
+        assert!(body.contains(arm), "missing {arm} call");
+    }
+    assert!(
+        body.matches("allocate(FRAME_UNTYPED_ORDER)").count() == 3,
+        "frame untyped order must feed all three pool arms (frame + agent-mem + agent-image)"
+    );
+    for msg in [
+        "failed to allocate bootstrap untyped memory",
+        "failed to allocate frame untyped memory",
+        "failed to allocate agent-memory untyped",
+        "failed to allocate agent-image untyped",
+    ] {
+        assert!(
+            body.contains(&format!(".ok_or(\"{msg}\")")),
+            "missing typed refusal: {msg}"
+        );
+    }
+    assert!(
+        !body.contains(".expect(") && !body.contains(".unwrap(") && !body.contains("panic!"),
+        "create_root_cspace must stay panic-free on the PMM path"
+    );
+
+    // The runtime spawn path keeps it typed end-to-end: Minimal root
+    // refusal -> ManifestError (consumer rolls back the boot set; the
+    // fail-closed halt is the caller's policy, not an allocator panic).
+    let consumer = kernel_src("component/consumer.rs");
+    let spawn = consumer
+        .find("fn spawn_component(")
+        .expect("spawn_component present");
+    let spawn_body = &consumer[spawn..];
+    let cspace_arm = spawn_body
+        .find("create_minimal_root_cspace()")
+        .expect("Minimal root creation present");
+    assert!(
+        window(spawn_body, cspace_arm, 400).contains("map_err(|_| ManifestError::InternalInvariant)"),
+        "spawn_component must map Minimal-root refusal to ManifestError"
+    );
+
+    // iommu: AMD-Vi device table needs 2 contiguous pages (order 1).
+    let iommu = kernel_src("iommu/mod.rs");
+    let blk = iommu
+        .find("fn allocate_table_block(")
+        .expect("allocate_table_block present");
+    let blk_body = window(&iommu, blk, 1500);
+    assert!(
+        blk_body.contains("pmm.allocate(order).ok_or(IommuError::OutOfMemory)?"),
+        "allocate_table_block must keep mapping PMM None to IommuError::OutOfMemory"
+    );
+    let amd = kernel_src("iommu/amd_vi.rs");
+    assert!(
+        amd.contains("allocate_table_block(IommuTableKind::AmdDeviceTable, 1)"),
+        "AMD-Vi device table stays order 1"
+    );
+
+    // svm: IOPM order 2 / MSRPM order 1 -> SvmError::OutOfMemory, with
+    // the SvmPage Drop freeing the block by its own order.
+    let svm = kernel_src("arch/x86_64/svm.rs");
+    assert!(svm.contains("const IOPM_ORDER: usize = 2"), "IOPM stays order 2");
+    assert!(svm.contains("const MSRPM_ORDER: usize = 1"), "MSRPM stays order 1");
+    let helper = svm
+        .find("fn new_zeroed_order(")
+        .expect("new_zeroed_order present");
+    let helper_body = window(&svm, helper, 1200);
+    assert!(
+        helper_body.contains("pmm.allocate(order).ok_or(SvmError::OutOfMemory(kind))?"),
+        "new_zeroed_order must keep mapping PMM None to SvmError::OutOfMemory"
+    );
+
+    // vmx: the most fragmentation-sensitive allocation in the kernel —
+    // order-10 (4 MiB) per guest-RAM chunk, 24–32 chunks. The
+    // regions-tracker push failure must still free the granted chunk.
+    let vmx = kernel_src("arch/x86_64/vmx.rs");
+    assert!(
+        vmx.contains("const LINUX_GUEST_CHUNK_ORDER: usize = 10"),
+        "linux guest chunk stays order 10"
+    );
+    let guest = vmx
+        .find("fn new_linux_128m(")
+        .expect("new_linux_128m present");
+    let guest_body = window(&vmx, guest, 2500);
+    assert!(
+        guest_body.contains("pmm.allocate(LINUX_GUEST_CHUNK_ORDER)"),
+        "chunk loop allocates at LINUX_GUEST_CHUNK_ORDER"
+    );
+    assert!(
+        guest_body.contains(".ok_or(VmxError::OutOfMemory(\"linux-guest-ram\"))?"),
+        "chunk refusal must stay typed VmxError::OutOfMemory"
+    );
+    let alloc_pos = guest_body
+        .find("pmm.allocate(LINUX_GUEST_CHUNK_ORDER)")
+        .expect("chunk alloc");
+    let rollback_pos = guest_body
+        .find("let _ = PMM.lock().free(hpa, LINUX_GUEST_CHUNK_ORDER);")
+        .expect("push-failure must free the granted chunk");
+    let ret_pos = guest_body
+        .find("return Err(VmxError::OutOfMemory(\"linux-guest-region-tracker\"))")
+        .expect("push-failure must refuse typed");
+    assert!(
+        alloc_pos < rollback_pos && rollback_pos < ret_pos,
+        "chunk must be freed BEFORE the tracker refusal"
+    );
+}
+
+/// (8) The observability surface stays wired: `largest_free_order()`
+/// backs the `[MM] frag` marker inside `pmm::print_stats` (mm/mod.rs
+/// step 5 runs it every boot), and the exhaustion probe reports the
+/// metric at begin / drained / recovered so a boot log shows the
+/// contiguity collapse and recovery, not just the frame counts.
+#[test]
+fn frag_marker_and_probe_wired_by_source() {
+    let pmm = kernel_src("mm/pmm.rs");
+    assert!(
+        pmm.contains("pub fn largest_free_order(&self) -> Option<usize>"),
+        "largest_free_order metric must exist"
+    );
+    let stats = pmm.find("pub fn print_stats(&self)").expect("print_stats");
+    let stats_body = &pmm[stats..];
+    assert!(
+        window(stats_body, 0, 2500).contains("[MM] frag largest-free-order="),
+        "print_stats must emit the [MM] frag marker"
+    );
+
+    let probe = kernel_src("mm/exhaustion_probe.rs");
+    for marker in [
+        "frame-exhaustion: begin baseline={} largest-order={}",
+        "frame-exhaustion: frag drained largest-order={} free={}",
+        "frame-exhaustion: recovered baseline={} free={} largest-order={} consistent={}",
+    ] {
+        assert!(probe.contains(marker), "probe marker missing: {marker}");
+    }
 }
