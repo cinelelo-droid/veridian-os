@@ -397,7 +397,7 @@ $MarkerProfiles = [ordered]@{
         '[D3] vfs server: unmount ok',
         '[D3] vfs server: remount ok',
         '[D3] client persistence readback: PASS bytes=48',
-        '[D3] client list via server: PASS files=4',
+        '[D3] client list via server: PASS files=5',
         '[D3] client stat via server: PASS size=512 miss=err',
         # Lane-02 file mutation (D3 wire): post-navigation, CREATE mints a
         # writable tail entry (created.bin, 512 B), a write+readback round
@@ -407,8 +407,8 @@ $MarkerProfiles = [ordered]@{
         # the STAT field shape — additive markers, appended at the END of
         # the ordered sequence so the existing 32-marker chain is
         # byte-identical.
-        '[D3] client create via server: PASS files=5',
-        '[D3] client delete via server: PASS files=4',
+        '[D3] client create via server: PASS files=6',
+        '[D3] client delete via server: PASS files=5',
         # Lane-02 created-file persistence + recreate lifecycle (D3 wire):
         # CREATE persist.bin (distinct payload), SYNC, then UNMOUNT →
         # REMOUNT — the minted entry must re-probe out of the persisted
@@ -423,9 +423,9 @@ $MarkerProfiles = [ordered]@{
         # truth. Additive at the END — the 34-marker chain above stays
         # byte-identical; the intermediate unmount/remount prints are
         # not added (they already occur earlier in the chain).
-        '[D3] client persisted create: PASS files=5 bytes=512',
-        '[D3] client persisted tombstone: PASS files=4 miss=err',
-        '[D3] client persisted recreate: PASS bytes=256 files=4',
+        '[D3] client persisted create: PASS files=6 bytes=512',
+        '[D3] client persisted tombstone: PASS files=5 miss=err',
+        '[D3] client persisted recreate: PASS bytes=256 files=5',
         # Lane-02 filesystem semantics (D3 wire): the write ceiling is the
         # entry's declared byte_len — a 513 B commit on a 512 B entry
         # refuses ERR and lands nothing, while exactly 512 B commits
