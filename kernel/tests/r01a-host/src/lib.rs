@@ -7453,6 +7453,16 @@ pub mod lane06_stack_guards;
 #[cfg(test)]
 pub mod lane06_irq_stacks;
 
+// Lane 06 (boot/platform) round 3: stall-watchdog production
+// diagnostic — the pure WatchState FSM, mute_window/frame_decodable
+// predicates and LineFmt formatter are #[path]-mounted from
+// kernel/src/stallwatch.rs (the same code the BSP-tick driver in
+// l04_stall_dump.rs runs); source pins lock the try_lock-only,
+// SERIAL-bypassing, bounded [WATCHDOG] dump discipline plus the
+// unconditional heartbeat/arm surface.
+#[cfg(test)]
+pub mod lane06_stallwatch;
+
 /// Facade for the kernel `irqmutex::IrqMutex` (lane-04 residual-wedge
 /// fix): on the kernel it is an irqsave `spin::Mutex`; on host the IRQ
 /// edge does not exist, so it forwards to the same mutual-exclusion

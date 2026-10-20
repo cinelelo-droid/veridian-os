@@ -21,6 +21,11 @@ gcp-exec = []
 # flips ONLY which fail-closed arm executes; hardware programming is
 # still stubbed to refuse on host.
 iommu-program = []
+# Lane 06 (boot/platform): declared (never enabled) so the
+# `cfg!(feature = "l04-stall-dump")` literal inside the
+# #[path]-mounted kernel/src/stallwatch.rs check-cfg resolves — the
+# born-armed static evaluates false on host, matching a default kernel.
+l04-stall-dump = []
 
 [dependencies]
 heapless = { version = "0.8", default-features = false }

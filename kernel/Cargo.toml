@@ -176,9 +176,19 @@ lane09-spawn-rollback-probe = []
 # refusal - drained-state bookkeeping check, still-drained re-refusal,
 # alive marker, bounded free+realloc recovery, free-all - printing an
 # ordered [LANE09] frame-exhaustion marker chain for the
-# Lane-04 residual-wedge watchdog: on ~15 s of COM1 silence, dump every
-# TCB + core-queue snapshot straight to the UART via raw OUTB bytes (no
-# SERIAL lock, try_lock everywhere) so a mid-print stall names its thread.
+# lane09-frame-exhaust QEMU profile. See the feature's own entry below.
+
+# Stall watchdog — PRODUCTION diagnostic (first-class documented flag;
+# contract doc docs/ring0/STALLWATCH.md). The COM1 byte heartbeat, the
+# quiet-span bookkeeping and the SYS_STALLWATCH console are always
+# compiled; this feature is the build-time ARM of the dump itself, so a
+# kernel built with it is born armed (gate usage:
+# ci-boot-smoke.ps1 -KernelFeatures l04-stall-dump, or the 'stallwatch'
+# profile row). The same surface is runtime-armable without it via
+# 'stallwatch on' / SYS_STALLWATCH ARM. Armed and silent for ~15 s of
+# COM1 ticks, the watchdog prints every TCB + core-queue snapshot to the
+# UART via raw OUTB bytes — no SERIAL lock, try_lock only, bounded
+# [WATCHDOG] lines — so a mid-print stall names its thread.
 l04-stall-dump = []
 # lane09-frame-exhaust QEMU profile. Default off; production boots carry
 # no probe code. Kernel-only feature: create-disk.ps1 forwards

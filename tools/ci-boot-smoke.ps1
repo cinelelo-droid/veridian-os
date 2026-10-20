@@ -313,6 +313,16 @@ $MarkerProfiles = [ordered]@{
         '[INIT] agent vision_agent skipped: registry not spawned',
         '[init] Interactive shell is live'
     )
+    # NOTE: 'stallwatch' deliberately reuses the plain 'default' boot
+    # chain — the row's scripted-shell steps carry ALL watchdog
+    # assertions. The gate runs shell steps only AFTER every ordered
+    # marker lands, so a marker that is only produced by a shell step
+    # ('stallwatch: mute lifted', a manual 'stallwatch dump') could
+    # never be satisfied: the row would deadlock on its own recipe.
+    # [WATCHDOG] records are tag-stripped from the reply view anyway,
+    # so step Expects target the shell's own 'stallwatch: ...' status
+    # lines and the deliberately unbracketed recovery marker; the dump
+    # itself stays greppable evidence in the raw serial log.
     'storage'         = @(
         '[BOOT] VeridianOS Bootloader',
         '[KERN] VeridianOS boot',
@@ -1142,6 +1152,17 @@ function Test-CreateDiskArgsSupported {
 #   r01b             lane12 runtime-IPC trace (kernel feature
 #                    r01b-runtime-ipc): 9 boot markers -> [R01B3A] stream ->
 #                    rendezvous + all-tests verdicts.
+#   stallwatch       lane06 stall watchdog (kernel feature l04-stall-dump,
+#                    docs/ring0/STALLWATCH.md): -smp 4 scripted-shell run
+#                    whose row-local steps arm/status, then 'stallwatch
+#                    mute 200 1700' induces ~17 s of real COM1 silence so
+#                    the IRQ-context watchdog emits its bounded
+#                    try_lock-only [WATCHDOG] dump into the gap; the
+#                    unbracketed 'stallwatch: mute lifted' marker + the
+#                    final 'dumps=' status prove recovery. Also the
+#                    documented build-time ARM surface: any build can run
+#                    the same experiment via 'stallwatch on' + mute with
+#                    no feature at all.
 $GateProfiles = [ordered]@{
     'default' = @{
         KernelFeatures = ''
@@ -1247,6 +1268,32 @@ $GateProfiles = [ordered]@{
         Advisory       = $true   # first wire run on this lane; promote to blocking once evidence lands
         RequiresText   = "tools/gcp-bridge-drive.ps1 host driver + kernel 'gcp-serial' feature (lane05)"
         Notes          = 'GCP over QEMU wire: COM2 chardev bridge, HELLO handshake + one EXEC_COMMAND driven host-side; exec dispatch is the deterministic ENOSYS stub (EVIDENCE-gcp-bridge.md)'
+    }
+    'stallwatch' = @{
+        KernelFeatures = 'l04-stall-dump'
+        Markers        = @('default')
+        QemuExtraArgs  = @()
+        Smp            = 4
+        ScriptedShell  = $true
+        # Row-local shell steps: 'stallwatch' answers armed=1 (feature
+        # pre-arms; also proves the SYS_STALLWATCH console); the manual
+        # dump forces one stall-dump/done pair on demand (it does not
+        # consume the 10-deep auto budget — which a real llm_agent
+        # flood can legitimately exhaust during boot); the mute step
+        # then schedules COM1 silence +2 s -> +19 s; 'mute lifted'
+        # (unbracketed recovery marker, survives the tag-strip) proves
+        # the console came back. The dump lines themselves land in the
+        # raw serial log as [WATCHDOG] records — step Expects can't
+        # name them (reply view tag-strips) and markers can't wait on
+        # them (steps run only after the marker chain completes).
+        ExtraShellSteps = @(
+            'stallwatch => armed=1',
+            'stallwatch dump => dumps=',
+            'stallwatch mute 200 1700 => armed=1',
+            'stallwatch => mute lifted'
+        )
+        Advisory       = $true   # first wiring run on this lane; promote to blocking once evidence lands
+        Notes          = 'lane06 stall watchdog (docs/ring0/STALLWATCH.md): feature l04-stall-dump pre-arms the IRQ-context dump; the mute step induces ~17 s of real COM1 silence so the watchdog fires a bounded try_lock-only [WATCHDOG] dump, then the lift marker + dumps= prove recovery'
     }
 }
 
@@ -1466,9 +1513,14 @@ if ($Profile.Count -gt 0) {
                 if ($NoLock) { $rowCmd += " -NoLock" }
                 if ($QemuDebug) { $rowCmd += " -QemuDebug" }
                 if ($ScriptedShell -or $row.ScriptedShell) { $rowCmd += " -ScriptedShell" }
-                if ($ExtraShellSteps.Count -gt 0) {
+                # -ExtraShellSteps merges the runner's own list with
+                # the row's row-local list (stallwatch's mute recipe
+                # lives on its row, not at the apex).
+                $rowAllSteps = @([string[]]$ExtraShellSteps) +
+                    @([string[]]($row.ExtraShellSteps))
+                if ($rowAllSteps.Count -gt 0) {
                     $rowCmd += " -ExtraShellSteps " +
-                        (($ExtraShellSteps | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" }) -join ',')
+                        (($rowAllSteps | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" }) -join ',')
                 }
                 $rowCmd += "; Set-Content -LiteralPath '" + ($exitFile -replace "'", "''") +
                     "' -Value `$LASTEXITCODE"

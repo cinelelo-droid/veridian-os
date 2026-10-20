@@ -32,7 +32,10 @@ mod serial;
 mod syscall;
 mod klog;
 mod irqmutex;
-#[cfg(feature = "l04-stall-dump")]
+// Stall watchdog: always compiled — the COM1 byte heartbeat + quiet
+// bookkeeping are unconditional; only the dump is arm-gated (feature
+// `l04-stall-dump` pre-arms a build; SYS_STALLWATCH toggles at runtime).
+mod stallwatch;
 mod l04_stall_dump;
 // R0.5 (Phase 14): unconditional Vm-family object model — creation fails
 // closed without a compiled hypervisor-* backend feature.

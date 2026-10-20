@@ -110,9 +110,10 @@ pub fn timer_tick() {
         crate::gcp_serial::pump();
     }
 
-    // Lane-04 stall watchdog (feature l04-stall-dump): BSP tick counts
-    // COM1 silence and dumps the TCB table past the quiet bound.
-    #[cfg(feature = "l04-stall-dump")]
+    // Stall watchdog (unconditional): the BSP tick feeds the COM1 byte
+    // heartbeat into stallwatch::WatchState — bookkeeping is a handful
+    // of Relaxed atomics; only the [WATCHDOG] dump is arm-gated
+    // (feature `l04-stall-dump` pre-arms; SYS_STALLWATCH toggles).
     if cpu == 0 {
         crate::l04_stall_dump::on_tick();
     }

@@ -180,6 +180,34 @@ pub const SYS_KLOG_READ: u64 = 72;
 /// `SYS_KLOG_READ` flag bit0: drain-only, no copyout.
 pub const KLOG_READ_F_CLEAR: u64 = 1;
 
+// ── Lane-06 stall watchdog (production diagnostic) ────────────────────
+// `SYS_STALLWATCH` takes the next free slot after 72 — merging must
+// never renumber a published syscall.
+/// `SYS_STALLWATCH(op, arg0, arg1)` — console for the COM1-silence
+/// stall watchdog (docs/ring0/STALLWATCH.md): a timer-tick diagnostic
+/// that dumps the TCB table + core queues as `[WATCHDOG]` records when
+/// the COM1 byte heartbeat stalls. RDI = op, RSI/RDX = op args.
+/// Returns the packed status word — bit0 = armed, bit1 = COM1 mute
+/// window live, bits[31:8] = dumps emitted (auto + manual),
+/// bits[55:32] = COM1 bytes dropped under mute — or `u64::MAX` on a
+/// bad op. Cap-free: arming only changes diagnostic verbosity and the
+/// dump bytes already leave the machine on COM1 (SYS_KLOG_READ
+/// precedent). Ops:
+///   STATUS (0): no args — report the packed status word.
+///   ARM (1): arm the dump (`stallwatch on`).
+///   DISARM (2): disarm (`stallwatch off`).
+///   MUTE (3): arg0 = delay ticks, arg1 = duration ticks — schedule a
+///     COM1 silence window (write_byte drops bytes inside it) so a
+///     real stall can be induced on a live system. Clamped to
+///     `stallwatch::MUTE_MAX_TICKS`.
+///   DUMP (4): force one snapshot now regardless of the quiet clock.
+pub const SYS_STALLWATCH: u64 = 73;
+pub const STALLWATCH_OP_STATUS: u64 = 0;
+pub const STALLWATCH_OP_ARM: u64 = 1;
+pub const STALLWATCH_OP_DISARM: u64 = 2;
+pub const STALLWATCH_OP_MUTE: u64 = 3;
+pub const STALLWATCH_OP_DUMP: u64 = 4;
+
 // ── Lane-07 service liveness ─────────────────────────────────────────
 /// `Tcb::state` probe keyed by TID — `SYS_TCB_STATE(tid)`: RDI = tid →
 /// RAX = the schedulable `ThreadState` discriminant, or `u64::MAX` when
