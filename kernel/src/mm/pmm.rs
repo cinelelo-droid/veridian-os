@@ -12,6 +12,55 @@
 //!   into a larger block and repeat upward. Otherwise, add to free list.
 //! - **Buddy address**: `buddy = block_addr XOR (1 << (order + PAGE_SHIFT))`
 //!
+//! ## Order > 0: the fragmentation contract (LANE-09)
+//!
+//! `allocate(order)` succeeds iff some free block of order ≥ `order`
+//! exists — the allocator can always SPLIT a larger block down to the
+//! requested order, but it can never synthesise contiguity: `free` only
+//! merges a block with its exact XOR buddy, and the allocator performs
+//! NO relocation, compaction, or defragmentation. Consequences that
+//! callers must live with:
+//!
+//! - **Order>0 refusal is reachable at high free memory.** If every
+//!   order-0 free frame's buddy is allocated (a checkerboard), an
+//!   order-1 request refuses while ~50 % of memory is free. This is a
+//!   CORRECT refusal — contiguity cannot be conjured — not an
+//!   allocator defect. `free_frames()` is therefore NOT a predictor
+//!   for order>0 success; [`BuddyAllocator::largest_free_order`] is
+//!   the observable bound (and the `[MM] frag` boot marker reports it).
+//! - **Refusal is typed and bounded.** `allocate`/`allocate_contiguous`
+//!   return `None`; every production order>0 caller maps it to a typed
+//!   error (`IommuError::OutOfMemory`, `SvmError::OutOfMemory`,
+//!   `VmxError::OutOfMemory`, or `create_root_cspace`'s `&'static str`
+//!   `Err`) — nothing panics on the allocation path itself. The host
+//!   source pins in `tests/r01a-host` `pmm_fragmentation.rs` keep each
+//!   `ok_or`/`map_err` arm honest.
+//! - **Who needs order>0 today** (grep `pmm.allocate(`):
+//!   `iommu/mod.rs` `allocate_table_block` — AMD-Vi device table at
+//!   order 1; `arch/x86_64/svm.rs` `SvmPage::new_zeroed_order` —
+//!   IOPM at order 2, MSRPM at order 1; `arch/x86_64/vmx.rs`
+//!   `GuestMemory::new_linux_128m` — **order 10** (4 MiB contiguous)
+//!   per 4 MiB guest-RAM chunk (24–32 chunks per guest); and
+//!   `cap/space.rs` `create_root_cspace` — **order 10** untyped blocks,
+//!   the largest contiguity demand in the kernel: one per Minimal root,
+//!   TEN per SystemManager root (bootstrap + frame + 6 agent-mem + 2
+//!   agent-image = 40 MiB contiguous). `FrameAllocator::
+//!   allocate_contiguous` exists but has no production callers today.
+//! - **Where the typed refusal lands.** Runtime spawn
+//!   (`component/consumer.rs` `spawn_component`) maps the
+//!   `create_root_cspace` `Err` to `ManifestError` and rolls back the
+//!   already-spawned set — a fail-closed boot decision, not an
+//!   allocator panic. Two call sites DO `.expect()` by design, both
+//!   init-only on a fresh contiguous pool where order>0 refusal can
+//!   only mean the machine is too small to boot: `loader/mod.rs`'s
+//!   SystemManager-root creation, and `pmm::self_test`'s order-4/1
+//!   probes. Everything reachable post-init returns typed `Err`.
+//! - **No remediation inside the allocator.** Defragmentation would
+//!   require moving allocated frames and fixing every PTE/EPT/NPT
+//!   referencing them — out of scope. The honest contract is:
+//!   order>0 is best-effort, refusal is typed, callers must handle
+//!   `None`, and `largest_free_order()` reports the current bound.
+//!
 //! ## Intrusive Free Lists
 //!
 //! Free block metadata is stored in the free pages themselves (since they
@@ -610,6 +659,26 @@ impl BuddyAllocator {
         self.initialized
     }
 
+    /// LANE-09 fragmentation observability: the highest order that has at
+    /// least one free block on any color list — i.e. the largest order an
+    /// `allocate` call could still satisfy. Returns `None` when the pool
+    /// is fully drained (`free_frames == 0`), and `Some(0)` when frames
+    /// remain but no order>0 request can succeed (checkerboard ceiling).
+    ///
+    /// This is the honest predictor for order>0 outcomes: `free_frames`
+    /// alone says nothing about contiguity. Read-only O(MAX_ORDER ×
+    /// colors) head checks — no free-list walk.
+    pub fn largest_free_order(&self) -> Option<usize> {
+        if self.free_frames == 0 {
+            return None;
+        }
+        (0..MAX_ORDER)
+            .rev()
+            .find(|&order| {
+                (0..self.num_colors).any(|color| self.free_lists[color][order] != 0)
+            })
+    }
+
     /// Print allocator statistics via serial.
     pub fn print_stats(&self) {
         crate::serial_println!("[PMM] Buddy Allocator Statistics:");
@@ -627,6 +696,23 @@ impl BuddyAllocator {
             "[PMM]   Used:  {} frames ({} KiB)",
             self.total_frames - self.free_frames,
             (self.total_frames - self.free_frames) as u64 * PAGE_SIZE / 1024
+        );
+
+        // LANE-09 order>0 observability: the largest order an `allocate`
+        // call could still satisfy right now. `free_frames` alone is NOT
+        // a predictor — a checkerboarded pool reports high free memory
+        // while refusing every order>0 request. order=-1 means drained.
+        let largest = self.largest_free_order();
+        let order_i64 = largest.map_or(-1i64, |o| o as i64);
+        let contiguous_kib = largest.map_or(0u64, |o| Self::block_size(o) / 1024);
+        // The host-test serial_println! shim discards its arguments —
+        // keep the locals referenced so nothing is dead off-target.
+        let _ = (order_i64, contiguous_kib);
+        crate::serial_println!(
+            "[MM] frag largest-free-order={} largest-contiguous={}KiB free-frames={}",
+            order_i64,
+            contiguous_kib,
+            self.free_frames
         );
 
         for color in 0..self.num_colors {

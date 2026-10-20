@@ -5511,10 +5511,49 @@ fn console_srv_print(buf: *const u8, len: usize) {
     let _ = console_srv_syscall(SYS_PRINT, buf as u64, len as u64, 0, 0, 0);
 }
 
+#[allow(dead_code)]
 #[inline(never)]
 #[unsafe(link_section = ".console_srv.text")]
 fn console_srv_wait(notif_cptr: u64) -> u64 {
     console_srv_syscall(SYS_WAIT, notif_cptr, 0, 0, 0, 0)
+}
+
+/// LANE-04: SYS_WAIT with the R15 bounded deadline armed — same kernel
+/// ABI the spawn-srv sweep uses. A dropped or late signal edge can no
+/// longer park the drain for a whole CPU flood: the wait returns
+/// SYS_ERR_IPC_TIMEOUT (u64::MAX-1, distinct from the u64::MAX error
+/// path) at the deadline, the loop below treats it as a poll tick and
+/// drains anyway, then re-arms on the next iteration.
+#[inline(never)]
+#[unsafe(link_section = ".console_srv.text")]
+fn console_srv_wait_timed(notif_cptr: u64, timeout_us: u64) -> u64 {
+    let mut ret: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_WAIT => ret,
+            inout("rdi") notif_cptr => _,
+            inout("rsi") 0u64 => _,
+            inout("rdx") 0u64 => _,
+            inout("r10") 0u64 => _,
+            inout("r8") 0u64 => _,
+            inout("r9") 0u64 => _,
+            inout("r15") timeout_us => _,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    ret
+}
+
+/// LANE-04 console drain poll bound: worst-case sleep between wake-less
+/// drains. Sized for the 300 s scripted gate — 5 ms is ~600x under the
+/// 8 s nudge threshold while costing <1% of one TCG CPU when idle.
+#[inline(always)]
+#[unsafe(link_section = ".console_srv.text")]
+fn console_srv_poll_us() -> u64 {
+    5_000
 }
 
 #[inline(never)]
@@ -5758,7 +5797,10 @@ fn console_server_main() -> ! {
     let shell_p2c = unsafe { &raw mut (*shell_shmem).p2c as *mut ShmemQueue };
     let shell_c2p = unsafe { &raw mut (*shell_shmem).c2p as *mut ShmemQueue };
     loop {
-        let bits = console_srv_wait(10);
+        // LANE-04: bounded notification wait — the deadline wake returns
+        // SYS_ERR_IPC_TIMEOUT (u64::MAX-1), which is NOT u64::MAX, so the
+        // drain below runs on every poll tick as well as on real signals.
+        let bits = console_srv_wait_timed(10, console_srv_poll_us());
         if bits == u64::MAX {
             console_srv_yield_now();
             continue;
@@ -6890,10 +6932,47 @@ fn shell_print(buf: *const u8, len: usize) {
     let _ = shell_syscall(SYS_PRINT, buf as u64, len as u64, 0, 0, 0);
 }
 
+#[allow(dead_code)]
 #[inline(never)]
 #[unsafe(link_section = ".shell.text")]
 fn shell_wait(notif_cptr: u64) -> u64 {
     shell_syscall(SYS_WAIT, notif_cptr, 0, 0, 0, 0)
+}
+
+/// LANE-04: bounded notification wait — identical R15 deadline ABI to
+/// console_srv_wait_timed. The input path (serial -> console -> p2c ->
+/// shell) faces the same wake-edge risk under CPU flood; a dropped edge
+/// must not park the shell while a scripted command sits in p2c. The
+/// timeout return (SYS_ERR_IPC_TIMEOUT, u64::MAX-1) falls through to the
+/// pop loop below exactly like a real signal.
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_wait_timed(notif_cptr: u64, timeout_us: u64) -> u64 {
+    let mut ret: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_WAIT => ret,
+            inout("rdi") notif_cptr => _,
+            inout("rsi") 0u64 => _,
+            inout("rdx") 0u64 => _,
+            inout("r10") 0u64 => _,
+            inout("r8") 0u64 => _,
+            inout("r9") 0u64 => _,
+            inout("r15") timeout_us => _,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    ret
+}
+
+/// LANE-04 input poll bound — same 5 ms budget as the console drain.
+#[inline(always)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_poll_us() -> u64 {
+    5_000
 }
 
 #[inline(never)]
@@ -8808,7 +8887,10 @@ fn shell_main() -> ! {
     let mut esc_state: u8 = 0;
 
     loop {
-        let bits = shell_wait(10);
+        // LANE-04: bounded wait — the deadline wake returns
+        // SYS_ERR_IPC_TIMEOUT (u64::MAX-1), NOT u64::MAX, so the p2c pop
+        // loop runs on every poll tick as well as on real signals.
+        let bits = shell_wait_timed(10, shell_poll_us());
         if bits == u64::MAX {
             shell_yield_now();
             continue;
@@ -9685,6 +9767,19 @@ fn validate_console_and_shell() -> bool {
     );
     if con_stack == u64::MAX {
         con_fail!("[init] console TCB configure failed\n");
+    }
+
+    // LANE-04 console starvation: run the c2p drain ABOVE the default
+    // band. CPU-bound floods (llm_agent's bench_256 ≈ 4e11 scalar cycles
+    // on qemu64-TCG, plus the always-ready yield-loopers) leave a
+    // 128-priority console waiting a full ready-cycle per wake — long
+    // enough under TCG that the shell's bounded write retry drops output
+    // bytes mid-word (scripted-gate `tasks` stall ≈117 s observed). The
+    // console's work is short bounded bursts between parked waits, so a
+    // boost cannot starve the pool; a *drop* below 128 is what starved —
+    // priority-96 llm threads never ran behind the 128 yield-loopers.
+    if tcb_set_priority(CPTR_CON_TCB, 144) == u64::MAX {
+        con_fail!("[init] console TCB set-priority failed\n");
     }
 
     if retype_tcb(CPTR_SHELL_TCB) == u64::MAX {

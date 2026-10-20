@@ -20,6 +20,9 @@ pub mod address;
 pub mod frame;
 // pub mod heap;
 pub mod pmm;
+// LANE-06: unmapped guard bands under every fixed-size kernel stack
+// (KERNEL_STACKS slots, per-core TSS IST/RSP0 stacks, BSP boot stack).
+pub mod stack_guard;
 pub mod tlb;
 pub mod tlb_protocol;
 pub mod tlb_targets;
@@ -68,6 +71,10 @@ pub fn init(boot_info: &'static BootInfo) {
         total_physical / (1024 * 1024)
     );
 
+    // LANE-06: physical page reserved below the BSP boot stack when
+    // eligible — consumed by the guard installer at Step 4.75.
+    let mut bsp_stack_guard_phys: Option<u64> = None;
+
     // Step 3: Initialize PMM (Buddy Allocator) from UEFI memory map
     // At this point, free list metadata is accessed via identity mapping
     // (first 4 GiB mapped by bootloader)
@@ -105,6 +112,48 @@ pub fn init(boot_info: &'static BootInfo) {
             );
             reserved[rc] = boot_info.reserved_ranges[i];
             rc += 1;
+        }
+
+        // LANE-06 boot-stack guard: the physical page directly below the
+        // BSP boot stack becomes its unmapped guard (Step 4.75). Reserve
+        // it in the PMM so the allocator can never hand it out and a
+        // later map cannot re-create it under the idle continuation.
+        // Eligibility is conservative — ordinary RAM only, never an
+        // overlapping loader allocation or a reclaimable firmware region
+        // the kernel still reads (ACPI tables, initrd payloads).
+        {
+            use veridian_shared::boot_info::MemoryRegionKind;
+            let candidate = stack_base.saturating_sub(address::PAGE_SIZE);
+            let in_ram_region = boot_info.memory_map.regions().iter().any(|r| {
+                candidate >= r.start
+                    && candidate
+                        .checked_add(address::PAGE_SIZE)
+                        .map(|end| end <= r.start + r.size)
+                        .unwrap_or(false)
+                    && matches!(
+                        r.kind,
+                        MemoryRegionKind::Usable | MemoryRegionKind::BootloaderReclaimable
+                    )
+            });
+            let overlaps_reserved = reserved[..rc]
+                .iter()
+                .any(|&(s, e)| candidate < e && candidate + address::PAGE_SIZE > s);
+            if in_ram_region && !overlaps_reserved && stack_base % address::PAGE_SIZE == 0 {
+                assert!(
+                    rc < reserved.len(),
+                    "PMM caller reservation overflow (boot-stack guard page)"
+                );
+                reserved[rc] = (candidate, stack_base);
+                rc += 1;
+                bsp_stack_guard_phys = Some(candidate);
+            } else {
+                crate::serial_println!(
+                    "[STACK-GUARD] boot-stack guard page {:#x} ineligible (ram={}, overlap={})",
+                    candidate,
+                    in_ram_region,
+                    overlaps_reserved
+                );
+            }
         }
         pmm.init_with_reservations(&boot_info.memory_map, &reserved[..rc]);
         match pmm.verify_reservations(&reserved[..rc]) {
@@ -196,6 +245,16 @@ pub fn init(boot_info: &'static BootInfo) {
     // From now on, free block metadata is accessed via DIRECT_MAP_OFFSET
     // instead of identity mapping.
     pmm::set_direct_map_ready();
+
+    // Step 4.75 (LANE-06): carve an unmapped guard page under every
+    // fixed-size kernel stack — KERNEL_STACKS slots, per-core TSS IST +
+    // RSP0 stacks, and the page below the BSP boot stack. Placement is
+    // deliberate: BEFORE this point PMM free-list walks still use the
+    // identity map whose upper PDPT entries Step 4.5 tore down, so a
+    // page-table-alloc for the huge-page splits could fault; AFTER it
+    // the PMM is fully direct-map backed. Still BSP-only with IRQs
+    // disarmed, so cleared PTEs need nothing more than a CR3 reload.
+    stack_guard::install(bsp_stack_guard_phys);
 
     // Step 5: Print PMM statistics
     {

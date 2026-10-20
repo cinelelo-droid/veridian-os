@@ -152,6 +152,13 @@ param(
     [switch]$StorageD1,            # forward -StorageD1 to create-disk.ps1 (stage virtio-blk driver + vfs_server + D1 image)
     [string[]]$Profile = @(),      # composite rows from $GateProfiles ('all' = every row)
     [string[]]$CreateDiskArgs = @(),# extra args appended verbatim to create-disk.ps1 (row recipes)
+    # Lane-05: GCP-over-COM2 wire driver. Maps QEMU's second -serial to a
+    # TCP chardev and runs tools\gcp-bridge-drive.ps1 against it — a real
+    # VGCP peer doing HELLO + one EXEC_COMMAND over the wire. The gate's
+    # PASS then also requires the driver's 'verdict=PASS'. Pair with
+    # -KernelFeatures gcp-serial,gcp-exec.
+    [switch]$GcpDrive,
+    [int]$GcpPort = 0,             # 0 = auto-allocate a free loopback port
     # Lane-01: extra scripted shell steps appended after the built-in set.
     # Each element is 'command=>expected-substring' (e.g.
     # 'run vision_agent=>component spawned'). Steps run only after all
@@ -548,8 +555,15 @@ $MarkerProfiles = [ordered]@{
     # alive marker while fully drained, bounded free+realloc recovery,
     # free-all restoring the baseline, then the normal boot chain
     # (initramfs -> loader spawn -> ring-3 init -> registry spawn) is the
-    # post-exhaustion liveness proof. verdict=FAIL sits in the global
-    # reject-marker list; any panic/wedge stops the chain and fails closed.
+    # post-exhaustion liveness proof. Between 'alive' and the recovery
+    # markers, the mid-op refusal ladder proves the boundary one layer
+    # up: with the PMM drained, freeing K = 1..3 frames makes the real
+    # create_new_vspace telemetry arm take PMM `None` mid-build — each
+    # rung must return None with the pool back at exactly K (pre-fix the
+    # arm was an expect() that would have panicked the kernel here), and
+    # the K = 4 control must create + destroy with all 4 frames back.
+    # verdict=FAIL sits in the global reject-marker list; any
+    # panic/wedge stops the chain and fails closed.
     'lane09-frame-exhaust' = @(
         '[BOOT] VeridianOS Bootloader',
         '[KERN] VeridianOS boot',
@@ -561,6 +575,8 @@ $MarkerProfiles = [ordered]@{
         're-refused=yes',
         'consistent-drained=yes',
         '[LANE09] frame-exhaustion: alive post-refusal',
+        '[LANE09] frame-exhaustion: mid-op-refusal refused=3/3 restored=yes',
+        '[LANE09] frame-exhaustion: mid-op-recovery create-ok=yes restored=yes',
         'realloc-ok=',
         '[LANE09] frame-exhaustion: recovered',
         'verdict=PASS',
@@ -570,6 +586,63 @@ $MarkerProfiles = [ordered]@{
         '[SCHED] Scheduler started',
         '[init] Initramfs loaded successfully at ring 3!',
         "[init] Found and spawning 'registry.elf'"
+    )
+    # LANE-09 guest-reachable bug-fix evidence (the map_page shootdown
+    # panic -> typed refusal + leaf rollback). Pair with
+    #   -KernelFeatures lane09-map-shootdown-probe -Smp 4
+    # (the probe needs AP3 online to land in the shootdown target mask).
+    # The probe runs once after SMP bring-up (mm::tlb): it withholds AP3's
+    # TLB ACK on a real post-map shootdown through map_page on the kernel
+    # VSpace so the coordinator genuinely times out. Pre-fix that path
+    # panicked ("[TLB] map shootdown failed before mapping became
+    # reclaimable") — any panic/wedge stops the chain and fails closed.
+    # Ordered assertions: withhold armed -> typed MapError.ShootdownFailed
+    # -> leaf rolled back -> frame retained per contract -> verdict=PASS,
+    # then the normal boot chain is the liveness proof.
+    'lane09-map-shootdown' = @(
+        '[BOOT] VeridianOS Bootloader',
+        '[KERN] VeridianOS boot',
+        '[KERN] BootInfo validated',
+        '[KERN] Memory management initialized',
+        '[LANE09] map-shootdown: begin',
+        '[LANE09] map-shootdown: AP3-ACK-withhold armed',
+        '[LANE09] map-shootdown: refused typed MapError.ShootdownFailed',
+        '[LANE09] map-shootdown: leaf rolled back',
+        '[LANE09] map-shootdown: frame retained per contract',
+        '[LANE09] map-shootdown: verdict=PASS',
+        'VeridianOS Phase V: Userland Transition',
+        '[KERN] Found initramfs',
+        '[LOADER] Process spawned and scheduled',
+        '[SCHED] Scheduler started',
+        '[init] Initramfs loaded successfully at ring 3!'
+    )
+    # gcp-exec (lane-05): the QEMU wire demo — kernel built with
+    # gcp-serial,gcp-exec, COM2 bound to a TCP chardev, and the host-side
+    # tools\gcp-bridge-drive.ps1 driving HELLO + one EXEC_COMMAND over the
+    # wire. Ordering is causal and STRICT: the bridge arms between
+    # loader-spawn and scheduler-start in kmain; the exchange itself is
+    # guest-HELLO -> peer-HELLO -> dispatch -> result-on-wire. The chain
+    # deliberately ENDS at the wire markers: the ring-3 init prints race
+    # the exchange (the UART dribbles ~224 B at 115200 across pump ticks
+    # while init spawns concurrently — observed: HELLO-accepted landed
+    # AFTER 'llm_agent.elf'), so no init marker can be ordered against
+    # them honestly. Post-exchange liveness + the reply-ledger contract
+    # (one correlated response, NotImplemented/ENOSYS) are asserted
+    # host-side by -GcpDrive's 'verdict=PASS' gate. A feature-off or
+    # no-driver boot stalls at marker 10 instead of false-passing.
+    'gcp-exec'        = @(
+        '[BOOT] VeridianOS Bootloader',
+        '[KERN] VeridianOS boot',
+        '[KERN] BootInfo validated',
+        '[KERN] Memory management initialized',
+        'VeridianOS Phase V: Userland Transition',
+        '[KERN] Found initramfs',
+        '[LOADER] Process spawned and scheduled',
+        '[GCP-BRIDGE] COM2 probed; channel armed',
+        '[SCHED] Scheduler started',
+        '[GCP-BRIDGE] peer HELLO accepted; session Ready',
+        '[GCP-BRIDGE] EXEC_COMMAND dispatched: ENOSYS ExecResult queued',
+        '[GCP-BRIDGE] exec result frame on wire'
     )
     # virtio-net (lane-08 MVP): the storage recipe plus
     #   '-netdev user,id=n0 -device virtio-net-pci,netdev=n0,...' — the
@@ -1131,6 +1204,15 @@ $GateProfiles = [ordered]@{
         Advisory       = $true   # fails ~10/12 on current tip inside the same racy kernel-bug family as storage-d2 (null-RIP #PF / fixture slot collision; lane13/lane02 domain) — flip to blocking with them
         Notes          = 'lane12 runtime-IPC trace (EVIDENCE-r01b-runtime-ipc.md): 9 boot markers -> [R01B3A] stream -> rendezvous + all-tests verdicts; PASS verified @16.8s TCG on lane12 base'
     }
+    'gcp-exec' = @{
+        KernelFeatures = 'gcp-serial,gcp-exec'
+        Markers        = @('gcp-exec')
+        QemuExtraArgs  = @()
+        GcpDrive       = $true   # child run gets -GcpDrive: COM2 -> TCP chardev + gcp-bridge-drive.ps1 host peer
+        Advisory       = $true   # first wire run on this lane; promote to blocking once evidence lands
+        RequiresText   = "tools/gcp-bridge-drive.ps1 host driver + kernel 'gcp-serial' feature (lane05)"
+        Notes          = 'GCP over QEMU wire: COM2 chardev bridge, HELLO handshake + one EXEC_COMMAND driven host-side; exec dispatch is the deterministic ENOSYS stub (EVIDENCE-gcp-bridge.md)'
+    }
 }
 
 if ($Profile.Count -gt 0) {
@@ -1264,6 +1346,20 @@ if ($Profile.Count -gt 0) {
                 }
             }
 
+            # -- GCP wire-driver prereq (rows that opt in) -----------------
+            # The child run spawns tools\gcp-bridge-drive.ps1 against the
+            # COM2 chardev; on a target tree that lacks it the row would
+            # only ever stall on the bridge markers — fail closed here.
+            if (($null -eq $rowExit) -and $row.GcpDrive) {
+                $drv = Join-Path $ProjectRoot "tools\gcp-bridge-drive.ps1"
+                if (-not (Test-Path -LiteralPath $drv -PathType Leaf)) {
+                    $rowExit = 1
+                    $dep = if ($row.RequiresText) { $row.RequiresText } else { "tools/gcp-bridge-drive.ps1" }
+                    $rowReason = "INFRA: row '$rowName' not wired on this tree - needs $dep"
+                    Write-Ci ("  prereq: " + $rowReason) "DarkYellow"
+                }
+            }
+
             # -- Scratch block-image lifecycle (rows that opt in) ----------
             $extraArgs = [string[]]$row.QemuExtraArgs
             if (($null -eq $rowExit) -and $row.ScratchBlkImg) {
@@ -1325,6 +1421,8 @@ if ($Profile.Count -gt 0) {
                         (($extraArgs | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" }) -join ',')
                 }
                 if ($row.StorageD1) { $rowCmd += " -StorageD1" }
+                if ($row.GcpDrive) { $rowCmd += " -GcpDrive" }
+                if ($GcpDrive) { $rowCmd += " -GcpDrive" }
                 if ($row.CreateDiskArgs -and ([string[]]$row.CreateDiskArgs).Count -gt 0) {
                     $rowCmd += " -CreateDiskArgs " +
                         (([string[]]$row.CreateDiskArgs | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" }) -join ',')
@@ -1497,6 +1595,8 @@ $buildLockDir = $null
 $serialListener = $null
 $serialClient = $null
 $serialStream = $null
+$gcpDriveProc = $null
+$gcpDriveLog = Join-Path $LogDir "gcp-drive.log"
 $swTotal = [System.Diagnostics.Stopwatch]::StartNew()
 
 try {
@@ -1549,6 +1649,19 @@ try {
             }
             Write-Ci ("create-disk extra args: " + ($cdProbeArgs -join ' ')) "Yellow"
         }
+    }
+
+    # -- GCP wire-driver prereq (-GcpDrive) ---------------------------------
+    # Fail closed in seconds when the tree lacks the host-side driver —
+    # the bridge serial markers could never appear without it anyway.
+    $gcpDriveScript = $null
+    if ($GcpDrive) {
+        $gcpDriveScript = Join-Path $ProjectRoot "tools\gcp-bridge-drive.ps1"
+        if (-not (Test-Path -LiteralPath $gcpDriveScript -PathType Leaf)) {
+            $script:Reason = "INFRA: -GcpDrive requires $gcpDriveScript (absent on this tree)"
+            throw $script:Reason
+        }
+        Write-Ci "gcp drive: host driver $gcpDriveScript (COM2 -> TCP chardev)" "Yellow"
     }
 
     # -- QEMU discovery (mirrors run-qemu.ps1) -----------------------------
@@ -1997,6 +2110,24 @@ try {
         } else {
             $qemuArgs += @("-serial", "file:$serialLogQemu")
         }
+        # Lane-05 GCP wire transport: second -serial backend = the guest's
+        # physical COM2 (0x2F8), where the gcp-serial bridge binds its
+        # GuestChannel. server=on,wait=off — QEMU must not block boot on the
+        # host driver; the kernel HELLO retransmit covers the gap, and the
+        # driver retries its connect.
+        if ($GcpDrive) {
+            if ($GcpPort -le 0) {
+                $gcpListener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
+                $gcpListener.Start()
+                $GcpPort = $gcpListener.LocalEndpoint.Port
+                $gcpListener.Stop()
+            }
+            $qemuArgs += @(
+                "-chardev", "socket,id=gcp1,host=127.0.0.1,port=$GcpPort,server=on,wait=off",
+                "-serial", "chardev:gcp1"
+            )
+            Write-Ci "gcp drive: COM2 -> tcp:127.0.0.1:$GcpPort (server,nowait)" "Yellow"
+        }
         if (Test-Path -LiteralPath $ovmfCode) {
             $qemuArgs += @(
                 "-drive", "if=pflash,format=raw,readonly=on,file=$ovmfCode",
@@ -2027,6 +2158,26 @@ try {
             -RedirectStandardOutput $qemuOutLog `
             -RedirectStandardError $qemuErrLog `
             -PassThru -NoNewWindow
+
+        # -- GCP wire driver (lane-05) --------------------------------------
+        # The guest's COM2 chardev is listening from launch (wait=off); the
+        # driver connects, waits for the bridge-armed HELLO (bounded by
+        # -DeadlineSec = the same QEMU cap), answers HELLO, sends one
+        # EXEC_COMMAND, and validates the reply ledger — PASS requires the
+        # kernel's gcp-exec ENOSYS stub verdict. Its own transcript lands in
+        # $gcpDriveLog; the bridge's serial markers land on the boot stream.
+        if ($GcpDrive) {
+            Remove-Item -LiteralPath $gcpDriveLog -Force -ErrorAction SilentlyContinue
+            $gcpDriveProc = Start-Process -FilePath "powershell.exe" `
+                -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass",
+                                "-File", $gcpDriveScript,
+                                "-Port", "$GcpPort",
+                                "-DeadlineSec", "$QemuTimeoutSec",
+                                "-Log", $gcpDriveLog) `
+                -WorkingDirectory $ProjectRoot `
+                -PassThru -NoNewWindow
+            Write-Ci "gcp drive: host driver pid $($gcpDriveProc.Id) -> $gcpDriveLog" "DarkGray"
+        }
 
         # -- Ordered marker wait ------------------------------------------
         $found = 0
@@ -2184,13 +2335,43 @@ try {
         }
         $bootSec = $swBoot.Elapsed.TotalSeconds
 
+        # -- GCP wire-driver verdict (lane-05) ------------------------------
+        # The serial markers prove the guest side printed; the host-side
+        # contract — HELLO answered, one correlated EXEC_COMMAND response,
+        # NotImplemented/ENOSYS result, reply-ledger shape — is the driver's
+        # own verdict line. Bounded grace past the final serial marker: the
+        # response lands on the wire before the summary printk drains, so a
+        # healthy run's verdict is already in the log (or arrives within ms).
+        $gcpDriveVerdict = $null
+        if ($GcpDrive -and $found -eq $OrderedMarkers.Count -and -not $rejectHit) {
+            $gcpWait = [System.Diagnostics.Stopwatch]::StartNew()
+            while ($gcpWait.Elapsed.TotalSeconds -lt 30) {
+                $dl = Read-SharedText $gcpDriveLog
+                if ($dl -match 'verdict=(PASS|FAIL)') { $gcpDriveVerdict = $Matches[1]; break }
+                if ($gcpDriveProc -and $gcpDriveProc.HasExited) {
+                    $dl = Read-SharedText $gcpDriveLog
+                    if ($dl -match 'verdict=(PASS|FAIL)') { $gcpDriveVerdict = $Matches[1] }
+                    break
+                }
+                Start-Sleep -Milliseconds 200
+            }
+            Write-Ci ("gcp drive: host verdict = {0}" -f $(if ($gcpDriveVerdict) { $gcpDriveVerdict } else { '(none)' })) "Yellow"
+        }
+
         if ($rejectHit) {
             $script:Reason = "BOOT_FAIL: reject marker '$rejectHit' in serial log"
+        } elseif ($GcpDrive -and $found -eq $OrderedMarkers.Count -and
+                  (-not $ScriptedShell -or $shellStep -eq $shellSteps.Count) -and
+                  $gcpDriveVerdict -ne "PASS") {
+            $script:Reason = "BOOT_FAIL: GCP wire driver verdict '$gcpDriveVerdict' (expected PASS; log: $gcpDriveLog)"
         } elseif ($found -eq $OrderedMarkers.Count -and (-not $ScriptedShell -or $shellStep -eq $shellSteps.Count)) {
             $script:Result = "PASS"
             $script:Reason = "all $($OrderedMarkers.Count) ordered markers observed"
             if ($ScriptedShell) {
                 $script:Reason += "; all $($shellSteps.Count) shell responses and fresh prompts observed"
+            }
+            if ($GcpDrive) {
+                $script:Reason += "; GCP wire driver verdict=PASS (HELLO + EXEC_COMMAND over COM2 chardev)"
             } else {
                 Write-PassExcerpt -Text $text -Path $excerptFile
             }
@@ -2217,6 +2398,11 @@ try {
         if ($serialStream) { $serialStream.Dispose(); $serialStream = $null }
         if ($serialClient) { $serialClient.Close(); $serialClient = $null }
         if ($serialListener) { $serialListener.Stop(); $serialListener = $null }
+        # Lane-05: reap the GCP host driver with the QEMU it was wired to.
+        if ($gcpDriveProc -and -not $gcpDriveProc.HasExited) {
+            Stop-Process -Id $gcpDriveProc.Id -Force -ErrorAction SilentlyContinue
+        }
+        $gcpDriveProc = $null
         if ($ScriptedShell -and $qemuProc) {
             $finalText = Read-SharedText $serialLog
             $rejectHit = Get-RejectMarker $finalText
@@ -2243,6 +2429,9 @@ try {
     # Last-resort cleanup: never leave OUR qemu running; locks must be released.
     if ($qemuProc -and -not $qemuProc.HasExited) {
         Stop-Process -Id $qemuProc.Id -Force -ErrorAction SilentlyContinue
+    }
+    if ($gcpDriveProc -and -not $gcpDriveProc.HasExited) {
+        Stop-Process -Id $gcpDriveProc.Id -Force -ErrorAction SilentlyContinue
     }
     if ($serialStream) { $serialStream.Dispose() }
     if ($serialClient) { $serialClient.Close() }
