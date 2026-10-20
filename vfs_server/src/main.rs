@@ -33,9 +33,9 @@ use veridian_shared::d3_contract::{
     pack_chunk_words, pack_list_record, splice_write_chunk, D3_CHUNK_BYTES, D3_CHUNK_DATA_WORDS,
     D3_OP_CHUNK, D3_OP_DONE, D3_OP_ERR,
     D3_OP_HELLO, D3_OP_LOAD_RANGE, D3_OP_STORE_CHUNK, D3_OP_STORE_RANGE, D3_VFS_CLOSE,
-    D3_VFS_CREATE, D3_VFS_DELETE, D3_VFS_HELLO, D3_VFS_LIST, D3_VFS_LIST_ENTRY_BYTES,
-    D3_VFS_OPEN, D3_VFS_READ, D3_VFS_REMOUNT, D3_VFS_STAGE_BYTES, D3_VFS_STAT, D3_VFS_SYNC,
-    D3_VFS_UNMOUNT, D3_VFS_WCHUNK, D3_VFS_WRITE,
+    D3_VFS_APPEND, D3_VFS_CREATE, D3_VFS_DELETE, D3_VFS_HELLO, D3_VFS_LIST,
+    D3_VFS_LIST_ENTRY_BYTES, D3_VFS_OPEN, D3_VFS_READ, D3_VFS_REMOUNT, D3_VFS_STAGE_BYTES,
+    D3_VFS_STAT, D3_VFS_SYNC, D3_VFS_UNMOUNT, D3_VFS_VSTAT, D3_VFS_WCHUNK, D3_VFS_WRITE,
 };
 use veridian_vfs_proto::{
     BlockVfsTransport, BufferRef, FileDescriptor, FileMode, FileType, OpenFlags, PathRef,
@@ -455,15 +455,15 @@ fn serve() -> ! {
                 };
                 let name = name_from_words(&out[5..9]);
                 let name_len = name.iter().position(|&byte| byte == 0).unwrap_or(32);
-                match client.transport().stat_name(&name[..name_len]) {
-                    Some((byte_len, writable)) => {
+                match client.transport().stat_name_full(&name[..name_len]) {
+                    Some((byte_len, writable, open_handles)) => {
                         let reply = [
                             D3_VFS_STAT,
                             1, // exists
                             byte_len,
                             FileType::File.raw() as u64,
                             writable as u64,
-                            0,
+                            open_handles,
                             0,
                             0,
                         ];
@@ -474,6 +474,33 @@ fn serve() -> ! {
                         send_one(target, D3_OP_ERR);
                     }
                 }
+            }
+            D3_VFS_VSTAT => {
+                // Volume metadata probe (`df`/`vfsfree`): one tagged
+                // reply carrying the mounted layout's honest bookkeeping
+                // — entry count, the tail allocation high-water, summed
+                // file bytes, the superblock's recorded device extent
+                // (0 = pre-extension image, reported verbatim so the
+                // caller prints "capacity unknown" instead of a
+                // fabricated bound), and the live handle count. No
+                // handle is minted and no stream runs.
+                let Some(client) = client.as_ref() else {
+                    send_one(target, D3_OP_ERR);
+                    continue;
+                };
+                let (entry_count, tail_lba, file_bytes, total_sectors, open_handles) =
+                    client.transport().volume_stat();
+                let reply = [
+                    D3_VFS_VSTAT,
+                    entry_count,
+                    tail_lba,
+                    file_bytes,
+                    total_sectors,
+                    open_handles,
+                    0,
+                    0,
+                ];
+                let _ = send_words(target, &reply);
             }
             D3_VFS_CREATE => {
                 // words [op, name0..3, byte_len]: mint a fresh writable
@@ -560,6 +587,71 @@ fn serve() -> ! {
                     }
                     Err(e) => {
                         print("[VFS] delete err=");
+                        print_hex(e as i32 as u64);
+                        print("\n");
+                        send_one(target, D3_OP_ERR);
+                    }
+                }
+            }
+            D3_VFS_APPEND => {
+                // words [op, name0..3, len]: the COMMIT of an append
+                // stream — the requester already staged the payload
+                // through D3_VFS_WCHUNK exactly like a write stream; the
+                // transport's append_entry backend GROWS the named
+                // entry's declared byte_len by len and lands the staged
+                // bytes at the old end (VRD1FS length mutation is a
+                // table op, never a handle-offset trick). The candidate
+                // superblock persists through the provider before the
+                // mounted table commits — the CREATE ordering. The
+                // tagged reply reports the GROWN entry on the STAT
+                // field shape; every reject — name miss, read-only
+                // entry, coverage break, intersecting extent, the
+                // file-bound or a recorded device-extent overrun, a
+                // device write failure — is a clean ERR. Words 5..9
+                // are gated on the received length (the OPEN/CREATE
+                // word convention).
+                let Some(client) = client.as_mut() else {
+                    send_one(target, D3_OP_ERR);
+                    continue;
+                };
+                if out[2] < 6 {
+                    send_one(target, D3_OP_ERR);
+                    continue;
+                }
+                let name = name_from_words(&out[5..9]);
+                let name_len = name.iter().position(|&byte| byte == 0).unwrap_or(32);
+                let len = out[9] as usize;
+                let staged = unsafe { WRITE_STAGED };
+                let result = if len <= D3_VFS_STAGE_BYTES && len <= staged {
+                    let stage = unsafe { &*(&raw const WRITE_STAGE) };
+                    client
+                        .transport_mut()
+                        .append_entry(&name[..name_len], &stage[..len])
+                } else {
+                    Err(VfsError::InvalidInput)
+                };
+                // The stage belongs to the stream that committed — a
+                // refused append never leaves coverage for a later one.
+                unsafe {
+                    WRITE_STAGED = 0;
+                }
+                match result {
+                    Ok(new_len) => {
+                        print("[D3] vfs server: append ok\n");
+                        let reply = [
+                            D3_VFS_APPEND,
+                            1, // appended
+                            new_len,
+                            FileType::File.raw() as u64,
+                            1, // writable — a refused grow never lands here
+                            0,
+                            0,
+                            0,
+                        ];
+                        let _ = send_words(target, &reply);
+                    }
+                    Err(e) => {
+                        print("[VFS] append err=");
                         print_hex(e as i32 as u64);
                         print("\n");
                         send_one(target, D3_OP_ERR);

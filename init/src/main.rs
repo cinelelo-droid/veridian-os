@@ -5720,7 +5720,11 @@ const CPTR_SHELL_CSPACE_ROOT: u64 = 2001;
 const CPTR_SHELL_NOTIF: u64 = 2002;
 const CPTR_SHELL_SHMEM_FRAME: u64 = 2003;
 const CPTR_SHELL_CODE_FRAME_BASE: u64 = 2010;
-const SHELL_CODE_MAX_PAGES: usize = 10;
+// Round-2: the shell payload grew past 10 pages (the append/stat/df
+// verbs + `echo >`/`>>` redirect parsing push .shell.text to ~51 KiB
+// = 13 pages). The frame slots run 2010..2029 before
+// CPTR_SHELL_RODATA_FRAME_BASE at 2030, so 16 stays clear with room.
+const SHELL_CODE_MAX_PAGES: usize = 16;
 const CPTR_SHELL_RODATA_FRAME_BASE: u64 = 2030;
 const SHELL_RODATA_MAX_PAGES: usize = 64;
 
@@ -6354,6 +6358,21 @@ const SPAWN_OP_VFS_WRITE: u64 = 11;
 /// `hexdump`: VFS read + hex formatter (op kept distinct from
 /// SPAWN_OP_VFS_READ so the request line names the verb).
 const SPAWN_OP_VFS_HEXDUMP: u64 = 12;
+/// `append NAME <data>` / `echo TXT >> NAME`: D3_VFS_APPEND — the
+/// grow-append commit; the request packs exactly like
+/// SPAWN_OP_VFS_WRITE (word1 = name_len|payload_len<<32, words[2..8)
+/// name+payload <=48B), a name miss delegates to the write path's
+/// auto-create so `>>` on a missing file produces the same file
+/// `write` would (POSIX create semantics; VRD1FS has no zero-length
+/// entries, so the entry declares the payload length outright).
+const SPAWN_OP_VFS_APPEND: u64 = 13;
+/// `stat NAME`: D3_VFS_STAT — size/type/writable/open-handles render
+/// into the svc page (a name miss answers NOT_FOUND).
+const SPAWN_OP_VFS_STAT: u64 = 14;
+/// `df`/`vfsfree`: D3_VFS_VSTAT — the mounted layout's bookkeeping
+/// (entries, tail high-water, summed file bytes, the superblock's
+/// recorded device extent, live handles) rendered into the svc page.
+const SPAWN_OP_VFS_VSTAT: u64 = 15;
 /// No `vfs` binding could be reached (not registered, dead binding,
 /// or a mid-op transport failure) — mutation verbs report it; the
 /// read verbs fall back to initramfs instead of surfacing this.
@@ -6732,6 +6751,9 @@ fn handle_spawn_request(word0: u64, out: &RecvOutput) -> u64 {
         SPAWN_OP_VFS_DELETE => spawn_op_vfs_delete(out),
         SPAWN_OP_VFS_WRITE => spawn_op_vfs_write(out),
         SPAWN_OP_VFS_HEXDUMP => spawn_op_vfs_read(out, true),
+        SPAWN_OP_VFS_APPEND => spawn_op_vfs_append(out),
+        SPAWN_OP_VFS_STAT => spawn_op_vfs_stat(out),
+        SPAWN_OP_VFS_VSTAT => spawn_op_vfs_vstat(),
         _ => {
             print("[spawn-srv] bad op word0\n");
             SPAWN_REPLY_BAD_OP
@@ -7438,6 +7460,42 @@ fn vfs_stat(ep: u64, nw: &[u64; 4]) -> (u64, u64, u64) {
     (w0, rx.words[2], rx.words[4])
 }
 
+/// [`vfs_stat`] plus the entry's live open-handle count — the STAT
+/// reply's word5. `(tag, byte_len, writable, open_handles)`; a
+/// pre-extension server reports 0 handles, which stat renders
+/// verbatim (the field was reserved-zero before, so it can never
+/// over-report).
+fn vfs_stat_full(ep: u64, nw: &[u64; 4]) -> (u64, u64, u64, u64) {
+    let msg = [d3::D3_VFS_STAT, nw[0], nw[1], nw[2], nw[3]];
+    if vfs_svc_send(ep, &msg) != 0 {
+        return (u64::MAX, 0, 0, 0);
+    }
+    let mut rx = RecvOutput::new();
+    let w0 = vfs_svc_recv(&mut rx);
+    (w0, rx.words[2], rx.words[4], rx.words[5])
+}
+
+/// Stream `payload` into the server's write stage as sequential
+/// `D3_VFS_WCHUNK` messages — the write and append commits share the
+/// stream. Returns false on a transport failure; a dropped chunk only
+/// ever fails the commit's coverage check, so a stream that dies
+/// mid-flight can never smear short bytes into the file.
+fn vfs_stream_stage(ep: u64, payload: &[u8]) -> bool {
+    let mut off = 0usize;
+    while off < payload.len() {
+        let mut msg = [0u64; 8];
+        msg[0] = d3::D3_VFS_WCHUNK;
+        msg[1] = off as u64;
+        let end = core::cmp::min(off + d3::D3_CHUNK_BYTES, payload.len());
+        msg[2..8].copy_from_slice(&d3::pack_chunk_words(&payload[off..end]));
+        if vfs_svc_send(ep, &msg) != 0 {
+            return false;
+        }
+        off += d3::D3_CHUNK_BYTES;
+    }
+    true
+}
+
 /// Post-facto attribution for a wire-level ERR: STAT the name once
 /// more — a hit means the named entry exists (the op refused it for a
 /// stateful reason), a miss confirms absence. Returns `exists_code`
@@ -7821,21 +7879,7 @@ fn spawn_op_vfs_write(out: &RecvOutput) -> u64 {
     }
     // WCHUNK stream — sequential splice on the server side; a dropped
     // chunk only fails the commit's coverage check (fail-closed).
-    let mut off = 0usize;
-    let mut stream_ok = true;
-    while off < payload_len {
-        let mut msg = [0u64; 8];
-        msg[0] = d3::D3_VFS_WCHUNK;
-        msg[1] = off as u64;
-        let end = core::cmp::min(off + d3::D3_CHUNK_BYTES, payload_len);
-        msg[2..8].copy_from_slice(&d3::pack_chunk_words(&payload[off..end]));
-        if vfs_svc_send(ep, &msg) != 0 {
-            stream_ok = false;
-            break;
-        }
-        off += d3::D3_CHUNK_BYTES;
-    }
-    if !stream_ok {
+    if !vfs_stream_stage(ep, payload) {
         vfs_close_quiet(ep, handle);
         vfs_drop();
         return SPAWN_REPLY_VFS_UNAVAILABLE;
@@ -7866,6 +7910,203 @@ fn spawn_op_vfs_write(out: &RecvOutput) -> u64 {
     }
     vfs_drop();
     SPAWN_REPLY_VFS_UNAVAILABLE
+}
+
+/// `append NAME <data>` / `echo TXT >> NAME`: the D3_VFS_APPEND
+/// grow-append — the entry's declared `byte_len` grows by the payload
+/// length and the payload lands at the old end, so `>>` is a real
+/// append, not a head rewrite. Wire packing is the write op's (word1 =
+/// name_len|payload_len<<32, words[2..8) name+payload <=48B). A name
+/// miss delegates to the write path wholesale: `>>` on a missing file
+/// creates it with the payload as initial content — POSIX create
+/// semantics, and VRD1FS has no zero-length entries to stage the
+/// distinction anyway. Preflight separates the honest refusals
+/// (read-only entry, growth past the 2048-byte single-file bound);
+/// a commit ERR after that is a tail-collision or device refusal.
+fn spawn_op_vfs_append(out: &RecvOutput) -> u64 {
+    let name_len = (out.words[1] & 0xFFFF_FFFF) as usize;
+    let payload_len = (out.words[1] >> 32) as usize;
+    if name_len == 0 || name_len > VFS_NAME_MAX || name_len + payload_len > 48 {
+        print("[spawn-srv] vfs append: malformed name/payload packing\n");
+        return SPAWN_REPLY_BAD_NAME;
+    }
+    let mut flat = [0u8; 48];
+    for w in 0..6usize {
+        flat[w * 8..w * 8 + 8].copy_from_slice(&out.words[2 + w].to_le_bytes());
+    }
+    let name = &flat[..name_len];
+    if name[0] == b'.'
+        || !name
+            .iter()
+            .all(|&c| c.is_ascii_alphanumeric() || c == b'_' || c == b'.' || c == b'-')
+    {
+        print("[spawn-srv] vfs append: illegal name bytes\n");
+        return SPAWN_REPLY_BAD_NAME;
+    }
+    let payload = &flat[name_len..name_len + payload_len];
+    let ep = vfs_connect();
+    if ep == u64::MAX {
+        return SPAWN_REPLY_VFS_UNAVAILABLE;
+    }
+    let nw = vfs_name_words(name);
+    let (tag, declared, writable) = vfs_stat(ep, &nw);
+    if tag == d3::D3_OP_ERR {
+        // `>>` on a missing file: the write path's auto-create makes
+        // the entry declared to the payload and lands it — the same
+        // resulting file, so delegate wholesale.
+        print("[spawn-srv] vfs append: name miss — create+write\n");
+        return spawn_op_vfs_write(out);
+    }
+    if tag != d3::D3_VFS_STAT {
+        vfs_drop();
+        return SPAWN_REPLY_VFS_UNAVAILABLE;
+    }
+    if writable == 0 {
+        print("[spawn-srv] vfs append: entry is read-only\n");
+        return SPAWN_REPLY_VFS_READONLY;
+    }
+    // The grow bound: the mounted format's single-file ceiling is the
+    // stage geometry, so an append that would outgrow it refuses
+    // honestly before a byte moves.
+    if declared.saturating_add(payload_len as u64) > d3::D3_VFS_CREATE_MAX_BYTES {
+        print("[spawn-srv] vfs append: grow would exceed file bound\n");
+        return SPAWN_REPLY_VFS_CEILING;
+    }
+    if !vfs_stream_stage(ep, payload) {
+        vfs_drop();
+        return SPAWN_REPLY_VFS_UNAVAILABLE;
+    }
+    // The append commit: name-addressed (no handle minted — grow is a
+    // table mutation, not a stream offset).
+    let cmsg = [d3::D3_VFS_APPEND, nw[0], nw[1], nw[2], nw[3], payload_len as u64];
+    if vfs_svc_send(ep, &cmsg) != 0 {
+        vfs_drop();
+        return SPAWN_REPLY_VFS_UNAVAILABLE;
+    }
+    let mut rx = RecvOutput::new();
+    let w0 = vfs_svc_recv(&mut rx);
+    if w0 == d3::D3_VFS_APPEND {
+        print("[spawn-srv] vfs append committed\n");
+        return SPAWN_REPLY_OK;
+    }
+    if w0 == d3::D3_OP_ERR {
+        // Preflight cleared the read-only/bound refuse classes — a
+        // commit ERR here is the tail-collision or device refusal the
+        // transport alone can see.
+        print("[spawn-srv] vfs append: commit refused\n");
+        return SPAWN_REPLY_VFS_ERR;
+    }
+    vfs_drop();
+    SPAWN_REPLY_VFS_UNAVAILABLE
+}
+
+/// `stat NAME`: one D3_VFS_STAT probe rendered into the svc page —
+/// declared size, file type, the writable mask bit, and the live
+/// open-handle count. A miss answers NOT_FOUND; an unreachable `vfs`
+/// answers VFS_UNAVAILABLE (never the initramfs fallback — stat is a
+/// mounted-volume verb by definition).
+fn spawn_op_vfs_stat(out: &RecvOutput) -> u64 {
+    if !SVC_PAGE_LIVE.load(Ordering::Acquire) {
+        print("[spawn-srv] vfs stat refused: svc page not mapped\n");
+        return SPAWN_REPLY_SPAWN_FAILED;
+    }
+    let mut name = [0u8; VFS_NAME_MAX];
+    let name_len = spawn_unpack_vfs_name(out, &mut name);
+    if name_len == 0 {
+        return SPAWN_REPLY_BAD_NAME;
+    }
+    let ep = vfs_connect();
+    if ep == u64::MAX {
+        return SPAWN_REPLY_VFS_UNAVAILABLE;
+    }
+    let nw = vfs_name_words(&name[..name_len]);
+    let (tag, byte_len, writable, open_handles) = vfs_stat_full(ep, &nw);
+    if tag == d3::D3_OP_ERR {
+        return SPAWN_REPLY_NOT_FOUND;
+    }
+    if tag != d3::D3_VFS_STAT {
+        vfs_drop();
+        return SPAWN_REPLY_VFS_UNAVAILABLE;
+    }
+    let mut w = SvcWriter::new();
+    w.bytes(b"stat '");
+    w.bytes(&name[..name_len]);
+    w.bytes(b"': size=");
+    w.u64_dec(byte_len);
+    w.bytes(b" type=file writable=");
+    w.u64_dec(writable);
+    w.bytes(b" open=");
+    w.u64_dec(open_handles);
+    w.bytes(b"\r\n");
+    print("[spawn-srv] vfs stat served\n");
+    SPAWN_REPLY_DATA | (w.pos as u64)
+}
+
+/// `df`/`vfsfree`: one D3_VFS_VSTAT probe rendered into the svc page —
+/// the mounted layout's honest bookkeeping. `capacity`/`free` come
+/// from the superblock's recorded device extent; a pre-extension image
+/// reports 0 there, which renders as "capacity unknown" rather than a
+/// fabricated bound.
+fn spawn_op_vfs_vstat() -> u64 {
+    if !SVC_PAGE_LIVE.load(Ordering::Acquire) {
+        print("[spawn-srv] vfs df refused: svc page not mapped\n");
+        return SPAWN_REPLY_SPAWN_FAILED;
+    }
+    let ep = vfs_connect();
+    if ep == u64::MAX {
+        return SPAWN_REPLY_VFS_UNAVAILABLE;
+    }
+    let req = [d3::D3_VFS_VSTAT];
+    if vfs_svc_send(ep, &req) != 0 {
+        vfs_drop();
+        return SPAWN_REPLY_VFS_UNAVAILABLE;
+    }
+    let mut rx = RecvOutput::new();
+    let w0 = vfs_svc_recv(&mut rx);
+    if w0 == d3::D3_OP_ERR {
+        return SPAWN_REPLY_VFS_ERR;
+    }
+    if w0 != d3::D3_VFS_VSTAT {
+        vfs_drop();
+        return SPAWN_REPLY_VFS_UNAVAILABLE;
+    }
+    let entry_count = rx.words[1];
+    let tail_lba = rx.words[2];
+    let file_bytes = rx.words[3];
+    let total_sectors = rx.words[4];
+    let open_handles = rx.words[5];
+    let tail_bytes = tail_lba.saturating_mul(512);
+    let mut w = SvcWriter::new();
+    w.bytes(b"vfs volume: entries=");
+    w.u64_dec(entry_count);
+    w.bytes(b"/");
+    w.u64_dec(d3::D3_VFS_LIST_MAX_ENTRIES as u64);
+    w.bytes(b" open=");
+    w.u64_dec(open_handles);
+    w.bytes(b"/16 file_bytes=");
+    w.u64_dec(file_bytes);
+    w.bytes(b"\r\n");
+    w.bytes(b"  allocated tail: ");
+    w.u64_dec(tail_lba);
+    w.bytes(b" sectors (");
+    w.u64_dec(tail_bytes);
+    w.bytes(b" B) + superblock\r\n");
+    if total_sectors == 0 {
+        w.bytes(b"  capacity unknown (pre-extension image)\r\n");
+    } else {
+        w.bytes(b"  capacity: ");
+        w.u64_dec(total_sectors);
+        w.bytes(b" sectors (");
+        w.u64_dec(total_sectors.saturating_mul(512));
+        w.bytes(b" B)\r\n");
+        w.bytes(b"  free tail:  ");
+        w.u64_dec(total_sectors.saturating_sub(tail_lba));
+        w.bytes(b" sectors (");
+        w.u64_dec(total_sectors.saturating_sub(tail_lba).saturating_mul(512));
+        w.bytes(b" B)\r\n");
+    }
+    print("[spawn-srv] vfs df served\n");
+    SPAWN_REPLY_DATA | (w.pos as u64)
 }
 
 /// Bounded-wait variant of `libveridian::syscalls::ipc_reply_recv` for
@@ -9247,7 +9488,9 @@ fn shell_tab_complete(
         || raw_eq(cmd_buf_ptr, sp, &raw const *b"hexdump" as *const u8, 7)
         || raw_eq(cmd_buf_ptr, sp, &raw const *b"touch" as *const u8, 5)
         || raw_eq(cmd_buf_ptr, sp, &raw const *b"rm" as *const u8, 2)
-        || raw_eq(cmd_buf_ptr, sp, &raw const *b"write" as *const u8, 5);
+        || raw_eq(cmd_buf_ptr, sp, &raw const *b"write" as *const u8, 5)
+        || raw_eq(cmd_buf_ptr, sp, &raw const *b"append" as *const u8, 6)
+        || raw_eq(cmd_buf_ptr, sp, &raw const *b"stat" as *const u8, 4);
     if !verb_ok {
         return;
     }
@@ -10040,75 +10283,55 @@ fn shell_rm_command(shell_shmem: *mut SharedBuffer, mut arg_ptr: *const u8, mut 
     }
 }
 
-/// `write NAME <data>`: SPAWN_OP_VFS_WRITE — offset-0 rewrite. The
-/// fixed VRD1FS layout has no append or truncate: the payload replaces
-/// the file head at offset 0 and must fit the entry's declared length
-/// (a miss auto-creates the entry sized to the payload). Wire shape:
-/// request word1 = name_len|payload_len<<32, words[2..8) carry name
-/// bytes then payload bytes — the 48-byte bound covers both.
+/// `write NAME <data>` → SPAWN_OP_VFS_WRITE (offset-0 rewrite) and
+/// `append NAME <data>` → SPAWN_OP_VFS_APPEND (grow-append: the
+/// entry's declared `byte_len` grows by the payload length and the
+/// payload lands at the old end — a real append, not a head rewrite).
+/// Both share the wire packing (word1 = name_len|payload_len<<32, the
+/// 48-byte flat name+payload region in words[2..8)) and the reply
+/// surface; `mode` picks the op code and the success phrasing.
+/// mode: 0 = `write` verb, 1 = `append` verb, 2 = `echo TXT > NAME`
+/// overwrite redirect, 3 = `echo TXT >> NAME` append redirect.
+/// Redirects report `-> 'name'` / `>> 'name'` and fold the
+/// create-on-miss reply into the same line — POSIX `>`/`>>` make the
+/// entry either way; `>>` on a missing file creates it.
 #[inline(never)]
 #[unsafe(link_section = ".shell.text")]
-fn shell_write_command(shell_shmem: *mut SharedBuffer, mut arg_ptr: *const u8, mut arg_len: usize) {
-    while arg_len > 0 && unsafe { asm_read_u8(arg_ptr) } == b' ' {
-        arg_ptr = (arg_ptr as usize + 1) as *const u8;
-        arg_len -= 1;
-    }
-    let mut name_len = 0usize;
-    while name_len < arg_len {
-        let c = unsafe { asm_read_u8((arg_ptr as usize + name_len) as *const u8) };
-        if c == b' ' || c == b'\t' {
-            break;
-        }
-        name_len += 1;
-    }
-    if name_len == 0 {
+fn shell_file_data_command(
+    shell_shmem: *mut SharedBuffer,
+    verb_ptr: *const u8,
+    verb_len: usize,
+    mode: u64,
+    name_ptr: *const u8,
+    name_len: usize,
+    payload_ptr: *const u8,
+    payload_len: usize,
+) {
+    if name_len == 0 || payload_len == 0 {
+        shell_write_str(shell_shmem, &raw const *b"usage: " as *const u8, 7);
+        shell_echo_span(shell_shmem, verb_ptr, verb_len);
         shell_write_str(
             shell_shmem,
-            &raw const *b"usage: write <name> <data>   (offset-0 rewrite; no append)\r\n"
-                as *const u8,
-            60,
+            &raw const *b" <name> <data>\r\n" as *const u8,
+            16,
         );
         return;
     }
-    // Payload = everything after the name's space run, verbatim save
-    // for trailing spaces — a typed `write f a  b` keeps inner spaces.
-    let mut pp = arg_ptr as usize + name_len;
-    let mut pleft = arg_len - name_len;
-    while pleft > 0 && unsafe { asm_read_u8(pp as *const u8) } == b' ' {
-        pp += 1;
-        pleft -= 1;
-    }
-    let mut payload_len = pleft;
-    while payload_len > 0 {
-        let c = unsafe { asm_read_u8((pp + payload_len - 1) as *const u8) };
-        if c == b' ' || c == b'\t' {
-            payload_len -= 1;
-        } else {
-            break;
-        }
-    }
-    if shell_vfs_name_scan(arg_ptr, name_len) == 0 {
+    if shell_vfs_name_scan(name_ptr, name_len) == 0 {
+        shell_echo_span(shell_shmem, verb_ptr, verb_len);
         shell_write_str(
             shell_shmem,
-            &raw const *b"write: invalid name (A-Z a-z 0-9 _ . -, max 32)\r\n" as *const u8,
-            49,
-        );
-        return;
-    }
-    if payload_len == 0 {
-        shell_write_str(
-            shell_shmem,
-            &raw const *b"usage: write <name> <data>   (offset-0 rewrite; no append)\r\n"
-                as *const u8,
-            60,
+            &raw const *b": invalid name (A-Z a-z 0-9 _ . -, max 32)\r\n" as *const u8,
+            46,
         );
         return;
     }
     if name_len + payload_len > 48 {
+        shell_echo_span(shell_shmem, verb_ptr, verb_len);
         shell_write_str(
             shell_shmem,
-            &raw const *b"write: name+data exceeds the 48-byte wire limit\r\n" as *const u8,
-            49,
+            &raw const *b": name+data exceeds the 48-byte wire limit\r\n" as *const u8,
+            46,
         );
         return;
     }
@@ -10129,7 +10352,7 @@ fn shell_write_command(shell_shmem: *mut SharedBuffer, mut arg_ptr: *const u8, m
     };
     let mut i = 0usize;
     while i < name_len {
-        let c = unsafe { asm_read_u8((arg_ptr as usize + i) as *const u8) };
+        let c = unsafe { asm_read_u8((name_ptr as usize + i) as *const u8) };
         let bi = i; // flat byte index inside words[1..7]
         let wptr = (words_ptr as usize + 8 + (bi / 8) * 8) as *mut u64;
         let cur = unsafe { asm_read_u64(wptr) };
@@ -10138,7 +10361,7 @@ fn shell_write_command(shell_shmem: *mut SharedBuffer, mut arg_ptr: *const u8, m
     }
     let mut j = 0usize;
     while j < payload_len {
-        let c = unsafe { asm_read_u8((pp + j) as *const u8) };
+        let c = unsafe { asm_read_u8((payload_ptr as usize + j) as *const u8) };
         let bi = name_len + j;
         let wptr = (words_ptr as usize + 8 + (bi / 8) * 8) as *mut u64;
         let cur = unsafe { asm_read_u64(wptr) };
@@ -10152,28 +10375,55 @@ fn shell_write_command(shell_shmem: *mut SharedBuffer, mut arg_ptr: *const u8, m
         unsafe { asm_write_u64((out_ptr as usize + oi * 8) as *mut u64, 0) };
         oi += 1;
     }
+    let spawn_op = if mode == 1 || mode == 3 {
+        13 // SPAWN_OP_VFS_APPEND
+    } else {
+        11 // SPAWN_OP_VFS_WRITE
+    };
     let reply = shell_ipc_call(
         12,
-        11, // SPAWN_OP_VFS_WRITE
+        spawn_op,
         0x5255_4E00,
         7,
         words_ptr as u64,
         out_ptr as u64,
         SHELL_SPAWN_CALL_US,
     );
-    if reply == 0 {
-        shell_write_str(shell_shmem, &raw const *b"write: " as *const u8, 7);
-        shell_print_u64(shell_shmem, payload_len as u64);
-        shell_write_str(
-            shell_shmem,
-            &raw const *b" bytes at offset 0 in '" as *const u8,
-            23,
-        );
-        shell_echo_span(shell_shmem, arg_ptr, name_len);
-        shell_write_str(shell_shmem, &raw const *b"'\r\n" as *const u8, 3);
+    if reply == 0 || (reply == 19 && mode >= 2) {
+        if mode == 2 {
+            shell_write_str(shell_shmem, &raw const *b"echo -> '" as *const u8, 9);
+            shell_echo_span(shell_shmem, name_ptr, name_len);
+            shell_write_str(shell_shmem, &raw const *b"'\r\n" as *const u8, 3);
+        } else if mode == 3 {
+            shell_write_str(shell_shmem, &raw const *b"echo >> '" as *const u8, 9);
+            shell_echo_span(shell_shmem, name_ptr, name_len);
+            shell_write_str(shell_shmem, &raw const *b"'\r\n" as *const u8, 3);
+        } else {
+            shell_echo_span(shell_shmem, verb_ptr, verb_len);
+            shell_write_str(shell_shmem, &raw const *b": " as *const u8, 2);
+            shell_print_u64(shell_shmem, payload_len as u64);
+            if mode == 1 {
+                shell_write_str(
+                    shell_shmem,
+                    &raw const *b" bytes appended to '" as *const u8,
+                    20,
+                );
+            } else {
+                shell_write_str(
+                    shell_shmem,
+                    &raw const *b" bytes at offset 0 in '" as *const u8,
+                    23,
+                );
+            }
+            shell_echo_span(shell_shmem, name_ptr, name_len);
+            shell_write_str(shell_shmem, &raw const *b"'\r\n" as *const u8, 3);
+        }
     } else if reply == 19 {
-        shell_write_str(shell_shmem, &raw const *b"write: '" as *const u8, 8);
-        shell_echo_span(shell_shmem, arg_ptr, name_len);
+        // Explicit-verb create-on-miss — `append` on a missing file
+        // lands here too (the service delegates to create+write).
+        shell_echo_span(shell_shmem, verb_ptr, verb_len);
+        shell_write_str(shell_shmem, &raw const *b": '" as *const u8, 3);
+        shell_echo_span(shell_shmem, name_ptr, name_len);
         shell_write_str(
             shell_shmem,
             &raw const *b"' created, " as *const u8,
@@ -10186,45 +10436,242 @@ fn shell_write_command(shell_shmem: *mut SharedBuffer, mut arg_ptr: *const u8, m
             20,
         );
     } else if reply == 17 {
-        shell_write_str(shell_shmem, &raw const *b"write: '" as *const u8, 8);
-        shell_echo_span(shell_shmem, arg_ptr, name_len);
-        shell_write_str(
-            shell_shmem,
-            &raw const *b"' payload exceeds declared length (no grow/append)\r\n"
-                as *const u8,
-            52,
-        );
+        shell_echo_span(shell_shmem, verb_ptr, verb_len);
+        shell_write_str(shell_shmem, &raw const *b": '" as *const u8, 3);
+        shell_echo_span(shell_shmem, name_ptr, name_len);
+        if mode == 1 || mode == 3 {
+            shell_write_str(
+                shell_shmem,
+                &raw const *b"' append would exceed the 2048-byte file bound\r\n"
+                    as *const u8,
+                48,
+            );
+        } else {
+            shell_write_str(
+                shell_shmem,
+                &raw const *b"' payload exceeds declared length (no grow/append)\r\n"
+                    as *const u8,
+                52,
+            );
+        }
     } else if reply == 18 {
-        shell_write_str(shell_shmem, &raw const *b"write: '" as *const u8, 8);
-        shell_echo_span(shell_shmem, arg_ptr, name_len);
+        shell_echo_span(shell_shmem, verb_ptr, verb_len);
+        shell_write_str(shell_shmem, &raw const *b": '" as *const u8, 3);
+        shell_echo_span(shell_shmem, name_ptr, name_len);
         shell_write_str(
             shell_shmem,
             &raw const *b"' is read-only\r\n" as *const u8,
             16,
         );
     } else if reply == 16 {
+        shell_echo_span(shell_shmem, verb_ptr, verb_len);
         shell_write_str(
             shell_shmem,
-            &raw const *b"write: vfs refused (see serial log)\r\n" as *const u8,
-            37,
+            &raw const *b": vfs refused (see serial log)\r\n" as *const u8,
+            31,
+        );
+    } else if reply == 13 {
+        shell_echo_span(shell_shmem, verb_ptr, verb_len);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b": vfs service unavailable\r\n" as *const u8,
+            27,
+        );
+    } else if reply == 4 {
+        shell_echo_span(shell_shmem, verb_ptr, verb_len);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b": invalid file name\r\n" as *const u8,
+            21,
+        );
+    } else {
+        shell_echo_span(shell_shmem, verb_ptr, verb_len);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b": spawn service unavailable\r\n" as *const u8,
+            29,
+        );
+    }
+}
+
+/// Split `name data` into the name span and the verbatim payload span
+/// (verbatim save trailing blanks — `write f a  b` keeps inner spaces).
+/// Returns the (name_ptr, name_len, payload_ptr, payload_len) tuple as
+/// raw addresses; the shared file-data path validates the rest.
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_file_data_args(
+    mut arg_ptr: *const u8,
+    mut arg_len: usize,
+) -> (*const u8, usize, *const u8, usize) {
+    while arg_len > 0 && unsafe { asm_read_u8(arg_ptr) } == b' ' {
+        arg_ptr = (arg_ptr as usize + 1) as *const u8;
+        arg_len -= 1;
+    }
+    let mut name_len = 0usize;
+    while name_len < arg_len {
+        let c = unsafe { asm_read_u8((arg_ptr as usize + name_len) as *const u8) };
+        if c == b' ' || c == b'\t' {
+            break;
+        }
+        name_len += 1;
+    }
+    let mut pp = arg_ptr as usize + name_len;
+    let mut pleft = arg_len - name_len;
+    while pleft > 0 && unsafe { asm_read_u8(pp as *const u8) } == b' ' {
+        pp += 1;
+        pleft -= 1;
+    }
+    let mut payload_len = pleft;
+    while payload_len > 0 {
+        let c = unsafe { asm_read_u8((pp + payload_len - 1) as *const u8) };
+        if c == b' ' || c == b'\t' {
+            payload_len -= 1;
+        } else {
+            break;
+        }
+    }
+    (arg_ptr, name_len, pp as *const u8, payload_len)
+}
+
+/// `write NAME <data>` — verb front-end in write mode (offset-0
+/// rewrite; the create-on-miss behaviour is preserved).
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_write_command(shell_shmem: *mut SharedBuffer, arg_ptr: *const u8, arg_len: usize) {
+    let (name_ptr, name_len, payload_ptr, payload_len) = shell_file_data_args(arg_ptr, arg_len);
+    shell_file_data_command(
+        shell_shmem,
+        &raw const *b"write" as *const u8,
+        5,
+        0,
+        name_ptr,
+        name_len,
+        payload_ptr,
+        payload_len,
+    );
+}
+
+/// `append NAME <data>` — verb front-end in append mode (grow-append;
+/// a missing file is created — the POSIX `>>` convention).
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_append_command(shell_shmem: *mut SharedBuffer, arg_ptr: *const u8, arg_len: usize) {
+    let (name_ptr, name_len, payload_ptr, payload_len) = shell_file_data_args(arg_ptr, arg_len);
+    shell_file_data_command(
+        shell_shmem,
+        &raw const *b"append" as *const u8,
+        6,
+        1,
+        name_ptr,
+        name_len,
+        payload_ptr,
+        payload_len,
+    );
+}
+
+/// `stat NAME` → SPAWN_OP_VFS_STAT: the server's metadata line
+/// (declared size, type, writable bit, live open-handle count) streams
+/// back through the svc page like `ls` does.
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_stat_command(shell_shmem: *mut SharedBuffer, mut arg_ptr: *const u8, mut arg_len: usize) {
+    while arg_len > 0 && unsafe { asm_read_u8(arg_ptr) } == b' ' {
+        arg_ptr = (arg_ptr as usize + 1) as *const u8;
+        arg_len -= 1;
+    }
+    // Trailing blanks are not part of the name.
+    while arg_len > 0 {
+        let c = unsafe { asm_read_u8((arg_ptr as usize + arg_len - 1) as *const u8) };
+        if c == b' ' || c == b'\t' {
+            arg_len -= 1;
+        } else {
+            break;
+        }
+    }
+    let name_len = shell_vfs_name_scan(arg_ptr, arg_len);
+    if name_len == 0 {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"usage: stat <name>\r\n" as *const u8,
+            20,
+        );
+        return;
+    }
+    // words[0..4) = name (ServiceName LE words) — the service reads it
+    // back via spawn_unpack_vfs_name.
+    let mut words_raw = core::mem::MaybeUninit::<[u64; 4]>::uninit();
+    let words_ptr = words_raw.as_mut_ptr() as *mut u64;
+    let mut wi = 0usize;
+    while wi < 4 {
+        unsafe { asm_write_u64((words_ptr as usize + wi * 8) as *mut u64, 0) };
+        wi += 1;
+    }
+    let mut i = 0usize;
+    while i < name_len {
+        let c = unsafe { asm_read_u8((arg_ptr as usize + i) as *const u8) };
+        let wptr = (words_ptr as usize + (i / 8) * 8) as *mut u64;
+        let cur = unsafe { asm_read_u64(wptr) };
+        unsafe { asm_write_u64(wptr, cur | ((c as u64) << ((i % 8) * 8))) };
+        i += 1;
+    }
+    let mut out_raw = core::mem::MaybeUninit::<[u64; 16]>::uninit();
+    let out_ptr = out_raw.as_mut_ptr() as *mut u64;
+    let mut oi = 0usize;
+    while oi < 16 {
+        unsafe { asm_write_u64((out_ptr as usize + oi * 8) as *mut u64, 0) };
+        oi += 1;
+    }
+    let reply = shell_ipc_call(
+        12,
+        14, // SPAWN_OP_VFS_STAT
+        0x5255_4E00,
+        4,
+        words_ptr as u64,
+        out_ptr as u64,
+        SHELL_SPAWN_CALL_US,
+    );
+    if reply == SYS_ERR_IPC_TIMEOUT {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"spawn call timed out\r\n" as *const u8,
+            22,
+        );
+    } else if reply == u64::MAX {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"spawn call transport error\r\n" as *const u8,
+            28,
+        );
+    } else if reply == 5 {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"spawn service does not support this op\r\n" as *const u8,
+            40,
         );
     } else if reply == 13 {
         shell_write_str(
             shell_shmem,
-            &raw const *b"write: vfs service unavailable\r\n" as *const u8,
-            32,
+            &raw const *b"vfs service unavailable\r\n" as *const u8,
+            25,
         );
-    } else if reply == 4 {
+    } else if reply == 1 {
+        // SPAWN_REPLY_NOT_FOUND — a name miss, not a transport fault.
+        shell_write_str(shell_shmem, &raw const *b"stat: '" as *const u8, 7);
+        shell_echo_span(shell_shmem, arg_ptr, name_len);
         shell_write_str(
             shell_shmem,
-            &raw const *b"write: invalid file name\r\n" as *const u8,
-            26,
+            &raw const *b"' not found\r\n" as *const u8,
+            13,
         );
+    } else if (reply >> 63) != 0 {
+        let len = (reply & !(1u64 << 63)) as usize;
+        shell_svc_stream(shell_shmem, len);
     } else {
         shell_write_str(
             shell_shmem,
-            &raw const *b"write: spawn service unavailable\r\n" as *const u8,
-            34,
+            &raw const *b"spawn service: unexpected reply\r\n" as *const u8,
+            33,
         );
     }
 }
@@ -10294,9 +10741,32 @@ fn shell_help_topic(shell_shmem: *mut SharedBuffer, topic_ptr: *const u8, topic_
     } else if raw_eq(topic_ptr, topic_len, &raw const *b"write" as *const u8, 5) {
         shell_write_str(
             shell_shmem,
-            &raw const *b"  write - rewrite a file at offset 0\r\n  usage: write <name> <data>  (no append/truncate; creates a missing\r\n  file sized to the data; name+data <= 48 bytes)\r\n"
+            &raw const *b"  write - rewrite a file at offset 0\r\n  usage: write <name> <data>  (no truncate; creates a missing file\r\n  sized to the data; name+data <= 48 bytes)\r\n"
                 as *const u8,
-            158,
+            147,
+        );
+    } else if raw_eq(topic_ptr, topic_len, &raw const *b"append" as *const u8, 6) {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  append - grow-append data at end of file\r\n  usage: append <name> <data>  (entry grows by the data length;\r\n  creates a missing file - POSIX `>>` convention)\r\n"
+                as *const u8,
+            152,
+        );
+    } else if raw_eq(topic_ptr, topic_len, &raw const *b"stat" as *const u8, 4) {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  stat - file metadata on the mounted volume\r\n  usage: stat <name>  (size, type, writable bit, open handles)\r\n"
+                as *const u8,
+            122,
+        );
+    } else if raw_eq(topic_ptr, topic_len, &raw const *b"df" as *const u8, 2)
+        || raw_eq(topic_ptr, topic_len, &raw const *b"vfsfree" as *const u8, 7)
+    {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  df - mounted volume bookkeeping (alias: vfsfree)\r\n  usage: df  (entries, allocated tail, capacity, free tail)\r\n"
+                as *const u8,
+            118,
         );
     } else if raw_eq(topic_ptr, topic_len, &raw const *b"rm" as *const u8, 2) {
         shell_write_str(
@@ -10438,9 +10908,27 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
         );
         shell_write_str(
             shell_shmem,
-            &raw const *b"  write <name> <data>   Rewrite at offset 0 (no append)\r\n"
+            &raw const *b"  write <name> <data>   Rewrite at offset 0\r\n"
+                as *const u8,
+            45,
+        );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  append <name> <data>  Append (grows entry; `echo t >> n`)\r\n"
+                as *const u8,
+            62,
+        );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  stat <name>   File size/type/handles (mounted volume)\r\n"
                 as *const u8,
             57,
+        );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  df            Volume capacity/free tail (alias: vfsfree)\r\n"
+                as *const u8,
+            60,
         );
         shell_write_str(
             shell_shmem,
@@ -10537,6 +11025,23 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
         shell_write_command(shell_shmem, arg_ptr, arg_len);
     } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"write" as *const u8, 5) {
         shell_write_command(shell_shmem, cmd_ptr, 0);
+    } else if raw_starts_with(cmd_ptr, cmd_len, &raw const *b"append " as *const u8, 7) {
+        let arg_ptr = (cmd_ptr as usize + 7) as *const u8;
+        let arg_len = if cmd_len > 7 { cmd_len - 7 } else { 0 };
+        shell_append_command(shell_shmem, arg_ptr, arg_len);
+    } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"append" as *const u8, 6) {
+        shell_append_command(shell_shmem, cmd_ptr, 0);
+    } else if raw_starts_with(cmd_ptr, cmd_len, &raw const *b"stat " as *const u8, 5) {
+        let arg_ptr = (cmd_ptr as usize + 5) as *const u8;
+        let arg_len = if cmd_len > 5 { cmd_len - 5 } else { 0 };
+        shell_stat_command(shell_shmem, arg_ptr, arg_len);
+    } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"stat" as *const u8, 4) {
+        shell_stat_command(shell_shmem, cmd_ptr, 0);
+    } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"df" as *const u8, 2)
+        || raw_eq(cmd_ptr, cmd_len, &raw const *b"vfsfree" as *const u8, 7)
+    {
+        // SPAWN_OP_VFS_VSTAT — the mounted layout's capacity/free tail.
+        shell_svc_dump(shell_shmem, 15);
     } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"ver" as *const u8, 3)
         || raw_eq(cmd_ptr, cmd_len, &raw const *b"uname" as *const u8, 5)
     {
@@ -10587,13 +11092,81 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
     } else if raw_starts_with(cmd_ptr, cmd_len, &raw const *b"echo " as *const u8, 5) {
         let msg_ptr = (cmd_ptr as usize + 5) as *const u8;
         let msg_len = if cmd_len >= 5 { cmd_len - 5 } else { 0 };
-        let mut i = 0usize;
-        while i < msg_len {
-            let p = (msg_ptr as usize + i) as *const u8;
-            shell_write_char(shell_shmem, unsafe { asm_read_u8(p) });
-            i += 1;
+        // `> name` / `>> name` redirect: the first `>` in the tail opens
+        // the operator (there is no quoting), a second `>` makes it an
+        // append. The name is the first word after the operator; the
+        // text is everything before it, trailing blanks trimmed.
+        let mut ri = 0usize;
+        let mut redir_at = msg_len;
+        while ri < msg_len {
+            let c = unsafe { asm_read_u8((msg_ptr as usize + ri) as *const u8) };
+            if c == b'>' {
+                redir_at = ri;
+                break;
+            }
+            ri += 1;
         }
-        shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
+        if redir_at < msg_len {
+            let mut ni = redir_at + 1;
+            let mut append_mode = 0u64;
+            if ni < msg_len
+                && unsafe { asm_read_u8((msg_ptr as usize + ni) as *const u8) } == b'>'
+            {
+                append_mode = 1;
+                ni += 1;
+            }
+            while ni < msg_len && unsafe { asm_read_u8((msg_ptr as usize + ni) as *const u8) } == b' ' {
+                ni += 1;
+            }
+            let name_start = ni;
+            while ni < msg_len {
+                let c = unsafe { asm_read_u8((msg_ptr as usize + ni) as *const u8) };
+                if c == b' ' || c == b'\t' {
+                    break;
+                }
+                ni += 1;
+            }
+            let n_len = ni - name_start;
+            let mut t_len = redir_at;
+            while t_len > 0 {
+                let c = unsafe { asm_read_u8((msg_ptr as usize + t_len - 1) as *const u8) };
+                if c == b' ' || c == b'\t' {
+                    t_len -= 1;
+                } else {
+                    break;
+                }
+            }
+            if n_len == 0 || t_len == 0 {
+                shell_write_str(
+                    shell_shmem,
+                    &raw const *b"usage: echo <text> > <name>   (or >> to append)\r\n" as *const u8,
+                    50,
+                );
+            } else {
+                // `>` overwrites at offset 0 (SPAWN_OP_VFS_WRITE);
+                // `>>` grow-appends (SPAWN_OP_VFS_APPEND) and creates a
+                // missing file — POSIX append-create. The 48-byte wire
+                // packing still bounds name+text.
+                shell_file_data_command(
+                    shell_shmem,
+                    &raw const *b"echo" as *const u8,
+                    4,
+                    2 + append_mode,
+                    (msg_ptr as usize + name_start) as *const u8,
+                    n_len,
+                    msg_ptr,
+                    t_len,
+                );
+            }
+        } else {
+            let mut i = 0usize;
+            while i < msg_len {
+                let p = (msg_ptr as usize + i) as *const u8;
+                shell_write_char(shell_shmem, unsafe { asm_read_u8(p) });
+                i += 1;
+            }
+            shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
+        }
     } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"echo" as *const u8, 4) {
         shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
     } else if raw_starts_with(cmd_ptr, cmd_len, &raw const *b"run " as *const u8, 4) {

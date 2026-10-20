@@ -106,7 +106,8 @@ pub mod types;
 // ---------------------------------------------------------------------------
 
 pub use block_transport::{
-    BlockVfsTransport, D1_MAX_ENTRIES, D1_MAX_OPEN_HANDLES, D1_SECTOR_SIZE,
+    BlockVfsTransport, D1_CREATE_MAX_BYTES, D1_MAX_ENTRIES, D1_MAX_OPEN_HANDLES,
+    D1_SECTOR_SIZE,
 };
 pub use client::{ClaimedFileDescriptor, HandleMoveStatus, PendingHandleMove, VfsClient};
 pub use error::{VfsError, VfsResult, VfsResultCode};

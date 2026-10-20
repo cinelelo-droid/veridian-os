@@ -29,6 +29,15 @@ const D1_MAGIC: &[u8; 8] = b"VRD1FS\0\0";
 const D1_NAME_LEN: usize = 64;
 const D1_ENTRY_SIZE: usize = 80;
 const D1_ENTRIES_OFFSET: usize = 16;
+/// Superblock offset of the extension `total_sectors` field: the u64 at
+/// `D1_ENTRIES_OFFSET + D1_MAX_ENTRIES * D1_ENTRY_SIZE` (496) records the
+/// device extent the image was formatted for, so `df`-class probes can
+/// report capacity/free-tail honestly instead of fabricating a bound.
+/// Pre-extension images carry 0 here (the field sits inside the mount
+/// probe's zero-checked tail) — 0 means "capacity unknown", never 0
+/// sectors. Bytes 504..512 stay reserved and zero-checked.
+const D1_TOTAL_SECTORS_OFFSET: usize = D1_ENTRIES_OFFSET + D1_MAX_ENTRIES * D1_ENTRY_SIZE;
+const D1_RESERVED_TAIL_OFFSET: usize = D1_TOTAL_SECTORS_OFFSET + 8;
 
 #[derive(Clone, Copy)]
 struct D1Entry {
@@ -90,6 +99,11 @@ where
     entry_count: usize,
     handles: [Option<OpenFile>; D1_MAX_OPEN_HANDLES],
     next_handle: u64,
+    /// The superblock's recorded device extent in sectors (the
+    /// extension field at [`D1_TOTAL_SECTORS_OFFSET`]); 0 on a
+    /// pre-extension image — bounds checks treat 0 as "unrecorded",
+    /// never as a zero-capacity volume.
+    total_sectors: u64,
 }
 
 impl<F, G> BlockVfsTransport<F, G>
@@ -182,7 +196,24 @@ where
             entries[index].writable = (writable_mask >> index) & 1 == 1;
         }
         let unused_offset = D1_ENTRIES_OFFSET + entry_count * D1_ENTRY_SIZE;
-        if sector[unused_offset..].iter().any(|&byte| byte != 0) {
+        // Unused entry slots stay zero-checked; the extension
+        // `total_sectors` field at D1_TOTAL_SECTORS_OFFSET is parsed, and
+        // the 8-byte reserved tail after it keeps the zero discipline.
+        if sector[unused_offset..D1_TOTAL_SECTORS_OFFSET]
+            .iter()
+            .any(|&byte| byte != 0)
+        {
+            return Err(VfsError::InvalidInput);
+        }
+        let total_sectors = u64::from_le_bytes(
+            sector[D1_TOTAL_SECTORS_OFFSET..D1_RESERVED_TAIL_OFFSET]
+                .try_into()
+                .unwrap(),
+        );
+        if sector[D1_RESERVED_TAIL_OFFSET..]
+            .iter()
+            .any(|&byte| byte != 0)
+        {
             return Err(VfsError::InvalidInput);
         }
 
@@ -193,6 +224,7 @@ where
             entry_count,
             handles: [None; D1_MAX_OPEN_HANDLES],
             next_handle: 1,
+            total_sectors,
         })
     }
 
@@ -213,16 +245,61 @@ where
     /// name is not in the mount (the wire's clean error). A single
     /// leading '/' is stripped, matching `send_open`'s normalization.
     pub fn stat_name(&self, name: &[u8]) -> Option<(u64, bool)> {
+        self.stat_name_full(name)
+            .map(|(byte_len, writable, _)| (byte_len, writable))
+    }
+
+    /// [`Self::stat_name`] plus the entry's live open-handle count — the
+    /// D3_VFS_STAT reply's word5 — as `(byte_len, writable,
+    /// open_handles)`.
+    pub fn stat_name_full(&self, name: &[u8]) -> Option<(u64, bool, u64)> {
         let name = name.strip_prefix(b"/").unwrap_or(name);
         if name.is_empty() || name.len() > D1_NAME_LEN {
             return None;
         }
-        self.entries[..self.entry_count]
+        let index = self.entries[..self.entry_count]
             .iter()
-            .find(|entry| {
+            .position(|entry| {
                 entry.name_len as usize == name.len() && entry.name[..name.len()] == *name
-            })
-            .map(|entry| (entry.byte_len, entry.writable))
+            })?;
+        let entry = self.entries[index];
+        Some((entry.byte_len, entry.writable, self.open_handles_on(index)))
+    }
+
+    /// Live open-handle count on entry `index` — stat's `open_handles`
+    /// field and the volume probe both read it.
+    fn open_handles_on(&self, index: usize) -> u64 {
+        self.handles
+            .iter()
+            .flatten()
+            .filter(|open| open.entry as usize == index)
+            .count() as u64
+    }
+
+    /// Volume metadata for the `D3_VFS_VSTAT` wire op (`df`/`vfsfree`):
+    /// `(entry_count, tail_lba, file_bytes, total_sectors, open_handles)`.
+    /// `tail_lba` is [`Self::next_free_lba`]'s allocation high-water —
+    /// `tail_lba * 512` bytes of device tail are claimed, and because
+    /// the layout carries no free-space map, delete-abandoned extents
+    /// stay inside it (an honest "allocated" bound, never a fabricated
+    /// free-space map). `total_sectors` is the superblock's recorded
+    /// device extent verbatim — 0 means the field was absent
+    /// (a pre-extension image), which callers render as unknown
+    /// capacity rather than a fake zero.
+    pub fn volume_stat(&self) -> (u64, u64, u64, u64, u64) {
+        let tail = self.next_free_lba().unwrap_or(0);
+        let file_bytes: u64 = self.entries[..self.entry_count]
+            .iter()
+            .map(|entry| entry.byte_len)
+            .sum();
+        let open = self.handles.iter().flatten().count() as u64;
+        (
+            self.entry_count as u64,
+            tail,
+            file_bytes,
+            self.total_sectors,
+            open,
+        )
     }
 
     /// The lowest unallocated LBA at the table's tail — the maximum
@@ -281,6 +358,10 @@ where
             }
         }
         sector[12..16].copy_from_slice(&writable_mask.to_le_bytes());
+        // The extension field rides every rebuild — a persist that
+        // dropped it would silently shrink the recorded device extent.
+        sector[D1_TOTAL_SECTORS_OFFSET..D1_RESERVED_TAIL_OFFSET]
+            .copy_from_slice(&self.total_sectors.to_le_bytes());
         (self.write_sectors)(0, &sector)
     }
 
@@ -410,6 +491,111 @@ where
         Ok((victim.byte_len, victim.writable))
     }
 
+    /// The `D3_VFS_APPEND` wire op's backend: grow the entry named
+    /// `name` by `payload.len()` and land the payload at the old end —
+    /// VRD1FS has no handle-level length mutation (the `send_write`
+    /// `byte_len` ceiling stays byte-exact), so append is an explicit
+    /// table mutation in the [`Self::create_entry`]/[`Self::delete_entry`]
+    /// family. Ordering mirrors create: the payload lands in the grown
+    /// span FIRST (RMW at the shared head sector, whole-sector writes
+    /// interior — [`Self::write_span`]), then the candidate superblock
+    /// persists through the writer, then the live table commits — a
+    /// device failure leaves stray bytes in unclaimed space and the
+    /// mounted table untouched, fail-closed. Live handles are
+    /// unaffected: read/write re-resolve `entries[open.entry]` per op,
+    /// so a handle open across the append simply observes the grown
+    /// `byte_len` (the POSIX append visibility rule).
+    ///
+    /// Grow constraints — every refusal lands before any sector moves:
+    /// the name must resolve (`NotFound`), the entry must be writable
+    /// (`ReadOnly`), `byte_len + payload.len()` must stay within
+    /// [`D1_CREATE_MAX_BYTES`] so every file keeps fitting one bounded
+    /// read stream (`FileTooLarge`; an empty payload is a no-op
+    /// success), the grown extent must not intersect another live
+    /// entry's extent — monotone tail allocation means only the
+    /// tail-most entry, or one growing into a delete-abandoned gap,
+    /// can grow (`NoSpace`) — and when the superblock records a
+    /// nonzero `total_sectors` the grown extent must fit inside it
+    /// (`NoSpace`). Mints and consumes no handle. Returns the grown
+    /// `byte_len` for the wire's tagged reply.
+    pub fn append_entry(&mut self, name: &[u8], payload: &[u8]) -> VfsResult<u64> {
+        let name = name.strip_prefix(b"/").unwrap_or(name);
+        if name.is_empty()
+            || name.len() > D1_NAME_LEN
+            || name.iter().any(|&byte| !byte.is_ascii() || byte == b'/')
+        {
+            return Err(VfsError::InvalidInput);
+        }
+        let index = match self.entries[..self.entry_count]
+            .iter()
+            .position(|entry| {
+                entry.name_len as usize == name.len() && entry.name[..name.len()] == *name
+            }) {
+            Some(index) => index,
+            None => return Err(VfsError::NotFound),
+        };
+        let entry = self.entries[index];
+        if !entry.writable {
+            return Err(VfsError::ReadOnly);
+        }
+        let add = payload.len() as u64;
+        let new_len = entry
+            .byte_len
+            .checked_add(add)
+            .ok_or(VfsError::FileTooLarge)?;
+        if new_len > D1_CREATE_MAX_BYTES {
+            return Err(VfsError::FileTooLarge);
+        }
+        if add == 0 {
+            // A zero-length append is a metadata no-op: the size check
+            // above already passed, nothing moves on the device.
+            return Ok(entry.byte_len);
+        }
+        // The grown extent must not intersect another live entry's
+        // extent (the mount-probe invariant carried forward), and must
+        // fit inside a recorded device extent when the superblock
+        // carries one.
+        let new_sectors = new_len
+            .checked_add((D1_SECTOR_SIZE - 1) as u64)
+            .ok_or(VfsError::InvalidInput)?
+            / D1_SECTOR_SIZE as u64;
+        let new_end = entry
+            .lba_start
+            .checked_add(new_sectors)
+            .ok_or(VfsError::InvalidInput)?;
+        for (other_index, other) in self.entries[..self.entry_count].iter().enumerate() {
+            if other_index == index {
+                continue;
+            }
+            let other_sectors = other
+                .byte_len
+                .checked_add((D1_SECTOR_SIZE - 1) as u64)
+                .ok_or(VfsError::InvalidInput)?
+                / D1_SECTOR_SIZE as u64;
+            let other_end = other
+                .lba_start
+                .checked_add(other_sectors)
+                .ok_or(VfsError::InvalidInput)?;
+            if entry.lba_start < other_end && other.lba_start < new_end {
+                return Err(VfsError::NoSpace);
+            }
+        }
+        if self.total_sectors != 0 && new_end > self.total_sectors {
+            return Err(VfsError::NoSpace);
+        }
+        // Land the payload in the grown span BEFORE the table commits —
+        // a failed device write leaves the superblock and the mounted
+        // table in agreement, and stray bytes only ever scorch
+        // unclaimed space (or the entry's own post-`byte_len` slack,
+        // which reads can never reach).
+        self.write_span(entry.lba_start, entry.byte_len, payload)?;
+        let mut candidate = self.entries;
+        candidate[index].byte_len = new_len;
+        self.persist_entries(&candidate, self.entry_count)?;
+        self.entries = candidate;
+        Ok(new_len)
+    }
+
     fn handle_index(&self, handle: VfsHandle, owner: ProcessId) -> Option<usize> {
         self.handles.iter().position(|slot| {
             slot.is_some_and(|open| open.handle == handle && open.owner == owner)
@@ -433,6 +619,65 @@ where
         (self.read_sectors)(lba, 1, &mut sector)?;
         sector[lo..lo + src.len()].copy_from_slice(src);
         (self.write_sectors)(lba, &sector)?;
+        Ok(())
+    }
+
+    /// Device-level span write shared by `send_write` (handle-gated,
+    /// in-place within the declared `byte_len`) and `append_entry`
+    /// (table-gated grow): `source` lands at file offset `start` inside
+    /// the extent at `lba_start`, boundary sectors take the
+    /// read-modify-write path, and full interior sectors stream
+    /// directly in batches of at most [`D3_MAX_STREAM_SECTORS`]
+    /// (ADR-0009 §2). Callers own the bounds proof — this helper writes
+    /// whatever the caller validated, never re-checks `byte_len`.
+    fn write_span(&mut self, lba_start: u64, start: u64, source: &[u8]) -> VfsResult<()> {
+        let end = start + source.len() as u64;
+        let first_sector = start / D1_SECTOR_SIZE as u64;
+        let last_sector = (end - 1) / D1_SECTOR_SIZE as u64;
+        let head_within = (start % D1_SECTOR_SIZE as u64) as usize;
+        let tail_full = end % D1_SECTOR_SIZE as u64 == 0;
+        let lba_of = |sector_delta: u64| -> Option<u64> {
+            lba_start.checked_add(sector_delta)
+        };
+
+        if first_sector == last_sector {
+            let lba = lba_of(first_sector).ok_or(VfsError::IoError)?;
+            if head_within == 0 && tail_full {
+                // The span covers the sector exactly — direct write, no RMW.
+                (self.write_sectors)(lba, &source[..D1_SECTOR_SIZE])?;
+            } else {
+                self.splice_write_boundary(lba, head_within, source)?;
+            }
+        } else {
+            if head_within != 0 {
+                let lba = lba_of(first_sector).ok_or(VfsError::IoError)?;
+                let head_bytes = D1_SECTOR_SIZE - head_within;
+                self.splice_write_boundary(lba, head_within, &source[..head_bytes])?;
+            }
+            let interior_first = if head_within == 0 {
+                first_sector
+            } else {
+                first_sector + 1
+            };
+            let interior_last = if tail_full { last_sector } else { last_sector - 1 };
+            let mut sector = interior_first;
+            while sector <= interior_last {
+                let batch_sectors = core::cmp::min(
+                    D3_MAX_STREAM_SECTORS as u64,
+                    interior_last - sector + 1,
+                );
+                let src_off = (sector * D1_SECTOR_SIZE as u64 - start) as usize;
+                let lba = lba_of(sector).ok_or(VfsError::IoError)?;
+                let src_end = src_off + batch_sectors as usize * D1_SECTOR_SIZE;
+                (self.write_sectors)(lba, &source[src_off..src_end])?;
+                sector += batch_sectors;
+            }
+            if !tail_full {
+                let lba = lba_of(last_sector).ok_or(VfsError::IoError)?;
+                let tail_off = (last_sector * D1_SECTOR_SIZE as u64 - start) as usize;
+                self.splice_write_boundary(lba, 0, &source[tail_off..])?;
+            }
+        }
         Ok(())
     }
 
@@ -461,8 +706,13 @@ where
             handle: VfsHandle::INVALID,
         };
 
-        // ADR-0008: write-in-place only — creating, truncating, and
-        // appending are format-level rejections forever.
+        // ADR-0008: write-in-place only — create/truncate/append flag
+        // bits stay format-level rejections. Mutation happens through
+        // the named table ops (`create_entry`/`delete_entry`/
+        // `append_entry`), never through open flags: a handle is a
+        // bounded stream over the declared extent, so an APPEND open
+        // has no honest offset to seed (the handle write ceiling stays
+        // byte-exact at `byte_len`).
         if req.flags.is_create() || req.flags.is_truncate() || req.flags.is_append() {
             return fail(VfsError::ReadOnly);
         }
@@ -681,74 +931,8 @@ where
         // ADR-0009 §2 streaming write: only the span's boundary sectors take
         // the read-modify-write path; every full sector goes out directly in
         // batches of at most D3_MAX_STREAM_SECTORS.
-        let start = open.offset;
-        let first_sector = start / D1_SECTOR_SIZE as u64;
-        let last_sector = (end - 1) / D1_SECTOR_SIZE as u64;
-        let head_within = (start % D1_SECTOR_SIZE as u64) as usize;
-        let tail_full = end % D1_SECTOR_SIZE as u64 == 0;
-        let lba_of = |sector_delta: u64| -> Option<u64> {
-            entry.lba_start.checked_add(sector_delta)
-        };
-
-        if first_sector == last_sector {
-            let lba = match lba_of(first_sector) {
-                Some(lba) => lba,
-                None => return fail(VfsError::IoError),
-            };
-            if head_within == 0 && tail_full {
-                // The span covers the sector exactly — direct write, no RMW.
-                if let Err(error) = (self.write_sectors)(lba, &source[..D1_SECTOR_SIZE]) {
-                    return fail(error);
-                }
-            } else if let Err(error) = self.splice_write_boundary(lba, head_within, source) {
-                return fail(error);
-            }
-        } else {
-            if head_within != 0 {
-                let lba = match lba_of(first_sector) {
-                    Some(lba) => lba,
-                    None => return fail(VfsError::IoError),
-                };
-                let head_bytes = D1_SECTOR_SIZE - head_within;
-                if let Err(error) =
-                    self.splice_write_boundary(lba, head_within, &source[..head_bytes])
-                {
-                    return fail(error);
-                }
-            }
-            let interior_first = if head_within == 0 {
-                first_sector
-            } else {
-                first_sector + 1
-            };
-            let interior_last = if tail_full { last_sector } else { last_sector - 1 };
-            let mut sector = interior_first;
-            while sector <= interior_last {
-                let batch_sectors = core::cmp::min(
-                    D3_MAX_STREAM_SECTORS as u64,
-                    interior_last - sector + 1,
-                );
-                let src_off = (sector * D1_SECTOR_SIZE as u64 - start) as usize;
-                let lba = match lba_of(sector) {
-                    Some(lba) => lba,
-                    None => return fail(VfsError::IoError),
-                };
-                let src_end = src_off + batch_sectors as usize * D1_SECTOR_SIZE;
-                if let Err(error) = (self.write_sectors)(lba, &source[src_off..src_end]) {
-                    return fail(error);
-                }
-                sector += batch_sectors;
-            }
-            if !tail_full {
-                let lba = match lba_of(last_sector) {
-                    Some(lba) => lba,
-                    None => return fail(VfsError::IoError),
-                };
-                let tail_off = (last_sector * D1_SECTOR_SIZE as u64 - start) as usize;
-                if let Err(error) = self.splice_write_boundary(lba, 0, &source[tail_off..]) {
-                    return fail(error);
-                }
-            }
+        if let Err(error) = self.write_span(entry.lba_start, open.offset, source) {
+            return fail(error);
         }
         self.handles[handle_index].as_mut().unwrap().offset = end;
 
