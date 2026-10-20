@@ -121,6 +121,9 @@ pub const ERRNO_ENOEXEC: u32 = 8;
 pub const ERRNO_EIO: u32 = 5;
 /// Linux `ETIMEDOUT` — the child outlived its bounded wait and was killed.
 pub const ERRNO_ETIMEDOUT: u32 = 110;
+/// Linux `E2BIG` — the re-joined argument tail exceeds the executor's
+/// staging bound (lane-05 round-3: `LaunchDenied` for an oversize argv).
+pub const ERRNO_E2BIG: u32 = 7;
 
 /// Exec payload schema failures. Stable, allocation-free.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -742,6 +745,21 @@ pub const GCP_EXEC_RES_SLOTS: usize = 4;
 /// Longest initramfs member name a request may carry (`spawn_exit` fits
 /// comfortably; bounded like `spawn-srv`'s 48-byte names).
 pub const GCP_EXEC_NAME_MAX: usize = 48;
+/// Longest argument tail one request may carry, in bytes (lane-05
+/// round-3). The wire `EXEC_COMMAND` argv blob is re-joined with single
+/// ASCII spaces into the same opaque tail shape `run <name> <args...>`
+/// stages for `spawn-srv` — the child receives it verbatim through the
+/// loader's `CHILD_ARGV_VADDR` page.
+///
+/// The bound is pinned by the one-page mailbox budget, not the child's
+/// 4 KiB argv page: 4 request slots at `name + 512B args` plus the two
+/// rings and indices total ~2.5 KiB of the shared page, leaving real
+/// headroom. It sits strictly under `spawn-srv`'s `SPAWN_ARGS_MAX`
+/// (4096), so the agent's refusal path applies the tighter bound first
+/// — same fail-closed shape (`ArgsOversize` → `LaunchDenied`/`E2BIG`),
+/// smaller surface. A peer needing more than 512 B of argv has no
+/// business on a whitelisted exec surface.
+pub const GCP_EXEC_ARGS_MAX: usize = 512;
 
 /// Agent → kernel result status codes (`GcpExecResult.status`).
 /// The child ran to a natural exit — `exit_code` carries its status.
@@ -756,6 +774,9 @@ pub const GCP_EXEC_ST_TIMEOUT: u32 = 2;
 /// One kernel → agent spawn request. `name` is the initramfs member the
 /// kernel whitelist resolved the wire argv0 to (no path — the agent
 /// resolves `<name>` / `<name>.elf` exactly like `spawn-srv` `run`).
+/// `args` is the wire argv tail (argv[1..]) re-joined with single
+/// spaces — the same opaque `run`-tail shape `spawn-srv` stages, handed
+/// to `spawn_component` verbatim.
 #[derive(Clone, Copy)]
 #[repr(C)]
 pub struct GcpExecRequest {
@@ -768,8 +789,15 @@ pub struct GcpExecRequest {
     pub timeout_ms: u32,
     /// Valid bytes in `name` (<= `GCP_EXEC_NAME_MAX`).
     pub name_len: u32,
+    /// Valid bytes in `args` (<= `GCP_EXEC_ARGS_MAX`); `0` = no tail.
+    pub args_len: u32,
     /// Whitelisted initramfs member name, NUL-padded.
     pub name: [u8; GCP_EXEC_NAME_MAX],
+    /// Re-joined argument tail (`argv[1..]` space-separated); zero past
+    /// `args_len`. The agent re-bounds `args_len` against
+    /// `GCP_EXEC_ARGS_MAX` before touching the bytes — a mailbox write
+    /// claiming more is incoherent and refused `E2BIG`, never clamped.
+    pub args: [u8; GCP_EXEC_ARGS_MAX],
 }
 
 /// One agent → kernel completion. The kernel re-validates the fields

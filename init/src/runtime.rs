@@ -297,6 +297,40 @@ pub(crate) fn recv_word(endpoint_cptr: u64, out: &mut libveridian::types::RecvOu
     libveridian::syscalls::ipc_receive(endpoint_cptr, out)
 }
 
+/// `SYS_RECV` with an R15 microsecond deadline: the wake lands the
+/// sender's word0, `SYS_ERR_IPC_TIMEOUT` when the deadline fires
+/// with the queue still empty, or `u64::MAX` on a hard failure.
+/// Mirrors `ipc_receive`'s register contract (badge in rdi, sender
+/// in rsi, label in rdx, `RecvOutput` copyout via r14) but arms the
+/// C1 timeout -- used where a poll must never wedge (the gcp exec
+/// agent's goodbye-pop interleave, lane-05 round-3).
+pub(crate) fn recv_word_deadline(
+    endpoint_cptr: u64,
+    out: &mut libveridian::types::RecvOutput,
+    timeout_us: u64,
+) -> u64 {
+    let mut word0: u64;
+    let mut _badge: u64;
+    let mut _sender_tid: u64;
+    let mut _label: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_RECV => word0,
+            inout("rdi") endpoint_cptr => _badge,
+            inout("rsi") 0u64 => _sender_tid,
+            inout("rdx") 0u64 => _label,
+            inout("r14") out as *mut libveridian::types::RecvOutput as u64 => _,
+            in("r15") timeout_us,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    out.words[0] = word0;
+    word0
+}
+
 pub(crate) fn retype_endpoint(dest_cptr: u64) -> u64 {
     retype_endpoint_from(CPTR_BOOTSTRAP_UNTYPED, dest_cptr)
 }

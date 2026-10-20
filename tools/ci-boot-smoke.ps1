@@ -633,7 +633,11 @@ $MarkerProfiles = [ordered]@{
     # wire. Round 2 makes exec REAL: the admitted whitelisted command is
     # deferred through the kernel<->init mailbox to the ring-3 gcp-agent,
     # which spawns the initramfs binary via the normal spawn path and
-    # reports the true child exit status. Ordering is causal and STRICT:
+    # reports the true child exit status. Round-3 threads the wire
+    # argv tail through the mailbox into the child (the [hello] argv=
+    # echo is the serial proof) and mints the slot-4 exec endpoint so
+    # a goodbye-contract child exits for real -- the agent pops it.
+    # Ordering is causal and STRICT:
     # mailbox page -> bridge armed -> HELLO -> deferred dispatch ->
     # agent child exit -> status=exited exit=0 -> result on wire. The
     # reply-ledger contract (one correlated response, Exited/exit=0 for
@@ -654,6 +658,21 @@ $MarkerProfiles = [ordered]@{
         '[SCHED] Scheduler started',
         '[GCP-BRIDGE] peer HELLO accepted; session Ready',
         '[GCP-BRIDGE] EXEC_COMMAND deferred to agent',
+        # lane-05 round-3: EXEC_COMMAND /sbin/hello foo bar -- the
+        # joined argv tail rides the mailbox to the agent, the
+        # agent echoes it, the loader seeds it into the child's
+        # argv page (lane-03 machinery), hello echoes it back, and
+        # the agent pops the slot-4 exec-goodbye so the child can
+        # really exit -- exit=0 on the wire, argv on serial. The
+        # child's A3 preflight (self-TCB release before
+        # SYS_PROCESS_EXIT, same contract spawn_exit
+        # documents) precedes the agent's exit-path drain
+        # of the goodbye endpoint -- the pop is queued by
+        # teardown time, so all five lines are deterministic.
+        '[gcp-agent] argv=',
+        '[hello] argv=',
+        '[hello] self-tcb cap released',
+        '[gcp-agent] child exit-notify popped',
         '[gcp-agent] child exited',
         'status=exited exit=0',
         '[GCP-BRIDGE] exec result frame on wire'
@@ -2485,6 +2504,12 @@ try {
                                 "-Port", "$GcpPort",
                                 "-DeadlineSec", "$QemuTimeoutSec",
                                 "-RealExec",
+                                "-Program", "/sbin/hello",
+                                "-ExecArgs", '"foo bar"',# PS5.1 Start-Process joins ArgumentList verbatim -- the
+                                # embedded quotes keep "foo bar" ONE element; a comma
+                                # string also binds as ONE element under -File. The child
+                                # ABI tail is argv[1..] space-joined, so a single arg
+                                # carrying the literal tail is the same bytes either way.
                                 "-Log", $gcpDriveLog) `
                 -WorkingDirectory $ProjectRoot `
                 -PassThru -NoNewWindow

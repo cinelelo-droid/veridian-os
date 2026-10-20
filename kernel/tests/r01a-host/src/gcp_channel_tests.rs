@@ -2194,6 +2194,143 @@ mod tests {
         assert!(refusal.payload.is_empty());
     }
 
+    // --- Lane-05 round-3: deferred exec carries the argv tail ---------
+
+    /// Multi-arg variant of `exec_command_bytes`: `args[0]` is the
+    /// program token, `args[1..]` the tail the deferred path re-joins
+    /// with single spaces into `DeferredExec::args`.
+    #[cfg(feature = "gcp-exec")]
+    fn exec_command_bytes_with_args(
+        request_id: u64,
+        args: &[&[u8]],
+        out: &mut [u8],
+    ) -> usize {
+        let spec = crate::gcp_exec::ExecCommandSpec {
+            exec_token: 0xE0E0_0002,
+            flags: crate::gcp_exec::EXEC_FLAG_STDOUT,
+            timeout_ms: 1000,
+            args,
+        };
+        crate::guest_control::exec::encode_exec_command_frame(
+            &spec, request_id, EPOCH, V10, out,
+        )
+        .unwrap()
+    }
+
+    /// The parked command carries argv[0] plus the space-joined tail
+    /// verbatim -- the shape the bridge copies into the exec mailbox
+    /// and the agent stages for the child's argv page.
+    #[cfg(feature = "gcp-exec")]
+    #[test]
+    fn channel_deferred_exec_parks_joined_argv_tail() {
+        let mut channel =
+            ready_channel(FEATURE_BIDIRECTIONAL_REQUESTS | FEATURE_GUEST_EXEC);
+        channel.set_exec_deferred(true);
+        let mut cmd = [0u8; 512];
+        let args: [&[u8]; 3] = [b"/sbin/hello", b"foo", b"bar"];
+        let cn = exec_command_bytes_with_args(0x5151, &args, &mut cmd);
+        channel.feed_rx(&cmd[..cn]);
+        assert_eq!(channel.stats().exec_dispatched, 1);
+
+        let pending = channel.take_pending_exec().expect("command must be parked");
+        assert_eq!(pending.request_id, 0x5151);
+        assert_eq!(pending.exec_token, 0xE0E0_0002);
+        assert_eq!(pending.timeout_ms, 1000);
+        assert_eq!(&pending.argv0[..pending.argv0_len], b"/sbin/hello");
+        assert_eq!(&pending.args[..pending.args_len], b"foo bar");
+        // The park consumes the slot exactly once.
+        assert!(channel.take_pending_exec().is_none());
+    }
+
+    /// A lone argv[0] parks an empty tail -- same shape a legacy
+    /// no-args `run` produces (the child sees argv_len = 0).
+    #[cfg(feature = "gcp-exec")]
+    #[test]
+    fn channel_deferred_exec_no_tail_parks_empty_args() {
+        let mut channel =
+            ready_channel(FEATURE_BIDIRECTIONAL_REQUESTS | FEATURE_GUEST_EXEC);
+        channel.set_exec_deferred(true);
+        let mut cmd = [0u8; 512];
+        let args: [&[u8]; 1] = [b"/sbin/spawn_exit"];
+        let cn = exec_command_bytes_with_args(0x5152, &args, &mut cmd);
+        channel.feed_rx(&cmd[..cn]);
+        let pending = channel.take_pending_exec().expect("command must be parked");
+        assert_eq!(pending.args_len, 0);
+        assert_eq!(&pending.argv0[..pending.argv0_len], b"/sbin/spawn_exit");
+    }
+
+    /// Fail-closed bound: a schema-legal argv whose joined tail
+    /// exceeds GCP_EXEC_ARGS_MAX (512 B) is refused
+    /// LaunchDenied/E2BIG at park time -- never truncated into the
+    /// mailbox, never reaching the agent.
+    #[cfg(feature = "gcp-exec")]
+    #[test]
+    fn channel_deferred_exec_oversize_tail_refused_e2big() {
+        let mut channel =
+            ready_channel(FEATURE_BIDIRECTIONAL_REQUESTS | FEATURE_GUEST_EXEC);
+        channel.set_exec_deferred(true);
+        let mut cmd = [0u8; 1024];
+        // 3 x 200 B args + 2 separators = 602 B joined > 512 B cap;
+        // each arg is under the 256 B wire cap and the blob under
+        // 4 KiB, so the frame passes schema validation and the
+        // refusal names the executor bound specifically.
+        let big = [b'x'; 200];
+        let args: [&[u8]; 4] = [b"/sbin/hello", &big, &big, &big];
+        let cn = exec_command_bytes_with_args(0x5153, &args, &mut cmd);
+        channel.feed_rx(&cmd[..cn]);
+        assert_eq!(channel.stats().exec_dispatched, 1);
+        // Refused, never parked.
+        assert!(channel.take_pending_exec().is_none());
+
+        let mut tx = [0u8; 1024];
+        let total = drain_tx(&mut channel, &mut tx);
+        let hello_len =
+            u32::from_le_bytes(tx[12..16].try_into().unwrap()) as usize;
+        let result = Frame::decode(&tx[hello_len..total]).unwrap();
+        assert_eq!(result.header.request_id, 0x5153);
+        assert_eq!(result.header.status, StatusCode::OK);
+        let payload =
+            crate::gcp_exec::ExecResultPayload::decode(result.payload).unwrap();
+        assert_eq!(
+            payload.term_reason,
+            crate::gcp_exec::ExecTermReason::LaunchDenied
+        );
+        assert_eq!(payload.errno, crate::gcp_exec::ERRNO_E2BIG);
+        assert_eq!(payload.exec_token, 0xE0E0_0002);
+    }
+
+    /// The single-slot concurrency bound is unchanged by the args
+    /// payload: a second command while one is parked is refused
+    /// EAGAIN, tail or not.
+    #[cfg(feature = "gcp-exec")]
+    #[test]
+    fn channel_deferred_exec_second_command_still_eagain_with_args() {
+        let mut channel =
+            ready_channel(FEATURE_BIDIRECTIONAL_REQUESTS | FEATURE_GUEST_EXEC);
+        channel.set_exec_deferred(true);
+        let mut cmd = [0u8; 512];
+        let args: [&[u8]; 2] = [b"/sbin/hello", b"a"];
+        let cn = exec_command_bytes_with_args(0x5154, &args, &mut cmd);
+        channel.feed_rx(&cmd[..cn]);
+        let cn2 = exec_command_bytes_with_args(0x5155, &args, &mut cmd);
+        channel.feed_rx(&cmd[..cn2]);
+        assert_eq!(channel.stats().exec_dispatched, 2);
+
+        let pending = channel.take_pending_exec().expect("first parked");
+        assert_eq!(pending.request_id, 0x5154);
+        assert_eq!(&pending.args[..pending.args_len], b"a");
+
+        let mut tx = [0u8; 1024];
+        let total = drain_tx(&mut channel, &mut tx);
+        let hello_len =
+            u32::from_le_bytes(tx[12..16].try_into().unwrap()) as usize;
+        let result = Frame::decode(&tx[hello_len..total]).unwrap();
+        assert_eq!(result.header.request_id, 0x5155);
+        let payload =
+            crate::gcp_exec::ExecResultPayload::decode(result.payload).unwrap();
+        assert_eq!(payload.errno, crate::gcp_exec::ERRNO_EAGAIN);
+    }
+
     /// With `gcp-exec` off the bit itself is unknown: a peer HELLO
     /// advertising `FEATURE_GUEST_EXEC` fails bounded validation — the
     /// session can never commit a capability the build does not have.

@@ -1284,6 +1284,16 @@ impl Drop for DynSpawnGuard {
 /// `SYS_TCB_CREATE` rdx into the TCB, from which `SYS_TCB_CONFIGURE`
 /// seeds the child's initial RDI/RSI. Empty `argv` leaves the
 /// descriptor 0 and the historical zeroed entry registers.
+///
+/// `exec_ep_slot` names a *child* CSpace slot to receive a WRITE mint
+/// of `endpoint_slot` (the row's own endpoint) before the thread
+/// starts — `u64::MAX` means none (the `run` path). The lane-05 GCP
+/// exec agent passes 4, the `EXEC_EP_SLOT` `hello` rendezvouses its
+/// exit goodbye on: the mint makes the send succeed (it blocks until
+/// the agent pops it), which is the only path that lets a
+/// goodbye-contract child reach `SYS_PROCESS_EXIT` under the exec row.
+/// `run` children get no slot-4 cap, so `hello` keeps its observed
+/// send-fails → park behaviour there.
 pub fn spawn_component(
     elf_data: &[u8],
     cnode_slot: u64,
@@ -1296,6 +1306,7 @@ pub fn spawn_component(
     untyped_cptr: u64,
     tcb_reuse: bool,
     argv: &[u8],
+    exec_ep_slot: u64,
 ) -> bool {
     print("[loader] Spawning component (dynamic, run-mediated)...\n");
     let image = match elfplan::ElfImage::parse(elf_data, USER_SPACE_LIMIT) {
@@ -1369,6 +1380,23 @@ pub fn spawn_component(
     ) == u64::MAX
     {
         print("[loader] Failed to inject Self Endpoint\n");
+        return false;
+    }
+    // Optional exec-goodbye channel: a second mint of the same endpoint
+    // at the caller-named child slot with WRITE rights only — the child
+    // may send its exit notification on it but can never receive on the
+    // row's own endpoint. Minted before tcb_start, so the child's
+    // goodbye path can never observe the slot empty.
+    if exec_ep_slot != u64::MAX
+        && cnode_mint(
+            endpoint_slot,
+            cnode_slot,
+            exec_ep_slot,
+            libveridian::types::CapRights::WRITE.0,
+            0,
+        ) == u64::MAX
+    {
+        print("[loader] Failed to inject Exec Endpoint\n");
         return false;
     }
     if crate::runtime::retype_frame_4k_from_into(untyped_cptr, scratch_slot) == u64::MAX {

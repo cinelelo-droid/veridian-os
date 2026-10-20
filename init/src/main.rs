@@ -7068,6 +7068,10 @@ fn spawn_op_run(out: &RecvOutput) -> u64 {
         crate::runtime::CPTR_FRAME_UNTYPED,
         tcb_warm,
         argv,
+        // No exec-goodbye endpoint for `run` children -- slot 4 stays
+        // empty so `hello`'s observed send-fails -> park behaviour is
+        // unchanged (the lane-05 GCP exec row is the only exec-EP user).
+        u64::MAX,
     ) {
         print("[spawn-srv] component spawn failed\n");
         // The loader rollback journal already revoked every slot it

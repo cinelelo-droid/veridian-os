@@ -123,7 +123,7 @@ use crate::guest_control::exec::{
 };
 #[cfg(feature = "gcp-exec")]
 use veridian_shared::gcp_exec::{
-    ExecResultPayload, EXEC_COMMAND_TYPE, ERRNO_EAGAIN,
+    ExecResultPayload, EXEC_COMMAND_TYPE, ERRNO_E2BIG, ERRNO_EAGAIN, GCP_EXEC_ARGS_MAX,
 };
 
 /// Default RX reassembly capacity for a channel bound to a stream
@@ -1149,9 +1149,53 @@ impl<const RX_CAP: usize, const TX_CAP: usize> GuestChannel<RX_CAP, TX_CAP> {
                         }
                         let mut argv0 = [0u8; DEFERRED_ARGV0_MAX];
                         let mut argv0_len = 0usize;
-                        if let Some(arg0) = command.args().next() {
+                        let mut args = [0u8; GCP_EXEC_ARGS_MAX];
+                        let mut args_len = 0usize;
+                        let mut argv = command.args();
+                        if let Some(arg0) = argv.next() {
                             argv0_len = arg0.len().min(DEFERRED_ARGV0_MAX);
                             argv0[..argv0_len].copy_from_slice(&arg0[..argv0_len]);
+                        }
+                        // Lane-05 round-3: re-join argv[1..] with single
+                        // spaces into the opaque run-tail the child
+                        // receives through the loader's argv page. The
+                        // bound is fail-closed — a tail that cannot fit
+                        // the mailbox staging span is refused
+                        // LaunchDenied/E2BIG, never silently truncated.
+                        let mut args_oversize = false;
+                        for arg in argv {
+                            let sep = usize::from(args_len > 0);
+                            if args_len + sep + arg.len() > GCP_EXEC_ARGS_MAX {
+                                args_oversize = true;
+                                break;
+                            }
+                            if sep == 1 {
+                                args[args_len] = b' ';
+                                args_len += 1;
+                            }
+                            args[args_len..args_len + arg.len()].copy_from_slice(arg);
+                            args_len += arg.len();
+                        }
+                        if args_oversize {
+                            let result = ExecResultPayload::launch_denied(
+                                command.exec_token,
+                                ERRNO_E2BIG,
+                            );
+                            let mut out = [0u8; 256];
+                            match encode_exec_result_frame(
+                                &result,
+                                request_id,
+                                epoch,
+                                Version::CURRENT,
+                                &mut out,
+                            ) {
+                                Ok(len) => {
+                                    enqueue_tx(tx, &out[..len], stats);
+                                    stats.exec_dispatched += 1;
+                                }
+                                Err(_) => stats.exec_errors += 1,
+                            }
+                            return;
                         }
                         *pending_exec = Some(DeferredExec {
                             request_id,
@@ -1159,6 +1203,8 @@ impl<const RX_CAP: usize, const TX_CAP: usize> GuestChannel<RX_CAP, TX_CAP> {
                             timeout_ms: command.timeout_ms,
                             argv0_len,
                             argv0,
+                            args_len,
+                            args,
                         });
                         stats.exec_dispatched += 1;
                         return;
