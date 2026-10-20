@@ -6395,10 +6395,10 @@ const SPAWN_OP_VFS_CREATE: u64 = 9;
 /// `rm NAME`: D3_VFS_DELETE — name in words[1..5); a live-handle
 /// reject surfaces as SPAWN_REPLY_VFS_BUSY.
 const SPAWN_OP_VFS_DELETE: u64 = 10;
-/// `write NAME <data>`: offset-0 rewrite — words[1] packs
+/// `write NAME <data>`: truncate+write on an existing entry (the
+/// D3_VFS_TRUNCATE commit), auto-create on a miss — words[1] packs
 /// name_len|payload_len<<32 and words[2..8) carry name bytes then
-/// payload bytes (≤48 total). A miss auto-creates the entry declared
-/// to the payload length so `write` alone grows the file's content.
+/// payload bytes (≤48 total).
 const SPAWN_OP_VFS_WRITE: u64 = 11;
 /// `hexdump`: VFS read + hex formatter (op kept distinct from
 /// SPAWN_OP_VFS_READ so the request line names the verb).
@@ -6418,16 +6418,17 @@ const SPAWN_OP_VFS_STAT: u64 = 14;
 /// (entries, tail high-water, summed file bytes, the superblock's
 /// recorded device extent, live handles) rendered into the svc page.
 const SPAWN_OP_VFS_VSTAT: u64 = 15;
-/// `cp SRC DST`: client-side copy over the stock wire ops — word1
-/// packs `src_len | dst_len<<32`, words[2..8) carry the flat
-/// `src ++ dst` byte region (the SPAWN_OP_VFS_WRITE name+payload
-/// shape; src+dst <= 48 B). The svc reads the source end-to-end
-/// through OPEN/READ/CLOSE into VFS_IO_BUF, mints DST at the source's
-/// declared length (CREATE), then streams the bytes back through
-/// WCHUNK/WRITE — a real dst extent, byte-exact. An existing dst name
-/// refuses VFS_EXISTS (the flat layout's create uniqueness — cp never
-/// silently overwrites; there is no truncate to make overwrite
-/// byte-honest anyway).
+/// `cp SRC DST` / `cp -f SRC DST`: client-side copy over the stock
+/// wire ops — word1 packs `src_len | dst_len<<32` with the FORCE bit
+/// at bit63, words[2..8) carry the flat `src ++ dst` byte region (the
+/// SPAWN_OP_VFS_WRITE name+payload shape; src+dst <= 48 B). The svc
+/// reads the source end-to-end through OPEN/READ/CLOSE into
+/// VFS_IO_BUF, mints a missing DST at the source's declared length
+/// (CREATE), then streams the bytes back through WCHUNK/WRITE — a
+/// real dst extent, byte-exact. An existing dst refuses VFS_EXISTS
+/// without force (the flat layout's create uniqueness — cp never
+/// silently overwrites); `cp -f` overwrites through the
+/// D3_VFS_TRUNCATE commit, byte-exact in one op.
 const SPAWN_OP_VFS_COPY: u64 = 16;
 /// `mv SRC DST`: D3_VFS_RENAME — the format-level rename: the dst
 /// name rides the WCHUNK stage (the APPEND commit's operand shape),
@@ -6449,8 +6450,11 @@ const SPAWN_REPLY_VFS_BUSY: u64 = 15;
 /// A wire-level ERR that post-facto STAT could not attribute (bad
 /// name, full directory, device failure) — the honest catch-all.
 const SPAWN_REPLY_VFS_ERR: u64 = 16;
-/// `write`: payload exceeds the entry's declared fixed length — the
-/// VRD1FS layout has no grow/truncate/append.
+/// `write`/`append`: the op would push the entry past the mounted
+/// format's single-file bound (D3_VFS_CREATE_MAX_BYTES — the stage
+/// geometry). Pre-rewrite this was the fixed-length ceiling; rewrite
+/// made byte_len a result, not a bound — this reply now only guards
+/// the format's per-file maximum.
 const SPAWN_REPLY_VFS_CEILING: u64 = 17;
 /// `write`: the entry exists but its writable-mask bit is clear.
 const SPAWN_REPLY_VFS_READONLY: u64 = 18;
@@ -8058,13 +8062,13 @@ fn spawn_op_vfs_delete(out: &RecvOutput) -> u64 {
     SPAWN_REPLY_VFS_UNAVAILABLE
 }
 
-/// `write NAME <data>`: offset-0 rewrite through the WCHUNK stream +
-/// D3_VFS_WRITE commit. VRD1FS is fixed-length: a payload may be at
-/// most the entry's declared length, there is no append or truncate,
-/// and bytes past `payload_len` keep their previous content. A name
+/// `write NAME <data>`: a REAL rewrite — on an existing entry the
+/// WCHUNK stream + D3_VFS_TRUNCATE commit resizes the declared
+/// length to the payload and lands the bytes at offset 0 (the old
+/// fixed-length offset-0 write's stale-tail gap is closed). A name
 /// miss auto-creates the entry declared to the payload length so
-/// `write` alone produces a readable file; `touch NAME <bytes>` is
-/// the explicit way to reserve a larger ceiling.
+/// `write` alone produces a readable file; `touch NAME <bytes>`
+/// still mints a pre-sized entry.
 /// Wire shape: word1 = name_len | payload_len<<32; words[2..8) carry
 /// the name bytes then the payload bytes — 48 bytes total, which is
 /// also why the payload bound lives below a chunk stride.
@@ -8095,17 +8099,52 @@ fn spawn_op_vfs_write(out: &RecvOutput) -> u64 {
         return SPAWN_REPLY_VFS_UNAVAILABLE;
     }
     let nw = vfs_name_words(name);
-    let (tag, declared, writable) = vfs_stat(ep, &nw);
+    let (tag, _declared, writable) = vfs_stat(ep, &nw);
     let mut created = false;
     if tag == d3::D3_VFS_STAT {
         if writable == 0 {
             print("[spawn-srv] vfs write: entry is read-only\n");
             return SPAWN_REPLY_VFS_READONLY;
         }
-        if payload_len as u64 > declared {
-            print("[spawn-srv] vfs write: payload over declared ceiling\n");
-            return SPAWN_REPLY_VFS_CEILING;
+        // Lane-02 r6: a write on an existing entry is a REAL
+        // overwrite — the D3_VFS_TRUNCATE commit resizes the entry to
+        // the payload length (shrink first, then the WRITE path's
+        // span writer lands the staged bytes at offset 0), so a
+        // shorter payload can never leave a stale tail and a longer
+        // one grows inside the append feasibility gates. The old
+        // `payload > declared` ceiling is gone: the declared length
+        // is the RESULT of the op now, not a bound on it.
+        if !vfs_stream_stage(ep, payload) {
+            vfs_drop();
+            return SPAWN_REPLY_VFS_UNAVAILABLE;
         }
+        let tmsg = [
+            d3::D3_VFS_TRUNCATE,
+            nw[0],
+            nw[1],
+            nw[2],
+            nw[3],
+            payload_len as u64,
+        ];
+        if vfs_svc_send(ep, &tmsg) != 0 {
+            vfs_drop();
+            return SPAWN_REPLY_VFS_UNAVAILABLE;
+        }
+        let mut rx = RecvOutput::new();
+        let w0 = vfs_svc_recv(&mut rx);
+        if w0 == d3::D3_VFS_TRUNCATE {
+            print("[spawn-srv] vfs rewrite committed\n");
+            return SPAWN_REPLY_OK;
+        }
+        if w0 == d3::D3_OP_ERR {
+            // Preflight already separated read-only; a commit ERR is
+            // a grow-feasibility (tail collision / device extent) or
+            // device refusal the transport alone can see.
+            print("[spawn-srv] vfs rewrite: commit refused\n");
+            return SPAWN_REPLY_VFS_ERR;
+        }
+        vfs_drop();
+        return SPAWN_REPLY_VFS_UNAVAILABLE;
     } else if tag == d3::D3_OP_ERR {
         // Auto-create: the declared length IS the payload length so a
         // `cat` of the fresh file reads exactly what was written.
@@ -8399,13 +8438,17 @@ fn vfs_pair_name_legal(name: &[u8]) -> bool {
 /// words[2..8) carry the flat `src ++ dst` byte region — the same
 /// 48-byte name+payload shape SPAWN_OP_VFS_WRITE uses, so the bound
 /// (src+dst <= 48) and the malformed-packing checks mirror it
-/// exactly. Returns the two spans' lengths (0 on a reject).
-fn spawn_unpack_vfs_pair(out: &RecvOutput, flat: &mut [u8; 48]) -> (usize, usize) {
+/// exactly. Word1 bit63 is the FORCE flag (`cp -f`): both length
+/// fields stay below 2^31 by construction, so the sign bit rides
+/// free — `mv` ignores it (rename-over is its always-on semantics).
+/// Returns `(src_len, dst_len, force)` — (0,0,false) on a reject.
+fn spawn_unpack_vfs_pair(out: &RecvOutput, flat: &mut [u8; 48]) -> (usize, usize, bool) {
     let src_len = (out.words[1] & 0xFFFF_FFFF) as usize;
-    let dst_len = (out.words[1] >> 32) as usize;
+    let dst_len = ((out.words[1] >> 32) & 0x7FFF_FFFF) as usize;
+    let force = (out.words[1] >> 63) != 0;
     if src_len == 0 || dst_len == 0 || src_len + dst_len > 48 {
         print("[spawn-srv] vfs pair: malformed name packing\n");
-        return (0, 0);
+        return (0, 0, false);
     }
     for w in 0..6usize {
         flat[w * 8..w * 8 + 8].copy_from_slice(&out.words[2 + w].to_le_bytes());
@@ -8414,26 +8457,32 @@ fn spawn_unpack_vfs_pair(out: &RecvOutput, flat: &mut [u8; 48]) -> (usize, usize
         || !vfs_pair_name_legal(&flat[src_len..src_len + dst_len])
     {
         print("[spawn-srv] vfs pair: illegal name bytes\n");
-        return (0, 0);
+        return (0, 0, false);
     }
-    (src_len, dst_len)
+    (src_len, dst_len, force)
 }
 
-/// `cp SRC DST`: a CLIENT-side composition over the stock wire ops —
-/// STAT the source (miss -> NOT_FOUND, over the stage bound ->
-/// TOO_BIG), refuse an existing destination outright (VFS_EXISTS —
-/// the flat layout has no truncate, so an in-place overwrite could
-/// keep stale tail bytes; refusing is the byte-honest answer), then
-/// OPEN/READ the source end-to-end into VFS_IO_BUF, CREATE the
-/// destination at the source's declared length, and WRITE the staged
-/// bytes back. The dst extent is real tail allocation — a copy
-/// legitimately consumes space (unlike rename, which consumes none).
-/// A mid-flight failure can leave a minted-but-zero-filled dst
-/// entry: declared length committed, payload refused — `ls`/`stat`
-/// report it honestly, `rm` removes it.
+/// `cp SRC DST` / `cp -f SRC DST`: a CLIENT-side composition over
+/// the stock wire ops — STAT the source (miss -> NOT_FOUND, over
+/// the stage bound -> TOO_BIG), then OPEN/READ it end-to-end into
+/// VFS_IO_BUF. A missing destination mints at the source's declared
+/// length (CREATE) and takes the staged bytes through the WRITE
+/// stream; an existing destination refuses outright unless the
+/// request's FORCE bit is set (`cp -f`), in which case the
+/// D3_VFS_TRUNCATE commit resizes the entry to the source's length
+/// and lands the bytes at offset 0 — a real overwrite, no stale
+/// tail, and one commit so a refused op never touches the dst.
+/// A fresh dst's extent is real tail allocation — a copy
+/// legitimately consumes space (unlike rename, which consumes
+/// none); an overwrite abandons the replaced extent's surplus
+/// sectors inside the high-water (the layout's free-map-less
+/// accounting — `df` reports it honestly). A mid-flight failure on
+/// the create path can leave a minted-but-zero-filled dst entry:
+/// declared length committed, payload refused — `ls`/`stat` report
+/// it honestly, `rm` removes it.
 fn spawn_op_vfs_copy(out: &RecvOutput) -> u64 {
     let mut flat = [0u8; 48];
-    let (src_len, dst_len) = spawn_unpack_vfs_pair(out, &mut flat);
+    let (src_len, dst_len, force) = spawn_unpack_vfs_pair(out, &mut flat);
     if src_len == 0 {
         return SPAWN_REPLY_BAD_NAME;
     }
@@ -8459,14 +8508,21 @@ fn spawn_op_vfs_copy(out: &RecvOutput) -> u64 {
         print("[spawn-srv] vfs copy: source exceeds staging bound\n");
         return SPAWN_REPLY_TOO_BIG;
     }
-    let (dtag, _, _) = vfs_stat(ep, &dst_nw);
-    if dtag == d3::D3_VFS_STAT {
+    let (dtag, _, dwritable) = vfs_stat(ep, &dst_nw);
+    if dtag == d3::D3_VFS_STAT && !force {
         print("[spawn-srv] vfs copy: destination exists\n");
         return SPAWN_REPLY_VFS_EXISTS;
     }
-    if dtag != d3::D3_OP_ERR {
+    if dtag != d3::D3_VFS_STAT && dtag != d3::D3_OP_ERR {
         vfs_drop();
         return SPAWN_REPLY_VFS_UNAVAILABLE;
+    }
+    let overwrite = dtag == d3::D3_VFS_STAT;
+    if overwrite && dwritable == 0 {
+        // `cp -f` onto a read-only dst: the rewrite needs the
+        // entry's mask bit exactly like a write does.
+        print("[spawn-srv] vfs copy: destination is read-only\n");
+        return SPAWN_REPLY_VFS_READONLY;
     }
     // Source -> VFS_IO_BUF: OPEN(READ) + one chunk stream + CLOSE.
     let omsg = [d3::D3_VFS_OPEN, src_nw[0], src_nw[1], src_nw[2], src_nw[3], VFS_OPEN_READ];
@@ -8502,6 +8558,41 @@ fn spawn_op_vfs_copy(out: &RecvOutput) -> u64 {
         return SPAWN_REPLY_VFS_UNAVAILABLE;
     }
     let have = core::cmp::min(received as usize, want);
+    if overwrite {
+        // `cp -f`: the dst entry already exists — the
+        // D3_VFS_TRUNCATE commit resizes it to the source's length
+        // (shrink-first ordering) and lands the staged bytes at
+        // offset 0 in ONE commit, so a refused commit never touches
+        // the destination and a landed one is byte-exact.
+        if !vfs_stream_stage(ep, &buf[..have]) {
+            vfs_drop();
+            return SPAWN_REPLY_VFS_UNAVAILABLE;
+        }
+        let tmsg = [
+            d3::D3_VFS_TRUNCATE,
+            dst_nw[0],
+            dst_nw[1],
+            dst_nw[2],
+            dst_nw[3],
+            have as u64,
+        ];
+        if vfs_svc_send(ep, &tmsg) != 0 {
+            vfs_drop();
+            return SPAWN_REPLY_VFS_UNAVAILABLE;
+        }
+        let mut rx = RecvOutput::new();
+        let w0 = vfs_svc_recv(&mut rx);
+        if w0 == d3::D3_VFS_TRUNCATE {
+            print("[spawn-srv] vfs copy: overwrite committed\n");
+            return SPAWN_REPLY_OK;
+        }
+        if w0 == d3::D3_OP_ERR {
+            print("[spawn-srv] vfs copy: overwrite commit refused\n");
+            return SPAWN_REPLY_VFS_ERR;
+        }
+        vfs_drop();
+        return SPAWN_REPLY_VFS_UNAVAILABLE;
+    }
     // Destination: CREATE declared to the source length, then WRITE
     // the staged source bytes at offset 0 — a minted entry carries a
     // zero-filled extent, so a partial-failure dst is honest zeroes,
@@ -8580,15 +8671,20 @@ fn spawn_op_vfs_copy(out: &RecvOutput) -> u64 {
 /// candidate superblock, persisted through the provider BEFORE the
 /// live table commits). The destination name rides the WCHUNK stage —
 /// the APPEND commit's operand shape — because two names can never
-/// fit one 8-word message. No extent moves: `df`'s tail high-water
-/// and the image's allocated bytes are identical before and after,
-/// and a live handle keeps its stable slot index. Refusals map
-/// post-facto exactly like delete's: STAT the source (miss ->
-/// NOT_FOUND) then the destination (hit -> VFS_EXISTS) — every
-/// other ERR is the honest VFS_ERR catch-all.
+/// fit one 8-word message. The commit always carries the REPLACE
+/// flag: `mv` is rename-over by definition, so an existing
+/// destination is removed and the source renamed inside ONE
+/// persisted superblock — atomic at the sector-write granularity,
+/// no delete+create window (the removed entry's extent is
+/// abandoned — the layout carries no free-space map). No extent
+/// moves on the source side: `df`'s tail high-water and the image's
+/// allocated bytes are identical before and after, and a live
+/// handle keeps its stable slot index. Refusals map post-facto:
+/// STAT the source (miss -> NOT_FOUND); every other ERR is the
+/// honest VFS_ERR catch-all (a busy dst handle, a device refusal).
 fn spawn_op_vfs_rename(out: &RecvOutput) -> u64 {
     let mut flat = [0u8; 48];
-    let (src_len, dst_len) = spawn_unpack_vfs_pair(out, &mut flat);
+    let (src_len, dst_len, _force) = spawn_unpack_vfs_pair(out, &mut flat);
     if src_len == 0 {
         return SPAWN_REPLY_BAD_NAME;
     }
@@ -8611,6 +8707,9 @@ fn spawn_op_vfs_rename(out: &RecvOutput) -> u64 {
         vfs_drop();
         return SPAWN_REPLY_VFS_UNAVAILABLE;
     }
+    // `mv` is POSIX rename-over by definition — the REPLACE flag at
+    // word6 makes an existing destination a one-sector atomic
+    // remove+rename instead of the create-uniqueness refusal.
     let cmsg = [
         d3::D3_VFS_RENAME,
         src_nw[0],
@@ -8618,6 +8717,7 @@ fn spawn_op_vfs_rename(out: &RecvOutput) -> u64 {
         src_nw[2],
         src_nw[3],
         dst_len as u64,
+        d3::D3_VFS_RENAME_REPLACE,
     ];
     if vfs_svc_send(ep, &cmsg) != 0 {
         vfs_drop();
@@ -8630,9 +8730,10 @@ fn spawn_op_vfs_rename(out: &RecvOutput) -> u64 {
         return SPAWN_REPLY_OK;
     }
     if w0 == d3::D3_OP_ERR {
-        // Post-facto attribution: a source miss answers NOT_FOUND,
-        // an existing destination answers VFS_EXISTS — both probed
-        // AFTER the refusal so the verdict reports committed state.
+        // Post-facto attribution: a source miss answers NOT_FOUND.
+        // An existing destination is no longer a refusal class —
+        // REPLACE landed it — so a commit ERR with the source still
+        // resolving is the busy-dst/bad-name/device catch-all.
         let (stag, _, _) = vfs_stat(ep, &src_nw);
         if stag == d3::D3_OP_ERR {
             return SPAWN_REPLY_NOT_FOUND;
@@ -8641,15 +8742,7 @@ fn spawn_op_vfs_rename(out: &RecvOutput) -> u64 {
             vfs_drop();
             return SPAWN_REPLY_VFS_UNAVAILABLE;
         }
-        let (dtag, _, _) = vfs_stat(ep, &dst_nw);
-        if dtag == d3::D3_VFS_STAT {
-            return SPAWN_REPLY_VFS_EXISTS;
-        }
-        if dtag == d3::D3_OP_ERR {
-            return SPAWN_REPLY_VFS_ERR;
-        }
-        vfs_drop();
-        return SPAWN_REPLY_VFS_UNAVAILABLE;
+        return SPAWN_REPLY_VFS_ERR;
     }
     vfs_drop();
     SPAWN_REPLY_VFS_UNAVAILABLE
@@ -11429,9 +11522,9 @@ fn shell_file_data_command(
         } else {
             shell_write_str(
                 shell_shmem,
-                &raw const *b"' payload exceeds declared length (no grow/append)\r\n"
+                &raw const *b"' exceeds the 2048-byte file bound\r\n"
                     as *const u8,
-                52,
+                39,
             );
         }
     } else if reply == 18 {
@@ -11656,15 +11749,17 @@ fn shell_stat_command(shell_shmem: *mut SharedBuffer, mut arg_ptr: *const u8, mu
     }
 }
 
-/// `cp SRC DST` / `mv SRC DST` — the two-name file verbs, one shared
-/// front-end (`op` picks SPAWN_OP_VFS_COPY=16 or SPAWN_OP_VFS_RENAME=17).
-/// Request wire shape is the write path's flat region verbatim:
-/// words[0] = src_len | dst_len<<32, words[1..7) = src bytes ++ dst
-/// bytes, bounded 48 total. `cp` copies bytes through the svc staging
-/// (READ the source end-to-end, CREATE+WRITE the destination — a real
-/// tail extent); `mv` is the format-level rename — one superblock
-/// sector, no extent moves. Both refuse a same-name pair and an
-/// existing destination (the flat layout has no replace/truncate).
+/// `cp [-f] SRC DST` / `mv SRC DST` — the two-name file verbs, one
+/// shared front-end (`op` picks SPAWN_OP_VFS_COPY=16 or
+/// SPAWN_OP_VFS_RENAME=17). Request wire shape is the write path's
+/// flat region verbatim: words[0] = src_len | dst_len<<32 with the
+/// FORCE bit at bit63 (`cp -f` only — `mv` is rename-over by
+/// definition, the svc always sets the RENAME REPLACE flag),
+/// words[1..7) = src bytes ++ dst bytes, bounded 48 total. `cp`
+/// copies bytes through the svc staging (READ the source end-to-end,
+/// CREATE+WRITE a missing destination, D3_VFS_TRUNCATE an existing
+/// one under -f); `mv` is the format-level rename — one superblock
+/// sector, no extent moves.
 #[inline(never)]
 #[unsafe(link_section = ".shell.text")]
 fn shell_cp_mv_command(
@@ -11682,17 +11777,43 @@ fn shell_cp_mv_command(
     // runs on ONE 4 KiB stack page and the dmesg chain's guard margin
     // measured under 0x60 bytes, so per-arm locals in the dispatch
     // switch cost real guard headroom.
-    let arg_ptr = (cmd_ptr as usize + verb_len) as *const u8;
-    let arg_len = if cmd_len > verb_len { cmd_len - verb_len } else { 0 };
+    let mut arg_ptr = (cmd_ptr as usize + verb_len) as *const u8;
+    let mut arg_len = if cmd_len > verb_len { cmd_len - verb_len } else { 0 };
+    // `cp -f`: the force-overwrite flag — a leading "-f" token before
+    // the name pair, only on the copy verb. `mv` needs no flag: its
+    // rename-over semantics are unconditional (the svc sets REPLACE).
+    let mut force = false;
+    while arg_len > 0 && unsafe { asm_read_u8(arg_ptr) } == b' ' {
+        arg_ptr = (arg_ptr as usize + 1) as *const u8;
+        arg_len -= 1;
+    }
+    if op == 16
+        && arg_len >= 3
+        && unsafe { asm_read_u8(arg_ptr) } == b'-'
+        && unsafe { asm_read_u8((arg_ptr as usize + 1) as *const u8) } == b'f'
+        && unsafe { asm_read_u8((arg_ptr as usize + 2) as *const u8) } == b' '
+    {
+        force = true;
+        arg_ptr = (arg_ptr as usize + 3) as *const u8;
+        arg_len -= 3;
+    }
     let (src_ptr, src_len, dst_ptr, dst_len) = shell_file_data_args(arg_ptr, arg_len);
     if src_len == 0 || dst_len == 0 {
         shell_write_str(shell_shmem, &raw const *b"usage: " as *const u8, 7);
         shell_echo_span(shell_shmem, verb_ptr, verb_len);
-        shell_write_str(
-            shell_shmem,
-            &raw const *b" <src> <dst>\r\n" as *const u8,
-            14,
-        );
+        if op == 16 {
+            shell_write_str(
+                shell_shmem,
+                &raw const *b" [-f] <src> <dst>\r\n" as *const u8,
+                19,
+            );
+        } else {
+            shell_write_str(
+                shell_shmem,
+                &raw const *b" <src> <dst>\r\n" as *const u8,
+                14,
+            );
+        }
         return;
     }
     if shell_vfs_name_scan(src_ptr, src_len) == 0
@@ -11736,7 +11857,7 @@ fn shell_cp_mv_command(
     unsafe {
         asm_write_u64(
             words_ptr,
-            (src_len as u64) | ((dst_len as u64) << 32),
+            (src_len as u64) | ((dst_len as u64) << 32) | ((force as u64) << 63),
         )
     };
     let mut i = 0usize;
@@ -11934,9 +12055,9 @@ fn shell_help_topic(shell_shmem: *mut SharedBuffer, topic_ptr: *const u8, topic_
     } else if raw_eq(topic_ptr, topic_len, &raw const *b"write" as *const u8, 5) {
         shell_write_str(
             shell_shmem,
-            &raw const *b"  write - rewrite a file at offset 0\r\n  usage: write <name> <data>  (no truncate; creates a missing file\r\n  sized to the data; name+data <= 48 bytes)\r\n"
+            &raw const *b"  write - rewrite a file (truncate+write)\r\n  usage: write <name> <data>  (existing file resizes to the data;\r\n  creates a missing file; name+data <= 48 bytes)\r\n"
                 as *const u8,
-            147,
+            151,
         );
     } else if raw_eq(topic_ptr, topic_len, &raw const *b"append" as *const u8, 6) {
         shell_write_str(
@@ -11971,16 +12092,16 @@ fn shell_help_topic(shell_shmem: *mut SharedBuffer, topic_ptr: *const u8, topic_
     } else if raw_eq(topic_ptr, topic_len, &raw const *b"cp" as *const u8, 2) {
         shell_write_str(
             shell_shmem,
-            &raw const *b"  cp - copy a file on the mounted volume\r\n  usage: cp <src> <dst>  (read+write via the vfs service; dst must not exist)\r\n"
+            &raw const *b"  cp - copy a file on the mounted volume\r\n  usage: cp [-f] <src> <dst>  (-f overwrites an existing dst;\r\n  plain cp refuses it)\r\n"
                 as *const u8,
-            121,
+            119,
         );
     } else if raw_eq(topic_ptr, topic_len, &raw const *b"mv" as *const u8, 2) {
         shell_write_str(
             shell_shmem,
-            &raw const *b"  mv - rename a file on the mounted volume\r\n  usage: mv <src> <dst>  (metadata only; dst must not exist)\r\n"
+            &raw const *b"  mv - rename a file on the mounted volume\r\n  usage: mv <src> <dst>  (metadata rename; overwrites an existing dst)\r\n"
                 as *const u8,
-            106,
+            113,
         );
     } else if raw_eq(topic_ptr, topic_len, &raw const *b"mkdir" as *const u8, 5)
         || raw_eq(topic_ptr, topic_len, &raw const *b"rmdir" as *const u8, 5)
@@ -12187,9 +12308,9 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
         );
         shell_write_str(
             shell_shmem,
-            &raw const *b"  write <name> <data>   Rewrite at offset 0\r\n"
+            &raw const *b"  write <name> <data>   Rewrite file (truncate+write)\r\n"
                 as *const u8,
-            45,
+            55,
         );
         shell_write_str(
             shell_shmem,
@@ -12217,15 +12338,15 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
         );
         shell_write_str(
             shell_shmem,
-            &raw const *b"  cp <src> <dst>  Copy a file on the mounted volume\r\n"
+            &raw const *b"  cp [-f] <src> <dst>  Copy (-f overwrites an existing dst)\r\n"
                 as *const u8,
-            53,
+            60,
         );
         shell_write_str(
             shell_shmem,
-            &raw const *b"  mv <src> <dst>  Rename a file (metadata only, no copy)\r\n"
+            &raw const *b"  mv <src> <dst>  Rename a file (rename-over, no copy)\r\n"
                 as *const u8,
-            58,
+            56,
         );
         shell_write_str(
             shell_shmem,
