@@ -7951,6 +7951,185 @@ fn shell_svc_dump(shell_shmem: *mut SharedBuffer, op: u64) {
     }
 }
 
+/// Lane-01 `dmesg` tail window: the verb drains the kernel's log ring
+/// (SYS_KLOG_READ — a byte-exact mirror of the COM1 stream, including
+/// everything this console mirrored through SYS_PRINT) but renders only
+/// the last N bytes. The full pre-ring backlog can be tens of KiB, and
+/// c2p carries one byte per queue slot: an unbounded dump would sit in
+/// the drop path for minutes under the registry IPC flood. The stats
+/// trailer still reports the total drained, so nothing is hidden — and
+/// `dmesg -c` drains without printing when only a bookmark is wanted.
+const SHELL_DMESG_TAIL: usize = 768;
+
+/// `dmesg` / `dmesg -c` / `dmesg <n>`: kernel log ring reader. Drains
+/// the ring via SYS_KLOG_READ (the kernel keeps the read cursor, so a
+/// second call sees only new bytes), prints the last
+/// SHELL_DMESG_TAIL bytes of what arrived plus a stats trailer —
+/// or, with `tail_lines` > 0, only the last `tail_lines` lines of that
+/// window (bounded: a window holding fewer lines renders whole). flags
+/// bit0 (KLOG_READ_F_CLEAR) drains without rendering — the printed
+/// count is the discarded byte total.
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_dmesg(shell_shmem: *mut SharedBuffer, flags: u64, tail_lines: usize) {
+    if flags & KLOG_READ_F_CLEAR != 0 {
+        let ret = shell_syscall(SYS_KLOG_READ, 0, 0, KLOG_READ_F_CLEAR, 0, 0);
+        if ret == u64::MAX {
+            shell_write_str(
+                shell_shmem,
+                &raw const *b"dmesg: clear failed\r\n" as *const u8,
+                20,
+            );
+            return;
+        }
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"dmesg: cleared " as *const u8,
+            15,
+        );
+        shell_print_u64(shell_shmem, ret & 0xFFFF_FFFF);
+        shell_write_str(shell_shmem, &raw const *b" bytes\r\n" as *const u8, 8);
+        return;
+    }
+    // Single-array cyclic window: the ring is drained straight into
+    // `tail`, which keeps the newest `have` bytes in order —
+    // overwrite-oldest once full. There is deliberately no separate
+    // chunk bounce array: the shell runs on ONE auto-provisioned 4 KiB
+    // stack page (SYS_TCB_CONFIGURE, 1 stack + 1 guard), and the old
+    // 512 B chunk + 768 B tail pair — plus this verb's call chain —
+    // ran 0x28 bytes past the guard into a ring-3 #PF that parked the
+    // shell (thread 14) on the first `dmesg` of the dmesg-gate-final
+    // run — fault_addr == RSP == 0x7ffefffd2fd8, 0x28 below the stack
+    // page. Logical index i maps to physical tail[(start + i) % TAIL];
+    // when `have` < TAIL no wrap has occurred (start == 0, wpos ==
+    // have), when full the oldest byte sits at `start` (== wpos).
+    let mut tail_raw = core::mem::MaybeUninit::<[u8; SHELL_DMESG_TAIL]>::uninit();
+    let tail = tail_raw.as_mut_ptr() as *mut u8;
+    let mut wpos = 0usize;
+    let mut start = 0usize;
+    let mut have = 0usize;
+    let mut total: u64 = 0;
+    let mut dropped: u64 = 0;
+    loop {
+        // Room to the array's physical end; a full window still
+        // accepts bytes (they evict from `start`).
+        let want = SHELL_DMESG_TAIL - wpos;
+        let ret = shell_syscall(
+            SYS_KLOG_READ,
+            (tail as usize + wpos) as u64,
+            want as u64,
+            0,
+            0,
+            0,
+        );
+        if ret == u64::MAX {
+            shell_write_str(
+                shell_shmem,
+                &raw const *b"dmesg: read failed\r\n" as *const u8,
+                19,
+            );
+            return;
+        }
+        let n = (ret & 0xFFFF_FFFF) as usize;
+        dropped = ret >> 32;
+        if n == 0 {
+            break;
+        }
+        total += n as u64;
+        if have + n > SHELL_DMESG_TAIL {
+            start = (start + (have + n - SHELL_DMESG_TAIL)) % SHELL_DMESG_TAIL;
+            have = SHELL_DMESG_TAIL;
+        } else {
+            have += n;
+        }
+        wpos = (wpos + n) % SHELL_DMESG_TAIL;
+    }
+    // `dmesg <n>`: render only the last n lines of the retained
+    // window. The scan runs on the LOGICAL view (index i -> physical
+    // (start + i) % TAIL). Line starts sit one byte past a '\n': with
+    // a newline-terminated tail the (n+1)-th newline from the end
+    // bounds the last n lines; with an unterminated tail the trailing
+    // partial run is itself the first line, so the n-th bounds them.
+    // Fewer than n surviving lines leaves render_start at 0 — the
+    // whole window prints and the trailer's byte counts stay honest.
+    let mut render_start = 0usize;
+    if tail_lines > 0 && have > 0 {
+        let ends_nl = unsafe {
+            asm_read_u8(
+                (tail as usize + (start + have - 1) % SHELL_DMESG_TAIL) as *const u8
+            )
+        } == b'\n';
+        let target = if ends_nl { tail_lines + 1 } else { tail_lines };
+        let mut seen = 0usize;
+        let mut i = have;
+        while i > 0 {
+            i -= 1;
+            let c = unsafe {
+                asm_read_u8(
+                    (tail as usize + (start + i) % SHELL_DMESG_TAIL) as *const u8
+                )
+            };
+            if c == b'\n' {
+                seen += 1;
+                if seen == target {
+                    render_start = i + 1;
+                    break;
+                }
+            }
+        }
+    }
+    let render_len = have - render_start;
+    if render_len > 0 {
+        // Emit the logical [render_start, have) range as <=2 physical
+        // runs — the cyclic wrap splits it at most once.
+        let mut p = render_start;
+        while p < have {
+            let off = (start + p) % SHELL_DMESG_TAIL;
+            // Manual min — core::cmp::min lowers to an out-of-line call
+            // into .text, which the shell VSpace does not map (the gate
+            // audit requires zero non-panic out-of-section calls).
+            let avail = have - p;
+            let room = SHELL_DMESG_TAIL - off;
+            let run = if avail < room { avail } else { room };
+            shell_write_str(shell_shmem, (tail as usize + off) as *const u8, run);
+            p += run;
+        }
+        // Land the stats trailer on its own line even if the ring cut
+        // off mid-line.
+        let last = unsafe {
+            asm_read_u8(
+                (tail as usize + (start + have - 1) % SHELL_DMESG_TAIL) as *const u8
+            )
+        };
+        if last != b'\n' {
+            shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
+        }
+    }
+    shell_write_str(
+        shell_shmem,
+        &raw const *b"dmesg: last " as *const u8,
+        12,
+    );
+    shell_print_u64(shell_shmem, render_len as u64);
+    shell_write_str(shell_shmem, &raw const *b" of " as *const u8, 4);
+    shell_print_u64(shell_shmem, total);
+    shell_write_str(
+        shell_shmem,
+        &raw const *b" new bytes" as *const u8,
+        10,
+    );
+    if dropped > 0 {
+        shell_write_str(shell_shmem, &raw const *b", " as *const u8, 2);
+        shell_print_u64(shell_shmem, dropped);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b" lost to ring overrun" as *const u8,
+            21,
+        );
+    }
+    shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
+}
+
 /// Lane-01 TAB completion: completes the name argument of `run`,
 /// `cat`, and `hexdump` against the initramfs listing the spawn
 /// service already publishes — SPAWN_OP_LS stages the same
@@ -8533,6 +8712,12 @@ fn shell_help_topic(shell_shmem: *mut SharedBuffer, topic_ptr: *const u8, topic_
             &raw const *b"  clear - clear the screen, ANSI erase + cursor home (alias: cls)\r\n  usage: clear\r\n" as *const u8,
             83,
         );
+    } else if raw_eq(topic_ptr, topic_len, &raw const *b"dmesg" as *const u8, 5) {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  dmesg - kernel log ring tail (768B); 'dmesg n' last n lines, '-c' drains without printing\r\n  usage: dmesg [-c|n]\r\n" as *const u8,
+            116,
+        );
     } else {
         shell_write_str(
             shell_shmem,
@@ -8629,6 +8814,11 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
             shell_shmem,
             &raw const *b"  clear         Clear the screen (ANSI erase + home)\r\n" as *const u8,
             55,
+        );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  dmesg [-c|n]  Kernel log ring (last 768B / n lines; -c clears)\r\n" as *const u8,
+            66,
         );
         shell_write_str(
             shell_shmem,
@@ -8895,6 +9085,44 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
             &raw const *b"\x1b[2J\x1b[H" as *const u8,
             7,
         );
+    } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"dmesg" as *const u8, 5) {
+        shell_dmesg(shell_shmem, 0, 0);
+    } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"dmesg -c" as *const u8, 8) {
+        shell_dmesg(shell_shmem, KLOG_READ_F_CLEAR, 0);
+    } else if raw_starts_with(cmd_ptr, cmd_len, &raw const *b"dmesg " as *const u8, 6) {
+        // `dmesg <n>`: an all-digit argument selects the tail-n-lines
+        // view over the same 768 B window (n is saturated at 4096 —
+        // far past what the window can hold — so overflow is
+        // impossible and every larger n degrades to whole-window).
+        // Anything else is a usage error.
+        let arg = (cmd_ptr as usize + 6) as *const u8;
+        let arg_len = cmd_len - 6;
+        let mut n = 0usize;
+        let mut digits = arg_len > 0;
+        let mut i = 0usize;
+        while i < arg_len {
+            let c = unsafe { asm_read_u8((arg as usize + i) as *const u8) };
+            if c < b'0' || c > b'9' {
+                digits = false;
+                break;
+            }
+            n = n * 10 + (c - b'0') as usize;
+            // Manual clamp — .min() lowers to an out-of-line call into
+            // .text, which the shell VSpace does not map.
+            if n > 4096 {
+                n = 4096;
+            }
+            i += 1;
+        }
+        if digits {
+            shell_dmesg(shell_shmem, 0, n);
+        } else {
+            shell_write_str(
+                shell_shmem,
+                &raw const *b"usage: dmesg [-c|n]\r\n" as *const u8,
+                21,
+            );
+        }
     } else {
         shell_write_str(
             shell_shmem,
