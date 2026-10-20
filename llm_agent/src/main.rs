@@ -93,6 +93,33 @@ pub extern "C" fn _start() -> ! {
     wait_for_vision_agent();
 
     print("[llm_agent] Zero-Copy IPC Transaction complete. Idling...\n");
+
+    // LANE-09 heap-OOM evidence (opt-in, feature `lane09-heap-oom-probe`):
+    // prove the alloc failure path end-to-end on this task's real
+    // pre-provisioned arena AFTER all boot/IPC work has completed.
+    // (a) `try_reserve` on an oversize request is the typed-refusal shape —
+    //     the allocator declines and `Err` comes back, no panic;
+    // (b) an infallible `vec!` past the arena size reaches
+    //     `#[alloc_error_handler]`, which prints the `[MM] heap alloc
+    //     error size=.. align=..` marker over SYS_PRINT and THEN panics —
+    //     the task panic banner follows and the thread parks in the same
+    //     yield loop the idle path would have run anyway.
+    #[cfg(feature = "lane09-heap-oom-probe")]
+    {
+        print("[LANE09] heap-oom: begin\n");
+        let mut probe: alloc::vec::Vec<u8> = alloc::vec::Vec::new();
+        let refused = probe
+            .try_reserve_exact(libveridian::types::LLM_HEAP_SIZE as usize + 1)
+            .is_err();
+        print("[LANE09] heap-oom: try_reserve refused=");
+        print(if refused { "yes\n" } else { "no\n" });
+        print("[LANE09] heap-oom: forcing infallible alloc past arena size (expect [MM] heap alloc error + PANIC)\n");
+        let _bomb: alloc::vec::Vec<u8> =
+            alloc::vec![0xABu8; libveridian::types::LLM_HEAP_SIZE as usize + 1];
+        print("[LANE09] heap-oom: UNREACHABLE — oversize alloc succeeded\n");
+        core::hint::black_box(&_bomb);
+    }
+
     loop {
         yield_now();
     }

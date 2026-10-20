@@ -969,6 +969,12 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
     // ── Phase 9: Scheduler ────────────────────────────────────────────
     sched::init();
 
+    // LANE-09 (opt-in): timer-queue exhaustion boundary probe — runs
+    // where the per-core deadline book exists (BSP idle is `current`) but
+    // no timer IRQ can race it (pre-Phase-10 IntCtrl).
+    #[cfg(feature = "lane09-timer-queue-probe")]
+    sched::timer_queue_probe::run();
+
     #[cfg(feature = "r02a1-topology-reconcile")]
     r02a1_mark_bsp_scheduler_ready();
 

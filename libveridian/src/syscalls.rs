@@ -491,7 +491,10 @@ pub fn irq_ack(irq_cptr: u64) -> Result<(), ()> {
 /// Same ABI as [`wait`] except R15 carries `timeout_us` (0 = block
 /// forever, identical to `wait`). Returns the latched notification word
 /// on wake, `SYS_ERR_IPC_TIMEOUT` (`u64::MAX - 1`) when the deadline
-/// expires, or `u64::MAX` on cap-lookup failure. A nonzero word latched
+/// expires, `SYS_ERR_TIMER_EXHAUSTED` (`u64::MAX - 11`) when the core's
+/// bounded timer queue cannot take the deadline event at all (the wait
+/// is refused before blocking rather than silently unbounded), or
+/// `u64::MAX` on cap-lookup failure. A nonzero word latched
 /// before the call still returns immediately regardless of the
 /// deadline — the timeout only bounds the *blocking* path.
 #[inline(always)]
