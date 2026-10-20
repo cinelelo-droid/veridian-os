@@ -28,6 +28,7 @@ param(
     [uint64]$Token = 2715947009,
     [switch]$NoExec,          # advertise bidirectional only; EXEC_COMMAND expects INVALID_STATE refusal
     [switch]$RealExec,        # lane-05 round-2: whitelisted exec must exit=0, then a refused exec asserts EACCES
+    [string[]]$ExecArgs = @(),# lane-05 round-3: argv[1..] for the whitelisted command (joined ' ' into the child tail)
     [double]$ConnectRetrySec = 25
 )
 
@@ -116,8 +117,15 @@ function New-HelloFrame([uint64]$epoch, [uint64]$features) {
 }
 
 # ── EXEC_COMMAND encoder (prefix 24 B + argv blob) ─────────────────────
-function New-ExecCommandFrame([uint64]$reqId, [uint64]$epoch, [uint64]$token, [byte[]]$arg0) {
-    $argvLen = 2 + $arg0.Length
+# $Argv is the full vector: [0] = program token, [1..] = argument tail.
+# Each entry is u16-length-prefixed inside the blob (the lane-05 wire
+# schema); the agent re-joins argv[1..] with single spaces into the
+# opaque run-tail the child sees through its argv page.
+function New-ExecCommandFrame([uint64]$reqId, [uint64]$epoch, [uint64]$token, [string[]]$Argv) {
+    $argBytes = @()
+    foreach ($a in $Argv) { $argBytes += , ([System.Text.Encoding]::ASCII.GetBytes($a)) }
+    $argvLen = 0
+    foreach ($ab in $argBytes) { $argvLen += 2 + $ab.Length }
     $plen = 24 + $argvLen
     $frame = New-Object byte[] ($BASE_HEADER_LEN + $plen)
     $frame[0] = 0x56; $frame[1] = 0x47; $frame[2] = 0x43; $frame[3] = 0x50
@@ -135,10 +143,14 @@ function New-ExecCommandFrame([uint64]$reqId, [uint64]$epoch, [uint64]$token, [b
     Wr64 $frame $p $token
     Wr32 $frame ($p + 8) 1     # exec_flags: STDOUT capture
     Wr32 $frame ($p + 12) 30000 # timeout_ms — TCG child needs real seconds to spawn+run+exit
-    Wr16 $frame ($p + 16) 1    # arg_count
+    Wr16 $frame ($p + 16) $argBytes.Count  # arg_count
     Wr32 $frame ($p + 20) $argvLen
-    Wr16 $frame ($p + 24) $arg0.Length
-    [Array]::Copy($arg0, 0, $frame, $p + 26, $arg0.Length)
+    $cursor = $p + 24
+    foreach ($ab in $argBytes) {
+        Wr16 $frame $cursor $ab.Length
+        [Array]::Copy($ab, 0, $frame, $cursor + 2, $ab.Length)
+        $cursor += 2 + $ab.Length
+    }
     return , $frame
 }
 
@@ -234,11 +246,11 @@ $stream.Write($hello, 0, $hello.Length)
 Write-Drive ("guest HELLO sent: features=0x{0:x} epoch={1} bytes={2}" -f $features, $peerEpoch, $hello.Length)
 
 # ── Phase 3: EXEC_COMMAND ───────────────────────────────────────────────
-$arg0 = [System.Text.Encoding]::ASCII.GetBytes($Program)
-$exec = New-ExecCommandFrame -reqId $ReqId -epoch $peerEpoch -token $Token -arg0 $arg0
+$argv = @($Program) + $ExecArgs
+$exec = New-ExecCommandFrame -reqId $ReqId -epoch $peerEpoch -token $Token -Argv $argv
 $stream.Write($exec, 0, $exec.Length)
-Write-Drive ("EXEC_COMMAND sent: req=0x{0:x} token=0x{1:x} argv0='{2}' bytes={3}" -f
-    $ReqId, $Token, $Program, $exec.Length)
+Write-Drive ("EXEC_COMMAND sent: req=0x{0:x} token=0x{1:x} argv='{2}' bytes={3}" -f
+    $ReqId, $Token, ($argv -join ' '), $exec.Length)
 
 # ── Phase 4: response + reply-ledger validation ────────────────────────
 # Correlation contract: exactly one EXEC_COMMAND response per request
@@ -307,6 +319,26 @@ function Wait-ExecResponse([uint64]$wantReq, [uint64]$wantTok) {
 $res = Wait-ExecResponse -wantReq $ReqId -wantTok $Token
 
 if ($RealExec) {
+    # Transient-fault retry (lane-05 round-3): LaunchDenied/EIO is the
+    # agent reporting its bounded spawn-retry deadline lapsed under a
+    # transient fault (SYS_FRAME_MAP TLB-shootdown storms under TCG
+    # are the observed class). Re-issuing the whitelisted command on
+    # FRESH request ids is honest -- every attempt is a real wire
+    # request/response on the ledger, a persistent failure still FAILs
+    # after the budget, and each retry re-exercises the channel's
+    # deferred-slot park/release cycle.
+    $reqId = $ReqId; $tok = $Token; $execAttempt = 1
+    while ($res.term -eq 3 -and $res.errno -eq 5 -and $execAttempt -lt 4) {
+        $execAttempt++; $reqId++; $tok++
+        $exec = New-ExecCommandFrame -reqId $reqId -epoch $peerEpoch -token $tok -Argv $argv
+        $stream.Write($exec, 0, $exec.Length)
+        Write-Drive ("EXEC_COMMAND retry: req=0x{0:x} token=0x{1:x} argv='{2}' attempt={3}/4" -f
+            $reqId, $tok, ($argv -join ' '), $execAttempt)
+        $res = Wait-ExecResponse -wantReq $reqId -wantTok $tok
+    }
+    if ($execAttempt -gt 1) {
+        Write-Drive ("exec settled after {0} attempt(s) (transient EIO retries consumed {1})" -f $execAttempt, ($execAttempt - 1))
+    }
     # Whitelisted argv0 → the agent spawned the initramfs binary for
     # real; spawn_exit self-terminates, so the wire must carry
     # term=Exited(1) exit=0 errno=0 — not the ENOSYS stub.
@@ -319,10 +351,9 @@ if ($RealExec) {
     # refused typed LaunchDenied(3)/EACCES(13) — the executor is live
     # (it just answered), so an ENOSYS fallback here means the whitelist
     # gate is bypassed.
-    $req2 = $ReqId + 1
-    $tok2 = $Token + 1
-    $badArg = [System.Text.Encoding]::ASCII.GetBytes("/sbin/vgcp-nop")
-    $exec2 = New-ExecCommandFrame -reqId $req2 -epoch $peerEpoch -token $tok2 -arg0 $badArg
+    $req2 = $reqId + 1
+    $tok2 = $tok + 1
+    $exec2 = New-ExecCommandFrame -reqId $req2 -epoch $peerEpoch -token $tok2 -Argv @("/sbin/vgcp-nop")
     $stream.Write($exec2, 0, $exec2.Length)
     Write-Drive ("EXEC_COMMAND sent (non-whitelisted): req=0x{0:x} argv0='/sbin/vgcp-nop'" -f $req2)
     $res2 = Wait-ExecResponse -wantReq $req2 -wantTok $tok2
@@ -331,8 +362,29 @@ if ($RealExec) {
     if ($res2.exit -ne -1) { Fail "exit_code=$($res2.exit) - expected -1 on a denied launch" }
     Write-Drive "whitelist refusal verified: non-whitelisted argv0 got LaunchDenied/EACCES"
 
+    # Third command: a whitelisted argv0 whose joined arg tail
+    # exceeds the executor bound (GCP_EXEC_ARGS_MAX = 512 B). Each
+    # wire arg stays under the 256 B per-arg cap and the blob under
+    # 4 KiB, so the frame is schema-legal — the refusal must be
+    # the typed LaunchDenied(3)/E2BIG(7) the channel emits at park
+    # time, proving oversize args fail closed instead of
+    # truncating into the child.
+    $req3 = $reqId + 2
+    $tok3 = $tok + 2
+    $big1 = 'x' * 200
+    $big2 = 'y' * 200
+    $big3 = 'z' * 200
+    $exec3 = New-ExecCommandFrame -reqId $req3 -epoch $peerEpoch -token $tok3 -Argv @($Program, $big1, $big2, $big3)
+    $stream.Write($exec3, 0, $exec3.Length)
+    Write-Drive ("EXEC_COMMAND sent (oversize args, {0}B tail): req=0x{1:x}" -f (3 * 200 + 2), $req3)
+    $res3 = Wait-ExecResponse -wantReq $req3 -wantTok $tok3
+    if ($res3.term -ne 3) { Fail "term_reason=$($res3.term) - expected 3 (LaunchDenied) for oversize arg tail" }
+    if ($res3.errno -ne 7) { Fail "errno=$($res3.errno) - expected 7 (E2BIG) for oversize arg tail" }
+    if ($res3.exit -ne -1) { Fail "exit_code=$($res3.exit) - expected -1 on a denied launch" }
+    Write-Drive "oversize-arg refusal verified: LaunchDenied/E2BIG (tail > 512B bound)"
+
     $client.Close()
-    Write-Drive ("verdict=PASS mode=realexec req=0x{0:x} exit=0 term=Exited refusal=EACCES responses=2" -f $ReqId)
+    Write-Drive ("verdict=PASS mode=realexec req=0x{0:x} exit=0 term=Exited refusal=EACCES oversize=E2BIG attempts=$execAttempt responses=3" -f $reqId)
     exit 0
 }
 

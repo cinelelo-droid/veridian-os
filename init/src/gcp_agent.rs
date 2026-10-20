@@ -1,4 +1,14 @@
-//! # Lane-05 round-2 GCP exec agent (ring-3 executor for the COM2 bridge)
+//! # Lane-05 round-2/3 GCP exec agent (ring-3 executor for the COM2 bridge)
+//!
+//! Round-3 adds the argument tail end-to-end: the mailbox request
+//! carries the wire argv[1..] re-joined with single spaces, the
+//! agent bounds it (fail-closed `E2BIG` over `GCP_EXEC_ARGS_MAX`),
+//! echoes it (`[gcp-agent] argv=`), and hands it to
+//! `spawn_component` -- the loader stages it on the child's argv
+//! page and seeds RDI/RSI at entry (lane-03 machinery). Round-3
+//! also mints the row endpoint into child slot 4 (`EXEC_EP_SLOT`)
+//! so a goodbye-contract child can actually exit: the agent pops
+//! the goodbye on a bounded recv inside the same bounded wait.
 //!
 //! The `gcp-serial` kernel bridge owns the wire state machine but cannot
 //! IPC-spawn a component from kernel context — execution is delegated to
@@ -28,16 +38,16 @@
 
 use core::sync::atomic::{AtomicBool, Ordering};
 use veridian_shared::gcp_exec::{
-    GcpExecMailbox, GcpExecRequest, GcpExecResult, ERRNO_EACCES, ERRNO_EIO, ERRNO_ENOENT,
-    ERRNO_ENOEXEC, ERRNO_ETIMEDOUT, GCP_EXEC_MAGIC, GCP_EXEC_NAME_MAX, GCP_EXEC_REQ_SLOTS,
-    GCP_EXEC_RES_SLOTS, GCP_EXEC_ST_DENIED, GCP_EXEC_ST_EXITED, GCP_EXEC_ST_TIMEOUT,
-    GCP_EXEC_USER_VA,
+    GcpExecMailbox, GcpExecRequest, GcpExecResult, ERRNO_E2BIG, ERRNO_EACCES, ERRNO_EIO,
+    ERRNO_ENOENT, ERRNO_ENOEXEC, ERRNO_ETIMEDOUT, GCP_EXEC_ARGS_MAX, GCP_EXEC_MAGIC,
+    GCP_EXEC_NAME_MAX, GCP_EXEC_REQ_SLOTS, GCP_EXEC_RES_SLOTS, GCP_EXEC_ST_DENIED,
+    GCP_EXEC_ST_EXITED, GCP_EXEC_ST_TIMEOUT, GCP_EXEC_USER_VA,
 };
-use veridian_shared::syscall_abi::{TelemetryData, FRAME_MAP_WRITE};
+use veridian_shared::syscall_abi::{TelemetryData, FRAME_MAP_WRITE, SYS_ERR_IPC_TIMEOUT};
 
 use crate::runtime::{
-    cnode_revoke, frame_map, frame_unmap, tcb_delete, tcb_set_priority, yield_now,
-    CPTR_FRAME_UNTYPED,
+    cnode_revoke, frame_map, frame_unmap, recv_word_deadline, tcb_delete,
+    tcb_set_priority, yield_now, CPTR_FRAME_UNTYPED,
 };
 use crate::{print, print_u64, tar, INITRAMFS_BASE, INITRAMFS_LEN};
 
@@ -71,6 +81,13 @@ const GCP_CHILD_SCRATCH_SLOT: u64 = 163;
 const GCP_RECYCLE_SLOT: u64 = 494;
 /// `arg0` tag for exec-spawned children (dyn `run` uses 5..=8).
 const GCP_CHILD_ARG0: u64 = 9;
+/// Child CSpace slot for the exec-goodbye endpoint mint
+/// (`EXEC_EP_SLOT` in hello's CSpace contract -- the slot a
+/// goodbye-contract child sends its exit notification on).
+/// `spawn_component` mints the row endpoint here with WRITE
+/// rights before the thread starts; `run` children keep slot 4
+/// empty so hello's send-fails -> park behaviour is unchanged.
+const GCP_CHILD_EXEC_EP_SLOT: u64 = 4;
 /// Same bounded heap grant the dyn rows get (64 × 4 KiB).
 const GCP_CHILD_HEAP_PAGES: u64 = 64;
 
@@ -199,6 +216,33 @@ fn gcp_handle_request(mbox: *mut GcpExecMailbox, req: &GcpExecRequest) {
         print("[gcp-agent] refused: name fails sanitize\n");
         return;
     }
+    // Arg tail (lane-05 round-3): the mailbox carries argv[1..]
+    // re-joined with single spaces -- the same opaque `run`-tail
+    // shape spawn-srv stages on the svc page. The agent pins the
+    // same fail-closed oversize refusal spawn-srv applies
+    // (its ArgsOversize verdict -> SPAWN_REPLY_ARGS_TOO_BIG), at
+    // the tighter mailbox bound: a request slot claiming more
+    // than GCP_EXEC_ARGS_MAX is an incoherent write -- refused
+    // E2BIG, never clamped. The tail itself is opaque bytes (no
+    // metachar scan -- charset checks apply to names only, same
+    // as the `run` surface).
+    let args_len = req.args_len as usize;
+    if args_len > GCP_EXEC_ARGS_MAX {
+        result.errno = ERRNO_E2BIG;
+        gcp_push_result(mbox, &result);
+        print("[gcp-agent] refused: arg tail exceeds exec bound\n");
+        return;
+    }
+    let argv: &[u8] = &req.args[..args_len];
+    if args_len > 0 {
+        print("[gcp-agent] argv='");
+        for &b in argv {
+            if (0x20..0x7f).contains(&b) {
+                print(core::str::from_utf8(&[b]).unwrap_or("?"));
+            }
+        }
+        print("'\n");
+    }
     let Some(elf_data) = gcp_find_elf(&req.name, name_len) else {
         result.errno = ERRNO_ENOENT;
         gcp_push_result(mbox, &result);
@@ -237,7 +281,8 @@ fn gcp_handle_request(mbox: *mut GcpExecMailbox, req: &GcpExecRequest) {
             GCP_CHILD_HEAP_PAGES,
             CPTR_FRAME_UNTYPED,
             tcb_warm,
-            &[],
+            argv,
+            GCP_CHILD_EXEC_EP_SLOT,
         );
         if spawned {
             break;
@@ -275,13 +320,66 @@ fn gcp_handle_request(mbox: *mut GcpExecMailbox, req: &GcpExecRequest) {
         (req.timeout_ms as u64).min(GCP_EXEC_TIMEOUT_CAP_MS)
     };
     let deadline = uptime_ticks().saturating_add(timeout_ms / TICKS_PER_MS + 1);
+    /// word0 of the child's exit notification once the rendezvous
+    /// delivers it (`EXEC_CMD_EXIT`); `None` = never arrived. The
+    /// notify line is printed in the exit path only, so its
+    /// serial position is deterministic regardless of which
+    /// loop iteration armed the completing receive.
+    let mut goodbye_word0: Option<u64> = None;
     loop {
         if tcb_set_priority(GCP_CHILD_TCB_SLOT, 128) == u64::MAX {
+            // Exit-path notify: the armed in-loop receive below
+            // is what completed the goodbye-contract child's
+            // rendezvous send (SYS_SEND blocks until a receiver
+            // dequeues -- recorded in `goodbye_word0`). The
+            // notify line prints HERE, after the child's own
+            // release print and before the exit verdict, so the
+            // serial order is fixed regardless of which loop
+            // iteration armed the completing receive.
+            if goodbye_word0.is_none() {
+                // Fallback drain for a tail-queued message: the
+                // rendezvous path below normally delivers the
+                // goodbye to an armed in-loop receive, but a
+                // waiter that died holding a queued message leaves
+                // it on the endpoint -- one bounded recv covers
+                // either case (~200us; an empty endpoint just
+                // times out).
+                let mut out = libveridian::types::RecvOutput::new();
+                let popped = recv_word_deadline(
+                    GCP_CHILD_ENDPOINT_SLOT,
+                    &mut out,
+                    200,
+                );
+                if popped != u64::MAX && popped != SYS_ERR_IPC_TIMEOUT {
+                    goodbye_word0 = Some(out.words[0]);
+                }
+            }
+            if let Some(word0) = goodbye_word0 {
+                print("[gcp-agent] child exit-notify popped (word0=");
+                print_u64(word0);
+                print(")\n");
+            }
             result.status = GCP_EXEC_ST_EXITED;
             result.exit_code = 0;
             result.errno = 0;
             print("[gcp-agent] child exited (exit=0)\n");
             break;
+        }
+        // Exec-goodbye interleave (lane-05 round-3): SYS_SEND on
+        // this endpoint is a rendezvous -- a goodbye-contract
+        // child's exit notification blocks until SOMEONE's
+        // receive dequeues it, and the agent is that someone
+        // (the exec-srv role the contract names). The armed
+        // bounded recv doubles as the idle wait: a rendezvous
+        // returns instantly, an empty endpoint answers
+        // SYS_ERR_IPC_TIMEOUT inside ~1 ms, and the TCB probe
+        // stays the only exit criterion. The word is RECORDED,
+        // not printed here -- the exit path emits the notify
+        // line so its serial order is fixed.
+        let mut out = libveridian::types::RecvOutput::new();
+        let popped = recv_word_deadline(GCP_CHILD_ENDPOINT_SLOT, &mut out, 1000);
+        if popped != u64::MAX && popped != SYS_ERR_IPC_TIMEOUT && goodbye_word0.is_none() {
+            goodbye_word0 = Some(out.words[0]);
         }
         if uptime_ticks() >= deadline {
             // Kill + reap — a timed-out child must never outlive the

@@ -284,6 +284,17 @@ pub const DEFERRED_ARGV0_MAX: usize = 64;
 /// `GuestChannel::set_exec_deferred` is on — the binding then either
 /// pushes it to the mailbox (whitelisted argv0) or immediately answers
 /// a typed refusal via [`GuestChannel::respond_exec_result`].
+///
+/// Lane-05 round-3: `args` carries the wire argv *tail* (argv[1..])
+/// re-joined with single ASCII spaces — the exact opaque-tail shape
+/// `run <name> <args...>` stages for `spawn-srv` and the loader hands
+/// the child through its argv page. The child-side ABI specifies one
+/// opaque string with whitespace tokenisation left to the child, so a
+/// wire argument containing a literal space is indistinguishable from
+/// two arguments — the same aliasing the shell's own `run` surface
+/// already has. The join is bounded by
+/// [`veridian_shared::gcp_exec::GCP_EXEC_ARGS_MAX`]: a tail that would
+/// overflow is refused `E2BIG` at park time, never truncated.
 #[derive(Clone, Copy, Debug)]
 pub struct DeferredExec {
     /// Header correlation id the terminal response must echo.
@@ -296,6 +307,10 @@ pub struct DeferredExec {
     pub argv0_len: usize,
     /// argv[0] program token, bounded.
     pub argv0: [u8; DEFERRED_ARGV0_MAX],
+    /// Valid bytes in `args` (`0` = no tail).
+    pub args_len: usize,
+    /// Re-joined argument tail (`argv[1..]`, space-separated).
+    pub args: [u8; veridian_shared::gcp_exec::GCP_EXEC_ARGS_MAX],
 }
 
 /// One decoded exec-extension frame, payload-validated.

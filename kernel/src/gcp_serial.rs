@@ -61,8 +61,8 @@ use crate::irqmutex::IrqMutex;
 use crate::serial::SerialPort;
 #[cfg(feature = "gcp-exec")]
 use veridian_shared::gcp_exec::{
-    ExecResultPayload, GcpExecRequest, ERRNO_EACCES, GCP_EXEC_NAME_MAX,
-    GCP_EXEC_ST_EXITED, GCP_EXEC_ST_TIMEOUT,
+    ExecResultPayload, GcpExecRequest, ERRNO_EACCES, GCP_EXEC_ARGS_MAX,
+    GCP_EXEC_NAME_MAX, GCP_EXEC_ST_EXITED, GCP_EXEC_ST_TIMEOUT,
 };
 
 /// Display helper for wire bytes in marker lines — ASCII-printable
@@ -320,9 +320,17 @@ impl GcpSerialBridge {
                 exec_token: pending.exec_token,
                 timeout_ms: pending.timeout_ms,
                 name_len: name.len() as u32,
+                args_len: pending.args_len as u32,
                 name: [0u8; GCP_EXEC_NAME_MAX],
+                args: [0u8; GCP_EXEC_ARGS_MAX],
             };
             request.name[..name.len()].copy_from_slice(name);
+            // The parked tail was join-bounded at park time
+            // (GCP_EXEC_ARGS_MAX); the copy stays inside both arrays by
+            // construction — `args_len` is the only cross-boundary
+            // value and it can never exceed the destination.
+            request.args[..pending.args_len]
+                .copy_from_slice(&pending.args[..pending.args_len]);
             if gcp_exec_mbox::push_request(&request) {
                 self.exec_in_flight = Some(ExecInFlight {
                     request_id: pending.request_id,
@@ -330,9 +338,10 @@ impl GcpSerialBridge {
                     enqueued_tick: self.tick,
                 });
                 crate::serial_println!(
-                    "[GCP-BRIDGE] EXEC_COMMAND deferred to agent: req={:#x} name='{}'",
+                    "[GCP-BRIDGE] EXEC_COMMAND deferred to agent: req={:#x} name='{}' args='{}'",
                     pending.request_id,
-                    printable_arg(name)
+                    printable_arg(name),
+                    printable_arg(&pending.args[..pending.args_len])
                 );
             } else {
                 // Mailbox absent or ring full — the agent cannot take
