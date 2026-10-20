@@ -1080,8 +1080,8 @@ $GateProfiles = [ordered]@{
         # 'ls' defaults to the mounted volume and 'lsinit' keeps the
         # initramfs path pinned. Error-path semantics (read-only mask,
         # fixed-length ceiling, already-exists, busy-delete) are covered
-        # by `cargo test -p veridian-vfs-core` host tests instead of
-        # extra QEMU minutes.
+        # by the veridian-vfs-proto host tests instead of extra QEMU
+        # minutes.
         ExtraShellSteps = @(
             'ls=>vfs contents',
             'cat hello.txt=>hello from virtio-blk',
