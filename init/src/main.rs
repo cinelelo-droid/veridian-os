@@ -375,13 +375,31 @@ fn validate_frame_cross_root_sharing() -> bool {
         return false;
     }
 
-    let map_with_share = match cross_worker_call(CROSS_CMD_MAP_SHARE) {
-        Some(ret) => ret,
-        None => {
-            print("[init-tx] cross-root worker call failed (map share)\n");
-            return false;
+    // Same transient class as the protect retry below: a TLB-shootdown
+    // IPI timeout under TCG contention surfaces as a typed error and the
+    // kernel rolls the mapping back, so bounded re-issue is idempotent —
+    // a persistent failure still fails identically after the budget.
+    let mut map_with_share = u64::MAX;
+    for attempt in 0..4 {
+        match cross_worker_call(CROSS_CMD_MAP_SHARE) {
+            Some(ret) => {
+                map_with_share = ret;
+                if ret != u64::MAX {
+                    break;
+                }
+                if attempt < 3 {
+                    print("[init-tx] cross-root map transient error — retrying\n");
+                }
+            }
+            None => {
+                print("[init-tx] cross-root worker call failed (map share)\n");
+                return false;
+            }
         }
-    };
+        for _ in 0..4 {
+            yield_now();
+        }
+    }
     if map_with_share == u64::MAX {
         print("[init-tx] cross-root map with REVOKE share right failed\n");
         return false;
@@ -1499,6 +1517,41 @@ fn tcb_kill_bounded(tcb_cptr: u64) -> bool {
     false
 }
 
+/// Map the echo payload frames into `vspace` — code pages executable,
+/// init .rodata read-only. Used by the embedded-twin RESPAWN path:
+/// deleting the echo thread lets the LANE-03 kill-side teardown destroy
+/// `echo_vspace` (last-tenant reclaim), so the respawn must configure
+/// onto a fresh root. The frame caps are init-owned and survive the
+/// teardown (`destroy_vspace` never frees cap-owned leaves), so the same
+/// pages are re-mapped without re-copying the payload.
+fn map_echo_frames_into(vspace: u64) -> bool {
+    let echo_start = echo_payload_start_addr();
+    let echo_end = echo_payload_end_inclusive_addr();
+    let echo_start_page = echo_start & !0xFFF;
+    let echo_end_page = ((echo_end + 1) + 0xFFF) & !0xFFF;
+    let echo_pages = ((echo_end_page - echo_start_page) / 0x1000) as usize;
+    for page_idx in 0..echo_pages {
+        let frame_slot = CPTR_ECHO_CODE_FRAME_BASE + page_idx as u64;
+        let target_vaddr = echo_start_page + (page_idx as u64 * 0x1000);
+        if vspace_map_frame(frame_slot, vspace, target_vaddr, FRAME_MAP_EXEC) == u64::MAX {
+            return false;
+        }
+    }
+    let rodata_start = core::ptr::addr_of!(__rodata_start) as u64;
+    let rodata_end = core::ptr::addr_of!(__rodata_end) as u64;
+    let rodata_start_page = rodata_start & !0xFFF;
+    let rodata_end_page = (rodata_end + 0xFFF) & !0xFFF;
+    let rodata_pages = ((rodata_end_page - rodata_start_page) / 0x1000) as usize;
+    for page_idx in 0..rodata_pages {
+        let frame_slot = CPTR_TEST_ECHO_RODATA_FRAME_BASE + page_idx as u64;
+        let target_vaddr = rodata_start_page + (page_idx as u64 * 0x1000);
+        if vspace_map_frame(frame_slot, vspace, target_vaddr, 0) == u64::MAX {
+            return false;
+        }
+    }
+    true
+}
+
 /// Lane-07 embedded-twin lifecycle proof, run at the end of
 /// `validate_multi_process` while the test registry + echo service are
 //  live. Mirrors validate_service_lifecycle on the SEND-based protocol:
@@ -1610,12 +1663,23 @@ fn validate_embedded_lifecycle(echo_vspace: u64) -> bool {
         }
         yield_now();
     }
-    if !respawn_created
+    if !respawn_created {
+        fail!("[L07-EMB] FAIL: echo respawn failed\n");
+    }
+    // Rebuild the address space: `tcb_delete` above removed echo_vspace's
+    // last tenant, so the LANE-03 kill-side reaper has destroyed the old
+    // root — `tcb_configure` onto it fails VSpace ownership. The frame
+    // caps survive (cap-owned leaves are never freed by destroy_vspace);
+    // map them into a fresh VSpace.
+    let _ = echo_vspace; // dead root — retained only for call-site parity
+    let respawn_vspace = vspace_create();
+    if respawn_vspace == u64::MAX
+        || !map_echo_frames_into(respawn_vspace)
         || tcb_configure(
             CPTR_ECHO_TCB,
             echo_server_entry_addr(),
             0,
-            echo_vspace,
+            respawn_vspace,
             CPTR_ECHO_CSPACE_ROOT,
         ) == u64::MAX
         || tcb_start(CPTR_ECHO_TCB) == u64::MAX
