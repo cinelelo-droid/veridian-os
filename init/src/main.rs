@@ -6346,9 +6346,9 @@ fn note_reap_bounded(row: u64) {
     }
 }
 
-/// Byte-wise writer over the shared svc page (init-side mapping at
+/// Byte-wise writer over the shared svc span (init-side mapping at
 /// SVC_PAGE_VADDR). Bounded: every write is checked against
-/// SVC_PAGE_SIZE; `full` latches the truncation so callers can append
+/// SVC_SPAN_SIZE; `full` latches the truncation so callers can append
 /// a trailer. Stale bytes beyond `pos` are never republished — the
 /// reply word carries `pos` as the authoritative length.
 struct SvcWriter {
@@ -6408,7 +6408,7 @@ impl SvcWriter {
     /// can reach 100 bytes) so a truncated tail is a clean trailer
     /// line instead of a half-written row.
     fn room(&self, need: usize) -> bool {
-        self.pos + need <= SVC_PAGE_SIZE
+        self.pos + need <= SVC_SPAN_SIZE
     }
     /// so no bounds check can panic inside the service thread.
     fn nib(&mut self, n: u8) {
@@ -7060,8 +7060,16 @@ fn vfs_resolve_idle() {
     // Backoff: eager for the first 16 misses (~seconds at the sweep
     // cadence -- covers the post-registration window), then one probe
     // every 64 sweeps so a storage-less boot does not spend the idle
-    // loop hammering OP_LOOKUP forever.
+    // loop hammering OP_LOOKUP forever. Hard stop at 256 misses
+    // (~1h of sparse retries, far past any real registration): every
+    // probe is a SYS_CALL that re-purposes reply_thread, so an
+    // unbounded probe stream keeps a nonzero clobber hazard alive
+    // against a deferred (re-parked) client reply pin — a lost pin is
+    // a permanent caller hang now that shell deadlines are infinite.
     let fails = unsafe { *(&raw const LOOKUP_FAILS) };
+    if fails >= 256 {
+        return;
+    }
     if fails >= 16 && fails % 64 != 0 {
         unsafe { *(&raw mut LOOKUP_FAILS) = fails + 1; }
         return;
