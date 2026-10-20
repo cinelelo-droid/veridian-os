@@ -81,10 +81,18 @@ static R01C2_WORKER_COMMAND: AtomicU64 = AtomicU64::new(0);
 #[cfg(feature = "r01c2-runtime")]
 static R01C2_CONTENTION_ARMED: AtomicBool = AtomicBool::new(false);
 
+/// Heartbeat the worker bumps once per command processed. The caller
+/// polls it between short recv deadlines: a starved-but-alive worker
+/// keeps the counter moving (TCG -smp 4 can lag wall-clock deadlines
+/// by >30 s on a contended host), so only a genuinely wedged worker
+/// fails the call — not a slow one.
+static CROSS_WORKER_TICK: AtomicU64 = AtomicU64::new(0);
+
 fn cross_root_frame_worker() -> ! {
     loop {
         let mut out = RecvOutput::new();
         let _ = recv_word(AUX_CNODE_CROSS_ENDPOINT_SLOT, &mut out);
+        CROSS_WORKER_TICK.fetch_add(1, Ordering::Release);
         if out.label != CROSS_REQ_LABEL || out.length < 1 {
             yield_now();
             continue;
@@ -106,6 +114,7 @@ fn cross_root_frame_worker() -> ! {
             CROSS_CMD_UNMAP_SHARE => frame_unmap(AUX_CNODE_FRAME_SHARE_SLOT),
             _ => u64::MAX,
         };
+        CROSS_WORKER_TICK.fetch_add(1, Ordering::Release);
 
         let payload = [CROSS_RESP_MAGIC, result];
         if send_words(AUX_CNODE_CROSS_ENDPOINT_SLOT, CROSS_RESP_LABEL, &payload) == u64::MAX {
@@ -116,16 +125,52 @@ fn cross_root_frame_worker() -> ! {
 
 fn cross_worker_call(command: u64) -> Option<u64> {
     let payload = [command];
-    if send_words(CPTR_CROSS_ENDPOINT, CROSS_REQ_LABEL, &payload) == u64::MAX {
+    // Bounded request send: a queued send delivers once the worker
+    // reaches its recv — only a real wedge trips this window.
+    if send_words_deadline(CPTR_CROSS_ENDPOINT, CROSS_REQ_LABEL, &payload, 30_000_000)
+        == u64::MAX
+    {
         return None;
     }
 
-    let mut out = RecvOutput::new();
-    let _ = recv_word(CPTR_CROSS_ENDPOINT, &mut out);
-    if out.label != CROSS_RESP_LABEL || out.length < 2 || out.words[0] != CROSS_RESP_MAGIC {
-        return None;
+    // Reply: 5 s slices inside a liveness budget. The worker bumps
+    // CROSS_WORKER_TICK once per received command and once per
+    // completed command — a slice that sees the tick move re-arms the
+    // full budget, so a starved-but-alive worker (TCG -smp 4 on a
+    // contended host can lag wall-clock by >30 s) gets effectively
+    // unbounded patience while a genuinely wedged one still fails
+    // observably instead of hanging init-tx forever.
+    let mut last_tick = CROSS_WORKER_TICK.load(Ordering::Acquire);
+    let mut budget = 24u32; // 24 × 5 s of no-progress patience
+    loop {
+        let mut out = RecvOutput::new();
+        let r = l07_recv_deadline(CPTR_CROSS_ENDPOINT, &mut out, 5_000_000);
+        if r == u64::MAX {
+            return None; // hard recv error, not a timeout
+        }
+        if r != SYS_ERR_IPC_TIMEOUT {
+            if out.label == CROSS_RESP_LABEL
+                && out.length >= 2
+                && out.words[0] == CROSS_RESP_MAGIC
+            {
+                return Some(out.words[1]);
+            }
+            return None;
+        }
+        // Slice timed out: wait for the reply only while the worker
+        // keeps making progress; a queued-but-unsent response still
+        // arrives on a later slice.
+        let tick = CROSS_WORKER_TICK.load(Ordering::Acquire);
+        if tick != last_tick {
+            last_tick = tick;
+            budget = 24;
+        } else {
+            budget -= 1;
+            if budget == 0 {
+                return None;
+            }
+        }
     }
-    Some(out.words[1])
 }
 
 // -- Test helpers --
@@ -337,7 +382,7 @@ fn validate_frame_cross_root_sharing() -> bool {
         print("[init-tx] cross-root worker suspend failed\n");
         return false;
     }
-    if tcb_delete(CPTR_AUX_TCB_CROSS) == u64::MAX {
+    if !tcb_delete_reap(CPTR_AUX_TCB_CROSS) {
         print("[init-tx] cross-root worker delete failed\n");
         return false;
     }
@@ -479,6 +524,22 @@ fn validate_notification() -> bool {
     true
 }
 
+/// Bounded-retry TCB delete: SYS_TCB_DELETE fails closed while the
+/// target still owns its core's switch slot (q.current or mid
+/// switch-out). Under -smp 4 that window can outlive a handful of
+/// yields, so a single-shot delete races the slot release and a
+/// refused delete leaves a LIVE thread — retrying is safe and a
+/// persistent refusal still resolves to a real failure.
+fn tcb_delete_reap(tcb_cptr: u64) -> bool {
+    for _ in 0..8192 {
+        if tcb_delete(tcb_cptr) != u64::MAX {
+            return true;
+        }
+        yield_now();
+    }
+    false
+}
+
 fn validate_fault_handling() -> bool {
     if retype_endpoint(CPTR_FAULT_ENDPOINT) == u64::MAX {
         print("[init-tx] fault endpoint retype failed\n");
@@ -529,9 +590,14 @@ fn validate_fault_handling() -> bool {
         cap_slots: [0; 3],
     };
 
-    if recv_word(CPTR_FAULT_ENDPOINT, &mut fault_msg) == u64::MAX {
-        print("[init-tx] fault recv error\n");
-        return false;
+    // Bounded waits on the fault endpoint: a starved faulted worker
+    // otherwise wedges init-tx silently under TCG -smp 4.
+    {
+        let r = l07_recv_deadline(CPTR_FAULT_ENDPOINT, &mut fault_msg, 30_000_000);
+        if r == u64::MAX || r == SYS_ERR_IPC_TIMEOUT {
+            print("[init-tx] fault recv error\n");
+            return false;
+        }
     }
 
     // Check fault vector. Invalid Opcode (#UD) is vector 6.
@@ -565,9 +631,12 @@ fn validate_fault_handling() -> bool {
 
     // Start again to trigger a second fault and exercise restart-at recovery.
     tcb_start(CPTR_AUX_TCB_MANAGED);
-    if recv_word(CPTR_FAULT_ENDPOINT, &mut fault_msg) == u64::MAX {
-        print("[init-tx] fault recv error (second cycle)\n");
-        return false;
+    {
+        let r = l07_recv_deadline(CPTR_FAULT_ENDPOINT, &mut fault_msg, 30_000_000);
+        if r == u64::MAX || r == SYS_ERR_IPC_TIMEOUT {
+            print("[init-tx] fault recv error (second cycle)\n");
+            return false;
+        }
     }
     if fault_msg.label != 6 {
         print("[init-tx] received second fault but wrong vector\n");
@@ -595,9 +664,12 @@ fn validate_fault_handling() -> bool {
     }
 
     // Third fault cycle: patch context from snapshot (RIP+RFLAGS+RAX) to a safe loop entry.
-    if recv_word(CPTR_FAULT_ENDPOINT, &mut fault_msg) == u64::MAX {
-        print("[init-tx] fault recv error (third cycle)\n");
-        return false;
+    {
+        let r = l07_recv_deadline(CPTR_FAULT_ENDPOINT, &mut fault_msg, 30_000_000);
+        if r == u64::MAX || r == SYS_ERR_IPC_TIMEOUT {
+            print("[init-tx] fault recv error (third cycle)\n");
+            return false;
+        }
     }
     if fault_msg.label != 6 {
         print("[init-tx] received third fault but wrong vector\n");
@@ -646,7 +718,7 @@ fn validate_fault_handling() -> bool {
     print("[init-tx] fault handling test OK\n");
 
     // Delete the recovered thread.
-    if tcb_delete(CPTR_AUX_TCB_MANAGED) == u64::MAX {
+    if !tcb_delete_reap(CPTR_AUX_TCB_MANAGED) {
         print("[init-tx] delete after fault reply failed\n");
         return false;
     }
@@ -703,7 +775,9 @@ fn validate_unhandled_fault_park() -> bool {
     }
 
     // Reap the parked thread; the supervisor retains full authority.
-    if tcb_delete(CPTR_AUX_TCB_MANAGED) == u64::MAX {
+    // The delete retries through the transient switch-slot window
+    // (see tcb_delete_reap) — a persistent refusal still fails.
+    if !tcb_delete_reap(CPTR_AUX_TCB_MANAGED) {
         print("[init-tx] delete of parked faulted thread failed\n");
         return false;
     }
@@ -1325,7 +1399,7 @@ fn test_registry_cmd_status(endpoint_cptr: u64, cmd: u64, name_w0: u64) -> Optio
         return None;
     }
     let mut out = RecvOutput::new();
-    if l07_recv_deadline(CPTR_TEST_REGISTRY_REPLY_ENDPOINT, &mut out, 1_000_000) == u64::MAX {
+    if l07_recv_deadline(CPTR_TEST_REGISTRY_REPLY_ENDPOINT, &mut out, 30_000_000) == u64::MAX {
         return None;
     }
     Some(out.words[0])
@@ -1340,7 +1414,7 @@ fn test_registry_lookup(name_w0: u64) -> Option<(u64, u64)> {
         return None;
     }
     let mut out = RecvOutput::new();
-    if l07_recv_deadline(CPTR_TEST_REGISTRY_REPLY_ENDPOINT, &mut out, 1_000_000) == u64::MAX {
+    if l07_recv_deadline(CPTR_TEST_REGISTRY_REPLY_ENDPOINT, &mut out, 30_000_000) == u64::MAX {
         return None;
     }
     Some((out.words[0], out.cap_slots[0]))
@@ -2576,7 +2650,7 @@ fn run_boot_self_tests(endpoint_cptr: u64) -> ! {
             yield_now();
         }
     }
-    if tcb_delete(CPTR_AUX_TCB_MANAGED) == u64::MAX {
+    if !tcb_delete_reap(CPTR_AUX_TCB_MANAGED) {
         print("[init-tx] tcb delete failed\n");
         loop {
             yield_now();
@@ -2646,6 +2720,14 @@ fn run_boot_self_tests(endpoint_cptr: u64) -> ! {
         loop {
             yield_now();
         }
+    }
+
+    // -- Lane-07: endpoint revoke-drain — revoking the last cap must
+    //    fail waiters parked on the freed object with
+    //    SYS_ERR_IPC_PEER_DEAD, never wedge them on a dead letter.
+    //    Fail-soft: bounded polls only.
+    if !validate_revoke_drain() {
+        print("[init] revoke-drain fixture incomplete (markers above)\n");
     }
 
     // -- Phase 5: Notification and Fault Handling --
@@ -3757,14 +3839,33 @@ fn l07_service_entry() -> ! {
     let name = [L07_SVC_NAME_W0, 0, 0, 0];
     let caps = [L07_SVC_ENDPOINT_SLOT];
     let mut out = RecvOutput::new();
-    let status = l07_registry_call(
-        CPTR_REGISTRY_ENDPOINT,
-        1, // OP_REGISTER (libveridian::ipc)
-        &name,
-        &caps,
-        &mut out,
-        1_000_000,
-    );
+    // Bounded retry: under TCG -smp 4 the fixture's own registration
+    // polling floods the registry endpoint deep enough that a single
+    // 1 s CALL can expire while still queued. Each retry re-arms a
+    // fresh deadline; a missing registry still resolves to a bounded
+    // refusal, never a wedge.
+    let mut status = u64::MAX;
+    for attempt in 0..60u64 {
+        status = l07_registry_call(
+            CPTR_REGISTRY_ENDPOINT,
+            1, // OP_REGISTER (libveridian::ipc)
+            &name,
+            &caps,
+            &mut out,
+            4_000_000,
+        );
+        if status == 0 {
+            break;
+        }
+        if attempt < 4 {
+            print("[l07-svc] register retry attempt=");
+            print_u64(attempt);
+            print(" ret=");
+            print_u64(status);
+            print("\n");
+        }
+        yield_now();
+    }
     if status == 0 {
         print("[l07-svc] registered svc-dead\n");
     } else {
@@ -3871,7 +3972,20 @@ fn l07_spawn_service() -> bool {
         return false;
     }
     let name = [L07_SVC_NAME_W0, 0, 0, 0];
-    for _ in 0..64 {
+    // A bare yield loop polls ~instantly when the registry is
+    // responsive, exhausting all iterations long before a storm-
+    // delayed REGISTER can land. Space polls with a 2 s deadline-sleep
+    // on a private empty endpoint (falls back to yields when the
+    // retype failed) so the wait covers the service's bounded retry
+    // window without pinning a core. The respawn call re-enters this
+    // helper — the static flag keeps the one-time retype idempotent.
+    if L07_SLEEP_READY.load(Ordering::Acquire) == 0
+        && retype_endpoint(L07_SLEEP_ENDPOINT_SLOT) != u64::MAX
+    {
+        L07_SLEEP_READY.store(1, Ordering::Release);
+    }
+    let sleep_ok = L07_SLEEP_READY.load(Ordering::Acquire) == 1;
+    for _ in 0..60 {
         let mut out = RecvOutput::new();
         let status = l07_registry_call(
             CPTR_REGISTRY_ENDPOINT,
@@ -3884,7 +3998,14 @@ fn l07_spawn_service() -> bool {
         if status == 0 && out.extra_caps_count > 0 {
             return true;
         }
-        yield_now();
+        if sleep_ok {
+            let mut junk = RecvOutput::new();
+            let _ = l07_recv_deadline(L07_SLEEP_ENDPOINT_SLOT, &mut junk, 2_000_000);
+        } else {
+            for _ in 0..256 {
+                yield_now();
+            }
+        }
     }
     print("[L07] lifecycle SKIP: service registration never landed\n");
     false
@@ -3914,8 +4035,18 @@ fn l07_lookup_svc_cap() -> Option<u64> {
 /// step logs a marker and a SKIP/FAIL cannot wedge the boot — every IPC
 /// carries an armed deadline and every control op is bounded.
 fn validate_service_lifecycle() {
-    let mut probe = RecvOutput::new();
-    let p = reg_lookup_call(&mut probe, 1_000_000);
+    // Probe the real registry first — under early-boot storm a single
+    // bounded call can expire while still queued, so retry a handful
+    // of times before declaring it unreachable.
+    let mut p = u64::MAX;
+    for _ in 0..8 {
+        let mut probe = RecvOutput::new();
+        p = reg_lookup_call(&mut probe, 1_000_000);
+        if p != u64::MAX && p != SYS_ERR_IPC_TIMEOUT {
+            break;
+        }
+        yield_now();
+    }
     if p == u64::MAX || p == SYS_ERR_IPC_TIMEOUT {
         print("[L07] lifecycle SKIP: registry unreachable\n");
         return;
@@ -3962,13 +4093,7 @@ fn validate_service_lifecycle() {
 
     // ── Kill the registered service (the death under test) ──
     let _ = tcb_suspend(L07_SVC_TCB_SLOT);
-    let mut killed = tcb_delete(L07_SVC_TCB_SLOT) != u64::MAX;
-    let mut tries = 0;
-    while !killed && tries < 16 {
-        yield_now();
-        killed = tcb_delete(L07_SVC_TCB_SLOT) != u64::MAX;
-        tries += 1;
-    }
+    let killed = tcb_delete_reap(L07_SVC_TCB_SLOT);
     if !killed {
         print("[L07] lifecycle SKIP: service delete refused\n");
         return;
@@ -4119,6 +4244,162 @@ fn validate_service_lifecycle() {
         return;
     }
     print("[L07] lifecycle PASS\n");
+}
+
+// ── Lane-07 revoke-drain: the symmetric capability-revocation wedge ──
+//
+// `SYS_CNODE_REVOKE` on the last cap of an endpoint (or notification)
+// frees the OBJECT while threads can still be parked on it — the parked
+// waiters reference the object through the intrusive queue links, not
+// through a capability, so no cap refcount ever sees them. Without the
+// kernel drain those threads sleep on a dead letter forever: the cap is
+// gone, no send/recv can ever resolve to the object again, and the
+// block arms no timeout. This fixture parks a receiver and a queued
+// sender on two fresh endpoints, revokes both caps, and expects both
+// waiters to resume with `SYS_ERR_IPC_PEER_DEAD`.
+
+// Root-CNode slots — 162..165 sit above the L07 lifecycle fixture
+// (158..161) and clear of the dynamic-spawn row window (144..157).
+const L07_RD_RECV_ENDPOINT_SLOT: u64 = 162;
+const L07_RD_SEND_ENDPOINT_SLOT: u64 = 163;
+const L07_RD_RECV_TCB_SLOT: u64 = 164;
+const L07_RD_SEND_TCB_SLOT: u64 = 165;
+/// Private endpoint used purely as a deadline-sleep: it is never sent
+/// to, so `l07_recv_deadline` on it always expires — a bounded,
+/// interruptible delay that does not starve the registry like a bare
+/// yield loop does under TCG -smp 4.
+const L07_SLEEP_ENDPOINT_SLOT: u64 = 166;
+/// One-shot guard: the sleep endpoint is retyped once on first use and
+/// reused by every later `l07_spawn_service` wait (initial + respawn).
+static L07_SLEEP_READY: AtomicU64 = AtomicU64::new(0);
+// 0 = untouched, L07_RD_ARMED = worker reached its park call, otherwise
+// the raw rax the drained syscall returned (SYS_ERR_IPC_PEER_DEAD on a
+// correct drain).
+const L07_RD_ARMED: u64 = 0xA0_11ED;
+static L07_RD_RECV_WITNESS: AtomicU64 = AtomicU64::new(0);
+static L07_RD_SEND_WITNESS: AtomicU64 = AtomicU64::new(0);
+
+/// Parked-receiver half: SYS_RECV with NO deadline — the drain must be
+/// the thing that wakes it, not a timeout.
+#[inline(never)]
+fn l07_revoke_recv_entry() -> ! {
+    L07_RD_RECV_WITNESS.store(L07_RD_ARMED, Ordering::Release);
+    let mut out = RecvOutput::new();
+    let r = recv_word(L07_RD_RECV_ENDPOINT_SLOT, &mut out);
+    L07_RD_RECV_WITNESS.store(r, Ordering::Release);
+    loop {
+        yield_now();
+    }
+}
+
+/// Queued-sender half: SYS_SEND to an endpoint nobody ever receives
+/// from — the send queues unbounded, the drain wakes it with the typed
+/// error.
+#[inline(never)]
+fn l07_revoke_send_entry() -> ! {
+    L07_RD_SEND_WITNESS.store(L07_RD_ARMED, Ordering::Release);
+    let r = send_words(L07_RD_SEND_ENDPOINT_SLOT, 0xBEEF, &[0xDEAD_CA11]);
+    L07_RD_SEND_WITNESS.store(r, Ordering::Release);
+    loop {
+        yield_now();
+    }
+}
+
+/// Lane-07 revoke-drain fixture — fail-soft like the lifecycle proof:
+/// every step logs a marker and a SKIP/FAIL never wedges the boot (the
+/// worker polls are strictly bounded). Returns true on PASS.
+fn validate_revoke_drain() -> bool {
+    if retype_endpoint(L07_RD_RECV_ENDPOINT_SLOT) == u64::MAX
+        || retype_endpoint(L07_RD_SEND_ENDPOINT_SLOT) == u64::MAX
+        || retype_tcb(L07_RD_RECV_TCB_SLOT) == u64::MAX
+        || retype_tcb(L07_RD_SEND_TCB_SLOT) == u64::MAX
+    {
+        print("[L07-REV] SKIP: cap retype failed\n");
+        return false;
+    }
+    if tcb_create(L07_RD_RECV_TCB_SLOT, 0) == u64::MAX
+        || tcb_configure(
+            L07_RD_RECV_TCB_SLOT,
+            l07_revoke_recv_entry as *const () as u64,
+            0,
+            0,
+            0,
+        ) == u64::MAX
+        || tcb_start(L07_RD_RECV_TCB_SLOT) == u64::MAX
+        || tcb_create(L07_RD_SEND_TCB_SLOT, 0) == u64::MAX
+        || tcb_configure(
+            L07_RD_SEND_TCB_SLOT,
+            l07_revoke_send_entry as *const () as u64,
+            0,
+            0,
+            0,
+        ) == u64::MAX
+        || tcb_start(L07_RD_SEND_TCB_SLOT) == u64::MAX
+    {
+        print("[L07-REV] SKIP: worker spawn failed\n");
+        return false;
+    }
+
+    // Bounded wait for both workers to reach their park syscalls, plus a
+    // settle margin so the park itself lands before the revoke.
+    for _ in 0..128 {
+        if L07_RD_RECV_WITNESS.load(Ordering::Acquire) == L07_RD_ARMED
+            && L07_RD_SEND_WITNESS.load(Ordering::Acquire) == L07_RD_ARMED
+        {
+            break;
+        }
+        yield_now();
+    }
+    for _ in 0..8 {
+        yield_now();
+    }
+
+    // The wedge fix under test: revoking the endpoint's last cap frees
+    // the object — every waiter still parked on it must be failed with
+    // SYS_ERR_IPC_PEER_DEAD and woken, not left on a dead letter.
+    if cnode_revoke(L07_RD_RECV_ENDPOINT_SLOT) == u64::MAX
+        || cnode_revoke(L07_RD_SEND_ENDPOINT_SLOT) == u64::MAX
+    {
+        print("[L07-REV] SKIP: endpoint revoke failed\n");
+        return false;
+    }
+    print("[L07-REV] endpoints revoked with waiters parked\n");
+
+    let mut recv_seen = 0u64;
+    let mut send_seen = 0u64;
+    for _ in 0..256 {
+        recv_seen = L07_RD_RECV_WITNESS.load(Ordering::Acquire);
+        send_seen = L07_RD_SEND_WITNESS.load(Ordering::Acquire);
+        if recv_seen != 0 && recv_seen != L07_RD_ARMED && send_seen != 0 && send_seen != L07_RD_ARMED {
+            break;
+        }
+        yield_now();
+    }
+
+    let mut ok = true;
+    if recv_seen == SYS_ERR_IPC_PEER_DEAD {
+        print("[L07-REV] parked receiver -> SYS_ERR_IPC_PEER_DEAD\n");
+    } else {
+        print("[L07-REV] FAIL: receiver woke with non-peer-dead result\n");
+        ok = false;
+    }
+    if send_seen == SYS_ERR_IPC_PEER_DEAD {
+        print("[L07-REV] queued sender -> SYS_ERR_IPC_PEER_DEAD\n");
+    } else {
+        print("[L07-REV] FAIL: sender woke with non-peer-dead result\n");
+        ok = false;
+    }
+
+    // Cleanup: both workers are parked in yield loops now — delete them.
+    let _ = tcb_suspend(L07_RD_RECV_TCB_SLOT);
+    let _ = tcb_delete(L07_RD_RECV_TCB_SLOT);
+    let _ = tcb_suspend(L07_RD_SEND_TCB_SLOT);
+    let _ = tcb_delete(L07_RD_SEND_TCB_SLOT);
+
+    if ok {
+        print("[L07-REV] revoke-drain PASS\n");
+    }
+    ok
 }
 
 extern "C" fn ai_daemon_entry() -> ! {

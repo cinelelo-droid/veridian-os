@@ -25,7 +25,7 @@
 mod tests {
     use crate::cap::capability::{CapRights, CapType, Capability};
     use crate::cap::cdt::CDT;
-    use crate::cap::space::{CapabilitySpace, process_exit_shared_sibling_gate};
+    use crate::cap::space::{process_exit_shared_sibling_gate, CapabilitySpace, CAP_SPACE};
     use crate::mm::address::PhysAddr;
     use crate::sched::scheduler::{
         self, CURRENT_THREAD_IDX, ThreadEntry, TestTcb, THREADS,
@@ -35,11 +35,17 @@ mod tests {
 
     use crate::test_sync::SHARED_STATE as TEST_LOCK;
 
-    fn fresh_space() -> (Box<CapabilitySpace>, u64) {
+    /// Fresh global cap space with a root CNode (radix 6) + self-cap.
+    /// `CapabilitySpace` is ~2.5 MB — `Box::new(EMPTY)` materializes the
+    /// const on the test thread's stack, which is at LLVM's mercy;
+    /// `*space = EMPTY` on the CAP_SPACE static memcpys from rodata
+    /// instead (the same pattern lane03_ipc_stale_queue uses).
+    fn fresh_space() -> u64 {
         CDT.lock().init(2048);
         vm::reset_vm_authorities();
         const EMPTY: CapabilitySpace = CapabilitySpace::new();
-        let mut space = Box::new(EMPTY);
+        let mut space = CAP_SPACE.lock();
+        *space = EMPTY;
         let root = space.test_create_cnode(6).expect("root CNode");
         space
             .test_insert_cap(
@@ -48,7 +54,7 @@ mod tests {
                 Capability::new(CapType::CNode, CapRights::ALL, root),
             )
             .expect("root self capability");
-        (space, root)
+        root
     }
 
     /// Install a deterministic thread table for the sibling-gate tests.
@@ -83,7 +89,7 @@ mod tests {
         let _g = TEST_LOCK.lock().unwrap();
         install_threads();
         set_current_thread(0);
-        let (_space, root) = fresh_space();
+        let root = fresh_space();
 
         set_thread_vspace_cspace(0, 0x1000, root);
         set_thread_vspace_cspace(1, 0x1000, root);
@@ -100,7 +106,7 @@ mod tests {
         let _g = TEST_LOCK.lock().unwrap();
         install_threads();
         set_current_thread(0);
-        let (_space, root) = fresh_space();
+        let root = fresh_space();
 
         set_thread_vspace_cspace(0, 0x1000, root);
         set_thread_vspace_cspace(1, 0x2000, root);
@@ -120,7 +126,7 @@ mod tests {
         install_threads();
         set_current_thread(2);
         scheduler::reset_pending_exits();
-        let (_space, root) = fresh_space();
+        let root = fresh_space();
 
         set_thread_vspace_cspace(2, 0x1000, root);
         set_thread_vspace_cspace(1, 0x1000, root);

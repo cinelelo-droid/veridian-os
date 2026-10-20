@@ -7311,8 +7311,12 @@ pub mod mm_spawn_rollback;
 // Lane-07 (services): registered-service lifecycle — kill/deregister/
 // respawn policy model + production source pins.
 pub mod lane07_service_lifecycle;
-
-
+// Lane-07 (services): endpoint revoke-drain — a `SYS_CNODE_REVOKE` that
+// frees an endpoint/notification must fail every waiter still parked on
+// the dying object with SYS_ERR_IPC_PEER_DEAD (collect under CAP_SPACE,
+// generation-gated wake after the lock), never wedge a caller on a
+// dead letter.
+pub mod lane07_revoke_drain;
 
 // Lane 04 (linux-boot): kernel-stack-slot headroom guard -- the
 // contiguous unguarded KERNEL_STACKS layout means a downward underflow
