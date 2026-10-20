@@ -1382,3 +1382,125 @@ mod dynrows_argv_tests {
         );
     }
 }
+
+/// Lane-03 round-3 `wait <idx>`: the join verb is a NON-BLOCKING
+/// verdict probe the shell re-polls (SPAWN_OP_WAIT — the kernel's
+/// single outstanding reply slot per server cannot park the caller
+/// while other ops are serviced). `wait_verdict` is the state-machine
+/// half: which rows are joinable, which refuse, which report RUNNING.
+#[cfg(test)]
+mod dynrows_wait_tests {
+    use super::dynrows::*;
+
+    /// A virgin FREE row has no generation to join — NO_TASK, the
+    /// typed refusal spawn_op_wait maps to SPAWN_REPLY_NOT_RUNNING.
+    /// This is the 'wait 9 / wait on never-spawned row' clean error.
+    #[test]
+    fn wait_verdict_no_task_on_virgin_row() {
+        let rows = DynRows::new();
+        assert_eq!(rows.wait_verdict(0), WAIT_VERDICT_NO_TASK);
+        assert_eq!(rows.wait_verdict(DYN_SPAWN_MAX - 1), WAIT_VERDICT_NO_TASK);
+    }
+
+    /// LIVE rows keep the poller going — RUNNING on a spawned row and
+    /// RUNNING on a fault-PARKED one too: a parked thread is alive and
+    /// resumable, not ended, so `wait` must keep polling (a `kill` on
+    /// it still lands and produces the KILLED verdict).
+    #[test]
+    fn wait_verdict_running_on_live_and_faulted() {
+        let mut rows = DynRows::new();
+        rows.mark_live(0, b"hello", b"");
+        assert_eq!(rows.wait_verdict(0), WAIT_VERDICT_RUNNING);
+        rows.note_faulted(0, 14, 0x4012_3456);
+        assert_eq!(rows.wait_verdict(0), WAIT_VERDICT_RUNNING,
+            "fault-parked is alive, not ended — wait keeps polling");
+    }
+
+    /// The DRAINING edge is already the end: the thread is provably
+    /// dead (the drain entry is what proved it), only cap cleanup is
+    /// in flight — wait reports ENDED with the recorded cause instead
+    /// of polling through the teardown. Both causes land identically.
+    #[test]
+    fn wait_verdict_ended_at_drain_edge() {
+        let mut rows = DynRows::new();
+        rows.mark_live(0, b"spawn_exit", b"");
+        assert!(rows.begin_drain(0, DYN_CAUSE_EXITED));
+        assert_eq!(rows.state(0), DYN_ROW_DRAINING);
+        assert_eq!(rows.wait_verdict(0), WAIT_VERDICT_ENDED,
+            "mid-drain row already carries the verdict");
+        assert_eq!(rows.last_cause(0), DYN_CAUSE_EXITED);
+
+        rows.mark_live(1, b"hello", b"");
+        assert!(rows.begin_drain(1, DYN_CAUSE_KILLED));
+        assert_eq!(rows.wait_verdict(1), WAIT_VERDICT_ENDED);
+        assert_eq!(rows.last_cause(1), DYN_CAUSE_KILLED);
+    }
+
+    /// `wait` on an already-reaped row returns instantly with the last
+    /// status: FREE keeps the epitaph after finish_drain, so the
+    /// verdict stays ENDED — never NO_TASK, never RUNNING. This is the
+    /// scripted-gate 'wait on a dead row returns immediately' path.
+    #[test]
+    fn wait_verdict_ended_persists_on_reaped_row() {
+        let mut rows = DynRows::new();
+        rows.mark_live(0, b"spawn_exit", b"");
+        assert!(rows.begin_drain(0, DYN_CAUSE_EXITED));
+        assert!(rows.finish_drain(0));
+        assert_eq!(rows.state(0), DYN_ROW_FREE);
+        assert_eq!(rows.wait_verdict(0), WAIT_VERDICT_ENDED);
+        assert_eq!(rows.last_cause(0), DYN_CAUSE_EXITED);
+        // Repeatable: a second `wait` reads the same epitaph.
+        assert_eq!(rows.wait_verdict(0), WAIT_VERDICT_ENDED);
+    }
+
+    /// A DEAD row (drain retry bound) reports ENDED with the recorded
+    /// cause — the terminal verdict, never retired into a refusal.
+    #[test]
+    fn wait_verdict_ended_on_dead_row() {
+        let mut rows = DynRows::new();
+        rows.mark_live(0, b"doomed", b"");
+        assert!(rows.begin_drain(0, DYN_CAUSE_KILLED));
+        for _ in 0..DRAIN_RETRY_MAX {
+            rows.note_reap_failure(0);
+        }
+        assert_eq!(rows.state(0), DYN_ROW_DEAD);
+        assert_eq!(rows.wait_verdict(0), WAIT_VERDICT_ENDED);
+        assert_eq!(rows.last_cause(0), DYN_CAUSE_KILLED);
+    }
+
+    /// Wait joins the ROW, not a pinned generation: a respawn on the
+    /// polled row clears the epitaph via mark_live, so a wait still
+    /// inside its poll loop transitions ENDED -> RUNNING on the new
+    /// generation rather than reporting a stale status.
+    #[test]
+    fn wait_verdict_respawn_rejoins_new_generation() {
+        let mut rows = DynRows::new();
+        rows.mark_live(0, b"spawn_exit", b"");
+        assert!(rows.begin_drain(0, DYN_CAUSE_EXITED));
+        assert!(rows.finish_drain(0));
+        assert_eq!(rows.wait_verdict(0), WAIT_VERDICT_ENDED);
+        // A new generation claims the row mid-wait.
+        rows.mark_live(0, b"hello", b"");
+        assert_eq!(rows.wait_verdict(0), WAIT_VERDICT_RUNNING);
+        // ...and its own exit is what the wait ultimately joins.
+        assert!(rows.begin_drain(0, DYN_CAUSE_KILLED));
+        assert_eq!(rows.wait_verdict(0), WAIT_VERDICT_ENDED);
+        assert_eq!(rows.last_cause(0), DYN_CAUSE_KILLED);
+        assert_eq!(rows.last_name(0), b"hello", "verdict is the NEW generation's");
+    }
+
+    /// Mixed table: each row's verdict is independent — a LIVE row
+    /// stays RUNNING while a reaped neighbour reports ENDED and a
+    /// virgin row refuses NO_TASK.
+    #[test]
+    fn wait_verdict_per_row_independence() {
+        let mut rows = DynRows::new();
+        rows.mark_live(0, b"hello", b"");
+        rows.mark_live(1, b"spawn_exit", b"");
+        assert!(rows.begin_drain(1, DYN_CAUSE_EXITED));
+        assert!(rows.finish_drain(1));
+        assert_eq!(rows.wait_verdict(0), WAIT_VERDICT_RUNNING);
+        assert_eq!(rows.wait_verdict(1), WAIT_VERDICT_ENDED);
+        assert_eq!(rows.wait_verdict(2), WAIT_VERDICT_NO_TASK);
+    }
+}

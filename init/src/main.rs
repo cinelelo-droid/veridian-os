@@ -5945,6 +5945,18 @@ const SPAWN_OP_READ: u64 = 5;
 /// `hexdump <name>`: same lookup, but the server formats a hex+ASCII
 /// listing into the svc span - printable output even for binaries.
 const SPAWN_OP_HEXDUMP: u64 = 6;
+/// `wait <idx>`: NON-BLOCKING row-status query (lane-03 round-3 wait
+/// verb). The join the shell wants cannot be a parked reply: the
+/// kernel pairs exactly one outstanding caller per server
+/// (`reply_thread`, consumed by the next SYS_REPLY_RECV — see
+/// kernel/src/ipc/reply_wait.rs), and there is no SYS_REPLY targeting
+/// an earlier caller, so deferring this reply would strand the waiter
+/// the moment any other op arrived. Instead the server answers the
+/// row's current verdict immediately (sweep already ran) and the
+/// shell re-polls it between bounded sleeps on its own notification —
+/// `SPAWN_OP_WAIT` is the poll probe, never a blocking hold. Request
+/// word1 carries the row index, same as SPAWN_OP_KILL.
+const SPAWN_OP_WAIT: u64 = 7;
 /// Label used on both the request and the reply for log-line auditing.
 /// Label used on both the request and the reply for log-line auditing.
 const SPAWN_LABEL: u64 = 0x5255_4E00; // "RUN\0"
@@ -5983,6 +5995,22 @@ const SPAWN_REPLY_DRAINING: u64 = 12;
 /// `run <name> <args...>`: the argument tail staged at the head of the
 /// svc page exceeds SPAWN_ARGS_MAX.
 const SPAWN_REPLY_ARGS_TOO_BIG: u64 = 13;
+/// `wait <idx>`: row's current generation is still LIVE — the shell
+/// re-polls after a bounded sleep (poll cadence is client policy; the
+/// server never blocks).
+const SPAWN_REPLY_WAIT_RUNNING: u64 = 14;
+/// `wait <idx>` terminal verdict: the row's generation ended with the
+/// recorded cause — DYN_CAUSE_EXITED / DYN_CAUSE_KILLED. Also the
+/// instant reply for a FREE/DEAD row still carrying its `last:`
+/// epitaph — a `wait` on an already-finished row returns its last
+/// status rather than a refusal.
+const SPAWN_REPLY_WAIT_EXITED: u64 = 15;
+const SPAWN_REPLY_WAIT_KILLED: u64 = 16;
+/// ENDED verdict whose `last_cause` is neither EXITED nor KILLED —
+/// unreachable on today's transition table (both edges record a real
+/// cause); kept distinct so a future cause never misreports as
+/// "exited".
+const SPAWN_REPLY_WAIT_GONE: u64 = 17;
 /// `run` request layout: word0 = op, words 1..=6 = the component name
 /// (48 bytes = SPAWN_NAME_MAX exactly), word 7 = `arg_len` — the byte
 /// count of the raw argument tail the shell staged at the head of the
@@ -6332,6 +6360,7 @@ fn handle_spawn_request(word0: u64, out: &RecvOutput) -> u64 {
         SPAWN_OP_KILL => spawn_op_kill(out.words[1]),
         SPAWN_OP_READ => spawn_op_read(out, false),
         SPAWN_OP_HEXDUMP => spawn_op_read(out, true),
+        SPAWN_OP_WAIT => spawn_op_wait(out.words[1]),
         _ => {
             print("[spawn-srv] bad op word0\n");
             SPAWN_REPLY_BAD_OP
@@ -6497,6 +6526,60 @@ fn spawn_op_kill(idx: u64) -> u64 {
     print_u64(idx);
     print("\n");
     SPAWN_REPLY_OK
+}
+
+/// `wait <idx>`: NON-BLOCKING row-status probe for the shell's join
+/// verb (lane-03 round-3). The verdict itself is the pure state
+/// machine in `dynrows::wait_verdict`; this arm only bounds the index
+/// and maps the verdict + recorded cause onto the wire codes:
+///   idx out of range          -> SPAWN_REPLY_BAD_INDEX  (typed refusal)
+///   FREE, never spawned       -> SPAWN_REPLY_NOT_RUNNING (nothing to
+///                                join — same verdict `kill` reports
+///                                on an idle row)
+///   LIVE                      -> SPAWN_REPLY_WAIT_RUNNING (re-poll)
+///   DRAINING / FREE+epitaph /
+///   DEAD                      -> SPAWN_REPLY_WAIT_{EXITED,KILLED,GONE}
+///                                per the recorded `last_cause` — the
+///                                instant-return "last status" path.
+/// A DRAINING row reports ENDED, not RUNNING: the drain edge is what
+/// proved the thread dead — only cap cleanup is in flight, and the
+/// recorded cause survives whichever way the drain converges.
+/// The shell-side poll loop owns the actual blocking (see
+/// shell_wait_command); this handler never sleeps, so a `wait` on a
+/// LIVE row cannot wedge the single-threaded service.
+fn spawn_op_wait(idx: u64) -> u64 {
+    if idx >= DYN_SPAWN_MAX {
+        print("[spawn-srv] wait: index out of range\n");
+        return SPAWN_REPLY_BAD_INDEX;
+    }
+    let rows = &raw mut DYN_TASKS;
+    let verdict = unsafe { (*rows).wait_verdict(idx as usize) };
+    let reply = match verdict {
+        dynrows::WAIT_VERDICT_RUNNING => SPAWN_REPLY_WAIT_RUNNING,
+        dynrows::WAIT_VERDICT_NO_TASK => SPAWN_REPLY_NOT_RUNNING,
+        _ => match unsafe { (*rows).last_cause(idx as usize) } {
+            dynrows::DYN_CAUSE_EXITED => SPAWN_REPLY_WAIT_EXITED,
+            dynrows::DYN_CAUSE_KILLED => SPAWN_REPLY_WAIT_KILLED,
+            _ => SPAWN_REPLY_WAIT_GONE,
+        },
+    };
+    if reply != SPAWN_REPLY_WAIT_RUNNING {
+        // One deterministic serial line per terminal verdict — the
+        // gate anchor proving the row's last status read (the poll
+        // probes stay quiet: the request line is suppressed for
+        // SPAWN_OP_WAIT in the service loop).
+        print("[spawn-srv] wait row ");
+        print_u64(idx);
+        print(" -> ");
+        match reply {
+            SPAWN_REPLY_WAIT_EXITED => print("exited"),
+            SPAWN_REPLY_WAIT_KILLED => print("killed"),
+            SPAWN_REPLY_NOT_RUNNING => print("not running"),
+            _ => print("gone"),
+        }
+        print("\n");
+    }
+    reply
 }
 
 /// Resolve `<name>` or `<name>.elf` in the initramfs registry and spawn
@@ -6928,10 +7011,16 @@ extern "C" fn spawn_server_entry() -> ! {
         }
         // One line per received request proves the shell→server IPC leg
         // in the serial log (a hung `run`/`ls` then splits cleanly into
-        // "never delivered" vs "replied but lost").
-        print("[spawn-srv] request w0=");
-        print_u64(word0);
-        print("\n");
+        // "never delivered" vs "replied but lost"). SPAWN_OP_WAIT is a
+        // poll probe the shell re-issues every ~50ms while it joins a
+        // row — logging each one would spray ~20 lines/s for the
+        // duration of a wait, so the poll is kept off the audit line;
+        // its terminal verdict still logs once in spawn_op_wait.
+        if word0 != SPAWN_OP_WAIT {
+            print("[spawn-srv] request w0=");
+            print_u64(word0);
+            print("\n");
+        }
         reply_word = handle_spawn_request(word0, &out);
     }
 }
@@ -8304,6 +8393,197 @@ fn shell_kill_command(shell_shmem: *mut SharedBuffer, mut arg_ptr: *const u8, mu
         );    }
 }
 
+/// `wait <idx>` poll cadence: the shell parks on its own notification
+/// (slot 10 — the same one the input path signals) for at most this
+/// long between status probes. Input wakes the sleep instantly, so
+/// Ctrl-C abort latency is the p2c drain below, not the poll period;
+/// exit-detection latency is the poll period itself (the server-side
+/// sweep is 250ms, but SPAWN_OP_WAIT's own sweep makes each probe the
+/// detector — 50ms keeps `wait` snappy without meaningful IPC load).
+const SHELL_WAIT_POLL_US: u64 = 50_000;
+
+/// `wait <idx>`: join a run-spawned row's current generation — block
+/// the shell until it ends (natural exit or kill), then print the
+/// recorded status. The server side is deliberately NON-BLOCKING
+/// (SPAWN_OP_WAIT answers the row's verdict immediately — see
+/// spawn_op_wait): the kernel's reply model pairs one outstanding
+/// caller per server thread and there is no standalone SYS_REPLY, so
+/// spawn-srv cannot park this caller's reply and keep answering other
+/// ops. The shell-side loop below is the join: poll, sleep bounded on
+/// the input notification, re-poll — plus a p2c drain each round so a
+/// typed-ahead Ctrl-C aborts the wait (there is never an outstanding
+/// CALL to cancel: every probe is a complete request/reply
+/// round-trip; interrupting between polls is the cancel semantic).
+/// Non-^C bytes drained during a wait are discarded — the shell
+/// cannot unread them and there is no line buffer to park them on.
+///
+/// Pinned semantics (see dynrows::WAIT_VERDICT_*): joins the ROW, not
+/// a pinned generation — a respawn on the row mid-wait keeps waiting
+/// on the new generation (unreachable today: the only spawn-endpoint
+/// client is this shell, and it is inside `wait`); single-waiter by
+/// construction; `wait` then `kill` from this same thread cannot
+/// interleave, but a kill driven by anything else surfaces as the
+/// `killed` verdict on the next poll — including a kill observed only
+/// via its DRAINING edge, which already records the cause.
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_wait_command(shell_shmem: *mut SharedBuffer, mut arg_ptr: *const u8, mut arg_len: usize) {
+    while arg_len > 0 && unsafe { asm_read_u8(arg_ptr) } == b' ' {
+        arg_ptr = (arg_ptr as usize + 1) as *const u8;
+        arg_len -= 1;
+    }
+    if arg_len == 0 {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"usage: wait <task-idx>   (see 'tasks' for indices)\r\n" as *const u8,
+            52,
+        );
+        return;
+    }
+    // Strict decimal parse — same shape as `kill`: a junk argument must
+    // not silently wait on task 0.
+    let mut idx: u64 = 0;
+    let mut i = 0usize;
+    let mut bad = false;
+    while i < arg_len {
+        let c = unsafe { asm_read_u8((arg_ptr as usize + i) as *const u8) };
+        if c < b'0' || c > b'9' {
+            bad = true;
+            break;
+        }
+        if idx > 1_000_000 {
+            bad = true; // absurd index; cap before u64 overflow
+            break;
+        }
+        idx = idx * 10 + (c - b'0') as u64;
+        i += 1;
+    }
+    if bad {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"wait: invalid task index (decimal expected)\r\n" as *const u8,
+            45,
+        );
+        return;
+    }
+
+    let shell_p2c = unsafe { &raw mut (*shell_shmem).p2c as *mut ShmemQueue };
+    let mut word_raw = core::mem::MaybeUninit::<u64>::uninit();
+    let word_ptr = word_raw.as_mut_ptr() as *mut u64;
+    unsafe { asm_write_u64(word_ptr, idx) };
+    let mut out_raw = core::mem::MaybeUninit::<[u64; 16]>::uninit();
+    let out_ptr = out_raw.as_mut_ptr() as *mut u64;
+    // A probe can arrive while spawn-srv is inside a long sweep-side
+    // reap (a dead row's subtree revoke dwarfs the 10s reply deadline
+    // under TCG). SYS_ERR_IPC_TIMEOUT is therefore NOT fatal here: the
+    // server's work is not lost — the row keeps its state and the next
+    // probe answers instantly once the request drains. The cap below
+    // bounds a truly dead service: ~30 consecutive timeouts (~5min)
+    // still report 'unavailable' rather than spin forever.
+    let mut timeouts: u64 = 0;
+
+    loop {
+        let mut oi = 0usize;
+        while oi < 16 {
+            // Integer-address arithmetic only — see shell_run_command.
+            unsafe { asm_write_u64((out_ptr as usize + oi * 8) as *mut u64, 0) };
+            oi += 1;
+        }
+        let reply = shell_ipc_call(
+            12,          // SHELL_CSPACE_SPAWN_SLOT
+            7,           // SPAWN_OP_WAIT
+            0x5255_4E00, // SPAWN_LABEL
+            1,
+            word_ptr as u64,
+            out_ptr as u64,
+            10_000_000,
+        );
+        if reply == u64::MAX - 1 {
+            // SYS_ERR_IPC_TIMEOUT — server busy (mid-reap) or dead.
+            timeouts += 1;
+            if timeouts >= 30 {
+                shell_write_str(
+                    shell_shmem,
+                    &raw const *b"wait: spawn service unavailable
+" as *const u8,
+                    33,
+                );
+                return;
+            }
+        } else {
+            timeouts = 0;
+        }
+        if reply != 14 && reply != u64::MAX - 1 {
+            // Terminal reply: a recorded verdict or a typed refusal.
+            if reply == 15 {
+                // SPAWN_REPLY_WAIT_EXITED
+                shell_write_str(shell_shmem, &raw const *b"wait: task " as *const u8, 11);
+                shell_print_u64(shell_shmem, idx);
+                shell_write_str(shell_shmem, &raw const *b" exited\r\n" as *const u8, 9);
+            } else if reply == 16 {
+                // SPAWN_REPLY_WAIT_KILLED
+                shell_write_str(shell_shmem, &raw const *b"wait: task " as *const u8, 11);
+                shell_print_u64(shell_shmem, idx);
+                shell_write_str(shell_shmem, &raw const *b" killed\r\n" as *const u8, 9);
+            } else if reply == 17 {
+                // SPAWN_REPLY_WAIT_GONE — ended with no recorded cause
+                // (unreachable on today's transition table).
+                shell_write_str(shell_shmem, &raw const *b"wait: task " as *const u8, 11);
+                shell_print_u64(shell_shmem, idx);
+                shell_write_str(shell_shmem, &raw const *b" ended\r\n" as *const u8, 8);
+            } else if reply == 7 {
+                // SPAWN_REPLY_BAD_INDEX
+                shell_write_str(
+                    shell_shmem,
+                    &raw const *b"wait: no such task - 'tasks' lists spawn rows\r\n" as *const u8,
+                    47,
+                );
+            } else if reply == 8 {
+                // SPAWN_REPLY_NOT_RUNNING — FREE row with no completed
+                // generation: nothing to join.
+                shell_write_str(shell_shmem, &raw const *b"wait: task " as *const u8, 11);
+                shell_print_u64(shell_shmem, idx);
+                shell_write_str(
+                    shell_shmem,
+                    &raw const *b" is not running\r\n" as *const u8,
+                    17,
+                );
+            } else {
+                // IPC timeout / MAX / anything else: the service is
+                // unreachable — do not keep polling a dead endpoint.
+                shell_write_str(
+                    shell_shmem,
+                    &raw const *b"wait: spawn service unavailable\r\n" as *const u8,
+                    33,
+                );
+            }
+            return;
+        }
+        // Still-joining path — SPAWN_REPLY_WAIT_RUNNING or a retryable
+        // probe timeout: park on the input notification for up to the
+        // poll period — a keypress wakes it instantly — then drain p2c
+        // so a typed Ctrl-C aborts (and the queued bytes it rode in
+        // with cannot spin the loop into a hot re-poll: an undrained
+        // queue would re-signal the notif every round).
+        let _ = shell_wait_timed(10, SHELL_WAIT_POLL_US);
+        let mut cancel = false;
+        while let Some(key_val) = shell_shmem_pop(shell_p2c) {
+            if key_val as u8 == 0x03 {
+                cancel = true;
+            }
+        }
+        if cancel {
+            shell_write_str(shell_shmem, &raw const *b"^C\r\n" as *const u8, 4);
+            shell_write_str(
+                shell_shmem,
+                &raw const *b"wait: interrupted\r\n" as *const u8,
+                19,
+            );
+            return;
+        }
+    }
+}
+
 /// `cat <name>` / `hexdump <name>` shared transport: the same
 /// argument packing and request channel as `run`, but a successful
 /// reply carries SPAWN_REPLY_DATA|len - the server staged the member's
@@ -8569,6 +8849,12 @@ fn shell_help_topic(shell_shmem: *mut SharedBuffer, topic_ptr: *const u8, topic_
             &raw const *b"  kill - terminate a run-spawned component by its task index\r\n  usage: kill <idx>\r\n" as *const u8,
             83,
         );
+    } else if raw_eq(topic_ptr, topic_len, &raw const *b"wait" as *const u8, 4) {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  wait - block until a run-spawned component exits; reports its exit status\r\n  usage: wait <idx>   (^C aborts the wait, not the component)\r\n" as *const u8,
+            140,
+        );
     } else if raw_eq(topic_ptr, topic_len, &raw const *b"cat" as *const u8, 3) {
         shell_write_str(
             shell_shmem,
@@ -8677,6 +8963,11 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
         );
         shell_write_str(
             shell_shmem,
+            &raw const *b"  wait <idx>    Block until a run-spawned component exits (^C aborts)\r\n" as *const u8,
+            71,
+        );
+        shell_write_str(
+            shell_shmem,
             &raw const *b"  cat <name>    Print an initramfs text member\r\n" as *const u8,
             48,
         );
@@ -8725,6 +9016,12 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
         shell_kill_command(shell_shmem, arg_ptr, arg_len);
     } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"kill" as *const u8, 4) {
         shell_kill_command(shell_shmem, cmd_ptr, 0);
+    } else if raw_starts_with(cmd_ptr, cmd_len, &raw const *b"wait " as *const u8, 5) {
+        let arg_ptr = (cmd_ptr as usize + 5) as *const u8;
+        let arg_len = if cmd_len > 5 { cmd_len - 5 } else { 0 };
+        shell_wait_command(shell_shmem, arg_ptr, arg_len);
+    } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"wait" as *const u8, 4) {
+        shell_wait_command(shell_shmem, cmd_ptr, 0);
     } else if raw_starts_with(cmd_ptr, cmd_len, &raw const *b"cat " as *const u8, 4) {
         let arg_ptr = (cmd_ptr as usize + 4) as *const u8;
         let arg_len = if cmd_len > 4 { cmd_len - 4 } else { 0 };

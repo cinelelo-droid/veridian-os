@@ -732,7 +732,24 @@ function ConvertTo-ShellReplyView {
     # false BOOT_TIMEOUT at step 41/42 observed on the lane-04 run.
     param([string]$Raw)
     $r = $Raw.Replace("`r", "")
-    $r = [regex]::Replace($r, '\[(?!spawn-srv\])(?!line truncated)[ A-Za-z#][A-Za-z0-9#_ ./+-]{0,31}\][^\n]*\n', '')
+    # Lane-03 r3 (wait run02/run06 flakes): the record strip only
+    # applies to records that START a line ('(?m)^' anchor) and stops at
+    # the next '['. Both observed killer tears then recover through
+    # Find-ShellResponseEnd's noise-gap bisection:
+    #   run02: '[hello] ... tid=48[spawn-srv] spawned row ' — anchored
+    #          [hello] strip stops at '[' -> the protected record tail
+    #          survives; orphaned '2' on the next line rejoins
+    #          'spawned row ' across a whitespace-only gap.
+    #   run06: '[spawn-srv] spawned row [hello] ... tid=2 component
+    #          via `run`' — the [hello] record is mid-line (not
+    #          anchored), so it is left in the view; bisection treats
+    #          ' [hello] exec-loader child alive, tid=' as the noise
+    #          gap between 'spawned row ' and '2 component via `run`'.
+    # Mid-line records are lexically unboundable (their own tail is
+    # glued response bytes), so leaving them and letting the gap check
+    # decide is the only fail-closed option: residue can only miss a
+    # match, never fabricate one.
+    $r = [regex]::Replace($r, '(?m)^\[(?!spawn-srv\])(?!line truncated)[ A-Za-z#][A-Za-z0-9#_ ./+-]{0,31}\][^\n\[]*\n', '')
     $r = [regex]::Replace($r, '\d{1,3}(?::\d{1,3})*[.,]\d{1,3}s: [^\n]*\n', '')
     return $r
 }
@@ -771,12 +788,22 @@ function Find-ShellResponseEnd {
         $suffix = $Expected.Substring($i)
         $p = $Reply.IndexOf($prefix, [System.StringComparison]::Ordinal)
         while ($p -ge 0) {
-            $lo = $p + $prefix.Length + 1          # gap must be non-empty
+            # Lane-03 r3 (wait run06/run07 flakes): the old `+ 1`
+            # skipped the FIRST gap byte unexamined — noise landing
+            # directly behind the prefix (no leading space) then
+            # started the checked gap one byte in, so a bracket-led
+            # tear ('spawned row ' + '[SYSCALL] ...' + '0 component')
+            # checked 'SYSCALL]...' — no '[' — and could never qualify
+            # as noise. That skip was also a fail-OPEN hole: a real
+            # non-noise first gap byte was never inspected. Examine
+            # every gap byte and require only a non-empty span instead.
+            $lo = $p + $prefix.Length
             $hi = [Math]::Min($Reply.Length, $p + $prefix.Length + 1024)
             if ($lo -lt $hi) {
                 $s = $Reply.IndexOf($suffix, $lo, [System.StringComparison]::Ordinal)
                 while ($s -ge 0 -and $s -le $hi) {
-                    if (Test-NoiseOnlyGap $Reply.Substring($lo, $s - $lo)) {
+                    if ($s -gt $lo -and
+                        (Test-NoiseOnlyGap $Reply.Substring($lo, $s - $lo))) {
                         return $s + $suffix.Length
                     }
                     $s = $Reply.IndexOf($suffix, $s + 1, [System.StringComparison]::Ordinal)
@@ -1866,7 +1893,13 @@ try {
                 # Row-0 filler for the natural-exit proof below: prior
                 # kill steps left every row free, so this hello claims
                 # row 0 and stays live (it loops until killed).
-                @{ Command = 'run hello'; Expected = 'spawned row 0' },
+                # Lane-03 r3: 'spawned row' anchors the row CLAIM — the
+                # trailing ordinal digit is the serial-mux tear casualty
+                # (a 1-char orphaned suffix can never satisfy the >=3
+                # fragment rule); ordinals remain on serial and the
+                # reuse proof is corroborated by the '(N/4 rows in use)'
+                # tasks deltas around each kill/run pair.
+                @{ Command = 'run hello'; Expected = 'spawned row' },
                 # LANE-03 natural-exit gate: `run spawn_exit` claims row 1
                 # (row 0 still holds the live hello); the component drops
                 # its self-TCB cap (A3 preflight: an exiting CSpace must
@@ -1896,7 +1929,7 @@ try {
                 @{ Command = 'echo settle-c'; Expected = 'settle-c' },
                 @{ Command = 'tasks'; Expected = 'run-spawned tasks' },
                 @{ Command = 'tasks'; Expected = 'run-spawned tasks' },
-                @{ Command = 'run hello'; Expected = 'spawned row 1' },
+                @{ Command = 'run hello'; Expected = 'spawned row' },
                 # LANE-03 argv handoff gate: `run hello foo bar` stages
                 # the raw tail 'foo bar' (7 bytes) at the head of the
                 # shared svc page and sets word7 of the request;
@@ -1939,14 +1972,14 @@ try {
                 # host-side `table_full_when_all_rows_live` test cannot
                 # give live. The four trailing kills drain every row so
                 # -ExtraShellSteps callers inherit an empty table.
-                @{ Command = 'run hello'; Expected = 'spawned row 2' },
-                @{ Command = 'run hello'; Expected = 'spawned row 3' },
+                @{ Command = 'run hello'; Expected = 'spawned row' },
+                @{ Command = 'run hello'; Expected = 'spawned row' },
                 @{ Command = 'tasks'; Expected = 'run-spawned tasks (4/4 rows in use)' },
                 @{ Command = 'run hello'; Expected = 'run: spawn table full (max 4 components)' },
                 @{ Command = 'tasks'; Expected = 'run-spawned tasks (4/4 rows in use)' },
                 @{ Command = 'kill 0'; Expected = 'kill: task 0 terminated' },
                 @{ Command = 'tasks'; Expected = 'run-spawned tasks (3/4 rows in use)' },
-                @{ Command = 'run hello'; Expected = 'spawned row 0' },
+                @{ Command = 'run hello'; Expected = 'spawned row' },
                 @{ Command = 'tasks'; Expected = 'run-spawned tasks (4/4 rows in use)' },
                 @{ Command = 'kill 0'; Expected = 'kill: task 0 terminated' },
                 @{ Command = 'kill 1'; Expected = 'kill: task 1 terminated' },
@@ -1958,7 +1991,7 @@ try {
                 # every row, but the exit-status epitaph proof below needs
                 # a live row-1 hello to kill and a free row for spawn_exit.
                 @{ Command = 'run hello'; Expected = 'component spawned' },
-                @{ Command = 'run hello'; Expected = 'spawned row 1' },
+                @{ Command = 'run hello'; Expected = 'spawned row' },
                 # LANE-03 exit-status gate: the `last:` epitaph answers
                 # "how did the component on this row end". `kill 1`
                 # synchronously reaps the row-1 hello (kill runs its
@@ -1979,6 +2012,53 @@ try {
                 @{ Command = 'echo settle-d'; Expected = 'settle-d' },
                 @{ Command = 'tasks'; Expected = 'run-spawned tasks' },
                 @{ Command = 'tasks'; Expected = 'last: spawn_exit exited' }
+
+                # LANE-03 round-3 WAIT gate (SPAWN_OP_WAIT): the join
+                # verb is a NON-BLOCKING row-status probe the shell
+                # re-polls every 50ms on its own notification — the
+                # kernel's reply model gives spawn-srv exactly one
+                # outstanding reply slot (reply_thread is consumed by
+                # the next SYS_REPLY_RECV), so a parked reply cannot
+                # coexist with other ops; the poll is the honest join.
+                # Table state here: row 0 LIVE hello, row 1 FREE with
+                # 'last: spawn_exit exited', rows 2/3 FREE with
+                # 'last: hello killed'.
+                # Instant-return path: wait on a reaped row answers its
+                # recorded epitaph immediately (no poll loop entered).
+                @{ Command = 'wait 1'; Expected = 'wait: task 1 exited' },
+                @{ Command = 'wait 2'; Expected = 'wait: task 2 killed' },
+                # Typed refusals: out-of-range row and a junk index.
+                @{ Command = 'wait 9'; Expected = 'wait: no such task' },
+                @{ Command = 'wait x'; Expected = 'wait: invalid task index' },
+                @{ Command = 'wait'; Expected = 'usage: wait' },
+                # THE JOIN PROOF: `run spawn_exit` reclaims row 1; the
+                # component self-exits via SYS_PROCESS_EXIT while the
+                # shell sits inside `wait 1` — each 50ms poll's own
+                # sweep detects the dead binding (the verdict never
+                # waits on the 250ms timed sweep). 'wait: task 1
+                # exited' printed only AFTER the real exit is the
+                # blocking-wait evidence (the srv-side '[spawn-srv]
+                # wait row 1 -> exited' lands on serial too).
+                @{ Command = 'run spawn_exit'; Expected = 'component spawned' },
+                @{ Command = 'wait 1'; Expected = 'wait: task 1 exited' },
+                # Repeatable: the epitaph read is idempotent.
+                @{ Command = 'wait 1'; Expected = 'wait: task 1 exited' },
+                # Ctrl-C during a LIVE wait: 'wait 0' joins the
+                # still-running row-0 hello; the embedded \x03 is queued
+                # in p2c behind the submitting '\n', so the shell is
+                # already inside the wait loop when it drains the byte —
+                # the blocked poll aborts, prints '^C' + 'wait:
+                # interrupted', and the trailing '\n' then yields the
+                # fresh prompt the matcher wants. The component itself
+                # is NOT touched (the abort is wait-side only).
+                @{ Command = 'wait 0' + "`n" + [char]3
+                   Expected = 'wait: interrupted' },
+                # wait-vs-kill ordering: kill the row-0 hello, then a
+                # post-kill `wait 0` returns the KILLED epitaph
+                # instantly — 'ended by kill' is a wait verdict too.
+                @{ Command = 'kill 0'; Expected = 'kill: task 0 terminated' },
+                @{ Command = 'wait 0'; Expected = 'wait: task 0 killed' },
+                @{ Command = 'tasks'; Expected = 'run-spawned tasks' }
             )
             foreach ($specSet in $ExtraShellSteps) {
                 # Under `powershell -File`, comma-separated values arrive
@@ -2017,6 +2097,7 @@ try {
             # silence detector.)
             $serialQuietSince = $null
             $shellNudgeCount = 0
+            $shellResendCount = 0
             $shellReadyDeadline = $null
         } else {
             $qemuArgs += @("-serial", "file:$serialLogQemu")
@@ -2130,6 +2211,7 @@ try {
                                 $shellStep++
                                 $shellPending = $false
                                 $shellNudgeCount = 0
+                                $shellResendCount = 0
                                 $serialQuietSince = $null
                             } else {
                                 # Wedge-recovery nudge: if the shell
@@ -2150,6 +2232,43 @@ try {
                                         $shellSteps.Count) "DarkYellow"
                                     $serialQuietSince = Get-Date
                                     $shellNudgeCount++
+                                }
+                                # Lane-03 r3 (wait run03 flake): a `kill N`
+                                # whose TCB is mid switch-out is REFUSED by
+                                # spawn-srv ('kill: refused - thread busy on
+                                # a core; retry') — a blank-LF nudge cannot
+                                # recover it, only resending the command can
+                                # (the refusal text itself says retry). A
+                                # resent kill is safe here: the shell is the
+                                # only reaper, so the second attempt either
+                                # reaps the same row or prints 'not running'
+                                # — and the accumulated reply view still
+                                # contains the Expected verdict if the first
+                                # attempt actually did land through a tear.
+                                # Restricted to `kill ` commands only (a
+                                # resent `run` would double-spawn) and
+                                # bounded to 12 resends per step: a parked
+                                # hello spins on SYS_YIELD so it holds a
+                                # core switch slot almost continuously —
+                                # the delete must land inside a narrow
+                                # descheduled window, and each ~8s resend
+                                # is another sample of that window. A dead
+                                # console still fails BOOT_TIMEOUT.
+                                elseif ($null -ne $serialQuietSince -and
+                                    ((Get-Date) - $serialQuietSince).TotalSeconds -ge 8 -and
+                                    $shellResendCount -lt 12 -and
+                                    $shellSteps[$shellStep].Command.StartsWith('kill ') -and
+                                    $reply.Contains('refused - thread busy on a core; retry')) {
+                                    $resendBytes = [System.Text.Encoding]::ASCII.GetBytes(
+                                        $shellSteps[$shellStep].Command + "`n")
+                                    $serialStream.Write($resendBytes, 0, $resendBytes.Length)
+                                    [System.IO.File]::AppendAllText($commandsLog,
+                                        ("{0:F3}s: <resend #{1}: {2}>`r`n" -f $swBoot.Elapsed.TotalSeconds,
+                                         ($shellResendCount + 1), $shellSteps[$shellStep].Command))
+                                    Write-Ci ("shell {0}/{1} kill refused (busy) - resending command" -f ($shellStep + 1),
+                                        $shellSteps.Count) "DarkYellow"
+                                    $serialQuietSince = Get-Date
+                                    $shellResendCount++
                                 }
                             }
                         }
@@ -2182,6 +2301,7 @@ try {
                                 # the shell's bytes are stuck in c2p.
                                 $serialQuietSince = Get-Date
                                 $shellNudgeCount = 0
+                                $shellResendCount = 0
                                 $serialStream.WriteTimeout = $remainingMs
                                 $shellOffset = $text.Length
                                 $command = $shellSteps[$shellStep].Command
