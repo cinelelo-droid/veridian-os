@@ -692,10 +692,24 @@ function ConvertTo-ShellReplyView {
     # capacity steps. It is bracket-shaped, so without the exemption the
     # strip erased the very record the step waits for — a deterministic
     # false BOOT_TIMEOUT at step 41/42 observed on the lane-04 run.
+    #
+    # Lane-01 final: both strips terminate their text run at the next
+    # '[' as well as '\n'. The serial mux can glue a significant record
+    # onto the tail of a strippable one — observed twice on this lane:
+    # 'tid=[spawn-srv] spawned row 0 component via `run`' (r6, step
+    # 'run hello') and 'tid=45[spawn-srv] spawned row 3 component via
+    # `run`' (300s run, step 56). The old '[^\n]*\n' erased the whole
+    # glued line — the spawn-row evidence the step waits for — and the
+    # gate burned the bound on a response that was fully on the wire.
+    # Stopping the run at '[' leaves such a line unstripped (records
+    # are line-shaped; a record not reaching '\n' is preserved), which
+    # is strictly fail-closed: matching is substring-based, so leftover
+    # noise can never fabricate expected text — it can only defer a
+    # match to the bounded bisection path.
     param([string]$Raw)
     $r = $Raw.Replace("`r", "")
-    $r = [regex]::Replace($r, '\[(?!spawn-srv\])(?!line truncated)[ A-Za-z#][A-Za-z0-9#_ ./+-]{0,31}\][^\n]*\n', '')
-    $r = [regex]::Replace($r, '\d{1,3}(?::\d{1,3})*[.,]\d{1,3}s: [^\n]*\n', '')
+    $r = [regex]::Replace($r, '\[(?!spawn-srv\])(?!line truncated)[ A-Za-z#][A-Za-z0-9#_ ./+-]{0,31}\][^\n\[]*\n', '')
+    $r = [regex]::Replace($r, '\d{1,3}(?::\d{1,3})*[.,]\d{1,3}s: [^\n\[]*\n', '')
     return $r
 }
 
@@ -1831,6 +1845,14 @@ try {
                 @{ Command = 'dmesg'; Expected = 'dmesg: last' },
                 @{ Command = 'dmesg -c'; Expected = 'dmesg: cleared' },
                 @{ Command = 'dmesg'; Expected = 'cleared' },
+                # `dmesg <n>` tail-n-lines: the ring holds only the
+                # post-`dmesg` delta now (the -c bookmark plus this
+                # command's own echo — a handful of lines), so '2'
+                # exercises the digit-parse + backward line-boundary
+                # scan. Same 'dmesg: last N of M new bytes' trailer
+                # anchor; N is the rendered byte count, so the anchor
+                # is the trailer prefix not the count.
+                @{ Command = 'dmesg 2'; Expected = 'dmesg: last' },
 
                 # Row-0 filler for the natural-exit proof below: prior
                 # kill steps left every row free, so this hello claims

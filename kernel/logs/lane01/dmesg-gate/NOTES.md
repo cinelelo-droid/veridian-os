@@ -112,3 +112,122 @@ new mid-pass `console_srv_print` stayed in-section.
 ## Files
 
 - `profile-default/` — full child-gate logs (serial, commands, stdout).
+
+---
+
+# Post-merge continuation (r5 → final): `dmesg <n>`, shell-stack fix
+
+Merge `146a5d78` folded `fc3b4b3` (lane04 irqsave `IrqMutex`) into the
+lane; resolution lifted the ring out of `serial.rs` into
+`kernel/src/klog.rs` so `kernel/tests/r01a-host` mounts the production
+type verbatim (`#[path]` in lib.rs — no copy, no port I/O). The
+`read_lock` serializes readers on `IrqMutex` like every other kernel
+global post-merge.
+
+## Added this round
+
+- `dmesg <n>` tail-N-lines: an all-digit argument renders the last n
+  lines of the retained window; `-c` unchanged, anything else is the
+  usage error `usage: dmesg [-c|n]`. Backward '\n' scan over the
+  window's logical order; a window holding fewer than n lines renders
+  whole. Wired into `help`/`help dmesg`.
+- Gate step 4 of the lane block: `dmesg 2` expecting the same
+  `dmesg: last` trailer anchor.
+
+## Bugs found this round
+
+1. **Shell stack overflow on `dmesg`** (gate `dmesg-gate-final`, step
+   43/76): the shell runs on ONE auto-provisioned 4 KiB stack page +
+   guard (SYS_TCB_CONFIGURE). `shell_dmesg`'s 512 B chunk + 768 B tail
+   MaybeUninit pair plus the `execute_command` chain overflowed the
+   page by 0x28 B — serial shows
+   `addr=0x7ffefffd2fd8 RIP=0x50da74 err=0x6 RSP=0x7ffefffd2fd8`,
+   `thread 14 parked (Faulted)` mid-step, gate then BOOT_TIMEOUTs.
+   Fix: single-array cyclic window — reads land directly in `tail`
+   (`want = TAIL - wpos`, overwrite-oldest via `start`); no chunk
+   array. `shell_dmesg` frame `subq $0x528` (1,320 B, was ~1.9 KB).
+2. **Out-of-section calls from `core::cmp::min`/`.min()`** (found in
+   the post-fix disasm audit, before they could fault): the helpers
+   lower to out-of-line calls into `.text`, unmapped in the shell
+   VSpace. Replaced with manual min/clamp — audit back to 0 non-panic
+   out-of-section calls.
+
+## Gate evidence (post-merge tip + this round)
+
+- `kernel/logs/lane01/dmesg-gate-final/` — FAIL step 43 'dmesg':
+  the stack-overflow above (bug 1), evidence capture.
+- `kernel/logs/lane01/dmesg-gate-final2/` — **4/4 dmesg steps PASS**
+  on the wire, then BOOT_TIMEOUT at step 49 'echo settle-a': the
+  lane04-documented ~117 s c2p-starvation residual (`fc3b4b3` —
+  APs offline, llm_agent workers flood cpu0), pre-existing on the
+  merge-in tip, not a lane regression.
+- `kernel/logs/lane01/dmesg-gate-300s/` — `-QemuTimeoutSec 300`:
+  rode out the starvation (step 49 recovered @230 s), then died to
+  a **gate-matcher bug** at step 56 'run hello': the serial mux
+  glued `[spawn-srv] spawned row 3` mid-line onto a `[hello]` tag
+  (`tid=45[spawn-srv] spawned row 3`), and `ConvertTo-ShellReplyView`'s
+  `[^\n]*\n` strip erased the whole line incl. the expected text —
+  the response was fully on the wire (7 live prompts after). Same
+  mechanism as r6's eaten `spawned row 0`.
+- `kernel/logs/lane01/dmesg-gate-300s-b/` — matcher fix below applied;
+  step 56's glued `spawned row 3` matched correctly, chain advanced
+  to **75/76**, then the 300 s bound expired mid-spawn-srv-drain
+  (expected `last: spawn_exit exited` needed the timed reaper).
+  Product-side all responses were emitted; pure bound exhaustion.
+- `kernel/logs/lane01/dmesg-gate-480s/` — **FULL PASS**:
+  `RESULT: PASS — all 13 ordered markers observed; all 76 shell
+  responses and fresh prompts observed` (13/13 markers, **76/76**
+  shell steps, boot 375.5 s). The timed-reap drain at step 75
+  took ~136 s inside the starvation window and still completed.
+- `kernel/logs/lane01/gate-default-final/` — default gate
+  (markers-only row): **PASS 11/11** (pre-`dmesg <n>` tree).
+- `kernel/logs/lane01/gate-default-final2/` — default gate re-run
+  on the final tree: **PASS 11/11 ordered markers**.
+
+### Gate-matcher fix (this round, `ci-boot-smoke.ps1`)
+
+`ConvertTo-ShellReplyView`'s tag-strip `[^\n]*\n` and
+annotation-strip could erase a significant record glued onto the
+tail of a strippable one (observed twice: r6 `spawned row 0`,
+300s `spawned row 3`). Both runs now terminate at the next `[` —
+a record not reaching `\n` is preserved, strictly fail-closed:
+substring matching can never fabricate expected text from leftover
+noise. Verified against the r6/300s log lines before the 480 s run.
+
+Wire transcript (final2 serial, steps 43–46):
+
+Wire transcript (final2 serial, steps 43–46):
+
+```
+veridian> dmesg
+dmesg: last 768 of 20484 new bytes
+veridian> dmesg -c
+dmesg: cleared 823 bytes
+veridian> dmesg
+dmesg -c
+dmesg: cleared 823 bytes
+veridian> 
+dmesg: last 46 of 46 new bytes
+veridian> dmesg 2
+dmesg: last 46 of 46 new bytes
+veridian> 
+dmesg: last 42 of 97 new bytes
+```
+
+`dmesg 2` rendered exactly the last 2 lines of the 97 B post-bookmark
+delta (the `dmesg: last 46...` trailer line + the unterminated
+`veridian> ` prompt line — 42 B), proving the tail-N-lines scan and
+the byte-exact COM1 mirror in one shot.
+
+## Audits (this round)
+
+`cargo check -p init --target x86_64-unknown-none`: clean (pre-existing
+warnings only).
+
+`llvm-objdump -h`: `.shell.text` = **32,966 B** (0x80c6, ~8.05 pages;
+cap 10). `llvm-objdump -d` call audit: **0 non-panic** out-of-section
+calls (panic_const_*/panic_bounds_check only).
+
+r01a-host (`RUST_MIN_STACK=16777216`, neutral cwd `_neutral`,
+`--manifest-path`): klog module 15/15; full suite **1928 pass /
+0 fail / 19 ignored** (+19 compile-fail doctests, 1 doc ignored).

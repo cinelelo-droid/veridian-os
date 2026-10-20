@@ -1,0 +1,44 @@
+[CI-BOOT-SMOKE] ====================================================
+[CI-BOOT-SMOKE]  VeridianOS headless boot-smoke gate
+[CI-BOOT-SMOKE]  worktree: C:\Users\leo1l\Haze\repos\veridian-wt\lane01
+[CI-BOOT-SMOKE]  logs:     kernel\logs\lane01\gate-default-final2\profile-default
+[CI-BOOT-SMOKE] ====================================================
+[CI-BOOT-SMOKE] markers: literal +1 '[BOOT] VeridianOS Bootloader'
+[CI-BOOT-SMOKE] markers: literal +1 '[KERN] VeridianOS boot'
+[CI-BOOT-SMOKE] markers: literal +1 '[KERN] BootInfo validated'
+[CI-BOOT-SMOKE] markers: literal +1 '[KERN] Memory management initialized'
+[CI-BOOT-SMOKE] markers: literal +1 'VeridianOS Phase V: Userland Transition'
+[CI-BOOT-SMOKE] markers: literal +1 '[KERN] Found initramfs'
+[CI-BOOT-SMOKE] markers: literal +1 '[LOADER] Process spawned and scheduled'
+[CI-BOOT-SMOKE] markers: literal +1 '[SCHED] Scheduler started'
+[CI-BOOT-SMOKE] markers: literal +1 '[init] Initramfs loaded successfully at ring 3!'
+[CI-BOOT-SMOKE] markers: literal +1 '[init] Found and spawning 'registry.elf''
+[CI-BOOT-SMOKE] markers: literal +1 '[init] Found and spawning 'llm_agent.elf''
+[CI-BOOT-SMOKE] markers: gating on 11 ordered marker(s) via -Markers
+[CI-BOOT-SMOKE] QEMU: C:\Program Files\qemu\qemu-system-x86_64.exe
+[CI-BOOT-SMOKE] OVMF: present
+[CI-BOOT-SMOKE] build: create-disk.ps1 -BuildMode debug (cap 120s)
+[CI-BOOT-SMOKE] build: OK in 6,0s
+[CI-BOOT-SMOKE] qemu: launching (cap 240s, serial -> kernel\logs\lane01\gate-default-final2\profile-default\boot-smoke.serial.log)
+[CI-BOOT-SMOKE] qemu: C:\Program Files\qemu\qemu-system-x86_64.exe -m 256M -monitor none -no-reboot -no-shutdown -serial file:kernel/logs/lane01/gate-default-final2/profile-default/boot-smoke.serial.log -bios C:\Users\leo1l\Haze\repos\veridian-wt\lane01\target\ovmf\OVMF.fd -drive format=raw,file=fat:rw:C:\Users\leo1l\Haze\repos\veridian-wt\lane01\target\esp -display none -cpu qemu64,+nx -smp 4
+[CI-BOOT-SMOKE] marker 1/11 @2,1s: [BOOT] VeridianOS Bootloader
+[CI-BOOT-SMOKE] marker 2/11 @5,1s: [KERN] VeridianOS boot
+[CI-BOOT-SMOKE] marker 3/11 @5,1s: [KERN] BootInfo validated
+[CI-BOOT-SMOKE] marker 4/11 @6,2s: [KERN] Memory management initialized
+[CI-BOOT-SMOKE] marker 5/11 @6,2s: VeridianOS Phase V: Userland Transition
+[CI-BOOT-SMOKE] marker 6/11 @6,2s: [KERN] Found initramfs
+[CI-BOOT-SMOKE] marker 7/11 @7,4s: [LOADER] Process spawned and scheduled
+[CI-BOOT-SMOKE] marker 8/11 @7,4s: [SCHED] Scheduler started
+[CI-BOOT-SMOKE] marker 9/11 @7,4s: [init] Initramfs loaded successfully at ring 3!
+[CI-BOOT-SMOKE] marker 10/11 @7,4s: [init] Found and spawning 'registry.elf'
+[CI-BOOT-SMOKE] marker 11/11 @7,9s: [init] Found and spawning 'llm_agent.elf'
+[CI-BOOT-SMOKE] qemu: stopping pid 19628
+
+[CI-BOOT-SMOKE] ------------------------------------------------------------
+[CI-BOOT-SMOKE] RESULT: PASS
+[CI-BOOT-SMOKE] detail: all 11 ordered markers observed
+[CI-BOOT-SMOKE] exit code: 0
+[CI-BOOT-SMOKE] markers: 11/11 ordered
+[CI-BOOT-SMOKE] serial log: kernel\logs\lane01\gate-default-final2\profile-default\boot-smoke.serial.log
+[CI-BOOT-SMOKE] timing: build 6,0s + boot 8,0s = gate 13,9s; total incl. lock waits 14,1s
+[CI-BOOT-SMOKE] ------------------------------------------------------------
