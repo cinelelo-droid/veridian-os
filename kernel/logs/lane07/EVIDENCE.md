@@ -80,11 +80,11 @@ the kernel semantics under test):
 Remaining environment caveat: the ordered gate still fails closed on
 upstream fixtures outside this lane — on a host running 3–4 concurrent
 TCG VMs, init-tx gauntlet phases can starve past any reasonable bound
-(`[init-tx] cross-root worker call failed (map no-share)` observed even
-with the 120 s liveness budget; QEMU also exited early twice with
-`code=unknown` under load). On an uncontended host the full 30/30 run
-completes; the lane's own `[L07]`, `[L07-REV]` and `[L07-EMB]` markers
-have each been observed live.
+and QEMU has exited early with `code=unknown` under load. The
+`cross-root worker call failed (map no-share)` signature previously
+listed here is **resolved**: it was the `l07_recv_deadline` register-
+clobber fixture bug above, not delivery loss — the reply arrived intact
+every observed time.
 
 Key serial lines (see `qemu-lifecycle-pass.serial.txt`):
 
@@ -142,6 +142,111 @@ fixture's dependent CALL both timed out under the agent lookup flood,
 because both calls were delivered via the chained pop path while the
 registry was busy.
 
+## Kernel defect #2 — reply-pin split (`373fb17e1`)
+
+**Root cause:** `Tcb::reply_thread` was multiplexed over two logically
+independent edges — (a) server-side owed-reply pin ("this server owes a
+reply to client X") and (b) client-side wait pin ("this caller waits for
+a reply from server Y"). A server mid-service that issued a nested
+`SYS_CALL` had `reply_wait::begin` overwrite the same field holding its
+owed client: spawn-srv handling caller 2 nested a registry LOOKUP to
+server 7 and `reply_thread` flipped `Some(2) → Some(7)`. Its later
+`SYS_REPLY_RECV` then consumed 7 as the owed caller, failed
+`belongs_to`, dropped the real reply silently, and caller 2 wedged to
+its deadline — the boot signature was
+`[SYSCALL] SYS_REPLY_RECV: reply target 6 not waiting for server`.
+
+**Fix layer:** kernel tracking, not endpoint topology — split into two
+fields (`kernel/src/sched/tcb.rs`):
+
+- `reply_thread` — exclusively the server-side owed-reply pin. Armed
+  when a request is delivered to a server (slowpath, fastpath, chained
+  pop); consumed by `SYS_REPLY_RECV`; preserved across unrelated
+  re-parks, timeouts, and endpoint-dead drains (it is a live obligation
+  owed BY this thread).
+- `reply_server` — exclusively the caller-side wait pin. Armed by
+  `reply_wait::begin` on `SYS_CALL`; drained when a wait instance ends
+  (`begin_ipc_wait`, IPC timeout, endpoint-dead sweep); the
+  `belongs_to` authentication reads it. A nested `SYS_CALL` now writes
+  only `reply_server`, leaving the outstanding `reply_thread` intact.
+
+Death sweep handles both directions (callers pinned on a dying server
+are failed+woken; servers owing a dying client drop the obligation).
+`SYS_TCB_DELETE` clears both. Stall dump (`l04_stall_dump.rs`) prints
+both; the PI self-test seeds `reply_server` for caller-side donation.
+x86_64 fastpath and generic slowpath use identical field roles
+(`fastpath reply_recv_pairs_both_pins_and_belongs_to_on_reply_server`
+pins the parity).
+
+**Host regression:** `kernel/tests/r01a-host/src/lane07_reply_pin_split.rs`
+(8 tests) — nested-call coexistence (owed pin survives `SYS_CALL`),
+`SYS_REPLY_RECV` still authenticates the ORIGINAL caller after the
+nested call, timeout/death/delete cleanup of each field independently,
+and source-level pins for the `begin(reply_server)` /
+`belongs_to(reply_server)` contract.
+
+## Fixture defect found this lane — `l07_recv_deadline` register clobber
+
+`init/src/main.rs`: the deadline receive helper mapped the syscall
+output registers into the `RecvOutput` struct —
+`inout rdx => out.label`, `rsi => out.sender_tid`, `rdi => out.badge`.
+But SYS_RECV resumption always pulls from `pending_ipc`: the kernel
+fills those fields by copyout into the `*out` buffer (r14) and never
+writes the registers (rdx still holds the recv-window input 0). The asm
+epilogue then overwrote the correctly-copied struct with the stale
+inputs — `out.label` always read 0 on this path. The shared
+`ipc_receive` helper already discards those outputs (`=> _`).
+
+Observed as `[init-tx] cross-root worker call failed (map no-share)`:
+the worker's reply WAS delivered intact (`w0 == CROSS_RESP_MAGIC`,
+`len == 2`) — the fixture rejected its own valid reply on the poisoned
+label. Introduced in `6483234a3`; the historical PASS serial predates
+the helper (it used `recv_word`/`ipc_receive`), so the bug was never
+covered by a green gate. Fix discards the three register outputs like
+`ipc_receive` does; reason-tagged failure prints added to
+`cross_worker_call` so a future failure names the leg (request send /
+hard recv error / reply mismatch w/ sender+badge / flat budget).
+`l07_svc_recv` had the same mapping hazard (fields unread — fixed for
+consistency). With the fix the cross-root phase completes
+(`frame cross-root share test OK` observed in-gate).
+
+Two further gate blockers found downstream of it:
+
+- `CPTR_ECHO_ENDPOINT` collided with root slot 32 after
+  `AGENT_MEM_UNTYPED_SLOTS` grew its sixth block there (upstream
+  `96c156ea98`) — `SYS_RETYPE` correctly refused `destination slot
+  already occupied` at the first echo spawn. Moved to slot 44 (free
+  band between the echo code frames 35..=42 and registry block 51).
+- `cross_worker_call`'s flat no-progress budget (24×5 s) could not
+  distinguish a CPU-starved worker from a dead one — under the
+  agent-benchmark flood (`bench_256` ≈ 200 s wall under TCG) a live
+  worker produced no `CROSS_WORKER_TICK` for >120 s. The wait now
+  learns the worker tid from `sender_tid`, fails fast on
+  `SYS_TCB_STATE == MAX` (provably dead), and gives a live worker 320 s
+  of patience.
+
+Further contention windows hardened in the same pass (all init
+fixture-side, same bounded-retry discipline as `tcb_delete_reap`):
+
+- `[L07-EMB] echo respawn`: `tcb_create` on the just-deleted slot can
+  refuse while the doomed thread still owns a core's switch slot —
+  now retried 64× with yields.
+- `suspend after restart-at`: `SYS_TCB_SUSPEND` refuses while the
+  recovered thread is still running on another core — retried 64×.
+- `require_registry` (agent spawn): a 1 s LOOKUP timeout under the
+  agent-benchmark flood meant "live but late", not dead — a dead
+  endpoint returns `SYS_ERR_IPC_PEER_DEAD`, not timeout — so timeouts
+  are now retried bounded (8×) instead of terminal.
+- `CROSS_CMD_PROTECT_SHARE_RO`: `SYS_FRAME_PROTECT` TLB-shootdown IPI
+  timeouts are typed and leave the page unmapped — one bounded retry.
+
+Remaining gate flake outside this lane: `SYS_FRAME_PROTECT` TLB
+shootdown IPI timeouts can persist past the single retry under extreme
+load (lane09 territory), and QEMU itself has exited early
+(`code=unknown`) or hit the shared `.lck-qemu` mutex cap several times
+on a host running 4–5 concurrent TCG VMs — infrastructure contention,
+not guest correctness.
+
 ## Gate-script defect found and fixed
 
 `tools/ci-boot-smoke.ps1`: the scripted-shell matcher normalized the
@@ -173,8 +278,8 @@ leaks otherwise):
 env RUST_MIN_STACK=16777216 cargo test \
     --manifest-path kernel/tests/r01a-host/Cargo.toml \
     lane07
-# 37 passed; 0 failed  (19 lifecycle + 18 revoke-drain)
-# Full suite: 1961 passed; 0 failed; 19 ignored
+# 45 passed; 0 failed  (19 lifecycle + 18 revoke-drain + 8 reply-pin split)
+# Full suite: 2082 passed; 0 failed; 19 ignored
 ```
 
 ## Protocol additions

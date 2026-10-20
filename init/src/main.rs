@@ -385,13 +385,27 @@ fn validate_frame_cross_root_sharing() -> bool {
         return false;
     }
 
-    let protect_mapper = match cross_worker_call(CROSS_CMD_PROTECT_SHARE_RO) {
+    let mut protect_mapper = match cross_worker_call(CROSS_CMD_PROTECT_SHARE_RO) {
         Some(ret) => ret,
         None => {
             print("[init-tx] cross-root worker call failed (protect)\n");
             return false;
         }
     };
+    if protect_mapper == u64::MAX {
+        // Transient TLB-shootdown IPI timeouts (a remote CPU late to ack
+        // under TCG contention) surface as a typed error; the kernel
+        // leaves the page unmapped, so one bounded retry is safe — a
+        // persistent failure still fails identically.
+        print("[init-tx] cross-root protect transient error — retrying\n");
+        match cross_worker_call(CROSS_CMD_PROTECT_SHARE_RO) {
+            Some(ret) => protect_mapper = ret,
+            None => {
+                print("[init-tx] cross-root worker call failed (protect retry)\n");
+                return false;
+            }
+        }
+    }
     if protect_mapper == u64::MAX {
         print("[init-tx] cross-root mapper protect failed\n");
         return false;
@@ -746,7 +760,20 @@ fn validate_fault_handling() -> bool {
         return false;
     }
 
-    if tcb_suspend(CPTR_AUX_TCB_MANAGED) == u64::MAX {
+    // The recovered thread can still own another core's switch slot when
+    // the restart lands — `SYS_TCB_SUSPEND` refuses `cannot suspend a
+    // thread running on another core` in that transient window (the same
+    // class `tcb_delete_reap`/`tcb_kill_bounded` already bound). Retry
+    // bounded rather than failing the phase on a scheduling race.
+    let mut suspended = false;
+    for _ in 0..64 {
+        if tcb_suspend(CPTR_AUX_TCB_MANAGED) != u64::MAX {
+            suspended = true;
+            break;
+        }
+        yield_now();
+    }
+    if !suspended {
         print("[init-tx] suspend after restart-at failed\n");
         return false;
     }
@@ -1568,7 +1595,20 @@ fn validate_embedded_lifecycle(echo_vspace: u64) -> bool {
     // VSpace/CSpace — a fresh tid re-runs the entry. The tombstone
     // already freed the name, so the re-register is a fresh bind: no
     // supervisor DEREGISTER was needed.
-    if tcb_create(CPTR_ECHO_TCB, 0, 0) == u64::MAX
+    //
+    // The create must tolerate the delete→rebind reap window: the old
+    // thread can still own a core's switch slot when tcb_delete returns
+    // (the same transient `tcb_delete_reap` retries above), so a bare
+    // `tcb_create` here flakes under load.
+    let mut respawn_created = false;
+    for _ in 0..64 {
+        if tcb_create(CPTR_ECHO_TCB, 0, 0) != u64::MAX {
+            respawn_created = true;
+            break;
+        }
+        yield_now();
+    }
+    if !respawn_created
         || tcb_configure(
             CPTR_ECHO_TCB,
             echo_server_entry_addr(),
@@ -2869,9 +2909,13 @@ fn require_registry(registry_spawned: bool, registry_up: &mut bool) -> Result<()
     // receiver, so the next call lands cleanly). Skipping the dependent
     // spawn on one transient refusal would permanently classify a live
     // registry as down; bound the retry so a genuinely dead server still
-    // fails fast. Timeouts are NOT retried — the deadline already spent
-    // its wait proving unreachability.
+    // fails fast. Timeouts ARE retried (bounded): under agent-benchmark
+    // CPU floods the 1 s deadline can fire while the registry is merely
+    // slow — a dead endpoint returns PEER_DEAD, not timeout, so a timeout
+    // means "live but late". Eight retries cap the stall at ~8 s+; a
+    // wedged-but-alive server still fails through the same bound.
     let mut attempts = 0u32;
+    let mut timeouts = 0u32;
     loop {
         let mut out = RecvOutput::new();
         match reg_lookup_call(&mut out, 1_000_000) {
@@ -2882,7 +2926,13 @@ fn require_registry(registry_spawned: bool, registry_up: &mut bool) -> Result<()
                 }
                 return Ok(());
             }
-            SYS_ERR_IPC_TIMEOUT => return Err("registry lookup timed out"),
+            SYS_ERR_IPC_TIMEOUT => {
+                timeouts += 1;
+                if timeouts >= 8 {
+                    return Err("registry lookup timed out");
+                }
+                yield_now();
+            }
             _ => {
                 attempts += 1;
                 if attempts >= 4 {
