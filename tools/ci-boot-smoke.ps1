@@ -619,15 +619,17 @@ $MarkerProfiles = [ordered]@{
     # gcp-exec (lane-05): the QEMU wire demo — kernel built with
     # gcp-serial,gcp-exec, COM2 bound to a TCP chardev, and the host-side
     # tools\gcp-bridge-drive.ps1 driving HELLO + one EXEC_COMMAND over the
-    # wire. Ordering is causal: the bridge arms between loader-spawn and
-    # scheduler-start in kmain; the pump is timer-driven, so the exchange
-    # (peer HELLO -> dispatch -> result on wire) lands within ~50 ms of the
-    # scheduler banner — observed BEFORE the first ring-3 init print, so
-    # the three wire markers sit between '[SCHED] Scheduler started' and
-    # '[init] Initramfs loaded' and the init markers close the chain as
-    # post-exchange liveness. A feature-off or no-driver boot stalls at
-    # marker 13 instead of false-passing. The driver-side 'verdict=PASS' is
-    # asserted separately by -GcpDrive, not on this stream.
+    # wire. Ordering is causal and STRICT: the bridge arms between
+    # loader-spawn and scheduler-start in kmain; the exchange itself is
+    # guest-HELLO -> peer-HELLO -> dispatch -> result-on-wire. The chain
+    # deliberately ENDS at the wire markers: the ring-3 init prints race
+    # the exchange (the UART dribbles ~224 B at 115200 across pump ticks
+    # while init spawns concurrently — observed: HELLO-accepted landed
+    # AFTER 'llm_agent.elf'), so no init marker can be ordered against
+    # them honestly. Post-exchange liveness + the reply-ledger contract
+    # (one correlated response, NotImplemented/ENOSYS) are asserted
+    # host-side by -GcpDrive's 'verdict=PASS' gate. A feature-off or
+    # no-driver boot stalls at marker 10 instead of false-passing.
     'gcp-exec'        = @(
         '[BOOT] VeridianOS Bootloader',
         '[KERN] VeridianOS boot',
@@ -640,10 +642,7 @@ $MarkerProfiles = [ordered]@{
         '[SCHED] Scheduler started',
         '[GCP-BRIDGE] peer HELLO accepted; session Ready',
         '[GCP-BRIDGE] EXEC_COMMAND dispatched: ENOSYS ExecResult queued',
-        '[GCP-BRIDGE] exec result frame on wire',
-        '[init] Initramfs loaded successfully at ring 3!',
-        "[init] Found and spawning 'registry.elf'",
-        "[init] Found and spawning 'llm_agent.elf'"
+        '[GCP-BRIDGE] exec result frame on wire'
     )
 }
 
