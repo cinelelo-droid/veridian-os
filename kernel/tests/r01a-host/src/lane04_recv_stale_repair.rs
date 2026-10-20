@@ -290,8 +290,8 @@ mod tests {
 
         // A reply-wait re-block (same generation, still
         // BlockedOnReceive, SYS_CALL frame) is wait-identity residue —
-        // its real wait lives on reply_thread — and must not be
-        // re-linked either.
+        // its real wait lives on `reply_server` (the caller-side pin
+        // after the lane-07 split) — and must not be re-linked either.
         let f_call = FakeSavedFrame {
             rax: crate::syscall::abi::SYS_CALL,
             rsi: 0,

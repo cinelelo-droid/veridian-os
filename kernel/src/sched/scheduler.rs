@@ -1511,7 +1511,7 @@ pub(crate) fn pi_release_donation(donor: usize) {
 }
 
 /// D3: a reply-wait publish — `client` now waits on `server`'s reply, so
-/// its effective priority donates along the `reply_thread` dependency.
+/// its effective priority donates along the `reply_server` dependency.
 /// Called at the reply-link pairing sites (the 10.1 invariant is not
 /// touched; this only observes the pairing that already happens there).
 #[cfg(feature = "pi-inheritance")]
@@ -2617,10 +2617,13 @@ pub fn arm_ipc_timeout(timeout_us: u64) {
 /// L03-IPC (dequeue→wake sweep): a timed-out wait is DEAD — drop every
 /// wait-instance token a racing delivery may still have committed between
 /// the queue purge and this resume (`pending_ipc`, `pending_send_error`,
-/// `reply_thread`, `notification_bits`).  They belong to the wait that
+/// `reply_server`, `notification_bits`).  They belong to the wait that
 /// timed out; left in place they resurrect into the thread's NEXT wait —
-/// a stale delivery — and `reply_thread` in particular doubles as the
-/// reply-wait pin the generation-gated unblocks consult.
+/// a stale delivery — and `reply_server` in particular is the
+/// caller-side reply-wait pin the generation-gated unblocks consult.
+/// `reply_thread` (the server-side owed pin) is deliberately NOT
+/// drained here: a thread whose nested call timed out still owes ITS
+/// own caller a reply.
 pub fn take_ipc_timeout() -> bool {
     let Some(idx) = current_thread_idx() else {
         return false;
@@ -2642,15 +2645,15 @@ pub fn take_ipc_timeout() -> bool {
             // (`pending_ipc.is_some()` fails the delivery gate) while the
             // link is otherwise live: the observed storage-d2 registry
             // wedge. Same class for `pending_send_error` (a peer's
-            // error-wake landing in the same window), `reply_thread`
-            // (the reply pairing must die with the wait — the peer side
+            // error-wake landing in the same window), `reply_server`
+            // (the caller-side reply pairing must die with the wait — the peer side
             // drops its own pairing when this waiter fails `belongs_to`),
             // and `notification_bits` (staged signal that lost the race).
             // A thread that resumes on a NON-timeout edge keeps its fields
             // for the normal consume paths.
             entry.tcb.pending_ipc = None;
             entry.tcb.pending_send_error = None;
-            entry.tcb.reply_thread = None;
+            entry.tcb.reply_server = None;
             entry.tcb.notification_bits = 0;
         }
     }
@@ -2781,13 +2784,16 @@ where
 /// dequeue) that can never arrive.
 ///
 /// (c) Reply-waiters: a `SYS_CALL` client parked in `BlockedOnReceive`
-/// with `reply_thread == Some(dying_idx)` waits on a reply that can never
+/// with `reply_server == Some(dying_idx)` waits on a reply that can never
 /// be sent — the typed error is stamped into its saved frame's `rax`
 /// (where the CALL resume reads the result) and the thread is unblocked.
-/// A `reply_thread` naming the dead thread on a non-CALL waiter is a
+/// A `reply_server` naming the dead thread on a non-CALL waiter is a
 /// stale one-sided link (reply and timeout paths never re-clear the
 /// caller's record) — it is cleared so a dead name cannot wedge a later
-/// reply check.
+/// reply check. The server-side edge is symmetric: any `reply_thread`
+/// owed pin naming the dead thread is a reply that can never be
+/// delivered — it is dropped so the server's next REPLY_RECV takes
+/// None instead of failing "not waiting" against a dead client.
 ///
 /// (a)/(b) Senders queued on the dead thread's endpoints are drained by
 /// `cap::space::fail_dead_server_endpoints`, which also latches each
@@ -2805,8 +2811,16 @@ fn fail_dead_ipc_peers(dying_idx: usize) {
         let wake = {
             let mut guard = THREADS[idx].lock();
             match guard.as_mut() {
-                Some(entry) if entry.tcb.reply_thread == Some(dying_idx) => {
-                    entry.tcb.reply_thread = None;
+                Some(entry) if entry.tcb.reply_server == Some(dying_idx) => {
+                    entry.tcb.reply_server = None;
+                    // Lane-07 (reply-pin split): `reply_thread` is now a
+                    // SEPARATE server-side obligation — a peer whose own
+                    // owed pin names the dead thread holds a dead
+                    // pairing; clear it so its next REPLY_RECV takes
+                    // None instead of failing a "not waiting" probe.
+                    if entry.tcb.reply_thread == Some(dying_idx) {
+                        entry.tcb.reply_thread = None;
+                    }
                     let reply_waiter = !entry.tcb.dying
                         && entry.tcb.state == ThreadState::BlockedOnReceive
                         && entry.tcb.syscall_frame != 0
@@ -2826,6 +2840,15 @@ fn fail_dead_ipc_peers(dying_idx: usize) {
                     } else {
                         None
                     }
+                }
+                Some(entry) => {
+                    // Not a reply-waiter on the dead thread, but it may
+                    // still OWE the dead thread a reply — a pairing whose
+                    // client half is gone is dead; drop the stale pin.
+                    if entry.tcb.reply_thread == Some(dying_idx) {
+                        entry.tcb.reply_thread = None;
+                    }
+                    None
                 }
                 _ => None,
             }
@@ -3753,6 +3776,7 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
         entry.tcb.pending_ipc = None;
         entry.tcb.pending_send_error = None;
         entry.tcb.reply_thread = None;
+        entry.tcb.reply_server = None;
         entry.tcb.notification_bits = 0;
         entry.tcb.prev_ready = None;
         entry.tcb.next_ready = None;
@@ -3801,7 +3825,7 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
         // bound to the dead thread gets a bounded failure, never an
         // unbounded wedge:
         //   (c) every reply-waiter (BlockedOnReceive naming this thread in
-        //       `reply_thread` from a SYS_CALL frame) wakes to
+        //       `reply_server` from a SYS_CALL frame) wakes to
         //       SYS_ERR_IPC_PEER_DEAD; stale one-sided links to the dead
         //       thread are cleared;
         //   (a)/(b) every sender queued on an endpoint this thread last
@@ -4417,11 +4441,12 @@ pub fn dump_fault_provenance() {
                     e.tcb.syscall_frame,
                     e.tcb.assigned_cpu,
                     e.tcb.reply_thread,
+                    e.tcb.reply_server,
                 )
             })
         });
         crate::serial_println!(
-            "[L13-9] current idx={} (state,tid,kstack_top,sw_rsp,sysframe,cpu,reply_thread)={:?}",
+            "[L13-9] current idx={} (state,tid,kstack_top,sw_rsp,sysframe,cpu,reply_thread,reply_server)={:?}",
             idx,
             info
         );

@@ -8,13 +8,18 @@
 //! - server side: `server.reply_thread == Some(client)` ("I owe this
 //!   client a reply"), installed when the call is delivered and consumed
 //!   by `SYS_REPLY_RECV`'s `reply_thread.take()`;
-//! - caller side: `client.reply_thread == Some(server) && client.state ==
+//! - caller side: `client.reply_server == Some(server) && client.state ==
 //!   BlockedOnReceive` ("I am waiting for THIS server's reply"),
 //!   established atomically with the state write.
 //!
+//! Lane-07: the two roles live in SEPARATE TCB fields — the multiplexed
+//! single slot let a server's own nested SYS_CALL overwrite the reply it
+//! owed a client (the reply-pin clobber). `begin`/`belongs_to` take the
+//! caller-side field by reference; callers pass `reply_server`.
+//!
 //! Both halves must be written inside the same `THREADS` hold as the
 //! state transition. A caller left `BlockedOnReceive` with
-//! `reply_thread` unset (the pre-pairing chained arm) can never satisfy a
+//! `reply_server` unset (the pre-pairing chained arm) can never satisfy a
 //! later `belongs_to` check — the server's reply then fails `!tx_ok`
 //! forever and the caller wedges in a receive-shaped block no queue owns.
 //! Symmetrically, a server-side `reply_thread` naming a caller whose own
@@ -26,6 +31,9 @@
 use crate::sched::tcb::ThreadState;
 
 /// Publish the caller's reply-wait authority while its TCB is locked.
+/// `peer` is the caller's `reply_server` field — passed by reference so
+/// the server-side `reply_thread` pin (a live obligation owed to some
+/// OTHER client when the caller is itself mid-service) is never touched.
 /// Changing only the state leaves a queued caller unauthenticated.
 pub fn begin(state: &mut ThreadState, peer: &mut Option<usize>, server: usize) {
     *state = ThreadState::BlockedOnReceive;
@@ -33,10 +41,11 @@ pub fn begin(state: &mut ThreadState, peer: &mut Option<usize>, server: usize) {
 }
 
 /// True while `peer`/`state` still prove the caller is reply-waiting on
-/// `server`. Fails closed for a caller that already left the wait —
-/// timed out (`Ready` again), suspended, faulted, or re-parked on a
-/// different server. `dying`/generation liveness stay the caller's
-/// responsibility at the site (the generation receipt pins the slot).
+/// `server`. `peer` is the caller's `reply_server` field. Fails closed
+/// for a caller that already left the wait — timed out (`Ready` again),
+/// suspended, faulted, or re-parked on a different server.
+/// `dying`/generation liveness stay the caller's responsibility at the
+/// site (the generation receipt pins the slot).
 pub fn belongs_to(state: ThreadState, peer: Option<usize>, server: usize) -> bool {
     state == ThreadState::BlockedOnReceive && peer == Some(server)
 }
