@@ -2020,7 +2020,11 @@ fn gate_tcb_create_scopes_to_caller_spaces() {
     let src = kernel_src("syscall/mod.rs");
     let arm = arm_body(&src, "SYS_TCB_CREATE =>");
     assert!(arm.contains("CapType::Tcb, CapRights::WRITE"));
-    assert!(arm.contains("reserved argument must be zero"));
+    // L03 argv handoff: RDX is now a packed argv descriptor —
+    // (len << 48) | page_va, 0 = no args. The pinned gate is the
+    // strict unpack + refuse-malformed check (the old
+    // reserved-argument-must-be-zero contract, upgraded).
+    assert!(arm.contains("unpack_user_argv(user_argv).is_none()"));
     assert!(arm.contains("current_cspace_root()"));
     assert!(arm.contains("current_vspace_root()"));
     // L13-5 renamed the check: a stale (dead/recycled) binding tombstones
