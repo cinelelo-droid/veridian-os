@@ -560,15 +560,19 @@ $MarkerProfiles = [ordered]@{
     #   -KernelFeatures lane09-untyped-drain-probe
     # which forwards the init feature of the same name (create-disk.ps1;
     # the kernel accepts the token as a passthrough). The probe drives
-    # the REAL spawn_component on a dedicated row set, reaping every row
-    # between cycles, until the 4 MiB bump-allocated frame untyped
-    # refuses a carve. Ordered assertions: probe begins; the summary
-    # line reports ok>0 successful spawns, exhausted>0 typed refusals,
-    # post-exhaust-ok=0 (the edge is permanent — the typed refusal holds
-    # after it first fires), reap-freed=0 (reaping rows returns objects,
-    # never carved bytes — the monotonic-drain contract), and
-    # verdict=PASS. A generic spawn failure or a post-edge success makes
-    # the run print verdict=FAIL, which sits in $RejectMarkers.
+    # the REAL spawn_component on a dedicated row set over the dedicated
+    # slot-19 spawn pool: cycle 1 reaps every row between spawns until
+    # the typed UntypedExhausted edge, proves the reset refuses
+    # busy-while-live, then SYS_UNTYPED_RESET on the registry-empty
+    # pool restores a fresh 4 MiB and cycle 2 reaches the SAME spawn
+    # count. Ordered assertions: probe begins; the reset refuses busy
+    # while a generation owns pool objects; cycle-1 edge drains the
+    # pool; the reset lands with free=4MiB; the summary line reports
+    # ok=N/N (identical capacity both cycles), exhausted>0 both sides,
+    # post-exhaust-ok=0, reap-freed=0 (no reap returns bytes — only the
+    # whole-pool reset does), busy-refused=1, pool-reset=1, and
+    # verdict=PASS. A failed reset or a post-edge success prints
+    # verdict=FAIL, which sits in $RejectMarkers.
     'lane09-untyped-drain' = @(
         '[BOOT] VeridianOS Bootloader',
         '[KERN] VeridianOS boot',
@@ -581,9 +585,13 @@ $MarkerProfiles = [ordered]@{
         '[init] Initramfs loaded successfully at ring 3!',
         "[init] Found and spawning 'registry.elf'",
         '[LANE09] untyped-drain: begin',
+        '[LANE09] pool reset: busy-while-live',
+        '[LANE09] untyped-drain: cycle1',
+        '[LANE09] pool reset free=4MiB',
         '[LANE09] untyped-drain: cycles=',
         'post-exhaust-ok=0',
         'reap-freed=0',
+        'cycle-freed=4MiB-on-empty',
         'verdict=PASS'
     )
     # LANE-09 vspace-teardown PMM-conservation evidence (the audit's

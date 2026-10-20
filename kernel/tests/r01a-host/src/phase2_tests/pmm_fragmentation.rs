@@ -39,7 +39,8 @@
 //! source so a drift back to panic-on-refusal fails here: every
 //! production order>0 caller — `cap/space.rs` `create_root_cspace`
 //! (order 10, the largest contiguity demand in the kernel: one block
-//! per Minimal root, ten per SystemManager root), `iommu/mod.rs`
+//! per Minimal root, eleven per SystemManager root — bootstrap + frame
+//! + spawn pool + six agent-mem + two agent-image), `iommu/mod.rs`
 //! `allocate_table_block` (order 1), `svm.rs` `new_zeroed_order`
 //! (orders 2 and 1), `vmx.rs` `new_linux_128m` (order 10 x 24-32
 //! chunks) — maps `None` to a typed error. The only `.expect()`s on an
@@ -696,7 +697,7 @@ fn minimal_root_preflight_refuses_before_any_pmm_grant() {
 }
 
 /// (12) The stale-predictor path (the pre-check can never be atomic with
-/// the whole multi-block sequence): contiguity says 10 blocks, generic
+/// the whole multi-block sequence): contiguity says 11 blocks, generic
 /// exhaustion strikes mid-fill. The typed refusal must propagate AND the
 /// partial root — order-10 blocks already installed as untypeds — is
 /// reclaimed through the ordinary destroy path, not orphaned.
@@ -710,7 +711,10 @@ fn system_manager_midbuild_refusal_reclaims_partial_root() {
         *space = EMPTY;
     }
     crate::mm::pmm::PMM.lock().reset();
-    crate::mm::pmm::PMM.lock().set_contiguous_budget(10);
+    // 11 covers bootstrap + frame + spawn pool + six agent-mem + two
+    // agent-image — the contiguous pre-check must PASS so the generic
+    // budget can strike mid-fill (the TOCTOU stand-in).
+    crate::mm::pmm::PMM.lock().set_contiguous_budget(11);
     // Generic budget grants four order-10 blocks then exhausts — the
     // pre-check (contiguity dimension) passed, so this stands in for the
     // TOCTOU race the rollback exists for.
@@ -793,7 +797,8 @@ fn window(src: &str, start: usize, len: usize) -> &str {
 ///
 ///   * `cap/space.rs` `create_root_cspace` — order-10 untyped blocks,
 ///     the largest contiguity demand in the kernel (one per Minimal
-///     root, ten per SystemManager root). The whole function body must
+///     root, eleven per SystemManager root — bootstrap + frame + spawn
+///     pool + six agent-mem + two agent-image). The whole body must
 ///     carry no `.expect(`/`.unwrap(`/`panic!` — every PMM result goes
 ///     through `.ok_or("failed to allocate ...")`.
 ///   * `iommu/mod.rs` `allocate_table_block` — order-1 AMD-Vi device
@@ -838,12 +843,13 @@ fn order_gt0_callers_refuse_typed_pinned_by_source() {
         assert!(body.contains(arm), "missing {arm} call");
     }
     assert!(
-        body.matches("allocate(FRAME_UNTYPED_ORDER)").count() == 3,
-        "frame untyped order must feed all three pool arms (frame + agent-mem + agent-image)"
+        body.matches("allocate(FRAME_UNTYPED_ORDER)").count() == 4,
+        "frame untyped order must feed all four pool arms (frame + spawn + agent-mem + agent-image)"
     );
     for msg in [
         "failed to allocate bootstrap untyped memory",
         "failed to allocate frame untyped memory",
+        "failed to allocate spawn-pool untyped",
         "failed to allocate agent-memory untyped",
         "failed to allocate agent-image untyped",
     ] {
@@ -876,6 +882,7 @@ fn order_gt0_callers_refuse_typed_pinned_by_source() {
     assert!(
         body.contains(".free(ut_base, BOOTSTRAP_UNTYPED_ORDER)")
             && body.contains(".free(frame_ut_base, FRAME_UNTYPED_ORDER)")
+            && body.contains(".free(spawn_ut_base, FRAME_UNTYPED_ORDER)")
             && body.matches(".free(base, FRAME_UNTYPED_ORDER)").count() == 2,
         "every granted order-10 block must free on untyped-registry refusal"
     );

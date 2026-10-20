@@ -2506,6 +2506,34 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             }
         }
+        SYS_UNTYPED_RESET => {
+            // LANE-09 spawn-pool cycle reset. Same drain idiom as
+            // SYS_CNODE_REVOKE: the retained-orphan sweep runs BEFORE
+            // the CAP_SPACE hold so a deferred child free can land in
+            // this very call — the reset then sees the pool at its
+            // emptiest honest state instead of failing busy on a
+            // doomed-but-not-yet-collected residual. Never from IRQ.
+            crate::cap::space::drain_pending_reclaim();
+            // RDI = untyped cap CPtr (root CNode slot)
+            let root = match current_cspace_root() {
+                Ok(cap) => cap,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_UNTYPED_RESET: {}", err);
+                    return u64::MAX;
+                }
+            };
+            match crate::cap::space::untyped_pool_reset(&root, frame.rdi) {
+                Ok(true) => 0,
+                // Live children still parent-stamped on the pool — a
+                // transient verdict, not an error line: the caller
+                // retries at the next reap edge.
+                Ok(false) => SYS_ERR_UNTYPED_BUSY,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_UNTYPED_RESET: {}", err);
+                    u64::MAX
+                }
+            }
+        }
         SYS_SIGNAL => {
             // RDI = notification CPtr
             // RSI = bits to signal
