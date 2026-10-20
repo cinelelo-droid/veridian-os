@@ -1,0 +1,114 @@
+32,424s: <blank LF>
+40,453s: <nudge LF #1>
+40,919s: help
+71,150s: echo hi
+71,231s: mem
+71,309s: ps
+71,388s: cap
+71,618s: mem
+79,647s: <nudge LF #1>
+79,832s: mem
+87,873s: <nudge LF #1>
+88,130s: run hello
+89,131s: tasks
+97,141s: <nudge LF #1>
+97,375s: kill 0
+98,047s: run hello
+99,138s: kill 0
+99,821s: run ..
+100,335s: run nosuch
+108,380s: <nudge LF #1>
+108,567s: run hello a;b
+109,005s: run hello xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+109,438s: run hello a b c d e f g h i
+109,823s: ver
+110,441s: uname
+111,076s: uptime
+111,701s: ticks
+112,246s: ls
+120,326s: <nudge LF #1>
+120,523s: tasks
+128,536s: <nudge LF #1>
+128,726s: kill 0
+129,096s: kill
+129,473s: run dummy.safetensors
+137,482s: <nudge LF #1>
+137,718s: run no_such_component
+145,742s: <nudge LF #1>
+145,963s: bogus_command
+146,354s: echo ZHIST
+[A
+147,134s: [A[Bver
+147,618s: cat hello.t	
+148,259s: echo ABCD[D[Dzz
+148,584s: echo ABCD[D[D
+148,959s: echo ABCD[D[D
+149,335s: echo ABCD[D[D[D[Cz
+149,663s: echo XY[D[Czz
+150,053s: echo WXYZODOD[3~
+150,500s: [A[D[Dq
+150,877s: echo DROPMEver
+151,488s: echo MIDX[D[Duname
+159,501s: <nudge LF #1>
+159,721s: echo CSIX[ver
+160,424s: [Aver
+161,205s: echo AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+169,260s: <nudge LF #1>
+169,479s: echo BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB[DZ
+177,506s: <nudge LF #1>
+185,545s: <nudge LF #2>
+185,781s: run hello
+186,715s: run spawn_exit
+193,030s: echo settle-a
+193,411s: echo settle-b
+201,458s: <nudge LF #1>
+209,508s: <nudge LF #2>
+217,524s: <nudge LF #3>
+225,558s: <nudge LF #4>
+233,577s: <nudge LF #5>
+241,591s: <nudge LF #6>
+305,540s: echo settle-c
+306,590s: tasks
+314,600s: <nudge LF #1>
+314,787s: tasks
+322,845s: <nudge LF #1>
+323,078s: run hello
+324,091s: run hello foo bar
+325,090s: tasks
+333,114s: <nudge LF #1>
+333,364s: kill 2
+333,989s: run hello
+334,924s: run hello
+335,996s: tasks
+344,011s: <nudge LF #1>
+344,246s: run hello
+344,798s: tasks
+352,819s: <nudge LF #1>
+353,039s: kill 0
+353,829s: tasks
+361,877s: <nudge LF #1>
+362,098s: run hello
+363,418s: tasks
+371,438s: <nudge LF #1>
+371,590s: kill 0
+372,220s: kill 1
+372,919s: kill 2
+373,543s: kill 3
+374,174s: tasks
+382,221s: <nudge LF #1>
+382,376s: run hello
+383,308s: run hello
+384,231s: kill 1
+384,919s: tasks
+392,940s: <nudge LF #1>
+393,091s: run spawn_exit
+399,185s: echo settle-d
+399,491s: tasks
+407,542s: <nudge LF #1>
+415,565s: <nudge LF #2>
+423,635s: <nudge LF #3>
+431,702s: <nudge LF #4>
+439,745s: <nudge LF #5>
+447,803s: <nudge LF #6>
+541,326s: tasks
+549,387s: <nudge LF #1>
