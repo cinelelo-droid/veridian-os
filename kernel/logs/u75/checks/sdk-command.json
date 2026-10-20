@@ -1,0 +1,18 @@
+{
+  "argv": [
+    "python3",
+    "-B",
+    "tools/check-u48-host.py",
+    "--output-dir",
+    "/workspace/scratch/u75-sdk",
+    "--elf",
+    "/workspace/scratch/u71-delivery-tcg/stage/user-bye.elf"
+  ],
+  "cwd": "/workspace/veridian-os",
+  "head": "311053ede7c7e1b375ed9edc6b5abb77e15e61bd",
+  "dirty": false,
+  "started": "2026-10-19T21:27:56.879805+00:00",
+  "env": {},
+  "exit": 0,
+  "finished": "2026-10-19T21:28:03.839865+00:00"
+}

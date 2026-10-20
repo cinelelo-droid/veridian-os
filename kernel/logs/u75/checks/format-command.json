@@ -1,0 +1,26 @@
+{
+  "argv": [
+    "rustfmt",
+    "--edition",
+    "2024",
+    "--check",
+    "--config",
+    "skip_children=true",
+    "console/src/input_field.rs",
+    "console/src/pixel_studio.rs",
+    "console/src/contact_book.rs",
+    "console/src/worksheet.rs",
+    "console/src/text_pipeline.rs",
+    "console/src/data_digest.rs",
+    "console/src/creative_suite.rs",
+    "console/src/creative_view.rs",
+    "kernel/tests/r01a-host/fixtures/u75_creative.rs.in"
+  ],
+  "cwd": "/workspace/veridian-os",
+  "head": "7fa5bc11954f85dddfe9ba35e970c0c9b505e025",
+  "dirty": false,
+  "started": "2026-10-19T22:37:28.468579+00:00",
+  "env": {},
+  "exit": 0,
+  "finished": "2026-10-19T22:37:28.531321+00:00"
+}

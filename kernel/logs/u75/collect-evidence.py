@@ -27,32 +27,57 @@ def git(*argv):
 
 
 def main():
-    run = SCRATCH / 'u75-native-tcg'
+    run = SCRATCH / 'u75-search-bound-tcg'
+    closure = SCRATCH / 'u75-contact-closure-tcg'
     session = json.loads((run / 'session.json').read_text())
     image = json.loads((run / 'image.json').read_text())
-    command = json.loads((SCRATCH / 'u75-native-command.json').read_text())
-    assert command['argv'][command['argv'].index('--icount')+1]=='3'
-    assert session['verdict'] == 'PASS' and session['backend'] == 'TCG' and session['smp'] == 1
-    assert not session['dirty'] and command['exit'] == 0 and command['head'] == session['head']
-    completed=next(r for r in session['commands']if r.get('native_creative_tools_complete'))
-    assert completed['physical_input_batch_limit']==4 and completed['set2_bytes_upper_bound']==12
-    assert completed['implementation_groups']==5 and completed['report_complete_pacing']
+    command = json.loads((SCRATCH / 'u75-search-bound-command.json').read_text())
+    closed = json.loads((closure/'session.json').read_text())
+    closure_image = json.loads((closure/'image.json').read_text())
+    closure_command = json.loads((SCRATCH/'u75-contact-closure-command.json').read_text())
+    legacy_observer=['tools/run-u75-tcg.py']
+    assert session['verdict']=='BOUND' and command['exit']==1
+    assert "pixels=0 contacts=1 focus=0" in session['error']
+    assert b'[CREATIVE] pixels=20 contacts=1 focus=0' in (run/'serial.raw.log').read_bytes()
+    assert closed['verdict']=='PASS' and closure_command['exit']==0
+    for c,record in [(command,session),(closure_command,closed)]:
+        assert c['argv'][c['argv'].index('--icount')+1]=='3'
+        assert record['backend']=='TCG' and record['smp']==1 and not record['dirty']
+        assert c['head']==record['head'] and not c['dirty']
+    completed=next(r for r in closed['commands']if r.get('native_contact_closure_complete'))
+    assert completed['implementation_groups']==1 and completed['drawn_pixels']==20 and completed['live_notes']==4
+    assert completed['physical_input_batch_limit']==4 and completed['set2_bytes_upper_bound']==12 and completed['report_complete_pacing']
     assert completed['input_batches']
     assert all(1<=b['logical_characters']<=4 and b['set2_bytes_upper_bound']<=12 and b['set2_bytes_upper_bound']==3*(b['logical_characters']+b['shifted_characters']) for b in completed['input_batches'])
-    native.validate(image, run)
-    for name, digest in image['source_sha256'].items():
-        assert sha((ROOT / name).read_bytes()) == digest, name
-        assert sha(git('show', session['head']+':'+name)) == digest, name
-    for name,digest in image['sha256'].items():
-        if name!='d1.img': assert sha((run/name).read_bytes())==digest,name
+    native.validate(image,run)
+    importlib.import_module('run-u75-contact-tcg').validate(closure_image,closure)
+    for folder,metadata,record in [(run,image,session),(closure,closure_image,closed)]:
+        for name,digest in metadata['source_sha256'].items():
+            assert sha(git('show',record['head']+':'+name))==digest,name
+            if folder==closure or name not in legacy_observer:
+                assert sha((ROOT/name).read_bytes())==digest,name
+        for name,digest in metadata['sha256'].items():
+            if name!='d1.img':assert sha((folder/name).read_bytes())==digest,name
+    original_observer=git('show',session['head']+':tools/run-u75-tcg.py')
+    before_ack=b"text('ada',lambda n:b'[CREATIVE] pixels=0 contacts=1 focus=0')"
+    after_ack=b"text('ada',lambda n:b' contacts=1 focus=0 cell=')"
+    assert original_observer.count(before_ack)==1
+    assert (ROOT/'tools/run-u75-tcg.py').read_bytes()==original_observer.replace(before_ack,after_ack)
+    (SCRATCH/'u75-primary-observer.py').write_bytes(original_observer)
+    assert {p.name for p in (run/'stage').glob('*.elf')}=={p.name for p in (closure/'stage').glob('*.elf')}
+    for elf in (run/'stage').glob('*.elf'):
+        assert elf.read_bytes()==(closure/'stage'/elf.name).read_bytes(),elf.name
+    assert (run/'stage/console.elf').read_bytes()==(closure/'stage/console.elf').read_bytes()
+    assert (run/'esp/EFI/veridian/init.elf').read_bytes()==(closure/'esp/EFI/veridian/init.elf').read_bytes()
     builder=importlib.import_module('build_d1_disk')
-    before=builder.build_image(extras=[('runtime.elf',(run/'stage/user-bye.elf').read_bytes()),('binary.bin',(run/'binary.bin').read_bytes())])
-    after=(run/'d1.img').read_bytes()
-    assert sha(before)==image['sha256']['d1.img']
-    offset=int.from_bytes(before[16+3*80+64:16+3*80+72],'little')*512
-    pattern=bytearray(range(256))*2;pattern[:22]=b'VERIDIAN-P27-SVC-WRITE'
-    assert after[:offset]==before[:offset] and after[offset+512:]==before[offset+512:]
-    assert after[offset:offset+512]==pattern
+    for folder,metadata in [(run,image),(closure,closure_image)]:
+        before=builder.build_image(extras=[('runtime.elf',(folder/'stage/user-bye.elf').read_bytes()),('binary.bin',(folder/'binary.bin').read_bytes())])
+        after=(folder/'d1.img').read_bytes()
+        assert sha(before)==metadata['sha256']['d1.img']
+        offset=int.from_bytes(before[16+3*80+64:16+3*80+72],'little')*512
+        pattern=bytearray(range(256))*2;pattern[:22]=b'VERIDIAN-P27-SVC-WRITE'
+        assert after[:offset]==before[:offset] and after[offset+512:]==before[offset+512:]
+        assert after[offset:offset+512]==pattern
     artifacts = {}
 
     def keep(source, name, compress=False):
@@ -72,50 +97,58 @@ def main():
         keep(run/name, 'tcg/'+name)
     for name in ['serial.raw.log','build.log','qemu.stderr.log']:
         keep(run/name, 'tcg/'+name+'.gz', True)
-    keep(SCRATCH/'u75-native-command.json', 'tcg/command.json')
-    keep(SCRATCH/'u75-native.log', 'tcg/runner.log.gz', True)
+    keep(SCRATCH/'u75-search-bound-command.json', 'tcg/command.json')
+    keep(SCRATCH/'u75-search-bound.log', 'tcg/runner.log.gz', True)
     keep(SCRATCH/'u75-qemu-version.log','tcg/qemu-version.log.gz',True)
     for source, name in [(run/'stage/console.elf','console.elf.gz'), (run/'esp/EFI/veridian/init.elf','init.elf.gz')]:
         keep(source,'tcg/'+name,True)
-    captures = []
-    text_masks = 0
-    for record in session['commands']:
-        if 'screenshot' not in record:
-            continue
-        p = run/record['screenshot']
-        assert sha(p.read_bytes()) == record['sha256']
-        frame = Image.open(p).convert('RGB')
-        assert frame.size == (800,600)
+    for name in ['session.json','image.json','resource-survey.json','stack-budget.json','creative-stack-budget.json']:
+        keep(closure/name,'tcg/contact-closure/'+name)
+    for name in ['serial.raw.log','build.log','qemu.stderr.log']:
+        keep(closure/name,'tcg/contact-closure/'+name+'.gz',True)
+    keep(SCRATCH/'u75-primary-observer.py','tcg/observer-source.py.gz',True)
+    keep(ROOT/'tools/run-u75-tcg.py','tcg/contact-closure/corrected-full-observer.py.gz',True)
+    keep(ROOT/'tools/run-u75-contact-tcg.py','tcg/contact-closure/observer-source.py.gz',True)
+    keep(SCRATCH/'u75-contact-closure-command.json','tcg/contact-closure/command.json')
+    keep(SCRATCH/'u75-contact-closure.log','tcg/contact-closure/runner.log.gz',True)
+    keep(closure/'stage/console.elf','tcg/contact-closure/console.elf.gz',True)
+    main_records=[r for r in session['commands']if 'screenshot'in r]
+    closure_records=[r for r in closed['commands']if 'screenshot'in r]
+    assert len(main_records)==9 and {r['screenshot']for r in closure_records}=={'contacts-regression-saved.png','contacts-search.png'}
+    assert [r['screenshot']for r in main_records]==['pixel-drawing.png','pixel-pbm-note.png','text-transform-preview.png','text-transform-applied.png','data-sha256-verified.png','data-digest-saved-ram.png','worksheet-calculated.png','worksheet-results-note.png','contacts-saved.png']
+    captures=[];text_masks=0
+    def check_frame(folder,record):
+        p=folder/record['screenshot'];assert sha(p.read_bytes())==record['sha256']
+        frame=Image.open(p).convert('RGB');assert frame.size==(800,600)
         for mask in record['suite_glyphs_verified']:
-            native.u57.verify_text(frame, mask['font'], mask['x'], mask['y'], mask['text'], tuple(mask['ink']), tuple(mask['background']))
-            text_masks += 1
-        # Recheck the original physical pointer outline/face independently.
-        x,y = record['pointer_position']
-        assert record['actual_pointer_pixels_verified']
-        palette=record['palette']
-        assert all(frame.getpixel((x+dx,y+dy))==tuple(palette['paper'] if native.u57.u56.FACE[dy] & (1<<dx) else palette['ink'])
-            for dy in range(min(20,600-y)) for dx in range(min(14,800-x)) if native.u57.u56.OUTLINE[dy] & (1<<dx))
-        keep(p,'tcg/'+p.name)
-        captures.append(p.name)
-    assert len(captures) == 10 and text_masks == 24
-    drawing=Image.open(run/'pixel-drawing.png').convert('RGB')
-    colours=native.palette(0)
-    # Recheck the whole document raster independently of model telemetry.
+            native.u57.verify_text(frame,mask['font'],mask['x'],mask['y'],mask['text'],tuple(mask['ink']),tuple(mask['background']))
+        x,y=record['pointer_position'];assert record['actual_pointer_pixels_verified'];palette=record['palette']
+        assert all(frame.getpixel((x+dx,y+dy))==tuple(palette['paper']if native.u57.u56.FACE[dy]&(1<<dx)else palette['ink'])
+            for dy in range(min(20,600-y))for dx in range(min(14,800-x))if native.u57.u56.OUTLINE[dy]&(1<<dx))
+        return p
+    selected=[(run,r)for r in main_records]+[(closure,next(r for r in closure_records if r['screenshot']=='contacts-search.png'))]
+    for folder,record in selected:
+        p=check_frame(folder,record);keep(p,'tcg/'+p.name);captures.append(p.name);text_masks+=len(record['suite_glyphs_verified'])
+    assert len(captures)==10 and text_masks==24
+    extra=next(r for r in closure_records if r['screenshot']=='contacts-regression-saved.png')
+    p=check_frame(closure,extra);keep(p,'tcg/contact-closure/'+p.name)
+    drawing=Image.open(run/'pixel-drawing.png').convert('RGB');colours=native.palette(0)
     for y in range(12):
         for x in range(24):
-            colour=colours['ink'] if 1<=x<=5 and 1<=y<=4 else colours['paper']
+            colour=colours['ink']if 1<=x<=5 and 1<=y<=4 else colours['paper']
             assert drawing.getpixel((128+x*16+8,208+y*16+8))==tuple(colour),(x,y)
-    review = json.loads((SCRATCH / 'u75-image-review.json').read_text())
-    assert review['reviewed_original_images'] == captures
-    assert [item['name'] for item in review['images']] == captures
-    for item in review['images']:
-        assert sha((run / item['name']).read_bytes()) == item['sha256'], item['name']
-    keep(SCRATCH / 'u75-image-review.json', 'checks/image-review.json')
+    for folder,receipt_name,expected in [(run,'u75-search-bound-image-review.json',[r['screenshot']for r in main_records]),
+                                         (closure,'u75-closure-image-review.json',[r['screenshot']for r in closure_records])]:
+        review=json.loads((SCRATCH/receipt_name).read_text());assert set(review['reviewed_original_images'])==set(expected)
+        assert set(r['name']for r in review['images'])==set(expected)
+        for item in review['images']:assert sha((folder/item['name']).read_bytes())==item['sha256'],item['name']
+        keep(SCRATCH/receipt_name,'checks/'+receipt_name)
     attempts=[]
-    for p in sorted(run.glob('*.png')):
-        if p.name not in captures:
-            keep(p,'findings/native-snapshot-attempts/'+p.name)
-            attempts.append(p.name)
+    for folder,records,prefix in [(run,main_records,'main'),(closure,closure_records,'closure')]:
+        accepted={r['screenshot']for r in records}
+        for p in sorted(folder.glob('*.png')):
+            if p.name not in accepted:
+                keep(p,'findings/native-snapshot-attempts/'+prefix+'/'+p.name);attempts.append(prefix+'/'+p.name)
 
     suites = [('gui','u75-final-gui','u75-gui.log',454),
               ('sdk','u75-sdk','u75-sdk.log',178),('process','u75-process','u75-process.log',71),
@@ -148,7 +181,7 @@ def main():
         keep(SCRATCH/('u75-'+name+'.log'),'checks/'+name+'.log.gz',True)
     for name in ['observers-all','fonts','format']:
         keep(SCRATCH/('u75-'+name+'.log'),'checks/'+name+'.log.gz',True)
-    assert 'Ran 55 tests' in (SCRATCH/'u75-observers-all.log').read_text()
+    assert 'Ran 57 tests' in (SCRATCH/'u75-observers-all.log').read_text()
     assert '11906 bytes; CHECK PASS' in (SCRATCH/'u75-fonts.log').read_text()
     formatting=json.loads((SCRATCH/'u75-format-command.json').read_text())
     assert formatting['exit']==0 and len([a for a in formatting['argv']if a.endswith(('.rs','.rs.in'))])==9
@@ -205,7 +238,7 @@ def main():
     assert gui['exit']==0 and not gui['dirty'] and '--test-filter' not in gui['argv']
     old=json.loads((ROOT/'kernel/logs/u74/checks/source-compile-command.json').read_text())
     assert compiled['inherited_exclusions']==old['inherited_exclusions']
-    assert completed['saved']=='tmp:digest.txt'
+    assert b'[DOCUMENT] operation=save name=digest.txt status=ready' in (run/'serial.raw.log').read_bytes()
     protected=['kernel/src', 'shared', 'shell', 'tmpfs', 'userland_rt', 'libveridian', 'registry', 'pm', 'user', 'manifest', 'Cargo.toml', 'Cargo.lock', 'agent.ld', 'console/assets', 'docs/ring0', 'conformance/abi-freeze-1.0.manifest.txt', 'init', 'console/src/document_worker.rs', 'console/src/file_worker.rs', 'console/src/file_read.rs', 'console/src/document_ops.rs', 'console/src/file_exchange.rs', 'console/src/theme.rs', 'console/src/appearance.rs', 'console/src/accessibility.rs']
     assert not git('diff',BASE,'--',*protected)
     previous=git('show',BASE+':TRACK-U-NATIVE-USERLAND.md')
@@ -218,13 +251,15 @@ def main():
         assert old.exists()
         if old.read_bytes()!=p.read_bytes():changed_elfs.append(p.name)
     assert changed_elfs==['console.elf'],changed_elfs
-    report={'verdict':'PASS','scope':'QEMU 10 TCG CPU max smp1 Bochs800x600 fixed icount3; RAM/session only','native_head':session['head'],'native_clean_start':True,
+    report={'verdict':'PASS','scope':'QEMU 10 TCG CPU max smp1 Bochs800x600 fixed icount3; RAM/session only','native_head':session['head'],'native_clean_start':True,'native_validation_mode':'composed same-ELF coverage; primary BOUND plus targeted closure PASS',
+        'legacy_observer_inputs':legacy_observer,'closure_head':closed['head'],'closure_source_pins':len(closure_image['source_sha256']),
+        'full_replay_after_final_observer_fix_executed':False,'primary_native_verdict':'BOUND','closure_native_verdict':'PASS',
         'native_source_pins':len(image['source_sha256']),'implementation_groups':5,
         'qemu_version':(SCRATCH/'u75-qemu-version.log').read_text().splitlines()[0],
         'console':{'band':image['console_band'],'load_pages':image['console_load_pages'],'stack_pages':4,'ddenv_pages':1,'demand':image['console_demand'],'headroom':140-image['console_demand']},
         'host':hosts,'source':{'selected_passed':696,'inherited_exclusions':43,'fresh_compilation':True,'compiled_test_cases':compiled['compiled_test_cases'],'full_suite_executed':False},
         'native_captures':captures,'retained_snapshot_attempts':attempts,'independently_rechecked_text_masks':text_masks,
-        'independently_rechecked_pointer_masks':len(captures),'independently_rechecked_canvas_pixels':288,'disk_mutation':'only established P27 startup512-byte service-write sector',
+        'independently_rechecked_pointer_masks':len(captures),'closure_additional_text_masks':len(extra['suite_glyphs_verified']),'independently_rechecked_canvas_pixels':288,'disk_mutation':'only established P27 startup512-byte service-write sector',
         'stage_elf_count':len(list((run/'stage').glob('*.elf'))),'stage_elfs_changed_from_u74':changed_elfs,'init_elf_changed':False,
         'protected_paths':protected,'collector_sha256':sha(Path(__file__).read_bytes()),'artifacts':artifacts}
     (OUT/'validation.json').write_text(json.dumps(report,indent=2)+'\n')

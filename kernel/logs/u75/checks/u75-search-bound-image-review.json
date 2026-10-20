@@ -1,0 +1,78 @@
+{
+  "images": [
+    {
+      "name": "pixel-drawing.png",
+      "sha256": "4a07e829410ce9d94f0960f14858a1567591f6be903b85f71100a4d5de2cb92f",
+      "method": "Direct visual inspection of the original QEMU PNG using view_image",
+      "review": "Original final-candidate Studio shows exact20-pixel filled rectangle in24x12grid, fill mode, fitting controls and originalabc note behind the modal."
+    },
+    {
+      "name": "pixel-pbm-note.png",
+      "sha256": "9dc255a673380b2268b3af7c80b315628e932584fc361ed7544cdb057afc1839",
+      "method": "Direct visual inspection of the original QEMU PNG using view_image",
+      "review": "Original PBM note shows canonical P1 glyphs and24 12 dimensions; caret is after header atcolumn3, all12 binary rows visible,585bytes; both glyph masks independently verified PASS before this review."
+    },
+    {
+      "name": "text-transform-preview.png",
+      "sha256": "057bd5b6ba110b771c9ce4b6f5d5aee7d8ee61533f7caa51ff9ff348a7acccae",
+      "method": "Inherited direct visual review: byte-identical to the original QEMU PNG directly viewed in the retained BOUND observer finding",
+      "review": "Transform preview shows > ABC; controls and text fit the modal; light theme and physical pointer visible.",
+      "reference": "/workspace/scratch/u75-catalogue-bound-tcg/text-transform-preview.png",
+      "reference_review": "/workspace/scratch/u75-catalogue-bound-image-review.json"
+    },
+    {
+      "name": "text-transform-applied.png",
+      "sha256": "4dc5111108bb8eb22a99bc4ae1a82b3e72acf5e75ca15bee1df37a4b4efe73e4",
+      "method": "Direct visual inspection of the original QEMU PNG using view_image",
+      "review": "Original final Notes shows > ABC applied in originalNote1, with separate PBMNote2 preserved; cursor follows transformedtext and all controls fit."
+    },
+    {
+      "name": "data-sha256-verified.png",
+      "sha256": "6c9260f4564ba0b385058709c909749de3775869da956c38b0126327a4360a31",
+      "method": "Inherited direct visual review: byte-identical to the original QEMU PNG directly viewed in the retained BOUND observer finding",
+      "review": "Original SHA-256 view shows the abc digest in two complete lines, the matching expected value, complete-capture label and successful comparison; controls fit.",
+      "reference": "/workspace/scratch/u75-catalogue-bound-tcg/data-sha256-verified.png",
+      "reference_review": "/workspace/scratch/u75-catalogue-bound-image-review.json"
+    },
+    {
+      "name": "data-digest-saved-ram.png",
+      "sha256": "46d28356e784138b9b43acb445d6d9696093d7934459ba637dd7c21c49635d23",
+      "method": "Direct visual inspection of the original QEMU PNG using view_image",
+      "review": "Original saved digest.txt in third tab shows complete SHA-256 report and3-byte capture/sourcecounts; first originalnote and secondPBMnote preserved; RAM-only footer and saved notice visible."
+    },
+    {
+      "name": "worksheet-calculated.png",
+      "sha256": "8c394e4af7dcb4eae7504638c82a33b0db563160626215395ad3c5729732c5b0",
+      "method": "Inherited direct visual review: byte-identical to the original QEMU PNG directly viewed in the retained BOUND observer finding",
+      "review": "Original worksheet shows A1=12 and selected B1=36 with =A1*3 in its field; all 16 cells and formula/export controls fit and use shared theme surfaces.",
+      "reference": "/workspace/scratch/u75-catalogue-bound-tcg/worksheet-calculated.png",
+      "reference_review": "/workspace/scratch/u75-catalogue-bound-image-review.json"
+    },
+    {
+      "name": "worksheet-results-note.png",
+      "sha256": "4b762d5afd714c535f6807907818e1c9abb994bf29d2fe615bc88da1856864b4",
+      "method": "Direct visual inspection of the original QEMU PNG using view_image",
+      "review": "Original Notes fourth tab contains four-by-four values beginning12|36|0|0,34bytes; originalnote, PBMnote and saved digest.txt visibly preserved in the other three tabs."
+    },
+    {
+      "name": "contacts-saved.png",
+      "sha256": "06c640cc4296d98baa9b45cf6953f1d2e47a39d1561468f953cc2ed1192c19df",
+      "method": "Inherited direct visual review: byte-identical to the original QEMU PNG directly viewed in the retained BOUND observer finding",
+      "review": "Original Contacts view shows saved Ada selected, complete ada@example.org and focused phone12345, editing-state label, consistent selected and inactive surfaces and all controls fitting.",
+      "reference": "/workspace/scratch/u75-catalogue-bound-tcg/contacts-saved.png",
+      "reference_review": "/workspace/scratch/u75-catalogue-bound-image-review.json"
+    }
+  ],
+  "reviewed_original_images": [
+    "pixel-drawing.png",
+    "pixel-pbm-note.png",
+    "text-transform-preview.png",
+    "text-transform-applied.png",
+    "data-sha256-verified.png",
+    "data-digest-saved-ram.png",
+    "worksheet-calculated.png",
+    "worksheet-results-note.png",
+    "contacts-saved.png"
+  ],
+  "at": "2026-10-19T23:08:13.273689+00:00"
+}

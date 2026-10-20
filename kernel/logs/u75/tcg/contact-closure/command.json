@@ -1,0 +1,32 @@
+{
+  "argv": [
+    "python3",
+    "-B",
+    "tools/run-u75-contact-tcg.py",
+    "--run-root",
+    "/workspace/scratch/u75-contact-closure-tcg",
+    "--target-dir",
+    "/workspace/scratch/veridian-kernel-target",
+    "--qemu",
+    "/workspace/scratch/u41-qemu/usr/bin/qemu-system-x86_64",
+    "--qemu-data-dir",
+    "/workspace/scratch/u41-qemu/roms",
+    "--ovmf-code",
+    "/workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_CODE_4M.fd",
+    "--ovmf-vars",
+    "/workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_VARS_4M.fd",
+    "--icount",
+    "3",
+    "--timeout",
+    "360"
+  ],
+  "cwd": "/workspace/veridian-os",
+  "env": {
+    "LD_LIBRARY_PATH": "/workspace/scratch/u41-qemu/usr/lib/x86_64-linux-gnu"
+  },
+  "head": "9899860f4a6e9c112998db0867785fbaac38b2a6",
+  "dirty": false,
+  "started": "2026-10-19T23:17:04.893683+00:00",
+  "exit": 0,
+  "finished": "2026-10-19T23:30:00.246165+00:00"
+}

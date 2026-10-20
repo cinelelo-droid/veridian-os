@@ -1,0 +1,43 @@
+{
+  "elf_sha256": "62588eb31475c3533a8291bc9e0642bdff2489ddd7afbc8dcfd3b29bf0be5448",
+  "scope": "Selected emitted local stack reservations only; excludes register saves, return addresses and complete call-chain proof.",
+  "frames": {
+    "console::productivity::action": {
+      "reservation": 432,
+      "bound": 768
+    },
+    "console::productivity::apply": {
+      "reservation": 824,
+      "bound": 1024
+    },
+    "console::productivity::handle": {
+      "reservation": 40,
+      "bound": 128
+    },
+    "console::productivity::activate": {
+      "reservation": 80,
+      "bound": 256
+    },
+    "console::desktop_preset::parse": {
+      "reservation": 888,
+      "bound": 1024
+    },
+    "<console::json_tree::Parser>::value": {
+      "reservation": 168,
+      "bound": 384
+    },
+    "<console::note_merge::Merge>::accept": {
+      "reservation": 440,
+      "bound": 512
+    },
+    "console::graphics::route_inputs": {
+      "reservation": 1480,
+      "bound": 1536
+    },
+    "console::workbench::run": {
+      "reservation": 88,
+      "bound": 128
+    }
+  },
+  "verdict": "PASS"
+}

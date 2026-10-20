@@ -1,0 +1,21 @@
+{
+  "images": [
+    {
+      "name": "contacts-regression-saved.png",
+      "sha256": "d68ba07983fb2bc0c84a36ced1a5609ef3f08a7a2c2c56fbf0877ef0abfaf86d",
+      "method": "Direct visual inspection of the original QEMU PNG using view_image",
+      "review": "Original focused-run contact saved: Ada,ada@example.org,12345 visible; four live notes in header, focusphone and selectedAda, allcontrolsfit. Independent sourcecondition20drawn pixels recorded inUART."
+    },
+    {
+      "name": "contacts-search.png",
+      "sha256": "4db51ddc2735dd330aafc495e5cf1a04b439046e5d6e41bf198c88a719e3999d",
+      "method": "Direct visual inspection of the original QEMU PNG using view_image",
+      "review": "Original focused contact queryada visible and matchingAda selected, email/phonepreserved, fournotesopen; allthreeglyphmasks independentlyPASS with20drawnpixels. Correctedackadvancespastthepreviousfailingcondition."
+    }
+  ],
+  "reviewed_original_images": [
+    "contacts-regression-saved.png",
+    "contacts-search.png"
+  ],
+  "at": "2026-10-19T23:29:40.915535+00:00"
+}

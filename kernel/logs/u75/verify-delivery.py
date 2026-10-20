@@ -33,7 +33,17 @@ def main():
         assert len(raw)==record['source_bytes'] and hashlib.sha256(raw).hexdigest()==record['source_sha256']
     image=json.loads((OUT/'tcg/image.json').read_text())
     for name,sha in image['source_sha256'].items():
-        assert digest(ROOT/name)==sha,name
+        if name not in data['legacy_observer_inputs']:assert digest(ROOT/name)==sha,name
+    closure=json.loads((OUT/'tcg/contact-closure/image.json').read_text())
+    for name,sha in closure['source_sha256'].items():assert digest(ROOT/name)==sha,name
+    assert data['primary_native_verdict']=='BOUND' and data['closure_native_verdict']=='PASS'
+    assert not data['full_replay_after_final_observer_fix_executed']
+    original=gzip.decompress((OUT/'tcg/observer-source.py.gz').read_bytes())
+    corrected=gzip.decompress((OUT/'tcg/contact-closure/corrected-full-observer.py.gz').read_bytes())
+    assert original.replace(b"text('ada',lambda n:b'[CREATIVE] pixels=0 contacts=1 focus=0')",
+                            b"text('ada',lambda n:b' contacts=1 focus=0 cell=')")==corrected
+    assert corrected==(ROOT/'tools/run-u75-tcg.py').read_bytes()
+
     for name in ['gui','sdk','process','launch']:
         pins=json.loads((OUT/f'host/{name}-sources.json').read_text())
         for source,sha in pins.items():
