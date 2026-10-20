@@ -6648,6 +6648,63 @@ fn sweep_spawn_rows() {
             _ => {}
         }
     }
+    // LANE-09 spawn-pool cycle: with every generation reaped the
+    // slot-19 pool is registry-empty — attempt the whole-pool reset
+    // at this reap edge (rate-limited inside; busy means residue is
+    // still settling and the next sweep retries).
+    maybe_spawn_pool_reset();
+}
+
+/// LANE-09 spawn-pool cycle reset: the honest complement of the
+/// monotonic carve — carved bytes return ONLY as a whole pool, only
+/// when nothing carved is still alive. Gate order mirrors the
+/// kernel's own reasoning: cheap row-table check first
+/// (`pool_resettable` — a LIVE/DRAINING row can still own pool
+/// objects, so the syscall is skipped while a generation could hold
+/// any), then the shadow's `reset_worth_attempting` (a clean pool
+/// needs no syscall at all). The kernel's live-children scan is
+/// the authoritative verdict — `SYS_ERR_UNTYPED_BUSY` means a
+/// retained residual or a DEAD row's refusing slot still pins the
+/// pool, retried on the next sweep edge; a real refusal logs once
+/// per episode. On success `frameut::note_reset` resyncs the shadow
+/// and the `[MM] pool reset` marker records cycle-freed=4MiB.
+fn maybe_spawn_pool_reset() {
+    // Busy episodes are transient (deferred reclaim still settling);
+    // a permanently pinning residual would spam every 250ms sweep —
+    // log the busy verdict on the first attempt of each episode only.
+    static RESET_LOGGED: AtomicBool = AtomicBool::new(false);
+    let rows = &raw const DYN_TASKS;
+    if !unsafe { (*rows).pool_resettable() } || !frameut::reset_worth_attempting() {
+        // A live generation (or nothing to reclaim) clears the
+        // episode latch so the NEXT busy verdict logs fresh.
+        RESET_LOGGED.store(false, Ordering::Relaxed);
+        return;
+    }
+    let rc = untyped_reset(crate::runtime::CPTR_SPAWN_UNTYPED);
+    match frameut::reset_verdict(rc) {
+        frameut::ResetVerdict::Reset => {
+            frameut::note_reset();
+            RESET_LOGGED.store(false, Ordering::Relaxed);
+            print("[MM] pool reset free=4MiB bytes=");
+            print_u64(frameut::free_bytes());
+            print("
+");
+        }
+        frameut::ResetVerdict::Busy => {
+            if !RESET_LOGGED.swap(true, Ordering::Relaxed) {
+                print("[MM] pool reset: busy — children still pinned
+");
+            }
+        }
+        frameut::ResetVerdict::Refused => {
+            if !RESET_LOGGED.swap(true, Ordering::Relaxed) {
+                print("[MM] pool reset: refused rc=");
+                print_u64(rc);
+                print("
+");
+            }
+        }
+    }
 }
 
 /// Count a failed `spawn_reap_row` pass against a DRAINING row; on the
@@ -7076,23 +7133,28 @@ fn spawn_op_run(out: &RecvOutput) -> u64 {
         DYN_FRAME_RECYCLE_SLOT,
         arg0,
         DYN_HEAP_PAGES,
-        // The bootstrap untyped is fully consumed by boot-time
-        // allocations (watermark == size on every TCB retype); the
-        // dedicated frame untyped still has headroom and carries no
-        // per-type restriction.
-        crate::runtime::CPTR_FRAME_UNTYPED,
+        // LANE-09 spawn-pool cycle model: every mortal object the
+        // spawn carves draws on the dedicated slot-19 pool — once the
+        // last generation is reaped, `SYS_UNTYPED_RESET` hands the
+        // next cycle a fresh 4 MiB. The row TCB still carves slot 23
+        // internally (scheduler-pinned objects cannot join a
+        // resettable pool — see loader.rs::spawn_component).
+        crate::runtime::CPTR_SPAWN_UNTYPED,
         tcb_warm,
         argv,
     ) {
         Ok(()) => {}
         Err(crate::loader::SpawnFail::UntypedExhausted) => {
-            // LANE-09: the slot-23 pool is bump-consumed for the life
-            // of the boot — this refusal is PERMANENT, and honest
-            // about which resource died. The loader already printed
-            // the [MM] untyped free/need line; nothing was carved
+            // LANE-09: the slot-19 spawn pool is bump-consumed for
+            // the CURRENT generation — this refusal is honest about
+            // which resource died, and lifts the moment the pool
+            // resets (every live row reaped -> whole-pool reset ->
+            // fresh 4 MiB). The loader already printed the
+            // spawnpool free/need line; nothing was carved
             // (preflight precedes vspace_create), so the row needs no
             // reap — sweep anyway for symmetry with the generic arm.
-            print("[spawn-srv] run refused: frame-untyped exhausted\n");
+            print("[spawn-srv] run refused: spawn-untyped exhausted
+");
             let _ = spawn_reap_row(row);
             unsafe {
                 (*(&raw mut DYN_TASKS)).clear_tcb_warm(row as usize);
@@ -7120,10 +7182,11 @@ fn spawn_op_run(out: &RecvOutput) -> u64 {
     print("[spawn-srv] spawned row ");
     print_u64(row);
     print(" component via `run`\n");
-    // LANE-09 pool observability: remaining carvable bytes after the
-    // spawn — a falling trend across `run`/reap cycles proves the
-    // monotonic-drain contract live.
-    print("[MM] untyped free=");
+    // LANE-09 pool observability: remaining carvable bytes on the
+    // slot-19 spawn pool after the spawn — a falling trend across
+    // `run`/reap cycles proves the between-resets monotonic-drain
+    // contract live; the jump back to 4 MiB marks a pool reset.
+    print("[MM] spawnpool free=");
     print_u64(frameut::free_bytes());
     print("\n");
     SPAWN_REPLY_OK

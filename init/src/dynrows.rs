@@ -399,6 +399,23 @@ impl DynRows {
             .count()
     }
 
+    /// LANE-09 spawn-pool cycle gate: may a whole-pool
+    /// `SYS_UNTYPED_RESET` even be attempted? A LIVE or DRAINING row
+    /// can still own objects carved out of the slot-19 spawn pool (a
+    /// live generation's frames are mapped; a draining row's revokes
+    /// are in flight), so the attempt is skipped entirely and the
+    /// pool keeps draining. A DEAD row does NOT gate: its residue is
+    /// a permanently refusing slot, not a generation in flight —
+    /// whether its objects still pin the pool is exactly what the
+    /// syscall's live-children check answers (busy -> retried on the
+    /// next sweep; clean -> reset).
+    pub fn pool_resettable(&self) -> bool {
+        !self
+            .rows
+            .iter()
+            .any(|r| r.state == DYN_ROW_LIVE || r.state == DYN_ROW_DRAINING)
+    }
+
     /// Render this row's `tasks` line — the exact bytes
     /// `spawn_op_tasks` emits per row, kept here so the format is
     /// host-testable (`init/tests/exec-loader-host`):

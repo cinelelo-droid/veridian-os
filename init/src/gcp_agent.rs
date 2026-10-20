@@ -37,7 +37,7 @@ use veridian_shared::syscall_abi::{TelemetryData, FRAME_MAP_WRITE};
 
 use crate::runtime::{
     cnode_revoke, frame_map, frame_unmap, tcb_delete, tcb_set_priority, yield_now,
-    CPTR_FRAME_UNTYPED,
+    CPTR_SPAWN_UNTYPED,
 };
 use crate::{print, print_u64, tar, INITRAMFS_BASE, INITRAMFS_LEN};
 
@@ -235,15 +235,21 @@ fn gcp_handle_request(mbox: *mut GcpExecMailbox, req: &GcpExecRequest) {
             GCP_RECYCLE_SLOT,
             GCP_CHILD_ARG0,
             GCP_CHILD_HEAP_PAGES,
-            CPTR_FRAME_UNTYPED,
+            // LANE-09: the GCP child's mortal objects draw the same
+            // resettable slot-19 spawn pool as `run` rows — while it
+            // lives it honestly pins the pool (reset stays busy); on
+            // reap its bytes join the next cycle's fresh 4 MiB.
+            CPTR_SPAWN_UNTYPED,
             tcb_warm,
             &[],
         ) {
             Ok(()) => spawned = true,
             Err(crate::loader::SpawnFail::UntypedExhausted) => {
-                // LANE-09: permanent for the boot — retrying a short
-                // pool for 30 s fabricates latency, not headroom.
-                print("[gcp-agent] spawn refused: frame-untyped exhausted (no retry)\n");
+                // LANE-09: pool-exhausted for the CURRENT generation —
+                // a busy 30 s retry fabricates latency, not headroom;
+                // the verdict lifts on the next pool reset.
+                print("[gcp-agent] spawn refused: spawn-untyped exhausted (no retry)
+");
                 gcp_reap_row();
                 GCP_TCB_WARM.store(false, Ordering::Release);
                 break;

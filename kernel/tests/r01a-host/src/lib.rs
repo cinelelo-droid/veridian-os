@@ -7499,6 +7499,13 @@ pub mod lane06_irq_stacks;
 #[cfg(test)]
 pub mod lane09_heap_alloc;
 
+// Lane 09 (memory-mm) spawn-pool cycle reset: the dedicated slot-19
+// untyped's whole-pool watermark reset — live-child BUSY gate, empty
+// pool reset + fresh-cycle recarve, cap/type refusals, and the
+// create_root_cspace_fill mint/preflight source pin.
+#[cfg(test)]
+pub mod lane09_spawn_pool_reset;
+
 /// Facade for the kernel `irqmutex::IrqMutex` (lane-04 residual-wedge
 /// fix): on the kernel it is an irqsave `spin::Mutex`; on host the IRQ
 /// edge does not exist, so it forwards to the same mutual-exclusion

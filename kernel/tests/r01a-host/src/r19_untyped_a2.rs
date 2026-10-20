@@ -60,9 +60,9 @@ mod tests {
         );
 
         // Every PMM-owned block must be returned: bootstrap + frame +
-        // every agent-memory + loader-image slot. Foreign/MMIO ranges
-        // stay excluded.
-        let expected_owned = 2 + crate::syscall_abi::AGENT_MEM_UNTYPED_SLOTS.len()
+        // spawn pool (LANE-09) + every agent-memory + loader-image
+        // slot. Foreign/MMIO ranges stay excluded.
+        let expected_owned = 3 + crate::syscall_abi::AGENT_MEM_UNTYPED_SLOTS.len()
             + crate::syscall_abi::AGENT_IMAGE_UNTYPED_SLOTS.len();
 
         let owned_calls: Vec<_> = log

@@ -120,6 +120,8 @@ const ROOT_INTERRUPT_SLOT: usize =
     veridian_shared::slot_layout::BOOTSTRAP_ROOT_INTERRUPT_SLOT as usize;
 const ROOT_FRAME_UNTYPED_SLOT: usize =
     veridian_shared::slot_layout::BOOTSTRAP_ROOT_FRAME_UNTYPED_SLOT as usize;
+const ROOT_SPAWN_UNTYPED_SLOT: usize =
+    veridian_shared::slot_layout::BOOTSTRAP_ROOT_SPAWN_UNTYPED_SLOT as usize;
 const ROOT_POLICY_SLOT: usize = veridian_shared::slot_layout::BOOTSTRAP_ROOT_POLICY_SLOT as usize;
 // 4 MiB pools: PMM fragmentation at INIT bootstrap time cannot guarantee an
 // order-11 (8 MiB) buddy block, so orders stay at the buddy-safe maximum.
@@ -465,6 +467,7 @@ fn mark_orphan_work() {
         |state| Some((state | 1).wrapping_add(2)),
     );
 }
+
 
 /// NEW-3 test seam (host only): inject a mid-revolution set inside the
 /// drain loop — the revolution's clean-clear CAS must fail and the
@@ -1396,8 +1399,9 @@ impl CapabilitySpace {
     ) -> Result<Capability, &'static str> {
         // LANE-09 round-2 feasibility preflight (pmm.rs "order>0
         // contract"): a Minimal root consumes ONE order-10 block, a
-        // SystemManager root ten (bootstrap + frame + agent-mem x6 +
-        // agent-image x2). `allocatable_count(BOOTSTRAP_UNTYPED_ORDER)`
+        // SystemManager root eleven (bootstrap + frame + spawn +
+        // agent-mem x6 + agent-image x2).
+        // `allocatable_count(BOOTSTRAP_UNTYPED_ORDER)`
         // is EXACT for this homogeneous demand — order 10 is the buddy
         // maximum, so every grant must come from a whole order-10 free
         // block — where `largest_free_order()` could only prove >= 1
@@ -1409,7 +1413,7 @@ impl CapabilitySpace {
         let untyped_blocks_needed: usize = match profile {
             RootCspaceProfile::Minimal => 1,
             RootCspaceProfile::SystemManager => {
-                2 + veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS.len()
+                3 + veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS.len()
                     + veridian_shared::syscall_abi::AGENT_IMAGE_UNTYPED_SLOTS.len()
             }
         };
@@ -1539,6 +1543,44 @@ impl CapabilitySpace {
             root_cnode_id,
             ROOT_FRAME_UNTYPED_SLOT,
             frame_ut_cap,
+            root_cnode_id,
+        )?;
+
+        // LANE-09 spawn-pool cycle model: a second PMM-sourced untyped
+        // dedicated to `spawn_component`'s mortal objects (child CNode,
+        // endpoint, scratch frame, banked pages). Unlike slot 23 it is
+        // reset-capable: once every carved child is reaped,
+        // `SYS_UNTYPED_RESET` zeroes the watermark and the next spawn
+        // cycle gets a fresh pool — `reap-freed=0` becomes
+        // cycle-freed=pool on empty. Row TCBs deliberately stay on the
+        // frame pool: TCB objects are scheduler-pinned forever, so a
+        // TCB stamped with this pool's parentage would pin the reset
+        // check permanently (their charge is bounded by row count, not
+        // cycle count — see slot_layout.rs).
+        let spawn_ut_base = crate::mm::pmm::PMM
+            .lock()
+            .allocate(FRAME_UNTYPED_ORDER)
+            .ok_or("failed to allocate spawn-pool untyped")?;
+        let spawn_ut_size_bits = (12 + FRAME_UNTYPED_ORDER) as u8;
+        let spawn_ut_handle = match self.alloc_untyped(UntypedMemory::new_owned(
+            spawn_ut_base,
+            spawn_ut_size_bits,
+            FRAME_UNTYPED_ORDER as u8,
+        )) {
+            Ok(handle) => handle,
+            Err(err) => {
+                let _ = crate::mm::pmm::PMM
+                    .lock()
+                    .free(spawn_ut_base, FRAME_UNTYPED_ORDER);
+                return Err(err);
+            }
+        };
+        let spawn_ut_cap =
+            Capability::for_object(CapType::Untyped, CapRights::ALL, spawn_ut_handle);
+        self.insert_cap_slot(
+            root_cnode_id,
+            ROOT_SPAWN_UNTYPED_SLOT,
+            spawn_ut_cap,
             root_cnode_id,
         )?;
 
@@ -4292,6 +4334,154 @@ impl CapabilitySpace {
         Ok((removed_ioport, retained))
     }
 
+    /// LANE-09 spawn-pool cycle reset (`SYS_UNTYPED_RESET`).
+    ///
+    /// Zero the watermark of the Untyped object `cptr` names — the
+    /// honest complement of the monotonic bump allocator: carved bytes
+    /// only return when the WHOLE pool is provably child-free. The cap
+    /// itself is never removed (contrast `revoke_cap_in_slot`, which
+    /// kills the target edge and would orphan the pool authority).
+    ///
+    /// Gate: EVERY registry slot still stamped `ParentRef::Untyped`
+    /// for this exact `(id, generation)` must be empty. A live spawn
+    /// generation (or a retained reclaim residual the orphan sweep has
+    /// not collected yet) keeps `has_live_child_with_parent` true —
+    /// `Ok(false)`, the caller's `SYS_ERR_UNTYPED_BUSY`, and the pool
+    /// keeps draining honestly instead of aliasing a live object's
+    /// physical range onto a fresh carve. The check is atomic with the
+    /// reset under `CAP_SPACE`: a `retype` racing in from another hold
+    /// either lands first (its child keeps us busy) or sees the zeroed
+    /// watermark — never both.
+    ///
+    /// `Ok(true)` = reset performed. `Err` = cap resolution failure
+    /// (the syscall maps it to `u64::MAX`).
+    pub(crate) fn untyped_pool_reset(
+        &mut self,
+        root_cnode_id: u64,
+        cptr: u64,
+    ) -> Result<bool, &'static str> {
+        let cap = self
+            .lookup_slot_cap(root_cnode_id, cptr)
+            .ok_or("invalid capability pointer")?;
+        if cap.cap_type != CapType::Untyped {
+            return Err("capability is not an Untyped");
+        }
+        if !cap.has_right(CapRights::WRITE) {
+            return Err("untyped reset requires WRITE right");
+        }
+        if !self.cap_usable(&cap) {
+            return Err("untyped capability is dead or recycled");
+        }
+        let obj_id = cap.object_ref;
+        let Some(slot) = Self::slot(&self.untypeds, obj_id) else {
+            return Err("untyped object is dead");
+        };
+        if slot.object.is_none() {
+            return Err("untyped object is dead");
+        }
+        // The parent stamp carved children carry (retype_into_slot
+        // records the untyped's slot generation at carve time — the
+        // live generation is stable while the object lives, so this is
+        // generation-exact).
+        let parent_ref = ParentRef::Untyped {
+            index: obj_id as u16,
+            generation: slot.generation,
+        };
+        // Collect capless descendants first: a busy verdict must mean
+        // "still referenced / still pinned", never "deletable garbage
+        // nobody swept". Ordering inside makes freed-CNode caps die
+        // before the frames they named are probed.
+        self.reclaim_untyped_children(parent_ref);
+        if self.has_live_child_with_parent(parent_ref) {
+            // LANE-09 diagnostics: name the registry classes still
+            // pinning the pool — bounded at 4 lines so a permanently
+            // pinned residual cannot spam serial on every retry.
+            static RESET_BUSY_LOGGED: core::sync::atomic::AtomicUsize =
+                core::sync::atomic::AtomicUsize::new(0);
+            if RESET_BUSY_LOGGED.fetch_add(1, Ordering::Relaxed) < 4 {
+                crate::serial_println!(
+                    "[CAP] untyped reset busy: cnodes={} untypeds={} endpoints={} notifications={} tcbs={} frames={} vms={} vcpus={} gmems={} dma={}",
+                    self.cnodes.iter().filter(|s| s.has_parent(parent_ref)).count(),
+                    self.untypeds.iter().filter(|s| s.has_parent(parent_ref)).count(),
+                    self.endpoints.iter().filter(|s| s.has_parent(parent_ref)).count(),
+                    self.notifications.iter().filter(|s| s.has_parent(parent_ref)).count(),
+                    self.tcbs.iter().filter(|s| s.has_parent(parent_ref)).count(),
+                    self.frames.iter().filter(|s| s.has_parent(parent_ref)).count(),
+                    self.vms.iter().filter(|s| s.has_parent(parent_ref)).count(),
+                    self.vcpus.iter().filter(|s| s.has_parent(parent_ref)).count(),
+                    self.gmems.iter().filter(|s| s.has_parent(parent_ref)).count(),
+                    self.dma_domains.iter().filter(|s| s.has_parent(parent_ref)).count(),
+                );
+                // LANE-09 diagnosis: what pins the FIRST surviving frame —
+                // how many mapping records it still carries and whether
+                // each record's owner root is still a registered live
+                // VSpace (a dead owner means drop_dead_vspace_records
+                // never ran — the pending-exit reaper hasn't landed).
+                if let Some((fid, _)) = self
+                    .frames
+                    .iter()
+                    .enumerate()
+                    .find(|(_, s)| s.has_parent(parent_ref))
+                {
+                    if let Some(frame) = self.frame_object(fid as u64 + 1) {
+                        let mut nmap = 0usize;
+                        let mut first_root = crate::mm::address::PhysAddr::ZERO;
+                        let mut first_vaddr = 0u64;
+                        for m in frame.mappings().iter().flatten() {
+                            nmap += 1;
+                            if nmap == 1 {
+                                first_root = m.vspace_root;
+                                first_vaddr = m.user_vaddr;
+                            }
+                        }
+                        crate::serial_println!(
+                            "[CAP]   frame#{} phys={:#x} mappings={} first: root={:#x} vaddr={:#x} registered={} orphan_flag={} pending={}",
+                            fid,
+                            frame.phys_base().as_u64(),
+                            nmap,
+                            first_root.as_u64(),
+                            first_vaddr,
+                            crate::mm::vmm::vspace_is_registered(first_root),
+                            ORPHAN_STATE.load(Ordering::Acquire) & 1,
+                            PENDING_RECLAIM.lock().len(),
+                        );
+                        // LANE-09 diagnosis: locate caps naming this
+                        // frame — a live reference keeps the orphan sweep
+                        // skipping it (never marked) and the reset gate
+                        // busy. Report which cnode/slot holds it.
+                        let frame_id = fid as u64 + 1;
+                        let cdt = CDT.lock();
+                        let mut loc: Option<(usize, usize)> = None;
+                        for (cid, cslot) in self.cnodes.iter().enumerate() {
+                            let Some(cnode) = cslot.object.as_ref() else { continue };
+                            for i in 0..cnode.num_slots() {
+                                if let Some(cap) = cnode.get(i) {
+                                    if cap.cap_type == CapType::Frame
+                                        && cap.object_ref == frame_id
+                                    {
+                                        let live = self.cap_names_live_object(&cap)
+                                            && Self::cap_edge_valid_with(&cap, &cdt);
+                                        crate::serial_println!(
+                                            "[CAP]   frame#{} cap at cnode={} slot={} live={}",
+                                            frame_id, cid + 1, i, live,
+                                        );
+                                        if live { loc = Some((cid + 1, i)); }
+                                    }
+                                }
+                            }
+                        }
+                        crate::serial_println!("[CAP]   frame#{} live-cap: {:?}", frame_id, loc);
+                    }
+                }
+            }
+            return Ok(false);
+        }
+        if let Some(untyped) = self.untyped_mut(obj_id) {
+            untyped.reset();
+        }
+        Ok(true)
+    }
+
     /// Atomically derive and deposit up to three IPC capabilities.
     ///
     /// All structural, authority, destination, and CDT-capacity checks happen
@@ -5322,6 +5512,19 @@ pub fn revoke_cap_in_slot(
     // its stamped waiters a wake.
     drain_ipc_wakes();
     result
+}
+
+/// LANE-09: `SYS_UNTYPED_RESET` entry — zero the named untyped's
+/// watermark iff no live registry object still names it as parent.
+/// `Ok(true)` reset, `Ok(false)` busy (`SYS_ERR_UNTYPED_BUSY`), `Err`
+/// cap/liveness failure (`u64::MAX` at the syscall arm).
+pub fn untyped_pool_reset(root: &Capability, cptr: u64) -> Result<bool, &'static str> {
+    let mut space = CAP_SPACE.lock();
+    // F-L14-1: a live non-CNode root is refused before its object_ref
+    // is walked as a CNode id (`require_live_cnode_root`).
+    space
+        .require_live_cnode_root(root)
+        .and_then(|()| space.untyped_pool_reset(root.object_ref, cptr))
 }
 
 pub fn with_frame_mut<F, R>(cap: &Capability, f: F) -> Option<R>
@@ -6945,6 +7148,102 @@ impl CapabilitySpace {
             || self.vcpus.iter().any(|s| s.has_parent(parent))
             || self.gmems.iter().any(|s| s.has_parent(parent))
             || self.dma_domains.iter().any(|s| s.has_parent(parent))
+    }
+
+    /// LANE-09: reclaim every capless object still parent-stamped on
+    /// `parent` — the reset gate's collect-the-garbage pass. Caps that
+    /// died inside a revoked CNode drop their objects into the
+    /// unreferenced set without any per-cap free attempt (and without
+    /// arming the global orphan sweep), so a busy verdict taken before
+    /// this pass would report collectable garbage as live children.
+    ///
+    /// Ordering is dependency-aware: child CNodes free first so the
+    /// caps they held die before the objects they name are probed;
+    /// frames/IoMem run last so a freed CNode's contained frame caps
+    /// are already gone. Referenced or pinned objects are left alone —
+    /// they keep `has_live_child_with_parent` true and the gate stays
+    /// honestly busy. Runs under CAP_SPACE; bounded by the registry.
+    fn reclaim_untyped_children(&mut self, parent: ParentRef) -> usize {
+        let mut freed = 0usize;
+        macro_rules! pass {
+            ($table:ident, $ty:expr) => {{
+                for idx in 0..self.$table.len() {
+                    let handle = {
+                        let slot = &self.$table[idx];
+                        if !slot.has_parent(parent) {
+                            continue;
+                        }
+                        ObjectHandle {
+                            id: (idx + 1) as u64,
+                            generation: slot.generation,
+                        }
+                    };
+                    if self.object_referenced($ty, handle) {
+                        continue;
+                    }
+                    if self.reclaim_pins($ty, handle).is_some() {
+                        continue;
+                    }
+                    let mut report = DestroyCspaceReport::empty();
+                    if self.free_orphan($ty, handle, &mut report) {
+                        freed += 1;
+                    }
+                }
+            }};
+        }
+        pass!(cnodes, CapType::CNode);
+        pass!(untypeds, CapType::Untyped);
+        pass!(endpoints, CapType::Endpoint);
+        pass!(notifications, CapType::Notification);
+        // TCBs are deliberately skipped: scheduler-pinned objects must
+        // never be freed by pool reclaim — a TCB parented to the pool
+        // keeps the gate busy (which is why mortal TCBs carve off-pool).
+        // Frames and IoMem share the `frames` table — each occupied slot
+        // must be classified by whether its object sits in usable RAM
+        // (the `occupied_slot_at` rule): an IoMem-typed reference probe
+        // on a Frame object would see "no caps" and free a REFERENCED
+        // frame, and vice-versa.
+        for idx in 0..self.frames.len() {
+            let (handle, ty) = {
+                let slot = &self.frames[idx];
+                if !slot.has_parent(parent) {
+                    continue;
+                }
+                let Some(frame) = slot.object.as_ref() else {
+                    continue;
+                };
+                let ty = if is_address_in_usable_ram(
+                    frame.phys_base().as_u64(),
+                    1u64 << frame.size_bits(),
+                ) {
+                    CapType::Frame
+                } else {
+                    CapType::IoMem
+                };
+                (
+                    ObjectHandle {
+                        id: (idx + 1) as u64,
+                        generation: slot.generation,
+                    },
+                    ty,
+                )
+            };
+            if self.object_referenced(ty, handle) {
+                continue;
+            }
+            if self.reclaim_pins(ty, handle).is_some() {
+                continue;
+            }
+            let mut report = DestroyCspaceReport::empty();
+            if self.free_orphan(ty, handle, &mut report) {
+                freed += 1;
+            }
+        }
+        pass!(vms, CapType::Vm);
+        pass!(vcpus, CapType::Vcpu);
+        pass!(gmems, CapType::GuestMemory);
+        pass!(dma_domains, CapType::DmaDomain);
+        freed
     }
 
     /// B-4: the `prepare → run` window leaves `run_state == Parked` while
