@@ -11,6 +11,7 @@ members = [
     "crates/microtensor-kv-cache",
     "crates/microtensor-core",
     "crates/virtio-blk-driver",
+    "crates/veridian-netd",
     "crates/veridian-vfs-core",
 ]
 

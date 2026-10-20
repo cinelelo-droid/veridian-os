@@ -1,0 +1,16 @@
+[package]
+name = "veridian-netd"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "veridian-netd"
+path = "src/main.rs"
+
+[lib]
+name = "veridian_netd"
+path = "src/lib.rs"
+
+[dependencies]
+veridian-shared = { path = "../../shared" }
+libveridian = { path = "../../libveridian" }
