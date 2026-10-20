@@ -144,10 +144,10 @@ extern "C" fn isr_common_stub() {
 
 extern "C" fn interrupt_dispatch(frame: &super::interrupts::InterruptFrame) {
     use super::interrupts::*;
-    // Lane-04 stall watchdog (feature l04-stall-dump): an IRQ heartbeat so a
-    // dump whose value freezes across snapshots names an IRQ-context wedge.
-    #[cfg(feature = "l04-stall-dump")]
-    crate::l04_stall_dump::L04_IRQ_SEQ.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+    // Stall watchdog (unconditional): an IRQ heartbeat so a dump whose
+    // value freezes across snapshots names an IRQ-context wedge. One
+    // Relaxed fetch_add per hardware vector — cheap even when unarmed.
+    crate::stallwatch::IRQ_ENTRY_SEQ.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
     // Lane-06 IRQ-stack probe (feature lane06-irq-stack-probe): record the
     // entry RSP vs the containing stack's bounds for every hardware vector.
     // `frame`'s address IS the post-push RSP on the interrupted stack, for

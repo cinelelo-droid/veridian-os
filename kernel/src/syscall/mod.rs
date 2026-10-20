@@ -6689,6 +6689,34 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 (crate::klog::KLOG.dropped_total() << 32) | total
             }
         }
+        crate::syscall::abi::SYS_STALLWATCH => {
+            // Lane-06 stall watchdog console (docs/ring0/STALLWATCH.md):
+            // RDI = op, RSI/RDX = op args. Cap-free — same precedent as
+            // SYS_KLOG_READ: arming only changes diagnostic verbosity;
+            // the dump bytes already leave the machine on COM1.
+            match frame.rdi {
+                crate::syscall::abi::STALLWATCH_OP_ARM => {
+                    crate::l04_stall_dump::arm();
+                    crate::stallwatch::status()
+                }
+                crate::syscall::abi::STALLWATCH_OP_DISARM => {
+                    crate::l04_stall_dump::disarm();
+                    crate::stallwatch::status()
+                }
+                crate::syscall::abi::STALLWATCH_OP_MUTE => {
+                    // arg0 = delay ticks, arg1 = duration ticks (each
+                    // clamped to stallwatch::MUTE_MAX_TICKS inside).
+                    crate::l04_stall_dump::schedule_mute(frame.rsi, frame.rdx);
+                    crate::stallwatch::status()
+                }
+                crate::syscall::abi::STALLWATCH_OP_DUMP => {
+                    crate::l04_stall_dump::dump_now();
+                    crate::stallwatch::status()
+                }
+                crate::syscall::abi::STALLWATCH_OP_STATUS => crate::stallwatch::status(),
+                _ => u64::MAX,
+            }
+        }
         _ => {
             crate::serial_println!("[SYSCALL] Unknown syscall: {}", syscall_num);
             u64::MAX // -1

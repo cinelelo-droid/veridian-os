@@ -9454,6 +9454,168 @@ fn shell_dmesg(shell_shmem: *mut SharedBuffer, flags: u64, tail_lines: usize) {
 /// volume, or the initramfs fallback on a storage-less boot). Both
 /// stage the same `  <size>  <name>` row format in the svc page.
 /// Unique-prefix only: zero or multiple matches is a
+/// Lane-06 `stallwatch` verb — shell console for the COM1-silence stall
+/// watchdog (kernel `stallwatch` module; docs/ring0/STALLWATCH.md).
+///
+///   stallwatch                  status (armed / muted / dumps / mdrop)
+///   stallwatch on|off           arm/disarm the dump via SYS_STALLWATCH
+///   stallwatch dump             force one [WATCHDOG] snapshot now
+///   stallwatch mute <d> <t>     schedule COM1 silence — d ticks from
+///                               now, t ticks long; induces a real
+///                               mid-stream stall so the watchdog can
+///                               fire on a live system (evidence runs).
+///                               "stallwatch: mute lifted" prints when
+///                               the window ends.
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_stallwatch_status(shell_shmem: *mut SharedBuffer) {
+    let st = shell_syscall(SYS_STALLWATCH, STALLWATCH_OP_STATUS, 0, 0, 0, 0);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"stallwatch: armed=" as *const u8,
+            18,
+        );
+    shell_print_u64(shell_shmem, st & 1);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b" muted=" as *const u8,
+            7,
+        );
+    shell_print_u64(shell_shmem, (st >> 1) & 1);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b" dumps=" as *const u8,
+            7,
+        );
+    shell_print_u64(shell_shmem, (st >> 8) & 0xFF_FFFF);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b" mdrop=" as *const u8,
+            7,
+        );
+    shell_print_u64(shell_shmem, (st >> 32) & 0xFF_FFFF);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"\r\n" as *const u8,
+            2,
+        );
+}
+
+/// `stallwatch` argument parser — see shell_stallwatch_status above for
+/// the verb contract. `arg` is the text after the verb.
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_stallwatch(
+    shell_shmem: *mut SharedBuffer,
+    mut arg_ptr: *const u8,
+    mut arg_len: usize,
+) {
+    // Strip the space run between verb and subcommand.
+    while arg_len > 0 && unsafe { asm_read_u8(arg_ptr) } == b' ' {
+        arg_ptr = (arg_ptr as usize + 1) as *const u8;
+        arg_len -= 1;
+    }
+    if arg_len == 0 || raw_eq(arg_ptr, arg_len, &raw const *b"status" as *const u8, 6) {
+        shell_stallwatch_status(shell_shmem);
+        return;
+    }
+    if raw_eq(arg_ptr, arg_len, &raw const *b"on" as *const u8, 2) {
+        let _ = shell_syscall(SYS_STALLWATCH, STALLWATCH_OP_ARM, 0, 0, 0, 0);
+        shell_stallwatch_status(shell_shmem);
+        return;
+    }
+    if raw_eq(arg_ptr, arg_len, &raw const *b"off" as *const u8, 3) {
+        let _ = shell_syscall(SYS_STALLWATCH, STALLWATCH_OP_DISARM, 0, 0, 0, 0);
+        shell_stallwatch_status(shell_shmem);
+        return;
+    }
+    if raw_eq(arg_ptr, arg_len, &raw const *b"dump" as *const u8, 4) {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"stallwatch: snapshot -> COM1\r\n" as *const u8,
+            30,
+        );
+        let _ = shell_syscall(SYS_STALLWATCH, STALLWATCH_OP_DUMP, 0, 0, 0, 0);
+        shell_stallwatch_status(shell_shmem);
+        return;
+    }
+    if raw_starts_with(arg_ptr, arg_len, &raw const *b"mute " as *const u8, 5) {
+        // `mute <delay> <dur>`: two decimal fields. Saturating parse —
+        // the kernel clamps to MUTE_MAX_TICKS either way.
+        //
+        // NB: scalar locals only — a `[0u64; 2]` literal lowers to a
+        // `memset` libcall in this (debug) build, and the image's only
+        // `memset`/`memcpy` are linked into `.echo_srv.text`, a page
+        // the shell's address space does NOT map (verified: call at
+        // the old site fetched 0x507610 -> unmapped #PF). Keep this
+        // parser free of array initialisers so LLVM emits no
+        // mem-intrinsic calls from `.shell.text`.
+        let mut p = (arg_ptr as usize + 5) as *const u8;
+        let mut rem = arg_len - 5;
+        let mut delay_ticks: u64 = 0;
+        let mut dur_ticks: u64 = 0;
+        let mut fidx = 0usize;
+        while fidx < 2 {
+            while rem > 0 && unsafe { asm_read_u8(p) } == b' ' {
+                p = (p as usize + 1) as *const u8;
+                rem -= 1;
+            }
+            let mut v: u64 = 0;
+            while rem > 0 {
+                let c = unsafe { asm_read_u8(p) };
+                if c < b'0' || c > b'9' {
+                    break;
+                }
+                v = v * 10 + (c - b'0') as u64;
+                if v > 600_000 {
+                    v = 600_000;
+                }
+                p = (p as usize + 1) as *const u8;
+                rem -= 1;
+            }
+            if fidx == 0 {
+                delay_ticks = v;
+            } else {
+                dur_ticks = v;
+            }
+            fidx += 1;
+        }
+        // Print the notice BEFORE arming the mute so it always lands —
+        // anything emitted inside the window is dropped by design.
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"stallwatch: muting COM1 in " as *const u8,
+            27,
+        );
+        shell_print_u64(shell_shmem, delay_ticks);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"t for " as *const u8,
+            6,
+        );
+        shell_print_u64(shell_shmem, dur_ticks);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"t\r\n" as *const u8,
+            3,
+        );
+        let _ = shell_syscall(
+            SYS_STALLWATCH,
+            STALLWATCH_OP_MUTE,
+            delay_ticks,
+            dur_ticks,
+            0,
+            0,
+        );
+        return;
+    }
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"usage: stallwatch [on|off|dump|status|mute <delay> <dur>]\r\n" as *const u8,
+            59,
+        );
+}
+
 /// silent no-op (no bell), as is a non-completable command line —
 /// TAB never inserts a literal space anymore. On a unique match the
 /// remaining suffix is appended to the buffer and echoed, plus a
@@ -10831,6 +10993,12 @@ fn shell_help_topic(shell_shmem: *mut SharedBuffer, topic_ptr: *const u8, topic_
             &raw const *b"  dmesg - kernel log ring tail (768B); 'dmesg n' last n lines, '-c' drains without printing\r\n  usage: dmesg [-c|n]\r\n" as *const u8,
             116,
         );
+    } else if raw_eq(topic_ptr, topic_len, &raw const *b"stallwatch" as *const u8, 10) {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  stallwatch - COM1-silence stall watchdog console\r\n  usage: stallwatch [on|off|dump|status|mute <delay> <dur>]\r\n  mute drops COM1 bytes for <dur> ticks after <delay> - induces a real stall\r\n" as *const u8,
+            191,
+        );
     } else {
         shell_write_str(
             shell_shmem,
@@ -10968,6 +11136,11 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
             shell_shmem,
             &raw const *b"  dmesg [-c|n]  Kernel log ring (last 768B / n lines; -c clears)\r\n" as *const u8,
             66,
+        );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  stallwatch    Stall watchdog: on|off|dump|mute <d> <t> [status]\r\n" as *const u8,
+            67,
         );
         shell_write_str(
             shell_shmem,
@@ -11378,6 +11551,18 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
                 21,
             );
         }
+    } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"stallwatch" as *const u8, 10)
+        || raw_starts_with(cmd_ptr, cmd_len, &raw const *b"stallwatch " as *const u8, 11)
+    {
+        // Lane-06 stall watchdog console: bare verb = status, the arg
+        // tail drives on|off|dump|mute (SYS_STALLWATCH).
+        let arg_ptr = if cmd_len > 10 {
+            (cmd_ptr as usize + 10) as *const u8
+        } else {
+            cmd_ptr
+        };
+        let arg_len = if cmd_len > 10 { cmd_len - 10 } else { 0 };
+        shell_stallwatch(shell_shmem, arg_ptr, arg_len);
     } else {
         shell_write_str(
             shell_shmem,
