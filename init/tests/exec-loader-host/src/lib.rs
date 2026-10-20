@@ -1506,6 +1506,9 @@ mod dynrows_wait_tests {
         assert_eq!(rows.wait_verdict(1), WAIT_VERDICT_ENDED);
         assert_eq!(rows.wait_verdict(2), WAIT_VERDICT_NO_TASK);
 
+    }
+}
+
 /// Lane-09 frame-untyped pool math (`init/src/frameut.rs`) — the shadow
 /// model must equal the kernel's `UntypedMemory::retype` watermark
 /// (align-then-bump, never reclaim) and `spawn_preflight` must refuse

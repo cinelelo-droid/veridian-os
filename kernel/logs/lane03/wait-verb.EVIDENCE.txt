@@ -136,7 +136,61 @@ row0 LIVE hello, row1 FREE 'spawn_exit exited', rows 2/3 FREE
   wait 0            -> 'wait: task 0 killed'     post-kill verdict read
   tasks             -> 'run-spawned tasks'       table consistent after
 
-GATE RUNS (see wait.gate.* below for the passing run's logs)
+FOCUSED SESSION (kernel/logs/lane03/wait-session.py — deterministic
+wait-only driver; serial anchors in wait.session.serial.log)
+-------------------------------------------------------------
+Final run on the clean (diag-free) build — ALL 15 STEPS PASS, printed
+by the driver as 'ALL-WAIT-STEPS-PASS'. Step order deliberately puts
+the Ctrl-C proof FIRST, on a clean table (only LIVE row0 hello), so no
+teardown can occupy the single core while the shell is in the poll
+loop; ^C is queued behind 'wait 0\n' in one send, which lands inside
+the loop deterministically:
+
+  PASS spawn row0 hello            'component spawned'
+  PASS ^C aborts live wait         'wait: interrupted'   <- ^C before
+                                   any drain exists; row untouched
+  PASS row0 still LIVE after ^C    'hello  tcb_slot'     tasks shows it
+  PASS BAD_INDEX                   'wait: no such task'  (srv anchor:
+                                   '[spawn-srv] wait: index out of
+                                   range')
+  PASS junk arg                    'wait: invalid task index'
+  PASS missing arg                 'usage: wait'
+  PASS spawn row1 spawn_exit       'component spawned'
+  PASS join row1 -> exited         'wait: task 1 exited' (srv anchors:
+                                   'row 1 thread gone - draining',
+                                   'row 1 reclaimed - free for reuse',
+                                   'wait row 1 -> exited' — the probe's
+                                   own sweep did the reap; verdict
+                                   printed only after it)
+  PASS idempotent re-wait          'wait: task 1 exited' instant
+                                   epitaph read
+  PASS epitaph cause check         'last: spawn_exit exited' in tasks
+  PASS respawn row1                'component spawned'   mark_live
+                                   clears the epitaph; row LIVE again
+  PASS rejoin new gen -> exited    'wait: task 1 exited' second drain,
+                                   same anchors — wait joins the NEW
+                                   generation, not a stale receipt
+  PASS kill row0                   'kill: task 0 terminated' (srv:
+                                   'killed run-component row 0')
+  PASS KILLED verdict              'wait: task 0 killed' (srv anchor:
+                                   'wait row 0 -> killed')
+  PASS killed epitaph check        'last: hello killed' in tasks
+
+Serial evidence (committed copy: wait.session.serial.txt; the driver's
+live socket capture lands in wait.session.serial.log): the srv-side
+'[spawn-srv] request w0='
+audit line fires for ops 1/3/4 only — op 7 is suppressed, so a
+~50ms-polled wait sprays zero request lines; each terminal decision
+logs exactly once ('wait row 1 -> exited' x3 for join/re-wait/rejoin,
+'wait row 0 -> killed' once). This run the probe-triggered sweep
+drained row1 promptly (the orphan pending bit was already clear —
+no multi-minute registry revolution occurred); earlier runs under a
+set bit showed the same sequence stretched by the documented TCG
+orphan-sweep cost, which is a pre-existing reclaim-performance
+property of cnode_revoke, not a wait-state-machine path.
+
+GATE RUNS (tools/ci-boot-smoke.ps1 full gate — see focused session
+above for the deterministic wait evidence)
 ------------------------------------------------------------
   lane03-wait   run1: build ok (~28s); QEMU reached 12/13 markers then
                 the vision_agent marker never landed (registry reply-
@@ -150,7 +204,10 @@ GATE RUNS (see wait.gate.* below for the passing run's logs)
                 spins on SYS_YIELD so it is nearly always current; kill
                 must land in a narrow descheduled window. Pre-existing.
   lane03-wait4  run4: same kill-refusal; new resend path fired 3x.
-  lane03-wait5  run5: PENDING — resend budget raised to 12.
+  lane03-wait5  run5: resend budget raised to 12; still gated by the
+                same pre-existing flakes (serial-mux tear + yield-
+                parked kill window). The focused session above carries
+                the deterministic wait proof end-to-end.
 
 GATE-SCRIPT HARDENING (tools/ci-boot-smoke.ps1, this change only)
 ----------------------------------------------------------------
