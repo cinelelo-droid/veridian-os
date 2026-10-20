@@ -118,6 +118,183 @@ static AGENT_MEM_ALLOCATED_PAGES: AtomicUsize = AtomicUsize::new(0);
 const VIRTIO_DRIVER_AGENT_IDX: u64 = 3;
 const VIRTIO_DRIVER_FRAME_BASE: u64 = 2820;
 
+/// Lane-19 ring-3 net driver (`netd`) — the first ring-3 network driver.
+///
+/// Dedicated slots (none overlap the agent decade 200+idx*10, the VFS
+/// server's 240/241 pair, the dynamic-spawn table at 250+row*10, or the
+/// driver's 330..333 window):
+///   * cnode 242 / TCB 243
+///   * self endpoint root 390 (minted to child slot 3, RW|GRANT)
+///   * IRQ notification root 391 (minted to child slot 6)
+///   * frame window 3950.. (above both init-image copies: P8 at 3100,
+///     VM pager at 3700; the init image is well under 150 pages)
+///
+/// The device cap is claimed from the kernel's fixed net handoff slot
+/// (`shared::netd_contract::NETD_HANDOFF_SLOT`) so blk's registration
+/// order cannot move it. A refused bind is NOT a spawn error: netd is
+/// still started so it can prove the clean `no device → exit` path the
+/// contract requires (the shell verbs then report the service absent).
+pub(crate) const NETD_CNODE_SLOT: u64 = 242;
+pub(crate) const NETD_TCB_SLOT: u64 = 243;
+const NETD_SELF_ENDPOINT_ROOT: u64 = 390;
+const NETD_IRQ_NOTIF_ROOT: u64 = 391;
+const NETD_FRAME_BASE: u64 = 3950;
+
+pub fn spawn_net_driver(elf_data: &[u8]) -> Result<(), &'static str> {
+    print("[loader] Spawning netd (ring-3 virtio-net)...\n");
+    let cnode_slot = NETD_CNODE_SLOT;
+    let tcb_slot = NETD_TCB_SLOT;
+    let frame_alloc_start = NETD_FRAME_BASE;
+    let mut guard = SpawnGuard::new();
+
+    let image = elfplan::ElfImage::parse(elf_data, USER_SPACE_LIMIT)
+        .map_err(|_| "invalid ELF")?;
+    let image_pages: usize = image
+        .load_segments()
+        .map(|seg| seg.page_count() as usize)
+        .sum();
+    // The `.netd_dma` NOLOAD segment is a PT_LOAD page range too — the
+    // budget must charge the 4 DMA pages the loader zero-maps.
+    check_agent_image_budget(image_pages + 4 /* main stack */)?;
+
+    let vspace_phys = vspace_create();
+    if vspace_phys == u64::MAX {
+        return Err("failed to create VSpace");
+    }
+    guard.vspace_created = true;
+    guard.vspace_root = vspace_phys;
+
+    if retype_tcb(tcb_slot) == u64::MAX {
+        return Err("failed to allocate TCB");
+    }
+    guard.tcb_slot = tcb_slot;
+    if retype_cnode_into(cnode_slot, 12) == u64::MAX {
+        return Err("failed to allocate CNode");
+    }
+    guard.cnode_slot = cnode_slot;
+
+    // Device handoff: fixed net slot. A refusal means the kernel either
+    // registered no net BDF or this build carries no handoff arm — netd
+    // starts anyway and exits cleanly on its refused capability probe.
+    let device_handle = veridian_shared::netd_contract::NETD_HANDOFF_SLOT;
+    match libveridian::syscalls::virtio_bind(
+        cnode_slot,
+        libveridian::types::CHILD_CSPACE_VIRTIO_DEVICE_SLOT,
+        crate::runtime::CPTR_POLICY_CAP,
+        device_handle,
+    ) {
+        Ok(()) => print("[loader] netd: virtio-net handoff bound\n"),
+        Err(()) => print("[loader] netd: no net handoff (clean-exit probe)\n"),
+    }
+
+    if cnode_mint(
+        tcb_slot,
+        cnode_slot,
+        libveridian::types::CHILD_CSPACE_SELF_SLOT,
+        libveridian::types::CapRights::WRITE.0,
+        0,
+    ) == u64::MAX
+    {
+        return Err("failed to inject TCB");
+    }
+    if cnode_mint(
+        CPTR_REGISTRY_ENDPOINT,
+        cnode_slot,
+        libveridian::types::CHILD_CSPACE_REGISTRY_SLOT,
+        libveridian::types::CapRights::WRITE.0,
+        0,
+    ) == u64::MAX
+    {
+        return Err("failed to inject registry endpoint");
+    }
+
+    if crate::runtime::retype_endpoint(NETD_SELF_ENDPOINT_ROOT) == u64::MAX {
+        return Err("failed to allocate netd self endpoint");
+    }
+    guard.track(NETD_SELF_ENDPOINT_ROOT);
+    if cnode_mint(
+        NETD_SELF_ENDPOINT_ROOT,
+        cnode_slot,
+        libveridian::types::CHILD_CSPACE_SELF_ENDPOINT_SLOT,
+        libveridian::types::CapRights::RW.0 | libveridian::types::CapRights::GRANT.0,
+        0,
+    ) == u64::MAX
+    {
+        return Err("failed to inject netd self endpoint");
+    }
+
+    // IRQ delivery pair (blk's shape): notification slot 6 + Interrupt
+    // cap slot 7 narrowed to the net token (12 → vector 44).
+    if crate::runtime::retype_notification(NETD_IRQ_NOTIF_ROOT) == u64::MAX {
+        return Err("failed to allocate netd IRQ notification");
+    }
+    guard.track(NETD_IRQ_NOTIF_ROOT);
+    if cnode_mint(
+        NETD_IRQ_NOTIF_ROOT,
+        cnode_slot,
+        libveridian::types::CHILD_CSPACE_VIRTIO_IRQ_NOTIF_SLOT,
+        libveridian::types::CapRights::RW.0,
+        0,
+    ) == u64::MAX
+    {
+        return Err("failed to inject netd IRQ notification");
+    }
+    let irq_token = veridian_shared::slot_layout::VIRTIO_NET_IRQ_TOKEN;
+    let irq_badge = (irq_token << 16) | irq_token;
+    if cnode_mint(
+        veridian_shared::syscall_abi::CSPACE_INTERRUPT_SLOT,
+        cnode_slot,
+        libveridian::types::CHILD_CSPACE_VIRTIO_IRQ_CAP_SLOT,
+        libveridian::types::CapRights::RW.0,
+        irq_badge,
+    ) == u64::MAX
+    {
+        return Err("failed to mint netd IRQ capability");
+    }
+
+    let mut current_frame_slot = frame_alloc_start;
+    map_elf_image(&image, vspace_phys, &mut current_frame_slot, &mut guard)?;
+
+    let stack_pages = 4u64;
+    let stack_top = 0x7FFF_FFFF_0000;
+    let stack_start = stack_top - stack_pages * 4096;
+    for p in 0..stack_pages {
+        let page_vaddr = stack_start + p * 4096;
+        if retype_agent_image_frame(current_frame_slot) == u64::MAX {
+            return Err("failed to allocate stack frame");
+        }
+        guard.frame_retyped(current_frame_slot);
+        if vspace_map_frame(
+            current_frame_slot,
+            vspace_phys,
+            page_vaddr,
+            veridian_shared::syscall_abi::FRAME_MAP_WRITE,
+        ) == u64::MAX
+        {
+            return Err("failed to map stack frame");
+        }
+        current_frame_slot += 1;
+    }
+
+    if tcb_create(tcb_slot, 0, 0) == u64::MAX {
+        return Err("failed to create TCB thread");
+    }
+    guard.tcb_bound = true;
+    if tcb_configure(tcb_slot, image.entry(), stack_top, vspace_phys, cnode_slot) == u64::MAX {
+        return Err("failed to configure TCB");
+    }
+    if tcb_set_priority(tcb_slot, 128) == u64::MAX {
+        return Err("failed to set TCB priority");
+    }
+    if tcb_start(tcb_slot) == u64::MAX {
+        return Err("failed to start TCB");
+    }
+    guard.tcb_started = true;
+    guard.commit();
+    print("[loader] netd spawned successfully\n");
+    Ok(())
+}
+
 /// Dedicated resource slots for the vfs_server agent (ADR-0009 §10.6).
 ///
 /// The generic `FRAME_ALLOC_START + agent_idx * 1000` window puts index 4

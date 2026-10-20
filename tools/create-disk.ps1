@@ -13,6 +13,10 @@ param(
     [switch]$EnableMultiProcess,
     [switch]$DisableMultiProcess,
     [switch]$StorageD1,  # Stage the virtio-blk driver + vfs_server and build the D1 image
+    # Lane-19: stage the ring-3 virtio-net driver (`netd.elf`). Built with
+    # its own linker script so the DMA window lands at the kernel net
+    # domain's authorized IOVA base (0x6000_0000).
+    [switch]$Netd,
     # Generic init-crate --features passthrough (comma-separated), for
     # lane gates that need an init feature the kernel does not share —
     # e.g. 'boot-self-tests' enables the init-tx validation gauntlet
@@ -369,6 +373,27 @@ if ($StorageD1) {
     Write-Host "[BUILD] vfs_server ELF: $VfsServerElf" -ForegroundColor Green
 }
 
+# Lane-19 ring-3 net driver. Its `.netd_dma` NOLOAD window must sit at
+# 0x6000_0000 (the kernel net domain's authorized range), so it links with
+# netd.ld instead of agent.ld. The generic userland RUSTFLAGS is restored
+# immediately after — the hello/spawn_exit builds below still need it.
+$NetdElf = $null
+if ($Netd) {
+    Write-Host "[BUILD] Building netd (ring-3 virtio-net, release)..." -ForegroundColor Cyan
+    $userlandRustflags = $env:RUSTFLAGS
+    $env:RUSTFLAGS = "-C link-arg=-Tcrates\veridian-netd\netd.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker$remapFlags"
+    cargo build -p veridian-netd --target "x86_64-unknown-none" --release
+    $netdBuildExit = $LASTEXITCODE
+    $env:RUSTFLAGS = $userlandRustflags
+    if ($netdBuildExit -ne 0) {
+        Write-Host "[ERROR] netd build failed!" -ForegroundColor Red
+        $env:RUSTFLAGS = $oldRustflags
+        exit 1
+    }
+    $NetdElf = "target\x86_64-unknown-none\release\veridian-netd"
+    Write-Host "[BUILD] netd ELF: $NetdElf" -ForegroundColor Green
+}
+
 # Lane-11 exec loader: the `run hello` payload — a tiny agent-ABI ELF
 # staged into every profile's initramfs so the exec service always has
 # at least one spawnable program. Always built --release even on debug
@@ -433,6 +458,9 @@ if ($StorageD1) {
     Copy-Item $VirtioDriverElf -Destination "target\virtio_blk_driver.elf"
     Copy-Item $VfsServerElf -Destination "target\vfs_server.elf"
 }
+if ($Netd) {
+    Copy-Item $NetdElf -Destination "target\netd.elf"
+}
 
 # Create a tar archive with the agents
 Set-Location target
@@ -449,6 +477,9 @@ if (-not $DisableMultiProcess) {
 }
 if ($StorageD1) {
     $initramfsEntries += @("virtio_blk_driver.elf", "vfs_server.elf")
+}
+if ($Netd) {
+    $initramfsEntries += @("netd.elf")
 }
 # Deterministic archive metadata: pin ownership and mtime to epoch 0 so
 # initramfs.tar is byte-identical across rebuilds and across machines.

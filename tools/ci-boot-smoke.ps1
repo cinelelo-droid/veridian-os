@@ -495,6 +495,37 @@ $MarkerProfiles = [ordered]@{
         '[D3] churn cycle 12/12 ok',
         '[D3] churn complete: PASS cycles=12'
     )
+    # Lane-19: the FIRST ring-3 network driver. Unlike `virtio-net`, the
+    # kernel handoff arm only provisions/registers/attaches the BDF and
+    # arms MSI-X; netd (ring 3) owns status/queues/DHCP/ARP/ICMP/UDP.
+    # The final marker — `[spawn-srv] net endpoint resolved` — is printed
+    # by init's idle registry sweep, so the scripted shell steps below
+    # only start once the ping/nc bridge has a live endpoint cached.
+    'netd'            = @(
+        '[BOOT] VeridianOS Bootloader',
+        '[KERN] VeridianOS boot',
+        '[KERN] BootInfo validated',
+        '[KERN] Memory management initialized',
+        '[PCI] device bdf=',
+        '[NET] handoff device bdf=',
+        '[NET] broker MMIO grant issued base=',
+        '[NET] handoff ready handle=1',
+        'VeridianOS Phase V: Userland Transition',
+        '[KERN] Found initramfs',
+        '[LOADER] Process spawned and scheduled',
+        '[SCHED] Scheduler started',
+        '[init] Initramfs loaded successfully at ring 3!',
+        "[init] Found and spawning 'registry.elf'",
+        "[init] Found and spawning 'llm_agent.elf'",
+        "[init] Found and spawning 'vision_agent.elf'",
+        "[init] Found and spawning 'netd.elf'",
+        '[loader] netd: virtio-net handoff bound',
+        '[NETD] alive mac=',
+        '[NETD] queues ready',
+        '[NETD] dhcp offer ip=',
+        '[NETD] registered as net',
+        '[spawn-srv] net endpoint resolved'
+    )
     'r01b'            = @(
         # lane12 runtime-IPC trace (kernel/logs/lane12/
         # EVIDENCE-r01b-runtime-ipc.md). Pair with -KernelFeatures
@@ -1373,6 +1404,37 @@ $GateProfiles = [ordered]@{
         Advisory       = $true   # new row — flip to blocking after consecutive green runs (same discipline as storage-d2/d3)
         RequiresText   = 'create-disk.ps1 -StorageD1 staging (merged ff5dfe7) + QEMU SLIRP user networking (-netdev user)'
         Notes          = 'lane-08 virtio-net round-4: second VT-d BDF kernel net driver — MAC readout, MSI-X arm (token 12/vector 44), DHCPOFFER parse, ICMP echo round-trip, plus a real UDP service loop: DNS query to SLIRP 10.0.2.3:53 (real UDP checksum) answered by a txid-echoed, structurally-parsed response (rcode/ancount; A record decoded when present)'
+    }
+    'netd' = @{
+        KernelFeatures = 'virtio-net-handoff'
+        # No -StorageD1: the net handoff registers at FIXED slot 1, so the
+        # blk device's presence/order is irrelevant. Keeping the storage
+        # chain out makes this row a focused first-ring-3-driver gate.
+        Markers        = @('netd')
+        QemuExtraArgs  = @(
+            '-machine', 'q35',
+            '-cpu', 'max',
+            '-device', 'intel-iommu,dma-translation=on',
+            '-netdev', 'user,id=n0',
+            '-device', 'virtio-net-pci,netdev=n0,disable-legacy=on,iommu_platform=on'
+        )
+        Smp            = 1
+        CreateDiskArgs = @('-Netd')
+        ScriptedShell  = $true
+        QemuTimeoutSec = 300
+        BuildTimeoutSec = 420
+        ExtraShellSteps = @(
+            # The deliverable anchor: a REAL ICMP echo through SLIRP.
+            'ping 10.0.2.2=>reply from 10.0.2.2',
+            # Bounded UDP send; SLIRP has no echo service on port 9, so
+            # the verb reports "sent" after netd's 750 ms reply window —
+            # the honest demo of the UDP path (UDP RX itself is proven by
+            # the DHCP OFFER earlier in the chain).
+            'nc 10.0.2.2 9 hello=>nc: sent 5 bytes to 10.0.2.2:9'
+        )
+        Advisory       = $true   # new row — promote after consecutive clean runs
+        RequiresText   = 'create-disk.ps1 -Netd staging + kernel virtio-net-handoff + QEMU SLIRP user networking'
+        Notes          = 'lane-19 first ring-3 net driver: fixed-slot net handoff, netd owns rx0/tx1 (DHCP/ARP/ICMP/UDP), net service registered as net, scripted shell ping/nc through the spawn-srv svc bridge'
     }
     'linux-guest-96m' = @{
         KernelFeatures = 'linux-guest-96m'
