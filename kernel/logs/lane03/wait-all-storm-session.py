@@ -32,7 +32,12 @@ def accel_args():
     # repeatedly killed QEMU mid-session; whpx is stable and ~10x
     # faster. LANE03_NO_WHPX=1 falls back to the original TCG args.
     if os.environ.get("LANE03_NO_WHPX") != "1":
-        return ["-accel", "whpx,kernel-irqchip=off", "-cpu", "max,+nx"]
+        # qemu64, not max: `-cpu max` under WHPX exposes a feature
+        # surface the OVMF/bootloader path faults on (observed: #GP in
+        # the UEFI phase, RIP inside the loaded image, boot dead before
+        # kernel entry). run-qemu.ps1's WHPX default is qemu64,+nx —
+        # same model here; the accel is what we wanted, not the CPU.
+        return ["-accel", "whpx,kernel-irqchip=off", "-cpu", "qemu64,+nx"]
     return ["-cpu", "qemu64,+nx"]
 
 

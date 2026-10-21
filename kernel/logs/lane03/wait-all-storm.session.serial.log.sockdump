@@ -87,7 +87,7 @@ BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [SCHED] Scheduler initialized with boot/idle thread
 [KERN] Legacy 8259 PIC disabled
 [TIMER] PIT initialized at ~100 Hz (divisor=11931, IRQ 0 → vector 32)
-[SMP] LAPIC Timer calibrated: 627731 ticks per 10ms
+[SMP] LAPIC Timer calibrated: 624600 ticks per 10ms
 [KERN] Local APIC Timer configured on BSP
 [KERN] I/O APIC IRQ routing configured
 [R02BI3B] no topology source in build profile; legacy APIC probe (fail-closed)
@@ -124,18 +124,18 @@ BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [LOADER] Process spawned and scheduled
 [SCHED] Scheduler started — preemptive multitasking active
 [TIMER DEBUG] cpu=0 tick=1
-[TIMER DEBUG] cpu=0 tick=2
-[init-rx] receiver online
 [init-tx] bootstrap IPC endpoint ready
 [init] Initramfs loaded successfully at ring 3!
-[TIMER DEBUG] cpu=0 tick=3
-[init-rx] bootstrap IPC endpoint ready
 [SCHED] Created managed user thread "tcb-child" idx=6, stack_top=0xffffffff80a8e000, cpu=0
 [init] GCP exec agent spawned (mailbox consumer)
 [init] Found and spawning 'registry.elf' (Naming Server)...
-[VMM] Created new VSpace: PML4 at 0xc874000, kernel entries copied from 0xdc9a000
+[TIMER DEBUG] cpu=0 tick=2
+[init-rx] receiver online
+[init-rx] bootstrap IPC endpoint ready
 [gcp-agent] online: GCP exec agent (mailbox consumer)
 [gcp-agent] no exec mailbox page (gcp-serial off) — parking
+[TIMER DEBUG] cpu=0 tick=3
+[VMM] Created new VSpace: PML4 at 0xc874000, kernel entries copied from 0xdc9a000
 [SCHED] Created managed user thread "tcb-child" idx=7, stack_top=0xffffffff80acf000, cpu=0
 [INIT] agent registry spawned
 [registry] Received IPC! op=OP_LOOKUP
@@ -208,9 +208,9 @@ BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: NOT_FOUND
 [llm_worker] started
-[VMM] Created new VSpace: PML4 at 0x9c17000, kernel entries copied from 0xdc9a000
 [SYSCALL] SYS_SET_AFFINITY error: affinity mask has no online CPU
 [SCHED] Created managed user thread "tcb-child" idx=11, stack_top=0xffffffff80bd3000, cpu=0
+[VMM] Created new VSpace: PML4 at 0x9c17000, kernel entries copied from 0xdc9a000
 [llm_worker] started
 [SYSCALL] SYS_SET_AFFINITY error: affinity mask has no online CPU
 [SCHED] Created managed user thread "tcb-child" idx=12, stack_top=0xffffffff80c14000, cpu=0
@@ -227,11 +227,11 @@ BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [llm_agent] Extracting Zero-Copy Weights from 0x6000_0000_0000...
 [llm_agent] f32 matmul start
 [llm_agent] f32 matmul done
-[llm_agent] f32 backend=scalar cycles=335647239 checksum_x1000=2048000
+[llm_agent] f32 backend=scalar cycles=3300844 checksum_x1000=2048000
 [llm_agent] f32 validation OK
 [llm_agent] int4 matmul start
 [llm_agent] int4 matmul done
-[llm_agent] int4 backend=int4_scalar cycles=387616144 checksum_x1000=2048000
+[llm_agent] int4 backend=int4_scalar cycles=6225804 checksum_x1000=2048000
 [llm_agent] INT4 validation OK
 [llm_agent] SMP INT4 scalar start
 [llm_agent] SMP INT4 scalar done
@@ -242,37 +242,37 @@ BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [llm_worker] job
 [llm_worker] done
 [llm_agent] worker done bits=7
-[llm_agent] smp_f32 backend=smp_scalar cycles=122978010 checksum_x1000=256000
+[llm_agent] smp_f32 backend=smp_scalar cycles=88828544 checksum_x1000=256000
 [llm_agent] SMP f32 validation OK
 [llm_agent] SMP INT4 run start
 [llm_worker] job
-[llm_worker] job
+[llm_worker] done
 [llm_worker] job
 [llm_worker] done
-[llm_worker] done
+[llm_worker] job
 [llm_worker] done
 [llm_agent] worker done bits=7
-[llm_agent] smp_int4 backend=smp_scalar cycles=351074923 checksum_x1000=512000
+[llm_agent] smp_int4 backend=smp_scalar cycles=96353661 checksum_x1000=512000
 [llm_agent] SMP INT4 validation OK
 [llm_agent] bench_32 matmul start
 [llm_agent] bench_32 matmul done
-[llm_agent] bench_32 backend=scalar cycles=3028354171 checksum_x1000=6144000
+[llm_agent] bench_32 backend=scalar cycles=92736783 checksum_x1000=6144000
 [llm_agent] bench_64 matmul start
+[llm_agent] bench_64 matmul done
+[llm_agent] bench_64 backend=scalar cycles=480541791 checksum_x1000=49152000
+[llm_agent] bench_256 matmul start
 [SCHED] Created managed user thread "tcb-child" idx=13, stack_top=0xffffffff80c55000, cpu=0
 [INIT] agent vision_agent spawned
 [init] File 'vfs_server.elf' not found in initramfs.
+[INIT] agent vfs_server skipped: absent from initramfs
 [vision_agent] Booting...
 [vision_agent] Heap initialized (pre-provisioned)!
 Vision Matrix Ready
-[registry] Received IPC! op=OP_LOOKUP
-[INIT] agent vfs_server skipped: absent from initramfs
 [init] --- Phase 6: Console Server & Interactive Shell ---
+[VMM] Created new VSpace: PML4 at 0x9c22000, kernel entries copied from 0xdc9a000
+[VMM] Created new VSpace: PML4 at 0x9c26000, kernel entries copied from 0xdc9a000
+[registry] Received IPC! op=OP_LOOKUP
 [vision_agent] Found llm_agent at Naming Server!
-[VMM] Created new VSpace: PML4 at 0x9c25000, kernel entries copied from 0xdc9a000
-[VMM] Created new VSpace: PML4 at 0x9c29000, kernel entries copied from 0xdc9a000
-[llm_agent] bench_64 matmul done
-[llm_agent] bench_64 backend=scalar cycles=28297239323 checksum_x1000=49152000
-[llm_agent] bench_256 matmul start
 [SCHED] Created managed user thread "tcb-child" idx=14, stack_top=0xffffffff80c96000, cpu=0
 [SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffd3000, top 0x7ffefffd4000
 [SCHED] Created managed user thread "tcb-child" idx=15, stack_top=0xffffffff80cd7000, cpu=0
@@ -281,19 +281,19 @@ Vision Matrix Ready
 
 ==================================================
   VeridianOS Interactive Shell - Ring 3 (no_std)  
-==================================================
+======================[SCHED] Created managed user thread "tcb-child" idx=16, stack_top=0xffffffff80d18000, cpu=0
+[init] Spawn service online ('run <name>' via init-mediated IPC)
+============================
 Type 'help' for a list of available commands.
 
-veridian> [SCHED] Created managed user thread "tcb-child" idx=16, stack_top=0xffffffff80d18000, cpu=0
-[init] Spawn service online ('run <name>' via init-mediated IPC)
-[spawn-srv] online: `run <name>` component spawn service
-[MM] untyped pool=[SCHED] Created managed user thread "tcb-child" idx=17, stack_top=0xffffffff80d59000, cpu=0
-4194304 used=[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffcd000, top 0x7ffefffce000
-643072 free=3551232
+veridian> [spawn-srv] online: `run <name>` component spawn service
+[MM] untyped pool=4194304 used=643072 free=3551232
+[SCHED] Created managed user thread "tcb-child" idx=17, stack_top=0xffffffff80d59000, cpu=0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffcd000, top 0x7ffefffce000
 [init] Serial input driver spawned (COM1 -> console queue)
-[SERIAL] COM1 input driver online (polled 0x3F8-0x3FF)
 [init] Interactive shell is live on COM1
 [INIT] interactive services ready
+[SERIAL] COM1 input driver online (polled 0x3F8-0x3FF)
 wait
 [spawn-srv] wait row 0 -> not running
 [spawn-srv] wait row 1 -> not running
@@ -313,9 +313,9 @@ run: requesting init spawn for 'hello'...
 [hello] exec-loader child alive, tid=35
 [hello] exiting via exec goodbye
 [SYSCALL] SYS_SEND: invalid capability pointer
-[hello] goodbye send failed; parking (bank stays live)
 run: component spawned 'hello' (detached; child output on serial)
-veridian> run spawn_exit
+veridia[hello] goodbye send failed; parking (bank stays live)
+n> run spawn_exit
 run: requesting init spawn for 'spawn_exit'...
 [spawn-srv] request w0=1
 [loader] Spawning component (dynamic, run-mediated)...
@@ -325,12 +325,171 @@ run: requesting init spawn for 'spawn_exit'...
 [loader] affinity pin cpu=1 mask=0x2 refused; spawn-spread default kept
 [loader] Component spawned successfully!
 [spawn-srv] spawned row 1 component via `run`
-[MM] untyped free=2945024
 [SX] alive tid=37
-run: component spawn[SX] self-tcb cap released
+[SX] self-tcb cap released
 [SX] exiting
-ed 'spawn_exit' (detached; child output on serial)
-veridian> [A3] process exit: thread 19 exiting
-[spawn-srv] first timed wake fired
+[A3] process exit: thread 19 exiting
+[MM] untyped free=2945024
+run: component spawned 'spawn_exit' (detached; child output on serial)
+veridian> wait
 [SYSCALL] SYS_TCB_SET_PRIORITY: TCB object is not bound to any thread
 [spawn-srv] row 1 thread gone — draining
+[spawn-srv] row 1 reclaimed — free for reuse
+[spawn-srv] wait row 1 -> exited
+[spawn-srv] wait row 2 -> not running
+[spawn-srv] wait row 3 -> not running
+^C
+wait: interrupted
+veridian> tasks
+[spawn-srv] request w0=3
+[SYSCALL] SYS_TCB_FAULT_GET_SNAPSHOT: fault snapshot is not available
+run-spawned tasks (1/4 rows in use):
+  [0]  hello  tcb_slot=251  spawned
+  [1]  (free)  last: spawn_exit exited
+  [2]  (free)
+  [3]  (free)
+veridian> kill 0
+[spawn-srv] request w0=4
+[spawn-srv] row 0 reclaimed — free for reuse
+[spawn-srv] killed run-component row 0
+kill: task 0 terminated
+veridian> wait
+[spawn-srv] wait row 0 -> killed
+[spawn-srv] wait row 1 -> exited
+[spawn-srv] wait row 2 -> not running
+[spawn-srv] wait row 3 -> not running
+wait: task 0 killed
+wait: task 1 exited
+veridian> [llm_agent] bench_256 matmul done
+[llm_agent] bench_256 backend=scalar cycles=40129510766 checksum_x1000=3145728000
+[llm_agent] Zero-Copy Math Success! Shape: [16, 16]
+[llm_agent] Recebido: Matriz de Visao Pronta
+[llm_agent] Zero-Copy IPC Transaction complete. Idling...
+wait
+[spawn-srv] wait row 0 -> killed
+[spawn-srv] wait row 1 -> exited
+[spawn-srv] wait row 2 -> not running
+[spawn-srv] wait row 3 -> not running
+wait: task 0 killed
+wait: task 1 exited
+veridian> run hello
+run: requesting init spawn for 'hello'...
+[spawn-srv] request w0=1
+[loader] Spawning component (dynamic, run-mediated)...
+[VMM] Created new VSpace: PML4 at 0x9c4a000, kernel entries copied from 0xdc9a000
+[SCHED] Created managed user thread "tcb-child" idx=18, stack_top=0xffffffff80d9a000, cpu=0
+[SYSCALL] SYS_SET_AFFINITY error: affinity mask has no online CPU
+[loader] affinity pin cpu=1 mask=0x2 refused; spawn-spread default kept
+[loader] Component spawned successfully!
+[spawn-srv] spawned row 0 component via `run`
+[MM] untyped free=2646016
+[hello] exec-loader child alive, tid=39
+[hello] exiting via exec goodbye
+run: component spawned 'hello' (detached; child output on serial)
+veridian> [SYSCALL] SYS_SEND: invalid capability pointer
+[hello] goodbye send failed; parking (bank stays live)
+run hello
+run: requesting init spawn for 'hello'...
+[spawn-srv] request w0=1
+[loader] Spawning component (dynamic, run-mediated)...
+[VMM] Created new VSpace: PML4 at 0x9c55000, kernel entries copied from 0xdc9a000
+[SCHED] Created managed user thread "tcb-child" idx=19, stack_top=0xffffffff80ddb000, cpu=0
+[SYSCALL] SYS_SET_AFFINITY error: affinity mask has no online CPU
+[loader] affinity pin cpu=1 mask=0x2 refused; spawn-spread default kept
+[loader] Component spawned successfully!
+[spawn-srv] spawned row 1 component via `run`
+[MM] untyped free=2347008
+[hello] exec-loader child alive, tid=41
+[hello] exiting via exec goodbye
+[SYSCALL] SYS_SEND: invalid capability pointer
+[hello] goodbye send failed; parking (bank stays live)
+run: component spawned 'hello' (detached; child output on serial)
+veridian> run hello
+run: requesting init spawn for 'hello'...
+[spawn-srv] request w0=1
+[loader] Spawning component (dynamic, run-mediated)...
+[VMM] Created new VSpace: PML4 at 0x9c60000, kernel entries copied from 0xdc9a000
+[SCHED] Created managed user thread "tcb-child" idx=20, stack_top=0xffffffff80e1c000, cpu=0
+[SYSCALL] SYS_SET_AFFINITY error: affinity mask has no online CPU
+[loader] affinity pin cpu=1 mask=0x2 refused; spawn-spread default kept
+[loader] Component spawned successfully!
+[spawn-srv] spawned row 2 component via `run`
+[hello] exec-loader child alive, tid=43
+[hello] exiting via exec goodbye
+[SYSCALL] SYS_SEND: invalid capability pointer
+[MM] untyped free=2043904
+[hello] goodbye send failed; parking (bank stays live)
+run: component spawned 'hello' (detached; child output on serial)
+veridian> run spawn_exit
+run: requesting init spawn for 'spawn_exit'...
+[spawn-srv] request w0=1
+[loader] Spawning component (dynamic, run-mediated)...
+[VMM] Created new VSpace: PML4 at 0x9c6b000, kernel entries copied from 0xdc9a000
+[SCHED] Created managed user thread "tcb-child" idx=21, stack_top=0xffffffff80e5d000, cpu=0
+[SYSCALL] SYS_SET_AFFINITY error: affinity mask has no online CPU
+[loader] affinity pin cpu=1 mask=0x2 refused; spawn-spread default kept
+[loader] Component spawned successfully!
+[spawn-srv] spawned row 3 component via `run`
+[MM] untyped free=[SX] alive tid=45
+[SX] self-tcb cap released
+[SX] exiting
+[A3] process exit: thread 21 exiting
+1740800
+run: component spawned 'spawn_exit' (detached; child output on serial)
+veridian> wait
+[SYSCALL] SYS_TCB_SET_PRIORITY: TCB object is not bound to any thread
+[spawn-srv] row 3 thread gone — draining
+[spawn-srv] row 3 reclaimed — free for reuse
+[spawn-srv] wait row 3 -> exited
+^C
+wait: interrupted
+veridian> kill 0
+[spawn-srv] request w0=4
+[spawn-srv] row 0 reclaimed — free for reuse
+[spawn-srv] killed run-component row 0
+kill: task 0 terminated
+veridian> kill 1
+[spawn-srv] request w0=4
+[spawn-srv] row 1 reclaimed — free for reuse
+[spawn-srv] killed run-component row 1
+kill: task 1 terminated
+veridian> kill 2
+[spawn-srv] request w0=4
+[spawn-srv] row 2 reclaimed — free for reuse
+[spawn-srv] killed run-component row 2
+kill: task 2 terminated
+veridian> wait
+[spawn-srv] wait row 0 -> killed
+[spawn-srv] wait row 1 -> killed
+[spawn-srv] wait row 2 -> killed
+[spawn-srv] wait row 3 -> exited
+wait: task 0 killed
+wait: task 1 killed
+wait: task 2 killed
+wait: task 3 exited
+veridian> tasks
+[spawn-srv] request w0=3
+run-spawned tasks (0/4 rows in use):
+  [0]  (free)  last: hello killed
+  [1]  (free)  last: hello killed
+  [2]  (free)  last: hello killed
+  [3]  (free)  last: spawn_exit exited
+  (none - 'run <name>' spawns one)
+veridian> tasks
+[spawn-srv] request w0=3
+run-spawned tasks (0/4 rows in use):
+  [0]  (free)  last: hello killed
+  [1]  (free)  last: hello killed
+  [2]  (free)  last: hello killed
+  [3]  (free)  last: spawn_exit exited
+  (none - 'run <name>' spawns one)
+veridian> wait
+[spawn-srv] wait row 0 -> killed
+[spawn-srv] wait row 1 -> killed
+[spawn-srv] wait row 2 -> killed
+[spawn-srv] wait row 3 -> exited
+wait: task 0 killed
+wait: task 1 killed
+wait: task 2 killed
+wait: task 3 exited
+veridian> 
