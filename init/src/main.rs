@@ -5153,23 +5153,34 @@ extern "C" fn keyboard_driver_thread_entry() -> ! {
 extern "C" fn serial_input_thread_entry() -> ! {
     print("[SERIAL] COM1 input driver online (polled 0x3F8-0x3FF)\n");
     loop {
-        let mut pushed = false;
-        // Drain the 16550 RX FIFO while LSR (0x3FD) reports data ready.
-        while (unsafe { inb(0x3FD) } & 0x01) != 0 {
-            let c = unsafe { inb(0x3F8) };
-            let shmem = KB_SHMEM_PTR.load(Ordering::Acquire);
-            if shmem != 0 {
-                let q = unsafe { &raw mut (*(shmem as *mut KbSharedBuffer)).queue };
-                if shmem_push(q, c as u64) {
-                    pushed = true;
+        // Lane-04 guest console: while a SYS_GUEST_RUN session owns the
+        // physical COM1 wire the kernel's arch backend drains 0x3f8 into
+        // the guest's emulated COM2 — stand down so the shell's queue
+        // does not split the keystrokes with the guest. The flag is a
+        // kernel-written word on the shared telemetry page.
+        let telemetry = 0x7FFF_FF00_0000 as *const TelemetryData;
+        let guest_console = unsafe {
+            asm_read_u64(&raw const (*telemetry).guest_console_active as *const u64)
+        };
+        if guest_console == 0 {
+            let mut pushed = false;
+            // Drain the 16550 RX FIFO while LSR (0x3FD) reports data ready.
+            while (unsafe { inb(0x3FD) } & 0x01) != 0 {
+                let c = unsafe { inb(0x3F8) };
+                let shmem = KB_SHMEM_PTR.load(Ordering::Acquire);
+                if shmem != 0 {
+                    let q = unsafe { &raw mut (*(shmem as *mut KbSharedBuffer)).queue };
+                    if shmem_push(q, c as u64) {
+                        pushed = true;
+                    }
                 }
             }
-        }
-        if pushed {
-            let notif = KB_SIGNAL_NOTIF.load(Ordering::Acquire);
-            if notif != 0 {
-                unsafe {
-                    syscall(SYS_SIGNAL, notif, 0x1, 0, 0, 0);
+            if pushed {
+                let notif = KB_SIGNAL_NOTIF.load(Ordering::Acquire);
+                if notif != 0 {
+                    unsafe {
+                        syscall(SYS_SIGNAL, notif, 0x1, 0, 0, 0);
+                    }
                 }
             }
         }
@@ -5720,7 +5731,11 @@ const CPTR_SHELL_CSPACE_ROOT: u64 = 2001;
 const CPTR_SHELL_NOTIF: u64 = 2002;
 const CPTR_SHELL_SHMEM_FRAME: u64 = 2003;
 const CPTR_SHELL_CODE_FRAME_BASE: u64 = 2010;
-const SHELL_CODE_MAX_PAGES: usize = 10;
+// The lane-04 `guest`/`vconsole` verb (SYS_GUEST_RUN dispatch + report
+// decode + help text) grew .shell.text past the original 10-page cap —
+// measured 12 pages (0xbba6) on the lane-04 build. 14 leaves two pages
+// of headroom and still fits the code-frame window: 2010+14 < 2030.
+const SHELL_CODE_MAX_PAGES: usize = 14;
 const CPTR_SHELL_RODATA_FRAME_BASE: u64 = 2030;
 const SHELL_RODATA_MAX_PAGES: usize = 64;
 
@@ -10229,6 +10244,102 @@ fn shell_write_command(shell_shmem: *mut SharedBuffer, mut arg_ptr: *const u8, m
     }
 }
 
+/// `guest`/`vconsole` — lane-04 interactive guest console. Hands the
+/// host COM1 wire to a fresh lane-04 Linux guest via `SYS_GUEST_RUN`:
+/// every byte the operator types drains through the kernel's `~.`
+/// escape parser into the guest's emulated COM2 RX, and guest COM2 TX
+/// mirrors back onto this wire verbatim — a real `busybox sh -i`
+/// session. The syscall parks this thread for the whole bounded
+/// session; `~.` at a line start ends it and control returns here.
+/// The lane-04 payload attaches an interactive shell directly on
+/// ttyS1 — it is NOT a getty/login prompt, there is no account gate.
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_guest_console(shell_shmem: *mut SharedBuffer) {
+    let m: &[u8] = b"[guest] attaching to lane-04 Linux guest console...\r\n";
+    shell_write_str(shell_shmem, m.as_ptr(), m.len());
+    let m: &[u8] = b"[guest] escape: '~.' at line start returns to the VeridianOS shell\r\n";
+    shell_write_str(shell_shmem, m.as_ptr(), m.len());
+    // The VMCB/host-save state is a CPU0-owned object — a first call
+    // arriving on another core gets SYS_ERR_GUEST_RETRY with a
+    // self-migration armed; yield once and retry. The retry is bounded
+    // so a scheduler that cannot place us on CPU0 fails honestly.
+    let mut attempt = 0u64;
+    let report = loop {
+        let ret = shell_syscall(SYS_GUEST_RUN, 0, 0, 0, 0, 0);
+        if ret == SYS_ERR_GUEST_RETRY && attempt < 8 {
+            attempt += 1;
+            shell_yield_now();
+            continue;
+        }
+        break ret;
+    };
+    if report == SYS_ERR_GUEST_UNSUPPORTED {
+        let m: &[u8] =
+            b"[guest] error: hypervisor backend unavailable in this build\r\n";
+        shell_write_str(shell_shmem, m.as_ptr(), m.len());
+        return;
+    }
+    if report == SYS_ERR_GUEST_ACTIVE {
+        let m: &[u8] =
+            b"[guest] error: a guest console session is already active\r\n";
+        shell_write_str(shell_shmem, m.as_ptr(), m.len());
+        return;
+    }
+    if report == SYS_ERR_GUEST_PAYLOAD {
+        let m: &[u8] =
+            b"[guest] error: lane-04 Linux payload not built into this image\r\n";
+        shell_write_str(shell_shmem, m.as_ptr(), m.len());
+        return;
+    }
+    if report == SYS_ERR_GUEST_RETRY {
+        let m: &[u8] =
+            b"[guest] error: could not migrate to CPU0 (retry budget exhausted)\r\n";
+        shell_write_str(shell_shmem, m.as_ptr(), m.len());
+        return;
+    }
+    let reason = report & 0x7;
+    let detached = (report & 0x10) != 0;
+    let tx = (report >> 8) & 0x00FF_FFFF;
+    let rx = (report >> 32) & 0x00FF_FFFF;
+    let m: &[u8] = b"[guest] session ended: ";
+    shell_write_str(shell_shmem, m.as_ptr(), m.len());
+    match reason {
+        GUEST_RUN_END_DETACH => {
+            let m: &[u8] = b"'~.' detach";
+            shell_write_str(shell_shmem, m.as_ptr(), m.len());
+        }
+        GUEST_RUN_END_POWEROFF => {
+            let m: &[u8] = b"guest poweroff";
+            shell_write_str(shell_shmem, m.as_ptr(), m.len());
+        }
+        GUEST_RUN_END_QUIET => {
+            let m: &[u8] = b"quiet limit";
+            shell_write_str(shell_shmem, m.as_ptr(), m.len());
+        }
+        GUEST_RUN_END_CAP => {
+            let m: &[u8] = b"session cap";
+            shell_write_str(shell_shmem, m.as_ptr(), m.len());
+        }
+        _ => {
+            let m: &[u8] = b"backend fault";
+            shell_write_str(shell_shmem, m.as_ptr(), m.len());
+        }
+    }
+    if detached {
+        let m: &[u8] = b" [detached]";
+        shell_write_str(shell_shmem, m.as_ptr(), m.len());
+    }
+    let m: &[u8] = b"  com2 tx=";
+    shell_write_str(shell_shmem, m.as_ptr(), m.len());
+    shell_print_u64(shell_shmem, tx);
+    let m: &[u8] = b" rx=";
+    shell_write_str(shell_shmem, m.as_ptr(), m.len());
+    shell_print_u64(shell_shmem, rx);
+    let m: &[u8] = b"\r\n[guest] host shell restored\r\n";
+    shell_write_str(shell_shmem, m.as_ptr(), m.len());
+}
+
 /// `help <topic>`: per-command detail. Aliases fold into their primary
 /// topic so `help lsinit` and `help ls` answer the same thing.
 #[inline(never)]
@@ -10361,6 +10472,11 @@ fn shell_help_topic(shell_shmem: *mut SharedBuffer, topic_ptr: *const u8, topic_
             &raw const *b"  dmesg - kernel log ring tail (768B); 'dmesg n' last n lines, '-c' drains without printing\r\n  usage: dmesg [-c|n]\r\n" as *const u8,
             116,
         );
+    } else if raw_eq(topic_ptr, topic_len, &raw const *b"guest" as *const u8, 5)
+        || raw_eq(topic_ptr, topic_len, &raw const *b"vconsole" as *const u8, 8)
+    {
+        let m: &[u8] = b"  guest - interactive Linux guest console on COM2 (alias: vconsole)\r\n  usage: guest   ('~.' at line start detaches back to this shell)\r\n  note: guest runs busybox sh on ttyS1 - not a getty/login prompt\r\n";
+        shell_write_str(shell_shmem, m.as_ptr(), m.len());
     } else {
         shell_write_str(
             shell_shmem,
@@ -10481,6 +10597,10 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
             &raw const *b"  dmesg [-c|n]  Kernel log ring (last 768B / n lines; -c clears)\r\n" as *const u8,
             66,
         );
+        {
+            let m: &[u8] = b"  guest         Interactive Linux guest console (~. detaches; alias: vconsole)\r\n";
+            shell_write_str(shell_shmem, m.as_ptr(), m.len());
+        }
         shell_write_str(
             shell_shmem,
             &raw const *b"  keys: ^C/^U kill, BS/DEL erase, arrows move, up/down hist, TAB\r\n" as *const u8,
@@ -10575,6 +10695,16 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
         );
         shell_print_u64(shell_shmem, all);
         shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
+    } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"guest" as *const u8, 5)
+        || raw_eq(cmd_ptr, cmd_len, &raw const *b"vconsole" as *const u8, 8)
+    {
+        // Lane-04 interactive guest console — this thread parks inside
+        // SYS_GUEST_RUN for the bounded session (the kernel claims the
+        // COM1 wire via the guest-console telemetry flag; the serial
+        // input driver stands down so host keystrokes reach the guest,
+        // not this queue). '~.' at line start detaches and the packed
+        // session report prints before the prompt returns.
+        shell_guest_console(shell_shmem);
     } else if raw_starts_with(cmd_ptr, cmd_len, &raw const *b"run " as *const u8, 4) {
         let name_ptr = (cmd_ptr as usize + 4) as *const u8;
         let name_len = if cmd_len > 4 { cmd_len - 4 } else { 0 };

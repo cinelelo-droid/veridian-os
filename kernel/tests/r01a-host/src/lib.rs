@@ -7399,6 +7399,10 @@ pub mod uart16550;
 pub mod uart16550_com2;
 pub mod lane04_uart16550_tests;
 pub mod lane04_vmx_com2_tests;
+// Lane 04 (linux-boot): the interactive guest-console machinery —
+// `~.` escape parser, `SYS_GUEST_RUN` session-end classifier, and the
+// u64 report pack — all pure halves mounted through uart16550_com2.
+pub mod lane04_guest_console_tests;
 
 // Lane 04 (linux-boot): shared PIT channel-0 tick accumulator + IRQ0
 // in-service latch (`pit_accum::PitAccum`) — the guest-timer fix from

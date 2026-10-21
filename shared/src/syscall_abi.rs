@@ -349,6 +349,42 @@ pub const SYS_KLOG_READ: u64 = 72;
 /// `SYS_KLOG_READ` flag bit0: drain-only, no copyout.
 pub const KLOG_READ_F_CLEAR: u64 = 1;
 
+// ── Lane-04 host-console guest bridge ────────────────────────────────
+/// `SYS_GUEST_RUN()` — attach the caller to a fresh lane-04 Linux guest
+/// boot and run the interactive COM2 console session. The kernel claims
+/// the physical COM1 wire for the run (the guest-console telemetry flag
+/// tells init's input driver to stand down so the shell does not
+/// double-consume the bytes) and the arch backend drains host keystrokes
+/// through the `~.` escape parser into the guest's emulated COM2
+/// transport ring, mirroring COM2 TX back onto COM1 verbatim so a real
+/// `busybox sh -i` prompt echoes. Returns a packed session report
+/// (reason[0:2] | detach-bit4 | tx[8:31] | rx_guest[32:55]) on session
+/// end — `~.` detach, payload poweroff, quiet-limit, or exit cap — or a
+/// `SYS_ERR_GUEST_*` typed error when the backend refuses to arm. Only
+/// ONE concurrent session; the run is bound to the lane-04 payload
+/// contract (a feature-gated smoke payload, not a general VM verb —
+/// generic `Vm`/`Vcpu` cap flows are the R0.5 ABI).
+pub const SYS_GUEST_RUN: u64 = 73;
+/// Session-end reason codes packed into the `SYS_GUEST_RUN` return.
+pub const GUEST_RUN_END_DETACH: u64 = 0;
+pub const GUEST_RUN_END_POWEROFF: u64 = 1;
+pub const GUEST_RUN_END_QUIET: u64 = 2;
+pub const GUEST_RUN_END_CAP: u64 = 3;
+pub const GUEST_RUN_END_FAULT: u64 = 4;
+/// `SYS_ERR_GUEST_*` — Lane-04 console run refused/failed (allocated at
+/// `MAX-20..`, above every shipped typed-error block).
+/// Unsupported: no lane-04 backend compiled in, or the CPU
+/// virtualization probe fails.
+pub const SYS_ERR_GUEST_UNSUPPORTED: u64 = u64::MAX - 20;
+/// A guest console session is already armed — the bridge is
+/// single-client (one physical COM1 wire).
+pub const SYS_ERR_GUEST_ACTIVE: u64 = u64::MAX - 21;
+/// The lane-04 Linux payload is not built into this image.
+pub const SYS_ERR_GUEST_PAYLOAD: u64 = u64::MAX - 22;
+/// The caller is not on CPU0 — the kernel armed a self-migration and
+/// this value tells the caller to `SYS_YIELD` once and retry.
+pub const SYS_ERR_GUEST_RETRY: u64 = u64::MAX - 23;
+
 /// `SYS_VM_CREATE` backend hint / return encodings.
 pub const VM_BACKEND_AUTO: u64 = 0;
 pub const VM_BACKEND_VMX: u64 = 1;
@@ -597,6 +633,12 @@ pub struct TelemetryData {
     /// `uptime_ticks / 100` approximates wall seconds since scheduler
     /// start. cpu0-only so the count does not scale with -smp.
     pub uptime_ticks: AtomicU64,
+    /// Lane-04 guest console: nonzero while a `SYS_GUEST_RUN` session
+    /// owns the physical COM1 RX stream — the polled COM1 input driver
+    /// stands down (does not drain 0x3f8) for the session so host
+    /// keystrokes route to the guest's emulated COM2, not the shell's
+    /// command queue. Written by the kernel only.
+    pub guest_console_active: AtomicU64,
 }
 
 /// Dynamic scheduling policy rules sent by the AI daemon

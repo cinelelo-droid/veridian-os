@@ -29,6 +29,7 @@ pub fn init_telemetry_page() {
                     core::sync::atomic::AtomicU64::new(0),
                 ],
                 uptime_ticks: core::sync::atomic::AtomicU64::new(0),
+                guest_console_active: core::sync::atomic::AtomicU64::new(0),
             },
         );
     }
@@ -97,6 +98,23 @@ pub fn record_uptime_tick() {
             let ptr = (TELEMETRY_PHYS_FRAME + crate::mm::address::DIRECT_MAP_OFFSET)
                 as *const TelemetryData;
             (*ptr).uptime_ticks.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+}
+
+/// Lane-04 guest console: publish the COM1-wire ownership flag to
+/// ring-3. While nonzero, init's polled COM1 input driver stands down
+/// so host keystrokes route to the guest's emulated COM2 (the
+/// `SYS_GUEST_RUN` drain), not the shell's command queue.
+#[inline]
+pub fn set_guest_console_active(active: bool) {
+    unsafe {
+        if TELEMETRY_PHYS_FRAME != 0 {
+            let ptr = (TELEMETRY_PHYS_FRAME + crate::mm::address::DIRECT_MAP_OFFSET)
+                as *const TelemetryData;
+            (*ptr)
+                .guest_console_active
+                .store(active as u64, Ordering::Release);
         }
     }
 }

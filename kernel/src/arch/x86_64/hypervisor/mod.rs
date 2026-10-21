@@ -63,6 +63,34 @@ pub fn launch_linux_guest_smoke()
     }
 }
 
+/// Lane-04 host-console entry (`SYS_GUEST_RUN`): same backend dispatch
+/// as the smoke run, but the session arms console mode — the
+/// operator's COM1 wire is the host→guest path (escape-parsed, `~.`
+/// detaches) and guest COM2 TX mirrors verbatim back onto it.
+#[cfg(feature = "hypervisor-linux-smoke")]
+pub fn launch_linux_guest_console()
+-> Result<crate::guest_console::GuestConsoleOutcome, HypervisorError> {
+    match probe_auto()?.backend {
+        HypervisorBackendKind::IntelVmx => {
+            crate::arch::x86_64::vmx::launch_linux_guest_console().map_err(HypervisorError::from)
+        }
+        HypervisorBackendKind::AmdSvm => {
+            #[cfg(feature = "hypervisor-svm")]
+            {
+                crate::arch::x86_64::svm::launch_linux_guest_console()
+                    .map_err(HypervisorError::from)
+            }
+            #[cfg(not(feature = "hypervisor-svm"))]
+            {
+                Err(HypervisorError::UnsupportedBackendFeature(
+                    "svm backend not compiled",
+                ))
+            }
+        }
+        HypervisorBackendKind::Unsupported => Err(HypervisorError::UnsupportedCpu),
+    }
+}
+
 #[cfg(feature = "hypervisor-vmx")]
 fn probe_vmx_backend(vendor: CpuVendor) -> Result<HypervisorCapabilities, HypervisorError> {
     let vmx_supported = detect_vmx_support();

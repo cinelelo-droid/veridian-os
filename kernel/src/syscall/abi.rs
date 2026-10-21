@@ -180,6 +180,61 @@ pub const SYS_KLOG_READ: u64 = 72;
 /// `SYS_KLOG_READ` flag bit0: drain-only, no copyout.
 pub const KLOG_READ_F_CLEAR: u64 = 1;
 
+// ── Lane-04 host-console guest bridge (Phase L04-console) ─────────────
+/// `SYS_GUEST_RUN()` — attach the caller to the Linux lane-04 guest
+/// console session. The kernel claims the physical COM1 wire for the
+/// run (the guest-console telemetry flag tells init's input driver to
+/// stand down so the shell does not double-consume the bytes) and the
+/// arch backend drains host keystrokes through the `~.` escape parser
+/// into the guest's emulated COM2 transport ring, mirroring COM2 TX
+/// back onto COM1 verbatim so a real `busybox sh -i` prompt echoes.
+/// Returns a `Lane04GuestRunReport` bit-pack (below) on session end —
+/// detach via `~.`, guest payload poweroff, quiet-limit, or absolute
+/// cap — or a `SYS_ERR_GUEST_*` typed error when the backend refuses
+/// to arm (unsupported, already active, or the run is not permitted
+/// from this context). Only ONE concurrent session; the run is bound
+/// to the lane-04 payload contract (a feature-gated smoke payload, not
+/// a general VM verb — generic `Vm`/`Vcpu` cap flows are the R0.5 ABI).
+pub const SYS_GUEST_RUN: u64 = 73;
+
+/// `Lane04GuestRunReport` bit-pack returned by `SYS_GUEST_RUN` on a
+/// session that armed at all. Layout (all little, u64):
+///   bits  [0:3]  — end reason: 0 = `~.` host detach, 1 = guest
+///                  poweroff/payload exit, 2 = quiet-limit reached,
+///                  3 = absolute session cap, 4 = backend faulted out.
+///   bit   [4]    — session ended via `~.` host detach.
+///   bits  [8:31] — COM2 TX bytes mirrored to host (guest→host).
+///   bits [32:55] — COM2 RX bytes the guest consumed (host→guest).
+/// The counters are the same `Com2Uart` tallies the scripted session's
+/// `com2(tx= rx= drop=)` report prints; `drop` is not packed (the
+/// serial report line already prints it).
+pub const GUEST_RUN_END_DETACH: u64 = 0;
+pub const GUEST_RUN_END_POWEROFF: u64 = 1;
+pub const GUEST_RUN_END_QUIET: u64 = 2;
+pub const GUEST_RUN_END_CAP: u64 = 3;
+pub const GUEST_RUN_END_FAULT: u64 = 4;
+
+/// `SYS_ERR_GUEST_*` — Lane-04 console run refused/failed. Allocated
+/// fresh at `MAX-20..` — above every shipped block so no merge renum
+/// collides with a live caller.
+/// `SYS_ERR_GUEST_UNSUPPORTED`: no lane-04 backend is compiled in or
+/// the CPU virtualization probe fails — the `guest` verb exists but
+/// has no run to hand control to.
+pub const SYS_ERR_GUEST_UNSUPPORTED: u64 = u64::MAX - 20;
+/// `SYS_ERR_GUEST_ACTIVE`: a guest console session is already armed —
+/// the bridge is single-client (one physical COM1 wire) so a second
+/// `SYS_GUEST_RUN` fails fast instead of stealing the wire.
+pub const SYS_ERR_GUEST_ACTIVE: u64 = u64::MAX - 21;
+/// `SYS_ERR_GUEST_PAYLOAD`: the lane-04 Linux payload is not built in
+/// this image (no `lane04-linux` feature / no embedded payload) — the
+/// run cannot start because there is nothing to boot.
+pub const SYS_ERR_GUEST_PAYLOAD: u64 = u64::MAX - 22;
+/// `SYS_ERR_GUEST_RETRY`: the VMCB host state is a per-CPU object owned
+/// by CPU0, and the caller arrived on another core — the kernel armed a
+/// self-migration to CPU0; this value tells the caller to `SYS_YIELD`
+/// once and retry the verb (bounded-retry contract on the init side).
+pub const SYS_ERR_GUEST_RETRY: u64 = u64::MAX - 23;
+
 // ── Lane-07 service liveness ─────────────────────────────────────────
 /// `Tcb::state` probe keyed by TID — `SYS_TCB_STATE(tid)`: RDI = tid →
 /// RAX = the schedulable `ThreadState` discriminant, or `u64::MAX` when

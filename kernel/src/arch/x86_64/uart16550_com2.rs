@@ -378,3 +378,172 @@ pub const fn vmx_uart_irq_entry(com1: (u64, bool), com2: (u64, bool)) -> u64 {
         com1.0
     }
 }
+
+// ─── Lane-04 guest-console escape parser ─────────────────────────────
+//
+// The `~.` detach sequence (ssh/minicom convention): `~` seen at
+// beginning-of-line followed by `.` ends the host-console session.
+// Everything else forwards verbatim to the guest's emulated COM2
+// transport ring. The parser is pure + allocation-free so host tests
+// can mount it; the byte stream it parses is the backend's choice —
+// SVM console mode drains physical COM1 (the `-serial stdio` wire the
+// operator types on) through this parser.
+//
+// Deliberately a 1-byte lookahead only: a `~` at line start is held
+// pending and the *next* byte decides — `.` detaches, anything else
+// emits the literal `~` ahead of it. `~~.` therefore reaches the guest
+// as the literal text `~~.` with no detach — a doubled tilde can never
+// form the escape, matching the escape-tilde intuition.
+
+/// BOL-tracked `~.` parser state.
+#[derive(Debug, Clone, Copy)]
+pub struct GuestEscape {
+    /// The next byte sits at line start — true initially and after
+    /// every `\r`/`\n` that reaches the guest.
+    bol: bool,
+    /// A `~` at line start is held pending: the next byte decides
+    /// between the `.` detach and a literal `~` + byte forward.
+    tilde_pending: bool,
+}
+
+/// One host byte's parse result.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EscapeDecision {
+    /// Bytes to forward to the guest (0, 1, or 2 — a pending `~` that
+    /// resolved literal emits its tilde ahead of the current byte).
+    pub emit: [u8; 2],
+    /// Valid prefix length of `emit`.
+    pub emit_len: usize,
+    /// The `~.` sequence completed — the caller ends the session
+    /// without forwarding anything further.
+    pub detach: bool,
+}
+
+impl GuestEscape {
+    pub const fn new() -> Self {
+        Self {
+            bol: true,
+            tilde_pending: false,
+        }
+    }
+
+    /// Parse one host byte. The caller maps `emit[..emit_len]` onto
+    /// `Com2Uart::push_rx` and ends the session on `detach`.
+    pub fn feed(&mut self, byte: u8) -> EscapeDecision {
+        if self.tilde_pending {
+            self.tilde_pending = false;
+            if byte == b'.' {
+                return EscapeDecision {
+                    emit: [0; 2],
+                    emit_len: 0,
+                    detach: true,
+                };
+            }
+            // Literal tilde: it forwards ahead of this byte, and the
+            // byte itself still updates line-start (a `~\n` re-arms
+            // BOL so `~\n~.` still detaches).
+            self.bol = byte == b'\n' || byte == b'\r';
+            return EscapeDecision {
+                emit: [b'~', byte],
+                emit_len: 2,
+                detach: false,
+            };
+        }
+        if self.bol && byte == b'~' {
+            self.tilde_pending = true;
+            return EscapeDecision {
+                emit: [0; 2],
+                emit_len: 0,
+                detach: false,
+            };
+        }
+        self.bol = byte == b'\n' || byte == b'\r';
+        EscapeDecision {
+            emit: [byte, 0],
+            emit_len: 1,
+            detach: false,
+        }
+    }
+}
+
+impl Default for GuestEscape {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+// ─── Lane-04 guest-console session report (pure half) ────────────────
+//
+// The `GUEST_RUN_END_*` reason codes, the outcome struct both backends
+// fill, the end-reason classifier, and the u64 pack `SYS_GUEST_RUN`
+// returns to the shell — all allocation-free and dependency-free so the
+// host suite mounts them through this file. The public-ABI twins live
+// in `syscall/abi.rs` + `shared/src/syscall_abi.rs`; `guest_console.rs`
+// pins the parity with compile-time asserts.
+
+/// `~.` host detach — the operator asked for the shell back.
+pub const GUEST_RUN_END_DETACH: u64 = 0;
+/// Guest payload poweroff / payload-declared done.
+pub const GUEST_RUN_END_POWEROFF: u64 = 1;
+/// Interactive-session quiet window elapsed (COM2 silent).
+pub const GUEST_RUN_END_QUIET: u64 = 2;
+/// Absolute session/exit cap reached.
+pub const GUEST_RUN_END_CAP: u64 = 3;
+/// Backend stopped for a backend reason (bad exit, fault, entry fail).
+pub const GUEST_RUN_END_FAULT: u64 = 4;
+
+/// Outcome of one `SYS_GUEST_RUN` session — what the SVM/VMX backends
+/// report back and what `pack_report` folds into the syscall's u64
+/// return. The unsaturated authoritative counters ride the
+/// `[GCONS] exit` serial line alongside it.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct GuestConsoleOutcome {
+    /// One of `GUEST_RUN_END_*`.
+    pub end_reason: u64,
+    /// `~.` escape drove the detach (mirrors bit 4 of the pack).
+    pub detached: bool,
+    /// COM2 bytes the guest transmitted (mirrored to host COM1).
+    pub com2_tx: u64,
+    /// COM2 bytes the guest consumed from its RBR (host→guest).
+    pub com2_rx_guest: u64,
+    /// Host→guest bytes dropped at a full transport ring.
+    pub com2_dropped: u64,
+}
+
+/// Pack the outcome into the `SYS_GUEST_RUN` return word.
+///
+/// Layout (u64):
+///   bits [0:3]  — end reason (`GUEST_RUN_END_*`)
+///   bit  [4]    — session ended via `~.` host detach
+///   bits [8:31] — COM2 TX bytes (guest→host), saturated at 0xFF_FFFF
+///   bits[32:55] — COM2 RX bytes consumed by the guest (host→guest),
+///                 saturated at 0xFF_FFFF
+pub fn pack_report(outcome: &GuestConsoleOutcome) -> u64 {
+    (outcome.end_reason & 0x7)
+        | ((outcome.detached as u64) << 4)
+        | ((outcome.com2_tx.min(0x00FF_FFFF)) << 8)
+        | ((outcome.com2_rx_guest.min(0x00FF_FFFF)) << 32)
+}
+
+/// Small end-reason classifier shared by both backends — kept pure so
+/// SVM and VMX report identical `GUEST_RUN_END_*` semantics from the
+/// same inputs and host tests can mount it.
+pub const fn classify_end_reason(
+    detached: bool,
+    payload_done: bool,
+    session_armed: bool,
+    quiet_deadline_hit: bool,
+    cap_hit: bool,
+) -> u64 {
+    if detached {
+        GUEST_RUN_END_DETACH
+    } else if payload_done {
+        GUEST_RUN_END_POWEROFF
+    } else if session_armed && quiet_deadline_hit {
+        GUEST_RUN_END_QUIET
+    } else if cap_hit {
+        GUEST_RUN_END_CAP
+    } else {
+        GUEST_RUN_END_FAULT
+    }
+}
