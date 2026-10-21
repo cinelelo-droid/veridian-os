@@ -2821,20 +2821,44 @@ fn fail_dead_ipc_peers(dying_idx: usize) {
                     if entry.tcb.reply_thread == Some(dying_idx) {
                         entry.tcb.reply_thread = None;
                     }
+                    // L07 hardening: the `reply_server` pin is
+                    // wait-instance authority — a still-live
+                    // BlockedOnReceive entry whose pin names the dead
+                    // server IS a reply-waiter on it. The saved frame is
+                    // only the fast result channel: a LIVE non-CALL frame
+                    // still carves out the residue case (e.g. a server's
+                    // own migration park holding a cleared caller-side
+                    // pin — not waiting on this server, never failed out
+                    // of its wait), but a frame that cannot be decoded
+                    // (== 0, never published for this wait) cannot
+                    // disprove the pairing. Fail closed and wake on the
+                    // pin instead of leaving the entry in an unowned
+                    // BlockedOnReceive forever.
                     let reply_waiter = !entry.tcb.dying
                         && entry.tcb.state == ThreadState::BlockedOnReceive
-                        && entry.tcb.syscall_frame != 0
-                        && unsafe {
-                            (*(entry.tcb.syscall_frame
-                                as *const crate::syscall::abi::SyscallFrame))
-                                .rax
-                                == crate::syscall::abi::SYS_CALL
+                        && {
+                            let f = entry.tcb.syscall_frame;
+                            f == 0
+                                || unsafe {
+                                    (*(f as *const crate::syscall::abi::SyscallFrame)).rax
+                                        == crate::syscall::abi::SYS_CALL
+                                }
                         };
                     if reply_waiter {
-                        unsafe {
-                            (*(entry.tcb.syscall_frame
-                                as *mut crate::syscall::abi::SyscallFrame))
-                                .rax = crate::syscall::abi::SYS_ERR_IPC_PEER_DEAD;
+                        // TCB-side channel first: both SYS_CALL
+                        // reply-wait resumes consume `pending_send_error`
+                        // before reading frame.rax, so the typed failure
+                        // lands even when the frame write below cannot
+                        // (frame unreachable for this wait).
+                        entry.tcb.pending_send_error =
+                            Some(crate::syscall::abi::SYS_ERR_IPC_PEER_DEAD);
+                        let f = entry.tcb.syscall_frame;
+                        if f != 0 {
+                            let fr =
+                                unsafe { &mut *(f as *mut crate::syscall::abi::SyscallFrame) };
+                            if fr.rax == crate::syscall::abi::SYS_CALL {
+                                fr.rax = crate::syscall::abi::SYS_ERR_IPC_PEER_DEAD;
+                            }
                         }
                         Some(entry.tcb.generation)
                     } else {

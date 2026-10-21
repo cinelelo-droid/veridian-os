@@ -971,7 +971,7 @@ mod tests {
             "the reply-waiter sweep exists"
         );
         let sweep = sched.find("fn fail_dead_ipc_peers(").unwrap();
-        let sweep_body = &sched[sweep..sweep + 4000];
+        let sweep_body = &sched[sweep..sweep + 7000];
         assert!(
             sweep_body.contains("entry.tcb.reply_server == Some(dying_idx)"),
             "the sweep finds callers bound to the dead thread"
@@ -1049,6 +1049,258 @@ mod tests {
         assert!(
             irq.contains("SendResult::PeerDead"),
             "fault-report path must not queue onto a dead handler endpoint"
+        );
+    }
+
+    /// Faulted is not dead — the wedge-window model. `model_fault_park`
+    /// is deliberately a no-op on IPC state: a crashed thread keeps its
+    /// server mark, its queued senders, and its reply links (a
+    /// fault-reply can still resume it, so the IPC pairing is real).
+    /// The typed failure is keyed to `SYS_TCB_DELETE` — reaping the
+    /// parked thread — never to the fault itself.
+    fn model_fault_park(_svc: u64, _eps: &mut [&mut ModelEndpoint]) -> Vec<u64> {
+        Vec::new() // no wake edge exists while the fault is survivable
+    }
+
+    /// A service that CRASHES mid-request parks Faulted, not dead: its
+    /// callers stay blocked through the wedge window BY DESIGN (the
+    /// fault is survivable), and a fresh sender still queues behind it —
+    /// the endpoint is not latched until the server thread is reaped.
+    /// `SYS_TCB_DELETE` on the Faulted thread is the failing event: the
+    /// same sweep wakes every blocked caller with the typed error.
+    #[test]
+    fn model_faulted_service_wedges_until_reaped() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        const SVC: u64 = 90;
+        let mut ep = ModelEndpoint::default();
+        assert!(matches!(ep.receive(SVC), Io::Queued));
+        assert!(matches!(ep.send(11), Io::Delivered)); // caller -> reply-wait
+        assert!(matches!(ep.send(12), Io::Queued)); // caller -> send queue
+        let mut links = vec![(11u64, SVC)];
+
+        // The crash edge runs NO drain — nothing wakes while the faulted
+        // thread is still a live TCB. A caller arriving in the window
+        // queues: the endpoint is not dead-latched.
+        assert!(
+            model_fault_park(SVC, &mut [&mut ep]).is_empty(),
+            "fault edge alone wakes nobody — the wedge window"
+        );
+        assert!(
+            matches!(ep.send(13), Io::Queued),
+            "callers still queue behind a faulted-but-live server"
+        );
+        assert!(!ep.server_dead);
+
+        // The reap is the failing event: pre-fault reply-waiter, the
+        // queued sender, AND the in-window arrival all wake typed.
+        let mut woken = Vec::new();
+        model_delete_thread(SVC, &mut links, &mut [&mut ep], &mut woken);
+        assert_eq!(
+            woken,
+            vec![(11, ERR_PEER_DEAD), (12, ERR_PEER_DEAD), (13, ERR_PEER_DEAD)],
+            "reaping the faulted service wakes every blocked caller"
+        );
+        assert!(ep.server_dead, "endpoint latches once the mark dies");
+    }
+
+    /// Kernel pin for the wedge window: the unhandled-ring-3 fault path
+    /// parks the thread Faulted WITHOUT running any IPC drain — no
+    /// `fail_dead_ipc_peers`, no `remove_thread_from_ipc_queues`, no
+    /// endpoint drain. The waiters' failure is keyed to the later reap.
+    #[test]
+    fn kernel_faulted_park_runs_no_ipc_drain() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let irq = read_src("kernel/src/arch/x86_64/interrupts.rs");
+        let f = irq
+            .find("fn park_unhandled_user_thread(")
+            .expect("unhandled-fault park exists");
+        let body = &irq[f..f + 2600];
+        assert!(
+            body.contains("ThreadState::Faulted"),
+            "the unhandled ring-3 fault parks the thread Faulted"
+        );
+        for drain in [
+            "fail_dead_ipc_peers",
+            "remove_thread_from_ipc_queues",
+            "dead_server_drain",
+            "reply_server = None",
+        ] {
+            assert!(
+                !body.contains(drain),
+                "faulted park must NOT run {} — the wedge window is by design",
+                drain
+            );
+        }
+        // And the delete sweep it defers to does exist.
+        let sched = read_src("kernel/src/sched/scheduler.rs");
+        assert!(
+            sched.contains("fn fail_dead_ipc_peers(dying_idx: usize)"),
+            "the reap-time peer failure exists"
+        );
+    }
+
+    /// The reply-waiter sweep's wake gate: the `reply_server` pin is the
+    /// wait-instance authority. A saved frame that still decodes a LIVE
+    /// non-CALL syscall carves out the residue case (a server's own
+    /// migration park holding a cleared caller-side pin is NOT waiting
+    /// on the dead server); a frame that cannot be decoded cannot
+    /// disprove the pairing, so the gate fails CLOSED into the wake.
+    /// The sweep stamps the TCB-side `pending_send_error` channel
+    /// unconditionally so the typed failure lands even when the frame
+    /// write cannot — both SYS_CALL reply-wait resumes consume it
+    /// before reading frame.rax.
+    #[test]
+    fn kernel_reply_waiter_sweep_wakes_on_the_pin() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let sched = read_src("kernel/src/sched/scheduler.rs");
+        let f = sched
+            .find("fn fail_dead_ipc_peers(")
+            .expect("sweep exists");
+        let body = &sched[f..f + 7000];
+        let pin_pos = body
+            .find("entry.tcb.reply_server == Some(dying_idx)")
+            .expect("sweep finds callers bound to the dead thread");
+        let gate = body.find("let reply_waiter =").expect("wake gate exists");
+        assert!(
+            pin_pos < gate,
+            "the pin is matched before the wake gate evaluates it"
+        );
+        let gate_body = &body[gate..gate + 4200];
+        assert!(
+            gate_body.contains("f == 0"),
+            "an unreachable frame must fail CLOSED into the wake"
+        );
+        assert!(
+            gate_body.contains("== crate::syscall::abi::SYS_CALL"),
+            "a live non-CALL frame still carves out the residue case"
+        );
+        assert!(
+            gate_body.contains("entry.tcb.pending_send_error")
+                && gate_body.contains("Some(crate::syscall::abi::SYS_ERR_IPC_PEER_DEAD)"),
+            "the TCB-side error channel is stamped unconditionally"
+        );
+        assert!(
+            gate_body.contains("if f != 0"),
+            "the frame.rax stamp is conditional on a readable frame"
+        );
+    }
+
+    /// Both SYS_CALL reply-wait resumes — the delivered-receiver arm and
+    /// the chained reply_recv arm — consume `pending_send_error` BEFORE
+    /// reading frame.rax: that is the channel the delete sweep stamps
+    /// when the saved frame cannot be written, so a resume that skipped
+    /// it could strand the typed error and hand back the live syscall
+    /// number. The queued-sender and plain-SEND resumes already consume
+    /// it; the reply-wait resumes must match.
+    #[test]
+    fn kernel_call_reply_wait_resumes_consume_pending_send_error() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let sc = read_src("kernel/src/syscall/mod.rs");
+        let flat: String = sc.chars().filter(|c| !c.is_whitespace()).collect();
+        // A reply-wait resume ends the rendezvous by reading the reply
+        // out of frame.rax (`break 'rendezvous ... read_volatile`). The
+        // receiver-side resumes consume `take_pending_ipc` and never
+        // `break 'rendezvous`, so the marker pair selects exactly the
+        // SYS_CALL reply-wait arms.
+        let mut cursor = 0usize;
+        let mut reply_resumes = 0usize;
+        while let Some(off) = sc[cursor..].find("block_current(ThreadState::BlockedOnReceive)") {
+            let pos = cursor + off;
+            let window = &sc[pos..(pos + 3000).min(sc.len())];
+            if let Some(read) = window.find("read_volatile(&frame.rax)") {
+                let prefix = &window[..read];
+                if prefix.contains("break 'rendezvous") {
+                    assert!(
+                        prefix.contains("pending_send_error.take()"),
+                        "BlockedOnReceive resume at byte {} must consume pending_send_error \
+                         before the reply read",
+                        pos
+                    );
+                    reply_resumes += 1;
+                }
+            }
+            cursor = pos + 1;
+        }
+        assert!(
+            reply_resumes >= 2,
+            "expected both SYS_CALL reply-wait resumes pinned, found {}",
+            reply_resumes
+        );
+        // Whole-file sanity: the consume exists on every result-taking
+        // resume shape (SEND resume, CALL queued arm, 2 reply-wait arms).
+        assert!(
+            flat.matches("pending_send_error.take()").count() >= 4,
+            "pending_send_error must be consumed on all four IPC send/call resumes"
+        );
+    }
+
+    /// The QEMU half of the wedge audit lives in init: caller A is left
+    /// reply-waiting on the service (HOLD parks it mid-request, CRASH
+    /// faults it), caller B queues on the endpoint, and the kill/reap
+    /// must surface SYS_ERR_IPC_PEER_DEAD to both — never a silent hang
+    /// (a regression resolves to the armed deadline's SYS_ERR_IPC_TIMEOUT
+    /// instead, which the fixture reports as a distinct FAIL).
+    #[test]
+    fn init_fixture_proves_midrequest_death() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let main = read_src("init/src/main.rs");
+
+        // The service understands both leave-the-caller-blocked verbs:
+        // HOLD parks it on a dead-letter endpoint without replying;
+        // CRASH executes ud2 (ring-3 #UD -> Faulted park, not delete).
+        let svc = main
+            .find("fn l07_service_entry()")
+            .expect("fixture service exists");
+        let svc_body = &main[svc..svc + 5600];
+        assert!(svc_body.contains("L07_MID_HOLD_MAGIC"), "HOLD verb");
+        assert!(svc_body.contains("l07_recv_deadline(L07_MID_HOLD_ENDPOINT_SLOT"));
+        assert!(svc_body.contains("L07_MID_CRASH_MAGIC"), "CRASH verb");
+        assert!(svc_body.contains("\"ud2\""), "the crash is a real ring-3 fault");
+
+        let f = main
+            .find("fn validate_midrequest_kill(")
+            .expect("mid-request fixture exists");
+        let body = &main[f..f + 22_000];
+        let pos = |needle: &str| body.find(needle).unwrap_or_else(|| panic!("missing {needle}"));
+
+        // Phase A order: arm -> kill -> both waiters failed typed.
+        let park = pos("both callers parked mid-request (pre-kill)");
+        let kill = pos("tcb_delete_reap(L07_SVC_TCB_SLOT)");
+        let a_dead = pos("reply-waiter -> SYS_ERR_IPC_PEER_DEAD");
+        let b_dead = pos("queued caller -> SYS_ERR_IPC_PEER_DEAD");
+        let phase_a = pos("phase A (mid-request delete) PASS");
+        assert!(
+            park < kill && kill < a_dead && a_dead < b_dead && b_dead < phase_a,
+            "phase A: park -> delete -> reply-waiter PEER_DEAD -> queued PEER_DEAD -> PASS"
+        );
+        // Reconnect semantic: the pre-kill cached cap answers post-respawn
+        // (endpoint object reopened) before phase B runs.
+        let reopen = pos("pre-kill cached cap answered post-respawn (endpoint reopened)");
+        assert!(phase_a < reopen, "cached-cap reopen is proven between phases");
+        // Phase B order: crash parks Faulted -> wedge window observed ->
+        // reap -> both waiters failed typed.
+        let wedge = pos("faulted server: callers still blocked (wedge window, reap required)");
+        let reap = body.rfind("tcb_delete_reap(L07_SVC_TCB_SLOT)").unwrap();
+        let a2_dead = pos("post-reap reply-waiter -> SYS_ERR_IPC_PEER_DEAD");
+        let b2_dead = pos("post-reap queued caller -> SYS_ERR_IPC_PEER_DEAD");
+        let pass = pos("[L07-MID] mid-request kill PASS");
+        assert!(
+            reopen < wedge && wedge < reap && reap < a2_dead && a2_dead < b2_dead && b2_dead < pass,
+            "phase B: reopen -> wedge window -> reap -> both PEER_DEAD -> PASS"
+        );
+        // Caller deadlines are the tripwire, not the mechanism: armed so
+        // a wedged waiter still resolves to SYS_ERR_IPC_TIMEOUT.
+        assert!(main.contains("l07_call_deadline(cap, magic, 5_000_000)"));
+        assert!(main.contains("l07_call_deadline(cap, L07_CALL_MAGIC, 5_000_000)"));
+        // The fixture runs inside the lifecycle validation, after PASS —
+        // same service instance, same endpoint object.
+        let lc = main
+            .find("fn validate_service_lifecycle()")
+            .expect("lifecycle fixture");
+        let lc_body = &main[lc..lc + 18_000];
+        assert!(
+            lc_body.contains("validate_midrequest_kill(svc_cap)"),
+            "the mid-request fixture runs on the lifecycle's live service"
         );
     }
 }

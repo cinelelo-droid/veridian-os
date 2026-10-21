@@ -61,6 +61,23 @@ $repo = Split-Path -Parent (Split-Path -Parent (
         '[L07] respawn re-register + call OK',
         '[L07] supervisor deregister OK; dead-name lookup -> not-found',
         '[L07] lifecycle PASS',
+        # L07-MID: callers still blocked ON the service when it dies -
+        # phase A deletes mid-request (reply-waiter + queued sender must
+        # both wake SYS_ERR_IPC_PEER_DEAD), then the respawned endpoint
+        # must answer the PRE-KILL cached cap (object-level reopen, no
+        # re-resolve), then phase B crashes the service (ud2 -> Faulted
+        # park): waiters stay blocked through the documented wedge window
+        # and the supervisor reap delivers the typed failure.
+        '[L07-MID] both callers parked mid-request (pre-kill)',
+        '[L07-MID] service deleted mid-request',
+        '[L07-MID] reply-waiter -> SYS_ERR_IPC_PEER_DEAD',
+        '[L07-MID] queued caller -> SYS_ERR_IPC_PEER_DEAD',
+        '[L07-MID] phase A (mid-request delete) PASS',
+        '[L07-MID] pre-kill cached cap answered post-respawn (endpoint reopened)',
+        '[L07-MID] faulted server: callers still blocked (wedge window, reap required)',
+        '[L07-MID] post-reap reply-waiter -> SYS_ERR_IPC_PEER_DEAD',
+        '[L07-MID] post-reap queued caller -> SYS_ERR_IPC_PEER_DEAD',
+        '[L07-MID] mid-request kill PASS',
         "[init] Found and spawning 'llm_agent.elf'",
         '[llm_agent] Heap initialized',
         '[vision_agent] Booting',
