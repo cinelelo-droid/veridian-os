@@ -4,10 +4,22 @@ Lane-06 stall watchdog — QEMU -smp 4 evidence run
 Source: tools/stallwatch-evidence.py (socket COM1 transcript ->
 target/ci/stallwatch-evidence.serial.log). Kernel built with
 -KernelFeatures l04-stall-dump (born armed, banner at first BSP tick).
-TCG host shared with 4 other lane QEMU runs.
+TCG host shared with other lane QEMU runs.
 
-VERDICT: PASS — both stall classes produced coherent bounded dumps;
-table-busy fallbacks exercised on live locks; console recovered.
+ROUND-4 UPDATE (llm_worker flood fix): the earlier round claimed a ~35 s
+"real starvation" window. Instrumented dumps (ac=/pri=/dc= fields) proved
+the console was NEVER unschedulable — it polled and dispatched every
+~5 ms local tick even mid-flood (pri 144 beats the 128-band workers on
+every pick). The real flood mechanism was llm workers yield-spinning on
+JOB_GENERATION at 100% CPU between jobs, scattered across all cpus
+because the post-start set_affinity silently failed on blocked threads.
+The r4 remedy: workers park on the per-job start_notif doorbell (already
+signaled once per job by signal_workers) instead of spinning, and
+affinity is applied while the TCB is Inactive — a per-worker bit from
+AP_CPU_MASK, so the three workers spread 1:1 across APs.
+
+VERDICT: PASS — gate answered sub-second on first send under a live
+bench_256 flood; workers verifiably parked; console recovered.
 
 Timeline (verbatim transcript excerpts)
 ---------------------------------------
@@ -16,90 +28,101 @@ Born-armed banner (first BSP tick after arm):
 
     [WATCHDOG] stallwatch armed thr=1500t redump=500t maxdumps=10
 
-(1) REAL starvation — the llm_agent CPU-flood starved COM1 for ~35 s
-    mid-boot (seq froze at useq=18266 while irq= kept climbing:
-    machine alive, console silent — the wedge class this diagnoses).
-    Auto-dumps n=1..6 at the 500-tick redump cadence; first dump:
+(1) Boot-phase benign silence — auto-dumps n=1..9 while the console had
+    legitimately nothing to print (pre-prompt, useq frozen at 11354):
 
-    veridian> [WATCHDOG] stall-dump a n=1 tick=5078 useq=18266 quiet=1500 irq=21956 ser=.. mdrop=0
-    [WATCHDOG] q0 cur=10 idle=0 ready=1 lt=0x00000000006bd961 prog=0x00000000000003e8
-    [WATCHDOG] q1 table busy
-    [WATCHDOG] q2 cur=9 idle=2 ready=2 lt=0x0000000000407401 prog=0x00000000000003e8
-    [WATCHDOG] q3 table busy
-    [WATCHDOG] t0 tid=0x0000000000000001 gen=0x0000000000000001 st=1 dy=0 pb=- nb=- pr=- nr=- nbits=0x0000000000000000 sf=0x0000000000000000 ktop=0xffffffff80914000 srsp=0xffff80000c9c52a8 pipc=0 rt=- swp=- on=- mig=0 dl=0x0000000000000000 "idle0"
+    [WATCHDOG] stall-dump a n=1 tick=1854 useq=11354 quiet=1500 irq=9978 ser=.. mdrop=0
     ...
-    [WATCHDOG] t9 tid=0x0000000000000010 gen=0x000000000000000a st=1 dy=0 pb=- nb=- pr=- nr=16 nbits=0x0000000000000000 sf=0xffffffff80b5cf80 ktop=0xffffffff80b5d000 srsp=0xffffffff80b5ae08 pipc=0 rt=6 swp=2 on=2 mig=0 dl=0x0000000000000000 "tcb-child"
-    [WATCHDOG]   fr t9 rax=0x0000000000010000 rsi=0x0000000000000246 rdi=0x000000000000007e rip=0x000000000000001b ursp=0x0000000000010212
-    ...
-    [WATCHDOG] done auto=1 man=0 tick=5078
+    [WATCHDOG] done auto=9 man=0
 
-    'q1 table busy' / 'q3 table busy' and '[WATCHDOG] table busy t108'
-    (n=2) are the try_lock fallback firing on live contended locks —
-    reported, never spun. 'fr' rows decode parked SyscallFrames only
-    when the saved pointer lands inside the thread's own stack window
-    (idle threads sf=0 are skipped; t9 shows swp=2 on=2 mid-switch).
+    The watchdog still cannot distinguish "starved" from "nothing to
+    say" — early-boot quiet windows dump as designed.
 
-(2) INDUCED stall — 'stallwatch mute 100 1800' scheduled COM1 silence
-    [+1 s, +19 s); 'echo MUTE-CANARY' was typed ~1 s into the window —
-    its echo AND reply were dropped (MUTE-CANARY appears NOWHERE in the
-    transcript; mdrop=41 accounts for the dropped bytes). The dump's
-    raw-OUTB records still landed inside the silence:
+(2) llm_agent spawn + doorbell-dispatched SMP jobs — the flood is GONE:
 
-    stallwatch: armed=1 muted=0 dumps=6 mdrop=0
-    veridian> stallwatch mute 100 1800
+    [INIT] agent llm_agent spawned
+    [llm_worker] started   (x3)
+    [llm_agent] SMP workers online: 3
+    [llm_agent] SMP INT4 scalar start
+    [llm_worker] job (x3) / [llm_worker] done (x3)
+    [llm_agent] worker done bits=7
+    [llm_agent] smp_f32 backend=smp_scalar ... SMP f32 validation OK
+    [llm_agent] smp_int4 backend=smp_scalar ... SMP INT4 validation OK
+    [llm_agent] bench_256 matmul start
+
+    Worker parking verified in the dump rows: t10/t11/t12 all
+    st=5 (BlockedOnNotification) with dc=7/6/6 — a handful of
+    dispatches total, versus thousands of yield-spin dispatches per
+    window before the fix. Assigned cpus: ac=1, ac=2, ac=3 — the
+    pre-start per-worker affinity held (round-robin placement had
+    scattered creation across all cpus).
+
+(3) THE GATE UNDER THE FLOOD — every step first-attempt, sub-second:
+
+    [drv] >> stallwatch              -> status reply latency: 0.6s
+    [drv] >> stallwatch mute 100 1800
+    [drv] >> echo MUTE-CANARY        -> dropped (mdrop=41 counted)
+    [drv] mute lifted seen: True
+    [drv] >> stallwatch              -> post-mute status latency: 0.1s
+    [drv] >> stallwatch off          -> armed=0 confirmed
+    [drv] >> stallwatch on           -> armed=1 confirmed
+    [drv] >> stallwatch dump         -> [WATCHDOG] stall-dump m n=11 ... done
+    [drv] >> echo still-alive        -> still-alive latency: 0.7s ok=True
+
+    Compare the pre-fix baseline: the first gate reply historically
+    needed ~25 s retry windows during a ~35 s COM1-quiet span.
+
+(4) Mid-bench queue state (auto-dump n=10, bench_256 running on cpu0):
+
+    [WATCHDOG] stall-dump a n=10 tick=12947 useq=18198 quiet=1500 irq=54661 ser=.. mdrop=0
+    [WATCHDOG] q0 cur=9 idle=0 ready=1 top=0 ...        (llm main + idle only)
+    [WATCHDOG] q1 cur=6 idle=1 ready=1 top=1 ...
+    [WATCHDOG] q2 cur=2 idle=2 ready=0 top=- ...        (idle core)
+    [WATCHDOG] q3 cur=17 idle=3 ready=1 top=3 ...
+    [WATCHDOG] t10 ... st=5 ... ac=1 pri=128 dc=7       (worker 0: parked)
+    [WATCHDOG] t11 ... st=5 ... ac=2 pri=128 dc=6       (worker 1: parked)
+    [WATCHDOG] t12 ... st=5 ... ac=3 pri=128 dc=6       (worker 2: parked)
+    [WATCHDOG] t14 ... st=5 ... ac=1 pri=144 dc=664     (console: healthy poll cadence)
+    [WATCHDOG] done auto=10 man=0
+
+    cpu0 runs the scalar bench with an otherwise empty queue; no
+    spin-churn anywhere. The console polls on its own core.
+
+(5) Induced mute + recovery + manual dump — unchanged semantics:
+
     stallwatch: muting COM1 in 100t for 1800t
-    veridian> [WATCHDOG] stall-dump a n=7 tick=9525 useq=18412 quiet=1500 irq=37878 ser=.. mdrop=41
-    [WATCHDOG] q0 cur=10 idle=0 ready=2 lt=0x0000000000afb091 prog=0x00000000000003e8
-    [WATCHDOG] q1 table busy
-    [WATCHDOG] q2 table busy
-    [WATCHDOG] q3 cur=17 idle=3 ready=1 lt=0x0000000000d0f430 prog=0x00000000000003e8
-    ...
-    [WATCHDOG] table busy t138
-    [WATCHDOG] done auto=7 man=0 tick=9525
     stallwatch: mute lifted d=41
-    [WATCHDOG] stall-dump a n=8 tick=10025 useq=18412 quiet=2000 irq=39705 ser=.. mdrop=41
-    ...
-    [WATCHDOG] stall-dump a n=9 tick=10525 useq=18412 quiet=2500 irq=41408 ser=.. mdrop=41
-    ...
-    [WATCHDOG] done auto=9 man=0 tick=10525
-
-    'stallwatch: mute lifted d=41' — the deliberately unbracketed
-    recovery marker (survives the scripted-shell tag-strip).
-
-(3) Runtime arm surface + manual dump + console recovery:
-
-    stallwatch
-    stallwatch: armed=1 muted=0 dumps=9 mdrop=41
-    veridian> stallwatch off
-    stallwatch: armed=0 muted=0 dumps=9 mdrop=41
-    veridian> stallwatch on
-    stallwatch: armed=1 muted=0 dumps=9 mdrop=41
-    veridian> stallwatch dump
-    stallwatch: snapshot -> COM1
-    [WATCHDOG] stall-dump m n=10 tick=11717 useq=18647 quiet=0 irq=45532 ser=H. mdrop=41
-    ...
-    [WATCHDOG] done auto=9 man=1 tick=11717
-    stallwatch: armed=1 muted=0 dumps=10 mdrop=41
+    stallwatch: armed=1 muted=0 dumps=11 mdrop=41
     veridian> echo still-alive
     still-alive
-    veridian>
 
-    'ser=H.' — SERIAL was held at dump time; is_locked() sampled and
-    reported, never acquired (dump still emitted via raw outb).
-    'man=1' — manual dumps counted separately, auto budget intact.
+Residual limitations (honest)
+-----------------------------
 
-Bounded-output check: every dump = header + <=4 queue rows + <=18
-thread rows + frame rows + done < MAX_DUMP_LINES (96); no truncation
-footer needed at this population; MAX_DUMPS=10 caps the auto budget.
+* The watchdog still cannot separate "starved" from "nothing to print":
+  early-boot and inter-command quiet windows dump as designed.
+* Registry-spawn flake: a >1 s lookup reply at boot made init declare
+  "registry lookup timed out" and skip llm_agent (observed twice).
+  require_registry now retries timeouts boundedly (3 x 1 s) — a live
+  slow registry is no longer classified dead.
+* When a dependent agent IS skipped, vision_agent's registry re-poll
+  storm floods COM1 with [registry] lines and once buried the shell
+  prompt entirely — a different starvation class, out of scope.
+* kernel set_affinity still refuses blocked threads; the userspace
+  Inactive-time pin is the working path. A deferred-migration kernel
+  arm remains future work.
+* The console is not explicitly pinned — it rides spawn placement;
+  priority 144 + bounded polls keep it serviceable regardless (proven
+  by dc= counters under load).
+* bench_256 may still be in flight when the driver stops QEMU — the
+  bench is a soak, not a gate.
 
 Companion regression leg (unarmed default build):
     ci-boot-smoke.ps1 -NoLock -Smp 1 -BuildTimeoutSec 900 -QemuTimeoutSec 300
     => PASS 11/11 ordered markers in 11.6 s; zero '[WATCHDOG]' bytes in
     the serial log — unconditional heartbeat/bookkeeping invisible.
 
-Gate row: 'stallwatch' profile (Advisory — scripted-shell suite of 83
-steps precedes the watchdog steps; first wiring run died on the
-pre-existing lane-13 'kill refused (thread busy/mid-switch)' flake at
-step 11/83, before any watchdog step — recipe Expects fixed in-tree:
-mute -> 'muting COM1' notice (status can never land inside its own
-window), final 'stallwatch' -> 'mute lifted' recovery marker).
+Host tests: kernel/tests/r01a-host/src/lane06_sched_flood.rs — 5 source
+pins locking the doorbell-wait loop, publish->signal ordering,
+Inactive-time per-worker affinity, cpu0 exclusion, and the bounded
+registry timeout retry. Suite: 2124 passed / 0 failed (plus 19 doctests).

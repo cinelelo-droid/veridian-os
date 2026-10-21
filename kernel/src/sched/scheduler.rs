@@ -210,6 +210,20 @@ impl ReadyQueue {
 /// Core-local run queue state.
 pub const MAX_TIMERS: usize = 256;
 
+/// LANE-06 starvation forensics: head index of this queue's highest
+/// non-empty ready list — exactly the thread `pick_next_inner` would
+/// try first. The stall dump prints it as `qN top=` so a starved
+/// waiter's placement is self-describing: linked-and-losing shows the
+/// competitor, ghost-Ready shows nobody.
+pub(crate) fn highest_ready_head(q: &CoreQueue) -> Option<usize> {
+    for pri in (0..NUM_PRIORITIES).rev() {
+        if q.ready[pri].head.is_some() {
+            return q.ready[pri].head;
+        }
+    }
+    None
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TimerEvent {
     pub deadline: u64,
@@ -4104,6 +4118,15 @@ pub fn ensure_fpu_saved(thread_idx: usize, cpu_id: usize) -> bool {
 
 pub static mut LAST_SWITCHED_OUT: [Option<usize>; CORE_QUEUE_COUNT] = [None; CORE_QUEUE_COUNT];
 
+/// LANE-06 starvation forensics: per-thread dispatch counter, bumped in
+/// `execute_switch` for every successful `switch_to` launch. The stall
+/// dump prints it as `dc=` so a frozen `useq` window can be told apart
+/// into "thread never dispatched" (scheduler starvation) versus
+/// "thread dispatches but produces no COM1 bytes" (output-path wedge).
+/// Relaxed atomics only — incremented on the switch hot path.
+pub static DISPATCH_COUNT: [AtomicU64; MAX_THREADS] =
+    [const { AtomicU64::new(0) }; MAX_THREADS];
+
 // ─── A3 process-exit machinery (PLAN-PHASE7 7.3) ────────────────────────
 
 /// VSpaces whose owning process exited or was killed: the thread index,
@@ -4922,6 +4945,7 @@ fn execute_switch(pending: PendingSwitch) {
         // NEW thread's stack out of this IRQ's budget.
         #[cfg(feature = "lane06-irq-stack-probe")]
         crate::irq_probe::note_switch_away();
+        DISPATCH_COUNT[new_idx].fetch_add(1, Ordering::Relaxed);
         unsafe { crate::arch::Context::switch_to(old_ctx, new_ctx) };
 
         // L13-11: execution now continues in the *new* thread — `old_ctx`

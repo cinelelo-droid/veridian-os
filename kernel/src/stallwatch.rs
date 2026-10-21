@@ -37,7 +37,13 @@ pub const QUIET_THRESHOLD_TICKS: u64 = 1500;
 /// Repeat snapshots while the silence persists (~5 s apart).
 pub const REDUMP_EVERY_TICKS: u64 = 500;
 /// Bound on auto-dumps so a stuck session cannot flood the log.
-pub const MAX_DUMPS: u64 = 10;
+/// Lane-06: raised 10 -> 40 after scripted-gate evidence showed the
+/// whole original budget being consumed by ~60 s of normal early-boot
+/// COM1 silence (the spawn ladder prints nothing while init works) —
+/// every real wedge then landed AFTER the budget ran out and produced
+/// zero thread-state records. 40 still caps a stuck session (~200 s
+/// of redump coverage) while surviving the boot-quiet window.
+pub const MAX_DUMPS: u64 = 40;
 /// Hard bound on emitted `[WATCHDOG]` lines per dump (header, per-CPU
 /// queue rows, per-slot TCB rows + saved-frame rows, truncation footer
 /// and the done line all count). A wedged boot gets bounded evidence,

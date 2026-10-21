@@ -387,7 +387,12 @@ fn bound_constants_are_production_sized() {
     // polled 115200 UART (~86 µs/byte, ~120 B/line) finishes in a sane
     // wedge window (~1-2 s), not minutes.
     assert!(MAX_DUMP_LINES >= 8 && MAX_DUMP_LINES <= 96);
-    assert_eq!(MAX_DUMPS, 10);
+    // Raised 10 -> 40 for the lane-06 scripted gate: ~60 s of normal
+    // early-boot COM1 silence consumed the entire original budget
+    // before any real wedge could record thread state. 40 still caps
+    // a stuck session (~200 s of redump coverage) but survives the
+    // boot-quiet window.
+    assert_eq!(MAX_DUMPS, 40);
     assert_eq!(QUIET_THRESHOLD_TICKS, 1500);
     assert_eq!(REDUMP_EVERY_TICKS, 500);
 }

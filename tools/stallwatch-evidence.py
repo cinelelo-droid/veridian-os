@@ -100,10 +100,14 @@ def main():
     # induced stall: COM1 drops inside [+1s, +19s); the watchdog's
     # raw-OUTB records still land inside it, and the unbracketed lift
     # marker ends it.
+    # Lane-06 r4: stamp each command's send->reply latency — the
+    # starvation wedge shows up as multi-second (or retried) replies.
+    t0 = time.time()
     for attempt in range(3):
         send('stallwatch')
         if wait_for('stallwatch: armed=', 25):
             break
+    print(f'[drv] status reply latency: {time.time() - t0:.1f}s (attempt {attempt + 1})', flush=True)
     pump(1)
     send('stallwatch mute 100 1800')
     wait_for('stallwatch: muting COM1', 15)
@@ -120,10 +124,12 @@ def main():
 
     # Post-mute status + runtime arm toggle (retried — flood may eat
     # replies; a dead console here is the wedge itself, not the mute).
+    t0 = time.time()
     for attempt in range(3):
         send('stallwatch')
         if wait_for('mdrop=', 20):
             break
+    print(f'[drv] post-mute status latency: {time.time() - t0:.1f}s (attempt {attempt + 1})', flush=True)
     pump(1)
     send('stallwatch off')
     for attempt in range(3):
@@ -143,8 +149,10 @@ def main():
     wait_for('[WATCHDOG] done', 30)
     pump(2)
 
+    t0 = time.time()
     send('echo still-alive')
-    wait_for('still-alive', 20)
+    ok = wait_for('still-alive', 20)
+    print(f'[drv] still-alive latency: {time.time() - t0:.1f}s ok={ok}', flush=True)
     pump(2)
 
     proc.kill()

@@ -85,9 +85,9 @@ never emits `[FATAL]` / "unhandled ... fault" substrings.
 
 ```
 [WATCHDOG] stall-dump a n=1 tick=... useq=... quiet=1500 irq=... ser=.. mdrop=...
-[WATCHDOG] q0 cur=3 idle=255 ready=2 lt=0x... prog=0x...
+[WATCHDOG] q0 cur=3 idle=255 ready=2 top=6 lt=0x... prog=0x...
 [WATCHDOG] table busy t7
-[WATCHDOG] t5 tid=0x... st=4 ... "llm_agent"
+[WATCHDOG] t5 tid=0x... st=4 ... ac=0 pri=128 dc=142 ... "llm_agent"
 [WATCHDOG]   fr t5 rax=0x... rip=0x... ursp=0x...
 [WATCHDOG] truncated skipped=173
 [WATCHDOG] done auto=1 man=0 tick=...
@@ -96,10 +96,64 @@ never emits `[FATAL]` / "unhandled ... fault" substrings.
 `ser=H` = SERIAL/SERIAL2 held at dump time; a frozen `irq=` across
 snapshots names an IRQ-context wedge; `st=` is the `ThreadState`
 discriminant; `fr` is the saved `SyscallFrame` (syscall ctx) when
-decodable.
+decodable. Round-4 forensics fields: `top=` is the head index of the
+queue's highest non-empty ready list (exactly the thread
+`pick_next_inner` tries first — a starved waiter that IS linked shows
+up here or one band down; a ghost-Ready TCB appears in NO list);
+`ac=`/`pri=`/`dc=` per thread give assigned cpu, base priority, and the
+`DISPATCH_COUNT` — a frozen `dc` proves "never picked" (scheduler
+starvation), an advancing `dc` with a frozen `useq` proves "runs but
+produces no COM1 bytes" (output-path wedge).
+
+## What the audit actually found (round 4)
+
+The original framing — "the llm_agent flood keeps CPU0's runqueue
+saturated so the console thread never runs" — is **disproven** by the
+dispatch counters: the console (pri 144) beat the 128-band workers on
+every pick and dispatched each ~5 ms bounded-poll cycle even mid-flood.
+The observed ~35 s COM1-quiet window was dominated by legitimate
+silence (nothing to print), not unschedulable console.
+
+The real flood mechanism was *yield-spin churn*: `llm_agent` workers
+busy-looped on `JOB_GENERATION` between jobs at 100% CPU, scattered
+across every core because `set_affinity` ran after the workers parked
+on `start_notif` — and the kernel refuses to migrate a
+`BlockedOnNotification` thread, so the call was a silent no-op. Fix in
+`llm_agent/src/main.rs`: workers park on the per-job doorbell
+(`wait(start_notif)`, already signaled once per published job) instead
+of spinning, and a per-worker bit of `AP_CPU_MASK` is applied while the
+TCB is still `Inactive` (the only set_affinity path that takes the
+direct-assignment arm). Verified live: workers `st=5` with `dc` in
+single digits during `bench_256`, `ac=` 1/2/3, `q0` idle-empty.
+
+Related flake fixed in the same lane: `require_registry` classified a
+slow-but-live registry as dead on the first 1 s lookup timeout
+(skipping llm_agent outright). It now retries timeouts boundedly
+(3 × 1 s). A skipped-dependency boot also exposed a *different* COM1
+wedge — `vision_agent`'s registry re-poll storm flooded the console
+with `[registry]` lines and buried the prompt entirely; that class is
+untouched and documented as residual.
+
+## Residual limitations
+
+* The watchdog cannot distinguish "starved" from "nothing to print" —
+  benign quiet (early boot, between commands, a silent compute soak)
+  dumps identically to a real wedge. `dc=`/`top=` exist precisely to
+  arbitrate the two after the fact.
+* Kernel `set_affinity` still refuses blocked threads; the
+  Inactive-time pin is the working path. A deferred-migration arm
+  (consume `pending_migration_target` at unblock) is future work.
+* The console is not explicitly pinned — it rides round-robin spawn
+  placement; priority 144 + bounded polls keep it serviceable under
+  same-band load.
+* `SYS_PRINT` paths (registry spam vs. shell/console pipeline) write
+  COM1 through independent queues — line interleave/tear is possible
+  under concurrent print load.
 
 Host coverage: `kernel/tests/r01a-host/src/lane06_stallwatch.rs`
 `#[path]`-mounts `kernel/src/stallwatch.rs` — the same `WatchState` FSM,
 `mute_window`, `frame_decodable`, `LineFmt` and `pack_status` the kernel
 runs — plus source pins for the try-lock-only/bounded/unconditional
-discipline above.
+discipline above. `lane06_sched_flood.rs` source-pins the doorbell-wait
+worker loop, publish→signal ordering, the Inactive-time per-worker
+affinity, cpu0 exclusion, and the bounded registry timeout retry.

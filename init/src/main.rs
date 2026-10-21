@@ -2835,9 +2835,18 @@ fn require_registry(registry_spawned: bool, registry_up: &mut bool) -> Result<()
     // receiver, so the next call lands cleanly). Skipping the dependent
     // spawn on one transient refusal would permanently classify a live
     // registry as down; bound the retry so a genuinely dead server still
-    // fails fast. Timeouts are NOT retried — the deadline already spent
-    // its wait proving unreachability.
+    // fails fast.
+    //
+    // Lane-06: timeouts are retried too, boundedly. Under -smp 4 TCG a
+    // spawned-but-still-initialising registry can answer a lookup just
+    // past the 1 s bound — the reply then lands on a waiter that already
+    // resumed ("reply target N not waiting") and the dependent agent is
+    // permanently skipped on a lie ("registry down"). Observed twice on
+    // the same build where an untouched registry answered the retry in
+    // well under a second. Three 1 s windows still fail fast on a dead
+    // server; they just stop lying about a slow one.
     let mut attempts = 0u32;
+    let mut timeouts = 0u32;
     loop {
         let mut out = RecvOutput::new();
         match reg_lookup_call(&mut out, 1_000_000) {
@@ -2848,7 +2857,15 @@ fn require_registry(registry_spawned: bool, registry_up: &mut bool) -> Result<()
                 }
                 return Ok(());
             }
-            SYS_ERR_IPC_TIMEOUT => return Err("registry lookup timed out"),
+            SYS_ERR_IPC_TIMEOUT => {
+                timeouts += 1;
+                if timeouts >= 3 {
+                    return Err("registry lookup timed out");
+                }
+                // A timeout leaves no committed server-side state — the
+                // registry's reply (if any) was already dropped on the
+                // resumed-waiter edge; a fresh CALL re-polls cleanly.
+            }
             _ => {
                 attempts += 1;
                 if attempts >= 4 {
@@ -3097,9 +3114,15 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                             // these yields run init or the doomed thread,
                             // never the server, until the armed deadline has
                             // fired in reply-wait and the doomed thread has
-                            // observed the typed timeout.
+                            // observed the typed timeout. Lane-06: under
+                            // -smp 4 the server is not actually starved
+                            // (it runs on its own core), so the call can
+                            // return before the deadline — the SETTLED
+                            // latch releases this spin on either terminal
+                            // state instead of burning the full 2M-yield
+                            // poll for a timeout that can no longer come.
                             let mut spins = 0u64;
-                            while !REG_DOOMED_TIMED_OUT.load(Ordering::Relaxed) {
+                            while !REG_DOOMED_SETTLED.load(Ordering::Relaxed) {
                                 yield_now();
                                 spins += 1;
                                 if spins > 2_000_000 {
@@ -3107,7 +3130,27 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                                 }
                             }
                             let doomed_timed_out = REG_DOOMED_TIMED_OUT.load(Ordering::Relaxed);
-                            let _ = tcb_delete(REG_DOOMED_TCB_SLOT);
+                            // Lane-06: the SETTLED latch now releases this
+                            // thread the instant the doomed call returns —
+                            // BEFORE its self-suspend switch completes. The
+                            // kernel rightly refuses to delete a thread that
+                            // still owns a core switch slot (AUD-055: the
+                            // refusal is transient — "retry once the target
+                            // blocks, yields, or suspends itself"). A one-shot
+                            // delete here used to leave the doomed thread
+                            // parked on an AP for the rest of boot. Retry
+                            // boundedly so the fixture actually reaps it.
+                            let mut doomed_deleted = false;
+                            for _ in 0..4096u32 {
+                                if tcb_delete(REG_DOOMED_TCB_SLOT) != u64::MAX {
+                                    doomed_deleted = true;
+                                    break;
+                                }
+                                yield_now();
+                            }
+                            if !doomed_deleted {
+                                print("[reg-doomed] delete refused — thread left parked\n");
+                            }
                             let _ = tcb_set_priority(REG_AGENT_TCB_SLOT, 128);
                             // The server now processes the dead client's
                             // message: the reply fails (u64::MAX), the
@@ -3649,6 +3692,15 @@ fn print_u64(mut val: u64) {
 /// its CALL resumes with the typed IPC-timeout error, i.e. it provably
 /// left reply-wait before the server answered.
 static REG_DOOMED_TIMED_OUT: AtomicBool = AtomicBool::new(false);
+// Lane-06: the fixture's starvation premise is UP-only — under -smp 4
+// the registry answers on its own core and the doomed CALL returns
+// before its deadline, so REG_DOOMED_TIMED_OUT never latches and init
+// would burn the full 2M-yield poll (~tens of seconds under loaded
+// TCG — enough to blow the scripted gate's 120 s marker window). A
+// second latch releases init's spin as soon as the fixture reaches a
+// terminal state either way; the PASS verdict below still keys on
+// REG_DOOMED_TIMED_OUT only, so an early return honestly reports FAIL.
+static REG_DOOMED_SETTLED: AtomicBool = AtomicBool::new(false);
 
 /// 11.4 (C1): init-CSpace slot of the doomed client's TCB cap — the
 /// thread shares init's CSpace, so it can also steer its own TCB.
@@ -3689,6 +3741,10 @@ fn reg_doomed_client_entry() -> ! {
     } else {
         print("[reg-doomed] call returned before the deadline\n");
     }
+    // Lane-06: settle either way — see REG_DOOMED_SETTLED above. Set
+    // before the self-suspend so init's spin can never outlive the
+    // fixture's terminal state.
+    REG_DOOMED_SETTLED.store(true, Ordering::Relaxed);
     // Hand the CPU back: drop below init and suspend — init stays the
     // only high-priority actor until the fixture completes.
     let _ = unsafe { syscall(SYS_TCB_SET_PRIORITY, REG_DOOMED_TCB_SLOT, 60, 0, 0, 0) };
@@ -5727,6 +5783,23 @@ const CPTR_SHELL_CODE_FRAME_BASE: u64 = 2010;
 const SHELL_CODE_MAX_PAGES: usize = 16;
 const CPTR_SHELL_RODATA_FRAME_BASE: u64 = 2030;
 const SHELL_RODATA_MAX_PAGES: usize = 64;
+// LANE-06 shell stack: the kernel's auto-provisioned user stack is a
+// single 4 KiB page + guard — and under the scripted -smp 4 gate the
+// `dmesg` path (768 B tail window live across the trailer writes, plus
+// the dispatch chain down to the syscall leaf) overran it by 0x38
+// bytes, parking the shell mid-reply at step 43 (`[FAULT] ...
+// rip=shell_syscall`, RSP == fault_addr inside the guard page). Give
+// the shell a dedicated 16 KiB stack — the same explicit-stack
+// mechanism the spawn service uses (its 64 KiB at
+// CPTR_SPAWN_STACK_FRAME_BASE) — mapped into shell_vspace and passed
+// as an explicit stack_top to tcb_configure. The page below
+// SHELL_STACK_VADDR stays unmapped as the guard. Slots 2140.. sit
+// above the shell rodata frames (2030..209x), the spawn stack
+// (2100..2115), the GCP agent stack (2120..2135) and below the
+// virtio-driver frame window (2820+).
+const CPTR_SHELL_STACK_FRAME_BASE: u64 = 2140;
+const SHELL_STACK_PAGES: u64 = 4;
+const SHELL_STACK_VADDR: u64 = 0x9500_0000;
 
 #[unsafe(no_mangle)]
 #[unsafe(link_section = ".console_srv.text.start")]
@@ -7092,6 +7165,21 @@ fn spawn_op_run(out: &RecvOutput) -> u64 {
     print("[spawn-srv] spawned row ");
     print_u64(row);
     print(" component via `run`\n");
+    // Lane-06 gate receipt: echo the staged arg tail BEFORE the reply
+    // returns — the step's `argv 'foo bar'` anchor is this spawn-srv
+    // record (kernel-serial, exempt from the reply-view tag strip),
+    // not the child's asynchronous `[hello] argv=` line, which the
+    // strip removes as noise. Bytes are sanitized like mark_live's
+    // tag so a non-printable tail cannot inject control codes.
+    if arg_len > 0 {
+        print("[spawn-srv] argv '");
+        for &b in argv {
+            let c = if (0x20..=0x7e).contains(&b) { b as char } else { '?' };
+            let mut buf = [0u8; 4];
+            print(c.encode_utf8(&mut buf));
+        }
+        print("'\n");
+    }
     SPAWN_REPLY_OK
 }
 
@@ -12573,6 +12661,37 @@ fn validate_console_and_shell() -> bool {
         con_fail!("[init] console TCB set-priority failed\n");
     }
 
+    // LANE-06: dedicated shell stack — see CPTR_SHELL_STACK_FRAME_BASE
+    // for the step-43 guard-page #PF this replaces. Fresh PMM frames
+    // are not guaranteed zero, so each page is zero-filled through a
+    // local map before it lands in shell_vspace (the kernel zeroes the
+    // auto-provisioned stack the same way).
+    for sp in 0..SHELL_STACK_PAGES {
+        let slot = CPTR_SHELL_STACK_FRAME_BASE + sp;
+        if retype_phase6_frame(slot) == u64::MAX {
+            con_fail!("[init] shell stack frame retype failed\n");
+        }
+        let local_map_vaddr = TEST_FRAME_VADDR + sp * 0x1000;
+        if frame_map(slot, local_map_vaddr, FRAME_MAP_WRITE) == u64::MAX {
+            con_fail!("[init] shell stack frame local map failed\n");
+        }
+        unsafe {
+            core::ptr::write_bytes(local_map_vaddr as *mut u8, 0, 4096);
+        }
+        if frame_unmap(slot) == u64::MAX {
+            con_fail!("[init] shell stack frame local unmap failed\n");
+        }
+        if vspace_map_frame(
+            slot,
+            shell_vspace,
+            SHELL_STACK_VADDR + sp * 4096,
+            FRAME_MAP_WRITE,
+        ) == u64::MAX
+        {
+            con_fail!("[init] shell stack frame vspace map failed\n");
+        }
+    }
+
     if retype_tcb(CPTR_SHELL_TCB) == u64::MAX {
         con_fail!("[init] shell TCB retype failed\n");
     }
@@ -12584,7 +12703,7 @@ fn validate_console_and_shell() -> bool {
     let shell_stack = tcb_configure(
         CPTR_SHELL_TCB,
         shell_entry_addr(),
-        0,
+        SHELL_STACK_VADDR + SHELL_STACK_PAGES * 4096,
         shell_vspace,
         CPTR_SHELL_CSPACE_ROOT,
     );

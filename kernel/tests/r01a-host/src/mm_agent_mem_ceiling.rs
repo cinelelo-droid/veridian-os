@@ -968,14 +968,27 @@ mod tests {
             body.contains("spin_loop"),
             "retries must pace themselves (bounded spin; the stale receiver is BlockedOnReceive so yields cannot unstall it)"
         );
-        // A timeout is still terminal without retry (deadline already
-        // proved unreachability).
+        // Lane-06: a timeout is ALSO retried, boundedly — under -smp 4
+        // TCG a still-initialising registry answers just past the 1 s
+        // bound ("reply target N not waiting" on the wire) and the
+        // one-shot timeout classified a live registry as dead, skipping
+        // dependent agents. The arm now counts a timeout budget and
+        // still fails closed at 3.
         let timeout = body
-            .find("SYS_ERR_IPC_TIMEOUT => return Err")
-            .expect("timeout arm returns");
+            .find("SYS_ERR_IPC_TIMEOUT")
+            .expect("timeout arm exists");
+        let timeout_arm = &body[timeout..];
         assert!(
-            timeout < attempts || body[..attempts].contains("SYS_ERR_IPC_TIMEOUT"),
-            "timeout arm must not fall into the retry loop"
+            timeout_arm.contains("timeouts += 1"),
+            "timeout arm must count a bounded retry budget"
+        );
+        assert!(
+            timeout_arm.contains("timeouts >= 3"),
+            "timeout retries stay bounded (3 x 1 s)"
+        );
+        assert!(
+            timeout_arm.contains("return Err(\"registry lookup timed out\")"),
+            "exhausted timeout budget still fails closed"
         );
         // Success still marks registry_up exactly once.
         assert!(body.contains("registry up"), "up marker preserved");

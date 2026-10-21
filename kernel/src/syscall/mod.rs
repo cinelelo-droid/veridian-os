@@ -4651,6 +4651,23 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         }
                     } else {
                         scheduler::with_tcb_mut(server_idx, |tcb| {
+                            // L15-IPC gap (lane-06 -smp 4 evidence): every
+                            // other wait-queue park drains wait-instance
+                            // residue before the state write — `ep.send`,
+                            // `ep.receive`, and the arch fastpath all call
+                            // `begin_ipc_wait` so `push_*` can never refuse
+                            // the park into an invisible (linkless) block.
+                            // This reply-recv re-arm was the one path that
+                            // skipped the drain: a server carrying a stale
+                            // `prev_blocked`/`next_blocked`/`ipc_timed_out`
+                            // remnant here pushed nothing, parked
+                            // BlockedOnReceive INVISIBLE, and the endpoint
+                            // then wedged permanently — observed under the
+                            // stallwatch gate as every registry CALL (init
+                            // LOOKUP polls AND the l07-svc REGISTER retries)
+                            // expiring in BlockedOnSend with the server
+                            // still state-parked but queue-absent.
+                            tcb.begin_ipc_wait();
                             tcb.state = ThreadState::BlockedOnReceive;
                         });
                         crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {

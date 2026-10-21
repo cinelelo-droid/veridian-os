@@ -7473,6 +7473,13 @@ pub mod lane09_heap_alloc;
 #[cfg(test)]
 pub mod lane06_stallwatch;
 
+// Lane-06 round-4 — the llm_worker CPU-flood fix: pins the source-level
+// invariants of the boot flood remedy (per-AP worker affinity applied
+// while TCBs are Inactive, and the job doorbell becoming a blocking
+// notification wait instead of a yield-spin).
+#[cfg(test)]
+pub mod lane06_sched_flood;
+
 /// Facade for the kernel `irqmutex::IrqMutex` (lane-04 residual-wedge
 /// fix): on the kernel it is an irqsave `spin::Mutex`; on host the IRQ
 /// edge does not exist, so it forwards to the same mutual-exclusion

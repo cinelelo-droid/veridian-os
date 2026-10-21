@@ -236,6 +236,14 @@ fn dump(manual: bool, tick: u64, seq: u64, quiet: u64) {
                     f.opt_usize(q.idle_idx);
                     f.s(b" ready=");
                     f.dec(q.ready_count as u64);
+                    // LANE-06 starvation forensics: name the head of the
+                    // highest non-empty ready list. A starved waiter that
+                    // IS linked shows up here (or one level down); a
+                    // ghost-Ready TCB (state=Ready, pr=nr=-) appears in NO
+                    // list — `top` then names the thread that keeps
+                    // winning instead of it.
+                    f.s(b" top=");
+                    f.opt_usize(crate::sched::scheduler::highest_ready_head(&q));
                     f.s(b" lt=");
                     f.hex(q.local_ticks);
                     f.s(b" prog=");
@@ -312,6 +320,20 @@ fn dump(manual: bool, tick: u64, seq: u64, quiet: u64) {
                 f.opt_u8(t.active_on_cpu);
                 f.s(b" mig=");
                 f.put(if t.is_migrating { b'1' } else { b'0' });
+                // LANE-06 starvation forensics: the three fields that
+                // decide whether a starved thread is a scheduler victim
+                // or an output-path victim. `ac` = the run queue that
+                // owns it (cross-reference the `qN top=` row); `pri` =
+                // the band it competes at; `dc` = how many times it has
+                // actually been dispatched — a frozen dc across dumps
+                // proves "never picked", an advancing dc with a frozen
+                // useq proves "runs but produces no COM1 bytes".
+                f.s(b" ac=");
+                f.dec(t.assigned_cpu as u64);
+                f.s(b" pri=");
+                f.dec(t.priority as u64);
+                f.s(b" dc=");
+                f.dec(crate::sched::scheduler::DISPATCH_COUNT[idx].load(Ordering::Relaxed));
                 f.s(b" dl=");
                 f.hex(t.ipc_deadline);
                 f.s(b" \"");

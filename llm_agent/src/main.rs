@@ -33,6 +33,9 @@ const JOB_KIND_F32: usize = 1;
 const JOB_KIND_INT4: usize = 2;
 const SCALE_PER_TENSOR: usize = 0;
 const SCALE_PER_GROUP: usize = 1;
+// Lane-06: worker pins are per-worker bits drawn from AP_CPU_MASK
+// (cpus 1..=3) — worker i takes the (i mod popcount)-th set bit, so the
+// three workers spread 1:1 across APs instead of piling onto one.
 const AP_CPU_MASK: u64 = 0b1110;
 const SMP_SMOKE_DIM: usize = 8;
 
@@ -297,6 +300,24 @@ fn init_smp_workers() -> usize {
             break;
         }
 
+        // Lane-06 (boot/platform): pin each worker to a dedicated AP while
+        // its TCB is still Inactive.  set_affinity only takes the
+        // direct-assignment path pre-start; after tcb_start the worker
+        // parks on start_notif and the kernel refuses blocked-thread
+        // migration, so the old post-start call was a silent no-op and
+        // the yield-spin flood ran wherever spawn placement put it —
+        // including cpu0, which also hosts the console.  A per-worker
+        // bit spreads workers across APs instead of funnelling all of
+        // them onto the mask's lowest set cpu.
+        let mut ap_bits = AP_CPU_MASK;
+        for _ in 0..(worker % AP_CPU_MASK.count_ones() as usize) {
+            ap_bits &= ap_bits - 1;
+        }
+        let worker_cpu_mask = ap_bits & ap_bits.wrapping_neg();
+        if set_affinity(tcb_slot, worker_cpu_mask) == u64::MAX {
+            print("[llm_agent] worker set_affinity failed\n");
+        }
+
         if tcb_start(tcb_slot) == u64::MAX {
             print("[llm_agent] worker tcb_start failed\n");
             break;
@@ -314,9 +335,6 @@ fn init_smp_workers() -> usize {
             break;
         }
 
-        // T7 ABI: affinity takes the worker's TCB capability, not its tid.
-        let _ = set_affinity(tcb_slot, AP_CPU_MASK);
-
         started += 1;
     }
 
@@ -332,18 +350,22 @@ extern "C" fn microtensor_worker_entry() -> ! {
     let worker_bit = 1u64 << worker_idx;
     print("[llm_worker] started\n");
     let start_notif = CHILD_CSPACE_LLM_WORKER_START_NOTIF_BASE_SLOT + worker_idx as u64;
-    WORKER_IDLE_BITS.fetch_or(worker_bit, Ordering::Release);
     WORKER_READY_BITS.fetch_or(worker_bit, Ordering::Release);
-    let _ = wait(start_notif);
-    WORKER_IDLE_BITS.fetch_and(!worker_bit, Ordering::Release);
 
+    // Lane-06 (boot/platform): park on the job doorbell between
+    // generations instead of yield-spinning on JOB_GENERATION.  The old
+    // loop kept every worker 100%-busy whenever no job was in flight;
+    // with the flood landed on cpu0 (affinity never applied, see
+    // init_smp_workers) that saturated cpu0's runqueue next to the
+    // console.  run_smp_* signals start_notif once per published job, so
+    // a blocked worker wakes on the doorbell and re-parks when done.
     let mut seen_generation = 0u64;
     loop {
         WORKER_IDLE_BITS.fetch_or(worker_bit, Ordering::Release);
-        let mut generation = JOB_GENERATION.load(Ordering::Acquire);
-        while generation == seen_generation {
-            yield_now();
-            generation = JOB_GENERATION.load(Ordering::Acquire);
+        let _ = wait(start_notif);
+        let generation = JOB_GENERATION.load(Ordering::Acquire);
+        if generation == seen_generation {
+            continue;
         }
         WORKER_IDLE_BITS.fetch_and(!worker_bit, Ordering::Release);
         seen_generation = generation;
