@@ -20,6 +20,10 @@ pub mod address;
 pub mod frame;
 // pub mod heap;
 pub mod pmm;
+// LANE-09 r4: pure #PF reason decode shared by the park path's
+// user-facing [FAULT] print and the r01a-host unit tests (mounted by
+// #[path] — no kernel deps inside).
+pub mod pf_decode;
 // LANE-06: unmapped guard bands under every fixed-size kernel stack
 // (KERNEL_STACKS slots, per-core TSS IST/RSP0 stacks, BSP boot stack).
 pub mod stack_guard;

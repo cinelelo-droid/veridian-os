@@ -807,6 +807,63 @@ impl PageTableManager {
         }
     }
 
+    /// LANE-09 #PF decode: the leaf mapping's effective ring-3
+    /// permissions for `virt`, folded over every walked level — `USER`
+    /// and `WRITABLE` are ANDed down the ladder (a supervisor or
+    /// read-only level denies the leaf), `NO_EXECUTE` is ORed (one
+    /// non-exec level poisons the whole leaf). A huge leaf at PDPT/PD
+    /// ends the walk early, matching `translate_user`.
+    ///
+    /// Returns the folded mask (`PageFlags::USER | WRITABLE |
+    /// NO_EXECUTE` bits only), or `None` when no present leaf exists.
+    /// Read-only; the #PF park path runs this on the faulting CR3 to
+    /// refine a P=1 fault into write-to-RO vs supervisor-page — it does
+    /// NOT lock the VMM, since it reads tables by physical address
+    /// through the direct map only.
+    pub fn effective_perms(&self, virt: VirtAddr) -> Option<u64> {
+        const FOLD_MASK: u64 = PageFlags::USER.0 | PageFlags::WRITABLE.0;
+        let pml4_idx = virt.pml4_index();
+        let pdpt_idx = virt.pdpt_index();
+        let pd_idx = virt.pd_index();
+        let pt_idx = virt.pt_index();
+
+        unsafe {
+            // `eff` is the AND-folded U/S+R/W; `nx` is the ORed NX.
+            let mut eff = FOLD_MASK;
+            let mut nx = 0u64;
+            // Returns false when `entry` is not present (walk dead-ends).
+            fn fold_entry(eff: &mut u64, nx: &mut u64, entry: u64) -> bool {
+                *eff &= entry & (PageFlags::USER.0 | PageFlags::WRITABLE.0);
+                *nx |= entry & PageFlags::NO_EXECUTE.0;
+                PageTable::pte_present(entry)
+            }
+
+            let pml4e = Self::table_at(self.pml4_phys).entries[pml4_idx];
+            if !fold_entry(&mut eff, &mut nx, pml4e) {
+                return None;
+            }
+            let pdpte = Self::table_at(PageTable::pte_addr(pml4e)).entries[pdpt_idx];
+            if !fold_entry(&mut eff, &mut nx, pdpte) {
+                return None;
+            }
+            if PageTable::pte_huge(pdpte) {
+                return Some(eff | nx);
+            }
+            let pde = Self::table_at(PageTable::pte_addr(pdpte)).entries[pd_idx];
+            if !fold_entry(&mut eff, &mut nx, pde) {
+                return None;
+            }
+            if PageTable::pte_huge(pde) {
+                return Some(eff | nx);
+            }
+            let pte = Self::table_at(PageTable::pte_addr(pde)).entries[pt_idx];
+            if !fold_entry(&mut eff, &mut nx, pte) {
+                return None;
+            }
+            Some(eff | nx)
+        }
+    }
+
     /// Snapshot all available translation levels for `virt` without modifying
     /// the address space.  This is intended for pre-entry diagnostics.
     ///

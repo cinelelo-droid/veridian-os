@@ -193,6 +193,12 @@ pub struct DynRow {
     /// and faulting RIP.
     pub fault_vec: u64,
     pub fault_rip: u64,
+    /// LANE-09 `mem`: the generation's mapped-page footprint, returned
+    /// by `spawn_component` at commit (ELF PT_LOAD pages + 4 stack +
+    /// heap_pages + argv page) and recorded by `spawn_op_run` right
+    /// after `mark_live`. Residency class, not live RSS: every frame
+    /// the spawn mapped, all carved from the slot-19 pool.
+    pub mapped_pages: u64,
 }
 
 const DYN_ROW_EMPTY: DynRow = DynRow {
@@ -209,6 +215,7 @@ const DYN_ROW_EMPTY: DynRow = DynRow {
     faulted: false,
     fault_vec: 0,
     fault_rip: 0,
+    mapped_pages: 0,
 };
 
 pub struct DynRows {
@@ -286,6 +293,28 @@ impl DynRows {
         r.faulted = false;
         r.fault_vec = 0;
         r.fault_rip = 0;
+        r.mapped_pages = 0;
+    }
+
+    /// `spawn_op_run` records the new generation's mapped-page count
+    /// (the `Ok` payload `spawn_component` returned at commit) for the
+    /// `mem` render. Called only right after `mark_live` on a LIVE
+    /// row; still gated on LIVE so a stray call cannot resurrect the
+    /// figure onto a draining generation.
+    pub fn note_mapped(&mut self, row: usize, pages: u64) {
+        if self.rows[row].state == DYN_ROW_LIVE {
+            self.rows[row].mapped_pages = pages;
+        }
+    }
+
+    /// Mapped-page footprint of the row's live generation (0 on any
+    /// non-LIVE state or before the first `note_mapped`).
+    pub fn mapped_pages(&self, row: usize) -> u64 {
+        if self.rows[row].state == DYN_ROW_LIVE {
+            self.rows[row].mapped_pages
+        } else {
+            0
+        }
     }
 
     /// The row's thread is confirmed dead (SYS_TCB_DELETE succeeded, or

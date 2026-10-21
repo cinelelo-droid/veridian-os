@@ -738,6 +738,27 @@ pub struct TelemetryData {
     /// keystrokes route to the guest's emulated COM2, not the shell's
     /// command queue. Written by the kernel only.
     pub guest_console_active: AtomicU64,
+
+    // ── LANE-09 r4: PMM buddy snapshot for the shell `mem` verb ──────
+    //
+    // Republished by `BuddyAllocator` on every successful allocate/free
+    // (and once at PMM init) — a read over these fields is a consistent
+    // post-op snapshot, never a torn mid-op view: the publisher runs
+    // under the same PMM lock hold that mutates the lists. Append-only
+    // layout: `mem` reads a fixed-offset window, so new fields must go
+    // at the end and the page stays one 4 KiB frame.
+    /// Total 4 KiB frames the buddy allocator manages.
+    pub pmm_total_frames: AtomicU64,
+    /// Currently free 4 KiB frames (sum of `pmm_free_frames_by_order`).
+    pub pmm_free_frames: AtomicU64,
+    /// Free frames held at each buddy order, `index == order` (orders
+    /// 0..=10). Per-order data is the fragmentation picture a bare
+    /// `free` count hides: an order-k allocation needs a free block of
+    /// order >= k, so `o0=50000, o10=0` still cannot serve a 4 MiB ask.
+    pub pmm_free_frames_by_order: [AtomicU64; 11],
+    /// Highest order with at least one free block (`largest_free_order`),
+    /// or `u64::MAX` when the pool is fully drained.
+    pub pmm_largest_free_order: AtomicU64,
 }
 
 /// Dynamic scheduling policy rules sent by the AI daemon

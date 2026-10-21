@@ -23,3 +23,18 @@ pub mod sec15_syscall_ipc;
 #[cfg(test)]
 #[path = "../lane12_syscall_dispatch.rs"]
 pub mod lane12_syscall_dispatch;
+
+/// Lane 09 r4 (`mem` observability): host stub for the shared telemetry
+/// page. No telemetry frame is mapped on host, so `record_pmm_snapshot`
+/// is a signature-pinned no-op — the mounted `pmm.rs` publish path
+/// still compiles and every call site stays exercised for arity.
+pub mod telemetry {
+    /// Mirror of `kernel::syscall::telemetry::record_pmm_snapshot`.
+    pub fn record_pmm_snapshot(
+        _total: u64,
+        _free: u64,
+        _per_order: &[u64; 11],
+        _largest: Option<usize>,
+    ) {
+    }
+}

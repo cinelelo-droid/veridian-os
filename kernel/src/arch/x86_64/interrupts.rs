@@ -737,15 +737,73 @@ fn park_unhandled_user_thread(frame: &InterruptFrame, fault_addr: u64) -> bool {
             rflags: frame.rflags,
         });
     });
-    crate::serial_println!(
-        "[FAULT] unhandled ring-3 fault vector={} rip={:#x} fault_addr={:#x} — thread {} parked (Faulted)",
-        frame.vector,
-        frame.rip,
-        fault_addr,
-        current_idx
-    );
+    // LANE-09 "why did my program die": decode the cause BEFORE the
+    // park — a #PF gets the error-bits + leaf-perms reason; other
+    // vectors get the trap name. Same line shape, one serial print.
+    if frame.vector == 14 {
+        let cause = decode_user_pf_cause(frame, fault_addr);
+        crate::serial_println!(
+            "[FAULT] unhandled ring-3 #PF rip={:#x} fault_addr={:#x} rsp={:#x} err={:#x} reason={} — thread {} parked (Faulted)",
+            frame.rip,
+            fault_addr,
+            frame.rsp,
+            frame.error_code,
+            cause,
+            current_idx
+        );
+    } else {
+        crate::serial_println!(
+            "[FAULT] unhandled ring-3 fault vector={} ({}) rip={:#x} fault_addr={:#x} — thread {} parked (Faulted)",
+            frame.vector,
+            crate::mm::pf_decode::vector_name(frame.vector),
+            frame.rip,
+            fault_addr,
+            current_idx
+        );
+    }
     crate::sched::scheduler::block_current(crate::sched::tcb::ThreadState::Faulted);
     true
+}
+
+/// LANE-09 #PF decode for the park path: fold the faulting VSpace's
+/// leaf permissions (live CR3 — the parked thread's own address space)
+/// for the fault page AND the page above it, then run the pure
+/// classifier. The extra walk is what separates "write to a read-only
+/// user page" from "touched a supervisor page", and the page-above
+/// probe is the below-stack guard signature; both are read-only walks
+/// through the direct map — no VMM lock, no page-table mutation, and
+/// the classifier itself stays pure for the host tests.
+fn decode_user_pf_cause(frame: &InterruptFrame, fault_addr: u64) -> &'static str {
+    use crate::mm::pf_decode as pf;
+    use crate::mm::vmm::{PageFlags, PageTableManager};
+
+    let cr3: u64;
+    unsafe {
+        core::arch::asm!("mov {}, cr3", out(reg) cr3, options(nomem, nostack));
+    }
+    // 0x000F_FFFF_FFFF_F000 = PTE phys-address mask (vmm.rs::PTE_ADDR_MASK,
+    // private); the live CR3 IS the faulting thread's vspace root.
+    let mgr = PageTableManager::new_for_process(crate::mm::address::PhysAddr::new(
+        cr3 & 0x000F_FFFF_FFFF_F000,
+    ));
+    let to_leaf = |mask: Option<u64>| {
+        mask.map(|m| pf::PfLeaf {
+            user: m & PageFlags::USER.bits() != 0,
+            writable: m & PageFlags::WRITABLE.bits() != 0,
+            executable: m & PageFlags::NO_EXECUTE.bits() == 0,
+        })
+    };
+    let leaf = to_leaf(mgr.effective_perms(crate::mm::address::VirtAddr::new(fault_addr)));
+    // Guard-band signature: is the page ABOVE the fault page a live
+    // user mapping? A downward stack underflow lands in the unmapped
+    // band whose next page up is the stack floor.
+    let above_va = (fault_addr & !0xFFFu64).wrapping_add(4096);
+    let above = if above_va <= crate::mm::user_range::USER_CANONICAL_TOP {
+        to_leaf(mgr.effective_perms(crate::mm::address::VirtAddr::new(above_va)))
+    } else {
+        None
+    };
+    pf::classify(frame.error_code, fault_addr, frame.rsp, leaf, above).as_str()
 }
 
 /// Deferred proof for the park gate: ring-3 fault + current thread parks;
@@ -830,9 +888,6 @@ fn dump_kernel_stack_window(rsp: u64) {
 /// then stop the CPU. The marker runs before `halt_loop` so a frozen VM is
 /// distinguishable from a mid-dump stall when auditing serial logs.
 fn fatal_halt(exception: &str, frame: &InterruptFrame) -> ! {
-    // Lane-04: release the COM1 wire before the terminal marker so a
-    // mid-session fault still reaches the operator.
-    crate::syscall::set_guest_console_active(false);
     crate::serial_println!(
         "[FATAL] unhandled {} origin={} — halting CPU",
         exception,

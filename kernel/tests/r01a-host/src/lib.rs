@@ -7557,6 +7557,13 @@ pub mod lane06_stallwatch;
 #[cfg(test)]
 pub mod lane09_spawn_pool_reset;
 
+// Lane 09 (memory-mm) round 4: user-facing #PF reason decode — the
+// pure classifier the park path prints (`reason=<cause>`) is
+// `#[path]`-mounted verbatim and driven across the full
+// error-bits x leaf-perms x stack-geometry truth table.
+#[cfg(test)]
+pub mod lane09_pf_decode;
+
 /// Facade for the kernel `irqmutex::IrqMutex` (lane-04 residual-wedge
 /// fix): on the kernel it is an irqsave `spin::Mutex`; on host the IRQ
 /// edge does not exist, so it forwards to the same mutual-exclusion

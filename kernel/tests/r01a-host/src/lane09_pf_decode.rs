@@ -1,0 +1,322 @@
+//! Lane-09 (memory-mm) round 4 — the `#PF` reason classifier that
+//! `park_unhandled_user_thread` prints on the `[FAULT]` park line.
+//!
+//! `kernel/src/mm/pf_decode.rs` is deliberately pure and dependency-free
+//! so this suite mounts the production file verbatim by `#[path]` — the
+//! `classify` under test is the same function the exception path runs.
+//! The tests drive the full hardware-error-bit × leaf-permission ×
+//! stack-geometry truth table: every reason the `[FAULT] ... reason=`
+//! line can print has a pinning case here, including the residue classes
+//! (`PresentProtection`, `ProtectionUnwalked`) that must never be
+//! dressed up as a guessed cause.
+
+#[path = "../../../src/mm/pf_decode.rs"]
+mod pf_decode;
+
+use pf_decode::{
+    classify, vector_name, PfCause, PfLeaf, PF_ERR_IFETCH, PF_ERR_PK, PF_ERR_PRESENT,
+    PF_ERR_RSVD, PF_ERR_SGX, PF_ERR_USER, PF_ERR_WRITE, STACK_PROXIMITY, USER_CANONICAL_TOP,
+};
+
+const USER_RW: PfLeaf = PfLeaf {
+    user: true,
+    writable: true,
+    executable: false,
+};
+const USER_RX: PfLeaf = PfLeaf {
+    user: true,
+    writable: false,
+    executable: true,
+};
+const USER_RO: PfLeaf = PfLeaf {
+    user: true,
+    writable: false,
+    executable: false,
+};
+const SUP_RW: PfLeaf = PfLeaf {
+    user: false,
+    writable: true,
+    executable: false,
+};
+const SUP_RX: PfLeaf = PfLeaf {
+    user: false,
+    writable: false,
+    executable: true,
+};
+
+/// Live user-stack geometry used by the stack-class cases: a 4-page
+/// stack at [FLOOR, TOP) like the dyn-row loader's.
+const STK_TOP: u64 = 0x7FFF_FFFF_0000;
+const STK_FLOOR: u64 = STK_TOP - 4 * 4096;
+
+// ── The four required categories ────────────────────────────────────
+
+#[test]
+fn unmapped_write_and_read() {
+    // P=0, far from any stack, page above also unmapped.
+    let err_w = PF_ERR_USER | PF_ERR_WRITE;
+    let err_r = PF_ERR_USER;
+    let addr = 0x0000_4000_0000_0000;
+    assert_eq!(
+        classify(err_w, addr, STK_TOP - 16, None, None),
+        PfCause::UnmappedWrite
+    );
+    assert_eq!(
+        classify(err_r, addr, STK_TOP - 16, None, None),
+        PfCause::UnmappedRead
+    );
+}
+
+#[test]
+fn write_to_read_only() {
+    // P=1 + W=1 with a folded user non-writable leaf (text page).
+    let err = PF_ERR_PRESENT | PF_ERR_USER | PF_ERR_WRITE;
+    assert_eq!(
+        classify(err, 0x400000, STK_TOP - 16, Some(USER_RO), None),
+        PfCause::WriteToReadOnly
+    );
+    assert_eq!(
+        classify(err, 0x400000, STK_TOP - 16, Some(USER_RX), None),
+        PfCause::WriteToReadOnly
+    );
+    // Writable leaf + write fault = protection the decode cannot
+    // specialize — honest residue, NOT a guessed RO write.
+    assert_eq!(
+        classify(err, 0x5000_0000_0000, STK_TOP - 16, Some(USER_RW), None),
+        PfCause::PresentProtection
+    );
+}
+
+#[test]
+fn exec_on_nx() {
+    // I/D + P=1, leaf user but non-executable (RW stack/data page).
+    let err = PF_ERR_PRESENT | PF_ERR_USER | PF_ERR_IFETCH;
+    assert_eq!(
+        classify(err, STK_FLOOR, STK_TOP - 16, Some(USER_RW), None),
+        PfCause::ExecNx
+    );
+    assert_eq!(
+        classify(err, STK_FLOOR, STK_TOP - 16, Some(USER_RO), None),
+        PfCause::ExecNx
+    );
+    // Executable leaf is still ExecNx — P=1 on a fetch IS the NX
+    // verdict (the CPU does not set P=1 on a permitted fetch).
+    assert_eq!(
+        classify(err, 0x400000, STK_TOP - 16, Some(USER_RX), None),
+        PfCause::ExecNx
+    );
+    // Supervisor leaf refines the class honestly.
+    assert_eq!(
+        classify(err, 0xFFFF_8000_0000_0000, STK_TOP - 16, Some(SUP_RX), None),
+        PfCause::SupervisorFetch
+    );
+}
+
+#[test]
+fn guard_and_below_stack() {
+    // Stack-proximate underflow: fault within STACK_PROXIMITY of the
+    // live user RSP, below it (push past the floor or mid-band mov).
+    let rsp = STK_FLOOR; // rsp already at the floor
+    let addr = STK_FLOOR - 0x10; // 16 bytes below — the guard band
+    assert_eq!(
+        classify(PF_ERR_USER | PF_ERR_WRITE, addr, rsp, None, None),
+        PfCause::StackUnderflow
+    );
+    // Page below the stack floor with a mapped user page above it:
+    // the below-mapping guard signature (rsp far away, e.g. after a
+    // wild store aiming at the guard band from a shallow rsp).
+    let addr2 = STK_FLOOR - 4096;
+    assert_eq!(
+        classify(
+            PF_ERR_USER | PF_ERR_WRITE,
+            addr2,
+            STK_TOP - 16,
+            None,
+            Some(USER_RW)
+        ),
+        PfCause::BelowMappingGuard
+    );
+    // A supervisor-mapped page above is NOT a user guard band.
+    assert_eq!(
+        classify(
+            PF_ERR_USER | PF_ERR_WRITE,
+            addr2,
+            STK_TOP - 16,
+            None,
+            Some(SUP_RW)
+        ),
+        PfCause::UnmappedWrite
+    );
+    // And a generic unmapped access must never read as "guard" —
+    // here the page above is itself unmapped (the real geometry of a
+    // wild store into the void).
+    assert_eq!(
+        classify(
+            PF_ERR_USER | PF_ERR_WRITE,
+            0x0000_4000_0000_0000,
+            STK_TOP - 16,
+            None,
+            None
+        ),
+        PfCause::UnmappedWrite
+    );
+}
+
+// ── Edge cases and precedence ───────────────────────────────────────
+
+#[test]
+fn rsp_proximity_window_bounds() {
+    // Inside the window (faults are pre-instruction: fault_addr == rsp
+    // for a `push` past the edge, or rsp-k for a descended RSP).
+    let err = PF_ERR_USER | PF_ERR_WRITE;
+    assert_eq!(
+        classify(err, STK_FLOOR - 1, STK_FLOOR + 1, None, None),
+        PfCause::StackUnderflow
+    );
+    // Exactly at the bound still classifies stack.
+    assert_eq!(
+        classify(err, STK_FLOOR, STK_FLOOR + STACK_PROXIMITY, None, None),
+        PfCause::StackUnderflow
+    );
+    // One byte past the bound falls back to the unmapped class.
+    let addr = STK_FLOOR;
+    let rsp = STK_FLOOR + STACK_PROXIMITY + 1;
+    assert_eq!(
+        classify(err, addr, rsp, None, None),
+        PfCause::UnmappedWrite
+    );
+    // rsp == 0 disables the rule entirely (no near-null "stack" claims).
+    assert_eq!(
+        classify(err, 0x10, 0, None, None),
+        PfCause::UnmappedWrite
+    );
+    // A kernel-half fault address can never be "near stack" even when
+    // the arithmetic distance is small.
+    assert_eq!(
+        classify(err, 0xFFFF_8000_0000_0000, 0xFFFF_8000_0000_0000, None, None),
+        PfCause::NonCanonical
+    );
+}
+
+#[test]
+fn noncanonical_and_kernel_half() {
+    let err = PF_ERR_USER | PF_ERR_WRITE;
+    assert_eq!(
+        classify(err, USER_CANONICAL_TOP + 1, STK_TOP - 16, None, None),
+        PfCause::NonCanonical
+    );
+    assert_eq!(
+        classify(err, 0xFFFF_8000_0000_0000, STK_TOP - 16, None, None),
+        PfCause::NonCanonical
+    );
+}
+
+#[test]
+fn fetch_from_unmapped() {
+    // I/D + P=0: wild function pointer / corrupted ret target.
+    let err = PF_ERR_USER | PF_ERR_IFETCH;
+    assert_eq!(
+        classify(err, 0x0000_4000_0000_0000, STK_TOP - 16, None, None),
+        PfCause::FetchUnmapped
+    );
+    // Fetch outranks the stack and unmapped-write classes.
+    assert_eq!(
+        classify(err, STK_FLOOR - 8, STK_FLOOR, None, Some(USER_RW)),
+        PfCause::FetchUnmapped
+    );
+}
+
+#[test]
+fn supervisor_leaf_classes() {
+    // P=1 + leaf supervisor-only: U/S violation, spelled honestly.
+    let werr = PF_ERR_PRESENT | PF_ERR_USER | PF_ERR_WRITE;
+    let rerr = PF_ERR_PRESENT | PF_ERR_USER;
+    assert_eq!(
+        classify(werr, 0xFFFF_8000_0000_0000, STK_TOP - 16, Some(SUP_RW), None),
+        PfCause::SupervisorWrite
+    );
+    assert_eq!(
+        classify(rerr, 0xFFFF_8000_0000_0000, STK_TOP - 16, Some(SUP_RW), None),
+        PfCause::SupervisorRead
+    );
+}
+
+#[test]
+fn residue_classes_stay_honest() {
+    // P=1, leaf walked, access nominally legal -> PresentProtection.
+    let rerr = PF_ERR_PRESENT | PF_ERR_USER;
+    assert_eq!(
+        classify(rerr, 0x5000_0000_0000, STK_TOP - 16, Some(USER_RO), None),
+        PfCause::PresentProtection
+    );
+    assert_eq!(
+        classify(rerr, 0x5000_0000_0000, STK_TOP - 16, Some(USER_RW), None),
+        PfCause::PresentProtection
+    );
+    // P=1 but the VMM walk found no leaf -> ProtectionUnwalked.
+    assert_eq!(
+        classify(rerr, 0x5000_0000_0000, STK_TOP - 16, None, None),
+        PfCause::ProtectionUnwalked
+    );
+}
+
+#[test]
+fn rare_bits_outrank_everything() {
+    // RSVD / PK / SGX describe the page tables or key domains, never a
+    // program-level cause — they must win over the spatial classes.
+    let rsvd = PF_ERR_RSVD | PF_ERR_PRESENT | PF_ERR_USER | PF_ERR_WRITE;
+    assert_eq!(
+        classify(rsvd, STK_FLOOR - 1, STK_FLOOR, Some(SUP_RW), Some(USER_RW)),
+        PfCause::ReservedBit
+    );
+    let pk = PF_ERR_PK | PF_ERR_PRESENT | PF_ERR_USER | PF_ERR_WRITE;
+    assert_eq!(
+        classify(pk, 0x400000, STK_TOP - 16, Some(USER_RO), None),
+        PfCause::ProtectionKey
+    );
+    let sgx = PF_ERR_SGX | PF_ERR_PRESENT | PF_ERR_USER;
+    assert_eq!(
+        classify(sgx, 0x400000, STK_TOP - 16, Some(USER_RO), None),
+        PfCause::SgxViolation
+    );
+}
+
+#[test]
+fn vector_names_cover_the_common_traps() {
+    assert_eq!(vector_name(14), "#PF page-fault");
+    assert_eq!(vector_name(6), "#UD invalid-opcode");
+    assert_eq!(vector_name(13), "#GP general-protection");
+    assert_eq!(vector_name(3), "#BP breakpoint");
+    assert_eq!(vector_name(255), "exception");
+}
+
+#[test]
+fn canonical_top_constant_matches_user_range() {
+    // pf_decode keeps a local copy so the file mounts standalone —
+    // pin it equal to the kernel's real constant.
+    assert_eq!(USER_CANONICAL_TOP, crate::user_range::USER_CANONICAL_TOP);
+}
+
+#[test]
+fn cause_strings_nonempty_and_terminal() {
+    for c in [
+        PfCause::WriteToReadOnly,
+        PfCause::SupervisorWrite,
+        PfCause::SupervisorRead,
+        PfCause::ExecNx,
+        PfCause::SupervisorFetch,
+        PfCause::FetchUnmapped,
+        PfCause::StackUnderflow,
+        PfCause::BelowMappingGuard,
+        PfCause::UnmappedWrite,
+        PfCause::UnmappedRead,
+        PfCause::NonCanonical,
+        PfCause::PresentProtection,
+        PfCause::ProtectionUnwalked,
+        PfCause::ReservedBit,
+        PfCause::ProtectionKey,
+        PfCause::SgxViolation,
+    ] {
+        assert!(!c.as_str().is_empty());
+    }
+}
