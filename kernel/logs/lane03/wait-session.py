@@ -67,7 +67,7 @@ def main():
             # Typed refusals — cheap instant replies.
             ("wait 9\n",         "wait: no such task",       "BAD_INDEX"),
             ("wait x\n",         "wait: invalid task index", "junk arg"),
-            ("wait\n",           "usage: wait",              "missing arg"),
+            ("wait 2\n",         "wait: task 2 is not running", "virgin row instant"),
             # THE JOIN PROOF: spawn_exit self-exits; `wait` polls and the
             # probe's own sweep drains the row (~2min orphan revolution
             # under TCG — see header). 'wait: task 1 exited' printed only
@@ -89,6 +89,13 @@ def main():
             ("kill 0\n",         "kill: task 0 terminated",  "kill row0", 60, b"RESEND_ON_REFUSED"),
             ("wait 0\n",         "wait: task 0 killed",      "KILLED verdict", 60),
             ("tasks\n",          "last: hello killed",       "killed epitaph check", 60),
+            # ROUND-4 bare `wait`: every row now carries a verdict —
+            # the all-rows probe closes on the first round and prints
+            # both epitaph lines instantly (task 0 killed, task 1
+            # exited; rows 2/3 virgin -> no line). Round-4 coverage
+            # lives in wait-all-storm-session.py — this step pins the
+            # new bare-wait shape on the old table state.
+            ("wait\n",           "wait: task 0 killed",      "bare wait all-rows", 60),
         ]
         for spec in steps:
             cmd, expect, label = spec[0], spec[1], spec[2]

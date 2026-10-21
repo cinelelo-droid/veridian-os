@@ -118,6 +118,23 @@ pub const DYN_CAUSE_EXITED: u8 = 1;
 /// `spawn_op_kill` issued the row's SYS_TCB_DELETE — supervisor kill.
 pub const DYN_CAUSE_KILLED: u8 = 2;
 
+/// EXIT STATUS BOUNDARY (lane-03 round-4 audit): `wait` reports the
+/// CAUSE only — there is no exit code anywhere in today's pipeline.
+/// The boundary, end to end:
+///   * `libveridian::syscalls::process_exit()` issues SYS_PROCESS_EXIT
+///     with all-zero registers — the ABI defines no status operand;
+///   * the kernel's SYS_PROCESS_EXIT arm ignores every frame register
+///     and PENDING_EXIT_VSPACES records only (thread_idx, generation,
+///     vspace) — no field a status could live in;
+///   * the drain edge that records DYN_CAUSE_EXITED fires on the
+///     sweep's dead-TCB-binding probe — a boolean "binding gone"
+///     observation, never synchronized with the reaper's data.
+/// Wiring a real status therefore means an ABI change (an exit-code
+/// register), a wider pending-exit record, and a new query surface to
+/// carry it back to init — kernel-core surface work outside this
+/// lane's scope. Until then `wait: task N exited` prints everything
+/// that is genuinely true.
+
 /// `wait <idx>` verdicts (lane-03 round-3 wait verb): the join primitive
 /// is a NON-BLOCKING status query the shell re-polls, not a parked
 /// reply — the kernel reply model gives a server exactly one
@@ -557,5 +574,152 @@ fn emit_hex(emit: &mut dyn FnMut(u8), val: u64) {
             emit(if nib < 10 { b'0' + nib } else { b'a' + nib - 10 });
         }
         shift -= 4;
+    }
+}
+
+// ── `wait` (bare) — all-rows join aggregate (lane-03 round-4) ──────────
+/// Per-row probe result the bare `wait` verb's poll loop feeds the
+/// aggregate — the normalized decode of one `SPAWN_OP_WAIT` reply.
+/// `WaitAll::note_reply` performs the wire decode itself (the
+/// SPAWN_REPLY_* numbers are the spawn protocol contract, matched as
+/// literals here because they live in init/src/main.rs — the wire
+/// comments below pin them).
+#[allow(dead_code)]
+pub const WPROBE_RUNNING: u8 = 0;
+/// Terminal verdict — `last_cause = DYN_CAUSE_EXITED`.
+#[allow(dead_code)]
+pub const WPROBE_EXITED: u8 = 1;
+/// Terminal verdict — `last_cause = DYN_CAUSE_KILLED`.
+#[allow(dead_code)]
+pub const WPROBE_KILLED: u8 = 2;
+/// Terminal verdict — ENDED with no recorded cause (unreachable on
+/// today's transition table; kept fail-distinct like the wire code).
+#[allow(dead_code)]
+pub const WPROBE_GONE: u8 = 3;
+/// No generation to join — NOT_RUNNING (virgin FREE row) or
+/// BAD_INDEX. Terminal for the all-rows walk: the row is skipped and
+/// never reported.
+#[allow(dead_code)]
+pub const WPROBE_IDLE: u8 = 4;
+
+/// Row state inside `WaitAll` before any terminal probe — the row is
+/// still owed a verdict and keeps being probed. Distinct from every
+/// WPROBE_* so `verdict()` can never report a verdict the wire did
+/// not deliver.
+#[allow(dead_code)]
+const WALL_OPEN: u8 = u8::MAX;
+
+/// `wait` (bare, no arg) — joins EVERY row the spawn table knows:
+/// the shell probes each row's `SPAWN_OP_WAIT` per round and this
+/// aggregate decides when the loop is done and what to print. It is
+/// the same verdict channel `wait <idx>` consumes — no new wire op;
+/// the join is client-side iteration, which is also why a bare wait
+/// on a table with no live rows returns instantly (one probe round
+/// finds nothing RUNNING).
+///
+/// Row lifecycle inside the aggregate:
+///   OPEN     — start state, and where a RUNNING probe or an
+///              unanswered probe (timeout/unknown) leaves the row:
+///              the verdict is still owed, probe again next round.
+///   EXITED / KILLED / GONE — a real wire verdict; the row closes
+///              and its index is remembered for the report.
+///   IDLE     — NOT_RUNNING/BAD_INDEX: nothing to join; the row
+///              closes silently.
+/// `still_joining()` is false only when every row closed — the shell
+/// then prints `wait: task <i> exited|killed|ended` for each closed
+/// row that produced a verdict, in row order (deterministic), or
+/// `wait: no tasks running` when no row ever carried a generation.
+///
+/// Semantics pinned with `wait <idx>`: the join is on the ROW, not a
+/// pinned generation — a respawn mid-wait (unreachable today: the
+/// single spawn client is the shell, itself inside `wait`) would
+/// re-mark the row LIVE and the next probe would report RUNNING,
+/// re-opening it here. The aggregate does not special-case it.
+#[allow(dead_code)]
+pub struct WaitAll {
+    rows: [u8; DYN_SPAWN_MAX],
+}
+
+#[allow(dead_code)]
+impl WaitAll {
+    pub fn new() -> Self {
+        Self {
+            rows: [WALL_OPEN; DYN_SPAWN_MAX],
+        }
+    }
+
+    /// Feed one `SPAWN_OP_WAIT` reply word0 for `row`. Wire decode
+    /// (spawn protocol contract — values pin init/src/main.rs):
+    ///   14 SPAWN_REPLY_WAIT_RUNNING -> row stays open (still LIVE)
+    ///   15 SPAWN_REPLY_WAIT_EXITED  -> WPROBE_EXITED
+    ///   16 SPAWN_REPLY_WAIT_KILLED  -> WPROBE_KILLED
+    ///   17 SPAWN_REPLY_WAIT_GONE    -> WPROBE_GONE
+    ///    7 SPAWN_REPLY_BAD_INDEX    -> WPROBE_IDLE
+    ///    8 SPAWN_REPLY_NOT_RUNNING  -> WPROBE_IDLE
+    ///   u64::MAX-1 SYS_ERR_IPC_TIMEOUT -> unanswered; row stays open
+    ///   anything else              -> unanswered; row stays open
+    ///     (conservative — never close on a verdict the wire did not
+    ///      deliver; the shell's own timeout bound is what turns a
+    ///      permanently-silent service into 'unavailable')
+    /// A reply on an already-closed row is ignored — the shell skips
+    /// closed rows, so this is defensive idempotence.
+    pub fn note_reply(&mut self, row: usize, reply: u64) {
+        if row >= DYN_SPAWN_MAX {
+            return;
+        }
+        if self.rows[row] != WALL_OPEN && self.rows[row] != WPROBE_RUNNING {
+            return;
+        }
+        match reply {
+            14 => self.rows[row] = WPROBE_RUNNING,
+            15 => self.rows[row] = WPROBE_EXITED,
+            16 => self.rows[row] = WPROBE_KILLED,
+            17 => self.rows[row] = WPROBE_GONE,
+            7 | 8 => self.rows[row] = WPROBE_IDLE,
+            _ => {} // timeout / unknown: stays open
+        }
+    }
+
+    /// True while any row is still owed a verdict — RUNNING seen, or
+    /// a probe that has not yet answered terminally. False only when
+    /// every row closed (verdict or idle): the loop exits.
+    pub fn still_joining(&self) -> bool {
+        self.rows
+            .iter()
+            .any(|&s| s == WALL_OPEN || s == WPROBE_RUNNING)
+    }
+
+    /// The row's reportable verdict — `Some(WPROBE_EXITED/KILLED/GONE)`
+    /// once the wire delivered a terminal verdict; None while the row
+    /// is open or idled with nothing to join.
+    pub fn verdict(&self, row: usize) -> Option<u8> {
+        match self.rows.get(row) {
+            Some(&WPROBE_EXITED) => Some(WPROBE_EXITED),
+            Some(&WPROBE_KILLED) => Some(WPROBE_KILLED),
+            Some(&WPROBE_GONE) => Some(WPROBE_GONE),
+            _ => None,
+        }
+    }
+
+    /// True when NO row produced a reportable verdict — every row
+    /// idle: the caller prints `wait: no tasks running`. (A row still
+    /// RUNNING when asked also counts as non-empty — unreachable on
+    /// the print path, which runs only once `still_joining` cleared,
+    /// but a task that exists is never "no tasks".)
+    pub fn empty(&self) -> bool {
+        self.rows
+            .iter()
+            .all(|&s| s == WPROBE_IDLE || s == WALL_OPEN)
+    }
+
+    /// `wait <idx>`-style verdict word for the report line — the same
+    /// three the single-row verb prints (`exited` / `killed` /
+    /// `ended`).
+    pub fn verdict_str(probe: u8) -> &'static str {
+        match probe {
+            WPROBE_EXITED => "exited",
+            WPROBE_KILLED => "killed",
+            _ => "ended",
+        }
     }
 }

@@ -1509,6 +1509,132 @@ mod dynrows_wait_tests {
     }
 }
 
+/// Lane-03 round-4 bare `wait` (join ALL live rows): `WaitAll` is the
+/// host-tested aggregate the .shell.text loop mirrors — each open row
+/// is re-probed with SPAWN_OP_WAIT per round until none reports
+/// RUNNING; verdict rows close and report, idle rows close silently,
+/// timeouts keep the row open. The shell cannot call into .text, so
+/// the same transition table is spelled out inside
+/// shell_wait_all_command — these tests pin the contract it mirrors.
+#[cfg(test)]
+mod dynrows_wait_all_tests {
+    use super::dynrows::*;
+
+    // Wire replies (spawn protocol constants — pinned to
+    // init/src/main.rs SPAWN_REPLY_*):
+    const RUNNING: u64 = 14; // SPAWN_REPLY_WAIT_RUNNING
+    const EXITED: u64 = 15; // SPAWN_REPLY_WAIT_EXITED
+    const KILLED: u64 = 16; // SPAWN_REPLY_WAIT_KILLED
+    const GONE: u64 = 17; // SPAWN_REPLY_WAIT_GONE
+    const BAD_INDEX: u64 = 7; // SPAWN_REPLY_BAD_INDEX
+    const NOT_RUNNING: u64 = 8; // SPAWN_REPLY_NOT_RUNNING
+    const IPC_TIMEOUT: u64 = u64::MAX - 1; // SYS_ERR_IPC_TIMEOUT
+
+    /// Feed every row one probe — one `wait` poll round.
+    fn round(w: &mut WaitAll, replies: [u64; DYN_SPAWN_MAX]) {
+        for (i, &r) in replies.iter().enumerate() {
+            w.note_reply(i, r);
+        }
+    }
+
+    /// Virgin table: every row answers NOT_RUNNING on the first
+    /// round — nothing RUNNING, nothing to report. The bare wait
+    /// returns instantly; `empty` selects 'wait: no tasks running'.
+    #[test]
+    fn wait_all_virgin_table_is_instant_and_empty() {
+        let mut w = WaitAll::new();
+        assert!(w.still_joining(), "rows start open");
+        round(&mut w, [NOT_RUNNING; DYN_SPAWN_MAX]);
+        assert!(!w.still_joining());
+        assert!(w.empty());
+        for i in 0..DYN_SPAWN_MAX {
+            assert_eq!(w.verdict(i), None);
+        }
+    }
+
+    /// No live rows but finished generations: the probes answer the
+    /// epitaph verdicts in one round — bare wait returns instantly and
+    /// each verdict row is reportable (the same instant-return
+    /// last-status path `wait <idx>` exposes).
+    #[test]
+    fn wait_all_epitaph_rows_report_instantly() {
+        let mut w = WaitAll::new();
+        round(&mut w, [EXITED, KILLED, NOT_RUNNING, EXITED]);
+        assert!(!w.still_joining());
+        assert!(!w.empty());
+        assert_eq!(w.verdict(0), Some(WPROBE_EXITED));
+        assert_eq!(w.verdict(1), Some(WPROBE_KILLED));
+        assert_eq!(w.verdict(2), None, "idle row prints nothing");
+        assert_eq!(w.verdict(3), Some(WPROBE_EXITED));
+        assert_eq!(WaitAll::verdict_str(WPROBE_EXITED), "exited");
+        assert_eq!(WaitAll::verdict_str(WPROBE_KILLED), "killed");
+        assert_eq!(WaitAll::verdict_str(WPROBE_GONE), "ended");
+    }
+
+    /// The storm case: four rows LIVE at wait start. Round one marks
+    /// all RUNNING (still joining); as each exits across later rounds
+    /// its verdict closes that row only — the join ends when the LAST
+    /// row closes. Verdicts are per-row, never cross-attributed.
+    #[test]
+    fn wait_all_storm_rows_close_independently() {
+        let mut w = WaitAll::new();
+        round(&mut w, [RUNNING; DYN_SPAWN_MAX]);
+        assert!(w.still_joining());
+        // Rows 0..2 exit while row 3 keeps running.
+        round(&mut w, [EXITED, EXITED, EXITED, RUNNING]);
+        assert!(w.still_joining(), "row 3 still owes a verdict");
+        // Closed rows are not re-probed — a stale RUNNING reply must
+        // not re-open a recorded verdict.
+        w.note_reply(0, RUNNING);
+        assert_eq!(w.verdict(0), Some(WPROBE_EXITED));
+        round(&mut w, [RUNNING, RUNNING, RUNNING, KILLED]);
+        assert!(!w.still_joining());
+        assert_eq!(w.verdict(0), Some(WPROBE_EXITED));
+        assert_eq!(w.verdict(3), Some(WPROBE_KILLED));
+        assert!(!w.empty());
+    }
+
+    /// An unanswered probe (SYS_ERR_IPC_TIMEOUT — server mid-reap)
+    /// leaves the row open: the aggregate keeps joining rather than
+    /// closing on no verdict. A later round's real verdict closes it.
+    /// Unknown/garbage replies are equally non-closing (the wire
+    /// delivered nothing — conservative, the shell-side timeout bound
+    /// is what turns a dead service into 'unavailable').
+    #[test]
+    fn wait_all_timeout_and_garbage_keep_row_open() {
+        let mut w = WaitAll::new();
+        w.note_reply(0, IPC_TIMEOUT);
+        w.note_reply(1, EXITED);
+        w.note_reply(2, 0); // SPAWN_REPLY_OK — not a wait verdict
+        w.note_reply(3, 99); // garbage
+        assert!(w.still_joining(), "rows 0/2/3 still open");
+        round(&mut w, [EXITED, RUNNING, NOT_RUNNING, BAD_INDEX]);
+        assert!(!w.still_joining());
+        assert_eq!(w.verdict(0), Some(WPROBE_EXITED));
+        assert_eq!(w.verdict(2), None, "idle closes silently");
+        assert_eq!(w.verdict(3), None, "BAD_INDEX closes silently");
+    }
+
+    /// BAD_INDEX (7) and NOT_RUNNING (8) both mean 'no generation to
+    /// join': the row closes without a reportable verdict.
+    #[test]
+    fn wait_all_idle_decodes() {
+        let mut w = WaitAll::new();
+        w.note_reply(0, BAD_INDEX);
+        w.note_reply(1, NOT_RUNNING);
+        w.note_reply(2, GONE);
+        w.note_reply(3, RUNNING);
+        assert!(w.still_joining(), "row 3 running");
+        w.note_reply(3, EXITED);
+        assert!(!w.still_joining());
+        assert_eq!(w.verdict(0), None);
+        assert_eq!(w.verdict(1), None);
+        assert_eq!(w.verdict(2), Some(WPROBE_GONE));
+        assert_eq!(w.verdict(3), Some(WPROBE_EXITED));
+        assert!(!w.empty(), "verdicts exist — not 'no tasks'");
+    }
+}
+
 /// Lane-09 frame-untyped pool math (`init/src/frameut.rs`) — the shadow
 /// model must equal the kernel's `UntypedMemory::retype` watermark
 /// (align-then-bump, never reclaim) and `spawn_preflight` must refuse

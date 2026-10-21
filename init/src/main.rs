@@ -5738,6 +5738,19 @@ const CPTR_SHELL_CODE_FRAME_BASE: u64 = 2010;
 const SHELL_CODE_MAX_PAGES: usize = 16;
 const CPTR_SHELL_RODATA_FRAME_BASE: u64 = 2030;
 const SHELL_RODATA_MAX_PAGES: usize = 64;
+/// Dedicated shell stack (lane-03 round-4): the kernel's auto-provision
+/// gives a thread ONE page + guard below — and the round-4 evidence run
+/// proved the full shell command path (line-edit -> dispatch -> verb
+/// body -> IPC call) sits at that ceiling: `wait` bare overflowed it
+/// (#PF at stack_base-0x29, thread parked, console dead). The spawn
+/// service hit the same wall earlier and maps SPAWN_SRV_STACK_PAGES;
+/// the shell gets the same treatment — 8 pages (32 KiB) at
+/// 0x9500_0000 in ITS vspace (that VA is the spawn-srv stack in init's
+/// space; the shell's space only carries code/rodata + the 0x93/0x94
+/// shared spans).
+const CPTR_SHELL_STACK_FRAME_BASE: u64 = 2136;
+const SHELL_STACK_PAGES: u64 = 8;
+const SHELL_STACK_VADDR: u64 = 0x9500_0000;
 
 #[unsafe(no_mangle)]
 #[unsafe(link_section = ".console_srv.text.start")]
@@ -6293,7 +6306,10 @@ const SPAWN_OP_HEXDUMP: u64 = 6;
 /// shell re-polls it between bounded sleeps on its own notification —
 /// `SPAWN_OP_WAIT` is the poll probe, never a blocking hold. Request
 /// word1 carries the row index, same as SPAWN_OP_KILL.
-const SPAWN_OP_WAIT: u64 = 7;
+/// Op 16, not 7: the integration VFS block claimed 7..=15, and its
+/// VFS_LS arm in handle_spawn_request shadowed WAIT at 7 — every wait
+/// probe was answered as an `ls`. 16 is the first free op word.
+const SPAWN_OP_WAIT: u64 = 16;
 /// Label used on both the request and the reply for log-line auditing.
 /// Label used on both the request and the reply for log-line auditing.
 const SPAWN_LABEL: u64 = 0x5255_4E00; // "RUN\0"
@@ -6337,7 +6353,10 @@ const SPAWN_REPLY_ARGS_TOO_BIG: u64 = 13;
 /// carve cannot fit. Distinct from TABLE_FULL: a `kill` frees the row
 /// but never returns carved bytes to the pool, so this verdict is
 /// PERMANENT for the boot (kill/reap does not recover it).
-const SPAWN_REPLY_UNTYPED_EXHAUSTED: u64 = 14;
+/// Code 18: the wait-reply block below owns 14..=17 contiguously and
+/// both travel the same wire -- sharing 14 would let an exhaustion
+/// verdict decode as WAIT_RUNNING on any op-confused path.
+const SPAWN_REPLY_UNTYPED_EXHAUSTED: u64 = 18;
 /// `wait <idx>`: row's current generation is still LIVE — the shell
 /// re-polls after a bounded sleep (poll cadence is client policy; the
 /// server never blocks).
@@ -10322,11 +10341,9 @@ fn shell_wait_command(shell_shmem: *mut SharedBuffer, mut arg_ptr: *const u8, mu
         arg_len -= 1;
     }
     if arg_len == 0 {
-        shell_write_str(
-            shell_shmem,
-            &raw const *b"usage: wait <task-idx>   (see 'tasks' for indices)\r\n" as *const u8,
-            52,
-        );
+        // Bare `wait`: join EVERY live row — the all-rows probe loop
+        // (lane-03 round-4). `wait <idx>` below is the single-row form.
+        shell_wait_all_command(shell_shmem);
         return;
     }
     // Strict decimal parse — same shape as `kill`: a junk argument must
@@ -10380,7 +10397,7 @@ fn shell_wait_command(shell_shmem: *mut SharedBuffer, mut arg_ptr: *const u8, mu
         }
         let reply = shell_ipc_call(
             12,          // SHELL_CSPACE_SPAWN_SLOT
-            7,           // SPAWN_OP_WAIT
+            16,          // SPAWN_OP_WAIT
             0x5255_4E00, // SPAWN_LABEL
             1,
             word_ptr as u64,
@@ -10470,6 +10487,160 @@ fn shell_wait_command(shell_shmem: *mut SharedBuffer, mut arg_ptr: *const u8, mu
             );
             return;
         }
+    }
+}
+
+/// `wait` (bare, no index) — join EVERY live spawn row (lane-03
+/// round-4): the same SPAWN_OP_WAIT poll `wait <idx>` runs, iterated
+/// over all DYN_SPAWN_MAX rows until no row answers RUNNING. No new
+/// wire op — the join is client-side fan-out over the same
+/// non-blocking per-row probe, keeping the same invariants: the
+/// server never parks a reply, and every probe is a complete
+/// request/reply round-trip so ^C still aborts between polls (the
+/// component is never touched).
+///
+/// Loop shape (mirrors dynrows::WaitAll — host-tested; spelled out by
+/// hand here because .shell.text cannot call into .text):
+///   * per-row outcome byte: 0 = still open; else the reply code that
+///     closed it (15/16/17 verdicts, 7/8 idle).
+///   * each round probes only OPEN rows: RUNNING keeps the row open;
+///     a terminal verdict or idle reply closes it; SYS_ERR_IPC_TIMEOUT
+///     leaves it open and counts toward the same 30-probe
+///     'unavailable' bound as `wait <idx>`.
+///   * the round ends the loop when no row is still open — a virgin
+///     table therefore returns on the FIRST round (instant), and a
+///     table of finished generations prints their epitaph verdicts
+///     the same way.
+/// Report (after the loop, deterministic row order): `wait: task N
+/// exited|killed|ended` per row that produced a verdict — including
+/// generations that finished before `wait` ran (the same
+/// instant-return last-status path `wait <idx>` exposes) — or
+/// `wait: no tasks running` when nothing ever ran. Rows that never
+/// spawned print nothing.
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_wait_all_command(shell_shmem: *mut SharedBuffer) {
+    let shell_p2c = unsafe { &raw mut (*shell_shmem).p2c as *mut ShmemQueue };
+    // Per-row outcome: 0 = open; otherwise the reply code that closed
+    // the row (verdicts 15/16/17, idle 7/8). DYN_SPAWN_MAX = 4.
+    let mut ver_raw = core::mem::MaybeUninit::<[u64; 4]>::uninit();
+    let ver_ptr = ver_raw.as_mut_ptr() as *mut u64;
+    let mut zi = 0usize;
+    while zi < 4 {
+        unsafe { asm_write_u64((ver_ptr as usize + zi * 8) as *mut u64, 0) };
+        zi += 1;
+    }
+    let mut word_raw = core::mem::MaybeUninit::<u64>::uninit();
+    let word_ptr = word_raw.as_mut_ptr() as *mut u64;
+    let mut out_raw = core::mem::MaybeUninit::<[u64; 16]>::uninit();
+    let out_ptr = out_raw.as_mut_ptr() as *mut u64;
+    let mut timeouts: u64 = 0;
+
+    loop {
+        let mut any_open = false;
+        let mut row: u64 = 0;
+        while row < 4 {
+            // Skip rows already closed by an earlier round.
+            if unsafe { asm_read_u64((ver_ptr as usize + row as usize * 8) as *const u64) } != 0 {
+                row += 1;
+                continue;
+            }
+            unsafe { asm_write_u64(word_ptr, row) };
+            let mut oi = 0usize;
+            while oi < 16 {
+                unsafe { asm_write_u64((out_ptr as usize + oi * 8) as *mut u64, 0) };
+                oi += 1;
+            }
+            let reply = shell_ipc_call(
+                12,          // SHELL_CSPACE_SPAWN_SLOT
+                16,          // SPAWN_OP_WAIT
+                0x5255_4E00, // SPAWN_LABEL
+                1,
+                word_ptr as u64,
+                out_ptr as u64,
+                10_000_000,
+            );
+            if reply == 14 {
+                // SPAWN_REPLY_WAIT_RUNNING — still LIVE; probe again.
+                any_open = true;
+            } else if reply == 15 || reply == 16 || reply == 17
+                || reply == 7 || reply == 8
+            {
+                // Terminal verdict (15/16/17) or idle (7 BAD_INDEX /
+                // 8 NOT_RUNNING): record the closing code.
+                unsafe {
+                    asm_write_u64((ver_ptr as usize + row as usize * 8) as *mut u64, reply)
+                };
+            } else if reply == u64::MAX - 1 {
+                // SYS_ERR_IPC_TIMEOUT — server mid-reap or dead; the
+                // row stays open and the timeout bound below applies.
+                timeouts += 1;
+                any_open = true;
+            } else {
+                // Unknown reply: conservative — the wire delivered no
+                // verdict, so the row stays open (the timeout bound
+                // still terminates a pathological case).
+                any_open = true;
+            }
+            row += 1;
+        }
+        if !any_open {
+            break;
+        }
+        if timeouts >= 30 {
+            shell_write_str(
+                shell_shmem,
+                &raw const *b"wait: spawn service unavailable\r\n" as *const u8,
+                33,
+            );
+            return;
+        }
+        // Park bounded on the input notification, then drain p2c so a
+        // typed Ctrl-C aborts the whole wait (components untouched) —
+        // identical to the single-row loop.
+        let _ = shell_wait_timed(10, SHELL_WAIT_POLL_US);
+        let mut cancel = false;
+        while let Some(key_val) = shell_shmem_pop(shell_p2c) {
+            if key_val as u8 == 0x03 {
+                cancel = true;
+            }
+        }
+        if cancel {
+            shell_write_str(shell_shmem, &raw const *b"^C\r\n" as *const u8, 4);
+            shell_write_str(
+                shell_shmem,
+                &raw const *b"wait: interrupted\r\n" as *const u8,
+                19,
+            );
+            return;
+        }
+    }
+
+    // Report: one line per row that produced a verdict, row order.
+    let mut printed = false;
+    let mut row: u64 = 0;
+    while row < 4 {
+        let v = unsafe { asm_read_u64((ver_ptr as usize + row as usize * 8) as *const u64) };
+        if v == 15 || v == 16 || v == 17 {
+            shell_write_str(shell_shmem, &raw const *b"wait: task " as *const u8, 11);
+            shell_print_u64(shell_shmem, row);
+            if v == 15 {
+                shell_write_str(shell_shmem, &raw const *b" exited\r\n" as *const u8, 9);
+            } else if v == 16 {
+                shell_write_str(shell_shmem, &raw const *b" killed\r\n" as *const u8, 9);
+            } else {
+                shell_write_str(shell_shmem, &raw const *b" ended\r\n" as *const u8, 8);
+            }
+            printed = true;
+        }
+        row += 1;
+    }
+    if !printed {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"wait: no tasks running\r\n" as *const u8,
+            23,
+        );
     }
 }
 
@@ -11524,8 +11695,8 @@ fn shell_help_topic(shell_shmem: *mut SharedBuffer, topic_ptr: *const u8, topic_
     } else if raw_eq(topic_ptr, topic_len, &raw const *b"wait" as *const u8, 4) {
         shell_write_str(
             shell_shmem,
-            &raw const *b"  wait - block until a run-spawned component exits; reports its exit status\r\n  usage: wait <idx>   (^C aborts the wait, not the component)\r\n" as *const u8,
-            140,
+            &raw const *b"  wait - join run-spawned tasks: every live row (bare) or task <idx>; reports the verdict\r\n  usage: wait [idx]   (^C aborts the wait, not the components)\r\n" as *const u8,
+            155,
         );
     } else if raw_eq(topic_ptr, topic_len, &raw const *b"cat" as *const u8, 3) {
         shell_write_str(
@@ -11699,7 +11870,7 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
         );
         shell_write_str(
             shell_shmem,
-            &raw const *b"  wait <idx>    Block until a run-spawned component exits (^C aborts)\r\n" as *const u8,
+            &raw const *b"  wait [idx]    Join run-spawned tasks (all, or task idx) (^C aborts)\r\n" as *const u8,
             71,
         );
         shell_write_str(
@@ -12716,6 +12887,7 @@ fn cleanup_console_and_shell_resources(
     shell_svc_hi: bool,
     shell_code: usize,
     shell_rodata: usize,
+    shell_stack: usize,
 ) {
     if con_tcb {
         let _ = tcb_suspend(CPTR_CON_TCB);
@@ -12761,6 +12933,9 @@ fn cleanup_console_and_shell_resources(
     }
     for i in 0..shell_rodata {
         let _ = cnode_revoke(CPTR_SHELL_RODATA_FRAME_BASE + i as u64);
+    }
+    for i in 0..shell_stack {
+        let _ = cnode_revoke(CPTR_SHELL_STACK_FRAME_BASE + i as u64);
     }
     if con_cspace {
         let _ = cnode_revoke(CPTR_CON_CSPACE_ROOT);
@@ -12808,6 +12983,7 @@ fn validate_console_and_shell() -> bool {
     let mut shell_svc_hi = false;
     let mut shell_code = 0usize;
     let mut shell_rodata = 0usize;
+    let mut shell_stack = 0usize;
 
     macro_rules! con_fail {
         ($msg:expr) => {{
@@ -12829,6 +13005,7 @@ fn validate_console_and_shell() -> bool {
                 shell_svc_hi,
                 shell_code,
                 shell_rodata,
+                shell_stack,
             );
             return false;
         }};
@@ -13186,14 +13363,26 @@ fn validate_console_and_shell() -> bool {
     }
     shell_tcb = true;
 
-    let shell_stack = tcb_configure(
+    // Dedicated stack first (see CPTR_SHELL_STACK_FRAME_BASE): the
+    // whole verb path must fit — auto-provision's single page faulted
+    // under it in the round-4 session.
+    while (shell_stack as u64) < SHELL_STACK_PAGES {
+        let slot = CPTR_SHELL_STACK_FRAME_BASE + shell_stack as u64;
+        let vaddr = SHELL_STACK_VADDR + shell_stack as u64 * 4096;
+        if retype_phase6_frame(slot) == u64::MAX
+            || vspace_map_frame(slot, shell_vspace, vaddr, FRAME_MAP_WRITE) == u64::MAX
+        {
+            con_fail!("[init] shell stack page provision failed\n");
+        }
+        shell_stack += 1;
+    }
+    if tcb_configure(
         CPTR_SHELL_TCB,
         shell_entry_addr(),
-        0,
+        SHELL_STACK_VADDR + SHELL_STACK_PAGES * 4096,
         shell_vspace,
         CPTR_SHELL_CSPACE_ROOT,
-    );
-    if shell_stack == u64::MAX {
+    ) == u64::MAX {
         con_fail!("[init] shell TCB configure failed\n");
     }
 

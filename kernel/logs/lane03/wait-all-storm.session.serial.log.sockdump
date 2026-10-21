@@ -1,0 +1,336 @@
+[2J[001;001H[=3h[2J[001;001H[2J[001;001H[8;056;240t[2J[001;001H[2J[001;001H[=3h[2J[001;001H[2J[001;001H[8;042;160t[2J[001;001HBdsDxe: loading Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1,0x1)/Ata(Primary,Master,0x0)
+BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1,0x1)/Ata(Primary,Master,0x0)
+[ INFO]: bootloader\src\main.rs@064: [BOOT] VeridianOS Bootloader v0.1.0
+[ INFO]: bootloader\src\main.rs@067: [BOOT] Loading kernel...
+[ INFO]: bootloader\src\main.rs@070: [BOOT] Kernel loaded: 8864968 bytes
+[ INFO]: bootloader\src\main.rs@077: [BOOT] Kernel placed at phys 0x200000
+[ INFO]: bootloader\src\main.rs@082: [BOOT] Framebuffer: 1280x800 @ 0x80000000
+[ INFO]: bootloader\src\main.rs@092: [BOOT] Loading initrd...
+[ INFO]: bootloader\src\main.rs@103: [BOOT] Initrd loaded: 5415752 bytes at phys 0xc986000
+[ INFO]: bootloader\src\main.rs@112: [BOOT] Loading initramfs...
+[ INFO]: bootloader\src\main.rs@123: [BOOT] Initramfs loaded: 15718400 bytes at phys 0x9d70000
+[ INFO]: bootloader\src\main.rs@138: [BOOT] ACPI RSDP found at 0xfe6b000
+[ INFO]: bootloader\src\main.rs@148: [BOOT] Kernel stack: 0xc886000-0xc986000
+[ INFO]: bootloader\src\main.rs@152: [BOOT] Setting up page tables...
+[ INFO]: bootloader\src\main.rs@155: [BOOT] PML4 at 0xdcdb000
+[ INFO]: bootloader\src\main.rs@191: [BOOT] Reserved ranges recorded: 13
+[ INFO]: bootloader\src\main.rs@209: [BOOT] Exiting boot services...
+[KERN] VeridianOS boot
+[KERN] Validating BootInfo...
+[KERN] BootInfo validated (magic=0x564552494449414e)
+[KERN] Framebuffer: 1280x800 @ 0x80000000 (stride=1280, bpp=4)
+[KERN] Framebuffer console initialized
+[KERN] Memory map: 93 entries
+[KERN] Total usable RAM: 154 MiB
+[KERN] Initializing architecture layer...
+[KERN] x86_64 architecture initialized
+[KERN]   GDT: 6 entries loaded (Null, KCode, KData, UData, UCode, TSS)
+[KERN]   TSS: IST[0] configured for Double Fault isolation
+[KERN]   IDT: 256 vectors installed
+[KERN] Testing breakpoint exception (int3)...
+[EXCEPTION] #BP Breakpoint at RIP=0xffffffff8000132e
+[KERN] Breakpoint handler returned successfully ✓
+[KERN] Initializing memory management...
+[VMM] PML4 at 0xdcdb000
+[MM] Total physical address space: 1024 MiB
+[PMM init] Cache Coloring: 1 colors detected (L3 max: 0 bytes)
+[PMM init] kernel start phys: 0x200000, end phys: 0x4bda000
+[PMM init] region: 0x0 - 0x87000
+[PMM init] region: 0x88000 - 0xa0000
+[PMM init] region: 0x100000 - 0x800000
+[PMM init] region: 0x808000 - 0x80b000
+[PMM init] region: 0x80c000 - 0x812000
+[PMM init] region: 0x813000 - 0x814000
+[PMM init] region: 0x1780000 - 0x9d70000
+[PMM init] region: 0xbb8c000 - 0xc886000
+[PMM init] region: 0xdc8b000 - 0xdcb1000
+[PMM] reservation self-test passed (18 ranges)
+[KERN] PMM: 24500 frames available (95 MiB usable)
+[VMM] Setting up Direct Physical Map: 1 GiB at 0xffff800000000000
+[VMM] Direct Physical Map: 1024 MiB mapped (1 PDPT entries)
+[PMM] Switched to Direct Physical Map for metadata access
+[STACK-GUARD] KERNEL_STACKS: 256 guard pages unmapped (stride 260KiB)
+[STACK-GUARD] CORE_IST_STACKS: 12 guard pages unmapped (stride 20KiB)
+[STACK-GUARD] CORE_KERNEL_STACKS: 4 guard pages unmapped (stride 20KiB)
+[STACK-GUARD] boot-stack: phys guard 0xc885000 unmapped from direct map
+[STACK-GUARD] verify=PASS pages=273 (256 kstack + 12 ist + 4 rsp0 + <=1 boot)
+[PMM] Buddy Allocator Statistics:
+[PMM]   Total: 24500 frames (95 MiB)
+[PMM]   Free:  24458 frames (95 MiB)
+[PMM]   Used:  42 frames (168 KiB)
+[MM] frag largest-free-order=10 largest-contiguous=4096KiB free-frames=24458
+[PMM]   Color 0 Order 1: 1 blocks × 8 KiB = 8 KiB
+[PMM]   Color 0 Order 3: 1 blocks × 32 KiB = 32 KiB
+[PMM]   Color 0 Order 4: 2 blocks × 64 KiB = 128 KiB
+[PMM]   Color 0 Order 5: 3 blocks × 128 KiB = 384 KiB
+[PMM]   Color 0 Order 6: 2 blocks × 256 KiB = 512 KiB
+[PMM]   Color 0 Order 7: 1 blocks × 512 KiB = 512 KiB
+[PMM]   Color 0 Order 8: 2 blocks × 1024 KiB = 2048 KiB
+[PMM]   Color 0 Order 10: 23 blocks × 4096 KiB = 94208 KiB
+[PMM] Running self-tests...
+[PMM]   ✓ Allocated 100 unique, aligned frames
+[PMM]   ✓ Freed 100 frames, count restored
+[PMM]   ✓ Order-4 (64 KiB) block allocated at 0x9d60000
+[PMM]   ✓ Buddy coalescing verified
+[PMM] All self-tests passed ✓
+[VMM] Running self-tests...
+[VMM]   ✓ Kernel base 0xffffffff80000000 → phys 0x200000
+[VMM]   ✓ Direct map 0xffff800000200000 → phys 0x200000
+[VMM]   ✓ Map → write → translate → unmap cycle OK
+[VMM] All self-tests passed ✓
+[KERN] Memory management initialized ✓
+[TELEMETRY] Shared telemetry page initialized at phys 0xdc96000
+[CAP] Initializing capability system...
+[CAP] CDT initialized (12288 slots)
+[SCHED] Initializing scheduler...
+[SCHED] Initialized heapless scheduler on BSP
+[SCHED] Scheduler initialized with boot/idle thread
+[KERN] Legacy 8259 PIC disabled
+[TIMER] PIT initialized at ~100 Hz (divisor=11931, IRQ 0 → vector 32)
+[SMP] LAPIC Timer calibrated: 627731 ticks per 10ms
+[KERN] Local APIC Timer configured on BSP
+[KERN] I/O APIC IRQ routing configured
+[R02BI3B] no topology source in build profile; legacy APIC probe (fail-closed)
+[SMP] Booting AP Core 1...
+[SMP] AP probe absent apic=1 diag=0 polls=100
+[SMP] Booting AP Core 2...
+[SMP] AP probe absent apic=2 diag=0 polls=100
+[SMP] Booting AP Core 3...
+[SMP] AP probe absent apic=3 diag=0 polls=100
+[SMP] AP probe complete online_mask=0x1 (0x1 = BSP-only)
+[KERN] Interrupts enabled (STI)
+[KERN] System call interface (syscall/sysret) configured
+
+═══════════════════════════════════════════════════
+  VeridianOS Phase V: Userland Transition
+  Syscalls + ELF Loader initialized
+  Awaiting init process...
+═══════════════════════════════════════════════════
+[KERN] Found initrd at phys 0xc986000 (5415752 bytes)
+[KERN] Found initramfs at phys 0x9d70000 (15718400 bytes)
+[LOADER] Spawning new user process...
+[ELF] Loading segment: VAddr 0x400000 - 0x528e06 (297 pages) flags: P|U
+[ELF] Loading segment: VAddr 0x529000 - 0x5579f0 (47 pages) flags: P|U|NX
+[ELF] Loading segment: VAddr 0x5579f0 - 0x558740 (2 pages) flags: P|W|U|NX
+[LOADER] Telemetry page mapped at virtual 0x7fffff000000
+[LOADER] User stack allocated at 0x700000000000
+[LOADER] User stack allocated at 0x700000010000
+[LOADER] Initramfs mapped at virtual 0x600000000000 (15718400 bytes)
+[LOADER] User entry point: 0x421320
+[CAP] Created MMIO/Reserved Untyped at slot 20 for phys 0x87000
+[CAP] Created Framebuffer Untyped at slot 21 for phys 0x80000000 (size_bits=22)
+[SCHED] Created user thread "init-tx" idx=4, stack_top=0xffffffff80a0c000, cpu=0
+[SCHED] Created user thread "init-rx" idx=5, stack_top=0xffffffff80a4d000, cpu=0
+[LOADER] Process spawned and scheduled
+[SCHED] Scheduler started — preemptive multitasking active
+[TIMER DEBUG] cpu=0 tick=1
+[TIMER DEBUG] cpu=0 tick=2
+[init-rx] receiver online
+[init-tx] bootstrap IPC endpoint ready
+[init] Initramfs loaded successfully at ring 3!
+[TIMER DEBUG] cpu=0 tick=3
+[init-rx] bootstrap IPC endpoint ready
+[SCHED] Created managed user thread "tcb-child" idx=6, stack_top=0xffffffff80a8e000, cpu=0
+[init] GCP exec agent spawned (mailbox consumer)
+[init] Found and spawning 'registry.elf' (Naming Server)...
+[VMM] Created new VSpace: PML4 at 0xc874000, kernel entries copied from 0xdc9a000
+[gcp-agent] online: GCP exec agent (mailbox consumer)
+[gcp-agent] no exec mailbox page (gcp-serial off) — parking
+[SCHED] Created managed user thread "tcb-child" idx=7, stack_top=0xffffffff80acf000, cpu=0
+[INIT] agent registry spawned
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[INIT] registry up
+[SCHED] Created managed user thread "tcb-child" idx=8, stack_top=0xffffffff80b10000, cpu=0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffdf000, top 0x7ffefffe0000
+[reg-doomed] call timed out in reply-wait
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[REG] reply-failure tolerated: PASS
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[SCHED] Created managed user thread "tcb-child" idx=8, stack_top=0xffffffff80b10000, cpu=0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffdf000, top 0x7ffefffe0000
+[l07-svc] online
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[registry] Received IPC! op=OP_REGISTER
+[l07-svc] registered svc-dead
+[l07-svc] entering reply loop
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Received IPC! op=OP_LOOKUP
+[l07-svc] first recv w0=1033516817258236433
+[L07] live lookup+call OK
+[L07] service killed
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[L07] registry survives service death (unrelated lookup -> not-found)
+[registry] Received IPC! op=OP_DEREGISTER
+[registry] Returning error status! Words: DENIED
+[L07] unprivileged deregister denied
+[registry] Received IPC! op=OP_LOOKUP
+[registry] lazy tombstone: dead owner
+[registry] Returning error status! Words: NOT_FOUND
+[L07] dead-name lookup -> not-found (lazy tombstone, no deregister)
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[L07] tombstone persists (repeat lookup -> not-found)
+[L07] dependent call -> SYS_ERR_IPC_PEER_DEAD
+[SCHED] Created managed user thread "tcb-child" idx=8, stack_top=0xffffffff80b10000, cpu=0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffdf000, top 0x7ffefffe0000
+[l07-svc] online
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[registry] Received IPC! op=OP_REGISTER
+[l07-svc] registered svc-dead
+[l07-svc] entering reply loop
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Received IPC! op=OP_LOOKUP
+[l07-svc] first recv w0=1033516817258236433
+[L07] respawn re-register + call OK
+[registry] Received IPC! op=OP_DEREGISTER
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[L07] supervisor deregister OK; dead-name lookup -> not-found
+[L07] lifecycle PASS
+[init] Found and spawning 'llm_agent.elf'...
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[VMM] Created new VSpace: PML4 at 0xc87f000, kernel entries copied from 0xdc9a000
+[SCHED] Created managed user thread "tcb-child" idx=9, stack_top=0xffffffff80b51000, cpu=0
+[INIT] agent llm_agent spawned
+[init] Found and spawning 'vision_agent.elf'...
+[llm_agent] Booting...
+[llm_agent] Heap initialized (pre-provisioned)!
+[SCHED] Created managed user thread "tcb-child" idx=10, stack_top=0xffffffff80b92000, cpu=0
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[llm_worker] started
+[VMM] Created new VSpace: PML4 at 0x9c17000, kernel entries copied from 0xdc9a000
+[SYSCALL] SYS_SET_AFFINITY error: affinity mask has no online CPU
+[SCHED] Created managed user thread "tcb-child" idx=11, stack_top=0xffffffff80bd3000, cpu=0
+[llm_worker] started
+[SYSCALL] SYS_SET_AFFINITY error: affinity mask has no online CPU
+[SCHED] Created managed user thread "tcb-child" idx=12, stack_top=0xffffffff80c14000, cpu=0
+[llm_worker] started
+[SYSCALL] SYS_SET_AFFINITY error: affinity mask has no online CPU
+[llm_agent] SMP workers online: 3
+[registry] Received IPC! op=OP_REGISTER
+[llm_agent] Registered with Naming Server successfully.
+[LLM][KV] static kv cache smoke start
+[LLM][KV] static kv cache smoke passed
+[LLM][MT] microtensor core smoke start
+[LLM][MT] microtensor core smoke passed
+[llm_agent] Initializing MicroTensor validation...
+[llm_agent] Extracting Zero-Copy Weights from 0x6000_0000_0000...
+[llm_agent] f32 matmul start
+[llm_agent] f32 matmul done
+[llm_agent] f32 backend=scalar cycles=335647239 checksum_x1000=2048000
+[llm_agent] f32 validation OK
+[llm_agent] int4 matmul start
+[llm_agent] int4 matmul done
+[llm_agent] int4 backend=int4_scalar cycles=387616144 checksum_x1000=2048000
+[llm_agent] INT4 validation OK
+[llm_agent] SMP INT4 scalar start
+[llm_agent] SMP INT4 scalar done
+[llm_worker] job
+[llm_worker] done
+[llm_worker] job
+[llm_worker] done
+[llm_worker] job
+[llm_worker] done
+[llm_agent] worker done bits=7
+[llm_agent] smp_f32 backend=smp_scalar cycles=122978010 checksum_x1000=256000
+[llm_agent] SMP f32 validation OK
+[llm_agent] SMP INT4 run start
+[llm_worker] job
+[llm_worker] job
+[llm_worker] job
+[llm_worker] done
+[llm_worker] done
+[llm_worker] done
+[llm_agent] worker done bits=7
+[llm_agent] smp_int4 backend=smp_scalar cycles=351074923 checksum_x1000=512000
+[llm_agent] SMP INT4 validation OK
+[llm_agent] bench_32 matmul start
+[llm_agent] bench_32 matmul done
+[llm_agent] bench_32 backend=scalar cycles=3028354171 checksum_x1000=6144000
+[llm_agent] bench_64 matmul start
+[SCHED] Created managed user thread "tcb-child" idx=13, stack_top=0xffffffff80c55000, cpu=0
+[INIT] agent vision_agent spawned
+[init] File 'vfs_server.elf' not found in initramfs.
+[vision_agent] Booting...
+[vision_agent] Heap initialized (pre-provisioned)!
+Vision Matrix Ready
+[registry] Received IPC! op=OP_LOOKUP
+[INIT] agent vfs_server skipped: absent from initramfs
+[init] --- Phase 6: Console Server & Interactive Shell ---
+[vision_agent] Found llm_agent at Naming Server!
+[VMM] Created new VSpace: PML4 at 0x9c25000, kernel entries copied from 0xdc9a000
+[VMM] Created new VSpace: PML4 at 0x9c29000, kernel entries copied from 0xdc9a000
+[llm_agent] bench_64 matmul done
+[llm_agent] bench_64 backend=scalar cycles=28297239323 checksum_x1000=49152000
+[llm_agent] bench_256 matmul start
+[SCHED] Created managed user thread "tcb-child" idx=14, stack_top=0xffffffff80c96000, cpu=0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffd3000, top 0x7ffefffd4000
+[SCHED] Created managed user thread "tcb-child" idx=15, stack_top=0xffffffff80cd7000, cpu=0
+[console-srv] TTY online
+[shell] online
+
+==================================================
+  VeridianOS Interactive Shell - Ring 3 (no_std)  
+==================================================
+Type 'help' for a list of available commands.
+
+veridian> [SCHED] Created managed user thread "tcb-child" idx=16, stack_top=0xffffffff80d18000, cpu=0
+[init] Spawn service online ('run <name>' via init-mediated IPC)
+[spawn-srv] online: `run <name>` component spawn service
+[MM] untyped pool=[SCHED] Created managed user thread "tcb-child" idx=17, stack_top=0xffffffff80d59000, cpu=0
+4194304 used=[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffcd000, top 0x7ffefffce000
+643072 free=3551232
+[init] Serial input driver spawned (COM1 -> console queue)
+[SERIAL] COM1 input driver online (polled 0x3F8-0x3FF)
+[init] Interactive shell is live on COM1
+[INIT] interactive services ready
+wait
+[spawn-srv] wait row 0 -> not running
+[spawn-srv] wait row 1 -> not running
+[spawn-srv] wait row 2 -> not running
+[spawn-srv] wait row 3 -> not running
+wait: no tasks runningveridian> run hello
+run: requesting init spawn for 'hello'...
+[spawn-srv] request w0=1
+[loader] Spawning component (dynamic, run-mediated)...
+[VMM] Created new VSpace: PML4 at 0x9c47000, kernel entries copied from 0xdc9a000
+[SCHED] Created managed user thread "tcb-child" idx=18, stack_top=0xffffffff80d9a000, cpu=0
+[SYSCALL] SYS_SET_AFFINITY error: affinity mask has no online CPU
+[loader] affinity pin cpu=1 mask=0x2 refused; spawn-spread default kept
+[loader] Component spawned successfully!
+[spawn-srv] spawned row 0 component via `run`
+[MM] untyped free=3248128
+[hello] exec-loader child alive, tid=35
+[hello] exiting via exec goodbye
+[SYSCALL] SYS_SEND: invalid capability pointer
+[hello] goodbye send failed; parking (bank stays live)
+run: component spawned 'hello' (detached; child output on serial)
+veridian> run spawn_exit
+run: requesting init spawn for 'spawn_exit'...
+[spawn-srv] request w0=1
+[loader] Spawning component (dynamic, run-mediated)...
+[VMM] Created new VSpace: PML4 at 0x9c52000, kernel entries copied from 0xdc9a000
+[SCHED] Created managed user thread "tcb-child" idx=19, stack_top=0xffffffff80ddb000, cpu=0
+[SYSCALL] SYS_SET_AFFINITY error: affinity mask has no online CPU
+[loader] affinity pin cpu=1 mask=0x2 refused; spawn-spread default kept
+[loader] Component spawned successfully!
+[spawn-srv] spawned row 1 component via `run`
+[MM] untyped free=2945024
+[SX] alive tid=37
+run: component spawn[SX] self-tcb cap released
+[SX] exiting
+ed 'spawn_exit' (detached; child output on serial)
+veridian> [A3] process exit: thread 19 exiting
+[spawn-srv] first timed wake fired
+[SYSCALL] SYS_TCB_SET_PRIORITY: TCB object is not bound to any thread
+[spawn-srv] row 1 thread gone — draining

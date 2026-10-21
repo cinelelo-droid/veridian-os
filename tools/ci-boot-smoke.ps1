@@ -2547,7 +2547,9 @@ try {
                 # Typed refusals: out-of-range row and a junk index.
                 @{ Command = 'wait 9'; Expected = 'wait: no such task' },
                 @{ Command = 'wait x'; Expected = 'wait: invalid task index' },
-                @{ Command = 'wait'; Expected = 'usage: wait' },
+                # Row-3 epitaph read (rows 2/3 carry 'last: hello
+                # killed' here) — exercises the fourth row index.
+                @{ Command = 'wait 3'; Expected = 'wait: task 3 killed' },
                 # THE JOIN PROOF: `run spawn_exit` reclaims row 1; the
                 # component self-exits via SYS_PROCESS_EXIT while the
                 # shell sits inside `wait 1` — each 50ms poll's own
@@ -2575,7 +2577,56 @@ try {
                 # instantly — 'ended by kill' is a wait verdict too.
                 @{ Command = 'kill 0'; Expected = 'kill: task 0 terminated' },
                 @{ Command = 'wait 0'; Expected = 'wait: task 0 killed' },
-                @{ Command = 'tasks'; Expected = 'run-spawned tasks' }
+                @{ Command = 'tasks'; Expected = 'run-spawned tasks' },
+                # LANE-03 round-4 bare `wait` (join ALL live rows): no
+                # live rows remain — every row carries an epitaph — so
+                # the all-rows probe closes on the first round and the
+                # four verdict lines print instantly in row order
+                # (task 0 killed, task 1 exited, task 2 killed, task 3
+                # killed). The ordered two-line tail is the anchor
+                # unique to the multi-row report.
+                @{ Command = 'wait'
+                   Expected = "wait: task 2 killed`nwait: task 3 killed" },
+                # LANE-03 round-4 SPAWN STORM probe: four rows held
+                # CONCURRENTLY — three parked hellos stay LIVE on rows
+                # 0/1/2 while a spawn_exit self-exits on row 3. Pure
+                # self-exiting runs cannot hold distinct rows: each
+                # generation exits and drains inside the inter-step
+                # gap, so a burst collapses onto one row (observed
+                # live twice in the round-4 session: 4x 'spawned row
+                # 0', then both spawn_exit on row 2). Four components
+                # are resident at once — 3 running + 1 mid-teardown —
+                # and the mixed killed/exited verdicts prove
+                # per-generation attribution is never crossed.
+                @{ Command = 'run hello'; Expected = 'spawned row' },
+                @{ Command = 'run hello'; Expected = 'spawned row' },
+                @{ Command = 'run hello'; Expected = 'spawned row' },
+                @{ Command = 'run spawn_exit'; Expected = 'spawned row' },
+                # THE BLOCKING JOIN: bare `wait` probes all rows;
+                # row 3 closes on its exited verdict but rows 0/1/2
+                # keep answering RUNNING, so the loop holds until the
+                # embedded ^C aborts it — components untouched. The
+                # abort is itself evidence the join was really
+                # polling, not returning early.
+                @{ Command = 'wait' + "`n" + [char]3
+                   Expected = 'wait: interrupted' },
+                @{ Command = 'kill 0'; Expected = 'kill: task 0 terminated' },
+                @{ Command = 'kill 1'; Expected = 'kill: task 1 terminated' },
+                @{ Command = 'kill 2'; Expected = 'kill: task 2 terminated' },
+                # The full join now completes instantly — four
+                # ordered verdict lines, one per distinct row. The
+                # matcher allows one tear-bisection, so a 2-line pair
+                # is the strongest single Expected; two waits cover
+                # all four rows (the second doubles as the idempotent
+                # epitaph re-read) and the 'task 2 killed' +
+                # 'task 3 exited' pair proves mixed causes stay
+                # per-generation.
+                @{ Command = 'wait'
+                   Expected = "wait: task 0 killed`nwait: task 1 killed" },
+                @{ Command = 'wait'
+                   Expected = "wait: task 2 killed`nwait: task 3 exited" },
+                @{ Command = 'tasks'; Expected = 'last: hello killed' },
+                @{ Command = 'tasks'; Expected = 'last: spawn_exit exited' }
             )
             foreach ($specSet in $ExtraShellSteps) {
                 # Under `powershell -File`, comma-separated values arrive
