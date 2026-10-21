@@ -1329,7 +1329,11 @@ pub fn spawn_component(
     untyped_cptr: u64,
     tcb_reuse: bool,
     argv: &[u8],
-) -> Result<(), SpawnFail> {
+) -> Result<u64, SpawnFail> {
+    // LANE-09 `mem`: Ok carries the child's mapped-page footprint --
+    // `banked` at commit, i.e. ELF PT_LOAD pages + 4 stack + heap_pages
+    // + argv page. `spawn_op_run` records it on the dyn row so `mem`
+    // shows a per-row residency figure, not just the global pool.
     print("[loader] Spawning component (dynamic, run-mediated)...\n");
     let image = match elfplan::ElfImage::parse(elf_data, USER_SPACE_LIMIT) {
         Ok(image) => image,
@@ -1671,7 +1675,7 @@ pub fn spawn_component(
     }
     guard.commit();
     print("[loader] Component spawned successfully!\n");
-    Ok(())
+    Ok(banked)
 }
 
 // ─── LANE-09 dynamic-spawn-rollback live probe ──────────────────────────
@@ -2062,7 +2066,7 @@ pub fn untyped_drain_probe() {
                     }
                 };
                 match outcome {
-                    Ok(()) => {
+                    Ok(_mapped) => {
                         if saw_edge {
                             post_exhaust_ok += 1;
                         }

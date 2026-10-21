@@ -1122,6 +1122,32 @@ mod dynrows_tests {
         assert!(!rows.faulted(0));
     }
 
+    /// LANE-09 `mem`: the per-row mapped-page footprint recorded at
+    /// spawn commit (`spawn_component`'s Ok payload -> note_mapped).
+    /// LIVE-gated like note_faulted, reset by mark_live on reuse, and
+    /// never resurrected onto a draining generation.
+    #[test]
+    fn mapped_pages_recorded_then_reaped() {
+        let mut rows = DynRows::new();
+        let r = rows.alloc_row().unwrap();
+        rows.mark_live(r, b"fault_probe", b"");
+        assert_eq!(rows.mapped_pages(r), 0);
+        rows.note_mapped(r, 72);
+        assert_eq!(rows.mapped_pages(r), 72);
+        // Kill the generation: the footprint dies with the row.
+        assert!(rows.begin_drain(r, DYN_CAUSE_KILLED));
+        assert_eq!(rows.mapped_pages(r), 0);
+        // A stale record must not land on the draining row.
+        rows.note_mapped(r, 999);
+        assert_eq!(rows.mapped_pages(r), 0);
+        assert!(rows.finish_drain(r));
+        // Reuse: the new generation's own figure, never the residue.
+        rows.mark_live(r, b"hello", b"");
+        assert_eq!(rows.mapped_pages(r), 0);
+        rows.note_mapped(r, 40);
+        assert_eq!(rows.mapped_pages(r), 40);
+    }
+
     /// `write_tasks_row` is the byte-exact `tasks` line format —
     /// spawn_op_tasks emits it verbatim. Pin every rendered shape:
     /// virgin FREE, FREE+epitaph, LIVE spawned/faulted, DRAINING,

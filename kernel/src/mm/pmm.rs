@@ -148,6 +148,16 @@ pub struct BuddyAllocator {
     /// Current number of free 4 KiB frames.
     free_frames: usize,
 
+    /// LANE-09 `mem` observability: free BLOCKS per buddy order
+    /// (aggregated over colors — `free_lists[c][o]` node count summed
+    /// on `o`). Maintained at the three list-mutation sites
+    /// (`push_free`/`pop_free_from_color`/`remove_free`), so it costs
+    /// O(1) on the alloc/free path and never walks a list. The
+    /// per-order frame count readers want is `blocks << order`; the
+    /// sum over orders must equal `free_frames` (same invariant
+    /// `verify_reservations` checks by walking).
+    free_blocks_by_order: [u64; MAX_ORDER],
+
     /// Whether the allocator has been initialized.
     initialized: bool,
 }
@@ -167,6 +177,7 @@ impl BuddyAllocator {
             num_colors: 1, // Default to 1 color until initialized
             total_frames: 0,
             free_frames: 0,
+            free_blocks_by_order: [0; MAX_ORDER],
             initialized: false,
         }
     }
@@ -436,6 +447,10 @@ impl BuddyAllocator {
             self.free_frames += Self::frames_in_order(order);
             start += size;
         }
+        // `mem` snapshot: publish once the region's blocks are listed
+        // (telemetry may not exist yet — `record_pmm_snapshot` no-ops
+        // until `init_telemetry_page` sets the frame).
+        self.publish_telemetry();
     }
 
     /// S7a boot-time self-test: walk every free list (color x order) via the
@@ -503,6 +518,7 @@ impl BuddyAllocator {
             (*block).next = self.free_lists[color][order];
         }
         self.free_lists[color][order] = addr;
+        self.free_blocks_by_order[order] += 1;
     }
 
     /// Pop a block from the free list for the given order and color.
@@ -516,6 +532,7 @@ impl BuddyAllocator {
             let block = Self::phys_to_ptr::<FreeBlock>(addr);
             self.free_lists[color][order] = (*block).next;
         }
+        self.free_blocks_by_order[order] -= 1;
         Some(addr)
     }
 
@@ -533,6 +550,7 @@ impl BuddyAllocator {
                 let block = Self::phys_to_ptr::<FreeBlock>(target);
                 self.free_lists[color][order] = (*block).next;
             }
+            self.free_blocks_by_order[order] -= 1;
             return true;
         }
 
@@ -544,6 +562,7 @@ impl BuddyAllocator {
                 if (*block).next == target {
                     let target_block = Self::phys_to_ptr::<FreeBlock>(target);
                     (*block).next = (*target_block).next;
+                    self.free_blocks_by_order[order] -= 1;
                     return true;
                 }
                 current = (*block).next;
@@ -600,6 +619,7 @@ impl BuddyAllocator {
         }
 
         self.free_frames -= Self::frames_in_order(order);
+        self.publish_telemetry();
         Some(PhysAddr::new(addr))
     }
 
@@ -647,6 +667,7 @@ impl BuddyAllocator {
         // Add the (possibly coalesced) block to the free list
         self.push_free(current_order, current_addr);
         self.free_frames += Self::frames_in_order(order);
+        self.publish_telemetry();
         Ok(())
     }
 
@@ -659,6 +680,32 @@ impl BuddyAllocator {
     /// Returns the current number of free frames.
     pub fn free_frames(&self) -> usize {
         self.free_frames
+    }
+
+    /// LANE-09 `mem`: free 4 KiB frames per buddy order —
+    /// `out[o] = free blocks at order o << o`. The sum equals
+    /// `free_frames` by construction (the counter is maintained at the
+    /// same mutation sites that adjust the lists).
+    pub fn free_frames_by_order(&self) -> [u64; MAX_ORDER] {
+        let mut out = [0u64; MAX_ORDER];
+        for (o, n) in out.iter_mut().enumerate() {
+            *n = self.free_blocks_by_order[o] << o;
+        }
+        out
+    }
+
+    /// LANE-09 `mem`: republish the PMM counters into the shared
+    /// telemetry page. Runs under the PMM lock at the end of every
+    /// mutating op, so a ring-3 reader always sees a whole post-op
+    /// state; `record_pmm_snapshot` is a no-op until the telemetry
+    /// frame exists.
+    pub fn publish_telemetry(&self) {
+        crate::syscall::record_pmm_snapshot(
+            self.total_frames as u64,
+            self.free_frames as u64,
+            &self.free_frames_by_order(),
+            self.largest_free_order(),
+        );
     }
 
     /// Returns the total managed memory in bytes.

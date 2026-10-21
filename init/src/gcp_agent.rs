@@ -243,7 +243,7 @@ fn gcp_handle_request(mbox: *mut GcpExecMailbox, req: &GcpExecRequest) {
             tcb_warm,
             &[],
         ) {
-            Ok(()) => spawned = true,
+            Ok(_mapped) => spawned = true,
             Err(crate::loader::SpawnFail::UntypedExhausted) => {
                 // LANE-09: pool-exhausted for the CURRENT generation —
                 // a busy 30 s retry fabricates latency, not headroom;

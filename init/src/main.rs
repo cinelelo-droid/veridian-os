@@ -6388,6 +6388,12 @@ const SPAWN_OP_VFS_STAT: u64 = 14;
 /// (entries, tail high-water, summed file bytes, the superblock's
 /// recorded device extent, live handles) rendered into the svc page.
 const SPAWN_OP_VFS_VSTAT: u64 = 15;
+/// LANE-09 `mem` (init-side half): the slot-19 spawn pool's live
+/// watermark/free figure plus every LIVE row's mapped-page footprint
+/// rendered into the svc page. The PMM buddy counters ride the shared
+/// telemetry page — the shell reads those itself — so this op only
+/// carries what lives in init's own address space.
+const SPAWN_OP_MEM: u64 = 16;
 /// No `vfs` binding could be reached (not registered, dead binding,
 /// or a mid-op transport failure) — mutation verbs report it; the
 /// read verbs fall back to initramfs instead of surfacing this.
@@ -6826,6 +6832,7 @@ fn handle_spawn_request(word0: u64, out: &RecvOutput) -> u64 {
         SPAWN_OP_VFS_APPEND => spawn_op_vfs_append(out),
         SPAWN_OP_VFS_STAT => spawn_op_vfs_stat(out),
         SPAWN_OP_VFS_VSTAT => spawn_op_vfs_vstat(),
+        SPAWN_OP_MEM => spawn_op_mem(),
         _ => {
             print("[spawn-srv] bad op word0\n");
             SPAWN_REPLY_BAD_OP
@@ -6924,6 +6931,65 @@ fn spawn_op_tasks() -> u64 {
     }
     if used == 0 {
         w.bytes(b"  (none - 'run <name>' spawns one)\r\n");
+    }
+    if w.full {
+        w.bytes(b"  ... (truncated)\r\n");
+    }
+    SPAWN_REPLY_DATA | (w.pos as u64)
+}
+/// LANE-09 `mem` (SPAWN_OP_MEM): the init-side memory picture the
+/// shell cannot read off the shared telemetry page —
+///   * `frameut`'s spawn-pool shadow: live free bytes on the
+///     slot-19 untyped (the kernel's monotonic watermark, shadowed
+///     init-side by the lane-09 accounting),
+///   * every LIVE dyn row's mapped-page footprint (`note_mapped`,
+///     recorded at spawn commit) — the per-row residency figure a
+///     bare pool counter cannot show.
+/// PMM buddy counters stay on the telemetry page; this render is
+/// bounded by `w.room` like `tasks` (worst line ~100 B, 4 rows
+/// max). Reply: SPAWN_REPLY_DATA|written_len.
+fn spawn_op_mem() -> u64 {
+    if !SVC_PAGE_LIVE.load(Ordering::Acquire) {
+        return SPAWN_REPLY_SPAWN_FAILED;
+    }
+    let mut w = SvcWriter::new();
+    w.bytes(b"spawn pool (slot-19 untyped):\r\n");
+    w.bytes(b"  free=");
+    w.u64_dec(frameut::free_bytes());
+    w.bytes(b" of ");
+    w.u64_dec(frameut::POOL_BYTES);
+    w.bytes(b" bytes (watermark=");
+    w.u64_dec(frameut::watermark());
+    w.bytes(b")\r\n");
+    let rows = &raw const DYN_TASKS;
+    w.bytes(b"rows (mapped pages at spawn):\r\n");
+    let mut live = 0u64;
+    for i in 0..DYN_SPAWN_MAX {
+        // Worst-case line: 5 + 48 (name) + ~20 (pages) + state
+        // word — ~100 B; bounded like `tasks`.
+        if !w.room(110) {
+            w.full = true;
+            break;
+        }
+        if unsafe { (*rows).state(i as usize) } != dynrows::DYN_ROW_LIVE {
+            continue;
+        }
+        live += 1;
+        w.bytes(b"  [");
+        w.u64_dec(i);
+        w.bytes(b"] ");
+        unsafe {
+            w.bytes((*rows).name(i as usize));
+        }
+        let pages = unsafe { (*rows).mapped_pages(i as usize) };
+        w.bytes(b"  mapped=");
+        w.u64_dec(pages);
+        w.bytes(b" pages (");
+        w.u64_dec(pages << 12);
+        w.bytes(b" B)\r\n");
+    }
+    if live == 0 {
+        w.bytes(b"  (none live - 'run <name>' spawns one)\r\n");
     }
     if w.full {
         w.bytes(b"  ... (truncated)\r\n");
@@ -7124,6 +7190,9 @@ fn spawn_op_run(out: &RecvOutput) -> u64 {
     let arg0 = 5 + row; // dynamic components take agent-arg0 5..=8
     let tcb_warm = unsafe { (*(&raw const DYN_TASKS)).tcb_warm(row as usize) };
 
+    // LANE-09 `mem`: the successful spawn's mapped-page footprint,
+    // recorded on the dyn row below (after mark_live goes LIVE).
+    let mut spawned_pages = 0u64;
     match crate::loader::spawn_component(
         elf_data,
         cnode_slot,
@@ -7143,7 +7212,9 @@ fn spawn_op_run(out: &RecvOutput) -> u64 {
         tcb_warm,
         argv,
     ) {
-        Ok(()) => {}
+        Ok(pages) => {
+            spawned_pages = pages;
+        }
         Err(crate::loader::SpawnFail::UntypedExhausted) => {
             // LANE-09: the slot-19 spawn pool is bump-consumed for
             // the CURRENT generation — this refusal is honest about
@@ -7178,6 +7249,10 @@ fn spawn_op_run(out: &RecvOutput) -> u64 {
     // advertises a LIVE row whose thread does not exist.
     unsafe {
         (*(&raw mut DYN_TASKS)).mark_live(row as usize, &name[..typed_name_len], argv);
+        // LANE-09 `mem`: attach the live generation's page footprint
+        // (mark_live reset it; note_mapped is LIVE-gated so the order
+        // matters).
+        (*(&raw mut DYN_TASKS)).note_mapped(row as usize, spawned_pages);
     }
     print("[spawn-srv] spawned row ");
     print_u64(row);
@@ -10817,8 +10892,8 @@ fn shell_help_topic(shell_shmem: *mut SharedBuffer, topic_ptr: *const u8, topic_
     } else if raw_eq(topic_ptr, topic_len, &raw const *b"mem" as *const u8, 3) {
         shell_write_str(
             shell_shmem,
-            &raw const *b"  mem - memory and system telemetry (context switches, syscalls, faults)\r\n  usage: mem\r\n" as *const u8,
-            88,
+            &raw const *b"  mem - memory stats: PMM buddy frames/orders, spawn pool, rows,\r\n        plus system telemetry (context switches, syscalls, faults)\r\n  usage: mem\r\n" as *const u8,
+            154,
         );
     } else if raw_eq(topic_ptr, topic_len, &raw const *b"ps" as *const u8, 2) {
         shell_write_str(
@@ -10988,8 +11063,8 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
         );
         shell_write_str(
             shell_shmem,
-            &raw const *b"  mem           Show memory and system telemetry\r\n" as *const u8,
-            50,
+            &raw const *b"  mem           PMM/pool/row memory stats + system telemetry\r\n" as *const u8,
+            64,
         );
         shell_write_str(
             shell_shmem,
@@ -11336,6 +11411,81 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
             22,
         );
         shell_print_u64(shell_shmem, ticks);
+        // LANE-09 `mem` r4: PMM buddy stats ride the shared
+        // telemetry page (published under the PMM lock on every
+        // alloc/free), so the whole allocator picture is relaxed
+        // reads away - no IPC, no syscall.
+        let pmm_total = unsafe { asm_read_u64(&raw const (*telemetry).pmm_total_frames as *const u64) };
+        let pmm_free = unsafe { asm_read_u64(&raw const (*telemetry).pmm_free_frames as *const u64) };
+        let pmm_max = unsafe { asm_read_u64(&raw const (*telemetry).pmm_largest_free_order as *const u64) };
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"\r\nMemory (PMM buddy allocator):\r\n" as *const u8,
+            37,
+        );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  frames: free=" as *const u8,
+            15,
+        );
+        shell_print_u64(shell_shmem, pmm_free);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b" total=" as *const u8,
+            7,
+        );
+        shell_print_u64(shell_shmem, pmm_total);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  (" as *const u8,
+            3,
+        );
+        shell_print_u64(shell_shmem, pmm_free >> 8);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b" MiB free of " as *const u8,
+            13,
+        );
+        shell_print_u64(shell_shmem, pmm_total >> 8);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b" MiB)\r\n  orders (free frames):" as *const u8,
+            32,
+        );
+        // Per-order free-frame counts - the fragmentation picture
+        // a bare `free` hides. 11 fixed cells, no allocation.
+        let mut o = 0usize;
+        while o < 11 {
+            let _ = shell_write_char(shell_shmem, b' ');
+            let _ = shell_write_char(shell_shmem, b'o');
+            shell_print_u64(shell_shmem, o as u64);
+            let _ = shell_write_char(shell_shmem, b'=');
+            let n = unsafe { asm_read_u64(&raw const (*telemetry).pmm_free_frames_by_order[o] as *const u64) };
+            shell_print_u64(shell_shmem, n);
+            o += 1;
+        }
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"\r\n  largest free order: " as *const u8,
+            26,
+        );
+        if pmm_max == u64::MAX {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"none (drained)" as *const u8,
+            14,
+        );
+        } else {
+            shell_print_u64(shell_shmem, pmm_max);
+        }
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"\r\n" as *const u8,
+            4,
+        );
+        // Init-side half: spawn-pool watermark + per-row mapped
+        // pages live in init's address space - one service op.
+        shell_svc_dump(shell_shmem, 16); // SPAWN_OP_MEM
         shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
     } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"ps" as *const u8, 2) {
         shell_write_str(
