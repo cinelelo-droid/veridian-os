@@ -1920,7 +1920,67 @@ pub fn launch_linux_guest_smoke()
     };
     let result =
         prepare_vmcb_linux_guest(&mut vmcb, report.capabilities, &guest).and_then(|()| {
-            run_svm_linux_guest(&mut vmcb, report.capabilities, report.hsave_pa, &mut guest)
+            run_svm_linux_guest(
+                &mut vmcb,
+                report.capabilities,
+                report.hsave_pa,
+                &mut guest,
+                false,
+            )
+            .map(|(report, _outcome)| report)
+        });
+    {
+        let mut host = BSP_SVM.lock();
+        host.vmcb = Some(vmcb);
+    }
+    result
+}
+
+/// The `SYS_GUEST_RUN` entry — the console-mode sibling of
+/// `launch_linux_guest_smoke`. Same capability gates, same fresh
+/// `SvmLinuxGuest`, same VMCB lifecycle; the run itself is the
+/// difference: the operator's COM1 wire drains through the `~.` escape
+/// parser into the guest's COM2 RX ring (`drain_console_com1`), COM2 TX
+/// mirrors verbatim back onto COM1 (`console_mirror`), and the `~.`
+/// escape ends the run at the next boundary with
+/// `GUEST_RUN_END_DETACH`.
+#[cfg(feature = "hypervisor-linux-smoke")]
+pub fn launch_linux_guest_console()
+-> Result<crate::guest_console::GuestConsoleOutcome, SvmError> {
+    let caps = init_bsp_probe()?;
+    log_linux_svm_capability_gate(caps);
+
+    if !crate::arch::x86_64::vmx::linux_guest_payload_present() {
+        return Err(SvmError::MissingCapability("linux-payload"));
+    }
+    if !caps.features.nested_paging {
+        return Err(SvmError::MissingCapability("np"));
+    }
+    if !caps.features.nrips {
+        return Err(SvmError::MissingCapability("nrips"));
+    }
+
+    let report = init_bsp_svm()?;
+    let mut guest = SvmLinuxGuest::new(report.capabilities)?;
+    // Console mode: guest COM2 TX mirrors verbatim onto COM1 (the
+    // operator's wire) alongside the physical COM2 socket transport.
+    guest.uart2.console_mirror = true;
+    let mut vmcb = {
+        let mut host = BSP_SVM.lock();
+        host.vmcb
+            .take()
+            .ok_or(SvmError::MissingCapability("svm-vmcb"))?
+    };
+    let result =
+        prepare_vmcb_linux_guest(&mut vmcb, report.capabilities, &guest).and_then(|()| {
+            run_svm_linux_guest(
+                &mut vmcb,
+                report.capabilities,
+                report.hsave_pa,
+                &mut guest,
+                true,
+            )
+            .map(|(_report, outcome)| outcome)
         });
     {
         let mut host = BSP_SVM.lock();
@@ -2421,6 +2481,11 @@ struct SvmLinuxUart2 {
     /// Whether the machine's physical COM2 probed present at guest
     /// launch; absent → TX bytes log-only, RX queue never fed.
     host_present: bool,
+    /// Lane-04 console mode (`SYS_GUEST_RUN`): guest THR bytes also
+    /// mirror verbatim onto COM1 — the wire the operator is attached to
+    /// — and the prefixed `[SVM][UART2]` diagnostic mirror is suppressed
+    /// so the transcript isn't doubled on that wire.
+    console_mirror: bool,
     /// Line mirror buffer for the diagnostic log (evidence when the
     /// socket backend isn't captured, plus COM1-log parity with UART).
     line_buffer: [u8; UART_LINE_BUFFER_SIZE],
@@ -2445,6 +2510,7 @@ impl SvmLinuxUart2 {
         Self {
             inner: super::uart16550_com2::Com2Uart::new(),
             host_present,
+            console_mirror: false,
             line_buffer: [0; UART_LINE_BUFFER_SIZE],
             line_len: 0,
         }
@@ -2479,9 +2545,19 @@ impl SvmLinuxUart2 {
     /// Guest→host byte: forward to the physical COM2 backend when wired
     /// and mirror into the diagnostic log (line discipline matches
     /// COM1's — printable buffered, '\n' flushes, control bytes noted).
+    /// Console mode additionally mirrors the byte verbatim onto COM1 —
+    /// the operator's wire — and suppresses the prefixed diagnostic
+    /// mirror so the transcript isn't doubled there. `tx_bytes` still
+    /// counts and the COM1 klog mirror keeps the raw transcript.
     fn forward_thr(&mut self, value: u8) {
+        if self.console_mirror {
+            crate::serial::SERIAL.lock().write_byte(value);
+        }
         if self.host_present {
             crate::serial::SERIAL2.lock().write_byte(value);
+        }
+        if self.console_mirror {
+            return;
         }
         match value {
             b'\n' => self.flush_line(),
@@ -3217,6 +3293,16 @@ struct SvmLinuxRunState {
     post_init_uart_io: u64,
     init_cr3: u64,
     stdout_dump_done: bool,
+    /// Lane-04 console mode (`SYS_GUEST_RUN`): the run's host→guest
+    /// path is the operator's own COM1 wire drained through the `~.`
+    /// escape parser, and COM2 TX mirrors verbatim back onto COM1.
+    /// When false the run is the scripted boot-time smoke — unchanged.
+    console_mode: bool,
+    /// Set when the `~.` escape completed on the COM1 drain — the run
+    /// ends at the next boundary with `GUEST_RUN_END_DETACH`.
+    console_detach: bool,
+    /// BOL-tracked `~.` parser for the console-mode COM1 drain.
+    escape: super::uart16550_com2::GuestEscape,
     guest_panic_seen: bool,
     hlt_seen: bool,
     exit_count: u64,
@@ -3251,7 +3337,7 @@ struct SvmLinuxRunState {
 
 #[cfg(feature = "hypervisor-linux-smoke")]
 impl SvmLinuxRunState {
-    const fn new(payload_present: bool, vm_entry_attempted: bool) -> Self {
+    const fn new(payload_present: bool, vm_entry_attempted: bool, console_mode: bool) -> Self {
         Self {
             payload_present,
             vm_entry_attempted,
@@ -3267,6 +3353,9 @@ impl SvmLinuxRunState {
             shell_session: false,
             session_idle_deadline: 0,
             session_max_exit: 0,
+            console_mode,
+            console_detach: false,
+            escape: super::uart16550_com2::GuestEscape::new(),
             pit_deferred: false,
             last_io_port: 0,
             post_init_msr_exits: 0,
@@ -3681,6 +3770,47 @@ fn drain_host_com2(guest: &mut SvmLinuxGuest, state: &mut SvmLinuxRunState) {
     }
 }
 
+/// Lane-04 console-mode host→guest path (`SYS_GUEST_RUN` armed):
+/// drains the operator's own COM1 wire — the same UART the shell types
+/// on — through the BOL-tracked `~.` escape parser into the emulated
+/// COM2's transport ring. Same 64-byte per-poll bound as the COM2 drain;
+/// while armed the telemetry flag keeps init's polled COM1 input driver
+/// from splitting the stream. A completed `~.` sets `console_detach` —
+/// the caller ends the run at this boundary (nothing more is forwarded).
+#[cfg(feature = "hypervisor-linux-smoke")]
+fn drain_console_com1(guest: &mut SvmLinuxGuest, state: &mut SvmLinuxRunState) {
+    if !state.console_mode {
+        return;
+    }
+    let mut detach = false;
+    {
+        let serial = crate::serial::SERIAL.lock();
+        let mut drained = 0u32;
+        while drained < 64 && !detach {
+            match serial.try_read() {
+                Some(byte) => {
+                    let decision = state.escape.feed(byte);
+                    let mut i = 0usize;
+                    while i < decision.emit_len {
+                        if guest.uart2.push_rx(decision.emit[i]) {
+                            state.touch_com2_activity();
+                        }
+                        i += 1;
+                    }
+                    if decision.detach {
+                        detach = true;
+                    }
+                    drained += 1;
+                }
+                None => break,
+            }
+        }
+    }
+    if detach {
+        state.console_detach = true;
+    }
+}
+
 /// Handles a guest HLT exit — the lane04 accumulator-PIT wake policy.
 ///
 /// Calibrated (normal) path: the hlt is a real sleep-until-IRQ, so the
@@ -3750,6 +3880,17 @@ fn svm_linux_hlt_exit(
         .saturating_add(guest.pit.hlt_wait_cycles().unwrap_or(0));
     loop {
         drain_host_com2(guest, state);
+        // Console mode: the operator's COM1 wire feeds the ring while
+        // the guest is parked too — `~.` ends the session here without
+        // waking the guest into an extra boundary.
+        drain_console_com1(guest, state);
+        if state.console_detach {
+            crate::serial_println!(
+                "[GCONS] '~.' detach inside hlt wait at exit#{}",
+                state.exit_count
+            );
+            return false;
+        }
         guest.pit.advance(read_ordered_tsc());
         match hlt_wake_decision(
             interrupts_enabled,
@@ -3845,13 +3986,20 @@ fn run_svm_linux_guest(
     caps: SvmCapabilities,
     host_save_pa: u64,
     guest: &mut SvmLinuxGuest,
-) -> Result<crate::arch::x86_64::vmx::LinuxGuestSmokeReport, SvmError> {
+    console_mode: bool,
+) -> Result<
+    (
+        crate::arch::x86_64::vmx::LinuxGuestSmokeReport,
+        crate::guest_console::GuestConsoleOutcome,
+    ),
+    SvmError,
+> {
     let layout = guest.layout();
     let mut frame = SvmExitFrame::zeroed();
     frame.rsi = layout.boot_params_gpa;
     frame.rdi = layout.boot_params_gpa;
 
-    let mut state = SvmLinuxRunState::new(true, true);
+    let mut state = SvmLinuxRunState::new(true, true, console_mode);
 
     // Lane04 preempt plumbing (feature linux-guest-preempt): give a
     // CPU-spinning guest periodic #VMEXITs. This runs before
@@ -3868,7 +4016,16 @@ fn run_svm_linux_guest(
     // the next loop top injects accrued guest IRQ0. Preemption stops
     // depending on the guest halting.
     #[cfg(feature = "linux-guest-preempt")]
-    let _preempt_guard = {
+    let _preempt_guard = if console_mode {
+        // Console mode runs the whole session inside `SYS_GUEST_RUN`'s
+        // `without_interrupts` critical section — host IF stays down so
+        // the VMCB-holding thread can never be preempted off this CPU.
+        // Arming the LAPIC + `sti` here would break that invariant.
+        crate::serial_println!(
+            "[SVM][LINUX] console mode: preempt surface skipped (run owns the CPU)"
+        );
+        None
+    } else {
         use crate::arch::x86_64::smp;
         crate::arch::x86_64::pic::disable();
         unsafe {
@@ -3891,9 +4048,9 @@ fn run_svm_linux_guest(
             "[SVM][LINUX] preempt: LAPIC periodic 10ms armed, INTR intercept on (host_if_was={})",
             was_enabled
         );
-        SvmPreemptGuard {
+        Some(SvmPreemptGuard {
             restore_cli: !was_enabled,
-        }
+        })
     };
     // The loop bound is `state.exit_budget()` — `LINUX_MAX_EXITS` until a
     // payload's shell-session marker arms the interactive-session cap.
@@ -3911,6 +4068,18 @@ fn run_svm_linux_guest(
         // COM2 transport: pull host bytes into the emulated UART before
         // interrupt delivery so a fresh byte earns an IRQ3 this entry.
         drain_host_com2(guest, &mut state);
+        // Console mode (SYS_GUEST_RUN): the operator's COM1 wire is the
+        // second host→guest path — escape-parsed (`~.` detaches), same
+        // IRQ3 delivery. The scripted COM2 transport keeps working in
+        // parallel — guest mode adds, it never displaces.
+        drain_console_com1(guest, &mut state);
+        if state.console_detach {
+            crate::serial_println!(
+                "[GCONS] '~.' detach at exit#{} — returning to host shell",
+                state.exit_count
+            );
+            break;
+        }
         // Accumulator-PIT: fold host-TSC elapsed since the last entry
         // into owed guest ticks — jiffies now track wall clock, not
         // exit count (docs/lane04-guest-timer-jitter-audit.md).
@@ -4237,8 +4406,24 @@ fn run_svm_linux_guest(
         report.failure_reason,
         report.last_exit_reason
     );
+    // The console outcome is populated for every run — the scripted
+    // smoke ignores it; `SYS_GUEST_RUN` packs it into its return word.
+    let outcome = crate::guest_console::GuestConsoleOutcome {
+        end_reason: crate::guest_console::classify_end_reason(
+            state.console_detach,
+            state.payload_done_seen,
+            state.shell_session,
+            state.shell_session && state.exit_count > state.session_idle_deadline,
+            state.exit_count >= state.exit_budget()
+                || state.failure_reason == LINUX_FAIL_EXIT_LIMIT,
+        ),
+        detached: state.console_detach,
+        com2_tx: guest.uart2.inner.tx_bytes,
+        com2_rx_guest: guest.uart2.inner.rx_bytes_guest,
+        com2_dropped: guest.uart2.inner.rx_dropped,
+    };
     let _ = caps;
-    Ok(report)
+    Ok((report, outcome))
 }
 
 #[cfg(feature = "hypervisor-linux-smoke")]

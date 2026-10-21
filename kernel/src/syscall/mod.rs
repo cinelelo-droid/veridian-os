@@ -6891,6 +6891,15 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             total
 
         }
+
+        crate::syscall::abi::SYS_GUEST_RUN => {
+            // Lane-04 host-console bridge: attach the caller to a fresh
+            // lane-04 Linux guest boot and run the bounded COM1<->COM2
+            // console session (~. escapes). The run parks this thread in
+            // kernel for the session — same critical-section discipline
+            // as the boot-time smoke — and returns a packed report.
+            crate::guest_console::sys_guest_run()
+        }
         _ => {
             crate::serial_println!("[SYSCALL] Unknown syscall: {}", syscall_num);
             u64::MAX // -1

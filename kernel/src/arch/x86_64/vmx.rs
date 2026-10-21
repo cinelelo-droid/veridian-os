@@ -1011,6 +1011,11 @@ struct VmxLinuxUart2 {
     /// Whether the machine's physical COM2 probed present at guest
     /// launch; absent → TX bytes log-only, RX queue never fed.
     host_present: bool,
+    /// Lane-04 console mode (`SYS_GUEST_RUN`): guest THR bytes also
+    /// mirror verbatim onto COM1 — the operator's wire — and the
+    /// prefixed `[VM][UART2]` diagnostic mirror is suppressed so the
+    /// transcript isn't doubled there. SVM `console_mirror` parity.
+    console_mirror: bool,
     /// Line mirror buffer for the diagnostic log.
     line_buffer: [u8; UART_LINE_BUFFER_SIZE],
     line_len: usize,
@@ -1021,6 +1026,7 @@ impl VmxLinuxUart2 {
         Self {
             inner: super::uart16550_com2::Com2Uart::new(),
             host_present: false,
+            console_mirror: false,
             line_buffer: [0; UART_LINE_BUFFER_SIZE],
             line_len: 0,
         }
@@ -1029,6 +1035,7 @@ impl VmxLinuxUart2 {
     fn reset(&mut self) {
         self.inner.reset();
         self.host_present = false;
+        self.console_mirror = false;
         self.line_len = 0;
     }
 
@@ -1070,9 +1077,17 @@ impl VmxLinuxUart2 {
     /// Guest→host byte: forward to the physical COM2 backend when wired
     /// and mirror into the diagnostic log (line discipline matches
     /// COM1's — printable buffered, '\n' flushes, control bytes noted).
+    /// Console mode mirrors the byte verbatim onto COM1 and suppresses
+    /// the prefixed diagnostic mirror — SVM `forward_thr` parity.
     fn forward_thr(&mut self, value: u8) {
+        if self.console_mirror {
+            crate::serial::SERIAL.lock().write_byte(value);
+        }
         if self.host_present {
             crate::serial::SERIAL2.lock().write_byte(value);
+        }
+        if self.console_mirror {
+            return;
         }
         match value {
             b'\n' => self.flush_line(),
@@ -1304,6 +1319,16 @@ struct VmxHost {
     pit_deferred: bool,
     linux_msrs: LinuxMsrState,
     linux_pio: LinuxPioState,
+    /// Lane-04 console mode (`SYS_GUEST_RUN`): the run's host→guest path
+    /// is the operator's own COM1 wire drained through the `~.` escape
+    /// parser — the VMX mirror of `SvmLinuxRunState::console_mode`.
+    console_mode: bool,
+    /// BOL-tracked `~.` parser for the console-mode COM1 drain.
+    console_escape: super::uart16550_com2::GuestEscape,
+    /// Set when the `~.` escape completed on the COM1 drain — the next
+    /// Resume boundary returns `VmExitAction::Stop` and the launch
+    /// reports `GUEST_RUN_END_DETACH`.
+    console_detach: bool,
 }
 
 impl VmxHost {
@@ -1329,6 +1354,9 @@ impl VmxHost {
             pit_deferred: false,
             linux_msrs: LinuxMsrState::new(),
             linux_pio: LinuxPioState::new(),
+            console_mode: false,
+            console_escape: super::uart16550_com2::GuestEscape::new(),
+            console_detach: false,
         }
     }
 }
@@ -3349,16 +3377,35 @@ fn launch_smoke_guest_pinned() -> Result<(), VmxError> {
 
 pub fn launch_linux_guest_smoke() -> Result<LinuxGuestSmokeReport, VmxError> {
     // F-E3-2 (PLAN-PHASE9 9.3): same interrupt pinning as the smoke launch.
-    crate::arch::x86_64::interrupts::without_interrupts(launch_linux_guest_smoke_pinned)
+    crate::arch::x86_64::interrupts::without_interrupts(|| launch_linux_guest_pinned(false))
+        .map(|(report, _outcome)| report)
 }
 
-fn launch_linux_guest_smoke_pinned() -> Result<LinuxGuestSmokeReport, VmxError> {
+/// Lane-04 console-mode sibling of `launch_linux_guest_smoke` —
+/// `SYS_GUEST_RUN`'s backend. Same payload gate, same VMCS/EPT
+/// lifecycle, same pinned run loop; the transport differs: the
+/// operator's own COM1 wire drains through the BOL `~.` escape parser
+/// into COM2 RX (`drain_console_com1`), guest COM2 TX mirrors verbatim
+/// back onto COM1 (`console_mirror`), and a completed `~.` ends the
+/// run with `GUEST_RUN_END_DETACH`.
+pub fn launch_linux_guest_console()
+-> Result<crate::guest_console::GuestConsoleOutcome, VmxError> {
+    crate::arch::x86_64::interrupts::without_interrupts(|| launch_linux_guest_pinned(true))
+        .map(|(_report, outcome)| outcome)
+}
+
+fn launch_linux_guest_pinned(
+    console_mode: bool,
+) -> Result<(LinuxGuestSmokeReport, crate::guest_console::GuestConsoleOutcome), VmxError> {
     reset_linux_progress();
     let Some(payload) = LinuxPayload::real() else {
         crate::serial_println!(
             "[VM][LINUX] payload missing: no real bzImage/initramfs linked; VM-entry not attempted"
         );
-        return Ok(linux_report(false, false, false, 0));
+        return Ok((
+            linux_report(false, false, false, 0),
+            crate::guest_console::GuestConsoleOutcome::default(),
+        ));
     };
 
     let caps = init_bsp_probe()?;
@@ -3404,6 +3451,13 @@ fn launch_linux_guest_smoke_pinned() -> Result<LinuxGuestSmokeReport, VmxError> 
         // Probe + init the machine's second 16550 for the COM2
         // transport — the SVM `SvmLinuxUart2::new` equivalent.
         state.uart2.arm_host_transport();
+        // Console mode (`SYS_GUEST_RUN`): mirror COM2 TX verbatim onto
+        // the operator's COM1 wire and arm the `~.` escape drain that
+        // turns the same wire into the host→guest path.
+        state.uart2.console_mirror = console_mode;
+        state.console_mode = console_mode;
+        state.console_escape = super::uart16550_com2::GuestEscape::new();
+        state.console_detach = false;
         state.timer_wake_pending = false;
         // Lane04 guest-timer fix: calibrate the host TSC once for the
         // accumulator-PIT before the guest can arm channel 0 — CPUID
@@ -3450,17 +3504,21 @@ fn launch_linux_guest_smoke_pinned() -> Result<LinuxGuestSmokeReport, VmxError> 
         let error = unsafe { vm_instruction_error() };
         crate::serial_println!("[VM][LINUX] VM-entry failure: vmlaunch_error={:#x}", error);
         let _ = vmxoff_bsp();
-        return Ok(linux_report(true, true, true, error));
+        return Ok((
+            linux_report(true, true, true, error),
+            crate::guest_console::GuestConsoleOutcome::default(),
+        ));
     }
 
     let report = linux_report(true, true, false, 0);
-    let (com2_tx, com2_rx, com2_drop, com2_host) = {
+    let (com2_tx, com2_rx, com2_drop, com2_host, console_detach) = {
         let state = BSP_HOST.lock();
         (
             state.uart2.inner.tx_bytes,
             state.uart2.inner.rx_bytes_guest,
             state.uart2.inner.rx_dropped,
             state.uart2.host_present,
+            state.console_detach,
         )
     };
     crate::serial_println!(
@@ -3484,7 +3542,28 @@ fn launch_linux_guest_smoke_pinned() -> Result<LinuxGuestSmokeReport, VmxError> 
         report.last_exit_reason
     );
     vmxoff_bsp()?;
-    Ok(report)
+    // Console outcome for `SYS_GUEST_RUN` — mirrors the SVM pack: the
+    // shared classifier maps detach/payload-done/quiet/cap/fault onto
+    // the same `GUEST_RUN_END_*` set from this backend's own state
+    // (VMX records session-bound stops cleanly, no failure reason).
+    // The smoke run ignores the outcome.
+    let session_armed = LINUX_SESSION_ARMED.load(Ordering::Acquire);
+    let outcome = crate::guest_console::GuestConsoleOutcome {
+        end_reason: crate::guest_console::classify_end_reason(
+            console_detach,
+            report.payload_done_seen,
+            session_armed,
+            session_armed && report.exit_count > LINUX_SESSION_IDLE_DEADLINE.load(Ordering::Acquire),
+            (session_armed
+                && report.exit_count > LINUX_SESSION_MAX_EXIT.load(Ordering::Acquire))
+                || (!session_armed && report.failure_reason == LINUX_FAIL_EXIT_LIMIT),
+        ),
+        detached: console_detach,
+        com2_tx,
+        com2_rx_guest: com2_rx,
+        com2_dropped: com2_drop,
+    };
+    Ok((report, outcome))
 }
 
 /// Read-only probe of the VMX firmware gate (R0.5 §2.1 "fail if
@@ -4150,6 +4229,10 @@ pub extern "C" fn handle_vmexit(frame: &mut VmExitFrame) -> VmExitAction {
     // injector clears it explicitly whenever nothing is being injected.
     if action == VmExitAction::Resume && active_guest == GuestKind::Linux {
         drain_host_com2_vmx();
+        drain_console_com1_vmx();
+        if BSP_HOST.lock().console_detach {
+            return VmExitAction::Stop;
+        }
         maybe_inject_uart_irqs_vmx();
     }
     action
@@ -4236,6 +4319,11 @@ fn vmx_linux_hlt_exit(ctx: &VmExitContext) -> VmExitAction {
         let decision = {
             let mut state = BSP_HOST.lock();
             drain_host_com2_locked(&mut state);
+            drain_console_com1_locked(&mut state);
+            if state.console_detach {
+                crate::serial_println!("[VM][LINUX][HLT] console detach (~.) — run ends");
+                return VmExitAction::Stop;
+            }
             state.pit.advance(read_ordered_tsc());
             hlt_wake_decision(
                 interrupts_enabled,
@@ -4325,6 +4413,53 @@ fn drain_host_com2_locked(state: &mut VmxHost) {
             None => break,
         }
     }
+}
+
+/// Lane-04 console-mode host→guest path (`SYS_GUEST_RUN` armed):
+/// drains the operator's own COM1 wire through the BOL-tracked `~.`
+/// escape parser into the emulated COM2's transport ring — the VMX
+/// mirror of SVM's `drain_console_com1`. Same 64-byte bound; while
+/// armed the telemetry flag keeps init's polled COM1 input driver from
+/// splitting the stream. A completed `~.` sets `console_detach` — the
+/// caller ends the run at this boundary.
+fn drain_console_com1_locked(state: &mut VmxHost) {
+    if !state.console_mode {
+        return;
+    }
+    let mut detach = false;
+    {
+        let serial = crate::serial::SERIAL.lock();
+        let mut drained = 0u32;
+        while drained < 64 && !detach {
+            match serial.try_read() {
+                Some(byte) => {
+                    let decision = state.console_escape.feed(byte);
+                    let mut i = 0usize;
+                    while i < decision.emit_len {
+                        if state.uart2.inner.push_rx(decision.emit[i]) {
+                            touch_com2_activity_vmx();
+                        }
+                        i += 1;
+                    }
+                    if decision.detach {
+                        detach = true;
+                    }
+                    drained += 1;
+                }
+                None => break,
+            }
+        }
+    }
+    if detach {
+        state.console_detach = true;
+    }
+}
+
+/// The boundary-callable half: acquires `BSP_HOST` for the Resume-path
+/// drain, mirroring `drain_host_com2_vmx`.
+fn drain_console_com1_vmx() {
+    let mut state = BSP_HOST.lock();
+    drain_console_com1_locked(&mut state);
 }
 
 /// COM2 liveness heartbeat for the interactive session: guest port
@@ -4876,6 +5011,12 @@ fn vmxoff_bsp() -> Result<(), VmxError> {
     state.vmxon = None;
     state.uart.reset();
     state.uart2.reset();
+    // Console-mode teardown: disarm the COM1 drain + `~.` parser so a
+    // stale flag can't leak into the next launch (uart2.reset already
+    // cleared the mirror).
+    state.console_mode = false;
+    state.console_detach = false;
+    state.console_escape = super::uart16550_com2::GuestEscape::new();
     state.timer_wake_pending = false;
     state.pit.reset();
     state.pit_deferred = false;

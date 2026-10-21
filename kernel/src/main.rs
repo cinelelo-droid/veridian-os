@@ -58,6 +58,12 @@ mod guest_control;
 // physical COM2 transport, pumped from the BSP idle loop. Default off.
 #[cfg(feature = "gcp-serial")]
 mod gcp_serial;
+
+// Lane-04 host-console guest bridge: the `guest`/`vconsole` shell
+// verb's kernel half (`SYS_GUEST_RUN` owner) — boots a fresh lane-04
+// Linux guest and bridges the operator's COM1 wire to the guest's
+// emulated COM2 for a bounded, `~.`-escaped session.
+mod guest_console;
 // Lane 06 round-2: IRQ-entry stack hi-water probe. Default off; the pure
 // geometry is also host-mounted by the r01a-host suite.
 #[cfg(feature = "lane06-irq-stack-probe")]
