@@ -28,7 +28,7 @@ struct RegistryRecvOutput {
 }
 
 #[unsafe(no_mangle)]
-#[unsafe(link_section = ".registry_srv.text.start")]
+#[unsafe(link_section = ".registry_srv.textstart")]
 static REGISTRY_SRV_PAYLOAD_START: u8 = 0;
 
 // NOTE: We do NOT use a Rust slice .as_ptr() here because in debug mode that can
@@ -399,7 +399,7 @@ pub fn registry_payload_start_addr() -> u64 {
 }
 
 #[unsafe(no_mangle)]
-#[unsafe(link_section = ".registry_srv.text.end")]
+#[unsafe(link_section = ".registry_srv.textend")]
 static REGISTRY_SRV_PAYLOAD_END: u8 = 0;
 
 #[inline(always)]

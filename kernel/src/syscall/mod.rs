@@ -6715,7 +6715,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
                 crate::syscall::abi::STALLWATCH_OP_STATUS => crate::stallwatch::status(),
                 _ => u64::MAX,
-            }        crate::syscall::abi::SYS_GET_RANDOM => {
+            }
+        }
+        crate::syscall::abi::SYS_GET_RANDOM => {
             // Lane-08 virtio-rng surface: RDI = user dst, RSI = len,
             // RDX = flags. Returns bytes copied (drain semantics — a
             // byte is served at most once). No cap required — the

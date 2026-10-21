@@ -1539,7 +1539,15 @@ $GateProfiles = [ordered]@{
             'rmdir sub=>no directories',
             'rm ci3.txt=>removed',
             'rm ci.txt=>removed',
-            'lsinit=>initramfs contents ('
+            'lsinit=>initramfs contents (',
+            # Lane-01 `sh`: author a one-line script on the MOUNTED
+            # volume through the echo redirect (typed input cannot
+            # embed a newline, so multi-line scripts come from the
+            # image — see demo.sh), run it, then read the bytes back.
+            'echo echo VIA-SHELL-LINE > one.sh=>echo ->',
+            'sh one.sh=>VIA-SHELL-LINE',
+            'cat one.sh=>echo VIA-SHELL-LINE',
+            'rm one.sh=>removed'
         )
         Advisory       = $true   # new row - flip to blocking after a clean scripted run alongside storage-d2
         RequiresText   = "create-disk.ps1 -StorageD1 initramfs staging of virtio_blk_driver.elf + vfs_server.elf (lane02, merged ff5dfe7)"
@@ -2743,7 +2751,19 @@ try {
                 # instantly — 'ended by kill' is a wait verdict too.
                 @{ Command = 'kill 0'; Expected = 'kill: task 0 terminated' },
                 @{ Command = 'wait 0'; Expected = 'wait: task 0 killed' },
-                @{ Command = 'tasks'; Expected = 'run-spawned tasks' }
+                @{ Command = 'tasks'; Expected = 'run-spawned tasks' },
+                # Lane-01 `sh <name>`: run a script file's lines
+                # through THIS dispatcher. demo.sh ships in initramfs
+                # AND on the VRD1FS image — the same VFS_READ lookup
+                # 'cat' uses serves either. The file carries comments
+                # (skipped), echo/ls/run/wait (dispatched verbatim),
+                # and a nested `sh demo.sh` that hits the depth-1
+                # refusal — SCRIPT-DONE still prints because a line's
+                # error never aborts the rest.
+                @{ Command = 'sh demo.sh'; Expected = 'SCRIPT-DONE' },
+                @{ Command = 'help sh'; Expected = 'usage: sh <name>' },
+                @{ Command = 'sh nosuch.sh'; Expected = 'not found' },
+                @{ Command = 'sh'; Expected = 'usage: sh' }
             )
             foreach ($specSet in $ExtraShellSteps) {
                 # Under `powershell -File`, comma-separated values arrive

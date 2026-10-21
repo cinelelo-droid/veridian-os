@@ -28,6 +28,20 @@ FILES = (
     ("multisector.bin", (b"VERIDIAN-D1-FILE-CONTENT-2 " + bytes(range(256)) * 3)[:768]),
     # D2's fixed-length writable entry occupies exactly one sector.
     ("scratch.bin", (b"VERIDIAN-D2-SCRATCH-INIT " + b"\x00" * 512)[:512]),
+    # Lane-01 `sh <name>` fixture: a real script — comment lines skip,
+    # echo/ls/run/wait dispatch through the interactive path, the
+    # nested `sh demo.sh` hits the depth-1 refusal (continue-on-error),
+    # and SCRIPT-DONE proves the tail still ran. The same bytes are
+    # staged in initramfs (create-disk.ps1) so `sh demo.sh` behaves
+    # identically on vfs-less profiles via the cat-path fallback.
+    ("demo.sh", b"# veridian lane-01 demo script\n"
+               b"echo SCRIPT-LINE-1\n"
+               b"ls\n"
+               b"run spawn_exit\n"
+               b"wait 0\n"
+               b"sh demo.sh\n"
+               b"# a skipped comment line\n"
+               b"echo SCRIPT-DONE\n"),
 )
 
 
