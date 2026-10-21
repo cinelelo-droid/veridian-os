@@ -137,35 +137,66 @@ fn guest_console_run_locked() -> Result<GuestConsoleOutcome, u64> {
     if let Some(idx) = crate::sched::scheduler::current_thread_idx() {
         let _ = crate::sched::scheduler::set_affinity(idx, 1);
     }
+    // Snapshot the 4 KiB page containing DIRECT_MAP_READY before the
+    // run so a post-run diff can measure the clobber's extent: a whole
+    // zeroed page means the phys page backing these statics was freed
+    // and reused (and then zero-filled) by a PMM client; a sparse diff
+    // means a stray write (stack underflow or a wild pointer).
+    let flag_page = crate::mm::pmm::direct_map_ready_addr() & !0xfffusize;
+    let mut pre_snapshot = [0u8; 4096];
+    unsafe {
+        core::ptr::copy_nonoverlapping(
+            flag_page as *const u8,
+            pre_snapshot.as_mut_ptr(),
+            4096,
+        );
+    }
     let result = crate::arch::x86_64::interrupts::without_interrupts(|| unsafe {
         core::ptr::write_bytes(
-            (*core::ptr::addr_of_mut!(GUEST_LAUNCH_STACK)).0.as_mut_ptr(),
+            core::ptr::addr_of_mut!(GUEST_LAUNCH_STACK) as *mut u8,
             GUEST_LAUNCH_STACK_FILL,
-            GUEST_LAUNCH_STACK_BYTES,
+            GUEST_LAUNCH_TOTAL_BYTES,
         );
         run_on_guest_launch_stack();
         (*core::ptr::addr_of_mut!(GUEST_LAUNCH_RESULT)).take()
     });
     crate::syscall::set_guest_console_active(false);
     let stack_high_water = guest_launch_stack_high_water();
+    let guard_mark = guest_launch_guard_mark();
+    let dmap = crate::mm::pmm::direct_map_ready();
+    report_flag_page_diff(flag_page, &pre_snapshot);
+    if guard_mark != usize::MAX {
+        crate::serial_println!(
+            "[GCONS][WARN] launch-stack UNDERFLOW: deepest write {}B below stack base (guard={}B)",
+            GUEST_LAUNCH_GUARD_BYTES - guard_mark,
+            GUEST_LAUNCH_GUARD_BYTES
+        );
+    }
+    if !dmap {
+        crate::serial_println!(
+            "[GCONS][WARN] DIRECT_MAP_READY observed false after run — stray write into low BSS (launch-stack underflow or neighbour)"
+        );
+    }
 
     match result {
         Some(Ok(outcome)) => {
             crate::serial_println!(
-                "[GCONS] exit reason={} com2(tx={} rx={} drop={}) stack_hw={}B",
+                "[GCONS] exit reason={} com2(tx={} rx={} drop={}) stack_hw={}B dmap={}",
                 outcome.end_reason,
                 outcome.com2_tx,
                 outcome.com2_rx_guest,
                 outcome.com2_dropped,
-                stack_high_water
+                stack_high_water,
+                dmap
             );
             Ok(outcome)
         }
         Some(Err(err)) => {
             crate::serial_println!(
-                "[GCONS] run failed to arm: {:?} stack_hw={}B",
+                "[GCONS] run failed to arm: {:?} stack_hw={}B dmap={}",
                 err,
-                stack_high_water
+                stack_high_water,
+                dmap
             );
             Err(SYS_ERR_GUEST_UNSUPPORTED)
         }
@@ -180,34 +211,15 @@ fn guest_console_run_locked() -> Result<GuestConsoleOutcome, u64> {
     }
 }
 
-/// TEMP-BISECT: run `guest_launch_body` on the private launch stack
-/// from an arbitrary kernel context (used by a boot-time hook to test
-/// the stack switch outside the syscall path).
-#[cfg(feature = "hypervisor-linux-smoke")]
-pub fn guest_launch_on_stack_for_test() {
-    unsafe {
-        core::ptr::write_bytes(
-            (*core::ptr::addr_of_mut!(GUEST_LAUNCH_STACK)).0.as_mut_ptr(),
-            GUEST_LAUNCH_STACK_FILL,
-            GUEST_LAUNCH_STACK_BYTES,
-        );
-        run_on_guest_launch_stack();
-        let r = (*core::ptr::addr_of_mut!(GUEST_LAUNCH_RESULT)).take();
-        crate::serial_println!(
-            "[BISECT] launch-stack test result present={} stack_hw={}B",
-            r.is_some(),
-            guest_launch_stack_high_water()
-        );
-    }
-}
-
 /// Deepest byte touched on the private launch stack — first non-fill
 /// offset converted to bytes-from-the-top. `SYS_GUEST_RUN` is
 /// single-session gated so the scan races nothing.
 #[cfg(feature = "hypervisor-linux-smoke")]
 fn guest_launch_stack_high_water() -> usize {
     unsafe {
-        let base = (*core::ptr::addr_of_mut!(GUEST_LAUNCH_STACK)).0.as_ptr();
+        let base = (*core::ptr::addr_of_mut!(GUEST_LAUNCH_STACK))
+            .stack
+            .as_ptr();
         let mut untouched = 0usize;
         while untouched < GUEST_LAUNCH_STACK_BYTES
             && *base.add(untouched) == GUEST_LAUNCH_STACK_FILL
@@ -215,6 +227,83 @@ fn guest_launch_stack_high_water() -> usize {
             untouched += 1;
         }
         GUEST_LAUNCH_STACK_BYTES - untouched
+    }
+}
+
+/// First non-fill offset in the guard band, or `usize::MAX` when the
+/// band is untouched. A touched guard is the launch-stack underflow
+/// signature: the write that clobbered `DIRECT_MAP_READY` on
+/// 2026-10-20 (guard sits between the stack base and the low-BSS
+/// statics, so an undersized stack writes the guard before it can
+/// reach a live static).
+#[cfg(feature = "hypervisor-linux-smoke")]
+fn guest_launch_guard_mark() -> usize {
+    unsafe {
+        let base = (*core::ptr::addr_of_mut!(GUEST_LAUNCH_STACK))
+            .guard
+            .as_ptr();
+        let mut i = 0usize;
+        while i < GUEST_LAUNCH_GUARD_BYTES {
+            if *base.add(i) != GUEST_LAUNCH_STACK_FILL {
+                return i;
+            }
+            i += 1;
+        }
+        usize::MAX
+    }
+}
+
+/// Post-run diff of the DIRECT_MAP_READY page against the pre-run
+/// snapshot. Prints the changed-byte count, the zeroed-byte count, and
+/// the lowest changed qwords — the corruption-extent evidence used to
+/// tell "phys page freed + zero-filled by a PMM client" (whole page
+/// gone) from "wild spill" (a handful of qwords).
+#[cfg(feature = "hypervisor-linux-smoke")]
+fn report_flag_page_diff(flag_page: usize, pre: &[u8; 4096]) {
+    let post = unsafe { core::slice::from_raw_parts(flag_page as *const u8, 4096) };
+    let mut changed = 0usize;
+    let mut zeroed = 0usize;
+    let mut first = usize::MAX;
+    let mut last = 0usize;
+    for i in 0..4096 {
+        if post[i] != pre[i] {
+            changed += 1;
+            if post[i] == 0 {
+                zeroed += 1;
+            }
+            if first == usize::MAX {
+                first = i;
+            }
+            last = i;
+        }
+    }
+    if changed == 0 {
+        crate::serial_println!("[GCONS] flag-page diff: clean (0/4096 changed)");
+        return;
+    }
+    crate::serial_println!(
+        "[GCONS][WARN] flag-page diff: {}B changed ({}B now zero) span=[{:#x}..{:#x}] of {:#x}",
+        changed,
+        zeroed,
+        first,
+        last,
+        flag_page
+    );
+    let mut i = first;
+    let mut shown = 0u32;
+    while i <= last && shown < 8 {
+        let q = unsafe { *(flag_page as *const u64).add(i / 8) };
+        let pre_q = unsafe { *(pre.as_ptr() as *const u64).add(i / 8) };
+        if q != pre_q {
+            crate::serial_println!(
+                "[GCONS][WARN]   +{:#x}: {:#x} -> {:#x}",
+                (i / 8) * 8,
+                pre_q,
+                q
+            );
+            shown += 1;
+        }
+        i += 8;
     }
 }
 
@@ -237,19 +326,46 @@ fn guest_launch_stack_high_water() -> usize {
 //
 // Shrinking the frame is fragile (any refactor re-blows it) and the
 // scheduler exposes no kernel-thread spawn API, so the session runs on
-// a dedicated 512 KiB private stack instead. Safety rests on the
-// gates already proven above: CPU0-pinned caller, single-session
-// `GUEST_CONSOLE_ARMED`, and the whole switch inside
-// `without_interrupts` — nothing can co-tenant or preempt the stack.
-const GUEST_LAUNCH_STACK_BYTES: usize = 512 * 1024;
+// a dedicated private stack instead. Safety rests on the gates already
+// proven above: CPU0-pinned caller, single-session `GUEST_CONSOLE_ARMED`,
+// and the whole switch inside `without_interrupts` — nothing can
+// co-tenant or preempt the stack.
+//
+// Sizing, measured 2026-10-22 (KVM, live `guest` verb): the full
+// launch+session path descended the entire 512 KiB stack *and*
+// 123 368 bytes into the 256 KiB guard — a real appetite of ≈640 KiB
+// (`stack_hw=524288B`, guard_mark WARN in
+// `guest-console-20261021-211837.serial.txt`). That underflow is also
+// the mechanism behind the 2026-10-20 post-detach PMM #PF: an earlier,
+// shallower layout let the descent reach `DIRECT_MAP_READY`, after
+// which `BuddyAllocator` treated raw phys addrs as direct-mapped VAs.
+// 1 MiB puts ~390 KiB of headroom over the measured appetite; the
+// 256 KiB guard stays on as the tripwire that would prove any further
+// growth before it reaches a live static.
+const GUEST_LAUNCH_STACK_BYTES: usize = 1024 * 1024;
+/// Guard band below the stack: catches a deeper-than-budget frame
+/// before it reaches the low-BSS statics (`DIRECT_MAP_READY` et al.)
+/// and — because it shares the fill pattern — *measures* the
+/// underflow post-run. 256 KiB doubles the audited appetite headroom.
+const GUEST_LAUNCH_GUARD_BYTES: usize = 256 * 1024;
+const GUEST_LAUNCH_TOTAL_BYTES: usize =
+    GUEST_LAUNCH_GUARD_BYTES + GUEST_LAUNCH_STACK_BYTES;
 const GUEST_LAUNCH_STACK_FILL: u8 = 0x5a;
 
+/// `repr(C)` field order is memory order: `guard` lands at the lower
+/// addresses, `stack` above it — an underflow descending from the
+/// stack top writes `guard` before any neighbouring static.
 #[repr(C, align(4096))]
-struct GuestLaunchStack([u8; GUEST_LAUNCH_STACK_BYTES]);
+struct GuestLaunchStack {
+    guard: [u8; GUEST_LAUNCH_GUARD_BYTES],
+    stack: [u8; GUEST_LAUNCH_STACK_BYTES],
+}
 
 #[cfg(feature = "hypervisor-linux-smoke")]
-static mut GUEST_LAUNCH_STACK: GuestLaunchStack =
-    GuestLaunchStack([0; GUEST_LAUNCH_STACK_BYTES]);
+static mut GUEST_LAUNCH_STACK: GuestLaunchStack = GuestLaunchStack {
+    guard: [0; GUEST_LAUNCH_GUARD_BYTES],
+    stack: [0; GUEST_LAUNCH_STACK_BYTES],
+};
 
 #[cfg(feature = "hypervisor-linux-smoke")]
 static mut GUEST_LAUNCH_RESULT: Option<
@@ -294,7 +410,7 @@ unsafe extern "C" fn run_on_guest_launch_stack() {
         "pop rbp",
         "ret",
         stack = sym GUEST_LAUNCH_STACK,
-        bytes = const GUEST_LAUNCH_STACK_BYTES,
+        bytes = const GUEST_LAUNCH_TOTAL_BYTES,
         body = sym guest_launch_body,
     );
 }

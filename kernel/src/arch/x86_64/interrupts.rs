@@ -200,6 +200,9 @@ pub extern "C" fn device_not_available_handler(_frame: &InterruptFrame) {
 
 /// Double Fault (#DF, vector 8) — ALWAYS uses IST to guarantee clean stack
 pub extern "C" fn double_fault_handler(frame: &InterruptFrame) {
+    // Lane-04: release the COM1 wire so fatal output cannot be gated
+    // off mid-session.
+    crate::syscall::set_guest_console_active(false);
     crate::serial_println!("╔══════════════════════════════════════════╗");
     crate::serial_println!("║         DOUBLE FAULT EXCEPTION           ║");
     crate::serial_println!("╠══════════════════════════════════════════╣");
@@ -428,6 +431,10 @@ pub extern "C" fn page_fault_handler(frame: &InterruptFrame) {
         return;
     }
 
+    // Lane-04: kernel-fatal path committed — release the COM1 wire so
+    // the fault box and marker cannot be gated off mid-session.
+    crate::syscall::set_guest_console_active(false);
+
     let error = frame.error_code;
     let present = if error & 1 != 0 {
         "present"
@@ -499,6 +506,8 @@ pub extern "C" fn alignment_check_handler(frame: &InterruptFrame) {
 /// Machine Check (#MC, vector 18)
 pub extern "C" fn machine_check_handler(frame: &InterruptFrame) {
     crate::serial_println!("[EXCEPTION] #MC Machine Check at RIP={:#018x}", frame.rip);
+    // Lane-04: release the COM1 wire so fatal output cannot be gated off.
+    crate::syscall::set_guest_console_active(false);
     crate::serial_println!("[FATAL] Machine Check — possible hardware failure. Halting.");
     halt_loop();
 }
@@ -821,6 +830,9 @@ fn dump_kernel_stack_window(rsp: u64) {
 /// then stop the CPU. The marker runs before `halt_loop` so a frozen VM is
 /// distinguishable from a mid-dump stall when auditing serial logs.
 fn fatal_halt(exception: &str, frame: &InterruptFrame) -> ! {
+    // Lane-04: release the COM1 wire before the terminal marker so a
+    // mid-session fault still reaches the operator.
+    crate::syscall::set_guest_console_active(false);
     crate::serial_println!(
         "[FATAL] unhandled {} origin={} — halting CPU",
         exception,

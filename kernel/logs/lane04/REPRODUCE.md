@@ -44,6 +44,52 @@ powershell.exe -ExecutionPolicy Bypass -File tools/create-disk.ps1 \
     -KernelFeatures "hypervisor-linux-smoke,linux-guest-embedded-payload,linux-guest-96m,guest-control"
 ```
 
+For the lane04 interactive-shell payload (`busybox sh -i` on guest
+ttyS1 — required by the host `guest` verb):
+
+```bash
+VERIDIAN_LINUX_BZIMAGE="$PWD/kernel/payloads/linux/bzImage" \
+VERIDIAN_LINUX_INITRAMFS="$PWD/kernel/payloads/linux-lane04shell/initramfs.cpio" \
+powershell.exe -ExecutionPolicy Bypass -File tools/create-disk.ps1 \
+    -KernelFeatures "hypervisor-linux-smoke,linux-guest-embedded-payload,linux-guest-96m,guest-control"
+```
+
+## Interactive guest console (`guest` verb → bidirectional COM1↔COM2 bridge)
+
+`SYS_GUEST_RUN` (abi 73, feature `guest-control`) claims COM1 for the
+operator: host keystrokes drain through the `~.` BOL-escape parser into
+the guest's emulated COM2, guest COM2 TX mirrors verbatim back onto
+COM1 (`write_byte_raw`), and `~.` at line start detaches back to the
+VeridianOS shell. While armed, ordinary COM1 TX is gated off (klog
+keeps the bytes) so kernel logs/`SYS_PRINT` can't interleave into the
+guest stream; fatal paths clear the gate first. One session at a time,
+CPU0-only, dedicated 1 MiB launch stack + 256 KiB underflow tripwire
+guard.
+
+Run (git-bash, worktree root — the driver stages the ESP into WSL and
+owns the QEMU mutex side internally via its own lock discipline):
+
+```bash
+mkdir ../.lck-qemu && echo "lane04 gconsole $(date -Iseconds)" > ../.lck-qemu/holder.txt
+python tools/lane04-guest-console-session.py --timeout 300 --memory 512
+# ... rmdir ../.lck-qemu when done
+```
+
+Evidence (both KVM, all 6 phases, `SESSION_RC=0`):
+`guest-console-20261021-211837.serial.txt` (512 KiB stack — exposed the
+underflow: `stack_hw=524288B`, `UNDERFLOW 123368B into guard`),
+`guest-console-20261021-212304.serial.txt` (1 MiB stack — `stack_hw=647656B`
+≈632 KiB real appetite, clean). `.com2-transcript.txt` companions hold
+the parallel scripted COM2 session.
+
+Post-detach PMM #PF root cause (2026-10-20): launch+session stack
+appetite ≈647 KiB vs the then-512 KiB `GUEST_LAUNCH_STACK` — the
+underflow reached `DIRECT_MAP_READY` in the older layout and the buddy
+allocator then treated raw phys addrs (0x16800000) as direct-mapped
+VAs. Fixed by the 1 MiB stack; the guard + flag-page diff + `dmap`
+read-back stay on as regression tripwires (benign steady-state:
+~15–21B/4 KiB flag-page diff = neighbouring statics rotating).
+
 ## Run (git-bash, worktree root)
 
 ```bash
