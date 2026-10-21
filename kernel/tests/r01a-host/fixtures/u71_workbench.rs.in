@@ -65,7 +65,8 @@ mod u71 {
         w.handle(E::Click(workbench::MENU.x + 4, 12));
         assert!(w.workbench.open);
         w.handle(E::Open(actions::App::Help));
-        assert!(!w.workbench.open);
+        assert!(w.workbench.open);
+        assert!(w.workbench.hub.help);
     }
     #[test]
     fn existing_confirmation_cannot_be_bypassed_by_the_workbench() {

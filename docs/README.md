@@ -161,3 +161,5 @@ commit it names, not a standing contract.
 
 - [U75: ferramentas criativas e de dados](U75_CREATIVE_DATA_TOOLS.md) — desenho PBM, contactos, folha calculada, transformacoes e SHA-256; living, evidence-scoped.
 - [U76: gráficos e fluxos de documentos](U76_DOCUMENT_WORKFLOWS.md) — gráficos, padrões, variáveis, relatórios e frequências; living, evidence-scoped.
+
+- [U77 — Centro de comandos e gestao de documentos](U77_DESKTOP_COMMAND_CENTRE.md) — pesquisa, colecoes, ajuda contextual, notas, historico e atualizacao parcial.

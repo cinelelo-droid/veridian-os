@@ -101,7 +101,7 @@ fn apply(w: &mut Workspace, t: Tool) -> Command {
         Tool::Tasks => w.productivity.tasks.apply(&mut w.notes),
         Tool::Json => w.productivity.json.apply(&mut w.notes),
         Tool::Merge => w.productivity.merge.apply(&mut w.notes),
-        Tool::Replace => w.productivity.replace.apply(&mut w.notes),
+        Tool::Replace => w.productivity.replace.apply_with(&mut w.notes, &mut w.workbench.scratch),
         Tool::Preset => {
             if let Some(p) = w.productivity.preset.preset.take() {
                 let r = crate::desktop_preset::apply(&p, w);
@@ -315,11 +315,11 @@ pub fn handle(w: &mut Workspace, t: Tool, e: Event) -> Command {
             if t == Tool::Merge && w.productivity.merge.detail {
                 let m = &mut w.productivity.merge;
                 let h = m.hunks[m.selected];
-                let count = m.target.bytes[h.a..h.end_a]
+                let count = m.target.bytes[usize::from(h.a)..usize::from(h.end_a)]
                     .split(|&b| b == b'\n')
                     .count()
                     .max(
-                        m.reference.bytes[h.b..h.end_b]
+                        m.reference.bytes[usize::from(h.b)..usize::from(h.end_b)]
                             .split(|&b| b == b'\n')
                             .count(),
                     );

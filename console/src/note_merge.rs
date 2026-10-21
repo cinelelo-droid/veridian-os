@@ -6,10 +6,10 @@ use crate::{
 };
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Hunk {
-    pub a: usize,
-    pub end_a: usize,
-    pub b: usize,
-    pub end_b: usize,
+    pub a: u16,
+    pub end_a: u16,
+    pub b: u16,
+    pub end_b: u16,
 }
 impl Hunk {
     const EMPTY: Self = Self {
@@ -52,7 +52,6 @@ impl Lines {
 pub struct Merge {
     pub target: Buffer<1024>,
     pub reference: Buffer<1024>,
-    scratch: Buffer<1024>,
     pub hunks: [Hunk; 65],
     pub len: usize,
     pub selected: usize,
@@ -62,14 +61,14 @@ pub struct Merge {
     pub accepted: usize,
     pub detail: bool,
     pub top: usize,
-    dp: [u8; 65 * 65],
+    decisions: [u8; 512],
+    row: [u8; 65],
 }
 impl Merge {
     pub const fn new() -> Self {
         Self {
             target: Buffer::new(),
             reference: Buffer::new(),
-            scratch: Buffer::new(),
             hunks: [Hunk::EMPTY; 65],
             len: 0,
             selected: 0,
@@ -79,7 +78,8 @@ impl Merge {
             accepted: 0,
             detail: false,
             top: 0,
-            dp: [0; 65 * 65],
+            decisions: [0; 512],
+            row: [0; 65],
         }
     }
     pub fn load(&mut self, n: &Notes, other: usize) -> Result<(), &'static str> {
@@ -103,17 +103,29 @@ impl Merge {
         Ok(())
     }
     fn compare(&mut self, a: Lines, b: Lines) {
-        self.dp.fill(0);
+        self.decisions.fill(0);
+        self.row.fill(0);
         self.hunks.fill(Hunk::EMPTY);
         self.len = 0;
+        // One rolling LCS row plus one bit per traceback decision. Equal
+        // lines are recognised again during traceback; only down/right ties
+        // need storage. The original down-on-equal-score rule is preserved.
         for i in (0..a.len).rev() {
+            let mut diagonal = 0;
             for j in (0..b.len).rev() {
-                self.dp[i * 65 + j] =
-                    if a.line(self.target.value(), i) == b.line(self.reference.value(), j) {
-                        1 + self.dp[(i + 1) * 65 + j + 1]
-                    } else {
-                        self.dp[(i + 1) * 65 + j].max(self.dp[i * 65 + j + 1])
-                    };
+                let down = self.row[j];
+                let right = self.row[j + 1];
+                let bit = i * 64 + j;
+                if down >= right {
+                    self.decisions[bit / 8] |= 1 << (bit % 8);
+                }
+                self.row[j] = if a.line(self.target.value(), i) == b.line(self.reference.value(), j)
+                {
+                    diagonal + 1
+                } else {
+                    down.max(right)
+                };
+                diagonal = down;
             }
         }
         let (mut i, mut j) = (0, 0);
@@ -134,7 +146,9 @@ impl Merge {
                 {
                     break;
                 }
-                if i < a.len && (j == b.len || self.dp[(i + 1) * 65 + j] >= self.dp[i * 65 + j + 1])
+                if i < a.len
+                    && (j == b.len
+                        || self.decisions[(i * 64 + j) / 8] & (1 << ((i * 64 + j) % 8)) != 0)
                 {
                     i += 1;
                 } else {
@@ -142,10 +156,10 @@ impl Merge {
                 }
             }
             self.hunks[self.len] = Hunk {
-                a: a.offsets[start_i] as usize,
-                end_a: a.offsets[i] as usize,
-                b: b.offsets[start_j] as usize,
-                end_b: b.offsets[j] as usize,
+                a: a.offsets[start_i],
+                end_a: a.offsets[i],
+                b: b.offsets[start_j],
+                end_b: b.offsets[j],
             };
             self.len += 1;
         }
@@ -157,21 +171,36 @@ impl Merge {
             return Err("Nao existe diferenca selecionada.");
         }
         let h = self.hunks[self.selected];
-        if self.target.len - (h.end_a - h.a) + (h.end_b - h.b) > 1024 {
+        if self.target.len - usize::from(h.end_a - h.a) + usize::from(h.end_b - h.b) > 1024 {
             return Err("Integracao acima de 1024 bytes; rascunho mantido.");
         }
-        // Replacing a hunk cannot create more lines than the sum of both inputs.
-        // Preflight that sum's actual result, using one bounded scratch buffer.
-        self.scratch = self.target;
-        note_guard::replace(
-            &mut self.scratch,
-            h.a,
-            h.end_a,
-            &self.reference.bytes[h.b..h.end_b],
-        )?;
-        let a = Lines::new(self.scratch.value())?;
+        // Preflight the concatenation without a second resident text copy.
+        let replacement = &self.reference.bytes[usize::from(h.b)..usize::from(h.end_b)];
+        let chunks = [
+            &self.target.bytes[..usize::from(h.a)],
+            replacement,
+            &self.target.bytes[usize::from(h.end_a)..self.target.len],
+        ];
+        let mut count = 0;
+        let mut last = None;
+        for chunk in chunks {
+            for &byte in chunk {
+                count += usize::from(byte == b'\n');
+                last = Some(byte);
+            }
+        }
+        count += usize::from(last.is_some_and(|b| b != b'\n'));
+        if count > 64 {
+            return Err("Comparacao: maximo de 64 linhas por nota.");
+        }
         let b = Lines::new(self.reference.value())?;
-        self.target = self.scratch;
+        note_guard::replace(
+            &mut self.target,
+            usize::from(h.a),
+            usize::from(h.end_a),
+            replacement,
+        )?;
+        let a = Lines::new(self.target.value()).expect("preflighted merged line bound");
         self.accepted += 1;
         self.detail = false;
         self.top = 0;

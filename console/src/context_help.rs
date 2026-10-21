@@ -1,0 +1,121 @@
+//! Read-only contextual instructions. Does not borrow the staged result as scratch.
+use crate::{
+    canvas::{Paint, Pixels},
+    controls,
+    desktop_events::Event,
+    keyboard::Navigation,
+    theme::Theme,
+    workbench::{BACK, Mode, RUN, SECOND, Tool},
+    workspace::{Command, Workspace},
+};
+pub fn context(w: &Workspace) -> Option<Tool> {
+    match w.workbench.mode {
+        Mode::Tool(t) => Some(t),
+        Mode::Catalog => w
+            .workbench
+            .index
+            .at(w.workbench.selected)
+            .map(|i| crate::workbench::CATALOG[i].tool),
+    }
+}
+fn usage(t: Option<Tool>) -> &'static [u8] {
+    match t {
+    None=>b"Escreve palavras para pesquisar. Tab percorre Todos, Favoritos e Recentes. Ctrl+D fixa o comando escolhido.",
+    Some(Tool::Documents)=>b"Seleciona uma nota. Abrir muda de separador. Duplicar cria uma copia. Proteger impede edicao. Fechar pede confirmacao e conserva um ponto de recuperacao.",
+    Some(Tool::Clips)=>b"Pesquisa o texto completo. Setas escolhem. Enter cola na nota de destino. Fixar impede expulsao automatica. Apagar e Limpar livres pedem confirmacao. PageUp/Down percorrem a pre-visualizacao.",
+    Some(Tool::Pattern)=>b"? corresponde a um byte, * a varios, e a contrabarra cita o proximo. Enter prepara. Ir a linha ou Ctrl+S abre o resultado na origem.",
+    Some(Tool::TemplateFill)=>b"Na nota: Ola {{nome}}. No campo: nome=Ada. Separa campos com ;. Enter prepara; Aplicar confirma. Os nomes distinguem maiusculas.",
+    Some(Tool::Chart|Tool::Report)=>b"Usa uma nota CSV com virgulas. Preparar conserva a origem. Graficos: nome e inteiro em duas colunas. Relatorios: mudar formato e transpor antes de aplicar.",
+    Some(Tool::Studio)=>b"Setas movem o cursor. Espaco pinta. Linha e retangulo usam dois pontos. Esc cancela o ponto inicial. Ctrl+Z troca o desenho anterior. Copiar PBM e Nova nota exportam.",
+    Some(Tool::Transform|Tool::Codec|Tool::Json|Tool::Merge|Tool::Replace|Tool::Tasks|Tool::Table)=>b"Carrega a origem, prepara o rascunho e confirma com Aplicar. Alteracoes, protecao ou gravacao pendente podem recusar a aplicacao. Reabre ou rele para atualizar a captura.",
+    Some(Tool::Find|Tool::HexFind|Tool::Offset|Tool::HexView|Tool::FileCompare|Tool::Digest)=>b"A pre-visualizacao de ficheiros pode conter apenas um prefixo de ate 1024 bytes. Igualdade de capturas ou um hash do prefixo nao verifica o ficheiro inteiro.",
+    Some(Tool::Recovery)=>b"Guardar captura a nota atual. Escolhe um ponto para restaurar numa nova nota. A origem e preservada; um caderno cheio recusa a criacao.",
+    Some(Tool::Agenda|Tool::Contacts|Tool::Snippets|Tool::Layouts|Tool::Profiles)=>b"Seleciona uma entrada com setas ou clique. Tab percorre campos quando disponivel. Guardar confirma o rascunho. Navegar ou editar cancela a confirmacao de apagar.",
+    _=>b"Consulta a descricao acima e os botoes da ferramenta. Enter executa ou prepara. As setas percorrem listas. Esc volta ao catalogo.",
+}
+}
+/// Stable byte wrapping shared with the clipboard preview; every source byte is reachable.
+pub fn line_count(bytes: &[u8], width: usize) -> usize {
+    bytes
+        .split(|&b| b == b'\n')
+        .map(|line| line.len().max(1).div_ceil(width.max(1)))
+        .sum()
+}
+#[inline(never)]
+pub fn lines(bytes: &[u8], width: usize, visit: &mut dyn FnMut(usize, &[u8])) -> usize {
+    let mut n = 0;
+    for line in bytes.split(|&b| b == b'\n') {
+        if line.is_empty() {
+            visit(n, line);
+            n += 1;
+        } else {
+            for part in line.chunks(width.max(1)) {
+                visit(n, part);
+                n += 1;
+            }
+        }
+    }
+    n
+}
+pub fn handle(w: &mut Workspace, e: Event) -> Command {
+    match e {
+        Event::Key(27) | Event::Open(crate::actions::App::Help) => w.workbench.hub.help = false,
+        Event::Navigate(k)
+            if matches!(
+                k,
+                Navigation::Up | Navigation::PageUp | Navigation::Down | Navigation::PageDown
+            ) =>
+        {
+            let end = paragraphs(w)
+                .iter()
+                .map(|b| line_count(b, 78) + 1)
+                .sum::<usize>()
+                .saturating_sub(9);
+            w.workbench.hub.help_top = if matches!(k, Navigation::Up | Navigation::PageUp) {
+                w.workbench.hub.help_top.saturating_sub(8)
+            } else {
+                (w.workbench.hub.help_top + 8).min(end)
+            }
+        }
+        Event::Click(x, y) => {
+            if controls::contains(BACK, x, y) || controls::contains(RUN, x, y) {
+                w.workbench.hub.help = false;
+            } else if controls::contains(SECOND, x, y) {
+                w.workbench.hub.help_top = 0;
+            }
+        }
+        _ => {}
+    }
+    Command::Paint
+}
+fn paragraphs(w: &Workspace) -> [&'static [u8]; 4] {
+    let tool = context(w);
+    let detail = tool
+        .and_then(|t| crate::workbench::CATALOG.iter().find(|e| e.tool == t))
+        .map_or(b"Pesquisa, colecoes e comandos." as &[u8], |e| e.detail);
+    [detail,usage(tool),b"Dados apenas nesta sessao. Guardar uma nota usa RAM; perde-se ao reiniciar.",b"Esta ajuda preserva campos, selecoes, rascunhos e pre-visualizacoes. F1 ou Esc regressa a ferramenta."]
+}
+#[inline(never)]
+pub fn paint(w: &Workspace, p: &mut dyn Pixels, t: &Theme) {
+    let mut n = 0;
+    for bytes in paragraphs(w) {
+        lines(bytes, 78, &mut |_, line| {
+            if n >= w.workbench.hub.help_top && n < w.workbench.hub.help_top + 8 {
+                controls::name_label(
+                    p,
+                    128,
+                    208 + (n - w.workbench.hub.help_top) * 22,
+                    line,
+                    544,
+                    t.palette.ink,
+                    Paint::Solid(t.palette.paper),
+                );
+            }
+            n += 1;
+        });
+        n += 1;
+    }
+    controls::button(p, t, BACK, b"Voltar / Esc", false);
+    controls::button(p, t, SECOND, b"Inicio", false);
+    controls::button(p, t, RUN, b"Voltar", false);
+}

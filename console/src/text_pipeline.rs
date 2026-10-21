@@ -28,7 +28,6 @@ impl Case {
 pub struct Pipeline {
     pub source: Buffer<1024>,
     pub output: Buffer<1024>,
-    scratch: Buffer<1024>,
     seal: Seal,
     pub range: (usize, usize),
     pub case: Case,
@@ -51,7 +50,6 @@ impl Pipeline {
         Self {
             source: Buffer::new(),
             output: Buffer::new(),
-            scratch: Buffer::new(),
             seal: Seal::EMPTY,
             range: (0, 0),
             case: Case::Keep,
@@ -80,20 +78,19 @@ impl Pipeline {
         let result = self.build();
         if result.is_err() {
             self.output.clear();
-            self.scratch.clear();
         } else {
             self.ready = true;
         }
         result
     }
     fn header(&mut self, line: usize) -> Result<usize, &'static str> {
-        let start = self.scratch.len;
-        put(&mut self.scratch, self.prefix.value())?;
+        let start = self.output.len;
+        put(&mut self.output, self.prefix.value())?;
         if self.numbered {
-            crate::finance::number(&mut self.scratch, (line + 1) as u64);
-            put(&mut self.scratch, b". ")?;
+            crate::finance::number(&mut self.output, (line + 1) as u64);
+            put(&mut self.output, b". ")?;
         }
-        Ok(self.scratch.len - start)
+        Ok(self.output.len - start)
     }
     #[inline(never)]
     fn build(&mut self) -> Result<(), &'static str> {
@@ -110,7 +107,7 @@ impl Pipeline {
         if self.prefix.value().iter().any(|b| !(32..=126).contains(b)) {
             return Err("Prefixo ASCII imprimivel.");
         }
-        self.scratch.clear();
+        self.output.clear();
         let (a, b) = self.range;
         if a > b || b > self.source.len {
             return Err("Selecao invalida.");
@@ -121,6 +118,7 @@ impl Pipeline {
             b
         };
         let trailing = end < b;
+        put(&mut self.output, &self.source.bytes[..a])?;
         let mut start = a;
         let mut line = 0;
         while start <= end && a != b {
@@ -142,7 +140,7 @@ impl Pipeline {
                         .find(|&j| self.source.bytes[j] == b' ')
                         .unwrap_or(stop);
                     if col + (next - i) + (word_end - next) > width && next < stop {
-                        put(&mut self.scratch, b"\n")?;
+                        put(&mut self.output, b"\n")?;
                         col = self.header(line)?;
                         i = next;
                         word = true;
@@ -150,7 +148,7 @@ impl Pipeline {
                     }
                 }
                 if width > 0 && col >= width {
-                    put(&mut self.scratch, b"\n")?;
+                    put(&mut self.output, b"\n")?;
                     col = self.header(line)?;
                 }
                 let v = self.source.bytes[i];
@@ -166,13 +164,13 @@ impl Pipeline {
                         }
                     }
                 };
-                put(&mut self.scratch, &[v])?;
+                put(&mut self.output, &[v])?;
                 col += 1;
                 word = !v.is_ascii_alphanumeric();
                 i += 1;
             }
             if stop < end || trailing {
-                put(&mut self.scratch, b"\n")?;
+                put(&mut self.output, b"\n")?;
             }
             line += 1;
             if stop == end {
@@ -180,8 +178,9 @@ impl Pipeline {
             }
             start = stop + 1;
         }
-        self.output = self.source;
-        crate::note_guard::replace(&mut self.output, a, b, self.scratch.value())?;
+        let cursor = self.output.len;
+        put(&mut self.output, &self.source.bytes[b..self.source.len])?;
+        self.output.cursor = cursor;
         Ok(())
     }
     pub fn apply(&mut self, n: &mut Notes) -> Result<(), &'static str> {

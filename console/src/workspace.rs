@@ -129,6 +129,9 @@ impl Workspace {
     // Modal dispatch stays outside the application handler's large legacy frames.
     #[inline(never)]
     pub fn handle(&mut self,event:Event)->Command {
+        if self.workbench.open && event==Event::Open(App::Help) {
+            self.workbench.hub.help=!self.workbench.hub.help;self.workbench.hub.help_top=0;return Command::Paint;
+        }
         if self.workbench.open && !matches!(event,Event::Open(_)|Event::Files|Event::Terminal|Event::Launcher|Event::Overview|Event::Activity) {
             if let Event::Pointer(intent)=event{return crate::pointer_capture::handle(self,intent);}
             self.pointer_capture=None;

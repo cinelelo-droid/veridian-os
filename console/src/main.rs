@@ -109,6 +109,10 @@ mod table_report;
 mod document_metrics;
 mod workflow_suite;
 mod workflow_view;
+mod command_index;
+mod desktop_hub;
+mod desktop_hub_view;
+mod context_help;
 
 mod task_board;
 mod json_tree;

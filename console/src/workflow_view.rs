@@ -18,6 +18,7 @@ fn label(p: &mut dyn Pixels, t: &Theme, x: usize, y: usize, b: &[u8], width: usi
         Paint::Solid(t.palette.paper),
     );
 }
+#[inline(never)]
 pub fn paint(w: &Workspace, tool: Tool, p: &mut dyn Pixels, t: &Theme) {
     let s = &w.workflows;
     let out = &w.workbench.scratch;

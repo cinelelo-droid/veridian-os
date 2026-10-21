@@ -43,6 +43,7 @@ fn item(p: &mut dyn Pixels, t: &Theme, r: crate::layout::Rect, b: &[u8], selecte
         }),
     );
 }
+#[inline(never)]
 pub fn paint(w: &Workspace, tool: Tool, p: &mut dyn Pixels, t: &Theme) {
     let s = &w.creative;
     match tool {

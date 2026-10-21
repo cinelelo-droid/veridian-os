@@ -74,6 +74,7 @@ fn preview(p: &mut dyn Pixels, t: &Theme, b: &[u8], x: usize, y: usize, width: u
         label(p, t, x, y + i * 22, line, width, false);
     }
 }
+#[inline(never)]
 pub fn paint(w: &Workspace, tool: Tool, p: &mut dyn Pixels, t: &Theme) {
     let s = &w.essentials;
     match tool {

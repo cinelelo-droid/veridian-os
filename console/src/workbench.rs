@@ -12,6 +12,7 @@ use crate::{
 };
 pub const MENU: Rect = Rect::new(370, 0, 56, 27);
 pub const MENU_LABEL: &[u8] = b"Oficina";
+pub const HELP: Rect = Rect::new(636,112,36,24);
 pub const FIELD: Rect = Rect::new(128, 166, 544, 30);
 pub const BACK: Rect = Rect::new(128, 466, 124, 28);
 pub const RUN: Rect = Rect::new(548, 466, 124, 28);
@@ -62,6 +63,7 @@ pub enum Tool {
     TemplateFill,
     Report,
     Metrics,
+    Documents,
 }
 pub struct Entry {
     pub tool: Tool,
@@ -102,7 +104,7 @@ pub const CATALOG: &[Entry] = &[
     Entry {
         tool: Tool::Clips,
         title: b"Notas: historico da area de transferencia",
-        detail: b"Quatro textos completos; Enter cola, Limpar apaga todos.",
+        detail: b"Quatro textos; pesquisa, fixa, pre-visualiza, copia e cola com identidade.",
     },
     Entry {
         tool: Tool::Compare,
@@ -174,6 +176,7 @@ pub const CATALOG: &[Entry] = &[
     Entry {tool:Tool::TemplateFill,title:b"Notas: modelos com variaveis",detail:b"Campos {{nome}} e nome=valor; pre-visualizacao antes de aplicar numa etapa."},
     Entry {tool:Tool::Report,title:b"Dados: relatorios de tabelas",detail:b"CSV para Markdown, JSON ou CSV normalizado; transposicao e aplicacao protegida."},
     Entry {tool:Tool::Metrics,title:b"Notas: estatisticas do documento",detail:b"Palavras, linhas, leitura estimada e oito frequencias; captura e relatorio."},
+    Entry {tool:Tool::Documents,title:b"Notas: gestor de documentos",detail:b"Pesquisar, abrir, duplicar, proteger e fechar notas com recuperacao."},
 ];
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
@@ -181,6 +184,8 @@ pub enum Mode {
     Tool(Tool),
 }
 pub struct Panel {
+    pub index:crate::command_index::Index,
+    pub hub:crate::desktop_hub::State,
     pub open: bool,
     pub mode: Mode,
     pub query: Buffer<64>,
@@ -196,6 +201,8 @@ pub struct Panel {
 impl Panel {
     pub const fn new() -> Self {
         Self {
+            index:crate::command_index::Index::new(),
+            hub:crate::desktop_hub::State::new(),
             open: false,
             mode: Mode::Catalog,
             query: Buffer::new(),
@@ -211,21 +218,18 @@ impl Panel {
     }
     pub fn show(&mut self) {
         self.open = true;
+        self.hub.help=false;
+        self.index.filter=crate::command_index::Filter::All;
+        self.index.rebuild(b"");
         self.mode = Mode::Catalog;
         self.query.clear();
         self.selected = 0;
         self.top = 0;
         self.status = None;
     }
-    fn matches(&self, e: &Entry) -> bool {
-        self.query.len == 0
-            || e.title
-                .windows(self.query.len)
-                .any(|s| s.eq_ignore_ascii_case(self.query.value()))
-    }
     fn count(&self, w: &Workspace) -> usize {
         match self.mode {
-            Mode::Catalog => CATALOG.iter().filter(|e| self.matches(e)).count(),
+            Mode::Catalog => self.index.len,
             Mode::Tool(Tool::Templates) => crate::text_batch::TEMPLATES.len(),
             Mode::Tool(Tool::Clips) => w.notes.clips.len,
             Mode::Tool(Tool::AllSearch) => {
@@ -246,7 +250,12 @@ fn other_bytes(w: &Workspace) -> Option<&[u8]> {
     (tab != w.notes.notebook.active && w.notes.notebook.live.get(tab).copied().unwrap_or(false))
         .then(|| crate::notebook_query::bytes(&w.notes, tab))
 }
-fn activate(w: &mut Workspace, tool: Tool) {
+pub(crate) fn activate(w:&mut Workspace,tool:Tool) {
+    activate_tool(w,tool);
+    if w.workbench.mode==Mode::Tool(tool) {w.workbench.index.visit(tool as usize);}
+}
+fn activate_tool(w: &mut Workspace, tool: Tool) {
+    if crate::desktop_hub::supported(tool) {crate::desktop_hub::activate(w,tool);return;}
     if crate::workflow_suite::supported(tool) { crate::workflow_suite::activate(w,tool);return; }
     if crate::creative_suite::supported(tool) { crate::creative_suite::activate(w,tool);return; }
     if crate::essentials::supported(tool) { crate::essentials::activate(w,tool);return; }
@@ -355,9 +364,13 @@ fn activate_existing(w:&mut Workspace,tool:Tool) {
         _ => {}
     }
 }
+pub(crate) fn execute_catalog(w:&mut Workspace) {
+    w.workbench.index.rebuild(w.workbench.query.value());
+    if let Some(id)=w.workbench.index.at(w.workbench.selected){activate(w,CATALOG[id].tool);}
+}
 fn run(w:&mut Workspace) {
     if let Mode::Tool(tool)=w.workbench.mode {run_existing(w,tool);return;}
-    if let Some(e)=CATALOG.iter().filter(|e|w.workbench.matches(e)).nth(w.workbench.selected){activate(w,e.tool);}
+    execute_catalog(w);
 }
 #[inline(never)]
 fn run_existing(w:&mut Workspace,tool:Tool) {
@@ -383,7 +396,7 @@ fn run_existing(w:&mut Workspace,tool:Tool) {
             .get(selected)
             .ok_or("Modelo indisponivel.")
             .and_then(|(_, text)| w.notes.apply_bytes(text, false)),
-        Tool::Clips => w.notes.paste_clip(selected),
+        Tool::Clips => return,
         Tool::AllSearch => {
             let mut hit = None;
             let mut i = 0;
@@ -498,6 +511,10 @@ fn navigate(w: &mut Workspace, key: Navigation) {
 }
 #[inline(never)]
 pub fn handle(w: &mut Workspace, event: Event) -> Command {
+    if matches!(event,Event::Click(x,y) if controls::contains(HELP,x,y)) {w.workbench.hub.help=!w.workbench.hub.help;w.workbench.hub.help_top=0;return Command::Paint;}
+    if w.workbench.hub.help {return crate::context_help::handle(w,event);}
+    if w.workbench.mode==Mode::Catalog {return crate::desktop_hub::catalog(w,event);}
+    if let Mode::Tool(tool)=w.workbench.mode {if crate::desktop_hub::supported(tool){return crate::desktop_hub::handle(w,tool,event);}}
     if let Mode::Tool(tool)=w.workbench.mode {if crate::workflow_suite::supported(tool){return crate::workflow_suite::handle(w,tool,event);}}
     if let Mode::Tool(tool)=w.workbench.mode {if crate::creative_suite::supported(tool){return crate::creative_suite::handle(w,tool,event);}if crate::essentials::supported(tool){return crate::essentials::handle(w,tool,event);}if crate::productivity::supported(tool){return crate::productivity::handle(w,tool,event);}}
     handle_existing(w,event)
@@ -597,14 +614,18 @@ pub fn paint(w: &Workspace, p: &mut dyn Pixels, t: &Theme) {
         Mode::Catalog => b"Oficina - comandos e ferramentas" as &[u8],
         Mode::Tool(tool) => CATALOG.iter().find(|e| e.tool == tool).unwrap().title,
     };
-    controls::text(p, t, 128, 118, title, false);
+    controls::text(p, t, 128, 118, if s.hub.help{b"Ajuda contextual"}else{title}, false);
+    controls::button(p,t,HELP,b"?",false);
     let detail = match s.mode {
         Mode::Catalog => {
-            b"Pesquisa comandos. Setas selecionam. Enter executa. Ctrl+E abre." as &[u8]
+            b"Pesquisa palavras. Tab muda colecao. Ctrl+D fixa. F1 ajuda." as &[u8]
         }
         Mode::Tool(tool) => CATALOG.iter().find(|e| e.tool == tool).unwrap().detail,
     };
     controls::name_label(p, 128, 144, detail, 544, t.palette.muted, paper);
+    if s.hub.help {crate::context_help::paint(w,p,t);return;}
+    if s.mode==Mode::Catalog {crate::desktop_hub_view::catalog(w,p,t);return;}
+    if let Mode::Tool(tool)=s.mode {if crate::desktop_hub::supported(tool){crate::desktop_hub_view::paint(w,tool,p,t);return;}}
     if let Mode::Tool(tool)=s.mode {if crate::workflow_suite::supported(tool){crate::workflow_view::paint(w,tool,p,t);return;}}
     if let Mode::Tool(tool)=s.mode {if crate::creative_suite::supported(tool){crate::creative_view::paint(w,tool,p,t);return;}if crate::essentials::supported(tool){crate::essentials::paint(w,tool,p,t);return;}if crate::productivity::supported(tool){crate::productivity::paint(w,tool,p,t);return;}if crate::desktop_suite::supported(tool){crate::desktop_suite::paint(w,tool,p,t);return;}}
     let editable = matches!(
@@ -714,33 +735,13 @@ pub fn paint(w: &Workspace, p: &mut dyn Pixels, t: &Theme) {
         }
     };
     match s.mode {
-        Mode::Catalog => {
-            for e in CATALOG.iter().filter(|e| s.matches(e)) {
-                draw(e.title, None);
-            }
-        }
+        Mode::Catalog => {},
         Mode::Tool(Tool::Templates) => {
             for &(title, _) in crate::text_batch::TEMPLATES {
                 draw(title, None);
             }
         }
-        Mode::Tool(Tool::Clips) => {
-            for i in 0..w.notes.clips.len {
-                let first = w.notes.clips.entries[i]
-                    .value()
-                    .split(|&b| b == b'\n')
-                    .next()
-                    .unwrap_or(&[]);
-                draw(
-                    if first.is_empty() {
-                        b"(linha vazia)"
-                    } else {
-                        first
-                    },
-                    Some(i + 1),
-                );
-            }
-        }
+        Mode::Tool(Tool::Clips) => {},
         Mode::Tool(Tool::AllSearch) => {
             crate::notebook_query::visit(&w.notes, s.query.value(), |h| {
                 let bytes = crate::notebook_query::bytes(&w.notes, h.tab);

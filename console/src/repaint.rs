@@ -3,6 +3,62 @@
 use crate::{actions::App, damage::Damage, layout::Rect, workspace::Workspace};
 
 const CONTENT: Rect = Rect::new(32, 100, 736, 400);
+const MODAL: Rect = Rect::new(108, 104, 584, 400);
+
+struct ModalView {
+    mode: crate::workbench::Mode,
+    help: bool,
+    epoch: u64,
+    cursor: usize,
+    selected: usize,
+    top: usize,
+    status: Option<&'static str>,
+}
+impl ModalView {
+    fn new(w: &Workspace) -> Self {
+        let p = &w.workbench;
+        Self {
+            mode: p.mode,
+            help: p.hub.help,
+            epoch: p.index.epoch,
+            cursor: p.query.cursor,
+            selected: p.selected,
+            top: p.top,
+            status: p.status,
+        }
+    }
+    fn invalidate(self, w: &Workspace, d: &mut Damage) {
+        let p = &w.workbench;
+        if self.mode != crate::workbench::Mode::Catalog
+            || p.mode != self.mode
+            || self.help
+            || p.hub.help
+        {
+            d.add(MODAL);
+            return;
+        }
+        if self.epoch != p.index.epoch {
+            d.add(Rect::new(128, 160, 544, 288));
+            d.add(Rect::new(128, 440, 544, 56));
+            return;
+        }
+        if self.cursor != p.query.cursor {
+            d.add(crate::workbench::FIELD);
+        }
+        if self.top != p.top {
+            d.add(Rect::new(128, 208, 544, 240));
+        } else if self.selected != p.selected {
+            for row in [self.selected, p.selected] {
+                if row >= p.top && row < p.top + 8 {
+                    d.add(crate::workbench::row(row - p.top));
+                }
+            }
+        }
+        if self.status != p.status {
+            d.add(Rect::new(128, 440, 544, 24));
+        }
+    }
+}
 
 pub struct Before {
     space: usize,
@@ -13,6 +69,7 @@ pub struct Before {
     toast: Option<u64>,
     hint: &'static [u8],
     notes: Option<NoteView>,
+    modal: Option<ModalView>,
 }
 impl Before {
     pub fn new(w: &Workspace) -> Self {
@@ -26,6 +83,7 @@ impl Before {
             hint: w.hint(),
             notes: (w.session.visible == Some(App::Notes) && !obscured(w))
                 .then(|| NoteView::new(&w.notes)),
+            modal: w.workbench.open.then(|| ModalView::new(w)),
         }
     }
     #[inline(never)]
@@ -40,17 +98,23 @@ impl Before {
             || self.hint != w.hint()
         {
             damage.full();
-        } else if let Some(before) = self.notes {
-            before.invalidate(&w.notes, damage);
-        } else if w.session.visible.is_some() && w.active != App::Terminal {
-            damage.add(CONTENT);
+        } else {
+            if self.modal.is_some() || w.workbench.open {
+                if let Some(before) = self.modal.filter(|_| w.workbench.open) {
+                    before.invalidate(w, damage);
+                } else {
+                    damage.add(MODAL);
+                }
+            }
+            if let Some(before) = self.notes {
+                before.invalidate(&w.notes, damage);
+            } else if w.session.visible.is_some() && w.active != App::Terminal {
+                damage.add(CONTENT);
+            }
         }
     }
 }
 fn obscured(w: &Workspace) -> bool {
-    if w.workbench.open {
-        return true;
-    }
     if w.active == App::Notes && w.notes.tools.open {
         return true;
     }

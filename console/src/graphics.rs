@@ -672,6 +672,12 @@ pub fn compose_step() {
                     print(" history=");decimal(workspace.calculator.len);print(" status=");print(workspace.calculator.error.unwrap_or("ready"));print("\n");
                 }
                 if workspace.workbench.open {
+                    print("[HUB] help=");decimal(usize::from(workspace.workbench.hub.help));
+                    print(" collection=");decimal(workspace.workbench.index.filter as usize);
+                    print(" favorites=");decimal(workspace.workbench.index.favorites as usize);
+                    print(" recent=");decimal(workspace.workbench.index.recent_len);
+                    print(" clips=");decimal(workspace.notes.clips.len);
+                    print(" armed=");decimal(workspace.workbench.hub.armed as usize);print("\n");
                     print("[WORKBENCH] mode=");decimal(match workspace.workbench.mode {crate::workbench::Mode::Catalog=>0,crate::workbench::Mode::Tool(t)=>t as usize+1});
                     print(" query=");if let Ok(s)=core::str::from_utf8(workspace.workbench.query.value()){print(s);}
                     print(" selected=");decimal(workspace.workbench.selected);print(" value=");if let Some(v)=workspace.workbench.value{decimal(v as usize);}else{print("none");}

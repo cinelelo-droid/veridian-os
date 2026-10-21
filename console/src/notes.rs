@@ -578,7 +578,10 @@ impl Notes {
             self.clipboard.bytes[..self.clipboard.len]
                 .copy_from_slice(&self.document.text.bytes[start..end]);
             self.clips.push(self.clipboard.value());
-            self.status = Some("Texto copiado para a area de transferencia da sessao.");
+            self.status = Some(self.clips.notice.map_or(
+                "Texto copiado para a area de transferencia da sessao.",
+                |r| r.message(),
+            ));
             true
         } else {
             self.status = Some("Seleciona texto por arrasto, Shift+setas ou Ctrl+A.");

@@ -7,7 +7,9 @@ use crate::{
 pub struct Replace {
     pub query: Buffer<64>,
     pub value: Buffer<128>,
-    pub outputs: [Buffer<1024>; 4],
+    planned_query: Buffer<64>,
+    planned_value: Buffer<128>,
+    planned_case: bool,
     pub seals: [Seal; 4],
     pub live: [bool; 4],
     pub matches: [usize; 4],
@@ -21,7 +23,9 @@ impl Replace {
         Self {
             query: Buffer::new(),
             value: Buffer::new(),
-            outputs: [Buffer::new(); 4],
+            planned_query: Buffer::new(),
+            planned_value: Buffer::new(),
+            planned_case: false,
             seals: [Seal::EMPTY; 4],
             live: [false; 4],
             matches: [0; 4],
@@ -38,7 +42,6 @@ impl Replace {
         self.ready = false;
         self.matches = [0; 4];
         self.changed = [false; 4];
-        self.outputs.fill(Buffer::new());
         if self.query.len == 0 {
             return Err("Escreve o texto a procurar.");
         }
@@ -51,35 +54,22 @@ impl Replace {
         {
             return Err("Pesquisa e substituicao: ASCII numa linha.");
         }
+        self.planned_query = self.query;
+        self.planned_value = self.value;
+        self.planned_case = self.case_sensitive;
         self.live = n.notebook.live;
         for i in 0..4 {
             if self.live[i] {
                 self.seals[i] = Seal::capture(n, i)?;
                 let bytes = note_guard::bytes(n, i);
-                let out = &mut self.outputs[i];
-                let mut at = 0;
-                while at < bytes.len() {
-                    let hit = bytes.get(at..at + self.query.len).is_some_and(|b| {
-                        if self.case_sensitive {
-                            b == self.query.value()
-                        } else {
-                            b.eq_ignore_ascii_case(self.query.value())
-                        }
-                    });
-                    if hit {
-                        if !out.insert(self.value.value()) {
-                            return Err("Uma nota excederia 1024 bytes; nenhuma foi alterada.");
-                        }
-                        self.matches[i] += 1;
-                        at += self.query.len;
-                    } else {
-                        if !out.insert(&bytes[at..at + 1]) {
-                            return Err("Uma nota excederia 1024 bytes; nenhuma foi alterada.");
-                        }
-                        at += 1;
-                    }
-                }
-                self.changed[i] = out.value() != bytes;
+                let (matches, changed) = measure(
+                    bytes,
+                    self.planned_query.value(),
+                    self.planned_value.value(),
+                    self.planned_case,
+                )?;
+                self.matches[i] = matches;
+                self.changed[i] = changed;
                 if self.changed[i] {
                     self.seals[i].writable(n)?;
                 }
@@ -89,6 +79,14 @@ impl Replace {
         Ok(())
     }
     pub fn apply(&mut self, n: &mut Notes) -> Result<(), &'static str> {
+        self.apply_with(n, &mut Buffer::new())
+    }
+    /// Reuse the panel scratch space; planning holds no resident output copies.
+    pub fn apply_with(
+        &mut self,
+        n: &mut Notes,
+        output: &mut Buffer<1024>,
+    ) -> Result<(), &'static str> {
         if !self.ready {
             return Err("Prepara primeiro a pre-visualizacao.");
         }
@@ -109,7 +107,15 @@ impl Replace {
         for i in 0..4 {
             if self.changed[i] {
                 n.switch_tab(i).expect("preflighted live tab");
-                n.apply_bytes(self.outputs[i].value(), true)
+                render(
+                    n.document.text.value(),
+                    self.planned_query.value(),
+                    self.planned_value.value(),
+                    self.planned_case,
+                    output,
+                )
+                .expect("preflighted replacement source");
+                n.apply_bytes(output.value(), true)
                     .expect("preflighted bounded replacement");
             }
         }
@@ -117,4 +123,68 @@ impl Replace {
         self.ready = false;
         Ok(())
     }
+}
+
+#[inline(never)]
+fn measure(
+    bytes: &[u8],
+    query: &[u8],
+    value: &[u8],
+    case: bool,
+) -> Result<(usize, bool), &'static str> {
+    let mut at = 0;
+    let mut size = bytes.len();
+    let mut matches = 0;
+    let mut changed = false;
+    while at < bytes.len() {
+        if hit(bytes, at, query, case) {
+            size = size + value.len() - query.len();
+            matches += 1;
+            changed |= &bytes[at..at + query.len()] != value;
+            at += query.len();
+        } else {
+            at += 1;
+        }
+    }
+    if size > 1024 {
+        return Err("Uma nota excederia 1024 bytes; nenhuma foi alterada.");
+    }
+    Ok((matches, changed))
+}
+
+fn hit(bytes: &[u8], at: usize, query: &[u8], case: bool) -> bool {
+    bytes.get(at..at + query.len()).is_some_and(|b| {
+        if case {
+            b == query
+        } else {
+            b.eq_ignore_ascii_case(query)
+        }
+    })
+}
+
+#[inline(never)]
+fn render(
+    bytes: &[u8],
+    query: &[u8],
+    value: &[u8],
+    case: bool,
+    out: &mut Buffer<1024>,
+) -> Result<usize, &'static str> {
+    out.clear();
+    let mut at = 0;
+    let mut matches = 0;
+    while at < bytes.len() {
+        let hit = hit(bytes, at, query, case);
+        let part = if hit { value } else { &bytes[at..at + 1] };
+        if !out.insert(part) {
+            return Err("Uma nota excederia 1024 bytes; nenhuma foi alterada.");
+        }
+        if hit {
+            matches += 1;
+            at += query.len();
+        } else {
+            at += 1;
+        }
+    }
+    Ok(matches)
 }

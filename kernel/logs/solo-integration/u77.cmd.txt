@@ -1,0 +1,12 @@
+TIMESTAMP: 2026-10-21 UTC
+RUNNER: Codex implementation architect, native userland lane U77; QEMU TCG only.
+BASE: a8fa068ae8d54d523ffa09f27ada7d8364c013c6 (U76 delivered).
+BRANCH: feat/u77-desktop-command-centre
+COMMITS: track u77: implementation and evidence commits; delivery HEAD recorded externally.
+SCOPE: Ranked command collections; contextual help; guarded document management; pinned clipboard previews; partial modal rendering.
+DELIVERABLES: Separate bounded index, models/controllers and themed views; shared byte wrapping; resident-memory compaction; GUI/reference tests and native/stack observers; user guide and one append-only ledger row.
+HOST: Pending final current-source run; no PASS claim yet.
+GATES: Pending six clean delivery-HEAD checks, scoped identically to U76.
+NATIVE: Pending current-source QEMU TCG scenario and original screenshot inspection.
+LIMITS: Session/RAM data only; four notes and four clipboard entries; eight recent commands; 64 catalogue IDs. Selected stack reservations are not a whole call-chain proof. No hardware/KVM, cross-boot persistence, FPS or latency claims.
+NEVER_TOUCHED: kernel/src; shared; init; userland runtime; frozen ABI/grants; manifest; assets; document/file workers; normative docs/ring0; previous ledger rows; parked files.

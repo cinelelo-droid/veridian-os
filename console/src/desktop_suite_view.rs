@@ -125,6 +125,7 @@ pub fn space_badge(w: &Workspace, p: &mut dyn Pixels, t: &Theme) {
         Paint::Solid(t.palette.accent),
     );
 }
+#[inline(never)]
 pub fn paint(w: &Workspace, t: Tool, p: &mut dyn Pixels, theme: &Theme) {
     let bg = Paint::Solid(theme.palette.paper);
     match t {

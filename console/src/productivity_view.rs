@@ -67,6 +67,7 @@ fn buttons(p: &mut dyn Pixels, t: &Theme, labels: [&[u8]; 4]) {
 fn firstline(b: &[u8]) -> &[u8] {
     &b[..b.iter().position(|&b| b == b'\n').unwrap_or(b.len())]
 }
+#[inline(never)]
 pub fn paint(w: &Workspace, tool: Tool, p: &mut dyn Pixels, t: &Theme) {
     let s = &w.productivity;
     match tool {
@@ -217,11 +218,11 @@ pub fn paint(w: &Workspace, tool: Tool, p: &mut dyn Pixels, t: &Theme) {
                 for r in 0..6 {
                     let area = productivity::row(r);
                     controls::button(p, t, area, b"", false);
-                    let left = m.target.bytes[h.a..h.end_a]
+                    let left = m.target.bytes[usize::from(h.a)..usize::from(h.end_a)]
                         .split(|&b| b == b'\n')
                         .nth(m.top + r)
                         .unwrap_or(b"");
-                    let right = m.reference.bytes[h.b..h.end_b]
+                    let right = m.reference.bytes[usize::from(h.b)..usize::from(h.end_b)]
                         .split(|&b| b == b'\n')
                         .nth(m.top + r)
                         .unwrap_or(b"");
@@ -245,7 +246,7 @@ pub fn paint(w: &Workspace, tool: Tool, p: &mut dyn Pixels, t: &Theme) {
                         t,
                         170,
                         area.y + 6,
-                        firstline(&m.target.bytes[h.a..h.end_a]),
+                        firstline(&m.target.bytes[usize::from(h.a)..usize::from(h.end_a)]),
                         230,
                         selected,
                     );
@@ -254,7 +255,7 @@ pub fn paint(w: &Workspace, tool: Tool, p: &mut dyn Pixels, t: &Theme) {
                         t,
                         414,
                         area.y + 6,
-                        firstline(&m.reference.bytes[h.b..h.end_b]),
+                        firstline(&m.reference.bytes[usize::from(h.b)..usize::from(h.end_b)]),
                         248,
                         selected,
                     );
