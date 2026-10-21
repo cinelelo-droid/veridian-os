@@ -61,10 +61,17 @@ pub const EXTENSION_FEATURE_SHIFT: u32 = 32;
 /// feature is compiled in. With the feature off it is an unknown bit and
 /// fails closed exactly like any other.
 pub const FEATURE_GUEST_EXEC: u64 = 1 << EXTENSION_FEATURE_SHIFT;
+/// Draft extension feature `guest_file_push` (lane-05 round-4): the
+/// advertising peer accepts `FILE_PUSH` extension frames — the chunked
+/// host→guest file transfer that lands on the mounted VRD1FS volume via
+/// the exec agent + spawn-srv VFS path. Same compile gate as
+/// `guest_exec` (`gcp-exec`); independent bit so a peer can negotiate
+/// exec-only or push-only.
+pub const FEATURE_GUEST_FILE_PUSH: u64 = 1 << (EXTENSION_FEATURE_SHIFT + 1);
 /// Feature bits contributed by compiled extension drafts, beyond the
 /// ratified registry set.
 #[cfg(feature = "gcp-exec")]
-pub const EXTENSION_FEATURES: u64 = FEATURE_GUEST_EXEC;
+pub const EXTENSION_FEATURES: u64 = FEATURE_GUEST_EXEC | FEATURE_GUEST_FILE_PUSH;
 /// Feature bits contributed by compiled extension drafts — empty when no
 /// extension feature is compiled in.
 #[cfg(not(feature = "gcp-exec"))]
@@ -119,10 +126,16 @@ pub const NEGOTIABLE_FEATURE_TABLE: &[FeatureBit] = &[
 /// the table is empty and the bit can never be offered, accepted, or
 /// negotiated.
 #[cfg(feature = "gcp-exec")]
-pub const EXTENSION_FEATURE_TABLE: &[FeatureBit] = &[FeatureBit {
-    name: "guest_exec",
-    bit: FEATURE_GUEST_EXEC,
-}];
+pub const EXTENSION_FEATURE_TABLE: &[FeatureBit] = &[
+    FeatureBit {
+        name: "guest_exec",
+        bit: FEATURE_GUEST_EXEC,
+    },
+    FeatureBit {
+        name: "guest_file_push",
+        bit: FEATURE_GUEST_FILE_PUSH,
+    },
+];
 /// Extension rows of the negotiable feature table — empty when no draft
 /// extension feature is compiled in.
 #[cfg(not(feature = "gcp-exec"))]

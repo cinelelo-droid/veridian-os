@@ -238,6 +238,17 @@ pub const D3_VFS_LIST_MAX_BYTES: usize =
 /// stages for a device range (the 10.6-addendum geometry carried upward).
 pub const D3_VFS_STAGE_BYTES: usize = 2048;
 
+/// The server's write-stage ALLOCATION bound: a stream of
+/// `ceil(len / D3_CHUNK_BYTES)` [`D3_VFS_WCHUNK`] messages splices each
+/// full 48-byte chunk at `byte_off`, and the final chunk is always
+/// zero-padded to `D3_CHUNK_BYTES` on the wire. When `len` is not a
+/// multiple of 48 (2048 = 42*48 + 32), that tail chunk crosses the
+/// logical `D3_VFS_STAGE_BYTES` end — splicing it needs a buffer that
+/// rounds up to the chunk grid, otherwise the tail drops, `staged`
+/// stays short of `len`, and the commit's coverage check fails closed.
+pub const D3_VFS_STAGE_PADDED: usize =
+    (D3_VFS_STAGE_BYTES + D3_CHUNK_BYTES - 1) / D3_CHUNK_BYTES * D3_CHUNK_BYTES;
+
 /// Data words per chunk message (8-word message: op + off + 6 data words).
 pub const D3_CHUNK_DATA_WORDS: usize = 6;
 /// Data bytes per chunk message.

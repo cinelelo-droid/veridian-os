@@ -118,12 +118,13 @@ use crate::guest_control::wire::{Flags, StatusCode, Version, BASE_HEADER_LEN};
 #[cfg(feature = "gcp-exec")]
 use crate::guest_control::exec::{
     classify_exec, encode_exec_refusal_frame, encode_exec_result_frame,
-    exec_not_implemented_response, DeferredExec, ExecAdapterError, ExecInbound,
-    DEFERRED_ARGV0_MAX,
+    encode_file_push_result_frame, encode_push_refusal_frame, exec_not_implemented_response,
+    DeferredExec, DeferredPush, ExecAdapterError, ExecInbound, DEFERRED_ARGV0_MAX,
 };
 #[cfg(feature = "gcp-exec")]
 use veridian_shared::gcp_exec::{
-    ExecResultPayload, EXEC_COMMAND_TYPE, ERRNO_E2BIG, ERRNO_EAGAIN, GCP_EXEC_ARGS_MAX,
+    ExecResultPayload, FilePushResult, EXEC_COMMAND_TYPE, ERRNO_E2BIG, ERRNO_EAGAIN,
+    ERRNO_ENOSYS, FILE_PUSH_TYPE, GCP_EXEC_ARGS_MAX,
 };
 
 /// Default RX reassembly capacity for a channel bound to a stream
@@ -254,6 +255,12 @@ pub struct ChannelStats {
     pub exec_observed: u64,
     /// Malformed exec frames (flag/payload violations after admission).
     pub exec_errors: u64,
+    /// `FILE_PUSH` chunk requests admitted for dispatch — parked for the
+    /// deferred binding or answered by the ENOSYS stub.
+    pub push_dispatched: u64,
+    /// Malformed `FILE_PUSH` frames (flag/payload violations after
+    /// admission).
+    pub push_errors: u64,
     /// Host → guest bytes queued for the transport.
     pub tx_queued: u64,
     /// Host → guest bytes popped by the transport.
@@ -743,6 +750,18 @@ pub struct GuestChannel<const RX_CAP: usize = CHANNEL_RX_CAPACITY, const TX_CAP:
     /// bound — a second command while parked is refused `EAGAIN`).
     #[cfg(feature = "gcp-exec")]
     pending_exec: Option<DeferredExec>,
+    /// Lane-05 round-4: same deferred-fulfillment switch for
+    /// `FILE_PUSH` chunks. Off: an admitted chunk is answered by the
+    /// `DENIED`/`ENOSYS` stub. On (`set_push_deferred`): chunks park in
+    /// `pending_push` for the transport binding to forward to the
+    /// agent's staging ring.
+    #[cfg(feature = "gcp-exec")]
+    push_deferred: bool,
+    /// The one parked `FILE_PUSH` chunk awaiting binding fulfillment
+    /// (single-slot bound — a second chunk while parked is refused
+    /// `DENIED`/`EAGAIN`).
+    #[cfg(feature = "gcp-exec")]
+    pending_push: Option<DeferredPush>,
 }
 
 impl<const RX_CAP: usize, const TX_CAP: usize> core::fmt::Debug
@@ -780,6 +799,10 @@ impl<const RX_CAP: usize, const TX_CAP: usize> GuestChannel<RX_CAP, TX_CAP> {
             exec_deferred: false,
             #[cfg(feature = "gcp-exec")]
             pending_exec: None,
+            #[cfg(feature = "gcp-exec")]
+            push_deferred: false,
+            #[cfg(feature = "gcp-exec")]
+            pending_push: None,
         })
     }
 
@@ -966,6 +989,10 @@ impl<const RX_CAP: usize, const TX_CAP: usize> GuestChannel<RX_CAP, TX_CAP> {
                                 self.exec_deferred,
                                 #[cfg(feature = "gcp-exec")]
                                 &mut self.pending_exec,
+                                #[cfg(feature = "gcp-exec")]
+                                self.push_deferred,
+                                #[cfg(feature = "gcp-exec")]
+                                &mut self.pending_push,
                                 &frame,
                             ),
                             Err(error) => {
@@ -1095,6 +1122,61 @@ impl<const RX_CAP: usize, const TX_CAP: usize> GuestChannel<RX_CAP, TX_CAP> {
         Ok(len)
     }
 
+    /// Lane-05 round-4: switches `FILE_PUSH` dispatch from the
+    /// synchronous `DENIED`/`ENOSYS` stub to deferred fulfillment. With
+    /// deferral on, every admitted chunk is parked in `pending_push`
+    /// for the transport binding to consume via [`take_pending_push`]
+    /// and answer later via [`respond_push_result`]. Default off —
+    /// sessions that never enable it keep the stub bit-for-bit.
+    ///
+    /// [`pending_push`]: Self::take_pending_push
+    #[cfg(feature = "gcp-exec")]
+    pub fn set_push_deferred(&mut self, on: bool) {
+        self.push_deferred = on;
+        if !on {
+            self.pending_push = None;
+        }
+    }
+
+    /// Whether a push fulfillment is still outstanding — the binding
+    /// uses this to bound its agent-side wait.
+    #[cfg(feature = "gcp-exec")]
+    pub fn push_pending(&self) -> bool {
+        self.pending_push.is_some()
+    }
+
+    /// Takes the parked `FILE_PUSH` chunk for asynchronous fulfillment.
+    /// The channel stays response-quiet until the binding answers the
+    /// returned `request_id` with [`respond_push_result`].
+    #[cfg(feature = "gcp-exec")]
+    pub fn take_pending_push(&mut self) -> Option<DeferredPush> {
+        self.pending_push.take()
+    }
+
+    /// Writes the `FilePushResult` frame for a parked chunk:
+    /// `EXTENSION|RESPONSE|ACK`, echoed `request_id`, `OK` status with
+    /// the 24-byte result payload — same on-wire shape the stub emits,
+    /// but the fields are the agent's real outcome (staged count, commit
+    /// verdict, typed errno). `Err` means the result failed schema
+    /// validation or the frame would not encode.
+    #[cfg(feature = "gcp-exec")]
+    pub fn respond_push_result(
+        &mut self,
+        request_id: u64,
+        result: &FilePushResult,
+    ) -> Result<usize, ExecAdapterError> {
+        let mut out = [0u8; 256];
+        let len = encode_file_push_result_frame(
+            result,
+            request_id,
+            self.epoch,
+            Version::CURRENT,
+            &mut out,
+        )?;
+        enqueue_tx(&mut self.tx, &out[..len], &mut self.stats);
+        Ok(len)
+    }
+
     /// Routes one non-HELLO frame: extension dispatch under `gcp-exec`
     /// (gated on the committed negotiated bit, refusals per the documented
     /// policy), else ratified classification — counted for audit, then
@@ -1108,6 +1190,8 @@ impl<const RX_CAP: usize, const TX_CAP: usize> GuestChannel<RX_CAP, TX_CAP> {
         stats: &mut ChannelStats,
         #[cfg(feature = "gcp-exec")] exec_deferred: bool,
         #[cfg(feature = "gcp-exec")] pending_exec: &mut Option<DeferredExec>,
+        #[cfg(feature = "gcp-exec")] push_deferred: bool,
+        #[cfg(feature = "gcp-exec")] pending_push: &mut Option<DeferredPush>,
         frame: &Frame<'_>,
     ) {
         #[cfg(not(feature = "gcp-exec"))]
@@ -1225,6 +1309,72 @@ impl<const RX_CAP: usize, const TX_CAP: usize> GuestChannel<RX_CAP, TX_CAP> {
                     }
                     return;
                 }
+                Ok(Some(ExecInbound::PushChunk {
+                    request_id, chunk, ..
+                })) => {
+                    if push_deferred {
+                        // Lane-05 round-4: park the chunk for the
+                        // transport binding's agent ring — same
+                        // single-slot bound as exec: a second chunk
+                        // while parked is refused DENIED/EAGAIN.
+                        if pending_push.is_some() {
+                            let result =
+                                FilePushResult::denied(chunk.push_token, ERRNO_EAGAIN);
+                            let mut out = [0u8; 256];
+                            match encode_file_push_result_frame(
+                                &result,
+                                request_id,
+                                epoch,
+                                Version::CURRENT,
+                                &mut out,
+                            ) {
+                                Ok(len) => {
+                                    enqueue_tx(tx, &out[..len], stats);
+                                    stats.push_dispatched += 1;
+                                }
+                                Err(_) => stats.push_errors += 1,
+                            }
+                            return;
+                        }
+                        let mut name = [0u8; veridian_shared::gcp_exec::FILE_PUSH_NAME_MAX];
+                        name[..chunk.name.len()].copy_from_slice(chunk.name);
+                        let mut data = [0u8; veridian_shared::gcp_exec::FILE_PUSH_CHUNK_MAX];
+                        data[..chunk.chunk.len()].copy_from_slice(chunk.chunk);
+                        *pending_push = Some(DeferredPush {
+                            request_id,
+                            push_token: chunk.push_token,
+                            flags: chunk.flags,
+                            seq: chunk.seq,
+                            file_off: chunk.file_off,
+                            total_len: chunk.total_len,
+                            name_len: chunk.name.len(),
+                            name,
+                            chunk_len: chunk.chunk.len(),
+                            chunk: data,
+                        });
+                        stats.push_dispatched += 1;
+                        return;
+                    }
+                    // Stub: no executor is bound — the honest
+                    // DENIED/ENOSYS answer (same shape the agent's
+                    // typed refusals use).
+                    let result = FilePushResult::denied(chunk.push_token, ERRNO_ENOSYS);
+                    let mut out = [0u8; 256];
+                    match encode_file_push_result_frame(
+                        &result,
+                        request_id,
+                        epoch,
+                        Version::CURRENT,
+                        &mut out,
+                    ) {
+                        Ok(len) => {
+                            enqueue_tx(tx, &out[..len], stats);
+                            stats.push_dispatched += 1;
+                        }
+                        Err(_) => stats.push_errors += 1,
+                    }
+                    return;
+                }
                 Ok(Some(_)) => {
                     stats.exec_observed += 1;
                     return;
@@ -1267,7 +1417,8 @@ fn enqueue_tx<const CAP: usize>(tx: &mut TxQueue<CAP>, bytes: &[u8], stats: &mut
 }
 
 /// On-wire refusal for an unadmitted extension frame — the documented
-/// policy: a well-formed `EXEC_COMMAND` *request* gets a
+/// policy: a well-formed request-shaped frame (`EXEC_COMMAND` or
+/// `FILE_PUSH`, `EXTENSION` only, nonzero `request_id`) gets a
 /// `StatusCode::INVALID_STATE` response (`EXTENSION|RESPONSE|ACK`, echoed
 /// `request_id`, empty payload, floor version — a refusal must be
 /// parseable by a peer that has not agreed on a minor yet). Every other
@@ -1281,21 +1432,34 @@ fn refuse_unnegotiated<const CAP: usize>(
     stats: &mut ChannelStats,
     frame: &Frame<'_>,
 ) {
-    if frame.header.message_type == EXEC_COMMAND_TYPE
-        && frame.header.flags.bits() == Flags::EXTENSION
-        && frame.header.request_id != 0
-    {
+    let request_shaped = frame.header.flags.bits() == Flags::EXTENSION
+        && frame.header.request_id != 0;
+    let exec_req = request_shaped && frame.header.message_type == EXEC_COMMAND_TYPE;
+    let push_req = request_shaped && frame.header.message_type == FILE_PUSH_TYPE;
+    if exec_req || push_req {
         let mut out = [0u8; BASE_HEADER_LEN as usize];
-        match encode_exec_refusal_frame(
-            frame.header.request_id,
-            epoch,
-            StatusCode::INVALID_STATE,
-            Version {
-                major: crate::guest_control::wire::SUPPORTED_MAJOR,
-                minor: crate::guest_control::wire::MIN_SUPPORTED_MINOR,
-            },
-            &mut out,
-        ) {
+        let floor = Version {
+            major: crate::guest_control::wire::SUPPORTED_MAJOR,
+            minor: crate::guest_control::wire::MIN_SUPPORTED_MINOR,
+        };
+        let encoded = if exec_req {
+            encode_exec_refusal_frame(
+                frame.header.request_id,
+                epoch,
+                StatusCode::INVALID_STATE,
+                floor,
+                &mut out,
+            )
+        } else {
+            encode_push_refusal_frame(
+                frame.header.request_id,
+                epoch,
+                StatusCode::INVALID_STATE,
+                floor,
+                &mut out,
+            )
+        };
+        match encoded {
             Ok(len) => {
                 enqueue_tx(tx, &out[..len], stats);
                 stats.refusal_frames_sent += 1;

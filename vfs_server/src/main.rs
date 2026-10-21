@@ -36,6 +36,7 @@ use veridian_shared::d3_contract::{
     D3_VFS_APPEND, D3_VFS_CREATE, D3_VFS_DELETE, D3_VFS_HELLO, D3_VFS_LIST,
     D3_VFS_LIST_ENTRY_BYTES, D3_VFS_OPEN, D3_VFS_READ, D3_VFS_REMOUNT, D3_VFS_STAGE_BYTES,
     D3_VFS_STAT, D3_VFS_SYNC, D3_VFS_UNMOUNT, D3_VFS_VSTAT, D3_VFS_WCHUNK, D3_VFS_WRITE,
+    D3_VFS_STAGE_PADDED,
 };
 use veridian_vfs_proto::{
     BlockVfsTransport, BufferRef, FileDescriptor, FileMode, FileType, OpenFlags, PathRef,
@@ -51,8 +52,12 @@ static mut CLIENT_EP: u64 = 0;
 
 /// The write stage (the requester-side mirror of the provider's
 /// PROVIDER_STAGE): D3_VFS_WCHUNK messages splice in sequentially, the
-/// D3_VFS_WRITE commit consumes `stage[..len]`.
-static mut WRITE_STAGE: [u8; D3_VFS_STAGE_BYTES] = [0; D3_VFS_STAGE_BYTES];
+/// D3_VFS_WRITE commit consumes `stage[..len]`. The allocation rounds
+/// `D3_VFS_STAGE_BYTES` up to the 48-byte chunk grid — a max-size
+/// stream's final chunk is zero-padded on the wire and splices across
+/// the logical end; an exactly-sized stage would drop it and fail the
+/// commit's coverage check (lane-05 round-4 `push.bin` 2048B).
+static mut WRITE_STAGE: [u8; D3_VFS_STAGE_PADDED] = [0; D3_VFS_STAGE_PADDED];
 /// Bytes staged so far by the current write stream.
 static mut WRITE_STAGED: usize = 0;
 

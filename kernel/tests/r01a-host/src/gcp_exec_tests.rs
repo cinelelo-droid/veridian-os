@@ -36,7 +36,7 @@ mod tests {
     use crate::guest_control::wire::{
         encode_frame, feature_table_mask, DecodeError, Flags, Frame, Header, HelloPayload,
         MessageType, Role, StatusCode, Version, VersionRange, EXTENSION_FEATURE_TABLE,
-        FEATURE_BIDIRECTIONAL_REQUESTS, FEATURE_GUEST_EXEC, FEATURE_SERVICE_REGISTRY,
+        FEATURE_BIDIRECTIONAL_REQUESTS, FEATURE_GUEST_EXEC, FEATURE_GUEST_FILE_PUSH, FEATURE_SERVICE_REGISTRY,
         MAX_MESSAGE_LEN, NEGOTIABLE_FEATURES, NEGOTIABLE_FEATURE_TABLE,
     };
 
@@ -562,14 +562,18 @@ mod tests {
         use super::*;
         use crate::gcp_exec::{
             ExecCommand, ExecCommandSpec, ExecError, ExecOutput, ExecOutputSpec,
-            ExecResultPayload, ExecStream, ExecTermReason, ERRNO_ENOSYS, EXEC_COMMAND_PREFIX_LEN,
-            EXEC_COMMAND_TYPE, EXEC_FLAG_STDERR, EXEC_FLAG_STDOUT, EXEC_NO_EXIT_CODE,
-            EXEC_OUT_FLAG_FINAL, EXEC_OUTPUT_TYPE, MAX_EXEC_ARGS, MAX_EXEC_ARGV_LEN,
+            ExecResultPayload, ExecStream, ExecTermReason, ERRNO_EFBIG, ERRNO_ENOSYS,
+            EXEC_COMMAND_PREFIX_LEN, EXEC_COMMAND_TYPE, EXEC_FLAG_STDERR, EXEC_FLAG_STDOUT,
+            EXEC_NO_EXIT_CODE, EXEC_OUT_FLAG_FINAL, EXEC_OUTPUT_TYPE, FILE_PUSH_FLAG_BEGIN,
+            FILE_PUSH_FLAG_COMMIT, FILE_PUSH_PREFIX_LEN, FILE_PUSH_TYPE, FilePushChunk,
+            FilePushChunkSpec, FilePushResult, GCP_PUSH_ST_ACKED, GCP_PUSH_ST_COMMITTED,
+            GCP_PUSH_ST_DENIED, MAX_EXEC_ARGS, MAX_EXEC_ARGV_LEN,
             MAX_EXEC_ARG_LEN, MAX_EXEC_OUTPUT_CHUNK, MAX_EXEC_TIMEOUT_MS, MAX_EXIT_CODE,
         };
         use crate::guest_control::exec::{
             classify_exec, dispatch_exec_command, encode_exec_command_frame,
-            encode_exec_output_frame, encode_exec_result_frame, exec_not_implemented_response,
+            encode_exec_output_frame, encode_exec_result_frame, encode_file_push_chunk_frame,
+            encode_file_push_result_frame, exec_not_implemented_response,
             is_exec_message_type, ExecAdapterError, ExecInbound,
         };
 
@@ -1402,8 +1406,275 @@ mod tests {
         fn exec_message_type_predicate() {
             assert!(is_exec_message_type(EXEC_COMMAND_TYPE));
             assert!(is_exec_message_type(EXEC_OUTPUT_TYPE));
+            assert!(is_exec_message_type(FILE_PUSH_TYPE));
             assert!(!is_exec_message_type(MessageType::StartComponent.raw()));
-            assert!(!is_exec_message_type(0x8002));
+            assert!(!is_exec_message_type(0x8003));
+        }
+
+        // ─── FILE_PUSH (lane-05 round-4) ─────────────────────────────
+
+        const PUSH_TOKEN: u64 = 0x5EED_0001;
+
+        /// Same negotiation shape as `negotiated_session` but both
+        /// offer masks also carry `FEATURE_GUEST_FILE_PUSH` — the push
+        /// bit commits only when local AND peer advertise it.
+        fn push_negotiation(local_push: bool, peer_push: bool) -> Negotiation {
+            let offer = |push: bool| {
+                if push {
+                    FEATURE_BIDIRECTIONAL_REQUESTS | FEATURE_GUEST_EXEC
+                        | FEATURE_GUEST_FILE_PUSH
+                } else {
+                    FEATURE_BIDIRECTIONAL_REQUESTS | FEATURE_GUEST_EXEC
+                }
+            };
+            let mut neg = Negotiation::new(
+                neg_hello(Role::Supervisor, SUPERVISOR.0, SUPERVISOR.1, offer(local_push)),
+                TIMEOUT,
+            )
+            .unwrap();
+            neg.local_hello_to_send(0).unwrap();
+            neg.receive_hello(neg_hello(
+                Role::GuestAgent,
+                GUEST.0,
+                GUEST.1,
+                offer(peer_push),
+            ))
+            .unwrap();
+            neg.commit().unwrap();
+            assert_eq!(neg.state(), NegotiationState::Ready);
+            neg
+        }
+
+        fn push_chunk_frame(
+            flags: u32,
+            seq: u32,
+            off: u32,
+            total: u32,
+            name: &[u8],
+            chunk: &[u8],
+            out: &mut [u8],
+        ) -> usize {
+            let spec = FilePushChunkSpec {
+                push_token: PUSH_TOKEN,
+                flags,
+                seq,
+                file_off: off,
+                total_len: total,
+                name,
+                chunk,
+            };
+            encode_file_push_chunk_frame(&spec, REQUEST_ID, EPOCH, V10, out).unwrap()
+        }
+
+        /// A two-chunk BEGIN..COMMIT stream encodes, decodes, and
+        /// classifies — the wire shape the host driver emits.
+        #[test]
+        fn file_push_chunk_roundtrip_begin_commit() {
+            let neg = push_negotiation(true, true);
+            let mut out = [0u8; 8192];
+            // BEGIN: seq0, off0, declares total 2048, carries the name.
+            let data = [0xABu8; 1024];
+            let n = push_chunk_frame(
+                FILE_PUSH_FLAG_BEGIN, 0, 0, 2048, b"scratch.bin", &data, &mut out);
+            let frame = Frame::decode(&out[..n]).unwrap();
+            assert_eq!(frame.header.message_type, FILE_PUSH_TYPE);
+            assert!(frame.header.flags.contains(Flags::EXTENSION));
+            assert!(!frame.header.flags.contains(Flags::RESPONSE));
+            match classify_exec(&frame, &neg).unwrap() {
+                Some(ExecInbound::PushChunk { request_id, epoch, chunk }) => {
+                    assert_eq!(request_id, REQUEST_ID);
+                    assert_eq!(epoch, EPOCH);
+                    assert_eq!(chunk.push_token, PUSH_TOKEN);
+                    assert_eq!(chunk.flags, FILE_PUSH_FLAG_BEGIN);
+                    assert_eq!(chunk.seq, 0);
+                    assert_eq!(chunk.file_off, 0);
+                    assert_eq!(chunk.total_len, 2048);
+                    assert_eq!(chunk.name, b"scratch.bin");
+                    assert_eq!(chunk.chunk, &data[..]);
+                }
+                other => panic!("expected PushChunk, got {other:?}"),
+            }
+            // COMMIT: seq1, off1024, no name, last 1024 bytes.
+            let n = push_chunk_frame(
+                FILE_PUSH_FLAG_COMMIT, 1, 1024, 2048, b"", &data, &mut out);
+            let frame = Frame::decode(&out[..n]).unwrap();
+            match classify_exec(&frame, &neg).unwrap() {
+                Some(ExecInbound::PushChunk { chunk, .. }) => {
+                    assert_eq!(chunk.seq, 1);
+                    assert_eq!(chunk.file_off, 1024);
+                    assert_eq!(chunk.name.len(), 0);
+                }
+                other => panic!("expected PushChunk, got {other:?}"),
+            }
+        }
+
+        /// Schema-level refusals — every malformed head fails decode
+        /// before any transport policy runs.
+        #[test]
+        fn file_push_schema_refusals() {
+            let mut out = [0u8; 8192];
+            // Own scratch buffer inside the FnMut so `out` stays free
+            // for the decode-side checks below.
+            let mut tmp = [0u8; 8192];
+            let mut enc = move |flags: u32, seq: u32, off: u32, total: u32, name: &[u8], chunk: &[u8]| {
+                FilePushChunkSpec {
+                    push_token: PUSH_TOKEN,
+                    flags,
+                    seq,
+                    file_off: off,
+                    total_len: total,
+                    name,
+                    chunk,
+                }
+                .encode(&mut tmp)
+            };
+            // seq 0 without BEGIN.
+            assert_eq!(enc(0, 0, 0, 64, b"n", b"x"), Err(ExecError::InvalidFlags));
+            // BEGIN on a later seq.
+            assert_eq!(
+                enc(FILE_PUSH_FLAG_BEGIN, 1, 0, 64, b"n", b"x"),
+                Err(ExecError::InvalidFlags)
+            );
+            // Unknown flag bit.
+            assert_eq!(enc(0x80, 0, 0, 64, b"n", b"x"), Err(ExecError::InvalidFlags));
+            // BEGIN without a name.
+            assert_eq!(
+                enc(FILE_PUSH_FLAG_BEGIN, 0, 0, 64, b"", b"x"),
+                Err(ExecError::ArgEmpty)
+            );
+            // Name interior NUL.
+            assert_eq!(
+                enc(FILE_PUSH_FLAG_BEGIN, 0, 0, 64, b"a\0b", b"x"),
+                Err(ExecError::ArgInteriorNul)
+            );
+            // Empty non-final chunk.
+            assert_eq!(enc(0, 1, 4, 64, b"", b""), Err(ExecError::EmptyChunkNotFinal));
+            // Chunk extent overruns the declared total.
+            assert_eq!(
+                enc(FILE_PUSH_FLAG_BEGIN, 0, 60, 64, b"n", &[0u8; 8]),
+                Err(ExecError::InvalidLength)
+            );
+            // total_len = 0 is absurd.
+            assert_eq!(
+                enc(FILE_PUSH_FLAG_BEGIN, 0, 0, 0, b"n", b"x"),
+                Err(ExecError::InvalidLength)
+            );
+            // Oversize total: between the 2048-byte stage ceiling and the
+            // 64 MiB schema bound is still schema-legal — the typed EFBIG
+            // refusal is the bridge's policy, not a decode failure.
+            let legal = FilePushChunkSpec {
+                push_token: PUSH_TOKEN,
+                flags: FILE_PUSH_FLAG_BEGIN,
+                seq: 0,
+                file_off: 0,
+                total_len: 4096,
+                name: b"n",
+                chunk: b"x",
+            }
+            .encode(&mut out);
+            assert_eq!(legal, Ok(FILE_PUSH_PREFIX_LEN + 1));
+            // Over the schema sanity bound is a decode-level rejection.
+            assert_eq!(
+                enc(FILE_PUSH_FLAG_BEGIN, 0, 0, 0x0400_0001, b"n", b"x"),
+                Err(ExecError::InvalidLength)
+            );
+            // Chunk over the 1 KiB wire cap.
+            assert_eq!(
+                enc(FILE_PUSH_FLAG_BEGIN, 0, 0, 2048, b"n", &[0u8; 1025]),
+                Err(ExecError::ChunkTooLarge)
+            );
+            // Decode-side: truncated prefix, length mismatch, zero token.
+            assert_eq!(
+                FilePushChunk::decode(&out[..40]),
+                Err(ExecError::InvalidLength)
+            );
+        }
+
+        /// Result payload interlocks — the three dispositions and their
+        /// errno/written coherence rules.
+        #[test]
+        fn file_push_result_interlocks() {
+            let ack = FilePushResult::acked(PUSH_TOKEN, 512);
+            let dec = FilePushResult::decode(&ack.encode().unwrap()).unwrap();
+            assert_eq!(dec.status, GCP_PUSH_ST_ACKED);
+            assert_eq!(dec.written, 512);
+            let done = FilePushResult::committed(PUSH_TOKEN, 2048);
+            let dec = FilePushResult::decode(&done.encode().unwrap()).unwrap();
+            assert_eq!(dec.status, GCP_PUSH_ST_COMMITTED);
+            assert_eq!(dec.written, 2048);
+            let denied = FilePushResult::denied(PUSH_TOKEN, ERRNO_EFBIG);
+            let dec = FilePushResult::decode(&denied.encode().unwrap()).unwrap();
+            assert_eq!(dec.status, GCP_PUSH_ST_DENIED);
+            assert_eq!(dec.errno, ERRNO_EFBIG);
+            assert_eq!(dec.written, 0);
+            // DENIED without errno / ACKED with errno / unknown status
+            // are all incoherent — encode must refuse them.
+            assert_eq!(
+                FilePushResult { push_token: PUSH_TOKEN, written: 0, status: GCP_PUSH_ST_DENIED, errno: 0 }.encode(),
+                Err(ExecError::InvalidFlags)
+            );
+            assert_eq!(
+                FilePushResult { push_token: PUSH_TOKEN, written: 1, status: GCP_PUSH_ST_ACKED, errno: 5 }.encode(),
+                Err(ExecError::InvalidFlags)
+            );
+            assert_eq!(
+                FilePushResult { push_token: PUSH_TOKEN, written: 0, status: 9, errno: 0 }.encode(),
+                Err(ExecError::InvalidTermReason)
+            );
+            assert_eq!(
+                FilePushResult::decode(&[0u8; 23]),
+                Err(ExecError::InvalidLength)
+            );
+        }
+
+        /// The result frame carries EXTENSION|RESPONSE|ACK + the 24-byte
+        /// payload and classifies back as a `PushResult`.
+        #[test]
+        fn file_push_result_frame_on_wire() {
+            let neg = push_negotiation(true, true);
+            let mut out = [0u8; 256];
+            let result = FilePushResult::committed(PUSH_TOKEN, 2048);
+            let n = encode_file_push_result_frame(&result, REQUEST_ID, EPOCH, V10, &mut out).unwrap();
+            let frame = Frame::decode(&out[..n]).unwrap();
+            assert_eq!(frame.header.message_type, FILE_PUSH_TYPE);
+            assert!(frame.header.flags.contains(Flags::EXTENSION));
+            assert!(frame.header.flags.contains(Flags::RESPONSE));
+            assert!(frame.header.flags.contains(Flags::ACK));
+            assert_eq!(frame.header.request_id, REQUEST_ID);
+            assert_eq!(frame.header.status, StatusCode::OK);
+            match classify_exec(&frame, &neg).unwrap() {
+                Some(ExecInbound::PushResult { request_id, result: Some(r), .. }) => {
+                    assert_eq!(request_id, REQUEST_ID);
+                    assert_eq!(r.push_token, PUSH_TOKEN);
+                    assert_eq!(r.status, GCP_PUSH_ST_COMMITTED);
+                    assert_eq!(r.written, 2048);
+                }
+                other => panic!("expected PushResult, got {other:?}"),
+            }
+        }
+
+        /// `guest_file_push` is an independent bit: a push frame on a
+        /// session that never committed it fails closed
+        /// `FeatureNotNegotiated` before the payload is decoded.
+        #[test]
+        fn file_push_requires_negotiated_bit() {
+            let mut out = [0u8; 8192];
+            let data = [0xABu8; 64];
+            let n = push_chunk_frame(
+                FILE_PUSH_FLAG_BEGIN, 0, 0, 64, b"x.bin", &data, &mut out);
+            let frame = Frame::decode(&out[..n]).unwrap();
+            // Peer offered exec but not the push bit.
+            let neg = push_negotiation(true, false);
+            assert_eq!(
+                classify_exec(&frame, &neg),
+                Err(ExecAdapterError::FeatureNotNegotiated)
+            );
+            let both = push_negotiation(true, true);
+            assert!(both.feature_negotiated(FEATURE_GUEST_FILE_PUSH));
+            match classify_exec(&frame, &both).unwrap() {
+                Some(ExecInbound::PushChunk { .. }) => {}
+                other => panic!("expected PushChunk, got {other:?}"),
+            }
         }
     }
 }

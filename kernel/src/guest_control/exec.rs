@@ -44,16 +44,27 @@
 use crate::guest_control::state::Negotiation;
 use crate::guest_control::wire::{
     encode_frame, DecodeError, Flags, Frame, Header, StatusCode, Version, BASE_HEADER_LEN,
-    FEATURE_GUEST_EXEC,
+    FEATURE_GUEST_EXEC, FEATURE_GUEST_FILE_PUSH,
 };
 use veridian_shared::gcp_exec::{
     ExecCommand, ExecCommandSpec, ExecError, ExecOutput, ExecOutputSpec, ExecResultPayload,
-    EXEC_COMMAND_TYPE, EXEC_OUTPUT_TYPE,
+    FilePushChunk, FilePushChunkSpec, FilePushResult, EXEC_COMMAND_TYPE, EXEC_OUTPUT_TYPE,
+    FILE_PUSH_CHUNK_MAX, FILE_PUSH_NAME_MAX, FILE_PUSH_TYPE,
 };
 
-/// Tests whether a raw header message type belongs to the exec extension.
+/// Tests whether a raw header message type belongs to the exec extension
+/// family (`EXEC_COMMAND`/`EXEC_OUTPUT`/`FILE_PUSH`).
 pub const fn is_exec_message_type(raw: u16) -> bool {
-    raw == EXEC_COMMAND_TYPE || raw == EXEC_OUTPUT_TYPE
+    raw == EXEC_COMMAND_TYPE || raw == EXEC_OUTPUT_TYPE || raw == FILE_PUSH_TYPE
+}
+
+/// The negotiated feature bit a raw extension kind requires — the only
+/// key that opens its classification path.
+pub const fn required_feature_for(raw: u16) -> u64 {
+    match raw {
+        FILE_PUSH_TYPE => FEATURE_GUEST_FILE_PUSH,
+        _ => FEATURE_GUEST_EXEC,
+    }
 }
 
 /// Validates flags that are intrinsic to an exec extension kind — the
@@ -62,16 +73,21 @@ pub const fn is_exec_message_type(raw: u16) -> bool {
 /// `EXTENSION` is mandatory on every exec frame (these kinds live outside
 /// the ratified registry). `EXEC_COMMAND` admits the request shape
 /// (`EXTENSION` only) and the response shape (`EXTENSION|RESPONSE|ACK`);
-/// `EXEC_OUTPUT` admits only the event shape (`EXTENSION|EVENT`). Any other
-/// combination — including `CANCEL`, bare `RESPONSE`, or `EVENT` on the
-/// command kind — is rejected.
+/// `EXEC_OUTPUT` admits only the event shape (`EXTENSION|EVENT`).
+/// `FILE_PUSH` (lane-05 round-4) is a chunked request/response kind —
+/// every host→guest chunk is an `EXTENSION` request answered by one
+/// `EXTENSION|RESPONSE|ACK` `FilePushResult`. Any other combination —
+/// including `CANCEL`, bare `RESPONSE`, or `EVENT` on a
+/// request/response kind — is rejected.
 pub const fn validate_exec_flags(raw: u16, flags: Flags) -> Result<(), DecodeError> {
     if !flags.contains(Flags::EXTENSION) {
         return Err(DecodeError::InvalidMessageFlags);
     }
     let base = flags.bits() & !Flags::EXTENSION;
     let valid = match raw {
-        EXEC_COMMAND_TYPE => base == 0 || base == (Flags::RESPONSE | Flags::ACK),
+        EXEC_COMMAND_TYPE | FILE_PUSH_TYPE => {
+            base == 0 || base == (Flags::RESPONSE | Flags::ACK)
+        }
         EXEC_OUTPUT_TYPE => base == Flags::EVENT,
         _ => return Err(DecodeError::UnknownMessageType),
     };
@@ -201,18 +217,19 @@ pub fn encode_exec_result_frame(
     encode_frame(header, &[], &payload, out).map_err(ExecAdapterError::Encode)
 }
 
-/// Serializes a transport-level refusal for an `EXEC_COMMAND` request:
-/// `EXTENSION|RESPONSE|ACK`, echoed `request_id`, non-`OK` `status`, and
-/// an **empty** payload — per the draft contract a transport refusal
-/// carries no result body, so nothing about the exec surface (not even
-/// the not-implemented stub) is disclosed to a peer that has not
-/// negotiated the feature.
+/// Serializes a transport-level refusal for an extension request:
+/// `EXTENSION|RESPONSE|ACK` on `raw_type`, echoed `request_id`, non-`OK`
+/// `status`, and an **empty** payload — per the draft contract a
+/// transport refusal carries no result body, so nothing about the exec
+/// surface (not even the not-implemented stub) is disclosed to a peer
+/// that has not negotiated the feature.
 ///
-/// This is the on-wire shape the channel binding emits when an exec
-/// request arrives before `FEATURE_GUEST_EXEC` is committed — see
+/// This is the on-wire shape the channel binding emits when an
+/// extension request arrives before its feature bit is committed — see
 /// `channel.rs` and `docs/phase-11_5-gcp-exec-proposal.md` §Negotiation.
 /// `StatusCode::INVALID_STATE` is the refusal the binding uses.
-pub fn encode_exec_refusal_frame(
+fn encode_ext_refusal_frame(
+    raw_type: u16,
     request_id: u64,
     epoch: u64,
     status: StatusCode,
@@ -230,7 +247,7 @@ pub fn encode_exec_refusal_frame(
         .map_err(ExecAdapterError::Encode)?;
     let header = Header::new_with_extension_for_version(
         version,
-        EXEC_COMMAND_TYPE,
+        raw_type,
         flags,
         request_id,
         epoch,
@@ -241,6 +258,91 @@ pub fn encode_exec_refusal_frame(
     )
     .map_err(ExecAdapterError::Encode)?;
     encode_frame(header, &[], &[], out).map_err(ExecAdapterError::Encode)
+}
+
+/// `EXEC_COMMAND`-typed variant of [`encode_ext_refusal_frame`].
+pub fn encode_exec_refusal_frame(
+    request_id: u64,
+    epoch: u64,
+    status: StatusCode,
+    version: Version,
+    out: &mut [u8],
+) -> Result<usize, ExecAdapterError> {
+    encode_ext_refusal_frame(EXEC_COMMAND_TYPE, request_id, epoch, status, version, out)
+}
+
+/// Serializes a `FILE_PUSH` chunk request (`EXTENSION` only) into
+/// `out` — the peer-side counterpart of [`encode_file_push_result_frame`].
+/// The 64-byte chunk prefix + blob is encoded in place at the payload
+/// offset; `request_id` must be non-zero. Hosts use this to drive the
+/// stop-and-wait stream: one chunk per request, one `FilePushResult`
+/// per chunk.
+pub fn encode_file_push_chunk_frame(
+    spec: &FilePushChunkSpec<'_>,
+    request_id: u64,
+    epoch: u64,
+    version: Version,
+    out: &mut [u8],
+) -> Result<usize, ExecAdapterError> {
+    if out.len() < BASE_HEADER_LEN as usize {
+        return Err(ExecAdapterError::Encode(DecodeError::OutputTooSmall));
+    }
+    let payload_len = spec
+        .encode(&mut out[BASE_HEADER_LEN as usize..])
+        .map_err(ExecAdapterError::Payload)?;
+    seal_extension_frame(
+        FILE_PUSH_TYPE,
+        Flags::EXTENSION,
+        request_id,
+        epoch,
+        StatusCode::OK,
+        payload_len,
+        version,
+        out,
+    )
+}
+
+/// `FILE_PUSH`-typed variant of [`encode_ext_refusal_frame`] — the
+/// refusal a push chunk earns when `guest_file_push` was not negotiated.
+pub fn encode_push_refusal_frame(
+    request_id: u64,
+    epoch: u64,
+    status: StatusCode,
+    version: Version,
+    out: &mut [u8],
+) -> Result<usize, ExecAdapterError> {
+    encode_ext_refusal_frame(FILE_PUSH_TYPE, request_id, epoch, status, version, out)
+}
+
+/// Serializes a `FILE_PUSH` chunk response (`EXTENSION|RESPONSE|ACK`)
+/// into `out`. `request_id` echoes the chunk's correlation ID; the
+/// header status is `OK` — the outcome is carried by the 24-byte
+/// `FilePushResult` (`status`/`errno`), not the transport status.
+/// `Ok`/`Err` are the wire-emit results for the binding's
+/// `respond_push_result`.
+pub fn encode_file_push_result_frame(
+    result: &FilePushResult,
+    request_id: u64,
+    epoch: u64,
+    version: Version,
+    out: &mut [u8],
+) -> Result<usize, ExecAdapterError> {
+    let payload = result.encode().map_err(ExecAdapterError::Payload)?;
+    let flags = Flags::from_bits(Flags::EXTENSION | Flags::RESPONSE | Flags::ACK)
+        .map_err(ExecAdapterError::Encode)?;
+    let header = Header::new_with_extension_for_version(
+        version,
+        FILE_PUSH_TYPE,
+        flags,
+        request_id,
+        epoch,
+        0,
+        StatusCode::OK,
+        0,
+        payload.len() as u32,
+    )
+    .map_err(ExecAdapterError::Encode)?;
+    encode_frame(header, &[], &payload, out).map_err(ExecAdapterError::Encode)
 }
 
 /// Serializes an `EXEC_OUTPUT` capture event (`EXTENSION|EVENT`,
@@ -313,6 +415,38 @@ pub struct DeferredExec {
     pub args: [u8; veridian_shared::gcp_exec::GCP_EXEC_ARGS_MAX],
 }
 
+/// An admitted `FILE_PUSH` chunk parked for the transport binding
+/// (lane-05 round-4: the COM2 bridge forwards each chunk to the init
+/// agent's push ring, which stages it and — on `COMMIT` — hands the
+/// assembled file to the spawn-srv VFS write path).
+///
+/// Owning mirror of [`FilePushChunk`]: the mailbox slot cannot borrow,
+/// so `name`/`chunk` are copied into fixed arrays bounded by the same
+/// schema constants the decoder enforced.
+#[derive(Clone, Copy, Debug)]
+pub struct DeferredPush {
+    /// Header correlation id the chunk response must echo.
+    pub request_id: u64,
+    /// `push_token` the `FilePushResult` must echo.
+    pub push_token: u64,
+    /// `FILE_PUSH_FLAG_*` bits.
+    pub flags: u32,
+    /// 0-based chunk index.
+    pub seq: u32,
+    /// Byte offset this chunk lands at.
+    pub file_off: u32,
+    /// Declared final byte count.
+    pub total_len: u32,
+    /// Valid bytes in `name`.
+    pub name_len: usize,
+    /// Destination name (present on `BEGIN`).
+    pub name: [u8; FILE_PUSH_NAME_MAX],
+    /// Valid bytes in `chunk`.
+    pub chunk_len: usize,
+    /// Chunk bytes.
+    pub chunk: [u8; FILE_PUSH_CHUNK_MAX],
+}
+
 /// One decoded exec-extension frame, payload-validated.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ExecInbound<'a> {
@@ -345,16 +479,39 @@ pub enum ExecInbound<'a> {
         /// Decoded bounded output chunk.
         output: ExecOutput<'a>,
     },
+    /// A well-formed `FILE_PUSH` chunk request (lane-05 round-4).
+    PushChunk {
+        /// Header correlation ID (non-zero).
+        request_id: u64,
+        /// Header epoch.
+        epoch: u64,
+        /// Decoded bounded chunk.
+        chunk: FilePushChunk<'a>,
+    },
+    /// A `FILE_PUSH` chunk response. `result` is `Some` when the header
+    /// status is `OK`; a non-`OK` status carries an empty payload and
+    /// `None` — the same refusal-shape split `Result` uses.
+    PushResult {
+        /// Header correlation ID (non-zero).
+        request_id: u64,
+        /// Header epoch.
+        epoch: u64,
+        /// Header transport status.
+        status: StatusCode,
+        /// Decoded chunk result, present iff `status == OK`.
+        result: Option<FilePushResult>,
+    },
 }
 
 /// Maps a decoded [`Frame`] to its exec-extension class — admission gated.
 ///
 /// `Ok(None)` means the frame is not an exec kind — fall through to
-/// `classify_inbound`. For an exec kind, admission requires the
-/// [`FEATURE_GUEST_EXEC`] bit in the session's *committed* negotiated set
-/// (`negotiation.feature_negotiated` — i.e. the `Negotiation` machine
-/// reached `Ready` and both HELLOs advertised the bit). Without it the
-/// frame fails closed with [`ExecAdapterError::FeatureNotNegotiated`]
+/// `classify_inbound`. For an exec kind, admission requires its own
+/// feature bit in the session's *committed* negotiated set
+/// ([`FEATURE_GUEST_EXEC`] for `EXEC_COMMAND`/`EXEC_OUTPUT`,
+/// [`FEATURE_GUEST_FILE_PUSH`] for `FILE_PUSH`) — i.e. the `Negotiation`
+/// machine reached `Ready` and both HELLOs advertised the bit. Without
+/// it the frame fails closed with [`ExecAdapterError::FeatureNotNegotiated`]
 /// before flag or payload inspection; the negotiated bit is the only key
 /// that opens this seam, and a build without `gcp-exec` can never set it.
 /// `Err` means the frame claimed an exec message number but was
@@ -370,7 +527,7 @@ pub fn classify_exec<'a>(
     if !is_exec_message_type(raw) {
         return Ok(None);
     }
-    if !negotiation.feature_negotiated(FEATURE_GUEST_EXEC) {
+    if !negotiation.feature_negotiated(required_feature_for(raw)) {
         return Err(ExecAdapterError::FeatureNotNegotiated);
     }
     validate_exec_flags(raw, frame.header.flags).map_err(ExecAdapterError::Flags)?;
@@ -413,6 +570,38 @@ pub fn classify_exec<'a>(
                 epoch: frame.header.epoch,
                 output,
             }))
+        }
+        FILE_PUSH_TYPE => {
+            if frame.header.flags.contains(Flags::RESPONSE) {
+                if frame.header.status == StatusCode::OK {
+                    let result = FilePushResult::decode(frame.payload)
+                        .map_err(ExecAdapterError::Payload)?;
+                    Ok(Some(ExecInbound::PushResult {
+                        request_id: frame.header.request_id,
+                        epoch: frame.header.epoch,
+                        status: frame.header.status,
+                        result: Some(result),
+                    }))
+                } else {
+                    if !frame.payload.is_empty() {
+                        return Err(ExecAdapterError::UnexpectedPayload);
+                    }
+                    Ok(Some(ExecInbound::PushResult {
+                        request_id: frame.header.request_id,
+                        epoch: frame.header.epoch,
+                        status: frame.header.status,
+                        result: None,
+                    }))
+                }
+            } else {
+                let chunk =
+                    FilePushChunk::decode(frame.payload).map_err(ExecAdapterError::Payload)?;
+                Ok(Some(ExecInbound::PushChunk {
+                    request_id: frame.header.request_id,
+                    epoch: frame.header.epoch,
+                    chunk,
+                }))
+            }
         }
         _ => Err(ExecAdapterError::NotExecFrame(raw)),
     }
