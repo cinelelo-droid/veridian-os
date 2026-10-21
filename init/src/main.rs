@@ -5932,12 +5932,15 @@ const CPTR_SHELL_SHMEM_FRAME: u64 = 2003;
 const CPTR_SHELL_CODE_FRAME_BASE: u64 = 2010;
 // Cap is bounded above by the frame-cptr window: code slots start at
 // 2010 and rodata slots at 2030, so at most 20 code pages fit before a
-// collision. 16 leaves margin for future verbs (the lane02 VFS verbs,
-// the lane-08 `rand` verb and the lane-04 `guest`/`vconsole` verb all
-// pushed .shell.text past the old 10-page cap, which made every
-// Phase-6 shell spawn fail closed with "shell payload pages count out
-// of bounds").
-const SHELL_CODE_MAX_PAGES: usize = 16;
+// collision. The lane02 VFS verbs plus the lane-08 `rand` verb pushed
+// .shell.text past the old 10-page cap; the merged lane-01 keybindings
+// + lane-02 verbs + lane-06 surface pushed it past 16 — measured
+// 68520 B (17 pages) on the merged tree, which made the Phase-6 shell
+// spawn fail closed with "shell payload pages count out of bounds"
+// and the scripted gate nudge a console that could never prompt.
+// 20 is the geometric ceiling (slots 2010..2029); past that the frame
+// window itself must move, not just this constant.
+const SHELL_CODE_MAX_PAGES: usize = 20;
 const CPTR_SHELL_RODATA_FRAME_BASE: u64 = 2030;
 const SHELL_RODATA_MAX_PAGES: usize = 64;
 
