@@ -29,12 +29,24 @@ param(
     [switch]$NoExec,          # advertise bidirectional only; EXEC_COMMAND expects INVALID_STATE refusal
     [switch]$RealExec,        # lane-05 round-2: whitelisted exec must exit=0, then a refused exec asserts EACCES
     [string[]]$ExecArgs = @(),# lane-05 round-3: argv[1..] for the whitelisted command (joined ' ' into the child tail)
-    [double]$ConnectRetrySec = 25
+    [double]$ConnectRetrySec = 25,
+    # lane-05 round-4: local file to stream into the guest's mounted
+    # VRD1FS as FILE_PUSH chunks. The guest-side destination binds
+    # positionally: '-FilePush local.bin /scratch.bin'.
+    [string]$FilePush = "",
+    [Parameter(Position = 0)]
+    [string]$PushDest = "/scratch.bin"
 )
 
 # RealExec defaults the program to the whitelisted initramfs payload
 # unless the caller overrode -Program explicitly.
 if ($RealExec -and $Program -eq "/sbin/vgcp-nop") { $Program = "/sbin/spawn_exit" }
+# -FilePush rides the same real-exec session (the push runs only after
+# the whitelisted exec ledger verified); a bare -FilePush implies it.
+if ($FilePush -and -not $RealExec) {
+    $RealExec = $true
+    if ($Program -eq "/sbin/vgcp-nop") { $Program = "/sbin/spawn_exit" }
+}
 
 $ErrorActionPreference = "Stop"
 
@@ -83,10 +95,26 @@ $FLAG_ACK = 0x0004
 $FLAG_EXTENSION = 0x0010
 $MSG_HELLO = 1
 $MSG_EXEC_COMMAND = 0x8000
+$MSG_FILE_PUSH = 0x8002
 $FEAT_BIDIRECTIONAL_REQUESTS = [uint64]0x1
 $FEAT_GUEST_EXEC = ([uint64]1 -shl 32)
+$FEAT_GUEST_FILE_PUSH = ([uint64]1 -shl 33)
 $STATUS_OK = 0
 $STATUS_INVALID_STATE = 2
+# lane-05 round-4 FILE_PUSH schema (shared/src/gcp_exec.rs):
+# request  = token(8) flags(4) seq(4) file_off(4) total_len(4)
+#            name_len(4) chunk_len(4) name[32] chunk[..]
+# response = token(8) written(8) status(4) errno(4) — one per chunk.
+$PUSH_PREFIX_LEN = 64
+$PUSH_RESULT_LEN = 24
+$PUSH_CHUNK_MAX = 1024
+$PUSH_NAME_MAX = 32
+$PUSH_TOTAL_MAX = 2048   # one VFS stage window — the guest refuses larger
+$PUSH_FLAG_BEGIN = 0x1
+$PUSH_FLAG_COMMIT = 0x2
+$PUSH_ST_ACKED = 0
+$PUSH_ST_COMMITTED = 1
+$PUSH_ST_DENIED = 2
 
 # ── Guest HELLO encoder (payload 56 B, mirrors encode_hello in the agent) ──
 function New-HelloFrame([uint64]$epoch, [uint64]$features) {
@@ -150,6 +178,46 @@ function New-ExecCommandFrame([uint64]$reqId, [uint64]$epoch, [uint64]$token, [s
         Wr16 $frame $cursor $ab.Length
         [Array]::Copy($ab, 0, $frame, $cursor + 2, $ab.Length)
         $cursor += 2 + $ab.Length
+    }
+    return , $frame
+}
+
+# -- FILE_PUSH chunk encoder (lane-05 round-4, 64 B prefix + chunk) --
+# $Name is the ASCII destination (non-empty only on BEGIN); $Chunk is
+# this seq's bytes (may be empty only when COMMIT is set). One chunk =
+# one request frame; the peer answers each with a 24 B FilePushResult.
+function New-FilePushFrame([uint64]$reqId, [uint64]$epoch, [uint64]$token,
+                           [uint32]$flags, [uint32]$seq, [uint32]$off,
+                           [uint32]$total, [AllowNull()][byte[]]$name, [byte[]]$chunk) {
+    # $name may be $null (non-BEGIN chunks): PS5.1 unrolls an empty
+    # [byte[]] back to $null through `if` expressions, so guard here —
+    # name_len=0 then, and no [Array]::Copy ever sees a null source.
+    $nameLen = 0
+    if ($null -ne $name) { $nameLen = $name.Length }
+    $plen = $PUSH_PREFIX_LEN + $chunk.Length
+    $frame = New-Object byte[] ($BASE_HEADER_LEN + $plen)
+    $frame[0] = 0x56; $frame[1] = 0x47; $frame[2] = 0x43; $frame[3] = 0x50
+    Wr16 $frame 4 1
+    Wr16 $frame 6 1            # negotiated minor
+    Wr16 $frame 8 $BASE_HEADER_LEN
+    Wr16 $frame 10 $FLAG_EXTENSION
+    Wr32 $frame 12 ($BASE_HEADER_LEN + $plen)
+    Wr16 $frame 16 $MSG_FILE_PUSH
+    Wr64 $frame 20 $reqId
+    Wr64 $frame 28 $epoch
+    Wr32 $frame 48 $BASE_HEADER_LEN
+    Wr32 $frame 52 $plen
+    $p = $BASE_HEADER_LEN
+    Wr64 $frame $p $token
+    Wr32 $frame ($p + 8) $flags
+    Wr32 $frame ($p + 12) $seq
+    Wr32 $frame ($p + 16) $off
+    Wr32 $frame ($p + 20) $total
+    Wr32 $frame ($p + 24) $nameLen
+    Wr32 $frame ($p + 28) $chunk.Length
+    if ($nameLen -gt 0) { [Array]::Copy($name, 0, $frame, $p + 32, $nameLen) }
+    if ($chunk.Length -gt 0) {
+        [Array]::Copy($chunk, 0, $frame, $p + $PUSH_PREFIX_LEN, $chunk.Length)
     }
     return , $frame
 }
@@ -241,6 +309,7 @@ if (-not $helloSeen) {
 # ── Phase 2: guest HELLO ────────────────────────────────────────────────
 $features = $FEAT_BIDIRECTIONAL_REQUESTS
 if (-not $NoExec) { $features = $features -bor $FEAT_GUEST_EXEC }
+if ($FilePush) { $features = $features -bor $FEAT_GUEST_FILE_PUSH }
 $hello = New-HelloFrame -epoch $peerEpoch -features $features
 $stream.Write($hello, 0, $hello.Length)
 Write-Drive ("guest HELLO sent: features=0x{0:x} epoch={1} bytes={2}" -f $features, $peerEpoch, $hello.Length)
@@ -316,6 +385,164 @@ function Wait-ExecResponse([uint64]$wantReq, [uint64]$wantTok) {
     Fail "no exec response frame for req=0x{0:x} (timeout)" -f $wantReq
 }
 
+# -- FILE_PUSH result waiter (lane-05 round-4) ------------------------
+# Same ledger contract as Wait-ExecResponse: exactly one FILE_PUSH
+# response per chunk, correlated on (request_id, push_token); the
+# transport-level INVALID_STATE refusal (empty payload) surfaces as
+# $res.transport so the caller can name it.
+function Wait-PushResponse([uint64]$wantReq, [uint64]$wantTok) {
+    while ((Get-Date) -lt $overallDeadline) {
+        $f = Read-Frame $stream
+        if ($null -eq $f) { Start-Sleep -Milliseconds 40; continue }
+        $mtype = Rd16 $f 16
+        $flags = Rd16 $f 10
+        $rid = Rd64 $f 20
+        $status = Rd32 $f 44
+        $poff = Rd32 $f 48
+        $plen = Rd32 $f 52
+        if ($mtype -eq $MSG_HELLO) { continue }
+        if ($mtype -ne $MSG_FILE_PUSH) {
+            Write-Drive ("push wait: unrelated frame skipped type=0x{0:x} flags=0x{1:x}" -f $mtype, $flags)
+            continue
+        }
+        Write-Drive ("push response: flags=0x{0:x} req=0x{1:x} status={2} plen={3}" -f
+            $flags, $rid, $status, $plen)
+        if (($flags -band ($FLAG_RESPONSE -bor $FLAG_ACK -bor $FLAG_EXTENSION)) -ne
+            ($FLAG_RESPONSE -bor $FLAG_ACK -bor $FLAG_EXTENSION)) {
+            Fail ("push response missing EXTENSION|RESPONSE|ACK shape flags=0x{0:x}" -f $flags)
+        }
+        if ($rid -ne $wantReq) { Fail ("push request_id mismatch: sent 0x{0:x} got 0x{1:x}" -f $wantReq, $rid) }
+        if ($status -eq $STATUS_INVALID_STATE -and $plen -eq 0) {
+            return @{ transport = $true }
+        }
+        if ($status -ne $STATUS_OK) { Fail "push transport status=$status" }
+        if ($plen -ne $PUSH_RESULT_LEN) { Fail "push OK response without 24B FilePushResult (plen=$plen)" }
+        $r = $f[$poff..($f.Length - 1)]
+        $rTok = Rd64 $r 0
+        $rWritten = Rd64 $r 8
+        $rStatus = Rd32 $r 16
+        $rErrno = Rd32 $r 20
+        Write-Drive ("push result: token=0x{0:x} written={1} status={2} errno={3}" -f
+            $rTok, $rWritten, $rStatus, $rErrno)
+        if ($rTok -ne $wantTok) { Fail ("push_token mismatch: sent 0x{0:x} got 0x{1:x}" -f $wantTok, $rTok) }
+        return @{
+            transport = $false
+            written   = $rWritten
+            status    = $rStatus
+            errno     = $rErrno
+        }
+    }
+    Fail "no push response frame for req=0x{0:x} (timeout)" -f $wantReq
+}
+
+# Streams $FilePush into the guest VFS as $PushDest via FILE_PUSH
+# chunks, then runs the typed-refusal probes (oversize -> EFBIG, bad
+# name -> EINVAL). Called only after the exec ledger verified.
+function Invoke-FilePush {
+    if (($peerFeatures -band $FEAT_GUEST_FILE_PUSH) -eq 0) {
+        Fail ("FILE_PUSH not negotiated (peer features=0x{0:x} lack bit33) - kernel lacks gcp-exec?" -f $peerFeatures)
+    }
+    if (-not (Test-Path -LiteralPath $FilePush -PathType Leaf)) {
+        Fail "FilePush source '$FilePush' not found"
+    }
+    $bytes = [System.IO.File]::ReadAllBytes($FilePush)
+    $total = $bytes.Length
+    if ($total -lt 1) { Fail "FilePush source is empty" }
+    if ($total -gt $PUSH_TOTAL_MAX) {
+        Fail "FilePush source $total bytes exceeds the $PUSH_TOTAL_MAX-byte transfer bound"
+    }
+    $dest = $PushDest.TrimStart('/')
+    if ($dest.Length -eq 0 -or $dest.Length -gt $PUSH_NAME_MAX) {
+        Fail "push dest '$PushDest' -> '$dest' outside the 1..$PUSH_NAME_MAX name bound"
+    }
+    foreach ($c in $dest.ToCharArray()) {
+        if (-not ([char]::IsLetterOrDigit($c) -or $c -eq '_' -or $c -eq '.' -or $c -eq '-')) {
+            Fail "push dest '$dest' carries an illegal name byte '$c'"
+        }
+    }
+    $nameBytes = [System.Text.Encoding]::ASCII.GetBytes($dest)
+    $ptok = $Token + 100
+    $nchunks = [int][math]::Ceiling($total / $PUSH_CHUNK_MAX)
+    Write-Drive ("FILE_PUSH begin: src='{0}' dest='/{1}' bytes={2} chunks={3} token=0x{4:x}" -f
+        $FilePush, $dest, $total, $nchunks, $ptok)
+    # VFS bring-up can lag the exec agent — a DENIED/ENODEV answer means
+    # the guest file sink is absent yet, so the whole stream retries on a
+    # bounded budget (a persistent failure still FAILs the run).
+    $done = $false; $attempt = 0
+    while (-not $done -and $attempt -lt 12 -and (Get-Date) -lt $overallDeadline) {
+        $attempt++
+        $retry = $false
+        for ($i = 0; $i -lt $nchunks -and -not $retry; $i++) {
+            $off = $i * $PUSH_CHUNK_MAX
+            $clen = [math]::Min($PUSH_CHUNK_MAX, $total - $off)
+            $chunk = New-Object byte[] $clen
+            [Array]::Copy($bytes, $off, $chunk, 0, $clen)
+            $fl = [uint32]0
+            if ($i -eq 0) { $fl = $fl -bor $PUSH_FLAG_BEGIN }
+            if ($i -eq $nchunks - 1) { $fl = $fl -bor $PUSH_FLAG_COMMIT }
+            $nm = if ($i -eq 0) { $nameBytes } else { [byte[]]@() }
+            $req = $ReqId + 200 + ($attempt * 16) + $i
+            $frame = New-FilePushFrame -reqId $req -epoch $peerEpoch -token $ptok `
+                -flags $fl -seq $i -off $off -total $total -name $nm -chunk $chunk
+            $stream.Write($frame, 0, $frame.Length)
+            Write-Drive ("FILE_PUSH chunk: req=0x{0:x} seq={1} off={2} len={3} flags=0x{4:x}" -f
+                $req, $i, $off, $clen, $fl)
+            $r = Wait-PushResponse -wantReq $req -wantTok $ptok
+            if ($r.transport) {
+                Fail "push chunk refused at transport (INVALID_STATE) - feature negotiated but not admitted?"
+            }
+            if ($r.status -eq $PUSH_ST_DENIED) {
+                if ($r.errno -eq 19) {
+                    Write-Drive ("push attempt {0} seq {1}: DENIED/ENODEV (vfs not up yet) - restarting stream" -f $attempt, $i)
+                    $retry = $true
+                    break
+                }
+                Fail ("push denied: seq={0} errno={1} (expected ACKED/COMMITTED)" -f $i, $r.errno)
+            }
+            if ($i -lt $nchunks - 1) {
+                if ($r.status -ne $PUSH_ST_ACKED) { Fail "midstream chunk seq=$i status=$($r.status) - expected ACKED" }
+                if ($r.written -ne ($off + $clen)) { Fail "midstream written=$($r.written) - expected $($off + $clen)" }
+            } else {
+                if ($r.status -ne $PUSH_ST_COMMITTED) { Fail "final chunk status=$($r.status) - expected COMMITTED" }
+                if ($r.written -ne $total) { Fail "committed written=$($r.written) - expected $total" }
+            }
+        }
+        if ($retry) { Start-Sleep -Seconds 3 } else { $done = $true }
+    }
+    if (-not $done) { Fail "FILE_PUSH never committed after $attempt attempt(s) (ENODEV persists)" }
+    Write-Drive ("push committed: dest='/{0}' bytes={1} chunks={2} attempts={3}" -f
+        $dest, $total, $nchunks, $attempt)
+
+    # Probe 1 — oversize stream: BEGIN declares total_len > the 2048-byte
+    # VFS stage ceiling. Schema-legal (chunk extent stays inside the
+    # declared total) so the refusal must be the typed DENIED/EFBIG(27)
+    # the bridge emits on policy, not a transport drop.
+    $probeReq = $ReqId + 900
+    $big = New-Object byte[] 16
+    $frame = New-FilePushFrame -reqId $probeReq -epoch $peerEpoch -token ($ptok + 1) `
+        -flags $PUSH_FLAG_BEGIN -seq 0 -off 0 -total ($PUSH_TOTAL_MAX + 1) -name $nameBytes -chunk $big
+    $stream.Write($frame, 0, $frame.Length)
+    $pr = Wait-PushResponse -wantReq $probeReq -wantTok ($ptok + 1)
+    if ($pr.transport -or $pr.status -ne $PUSH_ST_DENIED -or $pr.errno -ne 27) {
+        Fail "oversize probe: expected DENIED/EFBIG(27), got status=$($pr.status) errno=$($pr.errno)"
+    }
+    Write-Drive "oversize stream refused typed: DENIED/EFBIG (total > 2048B stage bound)"
+
+    # Probe 2 — illegal destination name: '../evil' fails the VFS name
+    # policy (leading '.', '/' inside) — typed DENIED/EINVAL(22).
+    $probeReq++
+    $badName = [System.Text.Encoding]::ASCII.GetBytes("../evil")
+    $tiny = New-Object byte[] 8
+    $frame = New-FilePushFrame -reqId $probeReq -epoch $peerEpoch -token ($ptok + 2) `
+        -flags ($PUSH_FLAG_BEGIN -bor $PUSH_FLAG_COMMIT) -seq 0 -off 0 -total 8 -name $badName -chunk $tiny
+    $stream.Write($frame, 0, $frame.Length)
+    $pr = Wait-PushResponse -wantReq $probeReq -wantTok ($ptok + 2)
+    if ($pr.transport -or $pr.status -ne $PUSH_ST_DENIED -or $pr.errno -ne 22) {
+        Fail "bad-name probe: expected DENIED/EINVAL(22), got status=$($pr.status) errno=$($pr.errno)"
+    }
+    Write-Drive "illegal-name stream refused typed: DENIED/EINVAL ('../evil')"
+}
+
 $res = Wait-ExecResponse -wantReq $ReqId -wantTok $Token
 
 if ($RealExec) {
@@ -382,6 +609,13 @@ if ($RealExec) {
     if ($res3.errno -ne 7) { Fail "errno=$($res3.errno) - expected 7 (E2BIG) for oversize arg tail" }
     if ($res3.exit -ne -1) { Fail "exit_code=$($res3.exit) - expected -1 on a denied launch" }
     Write-Drive "oversize-arg refusal verified: LaunchDenied/E2BIG (tail > 512B bound)"
+
+    if ($FilePush) {
+        Invoke-FilePush
+        $client.Close()
+        Write-Drive ("verdict=PASS mode=realexec+filepush req=0x{0:x} exit=0 term=Exited refusal=EACCES oversize=E2BIG push=COMMITTED probes=EFBIG,EINVAL attempts=$execAttempt responses=4" -f $reqId)
+        exit 0
+    }
 
     $client.Close()
     Write-Drive ("verdict=PASS mode=realexec req=0x{0:x} exit=0 term=Exited refusal=EACCES oversize=E2BIG attempts=$execAttempt responses=3" -f $reqId)

@@ -3101,6 +3101,19 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
         INITRAMFS_BASE.store(initramfs_ptr as u64, Ordering::Release);
         INITRAMFS_LEN.store(initramfs_size as u64, Ordering::Release);
 
+        // Lane-05 round-4 (FILE_PUSH): the GCP exec agent below starts
+        // before `sender_loop` reaches `validate_console_and_shell`
+        // (the historical mint site for this endpoint) and CALLs
+        // `CPTR_SPAWN_ENDPOINT` to commit staged bytes through the
+        // spawn service. Mint the endpoint now — before the agent
+        // thread can run — so its CALL waits on a live endpoint
+        // instead of failing on an empty CSpace slot. The flag feeds
+        // `spawn_svc_ok` inside `validate_console_and_shell`.
+        SPAWN_ENDPOINT_MINTED.store(
+            retype_endpoint(CPTR_SPAWN_ENDPOINT) != u64::MAX,
+            Ordering::Release,
+        );
+
         if initramfs_size > 0 {
             print("[init] Initramfs loaded successfully at ring 3!\n");
             // Lane-03 spawn service: keep the archive reachable after
@@ -6476,6 +6489,16 @@ static CONSOLE_SRV_PAYLOAD_END: u8 = 0;
 static INITRAMFS_BASE: AtomicU64 = AtomicU64::new(0);
 static INITRAMFS_LEN: AtomicU64 = AtomicU64::new(0);
 
+/// Lane-05 round-4 (FILE_PUSH): the GCP exec agent is started in the
+/// `_start` initramfs arm — long before `sender_loop` reaches
+/// `validate_console_and_shell`, where the spawn service is
+/// provisioned. The agent inherits init's CSpace and its push-commit
+/// path CALLs `CPTR_SPAWN_ENDPOINT`; minting that endpoint before the
+/// agent thread can run keeps its CALL from resolving an empty slot
+/// ("SYS_CALL: invalid capability pointer"). This flag carries the
+/// retype result from the early mint site into `spawn_svc_ok`.
+static SPAWN_ENDPOINT_MINTED: AtomicBool = AtomicBool::new(false);
+
 /// Root-CNode slots for the spawn service itself.
 const CPTR_SPAWN_ENDPOINT: u64 = 142;
 const CPTR_SPAWN_TCB: u64 = 143;
@@ -6658,6 +6681,15 @@ const SPAWN_OP_VFS_RENAME: u64 = 17;
 /// telemetry page — the shell reads those itself — so this op only
 /// carries what lives in init's own address space.
 const SPAWN_OP_MEM: u64 = 19;
+/// Lane-05 round-4 `gcp-agent` FILE_PUSH commit: word1 =
+/// name_len|len<<32, words[2..6) carry the name in the D3 four-word
+/// shape — the same packing `vfs_name_words` produces. The payload is
+/// the agent's `push_stage` buffer (both threads share init's VSpace;
+/// the agent's commit SYS_CALL holds it blocked for the read's whole
+/// duration). Reply: the same SPAWN_REPLY_* codes the write verb
+/// produces — OK/CREATED on commit, VFS_UNAVAILABLE when `vfs` is
+/// unreachable, CEILING/READONLY/BUSY/ERR for the typed refusals.
+const SPAWN_OP_VFS_PUSHFILE: u64 = 20;
 /// No `vfs` binding could be reached (not registered, dead binding,
 /// or a mid-op transport failure) — mutation verbs report it; the
 /// read verbs fall back to initramfs instead of surfacing this.
@@ -7131,6 +7163,7 @@ fn handle_spawn_request(word0: u64, out: &RecvOutput) -> u64 {
         SPAWN_OP_VFS_COPY => spawn_op_vfs_copy(out),
         SPAWN_OP_VFS_RENAME => spawn_op_vfs_rename(out),
         SPAWN_OP_MEM => spawn_op_mem(),
+        SPAWN_OP_VFS_PUSHFILE => spawn_op_vfs_pushfile(out),
 
         _ => {
             print("[spawn-srv] bad op word0\n");
@@ -8486,6 +8519,57 @@ fn spawn_op_vfs_write(out: &RecvOutput) -> u64 {
         return SPAWN_REPLY_BAD_NAME;
     }
     let payload = &flat[name_len..name_len + payload_len];
+    spawn_vfs_write_commit(name, payload)
+}
+
+/// `gcp-agent` FILE_PUSH commit (lane-05 round-4): the wire chunks were
+/// staged into `gcp_agent::PUSH_STAGE` by the agent thread, which is now
+/// blocked inside this very SYS_CALL — `gcp_agent::push_stage` hands the
+/// staged span across the shared VSpace. word1 = name_len|len<<32;
+/// words[2..6) carry the destination name in the D3 four-word shape.
+/// The commit itself is the same stat/create/open/stream/write/close
+/// path `write` runs — `spawn_vfs_write_commit` keeps it single-sourced.
+fn spawn_op_vfs_pushfile(out: &RecvOutput) -> u64 {
+    let name_len = (out.words[1] & 0xFFFF_FFFF) as usize;
+    let len = (out.words[1] >> 32) as usize;
+    if name_len == 0 || name_len > VFS_NAME_MAX {
+        print("[spawn-srv] vfs pushfile: malformed name bound\n");
+        return SPAWN_REPLY_BAD_NAME;
+    }
+    if len == 0 {
+        print("[spawn-srv] vfs pushfile: empty payload\n");
+        return SPAWN_REPLY_BAD_NAME;
+    }
+    if len > d3::D3_VFS_STAGE_BYTES {
+        print("[spawn-srv] vfs pushfile: payload over stage bound\n");
+        return SPAWN_REPLY_TOO_BIG;
+    }
+    if out.length < 6 {
+        print("[spawn-srv] vfs pushfile: name words not transmitted\n");
+        return SPAWN_REPLY_BAD_NAME;
+    }
+    let mut name = [0u8; VFS_NAME_MAX];
+    for w in 0..4usize {
+        name[w * 8..w * 8 + 8].copy_from_slice(&out.words[2 + w].to_le_bytes());
+    }
+    let name = &name[..name_len];
+    if name[0] == b'.'
+        || !name
+            .iter()
+            .all(|&c| c.is_ascii_alphanumeric() || c == b'_' || c == b'.' || c == b'-')
+    {
+        print("[spawn-srv] vfs pushfile: illegal name bytes\n");
+        return SPAWN_REPLY_BAD_NAME;
+    }
+    let payload = crate::gcp_agent::push_stage(len);
+    spawn_vfs_write_commit(name, payload)
+}
+
+/// Shared VFS commit tail for `write` and the agent's `PUSHFILE` op:
+/// stat → (auto-create on miss) → open(WRITE) → WCHUNK stream →
+/// D3_VFS_WRITE commit → close. Returns the `SPAWN_REPLY_*` code.
+fn spawn_vfs_write_commit(name: &[u8], payload: &[u8]) -> u64 {
+    let payload_len = payload.len();
     let ep = vfs_connect();
     if ep == u64::MAX {
         return SPAWN_REPLY_VFS_UNAVAILABLE;
@@ -14869,7 +14953,10 @@ fn validate_console_and_shell() -> bool {
         unsafe { *(&raw mut SPAWN_VFS_SESSION_READY) = true; }
     }
     let spawn_svc_ok = spawn_stack_ok
-        && retype_endpoint(CPTR_SPAWN_ENDPOINT) != u64::MAX
+        // Lane-05 round-4: `CPTR_SPAWN_ENDPOINT` was already minted in
+        // `_start`'s initramfs arm, before the GCP exec agent could
+        // run (see SPAWN_ENDPOINT_MINTED).
+        && SPAWN_ENDPOINT_MINTED.load(Ordering::Acquire)
         && cnode_mint(
             CPTR_SPAWN_ENDPOINT,
             CPTR_SHELL_CSPACE_ROOT,

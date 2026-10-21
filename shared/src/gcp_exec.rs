@@ -124,6 +124,22 @@ pub const ERRNO_ETIMEDOUT: u32 = 110;
 /// Linux `E2BIG` — the re-joined argument tail exceeds the executor's
 /// staging bound (lane-05 round-3: `LaunchDenied` for an oversize argv).
 pub const ERRNO_E2BIG: u32 = 7;
+/// Linux `EFBIG` — a `FILE_PUSH` stream exceeds the file-size ceiling
+/// (declared `total_len`, or a chunk that would stage past it).
+pub const ERRNO_EFBIG: u32 = 27;
+/// Linux `ENODEV` — the guest-side file sink is absent (`vfs` service
+/// unreachable); a retryable "unavailable" verdict, not a wedge.
+pub const ERRNO_ENODEV: u32 = 19;
+/// Linux `EINVAL` — malformed `FILE_PUSH` request (bad name, broken
+/// sequencing, out-of-order commit).
+pub const ERRNO_EINVAL: u32 = 22;
+/// Linux `EEXIST` — the destination name collides where creation was
+/// not implied (reserved; `FILE_PUSH` auto-creates on a miss today).
+pub const ERRNO_EEXIST: u32 = 17;
+/// Linux `EBUSY` — the destination entry is pinned by a live handle.
+pub const ERRNO_EBUSY: u32 = 16;
+/// Linux `EROFS` — the destination entry's writable mask is clear.
+pub const ERRNO_EROFS: u32 = 30;
 
 /// Exec payload schema failures. Stable, allocation-free.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -714,6 +730,310 @@ impl<'a> ExecOutput<'a> {
     }
 }
 
+// ─── FILE_PUSH chunk/result payloads (lane-05 round-4) ──────────────────
+//
+// `FILE_PUSH` streams a host file into the guest's mounted VRD1FS volume.
+// The wire shape mirrors `EXEC_COMMAND`: a request/response kind — every
+// chunk is an `EXTENSION` request the guest answers with one
+// `EXTENSION|RESPONSE|ACK` `FilePushResult`. Chunk 0 carries `BEGIN` (and
+// the destination name); the final chunk carries `COMMIT`. A chunk may
+// carry both flags (single-chunk file). The stream is strictly ordered —
+// `seq`/`file_off` walk 0..N with no gaps, and `file_off + chunk_len` may
+// never overrun the `BEGIN`-declared `total_len`.
+
+/// Experimental message number for `FILE_PUSH` (request + response pair).
+/// Extension space (`0x8000..`) — requires `Flags::EXTENSION`.
+pub const FILE_PUSH_TYPE: u16 = 0x8002;
+
+/// Fixed `FILE_PUSH` request prefix before the chunk blob.
+/// Layout: token(8) flags(4) seq(4) file_off(4) total_len(4) name_len(4)
+/// chunk_len(4) name[32].
+pub const FILE_PUSH_PREFIX_LEN: usize = 64;
+/// Fixed `FILE_PUSH` response payload size.
+/// Layout: token(8) written(8) status(4) errno(4).
+pub const FILE_PUSH_RESULT_LEN: usize = 24;
+/// Maximum bytes one `FILE_PUSH` request chunk carries — pinned by the
+/// mailbox slot geometry (one request slot = prefix + one chunk).
+pub const FILE_PUSH_CHUNK_MAX: usize = 1024;
+/// Maximum destination-name bytes (VRD1FS name bound).
+pub const FILE_PUSH_NAME_MAX: usize = 32;
+/// Guest file-size ceiling for a push: the VFS write stage is one
+/// 2048-byte window (`d3_contract::D3_VFS_STAGE_BYTES`), so the declared
+/// `total_len` and every staged extent must stay inside it — the
+/// transport refuses `EFBIG` before the filesystem is touched.
+pub const FILE_PUSH_TOTAL_MAX: u64 = 2048;
+/// Schema-level sanity bound on `total_len`: anything larger is
+/// structurally absurd on a 2048-byte filesystem, but a `total_len`
+/// between the policy ceiling and this bound still classifies cleanly
+/// so it earns a typed `EFBIG` refusal instead of a silent drop.
+pub const FILE_PUSH_SCHEMA_TOTAL_MAX: u64 = 64 * 1024 * 1024;
+/// Largest legal `FILE_PUSH` request payload.
+pub const FILE_PUSH_MAX_PAYLOAD_LEN: usize = FILE_PUSH_PREFIX_LEN + FILE_PUSH_CHUNK_MAX;
+
+/// `FILE_PUSH` request flag: first chunk of a stream — resets the
+/// receiver's staging state and carries the destination `name`.
+pub const FILE_PUSH_FLAG_BEGIN: u32 = 1 << 0;
+/// `FILE_PUSH` request flag: final chunk — commit the staged bytes to
+/// the filesystem once `staged == total_len` holds.
+pub const FILE_PUSH_FLAG_COMMIT: u32 = 1 << 1;
+/// All `FILE_PUSH` request flag bits implemented by this draft.
+pub const FILE_PUSH_FLAGS_KNOWN: u32 = FILE_PUSH_FLAG_BEGIN | FILE_PUSH_FLAG_COMMIT;
+
+/// `FilePushResult.status`: chunk accepted and staged; more may follow.
+pub const GCP_PUSH_ST_ACKED: u32 = 0;
+/// `FilePushResult.status`: the staged file was committed to VRD1FS —
+/// `written` is the committed byte count.
+pub const GCP_PUSH_ST_COMMITTED: u32 = 1;
+/// `FilePushResult.status`: typed refusal — `errno` says why
+/// (`EFBIG`/`ENODEV`/`EINVAL`/`EEXIST`/`EBUSY`/`EROFS`/`EIO`/`EAGAIN`…).
+pub const GCP_PUSH_ST_DENIED: u32 = 2;
+
+/// Encode-side description of one `FILE_PUSH` chunk request.
+#[derive(Clone, Copy, Debug)]
+pub struct FilePushChunkSpec<'a> {
+    /// Stream correlation token — every chunk of one push shares it;
+    /// non-zero, never `u64::MAX`.
+    pub push_token: u64,
+    /// `FILE_PUSH_FLAG_*` bits.
+    pub flags: u32,
+    /// 0-based chunk index (must equal the receiver's next expected).
+    pub seq: u32,
+    /// Byte offset this chunk lands at in the destination file.
+    pub file_off: u32,
+    /// Declared final byte count (authoritative on `BEGIN`).
+    pub total_len: u32,
+    /// Destination name — required on `BEGIN`, empty elsewhere.
+    pub name: &'a [u8],
+    /// Chunk bytes (may be empty only on a `COMMIT` chunk).
+    pub chunk: &'a [u8],
+}
+
+/// Decoded `FILE_PUSH` chunk request — borrows name/chunk from the
+/// frame payload.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct FilePushChunk<'a> {
+    /// Stream correlation token.
+    pub push_token: u64,
+    /// `FILE_PUSH_FLAG_*` bits.
+    pub flags: u32,
+    /// 0-based chunk index.
+    pub seq: u32,
+    /// File offset this chunk lands at.
+    pub file_off: u32,
+    /// Declared final byte count.
+    pub total_len: u32,
+    /// Destination name (present on `BEGIN`, optional elsewhere).
+    pub name: &'a [u8],
+    /// Borrowed chunk bytes.
+    pub chunk: &'a [u8],
+}
+
+fn validate_push_head(
+    spec_flags: u32,
+    seq: u32,
+    file_off: u32,
+    total_len: u32,
+    name_len: usize,
+    chunk_len: usize,
+) -> Result<(), ExecError> {
+    if spec_flags & !FILE_PUSH_FLAGS_KNOWN != 0 {
+        return Err(ExecError::InvalidFlags);
+    }
+    let begin = spec_flags & FILE_PUSH_FLAG_BEGIN != 0;
+    // seq 0 opens a stream and must be flagged BEGIN; a BEGIN flag on
+    // any later seq would splice a fresh stream mid-flight.
+    if (seq == 0) != begin {
+        return Err(ExecError::InvalidFlags);
+    }
+    if name_len > FILE_PUSH_NAME_MAX {
+        return Err(ExecError::ArgTooLong);
+    }
+    if begin && name_len == 0 {
+        return Err(ExecError::ArgEmpty);
+    }
+    if chunk_len > FILE_PUSH_CHUNK_MAX {
+        return Err(ExecError::ChunkTooLarge);
+    }
+    // An empty chunk only makes sense as the closing COMMIT (a bare
+    // "stage is complete" signal); anything else is noise.
+    if chunk_len == 0 && spec_flags & FILE_PUSH_FLAG_COMMIT == 0 {
+        return Err(ExecError::EmptyChunkNotFinal);
+    }
+    if total_len == 0 || u64::from(total_len) > FILE_PUSH_SCHEMA_TOTAL_MAX {
+        return Err(ExecError::InvalidLength);
+    }
+    // The chunk extent must stay inside the declared file — checked in
+    // u64 so a hostile file_off+chunk_len pair cannot wrap.
+    if u64::from(file_off) + chunk_len as u64 > u64::from(total_len) {
+        return Err(ExecError::InvalidLength);
+    }
+    Ok(())
+}
+
+impl FilePushChunkSpec<'_> {
+    /// Validates and encodes the request payload into `out`; returns
+    /// the payload length written (`FILE_PUSH_PREFIX_LEN` + chunk).
+    pub fn encode(&self, out: &mut [u8]) -> Result<usize, ExecError> {
+        validate_push_head(
+            self.flags,
+            self.seq,
+            self.file_off,
+            self.total_len,
+            self.name.len(),
+            self.chunk.len(),
+        )?;
+        if self.name.contains(&0) {
+            return Err(ExecError::ArgInteriorNul);
+        }
+        let total = FILE_PUSH_PREFIX_LEN + self.chunk.len();
+        if out.len() < total {
+            return Err(ExecError::BufferTooSmall);
+        }
+        out[..total].fill(0);
+        put_u64(out, 0, self.push_token);
+        put_u32(out, 8, self.flags);
+        put_u32(out, 12, self.seq);
+        put_u32(out, 16, self.file_off);
+        put_u32(out, 20, self.total_len);
+        put_u32(out, 24, self.name.len() as u32);
+        put_u32(out, 28, self.chunk.len() as u32);
+        out[32..32 + self.name.len()].copy_from_slice(self.name);
+        out[FILE_PUSH_PREFIX_LEN..total].copy_from_slice(self.chunk);
+        Ok(total)
+    }
+}
+
+impl<'a> FilePushChunk<'a> {
+    /// Decodes and fully validates one `FILE_PUSH` chunk request payload.
+    pub fn decode(bytes: &'a [u8]) -> Result<Self, ExecError> {
+        if bytes.len() < FILE_PUSH_PREFIX_LEN {
+            return Err(ExecError::InvalidLength);
+        }
+        let name_len = get_u32(bytes, 24)? as usize;
+        let chunk_len = get_u32(bytes, 28)? as usize;
+        let total = FILE_PUSH_PREFIX_LEN
+            .checked_add(chunk_len)
+            .ok_or(ExecError::InvalidLength)?;
+        if total != bytes.len() {
+            return Err(ExecError::InvalidLength);
+        }
+        let push_token = get_u64(bytes, 0)?;
+        let flags = get_u32(bytes, 8)?;
+        let seq = get_u32(bytes, 12)?;
+        let file_off = get_u32(bytes, 16)?;
+        let total_len = get_u32(bytes, 20)?;
+        if !token_valid(push_token) {
+            return Err(ExecError::InvalidToken);
+        }
+        validate_push_head(flags, seq, file_off, total_len, name_len, chunk_len)?;
+        let name = &bytes[32..32 + name_len];
+        if name.contains(&0) {
+            return Err(ExecError::ArgInteriorNul);
+        }
+        Ok(Self {
+            push_token,
+            flags,
+            seq,
+            file_off,
+            total_len,
+            name,
+            chunk: &bytes[FILE_PUSH_PREFIX_LEN..],
+        })
+    }
+}
+
+/// Fixed 24-byte `FILE_PUSH` response — one per chunk request.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct FilePushResult {
+    /// Stream token echoed from the request.
+    pub push_token: u64,
+    /// Cumulative staged/committed byte count (`0` on `DENIED`).
+    pub written: u64,
+    /// `GCP_PUSH_ST_*` disposition.
+    pub status: u32,
+    /// Refusal reason (`0` unless `status == GCP_PUSH_ST_DENIED`).
+    pub errno: u32,
+}
+
+impl FilePushResult {
+    /// Chunk staged successfully.
+    pub const fn acked(push_token: u64, written: u64) -> Self {
+        Self {
+            push_token,
+            written,
+            status: GCP_PUSH_ST_ACKED,
+            errno: 0,
+        }
+    }
+
+    /// File committed to the filesystem — `written` is the final size.
+    pub const fn committed(push_token: u64, written: u64) -> Self {
+        Self {
+            push_token,
+            written,
+            status: GCP_PUSH_ST_COMMITTED,
+            errno: 0,
+        }
+    }
+
+    /// Typed refusal — `errno` is the executor's Linux-style error.
+    pub const fn denied(push_token: u64, errno: u32) -> Self {
+        Self {
+            push_token,
+            written: 0,
+            status: GCP_PUSH_ST_DENIED,
+            errno,
+        }
+    }
+
+    /// Validates token, status and the errno/written interlock.
+    pub const fn validate(&self) -> Result<(), ExecError> {
+        if !token_valid(self.push_token) {
+            return Err(ExecError::InvalidToken);
+        }
+        match self.status {
+            GCP_PUSH_ST_ACKED | GCP_PUSH_ST_COMMITTED => {
+                if self.errno != 0 {
+                    return Err(ExecError::InvalidFlags);
+                }
+            }
+            GCP_PUSH_ST_DENIED => {
+                if self.errno == 0 || self.written != 0 {
+                    return Err(ExecError::InvalidFlags);
+                }
+            }
+            _ => return Err(ExecError::InvalidTermReason),
+        }
+        Ok(())
+    }
+
+    /// Encodes the fixed 24-byte result payload.
+    pub fn encode(&self) -> Result<[u8; FILE_PUSH_RESULT_LEN], ExecError> {
+        self.validate()?;
+        let mut out = [0u8; FILE_PUSH_RESULT_LEN];
+        put_u64(&mut out, 0, self.push_token);
+        put_u64(&mut out, 8, self.written);
+        put_u32(&mut out, 16, self.status);
+        put_u32(&mut out, 20, self.errno);
+        Ok(out)
+    }
+
+    /// Decodes and validates exactly one fixed-size result payload.
+    pub fn decode(bytes: &[u8]) -> Result<Self, ExecError> {
+        if bytes.len() != FILE_PUSH_RESULT_LEN {
+            return Err(ExecError::InvalidLength);
+        }
+        let value = Self {
+            push_token: get_u64(bytes, 0)?,
+            written: get_u64(bytes, 8)?,
+            status: get_u32(bytes, 16)?,
+            errno: get_u32(bytes, 20)?,
+        };
+        value.validate()?;
+        Ok(value)
+    }
+}
+
 // ─── Kernel ↔ ring-3 exec mailbox (lane-05 round-2) ─────────────────────
 //
 // The COM2 `gcp-serial` bridge runs the GCP channel in kernel context and
@@ -846,9 +1166,84 @@ pub struct GcpExecMailbox {
     /// enqueued before the agent boots gets the long absent-grace
     /// timeout; a ready agent answers inside the short bound.
     pub agent_ready: core::sync::atomic::AtomicU32,
+    /// Kernel-side producer index for `FILE_PUSH` chunk requests
+    /// (lane-05 round-4). Appended at the tail: the page was zeroed at
+    /// init, so a round-3-era agent/kernel pair still agrees on every
+    /// field it knows — the new rings start at 0 in both directions.
+    pub push_req_write: core::sync::atomic::AtomicU32,
+    /// Agent-side consumer index for push requests.
+    pub push_req_read: core::sync::atomic::AtomicU32,
+    /// Agent-side producer index for push results.
+    pub push_res_write: core::sync::atomic::AtomicU32,
+    /// Kernel-side consumer index for push results.
+    pub push_res_read: core::sync::atomic::AtomicU32,
+    /// Kernel → agent `FILE_PUSH` chunk ring.
+    pub push_requests: [GcpPushRequest; GCP_PUSH_REQ_SLOTS],
+    /// Agent → kernel `FILE_PUSH` result ring.
+    pub push_results: [GcpPushResult; GCP_PUSH_RES_SLOTS],
 }
 
 const _: () = assert!(core::mem::size_of::<GcpExecMailbox>() <= 4096);
+
+/// `FILE_PUSH` ring depths: the bridge forwards at most one chunk at a
+/// time (the peer waits for each `FilePushResult`), so one request slot
+/// can never fill; two result slots absorb a late answer landing beside
+/// a fresh one.
+pub const GCP_PUSH_REQ_SLOTS: usize = 1;
+pub const GCP_PUSH_RES_SLOTS: usize = 2;
+/// Longest destination name one push request carries (VRD1FS bound,
+/// same as `FILE_PUSH_NAME_MAX`).
+pub const GCP_PUSH_NAME_MAX: usize = FILE_PUSH_NAME_MAX;
+/// Chunk bytes one push request carries — same bound as the wire
+/// `FILE_PUSH_CHUNK_MAX` so a request slot is exactly one wire chunk.
+pub const GCP_PUSH_CHUNK_MAX: usize = FILE_PUSH_CHUNK_MAX;
+
+/// One kernel → agent `FILE_PUSH` chunk. Mirrors the wire
+/// `FilePushChunk` into an owning, fixed-capacity shape: the mailbox
+/// cannot borrow, so the borrowed name/chunk slices are copied into
+/// bounded arrays here.
+#[derive(Clone, Copy)]
+#[repr(C)]
+pub struct GcpPushRequest {
+    /// Wire `request_id` the chunk response must echo.
+    pub request_id: u64,
+    /// Wire `push_token` the result payload must echo.
+    pub push_token: u64,
+    /// `FILE_PUSH_FLAG_*` bits from the wire chunk.
+    pub flags: u32,
+    /// 0-based chunk index.
+    pub seq: u32,
+    /// Byte offset this chunk lands at in the destination file.
+    pub file_off: u32,
+    /// Declared final byte count (`BEGIN`-authoritative).
+    pub total_len: u32,
+    /// Valid bytes in `name` (<= `GCP_PUSH_NAME_MAX`).
+    pub name_len: u32,
+    /// Valid bytes in `chunk` (<= `GCP_PUSH_CHUNK_MAX`).
+    pub chunk_len: u32,
+    /// Destination name, NUL-padded.
+    pub name: [u8; GCP_PUSH_NAME_MAX],
+    /// Chunk bytes, zero past `chunk_len`.
+    pub chunk: [u8; GCP_PUSH_CHUNK_MAX],
+}
+
+/// One agent → kernel `FILE_PUSH` completion. The kernel re-validates
+/// the fields against `FilePushResult::validate` before encoding —
+/// mailbox data is untrusted input at the wire boundary.
+#[derive(Clone, Copy)]
+#[repr(C)]
+pub struct GcpPushResult {
+    /// Echoed `request_id` from the request.
+    pub request_id: u64,
+    /// Echoed `push_token` from the request.
+    pub push_token: u64,
+    /// Cumulative staged/committed byte count.
+    pub written: u64,
+    /// `GCP_PUSH_ST_*` disposition.
+    pub status: u32,
+    /// Agent errno for `DENIED`, `0` otherwise.
+    pub errno: u32,
+}
 
 // ─── Little-endian helpers (payload-local, mirror wire.rs style) ────────
 

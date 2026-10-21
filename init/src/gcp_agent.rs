@@ -38,12 +38,18 @@
 
 use core::sync::atomic::{AtomicBool, Ordering};
 use veridian_shared::gcp_exec::{
-    GcpExecMailbox, GcpExecRequest, GcpExecResult, ERRNO_E2BIG, ERRNO_EACCES, ERRNO_EIO,
-    ERRNO_ENOENT, ERRNO_ENOEXEC, ERRNO_ETIMEDOUT, GCP_EXEC_ARGS_MAX, GCP_EXEC_MAGIC,
-    GCP_EXEC_NAME_MAX, GCP_EXEC_REQ_SLOTS, GCP_EXEC_RES_SLOTS, GCP_EXEC_ST_DENIED,
-    GCP_EXEC_ST_EXITED, GCP_EXEC_ST_TIMEOUT, GCP_EXEC_USER_VA,
+    GcpExecMailbox, GcpExecRequest, GcpExecResult, GcpPushRequest, GcpPushResult,
+    ERRNO_E2BIG, ERRNO_EACCES, ERRNO_EBUSY, ERRNO_EEXIST, ERRNO_EFBIG, ERRNO_EINVAL,
+    ERRNO_EIO, ERRNO_ENODEV, ERRNO_ENOENT, ERRNO_ENOEXEC, ERRNO_EROFS, ERRNO_ETIMEDOUT,
+    FILE_PUSH_FLAG_BEGIN, FILE_PUSH_FLAG_COMMIT, FILE_PUSH_TOTAL_MAX, GCP_EXEC_ARGS_MAX,
+    GCP_EXEC_MAGIC, GCP_EXEC_NAME_MAX, GCP_EXEC_REQ_SLOTS, GCP_EXEC_RES_SLOTS,
+    GCP_EXEC_ST_DENIED, GCP_EXEC_ST_EXITED, GCP_EXEC_ST_TIMEOUT, GCP_EXEC_USER_VA,
+    GCP_PUSH_CHUNK_MAX, GCP_PUSH_NAME_MAX, GCP_PUSH_REQ_SLOTS, GCP_PUSH_RES_SLOTS,
+    GCP_PUSH_ST_ACKED, GCP_PUSH_ST_COMMITTED, GCP_PUSH_ST_DENIED,
 };
-use veridian_shared::syscall_abi::{TelemetryData, FRAME_MAP_WRITE, SYS_ERR_IPC_TIMEOUT};
+use veridian_shared::syscall_abi::{
+    TelemetryData, FRAME_MAP_WRITE, SYS_CALL, SYS_ERR_IPC_TIMEOUT,
+};
 
 use crate::runtime::{
     cnode_revoke, frame_map, frame_unmap, recv_word_deadline, tcb_delete,
@@ -59,9 +65,14 @@ const TELEMETRY_VA: u64 = 0x7FFF_FF00_0000;
 /// 144/145 … 156/157 are the dyn-row endpoint/scratch pairs).
 pub(crate) const CPTR_GCP_AGENT_TCB: u64 = 147;
 /// Agent stack: same 64 KiB discipline as spawn-srv (the request path
-/// walks the initramfs tar and parses ELF headers). Slots 2120.. sit
-/// above the spawn-srv stack window (2100..2116).
-pub(crate) const CPTR_GCP_STACK_FRAME_BASE: u64 = 2120;
+/// walks the initramfs tar and parses ELF headers). Slots 2140..2155 —
+/// moved off 2120, which collided with `CPTR_SPAWN_VFS_ENDPOINT`: the
+/// spawn-srv VFS session endpoint retypes there lazily at first
+/// `vfs_connect`, and an occupied slot makes every VFS verb answer
+/// `unavailable`. 2140.. sits clear of the spawn-srv stack window
+/// (2100..2116), the vfs endpoint (2120), and the next claimed frame
+/// window (2820+).
+pub(crate) const CPTR_GCP_STACK_FRAME_BASE: u64 = 2140;
 pub(crate) const GCP_AGENT_STACK_PAGES: u64 = 16;
 pub(crate) const GCP_AGENT_STACK_VADDR: u64 = 0x9600_0000;
 /// Scratch frame used only to probe whether `GCP_EXEC_USER_VA` is
@@ -147,6 +158,311 @@ fn gcp_push_result(mbox: *mut GcpExecMailbox, result: &GcpExecResult) {
         (*mbox)
             .res_write
             .store(write.wrapping_add(1), Ordering::Release);
+    }
+}
+
+// ── Lane-05 round-4: FILE_PUSH executor ─────────────────────────────
+//
+// The kernel bridge forwards each wire FILE_PUSH chunk onto the
+// mailbox's push ring. This agent is the guest-side executor: it
+// re-validates the (untrusted) request, stages chunks into PUSH_STAGE
+// under a strict seq/offset walk, and on COMMIT hands the assembled
+// file to spawn-srv's `SPAWN_OP_VFS_PUSHFILE` — the same D3 VFS
+// stat/create/open/WCHUNK/write/close path the shell's write verb
+// uses. The reply code maps back to a wire errno, so every refusal is
+// typed (EFBIG/ENODEV/EINVAL/EEXIST/EBUSY/EROFS/EIO), never a hang.
+
+/// Staging bound for one pushed file — the VFS write stage is a single
+/// 2048-byte window (`d3::D3_VFS_STAGE_BYTES`), and the bridge refuses
+/// larger declared totals `EFBIG` before any chunk reaches this ring.
+const PUSH_STAGE_BYTES: usize = FILE_PUSH_TOTAL_MAX as usize;
+
+/// One in-flight push stream. The wire paces stop-and-wait (each chunk
+/// is answered before the next arrives), so one stream state suffices;
+/// a `BEGIN` unconditionally re-arms it.
+struct PushStream {
+    active: bool,
+    /// Stream token the chunk must echo (binds chunks to one stream).
+    token: u64,
+    /// Next expected chunk index.
+    expect_seq: u32,
+    /// Bytes staged so far (== next expected `file_off`).
+    staged: usize,
+    /// `BEGIN`-declared final byte count.
+    total: usize,
+    /// Destination name length.
+    name_len: usize,
+    /// Destination name bytes.
+    name: [u8; GCP_PUSH_NAME_MAX],
+}
+
+static mut PUSH_STREAM: PushStream = PushStream {
+    active: false,
+    token: 0,
+    expect_seq: 0,
+    staged: 0,
+    total: 0,
+    name_len: 0,
+    name: [0; GCP_PUSH_NAME_MAX],
+};
+static mut PUSH_STAGE: [u8; PUSH_STAGE_BYTES] = [0; PUSH_STAGE_BYTES];
+
+/// The staged payload window `SPAWN_OP_VFS_PUSHFILE` streams from during
+/// a commit. Written only by this thread; read by spawn-srv while the
+/// commit SYS_CALL holds this thread blocked — the call's serialization
+/// is the exclusion proof, so the slice can never race a writer.
+pub(crate) fn push_stage(len: usize) -> &'static [u8] {
+    let n = len.min(PUSH_STAGE_BYTES);
+    unsafe { core::slice::from_raw_parts(&raw const PUSH_STAGE as *const u8, n) }
+}
+
+/// Same destination-name policy the bridge and `spawn-srv` apply —
+/// alphanumeric + `_ . -`, non-empty, never dot-leading. Re-checked
+/// here because mailbox bytes are untrusted.
+fn push_name_ok(name: &[u8]) -> bool {
+    if name.is_empty() || name.len() > GCP_PUSH_NAME_MAX || name[0] == b'.' {
+        return false;
+    }
+    name.iter()
+        .all(|&c| c.is_ascii_alphanumeric() || c == b'_' || c == b'.' || c == b'-')
+}
+
+/// Push a `FILE_PUSH` completion onto the result ring — same SPSC
+/// discipline as `gcp_push_result`.
+fn gcp_push_result_post(mbox: *mut GcpExecMailbox, result: &GcpPushResult) {
+    unsafe {
+        let write = (*mbox).push_res_write.load(Ordering::Relaxed);
+        let read = (*mbox).push_res_read.load(Ordering::Acquire);
+        if write.wrapping_sub(read) as usize >= GCP_PUSH_RES_SLOTS {
+            print("[gcp-agent] push result ring full — dropping result\n");
+            return;
+        }
+        let slot = (write as usize) % GCP_PUSH_RES_SLOTS;
+        core::ptr::write_volatile(&raw mut (*mbox).push_results[slot], *result);
+        (*mbox)
+            .push_res_write
+            .store(write.wrapping_add(1), Ordering::Release);
+    }
+}
+
+/// SYS_CALL the spawn service: `word0` = op, `extras` land in the
+/// server's `out.words[1..]` (same register shape as `l07_registry_call`).
+/// Deadline 0 = block for the real reply — the warped per-core tick
+/// domain makes finite IPC arms fire early under IRQ load (the
+/// `SHELL_SPAWN_CALL_US` discipline); the bridge-side push bound is the
+/// outer bound that keeps a wedged service honest.
+fn gcp_spawn_call(word0: u64, extras: &[u64], out: &mut libveridian::types::RecvOutput) -> u64 {
+    let ret: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_CALL => ret,
+            in("rdi") crate::CPTR_SPAWN_ENDPOINT,
+            in("rsi") word0,
+            in("rdx") crate::SPAWN_LABEL,
+            in("r10") extras.len() as u64,
+            in("r8") extras.as_ptr() as u64,
+            in("r9") 0u64,
+            in("r12") 0u64,
+            in("r13") 0u64,
+            inout("r14") out as *mut libveridian::types::RecvOutput as u64 => _,
+            in("r15") 0u64,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    ret
+}
+
+/// One `FILE_PUSH` chunk end-to-end: validate → stage → (on COMMIT)
+/// commit through spawn-srv's VFS write path → result.
+fn gcp_handle_push(mbox: *mut GcpExecMailbox, req: &GcpPushRequest) {
+    let mut result = GcpPushResult {
+        request_id: req.request_id,
+        push_token: req.push_token,
+        written: 0,
+        status: GCP_PUSH_ST_DENIED,
+        errno: ERRNO_EIO,
+    };
+    // Re-validate the mailbox copy — untrusted bytes that only met the
+    // wire schema, not the stream policy.
+    if req.flags & !(FILE_PUSH_FLAG_BEGIN | FILE_PUSH_FLAG_COMMIT) != 0
+        || req.chunk_len as usize > GCP_PUSH_CHUNK_MAX
+        || req.name_len as usize > GCP_PUSH_NAME_MAX
+        || req.total_len == 0
+        || u64::from(req.total_len) > FILE_PUSH_TOTAL_MAX
+    {
+        result.errno = if u64::from(req.total_len) > FILE_PUSH_TOTAL_MAX {
+            ERRNO_EFBIG
+        } else {
+            ERRNO_EINVAL
+        };
+        gcp_push_result_post(mbox, &result);
+        return;
+    }
+    let begin = req.flags & FILE_PUSH_FLAG_BEGIN != 0;
+    let commit = req.flags & FILE_PUSH_FLAG_COMMIT != 0;
+    let chunk_len = req.chunk_len as usize;
+    let st = unsafe { &mut *(&raw mut PUSH_STREAM) };
+    if begin {
+        if req.seq != 0
+            || req.file_off != 0
+            || req.name_len == 0
+            || !push_name_ok(&req.name[..req.name_len as usize])
+        {
+            result.errno = ERRNO_EINVAL;
+            gcp_push_result_post(mbox, &result);
+            return;
+        }
+        st.active = true;
+        st.token = req.push_token;
+        st.expect_seq = 0;
+        st.staged = 0;
+        st.total = req.total_len as usize;
+        st.name_len = req.name_len as usize;
+        st.name[..st.name_len].copy_from_slice(&req.name[..st.name_len]);
+        print("[gcp-agent] push stream begin: name='");
+        for &b in &st.name[..st.name_len] {
+            if (0x20..0x7f).contains(&b) {
+                print(core::str::from_utf8(&[b]).unwrap_or("?"));
+            }
+        }
+        print("' total=");
+        print_u64(st.total as u64);
+        print("\n");
+    } else {
+        if !st.active || st.token != req.push_token {
+            result.errno = ERRNO_EINVAL;
+            gcp_push_result_post(mbox, &result);
+            return;
+        }
+        if req.total_len != st.total as u32 {
+            result.errno = ERRNO_EINVAL;
+            gcp_push_result_post(mbox, &result);
+            return;
+        }
+        if req.name_len > 0
+            && (req.name_len as usize != st.name_len
+                || req.name[..req.name_len as usize] != st.name[..st.name_len])
+        {
+            result.errno = ERRNO_EINVAL;
+            gcp_push_result_post(mbox, &result);
+            return;
+        }
+    }
+    // Strict sequencing: the chunk must continue the stream exactly.
+    if req.seq != st.expect_seq || req.file_off as usize != st.staged {
+        result.errno = ERRNO_EINVAL;
+        gcp_push_result_post(mbox, &result);
+        return;
+    }
+    if st.staged + chunk_len > st.total || st.staged + chunk_len > PUSH_STAGE_BYTES {
+        result.errno = ERRNO_EFBIG;
+        gcp_push_result_post(mbox, &result);
+        return;
+    }
+    {
+        let stage = unsafe { &mut *(&raw mut PUSH_STAGE) };
+        stage[st.staged..st.staged + chunk_len].copy_from_slice(&req.chunk[..chunk_len]);
+    }
+    st.staged += chunk_len;
+    st.expect_seq += 1;
+    if !commit {
+        result.status = GCP_PUSH_ST_ACKED;
+        result.written = st.staged as u64;
+        result.errno = 0;
+        gcp_push_result_post(mbox, &result);
+        return;
+    }
+    // COMMIT: the whole declared file must be staged.
+    if st.staged != st.total {
+        result.errno = ERRNO_EINVAL;
+        gcp_push_result_post(mbox, &result);
+        return;
+    }
+    // Hand off to spawn-srv's VFS write path (stat → auto-create →
+    // open(WRITE) → WCHUNK stream → commit → close). extras[0] packs
+    // name_len|len<<32; extras[1..5] carry the name in the D3
+    // four-word shape. The staged bytes themselves live in PUSH_STAGE,
+    // which the op reads via `push_stage` while this call blocks.
+    let mut nw = [0u64; 4];
+    for (i, &b) in st.name[..st.name_len].iter().enumerate() {
+        nw[i / 8] |= (b as u64) << ((i % 8) * 8);
+    }
+    let extras = [
+        (st.name_len as u64) | ((st.staged as u64) << 32),
+        nw[0],
+        nw[1],
+        nw[2],
+        nw[3],
+    ];
+    let mut out = libveridian::types::RecvOutput::new();
+    let reply = gcp_spawn_call(crate::SPAWN_OP_VFS_PUSHFILE, &extras, &mut out);
+    match reply {
+        crate::SPAWN_REPLY_OK | crate::SPAWN_REPLY_VFS_CREATED => {
+            result.status = GCP_PUSH_ST_COMMITTED;
+            result.written = st.total as u64;
+            result.errno = 0;
+            print("[gcp-agent] push commit ok: name='");
+            for &b in &st.name[..st.name_len] {
+                if (0x20..0x7f).contains(&b) {
+                    print(core::str::from_utf8(&[b]).unwrap_or("?"));
+                }
+            }
+            print("' bytes=");
+            print_u64(st.total as u64);
+            print("\n");
+        }
+        crate::SPAWN_REPLY_VFS_UNAVAILABLE => {
+            result.errno = ERRNO_ENODEV;
+            print("[gcp-agent] push commit: vfs unavailable\n");
+        }
+        crate::SPAWN_REPLY_TOO_BIG | crate::SPAWN_REPLY_VFS_CEILING => {
+            result.errno = ERRNO_EFBIG;
+        }
+        crate::SPAWN_REPLY_BAD_NAME => {
+            result.errno = ERRNO_EINVAL;
+        }
+        crate::SPAWN_REPLY_VFS_EXISTS => {
+            result.errno = ERRNO_EEXIST;
+        }
+        crate::SPAWN_REPLY_VFS_BUSY => {
+            result.errno = ERRNO_EBUSY;
+        }
+        crate::SPAWN_REPLY_VFS_READONLY => {
+            result.errno = ERRNO_EROFS;
+        }
+        _ => {
+            result.errno = ERRNO_EIO;
+            print("[gcp-agent] push commit: spawn-srv reply=");
+            print_u64(reply);
+            print("\n");
+        }
+    }
+    // Commit outcome is terminal either way — a retry starts a fresh
+    // stream from BEGIN.
+    st.active = false;
+    gcp_push_result_post(mbox, &result);
+}
+
+/// Drain every queued `FILE_PUSH` chunk request (the ring is depth-1 —
+/// at most one pass does real work).
+fn gcp_drain_pushes(mbox: *mut GcpExecMailbox) {
+    loop {
+        let read = unsafe { (*mbox).push_req_read.load(Ordering::Relaxed) };
+        let write = unsafe { (*mbox).push_req_write.load(Ordering::Acquire) };
+        if read == write {
+            break;
+        }
+        let slot = (read as usize) % GCP_PUSH_REQ_SLOTS;
+        let req = unsafe { core::ptr::read_volatile(&raw const (*mbox).push_requests[slot]) };
+        unsafe {
+            (*mbox)
+                .push_req_read
+                .store(read.wrapping_add(1), Ordering::Release);
+        }
+        gcp_handle_push(mbox, &req);
     }
 }
 
@@ -398,6 +714,10 @@ fn gcp_handle_request(mbox: *mut GcpExecMailbox, req: &GcpExecRequest) {
         if popped != u64::MAX && popped != SYS_ERR_IPC_TIMEOUT && goodbye_word0.is_none() {
             goodbye_word0 = Some(out.words[0]);
         }
+        // FILE_PUSH chunks keep flowing while an exec child runs — the
+        // wire's stop-and-wait pacing must not stall behind a long
+        // bounded wait.
+        gcp_drain_pushes(mbox);
         if uptime_ticks() >= deadline {
             // Kill + reap — a timed-out child must never outlive the
             // verdict (spawn_exit exits fast; `hello` parks and lands
@@ -468,6 +788,9 @@ pub(crate) extern "C" fn gcp_agent_entry() -> ! {
             }
             gcp_handle_request(mbox, &req);
         }
+        // Lane-05 round-4: FILE_PUSH chunks drain between exec
+        // requests — same mailbox page, sibling ring.
+        gcp_drain_pushes(mbox);
         yield_now();
     }
 }
