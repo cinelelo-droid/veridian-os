@@ -12610,19 +12610,19 @@ fn shell_help_topic(shell_shmem: *mut SharedBuffer, topic_ptr: *const u8, topic_
             &raw const *b"  run - spawn an initramfs component detached via the spawn service\r\n  usage: run <component-name>\r\n" as *const u8,
             100,
         );
-    } else if raw_eq(topic_ptr, topic_len, &raw const *b"ls" as *const u8, 2) {
+    } else if raw_eq(topic_ptr, topic_len, &raw const *b"ls" as *const u8, 2)
+        || raw_eq(topic_ptr, topic_len, &raw const *b"lsinit" as *const u8, 6)
+    {
+        // lsinit folds into the ls topic — the same alias-folding rule
+        // vfsfree/threads/uname/ticks/cls use. The `alias: lsinit`
+        // line is the scripted battery's `help lsinit` anchor (the
+        // pre-merge split arm printed usage text without it and the
+        // step could never match).
         shell_write_str(
             shell_shmem,
-            &raw const *b"  ls - list the mounted volume via the vfs service\r\n  usage: ls  ('lsinit' lists initramfs)\r\n"
+            &raw const *b"  ls - list the mounted volume via the vfs service\r\n  usage: ls\r\n  alias: lsinit - list initramfs contents (components 'run' spawns)\r\n"
                 as *const u8,
-            93,
-        );
-    } else if raw_eq(topic_ptr, topic_len, &raw const *b"lsinit" as *const u8, 6) {
-        shell_write_str(
-            shell_shmem,
-            &raw const *b"  lsinit - list initramfs contents (components 'run' spawns)\r\n  usage: lsinit\r\n"
-                as *const u8,
-            79,
+            134,
         );
     } else if raw_eq(topic_ptr, topic_len, &raw const *b"touch" as *const u8, 5) {
         shell_write_str(
