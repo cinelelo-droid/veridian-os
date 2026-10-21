@@ -194,6 +194,19 @@ The old 'wait -> usage: wait' step is gone (bare wait is now the
 all-rows join); wait-session.py pins the new bare shape on the
 round-3 table state instead.
 
+REGRESSION — SINGLE-ROW `wait <idx>` AT RENUMBERED OP 16
+-------------------------------------------------------
+wait-session.py (round-3 driver, WHPX accel_args added; serial:
+wait.session.serial.txt) re-ran on this build — ALL 16 STEPS PASS
+('ALL-WAIT-STEPS-PASS'): ^C abort on a live wait leaves the component,
+BAD_INDEX/junk refusals, virgin-row instant 'wait: task 2 is not
+running', the real join (spawn_exit self-exits while `wait 1` polls
+-> 'wait: task 1 exited'), idempotent re-wait, respawn + rejoin on
+the NEW generation, kill -> 'wait: task 0 killed', and the round-4
+bare-wait step on the old table state (task 0 killed + task 1
+exited, one read). The op-16 renumber keeps the single-row path
+fully wired.
+
 KNOWN FLAKES / LIMITATIONS
 --------------------------
 - kill on a yield-parked hello needs the SYS_TCB_DELETE descheduled
