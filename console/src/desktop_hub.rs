@@ -282,7 +282,7 @@ pub fn handle(w: &mut Workspace, t: Tool, e: Event) -> Command {
                     w.workbench.hub.preview_top.saturating_sub(6)
                 } else {
                     (w.workbench.hub.preview_top + 6).min(selected_clip(w).map_or(0, |i| {
-                        crate::context_help::line_count(w.notes.clips.entries[i].value(), 42)
+                        crate::context_help::line_count(w.notes.clips.entries[i].value(), 278)
                             .saturating_sub(6)
                     }))
                 };

@@ -32,7 +32,7 @@ INPUTS = ['console/src/command_index.rs', 'console/src/desktop_hub.rs', 'console
           "tools/check-u53-host.py"]
 
 
-def main(extra_fixture=None, extra_inputs=()):
+def main(extra_fixture=None, extra_inputs=(), rustc_args=()):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", required=True)
     parser.add_argument("--test-filter", help="optional development filter; omit for delivery verification")
@@ -80,7 +80,7 @@ def main(extra_fixture=None, extra_inputs=()):
     driver.write_text(source)
     (out / "source-sha256.json").write_text(json.dumps({p: hashlib.sha256((ROOT / p).read_bytes()).hexdigest()
                                                        for p in INPUTS + list(extra_inputs)}, indent=2) + "\n")
-    subprocess.run(["rustc", "--edition=2024", "--test", str(driver), "-o", str(out / "graphics-tests")], check=True)
+    subprocess.run(["rustc", "--edition=2024", "--test", *rustc_args, str(driver), "-o", str(out / "graphics-tests")], check=True)
     subprocess.run([str(out / "graphics-tests")] + ([args.test_filter] if args.test_filter else []) + ["--test-threads=1"], check=True)
 
 

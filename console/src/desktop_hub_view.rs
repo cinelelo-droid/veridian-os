@@ -174,7 +174,7 @@ pub fn paint(w: &Workspace, tool: Tool, p: &mut dyn Pixels, t: &Theme) {
     if tool == Tool::Clips {
         text(p, t, 394, 210, b"Pre-visualizacao", 278);
         if let Some(i) = hub::clip_selected(w) {
-            crate::context_help::lines(w.notes.clips.entries[i].value(), 42, &mut |n, line| {
+            crate::context_help::lines(w.notes.clips.entries[i].value(), 278, &mut |n, line| {
                 if n >= s.hub.preview_top && n < s.hub.preview_top + 6 {
                     text(p, t, 394, 238 + (n - s.hub.preview_top) * 22, line, 278);
                 }

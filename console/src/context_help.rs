@@ -34,12 +34,9 @@ fn usage(t: Option<Tool>) -> &'static [u8] {
     _=>b"Consulta a descricao acima e os botoes da ferramenta. Enter executa ou prepara. As setas percorrem listas. Esc volta ao catalogo.",
 }
 }
-/// Stable byte wrapping shared with the clipboard preview; every source byte is reachable.
+/// Wrap at measured UI glyph advances; no preview bytes disappear behind ellipses.
 pub fn line_count(bytes: &[u8], width: usize) -> usize {
-    bytes
-        .split(|&b| b == b'\n')
-        .map(|line| line.len().max(1).div_ceil(width.max(1)))
-        .sum()
+    lines(bytes, width, &mut |_, _| {})
 }
 #[inline(never)]
 pub fn lines(bytes: &[u8], width: usize, visit: &mut dyn FnMut(usize, &[u8])) -> usize {
@@ -48,11 +45,23 @@ pub fn lines(bytes: &[u8], width: usize, visit: &mut dyn FnMut(usize, &[u8])) ->
         if line.is_empty() {
             visit(n, line);
             n += 1;
-        } else {
-            for part in line.chunks(width.max(1)) {
-                visit(n, part);
-                n += 1;
+            continue;
+        }
+        let mut at = 0;
+        while at < line.len() {
+            let mut end = at;
+            let mut used = 0;
+            while end < line.len() {
+                let advance = crate::fonts::UI.glyph(line[end]).map_or(0, |g| g.advance);
+                if end > at && used + advance > width {
+                    break;
+                }
+                used += advance;
+                end += 1;
             }
+            visit(n, &line[at..end]);
+            n += 1;
+            at = end;
         }
     }
     n
@@ -68,7 +77,7 @@ pub fn handle(w: &mut Workspace, e: Event) -> Command {
         {
             let end = paragraphs(w)
                 .iter()
-                .map(|b| line_count(b, 78) + 1)
+                .map(|b| line_count(b, 544) + 1)
                 .sum::<usize>()
                 .saturating_sub(9);
             w.workbench.hub.help_top = if matches!(k, Navigation::Up | Navigation::PageUp) {
@@ -99,7 +108,7 @@ fn paragraphs(w: &Workspace) -> [&'static [u8]; 4] {
 pub fn paint(w: &Workspace, p: &mut dyn Pixels, t: &Theme) {
     let mut n = 0;
     for bytes in paragraphs(w) {
-        lines(bytes, 78, &mut |_, line| {
+        lines(bytes, 544, &mut |_, line| {
             if n >= w.workbench.hub.help_top && n < w.workbench.hub.help_top + 8 {
                 controls::name_label(
                     p,

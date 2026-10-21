@@ -14,4 +14,5 @@ if __name__ == '__main__':
                  'u63_session', 'u64_notebook', 'u65_damage', 'u66_pointer', 'u67_productivity', 'u68_toolkit', 'u69_expansion', 'u70_workflows', 'u71_workbench', 'u72_desktop_suite', 'u73_productivity', 'u74_essentials', 'u75_creative', 'u76_workflows','u77_desktop_hub']]
     gate.main(extra_fixture=fixtures, extra_inputs=fixtures + ['tools/check-u77-host.py',
         'tools/check-u59-resources.py', 'console/src/document_worker.rs', 'console/src/file_worker.rs',
-        'userland_rt/src/services.rs', 'init/src/loader.rs'])
+        'userland_rt/src/services.rs', 'init/src/loader.rs'],
+        rustc_args=['-C', 'opt-level=1', '-C', 'overflow-checks=yes', '-C', 'debug-assertions=yes'])

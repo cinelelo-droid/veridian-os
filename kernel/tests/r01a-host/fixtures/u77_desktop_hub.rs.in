@@ -150,6 +150,17 @@ mod u77 {
     }
     #[test]
     fn byte_wrapping_visits_every_byte_and_empty_line() {
+        for width in [13, 278, 544] {
+            for byte in 32..=126 {
+                let bytes = [byte; 1024];
+                let mut joined = Vec::new();
+                context_help::lines(&bytes, width, &mut |_, line| {
+                    assert!(fonts::UI.measure(line) <= width);
+                    joined.extend_from_slice(line);
+                });
+                assert_eq!(joined, bytes);
+            }
+        }
         for width in [0, 1, 42, 78] {
             let bytes = b"\na long line here\nend\n";
             let mut rows = Vec::new();
@@ -333,7 +344,10 @@ mod u77 {
         for _ in 0..30 {
             w.handle(E::Navigate(N::PageDown));
         }
-        assert_eq!(w.workbench.hub.preview_top, 19);
+        assert_eq!(
+            w.workbench.hub.preview_top,
+            context_help::line_count(&[b'x'; 1024], 278).saturating_sub(6)
+        );
         let ids = w.notes.clips.ids;
         action(&mut w, 3);
         assert_eq!(w.notes.clips.ids, ids);
