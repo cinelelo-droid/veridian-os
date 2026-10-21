@@ -230,22 +230,25 @@ fn shell_gets_explicit_multi_page_stack() {
         "shell must not fall back to the auto-provisioned 4 KiB stack"
     );
     // The frames must land in shell_vspace — a stack the shell cannot
-    // reach would fault on first entry.
-    let map = src
-        .find("SHELL_STACK_VADDR + sp * 4096")
-        .expect("shell stack frames must map at SHELL_STACK_VADDR");
-    let lo = src[..map]
-        .rfind("vspace_map_frame(")
+    // reach would fault on first entry. Anchor inside the map loop:
+    // the merged tree (lane-02 r5 canonical form) computes
+    // `let vaddr = SHELL_STACK_VADDR + shell_spi * 4096` then maps it.
+    let vaddr = src
+        .find("SHELL_STACK_VADDR + shell_spi * 4096")
+        .expect("shell stack frames must be addressed off SHELL_STACK_VADDR");
+    let after = &src[vaddr..];
+    let call = after
+        .find("vspace_map_frame(")
         .expect("stack map must go through vspace_map_frame");
-    let map_tail = &src[lo..];
-    let map_end = map_tail.find(");").expect("map call must close") + 2;
-    let map_window = &map_tail[..map_end];
+    let call_tail = &after[call..];
+    let call_end = call_tail.find(");").expect("map call must close") + 2;
+    let call_window = &call_tail[..call_end];
     assert!(
-        map_window.contains("shell_vspace"),
+        call_window.contains("shell_vspace"),
         "shell stack frames must map into shell_vspace"
     );
     assert!(
-        map_window.contains("FRAME_MAP_WRITE"),
+        call_window.contains("FRAME_MAP_WRITE"),
         "shell stack must be writable"
     );
 }
