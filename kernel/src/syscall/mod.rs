@@ -843,7 +843,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             {
                                 crate::ipc::reply_wait::begin(
                                     &mut tcb.state,
-                                    &mut tcb.reply_thread,
+                                    &mut tcb.reply_server,
                                     receiver_idx,
                                 );
                                 true
@@ -2506,6 +2506,34 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             }
         }
+        SYS_UNTYPED_RESET => {
+            // LANE-09 spawn-pool cycle reset. Same drain idiom as
+            // SYS_CNODE_REVOKE: the retained-orphan sweep runs BEFORE
+            // the CAP_SPACE hold so a deferred child free can land in
+            // this very call — the reset then sees the pool at its
+            // emptiest honest state instead of failing busy on a
+            // doomed-but-not-yet-collected residual. Never from IRQ.
+            crate::cap::space::drain_pending_reclaim();
+            // RDI = untyped cap CPtr (root CNode slot)
+            let root = match current_cspace_root() {
+                Ok(cap) => cap,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_UNTYPED_RESET: {}", err);
+                    return u64::MAX;
+                }
+            };
+            match crate::cap::space::untyped_pool_reset(&root, frame.rdi) {
+                Ok(true) => 0,
+                // Live children still parent-stamped on the pool — a
+                // transient verdict, not an error line: the caller
+                // retries at the next reap edge.
+                Ok(false) => SYS_ERR_UNTYPED_BUSY,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_UNTYPED_RESET: {}", err);
+                    u64::MAX
+                }
+            }
+        }
         SYS_SIGNAL => {
             // RDI = notification CPtr
             // RSI = bits to signal
@@ -3591,7 +3619,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 tcb.ipc_timed_out,
                                 tcb.state,
                                 tcb.pending_ipc.is_some(),
-                                tcb.reply_thread,
+                                (tcb.reply_thread, tcb.reply_server),
                                 tcb.active_on_cpu,
                                 tcb.is_migrating,
                                 tcb.prev_blocked,
@@ -3778,7 +3806,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             tcb.begin_ipc_wait();
                             crate::ipc::reply_wait::begin(
                                 &mut tcb.state,
-                                &mut tcb.reply_thread,
+                                &mut tcb.reply_server,
                                 rx_idx,
                             );
                         });
@@ -3796,7 +3824,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         .unwrap_or(false);
                         if !server_live {
                             scheduler::with_tcb_mut(sender_idx, |tcb| {
-                                tcb.reply_thread = None;
+                                tcb.reply_server = None;
                                 tcb.state = ThreadState::Running;
                             });
                             return SYS_ERR_IPC_PEER_DEAD;
@@ -3940,7 +3968,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     tcb.begin_ipc_wait();
                                     crate::ipc::reply_wait::begin(
                                         &mut tcb.state,
-                                        &mut tcb.reply_thread,
+                                        &mut tcb.reply_server,
                                         rx_idx,
                                     );
                                 });
@@ -3960,7 +3988,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     .unwrap_or(false);
                                 if !server_live {
                                     scheduler::with_tcb_mut(sender_idx, |tcb| {
-                                        tcb.reply_thread = None;
+                                        tcb.reply_server = None;
                                         tcb.state = ThreadState::Running;
                                     });
                                     return SYS_ERR_IPC_PEER_DEAD;
@@ -4212,11 +4240,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
             if let Some(tx_idx) = reply_idx {
                 // T4c.3: revalidate the reply target before any deposit or
-                // frame access. `reply_thread == Some(server_idx)` proves the
+                // frame access. `reply_server == Some(server_idx)` proves the
                 // client is still waiting for this server; `generation` is
                 // captured now and re-checked before the frame is touched.
                 let (tx_migrating, tx_gen, tx_ok) = match scheduler::with_tcb_mut(tx_idx, |tcb| {
-                    if crate::ipc::reply_wait::belongs_to(tcb.state, tcb.reply_thread, server_idx) {
+                    if crate::ipc::reply_wait::belongs_to(tcb.state, tcb.reply_server, server_idx) {
                         Some((tcb.is_migrating, tcb.generation))
                     } else {
                         None
@@ -4280,7 +4308,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         tcb.generation == tx_gen
                             && crate::ipc::reply_wait::belongs_to(
                                 tcb.state,
-                                tcb.reply_thread,
+                                tcb.reply_server,
                                 server_idx,
                             )
                     })
@@ -4522,10 +4550,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                         );
                                         // L03-IPC (dequeue→wake sweep):
                                         // reply-edge wake — the client's
-                                        // reply_thread pin proves the
+                                        // reply_server pin proves the
                                         // same wait-instance.
                                         scheduler::unblock_thread_at(tx_idx, Some(tx_gen), |e| {
-                                            e.tcb.reply_thread == Some(server_idx)
+                                            e.tcb.reply_server == Some(server_idx)
                                         });
                                         return u64::MAX;
                                     }
@@ -4582,7 +4610,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                         {
                                             crate::ipc::reply_wait::begin(
                                                 &mut tcb.state,
-                                                &mut tcb.reply_thread,
+                                                &mut tcb.reply_server,
                                                 server_idx,
                                             );
                                             true
@@ -4630,7 +4658,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     });
                                 }
                                 scheduler::unblock_thread_at(tx_idx, Some(tx_gen), |e| {
-                                    e.tcb.reply_thread == Some(server_idx)
+                                    e.tcb.reply_server == Some(server_idx)
                                 });
                                 if copyout_failed {
                                     SYS_ERR_IPC_COPYOUT
@@ -4644,14 +4672,16 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     next_idx
                                 );
                                 scheduler::unblock_thread_at(tx_idx, Some(tx_gen), |e| {
-                                    e.tcb.reply_thread == Some(server_idx)
+                                    e.tcb.reply_server == Some(server_idx)
                                 });
                                 u64::MAX
                             }
                         }
                     } else {
                         scheduler::with_tcb_mut(server_idx, |tcb| {
-                            // L15-IPC gap (lane-06 -smp 4 evidence): every
+                            // L15-IPC gap — lane-06 (-smp 4 stallwatch
+                            // evidence) and lane-07 (reply-pin split)
+                            // independently landed this same drain: every
                             // other wait-queue park drains wait-instance
                             // residue before the state write — `ep.send`,
                             // `ep.receive`, and the arch fastpath all call
@@ -4666,7 +4696,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             // stallwatch gate as every registry CALL (init
                             // LOOKUP polls AND the l07-svc REGISTER retries)
                             // expiring in BlockedOnSend with the server
-                            // still state-parked but queue-absent.
+                            // still state-parked but queue-absent. The drain
+                            // also drops caller-side `reply_server` residue
+                            // a nested SYS_CALL left armed, while the
+                            // just-consumed `reply_thread` pin stays
+                            // (take() already ran).
                             tcb.begin_ipc_wait();
                             tcb.state = ThreadState::BlockedOnReceive;
                         });
@@ -4675,7 +4709,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         });
 
                         scheduler::unblock_thread_at(tx_idx, Some(tx_gen), |e| {
-                            e.tcb.reply_thread == Some(server_idx)
+                            e.tcb.reply_server == Some(server_idx)
                         });
                         if !arm_ipc_timeout_from_frame(frame) {
                             // The recv-queue link is already swept by the
@@ -4884,7 +4918,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     {
                                         crate::ipc::reply_wait::begin(
                                             &mut tcb.state,
-                                            &mut tcb.reply_thread,
+                                            &mut tcb.reply_server,
                                             server_idx,
                                         );
                                         true
@@ -5125,7 +5159,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 {
                                     crate::ipc::reply_wait::begin(
                                         &mut tcb.state,
-                                        &mut tcb.reply_thread,
+                                        &mut tcb.reply_server,
                                         server_idx,
                                     );
                                     true
@@ -5918,7 +5952,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             Ok(v) => v,
                             Err(_) => return u64::MAX,
                         };
-                        let supported = feats & ((1u64 << 32) | (1u64 << 33));
+                        // The accept mask is device-class policy: blk (and
+                        // every non-net device) keeps VERSION_1|IOMMU_PLATFORM
+                        // only; a virtio-net entry additionally accepts
+                        // MAC|STATUS so the claimer's `SYS_VIRTIO_READ_CFG`
+                        // MAC/link reads carry negotiated truth.
+                        let supported =
+                            feats & crate::virtio::net::claim_feature_mask(&entry.device);
                         if supported & (1u64 << 32) == 0 {
                             return u64::MAX;
                         }
@@ -5997,7 +6037,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 read: (perms_raw & 1) != 0,
                 write: (perms_raw & 2) != 0,
             };
-            if entry.authority.authorize(vaddr, len, perms).is_err() {
+            if let Err(err) = entry.authority.authorize(vaddr, len, perms) {
+                crate::serial_println!(
+                    "[SYSCALL] DMA_MAP: entry authority rejected vaddr {:#x} len {:#x} ({:?})",
+                    vaddr,
+                    len,
+                    err
+                );
                 return u64::MAX;
             }
             // T6: validate alignment, translate every page in the caller's VSpace,
@@ -6012,7 +6058,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             }
             let vspace_root = match current_vspace_root() {
                 Ok(r) => r,
-                Err(_) => return u64::MAX,
+                Err(_) => {
+                    crate::serial_println!("[SYSCALL] DMA_MAP: caller has no vspace root");
+                    return u64::MAX;
+                }
             };
             // L13-2: no walk pin needed - the caller's own VSpace is
             // CPU-affine and thread-referenced for the whole syscall.
@@ -6162,6 +6211,82 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     u64::MAX
                 }
             }
+        }
+        #[cfg(feature = "virtio")]
+        crate::syscall::abi::SYS_VIRTIO_READ_CFG => {
+            // Lane-08 round-5 (netd seam): RDI = VirtioDevice cap (READ),
+            // RSI = device_cfg-relative offset, RDX = width (1|2|4|8).
+            // Read-only device-config facts — the virtio-net claimer
+            // reads its MAC here; a device with no `device_cfg` window
+            // (blk) or a read outside the cap's own extent / the granted
+            // BAR refuses fail-closed.
+            let cap = match lookup_typed_cptr(frame.rdi, CapType::VirtioDevice, CapRights::READ) {
+                Ok(c) => c,
+                Err(_) => return u64::MAX,
+            };
+            let idx = match usize::try_from(cap.object_ref) {
+                Ok(i) => i,
+                Err(_) => return u64::MAX,
+            };
+            if idx >= crate::virtio::handoff::MAX_VIRTIO_DEVICES {
+                return u64::MAX;
+            }
+            let (bar_phys, cfg_off, cfg_len, bar_len) = {
+                let table = crate::virtio::handoff::VIRTIO_DEVICES.lock();
+                match table[idx].as_ref() {
+                    Some(e) if e.active => match e.device.device_cfg {
+                        Some(cfg) => (e.bar_phys, cfg.offset, cfg.length, e.bar_len),
+                        _ => return u64::MAX,
+                    },
+                    _ => return u64::MAX,
+                }
+            };
+            let width = match frame.rdx {
+                1 | 2 | 4 | 8 => frame.rdx,
+                _ => return u64::MAX,
+            };
+            let end = match frame.rsi.checked_add(width) {
+                Some(e) => e,
+                None => return u64::MAX,
+            };
+            if end > u64::from(cfg_len)
+                || !crate::virtio::queue_gate::mmio_within_grant(
+                    u64::from(cfg_off).saturating_add(frame.rsi),
+                    width,
+                    bar_len,
+                )
+            {
+                return u64::MAX;
+            }
+            #[cfg(feature = "pci-program")]
+            {
+                use crate::virtio::transport::mmio;
+                // cfg_off is u32 and rsi+width <= cfg_len was just proven,
+                // so the absolute offset can only overflow the u32 BAR
+                // index space on a corrupt entry — try_from keeps it
+                // fail-closed instead of truncating.
+                let abs = match u64::from(cfg_off)
+                    .checked_add(frame.rsi)
+                    .and_then(|a| u32::try_from(a).ok())
+                {
+                    Some(a) => a,
+                    None => return u64::MAX,
+                };
+                let v = match width {
+                    1 => mmio::read_bar8(bar_phys, abs).map(u64::from),
+                    2 => mmio::read_bar16(bar_phys, abs).map(u64::from),
+                    4 => mmio::read_bar32(bar_phys, abs).map(u64::from),
+                    _ => mmio::read_bar64(bar_phys, abs),
+                };
+                return match v {
+                    Ok(v) => v,
+                    Err(_) => u64::MAX,
+                };
+            }
+            // `pci-program` compiled out — no BAR surface exists; fail
+            // closed rather than fabricate a config byte.
+            #[cfg(not(feature = "pci-program"))]
+            u64::MAX
         }
         #[cfg(all(feature = "virtio", feature = "pci-program"))]
         crate::syscall::abi::SYS_VIRTIO_ROUNDTRIP_RESULT => virtio_roundtrip_result(frame),
@@ -6734,6 +6859,53 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 _ => u64::MAX,
             }
         }
+        crate::syscall::abi::SYS_GET_RANDOM => {
+            // Lane-08 virtio-rng surface: RDI = user dst, RSI = len,
+            // RDX = flags. Returns bytes copied (drain semantics — a
+            // byte is served at most once). No cap required — the
+            // bytes are device entropy the kernel owns; this only
+            // makes them reachable from ring 3.
+            if !crate::entropy::get_random_flags_ok(frame.rdx) {
+                crate::serial_println!("[SYSCALL] SYS_GET_RANDOM: unknown flags");
+                return u64::MAX;
+            }
+            // Refill hook: an empty pool on a `virtio-rng` build posts
+            // one fresh device request through the retained queue —
+            // real entropy, bounded poll, 0 on any refusal. Without
+            // the feature this compiles to nothing and an empty pool
+            // simply returns 0.
+            #[cfg(feature = "virtio-rng")]
+            {
+                if crate::entropy::ENTROPY_POOL.available() == 0 {
+                    let _ = crate::virtio::rng_boot::refill_pool();
+                }
+            }
+            let mut total: u64 = 0;
+            let mut remaining = crate::entropy::get_random_len(frame.rsi);
+            let mut dst = frame.rdi;
+            let mut kbuf = [0u8; crate::entropy::ENTROPY_POOL_SIZE];
+            let mut err = false;
+            while remaining > 0 {
+                let want = core::cmp::min(remaining, kbuf.len());
+                let n = crate::entropy::ENTROPY_POOL.read(&mut kbuf[..want]);
+                if n == 0 {
+                    break;
+                }
+                if crate::mm::usercopy::copy_to_user(dst, &kbuf[..n]).is_err() {
+                    err = true;
+                    break;
+                }
+                dst += n as u64;
+                total += n as u64;
+                remaining -= n;
+            }
+            if err {
+                crate::serial_println!("[SYSCALL] SYS_GET_RANDOM: bad user range");
+                return u64::MAX;
+            }
+            total
+
+        }
         _ => {
             crate::serial_println!("[SYSCALL] Unknown syscall: {}", syscall_num);
             u64::MAX // -1
@@ -7040,33 +7212,40 @@ fn dma_map_and_record(
     use crate::virtio::handoff::{record_window, DmaWindow};
     let domain = match crate::virtio::handoff::with_entry(handle, |e| e.iommu_domain) {
         Some(Some(d)) => d,
-        _ => return u64::MAX,
+        _ => {
+            crate::serial_println!("[SYSCALL] DMA_MAP: entry has no iommu domain");
+            return u64::MAX;
+        }
     };
-    if crate::iommu::map_domain_iova(
+    if let Err(err) = crate::iommu::map_domain_iova(
         domain,
         crate::iommu::Iova(vaddr),
         crate::iommu::Hpa(hpa),
         len,
         perms,
-    )
-    .is_err()
-    {
+    ) {
+        crate::serial_println!(
+            "[SYSCALL] DMA_MAP: map_domain_iova iova={:#x} hpa={:#x} len={:#x} -> {:?}",
+            vaddr,
+            hpa,
+            len,
+            err
+        );
         return u64::MAX;
     }
     // Per-device window limit: a live window may already be recorded for
     // this device. If recording is refused, roll the hardware mapping back
     // (unmap + IOTLB flush) so no device-visible translation exists that
     // the single-slot record cannot describe — map and record are atomic.
-    if record_window(
+    if let Err(err) = record_window(
         handle,
         DmaWindow {
             iova: vaddr,
             hpa,
             len,
         },
-    )
-    .is_err()
-    {
+    ) {
+        crate::serial_println!("[SYSCALL] DMA_MAP: record_window refused ({:?})", err);
         let _ = crate::iommu::unmap_domain_iova(domain, crate::iommu::Iova(vaddr), len);
         let _ = crate::iommu::flush_domain_iotlb();
         return u64::MAX;

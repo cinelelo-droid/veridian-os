@@ -50,6 +50,20 @@ pub const BOOTSTRAP_ROOT_INTERRUPT_SLOT: u64 = 3;
 pub const BOOTSTRAP_ROOT_MMIO_RESERVED_SLOT: u64 = 20;
 /// Dedicated RAM Untyped for frame-heavy validation paths.
 pub const BOOTSTRAP_ROOT_FRAME_UNTYPED_SLOT: u64 = 23;
+/// Dedicated RAM Untyped for the dynamic-spawn pool (lane-09 cycle
+/// model): every mortal object `spawn_component` carves — child CNode,
+/// endpoints, scratch frame, banked component pages — draws on this
+/// pool. When the last generation is fully reaped and no registry
+/// object still names it as parent, `SYS_UNTYPED_RESET` zeroes its
+/// watermark and the next spawn cycle gets a fresh pool. Row TCBs do
+/// NOT come from here: TCB objects are scheduler-pinned forever, so
+/// they are charged once-per-boot to the slot-23 frame untyped
+/// (bounded by row count, never by cycle count).
+///
+/// Slot 19 sits in the kernel-reserved bootstrap region (init claims
+/// 4..=16, the Phase-7 IoMem fixture transiently claims 22); it is a
+/// wire contract — do not renumber.
+pub const BOOTSTRAP_ROOT_SPAWN_UNTYPED_SLOT: u64 = 19;
 /// Global Policy manager capability.
 pub const BOOTSTRAP_ROOT_POLICY_SLOT: u64 = 30;
 
@@ -105,6 +119,12 @@ pub const VIRTIO_BLK_IRQ_TOKEN: u64 = 11;
 pub const VIRTIO_NET_IRQ_TOKEN: u64 = 12;
 /// Broker-issued MMIO/device capability (virtio driver agent).
 pub const CHILD_CSPACE_VIRTIO_DEVICE_SLOT: u64 = 320;
+/// `SYS_VIRTIO_BIND` device-handle space — `r10` is a raw
+/// `VIRTIO_DEVICES` table index (`kernel::virtio::handoff::
+/// MAX_VIRTIO_DEVICES` = 4). The blk driver binds handle 0; the
+/// virtio-net claimer's loader scans 0..4 so the first successful bind
+/// is the net entry (an already-claimed entry refuses).
+pub const MAX_VIRTIO_BIND_HANDLES: u64 = 4;
 /// First slot of the LLM worker TCB window (worker provisioning).
 pub const CHILD_CSPACE_LLM_WORKER_TCB_BASE_SLOT: u64 = 256;
 /// First slot of the LLM worker start-notification window.

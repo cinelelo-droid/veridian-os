@@ -211,6 +211,85 @@ pub const D3_VFS_APPEND: u64 = 0x4D;
 /// [`D3_OP_ERR`]/[`D3_OP_DONE`]. While unmounted the server replies
 /// [`D3_OP_ERR`] — fail-closed.
 pub const D3_VFS_VSTAT: u64 = 0x4E;
+/// Client → `vfs` server: the COMMIT message of a rename request —
+/// words `[op, name0..name3, len]` (the [`D3_VFS_APPEND`] word shape:
+/// the SOURCE name at words 1..5 in the 32-byte ServiceName encoding,
+/// the staged destination-name byte length at word5). The client first
+/// SENDs one [`D3_VFS_WCHUNK`] whose payload is the raw destination
+/// name (`len` bytes, `1..=32` — the ServiceName wire name bound; a
+/// longer commit would mint a name no name-addressed op could ever
+/// reach again, and one chunk always carries the bound whole),
+/// exactly like a write/append stream;
+/// on this commit the server calls the transport's rename backend,
+/// which rewrites the entry's inline name field in the candidate
+/// superblock and persists it through the provider BEFORE the mounted
+/// table commits — the CREATE/DELETE/APPEND ordering. Rename is a
+/// pure metadata op: no extent moves, no handle re-indexes (the
+/// entry's table slot is stable), and monotone tail allocation is
+/// untouched — nothing is consumed and nothing is abandoned, which a
+/// copy+delete emulation could never honestly claim (the abandoned
+/// source extent stays inside the high-water forever). Success
+/// replies ONE 8-word tagged message `[D3_VFS_RENAME, 1, byte_len,
+/// file_type, writable, 0, 0, 0]` — the [`D3_VFS_STAT`] reply shape
+/// reporting the RENAMED entry; a source-name miss, a destination
+/// name already present (the flat layout's create-time uniqueness
+/// carried into rename — there is no POSIX replace), a bad
+/// destination name (empty, over-long, non-ASCII, '/'-carrying), an
+/// out-of-stage/coverage-broken stream, or a device write failure
+/// replies [`D3_OP_ERR`]. While unmounted the server replies
+/// [`D3_OP_ERR`] — fail-closed.
+pub const D3_VFS_RENAME: u64 = 0x4F;
+/// [`D3_VFS_RENAME`] request word6 flag bit0: REPLACE. Without the bit
+/// an already-resolving destination name refuses [`D3_OP_ERR`] — the
+/// flat layout's create uniqueness, the pre-extension behaviour. With
+/// it the commit is a rename-over: the destination entry is removed
+/// and the source entry renamed inside ONE candidate superblock
+/// persisted through the provider, so the pair mutation is atomic at
+/// the directory's write granularity — a single-sector commit, never
+/// the delete+create window a client-side emulation would carry (a
+/// crash there could strand the destination name while the source
+/// kept its old name). The removed entry's extent is abandoned — the
+/// layout carries no free-space map — and a live handle ON the
+/// destination still refuses [`D3_OP_ERR`] (it would alias a shifted
+/// entry, the DELETE gate); handles after the removed slot re-index
+/// with the compaction.
+pub const D3_VFS_RENAME_REPLACE: u64 = 0x1;
+
+/// Client → `vfs` server: the COMMIT message of a rewrite stream —
+/// words `[op, name0..name3, len]` (the [`D3_VFS_APPEND`] word shape:
+/// the 32-byte ServiceName at words 1..5, the staged payload length
+/// at word5). The client first SENDs `ceil(len / D3_CHUNK_BYTES)`
+/// [`D3_VFS_WCHUNK`] messages filling the write stage — the staged
+/// bytes ARE the entry's whole new content, so `len` is both the new
+/// declared `byte_len` and the payload length. On this commit the
+/// server calls the transport's rewrite backend — the in-place
+/// answer to the truncate gap the fixed layout documented: the
+/// candidate table's `byte_len` resizes to `len` (a shrink frees
+/// nothing the layout can express — there is no free-space map, so
+/// released tail sectors stay abandoned inside the allocation
+/// high-water exactly like a deleted extent; a grow must satisfy the
+/// APPEND intersection and recorded-device-extent bounds and its
+/// newly claimed sectors are zero-filled before the table moves),
+/// the candidate superblock persists through the provider BEFORE the
+/// mounted table commits — the shrink-first ordering — and only then
+/// does the staged payload land at file offset 0 through the WRITE
+/// path's span writer. Ordering consequence (the documented crash
+/// window): between the persist and the last payload sector a shrunk
+/// file reads as the truncation of its own old content and a grown
+/// file reads as old prefix + zeros — bounded stale reads of the
+/// file's own former bytes, never another entry's bytes and never a
+/// torn length. A `len` of 0 is a real truncate-to-empty. Live
+/// handles observe the new `byte_len` at their next op (the POSIX
+/// truncate visibility rule): a parked offset past the new length
+/// reads EOF and writes refuse the ceiling. Success replies ONE
+/// 8-word tagged message `[D3_VFS_TRUNCATE, 1, byte_len, file_type,
+/// writable, 0, 0, 0]` — the [`D3_VFS_STAT`] reply shape reporting
+/// the RESIZED entry; a name miss, read-only entry, a `len` past
+/// [`D3_VFS_CREATE_MAX_BYTES`], an out-of-stage/coverage-broken
+/// stream, an extent-collision or device-extent refusal on a grow,
+/// or a device write failure replies [`D3_OP_ERR`]. While unmounted
+/// the server replies [`D3_OP_ERR`] — fail-closed.
+pub const D3_VFS_TRUNCATE: u64 = 0x50;
 
 /// Bound on [`D3_VFS_CREATE`]'s declared byte length — the write-stage
 /// geometry: a created file's whole extent always fits one commit
@@ -342,6 +421,8 @@ mod tests {
             D3_VFS_DELETE,
             D3_VFS_APPEND,
             D3_VFS_VSTAT,
+            D3_VFS_RENAME,
+            D3_VFS_TRUNCATE,
         ];
         for (i, a) in ops.iter().enumerate() {
             for b in &ops[i + 1..] {

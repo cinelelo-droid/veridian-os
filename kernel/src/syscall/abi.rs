@@ -206,7 +206,53 @@ pub const STALLWATCH_OP_STATUS: u64 = 0;
 pub const STALLWATCH_OP_ARM: u64 = 1;
 pub const STALLWATCH_OP_DISARM: u64 = 2;
 pub const STALLWATCH_OP_MUTE: u64 = 3;
-pub const STALLWATCH_OP_DUMP: u64 = 4;
+pub const STALLWATCH_OP_DUMP: u64 = 4;// ── Lane-08 virtio-rng entropy surface ──────────────────────────────
+// `SYS_GET_RANDOM` takes the next free slot after `SYS_STALLWATCH` —
+// merging must never renumber a published syscall.
+/// `SYS_GET_RANDOM(dst, len, flags)` — drain the kernel entropy pool
+/// (`crate::entropy::ENTROPY_POOL`) into a user buffer. RDI = user dst,
+/// RSI = len (clamped to `entropy::ENTROPY_POOL_SIZE`), RDX = flags
+/// (none defined — any nonzero value is refused `u64::MAX`). Returns
+/// the number of bytes copied — less than `len` (possibly 0) when the
+/// pool holds less; drain semantics mean each byte is served at most
+/// once. When the pool is empty and the `virtio-rng` device stayed
+/// armed from boot, the dispatch first posts one fresh device request
+/// (`virtio::rng_boot::refill_pool`); absent the device/profile the
+/// pool is simply empty and the return is an honest 0 — never
+/// fabricated bytes. `u64::MAX` on a bad user range or unknown flags.
+/// Cap-free and read-only: the bytes came from a device queue the
+/// kernel owns; this only makes them reachable from ring 3.
+pub const SYS_GET_RANDOM: u64 = 74;
+
+// ── Lane-09 spawn-pool cycle reset ─────────────────────────────────────
+/// `SYS_UNTYPED_RESET(cptr)` — RDI = cptr of an Untyped cap in the
+/// caller's root CNode (must carry WRITE). RAX = 0 on reset; the
+/// untyped's watermark zeroes so the pool's whole range is carvable
+/// again. Gated on object-level emptiness: `SYS_ERR_UNTYPED_BUSY`
+/// while any registry object still carries the untyped's
+/// `ParentRef::Untyped` stamp (a live generation or a retained
+/// residual keeps the pool draining — retry at a later reap edge).
+/// `u64::MAX` on bad cptr / wrong type / missing WRITE / dead cap.
+/// Unlike `SYS_CNODE_REVOKE` the cap itself is preserved — authority
+/// stays installed, only the bump pointer returns to base. Carve and
+/// reset serialize under the same `CAP_SPACE` hold, so a mid-flight
+/// spawn either already owns a live child (busy) or has carved
+/// nothing (the reset stands). First free number after
+/// `SYS_KLOG_READ` — merging must never renumber a published syscall.
+/// Canonical definition: `veridian_shared::syscall_abi`.
+pub const SYS_UNTYPED_RESET: u64 = 75;
+// ── Lane-08 ring-3 virtio-net claimer surface ──
+// `SYS_VIRTIO_READ_CFG` takes the next free slot after `SYS_GET_RANDOM` —
+// merging must never renumber a published syscall.
+/// `SYS_VIRTIO_READ_CFG(cap_cptr, offset, len)` — read `len` bytes
+/// (`1 | 2 | 4 | 8`) at `offset` inside the bound device's `device_cfg`
+/// capability window — the device-owned config facts a `VirtioDevice`
+/// cap holder is entitled to observe (the virtio-net claimer's MAC).
+/// Fail-closed on a missing `device_cfg` cap, a wild width, or an
+/// `(offset + len)` outside the cap `length` / the granted BAR. Read-
+/// only — no device state is written or latched.
+pub const SYS_VIRTIO_READ_CFG: u64 = 76;
+
 
 // ── Lane-07 service liveness ─────────────────────────────────────────
 /// `Tcb::state` probe keyed by TID — `SYS_TCB_STATE(tid)`: RDI = tid →
@@ -276,6 +322,13 @@ pub const SYS_ERR_IPC_PEER_DEAD: u64 = u64::MAX - 10;
 /// current model (MAX_TIMERS >= MAX_THREADS, one deadline per thread);
 /// kept as the honest refusal for any future bound relaxation.
 pub const SYS_ERR_TIMER_EXHAUSTED: u64 = u64::MAX - 11;
+
+// ── LANE-09 spawn-pool reset refusal ───────────────────────────────────
+/// `SYS_UNTYPED_RESET` busy verdict: a live registry object still
+/// carries the untyped's parent stamp — the pool keeps draining until
+/// the last reap lands. Transient; the caller retries at a later reap
+/// edge, never waits inside the syscall.
+pub const SYS_ERR_UNTYPED_BUSY: u64 = u64::MAX - 12;
 
 // ── R0.5 guest-memory map permission flags (Phase 14.2/A2) ─────────────
 #[allow(dead_code)]

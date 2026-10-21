@@ -462,6 +462,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "virtio-net-claimer"
+version = "0.1.0"
+dependencies = [
+ "libveridian",
+ "veridian-shared",
+]
+
+[[package]]
 name = "vision_agent"
 version = "0.1.0"
 dependencies = [

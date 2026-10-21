@@ -83,6 +83,7 @@
 //! | `SYS_VIRTIO_DMA_UNMAP`ᶻ | cap_cptr | iova | len | — | — | — | — | 0 / DENIEDⁱ / UNSUPPORTEDⁱ / MAX |
 //! | `SYS_VIRTIO_BIND`ᶻ | cnode_cptr | slot | auth_cptr | handle | — | — | — | 0 / MAX |
 //! | `SYS_VIRTIO_ROUNDTRIP_RESULT`ᶻ | cap_cptr | verdict | used_idx | checksum | — | — | — | 0 / MAX |
+//! | `SYS_VIRTIO_READ_CFG`ᶻ | cap_cptr | offset | width(1|2|4|8) | — | — | — | — | value / MAX |
 //! | `SYS_PROCESS_EXIT` | — | — | — | — | — | — | — | never / MAX |
 //! | `SYS_VM_CREATE` | auth_cptr | dest_cn | dest_slot | backend_hint | — | — | — | backend / MAX |
 //! | `SYS_VCPU_CREATE` | vm_cptr | dest_cn | dest_slot | — | — | — | — | idx / MAX |
@@ -332,6 +333,28 @@ pub const SYS_VSPACE_DESTROY: u64 = 70;
 /// dead letter, so the lookup tombstones it instead of resolving).
 pub const SYS_TCB_STATE: u64 = 71;
 
+// ── Lane-09 spawn-pool cycle reset ─────────────────────────────────────
+/// `SYS_UNTYPED_RESET(cptr)` — RDI = cptr of an Untyped cap in the
+/// caller's root CNode (must carry WRITE). RAX = 0 on reset; the
+/// untyped's watermark zeroes so the pool's whole range is carvable
+/// again. The reset is gated on object-level emptiness: it answers
+/// `SYS_ERR_UNTYPED_BUSY` while ANY registry object still carries the
+/// untyped's `ParentRef::Untyped` stamp — a live spawn generation (or
+/// a retained reclaim residual) keeps the pool draining, and the
+/// caller retries at the next reap edge. `u64::MAX` on a bad cptr,
+/// non-Untyped type, missing WRITE right, or a dead/recycled cap.
+///
+/// Unlike `SYS_CNODE_REVOKE` this keeps the cap itself installed —
+/// authority is preserved, only the bump pointer returns to base. The
+/// carve/reset ordering is race-free: `retype` and the reset check run
+/// under the same `CAP_SPACE` hold, so a mid-flight spawn either
+/// already holds a live child (busy) or has carved nothing (the reset
+/// stands and its next carve just consumes the fresh watermark).
+///
+/// Allocated at the first free number after `SYS_KLOG_READ` — merging
+/// must never renumber a published syscall.
+pub const SYS_UNTYPED_RESET: u64 = 75;
+
 // ── Lane-01 diagnostics surface ────────────────────────────────────────
 // `SYS_KLOG_READ` takes the first free slot after lane-owned 70/71 —
 // merging must never renumber a published syscall.
@@ -375,7 +398,34 @@ pub const STALLWATCH_OP_STATUS: u64 = 0;
 pub const STALLWATCH_OP_ARM: u64 = 1;
 pub const STALLWATCH_OP_DISARM: u64 = 2;
 pub const STALLWATCH_OP_MUTE: u64 = 3;
-pub const STALLWATCH_OP_DUMP: u64 = 4;
+pub const STALLWATCH_OP_DUMP: u64 = 4;// ── Lane-08 virtio-rng entropy surface ──────────────────────────────
+// `SYS_GET_RANDOM` takes the next free slot after `SYS_STALLWATCH` —
+// merging must never renumber a published syscall.
+/// `SYS_GET_RANDOM(dst, len, flags)` — drain the kernel entropy pool
+/// (`crate::entropy::ENTROPY_POOL`) into a user buffer. RDI = user dst,
+/// RSI = len (clamped to `entropy::ENTROPY_POOL_SIZE`), RDX = flags
+/// (none defined — any nonzero value is refused `u64::MAX`). Returns
+/// the number of bytes copied — less than `len` (possibly 0) when the
+/// pool holds less; drain semantics mean each byte is served at most
+/// once. When the pool is empty and the `virtio-rng` device stayed
+/// armed from boot, the dispatch first posts one fresh device request
+/// (`virtio::rng_boot::refill_pool`); absent the device/profile the
+/// pool is simply empty and the return is an honest 0 — never
+/// fabricated bytes. `u64::MAX` on a bad user range or unknown flags.
+/// Cap-free and read-only: the bytes came from a device queue the
+/// kernel owns; this only makes them reachable from ring 3.
+pub const SYS_GET_RANDOM: u64 = 74;
+
+// `SYS_VIRTIO_READ_CFG` takes the next free slot after `SYS_GET_RANDOM` —
+// merging must never renumber a published syscall.
+/// `SYS_VIRTIO_READ_CFG(cap_cptr, offset, len)` — read `len` bytes
+/// (`1 | 2 | 4 | 8`) at `offset` inside the bound device’s `device_cfg`
+/// capability window — the device-owned config facts a `VirtioDevice`
+/// cap holder is entitled to observe (the virtio-net claimer’s MAC).
+/// Fail-closed on a missing `device_cfg` cap, a wild width, or an
+/// `(offset + len)` outside the cap `length` / the granted BAR. Read-
+/// only — no device state is written or latched.
+pub const SYS_VIRTIO_READ_CFG: u64 = 76;
 
 /// `SYS_VM_CREATE` backend hint / return encodings.
 pub const VM_BACKEND_AUTO: u64 = 0;
@@ -456,6 +506,13 @@ pub const SYS_ERR_IPC_PEER_DEAD: u64 = u64::MAX - 10;
 /// current model (MAX_TIMERS >= MAX_THREADS, one deadline per thread);
 /// kept as the honest refusal for any future bound relaxation.
 pub const SYS_ERR_TIMER_EXHAUSTED: u64 = u64::MAX - 11;
+
+// ── LANE-09 spawn-pool reset refusal ───────────────────────────────────
+/// `SYS_UNTYPED_RESET` busy verdict: at least one live registry object
+/// still carries the untyped's parent stamp — the pool keeps draining
+/// until the last reap lands. Transient and honest: the caller retries
+/// at a later reap edge, never waits inside the syscall.
+pub const SYS_ERR_UNTYPED_BUSY: u64 = u64::MAX - 12;
 
 // ── R0.5 guest-memory map permission flags (Phase 14.2/A2) ─────────────
 pub const GMAP_PERM_READ: u64 = 1 << 0;

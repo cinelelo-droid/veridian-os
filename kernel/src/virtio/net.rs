@@ -98,6 +98,23 @@ pub fn negotiate_net_features(offered: u64) -> Result<u64, NetFeatureError> {
     Ok(accepted)
 }
 
+/// Feature-accept mask `SYS_VIRTIO_SET_STATUS` may write for a ring-3
+/// session on `device` (lane-08 round-5). Non-net devices keep the
+/// transport-only pair (VERSION_1 | IOMMU_PLATFORM) the blk claimer was
+/// proven against; a virtio-net device additionally accepts MAC|STATUS
+/// — the bits whose config-window reads
+/// (`SYS_VIRTIO_READ_CFG`: MAC at device_cfg+0..6, link status at +6..8)
+/// are the claimer's ownership evidence. Nothing outside
+/// NET_DRIVER_FEATURE_MASK can ever be accepted — offloads the
+/// MVP never fills would silently corrupt frames.
+pub const fn claim_feature_mask(device: &VirtioPciDevice) -> u64 {
+    if is_virtio_net(device) {
+        NET_DRIVER_FEATURE_MASK
+    } else {
+        VIRTIO_F_VERSION_1 | VIRTIO_F_IOMMU_PLATFORM
+    }
+}
+
 // ── Kernel DMA-window layout ────────────────────────────────────────────────
 //
 // One contiguous PMM block (order `NET_DMA_ORDER` = 16 KiB) holds both

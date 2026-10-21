@@ -31,7 +31,14 @@ mod tests {
 
     #[test]
     fn success_reports_have_one_complete_line_and_preserve_the_tail() {
-        for name in ["registry", "llm_agent", "vision_agent", "virtio_blk_driver", "vfs_server"] {
+        for name in [
+            "registry",
+            "llm_agent",
+            "vision_agent",
+            "virtio_blk_driver",
+            "vfs_server",
+            "virtio_net_claimer",
+        ] {
             let mut buffer = [0xA5; 128];
             let line = format_spawn_report(&mut buffer, name, Ok(())).unwrap();
             let length = line.len();

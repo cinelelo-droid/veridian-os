@@ -213,6 +213,13 @@ mod tests {
         let send_frame3 = tcb(3, |t| t.syscall_frame) as *mut SyscallFrame;
 
         let mut woken: heapless::Vec<PoppedPeer, MAX_THREADS> = heapless::Vec::new();
+        // Lane-07 (reply-pin split): seed a stale caller-side reply pin
+        // on waiter 2 — the drain must consume it (wait-instance
+        // residue), while a server-side `reply_thread` obligation is
+        // left untouched.
+        tcb(2, |t| t.reply_server = Some(9));
+        tcb(3, |t| t.reply_thread = Some(9));
+
         let n = ep.object_dead_drain(SYS_ERR_IPC_PEER_DEAD, &mut woken);
         assert_eq!(n, 2, "both senders collected for wake");
         assert_eq!(woken.len(), 2);
@@ -226,7 +233,12 @@ mod tests {
         assert_eq!(tcb(3, |t| t.pending_send_error), Some(SYS_ERR_IPC_PEER_DEAD));
         assert_eq!(frame_rax(send_frame2), SYS_ERR_IPC_PEER_DEAD);
         assert_eq!(frame_rax(send_frame3), SYS_ERR_IPC_PEER_DEAD);
-        assert_eq!(tcb(2, |t| t.reply_thread), None);
+        assert_eq!(tcb(2, |t| t.reply_server), None, "wait-instance pin drained");
+        assert_eq!(
+            tcb(3, |t| t.reply_thread),
+            Some(9),
+            "owed-reply obligation survives the unrelated endpoint's drain"
+        );
 
         // Queues die with the object — no link survives.
         assert_eq!(ep.send_head(), None);
@@ -275,7 +287,7 @@ mod tests {
 
         assert_eq!(frame_rax(recv_frame), SYS_ERR_IPC_PEER_DEAD);
         assert_eq!(tcb(1, |t| t.pending_send_error), None);
-        assert_eq!(tcb(1, |t| t.reply_thread), None);
+        assert_eq!(tcb(1, |t| t.reply_server), None);
         assert_eq!(ep.recv_head(), None);
         assert_eq!(links(1), (None, None));
         assert_eq!(ep.last_receiver(), None, "server mark cleared with the object");

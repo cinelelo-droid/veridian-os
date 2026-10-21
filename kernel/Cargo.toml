@@ -99,6 +99,12 @@ storage-d1 = ["pci-program"]
 # readout, ARP tx -> bounded rx poll). Default off — only the `virtio-net`
 # QEMU profile supplies the device.
 virtio-net = ["pci-program"]
+# Lane-08 virtio-rng (round-5): kernel-side virtio-rng bring-up (probe,
+# broker grant, VT-d domain 3 + context for the rng BDF, single request
+# queue, one posted descriptor -> bounded used-ring poll -> kernel
+# entropy pool + SYS_GET_RANDOM surface). Default off — only the
+# `virtio-rng` QEMU profile supplies the device.
+virtio-rng = ["pci-program"]
 hypervisor-common = []
 # Phase 5: Guest Control Protocol no_std port (wire + state). Dependency-free;
 # transport + inprocess remain userland. Sealed source: b82993ae.
@@ -264,6 +270,23 @@ lane09-timer-queue-probe = []
 # lane09-spawn-rollback-probe, which pairs kernel + init features). The
 # kernel itself compiles no code for it.
 lane09-heap-oom-probe = []
+
+# LANE-09 frame-untyped exhaustion evidence passthrough: the scripted
+# spawn/reap drain loop lives in init (init feature of the same name);
+# accepted on the kernel build so the create-disk -KernelFeatures string
+# validates for both crates. The kernel compiles no code for it.
+lane09-untyped-drain-probe = []
+
+# LANE-09 vspace-teardown PMM-conservation evidence (the audit's leak
+# question): mm/vspace_cycle_probe.rs runs once right after the
+# shared-frame inits and cycles the real create_new_vspace + map_page +
+# destroy_vspace 8 times — the PMM free-frame counter must return to
+# baseline exactly after every cycle (drift down = leaked leaf/table,
+# drift up = a kernel-shared frame wrongly reclaimed). QEMU gate:
+# -Markers lane09-vspace-cycle -KernelFeatures
+# lane09-vspace-cycle-probe. Kernel-only feature; default off,
+# production boots carry no probe code.
+lane09-vspace-cycle-probe = []
 
 [dependencies]
 veridian-shared = { path = "../shared" }

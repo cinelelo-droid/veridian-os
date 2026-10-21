@@ -4,6 +4,13 @@ use veridian_shared::syscall_abi::*;
 // -- Local constants --
 pub(crate) const CPTR_BOOTSTRAP_UNTYPED: u64 = veridian_shared::slot_layout::BOOTSTRAP_ROOT_UNTYPED_SLOT;
 pub(crate) const CPTR_FRAME_UNTYPED: u64 = veridian_shared::slot_layout::BOOTSTRAP_ROOT_FRAME_UNTYPED_SLOT;
+/// LANE-09 spawn-pool cycle model: the dedicated reset-capable untyped
+/// every `spawn_component` mortal object carves from. When the last
+/// generation is reaped, `SYS_UNTYPED_RESET` zeroes its watermark and
+/// the next cycle gets a fresh 4 MiB (frameut.rs shadows it; slot 23
+/// keeps the non-resettable misc/one-off consumers — and the row TCBs,
+/// which are immortal and would pin the reset check forever).
+pub(crate) const CPTR_SPAWN_UNTYPED: u64 = veridian_shared::slot_layout::BOOTSTRAP_ROOT_SPAWN_UNTYPED_SLOT;
 pub(crate) const CPTR_IPC_ENDPOINT: u64 = 11;
 pub(crate) const CPTR_AUX_CNODE: u64 = 16;
 pub(crate) const CPTR_AUX_FRAME: u64 = 4;
@@ -33,7 +40,13 @@ pub(crate) const CROSS_CMD_UNMAP_SHARE: u64 = 4;
 pub(crate) const CROSS_RESP_MAGIC: u64 = 0x4352_4F53_535F_5245;
 pub(crate) const ENABLE_EXPERIMENTAL_MULTI_PROCESS_TEST: bool =
     cfg!(feature = "experimental-multiprocess");
-pub(crate) const CPTR_ECHO_ENDPOINT: u64 = 32;
+// Lane-07: moved off slot 32 — `AGENT_MEM_UNTYPED_SLOTS` (shared ABI,
+// `syscall_abi.rs`) installed its sixth agent-memory untyped there
+// (96c156ea98), so `SYS_RETYPE` into 32 now fails `destination slot
+// already occupied`. 44 sits in the free band between the echo
+// code-frame block (35 + ECHO_CODE_MAX_PAGES=8 → 35..=42) and the
+// registry block at 51.
+pub(crate) const CPTR_ECHO_ENDPOINT: u64 = 44;
 pub(crate) const CPTR_ECHO_TCB: u64 = 33;
 pub(crate) const CPTR_ECHO_CSPACE_ROOT: u64 = 34;
 pub(crate) const CPTR_ECHO_CODE_FRAME_BASE: u64 = 35;
@@ -336,12 +349,11 @@ pub(crate) fn retype_endpoint(dest_cptr: u64) -> u64 {
 }
 
 /// Lane-03 (spawn-srv): source-parameterized endpoint retype. The
-/// dynamic-spawn path draws objects from `CPTR_FRAME_UNTYPED` (the
-/// dedicated frame pool still has headroom after the bootstrap untyped
-/// reaches its watermark); boot-time services keep the bootstrap
-/// variant above.
+/// dynamic-spawn path draws objects from `CPTR_SPAWN_UNTYPED` (the
+/// reset-capable dedicated spawn pool — its shadow lives in
+/// `frameut.rs`); boot-time services keep the bootstrap variant above.
 pub(crate) fn retype_endpoint_from(source_cptr: u64, dest_cptr: u64) -> u64 {
-    unsafe {
+    let rc = unsafe {
         syscall(
             SYS_RETYPE,
             source_cptr,
@@ -350,7 +362,11 @@ pub(crate) fn retype_endpoint_from(source_cptr: u64, dest_cptr: u64) -> u64 {
             ENDPOINT_SIZE_BITS as u64,
             1,
         )
+    };
+    if rc != u64::MAX && source_cptr == CPTR_SPAWN_UNTYPED {
+        crate::frameut::note_carve(ENDPOINT_SIZE_BITS);
     }
+    rc
 }
 
 pub(crate) fn retype_cnode_into(dest_cptr: u64, radix_bits: u64) -> u64 {
@@ -360,7 +376,7 @@ pub(crate) fn retype_cnode_into(dest_cptr: u64, radix_bits: u64) -> u64 {
 /// Lane-03 (spawn-srv): source-parameterized cnode retype (see
 /// `retype_endpoint_from`).
 pub(crate) fn retype_cnode_from_into(source_cptr: u64, dest_cptr: u64, radix_bits: u64) -> u64 {
-    unsafe {
+    let rc = unsafe {
         syscall(
             SYS_RETYPE,
             source_cptr,
@@ -369,7 +385,11 @@ pub(crate) fn retype_cnode_from_into(source_cptr: u64, dest_cptr: u64, radix_bit
             radix_bits,
             1,
         )
+    };
+    if rc != u64::MAX && source_cptr == CPTR_SPAWN_UNTYPED {
+        crate::frameut::note_carve(radix_bits as u8);
     }
+    rc
 }
 
 pub(crate) fn retype_cnode() -> u64 {
@@ -423,6 +443,16 @@ pub(crate) fn cnode_move(source_cptr: u64, dest_cnode_cptr: u64, dest_slot: u64)
 
 pub(crate) fn cnode_revoke(target_cptr: u64) -> u64 {
     unsafe { syscall(SYS_CNODE_REVOKE, target_cptr, 0, 0, 0, 0) }
+}
+
+/// LANE-09 spawn-pool cycle reset: ask the kernel to zero `cptr`'s
+/// untyped watermark. Returns 0 on reset (the caller then mirrors it
+/// via `frameut::note_reset`), `SYS_ERR_UNTYPED_BUSY` while a live
+/// registry object still parents on the pool (transient — retry at a
+/// later reap edge), `u64::MAX` on a real refusal. The cap itself is
+/// never removed — authority survives, only the bump pointer resets.
+pub(crate) fn untyped_reset(cptr: u64) -> u64 {
+    unsafe { syscall(SYS_UNTYPED_RESET, cptr, 0, 0, 0, 0) }
 }
 
 pub(crate) fn sys_signal(notif_cptr: u64, bits: u64) -> u64 {
@@ -526,7 +556,7 @@ pub(crate) fn retype_frame_4k_into(dest_cptr: u64) -> u64 {
 }
 
 pub(crate) fn retype_frame_4k_from_into(source_cptr: u64, dest_cptr: u64) -> u64 {
-    unsafe {
+    let rc = unsafe {
         syscall(
             SYS_RETYPE,
             source_cptr,
@@ -535,7 +565,11 @@ pub(crate) fn retype_frame_4k_from_into(source_cptr: u64, dest_cptr: u64) -> u64
             FRAME_4K_SIZE_BITS as u64,
             1,
         )
+    };
+    if rc != u64::MAX && source_cptr == CPTR_SPAWN_UNTYPED {
+        crate::frameut::note_carve(FRAME_4K_SIZE_BITS);
     }
+    rc
 }
 
 pub(crate) fn retype_frame_4k() -> u64 {
@@ -547,9 +581,12 @@ pub(crate) fn retype_tcb(dest_cptr: u64) -> u64 {
 }
 
 /// Lane-03 (spawn-srv): source-parameterized TCB retype (see
-/// `retype_endpoint_from`).
+/// `retype_endpoint_from`). LANE-09: row TCBs charge
+/// `CPTR_FRAME_UNTYPED` (slot 23) — scheduler-pinned objects can never
+/// leave the resettable spawn pool or `SYS_UNTYPED_RESET`'s
+/// live-children gate would refuse forever.
 pub(crate) fn retype_tcb_from(source_cptr: u64, dest_cptr: u64) -> u64 {
-    unsafe {
+    let rc = unsafe {
         syscall(
             SYS_RETYPE,
             source_cptr,
@@ -558,7 +595,11 @@ pub(crate) fn retype_tcb_from(source_cptr: u64, dest_cptr: u64) -> u64 {
             TCB_SIZE_BITS as u64,
             1,
         )
+    };
+    if rc != u64::MAX && source_cptr == CPTR_SPAWN_UNTYPED {
+        crate::frameut::note_carve(TCB_SIZE_BITS);
     }
+    rc
 }
 
 pub(crate) fn frame_map(frame_cptr: u64, user_vaddr: u64, map_flags: u64) -> u64 {

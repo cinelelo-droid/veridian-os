@@ -370,31 +370,32 @@ mod tests {
     fn loader_spawn_paths_journal_every_allocation_stage() {
         let src = read_src("init/src/loader.rs");
 
-        // The guard exists and is armed in both spawn paths.
+        // The guard exists and is armed in all three spawn paths.
         assert!(src.contains("struct SpawnGuard"), "SpawnGuard type");
         assert!(src.contains("impl Drop for SpawnGuard"), "guard Drop");
         assert!(
-            src.matches("let mut guard = SpawnGuard::new();").count() >= 2,
-            "both spawn_agent and spawn_virtio_driver arm a guard"
+            src.matches("let mut guard = SpawnGuard::new();").count() >= 3,
+            "spawn_agent, spawn_virtio_driver and spawn_net_claimer arm a guard"
         );
         // Every successful spawn commits exactly once, after tcb_start.
         assert_eq!(
             src.matches("guard.tcb_started = true;").count(),
-            2,
+            3,
             "tcb_started marker per spawn path"
         );
-        // Twice for SpawnGuard (spawn_agent + spawn_virtio_driver) plus
-        // once for the DynSpawnGuard dynamic `run` path.
+        // Thrice for SpawnGuard (spawn_agent + spawn_virtio_driver +
+        // spawn_net_claimer) plus once for the DynSpawnGuard dynamic
+        // `run` path.
         assert_eq!(
             src.matches("guard.commit();").count(),
-            3,
+            4,
             "commit() per spawn path"
         );
         // Thread bind journaled before the failable configure stage.
         // DynSpawnGuard journals the same marker on the `run` path.
         assert_eq!(
             src.matches("guard.tcb_bound = true;").count(),
-            3,
+            4,
             "tcb_bound marker per spawn path"
         );
         // VSpace creation journaled (documented residual, reported in the
@@ -402,7 +403,7 @@ mod tests {
         // DynSpawnGuard journals the same marker on the `run` path.
         assert_eq!(
             src.matches("guard.vspace_created = true;").count(),
-            3,
+            4,
             "vspace_created marker per spawn path"
         );
 
@@ -432,10 +433,11 @@ mod tests {
         // frame_retyped is journaled immediately after each retype
         // success check and BEFORE the map calls that can still fail —
         // once inside map_elf_image plus once per caller-side loop
-        // (safetensors + stack in spawn_agent, stack in the driver = 4).
+        // (safetensors + stack in spawn_agent, stack in the driver, stack
+        // in the net claimer = 5).
         assert_eq!(
             src.matches("guard.frame_retyped(").count(),
-            4,
+            5,
             "every frame retype site journals before its map calls"
         );
     }
@@ -830,10 +832,10 @@ mod tests {
         assert!(runtime.contains("fn vspace_destroy"), "init wrapper");
 
         let loader = read_src("init/src/loader.rs");
-        // Both spawn paths record the doomed root alongside the flag.
+        // All three spawn paths record the doomed root alongside the flag.
         assert_eq!(
             loader.matches("guard.vspace_root = vspace_phys;").count(),
-            2,
+            3,
             "vspace_root journaled per spawn path"
         );
         let drop_body = loader

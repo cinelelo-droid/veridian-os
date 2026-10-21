@@ -268,6 +268,14 @@ if ($KernelFeatures -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $
     Write-Host "[BUILD] Init spawn-rollback probe: enabled" -ForegroundColor Cyan
     $buildArgsInit += @("--features", "lane09-spawn-rollback-probe")
 }
+if ($KernelFeatures -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ -eq "lane09-untyped-drain-probe" }) {
+    # LANE-09 frame-untyped drain evidence: init-side feature — the
+    # scripted spawn/reap loop that drives the real spawn_component
+    # until the slot-23 frame untyped refuses. The kernel accepts the
+    # same token as a no-op passthrough (kernel/Cargo.toml).
+    Write-Host "[BUILD] Init untyped-drain probe: enabled" -ForegroundColor Cyan
+    $buildArgsInit += @("--features", "lane09-untyped-drain-probe")
+}
 $oldRustflags = $env:RUSTFLAGS
 $env:RUSTFLAGS = "-C link-arg=-Tinit/linker.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker$remapFlags"
 & cargo $buildArgsInit
@@ -347,6 +355,7 @@ Write-Host "[BUILD] Vision Agent ELF: $VisionAgentElf" -ForegroundColor Green
 # exceed the headroom the other initramfs agents leave.
 $VirtioDriverElf = $null
 $VfsServerElf = $null
+$VirtioNetClaimerElf = $null
 if ($StorageD1) {
     Write-Host "[BUILD] Building virtio-blk driver (feature storage-d1, release)..." -ForegroundColor Cyan
     cargo build --bin virtio-blk-driver --manifest-path "crates\virtio-blk-driver\Cargo.toml" --target "x86_64-unknown-none" --release --features storage-d1
@@ -367,6 +376,21 @@ if ($StorageD1) {
     }
     $VfsServerElf = "target\x86_64-unknown-none\release\vfs_server"
     Write-Host "[BUILD] vfs_server ELF: $VfsServerElf" -ForegroundColor Green
+
+    # Lane-08 round-5: the ring-3 virtio-net claimer — the `netd` seam
+    # proof. Staged with the storage profile because every net gate row
+    # already carries -StorageD1 (blk stays attached for two-BDF VT-d
+    # coverage); init logs a SKIP, never a FAIL, when no net device was
+    # registered for it to claim.
+    Write-Host "[BUILD] Building virtio-net claimer (release)..." -ForegroundColor Cyan
+    cargo build --bin virtio-net-claimer --manifest-path "crates\virtio-net-claimer\Cargo.toml" --target "x86_64-unknown-none" --release
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "[ERROR] virtio-net claimer build failed!" -ForegroundColor Red
+        $env:RUSTFLAGS = $oldRustflags
+        exit 1
+    }
+    $VirtioNetClaimerElf = "target\x86_64-unknown-none\release\virtio-net-claimer"
+    Write-Host "[BUILD] virtio-net claimer ELF: $VirtioNetClaimerElf" -ForegroundColor Green
 }
 
 # Lane-11 exec loader: the `run hello` payload — a tiny agent-ABI ELF
@@ -432,6 +456,7 @@ if (-not $DisableMultiProcess) {
 if ($StorageD1) {
     Copy-Item $VirtioDriverElf -Destination "target\virtio_blk_driver.elf"
     Copy-Item $VfsServerElf -Destination "target\vfs_server.elf"
+    Copy-Item $VirtioNetClaimerElf -Destination "target\virtio_net_claimer.elf"
 }
 
 # Create a tar archive with the agents
@@ -448,7 +473,7 @@ if (-not $DisableMultiProcess) {
     $initramfsEntries = @("registry.elf", "llm_agent.elf", "vision_agent.elf", "hello.elf", "spawn_exit.elf", "dummy.safetensors", "hello.txt")
 }
 if ($StorageD1) {
-    $initramfsEntries += @("virtio_blk_driver.elf", "vfs_server.elf")
+    $initramfsEntries += @("virtio_blk_driver.elf", "vfs_server.elf", "virtio_net_claimer.elf")
 }
 # Deterministic archive metadata: pin ownership and mtime to epoch 0 so
 # initramfs.tar is byte-identical across rebuilds and across machines.

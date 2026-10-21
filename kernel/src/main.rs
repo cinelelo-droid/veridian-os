@@ -31,6 +31,7 @@ mod sched;
 mod serial;
 mod syscall;
 mod klog;
+mod entropy;
 mod irqmutex;
 // Stall watchdog: always compiled — the COM1 byte heartbeat + quiet
 // bookkeeping are unconditional; only the dump is arm-gated (feature
@@ -40,6 +41,10 @@ mod l04_stall_dump;
 // R0.5 (Phase 14): unconditional Vm-family object model — creation fails
 // closed without a compiled hypervisor-* backend feature.
 mod vm;
+// Lane04 §9.5/§9.6: synchronous doorbell IPI coordinator for cross-CPU
+// vCPU detach (vmclear quiesce) and GuestMemory root flush (INVEPT /
+// SVM ASID scrub) — unconditional like `vm`.
+mod vm_doorbell;
 // R0.6 (Phase 18): unconditional DmaDomain object model — hardware steps
 // behind the existing iommu feature chain.
 mod dma_domain;
@@ -259,6 +264,13 @@ fn run_phase11a_probe(boot_info: &'static BootInfo) {
                     // Absent device -> honest SKIP marker; never blocks boot.
                     #[cfg(feature = "virtio-net")]
                     virtio::net_boot::run_net_boot_test(mcfg_entries, &topology);
+                    // Lane-08 virtio-rng (round-5): kernel-side rng
+                    // bring-up on a third BDF through the same
+                    // broker/VT-d machinery -> kernel entropy pool.
+                    // Absent device -> honest SKIP marker; never blocks
+                    // boot.
+                    #[cfg(feature = "virtio-rng")]
+                    virtio::rng_boot::run_rng_boot_test(mcfg_entries, &topology);
                 }
                 // Step 9 PREP: bounded map/unmap/flush round-trip +
                 // fault-path self-test, after broker ownership and before
@@ -892,6 +904,18 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
     // mapping arm only runs when TELEMETRY_PHYS_FRAME is nonzero.
     #[cfg(feature = "lane09-frame-exhaustion-probe")]
     mm::exhaustion_probe::run();
+
+    // LANE-09 vspace-teardown PMM-conservation proof (feature
+    // `lane09-vspace-cycle-probe`, default off): 8 create→map→destroy
+    // cycles through the real vmm paths, asserting the PMM free-frame
+    // counter returns to baseline exactly after every cycle — the
+    // repeated spawn+kill before/after counter the PMM-side leak audit
+    // asks for. Placement is AFTER init_telemetry_page AND
+    // gcp_exec_mbox::init on purpose: each create_new_vspace must see
+    // the same shared-leaf arms (armed-or-absent) a production spawn
+    // sees.
+    #[cfg(feature = "lane09-vspace-cycle-probe")]
+    mm::vspace_cycle_probe::run();
 
     // LANE-06 live guard probe (feature `lane06-stack-guard-probe`,
     // default off): armed-window stores into a KERNEL_STACKS band and a

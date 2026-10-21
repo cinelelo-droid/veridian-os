@@ -178,9 +178,16 @@ fn registry_probe_retries_timeouts_boundedly() {
         arm.contains("timeouts += 1"),
         "timeout arm must count retries, not bail immediately"
     );
+    // The merged tree converged on a larger bound than lane-06's 3
+    // (integration: 8 × 1 s, yield-paced); pin the bounded shape, not
+    // the constant.
     assert!(
-        arm.contains("timeouts >= 3"),
-        "timeout retry must stay bounded (3 x 1 s)"
+        arm.contains("timeouts >="),
+        "timeout retry must stay bounded"
+    );
+    assert!(
+        arm.contains("return Err(\"registry lookup timed out\")"),
+        "exhausted timeout budget still fails closed"
     );
 }
 

@@ -620,6 +620,25 @@ pub mod mm {
             saw_record || !require_record
         }
 
+        /// Mirror of production `TELEMETRY_USER_VA` — the kernel-owned
+        /// shared mapping installed by `create_new_vspace`; the destroy
+        /// walk skips it by VA (the mapping dies with the tables, the
+        /// frame is never reclaimed).
+        pub const TELEMETRY_USER_VA: u64 = 0x7FFF_FF00_0000;
+
+        /// Mirror of production `gcp_exec_mbox::phys_frame()` — the
+        /// live exec-mailbox frame, `0` on feature-off builds. The
+        /// destroy walk skips a leaf whose PHYS equals it (LANE-09 r5:
+        /// phys-keyed, unlike the VA-keyed telemetry skip — a private
+        /// leaf at the mailbox VA still frees normally).
+        static GCP_MBOX_PHYS: core::sync::atomic::AtomicU64 =
+            core::sync::atomic::AtomicU64::new(0);
+
+        /// Test knob: arm/disarm the shared exec-mailbox frame.
+        pub fn set_gcp_mbox_phys_for_test(phys: u64) {
+            GCP_MBOX_PHYS.store(phys, core::sync::atomic::Ordering::Relaxed);
+        }
+
         /// Mirror of `destroy_vspace_reclaim`: caller holds the claim.
         /// The record's release clears the claim implicitly; this model
         /// has no refusal paths after the claim, so no unclaim mirror.
@@ -627,6 +646,7 @@ pub mod mm {
             root: PhysAddr,
             space: &mut crate::cap::space::CapabilitySpace,
         ) {
+            let gcp_mbox = GCP_MBOX_PHYS.load(core::sync::atomic::Ordering::Relaxed);
             let leaves: Vec<u64> = {
                 let table = TRANSLATIONS.lock();
                 table
@@ -639,6 +659,14 @@ pub mod mm {
                 let phys = PageTableManager::new_for_process(root)
                     .unmap_page(VirtAddr::new(va))
                     .expect("model leaf present");
+                // Mirror of the VA-keyed telemetry skip.
+                if va == TELEMETRY_USER_VA {
+                    continue;
+                }
+                // Mirror of the LANE-09 r5 phys-keyed mailbox skip.
+                if gcp_mbox != 0 && phys.as_u64() == gcp_mbox {
+                    continue;
+                }
                 if space.cap_owns_phys(phys) {
                     // Cap-owned leaf: dies with the tables — no free.
                     continue;
@@ -803,6 +831,7 @@ pub mod mm {
             TRANSLATIONS.lock().clear();
             TRANSLATION_FLAGS.lock().clear();
             set_active_pml4_for_test(PhysAddr::new(0));
+            GCP_MBOX_PHYS.store(0, core::sync::atomic::Ordering::Relaxed);
         }
     }
 
@@ -1239,7 +1268,14 @@ pub mod sched {
             /// `begin_ipc_wait`/`take_ipc_timeout` drain.
             pub pending_ipc: Option<TestPendingIpc>,
             pub pending_send_error: Option<u64>,
+            /// Lane-07 (reply-pin split): `reply_thread` is the
+            /// SERVER-side "you owe this client a reply" pin only.
+            /// `reply_server` is the CLIENT-side "waiting on this
+            /// server's reply" pin — wait-instance state, drained by
+            /// `begin_ipc_wait`. The old single multiplexed field let a
+            /// nested SYS_CALL clobber an owed reply pin.
             pub reply_thread: Option<usize>,
+            pub reply_server: Option<usize>,
             /// The notification-word deposit consumed by the waiter on
             /// wake; `cap::space`'s DMA-domain owner-notification path
             /// writes it inside the `unblock_thread_at` confirm pin.
@@ -1278,6 +1314,7 @@ pub mod sched {
                     pending_ipc: None,
                     pending_send_error: None,
                     reply_thread: None,
+                    reply_server: None,
                     notification_bits: 0,
                     ipc_deadline: 0,
                     active_vcpu: core::sync::atomic::AtomicU64::new(0),
@@ -1295,12 +1332,16 @@ pub mod sched {
             /// staged notification bits, and the stale deadline/timeout
             /// pair. `reply_thread` is deliberately NOT drained: on a
             /// receiver it is the "you owe this client a reply" pin that
-            /// survives the wait that created it.
+            /// survives the wait that created it. `reply_server` (the
+            /// caller-side wait pin) IS drained — wait-instance state;
+            /// on a running thread it is always residue from a completed
+            /// or abandoned reply wait.
             pub fn begin_ipc_wait(&mut self) {
                 self.prev_blocked = None;
                 self.next_blocked = None;
                 self.pending_ipc = None;
                 self.pending_send_error = None;
+                self.reply_server = None;
                 self.notification_bits = 0;
                 self.ipc_deadline = 0;
                 self.ipc_timed_out = false;
@@ -6998,6 +7039,12 @@ pub mod syscall;
 #[path = "../../../src/vm.rs"]
 pub mod vm;
 
+// Lane04 §9.5/§9.6: the production VM-teardown doorbell coordinator
+// (kernel/src/vm_doorbell.rs) — unconditional module; under cfg(test)
+// its synchronous drive + failure-injection seams stand in for the IPI.
+#[path = "../../../src/vm_doorbell.rs"]
+pub mod vm_doorbell;
+
 // Phase 18 / R0.6 A1: the production DmaDomain object model
 // (kernel/src/dma_domain.rs) — unconditional module, mounted so
 // cap::space's DmaDomain registries compile it.
@@ -7152,6 +7199,13 @@ pub mod r19_sec_dma;
 // and TCB_CONFIGURE refuse dead/unregistered VSpaces.
 pub mod mm_teardown_uaf;
 
+// Lane 09 r5: repeated create+map+destroy VSpace cycles return every
+// reclaimed leaf+table frame to PMM (counters return to baseline);
+// shared kernel-owned leaves (telemetry, exec mailbox) are skipped,
+// never freed.
+#[cfg(test)]
+pub mod mm_vspace_cycle;
+
 // Lane 13 (sec-remediation): VSpace lifecycle hygiene — dead-owner
 // orphan reclamation sweep, per-owner registry quota, pending-exit
 // capacity contract, and the update_vspace_affinity authority fix.
@@ -7227,6 +7281,13 @@ pub mod virtio_irq;
 // bytes, and the rx ethertype parser bounds.
 #[cfg(test)]
 pub mod virtio_net;
+
+// Lane-08 virtio-rng (round-5): pure rng policy — device-id
+// classification, VERSION_1|IOMMU_PLATFORM-only negotiation, the 4 KiB
+// DMA-window layout, the entropy-pool drain/no-overwrite contract, the
+// constant-byte liveness pin, and the SYS_GET_RANDOM argument bounds.
+#[cfg(test)]
+pub mod virtio_rng;
 
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
@@ -7341,6 +7402,14 @@ pub mod klog;
 #[cfg(test)]
 pub mod klog_ring_tests;
 
+// Lane-08 (virtio-rng, round-5): kernel entropy pool — production
+// EntropyPool mounted verbatim. entropy.rs is deliberately free of port
+// I/O, virtio knowledge, and the serial macros so this mount executes
+// the same fill/read code the boot fill and SYS_GET_RANDOM run on
+// target.
+#[path = "../../../src/entropy.rs"]
+pub mod entropy;
+
 // ─── Lane 05 (linux-bridge): GCP adapter + draft GCP-EXEC extension ──────
 // Re-hosts the production guest_control subtree so host tests exercise the
 // shipped wire format and classifier exactly as the kernel compiles them
@@ -7424,6 +7493,11 @@ pub mod lane07_service_lifecycle;
 // generation-gated wake after the lock), never wedge a caller on a
 // dead letter.
 pub mod lane07_revoke_drain;
+// Lane-07 (services): reply-pin split — `reply_thread` (server-side
+// owed pin) vs `reply_server` (client-side wait pin) regression
+// coverage for the nested-SYS_CALL clobber that produced
+// "SYS_REPLY_RECV: reply target N not waiting for server".
+pub mod lane07_reply_pin_split;
 
 // Lane 04 (linux-boot): kernel-stack-slot headroom guard -- the
 // contiguous unguarded KERNEL_STACKS layout means a downward underflow
@@ -7472,6 +7546,12 @@ pub mod lane09_heap_alloc;
 // unconditional heartbeat/arm surface.
 #[cfg(test)]
 pub mod lane06_stallwatch;
+// Lane 09 (memory-mm) spawn-pool cycle reset: the dedicated slot-19
+// untyped's whole-pool watermark reset — live-child BUSY gate, empty
+// pool reset + fresh-cycle recarve, cap/type refusals, and the
+// create_root_cspace_fill mint/preflight source pin.
+#[cfg(test)]
+pub mod lane09_spawn_pool_reset;
 
 // Lane-06 round-4 — the llm_worker CPU-flood fix: pins the source-level
 // invariants of the boot flood remedy (per-AP worker affinity applied
