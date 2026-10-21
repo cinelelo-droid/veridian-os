@@ -1,0 +1,48 @@
+[nudge 1] output stalled 8s; sending LF
+[nudge 2] output stalled 8s; sending LF
+[nudge 3] output stalled 8s; sending LF
+[nudge 4] output stalled 8s; sending LF
+[PASS] 'ls' -> 'vfs contents ('   (ls | [spawn-srv] request w0=7 | [D3] vfs server: list entries=0x0000000000000004 | [spawn-srv] vfs ls served 4 entries | vfs contents (4 entries): |         49 )
+[PASS] 'cat hello.txt' -> 'hello from virtio-blk'   (cat hello.txt | [spawn-srv] request w0=8 | cat hello.txt | [spawn-srv] request w0=8 | [spawn-srv] vfs read served 49 bytes | VERIDIAN-D1-FILE-CONTENT-0 hello fr)
+[PASS] 'cat nosuch.txt' -> "cat: 'nosuch.txt' not found"   (cat nosuch.txt | [spawn-srv] request w0=8 | [VFS] stat miss | [spawn-srv] vfs read: name miss | cat: 'nosuch.txt' not found |   hint: 'ls' lists mounted files, )
+[PASS] 'touch ci.txt 10' -> "touch: created 'ci.txt' (10 bytes declared)"   (touch ci.txt 10 | [spawn-srv] request w0=9 | touch ci.txt 10 | [spawn-srv] request w0=9 | [D3] vfs server: create ok | [spawn-srv] vfs create ok | touch: create)
+[PASS] 'touch ci.txt 5' -> "touch: 'ci.txt' already exists"   (touch ci.txt 5 | [spawn-srv] request w0=9 | [VFS] create err=0xfffffffffffffffd | touch: 'ci.txt' already exists | veridian> touch ci.txt 5 | [spawn-srv] reques)
+[PASS] 'write ci.txt CI-DATA-01' -> "write: 10 bytes at offset 0 in 'ci.txt'"   (write ci.txt CI-DATA-01 | [spawn-srv] request w0=11 | write ci.txt CI-DATA-01 | [spawn-srv] request w0=11 | [spawn-srv] vfs write committed | write: 10 bytes at)
+[PASS] 'cat ci.txt' -> 'CI-DATA-01'   (cat ci.txt | [spawn-srv] request w0=8 | cat ci.txt | [spawn-srv] request w0=8 | [spawn-srv] vfs read served 10 bytes | CI-DATA-01veridian> [spawn-srv] vfs read )
+[PASS] 'append ci.txt -R2' -> 'bytes appended'   (append ci.txt -R2 | [spawn-srv] request w0=13 | append ci.txt -R2 | [spawn-srv] request w0=13 | [D3] vfs server: append ok | [spawn-srv] vfs append committed | )
+[PASS] 'cat ci.txt' -> 'CI-DATA-01-R2'   (cat ci.txt | [spawn-srv] request w0=8 | cat ci.txt | [spawn-srv] request w0=8 | [spawn-srv] vfs read served 13 bytes | CI-DATA-01-R2veridian> [spawn-srv] vfs re)
+[PASS] 'echo R3 >> ci.txt' -> 'echo >>'   (echo R3 >> ci.txt | [spawn-srv] request w0=13 | echo R3 >> ci.txt | [spawn-srv] request w0=13 | [D3] vfs server: append ok | [spawn-srv] vfs append committed | )
+[PASS] 'cat ci.txt' -> 'CI-DATA-01-R2R3'   (cat ci.txt | [spawn-srv] request w0=8 | cat ci.txt | [spawn-srv] request w0=8 | [spawn-srv] vfs read served 15 bytes | CI-DATA-01-R2R3veridian> [spawn-srv] vfs )
+[PASS] 'echo OW > ci.txt' -> 'echo ->'   (echo OW > ci.txt | [spawn-srv] request w0=11 | [MM] timer queue full on cpu=0 — purged stale events (kept=2) | echo OW > ci.txt | [spawn-srv] request w0=11 | [M)
+[PASS] 'cat ci.txt' -> 'OW-DATA-01-R2R3'   (cat ci.txt | [spawn-srv] request w0=8 | cat ci.txt | [spawn-srv] request w0=8 | [spawn-srv] vfs read served 15 bytes | OW-DATA-01-R2R3veridian> [spawn-srv] vfs )
+[PASS] 'stat ci.txt' -> 'size=15 type=file writable=1'   (stat ci.txt | [spawn-srv] request w0=14 | [spawn-srv] vfs stat served | stat 'ci.txt': size=15 type=file writable=1 open=0 | veridian> stat ci.txt | [spawn-srv])
+[PASS] 'df' -> 'capacity: 16384'   (df | [spawn-srv] request w0=15 | [spawn-srv] vfs df served | vfs volume: entries=5/6 open=0/16 file_bytes=1401 |   allocated tail: 7 sectors (3584 B) + superblo)
+[PASS] 'hexdump ci.txt' -> 'OW-DATA-01-R2R3'   (hexdump ci.txt | [spawn-srv] request w0=12 | hexdump ci.txt | [spawn-srv] request w0=12 | [spawn-srv] hexdump served 15 bytes | 00000000  4f 57 2d 44 41 54 41 2)
+[PASS] 'cp ci.txt ci2.txt' -> "-> 'ci2.txt'"   (cp ci.txt ci2.txt | cp ci.txt ci2.txt | [spawn-srv] request w0=16 | [VFS] stat miss | [spawn-srv] request w0=16 | [VFS] stat miss | [D3] vfs server: create ok |)
+[PASS] 'cat ci2.txt' -> 'OW-DATA-01-R2R3'   (cat ci2.txt | [spawn-srv] request w0=8 | cat ci2.txt | [spawn-srv] request w0=8 | [spawn-srv] vfs read served 15 bytes | OW-DATA-01-R2R3veridian> [spawn-srv] vf)
+[PASS] 'mv ci2.txt ci3.txt' -> "-> 'ci3.txt'"   (mv ci2.txt ci3.txt | mv ci2.txt ci3.txt | [spawn-srv] request w0=17 | [spawn-srv] request w0=17 | [D3] vfs server: rename ok | [spawn-srv] vfs rename ok | [D3] )
+[PASS] 'cat ci3.txt' -> 'OW-DATA-01-R2R3'   (cat ci3.txt | [spawn-srv] request w0=8 | cat ci3.txt | [spawn-srv] request w0=8 | [spawn-srv] vfs read served 15 bytes | OW-DATA-01-R2R3veridian> [spawn-srv] vf)
+[PASS] 'stat ci2.txt' -> 'not found'   (stat ci2.txt | [spawn-srv] request w0=14 | [VFS] stat miss | stat: 'ci2.txt' notstat ci2.txt | [spawn-srv] request w0=14 | [VFS] stat miss | stat: 'ci2.txt' not)
+[PASS] 'mkdir sub' -> 'no directories'   (mkdir sub | mkdir: VRD1FS is a flat layout - no directorimkdir sub | mkdir: VRD1FS is a flat layout - no directories | veridian> es | veridian> )
+[PASS] 'rmdir sub' -> 'no directories'   (rmdir sub | rmdir: VRD1FS is a flarmdir sub | rmdir: VRD1FS is a flat layout - no directories | veridian> t layout - no directories | veridian> )
+[PASS] 'hexdump ci.txt' -> 'OW-DATA-01-R2R3'   (hexdump ci.txt | [spawn-srv] request w0=12 | hexdump ci.txt | [spawn-srv] request w0=12 | [spawn-srv] hexdump served 15 bytes | 00000000  4f 57 2d 44 41 54 41 2)
+[PASS] 'write ci.txt 0123456789ABCDEF' -> "'ci.txt' payload exceeds declared length"   (write ci.txt 0123456789ABwrite ci.txt 0123456789ABCDEF | [spawn-srv] request w0=11 | [spawn-srv] vfs write: payload over declared ceiling | write: 'ci.txt' payl)
+[PASS] 'write hello.txt X' -> "'hello.txt' is read-only"   (write hello.txt X | write hello.txt X | [spawn-srv] request w0=11 | [spawn-srv] vfs write: entry is read-only | [spawn-srv] request w0=11 | [spawn-srv] vfs writ)
+[PASS] 'rm ci3.txt' -> "rm: 'ci3.txt' removed"   (rm ci3.rm ci3.txt | [spawn-srv] request w0=10 | txt | [spawn-srv] request w0=10 | [D3] vfs server: delete ok | [spawn-srv] vfs delete ok | r[D3] vfs server: del)
+[PASS] 'rm ci.txt' -> "rm: 'ci.txt' removed"   (rm cirm ci.txt | [spawn-srv] request w0=10 | .txt | [spawn-srv] request w0=10 | [D3] vfs server: delete ok | [spawn-srv] vfs delete ok | [D3] vfs server: delete)
+[PASS] 'cat ci.txt' -> "cat: 'ci.txt' not found"   (cat ci.txt | [spawn-srv] request w0=8 | [VFS] stat miss | [spawn-srv] vfs read: name miss | cat ci.txt | [spawn-srv] request w0=8 | [VFS] stat miss | [spawn-srv)
+[nudge 1] output stalled 8s; sending LF
+[nudge 2] output stalled 8s; sending LF
+[nudge 3] output stalled 8s; sending LF
+[nudge 4] output stalled 8s; sending LF
+[nudge 5] output stalled 8s; sending LF
+[nudge 6] output stalled 8s; sending LF
+[nudge 7] output stalled 8s; sending LF
+[nudge 8] output stalled 8s; sending LF
+[nudge 9] output stalled 8s; sending LF
+[nudge 10] output stalled 8s; sending LF
+[nudge 11] output stalled 8s; sending LF
+[nudge 12] output stalled 8s; sending LF
+[FAIL] 'rm ci.txt' -> "rm: 'ci.txt' not found"   (rm ci.txt | [spawn-srv] request w0=10 | [VFS] delete err=0xffffffffffffffff | rm ci.txt | [spawn-srv] request w0=10 | [VFS] delete err=0xffffffffffffffff | [VFS)
+
+MODE=storage  steps 29/30 passed (of 31 planned); serial: C:\Users\leo1l\Haze\repos\veridian-wt\lane02\target\ci-manual\vfs-shell-storage.serial.log

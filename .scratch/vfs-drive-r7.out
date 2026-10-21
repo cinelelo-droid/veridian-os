@@ -1,0 +1,19 @@
+[nudge 1] output stalled 8s; sending LF
+[nudge 2] output stalled 8s; sending LF
+[nudge 3] output stalled 8s; sending LF
+[nudge 4] output stalled 8s; sending LF
+[nudge 1] output stalled 8s; sending LF
+[nudge 2] output stalled 8s; sending LF
+[nudge 3] output stalled 8s; sending LF
+[nudge 4] output stalled 8s; sending LF
+[nudge 5] output stalled 8s; sending LF
+[nudge 6] output stalled 8s; sending LF
+[nudge 7] output stalled 8s; sending LF
+[nudge 8] output stalled 8s; sending LF
+[nudge 9] output stalled 8s; sending LF
+[nudge 10] output stalled 8s; sending LF
+[nudge 11] output stalled 8s; sending LF
+[nudge 12] output stalled 8s; sending LF
+[FAIL] 'ls' -> 'vfs contents ('   (ls | [spawn-srv] request w0=7 | [D3] vfs server: unmount ok | [VFS] range bad op=0x0000000000000049 | [VFS] FAIL reason=remount | [spawn-srv] vfs ls: stream tor)
+
+MODE=storage  steps 0/1 passed (of 31 planned); serial: C:\Users\leo1l\Haze\repos\veridian-wt\lane02\target\ci-manual\vfs-shell-storage.serial.log
