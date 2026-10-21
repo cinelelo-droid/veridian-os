@@ -133,6 +133,23 @@ pub fn set_direct_map_ready() {
     crate::serial_println!("[PMM] Switched to Direct Physical Map for metadata access");
 }
 
+/// Read-back of the direct-map latch — diagnostics only. The lane-04
+/// guest-console run prints this in its session report: the flag being
+/// observed `false` after a run is the signature of a stray write into
+/// the statics that neighbour `GUEST_LAUNCH_STACK` (the 2026-10-20
+/// teardown #PF root cause under bisection).
+pub fn direct_map_ready() -> bool {
+    DIRECT_MAP_READY.load(Ordering::Acquire)
+}
+
+/// Address of the direct-map latch — the lane-04 guest-console run
+/// snapshots the containing page before/after the session to measure
+/// corruption extent (a zeroed page indicts a freed-and-reused phys;
+/// a few changed bytes indict a stray spill).
+pub fn direct_map_ready_addr() -> usize {
+    core::ptr::addr_of!(DIRECT_MAP_READY) as usize
+}
+
 /// Buddy allocator for physical memory.
 pub struct BuddyAllocator {
     /// Heads of free lists for each order and color.

@@ -156,7 +156,29 @@ impl SerialPort {
     }
 
     /// Wait until the transmitter holding register is empty, then send a byte.
+    ///
+    /// Lane-04 guest-console wire gate: while `SYS_GUEST_RUN` owns the
+    /// COM1 wire (`syscall::guest_console_active`), host-side COM1
+    /// bytes reach the klog mirror only — never the UART — so kernel
+    /// logs and init's `SYS_PRINT` stream cannot shred the guest's
+    /// byte-exact console stream (measured: `[registry] ...` IPC logs
+    /// interleaved mid-command on 2026-10-21). The bridge mirror calls
+    /// `write_byte_raw` to stay on the wire; fatal paths clear the flag
+    /// first. SERIAL2 (COM2) is never gated — the scripted transport
+    /// keeps working in parallel.
     pub fn write_byte(&self, byte: u8) {
+        if self.base == COM1_PORT && crate::syscall::guest_console_active() {
+            crate::klog::KLOG.push(byte);
+            return;
+        }
+        self.write_byte_raw(byte);
+    }
+
+    /// Ungated UART write — klog mirror + wire, unconditionally. The
+    /// lane-04 COM1<->COM2 bridge sends guest traffic through here so
+    /// the operator's wire stays byte-exact while host diagnostics
+    /// stand down.
+    pub fn write_byte_raw(&self, byte: u8) {
         // Lane-01 klog mirror: the byte counts as "said" when queued, not
         // when the UART finishes shifting it out. COM1 only — SERIAL2
         // carries the guest transport (user I/O, not kernel diagnostics).

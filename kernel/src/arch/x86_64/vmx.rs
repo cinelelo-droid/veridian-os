@@ -1081,7 +1081,7 @@ impl VmxLinuxUart2 {
     /// the prefixed diagnostic mirror — SVM `forward_thr` parity.
     fn forward_thr(&mut self, value: u8) {
         if self.console_mirror {
-            crate::serial::SERIAL.lock().write_byte(value);
+            crate::serial::SERIAL.lock().write_byte_raw(value);
         }
         if self.host_present {
             crate::serial::SERIAL2.lock().write_byte(value);

@@ -15,6 +15,10 @@ fn panic(info: &PanicInfo) -> ! {
         core::arch::asm!("cli", options(nomem, nostack));
     }
 
+    // Lane-04: release the COM1 wire so panic output cannot be gated
+    // off mid-session.
+    crate::syscall::set_guest_console_active(false);
+
     crate::serial_println!();
     crate::serial_println!("╔══════════════════════════════════════════════════╗");
     crate::serial_println!("║            KERNEL PANIC                          ║");

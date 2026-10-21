@@ -118,3 +118,22 @@ pub fn set_guest_console_active(active: bool) {
         }
     }
 }
+
+/// Lane-04 guest console: the kernel-side read-back of the COM1-wire
+/// ownership flag. While true, `SerialPort::write_byte` suppresses
+/// host-side COM1 TX (klog still records it) so kernel logs and init's
+/// `SYS_PRINT` stream cannot interleave into the guest's byte-exact
+/// console; the bridge's mirror path uses `write_byte_raw` to stay on
+/// the wire. Fatal paths clear the flag first so a mid-session crash
+/// still reaches the operator.
+#[inline]
+pub fn guest_console_active() -> bool {
+    unsafe {
+        if TELEMETRY_PHYS_FRAME == 0 {
+            return false;
+        }
+        let ptr = (TELEMETRY_PHYS_FRAME + crate::mm::address::DIRECT_MAP_OFFSET)
+            as *const TelemetryData;
+        (*ptr).guest_console_active.load(Ordering::Acquire) != 0
+    }
+}
