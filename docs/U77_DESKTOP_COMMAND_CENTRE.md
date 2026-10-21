@@ -12,4 +12,12 @@ Os modelos, controladores e vistas são separados. As vistas usam o tema ativo e
 
 Os dados são da sessão. Gravar notas continua a usar tmpfs/RAM, sem persistência entre arranques. A atualização parcial reduz trabalho de desenho; não constitui uma medição de FPS ou latência.
 
-Validação em curso nesta fase. Os resultados finais, âmbito de testes e capturas nativas serão registados no manifesto de evidência e no sidecar.
+Validação: **515 testes gráficos/modelos passaram**, incluindo 31 novos e os 484 herdados. A biblioteca principal foi recompilada: 16 217 testes compilados, 696 selecionados passaram e mantiveram-se as 43 exclusões herdadas; não se executou a biblioteca inteira. Nove ficheiros passaram no controlo de formatação.
+
+O cenário nativo passou em QEMU 10.0.13 TCG CPUmax, smp1, Bochs 800×600, icount shift3,sleep=on, com teclado/rato físicos e lotes até quatro caracteres/12 bytes Set2, aguardando relatório completo. Oito PNG originais foram inspecionados diretamente; 17 máscaras de texto e oito máscaras do ponteiro foram verificadas de novo. Foram observados 26 relatórios de desenho parcial. Mantêm-se as limitações herdadas de entrada sem pacing e relógios alternativos.
+
+A imagem usa **135 LOAD + quatro páginas de pilha principal + uma DDENV = 140/140**, sem margem nesta reserva. Passaram 46 controlos de reservas locais emitidas; estes não provam todas as cadeias de chamadas. Dos 25 ELFs staged, apenas a consola mudou face à U76; o arquivo que a contém também mudou. Kernel, bootloader, init separado e os outros serviços são idênticos. O disco conserva apenas a escrita P27 de arranque já estabelecida.
+
+Os seis gates exigidos são reavaliados no commit limpo de entrega por `python3 -B kernel/logs/u77/verify-delivery.py`: testes selecionados, duas configurações Cargo, ABI, manifesto e hashes dos ficheiros preservados. O recibo com HEAD e códigos de saída fica fora da árvore em `/workspace/scratch/u77-prepush-receipt.json`.
+
+[Manifesto de evidência](../kernel/logs/u77/validation.json), [capturas nativas](../kernel/logs/u77/tcg/) e [sidecar](../kernel/logs/solo-integration/u77.cmd.txt).

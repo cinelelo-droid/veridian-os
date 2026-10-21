@@ -1,0 +1,10 @@
+{
+  "images": [
+    {
+      "name": "document-manager.png",
+      "sha256": "8e0320eda850de8de66a2fc9bfd8ca939b6b9ad65f9344f102ff8cbb9c2706e5",
+      "inspection": "direct original PNG",
+      "notes": "Selected note, size and document controls visible; overlay and underlying note remain coherent."
+    }
+  ]
+}

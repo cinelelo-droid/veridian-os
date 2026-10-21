@@ -5,8 +5,12 @@ BRANCH: feat/u77-desktop-command-centre
 COMMITS: track u77: implementation and evidence commits; delivery HEAD recorded externally.
 SCOPE: Ranked command collections; contextual help; guarded document management; pinned clipboard previews; partial modal rendering.
 DELIVERABLES: Separate bounded index, models/controllers and themed views; shared byte wrapping; resident-memory compaction; GUI/reference tests and native/stack observers; user guide and one append-only ledger row.
-HOST: Pending final current-source run; no PASS claim yet.
-GATES: Pending six clean delivery-HEAD checks, scoped identically to U76.
-NATIVE: Pending current-source QEMU TCG scenario and original screenshot inspection.
+HOST: Full GUI/models 515/0 (484 carried +31 new), all source pins current. Fresh primary library: 16217 compiled, 696 selected/0 failed, same 43 inherited exclusions; full library not executed. Nine-file rustfmt --check PASS.
+GATES: verify-delivery.py requires six checks at clean delivery HEAD, scoped identically to U76; exact HEAD and exits recorded externally in /workspace/scratch/u77-prepush-receipt.json.
+NATIVE: Five-feature scenario PASS at clean 1f6a536f31a4ba04cc9b4615ed4beec88ca87a27; 253 current source pins; eight original PNGs directly inspected, 17 text and eight pointer masks rechecked. 26 partial-render reports. QEMU10.0.13 CPUmax TCG smp1 Bochs800x600 icount3; physical input paced to report complete, <=4 characters/12 Set2 bytes per batch; final echo Hub-ok. Only console and containing archive changed versus U76; other staged services, kernel, bootloader and separate init identical.
 LIMITS: Session/RAM data only; four notes and four clipboard entries; eight recent commands; 64 catalogue IDs. Selected stack reservations are not a whole call-chain proof. No hardware/KVM, cross-boot persistence, FPS or latency claims.
 NEVER_TOUCHED: kernel/src; shared; init; userland runtime; frozen ABI/grants; manifest; assets; document/file workers; normative docs/ring0; previous ledger rows; parked files.
+
+RESOURCES: 135 LOAD +4 main stack +1 DDENV =140/140, zero reserve margin; shell99/100; 46 selected emitted local reservation controls PASS. No loader reserve, ABI or worker-stack increase.
+EVIDENCE: kernel/logs/u77/validation.json binds retained host/native outputs, exact-source observers, direct screenshot review, source compilation, format receipt and verified restoration of generated metadata caches.
+FINDING: Fixed-byte wrapping could hide wide glyphs behind an ellipsis (42 W glyphs exceed the 278px preview). Corrected to measured UI advances; all printable ASCII width/content properties PASS. Interrupted development native run retained as BOUND, not acceptance.

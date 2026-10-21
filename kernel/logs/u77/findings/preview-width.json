@@ -1,0 +1,17 @@
+{
+  "scope": "Development preview inspection; not final native acceptance",
+  "counterexample": {
+    "text": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW",
+    "glyph_advance": 13,
+    "measured_width": 546,
+    "preview_width": 278
+  },
+  "cause": "Fixed 42-byte rows exceeded the proportional-font preview width; name_label displayed an ellipsis, hiding bytes.",
+  "fix": "Shared measured-glyph wrapping and identical pagination line counts; all 95 printable ASCII bytes covered by host width/content properties.",
+  "interrupted_native": {
+    "path": "/workspace/scratch/u77-native-bytewrap-attempt",
+    "exit": -2,
+    "verdict": "BOUND"
+  },
+  "corrected_head": "1f6a536f31a4ba04cc9b4615ed4beec88ca87a27"
+}

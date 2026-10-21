@@ -1,0 +1,17 @@
+{
+  "argv": [
+    "python3",
+    "tools/check-u77-host.py",
+    "--output-dir",
+    "/workspace/scratch/u77-gui-delivery"
+  ],
+  "cwd": "/workspace/veridian-os",
+  "head_verified": "1f6a536f31a4ba04cc9b4615ed4beec88ca87a27",
+  "dirty_when_verified": false,
+  "exit": 0,
+  "passed": 515,
+  "failed": 0,
+  "compiler": "rustc opt-level1; overflow checks and debug assertions enabled",
+  "source_pins_verified": true,
+  "finished": "2026-10-21T20:56:28.408673+00:00"
+}

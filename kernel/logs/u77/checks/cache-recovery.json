@@ -1,0 +1,36 @@
+{
+  "scope": "Only generated inactive release core metadata; archives verified before unlink; sources and evidence preserved.",
+  "files": [
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/release/build/core/61a4789a21035cb3/out/libcore-61a4789a21035cb3.rmeta",
+      "bytes": 67628809,
+      "sha256": "759def0c99de87faeabd9b6c169e088a918f833e50968cfecd23d3af611da97f",
+      "archive": "/workspace/scratch/u77-core-cache-archive/61a4789a21035cb3.rmeta.gz",
+      "archive_sha256": "97ab0b25ec616ee15a025731d56acce783b5c159945a387f41455bfb847a6682",
+      "archive_verified": true,
+      "restored_verified": true,
+      "temporary_archive_removed_after_verified_restoration": true
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/release/build/core/79e9e95126ea30c7/out/libcore-79e9e95126ea30c7.rmeta",
+      "bytes": 67628809,
+      "sha256": "57b089c46ad6fb650392c3d949502498ef9a48e30179249aead57afefd4d06ad",
+      "archive": "/workspace/scratch/u77-core-cache-archive/79e9e95126ea30c7.rmeta.gz",
+      "archive_sha256": "e37679c22edce0c04a3a0293a142b74d23c7f53917f1d02e28386dc74c9ae0ed",
+      "archive_verified": true,
+      "restored_verified": true,
+      "temporary_archive_removed_after_verified_restoration": true
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/release/build/core/f250ebee0e1266f1/out/libcore-f250ebee0e1266f1.rmeta",
+      "bytes": 67628809,
+      "sha256": "050542d3bd1fd6a8f21258987a0b776b8e62e07096221b8247630a1abb308117",
+      "archive": "/workspace/scratch/u77-core-cache-archive/f250ebee0e1266f1.rmeta.gz",
+      "archive_sha256": "f0df2fdf5bd563bf12cf170504bf4d0665aaa2060f901515d10a57bb31f65bcc",
+      "archive_verified": true,
+      "restored_verified": true,
+      "temporary_archive_removed_after_verified_restoration": true
+    }
+  ],
+  "restored_at": "2026-10-21T20:47:36.766519+00:00"
+}

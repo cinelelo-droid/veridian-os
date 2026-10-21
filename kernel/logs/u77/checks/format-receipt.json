@@ -1,0 +1,31 @@
+{
+  "argv": [
+    "rustfmt",
+    "--edition",
+    "2024",
+    "--check",
+    "console/src/command_index.rs",
+    "console/src/desktop_hub.rs",
+    "console/src/desktop_hub_view.rs",
+    "console/src/context_help.rs",
+    "console/src/notebook_replace.rs",
+    "console/src/clipboard.rs",
+    "console/src/note_merge.rs",
+    "console/src/text_pipeline.rs",
+    "kernel/tests/r01a-host/fixtures/u77_desktop_hub.rs.in"
+  ],
+  "exit": 0,
+  "head": "1f6a536f31a4ba04cc9b4615ed4beec88ca87a27",
+  "source_sha256": {
+    "console/src/command_index.rs": "76ffa9210ed2d829eef9c47f4367d5f6134f19e424108f203b6c4c81dc98563c",
+    "console/src/desktop_hub.rs": "bc4cb5d616871d89088fc6ab55a14aa1ca75c3e152767e06c9dd3708efe8e568",
+    "console/src/desktop_hub_view.rs": "26544b3d56055f4e4c6ba2929625ce03ca6afa63308f74c899382c4fffebf57c",
+    "console/src/context_help.rs": "77e5444f975441a8ba7d3030a7aa4ab7cbd0d00e99b59b65eefdbf65d2c85a1f",
+    "console/src/notebook_replace.rs": "9765cfd0019a3623dc9351cae695bfdc9332f680a8e6af8473098a3806d884ca",
+    "console/src/clipboard.rs": "a833fbc038924882119444a37720e0db849b2b3cb586d3fe07cd159fd9ec1b16",
+    "console/src/note_merge.rs": "dfe9465dede1d468e2d3fca88f0be5eb2750c4e2c6332d50f067c03794779567",
+    "console/src/text_pipeline.rs": "ebad69eb92b8ca7e7a0cec2b5c058a8cc550d6353c132703ff47cacdbd02327b",
+    "kernel/tests/r01a-host/fixtures/u77_desktop_hub.rs.in": "19b9b867cb4328787c80ab35c133e9b48503b187bf743208d64bb3cf005957af"
+  },
+  "finished": "2026-10-21T20:56:28.413681+00:00"
+}

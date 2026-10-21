@@ -1,0 +1,52 @@
+{
+  "images": [
+    {
+      "name": "document-manager.png",
+      "sha256": "8e0320eda850de8de66a2fc9bfd8ca939b6b9ad65f9344f102ff8cbb9c2706e5",
+      "inspection": "direct original PNG",
+      "notes": "Inspected native text, selected state, controls, clipping and surrounding desktop; no image editing."
+    },
+    {
+      "name": "contextual-help.png",
+      "sha256": "2c8795308370d5d623404768bb60c4bdfe5eb7613b68202acaf5856b9d307dd0",
+      "inspection": "direct original PNG",
+      "notes": "Inspected native text, selected state, controls, clipping and surrounding desktop; no image editing."
+    },
+    {
+      "name": "protected-duplicate.png",
+      "sha256": "5498c55db525604dc00009e4526f1d79016aa646034ed47fca6f8eeb5d8ece3e",
+      "inspection": "direct original PNG",
+      "notes": "Inspected native text, selected state, controls, clipping and surrounding desktop; no image editing."
+    },
+    {
+      "name": "confirmed-note-close.png",
+      "sha256": "f69db07d94d10655052cc997aaeba230517da6a6f63f06e32c3c37e243d86ea2",
+      "inspection": "direct original PNG",
+      "notes": "Inspected native text, selected state, controls, clipping and surrounding desktop; no image editing."
+    },
+    {
+      "name": "favorite-command.png",
+      "sha256": "622731ac145ba8e19123a0de1d517c3786cdf57e631c3106e519c5c80feeb629",
+      "inspection": "direct original PNG",
+      "notes": "Inspected native text, selected state, controls, clipping and surrounding desktop; no image editing."
+    },
+    {
+      "name": "recent-command.png",
+      "sha256": "bc065fde505c36f7abe97927f4edec8c5d8c8e8d7a674b526389f7c7dc7e81cf",
+      "inspection": "direct original PNG",
+      "notes": "Inspected native text, selected state, controls, clipping and surrounding desktop; no image editing."
+    },
+    {
+      "name": "pinned-clipboard.png",
+      "sha256": "4a9251b3ca3b16bfb7fca8883aaa2641fb26f7b25968b178395bffeffaf4a77b",
+      "inspection": "direct original PNG",
+      "notes": "Inspected native text, selected state, controls, clipping and surrounding desktop; no image editing."
+    },
+    {
+      "name": "confirmed-clip-delete.png",
+      "sha256": "474965e09286c5c81c5e0d6c20cf5c5007317b4a91a08b244a3bf8a2492db79a",
+      "inspection": "direct original PNG",
+      "notes": "Inspected native text, selected state, controls, clipping and surrounding desktop; no image editing."
+    }
+  ]
+}
