@@ -1,0 +1,2 @@
+reference	extracted	symbol
+/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/release/build/console/487e27f48dbf858e/out/console.console.5a3e860874bb44b3-cgu.0.rcgu.o	/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/release/build/compiler_builtins/2f9c2c9ad252cb34/out/libcompiler_builtins-2f9c2c9ad252cb34.rlib(compiler_builtins-2f9c2c9ad252cb34.compiler_builtins.10f6b05df88c4f8e-cgu.0.rcgu.o)	__ashlti3

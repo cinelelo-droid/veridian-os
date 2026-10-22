@@ -1,0 +1,22 @@
+{
+  "scope": "Original PE files retained. Only the COFF and parsed IMAGE_DEBUG_DIRECTORY build timestamp fields differ. Normalization is in memory for comparison only.",
+  "old_sha256": "a73298633639a5b008c745b1752c4a31c99426095de29380392f4c69701bbb5e",
+  "new_sha256": "9cedcc72d6616c01f939128b1ff8717cda5b3805ffd805f7b2c6614e50c86a0c",
+  "bytes": 52224,
+  "timestamp_offsets": [
+    128,
+    50364
+  ],
+  "old_timestamp": 1792408382,
+  "new_timestamp": 1792658862,
+  "changed_byte_offsets": [
+    128,
+    129,
+    130,
+    50364,
+    50365,
+    50366
+  ],
+  "normalized_sha256": "79b0ee43de3c7139dccdf586c8ccc1ebf9ecca24020b86c59addbb8f0367eaa6",
+  "source_unchanged": true
+}

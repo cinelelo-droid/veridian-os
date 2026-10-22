@@ -1,0 +1,183 @@
+{
+  "scope": "Generated obsolete graphics test executables only, U71-U77. Every archive verified; authored sources, logs, native evidence and primary test source preserved.",
+  "files": [
+    {
+      "source": "/workspace/scratch/u77-gui-bytewrap-attempt/graphics-tests",
+      "archive": "/workspace/scratch/u78-generated-gui-archive/u77-gui-bytewrap-attempt.gz",
+      "bytes": 12813072,
+      "sha256": "0968b8fc6acd2e21f3bcb9a389aa4932018cf3de2ef56d3c7e39da73a96ef2a7",
+      "archive_sha256": "8a882472b1c44e9430bd5fca3f13fc27641d9155683ca4169334048ec969e707",
+      "verified": true
+    },
+    {
+      "source": "/workspace/scratch/u77-gui-delivery/graphics-tests",
+      "archive": "/workspace/scratch/u78-generated-gui-archive/u77-gui-delivery.gz",
+      "bytes": 10849440,
+      "sha256": "a29d49fbea15f4d68b219a2ad35d9cd082a8c114c8fc92d2ddce6b85a5bf41ad",
+      "archive_sha256": "9547f21119cdef7888fc7423e8f396476acf478c0d2fc48dd03a3c64c23e0afe",
+      "verified": true
+    },
+    {
+      "source": "/workspace/scratch/u77-gui-final/graphics-tests",
+      "archive": "/workspace/scratch/u78-generated-gui-archive/u77-gui-final.gz",
+      "bytes": 12813056,
+      "sha256": "02af59185e6a712f305392139351e3fc07a51ee0f6f0692261b4d4978c65fde3",
+      "archive_sha256": "7e672b9b777c66d8139881c70d344862d19d1e869f99b27675c8f169dfc1bc42",
+      "verified": true
+    },
+    {
+      "source": "/workspace/scratch/u77-host-current/graphics-tests",
+      "archive": "/workspace/scratch/u78-generated-gui-archive/u77-host-current.gz",
+      "bytes": 12813056,
+      "sha256": "cff07e4dfbb6c475104601285719a0fe1a65074347b2de264e67ee1935765cc2",
+      "archive_sha256": "0df6349946ae8b5f7e9b8866b8db71515d4815c306654d60a1ad7769cce747ad",
+      "verified": true
+    },
+    {
+      "source": "/workspace/scratch/u77-host-dev/graphics-tests",
+      "archive": "/workspace/scratch/u78-generated-gui-archive/u77-host-dev.gz",
+      "bytes": 12813272,
+      "sha256": "57d26e59e6c42742fe381b48d494cfd399fa75347d6e38739c0ff77333a10145",
+      "archive_sha256": "b86d3dd4fc0ca811950eebaab8444bfcf508d396074ee2d4dd07dc40bde65f89",
+      "verified": true
+    },
+    {
+      "source": "/workspace/scratch/u77-pixel-wrap-dev/graphics-tests",
+      "archive": "/workspace/scratch/u78-generated-gui-archive/u77-pixel-wrap-dev.gz",
+      "bytes": 12811848,
+      "sha256": "0617a291fb8ffda425deb1b8f4ec52c757b3c5eee078c1c630185d5a27877b88",
+      "archive_sha256": "1d32c55819befef7ab14f9494f76a363e3a5c11541a25e992b15cb29a4941e4b",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u73-final-gui/graphics-tests",
+      "archive": "/workspace/scratch/u78-generated-gui-archive/u73-final-gui.gz",
+      "bytes": 10676688,
+      "sha256": "492d2b12746d315e70eb0858b218f066149799e5b78d81fee7ad5a354ec04260",
+      "archive_sha256": "01134e02c4e3f67a55ff231327b77c6ad3c2eb2184190c4ba34e5eaeedbe8306",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u73-stack-fix-gui/graphics-tests",
+      "archive": "/workspace/scratch/u78-generated-gui-archive/u73-stack-fix-gui.gz",
+      "bytes": 10676704,
+      "sha256": "6c2e1afb81bad9d8fcdde262567b2a5ba767a86e82a28f9d6f627610a72bfa04",
+      "archive_sha256": "cfa18ccf8c6cecb19f673cb22af9eedc98b1ff4f8a217845749985e68d42cbc8",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u74-final-gui/graphics-tests",
+      "archive": "/workspace/scratch/u78-generated-gui-archive/u74-final-gui.gz",
+      "bytes": 10992584,
+      "sha256": "00f0c78090b83528577043bb3431856b647cd6fce816df8fa274385617bf78a5",
+      "archive_sha256": "89ba0971a091555993069b3fb5feaa49e532736e35ae69a39302c5a212408d63",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u75-caret-gui-dev/graphics-tests",
+      "archive": "/workspace/scratch/u78-generated-gui-archive/u75-caret-gui-dev.gz",
+      "bytes": 12349800,
+      "sha256": "ec230697a90b17d3c272218e8b61f26cc08f6c28b467253665760b1e91e04985",
+      "archive_sha256": "a1ca8f24fc598c951138850ac1cb8c777acd055a266733133227cc1b5dbe1aa4",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u75-final-gui/graphics-tests",
+      "archive": "/workspace/scratch/u78-generated-gui-archive/u75-final-gui.gz",
+      "bytes": 12349800,
+      "sha256": "0eca62aba4e68797c68f335d58f2b8e7abf3f8744ded7af12a98934ae8fa30ff",
+      "archive_sha256": "796ba221b0d9cfc16b0f8e99a423e3591102de236651bafc5f64f4eba6d53d0d",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u75-gui-dev/graphics-tests",
+      "archive": "/workspace/scratch/u78-generated-gui-archive/u75-gui-dev.gz",
+      "bytes": 12317272,
+      "sha256": "271ae52f38115679d4785928e572bc4fd7fa49d2a259c90c1196a8fc1a175701",
+      "archive_sha256": "072e2285fa0d68e0f5dfe44bf95234d9ad97cc7db8f283170495b1219447bab9",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u75-pre-caret-gui/graphics-tests",
+      "archive": "/workspace/scratch/u78-generated-gui-archive/u75-pre-caret-gui.gz",
+      "bytes": 12332616,
+      "sha256": "068f82eaf87b5a2fbe6af4716f7324503e3155ee7d0500347ac0c75cf674b9a7",
+      "archive_sha256": "ef1db0b85d5bc6d18b5d1a5db3ef2d008265e497c640a7817edf29250a4d3476",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u75-pre-separator-gui/graphics-tests",
+      "archive": "/workspace/scratch/u78-generated-gui-archive/u75-pre-separator-gui.gz",
+      "bytes": 12328792,
+      "sha256": "69339ccc2d94d1b2e8723cad83cdcaadf84f61b040f0acdefc25a2c238dc5801",
+      "archive_sha256": "0b884a4dbba08923ab5488f3ccd9e3cfb4dee36cc3df4833ae8da0de704350e4",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u75-pre-viewport-gui/graphics-tests",
+      "archive": "/workspace/scratch/u78-generated-gui-archive/u75-pre-viewport-gui.gz",
+      "bytes": 12331096,
+      "sha256": "44b46ccb7fed1705b3898ffdad445cb000109de2e0862d089f1dc54a0464a10b",
+      "archive_sha256": "ebd93e1a2ee749ec0daf84a6ede0e0dc8eff1ad6071bfdadb95e0637f1395850",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u75-viewport-gui-dev/graphics-tests",
+      "archive": "/workspace/scratch/u78-generated-gui-archive/u75-viewport-gui-dev.gz",
+      "bytes": 12332632,
+      "sha256": "bfd14696b84603f0ccf386937b1635abd4ed72f779648c91c239030e441934ac",
+      "archive_sha256": "31d30a2937908139752fec786b642831a303ef82d05b7263fd62250f4587bbd4",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u76-gui-dev/graphics-tests",
+      "archive": "/workspace/scratch/u78-generated-gui-archive/u76-gui-dev.gz",
+      "bytes": 12599600,
+      "sha256": "07786c9b0251c3597aba265188b33c4f091eab36aa297fbfa553eeecdc7f2bbc",
+      "archive_sha256": "d36c8b1e7b02307daa077c7d688ebbd2e12fefc3d0b463e993bc210bd068cacc",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u76-gui-final/graphics-tests",
+      "archive": "/workspace/scratch/u78-generated-gui-archive/u76-gui-final.gz",
+      "bytes": 12598368,
+      "sha256": "015b3e4181fbdcc164cdb5ba35ef10369d7ae1507f4b069ede960e96a5a5cc00",
+      "archive_sha256": "c3cc21543ab57f15051449c4dacfd21fe1b395b753524c6b835f3ce572817a64",
+      "verified": true
+    }
+  ],
+  "u78_additional_generated_executables": [
+    {
+      "path": "/workspace/scratch/u78-host-dev/graphics-tests",
+      "archive": "/workspace/scratch/u78-generated-gui-archive/u78-host-dev-graphics-tests.gz",
+      "sha256": "56cf1e3ce7c339491e0d20a952d956358608a265b3f265e7f83fc151962b92cd",
+      "bytes": 11007784,
+      "archive_sha256": "d14286a2d06fe6cfa05d34222afe69ee43aa63c5e4adf3b634416f5cc6679899",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u78-host-current/graphics-tests",
+      "archive": "/workspace/scratch/u78-generated-gui-archive/u78-host-current-graphics-tests.gz",
+      "sha256": "49508449c18540138eb05e2bfc3ef7dd4324940004a38bae70a7815ff0810335",
+      "bytes": 11012560,
+      "archive_sha256": "060f11b024d1323fba86a0b0d04274b13a2697ba96b87a09a258f25b665c4f0d",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u78-gui-final/graphics-tests",
+      "archive": "/workspace/scratch/u78-generated-gui-archive/u78-gui-final-graphics-tests.gz",
+      "sha256": "5006fdbef455a6ac467504b6c2c687d82398b948f5736afdbf34fe1661a1f2dd",
+      "bytes": 11012904,
+      "archive_sha256": "886322e879b7911800b73083db7b0ec0ca33dd632a001621a2e3922a0cab17a2",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u78-gui-delivery/graphics-tests",
+      "archive": "/workspace/scratch/u78-generated-gui-archive/u78-gui-delivery-graphics-tests.gz",
+      "sha256": "997dc5cd10ad715d6e25fc7f09f36219cf8b03853807d521885f071676d1c058",
+      "bytes": 11013168,
+      "archive_sha256": "3215b074eb4b6989e38f762298bc8b57342cdbadae290b9f114b8623995d1dd1",
+      "verified": true
+    }
+  ]
+}

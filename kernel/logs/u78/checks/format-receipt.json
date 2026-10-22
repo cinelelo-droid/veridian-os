@@ -1,0 +1,35 @@
+{
+  "argv": [
+    "rustfmt",
+    "--edition",
+    "2024",
+    "--check",
+    "console/src/wide_math.rs",
+    "console/src/desktop_navigation.rs",
+    "console/src/desktop_links.rs",
+    "console/src/desktop_portal.rs",
+    "console/src/desktop_portal_view.rs",
+    "console/src/notice_centre.rs",
+    "console/src/activity.rs",
+    "console/src/context_help.rs",
+    "console/src/session_view.rs",
+    "console/src/desktop_hub.rs",
+    "kernel/tests/r01a-host/fixtures/u78_portal.rs.in"
+  ],
+  "head": "ad630112779d3eae9eb23fa9ba5c40d4e217c411",
+  "exit": 0,
+  "finished": "2026-10-22T09:11:59.291711+00:00",
+  "source_sha256": {
+    "console/src/wide_math.rs": "b6589f49fe63b69c23688da99d8ed31b2221a316229d63d6a0a16c781e85e073",
+    "console/src/desktop_navigation.rs": "37eeea4ad37852081ec36f1e03fa24b4e1453d612b44eacbf124a089c8a584c7",
+    "console/src/desktop_links.rs": "354848ef860783b5aebf81a6ad9f32112c08aa3fb16c3c7023a8d6f645eeaefd",
+    "console/src/desktop_portal.rs": "f912f6b6c6017089fefb686f53041207564578d4b1bea85499d3334788ac9f02",
+    "console/src/desktop_portal_view.rs": "ddfb6a702bbf1d8dfd8e8fd4ec7078a80197f923a7fc00b23c7ff2ead659abce",
+    "console/src/notice_centre.rs": "119f890855d990439638386c17657542ff13643ac0ff56ee226fb1575ab2b082",
+    "console/src/activity.rs": "70e624a1f2a1d3a70bf4fde31f16fe5030a13f782c4cb3db071ac1ecea0c51a7",
+    "console/src/context_help.rs": "4d2b7af36e746fc66ee2f7038d21449be405afff8d155eb43748e12dd151260e",
+    "console/src/session_view.rs": "2de3e9eaa6b7932461591c5dffb85a696089e4086b1d750459af74aa1adea765",
+    "console/src/desktop_hub.rs": "aa30dd915387bf935d720bb00b18228c875e08be44eb3d7a68282942ad76fa8d",
+    "kernel/tests/r01a-host/fixtures/u78_portal.rs.in": "7c8e909beaef3321c69110d058c9aefc1484cec2f94b34144107accaaf86a71c"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "discovery": "Static review after the first complete TCG run; the original scenario did not exercise abandoning rename via F8.",
+  "problem": "The home-logo handler treated a retained rename draft flag as active even after the Links editor had been replaced with the Catalog or another legacy tool.",
+  "correction": "Only refuse Home while the current workbench mode is Links and its rename editor is active.",
+  "source": "console/src/workbench.rs",
+  "commit": "ad6301127",
+  "host_regression": "u78::shortcut_rename_is_a_cancellable_draft_and_home_cannot_bypass_it: protect visible rename, then abandon via Launcher, reopen Catalog and allow Home with saved alias unchanged.",
+  "native_regression": "Rename, F8, Esc, Ctrl+E and Home. The final completion marker must contain abandoned_rename_home_checked=true.",
+  "limits": "Previous TCG PASS applies to its narrower source-pinned scenario; the final native scenario and source pins supersede it for delivery."
+}

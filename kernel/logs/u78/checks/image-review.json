@@ -1,0 +1,58 @@
+{
+  "images": [
+    {
+      "name": "desktop-home.png",
+      "sha256": "89fd3fa8daaf2f11c9c8a6355218582795c5dc72b8478930c7cd13bd40dd7382",
+      "inspection": "direct original PNG",
+      "notes": "Inspected native text, selected state, controls, clipping and surrounding desktop; no image editing."
+    },
+    {
+      "name": "session-search.png",
+      "sha256": "beb9a0cfea237172a840d7f8bdd286680236c6511c691ed08aa3f319b713fa1d",
+      "inspection": "direct original PNG",
+      "notes": "Inspected native text, selected state, controls, clipping and surrounding desktop; no image editing."
+    },
+    {
+      "name": "renamed-shortcut.png",
+      "sha256": "d3ebbf10f6f070ef0d222798df0c321d4a3c5384800379efe0d2025774faa446",
+      "inspection": "direct original PNG",
+      "notes": "Inspected native text, selected state, controls, clipping and surrounding desktop; no image editing."
+    },
+    {
+      "name": "navigation-trail.png",
+      "sha256": "253cf7f3bf6b4b7cce488079d111570f000f179c7322e3d163f5c9d839703603",
+      "inspection": "direct original PNG",
+      "notes": "Inspected native text, selected state, controls, clipping and surrounding desktop; no image editing."
+    },
+    {
+      "name": "navigation-restored-note.png",
+      "sha256": "820099948708a7775e153849c08f33008f4c09f86481c0f219f4741a4697c886",
+      "inspection": "direct original PNG",
+      "notes": "Inspected native text, selected state, controls, clipping and surrounding desktop; no image editing."
+    },
+    {
+      "name": "notification-centre.png",
+      "sha256": "8ce2de1daab31f3d87cf8dc9b309dd0324ec8686c29ea6913a9090c948a8f9e0",
+      "inspection": "direct original PNG",
+      "notes": "Inspected native text, selected state, controls, clipping and surrounding desktop; no image editing."
+    },
+    {
+      "name": "notifications-unread-quiet.png",
+      "sha256": "9bdf592294a2cfa8c1fc4f2c3e383f7940575560b17d852f6bf294a9833612ae",
+      "inspection": "direct original PNG",
+      "notes": "Inspected native text, selected state, controls, clipping and surrounding desktop; no image editing."
+    },
+    {
+      "name": "notification-details.png",
+      "sha256": "9d7fcf1ed6d54068989f15542c899e149aaad91728936c205878f3caa7b9474b",
+      "inspection": "direct original PNG",
+      "notes": "Inspected native text, selected state, controls, clipping and surrounding desktop; no image editing."
+    },
+    {
+      "name": "notifications-cleared.png",
+      "sha256": "210adfc78071d97f9bec36865cc7bc0b447dd1c37228c7d76a4fca9301ecc4df",
+      "inspection": "direct original PNG",
+      "notes": "Inspected native text, selected state, controls, clipping and surrounding desktop; no image editing."
+    }
+  ]
+}
