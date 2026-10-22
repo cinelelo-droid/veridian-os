@@ -305,6 +305,13 @@ mod u78 {
         }
         w.handle(E::Key(10));
         assert_eq!(w.portal.links.entries[0].unwrap().name.value(), b"Escrever");
+        click(&mut w, desktop_portal::ACTIONS[1]);
+        w.handle(E::Launcher);
+        w.handle(E::Key(27));
+        w.workbench.show();
+        click(&mut w, desktop_portal::HOME_MENU);
+        assert_eq!(w.workbench.mode, Mode::Tool(Tool::Home));
+        assert_eq!(w.portal.links.entries[0].unwrap().name.value(), b"Escrever");
     }
     #[test]
     fn shortcut_delete_navigation_and_filter_cancel_confirmation() {

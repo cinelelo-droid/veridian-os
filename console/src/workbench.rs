@@ -523,7 +523,7 @@ fn navigate(w: &mut Workspace, key: Navigation) {
 #[inline(never)]
 pub fn handle(w: &mut Workspace, event: Event) -> Command {
     if matches!(event,Event::Click(x,y) if controls::contains(crate::desktop_portal::HOME_MENU,x,y)) {
-        if w.portal.editing {w.workbench.status=Some("Confirma com Enter ou cancela com Esc.");}
+        if w.workbench.mode==Mode::Tool(Tool::Links) && w.portal.editing {w.workbench.status=Some("Confirma com Enter ou cancela com Esc.");}
         else {crate::desktop_portal::activate(w,Tool::Home);}return Command::Paint;
     }
     if matches!(event,Event::Click(x,y) if controls::contains(HELP,x,y)) {w.workbench.hub.help=!w.workbench.hub.help;w.workbench.hub.help_top=0;return Command::Paint;}

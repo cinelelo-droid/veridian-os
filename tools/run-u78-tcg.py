@@ -91,6 +91,11 @@ def exercise(session,records):
         text('!',lambda n:b' editing=1 name=os!')
         start=tap('ret');wait(b' editing=0 name=os!',start)
         capture('renamed-shortcut',[title('Ambiente: atalhos pessoais'),mask('ui-sans',136,212,'os!','paper','accent'),mask('ui-sans',136,230,'os','paper','accent')])
+        start=click(268,416);wait(b' editing=1 name=os!',start)
+        start=tap('f8');wait(b'[LAUNCHER] visible query=',start)
+        start=tap('esc');wait(b'[SUITE] space=1 panel=0',start)
+        start=tap('e',('ctrl',));wait(b'[WORKBENCH] mode=0 query=',start)
+        home()
         app('f6');home();start=click(414,308);wait(b'[WORKBENCH] mode=46 query=',start)
         capture('navigation-trail',[title('Ambiente: historico de navegacao'),mask('ui-sans',136,212,'Definicoes','paper','accent'),mask('ui-sans',136,258,'Notas','ink','menu')])
         start=click(134,416);wait(b'[NAVIGATION] length=3 cursor=1 app=7 space=1',start)
@@ -111,7 +116,7 @@ def exercise(session,records):
         capture('notifications-cleared',[mask('ui-sans',152,100,'Notificacoes - F11'),mask('ui-sans',164,182,'Sem operacoes registadas nesta colecao.','muted')])
         start=tap('esc');wait(b'[SUITE] space=1 panel=0',start)
         app('f4');u55.u54.u53.u51.checked_command(session,records,'echo Portal-ok',[r'\nPortal-ok\n'])
-        records.append({'native_desktop_portal_complete':True,'implementation_groups':5,'native_wide_integer_cases':8,'physical_input_batch_limit':4,'set2_bytes_upper_bound':12,'input_batches':batches,'report_complete_pacing':True,'saved':'tmp:os','scope':'QEMU TCG CPUmax smp1 Bochs800x600 icount3; session-only state and RAM save'})
+        records.append({'native_desktop_portal_complete':True,'abandoned_rename_home_checked':True,'implementation_groups':5,'native_wide_integer_cases':8,'physical_input_batch_limit':4,'set2_bytes_upper_bound':12,'input_batches':batches,'report_complete_pacing':True,'saved':'tmp:os','scope':'QEMU TCG CPUmax smp1 Bochs800x600 icount3; session-only state and RAM save'})
     finally:qmp.close()
 
 if __name__=='__main__':
