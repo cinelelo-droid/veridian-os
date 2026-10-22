@@ -21,6 +21,7 @@ pub struct Activity {
     pub dropped: u64,
     pub toast: Option<u64>,
     pub selected: Option<u64>,
+    pub quiet: bool,
 }
 impl Activity {
     pub const fn new() -> Self {
@@ -31,6 +32,7 @@ impl Activity {
             dropped: 0,
             toast: None,
             selected: None,
+            quiet: false,
         }
     }
     /// Caller has already accepted the stamped completion. Newest first; bounded history.
@@ -67,12 +69,29 @@ impl Activity {
             success,
             read: false,
         });
-        self.toast = Some(self.next);
+        self.toast = (!self.quiet).then_some(self.next);
         self.next = next;
         self.len = (self.len + 1).min(CAPACITY);
     }
     pub fn at(&self, row: usize) -> Option<Notice> {
         self.rows.get(row).copied().flatten()
+    }
+    pub fn get(&self, sequence: u64) -> Option<&Notice> {
+        self.rows.iter().flatten().find(|n| n.sequence == sequence)
+    }
+    pub fn remove(&mut self, sequence: u64) -> bool {
+        let Some(at) =
+            (0..self.len).find(|&i| self.rows[i].is_some_and(|n| n.sequence == sequence))
+        else {
+            return false;
+        };
+        self.rows.copy_within(at + 1..self.len, at);
+        self.len -= 1;
+        self.rows[self.len] = None;
+        if self.toast == Some(sequence) {
+            self.toast = None;
+        }
+        true
     }
     pub fn unread(&self) -> usize {
         self.rows.iter().flatten().filter(|n| !n.read).count()

@@ -59,6 +59,9 @@ fn activate(w: &mut Workspace) -> Command {
 }
 /// A panel consumes every intent, including clicks outside it.
 pub fn handle(w: &mut Workspace, event: Event) -> Command {
+    if w.session.panel == Panel::Activity {
+        return crate::notice_centre::handle(w, event);
+    }
     let row = selected(w);
     let total = count(w);
     match event {
@@ -203,6 +206,10 @@ pub fn paint(w: &Workspace, pixels: &mut impl Pixels, theme: &Theme) {
                 controls::button(pixels, theme, DISMISS, b"x", false);
             }
         }
+        return;
+    }
+    if w.session.panel == Panel::Activity {
+        crate::notice_centre::paint(w, pixels, theme);
         return;
     }
     canvas::rounded(

@@ -684,6 +684,19 @@ pub fn compose_step() {
                     print(" result=");if let Ok(s)=core::str::from_utf8(workspace.workbench.result.value()){print(s);}
                     print(" status=");print(workspace.workbench.status.unwrap_or("ready"));print("\n");
                 }
+                print("[NAVIGATION] length=");decimal(workspace.portal.history.len);
+                print(" cursor=");decimal(workspace.portal.history.cursor);
+                print(" app=");decimal(workspace.active as usize);print(" space=");decimal(workspace.session.space+1);print("\n");
+                if workspace.workbench.open && matches!(workspace.workbench.mode,crate::workbench::Mode::Tool(t) if crate::desktop_portal::supported(t)) {
+                    print("[PORTAL] links=");decimal(workspace.portal.links.len);print(" filter=");decimal(workspace.portal.filter as usize);
+                    print(" editing=");decimal(usize::from(workspace.portal.editing));print(" name=");
+                    if let Ok(name)=core::str::from_utf8(workspace.portal.name.value()){print(name);}print("\n");
+                }
+                if workspace.session.panel==crate::session::Panel::Activity {
+                    print("[NOTICES] filter=");decimal(workspace.portal.notices.filter as usize);print(" quiet=");decimal(usize::from(workspace.activity.quiet));
+                    print(" visible=");decimal(workspace.portal.notices.count(&workspace.activity));print(" selected=");decimal(workspace.activity.selected.unwrap_or(0) as usize);
+                    print(" preview=");decimal(usize::from(workspace.portal.notices.preview));print(" query=");if let Ok(query)=core::str::from_utf8(workspace.portal.notices.query.value()){print(query);}print("\n");
+                }
                 print("[STYLE] accent=");decimal(workspace.preferences.accent as usize);print(" colour=");decimal(desktop.theme().palette.accent as usize);print("\n");
                 print("[SUITE] space=");decimal(workspace.session.space+1);
                 print(" panel=");decimal(usize::from(workspace.workbench.open));

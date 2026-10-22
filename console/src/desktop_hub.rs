@@ -53,7 +53,7 @@ pub fn note_at(w: &Workspace, row: usize) -> Option<usize> {
         })
         .nth(row)
 }
-fn select(w: &mut Workspace, t: Tool, row: usize) {
+pub(crate) fn select(w: &mut Workspace, t: Tool, row: usize) {
     w.workbench.selected = row;
     w.workbench.hub.armed = 0;
     w.workbench.hub.preview_top = 0;

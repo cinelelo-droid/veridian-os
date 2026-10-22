@@ -64,6 +64,11 @@ pub enum Tool {
     Report,
     Metrics,
     Documents,
+    Home,
+    Search,
+    Links,
+    Trail,
+    Notices,
 }
 pub struct Entry {
     pub tool: Tool,
@@ -177,6 +182,11 @@ pub const CATALOG: &[Entry] = &[
     Entry {tool:Tool::Report,title:b"Dados: relatorios de tabelas",detail:b"CSV para Markdown, JSON ou CSV normalizado; transposicao e aplicacao protegida."},
     Entry {tool:Tool::Metrics,title:b"Notas: estatisticas do documento",detail:b"Palavras, linhas, leitura estimada e oito frequencias; captura e relatorio."},
     Entry {tool:Tool::Documents,title:b"Notas: gestor de documentos",detail:b"Pesquisar, abrir, duplicar, proteger e fechar notas com recuperacao."},
+    Entry {tool:Tool::Home,title:b"Ambiente: inicio",detail:b"Continuar notas, pesquisar conteudo, atalhos e atividade da sessao."},
+    Entry {tool:Tool::Search,title:b"Ambiente: pesquisa unificada",detail:b"Procura notas, copia, recuperacao, notificacoes, aplicacoes e comandos."},
+    Entry {tool:Tool::Links,title:b"Ambiente: atalhos pessoais",detail:b"Oito ligacoes com nome, identidade de origem e gestao sem copiar dados."},
+    Entry {tool:Tool::Trail,title:b"Ambiente: historico de navegacao",detail:b"Dezasseis posicoes; anterior e seguinte conservam modelos e espacos."},
+    Entry {tool:Tool::Notices,title:b"Ambiente: centro de notificacoes",detail:b"Pesquisa, filtra falhas, consulta detalhes e silencia avisos sem perder historico."},
 ];
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
@@ -255,6 +265,7 @@ pub(crate) fn activate(w:&mut Workspace,tool:Tool) {
     if w.workbench.mode==Mode::Tool(tool) {w.workbench.index.visit(tool as usize);}
 }
 fn activate_tool(w: &mut Workspace, tool: Tool) {
+    if crate::desktop_portal::supported(tool) {crate::desktop_portal::activate(w,tool);return;}
     if crate::desktop_hub::supported(tool) {crate::desktop_hub::activate(w,tool);return;}
     if crate::workflow_suite::supported(tool) { crate::workflow_suite::activate(w,tool);return; }
     if crate::creative_suite::supported(tool) { crate::creative_suite::activate(w,tool);return; }
@@ -511,8 +522,13 @@ fn navigate(w: &mut Workspace, key: Navigation) {
 }
 #[inline(never)]
 pub fn handle(w: &mut Workspace, event: Event) -> Command {
+    if matches!(event,Event::Click(x,y) if controls::contains(crate::desktop_portal::HOME_MENU,x,y)) {
+        if w.portal.editing {w.workbench.status=Some("Confirma com Enter ou cancela com Esc.");}
+        else {crate::desktop_portal::activate(w,Tool::Home);}return Command::Paint;
+    }
     if matches!(event,Event::Click(x,y) if controls::contains(HELP,x,y)) {w.workbench.hub.help=!w.workbench.hub.help;w.workbench.hub.help_top=0;return Command::Paint;}
     if w.workbench.hub.help {return crate::context_help::handle(w,event);}
+    if let Mode::Tool(t)=w.workbench.mode {if crate::desktop_portal::supported(t){return crate::desktop_portal::handle(w,t,event);}}
     if w.workbench.mode==Mode::Catalog {return crate::desktop_hub::catalog(w,event);}
     if let Mode::Tool(tool)=w.workbench.mode {if crate::desktop_hub::supported(tool){return crate::desktop_hub::handle(w,tool,event);}}
     if let Mode::Tool(tool)=w.workbench.mode {if crate::workflow_suite::supported(tool){return crate::workflow_suite::handle(w,tool,event);}}
@@ -625,6 +641,7 @@ pub fn paint(w: &Workspace, p: &mut dyn Pixels, t: &Theme) {
     controls::name_label(p, 128, 144, detail, 544, t.palette.muted, paper);
     if s.hub.help {crate::context_help::paint(w,p,t);return;}
     if s.mode==Mode::Catalog {crate::desktop_hub_view::catalog(w,p,t);return;}
+    if let Mode::Tool(tool)=s.mode {if crate::desktop_portal::supported(tool){crate::desktop_portal_view::paint(w,tool,p,t);return;}}
     if let Mode::Tool(tool)=s.mode {if crate::desktop_hub::supported(tool){crate::desktop_hub_view::paint(w,tool,p,t);return;}}
     if let Mode::Tool(tool)=s.mode {if crate::workflow_suite::supported(tool){crate::workflow_view::paint(w,tool,p,t);return;}}
     if let Mode::Tool(tool)=s.mode {if crate::creative_suite::supported(tool){crate::creative_view::paint(w,tool,p,t);return;}if crate::essentials::supported(tool){crate::essentials::paint(w,tool,p,t);return;}if crate::productivity::supported(tool){crate::productivity::paint(w,tool,p,t);return;}if crate::desktop_suite::supported(tool){crate::desktop_suite::paint(w,tool,p,t);return;}}

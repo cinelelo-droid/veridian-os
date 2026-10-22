@@ -21,6 +21,10 @@ pub fn context(w: &Workspace) -> Option<Tool> {
 fn usage(t: Option<Tool>) -> &'static [u8] {
     match t {
     None=>b"Escreve palavras para pesquisar. Tab percorre Todos, Favoritos e Recentes. Ctrl+D fixa o comando escolhido.",
+    Some(Tool::Home)=>b"O logotipo VeridianOS abre Inicio. Os cartoes retomam conteudos e vistas. Nova nota respeita o limite do caderno. Atalhos, notas e historico existem apenas nesta sessao.",
+    Some(Tool::Search)=>b"Procura palavras em nomes e conteudos. Tab filtra conteudo ou apps/comandos. Enter abre a origem. Ctrl+D guarda uma ligacao com identidade, sem copiar os dados. Uma origem retirada e recusada.",
+    Some(Tool::Links)=>b"Pesquisa os nomes. Renomear abre um rascunho de ate 24 caracteres. Enter guarda, Esc cancela. Apagar pede confirmacao. Um atalho indisponivel fica visivel para gestao; nao e redirecionado.",
+    Some(Tool::Trail)=>b"Anterior e Seguinte percorrem ate 16 posicoes de apps e espacos. Uma nova abertura corta o ramo seguinte. Os modelos sao preservados. Vistas movidas exigem outra posicao. Limpar pede confirmacao.",
     Some(Tool::Documents)=>b"Seleciona uma nota. Abrir muda de separador. Duplicar cria uma copia. Proteger impede edicao. Fechar pede confirmacao e conserva um ponto de recuperacao.",
     Some(Tool::Clips)=>b"Pesquisa o texto completo. Setas escolhem. Enter cola na nota de destino. Fixar impede expulsao automatica. Apagar e Limpar livres pedem confirmacao. PageUp/Down percorrem a pre-visualizacao.",
     Some(Tool::Pattern)=>b"? corresponde a um byte, * a varios, e a contrabarra cita o proximo. Enter prepara. Ir a linha ou Ctrl+S abre o resultado na origem.",
@@ -58,6 +62,11 @@ pub fn lines(bytes: &[u8], width: usize, visit: &mut dyn FnMut(usize, &[u8])) ->
                 }
                 used += advance;
                 end += 1;
+            }
+            if end < line.len() {
+                if let Some(space) = line[at..end].iter().rposition(|&b| b == b' ') {
+                    end = at + space + 1;
+                }
             }
             visit(n, &line[at..end]);
             n += 1;

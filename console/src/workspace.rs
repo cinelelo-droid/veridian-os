@@ -20,6 +20,7 @@ pub enum Command {
     Copy(crate::file_copy::Source, [u8; 32]),
 }
 pub struct Workspace {
+    pub portal: crate::desktop_portal::State,
     pub workflows: crate::workflow_suite::Suite,
     pub creative: crate::creative_suite::Suite,
     pub essentials: crate::essentials::Suite,
@@ -51,6 +52,7 @@ pub struct Workspace {
 impl Workspace {
     pub const fn new() -> Self {
         Self {
+            portal: crate::desktop_portal::State::new(),
             workflows: crate::workflow_suite::Suite::new(),
             creative: crate::creative_suite::Suite::new(),
             essentials: crate::essentials::Suite::new(),
@@ -88,6 +90,7 @@ impl Workspace {
         self.dialog = None;
         self.active = app;
         self.session.open(app);
+        self.portal.history.record(app, self.session.space);
         self.launcher.close();
         self.launcher.visit(app);
         match app {
@@ -129,6 +132,11 @@ impl Workspace {
     // Modal dispatch stays outside the application handler's large legacy frames.
     #[inline(never)]
     pub fn handle(&mut self,event:Event)->Command {
+        if matches!(event,Event::Click(x,y) if controls::contains(crate::desktop_portal::HOME_MENU,x,y))
+            && !self.workbench.open && self.dialog.is_none() && !self.launcher.open
+            && self.session.panel == crate::session::Panel::None && !self.notes.tools.open && !self.notes.search.replace.open {
+            crate::desktop_portal::activate(self,crate::workbench::Tool::Home);return Command::Paint;
+        }
         if self.workbench.open && event==Event::Open(App::Help) {
             self.workbench.hub.help=!self.workbench.hub.help;self.workbench.hub.help_top=0;return Command::Paint;
         }
@@ -171,6 +179,7 @@ impl Workspace {
                 } else {
                     crate::session::Panel::Activity
                 });
+                self.portal.notices.show();
                 self.activity.selected = self.activity.at(0).map(|n| n.sequence);
                 self.activity.toast = None;
                 return Command::Paint;

@@ -1,0 +1,14 @@
+TIMESTAMP: 2026-10-22 UTC
+RUNNER: Codex implementation architect, native userland lane U78; QEMU TCG only.
+BASE: a07424d542d2bced15d3107a24ee5d417f5efccb (U77 delivered). wave1-integration c1c46da607a1bdfb5a3d015860be15412c201089 remains an ancestor.
+BRANCH: feat/u78-desktop-portal
+COMMITS: track u78: implementation and evidence commits; clean delivery HEAD/exits recorded externally.
+SCOPE: Home dashboard; identity-based session search; named stable shortcuts; searchable/filterable quiet notifications; cross-space application back/forward history.
+DELIVERABLES: Separate pure link/trail models, provider-owned controllers and themed views; unchanged command providers; local checked 128-bit integer libcalls plus opaque-pointer native startup checks; host/native/stack observers; guide and one ledger END row.
+HOST: Pending final exact-source receipt; development full GUI/models 545 passed (515 carried +30 new).
+GATES: Pending six clean delivery-HEAD checks with the inherited selected-source scope and exclusions.
+NATIVE: Pending current-source QEMU TCG replay and direct original screenshot review.
+LIMITS: Session/RAM state. Eight shortcuts, 16 navigation locations, 12 notice rows, four notes/clips/recovery points; 78 current search sources and compile-checked ceiling128. Names24 and search64/notice32 printable ASCII bytes. No hardware/KVM, cross-boot persistence, FPS or latency claims.
+NEVER_TOUCHED: kernel/src; shared; init; shell; tmpfs; userland_rt; libveridian; registry; pm; user; Cargo.toml/Cargo.lock; manifest; agent.ld; console assets; document/file workers and I/O protocols; normative docs/ring0; ABI manifests; previous ledger rows; parked files.
+RESOURCE_WORK: Link-origin evidence identified compiler_builtins archive extraction. Real local quotient/remainder operations avoid the unused float library; no fake math stubs or linker changes. Development whole image demand110 before portal integration,116 after five groups, versus U77 140/140; final native survey pending.
+CACHE_WORK: Only generated inactive metadata is temporarily compressed with verified SHA before unlink; all will be restored after fresh source compilation. Generated obsolete graphics executables are retained in verified archives. Authored source and prior evidence preserved.

@@ -1,0 +1,543 @@
+mod u78 {
+    use super::*;
+    use actions::App;
+    use desktop_events::Event as E;
+    use desktop_links::{Kind, Target};
+    use keyboard::Navigation as N;
+    use workbench::{Mode, Tool};
+    fn note(b: &[u8]) -> workspace::Workspace {
+        let mut w = workspace::Workspace::new();
+        w.open(App::Notes);
+        w.notes.apply_bytes(b, true).unwrap();
+        w
+    }
+    fn choose(w: &mut workspace::Workspace, t: Tool) {
+        w.workbench.show();
+        w.workbench.query.insert(
+            workbench::CATALOG
+                .iter()
+                .find(|e| e.tool == t)
+                .unwrap()
+                .title,
+        );
+        w.handle(E::Key(10));
+        assert_eq!(w.workbench.mode, Mode::Tool(t));
+    }
+    fn click(w: &mut workspace::Workspace, r: layout::Rect) {
+        w.handle(E::Click(r.x + 2, r.y + 2));
+    }
+    fn search(w: &mut workspace::Workspace, q: &[u8]) {
+        choose(w, Tool::Search);
+        for &b in q {
+            w.handle(E::Key(b));
+        }
+    }
+    fn note_target(w: &workspace::Workspace) -> Target {
+        let i = w.notes.notebook.active;
+        Target::new(Kind::Note, i, w.notes.notebook.labels[i])
+    }
+    fn result(w: &workspace::Workspace, k: Kind) -> Option<Target> {
+        (0..desktop_portal::search_count(w))
+            .filter_map(|i| desktop_portal::search_at(w, i))
+            .find(|i| i.target.kind == k)
+            .map(|i| i.target)
+    }
+    fn links(w: &mut workspace::Workspace) {
+        choose(w, Tool::Links);
+    }
+    fn notice(w: &mut workspace::Workspace, id: usize, detail: &'static str) {
+        w.activity.record(u63_completion(id), detail);
+    }
+    #[test]
+    fn wide_division_zero_and_exhaustive_small_values() {
+        assert!(!cfg!(target_os = "none"));
+        for n in 0..512u128 {
+            assert_eq!(wide_math::divide(n, 0), None);
+            for d in 1..128 {
+                assert_eq!(wide_math::divide(n, d), Some((n / d, n % d)));
+            }
+        }
+    }
+    #[test]
+    fn wide_division_matches_independent_platform_for_full_width_and_edges() {
+        let mut state = 0xb5d4e33ec8197a0b123456789abcdef0u128;
+        let mut values = vec![0, 1, u64::MAX as u128, u128::MAX];
+        for shift in 0..128 {
+            values.extend([1u128 << shift, (1u128 << shift) - 1]);
+        }
+        for n in values {
+            for d in [
+                1,
+                2,
+                3,
+                17,
+                u64::MAX as u128,
+                (1u128 << 64) + 1,
+                1u128 << 127,
+                u128::MAX,
+            ] {
+                assert_eq!(wide_math::divide(n, d), Some((n / d, n % d)));
+            }
+        }
+        for _ in 0..20000 {
+            state = state
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            let n = state;
+            state = state.rotate_left(43).wrapping_add(0x9e3779b97f4a7c15);
+            let d = state | 1;
+            let (q, r) = wide_math::divide(n, d).unwrap();
+            assert_eq!((q, r), (n / d, n % d));
+            assert_eq!(q * d + r, n);
+            assert!(r < d);
+        }
+    }
+    #[test]
+    fn home_is_a_global_provider_owned_surface_and_preserves_models() {
+        let mut w = note(b"draft");
+        let label = w.notes.notebook.labels;
+        let history = w.notes.history.undo_count();
+        click(&mut w, desktop_portal::HOME_MENU);
+        assert_eq!(w.workbench.mode, Mode::Tool(Tool::Home));
+        assert_eq!(w.active, App::Notes);
+        assert_eq!(w.notes.notebook.labels, label);
+        assert_eq!(w.notes.history.undo_count(), history);
+        assert_eq!(w.notes.document.text.value(), b"draft");
+        click(&mut w, desktop_portal::card(1));
+        assert_eq!(w.workbench.mode, Mode::Tool(Tool::Search));
+    }
+    #[test]
+    fn home_does_not_bypass_a_document_confirmation() {
+        let mut w = note(b"draft");
+        w.handle(E::Key(19));
+        assert!(w.dialog.is_some());
+        click(&mut w, desktop_portal::HOME_MENU);
+        assert!(w.dialog.is_some());
+        assert!(!w.workbench.open);
+    }
+    #[test]
+    fn home_new_note_refuses_capacity_without_losing_the_active_document() {
+        let mut w = note(b"a");
+        for _ in 1..4 {
+            w.notes.new_tab().unwrap();
+            w.notes.apply_bytes(b"kept", true).unwrap();
+        }
+        choose(&mut w, Tool::Home);
+        let labels = w.notes.notebook.labels;
+        click(&mut w, desktop_portal::ACTIONS[0]);
+        assert_eq!(w.notes.notebook.labels, labels);
+        assert_eq!(w.notes.document.text.value(), b"kept");
+        assert!(w.workbench.open);
+    }
+    #[test]
+    fn unified_search_matches_tokens_across_names_and_complete_bodies() {
+        let mut w = note(b"alpha needle");
+        w.notes.clips.push(b"clipboard needle");
+        w.notes
+            .recovery
+            .remember(b"recovery needle", [0; 32], 1)
+            .unwrap();
+        notice(&mut w, 1, "notice needle");
+        search(&mut w, b"NEEDLE");
+        for k in [Kind::Note, Kind::Clip, Kind::Recovery, Kind::Notice] {
+            assert!(result(&w, k).is_some());
+        }
+        search(&mut w, b"needle alpha");
+        assert_eq!(desktop_portal::search_count(&w), 1);
+        assert_eq!(w.portal.target.unwrap().kind, Kind::Note);
+    }
+    #[test]
+    fn unified_search_prioritizes_exact_application_title_and_filters_scopes() {
+        let mut w = note(b"Ficheiros");
+        search(&mut w, b"Ficheiros");
+        assert_eq!(
+            desktop_portal::search_at(&w, 0).unwrap().target.kind,
+            Kind::App
+        );
+        w.handle(E::Key(9));
+        assert_eq!(w.portal.filter, 1);
+        assert!(!(0..desktop_portal::search_count(&w)).any(|i| matches!(
+            desktop_portal::search_at(&w, i).unwrap().target.kind,
+            Kind::App | Kind::Tool
+        )));
+        w.handle(E::Key(9));
+        assert_eq!(w.portal.filter, 2);
+        assert!((0..desktop_portal::search_count(&w)).all(|i| matches!(
+            desktop_portal::search_at(&w, i).unwrap().target.kind,
+            Kind::App | Kind::Tool
+        )));
+    }
+    #[test]
+    fn unified_search_opens_files_through_the_existing_command_provider() {
+        let mut w = workspace::Workspace::new();
+        search(&mut w, b"Ficheiros");
+        assert!(matches!(w.handle(E::Key(10)), workspace::Command::File(_)));
+        assert_eq!(w.active, App::Files);
+        assert!(!w.workbench.open);
+    }
+    #[test]
+    fn selected_note_identity_cannot_redirect_to_a_reused_slot() {
+        let mut w = note(b"needle");
+        let target = note_target(&w);
+        w.notes.new_tab().unwrap();
+        search(&mut w, b"needle");
+        assert_eq!(w.portal.target, Some(target));
+        w.notes.switch_tab(0).unwrap();
+        w.notes.close_tab().unwrap();
+        w.notes.new_tab().unwrap();
+        w.notes.apply_bytes(b"replacement", true).unwrap();
+        w.handle(E::Key(10));
+        assert!(w.workbench.open);
+        assert_eq!(w.notes.document.text.value(), b"replacement");
+        assert!(w.workbench.status.unwrap().contains("indisponivel"));
+    }
+    #[test]
+    fn clipboard_search_tracks_identity_after_reordering_and_refuses_eviction() {
+        let mut w = note(b"a");
+        w.notes.clips.push(b"needle");
+        search(&mut w, b"needle");
+        let target = w.portal.target.unwrap();
+        w.notes.clips.push(b"other");
+        w.handle(E::Key(10));
+        assert_eq!(w.workbench.mode, Mode::Tool(Tool::Clips));
+        assert_eq!(w.workbench.hub.clip, Some(target.identity));
+        search(&mut w, b"needle");
+        for b in [b"one" as &[u8], b"two", b"three", b"four"] {
+            w.notes.clips.push(b);
+        }
+        w.handle(E::Key(10));
+        assert_eq!(w.workbench.mode, Mode::Tool(Tool::Search));
+        assert!(w.workbench.open);
+    }
+    #[test]
+    fn recovery_and_notice_targets_refuse_retired_sequences() {
+        let mut w = note(b"a");
+        w.notes.recovery.remember(b"a", [0; 32], 1).unwrap();
+        let target = Target::new(Kind::Recovery, 0, w.notes.recovery.entries[0].sequence);
+        w.notes.recovery.remove(0);
+        w.notes.recovery.remember(b"b", [0; 32], 2).unwrap();
+        assert!(desktop_portal::resolve(&w, target).is_none());
+        notice(&mut w, 1, "saved");
+        let t = Target::new(Kind::Notice, 0, w.activity.at(0).unwrap().sequence);
+        w.activity.remove(t.identity);
+        notice(&mut w, 2, "new");
+        assert!(desktop_portal::resolve(&w, t).is_none());
+    }
+    #[test]
+    fn shortcut_library_is_bounded_deduplicated_and_preserves_custom_aliases() {
+        let mut l = desktop_links::Library::new();
+        let t = Target::new(Kind::App, App::Notes as usize, 0);
+        let id = l.add(t, b"Notes").unwrap();
+        l.rename(id, b"Escrever").unwrap();
+        assert_eq!(l.add(t, b"ignored").unwrap(), id);
+        assert_eq!(l.entries[0].unwrap().name.value(), b"Escrever");
+        for n in 1..8 {
+            l.add(Target::new(Kind::Clip, 0, n), b"clip").unwrap();
+        }
+        assert!(l.add(Target::new(Kind::Clip, 0, 99), b"full").is_err());
+        assert_eq!(l.len, 8);
+        l.remove(id).unwrap();
+        let next = l.add(t, b"again").unwrap();
+        assert!(next > id);
+        assert!(l.find(id).is_none());
+    }
+    #[test]
+    fn shortcut_names_are_validated_before_changes() {
+        let mut l = desktop_links::Library::new();
+        assert!(l.add(Target::new(Kind::Note, 0, 1), b"\xff").is_err());
+        let id = l.add(Target::new(Kind::Note, 0, 1), b" ").unwrap();
+        assert_eq!(l.entries[0].unwrap().name.value(), b"Atalho");
+        for name in [b"" as &[u8], b" ", b"\t", &[b'a'; 25]] {
+            assert!(l.rename(id, name).is_err());
+            assert_eq!(l.entries[0].unwrap().name.value(), b"Atalho");
+        }
+    }
+    #[test]
+    fn saving_a_search_shortcut_copies_no_document_and_opens_current_same_identity() {
+        let mut w = note(b"needle");
+        search(&mut w, b"needle");
+        w.handle(E::Key(4));
+        assert_eq!(w.portal.links.len, 1);
+        let target = w.portal.links.entries[0].unwrap().target;
+        w.notes.apply_bytes(b"new content", true).unwrap();
+        links(&mut w);
+        w.handle(E::Key(10));
+        assert_eq!(w.active, App::Notes);
+        assert_eq!(w.notes.document.text.value(), b"new content");
+        assert_eq!(note_target(&w), target);
+    }
+    #[test]
+    fn stale_shortcut_remains_manageable_and_does_not_retarget() {
+        let mut w = note(b"a");
+        let t = note_target(&w);
+        w.portal.links.add(t, b"Original").unwrap();
+        w.notes.new_tab().unwrap();
+        w.notes.switch_tab(0).unwrap();
+        w.notes.close_tab().unwrap();
+        w.notes.new_tab().unwrap();
+        links(&mut w);
+        w.handle(E::Key(10));
+        assert!(w.workbench.open);
+        assert_eq!(w.portal.links.len, 1);
+        assert!(w.workbench.status.unwrap().contains("indisponivel"));
+        click(&mut w, desktop_portal::ACTIONS[2]);
+        click(&mut w, desktop_portal::ACTIONS[2]);
+        assert_eq!(w.portal.links.len, 0);
+    }
+    #[test]
+    fn shortcut_rename_is_a_cancellable_draft_and_home_cannot_bypass_it() {
+        let mut w = note(b"a");
+        w.portal.links.add(note_target(&w), b"Original").unwrap();
+        links(&mut w);
+        click(&mut w, desktop_portal::ACTIONS[1]);
+        w.portal.name.clear();
+        w.handle(E::Key(b'x'));
+        click(&mut w, desktop_portal::HOME_MENU);
+        assert!(w.portal.editing);
+        assert_eq!(w.workbench.mode, Mode::Tool(Tool::Links));
+        w.handle(E::Key(27));
+        assert!(!w.portal.editing);
+        assert_eq!(w.portal.links.entries[0].unwrap().name.value(), b"Original");
+        click(&mut w, desktop_portal::ACTIONS[1]);
+        w.portal.name.clear();
+        for b in b"Escrever" {
+            w.handle(E::Key(*b));
+        }
+        w.handle(E::Key(10));
+        assert_eq!(w.portal.links.entries[0].unwrap().name.value(), b"Escrever");
+    }
+    #[test]
+    fn shortcut_delete_navigation_and_filter_cancel_confirmation() {
+        let mut w = note(b"a");
+        w.portal.links.add(note_target(&w), b"Original").unwrap();
+        links(&mut w);
+        click(&mut w, desktop_portal::ACTIONS[2]);
+        w.handle(E::Navigate(N::Down));
+        click(&mut w, desktop_portal::ACTIONS[2]);
+        assert_eq!(w.portal.links.len, 1);
+        w.handle(E::Key(b'O'));
+        click(&mut w, desktop_portal::ACTIONS[2]);
+        assert_eq!(w.portal.links.len, 1);
+        click(&mut w, desktop_portal::ACTIONS[2]);
+        assert_eq!(w.portal.links.len, 0);
+    }
+    #[test]
+    fn trail_deduplicates_bounds_and_truncates_the_forward_branch() {
+        let mut h = desktop_navigation::Trail::new();
+        h.record(App::Notes, 0);
+        h.record(App::Files, 0);
+        h.record(App::Files, 0);
+        assert_eq!(h.len, 3);
+        h.cursor = 1;
+        h.record(App::Help, 0);
+        assert_eq!(h.len, 3);
+        assert_eq!(h.entries[2].app, App::Help);
+        assert!(h.next().is_none());
+        for n in 0..100 {
+            h.record(if n % 2 == 0 { App::Notes } else { App::Files }, n % 4);
+        }
+        assert_eq!(h.len, 16);
+        assert_eq!(h.cursor, 15);
+        let generation = h.generation;
+        h.replaying = true;
+        h.record(App::Help, 0);
+        assert_eq!(h.generation, generation);
+    }
+    #[test]
+    fn navigation_back_forward_restores_views_without_overwriting_notes() {
+        let mut w = note(b"kept");
+        w.open(App::Preferences);
+        let len = w.portal.history.len;
+        choose(&mut w, Tool::Trail);
+        click(&mut w, desktop_portal::ACTIONS[0]);
+        assert_eq!(w.active, App::Notes);
+        assert_eq!(w.portal.history.len, len);
+        assert_eq!(w.notes.document.text.value(), b"kept");
+        choose(&mut w, Tool::Trail);
+        click(&mut w, desktop_portal::ACTIONS[1]);
+        assert_eq!(w.active, App::Preferences);
+        assert_eq!(w.portal.history.len, len);
+    }
+    #[test]
+    fn navigation_restores_the_recorded_space_and_provider_effect() {
+        let mut w = note(b"kept");
+        w.session.switch_space(1);
+        w.open(App::Files);
+        w.open(App::Notes);
+        assert_eq!(w.session.space, 0);
+        choose(&mut w, Tool::Trail);
+        click(&mut w, desktop_portal::ACTIONS[0]);
+        assert_eq!(w.active, App::Files);
+        assert_eq!(w.session.space, 1);
+        assert_eq!(w.notes.document.text.value(), b"kept");
+    }
+    #[test]
+    fn moved_views_and_changed_trails_refuse_without_moving_cursor() {
+        let mut w = note(b"kept");
+        w.session.move_app(App::Notes, 1);
+        w.open(App::Preferences);
+        choose(&mut w, Tool::Trail);
+        let cursor = w.portal.history.cursor;
+        click(&mut w, desktop_portal::ACTIONS[0]);
+        assert_eq!(w.active, App::Preferences);
+        assert_eq!(w.portal.history.cursor, cursor);
+        w.portal.history.record(App::Help, 0);
+        w.handle(E::Key(10));
+        assert_eq!(w.active, App::Preferences);
+        assert!(w.workbench.status.unwrap().contains("alterado"));
+    }
+    #[test]
+    fn clearing_navigation_is_confirmed_and_preserves_application_models() {
+        let mut w = note(b"kept");
+        w.open(App::Preferences);
+        choose(&mut w, Tool::Trail);
+        click(&mut w, desktop_portal::ACTIONS[2]);
+        assert_eq!(w.portal.history.len, 3);
+        w.handle(E::Navigate(N::Down));
+        click(&mut w, desktop_portal::ACTIONS[2]);
+        assert_eq!(w.portal.history.len, 3);
+        click(&mut w, desktop_portal::ACTIONS[2]);
+        assert_eq!(w.portal.history.len, 1);
+        assert_eq!(w.notes.document.text.value(), b"kept");
+    }
+    #[test]
+    fn notification_quiet_mode_keeps_history_and_suppresses_toasts() {
+        let mut w = note(b"kept");
+        notice(&mut w, 1, "saved");
+        w.handle(E::Activity);
+        click(&mut w, notice_centre::QUIET);
+        assert!(w.activity.quiet);
+        notice(&mut w, 2, "second");
+        assert_eq!(w.activity.len, 2);
+        assert_eq!(w.activity.toast, None);
+        click(&mut w, notice_centre::QUIET);
+        notice(&mut w, 3, "third");
+        assert!(w.activity.toast.is_some());
+    }
+    #[test]
+    fn notification_filter_query_and_failures_use_complete_metadata() {
+        let mut w = note(b"a");
+        notice(&mut w, 1, "saved");
+        let mut c = u63_completion(2);
+        c.outcome = document_ops::Outcome::SaveFailed(writer::Failure {
+            error: streams::Error::File(d3_contract::D3_VFS_ERR_EXISTS),
+            creation: writer::Creation::NotCreated,
+            acknowledged: 0,
+            cleanup_complete: true,
+        });
+        w.activity.record(c, "Sem espaco");
+        w.handle(E::Activity);
+        click(&mut w, notice_centre::FILTER);
+        click(&mut w, notice_centre::FILTER);
+        assert_eq!(w.portal.notices.count(&w.activity), 1);
+        for &b in b"n.txt ESPACO" {
+            w.handle(E::Key(b));
+        }
+        assert_eq!(w.portal.notices.count(&w.activity), 1);
+        assert!(!w.portal.notices.at(&w.activity, 0).unwrap().success);
+    }
+    #[test]
+    fn notification_preview_and_navigation_keep_selected_identity() {
+        let mut w = note(b"a");
+        notice(&mut w, 1, "selected");
+        w.handle(E::Activity);
+        let id = w.activity.selected;
+        notice(&mut w, 2, "new");
+        click(&mut w, notice_centre::DETAIL);
+        assert!(w.portal.notices.preview);
+        assert_eq!(w.activity.selected, id);
+        w.handle(E::Key(32));
+        assert!(w.activity.get(id.unwrap()).unwrap().read);
+        assert_eq!(w.activity.selected, id);
+    }
+    #[test]
+    fn evicted_notice_selection_cannot_open_an_unselected_replacement() {
+        let mut w = workspace::Workspace::new();
+        notice(&mut w, 1, "first");
+        w.handle(E::Activity);
+        let id = w.activity.selected;
+        for i in 2..=14 {
+            notice(&mut w, i, "new");
+        }
+        assert!(w.activity.get(id.unwrap()).is_none());
+        w.handle(E::Key(10));
+        assert_eq!(w.active, App::Terminal);
+        assert_eq!(w.session.panel, session::Panel::Activity);
+        assert!(w.portal.notices.status.unwrap().contains("indisponivel"));
+    }
+    #[test]
+    fn notification_delete_is_confirmed_by_sequence_after_reordering() {
+        let mut w = note(b"a");
+        notice(&mut w, 1, "first");
+        w.handle(E::Activity);
+        let id = w.activity.selected.unwrap();
+        click(&mut w, notice_centre::DELETE);
+        notice(&mut w, 2, "new");
+        click(&mut w, notice_centre::DELETE);
+        assert!(w.activity.get(id).is_none());
+        assert_eq!(w.activity.len, 1);
+        assert_eq!(w.activity.at(0).unwrap().detail, "new");
+    }
+    #[test]
+    fn notification_navigation_cancels_delete_and_clear_preserves_unread() {
+        let mut w = note(b"a");
+        notice(&mut w, 1, "first");
+        notice(&mut w, 2, "second");
+        w.handle(E::Activity);
+        click(&mut w, notice_centre::DELETE);
+        w.handle(E::Navigate(N::Down));
+        w.handle(E::Navigate(N::Up));
+        click(&mut w, notice_centre::DELETE);
+        assert_eq!(w.activity.len, 2);
+        w.handle(E::Key(32));
+        click(&mut w, session_view::CLEAR);
+        assert_eq!(w.activity.len, 1);
+        assert!(!w.activity.at(0).unwrap().read);
+    }
+    #[test]
+    fn new_portal_views_and_help_are_pixel_equivalent_in_both_themes() {
+        for t in theme::THEMES.iter() {
+            for tool in [Tool::Home, Tool::Search, Tool::Links, Tool::Trail] {
+                let mut w = note(b"needle");
+                w.portal.links.add(note_target(&w), b"Escrever").unwrap();
+                choose(&mut w, tool);
+                let mut p = U55Pixels::new();
+                u65_scene(&w, &mut p, t);
+                for e in [
+                    E::Navigate(N::Down),
+                    E::Key(b'n'),
+                    E::Open(App::Help),
+                    E::Navigate(N::PageDown),
+                    E::Key(27),
+                    E::Key(27),
+                ] {
+                    u65_input(&mut w, e, &mut p, t);
+                }
+            }
+        }
+    }
+    #[test]
+    fn notification_views_filters_previews_and_quiet_are_strip_and_damage_equivalent() {
+        for t in theme::THEMES.iter() {
+            let mut w = note(b"a");
+            for i in 1..=12 {
+                notice(&mut w, i, "Operacao na RAM. Texto completo para consultar.");
+            }
+            w.handle(E::Activity);
+            let mut p = U55Pixels::new();
+            u65_scene(&w, &mut p, t);
+            for e in [
+                E::Navigate(N::Down),
+                E::Key(b'n'),
+                E::Key(8),
+                E::Click(notice_centre::DETAIL.x + 2, notice_centre::DETAIL.y + 2),
+                E::Navigate(N::PageDown),
+                E::Click(notice_centre::QUIET.x + 2, notice_centre::QUIET.y + 2),
+                E::Key(9),
+                E::Key(27),
+            ] {
+                u65_input(&mut w, e, &mut p, t);
+            }
+        }
+    }
+}

@@ -36,6 +36,12 @@ use libveridian::types::MessageRegisters;
 use userland_rt::{call_deadline, entry_rdi, halt, park, print_dec, print_hex, recv_out};
 use veridian_shared::boot_info::*;
 use veridian_shared::console_contract as cc;
+mod wide_math;
+mod desktop_navigation;
+mod desktop_links;
+mod desktop_portal;
+mod desktop_portal_view;
+mod notice_centre;
 mod actions;
 mod activity;
 mod session;
@@ -1054,6 +1060,8 @@ const READ_POLL_BOUND: u32 = 1 << 15;
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rust_entry() -> ! {
+    if !wide_math::native_self_check() {print("[CONSOLE] WIDE_INTEGER_FAIL\n");park();}
+    print("[CONSOLE] wide-integer selfcheck PASS cases=8\n");
     let entry_rdi = entry_rdi();
     if entry_rdi != DDENV_MAP_VADDR {
         print("[CONSOLE] CONSOLE_RDI_MISMATCH rdi=");

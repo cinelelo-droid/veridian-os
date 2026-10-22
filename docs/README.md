@@ -163,3 +163,5 @@ commit it names, not a standing contract.
 - [U76: gráficos e fluxos de documentos](U76_DOCUMENT_WORKFLOWS.md) — gráficos, padrões, variáveis, relatórios e frequências; living, evidence-scoped.
 
 - [U77 — Centro de comandos e gestao de documentos](U77_DESKTOP_COMMAND_CENTRE.md) — pesquisa, colecoes, ajuda contextual, notas, historico e atualizacao parcial.
+
+- [U78 — Portal do ambiente](U78_DESKTOP_PORTAL.md) — inicio, pesquisa da sessao, atalhos, notificacoes e navegacao entre aplicacoes.
