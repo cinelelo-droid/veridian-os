@@ -57,8 +57,9 @@ fn summary(w: &Workspace, p: &mut dyn Pixels, t: &Theme, tool: Tool) {
         number(p, t, 356, 174, w.portal.history.len);
     }
 }
+#[inline(never)]
 fn home(w: &Workspace, p: &mut dyn Pixels, t: &Theme) {
-    let names: [&[u8]; 8] = [
+    const NAMES: [&[u8]; 8] = [
         b"Continuar a nota",
         b"Pesquisar na sessao",
         b"Atalhos pessoais",
@@ -90,7 +91,7 @@ fn home(w: &Workspace, p: &mut dyn Pixels, t: &Theme) {
             p,
             r.x + 8,
             r.y + 4,
-            names[i],
+            NAMES[i],
             r.width - 16,
             t.palette.ink,
             bg,
@@ -106,6 +107,7 @@ fn home(w: &Workspace, p: &mut dyn Pixels, t: &Theme) {
         );
     }
 }
+#[inline(never)]
 fn list(w: &Workspace, p: &mut dyn Pixels, t: &Theme, tool: Tool) {
     let total = portal::count(w, tool);
     if total == 0 {

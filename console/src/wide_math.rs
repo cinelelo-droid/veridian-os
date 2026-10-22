@@ -54,6 +54,20 @@ pub extern "C" fn __umodti3(n: u128, d: u128) -> u128 {
     divide(n, d).expect("division by zero").1
 }
 
+// Keep operator probes separate so LLVM emits each real wide operation instead
+// of combining / and % into another archive libcall. Opaque callers also prevent
+// constant-folding the test inputs or substituting the checked model directly.
+#[cfg(target_os = "none")]
+#[inline(never)]
+fn quotient_probe(n: u128, d: u128) -> u128 {
+    n / d
+}
+#[cfg(target_os = "none")]
+#[inline(never)]
+fn remainder_probe(n: u128, d: u128) -> u128 {
+    n % d
+}
+
 /// Exercise the emitted C ABI once at native startup, through opaque pointers.
 /// Algebraic expected values are independent of the operation under test.
 #[cfg(target_os = "none")]
@@ -71,8 +85,12 @@ pub fn native_self_check() -> bool {
     ];
     let quotient = core::hint::black_box(__udivti3 as extern "C" fn(u128, u128) -> u128);
     let remainder = core::hint::black_box(__umodti3 as extern "C" fn(u128, u128) -> u128);
+    let compiled_quotient = core::hint::black_box(quotient_probe as fn(u128, u128) -> u128);
+    let compiled_remainder = core::hint::black_box(remainder_probe as fn(u128, u128) -> u128);
     cases.into_iter().all(|(n, d, q, r)| {
         quotient(core::hint::black_box(n), core::hint::black_box(d)) == q
             && remainder(core::hint::black_box(n), core::hint::black_box(d)) == r
+            && compiled_quotient(core::hint::black_box(n), core::hint::black_box(d)) == q
+            && compiled_remainder(core::hint::black_box(n), core::hint::black_box(d)) == r
     })
 }

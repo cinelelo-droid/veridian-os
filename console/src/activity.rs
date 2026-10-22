@@ -76,6 +76,9 @@ impl Activity {
     pub fn at(&self, row: usize) -> Option<Notice> {
         self.rows.get(row).copied().flatten()
     }
+    pub fn by_row(&self, row: usize) -> Option<&Notice> {
+        self.rows.get(row).and_then(Option::as_ref)
+    }
     pub fn get(&self, sequence: u64) -> Option<&Notice> {
         self.rows.iter().flatten().find(|n| n.sequence == sequence)
     }

@@ -50,11 +50,14 @@ impl Centre {
                         .any(|b| crate::desktop_hub::matches(b, q))
                 })
     }
-    pub fn at(&self, a: &Activity, row: usize) -> Option<Notice> {
+    pub fn at_ref<'a>(&self, a: &'a Activity, row: usize) -> Option<&'a Notice> {
         (0..a.len)
-            .filter_map(|i| a.at(i))
+            .filter_map(|i| a.by_row(i))
             .filter(|n| self.accepts(n))
             .nth(row)
+    }
+    pub fn at(&self, a: &Activity, row: usize) -> Option<Notice> {
+        self.at_ref(a, row).copied()
     }
     pub fn count(&self, a: &Activity) -> usize {
         (0..a.len)
@@ -80,12 +83,11 @@ fn refresh(w: &mut Workspace) {
     w.portal.notices.status = None;
     w.portal.notices.top = 0;
 }
-fn selected(w: &Workspace) -> Option<Notice> {
+fn selected(w: &Workspace) -> Option<&Notice> {
     w.activity
         .selected
         .and_then(|id| w.activity.get(id))
         .filter(|n| w.portal.notices.accepts(n))
-        .copied()
 }
 fn select(w: &mut Workspace, row: usize) {
     w.activity.selected = w.portal.notices.at(&w.activity, row).map(|n| n.sequence);
@@ -104,8 +106,9 @@ fn current_row(w: &Workspace) -> Option<usize> {
 }
 fn activate(w: &mut Workspace) -> Command {
     if let Some(n) = selected(w) {
-        w.activity.mark(n.sequence);
-        w.open(n.app)
+        let (id, app) = (n.sequence, n.app);
+        w.activity.mark(id);
+        w.open(app)
     } else {
         w.portal.notices.status = Some("Aviso indisponivel; seleciona novamente.");
         Command::Paint
@@ -126,10 +129,11 @@ pub fn handle(w: &mut Workspace, e: Event) -> Command {
         }
         Event::Key(32) if w.portal.notices.query.len == 0 => {
             if let Some(n) = selected(w) {
-                w.activity.mark(n.sequence);
+                let id = n.sequence;
+                w.activity.mark(id);
                 w.portal.notices.armed = None;
                 if w.activity
-                    .get(n.sequence)
+                    .get(id)
                     .is_some_and(|n| !w.portal.notices.accepts(n))
                 {
                     refresh(w);
@@ -149,7 +153,7 @@ pub fn handle(w: &mut Workspace, e: Event) -> Command {
             w.portal.notices.armed = None;
             if w.portal.notices.preview && matches!(k, Navigation::PageUp | Navigation::PageDown) {
                 let end = selected(w).map_or(0, |n| {
-                    paragraphs(&n)
+                    paragraphs(n)
                         .iter()
                         .map(|b| crate::context_help::line_count(b, 472) + 1)
                         .sum::<usize>()
@@ -271,7 +275,7 @@ pub fn paint(w: &Workspace, p: &mut dyn Pixels, t: &Theme) {
     if c.preview {
         if let Some(n) = selected(w) {
             let mut line = 0;
-            for bytes in paragraphs(&n) {
+            for bytes in paragraphs(n) {
                 crate::context_help::lines(bytes, 472, &mut |_, b| {
                     if line >= c.top && line < c.top + 12 {
                         controls::name_label(
@@ -313,7 +317,7 @@ pub fn paint(w: &Workspace, p: &mut dyn Pixels, t: &Theme) {
             );
         }
         for i in top..(top + PAGE).min(total) {
-            let n = c.at(&w.activity, i).unwrap();
+            let n = c.at_ref(&w.activity, i).unwrap();
             let y = 148 + (i - top) * 50;
             let active = Some(n.sequence) == w.activity.selected;
             let fill = Paint::Solid(if active {
@@ -328,7 +332,7 @@ pub fn paint(w: &Workspace, p: &mut dyn Pixels, t: &Theme) {
             };
             crate::canvas::rounded(p, 152, y, 496, 46, 6, fill, bg);
             controls::name_label(p, 164, y + 2, n.title, 192, ink, fill);
-            controls::name_label(p, 366, y + 2, name(&n), 208, ink, fill);
+            controls::name_label(p, 366, y + 2, name(n), 208, ink, fill);
             controls::name_label(p, 164, y + 23, n.detail.as_bytes(), 464, ink, fill);
             controls::name_label(
                 p,
